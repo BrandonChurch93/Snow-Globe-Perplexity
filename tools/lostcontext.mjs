@@ -67,10 +67,23 @@ for (const c of cases) if (!ALL.includes(c)) throw new Error(`no case ${c}: ${AL
 /** The page's own numbers (src/app/lost.ts), and how late a timer may be on a machine that draws without a card. */
 const WAIT_MS = 4000
 const LATE_MS = 2500
-/** A held shake begins two beats in and lasts four seconds at most (config.shake.swapWindow, config.live.loadWaitSeconds). */
+/**
+ * A held shake begins two beats in and lasts four seconds at most (config.shake.swapWindow, config.live.loadWaitSeconds),
+ * by the page's clock. The tool counts that clock as the page does, frame by frame and a quarter of a second for a frame
+ * at most, and the loss falls when the count is this: the page's own clock is there or behind (it does not run ahead of
+ * the engine's steps), so on a slow machine the loss can fall before the page has decided the hold. The files of the
+ * season the shake goes to are held back by the tool, so that season cannot come at any point of the shake, on a machine
+ * of any speed: what the case needs is a shake that is on, toward a season that is not made, drawn in the season it began in.
+ */
 const HELD_MS = 2000
-/** A change's swap window ends 1.8 s after the press and the shake lands at 2.4 s (config.shake.swapWindow, 100 beats a minute). */
-const CAME_MS = 2050
+/**
+ * A change's swap window ends 1.8 s after the press and the shake lands at 2.4 s (config.shake.swapWindow, 100 beats a
+ * minute), by the page's clock, which counts a quarter of a second for a frame at most and never runs more than that
+ * ahead of the engine's steps: on a machine that draws a shake slowly it is far behind the wall (30 s and 14 frames after a
+ * press the season had not turned, MEASURED at 1920x1080 on a machine without a card). So the loss of the case `change`
+ * is set by the picture, in the first frame that shows the season that comes, and this is how long the tool waits for it.
+ */
+const CAME_LIMIT_MS = 240000
 const MEMORY = 'globe:loaded-after-loss'
 const NOTICE = 'The globe stopped drawing. Reload the page to try again.'
 const after = (from) => cfg.seasons[(cfg.seasons.indexOf(from) + 1) % cfg.seasons.length]
@@ -291,6 +304,69 @@ const lose = (page) =>
       }),
   )
 
+/**
+ * The press on Shake and the loss, both in the page, the loss in the frame that the page has just drawn: that frame comes
+ * back small, with what the page says of Shake and of the making at that moment. With `until` the loss is in the first
+ * frame that shows that season (read as the tool reads a picture: its upper four fifths, small, against each first still)
+ * or `ms` after the press at the latest; without it, when the page's own clock has counted `ms` since the press.
+ */
+const pressThenLose = (page, ms, refs, until) =>
+  page.evaluate(
+    ({ ms, refs, until }) =>
+      new Promise((resolve) => {
+        const view = document.getElementById('view')
+        const take = view.getContext('webgl2').getExtension('WEBGL_lose_context')
+        window.__take = take
+        const keep = document.createElement('canvas')
+        keep.width = 480
+        keep.height = Math.max(1, Math.round((480 * view.height) / Math.max(1, view.width)))
+        const eye = document.createElement('canvas')
+        eye.width = 96
+        eye.height = 72
+        const look = eye.getContext('2d', { willReadFrequently: true })
+        const shows = () => {
+          look.drawImage(view, 0, 0, view.width, Math.round(view.height * 0.8), 0, 0, 96, 72)
+          const px = look.getImageData(0, 0, 96, 72).data
+          let best = ''
+          let least = Infinity
+          for (const [s, ref] of Object.entries(refs)) {
+            let sum = 0
+            for (let i = 0, j = 0; i < ref.length; i += 3, j += 4) sum += Math.abs(ref[i] - px[j]) + Math.abs(ref[i + 1] - px[j + 1]) + Math.abs(ref[i + 2] - px[j + 2])
+            if (sum < least) {
+              least = sum
+              best = s
+            }
+          }
+          return best
+        }
+        const last = { picture: '', disabled: false, made: '', ms: 0, frames: 0, clock: 0 }
+        document.addEventListener('webglcontextlost', () => window.__card.raf(() => window.__card.raf(() => resolve(last))), { capture: true, once: true })
+        const shake = document.querySelector('[data-control="shake"]')
+        const t0 = performance.now()
+        shake.click()
+        let before = null
+        const tick = (now) => {
+          const t = performance.now() - t0
+          // The page's clock (src/app/session.ts): the time between two frames, a quarter of a second at most.
+          if (before !== null) last.clock += Math.min(Math.max(0, now - before), 250)
+          before = now
+          last.frames++
+          if (until ? t < ms && shows() !== until : last.clock < ms) return void window.__card.raf(tick)
+          keep.getContext('2d').drawImage(view, 0, 0, keep.width, keep.height)
+          last.picture = keep.toDataURL('image/png')
+          last.disabled = shake.getAttribute('aria-disabled') === 'true'
+          last.made = document.documentElement.dataset.made ?? ''
+          last.ms = Math.round(t)
+          last.clock = Math.round(last.clock)
+          window.__card.took = performance.now()
+          take.loseContext()
+          window.__card.left = performance.now()
+        }
+        window.__card.raf(tick)
+      }),
+    { ms, refs: until ? Object.fromEntries(Object.entries(refs).map(([s, b]) => [s, Array.from(b)])) : {}, until },
+  )
+
 const giveBack = (page) => page.evaluate(() => window.__take.restoreContext()).catch(() => undefined)
 
 async function stats(file) {
@@ -435,6 +511,8 @@ async function run(id, size) {
   if (id === 'fragment') address.hash = 'review'
 
   try {
+    // A request that is given no answer waits: the season the shake goes to is in the making for as long as the case lasts.
+    if (held) await page.route(`**/assets/${after(season)}/**`, () => undefined)
     await page.goto(address.href)
     const up = await whole(page, loop)
     need(up.ok, `the page did not come whole in ${LIMIT / 1000} s`)
@@ -465,14 +543,6 @@ async function run(id, size) {
       notes.push(`marks in ms: ${Object.entries(now.marks).map(([k, v]) => `${k} ${v}`).join(', ')}; picture at rest ${a.sha}, 1.5 s later ${b.sha} (${differ} pixels differ)`)
       throw DONE
     }
-    if (held) {
-      // A shake asked for while the season it goes to is in the making is held: the globe goes on shaking until that season is there.
-      await page.locator('[data-control="shake"]').first().click()
-      await sleep(HELD_MS)
-      const is = await page.evaluate(() => document.querySelector('[data-control="shake"]').getAttribute('aria-disabled') === 'true' && document.documentElement.dataset.made === 'making')
-      need(is, 'the shake was over, or every season made, before the loss')
-      notes.push(`Shake pressed ${HELD_MS} ms before the loss: ${is ? 'the shake goes on and the seasons are in the making' : 'not held'}`)
-    }
     if (id === 'offline') {
       // A tab that loaded itself after a loss a moment ago, and then no network at all: nothing the page asks for arrives.
       await page.evaluate((key) => sessionStorage.setItem(key, String(Date.now())), MEMORY)
@@ -487,47 +557,38 @@ async function run(id, size) {
     const at = await read(page)
     // The season the page draws, read from its picture: the still that a loss lays is wanted of that one, whatever was asked for.
     let drawn = await seasonOf(before.file, refs)
+    if (loop) {
+      // The loop draws one season, the address's, with a camera of its own: its picture is near no first still.
+      notes.push(`the loop's picture is near no first still (${drawn.text}): its season is the address's`)
+      drawn = { ...drawn, season }
+    }
     const litBefore = await litOf(before.file, at.boxes, fmt.width)
     notes.push(`at the loss: seasons ${at.made}, canvas ${at.canvasShown ? 'shown' : 'hidden'}, marks in ms ${Object.entries(at.marks).map(([k, v]) => `${k} ${v}`).join(', ')}`)
     if (id === 'making') need(at.made === 'making', `the seasons were ${at.made} at the loss, not in the making`)
     const from = navs.length
     const t0 = Date.now()
-    if (id === 'change') {
-      // The press, and the loss at a set time after it by the page's own clock, in the frame that the page has just drawn:
-      // that frame is kept small, and it is the picture drawn before the loss.
-      const last = await page.evaluate(
-        (ms) =>
-          new Promise((resolve) => {
-            const view = document.getElementById('view')
-            const take = view.getContext('webgl2').getExtension('WEBGL_lose_context')
-            window.__take = take
-            const keep = document.createElement('canvas')
-            keep.width = 480
-            keep.height = Math.max(1, Math.round((480 * view.height) / Math.max(1, view.width)))
-            document.addEventListener('webglcontextlost', () => window.__card.raf(() => window.__card.raf(() => resolve(picture))), { capture: true, once: true })
-            let picture = ''
-            const t0 = performance.now()
-            document.querySelector('[data-control="shake"]').click()
-            const tick = () => {
-              if (performance.now() - t0 < ms) return void window.__card.raf(tick)
-              keep.getContext('2d').drawImage(view, 0, 0, keep.width, keep.height)
-              picture = keep.toDataURL('image/png')
-              window.__card.took = performance.now()
-              take.loseContext()
-              window.__card.left = performance.now()
-            }
-            window.__card.raf(tick)
-          }),
-        CAME_MS,
-      )
+    if (id === 'change' || held) {
+      // The press, and the loss in a frame that the page has just drawn (the first that shows the season that comes, or the
+      // one at a set count of the page's clock): that frame is kept small, and it is the picture drawn before the loss. A picture that the tool takes from outside is
+      // older than the loss by as long as the tool and the machine need, and the shake goes on in that time.
+      const last = await pressThenLose(page, id === 'change' ? CAME_LIMIT_MS : HELD_MS, refs, id === 'change' ? after(season) : null)
       const file = path.join(dir, `${tag}-0-last-frame.png`)
-      fs.writeFileSync(file, Buffer.from(last.split(',')[1], 'base64'))
+      fs.writeFileSync(file, Buffer.from(last.picture.split(',')[1], 'base64'))
       const s = await stats(file)
       shots.push({ file, label: 'the last frame drawn', ...s })
       // The canvas alone, as the app drew it, with nothing of the page over it.
       drawn = await seasonOf(file, refs)
-      need(drawn.season === after(season), `the frame drawn before the loss shows ${drawn.season} (${drawn.text}): the loss did not fall after the change`)
-      notes.push(`Shake pressed and the context taken ${CAME_MS} ms later: the last frame drawn shows ${drawn.season}`)
+      if (id === 'change') {
+        need(drawn.season === after(season), `the frame drawn before the loss shows ${drawn.season} (${drawn.text}): the loss did not fall after the change`)
+        need(last.disabled, 'the shake had landed before the loss')
+        notes.push(`Shake pressed and the context taken in the first frame that showed ${after(season)}, ${last.ms} ms and ${last.frames} frames after the press (${last.clock} ms of the page's clock at most), the shake still on: the last frame drawn shows ${drawn.season}`)
+      } else {
+        // A shake asked for while the season it goes to is in the making is held: the globe goes on shaking in the season it
+        // began in until that season is there. The case is a held shake only while that frame is of the season it began in.
+        need(last.disabled && last.made === 'making', `at the loss Shake could ${last.disabled ? 'not ' : ''}be pressed and the seasons were ${last.made || 'unsaid'}: the shake was over, or every season made`)
+        need(drawn.season === season, `the frame drawn before the loss shows ${drawn.season} (${drawn.text}): the season had turned, the shake was not held`)
+        notes.push(`the files of ${after(season)} held back; Shake pressed, and the context taken when the tool had counted ${last.clock} ms of the page's clock, its most (${last.ms} ms and ${last.frames} frames after the press), the shake on and ${after(season)} not made: the last frame drawn shows ${drawn.season}`)
+      }
     } else await lose(page)
     const wanted = drawn.season
     const lost = await shot('2-lost', 'right after the loss')
