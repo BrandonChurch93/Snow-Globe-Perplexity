@@ -1106,7 +1106,7 @@ export function secondsLeft(counts, done, cost, gain = 1) {
 // ---------------------------------------------------------------------------------------------------------------------
 // Where the work stands, and the one line that carries on.
 
-/** A frame in plain words: "film B frame 120", "the loop frame 0", "the opening frame 450". */
+/** A frame in plain words: "film B frame 120", "the loop frame 0", "the opening frame 250". */
 export function frameWords(what, frame) {
   const name = { 'film-b': 'film B', 'film-a': 'film A', loop: 'the loop', opening: 'the opening' }[what] ?? what
   return `${name} frame ${frame}`

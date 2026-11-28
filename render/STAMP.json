@@ -12,9 +12,9 @@
     "film-b:2440",
     "film-b:2880"
   ],
-  "engineHash": "7dbb2c54aa42b34a",
-  "commit": "a8ff69789e771524e596bed6c45d2140212eee5a",
-  "made": "2026-11-28T15:06:47.675Z",
+  "engineHash": "d0ce81a8ab4d4654",
+  "commit": "b8fca21053a0b28cff4f5c4fec6a9596577a6277",
+  "made": "2026-11-28T21:41:41.244Z",
   "seasonHashes": {
     "winter": "5c39d16f98d3d0be",
     "spring": "c5bc5c38fdabce09",
@@ -47,8 +47,8 @@
   "frames": {
     "film-b": 3600,
     "loop": 480,
-    "opening": 867,
-    "film-a": 4467
+    "opening": 738,
+    "film-a": 4338
   },
   "drawnBy": {
     "renderer": "ANGLE (Mesa, Vulkan 1.4.335 (llvmpipe (LLVM 21.1.8 256 bits) (0x00000000)), llvmpipe)",
@@ -84,10 +84,10 @@
       "what": "film-b",
       "frame": 120,
       "name": "winter at rest",
-      "engineHash": "7dbb2c54aa42b34a",
+      "engineHash": "d0ce81a8ab4d4654",
       "samples": 24,
       "travelPx": 2.73,
-      "seconds": 139.3,
+      "seconds": 153.4,
       "png": {
         "sha256": "188d0fc9058522f6de412b7b1a7a87f615813f214a1a0360cbe0accb11f1e573",
         "bytes": 14031775
@@ -139,10 +139,10 @@
       "what": "film-b",
       "frame": 720,
       "name": "spring in storm, just landed",
-      "engineHash": "7dbb2c54aa42b34a",
+      "engineHash": "d0ce81a8ab4d4654",
       "samples": 24,
       "travelPx": 7.27,
-      "seconds": 214.3,
+      "seconds": 237.3,
       "png": {
         "sha256": "a0f74bad16db639165a1a17e84025a52491684a28b35eb232faef190bc82fc4f",
         "bytes": 12772503
@@ -194,10 +194,10 @@
       "what": "loop",
       "frame": 0,
       "name": "the first frame of the loop, which is also the screenshot",
-      "engineHash": "7dbb2c54aa42b34a",
+      "engineHash": "d0ce81a8ab4d4654",
       "samples": 96,
       "travelPx": 0.09,
-      "seconds": 398,
+      "seconds": 407.5,
       "png": {
         "sha256": "dff51b5e335ad41fbb03f1190dfc86a47ecfc668c6318a964a69008deada7680",
         "bytes": 13329762
@@ -247,17 +247,17 @@
     },
     {
       "what": "opening",
-      "frame": 450,
+      "frame": 250,
       "name": "the opening while the prompt is typed",
-      "engineHash": "7dbb2c54aa42b34a",
+      "engineHash": "d0ce81a8ab4d4654",
       "samples": 0,
-      "pack": "665ac47671ead473d999f38848f854408e3a83b92459ecb66413e87120acec77",
+      "pack": "949f420cb28d184d063571a5f3e023406dce41749b51d8613145e5cfec2c5f05",
       "renderer": "none: read from the opening pack, never drawn",
       "browser": "",
       "half": {
-        "file": "opening-000450-half.webp",
-        "sha256": "a1beaa758db62b25604d26e574cb27e3ac71dbb6eab6dec6a0ab498269a45281",
-        "bytes": 44952,
+        "file": "opening-000250-half.webp",
+        "sha256": "12051b8e6384542bc3ece6bfe3fc78bbbfe299411cab55386973aadd722dee22",
+        "bytes": 41610,
         "width": 1920,
         "height": 1080
       },
@@ -268,7 +268,7 @@
           "y": 900,
           "w": 960,
           "h": 540,
-          "file": "opening-000450-cut-prompt.webp",
+          "file": "opening-000250-cut-prompt.webp",
           "sha256": "9cba39bf6f2db7647897fbd0601fe2105b5847c86822cfd1fe441ef76ee3cc0c",
           "bytes": 14412
         },
@@ -278,9 +278,9 @@
           "y": 900,
           "w": 960,
           "h": 540,
-          "file": "opening-000450-cut-send.webp",
-          "sha256": "3d803ff4bf23eaa71342f7ff3d544ba3bcc40f97230100c55a1f192bfe11c85a",
-          "bytes": 15164
+          "file": "opening-000250-cut-send.webp",
+          "sha256": "24a5fc75054fc6c433052f8b7d4773318976b19176eb9afe33cede8a3a11696c",
+          "bytes": 11212
         }
       ],
       "glass": []
@@ -295,18 +295,18 @@
     }
   },
   "opening": {
-    "branch": "agent/p6-opening-master",
-    "commit": "e44b7e51f656d15a4bfd9199eeeeb3c83c1bc69c",
+    "branch": "agent/p6-opening-master-2",
+    "commit": "91454816e427625f864aa8a8a8804e2ff584f90c",
     "path": "out/opening-master",
     "folder": "render/opening-pack",
-    "frames": 867,
+    "frames": 738,
     "files": {
-      "opening.bin": "665ac47671ead473d999f38848f854408e3a83b92459ecb66413e87120acec77",
-      "manifest.json": "8a008845dc265099975e587213f77c49cdd76b3d44ea98d9fc63ae5630998410"
+      "opening.bin": "949f420cb28d184d063571a5f3e023406dce41749b51d8613145e5cfec2c5f05",
+      "manifest.json": "b63aaf26c913c3c5b07ced28c3d99bc2a15f963352492a1e7da37a4f84ff3efc"
     }
   },
   "sound": {
-    "film-a": "883ee8bd67c284161d0156b0e10fcc7dc79be5c0526423809174e456544b5515",
+    "film-a": "7a4b56a3ac577157de3a61b6d72ec42f8b3e8add0482a82aaf07540e7022c68e",
     "film-b": "3edd8ff579404fce8d62a041b2172306a6b26eb9a31d59e0b90d82315337bf23"
   },
   "delivery": {

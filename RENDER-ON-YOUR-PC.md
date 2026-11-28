@@ -8,7 +8,7 @@ graphics card of this computer. This file makes four files on the Desktop:
 
 | file | what it is |
 | --- | --- |
-| `Snow Globe Seasons - With Prompt - 3840x2160.mp4` | the film with its opening, 4,467 frames, with sound |
+| `Snow Globe Seasons - With Prompt - 3840x2160.mp4` | the film with its opening, 4,338 frames, with sound |
 | `Snow Globe Seasons - Without Prompt - 3840x2160.mp4` | the film alone, 3,600 frames, with sound |
 | `Snow Globe Seasons - Portfolio Looping Video - 3840x2160.mp4` | the loop, 480 frames, no sound |
 | `Snow Globe Seasons - Portfolio Screenshot - 3840x2160.png` | the first frame of the loop |

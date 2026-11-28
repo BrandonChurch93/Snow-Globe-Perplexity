@@ -37,7 +37,7 @@ trial is committed. To split the work over helpers, give each helper its frames:
 ```
 node tools/handoff.mjs stamp --only film-b:120,film-b:675,film-b:720
 node tools/handoff.mjs stamp --only film-b:1000,film-b:1440,film-b:1720
-node tools/handoff.mjs stamp --only film-b:2160,film-b:2440,film-b:2880,loop:0,opening:450
+node tools/handoff.mjs stamp --only film-b:2160,film-b:2440,film-b:2880,loop:0,opening:250
 ```
 
 Each helper commits its files of `render/refs/` and nothing else. When all are merged, one more
@@ -132,8 +132,8 @@ In order:
    sha256 of film A's sound.
 3. `node tools/handoff-opening.mjs --write`.
 4. Remove the old files `refs/opening-*`, then make the stamp again.
-5. `node tools/handoff-opening.mjs` must end with `all 19 places hold the opening's numbers`.
+5. `node tools/handoff-opening.mjs` must end with `all 20 places hold the opening's numbers`.
 
 The megabytes, the dB and the seconds that stand beside the opening's frames in `tools/README.md` were measured on
-the pack of their day and are read from nothing: the tool names them as work by hand.
+the pack of 867 frames and are read from nothing: the line there says so, and the tool names them as work by hand.
 

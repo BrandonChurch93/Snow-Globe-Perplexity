@@ -20,7 +20,7 @@ import { chooseGuideLine, guideCommands, planGuideLine } from '../.github/handof
 // The opening's numbers in this file, in one place (order 340). The frames are also read from the pack that is drawn,
 // so a pack of another length makes the pin red; `node tools/handoff-opening.mjs --write` mends this line and the
 // other places that carry these numbers. No other line of this file names them.
-const OPENING_PIN = { frames: 867, refFrame: 450, commit: 'e44b7e51f656d15a4bfd9199eeeeb3c83c1bc69c', soundA: '883ee8bd67c284161d0156b0e10fcc7dc79be5c0526423809174e456544b5515' }
+const OPENING_PIN = { frames: 738, refFrame: 250, commit: '91454816e427625f864aa8a8a8804e2ff584f90c', soundA: '7a4b56a3ac577157de3a61b6d72ec42f8b3e8add0482a82aaf07540e7022c68e' }
 const FILM_B_FRAMES = 3600
 const LOOP_FRAMES = 480
 const FILM_A_FRAMES = FILM_B_FRAMES + OPENING_PIN.frames
@@ -3111,7 +3111,7 @@ describe('order 340: the three things the third reader asked for, and the openin
   })
   it("holds the opening's numbers in every place that carries them", () => {
     const places = openingPlaces(rel())
-    expect(places.length).toBe(19)
+    expect(places.length).toBe(20)
     expect(places.filter((p) => !p.ok).map((p) => `${p.file}: ${p.what}: holds ${p.has}, wanted ${p.want}`)).toEqual([])
     // each place of words is found once, at a line of its file
     for (const p of places.filter((q) => !q.madeBy)) expect(p.line, p.file).toBeGreaterThan(0)
@@ -3136,14 +3136,14 @@ describe('order 340: the three things the third reader asked for, and the openin
       }
       edit('render/opening-pack/manifest.json', (o) => { o.frameCount = before.frames - 129 })
       edit('render/PLAN.json', (o) => {
-        o.frames.find((f: { what: string }) => f.what === 'opening').frame = 250
+        o.frames.find((f: { what: string }) => f.what === 'opening').frame = 300
         o.opening.commit = 'c'.repeat(40)
         o.sound['film-a'] = 'd'.repeat(64)
       })
       const old = openingPlaces(root).filter((p) => !p.ok)
-      expect(old.filter((p) => !p.madeBy)).toHaveLength(8)
+      expect(old.filter((p) => !p.madeBy)).toHaveLength(9)
       const wrote = writeOpeningPlaces(root)
-      expect(wrote).toHaveLength(8)
+      expect(wrote).toHaveLength(9)
       const after = openingPlaces(root)
       expect(after.filter((p) => !p.madeBy && !p.ok)).toEqual([])
       // what the stamp makes is not written by this tool: it stays old until the stamp is made again
@@ -3151,8 +3151,8 @@ describe('order 340: the three things the third reader asked for, and the openin
       const read = (f: string) => fs.readFileSync(path.join(root, f), 'utf8')
       const filmA = FILM_B_FRAMES + before.frames - 129
       expect(read('RENDER-ON-YOUR-PC.md')).toContain(`the film with its opening, ${filmA.toLocaleString('en-US')} frames, with sound`)
-      expect(read('tests/handoff.test.ts')).toContain(`const OPENING_PIN = { frames: ${before.frames - 129}, refFrame: 250, commit: '${'c'.repeat(40)}', soundA: '${'d'.repeat(64)}' }`)
-      expect(read('render/README.md')).toContain('loop:0,opening:250')
+      expect(read('tests/handoff.test.ts')).toContain(`const OPENING_PIN = { frames: ${before.frames - 129}, refFrame: 300, commit: '${'c'.repeat(40)}', soundA: '${'d'.repeat(64)}' }`)
+      expect(read('render/README.md')).toContain('loop:0,opening:300')
       expect(read('tests/master.test.ts')).toContain(`{ wanted: ${before.frames - 129}, found: ${before.frames - 130} }`)
       // nothing else of the file Brandon's agent reads moved: the same lines but the one
       const was = md.split('\n')

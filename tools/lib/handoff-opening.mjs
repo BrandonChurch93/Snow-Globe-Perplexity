@@ -38,10 +38,11 @@ export function wordPlaces(t) {
   return [
     { file: 'RENDER-ON-YOUR-PC.md', what: "film A's frames in the table of the files", re: /(the film with its opening, )([\d,]+)( frames, with sound)/, want: [comma(t.filmA)] },
     { file: 'tools/briefs/p6/master.md', what: "film A's frames", re: /(\(film A, )([\d,]+)( frames\))/, want: [comma(t.filmA)] },
-    { file: 'tools/README.md', what: "the opening's frames and chunks", re: /(The opening, from the real 4K pack \()(\d+)( frames, )(\d+)( chunks\))/, want: [String(t.frames), String(t.chunks)], byHand: 'the megabytes, the dB and the seconds after it were measured on the pack of that day: measure them again or say of which pack they are' },
+    { file: 'tools/README.md', what: "the opening's frames beside the measures of the earlier pack", re: /(The opening, from the real 4K pack as it was before decision 330 \(867 frames, 29 chunks; the pack now has )(\d+)( frames, since ruling 335, and this was not measured again\))/, want: [String(t.frames)], byHand: 'the megabytes, the dB and the seconds after it are of the pack of 867 frames, and the line says so: they were not measured again' },
     { file: 'render/README.md', what: 'the reference frame in the stamp line', re: /(loop:0,opening:)(\d+)()/, want: [String(t.refFrame)] },
     { file: 'tools/lib/handoff.mjs', what: 'the reference frame in a comment', re: /("the opening frame )(\d+)(")/, want: [String(t.refFrame)] },
     { file: 'tests/handoff.test.ts', what: 'the pins of the tests', re: /(const OPENING_PIN = \{ frames: )(\d+)(, refFrame: )(\d+)(, commit: ')([0-9a-f]{40})(', soundA: ')([0-9a-f]{64})(' \})/, want: [String(t.frames), String(t.refFrame), t.commit, t.soundA] },
+    { file: 'tests/master.test.ts', what: "the name of the opening's last chunk", re: /(chunkStem\('opening', )(\d+)(, )(\d+)(\)\)\.toBe\('opening-)(\d{6})(-)(\d{6})('\))/, want: [String(Math.floor((t.frames - 1) / 30) * 30), String(t.frames - 1), six(Math.floor((t.frames - 1) / 30) * 30), six(t.frames - 1)] },
     { file: 'tests/master.test.ts', what: "film A's seconds in a made up case", re: /(finalKbps\(\{ targetMb: 500, seconds: )([\d.]+)(, audioKbps: 320 \}\)\)\.toBeLessThan\(kbps\))/, want: [String(t.seconds)] },
     { file: 'tests/master.test.ts', what: "the opening's frames in a made up case", re: /(failing\(\{ opening: \{ wanted: )(\d+)(, found: )(\d+)( \} \}\))/, want: [String(t.frames), String(t.frames - 1)] },
   ]

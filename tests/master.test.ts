@@ -267,7 +267,7 @@ describe('names', () => {
 
   it('names chunks, frames, tiers and branches', () => {
     expect(chunkStem('film-b', 30, 59)).toBe('film-b-000030-000059')
-    expect(chunkStem('opening', 840, 869)).toBe('opening-000840-000869')
+    expect(chunkStem('opening', 720, 737)).toBe('opening-000720-000737')
     expect(stillName()).toBe('frame-000000.png')
     expect(tierOf(12)).toBe('samples-12')
     expect(tierSamples(tierOf(12))).toBe(12)
@@ -824,7 +824,7 @@ describe('the one encode of a master', () => {
     expect(kbps).toBeGreaterThan(64000)
     expect(kbps).toBeLessThan(66667 - 320)
     expect(((kbps + 320) * 60) / 8000).toBeLessThan(500)
-    expect(finalKbps({ targetMb: 500, seconds: 74.45, audioKbps: 320 })).toBeLessThan(kbps)
+    expect(finalKbps({ targetMb: 500, seconds: 72.3, audioKbps: 320 })).toBeLessThan(kbps)
     expect(() => finalKbps({ targetMb: 0.001, seconds: 60, audioKbps: 320 })).toThrow(/leaves no bits/)
     expect(() => finalKbps({ targetMb: 500, seconds: 0 })).toThrow(/above zero/)
   })
@@ -899,7 +899,7 @@ describe('the one encode of a master', () => {
     expect(failing({ bytes: 500.2e6 })).toEqual(['file size'])
     expect(failing({ bytes: 600e6, targetMb: null })).toEqual(['file size'])
     expect(failing({ psnr: { least: M.final.minPsnr - 0.01, leastFrame: 12, mean: 50 } })).toEqual(['luma PSNR against the chunks'])
-    expect(failing({ opening: { wanted: 867, found: 866 } })).toEqual(["the opening's frames"])
+    expect(failing({ opening: { wanted: 738, found: 737 } })).toEqual(["the opening's frames"])
   })
 
   it('holds the loop to the best second of film B and to an even wrap', () => {
