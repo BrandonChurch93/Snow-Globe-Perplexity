@@ -31,7 +31,8 @@ export interface AppBridge {
 
 export interface InterfaceHandle {
   setVisible(visible: boolean): void
-  dispose(): void
+  /** Takes the interface from the page. With `keep` its status node stays, alone and empty, and is handed back. */
+  dispose(keep?: boolean): HTMLElement | null
 }
 
 export interface ProbeLevelResult {

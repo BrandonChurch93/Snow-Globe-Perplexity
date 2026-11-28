@@ -103,6 +103,8 @@ function watchCard() {
   w.turns = 0
   w.loops = 0
   window.requestAnimationFrame = (fn) => {
+    // What is no function is the browser's to refuse, in its own words.
+    if (typeof fn !== 'function') return raf(fn)
     handed.set(fn, (handed.get(fn) ?? 0) + 1)
     return raf((t) => {
       const loop = handed.get(fn) > 1
@@ -141,6 +143,13 @@ function watchCard() {
       w.on = true
       // The browser took the context by itself, before the tool asked for it.
       w.natural = w.took === undefined
+      // The status node that is in the page at the loss, and each time it is taken out of the page from here on.
+      w.status = document.querySelector('#ui [role="status"]')
+      w.statusOut = 0
+      if (w.status)
+        new MutationObserver((records) => {
+          for (const r of records) for (const n of r.removedNodes) if (n === w.status || n.contains(w.status)) w.statusOut++
+        }).observe(document.getElementById('ui'), { childList: true, subtree: true })
       w.lostAt = beat = performance.now()
       // What the frame after the loss paints of each season mark: the light of its dot and the colour of its glyph.
       raf(() => {
@@ -191,7 +200,9 @@ const read = (page) =>
     const first = document.getElementById('first')
     const imgs = [...first.querySelectorAll('img')]
     const stills = imgs.filter((i) => !i.src.startsWith('data:'))
-    const notice = document.querySelector('#ui [role="status"]')
+    // The words that are seen, and every status node of the interface with what it says.
+    const notice = document.querySelector('#ui > p')
+    const status = [...document.querySelectorAll('#ui [role="status"]')]
     return {
       address: location.search,
       firstPicture: doc.dataset.firstPicture ?? '',
@@ -202,6 +213,9 @@ const read = (page) =>
       stillArrived: stills.length > 0 && stills.every((i) => i.complete && i.naturalWidth > 0),
       soft: imgs.length - stills.length,
       notice: notice ? notice.textContent : '',
+      said: status.map((n) => n.textContent),
+      // The status node that says the words is the one that was in the page at the loss, never taken out since.
+      sameStatus: status.length === 1 && status[0] === window.__card.status && window.__card.statusOut === 0,
       controls: document.getElementById('ui').dataset.interface ?? '',
       lit: [...document.querySelectorAll('[data-season][aria-pressed="true"]')].map((b) => b.dataset.season).join(' '),
       held: document.querySelector('[data-control="shake"]')?.getAttribute('aria-disabled') ?? '',
@@ -361,6 +375,8 @@ async function run(id, size) {
   const page = await context.newPage()
   const lines = []
   const where = []
+  /** A line the browser writes by itself for a file of this server that it could not fetch. */
+  const refused = (i) => /^error: Failed to load resource: net::ERR_/.test(lines[i]) && where[i].startsWith(server.url)
   // Every load of the case: when the page asked for a document, and which. A change of address inside the document asks for none.
   const navs = []
   const began = Date.now()
@@ -464,6 +480,9 @@ async function run(id, size) {
       await context.setOffline(true)
       notes.push('the mark of a load made a moment ago was written by the tool, then every request was refused')
     }
+    // With every request refused the file of the still cannot be had again: this server lets the browser keep nothing
+    // (cache-control: no-store). The case wants the words; what the picture is then is noted, not wanted.
+    const cut = id === 'offline'
     const before = await shot('1-before', 'before the loss')
     const at = await read(page)
     // The season the page draws, read from its picture: the still that a loss lays is wanted of that one, whatever was asked for.
@@ -518,11 +537,11 @@ async function run(id, size) {
       need(!then.natural, 'the browser took the context by itself before the tool did')
       need(!then.canvasShown, 'the canvas is still shown after the loss')
       need(then.stillFiles.length > 0 && then.stillFiles.every((f) => f.startsWith(`${wanted}-`)), `the still laid is ${then.stillFiles.join(', ') || 'none'}, wanted one of ${wanted}`)
-      need(then.soft > 0 || then.stillArrived, 'no picture of the still was there in the frame after the loss')
+      if (!cut) need(then.soft > 0 || then.stillArrived, 'no picture of the still was there in the frame after the loss')
       // The picture after the loss is of the season the picture before it showed: both are read from the pictures.
       const stands = await seasonOf(lost.file, refs)
-      need(stands.season === wanted, `the picture after the loss shows ${stands.season} (${stands.text}), the picture before it ${wanted} (${drawn.text})`)
-      notes.push(`by the pictures: ${wanted} before the loss (${drawn.text}), ${stands.season} after it (${stands.text})`)
+      if (!cut) need(stands.season === wanted, `the picture after the loss shows ${stands.season} (${stands.text}), the picture before it ${wanted} (${drawn.text})`)
+      notes.push(cut ? `by the pictures: ${wanted} before the loss (${drawn.text}), no still after it (mean ${lost.mean.toFixed(1)} against ${before.mean.toFixed(1)})` : `by the pictures: ${wanted} before the loss (${drawn.text}), ${stands.season} after it (${stands.text})`)
       if (!loop && id !== 'offline') {
         // The season mark that is lit is the season of the still, in the frame after the loss: what that frame paints of each
         // mark, and the marks in the picture. Shake does nothing from here on.
@@ -538,7 +557,7 @@ async function run(id, size) {
       need(then.calls === 0, `${then.calls} calls reached the card after the loss (${Object.entries(then.names).slice(0, 6).map(([k, n]) => `${k} ${n}`).join(', ')})`)
       need(then.frames === 0, `${then.frames} frames of the page were called after the loss`)
     }
-    need(lost.dark < before.dark + 0.1 && lost.mean > before.mean * 0.6, `the picture right after the loss is darker than a whole one (mean ${lost.mean.toFixed(1)} against ${before.mean.toFixed(1)}, dark share ${lost.dark.toFixed(3)} against ${before.dark.toFixed(3)})`)
+    if (!cut) need(lost.dark < before.dark + 0.1 && lost.mean > before.mean * 0.6, `the picture right after the loss is darker than a whole one (mean ${lost.mean.toFixed(1)} against ${before.mean.toFixed(1)}, dark share ${lost.dark.toFixed(3)} against ${before.dark.toFixed(3)})`)
 
     let again = null
     if (id === 'offline') {
@@ -547,12 +566,14 @@ async function run(id, size) {
       const stays = await read(page)
       await shot('3-stays', 'the state it stays in')
       need(stays.cannot === '1' && stays.notice === NOTICE, `with the network gone the notice is "${stays.notice}"`)
-      need(!stays.canvasShown && (stays.soft > 0 || stays.stillArrived), 'the page does not stay on a picture')
+      need(stays.said.length === 1 && stays.said[0] === NOTICE && stays.sameStatus, `the status nodes say ${JSON.stringify(stays.said)}, and the one that was there at the loss ${stays.sameStatus ? 'says it' : 'does not, or was taken out'}`)
+      need(!stays.canvasShown, 'the canvas is shown')
+      need(stays.stillFiles.length > 0 && stays.stillFiles.every((f) => f.startsWith(`${wanted}-`)), `the still laid is ${stays.stillFiles.join(', ') || 'none'}, wanted one of ${wanted}`)
       need(navs.length === from, 'the page loaded again')
       need(stays.calls === 0 && stays.frames === 0 && stays.copies === 0, `${stays.calls} calls reached the card, ${stays.frames} frames were called, ${stays.copies} copies of the canvas were made`)
-      const other = where.filter((u) => !/\/first\//.test(u))
-      need(other.length === 0, `${other.length} console lines that are not of a still's file: ${[...new Set(other)].join(', ') || 'no address'}`)
-      notes.push(`network gone: notice "${stays.notice}", ${lines.length} console lines, ${lines.length - other.length} of them the browser's own for a file of the still that it could not fetch`)
+      const other = lines.filter((_, i) => !refused(i))
+      need(other.length === 0, `${other.length} console lines that are not the browser's own for a file it could not fetch: ${[...new Set(other)].slice(0, 4).join(' | ')}`)
+      notes.push(`network gone: notice "${stays.notice}", said by ${stays.said.length} status node${stays.said.length === 1 ? '' : 's'}; the file of the still ${stays.stillArrived ? 'was there' : 'could not be fetched, the page stands on its ground with the words'}; ${lines.length} console lines, ${lines.length - other.length} of them the browser's own for a file that it could not fetch`)
       throw DONE
     }
     if (id === 'none') {
@@ -645,6 +666,8 @@ async function run(id, size) {
         const stays = await read(page)
         await shot('6-stays', 'the state it stays in')
         need(stays.cannot === '1' && stays.notice === NOTICE, `the notice is "${stays.notice}"`)
+        // The words are said by the status node that was in the page already, and by no second one.
+        need(stays.said.length === 1 && stays.said[0] === NOTICE && stays.sameStatus, `the status nodes say ${JSON.stringify(stays.said)}, and the one that was there at the loss ${stays.sameStatus ? 'says it' : 'does not, or was taken out'}`)
         need(!stays.canvasShown && stays.stillFiles.length > 0 && stays.stillFiles.every((f) => f.startsWith(`${wanted}-`)) && stays.stillArrived, 'the page does not stay on its still')
         need(stays.calls === 0, `${stays.calls} calls reached the card after the second loss`)
         need(stays.frames === 0, `${stays.frames} frames of the page were called after the second loss`)
@@ -659,8 +682,8 @@ async function run(id, size) {
   } catch (e) {
     if (e !== DONE) fails.push(`the tool stopped: ${String(e.message ?? e).split('\n')[0]}`)
   }
-  // With the network gone the browser writes a line of its own for each file of the still that it cannot fetch: not the page's.
-  const counted = id === 'offline' ? lines.filter((_, i) => !/\/first\//.test(where[i])) : lines
+  // With the network gone the browser writes a line of its own for each file that it cannot fetch: not the page's.
+  const counted = id === 'offline' ? lines.filter((_, i) => !refused(i)) : lines
   need(counted.length === 0, `${counted.length} lines in the console`)
   notes.push(`loads: ${navs.map((n) => `${(n.ms / 1000).toFixed(1)} s ${n.address}`).join('; ')}`)
   extra = { ...extra, loads: navs }

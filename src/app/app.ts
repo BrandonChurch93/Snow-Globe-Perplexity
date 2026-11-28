@@ -155,7 +155,7 @@ export function startApp(d: AppDeps): AppBridge {
   let barFor = ''
   let room = -1
   let roomFor = ''
-  let face: { dispose(): void } | null = null
+  let face: { dispose(keep?: boolean): HTMLElement | null } | null = null
   let shown = params.season
   let next = 0
   let gone = false
@@ -599,6 +599,7 @@ export function startApp(d: AppDeps): AppBridge {
       keepStill()
       stage.stop?.()
       stopDetail()
+      sim.stop?.()
       engine?.setMuted(true)
       track?.pause()
       pointer = -1
@@ -616,9 +617,9 @@ export function startApp(d: AppDeps): AppBridge {
     },
     cannot(): void {
       if (!ui) return
-      face?.dispose()
-      // The notice came with the page: nothing is asked of the network at the moment the page must stay.
-      showCannot(ui, 'lost')
+      // The notice came with the page: nothing is asked of the network at the moment the page must stay. The status node
+      // that the interface mounted with the controls stays, and the words are put into it (src/ui/cannot.ts).
+      showCannot(ui, 'lost', face?.dispose(true) ?? null)
     },
   })
 
@@ -646,8 +647,10 @@ export function startApp(d: AppDeps): AppBridge {
       face = controls.mountInterface(ui, bridge)
       mounted = true
     }
-    if (!audioShips || probing) return
+    if (!audioShips || probing || gone) return
     const audio = await loadAudio()
+    // The sound that arrives after the picture is gone is not made: a page on its still plays nothing.
+    if (gone) return
     if (!audio) {
       soundAvailable = false
       tell()

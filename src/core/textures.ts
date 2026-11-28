@@ -91,10 +91,15 @@ export const detailOwed = (group?: string): number => owed.filter((o) => !group 
 
 let stopped = false
 
-/** The card is gone (src/app/lost.ts): no picture is handed to it from here on, and a picture on its way waits for a turn that does not come. */
+/** The card is gone (src/app/lost.ts): no picture is handed to it from here on, and the pictures on their way are let go. */
 export function stopDetail(): void {
   stopped = true
+  for (const bitmap of decoded) bitmap.close()
+  decoded.clear()
 }
+
+/** Whole pictures that are decoded and wait for their frame. A page that stops lets them go: no frame will take them. */
+const decoded = new Set<ImageBitmap>()
 
 const nextFrame = (): Promise<void> =>
   new Promise((resolve) => {
@@ -133,12 +138,17 @@ export function loadDetail(assets: Assets): Promise<void> {
   let handing: Promise<void> = Promise.resolve()
   const failed: Owed[] = []
   const lane = async (): Promise<void> => {
-    for (let o = owed.shift(); o; o = owed.shift()) {
+    for (let o = stopped ? undefined : owed.shift(); o; o = stopped ? undefined : owed.shift()) {
       const { name, file } = o
       try {
         const bitmap = await decode(await assets.fetchFile(file.path, true))
         assets.release(file.path)
+        // The page stopped while this picture was on its way: it is let go, and the lane ends.
+        if (stopped) return bitmap.close()
+        decoded.add(bitmap)
         handing = handing.then(turn).then(() => {
+          decoded.delete(bitmap)
+          if (stopped) return bitmap.close()
           const e = textures.get(name)
           if (!e) return bitmap.close()
           const old = e.texture.image as ImageBitmap

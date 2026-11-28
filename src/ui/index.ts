@@ -485,7 +485,11 @@ export function mountInterface(root: HTMLElement, bridge: AppBridge): InterfaceH
       }
       paint()
     },
-    dispose(): void {
+    /**
+     * Takes the controls from the page. With `keep` the status node stays where it is, alone and empty, and is handed
+     * back: a page that stands says its words in it (src/ui/cannot.ts).
+     */
+    dispose(keep = false): HTMLElement | null {
       unsubscribe()
       for (const t of [latchTimer, hintTimer, idleTimer, fontTimer, ...[...pressed.values()].map((p) => p.timer)]) window.clearTimeout(t)
       window.removeEventListener('pointerup', onRelease, { capture: true })
@@ -501,7 +505,13 @@ export function mountInterface(root: HTMLElement, bridge: AppBridge): InterfaceH
       unwatch()
       unveil()
       delete root.dataset.interface
-      ui.remove()
+      if (!keep) {
+        ui.remove()
+        return null
+      }
+      for (const part of [...ui.childNodes]) if (part !== live) part.remove()
+      live.textContent = ''
+      return live
     },
   }
 }

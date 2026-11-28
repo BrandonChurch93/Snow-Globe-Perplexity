@@ -40,13 +40,19 @@ function face(): void {
   }
 }
 
-/** The notice, in the words of a browser that has no WebGL2 (`cannot`) or of a page whose globe stopped drawing (`lost`). */
-export function showCannot(root: HTMLElement, which: 'cannot' | 'lost' = 'cannot'): HTMLElement {
+/**
+ * The notice, in the words of a browser that has no WebGL2 (`cannot`) or of a page whose globe stopped drawing (`lost`).
+ * `status` is a status node that was in the page before the words, the interface's (src/ui/index.ts). The words are put
+ * into it and it stays where it is: a reader says what comes into a status it knows already, and may pass over a status
+ * that comes with its words. The line that is seen is then no status of its own, so that the words are said once.
+ */
+export function showCannot(root: HTMLElement, which: 'cannot' | 'lost' = 'cannot', status: HTMLElement | null = null): HTMLElement {
+  const known = status !== null && root.contains(status)
   const line = document.createElement('p')
   const words = document.createElement('span')
   line.style.cssText = LINE
   words.style.cssText = WORDS
-  line.setAttribute('role', 'status')
+  if (!known) line.setAttribute('role', 'status')
   copy[which].split(/(?<=\.) /).forEach((sentence, i) => {
     const part = document.createElement('span')
     part.style.cssText = SENTENCE
@@ -55,7 +61,11 @@ export function showCannot(root: HTMLElement, which: 'cannot' | 'lost' = 'cannot
   })
   line.append(words)
   face()
-  root.replaceChildren(line)
+  if (known) {
+    for (const part of [...root.childNodes]) if (!part.contains(status)) part.remove()
+    root.append(line)
+    status.textContent = copy[which]
+  } else root.replaceChildren(line)
   document.documentElement.dataset.cannot = '1'
   return line
 }

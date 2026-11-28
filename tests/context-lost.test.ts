@@ -440,7 +440,7 @@ describe('the words of a page that stays on its still', () => {
   /** The app's answer when the watch tells it that the page stays. */
   const stays = (): string => {
     expect(app.match(/showCannot\(/g)).toHaveLength(1)
-    expect(app).toMatch(/ {4}cannot\(\): void \{\n {6}if \(!ui\) return\n {6}face\?\.dispose\(\)\n(?: {6}\/\/.*\n)* {6}showCannot\(ui, 'lost'\)\n {4}\},\n/)
+    expect(app).toMatch(/ {4}cannot\(\): void \{\n {6}if \(!ui\) return\n(?: {6}\/\/.*\n)* {6}showCannot\(ui, 'lost', face\?\.dispose\(true\) \?\? null\)\n {4}\},\n/)
     return notice('lost')
   }
 
