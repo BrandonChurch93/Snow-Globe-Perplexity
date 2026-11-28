@@ -74,7 +74,10 @@
         var mode = asked.get('mode')
         // A capture address is the live page, and has its still, unless a tool serves it from this machine in a format the app has (src/core/params.ts).
         if (mode === 'capture' && (['localhost', '127.0.0.1', '[::1]'].indexOf(location.hostname) < 0 || (asked.has('format') && ['uhd', 'hd', 'preview', 'phone', 'tablet'].indexOf(asked.get('format')) < 0))) mode = 'live'
-        if (!T || !box || ['autopilot', 'loop', 'capture'].indexOf(mode) >= 0) return
+        if (!T || !box || mode === 'capture') return
+        // The films and the loop are not the page at rest: no first still is laid under them while they draw. There a still is
+        // laid only when the page asks for one by name, with its picture gone (`stillOf`, below).
+        var usual = ['autopilot', 'loop'].indexOf(mode) < 0
         var season = T.seasons.indexOf(asked.get('season')) < 0 ? T.season : asked.get('season')
         var SCALE = 1e5
         var layers = []
@@ -415,6 +418,7 @@
           var top = layers[layers.length - 1]
           if (top) top.over.style.transition = 'none'
         }
+        if (!usual) return
         window.firstStill = first
         window.addEventListener('resize', resized)
         place(null, true)

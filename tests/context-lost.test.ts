@@ -326,7 +326,7 @@ describe('the words of a page that stays on its still', () => {
   /** The page's answer when it is given no WebGL2 context at all: the words go by the memory, and the throw is main's. */
   const refused = (p: ReturnType<typeof page>): string => {
     expect(main.match(/showCannot\(/g)).toHaveLength(1)
-    expect(main).toContain("    if (!capture && ui) void import('./ui/cannot').then((m) => m.showCannot(ui, drewBefore() ? 'lost' : 'cannot'))\n    throw e\n")
+    expect(main).toContain("    const before = !capture && drewBefore()\n    if (before && !window.firstStill) window.stillOf?.(params.season)\n    if (!capture && ui) void import('./ui/cannot').then((m) => m.showCannot(ui, before ? 'lost' : 'cannot'))\n    throw e\n")
     return notice(drewBefore(p.win) ? 'lost' : 'cannot')
   }
 

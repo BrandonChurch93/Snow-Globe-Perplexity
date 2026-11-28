@@ -290,6 +290,13 @@ describe('the page before the app runs', () => {
       const { box, win } = open(1920, 1080, `?mode=${mode}`)
       expect(box.children, mode).toHaveLength(0)
       expect(win.firstStill, mode).toBeUndefined()
+      // A screen that changes shape lays nothing there either: no first still is waiting to be placed.
+      win.resize(1280, 720)
+      win.later()
+      expect(box.children, mode).toHaveLength(0)
+      expect(win.firstStill, mode).toBeUndefined()
+      // The films and the loop can ask for a still by name when their picture is gone; a capture page has no visitor.
+      expect(typeof win.stillOf, mode).toBe(mode === 'capture' ? 'undefined' : 'function')
     }
   })
 
@@ -674,5 +681,51 @@ describe('the still of a season, for a page that lost its picture', () => {
     const { box, win } = open(1920, 1080, '?season=summer')
     win.stillOf!('monsoon')
     expect(stillsIn(box).every((s) => s.src.startsWith('first/summer-'))).toBe(true)
+  })
+
+  // The films and the loop draw with no still under them. With their picture gone they had none to stand on: the page was
+  // one flat dark colour. The same still is laid there, when it is asked for and not before.
+  it('on the address of a film or of the loop: nothing until it is asked for, then the whole still of that season, which follows the screen and goes as the first goes', () => {
+    for (const mode of ['autopilot', 'loop']) {
+      for (const f of judged) {
+        const note = `${mode} ${f.id}`
+        const { box, win } = open(f.width, f.height, `?mode=${mode}&season=fall`)
+        expect([box.children.length, win.firstStill], note).toEqual([0, undefined])
+        win.stillOf!('spring')
+        expect(win.firstStill, note).toBeDefined()
+        const soft = softIn(box)
+        expect(soft, note).toHaveLength(1)
+        expect(table.b.spring!.some((data) => soft[0]!.src === `data:image/webp;base64,${data}`), note).toBe(true)
+        const b = boxOf(soft[0]!)
+        expect([b.x <= 0, b.y <= 0, b.right >= f.width, b.bottom >= f.height], note).toEqual([true, true, true, true])
+        const stills = stillsIn(box)
+        expect(stills.length, note).toBeGreaterThan(0)
+        for (const img of stills) expect(img.src, note).toMatch(/^first\/spring-/)
+        // It is the still the live page lays for that season on that screen, file for file.
+        const live = open(f.width, f.height, '?season=spring')
+        expect(stills.map((img) => img.src), note).toEqual(stillsIn(live.box).map((img) => img.src))
+        // The season of the address, where the page asks for that one: a tab that was refused its picture at its own load.
+        win.stillOf!('fall')
+        expect(stillsIn(box).every((img) => img.src.startsWith('first/fall-')), note).toBe(true)
+        win.resize(f.height, f.width)
+        expect(stillsIn(box).some((img) => img.src.startsWith('first/fall-')), note).toBe(true)
+        win.firstStill!.end()
+        expect([box.children.length, win.firstStill], note).toEqual([0, undefined])
+        win.resize(f.width, f.height)
+        expect(box.children, note).toHaveLength(0)
+      }
+    }
+  })
+
+  it('the app asks for it at the loss whatever is playing, takes a film\'s opening away with the canvas, and a tab refused its picture at its own load asks for it too', () => {
+    const app = fs.readFileSync(path.join(root, 'src', 'app', 'app.ts'), 'utf8')
+    const main = fs.readFileSync(path.join(root, 'src', 'main.ts'), 'utf8')
+    const stand = app.slice(app.indexOf('    stand(): string {\n'), app.indexOf('    cannot(): void {\n'))
+    const steps = ['      if (opening) opening.hidden = true\n', '      if (!window.firstStill || season !== params.season) window.stillOf?.(season)\n', '      delete canvas.dataset.live\n']
+    const at = steps.map((step) => stand.indexOf(step))
+    expect(at.every((a, i) => a >= 0 && (i === 0 || a > at[i - 1]!))).toBe(true)
+    // Asked for in every mode: only the placing by the app's own measure is the live page's.
+    expect(stand).toContain("      if (playing === 'live') {\n        window.addEventListener('resize', placeStill)\n        placeStill()\n      }\n")
+    expect(main).toContain('    const before = !capture && drewBefore()\n    if (before && !window.firstStill) window.stillOf?.(params.season)\n')
   })
 })

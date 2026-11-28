@@ -48,8 +48,12 @@ const gfx = (() => {
     return createGfx(canvas, { deny: params.deny, preserve: capture, visitor })
   } catch (e) {
     const ui = document.getElementById('ui')
-    // A tab that loaded itself after a loss drew the globe before: there the notice says that the globe stopped.
-    if (!capture && ui) void import('./ui/cannot').then((m) => m.showCannot(ui, drewBefore() ? 'lost' : 'cannot'))
+    // A tab that loaded itself after a loss drew the globe before: there the notice says that the globe stopped. On the
+    // address of a film or of the loop no first still is laid (index.html): such a tab is given the still of its season,
+    // a whole picture under the words, as the live page has.
+    const before = !capture && drewBefore()
+    if (before && !window.firstStill) window.stillOf?.(params.season)
+    if (!capture && ui) void import('./ui/cannot').then((m) => m.showCannot(ui, before ? 'lost' : 'cannot'))
     throw e
   }
 })()

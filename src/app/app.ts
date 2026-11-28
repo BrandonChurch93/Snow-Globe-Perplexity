@@ -602,6 +602,8 @@ export function startApp(d: AppDeps): AppBridge {
       track?.pause()
       pointer = -1
       drag.up()
+      // A film's opening is drawn over the canvas: it goes with it, and the still is the whole picture.
+      if (opening) opening.hidden = true
       if (!window.firstStill || season !== params.season) window.stillOf?.(season)
       if (playing === 'live') {
         window.addEventListener('resize', placeStill)
