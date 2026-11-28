@@ -29,6 +29,8 @@ export interface KitMoment {
   beat: number | null
   seed: number
   frame: StageFrame
+  /** True in a shake that keeps its season (`Moment.kept`, src/core/stage.ts): what lay on the table stays as the season at rest draws it. Not given, it is false. */
+  kept?: boolean
 }
 
 export interface SeasonKit {

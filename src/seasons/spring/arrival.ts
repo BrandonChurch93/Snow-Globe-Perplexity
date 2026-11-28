@@ -15,6 +15,9 @@ export function arrival(): THREE.Object3D {
 }
 
 export function landingClock(moment: KitMoment): number {
+  // A shake that keeps its season brought nothing. The petals on the table and the pool lay there before it and lie there still,
+  // as at rest: the clock of their arrival stays held through the shake and after its landing.
+  if (moment.kept) return HELD
   const f = moment.frame
   const swap = config.shake.swapWindow
   const shaking = moment.beat !== null && moment.beat >= swap.fromBeat

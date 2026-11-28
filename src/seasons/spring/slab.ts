@@ -29,6 +29,12 @@ const veil = {
   blendDstAlpha: THREE.OneFactor,
 } as const
 
+/**
+ * The pool's own copy of the trickle's `uWater`, set each frame in `update`: the same numbers, but for the strength in a shake
+ * that keeps its season (`poolWater`). Everywhere else the pool reads what the trickle reads.
+ */
+const poolUniform = { value: waterUniforms.uWater.value.clone() }
+
 const uniforms = {
   uPetals: { value: null as THREE.Texture | null },
   uFar: { value: null as THREE.Texture | null },
@@ -410,7 +416,7 @@ function makeSurface(): THREE.Group {
   far.position.y = 0.05
   far.frustumCulled = false
   far.renderOrder = 2
-  const pool = new THREE.Mesh(new THREE.PlaneGeometry(4.4 * POOL.radiusMm, 4.4 * POOL.radiusMm), stageShader({ ...lit, uniforms: shared, fragment: POOL_FRAG, params: { ...veil } }))
+  const pool = new THREE.Mesh(new THREE.PlaneGeometry(4.4 * POOL.radiusMm, 4.4 * POOL.radiusMm), stageShader({ ...lit, uniforms: { ...shared, uWater: poolUniform }, fragment: POOL_FRAG, params: { ...veil } }))
   pool.rotation.x = -Math.PI / 2
   pool.frustumCulled = false
   pool.renderOrder = 3
@@ -449,9 +455,21 @@ function petalContactShare(sinceLanding: number): number {
   return t * t * (3 - 2 * t)
 }
 
+/** The share of the jump's clock the petals read. A landing eases it in from nothing; a shake that keeps its season leaves it whole, so its landing moves no petal. */
+export function petalContact(moment: Pick<KitMoment, 'sinceLanding' | 'kept'>): number {
+  return moment.kept ? 1 : petalContactShare(moment.sinceLanding)
+}
+
+/** The strength of the pool's water: the trickle's, and whole through a shake that keeps its season, where the pool lies as at rest while the trickle leaves the base and comes back. */
+export function poolWater(moment: Pick<KitMoment, 'kept'>, trickle: number): number {
+  return moment.kept ? 1 : trickle
+}
+
 export function update(moment: KitMoment): void {
   // The arrival cues the puff early; blend that clock in from zero at actual contact.
-  uniforms.uJump.value.y = petalContactShare(moment.sinceLanding)
+  uniforms.uJump.value.y = petalContact(moment)
+  // The base has set the trickle for this frame (src/seasons/spring/index.ts updates it first).
+  poolUniform.value.copy(waterUniforms.uWater.value).setW(poolWater(moment, waterUniforms.uWater.value.w))
   const f = moment.frame
   const flies = f.from !== f.to && (f.from.season === 'spring' || f.to.season === 'spring') && gustStreaks(f.sample, f.to.season === 'spring', f.blurMm, f.pose.focusMm)
   for (const show of inAir) show(flies)
