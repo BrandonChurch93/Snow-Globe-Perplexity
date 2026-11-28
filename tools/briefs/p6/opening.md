@@ -34,6 +34,8 @@ Not its code and not its typeface. The typeface is Perplexity's interface font, 
 - Memory: decoded pictures are kept in a small window, not all at once.
 
 ### 4. The film's times: `src/film/opening.ts`
+History: the paragraph below is the brief as it was given, and its speed no longer stands. Decision 330 and ruling 335 of `kit/PROGRESS.md` replaced the 14 characters a second by the rhythm of `intro.typing` and shortened the level change.
+
 `openingPlan()` stays the one truth for every time, for the sound cues as well (`keyTaps`, `send`, the frame count). Keep every field it has; add what the tool needs (the pointer's travel, the frame the last line is done). The numbers of `intro` in `config/showcase.json` are Brandon's and fixed: 14 characters a second, 0.8 s before the send, 0.9 s between lines, 1.2 s of hold, at most 16 s. The pauses in `PAUSES` are the build's own and yours to set, by these rules:
 - A lead of about half a second on the empty composer, so the first frame is the product's screen at rest.
 - Every travel of the pointer takes at least half a second and reads as a hand moving, never a jump. One pointer for all three presses (the chip, the level, the send): it comes in once and stays.
