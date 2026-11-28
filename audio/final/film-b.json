@@ -9,7 +9,7 @@
     "music": null
   },
   "cutlist": {
-    "sha256": "41c0d3791baf32994da238361df06b048bba4a86e98886ef264abc84de696b64",
+    "sha256": "78f741e6f0a01254453b5763829dae8491eea2999a1c4a413b3e2634e4ab7dab",
     "source": "default-grid",
     "seconds": 60,
     "frameCount": 3600
@@ -19,81 +19,67 @@
   "placed": [
     {
       "cue": "music-box",
-      "at": 0,
-      "cents": 0
+      "at": 0
     },
     {
       "cue": "lift",
-      "at": 9.6,
-      "cents": 0
+      "at": 9.6
     },
     {
       "cue": "shake-spring",
       "at": 9.6,
-      "cents": 0,
       "downDb": -3,
       "riseMs": 30
     },
     {
       "cue": "glass-clink",
-      "at": 12,
-      "cents": 0
+      "at": 12
     },
     {
       "cue": "lift",
-      "at": 21.6,
-      "cents": 0
+      "at": 21.6
     },
     {
       "cue": "shake-summer",
       "at": 21.6,
-      "cents": 0,
       "downDb": -3,
       "riseMs": 30
     },
     {
       "cue": "glass-clink",
-      "at": 24,
-      "cents": 0
+      "at": 24
     },
     {
       "cue": "lift",
-      "at": 33.6,
-      "cents": 0
+      "at": 33.6
     },
     {
       "cue": "shake-fall",
       "at": 33.6,
-      "cents": 0,
       "downDb": -6,
       "riseMs": 30
     },
     {
       "cue": "glass-clink",
-      "at": 36,
-      "cents": 0
+      "at": 36
     },
     {
       "cue": "lift",
-      "at": 45.6,
-      "cents": 0
+      "at": 45.6
     },
     {
       "cue": "shake-winter",
       "at": 45.6,
-      "cents": 0,
       "downDb": -3,
       "riseMs": 30
     },
     {
       "cue": "glass-clink",
-      "at": 48,
-      "cents": 0
+      "at": 48
     },
     {
       "cue": "music-box",
-      "at": 57.6,
-      "cents": 0
+      "at": 57.6
     },
     {
       "cue": "amb-winter",
@@ -164,10 +150,39 @@
     "taps": 0,
     "withoutKey": 0,
     "keysWithoutTap": 0,
-    "limitMs": 20,
-    "largestOffsetMs": 0,
-    "earliestMs": 0,
-    "latestMs": 0
+    "largestOffsetSamples": 0,
+    "files": {},
+    "sameFileTwice": 0,
+    "gainDb": -15.75,
+    "level": null
+  },
+  "levelChange": {
+    "cue": "ui-level",
+    "presses": 0,
+    "laid": 0,
+    "gainDb": -11.13,
+    "ticks": [],
+    "wanted": {
+      "truePeakDb": -12,
+      "withinDb": 0.5
+    },
+    "inside": true
+  },
+  "send": {
+    "cue": "ui-send",
+    "presses": 0,
+    "laid": 0,
+    "ownTakeLaid": 0,
+    "gainDb": -8.43,
+    "sends": [],
+    "wanted": {
+      "lufs": -32,
+      "withinLu": 1,
+      "maxTruePeakDb": -6,
+      "windowSeconds": 0.4,
+      "hopSeconds": 0.05
+    },
+    "inside": true
   },
   "music": {
     "candidate": "four-tracks",
@@ -322,6 +337,6 @@
     "file": "music.wav",
     "sha256": "6bda4fcffd7a9ca47d361e6e1f09127941cb19cf07bf13791577ca9282c1f3e6"
   },
-  "engineHash": "108b05aa8366ba41",
-  "time": "2026-11-26T07:49:18.936Z"
+  "engineHash": "d0ce81a8ab4d4654",
+  "time": "2026-11-28T20:51:33.826Z"
 }

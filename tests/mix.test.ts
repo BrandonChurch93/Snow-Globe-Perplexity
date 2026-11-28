@@ -14,26 +14,55 @@ type Heard = { periodSeconds: number; seamSeconds: number; meanDb: number; seamD
 type Loop = { id: string; audio: Sound; loopStart: number; loopSeconds: number; gain: number; seam: Ends | null; heard: Heard; bars?: number; periodSeconds?: number; tailSeconds?: number; fromBar?: number; toBar?: number; leadSeconds?: number; centredByDb?: number; turnedSeconds?: number }
 type ShakeOfPack = { id: string; class: string; trimDb: number; stepDb: number; appDb: number; riseMs: number; gain: number }
 type Plan = { sprite: { audio: Sound | null; entries: Record<string, { start: number; seconds: number; gain: number }> }; loops: Loop[]; notes: string[]; laid: { id: string; state: string }[]; shakes: ShakeOfPack[]; trimsDb: Record<string, number> }
+type KeyCue = { cue: string; frame: number; at: number; class: string; file: string; shift?: number }
+type LaidKey = { index: number; cue: string; frame: number; sample: number; class: string; file: string; samples: number }
+type Span = { cue: string; from: number; to: number }
+type Tick = { frame: number; at: number; sample: number; file: string; truePeakDb: number }
+type SendRead = { frame: number; at: number; sample: number; file: string; loudestLufs: number; windowFrom: number | null; truePeakDb: number; alone: boolean }
+type LevelChange = { cue: string; presses: number; laid: number; gainDb: number; ticks: Tick[]; wanted: { truePeakDb: number; withinDb: number }; inside: boolean }
+type SendReport = { cue: string; presses: number; laid: number; ownTakeLaid: number; gainDb: number; sends: SendRead[]; wanted: { lufs: number; withinLu: number; maxTruePeakDb: number; windowSeconds: number; hopSeconds: number }; inside: boolean }
+type TypingLevel = {
+  from: number
+  to: number
+  alone: boolean
+  shortTermLufs: number
+  truePeakDb: number
+  peakAt: number
+  peakKey: { frame: number; file: string } | null
+  leftOverRightDb: number
+  send: { at: number; truePeakDb: number; overKeysDb: number } | null
+  inside: boolean
+}
 type Mixed = {
   audio: Sound
   music: Sound
   report: {
     seconds: number
     openingSeconds: number
-    placed: { cue: string; at?: number; cents?: number; moveMs?: number; downDb?: number; riseMs?: number; press?: number }[]
-    laid: { cue: string; state: string; kept: boolean; times: number; presses?: number; step?: number; varied?: boolean }[]
-    typing: { keys: number; taps: number; withoutKey: number; keysWithoutTap: number; limitMs: number; largestOffsetMs: number; earliestMs: number; latestMs: number }
+    placed: { cue: string; at?: number; frame?: number; sample?: number; class?: string; file?: string; downDb?: number; riseMs?: number }[]
+    laid: { cue: string; state: string; kept: boolean; times: number }[]
+    typing: { keys: number; taps: number; withoutKey: number; keysWithoutTap: number; largestOffsetSamples: number; files: Record<string, number>; sameFileTwice: number; gainDb: number; level: TypingLevel | null }
+    levelChange: LevelChange
+    send: SendReport
+    inputs: Record<string, string>
     skipped: { cue: string; why: string }[]
     music: { source: string; parts: { id: string; fromBar?: number; toBar?: number; centredByDb?: number }[] }
     landings: { at: number[]; beforeDb: number[]; trimsDb: number[]; afterDb: number[]; spreadDb: number }
     channels: { leftOverRightDb: number }
-    master: { lufs: number; truePeakDb: number; silent: boolean; encoded: { truePeakDb: number; roomDb: number } | null }
+    master: { gainDb: number; lufs: number; truePeakDb: number; silent: boolean; encoded: { truePeakDb: number; roomDb: number } | null }
   }
 }
 type Cut = Record<string, unknown>
 type Lib = {
   RATE: number
-  HAND_LIMIT_MS: number
+  TYPING: { cue: string; send: string; dir: string; gainDb: number; shortTermLufs: number; withinLu: number; maxTruePeakDb: number; windowSeconds: number; hopSeconds: number }
+  PRESSES: { level: { cue: string; gainDb: number; truePeakDb: number; withinDb: number }; send: { cue: string; gainDb: number; lufs: number; withinLu: number; maxTruePeakDb: number; windowSeconds: number; hopSeconds: number } }
+  keyNames(): string[]
+  setNames(): string[]
+  cueFiles(cue: string): string[]
+  layKeys(cues: KeyCue[], o: { fps: number; length: number; rate?: number; dir?: string }): { mono: Float64Array; placed: LaidKey[]; missing: string[]; inputs: Record<string, string> }
+  shortTermMax(a: Sound, from?: number, to?: number, windowSeconds?: number, hopSeconds?: number): { lufs: number; from: number | null }
+  typingLevel(a: Sound, keys: LaidKey[], spans?: Span[]): TypingLevel | null
   PEAK_MARGIN_DB: number
   LOUDNESS_BLOCK: number
   SHORT_CREST_DB: number
@@ -51,8 +80,8 @@ type Lib = {
   spriteSound(id: string, cls: string, a: Sound): { audio: Sound; gain: number; shake: Omit<ShakeOfPack, 'id'> | null } | null
   laidDirOf(keptDir: string): string
   readLaid(dir: string): { id: string; file: string | null; record: Record<string, unknown> }[]
-  laidSound(id: string, dir: string): { file: string; audio: Sound; set: { presses: Sound[]; step: number; varied: boolean } | null } | null
-  buildLaid(recipe: Record<string, unknown>, o: { takesDir?: string; keptDir?: string }): { audio: Sound; presses: { at: number; seconds: number; fromDb: number }[] | null; source: Record<string, unknown> }
+  laidSound(id: string, dir: string): { file: string; audio: Sound; record: Record<string, unknown> } | null
+  buildLaid(recipe: Record<string, unknown>, o: { keptDir?: string }): { audio: Sound; source: Record<string, unknown> }
   heardSeam(body: Sound, seamSeconds: number): Heard
   riseIn(a: Sound, seconds: number): Sound
   make(n: number, rate?: number): Sound
@@ -477,13 +506,16 @@ describe('mix', () => {
     expect(A.seconds(a.audio)).toBeCloseTo(A.seconds(b.audio) + 1.5, 3)
     expect(a.report.placed.filter((p) => p.cue === 'key-tap').length).toBe(2)
     expect(b.report.placed.filter((p) => p.cue === 'key-tap').length).toBe(0)
-    // A run of key presses is laid as a hand types: each repeat keeps its place in the report and says by how many
-    // milliseconds it was moved (never more than 20, the first not at all) and how far under one press alone it lies.
+    // A sound kept under the name key-tap is laid as every kept cue is: at the time of its cue and at its own level, the
+    // second as the first. The hand of decision 144, which moved each repeat a few milliseconds and turned it down, is
+    // gone with decision 330, where every key of the film names its own file ("the keys of the opening", below).
     const taps = a.report.placed.filter((p) => p.cue === 'key-tap')
     expect(taps.map((p) => p.at)).toEqual([0.2, 0.5])
-    expect(taps.map((p) => p.moveMs)).toEqual([0, 14])
-    expect(taps.map((p) => p.downDb)).toEqual([-9, -11.5])
-    expect(a.report.placed.find((p) => p.cue === 'lift')!.moveMs).toBeUndefined()
+    expect(taps.every((p) => p.downDb === undefined && p.file === undefined)).toBe(true)
+    const tap = Math.round(0.08 * rate)
+    const [one, two] = [0.2, 0.5].map((t) => A.levelDb(a.audio, Math.round(t * rate), Math.round(t * rate) + tap))
+    expect(Number.isFinite(one!)).toBe(true)
+    expect(two!).toBeCloseTo(one!, 1)
     expect(a.report.skipped.map((s) => s.cue)).toContain('riser')
     const liftA = a.report.placed.find((p) => p.cue === 'lift')!.at!
     const liftB = b.report.placed.find((p) => p.cue === 'lift')!.at!
@@ -678,20 +710,111 @@ describe('the film mix, by number', () => {
       const cut = A.readJson('cut/CUTLIST.json') as Cut
       const m = A.mixFilm({ cut, which, candidate: 'four-tracks' })
       expectFilm(filmNumbers(m, cut, which === 'a' ? Number((cut.opening as { seconds: number }).seconds) : 0), m)
-      // Decision 144: one tap for each key of the cut list and none without a key, each beginning within 20 ms of the
-      // time of its own key, and nothing sounds before the first cue of the opening.
-      const cues = which === 'a' ? (cut.opening as { cues: { cue: string; at: number }[] }).cues : []
+      // Decisions 144 and 330: one sound for each key of the cut list and none without a key, each beginning on the
+      // sample of its own frame with the file its key names, and nothing sounds before the first cue of the opening.
+      const cues = which === 'a' ? (cut.opening as { cues: KeyCue[] }).cues : []
       const keys = cues.filter((c) => c.cue === 'key-tap')
       const t = m.report.typing
       expect(t.keys).toBe(keys.length)
       expect(t.withoutKey).toBe(0)
-      expect(t.limitMs).toBe(20)
-      expect(t.largestOffsetMs).toBeLessThanOrEqual(20)
+      expect(t.largestOffsetSamples).toBe(0)
       if (keys.length && !m.report.skipped.some((s) => s.cue === 'key-tap')) {
         expect(t.taps).toBe(keys.length)
         expect(t.keysWithoutTap).toBe(0)
+        expect(t.sameFileTwice).toBe(0)
+        expect(Object.keys(t.files).sort()).toEqual(A.keyNames().sort())
+        const taps = m.report.placed.filter((p) => p.cue === 'key-tap')
+        expect(taps.map((p) => [p.sample, p.file])).toEqual(keys.map((k) => [(k.frame * rate) / Number(cut.fps), k.file]))
+        // Ruling 335: the first cue of the opening is the first tick of the level change, where it was the first key.
+        // Nothing sounds before the first cue, whichever it is.
         const first = Math.min(...cues.map((c) => Number(c.at)))
-        if (first === Number(keys[0]!.at)) expect(A.peak(A.slice(m.audio, 0, Math.round(first * rate)))).toBe(0)
+        expect(A.peak(A.slice(m.audio, 0, Math.round(first * rate)))).toBe(0)
+        // The level of decision 330, read in the finished film: the loudest three seconds of the typing on a short term
+        // meter, no key's true peak over the limit, both channels alike, and Send over the keys.
+        const level = t.level!
+        expect(level.alone).toBe(true)
+        expect(Math.abs(level.shortTermLufs - A.TYPING.shortTermLufs)).toBeLessThanOrEqual(A.TYPING.withinLu)
+        expect(level.truePeakDb).toBeLessThanOrEqual(A.TYPING.maxTruePeakDb)
+        expect(level.inside).toBe(true)
+        expect(level.leftOverRightDb).toBe(0)
+        if (level.send) expect(level.send.truePeakDb).toBeGreaterThanOrEqual(level.truePeakDb)
+        // Decision 333: the limit is 0 samples. From the sample of its first key to the end of its last key the film is
+        // the files of the set, each added from the sample of its own frame, times one number; one key a sample late is
+        // another sound. (Ruling 335: the stretch begins at the first key, since the two ticks sound before it.)
+        const start = (keys[0]!.frame * rate) / Number(cut.fps)
+        const end = Math.round(level.to * rate)
+        const sum = (late = -1): Float64Array => {
+          const out = new Float64Array(end)
+          for (const [i, k] of keys.entries()) {
+            const x = A.parseWav(fs.readFileSync(path.join(A.KEPT, A.TYPING.dir, `${k.file}.wav`))).L
+            const from = (k.frame * rate) / Number(cut.fps) + (i === late ? 1 : 0)
+            for (let j = 0; j < x.length && from + j < end; j++) out[from + j]! += x[j]!
+          }
+          return out
+        }
+        const far = (b: Float64Array, gain: number): number => {
+          let worst = 0
+          for (let i = start; i < end; i++) worst = Math.max(worst, Math.abs(m.audio.L[i]! - gain * b[i]!))
+          return worst
+        }
+        const laidAs = sum()
+        let fit = 0
+        let power = 0
+        for (let i = start; i < end; i++) {
+          fit += m.audio.L[i]! * laidAs[i]!
+          power += laidAs[i]! * laidAs[i]!
+        }
+        const gain = fit / power
+        expect(Math.abs(A.db(gain) - (t.gainDb + m.report.master.gainDb))).toBeLessThan(0.002)
+        expect(far(laidAs, gain)).toBeLessThan(1e-9)
+        for (const late of [0, keys.length >> 1, keys.length - 1]) expect(far(sum(late), gain)).toBeGreaterThan(1e-5)
+      }
+      // Ruling 335: a tick on each of the two presses of the level change and the Send of the set on the press of Send.
+      // Each is the file its cue names, from the sample of its frame, times the one gain of its cue, the same in both
+      // channels; the film's own kept Send is laid 0 times. The levels asked are read in the finished film.
+      const presses = cues.filter((c) => c.cue === A.PRESSES.level.cue || c.cue === A.PRESSES.send.cue)
+      const lc = m.report.levelChange
+      const sn = m.report.send
+      expect(lc.presses).toBe(which === 'a' ? 2 : 0)
+      expect(sn.presses).toBe(which === 'a' ? 1 : 0)
+      expect(sn.ownTakeLaid).toBe(0)
+      expect(m.report.placed.filter((p) => p.cue === A.PRESSES.send.cue && p.file === undefined)).toEqual([])
+      if (presses.length && !m.report.skipped.some((x) => x.cue === A.PRESSES.level.cue || x.cue === A.PRESSES.send.cue)) {
+        expect(lc.laid).toBe(2)
+        expect(sn.laid).toBe(1)
+        expect(lc.ticks.map((k) => [k.frame, k.sample, k.file])).toEqual(presses.filter((c) => c.cue === A.PRESSES.level.cue).map((c) => [c.frame, (c.frame * rate) / Number(cut.fps), c.file]))
+        expect(sn.sends.map((k) => [k.frame, k.sample, k.file])).toEqual(presses.filter((c) => c.cue === A.PRESSES.send.cue).map((c) => [c.frame, (c.frame * rate) / Number(cut.fps), c.file]))
+        for (const k of lc.ticks) expect(Math.abs(k.truePeakDb - A.PRESSES.level.truePeakDb), `the tick on frame ${k.frame}`).toBeLessThanOrEqual(A.PRESSES.level.withinDb)
+        expect(lc.inside).toBe(true)
+        for (const k of sn.sends) {
+          expect(Math.abs(k.loudestLufs - A.PRESSES.send.lufs)).toBeLessThanOrEqual(A.PRESSES.send.withinLu)
+          expect(k.truePeakDb).toBeLessThan(A.PRESSES.send.maxTruePeakDb)
+          expect(k.alone).toBe(true)
+        }
+        expect(sn.inside).toBe(true)
+        for (const c of presses) {
+          const x = A.parseWav(fs.readFileSync(path.join(A.KEPT, A.TYPING.dir, `${c.file}.wav`))).L
+          const from = (c.frame * rate) / Number(cut.fps)
+          expect(Number.isInteger(from), c.cue).toBe(true)
+          let fit = 0
+          let power = 0
+          for (let j = 0; j < x.length; j++) {
+            fit += m.audio.L[from + j]! * x[j]!
+            power += x[j]! * x[j]!
+          }
+          const gain = fit / power
+          const asked = (c.cue === A.PRESSES.level.cue ? lc.gainDb : sn.gainDb) + m.report.master.gainDb
+          expect(Math.abs(A.db(gain) - asked), `${c.cue} on frame ${c.frame}`).toBeLessThan(0.002)
+          let worst = 0
+          let late = 0
+          for (let j = 0; j < x.length; j++) {
+            worst = Math.max(worst, Math.abs(m.audio.L[from + j]! - gain * x[j]!))
+            late = Math.max(late, Math.abs(m.audio.L[from + j + 1]! - gain * x[j]!))
+            expect(m.audio.R[from + j]).toBe(m.audio.L[from + j])
+          }
+          expect(worst, `${c.cue} on frame ${c.frame}`).toBeLessThan(1e-9)
+          expect(late, `${c.cue} on frame ${c.frame}, one sample late`).toBeGreaterThan(1e-5)
+        }
       }
     }, SLOW)
   }
@@ -921,138 +1044,64 @@ describe('laying sounds together', () => {
 // may be laid in its place. It is not a kept take: its record lies in laid/ beside the kept folder and never in it, its
 // cue stays open, and every report names it as laid and not kept.
 describe('sounds laid by decision 141', () => {
-  const HZ = [500, 700, 900, 1100]
   let ownKept = ''
   let ownLaid = ''
-  let takes = ''
   const water = (): string => `${A.LAID_STATE}, the water of shake-spring`
-  const setOf = (varied: boolean): Record<string, unknown> => ({
-    set: { cue: 'key-tap', take: 7, windows: HZ.map((_, k) => [0.09 + 0.2 * k, 0.19 + 0.2 * k]), highCutHz: 2500, highCutEndHz: 3500, fadeInMs: 2, fadeOutMs: 30, pressDb: -30 },
-    step: 3,
-    varied,
-  })
-  const lay = (id: string, recipe: Record<string, unknown>, state = A.LAID_STATE): void => {
-    const built = A.buildLaid(recipe, { takesDir: takes, keptDir: ownKept })
-    fs.writeFileSync(path.join(ownLaid, `${id}.wav`), A.encodeWav(built.audio))
-    fs.writeFileSync(path.join(ownLaid, `${id}.json`), JSON.stringify({ id, state, kept: false, recipe, ...(built.presses ? { presses: built.presses } : {}) }))
+  const lay = (id: string, recipe: Record<string, unknown>, state = A.LAID_STATE, to = ownLaid): void => {
+    const built = A.buildLaid(recipe, { keptDir: ownKept })
+    fs.writeFileSync(path.join(to, `${id}.wav`), A.encodeWav(built.audio))
+    fs.writeFileSync(path.join(to, `${id}.json`), JSON.stringify({ id, state, kept: false, recipe }))
   }
   const typed = (): Cut => ({
     ...cutOf(),
     opening: { frameCount: 90, seconds: 1.5, cues: Array.from({ length: 6 }, (_, k) => ({ cue: 'key-tap', frame: 6 + 12 * k, at: 0.1 + 0.2 * k })) },
     cues: [...(cutOf().cues as Record<string, unknown>[]), { cue: 'shake-summer', frame: 0, at: 3 * bar }],
   })
-  // Which of the four tones a stretch of sound holds: that is the press that lies there.
-  const toneOf = (a: Sound, from: number, n: number): number => {
-    const power = HZ.map((hz) => {
-      let re = 0
-      let im = 0
-      for (let i = 0; i < n; i++) {
-        re += a.L[from + i]! * Math.cos((2 * Math.PI * hz * i) / rate)
-        im += a.L[from + i]! * Math.sin((2 * Math.PI * hz * i) / rate)
-      }
-      return re * re + im * im
-    })
-    return power.indexOf(Math.max(...power))
-  }
-
   beforeAll(() => {
     const own = path.join(dir, 'own')
     ownKept = path.join(own, 'kept')
     ownLaid = path.join(own, 'laid')
-    takes = path.join(own, 'takes')
     fs.mkdirSync(ownKept, { recursive: true })
     fs.mkdirSync(ownLaid, { recursive: true })
-    fs.mkdirSync(path.join(takes, 'key-tap'), { recursive: true })
     for (const n of fs.readdirSync(kept)) if (!n.startsWith('key-tap')) fs.copyFileSync(path.join(kept, n), path.join(ownKept, n))
-    // One take that holds four presses, each a different tone at a different level.
-    const take = A.make(Math.round(0.9 * rate), rate)
-    HZ.forEach((hz, k) => {
-      const from = Math.round((0.1 + 0.2 * k) * rate)
-      for (let i = 0; i < Math.round(0.08 * rate); i++) {
-        const v = 0.1 * (k + 1) * Math.sin((2 * Math.PI * hz * i) / rate) * Math.exp(-i / (0.03 * rate))
-        take.L[from + i] = v
-        take.R[from + i] = v
-      }
-    })
-    fs.writeFileSync(path.join(takes, 'key-tap', 'take-7.wav'), A.encodeWav(take))
-    lay('key-tap', setOf(false))
     lay('shake-summer', { borrow: { kept: 'shake-spring', cents: -110 } }, water())
   })
 
-  it('builds a set of presses levelled alike and a borrow at its pitch, the same bytes twice', () => {
+  it('builds a borrow at its pitch, the same bytes twice', () => {
     expect(A.laidDirOf(ownKept)).toBe(ownLaid)
-    const one = A.buildLaid(setOf(false), { takesDir: takes, keptDir: ownKept })
-    const two = A.buildLaid(setOf(false), { takesDir: takes, keptDir: ownKept })
-    expect(A.encodeWav(one.audio).equals(A.encodeWav(two.audio))).toBe(true)
-    expect(one.presses!.length).toBe(4)
-    expect(one.source).toMatchObject({ cue: 'key-tap', take: 7 })
-    // In the take the first press and the last lie 12 dB apart; in the set every press is at the level of the recipe.
-    expect(one.presses![3]!.fromDb - one.presses![0]!.fromDb).toBeGreaterThan(11)
-    const l = A.laidSound('key-tap', ownLaid)!
-    expect(l.set!.step).toBe(3)
-    expect(l.set!.varied).toBe(false)
-    expect(l.set!.presses.length).toBe(4)
-    for (const [k, p] of l.set!.presses.entries()) {
-      expect(A.levelDb(p)).toBeCloseTo(-30, 1)
-      expect(toneOf(p, 0, p.L.length)).toBe(k)
-    }
     const spring = A.parseWav(fs.readFileSync(path.join(ownKept, 'shake-spring.wav')))
     const low = A.buildLaid({ borrow: { kept: 'shake-spring', cents: -110 } }, { keptDir: ownKept })
+    const again = A.buildLaid({ borrow: { kept: 'shake-spring', cents: -110 } }, { keptDir: ownKept })
     const high = A.buildLaid({ borrow: { kept: 'shake-spring', cents: 40 } }, { keptDir: ownKept })
+    expect(A.encodeWav(low.audio).equals(A.encodeWav(again.audio))).toBe(true)
     expect(A.seconds(low.audio) / A.seconds(spring)).toBeCloseTo(2 ** (110 / 1200), 3)
     expect(A.seconds(high.audio) / A.seconds(spring)).toBeCloseTo(2 ** (-40 / 1200), 3)
     expect(low.source).toMatchObject({ kept: 'shake-spring' })
     expect(() => A.buildLaid({ borrow: { kept: 'shake-nowhere', cents: 0 } }, { keptDir: ownKept })).toThrow(/not in this workspace/)
-    expect(() => A.buildLaid({}, { keptDir: ownKept })).toThrow(/recipe.borrow or recipe.set/)
-  })
-
-  it('lays the presses of a set in turn at their own level and names the cue as laid, not kept', () => {
-    const one = A.mixFilm({ cut: typed(), which: 'a', candidate: 'blockout', keptDir: ownKept, mapsDir: maps })
-    const two = A.mixFilm({ cut: typed(), which: 'a', candidate: 'blockout', keptDir: ownKept, mapsDir: maps })
-    expect(A.encodeWav(one.audio).equals(A.encodeWav(two.audio))).toBe(true)
-    expect(JSON.stringify(one.report)).toBe(JSON.stringify(two.report))
-    const taps = one.report.placed.filter((p) => p.cue === 'key-tap')
-    expect(taps.map((p) => p.press)).toEqual([0, 3, 2, 1, 0, 3])
-    expect(taps.map((p) => p.cents)).toEqual([0, 0, 0, 0, 0, 0])
-    expect(taps.map((p) => p.moveMs)).toEqual([0, 14, -9, 18, -16, 6])
-    // The level of a set is in its record, so the 9 dB one kept press is turned down by are not taken off again.
-    expect(taps.map((p) => p.downDb)).toEqual([0, -2.5, -1, -4, -0.5, -3])
-    expect(one.report.skipped.map((s) => s.cue)).not.toContain('key-tap')
-    expect(one.report.laid.find((l) => l.cue === 'key-tap')).toEqual({ cue: 'key-tap', state: A.LAID_STATE, kept: false, times: 6, presses: 4, step: 3, varied: false })
-    // Decision 144: the taps against the keys. One for each key, none without one, none further than 20 ms from its own.
-    expect(A.HAND_LIMIT_MS).toBe(20)
-    expect(one.report.typing).toEqual({ keys: 6, taps: 6, withoutKey: 0, keysWithoutTap: 0, limitMs: 20, largestOffsetMs: 18, earliestMs: -16, latestMs: 18 })
-    expect(A.mixFilm({ cut: typed(), which: 'b', candidate: 'blockout', keptDir: ownKept, mapsDir: maps }).report.typing).toMatchObject({ keys: 0, taps: 0, withoutKey: 0, largestOffsetMs: 0 })
-    expect(A.mixFilm({ cut: typed(), which: 'a', candidate: 'blockout', keptDir: ownKept, mapsDir: maps, skip: ['key-tap'] }).report.typing).toMatchObject({ keys: 6, taps: 0, withoutKey: 0, keysWithoutTap: 6 })
-    // In the sound itself: each tap holds the tone of its press and lies under the first by what the hand takes off.
-    const n = Math.round(0.1 * rate)
-    const at = taps.map((p) => Math.round((p.at! + p.moveMs! / 1000) * rate))
-    const first = A.levelDb(one.audio, at[0]!, at[0]! + n)
-    for (const [k, p] of taps.entries()) {
-      expect(toneOf(one.audio, at[k]!, n)).toBe(p.press)
-      expect(A.levelDb(one.audio, at[k]!, at[k]! + n) - first).toBeCloseTo(p.downDb!, 1)
-    }
-  })
-
-  it('uses the pitch offsets on a set only when its record says so', () => {
-    lay('key-tap', setOf(true))
-    const m = A.mixFilm({ cut: typed(), which: 'a', candidate: 'blockout', keptDir: ownKept, mapsDir: maps })
-    lay('key-tap', setOf(false))
-    const taps = m.report.placed.filter((p) => p.cue === 'key-tap')
-    expect(taps.map((p) => p.cents)).toEqual([0, -45, 30, -20, 55, -65])
-    expect(taps.map((p) => p.press)).toEqual([0, 3, 2, 1, 0, 3])
-    expect(m.report.laid.find((l) => l.cue === 'key-tap')!.varied).toBe(true)
+    expect(() => A.buildLaid({}, { keptDir: ownKept })).toThrow(/recipe.borrow/)
+    // The set of presses of decision 141 left the build with decision 330: a recipe of that kind is refused.
+    expect(() => A.buildLaid({ set: { cue: 'key-tap', take: 7, windows: [[0.1, 0.2]], pressDb: -30 } }, { keptDir: ownKept })).toThrow(/recipe.borrow/)
+    const l = A.laidSound('shake-summer', ownLaid)!
+    expect(A.encodeWav(l.audio).equals(A.encodeWav(low.audio))).toBe(true)
+    expect(l.record).toMatchObject({ id: 'shake-summer', state: water(), kept: false })
   })
 
   it('lets a kept take win over a laid sound and never counts a laid sound as kept', () => {
-    // The folder kept/ of this file holds a kept key press: beside the same laid folder nothing of the set is used.
-    const m = A.mixFilm({ cut: typed(), which: 'a', candidate: 'blockout', keptDir: kept, laidDir: ownLaid, mapsDir: maps })
+    // The laid folder both/ holds a laid key press beside the laid shake. The folder kept/ of this file holds a kept key
+    // press, so there nothing of the laid one is used; where no key press is kept, the laid one plays and is named as laid.
+    const both = path.join(dir, 'both-laid')
+    fs.mkdirSync(both, { recursive: true })
+    for (const n of fs.readdirSync(ownLaid)) fs.copyFileSync(path.join(ownLaid, n), path.join(both, n))
+    lay('key-tap', { borrow: { kept: 'glass-clink', cents: 0 } }, A.LAID_STATE, both)
+    const m = A.mixFilm({ cut: typed(), which: 'a', candidate: 'blockout', keptDir: kept, laidDir: both, mapsDir: maps })
     const taps = m.report.placed.filter((p) => p.cue === 'key-tap')
     expect(taps.length).toBe(6)
-    expect(taps.every((p) => p.press === undefined)).toBe(true)
-    expect(taps.slice(0, 2).map((p) => p.downDb)).toEqual([-9, -11.5])
     expect(m.report.laid.map((l) => l.cue)).toEqual(['shake-summer'])
     expect(m.report.laid.every((l) => l.kept === false && l.state.startsWith(A.LAID_STATE))).toBe(true)
+    const laidOnly = A.mixFilm({ cut: typed(), which: 'a', candidate: 'blockout', keptDir: ownKept, laidDir: both, mapsDir: maps })
+    expect(laidOnly.report.laid.find((l) => l.cue === 'key-tap')).toEqual({ cue: 'key-tap', state: A.LAID_STATE, kept: false, times: 6 })
+    expect(laidOnly.report.skipped.map((s) => s.cue)).not.toContain('key-tap')
+    expect(A.encodeWav(laidOnly.audio).equals(A.encodeWav(m.audio))).toBe(false)
     // With no laid folder the cue is silent and named, as it was before the decision.
     const none = A.mixFilm({ cut: typed(), which: 'a', candidate: 'blockout', keptDir: ownKept, laidDir: path.join(dir, 'nothing-laid'), mapsDir: maps })
     expect(none.report.skipped.map((s) => s.cue)).toEqual(expect.arrayContaining(['key-tap', 'shake-summer']))
@@ -1066,7 +1115,7 @@ describe('sounds laid by decision 141', () => {
     expect(A.readLaid(odd)).toEqual([])
   })
 
-  it('places a borrowed shake in the film and in the pack as laid, and leaves a set of presses to the film', () => {
+  it('places a borrowed shake in the film and in the pack as laid', () => {
     const m = A.mixFilm({ cut: typed(), which: 'b', candidate: 'blockout', keptDir: ownKept, mapsDir: maps })
     expect(m.report.placed.map((p) => p.cue)).toContain('shake-summer')
     expect(m.report.skipped.map((s) => s.cue)).not.toContain('shake-summer')
@@ -1106,6 +1155,532 @@ describe('sounds laid by decision 141', () => {
     expect(A.levelDb(r, n >> 1, n)).toBeGreaterThan(A.levelDb(a, n >> 1, n) - 3)
     for (let i = n; i < a.L.length; i += 997) expect(r.L[i]).toBe(a.L[i])
   })
+})
+
+// Decision 330 of kit/PROGRESS.md: the keys of film A's opening are the files of another film's set (audio/kept/typing),
+// one for each character, each from the exact sample of the frame its character appears on, all at one gain and the same
+// in both channels. The cut list names the class and the file of each key; the mix lays what it names and nothing else.
+describe('the keys of the opening (decision 330)', () => {
+  const names = A.keyNames()
+  const fps = config.film.fps
+  const frames = [12, 15, 17, 20, 23, 25, 31, 34, 36, 39, 41, 44]
+  const fileAt = ['key-0', 'key-1', 'key-2', 'space-0', 'key-3', 'key-4', 'space-1', 'key-5', 'key-6', 'key-7', 'key-0', 'space-0']
+  const sampleOf = (frame: number): number => (frame * rate) / fps
+  const keyCues = (): KeyCue[] => frames.map((frame, i) => ({ cue: 'key-tap', frame, at: Math.round((frame / fps) * 1e4) / 1e4, class: fileAt[i]!.split('-')[0]!, file: fileAt[i]! }))
+  const cutKeys = (cues: Record<string, unknown>[] = keyCues()): Cut => ({ ...cutOf(), opening: { frameCount: 90, seconds: 1.5, cues: [...cues, { cue: 'ui-send', frame: 60, at: 1 }, { cue: 'riser', frame: 70, at: 1.1667 }] } })
+  let keysKept = ''
+  let typing = ''
+  // A mono 16 bit wav as the files of the set are: 44 bytes of header, then the samples.
+  const monoWav = (x: Float64Array, hz = rate): Buffer => {
+    const b = Buffer.alloc(44 + 2 * x.length)
+    b.write('RIFF', 0, 'ascii')
+    b.writeUInt32LE(36 + 2 * x.length, 4)
+    b.write('WAVEfmt ', 8, 'ascii')
+    b.writeUInt32LE(16, 16)
+    b.writeUInt16LE(1, 20)
+    b.writeUInt16LE(1, 22)
+    b.writeUInt32LE(hz, 24)
+    b.writeUInt32LE(2 * hz, 28)
+    b.writeUInt16LE(2, 32)
+    b.writeUInt16LE(16, 34)
+    b.write('data', 36, 'ascii')
+    b.writeUInt32LE(2 * x.length, 40)
+    for (let i = 0; i < x.length; i++) b.writeInt16LE(Math.round(x[i]! * 32767), 44 + 2 * i)
+    return b
+  }
+  // Ten presses of 60 ms, each with its own tone and its own level, each loud from its first sample on. They are longer
+  // than the gap between two keys, as the files of the set are, so a key begins inside the one before it.
+  const PRESS = 0.06
+  const press = (k: number): Float64Array => Float64Array.from({ length: Math.round(PRESS * rate) }, (_, i) => (0.05 + 0.01 * k) * Math.cos((2 * Math.PI * (1000 + 300 * k) * i) / rate) * Math.exp(-i / (0.01 * rate)))
+  const TICK = 0.02
+  const SENT = 0.12
+  const fileOf = (name: string): Float64Array => A.parseWav(fs.readFileSync(path.join(typing, `${name}.wav`))).L
+  // The keys as this file lays them, without the library: each file added from the sample of its frame. With late set,
+  // that one key begins one sample after its frame.
+  const sumOf = (length: number, late = -1): Float64Array => {
+    const out = new Float64Array(length)
+    for (const [i, f] of frames.entries()) {
+      const x = fileOf(fileAt[i]!)
+      const from = sampleOf(f) + (i === late ? 1 : 0)
+      for (let j = 0; j < x.length; j++) out[from + j]! += x[j]!
+    }
+    return out
+  }
+  const farthest = (a: Float64Array, b: Float64Array, gain: number, to: number): number => {
+    let worst = 0
+    for (let i = 0; i < to; i++) worst = Math.max(worst, Math.abs(a[i]! - gain * b[i]!))
+    return worst
+  }
+  const copyOf = (to: string, leave: (name: string) => boolean = () => false): string => {
+    const out = path.join(dir, to)
+    fs.mkdirSync(path.join(out, A.TYPING.dir), { recursive: true })
+    for (const n of fs.readdirSync(keysKept)) if (fs.statSync(path.join(keysKept, n)).isFile()) fs.copyFileSync(path.join(keysKept, n), path.join(out, n))
+    for (const n of fs.readdirSync(typing)) if (!leave(n)) fs.copyFileSync(path.join(typing, n), path.join(out, A.TYPING.dir, n))
+    return out
+  }
+
+  beforeAll(() => {
+    keysKept = path.join(dir, 'keys-kept')
+    typing = path.join(keysKept, A.TYPING.dir)
+    fs.mkdirSync(typing, { recursive: true })
+    for (const n of fs.readdirSync(kept)) if (!n.startsWith('key-tap') && fs.statSync(path.join(kept, n)).isFile()) fs.copyFileSync(path.join(kept, n), path.join(keysKept, n))
+    names.forEach((name, k) => fs.writeFileSync(path.join(typing, `${name}.wav`), monoWav(press(k))))
+    // Ruling 335: the tick of the level change and the Send of the set, each with its own tone, loud from its first sample on.
+    fs.writeFileSync(path.join(typing, 'step-0.wav'), monoWav(Float64Array.from({ length: Math.round(TICK * rate) }, (_, i) => 0.5 * Math.cos((2 * Math.PI * 2200 * i) / rate) * Math.exp(-i / (0.004 * rate)))))
+    fs.writeFileSync(path.join(typing, 'send-0.wav'), monoWav(Float64Array.from({ length: Math.round(SENT * rate) }, (_, i) => 0.4 * Math.cos((2 * Math.PI * 520 * i) / rate) * Math.exp(-i / (0.03 * rate)))))
+    fs.writeFileSync(path.join(keysKept, 'ui-send.wav'), A.encodeWav(A.keepChain(tone(700, 0.2, 0.5, 0, 0.03), A.classOf('ui-send')).audio))
+  })
+
+  it('names the files of the set from the config: eight keys and two space bars', () => {
+    expect(names).toEqual(['key-0', 'key-1', 'key-2', 'key-3', 'key-4', 'key-5', 'key-6', 'key-7', 'space-0', 'space-1'])
+    expect(A.TYPING).toMatchObject({ cue: 'key-tap', send: 'ui-send', dir: 'typing', shortTermLufs: -30, withinLu: 1.5, maxTruePeakDb: -14, windowSeconds: 3 })
+    expect(Number.isFinite(A.TYPING.gainDb)).toBe(true)
+  })
+
+  // Decision 333: the limit is 0 samples. The sound of the keys is each file from the sample of its own frame and nothing
+  // else; with one key a single sample late it is another sound, so a key that begins off its character fails here.
+  it('lays each key from the exact sample of its frame, as its file is, and sums two that overlap', () => {
+    const length = Math.round(1.5 * rate)
+    const laid = A.layKeys(keyCues(), { fps, length, dir: typing })
+    expect(laid.missing).toEqual([])
+    expect(laid.placed.map((k) => [k.index, k.frame, k.sample, k.class, k.file])).toEqual(frames.map((f, i) => [i, f, sampleOf(f), fileAt[i]!.split('-')[0], fileAt[i]]))
+    expect(frames.every((f) => Number.isInteger(sampleOf(f)))).toBe(true)
+    for (const [i] of frames.entries()) {
+      const x = fileOf(fileAt[i]!)
+      expect(laid.placed[i]!.samples).toBe(x.length)
+      expect(x[0]).not.toBe(0)
+      expect(x.length).toBeGreaterThan(sampleOf(2))
+    }
+    expect(farthest(laid.mono, sumOf(length), 1, length)).toBe(0)
+    for (const late of [0, 5, frames.length - 1]) expect(farthest(laid.mono, sumOf(length, late), 1, length)).toBeGreaterThanOrEqual(Math.abs(fileOf(fileAt[late]!)[0]!))
+    for (let i = 0; i < sampleOf(frames[0]!); i++) expect(laid.mono[i]).toBe(0)
+    expect(Object.keys(laid.inputs).sort()).toEqual([...new Set(fileAt)].map((n) => `typing:${n}`).sort())
+    expect(laid.inputs['typing:key-0']).toBe(A.sha256(fs.readFileSync(path.join(typing, 'key-0.wav'))))
+    // A key one frame after another begins inside it: there the two are summed, sample for sample.
+    const [first, second] = keyCues()
+    const near = A.layKeys([first!, { ...second!, frame: first!.frame + 1 }], { fps, length, dir: typing })
+    const a = fileOf(first!.file)
+    const b = fileOf(second!.file)
+    const step = rate / fps
+    expect(a.length).toBeGreaterThan(step)
+    for (let j = 0; j < a.length - step; j++) expect(near.mono[sampleOf(first!.frame) + step + j]).toBe(a[step + j]! + b[j]!)
+    // The same cues give the same sound, and a cut with no key gives silence.
+    expect(A.layKeys(keyCues(), { fps, length, dir: typing }).mono).toEqual(laid.mono)
+    expect(A.layKeys([], { fps, length, dir: typing })).toMatchObject({ placed: [], missing: [] })
+  })
+
+  it('puts them in film A at one gain, the same in both channels, and gives the same bytes twice', () => {
+    const one = A.mixFilm({ cut: cutKeys(), which: 'a', candidate: 'blockout', keptDir: keysKept, mapsDir: maps })
+    const two = A.mixFilm({ cut: cutKeys(), which: 'a', candidate: 'blockout', keptDir: keysKept, mapsDir: maps })
+    expect(A.encodeWav(one.audio).equals(A.encodeWav(two.audio))).toBe(true)
+    expect(JSON.stringify(one.report)).toBe(JSON.stringify(two.report))
+    const taps = one.report.placed.filter((p) => p.cue === 'key-tap')
+    expect(taps.map((p) => [p.frame, p.sample, p.class, p.file])).toEqual(frames.map((f, i) => [f, sampleOf(f), fileAt[i]!.split('-')[0], fileAt[i]]))
+    expect(one.report.skipped.map((s) => s.cue)).not.toContain('key-tap')
+    // Nothing sounds before the first key. From there to Send the finished film is the files of the set, each from the
+    // sample of its own frame, times one number, whatever the file, in both channels (decision 333: the limit is 0
+    // samples). With any one key a single sample late the film is no longer that sum.
+    const first = sampleOf(frames[0]!)
+    const to = sampleOf(60)
+    expect(A.peak(A.slice(one.audio, 0, first))).toBe(0)
+    const g = one.audio.L[first]! / fileOf(fileAt[0]!)[0]!
+    expect(farthest(one.audio.L, sumOf(to), g, to)).toBeLessThan(1e-12)
+    for (const [late] of frames.entries()) expect(farthest(one.audio.L, sumOf(to, late), g, to)).toBeGreaterThan(0.99 * g * Math.abs(fileOf(fileAt[late]!)[0]!))
+    for (let i = 0; i < to; i++) expect(one.audio.R[i]).toBe(one.audio.L[i])
+    // That number is the gain of the typing and the gain of the master, and nothing else.
+    expect(Math.abs(A.db(g) - (A.TYPING.gainDb + one.report.master.gainDb))).toBeLessThan(0.002)
+    const louder = A.mixFilm({ cut: cutKeys(), which: 'a', candidate: 'blockout', keptDir: keysKept, mapsDir: maps, gains: { 'key-tap': 3 } })
+    expect(louder.report.typing.gainDb).toBeCloseTo(A.TYPING.gainDb + 3, 3)
+  })
+
+  it('says in the report what was laid and what the typing reads in the finished film', () => {
+    const m = A.mixFilm({ cut: cutKeys(), which: 'a', candidate: 'blockout', keptDir: keysKept, mapsDir: maps })
+    const t = m.report.typing
+    expect(t).toMatchObject({ keys: 12, taps: 12, withoutKey: 0, keysWithoutTap: 0, largestOffsetSamples: 0, sameFileTwice: 0, gainDb: A.TYPING.gainDb })
+    expect(t.files).toEqual({ 'key-0': 2, 'key-1': 1, 'key-2': 1, 'space-0': 2, 'key-3': 1, 'key-4': 1, 'space-1': 1, 'key-5': 1, 'key-6': 1, 'key-7': 1 })
+    const level = t.level!
+    expect(level.from).toBeCloseTo(frames[0]! / fps, 4)
+    expect(level.to).toBeCloseTo(frames[frames.length - 1]! / fps + PRESS, 4)
+    // In that stretch nothing but the keys sounds, both channels are one, and the peak lies under the loudest file.
+    expect(level.alone).toBe(true)
+    expect(level.leftOverRightDb).toBe(0)
+    expect(level.peakKey).toEqual({ frame: 31, file: 'space-1' })
+    expect(level.peakAt).toBeCloseTo(31 / fps, 4)
+    expect(Number.isFinite(level.shortTermLufs)).toBe(true)
+    const stretch = A.slice(m.audio, sampleOf(frames[0]!), sampleOf(frames[frames.length - 1]!) + Math.round(PRESS * rate))
+    expect(Math.abs(level.truePeakDb - A.db(A.truePeak(stretch)))).toBeLessThan(0.05)
+    // Send is read where its cue lies, against the keys.
+    expect(level.send!.at).toBeCloseTo(1, 4)
+    expect(level.send!.overKeysDb).toBeCloseTo(level.send!.truePeakDb - level.truePeakDb, 2)
+    expect(level.inside).toBe(Math.abs(level.shortTermLufs - A.TYPING.shortTermLufs) <= A.TYPING.withinLu && level.truePeakDb <= A.TYPING.maxTruePeakDb)
+    // A sound that lies over the typing is named: the stretch is then not the keys alone.
+    const over = A.mixFilm({ cut: cutKeys([...keyCues(), { cue: 'ui-send', frame: 30, at: 0.5 }]), which: 'a', candidate: 'blockout', keptDir: keysKept, mapsDir: maps })
+    expect(over.report.typing.level!.alone).toBe(false)
+  })
+
+  it('lays no key in film B, none that --skip leaves out, and none whose file is not in the workspace', () => {
+    const b = A.mixFilm({ cut: cutKeys(), which: 'b', candidate: 'blockout', keptDir: keysKept, mapsDir: maps })
+    expect(b.report.typing).toMatchObject({ keys: 0, taps: 0, withoutKey: 0, keysWithoutTap: 0, largestOffsetSamples: 0, files: {}, sameFileTwice: 0, level: null })
+    expect(b.report.placed.some((p) => p.cue === 'key-tap')).toBe(false)
+    const skipped = A.mixFilm({ cut: cutKeys(), which: 'a', candidate: 'blockout', keptDir: keysKept, mapsDir: maps, skip: ['key-tap'] })
+    expect(skipped.report.typing).toMatchObject({ keys: 12, taps: 0, withoutKey: 0, keysWithoutTap: 12, level: null })
+    expect(skipped.report.skipped.find((s) => s.cue === 'key-tap')?.why).toContain('--skip')
+    expect(A.peak(A.slice(skipped.audio, 0, sampleOf(60)))).toBe(0)
+    // One file gone: its keys are silent and named, every other key is laid where it was.
+    const short = copyOf('keys-one-gone', (n) => n === 'key-0.wav')
+    const some = A.mixFilm({ cut: cutKeys(), which: 'a', candidate: 'blockout', keptDir: short, mapsDir: maps })
+    expect(some.report.typing).toMatchObject({ keys: 12, taps: 10, withoutKey: 0, keysWithoutTap: 2 })
+    expect(some.report.skipped.find((s) => s.cue === 'key-tap')?.why).toBe('no kept file')
+    expect(some.report.placed.filter((p) => p.cue === 'key-tap').map((p) => p.file)).toEqual(fileAt.filter((n) => n !== 'key-0'))
+    expect(A.peak(A.slice(some.audio, 0, sampleOf(frames[1]!)))).toBe(0)
+    // No file of the set at all, as in a workspace that never had them: the film is made and the typing is silent.
+    const none = A.mixFilm({ cut: cutKeys(), which: 'a', candidate: 'blockout', keptDir: copyOf('keys-all-gone', () => true), mapsDir: maps })
+    expect(none.report.typing).toMatchObject({ keys: 12, taps: 0, keysWithoutTap: 12, level: null })
+    expect(none.report.master.silent).toBe(false)
+  })
+
+  // Ruling 335 of kit/PROGRESS.md: a tick on each of the two presses of the level change and the Send of the set on the
+  // press of Send, laid as the keys are laid: the file as it is, mono, from the exact sample of its press frame, at the
+  // one gain of its cue. The film's own kept Send is laid 0 times, also where the file of the set is not there.
+  it('lays a tick on each press of the level change and the Send of the set on the press of Send, and the own Send 0 times', () => {
+    const pressFrames = [3, 8]
+    const sendFrame = 60
+    const cues = (): Record<string, unknown>[] => [
+      ...pressFrames.map((frame) => ({ cue: 'ui-level', frame, at: Math.round((frame / fps) * 1e4) / 1e4, class: 'step', file: 'step-0' })),
+      ...keyCues(),
+      { cue: 'ui-send', frame: sendFrame, at: 1, class: 'send', file: 'send-0' },
+      { cue: 'riser', frame: 70, at: 1.1667 },
+    ]
+    const cutPresses = (): Cut => ({ ...cutOf(), opening: { frameCount: 90, seconds: 1.5, cues: cues() } })
+    expect(fs.existsSync(path.join(keysKept, 'ui-send.wav'))).toBe(true)
+    const m = A.mixFilm({ cut: cutPresses(), which: 'a', candidate: 'blockout', keptDir: keysKept, mapsDir: maps })
+    const again = A.mixFilm({ cut: cutPresses(), which: 'a', candidate: 'blockout', keptDir: keysKept, mapsDir: maps })
+    expect(A.encodeWav(m.audio).equals(A.encodeWav(again.audio))).toBe(true)
+    const lc = m.report.levelChange
+    const sn = m.report.send
+    expect(lc).toMatchObject({ cue: 'ui-level', presses: 2, laid: 2, gainDb: A.PRESSES.level.gainDb, wanted: { truePeakDb: -12, withinDb: 0.5 } })
+    expect(lc.ticks.map((k) => [k.frame, k.sample, k.file])).toEqual(pressFrames.map((f) => [f, sampleOf(f), 'step-0']))
+    expect(sn).toMatchObject({ cue: 'ui-send', presses: 1, laid: 1, ownTakeLaid: 0, gainDb: A.PRESSES.send.gainDb, wanted: { lufs: -32, withinLu: 1, maxTruePeakDb: -6, windowSeconds: 0.4, hopSeconds: 0.05 } })
+    expect(sn.sends.map((k) => [k.frame, k.sample, k.file])).toEqual([[sendFrame, sampleOf(sendFrame), 'send-0']])
+    expect(m.report.placed.filter((p) => p.cue === 'ui-level').map((p) => [p.frame, p.sample, p.class, p.file])).toEqual(pressFrames.map((f) => [f, sampleOf(f), 'step', 'step-0']))
+    expect(m.report.placed.filter((p) => p.cue === 'ui-send').map((p) => [p.frame, p.sample, p.class, p.file])).toEqual([[sendFrame, sampleOf(sendFrame), 'send', 'send-0']])
+    expect(m.report.skipped.map((s) => s.cue)).not.toEqual(expect.arrayContaining(['ui-level']))
+    expect(m.report.skipped.map((s) => s.cue)).not.toEqual(expect.arrayContaining(['ui-send']))
+    // The film was made from the two files of the set and not from the kept take of Send, though that take lies there.
+    expect(Object.keys(m.report.inputs)).toEqual(expect.arrayContaining(['typing:step-0', 'typing:send-0']))
+    expect(Object.keys(m.report.inputs)).not.toContain('ui-send')
+    // The keys are laid as they were: the same frames, samples and files, at the same gain.
+    expect(m.report.typing).toMatchObject({ keys: 12, taps: 12, withoutKey: 0, keysWithoutTap: 0, largestOffsetSamples: 0, gainDb: A.TYPING.gainDb })
+    // Nothing sounds before the first tick. Each tick is its file from the sample of its press frame times one number,
+    // the same number for both, in both channels; between the two and up to the first key nothing sounds; one sample
+    // late it is another sound. That number is the gain of the cue and of the master and nothing else.
+    const tick = fileOf('step-0')
+    const sent = fileOf('send-0')
+    expect(tick.length).toBe(Math.round(TICK * rate))
+    expect(A.peak(A.slice(m.audio, 0, sampleOf(pressFrames[0]!)))).toBe(0)
+    const gTick = m.audio.L[sampleOf(pressFrames[0]!)]! / tick[0]!
+    expect(Math.abs(A.db(gTick) - (A.PRESSES.level.gainDb + m.report.master.gainDb))).toBeLessThan(0.002)
+    for (const f of pressFrames) {
+      const from = sampleOf(f)
+      expect(Number.isInteger(from)).toBe(true)
+      let worst = 0
+      let late = 0
+      for (let j = 0; j < tick.length; j++) {
+        worst = Math.max(worst, Math.abs(m.audio.L[from + j]! - gTick * tick[j]!))
+        late = Math.max(late, Math.abs(m.audio.L[from + j + 1]! - gTick * tick[j]!))
+        expect(m.audio.R[from + j]).toBe(m.audio.L[from + j])
+      }
+      expect(worst).toBeLessThan(1e-12)
+      expect(late).toBeGreaterThan(0.1 * gTick * Math.abs(tick[0]!))
+    }
+    expect(A.peak(A.slice(m.audio, sampleOf(pressFrames[0]!) + tick.length, sampleOf(pressFrames[1]!)))).toBe(0)
+    expect(A.peak(A.slice(m.audio, sampleOf(pressFrames[1]!) + tick.length, sampleOf(frames[0]!)))).toBe(0)
+    // Send: the file of the set from the sample of the press of Send, times the one gain of its cue and the master's.
+    const at = sampleOf(sendFrame)
+    const gSend = m.audio.L[at]! / sent[0]!
+    expect(Math.abs(A.db(gSend) - (A.PRESSES.send.gainDb + m.report.master.gainDb))).toBeLessThan(0.002)
+    let worst = 0
+    let late = 0
+    for (let j = 0; j < sent.length; j++) {
+      worst = Math.max(worst, Math.abs(m.audio.L[at + j]! - gSend * sent[j]!))
+      late = Math.max(late, Math.abs(m.audio.L[at + j + 1]! - gSend * sent[j]!))
+      expect(m.audio.R[at + j]).toBe(m.audio.L[at + j])
+    }
+    expect(worst).toBeLessThan(1e-12)
+    expect(late).toBeGreaterThan(0.01 * gSend * Math.abs(sent[0]!))
+    expect(A.peak(A.slice(m.audio, sampleOf(frames[frames.length - 1]!) + Math.round(PRESS * rate), at))).toBe(0)
+    // A gain given for the cue moves that cue alone.
+    const louder = A.mixFilm({ cut: cutPresses(), which: 'a', candidate: 'blockout', keptDir: keysKept, mapsDir: maps, gains: { 'ui-level': 2 } })
+    expect(louder.report.levelChange.gainDb).toBeCloseTo(A.PRESSES.level.gainDb + 2, 3)
+    expect(louder.report.send.gainDb).toBe(A.PRESSES.send.gainDb)
+    expect(louder.report.typing.gainDb).toBe(A.TYPING.gainDb)
+    // The two files of the set gone, the kept take of Send still there: the presses are silent and named, and the own
+    // Send is not laid in the place of the file its cue names.
+    const gone = A.mixFilm({ cut: cutPresses(), which: 'a', candidate: 'blockout', keptDir: copyOf('presses-gone', (n) => n === 'step-0.wav' || n === 'send-0.wav'), mapsDir: maps })
+    expect(gone.report.levelChange).toMatchObject({ presses: 2, laid: 0, ticks: [] })
+    expect(gone.report.send).toMatchObject({ presses: 1, laid: 0, ownTakeLaid: 0, sends: [] })
+    expect(gone.report.skipped.find((s) => s.cue === 'ui-level')?.why).toBe('no kept file')
+    expect(gone.report.skipped.find((s) => s.cue === 'ui-send')?.why).toBe('no kept file')
+    expect(gone.report.placed.some((p) => p.cue === 'ui-send' || p.cue === 'ui-level')).toBe(false)
+    expect(A.peak(A.slice(gone.audio, 0, sampleOf(frames[0]!)))).toBe(0)
+    expect(A.peak(A.slice(gone.audio, sampleOf(frames[frames.length - 1]!) + Math.round(PRESS * rate), sampleOf(70)))).toBe(0)
+    expect(Object.keys(gone.report.inputs)).not.toContain('ui-send')
+    // Left out by --skip, they are silent and named so.
+    const skipped = A.mixFilm({ cut: cutPresses(), which: 'a', candidate: 'blockout', keptDir: keysKept, mapsDir: maps, skip: ['ui-level', 'ui-send'] })
+    expect(skipped.report.levelChange.laid).toBe(0)
+    expect(skipped.report.send).toMatchObject({ laid: 0, ownTakeLaid: 0 })
+    expect(skipped.report.skipped.find((s) => s.cue === 'ui-send')?.why).toContain('--skip')
+    // Film B has no opening: no tick and no Send.
+    const b = A.mixFilm({ cut: cutPresses(), which: 'b', candidate: 'blockout', keptDir: keysKept, mapsDir: maps })
+    expect(b.report.levelChange).toMatchObject({ presses: 0, laid: 0, ticks: [], inside: true })
+    expect(b.report.send).toMatchObject({ presses: 0, laid: 0, ownTakeLaid: 0, sends: [], inside: true })
+    // A cut whose Send names no file, as cut lists were before the ruling, still lays the kept take: the cut list of
+    // the film names the file (tests/cut.test.ts holds that), so in the film the own take is laid 0 times.
+    const old = A.mixFilm({ cut: cutKeys(), which: 'a', candidate: 'blockout', keptDir: keysKept, mapsDir: maps })
+    expect(old.report.send).toMatchObject({ presses: 1, laid: 0, ownTakeLaid: 1 })
+    expect(Object.keys(old.report.inputs)).toContain('ui-send')
+  })
+
+  it('refuses a key the set does not hold, a file of another class, a key with no frame and a file at another rate', () => {
+    const length = Math.round(1.5 * rate)
+    const [first] = keyCues()
+    expect(() => A.layKeys([{ ...first!, file: 'key-8' }], { fps, length, dir: typing })).toThrow(/intro\.typing\.files names/)
+    expect(() => A.layKeys([{ ...first!, class: 'space' }], { fps, length, dir: typing })).toThrow(/intro\.typing\.files names/)
+    expect(() => A.layKeys([{ ...first!, class: 'send', file: 'send-0' }], { fps, length, dir: typing })).toThrow(/intro\.typing\.files names/)
+    // Ruling 335: a press that is not a key names the one file of its own press and no other, and a key never names it.
+    expect(A.cueFiles('key-tap')).toEqual(names)
+    expect([A.cueFiles('ui-level'), A.cueFiles('ui-send')]).toEqual([['step-0'], ['send-0']])
+    expect(A.setNames()).toEqual([...names, 'step-0', 'send-0'])
+    expect(() => A.layKeys([{ ...first!, cue: 'ui-level', class: 'key', file: 'key-0' }], { fps, length, dir: typing })).toThrow(/intro\.presses names step-0/)
+    expect(() => A.layKeys([{ ...first!, cue: 'ui-level', class: 'send', file: 'send-0' }], { fps, length, dir: typing })).toThrow(/intro\.presses names step-0/)
+    expect(() => A.layKeys([{ ...first!, cue: 'ui-send', class: 'step', file: 'step-0' }], { fps, length, dir: typing })).toThrow(/intro\.presses names send-0/)
+    expect(() => A.layKeys([{ ...first!, cue: 'ui-send', class: 'step', file: 'send-0' }], { fps, length, dir: typing })).toThrow(/intro\.presses names send-0/)
+    expect(() => A.layKeys([{ ...first!, frame: 12.5 }], { fps, length, dir: typing })).toThrow(/has no frame/)
+    const slow = copyOf('keys-other-rate')
+    fs.writeFileSync(path.join(slow, A.TYPING.dir, 'key-0.wav'), monoWav(press(0), 44100))
+    expect(() => A.layKeys(keyCues(), { fps, length, dir: path.join(slow, A.TYPING.dir) })).toThrow(/never resampled/)
+    expect(() => A.mixFilm({ cut: cutKeys(), which: 'a', candidate: 'blockout', keptDir: slow, mapsDir: maps })).toThrow(/never resampled/)
+  })
+
+  it('reads the loudest three seconds as a short term meter does', () => {
+    // A sine of 997 Hz at full scale in both channels reads 0 LUFS on the meter of BS.1770, and -23 dB under it reads -23.
+    const full = tone(997, 4, 1)
+    expect(Math.abs(A.shortTermMax(full).lufs)).toBeLessThan(0.1)
+    expect(Math.abs(A.shortTermMax(tone(997, 4, A.lin(-23))).lufs + 23)).toBeLessThan(0.1)
+    expect(Math.abs(A.shortTermMax(full).lufs - A.loudness(full))).toBeLessThan(0.1)
+    // A loud three seconds between quiet ones is found where it lies, and only the stretch asked for is read.
+    const a = A.make(Math.round(10 * rate), rate)
+    for (let i = 0; i < a.L.length; i++) {
+      const t = i / rate
+      const v = (t >= 4 && t < 7 ? A.lin(-20) : A.lin(-40)) * Math.sin(2 * Math.PI * 997 * t)
+      a.L[i] = v
+      a.R[i] = v
+    }
+    const loud = A.shortTermMax(a)
+    expect(Math.abs(loud.lufs + 20)).toBeLessThan(0.1)
+    expect(Math.abs(loud.from! / rate - 4)).toBeLessThanOrEqual(A.TYPING.hopSeconds)
+    expect(Math.abs(A.shortTermMax(a, 0, Math.round(3.5 * rate)).lufs + 40)).toBeLessThan(0.1)
+    // A stretch shorter than the window is read as one window that ends where the stretch ends: half the window full,
+    // half empty, is 3 dB under the tone.
+    const half = A.shortTermMax(tone(997, 1.5, A.lin(-20)))
+    expect(Math.abs(half.lufs + 23)).toBeLessThan(0.15)
+    expect(A.shortTermMax(A.make(Math.round(4 * rate), rate)).lufs).toBe(-Infinity)
+  })
+
+  it('keeps the set out of the pack of the app', () => {
+    // The pack takes the kept sounds that have a record. Two of them get one here; the set lies in its folder beside them.
+    const pack = copyOf('keys-pack')
+    for (const id of ['lift', 'glass-clink']) fs.writeFileSync(path.join(pack, `${id}.json`), JSON.stringify({ id, class: A.classOf(id) }))
+    // Ruling 335: the folder holds the tick and the Send of the set beside the keys, twelve files, and none is packed.
+    expect(fs.readdirSync(path.join(pack, A.TYPING.dir)).sort()).toEqual(A.setNames().map((n) => `${n}.wav`).sort())
+    const plan = A.planPack({ keptDir: pack, mapsDir: maps, laidDir: path.join(dir, 'nothing-laid') })
+    const packed = Object.keys(plan.sprite.entries)
+    expect(packed.sort()).toEqual(['glass-clink', 'lift'])
+    for (const n of [...A.setNames(), 'key-tap', 'ui-level', 'typing']) expect(packed).not.toContain(n)
+    expect(plan.loops.map((l) => l.id)).toEqual([])
+    expect(plan.laid).toEqual([])
+  })
+
+  // The record of the set is tracked; its files are not (every wav under audio/ is git-ignored). Where the files are in
+  // the workspace they are the bytes the record names.
+  it('records the twelve files of the set: name, class, bytes, sha256, and no credit of this project', () => {
+    type SetFile = { name: string; class: string; use: string; cue: string; bytes: number; sha256: string; sampleRate: number; channels: number; bits: number; samples: number; prompt: string; sourceLine: number }
+    const set = A.readJson(path.join(A.KEPT, A.TYPING.dir, 'set.json')) as { decision: number; ruling: number; source: { commit: string; folder: string }; credits: { spentInThisProject: number }; files: SetFile[] }
+    expect(set.decision).toBe(330)
+    expect(set.ruling).toBe(335)
+    expect(set.credits.spentInThisProject).toBe(0)
+    expect(set.source.commit).toMatch(/^[0-9a-f]{40}$/)
+    expect(set.files.map((f) => f.name)).toEqual([...names, 'send-0', 'step-0'].map((n) => `${n}.wav`))
+    // Ruling 335: all twelve are laid (ten were, with two carried), each on its cue: the keys, Send, the level change.
+    expect(set.files.filter((f) => f.use === 'laid').map((f) => f.name)).toEqual(set.files.map((f) => f.name))
+    expect(set.files.map((f) => f.cue)).toEqual([...names.map(() => 'key-tap'), 'ui-send', 'ui-level'])
+    expect(set.files.map((f) => f.name.replace(/\.wav$/, '')).sort()).toEqual(A.setNames().sort())
+    for (const f of set.files) expect(A.cueFiles(f.cue), f.name).toContain(f.name.replace(/\.wav$/, ''))
+    // The twelve files as they came, byte for byte: the record names these bytes and these sha256 and no others.
+    const came: [string, number, string][] = [
+      ['key-0.wav', 10666, 'f6a48e630da7581a4ad5add806ac60b9c29a4a2d8cacfae9826d926232c28c69'],
+      ['key-1.wav', 13484, '740862d612ece1f31d7c415d46d3d41b495ffc24c33342eb1d1d96dd940ef55d'],
+      ['key-2.wav', 13484, '9ea21aac9b845e09889c6fa73e2e58ca97cddce75848ad7cd277f4f2fe17d14c'],
+      ['key-3.wav', 13484, '25ca6465e9396b09f2192d1be67a810e04c08db14decb959b88f77f0d2cdd4c3'],
+      ['key-4.wav', 13484, '5ac84cb48854ab231da1fa310380058dde4e91a74e45ea9160abac8301a63538'],
+      ['key-5.wav', 13484, 'a8d2d3d87f19e7a0671b0350343efa985b5325c6af525b1a906119961ea57619'],
+      ['key-6.wav', 13484, '7380ba77f7bab4b0777eb3d0d2b2449c97df635ab6c7040c3060d22193fa3909'],
+      ['key-7.wav', 13484, '856689c2b410ca98ebeb78ca95e6fdd1300e393bb629e6658fa16808c32bc112'],
+      ['space-0.wav', 17324, 'e107f52a654d47632fd409f21753395c593d0dcf101b508e29365eced315889a'],
+      ['space-1.wav', 17324, '05b37f49c89a4273e85959b35b4393f7a3d865dcb43e5761f277ac4de0f76b0a'],
+      ['send-0.wav', 25004, '0ad9a092db3681b605c4cc67c80fe12cc79ca101c651e8cbe73860fd5fe5443a'],
+      ['step-0.wav', 8684, '2b01b940b141de9e1997dd02c999fe13e3b6c594749e151c52128b0554d1b647'],
+    ]
+    expect(set.files.map((f) => [f.name, f.bytes, f.sha256])).toEqual(came)
+    for (const f of set.files) {
+      expect(f.name.startsWith(`${f.class}-`)).toBe(true)
+      expect([f.sampleRate, f.channels, f.bits]).toEqual([rate, 1, 16])
+      expect(f.bytes).toBe(44 + 2 * f.samples)
+      expect(f.sha256).toMatch(/^[0-9a-f]{64}$/)
+      expect(f.prompt.length).toBeGreaterThan(20)
+      expect(f.sourceLine).toBeGreaterThanOrEqual(89)
+      expect(f.sourceLine).toBeLessThanOrEqual(100)
+      const file = path.join(A.KEPT, A.TYPING.dir, f.name)
+      if (!fs.existsSync(file)) continue
+      const bytes = fs.readFileSync(file)
+      expect(bytes.length).toBe(f.bytes)
+      expect(A.sha256(bytes)).toBe(f.sha256)
+    }
+    // No take of the ledger is one of these files, so the sum of credits of this project does not hold them.
+    const ledger = A.readJson('audio/RECORDS.json') as { takes: { cue: string; sha256: string }[]; typing?: { files: number; creditsSpentInThisProject: number } }
+    expect(ledger.takes.some((t) => set.files.some((f) => f.sha256 === t.sha256))).toBe(false)
+    expect(ledger.typing).toMatchObject({ files: 12, laid: 12, carried: 0, creditsSpentInThisProject: 0 })
+    // The film's own Send leaves the mix as the presses of decision 141 did: its record stays in the ledger.
+    const own = (A.readJson('audio/RECORDS.json') as { kept: { cue: string; file: string; sha256: string }[] }).kept.find((k) => k.cue === 'ui-send')
+    expect(own).toMatchObject({ cue: 'ui-send', file: 'audio/kept/ui-send.wav' })
+    expect(own!.sha256).toMatch(/^[0-9a-f]{64}$/)
+    expect(set.files.some((f) => f.sha256 === own!.sha256)).toBe(false)
+  })
+
+  // The level of decision 330 in the finished film A itself. The wav is git-ignored, so this runs where the film has been
+  // mixed: only when audio/final/film-a.wav is the file its tracked record names. Run npm run mix -- --final first.
+  const finalWav = path.join('audio', 'final', 'film-a.wav')
+  const finalRecord = path.join('audio', 'final', 'film-a.json')
+  const finalIsHere = fs.existsSync(finalWav) && fs.existsSync(finalRecord) && fs.existsSync('cut/CUTLIST.json') && A.sha256(fs.readFileSync(finalWav)) === (A.readJson(finalRecord) as { sha256: string }).sha256
+  it.skipIf(!finalIsHere)('holds the level of the typing in audio/final/film-a.wav itself when the mixed film is in the workspace', () => {
+    const cut = A.readJson('cut/CUTLIST.json') as { fps: number; opening: { cues: KeyCue[] } }
+    const record = A.readJson(finalRecord) as { typing: Mixed['report']['typing']; levelChange: LevelChange; send: SendReport; master: { gainDb: number }; inputs: Record<string, string> }
+    const set = A.readJson(path.join(A.KEPT, A.TYPING.dir, 'set.json')) as { files: { name: string; samples: number }[] }
+    const film = A.parseWav(fs.readFileSync(finalWav))
+    expect(film.rate).toBe(rate)
+    const keys = cut.opening.cues.filter((c) => c.cue === 'key-tap')
+    expect(keys.length).toBeGreaterThan(0)
+    const laid = keys.map((k, index) => ({ index, cue: k.cue, frame: k.frame, sample: (k.frame * rate) / cut.fps, class: k.class, file: k.file, samples: set.files.find((f) => f.name === `${k.file}.wav`)!.samples }))
+    expect(laid.every((k) => Number.isInteger(k.sample))).toBe(true)
+    const send = cut.opening.cues.find((c) => c.cue === 'ui-send')!
+    const sendFrom = Math.round(send.at * rate)
+    const level = A.typingLevel(film, laid, [{ cue: 'ui-send', from: sendFrom, to: sendFrom + set.files.find((f) => f.name === `${send.file}.wav`)!.samples }])!
+    // The loudest three seconds of the typing at -30 LUFS short term within 1.5, and no key's true peak over -14 dBTP.
+    expect(Math.abs(level.shortTermLufs - A.TYPING.shortTermLufs)).toBeLessThanOrEqual(A.TYPING.withinLu)
+    expect(level.truePeakDb).toBeLessThanOrEqual(A.TYPING.maxTruePeakDb)
+    expect(level.inside).toBe(true)
+    // Mono: the two channels of the stretch are one. Send does not lie under the loudest key.
+    expect(level.leftOverRightDb).toBe(0)
+    for (let i = laid[0]!.sample; i < laid[laid.length - 1]!.sample; i += 7) expect(film.R[i]).toBe(film.L[i])
+    expect(level.send!.truePeakDb).toBeGreaterThanOrEqual(level.truePeakDb)
+    // Nothing sounds before the first cue of the opening (ruling 335: that is the first tick of the level change, where
+    // it was the first key). Decision 333, the limit is 0 samples: where the files of the set are in the workspace, the
+    // film from its first key on is their sum from the samples of the frames of the cut list, times one number, to
+    // within the steps of its 24 bits, and with one key a sample late it is not.
+    const firstCue = Math.min(...cut.opening.cues.map((c) => (c.frame * rate) / cut.fps))
+    expect(A.peak(A.slice(film, 0, firstCue))).toBe(0)
+    const start = laid[0]!.sample
+    const end = Math.round(level.to * rate)
+    if (laid.every((k) => fs.existsSync(path.join(A.KEPT, A.TYPING.dir, `${k.file}.wav`)))) {
+      const sum = (late = -1): Float64Array => {
+        const out = new Float64Array(end)
+        for (const [i, k] of laid.entries()) {
+          const x = A.parseWav(fs.readFileSync(path.join(A.KEPT, A.TYPING.dir, `${k.file}.wav`))).L
+          const from = k.sample + (i === late ? 1 : 0)
+          for (let j = 0; j < x.length && from + j < end; j++) out[from + j]! += x[j]!
+        }
+        return out
+      }
+      const far = (b: Float64Array, gain: number): number => {
+        let worst = 0
+        for (let i = start; i < end; i++) worst = Math.max(worst, Math.abs(film.L[i]! - gain * b[i]!))
+        return worst
+      }
+      const laidAs = sum()
+      let fit = 0
+      let power = 0
+      for (let i = start; i < end; i++) {
+        fit += film.L[i]! * laidAs[i]!
+        power += laidAs[i]! * laidAs[i]!
+      }
+      const gain = fit / power
+      expect(Math.abs(A.db(gain) - record.typing.gainDb - record.master.gainDb)).toBeLessThan(0.002)
+      expect(far(laidAs, gain)).toBeLessThan(2 / 8388608)
+      for (const late of [0, laid.length >> 1, laid.length - 1]) expect(far(sum(late), gain)).toBeGreaterThan(1e-5)
+    }
+    // Ruling 335, read in the file itself. A tick on each of the two presses of the level change: the true peak of each
+    // at -12.0 dBTP within 0.5. Send is the Send of the set: its loudest 400 ms, moved in steps of 50 ms with the
+    // BS.1770 weighting, at -32.0 LUFS within 1.0, and its true peak under -6 dBTP. The film's own Send is laid 0 times.
+    const ticks = cut.opening.cues.filter((c) => c.cue === A.PRESSES.level.cue)
+    expect(ticks.map((c) => [c.class, c.file])).toEqual([['step', 'step-0'], ['step', 'step-0']])
+    expect([send.class, send.file]).toEqual(['send', 'send-0'])
+    const samplesOf = (name: string): number => set.files.find((f) => f.name === `${name}.wav`)!.samples
+    const pad = 64
+    for (const [i, c] of ticks.entries()) {
+      const from = (c.frame * rate) / cut.fps
+      expect(Number.isInteger(from)).toBe(true)
+      const tp = A.db(A.truePeak(A.slice(film, from - pad, from + samplesOf(c.file) + pad)))
+      expect(Math.abs(tp - A.PRESSES.level.truePeakDb), `the tick on frame ${c.frame}`).toBeLessThanOrEqual(A.PRESSES.level.withinDb)
+      expect(record.levelChange.ticks[i]).toMatchObject({ frame: c.frame, sample: from, file: c.file })
+      expect(Math.abs(record.levelChange.ticks[i]!.truePeakDb - tp)).toBeLessThan(0.01)
+    }
+    expect(record.levelChange).toMatchObject({ presses: 2, laid: 2, gainDb: A.PRESSES.level.gainDb, inside: true })
+    const sendAt = (send.frame * rate) / cut.fps
+    const win = Math.round(A.PRESSES.send.windowSeconds * rate)
+    const hop = Math.round(A.PRESSES.send.hopSeconds * rate)
+    const loudest = A.shortTermMax(film, Math.floor((sendAt - win) / hop) * hop, sendAt + samplesOf(send.file) + win, A.PRESSES.send.windowSeconds, A.PRESSES.send.hopSeconds)
+    expect(Math.abs(loudest.lufs - A.PRESSES.send.lufs)).toBeLessThanOrEqual(A.PRESSES.send.withinLu)
+    const sendPeak = A.db(A.truePeak(A.slice(film, sendAt - pad, sendAt + samplesOf(send.file) + pad)))
+    expect(sendPeak).toBeLessThan(A.PRESSES.send.maxTruePeakDb)
+    expect(record.send).toMatchObject({ presses: 1, laid: 1, ownTakeLaid: 0, gainDb: A.PRESSES.send.gainDb, inside: true })
+    expect(record.send.sends[0]).toMatchObject({ frame: send.frame, sample: sendAt, file: send.file, alone: true })
+    expect(Math.abs(record.send.sends[0]!.loudestLufs - loudest.lufs)).toBeLessThan(0.01)
+    expect(Math.abs(record.send.sends[0]!.truePeakDb - sendPeak)).toBeLessThan(0.01)
+    // The own Send is not among the files the film was made from; the two files of the set are.
+    expect(Object.keys(record.inputs)).not.toContain('ui-send')
+    expect(Object.keys(record.inputs)).toEqual(expect.arrayContaining(['typing:step-0', 'typing:send-0']))
+    // Where the files are in the workspace, each tick and Send is its file from the sample of its press frame, times
+    // the one gain of its cue and the master's, in both channels, to within the steps of the file's 24 bits.
+    for (const c of [...ticks, send]) {
+      const file = path.join(A.KEPT, A.TYPING.dir, `${c.file}.wav`)
+      if (!fs.existsSync(file)) continue
+      const x = A.parseWav(fs.readFileSync(file)).L
+      const from = (c.frame * rate) / cut.fps
+      let fit = 0
+      let power = 0
+      for (let j = 0; j < x.length; j++) {
+        fit += film.L[from + j]! * x[j]!
+        power += x[j]! * x[j]!
+      }
+      const gain = fit / power
+      const asked = (c.cue === A.PRESSES.level.cue ? record.levelChange.gainDb : record.send.gainDb) + record.master.gainDb
+      expect(Math.abs(A.db(gain) - asked), `${c.cue} on frame ${c.frame}`).toBeLessThan(0.002)
+      let worst = 0
+      let late = 0
+      for (let j = 0; j < x.length; j++) {
+        worst = Math.max(worst, Math.abs(film.L[from + j]! - gain * x[j]!))
+        late = Math.max(late, Math.abs(film.L[from + j + 1]! - gain * x[j]!))
+        expect(film.R[from + j]).toBe(film.L[from + j])
+      }
+      expect(worst, `${c.cue} on frame ${c.frame}`).toBeLessThan(2 / 8388608)
+      expect(late, `${c.cue} on frame ${c.frame}, one sample late`).toBeGreaterThan(1e-5)
+    }
+    // The tracked record says what the file holds.
+    expect(record.typing.taps).toBe(keys.length)
+    expect(Math.abs(record.typing.level!.shortTermLufs - level.shortTermLufs)).toBeLessThan(0.01)
+    expect(Math.abs(record.typing.level!.truePeakDb - level.truePeakDb)).toBeLessThan(0.01)
+    expect(record.typing.level!.peakKey).toEqual(level.peakKey)
+  }, SLOW)
 })
 
 // Decision 146 of kit/PROGRESS.md: the app keeps the film's distances between every sound that plays in a shake, at

@@ -15,7 +15,7 @@ const spec: Spec = {
   seasons: ['arr', 's'],
   defaultSeason: 's',
   film: { fps: 'n', previewFps: 'n', defaultBpm: 'n', beatsPerBar: 'n', minSeconds: 'n', maxSeconds: 'n', shutterDegrees: 'n', hookSeconds: 'n', revealBySeconds: 'n', shots: ['arr', { id: 's', kind: 's', bars: 'n' }] },
-  intro: { prompt: 's', model: 's', reasoning: 's', reasoningFrom: 's', reasoningLevels: ['arr', 's'], charsPerSecond: 'n', pauseBeforeSendSeconds: 'n', buildTitle: 's', steps: ['arr', 's'], stepSeconds: 'n', holdSeconds: 'n', maxSeconds: 'n' },
+  intro: { prompt: 's', model: 's', reasoning: 's', reasoningFrom: 's', reasoningLevels: ['arr', 's'], typing: { seed: 'n', rhythm: { word: ['arr', 'n'], second: 'n', quick: 'n', space: ['arr', 'n'], lead: ['arr', 'n'], sentence: ['arr', 'n'], landing: 'n', tail: 'n' }, files: { key: 'n', space: 'n' } }, presses: { level: 's', send: 's' }, firstPressBySeconds: 'n', firstKeySeconds: ['arr', 'n'], pauseBeforeSendSeconds: 'n', buildTitle: 's', steps: ['arr', 's'], stepSeconds: 'n', holdSeconds: 'n', maxSeconds: 'n' },
   formats: { master: format, hd: format, preview: format, phone: format, tablet: format },
   platform: { name: 's', standardAccountMaxSeconds: 'n', maxFileMb: 'n' },
   export: {
@@ -239,5 +239,27 @@ export function configProblems(input: unknown, approvedPresent: readonly string[
   const levels: string[] = c.intro.reasoningLevels
   for (const k of ['reasoning', 'reasoningFrom']) if (!levels.includes(c.intro[k])) out.push(`intro.${k} names a level that is not in intro.reasoningLevels: ${c.intro[k]}`)
   if (c.intro.reasoning === c.intro.reasoningFrom) out.push(`intro.reasoning and intro.reasoningFrom are the same level (${c.intro.reasoning}), so the opening would show no change`)
+
+  const typing = c.intro.typing
+  const rhythm = typing.rhythm
+  const step = c.film.fps / c.film.previewFps
+  for (const k of ['word', 'space', 'lead', 'sentence']) {
+    const r: number[] = rhythm[k]
+    if (r.length !== 2 || !r.every(whole) || !(r[0] <= r[1])) out.push(`intro.typing.rhythm.${k} is not two whole numbers of frames, the smaller first: ${JSON.stringify(r)}`)
+    else if (r[0] < step) out.push(`intro.typing.rhythm.${k} lets two keys fall ${r[0]} frames apart, closer than one frame of film.previewFps (${step} frames of film.fps)`)
+  }
+  if (!whole(rhythm.second) || rhythm.second < step) out.push(`intro.typing.rhythm.second (${rhythm.second}) is not a whole number of frames of at least one frame of film.previewFps (${step})`)
+  if (!whole(rhythm.landing) || rhythm.landing < 0) out.push(`intro.typing.rhythm.landing (${rhythm.landing}) is not a whole number of frames, zero or more`)
+  if (!whole(rhythm.tail) || rhythm.tail < 1) out.push(`intro.typing.rhythm.tail (${rhythm.tail}) is not a whole number of frames, one or more`)
+  if (!(rhythm.quick >= 0 && rhythm.quick <= 1)) out.push(`intro.typing.rhythm.quick (${rhythm.quick}) is not a chance between 0 and 1`)
+  for (const k of ['key', 'space']) if (!whole(typing.files[k]) || typing.files[k] < 2) out.push(`intro.typing.files.${k} (${typing.files[k]}) is not a whole number of at least 2, so a file would follow itself`)
+  for (const k of ['level', 'send']) {
+    const name: string = c.intro.presses[k]
+    if (!/^[a-z]+-\d+$/.test(name) || /^(key|space)-/.test(name)) out.push(`intro.presses.${k} (${name}) is not the name of one file of the set that is not a key: a class, a hyphen and a number`)
+  }
+  if (!c.audio.sfx.some((s: { id: string }) => s.id === 'ui-level')) out.push('audio.sfx does not hold ui-level, the cue of the two presses of the level change')
+  const firstKey: number[] = c.intro.firstKeySeconds
+  if (firstKey.length !== 2 || !(firstKey[0]! > 0 && firstKey[0]! < firstKey[1]!)) out.push(`intro.firstKeySeconds is not two times in seconds, the earlier first: ${JSON.stringify(firstKey)}`)
+  else if (!(c.intro.firstPressBySeconds > 0 && c.intro.firstPressBySeconds < firstKey[0]!)) out.push(`intro.firstPressBySeconds (${c.intro.firstPressBySeconds}) is not a time before the first key may come (${firstKey[0]})`)
   return out
 }

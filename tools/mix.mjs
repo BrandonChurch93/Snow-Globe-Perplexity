@@ -90,9 +90,17 @@ function run({ name, which, candidate, musicFile, out, stem }) {
   console.log(`${show(out)} · film ${which.toUpperCase()}, ${r.report.seconds} s${r.report.openingSeconds ? `, of which the opening is ${r.report.openingSeconds} s` : ''}, ${((Date.now() - t0) / 1000).toFixed(1)} s to mix`)
   console.log(`  placed: ${r.report.placed.length} cues and ambience beds · music: ${r.report.music.source}${r.report.music.end ? `, ${r.report.music.end}` : ''}`)
   if (r.report.skipped.length) console.log(`  skipped: ${r.report.skipped.map((s) => `${s.cue} (${s.why})`).join(', ')}`)
-  if (r.report.laid?.length) console.log(`  laid by decision 141, not kept, the cue open: ${r.report.laid.map((l) => `${l.cue} (${l.times} ${l.times === 1 ? 'time' : 'times'}${l.presses ? `, ${l.presses} presses in turn` : ''})`).join(', ')}`)
+  if (r.report.laid?.length) console.log(`  laid by decision 141, not kept, the cue open: ${r.report.laid.map((l) => `${l.cue} (${l.times} ${l.times === 1 ? 'time' : 'times'})`).join(', ')}`)
   const ty = r.report.typing
-  if (ty && (ty.keys || ty.taps)) console.log(`  typing: ${ty.taps} taps for ${ty.keys} keys, ${ty.withoutKey ? `${ty.withoutKey} WITHOUT A KEY` : 'none without a key'}${ty.keysWithoutTap ? `, ${ty.keysWithoutTap} keys with no tap` : ''}; each begins within ${ty.limitMs} ms of its own key (the earliest ${ty.earliestMs} ms, the latest ${ty.latestMs} ms)`)
+  if (ty && (ty.keys || ty.taps)) {
+    console.log(`  typing: ${ty.taps} key sounds for ${ty.keys} keys, ${ty.withoutKey ? `${ty.withoutKey} WITHOUT A KEY` : 'none without a key'}${ty.keysWithoutTap ? `, ${ty.keysWithoutTap} KEYS WITH NO SOUND` : ''}; each begins on the sample of its own frame (the furthest ${ty.largestOffsetSamples} samples off), ${Object.keys(ty.files).length} files, the same file twice in a row ${ty.sameFileTwice} times, at ${ty.gainDb} dB before the master`)
+    const lv = ty.level
+    if (lv) console.log(`  typing in the finished film, ${lv.from} s to ${lv.to} s${lv.alone ? ', where nothing else sounds' : ''}: the loudest three seconds ${lv.shortTermLufs} LUFS short term (wanted ${lv.wanted.shortTermLufs} within ${lv.wanted.withinLu}), true peak ${lv.truePeakDb} dB (limit ${lv.wanted.maxTruePeakDb})${lv.send ? `, Send ${lv.send.truePeakDb} dB, ${lv.send.overKeysDb} dB over the keys` : ''}${lv.inside ? '' : ' · OUTSIDE WHAT IS ASKED'}`)
+  }
+  const lc = r.report.levelChange
+  if (lc && lc.presses) console.log(`  level change: ${lc.laid} ticks for ${lc.presses} presses at ${lc.gainDb} dB before the master${lc.ticks.length ? `; in the finished film ${lc.ticks.map((t) => `frame ${t.frame} (${t.at} s) true peak ${t.truePeakDb} dB`).join(', ')} (wanted ${lc.wanted.truePeakDb} within ${lc.wanted.withinDb})` : ''}${lc.inside && lc.laid === lc.presses ? '' : ' · OUTSIDE WHAT IS ASKED'}`)
+  const sn = r.report.send
+  if (sn && sn.presses) console.log(`  Send: ${sn.laid} of the set for ${sn.presses} ${sn.presses === 1 ? 'press' : 'presses'} at ${sn.gainDb} dB before the master, the film's own take laid ${sn.ownTakeLaid} times${sn.sends.length ? `; in the finished film ${sn.sends.map((s) => `${s.file} on frame ${s.frame} (${s.at} s)${s.alone ? ', where nothing else sounds' : ''}: the loudest ${sn.wanted.windowSeconds} s ${s.loudestLufs} LUFS (wanted ${sn.wanted.lufs} within ${sn.wanted.withinLu}), true peak ${s.truePeakDb} dB (under ${sn.wanted.maxTruePeakDb})`).join(', ')}` : ''}${sn.inside && sn.laid === sn.presses ? '' : ' · OUTSIDE WHAT IS ASKED'}`)
   if (m.silent) console.log('  the mix is silent: nothing was placed')
   else {
     console.log(`  level: ${m.gainDb} dB of gain, the limiter took off at most ${m.limiterReductionDb} dB, ${m.passes} passes`)

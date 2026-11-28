@@ -47,7 +47,14 @@
     "reasoning": "High",
     "reasoningFrom": "Standard",
     "reasoningLevels": ["Standard", "High", "Max"],
-    "charsPerSecond": 14,
+    "typing": {
+      "seed": 7321,
+      "rhythm": { "word": [2, 3], "second": 3, "quick": 0.6, "space": [2, 3], "lead": [5, 7], "sentence": [10, 12], "landing": 1, "tail": 4 },
+      "files": { "key": 8, "space": 2 }
+    },
+    "presses": { "level": "step-0", "send": "send-0" },
+    "firstPressBySeconds": 0.9,
+    "firstKeySeconds": [1.7, 2.0],
     "pauseBeforeSendSeconds": 0.8,
     "buildTitle": "Building a four season snow globe",
     "steps": [
@@ -324,6 +331,7 @@
       { "id": "ui-tick", "seconds": 0.08 },
       { "id": "ui-sound-on", "seconds": 0.4 },
       { "id": "key-tap", "seconds": 0.1 },
+      { "id": "ui-level", "seconds": 0.09 },
       { "id": "ui-send", "seconds": 0.3 },
       { "id": "riser", "seconds": 1.2 }
     ]

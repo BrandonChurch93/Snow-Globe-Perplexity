@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { config, shots } from '../src/config'
 import { buildCut, cuesOf, cutList, groupsOf, openingCues, type AudioMap, type Cut } from '../src/film/cut'
 import { cameraKeys, filmPose, cameraNumbers, loopCamera, loopDistanceMm, loopPose } from '../src/film/moves'
-import { openingPlan } from '../src/film/opening'
+import { openingPlan, typingSchedule } from '../src/film/opening'
 import { barSeconds, filmTimeline, prerollSeconds, seasonAt } from '../src/film/timeline'
 import { engineFiles, engineHash, hashList } from '../tools/lib/hashes.mjs'
 import { rel } from '../tools/lib/paths.mjs'
@@ -243,11 +243,75 @@ describe('the cues', () => {
     expect(plan.reasoning.first).toBeLessThan(plan.reasoning.open)
     expect(plan.reasoning.open).toBeLessThan(plan.reasoning.choose)
     expect(plan.reasoning.choose).toBeLessThanOrEqual(plan.reasoning.last)
-    expect(plan.reasoning.last).toBeLessThan(plan.typing.first)
+    // Ruling 335 of kit/PROGRESS.md: the first key no longer waits for the pointer to be gone (this line held
+    // reasoning.last before typing.first). The level is pressed and settled before the first key, and the pointer has
+    // left before the typing ends.
+    expect(plan.reasoning.choose).toBeLessThan(plan.typing.first)
+    expect(plan.menu.fade).toBeLessThanOrEqual(plan.typing.first)
+    expect(plan.reasoning.last).toBeLessThan(plan.typing.last)
     expect(plan.typing.last).toBeLessThan(plan.send)
     expect(plan.send).toBeLessThan(plan.build.first)
     expect(plan.steps.length).toBe(config.intro.steps.length)
     expect(plan.steps.at(-1)!).toBeLessThan(plan.frameCount)
+  })
+
+  // Decision 330: every key of the opening names the class and the file of its sound, the ones the schedule drew, so
+  // the mix lays what the cut list says. No other cue names them, and the film itself has no key at all.
+  it('names the class and the file of every key of the opening as the schedule drew them, and of nothing else', () => {
+    const plan = openingPlan(fps)
+    const presses = typingSchedule()
+    const list = openingCues(fps)
+    const keys = list.filter((c) => c.cue === 'key-tap')
+    expect(keys.length).toBe(config.intro.prompt.length)
+    keys.forEach((c, n) => {
+      expect(c.frame, `key ${n}`).toBe(plan.typing.first + presses[n]!.frame)
+      expect(c.at).toBeCloseTo(c.frame / fps, 4)
+      expect(c.class, `key ${n}`).toBe(config.intro.prompt[n] === ' ' ? 'space' : 'key')
+      expect({ class: c.class, file: c.file }).toEqual({ class: presses[n]!.class, file: presses[n]!.file })
+      if (n > 0) expect(c.file, `key ${n}`).not.toBe(keys[n - 1]!.file)
+    })
+    // Ruling 335: beside the keys the opening has the two ticks of the level change, Send and the riser, and no other
+    // cue. The ticks and Send name their one file of the set (the test below); the riser names none.
+    const others = list.filter((c) => c.cue !== 'key-tap')
+    expect(others.map((c) => c.cue).sort()).toEqual(['riser', 'ui-level', 'ui-level', 'ui-send'])
+    expect(others.find((c) => c.cue === 'ui-send')!.frame).toBe(plan.send)
+    for (const c of others) expect('class' in c || 'file' in c, c.cue).toBe(c.cue !== 'riser')
+    for (const c of others) expect(c.class === 'key' || c.class === 'space' || /^(key|space)-/.test(c.file ?? ''), c.cue).toBe(false)
+    const film = cuesOf(buildCut(null)).cues
+    expect(film.length).toBeGreaterThan(0)
+    for (const c of film) {
+      expect(c.cue).not.toBe('key-tap')
+      expect(c.cue).not.toBe('ui-level')
+      expect('class' in c || 'file' in c, c.cue).toBe(false)
+    }
+  })
+
+  // Ruling 335: each of the two presses of the level change has a tick, and the press of Send has the Send of the same
+  // set in place of the film's own. Each is on the frame of its press and names its one file, so the mix lays it as it
+  // lays a key.
+  it('puts a tick on each of the two presses of the level change and the Send of the set on the press of Send', () => {
+    const plan = openingPlan(fps)
+    const list = openingCues(fps)
+    const ticks = list.filter((c) => c.cue === 'ui-level')
+    expect(ticks.map((c) => c.frame)).toEqual([plan.reasoning.open, plan.reasoning.choose])
+    expect(plan.reasoning.open).toBeLessThan(plan.reasoning.choose)
+    for (const c of ticks) {
+      expect(c.at).toBeCloseTo(c.frame / fps, 4)
+      expect({ class: c.class, file: c.file }).toEqual({ class: 'step', file: config.intro.presses.level })
+    }
+    const sends = list.filter((c) => c.cue === 'ui-send')
+    expect(sends.map((c) => c.frame)).toEqual([plan.send])
+    expect({ class: sends[0]!.class, file: sends[0]!.file }).toEqual({ class: 'send', file: config.intro.presses.send })
+    expect(sends[0]!.at).toBeCloseTo(plan.send / fps, 4)
+    expect([config.intro.presses.level, config.intro.presses.send]).toEqual(['step-0', 'send-0'])
+    // Both ticks come before the first key and Send after the last one, so no press sounds under a key.
+    expect(ticks[1]!.frame).toBeLessThan(plan.keyTaps[0]!)
+    expect(sends[0]!.frame).toBeGreaterThan(plan.keyTaps.at(-1)!)
+    expect(known.has('ui-level')).toBe(true)
+    // The cut list in the repo holds the same presses, written by the tool.
+    const told = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', 'cut', 'CUTLIST.json'), 'utf8')) as { opening: { cues: { cue: string; frame: number; class?: string; file?: string }[] } }
+    const pick = (cues: { cue: string; frame: number; class?: string; file?: string }[]) => cues.filter((c) => c.cue !== 'key-tap').map((c) => ({ cue: c.cue, frame: c.frame, class: c.class, file: c.file }))
+    expect(pick(told.opening.cues)).toEqual(pick(list))
   })
 })
 

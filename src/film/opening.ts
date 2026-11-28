@@ -1,4 +1,13 @@
 import { config } from '../config'
+import { Rng } from '../core/rng'
+
+export type PressClass = 'key' | 'space'
+
+export interface Press {
+  frame: number
+  class: PressClass
+  file: string
+}
 
 export interface OpeningPlan {
   fps: number
@@ -16,8 +25,10 @@ export interface OpeningPlan {
   pacing: { toControl: number; rest: number; menuIn: number; read: number; toLevel: number; settle: number; menuOut: number; pointerOut: number; beat: number }
 }
 
+// Ruling 335: the pointer comes in after a short lead, and the first key comes a beat after the level is settled, while
+// the menu fades and the pointer leaves. Every other time of the change is the level change's own.
 export const PAUSES = {
-  lead: 0.4,
+  lead: 0.2,
   toControl: 0.55,
   rest: 0.12,
   menuIn: 0.2,
@@ -26,18 +37,51 @@ export const PAUSES = {
   settle: 0.2,
   menuOut: 0.16,
   pointerOut: 0.18,
-  beat: 0.25,
+  beat: 0.1,
   restOnSend: 0.22,
   sendPress: 0.65,
   beforeFirstStep: 0.6,
   doneBeforeCut: 0.4,
 }
 
+const SENTENCE_END = '.?!'
+
+// The hand that types the prompt, in frames of the film from the first key. Every draw comes from one seeded generator, so the schedule is the same at every call.
+export function typingSchedule(): Press[] {
+  const y = config.intro.typing
+  const r = y.rhythm
+  const text = config.intro.prompt
+  const rng = new Rng(y.seed)
+  const within = (range: number[]): number => range[0]! + rng.int(range[1]! - range[0]! + 1)
+  const last: Record<PressClass, number> = { key: -1, space: -1 }
+  const out: Press[] = []
+  let frame = 0
+  let letters = 0
+  for (let c = 0; c < text.length; c++) {
+    const cls: PressClass = text[c] === ' ' ? 'space' : 'key'
+    if (c > 0) {
+      if (cls === 'space') frame += within(r.space)
+      else if (letters === 0) frame += within(SENTENCE_END.includes(text[c - 2] ?? ' ') ? r.sentence : r.lead)
+      else if (letters === 1) frame += r.second
+      else frame += rng.next() < r.quick ? r.word[0]! : r.word[1]!
+    }
+    letters = cls === 'space' ? 0 : letters + 1
+    const files = y.files[cls]
+    let file = rng.int(last[cls] < 0 ? files : files - 1)
+    if (last[cls] >= 0 && file >= last[cls]) file++
+    last[cls] = file
+    out.push({ frame: c === text.length - 1 ? frame + r.landing : frame, class: cls, file: `${cls}-${file}` })
+  }
+  return out
+}
+
 export function openingPlan(fps: number = config.film.fps): OpeningPlan {
   const i = config.intro
   const p = PAUSES
-  const typing = i.prompt.length / i.charsPerSecond
-  const change = p.toControl + p.rest + p.menuIn + p.read + p.toLevel + p.rest + p.settle + p.pointerOut + p.beat
+  const presses = typingSchedule()
+  const own = config.film.fps
+  const typing = (presses.at(-1)!.frame + i.typing.rhythm.tail) / own
+  const change = p.toControl + p.rest + p.menuIn + p.read + p.toLevel + p.rest + p.settle + p.beat
   const fixed = change + typing + p.sendPress + (i.steps.length - 1) * i.stepSeconds
   const soft = p.lead + i.pauseBeforeSendSeconds + p.beforeFirstStep + i.holdSeconds
   const k = Math.min(1, Math.max(0, (i.maxSeconds - fixed) / soft))
@@ -55,10 +99,9 @@ export function openingPlan(fps: number = config.film.fps): OpeningPlan {
   const menuGone = close + p.menuOut
   const gone = close + p.pointerOut
 
-  const typingFirst = from(gone + p.beat)
+  const typingFirst = from(close + p.beat)
   let t = typingFirst / fps
-  const keyTaps: number[] = []
-  for (let c = 0; c < i.prompt.length; c++) keyTaps.push(f(t + c / i.charsPerSecond))
+  const keyTaps = presses.map((k) => Math.floor((t + k.frame / own) * fps + 1e-6))
   t += typing
   const toSend = f(t)
   t += i.pauseBeforeSendSeconds * k
