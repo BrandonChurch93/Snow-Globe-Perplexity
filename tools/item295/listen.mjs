@@ -106,6 +106,13 @@ const [viewW, viewH] = str('viewport', '1280x720').split('x').map(Number)
 const scale = Number(str('scale', '1'))
 const extraFlags = str('flags', '').split(',').map((s) => s.trim()).filter(Boolean)
 const out = path.resolve(str('out', 'out/work/item295'))
+// --load-limit <s>: each load has this long in all. A load that runs into it is not waited for: the tool writes what
+// it has read of it, says a line that names the load, and ends with an error. 0: no such limit.
+const loadLimitS = Number(str('load-limit', '0'))
+// --must: the run ends with an error unless every load asked for was made, drew its first picture, lost the card
+// never, had no error on its console, read the canvas at 0.004 in every frame before the first picture and at 1
+// after the fade and at the load's end. The line that says so names each load that fell short.
+const must = args.must === true
 const loads = str('loads', '4:').split('|').map((s) => {
   const cut = s.indexOf(':')
   return { count: Number(s.slice(0, cut)), query: s.slice(cut + 1) }
@@ -114,6 +121,11 @@ fs.mkdirSync(out, { recursive: true })
 const mac = process.platform === 'darwin'
 const utc = () => new Date().toISOString().slice(11, 19)
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+// What a promise gives, or `otherwise` when it has given nothing in ms. Its timer does not outlive it.
+const within = (p, ms, otherwise = null) => {
+  let timer = null
+  return Promise.race([Promise.resolve(p), new Promise((resolve) => (timer = setTimeout(() => resolve(otherwise), ms)))]).finally(() => clearTimeout(timer))
+}
 const buildOf = (dir) => (fs.existsSync(path.join(dir, 'build.json')) ? fs.readFileSync(path.join(dir, 'build.json'), 'utf8').trim() : 'no build.json')
 const build = buildOf(dist)
 const buildB = distB ? buildOf(distB) : null
@@ -529,15 +541,25 @@ async function machineLog(fromMs, toMs, file) {
 // Chrome's own lines worth a place in the table. The whole of them is in <tag>-chrome.log.
 const TELLING = /gpu_process_host|exit_code|GPU process|watchdog|[Cc]ontext lost|context was lost|ContextResult|command buffer|Metal|MTL|Exiting GPU|out of memory|OOM|hang|Hang|timed? ?out|Timeout|device lost|DeviceLost|GL_OUT_OF_MEMORY|CONTEXT_LOST|blocklist|crash/
 
+// The load in hand, for the limit of a load: where it is, and what it has read so far.
+let inHand = null
+
 async function one(base, query, round, side = null) {
   const beganUtc = utc()
   const tag = `${name}-r${round}-${side === null ? '' : `${side}-`}${query === '' ? 'address' : query.replace(/[^a-z0-9]+/gi, '-')}`
   const logFrom = fs.existsSync(driverLog) ? fs.statSync(driverLog).size : 0
   const began = Date.now()
-  const browser = await begin(tag)
   const messages = []
   const samples = []
   const notes = []
+  const here = (inHand = { tag, query, round, side, beganUtc, began, logFrom, messages, samples, notes, stage: 'the browser was being begun', page: null, firstAt: null, over: false })
+  // Where the load is. Once its limit has run out nothing more is done with it: it waits here for the tool's end.
+  const at = async (stage) => {
+    if (here.over) await new Promise(() => undefined)
+    here.stage = stage
+  }
+  const browser = await begin(tag)
+  await at('the page was being opened in the browser')
   let root = null
   let profile = null
   let sampling = true
@@ -574,6 +596,7 @@ async function one(base, query, round, side = null) {
   try {
     const context = await browser.newContext({ viewport: { width: viewW, height: viewH }, deviceScaleFactor: scale })
     const page = await context.newPage()
+    here.page = page
     let errorAt = null
     const t0 = Date.now()
     page.on('console', (m) => {
@@ -653,13 +676,16 @@ async function one(base, query, round, side = null) {
           : `the tool holds the canvas at opacity 0 and the still under it until ${Number(fadeCanvas)} s after the first picture, then the page's own 0.5 s fade runs`,
       )
     }
+    await at('the address was being asked for')
     await page.goto(`${base}${query === '' ? '' : `?${query}`}`, { waitUntil: 'commit' })
+    await at('the page was loading and no first picture had been seen')
     let endedBy = 'the limit'
     let firstAt = null
     let dump = null
     let shownAt = null
     while (Date.now() - t0 < limitMs + stayMs) {
       await sleep(250)
+      await at(here.stage)
       if (spindumpS > 0 && spindumpAtMs >= 0 && mac && dump === null && Date.now() - t0 >= spindumpAtMs) {
         const own = await sample('the sampler begun').catch(() => [])
         const gpu = own.find((p) => p.kind === 'gpu-process')?.pid
@@ -674,6 +700,7 @@ async function one(base, query, round, side = null) {
         page.evaluate(() => ({ first: document.documentElement.dataset.firstPicture ?? null, lost: window.__listen?.lost.length ?? 0 })).catch(() => null),
         sleep(4000).then(() => null),
       ])
+      await at(here.stage)
       if (hideCanvasS > 0 && firstAt !== null && shownAt === null && Date.now() - firstAt >= hideCanvasS * 1000) {
         shownAt = Date.now()
         const pageAt = await page.evaluate(() => (document.getElementById('__listen_hide')?.remove(), Math.round(performance.now()))).catch(() => null)
@@ -682,6 +709,8 @@ async function one(base, query, round, side = null) {
       }
       if (s?.first === '1' && firstAt === null) {
         firstAt = Date.now()
+        here.firstAt = firstAt
+        await at('the page was left to run after its first picture')
         const own = await sample('the first picture').catch(() => [])
         if (spindumpS > 0 && spindumpAtMs < 0 && mac) {
           const gpu = own.find((p) => p.kind === 'gpu-process')?.pid
@@ -711,6 +740,7 @@ async function one(base, query, round, side = null) {
       }
     }
     await sample('the end of the stay').catch(() => undefined)
+    await at(`the page was asked for what it kept, after the stay (${endedBy})`)
     const got = await page.evaluate(end).catch((error) => ({ failedAtEnd: String(error?.message ?? error).split('\n')[0], marks: [], lost: [], back: [], refused: [], gaps: [], perSecond: {}, frames: 0 }))
     if (got.canvasStyle) {
       const c = got.canvasStyle
@@ -720,9 +750,12 @@ async function one(base, query, round, side = null) {
     }
     if (got.canvasAtEnd) notes.push(`the canvas at the load's end: opacity ${got.canvasAtEnd.opacity}, will-change ${got.canvasAtEnd.willChange}, its own transition "${got.canvasAtEnd.inlineTransition}", the still ${got.canvasAtEnd.stillThere ? 'still there' : 'gone'}`)
     const shot = `${tag}.png`
+    await at("the tool's picture of the page was being taken")
     await page.screenshot({ path: path.join(out, shot), timeout: 20000 }).catch((error) => messages.push({ afterGotoMs: Date.now() - t0, text: `the tool's picture failed: ${String(error?.message ?? error).split('\n')[0]}` }))
     if (dump) await dump
+    await at('chrome://gpu was being read after the load')
     const cardText = webkitMode ? '' : await cardPage(context, path.join(out, `${tag}-gpu.txt`))
+    await at('the browser was asked for its processes and its crash dumps')
     let told = null
     try {
       if (webkitMode) throw new Error('WebKit names none to the driver')
@@ -759,10 +792,12 @@ async function one(base, query, round, side = null) {
   } catch (error) {
     result = { name, tag, side, query, round, beganUtc, endedUtc: utc(), failed: String(error?.message ?? error), messages, marks: [], lost: [], back: [], refused: [], gaps: [], perSecond: {}, frames: 0 }
   } finally {
+    await at('the browser was being closed')
     sampling = false
     await loop
     await browser.close().catch(() => undefined)
   }
+  await at("the browser was closed and the driver's file and the machine's log were being read")
   await sleep(600)
   // Chrome's own lines of this load, cut out of the driver's file.
   let lines = []
@@ -826,21 +861,64 @@ try {
   if (webkitMode) throw new Error('WebKit has no such page; each load names the card by the page\'s own context at its end')
   const b = await begin(`${name}-card`)
   const c = await b.newContext()
-  const text = await cardPage(c, path.join(out, `${name}-gpu-before.txt`))
+  const text = await within(cardPage(c, path.join(out, `${name}-gpu-before.txt`)), 90000, '')
   const pick = (k) => new RegExp(`${k}\\s*:?\\s*([^\\n]*)`).exec(text)?.[1]?.trim() ?? 'not read'
   fs.appendFileSync(table, `chrome://gpu before any page: GL_RENDERER ${pick('GL_RENDERER')}; GL_VERSION ${pick('GL_VERSION')}; Display type ${pick('Display type')}; crash count ${pick('GPU process crash count')}\n`)
-  await b.close()
+  await within(b.close().catch(() => undefined), 20000)
 } catch (error) {
   fs.appendFileSync(table, `chrome://gpu before any page: not read (${String(error?.message ?? error).split('\n')[0]})\n`)
 }
 
 const results = []
+const asked = loads.reduce((n, l) => n + l.count, 0)
+const LIMIT = Symbol('the limit of a load')
+
+// A load ran into its limit: what it has read is written, a line names it, and the run ends with an error.
+async function overTheLimit() {
+  const c = inHand
+  c.over = true
+  const stage = c.stage
+  const firstAt = c.firstAt
+  const got = c.page ? await within(c.page.evaluate(end).catch(() => null), 10000) : null
+  const shot = `${c.tag}.png`
+  const pictured = c.page ? await within(c.page.screenshot({ path: path.join(out, shot), timeout: 10000 }).then(() => true, () => null), 12000) : null
+  let lines = []
+  try {
+    const fd = fs.openSync(driverLog, 'r')
+    const buf = Buffer.alloc(Math.max(0, fs.fstatSync(fd).size - c.logFrom))
+    fs.readSync(fd, buf, 0, buf.length, c.logFrom)
+    fs.closeSync(fd)
+    const text = buf.toString('utf8')
+    fs.writeFileSync(path.join(out, `${c.tag}-chrome.log`), text)
+    lines = text.split('\n')
+  } catch (error) {
+    c.notes.push(`the driver's file could not be read: ${String(error?.message ?? error)}`)
+  }
+  const telling = lines.filter((l) => /\[(err|out)\]/.test(l) && TELLING.test(l) && !/<launching>/.test(l) && !/\]cmd: /.test(l)).map((l) => l.replace(/^\S+ pw:browser /, '').slice(0, 700)).slice(0, 400)
+  const failed = `the load ran into its limit of ${loadLimitS} s while ${stage}`
+  c.notes.push(`at the limit the page ${got ? 'still answered the tool' : 'did not answer the tool in 10 s'}; the tool's picture ${pictured ? `was taken (${shot})` : 'could not be taken'}; the tool had seen the first picture ${firstAt === null ? 'not yet' : `${firstAt - c.began} ms after the load began`}`)
+  const r = { name, tag: c.tag, side: c.side, query: c.query, round: c.round, beganUtc: c.beganUtc, endedUtc: utc(), endedBy: 'the limit of a load', overTheLimit: true, stage, firstAtWall: firstAt, marks: [], lost: [], back: [], refused: [], gaps: [], perSecond: {}, frames: 0, ...(got ?? {}), failed, shot: pictured ? shot : null, messages: c.messages, root: null, graphicsProcesses: [], chromeLines: lines.length, telling, reports: [], machineLogLines: null, kernelLines: null, notes: c.notes, samples: c.samples }
+  results.push(r)
+  const first = r.marks.find((m) => m.mark === 'first-picture')?.at ?? null
+  const text = `${utc()} LOAD ${results.length} OF ${asked} (${c.tag}, round ${c.round}) RAN INTO ITS LIMIT OF ${loadLimitS} s while ${stage}; first picture by the page's clock: ${first === null ? 'none read' : `${first} ms`}; the card lost by the page: ${got ? r.lost.length : 'not read'}; messages ${c.messages.length}; chrome's lines ${lines.length}, telling ${telling.length}; the loads after it were not made`
+  console.log(text)
+  fs.appendFileSync(table, `${text}\n`)
+  for (const m of c.messages.slice(0, 8)) fs.appendFileSync(table, `    message at ${m.afterGotoMs} ms after the address was asked: ${m.text}\n`)
+  for (const l2 of telling.slice(0, 30)) fs.appendFileSync(table, `    chrome: ${l2}\n`)
+  for (const n of c.notes) fs.appendFileSync(table, `    note: ${n}\n`)
+  fs.writeFileSync(file, JSON.stringify(results, null, 1))
+  process.exit(1)
+}
+
 const most = Math.max(...loads.map((l) => l.count))
 for (let round = 1; round <= most; round++) {
   for (const l of loads) {
     if (round > l.count) continue
     const side = distB ? (round % 2 === 1 ? 'A' : 'B') : null
-    const r = await one(side === 'B' ? serverB.url : server.url, l.query, round, side)
+    // A load that could not be begun at all (no browser) is a load that failed, with its reason; the next one is made.
+    const load = one(side === 'B' ? serverB.url : server.url, l.query, round, side).catch((error) => ({ name, tag: inHand?.tag ?? `${name}-r${round}`, side, query: l.query, round, beganUtc: inHand?.beganUtc ?? utc(), endedUtc: utc(), failed: `the load could not be begun: ${String(error?.message ?? error).split('\n')[0]}`, messages: [], marks: [], lost: [], back: [], refused: [], gaps: [], perSecond: {}, frames: 0, root: null, graphicsProcesses: [], chromeLines: 0, telling: [], reports: [], machineLogLines: null, kernelLines: null, notes: [], samples: [] }))
+    const r = loadLimitS > 0 ? await within(load, loadLimitS * 1000, LIMIT) : await load
+    if (r === LIMIT) await overTheLimit()
     results.push(r)
     if (results.length === 1 && r.agent) fs.appendFileSync(table, `${r.agent} · ${r.cores} processors · the card by the page's own context at the end of the first load: ${r.cardByPage ?? 'not asked (lost) or not named'}\n`)
     const text = `${utc()} ${side === null ? '' : `side ${side}, `}${line(r)}`
@@ -883,4 +961,46 @@ for (const l of loads) {
   const last = `${name} ${l.query === '' ? 'the plain address' : `?${l.query}`}: ${of.length} browsers; a first picture in ${drew.length}; the card lost in ${lost.length}; of those with a new graphics process ${died.length}; with a message ${of.filter((r) => r.messages.length).length}; failed ${of.filter((r) => r.failed).length}`
   console.log(last)
   fs.appendFileSync(table, `${last}\n`)
+}
+
+// --must: one line that says whether the run is as it must be, and an error if it is not.
+if (must) {
+  const short = []
+  let frames = 0
+  let warnings = 0
+  const ends = new Set()
+  if (results.length !== asked) short.push(`${results.length} loads were made of the ${asked} asked for`)
+  results.forEach((r, i) => {
+    const why = []
+    if (r.failed) why.push(`failed: ${String(r.failed).slice(0, 300)}`)
+    else {
+      const c = r.canvasStyle ?? null
+      const errors = r.messages.filter((m) => /^(error|pageerror): /.test(m.text) || /the page crashed/.test(m.text))
+      warnings += r.messages.filter((m) => /^warning: /.test(m.text)).length
+      frames += c?.reads ?? 0
+      if (!r.marks.some((m) => m.mark === 'first-picture')) why.push('no first picture')
+      if (r.lost.length) why.push(`the card lost ${r.lost.length} time${r.lost.length === 1 ? '' : 's'}`)
+      if (errors.length) why.push(`${errors.length} error${errors.length === 1 ? '' : 's'} on the console, the first: ${errors[0].text.slice(0, 300)}`)
+      if (!c || c.reads === 0) why.push('the opacity before the first picture was not read')
+      else if (c.opacityMin !== 0.004 || c.opacityMax !== 0.004) why.push(`the opacity before the first picture was ${c.opacityMin} to ${c.opacityMax} in ${c.reads} frames, not 0.004`)
+      // The fade is over at its own event, or where the page ends it itself and no event came (a page whose frames
+      // stood still through the whole fade): the opacity is read at whichever was seen, and both must read 1.
+      const over = []
+      if (c && c.fadeOverBy !== null) over.push([`the fade's own ${c.fadeOverBy}`, c.opacityAfterFade])
+      if (c && c.endedSeenAt !== null) over.push(['the first frame after the page ended the fade', c.opacityWhenEnded])
+      if (over.length === 0) why.push('no end of the fade was seen')
+      for (const [where, opacity] of over) {
+        if (String(opacity) !== '1') why.push(`at ${where} the opacity was ${opacity}, not 1`)
+        else ends.add(where)
+      }
+      if (String(r.canvasAtEnd?.opacity) !== '1') why.push(`at the load's end the opacity was ${r.canvasAtEnd?.opacity ?? 'not read'}, not 1`)
+    }
+    if (why.length) short.push(`load ${i + 1} (${r.tag}): ${why.join('; ')}`)
+  })
+  const verdict = short.length
+    ? `${name} NOT AS IT MUST BE: ${short.join(' | ')}`
+    : `${name} AS IT MUST BE: ${results.length} of ${asked} loads; a first picture in every one; the card lost in none; no error on the console (warnings ${warnings}); the canvas's opacity 0.004 in every frame read before the first picture (${frames} frames); 1 after the fade (read at ${[...ends].join(' and at ')}) and at the load's end in every load`
+  console.log(verdict)
+  fs.appendFileSync(table, `${verdict}\n`)
+  if (short.length) process.exit(1)
 }

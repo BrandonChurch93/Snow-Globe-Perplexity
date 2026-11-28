@@ -12,6 +12,11 @@
 # that the value does no harm there. Those machines have no graphics card of their own: what draws is named in the files.
 # Every job ends green whatever happens: a red run sends a mail. What a job read is the step "what was read" of its log
 # and the files of its artifact. It uses no secret and writes nothing to the repo.
+# The input only, by root's ruling 346: left empty, the run is the one above. Set to b-windows, the Macs, Linux and the
+# pair are left out and one job opens side B alone on a hosted Windows machine: 4 loads, each with its own limit of
+# 8 minutes. A load that runs into it is not waited for: the tool writes what it has read and names the load. That job
+# ends red unless all 4 loads were made, none lost the card, the console had no error, and the canvas read 0.004 before
+# its first picture and 1 after the fade. Its files are uploaded whether it ends green or red.
 # The runs before this one (the diagnosis, ten pushes) are in this file's history.
 name: item 295 the lost card
 
@@ -26,6 +31,11 @@ on:
         description: "side B: the mend's head"
         required: true
         type: string
+      only:
+        description: "empty: the whole run. b-windows: hosted Windows alone, side B, 4 loads, each with its own limit"
+        required: false
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -33,6 +43,7 @@ permissions:
 jobs:
   pair:
     name: ${{ matrix.arm }}
+    if: ${{ inputs.only == '' }}
     runs-on: macos-latest
     timeout-minutes: 75
     strategy:
@@ -141,6 +152,7 @@ jobs:
 
   elsewhere:
     name: ${{ matrix.arm }}
+    if: ${{ inputs.only == '' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     strategy:
@@ -220,6 +232,81 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.arm }}
+          path: tools-tree/out/work/item295
+          if-no-files-found: warn
+          retention-days: 14
+
+  windows-alone:
+    name: b-windows alone
+    if: ${{ inputs.only == 'b-windows' }}
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - name: the tools of this branch
+        uses: actions/checkout@v4
+        with:
+          path: tools-tree
+          persist-credentials: false
+
+      - name: side B
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.b }}
+          path: page-b
+          persist-credentials: false
+
+      - name: the machine
+        continue-on-error: true
+        shell: bash
+        run: |
+          mkdir -p tools-tree/out/work/item295
+          note="tools-tree/out/work/item295/b-windows-machine.txt"
+          {
+            echo "arm b-windows alone, side B $(git -C page-b rev-parse HEAD), tools $(git -C tools-tree rev-parse HEAD), image ${ImageOS:-} ${ImageVersion:-} $(uname -sm), node $(node --version)"
+            node -e "const os=require('os');console.log('chip: '+os.cpus()[0].model+'; cores: '+os.cpus().length+'; memory: '+Math.round(os.totalmem()/1073741824)+' GB; system: '+os.platform()+' '+os.release())"
+          } > "$note" 2>&1 || true
+          cat "$note"
+
+      - name: install and build the page
+        timeout-minutes: 15
+        shell: bash
+        run: |
+          note="tools-tree/out/work/item295/b-windows-machine.txt"
+          ( cd page-b && npm ci --no-audit --no-fund && npm run build )
+          ( cd tools-tree && npm ci --no-audit --no-fund )
+          # What follows only tells: nothing in it may end the step.
+          set +e
+          {
+            echo "side B built: $(cat page-b/dist/build.json)"
+            echo "B: $(grep -o '#view[^}]*}' page-b/dist/index.html | tr '\n' ' ')"
+          } 2>&1 | tee -a "$note"
+          true
+
+      # No continue-on-error here: the tool's own end is the job's end. Each load has 8 minutes (--load-limit 480):
+      # up to 380 s for its first picture, 40 s after it, and the rest for the tool to read and close.
+      - name: the loads
+        timeout-minutes: 40
+        shell: bash
+        working-directory: tools-tree
+        run: |
+          node tools/item295/listen.mjs --dist ../page-b/dist --name b-windows --local --loads "4:" --limit 380 --stay 40 --after-loss 5 --load-limit 480 --must --spindump 0 --oslog none --watch-canvas --flags "--enable-unsafe-swiftshader"
+
+      - name: what was read
+        if: always()
+        continue-on-error: true
+        shell: bash
+        working-directory: tools-tree
+        run: |
+          cat "out/work/item295/b-windows.txt" || true
+          rm -f out/work/item295/*-driver.log
+          find out/work/item295 -name '*-chrome.log' -size +2000k -exec gzip -9 {} \;
+          du -sh out/work/item295
+
+      - name: the files
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: b-windows
           path: tools-tree/out/work/item295
           if-no-files-found: warn
           retention-days: 14
