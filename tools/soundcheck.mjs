@@ -320,7 +320,7 @@ function laidCheck(kept) {
     const miss = []
     if (kept.some((k) => k.id === id)) miss.push('its cue has a kept take, so nothing may be laid')
     if (l.kept !== false) miss.push('kept: false')
-    if (!l.recipe || (!l.recipe.borrow && !l.recipe.set)) miss.push('recipe')
+    if (!l.recipe || !l.recipe.borrow) miss.push('recipe')
     if (!file) miss.push('its file')
     else if (fileSha(file) !== l.sha256) miss.push('the file is not the one its record names')
     if (!l.measured || !Number.isFinite(l.measured.seconds)) miss.push('measurements')

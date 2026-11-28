@@ -1,7 +1,7 @@
 import { config, shots, type Shot } from '../config'
 import { hashText } from '../core/rng'
 import { loopPlan } from './judged'
-import { openingPlan } from './opening'
+import { openingPlan, typingSchedule } from './opening'
 import { barSeconds, type Grid, type ShotSpan } from './timeline'
 
 export interface AudioMap {
@@ -60,6 +60,8 @@ export interface Cue {
   frame: number
   at: number
   optional?: boolean
+  class?: string
+  file?: string
 }
 
 export interface Bed {
@@ -279,11 +281,16 @@ export function openingCues(fps: number = config.film.fps): Cue[] {
   const plan = openingPlan(fps)
   const known = new Map(config.audio.sfx.map((s) => [s.id, s.seconds]))
   const cues: Cue[] = []
-  const add = (cue: string, frame: number) => {
-    if (known.has(cue)) cues.push({ cue, frame, at: round(frame / fps) })
+  const add = (cue: string, frame: number, press: { class: string; file: string } | null = null) => {
+    if (known.has(cue)) cues.push({ cue, frame, at: round(frame / fps), ...(press ? { class: press.class, file: press.file } : {}) })
   }
-  for (const f of plan.keyTaps) add('key-tap', f)
-  add('ui-send', plan.send)
+  const presses = typingSchedule()
+  // A press that is not a key takes its one file of the same set (ruling 335): the two presses of the level change and the press of Send.
+  const one = (file: string) => ({ class: file.replace(/-\d+$/, ''), file })
+  add('ui-level', plan.reasoning.open, one(config.intro.presses.level))
+  add('ui-level', plan.reasoning.choose, one(config.intro.presses.level))
+  plan.keyTaps.forEach((f, n) => add('key-tap', f, presses[n]!))
+  add('ui-send', plan.send, one(config.intro.presses.send))
   add('riser', Math.max(plan.send, plan.frameCount - Math.round((known.get('riser') ?? 0) * fps)))
   return cues.sort((a, b) => a.frame - b.frame)
 }

@@ -104,7 +104,7 @@ The cues are listed in `audio.sfx` with their lengths.
 | `amb-<season>` | Under each hold, looped, very quiet, crossfading through the shake | Winter: wind and distant bells. Spring: birds and light rain. Summer: crickets and warm air. Fall: wind, dry leaves and a low eerie tone |
 | `glass-clink` | On the set down, under `land-<season>` | One small clean ring of glass |
 | `music-box` | Under the first bar of `open` and the last bar of `close`, if it suits the music | A music box mechanism turning |
-| `key-tap`, `ui-send`, `riser` | The prompt opening of film A | Soft key presses, one press of a button, a rising breath of air into frame 0 |
+| `key-tap`, `ui-level`, `ui-send`, `riser` | The prompt opening of film A | `key-tap`: the press of a key for each character typed and of the space bar for each space, from the set of sounds in `audio/kept/typing/` (decision 330). `ui-level`: a tick on each of the two presses of the reasoning level change, from the same set (ruling 335). `ui-send`: one press of a button, the Send sound of the same set (ruling 335). `riser`: a rising breath of air into frame 0 |
 | `ui-tick`, `ui-sound-on` | The app only | A soft tick for a control, a small chime when sound comes on |
 
 ### The mix
@@ -122,13 +122,22 @@ For the review stop, film B is rendered once on the default grid in `formats.pre
 ## The prompt opening of film A
 
 - It is made with the skill this workspace has for it: the product's prompt screen, a prompt typed out, then a build screen. `kit/03-METHOD.md` section 13 says how to find it and what to do if it is not there.
-- The prompt typed is `intro.prompt`, at `intro.charsPerSecond`. A viewer must be able to read it as it appears.
+- The prompt typed is `intro.prompt`, in the rhythm of `intro.typing` (decision 330): the short bursts of a hand, about 19 characters a second, where it was 14 a second evenly spaced. A viewer must be able to read it as it appears. The prompt is wrapped before it is typed, so no word jumps to the next line.
+- The numbers of `intro.typing.rhythm` are frames of the film at `film.fps`, counted from the first key. The second letter of a word comes `second` frames after its first. Every later letter comes `word[0]` frames after the one before with the chance `quick`, and `word[1]` frames otherwise. A hyphen or a dot inside a word is a letter of that word. The space bar comes a number of frames in `space` after the last letter. The first letter of the next word comes a number in `lead` after the space bar, and after the full stop that ends a sentence a number in `sentence`, one breath. The last character lands `landing` frames later than its draw says. The pointer leaves for the send `tail` frames after the last key.
+- The draws come from one small generator in the source, seeded with `intro.typing.seed`. It uses no clock, no date and no chance of the machine, so every machine gets the same schedule at every call. At `film.fps` the keys are on the frames as drawn. At `film.previewFps` each key is on the frame its time falls in. No two keys share a frame at either rate.
 - Before the prompt is sent, the reasoning level control is opened and `intro.reasoning` is chosen. This is seen, not implied.
+- The level change comes first and it is short (ruling 335). Its first press, the control pressed open, lands at or before `intro.firstPressBySeconds`. The first key lands between the two numbers of `intro.firstKeySeconds`. The level is pressed before any key, and the first keys may land while the menu fades and the pointer leaves. The order of events stays: level change, typing, send, build screen.
 - After a pause of `intro.pauseBeforeSendSeconds` the send control is pressed.
 - The build screen follows: the product's label, the prompt, the title `intro.buildTitle`, and the lines in `intro.steps` arriving one at a time, `intro.stepSeconds` apart. A viewer must be able to read each one and feel that something is being built.
 - It holds for `intro.holdSeconds`, then cuts hard to frame 0 of film B.
-- The whole opening is at most `intro.maxSeconds`. If it would be longer, shorten the pauses, never the typing speed.
-- The music starts on frame 0 of the body, not before. The opening carries only `key-tap`, `ui-send` and `riser`.
+- The whole opening is at most `intro.maxSeconds`. If it would be longer, shorten the pauses, never the rhythm of the typing.
+- The music starts on frame 0 of the body, not before. The opening carries only `key-tap`, `ui-level`, `ui-send` and `riser`.
+- `key-tap` is one sound for each character (decision 330). The set is twelve files made for the prompt opening of another film of the same owner, kept unchanged in `audio/kept/typing/` and recorded in `audio/kept/typing/set.json` with their sha256: eight for the keys, two for the space bar, one tick and one Send. The ten of the keys and the space bar are named by `intro.typing.files`. The file of each press is drawn by the generator of the schedule from `intro.typing.files`, never the same file twice in a row, and the cut list names the class and the file of every key. The mix lays each file from the exact sample of the frame its character appears on, always from the schedule at `film.fps`, in mono, the same in both channels, all at one gain with no levelling of one file against another.
+- The level of the typing is checked in the finished sound of film A: its loudest three seconds read -30 LUFS short term, within 1.5, and no key's true peak is over -14 dBTP.
+- Decision 330 replaces decisions 141 and 144 for `key-tap`. The presses cut from one take, their high cut and the hand that moved each press by a few milliseconds are gone, and a test fails when any key sound begins off the sample of its character (decision 333).
+- `ui-level` is a tick on each of the two presses of the level change (ruling 335): the control pressed open and the level pressed. Both are the file `intro.presses.level` of the same set, laid as the keys are laid: mono, from the exact sample of the press frame, at one gain. In the finished sound of film A the true peak of each tick reads -12.0 dBTP, within 0.5.
+- `ui-send` is the file `intro.presses.send` of the same set (ruling 335), laid the same way on the frame the send control is pressed. In the finished sound of film A its loudest 400 ms, read with the BS.1770 weighting in steps of 50 ms, are at -32.0 LUFS, within 1.0, and its true peak stays under -6 dBTP. The Send sound made for this film is laid 0 times, as the presses of decision 141 are: its record stays in `audio/RECORDS.json`.
+- The steps of the build screen have no sound. The riser stays.
 - Film A is the opening followed by film B, unchanged. Nothing in film B is re-timed for it.
 
 ## The card

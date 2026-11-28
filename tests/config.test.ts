@@ -31,6 +31,31 @@ describe('config validation', () => {
     expect(raw.intro.steps.length).toBe(4)
   })
 
+  // Decision 330: the hand that types the prompt. Every number is in frames of the film, and no gap may be shorter than
+  // a frame of the preview, or two keys would fall on one of its frames.
+  it("holds the rhythm of the opening's typing, in whole frames no shorter than a frame of the preview", () => {
+    expectProblem((c) => delete c.intro.typing, /intro\.typing is missing/)
+    expectProblem((c) => delete c.intro.typing.seed, /intro\.typing\.seed is missing/)
+    for (const k of ['word', 'second', 'quick', 'space', 'lead', 'sentence', 'landing', 'tail']) expectProblem((c) => delete c.intro.typing.rhythm[k], new RegExp(`intro\\.typing\\.rhythm\\.${k} is missing`))
+    for (const k of ['key', 'space']) expectProblem((c) => delete c.intro.typing.files[k], new RegExp(`intro\\.typing\\.files\\.${k} is missing`))
+    for (const k of ['word', 'space', 'lead', 'sentence']) {
+      expectProblem((c) => (c.intro.typing.rhythm[k] = [3, 2]), new RegExp(`intro\\.typing\\.rhythm\\.${k} is not two whole numbers of frames, the smaller first`))
+      expectProblem((c) => (c.intro.typing.rhythm[k] = [2.5, 3]), new RegExp(`intro\\.typing\\.rhythm\\.${k} is not two whole numbers of frames`))
+      expectProblem((c) => (c.intro.typing.rhythm[k] = [2, 3, 4]), new RegExp(`intro\\.typing\\.rhythm\\.${k} is not two whole numbers of frames`))
+      expectProblem((c) => (c.intro.typing.rhythm[k] = [1, 3]), new RegExp(`intro\\.typing\\.rhythm\\.${k} lets two keys fall 1 frames apart, closer than one frame of film\\.previewFps`))
+    }
+    expectProblem((c) => (c.intro.typing.rhythm.second = 1), /intro\.typing\.rhythm\.second \(1\) is not a whole number of frames of at least one frame of film\.previewFps/)
+    expectProblem((c) => (c.intro.typing.rhythm.second = 2.5), /intro\.typing\.rhythm\.second \(2\.5\)/)
+    expectProblem((c) => (c.intro.typing.rhythm.landing = -1), /intro\.typing\.rhythm\.landing \(-1\) is not a whole number of frames, zero or more/)
+    expectProblem((c) => (c.intro.typing.rhythm.tail = 0), /intro\.typing\.rhythm\.tail \(0\) is not a whole number of frames, one or more/)
+    expectProblem((c) => (c.intro.typing.rhythm.quick = 1.5), /intro\.typing\.rhythm\.quick \(1\.5\) is not a chance between 0 and 1/)
+    expectProblem((c) => (c.intro.typing.files.key = 1), /intro\.typing\.files\.key \(1\) is not a whole number of at least 2, so a file would follow itself/)
+    expectProblem((c) => (c.intro.typing.files.space = 1.5), /intro\.typing\.files\.space \(1\.5\)/)
+    // The numbers of decision 330 as they stand, and the even speed of before gone from the config.
+    expect(raw.intro.typing).toEqual({ seed: 7321, rhythm: { word: [2, 3], second: 3, quick: 0.6, space: [2, 3], lead: [5, 7], sentence: [10, 12], landing: 1, tail: 4 }, files: { key: 8, space: 2 } })
+    expect('charsPerSecond' in raw.intro).toBe(false)
+  })
+
   it('fails when a key is missing', () => {
     expectProblem((c) => delete c.seed, /seed is missing/)
     expectProblem((c) => delete c.film.fps, /film\.fps is missing/)
