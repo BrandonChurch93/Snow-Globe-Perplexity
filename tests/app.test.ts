@@ -2494,7 +2494,8 @@ describe('the tints of the controls in the sheet as the build makes it', () => {
         expect(r.body.split(new RegExp(`/\\s*calc\\(var\\(${name}\\)\\s*/\\s*255\\)\\)`)).length - 1, `${r.selector} ${name}`).toBe(uses)
       }
     }
-    expect(painted.sort()).toEqual(['.disc --warmth', '.shake --tint', '.shake:before --warmth', '.sound .disc --tint', '.sound:active .disc,.sound[data-press] .disc --tint'])
+    // A control that does nothing shows no press: the sound's, on a page that lost its picture (src/app/app.ts, `lost`).
+    expect(painted.sort()).toEqual(['.disc --warmth', '.shake --tint', '.shake:before --warmth', '.sound .disc --tint', '.sound:active:not([aria-disabled=true]) .disc,.sound[data-press] .disc --tint'])
     expect(set.sort()).toEqual(
       [
         '.shake --tint 117',
@@ -2504,9 +2505,9 @@ describe('the tints of the controls in the sheet as the build makes it', () => {
         '.shake:before --warmth 0',
         '.shake:active:not([aria-disabled=true]):before,.shake[data-press]:before --warmth 33',
         '.disc --warmth 0',
-        '.mark:active:not([aria-disabled=true]) .disc,.mark[data-press] .disc,.sound:active .disc,.sound[data-press] .disc --warmth 43',
+        '.mark:active:not([aria-disabled=true]) .disc,.mark[data-press] .disc,.sound:active:not([aria-disabled=true]) .disc,.sound[data-press] .disc --warmth 43',
         '.sound .disc --tint 117',
-        '.sound:active .disc,.sound[data-press] .disc --tint 158',
+        '.sound:active:not([aria-disabled=true]) .disc,.sound[data-press] .disc --tint 158',
       ].sort(),
     )
   })
@@ -2526,6 +2527,8 @@ describe('the tints of the controls in the sheet as the build makes it', () => {
     const told = rules.filter((r) => r.selector.includes('[data-reduced]'))
     expect(told.map(line)).toEqual([`.ui[data-reduced],.ui[data-reduced] *,.ui[data-reduced] :before,.ui[data-reduced] :after{${still}}`])
     const stronger = rules.filter((r) => !asked.includes(r) && !told.includes(r) && /(?:^|;)(transition|animation)[\w-]*:[^;]*!important/.test(r.body))
-    expect(stronger.map(line)).toEqual([])
+    // One rule more stops a glide, and it is no matter of motion asked for: the season marks take the still's season in the
+    // one paint of a lost context, and the rule is off again when the browser has taken the new styles (src/ui/index.ts).
+    expect(stronger.map(line)).toEqual(['.ui[data-snap] .mark,.ui[data-snap] .mark *,.ui[data-snap] .mark:before,.ui[data-snap] .mark:after{transition:none!important}'])
   })
 })
