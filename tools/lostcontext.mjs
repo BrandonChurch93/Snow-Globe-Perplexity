@@ -25,8 +25,8 @@ import { serve } from './lib/server.mjs'
  *               fragment  a loss on an address that ends with a fragment and names the season already
  *               offline   a second loss soon after a load of the page's own, with the network gone: the words, and
  *                         no mark of a broken picture where the still that could not be fetched was laid
- *               offline-first   a first loss with the network gone, no context given back: no load in 10 s, the words;
- *                         then the network given back: the page loads itself once
+ *               offline-first   a first loss with the network gone, no context given back: the words at once, no load
+ *                         in 10 s; then the network given back: the page runs its wait and loads itself once
  *               loop      a loss on the address of the loop (mode=loop), which lays no first still while it draws
  *               menu      after the loss: the menu key, a click, a touch, a season mark, with the motion permission watched
  *               reduced   a loss while a shake is held, and reduced motion turned on after it
@@ -189,6 +189,15 @@ function watchCard() {
           for (const r of records) for (const n of r.removedNodes) if (n === w.status || n.contains(w.status)) w.statusOut++
         }).observe(document.getElementById('ui'), { childList: true, subtree: true })
       w.lostAt = beat = performance.now()
+      // When the page first says that it cannot draw, by its own clock from the loss, and what it says in the frame after the loss.
+      const words = () => {
+        if (document.documentElement.hasAttribute('data-cannot')) w.words ??= Math.round(performance.now() - w.lostAt)
+      }
+      new MutationObserver(words).observe(document.documentElement, { attributes: true, attributeFilter: ['data-cannot'] })
+      raf(() => {
+        words()
+        w.wordsFrame = document.documentElement.hasAttribute('data-cannot') ? (document.querySelector('#ui > p')?.textContent ?? '') : ''
+      })
       // What the frame after the loss paints of each season mark: the light of its dot and the colour of its glyph.
       raf(() => {
         w.lights = [...document.querySelectorAll('[data-season]')].map((b) => ({ season: b.dataset.season, dot: Number(getComputedStyle(b, '::after').opacity), glow: Number(getComputedStyle(b, '::before').opacity), colour: getComputedStyle(b).color }))
@@ -279,6 +288,8 @@ const read = (page) =>
       copiesBeforeLoad: window.__card.before === null ? null : window.__card.before.copies,
       natural: window.__card.natural === true,
       lights: window.__card.lights ?? null,
+      words: window.__card.words ?? null,
+      wordsFrame: window.__card.wordsFrame ?? null,
       target: [...document.querySelectorAll('[data-season][data-target]')].map((b) => b.dataset.season).join(' '),
       menu: [...document.querySelectorAll('[data-menu]')].some((m) => !m.hidden),
       pressed: document.querySelectorAll('[data-press]').length,
@@ -705,9 +716,10 @@ async function run(id, size) {
       const stands = await seasonOf(lost.file, refs)
       if (!cut) need(stands.season === wanted, `the picture after the loss shows ${stands.season} (${stands.text}), the picture before it ${wanted} (${drawn.text})`)
       notes.push(cut ? `by the pictures: ${wanted} before the loss (${drawn.text}), no still after it (mean ${lost.mean.toFixed(1)} against ${before.mean.toFixed(1)})` : `by the pictures: ${wanted} before the loss (${drawn.text}), ${stands.season} after it (${stands.text})`)
-      if (!loop && id !== 'offline') {
+      if (!loop && !cut) {
         // The season mark that is lit is the season of the still, in the frame after the loss: what that frame paints of each
-        // mark, and the marks in the picture. Shake does nothing from here on.
+        // mark, and the marks in the picture. Shake does nothing from here on. A page that says its words at once, as one
+        // does with the network gone at a first loss as at a second, has taken its controls away by that frame.
         const lit = then.lights ? then.lights.filter((l) => l.dot > 0.5).map((l) => l.season).join(' ') : ''
         need(lit === wanted, `in the frame after the loss the lit mark is ${lit || 'none'} (${(then.lights ?? []).map((l) => `${l.season} ${l.dot.toFixed(2)}`).join(', ')}), the still is of ${wanted}`)
         const seen = await litOf(lost.file, then.boxes, fmt.width)
@@ -747,7 +759,10 @@ async function run(id, size) {
     }
     if (id === 'offline-first') {
       // A load now would be answered by the browser with a page of its own. The page makes none: it stays as a page does at
-      // a second loss, with the words, and loads itself once when the browser says that the network is back.
+      // a second loss, with the words, and loads itself once, its wait after the browser says that the network is back.
+      // No wait brings a load where there is no network, so the words are there at once: in the frame after the loss.
+      if (need(then?.wordsFrame === NOTICE, `in the frame after the loss the notice is "${then?.wordsFrame ?? ''}": with the network gone the words did not come at once`))
+        notes.push(`the words were in the frame after the loss, ${then.words} ms after it by the page's clock`)
       const left = await loadsAgain(from, STAY_MS)
       if (!need(left === null, `with the network gone the page loaded itself ${left} ms after the loss, and stands at ${page.url()}`)) {
         await sleep(1500)
@@ -772,12 +787,16 @@ async function run(id, size) {
       const other = lines.filter((_, i) => !refused(i))
       need(other.length === 0, `${other.length} console lines that are not the browser's own for a file it could not fetch: ${[...new Set(other)].slice(0, 4).join(' | ')}`)
       notes.push(`network gone, no context given back: no load in ${STAY_MS / 1000} s, the address ${stays.address}${stays.hash} as it was, no mark of a load; notice "${stays.notice}", said by ${stays.said.length} status node${stays.said.length === 1 ? '' : 's'}; the file of the still (${files.join(', ') || 'none asked for'}) ${stays.stillArrived ? 'was there' : 'could not be fetched'}; img in the page with no decoded picture: ${stays.bare.length}; the brightest pixel in the corner of the frame ${spot.corner}, of the ground next to it ${spot.ground}; ${stays.calls} calls to the card and ${stays.frames} frames of the page since the loss; ${lines.length} console lines, ${lines.length - other.length} of them the browser's own for a file that it could not fetch`)
-      // The network is given back: the browser tells the page, and the page makes its one load.
+      // The network is given back: the browser tells the page, the page runs its wait as at a first loss, whole, and
+      // then makes its one load. The time is counted from before the browser is told, so the wait cannot read short.
       await page.unroute('**/*')
+      const back = Date.now()
       await context.setOffline(false)
-      again = await loadsAgain(from, 5000)
+      again = await loadsAgain(from, WAIT_MS + LATE_MS + 5000)
+      const took = Date.now() - back
       need(again !== null, 'the page did not load itself when the network was back')
-      notes.push(`network given back: loaded again ${again === null ? 'never' : `${again} ms later`}`)
+      if (again !== null) need(took >= WAIT_MS, `the page loaded itself ${took} ms after the network was given back, before its wait of ${WAIT_MS} ms was over`)
+      notes.push(`network given back: loaded again ${again === null ? 'never' : `${took} ms later, after its wait of ${WAIT_MS} ms`}`)
     } else if (id === 'none') {
       again = await loadsAgain(from, WAIT_MS + LATE_MS + 12000)
       need(again !== null, 'with no context given back the page never loaded again')
