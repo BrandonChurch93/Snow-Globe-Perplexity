@@ -1,45 +1,47 @@
 {
-  "number": 287,
-  "time": "2026-11-28 21:03 UTC",
+  "number": 292,
+  "time": "2026-11-28 23:35 UTC",
   "phase": "6",
   "unit": "",
   "lines": [
-    "Status 287 · 2026-11-28 21:03 UTC · Phase 6",
-    "Status 287, 2:03 PM MT Nov 28. One thing waits on you, unchanged since 1:46 PM: listen to Preview 14, the opening alone with sound, and say whether the ticks on the usage change, the Send sound and the shorter wait are right, and whether the typing still sounds harsh in that file as it is.",
-    "Landed at 2:02 PM: the render handoff for your PC is on the main branch (decision 342). Its checks on a helper machine came back clean, read whole here from its report: the whole test run 1,387 passed and 9 skipped, the eight guard stills equal to the list, the engine unchanged. Measured here: one 4K frame of the film drawn on the merged tree is equal in every pixel to the same frame before the merge. The helper named a hole in my order by itself: two of the measures would have read pictures kept from the chain before, so it drew them anew, and they came out the same. What is on the main branch still carries the old prompt opening. No real graphics card has drawn anything yet; that is step 1 on your PC.",
-    "The mend for the page when the graphics card drops its drawing (open item 294), Stills 406 and 407 attached, not on the main branch. Its builder pushed the second part at 1:52 PM: the ten must-fixes of the first reviewer, each built as its own change and each shown failing first, as its builder states. Still 406 shows one of them: a loss in the middle of a held shake used to put spring's still over a last frame of winter, and now the page stays on winter. The builder also named two small things itself, a broken picture mark in one corner when there is no network, and one frame that counts as drawn though it paints nothing. Both are being mended, due 3:30 PM. A second fresh reviewer has been reading it since 1:58 PM, its word due 3:20 PM.",
-    "The first load's lost picture on Macs (open item 295): the paired proof on two hosted Macs is in, as its finder states it: the page as it is lost its live picture in 8 of 20 loads, with the one value mend in 0 of 20. The same hosted run ended red on its Windows job, which ran out of its 30 minutes with no log. The finder's report is due 2:30 PM and a ruling on the red job comes with it.",
-    "Sound credits stand at 7,420 of 10,000 and stay there: music 4,851, sound effects 2,569. Nothing was generated.",
-    "Phases 0 to 5 are complete. Phase 6, the films, in four steps. One: the opening's sound and timing change goes to the main branch after a fresh reviewer has read it; its builder's whole report is due 3:00 PM. Two: the render handoff takes the new opening's frames and one more hosted proof, and then you get one file to follow. Three: the 4K render runs on your PC when you start it. Four: you receive With Prompt, Without Prompt, Portfolio Looping Video and Portfolio Screenshot.",
-    "Still open with you, unchanged: the two what-ifs of Preview 12 (the sand mound leaving, fall's faces going out) and the level line's mend stay off the film until you say yes.",
-    "Not verified: the sound as heard, a real desktop graphics card, a phone, Safari, Firefox, a real Apple chip for item 295.",
-    "phase 6: 66.24 h used of its 12.00 h box",
-    "allowance (after the review): 66.24 h used of 12.00 h allowed",
+    "Status 292 · 2026-11-28 23:35 UTC · Phase 6",
+    "Status 292, 4:35 PM MT Nov 28. Nothing new waits on you. Still open with you, unchanged: your word on Preview 14, the opening alone with sound, out since 1:46 PM. The picture for the level line in spring's storm comes at 5:25 PM, and no answer is needed before it.",
+    "What landed: the mend for the page when the graphics card drops its drawing (open item 294) passed its second reading at 4:25 PM. The reviewer's answer: merge yes, 8 of 10, no musts, and the must it raised before is closed wherever the browser itself says it is offline. What it measured itself on that head: the whole test run passes (1,219 passed, 8 skipped); the six cases it ran at 1920 wide and the two at phone size came out as wanted, with no console lines of the page; with the network gone the page made no load for 10 s, kept its address, and loaded once, 49 ms after the network was given back. It also took two pieces out of the code to see whether the tests notice. They did: 5 tests turned red for the first and 2 for the second.",
+    "Still 417 attached is the mender's own sheet of that case, the drawing lost while the network is gone, at 1920 wide above and at phone size below: the earlier commit lands on the browser's error page, the reviewed head stays with its words and loads again when the network is back. Still 418 attached: the browser's broken picture mark that stood in a corner of the staying page before, and is gone on the reviewed head.",
+    "The reviewer named three rare cases that keep it from a 9. I took all three (decision 357), because the full proof runs once more on this branch anyway, for the Mac mend that now sits inside it. They are ordered, not built yet. One, measured by the reviewer: when the drawing is lost with no network and the browser does not hold the season's still, the page stands black with only its dimmed controls for about 4 s before its words come. Ordered: the words come at once. Two, read in the code by the reviewer: a frame run in the moment after the card dropped the drawing, before the browser says so, still counts as a picture and can dim the first picture for that moment. Ordered: it is not counted. Three, read in the code by the reviewer: where the browser says it is online but nothing answers, as on weak data or a network with no way out, the page still loads itself into the browser's error page. Ordered: it asks its own address first and stays with its words until something answers. The third has a limit of its own: if it is not proven by 6:00 PM it is left out and named as a known limit of the page.",
+    "The cost, said plainly: the two page mends reach the main branch later than Status 291 said. Their builder's report was due 5:24 PM and is now due 7:10 PM. The proof is shared between two machines so that it takes half the time: the builder proves every case at 1920 wide, the reviewer every case at phone size. The other step onto the main branch, the opening's typing and spring's loop, does not wait for it. Seen on the branch at 4:28 PM: the Mac mend (open item 295) is merged into it, with two of the build's check tools and one test mended as its reviewer asked. That reviewer is checking those three commits, due 5:02 PM.",
+    "Due next, unchanged from Status 291: the level line's picture of the loop at 5:25 PM; Preview 15, the loop at low resolution, once and three times in a row, at 5:27 PM; the opening's four musts at 5:50 PM; the petals' mend at 5:58 PM; the loop's review at 6:02 PM.",
+    "Sound credits stand at 7,420 of 10,000 and stay there: music 4,851, sound effects 2,569, summed again from the ledger's 52 lines for this status. Nothing was generated.",
+    "Phases 0 to 5 are complete. Phase 6, the films, in four steps. One: the two page mends, then the opening's change and spring's loop go to the main branch, each after a fresh reviewer, and you get Preview 15 on the way. Two: the render handoff takes that head and one hosted proof, and then you get one file to follow. Three: the 4K render runs on your PC when you start it. Four: you receive With Prompt, Without Prompt, Portfolio Looping Video and Portfolio Screenshot.",
+    "Still open with you, unchanged: the two what-ifs of Preview 12 (the sand mound leaving, fall's faces going out) stay off the film until you say yes.",
+    "Not verified: the sound as heard, a real desktop graphics card, a phone, Safari, Firefox, a real Apple chip. Every loss of the drawing so far was made by the browser's own test switch on software drawing, and the network was taken away and given back by emulation, not by a real change of network.",
+    "phase 6: 68.76 h used of its 12.00 h box",
+    "allowance (after the review): 68.76 h used of 12.00 h allowed",
     "App: https://snow-globe-seasons.pplx.app",
     "Review page: https://snow-globe-seasons.pplx.app/review.html"
   ],
   "pictures": [
     {
-      "file": "out/stills/status/status-287-1.jpg",
-      "caption": "The lost drawing's mend in a held shake at 1920 wide. The earlier head above puts spring's still over a last frame of winter. The new head below stays on winter. Not on main.",
+      "file": "out/stills/status/status-292-1.jpg",
+      "caption": "The lost drawing's mend with the network gone, the earlier commit landing on the browser's error page left, the reviewed head staying with its words and loading again when the network is back, its builder's sheet, not on main yet",
       "w": 1200,
-      "h": 552
+      "h": 750
     },
     {
-      "file": "out/stills/status/status-287-2.jpg",
-      "caption": "The lost drawing's mend in six more cases at 1920 wide, each before the loss, right after it and loaded again: a change under way, an address with a fragment, no network, the loop, the menu and reduced motion. Not on main.",
-      "w": 808,
-      "h": 1200
+      "file": "out/stills/status/status-292-2.jpg",
+      "caption": "The staying page with the network gone, the browser's broken picture mark in its corner on the earlier head above and gone on the reviewed head below, its builder's sheet, not on main yet",
+      "w": 1200,
+      "h": 443
     },
     {
-      "file": "out/stills/status/status-287-3.jpg",
-      "caption": "Still: winter landed hero, hd, draft",
+      "file": "out/stills/status/status-292-3.jpg",
+      "caption": "Still: winter rest hero, hd, draft",
       "w": 1200,
       "h": 675
     },
     {
-      "file": "out/stills/status/status-287-4.jpg",
-      "caption": "Still: winter rest hero, hd, draft",
+      "file": "out/stills/status/status-292-4.jpg",
+      "caption": "Still: fall landed hero, hd, draft",
       "w": 1200,
       "h": 675
     }
