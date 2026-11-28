@@ -1599,8 +1599,11 @@ describe('the canvas over the first still', () => {
   // (item 295), so the canvas waits at a hair: there for the machine, a level at most for the eye.
   it('keeps the canvas at a hair and never at nothing before its first picture, and fades it in to full sight over half a second, by the sheet of the page', () => {
     const waiting = /\n\s*opacity: ([\d.]+);/.exec(rule('#view'))![1]!
-    expect(waiting).toBe('0.004')
+    // The bounds first, so that they speak when the value is loosened and the exact string with it: above nothing, and
+    // 0.005 at most, which is one level of 255 at most over the still.
     expect(Number(waiting)).toBeGreaterThan(0)
+    expect(Number(waiting)).toBeLessThanOrEqual(0.005)
+    expect(waiting).toBe('0.004')
     expect(rule('#view[data-live]')).toMatch(/\n\s*opacity: 1;/)
     expect(rule('#view[data-live]')).toMatch(/\n\s*transition: opacity 0\.5s ease;/)
     expect(fadeMs).toBe(500)
