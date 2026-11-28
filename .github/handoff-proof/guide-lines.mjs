@@ -18,6 +18,7 @@ const selectors = new Map([
   ['winget-gh', /^winget +install +--id +GitHub\.cli(?=\s|$)/],
   ['brew-ffmpeg', /^brew +install +ffmpeg(?=\s|$)/],
   ['brew-chrome', /^brew +install +--cask +google-chrome(?=\s|$)/],
+  ['brew-gh', /^brew +install +gh(?=\s|$)/],
 ])
 const proofWords = 'Approval for hosted proof only'
 

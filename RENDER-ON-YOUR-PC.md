@@ -291,6 +291,9 @@ Good: `PASS: this machine can draw the film: ...` with the name of the graphics 
 The doctor reads the video cards from Windows and the name of what draws from the page itself. The page must draw
 on the strong card of this machine (an NVIDIA card before an AMD one, and of two cards of one maker the one with
 more memory), named by the model words the system gives it. Nothing about the card is written into the tool.
+Intel graphics stand last: the page is held to them only on a machine that has no NVIDIA, AMD or Apple card. Where
+two cards carry one name, the doctor counts them one by one and says so in a `LOOK` line: the name of what draws
+cannot tell them apart.
 
 A report may end with a block `TO LOOK AT`, each of its lines beginning with `LOOK`. That is no failure and you go
 on. Give the block to Brandon with the report, as it is.
@@ -956,6 +959,16 @@ agent again and give it the same task." Then wait.
 - 2.2: the words to Brandon about Windows updates. Say in their place: "Please keep the MacBook on its charger
   and its lid open until I say it is done."
 - 2.5: the winget line for `gh`. On the Mac the line is `brew install gh`.
+
+The line for `gh` on the Mac, in the place of the winget line of 2.5:
+
+```
+brew install gh
+```
+
+It is judged as the brew lines above are: it is good when it ends with exit code 0, and it ends so too when `gh`
+was on the Mac already. After a good line run the same line of 2.5 again, in the same terminal. If it says again
+that gh is not on this machine, do not install a second time: stop and report.
 
 The sign in on the MacBook, if the repo is private: the first clone can fail in the agent's own shell, because no
 sign in window can open there. If the clone line below ends with `fatal: Authentication failed`, with

@@ -11,9 +11,20 @@ import { crc32, zipRead, zipWrite } from '../tools/lib/handoff-zip.mjs'
 import * as WinFs from '../tools/lib/handoff-win-fs.mjs'
 import * as Work from '../tools/lib/handoff-work.mjs'
 import { rel, readJson } from '../tools/lib/paths.mjs'
+import { openingPlaces, openingTruth, writeOpeningPlaces } from '../tools/lib/handoff-opening.mjs'
+import { chooseGuideLine, guideCommands, planGuideLine } from '../.github/handoff-proof/guide-lines.mjs'
 
 // The render handoff: the parts that need no browser. What is drawn is proven on real machines by
 // .github/workflows/handoff-proof.yml; here are the rules those runs follow.
+
+// The opening's numbers in this file, in one place (order 340). The frames are also read from the pack that is drawn,
+// so a pack of another length makes the pin red; `node tools/handoff-opening.mjs --write` mends this line and the
+// other places that carry these numbers. No other line of this file names them.
+const OPENING_PIN = { frames: 867, refFrame: 450, commit: 'e44b7e51f656d15a4bfd9199eeeeb3c83c1bc69c', soundA: '883ee8bd67c284161d0156b0e10fcc7dc79be5c0526423809174e456544b5515' }
+const FILM_B_FRAMES = 3600
+const LOOP_FRAMES = 480
+const FILM_A_FRAMES = FILM_B_FRAMES + OPENING_PIN.frames
+const FRAMES = { 'film-b': FILM_B_FRAMES, loop: LOOP_FRAMES, opening: OPENING_PIN.frames, 'film-a': FILM_A_FRAMES }
 
 type Stamp = Record<string, unknown> & { releasedForFinalRender: boolean; engineHash: string; stillToDraw?: string[] }
 const HASH = '0123456789abcdef'
@@ -25,7 +36,7 @@ const stamp = (over: Partial<Stamp> = {}): Stamp => ({
   references: [{ what: 'film-b', frame: 120 }],
   sound: { 'film-a': SHA('a'), 'film-b': SHA('b') },
   opening: { files: { 'opening.bin': SHA('c'), 'manifest.json': SHA('d') } },
-  frames: { 'film-b': 3600, loop: 480, opening: 867, 'film-a': 4467 },
+  frames: { ...FRAMES },
   ...over,
 })
 const goodRun = { engineHash: HASH, doctor: { pass: true, why: '' }, test: { pass: true, engineHash: HASH, machine: 'm1', small: false }, sound: [{ ok: true, why: '' }], freeGb: 500, needGb: 20, machine: 'm1' }
@@ -65,7 +76,7 @@ describe('the command line', () => {
     expect(L.argProblem(['stamp', '--only', 'film-b:120'])).toBe('')
   })
   it('refuses a switch the stamp does not know, before anything is drawn', () => {
-    for (const ok of [[], ['--proof'], ['--again'], ['--local'], ['--released', 'true'], ['--released', 'false'], ['--only', 'film-b:120,film-b:720,loop:0,opening:450', '--proof'], ['--only', 'loop:0', '--again', '--local']]) expect(L.argProblem(['stamp', ...ok])).toBe('')
+    for (const ok of [[], ['--proof'], ['--again'], ['--local'], ['--released', 'true'], ['--released', 'false'], ['--only', `film-b:120,film-b:720,loop:0,opening:${OPENING_PIN.refFrame}`, '--proof'], ['--only', 'loop:0', '--again', '--local']]) expect(L.argProblem(['stamp', ...ok])).toBe('')
     expect(L.argProblem(['stamp', '--help'])).toContain('knows no "--help"')
     expect(L.argProblem(['stamp', '--release', 'true'])).toContain('knows no "--release"')
     expect(L.argProblem(['stamp', 'released'])).toContain('knows no "released"')
@@ -334,7 +345,7 @@ describe('the gate of the full render', () => {
     expect(L.stampProblems(null)).toEqual(['render/STAMP.json is not a stamp'])
     expect(L.stampProblems(stamp())).toEqual([])
     expect(L.stampProblems(stamp({ engineHash: 'short' })).join(' ')).toContain('engine hash')
-    expect(L.stampProblems(stamp({ frames: { 'film-b': 3600, loop: 480, opening: 867, 'film-a': 4466 } })).join(' ')).toContain('do not add up')
+    expect(L.stampProblems(stamp({ frames: { ...FRAMES, 'film-a': FILM_A_FRAMES - 1 } })).join(' ')).toContain('do not add up')
     expect(L.stampProblems(stamp({ releasedForFinalRender: 'false' as unknown as boolean })).join(' ')).toContain('released')
     expect(L.renderRefusals({ ...goodRun, stamp: stamp({ references: [] }) })[0]).toContain('Nothing was drawn')
   })
@@ -367,11 +378,11 @@ describe('the tracked stamp of this branch', () => {
     }
   })
   it('names the two final mixes by the sha256 of the order', () => {
-    expect(s.sound['film-a']).toBe('883ee8bd67c284161d0156b0e10fcc7dc79be5c0526423809174e456544b5515')
+    expect(s.sound['film-a']).toBe(OPENING_PIN.soundA)
     expect(s.sound['film-b']).toBe('3edd8ff579404fce8d62a041b2172306a6b26eb9a31d59e0b90d82315337bf23')
   })
   it('holds the opening pack by the sha256 of its two tracked files', () => {
-    expect(s.opening.commit).toBe('e44b7e51f656d15a4bfd9199eeeeb3c83c1bc69c')
+    expect(s.opening.commit).toBe(OPENING_PIN.commit)
     for (const name of ['opening.bin', 'manifest.json']) expect(L.sha256File(rel(s.opening.folder, name)), name).toBe(s.opening.files[name])
     expect(s.opening.folder.startsWith('public')).toBe(false)
   })
@@ -396,7 +407,7 @@ describe('the tracked stamp of this branch', () => {
   it('names the delivered files and the frame counts of the order', () => {
     expect(s.delivery.names).toEqual(L.deliveryNames(3840, 2160))
     expect(s.delivery.folder).toBe('Snow Globe Seasons')
-    expect(s.frames).toEqual({ 'film-b': 3600, loop: 480, opening: 867, 'film-a': 4467 })
+    expect(s.frames).toEqual(FRAMES)
     expect(L.countsOf(s.samples['film-b'])).toHaveLength(3600)
     expect(L.countsOf(s.samples.loop)).toHaveLength(480)
   })
@@ -436,7 +447,7 @@ describe('the plan of a render and of what a second run still has to do', () => 
     expect(L.chunkLines(0, 89, 30)).toEqual([{ first: 0, last: 29 }, { first: 30, last: 59 }, { first: 60, last: 89 }])
     expect(L.chunkLines(0, 479, 30)).toHaveLength(16)
     expect(L.chunkLines(0, 3599, 30)).toHaveLength(120)
-    expect(L.chunkLines(0, 866, 30).at(-1)).toEqual({ first: 840, last: 866 })
+    expect(L.chunkLines(0, OPENING_PIN.frames - 1, 30).at(-1)).toEqual({ first: Math.floor((OPENING_PIN.frames - 1) / 30) * 30, last: OPENING_PIN.frames - 1 })
     expect(L.chunkFile('film-b', { first: 30, last: 59 })).toBe('film-b-000030-000059')
   })
   it('makes batches of whole chunks', () => {
@@ -515,9 +526,9 @@ describe('time, processes and disk', () => {
     expect(L.TOO_LONG_HOURS).toBe(10)
   })
   it('plans the disk at its fullest', () => {
-    const d = L.diskPlan({ chunkBytes: 27e6, frames: { 'film-b': 3600, loop: 480, opening: 867 }, chunkFrames: 30, pngBytes: 16e6, procs: 2, finalBytes: [500e6, 500e6, 400e6, 30e6], spare: 3 * 1024 ** 3 })
-    expect(d.chunks).toBe(120 + 16 + 29)
-    expect(d.intermediates).toBe(165 * 27e6)
+    const d = L.diskPlan({ chunkBytes: 27e6, frames: { 'film-b': FILM_B_FRAMES, loop: LOOP_FRAMES, opening: OPENING_PIN.frames }, chunkFrames: 30, pngBytes: 16e6, procs: 2, finalBytes: [500e6, 500e6, 400e6, 30e6], spare: 3 * 1024 ** 3 })
+    expect(d.chunks).toBe(120 + 16 + Math.ceil(OPENING_PIN.frames / 30))
+    expect(d.intermediates).toBe(d.chunks * 27e6)
     expect(d.inFlight).toBe(16e6 * 30 * 2)
     expect(d.copies).toBe(d.finals)
     expect(d.total).toBe(d.intermediates + d.inFlight + d.finals + d.encodeRoom + d.copies + d.spare)
@@ -530,8 +541,8 @@ describe('time, processes and disk', () => {
     expect(L.hoursText(4 * 3600)).toBe('4.0 h')
   })
   it('writes a heartbeat line with the frames done and left, the pace and the expected end', () => {
-    const line = L.heartbeatLine({ done: 1200, total: 4947, secondsAFrame: 2.5, leftSeconds: 9000, now: new Date(2026, 0, 1, 10, 0, 0).getTime(), phase: 'film-b frames 1200 to 1379' })
-    expect(line).toBe('heartbeat: film-b frames 1200 to 1379, 1200 of 4947 frames done, 3747 left, 2.50 s a frame, expected end about 12:30 (2.5 h from now)')
+    const line = L.heartbeatLine({ done: 1200, total: FILM_B_FRAMES + LOOP_FRAMES + OPENING_PIN.frames, secondsAFrame: 2.5, leftSeconds: 9000, now: new Date(2026, 0, 1, 10, 0, 0).getTime(), phase: 'film-b frames 1200 to 1379' })
+    expect(line).toBe(`heartbeat: film-b frames 1200 to 1379, 1200 of ${FILM_B_FRAMES + LOOP_FRAMES + OPENING_PIN.frames} frames done, ${FILM_B_FRAMES + LOOP_FRAMES + OPENING_PIN.frames - 1200} left, 2.50 s a frame, expected end about 12:30 (2.5 h from now)`)
     expect(L.heartbeatLine({ done: 0, total: 10, secondsAFrame: 0, leftSeconds: 0 })).toContain('no pace yet')
     expect(L.secondsLeft([24, 96, 24], (i: number) => i === 0, { each: 1, perSample: 0.1 }, 2)).toBeCloseTo((1 + 9.6 + 1 + 2.4) / 2, 9)
   })
@@ -840,7 +851,7 @@ describe('the handoff file and the tools it names', () => {
   const commands = lines.filter((l) => /^(node|git|winget|brew|cd) /.test(l))
   it('holds commands, and each is one of the few kinds the order allows', () => {
     expect(commands.length).toBeGreaterThan(10)
-    for (const c of commands) expect(c, c).toMatch(/^(node tools\/handoff\.mjs (setup|doctor|test|render|check|deliver|upload|clean|status|approve render <his words>|approve upload <his words>)|winget install --id (Git\.Git|OpenJS\.NodeJS\.LTS|Gyan\.FFmpeg|Google\.Chrome|GitHub\.cli) -e --source winget --accept-package-agreements --accept-source-agreements|brew install (git|node|ffmpeg)|brew install --cask google-chrome|git clone --filter=blob:none --single-branch --branch \S+ https:\/\/github\.com\/BrandonChurch93\/Snow-Globe-Perplexity\.git Snow-Globe-Perplexity|cd Snow-Globe-Perplexity|git pull --ff-only|node --version|git --version|brew --version)$/)
+    for (const c of commands) expect(c, c).toMatch(/^(node tools\/handoff\.mjs (setup|doctor|test|render|check|deliver|upload|clean|status|approve render <his words>|approve upload <his words>)|winget install --id (Git\.Git|OpenJS\.NodeJS\.LTS|Gyan\.FFmpeg|Google\.Chrome|GitHub\.cli) -e --source winget --accept-package-agreements --accept-source-agreements|brew install (git|node|ffmpeg|gh)|brew install --cask google-chrome|git clone --filter=blob:none --single-branch --branch \S+ https:\/\/github\.com\/BrandonChurch93\/Snow-Globe-Perplexity\.git Snow-Globe-Perplexity|cd Snow-Globe-Perplexity|git pull --ff-only|node --version|git --version|brew --version)$/)
   })
   it('names the floors of the plan, and the plan says what they were measured on', () => {
     const plan = readJson(rel('render', 'PLAN.json')) as { floors: Record<string, number>; floorsFrom: string }
@@ -1079,7 +1090,7 @@ describe('the upload: the sums file and the answers of gh', () => {
       commit: 'c'.repeat(40),
       machine: 'm1',
       files: [
-        { sha256: SHA('a'), bytes: 123, frames: 4467, seconds: 74.45, pixels: '3840x2160', name: 'A.mp4', label: 'A film.mp4' },
+        { sha256: SHA('a'), bytes: 123, frames: FILM_A_FRAMES, seconds: FILM_A_FRAMES / 60, pixels: '3840x2160', name: 'A.mp4', label: 'A film.mp4' },
         { sha256: SHA('b'), bytes: 9, frames: 1, seconds: null, pixels: '3840x2160', name: 'S.png', label: 'S shot.png' },
         { sha256: SHA('c'), bytes: 7, name: 'R.zip', label: 'R records.zip' },
       ],
@@ -1088,7 +1099,7 @@ describe('the upload: the sums file and the answers of gh', () => {
     expect(text.endsWith('\n')).toBe(true)
     expect(lines).toContain(`engine\t${HASH}`)
     expect(lines).toContain(['sha256', 'bytes', 'frames', 'seconds', 'pixels', 'name on the release', 'name of the file'].join('\t'))
-    expect(lines).toContain([SHA('a'), 123, 4467, '74.450', '3840x2160', 'A.mp4', 'A film.mp4'].join('\t'))
+    expect(lines).toContain([SHA('a'), 123, FILM_A_FRAMES, (FILM_A_FRAMES / 60).toFixed(3), '3840x2160', 'A.mp4', 'A film.mp4'].join('\t'))
     expect(lines).toContain([SHA('b'), 9, 1, '-', '3840x2160', 'S.png', 'S shot.png'].join('\t'))
     expect(lines).toContain([SHA('c'), 7, '-', '-', '-', 'R.zip', 'R records.zip'].join('\t'))
   })
@@ -2961,5 +2972,197 @@ describe("order 326: the clone is found before the pull, and Brandon's words are
     const work = src('tools', 'lib', 'handoff-work.mjs')
     for (const printed of ['largest texture ${gl.maxTexture}', 'the checkpoints of the simulation are made', 'ctx.say(`read with  ${machine.readWith}`)', 'ctx.say(`awake: ${awake.how}', "'test film: frames'"]) expect(work, printed).toContain(printed)
     for (const line of L.plainWordsLines()) expect(line).not.toMatch(/[\u2014!]/)
+  })
+})
+
+describe('order 340: the three things the third reader asked for, and the opening in one place', () => {
+  const md = fs.readFileSync(rel('RENDER-ON-YOUR-PC.md'), 'utf8')
+  const said = md.replace(/\s+/g, ' ')
+  const src = (...p: string[]) => fs.readFileSync(rel(...p), 'utf8').replace(/\r\n/g, '\n')
+  const G = 1024 ** 3
+  const page = (card: string) => `ANGLE (${card.split(' ')[0].replace('(R)', '')}, ${card} (0x00002503) Direct3D11 vs_5_0 ps_5_0, D3D11)`
+
+  // SHOULD 1
+  it('says after a failed short test what the file says: not run again, but for the one case of 1.5, on his word', () => {
+    const E = 'aaaaaaaaaaaaaaaa'
+    const at = (state: string, minute: number) => ({ state, why: 'made up', time: `2026-11-28T10:${String(minute).padStart(2, '0')}:00.000Z`, engineHash: E })
+    const failed = L.statusPlan({ packages: true, engineHere: E, engineBuilt: E, ended: { setup: at('PASS', 1), doctor: at('PASS', 2), test: at('FAIL', 3) } })
+    expect(failed).toMatchObject({ stage: 'test', next: '' })
+    expect(failed.why).toContain("It is not run a second time to see whether it passes, but for the one case 1.5 names, and then only on Brandon's word")
+    expect(failed.why).toContain('Stop and give Brandon the report')
+    // the same rule in the same words, in the table of the stops and in 1.5
+    expect(said).toContain("is not run again, but for the one case 1.5 names, and then only on Brandon's word")
+    expect(said).toContain('This is the one case in which a failed test is run again, and only on his word')
+  })
+
+  // SHOULD 2
+  it('gives the line for gh on the Mac as a command of its own, and the file holds 27 different commands', () => {
+    const fenced = (part: string) => [...part.matchAll(/```[a-z]*\n([\s\S]*?)```/g)].flatMap((m) => m[1].split('\n')).map((l) => l.trim()).filter((l) => /^(node|git|winget|brew|cd) /.test(l))
+    const all = new Set(fenced(md))
+    expect(all.size).toBe(27)
+    expect(all.has('brew install gh')).toBe(true)
+    const at = md.indexOf('## macOS: the fallback')
+    expect(fenced(md.slice(0, at))).not.toContain('brew install gh')
+    expect(fenced(md.slice(at)).filter((l) => l === 'brew install gh')).toHaveLength(1)
+    const mac = md.slice(at).replace(/\s+/g, ' ')
+    expect(mac).toContain('The line for `gh` on the Mac, in the place of the winget line of 2.5:')
+    expect(mac).toContain('it is good when it ends with exit code 0, and it ends so too when `gh` was on the Mac already')
+    expect(mac).toContain('If it says again that gh is not on this machine, do not install a second time: stop and report.')
+    // the block stands after the list of what does not hold on the Mac and before the sign in
+    expect(md.indexOf('brew install gh\n```')).toBeGreaterThan(md.indexOf('- 2.5: the winget line for `gh`.'))
+    expect(md.indexOf('brew install gh\n```')).toBeLessThan(md.indexOf('The sign in on the MacBook, if the repo is private'))
+  })
+  it('runs that line once on the Mac of the hosted proof, and the verdict asks for its row', () => {
+    const guide = guideCommands(md)
+    expect(chooseGuideLine(guide, 'brew-gh')).toBe('brew install gh')
+    expect(planGuideLine(guide, 'brew-gh', 'clone')).toMatchObject({ original: 'brew install gh', actual: 'brew install gh', change: '' })
+    const sh = src('.github', 'handoff-proof', 'flow.sh')
+    const rows = sh.split('\n').filter((l) => l.includes('brew-gh'))
+    expect(rows).toEqual(['  if [ "$WIN" = no ] && [ "$(guide_has brew-gh)" = yes ]; then line install-gh 0 brew-gh; fi'])
+    // in the small flow, after the deliver line and before the lines of the upload
+    expect(sh.indexOf(rows[0])).toBeGreaterThan(sh.indexOf('  line deliver 0 deliver'))
+    expect(sh.indexOf(rows[0])).toBeLessThan(sh.indexOf('line approve-upload-refuses 1'))
+    expect(src('.github', 'handoff-proof', 'flow.ps1')).not.toContain('brew-gh')
+    const verdict = src('.github', 'handoff-proof', 'verdict.mjs')
+    expect(verdict).toContain("if (job.startsWith('macos-') && chooseGuideLine(written.clone, 'brew-gh', true)) expect.add('install-gh')")
+    expect(verdict.indexOf("expect.add('install-gh')")).toBeGreaterThan(verdict.indexOf("if (mode === 'small') {"))
+  })
+
+  // SHOULD 3
+  it('ranks Intel graphics last: wanted where they are alone, never before an NVIDIA, AMD or Apple card', () => {
+    const INTEL = { name: 'Intel(R) UHD Graphics 770' }
+    const ARC = { name: 'Intel(R) Arc(TM) A770 Graphics', memoryBytes: 16 * G }
+    expect(L.wantedCard([INTEL])).toEqual({ vendor: 'Intel', name: INTEL.name, others: [] })
+    expect(L.wantedCard([INTEL, ARC])).toEqual({ vendor: 'Intel', name: ARC.name, others: [INTEL.name] })
+    expect(L.wantedCard([INTEL, NVIDIA])!.vendor).toBe('NVIDIA')
+    expect(L.wantedCard([INTEL, RADEON])!.vendor).toBe('AMD')
+    expect(L.wantedCard([INTEL, { name: 'Apple M4 Pro' }])!.vendor).toBe('Apple')
+    expect(L.wantedCard([{ name: 'Microsoft Hyper-V Video' }])).toBeNull()
+    // alone, the page that draws on them passes and names them
+    expect(L.drawVerdict({ renderer: page(INTEL.name), cards: [INTEL] })).toMatchObject({ ok: true, software: false, card: INTEL.name })
+    // of two Intel cards the page is held to the stronger one, as with any other maker
+    const small = L.drawVerdict({ renderer: page(INTEL.name), cards: [INTEL, ARC] })
+    expect(small.ok).toBe(false)
+    expect(small.why).toContain('more than one Intel card')
+    // a page that draws on hardware of another maker is not failed for the sake of Intel graphics: it is said, and it passes
+    const other = L.drawVerdict({ renderer: page(NVIDIA.name), cards: [INTEL] })
+    expect(other).toMatchObject({ ok: true, software: false })
+    expect(other.look).toContain('it is not held to it')
+    // software stays refused on such a machine
+    expect(L.drawVerdict({ renderer: 'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)', cards: [INTEL] }).ok).toBe(false)
+  })
+  it('leaves the two machines Brandon names as they were: the same card, the same words, nothing to look at', () => {
+    const pc = [{ name: 'NVIDIA GeForce RTX 5080', memoryBytes: 16 * G }, { name: 'AMD Radeon(TM) Graphics', memoryBytes: G / 2 }]
+    expect(L.wantedCard(pc)).toEqual({ vendor: 'NVIDIA', name: 'NVIDIA GeForce RTX 5080', others: [] })
+    expect(L.drawVerdict({ renderer: page('NVIDIA GeForce RTX 5080'), cards: pc })).toEqual({ ok: true, software: false, card: 'NVIDIA GeForce RTX 5080', why: 'the page draws on the NVIDIA card, and its name holds the model words of NVIDIA GeForce RTX 5080' })
+    expect(L.drawVerdict({ renderer: page('AMD Radeon(TM) Graphics'), cards: pc }).ok).toBe(false)
+    const mac = [{ name: 'Apple M4 Pro' }]
+    expect(L.wantedCard(mac)).toEqual({ vendor: 'Apple', name: 'Apple M4 Pro', others: [] })
+    expect(L.drawVerdict({ renderer: 'ANGLE (Apple, ANGLE Metal Renderer: Apple M4 Pro, Unspecified Version)', cards: mac })).toEqual({ ok: true, software: false, card: 'Apple M4 Pro', why: 'the page draws on the Apple card, and its name holds the model words of Apple M4 Pro' })
+  })
+  it('tells two cards of one name apart by their place and their memory, and says so as a thing to look at', () => {
+    const name = 'NVIDIA GeForce RTX 3060'
+    const unlike = [{ name, memoryBytes: 8 * G }, { name, memoryBytes: 12 * G }]
+    // the card with more memory is the wanted one, the other is counted, and neither is lost as "another card"
+    expect(L.wantedCard(unlike)).toEqual({ vendor: 'NVIDIA', name, others: [], sameName: { count: 2, memoryBytes: [12 * G, 8 * G] } })
+    const v = L.drawVerdict({ renderer: page(name), cards: unlike })
+    expect(v).toMatchObject({ ok: true, card: name })
+    expect(v.sameName).toContain(`this machine has 2 NVIDIA cards with the one name "${name}", and the page's name cannot say which of them draws`)
+    expect(v.sameName).toContain('different memory for them (12.0 GB, 8.0 GB)')
+    expect(v.sameName).toContain('if it is longer than Brandon expects of the larger card, the smaller one draws')
+    // two of one model: said too, and said to make no difference
+    const alike = L.drawVerdict({ renderer: page(name), cards: [{ name, memoryBytes: 12 * G }, { name, memoryBytes: 12 * G }] })
+    expect(alike.sameName).toContain('the same memory for each (12.0 GB), so they are taken as one model')
+    // three of one name beside a card of another model: the twins are counted, the other card stays another card
+    const three = L.wantedCard([{ name, memoryBytes: 12 * G }, { name: 'NVIDIA GeForce GT 710', memoryBytes: 2 * G }, { name, memoryBytes: 12 * G }, { name, memoryBytes: 12 * G }])!
+    expect(three.others).toEqual(['NVIDIA GeForce GT 710'])
+    expect(three.sameName).toEqual({ count: 3, memoryBytes: [12 * G, 12 * G, 12 * G] })
+    // a name of the page that lacks a model word no longer says "the only one this machine has" of two cards
+    const loose = L.drawVerdict({ renderer: 'ANGLE (NVIDIA, NVIDIA GeForce RTX (0x00002503) Direct3D11 vs_5_0 ps_5_0, D3D11)', cards: unlike })
+    expect(loose.ok).toBe(true)
+    expect(loose.look).toContain('this machine has 2 of one name')
+    expect(loose.look).not.toContain('the only one this machine has')
+    // one card: no such line
+    expect(L.sameNameLook(L.wantedCard([NVIDIA]))).toBe('')
+    expect(L.drawVerdict({ renderer: page(NVIDIA.name), cards: [NVIDIA] }).sameName).toBeUndefined()
+    // the doctor prints each of them with its place, and puts the line into the block TO LOOK AT
+    const work = src('tools', 'lib', 'handoff-work.mjs')
+    expect(work).toContain('with this name)')
+    expect(work).toContain('if (verdict.ok && verdict.sameName) look.push(verdict.sameName)')
+    expect(said).toContain('Intel graphics stand last: the page is held to them only on a machine that has no NVIDIA, AMD or Apple card.')
+    expect(said).toContain('Where two cards carry one name, the doctor counts them one by one and says so in a `LOOK` line')
+  })
+
+  // the opening, ready to change in one go
+  it('reads the frames of the opening from the pack that is drawn, and the pins of this file agree with it', () => {
+    const t = openingTruth(rel())
+    expect(t.frames).toBe((readJson(rel('render', 'opening-pack', 'manifest.json')) as { frameCount: number }).frameCount)
+    expect(OPENING_PIN.frames).toBe(t.frames)
+    expect(OPENING_PIN.refFrame).toBe(t.refFrame)
+    expect(OPENING_PIN.commit).toBe(t.commit)
+    expect(FILM_A_FRAMES).toBe(t.filmA)
+    expect(t.filmB).toBe(FILM_B_FRAMES)
+    expect(t.cuts).toEqual(['prompt', 'send'])
+    expect(t.refFrame).toBeLessThan(t.frames)
+  })
+  // Film A's sound is the one value that may wait for the final mix (order 340, 3e): this test alone reads it
+  it("names film A's sound of the plan in the pins of this file", () => {
+    expect(OPENING_PIN.soundA).toBe(openingTruth(rel()).soundA)
+  })
+  it("holds the opening's numbers in every place that carries them", () => {
+    const places = openingPlaces(rel())
+    expect(places.length).toBe(19)
+    expect(places.filter((p) => !p.ok).map((p) => `${p.file}: ${p.what}: holds ${p.has}, wanted ${p.want}`)).toEqual([])
+    // each place of words is found once, at a line of its file
+    for (const p of places.filter((q) => !q.madeBy)) expect(p.line, p.file).toBeGreaterThan(0)
+  })
+  it('mends every place of words in one go when the pack and the plan change, and leaves the stamp to the stamp', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'opening-places-'))
+    try {
+      const files = ['RENDER-ON-YOUR-PC.md', 'tools/briefs/p6/master.md', 'tools/README.md', 'render/README.md', 'tools/lib/handoff.mjs', 'tests/handoff.test.ts', 'tests/master.test.ts', 'render/PLAN.json', 'render/STAMP.json', 'render/opening-pack/manifest.json', 'render/opening-pack/opening.bin']
+      for (const f of files) {
+        fs.mkdirSync(path.dirname(path.join(root, f)), { recursive: true })
+        fs.copyFileSync(rel(f), path.join(root, f))
+      }
+      fs.mkdirSync(path.join(root, 'render', 'refs'))
+      for (const f of fs.readdirSync(rel('render', 'refs')).filter((n) => n.startsWith('opening-'))) fs.copyFileSync(rel('render', 'refs', f), path.join(root, 'render', 'refs', f))
+      const before = openingTruth(root)
+      expect(openingPlaces(root).every((p) => p.ok)).toBe(true)
+      // a made up opening of another length, another reference frame, another commit and another sound
+      const edit = (f: string, change: (o: any) => void) => {
+        const o = JSON.parse(fs.readFileSync(path.join(root, f), 'utf8'))
+        change(o)
+        fs.writeFileSync(path.join(root, f), JSON.stringify(o))
+      }
+      edit('render/opening-pack/manifest.json', (o) => { o.frameCount = before.frames - 129 })
+      edit('render/PLAN.json', (o) => {
+        o.frames.find((f: { what: string }) => f.what === 'opening').frame = 250
+        o.opening.commit = 'c'.repeat(40)
+        o.sound['film-a'] = 'd'.repeat(64)
+      })
+      const old = openingPlaces(root).filter((p) => !p.ok)
+      expect(old.filter((p) => !p.madeBy)).toHaveLength(8)
+      const wrote = writeOpeningPlaces(root)
+      expect(wrote).toHaveLength(8)
+      const after = openingPlaces(root)
+      expect(after.filter((p) => !p.madeBy && !p.ok)).toEqual([])
+      // what the stamp makes is not written by this tool: it stays old until the stamp is made again
+      expect(after.filter((p) => p.madeBy && !p.ok).length).toBeGreaterThan(5)
+      const read = (f: string) => fs.readFileSync(path.join(root, f), 'utf8')
+      const filmA = FILM_B_FRAMES + before.frames - 129
+      expect(read('RENDER-ON-YOUR-PC.md')).toContain(`the film with its opening, ${filmA.toLocaleString('en-US')} frames, with sound`)
+      expect(read('tests/handoff.test.ts')).toContain(`const OPENING_PIN = { frames: ${before.frames - 129}, refFrame: 250, commit: '${'c'.repeat(40)}', soundA: '${'d'.repeat(64)}' }`)
+      expect(read('render/README.md')).toContain('loop:0,opening:250')
+      expect(read('tests/master.test.ts')).toContain(`{ wanted: ${before.frames - 129}, found: ${before.frames - 130} }`)
+      // nothing else of the file Brandon's agent reads moved: the same lines but the one
+      const was = md.split('\n')
+      const now = read('RENDER-ON-YOUR-PC.md').split('\n')
+      expect(now.length).toBe(was.length)
+      expect(now.filter((l, i) => l !== was[i])).toHaveLength(1)
+      // a second go writes nothing
+      expect(writeOpeningPlaces(root)).toEqual([])
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true })
+    }
   })
 })

@@ -92,6 +92,8 @@ if (mode === 'small') {
       if (rows.some((r) => r.name === 'test-after-update')) expect.add('approve-render-after-update')
       for (const r of rows) if (r.name.startsWith('test-after-real-update-')) expect.add(r.name.replace(/^test-/, 'approve-render-'))
     }
+    // the Mac's own line for gh (the place of the winget line of 2.5) is run once on the Mac of the small flow
+    if (job.startsWith('macos-') && chooseGuideLine(written.clone, 'brew-gh', true)) expect.add('install-gh')
     if (chooseGuideLine(written.clone, 'approve-upload', true)) {
       expect.add('approve-upload-before-deliver').add('approve-upload-refuses')
       if (!rows.some((r) => r.evidence?.selector === 'approve-upload-quoted' && r.ok)) {

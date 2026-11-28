@@ -233,19 +233,36 @@ export function vendorOf(name) {
   return ''
 }
 
-const RANK = ['NVIDIA', 'AMD', 'Apple']
+const RANK = ['NVIDIA', 'AMD', 'Apple', 'Intel']
 /**
- * The card the film must be drawn on: an NVIDIA card before an AMD one before an Apple one, and of two cards of one
- * maker the one with more memory of its own. Null when the machine has none of them.
+ * The card the film must be drawn on: an NVIDIA card before an AMD one before an Apple one before an Intel one, and of
+ * two cards of one maker the one with more memory of its own. Null when the machine has none of them. Cards are told
+ * apart by their place in the system's list, not by their name: where more than one card carries the name of the
+ * wanted one, `sameName` says how many do and what memory the system names for each (bytes, the wanted card first).
  */
 export function wantedCard(cards) {
   for (const vendor of RANK) {
     const same = (cards ?? []).filter((c) => vendorOf(c.name) === vendor)
     if (!same.length) continue
-    const card = same.reduce((best, c) => ((c.memoryBytes ?? 0) > (best.memoryBytes ?? 0) ? c : best), same[0])
-    return { vendor, name: card.name, others: same.filter((c) => c !== card).map((c) => c.name) }
+    let at = 0
+    for (let i = 1; i < same.length; i++) if ((same[i].memoryBytes ?? 0) > (same[at].memoryBytes ?? 0)) at = i
+    const card = same[at]
+    const rest = same.filter((_, i) => i !== at)
+    const twins = rest.filter((c) => c.name === card.name)
+    return { vendor, name: card.name, others: rest.filter((c) => c.name !== card.name).map((c) => c.name), ...(twins.length ? { sameName: { count: twins.length + 1, memoryBytes: [card, ...twins].map((c) => c.memoryBytes ?? 0) } } : {}) }
   }
   return null
+}
+
+/** What the tool says of cards that carry one name: a thing to look at, never a refusal. Empty when there is one. */
+export function sameNameLook(want) {
+  const twin = want?.sameName
+  if (!twin) return ''
+  const sizes = twin.memoryBytes.map((b) => (b ? `${gb(b).toFixed(1)} GB` : 'memory not read'))
+  const alike = new Set(twin.memoryBytes).size === 1
+  const head = `this machine has ${twin.count} ${want.vendor} cards with the one name "${want.name}", and the page's name cannot say which of them draws`
+  if (alike) return `${head}. The system names the same memory for each (${sizes[0]}), so they are taken as one model: the picture and the time are the same on each`
+  return `${head}. The system names different memory for them (${sizes.join(', ')}), so they are not one model. The time of the short test is the time of the card that draws: if it is longer than Brandon expects of the larger card, the smaller one draws`
 }
 
 const FILLER_WORDS = new Set(['tm', 'r', 'c', 'gpu', 'graphics', 'series', 'adapter', 'device'])
@@ -262,7 +279,10 @@ export function wordsMissing(renderer, cardName) {
  * draws; `cards` are the video cards the system names. Software is refused by name. A card of another maker than the
  * one the machine has for the work is refused. Where the machine has two different cards of that maker, the page's name
  * must hold the model words of the stronger one. Where it has one, words that differ are noted (`look`) and not refused:
- * the maker is the same and there is no other card it could be.
+ * the maker is the same and there is no other card it could be. Intel graphics stand last in the ranking: where they
+ * are the only card with a known maker, a page that draws on other hardware is noted and not refused. Where more than
+ * one card carries the wanted card's name, `sameName` says so in words for the block TO LOOK AT.
+ * @returns {{ ok: boolean, software: boolean, why: string, card?: string, look?: string, sameName?: string }}
  */
 export function drawVerdict({ renderer, cards, allowSoftware = false }) {
   if (!renderer || /^no webgl/i.test(renderer)) return { ok: false, software: false, why: 'the page got no WebGL at all, so nothing can be drawn' }
@@ -272,14 +292,17 @@ export function drawVerdict({ renderer, cards, allowSoftware = false }) {
     return { ok: false, software: true, why: `the page draws in software ("${renderer}" names ${soft}), not on a graphics card. A film drawn this way would take weeks and is refused` }
   }
   const want = wantedCard(cards)
-  if (!want) return { ok: true, software: false, why: 'the page draws on hardware, and the system names no NVIDIA, AMD or Apple card to hold it to' }
+  if (!want) return { ok: true, software: false, why: 'the page draws on hardware, and the system names no NVIDIA, AMD, Apple or Intel card to hold it to' }
   const got = vendorOf(renderer)
+  const twin = sameNameLook(want)
+  // Intel graphics stand last: where the system names no stronger card, a page that draws on other hardware is not held to them
+  if (want.vendor === 'Intel' && got !== 'Intel') return { ok: true, software: false, look: `the page draws on "${renderer}", and the only card with a known maker that the system names is ${want.name}. The page draws on hardware that is not that card, and it is not held to it`, why: 'the page draws on hardware, and the system names no NVIDIA, AMD or Apple card to hold it to' }
   if (got !== want.vendor) return { ok: false, software: false, why: `the page draws on "${renderer}" and this machine has ${want.name}. The film must be drawn on the ${want.vendor} card` }
   const missing = wordsMissing(renderer, want.name)
-  if (!missing.length) return { ok: true, software: false, card: want.name, why: `the page draws on the ${want.vendor} card, and its name holds the model words of ${want.name}` }
+  if (!missing.length) return { ok: true, software: false, card: want.name, ...(twin ? { sameName: twin } : {}), why: `the page draws on the ${want.vendor} card, and its name holds the model words of ${want.name}` }
   const rivals = want.others.filter((n) => wordsMissing(renderer, n).length === 0 || modelWords(n).join(' ') !== modelWords(want.name).join(' '))
   if (rivals.length) return { ok: false, software: false, why: `the page draws on "${renderer}", and this machine has more than one ${want.vendor} card (${[want.name, ...want.others].join(', ')}). The page's name does not hold the model words of the stronger one, ${want.name} (it lacks: ${missing.join(' ')}). The film must be drawn on that card` }
-  return { ok: true, software: false, card: want.name, look: `the page draws on "${renderer}". That is a ${want.vendor} card and the only one this machine has, but its name does not hold these words of the system's name for it, "${want.name}": ${missing.join(' ')}`, why: `the page draws on the ${want.vendor} card` }
+  return { ok: true, software: false, card: want.name, ...(twin ? { sameName: twin } : {}), look: `the page draws on "${renderer}". That is a ${want.vendor} card and ${want.sameName ? `this machine has ${want.sameName.count} of one name` : 'the only one this machine has'}, but its name does not hold these words of the system's name for it, "${want.name}": ${missing.join(' ')}`, why: `the page draws on the ${want.vendor} card` }
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -1142,7 +1165,7 @@ export function statusPlan({ packages, engineHere, engineBuilt, ended = {}, job 
   for (const w of ['doctor', 'test']) {
     if (ok(w)) continue
     if (died(w)) return again(w)
-    if (failed(w)) return none(w, w === 'test' ? `the short test ended in FAIL on this build: ${last(w).why}. It is not run a second time to see whether it passes. Stop and give Brandon the report` : `the doctor ended in FAIL on this build: ${last(w).why}. Do the one thing the table of 1.4 names for that sentence. If it names none, stop and give Brandon the report`)
+    if (failed(w)) return none(w, w === 'test' ? `the short test ended in FAIL on this build: ${last(w).why}. It is not run a second time to see whether it passes, but for the one case 1.5 names, and then only on Brandon's word. Stop and give Brandon the report` : `the doctor ended in FAIL on this build: ${last(w).why}. Do the one thing the table of 1.4 names for that sentence. If it names none, stop and give Brandon the report`)
     return run(w, w, last(w) ? `"${w}" last passed for another build (engine ${last(w).engineHash}), and this clone is engine ${engineHere}` : `"${w}" has not been run in this clone yet`)
   }
   if (!ok('render')) {

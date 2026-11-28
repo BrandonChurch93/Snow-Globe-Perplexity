@@ -108,3 +108,32 @@ Some fine noise of the film is a hash made of the sine of a large number in shad
 out a little differently, so the runs of water on spring's glass, the grain of moss, the lumps of the table and
 sparkles are the same in kind and stand at other places on each. The floors leave room for that, and the film a
 machine renders carries its own card's pattern there.
+
+## When the opening changes
+
+The opening's numbers stand in more places than this folder: the file Brandon's agent reads, two READMEs, a brief,
+a comment of the tool and the pins of two test files. One tool knows the list (order 340):
+
+```
+node tools/handoff-opening.mjs
+node tools/handoff-opening.mjs --write
+```
+
+The first line prints every place with what it holds and what the truth wants, and ends with exit code 1 when one
+differs. The truth is read, never typed: the opening's frames from `opening-pack/manifest.json`, the reference
+frame, the pack's commit and branch and film A's sound from `PLAN.json`, film B's frames from `STAMP.json`. The
+second line mends the places that are words or pins. The places the stamp makes (`STAMP.json` and the files
+`refs/opening-*`) are made by `node tools/handoff.mjs stamp` alone, and the tool only reads them.
+
+In order:
+
+1. Copy the two files of the new pack into `opening-pack/`, byte for byte.
+2. In `PLAN.json` write the pack's commit and branch, the opening's reference frame and, once it is known, the
+   sha256 of film A's sound.
+3. `node tools/handoff-opening.mjs --write`.
+4. Remove the old files `refs/opening-*`, then make the stamp again.
+5. `node tools/handoff-opening.mjs` must end with `all 19 places hold the opening's numbers`.
+
+The megabytes, the dB and the seconds that stand beside the opening's frames in `tools/README.md` were measured on
+the pack of their day and are read from nothing: the tool names them as work by hand.
+

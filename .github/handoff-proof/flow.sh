@@ -272,6 +272,8 @@ if [ "$PROOF_MODE" = small ]; then
   fi
   line deliver 0 deliver
   node "$HELP/after.mjs" "$PROOF_OUT"
+  # the Mac's own line for gh stands in the place of the winget line of 2.5: it is run where 2.5 begins, as written
+  if [ "$WIN" = no ] && [ "$(guide_has brew-gh)" = yes ]; then line install-gh 0 brew-gh; fi
   if [ "$UPLOAD_GUARD" = yes ]; then
     # the words inside quotes here too: the refusal must be the one about the sign in, not one about the words
     line approve-upload-refuses 1 approve-upload-quoted 'is not signed in on this machine'

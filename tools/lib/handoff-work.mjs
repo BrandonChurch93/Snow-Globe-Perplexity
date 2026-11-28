@@ -354,7 +354,9 @@ export async function doctor(ctx, { draw = true } = {}) {
   ctx.say(`memory     ${L.gb(machine.memoryBytes).toFixed(1)} GB`)
   if (!machine.cards.length) ctx.say('video card  the system names none')
   if (machine.cardsSaid) ctx.say(`            what it said when asked: ${machine.cardsSaid}`)
-  for (const c of machine.cards) ctx.say(`video card ${c.name}${c.driverVersion ? `, driver ${c.driverVersion}` : ''}${c.driverDate ? ` of ${c.driverDate}` : ''}${c.memoryBytes ? `, ${L.gb(c.memoryBytes).toFixed(1)} GB (${c.memoryFrom})` : ''}`)
+  // cards of one name are told apart by their place in the system's list
+  const named = (c) => machine.cards.filter((o) => o.name === c.name)
+  for (const c of machine.cards) ctx.say(`video card ${c.name}${named(c).length > 1 ? ` (${named(c).indexOf(c) + 1} of ${named(c).length} with this name)` : ''}${c.driverVersion ? `, driver ${c.driverVersion}` : ''}${c.driverDate ? ` of ${c.driverDate}` : ''}${c.memoryBytes ? `, ${L.gb(c.memoryBytes).toFixed(1)} GB (${c.memoryFrom})` : ''}`)
   ctx.say(`power      ${machine.power}`)
   ctx.say(`desktop    ${machine.desktop}`)
   ctx.say(`read with  ${machine.readWith}`)
@@ -472,6 +474,7 @@ export async function doctor(ctx, { draw = true } = {}) {
   else fail('what draws', gl?.renderer ?? 'nothing', wanted ? `the ${wanted.vendor} card (${wanted.name})` : 'a graphics card, not software', `${verdict.why}${verdict.software ? '' : `. Chrome was started with ${switches.join(' ')} and still drew on the other card. What is left is a setting of the system that this tool does not touch: on Windows, Settings > System > Display > Graphics, add Google Chrome and choose High performance; then run the doctor again`}`)
   if (verdict.ok && verdict.software) ctx.say(`NOTE       ${verdict.why}`)
   if (verdict.ok && verdict.look) look.push(verdict.look)
+  if (verdict.ok && verdict.sameName) look.push(verdict.sameName)
   // the one reader of a card's load this tool has comes with the NVIDIA driver
   if (wanted?.vendor === 'NVIDIA') {
     const smi = X.findSmi()
