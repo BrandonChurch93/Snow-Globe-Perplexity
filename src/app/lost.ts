@@ -5,7 +5,8 @@
  * by the dozen and showed nothing. Here the page stands instead. From the loss on nothing asks the card, the still of
  * the season on show lies where the picture was, and the page is loaded again at that season, once: when the browser
  * gives the context back, or after `WAIT_MS` without it. A page that loses its context within `SOON_MS` of such a
- * load is not loaded again: it keeps its still and says that the globe stopped drawing.
+ * load is not loaded again: it keeps its still and says that the globe stopped drawing. So does a page that cannot
+ * read when it last loaded itself.
  */
 
 /** How long a page that is shown waits for its context before it is loaded again without one. A browser that gives a context back does so within a second or two. */
@@ -99,12 +100,19 @@ export class ContextWatch {
     if (this.lost) this.begin()
   }
 
+  /**
+   * Whether the page loaded itself so short a time ago that it does not do so again. A mark that cannot be read, one that
+   * is no time at all and one later than the clock all say yes: the page stays. The clock is the wall's, since no clock
+   * of a browser lives through a load but that one (performance.now() begins again with each document, and
+   * performance.timeOrigin is each document's own reading of the wall): a wall clock that is set forward between two
+   * loads makes the first look old, and that is not mended here.
+   */
   private soon(): boolean {
     try {
       const at = this.page.sessionStorage.getItem(MEMORY)
       return at !== null && !(this.now() - Number(at) >= SOON_MS)
     } catch {
-      return false
+      return true
     }
   }
 
@@ -130,9 +138,14 @@ export class ContextWatch {
     }, WAIT_MS)
   }
 
-  /** The one load. A page that cannot keep the memory of it could not tell the next loss from the first, and makes none. */
+  /**
+   * The one load. The mark is read again right before it: the wait, or a tab that was hidden, may be long, and a load that
+   * was made in between is as recent as any. A page that cannot keep the memory of its load could not tell the next loss
+   * from the first, and makes none.
+   */
   private again(): void {
     this.over = true
+    if (this.soon()) return void this.answer?.cannot()
     try {
       this.page.sessionStorage.setItem(MEMORY, String(this.now()))
     } catch {

@@ -24,6 +24,8 @@ interface Opts {
   loadedAgo?: number
   /** A browser that gives a page no memory: every read and every write throws. */
   sealed?: boolean
+  /** A memory that can be read and not written. */
+  full?: boolean
   season?: string
   /** The app is not there yet when the context goes. */
   late?: boolean
@@ -36,6 +38,8 @@ function page(o: Opts = {}) {
   const shown: (() => void)[] = []
   const waits: { over: () => void; ms: number }[] = []
   const loads: string[] = []
+  /** The loads of the address as it is, each with the address it was made at. */
+  const reloads: string[] = []
   const reached: string[] = []
   const memory: Record<string, string> = {}
   const clock = { now: 1_700_000_000_000 }
@@ -68,12 +72,13 @@ function page(o: Opts = {}) {
       return memory[key] ?? null
     },
     setItem: (key: string, value: string): void => {
-      if (o.sealed) throw new Error('no storage')
+      if (o.sealed || o.full) throw new Error('no storage')
       memory[key] = value
     },
   }
+  const href = o.address ?? 'https://globe.test/?quality=low&season=winter'
   const win: LossPage = {
-    location: { href: o.address ?? 'https://globe.test/?quality=low&season=winter', replace: (to: string | URL): void => void loads.push(String(to)) },
+    location: { href, replace: (to: string | URL): void => void loads.push(String(to)) },
     sessionStorage: store,
     document: doc as unknown as LossPage['document'],
     setTimeout: (over: () => void, ms: number): number => waits.push({ over, ms }),
@@ -103,7 +108,7 @@ function page(o: Opts = {}) {
     doc.visibilityState = state
     for (const fn of shown) fn()
   }
-  return { watch, answer, win, canvas, gl, fire, show, waits, loads, reached, memory, clock, told, lose: () => fire('webglcontextlost'), giveBack: () => fire('webglcontextrestored') }
+  return { watch, answer, win, canvas, gl, fire, show, waits, loads, reloads, reached, memory, clock, told, lose: () => fire('webglcontextlost'), giveBack: () => fire('webglcontextrestored') }
 }
 
 describe('a page whose WebGL context is taken away', () => {
@@ -182,16 +187,73 @@ describe('a page whose WebGL context is taken away', () => {
   })
 
   it('a page that cannot keep the memory of its load makes none: it could not tell the next loss from the first', () => {
-    const p = page({ sealed: true })
-    p.lose()
+    const p = page({ full: true })
+    expect(p.lose().kept).toBe(true)
     expect(p.told).toEqual({ stood: 1, cannot: 0 })
     p.giveBack()
-    expect(p.loads).toEqual([])
+    expect([p.loads, p.reloads]).toEqual([[], []])
     expect(p.told).toEqual({ stood: 1, cannot: 1 })
     p.waits[0]!.over()
     p.giveBack()
-    expect(p.loads).toEqual([])
+    expect([p.loads, p.reloads]).toEqual([[], []])
     expect(p.told).toEqual({ stood: 1, cannot: 1 })
+  })
+
+  it('a memory that cannot be read: the page stays with the words at the loss, asks for no context, waits for nothing and loads nothing', () => {
+    const p = page({ sealed: true })
+    expect(p.lose().kept).toBe(false)
+    expect(p.told).toEqual({ stood: 1, cannot: 1 })
+    expect(p.waits).toEqual([])
+    p.giveBack()
+    p.show('hidden')
+    p.show('visible')
+    p.lose()
+    expect([p.loads, p.reloads]).toEqual([[], []])
+    expect(p.told).toEqual({ stood: 1, cannot: 1 })
+  })
+
+  it('the mark is read again right before the load: a load made between the loss and that moment keeps the page, with the words', () => {
+    // By the wait, by a context given back, and by a tab that was hidden for long and is shown again.
+    const ways: [string, (p: ReturnType<typeof page>) => void][] = [
+      ['wait', (p) => p.waits[0]!.over()],
+      ['back', (p) => void p.giveBack()],
+      ['shown', (p) => (p.show('hidden'), p.giveBack(), (p.memory[MEMORY] = String(p.clock.now)), p.show('visible'))],
+    ]
+    for (const [name, move] of ways) {
+      const p = page()
+      expect(p.lose().kept, name).toBe(true)
+      expect(p.told, name).toEqual({ stood: 1, cannot: 0 })
+      p.clock.now += 3000
+      p.memory[MEMORY] = String(p.clock.now - 1000)
+      move(p)
+      expect([p.loads, p.reloads], name).toEqual([[], []])
+      expect(p.told, name).toEqual({ stood: 1, cannot: 1 })
+      // The mark is the other load's: this page wrote none.
+      expect(Number(p.memory[MEMORY]), name).toBeLessThanOrEqual(p.clock.now)
+      expect(p.memory[MEMORY], name).not.toBe(String(p.clock.now + 1))
+    }
+    // An old mark at the loss and an old mark at the load: the load is made, and the mark is this load's.
+    const old = page({ loadedAgo: SOON_MS + 5 })
+    old.lose()
+    old.clock.now += WAIT_MS
+    old.waits[0]!.over()
+    expect(old.loads).toHaveLength(1)
+    expect(old.memory[MEMORY]).toBe(String(old.clock.now))
+  })
+
+  it('a mark later than the clock keeps the page: at the loss, and at the load', () => {
+    for (const ahead of [1, 60_000, SOON_MS * 10]) {
+      const p = page({ loadedAgo: -ahead })
+      expect(p.lose().kept, String(ahead)).toBe(false)
+      expect(p.told, String(ahead)).toEqual({ stood: 1, cannot: 1 })
+      expect([p.loads, p.reloads, p.waits], String(ahead)).toEqual([[], [], []])
+      const q = page()
+      q.lose()
+      q.memory[MEMORY] = String(q.clock.now + ahead)
+      q.giveBack()
+      expect([q.loads, q.reloads], String(ahead)).toEqual([[], []])
+      expect(q.told, String(ahead)).toEqual({ stood: 1, cannot: 1 })
+    }
   })
 
   it('a hidden tab stands on its still and loads nothing: at once when it is shown with its context back', () => {
@@ -347,13 +409,29 @@ describe('the words of a page that stays on its still', () => {
   it('a page that cannot keep the memory of its load: the same words, when the context is back and when the wait is over without it', () => {
     for (const how of ['back', 'over'] as const) {
       const said: string[] = []
-      const p = page({ sealed: true, says: () => void said.push(stays()) })
+      const p = page({ full: true, says: () => void said.push(stays()) })
       p.lose()
       expect(said, how).toEqual([])
       if (how === 'back') p.giveBack()
       else p.waits[0]!.over()
       stopped(said, how)
     }
+  })
+
+  it('a page that cannot read its memory, and one that reads a load made since the loss: the same words, once', () => {
+    const said: string[] = []
+    const sealed = page({ sealed: true, says: () => void said.push(stays()) })
+    sealed.lose()
+    stopped(said, 'sealed')
+    sealed.giveBack()
+    stopped(said, 'sealed, the context back')
+    const since: string[] = []
+    const p = page({ says: () => void since.push(stays()) })
+    p.lose()
+    expect(since).toEqual([])
+    p.memory[MEMORY] = String(p.clock.now)
+    p.waits[0]!.over()
+    stopped(since, 'a load made since the loss')
   })
 
   it('a memory that is no number: the same words', () => {
