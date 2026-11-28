@@ -246,7 +246,9 @@ const read = (page) =>
       firstPicture: doc.dataset.firstPicture ?? '',
       made: doc.dataset.made ?? '',
       cannot: doc.dataset.cannot ?? '',
-      canvasShown: getComputedStyle(view).opacity !== '0',
+      // The canvas waits at a hair and never at nothing (0.004 in the page's sheet, item 295), before its first picture and
+      // again after a loss: it is hidden at 0.005 or less, a level of 255 at most for the eye, and shown above that.
+      canvasShown: !(Number(getComputedStyle(view).opacity) <= 0.005),
       stillFiles: [...new Set(stills.map((i) => (i.currentSrc || i.src).replace(/^.*\/first\//, '').replace(/\?.*$/, '')))],
       stillArrived: stills.length > 0 && stills.every((i) => i.complete && i.naturalWidth > 0),
       soft: imgs.length - stills.length,
