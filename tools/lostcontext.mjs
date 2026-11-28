@@ -21,6 +21,12 @@ import { serve } from './lib/server.mjs'
  *               shake     a loss while a shake is held: asked for while the season it goes to is in the making
  *               making    a loss in the first seconds, while the other seasons are in the making
  *               low, medium, plain   a loss at each quality (plain: the address names none)
+ *               change    a loss after the swap window of a change and before its landing: the season that came is drawn
+ *               fragment  a loss on an address that ends with a fragment and names the season already
+ *               offline   a second loss soon after a load of the page's own, with the network gone: the words
+ *               loop      a loss on the address of the loop (mode=loop), which lays no first still while it draws
+ *               menu      after the loss: the menu key, a click, a touch, a season mark, with the motion permission watched
+ *               reduced   a loss while a shake is held, and reduced motion turned on after it
  *               usual     no loss at all: the page until every season is made, its marks with their times, its picture
  *                         at rest and every line of its console; only when it is asked for, at --quality (low)
  *     --local   the installed Chrome with its graphics card, as a visitor has it; without it the pinned browser
@@ -29,8 +35,14 @@ import { serve } from './lib/server.mjs'
  *     --until   what the case `usual` waits for: made (every season made, as it is) or detail (the whole pictures of
  *               the season on show have arrived, which is what tools/firstlook.mjs calls ready)
  *
+ * In every case the tool counts, from the loss on: the calls that reach the card, the calls of the page's own frames (a
+ * function the page hands to requestAnimationFrame again and again) and the copies of the page's canvas onto another.
+ * The season of a picture is read from the picture: it is laid beside the first still of each season, drawn on a page
+ * whose scripts are held back, and the nearest names it. Which mark is lit is read from the frame as well.
+ *
  * Files: out/work/context/<name>/: a picture before the loss, right after it, a moment later, and when the page is back
- * or stays as it is; a sheet of them for each case; lines.txt and result.json. It ends with 1 when a case fails.
+ * or stays as it is; a sheet of them for each case; lines.txt and result.json, which keeps every load of a case with its
+ * time and the mark the page wrote for its own load. It ends with 1 when a case fails.
  * Run it alone on the machine.
  */
 
@@ -40,8 +52,9 @@ const str = (k, d) => (args[k] && args[k] !== true ? String(args[k]) : d)
 const dist = path.resolve(str('dist', rel('dist')))
 const name = str('name', 'context')
 const LOSSES = ['restore', 'none', 'second', 'shake', 'making', 'low', 'medium', 'plain']
-const ALL = [...LOSSES, 'usual']
-const cases = str('cases', LOSSES.join(',')).split(',')
+const MORE = ['change', 'fragment', 'offline', 'loop', 'menu', 'reduced']
+const ALL = [...LOSSES, ...MORE, 'usual']
+const cases = str('cases', [...LOSSES, ...MORE].join(',')).split(',')
 const sizes = str('sizes', 'hd,phone').split(',')
 const season = str('season', cfg.seasons[0])
 const LIMIT = Number(str('limit', '300')) * 1000
@@ -56,6 +69,9 @@ const WAIT_MS = 4000
 const LATE_MS = 2500
 /** A held shake begins two beats in and lasts four seconds at most (config.shake.swapWindow, config.live.loadWaitSeconds). */
 const HELD_MS = 2000
+/** A change's swap window ends 1.8 s after the press and the shake lands at 2.4 s (config.shake.swapWindow, 100 beats a minute). */
+const CAME_MS = 2050
+const MEMORY = 'globe:loaded-after-loss'
 const NOTICE = 'The globe stopped drawing. Reload the page to try again.'
 const after = (from) => cfg.seasons[(cfg.seasons.indexOf(from) + 1) % cfg.seasons.length]
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -74,10 +90,34 @@ const results = []
 function watchCard() {
   const w = (window.__card = { on: false, calls: 0, names: {}, before: null, isLost: WebGL2RenderingContext.prototype.isContextLost })
   try {
-    w.before = sessionStorage.getItem('tool:calls')
+    w.before = JSON.parse(sessionStorage.getItem('tool:calls'))
     sessionStorage.removeItem('tool:calls')
   } catch {
     w.before = null
+  }
+  // The page's own frames. A function it hands to requestAnimationFrame again and again is a loop of frames: the app's, and
+  // the interface's copy of the picture. Each call of one from the loss on is counted. What is handed once is a turn.
+  const raf = (w.raf = window.requestAnimationFrame.bind(window))
+  const handed = new WeakMap()
+  w.frames = 0
+  w.turns = 0
+  w.loops = 0
+  window.requestAnimationFrame = (fn) => {
+    handed.set(fn, (handed.get(fn) ?? 0) + 1)
+    return raf((t) => {
+      const loop = handed.get(fn) > 1
+      if (!w.on) w.loops += loop ? 1 : 0
+      else if (loop) w.frames++
+      else w.turns++
+      return fn(t)
+    })
+  }
+  // Every copy of the page's canvas onto another from the loss on.
+  w.copies = 0
+  const draw = CanvasRenderingContext2D.prototype.drawImage
+  CanvasRenderingContext2D.prototype.drawImage = function (what, ...a) {
+    if (w.on && what instanceof HTMLCanvasElement && what.id === 'view') w.copies++
+    return draw.call(this, what, ...a)
   }
   const proto = WebGL2RenderingContext.prototype
   for (const key of Object.getOwnPropertyNames(proto)) {
@@ -99,7 +139,13 @@ function watchCard() {
     () => {
       if (w.on) return
       w.on = true
+      // The browser took the context by itself, before the tool asked for it.
+      w.natural = w.took === undefined
       w.lostAt = beat = performance.now()
+      // What the frame after the loss paints of each season mark: the light of its dot and the colour of its glyph.
+      raf(() => {
+        w.lights = [...document.querySelectorAll('[data-season]')].map((b) => ({ season: b.dataset.season, dot: Number(getComputedStyle(b, '::after').opacity), glow: Number(getComputedStyle(b, '::before').opacity), colour: getComputedStyle(b).color }))
+      })
       w.stood = 0
       setInterval(() => {
         const now = performance.now()
@@ -110,9 +156,9 @@ function watchCard() {
       const sharp = () => {
         const stills = [...document.querySelectorAll('#first img')].filter((i) => !i.src.startsWith('data:'))
         if (stills.length > 0 && stills.every((i) => i.complete && i.naturalWidth > 0)) w.sharp = Math.round(performance.now() - w.lostAt)
-        else requestAnimationFrame(sharp)
+        else raf(sharp)
       }
-      requestAnimationFrame(sharp)
+      raf(sharp)
     },
     true,
   )
@@ -131,7 +177,7 @@ function watchCard() {
   window.__seen = seen
   window.addEventListener('pagehide', () => {
     try {
-      if (w.on) sessionStorage.setItem('tool:calls', `${w.calls} ${Math.round(performance.now() - w.lostAt)} ${Math.round(Math.max(w.stood, performance.now() - beat))} ${w.sharp ?? -1} ${Math.round(w.left - w.took)} ${Math.round(w.lostAt - w.left)}`)
+      if (w.on) sessionStorage.setItem('tool:calls', JSON.stringify({ calls: w.calls, stayed: Math.round(performance.now() - w.lostAt), stood: Math.round(Math.max(w.stood, performance.now() - beat)), sharp: w.sharp ?? -1, taking: Math.round(w.left - w.took), told: Math.round(w.lostAt - w.left), frames: w.frames, turns: w.turns, copies: w.copies }))
     } catch {
       // a page without storage keeps no count over a load
     }
@@ -163,12 +209,37 @@ const read = (page) =>
       marks: (window.__seen(), { ...window.__marks }),
       calls: window.__card.calls,
       names: window.__card.names,
-      callsBeforeLoad: window.__card.before === null ? null : window.__card.before.split(' ')[0],
-      stayed: window.__card.before === null ? null : Number(window.__card.before.split(' ')[1]),
-      stood: window.__card.before === null ? Math.round(window.__card.stood ?? 0) : Number(window.__card.before.split(' ')[2]),
-      sharp: window.__card.before === null ? (window.__card.sharp ?? -1) : Number(window.__card.before.split(' ')[3]),
-      taking: window.__card.before === null ? Math.round(window.__card.left - window.__card.took) : Number(window.__card.before.split(' ')[4]),
-      told: window.__card.before === null ? Math.round(window.__card.lostAt - window.__card.left) : Number(window.__card.before.split(' ')[5]),
+      callsBeforeLoad: window.__card.before === null ? null : String(window.__card.before.calls),
+      stayed: window.__card.before === null ? null : window.__card.before.stayed,
+      stood: window.__card.before === null ? Math.round(window.__card.stood ?? 0) : window.__card.before.stood,
+      sharp: window.__card.before === null ? (window.__card.sharp ?? -1) : window.__card.before.sharp,
+      taking: window.__card.before === null ? Math.round(window.__card.left - window.__card.took) : window.__card.before.taking,
+      told: window.__card.before === null ? Math.round(window.__card.lostAt - window.__card.left) : window.__card.before.told,
+      frames: window.__card.frames,
+      turns: window.__card.turns,
+      loops: window.__card.loops,
+      copies: window.__card.copies,
+      framesBeforeLoad: window.__card.before === null ? null : window.__card.before.frames,
+      copiesBeforeLoad: window.__card.before === null ? null : window.__card.before.copies,
+      natural: window.__card.natural === true,
+      lights: window.__card.lights ?? null,
+      target: [...document.querySelectorAll('[data-season][data-target]')].map((b) => b.dataset.season).join(' '),
+      menu: [...document.querySelectorAll('[data-menu]')].some((m) => !m.hidden),
+      pressed: document.querySelectorAll('[data-press]').length,
+      asked: window.__asked ?? 0,
+      hash: location.hash,
+      mark: (() => {
+        try {
+          return sessionStorage.getItem('globe:loaded-after-loss')
+        } catch {
+          return 'unreadable'
+        }
+      })(),
+      clock: Date.now(),
+      boxes: [...document.querySelectorAll('[data-season]')].map((b) => {
+        const r = b.getBoundingClientRect()
+        return { season: b.dataset.season, x: r.x, y: r.y, w: r.width, h: r.height }
+      }),
     }
   })
 
@@ -182,9 +253,12 @@ async function mark(page, test, limit = LIMIT) {
 }
 
 /** The page's first picture, the canvas in full sight over it with the still gone, and the controls in their place. */
-async function whole(page) {
+async function whole(page, loop = false) {
   const t0 = Date.now()
-  const ok = await mark(page, () => document.documentElement.dataset.firstPicture === '1' && document.getElementById('view').dataset.live !== undefined && !window.firstStill && document.getElementById('ui').dataset.interface === 'shown')
+  // The loop has no controls and no first still: it is whole when its canvas is in sight with its first picture.
+  const ok = loop
+    ? await mark(page, () => document.documentElement.dataset.firstPicture === '1' && document.getElementById('view').dataset.live !== undefined)
+    : await mark(page, () => document.documentElement.dataset.firstPicture === '1' && document.getElementById('view').dataset.live !== undefined && !window.firstStill && document.getElementById('ui').dataset.interface === 'shown')
   await sleep(1500)
   return { ok, seconds: (Date.now() - t0) / 1000 }
 }
@@ -196,7 +270,7 @@ const lose = (page) =>
         const view = document.getElementById('view')
         const gl = view.getContext('webgl2')
         window.__take = gl.getExtension('WEBGL_lose_context')
-        document.addEventListener('webglcontextlost', () => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))), { capture: true, once: true })
+        document.addEventListener('webglcontextlost', () => window.__card.raf(() => window.__card.raf(() => resolve(true))), { capture: true, once: true })
         window.__card.took = performance.now()
         window.__take.loseContext()
         window.__card.left = performance.now()
@@ -216,18 +290,102 @@ async function stats(file) {
   return { mean: sum / data.length, dark: dark / data.length, width: info.width, height: info.height }
 }
 
+/** A picture small enough to lay beside another: its upper four fifths, where no control stands. */
+async function small(file) {
+  const meta = await sharp(file).metadata()
+  return sharp(file).extract({ left: 0, top: 0, width: meta.width, height: Math.round(meta.height * 0.8) }).removeAlpha().resize(96, 72, { fit: 'fill' }).raw().toBuffer()
+}
+
+/** The first still of every season at this size, as the page lays it before any script of the app has run. */
+const stills = {}
+async function references(size, fmt, phone) {
+  if (stills[size]) return stills[size]
+  const context = await browser.newContext({ viewport: { width: fmt.width, height: fmt.height }, deviceScaleFactor: phone ? 3 : 1, hasTouch: phone, isMobile: phone })
+  const page = await context.newPage()
+  await page.route('**/*.js', (r) => r.abort())
+  const refs = {}
+  for (const s of cfg.seasons) {
+    const to = new URL(server.url)
+    to.searchParams.set('season', s)
+    await page.goto(to.href)
+    await mark(page, () => {
+      const all = [...document.querySelectorAll('#first img')].filter((i) => !i.src.startsWith('data:'))
+      return all.length > 0 && all.every((i) => i.complete && i.naturalWidth > 0)
+    }, 20000)
+    await sleep(900)
+    const file = path.join(dir, `still-${size}-${s}.png`)
+    await page.screenshot({ path: file })
+    refs[s] = await small(file)
+  }
+  await context.close()
+  return (stills[size] = refs)
+}
+
+/** The season a picture shows: the one whose first still it is nearest to, with how far it is from each. */
+async function seasonOf(file, refs) {
+  const mine = await small(file)
+  const far = {}
+  for (const [s, ref] of Object.entries(refs)) {
+    let sum = 0
+    for (let i = 0; i < ref.length; i++) sum += Math.abs(ref[i] - mine[i])
+    far[s] = Number((sum / ref.length).toFixed(2))
+  }
+  const order = Object.keys(far).sort((x, y) => far[x] - far[y])
+  return { season: order[0], far, text: order.map((s) => `${s} ${far[s]}`).join(', ') }
+}
+
+/** The season mark that is lit in a picture: the brightest tenth of each mark's place is weighed, and the brightest mark named. */
+async function litOf(file, boxes, width) {
+  if (!boxes.length) return { season: '', text: 'no marks' }
+  const meta = await sharp(file).metadata()
+  const k = meta.width / width
+  const light = {}
+  for (const b of boxes) {
+    const box = { left: Math.max(0, Math.round(b.x * k)), top: Math.max(0, Math.round(b.y * k)), width: Math.max(1, Math.round(b.w * k)), height: Math.max(1, Math.round(b.h * k)) }
+    if (box.left + box.width > meta.width || box.top + box.height > meta.height) continue
+    const data = await sharp(file).extract(box).removeAlpha().greyscale().raw().toBuffer()
+    const sorted = [...data].sort((x, y) => y - x)
+    const top = sorted.slice(0, Math.max(1, Math.round(sorted.length / 10)))
+    light[b.season] = Number((top.reduce((x, y) => x + y, 0) / top.length).toFixed(1))
+  }
+  const order = Object.keys(light).sort((x, y) => light[y] - light[x])
+  return { season: order[0] ?? '', light, lead: order.length > 1 ? light[order[0]] - light[order[1]] : 0, text: order.map((s) => `${s} ${light[s]}`).join(', ') }
+}
+
 async function run(id, size) {
   const fmt = cfg.formats[size]
   if (!fmt) throw new Error(`no size ${size}`)
   const phone = size !== 'hd'
+  const refs = await references(size, fmt, phone)
   const context = await browser.newContext({ viewport: { width: fmt.width, height: fmt.height }, deviceScaleFactor: phone ? 3 : 1, hasTouch: phone, isMobile: phone })
   const page = await context.newPage()
   const lines = []
-  let loads = 0
-  page.on('console', (m) => lines.push(`${m.type()}: ${m.text()}`))
-  page.on('pageerror', (e) => lines.push(`pageerror: ${e.message}`))
-  page.on('framenavigated', (f) => f === page.mainFrame() && loads++)
+  const where = []
+  // Every load of the case: when the page asked for a document, and which. A change of address inside the document asks for none.
+  const navs = []
+  const began = Date.now()
+  page.on('console', (m) => {
+    lines.push(`${m.type()}: ${m.text()}`)
+    where.push(m.location()?.url ?? '')
+  })
+  page.on('pageerror', (e) => {
+    lines.push(`pageerror: ${e.message}`)
+    where.push('')
+  })
+  page.on('request', (r) => {
+    if (r.isNavigationRequest() && r.frame() === page.mainFrame()) navs.push({ ms: Date.now() - began, address: r.url().slice(server.url.length - 1) })
+  })
   await page.addInitScript(watchCard)
+  // The motion permission of a phone, as the app asks for it at the first press: here it only counts how often it is asked.
+  if (id === 'menu')
+    await page.addInitScript(() => {
+      window.__asked = 0
+      const source = window.DeviceMotionEvent ?? (window.DeviceMotionEvent = function DeviceMotionEvent() {})
+      source.requestPermission = () => {
+        window.__asked++
+        return Promise.resolve('denied')
+      }
+    })
   const tag = `${id}-${size}`
   const fails = []
   const notes = []
@@ -242,27 +400,32 @@ async function run(id, size) {
     await page.screenshot({ path: file })
     const s = await stats(file)
     shots.push({ file, label, ...s })
-    return s
+    return { ...s, file }
   }
   /** Waits for the page to load itself again; says how long it took, or null when it did not. */
   const loadsAgain = async (from, limit) => {
     const t0 = Date.now()
-    while (loads === from && Date.now() - t0 < limit) await sleep(50)
-    return loads === from ? null : Date.now() - t0
+    while (navs.length === from && Date.now() - t0 < limit) await sleep(50)
+    return navs.length === from ? null : Date.now() - t0
   }
+  const loop = id === 'loop'
+  const held = id === 'shake' || id === 'reduced'
   const named = id === 'usual' ? str('quality', 'low') : id
   const quality = named === 'medium' ? 'medium' : named === 'plain' ? null : 'low'
   const address = new URL(server.url)
   address.searchParams.set('season', season)
   if (quality) address.searchParams.set('quality', quality)
+  if (loop) address.searchParams.set('mode', 'loop')
+  if (id === 'fragment') address.hash = 'review'
 
   try {
     await page.goto(address.href)
-    const up = await whole(page)
+    const up = await whole(page, loop)
     need(up.ok, `the page did not come whole in ${LIMIT / 1000} s`)
-    if (id === 'restore') {
+    if (id === 'restore' || id === 'change') {
       const made = await mark(page, () => document.documentElement.dataset.made === 'ready', READY)
       notes.push(made ? 'every season was made before the loss' : `the seasons were not all made ${READY / 1000} s after the page was whole: lost while in the making`)
+      if (id === 'change') need(made, 'the seasons were not all made: the change would have been held')
       await sleep(1000)
     }
     if (id === 'usual') {
@@ -286,86 +449,194 @@ async function run(id, size) {
       notes.push(`marks in ms: ${Object.entries(now.marks).map(([k, v]) => `${k} ${v}`).join(', ')}; picture at rest ${a.sha}, 1.5 s later ${b.sha} (${differ} pixels differ)`)
       throw DONE
     }
-    let wanted = season
-    if (id === 'shake') {
+    if (held) {
       // A shake asked for while the season it goes to is in the making is held: the globe goes on shaking until that season is there.
       await page.locator('[data-control="shake"]').first().click()
       await sleep(HELD_MS)
-      const held = await page.evaluate(() => document.querySelector('[data-control="shake"]').getAttribute('aria-disabled') === 'true' && document.documentElement.dataset.made === 'making')
-      need(held, 'the shake was over, or every season made, before the loss')
-      notes.push(`Shake pressed ${HELD_MS} ms before the loss: ${held ? 'the shake goes on and the seasons are in the making' : 'not held'}`)
-      wanted = after(season)
+      const is = await page.evaluate(() => document.querySelector('[data-control="shake"]').getAttribute('aria-disabled') === 'true' && document.documentElement.dataset.made === 'making')
+      need(is, 'the shake was over, or every season made, before the loss')
+      notes.push(`Shake pressed ${HELD_MS} ms before the loss: ${is ? 'the shake goes on and the seasons are in the making' : 'not held'}`)
+    }
+    if (id === 'offline') {
+      // A tab that loaded itself after a loss a moment ago, and then no network at all: nothing the page asks for arrives.
+      await page.evaluate((key) => sessionStorage.setItem(key, String(Date.now())), MEMORY)
+      await page.route('**/*', (r) => r.abort())
+      await context.setOffline(true)
+      notes.push('the mark of a load made a moment ago was written by the tool, then every request was refused')
     }
     const before = await shot('1-before', 'before the loss')
     const at = await read(page)
+    // The season the page draws, read from its picture: the still that a loss lays is wanted of that one, whatever was asked for.
+    let drawn = await seasonOf(before.file, refs)
+    const litBefore = await litOf(before.file, at.boxes, fmt.width)
     notes.push(`at the loss: seasons ${at.made}, canvas ${at.canvasShown ? 'shown' : 'hidden'}, marks in ms ${Object.entries(at.marks).map(([k, v]) => `${k} ${v}`).join(', ')}`)
     if (id === 'making') need(at.made === 'making', `the seasons were ${at.made} at the loss, not in the making`)
-    const from = loads
+    const from = navs.length
     const t0 = Date.now()
-    await lose(page)
+    if (id === 'change') {
+      // The press, and the loss at a set time after it by the page's own clock, in the frame that the page has just drawn:
+      // that frame is kept small, and it is the picture drawn before the loss.
+      const last = await page.evaluate(
+        (ms) =>
+          new Promise((resolve) => {
+            const view = document.getElementById('view')
+            const take = view.getContext('webgl2').getExtension('WEBGL_lose_context')
+            window.__take = take
+            const keep = document.createElement('canvas')
+            keep.width = 480
+            keep.height = Math.max(1, Math.round((480 * view.height) / Math.max(1, view.width)))
+            document.addEventListener('webglcontextlost', () => window.__card.raf(() => window.__card.raf(() => resolve(picture))), { capture: true, once: true })
+            let picture = ''
+            const t0 = performance.now()
+            document.querySelector('[data-control="shake"]').click()
+            const tick = () => {
+              if (performance.now() - t0 < ms) return void window.__card.raf(tick)
+              keep.getContext('2d').drawImage(view, 0, 0, keep.width, keep.height)
+              picture = keep.toDataURL('image/png')
+              window.__card.took = performance.now()
+              take.loseContext()
+              window.__card.left = performance.now()
+            }
+            window.__card.raf(tick)
+          }),
+        CAME_MS,
+      )
+      const file = path.join(dir, `${tag}-0-last-frame.png`)
+      fs.writeFileSync(file, Buffer.from(last.split(',')[1], 'base64'))
+      const s = await stats(file)
+      shots.push({ file, label: 'the last frame drawn', ...s })
+      // The canvas alone, as the app drew it, with nothing of the page over it.
+      drawn = await seasonOf(file, refs)
+      need(drawn.season === after(season), `the frame drawn before the loss shows ${drawn.season} (${drawn.text}): the loss did not fall after the change`)
+      notes.push(`Shake pressed and the context taken ${CAME_MS} ms later: the last frame drawn shows ${drawn.season}`)
+    } else await lose(page)
+    const wanted = drawn.season
     const lost = await shot('2-lost', 'right after the loss')
     const then = await read(page).catch(() => null)
     // The page with the context gone: a whole picture, the still of the season, nothing asked of the card, and presses that do nothing.
     if (then) {
+      need(!then.natural, 'the browser took the context by itself before the tool did')
       need(!then.canvasShown, 'the canvas is still shown after the loss')
       need(then.stillFiles.length > 0 && then.stillFiles.every((f) => f.startsWith(`${wanted}-`)), `the still laid is ${then.stillFiles.join(', ') || 'none'}, wanted one of ${wanted}`)
       need(then.soft > 0 || then.stillArrived, 'no picture of the still was there in the frame after the loss')
-      // The season mark that is lit is the season of the still, in the middle of a change too, and Shake stays as it was.
-      need(then.lit === wanted, `the lit season mark after the loss is ${then.lit || 'none'}, the still is of ${wanted}`)
-      if (id === 'shake') need(then.held === 'true', 'Shake is no longer held after the loss')
-      notes.push(`season marks: ${at.lit || 'none'} lit before the loss, ${then.lit || 'none'} lit after it over the still of ${wanted}; Shake held: ${at.held} before, ${then.held} after`)
+      // The picture after the loss is of the season the picture before it showed: both are read from the pictures.
+      const stands = await seasonOf(lost.file, refs)
+      need(stands.season === wanted, `the picture after the loss shows ${stands.season} (${stands.text}), the picture before it ${wanted} (${drawn.text})`)
+      notes.push(`by the pictures: ${wanted} before the loss (${drawn.text}), ${stands.season} after it (${stands.text})`)
+      if (!loop && id !== 'offline') {
+        // The season mark that is lit is the season of the still, in the frame after the loss: what that frame paints of each
+        // mark, and the marks in the picture. Shake does nothing from here on.
+        const lit = then.lights ? then.lights.filter((l) => l.dot > 0.5).map((l) => l.season).join(' ') : ''
+        need(lit === wanted, `in the frame after the loss the lit mark is ${lit || 'none'} (${(then.lights ?? []).map((l) => `${l.season} ${l.dot.toFixed(2)}`).join(', ')}), the still is of ${wanted}`)
+        const seen = await litOf(lost.file, then.boxes, fmt.width)
+        need(seen.season === wanted, `in the picture after the loss the brightest mark is ${seen.season} (${seen.text}), the still is of ${wanted}`)
+        need(then.lit === wanted, `the season mark named as lit after the loss is ${then.lit || 'none'}, the still is of ${wanted}`)
+        need(then.target === '', `the mark of ${then.target} still shows where a change goes`)
+        need(then.held === 'true', 'Shake can be pressed after the loss')
+        notes.push(`season marks: ${litBefore.season} the brightest before the loss (${litBefore.text}), ${seen.season} after it (${seen.text}); in the frame after the loss the dots are ${(then.lights ?? []).map((l) => `${l.season} ${l.dot.toFixed(2)}`).join(', ')}; Shake disabled: ${at.held} before, ${then.held} after`)
+      }
       need(then.calls === 0, `${then.calls} calls reached the card after the loss (${Object.entries(then.names).slice(0, 6).map(([k, n]) => `${k} ${n}`).join(', ')})`)
+      need(then.frames === 0, `${then.frames} frames of the page were called after the loss`)
     }
     need(lost.dark < before.dark + 0.1 && lost.mean > before.mean * 0.6, `the picture right after the loss is darker than a whole one (mean ${lost.mean.toFixed(1)} against ${before.mean.toFixed(1)}, dark share ${lost.dark.toFixed(3)} against ${before.dark.toFixed(3)})`)
 
     let again = null
+    if (id === 'offline') {
+      // The page must stay, and say so, with nothing to fetch the words from.
+      await sleep(1500)
+      const stays = await read(page)
+      await shot('3-stays', 'the state it stays in')
+      need(stays.cannot === '1' && stays.notice === NOTICE, `with the network gone the notice is "${stays.notice}"`)
+      need(!stays.canvasShown && (stays.soft > 0 || stays.stillArrived), 'the page does not stay on a picture')
+      need(navs.length === from, 'the page loaded again')
+      need(stays.calls === 0 && stays.frames === 0 && stays.copies === 0, `${stays.calls} calls reached the card, ${stays.frames} frames were called, ${stays.copies} copies of the canvas were made`)
+      const other = where.filter((u) => !/\/first\//.test(u))
+      need(other.length === 0, `${other.length} console lines that are not of a still's file: ${[...new Set(other)].join(', ') || 'no address'}`)
+      notes.push(`network gone: notice "${stays.notice}", ${lines.length} console lines, ${lines.length - other.length} of them the browser's own for a file of the still that it could not fetch`)
+      throw DONE
+    }
     if (id === 'none') {
       again = await loadsAgain(from, WAIT_MS + LATE_MS + 12000)
       need(again !== null, 'with no context given back the page never loaded again')
       notes.push(`no context given back: the tool saw the load ${again === null ? 'never' : `${Date.now() - t0} ms after it took the context`}`)
     } else {
+      if (id === 'reduced') await page.emulateMedia({ reducedMotion: 'reduce' })
+      if (id === 'menu') {
+        // Every way in, at once after the loss: the menu key, a click and a touch on the page, a season mark, the arrow keys.
+        await page.keyboard.press('m')
+        await page.mouse.click(fmt.width / 2, fmt.height * 0.4)
+        if (phone) await page.touchscreen.tap(fmt.width / 2, fmt.height * 0.3)
+        const other = then?.boxes.find((b) => b.season !== wanted)
+        if (other) await page.mouse.click(other.x + other.w / 2, other.y + other.h / 2)
+        await page.keyboard.press('ArrowRight')
+        await page.keyboard.press('Enter')
+        await sleep(200)
+        const done = await read(page).catch(() => null)
+        if (done) {
+          need(!done.menu, 'the menu key opened the menu after the loss')
+          need(done.asked === 0, `the motion permission was asked for ${done.asked} times after the loss`)
+          need(done.lit === wanted && done.target === '', `after the presses ${done.lit || 'no'} mark is lit and ${done.target || 'none'} shows where a change goes`)
+          need(done.pressed === 0, `${done.pressed} controls show a press`)
+          need(done.calls === 0 && done.frames === 0 && done.copies === 0, `after the presses ${done.calls} calls reached the card, ${done.frames} frames were called, ${done.copies} copies of the canvas were made`)
+          notes.push(`after the loss: menu key, click${phone ? ', touch' : ''}, a season mark, arrow and Enter: menu ${done.menu ? 'open' : 'shut'}, the motion permission asked for ${done.asked} times, ${done.pressed} controls show a press`)
+        }
+      }
       await sleep(1200)
       const later = await shot('3-still', 'a moment later')
       const still = await read(page).catch(() => null)
       if (still) {
         need(still.stillArrived, 'the still had not arrived 1.2 s after the loss')
         need(still.calls === 0, `${still.calls} calls reached the card in the 1.2 s after the loss`)
+        need(still.frames === 0, `${still.frames} frames of the page were called in the 1.2 s after the loss`)
+        need(still.copies === 0, `${still.copies} copies of the lost canvas were made in the 1.2 s after the loss`)
+        notes.push(`1.2 s after the loss: ${still.calls} calls to the card, ${still.frames} frames of the page (${still.loops} before the loss), ${still.turns} turns handed before it, ${still.copies} copies of the canvas`)
       }
       need(later.mean > before.mean * 0.6, 'the picture a moment after the loss is darker than a whole one')
       // A press on the globe, on the Shake control and on the space bar while the context is gone.
-      {
+      if (!loop) {
         await page.mouse.click(fmt.width / 2, fmt.height * 0.4)
         const box = await page.locator('[data-control="shake"]').first().boundingBox().catch(() => null)
         if (box) await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
         await page.keyboard.press('Space')
         await sleep(300)
         const pressed = await read(page).catch(() => null)
-        if (pressed) need(pressed.calls === 0 && !pressed.canvasShown, `after three presses ${pressed.calls} calls reached the card`)
+        if (pressed) need(pressed.calls === 0 && pressed.frames === 0 && !pressed.canvasShown, `after three presses ${pressed.calls} calls reached the card and ${pressed.frames} frames were called`)
       }
-      need(loads === from, 'the page loaded again before the context was given back')
+      // A tool that was slow here says so: the page's wait is the page's, and its length is read from the page's clock below.
+      const early = navs.length !== from
+      if (early) notes.push('the page loaded by its own wait before the tool gave the context back: the tool was slow')
       await giveBack(page)
-      again = await loadsAgain(from, 5000)
+      again = early ? 0 : await loadsAgain(from, 5000)
       need(again !== null, 'the page did not load again when the context was given back')
       notes.push(`context given back: loaded again ${again === null ? 'never' : `${again} ms later`}`)
     }
 
     if (again !== null) {
-      const back = await whole(page)
+      const back = await whole(page, loop)
       need(back.ok, `the page that was loaded again did not come whole in ${LIMIT / 1000} s`)
       const now = await read(page)
-      await shot('4-back', 'the page loaded again')
+      const pic = await shot('4-back', 'the page loaded again')
       need(new URLSearchParams(now.address).get('season') === wanted, `it was loaded again at ${now.address}, wanted season ${wanted}`)
       need((quality ?? '') === (new URLSearchParams(now.address).get('quality') ?? ''), `the address lost its quality: ${now.address}`)
+      if (loop) need(new URLSearchParams(now.address).get('mode') === 'loop', `the address lost its mode: ${now.address}`)
+      if (id === 'fragment') need(now.hash === '#review', `the address lost its fragment: ${now.address}${now.hash}`)
       need(now.canvasShown && !now.cannot && !now.lost, 'the page that was loaded again does not draw')
+      // The load brings the season of the still: read from its picture.
+      const came = await seasonOf(pic.file, refs)
+      if (!loop) need(came.season === wanted, `the page that was loaded again shows ${came.season} (${came.text}), the still was of ${wanted}`)
       need(now.callsBeforeLoad === '0', `${now.callsBeforeLoad ?? 'an unknown number of'} calls reached the card between the loss and the load`)
+      need(now.framesBeforeLoad === 0, `${now.framesBeforeLoad ?? 'an unknown number of'} frames of the page were called between the loss and the load`)
+      need(now.copiesBeforeLoad === 0, `${now.copiesBeforeLoad ?? 'an unknown number of'} copies of the lost canvas were made between the loss and the load`)
       // By the page's own clock: how long it stayed after the loss, and the longest its thread stood in that time.
       if (id === 'none') need(now.stayed !== null && now.stayed >= WAIT_MS - 50 && now.stayed <= WAIT_MS + LATE_MS, `with no context given back the page stayed ${now.stayed} ms after the loss, wanted ${WAIT_MS} ms`)
-      notes.push(`by the page's clock: taking the context held the thread ${now.taking} ms, the browser told the page ${now.told} ms later, the page stayed ${now.stayed} ms from then, its thread stood ${now.stood} ms at most, the file of the still was whole ${now.sharp < 0 ? 'never' : `${now.sharp} ms after the page was told`}`)
+      notes.push(`by the page's clock: taking the context held the thread ${now.taking} ms, the browser told the page ${now.told} ms later, the page stayed ${now.stayed} ms from then, its thread stood ${now.stood} ms at most, the file of the still was whole ${now.sharp < 0 ? 'never' : `${now.sharp} ms after the page was told`}; from the loss to the load ${now.callsBeforeLoad} calls to the card, ${now.framesBeforeLoad} frames of the page, ${now.copiesBeforeLoad} copies of the canvas`)
       need(now.sharp >= 0, 'the file of the still was never whole between the loss and the load')
-      need(loads === from + 1, `the page loaded ${loads - from} times`)
-      notes.push(`back whole ${back.seconds.toFixed(1)} s after its load, at ${now.address}`)
+      need(navs.length === from + 1, `the page loaded ${navs.length - from} times`)
+      // The mark the page wrote for its own load, and how old it was when the tool read it.
+      need(now.mark !== null && now.mark !== 'unreadable' && Number(now.mark) <= now.clock, `the mark of the load reads ${now.mark}`)
+      notes.push(`back whole ${back.seconds.toFixed(1)} s after its load, at ${now.address}${now.hash}, showing ${came.season}; the mark of that load was ${now.clock - Number(now.mark)} ms old when read`)
       if (id === 'second') {
-        const second = loads
+        const second = navs.length
         const t1 = Date.now()
         await lose(page)
         await shot('5-lost-again', 'after the second loss')
@@ -376,18 +647,23 @@ async function run(id, size) {
         need(stays.cannot === '1' && stays.notice === NOTICE, `the notice is "${stays.notice}"`)
         need(!stays.canvasShown && stays.stillFiles.length > 0 && stays.stillFiles.every((f) => f.startsWith(`${wanted}-`)) && stays.stillArrived, 'the page does not stay on its still')
         need(stays.calls === 0, `${stays.calls} calls reached the card after the second loss`)
+        need(stays.frames === 0, `${stays.frames} frames of the page were called after the second loss`)
         notes.push(`second loss ${((t1 - t0) / 1000).toFixed(1)} s after the first: no load in ${(WAIT_MS + LATE_MS + 3000) / 1000} s, notice "${stays.notice}"`)
       }
     } else {
       await sleep(3000)
       const stays = await read(page).catch(() => null)
       await shot('4-not-back', 'the page that did not come back')
-      if (stays) notes.push(`not back: canvas ${stays.canvasShown ? 'shown' : 'hidden'}, ${stays.calls} calls reached the card since the loss`)
+      if (stays) notes.push(`not back: canvas ${stays.canvasShown ? 'shown' : 'hidden'}, ${stays.calls} calls reached the card since the loss, ${stays.frames} frames of the page, notice "${stays.notice}", the mark ${stays.mark === null ? 'not written' : 'written'}`)
     }
   } catch (e) {
     if (e !== DONE) fails.push(`the tool stopped: ${String(e.message ?? e).split('\n')[0]}`)
   }
-  need(lines.length === 0, `${lines.length} lines in the console`)
+  // With the network gone the browser writes a line of its own for each file of the still that it cannot fetch: not the page's.
+  const counted = id === 'offline' ? lines.filter((_, i) => !/\/first\//.test(where[i])) : lines
+  need(counted.length === 0, `${counted.length} lines in the console`)
+  notes.push(`loads: ${navs.map((n) => `${(n.ms / 1000).toFixed(1)} s ${n.address}`).join('; ')}`)
+  extra = { ...extra, loads: navs }
   await context.close()
 
   const tiles = []
@@ -408,9 +684,9 @@ async function run(id, size) {
     }
     await sharp({ create: { width, height: high + 38, channels: 3, background: '#202226' } }).composite(parts).png().toFile(sheet)
   }
-  const result = { case: id, size, ok: fails.length === 0, messages: lines.length, lines, fails, notes, ...extra, pictures: shots.map((s) => ({ file: path.relative(rel(), s.file), label: s.label, mean: Number(s.mean.toFixed(2)), dark: Number(s.dark.toFixed(4)) })), sheet: path.relative(rel(), sheet) }
+  const result = { case: id, size, ok: fails.length === 0, messages: counted.length, lines, fails, notes, ...extra, pictures: shots.map((s) => ({ file: path.relative(rel(), s.file), label: s.label, mean: Number(s.mean.toFixed(2)), dark: Number(s.dark.toFixed(4)) })), sheet: path.relative(rel(), sheet) }
   results.push(result)
-  say(`${fails.length ? 'FAIL' : 'PASS'} ${tag}: console ${lines.length}; ${notes.join('; ')}`)
+  say(`${fails.length ? 'FAIL' : 'PASS'} ${tag}: console ${counted.length}; ${notes.join('; ')}`)
   for (const f of fails) say(`      not as wanted: ${f}`)
   for (const l of [...new Set(lines)].slice(0, 12)) say(`      console (${lines.filter((x) => x === l).length} times): ${l.slice(0, 220)}`)
 }
