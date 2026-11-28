@@ -23,7 +23,8 @@ import { serve } from './lib/server.mjs'
  *               low, medium, plain   a loss at each quality (plain: the address names none)
  *               change    a loss after the swap window of a change and before its landing: the season that came is drawn
  *               fragment  a loss on an address that ends with a fragment and names the season already
- *               offline   a second loss soon after a load of the page's own, with the network gone: the words
+ *               offline   a second loss soon after a load of the page's own, with the network gone: the words, and
+ *                         no mark of a broken picture where the still that could not be fetched was laid
  *               loop      a loss on the address of the loop (mode=loop), which lays no first still while it draws
  *               menu      after the loss: the menu key, a click, a touch, a season mark, with the motion permission watched
  *               reduced   a loss while a shake is held, and reduced motion turned on after it
@@ -95,6 +96,15 @@ const CLEAR = 0.8
 const EASE = 0.05
 const SETTLE_MS = 300
 const SETTLE_FRAMES = 5
+/**
+ * Where a browser draws its own mark of a broken picture: at the top left of an img that has a size and no picture, with
+ * a line around that img. The still is laid from the corner of the page, so the mark stood in the corner of the frame
+ * and the line along its top and its left (MEASURED at both sizes: the brightest pixel of the mark 255 on a page without
+ * the words, 89 under them; of the line 192 and 69; of the ground 10). The corner of the frame, `CORNER` pixels of the
+ * page a side, is read against the square of ground next to it on the way into the page, which no such line crosses.
+ */
+const CORNER = 24
+const CORNER_MOST = 12
 const MEMORY = 'globe:loaded-after-loss'
 const NOTICE = 'The globe stopped drawing. Reload the page to try again.'
 const after = (from) => cfg.seasons[(cfg.seasons.indexOf(from) + 1) % cfg.seasons.length]
@@ -236,6 +246,8 @@ const read = (page) =>
       stillFiles: [...new Set(stills.map((i) => (i.currentSrc || i.src).replace(/^.*\/first\//, '').replace(/\?.*$/, '')))],
       stillArrived: stills.length > 0 && stills.every((i) => i.complete && i.naturalWidth > 0),
       soft: imgs.length - stills.length,
+      // Every img that is in the page and holds no decoded picture: a browser draws its mark of a broken picture there.
+      bare: [...document.images].filter((i) => i.isConnected && !(i.complete && i.naturalWidth > 0)).map((i) => ((i.currentSrc || i.src).startsWith('data:') ? 'a picture of the page' : (i.currentSrc || i.src).replace(/^.*\//, '').replace(/\?.*$/, '') || 'no file')),
       notice: notice ? notice.textContent : '',
       said: status.map((n) => n.textContent),
       // The status node that says the words is the one that was in the page at the loss, never taken out since.
@@ -398,6 +410,18 @@ async function stats(file) {
   return { mean: sum / data.length, dark: dark / data.length, width: info.width, height: info.height }
 }
 
+/** The brightest pixel in the corner of a frame, and in the ground next to it on the way in: `k` pixels of the file to one of the page. */
+async function cornerOf(file, k) {
+  const side = Math.round(CORNER * k)
+  const most = async (at) => {
+    const data = await sharp(file).extract({ left: at, top: at, width: side, height: side }).removeAlpha().raw().toBuffer()
+    let m = 0
+    for (let i = 0; i < data.length; i++) if (data[i] > m) m = data[i]
+    return m
+  }
+  return { corner: await most(0), ground: await most(side) }
+}
+
 /** A picture small enough to lay beside another: its upper four fifths, where no control stands. */
 async function small(file) {
   const meta = await sharp(file).metadata()
@@ -521,8 +545,12 @@ async function run(id, size) {
     lines.push(`pageerror: ${e.message}`)
     where.push('')
   })
+  // Every file of a first still that the page asks for: a still whose file cannot be had leaves the page, and is known by this.
+  const asks = []
   page.on('request', (r) => {
     if (r.isNavigationRequest() && r.frame() === page.mainFrame()) navs.push({ ms: Date.now() - began, address: r.url().slice(server.url.length - 1) })
+    const still = /\/first\/([^/?]+)/.exec(r.url())
+    if (still) asks.push(still[1])
   })
   await page.addInitScript(watchCard)
   // The motion permission of a phone, as the app asks for it at the first press: here it only counts how often it is asked.
@@ -608,7 +636,8 @@ async function run(id, size) {
       notes.push('the mark of a load made a moment ago was written by the tool, then every request was refused')
     }
     // With every request refused the file of the still cannot be had again: this server lets the browser keep nothing
-    // (cache-control: no-store). The case wants the words; what the picture is then is noted, not wanted.
+    // (cache-control: no-store). The case wants the words, on a page that shows nothing else: the still is asked for, and
+    // an img whose file cannot be had leaves the page, where a browser would draw its own mark of a broken picture.
     const cut = id === 'offline'
     const before = await shot('1-before', 'before the loss')
     const at = await read(page)
@@ -623,6 +652,7 @@ async function run(id, size) {
     notes.push(`at the loss: seasons ${at.made}, canvas ${at.canvasShown ? 'shown' : 'hidden'}, marks in ms ${Object.entries(at.marks).map(([k, v]) => `${k} ${v}`).join(', ')}`)
     if (id === 'making') need(at.made === 'making', `the seasons were ${at.made} at the loss, not in the making`)
     const from = navs.length
+    const asked = asks.length
     const t0 = Date.now()
     if (id === 'change' || held) {
       // The press, and the loss in a frame that the page has just drawn (the first that shows the season that comes, or the
@@ -655,7 +685,7 @@ async function run(id, size) {
     if (then) {
       need(!then.natural, 'the browser took the context by itself before the tool did')
       need(!then.canvasShown, 'the canvas is still shown after the loss')
-      need(then.stillFiles.length > 0 && then.stillFiles.every((f) => f.startsWith(`${wanted}-`)), `the still laid is ${then.stillFiles.join(', ') || 'none'}, wanted one of ${wanted}`)
+      if (!cut) need(then.stillFiles.length > 0 && then.stillFiles.every((f) => f.startsWith(`${wanted}-`)), `the still laid is ${then.stillFiles.join(', ') || 'none'}, wanted one of ${wanted}`)
       if (!cut) need(then.soft > 0 || then.stillArrived, 'no picture of the still was there in the frame after the loss')
       // The picture after the loss is of the season the picture before it showed: both are read from the pictures.
       const stands = await seasonOf(lost.file, refs)
@@ -683,16 +713,22 @@ async function run(id, size) {
       // The page must stay, and say so, with nothing to fetch the words from.
       await sleep(1500)
       const stays = await read(page)
-      await shot('3-stays', 'the state it stays in')
+      const stands = await shot('3-stays', 'the state it stays in')
       need(stays.cannot === '1' && stays.notice === NOTICE, `with the network gone the notice is "${stays.notice}"`)
       need(stays.said.length === 1 && stays.said[0] === NOTICE && stays.sameStatus, `the status nodes say ${JSON.stringify(stays.said)}, and the one that was there at the loss ${stays.sameStatus ? 'says it' : 'does not, or was taken out'}`)
       need(!stays.canvasShown, 'the canvas is shown')
-      need(stays.stillFiles.length > 0 && stays.stillFiles.every((f) => f.startsWith(`${wanted}-`)), `the still laid is ${stays.stillFiles.join(', ') || 'none'}, wanted one of ${wanted}`)
+      // The still of the season was asked for, and no other. Its file could not be had: no img without a picture is in the
+      // page, and the corner of the frame, where the browser's mark of a broken picture stood, is as the ground next to it.
+      const files = [...new Set(asks.slice(asked))]
+      need(files.length > 0 && files.every((f) => f.startsWith(`${wanted}-`)), `the still asked for after the loss is ${files.join(', ') || 'none'}, wanted one of ${wanted}`)
+      need(stays.bare.length === 0, `${stays.bare.length} img in the page with no decoded picture (${[...new Set(stays.bare)].join(', ')}): the browser draws its mark of a broken picture there`)
+      const spot = await cornerOf(stands.file, phone ? 3 : 1)
+      need(spot.corner - spot.ground <= CORNER_MOST, `a mark stands in the corner of the frame: its brightest pixel is ${spot.corner}, the ground's next to it ${spot.ground}`)
       need(navs.length === from, 'the page loaded again')
       need(stays.calls === 0 && stays.frames === 0 && stays.copies === 0, `${stays.calls} calls reached the card, ${stays.frames} frames were called, ${stays.copies} copies of the canvas were made`)
       const other = lines.filter((_, i) => !refused(i))
       need(other.length === 0, `${other.length} console lines that are not the browser's own for a file it could not fetch: ${[...new Set(other)].slice(0, 4).join(' | ')}`)
-      notes.push(`network gone: notice "${stays.notice}", said by ${stays.said.length} status node${stays.said.length === 1 ? '' : 's'}; the file of the still ${stays.stillArrived ? 'was there' : 'could not be fetched, the page stands on its ground with the words'}; ${lines.length} console lines, ${lines.length - other.length} of them the browser's own for a file that it could not fetch`)
+      notes.push(`network gone: notice "${stays.notice}", said by ${stays.said.length} status node${stays.said.length === 1 ? '' : 's'}; the file of the still (${files.join(', ') || 'none asked for'}) ${stays.stillArrived ? 'was there' : 'could not be fetched, the page stands on its ground with the words'}; img in the page with no decoded picture: ${stays.bare.length}; the brightest pixel in the corner of the frame ${spot.corner}, of the ground next to it ${spot.ground}; ${lines.length} console lines, ${lines.length - other.length} of them the browser's own for a file that it could not fetch`)
       throw DONE
     }
     if (id === 'none') {

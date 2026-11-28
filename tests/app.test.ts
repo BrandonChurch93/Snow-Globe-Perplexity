@@ -1986,6 +1986,7 @@ describe('where the page puts a picture of the first still', () => {
       clientHeight = 0
       laid?: Box
       heard: Heard[] = []
+      constructor(readonly tag = '') {}
       appendChild(c: Piece): Piece {
         c.parentNode?.removeChild(c)
         c.parentNode = this
@@ -2002,6 +2003,18 @@ describe('where the page puts a picture of the first still', () => {
         this.children.splice(this.children.indexOf(c), 1)
         c.parentNode = null
         return c
+      }
+      /** Out of what it is in, and nothing where it is in nothing: as a browser has it. */
+      remove(): void {
+        this.parentNode?.removeChild(this)
+      }
+      /** The first of a tag in it, in the order of the page. */
+      querySelector(tag: string): Piece | null {
+        for (const c of this.children) {
+          const found = c.tag === tag ? c : c.querySelector(tag)
+          if (found) return found
+        }
+        return null
       }
       setAttribute(): void {}
       getBoundingClientRect(): { height: number } {
@@ -2080,7 +2093,7 @@ describe('where the page puts a picture of the first still', () => {
       }
       box.clientWidth = at.w
       box.clientHeight = at.h
-      whole(win, { getElementById: (id: string) => (id === 'first' ? box : null), createElement: () => new Piece() }, { search: '' })
+      whole(win, { getElementById: (id: string) => (id === 'first' ? box : null), createElement: (tag: string) => new Piece(tag) }, { search: '' })
       const stills = (): Piece[] => {
         const out: Piece[] = []
         const walk = (p: Piece): void => {

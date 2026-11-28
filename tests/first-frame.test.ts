@@ -58,6 +58,8 @@ class El {
     return c
   }
   insertBefore(c: El, before: El | null): El {
+    // As a browser does: no place is found before a node that is not in this one.
+    if (before && before.parentNode !== this) throw new Error('NotFoundError: the node before which the new node is to be inserted is not a child of this node')
     c.parentNode?.removeChild(c)
     c.parentNode = this
     const at = before ? this.children.indexOf(before) : -1
@@ -66,9 +68,18 @@ class El {
     return c
   }
   removeChild(c: El): El {
+    if (c.parentNode !== this) throw new Error('NotFoundError: the node to be removed is not a child of this node')
     this.children = this.children.filter((x) => x !== c)
     c.parentNode = null
     return c
+  }
+  /** Out of what it is in; nothing where it is in nothing. */
+  remove(): void {
+    this.parentNode?.removeChild(this)
+  }
+  /** The first of a tag in it, in the order of the page. */
+  querySelector(tag: string): El | null {
+    return this.all(tag)[0] ?? null
   }
   setAttribute(k: string, v: string): void {
     this.attrs[k] = v
@@ -675,6 +686,102 @@ describe('the still of a season, for a page that lost its picture', () => {
     win.later()
     expect(softIn(box)).toHaveLength(0)
     expect(stillsIn(box)).toEqual([still])
+  })
+
+  // With no network the file of the still cannot be had, where the browser does not hold it. An img that has a size and
+  // no picture is where a browser draws its own mark of a broken picture, and a line around it: in the corner of the page
+  // and along its edges, over the ground the words stand on. A picture whose file fails leaves the page.
+  it('a still whose file cannot be had leaves the page, each copy as its own file fails, and takes nothing else with it', () => {
+    for (const f of judged) {
+      const { box, win } = open(f.width, f.height, `?season=${config.seasons[0]}`)
+      win.firstStill!.end()
+      win.stillOf!('fall')
+      // The glass far to one side: the still does not reach across the screen, and copies of it are laid under it.
+      win.firstStill!.place({ cx: f.width * 0.1, cy: f.height * 0.5, r: f.height * 0.2 })
+      const asked = stillsIn(box)
+      expect(asked.length, f.id).toBeGreaterThan(1)
+      const soft = softIn(box)
+      expect(soft, f.id).toHaveLength(1)
+      asked[0]!.fire('error')
+      expect(stillsIn(box), f.id).toEqual(asked.slice(1))
+      for (const img of asked) img.fire('error')
+      expect(stillsIn(box), f.id).toEqual([])
+      expect([box.all('picture').length, box.all('source').length], f.id).toEqual([0, 0])
+      // The soft picture is no file: no failure takes it out. The page drops it as it drops it under a still that came.
+      expect(softIn(box), f.id).toEqual(soft)
+    }
+  })
+
+  it('a copy that left gives no place to lay by: the next one goes under the lowest picture that is in the page, and none over the still', () => {
+    for (const f of judged) {
+      const at = (r: number): { cx: number; cy: number; r: number } => ({ cx: f.width * 0.5, cy: f.height * 0.5, r: f.height * r })
+      const count = (r: number): number => {
+        const { box, win } = open(f.width, f.height)
+        win.firstStill!.place(at(r))
+        return stillsIn(box).length
+      }
+      // A glass that asks for one copy, and a smaller one that asks for more: found on a whole page.
+      const radii: number[] = []
+      for (let r = 1; r > 0.15; r *= 0.995) radii.push(r)
+      const counts = radii.map(count)
+      const few = radii[counts.indexOf(2)]
+      const many = radii[counts.findIndex((n) => n > 3)]
+      expect([few, many].map((r) => typeof r), f.id).toEqual(['number', 'number'])
+
+      const { box, win } = open(f.width, f.height)
+      win.firstStill!.place(at(few!))
+      const before = stillsIn(box)
+      const still = before[before.length - 1]!
+      // The lowest copy is the first in the page, and the one the next would be laid before.
+      before[0]!.fire('error')
+      expect(stillsIn(box), f.id).toEqual(before.slice(1))
+      expect(() => win.firstStill!.place(at(many!)), f.id).not.toThrow()
+      const after = stillsIn(box)
+      expect(after.length, f.id).toBe(count(many!) - 1)
+      // What stayed keeps its order, the still last and so over all, above every copy that came.
+      expect(after[after.length - 1], f.id).toBe(still)
+      expect(after.slice(-(before.length - 1)), f.id).toEqual(before.slice(1))
+    }
+  })
+
+  it('a page whose still has left is laid on as before: more copies and fewer of a picture that is not there, another screen, and nothing is thrown', () => {
+    for (const f of judged) {
+      const side = { cx: f.width * 0.1, cy: f.height * 0.5, r: f.height * 0.2 }
+      const middle = { cx: f.width * 0.5, cy: f.height * 0.5, r: f.height * 3 }
+      // On a whole page these two places of the glass ask for copies of the still, and for none.
+      const whole = open(f.width, f.height)
+      whole.win.firstStill!.place(middle)
+      const none = stillsIn(whole.box).length
+      whole.win.firstStill!.place(side)
+      const some = stillsIn(whole.box).length
+      expect(none, f.id).toBe(1)
+      expect(some, f.id).toBeGreaterThan(1)
+
+      const { box, win } = open(f.width, f.height)
+      win.firstStill!.end()
+      win.stillOf!('winter')
+      const fail = (): void => stillsIn(box).forEach((img) => img.fire('error'))
+      const steps: [string, () => void][] = [
+        ['copies are put under a still that left', () => win.firstStill!.place(side)],
+        ['copies are taken from under it', () => win.firstStill!.place(middle)],
+        ['copies are put under it again', () => win.firstStill!.place(side)],
+        ['the screen turns', () => win.resize(f.height, f.width)],
+        ['the screen turns back', () => win.resize(f.width, f.height)],
+      ]
+      fail()
+      for (const [what, step] of steps) {
+        expect(step, `${f.id}: ${what}`).not.toThrow()
+        // Copies that were asked for and whose file has not failed yet are taken away and added to as any are.
+        if (what === 'copies are put under it again') {
+          expect(() => win.firstStill!.place(middle), `${f.id}: copies whose file has not failed yet are taken from under it`).not.toThrow()
+          expect(() => win.firstStill!.place(side), f.id).not.toThrow()
+        }
+        fail()
+        expect(stillsIn(box), `${f.id}: ${what}`).toEqual([])
+      }
+      win.firstStill!.end()
+      expect([box.children.length, win.firstStill], f.id).toEqual([0, undefined])
+    }
   })
 
   it('keeps the season it has when it is asked for one the page does not know', () => {
