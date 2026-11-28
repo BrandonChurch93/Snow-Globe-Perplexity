@@ -1,6 +1,6 @@
 import { config } from '../config'
 import type { Moment } from '../core/stage'
-import { loopBeat, loopGlobe, loopSeconds, loopSinceLanding, wrapLoop } from './loop'
+import { cardSeason, loopBeat, loopGlobe, loopSeconds, loopSinceLanding, wrapLoop } from './loop'
 import { eventAt, globePoseAt, lastLandingBefore, seasonAt, type Timeline } from './timeline'
 
 // The same edge `seasonAt` reads the end of the swap window with: `left` begins on the frame where the season that comes stands alone.
@@ -14,4 +14,9 @@ export function timelineMoment(tl: Timeline, t: number, mix: number, seed: numbe
 
 export function loopMoment(season: string, t: number, seed: number): Moment {
   return { season, from: season, to: season, change: 0, sinceLanding: loopSinceLanding(t), globe: loopGlobe(t), mix: 1, seed, time: wrapLoop(t), beat: loopBeat(t), period: loopSeconds, left: null }
+}
+
+/** A moment of the card loop itself: the card's season from end to end. */
+export function cardMoment(t: number, seed: number): Moment {
+  return loopMoment(cardSeason(), t, seed)
 }

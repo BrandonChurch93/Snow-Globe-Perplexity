@@ -1,6 +1,7 @@
 import { config } from '../../config'
 import { hash2, unit } from '../../core/rng'
-import type { SdfGrid } from '../../core/stage'
+import type { ParticleSource, SdfGrid } from '../../core/stage'
+import { cardSeason, type LoopParticles } from '../../film/loop'
 import { barSeconds, beatSeconds, eventAt, globePoseAt, stateSeconds, stillTimeline, type Timeline } from '../../film/timeline'
 import { Liquid, LIQUID_LENGTH, LIQUID_R, LIQUID_SLOSH, LIQUID_TURBULENCE, LIQUID_TURN, TURBULENCE_MAX } from '../../globe/liquid'
 import { makeShake } from '../../shake/table'
@@ -110,7 +111,7 @@ export class LoopPaths {
   private ph = 0
   private st = 0
 
-  static fromRest(season: string = config.defaultSeason, engine: EngineOptions = {}, options: LoopOptions = {}): LoopPaths {
+  static fromRest(season: string = cardSeason(), engine: EngineOptions = {}, options: LoopOptions = {}): LoopPaths {
     const sim = new ParticleEngine({ ...engine, season })
     sim.reset(season)
     sim.advanceTo(Math.round(stateSeconds('rest') * HZ), stillTimeline(season))
@@ -588,5 +589,54 @@ export class LoopPaths {
       this.liquid[c] = a + (tr[(j + 1) * LIQUID_LENGTH + c]! - a) * m
     }
     this.drifted = true
+  }
+}
+
+export interface LazyLoopOptions {
+  /** The season the paths are first made for. The card's, unless the page opens the loop on another. */
+  first?: string
+  /** A view the page draws in place of the paths themselves (the live page pads them to the pool's size). */
+  view?: (paths: () => ParticleSource) => ParticleSource & { touch(): void }
+  /** Something a season needs before its paths can be made, as when the stage has still to prepare its collider. */
+  ready?: (season: string) => Promise<unknown> | undefined
+}
+
+/**
+ * The loop's paths, made when they are first asked for and made again when the loop is told to play another season. A season
+ * that has to wait (`ready`) takes over when its wait is done, and until then the paths at hand play on. The last season
+ * asked for wins.
+ */
+export function lazyLoop(make: (season: string) => LoopPaths, options: LazyLoopOptions = {}): LoopParticles {
+  let season = options.first ?? cardSeason()
+  let asked = season
+  let made: { season: string; paths: LoopPaths } | null = null
+  const get = (): LoopPaths => {
+    if (made?.season !== season) made = { season, paths: make(season) }
+    return made.paths
+  }
+  const view = options.view?.(get) ?? null
+  return {
+    get source() {
+      return view ?? get()
+    },
+    setTime(seconds: number): void {
+      get().setTime(seconds)
+      view?.touch()
+    },
+    setSeason(next: string): void {
+      asked = next
+      if (next === season) return
+      const wait = options.ready?.(next)
+      if (!wait) {
+        season = next
+        return
+      }
+      void wait.then(
+        () => {
+          if (asked === next) season = next
+        },
+        () => undefined,
+      )
+    },
   }
 }

@@ -533,10 +533,12 @@ export function addChecks(checks, { cfg, phase, args, dir, run, tail, probe, gri
       const format = cfg.deliver.cardLoop.format
       const tier = 'draft'
       let n
+      let season
       const file = (i) => path.join(dir, `g14-loop-${i}.png`)
       try {
         const page = await session.page({ format })
-        n = await page.evaluate(() => window.showcase.loop().frameCount)
+        // The page says which season its loop draws (src/film/loop.ts, cardSeason): the tool reads no key of its own.
+        ;({ frameCount: n, season } = await page.evaluate(() => window.showcase.loop()))
         for (const i of [0, n]) {
           const info = await page.evaluate(
             async ([index, t]) => {
@@ -551,7 +553,7 @@ export function addChecks(checks, { cfg, phase, args, dir, run, tail, probe, gri
         await session.close()
       }
       const d = await compareFiles(file(0), file(n))
-      return { pass: d.identical, detail: d.identical ? `renderLoopFrame(${n}), one past the last, is pixel-identical to frame 0 (${format}, ${tier})` : `renderLoopFrame(${n}) differs from frame 0 in ${d.differing} pixels, the largest difference ${d.maxDiff} of 255 (${format}, ${tier})` }
+      return { pass: d.identical, detail: d.identical ? `renderLoopFrame(${n}), one past the last, is pixel-identical to frame 0 (the card loop in ${season}, ${format}, ${tier})` : `renderLoopFrame(${n}) differs from frame 0 in ${d.differing} pixels, the largest difference ${d.maxDiff} of 255 (the card loop in ${season}, ${format}, ${tier})` }
     },
   }
 

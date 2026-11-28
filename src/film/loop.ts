@@ -8,6 +8,18 @@ import { barSeconds, beatSeconds } from './timeline'
 export interface LoopParticles {
   readonly source: ParticleSource
   setTime(seconds: number): void
+  /** Paths that can be made for another season are told the season the loop plays. The capture page's are the card's and take no season. */
+  setSeason?(season: string): void
+}
+
+/**
+ * The card's season: the one the pick chose (`deliver.cardLoop.season`), or the default season while the key still says
+ * "auto" (kit/01-FILM.md, "The card"). This is the one reading of the key. Everything that draws, plans, records or checks the
+ * card loop asks here, and `src/configCheck.ts` checks only that the key is spelled as a season or as "auto".
+ */
+export function cardSeason(c: { defaultSeason: string; deliver: { cardLoop: { season: string } } } = config): string {
+  const named = c.deliver.cardLoop.season
+  return named === 'auto' ? c.defaultSeason : named
 }
 
 export const loopSeconds = config.deliver.cardLoop.seconds

@@ -8,11 +8,11 @@ import { meshLevelOf, setMeshLevel } from './core/models'
 import { readParams } from './core/params'
 import { isLevel, levelById, topLevel } from './core/quality'
 import type { SdfGrid, Stage } from './core/stage'
-import { SourceSwitch, type LoopParticles } from './film/loop'
+import { SourceSwitch } from './film/loop'
 import { httpStore, SimDriver } from './particles/driver'
 import { ParticleEngine } from './particles/engine/engine'
 import { Padded } from './particles/engine/live'
-import { LoopPaths } from './particles/engine/loop'
+import { lazyLoop, LoopPaths } from './particles/engine/loop'
 import { LiveRunner, spawnEngineWorker } from './particles/engine/remote'
 import type { Emitter } from './particles/engine/sdf'
 import { createStage, MADE_ORDER } from './scene/createStage'
@@ -72,21 +72,6 @@ function levelled(stage: Stage): Stage {
 const colliderOf = (stage: Stage) => (season: string): SdfGrid => stage.collider(season)
 const emittersOf = (stage: Stage): Record<string, Emitter[]> => Object.assign({}, ...config.seasons.map((s) => stage.emitters(s)))
 
-function lazyLoop(make: () => LoopPaths, pad: boolean): LoopParticles {
-  let paths: LoopPaths | null = null
-  const get = (): LoopPaths => (paths ??= make())
-  const view = pad ? new Padded(get) : null
-  return {
-    get source() {
-      return view ?? get()
-    },
-    setTime(seconds: number): void {
-      get().setTime(seconds)
-      view?.touch()
-    },
-  }
-}
-
 if (capture) {
   // The page keeps the canvas out of sight until the app has drawn its first picture (index.html). A capture page has no such
   // moment: its pictures are read as they are made, and a stage shot must find the canvas there.
@@ -100,7 +85,8 @@ if (capture) {
   const emitters = emittersOf(stage)
   sim.setCollider(collider, emitters)
   sim.reset()
-  const loop = lazyLoop(() => LoopPaths.fromRest(config.defaultSeason, { fraction, collider, emitters }), false)
+  // The card loop's paths: the card's season at rest (src/film/loop.ts, cardSeason), made when a loop frame is first asked for.
+  const loop = lazyLoop((season) => LoopPaths.fromRest(season, { fraction, collider, emitters }))
   document.body.style.overflow = 'auto'
   const store = params.simcache ? httpStore(new URL('__simcache', document.baseURI).href.replace(/\/$/, '')) : null
   const driver = new SimDriver(sim, store, __ENGINE_HASH__)
@@ -133,11 +119,16 @@ if (capture) {
       sim.setFraction(q.particleFraction)
     }
   }
-  const loop = lazyLoop(() => {
-    const rest = new ParticleEngine({ season: config.defaultSeason, fraction: sim.active / sim.source.count, collider, emitters })
-    rest.reset()
-    return new LoopPaths(rest)
-  }, true)
+  // The loop's paths are made for the season the loop plays: the one the page opens on, and after that the one its player is
+  // given, once the stage has prepared that season's collider.
+  const loop = lazyLoop(
+    (season) => {
+      const rest = new ParticleEngine({ season, fraction: sim.active / sim.source.count, collider, emitters })
+      rest.reset()
+      return new LoopPaths(rest)
+    },
+    { first: params.season, view: (paths) => new Padded(paths), ready: (season) => ready.then(() => stage.prepare?.(season)) },
+  )
   if (params.diag) window.liveSim = sim
   startApp({ gfx, stage, sim, particles, loop, assets, params, ready })
 }

@@ -470,7 +470,7 @@
     "cardLoop": {
       "seconds": 8,
       "fps": 30,
-      "season": "auto",
+      "season": "spring",
       "camera": "hero",
       "format": "hd",
       "shakeStartSeconds": 0.8,

@@ -19,8 +19,8 @@ import { openingPlan } from '../film/opening'
 import { renderOpening } from '../film/openingPack'
 import { cutList, filmCut, type Cut } from '../film/cut'
 import { cameraKeys, cameraNumbers, filmPose, loopCamera, loopPose, MOVES, shotNotes, type ShotNote } from '../film/moves'
-import { loopGlobe, type LoopParticles, type SourceSwitch } from '../film/loop'
-import { loopMoment, timelineMoment } from '../film/moments'
+import { cardSeason, loopGlobe, type LoopParticles, type SourceSwitch } from '../film/loop'
+import { cardMoment, timelineMoment } from '../film/moments'
 import { flaggedStandIns } from '../core/standins'
 import { VIEWS } from '../diagnostics/views'
 import { levelById, stageQuality, topLevel } from '../core/quality'
@@ -65,7 +65,7 @@ export interface Showcase {
   renderFilmFrame(frameIndex: number, tier: string): Promise<void>
   opening(): { frameCount: number }
   renderOpeningFrame(frameIndex: number): Promise<void>
-  loop(): { frameCount: number }
+  loop(): { frameCount: number; season: string }
   renderLoopFrame(frameIndex: number, tier: string): Promise<void>
   dev: Dev
 }
@@ -83,7 +83,7 @@ export interface Dev {
   testShake(): { frameCount: number; first: number; liftEnd: number; strokesEnd: number; landing: number; swap: { first: number; last: number } }
   testShakeState(frameIndex: number): FilmState
   loopState(frameIndex: number): FilmState
-  loopPlan(): { frameCount: number; shake: { first: number; liftEnd: number; strokesEnd: number; landing: number } }
+  loopPlan(): { season: string; frameCount: number; shake: { first: number; liftEnd: number; strokesEnd: number; landing: number } }
   openingPlan(): { frameCount: number; typing: { first: number; last: number }; reasoning: { first: number; open: number; choose: number; last: number }; send: number; build: { first: number; last: number }; steps: number[]; keyTaps: number[] }
   sanity(): Sanity
   watchSamples(on: boolean, at?: { x: number; y: number }): void
@@ -218,8 +218,9 @@ export function createShowcase(deps: Deps, ready: Promise<void>): Showcase {
   const around: At = async (t, seed) => {
     loop.setTime(t)
     particles.use(loop.source)
-    lastSeason = config.defaultSeason
-    return loopMoment(config.defaultSeason, t, seed)
+    const moment = cardMoment(t, seed)
+    lastSeason = moment.season
+    return moment
   }
 
   const count = (done: number) => {
@@ -435,7 +436,7 @@ export function createShowcase(deps: Deps, ready: Promise<void>): Showcase {
       opening.hidden = false
     },
     loop() {
-      return { frameCount: loopFrames() }
+      return { frameCount: loopFrames(), season: cardSeason() }
     },
     async renderLoopFrame(i, t) {
       await ready
@@ -487,7 +488,7 @@ export function createShowcase(deps: Deps, ready: Promise<void>): Showcase {
         const g = loopGlobe(t)
         const change: Record<string, number> = {}
         for (const part of SEASONAL_PARTS) change[part] = partChange(part, 0)
-        return { camera: cameraNumbers(loopPose(t)), shot: 'loop', season: config.defaultSeason, globe: { heightMm: g.y, tiltDeg: [g.tiltX * DEG, g.tiltZ * DEG] }, change, cover: null }
+        return { camera: cameraNumbers(loopPose(t)), shot: 'loop', season: cardSeason(), globe: { heightMm: g.y, tiltDeg: [g.tiltX * DEG, g.tiltZ * DEG] }, change, cover: null }
       },
       loopPlan: () => loopPlan(),
       openingPlan: () => openingPlan(),

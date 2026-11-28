@@ -1,4 +1,5 @@
 import { config, pictures } from '../config'
+import { cardSeason } from './loop'
 import { barSeconds, beatSeconds, type Grid } from './timeline'
 import type { OpeningPlan } from './opening'
 
@@ -19,6 +20,8 @@ export interface JudgedEntry {
 }
 
 export interface LoopPlan {
+  /** The season the card loop shows (src/film/loop.ts, cardSeason). */
+  season: string
   frameCount: number
   shake: { first: number; liftEnd: number; strokesEnd: number; landing: number }
 }
@@ -28,6 +31,7 @@ export function loopPlan(fps: number = config.film.fps): LoopPlan {
   const first = Math.round(c.shakeStartSeconds * fps)
   const beat = beatSeconds * fps
   return {
+    season: cardSeason(),
     frameCount: Math.round(c.seconds * fps),
     shake: {
       first,
