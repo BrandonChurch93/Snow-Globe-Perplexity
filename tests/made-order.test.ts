@@ -249,6 +249,38 @@ describe('the sets of a page that paints', () => {
     }
   })
 
+  it('a stage that was stopped makes nothing of files that come late, on the page that paints and on the page that captures', async () => {
+    for (const order of [null, MADE_ORDER]) {
+      const page = pageOf(order)
+      void page.ask(['summer', 'winter'])
+      await turns()
+      expect(page.asked).toEqual(['summer', 'winter'])
+      await page.comes('summer')
+      // The page that captures makes in its one order, and waits for the season before this one.
+      expect(page.made).toEqual(order ? [] : ['summer'])
+      page.stage.stop?.()
+      await page.comes('winter')
+      await turns()
+      expect(page.made).toEqual(order ? [] : ['summer'])
+    }
+  })
+
+  it('a stage that was stopped reads no late file into a set and begins nothing that is asked of it afterwards', async () => {
+    const late = pageOf(null)
+    void late.ask(['summer'])
+    late.stage.stop?.()
+    await turns()
+    expect(late.asked).toEqual([])
+    expect(late.made).toEqual([])
+
+    const after = pageOf(null)
+    after.stage.stop?.()
+    let ended = false
+    void after.ask(['fall']).then(() => (ended = true))
+    await turns()
+    expect([after.asked, after.made, ended]).toEqual([[], [], false])
+  })
+
   it('asks for no season the page did not ask for, and waits for none', async () => {
     const page = pageOf(null)
     const first = page.ask(['summer'])
