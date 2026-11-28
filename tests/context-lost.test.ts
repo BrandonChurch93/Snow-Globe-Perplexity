@@ -1,7 +1,11 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
 import { ContextWatch, MEMORY, SOON_MS, WAIT_MS, drewBefore, type LossPage } from '../src/app/lost'
+import { LiveSession, type LiveSim } from '../src/app/session'
+import { config } from '../src/config'
 import { copy } from '../src/copy'
+import { barSeconds } from '../src/film/timeline'
+import { partChange, seasonDrawn } from '../src/shake/change'
 import { showCannot } from '../src/ui/cannot'
 
 /**
@@ -391,8 +395,11 @@ describe('the season marks of a page that stands on its still', () => {
     const app = readFileSync('src/app/app.ts', 'utf8')
     const face = readFileSync('src/ui/index.ts', 'utf8')
     const stand = app.slice(app.indexOf('    stand(): string {\n'), app.indexOf('    cannot(): void {\n'))
-    // One value for the still, for the address (it is what the watch is handed back) and for the mark, told once the still is laid.
-    const steps = ["const season = playing === 'live' ? (session.target ?? session.season) : shown\n", 'laid = season\n', 'window.stillOf?.(season)\n', 'tell()\n', 'return season\n']
+    // One value for the still, for the address (it is what the watch is handed back) and for the mark, told once the still is laid:
+    // the season of the frame last drawn, kept by the frame itself right after it has painted.
+    expect(app).toContain('    painter.paint(pose, moment)\n    shown = seasonDrawn(moment)\n')
+    expect(app.match(/\bshown = /g)).toHaveLength(2)
+    const steps = ['const season = shown\n', 'laid = season\n', 'window.stillOf?.(season)\n', 'tell()\n', 'return season\n']
     const at = steps.map((step) => stand.indexOf(step))
     expect(at.every((a, i) => a >= 0 && (i === 0 || a > at[i - 1]!))).toBe(true)
     expect(app.match(/\blaid = /g)).toHaveLength(1)
@@ -402,5 +409,61 @@ describe('the season marks of a page that stands on its still', () => {
     expect(face).toContain("      b.setAttribute('aria-pressed', String(id === state.season))\n")
     expect(face).toContain("      b.toggleAttribute('data-target', state.busy && id === state.target && id !== state.season)\n")
     expect(face).toContain('    const held = state.busy || latched\n')
+  })
+})
+
+/**
+ * Which season the still is of (src/shake/change.ts, `seasonDrawn`): the season of the frame last drawn, the picture the
+ * visitor had, not the season a shake was asked to go to. On the built page `npm run lostcontext` reads it from the
+ * pictures: in its case "shake" the loss comes while a shake is held, in "change" after the swap window of a change.
+ */
+describe('the season of the still that a loss lays', () => {
+  const HZ = config.sim.stepHz
+  const [first, second] = config.seasons as unknown as [string, string]
+  const sim = (): LiveSim => ({ step: 0, advanceTo(step: number) { this.step = Math.max(this.step, step) }, reset() { this.step = 0 } }) as LiveSim & { step: number }
+  const frames = (s: LiveSession, seconds: number, each: () => void): void => {
+    for (let i = 0; i < Math.round(seconds * 60); i++) {
+      s.tick(1 / 60)
+      each()
+    }
+  }
+
+  it('a shake that is asked for and held has changed nothing: every frame of it is of the season it began in', () => {
+    const s = new LiveSession(sim(), first, () => false)
+    expect(s.shake()).toBe(second)
+    const seen = new Set<string>()
+    let held = 0
+    frames(s, 3, () => {
+      seen.add(seasonDrawn(s.moment(1, 1)))
+      if (s.shaking?.holdBeats) held++
+    })
+    expect(held).toBeGreaterThan(30)
+    expect(s.target).toBe(second)
+    expect([...seen]).toEqual([first])
+  })
+
+  it('a shake that changes the season: the season it leaves until the middle of the swap window, the one that comes from there to the landing and after', () => {
+    const s = new LiveSession(sim(), first)
+    s.shake()
+    const w = config.shake.swapWindow
+    const beat = 60 / config.film.defaultBpm
+    const drawn: { at: number; season: string; named: string }[] = []
+    frames(s, barSeconds + 0.5, () => drawn.push({ at: s.clock / beat, season: seasonDrawn(s.moment(1, 1)), named: s.season }))
+    const middle = (w.fromBeat + w.toBeat) / 2
+    for (const d of drawn) expect(d.season, String(d.at)).toBe(d.at < middle ? first : second)
+    // The season the session names changes at the landing only: between the middle of the window and the landing the
+    // picture is ahead of that name, and the still goes by the picture.
+    const ahead = drawn.filter((d) => d.season !== d.named)
+    expect(ahead.length).toBeGreaterThan(40)
+    expect(ahead.every((d) => d.season === second && d.named === first && d.at >= middle - 1 / HZ)).toBe(true)
+  })
+
+  it('in the middle of a change: the season whose miniature has the greater share of the frame', () => {
+    const at = (change: number): string => seasonDrawn({ season: 'winter', from: 'winter', to: 'spring', change })
+    for (let c = 0.01; c < 1; c += 0.01) expect(at(c), String(c)).toBe(partChange('miniature', c) < 0.5 ? 'winter' : 'spring')
+    expect([at(0.25), at(0.499), at(0.501), at(0.75)]).toEqual(['winter', 'winter', 'spring', 'spring'])
+    // Outside a change the frame's own season, whatever the two ends say.
+    expect([at(0), at(1), at(-1)]).toEqual(['winter', 'winter', 'winter'])
+    expect(seasonDrawn({ season: 'fall', from: 'fall', to: 'fall', change: 0.5 })).toBe('fall')
   })
 })

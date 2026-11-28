@@ -10,6 +10,7 @@ import type { LoopParticles, SourceSwitch } from '../film/loop'
 import { drawOpening, loadOpening, openingLoaded } from '../film/openingPack'
 import { barSeconds } from '../film/timeline'
 import type { Pose } from '../scene/cameras'
+import { seasonDrawn } from '../shake/change'
 import { FRAME, controlsPx, framingOfRig, livePose, liveRig, roomUnder } from './framing'
 import { Drag, Look, MotionShake, stirAxis, type Stir } from './gestures'
 import type { ContextWatch } from './lost'
@@ -494,7 +495,7 @@ export function startApp(d: AppDeps): AppBridge {
       pose = livePose(painter.width / Math.max(1, painter.height), look.yaw, look.pitch, under(dt), moment)
     }
     painter.paint(pose, moment)
-    shown = moment.change > 0 && moment.change < 1 ? moment.to : moment.season
+    shown = seasonDrawn(moment)
     drawn++
     if (drawn === 2) {
       ready = true
@@ -573,13 +574,15 @@ export function startApp(d: AppDeps): AppBridge {
   void Promise.all([d.ready, (FILMS.includes(playing) ? loader.all : loader.first).catch(() => undefined), interfaceLoaded, playing === 'film-a' ? loadOpening() : null]).then(() => (next = requestAnimationFrame(frame)))
 
   // The browser took the context away (src/app/lost.ts). All that asks the card stands, the sound with it: it does not play on
-  // over a still. The still of the season on show is laid as the first picture was, and the canvas goes from over it in the
-  // same step, so that no frame shows what a browser leaves in a canvas it has emptied. In the middle of a change it is the
-  // still of the season the change goes into: the visitor asked for that one, and the load that follows brings the season
-  // of the still. The first still is that picture already where it has not gone yet. The controls stay, and do nothing.
+  // over a still. The still of the season last drawn is laid as the first picture was, and the canvas goes from over it in
+  // the same step, so that no frame shows what a browser leaves in a canvas it has emptied. It is the picture the visitor
+  // had: a shake that was asked for and had not changed the season yet leaves the still of the season it began in, and in
+  // the middle of a change it is the season whose miniature the frame drew (src/shake/change.ts, `seasonDrawn`). The load
+  // that follows brings the season of the still. The first still is that picture already where it has not gone yet. The
+  // controls stay, and do nothing.
   d.context?.answerWith({
     stand(): string {
-      const season = playing === 'live' ? (session.target ?? session.season) : shown
+      const season = shown
       gone = true
       laid = season
       cancelAnimationFrame(next)
