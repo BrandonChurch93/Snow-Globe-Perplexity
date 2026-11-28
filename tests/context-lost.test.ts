@@ -413,6 +413,31 @@ describe('the season marks of a page that stands on its still', () => {
 })
 
 /**
+ * The lit mark is the still's season from the first frame after the loss: the marks' glide (src/ui/ui.module.css) is
+ * stopped for the one paint of the loss, and for no other. Read here as written; on the built page the case "change" of
+ * `npm run lostcontext` reads what the first frame after the loss paints of each mark, where the lit season changes.
+ */
+describe('the season marks in the first frame after a loss', () => {
+  const face = readFileSync('src/ui/index.ts', 'utf8')
+  const css = readFileSync('src/ui/ui.module.css', 'utf8')
+
+  it('the glide is stopped for the paint of the loss alone: set, painted, taken by the browser, and let go in one step', () => {
+    expect(face.match(/dataset\.snap/g)).toHaveLength(2)
+    expect(face).toContain("    if (next.lost && !prev.lost) {\n      ui.dataset.snap = ''\n      paint()\n      void bar.offsetWidth\n      delete ui.dataset.snap\n    } else paint()\n  }\n")
+  })
+
+  it('the rule stops every glide of a mark, of what is in it and of its two lights, and the usual rules keep theirs', () => {
+    expect(css).toContain(".ui[data-snap] .mark,\n.ui[data-snap] .mark *,\n.ui[data-snap] .mark::before,\n.ui[data-snap] .mark::after {\n  transition: none !important;\n}\n")
+    expect(css.match(/data-snap/g)).toHaveLength(4)
+    // The glides it stops, as they stand for every other change: the glyph's colour, its glow, the dot and the light under it.
+    expect(css).toContain('.mark {\n  color: rgb(var(--ink) / 0.62);\n  transition: color 0.4s ease;\n}\n')
+    expect(css).toContain('  transition:\n    opacity 0.5s ease,\n    transform 0.5s cubic-bezier(0.2, 0.7, 0.2, 1);\n  pointer-events: none;\n}\n')
+    expect(css).toContain('  opacity: 0;\n  transition: opacity 0.6s ease;\n}\n')
+    expect(css).toContain('  transition: filter 0.5s ease, transform 0.16s cubic-bezier(0.2, 0.7, 0.2, 1);\n')
+  })
+})
+
+/**
  * "The controls stay, and do nothing." Every way into the app (src/app/app.ts) ends at the loss before it has done
  * anything, and the interface (src/ui/index.ts) is told that the picture is gone. Both are read here as they are written;
  * on the built page `npm run lostcontext` presses, in its cases "menu" and "reduced", the menu key, the page, a season

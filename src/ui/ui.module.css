@@ -251,6 +251,15 @@
   cursor: default;
 }
 
+/* A lost context cuts the picture to a still in one frame, and the season marks with it: the script sets this for the one
+   paint of the loss (src/ui/index.ts). Every other change of season keeps the glide of the rules above. */
+.ui[data-snap] .mark,
+.ui[data-snap] .mark *,
+.ui[data-snap] .mark::before,
+.ui[data-snap] .mark::after {
+  transition: none !important;
+}
+
 .mark:active:not([aria-disabled='true']),
 .mark[data-press],
 .sound:active:not([aria-disabled='true']),

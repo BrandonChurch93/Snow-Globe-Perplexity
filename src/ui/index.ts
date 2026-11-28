@@ -328,7 +328,15 @@ export function mountInterface(root: HTMLElement, bridge: AppBridge): InterfaceH
     if (calm && next.season !== prev.season) dissolve()
     else if (calm && !fade) watch()
     else if (!calm) unwatch()
-    paint()
+    // A lost context cuts the picture to its still in one frame, and the season marks with it: the lit one is the still's
+    // season in that frame. The rule that stops their glide is on for this one paint, until the browser has taken the new
+    // styles, and off again: the usual change of season keeps its glide.
+    if (next.lost && !prev.lost) {
+      ui.dataset.snap = ''
+      paint()
+      void bar.offsetWidth
+      delete ui.dataset.snap
+    } else paint()
   }
 
   const onInput = (): void => {
