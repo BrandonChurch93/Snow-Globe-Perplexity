@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 286 · 2026-11-28 20:45 UTC
+Status 287 · 2026-11-28 21:03 UTC
 
-- `out/stills/status/status-286-1.jpg`: Preview 14 in eight frames: the level control pressed open at 0.90 s, High chosen at 1.67 s, the first key at 1.97 s, mid typing, the whole prompt, Send, the build screen, the globe's first frame.
-- `out/stills/status/status-286-2.jpg`: Preview 14's sound as a picture: two ticks on the level change, the typing at its unchanged level, the new Send, silence on the build screen, the riser and the music's first second. A measuring aid.
-- `out/stills/status/status-286-3.jpg`: Still: spring landed hero, hd, draft
-- `out/stills/status/status-286-4.jpg`: Still: spring rest hero, hd, draft
+- `out/stills/status/status-287-1.jpg`: The lost drawing's mend in a held shake at 1920 wide. The earlier head above puts spring's still over a last frame of winter. The new head below stays on winter. Not on main.
+- `out/stills/status/status-287-2.jpg`: The lost drawing's mend in six more cases at 1920 wide, each before the loss, right after it and loaded again: a change under way, an address with a fragment, no network, the loop, the menu and reduced motion. Not on main.
+- `out/stills/status/status-287-3.jpg`: Still: winter landed hero, hd, draft
+- `out/stills/status/status-287-4.jpg`: Still: winter rest hero, hd, draft
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-11-28 20:45 UTC
-clock: phase 6, tick of 21.2 minutes
-phase 6: 65.93 h used of its 12.00 h box
-allowance (after the review): 65.93 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 65.93 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-11-28 21:03 UTC
+clock: phase 6, tick of 18.7 minutes
+phase 6: 66.24 h used of its 12.00 h box
+allowance (after the review): 66.24 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 66.24 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
