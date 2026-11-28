@@ -26,6 +26,8 @@ interface Opts {
   sealed?: boolean
   /** A memory that can be read and not written. */
   full?: boolean
+  /** A browser that does not make the load: the call throws. */
+  held?: boolean
   season?: string
   /** The app is not there yet when the context goes. */
   late?: boolean
@@ -78,7 +80,17 @@ function page(o: Opts = {}) {
   }
   const href = o.address ?? 'https://globe.test/?quality=low&season=winter'
   const win: LossPage = {
-    location: { href, replace: (to: string | URL): void => void loads.push(String(to)) },
+    location: {
+      href,
+      replace: (to: string | URL): void => {
+        if (o.held) throw new Error('no load')
+        loads.push(String(to))
+      },
+      reload: (): void => {
+        if (o.held) throw new Error('no load')
+        reloads.push(href)
+      },
+    },
     sessionStorage: store,
     document: doc as unknown as LossPage['document'],
     setTimeout: (over: () => void, ms: number): number => waits.push({ over, ms }),
@@ -253,6 +265,52 @@ describe('a page whose WebGL context is taken away', () => {
       q.giveBack()
       expect([q.loads, q.reloads], String(ahead)).toEqual([[], []])
       expect(q.told, String(ahead)).toEqual({ stood: 1, cannot: 1 })
+    }
+  })
+
+  it('an address that names the season of the still already is loaded again as it is, with or without a fragment: going to it would load nothing', () => {
+    for (const address of ['https://globe.test/?quality=low&season=spring', 'https://globe.test/?quality=low&season=spring#review', 'https://globe.test/?season=spring#', 'https://globe.test/show/?season=spring&mode=loop#a?b=c']) {
+      const p = page({ address })
+      p.lose()
+      p.giveBack()
+      expect([p.loads, p.reloads], address).toEqual([[], [address]])
+      expect(p.memory[MEMORY], address).toBe(String(p.clock.now))
+      expect(p.told, address).toEqual({ stood: 1, cannot: 0 })
+      p.waits[0]!.over()
+      p.giveBack()
+      expect(p.reloads, address).toHaveLength(1)
+    }
+  })
+
+  it('an address of another season, or of none, is replaced by the address of the still\'s season, which keeps all else of it and its fragment', () => {
+    const cases: [string, string][] = [
+      ['https://globe.test/?quality=low&season=winter', 'https://globe.test/?quality=low&season=spring'],
+      ['https://globe.test/?quality=low&season=winter#review', 'https://globe.test/?quality=low&season=spring#review'],
+      ['https://globe.test/#review', 'https://globe.test/?season=spring#review'],
+      ['https://globe.test/?mode=loop', 'https://globe.test/?mode=loop&season=spring'],
+      ['https://globe.test/?season=monsoon&quality=medium', 'https://globe.test/?season=spring&quality=medium'],
+    ]
+    for (const [address, to] of cases) {
+      const p = page({ address })
+      p.lose()
+      p.waits[0]!.over()
+      expect([p.loads, p.reloads], address).toEqual([[to], []])
+    }
+  })
+
+  it('a load that the browser does not make leaves the page with the words, whichever way it was asked for', () => {
+    for (const address of ['https://globe.test/?season=spring#review', 'https://globe.test/?season=winter']) {
+      const p = page({ address, held: true })
+      p.lose()
+      expect(p.told, address).toEqual({ stood: 1, cannot: 0 })
+      p.giveBack()
+      expect([p.loads, p.reloads], address).toEqual([[], []])
+      expect(p.told, address).toEqual({ stood: 1, cannot: 1 })
+      // Once: nothing that follows asks again or says it again.
+      p.waits[0]!.over()
+      p.giveBack()
+      p.show('visible')
+      expect(p.told, address).toEqual({ stood: 1, cannot: 1 })
     }
   })
 

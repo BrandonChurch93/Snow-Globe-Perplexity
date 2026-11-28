@@ -6,7 +6,7 @@
  * the season on show lies where the picture was, and the page is loaded again at that season, once: when the browser
  * gives the context back, or after `WAIT_MS` without it. A page that loses its context within `SOON_MS` of such a
  * load is not loaded again: it keeps its still and says that the globe stopped drawing. So does a page that cannot
- * read when it last loaded itself.
+ * read when it last loaded itself, and one whose load cannot be made.
  */
 
 /** How long a page that is shown waits for its context before it is loaded again without one. A browser that gives a context back does so within a second or two. */
@@ -26,7 +26,7 @@ export interface LossAnswer {
 }
 
 export interface LossPage {
-  location: Pick<Location, 'href' | 'replace'>
+  location: Pick<Location, 'href' | 'replace' | 'reload'>
   sessionStorage: Pick<Storage, 'getItem' | 'setItem'>
   document: Pick<Document, 'visibilityState' | 'addEventListener'>
   setTimeout(fn: () => void, ms: number): unknown
@@ -141,18 +141,20 @@ export class ContextWatch {
   /**
    * The one load. The mark is read again right before it: the wait, or a tab that was hidden, may be long, and a load that
    * was made in between is as recent as any. A page that cannot keep the memory of its load could not tell the next loss
-   * from the first, and makes none.
+   * from the first, and makes none. An address that names the season of the still already is loaded again as it is: to go
+   * to an address one is at loads nothing where it ends with a fragment. A load that cannot be made leaves the words.
    */
   private again(): void {
     this.over = true
     if (this.soon()) return void this.answer?.cannot()
     try {
       this.page.sessionStorage.setItem(MEMORY, String(this.now()))
+      const to = new URL(this.page.location.href)
+      to.searchParams.set('season', this.season ?? '')
+      if (to.href === this.page.location.href) this.page.location.reload()
+      else this.page.location.replace(to.href)
     } catch {
-      return void this.answer?.cannot()
+      this.answer?.cannot()
     }
-    const to = new URL(this.page.location.href)
-    to.searchParams.set('season', this.season ?? '')
-    this.page.location.replace(to.href)
   }
 }
