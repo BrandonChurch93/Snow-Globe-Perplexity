@@ -391,7 +391,7 @@ describe('the words of a page that stays on its still', () => {
  * the marks are read in every case of `npm run lostcontext`, and in its case "shake" the loss comes in the middle of a change.
  */
 describe('the season marks of a page that stands on its still', () => {
-  it('the lit mark is the season of the still that is laid, in the middle of a change too, and Shake stays held as it was', () => {
+  it('the lit mark is the season of the still that is laid, in the middle of a change too, with no mark of where a change goes', () => {
     const app = readFileSync('src/app/app.ts', 'utf8')
     const face = readFileSync('src/ui/index.ts', 'utf8')
     const stand = app.slice(app.indexOf('    stand(): string {\n'), app.indexOf('    cannot(): void {\n'))
@@ -403,12 +403,116 @@ describe('the season marks of a page that stands on its still', () => {
     const at = steps.map((step) => stand.indexOf(step))
     expect(at.every((a, i) => a >= 0 && (i === 0 || a > at[i - 1]!))).toBe(true)
     expect(app.match(/\blaid = /g)).toHaveLength(1)
-    // The state the interface is told: the season of the still, with the change and its hold as they were at the loss.
-    expect(app).toContain("    season: laid ?? session.season,\n    target: session.target,\n    busy: playing === 'live' && session.busy,\n")
-    // The interface: lit by the state's season alone; the mark of where a change goes shows only while that is another season; Shake is held by the change.
+    // The state the interface is told: the season of the still, no change under way any more, and that the picture is gone.
+    expect(app).toContain("    season: laid ?? session.season,\n    target: gone ? null : session.target,\n    busy: !gone && playing === 'live' && session.busy,\n")
+    expect(app).toContain('    playing,\n    lost: gone,\n  })\n')
+    // The interface: lit by the state's season alone, and the mark of where a change goes shows only in a change.
     expect(face).toContain("      b.setAttribute('aria-pressed', String(id === state.season))\n")
     expect(face).toContain("      b.toggleAttribute('data-target', state.busy && id === state.target && id !== state.season)\n")
-    expect(face).toContain('    const held = state.busy || latched\n')
+  })
+})
+
+/**
+ * "The controls stay, and do nothing." Every way into the app (src/app/app.ts) ends at the loss before it has done
+ * anything, and the interface (src/ui/index.ts) is told that the picture is gone. Both are read here as they are written;
+ * on the built page `npm run lostcontext` presses, in its cases "menu" and "reduced", the menu key, the page, a season
+ * mark, the arrows and Enter, turns reduced motion on, and counts what the page does: nothing.
+ */
+describe('the controls of a page that stands on its still', () => {
+  const app = readFileSync('src/app/app.ts', 'utf8')
+  const face = readFileSync('src/ui/index.ts', 'utf8')
+  /** What stands first in the body that begins with this line. */
+  const begins = (text: string, head: string, first: string): void => {
+    const at = text.indexOf(head)
+    expect(at, head).toBeGreaterThanOrEqual(0)
+    expect(text.indexOf(head, at + 1), head).toBe(-1)
+    expect(text.slice(at + head.length, at + head.length + first.length), head).toBe(first)
+  }
+
+  it('every way into the app ends at the loss before it has done anything: key, press, touch, motion and its permission, sound, menu, reduced motion', () => {
+    const ways: [string, string][] = [
+      ['  const shake = (to: string | null): boolean => {\n', "    if (gone || playing !== 'live' || !ready) return false\n"],
+      ['  const stir = (s: Stir | null): void => {\n', "    if (!s || gone || playing !== 'live') return\n"],
+      ['  const onMotion = (e: DeviceMotionEvent): void => {\n', '    if (gone) return\n'],
+      ['  const askMotion = (): void => {\n', '    if (asked || gone) return\n'],
+      ['  const unlock = (): void => {\n', '    if (gone) return\n'],
+      ['    setSound(on) {\n', '      if (gone) return\n'],
+      ['    setQuality(level) {\n', '      if (gone) return\n'],
+      ['    setSeason(season) {\n', '      if (gone || !config.seasons.includes(season)) return\n'],
+      ['    setState(name) {\n', "      if (gone || playing !== 'live') return\n"],
+      ['    setDiagnostic(view) {\n', '      if (gone) return\n'],
+      ['    play(what) {\n', '      if (gone) return\n'],
+      ["  canvas.addEventListener('pointerdown', (e) => {\n", "    if (gone || playing !== 'live' || !e.isPrimary || e.button !== 0) return\n"],
+      ["  window.addEventListener('keydown', (e) => {\n", '    if (gone) return\n'],
+      ['  const gesture = (): void => {\n', '    if (gone) return\n'],
+      ['  const still = (): void => {\n', '    if (gone) return\n'],
+    ]
+    for (const [head, first] of ways) begins(app, head, first)
+    // The bridge's two presses go through `shake`, and a drag under way is let go at the loss with its pointer.
+    expect(app).toContain('    shake() {\n      if (shake(null)) engine?.tick()\n    },\n    goTo(season) {\n      if (shake(season)) engine?.tick()\n    },\n')
+    const stand = app.slice(app.indexOf('    stand(): string {\n'), app.indexOf('    cannot(): void {\n'))
+    expect(stand).toContain('      pointer = -1\n      drag.up()\n')
+    // No listener of the app is left out: every one it adds is one of these, each gated above or of the still's own placing.
+    const listened = [...app.matchAll(/\b(\w+)\.addEventListener\('(\w+)', ([^,)]+)/g)].map((m) => `${m[1]} ${m[2]} ${m[3]!.trim()}`)
+    expect(listened).toEqual([
+      'canvas transitionend done',
+      'window devicemotion onMotion',
+      'canvas pointerdown (e',
+      'canvas pointermove (e',
+      'canvas pointerup release',
+      'canvas pointercancel release',
+      'canvas lostpointercapture release',
+      'window keydown (e',
+      'window pointerdown (e',
+      'window pointerup gesture',
+      'window touchend gesture',
+      'window click gesture',
+      'window devicemotion onMotion',
+      'reduce change still',
+      'window resize placeStill',
+      'window resize placeStill',
+    ])
+    expect(app).toContain("  window.addEventListener('pointerdown', (e) => e.pointerType === 'mouse' && unlock(), { capture: true, passive: true })\n")
+    // A move of a pointer that is not held does nothing, and none is held after the loss.
+    begins(app, "  canvas.addEventListener('pointermove', (e) => {\n", '    if (e.pointerId !== pointer) return\n')
+    begins(app, '  const release = (e: PointerEvent): void => {\n', '    if (e.pointerId !== pointer) return\n')
+  })
+
+  it('the interface is told, and nothing of it moves or answers: no press, no key, no menu, no hint, no rocking glyph', () => {
+    expect(face).toContain('  const lost = (): boolean => state.lost === true\n')
+    expect(face).toContain('  const free = (): boolean => shown && !state.busy && !latched && !lost()\n')
+    // Shake and the season marks go through `free`; the sound control and the keys ask for themselves.
+    expect(face).toContain('  const pressShake = (): void => {\n    if (!free()) return\n')
+    expect(face).toContain('  const go = (id: string): boolean => {\n    if (!free() || id === state.season) return false\n')
+    expect(face).toContain('    if (shown && state.soundAvailable && !lost()) bridge.setSound(!state.soundOn)\n')
+    begins(face, '  const onKey = (e: KeyboardEvent): void => {\n', '    if (!visible || lost()) return\n')
+    // The menu opens by its key alone, and that is in `onKey`.
+    expect(face.match(/menu\.toggle\(\)/g)).toHaveLength(1)
+    expect(face.slice(face.indexOf('  const onKey = '), face.indexOf('  const pressed = new Map')).includes('menu.toggle()')).toBe(true)
+    // The controls read as disabled, the glyph is upright and at rest, and a control that is disabled shows no press.
+    expect(face).toContain("    const gone = lost()\n    const held = state.busy || latched || gone\n    if (gone) delete shake.dataset.rock\n    else if (held) shake.dataset.rock = ''\n")
+    expect(face).toContain("    shake.setAttribute('aria-disabled', String(held))\n")
+    expect(face).toContain("      b.setAttribute('aria-disabled', String(held))\n")
+    expect(face).toContain("    if (gone) sound.setAttribute('aria-disabled', 'true')\n    else sound.removeAttribute('aria-disabled')\n")
+    begins(face, '  const press = (el: HTMLElement, now: number): void => {\n', "    if (el.getAttribute('aria-disabled') === 'true') return\n")
+    // The hint: never started and never played once the picture is gone.
+    begins(face, '  const pulse = (): void => {\n', '    endPulse()\n    if (still() || lost()) return\n')
+    expect(face).toContain("    if (hintDone || !shown || lost() || document.visibilityState !== 'visible') return\n")
+    expect(face).toContain('      if (!state.busy && !latched && !lost()) pulse()\n')
+  })
+
+  it('at the loss the interface lets go of what was under way, and nothing copies the lost canvas: the kept picture and its dissolve end there', () => {
+    const stand = face.slice(face.indexOf('  const stand = (): void => {\n'), face.indexOf('  const onState = '))
+    for (const step of ['    cancelHint()\n', '    latched = false\n', '    window.clearTimeout(latchTimer)\n', '      delete el.dataset.press\n', '    pressed.clear()\n', '    menu.close()\n', '    unwatch()\n', '    unveil()\n']) expect(stand, step).toContain(step)
+    begins(face, '  const onState = (next: AppState): void => {\n', '    const prev = state\n    state = next\n    if (next.lost && !prev.lost) stand()\n')
+    // The one place that copies the canvas is `keep`, which only `watch` starts, and `watch` is asked for in one place: in a
+    // change under reduced motion, which a lost page is never in.
+    expect(face.match(/drawImage\(view, /g)).toHaveLength(1)
+    expect(face.match(/\bwatch\(\)/g)).toHaveLength(1)
+    expect(face.match(/\bdissolve\(\)/g)).toHaveLength(1)
+    expect(face).toContain("    const calm = !next.lost && next.reducedMotion && next.busy && next.playing === 'live'\n    if (calm && next.season !== prev.season) dissolve()\n    else if (calm && !fade) watch()\n    else if (!calm) unwatch()\n")
+    // The app does not tell a change of the reduced motion setting after the loss, and names no change under way.
+    begins(app, '  const still = (): void => {\n', '    if (gone) return\n    session.reduced = reduce.matches\n')
   })
 })
 

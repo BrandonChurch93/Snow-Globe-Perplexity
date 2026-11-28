@@ -162,11 +162,12 @@ export function startApp(d: AppDeps): AppBridge {
   let laid: string | null = null
   let keepStill: () => void = () => undefined
 
+  // A page whose picture is gone names the season of its still and no change under way: nothing moves on it any more.
   const state = (): AppState => ({
     ready,
     season: laid ?? session.season,
-    target: session.target,
-    busy: playing === 'live' && session.busy,
+    target: gone ? null : session.target,
+    busy: !gone && playing === 'live' && session.busy,
     quality: governor.level.id,
     auto: governor.auto,
     soundAvailable,
@@ -175,6 +176,7 @@ export function startApp(d: AppDeps): AppBridge {
     diagnostic,
     state: playing === 'live' ? session.stateName : '',
     playing,
+    lost: gone,
   })
 
   const tell = (): void => {
@@ -354,6 +356,7 @@ export function startApp(d: AppDeps): AppBridge {
   }
 
   const onMotion = (e: DeviceMotionEvent): void => {
+    if (gone) return
     const own = e.acceleration
     const all = e.accelerationIncludingGravity
     const a = own && own.x !== null ? own : all
@@ -362,7 +365,7 @@ export function startApp(d: AppDeps): AppBridge {
   }
 
   const askMotion = (): void => {
-    if (asked) return
+    if (asked || gone) return
     asked = true
     const source = (window as Window & { DeviceMotionEvent?: { requestPermission?: () => Promise<string> } }).DeviceMotionEvent
     if (!source || typeof source.requestPermission !== 'function') return
@@ -389,14 +392,15 @@ export function startApp(d: AppDeps): AppBridge {
       if (shake(season)) engine?.tick()
     },
     setSound(on) {
+      if (gone) return
       soundOn = on
-      if (!gone && engine?.available()) {
+      if (engine?.available()) {
         void engine.unlock()
         engine.setMuted(muted())
         if (on) engine.chime()
         else engine.tick()
       }
-      if (track && !gone) {
+      if (track) {
         track.muted = !on
         if (on && track.paused) startTrack()
       }
@@ -433,6 +437,7 @@ export function startApp(d: AppDeps): AppBridge {
       tell()
     },
     play(what) {
+      if (gone) return
       const go = (): void => {
         if (gone) return
         start(what)
@@ -532,6 +537,7 @@ export function startApp(d: AppDeps): AppBridge {
   canvas.addEventListener('lostpointercapture', release)
 
   window.addEventListener('keydown', (e) => {
+    if (gone) return
     unlock()
     if (e.defaultPrevented || e.code !== 'Space' || e.ctrlKey || e.metaKey || e.altKey) return
     const t = e.target
@@ -540,6 +546,7 @@ export function startApp(d: AppDeps): AppBridge {
     if (!e.repeat) shake(null)
   })
   const gesture = (): void => {
+    if (gone) return
     unlock()
     askMotion()
   }
@@ -552,6 +559,7 @@ export function startApp(d: AppDeps): AppBridge {
   if (source && typeof source.requestPermission !== 'function') window.addEventListener('devicemotion', onMotion)
 
   const still = (): void => {
+    if (gone) return
     session.reduced = reduce.matches
     tell()
   }
@@ -579,7 +587,8 @@ export function startApp(d: AppDeps): AppBridge {
   // had: a shake that was asked for and had not changed the season yet leaves the still of the season it began in, and in
   // the middle of a change it is the season whose miniature the frame drew (src/shake/change.ts, `seasonDrawn`). The load
   // that follows brings the season of the still. The first still is that picture already where it has not gone yet. The
-  // controls stay, and do nothing.
+  // controls stay, and do nothing: every way in, a key, a press, a touch, the device's motion and its permission, the menu
+  // and the reduced motion setting, ends at `gone` before it has done anything, and the interface is told (`lost`).
   d.context?.answerWith({
     stand(): string {
       const season = shown
@@ -591,6 +600,7 @@ export function startApp(d: AppDeps): AppBridge {
       stopDetail()
       engine?.setMuted(true)
       track?.pause()
+      pointer = -1
       drag.up()
       if (!window.firstStill || season !== params.season) window.stillOf?.(season)
       if (playing === 'live') {
