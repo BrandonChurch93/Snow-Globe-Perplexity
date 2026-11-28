@@ -27,14 +27,16 @@ const WORDS = 'max-width: 44em'
 const SENTENCE = 'display: inline-block'
 
 /**
- * The face of the words where the interface has not brought it (src/ui/face.css): the same file with the same
- * description, asked for only here. Without it the words stand in the next face of the list.
+ * The face of the words where the interface has not brought it (src/ui/face.css): the same file, asked for only here,
+ * at the moment the words are needed. It is asked for with `swap`: the words stand at once in the next face of the
+ * list and change to this one when its file has come. A browser would show no words at all until then, or until its
+ * own limit, were it asked for as the interface asks; and where the network is gone they stay in the next face.
  */
 function face(): void {
   try {
     for (const f of document.fonts) if (f.family.replace(/['"]/g, '') === 'Jost') return
     const file = new URL('fonts/jost-latin-wght-normal.woff2', document.baseURI).href
-    document.fonts.add(new FontFace('Jost', `url(${JSON.stringify(file)}) format('woff2')`, { weight: '100 900', style: 'normal', display: 'block' }))
+    document.fonts.add(new FontFace('Jost', `url(${JSON.stringify(file)}) format('woff2')`, { weight: '100 900', style: 'normal', display: 'swap' }))
   } catch {
     // A browser without the means: the next face of the list.
   }

@@ -686,6 +686,34 @@ describe('the words of a page that stays on its still', () => {
     expect(sentences).toEqual([['display: inline-block'], ['display: inline-block']])
   })
 
+  it('where the face of the words is not in the page it is asked for so that the words are in sight while it comes, and is not asked for where it is there', () => {
+    const asked: { family: string; source: string; how: Record<string, string> }[] = []
+    class Face {
+      constructor(
+        readonly family: string,
+        readonly source: string,
+        readonly how: Record<string, string>,
+      ) {
+        asked.push(this)
+      }
+    }
+    const fonts = new Set<{ family: string }>()
+    vi.stubGlobal('FontFace', Face)
+    vi.stubGlobal('document', { createElement: () => new Part(), documentElement: { dataset: {} }, fonts, baseURI: 'https://globe.test/snow/?season=fall' })
+    try {
+      showCannot(new Part() as unknown as HTMLElement, 'lost')
+      // The same file as the interface's face. With `swap` a browser shows the words at once in the next face of the list
+      // and changes to this one when its file has come; with `block` it shows no words until then, or until its own limit.
+      expect(asked.map((f) => [f.family, f.source, f.how])).toEqual([['Jost', `url("https://globe.test/snow/fonts/jost-latin-wght-normal.woff2") format('woff2')`, { weight: '100 900', style: 'normal', display: 'swap' }]])
+      expect([...fonts]).toEqual(asked)
+      // A face that is in the page, the interface's or this one: it is not asked for again.
+      showCannot(new Part() as unknown as HTMLElement, 'cannot')
+      expect(asked).toHaveLength(1)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('a page that cannot keep the memory of its load: the same words, when the context is back and when the wait is over without it', () => {
     for (const how of ['back', 'over'] as const) {
       const said: string[] = []
