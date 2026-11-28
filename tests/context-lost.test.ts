@@ -407,6 +407,7 @@ describe('the words of a page that stays on its still', () => {
     kids: (Part | string)[] = []
     textContent = ''
     className = ''
+    style = { cssText: '' }
     attrs: Record<string, string> = {}
     setAttribute(name: string, value: string): void {
       this.attrs[name] = value
@@ -439,14 +440,16 @@ describe('the words of a page that stays on its still', () => {
   /** The app's answer when the watch tells it that the page stays. */
   const stays = (): string => {
     expect(app.match(/showCannot\(/g)).toHaveLength(1)
-    expect(app).toContain("    cannot(): void {\n      if (!ui) return\n      face?.dispose()\n      void import('../ui/cannot').then((m) => m.showCannot(ui, 'lost')).catch(() => undefined)\n    },\n")
+    expect(app).toMatch(/ {4}cannot\(\): void \{\n {6}if \(!ui\) return\n {6}face\?\.dispose\(\)\n(?: {6}\/\/.*\n)* {6}showCannot\(ui, 'lost'\)\n {4}\},\n/)
     return notice('lost')
   }
 
   /** The page's answer when it is given no WebGL2 context at all: the words go by the memory, and the throw is main's. */
   const refused = (p: ReturnType<typeof page>): string => {
     expect(main.match(/showCannot\(/g)).toHaveLength(1)
-    expect(main).toContain("    const before = !capture && drewBefore()\n    if (before && !window.firstStill) window.stillOf?.(params.season)\n    if (!capture && ui) void import('./ui/cannot').then((m) => m.showCannot(ui, before ? 'lost' : 'cannot'))\n    throw e\n")
+    expect(main).toMatch(
+      / {4}const before = !capture && drewBefore\(\)\n {4}if \(before && !window\.firstStill\) window\.stillOf\?\.\(params\.season\)\n(?: {4}\/\/.*\n)* {4}if \(!capture && ui\) showCannot\(ui, before \? 'lost' : 'cannot'\)\n {4}throw e\n/,
+    )
     return notice(drewBefore(p.win) ? 'lost' : 'cannot')
   }
 
@@ -462,6 +465,48 @@ describe('the words of a page that stays on its still', () => {
       p.lose()
       stopped(said, String(ago))
     }
+  })
+
+  it('the notice comes with the page: its code is in the first script, it asks for no file of its own, and its look is set on its own elements', () => {
+    const own = readFileSync('src/ui/cannot.ts', 'utf8')
+    // In the first script: named among the imports at the top of both files, and never asked for at the moment of need.
+    expect(main).toMatch(/^import \{ showCannot \} from '\.\/ui\/cannot'$/m)
+    expect(app).toMatch(/^import \{ showCannot \} from '\.\.\/ui\/cannot'$/m)
+    for (const text of [main, app, own]) expect(text).not.toMatch(/import\(\s*['"][^'"]*cannot/)
+    // No file of its own: the words are the page's copy, and no style sheet is named.
+    expect([...own.matchAll(/^import .* from '(.*)'$/gm)].map((m) => m[1])).toEqual(['../copy'])
+    expect(own).not.toMatch(/^import [^\n]*\.css|import\(/m)
+
+    const dataset: Record<string, string> = {}
+    const made: Part[] = []
+    vi.stubGlobal('document', { createElement: () => (made.push(new Part()), made.at(-1)), documentElement: { dataset } })
+    try {
+      showCannot(new Part() as unknown as HTMLElement, 'lost')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+    // The line, the words in it, and a part for each of the two sentences: the look that the style sheet gave them.
+    const [line, words, ...sentences] = made.map((p) => p.style.cssText.split('; '))
+    expect(line).toEqual([
+      'position: absolute',
+      'inset: 0',
+      'display: grid',
+      'place-items: center',
+      'margin: 0',
+      'padding: 0 max(28px, env(safe-area-inset-left)) 0 max(28px, env(safe-area-inset-right))',
+      "font-family: 'Jost', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif",
+      'font-size: 15px',
+      'font-weight: 400',
+      'line-height: 1.6',
+      'letter-spacing: 0.02em',
+      'text-align: center',
+      'text-wrap: balance',
+      'color: rgb(244 234 220 / 0.66)',
+      '-webkit-font-smoothing: antialiased',
+      '-moz-osx-font-smoothing: grayscale',
+    ])
+    expect(words).toEqual(['max-width: 44em'])
+    expect(sentences).toEqual([['display: inline-block'], ['display: inline-block']])
   })
 
   it('a page that cannot keep the memory of its load: the same words, when the context is back and when the wait is over without it', () => {

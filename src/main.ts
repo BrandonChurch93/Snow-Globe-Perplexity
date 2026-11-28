@@ -17,6 +17,7 @@ import { LoopPaths } from './particles/engine/loop'
 import { LiveRunner, spawnEngineWorker } from './particles/engine/remote'
 import type { Emitter } from './particles/engine/sdf'
 import { createStage, MADE_ORDER } from './scene/createStage'
+import { showCannot } from './ui/cannot'
 
 declare global {
   interface Window {
@@ -53,7 +54,8 @@ const gfx = (() => {
     // a whole picture under the words, as the live page has.
     const before = !capture && drewBefore()
     if (before && !window.firstStill) window.stillOf?.(params.season)
-    if (!capture && ui) void import('./ui/cannot').then((m) => m.showCannot(ui, before ? 'lost' : 'cannot'))
+    // The notice is part of this script: a page that is given no context has its words though the network is gone.
+    if (!capture && ui) showCannot(ui, before ? 'lost' : 'cannot')
     throw e
   }
 })()

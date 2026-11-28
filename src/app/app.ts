@@ -11,6 +11,7 @@ import { drawOpening, loadOpening, openingLoaded } from '../film/openingPack'
 import { barSeconds } from '../film/timeline'
 import type { Pose } from '../scene/cameras'
 import { seasonDrawn } from '../shake/change'
+import { showCannot } from '../ui/cannot'
 import { FRAME, controlsPx, framingOfRig, livePose, liveRig, roomUnder } from './framing'
 import { Drag, Look, MotionShake, stirAxis, type Stir } from './gestures'
 import type { ContextWatch } from './lost'
@@ -616,7 +617,8 @@ export function startApp(d: AppDeps): AppBridge {
     cannot(): void {
       if (!ui) return
       face?.dispose()
-      void import('../ui/cannot').then((m) => m.showCannot(ui, 'lost')).catch(() => undefined)
+      // The notice came with the page: nothing is asked of the network at the moment the page must stay.
+      showCannot(ui, 'lost')
     },
   })
 
