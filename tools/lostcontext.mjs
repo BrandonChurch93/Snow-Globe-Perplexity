@@ -38,7 +38,8 @@ import { serve } from './lib/server.mjs'
  * In every case the tool counts, from the loss on: the calls that reach the card, the calls of the page's own frames (a
  * function the page hands to requestAnimationFrame again and again) and the copies of the page's canvas onto another.
  * The season of a picture is read from the picture: it is laid beside the first still of each season, drawn on a page
- * whose scripts are held back, and the nearest names it. Which mark is lit is read from the frame as well.
+ * whose scripts are held back, and the nearest names it. A frame of a shake is read by its colours, not pixel by pixel,
+ * since the globe and the camera move in it (coloursOf). Which mark is lit is read from the frame as well.
  *
  * Files: out/work/context/<name>/: a picture before the loss, right after it, a moment later, and when the page is back
  * or stays as it is; a sheet of them for each case; lines.txt and result.json, which keeps every load of a case with its
@@ -307,11 +308,14 @@ const lose = (page) =>
 /**
  * The press on Shake and the loss, both in the page, the loss in the frame that the page has just drawn: that frame comes
  * back small, with what the page says of Shake and of the making at that moment. With `until` the loss is in the first
- * frame that shows that season (read as the tool reads a picture: its upper four fifths, small, against each first still)
- * or `ms` after the press at the latest; without it, when the page's own clock has counted `ms` since the press.
+ * frame that shows that season (read by its colours as the tool reads such a frame: its upper four fifths, small, against
+ * each first still, and that season nearer than four fifths of the way to any other) or `ms` after the press at the
+ * latest; without it, when the tool has counted `ms` of the page's clock since the press.
  */
-const pressThenLose = (page, ms, refs, until) =>
-  page.evaluate(
+const pressThenLose = async (page, ms, refs, until) => {
+  // The tool's own reading of colours, handed to the page as it is written here: one reading on both sides.
+  await page.evaluate(`window.__colours = ${coloursOf}`)
+  return page.evaluate(
     ({ ms, refs, until }) =>
       new Promise((resolve) => {
         const view = document.getElementById('view')
@@ -324,20 +328,12 @@ const pressThenLose = (page, ms, refs, until) =>
         eye.width = 96
         eye.height = 72
         const look = eye.getContext('2d', { willReadFrequently: true })
-        const shows = () => {
+        const came = () => {
           look.drawImage(view, 0, 0, view.width, Math.round(view.height * 0.8), 0, 0, 96, 72)
-          const px = look.getImageData(0, 0, 96, 72).data
-          let best = ''
-          let least = Infinity
-          for (const [s, ref] of Object.entries(refs)) {
-            let sum = 0
-            for (let i = 0, j = 0; i < ref.length; i += 3, j += 4) sum += Math.abs(ref[i] - px[j]) + Math.abs(ref[i + 1] - px[j + 1]) + Math.abs(ref[i + 2] - px[j + 2])
-            if (sum < least) {
-              least = sum
-              best = s
-            }
-          }
-          return best
+          const mine = window.__colours(look.getImageData(0, 0, 96, 72).data, 4)
+          const far = (ref) => ref.reduce((sum, v, i) => sum + Math.abs(v - mine[i]), 0)
+          const near = far(refs[until])
+          return Object.entries(refs).every(([s, ref]) => s === until || near < 0.8 * far(ref))
         }
         const last = { picture: '', disabled: false, made: '', ms: 0, frames: 0, clock: 0 }
         document.addEventListener('webglcontextlost', () => window.__card.raf(() => window.__card.raf(() => resolve(last))), { capture: true, once: true })
@@ -351,7 +347,7 @@ const pressThenLose = (page, ms, refs, until) =>
           if (before !== null) last.clock += Math.min(Math.max(0, now - before), 250)
           before = now
           last.frames++
-          if (until ? t < ms && shows() !== until : last.clock < ms) return void window.__card.raf(tick)
+          if (until ? t < ms && !came() : last.clock < ms) return void window.__card.raf(tick)
           keep.getContext('2d').drawImage(view, 0, 0, keep.width, keep.height)
           last.picture = keep.toDataURL('image/png')
           last.disabled = shake.getAttribute('aria-disabled') === 'true'
@@ -364,8 +360,9 @@ const pressThenLose = (page, ms, refs, until) =>
         }
         window.__card.raf(tick)
       }),
-    { ms, refs: until ? Object.fromEntries(Object.entries(refs).map(([s, b]) => [s, Array.from(b)])) : {}, until },
+    { ms, refs: until ? Object.fromEntries(Object.entries(refs).map(([s, b]) => [s, coloursOf(b, 3)])) : {}, until },
   )
+}
 
 const giveBack = (page) => page.evaluate(() => window.__take.restoreContext()).catch(() => undefined)
 
@@ -422,6 +419,42 @@ async function seasonOf(file, refs) {
   }
   const order = Object.keys(far).sort((x, y) => far[x] - far[y])
   return { season: order[0], far, text: order.map((s) => `${s} ${far[s]}`).join(', ') }
+}
+
+/**
+ * The colours of a picture, wherever they are in it: of every pixel that is lit, the hue in twelve parts of the circle,
+ * weighed by how strong the colour is, and the white in it as a thirteenth part; the parts sum to one. `step` is the
+ * number of values a pixel has. A shake moves the globe and the camera and whirls what falls, so a frame of it lies
+ * pixel by pixel near no first still (35.1 from fall and 35.5 from winter, MEASURED at phone size on a frame of winter),
+ * while its colours stay those of its season (0.149 from winter, 0.302 from spring, the next, for that frame).
+ */
+function coloursOf(data, step) {
+  const parts = new Array(13).fill(0)
+  for (let i = 0; i + 2 < data.length; i += step) {
+    const r = data[i]
+    const g = data[i + 1]
+    const b = data[i + 2]
+    const most = Math.max(r, g, b)
+    const least = Math.min(r, g, b)
+    if (most < 48) continue
+    const strong = most - least
+    if (strong > 0) {
+      const hue = most === r ? ((g - b) / strong + 6) % 6 : most === g ? (b - r) / strong + 2 : (r - g) / strong + 4
+      parts[Math.floor(hue * 2) % 12] += strong / 255
+    }
+    parts[12] += least / 255
+  }
+  const all = parts.reduce((sum, v) => sum + v, 0) || 1
+  return parts.map((v) => v / all)
+}
+
+/** The season of a frame of a shake: its colours beside those of each first still, and the nearest names it. */
+async function shownBy(file, refs) {
+  const mine = coloursOf(await small(file), 3)
+  const far = {}
+  for (const [s, ref] of Object.entries(refs)) far[s] = Number(coloursOf(ref, 3).reduce((sum, v, i) => sum + Math.abs(v - mine[i]), 0).toFixed(3))
+  const order = Object.keys(far).sort((x, y) => far[x] - far[y])
+  return { season: order[0], far, text: `by its colours ${order.map((s) => `${s} ${far[s]}`).join(', ')}` }
 }
 
 /** The season mark that is lit in a picture: the brightest tenth of each mark's place is weighed, and the brightest mark named. */
@@ -569,15 +602,16 @@ async function run(id, size) {
     const t0 = Date.now()
     if (id === 'change' || held) {
       // The press, and the loss in a frame that the page has just drawn (the first that shows the season that comes, or the
-      // one at a set count of the page's clock): that frame is kept small, and it is the picture drawn before the loss. A picture that the tool takes from outside is
-      // older than the loss by as long as the tool and the machine need, and the shake goes on in that time.
+      // one at a set count of the page's clock): that frame is kept small, and it is the picture drawn before the loss. A
+      // picture that the tool takes from outside is older than the loss by as long as the tool and the machine need, and
+      // the shake goes on in that time.
       const last = await pressThenLose(page, id === 'change' ? CAME_LIMIT_MS : HELD_MS, refs, id === 'change' ? after(season) : null)
       const file = path.join(dir, `${tag}-0-last-frame.png`)
       fs.writeFileSync(file, Buffer.from(last.picture.split(',')[1], 'base64'))
       const s = await stats(file)
       shots.push({ file, label: 'the last frame drawn', ...s })
-      // The canvas alone, as the app drew it, with nothing of the page over it.
-      drawn = await seasonOf(file, refs)
+      // The canvas alone, as the app drew it, with nothing of the page over it: a frame of a shake, read by its colours.
+      drawn = await shownBy(file, refs)
       if (id === 'change') {
         need(drawn.season === after(season), `the frame drawn before the loss shows ${drawn.season} (${drawn.text}): the loss did not fall after the change`)
         need(last.disabled, 'the shake had landed before the loss')
