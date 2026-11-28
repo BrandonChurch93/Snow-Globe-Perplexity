@@ -369,8 +369,9 @@ export function seasonDrawn(moment: { season: string; from: string; to: string; 
 /**
  * The season of the picture the visitor has once a frame was run: the season that frame drew, where the context was
  * there to draw it. A browser takes a context away some time before it tells the page, and a frame the app runs in
- * between draws nothing: the picture is still the one before. The context is asked once.
+ * between draws nothing: the picture is still the one before. The context is asked once. Handed no season before, it
+ * says none for such a frame: so the app tells a frame that was no picture from one that was (src/app/app.ts).
  */
-export function seasonShown(before: string, moment: Parameters<typeof seasonDrawn>[0], gl: { isContextLost(): boolean }): string {
+export function seasonShown<B extends string | null>(before: B, moment: Parameters<typeof seasonDrawn>[0], gl: { isContextLost(): boolean }): string | B {
   return gl.isContextLost() ? before : seasonDrawn(moment)
 }

@@ -501,18 +501,23 @@ export function startApp(d: AppDeps): AppBridge {
       pose = livePose(painter.width / Math.max(1, painter.height), look.yaw, look.pitch, under(dt), moment)
     }
     painter.paint(pose, moment)
-    // A frame that is run after the context went, before the page is told, drew nothing: it is not the picture on show.
-    shown = seasonShown(shown, moment, gfx.gl)
-    drawn++
-    if (drawn === 2) {
-      ready = true
-      doc.dataset.firstPicture = '1'
-      keepStill = reveal(canvas, window, () => window.removeEventListener('resize', placeStill))
-      markFirst()
-      governor.rest()
-    } else if (ready && dt > 0) {
-      onFrame?.(dt)
-      if (!session.skipping && !d.stage.awaited?.() && governor.frame(dt)) applyLevel()
+    // A frame that is run after the context went, before the page is told, drew nothing. It is not the picture on show, and
+    // it is not counted: counted, it could be the second frame, at which the canvas comes in, and a canvas that holds
+    // nothing would fade in over the first still. The context is read once a frame, before the count.
+    const season = seasonShown(null, moment, gfx.gl)
+    if (season !== null) {
+      shown = season
+      drawn++
+      if (drawn === 2) {
+        ready = true
+        doc.dataset.firstPicture = '1'
+        keepStill = reveal(canvas, window, () => window.removeEventListener('resize', placeStill))
+        markFirst()
+        governor.rest()
+      } else if (ready && dt > 0) {
+        onFrame?.(dt)
+        if (!session.skipping && !d.stage.awaited?.() && governor.frame(dt)) applyLevel()
+      }
     }
     tell()
   }

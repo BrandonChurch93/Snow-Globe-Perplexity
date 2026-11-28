@@ -784,7 +784,8 @@ describe('the season marks of a page that stands on its still', () => {
     // One value for the still, for the address (it is what the watch is handed back) and for the mark, told once the still is laid:
     // the season of the frame last drawn, kept by the frame itself right after it has painted, where the context was there
     // to draw it: the one place where the app takes a season from a frame, with one read of the context in it.
-    expect(app).toMatch(/\n {4}painter\.paint\(pose, moment\)\n(?: {4}\/\/ .*\n)* {4}shown = seasonShown\(shown, moment, gfx\.gl\)\n/)
+    // A frame the context did not draw is told apart by that read (no season before, none after) and leaves all as it was.
+    expect(app).toMatch(/\n {4}painter\.paint\(pose, moment\)\n(?: {4}\/\/ .*\n)* {4}const season = seasonShown\(null, moment, gfx\.gl\)\n {4}if \(season !== null\) \{\n {6}shown = season\n {6}drawn\+\+\n/)
     expect(app.match(/\bshown = /g)).toHaveLength(2)
     expect(app).not.toContain('seasonDrawn(')
     expect(app.match(/isContextLost/g)).toBeNull()
@@ -1000,6 +1001,10 @@ describe('the season of the still that a loss lays', () => {
     // What such a frame would have been a picture of is not asked.
     const unread = new Proxy(coming, { get: () => { throw new Error('the moment of a frame that was not drawn was read') } })
     expect(seasonShown(second, unread, context(true))).toBe(second)
+    // Handed no season before, it says none for such a frame and the season for a frame that was drawn: one read each.
+    expect(seasonShown(null, unread, context(true))).toBeNull()
+    expect(seasonShown(null, coming, context(false))).toBe(second)
+    expect(reads).toBe(5)
   })
 
   it('a change that the app runs on through after the context went: the still is of the season the last drawn frame showed', () => {

@@ -19,6 +19,7 @@ import { SourceSwitch, loopSeconds, standInLoop } from '../src/film/loop'
 import { cameraNumbers, filmPose, poseOfRig, reachOf, rigOf } from '../src/film/moves'
 import { openingPlan } from '../src/film/opening'
 import { barSeconds, beatSeconds, type Timeline } from '../src/film/timeline'
+import { seasonShown } from '../src/shake/change'
 import { REST_POSE, makeShake } from '../src/shake/table'
 import { framingOf } from '../src/scene/framing'
 import { seasonsIn } from '../src/scene/steps'
@@ -1663,6 +1664,118 @@ describe('the canvas over the first still', () => {
     expect(p.waits).toHaveLength(0)
     expect(p.heard.transitionend).toBeUndefined()
     expect(p.told.gone).toBe(1)
+  })
+})
+
+/**
+ * A browser takes a context away some time before it tells the page, and the app may run a frame in between. That frame
+ * drew nothing. No test starts the app, so the end of its frame is taken from src/app/app.ts as it is written, from the
+ * paint to the telling, and run here on a page that the test holds: the app's own lines, with the canvas, the window, the
+ * document and the context of the test.
+ */
+describe('a frame that is run after the context went, before the page is told', () => {
+  const app = readFileSync('src/app/app.ts', 'utf8')
+  const from = app.indexOf('    painter.paint(pose, moment)\n')
+  const to = app.indexOf('    tell()\n  }\n', from)
+  const run = new Function('page', `with (page) {\n${app.slice(from, to)}\n}`) as (page: object) => void
+
+  const page = () => {
+    const heard: Record<string, (() => void)[]> = {}
+    const waits: number[] = []
+    const count = { paints: 0, reads: 0, first: 0, rests: 0, frames: 0, levels: 0, ended: 0 }
+    const canvas = {
+      style: { transition: '' },
+      dataset: {} as Record<string, string>,
+      addEventListener: (type: string, f: () => void): void => void (heard[type] ??= []).push(f),
+    }
+    const p = {
+      lost: false,
+      // What the frame hands to its end.
+      pose: {},
+      moment: { season: 'winter', from: 'winter', to: 'winter', change: 0 },
+      dt: 1 / 60,
+      // What the app keeps from frame to frame.
+      shown: 'winter',
+      drawn: 0,
+      ready: false,
+      keepStill: (): void => undefined,
+      onFrame: (): void => void count.frames++,
+      // The page.
+      painter: { paint: (): void => void count.paints++ },
+      gfx: { gl: { isContextLost: (): boolean => (count.reads++, p.lost) } },
+      doc: { dataset: {} as Record<string, string> },
+      canvas,
+      window: {
+        firstStill: { end: (): void => void count.ended++ },
+        setTimeout: (_over: () => void, ms: number): number => waits.push(ms),
+        removeEventListener: (): void => undefined,
+      },
+      placeStill: (): void => undefined,
+      markFirst: (): void => void count.first++,
+      governor: { rest: (): void => void count.rests++, frame: (): boolean => true },
+      session: { skipping: false },
+      d: { stage: {} },
+      applyLevel: (): void => void count.levels++,
+      seasonShown,
+      reveal,
+    }
+    const frame = (lost: boolean): void => {
+      p.lost = lost
+      run(p)
+    }
+    return { p, count, heard, waits, canvas, frame }
+  }
+
+  it('the lines that are run are the end of the frame: one paint, one read of the context, one count', () => {
+    expect(from).toBeGreaterThan(0)
+    expect(to).toBeGreaterThan(from)
+    const end = app.slice(from, to)
+    for (const once of ['painter.paint(', 'seasonShown(', 'gfx.gl', 'drawn++', 'reveal(', "doc.dataset.firstPicture = '1'", 'markFirst()', 'onFrame?.(dt)']) expect(end.split(once), once).toHaveLength(2)
+  })
+
+  it('a loss in the gap before the second frame: the first still stays in sight at full strength, and that frame sets no first picture', () => {
+    const a = page()
+    a.frame(false)
+    expect([a.p.drawn, a.p.ready, a.p.doc.dataset.firstPicture]).toEqual([1, false, undefined])
+    const untouched = (frames: number): void => {
+      // Run and painted, the context read once, and not counted.
+      expect(a.count).toEqual({ paints: frames, reads: frames, first: 0, rests: 0, frames: 0, levels: 0, ended: 0 })
+      expect([a.p.drawn, a.p.ready]).toEqual([1, false])
+      expect(a.p.doc.dataset.firstPicture).toBeUndefined()
+      // The canvas keeps the hair of the sheet (#view without data-live, index.html): no fade is begun and no wait for
+      // one, so the still under it is whole, and nothing ends it.
+      expect(a.canvas.dataset.live).toBeUndefined()
+      expect(a.canvas.style.transition).toBe('')
+      expect(a.heard.transitionend).toBeUndefined()
+      expect(a.waits).toEqual([])
+    }
+    a.frame(true)
+    untouched(2)
+    // However many frames the app runs before it is told.
+    for (let i = 0; i < 5; i++) a.frame(true)
+    untouched(7)
+
+    // The second frame that the context draws is the first picture, as it was.
+    const b = page()
+    b.frame(false)
+    b.frame(false)
+    expect(b.count).toEqual({ paints: 2, reads: 2, first: 1, rests: 1, frames: 0, levels: 0, ended: 0 })
+    expect([b.p.drawn, b.p.ready, b.p.doc.dataset.firstPicture, b.canvas.dataset.live]).toEqual([2, true, '1', ''])
+    expect(b.heard.transitionend).toHaveLength(1)
+    expect(b.waits).toHaveLength(1)
+  })
+
+  it('such a frame after the first picture: the season on show stays, and no frame is told of, to the interface or to the governor', () => {
+    const c = page()
+    for (let i = 0; i < 3; i++) c.frame(false)
+    expect(c.count).toEqual({ paints: 3, reads: 3, first: 1, rests: 1, frames: 1, levels: 1, ended: 0 })
+    c.p.moment = { season: 'spring', from: 'spring', to: 'spring', change: 0 }
+    c.frame(true)
+    expect(c.count).toEqual({ paints: 4, reads: 4, first: 1, rests: 1, frames: 1, levels: 1, ended: 0 })
+    expect([c.p.shown, c.p.drawn]).toEqual(['winter', 3])
+    c.frame(false)
+    expect(c.count).toEqual({ paints: 5, reads: 5, first: 1, rests: 1, frames: 2, levels: 2, ended: 0 })
+    expect([c.p.shown, c.p.drawn]).toEqual(['spring', 4])
   })
 })
 
