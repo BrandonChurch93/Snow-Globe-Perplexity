@@ -82,9 +82,19 @@ const HELD_MS = 2000
  * minute), by the page's clock, which counts a quarter of a second for a frame at most and never runs more than that
  * ahead of the engine's steps: on a machine that draws a shake slowly it is far behind the wall (30 s and 14 frames after a
  * press the season had not turned, MEASURED at 1920x1080 on a machine without a card). So the loss of the case `change`
- * is set by the picture, in the first frame that shows the season that comes, and this is how long the tool waits for it.
+ * is set by the picture, and this is how long the tool waits for it. A frame of the swap is a storm: no miniature is to be
+ * seen in it, and its colours go from those of the season that leaves to those of the season that comes as the window
+ * runs. In the middle of that way no picture says which side of the page's rule a frame is on (src/shake/change.ts,
+ * `seasonDrawn`; its unit tests hold the middle): a frame at four fifths of the way lay before the turn at 1920x1080 and
+ * after it at phone size (MEASURED). So the loss falls when the colours have stopped moving, which is after the window:
+ * every frame of the last `SETTLE_MS` of the page's clock, and `SETTLE_FRAMES` of them at least, nearer the season that
+ * comes than `CLEAR` of the way to any other, and all of them within `EASE` of one another.
  */
 const CAME_LIMIT_MS = 240000
+const CLEAR = 0.8
+const EASE = 0.05
+const SETTLE_MS = 300
+const SETTLE_FRAMES = 5
 const MEMORY = 'globe:loaded-after-loss'
 const NOTICE = 'The globe stopped drawing. Reload the page to try again.'
 const after = (from) => cfg.seasons[(cfg.seasons.indexOf(from) + 1) % cfg.seasons.length]
@@ -308,15 +318,15 @@ const lose = (page) =>
 /**
  * The press on Shake and the loss, both in the page, the loss in the frame that the page has just drawn: that frame comes
  * back small, with what the page says of Shake and of the making at that moment. With `until` the loss is in the first
- * frame that shows that season (read by its colours as the tool reads such a frame: its upper four fifths, small, against
- * each first still, and that season nearer than four fifths of the way to any other) or `ms` after the press at the
- * latest; without it, when the tool has counted `ms` of the page's clock since the press.
+ * frame in which the colours have come to rest at that season (read as the tool reads such a frame: its upper four
+ * fifths, small, against each first still; `CLEAR`, `EASE`, `SETTLE_MS` and `SETTLE_FRAMES` above) or `ms` after the
+ * press at the latest; without it, when the tool has counted `ms` of the page's clock since the press.
  */
 const pressThenLose = async (page, ms, refs, until) => {
   // The tool's own reading of colours, handed to the page as it is written here: one reading on both sides.
   await page.evaluate(`window.__colours = ${coloursOf}`)
   return page.evaluate(
-    ({ ms, refs, until }) =>
+    ({ ms, refs, until, clear, ease, settle, frames }) =>
       new Promise((resolve) => {
         const view = document.getElementById('view')
         const take = view.getContext('webgl2').getExtension('WEBGL_lose_context')
@@ -328,14 +338,24 @@ const pressThenLose = async (page, ms, refs, until) => {
         eye.width = 96
         eye.height = 72
         const look = eye.getContext('2d', { willReadFrequently: true })
+        // How far a frame is on the way to the season that comes: its distance from that season's first still over its
+        // distance from the nearest other. Under one, that season is the nearest.
+        const ways = []
         const came = () => {
           look.drawImage(view, 0, 0, view.width, Math.round(view.height * 0.8), 0, 0, 96, 72)
           const mine = window.__colours(look.getImageData(0, 0, 96, 72).data, 4)
           const far = (ref) => ref.reduce((sum, v, i) => sum + Math.abs(v - mine[i]), 0)
-          const near = far(refs[until])
-          return Object.entries(refs).every(([s, ref]) => s === until || near < 0.8 * far(ref))
+          const others = Object.keys(refs).filter((s) => s !== until).map((s) => far(refs[s]))
+          ways.push({ clock: last.clock, way: far(refs[until]) / Math.max(1e-6, Math.min(...others)) })
+          // At rest: the last frames, `frames` of them at least and back to one that is `settle` ms of the clock old or older.
+          let first = ways.length - frames
+          if (first < 0) return false
+          while (first > 0 && ways[first].clock > last.clock - settle) first--
+          if (ways[first].clock > last.clock - settle) return false
+          const span = ways.slice(first).map((w) => w.way)
+          return span.every((w) => w < clear) && Math.max(...span) - Math.min(...span) < ease
         }
-        const last = { picture: '', disabled: false, made: '', ms: 0, frames: 0, clock: 0 }
+        const last = { picture: '', disabled: false, made: '', ms: 0, frames: 0, clock: 0, ways: [] }
         document.addEventListener('webglcontextlost', () => window.__card.raf(() => window.__card.raf(() => resolve(last))), { capture: true, once: true })
         const shake = document.querySelector('[data-control="shake"]')
         const t0 = performance.now()
@@ -354,13 +374,14 @@ const pressThenLose = async (page, ms, refs, until) => {
           last.made = document.documentElement.dataset.made ?? ''
           last.ms = Math.round(t)
           last.clock = Math.round(last.clock)
+          last.ways = ways.slice(-8).map((w) => Number(w.way.toFixed(2)))
           window.__card.took = performance.now()
           take.loseContext()
           window.__card.left = performance.now()
         }
         window.__card.raf(tick)
       }),
-    { ms, refs: until ? Object.fromEntries(Object.entries(refs).map(([s, b]) => [s, coloursOf(b, 3)])) : {}, until },
+    { ms, refs: until ? Object.fromEntries(Object.entries(refs).map(([s, b]) => [s, coloursOf(b, 3)])) : {}, until, clear: CLEAR, ease: EASE, settle: SETTLE_MS, frames: SETTLE_FRAMES },
   )
 }
 
@@ -426,7 +447,10 @@ async function seasonOf(file, refs) {
  * weighed by how strong the colour is, and the white in it as a thirteenth part; the parts sum to one. `step` is the
  * number of values a pixel has. A shake moves the globe and the camera and whirls what falls, so a frame of it lies
  * pixel by pixel near no first still (35.1 from fall and 35.5 from winter, MEASURED at phone size on a frame of winter),
- * while its colours stay those of its season (0.149 from winter, 0.302 from spring, the next, for that frame).
+ * while its colours stay those of its season (0.149 from winter, 0.302 from spring, the next, for that frame). It is a
+ * reading of a storm and of nothing else: between the storm and the landing of a change to spring the frames at phone
+ * size lie nearer winter's first still than spring's by their colours (0.16 against 0.21, MEASURED), and the tool reads
+ * no frame of that time.
  */
 function coloursOf(data, step) {
   const parts = new Array(13).fill(0)
@@ -615,7 +639,7 @@ async function run(id, size) {
       if (id === 'change') {
         need(drawn.season === after(season), `the frame drawn before the loss shows ${drawn.season} (${drawn.text}): the loss did not fall after the change`)
         need(last.disabled, 'the shake had landed before the loss')
-        notes.push(`Shake pressed and the context taken in the first frame that showed ${after(season)}, ${last.ms} ms and ${last.frames} frames after the press (${last.clock} ms of the page's clock at most), the shake still on: the last frame drawn shows ${drawn.season}`)
+        notes.push(`Shake pressed and the context taken when the colours of the frames had come to rest at ${after(season)} (the way to it in the last frames: ${last.ways.join(', ')}), ${last.ms} ms and ${last.frames} frames after the press (${last.clock} ms of the page's clock at most), the shake still on: the last frame drawn shows ${drawn.season}`)
       } else {
         // A shake asked for while the season it goes to is in the making is held: the globe goes on shaking in the season it
         // began in until that season is there. The case is a held shake only while that frame is of the season it began in.
