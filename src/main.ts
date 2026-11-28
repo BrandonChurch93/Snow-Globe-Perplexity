@@ -23,6 +23,8 @@ declare global {
   interface Window {
     showcase: Showcase
     liveSim?: LiveRunner
+    /** Set by a tool before any script of the page runs (tools/lib/shaders.mjs): the page it draws from asks the shader compiler. */
+    shaderCheck?: boolean
   }
 }
 
@@ -41,12 +43,15 @@ if (!capture && document.visibilityState === 'visible') {
   })
 }
 // A page that draws for a visitor answers a context the browser takes away (src/app/lost.ts) and does not ask the compiler
-// what it said of a shader (src/core/gl.ts). A capture page is watched by its tool, which reads both.
+// what it said of a shader (src/core/gl.ts). A capture page is watched by its tool, which reads both. A tool that draws
+// from a visitor's route and reads the console keeps the compiler's question by a mark it sets on the window before this
+// script runs (tools/lib/shaders.mjs). No address carries that mark and nothing in the page sets it; the page is the
+// visitor's in all else.
 const visitor = !capture
 const context = visitor ? new ContextWatch(canvas) : null
 const gfx = (() => {
   try {
-    return createGfx(canvas, { deny: params.deny, preserve: capture, visitor })
+    return createGfx(canvas, { deny: params.deny, preserve: capture, visitor, shaderCheck: window.shaderCheck === true })
   } catch (e) {
     const ui = document.getElementById('ui')
     // A tab that loaded itself after a loss drew the globe before: there the notice says that the globe stopped. On the
