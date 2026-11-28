@@ -5,7 +5,7 @@ import { LiveSession, type LiveSim } from '../src/app/session'
 import { config } from '../src/config'
 import { copy } from '../src/copy'
 import { barSeconds } from '../src/film/timeline'
-import { partChange, seasonDrawn } from '../src/shake/change'
+import { partChange, seasonDrawn, seasonShown } from '../src/shake/change'
 import { showCannot } from '../src/ui/cannot'
 
 /**
@@ -577,9 +577,12 @@ describe('the season marks of a page that stands on its still', () => {
     const face = readFileSync('src/ui/index.ts', 'utf8')
     const stand = app.slice(app.indexOf('    stand(): string {\n'), app.indexOf('    cannot(): void {\n'))
     // One value for the still, for the address (it is what the watch is handed back) and for the mark, told once the still is laid:
-    // the season of the frame last drawn, kept by the frame itself right after it has painted.
-    expect(app).toContain('    painter.paint(pose, moment)\n    shown = seasonDrawn(moment)\n')
+    // the season of the frame last drawn, kept by the frame itself right after it has painted, where the context was there
+    // to draw it: the one place where the app takes a season from a frame, with one read of the context in it.
+    expect(app).toMatch(/\n {4}painter\.paint\(pose, moment\)\n(?: {4}\/\/ .*\n)* {4}shown = seasonShown\(shown, moment, gfx\.gl\)\n/)
     expect(app.match(/\bshown = /g)).toHaveLength(2)
+    expect(app).not.toContain('seasonDrawn(')
+    expect(app.match(/isContextLost/g)).toBeNull()
     const steps = ['const season = shown\n', 'laid = season\n', 'window.stillOf?.(season)\n', 'tell()\n', 'return season\n']
     const at = steps.map((step) => stand.indexOf(step))
     expect(at.every((a, i) => a >= 0 && (i === 0 || a > at[i - 1]!))).toBe(true)
@@ -775,5 +778,49 @@ describe('the season of the still that a loss lays', () => {
     // Outside a change the frame's own season, whatever the two ends say.
     expect([at(0), at(1), at(-1)]).toEqual(['winter', 'winter', 'winter'])
     expect(seasonDrawn({ season: 'fall', from: 'fall', to: 'fall', change: 0.5 })).toBe('fall')
+  })
+
+  // A browser takes a context away some time before it tells the page, and the app may run a frame in between. Such a
+  // frame draws nothing: the picture the visitor has is the one before it.
+  it('a frame that is run after the context has gone is no picture: the season stays that of the last frame the context drew', () => {
+    const coming = { season: first, from: first, to: second, change: 0.9 }
+    expect(seasonDrawn(coming)).toBe(second)
+    let reads = 0
+    const context = (lost: boolean): { isContextLost(): boolean } => ({ isContextLost: () => (reads++, lost) })
+    expect(seasonShown(first, coming, context(false))).toBe(second)
+    expect(reads).toBe(1)
+    expect(seasonShown(first, coming, context(true))).toBe(first)
+    // One read for a frame, whichever way it answers.
+    expect(reads).toBe(2)
+    // What such a frame would have been a picture of is not asked.
+    const unread = new Proxy(coming, { get: () => { throw new Error('the moment of a frame that was not drawn was read') } })
+    expect(seasonShown(second, unread, context(true))).toBe(second)
+  })
+
+  it('a change that the app runs on through after the context went: the still is of the season the last drawn frame showed', () => {
+    const w = config.shake.swapWindow
+    const beat = 60 / config.film.defaultBpm
+    const middle = (w.fromBeat + w.toBeat) / 2
+    const after = (goneAtBeat: number): { shown: string; named: string; undrawn: number } => {
+      const s = new LiveSession(sim(), first)
+      s.shake()
+      let shown = first
+      let undrawn = 0
+      frames(s, barSeconds + 0.5, () => {
+        const gone = s.clock / beat >= goneAtBeat
+        if (gone) undrawn++
+        shown = seasonShown(shown, s.moment(1, 1), { isContextLost: () => gone })
+      })
+      return { shown, named: s.season, undrawn }
+    }
+    // The session goes on to the season that comes each time: only the picture stops where the context went.
+    expect(after(Number.POSITIVE_INFINITY)).toEqual({ shown: second, named: second, undrawn: 0 })
+    const early = after(w.fromBeat)
+    expect([early.shown, early.named]).toEqual([first, second])
+    expect(early.undrawn).toBeGreaterThan(40)
+    expect(after(middle - 2 / HZ).shown).toBe(first)
+    const late = after(w.toBeat)
+    expect([late.shown, late.named]).toEqual([second, second])
+    expect(late.undrawn).toBeGreaterThan(0)
   })
 })

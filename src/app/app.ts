@@ -10,7 +10,7 @@ import type { LoopParticles, SourceSwitch } from '../film/loop'
 import { drawOpening, loadOpening, openingLoaded } from '../film/openingPack'
 import { barSeconds } from '../film/timeline'
 import type { Pose } from '../scene/cameras'
-import { seasonDrawn } from '../shake/change'
+import { seasonShown } from '../shake/change'
 import { showCannot } from '../ui/cannot'
 import { FRAME, controlsPx, framingOfRig, livePose, liveRig, roomUnder } from './framing'
 import { Drag, Look, MotionShake, stirAxis, type Stir } from './gestures'
@@ -501,7 +501,8 @@ export function startApp(d: AppDeps): AppBridge {
       pose = livePose(painter.width / Math.max(1, painter.height), look.yaw, look.pitch, under(dt), moment)
     }
     painter.paint(pose, moment)
-    shown = seasonDrawn(moment)
+    // A frame that is run after the context went, before the page is told, drew nothing: it is not the picture on show.
+    shown = seasonShown(shown, moment, gfx.gl)
     drawn++
     if (drawn === 2) {
       ready = true

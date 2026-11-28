@@ -365,3 +365,12 @@ export function seasonDrawn(moment: { season: string; from: string; to: string; 
   if (moment.from === moment.to || !(moment.change > 0) || moment.change >= 1) return moment.season
   return partChange('miniature', moment.change) < 0.5 ? moment.from : moment.to
 }
+
+/**
+ * The season of the picture the visitor has once a frame was run: the season that frame drew, where the context was
+ * there to draw it. A browser takes a context away some time before it tells the page, and a frame the app runs in
+ * between draws nothing: the picture is still the one before. The context is asked once.
+ */
+export function seasonShown(before: string, moment: Parameters<typeof seasonDrawn>[0], gl: { isContextLost(): boolean }): string {
+  return gl.isContextLost() ? before : seasonDrawn(moment)
+}
