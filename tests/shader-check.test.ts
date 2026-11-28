@@ -52,6 +52,12 @@ describe('what three asks the shader compiler', () => {
     expect(main.match(/checkShaderErrors/g)).toBeNull()
   })
 
+  it('the watch of the context is made before the renderer: its listeners are on the canvas first, and are heard before any of the renderer', () => {
+    const main = readFileSync('src/main.ts', 'utf8')
+    expect(main.indexOf('new ContextWatch(canvas)')).toBeGreaterThan(-1)
+    expect(main.indexOf('new ContextWatch(canvas)')).toBeLessThan(main.indexOf('createGfx(canvas'))
+  })
+
   it('the mark is read from the window, once, as the one value a tool sets, and the visitor path does not turn on it', () => {
     const main = readFileSync('src/main.ts', 'utf8')
     // Its declaration and its one reading: nothing in the page writes it, and no other line of the page asks for it.
