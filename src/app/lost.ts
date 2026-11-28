@@ -6,7 +6,8 @@
  * the season on show lies where the picture was, and the page is loaded again at that season, once: when the browser
  * gives the context back, or after `WAIT_MS` without it. A page that loses its context within `SOON_MS` of such a
  * load is not loaded again: it keeps its still and says that the globe stopped drawing. So does a page that cannot
- * read when it last loaded itself, and one whose load cannot be made.
+ * read when it last loaded itself, and one whose load cannot be made. A page whose browser is on no network stays in
+ * the same way, and is loaded once when the browser says that the network is back.
  */
 
 /** How long a page that is shown waits for its context before it is loaded again without one. A browser that gives a context back does so within a second or two. */
@@ -29,6 +30,9 @@ export interface LossPage {
   location: Pick<Location, 'href' | 'replace' | 'reload'>
   sessionStorage: Pick<Storage, 'getItem' | 'setItem'>
   document: Pick<Document, 'visibilityState' | 'addEventListener'>
+  /** What the browser says of the network. Only a plain `false` is no network: a browser that does not say is taken to be on one. */
+  navigator: { readonly onLine?: unknown }
+  addEventListener(type: 'online', heard: () => void, how: { once: true }): void
   setTimeout(fn: () => void, ms: number): unknown
 }
 
@@ -69,6 +73,7 @@ export class ContextWatch {
   private waiting = false
   private waited = false
   private over = false
+  private said = false
 
   /** The listeners go on the canvas before the renderer is made: they are heard first, and three's own are not heard at all. */
   constructor(
@@ -121,8 +126,15 @@ export class ContextWatch {
     this.season = this.answer.stand()
     if (this.stays) {
       this.over = true
-      this.answer.cannot()
+      this.stay()
     } else this.move()
+  }
+
+  /** The page stays as it stands and says so, once: the app takes its controls away as it does. */
+  private stay(): void {
+    if (this.said) return
+    this.said = true
+    this.answer?.cannot()
   }
 
   /** A hidden tab loads nothing and its wait does not run: a browser that took the context of a tab in the background may give it back when the tab is shown. */
@@ -143,10 +155,28 @@ export class ContextWatch {
    * was made in between is as recent as any. A page that cannot keep the memory of its load could not tell the next loss
    * from the first, and makes none. An address that names the season of the still already is loaded again as it is: to go
    * to an address one is at loads nothing where it ends with a fragment. A load that cannot be made leaves the words.
+   *
+   * A browser that is on no network answers a load with a page of its own, and the globe, its still and its controls
+   * are gone: a laptop that wakes before its network is back loses its context just then. Where the browser says so,
+   * no load is made and no mark is written. The page stays as it does at a second loss, and when the browser says that
+   * the network is back it comes this way again: the mark read, the same address, and a tab that is hidden then loads
+   * when it is shown.
    */
   private again(): void {
     this.over = true
-    if (this.soon()) return void this.answer?.cannot()
+    if (this.soon()) return this.stay()
+    if (this.page.navigator.onLine === false) {
+      this.stay()
+      this.page.addEventListener(
+        'online',
+        () => {
+          this.over = false
+          this.move()
+        },
+        { once: true },
+      )
+      return
+    }
     try {
       this.page.sessionStorage.setItem(MEMORY, String(this.now()))
       const to = new URL(this.page.location.href)
@@ -154,7 +184,7 @@ export class ContextWatch {
       if (to.href === this.page.location.href) this.page.location.reload()
       else this.page.location.replace(to.href)
     } catch {
-      this.answer?.cannot()
+      this.stay()
     }
   }
 }

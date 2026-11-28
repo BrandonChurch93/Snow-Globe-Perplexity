@@ -33,7 +33,12 @@ interface Opts {
   late?: boolean
   /** What the app does when the watch tells it that the page stays as it stands. */
   says?: () => void
+  /** What the browser says of the network (navigator.onLine): `false` is no network. Left out, it says that it is on one. */
+  net?: unknown
 }
+
+/** A browser that has no navigator.onLine at all. */
+const UNSAID = Symbol('unsaid')
 
 function page(o: Opts = {}) {
   const heard: Record<string, ((e: Event) => void)[]> = {}
@@ -46,6 +51,13 @@ function page(o: Opts = {}) {
   const memory: Record<string, string> = {}
   const clock = { now: 1_700_000_000_000 }
   const told = { stood: 0, cannot: 0 }
+  /** The mark of a load as it read at the moment each load was asked for. */
+  const marked: (string | undefined)[] = []
+  /** What listens for the network at the window, each with whether it listens once. */
+  const nets: { heard: () => void; once: boolean }[] = []
+  const nav: { onLine?: unknown } = {}
+  if (!('net' in o)) nav.onLine = true
+  else if (o.net !== UNSAID) nav.onLine = o.net
   if (o.loadedAgo !== undefined) memory[MEMORY] = String(clock.now - o.loadedAgo)
 
   // As a browser has it: the calls live on the prototype and are listed with the object.
@@ -84,15 +96,21 @@ function page(o: Opts = {}) {
       href,
       replace: (to: string | URL): void => {
         if (o.held) throw new Error('no load')
+        marked.push(memory[MEMORY])
         loads.push(String(to))
       },
       reload: (): void => {
         if (o.held) throw new Error('no load')
+        marked.push(memory[MEMORY])
         reloads.push(href)
       },
     },
     sessionStorage: store,
     document: doc as unknown as LossPage['document'],
+    navigator: nav,
+    addEventListener: (type: string, heard: () => void, how?: { once?: boolean }): void => {
+      if (type === 'online') nets.push({ heard, once: how?.once === true })
+    },
     setTimeout: (over: () => void, ms: number): number => waits.push({ over, ms }),
   }
   const watch = new ContextWatch(canvas as unknown as HTMLCanvasElement, win, () => clock.now)
@@ -120,7 +138,15 @@ function page(o: Opts = {}) {
     doc.visibilityState = state
     for (const fn of shown) fn()
   }
-  return { watch, answer, win, canvas, gl, fire, show, waits, loads, reloads, reached, memory, clock, told, lose: () => fire('webglcontextlost'), giveBack: () => fire('webglcontextrestored') }
+  /** The network is back: the browser says so, and tells whoever listens at the window; one that listens once is told once. */
+  const online = (): void => {
+    nav.onLine = true
+    for (const l of nets.splice(0)) {
+      if (!l.once) nets.push(l)
+      l.heard()
+    }
+  }
+  return { watch, answer, win, canvas, gl, fire, show, waits, loads, reloads, reached, memory, clock, told, marked, nets, nav, online, lose: () => fire('webglcontextlost'), giveBack: () => fire('webglcontextrestored') }
 }
 
 describe('a page whose WebGL context is taken away', () => {
@@ -389,6 +415,157 @@ describe('a page whose WebGL context is taken away', () => {
     expect(p.waits.map((w) => w.ms)).toEqual([WAIT_MS])
     p.waits[0]!.over()
     expect(p.loads).toEqual(['https://globe.test/?quality=low&season=spring'])
+  })
+})
+
+/**
+ * A loss with the network gone: a laptop that wakes before its network is back, a phone long in the background. A load
+ * there would be answered by the browser with a page of its own, and the globe, its still and its controls would be
+ * gone. The page makes none: it stays as it does at a second loss, and loads itself once when the network is back.
+ */
+describe('a page whose WebGL context is taken away while the network is gone', () => {
+  it('a first loss with the network gone: when the wait is over no load is made and no mark is written, and the page stays on the still of the season as drawn with the words', () => {
+    const p = page({ net: false, season: 'fall' })
+    // The loss itself is answered as any first loss: the page stands on its still and asks for its context back.
+    expect(p.lose().kept).toBe(true)
+    expect(p.told).toEqual({ stood: 1, cannot: 0 })
+    expect(p.waits.map((w) => w.ms)).toEqual([WAIT_MS])
+    p.waits[0]!.over()
+    expect([p.loads, p.reloads]).toEqual([[], []])
+    expect(p.memory[MEMORY]).toBeUndefined()
+    expect(p.told).toEqual({ stood: 1, cannot: 1 })
+    // It stays while the network is gone, whatever follows: the context back, the tab hidden and shown, another loss.
+    p.giveBack()
+    p.show('hidden')
+    p.show('visible')
+    p.lose()
+    expect([p.loads, p.reloads]).toEqual([[], []])
+    expect(p.memory[MEMORY]).toBeUndefined()
+    expect(p.told).toEqual({ stood: 1, cannot: 1 })
+    expect(p.waits).toHaveLength(1)
+  })
+
+  it('a context that is given back while the network is gone: no load either, whether the network went before the loss or after it', () => {
+    const before = page({ net: false })
+    before.lose()
+    before.giveBack()
+    const after = page()
+    after.lose()
+    after.nav.onLine = false
+    after.giveBack()
+    for (const p of [before, after]) {
+      expect([p.loads, p.reloads]).toEqual([[], []])
+      expect(p.memory[MEMORY]).toBeUndefined()
+      expect(p.told).toEqual({ stood: 1, cannot: 1 })
+      p.waits[0]!.over()
+      expect([p.loads, p.reloads]).toEqual([[], []])
+      expect(p.told).toEqual({ stood: 1, cannot: 1 })
+    }
+  })
+
+  it('the network comes back: the one load, by the usual way, to the season of the still, with the mark written before it, and nothing loads it a second time', () => {
+    for (const [address, to] of [
+      ['https://globe.test/?quality=low&season=winter#review', 'https://globe.test/?quality=low&season=fall#review'],
+      ['https://globe.test/?season=fall#review', null],
+    ] as const) {
+      const p = page({ net: false, season: 'fall', address })
+      p.lose()
+      p.waits[0]!.over()
+      // It listens for the network once, and only from here.
+      expect(p.nets.map((l) => l.once), address).toEqual([true])
+      expect([p.loads, p.reloads], address).toEqual([[], []])
+      p.clock.now += 300_000
+      p.online()
+      expect([p.loads, p.reloads], address).toEqual(to === null ? [[], [address]] : [[to], []])
+      expect(p.memory[MEMORY], address).toBe(String(p.clock.now))
+      expect(p.marked, address).toEqual([String(p.clock.now)])
+      // The words were said once, and nothing that follows loads the page again.
+      p.online()
+      p.giveBack()
+      p.show('hidden')
+      p.show('visible')
+      p.lose()
+      expect(p.loads.length + p.reloads.length, address).toBe(1)
+      expect(p.told, address).toEqual({ stood: 1, cannot: 1 })
+      expect(p.nets, address).toEqual([])
+    }
+  })
+
+  it('the network comes back to a hidden tab: the rule of a hidden tab holds, and the load is made when the tab is shown', () => {
+    const p = page({ net: false })
+    p.lose()
+    p.giveBack()
+    p.show('hidden')
+    p.online()
+    expect([p.loads, p.reloads]).toEqual([[], []])
+    expect(p.memory[MEMORY]).toBeUndefined()
+    p.show('visible')
+    expect(p.loads).toEqual(['https://globe.test/?quality=low&season=spring'])
+    expect(p.marked).toEqual([String(p.clock.now)])
+    p.show('hidden')
+    p.show('visible')
+    expect(p.loads).toHaveLength(1)
+  })
+
+  it('a browser that does not say whether it is on a network is taken to be on one: onLine missing, or no boolean, loads as before', () => {
+    for (const net of [UNSAID, undefined, null, 0, '', 'false', 'offline', true]) {
+      const back = page({ net })
+      back.lose()
+      back.giveBack()
+      const none = page({ net })
+      none.lose()
+      none.waits[0]!.over()
+      for (const p of [back, none]) {
+        expect(p.loads, String(net)).toEqual(['https://globe.test/?quality=low&season=spring'])
+        expect(p.marked, String(net)).toEqual([String(p.clock.now)])
+        expect(p.told, String(net)).toEqual({ stood: 1, cannot: 0 })
+        expect(p.nets, String(net)).toEqual([])
+      }
+    }
+    expect('onLine' in page({ net: UNSAID }).nav).toBe(false)
+  })
+
+  it('only a page that stays for the network listens for it: a second loss soon after a load, a memory that cannot be read and a load made since the loss stay for good', () => {
+    const soon = page({ net: false, loadedAgo: 30_000 })
+    soon.lose()
+    const sealed = page({ net: false, sealed: true })
+    sealed.lose()
+    const since = page({ net: false })
+    since.lose()
+    since.memory[MEMORY] = String(since.clock.now)
+    since.giveBack()
+    for (const p of [soon, sealed, since]) {
+      expect(p.told).toEqual({ stood: 1, cannot: 1 })
+      expect(p.nets).toEqual([])
+      p.online()
+      p.giveBack()
+      p.show('visible')
+      expect([p.loads, p.reloads]).toEqual([[], []])
+      expect(p.told).toEqual({ stood: 1, cannot: 1 })
+    }
+  })
+
+  it('a load that the browser does not make when the network is back leaves the page as it stays: the words are said once', () => {
+    const p = page({ net: false, held: true })
+    p.lose()
+    p.giveBack()
+    expect(p.told).toEqual({ stood: 1, cannot: 1 })
+    p.online()
+    expect([p.loads, p.reloads]).toEqual([[], []])
+    expect(p.told).toEqual({ stood: 1, cannot: 1 })
+    // The network that goes again before the tab is shown: the page stays, says nothing twice, and listens once more.
+    const q = page({ net: false })
+    q.lose()
+    q.giveBack()
+    q.show('hidden')
+    q.online()
+    q.nav.onLine = false
+    q.show('visible')
+    expect([q.loads, q.reloads]).toEqual([[], []])
+    expect(q.told).toEqual({ stood: 1, cannot: 1 })
+    expect(q.nets.map((l) => l.once)).toEqual([true])
+    q.online()
+    expect(q.loads).toHaveLength(1)
   })
 })
 
