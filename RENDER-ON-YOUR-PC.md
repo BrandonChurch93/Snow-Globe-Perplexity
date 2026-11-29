@@ -150,7 +150,9 @@ node tools/handoff.mjs status
 - Its sentence beside `WHERE THE WORK STANDS:` names `the opening pack` of a word and says that `the stamp of
   this clone names` another one. A pull brought a new opening pack after the film here was tested or rendered.
   That is no failure. Its `NEXT LINE:` is the short test first (1.5 and 1.6 hold, with their stop) and, after
-  Brandon's yes to that test (2.2), the render line. The check, the delivery, the clean and the upload say
+  Brandon's yes to that test (2.2), the render line. Where a render was stopped before that, the sentence begins
+  `"render" was stopped before it ended, and its line is not the next one`: follow its `NEXT LINE:` all the
+  same, and do not run the render line in its place. The check, the delivery, the clean and the upload say
   `another opening pack` in a `FAIL:` for the same reason, and their sentence names the status line: run it and
   follow it. (Of a film whose record names no pack at all they say that it `does not name the opening pack`, and
   name the same line.)

@@ -4445,6 +4445,13 @@ describe('order 392: a line that is refused leaves every record, report and file
     } finally {
       fs.rmSync(t, { recursive: true, force: true })
     }
+    // the new sentence can meet Brandon's agent: the file names it once, where it lists what the status says, in the tool's words
+    const md = fs.readFileSync(rel('RENDER-ON-YOUR-PC.md'), 'utf8')
+    const named = '`"render" was stopped before it ended, and its line is not the next one`'
+    expect(md.replace(/\s+/g, ' ').split(named).length - 1).toBe(1)
+    expect(md.replace(/\s+/g, ' ')).toContain(`Where a render was stopped before that, the sentence begins ${named}: follow its \`NEXT LINE:\` all the same, and do not run the render line in its place.`)
+    expect(plan.why.startsWith(named.slice(1, -1))).toBe(true)
+    expect(guideCommands(md).size).toBe(27)
   })
 
   // SHOULD 5, b. The reader's fixture: a film A whose opening chunk names no pack, and no pull
