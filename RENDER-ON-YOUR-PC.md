@@ -134,6 +134,13 @@ Two answers are no stop:
   can happen after a restart of the agent. Nothing is wrong. Run the line that sentence names until it ends, then
   go on where you were. This is the one `FAIL:` that needs no report.
 
+One stop the tool makes itself. Work in the background that stands still is ended by the tool: when a tool it
+started has written no line, finished no new frame and written no file of the work for 45 minutes (longer on a
+machine whose short test measured slow frames), the work ends that tool and the browsers it recorded, and the
+last line says `FAIL: "<word>" was stopped before it ended: it stood still`, with how long nothing moved and the
+last line that tool wrote. It is a stop like every other: it is counted, nothing finished is lost, and the table
+above is the whole rule for it.
+
 ## If you are started in the middle
 
 Do this when you are a new agent and the work was begun before you (Brandon tells you so), or when you do not

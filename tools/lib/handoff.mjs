@@ -55,7 +55,7 @@ export const deliveryFolder = (small = false) => (small ? `${TITLE} (tool test)`
 export const TEST_VARIABLE = 'HANDOFF_TEST'
 const TEST_WORDS = ['software', 'small', 'tones', 'linux', 'inline', 'fast-watch', 'browser-moved', 'floors-high']
 export function testSwitches(text = '') {
-  const out = { software: false, small: false, tones: false, linux: false, inline: false, fastWatch: false, browserMoved: false, floorsHigh: false, angle: '', refs: '', stretch: '', stop: 0 }
+  const out = { software: false, small: false, tones: false, linux: false, inline: false, fastWatch: false, browserMoved: false, floorsHigh: false, angle: '', refs: '', stretch: '', stop: 0, still: 0, standIn: '' }
   for (const word of String(text).split(',').map((w) => w.trim()).filter(Boolean)) {
     const [key, value = ''] = word.split('=')
     if (key === 'angle' && /^[a-z0-9]+$/.test(value)) out.angle = value
@@ -66,6 +66,10 @@ export function testSwitches(text = '') {
     else if (key === 'floors-high' && !value) out.floorsHigh = true
     // the seconds after which a word in the foreground is ended with a last line of its own: 540 without this switch
     else if (key === 'short-limit' && /^[1-9]\d*$/.test(value)) out.stop = Number(value)
+    // the seconds after which work in the background that has not moved is ended: STILL_MINUTES without this switch
+    else if (key === 'still' && /^[1-9]\d*$/.test(value)) out.still = Number(value)
+    // what the stand-in tool of the word of the tool's own tests does (tools/handoff-stand-in.mjs)
+    else if (key === 'stand-in' && /^[a-z]+(-[a-z]+)*$/.test(value)) out.standIn = value
     else if (TEST_WORDS.includes(key) && !value) out[key] = true
     else throw new Error(`${TEST_VARIABLE} holds ${word}, which is no switch of the tool's tests`)
   }
@@ -1089,6 +1093,53 @@ export function jobStep({ job, cmd, alive, age }) {
   return { do: 'start' }
 }
 
+// ---------------------------------------------------------------------------------------------------------------------
+// Work in the background that stands still (order 396). A tool the handoff started that has not moved for the time
+// below is ended by the work itself, with the browsers it recorded, and the stop is said like every other stop.
+//
+// What counts as moving, for every tool that is watched: a line the tool wrote (but for the line in which the film's
+// own tool says that a frame is overdue, which says that nothing has moved), a file that appeared under out/, and a
+// file there that grew or was written again. The handoff's own records and the browsers' own folders do not count.
+
+/**
+ * THE ONE NUMBER: the minutes after which watched work that has not moved is ended. Never under 30. The longest
+ * silence of healthy work that was measured is one frame of the film at 3840 drawn in software: 4 to 10 minutes on
+ * the hosted Windows machines of the proofs, 12 to 15 minutes on the cloud's helpers. 45 is three times the longest.
+ */
+export const STILL_MINUTES = 45
+/** A machine whose short test measured slower frames than that is given this many of its slowest frame. */
+export const STILL_FRAMES = 4
+/**
+ * The seconds without a move after which the work is ended on this machine: the one number, or longer by the
+ * slowest frame the short test measured here, never shorter. `short` is the switch of the tool's own tests.
+ * @param {{ short?: number, frameSeconds?: number }} [p]
+ */
+export function stillSeconds({ short = 0, frameSeconds = 0 } = {}) {
+  if (short > 0) return short
+  return Math.max(STILL_MINUTES * 60, Math.ceil(STILL_FRAMES * (frameSeconds > 0 ? frameSeconds : 0)))
+}
+/**
+ * What does not count as a file of the work: the handoff's own records, which lie in its folder itself and are
+ * written while a tool is silent too (the heartbeat, the logs, the record of the work), and the two folders the
+ * browsers are kept in, where a browser that hangs still writes.
+ * @param {string} H the handoff's folder
+ * @returns {(file: string, entry: { isFile: () => boolean, name: string }) => boolean}
+ */
+export const ownOfHandoff = (H) => (file, entry) => path.dirname(file) === H && (entry.isFile() || entry.name === 'browser-profiles' || entry.name === 'browser-processes')
+/** A line of a started tool counts as moving, but for the one in which the film's tool says a frame is overdue. */
+export const movingLine = (line) => !/^(\[\d+\] )?OVERDUE: /.test(String(line))
+/**
+ * One look of the watch. `moved` is when the work last moved, `looked` when the watch last looked, `every` how often
+ * it looks. A look that comes far later than it was due shows that the machine slept or the process was held: the
+ * silence is then counted from this look, so that a machine that woke is not taken for work that stands still.
+ * @returns {{ moved: number, still: number, slept: boolean }} `still` is the silence in ms when the time is over, else 0
+ */
+export function stillStep({ now, looked, moved, every, limitSeconds }) {
+  if (now - looked > Math.max(3 * every, 120000)) return { moved: now, still: 0, slept: true }
+  const quiet = now - moved
+  return { moved, still: quiet >= limitSeconds * 1000 ? quiet : 0, slept: false }
+}
+
 /** One line of progress for a render: frames done and left, the pace, the expected end. */
 export function heartbeatLine({ done, total, secondsAFrame, leftSeconds, now = Date.now(), phase = '' }) {
   const left = total - done
@@ -1305,6 +1356,12 @@ export const COMMANDS = ['setup', 'doctor', 'test', 'approve', 'render', 'check'
 /** A word of the tool's own tests, which the handoff file never names: it sends stand-in files and takes no argument at all. */
 export const UPLOAD_TEST_WORD = 'upload-test'
 /**
+ * A word of the tool's own tests, which the handoff file never names: it starts a stand-in tool in the background, on
+ * the road of every started tool, to prove that work that stands still is ended. It runs only with the two switches
+ * of the tests (still=, stand-in=), which no line of the handoff file can give.
+ */
+export const STILL_TEST_WORD = 'still-test'
+/**
  * The switches of `stamp`, the remote team's word. One it does not know is refused before anything is drawn: a
  * mistyped switch would otherwise start hours of drawing, or write a stamp other than the one that was meant.
  */
@@ -1327,7 +1384,7 @@ export function stampArgProblem(rest) {
   return ''
 }
 export function argProblem(argv) {
-  const words = [...COMMANDS, UPLOAD_TEST_WORD]
+  const words = [...COMMANDS, UPLOAD_TEST_WORD, STILL_TEST_WORD]
   // approve alone carries more: which yes it is, and Brandon's own words (tools/lib/handoff-approve.mjs holds its rule)
   if (argv[0] === 'approve') {
     const a = approveArgs(argv)

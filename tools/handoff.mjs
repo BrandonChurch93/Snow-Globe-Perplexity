@@ -20,7 +20,7 @@ import './lib/handoff-win-fs.mjs'
 const WIN = process.platform === 'win32'
 const SELF = fileURLToPath(import.meta.url)
 const H = rel('out', 'work', 'handoff')
-const LONG = ['setup', 'test', 'render', 'check', 'upload', L.UPLOAD_TEST_WORD]
+const LONG = ['setup', 'test', 'render', 'check', 'upload', L.UPLOAD_TEST_WORD, L.STILL_TEST_WORD]
 const WATCH_SECONDS = 510
 // the longest a word in the foreground may take before the tool ends it with a last line of its own
 const SHORT_SECONDS = 540
@@ -175,6 +175,8 @@ async function runCommand(cmd, ctx) {
   // the packages are needed from here on
   // the word of the tool's own tests sends stand-ins it makes itself and needs no package
   if (cmd === L.UPLOAD_TEST_WORD) return (await import('./lib/handoff-upload.mjs')).uploadTest(ctx)
+  // the word of the tool's own tests for work that stands still starts a stand-in and needs no package either
+  if (cmd === L.STILL_TEST_WORD) return Work.stillTest(ctx)
   if (!fs.existsSync(rel('node_modules', 'playwright-core')) && cmd !== 'doctor' && cmd !== 'clean') return { pass: false, why: 'the packages are not installed yet. Run this line first: node tools/handoff.mjs setup' }
   if (cmd === 'doctor') return Work.doctor(ctx)
   if (cmd === 'test') return Work.shortTest(ctx)
@@ -335,9 +337,72 @@ async function worker(cmd, T) {
   process.on('uncaughtException', (e) => ctx.note(`uncaught: ${e?.stack ?? e}`))
   process.on('unhandledRejection', (e) => ctx.note(`unhandled: ${e?.stack ?? e}`))
   if (cmd !== 'setup') sweepLeftovers(ctx)
+  // Order 396: a tool this work started that has stood still for the stated time is ended here, by the work itself,
+  // and the stop is said like every other stop. What counts as moving is written in tools/lib/handoff.mjs.
+  const still = { tools: new Set(), moved: Date.now(), looked: Date.now(), printed: 0, print: '', last: '', tail: [], over: false }
+  const ownOfHandoff = L.ownOfHandoff(H)
+  const every = Math.min(20000, Math.max(200, Math.round((L.stillSeconds({ short: T.still }) * 1000) / 20)))
+  ctx.watch = {
+    started: (pid) => {
+      still.tools.add(pid)
+      still.moved = Date.now()
+    },
+    said: (line) => {
+      still.last = line
+      still.tail.push(line)
+      if (still.tail.length > 11) still.tail.shift()
+      if (L.movingLine(line)) still.moved = Date.now()
+    },
+    ended: (pid) => {
+      still.tools.delete(pid)
+      still.moved = Date.now()
+    },
+  }
+  const stoodStill = async (quiet) => {
+    still.over = true
+    // what the ended tool says from here on is not the word's end: the work ends itself with the stop
+    ctx.stood = true
+    const seconds = Math.round(quiet / 1000)
+    beat()
+    clearInterval(ticking)
+    clearInterval(saying)
+    clearInterval(watching)
+    ctx.note(`===== ${cmd} stood still: nothing moved for ${seconds} s, so the tool it started and its recorded browsers are ended =====`)
+    // the road that ends what stopped work left behind: the tools on record and the browsers recorded with this
+    // clone's own profile, each by its number and its start, and nothing else on the machine
+    sweepLeftovers(ctx)
+    const stop = await stopRecord(cmd, job, 'still', { seconds, last: still.last, tail: still.tail, reportFirst: true })
+    ctx.note(`===== ${cmd} ended: stopped by the tool itself (${stop.why}) =====`)
+    process.exit(0)
+  }
+  const watching = setInterval(() => {
+    const now = Date.now()
+    if (still.over) return
+    if (!still.tools.size) {
+      // nothing started is at work: nothing is watched
+      still.moved = now
+      still.looked = now
+      return
+    }
+    // a frame that appeared on disk, a file of the work that grew: looked at when the tool wrote no line of late
+    if (now - still.moved >= every && now - still.printed >= Math.min(60000, every * 2)) {
+      still.printed = now
+      const print = X.workPrint(rel('out'), ownOfHandoff)
+      if (print !== still.print) {
+        still.print = print
+        still.moved = now
+      }
+    }
+    const step = L.stillStep({ now, looked: still.looked, moved: still.moved, every, limitSeconds: L.stillSeconds({ short: T.still, frameSeconds: ctx.frameSeconds ?? 0 }) })
+    still.looked = now
+    still.moved = step.moved
+    if (step.slept) ctx.note(`the watch for work that stands still looked later than it was due (the machine slept or was held): the silence is counted from now`)
+    if (step.still) stoodStill(step.still).catch((e) => ctx.note(`the stop of work that stood still: ${e?.stack ?? e}`))
+  }, every)
   const done = await carryOut(cmd, ctx)
   clearInterval(ticking)
   clearInterval(saying)
+  clearInterval(watching)
   beat()
   const ownRecord = readOr(jobFile())
   if (!ownRecord?.id || ownRecord.id === id) writeJson(jobFile(), { ...job, state: 'done', verdict: done.state, why: done.why, where: done.where, ended: new Date().toISOString() })
@@ -404,7 +469,7 @@ function tailOf(name, most) {
  * run of the word does not stand in for it. It is recorded as a word that died, which is no failure of the film.
  * @returns {Promise<{ label: string, path: string }[]>} where the report is, for the lines above the verdict
  */
-async function deathReport(cmd, why, { died = true, lines = null } = {}) {
+async function deathReport(cmd, why, { died = true, lines = null, still = false } = {}) {
   const report = file(`report-${cmd}.txt`)
   const bar = '-'.repeat(100)
   const said = lines ? lines.slice(-40) : tailOf(`job-${cmd}.out`, 40)
@@ -416,7 +481,7 @@ async function deathReport(cmd, why, { died = true, lines = null } = {}) {
     `commit     ${gitLine(['rev-parse', 'HEAD']) || 'not read'}`,
     `tool       node tools/handoff.mjs ${cmd}, Node ${process.version} on ${process.platform} ${process.arch}`,
     bar,
-    `THE WORK OF "${cmd}" ENDED WITHOUT A REPORT OF ITS OWN. This report is written by the line that found it so.`,
+    still ? `THE WORK OF "${cmd}" STOOD STILL AND WAS ENDED BY THE TOOL ITSELF. This report is written by that work as it ended.` : `THE WORK OF "${cmd}" ENDED WITHOUT A REPORT OF ITS OWN. This report is written by the line that found it so.`,
     bar,
     said.length ? `what the work said last, ${said.length} ${said.length === 1 ? 'line' : 'lines'}:` : 'the work had said nothing yet.',
     ...said.map((l) => `  ${l}`),
@@ -448,12 +513,36 @@ async function stopEnd(cmd, job, how, minutes = 0) {
   // two lines can follow the same work. The stop is counted once: the line that comes second says what is on record
   const onRecord = readOr(jobFile())
   if (onRecord?.id === job.id && onRecord.state === 'stopped' && onRecord.why) end('FAIL', onRecord.why, [{ label: 'THE REPORT', path: file(`report-${cmd}.txt`) }])
+  const stop = await stopRecord(cmd, job, how, { minutes })
+  end('FAIL', stop.why, stop.where)
+}
+
+/**
+ * The one road on which a stop is recorded: it is counted in the record of the work, its sentence is made by the
+ * one rule (A.stopVerdict), and a report of its own holds the last lines the work wrote. The line that found work
+ * gone goes this road, and so does work that ended itself because it stood still (order 396). That work writes the
+ * report first and the record last, and marks the stop as not yet said: a line that follows it reads the record.
+ */
+async function stopRecord(cmd, job, how, { minutes = 0, seconds = 0, last = '', tail = [], reportFirst = false } = {}) {
   const beat = readOr(beatFile())
   const done = beat?.id === job.id && typeof beat.framesDone === 'number' ? beat.framesDone : null
   const stops = (job.stops ?? 0) + 1
-  const v = A.stopVerdict({ cmd, stops, how, minutes, line: SAME_LINE(cmd), made: (done ?? 0) > (job.doneBefore ?? 0) })
-  writeJson(jobFile(), { ...job, state: 'stopped', stops, doneBefore: done ?? job.doneBefore ?? null, final: !v.again, why: v.why, ended: new Date().toISOString() })
-  end('FAIL', v.why, await deathReport(cmd, v.why))
+  const v = A.stopVerdict({ cmd, stops, how, minutes, seconds, last, line: SAME_LINE(cmd), made: (done ?? 0) > (job.doneBefore ?? 0) })
+  const record = { ...job, state: 'stopped', stops, doneBefore: done ?? job.doneBefore ?? null, final: !v.again, why: v.why, ended: new Date().toISOString() }
+  if (!reportFirst) writeJson(jobFile(), record)
+  const where = await deathReport(cmd, v.why, how === 'still' ? { still: true, lines: [...tailOf(`job-${cmd}.out`, 28), `the last lines of the tool that was started (${tail.length}):`, ...tail.map((l) => `| ${l}`)] } : {})
+  if (reportFirst) writeJson(jobFile(), { ...record, said: false })
+  return { why: v.why, where }
+}
+
+/** Ends the line with a stop that is on record, and marks it as said: the next line carries on. */
+function saidStop(cmd, job) {
+  if (job.said === false) {
+    const { said, ...rest } = job
+    const now = readOr(jobFile())
+    if (now?.id === job.id && now.state === 'stopped') writeJson(jobFile(), rest)
+  }
+  end('FAIL', job.why ?? `"${cmd}" was stopped before it ended. Nothing finished is lost. Run the same line again and it carries on: ${SAME_LINE(cmd)}`, [{ label: 'THE REPORT', path: file(`report-${cmd}.txt`) }])
 }
 
 async function foreground(cmd, T) {
@@ -461,6 +550,12 @@ async function foreground(cmd, T) {
   let job = readOr(jobFile())
   const seen = readOr(seenFile())
   if (job && seen?.id === job.id && seen.shown) job.shown = true
+  // Work of this word that ended itself because it stood still, with no line there to say so: this line says the
+  // stop, once, and starts nothing. The same line run again carries on.
+  if (job?.cmd === cmd && job.state === 'stopped' && job.said === false) {
+    printNew(cmd, seen?.id === job.id ? (seen.offset ?? 0) : 0)
+    saidStop(cmd, job)
+  }
   const beat = readOr(beatFile())
   const last = job ? Date.parse(beat?.id === job.id ? beat.time : job.started) : 0
   const age = job ? (Date.now() - last) / 1000 : 0
@@ -519,8 +614,12 @@ async function foreground(cmd, T) {
       if (text) printReport(cmd, text, report)
       end(job.verdict === 'PASS' ? 'PASS' : 'FAIL', job.why, job.where ?? [])
     }
-    // another line said the stop of this work already: this line says the same and counts nothing
-    if (job.state === 'stopped' && job.cmd === cmd) end('FAIL', job.why ?? `"${cmd}" was stopped before it ended. Nothing finished is lost. Run the same line again and it carries on: ${SAME_LINE(cmd)}`, [{ label: 'THE REPORT', path: file(`report-${cmd}.txt`) }])
+    // another line said the stop of this work already, or the work ended itself because it stood still: this line
+    // says the same and counts nothing
+    if (job.state === 'stopped' && job.cmd === cmd) {
+      from = printNew(cmd, from)
+      saidStop(cmd, job)
+    }
     if (job.state === 'running' && job.pid && !X.alive(job.pid)) {
       const dead = job.id
       await sleep(1500)

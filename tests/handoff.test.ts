@@ -2232,7 +2232,10 @@ describe("order 312, the guards: Brandon's yes, the build of the test, and the c
     // a worker that is gone leaves one too, whether the line was following it or found it gone at its start
     expect(tool.match(/await stopEnd\(cmd, job, 'gone'\)/g)?.length ?? 0).toBe(2)
     expect(tool).toContain("await stopEnd(cmd, job, 'silent', Math.round(age / 60))")
-    expect(tool).toContain("end('FAIL', v.why, await deathReport(cmd, v.why))")
+    // order 396: every stop is recorded on one road, the one that work which ended itself for standing still goes too
+    expect(tool).toContain('const stop = await stopRecord(cmd, job, how, { minutes })')
+    expect(tool).toContain("end('FAIL', stop.why, stop.where)")
+    expect(tool).toContain("const where = await deathReport(cmd, v.why, how === 'still' ?")
     expect(tool).not.toContain('carrying on from there')
     expect(tool).not.toContain('it is ended and started again')
     const death = tool.slice(tool.indexOf('async function deathReport('), tool.indexOf('async function deathReport(') + 2600)
@@ -4589,5 +4592,284 @@ describe('order 392: a line that is refused leaves every record, report and file
       spy.mockRestore()
       fs.rmSync(t, { recursive: true, force: true })
     }
+  })
+})
+
+describe('order 396: work in the background that has stood still for a stated time is ended by the tool itself and said as a stop', () => {
+  const WIN = process.platform === 'win32'
+  // The road is the command line. A copy of the tools in a folder of its own is the clone of a test; the word of the
+  // tool's own tests starts the stand-in tool in the background there, on the road of every started tool, and the
+  // line is run as an agent runs it. The time is shortened by the switch of the tests, which no line of the file holds.
+  const scratch = () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'order-396-'))
+    fs.cpSync(rel('tools'), path.join(root, 'tools'), { recursive: true })
+    return root
+  }
+  const H = (root: string) => path.join(root, 'out', 'work', 'handoff')
+  const jobOf = (root: string) => {
+    try {
+      return readJson(path.join(H(root), 'job.json'))
+    } catch {
+      return null
+    }
+  }
+  const startsOf = (root: string): { tool: number; browser: number | null }[] => {
+    try {
+      return readJson(path.join(H(root), 'still-test', 'starts.json'))
+    } catch {
+      return []
+    }
+  }
+  /** One call of the line, as an agent makes it: its exit code, its last line, all it printed. */
+  const line = (root: string, how: string, still: number, timeout = 90000) => {
+    const r = spawnSync(process.execPath, [path.join(root, 'tools', 'handoff.mjs'), 'still-test'], { cwd: root, encoding: 'utf8', timeout, env: { ...process.env, HANDOFF_TEST: `fast-watch,still=${still},stand-in=${how}` } })
+    return { code: r.status, last: (r.stdout ?? '').trim().split('\n').at(-1) ?? '', out: `${r.stdout}${r.stderr}` }
+  }
+  /** The line run again while it answers RUNNING, `most` times at most: this is the test's own limit. */
+  const toItsEnd = (root: string, how: string, still: number, most = 2) => {
+    let r = line(root, how, still)
+    for (let n = 1; n < most && r.code === 3; n++) r = line(root, how, still)
+    return r
+  }
+  const pause = (ms: number) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
+  /** True once no process of this number is left, looked at for five seconds. */
+  const gone = (pid: number) => {
+    for (let n = 0; n < 50; n++) {
+      if (Machine.processStart(pid) === null) return true
+      pause(100)
+    }
+    return false
+  }
+  /** The frames of the stand-in on disk, each by its sha256 and its time of writing. */
+  const framesOf = (root: string) => {
+    const dir = path.join(H(root), 'still-test')
+    const out: Record<string, string> = {}
+    for (const n of fs.readdirSync(dir).filter((f) => f.endsWith('.png')).sort()) out[n] = `${L.sha256File(path.join(dir, n))} ${fs.statSync(path.join(dir, n)).mtimeMs}`
+    return out
+  }
+  /** What a test started is ended with it, and its folder is taken away. */
+  const sweep = (root: string) => {
+    const end = (pid: unknown) => {
+      try {
+        if (typeof pid === 'number' && pid > 1) process.kill(pid, 'SIGKILL')
+      } catch {}
+    }
+    end(jobOf(root)?.pid)
+    for (const s of startsOf(root)) {
+      end(s.tool)
+      end(s.browser)
+    }
+    fs.rmSync(root, { recursive: true, force: true })
+  }
+  const STOOD = (seconds: number, last: string) => new RegExp(`^FAIL: "still-test" was stopped before it ended: it stood still: nothing moved for (${seconds}|${seconds + 1}) s \\(no line of the tool it had started, no new frame, no file of the work that grew\\), so the tool ended it and the browsers it had recorded\\. The last line that tool wrote: "${last}"\\.`)
+  const AGAIN = 'Nothing finished is lost. Run the same line again and it carries on: node tools/handoff.mjs still-test'
+
+  it.skipIf(WIN)('1, a started tool that goes silent and never ends is ended by the work itself with the browser it recorded, and the word ends as a stop that is counted once: a hang in a close, and a frame that never answers', () => {
+    for (const [how, lastLine, frames] of [['close', 'stand-in: closing the browser', 3], ['frame', 'stand-in: drawing frame 2', 2]] as const) {
+      const root = scratch()
+      try {
+        const r = toItsEnd(root, how, 3)
+        // the word ends, and as a stop with the sentence of its own
+        expect(r.code, `${how}: ${r.out}`).toBe(1)
+        expect(r.last).toMatch(STOOD(3, lastLine))
+        expect(r.last.endsWith(AGAIN)).toBe(true)
+        // the tool and the browser it recorded are gone, ended by the road that ends what stopped work left behind
+        const [start] = startsOf(root)
+        expect(start.browser).toBeGreaterThan(1)
+        expect(gone(start.tool), `${how}: the tool`).toBe(true)
+        expect(gone(start.browser as number), `${how}: the browser`).toBe(true)
+        expect(r.out).toContain('MEASURED: ended 1 recorded tool and 1 recorded browser left by the handoff')
+        expect(fs.readdirSync(path.join(H(root), 'browser-processes'))).toEqual([])
+        expect(fs.existsSync(path.join(H(root), 'children.json'))).toBe(false)
+        // the record counts one stop, and holds the sentence the line said
+        const job = jobOf(root)
+        expect(job).toMatchObject({ cmd: 'still-test', state: 'stopped', stops: 1, final: false, why: r.last.replace(/^FAIL: /, '') })
+        expect(job.said).toBeUndefined()
+        // the same road as every other stop: how the word ended, and a report that holds the last lines the work wrote
+        expect(readJson(path.join(H(root), 'ended.json'))['still-test']).toMatchObject({ state: 'FAIL', died: true, why: job.why })
+        const report = fs.readFileSync(path.join(H(root), 'report-still-test.txt'), 'utf8')
+        expect(report).toContain('STOOD STILL AND WAS ENDED BY THE TOOL ITSELF')
+        expect(report).toContain(`| ${lastLine}`)
+        expect(report.trimEnd().split('\n').at(-1)).toBe(r.last)
+        expect(r.out).toContain(`THE REPORT   ${path.join(H(root), 'report-still-test.txt')}`)
+        // nothing finished is lost
+        expect(Object.keys(framesOf(root))).toHaveLength(frames)
+      } finally {
+        sweep(root)
+      }
+    }
+  }, 240000)
+
+  it.skipIf(WIN)('2, slow healthy work is not ended: a line, a frame and a growing file, each just inside the shortened time, several times in a row', () => {
+    const root = scratch()
+    try {
+      const t0 = Date.now()
+      const r = toItsEnd(root, 'slow', 5, 4)
+      expect(r.code, r.out).toBe(0)
+      expect(r.last).toBe('PASS: the stand-in tool ended well, and its 3 frames are in out/work/handoff/still-test')
+      // ten waits of 0.6 of the time, one after the other, and each but the last ended by one move of one kind
+      expect(Date.now() - t0).toBeGreaterThan(10 * 0.6 * 5000)
+      const log = fs.readFileSync(path.join(H(root), 'job-still-test.log'), 'utf8')
+      expect(log.match(/\| stand-in: slow line \d/g)).toHaveLength(3)
+      expect(log).toContain('| stand-in: the slow work ended well')
+      expect(Object.keys(framesOf(root))).toEqual(['frame-000000.png', 'frame-000001.png', 'frame-000002.png'])
+      expect(fs.statSync(path.join(H(root), 'still-test', 'film.part')).size).toBe(3000)
+      const job = jobOf(root)
+      expect(job).toMatchObject({ state: 'done', verdict: 'PASS' })
+      expect(job.stops).toBeUndefined()
+      expect(startsOf(root)).toHaveLength(1)
+    } finally {
+      sweep(root)
+    }
+  }, 240000)
+
+  it.skipIf(WIN)('3, after such a stop the same line carries on and ends in PASS, and the finished work is the same bytes; a stop that no line was there to hear is said once by the next line, which starts nothing', () => {
+    const root = scratch()
+    try {
+      // the line that started the work is cut off, as a command of an agent can be; the work goes on in the background
+      const cut = line(root, 'frame', 3, 1500)
+      expect(cut.code).not.toBe(0)
+      for (let n = 0; n < 250 && jobOf(root)?.state !== 'stopped'; n++) pause(100)
+      // the work ended itself, and the record says that no line has said the stop yet
+      expect(jobOf(root)).toMatchObject({ state: 'stopped', stops: 1, final: false, said: false })
+      const before = framesOf(root)
+      expect(Object.keys(before)).toEqual(['frame-000000.png', 'frame-000001.png'])
+      // the next line says the stop, counts nothing and starts nothing
+      const said = line(root, 'frame', 3)
+      expect(said.code, said.out).toBe(1)
+      expect(said.last).toMatch(STOOD(3, 'stand-in: drawing frame 2'))
+      expect(said.last.endsWith(AGAIN)).toBe(true)
+      expect(startsOf(root)).toHaveLength(1)
+      expect(jobOf(root)).toMatchObject({ state: 'stopped', stops: 1 })
+      expect(jobOf(root).said).toBeUndefined()
+      // the same line carries on and ends in PASS, and what was finished is the same bytes, not written again
+      const on = toItsEnd(root, 'frame', 3)
+      expect(on.code, on.out).toBe(0)
+      expect(on.last).toBe('PASS: the stand-in tool ended well, and its 4 frames are in out/work/handoff/still-test')
+      expect(startsOf(root)).toHaveLength(2)
+      const after = framesOf(root)
+      expect(Object.keys(after)).toHaveLength(4)
+      for (const f of Object.keys(before)) expect(after[f], f).toBe(before[f])
+      expect(jobOf(root)).toMatchObject({ state: 'done', verdict: 'PASS', stops: 1 })
+    } finally {
+      sweep(root)
+    }
+  }, 240000)
+
+  it.skipIf(WIN)('4, stopped twice by the watch with no more frames done in between: the word says what the row of the table says and names no line; with more frames done in between it names the line again', () => {
+    const never = scratch()
+    const more = scratch()
+    try {
+      const first = toItsEnd(never, 'never', 3)
+      expect(first.code, first.out).toBe(1)
+      expect(first.last).toMatch(STOOD(3, 'stand-in: drawing frame 1'))
+      expect(first.last.endsWith(AGAIN)).toBe(true)
+      const second = toItsEnd(never, 'never', 3)
+      expect(second.code, second.out).toBe(1)
+      expect(second.last).toMatch(STOOD(3, 'stand-in: drawing frame 1'))
+      expect(second.last.endsWith('This is stop 2 in a row, and no more frames were done since the stop before. Nothing finished is lost. Do not run the line again: stop and give Brandon the report')).toBe(true)
+      expect(second.last).not.toContain('node tools/handoff.mjs')
+      expect(jobOf(never)).toMatchObject({ state: 'stopped', stops: 2, final: true, doneBefore: 1 })
+      expect(startsOf(never)).toHaveLength(2)
+      for (const s of startsOf(never)) expect(gone(s.tool)).toBe(true)
+      // the row of the render in the file is the row this is held to
+      const guide = fs.readFileSync(rel('RENDER-ON-YOUR-PC.md'), 'utf8')
+      expect(guide).toContain('| `render` | `node tools/handoff.mjs render`. It carries on from the last finished frames | once more after each stop | it is stopped twice with no more frames done in between')
+      // a word that did more frames between its two stops is not told to stop
+      expect(toItsEnd(more, 'more', 3).last.endsWith(AGAIN)).toBe(true)
+      const again = toItsEnd(more, 'more', 3)
+      expect(again.code, again.out).toBe(1)
+      expect(again.last).toMatch(STOOD(3, 'stand-in: drawing frame 2'))
+      expect(again.last.endsWith(AGAIN)).toBe(true)
+      expect(jobOf(more)).toMatchObject({ state: 'stopped', stops: 2, final: false, doneBefore: 2 })
+      // the one rule that makes the sentence says the same of the render itself
+      const render = (made: boolean) => A.stopVerdict({ cmd: 'render', stops: 2, how: 'still', seconds: L.stillSeconds(), last: 'finished film-b-000120-000179', line: 'node tools/handoff.mjs render', made })
+      expect(render(false)).toEqual({ again: false, why: '"render" was stopped before it ended: it stood still: nothing moved for 45 min (no line of the tool it had started, no new frame, no file of the work that grew), so the tool ended it and the browsers it had recorded. The last line that tool wrote: "finished film-b-000120-000179". This is stop 2 in a row, and no more frames were done since the stop before. Nothing finished is lost. Do not run the line again: stop and give Brandon the report' })
+      expect(render(true).again).toBe(true)
+      expect(render(true).why.endsWith('Nothing finished is lost. Run the same line again and it carries on: node tools/handoff.mjs render')).toBe(true)
+    } finally {
+      sweep(never)
+      sweep(more)
+    }
+  }, 240000)
+
+  it('the time is one number in one place, never under 30 minutes and never shorter on any machine; what counts as moving, what is watched and what is left out; the file names the new FAIL once and gains no command', async () => {
+    // the one number, and twice the longest silence of healthy work that is known: a frame of 15 minutes
+    expect(L.STILL_MINUTES).toBe(45)
+    expect(L.STILL_MINUTES).toBeGreaterThanOrEqual(30)
+    expect(L.STILL_MINUTES).toBeGreaterThanOrEqual(2 * 15)
+    expect(L.stillSeconds()).toBe(45 * 60)
+    // longer by the slowest frame the short test measured on this machine, never shorter
+    expect(L.stillSeconds({ frameSeconds: 15 * 60 })).toBe(60 * 60)
+    expect(L.stillSeconds({ frameSeconds: 30 })).toBe(45 * 60)
+    expect(L.stillSeconds({ frameSeconds: 0 })).toBe(45 * 60)
+    // the switch of the tool's own tests alone makes it shorter, and no line of the file can give that switch
+    expect(L.stillSeconds({ short: 3, frameSeconds: 900 })).toBe(3)
+    expect(L.testSwitches('still=3,stand-in=close')).toMatchObject({ still: 3, standIn: 'close' })
+    expect(L.testSwitches('')).toMatchObject({ still: 0, standIn: '' })
+    expect(() => L.testSwitches('still=0')).toThrow()
+    const guide = fs.readFileSync(rel('RENDER-ON-YOUR-PC.md'), 'utf8')
+    for (const word of [L.TEST_VARIABLE, L.STILL_TEST_WORD, 'handoff-stand-in', 'still=']) expect(guide, word).not.toContain(word)
+    expect(L.argProblem([L.STILL_TEST_WORD])).toBe('')
+    expect(L.COMMANDS).not.toContain(L.STILL_TEST_WORD)
+    const refused = await Work.stillTest({ T: L.testSwitches('small'), H: os.tmpdir(), say: () => {}, note: () => {} })
+    expect(refused).toEqual({ pass: false, refused: true, why: '"still-test" is a word of the tool\'s own tests and does nothing without their switches' })
+    // what counts as moving: a line of the started tool, but for the line that says a frame is overdue
+    expect(L.movingLine('[1] finished film-b-000120-000179: 60 frames, 4.1 s a frame')).toBe(true)
+    expect(L.movingLine('simcache film-b: 12.0 of 60.0 s, 3 checkpoints, 41.2 s of work')).toBe(true)
+    expect(L.movingLine('waiting for the render that holds this clone\'s lock: master (pid 12), 3 min so far.')).toBe(true)
+    expect(L.movingLine('OVERDUE: frame 12 has been drawing for 20.0 min, 4.0 times the 300.0 s the frames so far give it.')).toBe(false)
+    expect(L.movingLine('[2] OVERDUE: frame 12 has been drawing for 20.0 min')).toBe(false)
+    // a file that appeared under out/ and a file there that grew count; the handoff's own records and the browsers' folders do not
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'order-396-print-'))
+    try {
+      const Hd = path.join(root, 'work', 'handoff')
+      const put = (f: string, text: string) => {
+        fs.mkdirSync(path.dirname(f), { recursive: true })
+        fs.writeFileSync(f, text)
+      }
+      const print = () => Machine.workPrint(root, L.ownOfHandoff(Hd))
+      put(path.join(root, 'work', 'master', 'film-b', 'frame-000000.png'), 'a')
+      const p0 = print()
+      for (const own of ['heartbeat.json', 'job.json', 'job-render.log', 'job-render.out', 'render-state.json', 'children.json']) put(path.join(Hd, own), String(Date.now()))
+      put(path.join(Hd, 'browser-profiles', 'playwright_chromiumdev_profile-x', 'Local State'), 'x')
+      put(path.join(Hd, 'browser-processes', '12.json'), '{}')
+      expect(print()).toBe(p0)
+      put(path.join(root, 'work', 'master', 'film-b', 'frame-000001.png'), 'b')
+      const p1 = print()
+      expect(p1).not.toBe(p0)
+      put(path.join(root, 'master', 'film.mp4.part'), 'xx')
+      const p2 = print()
+      expect(p2).not.toBe(p1)
+      fs.appendFileSync(path.join(root, 'master', 'film.mp4.part'), 'xx')
+      const p3 = print()
+      expect(p3).not.toBe(p2)
+      put(path.join(Hd, 'collect', 'film-b-000000-000059.mp4'), 'c')
+      expect(print()).not.toBe(p3)
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true })
+    }
+    // one look of the watch: under the time nothing, at the time the silence, and a machine that slept is not taken for still work
+    const N = 1_800_000_000_000
+    expect(L.stillStep({ now: N, looked: N - 20000, moved: N - 2_699_000, every: 20000, limitSeconds: 2700 })).toEqual({ moved: N - 2_699_000, still: 0, slept: false })
+    expect(L.stillStep({ now: N, looked: N - 20000, moved: N - 2_700_000, every: 20000, limitSeconds: 2700 })).toEqual({ moved: N - 2_700_000, still: 2_700_000, slept: false })
+    expect(L.stillStep({ now: N, looked: N - 3_600_000, moved: N - 3_700_000, every: 20000, limitSeconds: 2700 })).toEqual({ moved: N, still: 0, slept: true })
+    // what is watched: every tool that draws for the handoff. Left out: the two words of the film's tool that read a
+    // whole film with no line, no frame and no file meanwhile, the encode of a film and the collecting of its chunks
+    for (const [tool, args] of [['simcache.mjs', ['film-b', 'loop']], ['master.mjs', ['--calibrate']], ['shutter-frame.mjs', ['--what', 'film-b', '--frames', '120']], ['master.mjs', ['--what', 'opening', '--first', '0']], ['master.mjs', ['--what', 'film-b', '--procs', '2']], ['handoff-stand-in.mjs', ['close']]] as const) expect(Work.watchedTool(tool, [...args]), `${tool} ${args.join(' ')}`).toBe(true)
+    expect(Work.watchedTool('master.mjs', ['--encode', 'film-b', '--only', 'x'])).toBe(false)
+    expect(Work.watchedTool('master.mjs', ['--encode', 'film-b', '--test', '--gaps'])).toBe(false)
+    expect(Work.watchedTool('master.mjs', ['--collect', 'x', '--no-branches', '--only', 'y'])).toBe(false)
+    const work = fs.readFileSync(rel('tools', 'lib', 'handoff-work.mjs'), 'utf8')
+    expect(work).toContain('return runFile(ctx, process.execPath, [rel(\'tools\', tool), ...args], onLine, watchedTool(tool, args))')
+    // what setup starts goes by runFile alone and is not watched
+    expect(work).toContain("const ci = await runFile(ctx, process.execPath, [npm, 'ci', '--no-audit', '--no-fund'])")
+    // the file names the new FAIL once, where it lists the stops, with the number; no command is added
+    const flat = guide.replace(/\s+/g, ' ')
+    expect(flat.split('it stood still').length - 1).toBe(1)
+    expect(flat).toContain(`One stop the tool makes itself. Work in the background that stands still is ended by the tool: when a tool it started has written no line, finished no new frame and written no file of the work for ${L.STILL_MINUTES} minutes (longer on a machine whose short test measured slow frames), the work ends that tool and the browsers it recorded, and the last line says \`FAIL: "<word>" was stopped before it ended: it stood still\`, with how long nothing moved and the last line that tool wrote. It is a stop like every other: it is counted, nothing finished is lost, and the table above is the whole rule for it.`)
+    expect(guide.split('\n')[73]).toContain('| `RUNNING:` | 3 | the work goes on in the background and nothing is wrong | run the very same line again, as often as it takes. Start nothing else in between |')
+    expect(guide.split('\n')[131]).toBe('- `RUNNING:` is the answer of work that goes on. Run the same line again.')
+    expect(guideCommands(guide).size).toBe(27)
   })
 })

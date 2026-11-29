@@ -64,7 +64,19 @@ function trackChild(ctx, pid, on) {
   } catch {}
 }
 
-export function runFile(ctx, file, args, onLine = null) {
+/**
+ * Order 396: which started tools the work in the background watches for standing still. Every tool of this clone
+ * that runTool starts is watched, but for two words of the film's tool that read a whole film with no sign:
+ * - master --encode (in the short test and in the render): after its last line it decodes the whole film twice
+ *   and writes no line, no frame and no file meanwhile;
+ * - master --collect: after it has laid the chunks out it reads every frame of every chunk for flat frames, and
+ *   writes no line and no file until it has read them all.
+ * How long that takes grows with the film and the machine, so no measure holds for either while it is healthy.
+ * What runFile starts by itself (npm, the build, ffmpeg for the made-up sound) is not watched either.
+ */
+export const watchedTool = (tool, args) => !(tool === 'master.mjs' && (args.includes('--encode') || args.includes('--collect')))
+
+export function runFile(ctx, file, args, onLine = null, watched = false) {
   return new Promise((resolve) => {
     const t0 = Date.now()
     let child
@@ -75,6 +87,9 @@ export function runFile(ctx, file, args, onLine = null) {
       return resolve({ code: -1, tail: [e.message], seconds: 0 })
     }
     trackChild(ctx, child.pid, true)
+    // the work in the background knows from here when this tool last moved (tools/handoff.mjs, the watch)
+    const watch = watched ? ctx.watch : null
+    watch?.started(child.pid)
     const tail = []
     let rest = ''
     const line = (l) => {
@@ -82,6 +97,7 @@ export function runFile(ctx, file, args, onLine = null) {
       tail.push(l)
       if (tail.length > 80) tail.shift()
       ctx.note(`  | ${l}`)
+      watch?.said(l)
       onLine?.(l)
     }
     const take = (d) => {
@@ -93,15 +109,36 @@ export function runFile(ctx, file, args, onLine = null) {
     child.stderr.on('data', take)
     child.on('error', (e) => resolve({ code: -1, tail: [...tail, e.message], seconds: (Date.now() - t0) / 1000 }))
     child.on('close', (code) => {
+      // a tool the watch ended for standing still gives the word no answer: the work ends itself with the stop
+      if (ctx.stood) return
       line(rest)
       trackChild(ctx, child.pid, false)
+      watch?.ended(child.pid)
       resolve({ code, tail, seconds: (Date.now() - t0) / 1000 })
     })
   })
 }
 export const runTool = (ctx, tool, args, onLine = null) => {
   ctx.note(`> node tools/${tool} ${args.join(' ')}`)
-  return runFile(ctx, process.execPath, [rel('tools', tool), ...args], onLine)
+  return runFile(ctx, process.execPath, [rel('tools', tool), ...args], onLine, watchedTool(tool, args))
+}
+
+/**
+ * Order 396: the word of the tool's own tests. It starts the stand-in tool on the road of every started tool, and
+ * passes when the stand-in ended well. It runs only with the two switches of the tests, and draws nothing.
+ */
+export async function stillTest(ctx) {
+  const how = ctx.T.standIn
+  if (!(ctx.T.still > 0) || !how) return { pass: false, refused: true, why: `"${L.STILL_TEST_WORD}" is a word of the tool's own tests and does nothing without their switches` }
+  const dir = path.join(ctx.H, 'still-test')
+  fs.mkdirSync(dir, { recursive: true })
+  const framesNow = () => fs.readdirSync(dir).filter((f) => /^frame-\d+\.png$/.test(f)).length
+  // the frames on disk, as the render counts its own: a stop is held against the frames done at the stop before
+  ctx.heartbeat = () => ({ framesDone: framesNow() })
+  ctx.say(`the stand-in tool is started (${how}); work that has not moved for ${ctx.T.still} s is ended`)
+  const r = await runTool(ctx, 'handoff-stand-in.mjs', [how, dir, String(ctx.T.still)])
+  if (r.code !== 0) return { pass: false, why: `the stand-in tool ended with code ${r.code}: ${r.tail[r.tail.length - 1] ?? 'it wrote nothing'}` }
+  return { pass: true, why: `the stand-in tool ended well, and its ${framesNow()} frames are in ${short(dir)}` }
 }
 const lastLines = (r, n = 12) => r.tail.slice(-n).join('\n')
 /** The sentence a failed tool ended with: its own last line that starts with its name, or its last line. */
@@ -1752,6 +1789,9 @@ export async function fullRender(ctx) {
   const total = sum(parts.map((p) => p.last - p.first + 1))
   const counts = { 'film-b': L.countsOf(stamp.samples?.['film-b']), loop: L.countsOf(stamp.samples?.loop) }
   const cost = test?.cost?.perSample > 0 ? test.cost : null
+  // order 396: the slowest frame the short test measured on this machine. Work that stands still is ended after
+  // the one number of tools/lib/handoff.mjs, or later by this measure, never sooner
+  if (cost && !mode.small) ctx.frameSeconds = cost.each + cost.perSample * Math.max(0, ...(counts['film-b'] ?? []), ...(counts.loop ?? []))
   const gain = procs === 2 ? Math.max(1, test?.gainMeasured ?? 1) : 1
   const drawn = { session: 0, t0: Date.now() }
   let inBatch = 0

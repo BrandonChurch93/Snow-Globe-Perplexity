@@ -271,6 +271,42 @@ export function stopLeftBrowsers(work) {
   return endRememberedBrowsers(work)
 }
 
+/**
+ * What the work on disk looks like at this moment: how many files, their bytes, the newest time of writing. Two
+ * looks that give the same answer saw no file appear, none grow and none written again.
+ * @param {string} root
+ * @param {(file: string, entry: fs.Dirent) => boolean} [skip] what does not count
+ */
+export function workPrint(root, skip = () => false) {
+  let files = 0
+  let bytes = 0
+  let newest = 0
+  const walk = (dir, depth) => {
+    let list
+    try {
+      list = fs.readdirSync(dir, { withFileTypes: true })
+    } catch {
+      return
+    }
+    for (const e of list) {
+      const p = path.join(dir, e.name)
+      if (skip(p, e)) continue
+      if (e.isDirectory()) {
+        if (depth < 16) walk(p, depth + 1)
+      } else if (e.isFile()) {
+        try {
+          const s = fs.statSync(p)
+          files++
+          bytes += s.size
+          if (s.mtimeMs > newest) newest = s.mtimeMs
+        } catch {}
+      }
+    }
+  }
+  walk(root, 0)
+  return `${files} files, ${bytes} bytes, newest ${newest}`
+}
+
 /** Whether a process with this number lives. */
 export const alive = (pid) => {
   try {
