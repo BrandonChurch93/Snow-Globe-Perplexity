@@ -1222,6 +1222,13 @@ export const RENDER_NOT_NEXT = 'its line is not the next one: it would be refuse
 export const RENDER_REFUSED_NOW = 'its line would be refused now and would draw nothing'
 /** Order 405: the last words of a stop of the render that does not name the render line (no dot: the line is its end). */
 export const STATUS_SAYS = `Run the status line, which says where the work stands and which line comes next, if any: ${LINE('status')}`
+/**
+ * Order 410, MUST 9: the words of a stop of the render where the plan names another line than the render line, or
+ * none, and none of the sentences above is the reason (no capital, no dot).
+ */
+export const RENDER_NOT_NEXT_NOW = 'its line is not the next one now'
+/** Order 410, MUST 9: what the status says after the sentence of a render line that would be refused (no dot). */
+export const RENDER_TABLE = 'Do the one thing the table of 2.2 names for that sentence. If it names none, stop and give Brandon the report'
 
 /**
  * Where the work stands in this clone, read from the records alone, and the one line that carries on.
@@ -1238,9 +1245,12 @@ export const STATUS_SAYS = `Run the status line, which says where the work stand
  * passed here and its report by its sha256. `packWhy` is why the pack on disk may not be used now, or empty.
  * Order 392, SHOULD 5: a render that was stopped is told to carry on only where the build and the pack are those of
  * the short test still and the pack on disk may be used. Else the line the render's own refusal sends to is named.
- * @param {{ packages: boolean, engineHere: string, engineBuilt: string, ended?: Record<string, any>, job?: { cmd: string, state: string, alive: boolean, stops?: number, final?: boolean } | null, renderBegun?: boolean, pack?: Record<string, string> | null, yes?: boolean, packWhy?: string }} o
+ * Order 410, MUST 9: `renderWhy` is why the render line would be refused now, before anything is drawn, in the
+ * words of the render's own guard (the stamp's references and floors, the card, its driver, Chrome, the sound, the
+ * room on the disk), or empty. Where it is not empty the render line is not named: the sentence is said in its place.
+ * @param {{ packages: boolean, engineHere: string, engineBuilt: string, ended?: Record<string, any>, job?: { cmd: string, state: string, alive: boolean, stops?: number, final?: boolean } | null, renderBegun?: boolean, pack?: Record<string, string> | null, yes?: boolean, packWhy?: string, renderWhy?: string }} o
  */
-export function statusPlan({ packages, engineHere, engineBuilt, ended = {}, job = null, renderBegun = false, pack = null, yes = false, packWhy = '' }) {
+export function statusPlan({ packages, engineHere, engineBuilt, ended = {}, job = null, renderBegun = false, pack = null, yes = false, packWhy = '', renderWhy = '' }) {
   const last = (w) => ended[w] ?? null
   // the words of a word, without the dot at their end: the sentence here puts its own
   const said = (w) => String(last(w)?.why ?? '').trim().replace(/[.\s]+$/, '')
@@ -1300,6 +1310,8 @@ export function statusPlan({ packages, engineHere, engineBuilt, ended = {}, job 
     const first = changed ? before() : null
     if (first) return { ...first, why: `${RENDER_STOPPED_AND}${RENDER_NOT_NEXT}. ${first.why[0].toUpperCase()}${first.why.slice(1)}` }
     if (packWhy) return none('render', `${RENDER_STOPPED_AND}${RENDER_REFUSED_NOW}: ${packWhy}. ${PACK_STOP}`)
+    // order 410, MUST 9: every other reason for which the render line would be refused before it draws
+    if (!first && renderWhy) return none('render', `${RENDER_STOPPED_AND}${RENDER_REFUSED_NOW}: ${renderWhy}. ${RENDER_TABLE}`)
   }
   if (stopped && STAGES.concat('upload').includes(stopped) && !ok(stopped)) {
     return run(stopped, stopped, `"${stopped}" was stopped before it ended (sleep, a restart, a closed window). Run its line once more: it carries on and nothing finished is lost. If it stops a second time at the same place, stop and report`)
@@ -1307,7 +1319,8 @@ export function statusPlan({ packages, engineHere, engineBuilt, ended = {}, job 
   const first = before()
   if (first) return first
   // the render line reads the pack on disk before it draws: where the pack may not be used, the line is not named
-  const render = (why) => (packWhy ? none('render', `the render line would be refused now and would draw nothing: ${packWhy}. ${PACK_STOP}`) : run('render', 'render', why))
+  // (order 410, MUST 9: and so where the render's own guard would refuse it for another reason)
+  const render = (why) => (packWhy ? none('render', `the render line would be refused now and would draw nothing: ${packWhy}. ${PACK_STOP}`) : renderWhy ? none('render', `the render line would be refused now and would draw nothing: ${renderWhy}. ${RENDER_TABLE}`) : run('render', 'render', why))
   if (!ok('render')) {
     // order 392, SHOULD 3: the render is named before it was begun only when the yes on record names this very test
     // and its report. Then step 2 was reached by his word, and its line is the one that carries on
@@ -1319,7 +1332,7 @@ export function statusPlan({ packages, engineHere, engineBuilt, ended = {}, job 
     // (the render was refused because the build or the pack had changed since the test, and the test was run again)
     if (failed('render') && last('render').refused && Date.parse(last('test').time) > Date.parse(last('render').time)) return render("the render line was last refused before the short test that has passed here since. The full render is started by its line, and only after Brandon's yes for this test, as 2.2 says")
     if (failed('render') && last('render').refused) return none('render', `the render line was refused and drew nothing: ${said('render')}. Do the one thing the table of 2.2 names for that sentence. If it names none, stop and give Brandon the report`)
-    if (died('render')) return packWhy ? render('') : again('render')
+    if (died('render')) return packWhy || renderWhy ? render('') : again('render')
     if (failed('render')) return none('render', `the render ended in FAIL: ${said('render')}. Do the one thing the table of 2.2 names for that sentence. If it names none, stop and give Brandon the report`)
     if (last('render')?.state === 'PASS' && last('render').engineHash === engineHere && !thisPack('render')) return render(`the full render that ended here read ${packWords('render')}. The short test passed with the pack of this clone. The render line draws the opening again from this pack and encodes film A again, and it keeps every finished chunk of film B and of the loop. It starts only after Brandon's yes for this test, as 2.2 says`)
     return render('the full render was begun here and has not ended. Its line carries on from the last finished frames')
@@ -1334,6 +1347,20 @@ export function statusPlan({ packages, engineHere, engineBuilt, ended = {}, job 
   return run('clean', 'clean', 'the four files are delivered to the Desktop. The upload of 2.5 comes before this line, and only if Brandon said yes to it')
 }
 
+/**
+ * Order 410, MUST 9, a: the rows of the words as they stand once the stop of `cmd` is written. The stop asks the
+ * plan before its own row is there, and it is asked as the status is asked after it: with the row of that stop in
+ * place of what the word said before (the PASS of an earlier run among it). So the stop and the status that
+ * follows it say the same.
+ * @param {Record<string, any>} ended how each word last ended
+ * @param {string} cmd the word that is stopped
+ * @param {string} engineHere
+ * @param {Record<string, string> | null} [pack] the opening pack the stamp names
+ */
+export function withStopRow(ended, cmd, engineHere, pack = null) {
+  return { ...(ended ?? {}), [cmd]: { state: 'FAIL', why: '', time: new Date().toISOString(), engineHash: engineHere, ...(pack && PACKED.includes(cmd) ? { pack } : {}), died: true } }
+}
+
 /** Order 405: the work the status plan is asked with by the stop of a render: a render that was stopped once. */
 export const RENDER_STOPPED = Object.freeze({ cmd: 'render', state: 'stopped', alive: false, stops: 1, final: false })
 
@@ -1343,12 +1370,15 @@ export const RENDER_STOPPED = Object.freeze({ cmd: 'render', state: 'stopped', a
  * asked as for a render that was stopped (RENDER_STOPPED), so the stop and the status say the same of the same
  * records: where the build or the opening pack is not the one of the short test any more, or the pack on disk may
  * not be used, the render line would be refused, and the stop names the status line in its place.
- * @param {{ why: string }} plan what statusPlan gives for the records, with RENDER_STOPPED as its `job`
+ * Order 410, MUST 9: the stop names the render line only where the plan names it. Wherever the plan names another
+ * line or none, for whatever reason, the stop ends with the status line: where the render's own guard would refuse
+ * the line it says so, and in every other case it says that the render line is not the next one now.
+ * @param {{ why: string, next?: string }} plan what statusPlan gives for the records, with RENDER_STOPPED as its `job`
  */
 export function renderStopSays(plan) {
-  const words = [RENDER_NOT_NEXT, RENDER_REFUSED_NOW].find((w) => plan.why.startsWith(`${RENDER_STOPPED_AND}${w}`))
-  if (!words) return ''
-  const why = words === RENDER_REFUSED_NOW ? `${words}, because the opening pack on disk may not be used` : words
+  if (plan.next === LINE('render')) return ''
+  const words = [RENDER_NOT_NEXT, RENDER_REFUSED_NOW].find((w) => plan.why.startsWith(`${RENDER_STOPPED_AND}${w}`)) ?? RENDER_NOT_NEXT_NOW
+  const why = words === RENDER_REFUSED_NOW && plan.why.endsWith(PACK_STOP) ? `${words}, because the opening pack on disk may not be used` : words
   return `${why[0].toUpperCase()}${why.slice(1)}. ${STATUS_SAYS}`
 }
 
@@ -1357,7 +1387,7 @@ export function renderStopSays(plan) {
  * @param {Parameters<typeof statusPlan>[0]} o what the status plan is asked with. Its `job` is not read
  */
 export function renderStopNext(o) {
-  return renderStopSays(statusPlan({ ...o, job: RENDER_STOPPED }))
+  return renderStopSays(statusPlan({ ...o, ended: withStopRow(o.ended, 'render', o.engineHere, o.pack ?? null), job: RENDER_STOPPED }))
 }
 
 /**

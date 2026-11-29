@@ -143,9 +143,12 @@ above is the whole rule for it.
 
 One stop names another line. A render was stopped, and by the time its stop is said the render line would be
 refused: the build or the opening pack is not the one of the short test any more (a pull came in between), or
-the pack on disk may not be used. That `FAIL:` then says `Its line is not the next one` or
+the pack on disk may not be used, or the render line would refuse before it draws for another reason (the stamp,
+the card that draws, its driver or Chrome is not what the short test passed on, a final mix is not the stamp's,
+or the drive has too little room). That `FAIL:` then says `Its line is not the next one` or
 `Its line would be refused now`, and it ends with the status line in place of the render line. Run the status
-line and follow it, and do not run the render line. The stop is counted like every other.
+line and follow it, and do not run the render line. The stop is counted like every other. The status line asks
+the same before it names the render line: where the line would be refused, it names none and gives the sentence.
 
 ## If you are started in the middle
 

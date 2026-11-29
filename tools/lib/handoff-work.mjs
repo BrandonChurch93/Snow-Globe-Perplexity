@@ -749,13 +749,18 @@ function engineChunksOnDisk(ctx, mode, parts) {
  * record is written again from their word and nothing is drawn. Where a picture must be drawn although chunks lie
  * on disk, that is said at once with their count: they name another one and are drawn again before the join.
  * `draw: false` only looks and says what would be done (the render's refusals come before anything is drawn).
+ * `look: true` (order 410, MUST 9) reads which picture is kept and writes nothing at all.
  */
-async function keptCalibration(ctx, mode, hash, parts, { draw = true } = {}) {
-  calibrationHome(ctx)
+async function keptCalibration(ctx, mode, hash, parts, { draw = true, look = false } = {}) {
+  if (!look) calibrationHome(ctx)
   const { machineId, rendererName } = await import('./browser.mjs')
   const want = { engineHash: hash, renderer: rendererName(mode.local), machine: machineId() }
   const onDisk = engineChunksOnDisk(ctx, mode, parts)
-  const step = L.calibrationStep({ record: readOr(CAL_FILE()), chunks: onDisk, want })
+  // order 410, MUST 9: a look writes nothing and puts nothing back. A kept record that stands aside while a second
+  // picture is drawn is the kept one
+  const record = look && fs.existsSync(`${CAL_FILE()}.kept`) ? readOr(`${CAL_FILE()}.kept`) : readOr(CAL_FILE())
+  const step = L.calibrationStep({ record, chunks: onDisk, want })
+  if (look) return { ok: true, did: step.do, sha256: step.do === 'draw' ? null : step.sha256, seconds: null, again: 0 }
   const others = (sha) => onDisk.filter((c) => !L.chunkCounts(c, { what: c.what, engineHash: hash, calibration: sha }))
   const again = (list) => `${list.length} finished ${list.length === 1 ? 'chunk' : 'chunks'} (${sum(list.map((c) => c.frames))} frames) on disk ${list.length === 1 ? 'names' : 'name'} another build or another calibration picture, and ${list.length === 1 ? 'is' : 'are'} drawn again before the films are joined`
   if (step.do === 'keep') {
@@ -1684,16 +1689,81 @@ export function renderPack(mode, stamp, smallDir, hash) {
   return P.smallPackProblem(smallDir, { from: named, engineHash: hash, width: mode.format.width, height: mode.format.height }) ? null : P.packIdentity(smallDir)
 }
 
-export async function fullRender(ctx) {
+/**
+ * Order 410, MUST 9: what the machine says now, by a look alone: the cards and the driver the system names, and
+ * Chrome on an empty page for the card that draws and for its version, as the render reads them before every
+ * batch. No page of the build is loaded and nothing is drawn. It answers in the doctor's form, so that the guard of
+ * the render reads it in the doctor's place: `pass` is false where the machine or Chrome could not be asked, or
+ * where Chrome draws on another card than it must.
+ */
+export async function lookAtMachine(ctx, mode) {
+  const first = (e) => String(e?.message ?? e).split('\n')[0]
+  let machine
+  try {
+    machine = X.readMachine()
+  } catch (e) {
+    return { pass: false, why: `the machine could not be read: ${first(e)}`, look: true }
+  }
+  const driver = A.driverText({ platform: process.platform, os: machine.os, cards: machine.cards, wanted: L.wantedCard(machine.cards) }).text
+  // the switches Chrome is started with are set for this look alone, and put back as they were. This Chrome is not
+  // put on record among the browsers of a render (no profile folder of the handoff is made for it): it is open
+  // for one question and is closed here
+  const kept = { args: process.env.SHOWCASE_LOCAL_ARGS, profile: process.env[PROFILE_ENV] }
+  const back = (name, value) => (value === undefined ? delete process.env[name] : (process.env[name] = value))
+  let seen
+  let timer
+  try {
+    setChromeSwitches({ T: ctx.T })
+    delete process.env[PROFILE_ENV]
+    // a Chrome that does not answer is not waited for without end: then nothing is known, and that is said
+    const late = new Promise((_, no) => (timer = setTimeout(() => no(new Error(LOOK_LATE)), LOOK_SECONDS * 1000)))
+    seen = await Promise.race([readRenderer(mode), late])
+  } catch (e) {
+    if (first(e) === LOOK_LATE) return { pass: true, why: '', machine, driver, look: true, notAsked: LOOK_LATE }
+    return { pass: false, why: `Chrome could not be opened to ask which card draws: ${first(e)}`, machine, driver, look: true }
+  } finally {
+    clearTimeout(timer)
+    back('SHOWCASE_LOCAL_ARGS', kept.args)
+    back(PROFILE_ENV, kept.profile)
+  }
+  const verdict = L.drawVerdict({ renderer: seen.renderer, cards: machine.cards, allowSoftware: ctx.T.software })
+  return { pass: verdict.ok, why: verdict.ok ? '' : verdict.why, machine, driver, renderer: seen.renderer, page: { browser: seen.browser }, look: true }
+}
+
+/** How long the look waits for Chrome on an empty page, and what it says where Chrome did not answer in that time. */
+const LOOK_SECONDS = 90
+const LOOK_LATE = `Chrome did not answer within ${LOOK_SECONDS} s on an empty page`
+
+/** The first words of a render that is refused for what `L.renderRefusals` or the opening pack says. */
+const RENDER_REFUSED = 'the full render is refused, and nothing was drawn: '
+
+/**
+ * Order 410, MUST 9: the one place that holds every reason for which the render line is refused before anything is
+ * drawn, in the order the line asks them: the stamp and its release, what the machine says, the record of the short
+ * test, the sound, the room on the disk, the opening pack on disk, and the build the test passed on (the engine,
+ * the stamp's references and floors, the kept calibration picture, the card that draws, its driver and Chrome).
+ * The render line asks it and is refused by it. The approve line asks it before a yes is recorded. The stop of a
+ * render and the status ask it before they name the render line.
+ * `see` gives what the machine says now. The render and the approve line hand in the doctor, which loads the page
+ * of the build and draws one picture. The stop and the status hand in `lookAtMachine` and say `look`: then nothing
+ * is written, put back or drawn, and what the doctor alone can find (a tool that is missing, an error of the
+ * build's page) is not asked: the render line finds that itself.
+ * @param {any} ctx
+ * @param {{ see: (mode: any) => Promise<any>, look?: boolean }} o
+ * @returns {Promise<{ why: string, said: string, more: Record<string, any>, seen: any }>} `why` is the sentence of
+ *   the render line, or '' where the line would not be refused here; `said` is the same without the words that say
+ *   that a render was refused; `more` goes into the answer of the line; `seen` is what was read, for the render
+ */
+export async function renderGuard(ctx, { see, look = false }) {
   const stamp = readStamp()
   const cfg = loadCfg()
   const mode = modeOf(ctx, cfg)
   const hash = engineHash()
-  const fail = (why, extra = {}) => ({ pass: false, why, ...extra })
+  const fail = (why, more = {}, said = why) => ({ why, said, more, seen: null })
   // the gate comes before anything else is read or drawn
   const gate = L.renderRefusals({ stamp, engineHash: hash, doctor: { pass: true }, test: { pass: true, engineHash: hash }, sound: [], small: mode.small })
   if (gate.length) return fail(gate[0], { refused: true })
-  const doc = await doctor(ctx)
+  const doc = await see(mode)
   const { machineId } = await import('./browser.mjs')
   const test = readOr(path.join(ctx.H, 'test.json'))
   let sound = soundState(stamp)
@@ -1704,10 +1774,10 @@ export async function fullRender(ctx) {
   const need = diskNeed(stamp, mode, test?.disk ?? null, procs)
   const parts = renderParts(stamp, mode)
   // the tool's own small run: chunks that a test set aside and could not put back come back first
-  backSmallRender(ctx)
+  if (!look) backSmallRender(ctx)
   // the calibration picture, before the first look at the chunks: kept, or written again from the chunks' word.
   // Where one must be drawn, that is done further down, after the refusals
-  let cal = await keptCalibration(ctx, mode, hash, parts, { draw: false })
+  const cal = await keptCalibration(ctx, mode, hash, parts, { draw: false, look })
   // a chunk on disk counts only for the build the approved test passed on, with the bytes its record names
   const ledger = readLedger(ctx)
   // a chunk of the opening counts only when it was made from the pack this render reads: the pack the stamp names,
@@ -1720,19 +1790,44 @@ export async function fullRender(ctx) {
   const sameDrive = X.sameDrive(rel(), existingFolder(doc.machine?.desktop ?? rel()))
   const left = A.diskRemaining(need, { ...workDone(ctx, stamp, mode), chunksFinished: sum(planNow.map((p) => p.finished)), sameDrive })
   const refusals = L.renderRefusals({ stamp, engineHash: hash, doctor: doc, test, sound, freeGb: L.gb(X.freeBytes(rel())), needGb: L.gb(left.total), small: mode.small, machine: machineId() })
-  if (refusals.length) return fail(`the full render is refused, and nothing was drawn: ${refusals.join('. ')}`, { refused: true, refusals })
+  if (refusals.length) return fail(`${RENDER_REFUSED}${refusals.join('. ')}`, { refused: true, refusals }, refusals.join('. '))
   if (!mode.small && test.software) return fail('the short test here was drawn in software, so no full render starts on this machine', { refused: true })
   // order 340, addition 2, b: the pack is asked whether it is the one the stamp names and fits the film of this
   // commit, before a chunk on disk is set aside and before one is drawn or encoded from it. (The count of finished
   // chunks above is only for the room on the disk: nothing is taken or deleted by it.)
   const heldPack = await P.openHeld(PACK_DIR, { named: stamp.opening?.files, where: short(PACK_DIR) })
-  if (heldPack.why) return fail(`the full render is refused, and nothing was drawn: ${heldPack.why}. ${PACK_NEXT}`, { refused: true, for: 'pack' })
+  if (heldPack.why) return fail(`the full render is refused, and nothing was drawn: ${heldPack.why}. ${PACK_NEXT}`, { refused: true, for: 'pack' }, `${heldPack.why}. ${L.PACK_STOP}`)
   // the build the test passed on is the build that is here now: the engine, the stamp's references and floors, the
   // kept calibration picture, the card, its driver and Chrome. Else nothing is drawn
   if (!test.identity) return fail(A.NO_IDENTITY, { refused: true })
-  const identity = A.identityOf({ engineHash: hash, stamp, calibration: cal.sha256 ?? '', renderer: doc.renderer, driver: doc.driver ?? '', chrome: doc.page?.browser ?? '' })
+  // a look in which Chrome did not answer knows neither the card that draws nor Chrome: they are not held against the test
+  const asked = doc.notAsked ? { renderer: test.identity.renderer, chrome: test.identity.chrome } : { renderer: doc.renderer, chrome: doc.page?.browser ?? '' }
+  const identity = A.identityOf({ engineHash: hash, stamp, calibration: cal.sha256 ?? '', renderer: asked.renderer, driver: doc.driver ?? '', chrome: asked.chrome })
   const changed = A.identityDiff(test.identity, identity)
   if (changed.length) return fail(A.buildChanged(changed), { refused: true })
+  return { why: '', said: '', more: {}, seen: { stamp, mode, hash, doc, machineId, test, sound, tones, procs, need, parts, cal, ledger, packNow, judge, done, planNow, heldPack, identity } }
+}
+
+/**
+ * Order 410, MUST 9: why the render line would be refused now and would draw nothing, in the words of the line
+ * itself, or '' where it would not. This is what the stop of a render and the status ask before they name the
+ * render line: the guard of the render with a look at the machine in the doctor's place. It only reads.
+ * @param {{ H: string, T: any }} ctx the folder of the records and the switches of the tool's own tests
+ */
+export async function renderWouldRefuse(ctx) {
+  const quiet = { ...ctx, say: () => {}, note: () => {}, tables: [] }
+  const g = await renderGuard(quiet, { see: (mode) => lookAtMachine(quiet, mode), look: true })
+  return String(g.said).trim().replace(/[.\s]+$/, '')
+}
+
+export async function fullRender(ctx) {
+  const fail = (why, extra = {}) => ({ pass: false, why, ...extra })
+  // order 410, MUST 9: every refusal that comes before anything is drawn is asked in one place, which the approve
+  // line, the stop of a render and the status ask too
+  const guarded = await renderGuard(ctx, { see: () => doctor(ctx) })
+  if (guarded.why) return fail(guarded.why, guarded.more)
+  const { stamp, mode, hash, doc, machineId, test, sound, tones, procs, need, parts, ledger, packNow, judge, done, planNow, heldPack, identity } = guarded.seen
+  let cal = guarded.seen.cal
   // Brandon's yes for this render: on this machine, for this build, after this test, and covering every line that
   // bears on a run of hours as the machine is now. The stamp's own lock was held above, beside this one
   const awake = await X.keepAwake(process.pid)

@@ -757,7 +757,9 @@ export async function statusNow(dir = H) {
 /**
  * The plan of the status and what it is asked with, read from the records in `dir` and from this clone: the build,
  * the stamp, the opening pack on disk, how each word last ended, the work in the background and Brandon's yes.
- * Nothing is written and nothing is started. The status reads it, and so does the stop of a render (order 405),
+ * Nothing is written. Nothing is started but, where the plan would name the render line and no work is alive,
+ * Chrome on an empty page, which is asked for the card that draws and for its version (order 410, MUST 9).
+ * The status reads it, and so does the stop of a render (order 405),
  * which gives `as` to ask the plan as for a render that was stopped, so that the two say the same of the same
  * records.
  */
@@ -790,7 +792,26 @@ async function planNow(dir = H, as = null) {
   try {
     yes = test?.pass === true && approval?.what === 'render' && approval.test?.time === test.time && fs.existsSync(reportOfTest) && approval.test?.report?.sha256 === L.sha256File(reportOfTest)
   } catch {}
-  const plan = L.statusPlan({ packages: fs.existsSync(rel('node_modules', 'playwright-core')), engineHere, engineBuilt: built?.engineHash ?? '', ended, job: as ?? job, renderBegun, pack: stamp?.opening?.files ?? null, yes, packWhy })
+  // Order 410, MUST 9, a: the stop of a word asks the plan before its own row is written. It is asked as the status
+  // is asked after it: with the row of that stop in place of what the word said before (a PASS of an earlier run
+  // among it), so that the stop and the status that follows it say the same
+  const asked = as ? L.withStopRow(ended, as.cmd, engineHere, stamp?.opening?.files ?? null) : ended
+  const planWith = (renderWhy) => L.statusPlan({ renderWhy, packages: fs.existsSync(rel('node_modules', 'playwright-core')), engineHere, engineBuilt: built?.engineHash ?? '', ended: asked, job: as ?? job, renderBegun, pack: stamp?.opening?.files ?? null, yes, packWhy })
+  let plan = planWith('')
+  // Order 410, MUST 9, b: before the render line is named as a line to run, the render's own guard is asked whether
+  // the line would be refused now (Work.renderWouldRefuse: it only reads, and looks at the card, its driver and
+  // Chrome). It is not asked beside work that is alive. Where it cannot be asked, the plan stays as it is: the
+  // render line asks the same itself before it draws
+  const now = as ?? job
+  const live = now?.state === 'starting' || (now?.state === 'running' && now.alive)
+  if (plan.next === SAME_LINE('render') && !live) {
+    let renderWhy = ''
+    try {
+      const Work = await import('./lib/handoff-work.mjs')
+      renderWhy = await Work.renderWouldRefuse({ H: dir, T: L.testSwitches(process.env[L.TEST_VARIABLE]) })
+    } catch {}
+    if (renderWhy) plan = planWith(renderWhy)
+  }
   return { engineHere, built, stamp, ended, job, plan }
 }
 
