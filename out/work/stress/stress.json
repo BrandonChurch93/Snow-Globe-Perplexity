@@ -1,0 +1,46 @@
+{
+  "engineHash": "edec10f0bc22222c",
+  "seasonHashes": {
+    "winter": "5c39d16f98d3d0be",
+    "spring": "c5bc5c38fdabce09",
+    "summer": "e54346370f9c451d",
+    "fall": "762ec02dc7ee1a90"
+  },
+  "format": "hd",
+  "tier": "final",
+  "assets": "full",
+  "time": "2026-11-29T13:51:57.769Z",
+  "complete": false,
+  "rates": [
+    20,
+    5
+  ],
+  "moments": [
+    {
+      "shot": "shake-4",
+      "moment": "shake",
+      "frame": 2826,
+      "first": 2812,
+      "last": 2840,
+      "source": "out/work/stress/shake-4-2812-2840-frame-2826-source.jpg",
+      "encodes": [
+        {
+          "mbps": 20,
+          "file": "out/work/stress/shake-4-2812-2840-20mbps.mp4",
+          "still": "out/work/stress/shake-4-2812-2840-frame-2826-20mbps.jpg",
+          "psnr": 44.0305586509099,
+          "maxDiff": 40,
+          "fileMbps": 20.06
+        },
+        {
+          "mbps": 5,
+          "file": "out/work/stress/shake-4-2812-2840-5mbps.mp4",
+          "still": "out/work/stress/shake-4-2812-2840-frame-2826-5mbps.jpg",
+          "psnr": 38.7044159810059,
+          "maxDiff": 65,
+          "fileMbps": 5.41
+        }
+      ]
+    }
+  ]
+}
