@@ -3,7 +3,7 @@ import { hash2, unit } from '../../core/rng'
 import type { ParticleSource, SdfGrid } from '../../core/stage'
 import { cardSeason, type LoopParticles } from '../../film/loop'
 import { barSeconds, beatSeconds, eventAt, globePoseAt, stateSeconds, stillTimeline, type Timeline } from '../../film/timeline'
-import { Liquid, LIQUID_LENGTH, LIQUID_R, LIQUID_SLOSH, LIQUID_TURBULENCE, LIQUID_TURN, TURBULENCE_MAX } from '../../globe/liquid'
+import { Liquid, LIQUID_LENGTH, LIQUID_R, LIQUID_ROLL, LIQUID_SLOSH, LIQUID_SWIRL, LIQUID_TURBULENCE, LIQUID_TURN, TURBULENCE_MAX } from '../../globe/liquid'
 import { makeShake } from '../../shake/table'
 import { COVER_N, COVER_SPAN_MM, DT, emberGlow, heapCover, ParticleEngine, parkPoint, STATE_HIDDEN, STATE_LIQUID, WALL, wanderAt, wanderRates, type EngineOptions } from './engine'
 import { BEHAVIOUR, KINDS } from './kinds'
@@ -182,9 +182,12 @@ export class LoopPaths {
     let py = 0
     let pz = 0
     const keep = Math.exp(-DT / SURGE_SECONDS)
+    const windowAt = (t: number): number => 1 - smooth((t - (end - WINDOW)) / WINDOW)
+    // The steps at which the liquid's swirl has just passed a whole turn and begun again from nothing.
+    const turned = new Uint8Array(steps + 2)
     for (let j = 0; j <= steps; j++) {
       const t = j * DT
-      const window = 1 - smooth((t - (end - WINDOW)) / WINDOW)
+      const window = windowAt(t)
       const s = model.state
       const along = s[LIQUID_TURN]! * ax[0] + s[LIQUID_TURN + 1]! * ax[1] + s[LIQUID_TURN + 2]! * ax[2]
       side += along * DT
@@ -200,7 +203,21 @@ export class LoopPaths {
       peak = Math.max(peak, Math.hypot(px, py, pz) * window)
       reach[j] = Math.max(j > 0 ? reach[j - 1]! : 0, t >= t0 ? model.maxSpeed : 0)
       for (let c = 0; c < LIQUID_LENGTH; c++) this.trace[j * LIQUID_LENGTH + c] = s[c]! * window
+      const swirl = s[LIQUID_SWIRL]!
       model.step(globePoseAt(tl, t - DT), globePoseAt(tl, t), globePoseAt(tl, t + DT), t, eventAt(tl, t)?.beat ?? null)
+      // While the liquid rolls its swirl only grows, so a swirl that is less after a step has passed a whole turn.
+      if (s[LIQUID_SWIRL]! < swirl && s[LIQUID_ROLL]! > 0) turned[j + 1] = 1
+    }
+    // The swirl is an angle, kept within one turn (src/globe/liquid.ts): past a whole turn it begins again from nothing, and
+    // a whole turn is nothing to see. Under the window that is so only while the window is 1. Where it has fallen to `w`
+    // the turn the liquid takes off is drawn as `w` of a turn, and what is drawn by the angle jumps round by the rest in
+    // one frame (spring's mist, between the card's frames 192 and 193: order 355, S4). So the angle is brought to the whole
+    // turns it has still to pass, not to none: for each of them the share of a turn the window has taken off is put back.
+    // Past its last turn, and wherever the window is 1, nothing is added.
+    let ahead = 0
+    for (let j = steps; j >= 0; j--) {
+      ahead += turned[j + 1]!
+      if (ahead > 0) this.trace[j * LIQUID_LENGTH + LIQUID_SWIRL] = this.trace[j * LIQUID_LENGTH + LIQUID_SWIRL]! + TAU * ahead * (1 - windowAt(j * DT))
     }
     const tame = peak > SURGE_MAX ? SURGE_MAX / peak : 1
     for (let j = 0; j <= steps; j++) {
