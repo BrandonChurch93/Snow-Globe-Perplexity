@@ -25,28 +25,28 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 331 · 2026-11-29 17:38 UTC
+Status 332 · 2026-11-29 18:12 UTC
 
-- `out/stills/status/status-331-1.jpg`: Still 541. Round 23, fall in the judged film, four frames from the sheets of the part that scored 3: the three faces on the base dark at the landing at 36.00 s and burning at 36.87 s above, the two bats near the top of the dome at nearly the same places at 44.70 s and 45.57 s below
-- `out/stills/status/status-331-2.jpg`: Still 542. Round 23, the table after two landings in the judged film, from the same sheets: summer with no sand at 24.00 s and the pile at 24.87 s above, winter with a few flecks at 48.00 s and the mat of frost at 49.10 s below
-- `out/stills/status/status-331-3.jpg`: Still: fall rest hero, hd, draft
-- `out/stills/status/status-331-4.jpg`: Still: summer landed hero, hd, draft
+- `out/stills/status/status-332-1.jpg`: Still 543. Round 23, a motion sheet of the opening at 6 s as its critic got it, 12 film frames from 6.00 s to 6.37 s, the globe keeping its size and its place, that part scored 7
+- `out/stills/status/status-332-2.jpg`: Still 544. Round 23, a motion sheet of spring seen close as its critic got it, 12 film frames from 17.23 s to 17.60 s, the falling petals its critic named, that part scored 8
+- `out/stills/status/status-332-3.jpg`: Still: summer rest hero, hd, draft
+- `out/stills/status/status-332-4.jpg`: Still: spring landed hero, hd, draft
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-11-29 18:00 UTC
-clock: phase 6, tick of 22.1 minutes
-phase 6: 87.19 h used of its 12.00 h box
-allowance (after the review): 87.19 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 87.19 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-11-29 18:12 UTC
+clock: phase 6, tick of 11.2 minutes
+phase 6: 87.37 h used of its 12.00 h box
+allowance (after the review): 87.37 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 87.37 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
 budget report: due
-minutes since the last status: 22
+minutes since the last status: 0
 ```
 
 ## Phases
