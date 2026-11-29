@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 318 · 2026-11-29 10:09 UTC
+Status 319 · 2026-11-29 10:34 UTC
 
-- `out/stills/status/status-318-1.jpg`: Still 501. The lost drawing's tool on chain 51's tree at 1920 wide, four cases, its checker's sheets shown smaller.
-- `out/stills/status/status-318-2.jpg`: Still 502. The same four cases at phone size, two labels cut at the sheet's edge.
-- `out/stills/status/status-318-3.jpg`: Still: spring rest hero, hd, draft
-- `out/stills/status/status-318-4.jpg`: Still: winter landed hero, hd, draft
+- `out/stills/status/status-319-1.jpg`: Still 503. The four seasons as the page opens in the eighteenth publish at 1920 wide: winter, spring, summer, fall. The same bytes as the seventeenth publish's. Not live yet.
+- `out/stills/status/status-319-2.jpg`: Still 504. The four seasons as the page opens on a phone in the eighteenth publish, in the same order. Not live yet.
+- `out/stills/status/status-319-3.jpg`: Still: winter rest hero, hd, draft
+- `out/stills/status/status-319-4.jpg`: Still: fall landed hero, hd, draft
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-11-29 10:09 UTC
-clock: phase 6, tick of 29.6 minutes
-phase 6: 79.33 h used of its 12.00 h box
-allowance (after the review): 79.33 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 79.33 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-11-29 10:34 UTC
+clock: phase 6, tick of 25.2 minutes
+phase 6: 79.75 h used of its 12.00 h box
+allowance (after the review): 79.75 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 79.75 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
