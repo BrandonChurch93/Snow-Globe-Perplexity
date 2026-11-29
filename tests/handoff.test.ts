@@ -1789,7 +1789,10 @@ describe('order 312: where the files are, what a pass rests on, and where the wo
   })
   it('keeps how each word last ended in one record that the clean word does not take away', () => {
     expect(tool).toContain("const endedBefore = readOr(file('ended.json'), {})")
-    expect(tool).toMatch(/writeJson\(file\('ended\.json'\), \{ \.\.\.endedBefore, \[cmd\]: \{ state, why:/)
+    // since order 392 the entry is made once and written into one of two records: a refusal has a record of its own
+    expect(tool).toContain('const entry = { state, why:')
+    expect(tool).toMatch(/else writeJson\(file\('ended\.json'\), \{ \.\.\.endedBefore, \[cmd\]: \{ \.\.\.entry/)
+    expect(tool).toMatch(/if \(refused\) writeJson\(file\(REFUSED\), \{ \.\.\.readOr\(file\(REFUSED\), \{\}\), \[cmd\]: \{ \.\.\.entry, refused: true/)
   })
   it('has in the file one table of stop and recovery with a row for every word, and one line for a new agent', () => {
     const table = md.slice(md.indexOf('### Stop and recovery, one rule'), md.indexOf('## If you are started in the middle'))
@@ -3919,7 +3922,9 @@ describe('order 373: what is joined into a film is what passed, and every record
   })
 
   // S2, test c
-  it('c, a short test that is refused for its pack leaves the earlier test, the yes given on it and its work as they were', async () => {
+  // Order 392, SHOULD 3: this test walks the road of the command line. carryOut is the function of tools/handoff.mjs
+  // that every word runs through and that writes the report and the records, and report-test.txt is in the list
+  it('c, a short test that is refused for its pack leaves the earlier test, its report, the yes given on it and its work as they were', async () => {
     const t = tmp()
     // the pack is asked through one function of the pack's own file; before order 373 its name was packProblem
     const seam = ('openHeld' in Pack ? 'openHeld' : 'packProblem') as 'openHeld'
@@ -3927,26 +3932,57 @@ describe('order 373: what is joined into a film is what passed, and every record
     const other = packOf(real, path.join(t, 'other'), ' \n \n')
     const spy = vi.spyOn(Pack, seam).mockImplementation(((_dir: string, o: object) => asked(other, o)) as typeof asked)
     try {
+      const Tool = await import('../tools/handoff.mjs')
       const H = path.join(t, 'handoff')
-      const keep: Record<string, string> = { 'test.json': '{"pass":true,"time":"the earlier test"}', [A.APPROVAL_FILES.render]: '{"what":"render","words":"yes"}', [A.APPROVAL_FILES.asked]: '{"asked":true}', [path.join('test', 'contact-sheet.jpg')]: 'the sheet of the earlier test', [path.join('test', 'film.mp4')]: 'the film of the earlier test' }
+      const time = '2026-11-29T06:00:00.000Z'
+      const report = 'the report of the short test that passed, which the yes names by its sha256\n'
+      const yes = { what: 'render', words: 'yes', machine: 'm1', identity: {}, time: '2026-11-29T06:10:00.000Z', test: { time, report: { path: 'report-test.txt', sha256: sha256(report) } }, longRun: [] }
+      const keep: Record<string, string> = {
+        'test.json': JSON.stringify({ pass: true, time }),
+        'report-test.txt': report,
+        'ended.json': JSON.stringify({ test: { state: 'PASS', why: 'the short test passed', time, engineHash: E, pack: HERE } }),
+        [A.APPROVAL_FILES.render]: JSON.stringify(yes),
+        [A.APPROVAL_FILES.asked]: '{"asked":true}',
+        [path.join('test', 'contact-sheet.jpg')]: 'the sheet of the earlier test',
+        [path.join('test', 'film.mp4')]: 'the film of the earlier test',
+      }
       for (const [n, text] of Object.entries(keep)) {
         fs.mkdirSync(path.dirname(path.join(H, n)), { recursive: true })
         fs.writeFileSync(path.join(H, n), text)
       }
+      const facts = () => Object.fromEntries(Object.keys(keep).map((n) => [n, fs.existsSync(path.join(H, n)) ? `${L.sha256File(path.join(H, n))} ${fs.statSync(path.join(H, n)).mtimeMs}` : 'gone']))
+      const before = facts()
       const said: string[] = []
-      let r: { pass?: boolean; refused?: boolean; why?: string } = {}
-      try {
-        r = await Work.shortTest({ H, T: {}, say: (l: string) => said.push(l), note: (l: string) => said.push(l) })
-      } catch (e) {
-        r = { why: `it threw: ${String(e)}` }
-      }
-      // the earlier test, its yes and its work are as they were
-      for (const [n, text] of Object.entries(keep)) expect(fs.existsSync(path.join(H, n)) ? fs.readFileSync(path.join(H, n), 'utf8') : 'gone', n).toBe(text)
-      expect(fs.readdirSync(H).sort()).toEqual(Object.keys(keep).map((n) => n.split(path.sep)[0]).filter((n, i, a) => a.indexOf(n) === i).sort())
-      expect(r).toMatchObject({ pass: false, refused: true })
-      expect(r.why).toMatch(/^the opening pack in render\/opening-pack is not the pack the stamp names: manifest\.json has the sha256 [0-9a-f]{12} and the stamp names [0-9a-f]{12}\. Nothing was drawn and nothing was compared, and the test before this one, its yes and its work are as they were\. /)
-      expect(r.why).toContain(Work.PACK_NEXT)
+      const ctx = { cmd: 'test', T: {}, H, lines: said, tables: [], say: (l: string) => said.push(l), note: () => {}, heartbeat: null, heartbeatLine: null, args: [] }
+      const done = await Tool.carryOut('test', ctx)
+      // the earlier test, its report, its yes, its record of how it ended and its work are as they were, byte for byte
+      expect(facts()).toEqual(before)
+      for (const [n, text] of Object.entries(keep)) expect(fs.readFileSync(path.join(H, n), 'utf8'), n).toBe(text)
+      // what the refusal has to say is in two files of its own name beside them, and in no other
+      expect(fs.readdirSync(H).sort()).toEqual([...Object.keys(keep).map((n) => n.split(path.sep)[0]).filter((n, i, a) => a.indexOf(n) === i), 'refused.json', 'report-test-refused.txt'].sort())
+      expect(done.state).toBe('FAIL')
+      expect(done.report).toBe(path.join(H, 'report-test-refused.txt'))
+      expect(done.where[0]).toEqual({ label: 'THE REPORT', path: path.join(H, 'report-test-refused.txt') })
+      expect(done.why).toMatch(/^the opening pack in render\/opening-pack is not the pack the stamp names: manifest\.json has the sha256 [0-9a-f]{12} and the stamp names [0-9a-f]{12}\. Nothing was drawn and nothing was compared, and the test before this one, its yes and its work are as they were\. /)
+      expect(done.why).toContain(Work.PACK_NEXT)
+      expect(fs.readFileSync(path.join(H, 'report-test-refused.txt'), 'utf8')).toContain(`FAIL: ${done.why}`)
       expect(spy).toHaveBeenCalledTimes(1)
+      const refused = readJson(path.join(H, 'refused.json'))
+      expect(refused.test).toMatchObject({ state: 'FAIL', refused: true, for: 'pack', engineHash: E, pack: HERE })
+      // the yes that names the report by its sha256 counts again: the render asks it of report-test.txt, as before
+      const testRec = readJson(path.join(H, 'test.json'))
+      expect(A.renderApprovalProblems({ approval: readJson(path.join(H, A.APPROVAL_FILES.render)), machine: 'm1', identity: {}, test: testRec, reportSha: L.sha256File(path.join(H, 'report-test.txt')), longRun: [] })).toEqual([])
+      // had the refusal's report been written over it, as before order 392, the yes would not count
+      expect(A.renderApprovalProblems({ approval: yes, machine: 'm1', identity: {}, test: testRec, reportSha: L.sha256File(path.join(H, 'report-test-refused.txt')), longRun: [] })[0]).toContain('its report is not the one his yes names')
+      // c of the order: where no test has passed, a refused test leaves no report-test.txt for a yes to name
+      const H2 = path.join(t, 'handoff-2')
+      fs.mkdirSync(H2, { recursive: true })
+      await Tool.carryOut('test', { ...ctx, H: H2, lines: [], tables: [] })
+      expect(fs.readdirSync(H2).sort()).toEqual(['refused.json', 'report-test-refused.txt'])
+      const work = fs.readFileSync(rel('tools', 'lib', 'handoff-work.mjs'), 'utf8')
+      expect(work).toContain("const reportFile = path.join(ctx.H, 'report-test.txt')")
+      expect(work).toContain("const reportOfTest = path.join(ctx.H, 'report-test.txt')")
+      expect(work).not.toContain('-refused.txt')
       // and the word does not write a refused test over the record of the earlier one
       const tool = fs.readFileSync(rel('tools', 'handoff.mjs'), 'utf8')
       expect(tool).toContain("if (KEPT[cmd] && !result.refused) {")
@@ -3956,6 +3992,55 @@ describe('order 373: what is joined into a film is what passed, and every record
       fs.rmSync(t, { recursive: true, force: true })
     }
   }, 240_000)
+
+  // Order 392, SHOULD 3, b and d: what the status says after such a refusal, while the pack is wrong and after
+  it('c, the status after a short test that was refused for its pack: the refusal while the pack on disk is wrong, then what is true, with one dot', () => {
+    const at = (state: string, minute: number, more = {}) => ({ state, why: 'the words of that word.', time: new Date(Date.UTC(2026, 10, 29, 6, minute)).toISOString(), engineHash: E, pack: HERE, ...more })
+    const base = { packages: true, engineHere: E, engineBuilt: E, pack: HERE }
+    const ended = { setup: at('PASS', 1), doctor: at('PASS', 2), test: at('PASS', 3) }
+    const why = `the opening pack in render/opening-pack is not the pack the stamp names: manifest.json has the sha256 aaaaaaaaaaaa and the stamp names bbbbbbbbbbbb. Nothing was drawn and nothing was compared, and the test before this one, its yes and its work are as they were. ${Work.PACK_NEXT}`
+    const refused = { test: at('FAIL', 20, { why, refused: true, for: 'pack' }) }
+    const wrong = 'the opening pack in render/opening-pack is not the pack the stamp names'
+    // while the pack on disk is wrong: the refusal's own sentence, no line, and no word of a test that failed
+    const now = L.lastSaid(ended, refused, { packWhy: wrong })
+    expect(now.test).toMatchObject({ state: 'FAIL', refused: true })
+    const first = L.statusPlan({ ...base, ended: now, yes: true, packWhy: wrong })
+    expect(first).toMatchObject({ stage: 'test', next: '' })
+    expect(first.why).toBe(`the line of "test" was refused before anything was drawn or compared, which is no test that failed: ${why.replace(/\.$/, '')}`)
+    expect(first.why).not.toContain('ended in FAIL')
+    expect(first.why).not.toContain('It is not run a second time')
+    // d: the two dots are one, in the status and in the last line the status prints
+    const lines = L.statusLines({ clone: 'C:\\clone', engineHere: E, engineBuilt: E, engineStamp: E, released: true, ended: now, plan: first })
+    for (const l of [...lines, `${first.stage}: ${first.why}. Next line: none`]) expect(l, l).not.toMatch(/\.\./)
+    // a real failed test keeps its words, with one dot too
+    const failedTest = L.statusPlan({ ...base, ended: { ...ended, test: at('FAIL', 30) } })
+    expect(failedTest.why).toBe("the short test ended in FAIL on this build: the words of that word. It is not run a second time to see whether it passes, but for the one case 1.5 names, and then only on Brandon's word. Stop and give Brandon the report")
+    // the pack on disk is the stamp's again: the refusal is over, and what the word did before it is read
+    const after = L.lastSaid(ended, refused, { packWhy: '' })
+    expect(after.test).toEqual(ended.test)
+    // a passed test and its yes stand: the render
+    const withYes = L.statusPlan({ ...base, ended: after, yes: true })
+    expect(withYes).toMatchObject({ stage: 'render', next: 'node tools/handoff.mjs render' })
+    expect(withYes.why).toBe("the short test passed on this build, and Brandon's yes on record names this test and its report. The full render is started by its line, as 2.2 says")
+    // a passed test and no yes: step 1 is done, as before
+    expect(L.statusPlan({ ...base, ended: after })).toMatchObject({ stage: 'step 1 is done', next: '' })
+    // no test passed before the refusal: the test
+    const none = L.statusPlan({ ...base, ended: L.lastSaid({ setup: ended.setup, doctor: ended.doctor }, refused, { packWhy: '' }) })
+    expect(none).toMatchObject({ stage: 'test', next: 'node tools/handoff.mjs test' })
+    expect(none.why).toBe('"test" has not been run in this clone yet')
+    // a line that ran to its end after the refusal is what counts, and a refusal for another reason stands as before
+    expect(L.lastSaid({ test: at('PASS', 40) }, refused, { packWhy: wrong }).test.state).toBe('PASS')
+    expect(L.lastSaid(ended, { render: at('FAIL', 20, { refused: true }) }, { packWhy: '' }).render).toMatchObject({ state: 'FAIL', refused: true })
+    // the status of the command line reads the two records this way and asks the pack on disk
+    const tool = fs.readFileSync(rel('tools', 'handoff.mjs'), 'utf8')
+    expect(tool).toContain("const ended = L.lastSaid(readOr(file('ended.json'), {}), readOr(file(REFUSED), {}), { packWhy })")
+    expect(tool).toContain("packWhy = await P.packProblem(rel('render', 'opening-pack'), { named: stamp.opening.files, where: 'render/opening-pack' })")
+    expect(tool).toMatch(/statusPlan\(\{[^}]*yes, packWhy \}\)/)
+    // the command line still runs its word when node is given this file: a word it does not know is refused by it
+    const line = spawnSync(process.execPath, [rel('tools', 'handoff.mjs'), 'no-such-word'], { encoding: 'utf8' })
+    expect(line.status).toBe(1)
+    expect(line.stdout).toContain('FAIL: this tool takes one word and nothing else')
+  })
 
   // S3, test d
   it('d, a stamp that is refused has written nothing, in the destination and in its folder of work', async () => {

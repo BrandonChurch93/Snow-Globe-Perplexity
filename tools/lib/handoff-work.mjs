@@ -901,11 +901,14 @@ async function shortTestOnce(ctx) {
   const row = (check, found, wanted, pass) => rows.push({ check, found, wanted, pass })
   const result = { pass: false, why: '', rows, time: new Date().toISOString() }
   // order 373, S2: the pack is asked before anything of the test before this one is taken away. A test that is
-  // refused for its pack leaves the earlier test, the yes given on it and its work as they were. Order 373, S3: the
-  // pack is read once here and held as it was opened, and the folder is not read a second time by this test
+  // refused for its pack leaves the record of the earlier test, the yes given on it and its work as they were here.
+  // Order 392, SHOULD 3: the report of the earlier test, which the yes names by its sha256, is left by the word that
+  // writes the reports (carryOut of tools/handoff.mjs): a refusal's report has a file of its own name. The mark
+  // `for: 'pack'` says what the refusal was for, so that the status says it only while the pack on disk is wrong.
+  // Order 373, S3: the pack is read once here and held as it was opened, and the folder is not read a second time
   const named = readStamp()
   const held = named ? await P.openHeld(PACK_DIR, { named: named.opening?.files, where: short(PACK_DIR) }) : null
-  if (held?.why) return { ...result, refused: true, why: `${held.why}. Nothing was drawn and nothing was compared, and the test before this one, its yes and its work are as they were. ${PACK_NEXT}` }
+  if (held?.why) return { ...result, refused: true, for: 'pack', why: `${held.why}. Nothing was drawn and nothing was compared, and the test before this one, its yes and its work are as they were. ${PACK_NEXT}` }
   if (held) result.pack = held.id
   // a test that begins takes away the record of the test before it, and the yes that was given on that test: a test
   // that dies leaves no older pass behind, and every yes belongs to one test
@@ -1686,7 +1689,7 @@ export async function fullRender(ctx) {
   // commit, before a chunk on disk is set aside and before one is drawn or encoded from it. (The count of finished
   // chunks above is only for the room on the disk: nothing is taken or deleted by it.)
   const heldPack = await P.openHeld(PACK_DIR, { named: stamp.opening?.files, where: short(PACK_DIR) })
-  if (heldPack.why) return fail(`the full render is refused, and nothing was drawn: ${heldPack.why}. ${PACK_NEXT}`, { refused: true })
+  if (heldPack.why) return fail(`the full render is refused, and nothing was drawn: ${heldPack.why}. ${PACK_NEXT}`, { refused: true, for: 'pack' })
   // the build the test passed on is the build that is here now: the engine, the stamp's references and floors, the
   // kept calibration picture, the card, its driver and Chrome. Else nothing is drawn
   if (!test.identity) return fail(A.NO_IDENTITY, { refused: true })

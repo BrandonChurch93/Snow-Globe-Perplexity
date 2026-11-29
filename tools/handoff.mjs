@@ -204,9 +204,18 @@ function packOf(cmd, result = /** @type {any} */ ({})) {
 }
 
 const KEPT = { doctor: 'doctor.json', test: 'test.json', check: 'check.json', deliver: 'deliver.json', upload: 'upload.json' }
+/**
+ * Order 392, the rule: a line that is refused leaves every record, report and file of a line that ran to its end as
+ * it was, byte for byte. What the refusal has to say goes into files of its own name beside them: its report into
+ * report-<word>-refused.txt and its record into refused.json. Nothing reads those as if they were the others: the yes
+ * for the render names report-test.txt alone, and the status reads refused.json as refusals (lastSaid).
+ */
+export const refusedReport = (cmd) => `report-${cmd}-refused.txt`
+export const REFUSED = 'refused.json'
 
-/** Runs a command to its end and writes its report and its record. */
-async function carryOut(cmd, ctx) {
+/** Runs a command to its end and writes its report and its record. The folder of the records is the tool's own, or the one a test of the tool hands in. */
+export async function carryOut(cmd, ctx) {
+  const file = (name) => path.join(ctx.H ?? H, name)
   let result
   // how each word last ended here is kept in one record, read before the work: the clean word deletes what it does not know
   const endedBefore = readOr(file('ended.json'), {})
@@ -217,6 +226,8 @@ async function carryOut(cmd, ctx) {
     result = { pass: false, why: `the tool itself stopped on an error, which is a fault of the tool and not of this machine: ${String(e?.message ?? e).split('\n')[0]}`, error: String(e?.stack ?? e) }
   }
   const state = result.pass ? 'PASS' : 'FAIL'
+  const refused = !result.pass && !!result.refused
+  const reportFile = file(refused ? refusedReport(cmd) : `report-${cmd}.txt`)
   if (result.rows?.length && !ctx.tables.some((t) => t.rows === result.rows)) ctx.tables.push({ title: `the checks of "${cmd}"`, rows: result.rows, after: result.after })
   if (KEPT[cmd] && !result.refused) {
     const { rows, ...rest } = result
@@ -233,14 +244,14 @@ async function carryOut(cmd, ctx) {
     }
   }
   // where the files are, each by its whole path: the report first, then what the word itself names
-  const where = [{ label: 'THE REPORT', path: file(`report-${cmd}.txt`) }, ...(result.where ?? []), ...(cmd === 'deliver' && result.folder ? [{ label: 'THE DELIVERED FILES', path: result.folder }] : []), ...(result.toSend ? [{ label: 'THE FOLDER TO SEND', path: result.toSend.folder }] : [])]
+  const where = [{ label: 'THE REPORT', path: reportFile }, ...(result.where ?? []), ...(cmd === 'deliver' && result.folder ? [{ label: 'THE DELIVERED FILES', path: result.folder }] : []), ...(result.toSend ? [{ label: 'THE FOLDER TO SEND', path: result.toSend.folder }] : [])]
   result.where = where
   const text = reportText(cmd, ctx, result, state)
-  fs.writeFileSync(file(`report-${cmd}.txt`), text)
+  fs.writeFileSync(reportFile, text)
   if (result.toSend) {
     try {
       if (ctx.work?.writeFailedTestReport) ctx.work.writeFailedTestReport(ctx, result.toSend.folder, text)
-      else fs.copyFileSync(file(`report-${cmd}.txt`), path.join(result.toSend.folder, `report-${cmd}.txt`))
+      else fs.copyFileSync(reportFile, path.join(result.toSend.folder, `report-${cmd}.txt`))
     } catch (e) {
       ctx.note(`the report could not be put into ${result.toSend.folder}: ${e.message}`)
     }
@@ -249,13 +260,16 @@ async function carryOut(cmd, ctx) {
   try {
     engine = (await import('./lib/hashes.mjs')).engineHash()
   } catch {}
-  writeJson(file('ended.json'), { ...endedBefore, [cmd]: { state, why: String(result.why).replace(/\s+/g, ' ').trim(), time: new Date().toISOString(), engineHash: engine, ...packOf(cmd, result), ...(result.refused ? { refused: true } : {}) } })
-  return { state, why: result.why, text, where }
+  const entry = { state, why: String(result.why).replace(/\s+/g, ' ').trim(), time: new Date().toISOString(), engineHash: engine, ...packOf(cmd, result) }
+  // a refusal is recorded beside the record of how the word last ran to its end, and that record stays as it was
+  if (refused) writeJson(file(REFUSED), { ...readOr(file(REFUSED), {}), [cmd]: { ...entry, refused: true, ...(result.for ? { for: result.for } : {}) } })
+  else writeJson(file('ended.json'), { ...endedBefore, [cmd]: { ...entry, ...(result.refused ? { refused: true } : {}) } })
+  return { state, why: result.why, text, where, report: reportFile }
 }
 
-function printReport(cmd, text) {
+function printReport(cmd, text, report = file(`report-${cmd}.txt`)) {
   console.log('')
-  console.log(`===== REPORT: ${file(`report-${cmd}.txt`)} =====`)
+  console.log(`===== REPORT: ${report} =====`)
   console.log(text.trimEnd().split('\n').slice(0, -1).join('\n'))
   console.log('===== END OF REPORT =====')
 }
@@ -496,11 +510,13 @@ async function foreground(cmd, T) {
     if (job.state === 'done') {
       from = printNew(cmd, from)
       writeJson(seenFile(), { id: job.id, offset: from, shown: true })
+      // the report the work itself names: a line that was refused has a report of its own name
+      const report = (job.where ?? []).find((w) => w?.label === 'THE REPORT')?.path ?? file(`report-${cmd}.txt`)
       let text = ''
       try {
-        text = fs.readFileSync(file(`report-${cmd}.txt`), 'utf8')
+        text = fs.readFileSync(report, 'utf8')
       } catch {}
-      if (text) printReport(cmd, text)
+      if (text) printReport(cmd, text, report)
       end(job.verdict === 'PASS' ? 'PASS' : 'FAIL', job.why, job.where ?? [])
     }
     // another line said the stop of this work already: this line says the same and counts nothing
@@ -543,9 +559,27 @@ async function status() {
   const stamp = readOr(rel('render', 'STAMP.json'))
   const jobNow = readOr(jobFile())
   const job = jobNow ? { cmd: jobNow.cmd, state: jobNow.state, alive: !!jobNow.pid && X.alive(jobNow.pid), stops: jobNow.stops ?? 0, final: jobNow.final === true } : null
-  const ended = readOr(file('ended.json'), {})
+  // order 392, SHOULD 3: the pack on disk is asked, so that a refusal for the pack is said only while it is true
+  let packWhy = ''
+  if (stamp?.opening?.files) {
+    try {
+      const P = await import('./lib/handoff-pack.mjs')
+      packWhy = await P.packProblem(rel('render', 'opening-pack'), { named: stamp.opening.files, where: 'render/opening-pack' })
+    } catch (e) {
+      packWhy = `the opening pack in render/opening-pack could not be read (${String(e?.message ?? e).split('\n')[0]})`
+    }
+  }
+  const ended = L.lastSaid(readOr(file('ended.json'), {}), readOr(file(REFUSED), {}), { packWhy })
   const renderBegun = (readOr(file('render-state.json'))?.sessions ?? []).length > 0
-  const plan = L.statusPlan({ packages: fs.existsSync(rel('node_modules', 'playwright-core')), engineHere, engineBuilt: built?.engineHash ?? '', ended, job, renderBegun, pack: stamp?.opening?.files ?? null })
+  // whether the yes on record names the test that passed here, by its time, and its report, by its sha256
+  const test = readOr(file('test.json'))
+  const approval = readOr(file(A.APPROVAL_FILES.render))
+  const reportOfTest = file('report-test.txt')
+  let yes = false
+  try {
+    yes = test?.pass === true && approval?.what === 'render' && approval.test?.time === test.time && fs.existsSync(reportOfTest) && approval.test?.report?.sha256 === L.sha256File(reportOfTest)
+  } catch {}
+  const plan = L.statusPlan({ packages: fs.existsSync(rel('node_modules', 'playwright-core')), engineHere, engineBuilt: built?.engineHash ?? '', ended, job, renderBegun, pack: stamp?.opening?.files ?? null, yes, packWhy })
   const lines = L.statusLines({ clone: rel(), engineHere, engineBuilt: built?.engineHash ?? '', engineStamp: stamp?.engineHash ?? '', released: stamp?.releasedForFinalRender === true, ended, job, plan })
   const sentence = `this is the clone of the film, at ${rel()}. ${plan.stage}: ${plan.why}. Next line: ${plan.next || 'none'}`
   const text = [`${L.TITLE}: the render handoff, "status"`, `written    ${new Date().toISOString()}`, '-'.repeat(100), ...lines, '-'.repeat(100), L.verdictLine('PASS', sentence), ''].join('\n')
@@ -604,11 +638,14 @@ async function main() {
     }, limit * 1000).unref()
   }
   const done = await carryOut(cmd, ctx)
-  printReport(cmd, done.text)
+  printReport(cmd, done.text, done.report)
   end(done.state, done.why, done.where)
 }
 
-main().catch((e) => {
+// The tool's own tests take carryOut from this file and run no word by that. Every line of the handoff file names
+// this file as the one node runs, and then the word is run, as before.
+const IMPORTED = !!process.argv[1] && path.basename(process.argv[1]).toLowerCase() !== path.basename(SELF).toLowerCase()
+if (!IMPORTED) main().catch((e) => {
   console.error(e?.stack ?? e)
   end('FAIL', `the tool itself stopped on an error: ${String(e?.message ?? e).split('\n')[0]}`)
 })

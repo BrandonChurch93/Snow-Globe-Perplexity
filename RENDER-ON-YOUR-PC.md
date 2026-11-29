@@ -152,6 +152,12 @@ node tools/handoff.mjs status
   That is no failure. Its `NEXT LINE:` is the short test first (1.5 and 1.6 hold, with their stop) and, after
   Brandon's yes to that test (2.2), the render line. The check, the delivery and the clean say `another opening
   pack` in a `FAIL:` for the same reason, and their sentence names the status line: run it and follow it.
+- Its sentence says that the line of a word `was refused before anything was drawn or compared`. That is no
+  test that failed, and the sentence holds the words of the refusal, which say what to do. A line that is
+  refused writes its report into a file of its own name (its `THE REPORT` line names it) and leaves the report
+  and the records of the line that passed before it as they were, so a yes of Brandon's that was given on a
+  passed test still counts. When the reason is gone (for the opening pack: the pack in the clone is the one the
+  stamp names again), the status line says what is true then and names the next line.
 - node answers `Cannot find module`. You are not inside the clone. Run the line below once, then the status line
   again.
 
