@@ -35,6 +35,9 @@ line() {
       code=$?
       [ ! -s "$file" ] || cat "$file"
     else
+      # A line is text, as the guide writes it, and is run as the shell reads it. A script that puts a folder of this
+      # machine into a line names it by its variable inside double quotes (see shaders.sh), never by its value: the
+      # value of a folder is not read as a part of the line.
       eval "$cmd" 2>&1 | tee -a "$file"
       code=${PIPESTATUS[0]}
     fi

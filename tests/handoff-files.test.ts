@@ -16,6 +16,7 @@ import { readBack, recordsFor, recordsZip } from '../tools/lib/handoff-upload.mj
 import { readAssetStream } from '../tools/lib/handoff-release-assets.mjs'
 import { redactRecordText, releaseBody, releaseMachine, safeDraftIdentity } from '../tools/lib/handoff-record-privacy.mjs'
 import { zipRead, zipWrite } from '../tools/lib/handoff-zip.mjs'
+import { rel, readJson } from '../tools/lib/paths.mjs'
 import { bootstrapGuide, chooseGuideLine, guideCommands, planGuideLine } from '../.github/handoff-proof/guide-lines.mjs'
 
 const roots: string[] = []
@@ -29,6 +30,10 @@ afterEach(() => {
   vi.unstubAllEnvs()
   for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true })
 })
+
+// order 373, MUST 2: a check and a delivery name the opening pack they were made with; these fixtures name the pack
+// the stamp of this clone names, as a check and a delivery of this clone do
+const PACK_HERE = readJson(rel('render', 'STAMP.json')).opening.files
 
 const write = (file: string, body: string) => {
   fs.writeFileSync(file, body)
@@ -135,7 +140,7 @@ describe('Desktop ownership', () => {
     const folder = path.join(result.desktop, L.deliveryFolder(true))
     fs.mkdirSync(folder)
     const files = Object.fromEntries(L.KINDS.map((kind: string) => [kind, write(path.join(ctx.H, kind), kind)]))
-    write(path.join(ctx.H, 'check.json'), JSON.stringify({ pass: true, small: true, files }))
+    write(path.join(ctx.H, 'check.json'), JSON.stringify({ pass: true, small: true, files, pack: PACK_HERE }))
     vi.spyOn(X, 'readMachine').mockReturnValue({ desktop: result.desktop } as ReturnType<typeof X.readMachine>)
     const job = { H: ctx.H, T: { small: true }, say: () => {} }
     const renderReport = () => 'the render report'
@@ -162,7 +167,7 @@ describe('Desktop ownership', () => {
   it('does not clean the work or make a records zip when a delivered file changes at the same size', () => {
     const { ctx, result } = failedBundle()
     const files = L.KINDS.map((kind: string) => ({ kind, ...write(path.join(result.desktop, kind), 'yes') }))
-    write(path.join(ctx.H, 'deliver.json'), JSON.stringify({ pass: true, files }))
+    write(path.join(ctx.H, 'deliver.json'), JSON.stringify({ pass: true, files, pack: PACK_HERE }))
     write(path.join(ctx.H, 'render-state.json'), '{}')
     write(files[0].file, 'not')
     const zip = vi.fn(() => { throw new Error('do not clean this test fixture') })
@@ -181,7 +186,7 @@ describe('Desktop ownership', () => {
     write(path.join(ctx.H, 'render-state.json'), '{}')
     const zip = vi.fn(() => { throw new Error('do not clean this test fixture') })
     const check = (reportSha256?: string) => {
-      write(path.join(ctx.H, 'deliver.json'), JSON.stringify({ pass: true, files, report, reportSha256 }))
+      write(path.join(ctx.H, 'deliver.json'), JSON.stringify({ pass: true, files, report, reportSha256, pack: PACK_HERE }))
       expect(Work.clean({ H: ctx.H, T: { small: true } }, zip)).toMatchObject({ pass: false, why: expect.stringContaining(report) })
     }
     check()

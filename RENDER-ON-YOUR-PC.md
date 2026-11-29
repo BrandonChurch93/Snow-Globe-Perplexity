@@ -82,7 +82,8 @@ of 2.1, which may bring a newer one. Carry on in the newer copy at the step you 
   its reports itself, as plain UTF-8 text. Do not send a command's output into a file of your own.
 - Long work (setup, test, render, check, upload) runs in a process of its own. If a line is cut off by a time
   limit, or the terminal is closed, the work goes on. The same line run again follows it. Nothing is started
-  twice and nothing finished is done again.
+  twice and nothing finished is done again, but for the chunks 2.2 names: those of another build, and the
+  opening after a pull that brought another opening pack.
 - Every `node tools/handoff.mjs` line is run inside the clone's folder `Snow-Globe-Perplexity`. If node answers
   `Cannot find module` with a path that ends in `tools\handoff.mjs` or `tools/handoff.mjs`, you are not inside
   the clone. Do what "If you are started in the middle" says; it finds the folder or tells you to stop. If your
@@ -146,6 +147,11 @@ node tools/handoff.mjs status
   word last ended here, and its line `NEXT LINE:` names the one line that carries on. Read the clone's copy of
   this file, go to the step that holds that line, and carry on there by its rules. If it says `NEXT LINE: none`,
   do what the sentence beside `WHERE THE WORK STANDS:` says. Mostly that is: give Brandon a report and wait.
+- Its sentence beside `WHERE THE WORK STANDS:` names `the opening pack` of a word and says that `the stamp of
+  this clone names` another one. A pull brought a new opening pack after the film here was tested or rendered.
+  That is no failure. Its `NEXT LINE:` is the short test first (1.5 and 1.6 hold, with their stop) and, after
+  Brandon's yes to that test (2.2), the render line. The check, the delivery and the clean say `another opening
+  pack` in a `FAIL:` for the same reason, and their sentence names the status line: run it and follow it.
 - node answers `Cannot find module`. You are not inside the clone. Run the line below once, then the status line
   again.
 
@@ -684,7 +690,10 @@ Brandon in the report of 2.7 if you see it:
   taken: ...` for each. A finished chunk was not drawn by the build the approved test passed on (the engine, the
   calibration picture, the card, its driver, Chrome), or its bytes are not the ones its record names. The tool
   deletes its film, lists it in `out/work/handoff/chunk-ledger.json` and draws it again. A chunk the tool has
-  rejected is never taken again.
+  rejected is never taken again. After a pull that brought another opening pack, this is said of every chunk of
+  the opening (`it was made from another opening pack ...`): the render makes the opening again from the new
+  pack, which is read from the pack and not drawn by the card, and encodes film A again. Every finished chunk of
+  film B and of the loop is kept, and film B and the loop are not encoded again.
 
 Good: `PASS: the two films, the loop and the screenshot are made in ...`.
 
@@ -705,7 +714,7 @@ Bad, each with the one thing to do:
 | the page draws in software, or on another card | stop and report. Nothing drawn is lost |
 | too little free disk (`only ... GB of disk is free ...`) | stop and report. Nothing drawn is lost. When Brandon says he has made room, run the same line again |
 | `"<word>" is still at work in the background` | no stop: run the line that sentence names until it ends, then the render line |
-| `the opening pack in render/opening-pack is not the pack the stamp names ...` or `... does not fit the film of this commit ...` (the short test of step 1 can say the same) | stop and report, with those words. The pack and the stamp come with the commit and the remote team makes them; nothing on this machine can. Do not run the line again. A line that says a chunk of the opening `on disk is not taken` because it was made from another pack is no stop: the tool draws that chunk again by itself |
+| `the opening pack in render/opening-pack is not the pack the stamp names ...` or `... does not fit the film of this commit ...` or `there is no opening pack in render/opening-pack ...` (the short test of step 1 can say the same) | stop and report, with those words. The pack and the stamp come with the commit and the remote team makes them; nothing on this machine can. Do not run the line again. A line that says a chunk of the opening `on disk is not taken` because it was made from another pack is no stop: the tool draws that chunk again by itself |
 | anything else | stop and report |
 
 The tool itself tries nothing a second time: when a picture cannot be drawn it stops at once, keeps every

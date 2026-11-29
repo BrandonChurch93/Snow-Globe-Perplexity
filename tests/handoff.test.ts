@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import * as L from '../tools/lib/handoff.mjs'
 import * as A from '../tools/lib/handoff-approve.mjs'
 import * as S from '../tools/lib/handoff-shaders.mjs'
@@ -14,7 +14,9 @@ import { openingPlan } from '../src/film/opening'
 import { readManifest } from '../src/film/openingPack'
 import { crc32, zipRead, zipWrite } from '../tools/lib/handoff-zip.mjs'
 import * as WinFs from '../tools/lib/handoff-win-fs.mjs'
+import * as Machine from '../tools/lib/handoff-machine.mjs'
 import * as Work from '../tools/lib/handoff-work.mjs'
+import { JOINS as MASTER_JOINS, approvedChunks, heldRanges, readChunks } from '../tools/lib/master.mjs'
 import { rel, readJson } from '../tools/lib/paths.mjs'
 import { openingPlaces, openingTruth, writeOpeningPlaces } from '../tools/lib/handoff-opening.mjs'
 import { chooseGuideLine, guideCommands, planGuideLine } from '../.github/handoff-proof/guide-lines.mjs'
@@ -1866,7 +1868,7 @@ describe("order 312, the guards: Brandon's yes, the build of the test, and the c
 
   // M2 a
   it('knows the build a test passed on by engine, stamp, calibration, renderer, driver and Chrome, and says what changed', () => {
-    expect(Object.keys(id).sort()).toEqual(['calibration', 'chrome', 'driver', 'engineHash', 'renderer', 'stamp'])
+    expect(Object.keys(id).sort()).toEqual(['calibration', 'chrome', 'driver', 'engineHash', 'pack', 'renderer', 'stamp'])
     expect(A.identityDiff(id, { ...id })).toEqual([])
     expect(A.BUILD_CHANGED).toBe(BUILD)
     const moved: [string, string, string][] = [
@@ -2076,7 +2078,7 @@ describe("order 312, the guards: Brandon's yes, the build of the test, and the c
     expect(other[0]).toContain('the four files are not delivered to the Desktop yet as they were checked last (the delivery on record is of other files)')
     expect(ask({ checked: { pass: false, files: {} } })[0]).toContain('are not delivered to the Desktop yet')
     expect(ask({ checked: null })[0]).toContain('are not delivered to the Desktop yet')
-    expect(work).toContain("checked: readOr(path.join(ctx.H, 'check.json')) })[0] ?? ''")
+    expect(work).toContain("checked: readOr(path.join(ctx.H, 'check.json')), pack: readStamp()?.opening?.files ?? null })[0] ?? ''")
     const none = ask({ approval: null })
     expect(none[0]).toContain('the upload is not approved on this machine, and nothing is sent')
     expect(none[0]).toContain('node tools/handoff.mjs approve upload <his words>')
@@ -3209,7 +3211,7 @@ describe('order 340, addition 2: a pack is asked before it is used, and what is 
       const show = (dir: string) => (name: string) => fs.readFileSync(path.join(dir, name))
       // the stamp itself, with the stale pack in place of the one the plan's commit holds
       const said: string[] = []
-      const r = await makeStamp(['--released', 'false'], (l: string) => said.push(l), { plan, show: show(stale), into: path.join(t, 'into'), work: path.join(t, 'work'), reader })
+      const r = await makeStamp(['--released', 'false'], (l: string) => said.push(l), { plan, show: show(stale), into: path.join(t, 'into'), work: path.join(t, 'work'), reader, built: { engineHash: engineHash() } })
       expect(r.pass).toBe(false)
       expect(r.why).toContain(`${plan.opening.path} at commit ${plan.opening.commit}`)
       expect(r.why).toMatch(/does not fit the film of this commit: the opening pack was drawn for another timing: on frame \d+ the pack shows characters typed 11, and the film's opening has characters typed 12 there/)
@@ -3250,14 +3252,23 @@ describe('order 340, addition 2: a pack is asked before it is used, and what is 
       // where the tool asks: in the short test before a frame is compared, in the render before a chunk on disk is
       // set aside, a small pack is made or the master is run, and with the stamp's own two sha256 both times
       const work = fs.readFileSync(rel('tools', 'lib', 'handoff-work.mjs'), 'utf8')
-      const ask = 'await P.packProblem(PACK_DIR, { named: stamp.opening?.files, where: short(PACK_DIR) })'
+      // (since order 373 the pack is opened once there and held: P.openHeld in place of P.packProblem and openPack)
+      const ask = 'await P.openHeld(PACK_DIR, { named: stamp.opening?.files, where: short(PACK_DIR) })'
+      const askTest = 'await P.openHeld(PACK_DIR, { named: named.opening?.files, where: short(PACK_DIR) })'
       const test = work.slice(work.indexOf('async function shortTestOnce('), work.indexOf('function addTally('))
-      expect(test.indexOf(ask)).toBeGreaterThan(0)
-      for (const use of ['await openPack(PACK_DIR)', "'--pack', PACK_DIR]", 'await loadReference(', 'await keptCalibration(', 'await fillSimcache(']) expect(test.indexOf(ask), use).toBeLessThan(test.indexOf(use))
+      expect(test.indexOf(askTest)).toBeGreaterThan(0)
+      expect(test).not.toContain('openPack(')
+      for (const use of ['const pack = held.pack', "'--pack', PACK_DIR]", 'await loadReference(', 'await keptCalibration(', 'await fillSimcache(']) {
+        expect(test.indexOf(use), use).toBeGreaterThan(0)
+        expect(test.indexOf(askTest), use).toBeLessThan(test.indexOf(use))
+      }
       const render = work.slice(work.indexOf('export async function fullRender('))
       expect(render.indexOf(ask)).toBeGreaterThan(0)
-      for (const use of ['rejectChunk(ctx, mode, ledger, part.what, c, v)', 'await smallPack(ctx, mode', "await runTool(ctx, 'master.mjs', args"]) expect(render.indexOf(ask), use).toBeLessThan(render.indexOf(use))
-      expect(render).toContain('`the full render is refused, and nothing was drawn: ${packWhy}. ${PACK_NEXT}`')
+      for (const use of ['rejectChunk(ctx, mode, ledger, part.what, c, v)', 'await smallPack(ctx, mode', "await runTool(ctx, 'master.mjs', args"]) {
+        expect(render.indexOf(use), use).toBeGreaterThan(0)
+        expect(render.indexOf(ask), use).toBeLessThan(render.indexOf(use))
+      }
+      expect(render).toContain('`the full render is refused, and nothing was drawn: ${heldPack.why}. ${PACK_NEXT}`')
     } finally {
       fs.rmSync(t, { recursive: true, force: true })
     }
@@ -3319,7 +3330,7 @@ describe('order 340, addition 2: a pack is asked before it is used, and what is 
     expect(ask({ pack: null })).toContain('than the one this render reads (no pack)')
     // the render hands the judge the pack it reads: the stamp's, or in the tool's own small run the small pack
     const work = fs.readFileSync(rel('tools', 'lib', 'handoff-work.mjs'), 'utf8')
-    expect(work).toContain("const packNow = () => (mode.small ? P.packIdentity(path.join(ctx.H, 'small-pack')) : (stamp.opening?.files ?? null))")
+    expect(work).toContain("const packNow = () => renderPack(mode, stamp, path.join(ctx.H, 'small-pack'), hash)")
     expect(work).toContain("pack: what === 'opening' ? k.pack?.() ?? null : null })")
   })
 
@@ -3516,5 +3527,566 @@ describe('order 340, addition 2: a pack is asked before it is used, and what is 
     expect(fs.readFileSync(rel('tools', 'lib', 'handoff-work.mjs'), 'utf8')).toContain("on disk is not taken: ${v.why}. Its film is deleted and it is drawn again")
     // no command of the file changed and none was added
     expect(guideCommands(md).size).toBe(27)
+  })
+})
+
+describe('order 373: what is joined into a film is what passed, and every record names the opening pack it rests on', () => {
+  const reader = { readManifest, plan: openingPlan() }
+  const real = rel('render', 'opening-pack')
+  const hd = rel('public', 'opening')
+  const haveFfmpeg = !spawnSync('ffmpeg', ['-version']).error
+  const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'order-373-'))
+  const pad = (n: number) => String(n).padStart(6, '0')
+  const E = engineHash()
+  // the pack the stamp of this clone names, and another one: the same pictures under another manifest
+  const HERE = readJson(rel('render', 'STAMP.json')).opening.files as Record<string, string>
+  const OTHER = { ...HERE, 'manifest.json': SHA('e') }
+  const work = fs.readFileSync(rel('tools', 'lib', 'handoff-work.mjs'), 'utf8')
+  /** A pack made from the one in `from`: the same pictures, and `tail` behind the manifest. */
+  const packOf = (from: string, dir: string, tail = '') => {
+    fs.mkdirSync(dir, { recursive: true })
+    fs.writeFileSync(path.join(dir, 'manifest.json'), fs.readFileSync(path.join(from, 'manifest.json'), 'utf8') + tail)
+    fs.copyFileSync(path.join(from, 'opening.bin'), path.join(dir, 'opening.bin'))
+    return dir
+  }
+
+  // MUST 1, test a: the reader's fixture on a real run of the film tool
+  it.runIf(haveFfmpeg)('a, the join: an older holder of an opening chunk with the same recorded frame hashes and another MP4 is not joined, and the film names the bytes and the pack it was made of', () => {
+    const t = tmp()
+    const tool = rel('tools', 'master.mjs')
+    const out = rel('out', 'master', 'test', 'opening')
+    const frames = rel('out', 'work', 'master', 'test', 'opening')
+    const olderRoot = rel('out', 'master', 'a-373-older')
+    const older = path.join(olderRoot, 'test', 'opening')
+    const filmB = rel('out', 'master', 'test', 'film-b')
+    const films = rel('out', 'work', 'master', 'test')
+    const file = (dir: string, what: string, first: number, ext: string) => path.join(dir, `${what}-${pad(first)}-${pad(first + 1)}.${ext}`)
+    const node = (...a: string[]) => {
+      const r = spawnSync(process.execPath, [tool, ...a], { encoding: 'utf8', cwd: rel() })
+      return { code: r.status, text: `${r.stdout}\n${r.stderr}` }
+    }
+    // the tool writes into the clone's own test folders: this test takes away what it wrote, and no more
+    const sweep = () => {
+      for (const dir of [out, frames]) for (const n of fs.existsSync(dir) ? fs.readdirSync(dir) : []) if ([160, 162].some((f) => n.includes(`${pad(f)}-${pad(f + 1)}`))) fs.rmSync(path.join(dir, n), { recursive: true, force: true })
+      for (const n of fs.existsSync(filmB) ? fs.readdirSync(filmB) : []) if (n.startsWith(`film-b-${pad(600)}-${pad(601)}`)) fs.rmSync(path.join(filmB, n), { force: true })
+      fs.rmSync(olderRoot, { recursive: true, force: true })
+    }
+    // a test film that lay there before stands aside and comes back
+    const top = () => (fs.existsSync(films) ? fs.readdirSync(films).filter((n) => fs.statSync(path.join(films, n)).isFile()) : [])
+    const kept = path.join(t, 'films')
+    fs.mkdirSync(kept)
+    for (const n of top()) fs.copyFileSync(path.join(films, n), path.join(kept, n))
+    sweep()
+    try {
+      const pack = packOf(hd, path.join(t, 'pack'))
+      const made = node('--what', 'opening', '--format', 'hd', '--chunk', '2', '--first', '160', '--last', '163', '--pack', pack)
+      expect(made.code, made.text).toBe(0)
+      const canon = readJson(file(out, 'opening', 160, 'json'))
+      const next = readJson(file(out, 'opening', 162, 'json'))
+      expect(canon.sha256).toBe(L.sha256File(file(out, 'opening', 160, 'mp4')))
+      expect(next.sha256).not.toBe(canon.sha256)
+      expect(canon.pack).toEqual(Pack.packIdentity(pack))
+      // the reader's fixture: an older holder of frames 160 to 161 under out/master, whose record tells the same
+      // frame hashes for another MP4 (the pictures of frames 162 to 163), made from another pack
+      fs.mkdirSync(older, { recursive: true })
+      fs.copyFileSync(file(out, 'opening', 162, 'mp4'), file(older, 'opening', 160, 'mp4'))
+      fs.writeFileSync(file(older, 'opening', 160, 'json'), JSON.stringify({ ...canon, sha256: next.sha256, bytes: next.bytes, pack: { ...canon.pack, 'manifest.json': SHA('e') } }, null, 2))
+      // what a scan of out/master makes of the two, as the direct road of the film tool does: they tell the same
+      // build and the same pixels, so they count as one, and the first by name is taken, which is the older one
+      const scanned = heldRanges(readChunks([rel('out', 'master')]).filter((c: { record: { what: string; first: number } }) => c.record.what === 'opening' && c.record.first === 160))
+      expect(scanned).toHaveLength(1)
+      expect(scanned[0].holders).toHaveLength(2)
+      expect(scanned[0].taken.file).toBe(file(older, 'opening', 160, 'mp4'))
+      // a film needs frames of film B too: a test chunk of two frames, made up from the second chunk
+      fs.mkdirSync(filmB, { recursive: true })
+      fs.copyFileSync(file(out, 'opening', 162, 'mp4'), file(filmB, 'film-b', 600, 'mp4'))
+      const { pack: _pack, ...bare } = next
+      fs.writeFileSync(file(filmB, 'film-b', 600, 'json'), JSON.stringify({ ...bare, what: 'film-b', first: 600, last: 601, total: FILM_B_FRAMES, frameSamples: [1, 1], calibration: { sha256: SHA('c') } }, null, 2))
+      // the list of what passed, as the render handoff writes it: the canonical chunks, by the sha256 of their bytes
+      const entry = (dir: string, what: string, first: number) => {
+        const r = readJson(file(dir, what, first, 'json'))
+        return { what, first, last: first + 1, file: path.relative(rel(), file(dir, what, first, 'mp4')).split(path.sep).join('/'), sha256: L.sha256File(file(dir, what, first, 'mp4')), engineHash: r.engineHash, ...(what === 'opening' ? { pack: r.pack } : {}) }
+      }
+      const list = path.join(t, 'approved-chunks.json')
+      fs.writeFileSync(list, JSON.stringify({ engineHash: E, pack: canon.pack, chunks: [entry(out, 'opening', 160), entry(out, 'opening', 162), entry(filmB, 'film-b', 600)] }))
+      const wav = path.join(t, 'sound.wav')
+      expect(spawnSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000', '-ac', '2', '-t', '0.1', wav]).status).toBe(0)
+      const t0 = Date.now()
+      const enc = node('--encode', 'film-a', '--test', '--gaps', '--only', list, '--sound', wav, '--chunk', '2', '--target-mb', '1')
+      const rec = top().filter((n) => n.endsWith('.mp4.json')).map((n) => readJson(path.join(films, n))).find((r) => r.which === 'film-a' && Date.parse(r.time) >= t0 - 2000)
+      expect(rec, enc.text).toBeTruthy()
+      // the opening of the film is the canonical chunk and not the older holder: the record names the bytes joined
+      expect(rec.chunks.map((c: { what: string; first: number; sha256: string }) => `${c.what} ${c.first} ${c.sha256}`)).toEqual([`opening 160 ${canon.sha256}`, `opening 162 ${next.sha256}`, `film-b 600 ${next.sha256}`])
+      expect(rec.chunks[0].from).toBe('master/test/opening/opening-000160-000161.mp4')
+      expect(enc.text).toContain('only the 3 chunks that')
+      expect(enc.text).toContain('and no other holder of a range')
+      expect(enc.text).not.toContain('a-373-older')
+      // and the pack: of the film, and of each chunk of the opening
+      expect(rec.pack).toEqual(canon.pack)
+      expect(rec.chunks.filter((c: { what: string }) => c.what === 'opening').map((c: { pack: unknown }) => c.pack)).toEqual([canon.pack, canon.pack])
+      expect(rec.chunks[2].pack).toBeUndefined()
+      expect(rec.approved).toMatchObject({ sha256: L.sha256File(list), chunks: 3 })
+      // the handoff holds a film to its list by that record
+      const approved = JSON.parse(fs.readFileSync(list, 'utf8')).chunks
+      expect(Work.filmOfApproved('film-a', rec, approved, canon.pack)).toBe('')
+      // a list that names the older holder for the canonical record is refused before anything is joined
+      const wrong = path.join(t, 'wrong.json')
+      fs.writeFileSync(wrong, JSON.stringify({ engineHash: E, pack: canon.pack, chunks: [{ ...entry(older, 'opening', 160), pack: canon.pack }] }))
+      const refused = node('--encode', 'film-a', '--test', '--gaps', '--only', wrong, '--sound', wav, '--chunk', '2', '--target-mb', '1')
+      expect(refused.code).not.toBe(0)
+      expect(refused.text).toContain('does not name the opening pack the approved chunk was made from')
+    } finally {
+      sweep()
+      for (const n of top()) if (!fs.existsSync(path.join(kept, n)) || L.sha256File(path.join(kept, n)) !== L.sha256File(path.join(films, n))) fs.rmSync(path.join(films, n), { force: true })
+      for (const n of fs.readdirSync(kept)) if (!fs.existsSync(path.join(films, n))) fs.copyFileSync(path.join(kept, n), path.join(films, n))
+      fs.rmSync(t, { recursive: true, force: true })
+    }
+  }, 300_000)
+
+  it('a, the list: a chunk that is not the approved one is refused by name, whatever lies beside it', () => {
+    const t = tmp()
+    const root = rel('out', 'master', 'order-373-list')
+    try {
+      const dir = path.join(root, 'test', 'opening')
+      fs.mkdirSync(dir, { recursive: true })
+      const name = 'opening-000000-000001'
+      const record = { what: 'opening', first: 0, last: 1, engineHash: E, sha256: SHA('a'), pack: HERE, test: true }
+      const put = (r: unknown) => fs.writeFileSync(path.join(dir, `${name}.json`), JSON.stringify(r))
+      put(record)
+      fs.writeFileSync(path.join(dir, `${name}.mp4`), 'x')
+      const file = `out/master/order-373-list/test/opening/${name}.mp4`
+      const good = { what: 'opening', first: 0, last: 1, file, sha256: SHA('a'), engineHash: E, pack: HERE }
+      const list = (chunks: unknown[]) => {
+        const f = path.join(t, 'list.json')
+        fs.writeFileSync(f, JSON.stringify({ engineHash: E, pack: HERE, chunks }))
+        return f
+      }
+      const took = approvedChunks(list([good]))
+      expect(took.chunks).toHaveLength(1)
+      expect(took.chunks[0]).toMatchObject({ record, file: path.join(dir, `${name}.mp4`), test: true, holder: 'order-373-list', from: `master/order-373-list/test/opening/${name}.mp4` })
+      expect(took.pack).toEqual(HERE)
+      expect(took.sha256).toBe(L.sha256File(path.join(t, 'list.json')))
+      // each way an entry and the record beside the film can differ
+      expect(() => approvedChunks(list([{ ...good, sha256: SHA('b') }]))).toThrow(`the record of ${file} names the sha256 aaaaaaaaaaaa, and the chunk that was approved has bbbbbbbbbbbb`)
+      expect(() => approvedChunks(list([{ ...good, engineHash: 'f'.repeat(16) }]))).toThrow(`the record of ${file} names the build ${E}, and the chunk that was approved was made by ffffffffffffffff`)
+      expect(() => approvedChunks(list([{ ...good, pack: OTHER }]))).toThrow(`the record of ${file} does not name the opening pack the approved chunk was made from`)
+      expect(() => approvedChunks(list([{ ...good, first: 2, last: 3 }]))).toThrow(`the record of ${file} is of opening 0 to 1, and the chunk that was approved is opening 2 to 3`)
+      expect(() => approvedChunks(list([good, good]))).toThrow(`the list of approved chunks names ${file} twice`)
+      expect(() => approvedChunks(list([{ ...good, file: path.join(t, `${name}.mp4`) }]))).toThrow('which is no chunk under out/master')
+      expect(() => approvedChunks(list([{ ...good, file: `out/master/../outside/${name}.mp4` }]))).toThrow('which is no chunk under out/master')
+      expect(() => approvedChunks(list([{ ...good, file: 'out/master/order-373-list/test/opening/notes.mp4' }]))).toThrow('which is no chunk under out/master')
+      expect(() => approvedChunks(list([{ ...good, file: file.replace('000000-000001', '000002-000003') }]))).toThrow('has no record beside it')
+      expect(() => approvedChunks(list([]))).toThrow('names no chunk')
+      expect(() => approvedChunks(path.join(t, 'none.json'))).toThrow('is not one')
+      // a holder whose record names another pack, or none, under the name the list approved: never taken
+      put({ ...record, pack: OTHER })
+      expect(() => approvedChunks(list([good]))).toThrow('does not name the opening pack the approved chunk was made from')
+      const { pack: _pack, ...unnamed } = record
+      put(unnamed)
+      expect(() => approvedChunks(list([good]))).toThrow('does not name the opening pack the approved chunk was made from')
+      // and of another build
+      put({ ...record, engineHash: 'f'.repeat(16) })
+      expect(() => approvedChunks(list([good]))).toThrow(`names the build ffffffffffffffff, and the chunk that was approved was made by ${E}`)
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true })
+      fs.rmSync(t, { recursive: true, force: true })
+    }
+  })
+
+  it('a, the handoff: the render lists what its gate approved, hands the list to the check before the encode and to every encode, and holds each film to it', () => {
+    // one table of what a film is joined from, in the film tool and in the handoff
+    expect(Work.JOINS).toEqual(MASTER_JOINS)
+    const render = work.slice(work.indexOf('export async function fullRender('), work.indexOf('export function renderHistory('))
+    // the list is written from the gate's own verdicts, with the bytes measured, after everything is drawn
+    const listed = render.indexOf("approved.push({ what: part.what, first: c.first, last: c.last, file: short(`${v.stem}.mp4`), sha256: v.bytesSha, engineHash: v.record.engineHash, ...(part.what === 'opening' ? { pack: v.record.pack } : {}) })")
+    const written = render.indexOf('const only = writeApproved(path.join(ctx.H, APPROVED), { engineHash: hash, pack: packOfRender, named: stamp.opening?.files ?? null, chunks: approved })')
+    const collect = render.indexOf("['--collect', path.join(ctx.H, 'collect'), '--no-branches', '--only', only]")
+    const encode = render.indexOf("['--encode', which, '--only', only, ...extra]")
+    expect(listed).toBeGreaterThan(0)
+    expect(written).toBeGreaterThan(listed)
+    expect(collect).toBeGreaterThan(written)
+    expect(encode).toBeGreaterThan(collect)
+    // no other line of the render, and none of the short test, calls the film tool to join without the list
+    expect(render.split("'--encode'").length - 1).toBe(1)
+    expect(render.split("'--collect'").length - 1).toBe(1)
+    const test = work.slice(work.indexOf('async function shortTestOnce('), work.indexOf('function addTally('))
+    expect(test.split("'--encode'").length - 1).toBe(1)
+    expect(test).toContain("['--encode', 'film-b', '--test', '--gaps', '--only', onlyTest,")
+    // a chunk that does not pass once more leaves nothing joined, and a film that is not of the list is not taken
+    expect(render).toContain('does not count for this render after everything was drawn: ${v.why}. Nothing was joined into a film. Stop and report')
+    expect(render).toContain('was encoded and is not made of the chunks that passed: ${off}. Stop and report')
+    expect(render).toContain("const current = filmOfApproved(which, rec, approved, packOfRender) === ''")
+    // how a film's record is held to the list
+    const chunk = (what: string, first: number, sha: string, more = {}) => ({ what, first, last: first + 1, sha256: sha, ...more })
+    const approved = [chunk('opening', 0, SHA('1'), { pack: HERE }), chunk('opening', 2, SHA('2'), { pack: HERE }), chunk('film-b', 0, SHA('3')), chunk('loop', 0, SHA('4'))]
+    const filmA = { pack: HERE, chunks: [approved[0], approved[1], approved[2]] }
+    expect(Work.filmOfApproved('film-a', filmA, approved, HERE)).toBe('')
+    expect(Work.filmOfApproved('film-b', { chunks: [approved[2]] }, approved, HERE)).toBe('')
+    expect(Work.filmOfApproved('loop', { chunks: [approved[3]] }, approved, HERE)).toBe('')
+    expect(Work.filmOfApproved('film-a', null, approved, HERE)).toBe('the film has no record')
+    expect(Work.filmOfApproved('film-a', { pack: HERE, chunks: [approved[0], approved[2]] }, approved, HERE)).toBe('its record names 2 chunks and 3 passed')
+    // the older holder's bytes in the place of the canonical chunk
+    expect(Work.filmOfApproved('film-a', { pack: HERE, chunks: [{ ...approved[0], sha256: SHA('9') }, approved[1], approved[2]] }, approved, HERE)).toBe('its chunk opening 0 to 1 has the sha256 999999999999, and the one that passed has 111111111111')
+    expect(Work.filmOfApproved('film-a', { pack: HERE, chunks: [approved[1], approved[0], approved[2]] }, approved, HERE)).toBe('its chunk 1 is opening 2 to 3, and the one that passed is opening 0 to 1')
+    // a film made by the tool before order 373 names no pack for its opening: it is encoded again once
+    const before = { chunks: [chunk('opening', 0, SHA('1')), chunk('opening', 2, SHA('2')), approved[2]] }
+    expect(Work.filmOfApproved('film-a', before, approved, HERE)).toBe(`its chunk of the opening 0 to 1 is of a pack its record does not name, and this render reads ${Pack.packShort(HERE)}`)
+    expect(Work.filmOfApproved('film-a', { chunks: filmA.chunks }, approved, HERE)).toBe(`its record does not name the opening pack, and this render reads ${Pack.packShort(HERE)}`)
+    // film B and the loop hold no opening: a change of pack leaves them as they are
+    expect(Work.filmOfApproved('film-b', { chunks: [approved[2]] }, approved, OTHER)).toBe('')
+    expect(Work.filmOfApproved('loop', { chunks: [approved[3]] }, approved, OTHER)).toBe('')
+    expect(Work.filmOfApproved('film-a', filmA, approved, OTHER)).toBe(`its chunk of the opening 0 to 1 is of another pack (${Pack.packShort(HERE)}), and this render reads ${Pack.packShort(OTHER)}`)
+  })
+
+  // MUST 2, test b: a pull that brings another pack and leaves the engine as it was, after a finished render
+  it('b, the status after a pull with another pack: the short test, then the render, and never the check or the delivery of the earlier film', () => {
+    const at = (state: string, minute: number, pack: unknown = undefined, more = {}) => ({ state, why: 'the words of that word', time: new Date(Date.UTC(2026, 10, 29, 4, minute)).toISOString(), engineHash: E, ...(pack ? { pack } : {}), ...more })
+    const base = { packages: true, engineHere: E, engineBuilt: E, renderBegun: true }
+    const earlier = { setup: at('PASS', 1), doctor: at('PASS', 2), test: at('PASS', 3, OTHER), render: at('PASS', 10, OTHER), check: at('PASS', 11, OTHER), deliver: at('PASS', 12, OTHER) }
+    // nothing changed: the film of this pack goes on to the clean, as before
+    const same = Object.fromEntries(Object.entries(earlier).map(([w, e]) => [w, { ...e, ...('pack' in e ? { pack: HERE } : {}) }]))
+    expect(L.statusPlan({ ...base, pack: HERE, ended: same })).toMatchObject({ stage: 'clean', next: 'node tools/handoff.mjs clean' })
+    // the pull: every word of the earlier film ended with the earlier pack
+    const first = L.statusPlan({ ...base, pack: HERE, ended: earlier })
+    expect(first).toMatchObject({ stage: 'test', next: 'node tools/handoff.mjs test' })
+    expect(first.why).toBe(`"test" last ended with the opening pack ${Pack.packShort(OTHER)}, and the stamp of this clone names ${Pack.packShort(HERE)}. The opening of the film comes from another pack now, so the short test is run again with it. Nothing drawn is lost`)
+    // the short test passed with the pack of this clone: the render, which keeps the engine's chunks
+    const tested = { ...earlier, test: at('PASS', 20, HERE) }
+    const second = L.statusPlan({ ...base, pack: HERE, ended: tested })
+    expect(second).toMatchObject({ stage: 'render', next: 'node tools/handoff.mjs render' })
+    expect(second.why).toContain(`the full render that ended here read the opening pack ${Pack.packShort(OTHER)}, and the stamp of this clone names ${Pack.packShort(HERE)}`)
+    expect(second.why).toContain('The render line draws the opening again from this pack and encodes film A again, and it keeps every finished chunk of film B and of the loop')
+    expect(second.why).toContain("It starts only after Brandon's yes for this test")
+    // the render line was run before the test and was refused for the changed pack: the test first, and once it has
+    // passed the refusal before it is over, so the next line is the render and not a stop
+    const refusedFirst = { ...earlier, render: at('FAIL', 15, HERE, { refused: true }) }
+    expect(L.statusPlan({ ...base, pack: HERE, ended: refusedFirst })).toMatchObject({ stage: 'test', next: 'node tools/handoff.mjs test' })
+    const then = L.statusPlan({ ...base, pack: HERE, ended: { ...refusedFirst, test: at('PASS', 20, HERE) } })
+    expect(then).toMatchObject({ stage: 'render', next: 'node tools/handoff.mjs render' })
+    expect(then.why).toBe("the render line was last refused before the short test that has passed here since. The full render is started by its line, and only after Brandon's yes for this test, as 2.2 says")
+    // a refusal that came after the test stands as before: no line is named, and the table of 2.2 is
+    expect(L.statusPlan({ ...base, pack: HERE, ended: { ...refusedFirst, test: at('PASS', 20, HERE), render: at('FAIL', 25, HERE, { refused: true }) } })).toMatchObject({ stage: 'render', next: '' })
+    // the render ended with this pack: the check, the delivery, and the clean only after both passed with it
+    const rendered = { ...tested, render: at('PASS', 30, HERE) }
+    expect(L.statusPlan({ ...base, pack: HERE, ended: rendered })).toMatchObject({ stage: 'check', next: 'node tools/handoff.mjs check' })
+    expect(L.statusPlan({ ...base, pack: HERE, ended: { ...rendered, check: at('PASS', 31, HERE) } })).toMatchObject({ stage: 'deliver', next: 'node tools/handoff.mjs deliver' })
+    expect(L.statusPlan({ ...base, pack: HERE, ended: { ...rendered, check: at('PASS', 31, HERE), deliver: at('PASS', 32, HERE) } })).toMatchObject({ stage: 'clean', next: 'node tools/handoff.mjs clean' })
+    // at no place of the way does a check or a delivery of the earlier pack count, however late it ended
+    for (const ended of [earlier, tested, { ...tested, check: at('PASS', 40, OTHER), deliver: at('PASS', 41, OTHER) }]) expect(['check', 'deliver', 'clean', 'all is done']).not.toContain(L.statusPlan({ ...base, pack: HERE, ended }).stage)
+    expect(L.statusPlan({ ...base, pack: HERE, ended: { ...rendered, check: at('PASS', 40, OTHER), deliver: at('PASS', 41, OTHER) } })).toMatchObject({ stage: 'check', next: 'node tools/handoff.mjs check' })
+    // a check or a delivery that was refused for the earlier pack is no failure to stop at
+    expect(L.statusPlan({ ...base, pack: HERE, ended: { ...earlier, deliver: at('FAIL', 50, OTHER, { refused: true }) } })).toMatchObject({ stage: 'test', next: 'node tools/handoff.mjs test' })
+    // the words that say which pack a word ended with, and the tool that writes them into its record
+    expect(L.PACKED).toEqual(['test', 'render', 'check', 'deliver'])
+    const tool = fs.readFileSync(rel('tools', 'handoff.mjs'), 'utf8')
+    expect(tool).toContain('...packOf(cmd, result)')
+    expect(tool).toMatch(/statusPlan\(\{[^}]*pack: /)
+  })
+
+  it('b, the delivery and the clean: what was checked or delivered with another pack is refused, and nothing is copied or deleted', async () => {
+    const t = tmp()
+    let spy: { mockRestore: () => void } | null = null
+    try {
+      const H = path.join(t, 'handoff')
+      fs.mkdirSync(H, { recursive: true })
+      const ctx = { H, T: { small: true }, say: () => {}, note: () => {} }
+      // the Desktop of this test is a folder of its own: nothing it delivers by mistake reaches the real one
+      const desktop = path.join(t, 'Desktop')
+      spy = vi.spyOn(Machine, 'readMachine').mockReturnValue({ desktop } as ReturnType<typeof Machine.readMachine>)
+      const film = path.join(t, 'film.mp4')
+      fs.writeFileSync(film, 'the film')
+      const files = Object.fromEntries(L.KINDS.map((kind: string) => [kind, { file: film, bytes: 8, sha256: L.sha256File(film) }]))
+      const said = `another opening pack (${Pack.packShort(OTHER)}), and the stamp of this clone names ${Pack.packShort(HERE)}`
+      // the delivery: a check that passed with the earlier pack
+      fs.writeFileSync(path.join(H, 'check.json'), JSON.stringify({ pass: true, small: true, files, pack: OTHER }))
+      const d = await Work.deliver(ctx, () => 'the report')
+      expect(d).toMatchObject({ pass: false, refused: true, pack: HERE })
+      expect(d.why).toBe(`nothing is delivered: the check passed with ${said}. ${Work.OTHER_PACK}`)
+      expect(fs.existsSync(desktop)).toBe(false)
+      // and a check of the tool before order 373, which names no pack
+      fs.writeFileSync(path.join(H, 'check.json'), JSON.stringify({ pass: true, small: true, files }))
+      expect((await Work.deliver(ctx, () => 'the report')).why).toContain('nothing is delivered: the check passed with no opening pack named in its record')
+      expect(fs.existsSync(desktop)).toBe(false)
+      // the clean: a delivery of the earlier pack does not count, and the work stays
+      const delivered = { pass: true, pack: OTHER, files: L.KINDS.map((kind: string) => ({ kind, file: film, bytes: 8, sha256: L.sha256File(film) })) }
+      fs.writeFileSync(path.join(H, 'deliver.json'), JSON.stringify(delivered))
+      fs.writeFileSync(path.join(H, 'render-state.json'), '{}')
+      const zip = () => {
+        throw new Error('the records were zipped for a clean that may not run')
+      }
+      const c = Work.clean({ H, T: { small: true } }, zip)
+      expect(c.pass).toBe(false)
+      expect(c.why).toBe(`the last delivery was of films made with ${said}, so the work files stay. ${Work.OTHER_PACK}`)
+      expect(fs.existsSync(path.join(H, 'render-state.json'))).toBe(true)
+      expect(fs.readFileSync(film, 'utf8')).toBe('the film')
+      // the upload's gate: such a delivery does not stand
+      const checked = { pass: true, files, pack: OTHER }
+      expect(A.deliveryStands(delivered, checked)).toBe(true)
+      expect(A.deliveryStands(delivered, checked, HERE)).toBe(false)
+      expect(A.deliveryStands({ ...delivered, pack: HERE }, checked, HERE)).toBe(false)
+      expect(A.deliveryStands({ ...delivered, pack: HERE }, { ...checked, pack: HERE }, HERE)).toBe(true)
+      expect(A.uploadApprovalProblems({ approval: null, delivered, repo: null, checked, pack: HERE })[0]).toContain('the four files are not delivered to the Desktop yet')
+      // the sentence names the status line and says that nothing is lost
+      expect(Work.OTHER_PACK).toContain('node tools/handoff.mjs status')
+      expect(Work.OTHER_PACK).toContain('nothing of the render is lost')
+      expect(Work.OTHER_PACK).toContain('keeps every finished chunk of film B and of the loop')
+    } finally {
+      spy?.mockRestore()
+      fs.rmSync(t, { recursive: true, force: true })
+    }
+  })
+
+  it('b, the short test, the yes and the check: the mark of the test names the pack, a render after a change of pack is refused as a changed build, and a film of another pack does not pass the check', () => {
+    const stampOf = (files: Record<string, string>) => ({ references: [{ what: 'film-b', frame: 120, sha256: SHA('1') }], floors: { psnrWhole: 30 }, opening: { files } })
+    const of = (files: Record<string, string>) => A.identityOf({ engineHash: E, stamp: stampOf(files), calibration: SHA('c'), renderer: 'ANGLE (NVIDIA, NVIDIA GeForce RTX 5080 Direct3D11)', driver: '32.0.15.6094', chrome: '147.0.7727.15' })
+    const tested = of(OTHER)
+    const now = of(HERE)
+    // the mark is the sha256 of both files, in full
+    expect(now.pack).toBe(`opening.bin ${HERE['opening.bin']}, manifest.json ${HERE['manifest.json']}`)
+    expect(A.identityDiff(now, { ...now })).toEqual([])
+    // the engine, the references and the floors are the same, and the pack alone is another one
+    expect(tested.stamp).toBe(now.stamp)
+    expect(A.identityDiff(tested, now)).toEqual([`the opening pack is now ${Pack.packShort(HERE)}, and the test passed on ${Pack.packShort(OTHER)}`])
+    expect(A.buildChanged(A.identityDiff(tested, now))).toBe(`the build changed since the test: run step 1's test again, give Brandon its report, stop. What changed: the opening pack is now ${Pack.packShort(HERE)}, and the test passed on ${Pack.packShort(OTHER)}`)
+    // a yes given on the test of the earlier pack does not start a render of this one
+    const longRun: { kind: string; text: string }[] = []
+    const o = { words: 'yes the full render may start', time: '2026-11-29T04:00:00.000Z', machine: 'm1', identity: tested, test: { time: '2026-11-29T03:00:00.000Z', report: { path: 'r', sha256: SHA('r') }, film: { path: 'f', sha256: SHA('f') }, sheet: { path: 's', sha256: SHA('s') } }, disk: { needBytes: 1, freeBytes: 2 }, longRun }
+    const yes = A.renderApproval(o)
+    expect(yes.lines).toContain(`  the opening      read from the pack the stamp names: ${Pack.packShort(OTHER)}`)
+    expect(yes.record.identity.pack).toBe(tested.pack)
+    expect(A.renderApprovalProblems({ approval: yes.record, machine: 'm1', identity: tested, test: { time: o.test.time }, reportSha: SHA('r'), longRun })).toEqual([])
+    expect(A.renderApprovalProblems({ approval: yes.record, machine: 'm1', identity: now, test: { time: o.test.time }, reportSha: SHA('r'), longRun })[0]).toContain(`was given for another build than the one that is here now (the opening pack is now ${Pack.packShort(HERE)}, and the test passed on ${Pack.packShort(OTHER)})`)
+    // the short test writes the pack into its record, the check and the delivery into theirs, the render into its own
+    const test = work.slice(work.indexOf('async function shortTestOnce('), work.indexOf('function addTally('))
+    expect(test).toContain('if (held) result.pack = held.id')
+    const check = work.slice(work.indexOf('export async function check('), work.indexOf('export async function deliver('))
+    expect(check).toContain('out.pack = named')
+    expect(check).toContain("row('the opening pack of film A', ")
+    expect(check).toContain("row('the films are made of the approved chunks', ")
+    expect(check).toContain('The film was made with another opening pack than the one this clone holds now')
+    expect(check).toContain("${ofPack ? '' : `. ${OTHER_PACK}`}")
+    expect(work).toContain("return end({ pass: true, pack: stamp.opening?.files ?? null, why: `the two films, the loop and the screenshot are made in")
+    expect(work).toContain('small: mode.small, pack: packHere, sources: checked.sources ?? null }')
+    // the row of the check, by the function it asks: a film A whose opening names the earlier pack
+    const filmA = { pack: OTHER, chunks: [{ what: 'opening', first: 0, last: 1, sha256: SHA('1'), pack: OTHER }, { what: 'film-b', first: 0, last: 1, sha256: SHA('3') }] }
+    expect(Work.filmOfApproved('film-a', filmA, filmA.chunks, HERE)).toBe(`its chunk of the opening 0 to 1 is of another pack (${Pack.packShort(OTHER)}), and this render reads ${Pack.packShort(HERE)}`)
+    expect(Work.filmOfApproved('film-a', filmA, filmA.chunks, OTHER)).toBe('')
+  })
+
+  // S2, test c
+  it('c, a short test that is refused for its pack leaves the earlier test, the yes given on it and its work as they were', async () => {
+    const t = tmp()
+    // the pack is asked through one function of the pack's own file; before order 373 its name was packProblem
+    const seam = ('openHeld' in Pack ? 'openHeld' : 'packProblem') as 'openHeld'
+    const asked = Pack[seam]
+    const other = packOf(real, path.join(t, 'other'), ' \n \n')
+    const spy = vi.spyOn(Pack, seam).mockImplementation(((_dir: string, o: object) => asked(other, o)) as typeof asked)
+    try {
+      const H = path.join(t, 'handoff')
+      const keep: Record<string, string> = { 'test.json': '{"pass":true,"time":"the earlier test"}', [A.APPROVAL_FILES.render]: '{"what":"render","words":"yes"}', [A.APPROVAL_FILES.asked]: '{"asked":true}', [path.join('test', 'contact-sheet.jpg')]: 'the sheet of the earlier test', [path.join('test', 'film.mp4')]: 'the film of the earlier test' }
+      for (const [n, text] of Object.entries(keep)) {
+        fs.mkdirSync(path.dirname(path.join(H, n)), { recursive: true })
+        fs.writeFileSync(path.join(H, n), text)
+      }
+      const said: string[] = []
+      let r: { pass?: boolean; refused?: boolean; why?: string } = {}
+      try {
+        r = await Work.shortTest({ H, T: {}, say: (l: string) => said.push(l), note: (l: string) => said.push(l) })
+      } catch (e) {
+        r = { why: `it threw: ${String(e)}` }
+      }
+      // the earlier test, its yes and its work are as they were
+      for (const [n, text] of Object.entries(keep)) expect(fs.existsSync(path.join(H, n)) ? fs.readFileSync(path.join(H, n), 'utf8') : 'gone', n).toBe(text)
+      expect(fs.readdirSync(H).sort()).toEqual(Object.keys(keep).map((n) => n.split(path.sep)[0]).filter((n, i, a) => a.indexOf(n) === i).sort())
+      expect(r).toMatchObject({ pass: false, refused: true })
+      expect(r.why).toMatch(/^the opening pack in render\/opening-pack is not the pack the stamp names: manifest\.json has the sha256 [0-9a-f]{12} and the stamp names [0-9a-f]{12}\. Nothing was drawn and nothing was compared, and the test before this one, its yes and its work are as they were\. /)
+      expect(r.why).toContain(Work.PACK_NEXT)
+      expect(spy).toHaveBeenCalledTimes(1)
+      // and the word does not write a refused test over the record of the earlier one
+      const tool = fs.readFileSync(rel('tools', 'handoff.mjs'), 'utf8')
+      expect(tool).toContain("if (KEPT[cmd] && !result.refused) {")
+      expect(tool).toContain("if (cmd === 'test' && !result.refused) {")
+    } finally {
+      spy.mockRestore()
+      fs.rmSync(t, { recursive: true, force: true })
+    }
+  }, 240_000)
+
+  // S3, test d
+  it('d, a stamp that is refused has written nothing, in the destination and in its folder of work', async () => {
+    const t = tmp()
+    try {
+      const plan = readJson(rel('render', 'PLAN.json'))
+      const show = (dir: string) => (name: string) => fs.readFileSync(path.join(dir, name))
+      const built = { engineHash: E }
+      const before = { stamp: L.sha256File(rel('render', 'STAMP.json')), pack: fs.readdirSync(real).sort().map((n) => `${n} ${L.sha256File(path.join(real, n))}`) }
+      let n = 0
+      const refused = async (argv: string[], seams: object) => {
+        const into = path.join(t, `into-${++n}`)
+        const folder = path.join(t, `work-${n}`)
+        const r = await makeStamp(argv, () => {}, { plan, show: show(real), into, work: folder, reader, built, ...seams })
+        expect(r.pass, r.why).toBe(false)
+        expect([fs.existsSync(into), fs.existsSync(folder)], `${argv.join(' ')}: ${r.why}`).toEqual([false, false])
+        return r.why as string
+      }
+      // a flag that is not one, a frame the plan does not hold, a build that is not this engine's: each with the good pack
+      expect(await refused(['--released', 'maybe'], {})).toBe('--released takes true or false')
+      expect(await refused(['--released', 'false', '--only', 'film-b:999999'], {})).toBe('--only names film-b:999999, and the plan has no such frame')
+      expect(await refused(['--released', 'false'], { built: { engineHash: 'not this engine' } })).toBe(`the build is not made for engine ${E}. Run npm run build first`)
+      expect(await refused(['--released', 'false'], { built: null })).toBe(`the build is not made for engine ${E}. Run npm run build first`)
+      // a pack of another size than the film's
+      const size = await refused(['--released', 'false'], { format: { width: 1920, height: 1080 } })
+      expect(size).toMatch(/^the opening pack is \d+ x \d+, not 1920 x 1080\. Nothing was copied to /)
+      // a stale pack, and a pack of another count
+      const m = (change: (x: { frameCount: number; frames: number[]; states: { typed: number }[] }) => void, dir: string) => {
+        fs.mkdirSync(dir, { recursive: true })
+        const x = JSON.parse(fs.readFileSync(path.join(real, 'manifest.json'), 'utf8'))
+        change(x)
+        fs.writeFileSync(path.join(dir, 'manifest.json'), JSON.stringify(x))
+        fs.copyFileSync(path.join(real, 'opening.bin'), path.join(dir, 'opening.bin'))
+        return dir
+      }
+      const stale = m((x) => { x.states[reader.plan.keyTaps[11]!]!.typed = 11 }, path.join(t, 'stale'))
+      expect(await refused(['--released', 'false'], { show: show(stale) })).toContain('the opening pack was drawn for another timing')
+      const shorter = m((x) => { x.frameCount -= 1; x.frames.pop(); x.states.pop() }, path.join(t, 'shorter'))
+      expect(await refused(['--released', 'false'], { show: show(shorter) })).toContain(`the opening pack holds ${OPENING_PIN.frames - 1} frames`)
+      // what an earlier stamp left in its folder of work stays as it was when the stamp is refused
+      const left = path.join(t, 'left')
+      fs.mkdirSync(left)
+      fs.writeFileSync(path.join(left, 'opening.bin'), 'left by an earlier stamp')
+      const r = await makeStamp(['--released', 'maybe'], () => {}, { plan, show: show(real), into: path.join(t, 'into-left'), work: left, reader, built })
+      expect(r.pass).toBe(false)
+      expect(fs.readFileSync(path.join(left, 'opening.bin'), 'utf8')).toBe('left by an earlier stamp')
+      expect(fs.existsSync(path.join(t, 'into-left'))).toBe(false)
+      // the pack itself, by its own function: asked in memory, of the size it is held to, and written last
+      const sized = await planPack(plan, { show: show(real), into: path.join(t, 'p-into'), work: path.join(t, 'p-work'), reader, format: { width: 1920, height: 1080 } })
+      expect(sized.why).toMatch(/^the opening pack is \d+ x \d+, not 1920 x 1080\. Nothing was copied to /)
+      expect([fs.existsSync(path.join(t, 'p-into')), fs.existsSync(path.join(t, 'p-work'))]).toEqual([false, false])
+      const good = await planPack(plan, { show: show(real), into: path.join(t, 'g-into'), work: path.join(t, 'g-work'), reader })
+      expect(good.why).toBeUndefined()
+      expect(good.files).toEqual(HERE)
+      expect(fs.readdirSync(path.join(t, 'g-into')).sort()).toEqual(['manifest.json', 'opening.bin'])
+      expect(fs.existsSync(path.join(t, 'g-work'))).toBe(false)
+      // the pack is held as it was opened: the stamp and the handoff take it from that one opening
+      expect(good.pack?.frameCount).toBe(OPENING_PIN.frames)
+      const stampTool = fs.readFileSync(rel('tools', 'lib', 'handoff-stamp.mjs'), 'utf8')
+      expect(stampTool).toContain('const pack = taken.pack')
+      expect(stampTool).not.toContain('openPack(')
+      expect(work).not.toContain('openPack(')
+      // nothing of this clone's own stamp and pack was touched
+      expect({ stamp: L.sha256File(rel('render', 'STAMP.json')), pack: fs.readdirSync(real).sort().map((x) => `${x} ${L.sha256File(path.join(real, x))}`) }).toEqual(before)
+    } finally {
+      fs.rmSync(t, { recursive: true, force: true })
+    }
+  }, 240_000)
+
+  // S4
+  it.skipIf(process.platform === 'win32')("S4, the proof's scripts: a commit in capital letters is taken in small letters, and a folder with a dollar sign in its name is one word of its line", () => {
+    const t = tmp()
+    try {
+      const help = path.join(t, 'help')
+      const bin = path.join(t, 'bin')
+      fs.mkdirSync(help)
+      fs.mkdirSync(bin)
+      for (const n of ['shaders.sh', 'proof.sh']) fs.copyFileSync(rel('.github', 'handoff-proof', n), path.join(help, n))
+      // git, node and npm of this test write down how they were called and do nothing else
+      for (const n of ['git', 'node', 'npm']) {
+        fs.writeFileSync(path.join(bin, n), `#!/bin/sh\nprintf '%s' "${n}" >> "$FAKE_LOG"\nfor a in "$@"; do printf ' [%s]' "$a" >> "$FAKE_LOG"; done\nprintf '\\n' >> "$FAKE_LOG"\nif [ "${n}" = git ] && [ "$1" = clone ]; then for last in "$@"; do :; done; mkdir -p "$last"; fi\nexit 0\n`)
+        fs.chmodSync(path.join(bin, n), 0o755)
+      }
+      const sha = 'ab12'.repeat(10)
+      const go = (name: string, other: string, outName = 'out') => {
+        const o = path.join(t, name)
+        const out = path.join(o, outName)
+        fs.mkdirSync(out, { recursive: true })
+        fs.writeFileSync(path.join(help, 'other-head.txt'), `# the head\n${other}\n`)
+        const log = path.join(o, 'calls.txt')
+        const r = spawnSync('bash', [path.join(help, 'shaders.sh')], { encoding: 'utf8', cwd: o, env: { PATH: `${bin}:${process.env.PATH}`, HOME: o, RUNNER_TEMP: o, PROOF_OUT: out, PROOF_ROOT: path.join(o, 'root'), PROOF_BRANCH: 'agent/ok', GITHUB_SHA: sha, FAKE_LOG: log } })
+        const read = (f: string) => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : '')
+        return { code: r.status, notes: read(path.join(out, 'notes.txt')), calls: read(log), out, ran: fs.existsSync(path.join(o, 'ran')) }
+      }
+      // the same commit in capital letters: Git would find it, so it is taken, and named in small letters
+      const a = go('a', `agent/ok ${sha.toUpperCase()}`)
+      expect(a.code).toBe(0)
+      expect(a.notes).not.toContain('PROBLEM')
+      expect(a.notes).toContain(`the head whose shaders are listed: branch agent/ok, commit ${sha}`)
+      expect(a.calls).toContain(`git [checkout] [--quiet] [--detach] [${sha}]\n`)
+      // what is not a commit is still refused, in words that are true of it
+      const b = go('b', `agent/ok ${'XY12'.repeat(10)}`)
+      expect(b.notes).toBe('PROBLEM: the commit whose shaders were to be listed is not 40 hex characters. Nothing was cloned and no line was run.\n')
+      expect(b.calls).toBe('')
+      // a folder whose own name holds a dollar sign, a quote and a command: it reaches node as one word, unread
+      const c = go('c', `agent/ok ${sha}`, 'out $(touch ran) "$HOME" it\'s')
+      expect(c.code).toBe(0)
+      expect(c.notes).not.toContain('PROBLEM')
+      expect(c.calls).toContain(`node [${path.join(help, 'shader-warnings.mjs')}] [.] [${path.join(c.out, 'shader-list')}] [${help}/../../tools/lib]\n`)
+      expect(c.ran).toBe(false)
+      expect(fs.readdirSync(path.join(t, 'c'))).not.toContain('ran')
+      // the line is written with the names of the folders, never with their values
+      const sh = fs.readFileSync(rel('.github', 'handoff-proof', 'shaders.sh'), 'utf8')
+      expect(sh).toContain(`line shader-list 0 'node "$HELP/shader-warnings.mjs" . "$PROOF_OUT/shader-list" "$HELP/../../tools/lib"' 'programs linked by the page'`)
+      for (const l of sh.split('\n').filter((x) => /^\s*line /.test(x))) expect(l, l).not.toMatch(/\\"\$/)
+      // the nine pins of the workflow stay as they are
+      const uses = fs.readFileSync(rel('.github', 'workflows', 'handoff-proof.yml'), 'utf8').split('\n').filter((l) => /^\s*(- )?uses:/.test(l))
+      expect(uses).toHaveLength(9)
+    } finally {
+      fs.rmSync(t, { recursive: true, force: true })
+    }
+  }, 60_000)
+
+  // S5
+  it('S5, the file: says once what a new pack makes the render draw again, names the refusal for a missing pack, and no command changed', () => {
+    const md = fs.readFileSync(rel('RENDER-ON-YOUR-PC.md'), 'utf8')
+    const text = md.replace(/\s+/g, ' ')
+    const once = (words: string) => expect(text.split(words).length - 1, words).toBe(1)
+    // what a new pack makes the render draw again, once, where the file says what a render started again does
+    once('After a pull that brought another opening pack, this is said of every chunk of the opening (`it was made from another opening pack ...`): the render makes the opening again from the new pack, which is read from the pack and not drawn by the card, and encodes film A again. Every finished chunk of film B and of the loop is kept, and film B and the loop are not encoded again.')
+    once('nothing finished is done again, but for the chunks 2.2 names: those of another build, and the opening after a pull that brought another opening pack.')
+    // the refusal for a missing pack is named in the row of the pack's refusals, in the tool's words
+    once('`there is no opening pack in render/opening-pack ...`')
+    expect(fs.readFileSync(rel('tools', 'lib', 'handoff-pack.mjs'), 'utf8')).toContain('there is no opening pack in ${where} (its two files are ')
+    // the new line that can meet Brandon's agent after a pull is named once, where the file lists what the status says
+    once('names `the opening pack` of a word and says that `the stamp of this clone names` another one. A pull brought a new opening pack after the film here was tested or rendered. That is no failure.')
+    once('The check, the delivery and the clean say `another opening pack` in a `FAIL:` for the same reason, and their sentence names the status line: run it and follow it.')
+    // and they are the tool's words
+    const lib = fs.readFileSync(rel('tools', 'lib', 'handoff.mjs'), 'utf8')
+    expect(lib).toContain('the opening pack ${packShort(last(w)?.pack ?? null)}, and the stamp of this clone names ${packShort(pack)}')
+    expect(fs.readFileSync(rel('tools', 'lib', 'handoff-approve.mjs'), 'utf8')).toContain('it was made from another opening pack (${packShort(record.pack)}) than the one this render reads (${packShort(pack)})')
+    for (const said of ['another opening pack (${P.packShort(checked.pack)})', 'another opening pack (${P.packShort(delivered.pack)})']) expect(work).toContain(said)
+    // no command of the file changed and none was added
+    expect(guideCommands(md).size).toBe(27)
+  })
+
+  it("b, the tool's own small run: its small pack counts for a chunk of the opening only while it was made from the pack the stamp names, and it is made before the chunks on disk are asked", () => {
+    const t = tmp()
+    try {
+      const mode = { small: true, format: { width: 960, height: 540 } }
+      const dir = path.join(t, 'small-pack')
+      fs.mkdirSync(dir)
+      for (const n of Pack.PACK_NAMES) fs.writeFileSync(path.join(dir, n), `small ${n}`)
+      const made = { from: HERE, engineHash: E, width: 960, height: 540 }
+      fs.writeFileSync(path.join(dir, Pack.SMALL_RECORD), JSON.stringify(Pack.smallPackRecord(dir, made)))
+      const withPack = (files: unknown) => ({ opening: { files } })
+      // the small pack was made from the pack the stamp names: a chunk made from the small pack counts
+      expect(Work.renderPack(mode, withPack(HERE), dir, E)).toEqual(Pack.packIdentity(dir))
+      // a pull brought another pack: the small pack on disk is of the earlier one, so no chunk of the opening counts
+      // before the small pack is made again, and the count of finished frames does not hold the opening
+      expect(Work.renderPack(mode, withPack(OTHER), dir, E)).toBeNull()
+      // another build, another size, no small pack at all: the same
+      expect(Work.renderPack(mode, withPack(HERE), dir, 'f'.repeat(16))).toBeNull()
+      expect(Work.renderPack({ small: true, format: { width: 1920, height: 1080 } }, withPack(HERE), dir, E)).toBeNull()
+      expect(Work.renderPack(mode, withPack(HERE), path.join(t, 'none'), E)).toBeNull()
+      // the render of the film holds a chunk to the pack the stamp names, and to nothing in a folder of work
+      expect(Work.renderPack({ small: false, format: { width: 3840, height: 2160 } }, withPack(OTHER), dir, E)).toEqual(OTHER)
+      expect(Work.renderPack({ small: false, format: { width: 3840, height: 2160 } }, {}, dir, E)).toBeNull()
+      // the small pack is made after the last refusal and before the first chunk on disk is asked for good
+      const render = work.slice(work.indexOf('export async function fullRender('))
+      const at = (text: string) => { const i = render.indexOf(text); expect(i, text).toBeGreaterThan(-1); return i }
+      expect(at('if (notApproved.length) {')).toBeLessThan(at('packDir = await smallPack(ctx, mode,'))
+      expect(at('packDir = await smallPack(ctx, mode,')).toBeLessThan(at('on disk is not taken: ${v.why}'))
+      expect(at('on disk is not taken: ${v.why}')).toBeLessThan(at('carrying on: this is start'))
+    } finally {
+      fs.rmSync(t, { recursive: true, force: true })
+    }
   })
 })

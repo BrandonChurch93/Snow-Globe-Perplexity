@@ -28,3 +28,11 @@ export function samePack(a, b) {
 
 /** A pack's identity in a few characters, for a line of words. */
 export const packShort = (id) => (id ? PACK_NAMES.map((n) => `${n} ${String(id[n] ?? 'not named').slice(0, 12)}`).join(', ') : 'no pack')
+
+/**
+ * A pack's identity as one line, for a record that is compared as text (the build a short test passed on). Empty
+ * where there is no pack, or half a one.
+ */
+export const packMark = (id) => (id && PACK_NAMES.every((n) => /^[0-9a-f]{64}$/.test(id[n] ?? '')) ? PACK_NAMES.map((n) => `${n} ${id[n]}`).join(', ') : '')
+/** The mark in a few characters, for a line of words. */
+export const markShort = (mark) => String(mark || 'none').replace(/\b([0-9a-f]{12})[0-9a-f]{52}\b/g, '$1')

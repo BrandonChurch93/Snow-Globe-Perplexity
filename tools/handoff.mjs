@@ -192,6 +192,17 @@ async function runCommand(cmd, ctx) {
   throw new Error(`${cmd} is no word of this tool`)
 }
 
+/**
+ * Order 373, MUST 2: the short test, the render, the check and the delivery say in the record of how they ended
+ * which opening pack they ended with (the sha256 of its two files): the one the word itself names, else the one the
+ * stamp of this clone names. A word that ended with another pack than the stamp names later has not passed.
+ */
+function packOf(cmd, result = /** @type {any} */ ({})) {
+  if (!L.PACKED.includes(cmd)) return {}
+  const pack = result?.pack ?? readOr(rel('render', 'STAMP.json'))?.opening?.files ?? null
+  return pack ? { pack } : {}
+}
+
 const KEPT = { doctor: 'doctor.json', test: 'test.json', check: 'check.json', deliver: 'deliver.json', upload: 'upload.json' }
 
 /** Runs a command to its end and writes its report and its record. */
@@ -238,7 +249,7 @@ async function carryOut(cmd, ctx) {
   try {
     engine = (await import('./lib/hashes.mjs')).engineHash()
   } catch {}
-  writeJson(file('ended.json'), { ...endedBefore, [cmd]: { state, why: String(result.why).replace(/\s+/g, ' ').trim(), time: new Date().toISOString(), engineHash: engine, ...(result.refused ? { refused: true } : {}) } })
+  writeJson(file('ended.json'), { ...endedBefore, [cmd]: { state, why: String(result.why).replace(/\s+/g, ' ').trim(), time: new Date().toISOString(), engineHash: engine, ...packOf(cmd, result), ...(result.refused ? { refused: true } : {}) } })
   return { state, why: result.why, text, where }
 }
 
@@ -410,7 +421,7 @@ async function deathReport(cmd, why, { died = true, lines = null } = {}) {
     engine = (await import('./lib/hashes.mjs')).engineHash()
   } catch {}
   try {
-    writeJson(file('ended.json'), { ...readOr(file('ended.json'), {}), [cmd]: { state: 'FAIL', why: String(why).replace(/\s+/g, ' ').trim(), time: new Date().toISOString(), engineHash: engine, ...(died ? { died: true } : {}) } })
+    writeJson(file('ended.json'), { ...readOr(file('ended.json'), {}), [cmd]: { state: 'FAIL', why: String(why).replace(/\s+/g, ' ').trim(), time: new Date().toISOString(), engineHash: engine, ...packOf(cmd), ...(died ? { died: true } : {}) } })
   } catch {}
   return [{ label: 'THE REPORT', path: report }]
 }
@@ -534,7 +545,7 @@ async function status() {
   const job = jobNow ? { cmd: jobNow.cmd, state: jobNow.state, alive: !!jobNow.pid && X.alive(jobNow.pid), stops: jobNow.stops ?? 0, final: jobNow.final === true } : null
   const ended = readOr(file('ended.json'), {})
   const renderBegun = (readOr(file('render-state.json'))?.sessions ?? []).length > 0
-  const plan = L.statusPlan({ packages: fs.existsSync(rel('node_modules', 'playwright-core')), engineHere, engineBuilt: built?.engineHash ?? '', ended, job, renderBegun })
+  const plan = L.statusPlan({ packages: fs.existsSync(rel('node_modules', 'playwright-core')), engineHere, engineBuilt: built?.engineHash ?? '', ended, job, renderBegun, pack: stamp?.opening?.files ?? null })
   const lines = L.statusLines({ clone: rel(), engineHere, engineBuilt: built?.engineHash ?? '', engineStamp: stamp?.engineHash ?? '', released: stamp?.releasedForFinalRender === true, ended, job, plan })
   const sentence = `this is the clone of the film, at ${rel()}. ${plan.stage}: ${plan.why}. Next line: ${plan.next || 'none'}`
   const text = [`${L.TITLE}: the render handoff, "status"`, `written    ${new Date().toISOString()}`, '-'.repeat(100), ...lines, '-'.repeat(100), L.verdictLine('PASS', sentence), ''].join('\n')

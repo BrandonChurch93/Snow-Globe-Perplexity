@@ -11,7 +11,7 @@ import { serve } from './lib/server.mjs'
 import { flatFrameHint, goOnHint } from './lib/lost-context.mjs'
 import { Run, argFrame, argText, pngOk, short } from './lib/frames.mjs'
 import { decodedHashes, encodeFinal, encodeMasterChunk, finalVideoArgs, frameLevels, framePsnr, haveFfmpeg, headerRefFrames, keyFrames, masterVideoArgs, probe, probeLine, probeStreams, scaleEvery, soundSeconds, startsFast, stillJpeg, toolVersions, videoSettings } from './lib/encode.mjs'
-import { COLOUR_TAGS, FPS, JOINS, LOOK_WIDTH, M, SOUND, STILL_MAX_MB, WHATS, bestRun, bigSha, chunkDir, chunkStem, coverReport, dB, encodeProofRows, finalKbps, framesOf, heartbeat, firstPlace, heldLine, heldRanges, hours, intermediateVideo, joinPlan, markedHolder, notNumberFrames, levelProblems, masterConfigProblems, openingPack, pad6, pictureLevels, procsProblem, NOT_A_NUMBER, notNumberLine, notNumberLoud, notNumberOf, notNumberRecord, notNumberUnknown, parseTake, procsGainLine, SHORT_FLAG, memoryAvailable, memoryStart, watchFrame, limitsLine, limitsRecord, localProblem, machineLimits, sameCommand, standInPicture, stoppedAt, stoppedLine, writeJsonAtomic, sampleRule, pieceCounts, countFacts, countsLine, psnrFacts, rangeChunks, readChunks, recordMatchesRun, crfLadder, crfOf, resultName, sendGroups, shipTitle, shippedLine, split, splitFile, stillName, stillToDo, table, takeFiles, tierOf, totalsFromCut, unsplitFile, hashFolder, chunkName } from './lib/master.mjs'
+import { approvedChunks, COLOUR_TAGS, FPS, JOINS, LOOK_WIDTH, M, SOUND, STILL_MAX_MB, WHATS, bestRun, bigSha, chunkDir, chunkStem, coverReport, dB, encodeProofRows, finalKbps, framesOf, heartbeat, firstPlace, heldLine, heldRanges, hours, intermediateVideo, joinPlan, markedHolder, notNumberFrames, levelProblems, masterConfigProblems, openingPack, pad6, pictureLevels, procsProblem, NOT_A_NUMBER, notNumberLine, notNumberLoud, notNumberOf, notNumberRecord, notNumberUnknown, parseTake, procsGainLine, SHORT_FLAG, memoryAvailable, memoryStart, watchFrame, limitsLine, limitsRecord, localProblem, machineLimits, sameCommand, standInPicture, stoppedAt, stoppedLine, writeJsonAtomic, sampleRule, pieceCounts, countFacts, countsLine, psnrFacts, rangeChunks, readChunks, recordMatchesRun, crfLadder, crfOf, resultName, sendGroups, shipTitle, shippedLine, split, splitFile, stillName, stillToDo, table, takeFiles, tierOf, totalsFromCut, unsplitFile, hashFolder, chunkName } from './lib/master.mjs'
 import { Shipper, identityProblem, mainAuthor, collectBranches, repoFacts } from './lib/mastergit.mjs'
 import { holdSavedCut } from './lib/cutcheck.mjs'
 import { holdPackTiming } from './lib/packcheck.mjs'
@@ -30,6 +30,7 @@ const USAGE = [
   'npm run master -- --split FILE [--part-mb N]',
   'npm run master -- --unsplit DIR [--out FILE]',
   'For tests only: --samples S, --format F, --chunk N, --min-psnr N, and --encode ... --test [--gaps] [--sound FILE]',
+  'For the render handoff: --collect DIR --only LIST and --encode ... --only LIST take the chunks that LIST names, which the handoff approved one by one, and no other holder of a range',
   "For the tool's own tests: --stand-in DIR [--stand-in-fail N] [--stand-in-nan N] [--stand-in-more N] draws ramps instead of the film, without a browser, into DIR",
 ].join('\n')
 const LOCK = rel('out', 'work', 'render.lock')
@@ -745,6 +746,21 @@ function printCover(chunks, open = []) {
   if (tests.length) say(`test chunks, which no master is made from: ${tests.length} (${[...new Set(tests.map((c) => c.record.what))].join(', ')})`)
 }
 
+/**
+ * Order 373, MUST 1. `--only LIST`: the join takes the chunks the list names, in its order, and no other holder of a
+ * range, wherever a record of the same range lies under out/master. The render handoff writes the list from the
+ * chunks it has just approved, each with the sha256 of its bytes, its build and, for the opening, its pack. Null
+ * without the flag: then the folders are scanned as before.
+ */
+function onlyApproved() {
+  if (args.only === undefined) return null
+  if (args.only === true) throw new Error(`--only takes the file of a list of approved chunks.\n${USAGE}`)
+  const file = path.resolve(String(args.only))
+  const only = approvedChunks(file)
+  say(`only the ${only.chunks.length} ${only.chunks.length === 1 ? 'chunk' : 'chunks'} that ${short(file)} names ${only.chunks.length === 1 ? 'is' : 'are'} taken (the list has the sha256 ${only.sha256.slice(0, 12)}), and no other holder of a range`)
+  return { ...only, file }
+}
+
 function collect() {
   const dir = path.resolve(argText(args, 'collect', ''))
   if (args.collect === true) throw new Error(`--collect takes a folder.\n${USAGE}`)
@@ -763,7 +779,8 @@ function collect() {
     for (const p of got.problems) say(`NOT COMPLETE: ${p}`)
     if (got.strangers.length) say(`${got.strangers.length} ${got.strangers.length === 1 ? 'file' : 'files'} in ${short(folder)} that no record here names (left there): ${got.strangers.slice(0, 8).map((f) => path.basename(f)).join(', ')}${got.strangers.length > 8 ? ', ...' : ''}`)
   }
-  const held = heldRanges(readChunks([rel('out', 'master'), dir]), { take: parseTake(args.take), exists: fs.existsSync })
+  const only = onlyApproved()
+  const held = heldRanges(only ? only.chunks : readChunks([rel('out', 'master'), dir]), { take: parseTake(args.take), exists: fs.existsSync })
   for (const g of held) if (g.holders.length > 1) say(g.taken ? heldLine(g) : `NOT AGREED: ${heldLine(g)}`)
   const open = held.filter((g) => !g.taken)
   const all = held.map((g) => markedHolder(g) ?? g.taken ?? g.holders[0])
@@ -780,6 +797,9 @@ function collect() {
   printCover(taken, open)
   if (bad.length || incomplete.length || nan.length || open.length) process.exit(1)
 }
+
+/** The one pack every chunk of the opening names, or null when they name none, or more than one. */
+const onePack = (packs) => (packs.length && packs.every((p) => samePack(p, packs[0])) ? packs[0] : null)
 
 function flatChunks(chunks) {
   const bad = []
@@ -862,7 +882,8 @@ async function encodeMaster() {
   const from = args.from === undefined || args.from === true ? null : path.resolve(String(args.from))
   if (from && !fs.existsSync(from)) throw new Error(`--from ${args.from} does not exist. Run --collect ${args.from} first.`)
   const totals = totalsFromCut()
-  const chunks = readChunks([rel('out', 'master'), ...(from ? [from] : [])]).filter((c) => c.test === test)
+  const only = onlyApproved()
+  const chunks = (only ? only.chunks : readChunks([rel('out', 'master'), ...(from ? [from] : [])])).filter((c) => c.test === test)
   const plan = joinPlan({ which, chunks, totals, test, take: parseTake(args.take), exists: fs.existsSync, size: test ? Math.max(SIZE, ...chunks.map((c) => c.record.frames ?? 0)) : SIZE, gaps: args.gaps === true, sha: (f) => (fs.existsSync(f) ? bigSha(f) : null) })
   if (!plan.ok) {
     say(`${which} cannot be encoded:`)
@@ -983,7 +1004,11 @@ async function encodeMaster() {
     keyFrames: proof.facts.keys,
     sound: sound ? { file: short(sound.file), sha256: fileSha(sound.file), seconds: sound.seconds, kbps: M.audioKbps } : null,
     still: stillOut ? { file: short(stillOut), sha256: fileSha(stillOut) } : null,
-    chunks: plan.parts.map((p) => ({ from: p.from, what: p.record.what, first: p.record.first, last: p.record.last, sha256: p.record.sha256, machine: p.record.machine, boot: p.record.boot, commit: p.record.commit, psnr: p.record.verify?.psnr })),
+    // order 373, MUST 1: the record names the bytes that were joined (the sha256 of each chunk, held against its file
+    // by the plan of the join before the encode) and the pack every chunk of the opening was made from
+    chunks: plan.parts.map((p) => ({ from: p.from, what: p.record.what, first: p.record.first, last: p.record.last, sha256: p.record.sha256, machine: p.record.machine, boot: p.record.boot, commit: p.record.commit, psnr: p.record.verify?.psnr, ...(p.record.what === 'opening' ? { pack: p.record.pack ?? null } : {}) })),
+    ...(JOINS[which].includes('opening') ? { pack: onePack(plan.parts.filter((p) => p.record.what === 'opening').map((p) => p.record.pack)) } : {}),
+    ...(only ? { approved: { list: short(only.file), sha256: only.sha256, chunks: only.chunks.length } } : {}),
     machines: [...new Set(plan.parts.map((p) => `${p.record.machine} · ${p.record.boot ?? ''}`))],
     joinedOn: machineId(),
     tools: toolVersions(),

@@ -3,7 +3,7 @@
 // finished chunks count for an approved render. Rules only: nothing here reads the machine or starts anything.
 // tools/lib/handoff-work.mjs does the reading and the writing with these rules.
 import crypto from 'node:crypto'
-import { packShort, samePack } from './packid.mjs'
+import { markShort, packMark, packShort, samePack } from './packid.mjs'
 
 const sha = (text) => crypto.createHash('sha256').update(text).digest('hex')
 const gbText = (bytes) => `${(bytes / 1024 ** 3).toFixed(1)} GB`
@@ -61,13 +61,16 @@ const IDENTITY = {
   renderer: 'the graphics card the page draws on',
   driver: "the card's driver",
   chrome: 'Chrome',
+  pack: 'the opening pack',
 }
 /**
  * What a short test passed on, and what a render must find again: the engine, the stamp's references and floors,
- * the kept calibration picture, the renderer string of the page, the driver's version and Chrome's version.
+ * the kept calibration picture, the renderer string of the page, the driver's version, Chrome's version and, since
+ * order 373, the opening pack the stamp names (the sha256 of both of its files). A test that passed with one pack
+ * is no test of a film whose opening comes from another.
  */
 export function identityOf({ engineHash, stamp, calibration, renderer, driver, chrome }) {
-  return { engineHash: engineHash ?? '', stamp: stampMark(stamp), calibration: calibration ?? '', renderer: renderer ?? '', driver: driver ?? '', chrome: chrome ?? '' }
+  return { engineHash: engineHash ?? '', stamp: stampMark(stamp), calibration: calibration ?? '', renderer: renderer ?? '', driver: driver ?? '', chrome: chrome ?? '', pack: packMark(stamp?.opening?.files) }
 }
 /** What differs between the build a test passed on and the build that is here now, each in a few words. An empty list: the same build. */
 export function identityDiff(test, now) {
@@ -75,7 +78,8 @@ export function identityDiff(test, now) {
   for (const [k, name] of Object.entries(IDENTITY)) {
     // a calibration picture that is not drawn yet is no other picture
     if (k === 'calibration' && (!now?.[k] || !test?.[k])) continue
-    if ((test?.[k] ?? '') !== (now?.[k] ?? '')) out.push(`${name} is now ${now?.[k] || 'not read'}, and the test passed on ${test?.[k] || 'none recorded'}`)
+    const words = (v) => (k === 'pack' ? markShort(v) : v)
+    if ((test?.[k] ?? '') !== (now?.[k] ?? '')) out.push(`${name} is now ${words(now?.[k]) || 'not read'}, and the test passed on ${words(test?.[k]) || 'none recorded'}`)
   }
   return out
 }
@@ -144,6 +148,7 @@ export function renderApproval(o) {
     `  its driver       ${o.identity.driver}`,
     `  the browser      Chrome ${o.identity.chrome}`,
     `  the engine       ${o.identity.engineHash}, with the stamp's references and floors ${o.identity.stamp}`,
+    `  the opening      ${o.identity.pack ? `read from the pack the stamp names: ${markShort(o.identity.pack)}` : 'the stamp names no pack'}`,
     `  the short test   passed, begun at ${o.test.time}`,
     `  its report       ${o.test.report.path}`,
     `                   sha256 ${o.test.report.sha256}`,
@@ -209,22 +214,27 @@ export function uploadApproval(o) {
  * record now. A delivery of an earlier render is no delivery of this one.
  * @param {any} delivered the record of the deliver word
  * @param {any} [checked] the record of the check word; left out, the delivery is taken by its own word
+ * @param {any} [pack] the opening pack the stamp names now (the sha256 of its two files)
  */
-export function deliveryStands(delivered, checked) {
+export function deliveryStands(delivered, checked, pack = /** @type {any} */ (undefined)) {
   if (!delivered?.pass) return false
+  // order 373, MUST 2: a delivery of films whose opening came from another pack than the stamp names now is no
+  // delivery of this film. `pack` is left out where no stamp names a pack
+  if (pack !== undefined && pack !== null && !samePack(delivered.pack, pack)) return false
   if (checked === undefined) return true
   if (!checked?.pass) return false
+  if (pack !== undefined && pack !== null && !samePack(checked.pack, pack)) return false
   const files = delivered.files ?? []
   return files.length > 0 && files.every((f) => checked.files?.[f.kind]?.bytes === f.bytes && checked.files?.[f.kind]?.sha256 === f.sha256)
 }
 
 /**
  * Why the upload may not send on the approval that is here. It refuses first while the delivery has not passed.
- * @param {{ approval: any, delivered: any, repo: { slug: string } | null, checked?: any }} o
+ * @param {{ approval: any, delivered: any, repo: { slug: string } | null, checked?: any, pack?: any }} o
  */
-export function uploadApprovalProblems({ approval, delivered, repo, checked }) {
+export function uploadApprovalProblems({ approval, delivered, repo, checked, pack = /** @type {any} */ (undefined) }) {
   const line = approveLine('upload')
-  if (!deliveryStands(delivered, checked)) return [`the four files are not delivered to the Desktop yet${delivered?.pass ? ' as they were checked last (the delivery on record is of other files)' : ''}, so nothing is sent and no yes for the upload is taken. Run this line first: node tools/handoff.mjs deliver`]
+  if (!deliveryStands(delivered, checked, pack)) return [`the four files are not delivered to the Desktop yet${delivered?.pass ? ' as they were checked last (the delivery on record is of other files)' : ''}, so nothing is sent and no yes for the upload is taken. Run this line first: node tools/handoff.mjs deliver`]
   if (!approval || approval.what !== 'upload') return [`the upload is not approved on this machine, and nothing is sent. It starts only after Brandon said yes to the question of 2.5, and after his words were copied into this line: ${line}`]
   const out = []
   if (!repo || approval.repo?.slug !== repo.slug) out.push(`his yes names the repository ${approval.repo?.slug ?? 'none'}, and this clone belongs to ${repo?.slug ?? 'no repository the tool knows'}`)

@@ -10,7 +10,7 @@ import { engineHash } from './hashes.mjs'
 import * as L from './handoff.mjs'
 import { PACK_DIR, PLAN_FILE, REFS_DIR, STAMP_FILE, runTool, readRenderer, readOr, short, mb } from './handoff-work.mjs'
 import { validScreenshotSpec } from './handoff-screenshot.mjs'
-import { PACK_NAMES, packIdentity, packProblem, samePack } from './handoff-pack.mjs'
+import { PACK_NAMES, openHeld, packIdentity, samePack } from './handoff-pack.mjs'
 
 export const REFS_MOST_BYTES = 40e6
 export const FILE_MOST_BYTES = 45e6
@@ -102,30 +102,34 @@ function fromCommit(plan, say) {
 }
 
 /**
- * The pack the plan names, taken for a stamp (order 340, addition 2, b). Its two files are first written to a folder
- * in work and asked there whether they fit the film of this commit, with the page's own reader (packProblem). Only a
- * pack that fits is copied to render/opening-pack: a pack of another count or drawn for another timing is never
- * copied, never made into a reference and never named by a stamp. Returns `{ files }` (the sha256 of the two files)
- * or `{ why }`. `show`, `into`, `work` and `reader` are for the tests.
+ * The pack the plan names, taken for a stamp (order 340, addition 2, b, and order 373, S3). Its two files are read
+ * out of the commit into memory, once, and that pack is held as it was opened: the tools' reader opens those bytes,
+ * the page's own reader asks whether it fits the film of this commit, and its size is held to `format`. Only then
+ * are the same bytes written to render/opening-pack: a pack of another count, drawn for another timing or of
+ * another size is never copied, never made into a reference and never named by a stamp, and a refusal has written
+ * nothing, neither there nor in out/work/handoff/stamp-pack. Returns `{ files, pack }` (the sha256 of the two
+ * files and the opened pack) or `{ why }`. `show`, `into`, `work` and `reader` are for the tests; `work` is the
+ * folder of the stamp's earlier form, which is left empty and removed.
  */
-export async function planPack(plan, { say = /** @type {(line: string) => void} */ (() => {}), show = /** @type {any} */ (null), into = PACK_DIR, work = rel('out', 'work', 'handoff', 'stamp-pack'), reader = /** @type {any} */ (null) } = {}) {
+export async function planPack(plan, { say = /** @type {(line: string) => void} */ (() => {}), show = /** @type {any} */ (null), into = PACK_DIR, work = rel('out', 'work', 'handoff', 'stamp-pack'), reader = /** @type {any} */ (null), format = /** @type {any} */ (null) } = {}) {
   const { branch, commit, path: dir } = plan.opening
   const read = show ?? fromCommit(plan, say)
-  fs.rmSync(work, { recursive: true, force: true })
-  fs.mkdirSync(work, { recursive: true })
-  for (const name of PACK_NAMES) fs.writeFileSync(path.join(work, name), read(name))
+  const bytes = Object.fromEntries(PACK_NAMES.map((name) => [name, Buffer.from(read(name))]))
   const where = `${dir} at commit ${commit}${branch ? ` of ${branch}` : ''}, the pack that render/PLAN.json names`
-  const why = await packProblem(work, { where, reader })
-  if (why) return { why: `${why}. Nothing was copied to ${short(into)}, and no reference and no stamp was made from it. Name in render/PLAN.json (opening.commit and opening.path) a pack that was made for the film of this commit, then run the stamp again` }
-  const taken = packIdentity(work)
+  const nothing = `Nothing was copied to ${short(into)}, and no reference and no stamp was made from it`
+  const held = await openHeld(bytes, { where, reader })
+  if (held.why) return { why: `${held.why}. ${nothing}. Name in render/PLAN.json (opening.commit and opening.path) a pack that was made for the film of this commit, then run the stamp again` }
+  if (format && (held.pack.width !== format.width || held.pack.height !== format.height)) return { why: `the opening pack is ${held.pack.width} x ${held.pack.height}, not ${format.width} x ${format.height}. ${nothing}` }
   fs.mkdirSync(into, { recursive: true })
   for (const name of PACK_NAMES) {
-    const bytes = fs.readFileSync(path.join(work, name))
     const to = path.join(into, name)
-    if (!fs.existsSync(to) || !fs.readFileSync(to).equals(bytes)) fs.writeFileSync(to, bytes)
+    if (!fs.existsSync(to) || !fs.readFileSync(to).equals(bytes[name])) fs.writeFileSync(to, bytes[name])
   }
-  if (!samePack(packIdentity(into), taken)) return { why: `the opening pack in ${short(into)} is not the pack that was just checked. No reference and no stamp was made. Run the stamp again` }
-  return { files: taken }
+  // the copy is held against what was opened; the pack itself is not opened from the folder
+  if (!samePack(packIdentity(into), held.id)) return { why: `the opening pack in ${short(into)} is not the pack that was just checked. No reference and no stamp was made. Run the stamp again` }
+  // what an earlier stamp left in its folder of work goes now that this pack is taken: nothing of a pack lies there
+  fs.rmSync(work, { recursive: true, force: true })
+  return { files: held.id, pack: held.pack }
 }
 
 export async function stamp(argv, say = console.log, seams = /** @type {any} */ ({})) {
@@ -133,33 +137,35 @@ export async function stamp(argv, say = console.log, seams = /** @type {any} */ 
   const { cfg, formatById, currentSeasonHashes, Session } = await import('./page.mjs')
   const { Run } = await import('./frames.mjs')
   const { pieceCounts, sampleRule, tierOf } = await import('./master.mjs')
-  const { openPack } = await import('./openingpack.mjs')
   const sharp = (await import('sharp')).default
   const format = formatById(cfg.deliver.master.format)
   const plan = seams.plan ?? readOr(PLAN_FILE)
   const bad = planProblems(plan, format)
   if (bad.length) return { pass: false, why: `the plan is not whole: ${bad.join('; ')}` }
-  // order 340, addition 2, b: the plan's pack is asked whether it fits the film of this commit before anything of it
-  // is copied, read or named. `seams` is for the tests of that: a plan, a pack and a folder in place of the real ones
-  const packDir = seams.into ?? PACK_DIR
-  const taken = await planPack(plan, { say, show: seams.show ?? null, into: packDir, ...(seams.work ? { work: seams.work } : {}), reader: seams.reader ?? null })
-  if (taken.why) return { pass: false, why: taken.why }
-  const packFiles = taken.files
-  const hash = engineHash()
-  const built = readOr(rel('dist', 'build.json'))
-  if (built?.engineHash !== hash) return { pass: false, why: `the build is not made for engine ${hash}. Run npm run build first` }
+  // order 373, S3: the flags and the build are asked first, then the pack, its timing and its size, and only then is
+  // anything copied. A stamp that is refused has written nothing. `seams` is for the tests: a plan, a pack, a folder
+  // and a build in place of the real ones
   const only = typeof args.only === 'string' ? args.only.split(',').filter(Boolean) : null
   const unknown = (only ?? []).filter((id) => !plan.frames.some((f) => `${f.what}:${f.frame}` === id))
   if (unknown.length) return { pass: false, why: `--only names ${unknown.join(', ')}, and the plan has no such frame` }
   const released = args.released === 'true'
   if (args.released !== undefined && !['true', 'false'].includes(String(args.released))) return { pass: false, why: '--released takes true or false' }
+  const hash = engineHash()
+  const built = seams.built !== undefined ? seams.built : readOr(rel('dist', 'build.json'))
+  if (built?.engineHash !== hash) return { pass: false, why: `the build is not made for engine ${hash}. Run npm run build first` }
+  // order 340, addition 2, b: the plan's pack is asked whether it fits the film of this commit before anything of it
+  // is copied, read or named
+  const packDir = seams.into ?? PACK_DIR
+  const taken = await planPack(plan, { say, show: seams.show ?? null, into: packDir, ...(seams.work ? { work: seams.work } : {}), reader: seams.reader ?? null, format: seams.format ?? format })
+  if (taken.why) return { pass: false, why: taken.why }
+  const packFiles = taken.files
   const local = args.local === true
   const ctx = { say, note: () => {}, T: {}, H: rel('out', 'work', 'handoff') }
   const work = rel('out', 'work', 'handoff', 'stamp-frames')
 
   say(`the opening pack is in ${short(packDir)} and fits the film of this commit: opening.bin ${packFiles['opening.bin'].slice(0, 12)}, manifest.json ${packFiles['manifest.json'].slice(0, 12)}`)
-  const pack = await openPack(packDir)
-  if (pack.width !== format.width || pack.height !== format.height) return { pass: false, why: `the opening pack is ${pack.width} x ${pack.height}, not ${format.width} x ${format.height}` }
+  // the pack as it was opened for that check: the folder is not read a second time
+  const pack = taken.pack
 
   // the frames: those kept for this engine stay, the others are drawn (or left to another helper by --only)
   const references = []

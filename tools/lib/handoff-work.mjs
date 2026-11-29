@@ -21,6 +21,8 @@ export const STAMP_FILE = rel('render', 'STAMP.json')
 export const PLAN_FILE = rel('render', 'PLAN.json')
 export const PACK_DIR = rel('render', 'opening-pack')
 /** What the one who meets a pack that is refused does: the pack and the stamp are made by the one who released the film. */
+/** Order 373, MUST 2: where a word is sent after a pull that brought another opening pack. One sentence, said by the check, the delivery and the clean. */
+export const OTHER_PACK = 'A pull brought another opening pack after this film was made, and nothing of the render is lost. The status line (node tools/handoff.mjs status) names what the pack of this clone needs next: the short test, then the render, which makes the opening again and keeps every finished chunk of film B and of the loop.'
 export const PACK_NEXT = 'The files of render/opening-pack and render/STAMP.json come with the commit and are not made on this machine: stop here and send these words to the one who released the film.'
 export const REFS_DIR = rel('render', 'refs')
 const WIN = process.platform === 'win32'
@@ -898,6 +900,13 @@ async function shortTestOnce(ctx) {
   const rows = []
   const row = (check, found, wanted, pass) => rows.push({ check, found, wanted, pass })
   const result = { pass: false, why: '', rows, time: new Date().toISOString() }
+  // order 373, S2: the pack is asked before anything of the test before this one is taken away. A test that is
+  // refused for its pack leaves the earlier test, the yes given on it and its work as they were. Order 373, S3: the
+  // pack is read once here and held as it was opened, and the folder is not read a second time by this test
+  const named = readStamp()
+  const held = named ? await P.openHeld(PACK_DIR, { named: named.opening?.files, where: short(PACK_DIR) }) : null
+  if (held?.why) return { ...result, refused: true, why: `${held.why}. Nothing was drawn and nothing was compared, and the test before this one, its yes and its work are as they were. ${PACK_NEXT}` }
+  if (held) result.pack = held.id
   // a test that begins takes away the record of the test before it, and the yes that was given on that test: a test
   // that dies leaves no older pass behind, and every yes belongs to one test
   for (const f of ['test.json', A.APPROVAL_FILES.render, A.APPROVAL_FILES.asked]) fs.rmSync(path.join(ctx.H, f), { force: true })
@@ -935,9 +944,9 @@ async function shortTestOnce(ctx) {
   const counts = { 'film-b': L.countsOf(stamp.samples?.['film-b']), loop: L.countsOf(stamp.samples?.loop) }
   const refs = stamp.references.filter((r) => !ctx.T.refs || ctx.T.refs.split('+').includes(`${r.what}:${r.frame}`))
   // order 340, addition 2, b: before a frame of the pack is compared with a reference or made into a chunk, the pack
-  // is asked whether it is the one the stamp names and whether it fits the film of this commit
-  const packWhy = await P.packProblem(PACK_DIR, { named: stamp.opening?.files, where: short(PACK_DIR) })
-  if (packWhy) return fail(`${packWhy}. Nothing was drawn and nothing was compared. ${PACK_NEXT}`)
+  // was asked whether it is the one the stamp names and whether it fits the film of this commit (at the top, since
+  // order 373, before the test before this one was taken away). The stamp is the one that was read there
+  if (!held || !P.samePack(held.id, stamp.opening?.files)) return fail(`the stamp in ${short(STAMP_FILE)} changed while the test began. Nothing was drawn and nothing was compared. ${PACK_NEXT}`)
   const stretch = L.stretchPlan(ctx.T.stretch || (mode.small ? '708-731/6' : ''), stamp.test.stretch, mode.chunk)
   const size = stretch.size
   const memoryHolds = mode.small ? 2 : procsMemoryHolds(os.totalmem())
@@ -1078,10 +1087,9 @@ async function shortTestOnce(ctx) {
   // the tool's own test of a short test that fails: see floorsOfTest
   if (ctx.T.floorsHigh) row(L.MADE_UP_FAILURE, 'the floors of the drawn frames were raised to 99 dB by a switch', 'no such switch in a real test', false)
   // the opening is never drawn: its reference frame is read from the pack and must be the same picture
-  const { openPack } = await import('./openingpack.mjs')
-  let pack = null
+  // order 373, S3: from the pack as it was opened at the top of this test
+  const pack = held.pack
   for (const ref of refs.filter((r) => r.what === 'opening')) {
-    pack ??= await openPack(PACK_DIR)
     const here = await pack.frame(ref.frame)
     const loaded = await loadReference(ref)
     const c = L.compareFrame({ here, width: pack.width, height: pack.height, ref: loaded, floors: stamp.floors })
@@ -1125,6 +1133,10 @@ async function shortTestOnce(ctx) {
     // cut as the stretch is cut: the encode of the test film reads every chunk of the test and holds them to one size
     const o = await runTool(ctx, 'master.mjs', ['--what', 'opening', '--first', '0', '--last', String(size - 1), '--chunk', String(size), '--pack', PACK_DIR])
     if (o.code !== 0) return fail(`a chunk of the opening could not be made from the pack: ${whyOf(o)}`)
+    // order 373, S3: the film tool opened the folder itself for this chunk. Its record names the pack it read, and
+    // that pack is held to the one this test opened at its start
+    const strange = chunkRecords(rel('out', 'master', 'test'), 'opening').find((r) => !P.samePack(r.pack, held.id))
+    if (strange) return fail(`the chunk of the opening was made from ${strange.pack ? `another pack (${P.packShort(strange.pack)})` : 'a pack its record does not name'}, and this test opened ${P.packShort(held.id)}: the pack in ${short(PACK_DIR)} changed while the test ran, so nothing of this test counts. ${PACK_NEXT}`)
     openingSeconds = o.seconds / size
     row('the opening pack', `${size === 1 ? 'frame 0' : `frames 0 to ${size - 1}`} made into a chunk in ${o.seconds.toFixed(1)} s`, 'read from the pack and encoded, never drawn', true)
   }
@@ -1182,8 +1194,10 @@ async function shortTestOnce(ctx) {
   ctx.say(soundLine)
   result.sound = soundLine
   const targetMb = Math.max(0.05, round(cfg.deliver.master.final.targetMb['film-b'] * (frames / stamp.frames['film-b']), 3))
+  // order 373, MUST 1: the test film is joined from the chunks this test has just looked at, and from no other
+  const onlyTest = writeApproved(path.join(T, APPROVED), { engineHash: hash, pack: null, chunks: records.map((r) => ({ what: r.what, first: r.first, last: r.last, file: short(r.file), sha256: L.sha256File(r.file), engineHash: r.engineHash })) })
   // the encode cuts its chunk lines as the stretch was cut
-  const enc = await runTool(ctx, 'master.mjs', ['--encode', 'film-b', '--test', '--gaps', '--sound', soundFile, '--target-mb', String(targetMb), ...(size !== cfg.deliver.master.chunkFrames ? size6 : [])])
+  const enc = await runTool(ctx, 'master.mjs', ['--encode', 'film-b', '--test', '--gaps', '--only', onlyTest, '--sound', soundFile, '--target-mb', String(targetMb), ...(size !== cfg.deliver.master.chunkFrames ? size6 : [])])
   let made = rel('out', 'work', 'master', 'test', mode.names['film-b'])
   let madeRecord = readOr(`${made}.json`)
   // The encoder proves its film as it proves a master. One of its checks cannot hold for two seconds: the bit rate of
@@ -1344,14 +1358,16 @@ function renderParts(stamp, mode) {
 }
 
 /** A small pack of the opening for the tool's own tests, made from the real one: every frame, at the small size. */
-export async function smallPack(ctx, mode, { from = PACK_DIR, named = /** @type {any} */ (undefined), hash = engineHash(), reader = /** @type {any} */ (null) } = {}) {
+export async function smallPack(ctx, mode, { from = PACK_DIR, named = /** @type {any} */ (undefined), hash = engineHash(), reader = /** @type {any} */ (null), held = /** @type {any} */ (null) } = {}) {
   const dir = path.join(ctx.H, 'small-pack')
-  const { openPack, buildPack, hasPack, PACK_FILES } = await import('./openingpack.mjs')
+  const { buildPack, hasPack, PACK_FILES } = await import('./openingpack.mjs')
   // order 340, addition 2, b and c: the pack is asked first whether it is the one named and fits the film, and a
-  // small pack on disk is used again only when it was made from this very pack, with this build, at this size
-  const why = await P.packProblem(from, { named, where: short(from), reader })
-  if (why) throw new Error(why)
-  const made0 = { from: P.packIdentity(from), engineHash: hash, width: mode.format.width, height: mode.format.height }
+  // small pack on disk is used again only when it was made from this very pack, with this build, at this size.
+  // Order 373, S3: the pack is read once and held as it was opened (`held`, where the caller opened it already), and
+  // the small pack is made from those bytes: the folder is not read a second time
+  held ??= await P.openHeld(from, { named, where: short(from), reader })
+  if (held.why) throw new Error(held.why)
+  const made0 = { from: held.id, engineHash: hash, width: mode.format.width, height: mode.format.height }
   let stale = ''
   if (hasPack(dir)) {
     stale = P.smallPackProblem(dir, made0)
@@ -1359,7 +1375,7 @@ export async function smallPack(ctx, mode, { from = PACK_DIR, named = /** @type 
     fs.rmSync(dir, { recursive: true, force: true })
   }
   const sharp = (await import('sharp')).default
-  const pack = await openPack(from)
+  const pack = held.pack
   if (stale) ctx.say(`the small pack in ${short(dir)} is made again, all ${pack.frameCount} frames of it: ${stale}, and this run reads ${P.packShort(made0.from)} with build ${hash}`)
   const made = buildPack({ width: mode.format.width, height: mode.format.height, fps: pack.fps })
   let last = null
@@ -1495,7 +1511,8 @@ async function approveUpload(ctx, words) {
   const fail = (why) => ({ pass: false, why, refused: true })
   const delivered = readOr(path.join(ctx.H, 'deliver.json'))
   const checked = readOr(path.join(ctx.H, 'check.json'))
-  if (!A.deliveryStands(delivered, checked)) return fail(A.uploadApprovalProblems({ approval: null, delivered, repo: null, checked })[0])
+  const packHere = readStamp()?.opening?.files ?? null
+  if (!A.deliveryStands(delivered, checked, packHere)) return fail(A.uploadApprovalProblems({ approval: null, delivered, repo: null, checked, pack: packHere })[0])
   for (const f of delivered.files ?? []) {
     let size = -1
     try {
@@ -1523,7 +1540,7 @@ async function approveUpload(ctx, words) {
 
 /** The first thing the upload asks: whether the delivery passed and Brandon's yes for this upload is recorded here. Empty when it is, else the refusal. */
 export function uploadGate(ctx, repo) {
-  return A.uploadApprovalProblems({ approval: readOr(path.join(ctx.H, A.APPROVAL_FILES.upload)), delivered: readOr(path.join(ctx.H, 'deliver.json')), repo, checked: readOr(path.join(ctx.H, 'check.json')) })[0] ?? ''
+  return A.uploadApprovalProblems({ approval: readOr(path.join(ctx.H, A.APPROVAL_FILES.upload)), delivered: readOr(path.join(ctx.H, 'deliver.json')), repo, checked: readOr(path.join(ctx.H, 'check.json')), pack: readStamp()?.opening?.files ?? null })[0] ?? ''
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -1553,7 +1570,7 @@ function chunkJudge(mode, now) {
     const k = now()
     const key = chunkKey(what, c)
     const record = readOr(`${stem}.json`)
-    return { there: true, record, stem, key, why: A.chunkProblem({ what, record, bytesSha: sums.get(at), identity: k.identity, calibration: k.calibration ?? '', drawn: k.ledger.drawn[key] ?? null, rejected: k.ledger.rejected, key, pack: what === 'opening' ? k.pack?.() ?? null : null }) }
+    return { there: true, record, stem, key, bytesSha: sums.get(at), why: A.chunkProblem({ what, record, bytesSha: sums.get(at), identity: k.identity, calibration: k.calibration ?? '', drawn: k.ledger.drawn[key] ?? null, rejected: k.ledger.rejected, key, pack: what === 'opening' ? k.pack?.() ?? null : null }) }
   }
 }
 
@@ -1579,6 +1596,52 @@ function rejectChunk(ctx, mode, ledger, what, c, v) {
   for (const p of v.record?.parts ?? []) gone(path.join(chunksDir(mode), what, p.file))
   for (const ext of ['mp4', 'json', 'jpg']) gone(`${v.stem}.${ext}`)
   gone(framesFolder(mode, what, c), { recursive: true })
+}
+
+/** Order 373, MUST 1: the list of the chunks a join may take, beside the records of the handoff. */
+export const APPROVED = 'approved-chunks.json'
+/** The order the parts are joined in: the opening before film B. */
+const ORDER = ['opening', 'film-b', 'loop']
+/** What each film is joined from, as JOINS of tools/lib/master.mjs says it (a test holds the two to each other). */
+export const JOINS = { 'film-b': ['film-b'], 'film-a': ['opening', 'film-b'], loop: ['loop'] }
+function writeApproved(file, list) {
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  writeJson(file, { time: new Date().toISOString(), ...list })
+  return file
+}
+
+/**
+ * Why a film's record does not name the chunks of the approved list, in one line, or '' when it does: the same
+ * chunks, by their sha256 and in their order, and for a film with the opening the pack `pack`. `rec` is the record
+ * the film tool writes beside a film, `approved` the chunks of the list.
+ */
+export function filmOfApproved(which, rec, approved, pack) {
+  if (!rec) return 'the film has no record'
+  const want = approved.filter((c) => JOINS[which].includes(c.what)).sort((a, b) => JOINS[which].indexOf(a.what) - JOINS[which].indexOf(b.what) || a.first - b.first)
+  const got = rec.chunks ?? []
+  if (!want.length) return 'the list of approved chunks names no chunk of this film'
+  if (got.length !== want.length) return `its record names ${got.length} chunks and ${want.length} passed`
+  for (let i = 0; i < want.length; i++) {
+    const g = got[i]
+    const w = want[i]
+    if (g.what !== w.what || g.first !== w.first || g.last !== w.last) return `its chunk ${i + 1} is ${g.what} ${g.first} to ${g.last}, and the one that passed is ${w.what} ${w.first} to ${w.last}`
+    if (g.sha256 !== w.sha256) return `its chunk ${w.what} ${w.first} to ${w.last} has the sha256 ${String(g.sha256).slice(0, 12)}, and the one that passed has ${String(w.sha256).slice(0, 12)}`
+    if (w.what === 'opening' && !P.samePack(g.pack, pack)) return `its chunk of the opening ${w.first} to ${w.last} is ${g.pack ? `of another pack (${P.packShort(g.pack)})` : 'of a pack its record does not name'}, and this render reads ${P.packShort(pack)}`
+  }
+  if (JOINS[which].includes('opening') && !P.samePack(rec.pack, pack)) return `its record ${rec.pack ? `names another opening pack (${P.packShort(rec.pack)})` : 'does not name the opening pack'}, and this render reads ${P.packShort(pack)}`
+  return ''
+}
+
+/**
+ * The pack a chunk of the opening must have been made from to count for a render: the pack the stamp names. The
+ * tool's own small run reads a small pack that was made from it, and that one counts only for as long as it was made
+ * from the pack the stamp names now, with this build, at this size. Else no chunk of the opening counts (null): so
+ * the small run takes the same road after a change of pack as the render of the film does (order 373, MUST 2).
+ */
+export function renderPack(mode, stamp, smallDir, hash) {
+  const named = stamp?.opening?.files ?? null
+  if (!mode.small) return named
+  return P.smallPackProblem(smallDir, { from: named, engineHash: hash, width: mode.format.width, height: mode.format.height }) ? null : P.packIdentity(smallDir)
 }
 
 export async function fullRender(ctx) {
@@ -1609,7 +1672,7 @@ export async function fullRender(ctx) {
   const ledger = readLedger(ctx)
   // a chunk of the opening counts only when it was made from the pack this render reads: the pack the stamp names,
   // or in the tool's own small run the small pack that was made from it (order 340, addition 2, c)
-  const packNow = () => (mode.small ? P.packIdentity(path.join(ctx.H, 'small-pack')) : (stamp.opening?.files ?? null))
+  const packNow = () => renderPack(mode, stamp, path.join(ctx.H, 'small-pack'), hash)
   const judge = chunkJudge(mode, () => ({ identity: test?.identity ?? {}, calibration: test?.identity?.calibration ?? '', ledger, pack: packNow }))
   const done = (what, c) => judge(what, c).why === ''
   const planNow = L.resumePlan({ parts, chunkFrames: mode.chunk, batchChunks: BATCH_CHUNKS, done })
@@ -1622,8 +1685,8 @@ export async function fullRender(ctx) {
   // order 340, addition 2, b: the pack is asked whether it is the one the stamp names and fits the film of this
   // commit, before a chunk on disk is set aside and before one is drawn or encoded from it. (The count of finished
   // chunks above is only for the room on the disk: nothing is taken or deleted by it.)
-  const packWhy = await P.packProblem(PACK_DIR, { named: stamp.opening?.files, where: short(PACK_DIR) })
-  if (packWhy) return fail(`the full render is refused, and nothing was drawn: ${packWhy}. ${PACK_NEXT}`, { refused: true })
+  const heldPack = await P.openHeld(PACK_DIR, { named: stamp.opening?.files, where: short(PACK_DIR) })
+  if (heldPack.why) return fail(`the full render is refused, and nothing was drawn: ${heldPack.why}. ${PACK_NEXT}`, { refused: true })
   // the build the test passed on is the build that is here now: the engine, the stamp's references and floors, the
   // kept calibration picture, the card, its driver and Chrome. Else nothing is drawn
   if (!test.identity) return fail(A.NO_IDENTITY, { refused: true })
@@ -1639,6 +1702,18 @@ export async function fullRender(ctx) {
   if (notApproved.length) {
     awake.stop()
     return fail(notApproved[0], { refused: true })
+  }
+  // the tool's own small run makes its small pack here, after every refusal and before the chunks on disk are asked:
+  // so a chunk of the opening is held to the small pack this run reads, as the render of the film holds it to the
+  // pack the stamp names, and the words below name the pack that is read
+  let packDir = PACK_DIR
+  if (mode.small) {
+    try {
+      packDir = await smallPack(ctx, mode, { named: stamp.opening?.files, hash, held: heldPack })
+    } catch (e) {
+      awake.stop()
+      return fail(`the small pack of the opening could not be made: ${String(e?.message ?? e).split('\n')[0]}`)
+    }
   }
   // chunks on disk that do not count leave the folder for good, before the first frame: they are drawn again
   let setAside = 0
@@ -1757,14 +1832,6 @@ export async function fullRender(ctx) {
     return free < floor ? `only ${L.gb(free).toFixed(1)} GB of disk is free and the films still to encode need ${L.gb(floor).toFixed(1)} GB. Nothing drawn is lost: make room and run the same line again` : ''
   }
 
-  let packDir = PACK_DIR
-  if (mode.small) {
-    try {
-      packDir = await smallPack(ctx, mode, { named: stamp.opening?.files, hash })
-    } catch (e) {
-      return end(fail(`the small pack of the opening could not be made: ${String(e?.message ?? e).split('\n')[0]}`))
-    }
-  }
   for (const part of parts) {
     const plan = L.resumePlan({ parts: [part], chunkFrames: mode.chunk, batchChunks: BATCH_CHUNKS, done })[0]
     ctx.say(`${part.what}: ${plan.finished} of ${plan.chunks} chunks are finished, ${plan.batches.length} ${plan.batches.length === 1 ? 'batch' : 'batches'} to draw`)
@@ -1833,8 +1900,22 @@ export async function fullRender(ctx) {
 
   // every chunk is here: the three encodes, unchanged, and the screenshot
   phase = 'checking the chunks'
+  // Order 373, MUST 1: what is joined into a film is exactly what passed. Every chunk is asked once more, with its
+  // bytes measured, and the list of what passed is written down: the check before the encode and the three encodes
+  // take the chunks of this list and no other holder of a range, wherever a record of the same frames lies under
+  // out/master. A chunk of the opening is on the list only when it names this build and the pack this render reads
+  const packOfRender = packNow()
+  const approved = []
+  for (const part of [...parts].sort((a, b) => ORDER.indexOf(a.what) - ORDER.indexOf(b.what))) {
+    for (const c of L.chunkLines(part.first, part.last, mode.chunk)) {
+      const v = judge(part.what, c)
+      if (!v.there || v.why) return end(fail(`the chunk ${L.chunkFile(part.what, c)} does not count for this render after everything was drawn: ${v.why}. Nothing was joined into a film. Stop and report`))
+      approved.push({ what: part.what, first: c.first, last: c.last, file: short(`${v.stem}.mp4`), sha256: v.bytesSha, engineHash: v.record.engineHash, ...(part.what === 'opening' ? { pack: v.record.pack } : {}) })
+    }
+  }
+  const only = writeApproved(path.join(ctx.H, APPROVED), { engineHash: hash, pack: packOfRender, named: stamp.opening?.files ?? null, chunks: approved })
   if (!mode.small) {
-    const col = await runTool(ctx, 'master.mjs', ['--collect', path.join(ctx.H, 'collect'), '--no-branches'])
+    const col = await runTool(ctx, 'master.mjs', ['--collect', path.join(ctx.H, 'collect'), '--no-branches', '--only', only])
     if (col.code !== 0) return end(fail(`the chunks are drawn and their check before the encode fails: ${whyOf(col)}\n${lastLines(col, 8)}`))
   }
   const files = finalFiles(mode)
@@ -1842,7 +1923,9 @@ export async function fullRender(ctx) {
   for (const which of ['film-b', 'film-a', 'loop']) {
     phase = `encoding ${which}`
     const rec = readOr(`${files[which]}.json`)
-    const current = (rec?.chunks ?? []).every((c) => readOr(path.join(chunksDir(mode), c.what, `${L.chunkFile(c.what, c)}.json`))?.sha256 === c.sha256)
+    // a film on disk is kept only when it was joined from the very chunks that have just passed, by their sha256 and
+    // in their order, and when its opening is of the pack this render reads. Else it is encoded again
+    const current = filmOfApproved(which, rec, approved, packOfRender) === ''
     if (proven(rec, mode) && current && rec.chunks?.length && fs.existsSync(files[which]) && fs.statSync(files[which]).size === rec.bytes) {
       ctx.say(`${which} is encoded and proven already (${mb(rec.bytes)})`)
       continue
@@ -1859,7 +1942,7 @@ export async function fullRender(ctx) {
         extra.push('--sound', tone)
       }
     }
-    const r = await runTool(ctx, 'master.mjs', ['--encode', which, ...extra])
+    const r = await runTool(ctx, 'master.mjs', ['--encode', which, '--only', only, ...extra])
     let after = readOr(`${files[which]}.json`)
     let noted = null
     if (r.code !== 0 || after?.passed !== true) {
@@ -1870,8 +1953,13 @@ export async function fullRender(ctx) {
     ctx.say(`${which}: ${after.frames} frames, ${mb(after.bytes)}, ${noted ? `taken as a small draft of the tool's own tests, with these rows of the encoder's proof noted and not held: ${noted.join(', ')}` : 'proven'}`)
   }
   if (!fs.existsSync(files.still)) return end(fail(`the screenshot ${short(files.still)} was not written by the encode of the loop`))
+  // and each film names what was joined: the chunks of the list, by their sha256, and the pack
+  for (const which of ['film-b', 'film-a', 'loop']) {
+    const off = filmOfApproved(which, readOr(`${files[which]}.json`), approved, packOfRender)
+    if (off) return end(fail(`${which} was encoded and is not made of the chunks that passed: ${off}. Stop and report`))
+  }
   phase = 'finished'
-  return end({ pass: true, why: `the two films, the loop and the screenshot are made in ${short(finalsDir(mode))}. Next: node tools/handoff.mjs check` })
+  return end({ pass: true, pack: stamp.opening?.files ?? null, why: `the two films, the loop and the screenshot are made in ${short(finalsDir(mode))}. Next: node tools/handoff.mjs check` })
 }
 
 /** The hours the render took, its starts and its stops, from the state the render keeps. */
@@ -2011,8 +2099,24 @@ export async function check(ctx, { stamp = readStamp(), plan = readOr(PLAN_FILE)
   row('the chunks on disk', `${onDisk.filter((x, i) => x === ofB[i]).length} of ${ofB.length} are the files both films were made from`, 'every one', ofB.length > 0 && onDisk.every((x, i) => x === ofB[i]))
   const openingFrames = sum((records['film-a']?.chunks ?? []).filter((c) => c.what === 'opening').map((c) => c.last - c.first + 1))
   row('the opening inside film A', `${openingFrames} frames from the pack`, mode.small ? 'noted' : `${stamp.frames.opening}`, mode.small ? null : openingFrames === stamp.frames.opening)
+  // Order 373, MUST 2: the opening of film A is of the pack this stamp names, and no other. After a pull that brings
+  // another pack, the film that was made before it does not pass here, whatever else holds
+  const named = stamp.opening?.files ?? null
+  const smallDir = path.join(ctx.H, 'small-pack')
+  const smallWhy = mode.small ? P.smallPackProblem(smallDir, { from: named, engineHash: engineHash(), width: mode.format.width, height: mode.format.height }) : ''
+  const packWant = mode.small ? (smallWhy ? null : P.packIdentity(smallDir)) : named
+  const packOff = filmOfApproved('film-a', records['film-a'], (records['film-a']?.chunks ?? []), packWant)
+  const ofPack = !!packWant && packOff === '' && openingFrames > 0
+  row('the opening pack of film A', ofPack ? `every chunk of the opening was made from the pack the stamp names (${P.packShort(named)})${mode.small ? ', through the small pack made from it' : ''}` : !named ? 'the stamp names no opening pack' : smallWhy ? `the small pack of the tool's own tests is not of the pack the stamp names: ${smallWhy}` : `${packOff || 'film A holds no chunk of the opening'}. The film was made with another opening pack than the one this clone holds now`, `the pack the stamp names: ${P.packShort(named)}`, ofPack)
+  // Order 373, MUST 1: the films are made of the chunks the render approved, by their sha256, and of no other holder
+  const list = readOr(path.join(ctx.H, APPROVED))
+  const listed = Array.isArray(list?.chunks) ? list.chunks : []
+  const notListed = !listed.length ? 'the render left no list of the chunks it approved' : !P.samePack(list.pack, packWant) ? `the list of approved chunks is of another opening pack (${P.packShort(list.pack)})` : (['film-a', 'film-b', 'loop'].map((w) => { const o = filmOfApproved(w, records[w], listed, packWant); return o ? `${w}: ${o}` : '' }).find(Boolean) ?? '')
+  row('the films are made of the approved chunks', notListed || `the three films name the ${listed.length} chunks of ${short(path.join(ctx.H, APPROVED))}, by sha256 and in their order`, 'the chunks the render approved, and no other', notListed === '')
+  out.pack = named
+  out.sources = Object.fromEntries(['film-a', 'film-b', 'loop'].map((w) => [w, { chunks: (records[w]?.chunks ?? []).length, sha256: crypto.createHash('sha256').update((records[w]?.chunks ?? []).map((c) => c.sha256).join('\n')).digest('hex') }]))
   out.pass = rows.every((r) => r.pass !== false)
-  out.why = out.pass ? `the two films, the loop and the screenshot pass every check (${rows.filter((r) => r.pass === true).length} checks). Next: node tools/handoff.mjs deliver` : `${rows.filter((r) => r.pass === false).length} of the checks fail: ${rows.filter((r) => r.pass === false).map((r) => `${r.check} is ${r.found}`).slice(0, 4).join('; ')}`
+  out.why = out.pass ? `the two films, the loop and the screenshot pass every check (${rows.filter((r) => r.pass === true).length} checks). Next: node tools/handoff.mjs deliver` : `${rows.filter((r) => r.pass === false).length} of the checks fail: ${rows.filter((r) => r.pass === false).map((r) => `${r.check} is ${r.found}`).slice(0, 4).join('; ')}${ofPack ? '' : `. ${OTHER_PACK}`}`
   return out
 }
 
@@ -2022,6 +2126,9 @@ export async function deliver(ctx, reportText) {
   const checked = readOr(path.join(ctx.H, 'check.json'))
   if (!checked?.pass) return { pass: false, why: 'the check has not passed here, so nothing is delivered. Run: node tools/handoff.mjs check' }
   if (checked.small !== mode.small) return { pass: false, why: 'the check that passed was of another kind of run than this one. Run: node tools/handoff.mjs check' }
+  // order 373, MUST 2: what the check passed with another opening pack than this clone holds now is not delivered
+  const packHere = readStamp()?.opening?.files ?? null
+  if (!P.samePack(checked.pack, packHere)) return { pass: false, refused: true, pack: packHere, why: `nothing is delivered: the check passed with ${checked.pack ? `another opening pack (${P.packShort(checked.pack)})` : 'no opening pack named in its record'}, and the stamp of this clone names ${P.packShort(packHere)}. ${OTHER_PACK}` }
   const machine = X.readMachine()
   const folder = path.join(machine.desktop, L.deliveryFolder(mode.small))
   const report = path.join(folder, `${L.TITLE} - Render Report.txt`)
@@ -2056,7 +2163,7 @@ export async function deliver(ctx, reportText) {
     files.push({ kind, file: to, bytes: f.bytes, sha256: f.sha256 })
   }
   const pass = rows.every((r) => r.pass)
-  if (!pass) return { pass, why: 'a copy on the Desktop is not the file that was checked', rows, folder, files, small: mode.small }
+  if (!pass) return { pass, why: 'a copy on the Desktop is not the file that was checked', rows, folder, files, small: mode.small, pack: packHere }
   const more = unexpectedEntries(folder, [...targets.map(({ to }) => path.basename(to)), ...(priorReport ? [path.basename(report)] : [])])
   if (more.length) return leave(more)
   let reportSha256
@@ -2075,13 +2182,16 @@ export async function deliver(ctx, reportText) {
     if (L.heldOpen(e)) return { pass: false, why: L.heldSentence(path.basename(report)) }
     throw e
   }
-  return { pass, why: `the four files and the report are in ${folder}. Next, only if Brandon says yes to sending them to the remote team: node tools/handoff.mjs upload. Then: node tools/handoff.mjs clean`, rows, folder, files, report, reportSha256, small: mode.small }
+  return { pass, why: `the four files and the report are in ${folder}. Next, only if Brandon says yes to sending them to the remote team: node tools/handoff.mjs upload. Then: node tools/handoff.mjs clean`, rows, folder, files, report, reportSha256, small: mode.small, pack: packHere, sources: checked.sources ?? null }
 }
 
 /** @param {((ctx: any, mode: any) => {file: string, entries: number, bytes: number}) | null} recordsZip */
 export function clean(ctx, recordsZip = null) {
   const delivered = readOr(path.join(ctx.H, 'deliver.json'))
   if (!delivered?.pass) return { pass: false, why: 'nothing is deleted before the delivery has passed. Run: node tools/handoff.mjs deliver' }
+  // order 373, MUST 2: a delivery of films made with another opening pack than this clone holds now does not count
+  const packHere = readStamp()?.opening?.files ?? null
+  if (!P.samePack(delivered.pack, packHere)) return { pass: false, why: `the last delivery was of films made with ${delivered.pack ? `another opening pack (${P.packShort(delivered.pack)})` : 'an opening pack its record does not name'}, and the stamp of this clone names ${P.packShort(packHere)}, so the work files stay. ${OTHER_PACK}` }
   const files = Array.isArray(delivered.files) ? delivered.files : []
   const bad = L.KINDS.find((kind) => files.filter((f) => f?.kind === kind).length !== 1)
   if (bad || files.length !== L.KINDS.length) return { pass: false, why: 'the last delivery does not name all the checked files, so the work files stay. Run the delivery again' }

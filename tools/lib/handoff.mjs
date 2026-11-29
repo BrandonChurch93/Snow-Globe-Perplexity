@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
 import { approveArgs, BUILD_CHANGED } from './handoff-approve.mjs'
+import { packShort, samePack } from './packid.mjs'
 
 export const TITLE = 'Snow Globe Seasons'
 export const STAMP_VERSION = 1
@@ -1128,6 +1129,8 @@ export function referencesLines(stamp) {
 }
 
 const LINE = (word) => `node tools/handoff.mjs ${word}`
+/** The words whose work rests on the opening pack: each says in its record which pack it ended with (order 373). */
+export const PACKED = ['test', 'render', 'check', 'deliver']
 /** The words in the order the handoff file runs them. */
 export const STAGES = ['setup', 'doctor', 'test', 'render', 'check', 'deliver', 'clean']
 
@@ -1136,14 +1139,25 @@ export const STAGES = ['setup', 'doctor', 'test', 'render', 'check', 'deliver', 
  * `ended` holds how each word last ended here ({ state, why, time, engineHash }), `job` the work in the background
  * ({ cmd, state, alive }), `renderBegun` whether a full render was ever started for this engine. Nothing is started
  * by this: it never names the render or the setup unless the records say that this is the stage that was reached.
- * @param {{ packages: boolean, engineHere: string, engineBuilt: string, ended?: Record<string, any>, job?: { cmd: string, state: string, alive: boolean, stops?: number, final?: boolean } | null, renderBegun?: boolean }} o
+ * Order 373, MUST 2: `pack` is the opening pack the stamp of this clone names (the sha256 of its two files). The
+ * short test, the render, the check and the delivery each say which pack they ended with, and one that ended with
+ * another pack has not passed here: after a pull that brings another pack and leaves the engine as it was, the next
+ * line is the short test and then the render, never the check or the delivery of the earlier film. Left out, or
+ * null where the stamp names no pack, nothing of this is asked.
+ * @param {{ packages: boolean, engineHere: string, engineBuilt: string, ended?: Record<string, any>, job?: { cmd: string, state: string, alive: boolean, stops?: number, final?: boolean } | null, renderBegun?: boolean, pack?: Record<string, string> | null }} o
  */
-export function statusPlan({ packages, engineHere, engineBuilt, ended = {}, job = null, renderBegun = false }) {
+export function statusPlan({ packages, engineHere, engineBuilt, ended = {}, job = null, renderBegun = false, pack = null }) {
   const last = (w) => ended[w] ?? null
-  const ok = (w) => last(w)?.state === 'PASS' && last(w).engineHash === engineHere
+  // the words whose work rests on the opening pack
+  const ofPack = (w) => !!pack && PACKED.includes(w)
+  const thisPack = (w) => !ofPack(w) || samePack(last(w)?.pack, pack)
+  // a word that says which pack it ended with, and it is another one than the stamp names now
+  const otherPack = (w) => ofPack(w) && !!last(w)?.pack && !samePack(last(w).pack, pack)
+  const packWords = (w) => `the opening pack ${packShort(last(w)?.pack ?? null)}, and the stamp of this clone names ${packShort(pack)}`
+  const ok = (w) => last(w)?.state === 'PASS' && last(w).engineHash === engineHere && thisPack(w)
   // a word whose work died (its process went away before it could say how it ended) did not fail: it was interrupted
   const died = (w) => last(w)?.state === 'FAIL' && last(w).died === true
-  const failed = (w) => last(w)?.state === 'FAIL' && last(w).engineHash === engineHere && !died(w)
+  const failed = (w) => last(w)?.state === 'FAIL' && last(w).engineHash === engineHere && !died(w) && !otherPack(w)
   const none = (stage, why) => ({ stage, next: '', why })
   const run = (stage, word, why) => ({ stage, next: LINE(word), why })
   const again = (w) => run(w, w, `"${w}" was stopped before it ended (sleep, a restart, a closed window). Run its line once more: it carries on and nothing finished is lost. If it stops a second time at the same place, stop and report`)
@@ -1166,13 +1180,18 @@ export function statusPlan({ packages, engineHere, engineBuilt, ended = {}, job 
     if (ok(w)) continue
     if (died(w)) return again(w)
     if (failed(w)) return none(w, w === 'test' ? `the short test ended in FAIL on this build: ${last(w).why}. It is not run a second time to see whether it passes, but for the one case 1.5 names, and then only on Brandon's word. Stop and give Brandon the report` : `the doctor ended in FAIL on this build: ${last(w).why}. Do the one thing the table of 1.4 names for that sentence. If it names none, stop and give Brandon the report`)
+    if (last(w) && last(w).engineHash === engineHere && !thisPack(w)) return run(w, w, `"${w}" last ended with ${packWords(w)}. The opening of the film comes from another pack now, so the short test is run again with it. Nothing drawn is lost`)
     return run(w, w, last(w) ? `"${w}" last passed for another build (engine ${last(w).engineHash}), and this clone is engine ${engineHere}` : `"${w}" has not been run in this clone yet`)
   }
   if (!ok('render')) {
     if (!renderBegun && !last('render')) return none('step 1 is done', 'the short test passed on this build. Step 1 ends here: give Brandon its report and stop (1.6). The full render is never started from here: step 2 begins at 2.1, and only on his word')
+    // order 373, MUST 2: a refusal of the render line that is older than the short test that passed here last is over
+    // (the render was refused because the build or the pack had changed since the test, and the test was run again)
+    if (failed('render') && last('render').refused && Date.parse(last('test').time) > Date.parse(last('render').time)) return run('render', 'render', "the render line was last refused before the short test that has passed here since. The full render is started by its line, and only after Brandon's yes for this test, as 2.2 says")
     if (failed('render') && last('render').refused) return none('render', `the render line was refused and drew nothing: ${last('render').why}. Do the one thing the table of 2.2 names for that sentence. If it names none, stop and give Brandon the report`)
     if (died('render')) return again('render')
     if (failed('render')) return none('render', `the render ended in FAIL: ${last('render').why}. Do the one thing the table of 2.2 names for that sentence. If it names none, stop and give Brandon the report`)
+    if (last('render')?.state === 'PASS' && last('render').engineHash === engineHere && !thisPack('render')) return run('render', 'render', `the full render that ended here read ${packWords('render')}. The short test passed with the pack of this clone. The render line draws the opening again from this pack and encodes film A again, and it keeps every finished chunk of film B and of the loop. It starts only after Brandon's yes for this test, as 2.2 says`)
     return run('render', 'render', 'the full render was begun here and has not ended. Its line carries on from the last finished frames')
   }
   for (const w of ['check', 'deliver']) {

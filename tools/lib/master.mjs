@@ -1194,6 +1194,48 @@ export function readChunks(dirs, { recursive = true } = {}) {
 }
 
 /**
+ * Order 373, MUST 1. The chunks a join takes when its caller has approved them one by one: the list in the file
+ * (`--only FILE` of the film tool, written by the render handoff), in its order, and no other holder, wherever else a
+ * record of the same range lies. Each entry names the film of a chunk, the sha256 of its bytes, the build and, for a
+ * chunk of the opening, the pack it was made from. The record beside the film must say the same, or nothing is
+ * joined. The bytes themselves are held against the record by the join, as for every chunk. Without `--only` nothing
+ * here is called, and the direct road of the film tool scans its folders as before.
+ * @param {string} listFile
+ */
+export function approvedChunks(listFile) {
+  let list
+  try {
+    list = readJson(listFile)
+  } catch {
+    throw new Error(`--only takes the list of approved chunks, and ${listFile} is not one`)
+  }
+  if (!Array.isArray(list?.chunks) || !list.chunks.length) throw new Error(`the list of approved chunks ${listFile} names no chunk`)
+  const root = rel('out', 'master')
+  const out = []
+  const seen = new Set()
+  for (const a of list.chunks) {
+    const file = path.resolve(rel(), String(a?.file ?? ''))
+    const name = path.relative(rel(), file).split(path.sep).join('/')
+    const inside = path.relative(root, file).split(path.sep).join('/')
+    if (!a?.file || inside.startsWith('..') || path.isAbsolute(inside) || !/-\d{6}-\d{6}\.mp4$/.test(name)) throw new Error(`the list of approved chunks names ${a?.file ?? 'no file'}, which is no chunk under out/master`)
+    if (seen.has(file)) throw new Error(`the list of approved chunks names ${name} twice`)
+    seen.add(file)
+    let record
+    try {
+      record = readJson(file.replace(/\.mp4$/, '.json'))
+    } catch {
+      throw new Error(`the approved chunk ${name} has no record beside it`)
+    }
+    if (record.what !== a.what || record.first !== a.first || record.last !== a.last) throw new Error(`the record of ${name} is of ${record.what} ${record.first} to ${record.last}, and the chunk that was approved is ${a.what} ${a.first} to ${a.last}`)
+    if (typeof a.sha256 !== 'string' || record.sha256 !== a.sha256) throw new Error(`the record of ${name} names the sha256 ${String(record.sha256).slice(0, 12)}, and the chunk that was approved has ${String(a.sha256).slice(0, 12)}`)
+    if (record.engineHash !== a.engineHash) throw new Error(`the record of ${name} names the build ${record.engineHash}, and the chunk that was approved was made by ${a.engineHash}`)
+    if (a.what === 'opening' && !samePack(record.pack, a.pack)) throw new Error(`the record of ${name} does not name the opening pack the approved chunk was made from`)
+    out.push({ record, file, inside, test: inside.split('/').includes('test'), from: `${path.basename(root)}/${inside}`, holder: holderOf(root, inside, new Map()) })
+  }
+  return { chunks: out, pack: list.pack ?? null, sha256: crypto.createHash('sha256').update(fs.readFileSync(listFile)).digest('hex') }
+}
+
+/**
  * The opening's pictures as `npm run opening -- --master` leaves them: `manifest.json` and `opening.bin`,
  * read only through `openPack` of tools/lib/openingpack.mjs. `frame(i)` gives the whole picture of film frame i as raw RGB.
  */

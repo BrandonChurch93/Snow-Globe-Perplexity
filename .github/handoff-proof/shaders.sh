@@ -17,6 +17,9 @@ fi
 # The branch and the commit go into lines that proof.sh runs through eval. So a branch is taken only as a plain branch
 # name (the same check as guide-lines.mjs makes of the proof's branch) and a commit only as 40 hex characters.
 # Anything else is refused here in words, before a line is run, and both are quoted in the lines all the same.
+# Git takes a commit in capital letters as the same commit, so one written that way is taken, in small letters:
+# what is refused below as "not 40 hex characters" is then never a commit that Git would have found.
+SHA="$(printf '%s' "$SHA" | tr 'ABCDEF' 'abcdef')"
 PLAIN_BRANCH='^[A-Za-z0-9_][A-Za-z0-9_./-]*$'
 FULL_SHA='^[0-9a-f]{40}$'
 if ! [[ "$BRANCH" =~ $PLAIN_BRANCH ]]; then
@@ -38,7 +41,10 @@ line install 0 'npm ci --no-audit --no-fund'
 line build 0 'npm run build'
 export SHADERS_BRANCH="$BRANCH"
 [ -n "${PROOF_LOCAL_ARGS:-}" ] && export SHOWCASE_LOCAL_ARGS="$PROOF_LOCAL_ARGS"
-line shader-list 0 "node \"$HELP/shader-warnings.mjs\" . \"$PROOF_OUT/shader-list\" \"$HELP/../../tools/lib\"" 'programs linked by the page'
+# The folders are named by their variables, inside double quotes: the line that proof.sh runs through eval holds the
+# names, and the shell puts each folder in as one word. So no sign in a folder's own name (a dollar, a quote, a
+# space) is ever read as a part of the line.
+line shader-list 0 'node "$HELP/shader-warnings.mjs" . "$PROOF_OUT/shader-list" "$HELP/../../tools/lib"' 'programs linked by the page'
 note "git status of that clone after the list: $(git status --short | tr '\n' '|')"
 note "the flow ran to its end"
 exit 0
