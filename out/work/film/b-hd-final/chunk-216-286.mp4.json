@@ -1,0 +1,53 @@
+{
+  "engineHash": "edec10f0bc22222c",
+  "seasonHashes": {
+    "winter": "5c39d16f98d3d0be",
+    "spring": "c5bc5c38fdabce09",
+    "summer": "e54346370f9c451d",
+    "fall": "762ec02dc7ee1a90"
+  },
+  "format": "hd",
+  "tier": "final",
+  "assets": "full",
+  "diagnostic": "",
+  "browser": "Google Chrome for Testing 147.0.7727.15",
+  "graphics": "software",
+  "renderer": "lavapipe",
+  "machine": "runtime-f5d76035c09c56e7-0 · 64 x Intel(R) Xeon(R) Platinum 8488C · 253660 MB",
+  "time": "2026-11-29T23:50:09.922Z",
+  "kind": "film",
+  "name": "film-b",
+  "shot": "range",
+  "first": 216,
+  "last": 286,
+  "step": 2,
+  "fps": 30,
+  "frames": 36,
+  "total": 3600,
+  "codec": "h264",
+  "mbps": 20,
+  "gopSeconds": 2,
+  "card": false,
+  "framesReused": 0,
+  "renderSeconds": 968.934,
+  "encodeSeconds": 11.437,
+  "secondsPerFrame": 26.914833333333334,
+  "bytes": 2967518,
+  "sha256": "4995d2a89ced70988170af9b9520d9ab28ebaf4470c866146520c8a3d7c32d4c",
+  "standIns": 0,
+  "counts": {
+    "triangles": 1490545,
+    "drawCalls": 57,
+    "particles": 102000
+  },
+  "errors": [
+    "warning: [.WebGL-0x179c0014ce00]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels (this message will no longer repeat)"
+  ],
+  "notNumber": {
+    "total": 0,
+    "frames": [],
+    "unread": [],
+    "measure": "window.showcase.dev.sanity(): the values in the picture's mean that are no number, counted before the lens and the grade",
+    "msAFrame": 42
+  }
+}
