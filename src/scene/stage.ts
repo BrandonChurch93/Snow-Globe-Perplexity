@@ -58,6 +58,8 @@ const HAND_MS = 4
 const HAND_LAYER = 31
 
 const NOTHING = (): void => undefined
+/** A wait that has no end: what a stage that was stopped gives to whatever waits for it. */
+const NEVER = new Promise<never>(NOTHING)
 const NOW = (): number => performance.now()
 
 const materialsOf = (d: Drawn): THREE.Material[] => (Array.isArray(d.material) ? d.material : [d.material])
@@ -152,6 +154,7 @@ export class GlobeStage implements Stage {
   awaited?: () => boolean
   /** The picture the page paints into while it draws one sample a frame; none on a page that captures. */
   private live: THREE.WebGLRenderTarget | null = null
+  private stopped = false
   private readonly hands = new Hands((season) => this.hand(season))
   /** The seasons made before the page drew. None has a hand: the frames that show one make what they draw of it. */
   private readonly early = new Set<string>()
@@ -209,9 +212,13 @@ export class GlobeStage implements Stage {
   prepare(season: string): Promise<void> {
     let p = this.prepared.get(season)
     if (!p) {
+      // A stage that was stopped begins nothing, and what comes to it late is let go: its context is gone.
+      if (this.stopped) return NEVER
       const kit = kitOf(season)
       const models = prepareGroup(this.assets, 'shared')
+        .then(() => this.going())
         .then(() => prepareGroup(this.assets, season))
+        .then(() => this.going())
         .then(() => kit.prepare?.())
       const loaded = Promise.all([models, this.fetchCollider(season)])
       this.loaded.set(season, loaded)
@@ -246,6 +253,9 @@ export class GlobeStage implements Stage {
    * as long.
    */
   private async make(season: string): Promise<void> {
+    // Files that came after the stop are not made into a set: before the first picture that was done in one piece, with
+    // a context that is gone.
+    if (this.stopped) return NEVER
     const m = this.making(season)
     while (m.steps.length) {
       if (!this.live) {
@@ -288,8 +298,10 @@ export class GlobeStage implements Stage {
   /** The next frame, by the time it began, or nothing after `SOON_MS` on a page that draws slowly or not at all. */
   private frameOrSoon(): Promise<number | null> {
     return new Promise((resolve) => {
+      if (this.stopped) return
       let waiting = true
       const go = (frame: number | null): void => {
+        if (this.stopped) return
         if (frame !== null) this.pace.frame(frame)
         if (!waiting) return
         waiting = false
@@ -298,6 +310,19 @@ export class GlobeStage implements Stage {
       if (typeof requestAnimationFrame === 'function') requestAnimationFrame(go)
       setTimeout(go, SOON_MS, null)
     })
+  }
+
+  /**
+   * No making and no hand is given another turn: each waits for one that does not come. A hand that waits for none ends
+   * where it is. No making is begun from here on either, and no file that comes late is read into a set.
+   */
+  stop(): void {
+    this.stopped = true
+  }
+
+  /** At once on a stage that goes on, never on one that was stopped. */
+  private going(): Promise<void> | void {
+    if (this.stopped) return NEVER
   }
 
   /** Resolves when every season asked for so far is built and, on a page that paints, in the GPU's hands. */
@@ -363,9 +388,10 @@ export class GlobeStage implements Stage {
    * way the renderer takes a buffer before the frame that needs it, and which is where a browser that does not link
    * aside waits for a program, one a frame.
    */
-  private async give(name: string, meshes: Drawn[], first: THREE.Texture[], go: () => boolean, owed: (d: Drawn) => boolean): Promise<void> {
+  private async give(name: string, meshes: Drawn[], first: THREE.Texture[], on: () => boolean, owed: (d: Drawn) => boolean): Promise<void> {
     const live = this.live
     if (!live) return
+    const go = (): boolean => !this.stopped && on()
     const { renderer } = this.gfx
     const aside = (target: THREE.WebGLRenderTarget, work: () => void): void => {
       const bound = renderer.getRenderTarget()

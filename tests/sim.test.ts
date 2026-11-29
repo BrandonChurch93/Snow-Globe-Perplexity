@@ -744,6 +744,33 @@ describe('the live runner', () => {
     expect(runner.season).toBe('summer')
   }, 120000)
 
+  it('a page that stands lets the worker go with the job it was given, and takes no answer of it', async () => {
+    const worker = fakeWorker()
+    const runner = new LiveRunner({ season: 'winter', fraction, spawn: () => worker })
+    runner.reset('winter')
+    const tl = swapTimeline('winter', 'spring')
+    let target = 4
+    for (let frame = 0; frame < 150 && !(runner.remote && runner.frames > 0); frame++) {
+      target += 4
+      runner.advanceTo(target, tl)
+      await settle()
+    }
+    expect(runner.remote).toBe(true)
+    // A job goes to the worker, and the page stops before its answer.
+    runner.advanceTo(target + 4, tl)
+    runner.stop()
+    expect(worker.closed).toBe(true)
+    expect([worker.onmessage, worker.onerror, worker.onmessageerror]).toEqual([null, null, null])
+    expect(runner.remote).toBe(false)
+    // Nothing comes of the job: the page's engine stays where it was, and it is no failure of the worker.
+    const step = runner.step
+    await settle()
+    expect(runner.step).toBe(step)
+    expect(runner.fallbacks).toBe(0)
+    // Stopped twice, it stays stopped.
+    expect(() => runner.stop()).not.toThrow()
+  }, 120000)
+
   it('stays on the main thread when the worker never answers', async () => {
     let clock = 0
     const worker = fakeWorker({ silent: true })

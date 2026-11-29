@@ -1,4 +1,5 @@
-import { openingPlan } from './opening'
+import { config } from '../config'
+import { openingPlan, type OpeningPlan } from './opening'
 
 export type PackPicture = { key: number } | { from: number; patches: [number, number, number][] }
 
@@ -12,6 +13,19 @@ export interface PackManifest {
   images: [number, number][]
   pictures: PackPicture[]
   frames: number[]
+  states?: PackState[]
+}
+
+/** What the pack says one of its frames showed (tools/opening.mjs, `sayState`): one of these for every frame. */
+export interface PackState {
+  screen: string
+  typed: number
+  level: string | null
+  menu: number
+  sent: boolean
+  pressed: boolean
+  lines: number
+  done: number
 }
 
 export type PackName = 'hd' | 'master'
@@ -27,7 +41,37 @@ const AGAIN = 'Make it again with npm run opening.'
 
 const whole = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 0
 
-export function readManifest(input: unknown, binBytes: number, plan: { frameCount: number; fps: number }): PackManifest {
+// Order 352, M2 a. A pack drawn for another timing can hold the same number of frames at the same rate, and then its
+// pictures would lie under the sound of this one. The pack already says what every frame showed, so the reader holds
+// those words against the plan, as far as they name it: the frame of every key (the characters typed rise by one), the
+// level's change, the press of Send and the frame it is sent on, the first frame of the build screen, each step coming
+// on and each step done. These are the rules the tool that draws the pack holds its own frames to (tools/opening.mjs,
+// `filmChecks`). The menu is not compared: the states keep its opacity rounded to six places, so the last trace of a
+// fade can read 0. The answer is null, or one line that names the first frame that differs.
+export function timingDifference(states: readonly PackState[], plan: OpeningPlan): string | null {
+  const intro = config.intro
+  const done = [...plan.steps.slice(1), plan.lastDone]
+  const upTo = (marks: readonly number[], frame: number): number => marks.filter((f) => f <= frame).length
+  for (let i = 0; i < plan.frameCount; i++) {
+    const s = states[i]
+    if (!s || typeof s !== 'object') return `frame ${i} has no state in the pack`
+    const build = i >= plan.build.first
+    const rows: [string, unknown, unknown][] = [
+      ['the screen', s.screen, build ? 'build' : 'prompt'],
+      ['characters typed', s.typed, upTo(plan.keyTaps, i)],
+      ['the level', s.level, build ? null : i < plan.reasoning.choose ? intro.reasoningFrom : intro.reasoning],
+      ['sent', s.sent, i >= plan.send],
+      ['Send pressed', s.pressed, i === plan.send ? true : s.pressed],
+      ['steps on screen', s.lines, upTo(plan.steps, i)],
+      ['steps done', s.done, upTo(done, i)],
+    ]
+    const off = rows.find(([, has, wants]) => has !== wants)
+    if (off) return `on frame ${i} the pack shows ${off[0]} ${String(off[1])}, and the film's opening has ${off[0]} ${String(off[2])} there`
+  }
+  return null
+}
+
+export function readManifest(input: unknown, binBytes: number, plan: OpeningPlan | { frameCount: number; fps: number }): PackManifest {
   const m = input as PackManifest | null
   if (!m || typeof m !== 'object') throw new Error("the opening pack's manifest is not a manifest")
   if (m.version !== PACK_VERSION) throw new Error(`the opening pack is version ${String(m.version)}, and this build reads version ${PACK_VERSION}`)
@@ -38,6 +82,12 @@ export function readManifest(input: unknown, binBytes: number, plan: { frameCoun
   const image = (n: unknown): boolean => whole(n) && n < m.images.length
   const sound = m.pictures.every((p, q) => (p && 'key' in p ? image(p.key) : !!p && whole(p.from) && p.from < q && Array.isArray(p.patches) && p.patches.every((c) => Array.isArray(c) && image(c[0]) && whole(c[1]) && whole(c[2]))))
   if (!sound || !m.frames.every((p) => whole(p) && p < m.pictures.length)) throw new Error(`the opening pack's manifest names a picture it does not hold. ${AGAIN}`)
+  // The timing (order 352, M2 a), wherever the caller hands the whole plan, as the page does.
+  if ('keyTaps' in plan) {
+    if (!Array.isArray(m.states) || m.states.length !== m.frameCount) throw new Error(`the opening pack does not say what each of its ${m.frameCount} frames showed, so its timing cannot be held against the film's opening. ${AGAIN}`)
+    const differs = timingDifference(m.states, plan)
+    if (differs) throw new Error(`the opening pack was drawn for another timing: ${differs}. ${AGAIN}`)
+  }
   return m
 }
 

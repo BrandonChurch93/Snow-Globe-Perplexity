@@ -6,6 +6,7 @@ import { fileSha } from './lib/hashes.mjs'
 import { machineId } from './lib/browser.mjs'
 import { Run, argFrame, argText, coverNotes, coverOf, joinCovers, makeTrack, pickSound, planChunks, short, soundStart } from './lib/frames.mjs'
 import { haveFfmpeg, probe, probeLine, scaleCopy, videoSettings } from './lib/encode.mjs'
+import { holdSavedCut } from './lib/cutcheck.mjs'
 
 const args = parseArgs(process.argv.slice(2))
 const review = args.review !== undefined
@@ -151,6 +152,14 @@ async function reviewCuts() {
   for (const m of mixes) if (!have.includes(m)) say(`no review cut for ${m.name}: audio/mix/${m.name}.wav does not exist`)
   say(`sound: ${lines.join('; ')}${have.length ? '' : ` (none of ${mixes.map((m) => `audio/mix/${m.name}.wav`).join(', ')} exists)`}`)
 }
+
+// Order 352, M2 b: the film lays the final mix under its picture, and the mix was laid on the frames of the saved cut,
+// while the page draws the opening from the config. So the saved cut is held against the cut the config gives now
+// before a frame is drawn or a sound is read (tools/lib/cutcheck.mjs). A difference is one line, and nothing is written.
+await holdSavedCut().catch((e) => {
+  console.error(String(e.message ?? e))
+  process.exit(1)
+})
 
 if (args['from-hd'] === true) await fromHd()
 else {

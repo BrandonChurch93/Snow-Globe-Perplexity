@@ -1,9 +1,10 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { parseArgs, rel, readJson, writeJson } from './lib/paths.mjs'
-import { engineHash, fileSha, sha256 } from './lib/hashes.mjs'
+import { parseArgs, rel } from './lib/paths.mjs'
 import { freeDiskGb } from './lib/browser.mjs'
-import { cfg, AUDIO, encodeWav, ffmpegLoudness, keptFile, mixFilm, peak, readLedger, writeLedger } from './lib/audio.mjs'
+import { cfg, AUDIO, keptFile } from './lib/audio.mjs'
+import { holdSavedCut } from './lib/cutcheck.mjs'
+import { Refusal, finalMix, mixOne, underFinalLock } from './lib/finalmix.mjs'
 
 const args = parseArgs(process.argv.slice(2))
 const text = (k) => (args[k] !== undefined && args[k] !== true ? String(args[k]) : null)
@@ -19,9 +20,17 @@ if (args.final !== true && text('candidate') === null) {
 }
 if (freeDiskGb() < cfg.sandbox.minFreeDiskGb) fail(`only ${freeDiskGb().toFixed(1)} GB of disk is free, under sandbox.minFreeDiskGb`)
 
-const cutFile = rel('cut', 'CUTLIST.json')
-if (!fs.existsSync(cutFile)) fail('cut/CUTLIST.json does not exist. Run npm run cut.')
-const cut = readJson(cutFile)
+// Order 352, M2 b: the saved cut is held against the cut the config gives now, before a sound is read. A saved cut whose
+// opening is another's stops the mix here with one line, and nothing is written (tools/lib/cutcheck.mjs).
+// Order 365, B: the hold also compares the rate of the saved cut, the length of its opening and the time of every opening
+// cue. Every mix below, the final one and its gate among them, takes the cut this line gives back and no other.
+// --stand-in DIR is for the tool's own tests of the final mix: the saved cut, the kept sounds, the final files and the
+// ledger are DIR's (DIR/cut/CUTLIST.json, DIR/audio/kept, DIR/audio/final, DIR/audio/RECORDS.json), so a test can show a
+// refusal without a file of the repo being touched. The config is the repo's, and the stand-in's cut is held against it.
+const standIn = text('stand-in') ? path.resolve(text('stand-in')) : null
+if (args['stand-in'] !== undefined && (!standIn || args.final !== true || text('candidate') !== 'blockout')) fail("--stand-in DIR is for the tool's own tests: it takes a folder, with --final --candidate blockout")
+const cutFile = standIn ? path.join(standIn, 'cut', 'CUTLIST.json') : rel('cut', 'CUTLIST.json')
+const cut = await holdSavedCut(cutFile).catch((e) => fail(String(e.message ?? e)))
 const skip = (text('skip') ?? '').split(',').filter(Boolean)
 const gains = Object.fromEntries(
   (text('gain') ?? '')
@@ -54,72 +63,6 @@ function supplied() {
   return files[0] ?? null
 }
 
-function run({ name, which, candidate, musicFile, out, stem }) {
-  const t0 = Date.now()
-  const r = mixFilm({ cut, which, candidate, musicFile, skip, gains })
-  const bytes = encodeWav(r.audio)
-  fs.mkdirSync(path.dirname(out), { recursive: true })
-  fs.writeFileSync(out, bytes)
-  const hash = sha256(bytes)
-  const measured = ffmpegLoudness(out)
-  let stemSha = null
-  if (stem && peak(r.music) > 0) {
-    const sb = encodeWav(r.music)
-    fs.writeFileSync(stem, sb)
-    stemSha = sha256(sb)
-  } else if (stem) fs.rmSync(stem, { force: true })
-  const record = {
-    name,
-    file: path.basename(out),
-    which,
-    candidate,
-    args: { skip, gains, music: musicFile ? show(musicFile) : null },
-    cutlist: { sha256: fileSha(cutFile), source: cut.source ?? null, seconds: cut.seconds, frameCount: cut.frameCount },
-    ...r.report,
-    measuredByFfmpeg: measured,
-    sha256: hash,
-    musicStem: stemSha ? { file: path.basename(stem), sha256: stemSha } : null,
-    engineHash: engineHash(),
-    time: new Date().toISOString(),
-  }
-  writeJson(out.replace(/\.wav$/, '.json'), record)
-  const ledger = readLedger()
-  ledger.mixes[show(out)] = { sha256: hash, lufs: measured.lufs, truePeakDb: measured.truePeakDb, candidate, which, time: record.time }
-  writeLedger(ledger)
-  const m = r.report.master
-  console.log(`${show(out)} · film ${which.toUpperCase()}, ${r.report.seconds} s${r.report.openingSeconds ? `, of which the opening is ${r.report.openingSeconds} s` : ''}, ${((Date.now() - t0) / 1000).toFixed(1)} s to mix`)
-  console.log(`  placed: ${r.report.placed.length} cues and ambience beds · music: ${r.report.music.source}${r.report.music.end ? `, ${r.report.music.end}` : ''}`)
-  if (r.report.skipped.length) console.log(`  skipped: ${r.report.skipped.map((s) => `${s.cue} (${s.why})`).join(', ')}`)
-  if (r.report.laid?.length) console.log(`  laid by decision 141, not kept, the cue open: ${r.report.laid.map((l) => `${l.cue} (${l.times} ${l.times === 1 ? 'time' : 'times'})`).join(', ')}`)
-  const ty = r.report.typing
-  if (ty && (ty.keys || ty.taps)) {
-    console.log(`  typing: ${ty.taps} key sounds for ${ty.keys} keys, ${ty.withoutKey ? `${ty.withoutKey} WITHOUT A KEY` : 'none without a key'}${ty.keysWithoutTap ? `, ${ty.keysWithoutTap} KEYS WITH NO SOUND` : ''}; each begins on the sample of its own frame (the furthest ${ty.largestOffsetSamples} samples off), ${Object.keys(ty.files).length} files, the same file twice in a row ${ty.sameFileTwice} times, at ${ty.gainDb} dB before the master`)
-    const lv = ty.level
-    if (lv) console.log(`  typing in the finished film, ${lv.from} s to ${lv.to} s${lv.alone ? ', where nothing else sounds' : ''}: the loudest three seconds ${lv.shortTermLufs} LUFS short term (wanted ${lv.wanted.shortTermLufs} within ${lv.wanted.withinLu}), true peak ${lv.truePeakDb} dB (limit ${lv.wanted.maxTruePeakDb})${lv.send ? `, Send ${lv.send.truePeakDb} dB, ${lv.send.overKeysDb} dB over the keys` : ''}${lv.inside ? '' : ' · OUTSIDE WHAT IS ASKED'}`)
-  }
-  const lc = r.report.levelChange
-  if (lc && lc.presses) console.log(`  level change: ${lc.laid} ticks for ${lc.presses} presses at ${lc.gainDb} dB before the master${lc.ticks.length ? `; in the finished film ${lc.ticks.map((t) => `frame ${t.frame} (${t.at} s) true peak ${t.truePeakDb} dB`).join(', ')} (wanted ${lc.wanted.truePeakDb} within ${lc.wanted.withinDb})` : ''}${lc.inside && lc.laid === lc.presses ? '' : ' · OUTSIDE WHAT IS ASKED'}`)
-  const sn = r.report.send
-  if (sn && sn.presses) console.log(`  Send: ${sn.laid} of the set for ${sn.presses} ${sn.presses === 1 ? 'press' : 'presses'} at ${sn.gainDb} dB before the master, the film's own take laid ${sn.ownTakeLaid} times${sn.sends.length ? `; in the finished film ${sn.sends.map((s) => `${s.file} on frame ${s.frame} (${s.at} s)${s.alone ? ', where nothing else sounds' : ''}: the loudest ${sn.wanted.windowSeconds} s ${s.loudestLufs} LUFS (wanted ${sn.wanted.lufs} within ${sn.wanted.withinLu}), true peak ${s.truePeakDb} dB (under ${sn.wanted.maxTruePeakDb})`).join(', ')}` : ''}${sn.inside && sn.laid === sn.presses ? '' : ' · OUTSIDE WHAT IS ASKED'}`)
-  if (m.silent) console.log('  the mix is silent: nothing was placed')
-  else {
-    console.log(`  level: ${m.gainDb} dB of gain, the limiter took off at most ${m.limiterReductionDb} dB, ${m.passes} passes`)
-    console.log(`  measured by ffmpeg: ${measured.lufs} LUFS (wanted ${cfg.audio.filmLoudnessLufs}), true peak ${measured.truePeakDb} dB (limit ${cfg.audio.truePeakDb}), range ${measured.lra} LU`)
-    if (m.encoded) {
-      const gave = m.encoded.gaveWay ?? []
-      console.log(`  as ${m.encoded.codec} at ${m.encoded.kbps} kbit/s: true peak ${m.encoded.truePeakDb} dB; ${gave.length ? `the wav gives way in ${gave.length} place${gave.length === 1 ? '' : 's'} of 5 ms where the encoder overshoots (${gave.slice(0, 6).map((g) => `${g.db} dB at ${g.at} s`).join(', ')}${gave.length > 6 ? ', ...' : ''})` : 'the encoder overshoots nowhere'}${m.encoded.roomDb ? `, and the whole film stays ${m.encoded.roomDb} dB lower under the limit` : ''}`)
-    }
-    const parts = r.report.music.parts.filter((p) => p.fromBar !== undefined)
-    if (parts.length) console.log(`  music: ${parts.map((p) => `${p.id} bars ${p.fromBar} to ${p.toBar}${p.centredByDb ? `, centred by ${p.centredByDb} dB` : ''}`).join(' · ')}`)
-    const l = r.report.landings
-    if (l.at.length > 1) console.log(`  landings, first ${l.firstMomentSeconds * 1000} ms: ${l.afterDb.join(', ')} dB (${l.spreadDb} dB apart; ${l.beforeDb.join(', ')} before trims of ${l.trimsDb.join(', ')} dB)`)
-    console.log(`  left over right: ${r.report.channels.leftOverRightDb} dB`)
-  }
-  if (stemSha) console.log(`  music alone: ${show(stem)}`)
-  console.log(`  sha256 ${hash}`)
-  return record
-}
-
 if (args.final === true) {
   let candidate = text('candidate')
   let musicFile = text('music') ? path.resolve(text('music')) : null
@@ -146,10 +89,20 @@ if (args.final === true) {
     } else if (!hasMusic(candidate)) why += ', whose music is not in this workspace'
   }
   candidate = candidate ?? 'supplied'
+  // Order 352, M3: the final mix writes beside its files and moves them into place only when its gate has passed
+  // (tools/lib/finalmix.mjs). A refusal is one line and an exit code of 1, with audio/final/ and the ledger as they were.
+  // Order 365, C and D: it runs under the lock of its destination, so a second final mix at the same time stops with
+  // one line, and a publication that was interrupted is found by the next run, which mixes nothing.
+  let films
+  try {
+    films = finalMix({ cut, cutFile, candidate, musicFile, skip, gains, ...(standIn ? { dir: path.join(standIn, 'audio', 'final'), keptDir: path.join(standIn, 'audio', 'kept'), ledgerFile: path.join(standIn, 'audio', 'RECORDS.json') } : {}) })
+  } catch (e) {
+    if (!(e instanceof Refusal)) throw e
+    fail(`the final mix is refused: ${e.message}. Nothing in audio/final/ and no record was replaced.`)
+  }
   console.log(`final mix: ${musicFile ? show(musicFile) : candidate} · ${why}`)
-  const dir = path.join(AUDIO, 'final')
-  run({ name: 'film-b', which: 'b', candidate, musicFile, out: path.join(dir, 'film-b.wav'), stem: path.join(dir, 'music.wav') })
-  run({ name: 'film-a', which: 'a', candidate, musicFile, out: path.join(dir, 'film-a.wav'), stem: null })
+  for (const m of films) for (const line of m.lines) console.log(line)
+  console.log('  the gate of the final mix passed: the carried files are the ones their record names, every key, both ticks and Send are placed on the frames the cut names, the film\'s own Send take is not loaded, and the three level checks of film A are inside their limits')
 } else {
   const candidate = text('candidate')
   if (candidate !== 'blockout' && !cfg.audio.candidates.includes(candidate) && !text('music')) fail(`no such candidate: ${candidate}. Known: blockout, ${cfg.audio.candidates.join(', ')}`)
@@ -158,5 +111,25 @@ if (args.final === true) {
   if (musicFile && !fs.existsSync(musicFile)) fail(`no such file: ${musicFile}`)
   const dir = path.join(AUDIO, 'mix')
   const base = which === 'a' ? `${candidate}-film-a` : candidate
-  run({ name: base, which, candidate, musicFile, out: path.join(dir, `${base}.wav`), stem: path.join(dir, `${base}-music.wav`) })
+  // A candidate or the blockout is a diagnostic: it is written as it is mixed and is not gated.
+  // Order 370, ruling 6: its line of the ledger is written as the final mix writes its own. The run takes the lock of
+  // the final mix before it reads a sound and holds it to the end, and the ledger is written beside itself and moved
+  // into place (tools/lib/finalmix.mjs). Beside a final mix, or after a publication that was interrupted, it stops with
+  // one line and an exit code of 1, and has mixed and written nothing.
+  let m
+  try {
+    m = underFinalLock(
+      (replaceLedger) => {
+        const mixed = mixOne({ cut, cutFile, name: base, which, candidate, musicFile, out: path.join(dir, `${base}.wav`), stem: path.join(dir, `${base}-music.wav`), skip, gains })
+        for (const f of mixed.drops) fs.rmSync(f, { force: true })
+        replaceLedger((ledger) => void (ledger.mixes[mixed.ledger[0]] = mixed.ledger[1]))
+        return mixed
+      },
+      { again: 'run the mix again' },
+    )
+  } catch (e) {
+    if (!(e instanceof Refusal)) throw e
+    fail(`the mix is refused: ${e.message}. Nothing in audio/mix/ and no record was replaced.`)
+  }
+  for (const line of m.lines) console.log(line)
 }

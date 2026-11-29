@@ -1,47 +1,46 @@
 {
-  "number": 290,
-  "time": "2026-11-28 22:30 UTC",
+  "number": 306,
+  "time": "2026-11-29 04:22 UTC",
   "phase": "6",
   "unit": "",
   "lines": [
-    "Status 290 · 2026-11-28 22:30 UTC · Phase 6",
-    "Status 290, 3:30 PM MT Nov 28. One thing waits on you, unchanged since 1:46 PM: listen to Preview 14, the opening alone with sound, and say whether the ticks on the usage change, the Send sound and the shorter wait are right, and whether the typing still sounds harsh in that file as it is.",
-    "The opening's typing change is reviewed and ruled (decision 352). A fresh reviewer answered at 3:20 PM: merge yes after four musts, 7 of 10. What it confirms, as it states from its own runs: in the film at 60 frames a second all 84 letters change on the frames the plan names, the two ticks and the Send sound are laid on the frames of their presses, the film without the prompt keeps its cues, shots and beds, and all eight guard pictures of the globe are unchanged. Its four musts are about guards, marks and records. None is ordered to change a sound or a picture of the film: the film's sound must come out the same to the byte. One: the plan's marks and the kit's words for the low resolution previews at 30 frames a second were wrong for 50 of the 84 keys, where a letter appears one preview frame later than they say, at most 16.7 thousandths of a second after its sound begins (computed). The film at 60 a second is exact. Two and three: the tools must refuse to mix or draw when the timing on file no longer matches the plan, when a sound file is missing or changed, or when a level is outside its band, where today they would write anyway. Four is about Halation and has the next paragraph. All four are ordered and due 5:50 PM, then the same reviewer reads them again. So the typing goes to the main branch after that, this evening at the earliest.",
-    "Something you should know from that review. The twelve key, Send and tick sounds come from Halation's private repository, and the sound files themselves were never put in this one. But the record of them on the typing branch, which is public like this whole repository for now, holds more than I had allowed: the path names of Halation's raw takes, the sound tool's setting, the time of day each was made and the 6 credits each cost there. No password, key or address is among them, and that repository's name, commit, folder and day already stand in the progress log by decision 330. The extra fields are ordered out at the branch's head. They stay in that branch's earlier commits until the freeze makes this repository private, because this build never rewrites pushed history. If you want those commits cut as well, say so.",
-    "The first load's lost picture on Macs (open item 295), not on the main branch: the Windows check is in and green. Read here from the hosted run's public record: it ran on a hosted Windows machine from 2:44 PM to 3:02 PM and ended in success. As the finder states, the page with the one value mend loaded 4 times of 4, lost its graphics device in none, and logged 0 errors and 4 warnings, the shader compiler's warning on a shader the mend does not touch. Not shown there: a picture of the window, because the tool's grab timed out in all 4 loads. Of the two conditions for taking the mend, this one is met. The other, a fresh reviewer's word, is due 4:00 PM.",
-    "Spring's loop for the portfolio. Still 412 attached is spring at rest at the final quality, the picture four of the five jurors chose, and Still 413 is its middle at own size. The Portfolio Screenshot will be the loop's first frame: this view, drawn again with the loop. The branch that makes the loop draw spring is due with its report at 4:20 PM. As soon as its head is pushed, a helper draws the whole loop at low resolution and you get it as Preview 15, played three times in a row so that the join shows, before anything is drawn at full quality.",
-    "The mend for the page when the graphics card drops its drawing (open item 294), not on the main branch: no change since Status 289. Its mender's new head is due 4:15 PM, then the second reviewer reads it again for 30 minutes.",
-    "The render handoff waits for one head that carries the typing, spring's loop and the two page mends, so that its one hosted proof runs once. Planned and not yet decided: those go to the main branch together, each after its reviewer's yes. A trial here at 3:13 PM showed that the typing and the two page mends merge without a conflict.",
+    "Status 306 · 2026-11-29 04:22 UTC · Phase 6",
+    "Status 306, 9:22 PM MT Nov 28. Nothing new waits on you. Still open with you, unchanged: your word on Preview 14, the opening alone with sound, out since 1:46 PM.",
+    "The stray pixels are explained (Still 460). The water's reviewer had found a few changed pixels far from the water and asked for their cause before spring's loop may go to the main branch. A helper measured it and reported at 9:19 PM, ahead of its limit. I read its report whole, 60 lines, and looked at its sheet. Each version of the build draws itself the same twice, so nothing in it is random. The far pixels go when three parts of the picture are switched off in both versions: the dew drops on spring's glass, which show what lies behind them, the lens glow, and the table's mirror of the pool. What is left then is the water alone. At the final quality, in the two frames it measured: 7 far pixels of 1 level of 255 in one, and in the other 15 single pixels and a patch of 1,217 pixels under the pool, where the table mirrors it, beside 143 pixels it counts as the trickle itself. So they are the water's own change carried on by the glass, the glow and the mirror, and nothing is to be removed. None of its numbers was run here. What it did not do: the mirror switched off alone, the mirror off at the final quality, drops and glow off together in the first of the two frames, and a second draw of any switched version. The report went to the water's reviewer at 9:20 PM for its yes or no.",
+    "The water's reviewer sent a line at 9:15 PM on the cloud's mend in the loop, in its words: \"the S4 late cloud cut is gone in both the angle-only control and the fix; all 12 films, 8 stills, final card 0 and G14 match the parent. Both final haze steps remain.\" The haze steps are open item 303. Its report is due by 9:45 PM.",
+    "Open item 305, the pale veil in spring's film from Status 305: the same helper now measures on the main branch, at draft, whether summer and fall show the same at their places, and looks along the whole film for any further place. Nothing is built for it. Its report is due by 10:20 PM.",
+    "The typing's builder sent a line at 9:10 PM: all six rulings are in one commit, each seen red once and green after, the whole proof chain is running at that commit, and nothing is pushed yet. Its report is held for 9:45 PM.",
+    "Due next: the typing's two musts and the water reviewer's report by 9:45 PM. The handoff builder's line by 10:00 PM. The veil's measure by 10:20 PM. The pool's rings following the water by 10:30 PM. The held shake on a slow line by 10:45 PM. The handoff's round by 11:15 PM. The rest of the water reviewer's list and the bubble's angle by 11:30 PM. Then one fresh critic reads the loop's whole branch before it may go to the main branch.",
     "Sound credits stand at 7,420 of 10,000 and stay there: music 4,851, sound effects 2,569, summed again from the ledger's 52 lines for this status. Nothing was generated.",
-    "Phases 0 to 5 are complete. Phase 6, the films, in four steps. One: the opening's change, spring's loop and the two page mends go to the main branch, each after a fresh reviewer, and you get Preview 15 on the way. Two: the render handoff takes that head and one hosted proof, and then you get one file to follow. Three: the 4K render runs on your PC when you start it. Four: you receive With Prompt, Without Prompt, Portfolio Looping Video and Portfolio Screenshot.",
-    "Still open with you, unchanged: the two what-ifs of Preview 12 (the sand mound leaving, fall's faces going out) and the level line's mend stay off the film until you say yes.",
-    "Not verified: the sound as heard, a real desktop graphics card, a phone, Safari, Firefox, a real Apple chip, and Windows for item 295 on a real graphics card, since the hosted machine draws in software.",
-    "phase 6: 67.68 h used of its 12.00 h box",
-    "allowance (after the review): 67.68 h used of 12.00 h allowed",
+    "Phases 0 to 5 are complete. Phase 6, the films, in four steps. One: the opening's change and spring's loop go to the main branch, each after a fresh reviewer's yes, and the page is published once more with them. Two: the render handoff, after its reader's yes with no must, takes that head and one hosted proof, and then you get one file to follow. Three: the 4K render runs on your PC when you start it. Four: you receive With Prompt, Without Prompt, Portfolio Looping Video and Portfolio Screenshot.",
+    "Still open with you, unchanged: the two what-ifs of Preview 12 (the sand mound leaving, fall's faces going out) stay off the film until you say yes.",
+    "Not verified: every number of the stray pixels' measure, none of them run here; the water reviewer's word on it; every number of the swirl's second mend; how the bubble's angle looks on the page; open item 305 in summer and fall and at speed; the handoff reader's two musts; the cloud's mend at speed; every number a builder or a reviewer states that I did not run here; the live address in a signed-in browser; the sound as heard; how any film or the loop reads at speed; a real desktop graphics card; a phone in the hand; Safari; Firefox; a real Apple chip.",
+    "phase 6: 73.55 h used of its 12.00 h box",
+    "allowance (after the review): 73.55 h used of 12.00 h allowed",
     "App: https://snow-globe-seasons.pplx.app",
     "Review page: https://snow-globe-seasons.pplx.app/review.html"
   ],
   "pictures": [
     {
-      "file": "out/stills/status/status-290-1.jpg",
-      "caption": "Still 412, spring at rest at the final quality at full size, the picture four of the five jurors chose for the portfolio loop",
+      "file": "out/stills/status/status-306-1.jpg",
+      "caption": "Still 460. The stray pixels at draft, loop frames 111 and 180 whole with the far pixels ringed above, and below the difference at eight times with the glass's drops, the lens glow and the table's mirror switched off one after another, its measurer's sheet",
       "w": 1200,
-      "h": 675
+      "h": 1143
     },
     {
-      "file": "out/stills/status/status-290-2.jpg",
-      "caption": "Still 413, the middle of that picture at own size",
-      "w": 720,
-      "h": 490
+      "file": "out/stills/status/status-306-2.jpg",
+      "caption": "Still 461. The loop's first frame at the final quality, the pool and the trickle at three times, before the water's mend and with it, the rest still beside them and the difference at eight times, dark, its reviewer's sheet, not on main yet",
+      "w": 1144,
+      "h": 1200
     },
     {
-      "file": "out/stills/status/status-290-3.jpg",
+      "file": "out/stills/status/status-306-3.jpg",
       "caption": "Still: spring landed hero, hd, draft",
       "w": 1200,
       "h": 675
     },
     {
-      "file": "out/stills/status/status-290-4.jpg",
+      "file": "out/stills/status/status-306-4.jpg",
       "caption": "Still: spring rest hero, hd, draft",
       "w": 1200,
       "h": 675

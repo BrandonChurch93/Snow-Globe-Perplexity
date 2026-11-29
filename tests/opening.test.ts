@@ -1,9 +1,9 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
 import { config } from '../src/config'
 import { openingPlan, PAUSES, typingSchedule } from '../src/film/opening'
-import { chainTo, fitBox, imagePixels, imagesOf, PACK_VERSION, readManifest, windowOf, type PackManifest } from '../src/film/openingPack'
+import { chainTo, fitBox, imagePixels, imagesOf, PACK_VERSION, readManifest, timingDifference, windowOf, type PackManifest } from '../src/film/openingPack'
 import { SOFTWARE_FLAGS, softwareRenderer } from '../tools/lib/browser.mjs'
 import { openPack, packRenderer, readPack, rendererLine, rendererProblem, PACK_RENDERER } from '../tools/lib/openingpack.mjs'
 
@@ -24,7 +24,13 @@ const bin = fs.readFileSync(path.join(dir, 'opening.bin'))
 const json = (): Record<string, any> => JSON.parse(manifestBytes.toString('utf8'))
 const plan = openingPlan()
 const intro = config.intro
-const m: PackManifest = readManifest(json(), bin.length, plan)
+// Order 352, S1. The pack is read where the tests of the pack begin (`loadPack`, before all of them), not as this file
+// loads. It was read here, and a plan whose frame count had changed stopped the file on the pack's refusal before one
+// assertion of the plan or of the rhythm had run. Now those run and say what they find, and the pack's tests alone fail.
+let m: PackManifest
+const loadPack = (): void => {
+  m = readManifest(json(), bin.length, plan)
+}
 const states: State[] = json().states
 
 describe("the opening's times", () => {
@@ -187,10 +193,12 @@ describe('the hand that types the prompt (decision 330)', () => {
       expect(keys.length).toBe(text.length)
       for (let n = 1; n < keys.length; n++) expect(keys[n]!, `key ${n}`).toBeGreaterThan(keys[n - 1]!)
     }
-    // At the film's rate the frames are the schedule as drawn. At the preview's rate each key is on the frame its time
-    // falls in, so the two never part by a frame of the preview.
+    // At the film's rate the frames are the schedule as drawn. At the preview's rate each key is on the first frame of
+    // the preview that shows it (order 352, M1): a preview shows the film's even frames, so that is the frame its time
+    // falls in for a key on an even frame of the film and the next one for a key on an odd frame. This line held the
+    // frame its time falls in for every key, which is one frame before the preview shows 50 of the 84.
     film.forEach((f, n) => expect(f - film[0]!).toBe(presses[n]!.frame))
-    preview.forEach((f, n) => expect(f, `key ${n}`).toBe(Math.floor((film[n]! / own) * config.film.previewFps + 1e-6)))
+    preview.forEach((f, n) => expect(f, `key ${n}`).toBe(Math.ceil(film[n]! / (own / config.film.previewFps))))
     // The smallest gap the config can draw is a whole frame of the preview, so this holds for any seed.
     expect(Math.min(r.word[0]!, r.second, r.space[0]!, r.lead[0]!, r.sentence[0]!)).toBeGreaterThanOrEqual(own / config.film.previewFps)
   })
@@ -276,6 +284,7 @@ describe('the hand that types the prompt (decision 330)', () => {
 })
 
 describe('the opening pack that is committed', () => {
+  beforeAll(loadPack)
   it("is the film's opening: its frame count, its rate, the hd size, under the host's share", () => {
     expect(m.version).toBe(PACK_VERSION)
     expect(m.frameCount).toBe(plan.frameCount)
@@ -359,6 +368,7 @@ describe('the opening pack that is committed', () => {
 })
 
 describe("the page's reading of a pack", () => {
+  beforeAll(loadPack)
   const small = (): Record<string, any> => ({ version: PACK_VERSION, width: 4, height: 2, fps: 60, frameCount: 4, background: '#ffffff', images: [[0, 10], [10, 5], [15, 5]], pictures: [{ key: 0 }, { from: 0, patches: [[1, 0, 0]] }, { from: 1, patches: [[2, 1, 1], [1, 0, 0]] }], frames: [0, 1, 1, 2], states: [] })
   const read = (change: (p: Record<string, any>) => void, bytes = 20, frames = 4): PackManifest => {
     const p = small()
@@ -377,6 +387,56 @@ describe("the page's reading of a pack", () => {
     expect(() => read((p) => (p.pictures[2].from = 2))).toThrow(/names a picture it does not hold/)
     expect(() => read((p) => (p.frames[3] = 3))).toThrow(/names a picture it does not hold/)
     expect(() => read((p) => delete p.background)).toThrow(/manifest is damaged/)
+  })
+
+  // Order 352, M2 a. A pack of the film's own count and rate that was drawn for another timing is refused, in one line
+  // that names the first frame that differs. The states of the committed pack are moved here, never its pictures.
+  it("refuses a pack of the film's count and rate whose timing is not the plan's, and names the first frame that differs", () => {
+    const moved = (change: (s: State[]) => void): (() => PackManifest) => {
+      const p = json()
+      change(p.states)
+      expect([p.frameCount, p.fps, p.states.length]).toEqual([plan.frameCount, plan.fps, plan.frameCount])
+      return () => readManifest(p, bin.length, plan)
+    }
+    const line = (frame: number, what: string, has: unknown, wants: unknown): RegExp => new RegExp(`^the opening pack was drawn for another timing: on frame ${frame} the pack shows ${what} ${String(has)}, and the film's opening has ${what} ${String(wants)} there\\. Make it again with npm run opening\\.$`)
+    expect(moved(() => undefined)().frames.length).toBe(plan.frameCount)
+    // One key one frame off: the second key a frame late, then a frame early.
+    const second = plan.keyTaps[1]!
+    expect(moved((s) => (s[second]!.typed = 1))).toThrow(line(second, 'characters typed', 1, 2))
+    expect(moved((s) => (s[second - 1]!.typed = 2))).toThrow(line(second - 1, 'characters typed', 2, 1))
+    // The last key, the level's change, Send's press and the frame it is sent on, the first build frame, a step and a step done.
+    const lastKey = plan.keyTaps.at(-1)!
+    expect(moved((s) => (s[lastKey]!.typed = intro.prompt.length - 1))).toThrow(line(lastKey, 'characters typed', intro.prompt.length - 1, intro.prompt.length))
+    expect(moved((s) => (s[plan.reasoning.choose - 1]!.level = intro.reasoning))).toThrow(line(plan.reasoning.choose - 1, 'the level', intro.reasoning, intro.reasoningFrom))
+    expect(moved((s) => (s[plan.reasoning.choose]!.level = intro.reasoningFrom))).toThrow(line(plan.reasoning.choose, 'the level', intro.reasoningFrom, intro.reasoning))
+    expect(moved((s) => (s[plan.send]!.sent = false))).toThrow(line(plan.send, 'sent', false, true))
+    expect(moved((s) => (s[plan.send - 1]!.sent = true))).toThrow(line(plan.send - 1, 'sent', true, false))
+    expect(moved((s) => (s[plan.send]!.pressed = false))).toThrow(line(plan.send, 'Send pressed', false, true))
+    expect(moved((s) => (s[plan.build.first]!.screen = 'prompt'))).toThrow(line(plan.build.first, 'the screen', 'prompt', 'build'))
+    expect(moved((s) => (s[plan.steps[0]!]!.lines = 0))).toThrow(line(plan.steps[0]!, 'steps on screen', 0, 1))
+    expect(moved((s) => (s[plan.steps[1]!]!.done = 0))).toThrow(line(plan.steps[1]!, 'steps done', 0, 1))
+    expect(moved((s) => (s[plan.lastDone - 1]!.done = intro.steps.length))).toThrow(line(plan.lastDone - 1, 'steps done', intro.steps.length, intro.steps.length - 1))
+    // Two differences: the line names the first.
+    expect(moved((s) => ((s[plan.send]!.sent = false), (s[second]!.typed = 1)))).toThrow(line(second, 'characters typed', 1, 2))
+    // A pack that does not say what its frames showed cannot be held against the plan, and is refused for that.
+    const silent = json()
+    delete silent.states
+    expect(() => readManifest(silent, bin.length, plan)).toThrow(/does not say what each of its \d+ frames showed, so its timing cannot be held against the film's opening\. Make it again with npm run opening\./)
+    // A caller that hands only a count and a rate asks for no more than those (the small packs of the test above).
+    expect(readManifest(silent, bin.length, { frameCount: plan.frameCount, fps: plan.fps }).frameCount).toBe(plan.frameCount)
+  })
+
+  // Both packs: the one the page shows, and the 3840 pack of the master where it is on the machine (out/opening-master,
+  // or the folder OPENING_MASTER_DIR names). Their states are the plan's on every frame.
+  it('reads the committed pack, and the 3840 pack where it is here, as the timing of the plan', () => {
+    const dirs = [dir, process.env.OPENING_MASTER_DIR ?? path.resolve(__dirname, '..', 'out', 'opening-master')].filter((d) => fs.existsSync(path.join(d, 'manifest.json')) && fs.existsSync(path.join(d, 'opening.bin')))
+    expect(dirs[0]).toBe(dir)
+    for (const d of dirs) {
+      const manifest = JSON.parse(fs.readFileSync(path.join(d, 'manifest.json'), 'utf8')) as PackManifest
+      expect(manifest.states!.length, d).toBe(plan.frameCount)
+      expect(timingDifference(manifest.states!, plan), d).toBeNull()
+      expect(readManifest(manifest, fs.statSync(path.join(d, 'opening.bin')).size, plan).frameCount, d).toBe(plan.frameCount)
+    }
   })
 
   it('finds the pictures to draw, in order, from the one on screen or from the last whole picture', () => {
