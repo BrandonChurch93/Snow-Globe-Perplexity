@@ -38,12 +38,14 @@ const windowAt: number[] = []
 const ahead: number[] = []
 /** The steps on which the liquid's swirl has just passed a whole turn. */
 const turns: number[] = []
+/** The loop itself, for what it hands on between two steps. */
+let loop: LoopPaths
 
 beforeAll(() => {
   const rest = new ParticleEngine({ season: SEASON, fraction: 0.04 })
   rest.reset(SEASON)
   rest.advanceTo(Math.round(stateSeconds('rest') * HZ), stillTimeline(SEASON))
-  const loop = new LoopPaths(rest)
+  loop = new LoopPaths(rest)
   const tl = loopTimeline(SEASON)
   const model = new Liquid()
   for (let j = 0; j <= STEPS; j++) {
@@ -137,5 +139,106 @@ describe("the loop brings the liquid's swirl to a whole turn, not to a part of o
     expect(shared).toContain('t.wrapR = THREE.RepeatWrapping')
     const L = VEIL_LOOK
     for (const count of [L.arcTurns, L.fibreTurns, L.fibreFineLong, L.lieTurns, L.lieFineLong, L.milkTurns, L.milkFineLong]) expect(Number.isInteger(count), `${count}`).toBe(true)
+  })
+})
+
+// Order 355, addition S4b. The loop keeps what the liquid does step by step and lays a moment between two steps as a plain
+// number between the two. The swirl is an angle kept within one turn, so of two neighbouring steps one may lie just before a
+// whole turn and the other just past it. Laid as a plain number the angle then ran back through the whole turn, and a sample
+// of a frame that fell between the two was drawn with the mist turned by up to half a turn. A frame's shutter is open for
+// two steps of its eight, and four whole turns lie inside it: in the card's frames 82, 97, 112 and 129 half the samples
+// were so drawn. Now the swirl is laid the shortest way round.
+
+/** Steps the shutter of a frame is open for. */
+const SHUTTER = (config.film.shutterDegrees / 360 / config.film.fps) * HZ
+/** The parts of the way from one step to the next that are tried. */
+const PARTS = [0.05, 0.25, 0.5, 0.75, 0.95]
+/** The steps `j` whose swirl and the next step's lie on two sides of a whole turn, as the loop hands them on. */
+const across = (): number[] => {
+  const list: number[] = []
+  for (let j = 0; j < STEPS; j++) if (Math.abs(drawn[j + 1]![LIQUID_SWIRL]! - drawn[j]![LIQUID_SWIRL]!) > Math.PI) list.push(j)
+  return list
+}
+/** What the loop hands on at the part `m` of the way from step `j` to the next. */
+const between = (j: number, m: number): Float64Array => {
+  loop.setTime((j + m) * DT)
+  return loop.liquid.slice()
+}
+
+describe('between two steps the loop lays the swirl the shortest way round (order 355, S4b)', () => {
+  it("the case is there: whole turns of the swirl lie inside the shutter of the card's frames 82, 97, 112 and 129", () => {
+    expect(SHUTTER).toBe(2)
+    const inShutter = across().filter((j) => j % PER_FRAME < SHUTTER)
+    expect(inShutter.map((j) => Math.floor(j / PER_FRAME))).toEqual([82, 97, 112, 129])
+    // Every whole turn the liquid passes is one of them, and so is the step on which the liquid begins to roll.
+    for (const at of turns) expect(across()).toContain(at - 1)
+    expect(across().length).toBe(turns.length + 1)
+  })
+
+  it('across a whole turn the swirl lies between its two steps the short way round, and within one turn', () => {
+    for (const j of across()) {
+      const a = drawn[j]![LIQUID_SWIRL]!
+      const turn = short(drawn[j + 1]![LIQUID_SWIRL]! - a)
+      for (const m of PARTS) {
+        const got = between(j, m)[LIQUID_SWIRL]!
+        expect(got, `step ${j} and ${m}`).toBeGreaterThanOrEqual(0)
+        expect(got, `step ${j} and ${m}`).toBeLessThan(TAU)
+        expect(Math.abs(short(got - (a + turn * m))), `step ${j} and ${m}`).toBeLessThan(1e-9)
+      }
+    }
+  })
+
+  it('at no moment between two steps does the swirl stand further from either than the two stand from each other', () => {
+    for (let j = 0; j < STEPS; j++) {
+      const a = drawn[j]![LIQUID_SWIRL]!
+      const b = drawn[j + 1]![LIQUID_SWIRL]!
+      const apart = Math.abs(short(b - a))
+      const got = between(j, 0.5)[LIQUID_SWIRL]!
+      expect(Math.abs(short(got - a)), `step ${j}`).toBeLessThanOrEqual(apart + 1e-9)
+      expect(Math.abs(short(got - b)), `step ${j}`).toBeLessThanOrEqual(apart + 1e-9)
+    }
+  })
+
+  it("in the shutter of the card's frames 82, 97, 112 and 129 the swirl turns on evenly, as it does in the frames beside them", () => {
+    for (const frame of [81, 82, 83, 96, 97, 98, 111, 112, 113, 128, 129, 130]) {
+      const first = frame * PER_FRAME
+      const open = drawn[first]![LIQUID_SWIRL]!
+      const whole = short(drawn[first + SHUTTER]![LIQUID_SWIRL]! - open)
+      expect(whole, `frame ${frame}`).toBeGreaterThan(0)
+      for (let k = 0; k <= 24; k++) {
+        const share = k / 24
+        loop.setTime((first + share * SHUTTER) * DT)
+        const turned = short(loop.liquid[LIQUID_SWIRL]! - open)
+        // The liquid's pace changes little within two steps, so the angle is near the share of the whole turn of the shutter.
+        expect(Math.abs(turned - whole * share), `frame ${frame}, share ${share.toFixed(3)}`).toBeLessThan(0.002)
+      }
+    }
+  })
+
+  it('nothing else moved: where no whole turn lies between two steps the swirl is the plain number between them, bit for bit, and so is every other value everywhere', () => {
+    /** The steps as the loop keeps them. */
+    const kept = (loop as unknown as { trace: Float64Array }).trace
+    const turnsAt = new Set(across())
+    for (let j = 0; j < STEPS; j++) {
+      for (const m of turnsAt.has(j) ? PARTS : [0.5]) {
+        const got = between(j, m)
+        // The loop finds the step and the part of the way from the time it is given; both are taken as it takes them.
+        const f = (j + m) * DT * HZ
+        const step = Math.floor(f)
+        const part = f - step
+        expect(step, `step ${j} and ${m}`).toBe(j)
+        for (let c = 0; c < LIQUID_LENGTH; c++) {
+          const a = kept[step * LIQUID_LENGTH + c]!
+          const b = kept[(step + 1) * LIQUID_LENGTH + c]!
+          if (c === LIQUID_SWIRL && Math.abs(b - a) > Math.PI) continue
+          expect(got[c], `step ${j} and ${m}, value ${c}`).toBe(a + (b - a) * part)
+        }
+      }
+    }
+    // The swirl is laid another way between nine pairs of steps of the 1,920 and nowhere else.
+    let other = 0
+    for (let j = 0; j < STEPS; j++) if (Math.abs(kept[(j + 1) * LIQUID_LENGTH + LIQUID_SWIRL]! - kept[j * LIQUID_LENGTH + LIQUID_SWIRL]!) > Math.PI) other++
+    expect(other).toBe(turnsAt.size)
+    expect(other).toBe(9)
   })
 })

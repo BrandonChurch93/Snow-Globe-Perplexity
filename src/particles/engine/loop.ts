@@ -605,6 +605,17 @@ export class LoopPaths {
       const a = tr[j * LIQUID_LENGTH + c]!
       this.liquid[c] = a + (tr[(j + 1) * LIQUID_LENGTH + c]! - a) * m
     }
+    // The swirl is an angle kept within one turn, so of two neighbouring steps one may lie just before a whole turn and the
+    // other just past it. Laid between them as a plain number the angle ran back through the whole turn, and a sample of a
+    // frame that fell between the two was drawn with the mist turned by up to half a turn (half the samples of the card's
+    // frames 82, 97, 112 and 129: order 355, S4b). Across a whole turn it is laid the shortest way round. Everywhere else,
+    // and for every other value, the plain number above stands.
+    const from = tr[j * LIQUID_LENGTH + LIQUID_SWIRL]!
+    const turn = tr[(j + 1) * LIQUID_LENGTH + LIQUID_SWIRL]! - from
+    if (Math.abs(turn) > Math.PI) {
+      const laid = from + (turn - TAU * Math.round(turn / TAU)) * m
+      this.liquid[LIQUID_SWIRL] = laid - TAU * Math.floor(laid / TAU)
+    }
     this.drifted = true
   }
 }
