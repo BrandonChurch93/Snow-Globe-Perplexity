@@ -17,10 +17,10 @@ import { ParticleEngine } from '../src/particles/engine/engine'
 import { lazyLoop, LoopPaths } from '../src/particles/engine/loop'
 import type { KitMoment } from '../src/seasons/kit'
 import { poolClock, poolRings, update as updateArrival, wholeTurns } from '../src/seasons/spring/arrival'
-import { waterClock, waterUniforms } from '../src/seasons/spring/base'
+import { FLOW, waterClock, waterUniforms } from '../src/seasons/spring/base'
 import * as slab from '../src/seasons/spring/slab'
 import { partChange } from '../src/shake/change'
-import { CLOCK_EDGE, foldedClock, loopWater, NAMED_AT_MOST, SPRING_WATER, WATER_UNIFORMS, wholeTurns as toolTurns } from '../tools/lib/water.mjs'
+import { betweenFrames, CLOCK_EDGE, foldedClock, loopWater, NAMED_AT_MOST, SPRING_WATER, WATER_UNIFORMS, wholeTurns as toolTurns } from '../tools/lib/water.mjs'
 
 // Order 355, addition S8 b. The tests of the loop's clocks read functions and the spelling of the lines that call them, and
 // three changes of the built page went past them: the time brought round inside the loop's own road, paths made for another
@@ -42,6 +42,8 @@ const RULE = { period: N / FPS, landing: LANDING / FPS, frame: STEP / FPS, shutt
 const LAST = Math.max(...pictureSet(tierSamples('draft'), tierSamples('final')).map((s) => s.t))
 const SEAM = [N - 2 * STEP, N - STEP, N, 0, STEP]
 const AROUND = [-2, -1, 0, 1, 2].map((k) => (Math.ceil(LANDING / STEP) + k) * STEP)
+// The two frames the gate reads between the seam and the landing, from the same plan (order 394, S-1).
+const BETWEEN = betweenFrames(loopPlan().shake, STEP, FPS)
 
 /** What the stage hands the kit of the one season in a frame (src/scene/stage.ts, `render`), as tests/card-petals.test.ts has it. */
 function kitMoment(m: Moment): KitMoment {
@@ -182,6 +184,8 @@ describe('what the page hands the water is held as the order has it (order 355, 
   type Row = { name: string; index: number; part: string; handed: Handed | null }
   let scene: THREE.Group
   let pool: Record<string, { value: THREE.Vector4 }>
+  /** The pool's own copy of the trickle's uniform (slab.ts, `poolUniform`): the one `uWater` in the slab that is not the trickle's. */
+  let own: { value: THREE.Vector4 }
 
   beforeAll(async () => {
     vi.stubGlobal('createImageBitmap', async (image: Blob) => {
@@ -199,29 +203,45 @@ describe('what the page hands the water is held as the order has it (order 355, 
     slab.dressing().traverse((o) => {
       const u = ((o as THREE.Mesh).material as THREE.ShaderMaterial | undefined)?.uniforms as Record<string, { value: THREE.Vector4 }> | undefined
       if (u?.uPoolIn) pool = u
+      if (u?.uWater && u.uWater !== waterUniforms.uWater) own = u.uWater
     })
   })
   afterAll(() => {
     vi.unstubAllGlobals()
   })
 
+  /**
+   * The trickle's strength in a shake that keeps its season, as base.ts sets it (`update`): whole, nothing once what the shake
+   * sheds has run `FLOW.leaveLead` of its way, and whole again from the end of the swap window on, where the front is gone.
+   */
+  const trickleStrength = (m: KitMoment): number => {
+    if (m.beat === null || m.beat < swap.fromBeat) return 1
+    const through = (m.beat - swap.fromBeat) / (swap.toBeat - swap.fromBeat)
+    return through >= 1 ? 1 : 1 - Math.min(1, partChange('shed', through) / FLOW.leaveLead)
+  }
+
   /** A frame as the page draws its last sample, and what the page then says. `time` is what the loop's road passes on; `after` runs after the kit's own lines. */
   const drawn = (index: number, part: string, time: (t: number) => number = (t) => t, after: (m: KitMoment) => void = () => undefined): Row => {
     const t = time(index / FPS + LAST * SHUTTER)
     const moment = loopMoment('spring', t, 1)
     const m = kitMoment(moment)
-    // The kit's own lines: the base sets the trickle's clock (base.ts, `update`), then the arrival and the slab set the pool.
+    // The kit's own lines: the base sets the trickle's clock and its strength (base.ts, `update`), then the arrival and the slab set the pool.
     waterUniforms.uWater.value.y = waterClock(m)
+    waterUniforms.uWater.value.w = trickleStrength(m)
     updateArrival(m)
     slab.update(m)
     after(m)
     return { name: index === N ? `${index / STEP} (one past the last)` : `${index / STEP}`, index, part, handed: { paths: t, moment: moment.rawTime ?? null, uniforms: heldUniforms(scene, WATER_UNIFORMS) } }
   }
-  const rows = (time?: (t: number) => number, after?: (m: KitMoment) => void): Row[] => [...SEAM.map((i) => drawn(i, 'seam', time, after)), ...AROUND.map((i) => drawn(i, 'landing', time, after))]
+  const rows = (time?: (t: number) => number, after?: (m: KitMoment) => void): Row[] => [...SEAM.map((i) => drawn(i, 'seam', time, after)), ...AROUND.map((i) => drawn(i, 'landing', time, after)), drawn(BETWEEN.dry, 'dry', time, after), drawn(BETWEEN.waking, 'waking', time, after)]
 
-  it('the frames the gate reads are the card 238, 239, 240, 0, 1 and 94 to 98', () => {
+  it('the frames the gate reads are the card 238, 239, 240, 0, 1 and 94 to 98, and 76 and 186 between them', () => {
     expect(SEAM.map((i) => i / STEP)).toEqual([238, 239, 240, 0, 1])
     expect(AROUND.map((i) => i / STEP)).toEqual([94, 95, 96, 97, 98])
+    // Two card frames before the strokes of the plan end, and three seconds after its landing.
+    expect(loopPlan().shake.strokesEnd / STEP).toBe(78)
+    expect(LANDING / STEP).toBe(96)
+    expect([BETWEEN.dry / STEP, BETWEEN.waking / STEP]).toEqual([76, 186])
   })
 
   it('as the kit hands it, every line holds and the line says what was read', () => {
@@ -234,7 +254,8 @@ describe('what the page hands the water is held as the order has it (order 355, 
     expect(held.line).toContain("the trickle's clock runs through the seam in steps of one frame (")
     expect(held.line).toContain("and folds once, from ")
     expect(held.line).toContain(" s between the card's frames 95 and 96")
-    expect(held.line).toContain("the pool's clock is the trickle's times 1.016398 at all 10 frames read, its rings whole beside the seam and nothing at the card's frames 95, 96, 97 and 98")
+    expect(held.line).toContain("the pool's clock is the trickle's times 1.016398 at all 12 frames read, its rings whole beside the seam and nothing at the card's frames 95, 96, 97 and 98; at the card's frame 76, where no water runs, the water that is drawn has the strengths 0 and 1; at the card's frame 186, where the rings wake, their strength is 0.5369")
+    expect(held.line.endsWith('their strength is 0.5369')).toBe(true)
     // What was read is what the kit's functions say, and the pool's own water carries the trickle's clock.
     for (const row of all) {
       const m = kitMoment(loopMoment('spring', row.handed!.paths!, 1))
@@ -268,11 +289,11 @@ describe('what the page hands the water is held as the order has it (order 355, 
     const held = loopWater(rows(undefined, over), RULE)
     expect(held.pass).toBe(false)
     const text = held.problems.join('\n')
-    // From the landing on the moment's time is a period ahead of the water's clock: the frames 238, 239 and 96 to 98.
+    // From the landing on the moment's time is a period ahead of the water's clock: the frames 238, 239, 96 to 98 and 186.
     expect(text).toMatch(/the trickle's clock is 7\.9\d\d\d s at the card's frame 238, where the time 7\.9\d\d\d s from the landing on makes it -0\.0\d\d\d s/)
     expect(text).toMatch(/the trickle's clock is 3\.2\d\d\d s at the card's frame 96, where the time 3\.2\d\d\d s from the landing on makes it -4\.7\d\d\d s/)
     expect(text).toMatch(/the pool's clock is 7\.9\d\d\d s at the card's frame 239, where the trickle's clock times 1\.016398 makes it -0\.0\d\d\d s/)
-    expect(held.problems.filter((p) => p.startsWith("the trickle's clock is")).length).toBe(5)
+    expect(held.problems.filter((p) => p.startsWith("the trickle's clock is")).length).toBe(6)
     // One wrong line shows at every frame read. The line names the first three and counts the rest; `problems` keeps them all.
     expect(NAMED_AT_MOST).toBe(3)
     expect(held.problems.length).toBeGreaterThan(NAMED_AT_MOST)
@@ -282,13 +303,13 @@ describe('what the page hands the water is held as the order has it (order 355, 
     const one = loopWater(rows(undefined, (m) => void (pool.uPoolIn!.value.z = m.time)), RULE)
     expect(one.pass).toBe(false)
     expect(one.problems.every((p) => p.startsWith("the pool's clock is"))).toBe(true)
-    expect(one.problems.length).toBe(10)
+    expect(one.problems.length).toBe(12)
   })
 
   it('rings left whole at the fold, a page that says nothing and a material that is not drawn are each named', () => {
     const whole = loopWater(rows(undefined, () => void (pool.uPoolIn!.value.w = 1)), RULE)
     expect(whole.pass).toBe(false)
-    expect(whole.problems).toEqual([95, 96, 97, 98].map((k) => `the pool's rings have the strength 1.0000 at the card's frame ${k}, at the fold of their clock, where they are nothing (0)`))
+    expect(whole.problems).toEqual([...[95, 96, 97, 98].map((k) => `the pool's rings have the strength 1.0000 at the card's frame ${k}, at the fold of their clock, where they are nothing (0)`), "the pool's rings have the strength 1.0000 at the card's frame 186, while they wake, where they lie between nothing (0) and whole (1)"])
     const silent = rows().map((r, i) => (i === 0 ? { ...r, handed: null } : r))
     expect(loopWater(silent, RULE).problems).toEqual(["the page does not say what the loop was handed at the card's frame 238"])
     expect(loopWater(rows().map((r) => ({ ...r, handed: null })), RULE).problems).toEqual(['the page does not say what the loop was handed'])
@@ -304,6 +325,47 @@ describe('what the page hands the water is held as the order has it (order 355, 
     const flat = loopWater(rows(undefined, (m) => void ((waterUniforms.uWater.value.y = m.time), slab.update(m))), RULE)
     expect(flat.problems.some((p) => p.includes("at the card's frame 96,"))).toBe(true)
     expect(loopWater(rows().filter((r) => r.part === 'seam'), RULE).problems).toEqual(['the frames read at the landing (none) do not lie on both sides of it once'])
+  })
+
+  it("a pool whose own water takes the trickle's strength is named at the frame where no water runs (order 394, S-1 a)", () => {
+    const strengths = (r: Row): number[] => r.handed!.uniforms.uWater!.map((u) => u.value[3]!).sort()
+    // As the kit hands it: at the card's frame 76 the trickle's water is nothing and the pool's own copy of it is whole.
+    const dry = rows().find((r) => r.part === 'dry')!
+    expect(dry.name).toBe('76')
+    expect(strengths(dry)).toEqual([0, 1])
+    // The pool's copy made to take the trickle's fourth number (slab.ts, `update`). At every other frame read both are whole.
+    const follows = rows(undefined, () => void own.value.setW(waterUniforms.uWater.value.w))
+    expect(follows.filter((r) => r.part !== 'dry').every((r) => strengths(r).join() === '1,1')).toBe(true)
+    const held = loopWater(follows, RULE)
+    expect(held.pass).toBe(false)
+    expect(held.problems).toEqual(["the water that is drawn has the strengths 0 and 0 at the card's frame 76, while no water runs, where the trickle's is nothing (0) and the pool's own is whole (1)"])
+    expect(held.line).toBe(held.problems[0])
+    // A trickle that keeps its strength there is named too: the frame is read while no water runs.
+    const stays = loopWater(rows(undefined, (m) => void ((waterUniforms.uWater.value.w = 1), slab.update(m))), RULE)
+    expect(stays.problems).toEqual(["the water that is drawn has the strengths 1 and 1 at the card's frame 76, while no water runs, where the trickle's is nothing (0) and the pool's own is whole (1)"])
+    // Without such a frame the line fails and says so.
+    expect(loopWater(rows().filter((r) => r.part !== 'dry'), RULE).problems).toEqual(['no frame was read while no water runs'])
+  })
+
+  it('rings that wake all at once, or from the landing, are named at the frame where they wake (order 394, S-1 b)', () => {
+    // As the kit hands it: at the card's frame 186 the rings are neither nothing nor whole.
+    const waking = rows().find((r) => r.part === 'waking')!
+    expect(waking.name).toBe('186')
+    const kit = waking.handed!.uniforms.uPoolIn![0]!.value[3]!
+    expect(kit).toBeGreaterThan(0.4)
+    expect(kit).toBeLessThan(0.7)
+    // Rings that wake all at once are still nothing there (0), and rings that wake from the landing are whole already (1).
+    const handedRings = (made: number): Row[] => rows().map((r) => (r.part === 'waking' ? { ...r, handed: { ...r.handed!, uniforms: { ...r.handed!.uniforms, uPoolIn: r.handed!.uniforms.uPoolIn!.map((u) => ({ ...u, value: [u.value[0]!, u.value[1]!, u.value[2]!, made] })) } } } : r))
+    for (const [made, text] of [[0, '0.0000'], [1, '1.0000']] as const) {
+      const held = loopWater(handedRings(made), RULE)
+      expect(held.pass, `rings ${made}`).toBe(false)
+      expect(held.problems, `rings ${made}`).toEqual([`the pool's rings have the strength ${text} at the card's frame 186, while they wake, where they lie between nothing (0) and whole (1)`])
+    }
+    // The kit's own strength handed back holds, and so does any share strictly between.
+    expect(loopWater(handedRings(kit), RULE).pass).toBe(true)
+    expect(loopWater(handedRings(0.001), RULE).pass).toBe(true)
+    // Without such a frame the line fails and says so.
+    expect(loopWater(rows().filter((r) => r.part !== 'waking'), RULE).problems).toEqual(["no frame was read while the pool's rings wake"])
   })
 
   it('frames beside the seam drawn at other shares of the shutter are named as that, not as a clock that jumps', () => {
@@ -330,20 +392,24 @@ describe('G14 asks the built page what the loop was handed (order 355, S8 b)', (
   const checks = read('tools/lib/checks.mjs')
   const g14 = checks.slice(checks.indexOf('checks.G14 = {'), checks.indexOf('checks.G15 = {'))
 
-  it('after each frame is drawn, in the same call, at the seam and at the landing', () => {
+  it('after each frame is drawn, in the same call, at the seam, at the landing and at the two frames between', () => {
     const drawn = g14.indexOf('await window.showcase.renderLoopFrame(index, t)')
     const asked = g14.indexOf('handed: window.showcase.dev.loopHanded?.(names) ?? null')
     expect(drawn).toBeGreaterThan(0)
     expect(asked).toBeGreaterThan(drawn)
     expect(asked - drawn).toBeLessThan(120)
-    expect(g14).toContain('landing = await page.evaluate(() => window.showcase.dev.loopPlan().shake.landing)')
+    // The plan is read once, and the landing and the two frames between come from that one reply.
+    expect(g14).toContain('const shake = await page.evaluate(() => window.showcase.dev.loopPlan().shake)')
+    expect(g14.split('loopPlan()').length - 1).toBe(1)
+    expect(g14).toContain('landing = shake.landing')
+    expect(g14).toContain('between = betweenFrames(shake, step, cfg.film.fps)')
     expect(g14).toContain('around = [-2, -1, 0, 1, 2].map((k) => (Math.ceil(landing / step) + k) * step)')
-    expect(g14).toContain('for (const i of around) await draw(i)')
+    expect(g14).toContain('for (const i of [...around, between.dry, between.waking]) await draw(i)')
     expect(g14).toContain('[i, tier, WATER_UNIFORMS]')
   })
 
   it('and holds it with the other three lines', () => {
-    expect(g14).toContain("loopWater([...[n - 2 * step, n - step, n, 0, step].map(row('seam')), ...around.map(row('landing'))], { period: n / fps, landing: landing / fps, frame: step / fps, shutter: cfg.film.shutterDegrees / 360 / fps, fps, season })")
+    expect(g14).toContain("loopWater([...[n - 2 * step, n - step, n, 0, step].map(row('seam')), ...around.map(row('landing')), row('dry')(between.dry), row('waking')(between.waking)], { period: n / fps, landing: landing / fps, frame: step / fps, shutter: cfg.film.shutterDegrees / 360 / fps, fps, season })")
     expect(g14).toMatch(/pass: d\.identical && seam\.pass && made === season && water\.pass\b/)
   })
 })
