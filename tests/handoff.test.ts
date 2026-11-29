@@ -3629,6 +3629,12 @@ describe('order 373: what is joined into a film is what passed, and every record
       // the handoff holds a film to its list by that record
       const approved = JSON.parse(fs.readFileSync(list, 'utf8')).chunks
       expect(Work.filmOfApproved('film-a', rec, approved, canon.pack)).toBe('')
+      // the check before the encode, as the render handoff runs it: it takes the list too, and names no other holder
+      const col = node('--collect', path.join(t, 'collect'), '--no-branches', '--only', list)
+      expect(col.code, col.text).toBe(0)
+      expect(col.text).toContain('only the 3 chunks that')
+      expect(col.text).toContain('no flat frame in 3 chunks')
+      expect(col.text).not.toContain('a-373-older')
       // a list that names the older holder for the canonical record is refused before anything is joined
       const wrong = path.join(t, 'wrong.json')
       fs.writeFileSync(wrong, JSON.stringify({ engineHash: E, pack: canon.pack, chunks: [{ ...entry(older, 'opening', 160), pack: canon.pack }] }))
