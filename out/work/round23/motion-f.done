@@ -1,0 +1,9 @@
+Round 23 motion-f, frame_helper_1
+judged commit: cebdd1cb2b05ae7e271ebfafea818bb5db838fc8
+engine: edec10f0bc22222c
+calibration pixelsSha256: b787bfddbdcb884b3aec15586ae903a16d802c3c99d24e5b98b8aa78d3ed049b
+line: node tools/sheet.mjs --motion move --shot close --tier review --look no --at 5.7 --seconds 1.5
+last line: sheet: done · 4 sheets · 45 frames (11 rendered, 34 reused) · 135 s
+first film frame of the share: 3230
+last film frame of the share: 3318
+frames: 45, every second film frame from 3230 to 3318, in out/work/seq/film-preview-review
