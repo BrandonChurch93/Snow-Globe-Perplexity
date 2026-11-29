@@ -1,48 +1,51 @@
 {
-  "number": 307,
-  "time": "2026-11-29 04:37 UTC",
+  "number": 308,
+  "time": "2026-11-29 04:57 UTC",
   "phase": "6",
   "unit": "",
   "lines": [
-    "Status 307 · 2026-11-29 04:37 UTC · Phase 6",
-    "Status 307, 9:37 PM MT Nov 28. Nothing new waits on you. Still open with you, unchanged: your word on Preview 14, the opening alone with sound, out since 1:46 PM.",
-    "The opening's change is delivered and with its reviewer. Its builder reported at 9:29 PM, inside its limit: the two musts of its reviewer and four smaller points, in one commit of 6 files with 663 lines added and 83 taken out, all in the tools and their tests and none in the page. I read its report whole, 119 lines, and read both of its branch heads back from the repository: they are as it says. What it states as measured, none of it run here: each of the six rulings has a test that failed once without the change. The whole tests pass on both branches, 1,569 and 1,579, with 5 skipped and none failed. The eight guard pictures and the calibration are as before. One real final mix, from the sounds in hand, gave both final sound files at their known checksums. What it did not run: the whole tests at the two pushed heads themselves, which differ from the tested ones by 12 files of the status and the kit, a master at 4K, and a master of the whole opening. Its reviewer got the order at 9:33 PM and answers by 10:28 PM. Nothing merges before its yes with no must.",
-    "The held shake: its builder sent a line at 9:28 PM. The first part is committed and pushed: a live shake that keeps its season when the next one is not ready. The second part, the same for summer and fall, will not be built. In its words: \"with the plain branch in sinceLoose the loop of summer draws the standing fall of sand in the air in frames 74 to 80 (the base swung away)\". The order foresaw this, so it becomes open item 304: where a shake keeps its season in summer or in fall, summer's sand heap goes and fall's leaves and candles change in one frame (Still 444). It shows in two places: the page's loop when it is set to summer or fall, and a live shake in those seasons on a line so slow that the next season is not ready. Your portfolio loop is spring's. Its report with pictures is due by 10:45 PM.",
-    "Open item 305, the pale veil in the film, is measured in three seasons (Still 462). The helper reported at 9:33 PM, ahead of its limit. Spring: its numbers equal the mender's, and in its words \"A pale veil comes over the trunk and the ground left of it within 988 and 989 (up to +15 levels), and at the same time a veil goes from the air right of the trunk and above it (down to -13)\". Summer, at film frames 1707 and 1708: \"a step of about 6 to 8 levels in one small place, 5 to 6 times its neighbours, in the numbers but hard to see.\" Fall: \"nothing shows. No veil comes or goes.\" On its sheet I see wide smooth fields in spring's difference across the step and none in summer or fall. It also stepped the water's motion without drawing and found five places where the water's roll wakes, one before the film begins and four about 39 frames into each shake. What those do in the picture is unknown, so it now draws the four in the film and one small place in winter, a measure only, due by 10:20 PM. No mend is ordered: the film's look does not change without your word.",
-    "Due next: the water reviewer's report on the cloud's mend, with its word on the stray pixels, by 9:45 PM. The handoff builder's line by 10:00 PM. The roll's waking by 10:20 PM. The opening's reviewer by 10:28 PM. The pool's rings following the water by 10:30 PM. The held shake's report by 10:45 PM. The handoff's round by 11:15 PM. The rest of the water reviewer's list and the bubble's angle by 11:30 PM. Then one fresh critic reads the loop's whole branch before it may go to the main branch.",
-    "Sound credits stand at 7,420 of 10,000 and stay there: music 4,851, sound effects 2,569, summed again from the ledger's 52 lines for this status. Nothing was generated.",
+    "Status 308 · 2026-11-29 04:57 UTC · Phase 6",
+    "Status 308, 9:57 PM MT Nov 28. Nothing new waits on you. Still open with you, unchanged: your word on Preview 14, the opening alone with sound, out since 1:46 PM.",
     "Phases 0 to 5 are complete. Phase 6, the films, in four steps. One: the opening's change and spring's loop go to the main branch, each after a fresh reviewer's yes, and the page is published once more with them. Two: the render handoff, after its reader's yes with no must, takes that head and one hosted proof, and then you get one file to follow. Three: the 4K render runs on your PC when you start it. Four: you receive With Prompt, Without Prompt, Portfolio Looping Video and Portfolio Screenshot.",
+    "The opening's change: its reviewer said no, with one must, and gave it 9 of 10. In its words: \"MERGE TYPING INTO CHAIN 50: no\" and \"A failing cleanup must name the leftover and preserve the first error.\" In plain words: when a final mix fails and its tidying up fails too, the tool can lose the first error and leave a file behind unnamed. It is in the tools' handling of a failure, not in the page. I read the place it names in the code and it is as it says. Its builder got the order at 9:46 PM with that must and two smaller points, and answers with a line by 10:16 PM and a report by 10:46 PM. Then the same reviewer reads it a third time. Nothing of the opening merges before its yes with no must.",
+    "The loop's cloud: the water's reviewer said yes to the cloud's mend, for that one commit alone and with no must (Still 464). In its words: \"MERGE S4 yes\" and \"STATED 8/10 for the card as a shot. The late cloud cut is gone; the earlier haze pulses and the inherited between-step turn keep it below the showcase bar.\" What it measured itself, none of it run here: \"62 paired pictures, 51 identical, only 182-192 changed\". On the stray pixels: \"EARLIER FREEZE, POINT B: yes. No remaining MUST for point b.\" One point of its list still stands, the judged frames drawn again, due by 11:30 PM. On open item 303, the step in the storm's haze at loop frames 122 to 123, it says: \"the broad bright patch reads as a quick pulse at card size and is likely visible at speed. A frame-sequence judgment, not a viewer test.\" No mend is ordered for it: the haze is the film's own, and the film's look does not change without your word.",
+    "The loop's pool: its rings now follow the water (Stills 465 and 466). The mender reported at 9:50 PM, ahead of its limit. Before, rings went on in the pool for about 2.7 seconds while the rock above was dry, the first reader's finding. Now they die away when the trickle leaves the base and wake when the first water is back. What it states as measured, none of it run here: \"Changed pixels outside the box: 0 in every frame.\"; the whole tests pass, 1,478 with 10 skipped; six film frames and the eight guard pictures are the same as before. It says plainly what this costs, in its words: \"THE CALM POOL READS AS A FLAT PATCH, NOT AS WATER.\" and \"So to my eye the pool is without glints from about frame 84 to past frame 180, about 3.3 s of the 8, not only the 2 s where the strength is 0.\" On its pictures I see the same when the pool is enlarged three times. At own size I see no patch, only the dark table where a few teal dashes were. I ruled: no floor under the rings, since that would put rings under a dry rock again, and no new drawing for a still pool now. It is open item 306, and the fresh critic will be asked first of all which of the two reads better.",
+    "A smaller point of the same list is done too: the speed of the pool's rings is one number in one place, a reformat of the shader's line no longer stops a build, and a test catches such a change. Stated by the mender, not run here: 1,470 tests pass with 10 skipped.",
+    "Open item 305, the pale veil in the film: the helper drew the four places where the water's roll wakes, one in each shake, and the one in winter where it dies, 60 film frames at draft (Still 467). In its words on the four: \"I see no veil come, go or jump at the step.\" In winter: \"Nothing stands out.\" What stays unknown, in its words: \"whether a jump smaller than the shake's own change (22 to 77 levels over two frames in these blocks) lies under it.\" On its sheet I see the same: in the shakes every pair of frames differs all over the glass, across the step no more than beside it. The item stays as measured: spring's veil at film frames 988 and 989, a small step in summer, nothing in fall and nothing in winter. No mend is ordered.",
+    "The render handoff: its builder sent a line at 9:38 PM. All six points of its reader's list are written and not pushed yet, with 10 new tests, and a small chain of the whole handoff is running on its machine and is as wanted so far. It takes the opening's head only after the opening's yes.",
+    "Due next: the opening's builder, a line by 10:16 PM and its report by 10:46 PM. The held shake's report by 10:45 PM. The loop's mender, a line by 11:00 PM. The handoff's round by 11:15 PM. The rest of the water reviewer's list and the bubble's angle by 11:30 PM. Then one fresh critic reads the loop's whole branch before it may go to the main branch.",
+    "Sound credits stand at 7,420 of 10,000 and stay there: music 4,851, sound effects 2,569, summed again from the ledger's 52 lines for this status. Nothing was generated.",
     "Still open with you, unchanged: the two what-ifs of Preview 12 (the sand mound leaving, fall's faces going out) stay off the film until you say yes.",
-    "Not verified: every number of the opening builder's report, none of them run here, and its reviewer's word; the held shake's first part on the page, its proofs still running; every number of the veil's measure, none of them run here; what the roll's waking does in the picture; the water reviewer's word on the stray pixels; every number of the swirl's second mend; how the bubble's angle looks on the page; the handoff reader's two musts; the cloud's mend at speed; every number a builder or a reviewer states that I did not run here; the live address in a signed-in browser; the sound as heard; how any film or the loop reads at speed; a real desktop graphics card; a phone in the hand; Safari; Firefox; a real Apple chip.",
-    "phase 6: 73.80 h used of its 12.00 h box",
-    "allowance (after the review): 73.80 h used of 12.00 h allowed",
+    "Not verified: the opening reviewer's word and every number of its report, none of them run here; every number of the water reviewer's report; every number of the mender's two reports; every number of the roll's measure; how the calm pool and the cloud's mend read at speed; the held shake's first part on the page; the handoff reader's two musts and its builder's line; every number a builder or a reviewer states that I did not run here; the live address in a signed-in browser; the sound as heard; how any film or the loop reads at speed; a real desktop graphics card; a phone in the hand; Safari; Firefox; a real Apple chip.",
+    "phase 6: 74.13 h used of its 12.00 h box",
+    "allowance (after the review): 74.13 h used of 12.00 h allowed",
     "App: https://snow-globe-seasons.pplx.app",
     "Review page: https://snow-globe-seasons.pplx.app/review.html"
   ],
   "pictures": [
     {
-      "file": "out/stills/status/status-307-1.jpg",
-      "caption": "Still 462. Open item 305 in the film at draft, spring's frames 987 to 989, summer's 1706 to 1708 and fall's 2382 to 2384 at own size, each with its differences before, across and after the step at four times, its measurer's sheet",
-      "w": 966,
+      "file": "out/stills/status/status-308-1.jpg",
+      "caption": "Still 464. The cloud at 6.4 s of the loop at the review quality at own size, loop frames 182 to 194, cut off in one frame before above and thinning over several frames with the mend below, its reviewer's sheet, not on main yet",
+      "w": 1200,
+      "h": 927
+    },
+    {
+      "file": "out/stills/status/status-308-2.jpg",
+      "caption": "Still 465. The pool through the loop at three times, twelve frames from 60 to 239, the rings going on before above and following the water with the mend below, its mender's sheet, not on main yet",
+      "w": 1200,
+      "h": 1177
+    },
+    {
+      "file": "out/stills/status/status-308-3.jpg",
+      "caption": "Still 466. The calm pool at loop frames 111 and 130 at three times, teal glints before above and an even dark place with the mend below, open item 306, its mender's sheet, not on main yet",
+      "w": 1200,
+      "h": 429
+    },
+    {
+      "file": "out/stills/status/status-308-4.jpg",
+      "caption": "Still 467. Where the water's roll wakes in the four shakes and dies in winter, film frames at own size with their differences at four times, nothing stands out at the step, its measurer's sheet",
+      "w": 578,
       "h": 1200
-    },
-    {
-      "file": "out/stills/status/status-307-2.jpg",
-      "caption": "Still 463. The pool at the landing in the loop at draft at three times, frames 94 to 98 and their differences at eight times, before the water's mend above and with it below, alike, its reviewer's sheet, not on main yet",
-      "w": 1200,
-      "h": 909
-    },
-    {
-      "file": "out/stills/status/status-307-3.jpg",
-      "caption": "Still: winter landed hero, hd, draft",
-      "w": 1200,
-      "h": 675
-    },
-    {
-      "file": "out/stills/status/status-307-4.jpg",
-      "caption": "Still: winter rest hero, hd, draft",
-      "w": 1200,
-      "h": 675
     }
   ]
 }
