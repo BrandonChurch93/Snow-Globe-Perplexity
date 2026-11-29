@@ -1,0 +1,16 @@
+Round 23, helper motion-e (draft_renderer_4). Written 2026-11-29T14:07:21Z by the clock.
+judged commit: cebdd1cb2b05ae7e271ebfafea818bb5db838fc8
+engineHash: edec10f0bc22222c (READ from dist/build.json)
+calibration pixelsSha256: b787bfddbdcb884b3aec15586ae903a16d802c3c99d24e5b98b8aa78d3ed049b (READ from out/work/master/calibration.json, written 12:40:56 UTC today)
+branch: agent/p6-round23-motion-e
+
+line: node tools/sheet.mjs --motion move --shot close --tier review --look no --at 4.2 --seconds 1.5
+  runs: 2 (13:52:37 to 13:59:32 UTC, exit 3; 13:59:38 to 14:06:36 UTC, exit 0)
+  last line of run 1: sheet: incomplete · 22 of 45 frames (22 rendered, 0 reused) · 1 sheet written · sandbox.chunkBudgetMinutes ran out after 414 s · run the same command again to carry on
+  last line: sheet: done · 4 sheets · 45 frames (23 rendered, 22 reused) · 418 s
+share: film frames 3140 to 3228, 2 frames apart at 60 frames a second, 45 frames, preview, review
+  (the tool's captions: sheet 1 of 4 names frames 3140 to 3162, sheet 4 of 4 names frames 3212 to 3228)
+frames are in out/work/seq/film-preview-review: film-003140.png to film-003228.png, each with its .json
+
+not run: none. The line ran to its end as written above. The sheets of the share stay on this machine.
+files outside out/work changed against the judged commit: 0
