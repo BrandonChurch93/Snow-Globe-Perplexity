@@ -4938,7 +4938,8 @@ describe('order 396: work in the background that has stood still for a stated ti
     const flat = guide.replace(/\s+/g, ' ')
     expect(flat.split('it stood still').length - 1).toBe(1)
     expect(flat).toContain(`One stop the tool makes itself. Work in the background that stands still is ended by the tool: when a tool it started has written no line, finished no new frame and written no file of the work for ${L.STILL_MINUTES} minutes (longer on a machine whose short test measured slow frames), the work ends that tool and the browsers it recorded, and the last line says \`FAIL: "<word>" was stopped before it ended: it stood still\`, with how long nothing moved and the last line that tool wrote. It is a stop like every other: it is counted, nothing finished is lost, and the rule above holds for it.`)
-    expect(guide.split('\n')[73]).toContain('| `RUNNING:` | 3 | the work goes on in the background and nothing is wrong | run the very same line again, as often as it takes. Start nothing else in between |')
+    // (order 423, d: the row says what the tool knows when it answers, and no more)
+    expect(guide.split('\n')[73]).toContain('| `RUNNING:` | 3 | the work was alive in the background when the line answered | run the very same line again, as often as it takes. Start nothing else in between |')
     expect(guide.split('\n')[143]).toBe('- `RUNNING:` is the answer of work that goes on. Run the same line again.')
     expect(guideCommands(guide).size).toBe(27)
   })
@@ -5179,7 +5180,8 @@ describe('order 405: the stop of a render names the status line where the render
     // (order 410, MUST 10 and ruling 2 b: the two rows name the one case now; the test of order 410 holds them)
     expect(guide).toContain('| `render` | `node tools/handoff.mjs render` | a second stop in a row with no more frames done since the stop before | a row of 2.2 says stop |')
     expect(guide).toContain('| `"render" was stopped before it ended` (sleep, a restart, a closed window) | a stop: "Stop and recovery, one rule" is the whole rule for it |')
-    expect(guide.split('\n')[73]).toContain('| `RUNNING:` | 3 | the work goes on in the background and nothing is wrong | run the very same line again, as often as it takes. Start nothing else in between |')
+    // (order 423, d: the row says what the tool knows when it answers, and no more)
+    expect(guide.split('\n')[73]).toContain('| `RUNNING:` | 3 | the work was alive in the background when the line answered | run the very same line again, as often as it takes. Start nothing else in between |')
     expect(guide.split('\n')[143]).toBe('- `RUNNING:` is the answer of work that goes on. Run the same line again.')
     expect(guideCommands(guide).size).toBe(27)
   })
@@ -6930,6 +6932,62 @@ describe('order 414, b: the file says the rule of a stop once, at one place, and
         return { words, does, kind: words.startsWith('Run the same line again') ? 'same' : words.startsWith('Run the status line') ? 'status' : words.startsWith('Do not run the line again') ? 'none' : '' }
       })
   }
+  /**
+   * Order 423, d. What a text outside the rule's place may not say, read sentence by sentence. A unit is a row of a
+   * table, an item of a list or a paragraph; a row is read as one sentence. The answer names each sentence that
+   *   says as a fact that the work goes on;
+   *   names a stop or a cut off in a unit that does not name the rule;
+   *   tells what to run for it: the sentence that names the stop or the cut off and every one after it, up to the
+   *   one that names the rule, and any sentence of such a unit that speaks of the same line run again.
+   */
+  const notTheRule = (text: string) => {
+    const RULE = '"Stop and recovery, one rule"'
+    const GOES_ON = /\bwork (still |then )?(goes|carries|keeps|runs|lives) on\b|\bgoes on in the background\b|\bgoes on by itself\b|\bkeeps (on )?(working|drawing|running)\b/i
+    const STOP = /\bcut off\b|was stopped before it ended|\bafter a stop\b|\bstopped work\b/i
+    const RUN = /\brun\b|\bfollows? it\b|\bcarr(y|ies) on\b/i
+    const SAME = /\bsame line (run )?(again|once more)\b|\brun the (very )?same line\b/i
+    const found: string[] = []
+    const units: string[] = []
+    let now: string[] = []
+    let fenced = false
+    const close = () => {
+      if (now.length) units.push(now.join(' ').replace(/\s+/g, ' ').trim())
+      now = []
+    }
+    for (const line of text.split('\n')) {
+      if (line.startsWith('```')) {
+        close()
+        fenced = !fenced
+        continue
+      }
+      if (fenced) continue
+      if (!line.trim()) close()
+      else if (line.startsWith('|')) {
+        close()
+        units.push(line.trim())
+      } else {
+        if (/^(- |\d+\. |#)/.test(line)) close()
+        now.push(line)
+      }
+    }
+    close()
+    for (const unit of units) {
+      const sentences = unit.startsWith('|') ? [unit] : unit.split(/(?<=[.?])\s+(?=[A-Z"`(])/)
+      const named = sentences.some((x) => STOP.test(x))
+      let open = false
+      for (const sentence of sentences) {
+        if (GOES_ON.test(sentence)) found.push(`says that the work goes on: ${sentence}`)
+        if (STOP.test(sentence)) {
+          open = true
+          if (!unit.includes(RULE)) found.push(`names a cut off or a stop and not the rule: ${sentence}`)
+        }
+        const bare = sentence.split(RULE).join('')
+        if ((open && RUN.test(bare)) || (named && SAME.test(bare))) found.push(`tells what to run after a cut off or a stop: ${sentence}`)
+        if (sentence.includes(RULE)) open = false
+      }
+    }
+    return found
+  }
   /** The lines the file says the status can name after such a stop. */
   const statusCanName = () => {
     const does = rule().find((r) => r.kind === 'status')?.does ?? ''
@@ -6957,7 +7015,7 @@ describe('order 414, b: the file says the rule of a stop once, at one place, and
     return { stop, kind, status, next, stops: readJson(path.join(H, 'job.json')).stops }
   }
 
-  it('414 b 1, the file: the rule of a stop is said once, the words "once more after each stop" are gone, no sentence says that the status names none wherever the render line would be refused, the part for an agent started in the middle names the render line where the test is current, and every other row of a stop points to the one place', () => {
+  it('414 b 1, the file: the rule of a stop is said once, the words "once more after each stop" are gone, no sentence says that the status names none wherever the render line would be refused, the part for an agent started in the middle names the render line where the test is current, every other row of a stop points to the one place, and outside that place no sentence says as a fact that the work goes on or tells what to run after a stop or a cut off', () => {
     // once, at one place
     expect(flat.split('After a stop, read the last sentence of the stop and run the line it names, and no other.').length - 1).toBe(1)
     expect(part.replace(/\s+/g, ' ')).toContain('The rule is said here and at no other place of this file. After a stop, read the last sentence of the stop and run the line it names, and no other.')
@@ -6979,6 +7037,28 @@ describe('order 414, b: the file says the rule of a stop once, at one place, and
     // a word that works inside its line never says that it was stopped: the file has no row for such a sentence
     for (const w of ['doctor', 'approve', 'deliver', 'clean']) expect(guide, w).not.toContain(`"${w}" was stopped before it ended`)
     expect(guide.split('"Stop and recovery, one rule" says what holds for a line that was cut off, and its table has the row of this word').length - 1).toBe(2)
+    // order 423, d: the whole file outside the rule's place, sentence by sentence. None says as a fact that the
+    // work goes on; and one that names a stop or a cut off stands in a row or a paragraph that names the rule, and
+    // tells no line to run
+    expect(notTheRule(outside)).toEqual([])
+    // the same reading finds the fault in the lines as they stood, each by its own sentence
+    const stood = [
+      '- Long work (setup, test, render, check, upload) runs in a process of its own. If a line is cut off by a time\n  limit, or the terminal is closed, the work goes on. The same line run again follows it. Nothing is started\n  twice and nothing finished is done again.',
+      '| `RUNNING:` | 3 | the work goes on in the background and nothing is wrong | run the very same line again, as often as it takes. Start nothing else in between |',
+      'The render was stopped before it ended. Run the same line again, it carries on.',
+      'If your command was cut off, run the status line. "Stop and recovery, one rule" holds.',
+      'Your command was cut off: "Stop and recovery, one rule" holds. Run the same line again.',
+      '7. If your turn ends against your will, nothing is lost: the work goes\n   on, and a new agent comes back to it.',
+    ]
+    const GOES = 'says that the work goes on'
+    const NO_RULE = 'names a cut off or a stop and not the rule'
+    const TELLS = 'tells what to run after a cut off or a stop'
+    expect(notTheRule(stood.join('\n\n')).map((f) => f.split(': ')[0])).toEqual([GOES, NO_RULE, TELLS, GOES, NO_RULE, TELLS, TELLS, TELLS, GOES])
+    expect(notTheRule(stood[0])[2]).toBe(`${TELLS}: The same line run again follows it.`)
+    // the lines on long work say what the tool does and point to the rule; the sentence on what is not started
+    // twice and not done again stays
+    expect(flat).toContain('- Long work (setup, test, render, check, upload) is started in a process of its own, so that a command that is cut off need not end it. What holds after a cut off is said in "Stop and recovery, one rule". Nothing is started twice and nothing finished is done again, but for the chunks 2.2 names: those of another build, and those of the opening where the opening pack of this clone is not the one they were made from.')
+    expect(flat).not.toContain('the work goes on. The same line run again follows it')
     expect(guideCommands(guide).size).toBe(27)
   })
 

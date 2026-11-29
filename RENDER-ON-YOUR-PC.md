@@ -53,8 +53,8 @@ of 2.1, which may bring a newer one. Carry on in the newer copy at the step you 
 6. Do step 1, then stop. Do step 2 only when Brandon says so in his own words, after step 1 has passed. You never
    decide that for him and you never write his words for him.
 7. While a line answers `RUNNING:`, do not end your turn and do not start another line beside it. Run the same line
-   again until it answers `PASS:` or `FAIL:`. If your turn ends against your will, nothing is lost: the work goes
-   on, and the part "If you are started in the middle" brings a new agent back to it.
+   again until it answers `PASS:` or `FAIL:`. If your turn ends against your will, that need not end the work,
+   which has a process of its own: the part "If you are started in the middle" brings a new agent back to it.
 8. Change no setting of Windows, of the graphics driver or of Chrome, and no registry value. Where a report names a
    setting, it is for Brandon to change.
 9. Never mix the work of two computers. Copy nothing from another machine into the clone's folder `out`. The tool
@@ -71,7 +71,7 @@ of 2.1, which may bring a newer one. Carry on in the newer copy at the step you 
 | last line starts with | exit code | what it means | what to do |
 | --- | --- | --- | --- |
 | `PASS:` | 0 | the step is done and good | go to the next line of this file |
-| `RUNNING:` | 3 | the work goes on in the background and nothing is wrong | run the very same line again, as often as it takes. Start nothing else in between |
+| `RUNNING:` | 3 | the work was alive in the background when the line answered | run the very same line again, as often as it takes. Start nothing else in between |
 | `FAIL:` | 1 | the step did not pass | rule 5: the row that fits, or stop and give Brandon the report |
 
 - Just above its last line each line prints where its files are, each by its whole path: always `THE REPORT`, and
@@ -80,8 +80,8 @@ of 2.1, which may bring a newer one. Carry on in the newer copy at the step you 
   assume.
 - The report is also printed, between `===== REPORT: ... =====` and `===== END OF REPORT =====`. The tool writes
   its reports itself, as plain UTF-8 text. Do not send a command's output into a file of your own.
-- Long work (setup, test, render, check, upload) runs in a process of its own. If a line is cut off by a time
-  limit, or the terminal is closed, the work goes on. The same line run again follows it. Nothing is started
+- Long work (setup, test, render, check, upload) is started in a process of its own, so that a command that is
+  cut off need not end it. What holds after a cut off is said in "Stop and recovery, one rule". Nothing is started
   twice and nothing finished is done again, but for the chunks 2.2 names: those of another build, and those of
   the opening where the opening pack of this clone is not the one they were made from.
 - Every `node tools/handoff.mjs` line is run inside the clone's folder `Snow-Globe-Perplexity`. If node answers
@@ -284,7 +284,7 @@ Bad, each with the one thing to do:
 | what you see | do this |
 | --- | --- |
 | the clone line says `fatal: destination path 'Snow-Globe-Perplexity' already exists and is not an empty directory` | the folder is here from an earlier start. Run the `cd` line and the status line. The status line says whether it is whole |
-| the status line, run inside the folder, answers `Cannot find module` | the folder holds no tool: a clone that was cut off, or a folder of another kind. Stop and report. Delete nothing and do not clone again |
+| the status line, run inside the folder, answers `Cannot find module` | the folder holds no tool: a clone that did not end, or a folder of another kind. Stop and report. Delete nothing and do not clone again |
 | the clone line says `fatal: Authentication failed`, `fatal: repository ... not found` or `fatal: could not read Username` | the sign in, below |
 | the clone line ends with any other `fatal:` line or any other exit code than 0 | stop and report its last lines. Delete nothing |
 | the `cd` line fails | there is no folder, so the clone did not happen. Stop and report |
