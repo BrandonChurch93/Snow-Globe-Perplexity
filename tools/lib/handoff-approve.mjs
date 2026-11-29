@@ -229,11 +229,41 @@ export function deliveryStands(delivered, checked, pack = /** @type {any} */ (un
 }
 
 /**
+ * Order 373, MUST 2, and order 392, SHOULD 5: the sentence the check, the delivery, the clean and the upload end
+ * with where the finished work is not of the opening pack the stamp names now. It says what was measured and no
+ * more: these words delete nothing. It names the status line and promises of it only what the status says. Why the
+ * work is not of this pack is said before it, by the word that measured it.
+ */
+export const OTHER_PACK = 'Nothing of the render was deleted. Run the status line (node tools/handoff.mjs status): it reads the records and the opening pack of this clone, and says where the work stands and which line comes next, if any.'
+
+/**
+ * Order 392, SHOULD 4: what the records of the check and the delivery say of the opening pack the finished work was
+ * made with, where that is another one than the stamp names now, or where the check did not pass for the pack of
+ * film A. Empty where the records do not say so: then the pack is not the reason, and the word says what it said.
+ * A check that did not pass while the stamp named another pack than it names now says nothing of the pack here now.
+ * @param {{ checked?: any, delivered?: any, pack?: any }} o the records of the check and the deliver word, and the pack the stamp names now
+ */
+export function otherPackOfWork({ checked = null, delivered = null, pack = /** @type {any} */ (undefined) }) {
+  if (pack === undefined || pack === null) return ''
+  const two = (p, none) => `${p ? `another opening pack (${packShort(p)})` : none}, and the stamp of this clone names ${packShort(pack)}`
+  if (delivered?.pass === true && !samePack(delivered.pack, pack)) return `the last delivery was of films made with ${two(delivered.pack, 'an opening pack its record does not name')}`
+  if (checked?.pass === true && !samePack(checked.pack, pack)) return `the check passed with ${two(checked.pack, 'no opening pack named in its record')}`
+  if (checked && checked.pass !== true && typeof checked.otherPack === 'string' && checked.otherPack && samePack(checked.pack, pack)) return `the check did not pass, because ${checked.otherPack}`
+  return ''
+}
+
+/**
  * Why the upload may not send on the approval that is here. It refuses first while the delivery has not passed.
+ * Order 392, SHOULD 4: where the delivery does not stand because the finished work is of another opening pack than
+ * the stamp names now, it says so and names the status line, and not the delivery line, which would be refused.
  * @param {{ approval: any, delivered: any, repo: { slug: string } | null, checked?: any, pack?: any }} o
  */
 export function uploadApprovalProblems({ approval, delivered, repo, checked, pack = /** @type {any} */ (undefined) }) {
   const line = approveLine('upload')
+  if (!deliveryStands(delivered, checked, pack)) {
+    const other = otherPackOfWork({ checked, delivered, pack })
+    if (other) return [`nothing is sent and no yes for the upload is taken: ${delivered?.pass ? '' : 'the four files are not delivered to the Desktop, and '}${other}. ${OTHER_PACK}`]
+  }
   if (!deliveryStands(delivered, checked, pack)) return [`the four files are not delivered to the Desktop yet${delivered?.pass ? ' as they were checked last (the delivery on record is of other files)' : ''}, so nothing is sent and no yes for the upload is taken. Run this line first: node tools/handoff.mjs deliver`]
   if (!approval || approval.what !== 'upload') return [`the upload is not approved on this machine, and nothing is sent. It starts only after Brandon said yes to the question of 2.5, and after his words were copied into this line: ${line}`]
   const out = []

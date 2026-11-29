@@ -21,13 +21,8 @@ export const STAMP_FILE = rel('render', 'STAMP.json')
 export const PLAN_FILE = rel('render', 'PLAN.json')
 export const PACK_DIR = rel('render', 'opening-pack')
 /** What the one who meets a pack that is refused does: the pack and the stamp are made by the one who released the film. */
-/**
- * Order 373, MUST 2, and order 392, SHOULD 5: the sentence the check, the delivery, the clean and the upload end
- * with where the finished work is not of the opening pack the stamp names now. It says what was measured and no
- * more: these words delete nothing. It names the status line and promises of it only what the status says. Why the
- * work is not of this pack is said before it, by the word that measured it.
- */
-export const OTHER_PACK = 'Nothing of the render was deleted. Run the status line (node tools/handoff.mjs status): it reads the records and the opening pack of this clone, and says where the work stands and which line comes next, if any.'
+/** The sentence a word ends with where the finished work is not of the opening pack the stamp names now (tools/lib/handoff-approve.mjs). */
+export const OTHER_PACK = A.OTHER_PACK
 export const PACK_NEXT = `${L.PACK_STOP}.`
 export const REFS_DIR = rel('render', 'refs')
 const WIN = process.platform === 'win32'
@@ -2155,10 +2150,14 @@ export async function deliver(ctx, reportText) {
   const checked = readOr(path.join(ctx.H, 'check.json'))
   // order 392, SHOULD 2: a delivery that ends before anything was copied is a refusal, so that the word that writes
   // the records (carryOut of tools/handoff.mjs) leaves deliver.json of a delivery that passed as it was
+  // order 392, SHOULD 4: where the check did not pass because film A is not of the pack the stamp names, the check
+  // line would say the same again: the delivery says why, and names the status line
+  const packHere = readStamp()?.opening?.files ?? null
+  const otherWork = !checked?.pass ? A.otherPackOfWork({ checked, pack: packHere }) : ''
+  if (otherWork) return { pass: false, refused: true, pack: packHere, why: `nothing is delivered: ${otherWork}. ${OTHER_PACK}` }
   if (!checked?.pass) return { pass: false, refused: true, why: 'the check has not passed here, so nothing is delivered. Run: node tools/handoff.mjs check' }
   if (checked.small !== mode.small) return { pass: false, refused: true, why: 'the check that passed was of another kind of run than this one. Run: node tools/handoff.mjs check' }
   // order 373, MUST 2: what the check passed with another opening pack than this clone holds now is not delivered
-  const packHere = readStamp()?.opening?.files ?? null
   if (!P.samePack(checked.pack, packHere)) return { pass: false, refused: true, pack: packHere, why: `nothing is delivered: the check passed with ${checked.pack ? `another opening pack (${P.packShort(checked.pack)})` : 'no opening pack named in its record'}, and the stamp of this clone names ${P.packShort(packHere)}. ${OTHER_PACK}` }
   const machine = X.readMachine()
   const folder = path.join(machine.desktop, L.deliveryFolder(mode.small))
@@ -2228,10 +2227,15 @@ export async function deliver(ctx, reportText) {
 /** @param {((ctx: any, mode: any) => {file: string, entries: number, bytes: number}) | null} recordsZip */
 export function clean(ctx, recordsZip = null) {
   const delivered = readOr(path.join(ctx.H, 'deliver.json'))
-  if (!delivered?.pass) return { pass: false, why: 'nothing is deleted before the delivery has passed. Run: node tools/handoff.mjs deliver' }
-  // order 373, MUST 2: a delivery of films made with another opening pack than this clone holds now does not count
   const packHere = readStamp()?.opening?.files ?? null
-  if (!P.samePack(delivered.pack, packHere)) return { pass: false, why: `the last delivery was of films made with ${delivered.pack ? `another opening pack (${P.packShort(delivered.pack)})` : 'an opening pack its record does not name'}, and the stamp of this clone names ${P.packShort(packHere)}, so the work files stay. ${OTHER_PACK}` }
+  // order 392, SHOULD 4: where no delivery passed because the finished work is of another opening pack than the stamp
+  // names now, the delivery line would be refused: the clean says why, and names the status line. These two are
+  // refusals: nothing was deleted, and the records of a clean that passed stay as they were
+  const otherWork = !delivered?.pass ? A.otherPackOfWork({ checked: readOr(path.join(ctx.H, 'check.json')), pack: packHere }) : ''
+  if (otherWork) return { pass: false, refused: true, why: `nothing is deleted, and the work files stay: no delivery has passed, and ${otherWork}. ${OTHER_PACK}` }
+  if (!delivered?.pass) return { pass: false, refused: true, why: 'nothing is deleted before the delivery has passed. Run: node tools/handoff.mjs deliver' }
+  // order 373, MUST 2: a delivery of films made with another opening pack than this clone holds now does not count
+  if (!P.samePack(delivered.pack, packHere)) return { pass: false, refused: true, why: `the last delivery was of films made with ${delivered.pack ? `another opening pack (${P.packShort(delivered.pack)})` : 'an opening pack its record does not name'}, and the stamp of this clone names ${P.packShort(packHere)}, so the work files stay. ${OTHER_PACK}` }
   const files = Array.isArray(delivered.files) ? delivered.files : []
   const bad = L.KINDS.find((kind) => files.filter((f) => f?.kind === kind).length !== 1)
   if (bad || files.length !== L.KINDS.length) return { pass: false, why: 'the last delivery does not name all the checked files, so the work files stay. Run the delivery again' }

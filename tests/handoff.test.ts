@@ -3873,7 +3873,8 @@ describe('order 373: what is joined into a film is what passed, and every record
       expect(A.deliveryStands(delivered, checked, HERE)).toBe(false)
       expect(A.deliveryStands({ ...delivered, pack: HERE }, checked, HERE)).toBe(false)
       expect(A.deliveryStands({ ...delivered, pack: HERE }, { ...checked, pack: HERE }, HERE)).toBe(true)
-      expect(A.uploadApprovalProblems({ approval: null, delivered, repo: null, checked, pack: HERE })[0]).toContain('the four files are not delivered to the Desktop yet')
+      // (since order 392, SHOULD 4, the upload says the pack and names the status line, and not the delivery line)
+      expect(A.uploadApprovalProblems({ approval: null, delivered, repo: null, checked, pack: HERE })[0]).toBe(`nothing is sent and no yes for the upload is taken: the last delivery was of films made with ${said}. ${Work.OTHER_PACK}`)
       // the sentence names the status line and says that nothing is lost
       expect(Work.OTHER_PACK).toContain('node tools/handoff.mjs status')
       // (since order 392 it says only what was measured: no pull, and no promise of what the status then names)
@@ -4179,7 +4180,7 @@ describe('order 373: what is joined into a film is what passed, and every record
     expect(fs.readFileSync(rel('tools', 'lib', 'handoff-pack.mjs'), 'utf8')).toContain('there is no opening pack in ${where} (its two files are ')
     // the new line that can meet Brandon's agent after a pull is named once, where the file lists what the status says
     once('names `the opening pack` of a word and says that `the stamp of this clone names` another one. A pull brought a new opening pack after the film here was tested or rendered. That is no failure.')
-    once('The check, the delivery and the clean say `another opening pack` in a `FAIL:` for the same reason, and their sentence names the status line: run it and follow it.')
+    once('The check, the delivery, the clean and the upload say `another opening pack` in a `FAIL:` for the same reason, and their sentence names the status line: run it and follow it.')
     // and they are the tool's words
     const lib = fs.readFileSync(rel('tools', 'lib', 'handoff.mjs'), 'utf8')
     expect(lib).toContain('the opening pack ${packShort(last(w)?.pack ?? null)}, and the stamp of this clone names ${packShort(pack)}')
@@ -4391,5 +4392,94 @@ describe('order 392: a line that is refused leaves every record, report and file
     expect(check).toContain('out.otherPack = made.said')
     expect(check).toContain("${made.said ? `. ${made.said[0].toUpperCase()}${made.said.slice(1)}. ${OTHER_PACK}` : ''}")
     expect(work).not.toMatch(/A pull brought/)
+  })
+
+  // SHOULD 4. The reader's road: the film was made with one pack, the stamp names another, the check ran and did not
+  // pass. Then the deliver line, the clean line and the upload line, each through the word the command line runs
+  // (carryOut of tools/handoff.mjs). The upload line refuses at its gate, before anything is read or sent
+  it('SHOULD 4: where deliver, clean and the upload refuse because the finished work is of another opening pack, each says so and names the status line', async () => {
+    const t = tmp()
+    const desktop = path.join(t, 'Desktop')
+    const spy = vi.spyOn(Machine, 'readMachine').mockReturnValue({ desktop } as ReturnType<typeof Machine.readMachine>)
+    try {
+      const Tool = await import('../tools/handoff.mjs')
+      const H = path.join(t, 'handoff')
+      const STATUS = 'node tools/handoff.mjs status'
+      const line = async (cmd: string, args: string[] = []) => Tool.carryOut(cmd, { ...ctxOf(cmd, H), args })
+      const chunk = (pack?: unknown) => ({ what: 'opening', first: 0, last: 5, sha256: SHA('c'), ...(pack ? { pack } : {}) })
+      const film = write(path.join(t, 'film.mp4'), 'the film')
+      const files = Object.fromEntries(L.KINDS.map((kind: string) => [kind, { file: film, bytes: 8, sha256: L.sha256File(film) }]))
+      const twoPacks = `another opening pack (${Pack.packShort(OTHER)}), and the stamp of this clone names ${Pack.packShort(HERE)}`
+      // 1. the check did not pass, and what it measured of the pack of film A is in its record (SHOULD 5, b)
+      const said = Work.packOfFilmA({ pack: OTHER, chunks: [chunk(OTHER)] }, HERE, HERE).said
+      expect(said).toContain('another opening pack')
+      write(path.join(H, 'check.json'), JSON.stringify({ pass: false, small: true, pack: HERE, otherPack: said, why: '1 of the checks fail' }))
+      const d = await line('deliver')
+      expect(d.state).toBe('FAIL')
+      expect(d.why).toBe(`nothing is delivered: the check did not pass, because ${said}. ${Work.OTHER_PACK}`)
+      expect(d.why).not.toContain('Run: node tools/handoff.mjs check')
+      const c = await line('clean')
+      expect(c.state).toBe('FAIL')
+      expect(c.why).toBe(`nothing is deleted, and the work files stay: no delivery has passed, and the check did not pass, because ${said}. ${Work.OTHER_PACK}`)
+      expect(c.why).not.toContain('Run: node tools/handoff.mjs deliver')
+      const u = await line('upload')
+      expect(u.state).toBe('FAIL')
+      expect(u.why).toBe(`nothing is sent and no yes for the upload is taken: the four files are not delivered to the Desktop, and the check did not pass, because ${said}. ${Work.OTHER_PACK}`)
+      expect(u.why).not.toContain('Run this line first: node tools/handoff.mjs deliver')
+      // the yes for the upload is refused in the same words, and no yes is recorded
+      const y = await line('approve', ['upload', 'yes'])
+      expect(y.state).toBe('FAIL')
+      expect(y.why).toBe(u.why)
+      expect(fs.existsSync(path.join(H, A.APPROVAL_FILES.upload))).toBe(false)
+      for (const r of [d, c, u, y]) {
+        expect(r.why).toContain('another opening pack')
+        expect(r.why).toContain(STATUS)
+        expect(r.why).not.toMatch(/pull/i)
+      }
+      // each is a refusal: its report and its record are files of their own, and nothing reached the Desktop
+      expect(fs.readdirSync(H).sort()).toEqual(['check.json', 'refused.json', 'report-approve-refused.txt', 'report-clean-refused.txt', 'report-deliver-refused.txt', 'report-upload-refused.txt'])
+      expect(fs.existsSync(desktop)).toBe(false)
+      // 2. a film whose record names no pack: that is said, with the status line, and no other pack is named
+      const none = Work.packOfFilmA({ chunks: [chunk()] }, HERE, HERE).said
+      write(path.join(H, 'check.json'), JSON.stringify({ pass: false, small: true, pack: HERE, otherPack: none, why: '1 of the checks fail' }))
+      for (const cmd of ['deliver', 'clean', 'upload']) {
+        const r = await line(cmd)
+        expect(r.why, cmd).toContain(`the check did not pass, because ${none}. ${Work.OTHER_PACK}`)
+        expect(r.why, cmd).not.toContain('another opening pack')
+      }
+      // 3. a check that passed with the earlier pack and no delivery: the clean and the upload say whose check that is
+      write(path.join(H, 'check.json'), JSON.stringify({ pass: true, small: true, files, pack: OTHER }))
+      expect((await line('deliver')).why).toBe(`nothing is delivered: the check passed with ${twoPacks}. ${Work.OTHER_PACK}`)
+      expect((await line('clean')).why).toBe(`nothing is deleted, and the work files stay: no delivery has passed, and the check passed with ${twoPacks}. ${Work.OTHER_PACK}`)
+      expect((await line('upload')).why).toBe(`nothing is sent and no yes for the upload is taken: the four files are not delivered to the Desktop, and the check passed with ${twoPacks}. ${Work.OTHER_PACK}`)
+      // 4. the reader's road after SHOULD 2: the delivery that passed with the earlier pack is still on record
+      const delivered = { pass: true, small: true, pack: OTHER, files: L.KINDS.map((kind: string) => ({ kind, file: film, bytes: 8, sha256: L.sha256File(film) })) }
+      write(path.join(H, 'deliver.json'), JSON.stringify(delivered))
+      write(path.join(H, 'check.json'), JSON.stringify({ pass: false, small: true, pack: HERE, otherPack: said, why: '1 of the checks fail' }))
+      const kept = L.sha256File(path.join(H, 'deliver.json'))
+      expect((await line('clean')).why).toBe(`the last delivery was of films made with ${twoPacks}, so the work files stay. ${Work.OTHER_PACK}`)
+      expect((await line('upload')).why).toBe(`nothing is sent and no yes for the upload is taken: the last delivery was of films made with ${twoPacks}. ${Work.OTHER_PACK}`)
+      expect(L.sha256File(path.join(H, 'deliver.json'))).toBe(kept)
+      expect(fs.readFileSync(film, 'utf8')).toBe('the film')
+      // 5. where the pack is not the reason, the words are the ones they were, and they name the line that is to run
+      fs.rmSync(path.join(H, 'deliver.json'))
+      write(path.join(H, 'check.json'), JSON.stringify({ pass: false, small: true, pack: HERE, why: '2 of the checks fail' }))
+      expect((await line('deliver')).why).toBe('the check has not passed here, so nothing is delivered. Run: node tools/handoff.mjs check')
+      expect((await line('clean')).why).toBe('nothing is deleted before the delivery has passed. Run: node tools/handoff.mjs deliver')
+      expect((await line('upload')).why).toContain('the four files are not delivered to the Desktop yet, so nothing is sent and no yes for the upload is taken. Run this line first: node tools/handoff.mjs deliver')
+      // a check that did not pass for the pack while the stamp named another pack than it names now says nothing of now
+      write(path.join(H, 'check.json'), JSON.stringify({ pass: false, small: true, pack: OTHER, otherPack: said, why: '1 of the checks fail' }))
+      expect((await line('deliver')).why).toBe('the check has not passed here, so nothing is delivered. Run: node tools/handoff.mjs check')
+      // the function the three ask, by itself
+      expect(A.otherPackOfWork({ checked: { pass: false, pack: HERE, otherPack: said }, delivered: null, pack: HERE })).toBe(`the check did not pass, because ${said}`)
+      expect(A.otherPackOfWork({ checked: { pass: true, pack: HERE }, delivered: { pass: true, pack: HERE }, pack: HERE })).toBe('')
+      expect(A.otherPackOfWork({ checked: { pass: false, pack: HERE, otherPack: said }, delivered: null, pack: null })).toBe('')
+      // the file says the same of the four words
+      const guide = fs.readFileSync(rel('RENDER-ON-YOUR-PC.md'), 'utf8').replace(/\s+/g, ' ')
+      expect(guide).toContain('The check, the delivery, the clean and the upload say `another opening pack` in a `FAIL:` for the same reason, and their sentence names the status line: run it and follow it.')
+    } finally {
+      spy.mockRestore()
+      fs.rmSync(t, { recursive: true, force: true })
+    }
   })
 })
