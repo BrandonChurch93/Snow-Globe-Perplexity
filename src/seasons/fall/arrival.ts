@@ -9,9 +9,11 @@ import { setSkitter } from './slab'
 // them) and the faces on the base take light one after another (base.ts lights them). Both are read from the time since
 // the landing and nothing else. While the globe is in the air on its way into fall the candles are out and the leaves
 // lie where they lay before the thump; a fall that is leaving, or at rest, has every face lit and every leaf at rest.
+// So has a fall whose shake keeps its season (`KitMoment.kept`): no landing of that shake is an arrival.
 const REST = 1e3
 
 export function seconds(moment: KitMoment): number {
+  if (moment.kept) return REST
   const swap = config.shake.swapWindow
   const inAir = moment.beat !== null && moment.beat >= swap.fromBeat && moment.arrived < 0.5
   if (inAir) return 0

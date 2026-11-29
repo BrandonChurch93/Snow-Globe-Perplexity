@@ -3,11 +3,15 @@ import { describe, expect, it } from 'vitest'
 import { LiveSession, type LiveSim } from '../src/app/session'
 import { config } from '../src/config'
 import type { Moment } from '../src/core/stage'
-import { timelineMoment } from '../src/film/moments'
-import { barSeconds, eventBeat, eventSeconds, type ShakeEvent } from '../src/film/timeline'
+import { loopSeconds } from '../src/film/loop'
+import { loopMoment, timelineMoment } from '../src/film/moments'
+import { barSeconds, eventBeat, eventSeconds, filmTimeline, stateSeconds, stillTimeline, type ShakeEvent, type Timeline } from '../src/film/timeline'
+import * as fallArrival from '../src/seasons/fall/arrival'
+import * as fallBase from '../src/seasons/fall/base'
 import type { KitMoment } from '../src/seasons/kit'
 import { HELD, landingClock } from '../src/seasons/spring/arrival'
 import * as springSlab from '../src/seasons/spring/slab'
+import { seasonsIn } from '../src/scene/steps'
 import { partChange } from '../src/shake/change'
 
 // Order 368. On the page a shake changes the season. A shake that waits for a season that does not come gives up
@@ -126,14 +130,24 @@ const unmarked = (m: Moment): Moment => {
   return rest
 }
 
-/** What the stage hands the kit of the one season in a frame (src/scene/stage.ts, `drawSample`), as tests/card-petals.test.ts reads it. */
-function kitMoment(m: Moment): KitMoment {
+/**
+ * What the stage hands the kit of `season` in a frame of `m` (src/scene/stage.ts, `drawSample`), null where the frame does not
+ * show that season. A frame of one season hands its kit how far it has arrived; in the middle of a change the season that
+ * leaves has all of it and no landing, and the one that comes has none of it yet.
+ */
+function kitMomentOf(m: Moment, season: string = m.season): KitMoment | null {
+  const [first, second] = seasonsIn(m)
+  if (season !== first && season !== second) return null
+  const single = second === undefined
   const settled = Math.min(1, Math.max(0, m.sinceLanding / config.shake.settleCheckSeconds))
   const swapping = m.beat !== null && m.beat >= swap.fromBeat
-  const arrived = !swapping ? settled : settled * (1 - partChange('shed', (m.beat! - swap.fromBeat) / (swap.toBeat - swap.fromBeat)))
-  const frame = { from: m.from, to: m.to, change: m.change, sample: null } as unknown as KitMoment['frame']
-  return { time: m.time, period: m.period ?? config.scene.ambientPeriodSeconds, sinceLanding: m.sinceLanding, arrived, beat: m.beat, seed: m.seed, frame, kept: m.kept === true }
+  const arrived = !swapping ? settled : single ? settled * (1 - partChange('shed', (m.beat! - swap.fromBeat) / (swap.toBeat - swap.fromBeat))) : 0
+  const here = single ? arrived : season === first ? 1 : 0
+  const frame = { from: m.from, to: m.to, change: single ? 0 : m.change, sample: null } as unknown as KitMoment['frame']
+  return { time: m.time, period: m.period ?? config.scene.ambientPeriodSeconds, sinceLanding: single || season === second ? m.sinceLanding : Infinity, arrived: here, beat: m.beat, seed: m.seed, frame, kept: m.kept === true }
 }
+
+const kitMoment = (m: Moment): KitMoment => kitMomentOf(m)!
 
 describe('a live shake that gives up waiting keeps its season, and says so (order 368, S6)', () => {
   it('gives up, and from that step its moments say that the shake keeps its season: through the window, at the landing and after it', () => {
@@ -398,5 +412,148 @@ describe("spring's table in a live shake that gave up (order 368, S6)", () => {
     expect(springSlab.petalContact(kitMoment(hop.moment))).toBe(1)
     expect(fill(kitMoment(hop.moment))).toBe(0)
     expect(fill(kitMoment(v.run(8).at(-1)!.moment))).toBe(1)
+  })
+})
+
+// Fall reads the mark (order 382, S7f). Where a moment says the shake keeps its season, the seconds that fall's leaves and
+// candles answer are those of the season at rest: the leaves do not go back to where they lay before a thump and out again,
+// the candles do not go out and take light again. Where a moment does not say so, the reading is what the base commit
+// 7325855e gave, to the bit. Summer does not read the mark, and fall's glass (its fog and its crack) does not either.
+
+const LOOP_FPS = config.deliver.cardLoop.fps
+const LOOP_FRAMES = Math.round(loopSeconds * LOOP_FPS)
+
+// The reading as the base commit worked it out (src/seasons/fall/arrival.ts:14 to 19 at 7325855e), written out again here:
+// no mark is read.
+function secondsBefore(k: KitMoment): number {
+  const inAir = k.beat !== null && k.beat >= swap.fromBeat && k.arrived < 0.5
+  if (inAir) return 0
+  return k.sinceLanding < Infinity ? Math.max(0, k.sinceLanding) : 1e3
+}
+
+/** The season at rest with no landing behind it, as a season that leaves is handed to its kit: the rest reading is what it gives. */
+const atRest = (season: string): KitMoment => kitMoment({ season, from: season, to: season, change: 0, sinceLanding: Infinity, globe: { x: 0, y: 0, z: 0, tiltX: 0, tiltZ: 0 }, mix: 1, seed: 1, time: 3, beat: null, period: null, left: null })
+
+describe('fall holds its leaves and candles through a shake that keeps its season (order 382, S7f)', () => {
+  it("a marked moment reads fall's own rest whatever its beat, its arrival and its landing say: every leaf at rest, every candle lit", () => {
+    const rest = fallArrival.seconds(atRest('fall'))
+    expect(rest).toBeGreaterThanOrEqual(config.states.settledSeconds)
+    for (let i = 0; i < 8; i++) expect(fallBase.faceLevel(i, rest), `face ${i}`).toBeCloseTo(1, 9)
+    // In the air past the window with nothing arrived, at the landing, and a little after it.
+    const marked: KitMoment[] = [
+      { ...atRest('fall'), kept: true, beat: swap.toBeat, arrived: 0, sinceLanding: -0.4 },
+      { ...atRest('fall'), kept: true, beat: null, arrived: 0, sinceLanding: 0 },
+      { ...atRest('fall'), kept: true, beat: null, arrived: 0.1, sinceLanding: 0.3 },
+    ]
+    for (const k of marked) {
+      expect(secondsBefore(k), 'with no mark this moment is an arrival').toBeLessThan(1)
+      expect(fallArrival.seconds(k), `beat ${k.beat}, ${k.sinceLanding} s`).toBe(rest)
+    }
+  })
+
+  it('the loop of fall gives the rest reading on all 240 frames', () => {
+    expect(LOOP_FRAMES).toBe(240)
+    const rest = fallArrival.seconds(atRest('fall'))
+    for (let i = 0; i < LOOP_FRAMES; i++) {
+      const m = loopMoment('fall', i / LOOP_FPS, 1)
+      expect(m.kept, `frame ${i}`).toBe(true)
+      expect(fallArrival.seconds(kitMoment(m)), `frame ${i}`).toBe(rest)
+    }
+  })
+
+  it('between the frames too: at every step of the simulation through the loop', () => {
+    const rest = fallArrival.seconds(atRest('fall'))
+    for (let n = 0; n < loopSeconds * HZ; n++) expect(fallArrival.seconds(kitMoment(loopMoment('fall', n / HZ, 1))), `${n / HZ} s`).toBe(rest)
+  })
+
+  it('a live shake that gave up holds it from that step on: through the window, at the landing, after it', () => {
+    const rest = fallArrival.seconds(atRest('fall'))
+    const { v, before } = heldVisit('fall')
+    const from = v.steps.length - 1
+    v.land()
+    v.run(5)
+    const held = v.steps.slice(from)
+    expect(held.some((step) => step.beat !== null && step.beat > swap.fromBeat && step.beat < swap.toBeat)).toBe(true)
+    expect(held.some((step) => step.beat === null)).toBe(true)
+    for (const step of held) expect(fallArrival.seconds(kitMoment(step.moment)), `${step.clock} s`).toBe(rest)
+    // Before it gives up the shake is as any other: the reading is the one of the base commit.
+    for (const step of before) {
+      const k = kitMoment(step.moment)
+      expect(k.kept, `${step.clock} s`).toBe(false)
+      expect(fallArrival.seconds(k), `${step.clock} s`).toBe(secondsBefore(k))
+    }
+  })
+})
+
+describe('where no moment says so, fall reads what the base commit read (order 382, S7f)', () => {
+  interface Sample {
+    what: string
+    t: number
+    k: KitMoment
+  }
+
+  /** The moments of one shake of a timeline, a step of the simulation apart: from its start through the whole swap window to five seconds after its landing, as the stage hands them to the kit of `season`. */
+  function around(tl: Timeline, e: ShakeEvent, season: string, what: string): Sample[] {
+    const out: Sample[] = []
+    const steps = Math.round((eventSeconds(e) + 5) * HZ)
+    for (let n = 0; n <= steps; n++) {
+      const t = e.startSec + n / HZ
+      const k = kitMomentOf(timelineMoment(tl, t, 1, 1), season)
+      if (k) out.push({ what, t, k })
+    }
+    return out
+  }
+
+  function samples(season: string): Sample[] {
+    const film = filmTimeline()
+    const into = film.events.find((e) => e.to === season && e.from !== season)!
+    const outOf = film.events.find((e) => e.from === season && e.to !== season)!
+    const still = stillTimeline(season)
+    const visit = new Visit(SEASONS[(SEASONS.indexOf(season) + SEASONS.length - 1) % SEASONS.length]!)
+    visit.run(1)
+    visit.s.shake()
+    visit.land()
+    visit.run(5)
+    return [
+      ...around(film, into, season, `the film's landing into ${season}`),
+      ...around(film, outOf, season, `the film's shake out of ${season}`),
+      ...around(still, still.events[0]!, season, `the still's test shake in ${season}`),
+      ...visit.steps.flatMap((step) => {
+        const k = kitMomentOf(step.moment, season)
+        return k ? [{ what: `a visit's shake into ${season}`, t: step.clock, k }] : []
+      }),
+    ]
+  }
+
+  it('through the whole swap window and five seconds after each landing of the film, of a still and of a visit, none of them marked', () => {
+    const all = samples('fall')
+    for (const what of ["the film's landing into fall", "the still's test shake in fall", "a visit's shake into fall"]) {
+      const one = all.filter((x) => x.what === what)
+      const inWindow = one.filter((x) => x.k.beat !== null && x.k.beat >= swap.fromBeat && x.k.beat <= swap.toBeat)
+      expect(inWindow.length, what).toBeGreaterThan(20)
+      expect(Math.min(...inWindow.map((x) => x.k.beat!)), what).toBeLessThan(swap.fromBeat + 0.03)
+      expect(Math.max(...inWindow.map((x) => x.k.beat!)), what).toBeGreaterThan(swap.toBeat - 0.03)
+      const landed = one.filter((x) => x.k.beat === null && x.k.sinceLanding >= 0 && x.k.sinceLanding < Infinity)
+      expect(Math.max(...landed.map((x) => x.k.sinceLanding)), what).toBeGreaterThan(4.9)
+      expect(Math.min(...landed.map((x) => x.k.sinceLanding)), what).toBeLessThan(0.02)
+    }
+    expect(all.length).toBeGreaterThan(4000)
+    expect(all.filter((x) => x.k.kept).length).toBe(0)
+    expect(stateSeconds('landed') - barSeconds, 'the landed still is inside the five seconds').toBeLessThan(5)
+    const digest = createHash('sha256')
+    let inAir = 0
+    let skitter = 0
+    for (const x of all) {
+      const seconds = fallArrival.seconds(x.k)
+      expect(seconds, `${x.what}, ${x.t} s`).toBe(secondsBefore(x.k))
+      if (x.k.beat !== null && seconds === 0) inAir++
+      if (x.k.beat === null && seconds < 1) skitter++
+      digest.update(`${x.what} ${x.t} ${[seconds, ...[0, 1, 2, 3].map((i) => fallBase.faceLevel(i, seconds))].map(String).join(' ')}\n`)
+    }
+    // An arrival is still an arrival: the candles are out while the globe is in the air and the leaves skitter after the landing.
+    expect(inAir).toBeGreaterThan(300)
+    expect(skitter).toBeGreaterThan(300)
+    // MEASURED on the base commit 7325855e by this test.
+    expect(digest.digest('hex')).toBe('474514ef36024ca9023c6b2caffa4bff183026f6db56275d2b3df5c43f714dec')
   })
 })
