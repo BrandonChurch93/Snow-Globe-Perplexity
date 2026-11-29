@@ -3876,8 +3876,9 @@ describe('order 373: what is joined into a film is what passed, and every record
       expect(A.uploadApprovalProblems({ approval: null, delivered, repo: null, checked, pack: HERE })[0]).toContain('the four files are not delivered to the Desktop yet')
       // the sentence names the status line and says that nothing is lost
       expect(Work.OTHER_PACK).toContain('node tools/handoff.mjs status')
-      expect(Work.OTHER_PACK).toContain('nothing of the render is lost')
-      expect(Work.OTHER_PACK).toContain('keeps every finished chunk of film B and of the loop')
+      // (since order 392 it says only what was measured: no pull, and no promise of what the status then names)
+      expect(Work.OTHER_PACK).toContain('Nothing of the render was deleted')
+      expect(Work.OTHER_PACK).not.toMatch(/pull|keeps every finished chunk/i)
     } finally {
       spy?.mockRestore()
       fs.rmSync(t, { recursive: true, force: true })
@@ -3911,8 +3912,9 @@ describe('order 373: what is joined into a film is what passed, and every record
     expect(check).toContain('out.pack = named')
     expect(check).toContain("row('the opening pack of film A', ")
     expect(check).toContain("row('the films are made of the approved chunks', ")
-    expect(check).toContain('The film was made with another opening pack than the one this clone holds now')
-    expect(check).toContain("${ofPack ? '' : `. ${OTHER_PACK}`}")
+    // (since order 392 the words are those of what the record of film A says: packOfFilmA)
+    expect(check).toContain('The film was made with another opening pack than the one the stamp of this clone names')
+    expect(check).toContain("${made.said ? `. ${made.said[0].toUpperCase()}${made.said.slice(1)}. ${OTHER_PACK}` : ''}")
     expect(work).toContain("return end({ pass: true, pack: stamp.opening?.files ?? null, why: `the two films, the loop and the screenshot are made in")
     expect(work).toContain('small: mode.small, pack: packHere, sources: checked.sources ?? null, time: new Date().toISOString() }')
     // the row of the check, by the function it asks: a film A whose opening names the earlier pack
@@ -4304,5 +4306,90 @@ describe('order 392: a line that is refused leaves every record, report and file
       spy.mockRestore()
       fs.rmSync(t, { recursive: true, force: true })
     }
+  })
+
+  // SHOULD 5, a. The reader's moment iii: a render that was stopped, then another pack. The function is the one the
+  // status line runs (statusNow of tools/handoff.mjs), on records of a folder of this test
+  it('SHOULD 5, a: the status asks the build and the pack before it tells a stopped render that it carries on', async () => {
+    const at = (state: string, minute: number, pack: unknown = HERE, more = {}) => ({ state, why: 'the words of that word', time: new Date(Date.UTC(2026, 10, 29, 6, minute)).toISOString(), engineHash: E, pack, ...more })
+    const base = { packages: true, engineHere: E, engineBuilt: E, renderBegun: true, pack: HERE }
+    const job = { cmd: 'render', state: 'stopped', alive: false, stops: 1, final: false }
+    const sameWords = '"render" was stopped before it ended (sleep, a restart, a closed window). Run its line once more: it carries on and nothing finished is lost. If it stops a second time at the same place, stop and report'
+    // nothing changed: the render carries on, in the words it had
+    const same = { setup: at('PASS', 1), doctor: at('PASS', 2), test: at('PASS', 3) }
+    expect(L.statusPlan({ ...base, ended: same, job })).toEqual({ stage: 'render', next: 'node tools/handoff.mjs render', why: sameWords })
+    // another pack since the test: the test, and no word that the render carries on
+    const pulled = { ...same, test: at('PASS', 3, OTHER) }
+    const plan = L.statusPlan({ ...base, ended: pulled, job })
+    expect(plan).toMatchObject({ stage: 'test', next: 'node tools/handoff.mjs test' })
+    expect(plan.why).toBe(`"render" was stopped before it ended, and its line is not the next one: it would be refused, because the build or the opening pack is not the one of the short test any more. "test" last ended with the opening pack ${Pack.packShort(OTHER)}, and the stamp of this clone names ${Pack.packShort(HERE)}. The opening of the film comes from another pack now, so the short test is run again with it. Nothing drawn is lost`)
+    expect(plan.why).not.toContain('it carries on and nothing finished is lost')
+    // another build: the setup, with the same first words
+    const built = L.statusPlan({ ...base, engineBuilt: 'f'.repeat(16), ended: same, job })
+    expect(built).toMatchObject({ stage: 'setup', next: 'node tools/handoff.mjs setup' })
+    expect(built.why).toContain('"render" was stopped before it ended, and its line is not the next one: it would be refused')
+    // the pack on disk is not the one the stamp names: no line, and the words of the render's own refusal
+    const wrong = 'the opening pack in render/opening-pack is not the pack the stamp names: manifest.json has the sha256 aaaaaaaaaaaa and the stamp names bbbbbbbbbbbb'
+    const off = L.statusPlan({ ...base, ended: same, job, packWhy: wrong })
+    expect(off).toMatchObject({ stage: 'render', next: '' })
+    expect(off.why).toBe(`"render" was stopped before it ended, and its line would be refused now and would draw nothing: ${wrong}. ${Work.PACK_NEXT.replace(/\.$/, '')}`)
+    // a render that was begun and not stopped by a line, and a test that is to be run: the same question
+    expect(L.statusPlan({ ...base, ended: same, packWhy: wrong })).toMatchObject({ stage: 'render', next: '' })
+    expect(L.statusPlan({ ...base, ended: { setup: same.setup, doctor: same.doctor }, packWhy: wrong })).toMatchObject({ stage: 'test', next: '' })
+    // the road of the status line itself, on the records of a folder of this test
+    const t = tmp()
+    try {
+      const Tool = await import('../tools/handoff.mjs')
+      const H = path.join(t, 'handoff')
+      write(path.join(H, 'job.json'), JSON.stringify({ id: 'render-1', cmd: 'render', state: 'stopped', pid: null, stops: 1 }))
+      write(path.join(H, 'render-state.json'), JSON.stringify({ sessions: [{ started: 'once' }] }))
+      write(path.join(H, 'ended.json'), JSON.stringify(pulled))
+      const builtFor = fs.existsSync(rel('dist', 'build.json')) ? readJson(rel('dist', 'build.json')).engineHash : ''
+      const said = await Tool.statusNow(H)
+      // where this clone has no build for its engine, the build is what the status names first
+      expect(said.plan).toMatchObject(builtFor === E ? { stage: 'test', next: 'node tools/handoff.mjs test' } : { stage: 'setup', next: 'node tools/handoff.mjs setup' })
+      expect(said.plan.why).toContain('"render" was stopped before it ended, and its line is not the next one: it would be refused')
+      expect(said.text).toContain(`NEXT LINE: ${said.plan.next}`)
+      expect(said.text).not.toContain('it carries on and nothing finished is lost')
+      // the same records with the pack of this clone: the render carries on
+      write(path.join(H, 'ended.json'), JSON.stringify(same))
+      const on = await Tool.statusNow(H)
+      if (builtFor === E) expect(on.plan).toEqual({ stage: 'render', next: 'node tools/handoff.mjs render', why: sameWords })
+      // the status writes nothing but its own report
+      expect(fs.readdirSync(H).sort()).toEqual(['ended.json', 'job.json', 'render-state.json', 'report-status.txt'])
+    } finally {
+      fs.rmSync(t, { recursive: true, force: true })
+    }
+  })
+
+  // SHOULD 5, b. The reader's fixture: a film A whose opening chunk names no pack, and no pull
+  it('SHOULD 5, b: the words for a film of another pack say only what was measured, and promise of the status only what it says', () => {
+    // the sentence the check, the delivery, the clean and the upload end with: no pull, no promise of a test or a render
+    expect(Work.OTHER_PACK).toBe('Nothing of the render was deleted. Run the status line (node tools/handoff.mjs status): it reads the records and the opening pack of this clone, and says where the work stands and which line comes next, if any.')
+    expect(Work.OTHER_PACK).not.toMatch(/pull/i)
+    expect(Work.OTHER_PACK).not.toMatch(/short test|makes the opening again/)
+    const chunk = (what: string, first: number, last: number, pack?: unknown) => ({ what, first, last, sha256: SHA('c'), ...(pack ? { pack } : {}) })
+    const filmB = [chunk('film-b', 0, 9), chunk('film-b', 10, 19)]
+    // a film of the direct road, or of the tool before order 373: its record names no pack
+    const none = Work.packOfFilmA({ chunks: [chunk('opening', 0, 5), ...filmB] }, HERE, HERE)
+    expect(none.ok).toBe(false)
+    expect(none.found).toBe(`its chunk of the opening 0 to 5 is of a pack its record does not name, and this render reads ${Pack.packShort(HERE)}`)
+    expect(none.said).toBe(`the record of film A does not name the opening pack its opening was made from, so the film is not held to be of the pack the stamp of this clone names (${Pack.packShort(HERE)})`)
+    expect(`${none.found} ${none.said}`).not.toMatch(/pull|another opening pack/i)
+    // a film whose opening names another pack: that is said, with both packs
+    const other = Work.packOfFilmA({ pack: OTHER, chunks: [chunk('opening', 0, 5, OTHER), ...filmB] }, HERE, HERE)
+    expect(other.ok).toBe(false)
+    expect(other.found).toBe(`its chunk of the opening 0 to 5 is of another pack (${Pack.packShort(OTHER)}), and this render reads ${Pack.packShort(HERE)}. The film was made with another opening pack than the one the stamp of this clone names`)
+    expect(other.said).toBe(`film A was made with another opening pack (${Pack.packShort(OTHER)}) than the one the stamp of this clone names (${Pack.packShort(HERE)})`)
+    // a film of this pack, and a film with no opening
+    expect(Work.packOfFilmA({ pack: HERE, chunks: [chunk('opening', 0, 5, HERE), ...filmB] }, HERE, HERE)).toEqual({ ok: true, found: '', said: '' })
+    expect(Work.packOfFilmA({ chunks: filmB }, HERE, HERE)).toEqual({ ok: false, found: 'film A holds no chunk of the opening', said: '' })
+    // the check says these words and no other, and writes what it measured into its record
+    const work = fs.readFileSync(rel('tools', 'lib', 'handoff-work.mjs'), 'utf8')
+    const check = work.slice(work.indexOf('export async function check('), work.indexOf('export async function deliver('))
+    expect(check).toContain("const made = packOfFilmA(records['film-a'], packWant, named)")
+    expect(check).toContain('out.otherPack = made.said')
+    expect(check).toContain("${made.said ? `. ${made.said[0].toUpperCase()}${made.said.slice(1)}. ${OTHER_PACK}` : ''}")
+    expect(work).not.toMatch(/A pull brought/)
   })
 })

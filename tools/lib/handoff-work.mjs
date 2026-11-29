@@ -21,9 +21,14 @@ export const STAMP_FILE = rel('render', 'STAMP.json')
 export const PLAN_FILE = rel('render', 'PLAN.json')
 export const PACK_DIR = rel('render', 'opening-pack')
 /** What the one who meets a pack that is refused does: the pack and the stamp are made by the one who released the film. */
-/** Order 373, MUST 2: where a word is sent after a pull that brought another opening pack. One sentence, said by the check, the delivery and the clean. */
-export const OTHER_PACK = 'A pull brought another opening pack after this film was made, and nothing of the render is lost. The status line (node tools/handoff.mjs status) names what the pack of this clone needs next: the short test, then the render, which makes the opening again and keeps every finished chunk of film B and of the loop.'
-export const PACK_NEXT = 'The files of render/opening-pack and render/STAMP.json come with the commit and are not made on this machine: stop here and send these words to the one who released the film.'
+/**
+ * Order 373, MUST 2, and order 392, SHOULD 5: the sentence the check, the delivery, the clean and the upload end
+ * with where the finished work is not of the opening pack the stamp names now. It says what was measured and no
+ * more: these words delete nothing. It names the status line and promises of it only what the status says. Why the
+ * work is not of this pack is said before it, by the word that measured it.
+ */
+export const OTHER_PACK = 'Nothing of the render was deleted. Run the status line (node tools/handoff.mjs status): it reads the records and the opening pack of this clone, and says where the work stands and which line comes next, if any.'
+export const PACK_NEXT = `${L.PACK_STOP}.`
 export const REFS_DIR = rel('render', 'refs')
 const WIN = process.platform === 'win32'
 const short = (p) => path.relative(rel(), p).split(path.sep).join('/') || '.'
@@ -2108,19 +2113,40 @@ export async function check(ctx, { stamp = readStamp(), plan = readOr(PLAN_FILE)
   const smallDir = path.join(ctx.H, 'small-pack')
   const smallWhy = mode.small ? P.smallPackProblem(smallDir, { from: named, engineHash: engineHash(), width: mode.format.width, height: mode.format.height }) : ''
   const packWant = mode.small ? (smallWhy ? null : P.packIdentity(smallDir)) : named
-  const packOff = filmOfApproved('film-a', records['film-a'], (records['film-a']?.chunks ?? []), packWant)
-  const ofPack = !!packWant && packOff === '' && openingFrames > 0
-  row('the opening pack of film A', ofPack ? `every chunk of the opening was made from the pack the stamp names (${P.packShort(named)})${mode.small ? ', through the small pack made from it' : ''}` : !named ? 'the stamp names no opening pack' : smallWhy ? `the small pack of the tool's own tests is not of the pack the stamp names: ${smallWhy}` : `${packOff || 'film A holds no chunk of the opening'}. The film was made with another opening pack than the one this clone holds now`, `the pack the stamp names: ${P.packShort(named)}`, ofPack)
+  // order 392, SHOULD 5: what is said of the pack of film A is what its record says: another pack, or none named
+  const made = packOfFilmA(records['film-a'], packWant, named)
+  const ofPack = !!packWant && made.ok
+  row('the opening pack of film A', ofPack ? `every chunk of the opening was made from the pack the stamp names (${P.packShort(named)})${mode.small ? ', through the small pack made from it' : ''}` : !named ? 'the stamp names no opening pack' : smallWhy ? `the small pack of the tool's own tests is not of the pack the stamp names: ${smallWhy}` : made.found, `the pack the stamp names: ${P.packShort(named)}`, ofPack)
   // Order 373, MUST 1: the films are made of the chunks the render approved, by their sha256, and of no other holder
   const list = readOr(path.join(ctx.H, APPROVED))
   const listed = Array.isArray(list?.chunks) ? list.chunks : []
   const notListed = !listed.length ? 'the render left no list of the chunks it approved' : !P.samePack(list.pack, packWant) ? `the list of approved chunks is of another opening pack (${P.packShort(list.pack)})` : (['film-a', 'film-b', 'loop'].map((w) => { const o = filmOfApproved(w, records[w], listed, packWant); return o ? `${w}: ${o}` : '' }).find(Boolean) ?? '')
   row('the films are made of the approved chunks', notListed || `the three films name the ${listed.length} chunks of ${short(path.join(ctx.H, APPROVED))}, by sha256 and in their order`, 'the chunks the render approved, and no other', notListed === '')
   out.pack = named
+  // order 392, SHOULD 4: what the check measured of the pack of film A stands in its record, for the words after it
+  out.otherPack = made.said
   out.sources = Object.fromEntries(['film-a', 'film-b', 'loop'].map((w) => [w, { chunks: (records[w]?.chunks ?? []).length, sha256: crypto.createHash('sha256').update((records[w]?.chunks ?? []).map((c) => c.sha256).join('\n')).digest('hex') }]))
   out.pass = rows.every((r) => r.pass !== false)
-  out.why = out.pass ? `the two films, the loop and the screenshot pass every check (${rows.filter((r) => r.pass === true).length} checks). Next: node tools/handoff.mjs deliver` : `${rows.filter((r) => r.pass === false).length} of the checks fail: ${rows.filter((r) => r.pass === false).map((r) => `${r.check} is ${r.found}`).slice(0, 4).join('; ')}${ofPack ? '' : `. ${OTHER_PACK}`}`
+  out.why = out.pass ? `the two films, the loop and the screenshot pass every check (${rows.filter((r) => r.pass === true).length} checks). Next: node tools/handoff.mjs deliver` : `${rows.filter((r) => r.pass === false).length} of the checks fail: ${rows.filter((r) => r.pass === false).map((r) => `${r.check} is ${r.found}`).slice(0, 4).join('; ')}${made.said ? `. ${made.said[0].toUpperCase()}${made.said.slice(1)}. ${OTHER_PACK}` : ''}`
   return out
+}
+
+/**
+ * Order 392, SHOULD 5, b: what the record of film A says of the opening pack it was made from, held against `want`
+ * (the pack this render reads; `named` is the pack the stamp names, for the words). `found` is the row of the check,
+ * `said` the sentence for the last line, empty where the film is of this pack or holds no opening at all. Only what
+ * the record says is said: a film whose opening names another pack was made with another pack, and a film whose
+ * opening names none is said to name none.
+ */
+export function packOfFilmA(rec, want, named) {
+  const chunks = (rec?.chunks ?? []).filter((c) => c.what === 'opening')
+  if (!chunks.length) return { ok: false, found: 'film A holds no chunk of the opening', said: '' }
+  if (!want) return { ok: false, found: 'no opening pack is named to hold film A to', said: '' }
+  const off = filmOfApproved('film-a', rec, rec.chunks, want)
+  if (!off) return { ok: true, found: '', said: '' }
+  const other = [...chunks.map((c) => c.pack), rec.pack].find((p) => p && !P.samePack(p, want))
+  if (other) return { ok: false, found: `${off}. The film was made with another opening pack than the one the stamp of this clone names`, said: `film A was made with another opening pack (${P.packShort(other)}) than the one the stamp of this clone names (${P.packShort(named)})` }
+  return { ok: false, found: off, said: `the record of film A does not name the opening pack its opening was made from, so the film is not held to be of the pack the stamp of this clone names (${P.packShort(named)})` }
 }
 
 export async function deliver(ctx, reportText) {

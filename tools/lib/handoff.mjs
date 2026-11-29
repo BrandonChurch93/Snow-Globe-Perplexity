@@ -1155,6 +1155,9 @@ export function lastSaid(ended = {}, refused = {}, { packWhy = '' } = {}) {
   return out
 }
 
+/** Where a line stops that may not use the opening pack on disk: the words the short test, the render and the status end with (no dot). */
+export const PACK_STOP = 'The files of render/opening-pack and render/STAMP.json come with the commit and are not made on this machine: stop here and send these words to the one who released the film'
+
 /**
  * Where the work stands in this clone, read from the records alone, and the one line that carries on.
  * `ended` holds how each word last ended here ({ state, why, time, engineHash }), `job` the work in the background
@@ -1168,6 +1171,8 @@ export function lastSaid(ended = {}, refused = {}, { packWhy = '' } = {}) {
  * Order 392, SHOULD 3: `ended` is what `lastSaid` gives: a refusal stands in it only while it is the last thing its
  * word did here and its reason can still be true. `yes` says that Brandon's yes on record names the test that
  * passed here and its report by its sha256. `packWhy` is why the pack on disk may not be used now, or empty.
+ * Order 392, SHOULD 5: a render that was stopped is told to carry on only where the build and the pack are those of
+ * the short test still and the pack on disk may be used. Else the line the render's own refusal sends to is named.
  * @param {{ packages: boolean, engineHere: string, engineBuilt: string, ended?: Record<string, any>, job?: { cmd: string, state: string, alive: boolean, stops?: number, final?: boolean } | null, renderBegun?: boolean, pack?: Record<string, string> | null }} o
  */
 export function statusPlan({ packages, engineHere, engineBuilt, ended = {}, job = null, renderBegun = false, pack = null, yes = false, packWhy = '' }) {
@@ -1194,39 +1199,65 @@ export function statusPlan({ packages, engineHere, engineBuilt, ended = {}, job 
     return none(job.cmd, `"${job.cmd}" was stopped ${job.stops ?? 2} times in a row${job.cmd === 'render' ? ', with no more frames done in between' : ''}. Its line is not run again from here. Stop and give Brandon the report`)
   }
   const stopped = job && (job.state === 'stopped' || (job.state === 'running' && !job.alive)) ? job.cmd : ''
-  if (stopped && STAGES.concat('upload').includes(stopped) && !ok(stopped)) {
-    return run(stopped, stopped, `"${stopped}" was stopped before it ended (sleep, a restart, a closed window). Run its line once more: it carries on and nothing finished is lost. If it stops a second time at the same place, stop and report`)
-  }
-  if (!packages || engineBuilt !== engineHere) {
-    if (failed('setup')) return none('setup', `the setup ended in FAIL on this build: ${said('setup')}. Stop and give Brandon the report`)
-    return run('setup', 'setup', !packages ? 'the packages are not installed in this clone yet' : `the build in this clone ${engineBuilt ? `was made for engine ${engineBuilt}` : 'is not made'}, and the source is engine ${engineHere}`)
-  }
-  if (failed('setup')) return none('setup', `the setup ended in FAIL on this build: ${said('setup')}. Stop and give Brandon the report`)
-  for (const w of ['doctor', 'test']) {
-    if (ok(w)) continue
+  // Order 392, SHOULD 5: what the pack on disk says of a line that reads it. Where the pack may not be used, the
+  // short test and the render would be refused at once, so their line is not named: the words are the refusal's own
+  // the doctor or the short test: what its record says is to do, or null where it passed on this build and this pack
+  const beforeOf = (w) => {
+    if (ok(w)) return null
     if (died(w)) return again(w)
     // order 392, SHOULD 3: a line that was refused before anything was drawn or compared is no test that failed on
     // what a machine drew. Its own sentence is said, which names what to do, and no word of a failed test
     if (failed(w) && last(w).refused) return none(w, `the line of "${w}" was refused before anything was drawn or compared, which is no ${w === 'test' ? 'test' : 'doctor'} that failed: ${said(w)}`)
     if (failed(w)) return none(w, w === 'test' ? `the short test ended in FAIL on this build: ${said(w)}. It is not run a second time to see whether it passes, but for the one case 1.5 names, and then only on Brandon's word. Stop and give Brandon the report` : `the doctor ended in FAIL on this build: ${said(w)}. Do the one thing the table of 1.4 names for that sentence. If it names none, stop and give Brandon the report`)
+    // the short test reads the pack on disk first: where the pack may not be used, its line is not named
+    if (w === 'test' && packWhy) return none('test', `the line of the short test would be refused now, before anything is drawn or compared: ${packWhy}. ${PACK_STOP}`)
     if (last(w) && last(w).engineHash === engineHere && !thisPack(w)) return run(w, w, `"${w}" last ended with ${packWords(w)}. The opening of the film comes from another pack now, so the short test is run again with it. Nothing drawn is lost`)
     return run(w, w, last(w) ? `"${w}" last passed for another build (engine ${last(w).engineHash}), and this clone is engine ${engineHere}` : `"${w}" has not been run in this clone yet`)
   }
+  // what comes before the render: the packages and the build, the setup, the doctor and the short test. Null: all hold
+  const before = () => {
+    if (!packages || engineBuilt !== engineHere) {
+      if (failed('setup')) return none('setup', `the setup ended in FAIL on this build: ${said('setup')}. Stop and give Brandon the report`)
+      return run('setup', 'setup', !packages ? 'the packages are not installed in this clone yet' : `the build in this clone ${engineBuilt ? `was made for engine ${engineBuilt}` : 'is not made'}, and the source is engine ${engineHere}`)
+    }
+    if (failed('setup')) return none('setup', `the setup ended in FAIL on this build: ${said('setup')}. Stop and give Brandon the report`)
+    for (const w of ['doctor', 'test']) {
+      const p = beforeOf(w)
+      if (p) return p
+    }
+    return null
+  }
+  // Order 392, SHOULD 5, a: a render that was stopped is told to carry on only when its line would not be refused at
+  // once. The build and the pack are asked first, as the render line asks them: where the build or the pack is not
+  // the one of the short test any more, the line that is named is the one the render's own refusal sends to
+  if (stopped === 'render' && !ok('render')) {
+    const changed = !packages || engineBuilt !== engineHere || (!!last('test') && (last('test').engineHash !== engineHere || !thisPack('test')))
+    const first = changed ? before() : null
+    if (first) return { ...first, why: `"render" was stopped before it ended, and its line is not the next one: it would be refused, because the build or the opening pack is not the one of the short test any more. ${first.why[0].toUpperCase()}${first.why.slice(1)}` }
+    if (packWhy) return none('render', `"render" was stopped before it ended, and its line would be refused now and would draw nothing: ${packWhy}. ${PACK_STOP}`)
+  }
+  if (stopped && STAGES.concat('upload').includes(stopped) && !ok(stopped)) {
+    return run(stopped, stopped, `"${stopped}" was stopped before it ended (sleep, a restart, a closed window). Run its line once more: it carries on and nothing finished is lost. If it stops a second time at the same place, stop and report`)
+  }
+  const first = before()
+  if (first) return first
+  // the render line reads the pack on disk before it draws: where the pack may not be used, the line is not named
+  const render = (why) => (packWhy ? none('render', `the render line would be refused now and would draw nothing: ${packWhy}. ${PACK_STOP}`) : run('render', 'render', why))
   if (!ok('render')) {
     // order 392, SHOULD 3: the render is named before it was begun only when the yes on record names this very test
     // and its report. Then step 2 was reached by his word, and its line is the one that carries on
     if (!renderBegun && !last('render')) {
-      if (yes) return run('render', 'render', "the short test passed on this build, and Brandon's yes on record names this test and its report. The full render is started by its line, as 2.2 says")
+      if (yes) return render("the short test passed on this build, and Brandon's yes on record names this test and its report. The full render is started by its line, as 2.2 says")
       return none('step 1 is done', 'the short test passed on this build. Step 1 ends here: give Brandon its report and stop (1.6). The full render is never started from here: step 2 begins at 2.1, and only on his word')
     }
     // order 373, MUST 2: a refusal of the render line that is older than the short test that passed here last is over
     // (the render was refused because the build or the pack had changed since the test, and the test was run again)
-    if (failed('render') && last('render').refused && Date.parse(last('test').time) > Date.parse(last('render').time)) return run('render', 'render', "the render line was last refused before the short test that has passed here since. The full render is started by its line, and only after Brandon's yes for this test, as 2.2 says")
+    if (failed('render') && last('render').refused && Date.parse(last('test').time) > Date.parse(last('render').time)) return render("the render line was last refused before the short test that has passed here since. The full render is started by its line, and only after Brandon's yes for this test, as 2.2 says")
     if (failed('render') && last('render').refused) return none('render', `the render line was refused and drew nothing: ${said('render')}. Do the one thing the table of 2.2 names for that sentence. If it names none, stop and give Brandon the report`)
-    if (died('render')) return again('render')
+    if (died('render')) return packWhy ? render('') : again('render')
     if (failed('render')) return none('render', `the render ended in FAIL: ${said('render')}. Do the one thing the table of 2.2 names for that sentence. If it names none, stop and give Brandon the report`)
-    if (last('render')?.state === 'PASS' && last('render').engineHash === engineHere && !thisPack('render')) return run('render', 'render', `the full render that ended here read ${packWords('render')}. The short test passed with the pack of this clone. The render line draws the opening again from this pack and encodes film A again, and it keeps every finished chunk of film B and of the loop. It starts only after Brandon's yes for this test, as 2.2 says`)
-    return run('render', 'render', 'the full render was begun here and has not ended. Its line carries on from the last finished frames')
+    if (last('render')?.state === 'PASS' && last('render').engineHash === engineHere && !thisPack('render')) return render(`the full render that ended here read ${packWords('render')}. The short test passed with the pack of this clone. The render line draws the opening again from this pack and encodes film A again, and it keeps every finished chunk of film B and of the loop. It starts only after Brandon's yes for this test, as 2.2 says`)
+    return render('the full render was begun here and has not ended. Its line carries on from the last finished frames')
   }
   for (const w of ['check', 'deliver']) {
     if (ok(w) && Date.parse(last(w).time) >= Date.parse(last('render').time)) continue

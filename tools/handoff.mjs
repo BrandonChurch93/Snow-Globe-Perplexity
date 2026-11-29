@@ -551,8 +551,11 @@ async function foreground(cmd, T) {
 // Where the work stands. It reads the records and starts nothing, so it may be run at any time, beside work in the
 // background too.
 
-async function status() {
-  fs.mkdirSync(H, { recursive: true })
+/** What the status line says, read from the records in `dir`: the plan, its lines and its report, which is written there. Nothing else is written and nothing is started. */
+export async function statusNow(dir = H) {
+  const file = (name) => path.join(dir, name)
+  const jobFile = () => file('job.json')
+  fs.mkdirSync(dir, { recursive: true })
   const { engineHash } = await import('./lib/hashes.mjs')
   const engineHere = engineHash()
   const built = readOr(rel('dist', 'build.json'))
@@ -584,8 +587,13 @@ async function status() {
   const sentence = `this is the clone of the film, at ${rel()}. ${plan.stage}: ${plan.why}. Next line: ${plan.next || 'none'}`
   const text = [`${L.TITLE}: the render handoff, "status"`, `written    ${new Date().toISOString()}`, '-'.repeat(100), ...lines, '-'.repeat(100), L.verdictLine('PASS', sentence), ''].join('\n')
   fs.writeFileSync(file('report-status.txt'), text)
-  printReport('status', text)
-  end('PASS', sentence, [{ label: 'THE REPORT', path: file('report-status.txt') }])
+  return { plan, lines, sentence, text, report: file('report-status.txt') }
+}
+
+async function status() {
+  const said = await statusNow()
+  printReport('status', said.text, said.report)
+  end('PASS', said.sentence, [{ label: 'THE REPORT', path: said.report }])
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
