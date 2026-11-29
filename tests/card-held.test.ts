@@ -1,13 +1,22 @@
 import { createHash } from 'node:crypto'
-import { describe, expect, it } from 'vitest'
+import { readFile } from 'node:fs/promises'
+import sharp from 'sharp'
+import type * as THREE from 'three'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { LiveSession, type LiveSim } from '../src/app/session'
 import { config } from '../src/config'
+import { Assets, type AssetIndex } from '../src/core/assets'
+import { baseRoom } from '../src/core/materials'
+import { setMeshLevel } from '../src/core/models'
+import { levels } from '../src/core/quality'
 import type { Moment } from '../src/core/stage'
+import { prepareGroup } from '../src/core/textures'
 import { loopSeconds } from '../src/film/loop'
 import { loopMoment, timelineMoment } from '../src/film/moments'
 import { barSeconds, eventBeat, eventSeconds, filmTimeline, stateSeconds, stillTimeline, type ShakeEvent, type Timeline } from '../src/film/timeline'
 import * as fallArrival from '../src/seasons/fall/arrival'
 import * as fallBase from '../src/seasons/fall/base'
+import * as fallSlab from '../src/seasons/fall/slab'
 import type { KitMoment } from '../src/seasons/kit'
 import { HELD, landingClock } from '../src/seasons/spring/arrival'
 import * as springSlab from '../src/seasons/spring/slab'
@@ -555,5 +564,163 @@ describe('where no moment says so, fall reads what the base commit read (order 3
     expect(skitter).toBeGreaterThan(300)
     // MEASURED on the base commit 7325855e by this test.
     expect(digest.digest('hex')).toBe('474514ef36024ca9023c6b2caffa4bff183026f6db56275d2b3df5c43f714dec')
+  })
+})
+
+// What the update hands on (order 397). The tests above hold the seconds that fall reads. The update of fall's arrival
+// (src/seasons/fall/arrival.ts, `update`) hands those seconds to the leaves and to the candles, and a slip between the reading
+// and the two it is handed to leaves every test above green: so it was with the seconds right and zero handed to both on a
+// marked moment (STATED by the reader of S7F; MEASURED again by hand for this order). So here the real update is run on the
+// real parts, built from the files of the page as the page builds them, and what is held is what the shaders are given: the
+// leaves' time (`uLeafTime.x`) and the light of each face (`uFaceGlow`, the one list that the faces on the base and their
+// pools on the table are drawn with), both read off the material that draws the leaves on the table.
+
+describe("what fall's arrival hands to its leaves and its candles (order 397)", () => {
+  interface Sample {
+    what: string
+    k: KitMoment
+  }
+
+  // The seconds of fall at rest. READ src/seasons/fall/arrival.ts, `REST`; the reader of S7F read the same off the leaves.
+  const REST = 1000
+  const root = new URL('../public/assets/', import.meta.url)
+  let leafTime: THREE.Vector4
+  let glow: () => number[]
+  let front: number[]
+
+  beforeAll(async () => {
+    // Under node no picture is decoded: a texture is given the size of its picture and nothing else.
+    vi.stubGlobal('createImageBitmap', async (image: Blob) => {
+      const { width, height } = await sharp(Buffer.from(await image.arrayBuffer())).metadata()
+      return { width, height, close() {} }
+    })
+    const assets = new Assets()
+    assets.use(JSON.parse(await readFile(new URL('index.json', root), 'utf8')) as AssetIndex, 'web')
+    assets.fetchFile = async (file) => Uint8Array.from(await readFile(new URL(file, root))).buffer
+    await prepareGroup(assets, 'shared')
+    await prepareGroup(assets, 'fall')
+    await Promise.all([fallBase.prepare(), fallSlab.prepare()])
+    setMeshLevel(levels[0]!.id)
+    // The base first: it reads the faces off the model and gives each candle its own flicker. Then the table's dressing,
+    // whose leaves are drawn with the leaves' time and with the faces' light.
+    fallBase.base()
+    const drawn: THREE.ShaderMaterial[] = []
+    fallSlab.dressing().traverse((part) => {
+      const material = (part as THREE.Mesh).material as THREE.ShaderMaterial | undefined
+      if (material?.uniforms?.uLeafTime) drawn.push(material)
+    })
+    if (drawn.length !== 1) throw new Error(`${drawn.length} materials on fall's table read the leaves' time, 1 is looked for`)
+    const given = drawn[0]!.uniforms
+    leafTime = given.uLeafTime!.value as THREE.Vector4
+    glow = () => given.uFaceGlow!.value as number[]
+    front = fallBase.faces().flatMap((face, i) => (face.seen ? [i] : []))
+  })
+
+  afterAll(() => {
+    vi.unstubAllGlobals()
+  })
+
+  /** What the real update leaves in what the shaders read, for one moment. */
+  function handed(k: KitMoment): { leaves: number; faces: number[] } {
+    // First a value that no moment gives, so that what is read after it is what this update wrote.
+    leafTime.x = -1
+    glow().fill(-1)
+    fallArrival.update(k)
+    return { leaves: leafTime.x, faces: [...glow()] }
+  }
+
+  /** The candles as fall's base lights them `seconds` after a landing, at the time of `k`: the base asked by itself, with no arrival between. */
+  function candlesAt(k: KitMoment, seconds: number): number[] {
+    glow().fill(-1)
+    fallBase.setCandles(k, seconds)
+    return [...glow()]
+  }
+
+  /** In the air past the window with nothing arrived, at the landing, and a little after it: with the mark or without it. */
+  const byHand = (kept: boolean): Sample[] => [
+    { what: 'in the air past the window', k: { ...atRest('fall'), kept, beat: swap.toBeat, arrived: 0, sinceLanding: -0.4 } },
+    { what: 'at the landing', k: { ...atRest('fall'), kept, beat: null, arrived: 0, sinceLanding: 0 } },
+    { what: '0.3 s after the landing', k: { ...atRest('fall'), kept, beat: null, arrived: 0.1, sinceLanding: 0.3 } },
+  ]
+
+  /** Marked moments of fall: the three by hand, a visit's shake that gave up from that step to five seconds after its landing, and every frame of the loop. */
+  function marked(): Sample[] {
+    const { v } = heldVisit('fall')
+    const from = v.steps.length - 1
+    v.land()
+    v.run(5)
+    const out = [
+      ...byHand(true),
+      ...v.steps.slice(from).map((step) => ({ what: `the visit at ${step.clock} s`, k: kitMoment(step.moment) })),
+      ...Array.from({ length: LOOP_FRAMES }, (_, i) => ({ what: `frame ${i} of the loop`, k: kitMoment(loopMoment('fall', i / LOOP_FPS, 1)) })),
+    ]
+    expect(out.length).toBeGreaterThan(3 + 300 + 240)
+    for (const { what, k } of out) expect(k.kept, what).toBe(true)
+    return out
+  }
+
+  it('is run with no cover, on the parts of the page: the table reads the light of the faces the base lights, three of them in front', () => {
+    expect(baseRoom.hold).toBe(1)
+    expect(glow()).toBe(fallBase.faceGlow())
+    expect(glow().length).toBe(fallBase.FACE_COUNT)
+    expect(front).toEqual([0, 1, 2])
+    expect(fallArrival.seconds(atRest('fall'))).toBe(REST)
+  })
+
+  it('hands the leaves the time of rest on every marked moment: in the air, at the landing, after it, and on all 240 frames of the loop', () => {
+    expect(LOOP_FRAMES).toBe(240)
+    for (const { what, k } of marked()) expect(handed(k).leaves, `the leaves' time, ${what}`).toBe(REST)
+  })
+
+  it('hands the candles the light of rest on every marked moment: no face in front is given zero', () => {
+    for (const { what, k } of marked()) {
+      const faces = handed(k).faces
+      for (const i of front) expect(faces[i], `the light of face ${i}, ${what}`).toBeGreaterThan(0)
+      expect(faces, what).toEqual(candlesAt(k, REST))
+    }
+  })
+
+  it('hands a moment with no mark what it handed before: in the air no candle lit and the leaves held, then the time since the landing', () => {
+    // By hand. In the air the leaves are held at 0 and no face has light. 0.3 s after the landing the leaves have run 0.3 s
+    // and the three faces in front have caught, the four behind not yet.
+    const [air, landing, after] = byHand(false).map(({ k }) => handed(k))
+    expect(air).toEqual({ leaves: 0, faces: [0, 0, 0, 0, 0, 0, 0] })
+    expect(landing).toEqual({ leaves: 0, faces: [0, 0, 0, 0, 0, 0, 0] })
+    expect(after!.leaves).toBe(0.3)
+    expect(after!.faces.map((light) => light > 0)).toEqual([true, true, true, false, false, false, false])
+
+    // A shake that gives up, before it does, and a usual shake from summer into fall to five seconds after its landing: the
+    // leaves get the seconds the base commit read, the candles what the base lights for those seconds.
+    const { before } = heldVisit('fall')
+    const visit = new Visit('summer')
+    visit.run(1)
+    expect(visit.s.shake()).toBe('fall')
+    visit.land()
+    visit.run(5)
+    const plain: Sample[] = [
+      ...byHand(false),
+      ...before.map((step) => ({ what: `the visit that gives up, before it does, at ${step.clock} s`, k: kitMoment(step.moment) })),
+      ...visit.steps.flatMap((step) => {
+        const k = kitMomentOf(step.moment, 'fall')
+        return k ? [{ what: `a shake from summer into fall at ${step.clock} s`, k }] : []
+      }),
+    ]
+    let inAir = 0
+    let skitter = 0
+    for (const { what, k } of plain) {
+      expect(k.kept, what).toBe(false)
+      const seconds = secondsBefore(k)
+      const candles = candlesAt(k, seconds)
+      const got = handed(k)
+      expect(got.leaves, `the leaves' time, ${what}`).toBe(seconds)
+      expect(got.faces, what).toEqual(candles)
+      if (k.beat !== null && seconds === 0) {
+        inAir++
+        expect(got.faces, what).toEqual([0, 0, 0, 0, 0, 0, 0])
+      }
+      if (k.beat === null && seconds < 1) skitter++
+    }
+    expect(inAir).toBeGreaterThan(20)
+    expect(skitter).toBeGreaterThan(20)
   })
 })
