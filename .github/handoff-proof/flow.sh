@@ -289,6 +289,11 @@ if [ "$PROOF_MODE" = small ]; then
   else
     line upload-after-clean 1 upload 'the work files are cleaned already'
   fi
+  # One test of the tool's own tests, by its name, in this clone, after every line of the file: the status after a
+  # stop of a render asks the render's own guard, with no stand-in for it, and names the render line. It is no
+  # line of the file. It is run here so that the log of this machine shows that it ran and passed (own-test.mjs
+  # says so in its last line; a test that was skipped did not run, and the line fails then).
+  PROOF_GUIDE= line own-test-status-guard 0 'node .github/handoff-proof/own-test.mjs "SHOULD 5, a, 414 g"' 'MEASURED: 1 test of the tool ran and passed'
 else
   case ",$PROOF_SWITCHES," in
     *,floors-high,*)

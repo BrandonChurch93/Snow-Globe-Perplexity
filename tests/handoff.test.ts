@@ -4325,6 +4325,8 @@ describe('order 392: a line that is refused leaves every record, report and file
   // the pack the stamp of this clone names, and another one
   const HERE = readJson(rel('render', 'STAMP.json')).opening.files as Record<string, string>
   const OTHER = { ...HERE, 'manifest.json': SHA('e') }
+  // what the status says of a render that was stopped and carries on, in the words of order 414 a
+  const sameWords = '"render" was stopped before it ended (sleep, a restart, a closed window). Nothing finished is lost, and by the records its line is the next one. That line asks this machine again before it draws, and where the machine does not pass it refuses with its reason and draws nothing. If it stops a second time at the same place, stop and report'
   /** Every file under `dir`, by its sha256 and its time of writing. */
   const factsOf = (dir: string) => {
     const out: Record<string, string> = {}
@@ -4410,7 +4412,6 @@ describe('order 392: a line that is refused leaves every record, report and file
     const at = (state: string, minute: number, pack: unknown = HERE, more = {}) => ({ state, why: 'the words of that word', time: new Date(Date.UTC(2026, 10, 29, 6, minute)).toISOString(), engineHash: E, pack, ...more })
     const base = { packages: true, engineHere: E, engineBuilt: E, renderBegun: true, pack: HERE }
     const job = { cmd: 'render', state: 'stopped', alive: false, stops: 1, final: false }
-    const sameWords = '"render" was stopped before it ended (sleep, a restart, a closed window). Nothing finished is lost, and by the records its line is the next one. That line asks this machine again before it draws, and where the machine does not pass it refuses with its reason and draws nothing. If it stops a second time at the same place, stop and report'
     // nothing changed: the render line is the next one, in the words of order 414 a
     const same = { setup: at('PASS', 1), doctor: at('PASS', 2), test: at('PASS', 3) }
     expect(L.statusPlan({ ...base, ended: same, job })).toEqual({ stage: 'render', next: 'node tools/handoff.mjs render', why: sameWords })
@@ -4459,15 +4460,8 @@ describe('order 392: a line that is refused leaves every record, report and file
         expect(refusedHere.plan).toMatchObject({ stage: 'render', next: '' })
         expect(refusedHere.plan.why).toContain('"render" was stopped before it ended, and its line would be refused now and would draw nothing: ')
       }
-      // (where the guard refuses nothing, the render carries on, in the words that were there before)
-      const guard = vi.spyOn(Work, 'renderWouldRefuse').mockResolvedValue({ why: '', notLooked: '' })
-      let on
-      try {
-        on = await Tool.statusNow(H)
-      } finally {
-        guard.mockRestore()
-      }
-      if (builtFor === E) expect(on.plan).toEqual({ stage: 'render', next: 'node tools/handoff.mjs render', why: sameWords })
+      // (order 414 g: the case where the guard refuses nothing has no stand-in for the guard any more. It is the
+      // test below this one, by the command line, in the clone of a test with a stamp for the engine at hand)
       // the status writes nothing but its own report
       expect(fs.readdirSync(H).sort()).toEqual(['approval-render.json', 'ended.json', 'job.json', 'render-state.json', 'report-status.txt', 'report-test.txt', 'test.json'])
     } finally {
@@ -4481,6 +4475,55 @@ describe('order 392: a line that is refused leaves every record, report and file
     expect(plan.why.startsWith(named.slice(1, -1))).toBe(true)
     expect(guideCommands(md).size).toBe(27)
   })
+
+  // SHOULD 5, a, as order 414 g rules it: the case where the status names the render line goes through the guard of
+  // the render itself, with no stand-in for it, by the command line. The clone of the test gets a stamp for the
+  // engine at hand (the tracked stamp with the engine at hand written into it, as passedTest410 does it: no test runs
+  // the release stamp, which needs a build of the film and draws the references), a short test that passed on what
+  // this machine says now, and Brandon's yes for it. The status then opens Chrome on an empty page, asks the guard
+  // and names the render line. It needs no build of the film: the record of a build is enough for the status.
+  // Where no Chrome answers on this machine, or its card is refused, the test says so and is skipped. The hosted
+  // proof runs this test by its name on Windows and on macOS, and takes a test that was skipped as one that did
+  // not run (.github/handoff-proof/own-test.mjs)
+  it('SHOULD 5, a, 414 g, command line: after a stop of a render the status asks the guard itself, on a stamp of the clone of a test for the engine at hand, and names the render line in the words of order 414 a; with a test that passed on another driver it names no line, and with the test as it was the render line again', async (ctx) => {
+    const same = { setup: at410('PASS', 1), doctor: at410('PASS', 2), test: at410('PASS', 3, { pack: HERE410 }) }
+    const { root, H } = scratch410({ ended: same })
+    try {
+      const { seen, identity } = await passedTest410(root, H)
+      if (seen.notAsked || !seen.pass) {
+        console.log(`SKIPPED, not run on this machine: ${seen.notAsked || seen.why}`)
+        ctx.skip()
+      }
+      // the stamp of this clone of a test names the engine at hand, and the stamp of the repo was not written
+      expect(readJson(path.join(root, 'render', 'STAMP.json')).engineHash).toBe(E410)
+      write410(path.join(H, 'job.json'), JSON.stringify({ id: 'render-1', cmd: 'render', state: 'stopped', pid: null, stops: 1 }))
+      write410(path.join(H, 'render-state.json'), JSON.stringify({ sessions: [{ started: 'once' }] }))
+      const before = fs.readdirSync(H).sort()
+      const said = line410(root, 'status', [], SMALL410)
+      expect(said.code).toBe(0)
+      expect(said.out).toContain(`WHERE THE WORK STANDS: render. ${sameWords}`)
+      expect(said.out).toContain('NEXT LINE: node tools/handoff.mjs render')
+      expect(said.out).not.toContain('would be refused')
+      // the status wrote its report and nothing else
+      expect(fs.readdirSync(H).sort()).toEqual([...before, 'report-status.txt'].sort())
+      // the answer came from the guard: the same records with a test that passed on another driver, and the guard
+      // refuses in its own words and the status names no line; with the test as it was, the render line again
+      const test = readJson(path.join(H, 'test.json'))
+      fs.writeFileSync(path.join(H, 'test.json'), JSON.stringify({ ...test, identity: { ...identity, driver: 'another driver' } }))
+      const refused = line410(root, 'status', [], SMALL410)
+      expect(refused.code).toBe(0)
+      expect(refused.out).toContain(`"render" was stopped before it ended, and its line would be refused now and would draw nothing: the build changed since the test: run step 1's test again, give Brandon its report, stop. What changed: the card's driver is now ${identity.driver}, and the test passed on another driver`)
+      expect(refused.out).toContain('NEXT LINE: none')
+      expect(refused.out).not.toContain('NEXT LINE: node tools/handoff.mjs render')
+      fs.writeFileSync(path.join(H, 'test.json'), JSON.stringify(test))
+      const again = line410(root, 'status', [], SMALL410)
+      expect(again.code).toBe(0)
+      expect(again.out).toContain(`WHERE THE WORK STANDS: render. ${sameWords}`)
+      expect(again.out).toContain('NEXT LINE: node tools/handoff.mjs render')
+    } finally {
+      sweep410(root)
+    }
+  }, 300000)
 
   // SHOULD 5, b. The reader's fixture: a film A whose opening chunk names no pack, and no pull
   it('SHOULD 5, b: the words for a film of another pack say only what was measured, and promise of the status only what it says', () => {
@@ -7203,4 +7246,118 @@ describe('order 414, f: the file says what the status line starts and writes, an
       sweep410(root)
     }
   }, 240000)
+})
+
+describe('order 414, g: the status names the render line through the guard itself, and the hosted proof runs that test by its name and shows that it ran', () => {
+  const src = (...p: string[]) => fs.readFileSync(rel(...p), 'utf8').replace(/\r\n/g, '\n')
+  const help = (n: string) => rel('.github', 'handoff-proof', n)
+  const NAME = 'SHOULD 5, a, 414 g'
+  const LINE = `node .github/handoff-proof/own-test.mjs "${NAME}"`
+  const SAYS = 'MEASURED: 1 test of the tool ran and passed'
+  const tests = src('tests', 'handoff.test.ts')
+  // what a test of this file hands a test runner that it starts itself: nothing of the runner it runs in
+  const plainEnv = () => Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^VITEST/.test(k) && k !== 'NODE_ENV' && k !== 'TEST'))
+
+  it('414 g 1, the test and the flows: no test stands in for the guard of the render any more; both flows run the one test last in a small flow, by its name, as no line of the file; the verdict wants its row in a small job only', () => {
+    // the verdict: wanted in a small job and in no other, and never a line of the file
+    const out = fs.mkdtempSync(path.join(os.tmpdir(), 'order-414-g-'))
+    try {
+      const of = (mode: string) => spawnSync(process.execPath, [help('verdict.mjs'), out, 'job-x', ''], { encoding: 'utf8', env: { ...process.env, PROOF_MODE: mode, GITHUB_STEP_SUMMARY: '' } }).stdout
+      expect(of('small')).toContain('  - own-test-status-guard: never ran (the job stopped before it)')
+      for (const mode of ['uhd', 'installs', 'shaders', 'upload']) expect(of(mode), mode).not.toContain('own-test-status-guard')
+    } finally {
+      fs.rmSync(out, { recursive: true, force: true })
+    }
+    const verdict = src('.github', 'handoff-proof', 'verdict.mjs')
+    expect(verdict).toContain(`const OWN_TEST = { name: 'own-test-status-guard', line: '${LINE}' }`)
+    // no stand-in for the guard is left in this file (the two words are put together here, so that this line is none)
+    expect(tests).not.toContain(`spyOn(Work, 'render${'WouldRefuse'}')`)
+    expect(tests).not.toContain(`render${'WouldRefuse'}').mock`)
+    // one test has the name the flows ask for, and it is skipped by no condition that is known before it starts
+    expect(tests.split(`('${NAME}, command line: `).length - 1).toBe(1)
+    expect(tests).toContain(`  it('${NAME}, command line: `)
+    const sh = src('.github', 'handoff-proof', 'flow.sh')
+    const ps = src('.github', 'handoff-proof', 'flow.ps1')
+    const shLine = `  PROOF_GUIDE= line own-test-status-guard 0 '${LINE}' '${SAYS}'\n`
+    expect(sh.split(shLine).length - 1).toBe(1)
+    // it is the last line of the small flow, after the last line of the file that the flow runs
+    expect(sh.indexOf(shLine)).toBeGreaterThan(sh.lastIndexOf('line upload-after-clean 1 upload'))
+    expect(sh.slice(sh.indexOf(shLine) + shLine.length).startsWith('else\n')).toBe(true)
+    const psLines = `  $GuideOfFlow = $script:ProofGuide\n  $script:ProofGuide = ''\n  Line 'own-test-status-guard' '0' '${LINE}' '${SAYS}'\n  $script:ProofGuide = $GuideOfFlow\n} else {\n`
+    expect(ps.split(psLines).length - 1).toBe(1)
+    expect(ps.indexOf(psLines)).toBeGreaterThan(ps.lastIndexOf("Line 'upload-after-clean' '1' 'upload'"))
+    // the helper says the sentence the flows wait for, and only for a test that ran and passed
+    const helper = src('.github', 'handoff-proof', 'own-test.mjs')
+    expect(helper.split(SAYS).length - 1).toBe(1)
+    expect(helper).toContain(`if (t.status === 'passed' && run.status === 0) end(0, \`${SAYS} in `)
+    expect(guideCommands(src('RENDER-ON-YOUR-PC.md')).size).toBe(27)
+    expect(src('RENDER-ON-YOUR-PC.md')).not.toContain('own-test')
+  })
+
+  it.skipIf(process.platform === 'win32')('414 g 2, command line: the line of the flow, as the flow has it, through the Bash runner in this clone: the test runs and passes, its row says so, and the verdict takes that row as a test of the tool and no other line under its name', () => {
+    const out = fs.mkdtempSync(path.join(os.tmpdir(), 'order-414-g-'))
+    try {
+      const sh = src('.github', 'handoff-proof', 'flow.sh')
+      const flowLine = sh.split('\n').find((l) => l.includes('line own-test-status-guard ')) ?? ''
+      expect(flowLine).not.toBe('')
+      // the guide and the switches of the tool's own tests are set, as they are in the flow at that place
+      const script = ['HELP="$1"', '. "$HELP/proof.sh"', flowLine.trim(), 'echo "after: $LAST_OK $LAST_CODE guide=$PROOF_GUIDE"'].join('\n')
+      const ran = spawnSync('bash', ['-c', script, 'proof', rel('.github', 'handoff-proof')], { cwd: rel(), encoding: 'utf8', timeout: 280000, env: { ...plainEnv(), PROOF_GUIDE: rel('RENDER-ON-YOUR-PC.md'), PROOF_GUIDE_SOURCE: 'clone', PROOF_OUT: out, PROOF_BRANCH: '', HANDOFF_TEST: 'software,small,tones,fast-watch' } })
+      expect(ran.status, ran.stdout + ran.stderr).toBe(0)
+      // the guide is the flow's again after the line
+      expect(ran.stdout.trim().split('\n').at(-1)).toBe(`after: yes 0 guide=${rel('RENDER-ON-YOUR-PC.md')}`)
+      const rows = fs.readFileSync(path.join(out, 'results.tsv'), 'utf8').trim().split('\n').map((l) => l.split('\t'))
+      expect(rows.map((r) => [r[0], r[1], r[2], r[3], r[4], r[5]])).toEqual([['own-test-status-guard', LINE, '0', '0', 'yes', '1']])
+      expect(rows[0][6].startsWith(`${SAYS} in `)).toBe(true)
+      expect(rows[0][6]).toContain(`: order 392: a line that is refused leaves every record, report and file of a line that passed as it was, byte for byte ${NAME}, command line: `)
+      // what the log of the job shows: the name of the test with its mark, and the count of the runner
+      const log = fs.readFileSync(path.join(out, 'own-test-status-guard.out.txt'), 'utf8')
+      expect(log).toMatch(new RegExp(`✓ tests/handoff\\.test\\.ts > order 392: [^\\n]* > ${NAME}, command line: `))
+      expect(log).toMatch(/Tests +1 passed \| \d+ skipped \(\d+\)/)
+      // the verdict takes the row as one of the tool's own tests
+      fs.writeFileSync(path.join(out, 'clone-path.txt'), rel())
+      const verdict = () => spawnSync(process.execPath, [help('verdict.mjs'), out, 'job-x', ''], { encoding: 'utf8', env: { ...process.env, PROOF_MODE: 'small', PROOF_BRANCH: '', GITHUB_STEP_SUMMARY: '' } }).stdout
+      const good = verdict()
+      expect(good).toContain(`ok     own-test-status-guard\n       line   ${LINE}   (one of the tool's own tests, by its name, by design not a guide command)`)
+      expect(good).not.toContain('  - own-test-status-guard:')
+      // another line under that name is no test of the tool: the verdict says so
+      fs.writeFileSync(path.join(out, 'results.tsv'), rows.map((r) => [r[0], 'node tools/handoff.mjs status', ...r.slice(2)].join('\t')).join('\n') + '\n')
+      expect(verdict()).toContain('  - own-test-status-guard: no recorded guide source for the command that ran')
+      // and a row that says the test did not pass is a problem of the verdict
+      fs.writeFileSync(path.join(out, 'results.tsv'), rows.map((r) => [r[0], r[1], '1', r[3], 'no', r[5], 'NOT RUN: the test was skipped on win32'].join('\t')).join('\n') + '\n')
+      expect(verdict()).toContain('  - own-test-status-guard: MEASURED exit 1, STATED wanted 0 (NOT RUN: the test was skipped on win32)')
+    } finally {
+      fs.rmSync(out, { recursive: true, force: true })
+    }
+  }, 300000)
+
+  it('414 g 3, command line: the helper says that a test ran and passed only of a test that ran and passed: a test that is skipped while it runs, one that fails, a name that no test has and a name that two tests have each end with 1 and say what was so', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'order-414-g-'))
+    try {
+      fs.symlinkSync(rel('node_modules'), path.join(dir, 'node_modules'), 'junction')
+      write410(path.join(dir, 'tests', 'three.test.ts'), ["import { it } from 'vitest'", "it('one that passes here', () => {})", "it('one that is skipped here', (ctx) => ctx.skip())", "it('one that fails here', () => {", "  throw new Error('made up by this test')", '})', ''].join('\n'))
+      const leftBefore = fs.readdirSync(os.tmpdir()).filter((n) => n.startsWith('own-test-')).sort()
+      const run = (name: string) => {
+        const r = spawnSync(process.execPath, [help('own-test.mjs'), name, 'tests/three.test.ts'], { cwd: dir, encoding: 'utf8', timeout: 120000, env: { ...plainEnv(), HANDOFF_TEST: 'small' } })
+        return { code: r.status, last: r.stdout.trim().split('\n').at(-1) ?? '', out: `${r.stdout}${r.stderr}` }
+      }
+      const passed = run('one that passes here')
+      expect(passed.code, passed.out).toBe(0)
+      expect(passed.last).toMatch(new RegExp(`^${SAYS} in \\d+ ms on ${process.platform}, node ${process.version.replace(/\./g, '\\.')}: one that passes here$`))
+      const skipped = run('one that is skipped here')
+      expect(skipped.code, skipped.out).toBe(1)
+      expect(skipped.last).toMatch(/^NOT RUN: the test was skipped on \S+, node \S+ \((skipped|pending)\): one that is skipped here$/)
+      expect(skipped.out).not.toContain(SAYS)
+      const failed = run('one that fails here')
+      expect(failed.code, failed.out).toBe(1)
+      expect(failed.last).toMatch(/^NOT PASSED: the test ran and failed on \S+, node \S+: one that fails here\. /)
+      expect(failed.last).toContain('made up by this test')
+      expect(run('a name no test has')).toMatchObject({ code: 1, last: 'NOT RUN: no test of tests/three.test.ts has these words in its name: a name no test has' })
+      expect(run('here')).toMatchObject({ code: 1, last: 'NOT RUN AS ONE: 3 tests of tests/three.test.ts have these words in their names: here' })
+      // nothing of the runner is left among the temporary files by the helper itself
+      expect(fs.readdirSync(os.tmpdir()).filter((n) => n.startsWith('own-test-')).sort()).toEqual(leftBefore)
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  }, 300000)
 })

@@ -20,6 +20,7 @@ The words for a push further down belong to that time.
 | `other-browser.mjs` | starts a second browser with a profile outside the clone, runs the tool's sweep before and after the handoff's own browser is started and recorded, and says whether the other one kept its start token and still answers. Both flows run it after the doctor, in a clone whose path holds a space |
 | `verdicts.mjs` | in the last job, reads the verdict of every job and writes the one table of the run |
 | `upload-test.ps1` | the upload's own test in the job `windows-upload-test`: stand-in files to a draft release, read back, the draft removed by its id |
+| `own-test.mjs` | runs one test of the tool's own tests by its name in the clone and says in its last line whether it ran and passed. A test that was skipped did not run. Every small flow runs it last, after every line of the handoff file, for the test of the status and the render's guard (`SHOULD 5, a, 414 g` in `tests/handoff.test.ts`); it is no line of the handoff file |
 | `other-head.txt` | one line, a branch and a full commit: the head the job `windows-shaders` lists instead of this branch. Comments only means this branch |
 
 The film's clone is made by a plain `git clone` into a folder with a space in its name, under the git defaults of
