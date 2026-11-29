@@ -16,7 +16,7 @@ import { crc32, zipRead, zipWrite } from '../tools/lib/handoff-zip.mjs'
 import * as WinFs from '../tools/lib/handoff-win-fs.mjs'
 import * as Machine from '../tools/lib/handoff-machine.mjs'
 import * as Work from '../tools/lib/handoff-work.mjs'
-import { JOINS as MASTER_JOINS, approvedChunks, heldRanges, readChunks } from '../tools/lib/master.mjs'
+import { JOINS as MASTER_JOINS, approvedChunks, heartbeat as filmToolLine, heldRanges, readChunks } from '../tools/lib/master.mjs'
 import { rel, readJson } from '../tools/lib/paths.mjs'
 import { openingPlaces, openingTruth, writeOpeningPlaces } from '../tools/lib/handoff-opening.mjs'
 import { chooseGuideLine, guideCommands, planGuideLine } from '../.github/handoff-proof/guide-lines.mjs'
@@ -5874,5 +5874,141 @@ describe('order 410, MUST 10 with SHOULD 2: the file gives one instruction for a
     expect(flat).toContain('the build or the opening pack is not the one of the short test any more (mostly because a pull came in between; the tool measures that they differ, not why), or the pack on disk may not be used')
     // the tool itself names no cause where it says that the pack is another one
     for (const f of ['handoff.mjs', 'handoff-work.mjs', 'handoff-approve.mjs']) expect(fs.readFileSync(rel('tools', 'lib', f), 'utf8'), f).not.toMatch(/a pull (brought|came)/i)
+  })
+})
+
+describe('order 410, MUST 4: the frames a render has done count the PNGs kept in work, so that a stop is held against the true count of the stop before', () => {
+  const FORMAT = { width: 96, height: 54 }
+  const pad6 = (i: number) => String(i).padStart(6, '0')
+  /** A PNG as the film tool's own check reads it: the eight bytes of the head, the size, and the eight bytes of the end. */
+  const png = (width: number, height: number) => {
+    const b = Buffer.alloc(96)
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(b, 0)
+    b.writeUInt32BE(13, 8)
+    b.write('IHDR', 12, 'latin1')
+    b.writeUInt32BE(width, 16)
+    b.writeUInt32BE(height, 20)
+    Buffer.from([0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82]).copy(b, 88)
+    return b
+  }
+  const lay = (folder: string, index: number, { bytes = png(FORMAT.width, FORMAT.height), side = { index, samples: 4, sha256: 'a'.repeat(64) } as object | null } = {}) => {
+    fs.mkdirSync(folder, { recursive: true })
+    fs.writeFileSync(path.join(folder, `${pad6(index)}.png`), bytes)
+    if (side) fs.writeFileSync(path.join(folder, `${pad6(index)}.json`), JSON.stringify(side))
+  }
+  const CHUNK = { first: 12, last: 23 }
+  const line = (frame: number) => filmToolLine({ chunk: CHUNK, frame, seconds: 3.2, left: CHUNK.last - frame, average: 3.2, samples: 4, samplesLeft: 4 * (CHUNK.last - frame), perSample: 0.8 })
+  const RENDER = { cmd: 'render', how: 'gone', line: 'node tools/handoff.mjs render' }
+
+  it('4 a, the files: a PNG in work counts where the film\'s tool keeps it, by that tool\'s own check of a PNG and the same reading of its record, and nowhere else', async () => {
+    const { pngOk } = await import('../tools/lib/frames.mjs')
+    const folder = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'sg-410-m4-')), 'frames-000012-000023')
+    try {
+      const kept = (engine = true) => Work.keptPngs({ folder, chunk: CHUNK, engine, format: FORMAT, pngOk })
+      expect(kept()).toEqual([])
+      for (const i of [12, 13, 14]) lay(folder, i)
+      expect(kept()).toEqual([12, 13, 14])
+      // what the film's tool draws again is not counted: a PNG cut short, one of another size, one with no record, one
+      // whose record is of another frame, one with no SHA-256, and a frame of the engine with no count of samples
+      lay(folder, 15, { bytes: png(FORMAT.width, FORMAT.height).subarray(0, 60) })
+      lay(folder, 16, { bytes: png(FORMAT.width, FORMAT.height).subarray(0, 80) })
+      lay(folder, 17, { bytes: png(FORMAT.width * 2, FORMAT.height * 2) })
+      lay(folder, 18, { side: null })
+      lay(folder, 19, { side: { index: 18, samples: 4, sha256: 'a'.repeat(64) } })
+      lay(folder, 20, { side: { index: 20, samples: 4 } })
+      lay(folder, 21, { side: { index: 21, sha256: 'a'.repeat(64) } })
+      fs.writeFileSync(path.join(folder, '000022.json'), '{ not json')
+      fs.writeFileSync(path.join(folder, '000022.png'), png(FORMAT.width, FORMAT.height))
+      // a frame of another chunk that lies in this folder is not this chunk's
+      lay(folder, 24)
+      expect(kept()).toEqual([12, 13, 14])
+      // the opening has no samples: its PNG with its own record is kept
+      expect(kept(false)).toEqual([12, 13, 14, 21])
+      // the reading is the film tool's own: the two lines of tools/master.mjs it mirrors stand as they were read
+      const master = fs.readFileSync(rel('tools', 'master.mjs'), 'utf8')
+      expect(master).toContain("if (!pngOk(f, ctx.format)) return null")
+      expect(master).toContain("return typeof side.sha256 === 'string' && side.index === index && (!ctx.engine || Number.isInteger(side.samples)) ? { file: f, ...side } : null")
+      expect(master).toContain('frames were on disk and were not rendered again')
+    } finally {
+      fs.rmSync(path.dirname(folder), { recursive: true, force: true })
+    }
+  })
+
+  it('4 b, the stop: 12 frames in a finished chunk and 3 drawn, a stop, a start that keeps the 3 and draws 1, a stop: 16 against 15, more frames were done, and the sentence carries on; counted by chunks and lines alone it was 13 against 15 and the end of the render', async () => {
+    const { pngOk } = await import('../tools/lib/frames.mjs')
+    const folder = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'sg-410-m4-')), 'frames-000012-000023')
+    try {
+      const start = () => Work.framesCounter({ finished: () => 12, kept: () => Work.keptPngs({ folder, chunk: CHUNK, engine: true, format: FORMAT, pngOk }).map((i: number) => `film-b/${i}`) })
+      // the first start: nothing lies in work; the film's tool draws three frames and says a line for each
+      const first = start()
+      expect([first.done(), first.kept()]).toEqual([12, 0])
+      for (const i of [12, 13, 14]) {
+        lay(folder, i)
+        expect(first.line('film-b', line(i))).toBe(true)
+      }
+      expect(first.line('film-b', 'chunk 000012-000023: 3 of its 12 frames were on disk and were not rendered again')).toBe(false)
+      expect([first.done(), first.beyondChunks()]).toEqual([15, 3])
+      const stopOne = A.stopVerdict({ ...RENDER, stops: 1, made: first.done() > 0 })
+      expect(stopOne.again).toBe(true)
+      const doneBefore = first.done()
+
+      // the second start: the three PNGs are kept with no line, one more frame is drawn, then the stop
+      const second = start()
+      expect([second.done(), second.kept()]).toEqual([15, 3])
+      lay(folder, 15)
+      expect(second.line('film-b', line(15))).toBe(true)
+      expect(second.done()).toBe(16)
+      const stopTwo = A.stopVerdict({ ...RENDER, stops: 2, made: second.done() > doneBefore })
+      expect(stopTwo.again).toBe(true)
+      expect(stopTwo.why.endsWith('Nothing finished is lost. Run the same line again and it carries on: node tools/handoff.mjs render')).toBe(true)
+      expect(stopTwo.why).not.toContain('no more frames were done since the stop before')
+      // the count before this mend, finished chunks and the lines of this start alone: 13, and the render ended there
+      const before = A.stopVerdict({ ...RENDER, stops: 2, made: 12 + 1 > doneBefore })
+      expect(before.again).toBe(false)
+      expect(before.why).toContain('This is stop 2 in a row, and no more frames were done since the stop before')
+
+      // a third start that draws nothing more is the end: 16 against 16
+      const third = start()
+      expect(third.done()).toBe(16)
+      expect(A.stopVerdict({ ...RENDER, stops: 3, made: third.done() > second.done() }).again).toBe(false)
+      // a kept PNG that the film's tool draws again after all is counted once, and a frame of another part is its own
+      expect(third.line('film-b', line(14))).toBe(true)
+      expect(third.done()).toBe(16)
+      expect(third.line('loop', line(14))).toBe(true)
+      expect(third.done()).toBe(17)
+      // with two processes the lines carry the number of the process in front
+      expect(third.line('film-b', `[2] ${line(16)}`)).toBe(true)
+      expect(third.done()).toBe(18)
+      // read again after a chunk is finished: its frames count once, as the chunk
+      fs.rmSync(folder, { recursive: true, force: true })
+      const whole = Work.framesCounter({ finished: () => 24, kept: () => Work.keptPngs({ folder, chunk: CHUNK, engine: true, format: FORMAT, pngOk }).map((i: number) => `film-b/${i}`) })
+      expect([whole.done(), whole.kept(), whole.beyondChunks()]).toEqual([24, 0, 0])
+    } finally {
+      fs.rmSync(path.dirname(folder), { recursive: true, force: true })
+    }
+  })
+
+  it('4 c, the source: the render counts by that one counter, reads it again after the frames of another card are deleted and before the film\'s tool starts, and the stop compares its number with the one of the stop before', () => {
+    const work = fs.readFileSync(rel('tools', 'lib', 'handoff-work.mjs'), 'utf8')
+    const render = work.slice(work.indexOf('export async function fullRender('))
+    expect(render.length).toBeGreaterThan(1000)
+    expect(render).toContain("const { pngOk } = await import('./frames.mjs')")
+    expect(render).toContain('const count = framesCounter({ finished: framesDone, kept: keptInWork })')
+    expect(render).toContain("for (const i of keptPngs({ folder: framesFolder(mode, p.what, c), chunk: c, engine: p.what !== 'opening', format: mode.format, pngOk })) out.push(`${p.what}/${i}`)")
+    expect(render).toContain('const doneNow = Math.min(total, count.done())')
+    expect(render).toContain('if (count.line(part.what, l)) drawn.session++')
+    expect(render).not.toContain('inBatch')
+    const deleted = render.indexOf('writeJson(ledgerFile(ctx), ledger)\n      }\n')
+    const read = render.indexOf('count.read()', deleted)
+    const started = render.indexOf("const r = await runTool(ctx, 'master.mjs', args,", deleted)
+    expect(deleted).toBeGreaterThan(0)
+    expect(read).toBeGreaterThan(deleted)
+    expect(started).toBeGreaterThan(read)
+    // and once more when the batch has ended, where its frames lie in finished chunks
+    expect(render.indexOf('count.read()', started)).toBeGreaterThan(started)
+    const tool = fs.readFileSync(rel('tools', 'handoff.mjs'), 'utf8')
+    expect(tool).toContain("const done = beat?.id === job.id && typeof beat.framesDone === 'number' ? beat.framesDone : null")
+    expect(tool).toContain('made: (done ?? 0) > (job.doneBefore ?? 0)')
+    expect(tool).toContain('doneBefore: done ?? job.doneBefore ?? null')
   })
 })

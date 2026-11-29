@@ -1605,6 +1605,60 @@ const chunkKey = (what, c) => `${what}/${L.chunkFile(what, c)}`
 const framesFolder = (mode, what, c) => path.join(mode.small ? rel('out', 'work', 'master', 'test', what) : rel('out', 'work', 'master', what), `frames-${String(c.first).padStart(6, '0')}-${String(c.last).padStart(6, '0')}`)
 
 /**
+ * Order 410, MUST 4: the PNGs of a chunk in work that the film's tool keeps at its next start and does not draw
+ * again, read as tools/master.mjs reads them (frameOnDisk): a whole PNG of the run's size with its own record
+ * beside it. `pngOk` is the film tool's own check of a PNG (tools/lib/frames.mjs). The film's tool writes no frame
+ * line for a frame it keeps, so the render counts them here.
+ */
+export function keptPngs({ folder, chunk, engine, format, pngOk }) {
+  const kept = []
+  for (let i = chunk.first; i <= chunk.last; i++) {
+    const f = path.join(folder, `${String(i).padStart(6, '0')}.png`)
+    if (!pngOk(f, format)) continue
+    const side = readOr(f.replace(/\.png$/, '.json'))
+    if (typeof side?.sha256 === 'string' && side.index === i && (!engine || Number.isInteger(side.samples))) kept.push(i)
+  }
+  return kept
+}
+
+/**
+ * Order 410, MUST 4: the frames a render has done, as its heartbeat and the stop count them: the frames of the
+ * finished chunks, the PNGs kept in work of the chunks that are not finished, and the frames drawn since.
+ * `finished()` gives the first number and `kept()` the second as a list of "part/frame", both from the disk;
+ * `read()` reads both again; `line(part, l)` takes a line of the film's tool and says whether it was a frame line.
+ * A kept PNG that the film's tool draws again after all is counted once.
+ */
+export function framesCounter({ finished, kept }) {
+  let whole = 0
+  let keptAtRead = 0
+  let lying = new Set()
+  let drawn = 0
+  const read = () => {
+    whole = finished()
+    lying = new Set(kept())
+    keptAtRead = lying.size
+    drawn = 0
+  }
+  read()
+  return {
+    read,
+    line(part, l) {
+      const m = / · frame (\d+) · /.exec(l)
+      if (!m) return false
+      // a kept PNG the film's tool draws again was counted when it was read
+      if (!lying.delete(`${part}/${Number(m[1])}`)) drawn++
+      return true
+    },
+    /** frames done in all: finished chunks, PNGs kept in work, frames drawn since the last reading */
+    done: () => whole + keptAtRead + drawn,
+    /** frames done that lie in no finished chunk yet */
+    beyondChunks: () => keptAtRead + drawn,
+    /** PNGs kept in work at the last reading */
+    kept: () => keptAtRead,
+  }
+}
+
+/**
  * Whether a chunk on disk counts for the approved render, and why not. `now()` gives the build of the approved
  * test, the kept calibration picture and the ledger. The bytes of a chunk are read once for as long as the file
  * stays as it is.
@@ -1894,12 +1948,26 @@ export async function fullRender(ctx) {
   if (cost && !mode.small) ctx.frameSeconds = cost.each + cost.perSample * Math.max(0, ...(counts['film-b'] ?? []), ...(counts.loop ?? []))
   const gain = procs === 2 ? Math.max(1, test?.gainMeasured ?? 1) : 1
   const drawn = { session: 0, t0: Date.now() }
-  let inBatch = 0
   let phase = 'starting'
   const framesDone = () => sum(L.resumePlan({ parts, chunkFrames: mode.chunk, batchChunks: BATCH_CHUNKS, done }).map((p) => p.framesDone))
-  let base = framesDone()
+  // order 410, MUST 4: a PNG that lies in work from an earlier start is kept by the film's tool with no frame line.
+  // It counts as done from the start, so that a stop is held against the true count of the stop before
+  const { pngOk } = await import('./frames.mjs')
+  const keptInWork = () => {
+    const out = []
+    for (const p of L.resumePlan({ parts, chunkFrames: mode.chunk, batchChunks: BATCH_CHUNKS, done })) {
+      for (const b2 of p.batches) {
+        for (const c of L.chunkLines(b2.first, b2.last, mode.chunk)) {
+          if (done(p.what, c)) continue
+          for (const i of keptPngs({ folder: framesFolder(mode, p.what, c), chunk: c, engine: p.what !== 'opening', format: mode.format, pngOk })) out.push(`${p.what}/${i}`)
+        }
+      }
+    }
+    return out
+  }
+  const count = framesCounter({ finished: framesDone, kept: keptInWork })
   const beat = () => {
-    const doneNow = Math.min(total, base + inBatch)
+    const doneNow = Math.min(total, count.done())
     const pace = drawn.session > 0 ? (Date.now() - drawn.t0) / 1000 / drawn.session : 0
     let left = (total - doneNow) * pace
     if (cost && !mode.small) {
@@ -1911,7 +1979,7 @@ export async function fullRender(ctx) {
         if (list?.length) left += ((sum(list.map((n) => cost.each + cost.perSample * n)) + (cost.chunkStart ?? 0) * p.chunks) * share2) / gain
         else left += p.frames * share2 * (test.projection ? test.projection.encodeSeconds / (stamp.frames['film-a'] + stamp.frames['film-b'] + stamp.frames.loop + stamp.frames.opening) : 0.5)
       }
-      left = Math.max(0, left - inBatch * pace) + (test.projection?.encodeSeconds ?? 0)
+      left = Math.max(0, left - count.beyondChunks() * pace) + (test.projection?.encodeSeconds ?? 0)
     }
     return { line: L.heartbeatLine({ done: doneNow, total, secondsAFrame: pace, leftSeconds: left, phase }), done: doneNow, left: total - doneNow, pace, leftSeconds: left }
   }
@@ -2000,14 +2068,12 @@ export async function fullRender(ctx) {
         }
         writeJson(ledgerFile(ctx), ledger)
       }
-      base = framesDone()
-      inBatch = 0
+      // counted after the frames of another card are gone, so that only what the film's tool keeps is counted
+      count.read()
+      if (count.kept()) ctx.say(`${count.kept()} ${count.kept() === 1 ? 'frame lies as a PNG' : 'frames lie as PNGs'} in work from an earlier start and ${count.kept() === 1 ? 'counts' : 'count'} as done`)
       const args = ['--what', part.what, '--first', String(b2.first), '--last', String(b2.last), ...(engine ? [...mode.draw, ...(procs > 1 ? ['--procs', String(procs)] : [])] : [...(mode.small ? ['--format', mode.format.id, '--chunk', '6'] : []), '--pack', packDir])]
       const r = await runTool(ctx, 'master.mjs', args, (l) => {
-        if (/ · frame \d+ · /.test(l)) {
-          inBatch++
-          drawn.session++
-        }
+        if (count.line(part.what, l)) drawn.session++
         const m = /^(?:\[\d+\] )?finished (\S+):/.exec(l)
         if (m) ctx.note(`finished ${m[1]}`)
       })
@@ -2035,8 +2101,7 @@ export async function fullRender(ctx) {
         bad ||= `the chunk ${L.chunkFile(part.what, c)} that was just drawn is not taken: ${why}`
       }
       if (bad) return end(fail(`${bad}. It is not taken a second time, and what the tool rejected is listed in ${short(ledgerFile(ctx))}. Stop and report`))
-      inBatch = 0
-      base = framesDone()
+      count.read()
       ctx.say(beat().line)
     }
   }
