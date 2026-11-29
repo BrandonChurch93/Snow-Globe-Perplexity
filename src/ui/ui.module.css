@@ -246,13 +246,23 @@
   opacity: 0.55;
 }
 
-.mark[aria-disabled='true'] {
+.mark[aria-disabled='true'],
+.sound[aria-disabled='true'] {
   cursor: default;
+}
+
+/* A lost context cuts the picture to a still in one frame, and the season marks with it: the script sets this for the one
+   paint of the loss (src/ui/index.ts). Every other change of season keeps the glide of the rules above. */
+.ui[data-snap] .mark,
+.ui[data-snap] .mark *,
+.ui[data-snap] .mark::before,
+.ui[data-snap] .mark::after {
+  transition: none !important;
 }
 
 .mark:active:not([aria-disabled='true']),
 .mark[data-press],
-.sound:active,
+.sound:active:not([aria-disabled='true']),
 .sound[data-press] {
   color: rgb(var(--lit));
   transition-duration: 0.08s;
@@ -260,14 +270,14 @@
 
 .mark:active:not([aria-disabled='true']) svg,
 .mark[data-press] svg,
-.sound:active svg,
+.sound:active:not([aria-disabled='true']) svg,
 .sound[data-press] svg {
   transform: scale(0.88);
 }
 
 .mark:active:not([aria-disabled='true']) .disc,
 .mark[data-press] .disc,
-.sound:active .disc,
+.sound:active:not([aria-disabled='true']) .disc,
 .sound[data-press] .disc {
   --warmth: 43;
   box-shadow:
@@ -277,7 +287,7 @@
   transition-duration: 0.08s;
 }
 
-.sound:active .disc,
+.sound:active:not([aria-disabled='true']) .disc,
 .sound[data-press] .disc {
   --tint: 158;
   background: linear-gradient(rgb(var(--glow) / 0.17), rgb(var(--glow) / 0.17)), rgb(var(--glass) / calc(var(--tint) / 255));
@@ -486,7 +496,7 @@
 
 @media (hover: hover) and (pointer: fine) {
   .mark:hover:not([aria-pressed='true']):not([aria-disabled='true']),
-  .sound:hover {
+  .sound:hover:not([aria-disabled='true']) {
     color: rgb(var(--ink) / 0.9);
   }
 
