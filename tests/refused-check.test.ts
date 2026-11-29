@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
-import { afterAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 // Order 365, ruling A: a refused check writes nothing. The hold of the saved cut (tools/lib/cutcheck.mjs) and the hold
 // of a pack's timing (tools/lib/packcheck.mjs) ask the source a question. They used to load it with the page's Vite
@@ -50,7 +50,8 @@ describe('a refused check writes nothing (order 365, A)', () => {
     return root
   }
   // Every path of a tree: a folder, a link (and where it points), or a file with its size, its time and its sha256.
-  const listing = (root: string): string[] => {
+  // With `times` a folder is listed with its own time of modification too, which moves when a path in it comes or goes.
+  const listing = (root: string, times = false): string[] => {
     const out: string[] = []
     const walk = (dir: string): void => {
       for (const e of fs.readdirSync(path.join(root, dir), { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
@@ -58,7 +59,7 @@ describe('a refused check writes nothing (order 365, A)', () => {
         const full = path.join(root, at)
         if (e.isSymbolicLink()) out.push(`${at} -> ${fs.readlinkSync(full)}`)
         else if (e.isDirectory()) {
-          out.push(`${at}/`)
+          out.push(times ? `${at}/ ${fs.statSync(full).mtimeMs}` : `${at}/`)
           walk(at)
         } else {
           const st = fs.statSync(full)
@@ -69,8 +70,8 @@ describe('a refused check writes nothing (order 365, A)', () => {
     walk('')
     return out
   }
-  const run = (root: string, args: string[]): { status: number | null; out: string[]; err: string[] } => {
-    const r = spawnSync(process.execPath, args, { cwd: root, encoding: 'utf8' })
+  const run = (root: string, args: string[], env: Record<string, string> = {}): { status: number | null; out: string[]; err: string[] } => {
+    const r = spawnSync(process.execPath, args, { cwd: root, encoding: 'utf8', env: { ...process.env, ...env } })
     const lines = (s: string): string[] => s.split('\n').filter((l) => l !== '')
     return { status: r.status, out: lines(r.stdout), err: lines(r.stderr) }
   }
@@ -133,5 +134,171 @@ describe('a refused check writes nothing (order 365, A)', () => {
     expect(r.status).toBe(0)
     expect(fs.existsSync(path.join(root, INDEX))).toBe(false)
     expect(listing(root)).toEqual(before)
+  }, 120_000)
+
+  // Order 370, ruling 1: a refused pack removes nothing. The master used to open the opening's pack only where it made
+  // its source, after it had swept the frames on disk whose key was another's and, with --ship, after it had prepared
+  // the clone it ships from. So a pack that was refused had already cost the PNGs in the work folder. Now the whole
+  // block that opens the pack (what the reader itself refuses, the rate, the size, the count, then the timing) stands
+  // before the sweep, before the ship's preparation and before any line of what is on disk.
+  // The work folder is seeded with a chunk's folder of frames (its frames.json, one PNG and its side file) whose key is
+  // not this run's, so a sweep would take it away; the out folder with the files of a finished chunk. After each refusal
+  // every path of the tree is what it was: its size, its sha256, its time, and the time of every folder.
+  describe('a refused pack removes nothing (order 370, ruling 1)', () => {
+    let root = ''
+    let total = 0
+    let keyFrame = 0
+    const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64')
+    const work = (): string => path.join(root, 'out', 'work', 'master', 'test', 'opening')
+    const frames = (): string => path.join(work(), 'frames-000030-000059')
+    const kept = (): string => path.join(work(), 'frames-000060-000089')
+    const chunk = (): string => path.join(root, 'out', 'master', 'test', 'opening')
+    // Four ranges of 30 frames: 0 to 29 is a finished chunk; 30 to 59 has a PNG under a key that is not this run's (a
+    // sweep takes that folder away); 60 to 89 has a PNG under this run's own key (a run that goes on keeps it); and 90
+    // to 119 has nothing on disk (a run that goes on writes its key there first).
+    const seed = (): void => {
+      fs.rmSync(path.join(root, 'out'), { recursive: true, force: true })
+      const key = { what: 'opening', engineHash: '', samples: 0, motion: null, format: 'hd', width: 1920, height: 1080, renderer: 'pack', calibration: null }
+      for (const [dir, first, k] of [
+        [frames(), 30, { ...key, format: 'uhd', width: 3840, height: 2160 }],
+        [kept(), 60, key],
+      ] as const) {
+        const name = String(first).padStart(6, '0')
+        fs.mkdirSync(dir, { recursive: true })
+        fs.writeFileSync(path.join(dir, 'frames.json'), JSON.stringify(k))
+        fs.writeFileSync(path.join(dir, `${name}.png`), PNG)
+        fs.writeFileSync(path.join(dir, `${name}.json`), JSON.stringify({ index: first, seconds: 0.01, sha256: crypto.createHash('sha256').update(PNG).digest('hex'), mean: 0, flat: false }))
+      }
+      fs.mkdirSync(chunk(), { recursive: true })
+      fs.writeFileSync(path.join(chunk(), 'opening-000000-000029.mp4'), 'the picture of a finished chunk')
+      fs.writeFileSync(path.join(chunk(), 'opening-000000-000029.json'), JSON.stringify({ what: 'opening', first: 0, last: 29, bytes: 31 }))
+      fs.writeFileSync(path.join(chunk(), 'opening-000000-000029.jpg'), 'its look')
+    }
+    type Pack = Manifest & { fps: number; width: number; height: number; frameCount: number; frames: number[] }
+    const pack = (name: string, change: ((m: Pack) => void) | string): string => {
+      const dir = path.join(root, 'packs', name)
+      fs.mkdirSync(dir, { recursive: true })
+      link(path.join(root, 'public', 'opening', 'opening.bin'), path.join(dir, 'opening.bin'))
+      const m = JSON.parse(fs.readFileSync(path.join(root, 'public', 'opening', 'manifest.json'), 'utf8')) as Pack
+      if (typeof change !== 'string') change(m)
+      fs.writeFileSync(path.join(dir, 'manifest.json'), typeof change === 'string' ? change : JSON.stringify(m))
+      return dir
+    }
+    const master = (dir: string, more: string[] = []): { status: number | null; said: string[] } => {
+      const r = run(root, [path.join('tools', 'master.mjs'), '--what', 'opening', '--format', 'hd', '--chunk', '30', '--first', '0', '--last', '119', '--pack', dir, ...more], { GIT_CEILING_DIRECTORIES: base })
+      return { status: r.status, said: [...r.out, ...r.err] }
+    }
+    // One refusal: the line, and the tree as it was. Nothing of what is on disk is said before it either.
+    const refusedWith = (dir: string, line: string, more: string[] = []): void => {
+      seed()
+      const before = listing(root, true)
+      expect(before.filter((l) => l.startsWith(path.join('out', '')) && !l.includes('/ ')).length).toBe(9)
+      const r = master(dir, more)
+      expect(r.status).toBe(1)
+      // Nothing removed and nothing written: every PNG, its key (frames.json), its folder and the time of each are as
+      // they were, and no key stands in a range that had none (0 to 29, which is finished, and 90 to 119).
+      expect(listing(root, true)).toEqual(before)
+      expect(fs.existsSync(path.join(frames(), '000030.png'))).toBe(true)
+      expect(fs.existsSync(path.join(kept(), '000060.png'))).toBe(true)
+      expect(fs.readdirSync(work()).sort()).toEqual(['frames-000030-000059', 'frames-000060-000089'])
+      expect(fs.existsSync(path.join(root, 'out', 'work', 'master', 'ship'))).toBe(false)
+      expect(r.said.filter((l) => l.startsWith('master: '))).toEqual([line])
+      expect(r.said.at(-1)).toBe(line)
+      expect(r.said.filter((l) => /finished|to render|on disk|drawn again/.test(l))).toEqual([])
+    }
+
+    beforeAll(() => {
+      root = tree('held-pack')
+      const plan = JSON.parse(fs.readFileSync(path.join(root, 'cut', 'CUTLIST.json'), 'utf8')) as { opening: { frameCount: number; keyTaps: number[] } }
+      total = plan.opening.frameCount
+      keyFrame = plan.opening.keyTaps[11]!
+    }, 120_000)
+
+    it('a pack of another timing', () => {
+      const dir = pack('timing', (m) => void (m.states[keyFrame]!.typed = 11))
+      refusedWith(dir, `master: the opening pack was drawn for another timing: on frame ${keyFrame} the pack shows characters typed 11, and the film's opening has characters typed 12 there. Make it again with npm run opening.`)
+    }, 120_000)
+
+    it('a pack of another count', () => {
+      const dir = pack('count', (m) => {
+        m.frames.pop()
+        m.states.pop()
+        m.frameCount -= 1
+      })
+      refusedWith(dir, `master: the opening pack holds ${total - 1} frames, cut/CUTLIST.json holds ${total} for the opening`)
+    }, 120_000)
+
+    it('a pack of another size', () => {
+      const dir = pack('size', (m) => void (m.width -= 2))
+      refusedWith(dir, 'master: the opening pack is 1918 x 1080, the master is 1920 x 1080')
+    }, 120_000)
+
+    it('a pack of another rate', () => {
+      const dir = pack('rate', (m) => void (m.fps = 59))
+      refusedWith(dir, 'master: the opening pack is at 59 frames a second, the master is at 60')
+    }, 120_000)
+
+    it('a pack its own reader refuses', () => {
+      const dir = pack('damaged', '{ "version": ')
+      refusedWith(dir, "master: the opening pack's manifest is not JSON")
+    }, 120_000)
+
+    // A worker that is started by hand (--worker 0) holds no saved cut and says no line of what is on disk, and it
+    // sweeps and writes a key as a direct run does. It opens and holds the pack first too.
+    it('an explicit --worker with a pack of another timing', () => {
+      const dir = pack('timing-worker', (m) => void (m.states[keyFrame]!.typed = 11))
+      refusedWith(dir, `master: the opening pack was drawn for another timing: on frame ${keyFrame} the pack shows characters typed 11, and the film's opening has characters typed 12 there. Make it again with npm run opening.`, ['--worker', '0'])
+    }, 120_000)
+
+    it('an explicit --worker with a pack of another size', () => {
+      const dir = pack('size-worker', (m) => void (m.width -= 2))
+      refusedWith(dir, 'master: the opening pack is 1918 x 1080, the master is 1920 x 1080', ['--worker', '0'])
+    }, 120_000)
+
+    // The ship's preparation makes a clone of its own under out/work/master/ship (git init, a remote, the name and the
+    // e-mail) before it asks anything of the remote, and then fetches, checks out and pushes the finished chunks. This
+    // tree is no clone and has no remote, so the old order stopped at the question of whose name a commit would carry,
+    // with that clone already made. Now the pack is refused before the shipper exists.
+    it('with --ship, a refused pack is refused before the clone to ship from is made', () => {
+      const dir = pack('timing-ship', (m) => void (m.states[keyFrame]!.typed = 11))
+      refusedWith(dir, `master: the opening pack was drawn for another timing: on frame ${keyFrame} the pack shows characters typed 11, and the film's opening has characters typed 12 there. Make it again with npm run opening.`, ['--ship', 'chunks/refused-pack-test'])
+    }, 120_000)
+
+    it('the order of the calls in the tool: the pack is opened once and held before the sweep, the ship and the first line of the run', () => {
+      const tool = fs.readFileSync(path.join(repo, 'tools', 'master.mjs'), 'utf8')
+      const render = tool.slice(tool.indexOf('async function render() {'), tool.indexOf('function printOutbox('))
+      const hold = render.indexOf('if (!ctx.engine) ctx.openedPack = await openHeldPack(ctx)')
+      expect(hold).toBeGreaterThan(-1)
+      for (const later of ['stillToDo(', 'dropStaleFrames(', 'new Shipper(', 'identityProblem(', 'shipper.prepare()', 'say(', 'lazySource(', 'withWorkers(']) {
+        expect(render.indexOf(later), later).toBeGreaterThan(hold)
+      }
+      // Opened in one place, which is the block that holds it; the source takes that pack and opens none.
+      expect(tool.split('await openingPack(').length - 1).toBe(1)
+      expect(tool.split('openHeldPack(').length - 1).toBe(2)
+      const source = tool.slice(tool.indexOf('async function source(ctx, lock) {'), tool.indexOf('function lazySource('))
+      expect(source).toContain('const pack = ctx.openedPack')
+      expect(source).not.toContain('openingPack(')
+      expect(source).not.toContain('holdPackTiming(')
+      const block = tool.slice(tool.indexOf('async function openHeldPack(ctx) {'), tool.indexOf('async function source(ctx, lock) {'))
+      for (const part of ['await openingPack(packDir)', 'pack.fps !== FPS', 'pack.width !== ctx.format.width', 'pack.frameCount !== ctx.total', 'await holdPackTiming(pack)']) expect(block, part).toContain(part)
+    })
+  })
+
+  // Order 370, ruling 6: the candidate mix writes its line of the ledger under the final mix's lock. Its command line
+  // beside a lock that is held (the record names this process, which runs) stops before a sound is read.
+  it("the candidate mix's command line under a held lock of the final mix exits 1 with one line, and no path of the tree changed", () => {
+    const root = tree('candidate')
+    const final = path.join(root, 'audio', 'final')
+    fs.mkdirSync(final, { recursive: true })
+    fs.writeFileSync(path.join(root, 'audio', 'RECORDS.json'), '{ "version": 1, "takes": [], "kept": [], "pack": null, "mixes": {} }\n')
+    const since = '2026-11-29T00:00:00.000Z'
+    fs.writeFileSync(path.join(final, 'final-mix.lock'), `${JSON.stringify({ pid: process.pid, start: null, host: os.hostname(), since })}\n`)
+    const before = listing(root, true)
+    const r = run(root, [path.join('tools', 'mix.mjs'), '--candidate', 'blockout'])
+    expect(r.status).toBe(1)
+    expect(r.out).toEqual([])
+    expect(r.err).toEqual([`the mix is refused: another final mix holds audio/final/final-mix.lock (process ${process.pid} on this machine, since ${since}), so this run mixed and wrote nothing; if that run is gone, take that file away and run the mix again. Nothing in audio/mix/ and no record was replaced.`])
+    expect(listing(root, true)).toEqual(before)
+    expect(fs.existsSync(path.join(root, 'audio', 'mix'))).toBe(false)
   }, 120_000)
 })
