@@ -2634,6 +2634,70 @@ describe('the keys of the opening (decision 330)', () => {
             published(s, G.finalMix(s))
           }, SLOW)
 
+          // Order 386, part 2. The look at a leftover fails itself: the folder the ledger's staged name stands in cannot be
+          // searched, so the removal fails and nothing can be learned about what stands there. This holds the guard
+          // around that look: without it the look's own error would end the run in place of the write's.
+          it.skipIf(noModes)("a staged name in a folder that cannot be searched: the look at it fails too, the run still ends with the write's own error, one line names the stage with the removal's own reason, and no lock is left", () => {
+            for (const how of ['in this process', 'in a process of its own'] as const) {
+              const made = standIn()
+              // The ledger in a folder of its own, apart from the finals and their lock, so that it alone is closed.
+              const apart = `${made.root}-ledger`
+              fs.mkdirSync(apart)
+              const s = { ...made, ledgerFile: path.join(apart, 'RECORDS.json') }
+              fs.renameSync(made.ledgerFile, s.ledgerFile)
+              const stage = path.join(apart, 'RECORDS.new.json')
+              const before = listing(s.root, false)
+              fs.chmodSync(apart, 0o000)
+              try {
+                // The write's own error and the look's, word for word: both made here, with no final mix around them.
+                const errorOf = (work: () => void): string => {
+                  try {
+                    work()
+                  } catch (e) {
+                    return (e as Error).message
+                  }
+                  return 'it did not fail'
+                }
+                const own = errorOf(() => fs.writeFileSync(stage, ''))
+                expect(own, how).toBe(`EACCES: permission denied, open '${stage}'`)
+                expect(errorOf(() => fs.lstatSync(stage)), how).toBe(`EACCES: permission denied, lstat '${stage}'`)
+                const line = `the final mix could not take away ${at(stage)} (it could not be removed: EACCES): it is left on disk. Take it away by hand before the next final mix`
+                if (how === 'in this process') {
+                  const said: string[] = []
+                  let thrown: unknown = null
+                  try {
+                    G.finalMix({ ...s, say: (l) => said.push(l) })
+                  } catch (e) {
+                    thrown = e
+                  }
+                  expect(thrown).toBeInstanceOf(Error)
+                  expect(thrown).not.toBeInstanceOf(F.Refusal)
+                  expect((thrown as Error).message).toBe(own)
+                  expect((thrown as NodeJS.ErrnoException).syscall).toBe('open')
+                  expect(said).toEqual([line])
+                } else {
+                  const r = alone(s)
+                  expect(r.status).toBe(1)
+                  expect(r.out).toEqual([line])
+                  expect(r.err.filter((l) => l.startsWith('Error: '))).toEqual([`Error: ${own}`])
+                  expect(r.err.join('\n')).toMatch(/syscall: 'open'/)
+                  expect(r.err.join('\n')).not.toMatch(/, lstat '|syscall: 'lstat'/)
+                }
+                // No lock is left, and nothing stands beside the old finals.
+                expect(fs.existsSync(lockOf(s)), how).toBe(false)
+                expect(fs.readdirSync(s.dir).sort(), how).toEqual(Object.keys(OLD).sort())
+              } finally {
+                fs.chmodSync(apart, 0o755)
+              }
+              // Nothing else changed: the old finals, the ledger alone in its folder, every other file as it was.
+              oldStand(s)
+              expect(fs.readdirSync(apart), how).toEqual(['RECORDS.json'])
+              expect(listing(s.root, false), how).toEqual(before)
+              // With the folder open again, the final mix runs as ever.
+              published(s, G.finalMix(s))
+            }
+          }, SLOW)
+
           // Ruling 1, the search. The file of a takeover is removed in a finally: where that fails, the refusal stands.
           it('a takeover file that cannot be taken away does not take the place of the refusal: one line names it, and it is left on disk', () => {
             const s = standIn()
