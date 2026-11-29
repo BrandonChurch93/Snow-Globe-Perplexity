@@ -7361,3 +7361,215 @@ describe('order 414, g: the status names the render line through the guard itsel
     }
   }, 300000)
 })
+
+/**
+ * Order 419: what lies at a path, asked by its own name and never through a link: a plain file by its sha256, its
+ * size and its time of change, a link by where it points, a folder by how much it holds.
+ */
+const lies419 = (f: string) => {
+  const s = fs.lstatSync(f, { throwIfNoEntry: false })
+  if (!s) return 'nothing'
+  if (s.isSymbolicLink()) return `a link to ${fs.readlinkSync(f)}`
+  if (s.isDirectory()) return `a folder that holds ${fs.readdirSync(f).length}`
+  return `a file ${L.sha256File(f)} of ${s.size} bytes, changed ${s.mtimeMs}`
+}
+const all419 = (dir: string, names: string[]) => Object.fromEntries(names.map((n) => [n, lies419(path.join(dir, n))]))
+/** Makes a link, symbolic or a second name of the same file. Where this machine does not let a test make one, the test says so and is skipped. */
+const link419 = (ctx: { skip: () => void }, to: string, at: string, kind: 'symbolic' | 'second name' = 'symbolic') => {
+  try {
+    if (kind === 'symbolic') fs.symlinkSync(to, at, 'file')
+    else fs.linkSync(to, at)
+  } catch (e) {
+    if (!['EPERM', 'EACCES', 'ENOSYS', 'ENOTSUP', 'EXDEV'].includes((e as NodeJS.ErrnoException).code ?? '')) throw e
+    console.log(`SKIPPED, not run on this machine: it does not let a test make a link (${kind}, ${(e as NodeJS.ErrnoException).code})`)
+    ctx.skip()
+  }
+}
+const EARLIER419 = 'the first line the short test that passed printed\nits last line\n'
+const PASSED419 = { setup: at410('PASS', 1), doctor: at410('PASS', 2), test: at410('PASS', 3, { pack: HERE410 }) }
+const WRONG_PACK419 = /^FAIL: the opening pack in render\/opening-pack is not the pack the stamp names: manifest\.json has the sha256 [0-9a-f]{12} and the stamp names [0-9a-f]{12}\. Nothing was drawn and nothing was compared/
+/** The reader's clone: a short test that passed and printed, and a manifest on disk that is not the one the stamp names, so that the test line is refused. */
+const refusedTest419 = () => {
+  const made = scratch410({ ended: PASSED419 })
+  write410(path.join(made.H, 'test.json'), JSON.stringify({ pass: true, why: 'the short test passed', pack: HERE410, command: 'test' }, null, 2) + '\n')
+  write410(path.join(made.H, 'report-test.txt'), 'the report of the short test that passed\n')
+  write410(path.join(made.H, 'job-test.out'), EARLIER419)
+  const manifest = path.join(made.root, 'render', 'opening-pack', 'manifest.json')
+  fs.writeFileSync(manifest, fs.readFileSync(manifest, 'utf8') + '\n')
+  return made
+}
+
+describe('order 419, a: the tool never writes through a link at a place of its printed lines, and never empties a file in its place', () => {
+  const KEPT = ['test.json', 'report-test.txt', 'ended.json', 'job-test.out']
+
+  it('419 a 1, command line, the word test, which works in the background, with a link at job-test-now.out that points to job-test.out: FAIL and exit 1; the link is not followed, not written and not removed; job-test.out at its far end is the same by sha256, by size and by time; the lines of the refusal lie in job-test-refused.out', (ctx) => {
+    const { root, H } = refusedTest419()
+    try {
+      const now = path.join(H, 'job-test-now.out')
+      link419(ctx, path.join(H, 'job-test.out'), now)
+      const names = [...KEPT, 'job-test-now.out']
+      const before = all419(H, names)
+      const said = line410(root, 'test')
+      expect(said.code, said.out).toBe(1)
+      expect(said.last).toMatch(WRONG_PACK419)
+      expect(said.last).not.toContain('could not be kept')
+      expect(all419(H, names)).toEqual(before)
+      expect(fs.statSync(path.join(H, 'job-test.out')).size).toBe(Buffer.byteLength(EARLIER419))
+      expect(fs.readFileSync(path.join(H, 'job-test.out'), 'utf8')).toBe(EARLIER419)
+      expect(lies419(path.join(H, 'job-test-refused.out'))).toMatch(/^a file /)
+      expect(readJson(path.join(H, 'job.json'))).toMatchObject({ cmd: 'test', state: 'done', verdict: 'FAIL', refused: true, out: 'job-test-refused.out' })
+      expect(lastLineOf(path.join(H, 'report-test-refused.txt'))).toBe(said.last)
+      // the log of the tool names the path and says what lies there
+      expect(fs.readFileSync(path.join(H, 'job-test.log'), 'utf8')).toContain(`could not be made at ${now}: a link lies at that path`)
+      // the same line again finds the link as it was, and leaves it so
+      const again = line410(root, 'test')
+      expect(again.code, again.out).toBe(1)
+      expect(all419(H, names)).toEqual(before)
+    } finally {
+      sweep410(root)
+    }
+  }, 240000)
+
+  it('419 a 2, command line, the word test with a folder at job-test-now.out and a link at job-test-refused.out that points to job-test.out: the link is not followed, not written and not removed, job-test.out is the same by sha256, by size and by time, and the FAIL sentence, the report and the record of the refusal name the path and say that a link lies there; with the link and the folder gone the same line keeps the lines there', (ctx) => {
+    const { root, H } = refusedTest419()
+    try {
+      const slot = path.join(H, 'job-test-refused.out')
+      const now = path.join(H, 'job-test-now.out')
+      fs.mkdirSync(now)
+      link419(ctx, path.join(H, 'job-test.out'), slot)
+      const names = [...KEPT, 'job-test-now.out', 'job-test-refused.out']
+      const before = all419(H, names)
+      const said = line410(root, 'test')
+      expect(said.code, said.out).toBe(1)
+      expect(said.last).toMatch(WRONG_PACK419)
+      expect(all419(H, names)).toEqual(before)
+      expect(fs.statSync(path.join(H, 'job-test.out')).size).toBe(Buffer.byteLength(EARLIER419))
+      const told = ` (The printed lines of this refusal could not be kept at ${slot}: a link lies at that path. They could not be written to ${now} either, and stand in the report alone)`
+      expect(said.last.slice(-told.length)).toBe(told)
+      expect(readJson(path.join(H, 'refused.json')).test.why.slice(-told.length + 1)).toBe(told.slice(1))
+      expect(lastLineOf(path.join(H, 'report-test-refused.txt'))).toBe(said.last)
+      expect(said.out).not.toContain('the first line the short test that passed printed')
+      // the link and the folder are taken away and the same line is run again: the lines of the refusal are kept under their name
+      fs.unlinkSync(slot)
+      fs.rmdirSync(now)
+      const again = line410(root, 'test')
+      expect(again.code, again.out).toBe(1)
+      expect(again.last).toMatch(WRONG_PACK419)
+      expect(again.last).not.toContain('could not be kept')
+      expect(lies419(slot)).toMatch(/^a file /)
+      expect(lies419(now)).toBe('nothing')
+      expect(readJson(path.join(H, 'job.json')).out).toBe('job-test-refused.out')
+      expect(all419(H, KEPT)).toEqual(Object.fromEntries(KEPT.map((n) => [n, before[n]])))
+    } finally {
+      sweep410(root)
+    }
+  }, 240000)
+
+  it('419 a 3, command line, the word test with a second name of job-test.out at job-test-now.out, once with no record of a run and once with the record of a run that names job-test-now.out as the place of its lines: the second name alone is taken away, and job-test.out is the same by sha256, by size and by time', (ctx) => {
+    for (const record of [false, true]) {
+      const { root, H } = refusedTest419()
+      try {
+        const out = path.join(H, 'job-test.out')
+        const now = path.join(H, 'job-test-now.out')
+        link419(ctx, out, now, 'second name')
+        if (record) {
+          // a run that ended well and was shown, whose lines could not be put in their place: its record names the file of the run
+          write410(path.join(H, 'job.json'), JSON.stringify({ id: 'test-earlier', cmd: 'test', state: 'done', verdict: 'PASS', why: 'the short test passed', out: 'job-test-now.out', started: '2026-11-29T10:00:00.000Z', ended: '2026-11-29T10:05:00.000Z' }))
+          write410(path.join(H, 'job-seen.json'), JSON.stringify({ id: 'test-earlier', offset: 0, shown: true }))
+        }
+        const before = all419(H, KEPT)
+        const said = line410(root, 'test')
+        expect(said.code, `${record}: ${said.out}`).toBe(1)
+        expect(said.last, String(record)).toMatch(WRONG_PACK419)
+        expect(said.last).not.toContain('could not be kept')
+        expect(all419(H, KEPT), String(record)).toEqual(before)
+        expect(fs.statSync(out).size, String(record)).toBe(Buffer.byteLength(EARLIER419))
+        expect(fs.readFileSync(out, 'utf8')).toBe(EARLIER419)
+        // the file has its one name again, and the lines of the refusal lie in a file of their own
+        expect(fs.statSync(out).nlink).toBe(1)
+        expect(lies419(now)).toBe('nothing')
+        expect(lies419(path.join(H, 'job-test-refused.out'))).toMatch(/^a file /)
+        expect(readJson(path.join(H, 'job.json'))).toMatchObject({ cmd: 'test', state: 'done', verdict: 'FAIL', refused: true, out: 'job-test-refused.out' })
+      } finally {
+        sweep410(root)
+      }
+    }
+  }, 240000)
+
+  it('419 a 4, command line, the word deliver, which does not work in the background, with the same three things at the places of its printed lines (a link at job-deliver-now.out, a link at job-deliver-refused.out behind a folder at job-deliver-now.out, a second name of job-deliver.out at job-deliver-now.out): FAIL and exit 1 each time, and every link, the folder, job-deliver.out, the record, the report and the row are the same by sha256, by size and by time', (ctx) => {
+    const { root, H } = scratch410({ packages: false, ended: { ...PASSED419, render: at410('PASS', 4, { pack: HERE410 }), check: at410('PASS', 5, { pack: HERE410 }), deliver: at410('PASS', 6, { pack: HERE410 }) } })
+    try {
+      write410(path.join(H, 'deliver.json'), JSON.stringify({ pass: true, why: 'the four files and the report are in a folder', files: [], pack: HERE410, command: 'deliver' }, null, 2) + '\n')
+      write410(path.join(H, 'report-deliver.txt'), 'the report of the delivery that passed\n')
+      const out = write410(path.join(H, 'job-deliver.out'), EARLIER419)
+      const now = path.join(H, 'job-deliver-now.out')
+      const slot = path.join(H, 'job-deliver-refused.out')
+      const names = ['deliver.json', 'report-deliver.txt', 'ended.json', 'job-deliver.out', 'job-deliver-now.out', 'job-deliver-refused.out']
+      const run = (what: string) => {
+        const before = all419(H, names)
+        const said = line410(root, 'deliver')
+        expect(said.code, `${what}: ${said.out}`).toBe(1)
+        expect(said.last, what).toBe('FAIL: the packages are not installed yet. Run this line first: node tools/handoff.mjs setup')
+        expect(all419(H, names), what).toEqual(before)
+        expect(fs.statSync(out).size, what).toBe(Buffer.byteLength(EARLIER419))
+        expect(lastLineOf(path.join(H, 'report-deliver-refused.txt')), what).toBe(said.last)
+      }
+      link419(ctx, out, now)
+      run('a link at job-deliver-now.out')
+      fs.unlinkSync(now)
+      fs.mkdirSync(now)
+      link419(ctx, out, slot)
+      run('a link at job-deliver-refused.out behind a folder at job-deliver-now.out')
+      fs.unlinkSync(slot)
+      fs.rmdirSync(now)
+      link419(ctx, out, now, 'second name')
+      run('a second name of job-deliver.out at job-deliver-now.out')
+      expect(fs.statSync(out).nlink).toBe(2)
+    } finally {
+      sweep410(root)
+    }
+  }, 240000)
+
+  // the stand-in is timed for the machines of the tool's own tests, as in the tests of order 396
+  it.skipIf(process.platform === 'win32')('419 a 5, command line: with a link at job-<word>.out, work that is stopped and work that ends well leave the link as it was, not followed, not written and not removed; the file at its far end is the same by sha256, by size and by time, and the record names the file that holds the lines', (ctx) => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'order-419-'))
+    fs.cpSync(rel('tools'), path.join(root, 'tools'), { recursive: true })
+    const H = path.join(root, 'out', 'work', 'handoff')
+    const out = path.join(H, 'job-still-test.out')
+    const now = path.join(H, 'job-still-test-now.out')
+    const STARTED = 'the stand-in tool is started (frame); work that has not moved for 3 s is ended'
+    try {
+      const far = write410(path.join(root, 'far', 'a file that is not the tool\'s.txt'), 'the bytes of a file that is not the tool\'s\n')
+      fs.mkdirSync(H, { recursive: true })
+      link419(ctx, far, out)
+      const before = { link: lies419(out), far: lies419(far) }
+      // a tool that stops answering: the work is stopped, and its lines stay in the file of the run, which the record names
+      const stopped = line410(root, 'still-test', [], 'fast-watch,still=3,stand-in=frame')
+      expect(stopped.code, stopped.out).toBe(1)
+      expect(stopped.last).toContain('it stood still')
+      expect({ link: lies419(out), far: lies419(far) }).toEqual(before)
+      expect(fs.readFileSync(now, 'utf8').split('\n')[0]).toBe(STARTED)
+      expect(readJson(path.join(H, 'job.json'))).toMatchObject({ cmd: 'still-test', state: 'stopped', stops: 1, out: 'job-still-test-now.out' })
+      expect(stopped.out).toContain(STARTED)
+      // the same line carries on and ends well: its lines stay in the file of the run too
+      let on = line410(root, 'still-test', [], 'fast-watch,still=3,stand-in=frame')
+      if (on.code === 3) on = line410(root, 'still-test', [], 'fast-watch,still=3,stand-in=frame')
+      expect(on.code, on.out).toBe(0)
+      expect(on.last).toBe('PASS: the stand-in tool ended well, and its 4 frames are in out/work/handoff/still-test')
+      expect({ link: lies419(out), far: lies419(far) }).toEqual(before)
+      expect(fs.readFileSync(now, 'utf8').split('\n')[0]).toBe(STARTED)
+      expect(readJson(path.join(H, 'job.json'))).toMatchObject({ cmd: 'still-test', state: 'done', verdict: 'PASS', out: 'job-still-test-now.out' })
+      // with the link taken away the next run puts its lines in their place
+      fs.unlinkSync(out)
+      let next = line410(root, 'still-test', [], 'fast-watch,still=3,stand-in=frame')
+      if (next.code === 3) next = line410(root, 'still-test', [], 'fast-watch,still=3,stand-in=frame')
+      expect(next.code, next.out).toBe(0)
+      expect(lies419(out)).toMatch(/^a file /)
+      expect(lies419(now)).toBe('nothing')
+      expect('out' in readJson(path.join(H, 'job.json'))).toBe(false)
+      expect(lies419(far)).toBe(before.far)
+    } finally {
+      sweep410(root)
+    }
+  }, 300000)
+})

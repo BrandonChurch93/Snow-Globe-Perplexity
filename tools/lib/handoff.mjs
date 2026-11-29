@@ -5,6 +5,7 @@ import path from 'node:path'
 import crypto from 'node:crypto'
 import { approveArgs, approveLine, BUILD_CHANGED, RENDER_ASKS_AGAIN } from './handoff-approve.mjs'
 import { packShort, samePack } from './packid.mjs'
+import { inTheWay } from './handoff-place.mjs'
 
 export const TITLE = 'Snow Globe Seasons'
 export const STAMP_VERSION = 1
@@ -220,9 +221,9 @@ export const heldSentence = (name) => `"${name}" on the Desktop could not be wri
  * program holds the file, the disk is full, or what the system said.
  */
 export function whyNotAt(file, e) {
-  try {
-    if (fs.lstatSync(file).isDirectory()) return 'a folder lies at that path'
-  } catch {}
+  // order 419: a link, a folder or anything else that is not a plain file is in the way, and is named as what it is
+  const lies = inTheWay(file)
+  if (lies) return lies
   if (e?.code === 'ENOSPC') return 'the disk is full'
   if (heldOpen(e)) return 'another program holds that file open, or it may not be written'
   return String(e?.message ?? e).split('\n')[0]

@@ -14,6 +14,7 @@ import * as X from './lib/handoff-machine.mjs'
 import * as A from './lib/handoff-approve.mjs'
 import { rel } from './lib/paths.mjs'
 import { stopVerifiedProcess } from './lib/handoff-processes.mjs'
+import * as Place from './lib/handoff-place.mjs'
 // on Windows: a rename that waits for a file another program holds, here and in every node process started from here
 import './lib/handoff-win-fs.mjs'
 
@@ -67,12 +68,32 @@ function end(state, sentence, where = []) {
 function makeCtx(cmd, T, { background, live = true }) {
   fs.mkdirSync(H, { recursive: true })
   const log = file(`job-${cmd}.log`)
-  // order 413 b: work in the background writes its lines to a file of its own name until it knows how it ends
-  let out = file(background ? outNow(cmd) : outName(cmd))
   const lines = []
   const write = (f, text) => {
     try {
       fs.appendFileSync(f, text)
+    } catch {}
+  }
+  // order 413 b: work in the background writes its lines to a file of its own name until it knows how it ends.
+  // Order 419 a: that file is made new and exclusively by this work, after the tool's own old plain file at its
+  // place is taken away, and the lines go through the handle of that making and never through the name. Where a
+  // link, a folder or anything that is not a plain file lies there, it is in the way: nothing is written there,
+  // and the lines are kept in this work until they take their place
+  /** @type {number | null} */
+  let slot = null
+  /** @type {string | null} the file the lines are added to by its name, once they took their place */
+  let out = null
+  if (background) {
+    try {
+      slot = Place.freshSlot(file(outNow(cmd)))
+    } catch (e) {
+      write(log, `${clock()} the file of this run's printed lines could not be made at ${file(outNow(cmd))}: ${L.whyNotAt(file(outNow(cmd)), e)}\n`)
+    }
+  }
+  const writeOut = (text) => {
+    try {
+      if (slot !== null) fs.writeSync(slot, text)
+      else if (out) Place.addToPlain(out, text)
     } catch {}
   }
   return {
@@ -85,7 +106,7 @@ function makeCtx(cmd, T, { background, live = true }) {
     say(line) {
       lines.push(line)
       write(log, `${clock()} ${line}\n`)
-      if (background) write(out, `${line}\n`)
+      if (background) writeOut(`${line}\n`)
       else if (live) console.log(line)
     },
     /** A line for the log file alone. */
@@ -94,6 +115,19 @@ function makeCtx(cmd, T, { background, live = true }) {
     },
     heartbeat: null,
     heartbeatLine: null,
+    /**
+     * Order 419 a: the file of this run's lines is closed, before it is moved to its place.
+     * @returns {boolean} whether this work made that file itself; what else lies at its path is not this run's
+     */
+    endSlot() {
+      if (slot === null) return false
+      try {
+        fs.closeSync(slot)
+      } catch {}
+      slot = null
+      out = file(outNow(cmd))
+      return true
+    },
     /** Order 410, MUST 7: from here on the lines of work in the background go to the file of this name. */
     sayInto(name) {
       out = file(name)
@@ -451,11 +485,10 @@ function startWorker(cmd, carried = {}) {
   fs.mkdirSync(H, { recursive: true })
   // order 413 b: job-<word>.out, the lines of the last run that was not refused, is not emptied and not moved here.
   // This run writes to a file of its own name, and what an earlier run left under that name is settled first
+  // Order 419 a: the file of this run's lines is not made here. The work makes it itself, new and exclusively, so
+  // that nothing is written through a link and no file is emptied in its place
   leftLines(cmd)
   writeJson(jobFile(), { id, cmd, state: 'starting', pid: null, started: new Date().toISOString(), out: outNow(cmd), ...carried })
-  try {
-    fs.writeFileSync(file(outNow(cmd)), '')
-  } catch {}
   fs.rmSync(seenFile(), { force: true })
   process.env.HANDOFF_JOB = id
   if (WIN) {
@@ -503,14 +536,18 @@ const hasLines = (f) => {
 function settleLines(cmd, ctx, refused) {
   const now = file(outNow(cmd))
   const target = file(refused ? refusedOut(cmd) : outName(cmd))
-  const wrote = isFile(now)
+  // order 419 a: only a file that this work made itself is moved. Where a link, a folder or anything that is not a
+  // plain file lies at the place of the lines, it is in the way: it is not followed, not written and not removed.
+  // A plain file there is replaced by a new one (a move, or a file made new beside the place and moved onto it),
+  // never emptied and written in its place, so a second name of the same file keeps its bytes
+  const wrote = ctx.endSlot() && isFile(now)
   let why = ''
   try {
     if (!wrote) throw new Error('the file of this run is not there')
-    fs.renameSync(now, target)
+    Place.moveOnto(now, target)
   } catch {
     try {
-      fs.writeFileSync(target, ctx.lines.length ? `${ctx.lines.join('\n')}\n` : '')
+      Place.putFile(target, ctx.lines.length ? `${ctx.lines.join('\n')}\n` : '')
       if (wrote) fs.rmSync(now, { force: true })
     } catch (e) {
       why = L.whyNotAt(target, e)
@@ -536,7 +573,8 @@ function stoppedLines(cmd, job) {
   // work that said nothing before it was stopped takes the place of no earlier lines
   if (!hasLines(file(outNow(cmd)))) return outNow(cmd)
   try {
-    fs.renameSync(file(outNow(cmd)), file(outName(cmd)))
+    // order 419 a: a link, a folder or anything that is not a plain file at job-<word>.out is in the way
+    Place.moveOnto(file(outNow(cmd)), file(outName(cmd)))
     return outName(cmd)
   } catch {
     return outNow(cmd)
@@ -554,12 +592,13 @@ function leftLines(cmd) {
   const job = readOr(jobFile())
   if (job?.cmd === cmd && job.out === outNow(cmd) && job.refused !== true && hasLines(now)) {
     try {
-      fs.renameSync(now, file(outName(cmd)))
-      return
+      Place.moveOnto(now, file(outName(cmd)))
     } catch {}
   }
+  // order 419 a: asked again, for a second name of the file at job-<word>.out is still there after the move (the
+  // system moves nothing then). Its name alone is taken away, and the file keeps its bytes under its other name
   try {
-    fs.rmSync(now, { force: true })
+    if (isFile(now)) fs.rmSync(now, { force: true })
   } catch {}
 }
 
