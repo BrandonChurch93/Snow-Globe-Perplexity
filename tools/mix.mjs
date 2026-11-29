@@ -2,9 +2,9 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { parseArgs, rel } from './lib/paths.mjs'
 import { freeDiskGb } from './lib/browser.mjs'
-import { cfg, AUDIO, keptFile, readLedger, writeLedger } from './lib/audio.mjs'
+import { cfg, AUDIO, keptFile } from './lib/audio.mjs'
 import { holdSavedCut } from './lib/cutcheck.mjs'
-import { Refusal, finalMix, mixOne } from './lib/finalmix.mjs'
+import { Refusal, finalMix, mixOne, underFinalLock } from './lib/finalmix.mjs'
 
 const args = parseArgs(process.argv.slice(2))
 const text = (k) => (args[k] !== undefined && args[k] !== true ? String(args[k]) : null)
@@ -112,10 +112,24 @@ if (args.final === true) {
   const dir = path.join(AUDIO, 'mix')
   const base = which === 'a' ? `${candidate}-film-a` : candidate
   // A candidate or the blockout is a diagnostic: it is written as it is mixed and is not gated.
-  const m = mixOne({ cut, cutFile, name: base, which, candidate, musicFile, out: path.join(dir, `${base}.wav`), stem: path.join(dir, `${base}-music.wav`), skip, gains })
-  for (const f of m.drops) fs.rmSync(f, { force: true })
-  const ledger = readLedger()
-  ledger.mixes[m.ledger[0]] = m.ledger[1]
-  writeLedger(ledger)
+  // Order 370, ruling 6: its line of the ledger is written as the final mix writes its own. The run takes the lock of
+  // the final mix before it reads a sound and holds it to the end, and the ledger is written beside itself and moved
+  // into place (tools/lib/finalmix.mjs). Beside a final mix, or after a publication that was interrupted, it stops with
+  // one line and an exit code of 1, and has mixed and written nothing.
+  let m
+  try {
+    m = underFinalLock(
+      (replaceLedger) => {
+        const mixed = mixOne({ cut, cutFile, name: base, which, candidate, musicFile, out: path.join(dir, `${base}.wav`), stem: path.join(dir, `${base}-music.wav`), skip, gains })
+        for (const f of mixed.drops) fs.rmSync(f, { force: true })
+        replaceLedger((ledger) => void (ledger.mixes[mixed.ledger[0]] = mixed.ledger[1]))
+        return mixed
+      },
+      { again: 'run the mix again' },
+    )
+  } catch (e) {
+    if (!(e instanceof Refusal)) throw e
+    fail(`the mix is refused: ${e.message}. Nothing in audio/mix/ and no record was replaced.`)
+  }
   for (const line of m.lines) console.log(line)
 }
