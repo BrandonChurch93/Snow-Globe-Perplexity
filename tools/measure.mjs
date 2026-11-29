@@ -3,7 +3,7 @@ import path from 'node:path'
 import { parseArgs, rel, readJson, writeJson } from './lib/paths.mjs'
 import { Session, cfg, currentSeasonHashes, formatById } from './lib/page.mjs'
 import { composeComparison } from './lib/compose.mjs'
-import { METHOD, MEASURES, Pages, approvedFor, drawJudged, m1, m2, m3, m4, m5, m6, measuresFor, miniatureInFrame, momentEntry, printLine, rgba, shakesFor, shownParts, toMarkdown } from './lib/measures.mjs'
+import { METHOD, MEASURES, Pages, approvedFor, drawJudged, keptServes, keptStill, m1, m2, m3, m4, m5, m6, measuresFor, miniatureInFrame, momentEntry, printLine, rgba, shakesFor, shownParts, toMarkdown } from './lib/measures.mjs'
 
 const args = parseArgs(process.argv.slice(2))
 const unit = args.unit && args.unit !== true ? String(args.unit) : ''
@@ -31,7 +31,7 @@ if (args.force !== true && fs.existsSync(jsonFile)) {
   const prev = readJson(jsonFile)
   if (same(prev)) for (const l of prev.lines) if (!(asked && now.includes(l.measure))) lines.set(`${l.measure}:${l.still}`, l)
 }
-const kept = lines.size
+let kept = lines.size
 
 const has = (m, still) => lines.has(`${m}:${still}`)
 const put = (l) => {
@@ -67,6 +67,13 @@ try {
   const first = await pages.first()
   const page = await first.evaluate(() => ({ judged: window.showcase.dev.judged(), parts: window.showcase.dev.parts(), film: window.showcase.film() }))
   const entries = page.judged.filter((e) => e.unit === unit)
+  // A kept M1 line of an opening still is kept only when it says it was measured on the picture of the stage and that picture
+  // still lies on disk with a record that matches and says stage. Otherwise that one line is measured again, and no other:
+  // a kept line of a still of another kind is never asked for its picture here.
+  for (const e of entries.filter((x) => x.kind === 'opening')) {
+    const key = `M1:${e.id}`
+    if (lines.has(key) && !(keptServes(e, lines.get(key)) && keptStill(e, { tier })) && lines.delete(key)) kept--
+  }
   const shakes = shakesFor(unit, page.film)
   const restKeys = new Set(cfg.keys.filter((k) => k.unit === unit && k.state === 'rest').map((k) => k.id))
   const wants = (e) => {
@@ -105,7 +112,9 @@ try {
     if (need('M1')) {
       try {
         const mini = e.camera === 'interior' ? miniatureInFrame(await rgba(ids.file), page.parts, e.season) : null
-        put(m1(e, real.record, size, mini))
+        const measured = m1(e, real.record, size, mini)
+        // only the M1 line of an opening still says which picture it was measured on; every other line keeps its shape
+        put(e.kind === 'opening' ? { ...measured, picture: real.record.picture } : measured)
       } catch (error) {
         put(failed('M1', e.id, error))
       }
