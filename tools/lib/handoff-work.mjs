@@ -1524,6 +1524,11 @@ async function approveRender(ctx, words) {
   awake.stop()
   const now = longRunNow(ctx, { doc, test, stamp, mode, awake })
   if (now.free < now.left.total) return fail(`the drive of the clone has ${L.gb(now.free).toFixed(1)} GB free, and what is still to do of the render needs ${L.gb(now.left.total).toFixed(1)} GB at its fullest. ${none}. Make room on that drive, then run the same approve line again`)
+  // order 410, SHOULD 3: a yes covers a render that would start. So the approve line asks the one guard of the
+  // render line, the opening pack on disk among it, before anything of a yes is written. It hands in what its own
+  // doctor said just now, and the question writes nothing, puts nothing back and draws nothing
+  const guard = await renderGuard(ctx, { see: async () => doc, look: true })
+  if (guard.why) return fail(`the render line would be refused now and would draw nothing: ${String(guard.said).trim().replace(/[.\s]+$/, '')}. ${none}`)
   // a line that Brandon cannot have read in the test's report goes to him first: the same line a second time records his yes
   const askedFile = path.join(ctx.H, A.APPROVAL_FILES.asked)
   const asked = readOr(askedFile)

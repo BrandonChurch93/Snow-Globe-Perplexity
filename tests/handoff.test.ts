@@ -5716,3 +5716,60 @@ describe('order 410, MUST 9: the stop of a render names the render line only whe
     expect(guideCommands(fs.readFileSync(rel('RENDER-ON-YOUR-PC.md'), 'utf8')).size).toBe(27)
   })
 })
+
+describe('order 410, SHOULD 3: the approve line asks the guard of the render before a yes is recorded', () => {
+  const WIN = process.platform === 'win32'
+  // the approve line runs the doctor, which loads the page of the build: so the road by the command line needs the
+  // build of this engine in this clone (step 1.3 makes it). Where there is none, the test of the source below holds alone.
+  const built = () => {
+    try {
+      return readJson(rel('dist', 'build.json')).engineHash === E410 && fs.existsSync(rel('dist', 'index.html'))
+    } catch {
+      return false
+    }
+  }
+
+  it.skipIf(WIN || process.platform !== 'linux' || !built())('S3, command line: a short test that passed, then a manifest on disk that is not the one the stamp names, then the approve line with a yes, twice: FAIL and exit 1 both times in the words of the render line, no yes and no asked line on record, and no render line named', async () => {
+    const { root, H } = scratch410({ ended: { setup: at410('PASS', 1), doctor: at410('PASS', 2), test: at410('PASS', 3, { pack: HERE410 }) } })
+    try {
+      fs.rmSync(path.join(root, 'dist'), { recursive: true, force: true })
+      for (const n of ['dist', 'public', 'assets-full']) fs.symlinkSync(rel(n), path.join(root, n), 'junction')
+      // the report of the test and its film, as a yes names them by their sha256
+      write410(path.join(H, 'report-test.txt'), 'the report of the short test\n')
+      const film = path.join(H, 'test', 'the-test-film.mp4')
+      write410(film, 'the test film')
+      await passedTest410(root, H, { testFilm: { file: film, sha256: sha256(fs.readFileSync(film)) }, longRun: [] })
+      const manifest = path.join(root, 'render', 'opening-pack', 'manifest.json')
+      fs.writeFileSync(manifest, fs.readFileSync(manifest, 'utf8') + '\n')
+      // the first line, and the same line once more, as a line that is new since the test asks for it
+      for (const n of [1, 2]) {
+        const said = line410(root, 'approve', ['render', 'yes', 'the', 'full', 'render', 'may', 'start'], SMALL410)
+        expect(said.code, `line ${n}`).toBe(1)
+        expect(said.last, `line ${n}`).toMatch(/^FAIL: the render line would be refused now and would draw nothing: the opening pack in render\/opening-pack is not the pack the stamp names: manifest\.json has the sha256 [0-9a-f]{12} and the stamp names [0-9a-f]{12}\. /)
+        expect(said.last.slice(-`. ${L.PACK_STOP}. No yes is recorded`.length), `line ${n}`).toBe(`. ${L.PACK_STOP}. No yes is recorded`)
+        expect(said.out, `line ${n}`).not.toContain('node tools/handoff.mjs render')
+        expect(fs.existsSync(path.join(H, A.APPROVAL_FILES.render)), `line ${n}`).toBe(false)
+        expect(fs.existsSync(path.join(H, A.APPROVAL_FILES.asked)), `line ${n}`).toBe(false)
+      }
+    } finally {
+      sweep410(root)
+    }
+  }, 600000)
+
+  it('S3, the source: the approve line asks the guard after its own doctor and its own questions, hands it what that doctor said, and writes nothing of a yes before it', () => {
+    const work = fs.readFileSync(rel('tools', 'lib', 'handoff-work.mjs'), 'utf8')
+    const approve = work.slice(work.indexOf('async function approveRender(ctx, words) {'), work.indexOf('async function approveUpload(ctx, words) {'))
+    const ask = 'const guard = await renderGuard(ctx, { see: async () => doc, look: true })'
+    expect(approve.split(ask).length - 1).toBe(1)
+    expect(approve).toContain("if (guard.why) return fail(`the render line would be refused now and would draw nothing: ${String(guard.said).trim().replace(/[.\\s]+$/, '')}. ${none}`)")
+    expect(approve.indexOf('const doc = await doctor(ctx)')).toBeLessThan(approve.indexOf(ask))
+    for (const write of ['writeJson(askedFile,', 'writeJson(path.join(ctx.H, A.APPROVAL_FILES.render)', 'Next: node tools/handoff.mjs render']) {
+      expect(approve.indexOf(write), write).toBeGreaterThan(approve.indexOf(ask))
+      expect(approve.split(write).length - 1, write).toBe(1)
+    }
+    // the guard holds the pack on disk to the pack the stamp names, in the words of the render line
+    const guard = work.slice(work.indexOf('export async function renderGuard('), work.indexOf('export async function renderWouldRefuse('))
+    expect(guard).toContain('const heldPack = await P.openHeld(PACK_DIR, { named: stamp.opening?.files, where: short(PACK_DIR) })')
+    expect(guard).toContain("`${heldPack.why}. ${L.PACK_STOP}`")
+  })
+})
