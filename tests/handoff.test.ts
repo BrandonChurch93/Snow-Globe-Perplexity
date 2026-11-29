@@ -5441,7 +5441,7 @@ describe('order 410, MUST 7: a line that is refused before any work leaves the r
       const r = await Up.upload(f.ctx)
       // past the last refusal: a FAIL of its own, since the stand-in names no address
       expect(r.pass).toBe(false)
-      expect(r.refused).toBeUndefined()
+      expect((r as { refused?: boolean }).refused).toBeUndefined()
       expect(r.why).toContain('GitHub named no address to send the files of this release to')
       const after = facts410(path.dirname(f.zip), kept)
       for (const n of kept) expect(after[n]).not.toBe(before[n])
@@ -5648,9 +5648,9 @@ describe('order 410, MUST 9: the stop of a render names the render line only whe
     // a render that passed and whose check is next: the render line is not named, and no reason is said for it
     expect(L.statusPlan({ ...base, ended: { ...passed, render: at410('PASS', 4, { pack: HERE410 }) }, renderWhy: why })).toMatchObject({ stage: 'check', next: 'node tools/handoff.mjs check' })
     // the stop: '' only where the plan names the render line
-    expect(L.renderStopSays({ stage: 'render', next: 'node tools/handoff.mjs render', why: 'any words' })).toBe('')
-    expect(L.renderStopSays({ stage: 'setup', next: 'node tools/handoff.mjs setup', why: 'the build in this clone is not made' })).toBe(`Its line is not the next one now. ${STATUS}`)
-    expect(L.renderStopSays({ stage: 'test', next: '', why: 'the short test ended in FAIL on this build' })).toBe(`Its line is not the next one now. ${STATUS}`)
+    expect(L.renderStopSays({ next: 'node tools/handoff.mjs render', why: 'any words' })).toBe('')
+    expect(L.renderStopSays({ next: 'node tools/handoff.mjs setup', why: 'the build in this clone is not made' })).toBe(`Its line is not the next one now. ${STATUS}`)
+    expect(L.renderStopSays({ next: '', why: 'the short test ended in FAIL on this build' })).toBe(`Its line is not the next one now. ${STATUS}`)
     expect(L.renderStopSays(L.statusPlan({ ...base, ended: passed, job: stopped, renderWhy: why }))).toBe(`Its line would be refused now and would draw nothing. ${STATUS}`)
     expect(L.renderStopSays(L.statusPlan({ ...base, ended: passed, job: stopped, packWhy: 'the pack is off' }))).toBe(`Its line would be refused now and would draw nothing, because the opening pack on disk may not be used. ${STATUS}`)
     // the reader's case by function: a PASS of the render on record and the build of another engine
@@ -5694,7 +5694,7 @@ describe('order 410, MUST 9: the stop of a render names the render line only whe
       again({})
       // a small run without its made up sound, and a line that is not the tool's own small run: the stamp is not released
       holds("a small run of the tool's own tests needs its made up sound", 'fast-watch,linux,small,software')
-      holds(L.renderRefusals({ stamp: readJson(path.join(root, 'render', 'STAMP.json')), engineHash: E410, doctor: { pass: true }, test: { pass: true, engineHash: E410 }, sound: [] })[0].replace(/[.\s]+$/, ''), 'fast-watch')
+      holds(L.renderRefusals({ stamp: readJson(path.join(root, 'render', 'STAMP.json')), engineHash: E410, doctor: { pass: true }, test: { pass: true, engineHash: E410 }, sound: [], freeGb: 1000, needGb: 1 })[0].replace(/[.\s]+$/, ''), 'fast-watch')
       expect(line410(root, 'status', [], SMALL410).out).toContain('NEXT LINE: node tools/handoff.mjs render')
     } finally {
       sweep410(root)
@@ -5898,7 +5898,7 @@ describe('order 410, MUST 4: the frames a render has done count the PNGs kept in
   }
   const CHUNK = { first: 12, last: 23 }
   const line = (frame: number) => filmToolLine({ chunk: CHUNK, frame, seconds: 3.2, left: CHUNK.last - frame, average: 3.2, samples: 4, samplesLeft: 4 * (CHUNK.last - frame), perSample: 0.8 })
-  const RENDER = { cmd: 'render', how: 'gone', line: 'node tools/handoff.mjs render' }
+  const RENDER = { cmd: 'render', how: 'gone' as const, line: 'node tools/handoff.mjs render' }
 
   it('4 a, the files: a PNG in work counts where the film\'s tool keeps it, by that tool\'s own check of a PNG and the same reading of its record, and nowhere else', async () => {
     const { pngOk } = await import('../tools/lib/frames.mjs')
