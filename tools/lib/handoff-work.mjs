@@ -2127,8 +2127,10 @@ export async function deliver(ctx, reportText) {
   const cfg = loadCfg()
   const mode = modeOf(ctx, cfg)
   const checked = readOr(path.join(ctx.H, 'check.json'))
-  if (!checked?.pass) return { pass: false, why: 'the check has not passed here, so nothing is delivered. Run: node tools/handoff.mjs check' }
-  if (checked.small !== mode.small) return { pass: false, why: 'the check that passed was of another kind of run than this one. Run: node tools/handoff.mjs check' }
+  // order 392, SHOULD 2: a delivery that ends before anything was copied is a refusal, so that the word that writes
+  // the records (carryOut of tools/handoff.mjs) leaves deliver.json of a delivery that passed as it was
+  if (!checked?.pass) return { pass: false, refused: true, why: 'the check has not passed here, so nothing is delivered. Run: node tools/handoff.mjs check' }
+  if (checked.small !== mode.small) return { pass: false, refused: true, why: 'the check that passed was of another kind of run than this one. Run: node tools/handoff.mjs check' }
   // order 373, MUST 2: what the check passed with another opening pack than this clone holds now is not delivered
   const packHere = readStamp()?.opening?.files ?? null
   if (!P.samePack(checked.pack, packHere)) return { pass: false, refused: true, pack: packHere, why: `nothing is delivered: the check passed with ${checked.pack ? `another opening pack (${P.packShort(checked.pack)})` : 'no opening pack named in its record'}, and the stamp of this clone names ${P.packShort(packHere)}. ${OTHER_PACK}` }
@@ -2137,14 +2139,23 @@ export async function deliver(ctx, reportText) {
   const report = path.join(folder, `${L.TITLE} - Render Report.txt`)
   const targets = L.KINDS.map((kind) => ({ kind, from: checked.files[kind], to: path.join(folder, L.deliveryName(kind, mode.format.width, mode.format.height)) }))
   const other = unexpectedEntries(folder, [...targets.map(({ to }) => path.basename(to)), path.basename(report)])
-  const leave = (names) => ({ pass: false, refused: true, why: `left the Desktop folder alone at ${folder}. It contains other or changed files: ${names.join(', ')}` })
-  if (other.length) return leave(other)
   const previous = readOr(path.join(ctx.H, 'deliver.json'))
+  // order 392, SHOULD 2: where the record of a delivery that passed names this folder and another opening pack than
+  // the one here now, the refusal says whose files these are. It says what was measured and no more: the time and
+  // the pack the kept record names, and the pack the stamp of this clone names now. The folder is never touched
+  let earlier = ''
+  if (previous?.pass === true && previous.folder === folder && !P.samePack(previous.pack, packHere)) {
+    const ended = readOr(path.join(ctx.H, 'ended.json'), {})?.deliver
+    const when = previous.time ?? (ended?.state === 'PASS' ? ended.time : '')
+    earlier = `. These are the files of your delivery${when ? ` of ${when}` : ' before this one'}, made with ${previous.pack ? `the opening pack ${P.packShort(previous.pack)}` : 'an opening pack its record does not name'}, and the opening pack of this clone is ${P.packShort(packHere)} now; the film With Prompt among them is out of date. Move or rename this folder yourself and tell me, then I run the same line again.`
+  }
+  const leave = (names) => ({ pass: false, refused: true, why: `left the Desktop folder alone at ${folder}. It contains other or changed files: ${names.join(', ')}${earlier}` })
+  if (other.length) return leave(other)
   const exists = (file) => !!fs.lstatSync(file, { throwIfNoEntry: false })
   const priorReport = exists(report)
   if (priorReport && (previous?.report !== report || !fileMatches(report, previous?.reportSha256))) return leave([path.basename(report)])
   for (const { kind, from, to } of targets) {
-    if (!from || !fileMatches(from.file, from.sha256, from.bytes)) return { pass: false, why: `${kind} is not the file that was checked any more (${from ? short(from.file) : 'not named'}). Run the check again` }
+    if (!from || !fileMatches(from.file, from.sha256, from.bytes)) return { pass: false, refused: true, why: `${kind} is not the file that was checked any more (${from ? short(from.file) : 'not named'}). Run the check again` }
     if (exists(to) && !fileMatches(to, from.sha256, from.bytes)) return leave([path.basename(to)])
   }
   fs.mkdirSync(folder, { recursive: true })
@@ -2185,7 +2196,7 @@ export async function deliver(ctx, reportText) {
     if (L.heldOpen(e)) return { pass: false, why: L.heldSentence(path.basename(report)) }
     throw e
   }
-  return { pass, why: `the four files and the report are in ${folder}. Next, only if Brandon says yes to sending them to the remote team: node tools/handoff.mjs upload. Then: node tools/handoff.mjs clean`, rows, folder, files, report, reportSha256, small: mode.small, pack: packHere, sources: checked.sources ?? null }
+  return { pass, why: `the four files and the report are in ${folder}. Next, only if Brandon says yes to sending them to the remote team: node tools/handoff.mjs upload. Then: node tools/handoff.mjs clean`, rows, folder, files, report, reportSha256, small: mode.small, pack: packHere, sources: checked.sources ?? null, time: new Date().toISOString() }
 }
 
 /** @param {((ctx: any, mode: any) => {file: string, entries: number, bytes: number}) | null} recordsZip */

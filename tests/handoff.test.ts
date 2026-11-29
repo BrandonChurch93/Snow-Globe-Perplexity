@@ -3914,7 +3914,7 @@ describe('order 373: what is joined into a film is what passed, and every record
     expect(check).toContain('The film was made with another opening pack than the one this clone holds now')
     expect(check).toContain("${ofPack ? '' : `. ${OTHER_PACK}`}")
     expect(work).toContain("return end({ pass: true, pack: stamp.opening?.files ?? null, why: `the two films, the loop and the screenshot are made in")
-    expect(work).toContain('small: mode.small, pack: packHere, sources: checked.sources ?? null }')
+    expect(work).toContain('small: mode.small, pack: packHere, sources: checked.sources ?? null, time: new Date().toISOString() }')
     // the row of the check, by the function it asks: a film A whose opening names the earlier pack
     const filmA = { pack: OTHER, chunks: [{ what: 'opening', first: 0, last: 1, sha256: SHA('1'), pack: OTHER }, { what: 'film-b', first: 0, last: 1, sha256: SHA('3') }] }
     expect(Work.filmOfApproved('film-a', filmA, filmA.chunks, HERE)).toBe(`its chunk of the opening 0 to 1 is of another pack (${Pack.packShort(OTHER)}), and this render reads ${Pack.packShort(HERE)}`)
@@ -4216,6 +4216,92 @@ describe('order 373: what is joined into a film is what passed, and every record
       expect(at('packDir = await smallPack(ctx, mode,')).toBeLessThan(at('on disk is not taken: ${v.why}'))
       expect(at('on disk is not taken: ${v.why}')).toBeLessThan(at('carrying on: this is start'))
     } finally {
+      fs.rmSync(t, { recursive: true, force: true })
+    }
+  })
+})
+
+describe('order 392: a line that is refused leaves every record, report and file of a line that passed as it was, byte for byte', () => {
+  const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'order-392-'))
+  const E = engineHash()
+  // the pack the stamp of this clone names, and another one
+  const HERE = readJson(rel('render', 'STAMP.json')).opening.files as Record<string, string>
+  const OTHER = { ...HERE, 'manifest.json': SHA('e') }
+  /** Every file under `dir`, by its sha256 and its time of writing. */
+  const factsOf = (dir: string) => {
+    const out: Record<string, string> = {}
+    const walk = (d: string) => {
+      for (const n of fs.existsSync(d) ? fs.readdirSync(d).sort() : []) {
+        const f = path.join(d, n)
+        if (fs.statSync(f).isDirectory()) walk(f)
+        else out[path.relative(dir, f).split(path.sep).join('/')] = `${L.sha256File(f)} ${fs.statSync(f).mtimeMs}`
+      }
+    }
+    walk(dir)
+    return out
+  }
+  /** What a word is handed by the command line, with the folder of the records a test's own. */
+  const ctxOf = (cmd: string, H: string, T: Record<string, unknown> = { small: true }) => ({ cmd, T, H, lines: [] as string[], tables: [], say: () => {}, note: () => {}, heartbeat: null, heartbeatLine: null, args: [] as string[] })
+  const write = (f: string, text: string) => {
+    fs.mkdirSync(path.dirname(f), { recursive: true })
+    fs.writeFileSync(f, text)
+    return f
+  }
+  const fileOf = (kind: string, f: string) => ({ kind, file: f, bytes: fs.statSync(f).size, sha256: L.sha256File(f) })
+
+  // SHOULD 2, the reader's fixture: a delivery that passed, then another pack, then the deliver line. The road is the
+  // one of the command line: carryOut of tools/handoff.mjs, which runs the word and writes its report and records
+  it('SHOULD 2: a deliver that is refused does not write over deliver.json of the delivery that passed, and the refusal for the Desktop folder says whose files those are', async () => {
+    const t = tmp()
+    const desktop = path.join(t, 'Desktop')
+    const spy = vi.spyOn(Machine, 'readMachine').mockReturnValue({ desktop } as ReturnType<typeof Machine.readMachine>)
+    try {
+      const Tool = await import('../tools/handoff.mjs')
+      const H = path.join(t, 'handoff')
+      const { width, height } = Work.modeOf({ T: { small: true } }, Work.loadCfg()).format
+      const folder = path.join(desktop, L.deliveryFolder(true))
+      // the delivery that passed, of films made with the earlier pack: four files and the report on the Desktop
+      const there = L.KINDS.map((kind: string) => fileOf(kind, write(path.join(folder, L.deliveryName(kind, width, height)), `the ${kind} of the earlier delivery`)))
+      const report = write(path.join(folder, `${L.TITLE} - Render Report.txt`), 'the report of the earlier delivery')
+      const time = '2026-11-29T05:00:00.000Z'
+      const passed = { pass: true, why: `the four files and the report are in ${folder}`, folder, files: there, report, reportSha256: L.sha256File(report), small: true, pack: OTHER, time, sources: null, rows: there.map((f: { file: string }) => ({ check: path.basename(f.file), found: 'the checked file', wanted: 'the checked file, byte for byte', pass: true })), command: 'deliver' }
+      write(path.join(H, 'deliver.json'), JSON.stringify(passed, null, 2) + '\n')
+      write(path.join(H, 'report-deliver.txt'), 'the report of the delivery that passed\n')
+      write(path.join(H, 'ended.json'), JSON.stringify({ deliver: { state: 'PASS', why: passed.why, time, engineHash: E, pack: OTHER } }))
+      const bytes = fs.statSync(path.join(H, 'deliver.json')).size
+      const kept = () => Object.fromEntries(Object.entries(factsOf(H)).filter(([n]) => ['deliver.json', 'report-deliver.txt', 'ended.json'].includes(n)))
+      const before = kept()
+      const onDesktop = factsOf(desktop)
+      // 1. the pack changed, the check ran and did not pass, and the deliver line is run
+      write(path.join(H, 'check.json'), JSON.stringify({ pass: false, small: true, pack: HERE, why: '2 of the checks fail' }))
+      const first = await Tool.carryOut('deliver', ctxOf('deliver', H))
+      expect(first.state).toBe('FAIL')
+      expect(kept()).toEqual(before)
+      expect(fs.statSync(path.join(H, 'deliver.json')).size).toBe(bytes)
+      expect(factsOf(desktop)).toEqual(onDesktop)
+      expect(first.report).toBe(path.join(H, 'report-deliver-refused.txt'))
+      expect(readJson(path.join(H, 'refused.json')).deliver).toMatchObject({ state: 'FAIL', refused: true })
+      // 2. the film was made again with the pack of this clone and checked: film A is another file now
+      const made = L.KINDS.map((kind: string) => fileOf(kind, write(path.join(t, 'made', `${kind}.bin`), kind === 'film-a' ? 'film A, made again with the pack of this clone' : `the ${kind} of the earlier delivery`)))
+      write(path.join(H, 'check.json'), JSON.stringify({ pass: true, small: true, pack: HERE, files: Object.fromEntries(made.map((f: { kind: string }) => [f.kind, f])) }))
+      const second = await Tool.carryOut('deliver', ctxOf('deliver', H))
+      expect(second.state).toBe('FAIL')
+      expect(second.why).toBe(
+        `left the Desktop folder alone at ${folder}. It contains other or changed files: ${L.deliveryName('film-a', width, height)}. These are the files of your delivery of ${time}, made with the opening pack ${Pack.packShort(OTHER)}, and the opening pack of this clone is ${Pack.packShort(HERE)} now; the film With Prompt among them is out of date. Move or rename this folder yourself and tell me, then I run the same line again.`,
+      )
+      // the tool has measured no pull, and says none
+      expect(second.why).not.toMatch(/pull/i)
+      expect(kept()).toEqual(before)
+      expect(factsOf(desktop)).toEqual(onDesktop)
+      // 3. the same folder with a record of a delivery of this very pack: the files are named, and no other pack is
+      write(path.join(H, 'deliver.json'), JSON.stringify({ ...passed, pack: HERE }, null, 2) + '\n')
+      const third = await Tool.carryOut('deliver', ctxOf('deliver', H))
+      expect(third.why).toBe(`left the Desktop folder alone at ${folder}. It contains other or changed files: ${L.deliveryName('film-a', width, height)}`)
+      expect(factsOf(desktop)).toEqual(onDesktop)
+      // a delivery that passes says its time in its record, so that a later refusal can name it
+      expect(fs.readFileSync(rel('tools', 'lib', 'handoff-work.mjs'), 'utf8')).toMatch(/return \{ pass, why: `the four files and the report are in \$\{folder\}[^\n]*, time: new Date\(\)\.toISOString\(\)/)
+    } finally {
+      spy.mockRestore()
       fs.rmSync(t, { recursive: true, force: true })
     }
   })
