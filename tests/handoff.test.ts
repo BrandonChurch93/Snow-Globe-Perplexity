@@ -5527,7 +5527,9 @@ describe('order 410, SHOULD 1: the refusal for the Desktop folder says whose fil
   it('S1, the file: the row of that sentence names both endings, and says of the first what the tool measured', () => {
     const guide = fs.readFileSync(rel('RENDER-ON-YOUR-PC.md'), 'utf8')
     const row = guide.split('\n').find((l) => l.startsWith('| `left the Desktop folder alone at ... It contains other or changed files: ...` |')) ?? ''
-    expect(row).toContain('Where the sentence goes on with `These are the files of your delivery of ...`, the tool found in the folder exactly the files its record of that delivery names, each by its name and SHA-256, and they were made with another opening pack: give Brandon that part word for word.')
+    // order 413 d: the row says of the pack only what the sentence says of it
+    expect(row).toContain('Where the sentence goes on with `These are the files of your delivery of ...`, the tool found in the folder exactly the files its record of that delivery names, each by its name and SHA-256. Where it then names the opening pack they were made with, that is another pack than this clone names now.')
+    expect(row).not.toContain('and they were made with another opening pack')
     expect(row).toContain('Where it goes on with `The record of your delivery of ...`, the tool did not find exactly those files there and does not say whose files these are: give Brandon that part word for word too, and stop |')
     expect(row).not.toContain('the folder holds an earlier delivery')
     const work = fs.readFileSync(rel('tools', 'lib', 'handoff-work.mjs'), 'utf8')
@@ -6216,13 +6218,15 @@ const delivery413 = (ended: Record<string, unknown> = {}) => {
   return { root, H, home, desktop, folder, names, made, line }
 }
 
+// The Desktop of these lines is the folder Desktop in a home of the test. On Windows the Desktop is not read from the
+// home (tests of order 410, SHOULD 1), so these tests are skipped there: they would write to the Desktop of the machine
 describe('order 413, c: the record of a delivery that passed is never replaced unless its bytes lie safe at the path the sentence names', () => {
   const passedBefore = (folder: string) => JSON.stringify({ pass: true, why: `the four files and the report are in ${folder}`, folder, files: [], small: true, pack: HERE410, time: '2026-11-29T05:00:00.000Z', command: 'deliver' }, null, 2) + '\n'
   /** Every path of a .json file a sentence names. */
   const jsonPaths = (said: string) => said.match(/[^\s"]+\.json/g) ?? []
   const shaOr = (f: string) => (fs.existsSync(f) && fs.lstatSync(f).isFile() ? L.sha256File(f) : 'not a file')
 
-  it('413 c 1, command line: a delivery that passed, a folder at the path of the aside, and a program that holds the second copy: the bytes of the record that passed are on disk at a path the sentence names, the same by sha256; the line is refused before any copy, nothing is on the Desktop, and no record changes', () => {
+  it.skipIf(process.platform === 'win32')('413 c 1, command line: a delivery that passed, a folder at the path of the aside, and a program that holds the second copy: the bytes of the record that passed are on disk at a path the sentence names, the same by sha256; the line is refused before any copy, nothing is on the Desktop, and no record changes', () => {
     const d = delivery413({ deliver: at410('PASS', 6, { pack: HERE410 }) })
     try {
       const record = path.join(d.H, 'deliver.json')
@@ -6255,7 +6259,7 @@ describe('order 413, c: the record of a delivery that passed is never replaced u
     }
   }, 120000)
 
-  it('413 c 2, command line: with nothing at the path of the aside the same hold stays a FAIL, and its sentence says "is kept at" of a file that is the record that passed by its sha256; a second hold in a row names it too, a refusal in between leaves it, and a delivery that passes takes it away and makes none again', () => {
+  it.skipIf(process.platform === 'win32')('413 c 2, command line: with nothing at the path of the aside the same hold stays a FAIL, and its sentence says "is kept at" of a file that is the record that passed by its sha256; a second hold in a row names it too, a refusal in between leaves it, and a delivery that passes takes it away and makes none again', () => {
     const d = delivery413({ deliver: at410('PASS', 6, { pack: HERE410 }) })
     try {
       const record = path.join(d.H, 'deliver.json')
@@ -6296,7 +6300,7 @@ describe('order 413, c: the record of a delivery that passed is never replaced u
     }
   }, 240000)
 
-  it('413 c 3: a folder at the path of the aside where no delivery passed before is not in the way and is left as it is: the delivery passes', () => {
+  it.skipIf(process.platform === 'win32')('413 c 3: a folder at the path of the aside where no delivery passed before is not in the way and is left as it is: the delivery passes', () => {
     const d = delivery413()
     try {
       const aside = path.join(d.H, 'deliver-passed-before.json')
@@ -6309,4 +6313,68 @@ describe('order 413, c: the record of a delivery that passed is never replaced u
       sweep410(d.root)
     }
   }, 120000)
+})
+
+describe('order 413, d: where the record of a delivery does not name its opening pack, the refusal for the Desktop folder says so, and does not say that the film With Prompt is out of date', () => {
+  const TIME = '2026-11-29T05:00:00.000Z'
+
+  it.skipIf(process.platform === 'win32')('413 d 1, command line: the record of a delivery that passed names the folder and no opening pack. With exactly its files there the sentence says that the record does not name the pack and that the tool does not know whether the film With Prompt is of the pack of this clone; with a file of another origin beside them it says what the record names; the folder is never touched', () => {
+    // the row of the delivery names no pack either, as a record of an older tool does not
+    const { root, H } = scratch410({ ended: { setup: at410('PASS', 1), doctor: at410('PASS', 2), test: at410('PASS', 3, { pack: HERE410 }), render: at410('PASS', 4, { pack: HERE410 }), check: at410('PASS', 5, { pack: HERE410 }), deliver: { ...at410('PASS', 0), time: TIME } } })
+    try {
+      const home = path.join(root, 'home')
+      const { width, height } = Work.modeOf({ T: {} }, Work.loadCfg()).format
+      const folder = path.join(home, 'Desktop', L.deliveryFolder(false))
+      const nameOf = (kind: string) => L.deliveryName(kind, width, height)
+      const report = path.join(folder, `${L.TITLE} - Render Report.txt`)
+      // what the line would deliver: a film A of other bytes than the one in the folder
+      const made = L.KINDS.map((kind: string) => fileOf410(kind, write410(path.join(root, 'made', `${kind}.bin`), kind === 'film-a' ? 'film A, as the check of this clone passed it' : `the ${kind} of the earlier delivery`)))
+      write410(path.join(H, 'check.json'), JSON.stringify({ pass: true, small: false, pack: HERE410, files: Object.fromEntries(made.map((f) => [f.kind, f])) }))
+      const named = L.KINDS.map((kind: string) => ({ kind, file: path.join(folder, nameOf(kind)), bytes: `the ${kind} of the earlier delivery`.length, sha256: sha256(`the ${kind} of the earlier delivery`) }))
+      write410(path.join(H, 'deliver.json'), JSON.stringify({ pass: true, why: `the four files and the report are in ${folder}`, folder, files: named, report, reportSha256: sha256('the report of the earlier delivery'), small: false, time: TIME }, null, 2) + '\n')
+      for (const kind of L.KINDS) write410(path.join(folder, nameOf(kind)), `the ${kind} of the earlier delivery`)
+      write410(report, 'the report of the earlier delivery')
+      const all = () => {
+        const out: Record<string, string> = {}
+        for (const n of fs.readdirSync(folder).sort()) out[n] = `${L.sha256File(path.join(folder, n))} ${fs.statSync(path.join(folder, n)).mtimeMs}`
+        return out
+      }
+      const kept = ['deliver.json', 'ended.json']
+      const records = facts410(H, kept)
+      const deliver = () => line410(root, 'deliver', [], 'fast-watch', { HOME: home })
+      // 1. exactly the files of the record: whose they are is measured, the pack they were made with is not
+      let before = all()
+      let said = deliver()
+      expect(said.code, said.out).toBe(1)
+      expect(said.out).not.toContain('out of date')
+      expect(said.out).not.toContain('an opening pack its record does not name')
+      expect(said.last).toBe(`FAIL: left the Desktop folder alone at ${folder}. It contains other or changed files: ${nameOf('film-a')}. These are the files of your delivery of ${TIME}. Its record does not name the opening pack they were made with, so the tool does not know whether the film With Prompt among them is of the pack this clone names now (${Pack.packShort(HERE410)}). Move or rename this folder yourself and tell me, then I run the same line again.`)
+      expect(all()).toEqual(before)
+      // 2. a file of another origin beside them: what the record names, and not whose files these are
+      write410(path.join(folder, 'Someone else.txt'), 'not a film')
+      before = all()
+      said = deliver()
+      expect(said.code, said.out).toBe(1)
+      expect(said.out).not.toContain('out of date')
+      expect(said.out).not.toContain('an opening pack its record does not name')
+      expect(said.last).toBe(`FAIL: left the Desktop folder alone at ${folder}. It contains other or changed files: Someone else.txt. The record of your delivery of ${TIME} names this folder. It does not name the opening pack that delivery was made with, and the opening pack of this clone is ${Pack.packShort(HERE410)} now. The folder does not hold exactly the files that record names, each by its name and SHA-256, so the tool does not say whose files these are`)
+      expect(all()).toEqual(before)
+      // both are refusals: the record of the delivery that passed and its row are as they were, and no copy of it lies aside
+      expect(facts410(H, kept)).toEqual(records)
+      expect(fs.existsSync(path.join(H, 'deliver-passed-before.json'))).toBe(false)
+    } finally {
+      sweep410(root)
+    }
+  }, 240000)
+
+  it('413 d 2, the file: the row of that sentence says of the pack what the sentence says: another pack where the record names one, not known where it names none', () => {
+    const guide = fs.readFileSync(rel('RENDER-ON-YOUR-PC.md'), 'utf8')
+    const row = guide.split('\n').find((l) => l.startsWith('| `left the Desktop folder alone at ... It contains other or changed files: ...` |')) ?? ''
+    expect(row).toContain('Where it then names the opening pack they were made with, that is another pack than this clone names now. Where it says `Its record does not name the opening pack they were made with`, the tool does not know whether the film With Prompt among them is of the pack this clone names. Give Brandon that part word for word. When he writes that he has moved or renamed the folder himself, run the same line again, once.')
+    expect(row).not.toContain('and they were made with another opening pack')
+    // the words the row quotes are the words the tool says
+    const work = fs.readFileSync(rel('tools', 'lib', 'handoff-work.mjs'), 'utf8')
+    expect(work).toContain('`. These are the files of your delivery${of}. Its record does not name the opening pack they were made with, so the tool does not know whether the film With Prompt among them is of the pack this clone names now (${here}). ${MOVE}`')
+    expect(guideCommands(guide).size).toBe(27)
+  })
 })

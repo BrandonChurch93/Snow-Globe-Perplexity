@@ -2427,7 +2427,10 @@ export async function deliver(ctx, reportText) {
     const ended = readOr(path.join(ctx.H, 'ended.json'), {})?.deliver
     const when = previous.time ?? (ended?.state === 'PASS' ? ended.time : '')
     const of = when ? ` of ${when}` : ' before this one'
-    const packWas = previous.pack ? `the opening pack ${P.packShort(previous.pack)}` : 'an opening pack its record does not name'
+    // order 413 d: where the record names no pack, the tool does not know which pack that delivery was made with,
+    // so it does not say that the film With Prompt is out of date: it says that the record does not name the pack
+    const packWas = previous.pack ? `the opening pack ${P.packShort(previous.pack)}` : ''
+    const here = P.packShort(packHere)
     const named = Array.isArray(previous.files) ? previous.files : []
     const inFolder = (f) => typeof f === 'string' && path.dirname(f) === folder
     const theirs =
@@ -2435,9 +2438,17 @@ export async function deliver(ctx, reportText) {
       named.every((f) => inFolder(f?.file) && fileMatches(f.file, f.sha256, f.bytes)) &&
       (!previous.report || (inFolder(previous.report) && fileMatches(previous.report, previous.reportSha256))) &&
       unexpectedEntries(folder, [...named.map((f) => path.basename(f.file)), ...(previous.report ? [path.basename(previous.report)] : [])]).length === 0
-    earlier = theirs
-      ? `. These are the files of your delivery${of}, made with ${packWas}, and the opening pack of this clone is ${P.packShort(packHere)} now; the film With Prompt among them is out of date. Move or rename this folder yourself and tell me, then I run the same line again.`
-      : `. The record of your delivery${of} names this folder. It was made with ${packWas}, and the opening pack of this clone is ${P.packShort(packHere)} now. The folder does not hold exactly the files that record names, each by its name and SHA-256, so the tool does not say whose files these are`
+    const NOT_EXACT = 'The folder does not hold exactly the files that record names, each by its name and SHA-256, so the tool does not say whose files these are'
+    const MOVE = 'Move or rename this folder yourself and tell me, then I run the same line again.'
+    if (theirs) {
+      earlier = packWas
+        ? `. These are the files of your delivery${of}, made with ${packWas}, and the opening pack of this clone is ${here} now; the film With Prompt among them is out of date. ${MOVE}`
+        : `. These are the files of your delivery${of}. Its record does not name the opening pack they were made with, so the tool does not know whether the film With Prompt among them is of the pack this clone names now (${here}). ${MOVE}`
+    } else {
+      earlier = packWas
+        ? `. The record of your delivery${of} names this folder. It was made with ${packWas}, and the opening pack of this clone is ${here} now. ${NOT_EXACT}`
+        : `. The record of your delivery${of} names this folder. It does not name the opening pack that delivery was made with, and the opening pack of this clone is ${here} now. ${NOT_EXACT}`
+    }
   }
   const leave = (names) => ({ pass: false, refused: true, why: `left the Desktop folder alone at ${folder}. It contains other or changed files: ${names.join(', ')}${earlier}` })
   // Order 410, MUST 7, as ruled: a file that another program holds open is found in the middle of the copies, so
