@@ -9357,6 +9357,287 @@ describe('order 430, c: an end is said only after it happened, and no process th
   }, 60000)
 })
 
+/**
+ * Order 430 b: a file that node loads before the tool, in front of the two calls of the library's forced path. It
+ * writes every signal to a group and every call of taskkill into forced.txt beside itself, and then passes the call
+ * on as it was. `deaf`: the message that asks a Chrome to close never reaches it. `mute`: no message reaches it at
+ * all, so its launch never answers. `half`: it opens, and the question for its processes never reaches it. The tool
+ * itself has no switch for any of them.
+ */
+const forced430 = (root: string, how: 'heard' | 'deaf' | 'mute' | 'half' = 'heard') => {
+  const lines = [
+    "const fs = require('node:fs')",
+    "const path = require('node:path')",
+    "const cp = require('node:child_process')",
+    "const rec = path.join(__dirname, 'forced.txt')",
+    'const kill = process.kill',
+    'process.kill = function (pid, sig) {',
+    "  if (typeof pid === 'number' && pid < 0) fs.appendFileSync(rec, 'group ' + pid + ' ' + sig + '\\n')",
+    '  return kill.call(this, pid, sig)',
+    '}',
+    'const spawnSync = cp.spawnSync',
+    'cp.spawnSync = function (file, ...rest) {',
+    "  if (/^taskkill /i.test(String(file))) fs.appendFileSync(rec, file + '\\n')",
+    '  return spawnSync.call(this, file, ...rest)',
+    '}',
+    "require('node:module').syncBuiltinESMExports()",
+    ...(how === 'heard' ? [] : [
+      "const core = path.dirname(require.resolve('playwright-core/package.json', { paths: [process.cwd()] }))",
+      "const { PipeTransport } = require(path.join(core, 'lib', 'server', 'pipeTransport.js'))",
+      'const send = PipeTransport.prototype.send',
+      'PipeTransport.prototype.send = function (message) {',
+      how === 'deaf' ? "  if (message && message.method === 'Browser.close') return" : how === 'half' ? "  if (message && message.method === 'SystemInfo.getProcessInfo') return" : '  if (message) return',
+      '  return send.call(this, message)',
+      '}',
+    ]),
+  ]
+  return { NODE_OPTIONS: `--require ${write410(path.join(root, `stand-in-forced-${how}.cjs`), lines.join('\n') + '\n')}`, DEBUG: 'pw:browser*' }
+}
+/** What the library's forced path was called with, as the stand-in wrote it down: empty where it was never reached. */
+const forcedSaid430 = (root: string) => {
+  try {
+    return fs.readFileSync(path.join(root, 'forced.txt'), 'utf8').trim().split('\n').filter(Boolean)
+  } catch {
+    return []
+  }
+}
+/**
+ * Order 430 b: a script of the test that opens a Chrome as every tool under the handoff does (launch of
+ * tools/lib/browser.mjs, with the handoff's folder for profiles in the variable the handoff sets), and then does
+ * one thing with it. It writes the number of the library's child into opened.txt.
+ */
+const probe430 = (root: string) =>
+  write410(path.join(root, 'probe-430.mjs'), [
+    "import fs from 'node:fs'",
+    "import path from 'node:path'",
+    "import diagnostics from 'node:diagnostics_channel'",
+    "import { pathToFileURL } from 'node:url'",
+    'const how = process.argv[2]',
+    'const root = process.cwd()',
+    'const made = []',
+    "diagnostics.subscribe('child_process', (m) => made.push(m.process))",
+    "const { launch } = await import(pathToFileURL(path.join(root, 'tools', 'lib', 'browser.mjs')).href)",
+    'const t0 = Date.now()',
+    'let browser',
+    'try {',
+    '  browser = await launch({})',
+    '} catch (e) {',
+    "  console.log(`NOT OPENED after ${((Date.now() - t0) / 1000).toFixed(1)} s: ${String(e.message).split('\\n')[0]}`)",
+    '  process.exit(0)',
+    '}',
+    'await browser.newPage()',
+    "const child = made.find((c) => (c.spawnargs ?? []).some((a) => String(a).startsWith('--user-data-dir=')))",
+    "fs.writeFileSync(path.join(root, 'opened.txt'), String(child.pid))",
+    'const t1 = Date.now()',
+    "if (how === 'close') {",
+    '  await browser.close()',
+    '  console.log(`CLOSED after ${((Date.now() - t1) / 1000).toFixed(1)} s`)',
+    "} else if (how === 'error') {",
+    "  setTimeout(() => { throw new Error('the tool ends by an error while its Chrome is open') }, 0)",
+    "} else if (how === 'gone') {",
+    '  // the Chrome is ended from outside, by its number; the tool ends at the moment Node reports that end,',
+    '  // before the pipes of that Chrome are closed',
+    "  child.once('exit', () => process.exit(0))",
+    "  process.kill(child.pid, 'SIGKILL')",
+    '} else setInterval(() => {}, 1000)',
+  ].join('\n') + '\n')
+
+describe('order 430, b: no Chrome of the tool is ended by tree or by group behind the tool\'s back: where the tool can come first, it ends that Chrome itself, the library\'s child through its handle and the rest by their numbers', () => {
+  const LINUX = process.platform === 'linux'
+  const passed = { setup: at410('PASS', 1), doctor: at410('PASS', 2), test: at410('PASS', 3, { pack: HERE410 }) }
+  const begun = (H: string) => write410(path.join(H, 'render-state.json'), JSON.stringify({ sessions: [{ started: 'once' }] }))
+  const RENDER = 'node tools/handoff.mjs render'
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
+  const profiles = (H: string) => path.join(H, 'browser-profiles')
+  /** The variables of a tool under the handoff, with the stand-in in front of the library's forced path. */
+  const envOf = async (root: string, H: string, how: 'heard' | 'deaf' | 'mute' | 'half', more: Record<string, string> = {}) => {
+    const Processes: any = await import('../tools/lib/handoff-processes.mjs')
+    return { ...process.env, HANDOFF_TEST: '', [Processes.PROFILE_ENV]: Processes.profileRoot(H), ...forced430(root, how), ...more }
+  }
+  const run = async (root: string, H: string, how: 'heard' | 'deaf' | 'mute' | 'half', what: string, more: Record<string, string> = {}, timeout = 400000) => {
+    const t0 = Date.now()
+    const r = spawnSync(process.execPath, [probe430(root), what], { cwd: root, encoding: 'utf8', timeout, env: await envOf(root, H, how, more) })
+    return { code: r.status, out: `${r.stdout}${r.stderr}`, said: (r.stdout ?? '').trim().split('\n'), seconds: (Date.now() - t0) / 1000 }
+  }
+  /** What is left of the Chromes of this clone, MEASURED by the list of processes and the list of files. */
+  const leftOf = async (H: string) => {
+    for (let n = 0; n < 20 && naming430(profiles(H)).length; n++) await wait(250)
+    const list = (dir: string) => (fs.existsSync(dir) ? fs.readdirSync(dir) : [])
+    return { processes: naming430(profiles(H)), profiles: list(profiles(H)), records: list(path.join(H, 'browser-processes')) }
+  }
+  const NOTHING = { processes: [], profiles: [], records: [] }
+  const ENDED = /(\d+) processes of that Chrome were ended, looked for again and found gone$/
+
+  it.skipIf(!LINUX)('430 b 1, by the seam that every Chrome of a tool under the handoff passes through (launch of tools/lib/browser.mjs with the handoff\'s folder for profiles): a Chrome that does not close when it is asked is ended by the tool itself after the tool\'s own 20 s, the library\'s forced path (a signal to the group, taskkill with the tree) is never reached, the tool says what it ended after it looked again, and no process, no profile and no record of that Chrome is left', async () => {
+    const { root, H } = scratch410()
+    try {
+      const r = await run(root, H, 'deaf', 'close')
+      expect(r.code).toBe(0)
+      const pid = Number(fs.readFileSync(path.join(root, 'opened.txt'), 'utf8'))
+      // the library's forced path, by the stand-in that stands in front of it and by the library's own log.
+      // Red on d7e2263d by both: "group -<the number of its child> SIGKILL" and "<will force kill>"
+      expect(forcedSaid430(root)).toEqual([])
+      expect(r.out).not.toContain('<will force kill>')
+      // the tool's own time is shorter than the library's 30 s
+      const closed = /^CLOSED after (\d+\.\d) s$/.exec(r.said.at(-1) ?? '')
+      expect(closed).not.toBeNull()
+      expect(Number(closed?.[1])).toBeGreaterThanOrEqual(19.5)
+      expect(Number(closed?.[1])).toBeLessThan(27)
+      // what the tool says, after it looked again: the library's child and what that Chrome had started
+      const said = r.said.find((l) => l.startsWith('Chrome (process ')) ?? ''
+      expect(said.startsWith(`Chrome (process ${pid}) did not close within 20 s when the tool asked it to, so the tool ended it itself: `)).toBe(true)
+      expect(Number(ENDED.exec(said)?.[1])).toBeGreaterThan(1)
+      expect(await leftOf(H)).toEqual(NOTHING)
+      expect(lives423(pid)).toBe(false)
+      // the file names that line by the words the tool printed, and says the limit that stays with its system
+      const md = fs.readFileSync(rel('RENDER-ON-YOUR-PC.md'), 'utf8')
+      expect(md).toContain(`\`${said.slice(0, said.indexOf(': ')).replace(String(pid), '<number>')}\``)
+      expect(md.replace(/\s+/g, ' ')).toContain('On Windows that way is the program taskkill with /T and /F on the number of that Chrome: it ends every process that Windows lists as started under that number')
+    } finally {
+      sweep410(root)
+    }
+  }, 240000)
+
+  it.skipIf(!LINUX)('430 b 2, command line: the Chrome of a look answers and does not close: the status has its answer and names the render line as the next line, ends in under 25 s, the library\'s forced path is never reached, and no process and no folder of that look is left', async () => {
+    const { root, H } = scratch410({ ended: passed })
+    try {
+      begun(H)
+      await passedTest410(root, H)
+      const temp = fs.realpathSync(fs.mkdtempSync(path.join(root, 'temp-')))
+      const t0 = Date.now()
+      const said = line410(root, 'status', [], SMALL410, { ...forced430(root, 'deaf'), TMPDIR: temp })
+      const seconds = (Date.now() - t0) / 1000
+      expect(said.code).toBe(0)
+      // red on d7e2263d by the signal to the group, by the library's own log, and by the status that says of a
+      // Chrome that had answered that it did not answer
+      expect(forcedSaid430(root)).toEqual([])
+      expect(said.out).not.toContain('<will force kill>')
+      expect(said.out).not.toContain('did not answer')
+      expect(said.out).not.toContain('could not look')
+      expect(said.out).toContain(`NEXT LINE: ${RENDER}`)
+      expect(seconds).toBeLessThan(25)
+      // MEASURED by the list of processes and the list of files
+      for (let n = 0; n < 20 && naming430(temp).length; n++) await wait(250)
+      expect(naming430(temp)).toEqual([])
+      expect(fs.readdirSync(temp)).toEqual([])
+    } finally {
+      sweep410(root)
+    }
+  }, 240000)
+
+  it.skipIf(!LINUX)('430 b 3, by the seam: the tool ends by an error while its Chrome is open: that Chrome is ended by the tool before the library\'s own listener runs, the forced path is never reached, and no process, no profile and no record of that Chrome is left', async () => {
+    const { root, H } = scratch410()
+    try {
+      const r = await run(root, H, 'heard', 'error')
+      expect(r.code).toBe(1)
+      expect(r.out).toContain('the tool ends by an error while its Chrome is open')
+      const pid = Number(fs.readFileSync(path.join(root, 'opened.txt'), 'utf8'))
+      // red on d7e2263d by "group -<the number of its child> SIGKILL" and by "<will force kill>"
+      expect(forcedSaid430(root)).toEqual([])
+      expect(r.out).not.toContain('<will force kill>')
+      expect(r.out).toContain(`[pid=${pid}] <skipped force kill spawnedProcess.killed=true processClosed=false>`)
+      expect(await leftOf(H)).toEqual(NOTHING)
+      expect(lives423(pid)).toBe(false)
+    } finally {
+      sweep410(root)
+    }
+  }, 240000)
+
+  it.skipIf(!LINUX)('430 b 4, by the seam: an interrupt while a Chrome that does not close is open: the tool ends that Chrome at the first interrupt, before the library\'s own listener runs, the tool ends without a second one, the forced path is never reached, and nothing of that Chrome is left', async () => {
+    const { root, H } = scratch410()
+    const { spawn } = await import('node:child_process')
+    const child = spawn(process.execPath, [probe430(root), 'wait'], { cwd: root, env: await envOf(root, H, 'deaf'), stdio: ['ignore', 'pipe', 'pipe'] })
+    try {
+      let out = ''
+      child.stdout.on('data', (d) => (out += d))
+      child.stderr.on('data', (d) => (out += d))
+      const ended = new Promise<number | null>((done) => child.on('close', (code) => done(code)))
+      for (let n = 0; n < 240 && !fs.existsSync(path.join(root, 'opened.txt')) && child.exitCode === null; n++) await wait(250)
+      const pid = Number(fs.readFileSync(path.join(root, 'opened.txt'), 'utf8'))
+      expect(lives423(pid)).toBe(true)
+      // the first interrupt; a second one only where the tool is still there 8 s later (on d7e2263d it is: the
+      // library asks a Chrome that does not close, and ends its group at the second interrupt)
+      let interrupts = 0
+      for (; interrupts < 2 && child.exitCode === null; ) {
+        child.kill('SIGINT')
+        interrupts++
+        await Promise.race([ended, wait(8000)])
+      }
+      expect(await ended).toBe(130)
+      // red on d7e2263d by "group -<the number of its child> SIGKILL", sent at the second interrupt
+      expect(forcedSaid430(root)).toEqual([])
+      expect(out).not.toContain('<will force kill>')
+      expect(interrupts).toBe(1)
+      expect(await leftOf(H)).toEqual(NOTHING)
+      expect(lives423(pid)).toBe(false)
+    } finally {
+      child.kill('SIGKILL')
+      for (const pid of naming430(profiles(H))) {
+        try {
+          process.kill(pid, 'SIGKILL')
+        } catch {}
+      }
+      await wait(300)
+      sweep410(root)
+    }
+  }, 240000)
+
+  it.skipIf(!LINUX)('430 b 5, by the seam: a Chrome that does not open within the tool\'s own time (shorter than the library\'s 180 s; 5 s here by the test\'s own switch) is ended by the tool itself, which says so with what it ended; the library, which gives the launch up later and would end that Chrome by its group, is never reached', async () => {
+    const { root, H } = scratch410()
+    try {
+      const r = await run(root, H, 'mute', 'close', { HANDOFF_TEST: 'chrome-open=5' })
+      expect(r.code).toBe(0)
+      // red on d7e2263d by the signal to the group, after the library's 180 s and its 30 s for a close
+      expect(forcedSaid430(root)).toEqual([])
+      expect(r.out).not.toContain('<will force kill>')
+      const said = r.said.at(-1) ?? ''
+      expect(said).toMatch(/^NOT OPENED after [5-9]\.\d s: Chrome did not open within 5 s, so the tool ended it itself: \d+ processes of that Chrome were ended, looked for again and found gone$/)
+      expect(await leftOf(H)).toEqual(NOTHING)
+      // the tool's own time without the switch is shorter than the library's
+      const Processes: any = await import('../tools/lib/handoff-processes.mjs')
+      expect(Processes.CHROME_OPEN_MS).toBe(150000)
+      expect(Processes.CHROME_CLOSE_MS).toBe(20000)
+    } finally {
+      sweep410(root)
+    }
+  }, 480000)
+
+  it.skipIf(!LINUX)('430 b 6, by the seam: a Chrome that ended by itself (ended here from outside, by its number) and is not yet reported as closed, at the moment the tool ends: the library signals no group under a number whose process is gone', async () => {
+    const { root, H } = scratch410()
+    try {
+      const r = await run(root, H, 'heard', 'gone')
+      expect(r.code).toBe(0)
+      const pid = Number(fs.readFileSync(path.join(root, 'opened.txt'), 'utf8'))
+      // red on d7e2263d by "group -<the number of the child that is gone> SIGKILL" and by "<will force kill>"
+      expect(forcedSaid430(root)).toEqual([])
+      expect(r.out).not.toContain('<will force kill>')
+      expect(r.out).toContain(`[pid=${pid}] <skipped force kill spawnedProcess.killed=true processClosed=false>`)
+      expect(await leftOf(H)).toEqual(NOTHING)
+    } finally {
+      sweep410(root)
+    }
+  }, 240000)
+
+  it.skipIf(!LINUX)('430 b 7, by the seam: a Chrome that opened and does not answer the question the tool asks it about itself before it has a record: the tool gives it up after its own time (5 s here by the test\'s own switch), closes it by its own close and says so with the number; it does not wait without end, and nothing of that Chrome is left', async () => {
+    const { root, H } = scratch410()
+    try {
+      // red on d7e2263d by the tool that waits without end: the test ends it after 60 s, and it has no exit of its own
+      const r = await run(root, H, 'half', 'close', { HANDOFF_TEST: 'chrome-open=5' }, 60000)
+      expect(r.seconds).toBeLessThan(40)
+      expect(r.code).toBe(0)
+      expect(forcedSaid430(root)).toEqual([])
+      expect(r.out).not.toContain('<will force kill>')
+      const said = r.said.at(-1) ?? ''
+      const m = /^NOT OPENED after [5-9]\.\d s: Chrome \(process (\d+)\) opened and did not answer the tool's questions about itself within 5 s, so the tool gave it up and asked it to close: process (\d+) has ended$/.exec(said)
+      expect(m, said).not.toBeNull()
+      expect(m?.[1]).toBe(m?.[2])
+      expect(await leftOf(H)).toEqual(NOTHING)
+    } finally {
+      sweep410(root)
+    }
+  }, 240000)
+})
+
 describe('order 423, b: a stop of the render that ends with the status line says before it the cause the plan knows and what mends it, and no sentence points to a place of the file that does not hold its row', () => {
   const WIN = process.platform === 'win32'
   const GONE = '"render" was stopped before it ended: its process is gone (the machine slept or restarted, or the process was ended)'

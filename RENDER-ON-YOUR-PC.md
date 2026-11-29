@@ -159,6 +159,24 @@ that process and why it was left, its record stays, the status names it again fo
 work is started beside it. Stop and report then. Where the process under a number is shown to be another one
 than the record means, the tool says so with the number, leaves that process alone and takes the record away.
 
+A Chrome that the tool opened and that does not close when the tool asks it to is ended by the tool itself.
+The tool ends the one process it started itself directly, and each process which that Chrome started by its
+number and the time it was started. In a render, a test or the doctor that is after 20 seconds, and the tool
+then writes a line that begins
+`Chrome (process <number>) did not close within 20 s when the tool asked it to, so the tool ended it itself`,
+with what was ended and what was left. Where the status or a stop opened a Chrome for one question it is after
+5 seconds. A Chrome that has not opened after 150 seconds (30 seconds for that one question) is ended the same
+way, and so is one that is still open when a tool of the handoff ends by an error or is interrupted. A Chrome
+that opened and then does not answer what the tool asks it about itself within 150 seconds is given up: the
+tool asks it to close, ends it as said above where it does not, and says so in a sentence that begins
+`Chrome (process <number>) opened and did not answer the tool's questions about itself`. One limit stays, at
+the start of a Chrome. The library that starts Chrome for the tool can give a start up by itself while that
+Chrome still runs. It then asks that Chrome to close, and where it has not closed after 30 seconds the library
+ends it its own way, before the tool can. On Windows that way is the program taskkill with /T and /F on the
+number of that Chrome: it ends every process that Windows lists as started under that number, and what those
+started, and the library does not ask when each of them was started. On macOS and Linux it is a signal to the
+group of processes that the library made for that Chrome alone.
+
 When the stop of a render names the status line. Before the stop of a render names the render line, the tool
 asks what the render line itself asks before it draws, as far as that can be known without drawing a picture:
 whether the build and the opening pack are still the ones of the short test (the tool measures whether they

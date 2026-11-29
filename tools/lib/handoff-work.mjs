@@ -12,7 +12,7 @@ import { engineHash } from './hashes.mjs'
 import * as L from './handoff.mjs'
 import * as A from './handoff-approve.mjs'
 import * as X from './handoff-machine.mjs'
-import { PROFILE_ENV, endBrowsersOf, profileRoot } from './handoff-processes.mjs'
+import { PROFILE_ENV, endBrowsersOf, holdChrome, profileRoot } from './handoff-processes.mjs'
 import { BUNDLE_RECORDS, addBundleFile, discardBundle, fileMatches, startBundle, unexpectedEntries } from './handoff-owned-files.mjs'
 import { compareLoopScreenshot, decodeScreenshot, validScreenshotSpec } from './handoff-screenshot.mjs'
 import * as P from './handoff-pack.mjs'
@@ -272,7 +272,15 @@ export async function readRenderer(mode, held = null) {
     const gl = await page.evaluate(GL_FACTS)
     return { browser: browser.version(), renderer: gl ? gl.renderer : 'no WebGL', vendor: gl ? gl.vendor : '' }
   } finally {
-    await browser.close().catch(() => {})
+    // Order 430 b. A browser of the handoff's own profile folder is closed by the tool's own close, which ends a
+    // Chrome that does not close before the library does (launchHandoffBrowser). The Chrome of a look is asked to
+    // close and waited for a short time only: the look that holds it ends it right after, the library's child
+    // through its own handle, well before the library's own time for a close is over
+    const closed = browser.close().catch(() => {})
+    let enough
+    if (held) await Promise.race([closed, new Promise((r) => (enough = setTimeout(r, LOOK_CLOSE_SECONDS * 1000)))])
+    else await closed
+    clearTimeout(enough)
   }
 }
 
@@ -1889,6 +1897,9 @@ export async function lookAtMachine(ctx, mode, read = null) {
   let seen = null
   let failed = ''
   let timer
+  // order 430 b: the tool takes hold of the process that the library starts for this look, by the handle Node
+  // makes for it, so that this Chrome is ended through that handle and never by the library's forced path
+  const hold = holdChrome(folder, { own: true })
   try {
     setChromeSwitches({ T: ctx.T })
     delete process.env[PROFILE_ENV]
@@ -1907,6 +1918,7 @@ export async function lookAtMachine(ctx, mode, read = null) {
     gaveUp(failed)
   } finally {
     clearTimeout(timer)
+    hold.heard()
     back('SHOWCASE_LOCAL_ARGS', kept.args)
     back(PROFILE_ENV, kept.profile)
     temp.forEach((k, i) => back(k, kept.temp[i]))
@@ -1914,9 +1926,11 @@ export async function lookAtMachine(ctx, mode, read = null) {
   // the browser of this look is ended before the look ends: first asked to close, for a short time, then every
   // process that is shown to be this look's own Chrome, or to be started by it, is ended by its number as the very
   // process that was looked at, and the folder is taken away (order 423 a). A process that only names the folder
-  // is not the tool's and is left alone; one that the tool cannot show to be its own is left alone and named
+  // is not the tool's and is left alone; one that the tool cannot show to be its own is left alone and named.
+  // Order 430 b: the library's own child is ended through its own handle, right after the first look at what it
+  // started, so that the library's forced path (the tree on Windows, the group elsewhere) finds it ended
   if (failed && held.browser) await Promise.race([Promise.resolve().then(() => held.browser.close()).catch(() => {}), new Promise((r) => setTimeout(r, LOOK_CLOSE_SECONDS * 1000))])
-  const end = await endBrowsersOf(folder, { since, program: held.program })
+  const end = await endBrowsersOf(folder, { since, program: held.program, child: hold.child() })
   const said = lookEnded(end, folder, !!held.browser)
   // what became of the Chrome of this look, as it was measured just now
   if (failed) return notCome(machine, driver, failed, said.then)

@@ -71,6 +71,8 @@ export function testSwitches(text = '') {
     else if (key === 'still' && /^[1-9]\d*$/.test(value)) out.still = Number(value)
     // what the stand-in tool of the word of the tool's own tests does (tools/handoff-stand-in.mjs)
     else if (key === 'stand-in' && /^[a-z]+(-[a-z]+)*$/.test(value)) out.standIn = value
+    // the seconds a Chrome is given to open before the tool ends it itself (tools/lib/handoff-processes.mjs reads it)
+    else if (key === 'chrome-open' && /^[1-9]\d*$/.test(value)) continue
     else if (TEST_WORDS.includes(key) && !value) out[key] = true
     else throw new Error(`${TEST_VARIABLE} holds ${word}, which is no switch of the tool's tests`)
   }

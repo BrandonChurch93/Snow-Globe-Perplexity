@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
+import diagnostics from 'node:diagnostics_channel'
 import { rel } from './paths.mjs'
 import * as Place from './handoff-place.mjs'
 
@@ -95,7 +96,14 @@ export function stopVerifiedProcess(record, { stop = true, profile = null } = {}
 
 const validProfile = (work, profile) => typeof profile === 'string' && path.isAbsolute(profile) && samePath(path.dirname(profile), profileRoot(work)) && /^playwright_chromiumdev_profile-[A-Za-z0-9_-]+$/.test(path.basename(profile))
 
-export function rememberBrowser(work, pid, profile) {
+/**
+ * @param {string} work the handoff's folder of work
+ * @param {number} pid the number of the browser
+ * @param {string} profile the folder of its profile
+ * @param {() => boolean} [ended] order 430 b: whether this process knows by the browser's own handle that the
+ *   browser is gone (Node reported its end, or it was ended through that handle)
+ */
+export function rememberBrowser(work, pid, profile, ended = () => false) {
   const record = { pid, started: processStart(pid), profile }
   if (!validProfile(work, profile) || !stopVerifiedProcess(record, { stop: false, profile })) throw new Error('the handoff could not verify its browser process and profile')
   const folder = browserRecords(work)
@@ -111,7 +119,9 @@ export function rememberBrowser(work, pid, profile) {
   // which ends that process by its number, its start and its profile, or names it and leaves it
   const take = () => {
     try {
-      if (numberLives(pid)) return false
+      // a browser that this process knows to be gone by its own handle is gone, whatever lies under its number now
+      // (it stays there, ended and not yet taken, until this process has read its end)
+      if (!ended() && numberLives(pid)) return false
       // read and taken away only where a plain file lies there: a link is not read as the record and not removed
       if (Place.whatLies(file) !== 'file') return true
       const saved = JSON.parse(fs.readFileSync(file, 'utf8'))
@@ -119,15 +129,18 @@ export function rememberBrowser(work, pid, profile) {
     } catch {}
     return true
   }
+  // Order 430 b: the look when this process ends is set from the start, and not only once the browser has hung
+  // up: a tool that ends while its Chrome is open ends that Chrome itself first (`endHeldNow`), and the record of
+  // a Chrome that is gone by then goes with it
+  lastLooks.add(take)
+  if (!lastLooksHooked) {
+    lastLooksHooked = true
+    process.once('exit', () => {
+      for (const look of lastLooks) look()
+    })
+  }
   return () => {
-    if (take()) return
-    lastLooks.add(take)
-    if (!lastLooksHooked) {
-      lastLooksHooked = true
-      process.once('exit', () => {
-        for (const look of lastLooks) look()
-      })
-    }
+    if (take()) return void lastLooks.delete(take)
     const looks = [50, 250, 1000, 3000]
     const again = () => {
       if (take()) lastLooks.delete(take)
@@ -392,6 +405,286 @@ export function leftAlive(work, tools = []) {
   return out
 }
 
+// ---------------------------------------------------------------------------------------------------------------------
+// Order 430 b: no end by tree or by group behind the tool's back.
+// The library that starts Chrome ends its child by force where a close does not end within 30 s, where a launch
+// fails after the child was started, at a second interrupt, and when this process ends while a Chrome is open. On
+// Windows it does so with taskkill, /T and /F on the number of its child (every process that Windows lists in the
+// tree under that number), elsewhere with a signal to the group under that number. It does neither where its child
+// is closed, or was ended through the child's own handle
+// (node_modules/playwright-core/lib/server/utils/processLauncher.js, killProcess).
+// So the tool takes hold of that child at the moment it is started (`holdChrome`), and wherever the tool can come
+// first it ends that Chrome itself (`endBrowsersOf` with `child`): the library's child through the child's own
+// handle, and what that Chrome started by the checked way of order 430 a, each by its number as the very process
+// that was looked at. The library's forced path then finds its child ended through its handle and does nothing.
+// - A Chrome that does not close within CHROME_CLOSE_MS when it is asked (`closeHeld`; the library waits 30 s).
+// - A Chrome that does not open within CHROME_OPEN_MS (`openWithin`; the library waits 180 s, then 30 s more).
+// - A Chrome that opened and does not answer the tool's two questions about itself within CHROME_OPEN_MS: it is
+//   given up and closed by the tool's own close (the seam, `launchHandoffBrowser`).
+// - This process ends, or is interrupted, while a Chrome is open (`endHeldNow`, a listener that runs before the
+//   library's own).
+// How Chrome is started does not change: the same program, the same arguments, the same way of talking to it.
+// The handle is the one Node made for the library's own start: Node reports every process it starts on its
+// channel "child_process", and the one that carries the folder of this Chrome's profile as one whole argument is
+// the library's child.
+// The library asks one thing of its child before it ends it by tree or by group: whether the child is closed, or
+// was ended through its handle (`killed`). A child that ended by itself is gone, but the library takes it for open
+// until all its pipes are closed, and in that time its forced path would signal a number whose process is gone. So
+// the tool sets that mark on the handle at the moment Node reports the end (`markEnded`), in the same step in
+// which the number becomes free: the library then never signals the tree or the group of a number that is gone.
+// What the tool cannot come before, and what stays of it: a launch that the library itself gives up while its
+// Chrome still lives and before the tool's own time (the tool gets the failure only after the library has ended
+// that Chrome its own way); a hard end of this process, in which nothing of it runs any more (the next line of
+// the handoff then ends that Chrome by its record, the checked way); and a Node that does not report the processes
+// it starts, where the tool has no handle and the library's own close stands as before.
+
+/** How long a Chrome is given to close when the tool asks it to, before the tool ends it itself. The library waits 30 s. */
+export const CHROME_CLOSE_MS = 20000
+/** How long a Chrome is given to open before the tool ends it itself. The library waits 180 s, and 30 s more to close it. */
+export const CHROME_OPEN_MS = (() => {
+  // the tool's own tests can shorten it, in the variable that no line of the handoff file names
+  const m = /(?:^|,)\s*chrome-open=([1-9]\d*)\s*(?:,|$)/.exec(String(process.env.HANDOFF_TEST ?? ''))
+  return m ? Number(m[1]) * 1000 : 150000
+})()
+/** How long the tool looks for what a Chrome started when this process ends or is interrupted, in milliseconds. */
+const LAST_END_MS = 3000
+
+const hasEnded = (child) => child.exitCode !== null || child.signalCode !== null
+/**
+ * Sets on the handle of a child whose end Node has just reported the mark that the library reads before it ends
+ * a child by tree or by group. The process under that number is gone; a signal to it could only reach another one.
+ */
+function markEnded(child) {
+  try {
+    child.killed = true
+  } catch {}
+}
+
+/** The name of the profile folder directly inside `folder` that these arguments carry as one whole argument, or null. */
+function profileOfArgs(args, folder) {
+  const dir = forRegExp(folder.endsWith(path.sep) ? folder : `${folder}${path.sep}`)
+  const whole = new RegExp(`^--user-data-dir=${dir}(${PROFILE_NAME})$`, process.platform === 'win32' ? 'i' : '')
+  for (const a of Array.isArray(args) ? args : []) {
+    const m = whole.exec(String(a))
+    if (m) return m[1]
+  }
+  return null
+}
+
+/**
+ * @typedef {{ folder: string, own: boolean, since: number, child: () => import('node:child_process').ChildProcess | null, profile: () => string | null, heard: () => Hold }} Hold
+ */
+/** The Chromes this process holds that may still be open: looked at when this process ends or is interrupted. */
+/** @type {Set<Hold>} */
+const holds = new Set()
+const INTERRUPTS = /** @type {const} */ (['SIGINT', 'SIGTERM', 'SIGHUP'])
+
+/**
+ * Order 430 b, the tool's own end and an interrupt: every Chrome this process holds that is still open is ended
+ * here, the library's child through its own handle and what it started by the checked way, before the library's
+ * own listener runs. Nothing can be awaited at the end of a process, so the looks follow each other at once.
+ */
+function endHeldNow() {
+  for (const hold of [...holds]) {
+    try {
+      const child = hold.child()
+      if (!child) continue
+      // a child that lives is ended through its handle. One that ended by itself, and whose pipes are still open,
+      // is not signalled at all: only what it left is looked for, and ended by the checked way
+      endBrowsersOfNow(hold.folder, { wait: LAST_END_MS, since: hold.since, program: child.spawnfile, child: hasEnded(child) ? null : child, profile: hold.own ? null : hold.profile() })
+    } catch {}
+  }
+}
+const atInterrupt = Object.fromEntries(INTERRUPTS.map((signal) => [signal, () => {
+  endHeldNow()
+  // where nobody else listens, the interrupt ends this process as it would have without this listener
+  if (process.listenerCount(signal) === 1) {
+    unwatchEnds()
+    process.kill(process.pid, signal)
+  }
+}]))
+/** The tool's listeners are put before every other one, so that they run before the library's. */
+function watchEnds() {
+  process.off('exit', endHeldNow)
+  process.prependListener('exit', endHeldNow)
+  for (const signal of INTERRUPTS) {
+    process.off(signal, atInterrupt[signal])
+    process.prependListener(signal, atInterrupt[signal])
+  }
+}
+function unwatchEnds() {
+  process.off('exit', endHeldNow)
+  for (const signal of INTERRUPTS) process.off(signal, atInterrupt[signal])
+}
+function dropHold(hold) {
+  holds.delete(hold)
+  if (!holds.size) unwatchEnds()
+}
+
+/**
+ * Order 430 b: takes hold of the Chrome that the library is about to start with its profile directly inside
+ * `folder`. Call it before the launch, and `heard()` once the launch has ended one way or the other. `child()` is
+ * the library's own child, by the handle Node made for it, or null where no such process was started.
+ * @param {string} folder the folder in which the library makes the profile of this Chrome
+ * @param {{ own?: boolean }} [o] `own`: the folder was made for this one Chrome alone (the folder of a look), and
+ *   is taken away with it; else it holds the profiles of other Chromes too, and only this Chrome's own counts
+ * @returns {Hold}
+ */
+export function holdChrome(folder, { own = false } = {}) {
+  /** @type {import('node:child_process').ChildProcess[]} */
+  let made = []
+  /** @type {import('node:child_process').ChildProcess | null} */
+  let found = null
+  /** @type {string | null} */
+  let name = null
+  // Node reports a process at the moment its handle is made, before it is started. The mark and the end of the
+  // hold are set right there, so that a Chrome that ends while it is still being launched has them too
+  const hear = (message) => {
+    const c = message?.process
+    if (!c || typeof c.once !== 'function') return
+    made.push(c)
+    c.once('exit', () => {
+      if (hold.child() === c) markEnded(c)
+    })
+    c.once('close', () => {
+      if (hold.child() === c) dropHold(hold)
+    })
+  }
+  let listening = true
+  diagnostics.subscribe('child_process', hear)
+  /** @type {Hold} */
+  const hold = {
+    folder,
+    own,
+    since: Date.now(),
+    child() {
+      if (found) return found
+      for (const c of made) {
+        const n = profileOfArgs(c.spawnargs, folder)
+        if (!n || !validPid(c.pid)) continue
+        found = c
+        name = n
+        made = []
+        break
+      }
+      return found
+    },
+    profile() {
+      hold.child()
+      return name
+    },
+    heard() {
+      if (listening) {
+        listening = false
+        diagnostics.unsubscribe('child_process', hear)
+      }
+      // a launch that started no process leaves nothing to hold
+      if (!hold.child()) dropHold(hold)
+      made = []
+      return hold
+    },
+  }
+  holds.add(hold)
+  watchEnds()
+  return hold
+}
+
+/** What the tool says of a Chrome that it ended itself, as the ending measured it (no dot at its end). */
+export function heldEndSays(end) {
+  const count = (k) => `${k} ${k === 1 ? 'process' : 'processes'}`
+  const parts = []
+  if (!end.asked) parts.push('the processes of this machine could not be listed, so the tool does not know whether a process of that Chrome is still open')
+  else {
+    if (end.left.length) parts.push(`${count(end.left.length)} of that Chrome could not be ended (${end.left.join(', ')})`)
+    else if (end.ended) parts.push(`${count(end.ended)} of that Chrome ${end.ended === 1 ? 'was' : 'were'} ended, looked for again and found gone`)
+    else parts.push('no process of that Chrome was found any more')
+    if (end.unshown.length) parts.push(`${count(end.unshown.length)} ${end.unshown.length === 1 ? 'was' : 'were'} left alone, because the tool could not show ${end.unshown.length === 1 ? 'it' : 'them'} to be the Chrome it had started: ${end.unshown.map((u) => `${u.pid} (${u.why})`).join(', ')}`)
+  }
+  return parts.join('; ')
+}
+
+/** Ends the Chrome of a hold: the library's child through its own handle, what it started by the checked way. */
+const endHeld = (hold, child) => endBrowsersOf(hold.folder, { since: hold.since, program: child.spawnfile, child, profile: hold.own ? null : hold.profile() })
+const childGone = (child) => new Promise((done) => (hasEnded(child) ? done(true) : child.once('exit', () => done(true))))
+const after = (ms, value) => {
+  let timer
+  const wait = new Promise((done) => (timer = setTimeout(() => done(value), ms)))
+  return { wait, stop: () => clearTimeout(timer) }
+}
+
+/**
+ * Order 430 b: closes a Chrome that the tool holds. The library is asked to close it, as before. Where the
+ * library's child has not ended within `within`, the tool ends that Chrome itself and says so, before the
+ * library's own time for a close (30 s) is over: the library then finds its child ended through its handle, and
+ * its forced path does nothing.
+ * @param {() => Promise<unknown>} ask the library's own close of that browser
+ * @param {Hold} hold
+ * @param {{ within?: number, say?: (sentence: string) => void }} [o]
+ */
+export async function closeHeld(ask, hold, { within = CHROME_CLOSE_MS, say = (sentence) => console.log(sentence) } = {}) {
+  let failed = null
+  const asked = Promise.resolve().then(ask).then(() => {}, (e) => { failed = e })
+  const child = hold.child()
+  if (!child) {
+    await asked
+    if (failed) throw failed
+    return
+  }
+  const late = after(within, false)
+  const inTime = await Promise.race([childGone(child), late.wait])
+  late.stop()
+  if (!inTime && !hasEnded(child)) {
+    const end = await endHeld(hold, child)
+    say(`Chrome (process ${child.pid}) did not close within ${Math.round(within / 1000)} s when the tool asked it to, so the tool ended it itself: ${heldEndSays(end)}`)
+    // the library's own close ends once its child is reported as closed and its profile is taken away. After an
+    // end by the tool it is not waited for without end
+    const enough = after(10000, null)
+    await Promise.race([asked, enough.wait])
+    enough.stop()
+  } else await asked
+  if (failed) throw failed
+}
+
+/**
+ * Order 430 b: waits for a launch of the library for the tool's own time. A Chrome that has not opened by then is
+ * ended by the tool, before the library gives the launch up and ends that Chrome its own way.
+ * @param {Promise<any>} launching the library's launch
+ * @param {Hold} hold
+ * @param {{ within?: number }} [o]
+ */
+export async function openWithin(launching, hold, { within = CHROME_OPEN_MS } = {}) {
+  const late = after(within, null)
+  const first = await Promise.race([launching.then((browser) => ({ browser }), (error) => ({ error })), late.wait])
+  late.stop()
+  if (first) {
+    hold.heard()
+    if ('error' in first) throw first.error
+    return first.browser
+  }
+  hold.heard()
+  // a launch that comes about after all is closed at once: nobody waits for it any more
+  launching.then((browser) => browser.close()).catch(() => {})
+  const child = hold.child()
+  const seconds = Math.round(within / 1000)
+  if (!child) throw new Error(`Chrome did not open within ${seconds} s, and no process of it was started that the tool could end`)
+  const end = await endHeld(hold, child)
+  throw new Error(`Chrome did not open within ${seconds} s, so the tool ended it itself: ${heldEndSays(end)}`)
+}
+
+/** The two questions the tool asks a Chrome it opened about itself: the number of its main process and its profile. */
+async function aboutItself(browser) {
+  const session = await browser.newBrowserCDPSession()
+  const [{ processInfo: list }, { arguments: args }] = await Promise.all([
+    session.send('SystemInfo.getProcessInfo'),
+    session.send('Browser.getBrowserCommandLine'),
+  ])
+  await session.detach()
+  return {
+    pid: list.find(({ type }) => type.toLowerCase() === 'browser')?.id,
+    profile: args.find((arg) => arg.startsWith('--user-data-dir='))?.slice('--user-data-dir='.length),
+  }
+}
+
 // Only the handoff uses this branch. It keeps Playwright's normal, temporary browser context and flags.
 let launchTail = Promise.resolve()
 export function launchHandoffBrowser(chromium, options, wanted) {
@@ -406,26 +699,51 @@ export function launchHandoffBrowser(chromium, options, wanted) {
     const saved = { ...process.env }
     const temp = ['TMPDIR', 'TMP', 'TEMP']
     let browser
+    // order 430 b: the tool takes hold of the process that the library starts here, so that a Chrome that does not
+    // open, or does not close, is ended by the tool and not by the library's forced path
+    const hold = holdChrome(root)
     try {
       for (const key of temp) process.env[key] = root
       if (!samePath(root, os.tmpdir())) throw new Error('the handoff could not set the browser profile folder')
-      browser = await chromium.launch({ ...options, env: options.env ?? saved })
+      browser = await openWithin(chromium.launch({ ...options, env: options.env ?? saved }), hold)
     } finally {
+      hold.heard()
       for (const key of temp) {
         if (saved[key] === undefined) delete process.env[key]
         else process.env[key] = saved[key]
       }
     }
+    // every close of this browser, whoever asks for it, goes through the tool's own close
+    const ask = browser.close.bind(browser)
+    /** @type {Promise<void> | null} */
+    let closing = null
+    browser.close = (...args) => (closing ??= closeHeld(() => ask(...args), hold))
     try {
-      const session = await browser.newBrowserCDPSession()
-      const [{ processInfo: list }, { arguments: args }] = await Promise.all([
-        session.send('SystemInfo.getProcessInfo'),
-        session.send('Browser.getBrowserCommandLine'),
-      ])
-      await session.detach()
-      const pid = list.find(({ type }) => type.toLowerCase() === 'browser')?.id
-      const profile = args.find((arg) => arg.startsWith('--user-data-dir='))?.slice('--user-data-dir='.length)
-      browser.once('disconnected', rememberBrowser(work, pid, profile))
+      // order 430 b: the two questions the tool asks a Chrome about itself have the tool's own time too. Until they
+      // are answered that Chrome has no record, so a Chrome that opened and then answers nothing is given up here
+      // and closed by the tool's own close, and not waited for without end
+      const late = after(CHROME_OPEN_MS, null)
+      const first = await Promise.race([aboutItself(browser).then((value) => ({ value }), (error) => ({ error })), late.wait])
+      late.stop()
+      if (!first) {
+        await browser.close().catch(() => {})
+        const child = hold.child()
+        const seconds = Math.round(CHROME_OPEN_MS / 1000)
+        throw new Error(
+          child
+            ? `Chrome (process ${child.pid}) opened and did not answer the tool's questions about itself within ${seconds} s, so the tool gave it up and asked it to close: process ${child.pid} has ${hasEnded(child) ? 'ended' : 'not ended'}`
+            : `Chrome opened and did not answer the tool's questions about itself within ${seconds} s, so the tool gave it up and asked it to close`,
+        )
+      }
+      if ('error' in first) throw first.error
+      const { pid, profile } = first.value
+      // the record goes when the browser is gone: by its number, or by the handle where the library's child is
+      // that very browser
+      const byHandle = () => {
+        const child = hold.child()
+        return !!child && child.pid === pid && (hasEnded(child) || child.killed === true)
+      }
+      browser.once('disconnected', rememberBrowser(work, pid, profile, byHandle))
       return browser
     } catch (e) {
       await browser.close().catch(() => {})
@@ -773,20 +1091,21 @@ function handedOn(r, by, live, system) {
  * `folder`, and which the tool could not show to be so.
  * @param {ProcessRow[]} rows the processes, each with its start and its program as far as the system gave them:
  *   the ones that name the folder, the ones under the numbers of their parents, and what those started
- * @param {{ folder: string, since?: number | null, self?: number, known?: Map<number, string>, programs?: Set<string>, above?: Set<number>, live?: Set<number>, system?: string }} o
+ * @param {{ folder: string, since?: number | null, self?: number, known?: Map<number, string>, programs?: Set<string>, above?: Set<number>, live?: Set<number>, system?: string, profile?: string | null }} o
  *   `since` is when the look made the folder (Date.now()); `self` this process; `known` what an earlier look of
  *   the same ending showed to be the tool's own, by number and start; `programs` the program that this tool gave
  *   the library to start as the browser of this look, known before any process is looked at (nothing is added to
  *   it here); `above` the processes this one comes from (its parent and theirs), which are never the tool's to
  *   end; `live` the numbers of all processes that live now (those of `rows` where it is not given); `system` the
- *   system whose rules for a parent that is gone and for the grain of a start hold (this one)
+ *   system whose rules for a parent that is gone and for the grain of a start hold (this one); `profile` (order
+ *   430 b) the name of the one profile folder inside `folder` that counts, where the folder holds others too
  * @returns {{ own: ProcessRow[], unshown: { pid: number, why: string }[] }} `own` with the browser itself first.
  *   `unshown`: what carries the folder of a profile of this look as one whole argument, or was started by a
  *   process of the tool, and could be a browser of this look for all the tool can read, but is not shown to be
  *   one. A process that is plainly another program, and that this tool did not start, is neither the tool's nor
  *   named
  */
-export function browsersOfLook(rows, { folder, since = null, self = process.pid, known = new Map(), programs = new Set(), above = new Set(), live = new Set(rows.map((r) => r.pid)), system = process.platform }) {
+export function browsersOfLook(rows, { folder, since = null, self = process.pid, known = new Map(), programs = new Set(), above = new Set(), live = new Set(rows.map((r) => r.pid)), system = process.platform, profile = null }) {
   /** @type {Map<number, ProcessRow>} */
   const own = new Map()
   /** @type {Map<number, string>} */
@@ -802,7 +1121,11 @@ export function browsersOfLook(rows, { folder, since = null, self = process.pid,
   const NO_PROGRAM = 'its program could not be read'
   const NOT_KNOWN = 'the program of the Chrome of this look is not known, so its program could not be held against it'
   const OLDER = 'it is older than the folder of this look'
-  const named = rows.filter((r) => !other(r) && profileArgOf(r, folder))
+  // order 430 b: where the folder holds the profiles of other Chromes too, only the one named `profile` counts
+  const named = rows.filter((r) => {
+    const n = other(r) ? null : profileArgOf(r, folder)
+    return !!n && (!profile || n === profile)
+  })
   // the browser this tool started itself: a child of this process with the folder of its profile as one whole
   // argument, whose program is the program that the tool gave to be started, and that is not older than the folder
   // of the look. A child of the tool whose program is another one is not taken: it is named, since the tool
@@ -941,16 +1264,45 @@ const SETTLE_MS = 1000
  * tool's is left alone and is not counted. A process that the tool could not show to be its own is left alone too,
  * and is given back by its number with the reason.
  * @param {string} folder the folder the look made for its Chrome
- * @param {{ wait?: number, since?: number | null, program?: string | null, seam?: { table?: typeof processTable, facts?: typeof processFacts, signal?: typeof endSameProcesses, self?: number, system?: string } }} [o]
+ * @param {Parameters<typeof endingOf>[1]} [o]
  *   `wait`: how long to wait for the processes to be gone, in milliseconds; `since`: when the look made the folder
  *   (Date.now()); `program`: the program that this tool gave the library to start as the browser of this look,
- *   known before any process is looked at (order 430 a); `seam`: the three steps (the list, the facts, the signal)
- *   from outside, for the tool's own tests
+ *   known before any process is looked at (order 430 a); `child` (order 430 b): the library's own child, by the
+ *   handle Node made for it, which is ended through that handle right after the first look; `profile` (order
+ *   430 b): the name of the one profile folder inside `folder` that is this Chrome's, where `folder` holds the
+ *   profiles of other Chromes too: then only that profile counts, and `folder` is not taken away; `seam`: the
+ *   three steps (the list, the facts, the signal) from outside, for the tool's own tests
  * @returns {Promise<{ ended: number, left: number[], unshown: { pid: number, why: string }[], folder: boolean, asked: boolean }>}
  *   how many were ended, which of the tool's own are still there, which were left alone because they could not be
  *   shown to be the tool's own, whether the folder is gone, and whether the system could be asked at all
  */
-export async function endBrowsersOf(folder, { wait = 10000, since = null, program = null, seam = {} } = {}) {
+export async function endBrowsersOf(folder, o = {}) {
+  const ending = endingOf(folder, o)
+  for (let pause = ending.round(); pause >= 0; pause = ending.round()) await new Promise((r) => setTimeout(r, pause))
+  return ending.end()
+}
+
+/**
+ * The same as `endBrowsersOf`, with nothing awaited: for the end of this process and for an interrupt (order
+ * 430 b), where the looks have to follow each other at once.
+ * @param {string} folder
+ * @param {Parameters<typeof endingOf>[1]} [o]
+ */
+export function endBrowsersOfNow(folder, o = {}) {
+  const ending = endingOf(folder, o)
+  for (let pause = ending.round(); pause >= 0; pause = ending.round()) sleepNow(pause)
+  return ending.end()
+}
+
+/**
+ * The ending of the browser of one folder, look by look. `round()` is one look with its signals, and gives the
+ * time to wait before the next look in milliseconds, or -1 when the ending is over; `end()` takes the folder away
+ * and gives what was measured. Nothing is awaited inside a round, so nothing else of this process runs between
+ * the look and the signals that rest on it.
+ * @param {string} folder
+ * @param {{ wait?: number, since?: number | null, program?: string | null, child?: import('node:child_process').ChildProcess | null, profile?: string | null, seam?: { table?: typeof processTable, facts?: typeof processFacts, signal?: typeof endSameProcesses, self?: number, system?: string } }} [o]
+ */
+function endingOf(folder, { wait = 10000, since = null, program = null, child = null, profile = null, seam = {} } = {}) {
   const table = seam.table ?? processTable
   const facts = seam.facts ?? processFacts
   const signal = seam.signal ?? endSameProcesses
@@ -966,11 +1318,32 @@ export async function endBrowsersOf(folder, { wait = 10000, since = null, progra
   let asked = true
   /** @type {number | null} */
   let settled = null
+  let rounds = 0
   const t0 = Date.now()
-  for (;;) {
+  // the folder of a profile counts where it is this Chrome's own: every one in the folder of a look, the one named
+  // `profile` in a folder that holds the profiles of other Chromes too
+  const names = (r) => {
+    const n = profileArgOf(r, folder)
+    return !!n && (!profile || n === profile)
+  }
+  // Order 430 b: the library's own child is ended through its own handle, which Node holds on that very process.
+  // The library's forced path (the tree on Windows, the group elsewhere) then finds its child ended and does
+  // nothing. This is done right after the first look, with nothing awaited in between, so that what that Chrome
+  // started is known by its numbers and its starts before the process that started it is gone
+  let viaHandle = false
+  const endChild = () => {
+    if (!child || viaHandle || hasEnded(child)) return false
+    try {
+      viaHandle = child.kill('SIGKILL')
+    } catch {}
+    if (viaHandle) ended.add(child.pid)
+    return viaHandle
+  }
+  const round = () => {
+    rounds++
     const all = table()
     // the ones that matter: what names the folder as a whole argument, what was shown before, and what those started
-    const picked = all && new Set(all.filter((r) => r.pid !== self && (known.has(r.pid) || profileArgOf(r, folder))).map((r) => r.pid))
+    const picked = all && new Set(all.filter((r) => r.pid !== self && (known.has(r.pid) || names(r))).map((r) => r.pid))
     for (let grew = !!picked; grew; ) {
       grew = false
       for (const r of all) {
@@ -983,35 +1356,45 @@ export async function endBrowsersOf(folder, { wait = 10000, since = null, progra
     // order 430 a, two: and the process under the number of the parent of each that names the folder, so that
     // the tool can tell a parent that is gone from one that lives. Such a process is read and never ended as such
     const numbers = all && new Set(all.map((r) => r.pid))
-    if (all) for (const r of all) if (r.pid !== self && r.parent !== self && numbers.has(r.parent) && profileArgOf(r, folder)) picked.add(r.parent)
+    if (all) for (const r of all) if (r.pid !== self && r.parent !== self && numbers.has(r.parent) && names(r)) picked.add(r.parent)
     const rows = picked && facts([...picked], all)
     if (!rows) {
+      // the system could not be asked: the library's child is ended through its handle all the same
+      endChild()
       asked = false
-      break
+      return -1
     }
-    const now = browsersOfLook(rows, { folder, since, self, known, programs, above: aboveOf(all, self), live: numbers, system })
+    const now = browsersOfLook(rows, { folder, since, self, known, programs, above: aboveOf(all, self), live: numbers, system, profile })
     for (const r of now.own) known.set(r.pid, /** @type {string} */ (r.started))
+    const sent = endChild()
     // what the last look found is what is said to be left
     left = now.own.map((r) => r.pid)
     unshown = now.unshown
-    if (Date.now() - t0 > wait) break
-    if (!now.own.length) {
+    // the first look always sends its signals; the time is asked from the second look on
+    if (rounds > 1 && Date.now() - t0 > wait) return -1
+    if (!now.own.length && !sent) {
       // order 430 a: a process that the tool leaves is named where it is still there a short time after the
       // tool's own are gone. What a Chrome that is gone had started leaves by itself within that time
-      if (!unshown.length) break
+      if (!unshown.length) return -1
       settled ??= Date.now()
-      if (Date.now() - settled >= SETTLE_MS) break
-      await new Promise((r) => setTimeout(r, 150))
-      continue
+      if (Date.now() - settled >= SETTLE_MS) return -1
+      return 150
     }
     settled = null
-    for (const [pid, how] of signal(now.own.map((r) => ({ pid: r.pid, started: /** @type {string} */ (r.started) })))) if (how === 'ended') ended.add(pid)
-    await new Promise((r) => setTimeout(r, 150))
+    // the library's child got its end through its handle; the others get theirs by their numbers
+    const byNumber = now.own.filter((r) => !(viaHandle && r.pid === child?.pid))
+    for (const [pid, how] of signal(byNumber.map((r) => ({ pid: r.pid, started: /** @type {string} */ (r.started) })))) if (how === 'ended') ended.add(pid)
+    return 150
   }
-  let gone = false
-  try {
-    fs.rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
-    gone = !fs.existsSync(folder)
-  } catch {}
-  return { ended: ended.size, left, unshown, folder: gone, asked }
+  const end = () => {
+    // the folder of a look is taken away with its Chrome. A folder that holds the profiles of other Chromes too
+    // stays: the library takes the profile of its own Chrome away when its child is reported as closed
+    let gone = false
+    try {
+      if (!profile) fs.rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
+      gone = !fs.existsSync(profile ? path.join(folder, profile) : folder)
+    } catch {}
+    return { ended: ended.size, left, unshown, folder: gone, asked }
+  }
+  return { round, end }
 }
