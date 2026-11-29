@@ -1,0 +1,19 @@
+Round 23, helper final-a (draft_renderer_4). Written 2026-11-29T13:16:39Z by the clock.
+judged commit: cebdd1cb2b05ae7e271ebfafea818bb5db838fc8
+engineHash: edec10f0bc22222c (READ from dist/build.json)
+calibration pixelsSha256: b787bfddbdcb884b3aec15586ae903a16d802c3c99d24e5b98b8aa78d3ed049b (READ from out/work/master/calibration.json)
+branch: agent/p6-round23-final-a
+
+line 1: node tools/sheet.mjs --shot open --tier final --look no
+  runs: 1 (12:45:53 to 12:51:47 UTC, exit 0)
+  last line: sheet: done · 1 sheet · 12 frames (12 rendered, 0 reused) · 354 s
+line 2: node tools/sheet.mjs --shot shake-1 --tier final --look no
+  runs: 2 (12:51:52 to 12:57:50 UTC, exit 3; 12:57:50 to 13:03:40 UTC, exit 0)
+  last line of run 1: sheet: incomplete · 7 of 12 frames (7 rendered, 0 reused) · 0 sheets written · sandbox.chunkBudgetMinutes ran out after 357 s · run the same command again to carry on
+  last line: sheet: done · 1 sheet · 12 frames (5 rendered, 7 reused) · 349 s
+line 3: node tools/stress.mjs --tier final --look no --shot open
+  runs: 1 (13:03:44 to 13:15:58 UTC, exit 0)
+  last line: stills and encodes are in out/work/stress, the numbers in out/work/stress/stress.json. Not every moment is there yet: run it again without --shot
+
+not run: nothing of this order. ffmpeg and ffprobe were on the machine; nothing was installed.
+files outside out/work changed against the judged commit: 0
