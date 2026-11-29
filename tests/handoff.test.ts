@@ -3371,13 +3371,16 @@ describe('order 340, addition 2: a pack is asked before it is used, and what is 
         expect(again.text).toContain('2 chunks are finished, 0 to do, 0 frames to render')
         expect(again.text).not.toMatch(/drawn again|^finished opening-| · frame \d+ · /m)
         expect([fileFacts(146), fileFacts(148)]).toEqual(facts)
-        // the pack is exchanged for a stale one of the same count: the finished chunks are not taken, the line
-        // says how many and why, and the stale pack stops the run before a frame of it is read
+        // the pack is exchanged for a stale one of the same count: the finished chunks are not taken, and the stale
+        // pack stops the run before a frame of it is read. Nothing is drawn again, so no line says so (addition 3),
+        // and the two chunks stay on disk as they were
         packOf(hd, pack, late)
         const stale = run(pack, 146, 149)
         expect(stale.code, stale.text).not.toBe(0)
-        expect(stale.text).toContain('0 chunks are finished, 2 to do')
-        expect(stale.text).toMatch(/drawn again: 2 finished chunks of the opening, made from another opening pack \(opening\.bin [0-9a-f]{12}, manifest\.json [0-9a-f]{12}\)\. This run reads the pack in .* with build [0-9a-f]{16}, and takes again only what was made from that pack with that build\./)
+        // the pack is refused before the chunks on disk are counted, so the refused run prints no progress line
+        expect(stale.text).not.toMatch(/chunks? (is|are) finished, \d+ to do/)
+        expect(stale.text).not.toContain('drawn again')
+        expect([fileFacts(146), fileFacts(148)]).toEqual(facts)
         expect(stale.text).toContain('the opening pack was drawn for another timing')
         expect(stale.text).not.toMatch(/^finished opening-/m)
         // a chunk names the pack and the build it was made from
@@ -3401,6 +3404,42 @@ describe('order 340, addition 2: a pack is asked before it is used, and what is 
         expect(unnamed.text).toContain('drawn again: 1 finished chunk of the opening, made from a pack that their record does not name.')
       } finally {
         sweep([146, 148])
+        fs.rmSync(t, { recursive: true, force: true })
+      }
+    }, 300_000)
+
+    it.runIf(haveFfmpeg)('a pack that is refused deletes nothing: the PNGs in work that a good pack made stay, and nothing is said to be drawn again', () => {
+      const t = tmp()
+      sweep([150])
+      try {
+        const pack = packOf(hd, path.join(t, 'pack'))
+        // a run that stops after its PNGs are written leaves them in work
+        expect(run(pack, 150, 151, '--min-psnr', '1000').code).not.toBe(0)
+        const dir = framesDir(150)
+        const listing = () => (fs.existsSync(dir) ? fs.readdirSync(dir) : []).sort().map((n) => `${n} ${fs.statSync(path.join(dir, n)).size} ${fs.statSync(path.join(dir, n)).mtimeMs} ${L.sha256File(path.join(dir, n))}`)
+        const before = listing()
+        expect(before.filter((l) => /^\d{6}\.png /.test(l))).toHaveLength(2)
+        // the pack is exchanged for a stale one of the same count: refused in the reader's words, and the folder of
+        // the PNGs is as it was, file for file
+        packOf(hd, pack, late)
+        const stale = run(pack, 150, 151)
+        expect(stale.code, stale.text).toBe(1)
+        expect(stale.text).toContain('master: the opening pack was drawn for another timing')
+        expect(listing()).toEqual(before)
+        expect(stale.text).not.toContain('drawn again')
+        expect(fs.existsSync(path.join(out, `${stem(150)}.mp4`))).toBe(false)
+        // a pack of another size than the run asks for: refused by the master's own line, and nothing is deleted
+        packOf(hd, pack)
+        const size = spawnSync(process.execPath, [tool, '--what', 'opening', '--chunk', '2', '--first', '150', '--last', '151', '--pack', pack], { encoding: 'utf8', cwd: rel() })
+        expect(size.status, `${size.stdout}\n${size.stderr}`).toBe(1)
+        expect(`${size.stdout}\n${size.stderr}`).toMatch(/master: the opening pack is 1920 x 1080, the master is \d+ x \d+/)
+        expect(listing()).toEqual(before)
+        // the good pack is back: its PNGs are taken as they are, none was lost to the two refusals
+        const back = run(pack, 150, 151, '--min-psnr', '1000')
+        expect(back.text).toContain('chunk 000150-000151: 2 of its 2 frames were on disk and were not rendered again')
+        expect(back.text).not.toContain('drawn again')
+      } finally {
+        sweep([150])
         fs.rmSync(t, { recursive: true, force: true })
       }
     }, 300_000)
