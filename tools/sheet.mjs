@@ -5,6 +5,7 @@ import { parseArgs, rel, readJson, writeJson } from './lib/paths.mjs'
 import { Session, cfg, formatById, stillSpec, stillName, renderStill } from './lib/page.mjs'
 import { addLook } from './lib/looks.mjs'
 import { appLabelKind, appLegend, appMarks, appParts, appSpacing, APP_SCRIPTS, plainSeasonsLegend } from './lib/appsheets.mjs'
+import { framesNeeded, keepSheets } from './lib/sheetkept.mjs'
 import { SHEETS, across, appSource, around, composeSheet, gridLayout, labelUnits, layoutHashFor, matches, nameParts, overview, pageInfo, pages, readPlan, renderFrames, run, secondsText, shown, snapUp, sourceOf } from './lib/sheetlayout.mjs'
 
 const USAGE = `npm run sheet -- <what> [--tier T] [--format F] [--assets A] [--diag V] [--cols N] [--force] [--look no] [--by NAME]
@@ -288,15 +289,6 @@ try {
           if (m && Number(m[1]) > sets.length) fs.rmSync(path.join(SHEETS, f), { force: true })
         }
       }
-      // A sheet drawn in another VM is kept without its frames: the scripts of a pack can be drawn by one render agent each and only the sheets carried over.
-      for (const job of o.force ? [] : jobs) {
-        if (!matches(job.file, { format: o.format, assets: o.assets, diagnostic: o.diag, layoutHash, spec: job.spec })) continue
-        const record = readJson(`${job.file}.json`)
-        const meta = await sharp(job.file).metadata()
-        if (meta.width !== record.width || meta.height !== record.height || (cols && record.layout?.cols !== cols)) continue
-        job.done = true
-        done.push({ order: jobs.indexOf(job), file: job.file, reused: true, width: meta.width, height: meta.height, count: job.frames.length })
-      }
     } else {
       const id = shotArg || (motion === 'move' ? '' : 'test')
       let range
@@ -347,6 +339,12 @@ try {
       }
     }
 
+    // A finished sheet whose record still matches is kept without its frames, whatever its kind (tools/lib/sheetkept.mjs):
+    // the lines of a pack can be drawn by one render agent each and only the sheets carried over, and the frames of one
+    // line can be pruned under sandbox.maxFramesOnDisk by the next. --force and the opening keep nothing.
+    done.push(...(await keepSheets(jobs, { format: o.format, tier: src.tiered ? o.tier : undefined, assets: o.assets, diagnostic: o.diag, layoutHash }, { force: o.force, cols })))
+    const needed = framesNeeded(jobs)
+
     const have = new Map()
     const freshFrames = new Set()
     const composeReady = async () => {
@@ -370,11 +368,14 @@ try {
         })
       }
     }
-    const r = await renderFrames(session, page, src, jobs.filter((j) => !j.done).flatMap((j) => j.frames), o, async (i, file, reused) => {
-      have.set(i, file)
-      if (!reused) freshFrames.add(i)
-      if (!reused) await composeReady()
-    })
+    // With every sheet kept, renderFrames and its makeRoom are not called: no frame is drawn, read or deleted.
+    const r = !needed.length
+      ? { complete: true, total: 0, rendered: 0, reused: 0 }
+      : await renderFrames(session, page, src, needed, o, async (i, file, reused) => {
+          have.set(i, file)
+          if (!reused) freshFrames.add(i)
+          if (!reused) await composeReady()
+        })
     await composeReady()
     complete = r.complete
     frameCounts = { total: r.total, rendered: r.rendered, reused: r.reused }
