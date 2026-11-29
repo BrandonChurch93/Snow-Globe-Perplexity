@@ -6715,3 +6715,87 @@ describe('order 414, a: the status and the last sentence of a stop say only what
     }
   }, 240000)
 })
+
+describe('order 414, c: the first words of the refusal name everything that changed since the test, and the engine is not said before the pack is asked', () => {
+  const ACT = "changed since the test: run step 1's test again, give Brandon its report, stop"
+  const TABLE = 'Do the one thing the table of 2.2 names for that sentence. If it names none, stop and give Brandon the report'
+  const REFUSED = 'the full render is refused, and nothing was drawn: '
+  const EARLIER = 'd0ce81a8ab4d4654'
+  const OTHER = { ...HERE410, 'manifest.json': SHA('e') }
+  const passed = { setup: at410('PASS', 1), doctor: at410('PASS', 2), test: at410('PASS', 3, { pack: HERE410 }) }
+  const render = (root: string) => {
+    let said = line410(root, 'render', [], SMALL410)
+    for (let n = 0; n < 8 && said.code === 3; n++) said = line410(root, 'render', [], SMALL410)
+    return said
+  }
+
+  it.skipIf(process.platform !== 'linux')('414 c 1, command line: the pack on disk is the one the stamp names, and the record of the test names the earlier engine and another pack: the render line and the status begin with the words for both and name each; with the earlier engine alone they say the build; with a pack on disk that is not the stamp\'s the pack is said and not the engine', async () => {
+    const { root, H } = scratch410({ ended: passed })
+    try {
+      write410(path.join(H, 'render-state.json'), JSON.stringify({ sessions: [{ started: 'once' }] }))
+      const { identity } = await passedTest410(root, H)
+      const test = readJson(path.join(H, 'test.json'))
+      const again = (more: Record<string, string>) => fs.writeFileSync(path.join(H, 'test.json'), JSON.stringify({ ...test, engineHash: EARLIER, identity: { ...identity, engineHash: EARLIER, ...more } }))
+      const engine = `the engine is now ${E410}, and the test passed on ${EARLIER}`
+      const pack = `the opening pack is now ${Pack.packShort(HERE410)}, and the test passed on ${Pack.packShort(OTHER)}`
+      // the reader's case: both changed, and the first words and the part that says what changed name each
+      again({ pack: Pack.packMark(OTHER) })
+      const both = `the build and the opening pack ${ACT}. What changed: ${engine}; ${pack}`
+      const said = line410(root, 'status', [], SMALL410)
+      expect(said.code).toBe(0)
+      expect(said.out).toContain(`WHERE THE WORK STANDS: render. the render line would be refused now and would draw nothing: ${both}. ${TABLE}\n`)
+      expect(said.out).toContain('NEXT LINE: none')
+      const line = render(root)
+      expect(line.code).toBe(1)
+      // (the doctor of the render line loads the page of the build: where this clone has no build, it says so after)
+      expect(line.last.startsWith(`FAIL: ${REFUSED}${both}`), line.last).toBe(true)
+      expect(fs.existsSync(path.join(root, 'out', 'master'))).toBe(false)
+      // the earlier engine alone: the build, in the words that were there before
+      again({})
+      const alone = render(root)
+      expect(alone.code).toBe(1)
+      expect(alone.last.startsWith(`FAIL: ${REFUSED}the build ${ACT}. What changed: ${engine}`), alone.last).toBe(true)
+      expect(alone.last).not.toContain('the opening pack is now')
+      // a pack on disk that is not the one the stamp names: the pack is asked first, and the engine is not said before it
+      again({ pack: Pack.packMark(OTHER) })
+      const manifest = path.join(root, 'render', 'opening-pack', 'manifest.json')
+      fs.writeFileSync(manifest, fs.readFileSync(manifest, 'utf8') + '\n')
+      const disk = render(root)
+      expect(disk.code).toBe(1)
+      expect(disk.last).toMatch(/^FAIL: the full render is refused, and nothing was drawn: the opening pack in render\/opening-pack is not the pack the stamp names: manifest\.json has the sha256 [0-9a-f]{12} and the stamp names [0-9a-f]{12}\. /)
+      expect(disk.last).not.toContain('the engine is now')
+      expect(disk.last).not.toContain('changed since the test')
+    } finally {
+      sweep410(root)
+    }
+  }, 240000)
+
+  it('414 c 2, the list: with a list to fill, what changed since the test by the marks of its record (the engine, a final mix the test found) goes into that list and is not said alone; without one the words are as before', () => {
+    const stamp = readJson(rel('render', 'STAMP.json'))
+    const o = { stamp, engineHash: stamp.engineHash, doctor: { pass: true }, test: { pass: true, small: true, engineHash: 'f'.repeat(16), machine: 'm1', notReady: [], mixes: [{ ok: true }] }, sound: [], freeGb: 1000, needGb: 1, small: true, machine: 'm1' }
+    const engine = `the engine is now ${stamp.engineHash}, and the test passed on ${'f'.repeat(16)}`
+    expect(L.renderRefusals(o)).toEqual([`the build ${ACT}. What changed: ${engine}`])
+    const since: string[] = []
+    expect(L.renderRefusals({ ...o, since })).toEqual([])
+    expect(since).toEqual([engine])
+    // what else refuses the line is said as before, and the list holds what changed
+    const room: string[] = []
+    expect(L.renderRefusals({ ...o, freeGb: 10, needGb: 20, since: room })).toEqual(['10 GB of disk is free where the clone is, and the render needs 20 GB'])
+    expect(room).toEqual([engine])
+    // a final mix that the test found and that is not that mix now
+    const gone = [{ ok: false, why: 'the mix of film A is not the one the stamp names' }]
+    const same = { ...o, test: { ...o.test, engineHash: stamp.engineHash }, sound: gone }
+    const mix = 'a final mix that the test found is not that mix now (the mix of film A is not the one the stamp names)'
+    expect(L.renderRefusals(same)).toEqual([`the build ${ACT}. What changed: ${mix}`])
+    const mixes: string[] = []
+    expect(L.renderRefusals({ ...same, since: mixes })).toEqual([])
+    expect(mixes).toEqual([mix])
+    // the guard asks the pack before it says what changed: in its source the pack comes before that sentence
+    const work = fs.readFileSync(rel('tools', 'lib', 'handoff-work.mjs'), 'utf8')
+    const guard = work.slice(work.indexOf('export async function renderGuard('), work.indexOf('export async function renderWouldRefuse('))
+    expect(guard).toContain('if (refusals.length && !since.length) return fail(')
+    expect(guard.indexOf('await P.openHeld(')).toBeGreaterThan(0)
+    expect(guard.indexOf('await P.openHeld(')).toBeLessThan(guard.indexOf('if (since.length) return sinceSaid('))
+    expect(guard.indexOf('await P.openHeld(')).toBeLessThan(guard.indexOf('if (!test.identity && since.length) return sinceSaid('))
+  })
+})

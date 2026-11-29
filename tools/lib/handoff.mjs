@@ -455,7 +455,7 @@ export function stampProblems(stamp) {
 }
 
 /** The reasons the full render is refused, in the order they are said. An empty list lets it start. */
-export function renderRefusals({ stamp, engineHash, doctor, test, sound, freeGb, needGb, small = false, machine = '' }) {
+export function renderRefusals({ stamp, engineHash, doctor, test, sound, freeGb, needGb, small = false, machine = '', since = /** @type {string[] | null} */ (null) }) {
   const out = []
   const bad = stampProblems(stamp)
   if (bad.length) return bad.map((b) => `${b}. Nothing was drawn`)
@@ -466,7 +466,13 @@ export function renderRefusals({ stamp, engineHash, doctor, test, sound, freeGb,
   let own = false
   if (!test) out.push('the short test has not been run on this machine. Run step 1 first')
   else if (!test.pass) out.push('the short test did not pass on this machine. Run step 1 again and send its report')
-  else if (test.engineHash !== engineHash) out.push(`${BUILD_CHANGED}. What changed: the engine is now ${engineHash}, and the test passed on ${test.engineHash}`)
+  else if (test.engineHash !== engineHash) {
+    // order 414 c: where the caller hands in a list `since`, what changed since the test goes there and is not said
+    // here: the caller asks the opening pack first and then says everything that changed in one sentence
+    const what = `the engine is now ${engineHash}, and the test passed on ${test.engineHash}`
+    if (since) since.push(what)
+    else out.push(`${BUILD_CHANGED}. What changed: ${what}`)
+  }
   else if (machine && test.machine !== machine) out.push(`the short test passed on another machine (${test.machine}). Run step 1 on this one`)
   else if (!small && (test.small || (test.switches && anyTestSwitch(test.switches)))) {
     // a test of the tool's own tests passes without the mixes: it stands for no film, and no mix is asked for after it
@@ -477,8 +483,11 @@ export function renderRefusals({ stamp, engineHash, doctor, test, sound, freeGb,
   // one that is missing or wrong now was changed since, and that is said as what it is, a build that changed.
   const plain = !!test?.pass && Array.isArray(test.notReady) && test.notReady.length === 0 && Array.isArray(test.mixes) && test.mixes.length > 0 && test.mixes.every((m) => m.ok)
   const gone = own ? [] : (sound ?? []).filter((s) => !s.ok)
-  if (gone.length && plain) out.push(`${BUILD_CHANGED}. What changed: ${gone.map((s) => `a final mix that the test found is not that mix now (${s.why})`).join('; ')}`)
-  else for (const s of gone) out.push(s.why)
+  if (gone.length && plain) {
+    const what = gone.map((s) => `a final mix that the test found is not that mix now (${s.why})`)
+    if (since) since.push(...what)
+    else out.push(`${BUILD_CHANGED}. What changed: ${what.join('; ')}`)
+  } else for (const s of gone) out.push(s.why)
   if (Number.isFinite(freeGb) && Number.isFinite(needGb) && freeGb < needGb) out.push(`${freeGb.toFixed(0)} GB of disk is free where the clone is, and the render needs ${needGb.toFixed(0)} GB`)
   return out
 }

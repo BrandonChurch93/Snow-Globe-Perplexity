@@ -1912,9 +1912,14 @@ export async function renderGuard(ctx, { see, look = false }) {
   // what is drawn, encoded or delivered already needs no room again: the room is asked for the work that remains
   const sameDrive = X.sameDrive(rel(), existingFolder(doc.machine?.desktop ?? rel()))
   const left = A.diskRemaining(need, { ...workDone(ctx, stamp, mode), chunksFinished: sum(planNow.map((p) => p.finished)), sameDrive })
-  const refusals = L.renderRefusals({ stamp, engineHash: hash, doctor: doc, test, sound, freeGb: L.gb(X.freeBytes(rel())), needGb: L.gb(left.total), small: mode.small, machine: machineId() })
-  if (refusals.length) return fail(`${RENDER_REFUSED}${refusals.join('. ')}`, { refused: true, refusals }, refusals.join('. '))
-  if (!mode.small && test.software) return fail('the short test here was drawn in software, so no full render starts on this machine', { refused: true })
+  // order 414 c: what changed since the test by the marks of its record (the engine, a final mix the test found) is
+  // not said alone and does not come back before the opening pack is asked. It is kept in `since` and said further
+  // down with everything else that changed, in one sentence whose first words name the build, the pack, or both
+  /** @type {string[]} */
+  const since = []
+  const refusals = L.renderRefusals({ stamp, engineHash: hash, doctor: doc, test, sound, freeGb: L.gb(X.freeBytes(rel())), needGb: L.gb(left.total), small: mode.small, machine: machineId(), since })
+  if (refusals.length && !since.length) return fail(`${RENDER_REFUSED}${refusals.join('. ')}`, { refused: true, refusals }, refusals.join('. '))
+  if (!since.length && !mode.small && test.software) return fail('the short test here was drawn in software, so no full render starts on this machine', { refused: true })
   // order 340, addition 2, b: the pack is asked whether it is the one the stamp names and fits the film of this
   // commit, before a chunk on disk is set aside and before one is drawn or encoded from it. (The count of finished
   // chunks above is only for the room on the disk: nothing is taken or deleted by it.)
@@ -1922,11 +1927,21 @@ export async function renderGuard(ctx, { see, look = false }) {
   if (heldPack.why) return fail(`the full render is refused, and nothing was drawn: ${heldPack.why}. ${PACK_NEXT}`, { refused: true, for: 'pack' }, `${heldPack.why}. ${L.PACK_STOP}`)
   // the build the test passed on is the build that is here now: the engine, the stamp's references and floors, the
   // kept calibration picture, the card, its driver and Chrome. Else nothing is drawn
+  // order 414 c: the sentence for what the record's own marks say changed, with everything else that changed beside
+  // it and with what else refuses the line, in the words the line said for the engine before
+  const sinceSaid = (all) => {
+    const said = [A.buildChanged(all), ...refusals]
+    return fail(`${RENDER_REFUSED}${said.join('. ')}`, { refused: true, refusals: said }, said.join('. '))
+  }
+  if (!test.identity && since.length) return sinceSaid(since)
   if (!test.identity) return fail(A.NO_IDENTITY, { refused: true })
   // order 414 a (3): a look that did not come about knows neither the card that draws nor Chrome. They are left out
   // of the comparison: nothing that was read at an earlier time stands in it as if it were read now
   const identity = A.identityOf({ engineHash: hash, stamp, calibration: cal.sha256 ?? '', renderer: doc.renderer, driver: doc.driver ?? '', chrome: doc.page?.browser ?? '' })
-  const changed = A.identityDiff(test.identity, identity, doc.notAsked ? ['renderer', 'chrome'] : [])
+  // (and where the doctor does not pass, which is said beside it, the card, its driver and Chrome were not read)
+  const changed = A.identityDiff(test.identity, identity, !doc.pass ? ['renderer', 'driver', 'chrome'] : doc.notAsked ? ['renderer', 'chrome'] : [])
+  // the engine is named once where the record and its mark of the build say the same of it
+  if (since.length) return sinceSaid([...new Set([...changed, ...since])])
   if (changed.length) return fail(A.buildChanged(changed), { refused: true })
   return { why: '', said: '', more: {}, notLooked: doc.notAsked ?? '', seen: { stamp, mode, hash, doc, machineId, test, sound, tones, procs, need, parts, cal, ledger, packNow, judge, done, planNow, heldPack, identity } }
 }
