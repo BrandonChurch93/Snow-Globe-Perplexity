@@ -579,12 +579,14 @@ export function addChecks(checks, { cfg, phase, args, dir, run, tail, probe, gri
         await session.close()
       }
       const what = `the card loop in ${season}, ${format}, ${tier}`
-      // Line one. The frame one past the last is drawn at its own time, the loop's length and on: it equals frame 0 only
-      // where every reader of the time brings it round.
+      // Line one. The frame one past the last is drawn at its own time, the loop's length and on: a reader of the time
+      // that does not bring it round makes it differ from frame 0 where that shows in this one frame. Equal pixels here
+      // do not prove that every reader closes: one inside the loop, one masked in this frame or two that cancel pass.
       const d = await compareFiles(file(0), file(n))
       const one = d.identical ? `renderLoopFrame(${n}), one past the last and drawn at its own time, is pixel-identical to frame 0` : `renderLoopFrame(${n}), one past the last and drawn at its own time, differs from frame 0 in ${d.differing} pixels, the largest difference ${d.maxDiff} of 255`
       // Line two. A pattern can come round with the frame and still start again at the seam: only the step across the seam,
-      // held against the steps beside it, sees that (tools/lib/seam.mjs).
+      // held against the steps beside it, sees that (tools/lib/seam.mjs). The rule of the cells holds, at draft, the seam
+      // order 355 mended from coming back. It does not prove every seam an eye can see; what it misses is written there.
       const seam = seamStep([await pixels(file(n - 2 * step)), await pixels(file(n - step)), await pixels(file(0)), await pixels(file(step))])
       const two = `between the card's frames ${(n - 2 * step) / step}, ${(n - step) / step}, 0 and 1 ${seam.line}`
       // Line three. The paths the loop plays were made for the season the loop draws.

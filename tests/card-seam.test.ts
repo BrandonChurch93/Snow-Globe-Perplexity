@@ -126,3 +126,56 @@ describe("the seam's step, cell by cell (order 355, S2)", () => {
     expect(() => seamStep([picture(1), picture(1), picture(1), { width: 4, height: 4, data: new Uint8Array(64) }])).toThrow(/one size/)
   })
 })
+
+// Order 355, addition S8 c. What the rule of the cells is: a check at draft that holds the mended seam from coming back.
+// It proves neither that every reader of the time closes nor every seam an eye can see. The second reader of the mend
+// MEASURED where it is wrong both ways; the two kinds are held here on made pictures of the gate's own size, where a
+// cell is 60 by 60 pixels.
+describe('what the rule of the cells does not catch (order 355, S8 c)', () => {
+  const W = 1920
+  const H = 1080
+  type Patch = { x: number; y: number; w: number; h: number }
+  /** A black picture in hd with white patches. */
+  const black = (patches: Patch[] = []): { width: number; height: number; data: Uint8Array } => {
+    const data = new Uint8Array(W * H * 4)
+    for (const p of patches) for (let y = p.y; y < p.y + p.h; y++) data.fill(255, (y * W + p.x) * 4, (y * W + p.x + p.w) * 4)
+    return { width: W, height: H, data }
+  }
+  /** A picture of one grey level in hd. */
+  const grey = (level: number) => ({ width: W, height: H, data: new Uint8Array(W * H * 4).fill(level) })
+  const still = black()
+
+  it('a patch that appears at the seam inside one quiet cell fails', () => {
+    // 6 by 6 white pixels in a cell of 60 by 60: 36 * 765 / 10800 = 2.55 across the seam, beside the floor of 1.2.
+    const patch = black([{ x: 627, y: 987, w: 6, h: 6 }])
+    const r = seamStep([still, still, patch, patch])
+    expect(r.pass).toBe(false)
+    expect(r.over).toBe(1)
+    expect(r.worst).toMatchObject({ x0: 600, y0: 960, x1: 660, y1: 1020, before: 0, after: 0 })
+    expect(r.worst.ratio).toBeCloseTo(2.125, 12)
+  })
+
+  it('the same patch split over the border of two cells passes: each cell holds half of it', () => {
+    // The border of two cells lies at x 660. Three columns of the patch fall on each side: 18 * 765 / 10800 = 1.275.
+    const split = black([{ x: 657, y: 987, w: 6, h: 6 }])
+    const r = seamStep([still, still, split, split])
+    expect(r.pass).toBe(true)
+    expect(r.over).toBe(0)
+    expect(r.worst.seam).toBeCloseTo(1.275, 12)
+    expect(r.worst.ratio).toBeCloseTo(1.0625, 12)
+    // Over the corner of four cells a larger patch passes too: 8 by 8, 16 pixels in each cell, 16 * 765 / 10800 = 1.133.
+    const corner = black([{ x: 656, y: 956, w: 8, h: 8 }])
+    const c = seamStep([still, still, corner, corner])
+    expect(c.pass).toBe(true)
+    expect(c.worst.ratio).toBeCloseTo(1.1333333333333333 / 1.2, 12)
+  })
+
+  it('an ordinary smooth ramp that steps 2, 3 and 2 fails, where no eye sees a seam', () => {
+    const r = seamStep([grey(100), grey(102), grey(105), grey(107)])
+    expect(r.pass).toBe(false)
+    expect(r.over).toBe(SEAM_STEP.columns * SEAM_STEP.rows)
+    expect(r.whole).toMatchObject({ before: 2, seam: 3, after: 2 })
+    expect(r.whole.ratio).toBeCloseTo(1.5, 12)
+    expect(r.line).toContain('cells and in the whole frame:')
+  })
+})

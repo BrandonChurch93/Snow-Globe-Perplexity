@@ -1,12 +1,20 @@
 // The seam's step of a loop, cell by cell (order 355, addition S2).
 //
 // A loop closes when the step from its last frame back to its first is a step like the steps beside it. A frame drawn
-// one past the last can be equal to frame 0 and the loop can still jump: every reader of the time brings the time round
-// itself, so that one frame says nothing of a pattern that does not come round with it. Only the step across the seam,
-// held against the steps beside it, sees that.
+// one past the last can be equal to frame 0 and the loop can still jump: equal pixels at that one end say nothing of a
+// pattern that does not come round with the frame, nor of a reader of the time that lies inside the loop, is masked in
+// that frame or is cancelled by another. The step across the seam, held against the steps beside it, sees a jump.
 //
 // Over the whole frame a jump in one small place does not show, so the frame is cut into a fixed grid and every cell is
 // held on its own. The numbers of SEAM_STEP are from measure and are written beside it.
+//
+// What this rule is: a check at the draft tier that holds the seam order 355 mended from coming back (the trickle and the
+// rings of the pool started again there). It proves neither that every reader of the time closes nor every seam an eye
+// can see. MEASURED by the second reader of that mend through seamStep as it stands: on the head's own four frames a
+// yellow patch of 6 by 6 pixels split over the border of two cells passes at 1.228 times, where one of 4 by 4 inside a
+// cell fails at 1.489; and an ordinary smooth grey ramp that steps 2, 3 and 2 fails at 1.500, where there is no seam.
+// Its words on the rest: much motion near in time hides a jump, much motion near in place need not. Both kinds are
+// held on made pictures in tests/card-seam.test.ts.
 
 /**
  * The grid, the factor and the floor.

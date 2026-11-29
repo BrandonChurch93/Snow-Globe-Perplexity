@@ -454,7 +454,8 @@ export function createShowcase(deps: Deps, ready: Promise<void>): Showcase {
       await ready
       tier = t
       // The loop is handed the frame's own time, not a time brought round here: a frame one past the last is drawn at the
-      // loop's length and on, and it equals frame 0 only where every reader of the time brings it round itself (G14).
+      // loop's length and on, so a reader of the time that does not bring it round itself makes that frame differ from
+      // frame 0 where it shows there (G14). Equal pixels in that one frame do not prove that every reader closes.
       // What is counted by the frame comes round with the frame: the salt of its grain and the count of its samples.
       const w = wrapFrame(i)
       const f = shot(t, w / fpsFilm, loopGlobe, loopPose)
