@@ -82,15 +82,23 @@ export const pictureOf = (entry) => (entry.interface || entry.kind === 'opening'
 // for a still of another kind: those kept before the records named their picture are right and are not drawn again.
 export const keptServes = (entry, kept) => entry.kind !== 'opening' || kept?.picture === 'stage'
 
+// The kept picture of a judged still, when it lies on disk with a record that matches the build and the still and that still
+// serves; nothing otherwise. `drawJudged` reuses it, and the measure command asks it before it keeps an M1 line of an opening.
+export function keptStill(entry, { tier, diag = '' } = {}) {
+  const spec = specOf(entry, tier, diag)
+  const file = judgedFile(entry, tier, diag)
+  if (!recordMatches(file, { seasons: seasonsOf(entry), format: spec.format, tier, assets: spec.assets, diagnostic: diag, spec })) return null
+  const record = readJson(`${file}.json`)
+  // a screen still measured before its framing was read from the camera that drew it is drawn again
+  const serves = record.measured && record.method === METHOD && (framingSource(entry) !== 'still' || record.framingFrom === 'still') && keptServes(entry, record)
+  return serves ? { file, reused: true, record } : null
+}
+
 export async function drawJudged(session, pages, entry, { tier, diag = '', force = false } = {}) {
   const spec = specOf(entry, tier, diag)
   const file = judgedFile(entry, tier, diag)
-  const want = { seasons: seasonsOf(entry), format: spec.format, tier, assets: spec.assets, diagnostic: diag, spec }
-  if (!force && recordMatches(file, want)) {
-    const record = readJson(`${file}.json`)
-    // a screen still measured before its framing was read from the camera that drew it is drawn again
-    if (record.measured && record.method === METHOD && (framingSource(entry) !== 'still' || record.framingFrom === 'still') && keptServes(entry, record)) return { file, reused: true, record }
-  }
+  const kept = force ? null : keptStill(entry, { tier, diag })
+  if (kept) return kept
   const page = await pages.get(spec.format)
   const t0 = Date.now()
   const got = await page.evaluate(
