@@ -950,13 +950,10 @@ async function planNow(dir = H, as = null) {
   const now = as ?? job
   const live = now?.state === 'starting' || (now?.state === 'running' && now.alive)
   if (plan.next === SAME_LINE('render') && !live) {
-    let looked = { why: '', notLooked: '', left: '' }
-    try {
-      const Work = await import('./lib/handoff-work.mjs')
-      looked = await Work.renderWouldRefuse({ H: dir, T: L.testSwitches(process.env[L.TEST_VARIABLE]) })
-    } catch (e) {
-      looked = { why: '', notLooked: `the guard of the render could not be asked (${String(e?.message ?? e).split('\n')[0]})` }
-    }
+    // order 423 c: the guard is asked at one place, which measures the wait of a look that did not come about from
+    // its own first step and says it for every way in which the look does not come about, a guard that threw
+    // among them. What could not be looked at is said beside whatever refuses the line
+    const looked = await L.askRenderGuard(async (look) => (await import('./lib/handoff-work.mjs')).renderWouldRefuse({ H: dir, T: L.testSwitches(process.env[L.TEST_VARIABLE]), look }))
     // order 423 a: what the look left alone of its Chrome, and why, is said with whatever else the plan says
     if (looked.why || looked.notLooked || looked.left) plan = planWith(looked.why, looked.notLooked, looked.left)
   }

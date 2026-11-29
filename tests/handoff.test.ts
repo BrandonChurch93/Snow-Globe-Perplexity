@@ -5173,7 +5173,7 @@ describe('order 405: the stop of a render names the status line where the render
     const guide = fs.readFileSync(rel('RENDER-ON-YOUR-PC.md'), 'utf8')
     const flat = guide.replace(/\s+/g, ' ')
     expect(flat).toContain('it never starts stopped work again in silence: the line that finds the work gone says so with this `FAIL:`. The table of this part says at which stop of each word the sentence names no line.')
-    expect(flat).toContain('When the stop of a render names the status line. Before the stop of a render names the render line, the tool asks what the render line itself asks before it draws, as far as that can be known without drawing a picture: whether the build and the opening pack are still the ones of the short test (the tool measures whether they differ; it does not measure why, and names no cause), whether the pack on disk may be used, whether a yes of Brandon\'s for the short test that passed here is on record, whether the tools the doctor asks for are there, and whether the stamp, the card that draws, its driver, Chrome, the final mixes and the room on the drive are what the line needs. Where one of them says no, the sentence says `Its line is not the next one` or `Its line would be refused now`, then why and what mends it in the words the status says beside `WHERE THE WORK STANDS:`, and it ends with the status line. The stop is counted like every other. The status line asks the same before it names the render line, and it names the line that comes next as the rule above says. Where the tool could not look at all of it (Chrome could not be opened for the question, or did not answer in time), the stop and the status say so, with the reason and with how long they waited: they name the render line by the records and say what could not be looked at. ## If you are started in the middle')
+    expect(flat).toContain('When the stop of a render names the status line. Before the stop of a render names the render line, the tool asks what the render line itself asks before it draws, as far as that can be known without drawing a picture: whether the build and the opening pack are still the ones of the short test (the tool measures whether they differ; it does not measure why, and names no cause), whether the pack on disk may be used, whether a yes of Brandon\'s for the short test that passed here is on record, whether the tools the doctor asks for are there, and whether the stamp, the card that draws, its driver, Chrome, the final mixes and the room on the drive are what the line needs. Where one of them says no, the sentence says `Its line is not the next one` or `Its line would be refused now`, then why and what mends it in the words the status says beside `WHERE THE WORK STANDS:`, and it ends with the status line. The stop is counted like every other. The status line asks the same before it names the render line, and it names the line that comes next as the rule above says. Where the tool could not look at all of it (Chrome could not be opened for the question or did not answer in time, or another step of the look failed), the stop and the status say so, with the reason and with how long the look waited. Where nothing else refuses the render line, they name it by the records and say what could not be looked at. Where something else refuses it, they say both, and they do not say that what they name is all that stands in the way. ## If you are started in the middle')
     expect(flat.split('`Its line is not the next one`').length - 1).toBe(1)
     expect(NOT_NEXT.startsWith('Its line is not the next one')).toBe(true)
     // (order 410, MUST 10 and ruling 2 b: the two rows name the one case now; the test of order 410 holds them)
@@ -5808,7 +5808,8 @@ describe('order 410, MUST 9: the stop of a render names the render line only whe
     expect(work).toContain('const g = await renderGuard(quiet, { see: (mode) => lookBeforeRender(quiet, mode), look: true })')
     const tool = fs.readFileSync(rel('tools', 'handoff.mjs'), 'utf8')
     expect(tool).toContain("if (plan.next === SAME_LINE('render') && !live) {")
-    expect(tool).toContain('looked = await Work.renderWouldRefuse({ H: dir, T: L.testSwitches(process.env[L.TEST_VARIABLE]) })')
+    // (order 423 c: through the one place that says the wait of a look that did not come about)
+    expect(tool).toContain("const looked = await L.askRenderGuard(async (look) => (await import(\'./lib/handoff-work.mjs\')).renderWouldRefuse({ H: dir, T: L.testSwitches(process.env[L.TEST_VARIABLE]), look }))")
     expect(tool).toContain('const asked = as ? L.withStopRow(ended, as.cmd, engineHere, stamp?.opening?.files ?? null) : ended')
     const flat = fs.readFileSync(rel('RENDER-ON-YOUR-PC.md'), 'utf8').replace(/\s+/g, ' ')
     expect(flat).toContain("whether a yes of Brandon's for the short test that passed here is on record, whether the tools the doctor asks for are there, and whether the stamp, the card that draws, its driver, Chrome, the final mixes and the room on the drive are what the line needs. Where one of them says no, the sentence says `Its line is not the next one` or `Its line would be refused now`")
@@ -6788,13 +6789,17 @@ describe('order 414, a: the status and the last sentence of a stop say only what
     const tool = fs.readFileSync(rel('tools', 'handoff.mjs'), 'utf8')
     const plan = tool.slice(tool.indexOf('async function planNow('), tool.indexOf('async function status()'))
     expect(plan).not.toContain('catch {}\n    if (')
-    expect(plan).toContain("looked = { why: '', notLooked: `the guard of the render could not be asked (${String(e?.message ?? e).split('\\n')[0]})` }")
+    // (order 423 c: at the one place that asks the guard and says the wait; the plan itself catches nothing of it)
+    expect(plan).toContain("const looked = await L.askRenderGuard(async (look) => (await import(\'./lib/handoff-work.mjs\')).renderWouldRefuse({ H: dir, T: L.testSwitches(process.env[L.TEST_VARIABLE]), look }))")
+    expect(plan.slice(plan.indexOf("if (plan.next === SAME_LINE('render') && !live) {"))).not.toContain('catch')
+    const lib = fs.readFileSync(rel('tools', 'lib', 'handoff.mjs'), 'utf8')
+    expect(lib).toContain("threw = `the guard of the render could not be asked (${String(/** @type {any} */ (e)?.message ?? e).split('\\n')[0]})`")
     const work = fs.readFileSync(rel('tools', 'lib', 'handoff-work.mjs'), 'utf8')
     expect(work).toContain('const g = await renderGuard(quiet, { see: (mode) => lookBeforeRender(quiet, mode), look: true })')
     expect(work).toContain('const doc = await doctor(ctx, { page: false })')
   })
 
-  it.skipIf(!LINUX)('414 a 6, command line: the guard of the render throws (the record of the short test cannot be read as a record): the status says that the guard could not be asked, and why, and names the render line by the records', async () => {
+  it.skipIf(!LINUX)('414 a 6, command line: the guard of the render throws (the record of the short test cannot be read as a record): the status says that the guard could not be asked, why, and how long the look waited, and names the render line by the records', async () => {
     const { root, H } = scratch410({ ended: passed })
     try {
       begun(H)
@@ -6804,7 +6809,8 @@ describe('order 414, a: the status and the last sentence of a stop say only what
       const said = line410(root, 'status', [], SMALL410, env)
       expect(said.code).toBe(0)
       expect(said.out).toContain(`NEXT LINE: ${RENDER}`)
-      expect(said.last).toContain('This status could not look at everything the render line asks before it draws: the guard of the render could not be asked (the processors of this machine could not be read). So the render line is named by the records alone, and what could not be looked at is not known. ')
+      // order 423 c: with the wait, measured from the first step of the look to the moment the guard threw
+      expect(said.last).toMatch(/This status could not look at everything the render line asks before it draws: the guard of the render could not be asked \(the processors of this machine could not be read\); the look waited \d+\.\d s\. So the render line is named by the records alone, and what could not be looked at is not known\. /)
       expect(said.last.endsWith(`. ${ASKS}. Next line: ${RENDER}`)).toBe(true)
     } finally {
       sweep410(root)
@@ -8252,5 +8258,184 @@ describe('order 423, b: a stop of the render that ends with the status line says
     expect(stopTable.slice(1).map((r) => r.first)).toEqual(['`Run the same line again` and the line of the word', `\`${STATUS}\``, '`Do not run the line again: stop and give Brandon the report`'])
     expect(stopTable[2].does.startsWith('run the status line. Only the stop of a render ends so, and it says why before that sentence, which the status says again beside `WHERE THE WORK STANDS:`. The status names the next line beside `NEXT LINE:`.')).toBe(true)
     expect(guideCommands(guide).size).toBe(27)
+  })
+})
+
+describe('order 423, c: a look that did not come about is said with its wait, whatever way it did not come about, and no refusal hides it', () => {
+  const LINUX = process.platform === 'linux'
+  const GONE = '"render" was stopped before it ended: its process is gone (the machine slept or restarted, or the process was ended)'
+  const STATUS = 'Run the status line, which says where the work stands and which line comes next, if any: node tools/handoff.mjs status'
+  const RENDER = 'node tools/handoff.mjs render'
+  const ASKS = 'That line asks this machine again before it draws, and where the machine does not pass it refuses with its reason and draws nothing'
+  const AGAIN = `Run the same line again. It asks this machine again before it draws, and where the machine does not pass it refuses with its reason and draws nothing: ${RENDER}`
+  const TABLE = 'Do the one thing the table of 2.2 names for that sentence. If it names none, stop and give Brandon the report'
+  const NOT_KNOWN = 'So the render line is named by the records alone, and what could not be looked at is not known'
+  const NOT_ALL = 'So what could not be looked at is not known, and what is named here need not be all that stands in the way'
+  const passed = { setup: at410('PASS', 1), doctor: at410('PASS', 2), test: at410('PASS', 3, { pack: HERE410 }) }
+  const begun = (H: string) => write410(path.join(H, 'render-state.json'), JSON.stringify({ sessions: [{ started: 'once' }] }))
+  const throws = (root: string) => ({ NODE_OPTIONS: `--require ${write410(path.join(root, 'stand-in-throws.cjs'), ["const os = require('node:os')", 'const real = os.cpus', "os.cpus = function () { if (new Error().stack.includes('machineId')) throw new Error('the processors of this machine could not be read'); return real.call(os) }", "require('node:module').syncBuiltinESMExports()"].join('\n') + '\n')}` })
+
+  it.skipIf(!LINUX)('423 c 1, command line: the guard of the render throws: the status and the stop of a render each say that the guard could not be asked, why, and how long the look waited, and name the render line by the records', async () => {
+    const { root, H } = scratch410({ ended: passed })
+    try {
+      begun(H)
+      await passedTest410(root, H)
+      const WAIT = /: the guard of the render could not be asked \(the processors of this machine could not be read\); the look waited (\d+\.\d) s\. So /
+      const said = line410(root, 'status', [], SMALL410, throws(root))
+      expect(said.code).toBe(0)
+      expect(said.out).toContain(`NEXT LINE: ${RENDER}`)
+      expect(said.last).toMatch(WAIT)
+      expect(said.last).toContain(`This status could not look at everything the render line asks before it draws: the guard of the render could not be asked (the processors of this machine could not be read); the look waited ${WAIT.exec(said.last)?.[1]} s. ${NOT_KNOWN}. ${ASKS}`)
+      killed410(H)
+      const stop = line410(root, 'render', [], SMALL410, throws(root))
+      expect(stop.code).toBe(1)
+      expect(stop.last).toMatch(WAIT)
+      expect(stop.last).toBe(`FAIL: ${GONE}. Nothing finished is lost. The tool could not look at everything the render line asks before it draws: the guard of the render could not be asked (the processors of this machine could not be read); the look waited ${WAIT.exec(stop.last)?.[1]} s. So what could not be looked at is not known, and the render line is named by the records alone. ${AGAIN}`)
+    } finally {
+      sweep410(root)
+    }
+  }, 240000)
+
+  it.skipIf(!LINUX)('423 c 2, command line: the folder for the look cannot be made (the folder for temporary files is not there): the status and the stop of a render each say that Chrome was not opened, why, and how long the look waited, and name the render line by the records', async () => {
+    const { root, H } = scratch410({ ended: passed })
+    try {
+      begun(H)
+      await passedTest410(root, H)
+      const temp = path.join(root, 'no-such-folder')
+      const env = { TMPDIR: temp }
+      const WAIT = /Chrome was not opened to ask which card draws: a folder for it could not be made in \S+no-such-folder \(ENOENT: no such file or directory, mkdtemp '[^']+snow-globe-look-XXXXXX'\); the look waited (\d+\.\d) s\. So /
+      const said = line410(root, 'status', [], SMALL410, env)
+      expect(said.code).toBe(0)
+      expect(said.out).toContain(`NEXT LINE: ${RENDER}`)
+      expect(said.last).toMatch(WAIT)
+      expect(said.last).toContain(` s. ${NOT_KNOWN}. ${ASKS}. Next line: ${RENDER}`)
+      expect(said.last).toContain('This status could not look at everything the render line asks before it draws: Chrome was not opened to ask which card draws: a folder for it could not be made in ')
+      expect(fs.existsSync(temp)).toBe(false)
+      killed410(H)
+      const stop = line410(root, 'render', [], SMALL410, env)
+      expect(stop.code).toBe(1)
+      expect(stop.last).toMatch(WAIT)
+      expect(stop.last.startsWith(`FAIL: ${GONE}. Nothing finished is lost. The tool could not look at everything the render line asks before it draws: Chrome was not opened to ask which card draws: a folder for it could not be made in `)).toBe(true)
+      expect(stop.last.endsWith(` s. So what could not be looked at is not known, and the render line is named by the records alone. ${AGAIN}`)).toBe(true)
+    } finally {
+      sweep410(root)
+    }
+  }, 240000)
+
+  it.skipIf(!LINUX)('423 c 3, command line: Chrome opens for the look and answers nothing, and the disk refuses the render line: the status and the stop of a render each say both, what refuses and what could not be looked at, why, and how long the look waited, and neither says that this is all', async () => {
+    // the record of the test says that a chunk takes more room than the drive has, and chunks lie at their places
+    // that the render does not take (no record of the build names them): the doctor counts them as on disk, the
+    // guard of the render does not, so the doctor passes, Chrome is asked, and the guard refuses by the disk
+    const { root, H } = scratch410({ ended: passed })
+    try {
+      begun(H)
+      await passedTest410(root, H, { disk: { chunkMb: 5e7 } })
+      for (const [what, frames] of [['film-b', 18], ['loop', 12], ['opening', 12]] as const) {
+        for (const c of L.chunkLines(0, frames - 1, 6)) for (const ext of ['json', 'mp4']) write410(path.join(root, 'out', 'master', 'test', what, `${L.chunkFile(what, c)}.${ext}`), ext === 'json' ? '{}' : 'no film')
+      }
+      const temp = fs.realpathSync(fs.mkdtempSync(path.join(root, 'temp-')))
+      const env = { ...standIn414(root, 'noAnswer'), TMPDIR: temp }
+      const DISK = /the render line would be refused now and would draw nothing: (\d+ GB of disk is free where the clone is, and the render needs \d+ GB)\. /
+      const NOT = /The tool could not look at everything the render line asks before it draws: (Chrome did not answer within 30 s on an empty page; the look waited 3\d\.\d s, then ended that Chrome \(\d+ process(?:es)? by (?:its|their) numbers?\) and took its folder away)\. So what could not be looked at is not known, and what is named here need not be all that stands in the way/
+      const said = line410(root, 'status', [], SMALL410, env)
+      expect(said.code).toBe(0)
+      expect(said.out).toContain('NEXT LINE: none')
+      expect(said.last).toMatch(DISK)
+      expect(said.last).toMatch(NOT)
+      const disk = DISK.exec(said.last)?.[1] ?? ''
+      expect(said.last.endsWith(`render: the render line would be refused now and would draw nothing: ${disk}. ${TABLE}. The tool could not look at everything the render line asks before it draws: ${NOT.exec(said.last)?.[1]}. ${NOT_ALL}. Next line: none`), said.last).toBe(true)
+      expect(fs.readdirSync(temp)).toEqual([])
+      // the stop of a render says both too, in the words of the status, and ends with the status line
+      killed410(H)
+      const stop = line410(root, 'render', [], SMALL410, env)
+      expect(stop.code).toBe(1)
+      expect(stop.last).toMatch(NOT)
+      expect(stop.last).toBe(`FAIL: ${GONE}. Nothing finished is lost. Its line would be refused now and would draw nothing: ${disk}. ${TABLE}. The tool could not look at everything the render line asks before it draws: ${NOT.exec(stop.last)?.[1]}. ${NOT_ALL}. ${STATUS}`)
+      expect(fs.readdirSync(temp)).toEqual([])
+    } finally {
+      sweep410(root)
+    }
+  }, 480000)
+
+  it('423 c 4, the one place: the wait is measured from the first step of the look to the moment it gave up, for every way in which the look does not come about, and what the look noted is said whatever the guard found after it and where the guard threw after it', async () => {
+    // the plan: a refusal beside a look that did not come about says both, for a render that was stopped and for one that was not
+    const base = { packages: true, engineHere: E410, engineBuilt: E410, renderBegun: true, pack: HERE410, job: null, ended: passed }
+    const WHY = '8 GB of disk is free where the clone is, and the render needs 96 GB'
+    const NOT = 'Chrome did not answer within 30 s on an empty page; the look waited 30.0 s, then closed that Chrome and took its folder away'
+    const BESIDE = `The tool could not look at everything the render line asks before it draws: ${NOT}. ${NOT_ALL}`
+    const plan = L.statusPlan({ ...base, renderWhy: WHY, notLooked: NOT })
+    expect(plan).toMatchObject({ next: '', notLooked: NOT })
+    expect(plan.why).toBe(`the render line would be refused now and would draw nothing: ${WHY}. ${TABLE}. ${BESIDE}`)
+    const stopped = L.statusPlan({ ...base, ended: L.withStopRow(passed, 'render', E410, HERE410), job: L.RENDER_STOPPED, renderWhy: WHY, notLooked: NOT })
+    expect(stopped.why).toBe(`"render" was stopped before it ended, and its line would be refused now and would draw nothing: ${WHY}. ${TABLE}. ${BESIDE}`)
+    expect(L.renderStopNext({ ...base, renderWhy: WHY, notLooked: NOT })).toBe(`Its line would be refused now and would draw nothing: ${WHY}. ${TABLE}. ${BESIDE}. ${STATUS}`)
+    // a render whose process died, with both
+    expect(L.statusPlan({ ...base, ended: { ...passed, render: at410('FAIL', 4, { died: true, pack: HERE410 }) }, renderWhy: WHY, notLooked: NOT }).why).toBe(plan.why)
+    // without a look that did not come about the sentences are as they were
+    expect(L.statusPlan({ ...base, renderWhy: WHY }).why).toBe(`the render line would be refused now and would draw nothing: ${WHY}. ${TABLE}`)
+    // the stop that names the render line: what could not be looked at and what a look left alone are both said
+    const LEFT = 'After the look at Chrome on an empty page, 1 process that names the folder of this look was left alone, because the tool could not show it to be the Chrome it had started: 4242 (its start could not be read)'
+    const THREW = 'the guard of the render could not be asked (the record could not be read); the look waited 1.2 s'
+    const both = L.statusPlan({ ...base, notLooked: THREW, left: LEFT })
+    expect(both).toMatchObject({ next: RENDER, notLooked: THREW, left: LEFT })
+    expect(both.why).toContain(`. This status could not look at everything the render line asks before it draws: ${THREW}. ${NOT_KNOWN}. ${LEFT}. ${ASKS}`)
+    expect(L.renderStopSays(both)).toBe(`The tool could not look at everything the render line asks before it draws: ${THREW}. So what could not be looked at is not known, and the render line is named by the records alone. ${LEFT}. ${AGAIN}`)
+    expect(L.notLookedBeside(NOT)).toBe(BESIDE)
+
+    // a clock that stands where the test puts it, in milliseconds
+    let t = 1000
+    const clock = () => t
+    type Look = { began: number, gaveUp: number, notAsked: string, then: string, left: string }
+    // the look came about and nothing refuses: nothing is said
+    expect(await L.askRenderGuard(async () => ((t += 700), { why: '', left: '' }), clock)).toEqual({ why: '', notLooked: '', left: '' })
+    // a refusal alone is said as it is, and what a look that came about left alone is said from the guard or from the look's note
+    expect(await L.askRenderGuard(async () => ({ why: 'the disk is full', left: 'a process was left alone' }), clock)).toEqual({ why: 'the disk is full', notLooked: '', left: 'a process was left alone' })
+    expect(await L.askRenderGuard(async (look: Look) => ((look.left = 'a process was left alone'), { why: '' }), clock)).toEqual({ why: '', notLooked: '', left: 'a process was left alone' })
+    // the guard threw: from the first step to the moment it threw
+    t = 5000
+    expect(await L.askRenderGuard(async () => {
+      t += 1234
+      throw new Error('the record could not be read\nat a place')
+    }, clock)).toEqual({ why: '', notLooked: 'the guard of the render could not be asked (the record could not be read); the look waited 1.2 s', left: '' })
+    // the look noted that it gave up, and the guard went on for a while and found nothing: the wait ends where the look gave up
+    const gaveUp = (what: string, then = '') => async (look: Look) => {
+      t += 300
+      Object.assign(look, { gaveUp: t, notAsked: what, then })
+      t += 9000
+      return { why: '', left: '' }
+    }
+    t = 0
+    expect(await L.askRenderGuard(gaveUp('Chrome was not opened to ask which card draws: a folder for it could not be made in /tmp (EACCES)'), clock)).toEqual({ why: '', notLooked: 'Chrome was not opened to ask which card draws: a folder for it could not be made in /tmp (EACCES); the look waited 0.3 s', left: '' })
+    t = 0
+    expect((await L.askRenderGuard(gaveUp('Chrome did not answer within 30 s on an empty page', ', then closed that Chrome and took its folder away'), clock)).notLooked).toBe('Chrome did not answer within 30 s on an empty page; the look waited 0.3 s, then closed that Chrome and took its folder away')
+    // a way that is added later and notes no moment: its wait is said all the same, to the moment the guard answered
+    t = 0
+    expect((await L.askRenderGuard(async (look: Look) => ((look.notAsked = 'a new way'), (t += 2500), { why: '' }), clock)).notLooked).toBe('a new way; the look waited 2.5 s')
+    // the look did not come about and the guard refuses: both come back
+    t = 0
+    expect(await L.askRenderGuard(async (look: Look) => {
+      await gaveUp('Chrome did not answer within 30 s on an empty page')(look)
+      return { why: '8 GB of disk is free where the clone is, and the render needs 96 GB', left: '' }
+    }, clock)).toEqual({ why: '8 GB of disk is free where the clone is, and the render needs 96 GB', notLooked: 'Chrome did not answer within 30 s on an empty page; the look waited 0.3 s', left: '' })
+    // the look did not come about and the guard threw after it: both are said, the look first, with its own wait
+    t = 0
+    expect((await L.askRenderGuard(async (look: Look) => {
+      await gaveUp('Chrome did not answer within 30 s on an empty page', ', then closed that Chrome and took its folder away')(look)
+      throw new Error('the record could not be read')
+    }, clock)).notLooked).toBe('Chrome did not answer within 30 s on an empty page; the look waited 0.3 s, then closed that Chrome and took its folder away; after that the guard of the render could not be asked (the record could not be read)')
+
+    // the look and the guard: every way out of a look that did not come about goes through one function of the
+    // look, which notes the moment and the reason, and no sentence of the wait is made at another place
+    const work = fs.readFileSync(rel('tools', 'lib', 'handoff-work.mjs'), 'utf8')
+    const look = work.slice(work.indexOf('export async function lookAtMachine('), work.indexOf('export function lookEnded('))
+    expect(look.split('return notCome(').length - 1).toBe(2)
+    expect(look).not.toContain('notAsked:')
+    expect(look.split('note.notAsked = ').length - 1).toBe(1)
+    expect(look.split('note.gaveUp ||= Date.now()').length - 1).toBe(1)
+    for (const f of ['handoff-work.mjs', 'handoff-approve.mjs', 'handoff-machine.mjs', 'handoff-processes.mjs']) expect(fs.readFileSync(rel('tools', 'lib', f), 'utf8').includes('the look waited $'), f).toBe(false)
+    expect(fs.readFileSync(rel('tools', 'handoff.mjs'), 'utf8').includes('the look waited $')).toBe(false)
+    expect(fs.readFileSync(rel('tools', 'lib', 'handoff.mjs'), 'utf8').split('the look waited ${').length - 1).toBe(1)
+    const guard = work.slice(work.indexOf('export async function renderGuard('), work.indexOf('export async function fullRender('))
+    expect(guard).not.toContain('notLooked:')
   })
 })

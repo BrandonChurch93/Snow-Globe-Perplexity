@@ -1788,16 +1788,33 @@ export function renderPack(mode, stamp, smallDir, hash) {
  * the render reads it in the doctor's place: `pass` is false where the machine could not be read, or where Chrome
  * draws on another card than it must.
  * Order 414 a (3): where the look itself did not come about (Chrome could not be opened, or did not answer in
- * time) that is no refusal and no pass of the machine: `notAsked` says what could not be looked at, why, and how
- * long the look waited, and `pass` stays true so that nothing is made of it but what it is. The Chrome of a look
+ * time) that is no refusal and no pass of the machine: `notAsked` says what could not be looked at and why, and
+ * `pass` stays true so that nothing is made of it but what it is. The Chrome of a look
  * gets a folder of its own for its profile. Before the look ends, every process that was started with that folder
  * is ended and the folder is taken away, in the good case too.
+ * Order 423 c: `notAsked` says what and why, and not how long: the wait is said at one place for every way in
+ * which the look does not come about (L.askRenderGuard, which measures it from its own first step). For that
+ * place the look notes on `ctx.look`, where the caller hands one in, the moment it gave up (`gaveUp`), what it
+ * could not look at and why (`notAsked`), what became of its Chrome (`then`), and what a look that came about
+ * left alone (`left`). So what the look noted is said whatever the guard finds after it.
  * @param {any} ctx
  * @param {any} mode
  * @param {any} [read] the machine, where the caller has read it just now
  */
 export async function lookAtMachine(ctx, mode, read = null) {
   const first = (e) => String(e?.message ?? e).split('\n')[0]
+  // order 423 c: the one way out of a look that did not come about. The moment it gave up and what it could not
+  // look at are noted at once, so that they are said where a later step of this look or of the guard throws too
+  const note = ctx.look ?? {}
+  const gaveUp = (notAsked) => {
+    note.gaveUp ||= Date.now()
+    note.notAsked = notAsked
+  }
+  const notCome = (machine, driver, notAsked, then = '') => {
+    gaveUp(notAsked)
+    note.then = then
+    return { pass: true, why: '', machine, driver, look: true, notAsked, then }
+  }
   let machine = read
   if (!machine) {
     try {
@@ -1819,11 +1836,10 @@ export async function lookAtMachine(ctx, mode, read = null) {
   try {
     folder = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), LOOK_FOLDER)))
   } catch (e) {
-    return { pass: true, why: '', machine, driver, look: true, notAsked: `Chrome was not opened to ask which card draws: a folder for it could not be made in ${os.tmpdir()} (${first(e)})` }
+    return notCome(machine, driver, `Chrome was not opened to ask which card draws: a folder for it could not be made in ${os.tmpdir()} (${first(e)})`)
   }
   /** @type {{ browser: any, program: string | null }} */
   const held = { browser: null, program: null }
-  const t0 = Date.now()
   let seen = null
   let failed = ''
   let timer
@@ -1838,13 +1854,14 @@ export async function lookAtMachine(ctx, mode, read = null) {
     seen = await Promise.race([asking, late])
   } catch (e) {
     failed = first(e) === LOOK_LATE ? LOOK_LATE : `Chrome could not be opened to ask which card draws (${first(e)})`
+    // the moment the look gave up: its wait ends here, before what is left of that Chrome is ended
+    gaveUp(failed)
   } finally {
     clearTimeout(timer)
     back('SHOWCASE_LOCAL_ARGS', kept.args)
     back(PROFILE_ENV, kept.profile)
     temp.forEach((k, i) => back(k, kept.temp[i]))
   }
-  const waited = (Date.now() - t0) / 1000
   // the browser of this look is ended before the look ends: first asked to close, for a short time, then every
   // process that is shown to be this look's own Chrome, or to be started by it, is ended by its number as the very
   // process that was looked at, and the folder is taken away (order 423 a). A process that only names the folder
@@ -1853,7 +1870,8 @@ export async function lookAtMachine(ctx, mode, read = null) {
   const end = await endBrowsersOf(folder, { since, program: held.program })
   const said = lookEnded(end, folder, !!held.browser)
   // what became of the Chrome of this look, as it was measured just now
-  if (failed) return { pass: true, why: '', machine, driver, look: true, notAsked: `${failed}; the look waited ${waited.toFixed(1)} s${said.then}` }
+  if (failed) return notCome(machine, driver, failed, said.then)
+  if (said.after) note.left = said.after
   const verdict = L.drawVerdict({ renderer: seen.renderer, cards: machine.cards, allowSoftware: ctx.T.software })
   return { pass: verdict.ok, why: verdict.ok ? '' : verdict.why, machine, driver, renderer: seen.renderer, page: { browser: seen.browser }, look: true, left: said.after }
 }
@@ -1929,10 +1947,12 @@ const RENDER_REFUSED = 'the full render is refused, and nothing was drawn: '
  * nothing of the film is written, put back or drawn. Order 414 a: that look asks what the doctor asks without a
  * picture (a tool that is missing among it) and then Chrome on an empty page. What the doctor finds only on the
  * page of the build (an error of that page, a picture that cannot be drawn) is not asked: the render line finds
- * that itself, and the status says so. Where the look did not come about, `notLooked` says what was not looked at.
+ * that itself, and the status says so. Order 423 c: where the look did not come about, the look itself notes on
+ * `ctx.look` what was not looked at and why, so that it is said for every way in which this guard ends: with a
+ * refusal by the records or by the disk, with none, or with an exception.
  * @param {any} ctx
  * @param {{ see: (mode: any) => Promise<any>, look?: boolean }} o
- * @returns {Promise<{ why: string, said: string, more: Record<string, any>, seen: any, notLooked?: string, left: string }>} `why` is the
+ * @returns {Promise<{ why: string, said: string, more: Record<string, any>, seen: any, left: string }>} `why` is the
  *   sentence of the render line, or '' where the line would not be refused here; `said` is the same without the
  *   words that say that a render was refused; `more` goes into the answer of the line; `seen` is what was read,
  *   for the render; `left` (order 423 a) is what a look left alone of its Chrome and why, in its words, or ''
@@ -2006,24 +2026,27 @@ export async function renderGuard(ctx, { see, look = false }) {
   // the engine is named once where the record and its mark of the build say the same of it
   if (since.length) return sinceSaid([...new Set([...changed, ...since])])
   if (changed.length) return fail(A.buildChanged(changed), { refused: true })
-  return { why: '', said: '', more: {}, notLooked: doc.notAsked ?? '', left: leftAlone, seen: { stamp, mode, hash, doc, machineId, test, sound, tones, procs, need, parts, cal, ledger, packNow, judge, done, planNow, heldPack, identity } }
+  return { why: '', said: '', more: {}, left: leftAlone, seen: { stamp, mode, hash, doc, machineId, test, sound, tones, procs, need, parts, cal, ledger, packNow, judge, done, planNow, heldPack, identity } }
 }
 
 /**
  * Order 410, MUST 9: why the render line would be refused now and would draw nothing, in the words of the line
  * itself (`why`, or '' where it would not). This is what the stop of a render and the status ask before they name
  * the render line: the guard of the render with a look at the machine in the doctor's place. No frame of the film
- * is drawn. Order 414 a: `notLooked` says what the look could not look at, why, and how long it waited, where it
- * did not come about; it is empty where everything was looked at. Order 423 a: `left` says which processes the
- * look left alone after it, and why (the tool ends only a process that it can show to be its own Chrome), or is
- * empty. An exception goes to the one who asked.
- * @param {{ H: string, T: any }} ctx the folder of the records and the switches of the tool's own tests
- * @returns {Promise<{ why: string, notLooked: string, left: string }>}
+ * is drawn. Order 423 a: `left` says which processes the look left alone after it, and why (the tool ends only a
+ * process that it can show to be its own Chrome), or is empty. An exception goes to the one who asked.
+ * Order 423 c: it is asked through L.askRenderGuard, which hands in `ctx.look`. Where the look did not come
+ * about, the look notes there what it could not look at and why, and that place says it with the wait, whether
+ * this guard refuses the line or not, and where it throws too. So no sentence on a look that did not come about
+ * is made here.
+ * @param {{ H: string, T: any, look?: { began: number, gaveUp: number, notAsked: string, then: string, left: string } }} ctx the
+ *   folder of the records, the switches of the tool's own tests, and the notes of the look
+ * @returns {Promise<{ why: string, left: string }>}
  */
 export async function renderWouldRefuse(ctx) {
   const quiet = { ...ctx, say: () => {}, note: () => {}, tables: [] }
   const g = await renderGuard(quiet, { see: (mode) => lookBeforeRender(quiet, mode), look: true })
-  return { why: String(g.said).trim().replace(/[.\s]+$/, ''), notLooked: g.why ? '' : (g.notLooked ?? ''), left: g.left ?? '' }
+  return { why: String(g.said).trim().replace(/[.\s]+$/, ''), left: g.left ?? '' }
 }
 
 export async function fullRender(ctx) {

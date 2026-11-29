@@ -163,9 +163,11 @@ what the line needs. Where one of them says no, the sentence says `Its line is n
 next one` or `Its line would be refused now`, then why and what mends it in the words the status says beside
 `WHERE THE WORK STANDS:`, and it ends with the status line. The stop is counted like every
 other. The status line asks the same before it names the render line, and it names the line that comes next as
-the rule above says. Where the tool could not look at all of it (Chrome could not be opened for the question,
-or did not answer in time), the stop and the status say so, with the reason and with how long they waited: they
-name the render line by the records and say what could not be looked at.
+the rule above says. Where the tool could not look at all of it (Chrome could not be opened for the question
+or did not answer in time, or another step of the look failed), the stop and the status say so, with the reason
+and with how long the look waited. Where nothing else refuses the render line, they name it by the records and
+say what could not be looked at. Where something else refuses it, they say both, and they do not say that what
+they name is all that stands in the way.
 
 ## If you are started in the middle
 
