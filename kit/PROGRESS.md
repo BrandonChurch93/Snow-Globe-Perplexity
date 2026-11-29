@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 324 · 2026-11-29 13:42 UTC
+Status 325 · 2026-11-29 14:15 UTC
 
-- `out/stills/status/status-324-1.jpg`: Still 519. Round 23's sheet of the opening at the final quality, 12 film frames from 0 s to 9.6 s, its helper's sheet, not judged yet
-- `out/stills/status/status-324-2.jpg`: Still 520. Round 23's sheet of the shake from winter into spring at the final quality, 12 film frames from 9.6 s to 12.0 s, its helper's sheet, not judged yet
-- `out/stills/status/status-324-3.jpg`: Still 521. Round 23's sheet of the shake from summer into fall at the final quality, 12 film frames from 33.6 s to 36.0 s, its helper's sheet, not judged yet
-- `out/stills/status/status-324-4.jpg`: Still 522. Round 23's sheet of the close at the final quality, 12 film frames from 48.0 s to 60.0 s, its helper's sheet, not judged yet
+- `out/stills/status/status-325-1.jpg`: Still 523. Round 23's sheet of the portfolio loop at the review quality, 12 frames from 0 s to 7.33 s, its helper's sheet, not judged yet
+- `out/stills/status/status-325-2.jpg`: Still 524. Round 23's sheet of the loop's seam at the review quality, 7.80 s to 7.97 s and 0 s to 0.17 s, its helper's sheet, not judged yet
+- `out/stills/status/status-325-3.jpg`: Still 525. Round 23's sheet 12 of fall's camera move at the review quality, 12 film frames from 40.57 s to 40.93 s, its helper's sheet, not judged yet
+- `out/stills/status/status-325-4.jpg`: Still 526. Round 23's sheet of the shake from fall into winter at the final quality, 12 film frames from 45.6 s to 47.97 s, its helper's sheet, not judged yet
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-11-29 13:42 UTC
-clock: phase 6, tick of 20.0 minutes
-phase 6: 82.89 h used of its 12.00 h box
-allowance (after the review): 82.89 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 82.89 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-11-29 14:15 UTC
+clock: phase 6, tick of 32.7 minutes
+phase 6: 83.43 h used of its 12.00 h box
+allowance (after the review): 83.43 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 83.43 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
