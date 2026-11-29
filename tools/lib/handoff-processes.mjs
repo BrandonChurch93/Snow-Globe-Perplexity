@@ -195,6 +195,12 @@ export function launchHandoffBrowser(chromium, options, wanted) {
 // than that folder. Or a process of that browser whose parent is gone: the browser's own program, with the same
 // whole argument, not older than the folder. Or a process that one of these started. A process that only names
 // the folder (a search, an editor, a watcher, a shell whose command holds the text) is not the tool's.
+// Order 430 a. The program of the browser is the program that this tool gives the library to start, known before
+// any process is looked at: a child of the tool whose program is another one is not taken, and no process that is
+// found adds its program to what counts as the browser's. A process that is no child of the tool, and that no
+// process of the tool started, is taken only where the tool can show that its parent is gone (`handedOn`); where
+// it cannot, the process is left and named. Older than the folder is older, to the grain in which the system
+// gives a start and no further (`startGrain`).
 // Two, the same process. The start of each process is read together with its number. Before the signal the number
 // is asked again, and where its start is another one, or the process is gone, no signal goes out.
 // Three, where the tool cannot show it (the system does not give the start, the program cannot be read), it ends
@@ -247,9 +253,10 @@ export function startedAt(started, boot = undefined) {
 }
 
 /**
- * @typedef {{ pid: number, parent: number, started: string | null, startedMs: number | null, program: string | null, command: string, args?: string[] | null }} ProcessRow
+ * @typedef {{ pid: number, parent: number, started: string | null, startedMs: number | null, program: string | null, command: string, args?: string[] | null, session?: number | null }} ProcessRow
  * One process as the system gives it: its number, the number of the one that started it, its start, its program
  * by its whole path, and its command. `started` and `program` are null where the system did not give them.
+ * `session` is the number of its session, on Linux alone.
  */
 
 const MAC_ENV = () => ({ ...process.env, LC_ALL: 'C', TZ: 'UTC' })
@@ -280,7 +287,7 @@ export function processTable() {
           try {
             program = fs.readlinkSync(`/proc/${name}/exe`)
           } catch {}
-          out.push({ pid: Number(name), parent: Number(fields[1]), started, startedMs: startedAt(started, boot), program, command: args.join(' ').trim(), args })
+          out.push({ pid: Number(name), parent: Number(fields[1]), started, startedMs: startedAt(started, boot), program, command: args.join(' ').trim(), args, session: /^\d+$/.test(fields[3]) ? Number(fields[3]) : null })
         } catch {}
       }
       return out
@@ -455,75 +462,149 @@ const browsersProgram = (program, programs) => {
   return !!app && [...programs].some((p) => appOf(p) === app)
 }
 
-/** A start that the system writes to the second (macOS) is not held against a clock of milliseconds more closely than this. */
-const START_SLACK_MS = 2000
+/**
+ * Order 430 a, three: the grain in which a system gives the start of a process, in milliseconds. A start is cut
+ * off to that grain, so a process reads at most this much older than it is, and never younger.
+ * Windows gives the start in ticks of 100 ns and the tool keeps the milliseconds: nothing is allowed. Linux counts
+ * the start in ticks of its clock (`getconf CLK_TCK`, 100 a second on the machines the tool was run on): one tick.
+ * macOS writes the start out to the second: one second, there alone.
+ * @param {string} [system] the system, as process.platform names it
+ */
+export function startGrain(system = process.platform) {
+  if (system === 'win32') return 0
+  if (system === 'linux') return 1000 / linuxTicks()
+  return 1000
+}
 
 /**
- * Order 423 a, one and three: which of these processes are browsers of the look that made `folder`, and which the
- * tool could not show to be so.
- * @param {ProcessRow[]} rows the processes, each with its start and its program as far as the system gave them
- * @param {{ folder: string, since?: number | null, self?: number, known?: Map<number, string>, programs?: Set<string>, above?: Set<number> }} o
+ * Order 430 a, two: whether the tool can show that the parent of this process is gone, so that no process that
+ * lives started it. Returns '' where it is shown, and otherwise why it is not.
+ * Windows keeps the number of the parent with the child for good, and gives a number out again once its process
+ * is gone. So the parent is gone where no process lives under that number, or where the process under it started
+ * after the child. A process under that number that started before the child is taken as the one that started it.
+ * Linux hands a process whose parent is gone on to process 1, or to a process above it that asked for such
+ * processes. Nothing there says whether the parent of now started a process or was handed it, but the session
+ * does: a process is born into the session of the one that starts it, and can only leave it for a session of its
+ * own, which then bears its own number. So a process whose session is neither its own nor the session of its
+ * parent of now was not started by that parent, where that parent has never made a session of its own (it does
+ * not lead one), or is process 1, which is older than every session but its own.
+ * macOS hands such a process on to process 1 as well, and process 1 starts programs itself there. The tool reads
+ * no session on macOS, so it cannot tell the two apart, and the process is left.
+ * @param {ProcessRow} r the process
+ * @param {Map<number, ProcessRow>} by the processes that were read, by number
+ * @param {Set<number>} live the numbers of all processes that live now
+ * @param {string} system the system, as process.platform names it
+ */
+function handedOn(r, by, live, system) {
+  const p = by.get(r.parent)
+  if (system === 'win32') {
+    if (!live.has(r.parent)) return ''
+    if (!p || p.startedMs === null) return `the start of the process under the number of its parent (${r.parent}) could not be read, so the tool cannot tell whether that process started it`
+    if (p.startedMs > /** @type {number} */ (r.startedMs)) return ''
+    return `a process that lives and is not this tool's started it, by the number of its parent (${r.parent})`
+  }
+  if (system === 'linux') {
+    if (!p) return `the process that is its parent now (${r.parent}) could not be read, so the tool cannot tell whether that process started it`
+    const known = (n) => Number.isSafeInteger(n) && n > 0
+    const apart = known(r.session) && r.session !== r.pid && r.session !== p.session
+    if (apart && (p.pid === 1 || (known(p.session) && p.session !== p.pid))) return ''
+    return `a process that lives and is not this tool's is its parent (${r.parent}), and the tool cannot show that this one did not start it`
+  }
+  return `its parent (${r.parent}) is no process of this tool, and on this system the tool reads nothing that tells a process that was handed on from one that its parent started`
+}
+
+/**
+ * Order 423 a, one and three, and order 430 a: which of these processes are browsers of the look that made
+ * `folder`, and which the tool could not show to be so.
+ * @param {ProcessRow[]} rows the processes, each with its start and its program as far as the system gave them:
+ *   the ones that name the folder, the ones under the numbers of their parents, and what those started
+ * @param {{ folder: string, since?: number | null, self?: number, known?: Map<number, string>, programs?: Set<string>, above?: Set<number>, live?: Set<number>, system?: string }} o
  *   `since` is when the look made the folder (Date.now()); `self` this process; `known` what an earlier look of
- *   the same ending showed to be the tool's own, by number and start; `programs` the program of the browser of
- *   this look, as far as it is known (a browser that is found adds its own); `above` the processes this one
- *   comes from (its parent and theirs), which are never the tool's to end
+ *   the same ending showed to be the tool's own, by number and start; `programs` the program that this tool gave
+ *   the library to start as the browser of this look, known before any process is looked at (nothing is added to
+ *   it here); `above` the processes this one comes from (its parent and theirs), which are never the tool's to
+ *   end; `live` the numbers of all processes that live now (those of `rows` where it is not given); `system` the
+ *   system whose rules for a parent that is gone and for the grain of a start hold (this one)
  * @returns {{ own: ProcessRow[], unshown: { pid: number, why: string }[] }} `own` with the browser itself first.
  *   `unshown`: what carries the folder of a profile of this look as one whole argument, or was started by a
  *   process of the tool, and could be a browser of this look for all the tool can read, but is not shown to be
- *   one. A process that is plainly another program is neither the tool's nor named
+ *   one. A process that is plainly another program, and that this tool did not start, is neither the tool's nor
+ *   named
  */
-export function browsersOfLook(rows, { folder, since = null, self = process.pid, known = new Map(), programs = new Set(), above = new Set() }) {
+export function browsersOfLook(rows, { folder, since = null, self = process.pid, known = new Map(), programs = new Set(), above = new Set(), live = new Set(rows.map((r) => r.pid)), system = process.platform }) {
   /** @type {Map<number, ProcessRow>} */
   const own = new Map()
   /** @type {Map<number, string>} */
   const unshown = new Map()
+  const by = new Map(rows.map((r) => [r.pid, r]))
+  const grain = startGrain(system)
   const other = (r) => r.pid === self || above.has(r.pid)
   const read = (r) => !!r.started && r.startedMs !== null
-  const older = (r) => since !== null && r.startedMs < since - START_SLACK_MS
+  // older is older: a start is cut off to the grain of the system, so a process that reads a whole grain older
+  // than the folder, or more, is older than the folder; where the system gives the start whole, any older is older
+  const older = (r) => since !== null && (grain ? r.startedMs + grain <= since : r.startedMs < since)
   const NO_START = 'its start could not be read'
   const NO_PROGRAM = 'its program could not be read'
+  const NOT_KNOWN = 'the program of the Chrome of this look is not known, so its program could not be held against it'
   const OLDER = 'it is older than the folder of this look'
   const named = rows.filter((r) => !other(r) && profileArgOf(r, folder))
   // the browser this tool started itself: a child of this process with the folder of its profile as one whole
-  // argument, not older than the folder of the look. Its program is the browser of this look
+  // argument, whose program is the program that the tool gave to be started, and that is not older than the folder
+  // of the look. A child of the tool whose program is another one is not taken: it is named, since the tool
+  // started it and leaves it
   for (const r of named) {
     if (r.parent !== self) continue
     if (!read(r)) unshown.set(r.pid, NO_START)
     else if (!r.program) unshown.set(r.pid, NO_PROGRAM)
+    else if (!programs.size) unshown.set(r.pid, NOT_KNOWN)
+    else if (!browsersProgram(r.program, programs)) unshown.set(r.pid, `it is a child of this tool, and its program is not the program that this tool gave to be started as Chrome (${r.program})`)
     else if (older(r)) unshown.set(r.pid, OLDER)
-    else {
-      own.set(r.pid, r)
-      programs.add(programKey(r.program))
-    }
+    else own.set(r.pid, r)
   }
   // what an earlier look of this ending showed to be the tool's own is the same process still, by number and start
   for (const r of rows) if (!other(r) && r.started && known.get(r.pid) === r.started) own.set(r.pid, r)
-  // a process of that browser whose parent is gone: the browser's own program, with the same whole argument
+  // a process of that browser whose parent is gone: the browser's own program, with the same whole argument, not
+  // older than the folder, and shown to have no parent that lives and started it. One whose parent is a process
+  // of the tool is taken below, with what the tool's processes started
+  const orphans = []
   for (const r of named) {
     if (own.has(r.pid) || r.parent === self) continue
     if (!read(r)) unshown.set(r.pid, NO_START)
     else if (!r.program) unshown.set(r.pid, NO_PROGRAM)
-    else if (!programs.size) unshown.set(r.pid, 'the program of the Chrome of this look is not known, so its program could not be held against it')
+    else if (!programs.size) unshown.set(r.pid, NOT_KNOWN)
     else if (!browsersProgram(r.program, programs)) continue
     else if (older(r)) unshown.set(r.pid, OLDER)
-    else own.set(r.pid, r)
+    else orphans.push(r)
   }
   // what a process of the tool started. A process that is older than the one under the number of its parent was
-  // not started by it (Windows keeps the number of a parent that is gone, and gives the number out again)
-  for (let grew = true; grew; ) {
-    grew = false
-    for (const r of rows) {
-      const parent = own.get(r.parent)
-      if (!parent || other(r) || own.has(r.pid)) continue
-      if (!read(r)) {
-        unshown.set(r.pid, NO_START)
-        continue
+  // not started by it (Windows keeps the number of a parent that is gone, and gives the number out again). Both
+  // starts are cut off to the same grain, so a child never reads older than the one that started it
+  const grow = () => {
+    for (let grew = true; grew; ) {
+      grew = false
+      for (const r of rows) {
+        const parent = own.get(r.parent)
+        if (!parent || other(r) || own.has(r.pid)) continue
+        if (!read(r)) {
+          unshown.set(r.pid, NO_START)
+          continue
+        }
+        if (/** @type {number} */ (r.startedMs) < /** @type {number} */ (parent.startedMs)) continue
+        own.set(r.pid, r)
+        grew = true
       }
-      if (r.startedMs + START_SLACK_MS < /** @type {number} */ (parent.startedMs)) continue
-      own.set(r.pid, r)
-      grew = true
     }
   }
+  grow()
+  for (const r of orphans) {
+    if (own.has(r.pid)) continue
+    const why = handedOn(r, by, live, system)
+    if (why) unshown.set(r.pid, why)
+    else own.set(r.pid, r)
+  }
+  grow()
+  // what a process that is left alone started is left with it, and says so in fewer words
+  for (const r of orphans) if (!own.has(r.pid) && !own.has(r.parent) && unshown.has(r.parent)) unshown.set(r.pid, `its parent (${r.parent}) lives and is left alone`)
   const list = [...own.values()].sort((a, b) => Number(b.parent === self) - Number(a.parent === self))
   return { own: list, unshown: [...unshown].filter(([pid]) => !own.has(pid)).map(([pid, why]) => ({ pid, why })) }
 }
@@ -595,6 +676,9 @@ function aboveOf(table, self) {
   return above
 }
 
+/** How long a process that the tool leaves alone is looked at again before it is named: what a Chrome that is gone had started leaves by itself within it. */
+const SETTLE_MS = 1000
+
 /**
  * Ends the browser of one look and what it started, waits until none of them is left, and takes the folder of the
  * look away. Order 423 a: only a process that is shown to be the tool's own gets a signal (`browsersOfLook`), and
@@ -602,10 +686,11 @@ function aboveOf(table, self) {
  * tool's is left alone and is not counted. A process that the tool could not show to be its own is left alone too,
  * and is given back by its number with the reason.
  * @param {string} folder the folder the look made for its Chrome
- * @param {{ wait?: number, since?: number | null, program?: string | null, seam?: { table?: typeof processTable, facts?: typeof processFacts, signal?: typeof endSameProcesses, self?: number } }} [o]
+ * @param {{ wait?: number, since?: number | null, program?: string | null, seam?: { table?: typeof processTable, facts?: typeof processFacts, signal?: typeof endSameProcesses, self?: number, system?: string } }} [o]
  *   `wait`: how long to wait for the processes to be gone, in milliseconds; `since`: when the look made the folder
- *   (Date.now()); `program`: the program of the browser of this look, where the look knows it; `seam`: the three
- *   steps (the list, the facts, the signal) from outside, for the tool's own tests
+ *   (Date.now()); `program`: the program that this tool gave the library to start as the browser of this look,
+ *   known before any process is looked at (order 430 a); `seam`: the three steps (the list, the facts, the signal)
+ *   from outside, for the tool's own tests
  * @returns {Promise<{ ended: number, left: number[], unshown: { pid: number, why: string }[], folder: boolean, asked: boolean }>}
  *   how many were ended, which of the tool's own are still there, which were left alone because they could not be
  *   shown to be the tool's own, whether the folder is gone, and whether the system could be asked at all
@@ -615,6 +700,7 @@ export async function endBrowsersOf(folder, { wait = 10000, since = null, progra
   const facts = seam.facts ?? processFacts
   const signal = seam.signal ?? endSameProcesses
   const self = seam.self ?? process.pid
+  const system = seam.system ?? process.platform
   const ended = new Set()
   /** @type {Map<number, string>} */
   const known = new Map()
@@ -623,6 +709,8 @@ export async function endBrowsersOf(folder, { wait = 10000, since = null, progra
   /** @type {{ pid: number, why: string }[]} */
   let unshown = []
   let asked = true
+  /** @type {number | null} */
+  let settled = null
   const t0 = Date.now()
   for (;;) {
     const all = table()
@@ -637,17 +725,31 @@ export async function endBrowsersOf(folder, { wait = 10000, since = null, progra
         }
       }
     }
+    // order 430 a, two: and the process under the number of the parent of each that names the folder, so that
+    // the tool can tell a parent that is gone from one that lives. Such a process is read and never ended as such
+    const numbers = all && new Set(all.map((r) => r.pid))
+    if (all) for (const r of all) if (r.pid !== self && r.parent !== self && numbers.has(r.parent) && profileArgOf(r, folder)) picked.add(r.parent)
     const rows = picked && facts([...picked], all)
     if (!rows) {
       asked = false
       break
     }
-    const now = browsersOfLook(rows, { folder, since, self, known, programs, above: aboveOf(all, self) })
+    const now = browsersOfLook(rows, { folder, since, self, known, programs, above: aboveOf(all, self), live: numbers, system })
     for (const r of now.own) known.set(r.pid, /** @type {string} */ (r.started))
     // what the last look found is what is said to be left
     left = now.own.map((r) => r.pid)
     unshown = now.unshown
-    if (!now.own.length || Date.now() - t0 > wait) break
+    if (Date.now() - t0 > wait) break
+    if (!now.own.length) {
+      // order 430 a: a process that the tool leaves is named where it is still there a short time after the
+      // tool's own are gone. What a Chrome that is gone had started leaves by itself within that time
+      if (!unshown.length) break
+      settled ??= Date.now()
+      if (Date.now() - settled >= SETTLE_MS) break
+      await new Promise((r) => setTimeout(r, 150))
+      continue
+    }
+    settled = null
     for (const [pid, how] of signal(now.own.map((r) => ({ pid: r.pid, started: /** @type {string} */ (r.started) })))) if (how === 'ended') ended.add(pid)
     await new Promise((r) => setTimeout(r, 150))
   }

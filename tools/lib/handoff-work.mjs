@@ -5,6 +5,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import crypto from 'node:crypto'
+import { createRequire } from 'node:module'
 import { spawn, spawnSync } from 'node:child_process'
 import { rel, readJson } from './paths.mjs'
 import { engineHash } from './hashes.mjs'
@@ -267,9 +268,6 @@ export async function readRenderer(mode, held = null) {
   // order 414 a: the one who asked can close this browser itself where the page does not answer
   if (held) held.browser = browser
   try {
-    // order 423 a: the browser says which program it is, so that a process of it can be told from another program
-    // that only names its folder. Where it does not say, the look goes on, and the one who asked knows no program
-    if (held) held.program = await browserProgram(browser).catch(() => null)
     const page = await browser.newPage()
     const gl = await page.evaluate(GL_FACTS)
     return { browser: browser.version(), renderer: gl ? gl.renderer : 'no WebGL', vendor: gl ? gl.vendor : '' }
@@ -278,14 +276,23 @@ export async function readRenderer(mode, held = null) {
   }
 }
 
-/** The program this browser runs, as the browser itself names it (the first word of its own command), or null. */
-async function browserProgram(browser) {
-  const session = await browser.newBrowserCDPSession()
+/**
+ * Order 430 a, one: the program that this tool gives the library to start as the Chrome of a look, known before
+ * any Chrome is started and before any process is looked at. No process says it, and none adds to it.
+ * Without --local the tool names the browser by its path (`findBrowser` of tools/lib/browser.mjs), and that path
+ * is the program. With --local the tool gives the library the name "chrome", and the library looks the program up
+ * in its own list of places for the Chrome that is installed; the same list is asked here, by the call the
+ * library itself makes when it starts it. Null where no such program is found: then no Chrome is started either.
+ * @param {{ local?: boolean }} mode
+ * @returns {Promise<string | null>}
+ */
+export async function chromeGiven(mode) {
   try {
-    const { arguments: args } = await session.send('Browser.getBrowserCommandLine')
-    return typeof args?.[0] === 'string' && path.isAbsolute(args[0]) ? args[0] : null
-  } finally {
-    await session.detach().catch(() => {})
+    if (!mode.local) return (await import('./browser.mjs')).findBrowser()
+    const { registry } = createRequire(import.meta.url)('playwright-core/lib/server')
+    return registry.findExecutable('chrome')?.executablePath() ?? null
+  } catch {
+    return null
   }
 }
 
@@ -1885,6 +1892,9 @@ export async function lookAtMachine(ctx, mode, read = null) {
   try {
     setChromeSwitches({ T: ctx.T })
     delete process.env[PROFILE_ENV]
+    // order 430 a: the program of the Chrome of this look is the one this tool gives the library to start. It is
+    // known here, before a Chrome is started and before any process is looked at, and no process adds to it
+    held.program = await chromeGiven(mode)
     for (const k of temp) process.env[k] = folder
     // a Chrome that does not answer is not waited for without end: then nothing is known, and that is said
     const late = new Promise((_, no) => (timer = setTimeout(() => no(new Error(LOOK_LATE)), LOOK_SECONDS * 1000)))

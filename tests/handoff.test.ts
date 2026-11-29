@@ -8818,7 +8818,8 @@ describe('order 423, a: the tool ends only a process that it can show to be its 
       // folder of its profile one whole argument, not older than the folder), with another start than the process
       // that is under the number now. The second look and the signal are the function's own
       const row = { pid: by.pid, parent: process.pid, started: `${real}-earlier`, startedMs: Date.now(), program: process.execPath, command: `${process.execPath} ${arg}`, args: [process.execPath, arg] }
-      const end = await Processes.endBrowsersOf(folder, { wait: 1200, since: Date.now() - 1000, seam: { table: () => [row], facts: () => [row] } })
+      // order 430 a: the program of the browser is given by the one who asks, as the look gives it; no process adds to it
+      const end = await Processes.endBrowsersOf(folder, { wait: 1200, since: Date.now() - 1000, program: process.execPath, seam: { table: () => [row], facts: () => [row] } })
       await new Promise((r) => setTimeout(r, 300))
       expect(lives423(by.pid)).toBe(true)
       expect(end.ended).toBe(0)
@@ -8871,7 +8872,7 @@ describe('order 423, a: the tool ends only a process that it can show to be its 
     }
   }, 60000)
 
-  it.skipIf(!LINUX)('423 a 7, command line: Chrome cannot be opened for the look, so the tool knows no program of its Chrome: a process that carries the folder of a profile of this look as a whole argument is left alone, and the status and the stop name its number and say why; neither says that a Chrome was ended or closed', async () => {
+  it.skipIf(!LINUX)('423 a 7, command line: no Chrome is found for the look, so the tool knows no program of its Chrome: a process that carries the folder of a profile of this look as a whole argument is left alone, and the status and the stop name its number and say why; neither says that a Chrome was ended or closed. Where the Chrome is found and cannot be opened, its program is known, and a process of another program is not named', async () => {
     const { root, H } = scratch410({ ended: passed })
     let by: Awaited<ReturnType<typeof bystander423>> | null = null
     try {
@@ -8880,13 +8881,16 @@ describe('order 423, a: the tool ends only a process that it can show to be its 
       const temp = fs.realpathSync(fs.mkdtempSync(path.join(root, 'temp-')))
       const folder = path.join(temp, 'snow-globe-look-known')
       by = await bystander423(root, `--user-data-dir=${path.join(folder, 'playwright_chromiumdev_profile-bystander')}`)
-      const env = { ...knownLook423(root, standIn414(root, 'noProfile')), TMPDIR: temp }
+      // order 430 a: the program of the Chrome of a look is known before Chrome is started. So the look knows no
+      // program only where no Chrome is found at the places the tool looks in: a home folder that holds none
+      const home = fs.mkdtempSync(path.join(root, 'home-'))
+      const env = { ...knownLook423(root), TMPDIR: temp, HOME: home, SHOWCASE_CHROME: '' }
       const ALONE = `; 1 process that names the folder of this look was left alone, because the tool could not show it to be the Chrome it had started: ${by.pid} (the program of the Chrome of this look is not known, so its program could not be held against it). So `
       const said = line410(root, 'status', [], SMALL410, env)
       expect(said.code).toBe(0)
       expect(made(root)[0]).toBe(folder)
       expect(lives423(by.pid)).toBe(true)
-      expect(said.last).toMatch(/This status could not look at everything the render line asks before it draws: Chrome could not be opened to ask which card draws \(browserType\.launch: EACCES: permission denied, mkdtemp '[^']+playwright_chromiumdev_profile-XXXXXX'\); the look waited \d+\.\d s; 1 process that names the folder of this look was left alone/)
+      expect(said.last).toMatch(/This status could not look at everything the render line asks before it draws: Chrome could not be opened to ask which card draws \(no browser found\. Looked in: [^)]+\); the look waited \d+\.\d s; 1 process that names the folder of this look was left alone/)
       expect(said.last).toContain(`${ALONE}the render line is named by the records alone`)
       expect(said.last).not.toMatch(/ended that Chrome|closed that Chrome/)
       expect(fs.readdirSync(temp)).toEqual([])
@@ -8896,6 +8900,17 @@ describe('order 423, a: the tool ends only a process that it can show to be its 
       expect(lives423(by.pid)).toBe(true)
       expect(stop.last).toContain(`${ALONE}what could not be looked at is not known, and the render line is named by the records alone. ${AGAIN}`)
       expect(stop.last).not.toMatch(/ended that Chrome|closed that Chrome/)
+      // the Chrome is found and cannot be opened (the folder of its profile is refused): its program is known, the
+      // process that names the folder runs another program and is no child of the tool, and it is not named
+      fs.rmSync(path.join(root, 'look-made.txt'))
+      const refused = line410(root, 'status', [], SMALL410, { ...knownLook423(root, standIn414(root, 'noProfile')), TMPDIR: temp })
+      expect(refused.code).toBe(0)
+      expect(made(root)[0]).toBe(folder)
+      expect(lives423(by.pid)).toBe(true)
+      expect(refused.last).toMatch(/This status could not look at everything the render line asks before it draws: Chrome could not be opened to ask which card draws \(browserType\.launch: EACCES: permission denied, mkdtemp '[^']+playwright_chromiumdev_profile-XXXXXX'\); the look waited \d+\.\d s\. So the render line is named by the records alone/)
+      expect(refused.last).not.toContain('left alone')
+      expect(refused.last).not.toMatch(/ended that Chrome|closed that Chrome/)
+      expect(fs.readdirSync(temp)).toEqual([])
     } finally {
       by?.kill('SIGKILL')
       sweep410(root)
@@ -8919,6 +8934,256 @@ describe('order 423, a: the tool ends only a process that it can show to be its 
     expect(L.statusPlan(base).why).toBe(`the full render was begun here and has not ended. Nothing finished is lost, and by the records its line is the next one. ${ASKS}`)
     expect(L.renderStopNext(base)).toBe('')
   })
+})
+
+/**
+ * Order 430 a: a second browser of the same program as the Chrome of a look, started by another process that lives
+ * on, after the folder of the look is made and with the folder of a profile inside it as one whole argument. The
+ * process that starts it waits for the folder of the look (`knownLook423` writes `look-made.txt`), then starts the
+ * browser and writes its number beside itself (`second.pid`).
+ */
+const second430 = async (root: string, folder: string, chrome: string) => {
+  const { spawn } = await import('node:child_process')
+  const lines = [
+    "const { spawn } = require('node:child_process')",
+    "const fs = require('node:fs')",
+    "const path = require('node:path')",
+    'const [made, folder, chrome] = process.argv.slice(2)',
+    'const wait = setInterval(() => {',
+    '  if (!fs.existsSync(made)) return',
+    '  clearInterval(wait)',
+    "  const c = spawn(chrome, ['--headless=new', '--no-sandbox', '--disable-gpu', '--remote-debugging-port=0', '--user-data-dir=' + path.join(folder, 'playwright_chromiumdev_profile-second'), 'about:blank'], { stdio: 'ignore' })",
+    "  fs.writeFileSync(path.join(__dirname, 'second.pid'), String(c.pid))",
+    '  setInterval(() => {}, 1000)',
+    '}, 50)',
+  ]
+  const child = spawn(process.execPath, [write410(path.join(root, 'second-browser.cjs'), lines.join('\n') + '\n'), path.join(root, 'look-made.txt'), folder, chrome], { stdio: 'ignore' })
+  return child as { pid: number, kill: (signal?: string) => boolean }
+}
+/** The numbers of the processes that live and carry `text` in their command (Linux). */
+const naming430 = (text: string) =>
+  fs.readdirSync('/proc').filter((n) => /^\d+$/.test(n)).filter((n) => {
+    try {
+      return fs.readFileSync(`/proc/${n}/cmdline`, 'utf8').includes(text) && lives423(Number(n))
+    } catch {
+      return false
+    }
+  }).map(Number)
+
+describe('order 430, a: which process a look takes as its own: the program of its Chrome is known before, a parent that lives keeps what it started, and older than the folder is older', () => {
+  const LINUX = process.platform === 'linux'
+  const BROWSER = '/opt/the-browser-of-this-look/chrome'
+  const passed = { setup: at410('PASS', 1), doctor: at410('PASS', 2), test: at410('PASS', 3, { pack: HERE410 }) }
+  const begun = (H: string) => write410(path.join(H, 'render-state.json'), JSON.stringify({ sessions: [{ started: 'once' }] }))
+  const INIT = { pid: 1, parent: 0, started: 'boot:1', startedMs: 1000, program: '/sbin/init', command: '/sbin/init', args: ['/sbin/init'], session: 1 }
+  const scene = () => {
+    const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'order-430-')))
+    const folder = path.join(dir, 'snow-globe-look-known')
+    fs.mkdirSync(folder)
+    return { dir, folder }
+  }
+  const argOf = (folder: string, name: string) => `--user-data-dir=${path.join(folder, `playwright_chromiumdev_profile-${name}`)}`
+  /** A row as the list of processes gives it: `program` with the folder of a profile of the look as one whole argument. */
+  const rowOf = (folder: string, name: string, pid: number, parent: number, more: Record<string, unknown> = {}) => {
+    const arg = argOf(folder, name)
+    return { pid, parent, started: `start-of-${pid}`, startedMs: Date.now(), program: BROWSER, command: `${BROWSER} ${arg}`, args: [BROWSER, arg], session: 700000, ...more }
+  }
+  const LIVES = (parent: number) => `a process that lives and is not this tool's is its parent (${parent}), and the tool cannot show that this one did not start it`
+
+  it.skipIf(!LINUX)("430 a 1, by the function's own seam: a child of the tool that carries the folder of a profile of this look and runs another program than the one the tool gave to be started gets no signal and is named, and its program does not come to count as the browser's: a process of that program whose parent is gone gets no signal either", async () => {
+    const Processes: any = await import('../tools/lib/handoff-processes.mjs')
+    const { dir, folder } = scene()
+    const by: Awaited<ReturnType<typeof bystander423>>[] = []
+    try {
+      const since = Date.now() - 1000
+      const rows: Record<string, unknown>[] = [INIT]
+      for (const name of ['child', 'handed-on']) {
+        const p = await bystander423(dir, argOf(folder, name))
+        by.push(p)
+        rows.push(rowOf(folder, name, p.pid, name === 'child' ? process.pid : 1, { started: Processes.processStart(p.pid), program: process.execPath }))
+      }
+      const end = await Processes.endBrowsersOf(folder, { wait: 1200, since, program: BROWSER, seam: { table: () => rows, facts: () => rows } })
+      await new Promise((r) => setTimeout(r, 300))
+      // red on d7e2263d by the two processes that are taken: both get the signal and are gone
+      expect(by.map((p) => lives423(p.pid))).toEqual([true, true])
+      expect(end).toEqual({ ended: 0, left: [], unshown: [{ pid: by[0].pid, why: `it is a child of this tool, and its program is not the program that this tool gave to be started as Chrome (${process.execPath})` }], folder: true, asked: true })
+      // the same child with the program that the tool gave is the tool's own, and what it started with it
+      const own = Processes.browsersOfLook([rowOf(folder, 'child', 500, 77), rowOf(folder, 'child', 501, 500)], { folder, since, self: 77, programs: new Set([BROWSER]), system: 'linux' })
+      expect(own.own.map((r: { pid: number }) => r.pid)).toEqual([500, 501])
+      expect(own.unshown).toEqual([])
+      // the program is known before a Chrome is started: the browser the tool names by its path, and with --local
+      // the Chrome that the library finds in its own list of places (none is installed on this machine)
+      const { findBrowser } = await import('../tools/lib/browser.mjs')
+      expect(await Work.chromeGiven({ local: false })).toBe(findBrowser())
+      expect(await Work.chromeGiven({ local: true })).toBe(fs.existsSync('/opt/google/chrome/chrome') ? '/opt/google/chrome/chrome' : null)
+    } finally {
+      for (const p of by) p.kill('SIGKILL')
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  }, 60000)
+
+  it.skipIf(!LINUX)("430 a 2, by the function's own seam: a process of the browser's own program that carries the same whole argument and has another parent that lives gets no signal and is named with why; one whose parent is shown to be gone is the tool's, by the rule of each system", async () => {
+    const Processes: any = await import('../tools/lib/handoff-processes.mjs')
+    const { dir, folder } = scene()
+    let by: Awaited<ReturnType<typeof bystander423>> | null = null
+    try {
+      const since = Date.now() - 1000
+      by = await bystander423(dir, argOf(folder, 'second'))
+      // the parent that lives: a process of another program, in whose session the browser was born
+      const parent = { pid: process.ppid, parent: 1, started: 'start-of-parent', startedMs: since - 60000, program: '/usr/bin/another', command: '/usr/bin/another', args: ['/usr/bin/another'], session: 700000 }
+      const rows = [INIT, parent, rowOf(folder, 'second', by.pid, parent.pid, { started: Processes.processStart(by.pid) })]
+      const end = await Processes.endBrowsersOf(folder, { wait: 1200, since, program: BROWSER, seam: { table: () => rows, facts: () => rows } })
+      await new Promise((r) => setTimeout(r, 300))
+      // red on d7e2263d by the process that is taken: it gets the signal and is gone
+      expect(lives423(by.pid)).toBe(true)
+      expect(end).toEqual({ ended: 0, left: [], unshown: [{ pid: by.pid, why: LIVES(parent.pid) }], folder: true, asked: true })
+      // each system by its own rule, on rows alone
+      const look = (system: string, list: Record<string, unknown>[], live?: number[]) => {
+        const got = Processes.browsersOfLook(list, { folder, since, self: 77, programs: new Set([BROWSER]), system, ...(live ? { live: new Set(live) } : {}) })
+        return { own: got.own.map((r: { pid: number }) => r.pid), unshown: got.unshown }
+      }
+      const other = (pid: number, more: Record<string, unknown> = {}) => ({ pid, parent: 1, started: `start-of-${pid}`, startedMs: since - 60000, program: '/usr/bin/another', command: '/usr/bin/another', args: ['/usr/bin/another'], session: 600000, ...more })
+      // Linux: a process whose parent is gone is handed on to process 1, or to a process above it that asked for
+      // such processes. Its session shows that the parent of now did not start it
+      expect(look('linux', [INIT, rowOf(folder, 'a', 500, 1)])).toEqual({ own: [500], unshown: [] })
+      expect(look('linux', [other(40), rowOf(folder, 'a', 500, 40)])).toEqual({ own: [500], unshown: [] })
+      expect(look('linux', [other(40, { session: 40 }), rowOf(folder, 'a', 500, 40)])).toEqual({ own: [], unshown: [{ pid: 500, why: LIVES(40) }] })
+      expect(look('linux', [other(40), rowOf(folder, 'a', 500, 40, { session: 600000 })])).toEqual({ own: [], unshown: [{ pid: 500, why: LIVES(40) }] })
+      expect(look('linux', [INIT, rowOf(folder, 'a', 500, 1, { session: 500 })])).toEqual({ own: [], unshown: [{ pid: 500, why: LIVES(1) }] })
+      expect(look('linux', [INIT, rowOf(folder, 'a', 500, 1, { session: 1 })])).toEqual({ own: [], unshown: [{ pid: 500, why: LIVES(1) }] })
+      expect(look('linux', [INIT, rowOf(folder, 'a', 500, 1, { session: null })])).toEqual({ own: [], unshown: [{ pid: 500, why: LIVES(1) }] })
+      expect(look('linux', [rowOf(folder, 'a', 500, 40)], [500, 40])).toEqual({ own: [], unshown: [{ pid: 500, why: 'the process that is its parent now (40) could not be read, so the tool cannot tell whether that process started it' }] })
+      // what a process that is left alone started is left with it
+      expect(look('linux', [other(40, { session: 40 }), rowOf(folder, 'a', 500, 40), rowOf(folder, 'a', 501, 500)])).toEqual({ own: [], unshown: [{ pid: 500, why: LIVES(40) }, { pid: 501, why: 'its parent (500) lives and is left alone' }] })
+      // Windows keeps the number of the parent: gone where no process lives under it, or where the process under
+      // it started after the child
+      const child = rowOf(folder, 'a', 500, 40, { startedMs: since + 500 })
+      expect(look('win32', [child], [500])).toEqual({ own: [500], unshown: [] })
+      expect(look('win32', [other(40, { startedMs: since + 501 }), child])).toEqual({ own: [500], unshown: [] })
+      expect(look('win32', [other(40, { startedMs: since + 500 }), child])).toEqual({ own: [], unshown: [{ pid: 500, why: "a process that lives and is not this tool's started it, by the number of its parent (40)" }] })
+      expect(look('win32', [other(40), child])).toEqual({ own: [], unshown: [{ pid: 500, why: "a process that lives and is not this tool's started it, by the number of its parent (40)" }] })
+      expect(look('win32', [other(40, { started: null, startedMs: null }), child])).toEqual({ own: [], unshown: [{ pid: 500, why: 'the start of the process under the number of its parent (40) could not be read, so the tool cannot tell whether that process started it' }] })
+      expect(look('win32', [child], [500, 40])).toEqual({ own: [], unshown: [{ pid: 500, why: 'the start of the process under the number of its parent (40) could not be read, so the tool cannot tell whether that process started it' }] })
+      // macOS hands the process on to process 1, which starts programs itself there: the tool cannot tell, and leaves it
+      expect(look('darwin', [INIT, rowOf(folder, 'a', 500, 1)])).toEqual({ own: [], unshown: [{ pid: 500, why: 'its parent (1) is no process of this tool, and on this system the tool reads nothing that tells a process that was handed on from one that its parent started' }] })
+      // on every system: what a process of the tool started is the tool's, whoever else lives
+      for (const system of ['linux', 'win32', 'darwin']) expect(look(system, [rowOf(folder, 'main', 400, 77), rowOf(folder, 'a', 500, 400)])).toEqual({ own: [400, 500], unshown: [] })
+    } finally {
+      by?.kill('SIGKILL')
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  }, 60000)
+
+  it.skipIf(!LINUX)("430 a 3, by the function's own seam: a process that is older than the folder of the look by one second gets no signal and is named as older; the slack is the grain in which the system gives a start, and no more", async () => {
+    const Processes: any = await import('../tools/lib/handoff-processes.mjs')
+    const { dir, folder } = scene()
+    let by: Awaited<ReturnType<typeof bystander423>> | null = null
+    try {
+      const since = Date.now()
+      by = await bystander423(dir, argOf(folder, 'older'))
+      const rows = [rowOf(folder, 'older', by.pid, process.pid, { started: Processes.processStart(by.pid), startedMs: since - 1000 })]
+      const end = await Processes.endBrowsersOf(folder, { wait: 1200, since, program: BROWSER, seam: { table: () => rows, facts: () => rows } })
+      await new Promise((r) => setTimeout(r, 300))
+      // red on d7e2263d by the process that is taken: it gets the signal and is gone
+      expect(lives423(by.pid)).toBe(true)
+      expect(end).toEqual({ ended: 0, left: [], unshown: [{ pid: by.pid, why: 'it is older than the folder of this look' }], folder: true, asked: true })
+      // each system by the grain of its own start, on rows alone: a child of the tool and one that was handed on
+      const OLDER = 'it is older than the folder of this look'
+      const look = (system: string, before: number) => {
+        const got = Processes.browsersOfLook([INIT, rowOf(folder, 'main', 400, 77, { startedMs: since - before }), rowOf(folder, 'a', 500, system === 'win32' ? 40 : 1, { startedMs: since - before })], { folder, since, self: 77, programs: new Set([BROWSER]), system, live: new Set([1, 400, 500]) })
+        return { own: got.own.map((r: { pid: number }) => r.pid), unshown: got.unshown }
+      }
+      const both = { own: [], unshown: [{ pid: 400, why: OLDER }, { pid: 500, why: OLDER }] }
+      // Windows gives the start in ticks of 100 ns and the tool keeps the milliseconds: no slack
+      expect(Processes.startGrain('win32')).toBe(0)
+      expect(look('win32', 1)).toEqual(both)
+      expect(look('win32', 0)).toEqual({ own: [400, 500], unshown: [] })
+      // Linux counts the start in ticks of its clock: one tick (MEASURED on this machine: getconf CLK_TCK)
+      const tick = 1000 / Number(spawnSync('/usr/bin/getconf', ['CLK_TCK'], { encoding: 'utf8' }).stdout.trim())
+      expect(Processes.startGrain('linux')).toBe(tick)
+      expect(tick).toBeLessThanOrEqual(10)
+      expect(look('linux', 1000)).toEqual(both)
+      expect(look('linux', tick)).toEqual(both)
+      expect(look('linux', tick - 1)).toEqual({ own: [400, 500], unshown: [] })
+      // macOS writes the start out to the second: one second, there alone
+      expect(Processes.startGrain('darwin')).toBe(1000)
+      expect(look('darwin', 1000).unshown[0]).toEqual({ pid: 400, why: OLDER })
+      expect(look('darwin', 1000).own).toEqual([])
+      expect(look('darwin', 999).own).toEqual([400])
+    } finally {
+      by?.kill('SIGKILL')
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  }, 60000)
+
+  it.skipIf(!LINUX)('430 a 4, command line: a second browser of the same program, started by another process that lives, after the folder of the look was made and with the same whole argument, lives through a look that hangs, with all that it started; the status names its number and why it was left, and the Chrome of the look is ended', async () => {
+    const { root, H } = scratch410({ ended: passed })
+    let helper: Awaited<ReturnType<typeof second430>> | null = null
+    let second = 0
+    try {
+      begun(H)
+      await passedTest410(root, H)
+      const temp = fs.realpathSync(fs.mkdtempSync(path.join(root, 'temp-')))
+      const folder = path.join(temp, 'snow-globe-look-known')
+      const { findBrowser } = await import('../tools/lib/browser.mjs')
+      helper = await second430(root, folder, findBrowser())
+      const hung = line410(root, 'status', [], SMALL410, { ...knownLook423(root, standIn414(root, 'noAnswer')), TMPDIR: temp })
+      second = Number(fs.readFileSync(path.join(root, 'second.pid'), 'utf8'))
+      expect(hung.code).toBe(0)
+      expect(fs.readFileSync(path.join(root, 'look-made.txt'), 'utf8').split('\n')[0]).toBe(folder)
+      // MEASURED by the list of processes: the second browser lives with what it started, and every process that
+      // still names the folder of the look is one of its own. Red on d7e2263d by the browser that is taken
+      expect(lives423(second)).toBe(true)
+      expect(lives423(helper.pid)).toBe(true)
+      const naming = naming430(folder).filter((n) => n !== helper?.pid)
+      expect(naming).toContain(second)
+      expect(naming.length).toBeGreaterThan(1)
+      expect(naming).toEqual(naming430(argOf(folder, 'second')))
+      // the status: the Chrome of the look did not answer and was ended by its numbers; the second browser was left
+      // alone and is named with why, and what it started with it
+      expect(hung.last).toMatch(/This status could not look at everything the render line asks before it draws: Chrome did not answer within 30 s on an empty page; the look waited 3\d\.\d s, then ended that Chrome \(\d+ process(es)? by (its|their) numbers?\)( and took its folder away)?; \d+ processes that name the folder of this look were left alone, because the tool could not show them to be the Chrome it had started: /)
+      expect(hung.last).toContain(`${second} (${LIVES(helper.pid)})`)
+      expect(hung.last).toContain(`(its parent (${second}) lives and is left alone)`)
+      expect(hung.last).not.toContain('could not be ended')
+    } finally {
+      for (const pid of second ? naming430(`playwright_chromiumdev_profile-second`).filter((n) => naming430(root).includes(n)) : []) {
+        try {
+          process.kill(pid, 'SIGKILL')
+        } catch {}
+      }
+      helper?.kill('SIGKILL')
+      await new Promise((r) => setTimeout(r, 300))
+      sweep410(root)
+    }
+  }, 480000)
+
+  it("430 a 5, by the function's own seam, as on macOS: a process of the browser's program that was handed on to process 1 gets no signal; it is named where it is still there a short time after, and is not named where it has left by itself", async () => {
+    const Processes: any = await import('../tools/lib/handoff-processes.mjs')
+    const { dir, folder } = scene()
+    try {
+      const since = Date.now() - 1000
+      const rows = [INIT, rowOf(folder, 'helper', 4000001, 1)]
+      const signals: unknown[] = []
+      const signal = (list: { pid: number }[]) => {
+        signals.push(list.map((r) => r.pid))
+        return new Map(list.map((r) => [r.pid, 'ended']))
+      }
+      // it stays: no signal, and it is named. Red on d7e2263d by the process that is taken (the signal goes out)
+      const stays = await Processes.endBrowsersOf(folder, { wait: 5000, since, program: BROWSER, seam: { table: () => rows, facts: () => rows, signal, self: 77, system: 'darwin' } })
+      expect(signals).toEqual([])
+      expect(stays).toEqual({ ended: 0, left: [], unshown: [{ pid: 4000001, why: 'its parent (1) is no process of this tool, and on this system the tool reads nothing that tells a process that was handed on from one that its parent started' }], folder: true, asked: true })
+      // it leaves by itself after the first look: no signal, and nothing is named
+      fs.mkdirSync(folder)
+      let looks = 0
+      const table = () => (looks++ ? [INIT] : rows)
+      const leaves = await Processes.endBrowsersOf(folder, { wait: 5000, since, program: BROWSER, seam: { table, facts: (pids: number[], all: { pid: number }[]) => all.filter((r) => pids.includes(r.pid)), signal, self: 77, system: 'darwin' } })
+      expect(signals).toEqual([])
+      expect(looks).toBeGreaterThan(1)
+      expect(leaves).toEqual({ ended: 0, left: [], unshown: [], folder: true, asked: true })
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  }, 60000)
 })
 
 describe('order 423, b: a stop of the render that ends with the status line says before it the cause the plan knows and what mends it, and no sentence points to a place of the file that does not hold its row', () => {
