@@ -1,0 +1,28 @@
+{
+  "critic": "R4",
+  "score": 7,
+  "pass": false,
+  "issues": [
+    {
+      "severity": "major",
+      "file": "set-I-03.jpg",
+      "where": "the yellow-green glowing motes in the top half of the globe, clearest in the held frames 1736-1790 (set-I-03, set-I-04) and continuing through the pull-back",
+      "what": "the motes move like sprites on rails, not like things in liquid. Each one travels a dead-straight line at constant speed in a random direction, going straight up or sideways as often as down. Over 0.9 s a path strays only about 4% of its length from a straight chord. Median speed is about 8% of the globe's width per second (up to 15%), roughly three times the white seeds' slow drift. Their mean vertical speed is zero, so they never sink. The white seeds are fine: they drift slowly and mostly downward, at many depths.",
+      "fix": "drive the motes with slow, low-frequency curl noise so each path bends and changes heading over a second or two. Cap their speed near the seeds' drift, add a slight sink or buoyant bob that varies with depth, and ease their glow in and out."
+    },
+    {
+      "severity": "major",
+      "file": "set-I-04.jpg",
+      "where": "the right-hand edge of the base, the pink coral fringe at the bottom right of frame during the hold (set-I-01 to set-I-06), and down the base's right side through the pull-back (set-I-07 to set-I-10)",
+      "what": "the fringe fizzes from frame to frame while the camera is still. Its outline moves about 2-6 px between sampled frames at 1920 wide, with spikes near 19 px, while the base's left edge stays within 0.5 px. Frame-to-frame change in that strip is about four times the rest of the base, as high as in the moving particle cloud. The fizzing stays visible as the edge stands against the dark bokeh in the pull-back.",
+      "fix": "make the fringe stable over time: give its strands a fixed world-space noise seed, raise the samples or add temporal antialiasing on that layer, or bake the fringe into the base texture"
+    },
+    {
+      "severity": "minor",
+      "file": "set-I-04.jpg",
+      "where": "the lower half of the globe: roof, tree crown, garden and sand",
+      "what": "the drifting cloud is crowded above the roofline. Three in four moving motes in the hold are in the top 45% of the glass, and none is seen coming to rest on the roof, leaves or grass in this 4 s stretch, so the globe does not read as settling",
+      "fix": "start some motes and seeds lower in the volume, and let those that sink come to rest on the roof, leaves and grass, fading only after they land"
+    }
+  ]
+}

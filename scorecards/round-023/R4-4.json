@@ -1,0 +1,14 @@
+{
+  "critic": "R4",
+  "score": 9,
+  "pass": true,
+  "issues": [
+    {
+      "severity": "minor",
+      "file": "set-D-03.jpg",
+      "where": "the bokeh backdrop and its reflections on the table, frames 528 to 532 (8.80 to 8.87 s), the last frames of the pull back",
+      "what": "the tilt has landed and the globe has stopped moving in frame, but the orbit is still sliding the backdrop left at about 0.4 px per frame at 1920 wide. That is about 30% of its speed at 8.00 s, so the two axes of the move do not finish together. If the next section opens on a still camera, the orbit will stop with a small jolt at the hand-off",
+      "fix": "finish the orbit's ease-out on the same frame as the tilt, or carry the same slow drift into the next section so the camera's speed stays continuous across the hand-off"
+    }
+  ]
+}

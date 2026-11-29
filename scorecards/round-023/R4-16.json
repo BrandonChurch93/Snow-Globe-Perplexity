@@ -1,0 +1,14 @@
+{
+  "critic": "R4",
+  "score": 8,
+  "pass": false,
+  "issues": [
+    {
+      "severity": "major",
+      "file": "set-Q-01.jpg",
+      "where": "the fallen cherry-blossom petals on the tabletop around the base in frames 80–200 (1.33 s–3.33 s)",
+      "what": "every petal lying on the surface stays completely frozen at identical pixel positions throughout the lift, sideways strokes, and set-down, even as the base sweeps directly over the petals bordering its left and right rims in frames 80 and 120",
+      "fix": "make the nearby surface petals answer the globe's lift, strokes, and landing with a subtle air-draft flutter and outward nudge (and keep petals out of or pushed clear of the base's sweep footprint), settling back to rest before the loop seam"
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "critic": "R4",
+  "score": 8,
+  "pass": false,
+  "issues": [
+    {
+      "severity": "major",
+      "file": "set-F-03.jpg",
+      "where": "the pond, mossy ground, and cottage roof inside the globe (across set-F-01.jpg to set-F-05.jpg)",
+      "what": "falling cherry blossom petals do not collide or come to rest on what they meet; they pass straight through the pond, mossy ground, and roof meshes and vanish underneath (clearly visible in frames 1048-1056 on the right pond bank and frames 1026-1032 on the left)",
+      "fix": "collide falling petals with the ground, pond, and roof surfaces so they decelerate on contact and come to rest flat on the surface instead of sinking through the mesh"
+    },
+    {
+      "severity": "minor",
+      "file": "set-F-02.jpg",
+      "where": "the translucent air bubbles off the left cottage roof eave, above the roof ridge, and beside the cherry tree trunk (frames 986-1224 across set-F-01.jpg to set-F-10.jpg)",
+      "what": "six small air bubbles inside the liquid remain completely frozen in 3D space across all four seconds, including bubbles floating in open liquid detached from the left roof eave and right of the tree trunk while petals drift past them",
+      "fix": "animate open-water bubbles with slow buoyant rise and gentle liquid drift, or seat surface micro-bubbles directly onto solid geometry with subtle wobble"
+    },
+    {
+      "severity": "minor",
+      "file": "set-F-02.jpg",
+      "where": "the thin trickling water rivulet on the left channel of the mossy stone base (set-F-01.jpg to set-F-06.jpg)",
+      "what": "the sub-pixel specular highlight along the trickling stream oscillates sharply between adjacent frames as water pulses cross pixel centers, producing slight crawling shimmer during the close hold",
+      "fix": "widen and soften the specular highlight or filter roughness along the base rivulet so the downward flow reads smoothly without pixel-hopping shimmer"
+    }
+  ]
+}

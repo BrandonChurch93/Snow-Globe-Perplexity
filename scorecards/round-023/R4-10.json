@@ -1,0 +1,21 @@
+{
+  "critic": "R4",
+  "score": 8,
+  "pass": false,
+  "issues": [
+    {
+      "severity": "major",
+      "file": "set-J-02.jpg",
+      "where": "the right silhouette flank of the sculpted base between the collar and the right sand drift (also throughout set-J-01.jpg)",
+      "what": "bright rim-lit sand grains and prickly surface bristles sticking out into the dark background pop on and off by 80 to 140 luma between consecutive frames, creating visible crawling and shimmer even as the pull-back comes to rest in frames 1956-1972",
+      "fix": "soften or filter sub-pixel displacement/grain geometry and clamp sharp rim-specular highlights along the base silhouette, or increase temporal/supersampled anti-aliasing so individual edge grains do not alias across pixel boundaries during slow camera motion"
+    },
+    {
+      "severity": "minor",
+      "file": "set-J-01.jpg",
+      "where": "the loose scattered sand specks on the dark tabletop beyond the right and left sand drifts (frames 1932-1950)",
+      "what": "isolated sub-pixel sand glints on the reflective surface twinkle and alternate brightness by 60 to 110 luma from frame to frame as the camera pulls back",
+      "fix": "widen the minimum screen-space footprint or roughness of sparse tabletop sand grains and pre-filter specular glints so isolated grains fade smoothly rather than blinking between frames"
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "critic": "R4",
+  "score": 7,
+  "pass": false,
+  "issues": [
+    {
+      "severity": "major",
+      "file": "set-K-01.jpg",
+      "where": "the fallen leaves on the table on both sides of the base, frames 2170 to about 2230 (sheets 1 to 3)",
+      "what": "After the landing, every leaf on the table slides outward by about the same distance, including leaves a third of the frame away from the base. That is about 12 px at sheet size, roughly 60 px at 1920 wide, and the slide eases to a stop over about a second. While they slide, the leaves flip between flat and upright with a new pose on almost every sampled frame. One leaf near the left edge flips about ten times in half a second. The floor reads as a texture being scaled outward with buzzing leaves, not as a few leaves disturbed by a heavy set down.",
+      "fix": "Limit the landing push to leaves within about one base radius and make it fall off steeply with distance. Give each nearby leaf its own small random slide and at most one slow, damped flip, then lay it flat. Leaves further out should not move at all."
+    },
+    {
+      "severity": "major",
+      "file": "set-K-01.jpg",
+      "where": "the left jack-o'-lantern on the front of the base, first to second frame (2170 to 2172)",
+      "what": "The lantern goes from unlit to about 70 percent of full glow in a single sampled step. Its brightest pixels jump from 48 to 135. Over the same frames the centre and right lanterns brighten gradually, by about 12 percent over a quarter second. A small light popping on beside a moving globe is the kind of flicker the eye catches.",
+      "fix": "Give the left lantern the same eased relight as the other two, about a 0.2 to 0.3 s ramp, optionally with a brief candle flare. Or keep it lit through the set down so all three recover together."
+    },
+    {
+      "severity": "minor",
+      "file": "set-K-01.jpg",
+      "where": "the orange lantern reflections on the table under the base during the set down, frames 2172 to 2186",
+      "what": "The globe drops about 2 px onto the table between 2172 and 2182. The reflected streaks do not mirror that drop: their top edge stays at the same row and they only fade up, tripling in brightness and finishing about 4 frames after the globe has stopped. The left lantern's reflection also takes about 5 sampled frames to catch up with the lantern's own pop, so the mirror image trails its source.",
+      "fix": "Drive the reflection from the globe's transform on every frame so the mirror image rises as the globe comes down and stops when it lands. Remove any temporal smoothing on the reflection pass so it changes on the same frame as its source."
+    }
+  ]
+}

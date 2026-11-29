@@ -1,0 +1,63 @@
+{
+  "critic": "R4",
+  "score": 3,
+  "pass": false,
+  "issues": [
+    {
+      "severity": "severe",
+      "file": "set-A-03.jpg",
+      "where": "full frame across the mid-shake swap window (frames 666-692, and matching frames 1386-1412 in set-A-05.jpg, 2106-2132 in set-A-07.jpg, 2826-2852 in set-A-09.jpg)",
+      "what": "During a supposedly locked hero camera shot, frame 680 (and 1400, 2120, 2840) jumps the globe ~25-30 px right, blooms an artificial blinding halo around the glass, washes the glossy dark tabletop into a matte fog pad, and dims/shifts the background bokeh before snapping back 0.20 s later at frame 692.",
+      "fix": "Lock the hero camera, glossy tabletop reflection, and background bokeh continuously across every shake frame, remove the glowing bridge/cut frame, and keep the globe on one continuous 3D path."
+    },
+    {
+      "severity": "severe",
+      "file": "set-A-03.jpg",
+      "where": "the pedestal base across all four season swaps (set-A-03.jpg 666-680, set-A-05.jpg 1386-1400, set-A-07.jpg 2106-2120, set-A-09.jpg 2826-2840) and set-A-08.jpg 2160-2212",
+      "what": "Because the storm stays inside the glass sphere, the unoccluded pedestal swaps in plain sight between four different sculpts (icicle wood, moss, seashell sand, carved pumpkins), and the fall pumpkin eye lights land unlit (2120-2160) before popping on at 36.87 s (frame 2212).",
+      "fix": "Keep one consistent physical pedestal across all four seasons (or fully motivate and occlude any exterior change) so the base never morphs in open view or pops lights on after landing."
+    },
+    {
+      "severity": "severe",
+      "file": "set-A-06.jpg",
+      "where": "the tabletop surface scatter and contact surroundings (set-A-06.jpg 1440-1492, set-A-07.jpg 2016-2080, set-A-10.jpg 2880-2946, set-A-03.jpg 576-640)",
+      "what": "Tabletop surroundings fail to answer the globe motion and pop after set-down: in set-A-07.jpg (2016-2080) the sand drift leaning against the right flank of the summer base stays frozen mid-air in its resting cutout silhouette while the globe lifts away, outer petals/frost/leaves stay motionless during shakes, and in set-A-06.jpg (1492) and set-A-10.jpg (2946) the summer sand pile and winter frost mat materialize onto the bare table nearly a full second after landing.",
+      "fix": "Simulate or animate surface scatter, contact shadows, and reflections continuously with the globe lift and landing impact, and never leave banked sand floating in mid-air or fade props in after set-down."
+    },
+    {
+      "severity": "severe",
+      "file": "set-A-03.jpg",
+      "where": "globe trajectory and interior liquid across all four shakes (set-A-03.jpg 576-718, set-A-05.jpg 1296-1438, set-A-07.jpg 2016-2158, set-A-09.jpg 2736-2878)",
+      "what": "All four shakes share a floaty, mechanical hover: the globe lifts only ~6-10 px without effort, oscillates horizontally by barely ~3% of frame width at nearly constant height with minimal wrist lag, and lands softly without a weighted settle; inside, particles stay nearly in their resting layout during the lift and first stroke (588-602, 1308-1322) before an opaque milky 2D fog washes over the glass (628, 1348, 2068, 2788).",
+      "fix": "Animate a heavy handheld lift, unequal strokes with sharp reversals and lagging tilt, and a weighted landing settle, while driving 3D liquid inertia so particles lag the glass wall, slam, fold into a storm, and decay into one slow whirl."
+    },
+    {
+      "severity": "major",
+      "file": "set-A-04.jpg",
+      "where": "shot boundary from shake end to season arrival (set-A-03.jpg 718 to set-A-04.jpg 720-876, and matching transitions in set-A-06.jpg, set-A-08.jpg, set-A-10.jpg)",
+      "what": "Across the 2-frame (0.03 s) cut from shake end (718, 1438, 2158, 2878) to hold start (720, 1440, 2160, 2880), the still-settling globe snaps upright to its rest pose and the particle field jumps; as the milky fog clears, the incoming season miniature is already fully formed underneath (wiped on by fog opacity rather than growing in).",
+      "fix": "Carry residual globe settle and vortex particles seamlessly across the shot cut, and grow the new season in organically (budding blossoms, emerging foliage/lights, accumulating snow) as the storm clears."
+    },
+    {
+      "severity": "major",
+      "file": "set-A-10.jpg",
+      "where": "the loop seam from set-A-10.jpg frames 3402-3598 (56.70-59.97 s) to set-A-02.jpg frame 0 (0.00 s), plus the missing seam sheet",
+      "what": "The macro camera holds dead still for the last bar of set-A-10.jpg (3402-3598) and then starts frame 0 of set-A-02.jpg already pulling back fast with no ease-in, creating an obvious velocity snap at the loop point; additionally, all falling snowflakes jump to unrelated positions, interior geometry shifts by ~1-3 px across frame 3598 to 0, and the required loop-seam sheet (last frames then first frames) is missing from the pack.",
+      "fix": "Match camera pose and velocity continuously across frame 3598 into frame 0, make the snow particle simulation loop seamlessly across the cut, and provide the dedicated loop-seam sheet."
+    },
+    {
+      "severity": "major",
+      "file": "set-A-09.jpg",
+      "where": "black bat silhouettes inside the upper globe in set-A-09.jpg (2788-2814), set-A-07.jpg (2120-2146), and set-A-08.jpg (2682-2734)",
+      "what": "Sharp 2D black bat cutouts sit upright on top of the opaque green storm fog during violent shakes without tumbling or blurring in the fluid, glide without wing motion during fall, and freeze in identical pixel positions at the end of set-A-08.jpg (frames 2682-2734).",
+      "fix": "Occlude and advect interior bats within the 3D fluid storm during shakes, add subtle wing/banking motion, and keep them drifting continuously through the end of the fall hold."
+    },
+    {
+      "severity": "major",
+      "file": "set-A-04.jpg",
+      "where": "interior particles and chimney smoke at rest (set-A-04.jpg 1138-1294, set-A-06.jpg 1910-2014, set-A-08.jpg 2474-2734, set-A-02.jpg 314-574, set-A-10.jpg 3272-3598)",
+      "what": "During the settled holds in spring, summer, and fall, dense clouds of petals, dandelion seeds, and embers stay perpetually suspended across the upper dome without settling onto the roof, tree, or ground, and the winter chimney smoke plume is frozen static geometry even in the close macro hold.",
+      "fix": "Have resting particles drift downward at multiple depths and come to rest on surfaces they meet, and animate subtle motion in the chimney smoke."
+    }
+  ]
+}

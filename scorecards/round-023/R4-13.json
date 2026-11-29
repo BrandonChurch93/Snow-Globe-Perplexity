@@ -1,0 +1,21 @@
+{
+  "critic": "R4",
+  "score": 9,
+  "pass": true,
+  "issues": [
+    {
+      "severity": "minor",
+      "file": "set-M-02.jpg",
+      "where": "the background bokeh and its streaks on the floor, frames 2690 to 2696, continuing through 2700 in set-M-03.jpg",
+      "what": "the floor, base and globe have landed by 2690 (each moves less than 0.02 px per frame pair at sheet scale), but every bokeh disc and every floor streak goes through zero and keeps creeping left at a steady 0.2 px per frame pair at sheet scale (about 0.5 px per frame at 1080p). That is against the direction of the move, so the backdrop keeps sliding after the camera has stopped.",
+      "fix": "drive the backdrop and its floor reflections from the camera alone so they ease to zero with it at about 44.83 s. If an ambient drift is wanted, run it in the direction of the move and fade it out over the landing."
+    },
+    {
+      "severity": "minor",
+      "file": "set-M-01.jpg",
+      "where": "the flakes inside the globe, frames 2650 to 2700 across all three sheets",
+      "what": "the flakes wander sideways (median about 30 px/s at 1080p, as many to the left as to the right) but hardly sink. Measured against the glass, the median sink is about 7 px/s at 1080p and 39% of the tracked flakes are rising, so no fall shows across the 0.83 s and no flake is seen settling.",
+      "fix": "add a steady settling speed under the drift, several times the current one, and let the sideways wander die down, so the flakes visibly sink and come to rest on the roof, the branches and the ground."
+    }
+  ]
+}

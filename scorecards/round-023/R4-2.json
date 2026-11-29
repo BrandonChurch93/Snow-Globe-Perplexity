@@ -1,0 +1,14 @@
+{
+  "critic": "R4",
+  "score": 9,
+  "pass": true,
+  "issues": [
+    {
+      "severity": "minor",
+      "file": "set-B-01.jpg",
+      "where": "frames 0 to 34 (0.00 to 0.57 s), the first frames of the pull back",
+      "what": "the move does not ease in. On frame 0 the picture is already shrinking 3.7% every two frames, the fastest on-screen rate in the whole shot, and the camera's travel speed is already about three quarters of its peak, which it reaches at about 0.57 s. So the film opens on a snap back, not a heavy camera gathering speed. After that the move eases out smoothly over about 3.4 s with no jitter, believable parallax against the background lights, and no flicker, while the snow keeps drifting down slowly at many depths",
+      "fix": "start the camera from near rest with an 8 to 12 frame ease-in, so the on-screen speed builds over the first few frames before it peaks and then eases out as it does now"
+    }
+  ]
+}
