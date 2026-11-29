@@ -24,10 +24,12 @@ export interface Moment {
   left?: string | null
   /**
    * True where the shake of the moment's clock keeps its season: the same season stood before it, nothing came and nothing went,
-   * so what lay on the table before the shake lies there through it and after its landing, as the season at rest draws it. Only the
-   * card loop says so (src/film/moments.ts, `loopMoment`). A film, a visit and a still do not: there a landing is an arrival, also
-   * the landing of a still's test shake, whose one event names its season twice (src/film/timeline.ts, `stillTimeline`). Nothing
-   * else in a moment tells the two apart: `from`, `to`, `change` and what a stage reads of them are the same after either landing.
+   * so what lay on the table before the shake lies there through it and after its landing, as the season at rest draws it. The card
+   * loop says so (src/film/moments.ts, `loopMoment`), and a visit says so of a shake that gave up waiting for its season, from that
+   * step until the next shake starts (src/app/session.ts, `keeps`). A film, a still and every other shake of a visit do not: there
+   * a landing is an arrival, also the landing of a still's test shake, whose one event names its season twice
+   * (src/film/timeline.ts, `stillTimeline`). Nothing else in a moment tells the two apart: `from`, `to`, `change` and what a stage
+   * reads of them are the same after either landing.
    */
   kept?: boolean
 }

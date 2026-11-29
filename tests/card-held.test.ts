@@ -1,0 +1,402 @@
+import { createHash } from 'node:crypto'
+import { describe, expect, it } from 'vitest'
+import { LiveSession, type LiveSim } from '../src/app/session'
+import { config } from '../src/config'
+import type { Moment } from '../src/core/stage'
+import { timelineMoment } from '../src/film/moments'
+import { barSeconds, eventBeat, eventSeconds, type ShakeEvent } from '../src/film/timeline'
+import type { KitMoment } from '../src/seasons/kit'
+import { HELD, landingClock } from '../src/seasons/spring/arrival'
+import * as springSlab from '../src/seasons/spring/slab'
+import { partChange } from '../src/shake/change'
+
+// Order 368. On the page a shake changes the season. A shake that waits for a season that does not come gives up
+// (src/app/session.ts, `hold`) and lands in the season it left. Nothing came with that landing: what lay on the table before
+// the shake lies there through it and after it, as in the card loop (order 355, tests/card-petals.test.ts). The session says
+// so with the mark `kept` (src/core/stage.ts), from the step it gives up until the next shake starts.
+
+const HZ = config.sim.stepHz
+const FRAME_S = 1 / 60
+const swap = config.shake.swapWindow
+const SEASONS = config.seasons
+const after = (s: string): string => SEASONS[(SEASONS.indexOf(s) + 1) % SEASONS.length]!
+
+class FakeSim implements LiveSim {
+  step = 0
+  advanceTo(step: number): void {
+    this.step = Math.max(this.step, step)
+  }
+  reset(): void {
+    this.step = 0
+  }
+}
+
+interface Step {
+  clock: number
+  /** The moment the session hands out. */
+  moment: Moment
+  /**
+   * The moment as the session of the base commit made it (src/app/session.ts at 7325855e, `moment`): the timeline's moment at
+   * the session's clock with the time since the session's own last landing, and no mark. It is worked out here from what the
+   * session shows of itself, its timeline and its clock, and from the landings this visit has seen.
+   */
+  plain: Moment
+  shaking: ShakeEvent | null
+  /** The shake in progress has given up waiting: it now goes into the season it left. */
+  gaveUp: boolean
+  /** The beat of the shake in progress on its path, null at rest. */
+  beat: number | null
+}
+
+/** A visit to the page: a session ticked a frame at a time, with every moment it hands out. */
+class Visit {
+  readonly sim = new FakeSim()
+  readonly s: LiveSession
+  readonly steps: Step[] = []
+  private landed = -config.states.settledSeconds
+
+  constructor(season: string, ready: (season: string) => boolean = () => true) {
+    this.s = new LiveSession(this.sim, season, ready)
+  }
+
+  private take(): Step {
+    const s = this.s
+    const e = s.shaking
+    const plain: Moment = { ...timelineMoment(s.tl, s.clock, 1, 1), sinceLanding: s.clock - this.landed }
+    const step: Step = { clock: s.clock, moment: s.moment(1, 1), plain, shaking: e, gaveUp: e !== null && e.to === e.from, beat: e && s.clock >= e.startSec ? eventBeat(e, s.clock) : null }
+    this.steps.push(step)
+    return step
+  }
+
+  tick(): Step {
+    const before = this.s.shaking
+    this.s.tick(FRAME_S)
+    if (before && !this.s.shaking) this.landed = before.startSec + eventSeconds(before)
+    return this.take()
+  }
+
+  run(seconds: number): Step[] {
+    const out: Step[] = []
+    for (let i = 0; i < Math.round(seconds / FRAME_S); i++) out.push(this.tick())
+    return out
+  }
+
+  /** Ticks until a step answers `test`, and gives that step. */
+  until(test: (step: Step) => boolean, what: string, mostSeconds = 30): Step {
+    for (let i = 0; i < Math.round(mostSeconds / FRAME_S); i++) {
+      const step = this.tick()
+      if (test(step)) return step
+    }
+    throw new Error(`never came: ${what}`)
+  }
+
+  /** A shake to its landing: the step on which the session is no longer busy. */
+  land(): Step {
+    return this.until((step) => step.shaking === null, 'the landing')
+  }
+
+  /** The still's test shake inside the session (`setState`), drawn slice by slice as the page draws it while it skips ahead. */
+  still(state: string): Step[] {
+    this.s.setState(state)
+    this.landed = eventSeconds(this.s.tl.events[0]!)
+    const out: Step[] = []
+    while (this.s.skipping) {
+      let asked = 0
+      this.s.skip(() => asked++, 0.5)
+      out.push(this.take())
+    }
+    return out
+  }
+}
+
+/** A visit to `season` whose next season never gets ready, with the shake pressed and run to the step on which it gives up. */
+function heldVisit(season: string): { v: Visit; e: ShakeEvent; before: Step[]; gaveUp: Step } {
+  const v = new Visit(season, (s) => s === season)
+  v.run(1)
+  expect(v.s.shake()).toBe(after(season))
+  const e = v.s.shaking!
+  const from = v.steps.length
+  const gaveUp = v.until((step) => step.gaveUp, 'the step on which the shake gives up')
+  return { v, e, before: v.steps.slice(from, -1), gaveUp }
+}
+
+const marks = (steps: Step[]): (boolean | undefined)[] => [...new Set(steps.map((step) => step.moment.kept))]
+const unmarked = (m: Moment): Moment => {
+  const { kept: _mark, ...rest } = m
+  return rest
+}
+
+/** What the stage hands the kit of the one season in a frame (src/scene/stage.ts, `drawSample`), as tests/card-petals.test.ts reads it. */
+function kitMoment(m: Moment): KitMoment {
+  const settled = Math.min(1, Math.max(0, m.sinceLanding / config.shake.settleCheckSeconds))
+  const swapping = m.beat !== null && m.beat >= swap.fromBeat
+  const arrived = !swapping ? settled : settled * (1 - partChange('shed', (m.beat! - swap.fromBeat) / (swap.toBeat - swap.fromBeat)))
+  const frame = { from: m.from, to: m.to, change: m.change, sample: null } as unknown as KitMoment['frame']
+  return { time: m.time, period: m.period ?? config.scene.ambientPeriodSeconds, sinceLanding: m.sinceLanding, arrived, beat: m.beat, seed: m.seed, frame, kept: m.kept === true }
+}
+
+describe('a live shake that gives up waiting keeps its season, and says so (order 368, S6)', () => {
+  it('gives up, and from that step its moments say that the shake keeps its season: through the window, at the landing and after it', () => {
+    for (const season of SEASONS) {
+      const { v, e, before, gaveUp } = heldVisit(season)
+      expect(marks(before), `${season}, before it gives up`).toEqual([undefined])
+      expect(before.length, season).toBeGreaterThan(60)
+      expect(gaveUp.moment.kept, `${season}, the step it gives up`).toBe(true)
+      expect(gaveUp.beat!, season).toBeLessThan(swap.fromBeat)
+      expect([e.from, e.to, v.s.target], season).toEqual([season, season, null])
+
+      const from = v.steps.length
+      const landing = v.land()
+      const air = v.steps.slice(from, -1)
+      expect(air.some((step) => step.beat! > swap.fromBeat && step.beat! < swap.toBeat), `${season}, steps in the swap window`).toBe(true)
+      expect(air.some((step) => step.beat! >= swap.toBeat), `${season}, steps past the swap window`).toBe(true)
+      expect(marks(air), `${season}, from the give up to the landing`).toEqual([true])
+      expect(landing.moment.kept, `${season}, the landing`).toBe(true)
+      expect(landing.moment.sinceLanding, `${season}, the landing still counts as one`).toBeGreaterThanOrEqual(0)
+      expect(landing.moment.sinceLanding, season).toBeLessThan(2 * FRAME_S)
+      expect(v.s.season, season).toBe(season)
+
+      const second = v.run(1)
+      expect(marks(second), `${season}, the second after the landing`).toEqual([true])
+      expect(second.at(-1)!.moment.sinceLanding, season).toBeCloseTo(1, 1)
+      expect(marks(v.run(config.states.restSeconds)), `${season}, at rest after it`).toEqual([true])
+    }
+  })
+
+  it('no longer says so once the next shake has started, and says so until then', () => {
+    for (const quick of [true, false]) {
+      const { v } = heldVisit('spring')
+      v.land()
+      if (!quick) v.run(1.5)
+      // Pressed on the landing's own step the next shake waits for the tilt to settle: it starts landSettleSeconds after the landing.
+      expect(v.s.shake()).toBe('summer')
+      const next = v.s.shaking!
+      const from = v.steps.length
+      v.until((step) => step.clock >= next.startSec, 'the start of the next shake')
+      const waiting = v.steps.slice(from, -1)
+      if (quick) expect(waiting.length, 'steps between the press and the start').toBeGreaterThan(10)
+      for (const step of waiting) expect(step.moment.kept, `quick ${quick}, ${step.clock} s, before the start at ${next.startSec} s`).toBe(true)
+      const started = v.steps.at(-1)!
+      expect(started.moment.kept, `quick ${quick}, the first step of the next shake`).toBeUndefined()
+      // The next shake waits in its turn and gives up in its turn: unmarked until it does, marked from there.
+      const again = v.until((step) => step.gaveUp, 'the next shake gives up')
+      expect(marks(v.steps.slice(from + waiting.length, -1)), `quick ${quick}, the next shake before it gives up`).toEqual([undefined])
+      expect(again.moment.kept).toBe(true)
+      expect(v.land().moment.kept).toBe(true)
+    }
+  })
+
+  it('a shake after it that changes the season is unmarked from its first step to long after its landing', () => {
+    const ready = new Set(['spring'])
+    const v = new Visit('spring', (s) => ready.has(s))
+    v.run(1)
+    v.s.shake()
+    v.until((step) => step.gaveUp, 'the give up')
+    v.land()
+    expect(v.run(2).at(-1)!.moment.kept).toBe(true)
+    ready.add('summer')
+    expect(v.s.shake()).toBe('summer')
+    const from = v.steps.length
+    v.land()
+    v.run(config.states.restSeconds)
+    expect(v.s.season).toBe('summer')
+    expect(marks(v.steps.slice(from))).toEqual([undefined])
+  })
+
+  it('a session whose season is ready never says so, in any season, in the air or landed', () => {
+    const v = new Visit(config.defaultSeason)
+    v.run(1)
+    for (let i = 0; i < SEASONS.length + 1; i++) {
+      const to = v.s.shake()
+      expect(to).toBe(after(v.s.season))
+      v.land()
+      expect(v.s.season).toBe(to)
+      expect(v.s.shaking).toBeNull()
+      v.run(i % 2 ? 0.2 : 2)
+    }
+    expect(v.steps.length).toBeGreaterThan(5 * (barSeconds / FRAME_S))
+    expect(marks(v.steps)).toEqual([undefined])
+    for (const step of v.steps) expect('kept' in step.moment, `${step.clock} s`).toBe(false)
+  })
+
+  it('a first visit says nothing of it, and neither does a session made anew for the season the last one stood in', () => {
+    for (const season of SEASONS) expect(marks(new Visit(season).run(3)), season).toEqual([undefined])
+    const { v } = heldVisit('spring')
+    v.land()
+    expect(v.tick().moment.kept).toBe(true)
+    // src/app/app.ts, `start`: the page makes its session anew for the season it stands in when it comes back to the live picture.
+    const anew = new LiveSession(new FakeSim(), v.s.season, () => true)
+    for (let i = 0; i < 180; i++) {
+      anew.tick(FRAME_S)
+      expect(anew.moment(1, 1).kept, `step ${i}`).toBeUndefined()
+    }
+  })
+
+  it("the still's test shake inside the session does not say so: its landing is an arrival, also right after a shake that gave up", () => {
+    for (const season of SEASONS) {
+      for (const state of ['landed', 'rest', 'settled']) {
+        const fresh = new Visit(season)
+        fresh.run(0.5)
+        const drawn = fresh.still(state)
+        expect(drawn.length, `${season} ${state}`).toBeGreaterThan(barSeconds * HZ * 0.08)
+        expect(fresh.s.tl.events[0]!.from, `${season} ${state}`).toBe(fresh.s.tl.events[0]!.to)
+        expect(marks([...drawn, ...fresh.run(1)]), `${season} ${state}`).toEqual([undefined])
+      }
+    }
+    const { v } = heldVisit('spring')
+    v.land()
+    expect(v.tick().moment.kept).toBe(true)
+    expect(marks([...v.still('landed'), ...v.run(1)])).toEqual([undefined])
+  })
+
+  it('a jump to a season, and a change with reduced motion, take the mark away with the shake that had it', () => {
+    const jumped = heldVisit('spring').v
+    jumped.land()
+    expect(jumped.tick().moment.kept).toBe(true)
+    jumped.s.jump('fall')
+    expect(marks(jumped.run(1))).toEqual([undefined])
+
+    const still = heldVisit('spring').v
+    still.land()
+    still.s.reduced = true
+    expect(still.s.shake()).toBe('summer')
+    // The picture has not changed yet: summer is not ready, the globe stands in the spring the shake kept.
+    expect(marks(still.run(1))).toEqual([true])
+    still.run(config.live.loadWaitSeconds)
+    expect(still.s.season).toBe('spring')
+    expect(still.tick().moment.kept).toBe(true)
+
+    const changed = new Visit('spring', (s) => s !== 'summer')
+    changed.run(1)
+    changed.s.shake()
+    changed.until((step) => step.gaveUp, 'the give up')
+    changed.land()
+    expect(changed.tick().moment.kept).toBe(true)
+    changed.s.reduced = true
+    expect(changed.s.goTo('winter')).toBe('winter')
+    const from = changed.steps.length
+    changed.until(() => changed.s.season === 'winter', 'the change with reduced motion')
+    expect(marks(changed.steps.slice(from, -1))).toEqual([true])
+    expect(marks([changed.steps.at(-1)!, ...changed.run(1)])).toEqual([undefined])
+  })
+})
+
+describe('the mark is all that a shake that gave up adds to a moment (order 368, S6)', () => {
+  /** Every visit of this file's tests in one walk: held shakes in every season, a quick press after one, ready shakes all round, stills, a jump. */
+  function walk(): Step[] {
+    const out: Step[] = []
+    for (const season of SEASONS) {
+      const { v } = heldVisit(season)
+      v.land()
+      v.s.shake()
+      v.run(1)
+      v.until((step) => step.gaveUp, 'the next give up')
+      v.land()
+      v.run(1.5)
+      out.push(...v.steps)
+    }
+    const round = new Visit(config.defaultSeason)
+    round.run(1)
+    for (let i = 0; i < SEASONS.length; i++) {
+      round.s.shake()
+      round.land()
+      round.run(0.7)
+    }
+    round.still('landed')
+    round.run(0.5)
+    round.s.jump('fall')
+    round.run(0.5)
+    out.push(...round.steps)
+    return out
+  }
+
+  it('every other field is what the session of the base commit handed out, on every step of every visit', () => {
+    const steps = walk()
+    expect(steps.length).toBeGreaterThan(3000)
+    expect(steps.filter((step) => step.moment.kept).length).toBeGreaterThan(1000)
+    for (const step of steps) {
+      expect(unmarked(step.moment), `${step.clock} s`).toStrictEqual(step.plain)
+      if (!step.moment.kept) expect(Object.keys(step.moment), `${step.clock} s`).toEqual(Object.keys(step.plain))
+    }
+  })
+
+  it('and their bytes are the ones measured on the base commit', () => {
+    // The sha256 of the JSON of every moment of the walk without its mark, MEASURED on the base commit 7325855e by this test
+    // (there the session knows no mark, and this is the digest of what it hands out).
+    const digest = createHash('sha256')
+    for (const step of walk()) digest.update(JSON.stringify(unmarked(step.moment)) + '\n')
+    expect(digest.digest('hex')).toBe('6425d3b849ebdd5406fb8318ab1d394765b207f7432bab733f69f63a8279f0e1')
+  })
+})
+
+describe("spring's table in a live shake that gave up (order 368, S6)", () => {
+  const fill = (m: KitMoment): number => {
+    const since = landingClock(m)
+    return since >= HELD ? 1 : springSlab.poolFill(since)
+  }
+  const PETALS_DOWN = springSlab.PETALS.farMm / springSlab.JUMP.shockMmPerSecond + 0.03 + springSlab.JUMP.flight[1] * 1.2
+
+  it('the petals lie in their rest places and the pool stands full: past the swap window, at the landing, a second after it', () => {
+    const { v, gaveUp } = heldVisit('spring')
+    const from = v.steps.length - 1
+    const landing = v.land()
+    const past = v.steps.slice(from).find((step) => step.beat !== null && step.beat >= swap.toBeat)!
+    const later = v.run(1).at(-1)!
+    v.run(config.states.restSeconds)
+    const named: [string, Step][] = [
+      ['the step it gives up', gaveUp],
+      ['the first step past the swap window', past],
+      ['the landing', landing],
+      ['a second after the landing', later],
+    ]
+    for (const [name, step] of named) {
+      const k = kitMoment(step.moment)
+      expect(landingClock(k), name).toBe(HELD)
+      expect(springSlab.petalContact(k), name).toBe(1)
+      expect(fill(k), name).toBe(1)
+      for (const trickle of [0, 0.4, 1]) expect(springSlab.poolWater(k, trickle), name).toBe(1)
+    }
+    for (const step of v.steps.slice(from)) {
+      const k = kitMoment(step.moment)
+      expect([landingClock(k), springSlab.petalContact(k), fill(k), springSlab.poolWater(k, 0.4)], `${step.clock} s`).toEqual([HELD, 1, 1, 1])
+    }
+  })
+
+  it('the landing still counts for the water on the base: it leaves in the window and comes again after the landing', () => {
+    const { v } = heldVisit('spring')
+    const from = v.steps.length - 1
+    const landing = v.land()
+    const past = v.steps.slice(from).find((step) => step.beat !== null && step.beat >= swap.toBeat)!
+    expect(kitMoment(past.moment).arrived, 'past the window').toBe(0)
+    expect(kitMoment(landing.moment).arrived, 'the landing').toBeLessThan(0.02)
+    expect(kitMoment(v.run(config.shake.settleCheckSeconds + 0.1).at(-1)!.moment).arrived, 'settled').toBe(1)
+  })
+
+  it('before it gives up nothing is marked, and spring reads the time since its last landing as it did', () => {
+    const { before } = heldVisit('spring')
+    for (const step of before) {
+      const k = kitMoment(step.moment)
+      expect(k.kept, `${step.clock} s`).toBe(false)
+      expect(landingClock(k), `${step.clock} s`).toBe(Math.min(step.clock + config.states.settledSeconds, HELD))
+    }
+  })
+
+  it('a usual shake into spring is an arrival as before: the petals wait from the end of the window and hop from the landing', () => {
+    const v = new Visit('winter')
+    v.run(1)
+    expect(v.s.shake()).toBe('spring')
+    const from = v.steps.length
+    const landing = v.land()
+    const past = v.steps.slice(from).filter((step) => step.beat !== null && step.beat >= swap.toBeat)
+    expect(past.length).toBeGreaterThan(20)
+    for (const step of past) expect(landingClock(kitMoment(step.moment)), `${step.clock} s`).toBe(0)
+    expect(landingClock(kitMoment(landing.moment))).toBe(landing.moment.sinceLanding)
+    expect(springSlab.petalContact(kitMoment(landing.moment))).toBeLessThan(0.1)
+    const hop = v.run(0.3).at(-1)!
+    expect(landingClock(kitMoment(hop.moment))).toBe(hop.moment.sinceLanding)
+    expect(landingClock(kitMoment(hop.moment))).toBeLessThan(PETALS_DOWN)
+    expect(springSlab.petalContact(kitMoment(hop.moment))).toBe(1)
+    expect(fill(kitMoment(hop.moment))).toBe(0)
+    expect(fill(kitMoment(v.run(8).at(-1)!.moment))).toBe(1)
+  })
+})
