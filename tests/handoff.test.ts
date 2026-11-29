@@ -7244,6 +7244,26 @@ describe('order 414, e: where the build or the pack is not the one of the test, 
   })
 })
 
+/**
+ * A file that node loads before the tool: it writes down each Chrome that is opened and each one that is closed.
+ * The tool itself has no switch for it.
+ */
+const seenChrome = (root: string) => {
+  const seen = path.join(root, 'chrome-seen.txt')
+  const text = [
+    "const fs = require('node:fs')",
+    "const { chromium } = require(require.resolve('playwright-core', { paths: [process.cwd()] }))",
+    'const real = chromium.launch',
+    'chromium.launch = async function (...args) {',
+    '  const browser = await real.apply(this, args)',
+    `  fs.appendFileSync(${JSON.stringify(seen)}, 'opened\\n')`,
+    `  browser.on('disconnected', () => fs.appendFileSync(${JSON.stringify(seen)}, 'closed\\n'))`,
+    '  return browser',
+    '}',
+  ]
+  return { seen, env: { NODE_OPTIONS: `--require ${write410(path.join(root, 'stand-in-seen.cjs'), text.join('\n') + '\n')}` } }
+}
+
 describe('order 414, f: the file says what the status line starts and writes, and what the approve line starts and draws before it records the yes', () => {
   const guide = fs.readFileSync(rel('RENDER-ON-YOUR-PC.md'), 'utf8')
   const lines = guide.split('\n')
@@ -7251,25 +7271,6 @@ describe('order 414, f: the file says what the status line starts and writes, an
   const LINUX = process.platform === 'linux'
   const BUILT = fs.existsSync(rel('dist', 'build.json')) && readJson(rel('dist', 'build.json')).engineHash === E410 && fs.existsSync(rel('dist', 'index.html'))
   const passed = { setup: at410('PASS', 1), doctor: at410('PASS', 2), test: at410('PASS', 3, { pack: HERE410 }) }
-  /**
-   * A file that node loads before the tool: it writes down each Chrome that is opened and each one that is closed.
-   * The tool itself has no switch for it.
-   */
-  const seenChrome = (root: string) => {
-    const seen = path.join(root, 'chrome-seen.txt')
-    const text = [
-      "const fs = require('node:fs')",
-      "const { chromium } = require(require.resolve('playwright-core', { paths: [process.cwd()] }))",
-      'const real = chromium.launch',
-      'chromium.launch = async function (...args) {',
-      '  const browser = await real.apply(this, args)',
-      `  fs.appendFileSync(${JSON.stringify(seen)}, 'opened\\n')`,
-      `  browser.on('disconnected', () => fs.appendFileSync(${JSON.stringify(seen)}, 'closed\\n'))`,
-      '  return browser',
-      '}',
-    ]
-    return { seen, env: { NODE_OPTIONS: `--require ${write410(path.join(root, 'stand-in-seen.cjs'), text.join('\n') + '\n')}` } }
-  }
   /** Every file under a folder, each by its sha256, its size and its time of writing. Links are not followed. */
   const treeOf = (dir: string) => {
     const out: Record<string, string> = {}
@@ -7294,7 +7295,9 @@ describe('order 414, f: the file says what the status line starts and writes, an
     const status = lines.filter((l) => l.startsWith('| `status` | '))
     expect(status).toHaveLength(1)
     expect(status[0]).toContain('It may be run at any time, beside work in the background too. It draws no frame of the film and changes no record of the work: the one file it writes is its report, `out/work/handoff/report-status.txt`.')
-    expect(status[0]).toContain('Where the records would name the render line and no work is alive, it asks first what that line asks before it draws: the system for the machine, and git, ffmpeg and ffprobe for their versions. Then it opens Chrome for a moment on an empty page to ask which card draws, and closes it again')
+    // (order 423, e: the row says when the look with Chrome is made and when it is not; its test holds the conditions)
+    expect(status[0]).toContain('It opens Chrome only where all of this holds: the records would name the render line, no work is alive, the stamp is whole and says that the film is released, and what the doctor asks without a picture passes')
+    expect(status[0]).toContain('Then it opens Chrome for a moment on an empty page to ask which card draws, and closes it again')
     expect(status[0]).toContain('The folder it makes for that Chrome among the temporary files is taken away before the line ends. What Chrome itself keeps in the home folder stays there (measured on Linux, where the tool\'s own tests run: caches of fonts and of the graphics library, and a few small files of Chrome\'s own; not measured on Windows or macOS)')
     const approve = lines.filter((l) => l.startsWith('| `approve` | '))
     expect(approve).toHaveLength(1)
@@ -7344,7 +7347,8 @@ describe('order 414, f: the file says what the status line starts and writes, an
       // and that is what the row of the file says of this line
       const row = lines.find((l) => l.startsWith('| `status` | ')) ?? ''
       expect(row).toContain('the one file it writes is its report, `out/work/handoff/report-status.txt`')
-      expect(row).toContain('Where the records would name the render line and no work is alive')
+      expect(row).toContain('It opens Chrome only where all of this holds: the records would name the render line, no work is alive')
+      expect(row).toContain('Where one of these does not hold it opens no Chrome: with no yes of Brandon\'s on record for the short test that passed here (the records do not name the render line then)')
       expect(row).toContain('Then it opens Chrome for a moment on an empty page to ask which card draws, and closes it again')
       expect(row).toContain('The folder it makes for that Chrome among the temporary files is taken away before the line ends')
       expect(row).not.toContain('It only reads')
@@ -8518,4 +8522,107 @@ describe('order 423, c: a look that did not come about is said with its wait, wh
     const guard = work.slice(work.indexOf('export async function renderGuard('), work.indexOf('export async function fullRender('))
     expect(guard).not.toContain('notLooked:')
   })
+})
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Order 423, e. The row of the status line in the file says when the look with Chrome is made and when it is not,
+// by the conditions the tool has: the records would name the render line (with a short test that passed on record
+// and no yes for it they do not), no work is alive, the stamp is whole and says that the film is released, and what
+// the doctor asks without a picture passes. No line of the tool is changed by this point.
+// ---------------------------------------------------------------------------------------------------------------------
+describe('order 423, e: the row of the status line says when the look with Chrome is made and when it is not, by the conditions the tool has', () => {
+  const guide = fs.readFileSync(rel('RENDER-ON-YOUR-PC.md'), 'utf8')
+  const row = guide.split('\n').find((l) => l.startsWith('| `status` | ')) ?? ''
+  const passed = { setup: at410('PASS', 1), doctor: at410('PASS', 2), test: at410('PASS', 3, { pack: HERE410 }) }
+  const LINUX = process.platform === 'linux'
+  const RENDER = 'node tools/handoff.mjs render'
+
+  it('423 e 1, the file and the tool: the row names the four conditions of the look and the four cases with no Chrome, and each is a condition of the tool, in the order the tool asks them', () => {
+    expect(row).toContain('It opens Chrome only where all of this holds: the records would name the render line, no work is alive, the stamp is whole and says that the film is released, and what the doctor asks without a picture passes (the place and the machine, read from the system; node, npm, git, ffmpeg, ffprobe and Chrome; the stamp, the engine and the build; the room on the drive of the clone and on the drive of the Desktop). Then it opens Chrome for a moment on an empty page to ask which card draws, and closes it again: a Chrome window may open and close by itself, do not touch it.')
+    expect(row).toContain("Where one of these does not hold it opens no Chrome: with no yes of Brandon's on record for the short test that passed here (the records do not name the render line then), beside work that is alive, with a stamp that does not say that the film is released, and where a tool is missing or another of those rows of the doctor does not pass.")
+    expect(row).not.toContain('Where the records would name the render line and no work is alive, it asks first what that line asks before it draws')
+    // one: the guard is asked only where the plan by the records names the render line and no work is alive
+    const tool = fs.readFileSync(rel('tools', 'handoff.mjs'), 'utf8')
+    const plan = tool.slice(tool.indexOf('async function planNow('), tool.indexOf('async function status()'))
+    expect(plan).toContain("const live = now?.state === 'starting' || (now?.state === 'running' && now.alive)")
+    expect(plan).toContain("if (plan.next === SAME_LINE('render') && !live) {")
+    expect(plan.indexOf("if (plan.next === SAME_LINE('render') && !live) {")).toBeLessThan(plan.indexOf('renderWouldRefuse('))
+    expect(plan.split('renderWouldRefuse(').length - 1).toBe(1)
+    // with a short test that passed on record and no yes for it, the records do not name the render line
+    const base = { packages: true, engineHere: E410, engineBuilt: E410, ended: passed, pack: HERE410 }
+    expect(L.statusPlan({ ...base, yes: true }).next).toBe(RENDER)
+    expect(L.statusPlan({ ...base, yes: false, noYes: true }).next).toBe('')
+    expect(L.statusPlan({ ...base, yes: false, noYes: true, renderBegun: true }).next).toBe('')
+    // beside work that is alive the render line is named, and the guard is not asked for it (the condition above)
+    expect(L.statusPlan({ ...base, yes: true, job: { cmd: 'render', state: 'running', alive: true } })).toMatchObject({ next: RENDER, why: '"render" is at work in the background now. The line follows it and starts nothing new' })
+    // two: the guard asks the stamp and its release before it looks at the machine
+    const work = fs.readFileSync(rel('tools', 'lib', 'handoff-work.mjs'), 'utf8')
+    const guard = work.slice(work.indexOf('export async function renderGuard('), work.indexOf('export async function renderWouldRefuse('))
+    expect(guard.indexOf('if (gate.length) return fail(gate[0], { refused: true })')).toBeGreaterThan(0)
+    expect(guard.indexOf('if (gate.length) return fail(gate[0], { refused: true })')).toBeLessThan(guard.indexOf('const doc = await see(mode)'))
+    const stamp = readJson(rel('render', 'STAMP.json'))
+    const gate = (s: unknown) => L.renderRefusals({ stamp: s, engineHash: E410, doctor: { pass: true }, test: { pass: true, engineHash: E410 }, sound: [], freeGb: 500, needGb: 100 })
+    expect(gate({ ...stamp, engineHash: E410, releasedForFinalRender: false })).toEqual([L.NOT_RELEASED])
+    expect(gate({ ...stamp, engineHash: E410, releasedForFinalRender: true, stillToDraw: [] })).toEqual([])
+    expect(gate({ ...stamp, engineHash: '', releasedForFinalRender: true })[0]).toContain('the stamp holds no engine hash')
+    // three: the look asks the doctor's rows without a picture first, and opens Chrome only where they pass
+    const look = work.slice(work.indexOf('export async function lookBeforeRender('), work.indexOf('const RENDER_REFUSED = '))
+    expect(look).toContain('const doc = await doctor(ctx, { page: false })')
+    expect(look.indexOf('if (!doc.pass) return { ...doc, look: true }')).toBeGreaterThan(0)
+    expect(look.indexOf('if (!doc.pass) return { ...doc, look: true }')).toBeLessThan(look.indexOf('return lookAtMachine(ctx, mode, doc.machine)'))
+    // the rows the doctor has by then are the ones the row of the file names
+    const doctor = work.slice(work.indexOf('export async function doctor(ctx, { draw = true, page = true } = {}) {'), work.indexOf("if (!page) return done('')"))
+    for (const asked of ["fail('the place', ", "fail('the machine', ", "need('node', ", "row('npm', ", "need('git', ", "need('ffmpeg', ", "need('ffprobe', ", "need('chrome', ", "fail('the stamp', ", "fail('engine hash', ", "fail('the build', ", "fail('free disk', ", 'fail("free on the Desktop\'s drive", ']) expect(doctor, asked).toContain(asked)
+    expect(doctor).not.toContain('readPage(')
+    expect(guideCommands(guide).size).toBe(27)
+  })
+
+  it.skipIf(!LINUX)('423 e 2, command line, the status with a yes on record: it opens one Chrome and closes it where all holds; it opens none where ffmpeg does not run, none where the stamp does not say that the film is released, and none beside work that is alive', async () => {
+    const { root, H } = scratch410({ ended: passed })
+    const { spawn } = await import('node:child_process')
+    let waits: { pid?: number, kill: (signal?: NodeJS.Signals) => boolean } | null = null
+    try {
+      await passedTest410(root, H)
+      const { seen, env: hook } = seenChrome(root)
+      const opened = () => (fs.existsSync(seen) ? fs.readFileSync(seen, 'utf8') : '')
+      // all holds: one Chrome, opened and closed, and the render line named
+      const all = line410(root, 'status', [], SMALL410, hook)
+      expect(all.code, all.out).toBe(0)
+      expect(all.out).toContain(`NEXT LINE: ${RENDER}`)
+      expect(opened()).toBe('opened\nclosed\n')
+      fs.rmSync(seen)
+      // ffmpeg does not run: the doctor's row does not pass, and no Chrome is opened
+      const noTool = line410(root, 'status', [], SMALL410, { NODE_OPTIONS: `${hook.NODE_OPTIONS} ${standIn414(root, 'noFfmpeg').NODE_OPTIONS}` })
+      expect(noTool.code, noTool.out).toBe(0)
+      expect(noTool.out).toContain('NEXT LINE: none')
+      expect(noTool.last).toContain('the doctor does not pass on this machine now: ffmpeg is missing. Install it with this line, then run the doctor again: ')
+      expect(opened()).toBe('')
+      // beside work that is alive: the line of that work is named, and no Chrome is opened
+      waits = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' })
+      const pid = waits.pid ?? 0
+      expect(pid).toBeGreaterThan(1)
+      for (let n = 0; n < 50 && Machine.processStart(pid) === null; n++) await new Promise((r) => setTimeout(r, 100))
+      write410(path.join(H, 'job.json'), JSON.stringify({ id: 'render-423', cmd: 'render', state: 'running', pid, processStart: Machine.processStart(pid), started: new Date().toISOString() }))
+      const beside = line410(root, 'status', [], SMALL410, hook)
+      expect(beside.code, beside.out).toBe(0)
+      expect(beside.last).toContain(`"render" is at work in the background now. The line follows it and starts nothing new. Next line: ${RENDER}`)
+      expect(opened()).toBe('')
+      expect(lives423(pid)).toBe(true)
+      waits.kill('SIGKILL')
+      waits = null
+      fs.rmSync(path.join(H, 'job.json'))
+      // the stamp does not say that the film is released (the line without the switch of the tool's own small run,
+      // which does not ask the release): the guard refuses before it looks at the machine, and no Chrome is opened
+      const stampFile = path.join(root, 'render', 'STAMP.json')
+      fs.writeFileSync(stampFile, JSON.stringify({ ...readJson(stampFile), releasedForFinalRender: false }, null, 2) + '\n')
+      const held = line410(root, 'status', [], 'fast-watch,linux,tones,software', hook)
+      expect(held.code, held.out).toBe(0)
+      expect(held.out).toContain('NEXT LINE: none')
+      expect(held.last).toContain(`the render line would be refused now and would draw nothing: ${L.NOT_RELEASED}. `)
+      expect(opened()).toBe('')
+    } finally {
+      waits?.kill('SIGKILL')
+      sweep410(root)
+    }
+  }, 240000)
 })
