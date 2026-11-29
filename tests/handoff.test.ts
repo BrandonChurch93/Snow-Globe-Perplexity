@@ -4267,14 +4267,14 @@ describe('order 373: what is joined into a film is what passed, and every record
     const text = md.replace(/\s+/g, ' ')
     const once = (words: string) => expect(text.split(words).length - 1, words).toBe(1)
     // what a new pack makes the render draw again, once, where the file says what a render started again does
-    once('After a pull that brought another opening pack, this is said of every chunk of the opening (`it was made from another opening pack ...`): the render makes the opening again from the new pack, which is read from the pack and not drawn by the card, and encodes film A again. Every finished chunk of film B and of the loop is kept, and film B and the loop are not encoded again.')
-    once('nothing finished is done again, but for the chunks 2.2 names: those of another build, and the opening after a pull that brought another opening pack.')
+    once('Where the opening pack of this clone is not the one the opening was made from, this is said of every chunk of the opening (`it was made from another opening pack ...`): the render makes the opening again from the pack of this clone, which is read from the pack and not drawn by the card, and encodes film A again. Every finished chunk of film B and of the loop is kept, and film B and the loop are not encoded again.')
+    once('nothing finished is done again, but for the chunks 2.2 names: those of another build, and those of the opening where the opening pack of this clone is not the one they were made from.')
     // the refusal for a missing pack is named in the row of the pack's refusals, in the tool's words
     once('`there is no opening pack in render/opening-pack ...`')
     expect(fs.readFileSync(rel('tools', 'lib', 'handoff-pack.mjs'), 'utf8')).toContain('there is no opening pack in ${where} (its two files are ')
     // the new line that can meet Brandon's agent after a pull is named once, where the file lists what the status says
-    // (order 410, SHOULD 2: the sentence says what the tool measures, and names a pull as the usual cause only)
-    once('names `the opening pack` of a word and says that `the stamp of this clone names` another one. The film here was tested or rendered with another opening pack than the stamp names now. Mostly a pull brought the new one; the tool measures that the two differ, not why. That is no failure.')
+    // (order 414 e: the sentence says what the tool measures, and names a pull as one example and not as the usual case)
+    once('names `the opening pack` of a word and says that `the stamp of this clone names` another one. The film here was tested or rendered with another opening pack than the stamp names now. That is what the tool measured: the two differ. It does not measure why, and names no cause. A pull that brought another pack is one example of how that can come about, and not the only way. That is no failure.')
     once('The check, the delivery, the clean and the upload say `another opening pack` in a `FAIL:` for the same reason, and their sentence names the status line: run it and follow it.')
     // and they are the tool's words
     const lib = fs.readFileSync(rel('tools', 'lib', 'handoff.mjs'), 'utf8')
@@ -5106,7 +5106,7 @@ describe('order 405: the stop of a render names the status line where the render
     const guide = fs.readFileSync(rel('RENDER-ON-YOUR-PC.md'), 'utf8')
     const flat = guide.replace(/\s+/g, ' ')
     expect(flat).toContain('it never starts stopped work again in silence: the line that finds the work gone says so with this `FAIL:`. The table of this part says at which stop of each word the sentence names no line.')
-    expect(flat).toContain('When the stop of a render names the status line. Before the stop of a render names the render line, the tool asks what the render line itself asks before it draws, as far as that can be known without drawing a picture: whether the build and the opening pack are still the ones of the short test (where they are not, that is mostly because a pull came in between; the tool measures that they differ, not why), whether the pack on disk may be used, whether a yes of Brandon\'s for the short test that passed here is on record, whether the tools the doctor asks for are there, and whether the stamp, the card that draws, its driver, Chrome, the final mixes and the room on the drive are what the line needs. Where one of them says no, the sentence says `Its line is not the next one` or `Its line would be refused now`, and it ends with the status line. The stop is counted like every other. The status line asks the same before it names the render line, and it names the line that comes next as the rule above says. Where the tool could not look at all of it (Chrome could not be opened for the question, or did not answer in time), the stop and the status say so, with the reason and with how long they waited: they name the render line by the records and say what could not be looked at. ## If you are started in the middle')
+    expect(flat).toContain('When the stop of a render names the status line. Before the stop of a render names the render line, the tool asks what the render line itself asks before it draws, as far as that can be known without drawing a picture: whether the build and the opening pack are still the ones of the short test (the tool measures whether they differ; it does not measure why, and names no cause), whether the pack on disk may be used, whether a yes of Brandon\'s for the short test that passed here is on record, whether the tools the doctor asks for are there, and whether the stamp, the card that draws, its driver, Chrome, the final mixes and the room on the drive are what the line needs. Where one of them says no, the sentence says `Its line is not the next one` or `Its line would be refused now`, and it ends with the status line. The stop is counted like every other. The status line asks the same before it names the render line, and it names the line that comes next as the rule above says. Where the tool could not look at all of it (Chrome could not be opened for the question, or did not answer in time), the stop and the status say so, with the reason and with how long they waited: they name the render line by the records and say what could not be looked at. ## If you are started in the middle')
     expect(flat.split('`Its line is not the next one`').length - 1).toBe(1)
     expect(NOT_NEXT.startsWith('Its line is not the next one')).toBe(true)
     // (order 410, MUST 10 and ruling 2 b: the two rows name the one case now; the test of order 410 holds them)
@@ -5886,11 +5886,11 @@ describe('order 410, MUST 10 with SHOULD 2: the file gives one instruction for a
     expect(guideCommands(guide).size).toBe(27)
   })
 
-  it('S2, the file: where the stamp names another opening pack than the film was tested or rendered with, the file says that, and names a pull as the usual cause and not as a fact', () => {
+  it('S2, the file, as order 414 e rules it: where the stamp names another opening pack than the film was tested or rendered with, the file says that, and names a pull as one example and not as the usual case', () => {
     expect(guide).not.toContain('A pull brought a new opening pack')
     expect(guide).not.toContain('(a pull came in between)')
-    expect(flat).toContain('The film here was tested or rendered with another opening pack than the stamp names now. Mostly a pull brought the new one; the tool measures that the two differ, not why. That is no failure.')
-    expect(flat).toContain('whether the build and the opening pack are still the ones of the short test (where they are not, that is mostly because a pull came in between; the tool measures that they differ, not why), whether the pack on disk may be used')
+    expect(flat).toContain('The film here was tested or rendered with another opening pack than the stamp names now. That is what the tool measured: the two differ. It does not measure why, and names no cause. A pull that brought another pack is one example of how that can come about, and not the only way. That is no failure.')
+    expect(flat).toContain('whether the build and the opening pack are still the ones of the short test (the tool measures whether they differ; it does not measure why, and names no cause), whether the pack on disk may be used')
     // the tool itself names no cause where it says that the pack is another one
     for (const f of ['handoff.mjs', 'handoff-work.mjs', 'handoff-approve.mjs']) expect(fs.readFileSync(rel('tools', 'lib', f), 'utf8'), f).not.toMatch(/a pull (brought|came)/i)
   })
@@ -7024,4 +7024,42 @@ describe('order 414, b: the file says the rule of a stop once, at one place, and
       sweep410(root)
     }
   }, 480000)
+})
+
+describe('order 414, e: where the build or the pack is not the one of the test, the file says what the tool measured and what is done then, and names no cause that nobody measured', () => {
+  const guide = fs.readFileSync(rel('RENDER-ON-YOUR-PC.md'), 'utf8')
+  const flat = guide.replace(/\s+/g, ' ')
+
+  it('414 e 1, the file: a pull is named as a cause at one place only, as one example and not as the usual case, and the opening that is made again is tied to the pack that differs and not to a pull', () => {
+    // no sentence calls a pull the usual cause
+    expect(flat).not.toMatch(/(mostly|usually|usual|most often|as a rule)[^.]{0,120}\bpull\b/i)
+    expect(flat).not.toMatch(/\bpull\b[^.]{0,120}(mostly|usually|usual|most often|as a rule)/i)
+    // a pull that brought or came is said once, and there as one example
+    const asCause = flat.match(/\ba pull (that )?(brought|came)\b/gi) ?? []
+    expect(asCause).toEqual(['A pull that brought'])
+    expect(flat.split('A pull that brought another pack is one example of how that can come about, and not the only way.').length - 1).toBe(1)
+    expect(flat).not.toMatch(/after a pull/i)
+    expect(flat).not.toContain('(a pull, another card, a driver that was updated)')
+    // what the tool measured, in the three places that spoke of a pull before
+    expect(flat).toContain('That is what the tool measured: the two differ. It does not measure why, and names no cause.')
+    expect(flat).toContain('whether the build and the opening pack are still the ones of the short test (the tool measures whether they differ; it does not measure why, and names no cause)')
+    expect(flat).toContain('those of another build, and those of the opening where the opening pack of this clone is not the one they were made from.')
+    expect(flat).toContain('Where the opening pack of this clone is not the one the opening was made from, this is said of every chunk of the opening')
+    // and what is done then stands beside it: the status names the next line, and the refusal has its row
+    expect(flat).toContain('That is no failure. Follow its `NEXT LINE:`.')
+  })
+
+  it('414 e 2, the row of the refusal against the tool: the row names what the tool compares, in the order the tool names it after "What changed:", and says what is done then; the sentence of the tool names no cause', () => {
+    const row = guide.split('\n').filter((l) => l.startsWith("| `the build changed since the test: run step 1's test again, give Brandon its report, stop` ("))
+    expect(row).toHaveLength(1)
+    expect(row[0]).toContain("(the tool measured that the engine, the stamp's references and floors, the calibration picture, the card that draws, its driver or Chrome is not the one the short test passed on; after `What changed:` it names which, with what it is now and what the test passed on, and it names no cause)")
+    expect(row[0]).toContain('| run `node tools/handoff.mjs test` once, give Brandon its report as in 1.6, and stop.')
+    const test = { engineHash: 'A', stamp: 'B', calibration: 'C', renderer: 'D', driver: 'E', chrome: 'F', pack: HERE410 }
+    const now = { engineHash: 'a', stamp: 'b', calibration: 'c', renderer: 'd', driver: 'e', chrome: 'f', pack: HERE410 }
+    const diff = A.identityDiff(test, now)
+    expect(diff.map((d: string) => d.split(' is now ')[0])).toEqual(['the engine', "the stamp's references and floors", 'the calibration picture kept on this machine', 'the graphics card the page draws on', "the card's driver", 'Chrome'])
+    const said = A.buildChanged(diff)
+    expect(said.startsWith("the build changed since the test: run step 1's test again, give Brandon its report, stop. What changed: the engine is now a, and the test passed on A; ")).toBe(true)
+    expect(said).not.toMatch(/pull|because|driver that was updated/i)
+  })
 })

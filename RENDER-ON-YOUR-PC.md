@@ -82,8 +82,8 @@ of 2.1, which may bring a newer one. Carry on in the newer copy at the step you 
   its reports itself, as plain UTF-8 text. Do not send a command's output into a file of your own.
 - Long work (setup, test, render, check, upload) runs in a process of its own. If a line is cut off by a time
   limit, or the terminal is closed, the work goes on. The same line run again follows it. Nothing is started
-  twice and nothing finished is done again, but for the chunks 2.2 names: those of another build, and the
-  opening after a pull that brought another opening pack.
+  twice and nothing finished is done again, but for the chunks 2.2 names: those of another build, and those of
+  the opening where the opening pack of this clone is not the one they were made from.
 - Every `node tools/handoff.mjs` line is run inside the clone's folder `Snow-Globe-Perplexity`. If node answers
   `Cannot find module` with a path that ends in `tools\handoff.mjs` or `tools/handoff.mjs`, you are not inside
   the clone. Do what "If you are started in the middle" says; it finds the folder or tells you to stop. If your
@@ -155,11 +155,11 @@ above holds for it.
 
 When the stop of a render names the status line. Before the stop of a render names the render line, the tool
 asks what the render line itself asks before it draws, as far as that can be known without drawing a picture:
-whether the build and the opening pack are still the ones of the short test (where they are not, that is
-mostly because a pull came in between; the tool measures that they differ, not why), whether the pack on disk
-may be used, whether a yes of Brandon's for the short test that passed here is on record, whether the tools the
-doctor asks for are there, and whether the stamp, the card that draws, its driver, Chrome, the final mixes and
-the room on the drive are what the line needs. Where one of them says no, the sentence says `Its line is not the
+whether the build and the opening pack are still the ones of the short test (the tool measures whether they
+differ; it does not measure why, and names no cause), whether the pack on disk may be used, whether a yes of
+Brandon's for the short test that passed here is on record, whether the tools the doctor asks for are there,
+and whether the stamp, the card that draws, its driver, Chrome, the final mixes and the room on the drive are
+what the line needs. Where one of them says no, the sentence says `Its line is not the
 next one` or `Its line would be refused now`, and it ends with the status line. The stop is counted like every
 other. The status line asks the same before it names the render line, and it names the line that comes next as
 the rule above says. Where the tool could not look at all of it (Chrome could not be opened for the question,
@@ -181,7 +181,8 @@ node tools/handoff.mjs status
   do what the sentence beside `WHERE THE WORK STANDS:` says. Mostly that is: give Brandon a report and wait.
 - Its sentence beside `WHERE THE WORK STANDS:` names `the opening pack` of a word and says that `the stamp of
   this clone names` another one. The film here was tested or rendered with another opening pack than the stamp
-  names now. Mostly a pull brought the new one; the tool measures that the two differ, not why. That is no
+  names now. That is what the tool measured: the two differ. It does not measure why, and names no cause. A
+  pull that brought another pack is one example of how that can come about, and not the only way. That is no
   failure. Follow its `NEXT LINE:`. It names the short test where the test on record passed with the other
   pack (1.5 and 1.6 hold, with their stop), and the render line where the short test has passed with the pack
   of this clone and Brandon's yes for that test is on record (2.2). Where a render was stopped before that, the
@@ -736,10 +737,11 @@ Brandon in the report of 2.7 if you see it:
   taken: ...` for each. A finished chunk was not drawn by the build the approved test passed on (the engine, the
   calibration picture, the card, its driver, Chrome), or its bytes are not the ones its record names. The tool
   deletes its film, lists it in `out/work/handoff/chunk-ledger.json` and draws it again. A chunk the tool has
-  rejected is never taken again. After a pull that brought another opening pack, this is said of every chunk of
-  the opening (`it was made from another opening pack ...`): the render makes the opening again from the new
-  pack, which is read from the pack and not drawn by the card, and encodes film A again. Every finished chunk of
-  film B and of the loop is kept, and film B and the loop are not encoded again.
+  rejected is never taken again. Where the opening pack of this clone is not the one the opening was made from,
+  this is said of every chunk of the opening (`it was made from another opening pack ...`): the render makes
+  the opening again from the pack of this clone, which is read from the pack and not drawn by the card, and
+  encodes film A again. Every finished chunk of film B and of the loop is kept, and film B and the loop are not
+  encoded again.
 
 Good: `PASS: the two films, the loop and the screenshot are made in ...`.
 
@@ -750,7 +752,7 @@ Bad, each with the one thing to do:
 | `the film is not released for its final render yet; step 1 only` | stop and tell Brandon. The remote team releases the film; nothing here can |
 | `the full render is not approved on this machine ...` | do the first half of 2.2: Brandon's yes in the chat, the approve line, then the render line |
 | `the full render is not started, and nothing was drawn: ...` (the short test was run again since his yes, his yes was given for another machine or another build, it was given before the film was rendered, delivered and cleaned here, or something `is new since his yes`) | give Brandon the report of the short test and that sentence, word for word. If he then writes that the full render may start, do the first half of 2.2 with his new words. If he does not, stop |
-| `the build changed since the test: run step 1's test again, give Brandon its report, stop` (a pull, another card, a driver that was updated) | run `node tools/handoff.mjs test` once, give Brandon its report as in 1.6, and stop. Nothing drawn is deleted by you. The render starts again only on a new yes |
+| `the build changed since the test: run step 1's test again, give Brandon its report, stop` (the tool measured that the engine, the stamp's references and floors, the calibration picture, the card that draws, its driver or Chrome is not the one the short test passed on; after `What changed:` it names which, with what it is now and what the test passed on, and it names no cause) | run `node tools/handoff.mjs test` once, give Brandon its report as in 1.6, and stop. Nothing drawn is deleted by you. The render starts again only on a new yes |
 | `the opening pack changed since the test: run step 1's test again, give Brandon its report, stop`, or the same sentence with the first words `the build and the opening pack changed since the test` (the stamp of this clone names another opening pack than the one the short test passed on) | the same: run `node tools/handoff.mjs test` once, give Brandon its report as in 1.6, and stop. Nothing drawn is deleted by you. The render starts again only on a new yes |
 | `the chunk ... that was just drawn is not taken: ...` | stop and report. Do not run the render line again |
 | a final mix is missing or is not the one the stamp names | stop and tell Brandon that the remote team has not put the sound mixes into the repository yet, or that the file in the clone is not the one the stamp names. Do not ask him for the files |
