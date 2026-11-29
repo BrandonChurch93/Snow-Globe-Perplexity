@@ -4273,7 +4273,8 @@ describe('order 373: what is joined into a film is what passed, and every record
     once('`there is no opening pack in render/opening-pack ...`')
     expect(fs.readFileSync(rel('tools', 'lib', 'handoff-pack.mjs'), 'utf8')).toContain('there is no opening pack in ${where} (its two files are ')
     // the new line that can meet Brandon's agent after a pull is named once, where the file lists what the status says
-    once('names `the opening pack` of a word and says that `the stamp of this clone names` another one. A pull brought a new opening pack after the film here was tested or rendered. That is no failure.')
+    // (order 410, SHOULD 2: the sentence says what the tool measures, and names a pull as the usual cause only)
+    once('names `the opening pack` of a word and says that `the stamp of this clone names` another one. The film here was tested or rendered with another opening pack than the stamp names now. Mostly a pull brought the new one; the tool measures that the two differ, not why. That is no failure.')
     once('The check, the delivery, the clean and the upload say `another opening pack` in a `FAIL:` for the same reason, and their sentence names the status line: run it and follow it.')
     // and they are the tool's words
     const lib = fs.readFileSync(rel('tools', 'lib', 'handoff.mjs'), 'utf8')
@@ -4793,9 +4794,9 @@ describe('order 396: work in the background that has stood still for a stated ti
       expect(jobOf(never)).toMatchObject({ state: 'stopped', stops: 2, final: true, doneBefore: 1 })
       expect(startsOf(never)).toHaveLength(2)
       for (const s of startsOf(never)) expect(gone(s.tool)).toBe(true)
-      // the row of the render in the file is the row this is held to
+      // the row of the render in the file is the row this is held to (order 410, MUST 10: it names the one case too)
       const guide = fs.readFileSync(rel('RENDER-ON-YOUR-PC.md'), 'utf8')
-      expect(guide).toContain('| `render` | `node tools/handoff.mjs render`. It carries on from the last finished frames | once more after each stop | it is stopped twice with no more frames done in between')
+      expect(guide).toContain('| `render` | `node tools/handoff.mjs render`. It carries on from the last finished frames. In one case the `FAIL:` of the stop ends with `node tools/handoff.mjs status` in its place (the end of this part): run that line then, and not the render line | once more after each stop | it is stopped twice with no more frames done in between')
       // a word that did more frames between its two stops is not told to stop
       expect(toItsEnd(more, 'more', 3).last.endsWith(AGAIN)).toBe(true)
       const again = toItsEnd(more, 'more', 3)
@@ -4890,7 +4891,7 @@ describe('order 396: work in the background that has stood still for a stated ti
     expect(flat.split('it stood still').length - 1).toBe(1)
     expect(flat).toContain(`One stop the tool makes itself. Work in the background that stands still is ended by the tool: when a tool it started has written no line, finished no new frame and written no file of the work for ${L.STILL_MINUTES} minutes (longer on a machine whose short test measured slow frames), the work ends that tool and the browsers it recorded, and the last line says \`FAIL: "<word>" was stopped before it ended: it stood still\`, with how long nothing moved and the last line that tool wrote. It is a stop like every other: it is counted, nothing finished is lost, and the table above is the whole rule for it.`)
     expect(guide.split('\n')[73]).toContain('| `RUNNING:` | 3 | the work goes on in the background and nothing is wrong | run the very same line again, as often as it takes. Start nothing else in between |')
-    expect(guide.split('\n')[131]).toBe('- `RUNNING:` is the answer of work that goes on. Run the same line again.')
+    expect(guide.split('\n')[132]).toBe('- `RUNNING:` is the answer of work that goes on. Run the same line again.')
     expect(guideCommands(guide).size).toBe(27)
   })
 })
@@ -5102,13 +5103,14 @@ describe('order 405: the stop of a render names the status line where the render
     const guide = fs.readFileSync(rel('RENDER-ON-YOUR-PC.md'), 'utf8')
     const flat = guide.replace(/\s+/g, ' ')
     expect(flat).toContain('the line that finds the work gone says so with this `FAIL:`, and the same line run again carries on, but for the one case at the end of this part.')
-    expect(flat).toContain('One stop names another line. A render was stopped, and by the time its stop is said the render line would be refused: the build or the opening pack is not the one of the short test any more (a pull came in between), or the pack on disk may not be used, or the render line would refuse before it draws for another reason (the stamp, the card that draws, its driver or Chrome is not what the short test passed on, a final mix is not the stamp\'s, or the drive has too little room). That `FAIL:` then says `Its line is not the next one` or `Its line would be refused now`, and it ends with the status line in place of the render line. Run the status line and follow it, and do not run the render line. The stop is counted like every other. The status line asks the same before it names the render line: where the line would be refused, it names none and gives the sentence. ## If you are started in the middle')
+    expect(flat).toContain('One stop names another line. A render was stopped, and by the time its stop is said the render line would be refused: the build or the opening pack is not the one of the short test any more (mostly because a pull came in between; the tool measures that they differ, not why), or the pack on disk may not be used, or the render line would refuse before it draws for another reason (the stamp, the card that draws, its driver or Chrome is not what the short test passed on, a final mix is not the stamp\'s, or the drive has too little room). That `FAIL:` then says `Its line is not the next one` or `Its line would be refused now`, and it ends with the status line in place of the render line. Run the status line and follow it, and do not run the render line. The stop is counted like every other. The status line asks the same before it names the render line: where the line would be refused, it names none and gives the sentence. ## If you are started in the middle')
     expect(flat.split('`Its line is not the next one`').length - 1).toBe(1)
     expect(NOT_NEXT.startsWith('Its line is not the next one')).toBe(true)
-    expect(guide).toContain('| `render` | `node tools/handoff.mjs render`. It carries on from the last finished frames | once more after each stop | it is stopped twice with no more frames done in between')
-    expect(guide).toContain('| `"render" was stopped before it ended` (sleep, a restart, a closed window) | run the same line again. It carries on from the last finished frames. If it is stopped a second time with no more frames done in between, the sentence ends with `Do not run the line again`: stop and report |')
+    // (order 410, MUST 10 and ruling 2 b: the two rows name the one case now; the test of order 410 holds them)
+    expect(guide).toContain('| `render` | `node tools/handoff.mjs render`. It carries on from the last finished frames. In one case the `FAIL:` of the stop ends with `node tools/handoff.mjs status` in its place (the end of this part): run that line then, and not the render line | once more after each stop | it is stopped twice with no more frames done in between')
+    expect(guide).toContain('| `"render" was stopped before it ended` (sleep, a restart, a closed window) | run the line the sentence ends with. Mostly that is the same line again, `node tools/handoff.mjs render`, which carries on from the last finished frames.')
     expect(guide.split('\n')[73]).toContain('| `RUNNING:` | 3 | the work goes on in the background and nothing is wrong | run the very same line again, as often as it takes. Start nothing else in between |')
-    expect(guide.split('\n')[131]).toBe('- `RUNNING:` is the answer of work that goes on. Run the same line again.')
+    expect(guide.split('\n')[132]).toBe('- `RUNNING:` is the answer of work that goes on. Run the same line again.')
     expect(guideCommands(guide).size).toBe(27)
   })
 })
@@ -5835,5 +5837,42 @@ describe('order 410, point 2 e: the first words of the refusal name what changed
     expect(builds).toHaveLength(2)
     for (const n of builds) expect(lines[n + 1]).toBe(rows[builds.indexOf(n)])
     expect(guideCommands(guide).size).toBe(27)
+  })
+})
+
+describe('order 410, MUST 10 with SHOULD 2: the file gives one instruction for a stopped render, and says of a pull only what is measured', () => {
+  const guide = fs.readFileSync(rel('RENDER-ON-YOUR-PC.md'), 'utf8')
+  const flat = guide.replace(/\s+/g, ' ')
+  const lines = guide.split('\n')
+
+  it('M10, the file: the row of the render in the table of stops, the row of the stopped render in 2.2 and the sentence that calls the table the whole rule each name the case in which the stop ends with the status line; no row tells a stopped render to run the same line again and no more', () => {
+    const word = lines.filter((l) => l.startsWith('| `render` | '))
+    expect(word).toHaveLength(1)
+    expect(word[0]).toBe('| `render` | `node tools/handoff.mjs render`. It carries on from the last finished frames. In one case the `FAIL:` of the stop ends with `node tools/handoff.mjs status` in its place (the end of this part): run that line then, and not the render line | once more after each stop | it is stopped twice with no more frames done in between (every `RUNNING:` line says how many are done), or a row of 2.2 says stop |')
+    const row = lines.filter((l) => l.startsWith('| `"render" was stopped before it ended`'))
+    expect(row).toHaveLength(1)
+    expect(row[0]).toBe('| `"render" was stopped before it ended` (sleep, a restart, a closed window) | run the line the sentence ends with. Mostly that is the same line again, `node tools/handoff.mjs render`, which carries on from the last finished frames. Where the render line would be refused by now, the sentence ends with `node tools/handoff.mjs status` in its place: run that line and follow it, and do not run the render line. If the render is stopped a second time with no more frames done in between, the sentence ends with `Do not run the line again`: stop and report |')
+    expect(guide).not.toContain('| run the same line again. It carries on from the last finished frames.')
+    // the sentence that calls the table the whole rule names the case, and the one about the stop of the watch points to that table
+    expect(flat).toContain('For each word this table is the whole rule, and its row of the render names the one case in which a stop names another line. The tables of the steps name the same acts.')
+    expect(flat.split('is the whole rule').length - 1).toBe(2)
+    expect(flat).toContain('It is a stop like every other: it is counted, nothing finished is lost, and the table above is the whole rule for it.')
+    expect(flat).not.toContain('For each word this table is the whole rule. ')
+    // the row says what the tool says: the three ends a stop of the render can have
+    const on = { cmd: 'render', how: 'gone' as const, line: 'node tools/handoff.mjs render' }
+    expect(A.stopVerdict({ ...on, stops: 1 }).why.endsWith('Run the same line again and it carries on: node tools/handoff.mjs render')).toBe(true)
+    expect(A.stopVerdict({ ...on, stops: 1, next: `Its line would be refused now and would draw nothing. ${L.STATUS_SAYS}` }).why.endsWith(': node tools/handoff.mjs status')).toBe(true)
+    expect(A.stopVerdict({ ...on, stops: 2, made: false }).why.endsWith('Do not run the line again: stop and give Brandon the report')).toBe(true)
+    for (const end of ['`node tools/handoff.mjs render`', '`node tools/handoff.mjs status`', '`Do not run the line again`']) expect(row[0], end).toContain(end)
+    expect(guideCommands(guide).size).toBe(27)
+  })
+
+  it('S2, the file: where the stamp names another opening pack than the film was tested or rendered with, the file says that, and names a pull as the usual cause and not as a fact', () => {
+    expect(guide).not.toContain('A pull brought a new opening pack')
+    expect(guide).not.toContain('(a pull came in between)')
+    expect(flat).toContain('The film here was tested or rendered with another opening pack than the stamp names now. Mostly a pull brought the new one; the tool measures that the two differ, not why. That is no failure.')
+    expect(flat).toContain('the build or the opening pack is not the one of the short test any more (mostly because a pull came in between; the tool measures that they differ, not why), or the pack on disk may not be used')
+    // the tool itself names no cause where it says that the pack is another one
+    for (const f of ['handoff.mjs', 'handoff-work.mjs', 'handoff-approve.mjs']) expect(fs.readFileSync(rel('tools', 'lib', f), 'utf8'), f).not.toMatch(/a pull (brought|came)/i)
   })
 })

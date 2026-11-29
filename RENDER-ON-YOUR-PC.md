@@ -96,7 +96,8 @@ of 2.1, which may bring a newer one. Carry on in the newer copy at the step you 
 
 A word was stopped when its last line says `FAIL: "<word>" was stopped before it ended` (the computer slept or
 restarted, a window was closed, a process was ended), or when your own command was cut off before any last line
-came. For each word this table is the whole rule. The tables of the steps name the same acts.
+came. For each word this table is the whole rule, and its row of the render names the one case in which a
+stop names another line. The tables of the steps name the same acts.
 
 The tool counts the stops of a word itself, and it never starts stopped work again in silence: the line that
 finds the work gone says so with this `FAIL:`, and the same line run again carries on, but for the one case at
@@ -120,7 +121,7 @@ is a stop: give Brandon its report.
 | `doctor` | `node tools/handoff.mjs doctor` | once more | it is stopped a second time, or its `FAIL:` has no row in 1.4 |
 | `test` | `node tools/handoff.mjs test` | once more, and only when it was stopped | it is stopped a second time. A test that ended in any other `FAIL:` is not run again, but for the one case 1.5 names, and then only on Brandon's word |
 | `approve` | `node tools/handoff.mjs approve render <his words>` or `node tools/handoff.mjs approve upload <his words>`, with the words Brandon wrote in the chat (2.2, 2.5). It draws nothing and sends nothing | once for each yes of Brandon's, and once more when it was stopped | it is stopped a second time, or its `FAIL:` has no row in 2.2 or 2.5 |
-| `render` | `node tools/handoff.mjs render`. It carries on from the last finished frames | once more after each stop | it is stopped twice with no more frames done in between (every `RUNNING:` line says how many are done), or a row of 2.2 says stop |
+| `render` | `node tools/handoff.mjs render`. It carries on from the last finished frames. In one case the `FAIL:` of the stop ends with `node tools/handoff.mjs status` in its place (the end of this part): run that line then, and not the render line | once more after each stop | it is stopped twice with no more frames done in between (every `RUNNING:` line says how many are done), or a row of 2.2 says stop |
 | `check` | `node tools/handoff.mjs check` | once more | it is stopped a second time, or it ends in any other `FAIL:` |
 | `deliver` | `node tools/handoff.mjs deliver` | once more, and once more after Brandon has closed a player (2.4) | any other `FAIL:` |
 | `upload` | `node tools/handoff.mjs upload`. It sends only what is missing | up to two more times | it fails three times in a row, or a row of 2.5 says stop |
@@ -142,13 +143,14 @@ last line that tool wrote. It is a stop like every other: it is counted, nothing
 above is the whole rule for it.
 
 One stop names another line. A render was stopped, and by the time its stop is said the render line would be
-refused: the build or the opening pack is not the one of the short test any more (a pull came in between), or
-the pack on disk may not be used, or the render line would refuse before it draws for another reason (the stamp,
-the card that draws, its driver or Chrome is not what the short test passed on, a final mix is not the stamp's,
-or the drive has too little room). That `FAIL:` then says `Its line is not the next one` or
-`Its line would be refused now`, and it ends with the status line in place of the render line. Run the status
-line and follow it, and do not run the render line. The stop is counted like every other. The status line asks
-the same before it names the render line: where the line would be refused, it names none and gives the sentence.
+refused: the build or the opening pack is not the one of the short test any more (mostly because a pull came
+in between; the tool measures that they differ, not why), or the pack on disk may not be used, or the render
+line would refuse before it draws for another reason (the stamp, the card that draws, its driver or Chrome is
+not what the short test passed on, a final mix is not the stamp's, or the drive has too little room). That
+`FAIL:` then says `Its line is not the next one` or `Its line would be refused now`, and it ends with the
+status line in place of the render line. Run the status line and follow it, and do not run the render line.
+The stop is counted like every other. The status line asks the same before it names the render line: where the
+line would be refused, it names none and gives the sentence.
 
 ## If you are started in the middle
 
@@ -164,8 +166,9 @@ node tools/handoff.mjs status
   this file, go to the step that holds that line, and carry on there by its rules. If it says `NEXT LINE: none`,
   do what the sentence beside `WHERE THE WORK STANDS:` says. Mostly that is: give Brandon a report and wait.
 - Its sentence beside `WHERE THE WORK STANDS:` names `the opening pack` of a word and says that `the stamp of
-  this clone names` another one. A pull brought a new opening pack after the film here was tested or rendered.
-  That is no failure. Its `NEXT LINE:` is the short test first (1.5 and 1.6 hold, with their stop) and, after
+  this clone names` another one. The film here was tested or rendered with another opening pack than the stamp
+  names now. Mostly a pull brought the new one; the tool measures that the two differ, not why. That is no
+  failure. Its `NEXT LINE:` is the short test first (1.5 and 1.6 hold, with their stop) and, after
   Brandon's yes to that test (2.2), the render line. Where a render was stopped before that, the sentence begins
   `"render" was stopped before it ended, and its line is not the next one`: follow its `NEXT LINE:` all the
   same, and do not run the render line in its place. The check, the delivery, the clean and the upload say
@@ -735,7 +738,7 @@ Bad, each with the one thing to do:
 | `the opening pack changed since the test: run step 1's test again, give Brandon its report, stop`, or the same sentence with the first words `the build and the opening pack changed since the test` (the stamp of this clone names another opening pack than the one the short test passed on) | the same: run `node tools/handoff.mjs test` once, give Brandon its report as in 1.6, and stop. Nothing drawn is deleted by you. The render starts again only on a new yes |
 | `the chunk ... that was just drawn is not taken: ...` | stop and report. Do not run the render line again |
 | a final mix is missing or is not the one the stamp names | stop and tell Brandon that the remote team has not put the sound mixes into the repository yet, or that the file in the clone is not the one the stamp names. Do not ask him for the files |
-| `"render" was stopped before it ended` (sleep, a restart, a closed window) | run the same line again. It carries on from the last finished frames. If it is stopped a second time with no more frames done in between, the sentence ends with `Do not run the line again`: stop and report |
+| `"render" was stopped before it ended` (sleep, a restart, a closed window) | run the line the sentence ends with. Mostly that is the same line again, `node tools/handoff.mjs render`, which carries on from the last finished frames. Where the render line would be refused by now, the sentence ends with `node tools/handoff.mjs status` in its place: run that line and follow it, and do not run the render line. If the render is stopped a second time with no more frames done in between, the sentence ends with `Do not run the line again`: stop and report |
 | `the render stopped at ...` with `browser has been closed`, `the browser went away` or `the page crashed or closed` (a Chrome window was closed or Chrome ended) | run the same line again, once. It carries on from the last finished frames, and what was drawn is kept. If it stops a second time with no more frames done in between, stop and report. Change no setting (rule 8) |
 | `the render stopped at ...` with `the WebGL context was lost ... (the graphics card dropped the drawing: close other programs that use the card and run the same line again, it carries on where it stopped; if it happens twice in a row, stop and give Brandon the report)` | the card dropped the drawing and the tool refused that frame, which is right. Tell Brandon in the chat that other programs that use the card are best closed; close none yourself and do not wait for his answer. Run the same line again, once. It carries on where it stopped. If it happens twice in a row, stop and give Brandon the report. Change no setting (rule 8) |
 | `Chrome is now version ...: the browser was updated` | Chrome updated itself in the middle. Run `node tools/handoff.mjs test` once, give Brandon its report as in 1.6, and stop. The render starts again only on a new yes (the first half of 2.2). It then draws again what the older Chrome drew, because one film is drawn by one tested browser, and the test keeps the calibration picture (1.5) for it |
