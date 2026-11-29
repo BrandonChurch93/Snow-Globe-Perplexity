@@ -4873,3 +4873,214 @@ describe('order 396: work in the background that has stood still for a stated ti
     expect(guideCommands(guide).size).toBe(27)
   })
 })
+
+describe('order 405: the stop of a render names the status line where the render line would be refused', () => {
+  const WIN = process.platform === 'win32'
+  const E = engineHash()
+  const HERE = readJson(rel('render', 'STAMP.json')).opening.files as Record<string, string>
+  const GONE = '"render" was stopped before it ended: its process is gone (the machine slept or restarted, or the process was ended)'
+  const CARRIES = 'Run the same line again and it carries on: node tools/handoff.mjs render'
+  const STATUS = 'Run the status line, which says where the work stands and which line comes next, if any: node tools/handoff.mjs status'
+  const NOT_NEXT = `Its line is not the next one: it would be refused, because the build or the opening pack is not the one of the short test any more. ${STATUS}`
+  const STOOD = '"render" was stopped before it ended: it stood still: nothing moved for 45 min (no line of the tool it had started, no new frame, no file of the work that grew), so the tool ended it and the browsers it had recorded. The last line that tool wrote: "frame 118 of film-b"'
+  const at = (state: string, minute: number, more = {}) => ({ state, why: 'the words of that word', time: new Date(Date.UTC(2026, 10, 29, 6, minute)).toISOString(), engineHash: E, ...more })
+
+  // The road is the command line, as in chain 3 of order 392. The clone of a test is a folder of its own: a copy of
+  // the tools, the source, the config, the cut and the packages of this clone by links (so the engine is this
+  // clone's), a build record for that engine, the opening pack and the stamp of this clone, and the records of a
+  // clone in which the short test passed and a full render was begun. The work of the render is a stand-in: a
+  // process of its own group that is on record as the render's work. It is killed by its process group, as the
+  // render of chain 3 was. The render of chain 3 itself needs a browser and minutes, and is run by hand.
+  const scratch = () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'order-405-'))
+    fs.cpSync(rel('tools'), path.join(root, 'tools'), { recursive: true })
+    for (const n of ['src', 'config', 'cut', 'node_modules']) fs.symlinkSync(rel(n), path.join(root, n), 'dir')
+    for (const n of ['package.json', 'package-lock.json']) fs.copyFileSync(rel(n), path.join(root, n))
+    fs.mkdirSync(path.join(root, 'dist'))
+    fs.writeFileSync(path.join(root, 'dist', 'build.json'), JSON.stringify({ engineHash: E }))
+    fs.cpSync(rel('render', 'opening-pack'), path.join(root, 'render', 'opening-pack'), { recursive: true })
+    fs.copyFileSync(rel('render', 'STAMP.json'), path.join(root, 'render', 'STAMP.json'))
+    const H = path.join(root, 'out', 'work', 'handoff')
+    fs.mkdirSync(H, { recursive: true })
+    fs.writeFileSync(path.join(H, 'ended.json'), JSON.stringify({ setup: at('PASS', 1), doctor: at('PASS', 2), test: at('PASS', 3, { pack: HERE }) }))
+    fs.writeFileSync(path.join(H, 'render-state.json'), JSON.stringify({ sessions: [{ started: 'once' }] }))
+    fs.writeFileSync(path.join(H, 'job-render.out'), 'heartbeat: film-b frames 0 to 17, 18 of 42 frames done, 24 left\n')
+    return { root, H }
+  }
+  /** The render's work on record: a process of its own group, which the test then kills by that group. */
+  const killedRender = (H: string) => {
+    // started by a process that ends at once, as the tool's line starts its work: so it is no child of this test
+    const started = spawnSync(process.execPath, ['-e', "const c = require('node:child_process').spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { detached: true, stdio: 'ignore' }); c.unref(); console.log(c.pid)"], { encoding: 'utf8' })
+    const pid = Number(started.stdout.trim())
+    expect(pid).toBeGreaterThan(1)
+    expect(Machine.processStart(pid)).not.toBe(null)
+    fs.writeFileSync(path.join(H, 'job.json'), JSON.stringify({ id: 'render-405', cmd: 'render', state: 'running', pid, processStart: Machine.processStart(pid), started: new Date().toISOString() }))
+    fs.writeFileSync(path.join(H, 'heartbeat.json'), JSON.stringify({ id: 'render-405', time: new Date().toISOString(), framesDone: 18 }))
+    process.kill(-pid, 'SIGKILL')
+    for (let n = 0; n < 50 && Machine.processStart(pid) !== null; n++) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100)
+    expect(Machine.processStart(pid)).toBe(null)
+    return pid
+  }
+  /** A pull that brings another opening pack and leaves the engine as it was: the manifest has other bytes, and the stamp names them. */
+  const otherPack = (root: string) => {
+    const f = path.join(root, 'render', 'opening-pack', 'manifest.json')
+    const text = JSON.stringify({ ...readJson(f), background: '#fbfbfa' })
+    fs.writeFileSync(f, text)
+    const s = readJson(path.join(root, 'render', 'STAMP.json'))
+    s.opening.files['manifest.json'] = sha256(text)
+    fs.writeFileSync(path.join(root, 'render', 'STAMP.json'), JSON.stringify(s, null, 2) + '\n')
+  }
+  /** One call of a line, as an agent makes it: its exit code, its last line, all it printed. */
+  const line = (root: string, word: string) => {
+    const r = spawnSync(process.execPath, [path.join(root, 'tools', 'handoff.mjs'), word], { cwd: root, encoding: 'utf8', timeout: 120000, env: { ...process.env, HANDOFF_TEST: 'fast-watch' } })
+    return { code: r.status, last: (r.stdout ?? '').trim().split('\n').at(-1) ?? '', out: `${r.stdout}${r.stderr}` }
+  }
+  const sweep = (root: string) => {
+    try {
+      const pid = readJson(path.join(root, 'out', 'work', 'handoff', 'job.json')).pid
+      if (typeof pid === 'number' && pid > 1) process.kill(pid, 'SIGKILL')
+    } catch {}
+    fs.rmSync(root, { recursive: true, force: true })
+  }
+
+  it.skipIf(WIN)('a render killed by its process group, then another opening pack, then the render line run in place of the test: the stop is said, nothing finished is lost, and the sentence names the status line, not the render line; the same line once more is refused and draws nothing', () => {
+    const { root, H } = scratch()
+    try {
+      killedRender(H)
+      otherPack(root)
+      // the status, before the stop is said: the short test, and the words that the render line is not the next one
+      const before = line(root, 'status')
+      expect(before.code).toBe(0)
+      expect(before.out).toContain('NEXT LINE: node tools/handoff.mjs test')
+      expect(before.last).toContain('"render" was stopped before it ended, and its line is not the next one: it would be refused, because the build or the opening pack is not the one of the short test any more.')
+      // the render line in place of the test
+      const said = line(root, 'render')
+      expect(said.code).toBe(1)
+      expect(said.last).toBe(`FAIL: ${GONE}. Nothing finished is lost. ${NOT_NEXT}`)
+      expect(said.out).not.toContain(CARRIES)
+      // the record, the report and the row of the word say what the line said; the stop is counted once
+      const job = readJson(path.join(H, 'job.json'))
+      expect(job).toMatchObject({ id: 'render-405', state: 'stopped', stops: 1, final: false, why: `${GONE}. Nothing finished is lost. ${NOT_NEXT}` })
+      expect(fs.readFileSync(path.join(H, 'report-render.txt'), 'utf8').trim().split('\n').at(-1)).toBe(said.last)
+      expect(readJson(path.join(H, 'ended.json')).render).toMatchObject({ state: 'FAIL', died: true, why: `${GONE}. Nothing finished is lost. ${NOT_NEXT}` })
+      // the status says the same after it as before it: the short test
+      const after = line(root, 'status')
+      expect(after.out).toContain('NEXT LINE: node tools/handoff.mjs test')
+      expect(after.last).toBe(before.last)
+      // the same line once more: it is refused, it names no line that carries on, and nothing is drawn
+      let more = line(root, 'render')
+      for (let n = 0; n < 6 && more.code === 3; n++) more = line(root, 'render')
+      expect(more.code).toBe(1)
+      expect(more.last.startsWith('FAIL: ')).toBe(true)
+      expect(more.out).not.toContain('it carries on')
+      expect(readJson(path.join(H, 'refused.json')).render).toMatchObject({ refused: true })
+      expect(fs.existsSync(path.join(root, 'out', 'master'))).toBe(false)
+      // and the status still names the short test
+      expect(line(root, 'status').out).toContain('NEXT LINE: node tools/handoff.mjs test')
+    } finally {
+      sweep(root)
+    }
+  }, 240000)
+
+  it.skipIf(WIN)('where nothing changed, the words of the stop stay as they are, byte for byte: the render line is named as the line that carries on', () => {
+    const { root, H } = scratch()
+    try {
+      killedRender(H)
+      expect(line(root, 'status').out).toContain('NEXT LINE: node tools/handoff.mjs render')
+      const said = line(root, 'render')
+      expect(said.code).toBe(1)
+      expect(said.last).toBe(`FAIL: ${GONE}. Nothing finished is lost. ${CARRIES}`)
+      expect(readJson(path.join(H, 'job.json'))).toMatchObject({ state: 'stopped', stops: 1, final: false, why: `${GONE}. Nothing finished is lost. ${CARRIES}` })
+    } finally {
+      sweep(root)
+    }
+  }, 120000)
+
+  it.skipIf(WIN)('a render that the watch of order 396 ended with no line there to hear it, then another opening pack: the next render line says that stop once and names the status line, in the record and the report too; with the pack as it was, the words on record are said byte for byte', () => {
+    for (const pulled of [true, false]) {
+      const { root, H } = scratch()
+      try {
+        // what the work writes when it ends itself (stopRecord with reportFirst): the report, the row, then the record
+        const why = `${STOOD}. Nothing finished is lost. ${CARRIES}`
+        fs.writeFileSync(path.join(H, 'report-render.txt'), ['THE WORK OF "render" STOOD STILL AND WAS ENDED BY THE TOOL ITSELF.', '-'.repeat(100), L.verdictLine('FAIL', why), ''].join('\n'))
+        fs.writeFileSync(path.join(H, 'ended.json'), JSON.stringify({ ...readJson(path.join(H, 'ended.json')), render: at('FAIL', 9, { why, died: true, pack: HERE }) }))
+        fs.writeFileSync(path.join(H, 'job.json'), JSON.stringify({ id: 'render-405', cmd: 'render', state: 'stopped', pid: null, started: new Date().toISOString(), stops: 1, doneBefore: 118, final: false, why, said: false }))
+        if (pulled) otherPack(root)
+        const want = pulled ? `${STOOD}. Nothing finished is lost. ${NOT_NEXT}` : why
+        const said = line(root, 'render')
+        expect(said.code).toBe(1)
+        expect(said.last).toBe(`FAIL: ${want}`)
+        // the stop is said once and counted once, and no file of the tool says another thing than its last line
+        const job = readJson(path.join(H, 'job.json'))
+        expect(job).toMatchObject({ state: 'stopped', stops: 1, why: want })
+        expect('said' in job).toBe(false)
+        expect(fs.readFileSync(path.join(H, 'report-render.txt'), 'utf8').trim().split('\n').at(-1)).toBe(`FAIL: ${want}`)
+        expect(readJson(path.join(H, 'ended.json')).render.why).toBe(want)
+        expect(line(root, 'status').out).toContain(`NEXT LINE: node tools/handoff.mjs ${pulled ? 'test' : 'render'}`)
+      } finally {
+        sweep(root)
+      }
+    }
+  }, 240000)
+
+  it('the one question and the one sentence: the stop asks the build and the pack as the status does, the count of stops holds, and the file says the case once and gains no command', () => {
+    const OTHER = { ...HERE, 'manifest.json': SHA('e') }
+    const base = { packages: true, engineHere: E, engineBuilt: E, renderBegun: true, pack: HERE, job: null }
+    const same = { setup: at('PASS', 1), doctor: at('PASS', 2), test: at('PASS', 3, { pack: HERE }) }
+    // nothing changed: the render line carries on, and the stop says nothing in its place
+    expect(L.renderStopNext({ ...base, ended: same })).toBe('')
+    // another pack since the test, another build, packages gone: the status line, in the status's own words
+    expect(L.renderStopNext({ ...base, ended: { ...same, test: at('PASS', 3, { pack: OTHER }) } })).toBe(NOT_NEXT)
+    expect(L.renderStopNext({ ...base, engineBuilt: 'f'.repeat(16), ended: same })).toBe(NOT_NEXT)
+    expect(L.renderStopNext({ ...base, packages: false, ended: same })).toBe(NOT_NEXT)
+    expect(NOT_NEXT.toLowerCase().startsWith(L.RENDER_NOT_NEXT)).toBe(true)
+    // the pack on disk may not be used: the render line would be refused now
+    expect(L.renderStopNext({ ...base, ended: same, packWhy: 'the opening pack in render/opening-pack is not the pack the stamp names' })).toBe(`Its line would be refused now and would draw nothing, because the opening pack on disk may not be used. ${STATUS}`)
+    // the stop and the status agree on every one of these: where the stop names the status line, the status does not name the render line
+    for (const o of [{ ...base, ended: { ...same, test: at('PASS', 3, { pack: OTHER }) } }, { ...base, engineBuilt: 'f'.repeat(16), ended: same }, { ...base, ended: same, packWhy: 'the pack is off' }, { ...base, ended: same }]) {
+      const plan = L.statusPlan({ ...o, job: { cmd: 'render', state: 'stopped', alive: false, stops: 1, final: false } })
+      expect(plan.next === 'node tools/handoff.mjs render').toBe(L.renderStopNext(o) === '')
+      // the command line gives the status's plan itself, asked as for a render that was stopped: the same answer
+      expect(L.renderStopSays(L.statusPlan({ ...o, job: L.RENDER_STOPPED }))).toBe(L.renderStopNext(o))
+    }
+    // a render that passed here with this build and this pack and was started again: the line carries on
+    expect(L.renderStopNext({ ...base, ended: { ...same, render: at('PASS', 4, { pack: HERE }) } })).toBe('')
+    // the sentence: with nothing to say in its place the words are the old ones, byte for byte, for every kind of stop
+    const p = { cmd: 'render', stops: 1, line: 'node tools/handoff.mjs render', made: false }
+    expect(A.stopVerdict({ ...p, how: 'gone' })).toEqual({ again: true, why: `${GONE}. Nothing finished is lost. ${CARRIES}` })
+    expect(A.stopVerdict({ ...p, how: 'gone', next: '' })).toEqual(A.stopVerdict({ ...p, how: 'gone' }))
+    expect(A.stopVerdict({ ...p, how: 'gone', next: NOT_NEXT })).toEqual({ again: true, why: `${GONE}. Nothing finished is lost. ${NOT_NEXT}` })
+    expect(A.stopVerdict({ ...p, how: 'still', seconds: 2700, last: 'frame 118 of film-b', next: NOT_NEXT }).why).toBe(`${STOOD}. Nothing finished is lost. ${NOT_NEXT}`)
+    expect(A.stopVerdict({ ...p, how: 'silent', minutes: 16, next: NOT_NEXT }).why).toBe(`"render" was stopped before it ended: it gave no sign of life for 16 min and was ended here. Nothing finished is lost. ${NOT_NEXT}`)
+    // the count of stops in a row holds as it was: the second stop with no more frames names no line at all
+    const last = A.stopVerdict({ ...p, stops: 2, how: 'gone', next: NOT_NEXT })
+    expect(last).toEqual(A.stopVerdict({ ...p, stops: 2, how: 'gone' }))
+    expect(last).toEqual({ again: false, why: `${GONE}. This is stop 2 in a row, and no more frames were done since the stop before. Nothing finished is lost. Do not run the line again: stop and give Brandon the report` })
+    expect(A.stopVerdict({ ...p, stops: 2, made: true, how: 'gone', next: NOT_NEXT })).toEqual({ again: true, why: `${GONE}. Nothing finished is lost. ${NOT_NEXT}` })
+    // a stop on record, said later: only the words that name the line as the one that carries on give way
+    const on = { line: 'node tools/handoff.mjs render' }
+    expect(A.stopSaidNow(`${GONE}. Nothing finished is lost. ${CARRIES}`, { ...on, next: NOT_NEXT })).toBe(`${GONE}. Nothing finished is lost. ${NOT_NEXT}`)
+    expect(A.stopSaidNow(`${GONE}. Nothing finished is lost. ${CARRIES}`, { ...on, next: '' })).toBe(`${GONE}. Nothing finished is lost. ${CARRIES}`)
+    expect(A.stopSaidNow(last.why, { ...on, next: NOT_NEXT })).toBe(last.why)
+    // no other word is asked: the stop of the render alone reads the build and the pack
+    const tool = fs.readFileSync(rel('tools', 'handoff.mjs'), 'utf8')
+    expect(tool).toContain("if (cmd !== 'render') return ''")
+    expect(tool).toContain('return L.renderStopSays((await planNow(H, L.RENDER_STOPPED)).plan)')
+    expect(tool).toContain('const { engineHere, built, stamp, ended, job, plan } = await planNow(dir)')
+    expect(tool.split('L.statusPlan(').length - 1).toBe(1)
+    expect(L.RENDER_STOPPED).toEqual({ cmd: 'render', state: 'stopped', alive: false, stops: 1, final: false })
+    // the file: the one case is said once, at the end of the part on stops, the general sentence points to it, the
+    // rows of the table and the two RUNNING lines are as they were, and no command is added
+    const guide = fs.readFileSync(rel('RENDER-ON-YOUR-PC.md'), 'utf8')
+    const flat = guide.replace(/\s+/g, ' ')
+    expect(flat).toContain('the line that finds the work gone says so with this `FAIL:`, and the same line run again carries on, but for the one case at the end of this part.')
+    expect(flat).toContain('One stop names another line. A render was stopped, and by the time its stop is said the render line would be refused: the build or the opening pack is not the one of the short test any more (a pull came in between), or the pack on disk may not be used. That `FAIL:` then says `Its line is not the next one` or `Its line would be refused now`, and it ends with the status line in place of the render line. Run the status line and follow it, and do not run the render line. The stop is counted like every other. ## If you are started in the middle')
+    expect(flat.split('`Its line is not the next one`').length - 1).toBe(1)
+    expect(NOT_NEXT.startsWith('Its line is not the next one')).toBe(true)
+    expect(guide).toContain('| `render` | `node tools/handoff.mjs render`. It carries on from the last finished frames | once more after each stop | it is stopped twice with no more frames done in between')
+    expect(guide).toContain('| `"render" was stopped before it ended` (sleep, a restart, a closed window) | run the same line again. It carries on from the last finished frames. If it is stopped a second time with no more frames done in between, the sentence ends with `Do not run the line again`: stop and report |')
+    expect(guide.split('\n')[73]).toContain('| `RUNNING:` | 3 | the work goes on in the background and nothing is wrong | run the very same line again, as often as it takes. Start nothing else in between |')
+    expect(guide.split('\n')[131]).toBe('- `RUNNING:` is the answer of work that goes on. Run the same line again.')
+    expect(guideCommands(guide).size).toBe(27)
+  })
+})

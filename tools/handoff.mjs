@@ -512,7 +512,7 @@ async function deathReport(cmd, why, { died = true, lines = null, still = false 
 async function stopEnd(cmd, job, how, minutes = 0) {
   // two lines can follow the same work. The stop is counted once: the line that comes second says what is on record
   const onRecord = readOr(jobFile())
-  if (onRecord?.id === job.id && onRecord.state === 'stopped' && onRecord.why) end('FAIL', onRecord.why, [{ label: 'THE REPORT', path: file(`report-${cmd}.txt`) }])
+  if (onRecord?.id === job.id && onRecord.state === 'stopped' && onRecord.why) await saidStop(cmd, onRecord)
   const stop = await stopRecord(cmd, job, how, { minutes })
   end('FAIL', stop.why, stop.where)
 }
@@ -527,7 +527,7 @@ async function stopRecord(cmd, job, how, { minutes = 0, seconds = 0, last = '', 
   const beat = readOr(beatFile())
   const done = beat?.id === job.id && typeof beat.framesDone === 'number' ? beat.framesDone : null
   const stops = (job.stops ?? 0) + 1
-  const v = A.stopVerdict({ cmd, stops, how, minutes, seconds, last, line: SAME_LINE(cmd), made: (done ?? 0) > (job.doneBefore ?? 0) })
+  const v = A.stopVerdict({ cmd, stops, how, minutes, seconds, last, line: SAME_LINE(cmd), made: (done ?? 0) > (job.doneBefore ?? 0), next: await renderStopNext(cmd) })
   const record = { ...job, state: 'stopped', stops, doneBefore: done ?? job.doneBefore ?? null, final: !v.again, why: v.why, ended: new Date().toISOString() }
   if (!reportFirst) writeJson(jobFile(), record)
   const where = await deathReport(cmd, v.why, how === 'still' ? { still: true, lines: [...tailOf(`job-${cmd}.out`, 28), `the last lines of the tool that was started (${tail.length}):`, ...tail.map((l) => `| ${l}`)] } : {})
@@ -535,14 +535,48 @@ async function stopRecord(cmd, job, how, { minutes = 0, seconds = 0, last = '', 
   return { why: v.why, where }
 }
 
-/** Ends the line with a stop that is on record, and marks it as said: the next line carries on. */
-function saidStop(cmd, job) {
-  if (job.said === false) {
-    const { said, ...rest } = job
-    const now = readOr(jobFile())
-    if (now?.id === job.id && now.state === 'stopped') writeJson(jobFile(), rest)
+/**
+ * Order 405: what the stop of a render says in place of the render line, or '' where that line carries on. The
+ * build and the opening pack are asked as the status asks them: it is the status's own plan of the same records,
+ * asked as for a render that was stopped (planNow, L.renderStopSays). Nothing is written. Where the records cannot
+ * be read, the words of the stop stay as they were.
+ */
+async function renderStopNext(cmd) {
+  if (cmd !== 'render') return ''
+  try {
+    return L.renderStopSays((await planNow(H, L.RENDER_STOPPED)).plan)
+  } catch {
+    return ''
   }
-  end('FAIL', job.why ?? `"${cmd}" was stopped before it ended. Nothing finished is lost. Run the same line again and it carries on: ${SAME_LINE(cmd)}`, [{ label: 'THE REPORT', path: file(`report-${cmd}.txt`) }])
+}
+
+/**
+ * Ends the line with a stop that is on record, and marks it as said: the next line carries on. Order 405: the stop
+ * is said as it is true now. Where its line would be refused by now (a render, and the build or the opening pack
+ * is not the one of the short test any more), the sentence names the status line, and the record, the report and
+ * the row of the word are given the same words, so that no file of the tool says another thing than its last line.
+ */
+async function saidStop(cmd, job) {
+  const was = job.why ?? `"${cmd}" was stopped before it ended. Nothing finished is lost. Run the same line again and it carries on: ${SAME_LINE(cmd)}`
+  const why = A.stopSaidNow(was, { line: SAME_LINE(cmd), next: await renderStopNext(cmd) })
+  const now = readOr(jobFile())
+  if ((job.said === false || why !== was) && now?.id === job.id && now.state === 'stopped') {
+    const { said, ...rest } = now
+    writeJson(jobFile(), { ...rest, why })
+  }
+  if (why !== was) {
+    try {
+      const report = file(`report-${cmd}.txt`)
+      const text = fs.readFileSync(report, 'utf8')
+      if (text.includes(L.verdictLine('FAIL', was))) fs.writeFileSync(report, text.replace(L.verdictLine('FAIL', was), () => L.verdictLine('FAIL', why)))
+    } catch {}
+    try {
+      const all = readOr(file('ended.json'), {})
+      const flat = (t) => String(t).replace(/\s+/g, ' ').trim()
+      if (all[cmd]?.why === flat(was)) writeJson(file('ended.json'), { ...all, [cmd]: { ...all[cmd], why: flat(why) } })
+    } catch {}
+  }
+  end('FAIL', why, [{ label: 'THE REPORT', path: file(`report-${cmd}.txt`) }])
 }
 
 async function foreground(cmd, T) {
@@ -554,7 +588,7 @@ async function foreground(cmd, T) {
   // stop, once, and starts nothing. The same line run again carries on.
   if (job?.cmd === cmd && job.state === 'stopped' && job.said === false) {
     printNew(cmd, seen?.id === job.id ? (seen.offset ?? 0) : 0)
-    saidStop(cmd, job)
+    await saidStop(cmd, job)
   }
   const beat = readOr(beatFile())
   const last = job ? Date.parse(beat?.id === job.id ? beat.time : job.started) : 0
@@ -618,7 +652,7 @@ async function foreground(cmd, T) {
     // says the same and counts nothing
     if (job.state === 'stopped' && job.cmd === cmd) {
       from = printNew(cmd, from)
-      saidStop(cmd, job)
+      await saidStop(cmd, job)
     }
     if (job.state === 'running' && job.pid && !X.alive(job.pid)) {
       const dead = job.id
@@ -653,8 +687,25 @@ async function foreground(cmd, T) {
 /** What the status line says, read from the records in `dir`: the plan, its lines and its report, which is written there. Nothing else is written and nothing is started. */
 export async function statusNow(dir = H) {
   const file = (name) => path.join(dir, name)
-  const jobFile = () => file('job.json')
   fs.mkdirSync(dir, { recursive: true })
+  const { engineHere, built, stamp, ended, job, plan } = await planNow(dir)
+  const lines = L.statusLines({ clone: rel(), engineHere, engineBuilt: built?.engineHash ?? '', engineStamp: stamp?.engineHash ?? '', released: stamp?.releasedForFinalRender === true, ended, job, plan })
+  const sentence = `this is the clone of the film, at ${rel()}. ${plan.stage}: ${plan.why}. Next line: ${plan.next || 'none'}`
+  const text = [`${L.TITLE}: the render handoff, "status"`, `written    ${new Date().toISOString()}`, '-'.repeat(100), ...lines, '-'.repeat(100), L.verdictLine('PASS', sentence), ''].join('\n')
+  fs.writeFileSync(file('report-status.txt'), text)
+  return { plan, lines, sentence, text, report: file('report-status.txt') }
+}
+
+/**
+ * The plan of the status and what it is asked with, read from the records in `dir` and from this clone: the build,
+ * the stamp, the opening pack on disk, how each word last ended, the work in the background and Brandon's yes.
+ * Nothing is written and nothing is started. The status reads it, and so does the stop of a render (order 405),
+ * which gives `as` to ask the plan as for a render that was stopped, so that the two say the same of the same
+ * records.
+ */
+async function planNow(dir = H, as = null) {
+  const file = (name) => path.join(dir, name)
+  const jobFile = () => file('job.json')
   const { engineHash } = await import('./lib/hashes.mjs')
   const engineHere = engineHash()
   const built = readOr(rel('dist', 'build.json'))
@@ -681,12 +732,8 @@ export async function statusNow(dir = H) {
   try {
     yes = test?.pass === true && approval?.what === 'render' && approval.test?.time === test.time && fs.existsSync(reportOfTest) && approval.test?.report?.sha256 === L.sha256File(reportOfTest)
   } catch {}
-  const plan = L.statusPlan({ packages: fs.existsSync(rel('node_modules', 'playwright-core')), engineHere, engineBuilt: built?.engineHash ?? '', ended, job, renderBegun, pack: stamp?.opening?.files ?? null, yes, packWhy })
-  const lines = L.statusLines({ clone: rel(), engineHere, engineBuilt: built?.engineHash ?? '', engineStamp: stamp?.engineHash ?? '', released: stamp?.releasedForFinalRender === true, ended, job, plan })
-  const sentence = `this is the clone of the film, at ${rel()}. ${plan.stage}: ${plan.why}. Next line: ${plan.next || 'none'}`
-  const text = [`${L.TITLE}: the render handoff, "status"`, `written    ${new Date().toISOString()}`, '-'.repeat(100), ...lines, '-'.repeat(100), L.verdictLine('PASS', sentence), ''].join('\n')
-  fs.writeFileSync(file('report-status.txt'), text)
-  return { plan, lines, sentence, text, report: file('report-status.txt') }
+  const plan = L.statusPlan({ packages: fs.existsSync(rel('node_modules', 'playwright-core')), engineHere, engineBuilt: built?.engineHash ?? '', ended, job: as ?? job, renderBegun, pack: stamp?.opening?.files ?? null, yes, packWhy })
+  return { engineHere, built, stamp, ended, job, plan }
 }
 
 async function status() {

@@ -1210,6 +1210,17 @@ export function lastSaid(ended = {}, refused = {}, { packWhy = '' } = {}) {
 export const PACK_STOP = 'The files of render/opening-pack and render/STAMP.json come with the commit and are not made on this machine: stop here and send these words to the one who released the film'
 
 /**
+ * Order 405: the words the status and the stop of a render share where the render line is not the one that carries
+ * on (no capital, no dot). The first: the build or the opening pack is not the one of the short test any more. The
+ * second: the pack on disk may not be used.
+ */
+const RENDER_STOPPED_AND = '"render" was stopped before it ended, and '
+export const RENDER_NOT_NEXT = 'its line is not the next one: it would be refused, because the build or the opening pack is not the one of the short test any more'
+export const RENDER_REFUSED_NOW = 'its line would be refused now and would draw nothing'
+/** Order 405: the last words of a stop of the render that does not name the render line (no dot: the line is its end). */
+export const STATUS_SAYS = `Run the status line, which says where the work stands and which line comes next, if any: ${LINE('status')}`
+
+/**
  * Where the work stands in this clone, read from the records alone, and the one line that carries on.
  * `ended` holds how each word last ended here ({ state, why, time, engineHash }), `job` the work in the background
  * ({ cmd, state, alive }), `renderBegun` whether a full render was ever started for this engine. Nothing is started
@@ -1284,8 +1295,8 @@ export function statusPlan({ packages, engineHere, engineBuilt, ended = {}, job 
   if (stopped === 'render' && !ok('render')) {
     const changed = !packages || engineBuilt !== engineHere || (!!last('test') && (last('test').engineHash !== engineHere || !thisPack('test')))
     const first = changed ? before() : null
-    if (first) return { ...first, why: `"render" was stopped before it ended, and its line is not the next one: it would be refused, because the build or the opening pack is not the one of the short test any more. ${first.why[0].toUpperCase()}${first.why.slice(1)}` }
-    if (packWhy) return none('render', `"render" was stopped before it ended, and its line would be refused now and would draw nothing: ${packWhy}. ${PACK_STOP}`)
+    if (first) return { ...first, why: `${RENDER_STOPPED_AND}${RENDER_NOT_NEXT}. ${first.why[0].toUpperCase()}${first.why.slice(1)}` }
+    if (packWhy) return none('render', `${RENDER_STOPPED_AND}${RENDER_REFUSED_NOW}: ${packWhy}. ${PACK_STOP}`)
   }
   if (stopped && STAGES.concat('upload').includes(stopped) && !ok(stopped)) {
     return run(stopped, stopped, `"${stopped}" was stopped before it ended (sleep, a restart, a closed window). Run its line once more: it carries on and nothing finished is lost. If it stops a second time at the same place, stop and report`)
@@ -1318,6 +1329,32 @@ export function statusPlan({ packages, engineHere, engineBuilt, ended = {}, job 
   }
   if (ok('clean') && Date.parse(last('clean').time) >= Date.parse(last('deliver').time)) return none('all is done', 'the four files are on the Desktop and the work files are deleted. What is left is the report of 2.7')
   return run('clean', 'clean', 'the four files are delivered to the Desktop. The upload of 2.5 comes before this line, and only if Brandon said yes to it')
+}
+
+/** Order 405: the work the status plan is asked with by the stop of a render: a render that was stopped once. */
+export const RENDER_STOPPED = Object.freeze({ cmd: 'render', state: 'stopped', alive: false, stops: 1, final: false })
+
+/**
+ * Order 405: what the stop of a render says in place of "Run the same line again and it carries on" where that is
+ * not true, or '' where the render line is the one that carries on. `plan` is the status's own answer (statusPlan),
+ * asked as for a render that was stopped (RENDER_STOPPED), so the stop and the status say the same of the same
+ * records: where the build or the opening pack is not the one of the short test any more, or the pack on disk may
+ * not be used, the render line would be refused, and the stop names the status line in its place.
+ * @param {{ why: string }} plan what statusPlan gives for the records, with RENDER_STOPPED as its `job`
+ */
+export function renderStopSays(plan) {
+  const words = [RENDER_NOT_NEXT, RENDER_REFUSED_NOW].find((w) => plan.why.startsWith(`${RENDER_STOPPED_AND}${w}`))
+  if (!words) return ''
+  const why = words === RENDER_REFUSED_NOW ? `${words}, because the opening pack on disk may not be used` : words
+  return `${why[0].toUpperCase()}${why.slice(1)}. ${STATUS_SAYS}`
+}
+
+/**
+ * Order 405: the same answer from what the status plan is asked with.
+ * @param {Parameters<typeof statusPlan>[0]} o what the status plan is asked with. Its `job` is not read
+ */
+export function renderStopNext(o) {
+  return renderStopSays(statusPlan({ ...o, job: RENDER_STOPPED }))
 }
 
 /**

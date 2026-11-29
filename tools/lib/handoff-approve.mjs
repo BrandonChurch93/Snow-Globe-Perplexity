@@ -343,16 +343,32 @@ export function chunkProblem({ what, record, bytesSha, identity, calibration, dr
 // ---------------------------------------------------------------------------------------------------------------------
 // A word whose work was stopped: what the line says, and when its line is not run again.
 
+const carriesOn = (line) => `Run the same line again and it carries on: ${line}`
+
+/**
+ * Order 405: the sentence of a stop that is on record, as it is said now. A stop is recorded with the words that
+ * were true when it was made. Where it is said later and its line would be refused by then (`next` is what
+ * L.renderStopNext gives), the words that name the line as the one that carries on give way to `next`. Every other
+ * sentence, and every sentence where `next` is empty, is given back as it is, byte for byte.
+ * @param {string} why the sentence on record
+ * @param {{ line: string, next?: string }} now
+ */
+export function stopSaidNow(why, { line, next = '' }) {
+  const tail = carriesOn(line)
+  return next && String(why).endsWith(tail) ? `${String(why).slice(0, -tail.length)}${next}` : why
+}
+
 /**
  * What the line says of a word whose work was found gone, or was ended here because it gave no sign of life. Every
  * such stop is a FAIL with a report of its own, and the next line carries on. The tool counts the stops in a row
  * itself: a word that may be run once more is not run a third time, a render is not run again after two stops with
  * no more frames done in between, and an upload not after its third stop in a row.
- * @param {{ cmd: string, stops: number, how: 'gone' | 'silent' | 'still', minutes?: number, line: string, made?: boolean, seconds?: number, last?: string }} p
- *   `stops` counts this stop too; `made` says that more frames were done than at the stop before (a render only)
+ * @param {{ cmd: string, stops: number, how: 'gone' | 'silent' | 'still', minutes?: number, line: string, made?: boolean, seconds?: number, last?: string, next?: string }} p
+ *   `stops` counts this stop too; `made` says that more frames were done than at the stop before (a render only);
+ *   `next` (order 405) is said in place of the line that carries on, where that line would be refused now
  * @returns {{ again: boolean, why: string }}
  */
-export function stopVerdict({ cmd, stops, how, minutes = 0, line, made = true, seconds = 0, last: said = '' }) {
+export function stopVerdict({ cmd, stops, how, minutes = 0, line, made = true, seconds = 0, last: said = '', next = '' }) {
   // order 396: work that stood still and was ended by the tool itself. `seconds` is how long nothing moved, `last`
   // the last line the started tool wrote
   const span = seconds >= 120 ? `${Math.round(seconds / 60)} min` : `${Math.round(seconds)} s`
@@ -365,7 +381,8 @@ export function stopVerdict({ cmd, stops, how, minutes = 0, line, made = true, s
   // so that the row is walked on the command line by a stand-in
   const byFrames = cmd === 'render' || cmd === 'still-test'
   const last = byFrames ? stops >= 2 && !made : upload ? stops >= 3 : stops >= 2
-  if (!last) return { again: true, why: `${head}. Nothing finished is lost. Run the same line again and it carries on: ${line}` }
+  // order 405: `next` is what the stop says in place of the line that carries on, where that line would be refused
+  if (!last) return { again: true, why: `${head}. Nothing finished is lost. ${next || carriesOn(line)}` }
   const count = byFrames ? `This is stop ${stops} in a row, and no more frames were done since the stop before` : `This is stop ${stops} in a row`
   return { again: false, why: `${head}. ${count}. Nothing finished is lost. Do not run the line again: stop and give Brandon the report` }
 }

@@ -99,9 +99,9 @@ restarted, a window was closed, a process was ended), or when your own command w
 came. For each word this table is the whole rule. The tables of the steps name the same acts.
 
 The tool counts the stops of a word itself, and it never starts stopped work again in silence: the line that
-finds the work gone says so with this `FAIL:`, and the same line run again carries on. When a word was stopped
-as often as its row allows, the `FAIL:` ends with `Do not run the line again: stop and give Brandon the report`.
-That sentence rules. `status` then names no next line.
+finds the work gone says so with this `FAIL:`, and the same line run again carries on, but for the one case at
+the end of this part. When a word was stopped as often as its row allows, the `FAIL:` ends with
+`Do not run the line again: stop and give Brandon the report`. That sentence rules. `status` then names no next line.
 
 When a line finds stopped work, it first ends what that work left behind, and says so in a line that begins
 `MEASURED: ended` and ends `left by the handoff`. When the tool clears stopped work, it only ends a tool it
@@ -140,6 +140,12 @@ machine whose short test measured slow frames), the work ends that tool and the 
 last line says `FAIL: "<word>" was stopped before it ended: it stood still`, with how long nothing moved and the
 last line that tool wrote. It is a stop like every other: it is counted, nothing finished is lost, and the table
 above is the whole rule for it.
+
+One stop names another line. A render was stopped, and by the time its stop is said the render line would be
+refused: the build or the opening pack is not the one of the short test any more (a pull came in between), or
+the pack on disk may not be used. That `FAIL:` then says `Its line is not the next one` or
+`Its line would be refused now`, and it ends with the status line in place of the render line. Run the status
+line and follow it, and do not run the render line. The stop is counted like every other.
 
 ## If you are started in the middle
 
