@@ -92,6 +92,8 @@ export function mountInterface(root: HTMLElement, bridge: AppBridge): InterfaceH
   let fade: Animation | null = null
 
   const still = (): boolean => state.reducedMotion || reduce.matches
+  // The page lost its picture and stands on a still (src/app/app.ts): the controls stay, and do nothing.
+  const lost = (): boolean => state.lost === true
 
   // The arrival is played once by the script when the controls come, and no style rule holds it: a rule would play it again
   // from nothing each time another rule that covered it let go.
@@ -108,7 +110,7 @@ export function mountInterface(root: HTMLElement, bridge: AppBridge): InterfaceH
 
   const pulse = (): void => {
     endPulse()
-    if (still()) return
+    if (still() || lost()) return
     void shake.offsetWidth
     shake.classList.add(s.pulse)
   }
@@ -121,11 +123,11 @@ export function mountInterface(root: HTMLElement, bridge: AppBridge): InterfaceH
 
   const armHint = (): void => {
     window.clearTimeout(hintTimer)
-    if (hintDone || !shown || document.visibilityState !== 'visible') return
+    if (hintDone || !shown || lost() || document.visibilityState !== 'visible') return
     hintTimer = window.setTimeout(() => {
       if (hintDone || !shown) return
       hintDone = true
-      if (!state.busy && !latched) pulse()
+      if (!state.busy && !latched && !lost()) pulse()
     }, config.live.hintAfterSeconds * 1000)
   }
 
@@ -228,8 +230,10 @@ export function mountInterface(root: HTMLElement, bridge: AppBridge): InterfaceH
         endPulse()
       }
     }
-    const held = state.busy || latched
-    if (held) shake.dataset.rock = ''
+    const gone = lost()
+    const held = state.busy || latched || gone
+    if (gone) delete shake.dataset.rock
+    else if (held) shake.dataset.rock = ''
     else if (calm || !show) delete shake.dataset.rock
     shake.setAttribute('aria-disabled', String(held))
     markOf.forEach((b, i) => {
@@ -240,6 +244,8 @@ export function mountInterface(root: HTMLElement, bridge: AppBridge): InterfaceH
     })
     sound.hidden = !state.soundAvailable
     sound.setAttribute('aria-pressed', String(state.soundOn))
+    if (gone) sound.setAttribute('aria-disabled', 'true')
+    else sound.removeAttribute('aria-disabled')
     menu.update(state)
     if (came) {
       arrive(marks, shake)
@@ -259,7 +265,7 @@ export function mountInterface(root: HTMLElement, bridge: AppBridge): InterfaceH
     paint()
   }
 
-  const free = (): boolean => shown && !state.busy && !latched
+  const free = (): boolean => shown && !state.busy && !latched && !lost()
 
   const pressShake = (): void => {
     if (!free()) return
@@ -282,12 +288,29 @@ export function mountInterface(root: HTMLElement, bridge: AppBridge): InterfaceH
   }
 
   const toggleSound = (): void => {
-    if (shown && state.soundAvailable) bridge.setSound(!state.soundOn)
+    if (shown && state.soundAvailable && !lost()) bridge.setSound(!state.soundOn)
+  }
+
+  // The picture is gone. Nothing of the interface moves from here on: no hint, no held press, no menu, no rocking glyph, and
+  // no copy of a canvas that has no picture any more, kept or fading.
+  const stand = (): void => {
+    cancelHint()
+    latched = false
+    window.clearTimeout(latchTimer)
+    for (const [el, p] of pressed) {
+      window.clearTimeout(p.timer)
+      delete el.dataset.press
+    }
+    pressed.clear()
+    menu.close()
+    unwatch()
+    unveil()
   }
 
   const onState = (next: AppState): void => {
     const prev = state
     state = next
+    if (next.lost && !prev.lost) stand()
     if (shown && ((next.busy && !prev.busy) || next.season !== prev.season)) {
       cancelHint()
       if (moved) wake()
@@ -301,11 +324,19 @@ export function mountInterface(root: HTMLElement, bridge: AppBridge): InterfaceH
       said = next.season
       if (shown) live.textContent = copy.seasons.name(next.season)
     }
-    const calm = next.reducedMotion && next.busy && next.playing === 'live'
+    const calm = !next.lost && next.reducedMotion && next.busy && next.playing === 'live'
     if (calm && next.season !== prev.season) dissolve()
     else if (calm && !fade) watch()
     else if (!calm) unwatch()
-    paint()
+    // A lost context cuts the picture to its still in one frame, and the season marks with it: the lit one is the still's
+    // season in that frame. The rule that stops their glide is on for this one paint, until the browser has taken the new
+    // styles, and off again: the usual change of season keeps its glide.
+    if (next.lost && !prev.lost) {
+      ui.dataset.snap = ''
+      paint()
+      void bar.offsetWidth
+      delete ui.dataset.snap
+    } else paint()
   }
 
   const onInput = (): void => {
@@ -321,7 +352,7 @@ export function mountInterface(root: HTMLElement, bridge: AppBridge): InterfaceH
   }
 
   const onKey = (e: KeyboardEvent): void => {
-    if (!visible) return
+    if (!visible || lost()) return
     if (!e.repeat) onInput()
     if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return
     const t = e.target
@@ -454,7 +485,11 @@ export function mountInterface(root: HTMLElement, bridge: AppBridge): InterfaceH
       }
       paint()
     },
-    dispose(): void {
+    /**
+     * Takes the controls from the page. With `keep` the status node stays where it is, alone and empty, and is handed
+     * back: a page that stands says its words in it (src/ui/cannot.ts).
+     */
+    dispose(keep = false): HTMLElement | null {
       unsubscribe()
       for (const t of [latchTimer, hintTimer, idleTimer, fontTimer, ...[...pressed.values()].map((p) => p.timer)]) window.clearTimeout(t)
       window.removeEventListener('pointerup', onRelease, { capture: true })
@@ -470,7 +505,13 @@ export function mountInterface(root: HTMLElement, bridge: AppBridge): InterfaceH
       unwatch()
       unveil()
       delete root.dataset.interface
-      ui.remove()
+      if (!keep) {
+        ui.remove()
+        return null
+      }
+      for (const part of [...ui.childNodes]) if (part !== live) part.remove()
+      live.textContent = ''
+      return live
     },
   }
 }

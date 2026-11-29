@@ -7,6 +7,7 @@ import { parseArgs, rel, readJson, writeJson } from './lib/paths.mjs'
 import { engineHash } from './lib/hashes.mjs'
 import { Session, cfg } from './lib/page.mjs'
 import { watchPage } from './lib/browser.mjs'
+import { keepShaderCheck } from './lib/shaders.mjs'
 
 /**
  * The stills the page paints before the app has drawn anything, and the table that says where they go.
@@ -490,6 +491,9 @@ async function draw(session, season, shapes, each) {
     page.setDefaultTimeout(0)
     const errors = watchPage(page)
     page.on('requestfailed', (request) => closing || errors.push(`request failed: ${request.url().replace(session.server.url, '')}`))
+    // The stills are drawn from the visitor's route, and a visitor's page does not ask the shader compiler what it said
+    // (src/core/gl.ts). This page is read: a shader that does not compile must end the run, not be drawn around.
+    await keepShaderCheck(page)
     const held = afterFirst(season)
     await page.route((url) => held.has(url.pathname), () => undefined)
     // The page stops at the frame the app calls its first picture, and from there draws a frame only when it is asked for one.

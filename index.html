@@ -41,7 +41,8 @@
         position: absolute;
         left: 0;
         top: 0;
-        opacity: 0;
+        /* Not 0: item 295. */
+        opacity: 0.004;
       }
       #view[data-live] {
         opacity: 1;
@@ -74,7 +75,9 @@
         var mode = asked.get('mode')
         // A capture address is the live page, and has its still, unless a tool serves it from this machine in a format the app has (src/core/params.ts).
         if (mode === 'capture' && (['localhost', '127.0.0.1', '[::1]'].indexOf(location.hostname) < 0 || (asked.has('format') && ['uhd', 'hd', 'preview', 'phone', 'tablet'].indexOf(asked.get('format')) < 0))) mode = 'live'
-        if (!T || !box || ['autopilot', 'loop', 'capture'].indexOf(mode) >= 0) return
+        if (!T || !box || mode === 'capture') return
+        // The films and the loop are not the page at rest: no first still is laid under them while they draw.
+        var usual = ['autopilot', 'loop'].indexOf(mode) < 0
         var season = T.seasons.indexOf(asked.get('season')) < 0 ? T.season : asked.get('season')
         var SCALE = 1e5
         var layers = []
@@ -181,6 +184,8 @@
           pic.appendChild(source)
           pic.appendChild(img)
           into.appendChild(pic)
+          // One whose file cannot be had leaves the page: a browser draws its own mark where an img has none.
+          img.addEventListener('error', pic.remove.bind(pic))
           img.src = file + '.webp?v=' + s[5]
           if (softly) {
             var show = function () {
@@ -342,10 +347,10 @@
           var G = [rim, rim, ((s[7] - s[3]) * b.h) / SCALE, rim]
           var wide = SOFT * Math.max(b.w, b.h)
           var ks = copies(D, S, G, wide)
-          while (layer.under.length > ks.length) layer.el.removeChild(layer.under.pop().parentNode)
+          while (layer.under.length > ks.length) layer.under.pop().parentNode.remove()
           while (layer.under.length < ks.length) {
             var copy = picture(s, layer.el, layer.softly)
-            layer.el.insertBefore(copy.parentNode, (layer.under[layer.under.length - 1] || layer.over).parentNode)
+            layer.el.insertBefore(copy.parentNode, layer.el.querySelector('picture'))
             layer.under.push(copy)
           }
           for (var j = 0; j <= ks.length; j++) {
@@ -393,7 +398,7 @@
           place(null, true)
         }
 
-        window.firstStill = {
+        var first = {
           place: place,
           end: function () {
             window.removeEventListener('resize', resized)
@@ -402,6 +407,21 @@
             delete window.firstStill
           },
         }
+        // A page whose picture is gone (src/app/lost.ts) asks for the still of a season, laid as the first was.
+        window.stillOf = function (name) {
+          first.end()
+          if (T.seasons.indexOf(name) >= 0) season = name
+          exact = null
+          window.firstStill = first
+          window.addEventListener('resize', resized)
+          place(null, true)
+          // It stands sharp the moment it can be painted. A fade keeps the time of the page's frames and the soft picture goes
+          // by the wall: where frames are few it would go from under a still that had hardly come.
+          var top = layers[layers.length - 1]
+          if (top) top.over.style.transition = 'none'
+        }
+        if (!usual) return
+        window.firstStill = first
         window.addEventListener('resize', resized)
         place(null, true)
       })()

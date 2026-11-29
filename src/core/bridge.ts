@@ -11,6 +11,8 @@ export interface AppState {
   diagnostic: string
   state: string
   playing: 'live' | 'film-b' | 'film-a' | 'loop'
+  /** The browser took the picture away and the page stands on a still (src/app/lost.ts): the controls stay, and do nothing. */
+  lost?: boolean
 }
 
 export interface AppBridge {
@@ -29,7 +31,8 @@ export interface AppBridge {
 
 export interface InterfaceHandle {
   setVisible(visible: boolean): void
-  dispose(): void
+  /** Takes the interface from the page. With `keep` its status node stays, alone and empty, and is handed back. */
+  dispose(keep?: boolean): HTMLElement | null
 }
 
 export interface ProbeLevelResult {

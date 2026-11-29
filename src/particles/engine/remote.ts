@@ -286,6 +286,14 @@ export class LiveRunner {
     }
   }
 
+  /**
+   * The page stands on a still (src/app/app.ts) and no frame asks again: the worker is let go at once, with the job it
+   * was given and the answer it would have sent. The engine of the page keeps what it has.
+   */
+  stop(): void {
+    this.drop()
+  }
+
   private drop(): void {
     const w = this.worker
     this.worker = null
