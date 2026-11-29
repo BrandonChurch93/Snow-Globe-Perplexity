@@ -245,8 +245,9 @@ async function readPage(ctx, mode) {
     const shaders = await S.collectShaders(page)
     let shaderFile = ''
     if (shaders) {
-      shaderFile = path.join(ctx.H, 'shader-messages-doctor.txt')
-      fs.writeFileSync(shaderFile, S.shaderList(shaders, [`${L.TITLE}: what the shader compiler wrote, program by program`, `written   ${new Date().toISOString()}`, `drawn by  ${gl?.renderer ?? 'nothing'}`, `browser   ${session.browserVersion}`, `page      the build's own page, film B frame 0 at ${mode.format.width} x ${mode.format.height}, one sample`, ''], { srcDir: rel('src') }))
+      shaderFile = path.join(ctx.H, L.SHADER_MESSAGES.doctor)
+      // order 422, point 2: a file of messages is put at its place whole, as a new file, never through a link
+      Place.putFile(shaderFile, S.shaderList(shaders, [`${L.TITLE}: what the shader compiler wrote, program by program`, `written   ${new Date().toISOString()}`, `drawn by  ${gl?.renderer ?? 'nothing'}`, `browser   ${session.browserVersion}`, `page      the build's own page, film B frame 0 at ${mode.format.width} x ${mode.format.height}, one sample`, ''], { srcDir: rel('src') }))
       fs.rmSync(path.join(ctx.H, 'shaders-doctor'), { recursive: true, force: true })
       S.writeShaders(shaders, path.join(ctx.H, 'shaders-doctor'))
     }
@@ -528,6 +529,8 @@ export async function doctor(ctx, { draw = true, page = true } = {}) {
   try {
     seen = await readPage(ctx, mode)
   } catch (e) {
+    // order 422, point 2: a place of the tool that is in the way is said as what it is, and not as a browser that did not open
+    if (Place.isInTheWay(e)) throw e
     fail('the browser', 'could not open the page of the build', 'Chrome, in a window, on the page of the build', `Chrome could not open the page of the build: ${String(e.message).split('\n')[0]}`)
     return done('')
   }
@@ -1070,8 +1073,9 @@ async function shortTestOnce(ctx) {
     row('shaders across the film', `the page could not be walked: ${String(e.message).split('\n')[0]}`, `${Object.values(S.WALK).flat().length} frames drawn small, every program compiled`, false)
   }
   if (walk) {
-    const file = path.join(ctx.H, 'shader-messages-test.txt')
-    fs.writeFileSync(file, S.shaderList(walk.seen, S.walkHead(walk, [`${L.TITLE}: what the shader compiler wrote, program by program, across the film`, `written   ${new Date().toISOString()}`, `engine    ${hash}`]), { srcDir: rel('src') }))
+    const file = path.join(ctx.H, L.SHADER_MESSAGES.test)
+    // order 422, point 2: a file of messages is put at its place whole, as a new file, never through a link
+    Place.putFile(file, S.shaderList(walk.seen, S.walkHead(walk, [`${L.TITLE}: what the shader compiler wrote, program by program, across the film`, `written   ${new Date().toISOString()}`, `engine    ${hash}`]), { srcDir: rel('src') }))
     fs.rmSync(path.join(ctx.H, 'shaders-test'), { recursive: true, force: true })
     S.writeShaders(walk.seen, path.join(ctx.H, 'shaders-test'))
     const brief = S.briefLogs(walk.seen)

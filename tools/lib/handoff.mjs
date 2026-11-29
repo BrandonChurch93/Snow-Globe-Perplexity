@@ -239,6 +239,11 @@ export function whyNotAt(file, e) {
 export const placeSays = (place, why) => `nothing was started, and no file was written, emptied or removed: ${place} is a place of this tool, and ${why.words}. The tool does not follow what lies there, and does not write to it, empty it or remove it. Brandon moves or renames what lies at ${why.path}, then the same line is run again`
 /** Order 422, point 2: what a word says where a place of the tool was found in the way while it worked. */
 export const placeStopSays = (e) => `the work ended at a place of this tool that is in the way: ${e.place ?? e.path}: ${e.inTheWay ?? e.message}. The tool did not follow what lies there, and did not write to it, empty it or remove it. Brandon moves or renames what lies at ${e.path}, then the same line is run again`
+/**
+ * Order 422, point 2: the files of messages the tool writes under out/work/handoff: what the shader compiler said
+ * on the doctor's page, and across the film in the short test. Each is put at its place whole, as a new file.
+ */
+export const SHADER_MESSAGES = { doctor: 'shader-messages-doctor.txt', test: 'shader-messages-test.txt' }
 /** The name a second copy gets beside a file that is held open: "a.mp4" becomes "a (new).mp4". */
 export const besideName = (name) => name.replace(/(\.[^.]+)?$/, (ext) => ` (new)${ext}`)
 

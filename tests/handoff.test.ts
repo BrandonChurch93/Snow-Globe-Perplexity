@@ -7929,6 +7929,157 @@ describe('order 422, point 2, a record: no record of the handoff is written thro
   })
 })
 
+describe('order 422, point 2, a report or a file of messages: no report of the handoff and no file of its messages is written through a link or in its place', () => {
+  const LINUX = process.platform === 'linux'
+  const BUILT = fs.existsSync(rel('dist', 'build.json')) && readJson(rel('dist', 'build.json')).engineHash === E410 && fs.existsSync(rel('dist', 'index.html'))
+  const FAR = 'the bytes of a file that is not the tool\'s\n'
+  const far422 = (root: string) => write410(path.join(root, 'far', 'a file that is not the tool\'s.txt'), FAR)
+  /** A second name of a file that is not the tool's at a place, then a link there: what each line does, by the same measure. */
+  const bothWays = (ctx: { skip: () => void }, root: string, H: string, name: string, run: () => { code: number | null, last: string, out: string }, ended: (said: { code: number | null, last: string, out: string }) => void) => {
+    const far = far422(root)
+    const place = path.join(H, name)
+    link419(ctx, far, place, 'second name')
+    const before = lies419(far)
+    const said = run()
+    // MEASURED first: the file under its other name holds its bytes, by sha256, by size and by time
+    expect(lies419(far), said.out).toBe(before)
+    expect(fs.readFileSync(far, 'utf8')).toBe(FAR)
+    expect(fs.statSync(far).nlink, said.out).toBe(1)
+    ended(said)
+    // the report at the place is a new file of the tool, and no scratch name is left beside it
+    expect(lies419(place)).toMatch(/^a file /)
+    expect(fs.readdirSync(H).filter((n) => n.includes('.tmp'))).toEqual([])
+    // a link at the same place: the line ends before it writes anything, and names the path
+    fs.rmSync(place)
+    link419(ctx, far, place)
+    const facts = all419(H, fs.readdirSync(H))
+    const refused = run()
+    expect(lies419(far), refused.out).toBe(before)
+    expect(all419(H, fs.readdirSync(H))).toEqual(facts)
+    expect(refused.code, refused.out).toBe(1)
+    expect(refused.last).toBe(inTheWay422(place))
+    return { far, place, before }
+  }
+
+  it('422 f 2 a, command line, the status line, with a second name of a file that is not the tool\'s at report-status.txt: the status ends as it does, its report is a new file, and that file is the same by sha256, by size and by time; with a link there the line ends before it writes anything, FAIL and exit 1, and names the path', (ctx) => {
+    const { root, H } = scratch410({ ended: PASSED419 })
+    try {
+      bothWays(ctx, root, H, 'report-status.txt', () => line410(root, 'status'), (said) => {
+        expect(said.code, said.out).toBe(0)
+        expect(said.last).toMatch(/^PASS: this is the clone of the film, at /)
+        expect(lastLineOf(path.join(H, 'report-status.txt'))).toBe(said.last)
+      })
+    } finally {
+      sweep410(root)
+    }
+  }, 120000)
+
+  it('422 f 2 b, command line, the word test that is refused, with a second name of a file that is not the tool\'s at report-test-refused.txt: the refusal is said and recorded as it is, its report is a new file, and that file is the same by sha256, by size and by time; with a link there the line ends before it writes anything and names the path', (ctx) => {
+    const { root, H } = refusedTest419()
+    try {
+      bothWays(ctx, root, H, 'report-test-refused.txt', () => line410(root, 'test'), (said) => {
+        expect(said.code, said.out).toBe(1)
+        expect(said.last).toMatch(WRONG_PACK419)
+        expect(lastLineOf(path.join(H, 'report-test-refused.txt'))).toBe(said.last)
+        // the report of the test that passed is as it was
+        expect(fs.readFileSync(path.join(H, 'report-test.txt'), 'utf8')).toBe('the report of the short test that passed\n')
+      })
+    } finally {
+      sweep410(root)
+    }
+  }, 240000)
+
+  it.skipIf(process.platform === 'win32')('422 f 2 c, command line, a render whose process is gone, with a second name of a file that is not the tool\'s at report-render.txt: the stop is said, its report is a new file, and that file is the same by sha256, by size and by time; with a link there the next line ends before it writes anything and names the path', (ctx) => {
+    const { root, H } = scratch410({ ended: PASSED419 })
+    try {
+      let first = true
+      bothWays(ctx, root, H, 'report-render.txt', () => {
+        if (first) killed410(H)
+        first = false
+        return line410(root, 'render')
+      }, (said) => {
+        expect(said.code, said.out).toBe(1)
+        expect(said.last).toContain('FAIL: "render" was stopped before it ended: its process is gone')
+        expect(said.out).toContain(`THE REPORT   ${path.join(H, 'report-render.txt')}`)
+        expect(lastLineOf(path.join(H, 'report-render.txt'))).toBe(said.last)
+      })
+    } finally {
+      sweep410(root)
+    }
+  }, 120000)
+
+  it('422 f 2 d, command line, a stop on record that is said later with other words (another opening pack since), while the report of the stop has a second name that Brandon kept: the report at its place holds the new words as a new file, and the file under the second name holds the old words, the same by sha256, by size and by time', (ctx) => {
+    const { root, H } = scratch410({ ended: PASSED419 })
+    try {
+      const why = '"render" was stopped before it ended: it stood still: nothing moved for 45 min (no line of the tool it had started, no new frame, no file of the work that grew), so the tool ended it and the browsers it had recorded. The last line that tool wrote: "frame 118 of film-b". Nothing finished is lost. Run the same line again. It asks this machine again before it draws, and where the machine does not pass it refuses with its reason and draws nothing: node tools/handoff.mjs render'
+      const report = path.join(H, 'report-render.txt')
+      const old = ['THE WORK OF "render" STOOD STILL AND WAS ENDED BY THE TOOL ITSELF.', '-'.repeat(100), L.verdictLine('FAIL', why), ''].join('\n')
+      fs.writeFileSync(report, old)
+      fs.writeFileSync(path.join(H, 'render-state.json'), JSON.stringify({ sessions: [{ started: 'once' }] }))
+      fs.writeFileSync(path.join(H, 'ended.json'), JSON.stringify({ ...readJson(path.join(H, 'ended.json')), render: at410('FAIL', 9, { why, died: true, pack: HERE410 }) }))
+      fs.writeFileSync(path.join(H, 'job.json'), JSON.stringify({ id: 'render-422', cmd: 'render', state: 'stopped', pid: null, started: new Date().toISOString(), stops: 1, doneBefore: 118, final: false, why, said: false }))
+      // Brandon keeps the report under a second name
+      const kept = path.join(root, 'the report I kept.txt')
+      link419(ctx, report, kept, 'second name')
+      const before = lies419(kept)
+      // a pull that brings another opening pack and leaves the engine as it was
+      const manifest = path.join(root, 'render', 'opening-pack', 'manifest.json')
+      const text = JSON.stringify({ ...readJson(manifest), background: '#fbfbfa' })
+      fs.writeFileSync(manifest, text)
+      const stampFile = path.join(root, 'render', 'STAMP.json')
+      const st = readJson(stampFile)
+      st.opening.files['manifest.json'] = sha256(text)
+      fs.writeFileSync(stampFile, JSON.stringify(st, null, 2) + '\n')
+      const said = line410(root, 'render')
+      // MEASURED first: the file under the second name holds the old words
+      expect(lies419(kept), said.out).toBe(before)
+      expect(fs.readFileSync(kept, 'utf8')).toBe(old)
+      expect(said.code, said.out).toBe(1)
+      expect(said.last).not.toBe(`FAIL: ${why}`)
+      expect(said.last).toContain('Its line is not the next one: it would be refused, because the build or the opening pack is not the one of the short test any more')
+      // the report at its place says what the last line says, as a new file
+      expect(lastLineOf(report)).toBe(said.last)
+      expect(fs.statSync(report).nlink).toBe(1)
+      expect(fs.readdirSync(H).filter((n) => n.includes('.tmp'))).toEqual([])
+    } finally {
+      sweep410(root)
+    }
+  }, 120000)
+
+  it.skipIf(!LINUX || !BUILT)('422 f 2 e, command line, the doctor line, with a second name of a file that is not the tool\'s at shader-messages-doctor.txt: the doctor ends as it does, its file of messages is a new file, and that file is the same by sha256, by size and by time; with a link there the line ends before it writes anything and opens no Chrome; and the short test writes its file of messages by the same writer', (ctx) => {
+    const { root, H } = scratch410({ ended: PASSED419 })
+    try {
+      fs.rmSync(path.join(root, 'dist'), { recursive: true })
+      for (const n of ['dist', 'assets-full', 'public']) fs.symlinkSync(rel(n), path.join(root, n), 'junction')
+      // the clone of a test gets a stamp that was made for the engine here, as the release stamp makes it
+      const stampFile = path.join(root, 'render', 'STAMP.json')
+      fs.writeFileSync(stampFile, JSON.stringify({ ...readJson(stampFile), engineHash: engineHash() }, null, 2) + '\n')
+      const { seen, env } = seenChrome(root)
+      let runs = 0
+      bothWays(ctx, root, H, 'shader-messages-doctor.txt', () => {
+        if (runs++) fs.rmSync(seen, { force: true })
+        return line410(root, 'doctor', [], SMALL410, env)
+      }, (said) => {
+        expect(said.code, said.out).toBe(0)
+        expect(fs.readFileSync(seen, 'utf8')).toBe('opened\nclosed\n')
+        expect(fs.readFileSync(path.join(H, 'shader-messages-doctor.txt'), 'utf8')).toContain('what the shader compiler wrote, program by program')
+      })
+      // the line that ended before it wrote anything opened no Chrome
+      expect(fs.existsSync(seen)).toBe(false)
+    } finally {
+      sweep410(root)
+    }
+    // the short test's file of messages needs the whole short test to be reached by its line: it goes by the same writer
+    const work = fs.readFileSync(rel('tools', 'lib', 'handoff-work.mjs'), 'utf8')
+    expect(work).toContain('Place.putFile(shaderFile, S.shaderList(')
+    expect(work).toContain('Place.putFile(file, S.shaderList(')
+    expect(work).not.toMatch(/fs\.writeFileSync\((shaderFile|file), S\.shaderList\(/)
+    // and no report of the tool is written by its name in its place
+    const tool = fs.readFileSync(rel('tools', 'handoff.mjs'), 'utf8')
+    expect(tool).not.toMatch(/fs\.writeFileSync\((reportFile|report|file\('report-status\.txt'\))[,)]/)
+  }, 240000)
+})
+
 /**
  * Order 423 a: a file that node loads before the tool and that gives the folder of a look a name that is known
  * before the tool is started, so that a process that only names that folder can be there before the look is made.
@@ -8686,9 +8837,12 @@ describe('order 423, f: the file says that the doctor draws one frame of the fil
     const page = work.slice(work.indexOf('async function readPage(ctx, mode) {'), work.indexOf('export async function readRenderer('))
     expect(page).toContain("const track = { kind: 'film', name: 'film-b', format: formatById(mode.format.id), tier: 'samples-1', assets: 'full', fps: cfg.film.fps, step: 1 }")
     expect(page).toContain('const png = await run.frame(track, page, 0)')
-    expect(page).toContain("shaderFile = path.join(ctx.H, 'shader-messages-doctor.txt')")
+    // (order 422, point 2: the file of messages is put at its place by the tool's own writer, as a new file)
+    expect(L.SHADER_MESSAGES.doctor).toBe('shader-messages-doctor.txt')
+    expect(page).toContain('shaderFile = path.join(ctx.H, L.SHADER_MESSAGES.doctor)')
     expect(page).toContain("S.writeShaders(shaders, path.join(ctx.H, 'shaders-doctor'))")
-    expect(page.split('fs.writeFileSync(').length - 1).toBe(1)
+    expect(page.split('fs.writeFileSync(').length - 1).toBe(0)
+    expect(page.split('Place.putFile(').length - 1).toBe(1)
     expect(page).not.toMatch(/\.png'|\.mp4'|toFile\(/)
     expect(fs.readFileSync(rel('tools', 'lib', 'server.mjs'), 'utf8')).toContain("simcache = rel('out', 'work', 'simcache')")
     expect(guideCommands(guide).size).toBe(27)

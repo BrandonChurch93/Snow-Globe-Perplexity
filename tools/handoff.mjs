@@ -312,7 +312,8 @@ export async function carryOut(cmd, ctx) {
   const where = [{ label: 'THE REPORT', path: reportFile }, ...(result.where ?? []), ...(cmd === 'deliver' && result.folder ? [{ label: 'THE DELIVERED FILES', path: result.folder }] : []), ...(result.toSend ? [{ label: 'THE FOLDER TO SEND', path: result.toSend.folder }] : [])]
   result.where = where
   const text = reportText(cmd, ctx, result, state)
-  fs.writeFileSync(reportFile, text)
+  // order 422, point 2: a report is put at its place whole, as a new file, and never through a link or in its place
+  Place.putFile(reportFile, text)
   if (result.toSend) {
     try {
       if (ctx.work?.writeFailedTestReport) ctx.work.writeFailedTestReport(ctx, result.toSend.folder, text)
@@ -684,9 +685,15 @@ async function deathReport(cmd, why, { died = true, lines = null, still = false 
     L.verdictLine('FAIL', why),
     '',
   ].join('\n')
+  // order 422, point 2: the report is put at its place whole, as a new file, and never through a link or in its
+  // place. Where it could not be put there, the lines above the verdict say so with the path and with what lies
+  // there, and name no report
+  let notWritten = ''
   try {
-    fs.writeFileSync(report, text)
-  } catch {}
+    Place.putFile(report, text)
+  } catch (e) {
+    notWritten = L.whyNotAt(report, e)
+  }
   let engine = ''
   try {
     engine = (await import('./lib/hashes.mjs')).engineHash()
@@ -694,7 +701,7 @@ async function deathReport(cmd, why, { died = true, lines = null, still = false 
   try {
     writeJson(file('ended.json'), { ...readOr(file('ended.json'), {}), [cmd]: { state: 'FAIL', why: String(why).replace(/\s+/g, ' ').trim(), time: new Date().toISOString(), engineHash: engine, ...packOf(cmd), ...(died ? { died: true } : {}) } })
   } catch {}
-  return [{ label: 'THE REPORT', path: report }]
+  return notWritten ? [{ label: 'NO REPORT WAS WRITTEN', path: `${report}: ${notWritten}` }] : [{ label: 'THE REPORT', path: report }]
 }
 
 /**
@@ -763,9 +770,11 @@ async function saidStop(cmd, job) {
   }
   if (why !== was) {
     try {
+      // order 422, point 2: the report is read only where a plain file lies at its place, and the report with
+      // the new words is a new file there: a second name of the old report keeps the old words
       const report = file(`report-${cmd}.txt`)
-      const text = fs.readFileSync(report, 'utf8')
-      if (text.includes(L.verdictLine('FAIL', was))) fs.writeFileSync(report, text.replace(L.verdictLine('FAIL', was), () => L.verdictLine('FAIL', why)))
+      const text = Place.whatLies(report) === 'file' ? fs.readFileSync(report, 'utf8') : ''
+      if (text.includes(L.verdictLine('FAIL', was))) Place.putFile(report, text.replace(L.verdictLine('FAIL', was), () => L.verdictLine('FAIL', why)))
     } catch {}
     try {
       const all = readOr(file('ended.json'), {})
@@ -889,7 +898,8 @@ export async function statusNow(dir = H) {
   const lines = L.statusLines({ clone: rel(), engineHere, engineBuilt: built?.engineHash ?? '', engineStamp: stamp?.engineHash ?? '', released: stamp?.releasedForFinalRender === true, ended, job, plan })
   const sentence = `this is the clone of the film, at ${rel()}. ${plan.stage}: ${plan.why}. Next line: ${plan.next || 'none'}`
   const text = [`${L.TITLE}: the render handoff, "status"`, `written    ${new Date().toISOString()}`, '-'.repeat(100), ...lines, '-'.repeat(100), L.verdictLine('PASS', sentence), ''].join('\n')
-  fs.writeFileSync(file('report-status.txt'), text)
+  // order 422, point 2: the report is a new file at its place, never written through a link or in its place
+  Place.putFile(file('report-status.txt'), text)
   return { plan, lines, sentence, text, report: file('report-status.txt') }
 }
 
@@ -970,12 +980,15 @@ async function status() {
 
 /**
  * Order 422, point 2: the places of a line, each by its whole path: the records this word reads and writes under
- * out/work/handoff. They are looked at before the line writes anything (inTheWayOf).
+ * out/work/handoff, its reports, and the files of messages it writes there (what the shader compiler said, written
+ * by the doctor, which the test, the approve line and the render run too, and by the short test). They are looked
+ * at before the line writes anything (inTheWayOf).
  */
 function placesOf(cmd) {
-  if (cmd === 'status') return []
+  if (cmd === 'status') return [file('report-status.txt')]
+  const messages = { doctor: [L.SHADER_MESSAGES.doctor], test: [L.SHADER_MESSAGES.doctor, L.SHADER_MESSAGES.test], approve: [L.SHADER_MESSAGES.doctor], render: [L.SHADER_MESSAGES.doctor] }
   const more = { test: [A.APPROVAL_FILES.render, A.APPROVAL_FILES.asked], approve: [A.APPROVAL_FILES.render, A.APPROVAL_FILES.upload, A.APPROVAL_FILES.asked], render: ['render-state.json', 'browser-moved.json', A.APPROVAL_FILES.ledger, 'approved-chunks.json'], upload: ['upload-release.json'] }
-  return ['job.json', 'job-seen.json', 'heartbeat.json', 'ended.json', REFUSED, 'children.json', ...(KEPT[cmd] ? [KEPT[cmd]] : []), ...(more[cmd] ?? [])].map(file)
+  return ['job.json', 'job-seen.json', 'heartbeat.json', 'ended.json', REFUSED, 'children.json', ...(KEPT[cmd] ? [KEPT[cmd]] : []), ...(more[cmd] ?? []), `report-${cmd}.txt`, refusedReport(cmd), ...(messages[cmd] ?? [])].map(file)
 }
 
 /**
