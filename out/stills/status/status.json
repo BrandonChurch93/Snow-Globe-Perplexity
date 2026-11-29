@@ -1,48 +1,49 @@
 {
-  "number": 317,
-  "time": "2026-11-29 09:40 UTC",
+  "number": 318,
+  "time": "2026-11-29 10:09 UTC",
   "phase": "6",
   "unit": "",
   "lines": [
-    "Status 317 · 2026-11-29 09:40 UTC · Phase 6",
-    "Status 317, 2:40 AM MT Nov 29. Nothing new waits on you. Still open with you, unchanged: your word on Preview 14, the opening alone with sound, out since 1:46 PM on Nov 28.",
-    "Phases 0 to 5 are complete. Phase 6, the films, in four steps. One: the last chain of mends, chain 51, is with its checker since 2:09 AM and has not reported yet. When it is green the page is published once more with all of it, and the film's first judging round starts on that build. Two: the render handoff. Its builder's last round is read and ruled on, one sentence of the tool is being mended, and a fresh reader is reading the round now. Then it takes the main branch's head and one hosted proof, and you get one file to follow. Three: the 4K render runs on your PC when you start it. Four: you receive With Prompt, Without Prompt, Portfolio Looping Video and Portfolio Screenshot.",
-    "I read the handoff builder's report whole, 226 lines, and ruled on it (decision 405). Nothing of it is run here, so every number in it is the builder's own. What it built is a stop for a render that stands still. It works with one number, 45 minutes, and in the render itself with the larger of 45 minutes and 4 times the slowest frame the short test measured. A step counts as moving while its tool prints a line, or a file appears or grows under the output folder. It watches the simulation's cache, the calibration, the shutter's frame, the master on the opening pack, the stretch and the render. Its whole test set by its report: \"86 files passed, 1 skipped (87); 1615 tests passed, 10 skipped (1625); exit 0; 443 s\". It also says: \"Not measured: a real wait of 45 minutes.\"",
-    "The one finding it left open and asked me about is ruled a defect and is being mended. After a render was killed and the pack then changed, the render line, run in place of the short test, says the stop and ends with \"Run the same line again and it carries on: node tools/handoff.mjs render\". That is not true in that case: by the builder's reading of the code the line after it is refused for the pack. The file itself tells the agent \"do not run the render line in its place\", and the line wrote over nothing by the builder's measure. A tool that your agent follows alone must not say a thing that is not true, so it becomes one commit with a test (order 405, out at 2:35 AM, its report due by 3:50 AM). It costs no time, since the builder's last step waits for the main branch's head anyway.",
-    "What the stop leaves out stands as built and is written down as open item 316, not mended. Left out by name: the encode of a whole film, the collecting step, and what setup, check and upload start. The builder's reason for the encode: \"I can name no measure that holds for it while it is healthy.\" What that costs, in its words: \"A hang inside one of these is still not ended by the tool itself.\" The fresh reader is asked whether that is a must before the file is released to you.",
-    "The fresh reader, of another family than the last round's reader and in its own machine, started at 2:35 AM. It reads the round against the two orders with its own runs, the stop first, and the mend's commit when the builder names it. Its answer is due by 4:25 AM.",
-    "The two pictures are fall's reader's sheets from the last status's readings, not shown before. Fall's held shake by a real press of Space on a visitor's own clock: the pumpkin faces dark at the landing and after it before above, burning at all six moments with the change below (Still 499). The fog after a held landing in fall, five moments on the live page above and five frames of the loop below, alike before and with the change. The reader on it: \"I see a settling storm, not a second season swap.\" (Still 500).",
-    "Due next: chain 51's report, then the sound's test file run here, the push to the main branch, the eighteenth publish and its visit with real shakes on a helper machine. The line from the last status stands: if chain 51 is not green by about 3:30 AM, the page is published on chain 50 first. After the publish: Round 23, the film's first judging round, with machine checks, measures, the stress encode, a jury and four critics. I have read its orders and the judging rules again so that it can start the moment chain 51 is on the main branch. For the handoff: the mend's commit, the reader's answer, then the main branch's head and the one hosted proof.",
+    "Status 318 · 2026-11-29 10:09 UTC · Phase 6",
+    "Status 318, 3:09 AM MT Nov 29. Nothing new waits on you. Still open with you, unchanged: your word on Preview 14, the opening alone with sound, out since 1:46 PM on Nov 28.",
+    "Phases 0 to 5 are complete. Phase 6, the films, in four steps. One: the last chain of mends, chain 51, is green and on the main branch since 3:01 AM. The page is being published once more with all of it. The film's first judging round starts when that publish is live and one small bookkeeping commit, below, is proven. Two: the render handoff. The one sentence of its tool is mended and pushed, a fresh reader has the commit, and the builder's report on it is due by 3:50 AM. Then it takes the main branch's head and one hosted proof, and you get one file to follow. Three: the 4K render runs on your PC when you start it. Four: you receive With Prompt, Without Prompt, Portfolio Looping Video and Portfolio Screenshot.",
+    "Chain 51 landed. Its checker's report came at 2:54 AM and I read it whole, 192 lines. Its first words: \"Chain 51 done. Every floor and condition of the order is met.\" By that report, on the checker's machine: the eight guard pictures did not move, the eight motion measures equal the last chain's to the last digit, the whole test set is green with 1,696 tests passed and 10 skipped, the loop's water check passes with the very line its reader got, and the lost drawing's tool ends on \"8 of 8 cases as wanted; console lines in all: 0\". Run here as well, alone on the merged tree: the sound's test file, 89 tests passed of 89, started 2:54 AM and ended 3:00 AM. The fallback of the last status, publishing on chain 50 first, is not needed.",
+    "What chain 51 brings. On the page a shake keeps its season when the next season's files have not come in time. With chain 51 the table lies as at rest through such a shake, spring's pool stays full and fall's pumpkin faces keep burning. That reaches the live page with the eighteenth publish. The tool that draws the masters now says its errors when its close fails, held by a test. The loop's water check reads two more frames. No film frame is meant to change by any of it.",
+    "One bookkeeping fault, found before the film's round and ruled on (decision 406). The build keeps a register of its 54 parts and of whether each is still a stand-in. The loop was still listed as a stand-in, though the loop the page plays and the card draws has been the real one since Nov 24. The kit's rule for the film's first round: \"From this round on G13 covers every part there is, so the opening and the loop must be finished by now: one that is still a stand-in is finished first, by its method\". So the entry is set to built in one commit of that one file, 3 lines in and 2 out, and the register now reads 54 parts, 54 built. It is not on the main branch yet. It is with the chain's checker as chain 52 since 3:06 AM, with one more step, the stand-in check over all 54 parts for the first time, and its report is expected by 4:21 AM. The stand-in's code stays in the repo as a double for two tests (open item 317, not mended).",
+    "The eighteenth publish is begun on chain 51's tree. It does not wait for the bookkeeping commit, since a visitor sees nothing of that entry (decision 407). A helper machine draws the page's first pictures and then visits the built page: nine addresses, a round of four real shakes and the lost drawing's cases, and two things new with this publish, a shake that keeps its season with the next season's files held back, and the page playing the loop. Ordered at 3:03 AM, with its first line due by 3:28 AM, its second by 3:58 AM and its report by 4:53 AM. The publish goes out after the second line, the whole test set run here on the same build, and a fresh security reader's yes.",
+    "The handoff. The builder pushed the mend of order 405 as one commit with a test. Its head was read here and named to the fresh reader at 3:03 AM. The reader's answer is due by 4:25 AM.",
+    "The two pictures are the checker's sheets of the lost drawing's tool on chain 51's tree, shown smaller, at 1920 wide (Still 501) and at phone size (Still 502). Four cases from top to bottom: a loss at rest, a loss within a change of season, a loss with the network gone, and a loss where nothing answers. The page keeps a still of the season or says in its own words that the globe stopped drawing, and the last cell of each row is the page loaded again. Two labels in the phone sheet are cut at the sheet's edge, a matter of the sheet and not of the page.",
+    "Due next: the helper's first line by 3:28 AM, then the publish build and the whole test set here. The handoff builder's report by 3:50 AM, chain 52's report by 4:21 AM, the fresh reader's answer by 4:25 AM. When chain 52 is green and the eighteenth publish is live, Round 23 starts, the film's first judging round, with machine checks, measures, the stress encode, a jury and four critics.",
     "Sound credits stand at 7,420 of 10,000 and stay there: music 4,851, sound effects 2,569, summed again from the ledger's 52 lines for this status. Nothing was generated.",
     "Still open with you, unchanged: the two what-ifs of Preview 12 (the sand mound leaving, fall's faces going out) stay off the film until you say yes.",
-    "Not verified: every number of the handoff builder's report, none of them run here; the new stop on Windows and macOS, which the builder calls unknown until the hosted proof; a real wait of 45 minutes, run by no one; chain 51's merged tree, with no report in hand yet; how any mix sounds; the page with chains 50 and 51 in a visitor's browser, since nothing is published on them yet.",
-    "phase 6: 78.84 h used of its 12.00 h box",
-    "allowance (after the review): 78.84 h used of 12.00 h allowed",
+    "Not verified: chain 51's numbers other than the sound's test file, which are its checker's, run on its machine and not here; the stand-in check over all 54 parts, which chain 52 runs for the first time; the mended sentence of the handoff tool, whose report is not in yet; the page with chains 50 and 51 in a visitor's browser, since the eighteenth publish is not live yet; how any mix sounds.",
+    "phase 6: 79.33 h used of its 12.00 h box",
+    "allowance (after the review): 79.33 h used of 12.00 h allowed",
     "App: https://snow-globe-seasons.pplx.app",
     "Review page: https://snow-globe-seasons.pplx.app/review.html"
   ],
   "pictures": [
     {
-      "file": "out/stills/status/status-317-1.jpg",
-      "caption": "Still 499. Fall's held shake by a real press of Space on a visitor's own clock, the pumpkin faces dark at the landing before above and burning at all six moments with the change below, its reader's sheet, in chain 51.",
+      "file": "out/stills/status/status-318-1.jpg",
+      "caption": "Still 501. The lost drawing's tool on chain 51's tree at 1920 wide, four cases, its checker's sheets shown smaller.",
       "w": 1200,
-      "h": 625
+      "h": 774
     },
     {
-      "file": "out/stills/status/status-317-2.jpg",
-      "caption": "Still 500. The fog after a held landing in fall, five moments on the live page and five frames of the loop, alike before and with the change, its reader's sheet.",
-      "w": 1200,
-      "h": 899
+      "file": "out/stills/status/status-318-2.jpg",
+      "caption": "Still 502. The same four cases at phone size, two labels cut at the sheet's edge.",
+      "w": 654,
+      "h": 1200
     },
     {
-      "file": "out/stills/status/status-317-3.jpg",
-      "caption": "Still: summer rest hero, hd, draft",
+      "file": "out/stills/status/status-318-3.jpg",
+      "caption": "Still: spring rest hero, hd, draft",
       "w": 1200,
       "h": 675
     },
     {
-      "file": "out/stills/status/status-317-4.jpg",
-      "caption": "Still: spring landed hero, hd, draft",
+      "file": "out/stills/status/status-318-4.jpg",
+      "caption": "Still: winter landed hero, hd, draft",
       "w": 1200,
       "h": 675
     }
