@@ -87,8 +87,17 @@ export const keptServes = (entry, kept) => entry.kind !== 'opening' || kept?.pic
 export function keptStill(entry, { tier, diag = '' } = {}) {
   const spec = specOf(entry, tier, diag)
   const file = judgedFile(entry, tier, diag)
-  if (!recordMatches(file, { seasons: seasonsOf(entry), format: spec.format, tier, assets: spec.assets, diagnostic: diag, spec })) return null
-  const record = readJson(`${file}.json`)
+  let record
+  try {
+    if (!recordMatches(file, { seasons: seasonsOf(entry), format: spec.format, tier, assets: spec.assets, diagnostic: diag, spec })) return null
+    record = readJson(`${file}.json`)
+  } catch (error) {
+    // The picture and then its record are written in place, so a write that was stopped can leave a record cut short. Such a
+    // record of an opening still is no kept still: the still is drawn again from the stage, with a whole record. For a still
+    // of another kind nothing changes here: the error goes on to the caller as it always did.
+    if (entry.kind === 'opening' && error instanceof SyntaxError) return null
+    throw error
+  }
   // a screen still measured before its framing was read from the camera that drew it is drawn again
   const serves = record.measured && record.method === METHOD && (framingSource(entry) !== 'still' || record.framingFrom === 'still') && keptServes(entry, record)
   return serves ? { file, reused: true, record } : null

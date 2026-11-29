@@ -57,6 +57,13 @@ function keep(e: Entry, extra: Line = {}) {
   fs.writeFileSync(file, 'the picture kept before')
 }
 
+// cuts the record of a kept still short in the middle of a string, as a write that was stopped leaves it
+function tear(e: Entry) {
+  const record = `${judgedFile(e, 'final')}.json`
+  const text = fs.readFileSync(record, 'utf8')
+  fs.writeFileSync(record, text.slice(0, text.indexOf(`"${e.id}"`) + 6))
+}
+
 const pictureOnDisk = (e: Entry) => fs.readFileSync(judgedFile(e, 'final'), 'utf8')
 const recordOnDisk = (e: Entry): Line => json(`${judgedFile(e, 'final')}.json`)
 
@@ -150,7 +157,30 @@ describe('the measure command run again over a saved result', () => {
     const run = await measure()
     expect(box.taken, 'pictures taken for a line that says stage with no picture on disk').toEqual(['stage'])
     expect(run.last).toContain('3 of 3 lines, 0 red, 2 lines kept')
+    expect(run.lineOf(first)).toEqual(line(first))
+    expect(run.lineOf(hook)).toEqual(line(hook))
     expect(fs.existsSync(judgedFile(first, 'final'))).toBe(false)
+  })
+
+  // The picture and then its record are written in place, so a write that was stopped can leave a whole picture beside a
+  // record cut short. Such a record is no kept still: the command does not end on it, it draws that one still again.
+  it('measures an opening line that says stage again when the record beside its picture is torn, and ends complete', async () => {
+    save([line(opening, { picture: 'stage' }), line(first), line(hook)])
+    keep(opening, { picture: 'stage' })
+    keep(first)
+    keep(hook)
+    tear(opening)
+    const run = await measure()
+    expect(box.taken, 'pictures taken for a line that says stage beside a torn record').toEqual(['stage'])
+    expect(run.last).toContain('complete · 3 of 3 lines, 0 red, 2 lines kept')
+    expect(run.lineOf(opening).picture).toBe('stage')
+    expect(recordOnDisk(opening).picture).toBe('stage')
+    expect(recordOnDisk(opening).spec).toEqual(specOf(opening, 'final'))
+    expect(pictureOnDisk(opening)).toBe('the stage')
+    expect(run.lineOf(first)).toEqual(line(first))
+    expect(run.lineOf(hook)).toEqual(line(hook))
+    expect(pictureOnDisk(first)).toBe('the picture kept before')
+    expect(pictureOnDisk(hook)).toBe('the picture kept before')
   })
 
   it('gives a fresh M1 line of a still that is not an opening the shape it always had', async () => {
