@@ -2062,6 +2062,7 @@ describe('the keys of the opening (decision 330)', () => {
       it('a passing run started while a run the gate refuses holds the lock exits 1 and changes nothing; the refused run publishes nothing, and then the passing run publishes its own', () => {
         const s = standIn()
         let other = { status: null as number | null, signal: null as string | null, out: [''], err: [''] }
+        let inner = ''
         let before: string[] = []
         let after: string[] = []
         let asked = 0
@@ -2071,7 +2072,11 @@ describe('the keys of the opening (decision 330)', () => {
           measure: () => {
             if (asked++ === 0) {
               before = listing(s.root)
+              // The tool as it is run, with nothing skipped, in a process of its own.
               other = toolWith(s.root)
+              // And the very run that passes at the end of this test, with the same meter, in this process: the tool's
+              // own meter would not pass the sounds of a stand-in, so this is the run that is known to pass.
+              inner = refused(s)
               after = listing(s.root)
             }
             return measure()
@@ -2082,6 +2087,7 @@ describe('the keys of the opening (decision 330)', () => {
         expect(other.out).toEqual([])
         expect(other.err.length).toBe(1)
         expect(other.err[0]).toMatch(HELD)
+        expect(inner).toMatch(/^another final mix holds .*final-mix\.lock \(process \d+ on this machine, since [\dT:.Z-]+\), so this run mixed and wrote nothing; if that run is gone, take that file away and run the final mix again$/)
         expect(after).toEqual(before)
         expect(before.some((l) => l.includes('film-b.new.wav'))).toBe(true)
         // Nothing the refused run staged stands published, and it gave the lock back.
