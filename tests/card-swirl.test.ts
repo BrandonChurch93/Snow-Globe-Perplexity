@@ -4,9 +4,9 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { config } from '../src/config'
 import { eventAt, globePoseAt, stateSeconds, stillTimeline } from '../src/film/timeline'
 import { VEIL_LOOK } from '../src/core/chunks/veil'
-import { Liquid, LIQUID_LENGTH, LIQUID_ROLL, LIQUID_SWIRL, LIQUID_TURBULENCE } from '../src/globe/liquid'
+import { Liquid, LIQUID_LENGTH, LIQUID_PHASE, LIQUID_PHASE_B, LIQUID_ROLL, LIQUID_SWIRL, LIQUID_TURBULENCE } from '../src/globe/liquid'
 import { ParticleEngine } from '../src/particles/engine/engine'
-import { LoopPaths, loopTimeline } from '../src/particles/engine/loop'
+import { LIQUID_ANGLES, LoopPaths, loopTimeline } from '../src/particles/engine/loop'
 
 // Order 355, addition S4. Between the card's frames 192 and 193 a soft pink cloud in spring's glass went out in one frame.
 // The liquid's swirl is an angle, kept within one turn: past a whole turn it begins again from nothing, which is nothing to
@@ -215,7 +215,7 @@ describe('between two steps the loop lays the swirl the shortest way round (orde
     }
   })
 
-  it('nothing else moved: where no whole turn lies between two steps the swirl is the plain number between them, bit for bit, and so is every other value everywhere', () => {
+  it('nothing else moved: where no whole turn of an angle lies between two steps every value is the plain number between them, bit for bit, and a value that is no angle is so everywhere', () => {
     /** The steps as the loop keeps them. */
     const kept = (loop as unknown as { trace: Float64Array }).trace
     const turnsAt = new Set(across())
@@ -230,7 +230,8 @@ describe('between two steps the loop lays the swirl the shortest way round (orde
         for (let c = 0; c < LIQUID_LENGTH; c++) {
           const a = kept[step * LIQUID_LENGTH + c]!
           const b = kept[(step + 1) * LIQUID_LENGTH + c]!
-          if (c === LIQUID_SWIRL && Math.abs(b - a) > Math.PI) continue
+          // Since S4c the two phases of the eddies are laid as the swirl is: an angle across a whole turn is not the plain number.
+          if (LIQUID_ANGLES.includes(c) && Math.abs(b - a) > Math.PI) continue
           expect(got[c], `step ${j} and ${m}, value ${c}`).toBe(a + (b - a) * part)
         }
       }
@@ -240,5 +241,114 @@ describe('between two steps the loop lays the swirl the shortest way round (orde
     for (let j = 0; j < STEPS; j++) if (Math.abs(kept[(j + 1) * LIQUID_LENGTH + LIQUID_SWIRL]! - kept[j * LIQUID_LENGTH + LIQUID_SWIRL]!) > Math.PI) other++
     expect(other).toBe(turnsAt.size)
     expect(other).toBe(9)
+  })
+})
+
+// Order 355, addition S4c. The swirl is not the only angle the liquid keeps within one turn: the two phases of its eddies
+// are too (src/globe/liquid.ts, LIQUID_PHASE and LIQUID_PHASE_B). In the loop the first of them passes one whole turn,
+// between the steps 884 and 885, half way through the card's frame 110, where no shutter of a card frame is open: no frame
+// of the card was drawn wrong by it. But the page's player asks the loop at the display's own times (src/app/players.ts),
+// and a draw of the page can fall between those two steps: laid as a plain number the phase then ran back through the
+// whole turn. So every angle of the liquid is laid the shortest way round, in one form.
+
+describe('between two steps the loop lays every angle of the liquid the shortest way round (order 355, S4c)', () => {
+  /** The steps `j` whose value `c` and the next step's lie on two sides of a whole turn, as the loop hands them on. */
+  const acrossOf = (c: number): number[] => {
+    const list: number[] = []
+    for (let j = 0; j < STEPS; j++) if (Math.abs(drawn[j + 1]![c]! - drawn[j]![c]!) > Math.PI) list.push(j)
+    return list
+  }
+
+  it('the angles are the two phases of the eddies and the swirl: the values the liquid brings back below a whole turn, and no other', () => {
+    expect([...LIQUID_ANGLES]).toEqual([LIQUID_PHASE, LIQUID_PHASE_B, LIQUID_SWIRL])
+    expect([LIQUID_PHASE, LIQUID_PHASE_B, LIQUID_SWIRL]).toEqual([7, 8, 16])
+    const liquid = fs.readFileSync(path.join(root, 'src/globe/liquid.ts'), 'utf8')
+    expect(liquid).toContain('L[7] = (L[7]! + turb * PHASE_RATE * DT) % TAU')
+    expect(liquid).toContain('L[8] = (L[8]! + turb * PHASE_RATE_B * DT) % TAU')
+    expect(liquid).toContain('if (swirl >= TAU) swirl -= TAU')
+    expect(liquid).toContain('L[16] = swirl')
+    // Nothing else is brought back within a turn where the liquid steps.
+    expect(liquid.split('% TAU').length - 1).toBe(2)
+    expect(liquid.split('-= TAU').length - 1).toBe(1)
+  })
+
+  it('the case is there: the first phase passes one whole turn, between the steps 884 and 885, where no shutter of a card frame is open, and the second passes none', () => {
+    expect(acrossOf(LIQUID_PHASE)).toEqual([884])
+    expect(acrossOf(LIQUID_PHASE_B)).toEqual([])
+    expect(Math.floor(884 / PER_FRAME)).toBe(110)
+    // A shutter is open for the first two steps of a frame's eight; this pair begins on the fifth.
+    expect(884 % PER_FRAME).toBe(4)
+    expect(884 % PER_FRAME).toBeGreaterThanOrEqual(SHUTTER)
+  })
+
+  it('between the steps 884 and 885 the first phase lies on the short way round at a quarter, a half and three quarters of the way', () => {
+    const a = drawn[884]![LIQUID_PHASE]!
+    const b = drawn[885]![LIQUID_PHASE]!
+    const turn = short(b - a)
+    expect(Math.abs(b - a)).toBeGreaterThan(Math.PI)
+    expect(turn).toBeGreaterThan(0)
+    expect(turn).toBeLessThan(0.02)
+    for (const m of [0.25, 0.5, 0.75]) {
+      const got = between(884, m)[LIQUID_PHASE]!
+      expect(got, `share ${m}`).toBeGreaterThanOrEqual(0)
+      expect(got, `share ${m}`).toBeLessThan(TAU)
+      expect(Math.abs(short(got - (a + turn * m))), `share ${m}`).toBeLessThan(1e-9)
+      // It stands no further from either step than the two stand from each other. Laid as a plain number it stood a
+      // quarter of a turn, half a turn and a quarter of a turn from them.
+      expect(Math.abs(short(got - a)), `share ${m}`).toBeLessThanOrEqual(turn + 1e-9)
+      expect(Math.abs(short(got - b)), `share ${m}`).toBeLessThanOrEqual(turn + 1e-9)
+    }
+  })
+
+  it('one form for all of them: a whole turn put between two steps of any angle is laid the short way round, and of no other value', () => {
+    const kept = (loop as unknown as { trace: Float64Array }).trace
+    // A pair of steps in a still part of the loop, with the shutter of no frame of the card on it.
+    const j = 12
+    const before = TAU - 0.1
+    const after = 0.3
+    for (let c = 0; c < LIQUID_LENGTH; c++) {
+      const a = kept[j * LIQUID_LENGTH + c]!
+      const b = kept[(j + 1) * LIQUID_LENGTH + c]!
+      kept[j * LIQUID_LENGTH + c] = before
+      kept[(j + 1) * LIQUID_LENGTH + c] = after
+      try {
+        for (const m of [0.25, 0.5, 0.75]) {
+          const got = between(j, m)[c]!
+          const f = (j + m) * DT * HZ
+          const part = f - Math.floor(f)
+          if (LIQUID_ANGLES.includes(c)) {
+            // 0.4 of a radian the short way, through the whole turn.
+            const want = before + 0.4 * part
+            expect(Math.abs(got - (want - TAU * Math.floor(want / TAU))), `value ${c}, share ${m}`).toBeLessThan(1e-12)
+          } else {
+            expect(got, `value ${c}, share ${m}`).toBe(before + (after - before) * part)
+          }
+        }
+      } finally {
+        kept[j * LIQUID_LENGTH + c] = a
+        kept[(j + 1) * LIQUID_LENGTH + c] = b
+      }
+    }
+  })
+
+  it('no frame of the card changes: no whole turn of either phase begins on a step with a shutter of the card open, so every sample of every frame at every tier gets the plain number it got', () => {
+    for (const c of [LIQUID_PHASE, LIQUID_PHASE_B]) for (const j of acrossOf(c)) expect(j % PER_FRAME, `value ${c}, step ${j}`).toBeGreaterThanOrEqual(SHUTTER)
+    // Every sample time of a card frame lies within its shutter: the first two steps of its eight, at any tier. There the
+    // phases are the plain number between their two steps, bit for bit.
+    const kept = (loop as unknown as { trace: Float64Array }).trace
+    for (let frame = 0; frame < STEPS / PER_FRAME; frame++) {
+      for (let k = 0; k <= 16; k++) {
+        const at = frame * PER_FRAME + (k / 16) * SHUTTER
+        loop.setTime(at * DT)
+        const f = at * DT * HZ
+        const step = Math.floor(f)
+        const part = f - step
+        for (const c of [LIQUID_PHASE, LIQUID_PHASE_B]) {
+          const a = kept[step * LIQUID_LENGTH + c]!
+          const b = kept[(step + 1) * LIQUID_LENGTH + c]!
+          expect(loop.liquid[c], `frame ${frame}, share ${k / 16}, value ${c}`).toBe(a + (b - a) * part)
+        }
+      }
+    }
   })
 })

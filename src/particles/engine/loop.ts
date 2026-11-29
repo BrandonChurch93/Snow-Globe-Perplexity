@@ -3,7 +3,7 @@ import { hash2, unit } from '../../core/rng'
 import type { ParticleSource, SdfGrid } from '../../core/stage'
 import { cardSeason, type LoopParticles } from '../../film/loop'
 import { barSeconds, beatSeconds, eventAt, globePoseAt, stateSeconds, stillTimeline, type Timeline } from '../../film/timeline'
-import { Liquid, LIQUID_LENGTH, LIQUID_R, LIQUID_ROLL, LIQUID_SLOSH, LIQUID_SWIRL, LIQUID_TURBULENCE, LIQUID_TURN, TURBULENCE_MAX } from '../../globe/liquid'
+import { Liquid, LIQUID_LENGTH, LIQUID_PHASE, LIQUID_PHASE_B, LIQUID_R, LIQUID_ROLL, LIQUID_SLOSH, LIQUID_SWIRL, LIQUID_TURBULENCE, LIQUID_TURN, TURBULENCE_MAX } from '../../globe/liquid'
 import { makeShake } from '../../shake/table'
 import { COVER_N, COVER_SPAN_MM, DT, emberGlow, heapCover, ParticleEngine, parkPoint, STATE_HIDDEN, STATE_LIQUID, WALL, wanderAt, wanderRates, type EngineOptions } from './engine'
 import { BEHAVIOUR, KINDS } from './kinds'
@@ -11,6 +11,11 @@ import { sdfSample } from './sdf'
 
 const HZ = config.sim.stepHz
 const TAU = Math.PI * 2
+/**
+ * The values of the liquid that are angles kept within one turn: the two phases of its eddies and the swirl
+ * (src/globe/liquid.ts, where each is brought back below a whole turn as it grows). No other value of the liquid is one.
+ */
+export const LIQUID_ANGLES: readonly number[] = [LIQUID_PHASE, LIQUID_PHASE_B, LIQUID_SWIRL]
 const R2 = LIQUID_R * LIQUID_R
 const WALL2 = WALL * WALL
 
@@ -605,16 +610,20 @@ export class LoopPaths {
       const a = tr[j * LIQUID_LENGTH + c]!
       this.liquid[c] = a + (tr[(j + 1) * LIQUID_LENGTH + c]! - a) * m
     }
-    // The swirl is an angle kept within one turn, so of two neighbouring steps one may lie just before a whole turn and the
-    // other just past it. Laid between them as a plain number the angle ran back through the whole turn, and a sample of a
-    // frame that fell between the two was drawn with the mist turned by up to half a turn (half the samples of the card's
-    // frames 82, 97, 112 and 129: order 355, S4b). Across a whole turn it is laid the shortest way round. Everywhere else,
-    // and for every other value, the plain number above stands.
-    const from = tr[j * LIQUID_LENGTH + LIQUID_SWIRL]!
-    const turn = tr[(j + 1) * LIQUID_LENGTH + LIQUID_SWIRL]! - from
-    if (Math.abs(turn) > Math.PI) {
-      const laid = from + (turn - TAU * Math.round(turn / TAU)) * m
-      this.liquid[LIQUID_SWIRL] = laid - TAU * Math.floor(laid / TAU)
+    // Three values of the liquid are angles kept within one turn (LIQUID_ANGLES), so of two neighbouring steps one may lie
+    // just before a whole turn and the other just past it. Laid between them as a plain number the angle ran back through
+    // the whole turn. For the swirl a sample of a frame that fell between the two was drawn with the mist turned by up to
+    // half a turn (half the samples of the card's frames 82, 97, 112 and 129: order 355, S4b). The two phases of the eddies
+    // pass no whole turn inside a card frame's shutter, but the page's player asks at the display's own times, and a draw of
+    // it can fall between any two steps (order 355, S4c). Across a whole turn each of them is laid the shortest way round.
+    // Everywhere else, and for every other value, the plain number above stands.
+    for (const c of LIQUID_ANGLES) {
+      const from = tr[j * LIQUID_LENGTH + c]!
+      const turn = tr[(j + 1) * LIQUID_LENGTH + c]! - from
+      if (Math.abs(turn) > Math.PI) {
+        const laid = from + (turn - TAU * Math.round(turn / TAU)) * m
+        this.liquid[c] = laid - TAU * Math.floor(laid / TAU)
+      }
     }
     this.drifted = true
   }
