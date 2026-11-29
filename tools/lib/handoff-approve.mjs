@@ -119,6 +119,12 @@ export function desktopInCloud({ platform, desktop = '', env = {}, icloudDesktop
 }
 
 /**
+ * Order 430 e: what a LOOK line says of a render that a restart or a sleep stops in the middle (no dot). The guard
+ * of the render may refuse the line that is run then, so no LOOK line says as a fact that the line carries on.
+ */
+export const STOP_KEEPS = 'Nothing finished is lost by that, and the sentence of the stop names the line to run then'
+
+/**
  * The LOOK lines that bear on a render of hours: its hours, the room on the disk, the power, a restart that Windows
  * waits for, a Desktop in a cloud folder, a driver whose version cannot be read, a machine that cannot be kept
  * awake, and a second render of a film that was delivered and cleaned here.
@@ -131,10 +137,10 @@ export function longRunLines({ projectionSeconds = null, tooLongHours = 10, free
   if (Number.isFinite(projectionSeconds) && projectionSeconds > tooLongHours * 3600) add('hours', `the full render is projected at ${timeText(projectionSeconds)} on this machine, which is more than ${tooLongHours} hours. The machine must stay on, awake and on mains power for all of it`)
   if (Number.isFinite(freeBytes) && Number.isFinite(needBytes) && freeBytes >= needBytes && freeBytes < needBytes * 1.25) add('disk', `the drive of the clone has ${gbText(freeBytes)} free and the render needs ${gbText(needBytes)} at its fullest: it fits with less than a quarter to spare, so anything else that fills this drive during the render can stop it`)
   if (onBattery) add('power', `this machine runs on its battery now (${power}). A render of hours needs mains power: plug it in before the render starts`)
-  if (pendingRestart) add('restart', `Windows waits for a restart (${pendingRestart}). A restart in the middle stops the render, and the same line carries on afterwards. Restart the machine before the render starts`)
+  if (pendingRestart) add('restart', `Windows waits for a restart (${pendingRestart}). A restart in the middle stops the render. ${STOP_KEEPS}. Restart the machine before the render starts`)
   if (cloud) add('cloud', cloud)
   if (driverMissing) add('driver', "the version of the card's driver could not be read on this machine, so the tool cannot see a driver that is updated between the test and the render, or in the middle of the render")
-  if (awakeFailed) add('awake', `${awakeFailed}. A machine that goes to sleep stops the render, and the same line carries on afterwards`)
+  if (awakeFailed) add('awake', `${awakeFailed}. A machine that goes to sleep stops the render. ${STOP_KEEPS}`)
   if (again) add('again', again)
   return out
 }

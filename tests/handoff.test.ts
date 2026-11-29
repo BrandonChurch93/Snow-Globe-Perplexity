@@ -2700,7 +2700,8 @@ describe('order 312, the join: the two parts on one head, and a run that nobody 
     // the row of the file quotes the words his machine prints, and names one act
     const row = md.split('\n').find((l) => l.includes('the WebGL context was lost'))!
     expect(row).toContain(`(${Lost.lostHint('win32')})`)
-    expect(row).toContain('Run the same line again, once. It carries on where it stopped. If it happens twice in a row, stop and give Brandon the report.')
+    expect(row).toContain('Run the same line again, once. The words of that sentence on where the line goes on are those of the program that draws, and they hold only where the line is let through.')
+    expect(row).toContain('If the context is lost twice in a row, stop and give Brandon the report.')
     expect(row).toContain('close none yourself')
     expect(md).not.toContain('dmesg')
   })
@@ -7005,6 +7006,50 @@ describe('order 414, b: the file says the rule of a stop once, at one place, and
     }
     return found
   }
+  /**
+   * Order 430, e. What no sentence of the file may say of a line that is run again, because the guard of that line
+   * may refuse it. The answer names each sentence that
+   *   says as a fact that the line carries on, takes up or resumes: a sentence that begins with "Where" names its
+   *   condition and is none of these;
+   *   says, right behind the words that tell to run the same line again, what the line then does of the work.
+   * A unit is a row of a table, an item of a list or a paragraph. What stands between backticks is a sentence of
+   * the tool, quoted, and is not read here.
+   */
+  const ON430 = 'says as a fact that the line carries on'
+  const THEN430 = 'says as a fact what the line run again then does'
+  const promises430 = (text: string) => {
+    const ON = /\bcarries on\b|\b(takes|picks) (it |them )?up\b|\bresumes?\b|\bgoes on (from|where|at)\b/i
+    const THEN = /\b[Rr]un the (very )?same line (again|once more)(, once)?[.:] +(It|it|The (same )?line|The work|The render|The tool|The upload|The delivery) (then |only )?(carries|goes|keeps|takes|picks|sends|holds|copies|draws|continues|resumes|starts|encodes|writes|finishes)\b/g
+    const found: string[] = []
+    const units: string[] = []
+    let now: string[] = []
+    let fenced = false
+    const close = () => {
+      if (now.length) units.push(now.join(' ').replace(/\s+/g, ' ').trim())
+      now = []
+    }
+    for (const line of text.split('\n')) {
+      if (line.startsWith('```')) {
+        close()
+        fenced = !fenced
+      } else if (fenced) continue
+      else if (!line.trim()) close()
+      else if (line.startsWith('|')) {
+        close()
+        units.push(line.trim())
+      } else {
+        if (/^(- |\d+\. |#)/.test(line)) close()
+        now.push(line)
+      }
+    }
+    close()
+    for (const unit of units) {
+      const bare = unit.replace(/`[^`]*`/g, '``')
+      for (const m of bare.matchAll(THEN)) found.push(`${THEN430}: ${m[0]}`)
+      for (const sentence of bare.split(/(?<=[.?:|])\s+/)) if (ON.test(sentence) && !/^Where /.test(sentence.trim())) found.push(`${ON430}: ${sentence.trim()}`)
+    }
+    return found
+  }
   /** The lines the file says the status can name after such a stop. */
   const statusCanName = () => {
     const does = rule().find((r) => r.kind === 'status')?.does ?? ''
@@ -7076,7 +7121,46 @@ describe('order 414, b: the file says the rule of a stop once, at one place, and
     // twice and not done again stays
     expect(flat).toContain('- Long work (setup, test, render, check, upload) is started in a process of its own, so that a command that is cut off need not end it. What holds after a cut off is said in "Stop and recovery, one rule". Nothing is started twice and nothing finished is done again, but for the chunks 2.2 names: those of another build, and those of the opening where the opening pack of this clone is not the one they were made from.')
     expect(flat).not.toContain('the work goes on. The same line run again follows it')
+    // order 430, e: no row and no sentence of the file says as a fact that a line run again carries on, or what it
+    // then does of the work. The reader's two rows of the render (Chrome and WebGL), and the two rows this reading
+    // found with the same promise: the delivery that was stopped in the middle (2.4) and the upload that did not
+    // go through (2.5)
+    expect(promises430(guide)).toEqual([])
+    const stood430 = [
+      '| `the render stopped at ...` with `browser has been closed`, `the browser went away` or `the page crashed or closed` (a Chrome window was closed or Chrome ended) | run the same line again, once. It carries on from the last finished frames, and what was drawn is kept. If it stops a second time with no more frames done in between, stop and report. Change no setting (rule 8) |',
+      '| `the render stopped at ...` with `the WebGL context was lost ... (the graphics card dropped the drawing: close other programs that use the card and run the same line again, it carries on where it stopped; if it happens twice in a row, stop and give Brandon the report)` | the card dropped the drawing and the tool refused that frame, which is right. Tell Brandon in the chat that other programs that use the card are best closed; close none yourself and do not wait for his answer. Run the same line again, once. It carries on where it stopped. If it happens twice in a row, stop and give Brandon the report. Change no setting (rule 8) |',
+      '| `stopped in the middle of the delivery to ...` | When he writes that he has taken that file out of the folder himself, run the same line again, once: it holds each copy that lies there against the checked file, copies none of them again, and writes the report |',
+      '| a file `did not go through`, or GitHub `could not be asked` (the connection dropped) | run the same line again. It sends only what is missing or short. If it fails three times in a row, stop and report |',
+    ]
+    expect(stood430.map((row) => promises430(row).map((f) => f.split(': ')[0]))).toEqual([[THEN430, ON430], [THEN430, ON430], [THEN430], [THEN430]])
+    // the two rows say what to run, and what the tool then does by its own rule: where the guard lets the line
+    // through the work takes up what is finished, and where it refuses its sentence says why and rule 5 holds
+    const TAKES = 'The line asks this machine again before it draws. Where the machine passes, the work takes up what is finished, and nothing finished is drawn again but for the chunks 2.2 names. Where the machine does not pass, the line refuses with a `FAIL:` that says why and the full render does not start: rule 5 holds for that sentence, and this table has its row'
+    const stopped = guide.split('\n').filter((l) => l.startsWith('| `the render stopped at ...` with `'))
+    expect(stopped).toHaveLength(2)
+    expect(cells(stopped[0])[1]).toBe(`run the same line again, once. ${TAKES}. If the render stops a second time with no more frames done in between, stop and report. Change no setting (rule 8)`)
+    expect(cells(stopped[1])[1]).toBe(`the card dropped the drawing and the tool refused that frame, which is right. Tell Brandon in the chat that other programs that use the card are best closed; close none yourself and do not wait for his answer. Run the same line again, once. The words of that sentence on where the line goes on are those of the program that draws, and they hold only where the line is let through. ${TAKES}. If the context is lost twice in a row, stop and give Brandon the report. Change no setting (rule 8)`)
     expect(guideCommands(guide).size).toBe(27)
+  })
+
+  it('430 e 1, the tool: the sentence of a render that stopped on a failure of Chrome, of the card or of the program that draws, and the LOOK lines for a restart that Windows waits for and for a machine that cannot be kept awake, do not say as a fact that the line carries on', () => {
+    // the LOOK lines, by the function that makes them
+    const looks = A.longRunLines({ pendingRestart: 'Windows Update has installed something that needs one', awakeFailed: 'the machine could not be kept awake' })
+    expect(looks.map((l: { kind: string }) => l.kind)).toEqual(['restart', 'awake'])
+    for (const l of looks) expect(l.text, l.kind).not.toMatch(/carries on|carry on/)
+    expect(looks[0].text).toBe('Windows waits for a restart (Windows Update has installed something that needs one). A restart in the middle stops the render. Nothing finished is lost by that, and the sentence of the stop names the line to run then. Restart the machine before the render starts')
+    expect(looks[1].text).toBe('the machine could not be kept awake. A machine that goes to sleep stops the render. Nothing finished is lost by that, and the sentence of the stop names the line to run then')
+    // the sentence of the render: no line reaches it without a draw, so it is read where the render says it, by the
+    // walk of the sources of test 423 b 3, and in the tool's own list of what a line can say after FAIL
+    const said = failSites430().filter((x) => x.top === 'fullRender' && x.chunks.some((c) => c.includes('the render stopped at ')))
+    expect(said).toHaveLength(1)
+    expect(said[0].chunks.join('…')).not.toMatch(/carries on|carry on/)
+    expect(said[0].chunks[said[0].chunks.length - 2].endsWith('\nNothing drawn is lost. ')).toBe(true)
+    const listed = FAILS.filter((f) => f.line === 'render' && f.says.startsWith('the render stopped at '))
+    expect(listed.map((f) => f.says)).toEqual(['the render stopped at … frames … to …: …\nNothing drawn is lost. The render line asks this machine again before it draws: where the machine passes, it takes up what is finished, and where it does not, it refuses with its reason and draws nothing'])
+    // no sentence of the render's own work says it at any other place; the stop of a word other than the render
+    // keeps the words that order 414 a left it
+    expect(failSites430().filter((x) => x.top === 'fullRender' && x.chunks.some((c) => /carries on|carry on/.test(c))).map((x) => x.at)).toEqual([])
   })
 
   it('414 b 2, the one rule of the tool: at which stop of each word the sentence names no line is what the table of the file says, and each sentence ends in one of the three ways the file names', () => {

@@ -1306,6 +1306,12 @@ export const RENDER_TABLE = 'Do the one thing the table of 2.2 names for that se
  * names the render line ends with it (no dot). No sentence says as a fact that the line carries on.
  */
 export const RENDER_ASKS = 'That line asks this machine again before it draws, and where the machine does not pass it refuses with its reason and draws nothing'
+/**
+ * Order 430 e: what the tool says of the render line run again after a render that ended on a failure of Chrome,
+ * of the card or of the program that draws. It is said under its condition: the guard of the render may refuse,
+ * so no sentence says as a fact that the line carries on (no dot).
+ */
+export const RENDER_TAKES_UP = 'The render line asks this machine again before it draws: where the machine passes, it takes up what is finished, and where it does not, it refuses with its reason and draws nothing'
 /** Order 414 a: the words of the status for a render that was stopped and whose line is the next one by the records (no dot). */
 export const RENDER_STOPPED_NEXT = '"render" was stopped before it ended (sleep, a restart, a closed window). Nothing finished is lost, and by the records its line is the next one'
 /**

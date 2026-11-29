@@ -202,7 +202,7 @@ export const FAILS = [
     'before the next chunks the page draws in software ("…" names …), not on a graphics card. A film drawn this way would take weeks and is refused. Nothing drawn is lost',
     'before the next chunks the page draws on "…", and the short test passed on "…". Nothing drawn is lost',
     'Chrome is now version …, and the short test passed on …: the browser was updated. Nothing drawn is lost, and no chunk is drawn by another browser than the one that was tested',
-    'the render stopped at … frames … to …: …\nNothing drawn is lost: the same line carries on from the last finished frame',
+    `the render stopped at … frames … to …: …\nNothing drawn is lost. ${L.RENDER_TAKES_UP}`,
     'the chunk … left no record',
     'the chunk … that was just drawn is not taken: …. It is not taken a second time, and what the tool rejected is listed in …. Stop and report',
     'the chunk … does not count for this render after everything was drawn: …. Nothing was joined into a film. Stop and report',

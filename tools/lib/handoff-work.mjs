@@ -2304,7 +2304,7 @@ export async function fullRender(ctx) {
         const m = /^(?:\[\d+\] )?finished (\S+):/.exec(l)
         if (m) ctx.note(`finished ${m[1]}`)
       })
-      if (r.code !== 0) return end(fail(`the render stopped at ${part.what} frames ${b2.first} to ${b2.last}: ${whyOf(r)}\nNothing drawn is lost: the same line carries on from the last finished frame`))
+      if (r.code !== 0) return end(fail(`the render stopped at ${part.what} frames ${b2.first} to ${b2.last}: ${whyOf(r)}\nNothing drawn is lost. ${L.RENDER_TAKES_UP}`))
       // a driver that changed while the batch was drawn: no chunk of the batch is taken
       let driverAfter = expected.driver
       if (engine) {
