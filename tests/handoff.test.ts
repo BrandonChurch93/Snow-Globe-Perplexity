@@ -21,6 +21,8 @@ import { rel, readJson } from '../tools/lib/paths.mjs'
 import * as Place from '../tools/lib/handoff-place.mjs'
 import { openingPlaces, openingTruth, writeOpeningPlaces } from '../tools/lib/handoff-opening.mjs'
 import { chooseGuideLine, guideCommands, planGuideLine } from '../.github/handoff-proof/guide-lines.mjs'
+import { FAILS } from '../tools/lib/handoff-fails.mjs'
+import { parseAst } from 'vite'
 
 // The render handoff: the parts that need no browser. What is drawn is proven on real machines by
 // .github/workflows/handoff-proof.yml; here are the rules those runs follow.
@@ -4963,6 +4965,12 @@ const stopCause423 = (statusLast: string) => {
   const said = statusLast.slice(from + AND423.length, to)
   return `${said[0].toUpperCase()}${said.slice(1)}`
 }
+// order 430 d: where the status names a line that mends the cause of the stop (the setup line, the doctor line or
+// the test line), the stop names that line before its last sentence, as the line the status will name. `next` is
+// what the status says beside NEXT LINE ('' or 'none': no line, and the stop says no such sentence)
+const mends430 = (next: string) => (next && next !== 'none' ? `The line that mends this is "${next}", and the status will name it as the next line. ` : '')
+// the same from the last line of a status, which ends with ". Next line: <the line, or none>"
+const stopMends430 = (statusLast: string) => mends430(statusLast.slice(statusLast.lastIndexOf('. Next line: ') + '. Next line: '.length))
 
 describe('order 405: the stop of a render names the status line where the render line would be refused', () => {
   const WIN = process.platform === 'win32'
@@ -5050,13 +5058,16 @@ describe('order 405: the stop of a render names the status line where the render
       const CAUSE = stopCause423(before.last)
       expect(CAUSE.startsWith('Its line is not the next one: it would be refused, because the build or the opening pack is not the one of the short test any more. "test" last ended with the opening pack ')).toBe(true)
       expect(CAUSE.endsWith('The opening of the film comes from another pack now, so the short test is run again with it. Nothing drawn is lost')).toBe(true)
-      expect(said.last).toBe(`FAIL: ${GONE}. Nothing finished is lost. ${CAUSE}. ${STATUS}`)
+      // order 430 d: and the line that mends, as the one the status will name: the line the status named above
+      const MENDS = stopMends430(before.last)
+      expect(MENDS).toBe(mends430('node tools/handoff.mjs test'))
+      expect(said.last).toBe(`FAIL: ${GONE}. Nothing finished is lost. ${CAUSE}. ${MENDS}${STATUS}`)
       expect(said.out).not.toContain(CARRIES)
       // the record, the report and the row of the word say what the line said; the stop is counted once
       const job = readJson(path.join(H, 'job.json'))
-      expect(job).toMatchObject({ id: 'render-405', state: 'stopped', stops: 1, final: false, why: `${GONE}. Nothing finished is lost. ${CAUSE}. ${STATUS}` })
+      expect(job).toMatchObject({ id: 'render-405', state: 'stopped', stops: 1, final: false, why: `${GONE}. Nothing finished is lost. ${CAUSE}. ${MENDS}${STATUS}` })
       expect(fs.readFileSync(path.join(H, 'report-render.txt'), 'utf8').trim().split('\n').at(-1)).toBe(said.last)
-      expect(readJson(path.join(H, 'ended.json')).render).toMatchObject({ state: 'FAIL', died: true, why: `${GONE}. Nothing finished is lost. ${CAUSE}. ${STATUS}` })
+      expect(readJson(path.join(H, 'ended.json')).render).toMatchObject({ state: 'FAIL', died: true, why: `${GONE}. Nothing finished is lost. ${CAUSE}. ${MENDS}${STATUS}` })
       // the status says the same after it as before it: the short test
       const after = line(root, 'status')
       expect(after.out).toContain('NEXT LINE: node tools/handoff.mjs test')
@@ -5109,7 +5120,7 @@ describe('order 405: the stop of a render names the status line where the render
         if (pulled) otherPack(root)
         // order 423 b: the stop that is said later says the cause the status says of the same records
         const before = line(root, 'status', switches)
-        const want = pulled ? `${STOOD}. Nothing finished is lost. ${stopCause423(before.last)}. ${STATUS}` : why
+        const want = pulled ? `${STOOD}. Nothing finished is lost. ${stopCause423(before.last)}. ${stopMends430(before.last)}${STATUS}` : why
         if (pulled) expect(want).toContain('. Its line is not the next one: it would be refused, because the build or the opening pack is not the one of the short test any more. "test" last ended with the opening pack ')
         const said = line(root, 'render', switches)
         expect(said.code).toBe(1)
@@ -5136,9 +5147,9 @@ describe('order 405: the stop of a render names the status line where the render
     // another pack since the test, another build, packages gone: the status line, in the status's own words
     // (order 423 b: with the cause the status says, before the last sentence)
     const BECAUSE = 'Its line is not the next one: it would be refused, because the build or the opening pack is not the one of the short test any more'
-    expect(L.renderStopNext({ ...base, ended: { ...same, test: at('PASS', 3, { pack: OTHER }) } })).toBe(`${BECAUSE}. "test" last ended with the opening pack ${Pack.packShort(OTHER)}, and the stamp of this clone names ${Pack.packShort(HERE)}. The opening of the film comes from another pack now, so the short test is run again with it. Nothing drawn is lost. ${STATUS}`)
-    expect(L.renderStopNext({ ...base, engineBuilt: 'f'.repeat(16), ended: same })).toBe(`${BECAUSE}. The build in this clone was made for engine ffffffffffffffff, and the source is engine ${E}. ${STATUS}`)
-    expect(L.renderStopNext({ ...base, packages: false, ended: same })).toBe(`${BECAUSE}. The packages are not installed in this clone yet. ${STATUS}`)
+    expect(L.renderStopNext({ ...base, ended: { ...same, test: at('PASS', 3, { pack: OTHER }) } })).toBe(`${BECAUSE}. "test" last ended with the opening pack ${Pack.packShort(OTHER)}, and the stamp of this clone names ${Pack.packShort(HERE)}. The opening of the film comes from another pack now, so the short test is run again with it. Nothing drawn is lost. ${mends430('node tools/handoff.mjs test')}${STATUS}`)
+    expect(L.renderStopNext({ ...base, engineBuilt: 'f'.repeat(16), ended: same })).toBe(`${BECAUSE}. The build in this clone was made for engine ffffffffffffffff, and the source is engine ${E}. ${mends430('node tools/handoff.mjs setup')}${STATUS}`)
+    expect(L.renderStopNext({ ...base, packages: false, ended: same })).toBe(`${BECAUSE}. The packages are not installed in this clone yet. ${mends430('node tools/handoff.mjs setup')}${STATUS}`)
     expect(NOT_NEXT.toLowerCase().startsWith(L.RENDER_NOT_NEXT)).toBe(true)
     // the pack on disk may not be used: the render line would be refused now
     expect(L.renderStopNext({ ...base, ended: same, packWhy: 'the opening pack in render/opening-pack is not the pack the stamp names' })).toBe(`Its line would be refused now and would draw nothing: the opening pack in render/opening-pack is not the pack the stamp names. ${L.PACK_STOP}. ${STATUS}`)
@@ -5180,7 +5191,7 @@ describe('order 405: the stop of a render names the status line where the render
     const guide = fs.readFileSync(rel('RENDER-ON-YOUR-PC.md'), 'utf8')
     const flat = guide.replace(/\s+/g, ' ')
     expect(flat).toContain('it never starts stopped work again in silence: the line that finds the work gone says so with this `FAIL:`. The table of this part says at which stop of each word the sentence names no line.')
-    expect(flat).toContain('When the stop of a render names the status line. Before the stop of a render names the render line, the tool asks what the render line itself asks before it draws, as far as that can be known without drawing a picture: whether the build and the opening pack are still the ones of the short test (the tool measures whether they differ; it does not measure why, and names no cause), whether the pack on disk may be used, whether a yes of Brandon\'s for the short test that passed here is on record, whether the tools the doctor asks for are there, and whether the stamp, the card that draws, its driver, Chrome, the final mixes and the room on the drive are what the line needs. Where one of them says no, the sentence says `Its line is not the next one` or `Its line would be refused now`, then why and what mends it in the words the status says beside `WHERE THE WORK STANDS:`, and it ends with the status line. The stop is counted like every other. The status line asks the same before it names the render line, and it names the line that comes next as the rule above says. Where the tool could not look at all of it (Chrome could not be opened for the question or did not answer in time, or another step of the look failed), the stop and the status say so, with the reason and with how long the look waited. Where nothing else refuses the render line, they name it by the records and say what could not be looked at. Where something else refuses it, they say both, and they do not say that what they name is all that stands in the way. ## If you are started in the middle')
+    expect(flat).toContain('When the stop of a render names the status line. Before the stop of a render names the render line, the tool asks what the render line itself asks before it draws, as far as that can be known without drawing a picture: whether the build and the opening pack are still the ones of the short test (the tool measures whether they differ; it does not measure why, and names no cause), whether the pack on disk may be used, whether a yes of Brandon\'s for the short test that passed here is on record, whether the tools the doctor asks for are there, and whether the stamp, the card that draws, its driver, Chrome, the final mixes and the room on the drive are what the line needs. Where one of them says no, the sentence says `Its line is not the next one` or `Its line would be refused now`, then why and what mends it in the words the status says beside `WHERE THE WORK STANDS:`, and it ends with the status line. Where the status will name the setup line, the doctor line or the test line, the stop names that line too before its last sentence, as the line that is coming: you run the status line first all the same. The stop is counted like every other. The status line asks the same before it names the render line, and it names the line that comes next as the rule above says. Where the tool could not look at all of it (Chrome could not be opened for the question or did not answer in time, or another step of the look failed), the stop and the status say so, with the reason and with how long the look waited. Where nothing else refuses the render line, they name it by the records and say what could not be looked at. Where something else refuses it, they say both, and they do not say that what they name is all that stands in the way. ## If you are started in the middle')
     expect(flat.split('`Its line is not the next one`').length - 1).toBe(1)
     expect(NOT_NEXT.startsWith('Its line is not the next one')).toBe(true)
     // (order 410, MUST 10 and ruling 2 b: the two rows name the one case now; the test of order 410 holds them)
@@ -5668,7 +5679,7 @@ describe('order 410, MUST 9: the stop of a render names the render line only whe
       expect(said.last.startsWith(`FAIL: ${GONE}. Nothing finished is lost. Its line is not the next one`)).toBe(true)
       expect(said.last.endsWith(`. ${STATUS}`)).toBe(true)
       // order 423 b: the stop says the cause before its last sentence: the build of another engine
-      expect(said.last).toBe(`FAIL: ${GONE}. Nothing finished is lost. Its line is not the next one: it would be refused, because the build or the opening pack is not the one of the short test any more. The build in this clone was made for engine ffffffffffffffff, and the source is engine ${E410}. ${STATUS}`)
+      expect(said.last).toBe(`FAIL: ${GONE}. Nothing finished is lost. Its line is not the next one: it would be refused, because the build or the opening pack is not the one of the short test any more. The build in this clone was made for engine ffffffffffffffff, and the source is engine ${E410}. ${mends430('node tools/handoff.mjs setup')}${STATUS}`)
       expect(said.out).not.toContain(CARRIES)
       // the record, the report and the row say what the line said
       expect(readJson(path.join(H, 'job.json'))).toMatchObject({ state: 'stopped', stops: 1, final: false, why: said.last.slice('FAIL: '.length) })
@@ -5680,7 +5691,7 @@ describe('order 410, MUST 9: the stop of a render names the render line only whe
       expect(after.out).toContain('NEXT LINE: node tools/handoff.mjs setup')
       expect(after.last).toContain('"render" was stopped before it ended, and its line is not the next one')
       expect(after.out).not.toContain('NEXT LINE: node tools/handoff.mjs render')
-      expect(said.last).toBe(`FAIL: ${GONE}. Nothing finished is lost. ${stopCause423(after.last)}. ${STATUS}`)
+      expect(said.last).toBe(`FAIL: ${GONE}. Nothing finished is lost. ${stopCause423(after.last)}. ${stopMends430(after.last)}${STATUS}`)
     } finally {
       sweep410(root)
     }
@@ -5705,7 +5716,7 @@ describe('order 410, MUST 9: the stop of a render names the render line only whe
         const after = line410(root, 'status', [], SMALL410)
         expect(after.code).toBe(0)
         // order 423 b: where the stop ends with the status line it says the cause the status says, and what mends it
-        expect(said.last).toBe(`FAIL: ${GONE}. Nothing finished is lost. ${changed ? `${stopCause423(after.last)}. ${STATUS}` : CARRIES}`)
+        expect(said.last).toBe(`FAIL: ${GONE}. Nothing finished is lost. ${changed ? `${stopCause423(after.last)}. ${stopMends430(after.last)}${STATUS}` : CARRIES}`)
         if (changed) {
           expect(said.last).toContain(`. Its line would be refused now and would draw nothing: the build changed since the test: run step 1's test again, give Brandon its report, stop. What changed: the stamp's references and floors `)
           expect(said.last.endsWith(`. ${TABLE}. ${STATUS}`)).toBe(true)
@@ -5754,7 +5765,7 @@ describe('order 410, MUST 9: the stop of a render names the render line only whe
     // the stop: '' only where the plan names the render line
     expect(L.renderStopSays({ next: 'node tools/handoff.mjs render', why: 'any words' })).toBe('')
     // (order 423 b: the stop says the words of the plan before its last sentence)
-    expect(L.renderStopSays({ next: 'node tools/handoff.mjs setup', why: 'the build in this clone is not made' })).toBe(`Its line is not the next one now: the build in this clone is not made. ${STATUS}`)
+    expect(L.renderStopSays({ next: 'node tools/handoff.mjs setup', why: 'the build in this clone is not made' })).toBe(`Its line is not the next one now: the build in this clone is not made. ${mends430('node tools/handoff.mjs setup')}${STATUS}`)
     expect(L.renderStopSays({ next: '', why: 'the short test ended in FAIL on this build' })).toBe(`Its line is not the next one now: the short test ended in FAIL on this build. ${STATUS}`)
     expect(L.renderStopSays(L.statusPlan({ ...base, ended: passed, job: stopped, renderWhy: why }))).toBe(`Its line would be refused now and would draw nothing: ${why}. ${TABLE}. ${STATUS}`)
     expect(L.renderStopSays(L.statusPlan({ ...base, ended: passed, job: stopped, packWhy: 'the pack is off' }))).toBe(`Its line would be refused now and would draw nothing: the pack is off. ${L.PACK_STOP}. ${STATUS}`)
@@ -6615,7 +6626,7 @@ describe('order 414, a: the status and the last sentence of a stop say only what
       expect(after.out).toContain('NEXT LINE: none')
       expect(after.out).not.toContain(`NEXT LINE: ${RENDER}`)
       // the stop and the status say the same of the same records
-      expect(said.last).toBe(`FAIL: ${GONE}. Nothing finished is lost. ${stopCause423(after.last)}. ${STATUS}`)
+      expect(said.last).toBe(`FAIL: ${GONE}. Nothing finished is lost. ${stopCause423(after.last)}. ${stopMends430(after.last)}${STATUS}`)
       expect(after.last).toContain(`render: "render" was stopped before it ended, and its line would be refused now and would draw nothing: ${DOCTOR}`)
       expect(after.last.endsWith('Do the one thing the table of 2.2 names for that sentence. If it names none, stop and give Brandon the report. Next line: none')).toBe(true)
       // the same records with ffmpeg there: the status names the render line, and says what it cannot know without a picture
@@ -9638,6 +9649,106 @@ describe('order 430, b: no Chrome of the tool is ended by tree or by group behin
   }, 240000)
 })
 
+// ----- order 430 d: the sentences the handoff says after FAIL, found by a walk of its sources ------------------------
+// The parts of a sentence, in their order, are all in it: `parts` are the words between what varies.
+const inOrder430 = (parts: string[], sentence: string) => {
+  let at = 0
+  for (const part of parts.map((x) => x.trim()).filter(Boolean)) {
+    const i = sentence.indexOf(part, at)
+    if (i < 0) return false
+    at = i + part.length
+  }
+  return true
+}
+// The functions and the constants of the handoff that make a reason which a line says after FAIL: a sentence that
+// is returned, pushed or named inside one of them is a sentence of a FAIL.
+const REASONS_430 = new Set(['stampProblems', 'renderRefusals', 'renderApprovalProblems', 'uploadApprovalProblems', 'placeProblem', 'filmOfApproved', 'desktopRoom', 'leftLinesSay', 'placeStopSays', 'jobLeftSays', 'ghMissing', 'stopVerdict', 'notReadyReasons', 'fullRender', 'buildChanged', 'hashCause', 'heldSentence', 'notSignedIn', 'notPrivate', 'NOT_RELEASED', 'PACK_STOP', 'NO_IDENTITY', 'BUILD_CHANGED', 'NO_REPO', 'approveArgs', 'ground', 'openHeld', 'keepPassedBefore', 'jobStep', 'check'])
+/**
+ * Every place of the handoff's own sources (tools/handoff.mjs and tools/lib/handoff*.mjs, without the stamp, the
+ * stand-in of the tests and the list itself) at which words of four or more are said after FAIL. The kinds of
+ * place: what is handed to `fail(` (its sentence) and to `refuse(`; what is handed to `end('FAIL', `; a `why`
+ * beside a `pass` that is not plainly true or beside `ok: false`; a `problem` or a `refuse` of a result; what is
+ * put into a `why` or a `bad`; a `why` named in tools/handoff.mjs; and what one of REASONS_430 returns, pushes or
+ * names. Words inside words (a part of a sentence) count with the sentence around them. A sentence that is said
+ * at a place of another kind is not found by this walk.
+ */
+const failSites430 = () => {
+  const files = ['tools/handoff.mjs', ...fs.readdirSync(rel('tools', 'lib')).filter((f) => /^handoff.*\.mjs$/.test(f) && !/^handoff-(stamp|stand-in|fails)\.mjs$/.test(f)).sort().map((f) => `tools/lib/${f}`)]
+  const sites: { at: string; top: string; site: string; chunks: string[] }[] = []
+  for (const file of files) {
+    const text = fs.readFileSync(rel(file), 'utf8')
+    const src = (n: any): string => text.slice(n.start, n.end)
+    const lineOf = (pos: number) => text.slice(0, pos).split('\n').length
+    const chunksOf = (n: any): string[] | null => (n.type === 'Literal' && typeof n.value === 'string' ? [n.value] : n.type === 'TemplateLiteral' ? n.quasis.map((q: any) => q.value.cooked) : null)
+    const nameOf = (p: any): string => (p.type === 'FunctionDeclaration' && p.id ? p.id.name : p.type === 'VariableDeclarator' && p.id.type === 'Identifier' ? p.id.name : '')
+    const walk = (n: any, parents: any[]) => {
+      if (!n || typeof n.type !== 'string') return
+      const c = chunksOf(n)
+      if (c) {
+        const top = parents.map(nameOf).find(Boolean) ?? ''
+        const words = c.join(' ').split(/\s+/).filter((w) => /[a-z]{2}/i.test(w)).length
+        let site = ''
+        for (let i = parents.length - 1, child = n; words >= 4 && i >= 0 && !site; child = parents[i], i--) {
+          const p = parents[i]
+          if (p.type === 'CallExpression' && p.arguments.includes(child)) {
+            const callee = src(p.callee)
+            const at = p.arguments.indexOf(child)
+            if (callee === 'fail' && (top === 'doctor' ? at === 3 : at === 0)) site = 'fail'
+            else if (callee === 'refuse' && at === 0) site = 'refuse'
+            else if (callee === 'end' && at === 1 && src(p.arguments[0]) === "'FAIL'") site = 'end'
+            else if (REASONS_430.has(top) && /\.push$/.test(callee)) site = 'reason'
+            else break
+          } else if (p.type === 'Property' && p.value === child) {
+            const obj = parents[i - 1]
+            const key = src(p.key)
+            const prop = (k: string) => obj?.properties?.find((x: any) => x.type === 'Property' && src(x.key) === k)
+            if (key === 'why' && ((prop('pass') && src(prop('pass').value) !== 'true') || (prop('ok') && src(prop('ok').value) === 'false'))) site = 'why'
+            else if (key === 'problem' || key === 'refuse') site = key
+            else break
+          } else if (p.type === 'VariableDeclarator' && p.init === child) {
+            if (src(p.id) === 'why' && file === 'tools/handoff.mjs') site = 'why'
+            else if (REASONS_430.has(top)) site = 'reason'
+            else break
+          } else if (p.type === 'AssignmentExpression' && p.right === child) {
+            if (/(^|\.)(why|bad)$/.test(src(p.left))) site = 'why'
+            else break
+          } else if (p.type === 'ReturnStatement' || (p.type === 'ArrowFunctionExpression' && p.body === child)) {
+            if (REASONS_430.has(top)) site = 'reason'
+            else break
+          } else if (['ConditionalExpression', 'LogicalExpression', 'TemplateLiteral', 'BinaryExpression', 'ParenthesizedExpression'].includes(p.type)) continue
+          else break
+        }
+        if (site) return void sites.push({ at: `${file}:${lineOf(n.start)}`, top, site, chunks: c })
+        if (n.type === 'TemplateLiteral') for (const e of n.expressions) walk(e, [...parents, n])
+        return
+      }
+      for (const k of Object.keys(n)) {
+        const v = n[k]
+        if (Array.isArray(v)) for (const x of v) walk(x, [...parents, n])
+        else if (v && typeof v.type === 'string') walk(v, [...parents, n])
+      }
+    }
+    walk(parseAst(text), [])
+  }
+  return sites
+}
+// What the walk finds and no line of the file says after FAIL, each named with why. Each is asked for below: one
+// that the walk does not find any more is a name that is over, and the test says so.
+const NO_FAIL_430: [string, string][] = [
+  ['could not be started (', 'a note on the watch of the card in the report of the short test'],
+  [' places match, and one is wanted', 'the tool of the remote team for the numbers of the opening (tools/handoff-opening.mjs), which the file never names'],
+  ['the build holds no maths probe', 'a row of the doctor that is noted only'],
+  ['the maths probe of the build has no mathsReport', 'a row of the doctor that is noted only'],
+  ['the page gave no second WebGL2 context for the maths probe', 'a row of the doctor that is noted only'],
+  ['the card would not run the maths probe', 'a row of the doctor that is noted only'],
+  ['the maths probe could not be asked: ', 'a row of the doctor that is noted only'],
+  ['the draft release "', 'what the upload says after PASS'],
+  ["the upload's test passed on ", "what the upload's own test says after PASS"],
+  ['No full render was started. Stop here', 'what the short test says after PASS'],
+  ['the two films, the loop and the screenshot pass every check (', 'what the check says after PASS'],
+  ['the four files and the report are in ', 'what the delivery says after PASS'],
+]
+
 describe('order 423, b: a stop of the render that ends with the status line says before it the cause the plan knows and what mends it, and no sentence points to a place of the file that does not hold its row', () => {
   const WIN = process.platform === 'win32'
   const GONE = '"render" was stopped before it ended: its process is gone (the machine slept or restarted, or the process was ended)'
@@ -9650,7 +9761,7 @@ describe('order 423, b: a stop of the render that ends with the status line says
   const passed = { setup: at410('PASS', 1), doctor: at410('PASS', 2), test: at410('PASS', 3, { pack: HERE410 }) }
   const begun = (H: string) => write410(path.join(H, 'render-state.json'), JSON.stringify({ sessions: [{ started: 'once' }] }))
 
-  it('423 b 1, the plan and the stop: in every case in which the stop of a render ends with the status line (the build of another commit, a doctor and a test that are old, a pack that changed, a pack that may not be used, no yes on record, a tool that is missing) it says the cause and what mends it in the words of the status, and its last sentence is the status line; a stop on record that is said later says the cause of now', () => {
+  it('423 b 1, the plan and the stop: in every case in which the stop of a render ends with the status line (the build of another commit, a doctor and a test that are old, a pack that changed, a pack that may not be used, no yes on record, a tool that is missing) it says the cause and what mends it in the words of the status, and its last sentence is the status line; where the plan knows the line that mends (the setup line, the doctor line, the test line) every kind of stop names it before that last sentence as the line the status will name, and tells no one to run it (order 430 d); a stop on record that is said later says the cause of now', () => {
     const base = { packages: true, engineHere: E410, engineBuilt: E410, renderBegun: true, pack: HERE410, job: null }
     const OTHER = { ...HERE410, 'manifest.json': SHA('e') }
     const OLD = 'd'.repeat(16)
@@ -9668,17 +9779,45 @@ describe('order 423, b: a stop of the render that ends with the status line says
       const plan = L.statusPlan({ ...o, ended: L.withStopRow(o.ended, 'render', E410, HERE410), job: L.RENDER_STOPPED })
       expect(plan.next, cause).toBe(next)
       expect(plan.why).toBe(`${AND423}${cause[0].toLowerCase()}${cause.slice(1)}`)
-      // the stop says those words before its last sentence, and its last sentence is the status line, word for word
-      expect(L.renderStopNext(o)).toBe(`${cause}. ${STATUS}`)
+      // the stop says those words before its last sentence, and its last sentence is the status line, word for word.
+      // Order 430 d: where the plan names a line, the stop names that same line between the two, as the line the
+      // status will name as the next one
+      const mends = next ? `The line that mends this is "${next}", and the status will name it as the next line. ` : ''
+      expect(mends).toBe(mends430(next))
+      expect(L.renderStopNext(o)).toBe(`${cause}. ${mends}${STATUS}`)
       const v = A.stopVerdict({ cmd: 'render', stops: 1, how: 'gone', line: RENDER, next: L.renderStopNext(o) })
-      expect(v).toEqual({ again: true, why: `${GONE}. Nothing finished is lost. ${cause}. ${STATUS}` })
+      expect(v).toEqual({ again: true, why: `${GONE}. Nothing finished is lost. ${cause}. ${mends}${STATUS}` })
       expect(v.why.endsWith(L.STATUS_SAYS)).toBe(true)
+      // each kind of stop that ends with the status line: a process that is gone, work that gave no sign of life
+      // and was ended, work that stood still and was ended
+      const kinds = [
+        { how: 'gone' as const },
+        { how: 'silent' as const, minutes: 12 },
+        { how: 'still' as const, seconds: 600, last: 'frame 12 of 4140' },
+      ]
+      for (const kind of kinds) {
+        const stop = A.stopVerdict({ cmd: 'render', stops: 1, line: RENDER, next: L.renderStopNext(o), ...kind })
+        expect(stop.again, kind.how).toBe(true)
+        expect(stop.why.startsWith('"render" was stopped before it ended: '), kind.how).toBe(true)
+        expect(stop.why.endsWith(`. Nothing finished is lost. ${cause}. ${mends}${STATUS}`), `${kind.how}: ${stop.why}`).toBe(true)
+        // the one rule of the file holds: the last sentence names the status line, and the stop names the line that
+        // mends without a word that says to run it
+        if (next) {
+          const at = stop.why.indexOf(`"${next}"`)
+          expect(at, `${kind.how}: ${stop.why}`).toBeGreaterThan(0)
+          expect(stop.why.slice(at - 'The line that mends this is '.length, at)).toBe('The line that mends this is ')
+          expect(stop.why.split(next).length - 1, 'the line is named once in the stop').toBe(1)
+        } else expect(stop.why).not.toContain('The line that mends this is')
+      }
     }
+    expect(cases.map((c) => c.next).filter(Boolean)).toEqual(['node tools/handoff.mjs setup', 'node tools/handoff.mjs doctor', 'node tools/handoff.mjs test'])
     expect(STATUS).toBe(L.STATUS_SAYS)
     // a stop on record with a cause, said later: it says what is known then, and no cause that is over
     const was = `${GONE}. Nothing finished is lost. ${cases[5].cause}. ${STATUS}`
     expect(A.stopSaidNow(was, { line: RENDER, next: L.renderStopNext(cases[5].o) })).toBe(was)
     expect(A.stopSaidNow(was, { line: RENDER, next: L.renderStopNext(cases[4].o) })).toBe(`${GONE}. Nothing finished is lost. ${cases[4].cause}. ${STATUS}`)
+    // (order 430 d) and where the cause of now has a line that mends, the stop that is said later names it too
+    expect(A.stopSaidNow(was, { line: RENDER, next: L.renderStopNext(cases[1].o) })).toBe(`${GONE}. Nothing finished is lost. ${cases[1].cause}. ${mends430('node tools/handoff.mjs doctor')}${STATUS}`)
     expect(A.stopSaidNow(was, { line: RENDER, next: '' })).toBe(`${GONE}. Nothing finished is lost. ${AGAIN}`)
     // a stop that names no line is given back as it is, and so is the stop of another word
     const last = A.stopVerdict({ cmd: 'render', stops: 2, how: 'gone', line: RENDER, made: false, next: L.renderStopNext(cases[5].o) }).why
@@ -9687,6 +9826,30 @@ describe('order 423, b: a stop of the render that ends with the status line says
     const check = A.stopVerdict({ cmd: 'check', stops: 1, how: 'gone', line: 'node tools/handoff.mjs check' }).why
     expect(A.stopSaidNow(check, { line: 'node tools/handoff.mjs check', next: '' })).toBe(check)
   })
+
+  it.skipIf(WIN)('430 d 1, command line: a render is found gone and the doctor and the short test on record passed for another build: the stop says so, names the doctor line before its last sentence as the line the status will name, and ends with the status line; the status after it names that same line beside NEXT LINE', () => {
+    const OLD = 'd'.repeat(16)
+    const { root, H } = scratch410({ ended: { ...passed, doctor: { ...passed.doctor, engineHash: OLD }, test: { ...passed.test, engineHash: OLD } } })
+    try {
+      begun(H)
+      killed410(H)
+      const said = line410(root, 'render')
+      expect(said.code).toBe(1)
+      const DOCTOR = 'node tools/handoff.mjs doctor'
+      expect(said.last).toBe(`FAIL: ${GONE}. Nothing finished is lost. ${BECAUSE}. "doctor" last passed for another build (engine ${OLD}), and this clone is engine ${E410}. The line that mends this is "${DOCTOR}", and the status will name it as the next line. ${STATUS}`)
+      // the status after it names the same line beside NEXT LINE, and says the same cause
+      const after = line410(root, 'status')
+      expect(after.code).toBe(0)
+      expect(after.out).toContain(`NEXT LINE: ${DOCTOR}`)
+      expect(after.last.endsWith(`. Next line: ${DOCTOR}`)).toBe(true)
+      expect(said.last).toBe(`FAIL: ${GONE}. Nothing finished is lost. ${stopCause423(after.last)}. ${stopMends430(after.last)}${STATUS}`)
+      // the record and the report say what the line said
+      expect(readJson(path.join(H, 'job.json'))).toMatchObject({ state: 'stopped', stops: 1, final: false, why: said.last.slice('FAIL: '.length) })
+      expect(lastLineOf(path.join(H, 'report-render.txt'))).toBe(said.last)
+    } finally {
+      sweep410(root)
+    }
+  }, 240000)
 
   it.skipIf(WIN)('423 b 2, command line: a render is found gone and the pack on disk is not the one the stamp names: the stop says that the pack may not be used, in the words of the status, with what is to do, and ends with the status line; the status after it says the same and names no line', () => {
     const { root, H } = scratch410({ ended: passed })
@@ -9702,7 +9865,7 @@ describe('order 423, b: a stop of the render that ends with the status line says
       const after = line410(root, 'status')
       expect(after.code).toBe(0)
       expect(after.out).toContain('NEXT LINE: none')
-      expect(said.last).toBe(`FAIL: ${GONE}. Nothing finished is lost. ${stopCause423(after.last)}. ${STATUS}`)
+      expect(said.last).toBe(`FAIL: ${GONE}. Nothing finished is lost. ${stopCause423(after.last)}. ${stopMends430(after.last)}${STATUS}`)
       // the record, the report and the row say what the line said
       expect(readJson(path.join(H, 'job.json'))).toMatchObject({ state: 'stopped', stops: 1, final: false, why: said.last.slice('FAIL: '.length) })
       expect(lastLineOf(path.join(H, 'report-render.txt'))).toBe(said.last)
@@ -9711,7 +9874,7 @@ describe('order 423, b: a stop of the render that ends with the status line says
     }
   }, 240000)
 
-  it('423 b 3, the file: every place of the file that a sentence of the status or of a stop names holds a row for that FAIL: the table of the render line in 2.2 for every refusal the guard of the render says, the table of 1.4 for a tool that is missing; and the row of the stop table says that the stop says why before its last sentence', () => {
+  it('423 b 3, the file: every place of the file that a sentence of the status or of a stop names holds a row for that FAIL: the table of the render line in 2.2 for every refusal the guard of the render says, the table of 1.4 for a tool that is missing; and the row of the stop table says that the stop says why before its last sentence; and (order 430 d) every sentence the tool can say after FAIL is in the tool\'s list by a walk of its sources, and every sentence of that list has its row: Git that is missing, a stamp that names no reference frame, and no row says stop where the tool names something to do', () => {
     const guide = fs.readFileSync(rel('RENDER-ON-YOUR-PC.md'), 'utf8')
     const section = (from: string, to: string) => guide.slice(guide.indexOf(from), guide.indexOf(to))
     const rows = (text: string) =>
@@ -9726,18 +9889,68 @@ describe('order 423, b: a stop of the render that ends with the status line says
     const renderTable = rows(two.slice(two.indexOf('Then the render:')))
     const doctorTable = rows(section('### 1.4 ', '### 1.5 '))
     expect(renderTable.at(-1)).toEqual({ first: 'anything else', does: 'stop and report' })
-    // a row names a sentence when one of its quoted patterns fits it: the parts between the dots, in their order.
-    // The row for anything else is no row for a sentence
-    const fits = (pattern: string, sentence: string) => {
-      let at = 0
-      for (const part of pattern.split('...').map((x) => x.trim()).filter(Boolean)) {
-        const i = sentence.indexOf(part, at)
-        if (i < 0) return false
-        at = i + part.length
-      }
-      return true
+    // a row names a sentence when one of its quoted patterns fits it: the parts between the dots, in their order
+    // (a name in pointed brackets, as in "<word>", stands for what varies too). The last row of a table, for
+    // anything else, is no row for a sentence
+    const LAST = /^(anything else|any other `FAIL:`.*)$/
+    const rowOf = (table: { first: string, does: string }[], sentence: string) => table.find((r) => !LAST.test(r.first) && [...r.first.matchAll(/`([^`]+)`/g)].some((m) => inOrder430(m[1].replace(/<[a-z ]+>/g, '...').split('...'), sentence)))
+    // ----- order 430 d, Two: the list is whole by the walk, and every sentence of it has its row -----
+    const sites = failSites430()
+    expect(sites.length, 'the walk found the places of the sources').toBeGreaterThanOrEqual(200)
+    const said = (s: { chunks: string[] }) => s.chunks.join('…')
+    const noFail = (s: { chunks: string[] }) => NO_FAIL_430.find(([words]) => said(s).includes(words))
+    const notInTheList = sites.filter((s) => !noFail(s) && !FAILS.some((f) => inOrder430(s.chunks, f.says))).map((s) => `${s.at} (${s.top}): ${said(s).slice(0, 160)}`)
+    const over = NO_FAIL_430.filter(([words]) => !sites.some((s) => said(s).includes(words))).map(([words]) => words)
+    // the tables: each word has the table of its step, and what every line can say has a table of its own with
+    // the table of the stop
+    const TABLES: Record<string, { first: string, does: string }[]> = {
+      any: rows(section('What every line can say. These', 'One stop the tool makes itself')).concat(rows(section('### Stop and recovery, one rule', 'Where your own command was cut off'))),
+      setup: rows(section('### 1.3 ', '### 1.4 ')),
+      doctor: doctorTable,
+      test: rows(section('### 1.5 ', '### 1.6 ')),
+      approve: rows(two.slice(0, two.indexOf('Then the render:'))),
+      render: renderTable,
+      check: rows(section('### 2.3 ', '### 2.4 ')),
+      deliver: rows(section('### 2.4 ', '### 2.5 ')),
+      upload: rows(section('### 2.5 ', '### 2.6 ')),
+      clean: rows(section('### 2.6 ', '### 2.7 ')),
     }
-    const rowOf = (table: { first: string, does: string }[], sentence: string) => table.find((r) => r.first !== 'anything else' && [...r.first.matchAll(/`([^`]+)`/g)].some((m) => fits(m[1], sentence)))
+    for (const [word, table] of Object.entries(TABLES)) expect(table.length, `the table of ${word}`).toBeGreaterThanOrEqual(3)
+    expect([...new Set(FAILS.map((f) => f.line))].sort()).toEqual(Object.keys(TABLES).sort())
+    // the words by which a sentence of the tool names something to do
+    const REMEDY = /\b[Rr]un (this line|the same line|its line|step 1|the delivery again|the check again|the doctor again|setup again|the render line again|the upload line again|it again)|Run: node|Install it with|install Node again|[Mm]ake room|Follow it to its end|to follow it|Brandon moves or renames|Brandon closes|Brandon runs this one line|Brandon takes that file|copy his words|Close it, open|the same line is run again|the upload line is run again|Run the status line|Run step 1's test|Give Brandon these lines|Do the one thing the table/
+    // a row that says stop and no more: stop, with sentences beside it that only say what not to do
+    const STOPS = /^(stop|Stop)\b[^.]*(\. (Do not|Delete nothing|Change no|Nothing )[^.]*)*\.?$/
+    const noRow: string[] = []
+    const asked = FAILS.filter((f) => !f.part && !f.own)
+    for (const f of asked) {
+      // a sentence is looked for in the table of its step and then in the table of what every line can say (rule 5)
+      const row = rowOf([...TABLES[f.line], ...(f.line === 'any' ? [] : TABLES.any)], f.says)
+      // the doctor and the render line: the tables that the tool's own sentences name, so every sentence has a row
+      // of its own there. Every other line: a sentence that names something to do has a row of its own, and a
+      // sentence that names nothing to do has the last row of its table, which says stop
+      const strict = f.line === 'doctor' || f.line === 'render'
+      const remedy = REMEDY.test(f.says)
+      const where = `[${f.line}] ${f.says.replace(/\n/g, ' ').slice(0, 200)}`
+      if (!row && strict) noRow.push(`no row of its own: ${where}`)
+      else if (!row && remedy) noRow.push(`no row, and the sentence names something to do: ${where}`)
+      else if (!row && f.line !== 'any' && !TABLES[f.line].some((r) => LAST.test(r.first))) noRow.push(`no last row in its table: ${where}`)
+      else if (row && remedy && STOPS.test(row.does)) noRow.push(`its row says stop ("${row.first.slice(0, 60)}"), and the sentence names something to do: ${where}`)
+    }
+    expect(asked.length).toBeGreaterThanOrEqual(200)
+    expect({ notInTheList, over, noRow }).toEqual({ notInTheList: [], over: [], noRow: [] })
+    // the reader's two cases by name: Git that is missing, in the table the row of 2.2 sends to, and a stamp that
+    // names no reference frame, in the table of the render line
+    const git = FAILS.find((f) => f.line === 'doctor' && f.says.startsWith('git '))
+    expect(git?.says.startsWith('git is missing. Install it with this line, then run the doctor again: winget install --id Git.Git -e ')).toBe(true)
+    expect(rowOf(doctorTable, git?.says ?? '')?.does).toBe('run the line of 1.1 for that program, which is the line the sentence names, and go on as 1.1 says after a winget line. Then run the doctor again')
+    const noFrame = `${L.stampProblems({ ...readJson(rel('render', 'STAMP.json')), references: [] }).find((p: string) => p.includes('reference frame'))}. Nothing was drawn`
+    expect(noFrame).toBe('the stamp names no reference frame. Nothing was drawn')
+    expect(FAILS.some((f) => f.line === 'render' && f.says === noFrame)).toBe(true)
+    expect(rowOf(renderTable, noFrame)?.does.startsWith('stop and tell Brandon, with those words.')).toBe(true)
+    // rule 5 of the file leads to the table of what every line can say
+    expect(guide.replace(/\s+/g, ' ')).toContain('look for its sentence in the table of the step you are in, and then in the table "What every line can say" of "Stop and recovery, one rule"')
+
     // what the guard of the render says, by the tool's own functions
     const stamp = { ...readJson(rel('render', 'STAMP.json')), releasedForFinalRender: true, stillToDraw: [] }
     const ok = { stamp, engineHash: stamp.engineHash, doctor: { pass: true }, test: { pass: true, engineHash: stamp.engineHash, machine: 'm' }, sound: [], machine: 'm', freeGb: 500, needGb: 100 }
@@ -9749,7 +9962,8 @@ describe('order 423, b: a stop of the render that ends with the status line says
     expect(L.statusPlan({ packages: true, engineHere: E410, engineBuilt: E410, renderBegun: true, pack: HERE410, job: null, ended: passed, renderWhy: doctor }).why).toBe(`the render line would be refused now and would draw nothing: ${doctor}. ${TABLE}`)
     expect(rowOf(renderTable, doctor), 'the table of the render line in 2.2 holds no row for a doctor that does not pass').toBeTruthy()
     expect(rowOf(renderTable, doctor)?.does).toBe('the table of 1.4 holds: do the one thing it names for what the sentence says. Where that is an install line, the sentence names it. When the doctor passes again, run the status line and then the line it names')
-    expect(doctorTable.find((r) => r.first === 'ffmpeg or ffprobe is missing or too old')?.does).toBe('run the ffmpeg line below, then the doctor again')
+    expect(doctorTable.find((r) => r.first.startsWith('ffmpeg or ffprobe is missing or too old ('))?.does).toBe('run the ffmpeg line below, then the doctor again')
+    expect(rowOf(doctorTable, INSTALL.slice(INSTALL.indexOf('ffmpeg is missing')))?.does).toBe('run the ffmpeg line below, then the doctor again')
     // every other refusal the guard says before anything is drawn has its row there too
     const says = [
       L.renderRefusals({ ...ok, test: null })[0],
@@ -9765,8 +9979,8 @@ describe('order 423, b: a stop of the render that ends with the status line says
     ]
     expect(says.map((s) => s.split(/[ .:(]/).slice(0, 3).join(' '))).toEqual(['the short test', 'the short test', 'the short test', 'the short test', 'the engine here', 'the film is', '10 GB of', 'the build changed', 'the build changed', 'the opening pack'])
     for (const sentence of says) expect(rowOf(renderTable, sentence), sentence).toBeTruthy()
-    // the two that the table names in plain words
-    for (const first of ['a final mix is missing or is not the one the stamp names', 'the page draws in software, or on another card']) expect(renderTable.some((r) => r.first === first), first).toBe(true)
+    // the two that the table names in plain words (order 430 d: and by the words of the tool beside them)
+    for (const first of ['a final mix is missing or is not the one the stamp names (', 'the page draws in software, or on another card (']) expect(renderTable.some((r) => r.first.startsWith(first)), first).toBe(true)
     // every part of the file that a sentence of the plan names by its number is a part of the file
     const plans = [
       L.statusPlan({ packages: true, engineHere: E410, engineBuilt: E410, renderBegun: true, pack: HERE410, job: null, ended: passed, renderWhy: doctor }),
@@ -9783,6 +9997,10 @@ describe('order 423, b: a stop of the render that ends with the status line says
     const stopTable = rows(section('### Stop and recovery, one rule', 'Where your own command was cut off'))
     expect(stopTable.slice(1).map((r) => r.first)).toEqual(['`Run the same line again` and the line of the word', `\`${STATUS}\``, '`Do not run the line again: stop and give Brandon the report`'])
     expect(stopTable[2].does.startsWith('run the status line. Only the stop of a render ends so, and it says why before that sentence, which the status says again beside `WHERE THE WORK STANDS:`. The status names the next line beside `NEXT LINE:`.')).toBe(true)
+    // order 430 d, One: the row says that the stop names the line that mends, and that the status line is run all the same
+    expect(stopTable[2].does).toContain('the stop has named it already before its last sentence, with the words `The line that mends this is ..., and the status will name it as the next line`: that tells you which line is coming, and not to run it from there. Run the status line all the same.')
+    expect(inOrder430('The line that mends this is ..., and the status will name it as the next line'.split('...'), L.mendsSays('node tools/handoff.mjs setup'))).toBe(true)
+
     expect(guideCommands(guide).size).toBe(27)
   })
 })

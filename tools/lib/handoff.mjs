@@ -1288,6 +1288,13 @@ export const RENDER_REFUSED_NOW = 'its line would be refused now and would draw 
 /** Order 405: the last words of a stop of the render that does not name the render line (no dot: the line is its end). */
 export const STATUS_SAYS = `Run the status line, which says where the work stands and which line comes next, if any: ${LINE('status')}`
 /**
+ * Order 430 d: where the plan knows the line that mends the cause of a stop (the setup line, the doctor line or the
+ * test line), the stop names it before its last sentence, as the line the status will name beside NEXT LINE for the
+ * same records. It does not say to run it from the stop: the last sentence stays the status line.
+ * @param {string} line the line the plan names
+ */
+export const mendsSays = (line) => `The line that mends this is "${line}", and the status will name it as the next line`
+/**
  * Order 410, MUST 9: the words of a stop of the render where the plan names another line than the render line, or
  * none, and none of the sentences above is the reason (no capital, no dot).
  */
@@ -1535,6 +1542,8 @@ export const RENDER_STOPPED = Object.freeze({ cmd: 'render', state: 'stopped', a
  * knows, with what mends it, in the words the status says beside WHERE THE WORK STANDS: the sentence of the plan,
  * without its first words (the stop has said that the render was stopped). So the stop and the status say the same
  * of the same records, for every case in which the stop ends so. Its last sentence stays the status line.
+ * Order 430 d: where the plan names a line that mends the cause (the setup line, the doctor line or the test line),
+ * the stop names that line too, as the one the status will name as the next line, before its last sentence.
  * @param {{ why: string, next?: string, notLooked?: string, left?: string }} plan what statusPlan gives for the records, with RENDER_STOPPED as its `job`
  */
 export function renderStopSays(plan) {
@@ -1547,7 +1556,9 @@ export function renderStopSays(plan) {
   // the plan of a render that was stopped begins with those words. Any other plan is said whole behind the words
   // that the render line is not the next one now. (What the look left alone is in the words of the plan.)
   const why = said.startsWith(RENDER_STOPPED_AND) ? said.slice(RENDER_STOPPED_AND.length) : said ? `${RENDER_NOT_NEXT_NOW}: ${said}` : RENDER_NOT_NEXT_NOW
-  return `${why[0].toUpperCase()}${why.slice(1)}. ${STATUS_SAYS}`
+  // order 430 d: the line that mends, where the plan knows one, in the words of the status for the same records
+  const mends = plan.next ? `${mendsSays(plan.next)}. ` : ''
+  return `${why[0].toUpperCase()}${why.slice(1)}. ${mends}${STATUS_SAYS}`
 }
 
 /**
