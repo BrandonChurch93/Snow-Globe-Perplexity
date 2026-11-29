@@ -1,0 +1,35 @@
+{
+  "critic": "R5",
+  "score": 7,
+  "pass": false,
+  "issues": [
+    {
+      "severity": "major",
+      "file": "set-A-06.jpg",
+      "where": "the pond in front of the cottage, under the lamp post, all through the summer hold and largest in the interior move (frames 1700-1858); also at hero in set-A-07.jpg 2016-2042 and in set-A-01.jpg 1728",
+      "what": "the summer pond renders as flat white and pale grey rectangles instead of water, so the closest and most rewarding shot in the film has what look like holes in the middle of the miniature; the winter pond in the same spot is a dark mirror holding the lamp's reflection",
+      "fix": "render the summer pond as dark still water like the winter ice, mirroring the lanterns and the lamp with no flat white shapes, and check it in every summer frame including the interior move"
+    },
+    {
+      "severity": "major",
+      "file": "set-A-08.jpg",
+      "where": "the water and the lower third of the glass through the whole fall hold (2160-2734), and the shakes either side of it (set-A-07.jpg 2094-2158, set-A-09.jpg 2736-2826)",
+      "what": "fall is the only season with coloured water: a teal-green haze fills the interior, an acid-green band runs where the glass meets the base over bright green grass, and both shakes turn the whole globe mint, a colour no season owns. The glass reads as a different, tinted glass, the ground keeps summer's green, and the interior is the darkest and flattest of the four, so fall is the season that looks least finished",
+      "fix": "keep the water and glass as clear as in the other three seasons, cover the ground in fallen leaves instead of green grass, light the interior warm amber from the lamp and the jack-o'-lanterns with green kept to the windows, raise its brightness and contrast to match the other seasons, and make the shake cloud orange leaves in clear water rather than a mint fog"
+    },
+    {
+      "severity": "major",
+      "file": "set-A-02.jpg",
+      "where": "the open after the pull-back settles, frames 208-574 (about 3.5-9.6 s)",
+      "what": "the pull-back has done nearly all of its travel by about 3 s, and from there to the first shake at 9.6 s the globe keeps the same size and place in frame, shifting only a few pixels with the 2.6 degree arc; that is about 6 s of an almost unchanged winter picture, the stillest stretch of the film, right where a feed viewer decides whether to stay, and it holds the idea (shake, new season) back to 10-12 s",
+      "fix": "spread the pull-back's ease so it is still visibly travelling through bar 2, and give bars 3-4 a move that reads at phone size, such as a wider arc with visible parallax across the miniature, so the open builds into the first shake instead of idling"
+    },
+    {
+      "severity": "minor",
+      "file": "set-A-04.jpg",
+      "where": "the base end of the spring move, frames 1034-1086",
+      "what": "the top edge of the frame cuts the top of the globe, the chimney and the blossom canopy, so the miniature does not wholly stay in frame and spring's best feature is out of shot at the peak of its own move",
+      "fix": "stop the move a little shorter or raise the aim at its closest point so the chimney and the canopy clear the top edge"
+    }
+  ]
+}

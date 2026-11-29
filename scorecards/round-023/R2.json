@@ -1,0 +1,178 @@
+{
+ "critic": "R2",
+ "round": 23,
+ "unit": "film",
+ "judgedCommit": "cebdd1cb2b05ae7e271ebfafea818bb5db838fc8",
+ "tier": "final",
+ "jurorsPerImage": 5,
+ "panel": [
+  "claude_sonnet_5_5",
+  "gemini_neon",
+  "gpt_6_2_astra",
+  "kimi_k3",
+  "pplx_computer_glm_5_3_1009"
+ ],
+ "controlShare": 0.7,
+ "controlVotes": "7 of 10",
+ "judgedShare": 0.25,
+ "judgedVotes": "5 of 20",
+ "maxShareGap": 0.2,
+ "bar": 0.5,
+ "pass": false,
+ "missing": false,
+ "images": [
+  {
+   "file": "set-A-01.jpg",
+   "kind": "judged",
+   "id": "film-hold-open",
+   "sha256": "54896df8aec925ac9e5a02cf77084c86668661ed7e4731aa8a86809f38239f28",
+   "votes": [
+    "b",
+    "c",
+    "c",
+    "c",
+    "c"
+   ],
+   "jurors": [
+    "viewer_r23_01",
+    "viewer_r23_05",
+    "viewer_r23_09",
+    "viewer_r23_13",
+    "viewer_r23_17"
+   ],
+   "models": [
+    "claude_sonnet_5_5",
+    "gpt_6_2_astra",
+    "gemini_neon",
+    "pplx_computer_glm_5_3_1009",
+    "kimi_k3"
+   ],
+   "aOrB": 1,
+   "answers": 5
+  },
+  {
+   "file": "set-A-02.jpg",
+   "kind": "control",
+   "id": "the approved image references/approved/winter-rest.png",
+   "sha256": "97703992b9ac148d383783ba527cdc0a0604a76b6627e53d74372c75d66d87c7",
+   "votes": [
+    "b",
+    "a",
+    "c",
+    "c",
+    "c"
+   ],
+   "reusedFromRound": [
+    3
+   ],
+   "aOrB": 2,
+   "answers": 5
+  },
+  {
+   "file": "set-A-03.jpg",
+   "kind": "judged",
+   "id": "film-shake-1-landed",
+   "sha256": "32c89c9655d84d13f87c460de4cf1a8e7d16f86dab529557d38d6464923c9d84",
+   "votes": [
+    "b",
+    "c",
+    "c",
+    "c",
+    "c"
+   ],
+   "jurors": [
+    "viewer_r23_02",
+    "viewer_r23_06",
+    "viewer_r23_10",
+    "viewer_r23_14",
+    "viewer_r23_18"
+   ],
+   "models": [
+    "claude_sonnet_5_5",
+    "gpt_6_2_astra",
+    "gemini_neon",
+    "pplx_computer_glm_5_3_1009",
+    "kimi_k3"
+   ],
+   "aOrB": 1,
+   "answers": 5
+  },
+  {
+   "file": "set-A-04.jpg",
+   "kind": "judged",
+   "id": "film-shake-1-landing",
+   "sha256": "617087457cb839100716c7786f892605be5b996307448c475cd41769d2e18328",
+   "votes": [
+    "b",
+    "c",
+    "c",
+    "c",
+    "c"
+   ],
+   "jurors": [
+    "viewer_r23_03",
+    "viewer_r23_07",
+    "viewer_r23_11",
+    "viewer_r23_15",
+    "viewer_r23_19"
+   ],
+   "models": [
+    "claude_sonnet_5_5",
+    "gpt_6_2_astra",
+    "gemini_neon",
+    "pplx_computer_glm_5_3_1009",
+    "kimi_k3"
+   ],
+   "aOrB": 1,
+   "answers": 5
+  },
+  {
+   "file": "set-A-05.jpg",
+   "kind": "judged",
+   "id": "film-reveal",
+   "sha256": "c9f4aea06892eb40bc642edc188cd80f8f801b0e16ec1e49403e202e0c69c18a",
+   "votes": [
+    "b",
+    "c",
+    "c",
+    "c",
+    "b"
+   ],
+   "jurors": [
+    "viewer_r23_04",
+    "viewer_r23_08",
+    "viewer_r23_12",
+    "viewer_r23_16",
+    "viewer_r23_20"
+   ],
+   "models": [
+    "claude_sonnet_5_5",
+    "gpt_6_2_astra",
+    "gemini_neon",
+    "pplx_computer_glm_5_3_1009",
+    "kimi_k3"
+   ],
+   "aOrB": 2,
+   "answers": 5
+  },
+  {
+   "file": "set-A-06.jpg",
+   "kind": "control",
+   "id": "the approved image references/approved/spring-shake.png",
+   "sha256": "f29a69f5f1ac0361b09de022c168c6ce6d588679be6312aaae9989d0b68ec0aa",
+   "votes": [
+    "b",
+    "b",
+    "b",
+    "b",
+    "b"
+   ],
+   "reusedFromRound": [
+    8
+   ],
+   "aOrB": 5,
+   "answers": 5
+  }
+ ],
+ "countsAs": "one major issue (kit/07-QUALITY-BAR.md, R2: \"A failed R2 counts as one major issue\")"
+}

@@ -1,48 +1,53 @@
 {
-  "number": 325,
-  "time": "2026-11-29 14:15 UTC",
+  "number": 326,
+  "time": "2026-11-29 15:02 UTC",
   "phase": "6",
   "unit": "",
   "lines": [
-    "Status 325 · 2026-11-29 14:15 UTC · Phase 6",
-    "Status 325, 7:15 AM MT Nov 29. Nothing new waits on you. Still open with you, unchanged: your word on Preview 14, the opening alone with sound, out since 1:46 PM on Nov 28.",
-    "Phases 0 to 5 are complete. Phase 6, the films, in four steps. One: Round 23, the film's first judging round: every share given to the eight helper machines is drawn, and two machines now put the round's two packs together; then the critics and the jury of five; you receive its scores and its pictures in a status. Two: the render handoff, in a round of mends whose end the builder moved once, to 7:30 PM today, then a fresh reading and a second hosted proof before you get one file to follow. Three: the 4K render runs on your PC when you start it. Four: you receive With Prompt, Without Prompt, Portfolio Looping Video and Portfolio Screenshot.",
-    "Round 23, the drawing, read at 7:12 AM. The fourth machine at the final quality wrote at 6:52 AM, so all four are done. Its stress moment is the shake from fall into winter encoded at two bit rates; its mail gives the tool's line as \"shake shake-4, frame 2826, 136.75 s a frame: 20 Mbps 44.0 dB (20.1 Mbps in the file), 5 Mbps 38.7 dB (5.4 Mbps in the file), a loss of 5.3 dB\". The quality bar sets no number for it; a critic judges the encoded frames by eye. The motion sheets' lines that had not started were dealt out at 6:51 AM and 6:54 AM (decision 417 in the log): the camera's move in the close, 264 frames, was shared between the machine that puts the motion pack together and four machines that were done, and the portfolio loop's two lines went to a fifth. All eight motion markers came between 6:51 AM and 7:08 AM; each branch's head was read here on the repo and is equal to its mail. The machine that puts the pack together wrote, saved here at 7:12 AM, that the close's move is whole, in its tool's words \"sheet: done · 22 sheets · 264 frames (0 rendered, 264 reused) · 30 s\"; by its own count its machine drew 93 of them and the four helpers hold 177. It now draws the loop's sheets with the fifth machine's frames in, then the whole film's sheets and the pack, due by 8:48 AM. The round's line in the progress log now carries the tick for the machine checks, and the gate's two result files are filed in the repo.",
-    "The render handoff. The first group's mended head went back to the reader at 7:00 AM for a second look, its answer due by 8:00 AM. The reader's four points on the third group, told in the last status, went to the builder at 7:03 AM as an order of six points (decision 418 in the log): the reader's four, the third of them in two parts, and a test that runs the tool's own command line through the code of the stop. For the file manager's small files the reader's own proposal is ordered: they are let be at delivery only when they are plain files, and are never removed, replaced or sent. The builder's line of 7:11 AM: the first mend of the second group is pushed, with the type check passing and 326 tests passing and 1 skipped in the two handoff test files, by its own measure. It also writes that the two new orders put its limit of 2:43 PM out of reach and names a later end, 7:30 PM today, which its order lets it do once; its five figures for the work left sum to 655 minutes, my sum. So the one file you follow comes this evening at the earliest. The film's own next steps, the judging round and the low resolution films, do not wait for it.",
-    "The four pictures are Round 23's own sheets, shown small, 12 frames each, drawn on helper machines; none is judged yet, and all show the main branch's look without the two what-ifs. Still 523: the portfolio loop at the review quality, one frame every two thirds of a second, spring at rest, lifted with the glass full of petals, set down and clearing. Still 524: the loop's seam, the sheet's last six frames and its first six, 7.80 s to 7.97 s and 0 s to 0.17 s; at this size no step shows where the loop ends and begins. Still 525: one of fall's camera move sheets at the review quality, 40.57 s to 40.93 s, every second frame. Still 526: the shake from fall into winter at the final quality, 45.6 s to 47.97 s, fall's storm of leaves, the glow of the change, then winter's base and its snow.",
-    "Due next: the reader's answer on the first group by 8:00 AM; the motion pack by 8:48 AM and the pack of stills by 9:18 AM, each taken file by file with its size read first, since this machine's disk is near its floor; then the critics for motion, the whole, the scroll stop and compression and the jury of five, the scores and the round's ruling. From the handoff: the builder's line when the second group's mends are pushed, and that head to the reader.",
+    "Status 326 · 2026-11-29 15:02 UTC · Phase 6",
+    "Status 326, 8:02 AM MT Nov 29. Nothing new waits on you. Still open with you, unchanged: your word on Preview 14, the opening alone with sound, out since 1:46 PM on Nov 28.",
+    "Phases 0 to 5 are complete. Phase 6, the films, in four steps. One: Round 23, the film's first judging round: the jury and two of the four critics have answered, the motion critic can start now, the scroll stop's critic waits on a mend of the round's own tools; you receive the last scores and the round's ruling in a status. Two: the render handoff, in a round of mends, the builder's report due by 7:30 PM today, then a fresh reading and a second hosted proof before you get one file to follow. Three: the 4K render runs on your PC when you start it. Four: you receive With Prompt, Without Prompt, Portfolio Looping Video and Portfolio Screenshot.",
+    "The jury (Still 527). Twenty fresh viewers of five families each got one picture and said what it is. On the film's four pictures 5 of 20 chose one of the first two of the four answers, a professional's photograph or a frame of a top budget film or game (all five chose the frame); the other 15 chose \"an ordinary 3D render, such as a stock product image\". The two approved pictures stand at 7 of 10 (winter at rest 2 of 5, spring's shake 5 of 5, votes taken once in Rounds 3 and 8 and used again, as the kit rules). The film may lie 0.2 below that share, so its bar is 10 of 20. The jury does not pass and counts as one major issue. Ten of the fifteen name the centered, studio style staging among their reasons (my count); one of them: \"The isolated, dead-center staging reads like a rendered product beauty shot.\" Others name the tree's trunk as smooth ribbons, petals as copies of one shape, frost that repeats like a texture, and chimney smoke inside a sealed globe.",
+    "The whole film's critic (Still 528) answered in two parts, 7 and 8; the lower counts, against the pass score of 9. Six major issues, in the critic's words. Part one, in at 7:54 AM: \"the summer pond renders as flat white and pale grey rectangles instead of water\"; \"fall is the only season with coloured water\", a teal green haze, and both of its shakes turn the globe mint; after the opening's pull back the film holds \"about 6 s of an almost unchanged winter picture\". Part two: summer \"reads as a gold particle storm before it reads as a season\"; spring's two wide views \"bury the cottage and tree in a pink veil\"; the last frame \"lands on almost exactly the same cottage-and-tree image\" as the first. One minor point: spring's camera move cuts the top of the globe. The pond I check against the approved picture next, since a pond drawn as flat shapes could be a fault and not a matter of look.",
+    "The compression critic (Still 530) answered 10 and 9, in at 7:56 AM; the lower counts, 9, and it passes: no severe or major issue, six minor ones, most on the last storm at 5 Mbps, such as thin orange streaks losing colour and near black areas coded as flat blocks that show only with the contrast lifted.",
+    "The scroll stop's critic is held back (Still 529). The machine that put the stills together found at 7:31 AM that the seven pictures of the film with prompt's opening were \"one and the same file, byte for byte\", a winter frame of the other film, and that three of the measures' passes were taken on wholly black pictures. The fault is in the tool that takes the judges' pictures of the opening: by its builder's test it read the 3D canvas, which is black while the prompt screen is drawn over it. A mend was ordered at 7:45 AM and pushed at 7:50 AM by its builder's clock; a fresh reader started on it at 7:55 AM, answer due by 9:10 AM, and the pictures are being drawn again, report due by 9:05 AM. The measures' own line reads \"36 of 36 lines, 0 red\", three of those on the black pictures; the cover at the swap stands at 0.9694, 0.889, 0.9572 and 0.961 for the four shakes against 0.85.",
+    "The motion pack is whole, by its assembler's report of 7:59 AM: 124 sheets in 16 parts, none missing. It had stuck on the build's cap of 450 frames on disk: its lines need about 1,450 at once (the assembler's sum), so each run threw out and drew again what the last had drawn, and its machine lost its own frames of the open and the close, \"about 71 min of drawing at my rates (my sum)\". Its proposal to step around the cap was refused, since the kit lets no command hold more than the cap. One mend of the tool was ordered at 7:43 AM instead: a finished sheet is kept without its frames. It was pushed at 7:53 AM by its builder's clock and the pack then ran once with nothing drawn again; a fresh reader started on the mend at 7:55 AM, answer due by 9:20 AM.",
+    "Where the round stands: with the jury's result and six major issues it cannot pass, whatever the last two critics say. The clock allows no second round; it prints \"extra rounds: no\". By the kit the build is then kept as it is, each major issue goes into the log as an open item with its picture and the critic's words, and the film goes on to its last steps. Nothing of the look changes without your word.",
+    "The render handoff. The reader's second answer on the first group came at 7:18 AM: \"GROUP 1 AGAIN: no.\", with three must points and two should points: a link or a foreign file put in the tool's way could empty or overwrite its earlier records. All five went to the builder at 7:25 AM as rules that hold at every place (decision 419 in the log). The same reader then listed where else the same could happen: \"SWEEP: 42 places OPEN, 7 moments OPEN (5 Desktop, 2 upload/clean).\" That list is not ruled yet.",
+    "The four pictures. Still 527: the jury's six pictures; top row the film's hold on winter, the approved winter picture, the film just after the first landing; bottom row the film at the first landing, the film at 3.00 s, the approved picture of spring's shake. Still 528: the whole film as its critic got it, 12 frames with their times and 21 stills in order. Still 529: the fault in the opening's pictures; left the first 3 seconds of the film without prompt in seven frames, right the same winter picture seven times where the opening of the film with prompt should be. Still 530: compression in pairs, before encoding left and out of the encode right: winter's hold at 4.80 s and fall's hold at 40.80 s above, the storms at 11.10 s and 47.10 s below.",
+    "Due next: the motion pack fetched and its critics started; the opening's pictures by 9:05 AM, then the scroll stop's critic; the two readers' answers on the mends by 9:10 AM and 9:20 AM; my ruling on the reader's list; the round's open items written into the log; from the handoff, the builder's line when the second group's mends are pushed.",
     "Sound credits stand at 7,420 of 10,000 and stay there: music 4,851, sound effects 2,569, summed again from the ledger's 52 lines for this status. Nothing was generated.",
     "Still open with you, unchanged: the two what-ifs of Preview 12 (the sand mound leaving, fall's faces going out) stay off the film until you say yes.",
-    "Not verified: every number in the helpers', the reader's and the builder's mails, none of which is run here; that a helper's frames equal what another machine would draw, beyond each marker's calibration value; the builder's new end; how long the packs take; the live address in a signed-in browser, since a browser here that is not signed in is sent to the sign-in page; a real graphics card, a phone in the hand, Safari and Firefox; how any mix sounds.",
-    "phase 6: 83.43 h used of its 12.00 h box",
-    "allowance (after the review): 83.43 h used of 12.00 h allowed",
+    "Not verified: every number in the helpers', the readers' and the builders' mails, none of which is run here; the cause of the opening's fault beyond its builder's test; whether the two mends pass their reading; the motion pack's 124 sheets, not fetched or looked at here yet; the critics' points against the approved pictures, not yet looked at one by one; the live address in a signed-in browser, since a browser here that is not signed in is sent to the sign-in page; a real graphics card, a phone in the hand, Safari and Firefox; how any mix sounds.",
+    "phase 6: 84.21 h used of its 12.00 h box",
+    "allowance (after the review): 84.21 h used of 12.00 h allowed",
     "App: https://snow-globe-seasons.pplx.app",
     "Review page: https://snow-globe-seasons.pplx.app/review.html"
   ],
   "pictures": [
     {
-      "file": "out/stills/status/status-325-1.jpg",
-      "caption": "Still 523. Round 23's sheet of the portfolio loop at the review quality, 12 frames from 0 s to 7.33 s, its helper's sheet, not judged yet",
-      "w": 1149,
-      "h": 986
+      "file": "out/stills/status/status-326-1.jpg",
+      "caption": "Still 527. Round 23's jury, its six pictures: top row the film's hold on winter, the approved winter picture, the film just after the first landing; bottom row the film at the first landing, the film at 3.00 s, the approved picture of spring's shake. The film's four got 5 of 20 votes against 7 of 10 for the approved two",
+      "w": 1200,
+      "h": 761
     },
     {
-      "file": "out/stills/status/status-325-2.jpg",
-      "caption": "Still 524. Round 23's sheet of the loop's seam at the review quality, 7.80 s to 7.97 s and 0 s to 0.17 s, its helper's sheet, not judged yet",
-      "w": 1149,
-      "h": 986
+      "file": "out/stills/status/status-326-2.jpg",
+      "caption": "Still 528. Round 23, the whole film as its critic got it: 12 frames with their times and 21 stills in order. Scored 7 and 8, the lower counts",
+      "w": 1200,
+      "h": 886
     },
     {
-      "file": "out/stills/status/status-325-3.jpg",
-      "caption": "Still 525. Round 23's sheet 12 of fall's camera move at the review quality, 12 film frames from 40.57 s to 40.93 s, its helper's sheet, not judged yet",
-      "w": 1149,
-      "h": 986
+      "file": "out/stills/status/status-326-3.jpg",
+      "caption": "Still 529. Round 23, the fault in the opening's judging pictures: left the first 3 seconds of the film without prompt in seven frames, right the same winter picture seven times where the opening of the film with prompt should be. Being mended",
+      "w": 1200,
+      "h": 375
     },
     {
-      "file": "out/stills/status/status-325-4.jpg",
-      "caption": "Still 526. Round 23's sheet of the shake from fall into winter at the final quality, 12 film frames from 45.6 s to 47.97 s, its helper's sheet, not judged yet",
-      "w": 1149,
-      "h": 986
+      "file": "out/stills/status/status-326-4.jpg",
+      "caption": "Still 530. Round 23, compression in pairs, before encoding left and out of the encode at 5 Mbps right: winter's hold at 4.80 s and fall's hold at 40.80 s above, the storms at 11.10 s and 47.10 s below. Scored 10 and 9, the lower counts",
+      "w": 1200,
+      "h": 343
     }
   ]
 }

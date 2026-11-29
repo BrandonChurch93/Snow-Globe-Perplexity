@@ -1,0 +1,28 @@
+{
+  "critic": "R5",
+  "score": 8,
+  "pass": false,
+  "issues": [
+    {
+      "severity": "major",
+      "file": "set-B-02.jpg",
+      "where": "frames 10–12, the summer reveal",
+      "what": "Summer reads as a gold particle storm before it reads as a season. The two full-globe views hide most of the green canopy and flowers, while the close-up that finally reveals them crops away most of the shell base. The strongest summer cues never land together.",
+      "fix": "After the shake, let the gold swirl clear enough to show the green canopy and sunflowers with the shell base still in frame, then cut in for detail."
+    },
+    {
+      "severity": "major",
+      "file": "set-B-01.jpg",
+      "where": "frames 6–8, the spring reveal",
+      "what": "The two wide views bury the cottage and tree in a pink veil, and the close-up cuts through the blossom crown. Spring has a distinctive color and base but no clear hero view before the next shake.",
+      "fix": "Add a clear full-globe beat after the petal burst and frame the close-up high enough to show the flowering canopy."
+    },
+    {
+      "severity": "major",
+      "file": "set-B-03.jpg",
+      "where": "frame 21, compared with the opening frame in set-B-01.jpg",
+      "what": "The push-in reverses the opening pullback neatly, but it lands on almost exactly the same cottage-and-tree image. The return reads more like a loop reset than a final payoff.",
+      "fix": "Keep the mirrored push-in but give the last shot one resolving change, such as holding until the snow settles and the cottage light reflects in a still pond."
+    }
+  ]
+}
