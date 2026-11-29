@@ -15,5 +15,5 @@ line 3: node tools/stress.mjs --tier final --look no --shot open
   runs: 1 (13:03:44 to 13:15:58 UTC, exit 0)
   last line: stills and encodes are in out/work/stress, the numbers in out/work/stress/stress.json. Not every moment is there yet: run it again without --shot
 
-not run: nothing of this order. ffmpeg and ffprobe were on the machine; nothing was installed.
+not run: none. All three lines of the order ran to their end as written above. ffmpeg and ffprobe were on the machine; nothing was installed.
 files outside out/work changed against the judged commit: 0
