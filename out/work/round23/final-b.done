@@ -1,0 +1,20 @@
+Round 23 final-b marker, written by draft_renderer_5 at 2026-11-29T13:39:37Z (READ by date -u)
+judged commit: cebdd1cb2b05ae7e271ebfafea818bb5db838fc8
+engine hash (MEASURED, dist/build.json): edec10f0bc22222c
+calibration pixelsSha256 (MEASURED, out/work/master/calibration.json): b787bfddbdcb884b3aec15586ae903a16d802c3c99d24e5b98b8aa78d3ed049b
+calibration sha256 (MEASURED): ad1c6495e7f09eec6324eca368580a7416a288a9228fbc681a340112f61612d4
+simcache last line: simcache: film, stills, loop complete for engine edec10f0bc22
+
+line: node tools/sheet.mjs --shot spring --tier final --look no
+runs: 2 (exit 3, then exit 0), wall 528 s MEASURED, 12:44:13 to 12:53:01 UTC
+last line: sheet: done · 1 sheet · 12 frames (3 rendered, 9 reused) · 118 s
+
+line: node tools/sheet.mjs --shot shake-2 --tier final --look no
+runs: 2 (exit 3, then exit 0), wall 668 s MEASURED, 12:53:41 to 13:04:49 UTC
+last line: sheet: done · 1 sheet · 12 frames (5 rendered, 7 reused) · 306 s
+
+line: node tools/stress.mjs --tier final --look no --shot shake-1
+runs: 1 (exit 0), wall 2012 s MEASURED, 13:05:15 to 13:38:47 UTC
+last line: stills and encodes are in out/work/stress, the numbers in out/work/stress/stress.json. Not every moment is there yet: run it again without --shot
+
+Everything in this order ran; nothing was left out. All 32 json files pushed carry engine edec10f0bc22222c (READ). The 24 frame records carry an empty errors list; the 2 sheet records and the 6 stress files have no errors field (READ).
