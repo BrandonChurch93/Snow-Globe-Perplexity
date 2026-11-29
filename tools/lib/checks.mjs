@@ -5,7 +5,7 @@ import { rel, readJson, readSection } from './paths.mjs'
 import { engineHash, hashList, listFiles } from './hashes.mjs'
 import { compareFiles, diff, pixels } from './pixels.mjs'
 import { seamStep } from './seam.mjs'
-import { loopWater, WATER_UNIFORMS } from './water.mjs'
+import { betweenFrames, loopWater, WATER_UNIFORMS } from './water.mjs'
 
 const SOUND = /\.(wav|mp3|flac|ogg|m4a|aac)$/i
 const POSE_TOLERANCE = 0.001
@@ -541,6 +541,7 @@ export function addChecks(checks, { cfg, phase, args, dir, run, tail, probe, gri
       let made
       let landing
       let around
+      let between
       // What the loop was handed for the last sample of each frame drawn, by the page's frame.
       const handed = new Map()
       const file = (i) => path.join(dir, `g14-loop-${i}.png`)
@@ -548,9 +549,15 @@ export function addChecks(checks, { cfg, phase, args, dir, run, tail, probe, gri
         const page = await session.page({ format })
         // The page says which season its loop draws (src/film/loop.ts, cardSeason): the tool reads no key of its own.
         ;({ frameCount: n, season } = await page.evaluate(() => window.showcase.loop()))
-        // The frame of the landing of the loop's one shake, and the card's two frames before it, its own and the two after.
-        landing = await page.evaluate(() => window.showcase.dev.loopPlan().shake.landing)
+        // The plan of the loop's one shake, read once. The frame of its landing, and the card's two frames before it, its own
+        // and the two after.
+        const shake = await page.evaluate(() => window.showcase.dev.loopPlan().shake)
+        landing = shake.landing
         around = [-2, -1, 0, 1, 2].map((k) => (Math.ceil(landing / step) + k) * step)
+        // Two frames more, from the same plan: one while no water runs and one while the pool's rings wake (order 394, S-1;
+        // tools/lib/water.mjs, betweenFrames). At the seam and at the landing a pool that follows the trickle, and rings
+        // that wake at once or from the landing, are handed the same as the kit's.
+        between = betweenFrames(shake, step, cfg.film.fps)
         // A frame is drawn by the capture's own road, and then the page is asked what the loop was handed for its last
         // sample: the time its paths and its moment were asked for and the clocks the water's materials hold. The reply
         // only reads (src/capture/showcase.ts, dev.loopHanded).
@@ -569,8 +576,8 @@ export function addChecks(checks, { cfg, phase, args, dir, run, tail, probe, gri
           const info = await draw(i)
           lib.writeWithRecord(file(i), await session.grab(page), session.record(info, { call: 'renderLoopFrame', index: i }))
         }
-        // The frames at the landing are drawn for what the loop is handed there. No picture of them is kept.
-        for (const i of around) await draw(i)
+        // The frames at the landing and the two between are drawn for what the loop is handed there. No picture of them is kept.
+        for (const i of [...around, between.dry, between.waking]) await draw(i)
         // The season the loop's particle paths were made for, as the paths at hand say it once the loop is drawn. It is
         // not the config's word and not cardSeason()'s: paths made for another season are named here. A page that cannot
         // say it says nothing, and the line fails.
@@ -591,11 +598,11 @@ export function addChecks(checks, { cfg, phase, args, dir, run, tail, probe, gri
       const two = `between the card's frames ${(n - 2 * step) / step}, ${(n - step) / step}, 0 and 1 ${seam.line}`
       // Line three. The paths the loop plays were made for the season the loop draws.
       const wrong = made === season ? null : made ? `the loop draws ${season} but its particle paths were made for ${made}` : `the loop draws ${season} but the page does not say which season its particle paths were made for`
-      // Line four. What the built page handed the loop at the seam and at the landing: each frame's own time, and the
-      // clocks of the water as the order has them (tools/lib/water.mjs).
+      // Line four. What the built page handed the loop at the seam, at the landing and at the two frames between: each
+      // frame's own time, the clocks of the water as the order has them and the two strengths (tools/lib/water.mjs).
       const fps = cfg.film.fps
       const row = (part) => (i) => ({ name: i === n ? `${i / step} (one past the last)` : `${i / step}`, index: i, part, handed: handed.get(i) ?? null })
-      const water = loopWater([...[n - 2 * step, n - step, n, 0, step].map(row('seam')), ...around.map(row('landing'))], { period: n / fps, landing: landing / fps, frame: step / fps, shutter: cfg.film.shutterDegrees / 360 / fps, fps, season })
+      const water = loopWater([...[n - 2 * step, n - step, n, 0, step].map(row('seam')), ...around.map(row('landing')), row('dry')(between.dry), row('waking')(between.waking)], { period: n / fps, landing: landing / fps, frame: step / fps, shutter: cfg.film.shutterDegrees / 360 / fps, fps, season })
       const lines = [wrong, water.pass ? null : water.line, one, two, wrong ? null : `its particle paths were made for ${made}, the season the loop draws`, water.pass ? water.line : null].filter(Boolean)
       return { pass: d.identical && seam.pass && made === season && water.pass, detail: `${lines.join('; ')} (${what})` }
     },
