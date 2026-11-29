@@ -96,13 +96,24 @@ of 2.1, which may bring a newer one. Carry on in the newer copy at the step you 
 
 A word was stopped when its last line says `FAIL: "<word>" was stopped before it ended` (the computer slept or
 restarted, a window was closed, a process was ended), or when your own command was cut off before any last line
-came. For each word this table is the whole rule, and its row of the render names the one case in which a
-stop names another line. The tables of the steps name the same acts.
+came.
 
-The tool counts the stops of a word itself, and it never starts stopped work again in silence: the line that
-finds the work gone says so with this `FAIL:`, and the same line run again carries on, but for the one case at
-the end of this part. When a word was stopped as often as its row allows, the `FAIL:` ends with
-`Do not run the line again: stop and give Brandon the report`. That sentence rules. `status` then names no next line.
+The rule is said here and at no other place of this file. After a stop, read the last sentence of the stop and
+run the line it names, and no other. That sentence ends in one of three ways:
+
+| the last sentence of the stop ends with | what you do |
+| --- | --- |
+| `Run the same line again` and the line of the word | run that line. Of the render the sentence adds that the line asks this machine again before it draws, and that it refuses with its reason and draws nothing where the machine does not pass. Such a refusal is a `FAIL:` of the render line, and 2.2 has its row |
+| `Run the status line, which says where the work stands and which line comes next, if any: node tools/handoff.mjs status` | run the status line. Only the stop of a render ends so. The status names the next line beside `NEXT LINE:`. That can be the setup line, the doctor line, the test line, the render line, or none. Run the line it names, by the rules of its step, and not the render line in its place. Where it names none, do what its sentence beside `WHERE THE WORK STANDS:` says |
+| `Do not run the line again: stop and give Brandon the report` | run no line. Stop and report. `status` then names no next line |
+
+Where your own command was cut off before any last line came, there is no last sentence yet. Run the same line
+again: it answers `RUNNING:` (the work goes on, follow it), the `FAIL:` of a stop (the rule above holds), or the
+end of the work.
+
+The tool counts the stops of a word itself, so you do not count them, and it never starts stopped work again in
+silence: the line that finds the work gone says so with this `FAIL:`. The table of this part says at which stop
+of each word the sentence names no line.
 
 When a line finds stopped work, it first ends what that work left behind, and says so in a line that begins
 `MEASURED: ended` and ends `left by the handoff`. When the tool clears stopped work, it only ends a tool it
@@ -112,21 +123,21 @@ the time it was started. Do not close another Chrome window or process yourself.
 Every start of the tool ends with one last line, `RUNNING:`, `PASS:` or `FAIL:`, inside ten minutes. Work that
 died without a last word of its own leaves a `FAIL:` too, and the line `THE REPORT` beside it names a report that
 holds the last lines the work wrote. A word that does its work inside the line itself (doctor, approve, deliver,
-clean) and has not ended after 9 minutes ends itself with `FAIL: "<word>" did not end within 9 minutes ...`. That
-is a stop: give Brandon its report.
+clean) and has not ended after 9 minutes ends itself with `FAIL: "<word>" did not end within 9 minutes ...`. Its
+sentence ends with `Stop and give Brandon the report`: do that.
 
-| word | the one line that carries on | how often | stop and report when |
+| word | its line | at which stop the sentence names no line | stop and report also when |
 | --- | --- | --- | --- |
-| `setup` | `node tools/handoff.mjs setup` | once more | it is stopped a second time, or it ends in any other `FAIL:` |
-| `doctor` | `node tools/handoff.mjs doctor` | once more | it is stopped a second time, or its `FAIL:` has no row in 1.4 |
-| `test` | `node tools/handoff.mjs test` | once more, and only when it was stopped | it is stopped a second time. A test that ended in any other `FAIL:` is not run again, but for the one case 1.5 names, and then only on Brandon's word |
-| `approve` | `node tools/handoff.mjs approve render <his words>` or `node tools/handoff.mjs approve upload <his words>`, with the words Brandon wrote in the chat (2.2, 2.5). It draws nothing and sends nothing | once for each yes of Brandon's, and once more when it was stopped | it is stopped a second time, or its `FAIL:` has no row in 2.2 or 2.5 |
-| `render` | `node tools/handoff.mjs render`. It carries on from the last finished frames. In one case the `FAIL:` of the stop ends with `node tools/handoff.mjs status` in its place (the end of this part): run that line then, and not the render line | once more after each stop | it is stopped twice with no more frames done in between (every `RUNNING:` line says how many are done), or a row of 2.2 says stop |
-| `check` | `node tools/handoff.mjs check` | once more | it is stopped a second time, or it ends in any other `FAIL:` |
-| `deliver` | `node tools/handoff.mjs deliver` | once more, and once more after Brandon has closed a player (2.4) | any other `FAIL:` |
-| `upload` | `node tools/handoff.mjs upload`. It sends only what is missing | up to two more times | it fails three times in a row, or a row of 2.5 says stop |
-| `clean` | `node tools/handoff.mjs clean` | once more, and once more after the delivery line when a row of 2.6 says so | any `FAIL:` that has no row in 2.6 |
-| `status` | `node tools/handoff.mjs status`. It only reads, and may be run at any time | as often as needed | it answers `Cannot find module` inside the folder `Snow-Globe-Perplexity` |
+| `setup` | `node tools/handoff.mjs setup` | the second in a row | it ends in any other `FAIL:` |
+| `doctor` | `node tools/handoff.mjs doctor` | it works inside the line and has no stop sentence. Cut off: run it again, once | it is cut off a second time, or its `FAIL:` has no row in 1.4 |
+| `test` | `node tools/handoff.mjs test` | the second in a row | it ends in any other `FAIL:`. A test that ended in any other `FAIL:` is not run again, but for the one case 1.5 names, and then only on Brandon's word |
+| `approve` | `node tools/handoff.mjs approve render <his words>` or `node tools/handoff.mjs approve upload <his words>`, with the words Brandon wrote in the chat (2.2, 2.5). It draws nothing and sends nothing | it works inside the line and has no stop sentence. It is run once for each yes of Brandon's, and once more where it was cut off | it is cut off a second time, or its `FAIL:` has no row in 2.2 or 2.5 |
+| `render` | `node tools/handoff.mjs render` | a second stop in a row with no more frames done since the stop before | a row of 2.2 says stop |
+| `check` | `node tools/handoff.mjs check` | the second in a row | it ends in any other `FAIL:` |
+| `deliver` | `node tools/handoff.mjs deliver` | it works inside the line and has no stop sentence. Cut off: run it again, once. It is run once more after Brandon has closed a player (2.4) | any other `FAIL:` |
+| `upload` | `node tools/handoff.mjs upload`. It sends only what is missing | the third in a row. After a `FAIL:` that is no stop it is run up to two more times | it fails three times in a row, or a row of 2.5 says stop |
+| `clean` | `node tools/handoff.mjs clean` | it works inside the line and has no stop sentence. Cut off: run it again, once. It is run once more after the delivery line when a row of 2.6 says so | any `FAIL:` that has no row in 2.6 |
+| `status` | `node tools/handoff.mjs status`. It only reads, and may be run at any time | it has no stop sentence, and is run as often as needed | it answers `Cannot find module` inside the folder `Snow-Globe-Perplexity` |
 
 Two answers are no stop:
 
@@ -139,18 +150,21 @@ One stop the tool makes itself. Work in the background that stands still is ende
 started has written no line, finished no new frame and written no file of the work for 45 minutes (longer on a
 machine whose short test measured slow frames), the work ends that tool and the browsers it recorded, and the
 last line says `FAIL: "<word>" was stopped before it ended: it stood still`, with how long nothing moved and the
-last line that tool wrote. It is a stop like every other: it is counted, nothing finished is lost, and the table
-above is the whole rule for it.
+last line that tool wrote. It is a stop like every other: it is counted, nothing finished is lost, and the rule
+above holds for it.
 
-One stop names another line. A render was stopped, and by the time its stop is said the render line would be
-refused: the build or the opening pack is not the one of the short test any more (mostly because a pull came
-in between; the tool measures that they differ, not why), or the pack on disk may not be used, or the render
-line would refuse before it draws for another reason (the stamp, the card that draws, its driver or Chrome is
-not what the short test passed on, a final mix is not the stamp's, or the drive has too little room). That
-`FAIL:` then says `Its line is not the next one` or `Its line would be refused now`, and it ends with the
-status line in place of the render line. Run the status line and follow it, and do not run the render line.
-The stop is counted like every other. The status line asks the same before it names the render line: where the
-line would be refused, it names none and gives the sentence.
+When the stop of a render names the status line. Before the stop of a render names the render line, the tool
+asks what the render line itself asks before it draws, as far as that can be known without drawing a picture:
+whether the build and the opening pack are still the ones of the short test (where they are not, that is
+mostly because a pull came in between; the tool measures that they differ, not why), whether the pack on disk
+may be used, whether a yes of Brandon's for the short test that passed here is on record, whether the tools the
+doctor asks for are there, and whether the stamp, the card that draws, its driver, Chrome, the final mixes and
+the room on the drive are what the line needs. Where one of them says no, the sentence says `Its line is not the
+next one` or `Its line would be refused now`, and it ends with the status line. The stop is counted like every
+other. The status line asks the same before it names the render line, and it names the line that comes next as
+the rule above says. Where the tool could not look at all of it (Chrome could not be opened for the question,
+or did not answer in time), the stop and the status say so, with the reason and with how long they waited: they
+name the render line by the records and say what could not be looked at.
 
 ## If you are started in the middle
 
@@ -162,16 +176,18 @@ node tools/handoff.mjs status
 ```
 
 - It ends with `PASS: this is the clone of the film, at ...`. You are inside the clone. Its report says how each
-  word last ended here, and its line `NEXT LINE:` names the one line that carries on. Read the clone's copy of
+  word last ended here, and its line `NEXT LINE:` names the line that comes next. Read the clone's copy of
   this file, go to the step that holds that line, and carry on there by its rules. If it says `NEXT LINE: none`,
   do what the sentence beside `WHERE THE WORK STANDS:` says. Mostly that is: give Brandon a report and wait.
 - Its sentence beside `WHERE THE WORK STANDS:` names `the opening pack` of a word and says that `the stamp of
   this clone names` another one. The film here was tested or rendered with another opening pack than the stamp
   names now. Mostly a pull brought the new one; the tool measures that the two differ, not why. That is no
-  failure. Its `NEXT LINE:` is the short test first (1.5 and 1.6 hold, with their stop) and, after
-  Brandon's yes to that test (2.2), the render line. Where a render was stopped before that, the sentence begins
-  `"render" was stopped before it ended, and its line is not the next one`: follow its `NEXT LINE:` all the
-  same, and do not run the render line in its place. The check, the delivery, the clean and the upload say
+  failure. Follow its `NEXT LINE:`. It names the short test where the test on record passed with the other
+  pack (1.5 and 1.6 hold, with their stop), and the render line where the short test has passed with the pack
+  of this clone and Brandon's yes for that test is on record (2.2). Where a render was stopped before that, the
+  sentence begins `"render" was stopped before it ended, and its line is not the next one`: that is the status
+  after a stop, and "Stop and recovery, one rule" says what is done with its `NEXT LINE:`. The check, the
+  delivery, the clean and the upload say
   `another opening pack` in a `FAIL:` for the same reason, and their sentence names the status line: run it and
   follow it. (Of a film whose record names no pack at all they say that it `does not name the opening pack`, and
   name the same line.)
@@ -307,7 +323,7 @@ Bad, each with the one thing to do:
 
 | the last line says | do this |
 | --- | --- |
-| `FAIL: "setup" was stopped before it ended` (sleep, a restart, a closed window), or your command was cut off | run the same line once more. If it is stopped a second time, stop and report |
+| `FAIL: "setup" was stopped before it ended` (sleep, a restart, a closed window), or your command was cut off | a stop: "Stop and recovery, one rule" is the whole rule for it |
 | any other `FAIL:` with the reason | stop and report |
 
 ### 1.4 The doctor: what this machine is
@@ -506,7 +522,7 @@ Bad, each with the one thing to do:
 
 | the last line says | do this |
 | --- | --- |
-| `FAIL: "test" was stopped before it ended` (sleep, a restart, a closed window), or your command was cut off | run the same line once more. If it is stopped a second time, the sentence ends with `Do not run the line again`: stop and report |
+| `FAIL: "test" was stopped before it ended` (sleep, a restart, a closed window), or your command was cut off | a stop: "Stop and recovery, one rule" is the whole rule for it |
 | `FAIL: "<word>" is still at work in the background` | no stop: run the line that sentence names until it ends, then the test line |
 | any other `FAIL:` | the test has failed. Do what stands under this table. Change no floor and no file. Do not run the test again to see whether it passes. Step 1 ends here, and you do not go on to 1.6 |
 
@@ -738,7 +754,7 @@ Bad, each with the one thing to do:
 | `the opening pack changed since the test: run step 1's test again, give Brandon its report, stop`, or the same sentence with the first words `the build and the opening pack changed since the test` (the stamp of this clone names another opening pack than the one the short test passed on) | the same: run `node tools/handoff.mjs test` once, give Brandon its report as in 1.6, and stop. Nothing drawn is deleted by you. The render starts again only on a new yes |
 | `the chunk ... that was just drawn is not taken: ...` | stop and report. Do not run the render line again |
 | a final mix is missing or is not the one the stamp names | stop and tell Brandon that the remote team has not put the sound mixes into the repository yet, or that the file in the clone is not the one the stamp names. Do not ask him for the files |
-| `"render" was stopped before it ended` (sleep, a restart, a closed window) | run the line the sentence ends with. Mostly that is the same line again, `node tools/handoff.mjs render`, which carries on from the last finished frames. Where the render line would be refused by now, the sentence ends with `node tools/handoff.mjs status` in its place: run that line and follow it, and do not run the render line. If the render is stopped a second time with no more frames done in between, the sentence ends with `Do not run the line again`: stop and report |
+| `"render" was stopped before it ended` (sleep, a restart, a closed window) | a stop: "Stop and recovery, one rule" is the whole rule for it |
 | `the render stopped at ...` with `browser has been closed`, `the browser went away` or `the page crashed or closed` (a Chrome window was closed or Chrome ended) | run the same line again, once. It carries on from the last finished frames, and what was drawn is kept. If it stops a second time with no more frames done in between, stop and report. Change no setting (rule 8) |
 | `the render stopped at ...` with `the WebGL context was lost ... (the graphics card dropped the drawing: close other programs that use the card and run the same line again, it carries on where it stopped; if it happens twice in a row, stop and give Brandon the report)` | the card dropped the drawing and the tool refused that frame, which is right. Tell Brandon in the chat that other programs that use the card are best closed; close none yourself and do not wait for his answer. Run the same line again, once. It carries on where it stopped. If it happens twice in a row, stop and give Brandon the report. Change no setting (rule 8) |
 | `Chrome is now version ...: the browser was updated` | Chrome updated itself in the middle. Run `node tools/handoff.mjs test` once, give Brandon its report as in 1.6, and stop. The render starts again only on a new yes (the first half of 2.2). It then draws again what the older Chrome drew, because one film is drawn by one tested browser, and the test keeps the calibration picture (1.5) for it |
@@ -769,7 +785,7 @@ Bad, each with the one thing to do:
 | --- | --- |
 | `the stamp is older than the plan and must be made again by the remote team` | stop and tell Brandon, word for word: "The remote team needs to remake the stamp for the screenshot check. Nothing was delivered." Do not make a stamp yourself |
 | the checks that fail name `screenshot: against the loop film's first frame is MEASURED: ... dB in luma (brightness)` | stop. Give Brandon the report of the check (its path is the line `THE REPORT`) and say to him, word for word: "The check stopped at one measure. The screenshot and the first frame of the loop film are less alike than the floor in the stamp asks. That floor comes from one measure on a Linux test machine, so this does not say that the render is bad. Everything that was drawn is kept. Please bring the report of the check into the build thread, where the floor is ruled on." Do not run the clean line, delete nothing and do not render again |
-| `"check" was stopped before it ended`, or your command was cut off | run the same line once more. If it is stopped a second time, stop and report |
+| `"check" was stopped before it ended`, or your command was cut off | a stop: "Stop and recovery, one rule" is the whole rule for it |
 | `"<word>" is still at work in the background` | no stop: run the line that sentence names until it ends, then the check line |
 | any other `FAIL:` with the checks that failed | stop and report. Do not render again by yourself |
 
@@ -802,7 +818,7 @@ Bad, each with the one thing to do:
 | `the drive of the Desktop ... has ... free, and the four files and their report need ...` | stop and report. Nothing was copied. When Brandon says he has made room on that drive, run the same line again |
 | `left the Desktop folder alone at ... It contains other or changed files: ...` | stop and give Brandon the full folder path and the files the tool named. Do not delete, rename, or replace them. Where the sentence goes on with `These are the files of your delivery of ...`, the tool found in the folder exactly the files its record of that delivery names, each by its name and SHA-256. Where it then names the opening pack they were made with, that is another pack than this clone names now. Where it says `Its record does not name the opening pack they were made with`, the tool does not know whether the film With Prompt among them is of the pack this clone names. Give Brandon that part word for word. When he writes that he has moved or renamed the folder himself, run the same line again, once. Where it goes on with `The record of your delivery of ...`, the tool did not find exactly those files there and does not say whose files these are: give Brandon that part word for word too, and stop |
 | `stopped in the middle of the delivery to ...` | a file that this run did not put there appeared in the Desktop folder after the copies began. The sentence names that file first, then the copies this run put there. Those copies stay, nothing was deleted, and no record of the tool was changed. Stop and give Brandon the full folder path and the file named first. Do not delete, rename, or replace anything in the folder. When he writes that he has taken that file out of the folder himself, run the same line again, once: it holds each copy that lies there against the checked file, copies none of them again, and writes the report |
-| `"deliver" was stopped before it ended`, or your command was cut off | run the same line once more. If it is stopped a second time, stop and report |
+| your command was cut off before a last line came | "Stop and recovery, one rule" says what holds for a line that was cut off, and its table has the row of this word |
 | anything else | stop and report |
 
 This line does its work inside itself and does not answer `RUNNING:`.
@@ -922,7 +938,7 @@ Bad, each with the one thing to do:
 | --- | --- |
 | a file `does not match the last delivery by SHA-256, so the work files stay. Run the delivery again`, or `the last delivery does not name all the checked files` | run the delivery line once more (`node tools/handoff.mjs deliver`), then the clean line. If the tool leaves the folder alone or the delivery still fails, stop and give Brandon the report. Do not remove or replace files yourself |
 | `nothing is deleted before the delivery has passed` | run the line of 2.4, then the clean line |
-| `"clean" was stopped before it ended`, or your command was cut off | run the same line once more. If it is stopped a second time, stop and report |
+| your command was cut off before a last line came | "Stop and recovery, one rule" says what holds for a line that was cut off, and its table has the row of this word |
 | any other `FAIL:` | stop and report. Delete nothing by hand |
 
 This line does its work inside itself and does not answer `RUNNING:`.

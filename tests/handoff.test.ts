@@ -1798,7 +1798,7 @@ describe('order 312: where the files are, what a pass rests on, and where the wo
     const table = md.slice(md.indexOf('### Stop and recovery, one rule'), md.indexOf('## If you are started in the middle'))
     expect(table.length).toBeGreaterThan(800)
     for (const w of L.COMMANDS) expect(table, w).toContain(w === 'approve' ? `| \`approve\` | \`${A.approveLine('render')}\` or \`${A.approveLine('upload')}\`` : `| \`${w}\` | \`node tools/handoff.mjs ${w}\``)
-    expect(table).toContain('| word | the one line that carries on | how often | stop and report when |')
+    expect(table).toContain('| word | its line | at which stop the sentence names no line | stop and report also when |')
     const line = 'Read the file RENDER-ON-YOUR-PC.md in this folder. Do what its part If you are started in the middle says, and nothing else.'
     expect(text.split(line).length - 1).toBe(2)
     const middle = md.slice(md.indexOf('## If you are started in the middle'), md.indexOf('## Step 1 on Windows'))
@@ -2955,15 +2955,15 @@ describe("order 326: the clone is found before the pull, and Brandon's words are
     expect(report).toContain('"When you tell me to do step 2, the render does not start at once. I first bring the clone up to date and run the checks and the short test once more, which takes about as long as it did just now. Then I stop and ask you whether the full render may start. No frame of the full render is drawn before you have written yes to that."')
     const setup = md.slice(md.indexOf('### 1.3 Setup'), md.indexOf('### 1.4 '))
     expect(setup.replace(/\s+/g, ' ')).toContain('While it works it answers `RUNNING:`: run the same line again each time, until its last line is `PASS:` or `FAIL:`.')
-    expect(setup).toContain('| `FAIL: "setup" was stopped before it ended` (sleep, a restart, a closed window), or your command was cut off | run the same line once more. If it is stopped a second time, stop and report |')
+    expect(setup).toContain('| `FAIL: "setup" was stopped before it ended` (sleep, a restart, a closed window), or your command was cut off | a stop: "Stop and recovery, one rule" is the whole rule for it |')
     const deliver = md.slice(md.indexOf('### 2.4 Deliver'), md.indexOf('### 2.5 '))
-    expect(deliver).toContain('| `"deliver" was stopped before it ended`, or your command was cut off | run the same line once more. If it is stopped a second time, stop and report |')
+    expect(deliver).toContain('| your command was cut off before a last line came | "Stop and recovery, one rule" says what holds for a line that was cut off, and its table has the row of this word |')
     const clean = md.slice(md.indexOf('### 2.6 Clean up'), md.indexOf('### 2.7 '))
-    expect(clean).toContain('| `"clean" was stopped before it ended`, or your command was cut off | run the same line once more. If it is stopped a second time, stop and report |')
+    expect(clean).toContain('| your command was cut off before a last line came | "Stop and recovery, one rule" says what holds for a line that was cut off, and its table has the row of this word |')
     for (const part of [deliver, clean]) expect(part).toContain('This line does its work inside itself and does not answer `RUNNING:`.')
     // the rows say what the one table of stops says
     const stops = md.slice(md.indexOf('### Stop and recovery, one rule'), md.indexOf('## If you are started in the middle'))
-    for (const w of ['setup', 'deliver', 'clean']) expect(stops).toMatch(new RegExp('\\| `' + w + '` \\| `node tools/handoff\\.mjs ' + w + '`[^|]*\\| once more'))
+    for (const w of ['setup', 'deliver', 'clean']) expect(stops, w).toContain('| `' + w + '` | `node tools/handoff.mjs ' + w + '` | ' + (w === 'setup' ? 'the second in a row' : 'it works inside the line and has no stop sentence. Cut off: run it again, once'))
   })
 
   it('says how the winget line of gh is judged, and names the three things that can stop a render of hours', () => {
@@ -4477,7 +4477,7 @@ describe('order 392: a line that is refused leaves every record, report and file
     const md = fs.readFileSync(rel('RENDER-ON-YOUR-PC.md'), 'utf8')
     const named = '`"render" was stopped before it ended, and its line is not the next one`'
     expect(md.replace(/\s+/g, ' ').split(named).length - 1).toBe(1)
-    expect(md.replace(/\s+/g, ' ')).toContain(`Where a render was stopped before that, the sentence begins ${named}: follow its \`NEXT LINE:\` all the same, and do not run the render line in its place.`)
+    expect(md.replace(/\s+/g, ' ')).toContain(`Where a render was stopped before that, the sentence begins ${named}: that is the status after a stop, and "Stop and recovery, one rule" says what is done with its \`NEXT LINE:\`.`)
     expect(plan.why.startsWith(named.slice(1, -1))).toBe(true)
     expect(guideCommands(md).size).toBe(27)
   })
@@ -4799,7 +4799,7 @@ describe('order 396: work in the background that has stood still for a stated ti
       for (const s of startsOf(never)) expect(gone(s.tool)).toBe(true)
       // the row of the render in the file is the row this is held to (order 410, MUST 10: it names the one case too)
       const guide = fs.readFileSync(rel('RENDER-ON-YOUR-PC.md'), 'utf8')
-      expect(guide).toContain('| `render` | `node tools/handoff.mjs render`. It carries on from the last finished frames. In one case the `FAIL:` of the stop ends with `node tools/handoff.mjs status` in its place (the end of this part): run that line then, and not the render line | once more after each stop | it is stopped twice with no more frames done in between')
+      expect(guide).toContain('| `render` | `node tools/handoff.mjs render` | a second stop in a row with no more frames done since the stop before | a row of 2.2 says stop |')
       // a word that did more frames between its two stops is not told to stop
       expect(toItsEnd(more, 'more', 3).last.endsWith(AGAIN)).toBe(true)
       const again = toItsEnd(more, 'more', 3)
@@ -4892,9 +4892,9 @@ describe('order 396: work in the background that has stood still for a stated ti
     // the file names the new FAIL once, where it lists the stops, with the number; no command is added
     const flat = guide.replace(/\s+/g, ' ')
     expect(flat.split('it stood still').length - 1).toBe(1)
-    expect(flat).toContain(`One stop the tool makes itself. Work in the background that stands still is ended by the tool: when a tool it started has written no line, finished no new frame and written no file of the work for ${L.STILL_MINUTES} minutes (longer on a machine whose short test measured slow frames), the work ends that tool and the browsers it recorded, and the last line says \`FAIL: "<word>" was stopped before it ended: it stood still\`, with how long nothing moved and the last line that tool wrote. It is a stop like every other: it is counted, nothing finished is lost, and the table above is the whole rule for it.`)
+    expect(flat).toContain(`One stop the tool makes itself. Work in the background that stands still is ended by the tool: when a tool it started has written no line, finished no new frame and written no file of the work for ${L.STILL_MINUTES} minutes (longer on a machine whose short test measured slow frames), the work ends that tool and the browsers it recorded, and the last line says \`FAIL: "<word>" was stopped before it ended: it stood still\`, with how long nothing moved and the last line that tool wrote. It is a stop like every other: it is counted, nothing finished is lost, and the rule above holds for it.`)
     expect(guide.split('\n')[73]).toContain('| `RUNNING:` | 3 | the work goes on in the background and nothing is wrong | run the very same line again, as often as it takes. Start nothing else in between |')
-    expect(guide.split('\n')[132]).toBe('- `RUNNING:` is the answer of work that goes on. Run the same line again.')
+    expect(guide.split('\n')[143]).toBe('- `RUNNING:` is the answer of work that goes on. Run the same line again.')
     expect(guideCommands(guide).size).toBe(27)
   })
 })
@@ -5105,15 +5105,15 @@ describe('order 405: the stop of a render names the status line where the render
     // rows of the table and the two RUNNING lines are as they were, and no command is added
     const guide = fs.readFileSync(rel('RENDER-ON-YOUR-PC.md'), 'utf8')
     const flat = guide.replace(/\s+/g, ' ')
-    expect(flat).toContain('the line that finds the work gone says so with this `FAIL:`, and the same line run again carries on, but for the one case at the end of this part.')
-    expect(flat).toContain('One stop names another line. A render was stopped, and by the time its stop is said the render line would be refused: the build or the opening pack is not the one of the short test any more (mostly because a pull came in between; the tool measures that they differ, not why), or the pack on disk may not be used, or the render line would refuse before it draws for another reason (the stamp, the card that draws, its driver or Chrome is not what the short test passed on, a final mix is not the stamp\'s, or the drive has too little room). That `FAIL:` then says `Its line is not the next one` or `Its line would be refused now`, and it ends with the status line in place of the render line. Run the status line and follow it, and do not run the render line. The stop is counted like every other. The status line asks the same before it names the render line: where the line would be refused, it names none and gives the sentence. ## If you are started in the middle')
+    expect(flat).toContain('it never starts stopped work again in silence: the line that finds the work gone says so with this `FAIL:`. The table of this part says at which stop of each word the sentence names no line.')
+    expect(flat).toContain('When the stop of a render names the status line. Before the stop of a render names the render line, the tool asks what the render line itself asks before it draws, as far as that can be known without drawing a picture: whether the build and the opening pack are still the ones of the short test (where they are not, that is mostly because a pull came in between; the tool measures that they differ, not why), whether the pack on disk may be used, whether a yes of Brandon\'s for the short test that passed here is on record, whether the tools the doctor asks for are there, and whether the stamp, the card that draws, its driver, Chrome, the final mixes and the room on the drive are what the line needs. Where one of them says no, the sentence says `Its line is not the next one` or `Its line would be refused now`, and it ends with the status line. The stop is counted like every other. The status line asks the same before it names the render line, and it names the line that comes next as the rule above says. Where the tool could not look at all of it (Chrome could not be opened for the question, or did not answer in time), the stop and the status say so, with the reason and with how long they waited: they name the render line by the records and say what could not be looked at. ## If you are started in the middle')
     expect(flat.split('`Its line is not the next one`').length - 1).toBe(1)
     expect(NOT_NEXT.startsWith('Its line is not the next one')).toBe(true)
     // (order 410, MUST 10 and ruling 2 b: the two rows name the one case now; the test of order 410 holds them)
-    expect(guide).toContain('| `render` | `node tools/handoff.mjs render`. It carries on from the last finished frames. In one case the `FAIL:` of the stop ends with `node tools/handoff.mjs status` in its place (the end of this part): run that line then, and not the render line | once more after each stop | it is stopped twice with no more frames done in between')
-    expect(guide).toContain('| `"render" was stopped before it ended` (sleep, a restart, a closed window) | run the line the sentence ends with. Mostly that is the same line again, `node tools/handoff.mjs render`, which carries on from the last finished frames.')
+    expect(guide).toContain('| `render` | `node tools/handoff.mjs render` | a second stop in a row with no more frames done since the stop before | a row of 2.2 says stop |')
+    expect(guide).toContain('| `"render" was stopped before it ended` (sleep, a restart, a closed window) | a stop: "Stop and recovery, one rule" is the whole rule for it |')
     expect(guide.split('\n')[73]).toContain('| `RUNNING:` | 3 | the work goes on in the background and nothing is wrong | run the very same line again, as often as it takes. Start nothing else in between |')
-    expect(guide.split('\n')[132]).toBe('- `RUNNING:` is the answer of work that goes on. Run the same line again.')
+    expect(guide.split('\n')[143]).toBe('- `RUNNING:` is the answer of work that goes on. Run the same line again.')
     expect(guideCommands(guide).size).toBe(27)
   })
 })
@@ -5731,8 +5731,8 @@ describe('order 410, MUST 9: the stop of a render names the render line only whe
     expect(tool).toContain('looked = await Work.renderWouldRefuse({ H: dir, T: L.testSwitches(process.env[L.TEST_VARIABLE]) })')
     expect(tool).toContain('const asked = as ? L.withStopRow(ended, as.cmd, engineHere, stamp?.opening?.files ?? null) : ended')
     const flat = fs.readFileSync(rel('RENDER-ON-YOUR-PC.md'), 'utf8').replace(/\s+/g, ' ')
-    expect(flat).toContain("or the render line would refuse before it draws for another reason (the stamp, the card that draws, its driver or Chrome is not what the short test passed on, a final mix is not the stamp's, or the drive has too little room). That `FAIL:` then says `Its line is not the next one` or `Its line would be refused now`")
-    expect(flat).toContain('The status line asks the same before it names the render line: where the line would be refused, it names none and gives the sentence.')
+    expect(flat).toContain("whether a yes of Brandon's for the short test that passed here is on record, whether the tools the doctor asks for are there, and whether the stamp, the card that draws, its driver, Chrome, the final mixes and the room on the drive are what the line needs. Where one of them says no, the sentence says `Its line is not the next one` or `Its line would be refused now`")
+    expect(flat).toContain('The status line asks the same before it names the render line, and it names the line that comes next as the rule above says.')
     expect(guideCommands(fs.readFileSync(rel('RENDER-ON-YOUR-PC.md'), 'utf8')).size).toBe(27)
   })
 })
@@ -5862,25 +5862,27 @@ describe('order 410, MUST 10 with SHOULD 2: the file gives one instruction for a
   const flat = guide.replace(/\s+/g, ' ')
   const lines = guide.split('\n')
 
-  it('M10, the file: the row of the render in the table of stops, the row of the stopped render in 2.2 and the sentence that calls the table the whole rule each name the case in which the stop ends with the status line; no row tells a stopped render to run the same line again and no more', () => {
+  it('M10, the file, as order 414 b rules it: the row of the render in the table of stops and the row of the stopped render in 2.2 hold no instruction of their own for a stop: the one rule above the table names the three ways a stop of the render ends; no row tells a stopped render to run the same line again and no more', () => {
     const word = lines.filter((l) => l.startsWith('| `render` | '))
     expect(word).toHaveLength(1)
-    expect(word[0]).toBe('| `render` | `node tools/handoff.mjs render`. It carries on from the last finished frames. In one case the `FAIL:` of the stop ends with `node tools/handoff.mjs status` in its place (the end of this part): run that line then, and not the render line | once more after each stop | it is stopped twice with no more frames done in between (every `RUNNING:` line says how many are done), or a row of 2.2 says stop |')
+    expect(word[0]).toBe('| `render` | `node tools/handoff.mjs render` | a second stop in a row with no more frames done since the stop before | a row of 2.2 says stop |')
     const row = lines.filter((l) => l.startsWith('| `"render" was stopped before it ended`'))
     expect(row).toHaveLength(1)
-    expect(row[0]).toBe('| `"render" was stopped before it ended` (sleep, a restart, a closed window) | run the line the sentence ends with. Mostly that is the same line again, `node tools/handoff.mjs render`, which carries on from the last finished frames. Where the render line would be refused by now, the sentence ends with `node tools/handoff.mjs status` in its place: run that line and follow it, and do not run the render line. If the render is stopped a second time with no more frames done in between, the sentence ends with `Do not run the line again`: stop and report |')
+    expect(row[0]).toBe('| `"render" was stopped before it ended` (sleep, a restart, a closed window) | a stop: "Stop and recovery, one rule" is the whole rule for it |')
     expect(guide).not.toContain('| run the same line again. It carries on from the last finished frames.')
-    // the sentence that calls the table the whole rule names the case, and the one about the stop of the watch points to that table
-    expect(flat).toContain('For each word this table is the whole rule, and its row of the render names the one case in which a stop names another line. The tables of the steps name the same acts.')
-    expect(flat.split('is the whole rule').length - 1).toBe(2)
-    expect(flat).toContain('It is a stop like every other: it is counted, nothing finished is lost, and the table above is the whole rule for it.')
-    expect(flat).not.toContain('For each word this table is the whole rule. ')
+    // (order 414 b) the rule is said once above the table, every row of a stop in the steps calls that place the whole rule, and the stop of the watch points to it
+    expect(flat).toContain('The rule is said here and at no other place of this file. After a stop, read the last sentence of the stop and run the line it names, and no other. That sentence ends in one of three ways:')
+    expect(flat.split('"Stop and recovery, one rule" is the whole rule for it').length - 1).toBe(4)
+    expect(flat).toContain('It is a stop like every other: it is counted, nothing finished is lost, and the rule above holds for it.')
+    expect(flat).not.toContain('For each word this table is the whole rule')
     // the row says what the tool says: the three ends a stop of the render can have
     const on = { cmd: 'render', how: 'gone' as const, line: 'node tools/handoff.mjs render' }
     expect(A.stopVerdict({ ...on, stops: 1 }).why.endsWith('Run the same line again. It asks this machine again before it draws, and where the machine does not pass it refuses with its reason and draws nothing: node tools/handoff.mjs render')).toBe(true)
     expect(A.stopVerdict({ ...on, stops: 1, next: `Its line would be refused now and would draw nothing. ${L.STATUS_SAYS}` }).why.endsWith(': node tools/handoff.mjs status')).toBe(true)
     expect(A.stopVerdict({ ...on, stops: 2, made: false }).why.endsWith('Do not run the line again: stop and give Brandon the report')).toBe(true)
-    for (const end of ['`node tools/handoff.mjs render`', '`node tools/handoff.mjs status`', '`Do not run the line again`']) expect(row[0], end).toContain(end)
+    const three = lines.filter((l) => /^\| `(Run the same line again|Run the status line, which says|Do not run the line again: stop and give Brandon the report)/.test(l))
+    expect(three).toHaveLength(3)
+    for (const end of ['`Run the same line again` and the line of the word', '`' + L.STATUS_SAYS + '`', '`Do not run the line again: stop and give Brandon the report`']) expect(three.join('\n'), end).toContain(end)
     expect(guideCommands(guide).size).toBe(27)
   })
 
@@ -5888,7 +5890,7 @@ describe('order 410, MUST 10 with SHOULD 2: the file gives one instruction for a
     expect(guide).not.toContain('A pull brought a new opening pack')
     expect(guide).not.toContain('(a pull came in between)')
     expect(flat).toContain('The film here was tested or rendered with another opening pack than the stamp names now. Mostly a pull brought the new one; the tool measures that the two differ, not why. That is no failure.')
-    expect(flat).toContain('the build or the opening pack is not the one of the short test any more (mostly because a pull came in between; the tool measures that they differ, not why), or the pack on disk may not be used')
+    expect(flat).toContain('whether the build and the opening pack are still the ones of the short test (where they are not, that is mostly because a pull came in between; the tool measures that they differ, not why), whether the pack on disk may be used')
     // the tool itself names no cause where it says that the pack is another one
     for (const f of ['handoff.mjs', 'handoff-work.mjs', 'handoff-approve.mjs']) expect(fs.readFileSync(rel('tools', 'lib', f), 'utf8'), f).not.toMatch(/a pull (brought|came)/i)
   })
@@ -6798,4 +6800,228 @@ describe('order 414, c: the first words of the refusal name everything that chan
     expect(guard.indexOf('await P.openHeld(')).toBeLessThan(guard.indexOf('if (since.length) return sinceSaid('))
     expect(guard.indexOf('await P.openHeld(')).toBeLessThan(guard.indexOf('if (!test.identity && since.length) return sinceSaid('))
   })
+})
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Order 414, b. The file says the rule of a stop once, at one place: after a stop the agent reads the last sentence
+// of the stop and runs the line it names and no other. The tests read that rule out of the file (the table of the
+// three ways the last sentence of a stop ends, and the lines the status can name) and hold it against what the tool
+// prints on the command line in the reader's cases. No line of the tool is changed by this point.
+// ---------------------------------------------------------------------------------------------------------------------
+describe('order 414, b: the file says the rule of a stop once, at one place, and the rule is what the tool prints', () => {
+  const guide = fs.readFileSync(rel('RENDER-ON-YOUR-PC.md'), 'utf8')
+  const flat = guide.replace(/\s+/g, ' ')
+  const part = guide.slice(guide.indexOf('### Stop and recovery, one rule'), guide.indexOf('## If you are started in the middle'))
+  const GONE = '"render" was stopped before it ended: its process is gone (the machine slept or restarted, or the process was ended)'
+  const begun = (H: string) => write410(path.join(H, 'render-state.json'), JSON.stringify({ sessions: [{ started: 'once' }] }))
+  const passed = { setup: at410('PASS', 1), doctor: at410('PASS', 2), test: at410('PASS', 3, { pack: HERE410 }) }
+  const LINUX = process.platform === 'linux'
+  const cells = (row: string) => row.split('|').slice(1, -1).map((c) => c.trim())
+
+  /** The rule as the file says it: each way the last sentence of a stop ends, and what is done then. */
+  const rule = () => {
+    const table = part.slice(part.indexOf('| the last sentence of the stop ends with | what you do |'), part.indexOf('| word | its line |'))
+    return table
+      .split('\n')
+      .filter((l) => l.startsWith('| `'))
+      .map((l) => {
+        const [ends, does] = cells(l)
+        const words = /^`([^`]+)`/.exec(ends)?.[1] ?? ''
+        return { words, does, kind: words.startsWith('Run the same line again') ? 'same' : words.startsWith('Run the status line') ? 'status' : words.startsWith('Do not run the line again') ? 'none' : '' }
+      })
+  }
+  /** The lines the file says the status can name after such a stop. */
+  const statusCanName = () => {
+    const does = rule().find((r) => r.kind === 'status')?.does ?? ''
+    const list = /That can be ([^.]+)\./.exec(does)?.[1] ?? ''
+    return [...[...list.matchAll(/the (\w+) line/g)].map((m) => `node tools/handoff.mjs ${m[1]}`), ...(/\bor none$/.test(list) ? ['none'] : [])]
+  }
+  /** What the file says is done after a stop whose last line is `last`: the one row of the rule that fits it. */
+  const byTheFile = (last: string) => {
+    const rows = rule().filter((r) => r.words && last.includes(r.words))
+    expect(rows.map((r) => r.kind), last).toHaveLength(1)
+    return rows[0].kind
+  }
+  /** The stop of a render on the command line and, where its sentence names the status line, the status after it. */
+  const stopThenStatus = (root: string, H: string, switches = 'fast-watch', env: Record<string, string> = {}) => {
+    const stop = line410(root, 'render', [], switches, env)
+    expect(stop.code, stop.out).toBe(1)
+    expect(stop.last.startsWith(`FAIL: ${GONE}. `), stop.last).toBe(true)
+    const kind = byTheFile(stop.last)
+    const status = line410(root, 'status', [], switches, env)
+    expect(status.code, status.out).toBe(0)
+    const next = /^NEXT LINE: (.*)$/m.exec(status.out)?.[1] ?? ''
+    // the status names a line the file says it can name, and where it names none it gives the sentence the file sends to
+    if (kind === 'status') expect(statusCanName(), next).toContain(next)
+    expect(status.out).toMatch(/^WHERE THE WORK STANDS: \S/m)
+    return { stop, kind, status, next, stops: readJson(path.join(H, 'job.json')).stops }
+  }
+
+  it('414 b 1, the file: the rule of a stop is said once, the words "once more after each stop" are gone, no sentence says that the status names none wherever the render line would be refused, the part for an agent started in the middle names the render line where the test is current, and every other row of a stop points to the one place', () => {
+    // once, at one place
+    expect(flat.split('After a stop, read the last sentence of the stop and run the line it names, and no other.').length - 1).toBe(1)
+    expect(part.replace(/\s+/g, ' ')).toContain('The rule is said here and at no other place of this file. After a stop, read the last sentence of the stop and run the line it names, and no other.')
+    expect(rule().map((r) => r.kind)).toEqual(['same', 'status', 'none'])
+    expect(rule().map((r) => r.words)).toEqual(['Run the same line again', L.STATUS_SAYS, 'Do not run the line again: stop and give Brandon the report'])
+    // the lines the status can name are the ones the plan of the tool can name before a render
+    expect(statusCanName()).toEqual(['node tools/handoff.mjs setup', 'node tools/handoff.mjs doctor', 'node tools/handoff.mjs test', 'node tools/handoff.mjs render', 'none'])
+    // what the reader faulted: line 124, line 153 and line 171 of the file as it was
+    expect(guide).not.toContain('once more after each stop')
+    expect(flat).not.toContain('where the line would be refused, it names none')
+    expect(flat).not.toContain('Its `NEXT LINE:` is the short test first')
+    expect(flat).toContain("It names the short test where the test on record passed with the other pack (1.5 and 1.6 hold, with their stop), and the render line where the short test has passed with the pack of this clone and Brandon's yes for that test is on record (2.2).")
+    // every other place that speaks of a stop points to the rule and does not say it again
+    const rows = guide.split('\n').filter((l) => /^\| `(FAIL: )?"(setup|test|render|check)" was stopped before it ended`/.test(l))
+    expect(rows).toHaveLength(4)
+    for (const row of rows) expect(cells(row)[1], row).toBe('a stop: "Stop and recovery, one rule" is the whole rule for it')
+    const outside = guide.replace(part, '')
+    for (const said of ['If it is stopped a second time', 'run the line the sentence ends with', 'run the same line once more. If it is stopped']) expect(outside, said).not.toContain(said)
+    // a word that works inside its line never says that it was stopped: the file has no row for such a sentence
+    for (const w of ['doctor', 'approve', 'deliver', 'clean']) expect(guide, w).not.toContain(`"${w}" was stopped before it ended`)
+    expect(guide.split('"Stop and recovery, one rule" says what holds for a line that was cut off, and its table has the row of this word').length - 1).toBe(2)
+    expect(guideCommands(guide).size).toBe(27)
+  })
+
+  it('414 b 2, the one rule of the tool: at which stop of each word the sentence names no line is what the table of the file says, and each sentence ends in one of the three ways the file names', () => {
+    const column = Object.fromEntries(part.split('\n').filter((l) => /^\| `[a-z]+` \| `node tools\/handoff\.mjs /.test(l)).map((l) => [/^\| `([a-z]+)`/.exec(l)?.[1], cells(l)[2]]))
+    const verdict = (cmd: string, stops: number, made = false) => A.stopVerdict({ cmd, stops, how: 'gone', line: `node tools/handoff.mjs ${cmd}`, made })
+    for (const w of ['setup', 'test', 'check']) {
+      expect(column[w], w).toBe('the second in a row')
+      expect(byTheFile(verdict(w, 1).why), w).toBe('same')
+      expect(byTheFile(verdict(w, 2, true).why), w).toBe('none')
+    }
+    expect(column.upload.startsWith('the third in a row. ')).toBe(true)
+    expect([1, 2, 3].map((n) => byTheFile(verdict('upload', n).why))).toEqual(['same', 'same', 'none'])
+    expect(column.render).toBe('a second stop in a row with no more frames done since the stop before')
+    expect([byTheFile(verdict('render', 1).why), byTheFile(verdict('render', 2, true).why), byTheFile(verdict('render', 3, true).why), byTheFile(verdict('render', 2, false).why)]).toEqual(['same', 'same', 'same', 'none'])
+    // a word that works inside its line has no stop sentence, and the file says so in its row
+    for (const w of ['doctor', 'approve', 'deliver', 'clean']) expect(column[w] ?? cells(part.split('\n').find((l) => l.startsWith(`| \`${w}\` | `)) ?? '')[2], w).toContain('it works inside the line and has no stop sentence')
+    expect(fs.readFileSync(rel('tools', 'handoff.mjs'), 'utf8')).toContain("const LONG = ['setup', 'test', 'render', 'check', 'upload', L.UPLOAD_TEST_WORD, L.STILL_TEST_WORD]")
+  })
+
+  it.skipIf(!LINUX)('414 b 3, command line, the setup case: a render is found gone and the build is of another engine: the stop ends with the status line, and the status names the setup line, which the file says it can', () => {
+    const { root, H } = scratch410({ ended: { ...passed, render: at410('PASS', 4, { pack: HERE410 }) } })
+    try {
+      begun(H)
+      fs.writeFileSync(path.join(root, 'dist', 'build.json'), JSON.stringify({ engineHash: 'f'.repeat(16) }))
+      killed410(H)
+      const r = stopThenStatus(root, H)
+      expect([r.kind, r.next, r.stops]).toEqual(['status', 'node tools/handoff.mjs setup', 1])
+    } finally {
+      sweep410(root)
+    }
+  }, 240000)
+
+  it.skipIf(!LINUX)('414 b 4, command line, the test case: a render is found gone and the stamp names another opening pack that may be used: the stop ends with the status line, and the status names the test line', () => {
+    const { root, H } = scratch410({ ended: passed })
+    try {
+      begun(H)
+      killed410(H)
+      const f = path.join(root, 'render', 'opening-pack', 'manifest.json')
+      const text = JSON.stringify({ ...readJson(f), background: '#fbfbfa' })
+      fs.writeFileSync(f, text)
+      const stamp = readJson(path.join(root, 'render', 'STAMP.json'))
+      stamp.opening.files['manifest.json'] = sha256(text)
+      fs.writeFileSync(path.join(root, 'render', 'STAMP.json'), JSON.stringify(stamp, null, 2) + '\n')
+      const r = stopThenStatus(root, H)
+      expect([r.kind, r.next, r.stops]).toEqual(['status', 'node tools/handoff.mjs test', 1])
+      // the part for an agent that is started in the middle speaks of this sentence, and names the short test for it
+      expect(r.status.last).toContain('the opening pack ')
+      expect(r.status.last).toContain('and the stamp of this clone names ')
+    } finally {
+      sweep410(root)
+    }
+  }, 240000)
+
+  it.skipIf(!LINUX)('414 b 5, command line, the missing tool: a render is found gone and ffmpeg does not run: the stop ends with the status line, the status names none, and its sentence says what is done', async () => {
+    const { root, H } = scratch410({ ended: passed })
+    try {
+      begun(H)
+      await passedTest410(root, H)
+      const env = standIn414(root, 'noFfmpeg')
+      killed410(H)
+      const r = stopThenStatus(root, H, SMALL410, env)
+      expect([r.kind, r.next, r.stops]).toEqual(['status', 'none', 1])
+      expect(r.status.out).toMatch(/^WHERE THE WORK STANDS: render\. "render" was stopped before it ended, and its line would be refused now and would draw nothing: the doctor does not pass on this machine now: ffmpeg is missing\. /m)
+    } finally {
+      sweep410(root)
+    }
+  }, 480000)
+
+  it.skipIf(!LINUX)('414 b 6, command line, the wrong pack on disk: a render is found gone and the pack on disk is not the one the stamp names: the stop ends with the status line, the status names none, and its sentence says to stop', async () => {
+    const { root, H } = scratch410({ ended: passed })
+    try {
+      begun(H)
+      await passedTest410(root, H)
+      const manifest = path.join(root, 'render', 'opening-pack', 'manifest.json')
+      fs.writeFileSync(manifest, fs.readFileSync(manifest, 'utf8') + '\n')
+      killed410(H)
+      const r = stopThenStatus(root, H, SMALL410)
+      expect([r.kind, r.next, r.stops]).toEqual(['status', 'none', 1])
+      expect(r.status.out).toMatch(/^WHERE THE WORK STANDS: render\. "render" was stopped before it ended, and its line would be refused now and would draw nothing: the opening pack in render\/opening-pack is not the pack the stamp names: /m)
+      expect(r.status.last.endsWith(`. ${L.PACK_STOP}. Next line: none`)).toBe(true)
+    } finally {
+      sweep410(root)
+    }
+  }, 480000)
+
+  it.skipIf(!LINUX)('414 b 7, command line, the doctor case: a render is found gone, the build is the one of this engine, and the doctor and the test passed for another: the stop ends with the status line, and the status names the doctor line', () => {
+    const other = { engineHash: 'f'.repeat(16) }
+    const { root, H } = scratch410({ ended: { setup: at410('PASS', 1), doctor: at410('PASS', 2, other), test: at410('PASS', 3, { pack: HERE410, ...other }) } })
+    try {
+      begun(H)
+      killed410(H)
+      const r = stopThenStatus(root, H)
+      expect([r.kind, r.next, r.stops]).toEqual(['status', 'node tools/handoff.mjs doctor', 1])
+    } finally {
+      sweep410(root)
+    }
+  }, 240000)
+
+  it.skipIf(!LINUX)('414 b 8, command line, the two other ways a stop ends: a first stop of a render whose line is the next one ends with the same line, and a second stop with no more frames done ends with no line, and the status then names none', async () => {
+    const { root, H } = scratch410({ ended: passed })
+    try {
+      begun(H)
+      await passedTest410(root, H)
+      killed410(H)
+      const first = stopThenStatus(root, H, SMALL410)
+      expect([first.kind, first.next, first.stops]).toEqual(['same', 'node tools/handoff.mjs render', 1])
+      expect(first.stop.last.endsWith(': node tools/handoff.mjs render')).toBe(true)
+      // the same work once more, gone again at the same count of frames
+      const before = readJson(path.join(H, 'job.json'))
+      expect(before).toMatchObject({ state: 'stopped', stops: 1, doneBefore: 18, final: false })
+      killed410(H)
+      fs.writeFileSync(path.join(H, 'job.json'), JSON.stringify({ ...readJson(path.join(H, 'job.json')), stops: 1, doneBefore: 18 }))
+      const second = stopThenStatus(root, H, SMALL410)
+      expect([second.kind, second.next, second.stops]).toEqual(['none', 'none', 2])
+      expect(second.stop.last.endsWith('Do not run the line again: stop and give Brandon the report')).toBe(true)
+    } finally {
+      sweep410(root)
+    }
+  }, 480000)
+
+  it.skipIf(!LINUX)('414 b 9, command line, started in the middle with the test current: a full render that ended here read another pack, the short test has passed with the pack of this clone and a yes for it is on record: the status names the render line, and with no yes on record it names none', async () => {
+    const OTHER = { ...HERE410, 'manifest.json': 'a'.repeat(64) }
+    const { root, H } = scratch410({ ended: { ...passed, render: at410('PASS', 4, { pack: OTHER }) } })
+    try {
+      begun(H)
+      await passedTest410(root, H)
+      const yes = line410(root, 'status', [], SMALL410)
+      expect(yes.code, yes.out).toBe(0)
+      expect(yes.out).toContain('NEXT LINE: node tools/handoff.mjs render')
+      expect(yes.last).toContain('the opening pack ')
+      expect(yes.last).toContain('and the stamp of this clone names ')
+      expect(yes.last).toContain('The short test passed with the pack of this clone.')
+      // the part of the file for an agent that is started in the middle says so of this sentence, and not that the short test comes first
+      const bullet = flat.slice(flat.indexOf('- Its sentence beside `WHERE THE WORK STANDS:` names `the opening pack` of a word'), flat.indexOf('- Its sentence says that the line of a word `was refused'))
+      expect(bullet).toContain("and the render line where the short test has passed with the pack of this clone and Brandon's yes for that test is on record (2.2)")
+      expect(bullet).not.toContain('is the short test first')
+      fs.rmSync(path.join(H, A.APPROVAL_FILES.render))
+      const no = line410(root, 'status', [], SMALL410)
+      expect(no.out).toContain('NEXT LINE: none')
+      expect(no.last).toContain('no yes of Brandon for the short test that passed here last and for its report is on record')
+    } finally {
+      sweep410(root)
+    }
+  }, 480000)
 })
