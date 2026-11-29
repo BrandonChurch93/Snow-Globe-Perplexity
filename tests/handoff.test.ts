@@ -2231,9 +2231,12 @@ describe("order 312, the guards: Brandon's yes, the build of the test, and the c
     expect(tool).toMatch(/deathReport\(cmd, why, \{ died: false, lines: ctx\.lines \}\)/)
     // a worker that never started, that could not be started, or that could not be told for sure leaves a FAIL with the report's path
     expect(tool.match(/end\('FAIL', why, await deathReport\(cmd, why/g)?.length ?? 0).toBeGreaterThanOrEqual(3)
-    // a worker that is gone leaves one too, whether the line was following it or found it gone at its start
-    expect(tool.match(/await stopEnd\(cmd, job, 'gone'\)/g)?.length ?? 0).toBe(2)
-    expect(tool).toContain("await stopEnd(cmd, job, 'silent', Math.round(age / 60))")
+    // a worker that is gone leaves one too, whether the line was following it or found it gone at its start. Order
+    // 430 c: and where the process under its number went between two looks, or is shown to be another one before
+    // the line says that the work is alive
+    expect(tool.match(/await stopEnd\(cmd, job, 'gone'\)/g)?.length ?? 0).toBe(4)
+    // order 430 c: the silence is said as an end only after the process was looked at and found gone
+    expect(tool).toContain("if (closed.is === 'ended') await stopEnd(cmd, job, 'silent', minutes)")
     // order 396: every stop is recorded on one road, the one that work which ended itself for standing still goes too
     expect(tool).toContain('const stop = await stopRecord(cmd, job, how, { minutes })')
     expect(tool).toContain("end('FAIL', stop.why, stop.where)")
@@ -2552,15 +2555,18 @@ describe('order 312, the join: the two parts on one head, and a run that nobody 
 
   it('ends what a stopped word left only by a record with a start token, never by a bare process number', async () => {
     const P = await import('../tools/lib/handoff-processes.mjs')
-    // the worker's restart call, the short word's watchdog and the sweep all pass a record
-    expect(tool).not.toMatch(/killTree\(job\.pid\)/)
-    const calls = [...tool.matchAll(/killTree\(([^)]*)\)/g)].map((m) => m[1]).filter((a) => a !== 'record')
-    expect(calls.sort()).toEqual(['child', 'child', '{ pid: job.pid, started: job.processStart ?? null }'])
-    expect(tool).toContain('const gone = killTree({ pid: job.pid, started: job.processStart ?? null })')
+    // the worker's restart call, the short word's watchdog and the sweep all pass a record. Order 430 c: to the one
+    // road that reads who lives under the number before the end is sent, and looks until the process is gone
+    expect(tool).not.toMatch(/killTree\(/)
+    expect(tool).not.toMatch(/stopVerifiedProcess\(/)
+    const calls = [...tool.matchAll(/endRecorded\(([^)]*)\)/g)].map((m) => m[1])
+    expect(calls.sort()).toEqual(['child', '{ pid: job.pid, started: job.processStart ?? null }'])
     const watchdog = tool.slice(tool.indexOf('if (!LONG.includes(cmd)) {'), tool.indexOf('}, limit * 1000).unref()'))
-    expect(watchdog).toContain("const kids = readOr(file('children.json'), [])")
-    expect(watchdog).toContain('for (const child of kids) killTree(child)')
-    expect(watchdog).toContain('X.stopLeftBrowsers(H)')
+    expect(watchdog).toContain('left = sweepLeftovers(ctx)')
+    const swept = tool.slice(tool.indexOf('function sweepLeftovers(ctx) {'), tool.indexOf('const jobWho = '))
+    expect(swept).toContain("const kids = readOr(file('children.json'), [])")
+    expect(swept).toContain('const r = endRecorded(child)')
+    expect(swept).toContain('const browsers = sweepBrowsers(ctx.H, ')
     // a live process of this test: a bare number and a wrong start token end nothing; its own token ends it
     const child = spawnSync(process.execPath, ['-e', 'const c = require("child_process").spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { detached: true, stdio: "ignore" }); c.unref(); console.log(c.pid)'], { encoding: 'utf8' })
     const pid = Number(child.stdout.trim())
@@ -9182,6 +9188,171 @@ describe('order 430, a: which process a look takes as its own: the program of it
       expect(leaves).toEqual({ ended: 0, left: [], unshown: [], folder: true, asked: true })
     } finally {
       fs.rmSync(dir, { recursive: true, force: true })
+    }
+  }, 60000)
+})
+
+describe('order 430, c: an end is said only after it happened, and no process that lives is forgotten', () => {
+  const LINUX = process.platform === 'linux'
+  const STILL = 'fast-watch,still=3,stand-in=close'
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
+  /** The line run again while it answers RUNNING, `most` times at most: this is the test's own limit. */
+  const toItsEnd = (root: string, word: string, switches: string, most = 4) => {
+    let r = line410(root, word, [], switches)
+    for (let n = 1; n < most && r.code === 3; n++) r = line410(root, word, [], switches)
+    return r
+  }
+  /** The record of a render that says it is at work, and whose last sign of life is twenty minutes old. */
+  const oldJob = (H: string, pid: number, more: Record<string, unknown> = {}) => write410(path.join(H, 'job.json'), JSON.stringify({ id: 'render-before', cmd: 'render', state: 'running', pid, started: new Date(Date.now() - 20 * 60000).toISOString(), ...more }))
+  const profileOf = (H: string, name: string) => path.join(H, 'browser-profiles', `playwright_chromiumdev_profile-${name}`)
+  const recordOf = (H: string, pid: number) => path.join(H, 'browser-processes', `${pid}.json`)
+  const NO_START = 'its record holds no start, so the tool cannot show whether the process that lives under the number is the one of the record'
+  const otherStart = (start: string) => `it started at another time than the record says (its start reads ${start}, and the record says ${start}-before)`
+
+  it.skipIf(!LINUX)('430 c 1, command line: the record of a render names a number that is alive under another start (the reader\'s case): the render line says no end of it, says with the number that the process is not the work of the record before that record is changed, and then says the stop of work that is gone; the process lives on', async () => {
+    const { root, H } = scratch410()
+    const by = await bystander423(root, '--waits')
+    try {
+      const start = Machine.processStart(by.pid) as string
+      expect(start).toBeTruthy()
+      oldJob(H, by.pid, { processStart: `${start}-before` })
+      const r = line410(root, 'render')
+      expect(r.code, r.out).toBe(1)
+      // the reader's two sentences: an end that was said and did not happen, and its denial with no number
+      expect(r.out).not.toContain('it is ended here')
+      expect(r.out).not.toContain('so it is not ended')
+      const said = `the record of the work of "render" names process ${by.pid}, and the process that lives under that number now is not the one of the record: ${otherStart(start)}. It is not this tool's and it is left alone; the work of the record is gone`
+      expect(r.out).toContain(said)
+      expect(r.last).toMatch(/^FAIL: "render" was stopped before it ended: its process is gone \(the machine slept or restarted, or the process was ended\)\./)
+      expect(r.out.indexOf(said)).toBeLessThan(r.out.lastIndexOf(r.last))
+      // nothing was sent to it, and the record holds the stop
+      expect(Machine.processStart(by.pid)).toBe(start)
+      expect(readJson(path.join(H, 'job.json'))).toMatchObject({ id: 'render-before', state: 'stopped', stops: 1 })
+    } finally {
+      by.kill('SIGKILL')
+      sweep410(root)
+    }
+  }, 120000)
+
+  it.skipIf(!LINUX)('430 c 2, command line: the sweep of the recorded browsers. A record whose number is alive under another start goes only after a sentence that names the number and what was shown; a record whose process lives and cannot be shown to be the tool\'s stays, the stop names its number and why and says no end of all, and the status says it again for as long as it lives', async () => {
+    const { root, H } = scratch410()
+    const other = await bystander423(root, `--user-data-dir=${profileOf(H, 'other1')}`)
+    const quiet = await bystander423(root, `--user-data-dir=${profileOf(H, 'quiet1')}`)
+    try {
+      const start = Machine.processStart(other.pid) as string
+      write410(recordOf(H, other.pid), JSON.stringify({ pid: other.pid, started: `${start}-before`, profile: profileOf(H, 'other1') }))
+      // a record that holds no start: the tool cannot show which process lives under its number
+      write410(recordOf(H, quiet.pid), JSON.stringify({ pid: quiet.pid, profile: profileOf(H, 'quiet1') }))
+      // the folder of these records is the tool's own by its record of its trees, as after a run of the tool
+      own422(H, ['browser-processes'])
+      const r = toItsEnd(root, 'still-test', STILL)
+      expect(r.code, r.out).toBe(1)
+      // the record of the process that lives and is left is not gone
+      expect(lives423(quiet.pid)).toBe(true)
+      expect(fs.existsSync(recordOf(H, quiet.pid))).toBe(true)
+      // the number under another start: said with the number, and only then is its record gone
+      expect(r.out).toContain(`the record of a browser of this tool names process ${other.pid}, and the process that lives under that number now is not the one of the record: ${otherStart(start)}. It is not this tool's and it is left alone; the record is taken away`)
+      expect(fs.existsSync(recordOf(H, other.pid))).toBe(false)
+      expect(Machine.processStart(other.pid)).toBe(start)
+      // the process that lives and is left: its record stays and holds why
+      const left = `process ${quiet.pid}, on record as a browser of this tool, lives and is left alone: ${NO_START}. Its record stays`
+      expect(r.out).toContain(left)
+      expect(lives423(quiet.pid)).toBe(true)
+      expect(readJson(recordOf(H, quiet.pid))).toMatchObject({ pid: quiet.pid, left: { why: NO_START } })
+      // the stop says no end of all, and names what was left; what the work itself had started is gone
+      expect(r.last).toContain(`it stood still: nothing moved for`)
+      expect(r.last).toContain(`and the tool did not end every process on its records: ${left}. The last line that tool wrote: "stand-in: closing the browser".`)
+      expect(r.last).not.toContain('so the tool ended it and the browsers it had recorded')
+      expect(r.out).toContain('MEASURED: ended 1 recorded tool and 1 recorded browser left by the handoff')
+      expect(fs.readdirSync(path.join(H, 'browser-processes'))).toEqual([`${quiet.pid}.json`])
+      // the status says it again for as long as the process lives, and writes nothing but its report
+      const before = fs.readFileSync(recordOf(H, quiet.pid), 'utf8')
+      const again = line410(root, 'status')
+      expect(again.code, again.out).toBe(0)
+      expect(again.last).toContain(`${left}. Next line: `)
+      expect(again.out).toContain(`left alone  ${left}`)
+      expect(fs.readFileSync(recordOf(H, quiet.pid), 'utf8')).toBe(before)
+      quiet.kill('SIGKILL')
+      for (let n = 0; n < 50 && lives423(quiet.pid); n++) await wait(100)
+      const after = line410(root, 'status')
+      expect(after.code, after.out).toBe(0)
+      expect(after.out).not.toContain(`process ${quiet.pid}`)
+    } finally {
+      other.kill('SIGKILL')
+      quiet.kill('SIGKILL')
+      sweep410(root)
+    }
+  }, 240000)
+
+  it.skipIf(!LINUX)('430 c 3, command line: work that gave no sign, whose process lives and cannot be shown to be the tool\'s own: one sentence says its number and why it is left, no sentence says an end, its record stays and nothing is started beside it, and the status says it again for as long as it lives', async () => {
+    const { root, H } = scratch410()
+    const by = await bystander423(root, '--waits')
+    try {
+      oldJob(H, by.pid)
+      const r = line410(root, 'render')
+      expect(r.code, r.out).toBe(1)
+      expect(r.out).not.toContain('it is ended here')
+      expect(r.out).not.toContain('so it is not ended')
+      const said = `the last "render" gave no sign of life for 20 min. Process ${by.pid} lives under the number of its record and is left alone: ${NO_START}. Nothing is started beside it. Stop and report`
+      expect(r.last).toBe(`FAIL: ${said}`)
+      expect(lives423(by.pid)).toBe(true)
+      // the record of the work stays as it was, with why its process was left; no other work was started
+      expect(readJson(path.join(H, 'job.json'))).toMatchObject({ id: 'render-before', state: 'running', pid: by.pid, left: { why: NO_START } })
+      const again = line410(root, 'status')
+      expect(again.code, again.out).toBe(0)
+      expect(again.last).toContain(`render: ${said}. Next line: none`)
+      expect(again.out).toContain('at work     not known: the process of "render" lives, gives no sign and is left alone')
+      // once the process is gone, the status says the work as stopped and no process as left
+      by.kill('SIGKILL')
+      for (let n = 0; n < 50 && lives423(by.pid); n++) await wait(100)
+      const after = line410(root, 'status')
+      expect(after.last).not.toContain(`Process ${by.pid} lives`)
+      expect(after.last).toContain('"render" was stopped before it ended')
+      expect(after.out).toContain('at work     nothing')
+    } finally {
+      by.kill('SIGKILL')
+      sweep410(root)
+    }
+  }, 120000)
+
+  it.skipIf(!LINUX)('430 c 4, command line: work that gave no sign and is shown to be the work of the record: the line sends the end, looks until the process is gone, and only then says that it was ended', async () => {
+    const { root, H } = scratch410()
+    const by = await bystander423(root, '--waits')
+    try {
+      oldJob(H, by.pid, { processStart: Machine.processStart(by.pid) })
+      const r = line410(root, 'render')
+      expect(r.code, r.out).toBe(1)
+      // no sentence that says an end before the process was looked at
+      expect(r.out).not.toContain('it is ended here')
+      expect(r.last).toMatch(/^FAIL: "render" was stopped before it ended: it gave no sign of life for 20 min and was ended here\./)
+      expect(lives423(by.pid)).toBe(false)
+      expect(readJson(path.join(H, 'job.json'))).toMatchObject({ id: 'render-before', state: 'stopped', stops: 1 })
+    } finally {
+      by.kill('SIGKILL')
+      sweep410(root)
+    }
+  }, 120000)
+
+  it.skipIf(!LINUX)('430 c 5, by the function: the record of a browser that hung up stays while its process lives, and goes once the process is gone', async () => {
+    const P = await import('../tools/lib/handoff-processes.mjs')
+    const { root, H } = scratch410()
+    const profile = profileOf(H, 'hung1')
+    const by = await bystander423(root, `--user-data-dir=${profile}`)
+    try {
+      const hungUp = P.rememberBrowser(H, by.pid, profile)
+      expect(fs.existsSync(recordOf(H, by.pid))).toBe(true)
+      // the browser hangs up and its process lives on: the record is not taken away
+      hungUp()
+      await wait(400)
+      expect(lives423(by.pid)).toBe(true)
+      expect(fs.existsSync(recordOf(H, by.pid))).toBe(true)
+      // the process is gone: the record goes at one of the looks that follow
+      by.kill('SIGKILL')
+      for (let n = 0; n < 60 && fs.existsSync(recordOf(H, by.pid)); n++) await wait(100)
+      expect(fs.existsSync(recordOf(H, by.pid))).toBe(false)
+    } finally {
+      by.kill('SIGKILL')
+      sweep410(root)
     }
   }, 60000)
 })

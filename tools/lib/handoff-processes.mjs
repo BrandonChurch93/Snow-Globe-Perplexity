@@ -105,22 +105,218 @@ export function rememberBrowser(work, pid, profile) {
   // order 422, point 2: the record is made new beside its place and moved onto it, in a folder that is a real
   // folder; a link, a folder or anything that is not a plain file at its path is in the way and is not written
   Place.putFile(file, JSON.stringify(record))
-  return () => {
+  // Order 430 c: the record goes only when the process under it is gone. When the browser hangs up, its process
+  // may still live for a moment, or for good where it does not close: the number is looked at then, a few times
+  // after, and once more when this process ends. A record whose process still lives then stays for the sweep,
+  // which ends that process by its number, its start and its profile, or names it and leaves it
+  const take = () => {
     try {
+      if (numberLives(pid)) return false
       // read and taken away only where a plain file lies there: a link is not read as the record and not removed
-      if (Place.whatLies(file) !== 'file') return
+      if (Place.whatLies(file) !== 'file') return true
       const saved = JSON.parse(fs.readFileSync(file, 'utf8'))
       if (saved.pid === pid && saved.started === record.started && saved.profile === profile) Place.takeAway(file)
     } catch {}
+    return true
+  }
+  return () => {
+    if (take()) return
+    lastLooks.add(take)
+    if (!lastLooksHooked) {
+      lastLooksHooked = true
+      process.once('exit', () => {
+        for (const look of lastLooks) look()
+      })
+    }
+    const looks = [50, 250, 1000, 3000]
+    const again = () => {
+      if (take()) lastLooks.delete(take)
+      else if (looks.length) setTimeout(again, looks.shift()).unref()
+    }
+    setTimeout(again, looks.shift()).unref()
   }
 }
 
-export function endRememberedBrowsers(work) {
-  if (!work) return 0
+/** The records whose browser still lived when it hung up: each is looked at once more when this process ends. */
+const lastLooks = new Set()
+let lastLooksHooked = false
+
+/** Whether any process lives under this number. It says nothing of which one: a number alone proves no more. */
+const numberLives = (pid) => {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (e) {
+    return e?.code === 'EPERM'
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Order 430 c: an end is said only after it happened, and no process that lives is forgotten.
+// One. Who lives under the number of a record is read first (`whoLives`), and nothing is sent for that. The end
+// goes only to a process that is shown to be the one of the record, and after it the number is looked at until
+// no such process lives there (`endRecorded`). Only then does anything say that the process was ended.
+// Two. A record goes only when the process under it is gone. Where a process lives and is left, its record stays
+// and names why; where the process under the number is shown not to be the one of the record, that is said with
+// the number before the record goes.
+
+const sleepNow = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
+
+/** What lives under a number: `{ gone: true }`, `{ unread: why }`, or its start with its arguments or its command. */
+function seenProcess(pid, command = false) {
+  if (process.platform === 'linux') {
+    let stat
+    try {
+      stat = fs.readFileSync(`/proc/${pid}/stat`, 'utf8')
+    } catch (e) {
+      return e?.code === 'ENOENT' || e?.code === 'ESRCH' ? { gone: true } : { unread: `what the system holds of it could not be read (${e?.code ?? String(e?.message ?? e).split('\n')[0]})` }
+    }
+    const fields = stat.slice(stat.lastIndexOf(') ') + 2).split(' ')
+    // a process that has ended and only waits to be collected by its parent does not live
+    if (fields[0] === 'Z' || fields[0] === 'X') return { gone: true }
+    let boot = ''
+    try {
+      boot = fs.readFileSync('/proc/sys/kernel/random/boot_id', 'utf8').trim()
+    } catch {}
+    if (!/^\d+$/.test(fields[19] ?? '') || !boot) return { unread: 'the system did not give its start' }
+    let args = null
+    if (command) {
+      try {
+        args = fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0')
+      } catch (e) {
+        // it ended between the two readings
+        if (e?.code === 'ENOENT' || e?.code === 'ESRCH') return { gone: true }
+        return { unread: `its command could not be read (${e?.code ?? String(e?.message ?? e).split('\n')[0]})` }
+      }
+    }
+    return { started: `${boot}:${fields[19]}`, args }
+  }
+  const r = spawnSync('/bin/ps', ['-ww', '-p', String(pid), '-o', 'state=', '-o', 'lstart=', '-o', 'command='], { encoding: 'utf8', timeout: 5000, env: { ...process.env, LC_ALL: 'C', TZ: 'UTC' } })
+  if (r.error) return { unread: `the system's list of processes could not be asked (${r.error.code ?? String(r.error.message).split('\n')[0]})` }
+  // ps ends with 1 and says nothing where no process has the number
+  if (r.status !== 0) return String(r.stdout ?? '').trim() === '' && r.status === 1 ? { gone: true } : { unread: `the system's list of processes did not answer for it (ps ended with ${r.status})` }
+  const m = /^\s*(\S+)\s+(\w+ \w+ +\d+ \d\d:\d\d:\d\d \d+)\s+(.+)$/.exec(String(r.stdout).trim())
+  if (!m) return { unread: 'what the system said of it could not be read' }
+  return m[1].includes('Z') ? { gone: true } : { started: m[2], command: m[3] }
+}
+
+/** The same on Windows, in one reading: the number, its start against the record's, and the profile where one is given. */
+function winWho(record, profile) {
+  const checkProfile = profile ? String.raw`
+$arg = '--user-data-dir=' + [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${Buffer.from(profile).toString('base64')}'))
+$line = (Get-CimInstance Win32_Process -Filter 'ProcessId = ${record.pid}').CommandLine
+if ($null -eq $line) { 'unread-line'; exit 0 }
+$exactArg = [Regex]::Escape($arg)
+if ($line -notmatch ('(?:^|\s)(?:"' + $exactArg + '"|' + $exactArg + ')(?=\s|$)')) { 'other-profile'; exit 0 }
+` : ''
+  return windowsProcess(`
+$ErrorActionPreference = 'Stop'
+try { $p = Get-Process -Id ${record.pid} } catch { if ($_.FullyQualifiedErrorId -like 'NoProcessFoundForGivenId*') { 'gone' } else { 'unread' }; exit 0 }
+try {
+  $null = $p.Handle
+  $started = $p.StartTime.ToUniversalTime().Ticks.ToString()
+} catch {
+  $over = $false
+  try { $over = $p.HasExited } catch {}
+  if ($over) { 'gone' } else { 'unread' }
+  exit 0
+}
+if ($p.HasExited) { 'gone'; exit 0 }
+if ($started -cne '${record.started}') { 'other-start ' + $started; exit 0 }
+${checkProfile}
+'same'
+`)
+}
+
+const NO_START = 'its record holds no start, so the tool cannot show whether the process that lives under the number is the one of the record'
+const otherStart = (seen, record) => `it started at another time than the record says (its start reads ${seen}, and the record says ${record.started})`
+const otherProfile = (profile) => `it does not carry the folder of the record's profile as an argument (${profile})`
+
+/**
+ * Who lives under the number of a record. It is read and nothing is sent.
+ * - `gone`: no process lives under the number.
+ * - `same`: the process there started when the record says, and carries the record's profile where one is given.
+ * - `other`: it is shown not to be the one of the record: it started at another time, or does not carry the profile.
+ * - `unshown`: a process lives there and the tool cannot show which it is; `why` says what could not be read.
+ * @param {{ pid?: number, started?: string | null } | null | undefined} record
+ * @param {{ profile?: string | null }} [o]
+ * @returns {{ is: 'gone' | 'same' | 'other' | 'unshown', pid: number, why: string }}
+ */
+export function whoLives(record, { profile = null } = {}) {
+  const pid = /** @type {number} */ (record?.pid)
+  if (!validPid(pid)) return { is: 'gone', pid, why: 'the record names no number of a process' }
+  const started = typeof record?.started === 'string' ? record.started : ''
+  try {
+    if (process.platform === 'win32') {
+      // a number under which nothing lives needs no reading of a start
+      if (!numberLives(pid)) return { is: 'gone', pid, why: '' }
+      if (!/^\d+$/.test(started)) return { is: 'unshown', pid, why: NO_START }
+      const said = winWho({ pid, started }, profile)
+      if (said === 'gone') return { is: 'gone', pid, why: '' }
+      if (said === 'same') return { is: 'same', pid, why: '' }
+      if (said.startsWith('other-start')) return { is: 'other', pid, why: otherStart(said.slice('other-start'.length).trim(), { started }) }
+      if (said === 'other-profile') return { is: 'other', pid, why: otherProfile(profile) }
+      return { is: 'unshown', pid, why: said === 'unread-line' ? 'its command could not be read' : 'the system did not give its start' }
+    }
+    const seen = seenProcess(pid, !!profile)
+    if (seen.gone) return { is: 'gone', pid, why: '' }
+    if (seen.unread) return { is: 'unshown', pid, why: seen.unread }
+    if (!started) return { is: 'unshown', pid, why: NO_START }
+    if (seen.started !== started) return { is: 'other', pid, why: otherStart(seen.started, { started }) }
+    if (profile) {
+      const arg = `--user-data-dir=${profile}`
+      const quoted = arg.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      const carries = seen.args ? seen.args.includes(arg) : new RegExp(`(?:^|\\s)${quoted}(?=\\s+--|$)`).test(seen.command ?? '')
+      if (!carries) return { is: 'other', pid, why: otherProfile(profile) }
+    }
+    return { is: 'same', pid, why: '' }
+  } catch (e) {
+    return { is: 'unshown', pid, why: `it could not be read (${String(e?.message ?? e).split('\n')[0]})` }
+  }
+}
+
+/** How long the tool looks for a process to be gone after it sent the end, in milliseconds. */
+export const END_LOOK_MS = 5000
+
+/**
+ * Ends the process of a record where it is shown to be the one of the record, and looks until it is gone.
+ * - `gone`: no process lived under the number; nothing was sent.
+ * - `other`: the process there is shown not to be the record's; nothing was sent.
+ * - `ended`: the end was sent to the record's process, and it was looked at and found gone.
+ * - `left`: a process lives there and is left: it could not be shown to be the record's, or it lives on after the end.
+ * @param {{ pid?: number, started?: string | null } | null | undefined} record
+ * @param {{ profile?: string | null, wait?: number }} [o]
+ * @returns {{ is: 'gone' | 'other' | 'ended' | 'left', pid: number, why: string }}
+ */
+export function endRecorded(record, { profile = null, wait = END_LOOK_MS } = {}) {
+  const first = whoLives(record, { profile })
+  if (first.is === 'gone' || first.is === 'other') return first
+  if (first.is === 'unshown') return { is: 'left', pid: first.pid, why: first.why }
+  const sent = stopVerifiedProcess(record, { profile })
+  const until = Date.now() + wait
+  for (;;) {
+    const now = whoLives(record, { profile })
+    if (now.is === 'gone' || now.is === 'other') return sent ? { is: 'ended', pid: first.pid, why: '' } : now
+    if (!sent) return { is: 'left', pid: first.pid, why: now.is === 'unshown' ? now.why : 'the end could not be sent to it' }
+    if (Date.now() >= until) return { is: 'left', pid: first.pid, why: `the tool sent it the end and it still lives after ${Math.round(wait / 1000)} s` }
+    sleepNow(process.platform === 'win32' ? 250 : 50)
+  }
+}
+
+/** What the tool says of a process that lives under the number of a record and is shown not to be the record's. */
+export const otherSays = (what, r, then = 'the record is taken away') => `the record of ${what} names process ${r.pid}, and the process that lives under that number now is not the one of the record: ${r.why}. It is not this tool's and it is left alone; ${then}`
+/** What the tool says of a process on record that lives and is left. */
+export const leftSays = (what, r) => `process ${r.pid}, on record as ${what}, lives and is left alone: ${r.why}. Its record stays`
+export const A_BROWSER = 'a browser of this tool'
+export const A_TOOL = 'a tool that this tool started'
+
+/** The records of browsers of this clone: each file with what it holds, where it is a record of the tool. */
+function browserRecordsOf(work) {
+  if (!work) return []
   const folder = browserRecords(work)
   let names
-  try { names = fs.readdirSync(folder) } catch { return 0 }
-  let ended = 0
+  try { names = fs.readdirSync(folder) } catch { return [] }
+  const out = []
   for (const name of names) {
     if (!/^\d+\.json$/.test(name)) continue
     const file = path.join(folder, name)
@@ -130,11 +326,70 @@ export function endRememberedBrowsers(work) {
       // order 422, point 2: only a record of the tool is taken away: one that names the process of its own file
       // name and a profile of this clone. A file of that name that is no such record is left where it lies
       if (!(name === `${record?.pid}.json` && validProfile(work, record.profile))) continue
-      if (stopVerifiedProcess(record, { profile: record.profile })) ended++
+      out.push({ file, record })
+    } catch {}
+  }
+  return out
+}
+
+/**
+ * The sweep of the browsers on record (order 430 c). Each is ended where it is shown to be the record's, and looked
+ * at until it is gone. A record goes when its process is gone; where the process under its number is another one,
+ * `say` is given the sentence with the number before the record goes; where a process lives and is left, the
+ * record stays, marked with why, and `say` is given its number and why.
+ * @param {string} work
+ * @param {{ say?: (sentence: string) => void }} [o]
+ * @returns {{ ended: number[], gone: number[], other: { pid: number, why: string }[], left: { pid: number, why: string }[] }}
+ */
+export function sweepBrowsers(work, { say = () => {} } = {}) {
+  const out = { ended: [], gone: [], other: [], left: [] }
+  for (const { file, record } of browserRecordsOf(work)) {
+    try {
+      const r = endRecorded(record, { profile: record.profile })
+      if (r.is === 'left') {
+        out.left.push({ pid: r.pid, why: r.why })
+        say(leftSays(A_BROWSER, r))
+        try {
+          Place.putFile(file, JSON.stringify({ pid: record.pid, started: record.started, profile: record.profile, left: { why: r.why, time: new Date().toISOString() } }))
+        } catch {}
+        continue
+      }
+      if (r.is === 'other') {
+        out.other.push({ pid: r.pid, why: r.why })
+        say(otherSays(A_BROWSER, r))
+      } else out[r.is].push(r.pid)
       Place.takeAway(file)
     } catch {}
   }
-  return ended
+  return out
+}
+
+/** The count of browsers on record that the sweep ended and found gone. What it says of the others goes to the line. */
+export function endRememberedBrowsers(work) {
+  if (!work) return 0
+  return sweepBrowsers(work, { say: (sentence) => console.log(sentence) }).ended.length
+}
+
+/**
+ * Order 430 c: the processes on record that were left and still live, each as a sentence with its number and why.
+ * The status says them again for as long as they live. Nothing is sent and nothing is written.
+ * @param {string} work
+ * @param {{ pid?: number, started?: string | null, left?: { why?: string } }[]} tools the record of the started tools
+ */
+export function leftAlive(work, tools = []) {
+  const out = []
+  const lives = (who) => who.is === 'same' || who.is === 'unshown'
+  for (const child of Array.isArray(tools) ? tools : []) {
+    if (!child?.left) continue
+    const who = whoLives(child)
+    if (lives(who)) out.push(leftSays(A_TOOL, { pid: who.pid, why: String(child.left.why ?? who.why) }))
+  }
+  for (const { record } of browserRecordsOf(work)) {
+    if (!record.left) continue
+    const who = whoLives(record, { profile: record.profile })
+    if (lives(who)) out.push(leftSays(A_BROWSER, { pid: who.pid, why: String(record.left.why ?? who.why) }))
+  }
+  return out
 }
 
 // Only the handoff uses this branch. It keeps Playwright's normal, temporary browser context and flags.

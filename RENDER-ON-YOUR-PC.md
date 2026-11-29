@@ -153,6 +153,12 @@ last line says `FAIL: "<word>" was stopped before it ended: it stood still`, wit
 last line that tool wrote. It is a stop like every other: it is counted, nothing finished is lost, and the rule
 above holds for it.
 
+The tool says an end only after it has looked and found the process gone. Where a process on its records still
+lives and the tool cannot show that it is the tool's own, the tool leaves it: the last line gives the number of
+that process and why it was left, its record stays, the status names it again for as long as it lives, and no
+work is started beside it. Stop and report then. Where the process under a number is shown to be another one
+than the record means, the tool says so with the number, leaves that process alone and takes the record away.
+
 When the stop of a render names the status line. Before the stop of a render names the render line, the tool
 asks what the render line itself asks before it draws, as far as that can be known without drawing a picture:
 whether the build and the opening pack are still the ones of the short test (the tool measures whether they

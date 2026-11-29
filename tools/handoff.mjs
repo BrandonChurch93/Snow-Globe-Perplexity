@@ -14,7 +14,7 @@ import * as L from './lib/handoff.mjs'
 import * as X from './lib/handoff-machine.mjs'
 import * as A from './lib/handoff-approve.mjs'
 import { rel } from './lib/paths.mjs'
-import { stopVerifiedProcess } from './lib/handoff-processes.mjs'
+import { A_BROWSER, A_TOOL, endRecorded, leftAlive, leftSays, otherSays, sweepBrowsers, whoLives } from './lib/handoff-processes.mjs'
 import * as Place from './lib/handoff-place.mjs'
 // on Windows: a rename that waits for a file another program holds, here and in every node process started from here
 import './lib/handoff-win-fs.mjs'
@@ -365,24 +365,51 @@ const jobFile = () => file('job.json')
 const seenFile = () => file('job-seen.json')
 const beatFile = () => file('heartbeat.json')
 
-function killTree(record) {
-  return stopVerifiedProcess(record)
-}
-
-/** Ends only the verified tools and browsers a stopped handoff left behind. */
+/**
+ * Ends only the verified tools and browsers a stopped handoff left behind. Order 430 c: the end goes only to a
+ * process that is shown to be the one of its record, and each is looked at until it is gone. Only what was found
+ * gone is said as ended. A record goes when its process is gone. A process that lives and is left keeps its
+ * record, and its number is said with why; a process under the number of a record that is shown not to be the
+ * record's is said with its number before the record goes.
+ * @returns {string[]} what was left: each process with its number and why
+ */
 function sweepLeftovers(ctx) {
   const kids = readOr(file('children.json'), [])
-  const browsers = X.stopLeftBrowsers(ctx.H)
+  const left = []
+  const browsers = sweepBrowsers(ctx.H, { say: (sentence) => ctx.say(sentence) })
+  for (const r of browsers.left) left.push(leftSays(A_BROWSER, r))
   let ended = 0
-  if (Array.isArray(kids)) for (const child of kids) if (killTree(child)) ended++
-  try {
-    // order 422, point 2: the record alone is taken away, by its name. What is not a plain file there is left
-    Place.takeAway(file('children.json'))
-  } catch (e) {
-    ctx.note(`the record of the started tools could not be taken away at ${file('children.json')}: ${L.whyNotAt(file('children.json'), e)}`)
+  const keep = []
+  if (Array.isArray(kids)) {
+    for (const child of kids) {
+      const r = endRecorded(child)
+      if (r.is === 'ended') ended++
+      else if (r.is === 'other') ctx.say(otherSays(A_TOOL, r))
+      else if (r.is === 'left') {
+        keep.push({ pid: child.pid, started: child.started ?? null, left: { why: r.why, time: new Date().toISOString() } })
+        left.push(leftSays(A_TOOL, r))
+        ctx.say(leftSays(A_TOOL, r))
+      }
+    }
   }
-  if (ended || browsers) ctx.say(`MEASURED: ended ${ended} recorded ${ended === 1 ? 'tool' : 'tools'} and ${browsers} recorded ${browsers === 1 ? 'browser' : 'browsers'} left by the handoff`)
+  try {
+    // order 422, point 2: the record alone is taken away, by its name. What is not a plain file there is left.
+    // Order 430 c: it is taken away only where no process on it lives; else it is made new with what was left
+    if (keep.length) Place.putFile(file('children.json'), JSON.stringify(keep))
+    else Place.takeAway(file('children.json'))
+  } catch (e) {
+    ctx.note(`the record of the started tools could not be ${keep.length ? 'written' : 'taken away'} at ${file('children.json')}: ${L.whyNotAt(file('children.json'), e)}`)
+  }
+  if (ended || browsers.ended.length) ctx.say(`MEASURED: ended ${ended} recorded ${ended === 1 ? 'tool' : 'tools'} and ${browsers.ended.length} recorded ${browsers.ended.length === 1 ? 'browser' : 'browsers'} left by the handoff`)
+  return left
 }
+
+/** Order 430 c: who lives under the number of the record of the work, by its number and its start. */
+const jobWho = (job) => whoLives({ pid: job?.pid, started: job?.processStart ?? null })
+/** A process lives under the number, and it is the work's own or cannot be shown not to be. */
+const livesAs = (who) => who.is === 'same' || who.is === 'unshown'
+/** What the line and the status say of work whose process lives, gives no sign and is left. */
+const jobLeftSays = (job, minutes, pid, why) => `the last "${job.cmd}" gave no sign of life for ${minutes} min. Process ${pid} lives under the number of its record and is left alone: ${why}. Nothing is started beside it. Stop and report`
 
 async function worker(cmd, T) {
   const id = process.env.HANDOFF_JOB || `${cmd}-${Date.now().toString(36)}`
@@ -465,11 +492,12 @@ async function worker(cmd, T) {
     clearInterval(ticking)
     clearInterval(saying)
     clearInterval(watching)
-    ctx.note(`===== ${cmd} stood still: nothing moved for ${seconds} s, so the tool it started and its recorded browsers are ended =====`)
+    ctx.note(`===== ${cmd} stood still: nothing moved for ${seconds} s =====`)
     // the road that ends what stopped work left behind: the tools on record and the browsers recorded with this
-    // clone's own profile, each by its number and its start, and nothing else on the machine
-    sweepLeftovers(ctx)
-    const stop = await stopRecord(cmd, job, 'still', { seconds, last: still.last, tail: still.tail, reportFirst: true })
+    // clone's own profile, each by its number and its start, and nothing else on the machine. Order 430 c: the
+    // stop says that they were ended only after each was looked at and found gone, and names what was left
+    const left = sweepLeftovers(ctx)
+    const stop = await stopRecord(cmd, job, 'still', { seconds, last: still.last, tail: still.tail, reportFirst: true, left })
     ctx.note(`===== ${cmd} ended: stopped by the tool itself (${stop.why}) =====`)
     process.exit(0)
   }
@@ -820,7 +848,7 @@ async function stopEnd(cmd, job, how, minutes = 0) {
  * gone goes this road, and so does work that ended itself because it stood still (order 396). That work writes the
  * report first and the record last, and marks the stop as not yet said: a line that follows it reads the record.
  */
-async function stopRecord(cmd, job, how, { minutes = 0, seconds = 0, last = '', tail = [], reportFirst = false } = {}) {
+async function stopRecord(cmd, job, how, { minutes = 0, seconds = 0, last = '', tail = [], reportFirst = false, left = [] } = {}) {
   const beat = readOr(beatFile())
   const done = beat?.id === job.id && typeof beat.framesDone === 'number' ? beat.framesDone : null
   const stops = (job.stops ?? 0) + 1
@@ -828,7 +856,7 @@ async function stopRecord(cmd, job, how, { minutes = 0, seconds = 0, last = '', 
   const linesIn = stoppedLines(cmd, job)
   const { out: _now, ...stopped } = job
   job = { ...stopped, ...(linesIn === outName(cmd) ? {} : { out: linesIn }) }
-  const v = A.stopVerdict({ cmd, stops, how, minutes, seconds, last, line: SAME_LINE(cmd), made: (done ?? 0) > (job.doneBefore ?? 0), next: await renderStopNext(cmd) })
+  const v = A.stopVerdict({ cmd, stops, how, minutes, seconds, last, left: left.join('. '), line: SAME_LINE(cmd), made: (done ?? 0) > (job.doneBefore ?? 0), next: await renderStopNext(cmd) })
   const record = { ...job, state: 'stopped', stops, doneBefore: done ?? job.doneBefore ?? null, final: !v.again, why: v.why, ended: new Date().toISOString() }
   if (!reportFirst) writeJson(jobFile(), record)
   const where = await deathReport(cmd, v.why, how === 'still' ? { still: true, lines: [...tailOf(linesIn, 28), `the last lines of the tool that was started (${tail.length}):`, ...tail.map((l) => `| ${l}`)] } : {})
@@ -897,7 +925,12 @@ async function foreground(cmd, T) {
   const beat = readOr(beatFile())
   const last = job ? Date.parse(beat?.id === job.id ? beat.time : job.started) : 0
   const age = job ? (Date.now() - last) / 1000 : 0
-  const live = !!job?.pid && X.alive(job.pid)
+  // Order 430 c: whether the work lives is asked of its number and its start together. A process that lives under
+  // the number and is shown not to be the work of the record is said here, with its number, before the record of
+  // the work is changed: the work itself is gone then
+  const who = job?.state === 'running' && job.pid ? jobWho(job) : null
+  const live = !!who && livesAs(who)
+  if (who?.is === 'other') console.log(otherSays(`the work of "${job.cmd}"`, who, 'the work of the record is gone'))
   const step = L.jobStep({ job, cmd, alive: live || job?.state === 'starting', age })
   let from = 0
   if (step.do === 'busy') end('FAIL', step.why)
@@ -908,18 +941,26 @@ async function foreground(cmd, T) {
     from = printNew(cmd, seen?.id === job.id ? (seen.offset ?? 0) : 0)
   } else {
     if (job?.state === 'running' && live) {
-      // it lives and has given no sign for too long: it is ended before another is started
-      console.log(`the last "${job.cmd}" gave no sign of life for ${Math.round(age / 60)} min; it is ended here`)
-      // a process is ended only when it is known to be the tool's own: its start time is held against the record.
-      // A live process that cannot be told for sure is a stop, and nothing is started beside it.
-      const gone = killTree({ pid: job.pid, started: job.processStart ?? null })
-      if (gone === false) {
-        const why = `the last "${job.cmd}" gave no sign of life for ${Math.round(age / 60)} min, and the process under its number could not be told for sure to be the tool's own, so it is not ended and nothing is started beside it. Stop and report`
+      // It lives and has given no sign for too long. Order 430 c: the end goes only to a process that is shown to
+      // be the work of the record, and nothing says that it was ended before it was looked at and found gone. A
+      // process that cannot be shown to be the tool's own, or that lives on after the end was sent, is left: the
+      // one sentence says its number and why, its record stays, and nothing is started beside it
+      const minutes = Math.round(age / 60)
+      const closed = who.is === 'same' ? endRecorded({ pid: job.pid, started: job.processStart ?? null }) : { is: 'left', pid: job.pid, why: who.why }
+      if (closed.is === 'left') {
+        const why = jobLeftSays(job, minutes, job.pid, closed.why)
+        const now = readOr(jobFile())
+        if (now?.id === job.id && now.state === 'running') writeJson(jobFile(), { ...now, left: { why: closed.why, time: new Date().toISOString() } })
         end('FAIL', why, await deathReport(cmd, why, { died: false }))
       }
+      if (closed.is === 'other') console.log(otherSays(`the work of "${job.cmd}"`, closed, 'the work of the record is gone'))
       // The work of this same word, ended here for its silence, is a stop like any other: the line says it as a
-      // FAIL with a report, and the next line carries on.
-      if (job.cmd === cmd) await stopEnd(cmd, job, 'silent', Math.round(age / 60))
+      // FAIL with a report, and the next line carries on. Work that went by itself between the two looks is gone
+      if (job.cmd === cmd) {
+        if (closed.is === 'ended') await stopEnd(cmd, job, 'silent', minutes)
+        await stopEnd(cmd, job, 'gone')
+      }
+      if (closed.is === 'ended') console.log(`the last "${job.cmd}" gave no sign of life for ${minutes} min and was ended here: process ${job.pid} was looked at and is gone`)
     } else if (step.stopped) {
       // The work of this same word is gone and no line has said so yet. It is not started again in silence: the
       // stop is said as a FAIL with a report of its own, it is counted, and the next line carries on.
@@ -975,6 +1016,13 @@ async function foreground(cmd, T) {
       end('FAIL', why, await deathReport(cmd, why))
     }
     if (Date.now() > until) {
+      // order 430 c: before the line says that the work is alive, the process under its number is asked for its
+      // start too. A process there that is shown not to be the work is said with its number, and the work is gone
+      const now = job.state === 'running' && job.pid ? jobWho(job) : null
+      if (now?.is === 'other') {
+        console.log(otherSays(`the work of "${job.cmd}"`, now, 'the work of the record is gone'))
+        await stopEnd(cmd, job, 'gone')
+      }
       writeJson(seenFile(), { id: job.id, offset: from, shown: false })
       const b = readOr(beatFile())
       end('RUNNING', `"${cmd}" is still at work in the background and nothing is wrong${b?.id === job.id && b.line ? ` (${b.line})` : ''}. Run the same line again to go on following it: ${SAME_LINE(cmd)}`)
@@ -992,8 +1040,11 @@ export async function statusNow(dir = H) {
   const file = (name) => path.join(dir, name)
   fs.mkdirSync(dir, { recursive: true })
   const { engineHere, built, stamp, ended, job, plan } = await planNow(dir)
-  const lines = L.statusLines({ clone: rel(), engineHere, engineBuilt: built?.engineHash ?? '', engineStamp: stamp?.engineHash ?? '', released: stamp?.releasedForFinalRender === true, ended, job, plan })
-  const sentence = `this is the clone of the film, at ${rel()}. ${plan.stage}: ${plan.why}. Next line: ${plan.next || 'none'}`
+  // order 430 c: a tool or a browser on record that was left and still lives is said again, with its number and
+  // why, for as long as it lives. It is read and nothing is sent; nothing but the report below is written
+  const leftNow = leftAlive(dir, readOr(file('children.json'), []))
+  const lines = [...L.statusLines({ clone: rel(), engineHere, engineBuilt: built?.engineHash ?? '', engineStamp: stamp?.engineHash ?? '', released: stamp?.releasedForFinalRender === true, ended, job, plan }), ...leftNow.map((l) => `left alone  ${l}`)]
+  const sentence = `this is the clone of the film, at ${rel()}. ${plan.stage}: ${plan.why}. ${leftNow.length ? `${leftNow.join('. ')}. ` : ''}Next line: ${plan.next || 'none'}`
   const text = [`${L.TITLE}: the render handoff, "status"`, `written    ${new Date().toISOString()}`, '-'.repeat(100), ...lines, '-'.repeat(100), L.verdictLine('PASS', sentence), ''].join('\n')
   // order 422, point 2: the report is a new file at its place, never written through a link or in its place
   Place.putFile(file('report-status.txt'), text)
@@ -1018,7 +1069,14 @@ async function planNow(dir = H, as = null) {
   const built = readOr(rel('dist', 'build.json'))
   const stamp = readOr(rel('render', 'STAMP.json'))
   const jobNow = readOr(jobFile())
-  const job = jobNow ? { cmd: jobNow.cmd, state: jobNow.state, alive: !!jobNow.pid && X.alive(jobNow.pid), stops: jobNow.stops ?? 0, final: jobNow.final === true } : null
+  // Order 430 c: whether the work lives is asked of its number and its start together. Work whose process lives,
+  // has given no sign for the time after which the line ends it, and was left (it cannot be shown to be the
+  // tool's own, or it lived on after the end was sent) is said again here with its number, for as long as it lives
+  const who = jobNow?.state === 'running' && jobNow.pid ? jobWho(jobNow) : null
+  const beat = readOr(file('heartbeat.json'))
+  const quiet = jobNow ? (Date.now() - Date.parse(beat?.id === jobNow.id ? beat.time : jobNow.started)) / 1000 : 0
+  const jobLeft = who && livesAs(who) && quiet >= L.STALE_SECONDS && (who.is === 'unshown' || jobNow.left) ? jobLeftSays(jobNow, Math.round(quiet / 60), jobNow.pid, who.is === 'unshown' ? who.why : String(jobNow.left?.why ?? '')) : ''
+  const job = jobNow ? { cmd: jobNow.cmd, state: jobNow.state, alive: !!who && livesAs(who), stops: jobNow.stops ?? 0, final: jobNow.final === true, ...(jobLeft ? { left: jobLeft } : {}) } : null
   // order 392, SHOULD 3: the pack on disk is asked, so that a refusal for the pack is said only while it is true
   let packWhy = ''
   if (stamp?.opening?.files) {
@@ -1151,8 +1209,10 @@ async function main() {
   if (LONG.includes(cmd) && !T.inline) return foreground(cmd, T)
   // the short words, in the foreground. A long word that is at work in the background is not disturbed.
   const job = readOr(jobFile())
-  if (!LONG.includes(cmd) && cmd !== 'doctor' && job?.state === 'running' && job.pid && X.alive(job.pid)) end('FAIL', `"${job.cmd}" is still at work in the background. Follow it to its end first: ${SAME_LINE(job.cmd)}`)
-  if (cmd === 'doctor' && job?.state === 'running' && job.pid && X.alive(job.pid)) end('FAIL', `"${job.cmd}" is still at work in the background and holds the browser, so the doctor does not run beside it. Follow it to its end first: ${SAME_LINE(job.cmd)}`)
+  // order 430 c: the work is alive where the process under its number is its own, or cannot be shown not to be
+  const jobLives = job?.state === 'running' && !!job.pid && livesAs(jobWho(job))
+  if (!LONG.includes(cmd) && cmd !== 'doctor' && jobLives) end('FAIL', `"${job.cmd}" is still at work in the background. Follow it to its end first: ${SAME_LINE(job.cmd)}`)
+  if (cmd === 'doctor' && jobLives) end('FAIL', `"${job.cmd}" is still at work in the background and holds the browser, so the doctor does not run beside it. Follow it to its end first: ${SAME_LINE(job.cmd)}`)
   // a short word prints its report once, at its end; a long word run in the foreground by the tool's tests prints as it goes
   const ctx = makeCtx(cmd, T, { background: false, live: LONG.includes(cmd) })
   ctx.note(`===== ${cmd} started in the foreground, process ${process.pid} =====`)
@@ -1161,19 +1221,17 @@ async function main() {
   if (!LONG.includes(cmd)) {
     const limit = T.stop > 0 ? T.stop : SHORT_SECONDS
     setTimeout(() => {
-      const why = `"${cmd}" did not end within ${limit >= 120 ? `${Math.round(limit / 60)} minutes` : `${limit} s`} on this machine, which it should, and was ended here. Nothing of the film is lost. Stop and give Brandon the report`
-      ctx.note(`===== ${cmd} ended by the tool: it did not end within ${limit} s =====`)
+      ctx.note(`===== ${cmd} did not end within ${limit} s: the tool ends the word here =====`)
+      // What the word started is ended first: the tools on record, each by its number and its start, and the
+      // browsers this clone recorded with a profile of its own. Order 430 c: each is looked at until it is gone,
+      // and a process that lives and is left is named in the sentence, with its number and why; its record stays
+      let left = []
+      try {
+        left = sweepLeftovers(ctx)
+      } catch {}
+      const why = `"${cmd}" did not end within ${limit >= 120 ? `${Math.round(limit / 60)} minutes` : `${limit} s`} on this machine, which it should, and was ended here.${left.length ? ` ${left.join('. ')}.` : ''} Nothing of the film is lost. Stop and give Brandon the report`
       deathReport(cmd, why, { died: false, lines: ctx.lines })
-        .then((where) => {
-          // what the word started is ended with it: the tools on record, each by its number and its start, and the
-          // browsers this clone recorded with a profile of its own
-          const kids = readOr(file('children.json'), [])
-          if (Array.isArray(kids)) for (const child of kids) killTree(child)
-          try {
-            X.stopLeftBrowsers(H)
-          } catch {}
-          end('FAIL', why, where)
-        })
+        .then((where) => end('FAIL', why, where))
         .catch(() => end('FAIL', why))
     }, limit * 1000).unref()
   }

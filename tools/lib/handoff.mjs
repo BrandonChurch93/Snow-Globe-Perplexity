@@ -1379,7 +1379,7 @@ export async function askRenderGuard(ask, now = Date.now) {
  * render line is named or not.
  * Order 423 c: where `renderWhy` and `notLooked` are both there, the sentence says both: what refuses the line, and
  * what could not be looked at, why, and how long the look waited. It does not say that this is all.
- * @param {{ packages: boolean, engineHere: string, engineBuilt: string, ended?: Record<string, any>, job?: { cmd: string, state: string, alive: boolean, stops?: number, final?: boolean } | null, renderBegun?: boolean, pack?: Record<string, string> | null, yes?: boolean, packWhy?: string, renderWhy?: string, noYes?: boolean, notLooked?: string, left?: string }} o
+ * @param {{ packages: boolean, engineHere: string, engineBuilt: string, ended?: Record<string, any>, job?: { cmd: string, state: string, alive: boolean, stops?: number, final?: boolean, left?: string } | null, renderBegun?: boolean, pack?: Record<string, string> | null, yes?: boolean, packWhy?: string, renderWhy?: string, noYes?: boolean, notLooked?: string, left?: string }} o
  */
 export function statusPlan({ packages, engineHere, engineBuilt, ended = {}, job = null, renderBegun = false, pack = null, yes = false, packWhy = '', renderWhy = '', noYes = false, notLooked = '', left = '' }) {
   const last = (w) => ended[w] ?? null
@@ -1407,6 +1407,9 @@ export function statusPlan({ packages, engineHere, engineBuilt, ended = {}, job 
   // a plan that names the render line by the records alone says so to the one who asked, beside its sentence
   const named = (plan) => (notLooked || left ? { ...plan, ...(notLooked ? { notLooked } : {}), ...(left ? { left } : {}) } : plan)
   const again = (w) => (w === 'render' ? named(run(w, w, `${asks(RENDER_STOPPED_NEXT)}. ${SECOND}`)) : run(w, w, `"${w}" was stopped before it ended (sleep, a restart, a closed window). Run its line once more: it carries on and nothing finished is lost. ${SECOND}`))
+  // order 430 c: work whose process lives, gives no sign and was left is said again, with its number and why, for
+  // as long as it lives. No line is named beside it: its own sentence says to stop and report
+  if (job?.state === 'running' && job.alive && job.left) return none(job.cmd, String(job.left).replace(/[.\s]+$/, ''))
   if (job?.state === 'running' && job.alive) return run(job.cmd, job.cmd, `"${job.cmd}" is at work in the background now. The line follows it and starts nothing new`)
   if (job?.state === 'starting') return run(job.cmd, job.cmd, `"${job.cmd}" is being started in the background now. The line follows it`)
   // a word that was stopped as often as it may be: its line is not named again, whatever else is on record
@@ -1555,7 +1558,7 @@ export function renderStopNext(o) {
 
 /**
  * What `status` prints: one row for each word, the stage and the next line.
- * @param {{ clone: string, engineHere: string, engineBuilt: string, engineStamp: string, released: boolean, ended?: Record<string, any>, job?: { cmd: string, state: string, alive: boolean } | null, plan: { stage: string, next: string, why: string } }} o
+ * @param {{ clone: string, engineHere: string, engineBuilt: string, engineStamp: string, released: boolean, ended?: Record<string, any>, job?: { cmd: string, state: string, alive: boolean, left?: string } | null, plan: { stage: string, next: string, why: string } }} o
  */
 export function statusLines({ clone, engineHere, engineBuilt, engineStamp, released, ended = {}, job = null, plan }) {
   const said = (w) => {
@@ -1566,7 +1569,7 @@ export function statusLines({ clone, engineHere, engineBuilt, engineStamp, relea
     `the clone   ${clone}`,
     `the engine  ${engineHere} is the source here; the build is ${engineBuilt ? `made for ${engineBuilt}` : 'not made'}; the stamp names ${engineStamp || 'none'}`,
     `the film    ${released ? 'is released for its final render by the remote team' : 'is not released for its final render yet: step 1 only'}`,
-    `at work     ${job?.state === 'running' && job.alive ? `"${job.cmd}", in the background` : 'nothing'}`,
+    `at work     ${job?.state === 'running' && job.alive ? (job.left ? `not known: the process of "${job.cmd}" lives, gives no sign and is left alone` : `"${job.cmd}", in the background`) : 'nothing'}`,
     'how each word last ended here:',
     ...COMMANDS.filter((w) => w !== 'status').map((w) => `  ${w.padEnd(8)} ${said(w)}`),
     `WHERE THE WORK STANDS: ${plan.stage}. ${plan.why}`,

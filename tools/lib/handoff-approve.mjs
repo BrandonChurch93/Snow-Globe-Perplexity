@@ -403,17 +403,18 @@ export function stopSaidNow(why, { line, next = '' }) {
  * such stop is a FAIL with a report of its own, and the next line carries on. The tool counts the stops in a row
  * itself: a word that may be run once more is not run a third time, a render is not run again after two stops with
  * no more frames done in between, and an upload not after its third stop in a row.
- * @param {{ cmd: string, stops: number, how: 'gone' | 'silent' | 'still', minutes?: number, line: string, made?: boolean, seconds?: number, last?: string, next?: string }} p
+ * @param {{ cmd: string, stops: number, how: 'gone' | 'silent' | 'still', minutes?: number, line: string, made?: boolean, seconds?: number, last?: string, next?: string, left?: string }} p
  *   `stops` counts this stop too; `made` says that more frames were done than at the stop before (a render only);
  *   `next` (order 405) is said in place of the line that carries on, where that line would be refused now
  * @returns {{ again: boolean, why: string }}
  */
-export function stopVerdict({ cmd, stops, how, minutes = 0, line, made = true, seconds = 0, last: said = '', next = '' }) {
+export function stopVerdict({ cmd, stops, how, minutes = 0, line, made = true, seconds = 0, last: said = '', next = '', left = '' }) {
   // order 396: work that stood still and was ended by the tool itself. `seconds` is how long nothing moved, `last`
-  // the last line the started tool wrote
+  // the last line the started tool wrote. Order 430 c: the sweep looked at each process until it was gone before
+  // this is said; `left` names what lives on and was left, each with its number and why, and then no end is said
   const span = seconds >= 120 ? `${Math.round(seconds / 60)} min` : `${Math.round(seconds)} s`
   const lastLine = String(said ?? '').replace(/\s+/g, ' ').trim().slice(0, 240)
-  const still = `it stood still: nothing moved for ${span} (no line of the tool it had started, no new frame, no file of the work that grew), so the tool ended it and the browsers it had recorded. The last line that tool wrote: ${lastLine ? `"${lastLine}"` : 'none'}`
+  const still = `it stood still: nothing moved for ${span} (no line of the tool it had started, no new frame, no file of the work that grew), ${left ? `and the tool did not end every process on its records: ${String(left).replace(/[.\s]+$/, '')}` : 'so the tool ended it and the browsers it had recorded'}. The last line that tool wrote: ${lastLine ? `"${lastLine}"` : 'none'}`
   const what = how === 'still' ? still : how === 'silent' ? `it gave no sign of life for ${minutes} min and was ended here` : 'its process is gone (the machine slept or restarted, or the process was ended)'
   const head = `"${cmd}" was stopped before it ended: ${what}`
   const upload = cmd === 'upload' || cmd === 'upload-test'
