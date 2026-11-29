@@ -20,7 +20,7 @@ import { poolClock, poolRings, update as updateArrival, wholeTurns } from '../sr
 import { waterClock, waterUniforms } from '../src/seasons/spring/base'
 import * as slab from '../src/seasons/spring/slab'
 import { partChange } from '../src/shake/change'
-import { CLOCK_EDGE, foldedClock, loopWater, SPRING_WATER, WATER_UNIFORMS, wholeTurns as toolTurns } from '../tools/lib/water.mjs'
+import { CLOCK_EDGE, foldedClock, loopWater, NAMED_AT_MOST, SPRING_WATER, WATER_UNIFORMS, wholeTurns as toolTurns } from '../tools/lib/water.mjs'
 
 // Order 355, addition S8 b. The tests of the loop's clocks read functions and the spelling of the lines that call them, and
 // three changes of the built page went past them: the time brought round inside the loop's own road, paths made for another
@@ -255,6 +255,8 @@ describe('what the page hands the water is held as the order has it (order 355, 
     expect(held.problems.length).toBe(2)
     expect(held.problems[0]).toMatch(/^the loop's particle paths were asked for 0\.00\d\d s at the card's frame 240 \(one past the last\), whose own time is 8\.0000 to 8\.0083 s: the time is brought round before it enters the loop$/)
     expect(held.problems[1]).toMatch(/^the loop's moment was asked for 0\.00\d\d s at the card's frame 240 /)
+    // Two things wrong: the line names both.
+    expect(held.line).toBe(`${held.problems[0]} and ${held.problems[1]}`)
   })
 
   it('a second line that writes the moment\'s time over both clocks is named, at the seam and at the landing', () => {
@@ -271,6 +273,11 @@ describe('what the page hands the water is held as the order has it (order 355, 
     expect(text).toMatch(/the trickle's clock is 3\.2\d\d\d s at the card's frame 96, where the time 3\.2\d\d\d s from the landing on makes it -4\.7\d\d\d s/)
     expect(text).toMatch(/the pool's clock is 7\.9\d\d\d s at the card's frame 239, where the trickle's clock times 1\.016398 makes it -0\.0\d\d\d s/)
     expect(held.problems.filter((p) => p.startsWith("the trickle's clock is")).length).toBe(5)
+    // One wrong line shows at every frame read. The line names the first three and counts the rest; `problems` keeps them all.
+    expect(NAMED_AT_MOST).toBe(3)
+    expect(held.problems.length).toBeGreaterThan(NAMED_AT_MOST)
+    expect(held.line).toBe(`${held.problems.slice(0, NAMED_AT_MOST).join(', ')} and ${held.problems.length - NAMED_AT_MOST} more of the kind (${held.problems.length} in all)`)
+    expect(held.line.length).toBeLessThan(600)
     // Only one of the two clocks written over is named as well.
     const one = loopWater(rows(undefined, (m) => void (pool.uPoolIn!.value.z = m.time)), RULE)
     expect(one.pass).toBe(false)

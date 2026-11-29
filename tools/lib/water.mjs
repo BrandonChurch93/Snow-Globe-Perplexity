@@ -46,6 +46,12 @@ export function foldedClock(raw, period, landing) {
   return { clock: landed ? u - period : u, other: landed ? u : u - period, landed, both: Math.abs(u - landing) <= CLOCK_EDGE }
 }
 
+/**
+ * How many things a failing line names before it counts the rest. One wrong line of the page shows at every frame that is
+ * read, so a failing line names the first few and says how many more there are; `problems` keeps every one.
+ */
+export const NAMED_AT_MOST = 3
+
 const four = (x) => (Object.is(x, -0) ? 0 : x).toFixed(4)
 const list = (items) => (items.length > 1 ? `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}` : (items[0] ?? ''))
 
@@ -63,7 +69,7 @@ const list = (items) => (items.length > 1 ? `${items.slice(0, -1).join(', ')} an
 export function loopWater(rows, o) {
   const { period, landing, frame, shutter, fps, season } = o
   const problems = []
-  const fail = () => ({ pass: false, problems, line: list(problems) })
+  const fail = () => ({ pass: false, problems, line: problems.length > NAMED_AT_MOST ? `${problems.slice(0, NAMED_AT_MOST).join(', ')} and ${problems.length - NAMED_AT_MOST} more of the kind (${problems.length} in all)` : list(problems) })
   const past = (row) => row.index / fps >= period
   const times = []
   if (!rows.some((row) => row.handed)) {
