@@ -1,16 +1,22 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { describe, expect, it } from 'vitest'
-import { config } from '../src/config'
+import sharp from 'sharp'
+import type * as THREE from 'three'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { config, tierSamples } from '../src/config'
+import { Assets, type AssetIndex } from '../src/core/assets'
+import { pictureSet } from '../src/core/sampler'
+import { prepareGroup } from '../src/core/textures'
 import type { Moment } from '../src/core/stage'
 import { cardSeason, loopLanding, loopSeconds, loopShakeStart } from '../src/film/loop'
 import { cardMoment, loopMoment, timelineMoment } from '../src/film/moments'
 import { beatSeconds, eventSeconds, filmTimeline, stateSeconds, stillTimeline, type ShakeEvent, type Timeline } from '../src/film/timeline'
 import type { KitMoment } from '../src/seasons/kit'
-import { HELD, landingClock } from '../src/seasons/spring/arrival'
+import { HELD, landingClock, update as updateArrival } from '../src/seasons/spring/arrival'
+import { FLOW, waterUniforms } from '../src/seasons/spring/base'
 import * as slab from '../src/seasons/spring/slab'
 import { poolFill } from '../src/seasons/spring/slab'
-import { partChange } from '../src/shake/change'
+import { changeRamp, partChange } from '../src/shake/change'
 
 // Order 355. In the films and on a usual visit every shake changes the season: spring has just come, its petals hop on the
 // table at the landing and its pool fills as the first water reaches it. The card loop's one shake keeps its season. There
@@ -157,5 +163,200 @@ describe('where a shake brings spring, the table is as it was (order 355)', () =
     expect(landingClock(plain({ sinceLanding: 0.4 }))).toBe(0.4)
     expect(landingClock(plain({ sinceLanding: Infinity }))).toBe(HELD)
     expect(landingClock(plain({ beat: swap.toBeat + 0.01, arrived: 0, sinceLanding: 30, kept: false }))).toBe(0)
+  })
+})
+
+// Addition S5. In a shake that keeps its season the pool lies full, and its rings and shimmer follow the water that feeds
+// them: they die when the trickle leaves the base, the pool is calm while no water reaches it, and they grow again from the
+// instant the first water is back. Before, the rings ran on at full strength under a dry rock for 2.7 s.
+
+const TIERS = ['draft', 'review', 'final']
+const SHUTTER = config.film.shutterDegrees / 360 / config.film.fps
+/** The times a picture of a card frame is drawn at (src/capture/showcase.ts, `picture`): the frame's own and on through its shutter, by the shares of the tier's set. */
+function sampleTimes(frame: number, tier: string): number[] {
+  const shares = pictureSet(tierSamples(tier), tierSamples('final')).map((s) => s.t)
+  return shares.sort((a, b) => a - b).map((share) => frame / FPS + share * SHUTTER)
+}
+/** Every time a frame's shutter can stand at, whatever set it is drawn with. */
+const shutterTimes = (frame: number): number[] => Array.from({ length: 201 }, (_, i) => frame / FPS + (i / 200) * SHUTTER)
+const loopAt = (t: number): KitMoment => kitMoment(loopMoment('spring', t, 1))
+
+type Uniforms = Record<string, { value: THREE.Vector4 }>
+let pool: Uniforms
+/**
+ * What the slab's own pool mesh is handed: the one mesh of the dressing that reads a copy of the trickle's `uWater` and not
+ * the trickle's own. The dressing reads two pictures when it is made, so they are prepared first, from the files the page
+ * reads, with their sizes alone.
+ */
+async function poolUniforms(): Promise<Uniforms> {
+  vi.stubGlobal('createImageBitmap', async (image: Blob) => {
+    const { width, height } = await sharp(Buffer.from(await image.arrayBuffer())).metadata()
+    return { width, height, close() {} }
+  })
+  const files = path.join(root, 'public', 'assets')
+  const assets = new Assets()
+  assets.use(JSON.parse(read('public/assets/index.json')) as AssetIndex, 'web')
+  assets.fetchFile = async (file) => Uint8Array.from(fs.readFileSync(path.join(files, file))).buffer
+  await prepareGroup(assets, 'shared')
+  await prepareGroup(assets, 'spring')
+  const found: Uniforms[] = []
+  slab.dressing().traverse((o) => {
+    const u = ((o as THREE.Mesh).material as THREE.ShaderMaterial | undefined)?.uniforms as Uniforms | undefined
+    if (u?.uWater && u.uWater !== (waterUniforms.uWater as unknown) && u.uPoolIn) found.push(u)
+  })
+  expect(found.length, "meshes that read the pool's own water").toBe(1)
+  return found[0]!
+}
+/** The strength of the rings and the shimmer as the pool's shader is handed it (`uPoolIn.w`; src/seasons/spring/arrival.ts, `update`). */
+function ringsAt(m: KitMoment): number {
+  updateArrival(m)
+  return pool.uPoolIn!.value.w
+}
+/** The instant of the loop at which the trickle begins to leave the base (src/seasons/spring/base.ts, `update`: where the span `shed` begins), and the instant the first water is back at the pool. */
+const LEAVES = loopShakeStart + (swap.fromBeat + (swap.toBeat - swap.fromBeat) * changeRamp('shed').start) * beatSeconds
+const BACK = loopLanding + FLOW.startSeconds + 0.9 * FLOW.runSeconds
+/** The card frames: the last that is whole before the way out, the first and the last of the calm, the first that is whole again. */
+const LAST_WHOLE = 71
+const CALM_FROM = 95
+const CALM_TO = 156
+const WHOLE_AGAIN = 228
+/** The most the strength may change from one drawn instant to the next, of 1. */
+const RINGS_STEP = 0.07
+
+describe("the rings of spring's pool follow the water in a shake that keeps its season (order 355, S5)", () => {
+  beforeAll(async () => {
+    pool = await poolUniforms()
+  })
+  afterAll(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it("the pool's own water stays whole when the trickle's strength is taken to nothing", () => {
+    const was = waterUniforms.uWater.value.w
+    try {
+      for (const k of [0, 60, 73, 74, 77, PAST_WINDOW, LANDING, 111, 160]) {
+        waterUniforms.uWater.value.w = 0
+        slab.update(loopKit(k))
+        expect(pool.uWater!.value.w, `frame ${k}`).toBe(1)
+        expect(waterUniforms.uWater.value.w, `frame ${k}: the trickle's own`).toBe(0)
+      }
+      // Where a landing brings spring the pool reads what the trickle reads.
+      const film = filmTimeline()
+      const e = film.events.find((x) => x.to === 'spring' && x.from !== 'spring')!
+      for (const strength of [0, 0.4, 1]) {
+        waterUniforms.uWater.value.w = strength
+        slab.update(kitMoment(timelineMoment(film, e.startSec + 2.3 * beatSeconds, 1, 1)))
+        expect(pool.uWater!.value.w, `the film, trickle ${strength}`).toBe(strength)
+      }
+    } finally {
+      waterUniforms.uWater.value.w = was
+    }
+  })
+
+  it('the pool is calm from the end of the way out until the first water is back', () => {
+    for (let k = CALM_FROM; k <= CALM_TO; k++) {
+      for (const tier of TIERS) for (const t of sampleTimes(k, tier)) expect(ringsAt(loopAt(t)), `frame ${k}, ${tier}, ${t} s`).toBe(0)
+      for (const t of shutterTimes(k)) expect(ringsAt(loopAt(t)), `frame ${k}, ${t} s`).toBe(0)
+    }
+  })
+
+  it('they are whole while the trickle runs whole, and whole again well before the seam', () => {
+    const whole = [...Array.from({ length: LAST_WHOLE + 1 }, (_, k) => k), ...Array.from({ length: FRAMES - WHOLE_AGAIN }, (_, k) => WHOLE_AGAIN + k)]
+    for (const k of whole) {
+      for (const tier of TIERS) for (const t of sampleTimes(k, tier)) expect(ringsAt(loopAt(t)), `frame ${k}, ${tier}, ${t} s`).toBe(1)
+      for (const t of shutterTimes(k)) expect(ringsAt(loopAt(t)), `frame ${k}, ${t} s`).toBe(1)
+    }
+  })
+
+  it('the way out starts where the trickle begins to leave and is over by its length; the way in starts where the first water is back', () => {
+    // A billionth of a second to either side of each of the four instants: the sums that make them are not exact to the last bit.
+    const NEAR = 1e-9
+    expect(LEAVES).toBeGreaterThan(LAST_WHOLE / FPS + SHUTTER)
+    expect(BACK).toBeGreaterThanOrEqual(CALM_TO / FPS + SHUTTER)
+    expect(ringsAt(loopAt(LEAVES - NEAR))).toBe(1)
+    expect(ringsAt(loopAt(LEAVES + 1e-6))).toBeLessThan(1)
+    expect(LEAVES + slab.POOL.calmSeconds).toBeLessThanOrEqual(CALM_FROM / FPS)
+    expect(BACK + slab.POOL.wakeSeconds).toBeLessThanOrEqual(WHOLE_AGAIN / FPS)
+    expect(ringsAt(loopAt(LEAVES + slab.POOL.calmSeconds / 2))).toBeCloseTo(0.5, 9)
+    expect(ringsAt(loopAt(LEAVES + slab.POOL.calmSeconds + NEAR))).toBe(0)
+    expect(ringsAt(loopAt(BACK - NEAR))).toBe(0)
+    expect(ringsAt(loopAt(BACK + 1e-6))).toBeGreaterThan(0)
+    expect(ringsAt(loopAt(BACK + slab.POOL.wakeSeconds / 2))).toBeCloseTo(0.5, 9)
+    expect(ringsAt(loopAt(BACK + slab.POOL.wakeSeconds + NEAR))).toBe(1)
+    // Down all the way out, up all the way in.
+    for (let t = LEAVES, last = 1; t < CALM_FROM / FPS; t += 1 / 240) {
+      const v = ringsAt(loopAt(t))
+      expect(v, `${t} s`).toBeLessThanOrEqual(last)
+      last = v
+    }
+    for (let t = BACK, last = 0; t < WHOLE_AGAIN / FPS; t += 1 / 240) {
+      const v = ringsAt(loopAt(t))
+      expect(v, `${t} s`).toBeGreaterThanOrEqual(last)
+      last = v
+    }
+  })
+
+  it('no step: from one drawn instant to the next the strength changes by less than the bound, round the whole loop and over the seam', () => {
+    for (const tier of TIERS) {
+      const times = Array.from({ length: FRAMES + 1 }, (_, k) => sampleTimes(k, tier)).flat()
+      let worst = 0
+      for (let i = 1; i < times.length; i++) worst = Math.max(worst, Math.abs(ringsAt(loopAt(times[i]!)) - ringsAt(loopAt(times[i - 1]!))))
+      expect(worst, tier).toBeLessThan(RINGS_STEP)
+      expect(worst, tier).toBeGreaterThan(0)
+    }
+    // And as finely as a shutter can be cut: 240 instants a second through the whole round.
+    let worst = 0
+    for (let i = 1; i <= FRAMES * 8; i++) worst = Math.max(worst, Math.abs(ringsAt(loopAt(i / 240)) - ringsAt(loopAt((i - 1) / 240))))
+    expect(worst).toBeLessThan(RINGS_STEP / 8 + 1e-3)
+  })
+
+  it('a frame has its own value: asked for in a shuffled order, every instant gets what it got in order', () => {
+    const times = Array.from({ length: FRAMES }, (_, k) => sampleTimes(k, 'review')).flat()
+    const inOrder = times.map((t) => ringsAt(loopAt(t)))
+    const order = times.map((_, i) => i)
+    let seed = 355
+    for (let i = order.length - 1; i > 0; i--) {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
+      const j = seed % (i + 1)
+      ;[order[i], order[j]] = [order[j]!, order[i]!]
+    }
+    expect(order.slice(0, 8)).not.toEqual([0, 1, 2, 3, 4, 5, 6, 7])
+    const shuffled = new Array<number>(times.length)
+    for (const i of order) shuffled[i] = ringsAt(loopAt(times[i]!))
+    expect(shuffled).toEqual(inOrder)
+  })
+
+  it("the two lengths are the rings' own: one turn to die, the way from the foot to the middle of the pool to grow", () => {
+    // The rings turn `POOL_RING_RATE` radians a second and lie 1.9 radians a millimetre apart. The second number stands in the
+    // pool's shader alone; tests/pool-shader.test.ts holds that shader's bytes, so it cannot change unseen.
+    const perMm = 1.9
+    const perSecond = slab.POOL_RING_RATE
+    expect(slab.POOL.calmSeconds).toBeCloseTo((2 * Math.PI) / perSecond, 2)
+    expect(slab.POOL.wakeSeconds).toBeCloseTo(slab.POOL.outMm / (perSecond / perMm), 2)
+  })
+
+  it('where a landing brings spring, and in a still, the rings are on or off as before: on from the instant the first water reaches the pool', () => {
+    const before = (m: KitMoment): number => (landingClock(m) >= FLOW.startSeconds + 0.9 * FLOW.runSeconds ? 1 : 0)
+    const film = filmTimeline()
+    const seen = new Set<number>()
+    for (let t = 0; t < 60; t += 1 / 60) {
+      const m = kitMoment(timelineMoment(film, t, 1, 1))
+      const v = ringsAt(m)
+      seen.add(v)
+      expect(v, `film, ${t} s`).toBe(before(m))
+    }
+    expect([...seen].sort()).toEqual([0, 1])
+    for (const season of SEASONS) {
+      const still = stillTimeline(season)
+      for (let t = 0; t < 16; t += 0.05) {
+        const m = kitMoment(timelineMoment(still, t, 1, 1))
+        expect(ringsAt(m), `${season} still, ${t} s`).toBe(before(m))
+      }
+      for (const state of ['rest', 'landed'] as const) {
+        const m = kitMoment(timelineMoment(still, stateSeconds(state), 1, 1))
+        expect(ringsAt(m), `${season} still, ${state}`).toBe(before(m))
+      }
+    }
+    expect(ringsAt(kitMoment(timelineMoment(stillTimeline('spring'), stateSeconds('rest'), 1, 1)))).toBe(1)
   })
 })

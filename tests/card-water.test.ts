@@ -192,8 +192,10 @@ describe("the rings of spring's pool in the card loop (order 355, S3)", () => {
     expect(Math.sin(after)).toBeCloseTo(Math.sin(before), 5)
   })
 
-  it('the base and the arrival hand these clocks on, and nothing else of the moment', () => {
+  // Addition S5 changed the last value of this line by order: in a shake that keeps its season the rings are handed their
+  // strength (tests/card-petals.test.ts holds its rule). The clocks are handed on as before.
+  it('the base and the arrival hand these clocks on; of the moment the arrival reads one thing more, the strength of the rings in a shake that keeps its season', () => {
     expect(read('src/seasons/spring/base.ts')).toContain('u.uWater.value.y = waterClock(moment)')
-    expect(read('src/seasons/spring/arrival.ts')).toMatch(/setPool\(trickle\.foot, [^\n]*, poolClock\(moment\), reached\)/)
+    expect(read('src/seasons/spring/arrival.ts')).toMatch(/setPool\(trickle\.foot, [^\n]*, poolClock\(moment\), moment\.kept \? poolRings\(moment\) : reached\)/)
   })
 })

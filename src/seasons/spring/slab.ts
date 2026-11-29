@@ -16,7 +16,13 @@ const FOOT_RADIUS_MM = config.globe.baseDiameterMm / 2
 
 export const PETALS = { count: 300, nearMm: 63, farMm: 240, sizeMm: [4.4, 12.5], clumpMm: 74, wetShare: 0.2, focusMm: 60, far: [70, 330], near: [4, 80], farMips: 3.2, nearMips: 4.2, incomingHalfTurns: [1, 1.4] as const, inkRadiusShare: 0.44 }
 export const JUMP = { reachMm: 60, shockMmPerSecond: 1500, heightMm: 15, flight: [0.34, 0.8], shiftMm: 9, rise: 0.5, floor: 0.1, footClearMm: 2, contactEaseSeconds: 0.12 }
-export const POOL = { radiusMm: 15, outMm: 8.5, fillSeconds: 5 }
+/**
+ * `calmSeconds` and `wakeSeconds` are read in a shake that keeps its season alone (arrival.ts, `poolRings`): how long the pool's
+ * rings take to die once the trickle leaves the base, and to grow again once the first water is back.
+ * - `calmSeconds`: one turn of the rings (`POOL_RING_RATE`, 8.5 radians a second). The last ring the trickle made runs out by its own width and none follows it.
+ * - `wakeSeconds`: the first ring's way from the trickle's foot to the middle of the pool, `outMm` at the rings' own speed (`POOL_RING_RATE` over the 1.9 radians a millimetre of the shader's line for their phase, 4.47 mm a second).
+ */
+export const POOL = { radiusMm: 15, outMm: 8.5, fillSeconds: 5, calmSeconds: 0.74, wakeSeconds: 1.9 }
 
 const veil = {
   transparent: true,

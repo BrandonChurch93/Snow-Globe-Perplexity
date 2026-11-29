@@ -1,8 +1,9 @@
 import * as THREE from 'three'
 import { config } from '../../config'
+import { changeRamp } from '../../shake/change'
 import type { KitMoment } from '../kit'
 import { FLOW, trickle, waterClock } from './base'
-import { POOL_RING_RATE, poolFill, setJump, setPool } from './slab'
+import { POOL, POOL_RING_RATE, poolFill, setJump, setPool } from './slab'
 
 export const HELD = 1e3
 /** The petals on the table start their jump on the landing's own frame: the jump's clock runs this far ahead of the landing, seconds, so that frame already shows the first small burst beside the base. */
@@ -44,10 +45,37 @@ export function poolClock(moment: Pick<KitMoment, 'time' | 'period' | 'sinceLand
   return waterClock(moment) * wholeTurns(POOL_RING_RATE, moment.period)
 }
 
+const smooth = (x: number): number => {
+  const t = Math.min(1, Math.max(0, x))
+  return t * t * (3 - 2 * t)
+}
+
+/**
+ * How strong the pool's rings and its shimmer are in a moment that keeps its season. The pool lies full through such a shake,
+ * and its rings follow the water that feeds them: whole while the trickle runs whole; dying over `POOL.calmSeconds` from the
+ * instant the trickle begins to leave the base (base.ts, `update`: where the span `shed` begins in the swap window); nothing
+ * while no water reaches the pool; and growing again over `POOL.wakeSeconds` from the instant the first water reaches it, which
+ * is the instant a landing that brings spring starts to fill the pool. It reads the moment alone and keeps nothing from one
+ * frame to the next, so a frame drawn by itself, out of order, or as one sample of a shutter has its own value, and it has no
+ * step: both ways are eased at either end.
+ */
+export function poolRings(moment: Pick<KitMoment, 'beat' | 'sinceLanding'>): number {
+  const shake = config.shake
+  const beatSeconds = 60 / config.film.defaultBpm
+  const landBeat = shake.liftBeats + shake.strokeBeats + shake.setDownBeats
+  const shed = changeRamp('shed')
+  const leaveBeat = shake.swapWindow.fromBeat + (shake.swapWindow.toBeat - shake.swapWindow.fromBeat) * (shed.start + 0.5 * shed.lag)
+  // Seconds from the landing of the shake at hand, below 0 while it shakes. Outside a shake it is the landing before.
+  const since = moment.beat !== null ? (moment.beat - landBeat) * beatSeconds : moment.sinceLanding
+  const dying = 1 - smooth((since + (landBeat - leaveBeat) * beatSeconds) / POOL.calmSeconds)
+  const waking = smooth((since - FLOW.startSeconds - 0.9 * FLOW.runSeconds) / POOL.wakeSeconds)
+  return Math.max(dying, waking)
+}
+
 export function update(moment: KitMoment): void {
   const since = landingClock(moment)
   const landed = moment.sinceLanding >= 0 && since >= Math.min(moment.sinceLanding, HELD)
   setJump(landed ? since + JUMP_LEAD : since)
   const reached = since >= FLOW.startSeconds + 0.9 * FLOW.runSeconds ? 1 : 0
-  setPool(trickle.foot, since >= HELD ? 1 : poolFill(since), poolClock(moment), reached)
+  setPool(trickle.foot, since >= HELD ? 1 : poolFill(since), poolClock(moment), moment.kept ? poolRings(moment) : reached)
 }
