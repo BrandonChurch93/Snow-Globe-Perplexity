@@ -29,7 +29,7 @@ const USAGE = [
   'npm run master -- --split FILE [--part-mb N]',
   'npm run master -- --unsplit DIR [--out FILE]',
   'For tests only: --samples S, --format F, --chunk N, --min-psnr N, and --encode ... --test [--gaps] [--sound FILE]',
-  "For the tool's own tests: --stand-in DIR [--stand-in-fail N] [--stand-in-nan N] [--stand-in-more N] draws ramps instead of the film, without a browser, into DIR",
+  "For the tool's own tests: --stand-in DIR [--stand-in-fail N] [--stand-in-nan N] [--stand-in-more N] [--stand-in-broken counts,run,session] draws ramps instead of the film, without a browser, into DIR",
 ].join('\n')
 const LOCK = rel('out', 'work', 'render.lock')
 const CALIBRATION = rel('out', 'work', 'master', 'calibration.json')
@@ -219,20 +219,72 @@ async function openHeldPack(ctx) {
   return pack
 }
 
+// Order 386, part 3 (open item 308), b. What a source holds open is closed in order: its run (the pages that draw), then
+// its session (the browser, the server and the render lock, tools/lib/page.mjs). The session's close is tried whatever
+// the run's close did. Nothing is thrown from here: each close that failed comes back as one line, the first that
+// failed first, and the one who closes says them and ends the run with an error (endOn).
+async function closeSource(run, session) {
+  const notClosed = []
+  for (const [what, held] of [['the pages of this render', run], ['the session of this render (its browser, its server and the render lock)', session]]) {
+    try {
+      await held.close()
+    } catch (e) {
+      notClosed.push(`${what} did not close: ${String(e?.message ?? e).split('\n')[0]}`)
+    }
+  }
+  return notClosed
+}
+
+// Order 386, part 3, a and c. What a run ends with once its source is closed. The close is asked for through closed(),
+// which gives the lines of what did not close and throws nothing, whatever the close of a source does. An error the run
+// had before the close is the one thrown, with its stopped frame and its line for carrying on: a close that failed
+// after it is said in a line of its own first and never takes its place. Where there was no such error, a close that
+// failed is the error of the run, and `then` is what follows it.
+async function closed(src) {
+  try {
+    return (await src.close()) ?? []
+  } catch (e) {
+    return [`the source of the frames did not close: ${String(e?.message ?? e).split('\n')[0]}`]
+  }
+}
+
+function endOn(stopped, notClosed, then) {
+  if (stopped) {
+    for (const line of notClosed) say(`${line}. That is not what stopped this run: its error follows.`)
+    throw stopped.error
+  }
+  if (notClosed.length) throw new Error([...notClosed, then].filter(Boolean).join('\n'))
+}
+
 async function source(ctx, lock) {
   if (ctx.standIn) {
     const standInCount = (index) => (index === ctx.moreAt ? ctx.samples * 2 : ctx.samples)
     const { width, height } = ctx.format
+    // Order 386, part 3. A stand-in holds a run and a session as the real source does and closes them through the same
+    // closeSource. For a test, --stand-in-broken counts,run,session makes its count or a close of its own fail, and
+    // with that flag every close that is tried says so first.
+    const broken = new Set(String(args['stand-in-broken'] ?? '').split(',').filter(Boolean))
+    const held = (name) => ({
+      close: async () => {
+        if (broken.size) say(`stand-in: the close of the ${name} was tried`)
+        if (broken.has(name)) throw new Error(`the ${name} would not close (a stand-in said so, for a test)`)
+      },
+    })
+    const run = held('run')
+    const session = held('session')
     return {
       graphics: 'none, a stand-in for tests',
       browser: 'none',
-      counts: async (list) => list.map(standInCount),
+      counts: async (list) => {
+        if (broken.has('counts')) throw new Error('the counts of samples could not be read (a stand-in said so, for a test)')
+        return list.map(standInCount)
+      },
       picture: async (index) => {
         if (index === ctx.failAt) throw new Error('the WebGL context was lost before the picture was read back (a stand-in said so, for a test). No picture was written.')
         const rgb = standInPicture(width, height, index)
         return { png: await sharp(rgb, { raw: { width, height, channels: 3 } }).png({ compressionLevel: 3 }).toBuffer(), rgb, samples: standInCount(index), notNumber: index === ctx.nanAt ? 3 : 0, sanityMs: 0, first: index === ctx.nanAt ? { x: 7, y: 5, channel: 'green', kind: 'no number' } : null }
       },
-      close: async () => {},
+      close: () => closeSource(run, session),
     }
   }
   if (!ctx.engine) {
@@ -289,10 +341,7 @@ async function source(ctx, lock) {
         if (!Number.isInteger(sane?.invalid)) throw new Error(`the page gave no count of values that are no number for frame ${index}`)
         return { png, rgb: await rgbOf(png), samples, notNumber: sane.invalid, sanityMs, first: firstPlace(sane.first) }
       },
-      close: async () => {
-        await run.close()
-        await session.close()
-      },
+      close: () => closeSource(run, session),
     }
   } catch (e) {
     await session.close().catch(() => {})
@@ -312,9 +361,7 @@ function lazySource(ctx, lock) {
       src ??= await source(ctx, lock)
       return src.picture(index)
     },
-    close: async () => {
-      if (src) await src.close()
-    },
+    close: async () => (src ? src.close() : []),
   }
 }
 
@@ -551,11 +598,15 @@ async function withWorkers(ctx, shipper, count) {
     holdLock(`master ${process.argv.slice(2).join(' ')}`)
   }
   const asked = await source(ctx, false)
+  // Order 386, part 3, c: an error of the count is what the run ends with, whatever the close does after it, and a close
+  // that failed after a good count stops the run here, before a render process is started.
+  let stopped = null
   try {
     await count(asked)
-  } finally {
-    await asked.close()
+  } catch (e) {
+    stopped = { error: e }
   }
+  endOn(stopped, await closed(asked), `No render process was started.\n${goOn(ctx, [])}`)
   const passed = process.argv.slice(2).filter((a, i, all) => a !== '--ship' && all[i - 1] !== '--ship')
   const failed = []
   const stops = new Map()
@@ -653,6 +704,9 @@ async function render() {
     if (worker === null && ctx.procs > 1 && ctx.engine) await withWorkers(ctx, shipper, count)
     else {
       const src = lazySource(ctx, worker === null && !ctx.standIn)
+      // Order 386, part 3, a: the first error, with its stopped frame and its line for carrying on, is what the run ends
+      // with, whatever the close does after it; a close that failed after good chunks is the error of the run.
+      let stopped = null
       try {
         await count(src)
         for (const c of mine) {
@@ -660,11 +714,10 @@ async function render() {
           ship(shipper, ctx, c)
         }
       } catch (e) {
-        const stop = worker === null ? stoppedAt(e.message) : null
-        throw stop ? new Error(`${e.message}\n${goOn(ctx, [stop])}`) : e
-      } finally {
-        await src.close()
+        const stop = worker === null ? stoppedAt(e?.message) : null
+        stopped = { error: stop ? new Error(`${e.message}\n${goOn(ctx, [stop])}`) : e }
       }
+      endOn(stopped, await closed(src), worker === null ? goOn(ctx, []) : '')
     }
   }
   if (worker !== null) return

@@ -1631,6 +1631,173 @@ describe('render processes side by side, with a stand-in for the renderer', () =
     expect(third.lines.some((l) => /^3 chunks are finished, 0 to do/.test(l))).toBe(true)
   }, 180000)
 
+  // Order 386, part 3 (open item 308). The closes of a render, with a stand-in whose count or closes fail for a test
+  // (--stand-in-broken counts,run,session). With that flag the stand-in says each close that is tried.
+  const RUN_OPEN = 'the pages of this render did not close: the run would not close (a stand-in said so, for a test)'
+  const SESSION_OPEN = 'the session of this render (its browser, its server and the render lock) did not close: the session would not close (a stand-in said so, for a test)'
+  const NOT_THE_STOP = '. That is not what stopped this run: its error follows.'
+  const TRIED = ['stand-in: the close of the run was tried', 'stand-in: the close of the session was tried']
+  const tried = (lines: string[]) => lines.filter((l) => l.startsWith('stand-in: the close of'))
+  const typedAs = (d: string, typed: string[]) => `To go on from there: npm run master -- --what film-b --chunk 2 --format preview --samples 1 --stand-in ${d} ${typed.join(' ')}`
+
+  // a. tools/master.mjs, render(): the first error stands whatever a close does after it.
+  it.runIf(haveFfmpeg)("a close that fails after a render's first error: the run still ends with that error, its stopped frame and the line for carrying on, and after good chunks a close that fails is the error of the run", () => {
+    const d = path.join(dir, 'close-a')
+    const typed = ['--first', '0', '--last', '3', '--stand-in-fail', '2', '--stand-in-broken', 'run,session']
+    const r = run(d, ...typed)
+    expect(r.lines.at(-1)).toBe(typedAs(d, typed))
+    expect(r.lines.at(-2)).toMatch(/^Nothing drawn is lost: every finished frame is a PNG under .* and neither is drawn again\. A lost context /)
+    expect(r.lines.at(-3)).toMatch(/^master: stopped at chunk 000002-000003, frame 2: the WebGL context was lost before the picture was read back.*0 of this chunk's 2 frames are PNGs in .*frames-000002-000003 and stay there\.$/)
+    expect(r.code).toBe(1)
+    expect(r.lines.filter((l) => l.startsWith('master: ')).length).toBe(1)
+    // Both closes were tried after that error, both failed, and each is said in a line of its own before the error.
+    expect(tried(r.lines)).toEqual(TRIED)
+    expect(r.lines.slice(-5, -3)).toEqual([`${RUN_OPEN}${NOT_THE_STOP}`, `${SESSION_OPEN}${NOT_THE_STOP}`])
+    // What was drawn before the stop is finished and stays.
+    expect(chunks(d)).toEqual(['film-b-000000-000001.mp4'])
+    // Good chunks and then a close that fails: the frames are drawn, and the run is still a failure that says which
+    // close failed, why, and the line for carrying on.
+    const g = path.join(dir, 'close-a-good')
+    const after = ['--first', '0', '--last', '3', '--stand-in-broken', 'session']
+    const good = run(g, ...after)
+    expect(good.code).toBe(1)
+    expect(chunks(g)).toEqual(['film-b-000000-000001.mp4', 'film-b-000002-000003.mp4'])
+    expect(good.lines.slice(-3)).toEqual([`master: ${SESSION_OPEN}`, expect.stringMatching(/^Nothing drawn is lost: every finished frame is a PNG under .* and neither is drawn again\.$/), typedAs(g, after)])
+    // The same range again, with nothing broken: both chunks are finished, nothing is drawn, and the run ends well.
+    const on = run(g, '--first', '0', '--last', '3')
+    expect(on.lines.some((l) => /^2 chunks are finished, 0 to do, 0 frames to render/.test(l))).toBe(true)
+    expect(on.code).toBe(0)
+  }, 180000)
+
+  // b. tools/master.mjs, closeSource(): what the real source and the stand-in both close through.
+  it.runIf(haveFfmpeg)("the close of the run fails: the close of the session is tried all the same, and where both fail both are said, the run's first", () => {
+    const d = path.join(dir, 'close-b')
+    const r = run(d, '--first', '0', '--last', '1', '--stand-in-broken', 'run')
+    expect(tried(r.lines)).toEqual(TRIED)
+    expect(r.code).toBe(1)
+    expect(r.lines.filter((l) => / did not close: /.test(l))).toEqual([`master: ${RUN_OPEN}`])
+    const both = path.join(dir, 'close-b-both')
+    const typed = ['--first', '0', '--last', '1', '--stand-in-broken', 'run,session']
+    const b = run(both, ...typed)
+    expect(tried(b.lines)).toEqual(TRIED)
+    expect(b.code).toBe(1)
+    expect(b.lines.slice(-4)).toEqual([`master: ${RUN_OPEN}`, SESSION_OPEN, expect.stringMatching(/^Nothing drawn is lost: /), typedAs(both, typed)])
+    // In a render process of several, the same: each process tries both closes of its own, and the run fails.
+    const w = run(path.join(dir, 'close-b-worker'), '--first', '0', '--last', '3', '--procs', '2', '--worker', '1', '--stand-in-broken', 'run')
+    expect(tried(w.lines)).toEqual(TRIED)
+    expect(w.code).toBe(1)
+    expect(w.lines.at(-1)).toBe(`master: ${RUN_OPEN}`)
+    // With the flag and nothing broken, both closes are tried, nothing is said of them, and the run ends well.
+    const none = run(path.join(dir, 'close-b-none'), '--first', '0', '--last', '1', '--stand-in-broken', 'nothing')
+    expect(tried(none.lines)).toEqual(TRIED)
+    expect(none.lines.filter((l) => / did not close: /.test(l))).toEqual([])
+    expect(none.code).toBe(0)
+  }, 180000)
+
+  // c. tools/master.mjs, withWorkers(): the count that is made before the render processes are started.
+  it.runIf(haveFfmpeg)('the count before the render processes: its error is what the run ends with whatever the close does after it, and a close that fails after a good count stops the run before a process is started', () => {
+    const d = path.join(dir, 'close-c')
+    const r = run(d, '--first', '0', '--last', '7', '--procs', '2', '--stand-in-broken', 'counts,run,session')
+    expect(r.lines.at(-1)).toBe('master: the counts of samples could not be read (a stand-in said so, for a test)')
+    expect(r.code).toBe(1)
+    expect(r.lines.slice(-5, -1)).toEqual([...TRIED, `${RUN_OPEN}${NOT_THE_STOP}`, `${SESSION_OPEN}${NOT_THE_STOP}`])
+    expect(r.lines.filter((l) => l.startsWith('['))).toEqual([])
+    expect(chunks(d)).toEqual([])
+    // A good count, and the close after it fails: said, a failure of the run, and no render process is started.
+    const g = path.join(dir, 'close-c-good')
+    const typed = ['--first', '0', '--last', '7', '--procs', '2', '--stand-in-broken', 'session']
+    const good = run(g, ...typed)
+    expect(good.code).toBe(1)
+    expect(tried(good.lines)).toEqual(TRIED)
+    expect(good.lines.filter((l) => l.startsWith('['))).toEqual([])
+    expect(chunks(g)).toEqual([])
+    expect(good.lines.slice(-4)).toEqual([`master: ${SESSION_OPEN}`, 'No render process was started.', expect.stringMatching(/^Nothing drawn is lost: /), typedAs(g, typed)])
+    // The same range with nothing broken: two processes draw the four chunks.
+    const on = run(g, '--first', '0', '--last', '7', '--procs', '2')
+    expect(on.code).toBe(0)
+    expect(chunks(g).length).toBe(4)
+  }, 180000)
+
+  // Order 396, S1. b again, at the place the reviewer named: the close of the real source in source(). No run of the
+  // tests above reaches it, they drive closeSource through the stand-in, and the real source cannot be opened without a
+  // browser. So this one reads tools/master.mjs as a tree (vite's parseAst): blank space and comments are no part of
+  // what it holds. It holds that the close of the real source and the close of the stand-in, which a, b and c drive,
+  // are the same call and nothing more; that the real one's session is the one openSession gave and its run the one
+  // made on that session; and that nothing in source() reaches for a close of anything outside the catch of a source
+  // that could not open.
+  it("the close of the real source is the call of closeSource with its run and its session and nothing more, as the stand-in's is, and no other close stands in source() outside the catch of a source that could not open", async () => {
+    type Node = { type: string; start: number; end: number; [key: string]: any }
+    const { parseAst } = await import('vite')
+    const text = fs.readFileSync(rel('tools', 'master.mjs'), 'utf8')
+    const program = parseAst(text) as unknown as Node
+    const each = (n: Node, see: (n: Node, above: Node[]) => boolean | void, above: Node[] = []): void => {
+      if (see(n, above) === false) return
+      for (const v of Object.values(n)) for (const c of Array.isArray(v) ? v : [v]) if (c && typeof c === 'object' && typeof c.type === 'string') each(c, see, [...above, n])
+    }
+    const lineOf = (n: Node) => text.slice(0, n.start).split('\n').length
+    const flat = (n: Node) => text.slice(n.start, n.end).replace(/\s+/g, ' ')
+    const named = (n: Node | null | undefined, name: string) => n?.type === 'Identifier' && n.name === name
+    const word = (n: Node | null | undefined) => (n?.type === 'Literal' ? n.value : n?.type === 'TemplateLiteral' && n.expressions.length === 0 ? n.quasis[0].value.cooked : null)
+    const saysClose = (holder: Node, at: Node) => (holder.computed ? word(at) === 'close' : named(at, 'close') || word(at) === 'close')
+    // The one object a block returns, outside any function inside it.
+    const sourceOf = (block: Node | undefined) => {
+      const returns: Node[] = []
+      if (block) each(block, (n) => (/Function/.test(n.type) ? false : void (n.type === 'ReturnStatement' && returns.push(n))))
+      return returns.length === 1 && returns[0].argument?.type === 'ObjectExpression' ? (returns[0].argument as Node) : null
+    }
+    const CALL = '() => closeSource(run, session)'
+    // What the close of such an object is: CALL where it is that call and nothing more, and else its own text.
+    const said = (obj: Node | null) => {
+      if (!obj) return 'no one object is returned there'
+      const at = obj.properties.findIndex((p: Node) => p.type === 'Property' && saysClose(p, p.key))
+      if (at < 0) return 'no close'
+      if (obj.properties.slice(at + 1).some((p: Node) => p.type === 'SpreadElement' || (p.type === 'Property' && saysClose(p, p.key)))) return 'a later part of the object can take the place of its close'
+      const value: Node = obj.properties[at].value
+      const call: Node | undefined = value.body
+      const plain = value.type === 'ArrowFunctionExpression' && value.params.length === 0 && call?.type === 'CallExpression' && !call.optional && named(call.callee, 'closeSource') && call.arguments.length === 2 && named(call.arguments[0], 'run') && named(call.arguments[1], 'session')
+      return plain ? CALL : flat(value)
+    }
+
+    const sources: Node[] = []
+    each(program, (n) => void (n.type === 'FunctionDeclaration' && named(n.id, 'source') && sources.push(n)))
+    expect(sources.length, 'tools/master.mjs holds one function named source').toBe(1)
+    const body: Node[] = sources[0].body.body
+    const tries = body.filter((s) => s.type === 'TryStatement')
+    expect(tries.length, 'source() holds one try of its own: the real source').toBe(1)
+    const real = tries[0]
+    const standIn = body.find((s) => s.type === 'IfStatement' && s.test.type === 'MemberExpression' && !s.test.computed && named(s.test.object, 'ctx') && named(s.test.property, 'standIn'))
+    const closes: string[] = []
+    each(sources[0], (n, above) => {
+      const close = n.type === 'MemberExpression' ? saysClose(n, n.property) : n.type === 'Property' && above.at(-1)?.type === 'ObjectPattern' && saysClose(n, n.key)
+      if (close && !above.includes(real.handler)) closes.push(`line ${lineOf(n)}: ${flat(n)}`)
+    })
+    expect({ real: said(sourceOf(real.block)), standIn: said(sourceOf(standIn?.consequent)), closesOutsideTheCatch: closes }).toEqual({ real: CALL, standIn: CALL, closesOutsideTheCatch: [] })
+
+    // Its session and its run: the names the call is given are the real source's own, and are given once.
+    const init = (s: Node | undefined, name: string): Node | null => (s?.type === 'VariableDeclaration' && s.kind === 'const' && s.declarations.length === 1 && named(s.declarations[0].id, name) ? s.declarations[0].init : null)
+    const opened = body[body.indexOf(real) - 1]
+    const session = init(opened, 'session')
+    expect(session?.type === 'AwaitExpression' && session.argument.type === 'CallExpression' && named(session.argument.callee, 'openSession'), 'the statement before the try is `const session = await openSession(...)`').toBe(true)
+    const runs: Node[] = real.block.body.map((s: Node) => init(s, 'run')).filter(Boolean)
+    expect(runs.length === 1 && runs[0].type === 'NewExpression' && named(runs[0].callee, 'Run') && named(runs[0].arguments[0], 'session'), 'the try holds one `const run = new Run(session, ...)`').toBe(true)
+    const given: string[] = []
+    for (const part of [opened, real.block]) {
+      each(part, (n) => {
+        for (const id of n.type === 'VariableDeclarator' ? [n.id] : /Function/.test(n.type) ? n.params : []) if (named(id, 'run') || named(id, 'session')) given.push(id.name)
+      })
+    }
+    expect(given, 'the real source gives the names session and run once each').toEqual(['session', 'run'])
+
+    // closeSource is the one function test b holds: the name is declared once, at the top of the file, and is only called.
+    const uses: string[] = []
+    each(program, (n, above) => {
+      if (!named(n, 'closeSource')) return
+      const up = above.at(-1)!
+      uses.push(up.type === 'CallExpression' && up.callee === n ? 'called' : up.type === 'FunctionDeclaration' && up.id === n && above.length === 2 ? 'declared' : `line ${lineOf(n)}: ${flat(up).slice(0, 80)}`)
+    })
+    expect(uses.filter((u) => u !== 'called')).toEqual(['declared'])
+  })
+
   it('refuses --local on a machine without a display before anything is started', () => {
     const r = spawnSync(process.execPath, [tool, '--what', 'film-b', '--first', '0', '--last', '29', '--local'], { encoding: 'utf8', env: { ...process.env, DISPLAY: '', WAYLAND_DISPLAY: '' } })
     const lines = (r.stdout + r.stderr).split('\n').filter(Boolean)
