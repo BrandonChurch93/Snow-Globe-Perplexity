@@ -73,10 +73,16 @@ function makeCtx(cmd, T, { background, live = true }) {
   fs.mkdirSync(H, { recursive: true })
   const log = file(`job-${cmd}.log`)
   const lines = []
+  // order 422, point 2: the log is added to by its name and never through a link, and a second name of it keeps
+  // the bytes it had (Place.addLines). Where a line could not be added, the first reason is kept and the report
+  // of the word says it: the error is not swallowed
+  let logLost = ''
   const write = (f, text) => {
     try {
-      fs.appendFileSync(f, text)
-    } catch {}
+      Place.addLines(f, text)
+    } catch (e) {
+      if (!logLost) logLost = L.whyNotAt(f, e)
+    }
   }
   // order 413 b: work in the background writes its lines to a file of its own name until it knows how it ends.
   // Order 419 a: that file is made new and exclusively by this work, after the tool's own old plain file at its
@@ -119,6 +125,8 @@ function makeCtx(cmd, T, { background, live = true }) {
     },
     heartbeat: null,
     heartbeatLine: null,
+    /** Order 422, point 2: '' where every line for the log was added to it, else the path of the log and why a line could not be added. */
+    logLost: () => (logLost ? `${log}: ${logLost}` : ''),
     /**
      * Order 419 a: the file of this run's lines is closed, before it is moved to its place.
      * @returns {boolean} whether this work made that file itself; what else lies at its path is not this run's
@@ -154,6 +162,7 @@ function reportText(cmd, ctx, result, state) {
     `clone      ${rel()}`,
     `commit     ${gitLine(['rev-parse', 'HEAD']) || 'not read'}`,
     `tool       node tools/handoff.mjs ${cmd}, Node ${process.version} on ${process.platform} ${process.arch}`,
+    ...(ctx.logLost?.() ? [`NO LOG     a line for the log of this word could not be added at ${ctx.logLost()}. What this run wrote for the log alone from then on is not kept`] : []),
     ...(L.anyTestSwitch(ctx.T) ? [`NOTE       this was a run of the tool's own tests (${Object.entries(ctx.T).filter(([, v]) => v).map(([k, v]) => (v === true ? k : `${k}=${v}`)).join(', ')}). It is no run of the film`] : []),
   ]
   if (cmd === 'test' && !result.refused) {
@@ -980,15 +989,15 @@ async function status() {
 
 /**
  * Order 422, point 2: the places of a line, each by its whole path: the records this word reads and writes under
- * out/work/handoff, its reports, and the files of messages it writes there (what the shader compiler said, written
- * by the doctor, which the test, the approve line and the render run too, and by the short test). They are looked
- * at before the line writes anything (inTheWayOf).
+ * out/work/handoff, its reports, the files of messages it writes there (what the shader compiler said, written
+ * by the doctor, which the test, the approve line and the render run too, and by the short test), and its log.
+ * They are looked at before the line writes anything (inTheWayOf).
  */
 function placesOf(cmd) {
   if (cmd === 'status') return [file('report-status.txt')]
   const messages = { doctor: [L.SHADER_MESSAGES.doctor], test: [L.SHADER_MESSAGES.doctor, L.SHADER_MESSAGES.test], approve: [L.SHADER_MESSAGES.doctor], render: [L.SHADER_MESSAGES.doctor] }
   const more = { test: [A.APPROVAL_FILES.render, A.APPROVAL_FILES.asked], approve: [A.APPROVAL_FILES.render, A.APPROVAL_FILES.upload, A.APPROVAL_FILES.asked], render: ['render-state.json', 'browser-moved.json', A.APPROVAL_FILES.ledger, 'approved-chunks.json'], upload: ['upload-release.json'] }
-  return ['job.json', 'job-seen.json', 'heartbeat.json', 'ended.json', REFUSED, 'children.json', ...(KEPT[cmd] ? [KEPT[cmd]] : []), ...(more[cmd] ?? []), `report-${cmd}.txt`, refusedReport(cmd), ...(messages[cmd] ?? [])].map(file)
+  return ['job.json', 'job-seen.json', 'heartbeat.json', 'ended.json', REFUSED, 'children.json', ...(KEPT[cmd] ? [KEPT[cmd]] : []), ...(more[cmd] ?? []), `report-${cmd}.txt`, refusedReport(cmd), ...(messages[cmd] ?? []), `job-${cmd}.log`].map(file)
 }
 
 /**

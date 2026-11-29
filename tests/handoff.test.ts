@@ -8080,6 +8080,91 @@ describe('order 422, point 2, a report or a file of messages: no report of the h
   }, 240000)
 })
 
+describe('order 422, point 2, a log that is added to: the log of a word is added to by its name and never through a link, and a second name of it keeps the bytes it had', () => {
+  it('422 f 3 a, command line, the word test run a second time, while the log of the first run has a second name that Brandon kept: the file under the second name is the same by sha256, by size and by time, and the log at its place holds the lines of the first run and after them the lines of the second', (ctx) => {
+    const { root, H } = refusedTest419()
+    try {
+      const log = path.join(H, 'job-test.log')
+      const first = line410(root, 'test')
+      expect(first.code, first.out).toBe(1)
+      expect(first.last).toMatch(WRONG_PACK419)
+      const old = fs.readFileSync(log, 'utf8')
+      expect(old).toContain('===== test started, process ')
+      const kept = path.join(root, 'the log I kept.txt')
+      link419(ctx, log, kept, 'second name')
+      const before = lies419(kept)
+      const again = line410(root, 'test')
+      // MEASURED first: the file under the second name gained no line
+      expect(lies419(kept), again.out).toBe(before)
+      expect(fs.readFileSync(kept, 'utf8')).toBe(old)
+      expect(again.code, again.out).toBe(1)
+      expect(again.last).toMatch(WRONG_PACK419)
+      // the old log stays readable at its place, and the second run is added after it
+      const now = fs.readFileSync(log, 'utf8')
+      expect(now.startsWith(old)).toBe(true)
+      expect(now.slice(old.length)).toContain('===== test started, process ')
+      expect(fs.statSync(log).nlink).toBe(1)
+      expect(fs.readdirSync(H).filter((n) => n.includes('.tmp'))).toEqual([])
+      // no report says that a line of the log was lost
+      expect(fs.readFileSync(path.join(H, 'report-test-refused.txt'), 'utf8')).not.toContain('NO LOG')
+    } finally {
+      sweep410(root)
+    }
+  }, 240000)
+
+  it('422 f 3 b, command line, the word test with a link at job-test.log that points to a file that is not the tool\'s: the line ends before it writes anything, FAIL and exit 1, its sentence names the path and says that a link lies there, and the file at the far end is the same by sha256, by size and by time', (ctx) => {
+    const { root, H } = refusedTest419()
+    try {
+      const far = write410(path.join(root, 'far', 'a file that is not the tool\'s.txt'), 'the bytes of a file that is not the tool\'s\n')
+      const place = path.join(H, 'job-test.log')
+      link419(ctx, far, place)
+      const before = lies419(far)
+      const facts = all419(H, fs.readdirSync(H))
+      const said = line410(root, 'test')
+      // MEASURED first: nothing was added at the far end
+      expect(lies419(far), said.out).toBe(before)
+      expect(all419(H, fs.readdirSync(H))).toEqual(facts)
+      expect(said.code, said.out).toBe(1)
+      expect(said.last).toBe(inTheWay422(place))
+    } finally {
+      sweep410(root)
+    }
+  }, 120000)
+
+  it.skipIf(process.getuid?.() === 0)('422 f 3 c, command line, the word test while its log may not be written (a plain file, read only): the lost lines are not passed over in silence: the report of the word says NO LOG with the path and the reason, the log holds the bytes it held, and the verdict of the line is the one it has without that', (ctx) => {
+    const { root, H } = refusedTest419()
+    try {
+      const log = write410(path.join(H, 'job-test.log'), 'the lines of a run before\n')
+      fs.chmodSync(log, 0o444)
+      const before = lies419(log)
+      const said = line410(root, 'test')
+      fs.chmodSync(log, 0o644)
+      // MEASURED first: the report says that a line for the log could not be added, with the path and why
+      const report = fs.readFileSync(path.join(H, 'report-test-refused.txt'), 'utf8')
+      expect(report, said.out).toContain(`NO LOG     a line for the log of this word could not be added at ${log}: another program holds that file open, or it may not be written. What this run wrote for the log alone from then on is not kept`)
+      expect(lies419(log)).toBe(before)
+      expect(said.code, said.out).toBe(1)
+      expect(said.last).toMatch(WRONG_PACK419)
+      // by the function: new where nothing lies, added to where a plain file lies, and a link that comes to lie
+      // there while a word works is not followed
+      const mine = path.join(root, 'far', 'job-check.log')
+      Place.addLines(mine, 'one\n')
+      Place.addLines(mine, 'two\n')
+      expect(fs.readFileSync(mine, 'utf8')).toBe('one\ntwo\n')
+      const far = write410(path.join(root, 'far', 'far.txt'), 'the bytes of a file that is not the tool\'s\n')
+      const farBefore = lies419(far)
+      fs.rmSync(mine)
+      link419(ctx, far, mine)
+      expect(() => Place.addLines(mine, 'three\n')).toThrow('a link lies at that path')
+      expect(lies419(far)).toBe(farBefore)
+      // the tool: no line of it adds to a file by fs.appendFileSync
+      expect(fs.readFileSync(rel('tools', 'handoff.mjs'), 'utf8')).not.toContain('appendFileSync')
+    } finally {
+      sweep410(root)
+    }
+  }, 120000)
+})
+
 /**
  * Order 423 a: a file that node loads before the tool and that gives the folder of a look a name that is known
  * before the tool is started, so that a process that only names that folder can be there before the look is made.

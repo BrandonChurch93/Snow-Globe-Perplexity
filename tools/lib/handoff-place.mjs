@@ -209,6 +209,33 @@ export function freshSlot(f) {
   return fs.openSync(f, 'ax')
 }
 
+/**
+ * Order 422, point 2: adds lines to a running file of the tool (a log) by its name, and never through a link.
+ * Where nothing lies at the place, the file is made new and exclusively. A plain file there is added to; where it
+ * has a second name, its bytes are first put into a new file at the place, so that the file under the other name
+ * keeps the bytes it had and gains no line, and the log at its place still holds what it held. Where a link, a
+ * folder or anything that is not a plain file lies at the place, or on the way to it, nothing is written and the
+ * error says what lies there.
+ */
+export function addLines(f, text) {
+  const no = refusal(f)
+  if (no) throw no
+  const s = fs.lstatSync(f, { throwIfNoEntry: false })
+  let fd
+  if (!s) {
+    makeFolder(path.dirname(f))
+    fd = fs.openSync(f, 'ax')
+  } else {
+    if (s.nlink > 1) putFile(f, fs.readFileSync(f))
+    fd = fs.openSync(f, fs.constants.O_WRONLY | fs.constants.O_APPEND | (fs.constants.O_NOFOLLOW ?? 0))
+  }
+  try {
+    fs.writeSync(fd, text)
+  } finally {
+    fs.closeSync(fd)
+  }
+}
+
 /** Adds to a plain file of the tool by its name. A link is not followed, and nothing is made where no file lies. */
 export function addToPlain(f, text) {
   if (whatLies(f) !== 'file') throw refusal(f) ?? Object.assign(new Error('no file lies at that path'), { code: 'ENOENT', path: f })
