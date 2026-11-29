@@ -2500,6 +2500,8 @@ export async function deliver(ctx, reportText) {
   const aside = path.join(ctx.H, DELIVER_BEFORE)
   const before = keepPassedBefore(ctx, previous)
   if (before.why) return { pass: false, refused: true, why: before.why }
+  // the ways a delivery ends are told apart by their fields, as before: no one shape is laid down for all of them
+  /** @type {any} */
   let done
   try {
     done = await copies()
