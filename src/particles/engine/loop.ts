@@ -59,6 +59,8 @@ export class LoopPaths {
   readonly count: number
   readonly kinds: readonly string[] = KINDS
   readonly season: string
+  /** The time the paths were last asked for, as it came. `setTime` brings the time round itself and keeps this one untouched; a check reads it (tools/lib/checks.mjs, G14). */
+  rawTime: number | null = null
   readonly seconds: number
   readonly timeline: Timeline
   readonly periods: readonly number[]
@@ -573,6 +575,7 @@ export class LoopPaths {
   }
 
   setTime(seconds: number): void {
+    this.rawTime = seconds
     const L = this.seconds
     const n = this.count
     let t = seconds - L * Math.floor(seconds / L)
@@ -660,6 +663,10 @@ export function lazyLoop(make: (season: string) => LoopPaths, options: LazyLoopO
     // season they were asked for: a maker that hands back another season's paths is named by it.
     get madeFor(): string | null {
       return made ? made.paths.season : null
+    },
+    // The time the paths at hand were last asked for, as they kept it themselves (`LoopPaths.rawTime`), not as it was passed here.
+    get rawTime(): number | null {
+      return made ? made.paths.rawTime : null
     },
     setTime(seconds: number): void {
       get().setTime(seconds)

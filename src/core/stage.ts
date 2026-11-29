@@ -30,6 +30,12 @@ export interface Moment {
    * else in a moment tells the two apart: `from`, `to`, `change` and what a stage reads of them are the same after either landing.
    */
   kept?: boolean
+  /**
+   * The time a moment of the loop was asked for, as it came: `time` is that time brought round. Only the loop says it
+   * (src/film/moments.ts, `loopMoment`) and nothing that draws reads it. A check holds with it that the loop is handed a frame's
+   * own time (tools/lib/checks.mjs, G14).
+   */
+  rawTime?: number
 }
 
 export interface Counts {

@@ -21,6 +21,7 @@ import { cutList, filmCut, type Cut } from '../film/cut'
 import { cameraKeys, cameraNumbers, filmPose, loopCamera, loopPose, MOVES, shotNotes, type ShotNote } from '../film/moves'
 import { cardSeason, loopGlobe, type LoopParticles, type SourceSwitch } from '../film/loop'
 import { cardMoment, timelineMoment } from '../film/moments'
+import { heldUniforms, type Held } from './handed'
 import { flaggedStandIns } from '../core/standins'
 import { VIEWS } from '../diagnostics/views'
 import { levelById, stageQuality, topLevel } from '../core/quality'
@@ -86,6 +87,12 @@ export interface Dev {
   loopPlan(): { season: string; frameCount: number; shake: { first: number; liftEnd: number; strokesEnd: number; landing: number } }
   /** The season the loop's particle paths at hand were made for, as the paths say it; null before a loop frame is drawn. */
   loopPaths(): { season: string | null }
+  /**
+   * What the loop was handed for the sample drawn last, read only: the time its particle paths and its moment were asked for,
+   * each as the one that took it kept it (null before a loop frame is drawn), and what the scene's materials hold for the
+   * uniforms named. Nothing that is drawn changes by asking.
+   */
+  loopHanded(names: string[]): { paths: number | null; moment: number | null; uniforms: Record<string, Held[]> }
   openingPlan(): { frameCount: number; typing: { first: number; last: number }; reasoning: { first: number; open: number; choose: number; last: number }; send: number; build: { first: number; last: number }; steps: number[]; keyTaps: number[] }
   sanity(): Sanity
   watchSamples(on: boolean, at?: { x: number; y: number }): void
@@ -174,6 +181,8 @@ export function createShowcase(deps: Deps, ready: Promise<void>): Showcase {
   let tier = 'draft'
   let diag = ''
   let lastSeason: string = config.defaultSeason
+  /** The moment the loop made last, kept for the reply that reads what the loop was handed (`dev.loopHanded`); nothing draws from it. */
+  let handedMoment: Moment | null = null
   let drawn: Framing | null = null
   let filmTl: Timeline | null = null
   const stills = new Map<string, Timeline>()
@@ -222,6 +231,7 @@ export function createShowcase(deps: Deps, ready: Promise<void>): Showcase {
     particles.use(loop.source)
     const moment = cardMoment(t, seed)
     lastSeason = moment.season
+    handedMoment = moment
     return moment
   }
 
@@ -497,6 +507,7 @@ export function createShowcase(deps: Deps, ready: Promise<void>): Showcase {
       },
       loopPlan: () => loopPlan(),
       loopPaths: () => ({ season: loop.madeFor ?? null }),
+      loopHanded: (names) => ({ paths: loop.rawTime ?? null, moment: handedMoment?.rawTime ?? null, uniforms: heldUniforms((stage as unknown as { scene: Parameters<typeof heldUniforms>[0] }).scene, names) }),
       openingPlan: () => openingPlan(),
       sanity: () => acc.invalid(),
       watchSamples: (on, at) => {

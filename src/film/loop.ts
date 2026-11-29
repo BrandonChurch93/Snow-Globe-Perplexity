@@ -12,6 +12,8 @@ export interface LoopParticles {
   setSeason?(season: string): void
   /** The season the paths at hand were made for, read from the paths themselves; null while none are made. A check holds it against the season the loop draws. */
   readonly madeFor?: string | null
+  /** The time the paths at hand were last asked for, as it came and before they brought it round; null while none are made. A check holds that the loop is handed a frame's own time. */
+  readonly rawTime?: number | null
 }
 
 /**
