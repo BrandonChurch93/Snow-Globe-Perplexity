@@ -131,7 +131,7 @@ sentence ends with `Stop and give Brandon the report`: do that.
 | `setup` | `node tools/handoff.mjs setup` | the second in a row | it ends in any other `FAIL:` |
 | `doctor` | `node tools/handoff.mjs doctor` | it works inside the line and has no stop sentence. Cut off: run it again, once | it is cut off a second time, or its `FAIL:` has no row in 1.4 |
 | `test` | `node tools/handoff.mjs test` | the second in a row | it ends in any other `FAIL:`. A test that ended in any other `FAIL:` is not run again, but for the one case 1.5 names, and then only on Brandon's word |
-| `approve` | `node tools/handoff.mjs approve render <his words>` or `node tools/handoff.mjs approve upload <his words>`, with the words Brandon wrote in the chat (2.2, 2.5). Before it records a yes for the render it runs the doctor of 1.4 again: a Chrome window opens on the page of the build, draws one picture and closes by itself. It starts no render and draws no frame of the films. Before it records a yes for the upload it asks GitHub which repository this is and whether it is private, and it sends no file | it works inside the line and has no stop sentence. It is run once for each yes of Brandon's, and once more where it was cut off | it is cut off a second time, or its `FAIL:` has no row in 2.2 or 2.5 |
+| `approve` | `node tools/handoff.mjs approve render <his words>` or `node tools/handoff.mjs approve upload <his words>`, with the words Brandon wrote in the chat (2.2, 2.5). Before it records a yes for the render it runs the doctor of 1.4 again: a Chrome window opens on the page of the build, draws one frame of the film as the doctor's probe, reads it back and closes by itself. No picture and no film is saved by that, and 1.4 names what the doctor writes. It starts no render. Before it records a yes for the upload it asks GitHub which repository this is and whether it is private, and it sends no file | it works inside the line and has no stop sentence. It is run once for each yes of Brandon's, and once more where it was cut off | it is cut off a second time, or its `FAIL:` has no row in 2.2 or 2.5 |
 | `render` | `node tools/handoff.mjs render` | a second stop in a row with no more frames done since the stop before | a row of 2.2 says stop |
 | `check` | `node tools/handoff.mjs check` | the second in a row | it ends in any other `FAIL:` |
 | `deliver` | `node tools/handoff.mjs deliver` | it works inside the line and has no stop sentence. Cut off: run it again, once. It is run once more after Brandon has closed a player (2.4) | any other `FAIL:` |
@@ -340,6 +340,12 @@ It reads the processor, the memory, every video card with its driver, the system
 drive of the clone and on the drive of the Desktop, and whether Windows waits for a restart, from the machine
 itself and prints them. It opens Chrome in a window, as the render will, and prints what draws the page.
 A Chrome window opens and closes by itself. Do not touch it.
+
+On that page the doctor draws one frame of the film as its probe and reads it back: frame 0 of film B, with one
+sample. The row `one picture` of its report says so. It saves no picture and no film. What it writes beside its
+report, its record and its log: what the shader compiler said, in `out/work/handoff/shader-messages-doctor.txt`
+(and, where a shader wrote a message, the shaders in the folder `shaders-doctor` beside it), and the cache of the
+simulation that the page fills, in `out/work/simcache`.
 
 Good: `PASS: this machine can draw the film: ...` with the name of the graphics card that draws.
 
@@ -676,9 +682,10 @@ node tools/handoff.mjs approve render <his words>
 You never write these words for him. Do not run this line on a yes he gave before the test of 2.1, on a yes he
 gave for something else, or on what you think he would say. If he has not written it, wait.
 
-The line starts no render and draws no frame of the films. Before it records the yes it runs the doctor of 1.4
-again, as the render line does: a Chrome window opens on the page of the build, draws one picture and closes by
-itself. Do not touch it. Where the doctor does not pass now, the line refuses and records no yes. Then it
+The line starts no render. Before it records the yes it runs the doctor of 1.4 again, as the render line does: a
+Chrome window opens on the page of the build, draws one frame of the film as the doctor's probe, reads it back
+and closes by itself. Do not touch it. No picture and no film is saved by that, and 1.4 names what the doctor
+writes. Where the doctor does not pass now, the line refuses and records no yes. Then it
 prints a block that begins `WHAT THIS YES COVERS`: the machine, the graphics card, its
 driver, the browser, the engine, the report of the test and its two previews (the test film and the sheet) by
 path and sha256, the projected hours, the disk, and every `LOOK` line that is still open. It writes a record of

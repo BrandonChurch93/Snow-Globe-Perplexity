@@ -7301,8 +7301,9 @@ describe('order 414, f: the file says what the status line starts and writes, an
     expect(status[0]).toContain('The folder it makes for that Chrome among the temporary files is taken away before the line ends. What Chrome itself keeps in the home folder stays there (measured on Linux, where the tool\'s own tests run: caches of fonts and of the graphics library, and a few small files of Chrome\'s own; not measured on Windows or macOS)')
     const approve = lines.filter((l) => l.startsWith('| `approve` | '))
     expect(approve).toHaveLength(1)
-    expect(approve[0]).toContain('Before it records a yes for the render it runs the doctor of 1.4 again: a Chrome window opens on the page of the build, draws one picture and closes by itself. It starts no render and draws no frame of the films. Before it records a yes for the upload it asks GitHub which repository this is and whether it is private, and it sends no file')
-    expect(flat).toContain('The line starts no render and draws no frame of the films. Before it records the yes it runs the doctor of 1.4 again, as the render line does: a Chrome window opens on the page of the build, draws one picture and closes by itself. Do not touch it. Where the doctor does not pass now, the line refuses and records no yes. Then it prints a block that begins `WHAT THIS YES COVERS`')
+    // (order 423, f: the doctor draws one frame of the film as its probe; the row and 2.2 say so, and what is written)
+    expect(approve[0]).toContain("Before it records a yes for the render it runs the doctor of 1.4 again: a Chrome window opens on the page of the build, draws one frame of the film as the doctor's probe, reads it back and closes by itself. No picture and no film is saved by that, and 1.4 names what the doctor writes. It starts no render. Before it records a yes for the upload it asks GitHub which repository this is and whether it is private, and it sends no file")
+    expect(flat).toContain("The line starts no render. Before it records the yes it runs the doctor of 1.4 again, as the render line does: a Chrome window opens on the page of the build, draws one frame of the film as the doctor's probe, reads it back and closes by itself. Do not touch it. No picture and no film is saved by that, and 1.4 names what the doctor writes. Where the doctor does not pass now, the line refuses and records no yes. Then it prints a block that begins `WHAT THIS YES COVERS`")
     expect(flat).toContain('The line sends no file. It asks GitHub which repository this clone belongs to and whether it is private, and prints a block that begins `WHAT THIS YES COVERS`')
     // the tool: the approve line for the render hands the doctor itself to the guard, and the one for the upload asks GitHub
     const work = fs.readFileSync(rel('tools', 'lib', 'handoff-work.mjs'), 'utf8')
@@ -7359,7 +7360,7 @@ describe('order 414, f: the file says what the status line starts and writes, an
     }
   }, 240000)
 
-  it.skipIf(!LINUX || !BUILT)('414 f 3, command line, the approve line for the render: before a yes is recorded the doctor opens Chrome on the page of the build and draws one picture, and no frame of the films is drawn', async () => {
+  it.skipIf(!LINUX || !BUILT)('414 f 3, command line, the approve line for the render: before a yes is recorded the doctor opens Chrome on the page of the build, draws one frame of film B as its probe and reads it back, and no picture and no film is saved', async () => {
     const { root, H } = scratch410({ ended: passed })
     try {
       fs.rmSync(path.join(root, 'dist'), { recursive: true })
@@ -7377,11 +7378,12 @@ describe('order 414, f: the file says what the status line starts and writes, an
       expect(r.code, r.out).toBe(1)
       expect(r.last).toContain('No yes is recorded')
       expect(fs.existsSync(path.join(H, A.APPROVAL_FILES.render))).toBe(false)
-      // and no frame of the films: the one film or picture among the records is the test film this test put there
+      // and no picture and no film is saved: the one film or picture under out is the test film this test put there
       expect(Object.keys(treeOf(path.join(root, 'out'))).filter((f) => /\.(png|jpe?g|mp4|webm)$/i.test(f))).toEqual(['work/handoff/test/the-test-film.mp4'])
       // and that is what the row of the file says of this line
       const row = lines.find((l) => l.startsWith('| `approve` | ')) ?? ''
-      expect(row).toContain('Before it records a yes for the render it runs the doctor of 1.4 again: a Chrome window opens on the page of the build, draws one picture and closes by itself. It starts no render and draws no frame of the films')
+      expect(row).toContain("Before it records a yes for the render it runs the doctor of 1.4 again: a Chrome window opens on the page of the build, draws one frame of the film as the doctor's probe, reads it back and closes by itself. No picture and no film is saved by that, and 1.4 names what the doctor writes. It starts no render.")
+      expect(row).not.toContain('draws no frame of the films')
       expect(row).not.toContain('It draws nothing')
     } finally {
       sweep410(root)
@@ -8622,6 +8624,108 @@ describe('order 423, e: the row of the status line says when the look with Chrom
       expect(opened()).toBe('')
     } finally {
       waits?.kill('SIGKILL')
+      sweep410(root)
+    }
+  }, 240000)
+})
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Order 423, f. The doctor draws one frame of the film as its probe and reads it back: frame 0 of film B, with one
+// sample. No picture and no film is saved by that. What it writes beside its report and its records is what the
+// shader compiler said and the cache of the simulation. The file says so at every place that spoke of the doctor
+// or of the approve line and of what they draw; the sentence that the status line draws no frame of the film
+// stays. No line of the tool is changed by this point.
+// ---------------------------------------------------------------------------------------------------------------------
+describe('order 423, f: the file says that the doctor draws one frame of the film as its probe, that no picture and no film is saved, and what the doctor writes', () => {
+  const guide = fs.readFileSync(rel('RENDER-ON-YOUR-PC.md'), 'utf8')
+  const lines = guide.split('\n')
+  const flat = guide.replace(/\s+/g, ' ')
+  const LINUX = process.platform === 'linux'
+  const BUILT = fs.existsSync(rel('dist', 'build.json')) && readJson(rel('dist', 'build.json')).engineHash === E410 && fs.existsSync(rel('dist', 'index.html'))
+  const passed = { setup: at410('PASS', 1), doctor: at410('PASS', 2), test: at410('PASS', 3, { pack: HERE410 }) }
+  /** Every file under a folder, by its path from there. Links are not followed. */
+  const under = (dir: string) => {
+    const out: string[] = []
+    const walk = (d: string) => {
+      for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+        const f = path.join(d, e.name)
+        if (e.isDirectory()) walk(f)
+        else if (e.isFile()) out.push(path.relative(dir, f).split(path.sep).join('/'))
+      }
+    }
+    if (fs.existsSync(dir)) walk(dir)
+    return out.sort()
+  }
+  // MEASURED on the command line in the clone of a test: what the doctor line leaves under out that was not there
+  // (the folder shaders-doctor comes only where a shader wrote a message, and is left out of the comparison)
+  const WRITTEN_BY_DOCTOR: string[] = ['work/handoff/doctor.json', 'work/handoff/job-doctor.log', 'work/handoff/report-doctor.txt', 'work/handoff/shader-messages-doctor.txt', 'work/simcache']
+  // and what the approve line leaves there beside that, where it records no yes (on Linux nothing keeps the system
+  // awake, which is new since the test, and the line gives that to Brandon first): its own records, and no more
+  const WRITTEN_BY_APPROVE: string[] = ['work/handoff/approval-asked.json', 'work/handoff/job-approve.log', 'work/handoff/refused.json', 'work/handoff/report-approve-refused.txt']
+  const PROBE = "On that page the doctor draws one frame of the film as its probe and reads it back: frame 0 of film B, with one sample. The row `one picture` of its report says so. It saves no picture and no film. What it writes beside its report, its record and its log: what the shader compiler said, in `out/work/handoff/shader-messages-doctor.txt` (and, where a shader wrote a message, the shaders in the folder `shaders-doctor` beside it), and the cache of the simulation that the page fills, in `out/work/simcache`."
+
+  it('423 f 1, the file: no sentence says of the doctor or of the approve line that no frame is drawn or that one picture is all; 1.4, the row of approve and 2.2 say the probe, that nothing of it is saved and what is written; the sentence of the status line stays', () => {
+    // what was said and is not so
+    for (const gone of ['draws no frame of the films', 'draws one picture and closes by itself', 'It starts no render and draws no frame']) expect(flat, gone).not.toContain(gone)
+    // every sentence of the file that says that no frame is drawn: the status line's own, and the word to Brandon
+    // on the full render before his yes, and no other
+    const noFrame = flat.split(/(?<=[.?])\s+/).filter((x) => /\bno frame\b/i.test(x))
+    expect(noFrame.map((x) => x.replace(/^.*?(It draws no frame|No frame)/, '$1').split('" ')[0])).toEqual(['It draws no frame of the film and changes no record of the work: the one file it writes is its report, `out/work/handoff/report-status.txt`.', 'No frame of the full render is drawn before you have written yes to that.'])
+    // 1.4 says the probe, that nothing of it is saved, and what the doctor writes
+    expect(flat).toContain(`A Chrome window opens and closes by itself. Do not touch it. ${PROBE} Good: \`PASS: this machine can draw the film: ...\``)
+    // the row of approve and 2.2 say the probe and point to 1.4 for what is written
+    const approve = lines.filter((l) => l.startsWith('| `approve` | '))
+    expect(approve).toHaveLength(1)
+    expect(approve[0]).toContain("it runs the doctor of 1.4 again: a Chrome window opens on the page of the build, draws one frame of the film as the doctor's probe, reads it back and closes by itself. No picture and no film is saved by that, and 1.4 names what the doctor writes. It starts no render.")
+    expect(flat).toContain("The line starts no render. Before it records the yes it runs the doctor of 1.4 again, as the render line does: a Chrome window opens on the page of the build, draws one frame of the film as the doctor's probe, reads it back and closes by itself. Do not touch it. No picture and no film is saved by that, and 1.4 names what the doctor writes.")
+    // the sentence of the status line stays
+    expect(lines.find((l) => l.startsWith('| `status` | '))).toContain('It draws no frame of the film and changes no record of the work')
+    // the tool: the doctor's page is film B with one sample, its frame 0 is drawn and read back into memory, and
+    // the two things it writes are the ones the file names
+    const work = fs.readFileSync(rel('tools', 'lib', 'handoff-work.mjs'), 'utf8')
+    const page = work.slice(work.indexOf('async function readPage(ctx, mode) {'), work.indexOf('export async function readRenderer('))
+    expect(page).toContain("const track = { kind: 'film', name: 'film-b', format: formatById(mode.format.id), tier: 'samples-1', assets: 'full', fps: cfg.film.fps, step: 1 }")
+    expect(page).toContain('const png = await run.frame(track, page, 0)')
+    expect(page).toContain("shaderFile = path.join(ctx.H, 'shader-messages-doctor.txt')")
+    expect(page).toContain("S.writeShaders(shaders, path.join(ctx.H, 'shaders-doctor'))")
+    expect(page.split('fs.writeFileSync(').length - 1).toBe(1)
+    expect(page).not.toMatch(/\.png'|\.mp4'|toFile\(/)
+    expect(fs.readFileSync(rel('tools', 'lib', 'server.mjs'), 'utf8')).toContain("simcache = rel('out', 'work', 'simcache')")
+    expect(guideCommands(guide).size).toBe(27)
+  })
+
+  it.skipIf(!LINUX || !BUILT)('423 f 2, command line, the doctor line and then the approve line for the render: each opens one Chrome, draws frame 0 of film B with one sample and reads it back; no picture and no film is saved under out, and what is new there beside the reports and the records is what the file names', async () => {
+    const { root, H } = scratch410({ ended: passed })
+    try {
+      fs.rmSync(path.join(root, 'dist'), { recursive: true })
+      for (const n of ['dist', 'assets-full', 'public']) fs.symlinkSync(rel(n), path.join(root, n), 'junction')
+      const film = write410(path.join(H, 'test', 'the-test-film.mp4'), 'the test film of this test')
+      await passedTest410(root, H, { testFilm: { file: film, sha256: L.sha256File(film) } }, { yes: false })
+      write410(path.join(H, 'report-test.txt'), 'the report of the short test that passed here\n')
+      const { seen, env } = seenChrome(root)
+      const out = path.join(root, 'out')
+      const before = under(out)
+      const pictures = (all: string[]) => all.filter((f) => /\.(png|jpe?g|webp|bmp|mp4|mov|webm|mkv)$/i.test(f))
+      const kinds = (all: string[]) => [...new Set(all.filter((f) => !before.includes(f) && !f.startsWith('work/handoff/shaders-doctor/')).map((f) => (f.startsWith('work/simcache/') ? 'work/simcache' : f)))].sort()
+      // the doctor line
+      const doc = line410(root, 'doctor', [], SMALL410, env)
+      expect(doc.code, doc.out).toBe(0)
+      expect(fs.readFileSync(seen, 'utf8')).toBe('opened\nclosed\n')
+      expect(doc.out).toMatch(/one picture\s+film B frame 0 at \d+ x \d+, 1 sample, drawn and read back in /)
+      const afterDoctor = under(out)
+      expect(pictures(afterDoctor)).toEqual(['work/handoff/test/the-test-film.mp4'])
+      expect(kinds(afterDoctor)).toEqual(WRITTEN_BY_DOCTOR)
+      // the approve line for the render: the same probe, before any yes
+      fs.rmSync(seen)
+      const yes = line410(root, 'approve', ['render', 'the full render may start'], SMALL410, env)
+      expect(fs.readFileSync(seen, 'utf8')).toBe('opened\nclosed\n')
+      expect(yes.out).toMatch(/one picture\s+film B frame 0 at \d+ x \d+, 1 sample, drawn and read back in /)
+      const afterApprove = under(out)
+      expect(pictures(afterApprove)).toEqual(['work/handoff/test/the-test-film.mp4'])
+      expect(yes.code, yes.out).toBe(1)
+      expect(yes.last).toContain('No yes is recorded')
+      expect(kinds(afterApprove).filter((k) => !WRITTEN_BY_DOCTOR.includes(k))).toEqual(WRITTEN_BY_APPROVE)
+    } finally {
       sweep410(root)
     }
   }, 240000)
