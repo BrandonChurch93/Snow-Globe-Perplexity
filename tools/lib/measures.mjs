@@ -71,6 +71,17 @@ export function framingSource(entry) {
   return entry.camera ? 'camera' : 'none'
 }
 
+// Which picture a judged still is: the canvas, or the page's stage. The opening of film A is drawn into the stage's own
+// layer and never into the canvas (`renderOpeningFrame`), and a screen still shows the controls, which are no part of the
+// canvas either: both are the picture of the stage, as the frames tool takes the opening. Until Round 23 an opening still
+// was taken from the canvas, which then held its last picture or nothing.
+export const pictureOf = (entry) => (entry.interface || entry.kind === 'opening' ? 'stage' : 'canvas')
+
+// Whether what was kept of a judged still (its record, or its M1 line) still serves. An opening still serves only when it
+// says it was taken from the stage; one that names no picture was taken from the canvas and is drawn again. Nothing changes
+// for a still of another kind: those kept before the records named their picture are right and are not drawn again.
+export const keptServes = (entry, kept) => entry.kind !== 'opening' || kept?.picture === 'stage'
+
 export async function drawJudged(session, pages, entry, { tier, diag = '', force = false } = {}) {
   const spec = specOf(entry, tier, diag)
   const file = judgedFile(entry, tier, diag)
@@ -78,7 +89,7 @@ export async function drawJudged(session, pages, entry, { tier, diag = '', force
   if (!force && recordMatches(file, want)) {
     const record = readJson(`${file}.json`)
     // a screen still measured before its framing was read from the camera that drew it is drawn again
-    if (record.measured && record.method === METHOD && (framingSource(entry) !== 'still' || record.framingFrom === 'still')) return { file, reused: true, record }
+    if (record.measured && record.method === METHOD && (framingSource(entry) !== 'still' || record.framingFrom === 'still') && keptServes(entry, record)) return { file, reused: true, record }
   }
   const page = await pages.get(spec.format)
   const t0 = Date.now()
@@ -112,8 +123,10 @@ export async function drawJudged(session, pages, entry, { tier, diag = '', force
     },
     [entry, tier, diag, cfg.defaultSeason, framingSource(entry)],
   )
-  const png = entry.interface ? await session.grabStage(page) : await session.grab(page)
+  const picture = pictureOf(entry)
+  const png = picture === 'stage' ? await session.grabStage(page) : await session.grab(page)
   const record = session.record(got.info, {
+    picture,
     diag,
     spec,
     noext: [],
