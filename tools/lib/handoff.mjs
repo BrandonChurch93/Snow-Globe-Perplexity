@@ -1190,7 +1190,9 @@ export const STAGES = ['setup', 'doctor', 'test', 'render', 'check', 'deliver', 
  * record stands beside it (`refused`, one entry for each word), and this is how the status reads the two. The refusal
  * of a word is said while it is the last thing that word did here and its reason can still be true: a refusal for the
  * opening pack (`for: 'pack'`) is over once the pack on disk may be used again (`packWhy` is empty then). Where the
- * refusal is over, what the word did before it is what the status reads.
+ * refusal is over, what the word did before it is what the status reads. Order 410, MUST 7: a refusal for packages
+ * that are not installed (`for: 'packages'`) never stands in place of what the word did before it: while they are
+ * missing the status names the setup line before it reads the row of any word, and once they are there it is over.
  * @param {Record<string, any>} [ended] how each word last ran to its end here
  * @param {Record<string, any>} [refused] how each word was last refused here
  * @param {{ packWhy?: string }} [now]
@@ -1201,6 +1203,7 @@ export function lastSaid(ended = {}, refused = {}, { packWhy = '' } = {}) {
     if (!r?.time) continue
     if (out[w]?.time && Date.parse(out[w].time) >= Date.parse(r.time)) continue
     if (r.for === 'pack' && !packWhy) continue
+    if (r.for === 'packages') continue
     out[w] = { ...r, state: 'FAIL', refused: true }
   }
   return out

@@ -5084,3 +5084,317 @@ describe('order 405: the stop of a render names the status line where the render
     expect(guideCommands(guide).size).toBe(27)
   })
 })
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Order 410. The road of these tests is the command line wherever a test says so: a clone of its own in a temp
+// folder (a copy of the tools; the source, the config, the cut and, where the test wants them, the packages of this
+// clone by links; a build record for this engine; the opening pack and the stamp of this clone), and the line run as
+// an agent runs it: node tools/handoff.mjs <word>, its exit code and its last line read.
+
+const E410 = engineHash()
+const HERE410 = readJson(rel('render', 'STAMP.json')).opening.files as Record<string, string>
+const at410 = (state: string, minute: number, more = {}) => ({ state, why: 'the words of that word', time: new Date(Date.UTC(2026, 10, 29, 6, minute)).toISOString(), engineHash: E410, ...more })
+/** A clone of a test. `packages: false` leaves the packages out, as in a clone before its setup. `ended` are the rows of how each word last ended. */
+const scratch410 = ({ packages = true, ended = {} as Record<string, unknown> } = {}) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'order-410-'))
+  fs.cpSync(rel('tools'), path.join(root, 'tools'), { recursive: true })
+  for (const n of ['src', 'config', 'cut', ...(packages ? ['node_modules'] : [])]) fs.symlinkSync(rel(n), path.join(root, n), 'junction')
+  for (const n of ['package.json', 'package-lock.json']) fs.copyFileSync(rel(n), path.join(root, n))
+  fs.mkdirSync(path.join(root, 'dist'))
+  fs.writeFileSync(path.join(root, 'dist', 'build.json'), JSON.stringify({ engineHash: E410 }))
+  fs.cpSync(rel('render', 'opening-pack'), path.join(root, 'render', 'opening-pack'), { recursive: true })
+  fs.copyFileSync(rel('render', 'STAMP.json'), path.join(root, 'render', 'STAMP.json'))
+  const H = path.join(root, 'out', 'work', 'handoff')
+  fs.mkdirSync(H, { recursive: true })
+  fs.writeFileSync(path.join(H, 'ended.json'), JSON.stringify(ended))
+  return { root, H }
+}
+/** One call of a line, as an agent makes it: its exit code, its last line, all it printed. */
+const line410 = (root: string, word: string, more: string[] = [], test = 'fast-watch') => {
+  const r = spawnSync(process.execPath, [path.join(root, 'tools', 'handoff.mjs'), word, ...more], { cwd: root, encoding: 'utf8', timeout: 180000, env: { ...process.env, HANDOFF_TEST: test } })
+  return { code: r.status, last: (r.stdout ?? '').trim().split('\n').at(-1) ?? '', out: `${r.stdout}${r.stderr}` }
+}
+const sweep410 = (root: string) => {
+  try {
+    const pid = readJson(path.join(root, 'out', 'work', 'handoff', 'job.json')).pid
+    if (typeof pid === 'number' && pid > 1) process.kill(pid, 'SIGKILL')
+  } catch {}
+  fs.rmSync(root, { recursive: true, force: true })
+}
+/** The named files of a folder, each by its sha256 and its time of writing; a file that is not there says so. */
+const facts410 = (dir: string, names: string[]) => Object.fromEntries(names.map((n) => [n, fs.existsSync(path.join(dir, n)) ? `${L.sha256File(path.join(dir, n))} ${fs.statSync(path.join(dir, n)).mtimeMs}` : 'not there']))
+const write410 = (f: string, text: string | Buffer) => {
+  fs.mkdirSync(path.dirname(f), { recursive: true })
+  fs.writeFileSync(f, text)
+  return f
+}
+const fileOf410 = (kind: string, f: string) => ({ kind, file: f, bytes: fs.statSync(f).size, sha256: L.sha256File(f) })
+const lastLineOf = (f: string) => fs.readFileSync(f, 'utf8').trim().split('\n').at(-1)
+
+describe('order 410, MUST 7: a line that is refused before any work leaves the records, the report and the printed lines of the run before it as they were', () => {
+  const NO_PACKAGES = 'the packages are not installed yet. Run this line first: node tools/handoff.mjs setup'
+  const passed = { setup: at410('PASS', 1), doctor: at410('PASS', 2), test: at410('PASS', 3, { pack: HERE410 }), render: at410('PASS', 4, { pack: HERE410 }), check: at410('PASS', 5, { pack: HERE410 }) }
+
+  it('7 a, command line: a delivery that passed, the packages gone, the deliver line: FAIL and exit 1, and deliver.json, its report and its row are the same by sha256 and time; the refusal lies beside them and is over once the packages are back', () => {
+    const { root, H } = scratch410({ packages: false, ended: { ...passed, deliver: at410('PASS', 6, { pack: HERE410 }) } })
+    try {
+      write410(path.join(H, 'deliver.json'), JSON.stringify({ pass: true, why: 'the four files and the report are in a folder', files: [], pack: HERE410, command: 'deliver' }, null, 2) + '\n')
+      write410(path.join(H, 'report-deliver.txt'), 'the report of the delivery that passed\n')
+      const kept = ['deliver.json', 'report-deliver.txt', 'ended.json']
+      const before = facts410(H, kept)
+      const said = line410(root, 'deliver')
+      expect(said.code).toBe(1)
+      expect(said.last).toBe(`FAIL: ${NO_PACKAGES}`)
+      expect(facts410(H, kept)).toEqual(before)
+      expect(readJson(path.join(H, 'refused.json')).deliver).toMatchObject({ state: 'FAIL', refused: true, for: 'packages', why: NO_PACKAGES })
+      expect(lastLineOf(path.join(H, 'report-deliver-refused.txt'))).toBe(said.last)
+      // the status: the setup while the packages are gone; with them back the refusal is over and the delivery that passed counts
+      expect(line410(root, 'status').out).toContain('NEXT LINE: node tools/handoff.mjs setup')
+      fs.symlinkSync(rel('node_modules'), path.join(root, 'node_modules'), 'junction')
+      const after = line410(root, 'status')
+      expect(after.out).toContain('NEXT LINE: node tools/handoff.mjs clean')
+      expect(after.out).not.toContain(NO_PACKAGES)
+      expect(facts410(H, kept)).toEqual(before)
+    } finally {
+      sweep410(root)
+    }
+  }, 120000)
+
+  it('7 b, command line: a check that passed, the packages gone, the check line, which works in the background: FAIL and exit 1, and check.json, its report, its row and the lines it printed are the same by sha256 and time; the lines of the refusal lie in a file of their own name', () => {
+    const { root, H } = scratch410({ packages: false, ended: passed })
+    try {
+      write410(path.join(H, 'check.json'), JSON.stringify({ pass: true, why: 'every check holds', small: false, pack: HERE410, command: 'check' }, null, 2) + '\n')
+      write410(path.join(H, 'report-check.txt'), 'the report of the check that passed\n')
+      write410(path.join(H, 'job-check.out'), 'the first line the check that passed printed\nits last line\n')
+      const kept = ['check.json', 'report-check.txt', 'ended.json', 'job-check.out']
+      const before = facts410(H, kept)
+      const said = line410(root, 'check')
+      expect(said.code).toBe(1)
+      expect(said.last).toBe(`FAIL: ${NO_PACKAGES}`)
+      expect(facts410(H, kept)).toEqual(before)
+      expect(fs.readFileSync(path.join(H, 'job-check.out'), 'utf8')).toBe('the first line the check that passed printed\nits last line\n')
+      // the refusal: its record, its report, its lines, and the record of the work names the file of its lines
+      expect(readJson(path.join(H, 'refused.json')).check).toMatchObject({ state: 'FAIL', refused: true, for: 'packages' })
+      expect(lastLineOf(path.join(H, 'report-check-refused.txt'))).toBe(said.last)
+      expect(fs.existsSync(path.join(H, 'job-check-refused.out'))).toBe(true)
+      expect(readJson(path.join(H, 'job.json'))).toMatchObject({ cmd: 'check', state: 'done', verdict: 'FAIL', out: 'job-check-refused.out' })
+      expect(fs.existsSync(path.join(H, 'job-check-before.out'))).toBe(false)
+      // the lines of the run before are not printed as if this line had said them
+      expect(said.out).not.toContain('the first line the check that passed printed')
+    } finally {
+      sweep410(root)
+    }
+  }, 120000)
+
+  it('7 c, command line: the check line where the stamp is older than the plan is a refusal too: the record, the report, the row and the lines of the check that passed stay, and a first check that is refused leaves no file under the name of a run to its end', () => {
+    const WHY = 'the stamp is older than the plan and must be made again by the remote team'
+    for (const earlier of [true, false]) {
+      // the clone of this test holds no render/PLAN.json, so the stamp cannot be held against it
+      const { root, H } = scratch410({ ended: earlier ? passed : { ...passed, check: undefined } })
+      try {
+        if (earlier) {
+          write410(path.join(H, 'check.json'), JSON.stringify({ pass: true, why: 'every check holds', small: false, pack: HERE410, command: 'check' }, null, 2) + '\n')
+          write410(path.join(H, 'report-check.txt'), 'the report of the check that passed\n')
+          write410(path.join(H, 'job-check.out'), 'the lines the check that passed printed\n')
+        }
+        const kept = ['check.json', 'report-check.txt', 'ended.json', 'job-check.out']
+        const before = facts410(H, kept)
+        const said = line410(root, 'check')
+        expect(said.code).toBe(1)
+        expect(said.last).toBe(`FAIL: ${WHY}`)
+        expect(facts410(H, kept)).toEqual(before)
+        if (!earlier) expect(before['job-check.out']).toBe('not there')
+        const refused = readJson(path.join(H, 'refused.json')).check
+        expect(refused).toMatchObject({ state: 'FAIL', refused: true, why: WHY })
+        expect('for' in refused).toBe(false)
+        expect(lastLineOf(path.join(H, 'report-check-refused.txt'))).toBe(said.last)
+        expect(readJson(path.join(H, 'job.json')).out).toBe('job-check-refused.out')
+        // the status reads the refusal as the last thing the check did here, and names no line
+        const status = line410(root, 'status')
+        expect(status.out).toContain(`"check" ended in FAIL: ${WHY}. Stop and give Brandon the report`)
+      } finally {
+        sweep410(root)
+      }
+    }
+  }, 240000)
+
+  it('7 d, command line: the four answers of the clean line that come before anything is deleted are refusals: the report of the clean that passed and its row stay, and nothing is deleted', () => {
+    const { root, H } = scratch410({ ended: { ...passed, deliver: at410('PASS', 6, { pack: HERE410 }), clean: at410('PASS', 7) } })
+    try {
+      write410(path.join(H, 'report-clean.txt'), 'the report of the clean that passed\n')
+      const work = write410(path.join(root, 'out', 'master', 'a-finished-frame.png'), 'a frame')
+      const desk = path.join(root, 'desk')
+      const files = L.KINDS.map((kind: string) => fileOf410(kind, write410(path.join(desk, `${kind}.bin`), `the ${kind} that was delivered`)))
+      const report = write410(path.join(desk, 'report.txt'), 'the report on the Desktop')
+      const inside = L.KINDS.map((kind: string) => fileOf410(kind, write410(path.join(root, 'out', 'deliver', `${kind}.bin`), `the ${kind} in the work folder`)))
+      const good = { pass: true, pack: HERE410, files, report, reportSha256: L.sha256File(report) }
+      const cases: [string, Record<string, unknown>, string][] = [
+        ['a file is not named', { ...good, files: files.slice(0, 3) }, 'the last delivery does not name all the checked files, so the work files stay. Run the delivery again'],
+        ['a file is not the one delivered', { ...good, files: files.map((f, i) => (i === 1 ? { ...f, sha256: SHA('b') } : f)) }, `${files[1].file} does not match the last delivery by SHA-256, so the work files stay. Run the delivery again`],
+        ['the report is not the one delivered', { ...good, reportSha256: SHA('c') }, `${report} does not match the last delivery by SHA-256, so the work files stay. Run the delivery again`],
+        ['the copies lie in the work folders', { pass: true, pack: HERE410, files: inside }, 'the Desktop copies are inside the render work folders, so the work files stay'],
+      ]
+      const kept = ['report-clean.txt', 'ended.json']
+      const before = facts410(H, kept)
+      for (const [name, delivered, why] of cases) {
+        write410(path.join(H, 'deliver.json'), JSON.stringify(delivered))
+        fs.rmSync(path.join(H, 'refused.json'), { force: true })
+        const said = line410(root, 'clean')
+        expect(said.code, name).toBe(1)
+        expect(said.last, name).toBe(`FAIL: ${why}`)
+        expect(facts410(H, kept), name).toEqual(before)
+        expect(readJson(path.join(H, 'refused.json')).clean, name).toMatchObject({ state: 'FAIL', refused: true, why })
+        expect(lastLineOf(path.join(H, 'report-clean-refused.txt')), name).toBe(said.last)
+        expect(fs.existsSync(work), name).toBe(true)
+      }
+    } finally {
+      sweep410(root)
+    }
+  }, 240000)
+
+  it('7 e, as ruled: a delivery that is held open in the middle of its copies stays a FAIL with its record; the record of the delivery that passed before it is kept aside, the sentence says where it lies, and a delivery that passes takes it away', async () => {
+    const t = fs.mkdtempSync(path.join(os.tmpdir(), 'order-410-held-'))
+    const desktop = path.join(t, 'Desktop')
+    const machine = vi.spyOn(Machine, 'readMachine').mockReturnValue({ desktop } as ReturnType<typeof Machine.readMachine>)
+    const real = fs.copyFileSync.bind(fs)
+    let busy = true
+    const copy = vi.spyOn(fs, 'copyFileSync').mockImplementation(((from: fs.PathLike, to: fs.PathLike, mode?: number) => {
+      if (busy && String(to).startsWith(desktop)) throw Object.assign(new Error('EBUSY: resource busy or locked'), { code: 'EBUSY' })
+      return real(from, to, mode)
+    }) as typeof fs.copyFileSync)
+    try {
+      const Tool = await import('../tools/handoff.mjs')
+      const H = path.join(t, 'handoff')
+      const ctx = () => ({ cmd: 'deliver', T: { small: true }, H, lines: [] as string[], tables: [], say: () => {}, note: () => {}, heartbeat: null, heartbeatLine: null, args: [] as string[] })
+      const { width, height } = Work.modeOf({ T: { small: true } }, Work.loadCfg()).format
+      const folder = path.join(desktop, L.deliveryFolder(true))
+      // the delivery that passed before: its record names this folder, which Brandon has moved away since
+      const earlier = JSON.stringify({ pass: true, why: `the four files and the report are in ${folder}`, folder, files: [], small: true, pack: HERE410, time: '2026-11-29T05:00:00.000Z', command: 'deliver' }, null, 2) + '\n'
+      write410(path.join(H, 'deliver.json'), earlier)
+      const made = L.KINDS.map((kind: string) => fileOf410(kind, write410(path.join(t, 'made', `${kind}.bin`), `the ${kind} that was checked`)))
+      write410(path.join(H, 'check.json'), JSON.stringify({ pass: true, small: true, pack: HERE410, files: Object.fromEntries(made.map((f) => [f.kind, f])) }))
+      const aside = path.join(H, 'deliver-passed-before.json')
+      const WHY = `${L.heldSentence(L.deliveryName(L.KINDS[0], width, height))}. The record of the delivery that passed here before this one is kept at ${aside}`
+      const first = await Tool.carryOut('deliver', ctx())
+      expect(first).toMatchObject({ state: 'FAIL', refused: false, why: WHY, report: path.join(H, 'report-deliver.txt') })
+      // the FAIL is the record now, and the record that passed lies aside, byte for byte
+      expect(readJson(path.join(H, 'deliver.json'))).toMatchObject({ pass: false, why: WHY })
+      expect(Work.DELIVER_BEFORE).toBe('deliver-passed-before.json')
+      expect(fs.readFileSync(aside, 'utf8')).toBe(earlier)
+      expect(readJson(path.join(H, 'ended.json')).deliver).toMatchObject({ state: 'FAIL' })
+      expect(fs.existsSync(path.join(H, 'refused.json'))).toBe(false)
+      // the row of the file is met by the first words, as before
+      expect(WHY).toContain('could not be written, because another program holds it open')
+      // held open a second time in a row: the record aside is the one that passed, still, and the sentence names it
+      const second = await Tool.carryOut('deliver', ctx())
+      expect(second.why).toBe(WHY)
+      expect(fs.readFileSync(aside, 'utf8')).toBe(earlier)
+      // the program is closed: the delivery passes, and the record aside is not needed any more
+      busy = false
+      const third = await Work.deliver(ctx(), () => 'the report of this delivery')
+      expect(third.why).toContain('the four files and the report are in')
+      expect(third.pass).toBe(true)
+      expect(fs.existsSync(aside)).toBe(false)
+      // where no delivery passed before, the sentence is the old one, word for word
+      busy = true
+      fs.rmSync(folder, { recursive: true, force: true })
+      fs.rmSync(path.join(H, 'deliver.json'))
+      expect((await Tool.carryOut('deliver', ctx())).why).toBe(L.heldSentence(L.deliveryName(L.KINDS[0], width, height)))
+      expect(fs.existsSync(aside)).toBe(false)
+    } finally {
+      copy.mockRestore()
+      machine.mockRestore()
+      fs.rmSync(t, { recursive: true, force: true })
+    }
+  })
+
+  it('7 f: a refusal for missing packages never stands in place of the row of how the word last ran to its end: the status names the setup while they are missing, and what is true once they are there', () => {
+    const rows = { ...passed, deliver: at410('PASS', 6, { pack: HERE410 }) }
+    const refused = { deliver: { ...at410('FAIL', 8), refused: true, for: 'packages' } }
+    expect(L.lastSaid(rows, refused).deliver).toEqual(rows.deliver)
+    expect('deliver' in L.lastSaid(passed, refused)).toBe(false)
+    const base = { engineHere: E410, engineBuilt: E410, pack: HERE410, job: null }
+    expect(L.statusPlan({ ...base, packages: false, ended: L.lastSaid(rows, refused) })).toMatchObject({ stage: 'setup', next: 'node tools/handoff.mjs setup' })
+    expect(L.statusPlan({ ...base, packages: true, ended: L.lastSaid(rows, refused) })).toMatchObject({ stage: 'clean', next: 'node tools/handoff.mjs clean' })
+    // a refusal of another kind is said as before
+    const other = { deliver: { ...at410('FAIL', 8), refused: true } }
+    expect(L.lastSaid(rows, other).deliver).toMatchObject({ state: 'FAIL', refused: true })
+  })
+
+  // The upload, by function: Brandon's yes is taken as given, and GitHub is never asked. `gh` is not found (the
+  // refusal) or is a stand-in script of this test that answers three questions and names no address to send to.
+  const uploadFixture = async () => {
+    // the folder lies in this clone, as the records of a render do: a record is named in the zip by its place in the clone
+    const t = fs.mkdtempSync(path.join(process.cwd(), '.handoff-records-test-410-'))
+    const H = path.join(t, 'handoff')
+    const sharp = (await import('sharp')).default
+    const still = path.join(t, 'made', 'still.png')
+    fs.mkdirSync(path.dirname(still), { recursive: true })
+    await sharp({ create: { width: 8, height: 8, channels: 3, background: '#ffffff' } }).png().toFile(still)
+    const made = L.KINDS.map((kind: string) => fileOf410(kind, kind === 'still' ? still : write410(path.join(t, 'made', `${kind}.mp4`), `the ${kind} that was checked`)))
+    write410(path.join(H, 'check.json'), JSON.stringify({ pass: true, small: true, pack: HERE410, time: '2026-11-29T05:00:00.000Z', files: Object.fromEntries(made.map((f) => [f.kind, f])) }))
+    write410(path.join(H, 'render-state.json'), JSON.stringify({ sessions: [] }))
+    write410(path.join(H, 'report-render.txt'), 'the report of the render\n')
+    // the zip and the sums of an upload that ran to its end
+    const zip = path.join(H, 'upload', L.recordsName())
+    fs.mkdirSync(path.dirname(zip), { recursive: true })
+    zipWrite(zip, [{ name: 'out/work/handoff/report-render.txt', data: 'the records of the upload that ran to its end\n' }])
+    const sums = write410(path.join(H, 'upload', L.sumsName()), 'the sums of the upload that ran to its end\n')
+    const Encode = await import('../tools/lib/encode.mjs')
+    const spies = [
+      vi.spyOn(Work, 'uploadGate').mockReturnValue(''),
+      vi.spyOn(Machine, 'readTools').mockReturnValue({} as ReturnType<typeof Machine.readTools>),
+      vi.spyOn(Machine, 'keepAwake').mockResolvedValue({ how: 'not asked in this test', pid: 0, stop: () => {} } as unknown as Awaited<ReturnType<typeof Machine.keepAwake>>),
+      vi.spyOn(Encode, 'probeStreams').mockReturnValue({ video: [{ nb_frames: '2', width: 8, height: 8 }], audio: [], format: { duration: '1' } } as unknown as ReturnType<typeof Encode.probeStreams>),
+    ]
+    const ctx = { cmd: 'upload', T: { small: true }, H, lines: [] as string[], tables: [], say: () => {}, note: () => {}, heartbeat: null, heartbeatLine: null, args: [] as string[] }
+    const end = () => {
+      for (const s of spies) s.mockRestore()
+      fs.rmSync(t, { recursive: true, force: true })
+    }
+    return { t, H, zip, sums, ctx, end }
+  }
+
+  it('7 g: an upload that is refused after its zip and its sums were made (gh is not found) leaves the zip and the sums of the upload before it as they were, and nothing lies beside them', async () => {
+    const f = await uploadFixture()
+    const gh = vi.spyOn(Machine, 'locate').mockReturnValue({ file: '', from: '' })
+    try {
+      const Up = await import('../tools/lib/handoff-upload.mjs')
+      const kept = [path.basename(f.zip), path.basename(f.sums)]
+      const before = facts410(path.dirname(f.zip), kept)
+      const r = await Up.upload(f.ctx)
+      expect(r).toMatchObject({ pass: false, refused: true, why: L.ghMissing(process.platform) })
+      expect(facts410(path.dirname(f.zip), kept)).toEqual(before)
+      expect(fs.readdirSync(path.dirname(f.zip)).sort()).toEqual([...kept].sort())
+    } finally {
+      gh.mockRestore()
+      f.end()
+    }
+  })
+
+  it.skipIf(process.platform === 'win32')('7 h: an upload that gets past its last refusal puts the new zip and the new sums into their places, and nothing lies beside them', async () => {
+    const f = await uploadFixture()
+    // a stand-in for gh: the repo is private and may be written, there is no draft yet, and the draft that is made names no address to send to
+    const fake = write410(path.join(f.t, 'gh'), ['#!/usr/bin/env node', "const a = process.argv.slice(2), last = a.at(-1)", "if (a[0] !== 'api') process.exit(0)", "if (a.includes('POST')) console.log(JSON.stringify({ id: 7, draft: true, html_url: 'https://example.invalid/draft', upload_url: '' }))", "else if (/\\/releases\\?/.test(last)) console.log('[]')", "else console.log(JSON.stringify({ private: true, permissions: { push: true } }))", ''].join('\n'))
+    fs.chmodSync(fake, 0o755)
+    const gh = vi.spyOn(Machine, 'locate').mockReturnValue({ file: fake, from: 'this test' })
+    try {
+      const Up = await import('../tools/lib/handoff-upload.mjs')
+      const kept = [path.basename(f.zip), path.basename(f.sums)]
+      const before = facts410(path.dirname(f.zip), kept)
+      const r = await Up.upload(f.ctx)
+      // past the last refusal: a FAIL of its own, since the stand-in names no address
+      expect(r.pass).toBe(false)
+      expect(r.refused).toBeUndefined()
+      expect(r.why).toContain('GitHub named no address to send the files of this release to')
+      const after = facts410(path.dirname(f.zip), kept)
+      for (const n of kept) expect(after[n]).not.toBe(before[n])
+      expect(fs.readFileSync(f.sums, 'utf8')).not.toContain('the sums of the upload that ran to its end')
+      expect(zipRead(f.zip).some((e: { name: string }) => e.name.endsWith('check.json'))).toBe(true)
+      expect(fs.readdirSync(path.dirname(f.zip)).sort()).toEqual([...kept].sort())
+    } finally {
+      gh.mockRestore()
+      f.end()
+    }
+  })
+})

@@ -2065,7 +2065,9 @@ export async function check(ctx, { stamp = readStamp(), plan = readOr(PLAN_FILE)
   const png = stamp?.screenshot
   if (!validScreenshotSpec(png, stamp?.format) || !validScreenshotSpec(plan?.screenshot, stamp?.format) ||
       Object.entries(plan.screenshot).some(([key, value]) => png[key] !== value)) {
-    return { pass: false, why: 'the stamp is older than the plan and must be made again by the remote team' }
+    // order 410, MUST 7: nothing was read or checked yet, so this is a refusal: the record and the report of a check
+    // that ran to its end stay as they were
+    return { pass: false, refused: true, why: 'the stamp is older than the plan and must be made again by the remote team' }
   }
   const { cfg } = await import('./page.mjs')
   const { probeStreams, probe } = await import('./encode.mjs')
@@ -2193,6 +2195,9 @@ export function packOfFilmA(rec, want, named, small = /** @type {any} */ (null))
   return { ok: false, found: off, said: `the record of film A does not name the opening pack its opening was made from, so the film is not held to be of the pack the stamp of this clone names (${P.packShort(named)})` }
 }
 
+/** Order 410, MUST 7: where the record of a delivery that passed is kept when a later delivery is held open in the middle of its copies. */
+export const DELIVER_BEFORE = 'deliver-passed-before.json'
+
 export async function deliver(ctx, reportText) {
   const cfg = loadCfg()
   const mode = modeOf(ctx, cfg)
@@ -2224,6 +2229,21 @@ export async function deliver(ctx, reportText) {
     earlier = `. These are the files of your delivery${when ? ` of ${when}` : ' before this one'}, made with ${previous.pack ? `the opening pack ${P.packShort(previous.pack)}` : 'an opening pack its record does not name'}, and the opening pack of this clone is ${P.packShort(packHere)} now; the film With Prompt among them is out of date. Move or rename this folder yourself and tell me, then I run the same line again.`
   }
   const leave = (names) => ({ pass: false, refused: true, why: `left the Desktop folder alone at ${folder}. It contains other or changed files: ${names.join(', ')}${earlier}` })
+  // Order 410, MUST 7, as ruled: a file that another program holds open is found in the middle of the copies, so
+  // this is no refusal. It stays a FAIL and its record is written. The record of a delivery that passed before it
+  // is kept aside first, and the sentence says where it lies. It lies there until a delivery passes again, so a
+  // second such FAIL in a row names it too
+  const held = (name) => {
+    const aside = path.join(ctx.H, DELIVER_BEFORE)
+    if (previous?.pass === true) {
+      try {
+        fs.copyFileSync(path.join(ctx.H, 'deliver.json'), aside)
+      } catch (e) {
+        ctx.note(`the record of the delivery that passed before could not be kept aside: ${e.message}`)
+      }
+    }
+    return { pass: false, why: `${L.heldSentence(name)}${fs.existsSync(aside) ? `. The record of the delivery that passed here before this one is kept at ${aside}` : ''}` }
+  }
   if (other.length) return leave(other)
   const exists = (file) => !!fs.lstatSync(file, { throwIfNoEntry: false })
   const priorReport = exists(report)
@@ -2243,7 +2263,7 @@ export async function deliver(ctx, reportText) {
       }
     } catch (e) {
       if (e.code === 'EEXIST') return leave([path.basename(to)])
-      if (L.heldOpen(e)) return { pass: false, why: L.heldSentence(path.basename(to)) }
+      if (L.heldOpen(e)) return held(path.basename(to))
       throw e
     }
     const same = fileMatches(to, f.sha256, f.bytes)
@@ -2267,9 +2287,11 @@ export async function deliver(ctx, reportText) {
     }
   } catch (e) {
     if (e.code === 'EEXIST') return leave([path.basename(report)])
-    if (L.heldOpen(e)) return { pass: false, why: L.heldSentence(path.basename(report)) }
+    if (L.heldOpen(e)) return held(path.basename(report))
     throw e
   }
+  // a delivery that passed is the record now: one kept aside for a delivery held open before it is not needed any more
+  fs.rmSync(path.join(ctx.H, DELIVER_BEFORE), { force: true })
   return { pass, why: `the four files and the report are in ${folder}. Next, only if Brandon says yes to sending them to the remote team: node tools/handoff.mjs upload. Then: node tools/handoff.mjs clean`, rows, folder, files, report, reportSha256, small: mode.small, pack: packHere, sources: checked.sources ?? null, time: new Date().toISOString() }
 }
 
@@ -2287,15 +2309,17 @@ export function clean(ctx, recordsZip = null) {
   if (!P.samePack(delivered.pack, packHere)) return { pass: false, refused: true, why: `the last delivery was of films made with ${delivered.pack ? `another opening pack (${P.packShort(delivered.pack)})` : 'an opening pack its record does not name'}, and the stamp of this clone names ${P.packShort(packHere)}, so the work files stay. ${OTHER_PACK}` }
   const files = Array.isArray(delivered.files) ? delivered.files : []
   const bad = L.KINDS.find((kind) => files.filter((f) => f?.kind === kind).length !== 1)
-  if (bad || files.length !== L.KINDS.length) return { pass: false, why: 'the last delivery does not name all the checked files, so the work files stay. Run the delivery again' }
-  for (const f of files) if (!fileMatches(f.file, f.sha256, f.bytes)) return { pass: false, why: `${f.file} does not match the last delivery by SHA-256, so the work files stay. Run the delivery again` }
-  if (delivered.report && !fileMatches(delivered.report, delivered.reportSha256)) return { pass: false, why: `${delivered.report} does not match the last delivery by SHA-256, so the work files stay. Run the delivery again` }
+  // order 410, MUST 7: the next four come before anything is deleted too, so they are refusals as well: the report
+  // of a clean that passed and its row in the record of how each word ended stay as they were
+  if (bad || files.length !== L.KINDS.length) return { pass: false, refused: true, why: 'the last delivery does not name all the checked files, so the work files stay. Run the delivery again' }
+  for (const f of files) if (!fileMatches(f.file, f.sha256, f.bytes)) return { pass: false, refused: true, why: `${f.file} does not match the last delivery by SHA-256, so the work files stay. Run the delivery again` }
+  if (delivered.report && !fileMatches(delivered.report, delivered.reportSha256)) return { pass: false, refused: true, why: `${delivered.report} does not match the last delivery by SHA-256, so the work files stay. Run the delivery again` }
   const dirs = [['master'], ['deliver'], ['work']].map((parts) => rel('out', ...parts))
   const inWork = (file) => dirs.some((dir) => {
     const part = path.relative(dir, fs.realpathSync(file))
     return !path.isAbsolute(part) && part !== '..' && !part.startsWith(`..${path.sep}`)
   })
-  if (files.some((f) => inWork(f.file))) return { pass: false, why: 'the Desktop copies are inside the render work folders, so the work files stay' }
+  if (files.some((f) => inWork(f.file))) return { pass: false, refused: true, why: 'the Desktop copies are inside the render work folders, so the work files stay' }
   // the records of the render are kept as one zip before anything goes, so that an upload after this still has them
   let kept = ''
   if (recordsZip && fs.existsSync(path.join(ctx.H, 'render-state.json'))) {

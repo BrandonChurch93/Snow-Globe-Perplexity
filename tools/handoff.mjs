@@ -67,7 +67,7 @@ function end(state, sentence, where = []) {
 function makeCtx(cmd, T, { background, live = true }) {
   fs.mkdirSync(H, { recursive: true })
   const log = file(`job-${cmd}.log`)
-  const out = file(`job-${cmd}.out`)
+  let out = file(`job-${cmd}.out`)
   const lines = []
   const write = (f, text) => {
     try {
@@ -93,6 +93,10 @@ function makeCtx(cmd, T, { background, live = true }) {
     },
     heartbeat: null,
     heartbeatLine: null,
+    /** Order 410, MUST 7: from here on the lines of work in the background go to the file of this name. */
+    sayInto(name) {
+      out = file(name)
+    },
     /** What stood after the word on its line: Brandon's words, for approve alone. */
     args: process.argv.slice(3).filter((a) => a !== '--worker'),
   }
@@ -177,7 +181,9 @@ async function runCommand(cmd, ctx) {
   if (cmd === L.UPLOAD_TEST_WORD) return (await import('./lib/handoff-upload.mjs')).uploadTest(ctx)
   // the word of the tool's own tests for work that stands still starts a stand-in and needs no package either
   if (cmd === L.STILL_TEST_WORD) return Work.stillTest(ctx)
-  if (!fs.existsSync(rel('node_modules', 'playwright-core')) && cmd !== 'doctor' && cmd !== 'clean') return { pass: false, why: 'the packages are not installed yet. Run this line first: node tools/handoff.mjs setup' }
+  // order 410, MUST 7: this answer comes before any work, so it is a refusal: the records, the report and the lines
+  // of this word's last run to its end stay as they were. The status never reads it in place of that run (`for`)
+  if (!fs.existsSync(rel('node_modules', 'playwright-core')) && cmd !== 'doctor' && cmd !== 'clean') return { pass: false, refused: true, for: 'packages', why: 'the packages are not installed yet. Run this line first: node tools/handoff.mjs setup' }
   if (cmd === 'doctor') return Work.doctor(ctx)
   if (cmd === 'test') return Work.shortTest(ctx)
   if (cmd === 'approve') return Work.approve(ctx)
@@ -211,9 +217,16 @@ const KEPT = { doctor: 'doctor.json', test: 'test.json', check: 'check.json', de
  * it was, byte for byte. What the refusal has to say goes into files of its own name beside them: its report into
  * report-<word>-refused.txt and its record into refused.json. Nothing reads those as if they were the others: the yes
  * for the render names report-test.txt alone, and the status reads refused.json as refusals (lastSaid).
+ * Order 410, MUST 7: the lines a word wrote in the background are such a file too. A start keeps job-<word>.out of
+ * the run before it aside (job-<word>-before.out); work that ends as a refusal moves its own lines to
+ * job-<word>-refused.out and puts the earlier file back under its name, with its bytes and its time of writing.
+ * The log (job-<word>.log) is one running file of every start and is only ever added to.
  */
 export const refusedReport = (cmd) => `report-${cmd}-refused.txt`
 export const REFUSED = 'refused.json'
+export const refusedOut = (cmd) => `job-${cmd}-refused.out`
+const outName = (cmd) => `job-${cmd}.out`
+const outBefore = (cmd) => `job-${cmd}-before.out`
 
 /** Runs a command to its end and writes its report and its record. The folder of the records is the tool's own, or the one a test of the tool hands in. */
 export async function carryOut(cmd, ctx) {
@@ -266,7 +279,7 @@ export async function carryOut(cmd, ctx) {
   // a refusal is recorded beside the record of how the word last ran to its end, and that record stays as it was
   if (refused) writeJson(file(REFUSED), { ...readOr(file(REFUSED), {}), [cmd]: { ...entry, refused: true, ...(result.for ? { for: result.for } : {}) } })
   else writeJson(file('ended.json'), { ...endedBefore, [cmd]: { ...entry, ...(result.refused ? { refused: true } : {}) } })
-  return { state, why: result.why, text, where, report: reportFile }
+  return { state, why: result.why, text, where, report: reportFile, refused }
 }
 
 function printReport(cmd, text, report = file(`report-${cmd}.txt`)) {
@@ -405,7 +418,9 @@ async function worker(cmd, T) {
   clearInterval(watching)
   beat()
   const ownRecord = readOr(jobFile())
-  if (!ownRecord?.id || ownRecord.id === id) writeJson(jobFile(), { ...job, state: 'done', verdict: done.state, why: done.why, where: done.where, ended: new Date().toISOString() })
+  // order 410, MUST 7: a refusal's lines go to a file of their own name, and the lines of the run before it are put back
+  const out = !ownRecord?.id || ownRecord.id === id ? outAfter(cmd, ctx, job, done.refused) : ''
+  if (!ownRecord?.id || ownRecord.id === id) writeJson(jobFile(), { ...job, state: 'done', verdict: done.state, why: done.why, where: done.where, ended: new Date().toISOString(), ...(out ? { out } : {}) })
   else ctx.note(`the record of the work names another start by now (${ownRecord.id}); this one leaves it alone`)
   ctx.note(`===== ${cmd} ended: ${done.state} =====`)
   process.exit(0)
@@ -415,7 +430,12 @@ function startWorker(cmd, carried = {}) {
   const id = `${cmd}-${Date.now().toString(36)}`
   fs.mkdirSync(H, { recursive: true })
   writeJson(jobFile(), { id, cmd, state: 'starting', pid: null, started: new Date().toISOString(), ...carried })
-  fs.writeFileSync(file(`job-${cmd}.out`), '')
+  // order 410, MUST 7: the lines of the run before this one are kept aside until this run knows how it ends
+  try {
+    fs.rmSync(file(outBefore(cmd)), { force: true })
+    if (fs.existsSync(file(outName(cmd)))) fs.renameSync(file(outName(cmd)), file(outBefore(cmd)))
+  } catch {}
+  fs.writeFileSync(file(outName(cmd)), '')
   fs.rmSync(seenFile(), { force: true })
   process.env.HANDOFF_JOB = id
   if (WIN) {
@@ -432,11 +452,48 @@ function startWorker(cmd, carried = {}) {
   return id
 }
 
+/**
+ * Order 410, MUST 7: what becomes of the lines of work in the background when it has ended. Work that ran to its end
+ * keeps its lines under job-<word>.out, and the file kept aside at its start is removed. Work that ended as a
+ * refusal copies its lines to job-<word>-refused.out, names that file in the record of the work (so that a line
+ * that follows reads on there, at the same place), and then puts the earlier file back under its name: a rename,
+ * so its bytes and its time of writing are the ones it had. Where there was no earlier file, there is none after.
+ * @returns {string} the name of the file that holds this work's lines where it is not job-<word>.out, else ''
+ */
+function outAfter(cmd, ctx, job, refused) {
+  const now = file(outName(cmd))
+  const before = file(outBefore(cmd))
+  try {
+    if (!refused) {
+      fs.rmSync(before, { force: true })
+      return ''
+    }
+    fs.copyFileSync(now, file(refusedOut(cmd)))
+    ctx.sayInto(refusedOut(cmd))
+    writeJson(jobFile(), { ...job, out: refusedOut(cmd) })
+    if (fs.existsSync(before)) fs.renameSync(before, now)
+    else fs.rmSync(now, { force: true })
+    return refusedOut(cmd)
+  } catch (e) {
+    ctx.note(`the lines of this refusal could not be moved to ${refusedOut(cmd)}: ${e.message}`)
+    return readOr(jobFile())?.out === refusedOut(cmd) ? refusedOut(cmd) : ''
+  }
+}
+
+/** The file that holds the lines of the work in the background of this word: the one its record names, else job-<word>.out. */
+function outOf(cmd) {
+  const job = readOr(jobFile())
+  return job?.cmd === cmd && typeof job.out === 'string' && job.out ? job.out : outName(cmd)
+}
+
 /** Prints what the background work has said since `from`, whole lines only, and returns where it stopped reading. */
 function printNew(cmd, from) {
   let text = ''
+  // the file is asked before and after the read: work that ended as a refusal moves its lines to a file of another
+  // name, and what was read across that move is not printed. The next look reads the file that is named then
+  const name = outOf(cmd)
   try {
-    const fd = fs.openSync(file(`job-${cmd}.out`), 'r')
+    const fd = fs.openSync(file(name), 'r')
     const size = fs.fstatSync(fd).size
     if (size > from) {
       const buf = Buffer.alloc(size - from)
@@ -445,6 +502,7 @@ function printNew(cmd, from) {
     }
     fs.closeSync(fd)
   } catch {}
+  if (outOf(cmd) !== name) return from
   const cut = text.lastIndexOf('\n')
   if (cut < 0) return from
   const whole = text.slice(0, cut)

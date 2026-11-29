@@ -204,7 +204,8 @@ describe('screenshot proof', () => {
   it('refuses an older stamp or a changed floor before it checks any release file', async () => {
     const plan = { screenshot: pngSpec }
     const format = { width: pngSpec.width, height: pngSpec.height }
-    const expected = { pass: false, why: 'the stamp is older than the plan and must be made again by the remote team' }
+    // order 410, MUST 7: this answer comes before anything is read or checked, so it is a refusal
+    const expected = { pass: false, refused: true, why: 'the stamp is older than the plan and must be made again by the remote team' }
     expect(await Work.check({}, { stamp: { format }, plan })).toEqual(expected)
     expect(await Work.check({}, { stamp: { format, screenshot: { ...pngSpec, measuredDb: 44, floorDb: 41 } }, plan })).toEqual(expected)
     expect(validScreenshotSpec(pngSpec, format)).toBe(true)

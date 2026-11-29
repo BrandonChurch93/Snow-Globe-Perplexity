@@ -245,10 +245,10 @@ export function recordFiles(ctx, mode) {
   return [...names].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([name, file]) => ({ name, file }))
 }
 
-/** Writes the records zip into out/work/handoff/upload and reads it back whole. */
-export function recordsZip(ctx, mode) {
+/** Writes the records zip into out/work/handoff/upload and reads it back whole. `into` is another place to write it to, for the upload (order 410, MUST 7). */
+export function recordsZip(ctx, mode, into = '') {
   const entries = recordFiles(ctx, mode).map((e) => ({ ...e, data: redactRecordText(fs.readFileSync(e.file, 'utf8')) }))
-  const file = path.join(ctx.H, 'upload', L.recordsName())
+  const file = into || path.join(ctx.H, 'upload', L.recordsName())
   fs.mkdirSync(path.dirname(file), { recursive: true })
   const made = zipWrite(file, entries)
   const back = zipRead(file)
@@ -256,19 +256,27 @@ export function recordsZip(ctx, mode) {
   return { file, entries: made.entries, bytes: made.bytes }
 }
 
-/** The records zip of this render: made now while the work files are there, or the one that "clean" made before it deleted them. */
-export function recordsFor(ctx, mode) {
+/**
+ * The records zip of this render: made now while the work files are there, or the one that "clean" made before it deleted them.
+ * Order 410, MUST 7: a zip that is made or changed here is written to `into`, beside its place, and the zip that
+ * lies in its place stays as it is until the upload puts the new one there, after its last refusal.
+ * @returns {{ file: string, entries: number, bytes: number }} `file` is where the zip to send lies now
+ */
+export function recordsFor(ctx, mode, into = '') {
   const file = path.join(ctx.H, 'upload', L.recordsName())
   const cleaned = !fs.existsSync(path.join(ctx.H, 'render-state.json'))
   if (cleaned && fs.existsSync(file)) {
     ctx.say('records    the work files are cleaned already; the earlier zip is read and redacted before it can be sent')
     const kept = zipRead(file)
     const redacted = kept.filter((e) => !privateRecord(e.name)).map((e) => ({ name: e.name, data: Buffer.from(redactRecordText(e.data.toString('utf8'))) }))
-    if (redacted.length !== kept.length || redacted.some((e, i) => !e.data.equals(kept[i].data))) return zipWrite(file, redacted)
+    if (redacted.length !== kept.length || redacted.some((e, i) => !e.data.equals(kept[i].data))) return zipWrite(into || file, redacted)
     return { file, entries: kept.length, bytes: fs.statSync(file).size }
   }
-  return recordsZip(ctx, mode)
+  return recordsZip(ctx, mode, into)
 }
+
+/** Order 410, MUST 7: the end of the name under which the upload makes its zip and its sums beside their places. */
+export const BESIDE = '.new'
 
 // ---------------------------------------------------------------------------------------------------------------------
 // The word "upload".
@@ -298,7 +306,18 @@ export async function upload(ctx) {
   // here, naming this repository as private and these files by size and sha256 (tools/lib/handoff-approve.mjs)
   const notApproved = W.uploadGate(ctx, whichRepo())
   if (notApproved) return { pass: false, why: notApproved, refused: true }
-  const refuse = (why) => ({ pass: false, why, refused: true })
+  // Order 410, MUST 7: the records zip and the sums are made beside their places (BESIDE) and put there after the
+  // last refusal, just before the first byte is sent. A line that is refused takes what it made beside them away,
+  // so the zip and the sums of an upload that ran to its end stay as they were, byte for byte
+  const zipFile = path.join(ctx.H, 'upload', L.recordsName())
+  const sumsFile = path.join(ctx.H, 'upload', L.sumsName())
+  const dropBeside = () => {
+    for (const f of [zipFile, sumsFile]) fs.rmSync(`${f}${BESIDE}`, { force: true })
+  }
+  const refuse = (why) => {
+    dropBeside()
+    return { pass: false, why, refused: true }
+  }
   const mode = W.modeOf(ctx, W.loadCfg())
   const stamp = W.readStamp()
   // 1. only what passed the check on this machine is sent
@@ -344,13 +363,13 @@ export async function upload(ctx) {
   const unsafeDraft = 'the earlier draft has an old or changed name or description. It is left alone and nothing is sent. Ask the remote team to review that draft'
   if (state?.id && (state.safeName !== true || state.tag !== names.tag)) return refuse(unsafeDraft)
   // the records and the sums, and no file of 2,000 MB or more: all of it before the first byte is sent
-  const zip = recordsFor(ctx, mode)
+  const zip = recordsFor(ctx, mode, `${zipFile}${BESIDE}`)
   const records = { kind: 'records', file: zip.file, bytes: zip.bytes, sha256: L.sha256File(zip.file), label: L.recordsName(), name: L.assetName(L.recordsName()) }
   const commit = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: rel(), encoding: 'utf8', windowsHide: true })
   const body = releaseBody({ machine, engineHash: stamp?.engineHash ?? 'unknown', commit: commit.status === 0 ? commit.stdout.trim() : 'not read', renderTime: date })
-  const sumsFile = path.join(ctx.H, 'upload', L.sumsName())
-  fs.writeFileSync(sumsFile, L.sumsText({ title: names.title, tag: names.tag, made, engineHash: stamp?.engineHash ?? 'unknown', commit: commit.status === 0 ? commit.stdout.trim() : 'not read', machine, files: [...files, records] }))
-  const sums = { kind: 'sums', file: sumsFile, bytes: fs.statSync(sumsFile).size, sha256: L.sha256File(sumsFile), label: L.sumsName(), name: L.assetName(L.sumsName()) }
+  fs.mkdirSync(path.dirname(sumsFile), { recursive: true })
+  fs.writeFileSync(`${sumsFile}${BESIDE}`, L.sumsText({ title: names.title, tag: names.tag, made, engineHash: stamp?.engineHash ?? 'unknown', commit: commit.status === 0 ? commit.stdout.trim() : 'not read', machine, files: [...files, records] }))
+  const sums = { kind: 'sums', file: `${sumsFile}${BESIDE}`, bytes: fs.statSync(`${sumsFile}${BESIDE}`).size, sha256: L.sha256File(`${sumsFile}${BESIDE}`), label: L.sumsName(), name: L.assetName(L.sumsName()) }
   const wanted = [...files, sums, records]
   ctx.say(`records    ${zip.entries} files of reports, logs and records in one zip, ${mb(zip.bytes)}`)
   const large = L.tooLarge(wanted)
@@ -390,6 +409,13 @@ export async function upload(ctx) {
       release = r.json
       ctx.say(`a draft release is made: "${names.title}"`)
     }
+    // the last refusal is behind: the zip and the sums go into their places, and they are sent from there
+    for (const w of [sums, records]) {
+      if (!w.file.endsWith(BESIDE)) continue
+      const place = w.file.slice(0, -BESIDE.length)
+      fs.renameSync(w.file, place)
+      w.file = place
+    }
     writeJson(stateFile, { id: release.id, tag: names.tag, title: names.title, url: release.html_url, slug: E.slug, engineHash: stamp?.engineHash, small: mode.small, date, machine, made, safeName: true })
     ctx.say(`release    ${release.html_url}`)
     const went = await sendMissing(ctx, E, release, wanted)
@@ -407,6 +433,8 @@ export async function upload(ctx) {
     }
   } finally {
     awake.stop()
+    // what an upload that ended before its sending made beside the places is taken away
+    dropBeside()
   }
 }
 
