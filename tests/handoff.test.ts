@@ -7063,3 +7063,144 @@ describe('order 414, e: where the build or the pack is not the one of the test, 
     expect(said).not.toMatch(/pull|because|driver that was updated/i)
   })
 })
+
+describe('order 414, f: the file says what the status line starts and writes, and what the approve line starts and draws before it records the yes', () => {
+  const guide = fs.readFileSync(rel('RENDER-ON-YOUR-PC.md'), 'utf8')
+  const lines = guide.split('\n')
+  const flat = guide.replace(/\s+/g, ' ')
+  const LINUX = process.platform === 'linux'
+  const BUILT = fs.existsSync(rel('dist', 'build.json')) && readJson(rel('dist', 'build.json')).engineHash === E410 && fs.existsSync(rel('dist', 'index.html'))
+  const passed = { setup: at410('PASS', 1), doctor: at410('PASS', 2), test: at410('PASS', 3, { pack: HERE410 }) }
+  /**
+   * A file that node loads before the tool: it writes down each Chrome that is opened and each one that is closed.
+   * The tool itself has no switch for it.
+   */
+  const seenChrome = (root: string) => {
+    const seen = path.join(root, 'chrome-seen.txt')
+    const text = [
+      "const fs = require('node:fs')",
+      "const { chromium } = require(require.resolve('playwright-core', { paths: [process.cwd()] }))",
+      'const real = chromium.launch',
+      'chromium.launch = async function (...args) {',
+      '  const browser = await real.apply(this, args)',
+      `  fs.appendFileSync(${JSON.stringify(seen)}, 'opened\\n')`,
+      `  browser.on('disconnected', () => fs.appendFileSync(${JSON.stringify(seen)}, 'closed\\n'))`,
+      '  return browser',
+      '}',
+    ]
+    return { seen, env: { NODE_OPTIONS: `--require ${write410(path.join(root, 'stand-in-seen.cjs'), text.join('\n') + '\n')}` } }
+  }
+  /** Every file under a folder, each by its sha256, its size and its time of writing. Links are not followed. */
+  const treeOf = (dir: string) => {
+    const out: Record<string, string> = {}
+    const walk = (d: string) => {
+      for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+        const f = path.join(d, e.name)
+        if (e.isDirectory()) walk(f)
+        else if (e.isFile()) out[path.relative(dir, f).split(path.sep).join('/')] = `${L.sha256File(f)} ${fs.statSync(f).size} ${fs.statSync(f).mtimeMs}`
+        else out[path.relative(dir, f).split(path.sep).join('/')] = 'no plain file'
+      }
+    }
+    walk(dir)
+    return out
+  }
+  const changedIn = (before: Record<string, string>, after: Record<string, string>) => [...new Set([...Object.keys(before), ...Object.keys(after)])].filter((k) => before[k] !== after[k]).sort()
+
+  it('414 f 1, the file: no sentence says that the status line only reads or that the approve line draws nothing; the rows of both words and the parts 2.2 and 2.5 say what the lines start, write and draw', () => {
+    expect(guide).not.toContain('It only reads')
+    expect(guide).not.toContain('It draws nothing and sends nothing')
+    expect(guide).not.toContain('The line draws nothing.')
+    expect(guide).not.toContain('The line sends nothing.')
+    const status = lines.filter((l) => l.startsWith('| `status` | '))
+    expect(status).toHaveLength(1)
+    expect(status[0]).toContain('It may be run at any time, beside work in the background too. It draws no frame of the film and changes no record of the work: the one file it writes is its report, `out/work/handoff/report-status.txt`.')
+    expect(status[0]).toContain('Where the records would name the render line and no work is alive, it asks first what that line asks before it draws: the system for the machine, and git, ffmpeg and ffprobe for their versions. Then it opens Chrome for a moment on an empty page to ask which card draws, and closes it again')
+    expect(status[0]).toContain('The folder it makes for that Chrome among the temporary files is taken away before the line ends. What Chrome itself keeps in the home folder stays there (measured on Linux, where the tool\'s own tests run: caches of fonts and of the graphics library, and a few small files of Chrome\'s own; not measured on Windows or macOS)')
+    const approve = lines.filter((l) => l.startsWith('| `approve` | '))
+    expect(approve).toHaveLength(1)
+    expect(approve[0]).toContain('Before it records a yes for the render it runs the doctor of 1.4 again: a Chrome window opens on the page of the build, draws one picture and closes by itself. It starts no render and draws no frame of the films. Before it records a yes for the upload it asks GitHub which repository this is and whether it is private, and it sends no file')
+    expect(flat).toContain('The line starts no render and draws no frame of the films. Before it records the yes it runs the doctor of 1.4 again, as the render line does: a Chrome window opens on the page of the build, draws one picture and closes by itself. Do not touch it. Where the doctor does not pass now, the line refuses and records no yes. Then it prints a block that begins `WHAT THIS YES COVERS`')
+    expect(flat).toContain('The line sends no file. It asks GitHub which repository this clone belongs to and whether it is private, and prints a block that begins `WHAT THIS YES COVERS`')
+    // the tool: the approve line for the render hands the doctor itself to the guard, and the one for the upload asks GitHub
+    const work = fs.readFileSync(rel('tools', 'lib', 'handoff-work.mjs'), 'utf8')
+    const approveRender = work.slice(work.indexOf('async function approveRender(ctx, words) {'), work.indexOf('async function approveUpload(ctx, words) {'))
+    expect(approveRender.indexOf('const doc = await doctor(ctx)')).toBeGreaterThan(0)
+    expect(approveRender.indexOf('const doc = await doctor(ctx)')).toBeLessThan(approveRender.indexOf('writeJson(path.join(ctx.H, A.APPROVAL_FILES.render), made.record)'))
+    const approveUpload = work.slice(work.indexOf('async function approveUpload(ctx, words) {'), work.indexOf('export function uploadGate(ctx, repo) {'))
+    expect(approveUpload.indexOf('const g = await uploadGround(ctx)')).toBeLessThan(approveUpload.indexOf('writeJson(path.join(ctx.H, A.APPROVAL_FILES.upload), made.record)'))
+    expect(guideCommands(guide).size).toBe(27)
+  })
+
+  it.skipIf(!LINUX)('414 f 2, command line, the status: with a yes on record it opens one Chrome and closes it, writes its report and no other file among the records, draws no picture and leaves no folder of its look; with no yes on record it opens no Chrome', async () => {
+    const { root, H } = scratch410({ ended: passed })
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'order-414-home-'))
+    const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'order-414-temp-'))
+    try {
+      await passedTest410(root, H)
+      // the home folder of this line is an empty one of this test, so that what is left there can be seen. The
+      // pinned browser of the tool's own tests lies in the real home, and is named to the line by its place
+      const { seen, env: hook } = seenChrome(root)
+      const { findBrowser } = await import('../tools/lib/browser.mjs')
+      const env = { ...hook, HOME: home, TMPDIR: temp, SHOWCASE_CHROME: findBrowser() }
+      const before = treeOf(path.join(root, 'out'))
+      const yes = line410(root, 'status', [], SMALL410, env)
+      expect(yes.code, yes.out).toBe(0)
+      expect(yes.out).toContain('NEXT LINE: node tools/handoff.mjs render')
+      expect(fs.readFileSync(seen, 'utf8')).toBe('opened\nclosed\n')
+      const after = treeOf(path.join(root, 'out'))
+      expect(changedIn(before, after)).toEqual(['work/handoff/report-status.txt'])
+      expect(Object.keys(after).filter((f) => /\.(png|jpe?g|mp4|webm)$/i.test(f))).toEqual([])
+      expect(fs.readdirSync(temp).filter((n) => n.startsWith(Work.LOOK_FOLDER))).toEqual([])
+      // what stays in the home folder is Chrome's and the system's own: no file of the tool is among it
+      const left = Object.keys(treeOf(home))
+      expect(left.filter((f) => /snow-globe|handoff|report-/i.test(f))).toEqual([])
+      // no yes on record: the render line is not named, and no Chrome is opened
+      fs.rmSync(seen)
+      fs.rmSync(path.join(H, A.APPROVAL_FILES.render))
+      const no = line410(root, 'status', [], SMALL410, env)
+      expect(no.code, no.out).toBe(0)
+      expect(no.out).toContain('NEXT LINE: none')
+      expect(fs.existsSync(seen)).toBe(false)
+      // and that is what the row of the file says of this line
+      const row = lines.find((l) => l.startsWith('| `status` | ')) ?? ''
+      expect(row).toContain('the one file it writes is its report, `out/work/handoff/report-status.txt`')
+      expect(row).toContain('Where the records would name the render line and no work is alive')
+      expect(row).toContain('Then it opens Chrome for a moment on an empty page to ask which card draws, and closes it again')
+      expect(row).toContain('The folder it makes for that Chrome among the temporary files is taken away before the line ends')
+      expect(row).not.toContain('It only reads')
+    } finally {
+      sweep410(root)
+      fs.rmSync(home, { recursive: true, force: true })
+      fs.rmSync(temp, { recursive: true, force: true })
+    }
+  }, 240000)
+
+  it.skipIf(!LINUX || !BUILT)('414 f 3, command line, the approve line for the render: before a yes is recorded the doctor opens Chrome on the page of the build and draws one picture, and no frame of the films is drawn', async () => {
+    const { root, H } = scratch410({ ended: passed })
+    try {
+      fs.rmSync(path.join(root, 'dist'), { recursive: true })
+      for (const n of ['dist', 'assets-full', 'public']) fs.symlinkSync(rel(n), path.join(root, n), 'junction')
+      const film = write410(path.join(H, 'test', 'the-test-film.mp4'), 'the test film of this test')
+      await passedTest410(root, H, { testFilm: { file: film, sha256: L.sha256File(film) } }, { yes: false })
+      write410(path.join(H, 'report-test.txt'), 'the report of the short test that passed here\n')
+      const { seen, env } = seenChrome(root)
+      const r = line410(root, 'approve', ['render', 'the full render may start'], SMALL410, env)
+      // the doctor of the approve line opened one Chrome on the page of the build, drew its one picture and closed it
+      expect(fs.readFileSync(seen, 'utf8')).toBe('opened\nclosed\n')
+      expect(r.out).toMatch(/one picture\s+film B frame 0 at \d+ x \d+, 1 sample, drawn and read back in /)
+      // that was before any yes: this first line records none (on Linux nothing keeps the system awake, which is
+      // new since the test, and the line gives that to Brandon first)
+      expect(r.code, r.out).toBe(1)
+      expect(r.last).toContain('No yes is recorded')
+      expect(fs.existsSync(path.join(H, A.APPROVAL_FILES.render))).toBe(false)
+      // and no frame of the films: the one film or picture among the records is the test film this test put there
+      expect(Object.keys(treeOf(path.join(root, 'out'))).filter((f) => /\.(png|jpe?g|mp4|webm)$/i.test(f))).toEqual(['work/handoff/test/the-test-film.mp4'])
+      // and that is what the row of the file says of this line
+      const row = lines.find((l) => l.startsWith('| `approve` | ')) ?? ''
+      expect(row).toContain('Before it records a yes for the render it runs the doctor of 1.4 again: a Chrome window opens on the page of the build, draws one picture and closes by itself. It starts no render and draws no frame of the films')
+      expect(row).not.toContain('It draws nothing')
+    } finally {
+      sweep410(root)
+    }
+  }, 240000)
+})
