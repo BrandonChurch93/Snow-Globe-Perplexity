@@ -488,16 +488,6 @@ const hasLines = (f) => {
   }
 }
 
-/** Why a file of the tool could not be put at a path, in plain words. */
-function slotWhy(f, e) {
-  try {
-    if (fs.lstatSync(f).isDirectory()) return 'a folder lies at that path'
-  } catch {}
-  if (e?.code === 'ENOSPC') return 'the disk is full'
-  if (['EBUSY', 'EPERM', 'EACCES'].includes(e?.code)) return 'another program holds that file open, or it may not be written'
-  return String(e?.message ?? e).split('\n')[0]
-}
-
 /**
  * Order 413 b: what becomes of the lines of work in the background when it knows how it ends. Until then they lie
  * in job-<word>-now.out, and job-<word>.out holds the lines of the last run that was not refused, untouched.
@@ -523,7 +513,7 @@ function settleLines(cmd, ctx, refused) {
       fs.writeFileSync(target, ctx.lines.length ? `${ctx.lines.join('\n')}\n` : '')
       if (wrote) fs.rmSync(now, { force: true })
     } catch (e) {
-      why = slotWhy(target, e)
+      why = L.whyNotAt(target, e)
     }
   }
   if (!why) {

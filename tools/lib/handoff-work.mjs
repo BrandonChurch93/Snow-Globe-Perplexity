@@ -2363,6 +2363,36 @@ export function packOfFilmA(rec, want, named, small = /** @type {any} */ (null))
 /** Order 410, MUST 7: where the record of a delivery that passed is kept when a later delivery is held open in the middle of its copies. */
 export const DELIVER_BEFORE = 'deliver-passed-before.json'
 
+/**
+ * Order 413 c: the record of a delivery that passed (deliver.json) is never replaced unless its bytes lie safe at
+ * the path the sentence names. So before the first copy of a new delivery, wherever a delivery passed before, its
+ * record is copied to deliver-passed-before.json, read back, and held against the record by its sha256.
+ * - `why` is set where that could not be done: the line is refused before any copy, and nothing is changed.
+ * - `sha256` is set where the record lies safe there: made now (`fresh`), or made before a delivery that did not
+ *   pass, whose record names it by its sha256 (passedBefore). Only then does a sentence say "is kept at".
+ */
+function keepPassedBefore(ctx, previous) {
+  const aside = path.join(ctx.H, DELIVER_BEFORE)
+  const record = path.join(ctx.H, 'deliver.json')
+  const isFile = (f) => !!fs.lstatSync(f, { throwIfNoEntry: false })?.isFile()
+  if (previous?.pass === true) {
+    let why = ''
+    try {
+      const want = L.sha256File(record)
+      fs.copyFileSync(record, aside)
+      if (isFile(aside) && L.sha256File(aside) === want) return { sha256: want, fresh: true, why: '' }
+      why = 'what lies at that path after the copy is not the record, byte for byte'
+    } catch (e) {
+      why = L.whyNotAt(aside, e)
+    }
+    ctx.note(`the record of the delivery that passed before could not be kept at ${aside}: ${why}`)
+    return { sha256: '', fresh: false, why: `nothing is delivered, and nothing on the Desktop and no record is changed: the record of the delivery that passed here before this one stays at ${record}. It must lie safe at ${aside} before a new delivery begins, and it could not be put there: ${why}. Brandon moves or renames what lies at ${aside}, then the same line is run again` }
+  }
+  const named = previous?.passedBefore
+  if (typeof named?.sha256 === 'string' && named.sha256 && isFile(aside) && L.sha256File(aside) === named.sha256) return { sha256: named.sha256, fresh: false, why: '' }
+  return { sha256: '', fresh: false, why: '' }
+}
+
 export async function deliver(ctx, reportText) {
   const cfg = loadCfg()
   const mode = modeOf(ctx, cfg)
@@ -2412,19 +2442,9 @@ export async function deliver(ctx, reportText) {
   const leave = (names) => ({ pass: false, refused: true, why: `left the Desktop folder alone at ${folder}. It contains other or changed files: ${names.join(', ')}${earlier}` })
   // Order 410, MUST 7, as ruled: a file that another program holds open is found in the middle of the copies, so
   // this is no refusal. It stays a FAIL and its record is written. The record of a delivery that passed before it
-  // is kept aside first, and the sentence says where it lies. It lies there until a delivery passes again, so a
-  // second such FAIL in a row names it too
-  const held = (name) => {
-    const aside = path.join(ctx.H, DELIVER_BEFORE)
-    if (previous?.pass === true) {
-      try {
-        fs.copyFileSync(path.join(ctx.H, 'deliver.json'), aside)
-      } catch (e) {
-        ctx.note(`the record of the delivery that passed before could not be kept aside: ${e.message}`)
-      }
-    }
-    return { pass: false, why: `${L.heldSentence(name)}${fs.existsSync(aside) ? `. The record of the delivery that passed here before this one is kept at ${aside}` : ''}` }
-  }
+  // lies aside by then (order 413 c, below), and the sentence says where it lies. It lies there until a delivery
+  // passes again, so a second such FAIL in a row names it too
+  const held = (name) => ({ pass: false, why: L.heldSentence(name) })
   if (other.length) return leave(other)
   const exists = (file) => !!fs.lstatSync(file, { throwIfNoEntry: false })
   const priorReport = exists(report)
@@ -2433,47 +2453,79 @@ export async function deliver(ctx, reportText) {
     if (!from || !fileMatches(from.file, from.sha256, from.bytes)) return { pass: false, refused: true, why: `${kind} is not the file that was checked any more (${from ? short(from.file) : 'not named'}). Run the check again` }
     if (exists(to) && !fileMatches(to, from.sha256, from.bytes)) return leave([path.basename(to)])
   }
-  fs.mkdirSync(folder, { recursive: true })
-  const rows = []
-  const files = []
-  for (const { kind, from: f, to } of targets) {
+  // the copies and the report, in a function of its own, so that every way it ends goes through the lines below it
+  const copies = async () => {
+    fs.mkdirSync(folder, { recursive: true })
+    const rows = []
+    const files = []
+    for (const { kind, from: f, to } of targets) {
+      try {
+        if (!exists(to)) {
+          ctx.say(`copying ${path.basename(to)} (MEASURED: ${mb(f.bytes)})`)
+          fs.copyFileSync(f.file, to, fs.constants.COPYFILE_EXCL)
+        }
+      } catch (e) {
+        if (e.code === 'EEXIST') return leave([path.basename(to)])
+        if (L.heldOpen(e)) return held(path.basename(to))
+        throw e
+      }
+      const same = fileMatches(to, f.sha256, f.bytes)
+      rows.push({ check: path.basename(to), found: same ? `MEASURED: ${mb(f.bytes)}, sha256 ${f.sha256}` : 'not the checked file', wanted: 'the checked file, byte for byte', pass: same })
+      files.push({ kind, file: to, bytes: f.bytes, sha256: f.sha256 })
+    }
+    const pass = rows.every((r) => r.pass)
+    if (!pass) return { pass, why: 'a copy on the Desktop is not the file that was checked', rows, folder, files, small: mode.small, pack: packHere }
+    const more = unexpectedEntries(folder, [...targets.map(({ to }) => path.basename(to)), ...(priorReport ? [path.basename(report)] : [])])
+    if (more.length) return leave(more)
+    let reportSha256
     try {
-      if (!exists(to)) {
-        ctx.say(`copying ${path.basename(to)} (MEASURED: ${mb(f.bytes)})`)
-        fs.copyFileSync(f.file, to, fs.constants.COPYFILE_EXCL)
+      if (priorReport) {
+        reportSha256 = previous.reportSha256
+        if (!fileMatches(report, reportSha256)) return leave([path.basename(report)])
+      } else {
+        const body = reportText({ machine, mode, checked, files, rows, folder })
+        fs.writeFileSync(report, body, { flag: 'wx' })
+        reportSha256 = crypto.createHash('sha256').update(body).digest('hex')
+        if (!fileMatches(report, reportSha256)) return leave([path.basename(report)])
       }
     } catch (e) {
-      if (e.code === 'EEXIST') return leave([path.basename(to)])
-      if (L.heldOpen(e)) return held(path.basename(to))
+      if (e.code === 'EEXIST') return leave([path.basename(report)])
+      if (L.heldOpen(e)) return held(path.basename(report))
       throw e
     }
-    const same = fileMatches(to, f.sha256, f.bytes)
-    rows.push({ check: path.basename(to), found: same ? `MEASURED: ${mb(f.bytes)}, sha256 ${f.sha256}` : 'not the checked file', wanted: 'the checked file, byte for byte', pass: same })
-    files.push({ kind, file: to, bytes: f.bytes, sha256: f.sha256 })
+    return { pass, why: `the four files and the report are in ${folder}. Next, only if Brandon says yes to sending them to the remote team: node tools/handoff.mjs upload. Then: node tools/handoff.mjs clean`, rows, folder, files, report, reportSha256, small: mode.small, pack: packHere, sources: checked.sources ?? null, time: new Date().toISOString() }
   }
-  const pass = rows.every((r) => r.pass)
-  if (!pass) return { pass, why: 'a copy on the Desktop is not the file that was checked', rows, folder, files, small: mode.small, pack: packHere }
-  const more = unexpectedEntries(folder, [...targets.map(({ to }) => path.basename(to)), ...(priorReport ? [path.basename(report)] : [])])
-  if (more.length) return leave(more)
-  let reportSha256
+  // Order 413 c: from here on the Desktop is written to. Wherever a delivery passed before, its record is made
+  // safe first. Where that cannot be done the line is refused here, before any copy
+  const aside = path.join(ctx.H, DELIVER_BEFORE)
+  const before = keepPassedBefore(ctx, previous)
+  if (before.why) return { pass: false, refused: true, why: before.why }
+  let done
   try {
-    if (priorReport) {
-      reportSha256 = previous.reportSha256
-      if (!fileMatches(report, reportSha256)) return leave([path.basename(report)])
-    } else {
-      const body = reportText({ machine, mode, checked, files, rows, folder })
-      fs.writeFileSync(report, body, { flag: 'wx' })
-      reportSha256 = crypto.createHash('sha256').update(body).digest('hex')
-      if (!fileMatches(report, reportSha256)) return leave([path.basename(report)])
-    }
+    done = await copies()
   } catch (e) {
-    if (e.code === 'EEXIST') return leave([path.basename(report)])
-    if (L.heldOpen(e)) return held(path.basename(report))
-    throw e
+    // an error of the tool itself in the middle of the copies is a FAIL with a record too, as carryOut of
+    // tools/handoff.mjs says it: it is caught here so that its sentence names the record kept aside
+    ctx.note(String(e?.stack ?? e))
+    done = { pass: false, why: `the tool itself stopped on an error, which is a fault of the tool and not of this machine: ${String(e?.message ?? e).split('\n')[0]}`, error: String(e?.stack ?? e) }
   }
-  // a delivery that passed is the record now: one kept aside for a delivery held open before it is not needed any more
-  fs.rmSync(path.join(ctx.H, DELIVER_BEFORE), { force: true })
-  return { pass, why: `the four files and the report are in ${folder}. Next, only if Brandon says yes to sending them to the remote team: node tools/handoff.mjs upload. Then: node tools/handoff.mjs clean`, rows, folder, files, report, reportSha256, small: mode.small, pack: packHere, sources: checked.sources ?? null, time: new Date().toISOString() }
+  const dropAside = () => {
+    try {
+      if (fs.lstatSync(aside, { throwIfNoEntry: false })?.isFile()) fs.rmSync(aside, { force: true })
+    } catch (e) {
+      ctx.note(`the record kept aside could not be taken away: ${e.message}`)
+    }
+  }
+  // a delivery that passed is the record now, and the one kept aside is not needed any more. A refusal leaves the
+  // record as it was, so the copy made for this line is taken away again. A FAIL takes the place of the record:
+  // its sentence and its record say where the record that passed before it lies
+  if (done.pass) dropAside()
+  else if (done.refused) {
+    if (before.fresh) dropAside()
+  } else if (before.sha256) {
+    done = { ...done, why: `${done.why}. The record of the delivery that passed here before this one is kept at ${aside}`, passedBefore: { file: aside, sha256: before.sha256 } }
+  }
+  return done
 }
 
 /** @param {((ctx: any, mode: any) => {file: string, entries: number, bytes: number}) | null} recordsZip */

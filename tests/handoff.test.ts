@@ -6167,3 +6167,146 @@ describe('order 413, b: a line that is refused before any work leaves the printe
     }
   }, 240000)
 })
+
+/**
+ * Order 413, c, d and e: a delivery on the command line, as an agent runs it. The clone of the test holds a check
+ * that passed for four small files, the Desktop is a folder of the test (the home of the line), and the line runs
+ * with the switches of the tool's own small run. `hold` makes the copies to that Desktop fail from the given copy
+ * on as a file does that another program holds open, through a file that node loads before the tool (the tool
+ * itself has no switch for it); `drop` puts a file of another origin into the Desktop folder after the given copy.
+ */
+const delivery413 = (ended: Record<string, unknown> = {}) => {
+  const all = { setup: at410('PASS', 1), doctor: at410('PASS', 2), test: at410('PASS', 3, { pack: HERE410 }), render: at410('PASS', 4, { pack: HERE410 }), check: at410('PASS', 5, { pack: HERE410 }), ...ended }
+  const { root, H } = scratch410({ ended: all })
+  const home = path.join(root, 'home')
+  const desktop = path.join(home, 'Desktop')
+  fs.mkdirSync(desktop, { recursive: true })
+  const { width, height } = Work.modeOf({ T: { small: true } }, Work.loadCfg()).format
+  const folder = path.join(desktop, L.deliveryFolder(true))
+  const made = L.KINDS.map((kind: string) => fileOf410(kind, write410(path.join(root, 'made', `${kind}.bin`), `the ${kind} that was checked`)))
+  write410(path.join(H, 'check.json'), JSON.stringify({ pass: true, small: true, pack: HERE410, files: Object.fromEntries(made.map((f) => [f.kind, f])), rows: [{ check: 'the four files', found: 'as the check made them', wanted: 'the same', pass: true }] }))
+  const names = L.KINDS.map((kind: string) => L.deliveryName(kind, width, height)) as string[]
+  const preload = write410(
+    path.join(root, 'before-the-tool.cjs'),
+    [
+      "const fs = require('node:fs')",
+      "const path = require('node:path')",
+      'const real = fs.copyFileSync',
+      'let copies = 0',
+      'fs.copyFileSync = function (from, to, mode) {',
+      '  if (!String(to).startsWith(process.env.TEST_DESKTOP)) return real.call(fs, from, to, mode)',
+      '  copies += 1',
+      "  if (process.env.TEST_HOLD_FROM && copies >= Number(process.env.TEST_HOLD_FROM)) throw Object.assign(new Error('EBUSY: resource busy or locked, copyfile'), { code: 'EBUSY' })",
+      '  const done = real.call(fs, from, to, mode)',
+      "  if (process.env.TEST_DROP_AFTER && copies === Number(process.env.TEST_DROP_AFTER)) fs.writeFileSync(path.join(path.dirname(String(to)), 'Guest.txt'), 'a file of a guest')",
+      '  return done',
+      '}',
+    ].join('\n') + '\n',
+  )
+  /** The deliver line. `hold`: the copy to the Desktop from which on a program holds the file. `drop`: the copy after which a file of a guest appears. */
+  const line = ({ hold = 0, drop = 0 } = {}) =>
+    line410(root, 'deliver', [], 'fast-watch,linux,small', {
+      HOME: home,
+      USERPROFILE: home,
+      NODE_OPTIONS: `--require ${preload}`,
+      TEST_DESKTOP: desktop,
+      TEST_HOLD_FROM: hold ? String(hold) : '',
+      TEST_DROP_AFTER: drop ? String(drop) : '',
+    })
+  return { root, H, home, desktop, folder, names, made, line }
+}
+
+describe('order 413, c: the record of a delivery that passed is never replaced unless its bytes lie safe at the path the sentence names', () => {
+  const passedBefore = (folder: string) => JSON.stringify({ pass: true, why: `the four files and the report are in ${folder}`, folder, files: [], small: true, pack: HERE410, time: '2026-11-29T05:00:00.000Z', command: 'deliver' }, null, 2) + '\n'
+  /** Every path of a .json file a sentence names. */
+  const jsonPaths = (said: string) => said.match(/[^\s"]+\.json/g) ?? []
+  const shaOr = (f: string) => (fs.existsSync(f) && fs.lstatSync(f).isFile() ? L.sha256File(f) : 'not a file')
+
+  it('413 c 1, command line: a delivery that passed, a folder at the path of the aside, and a program that holds the second copy: the bytes of the record that passed are on disk at a path the sentence names, the same by sha256; the line is refused before any copy, nothing is on the Desktop, and no record changes', () => {
+    const d = delivery413({ deliver: at410('PASS', 6, { pack: HERE410 }) })
+    try {
+      const record = path.join(d.H, 'deliver.json')
+      const aside = path.join(d.H, 'deliver-passed-before.json')
+      write410(record, passedBefore(d.folder))
+      write410(path.join(d.H, 'report-deliver.txt'), 'the report of the delivery that passed\n')
+      const earlier = L.sha256File(record)
+      fs.mkdirSync(aside)
+      const kept = ['deliver.json', 'report-deliver.txt', 'ended.json']
+      const before = facts410(d.H, kept)
+      const said = d.line({ hold: 2 })
+      expect(said.code, said.out).toBe(1)
+      // the reader's measure: the record that passed lies at a path the sentence names, byte for byte
+      expect(jsonPaths(said.last).map(shaOr)).toContain(earlier)
+      expect(said.last).toBe(`FAIL: nothing is delivered, and nothing on the Desktop and no record is changed: the record of the delivery that passed here before this one stays at ${record}. It must lie safe at ${aside} before a new delivery begins, and it could not be put there: a folder lies at that path. Brandon moves or renames what lies at ${aside}, then the same line is run again`)
+      expect(facts410(d.H, kept)).toEqual(before)
+      expect(fs.existsSync(d.folder)).toBe(false)
+      expect(fs.readdirSync(d.desktop)).toEqual([])
+      expect(fs.readdirSync(aside)).toEqual([])
+      expect(readJson(path.join(d.H, 'refused.json')).deliver).toMatchObject({ state: 'FAIL', refused: true })
+      expect(lastLineOf(path.join(d.H, 'report-deliver-refused.txt'))).toBe(said.last)
+      // the file has a row for these words, and the row says who moves what lies there
+      const row = fs.readFileSync(rel('RENDER-ON-YOUR-PC.md'), 'utf8').split('\n').filter((l) => l.includes('no record is changed'))
+      expect(row).toHaveLength(1)
+      const words = row[0].match(/^\| `(.+?) \.\.\.` \| /)?.[1] ?? 'no words'
+      expect(said.last.startsWith(`FAIL: ${words} `)).toBe(true)
+      expect(row[0]).toContain('Do not delete, rename, or move what lies there yourself. When he writes that he has moved or renamed it, run the same line again, once |')
+    } finally {
+      sweep410(d.root)
+    }
+  }, 120000)
+
+  it('413 c 2, command line: with nothing at the path of the aside the same hold stays a FAIL, and its sentence says "is kept at" of a file that is the record that passed by its sha256; a second hold in a row names it too, a refusal in between leaves it, and a delivery that passes takes it away and makes none again', () => {
+    const d = delivery413({ deliver: at410('PASS', 6, { pack: HERE410 }) })
+    try {
+      const record = path.join(d.H, 'deliver.json')
+      const aside = path.join(d.H, 'deliver-passed-before.json')
+      write410(record, passedBefore(d.folder))
+      const earlier = L.sha256File(record)
+      const KEPT_AT = `. The record of the delivery that passed here before this one is kept at ${aside}`
+      const first = d.line({ hold: 2 })
+      expect(first.code, first.out).toBe(1)
+      expect(first.last).toBe(`FAIL: ${L.heldSentence(d.names[1])}${KEPT_AT}`)
+      expect(jsonPaths(first.last).map(shaOr)).toEqual([earlier])
+      expect(readJson(record)).toMatchObject({ pass: false, passedBefore: { file: aside, sha256: earlier } })
+      expect(fs.readdirSync(d.folder)).toEqual([d.names[0]])
+      // held again, at the next copy: the record aside is the one that passed, still
+      const second = d.line({ hold: 2 })
+      expect(second.code, second.out).toBe(1)
+      expect(second.last).toBe(`FAIL: ${L.heldSentence(d.names[2])}${KEPT_AT}`)
+      expect(shaOr(aside)).toBe(earlier)
+      // a refusal in between (a file of a guest in the folder) leaves the record aside where it lies
+      fs.writeFileSync(path.join(d.folder, 'Guest.txt'), 'a file of a guest')
+      const refused = d.line()
+      expect(refused.code, refused.out).toBe(1)
+      expect(refused.last).toContain('left the Desktop folder alone at')
+      expect(shaOr(aside)).toBe(earlier)
+      fs.rmSync(path.join(d.folder, 'Guest.txt'))
+      // the program is closed: the delivery passes, and the record aside is not needed any more
+      const third = d.line()
+      expect(third.code, third.out).toBe(0)
+      expect(third.last).toContain('PASS: the four files and the report are in')
+      expect(fs.existsSync(aside)).toBe(false)
+      expect(readJson(record)).toMatchObject({ pass: true })
+      // the same line once more passes again, and leaves no record aside
+      const fourth = d.line()
+      expect(fourth.code, fourth.out).toBe(0)
+      expect(fs.existsSync(aside)).toBe(false)
+    } finally {
+      sweep410(d.root)
+    }
+  }, 240000)
+
+  it('413 c 3: a folder at the path of the aside where no delivery passed before is not in the way and is left as it is: the delivery passes', () => {
+    const d = delivery413()
+    try {
+      const aside = path.join(d.H, 'deliver-passed-before.json')
+      fs.mkdirSync(aside)
+      const said = d.line()
+      expect(said.code, said.out).toBe(0)
+      expect(said.last).toContain('PASS: the four files and the report are in')
+      expect(fs.readdirSync(aside)).toEqual([])
+    } finally {
+      sweep410(d.root)
+    }
+  }, 120000)
+})

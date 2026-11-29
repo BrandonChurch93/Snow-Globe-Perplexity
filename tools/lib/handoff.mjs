@@ -215,6 +215,18 @@ export function browsersLine(sessions, last) {
 export const HELD_CODES = ['EBUSY', 'EPERM', 'EACCES']
 export const heldOpen = (e) => HELD_CODES.includes(e?.code)
 export const heldSentence = (name) => `"${name}" on the Desktop could not be written, because another program holds it open (a player or a viewer, most likely). Brandon closes that program, then the same line is run again`
+/**
+ * Order 413: why a file of the tool could not be put at a path, in plain words: a folder lies there, another
+ * program holds the file, the disk is full, or what the system said.
+ */
+export function whyNotAt(file, e) {
+  try {
+    if (fs.lstatSync(file).isDirectory()) return 'a folder lies at that path'
+  } catch {}
+  if (e?.code === 'ENOSPC') return 'the disk is full'
+  if (heldOpen(e)) return 'another program holds that file open, or it may not be written'
+  return String(e?.message ?? e).split('\n')[0]
+}
 /** The name a second copy gets beside a file that is held open: "a.mp4" becomes "a (new).mp4". */
 export const besideName = (name) => name.replace(/(\.[^.]+)?$/, (ext) => ` (new)${ext}`)
 
