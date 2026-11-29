@@ -1,0 +1,8 @@
+Round 23, motion sheets of the portfolio loop, drawn by farm_machine_10.
+judged commit: cebdd1cb2b05ae7e271ebfafea818bb5db838fc8
+engine hash: edec10f0bc22222c
+calibration pixelsSha256: b787bfddbdcb884b3aec15586ae903a16d802c3c99d24e5b98b8aa78d3ed049b
+line 1: node tools/sheet.mjs --loop --tier review --look no
+last line of its output: sheet: done · 1 sheet · 12 frames (12 rendered, 0 reused) · 161 s
+line 2: node tools/sheet.mjs --loop --seam --tier review --look no
+last line of its output: sheet: done · 1 sheet · 12 frames (11 rendered, 1 reused) · 116 s
