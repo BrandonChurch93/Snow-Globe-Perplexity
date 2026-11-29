@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
-import { ContextWatch, MEMORY, SOON_MS, WAIT_MS, drewBefore, type LossPage } from '../src/app/lost'
+import { ANSWER_MS, ContextWatch, MEMORY, SOON_MS, STEP_MS, WAIT_MS, drewBefore, type LossPage } from '../src/app/lost'
 import { LiveSession, type LiveSim } from '../src/app/session'
 import { config } from '../src/config'
 import { copy } from '../src/copy'
@@ -35,6 +35,19 @@ interface Opts {
   says?: () => void
   /** What the browser says of the network (navigator.onLine): `false` is no network. Left out, it says that it is on one. */
   net?: unknown
+  /** A browser that has fetch: the test holds each request, and answers it, refuses it or leaves it. Left out, the page has none. */
+  fetch?: boolean
+  /** A fetch that throws where it is called. */
+  broken?: boolean
+}
+
+/** A request the page made: of which address, how, and what the test makes of it. */
+interface Ask {
+  address: string
+  how: RequestInit
+  answer: (what?: unknown) => void
+  refuse: (why?: unknown) => void
+  ended: boolean
 }
 
 /** A browser that has no navigator.onLine at all. */
@@ -43,7 +56,9 @@ const UNSAID = Symbol('unsaid')
 function page(o: Opts = {}) {
   const heard: Record<string, ((e: Event) => void)[]> = {}
   const shown: (() => void)[] = []
-  const waits: { over: () => void; ms: number }[] = []
+  /** Every timer the page set, in the order it set them: one it cleared is marked, and so is one the test let run out. */
+  const waits: { over: () => void; ms: number; cleared?: boolean; ran?: boolean }[] = []
+  const asks: Ask[] = []
   const loads: string[] = []
   /** The loads of the address as it is, each with the address it was made at. */
   const reloads: string[] = []
@@ -112,7 +127,19 @@ function page(o: Opts = {}) {
       if (type === 'online') nets.push({ heard, once: how?.once === true })
     },
     setTimeout: (over: () => void, ms: number): number => waits.push({ over, ms }),
+    clearTimeout: (timer: number): void => {
+      const wait = waits[timer - 1]
+      if (wait) wait.cleared = true
+    },
   }
+  if (o.fetch)
+    win.fetch = (address: string, how: RequestInit): PromiseLike<unknown> => {
+      if (o.broken) throw new TypeError('no fetch')
+      return new Promise((answer, refuse) => {
+        const ask: Ask = { address, how, answer: (what) => ((ask.ended = true), answer(what)), refuse: (why) => ((ask.ended = true), refuse(why)), ended: false }
+        asks.push(ask)
+      })
+    }
   const watch = new ContextWatch(canvas as unknown as HTMLCanvasElement, win, () => clock.now)
   const answer = {
     stand: (): string => {
@@ -146,7 +173,7 @@ function page(o: Opts = {}) {
       l.heard()
     }
   }
-  return { watch, answer, win, canvas, gl, fire, show, waits, loads, reloads, reached, memory, clock, told, marked, nets, nav, online, lose: () => fire('webglcontextlost'), giveBack: () => fire('webglcontextrestored') }
+  return { watch, answer, win, canvas, gl, fire, show, waits, asks, loads, reloads, reached, memory, clock, told, marked, nets, nav, online, lose: () => fire('webglcontextlost'), giveBack: () => fire('webglcontextrestored') }
 }
 
 describe('a page whose WebGL context is taken away', () => {
@@ -673,6 +700,320 @@ describe('a page whose WebGL context is taken away while the network is gone', (
     r.waits[1]!.over()
     expect(r.loads).toHaveLength(1)
     expect(r.told).toEqual({ stood: 1, cannot: 1 })
+  })
+})
+
+/**
+ * A browser may say that it is on a network where nothing answers: weak data in a tunnel, Wi-Fi with no uplink, a
+ * network that wants a sign-in first, names that are not resolved. A load made there is answered by the browser with
+ * a page of its own. So right before its one load, and only there, the page asks for its own address, once, and makes
+ * the load when anything at all answers. Where nothing does within `ANSWER_MS`, it stays as it does with the network
+ * gone and asks again: when the browser says that the network is back, when the tab is shown again, and every
+ * `STEP_MS` while it is shown.
+ */
+
+type Page = ReturnType<typeof page>
+const HERE = 'https://globe.test/?quality=low&season=winter'
+const THERE = 'https://globe.test/?quality=low&season=spring'
+/** A turn of the event loop: what a request brought has been heard by then. */
+const turn = (): Promise<void> => new Promise((done) => setTimeout(done, 0))
+/** The timers the page counts now, in the order it set them: set, not cleared, not run out. */
+const counted = (p: Page): number[] => p.waits.filter((w) => !w.cleared && !w.ran).map((w) => w.ms)
+/** The first timer of that length that is counted now runs out. */
+const over = (p: Page, ms: number): void => {
+  const wait = p.waits.find((w) => !w.cleared && !w.ran && w.ms === ms)
+  if (!wait) throw new Error(`no timer of ${ms} ms is counted`)
+  wait.ran = true
+  wait.over()
+}
+/** The requests that are in the air: made, not answered, not refused and not given up. */
+const inAir = (p: Page): number => p.asks.filter((a) => !a.ended && a.how.signal?.aborted !== true).length
+/** A page with fetch that lost its context and, where it is shown, ran its wait without one: it has come to its one load. */
+const asking = (o: Opts = {}): Page => {
+  const p = page({ fetch: true, ...o })
+  p.lose()
+  if (counted(p).includes(WAIT_MS)) over(p, WAIT_MS)
+  return p
+}
+
+describe('a page that asks for its own address right before its one load', () => {
+  it('gives the request 4 s and asks again every 15 s', () => {
+    expect(ANSWER_MS).toBe(4000)
+    expect(STEP_MS).toBe(15_000)
+  })
+
+  it.each([
+    ['a page', { status: 200, type: 'basic' }],
+    ['a page that is not there', { status: 404, type: 'basic' }],
+    ['a server in trouble', { status: 503, type: 'basic' }],
+    ['a redirect, which is not followed', { status: 0, type: 'opaqueredirect' }],
+  ])('an answer makes one load and writes the mark, whatever it is: %s', async (_what, answer) => {
+    const p = asking()
+    // One request of the page's own address, before any mark and any load, and its 4 s are counted.
+    expect(p.asks.map((a) => a.address)).toEqual([HERE])
+    expect(p.asks[0].how).toMatchObject({ cache: 'no-store', redirect: 'manual', credentials: 'same-origin' })
+    expect(p.asks[0].how.signal).toBeInstanceOf(AbortSignal)
+    expect(counted(p)).toEqual([ANSWER_MS])
+    expect([p.loads, p.reloads, p.memory[MEMORY], p.told.cannot]).toEqual([[], [], undefined, 0])
+    p.asks[0].answer(answer)
+    await turn()
+    expect([p.loads, p.reloads, p.marked, p.told.cannot]).toEqual([[THERE], [], [String(p.clock.now)], 0])
+    // Nothing is counted from here, and nothing asks or loads a second time.
+    expect(counted(p)).toEqual([])
+    p.giveBack()
+    p.show('hidden')
+    p.show('visible')
+    await turn()
+    expect([p.asks.length, p.loads.length, p.nets.length, counted(p)]).toEqual([1, 1, 0, []])
+  })
+
+  it('a context that is given back brings the request at once, and the end of the wait while it is in the air asks nothing more', async () => {
+    const p = page({ fetch: true })
+    p.lose()
+    p.giveBack()
+    expect([p.asks.length, counted(p), p.loads, p.memory[MEMORY]]).toEqual([1, [WAIT_MS, ANSWER_MS], [], undefined])
+    over(p, WAIT_MS)
+    expect([p.asks.length, counted(p), p.loads]).toEqual([1, [ANSWER_MS], []])
+    p.asks[0].answer({ status: 200 })
+    await turn()
+    expect([p.loads, p.marked, p.told.cannot, counted(p)]).toEqual([[THERE], [String(p.clock.now)], 0, []])
+  })
+
+  it('an address that names the season of the still already is asked for as it is and loaded again as it is', async () => {
+    const p = asking({ address: THERE })
+    expect(p.asks.map((a) => a.address)).toEqual([THERE])
+    p.asks[0].answer({ status: 200 })
+    await turn()
+    expect([p.loads, p.reloads, p.marked]).toEqual([[], [THERE], [String(p.clock.now)]])
+  })
+
+  it('a request that is refused stays with the words, writes no mark and makes no load', async () => {
+    const p = asking()
+    p.asks[0].refuse(new TypeError('Failed to fetch'))
+    await turn()
+    expect([p.told, p.loads, p.reloads, p.memory[MEMORY], p.marked]).toEqual([{ stood: 1, cannot: 1 }, [], [], undefined, []])
+    // It listens for the network, once, and counts one step.
+    expect(p.nets.map((n) => n.once)).toEqual([true])
+    expect(counted(p)).toEqual([STEP_MS])
+  })
+
+  it('a request that is not answered within 4 s is given up: the words, no mark, no load, and what it brings later is not heard', async () => {
+    const p = asking()
+    expect(p.asks[0].how.signal?.aborted).toBe(false)
+    over(p, ANSWER_MS)
+    expect(p.asks[0].how.signal?.aborted).toBe(true)
+    expect([p.told, p.loads, p.reloads, p.memory[MEMORY]]).toEqual([{ stood: 1, cannot: 1 }, [], [], undefined])
+    expect(p.nets.map((n) => n.once)).toEqual([true])
+    expect(counted(p)).toEqual([STEP_MS])
+    // An answer that comes after all is too late, and so is the browser's refusal of a request that was given up.
+    p.asks[0].answer({ status: 200 })
+    await turn()
+    expect([p.told.cannot, p.loads, p.reloads, p.memory[MEMORY], counted(p), p.asks.length]).toEqual([1, [], [], undefined, [STEP_MS], 1])
+    const q = asking()
+    over(q, ANSWER_MS)
+    q.asks[0].refuse(new DOMException('The request was given up.', 'AbortError'))
+    await turn()
+    expect([q.told.cannot, q.loads, q.memory[MEMORY], counted(q), q.nets.length, q.asks.length]).toEqual([1, [], undefined, [STEP_MS], 1, 1])
+  })
+
+  it('the 15 s step asks again, one timer at a fixed step, and an answer then loads once', async () => {
+    const p = asking()
+    p.asks[0].refuse()
+    await turn()
+    over(p, STEP_MS)
+    // The next step is counted from this one, not from the end of the request, and the request has its 4 s.
+    expect([p.asks.length, counted(p)]).toEqual([2, [STEP_MS, ANSWER_MS]])
+    p.asks[1].refuse()
+    await turn()
+    expect(counted(p)).toEqual([STEP_MS])
+    over(p, STEP_MS)
+    expect([p.asks.length, counted(p)]).toEqual([3, [STEP_MS, ANSWER_MS]])
+    p.asks[2].answer({ status: 200 })
+    await turn()
+    // One load, the mark before it, the words said once, the step cleared at the answer, one listener all the while.
+    expect([p.loads, p.reloads, p.marked, p.told.cannot]).toEqual([[THERE], [], [String(p.clock.now)], 1])
+    expect([counted(p), p.nets.length]).toEqual([[], 1])
+    expect(p.asks.map((a) => a.address)).toEqual([HERE, HERE, HERE])
+    expect(p.waits.filter((w) => w.ms === STEP_MS).length).toBe(3)
+  })
+
+  it('the browser says that the network is back: the wait as at a first loss, then the page asks again, and an answer loads once', async () => {
+    const p = asking()
+    p.asks[0].refuse()
+    await turn()
+    p.online()
+    // The step is cleared, the wait runs, and nothing is asked before its end.
+    expect([counted(p), p.asks.length, p.nets.length]).toEqual([[WAIT_MS], 1, 0])
+    over(p, WAIT_MS)
+    expect([p.asks.length, counted(p)]).toEqual([2, [ANSWER_MS]])
+    p.asks[1].answer({ status: 200 })
+    await turn()
+    expect([p.loads, p.marked, p.told.cannot, counted(p), p.nets.length]).toEqual([[THERE], [String(p.clock.now)], 1, [], 0])
+  })
+
+  it('the tab is shown again: the page asks again at once, and an answer loads once', async () => {
+    const p = asking()
+    p.asks[0].refuse()
+    await turn()
+    // No step is counted while the tab is hidden, and nothing is asked there.
+    p.show('hidden')
+    expect([counted(p), p.asks.length]).toEqual([[], 1])
+    p.show('visible')
+    expect([p.asks.length, counted(p)]).toEqual([2, [STEP_MS, ANSWER_MS]])
+    p.asks[1].answer({ status: 200 })
+    await turn()
+    expect([p.loads, p.marked, p.told.cannot, counted(p)]).toEqual([[THERE], [String(p.clock.now)], 1, []])
+  })
+
+  it('never more than one request is in the air: a step and a tab shown again while one is there ask nothing, and the network coming back gives it up before the next is made', async () => {
+    const p = asking()
+    expect(inAir(p)).toBe(1)
+    p.asks[0].refuse()
+    await turn()
+    expect(inAir(p)).toBe(0)
+    p.show('hidden')
+    p.show('visible')
+    expect([p.asks.length, inAir(p)]).toEqual([2, 1])
+    // Two more reasons to ask while that one is in the air: the step, and the tab shown once more.
+    over(p, STEP_MS)
+    p.show('hidden')
+    p.show('visible')
+    expect([p.asks.length, inAir(p)]).toEqual([2, 1])
+    // The network comes back while it is in the air: the request is given up, and the next is made at the end of the wait.
+    p.online()
+    expect([p.asks.length, inAir(p), p.asks[1].how.signal?.aborted, counted(p)]).toEqual([2, 0, true, [WAIT_MS]])
+    over(p, WAIT_MS)
+    expect([p.asks.length, inAir(p)]).toEqual([3, 1])
+    // What the request that was given up brings is not heard.
+    p.asks[1].answer({ status: 200 })
+    await turn()
+    expect([p.loads, p.reloads, p.memory[MEMORY]]).toEqual([[], [], undefined])
+    p.asks[2].answer({ status: 200 })
+    await turn()
+    expect([p.loads, p.marked.length, p.told.cannot, inAir(p)]).toEqual([[THERE], 1, 1, 0])
+  })
+
+  it('a hidden tab asks nothing: not at the loss, not at a step, and an answer that comes while the tab is hidden loads nothing until it is shown', async () => {
+    // Lost while hidden: no wait runs and nothing is asked. Shown: the wait, then the request.
+    const p = asking({ hidden: true })
+    expect([p.asks.length, counted(p)]).toEqual([0, []])
+    p.show('visible')
+    expect([p.asks.length, counted(p)]).toEqual([0, [WAIT_MS]])
+    over(p, WAIT_MS)
+    expect(p.asks.length).toBe(1)
+    // Hidden while the request is in the air: its answer makes no load and writes no mark.
+    p.show('hidden')
+    p.asks[0].answer({ status: 200 })
+    await turn()
+    expect([p.loads, p.reloads, p.memory[MEMORY], p.told.cannot, counted(p)]).toEqual([[], [], undefined, 0, []])
+    // Shown: it comes this way again, asks, and loads at the answer.
+    p.show('visible')
+    expect(p.asks.length).toBe(2)
+    p.asks[1].answer({ status: 200 })
+    await turn()
+    expect([p.loads, p.marked.length, p.told.cannot]).toEqual([[THERE], 1, 0])
+
+    // A request that ends without an answer while the tab is hidden: the words, and no step until the tab is shown.
+    const q = asking()
+    q.show('hidden')
+    q.asks[0].refuse()
+    await turn()
+    expect([q.told.cannot, counted(q), q.asks.length]).toEqual([1, [], 1])
+    q.show('visible')
+    expect([q.asks.length, counted(q)]).toEqual([2, [STEP_MS, ANSWER_MS]])
+
+    // A step that was counted when the tab is hidden is cleared, and none is counted there.
+    const r = asking()
+    r.asks[0].refuse()
+    await turn()
+    const step = r.waits.find((w) => w.ms === STEP_MS)
+    r.show('hidden')
+    expect([step?.cleared, counted(r), r.asks.length]).toEqual([true, [], 1])
+  })
+
+  it('a second loss within 120 s of a load makes no request and no load, and neither does a page that cannot read its memory', () => {
+    for (const o of [{ loadedAgo: SOON_MS - 1 }, { loadedAgo: 1000 }, { sealed: true }] as Opts[]) {
+      const p = asking(o)
+      p.giveBack()
+      p.show('hidden')
+      p.show('visible')
+      p.online()
+      expect([p.asks.length, p.loads, p.reloads, p.told.cannot, p.nets.length, p.waits.length]).toEqual([0, [], [], 1, 0, 0])
+    }
+    // A load that is 120 s old is not soon: the loss is a first one, and the page asks.
+    expect(asking({ loadedAgo: SOON_MS }).asks.length).toBe(1)
+  })
+
+  it('with the network gone nothing is asked: when it is back the wait runs, then the page asks, and an answer loads once', async () => {
+    const p = page({ fetch: true, net: false })
+    p.lose()
+    expect([p.told.cannot, p.asks.length, counted(p), p.nets.length]).toEqual([1, 0, [], 1])
+    p.online()
+    expect([p.asks.length, counted(p)]).toEqual([0, [WAIT_MS]])
+    over(p, WAIT_MS)
+    expect(p.asks.length).toBe(1)
+    p.asks[0].answer({ status: 200 })
+    await turn()
+    expect([p.loads, p.marked.length, p.told.cannot, p.nets.length]).toEqual([[THERE], 1, 1, 0])
+
+    // A page that got no answer, and whose browser then says that the network is gone: the step asks nothing and no other
+    // is counted. It waits for the network with the one listener it has.
+    const q = asking()
+    q.asks[0].refuse()
+    await turn()
+    q.nav.onLine = false
+    over(q, STEP_MS)
+    expect([q.asks.length, counted(q), q.nets.length, q.told.cannot]).toEqual([1, [], 1, 1])
+    q.online()
+    over(q, WAIT_MS)
+    expect([q.asks.length, q.nets.length]).toEqual([2, 0])
+  })
+
+  it('a page with no fetch, and one whose address is not asked for over a network, loads as before: at once, the mark written', () => {
+    const p = page()
+    p.lose()
+    over(p, WAIT_MS)
+    expect([p.loads, p.marked.length, counted(p)]).toEqual([[THERE], 1, []])
+    const q = asking({ address: 'file:///globe/index.html?quality=low&season=winter' })
+    expect([q.asks.length, q.loads, q.marked.length, counted(q)]).toEqual([0, ['file:///globe/index.html?quality=low&season=spring'], 1, []])
+  })
+
+  it('a browser that cannot end a request it made is asked nothing: its page loads as before, so that no two requests are ever in the air', () => {
+    vi.stubGlobal('AbortController', undefined)
+    try {
+      const p = asking()
+      expect([p.asks.length, p.loads, p.marked.length, counted(p)]).toEqual([0, [THERE], 1, []])
+    } finally {
+      vi.unstubAllGlobals()
+    }
+    expect(asking().asks.length).toBe(1)
+  })
+
+  it('a fetch that throws where it is called is no answer', () => {
+    const p = asking({ broken: true })
+    expect([p.told.cannot, p.loads, p.reloads, p.memory[MEMORY], counted(p), p.nets.length]).toEqual([1, [], [], undefined, [STEP_MS], 1])
+  })
+
+  it('after an answer the load is made as before: one that cannot be made, and a mark that cannot be written, leave the words, and nothing more is asked', async () => {
+    for (const o of [{ held: true }, { full: true }] as Opts[]) {
+      const p = asking(o)
+      p.asks[0].answer({ status: 200 })
+      await turn()
+      expect([p.told.cannot, p.loads, p.reloads, counted(p), p.nets.length]).toEqual([1, [], [], [], 0])
+      p.show('hidden')
+      p.show('visible')
+      expect(p.asks.length).toBe(1)
+    }
+  })
+
+  it('a page that loses no context asks nothing, counts nothing and listens for no network', () => {
+    const p = page({ fetch: true })
+    p.show('hidden')
+    p.show('visible')
+    p.giveBack()
+    expect([p.asks.length, p.waits.length, p.nets.length]).toEqual([0, 0, 0])
+    // The request is written in one place.
+    expect(readFileSync('src/app/lost.ts', 'utf8').match(/\.fetch\(/g)?.length).toBe(1)
   })
 })
 

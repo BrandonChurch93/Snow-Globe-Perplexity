@@ -8,6 +8,9 @@
  * load is not loaded again: it keeps its still and says that the globe stopped drawing. So does a page that cannot
  * read when it last loaded itself, and one whose load cannot be made. A page whose browser is on no network stays in
  * the same way, with its words at once, and is loaded once, the wait after the browser says that the network is back.
+ * And a browser may say that it is on a network where nothing answers: right before its one load, and only there, the
+ * page asks for its own address, and makes the load when anything answers. Where nothing does it stays in the same way
+ * again and asks from time to time.
  */
 
 /** How long a page that is shown waits for its context before it is loaded again without one. A browser that gives a context back does so within a second or two. */
@@ -16,6 +19,10 @@ export const WAIT_MS = 4000
 export const SOON_MS = 120_000
 /** Where the time of that load is kept: it lives through a load, belongs to this tab alone and goes with it. */
 export const MEMORY = 'globe:loaded-after-loss'
+/** How long the request that the page makes right before its load is given to be answered. */
+export const ANSWER_MS = 4000
+/** From one such request to the next, while none is answered and the page is shown. */
+export const STEP_MS = 15_000
 
 const COMPLETION_STATUS_KHR = 0x91b1
 
@@ -33,7 +40,10 @@ export interface LossPage {
   /** What the browser says of the network. Only a plain `false` is no network: a browser that does not say is taken to be on one. */
   navigator: { readonly onLine?: unknown }
   addEventListener(type: 'online', heard: () => void, how: { once: true }): void
-  setTimeout(fn: () => void, ms: number): unknown
+  setTimeout(fn: () => void, ms: number): number
+  clearTimeout(timer: number): void
+  /** A browser that has none is asked nothing: its page loads without the request. */
+  fetch?(address: string, how: RequestInit): PromiseLike<unknown>
 }
 
 /**
@@ -78,6 +88,16 @@ export class ContextWatch {
   private settling = false
   private over = false
   private said = false
+  /** Whether the page listens for the network: one listener at a time. */
+  private listens = false
+  /** How many requests the page has made, and which of them is in the air: 0 where none is. */
+  private asked = 0
+  private air = 0
+  /** Gives up the request that is in the air: its limit is cleared and the browser is told to end it. */
+  private drop: (() => void) | null = null
+  /** Nothing answered the last request: the page asks again, step by step, while it is shown. */
+  private unanswered = false
+  private step: number | null = null
 
   /** The listeners go on the canvas before the renderer is made: they are heard first, and three's own are not heard at all. */
   constructor(
@@ -100,7 +120,7 @@ export class ContextWatch {
       this.back = true
       this.move()
     })
-    page.document.addEventListener('visibilitychange', () => this.move())
+    page.document.addEventListener('visibilitychange', () => this.seen())
   }
 
   /** What the app does at a loss. Told at once where the context went before the app was there. */
@@ -175,21 +195,128 @@ export class ContextWatch {
    */
   private again(): void {
     this.over = true
-    if (this.soon()) return this.stay()
-    if (this.page.navigator.onLine === false) {
+    const soon = this.soon()
+    if (soon || this.page.navigator.onLine === false) {
+      this.unanswered = false
+      this.rest()
       this.stay()
-      this.page.addEventListener(
-        'online',
-        () => {
-          this.over = this.waited = this.waiting = false
-          this.settling = true
-          this.turn++
-          this.move()
-        },
-        { once: true },
-      )
+      if (!soon) this.listen()
       return
     }
+    this.ask()
+  }
+
+  /**
+   * A browser may say that it is on a network where nothing answers: weak data in a tunnel, Wi-Fi with no uplink, a
+   * network that wants a sign-in first, names that are not resolved. A load made there ends on the browser's own page as
+   * it does with no network. So right before the load, and nowhere else, the page asks for its own address: one request,
+   * nothing of it kept, no redirect followed, `ANSWER_MS` to be answered. Any answer at all, whatever it says, is a
+   * network that answers, and the load is made. A browser without fetch is asked nothing, and neither is one that cannot
+   * end a request it made, nor an address that no network is asked for: such a page loads as it is.
+   */
+  private ask(): void {
+    const address = this.page.location.href
+    if (typeof this.page.fetch !== 'function' || typeof AbortController !== 'function' || !/^https?:/i.test(address)) return this.load()
+    if (this.air !== 0) return
+    const id = (this.air = ++this.asked)
+    const stop = new AbortController()
+    const limit = this.page.setTimeout(() => this.heard(id, false), ANSWER_MS)
+    this.drop = () => {
+      this.page.clearTimeout(limit)
+      stop.abort()
+    }
+    let asked: PromiseLike<unknown>
+    try {
+      asked = this.page.fetch(address, { cache: 'no-store', redirect: 'manual', credentials: 'same-origin', signal: stop.signal })
+    } catch {
+      return this.heard(id, false)
+    }
+    asked.then(
+      () => this.heard(id, true),
+      () => this.heard(id, false),
+    )
+  }
+
+  /**
+   * What the request brought: an answer, or none, which is a request that the browser refused or one that ran into its
+   * limit. Only the request that is in the air is heard. With an answer the load is made, by a tab that is shown: one
+   * that was hidden meanwhile comes this way again when it is shown. With none there is no mark and no load: the page
+   * stays as it does with the network gone, with its words, and asks again when the browser says that the network is
+   * back, when the tab is shown again, and at each step while it is shown.
+   */
+  private heard(id: number, answered: boolean): void {
+    if (this.air !== id) return
+    this.quit()
+    this.unanswered = !answered
+    if (!answered) {
+      this.stay()
+      this.listen()
+      this.beat()
+      return
+    }
+    this.rest()
+    if (this.page.document.visibilityState === 'hidden') this.over = false
+    else this.load()
+  }
+
+  /** The request that is in the air is given up, and what it brings from here on is not heard. */
+  private quit(): void {
+    this.air = 0
+    this.drop?.()
+    this.drop = null
+  }
+
+  /** One step is counted at a time, and none by a hidden tab. At its end the next is counted from there, and the page asks again. */
+  private beat(): void {
+    if (this.step !== null || this.page.document.visibilityState === 'hidden') return
+    this.step = this.page.setTimeout(() => {
+      this.step = null
+      if (!this.unanswered || this.page.document.visibilityState === 'hidden') return
+      this.beat()
+      this.again()
+    }, STEP_MS)
+  }
+
+  private rest(): void {
+    if (this.step === null) return
+    this.page.clearTimeout(this.step)
+    this.step = null
+  }
+
+  /** The tab is shown or hidden. A page that got no answer counts no step while it is hidden, and asks again when it is shown. */
+  private seen(): void {
+    if (!this.unanswered) return this.move()
+    if (this.page.document.visibilityState === 'hidden') return this.rest()
+    this.beat()
+    this.again()
+  }
+
+  /**
+   * The browser says when the network is back, to one listener, once. The page then begins as at a first loss: a step
+   * that was counted and a request that was in the air are given up, the wait is run, and at its end the page comes to
+   * its load again, and to the request before it.
+   */
+  private listen(): void {
+    if (this.listens) return
+    this.listens = true
+    this.page.addEventListener(
+      'online',
+      () => {
+        this.listens = false
+        this.unanswered = false
+        this.rest()
+        this.quit()
+        this.over = this.waited = this.waiting = false
+        this.settling = true
+        this.turn++
+        this.move()
+      },
+      { once: true },
+    )
+  }
+
+  /** The mark is written and the load is made. Whatever stands in the way of either leaves the page with its words. */
+  private load(): void {
     try {
       this.page.sessionStorage.setItem(MEMORY, String(this.now()))
       const to = new URL(this.page.location.href)

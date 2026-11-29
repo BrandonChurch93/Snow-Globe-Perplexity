@@ -27,6 +27,10 @@ import { serve } from './lib/server.mjs'
  *                         no mark of a broken picture where the still that could not be fetched was laid
  *               offline-first   a first loss with the network gone, no context given back: the words at once, no load
  *                         in 10 s; then the network given back: the page runs its wait and loads itself once
+ *               unanswered   a first loss while the browser says that it is on a network and every request is refused,
+ *                         no context given back: the page asks for its own address before its load, is given no answer
+ *                         and makes no load in 10 s, with the words; then requests let through: it loads itself once
+ *                         in 20 s
  *               loop      a loss on the address of the loop (mode=loop), which lays no first still while it draws
  *               menu      after the loss: the menu key, a click, a touch, a season mark, with the motion permission watched
  *               reduced   a loss while a shake is held, and reduced motion turned on after it
@@ -56,7 +60,7 @@ const str = (k, d) => (args[k] && args[k] !== true ? String(args[k]) : d)
 const dist = path.resolve(str('dist', rel('dist')))
 const name = str('name', 'context')
 const LOSSES = ['restore', 'none', 'second', 'shake', 'making', 'low', 'medium', 'plain']
-const MORE = ['change', 'fragment', 'offline', 'offline-first', 'loop', 'menu', 'reduced']
+const MORE = ['change', 'fragment', 'offline', 'offline-first', 'unanswered', 'loop', 'menu', 'reduced']
 const ALL = [...LOSSES, ...MORE, 'usual']
 const cases = str('cases', [...LOSSES, ...MORE].join(',')).split(',')
 const sizes = str('sizes', 'hd,phone').split(',')
@@ -111,6 +115,8 @@ const MEMORY = 'globe:loaded-after-loss'
 const NOTICE = 'The globe stopped drawing. Reload the page to try again.'
 /** How long a page that lost its context with the network gone is watched for a load: more than twice its wait. */
 const STAY_MS = 10000
+/** How long a page that got no answer is given to load itself once requests are let through: its step of 15 s, the 4 s of a request, and a second. */
+const ANSWERED_MS = 20000
 const after = (from) => cfg.seasons[(cfg.seasons.indexOf(from) + 1) % cfg.seasons.length]
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const DONE = Symbol('done')
@@ -564,8 +570,12 @@ async function run(id, size) {
   })
   // Every file of a first still that the page asks for: a still whose file cannot be had leaves the page, and is known by this.
   const asks = []
+  // Every request of the page's own address that is no load: what the page asks right before its load, to hear whether anything answers.
+  const own = []
+  const bare = (address) => address.replace(/#.*$/, '')
   page.on('request', (r) => {
     if (r.isNavigationRequest() && r.frame() === page.mainFrame()) navs.push({ ms: Date.now() - began, address: r.url().slice(server.url.length - 1) })
+    else if (bare(r.url()) === bare(page.url())) own.push(Date.now() - began)
     const still = /\/first\/([^/?]+)/.exec(r.url())
     if (still) asks.push(still[1])
   })
@@ -607,7 +617,7 @@ async function run(id, size) {
   // With every request refused the file of the still cannot be had again: this server lets the browser keep nothing
   // (cache-control: no-store). Such a case wants the words, on a page that shows nothing else: the still is asked for, and
   // an img whose file cannot be had leaves the page, where a browser would draw its own mark of a broken picture.
-  const cut = id === 'offline' || id === 'offline-first'
+  const cut = id === 'offline' || id === 'offline-first' || id === 'unanswered'
   const named = id === 'usual' ? str('quality', 'low') : id
   const quality = named === 'medium' ? 'medium' : named === 'plain' ? null : 'low'
   const address = new URL(server.url)
@@ -664,6 +674,14 @@ async function run(id, size) {
       need(says === false, `the browser says navigator.onLine is ${says}`)
       notes.push(`no mark of a load; every request was refused and the browser says navigator.onLine is ${says}`)
     }
+    if (id === 'unanswered') {
+      // A page that never loaded itself, on a network where nothing answers while the browser says that it is on one: weak
+      // data in a tunnel, Wi-Fi with no uplink, a network that wants a sign-in first.
+      await page.route('**/*', (r) => r.abort())
+      const says = await page.evaluate(() => navigator.onLine)
+      need(says === true, `the browser says navigator.onLine is ${says}`)
+      notes.push(`no mark of a load; every request was refused and the browser says navigator.onLine is ${says}`)
+    }
     const before = await shot('1-before', 'before the loss')
     const at = await read(page)
     // The season the page draws, read from its picture: the still that a loss lays is wanted of that one, whatever was asked for.
@@ -678,6 +696,7 @@ async function run(id, size) {
     if (id === 'making') need(at.made === 'making', `the seasons were ${at.made} at the loss, not in the making`)
     const from = navs.length
     const asked = asks.length
+    const owned = own.length
     const t0 = Date.now()
     if (id === 'change' || held) {
       // The press, and the loss in a frame that the page has just drawn (the first that shows the season that comes, or the
@@ -797,6 +816,44 @@ async function run(id, size) {
       need(again !== null, 'the page did not load itself when the network was back')
       if (again !== null) need(took >= WAIT_MS, `the page loaded itself ${took} ms after the network was given back, before its wait of ${WAIT_MS} ms was over`)
       notes.push(`network given back: loaded again ${again === null ? 'never' : `${took} ms later, after its wait of ${WAIT_MS} ms`}`)
+    } else if (id === 'unanswered') {
+      // The browser says that it is on a network, and nothing answers. A load now would end on a page of the browser's own.
+      // Right before its load the page asks for its own address, is given no answer and makes no load: it stays as it does
+      // with the network gone, with the words, and asks again step by step.
+      const left = await loadsAgain(from, STAY_MS)
+      const mine = own.length - owned
+      if (!need(left === null, `with every request refused the page loaded itself ${left} ms after the loss, and stands at ${page.url()}`)) {
+        await sleep(1500)
+        await shot('3-left', 'the page it left for')
+        throw DONE
+      }
+      const stays = await read(page)
+      const stands = await shot('3-stays', 'the state it stays in, nothing answers')
+      need(stays.address === at.address && stays.hash === at.hash, `the address changed from ${at.address}${at.hash} to ${stays.address}${stays.hash}`)
+      need(stays.mark === null, `a mark of a load was written though none was made: ${stays.mark}`)
+      need(stays.cannot === '1' && stays.notice === NOTICE, `with nothing answering the notice is "${stays.notice}"`)
+      need(stays.said.length === 1 && stays.said[0] === NOTICE && stays.sameStatus, `the status nodes say ${JSON.stringify(stays.said)}, and the one that was there at the loss ${stays.sameStatus ? 'says it' : 'does not, or was taken out'}`)
+      need(!stays.canvasShown, 'the canvas is shown')
+      // The page asked for its own address at the end of its wait, and at most once more, a step later: never in a row.
+      need(mine >= 1 && mine <= 2, `in ${STAY_MS / 1000} s the page asked for its own address ${mine} times, wanted once at the end of its wait and at most once more a step later`)
+      need(stays.words !== null && stays.words >= WAIT_MS - 50, `the words came ${stays.words ?? 'never'} ms after the loss by the page's clock: before the wait of ${WAIT_MS} ms and the request were over, or never`)
+      // The still as a page that is answered by nothing has it: asked for, of the season drawn, and where its file could not
+      // be had no img without a picture is in the page and no mark of the browser's stands in the corner of the frame.
+      const files = [...new Set(asks.slice(asked))]
+      need(files.length > 0 && files.every((f) => f.startsWith(`${wanted}-`)), `the still asked for after the loss is ${files.join(', ') || 'none'}, wanted one of ${wanted}`)
+      need(stays.bare.length === 0, `${stays.bare.length} img in the page with no decoded picture (${[...new Set(stays.bare)].join(', ')}): the browser draws its mark of a broken picture there`)
+      const spot = await cornerOf(stands.file, phone ? 3 : 1)
+      need(spot.corner - spot.ground <= CORNER_MOST, `a mark stands in the corner of the frame: its brightest pixel is ${spot.corner}, the ground's next to it ${spot.ground}`)
+      need(stays.calls === 0 && stays.frames === 0 && stays.copies === 0, `${stays.calls} calls reached the card, ${stays.frames} frames were called, ${stays.copies} copies of the canvas were made`)
+      const other = lines.filter((_, i) => !refused(i))
+      need(other.length === 0, `${other.length} console lines that are not the browser's own for a file it could not fetch: ${[...new Set(other)].slice(0, 4).join(' | ')}`)
+      notes.push(`nothing answers, no context given back: the page asked for its own address ${mine} time${mine === 1 ? '' : 's'} and made no load in ${STAY_MS / 1000} s, the address ${stays.address}${stays.hash} as it was, no mark of a load; the words came ${stays.words} ms after the loss by the page's clock; notice "${stays.notice}", said by ${stays.said.length} status node${stays.said.length === 1 ? '' : 's'}; the file of the still (${files.join(', ') || 'none asked for'}) ${stays.stillArrived ? 'was there' : 'could not be fetched'}; img in the page with no decoded picture: ${stays.bare.length}; the brightest pixel in the corner of the frame ${spot.corner}, of the ground next to it ${spot.ground}; ${stays.calls} calls to the card and ${stays.frames} frames of the page since the loss; ${lines.length} console lines, ${lines.length - other.length} of them the browser's own for a file that it could not fetch`)
+      // Requests are let through: at its next step the page asks again, is answered, and makes its one load.
+      await page.unroute('**/*')
+      const back = Date.now()
+      again = await loadsAgain(from, ANSWERED_MS)
+      need(again !== null, `the page did not load itself in ${ANSWERED_MS / 1000} s after requests were let through`)
+      notes.push(`requests let through: loaded again ${again === null ? 'never' : `${Date.now() - back} ms later`}, after ${own.length - owned} requests of its own address since the loss`)
     } else if (id === 'none') {
       again = await loadsAgain(from, WAIT_MS + LATE_MS + 12000)
       need(again !== null, 'with no context given back the page never loaded again')
