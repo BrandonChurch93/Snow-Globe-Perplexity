@@ -1,0 +1,88 @@
+{
+  "engineHash": "edec10f0bc22222c",
+  "seasonHashes": {
+    "winter": "5c39d16f98d3d0be",
+    "spring": "c5bc5c38fdabce09",
+    "summer": "e54346370f9c451d",
+    "fall": "762ec02dc7ee1a90"
+  },
+  "format": "hd",
+  "tier": "final",
+  "assets": "full",
+  "diagnostic": "",
+  "browser": "Google Chrome for Testing 147.0.7727.15",
+  "graphics": "software",
+  "renderer": "lavapipe",
+  "machine": "space-sandbox · 4 x Intel(R) Xeon(R) Processor @ 2.90GHz · 7957 MB",
+  "time": "2026-11-29T13:11:18.309Z",
+  "diag": "",
+  "spec": {
+    "id": "film-shake-4-landing",
+    "kind": "film",
+    "tier": "final",
+    "format": "hd",
+    "assets": "full",
+    "diag": "",
+    "frame": 2880
+  },
+  "noext": [],
+  "method": 3,
+  "seconds": 87.004,
+  "timings": {
+    "simMs": 1168.0999999642372,
+    "drawMs": 85398.10000008345,
+    "samples": 24,
+    "steps": 98
+  },
+  "measured": {
+    "sanity": {
+      "invalid": 0,
+      "pixels": 2073600,
+      "first": null
+    },
+    "inside": {
+      "inside": 5,
+      "outside": 0,
+      "total": 102000
+    }
+  },
+  "framing": null,
+  "framingFrom": "none",
+  "state": {
+    "camera": [
+      0,
+      115.675881601343,
+      613.4032354459936,
+      0,
+      67.4,
+      0,
+      16
+    ],
+    "shot": "close",
+    "season": "winter",
+    "globe": {
+      "heightMm": 0,
+      "tiltDeg": [
+        0,
+        0
+      ]
+    },
+    "change": {
+      "base": 0,
+      "miniature": 0,
+      "glass-dressing": 0,
+      "surface-dressing": 0,
+      "light": 0,
+      "veil": 0,
+      "particles": 0
+    },
+    "cover": null
+  },
+  "standIns": 0,
+  "counts": {
+    "triangles": 1490545,
+    "drawCalls": 57,
+    "particles": 102000
+  },
+  "errors": []
+}

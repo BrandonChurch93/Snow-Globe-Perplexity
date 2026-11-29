@@ -1,0 +1,88 @@
+{
+  "engineHash": "edec10f0bc22222c",
+  "seasonHashes": {
+    "winter": "5c39d16f98d3d0be",
+    "spring": "c5bc5c38fdabce09",
+    "summer": "e54346370f9c451d",
+    "fall": "762ec02dc7ee1a90"
+  },
+  "format": "hd",
+  "tier": "final",
+  "assets": "full",
+  "diagnostic": "",
+  "browser": "Google Chrome for Testing 147.0.7727.15",
+  "graphics": "software",
+  "renderer": "lavapipe",
+  "machine": "space-sandbox · 4 x Intel(R) Xeon(R) Processor @ 2.90GHz · 7957 MB",
+  "time": "2026-11-29T12:46:49.394Z",
+  "diag": "",
+  "spec": {
+    "id": "film-hook",
+    "kind": "film",
+    "tier": "final",
+    "format": "hd",
+    "assets": "full",
+    "diag": "",
+    "frame": 120
+  },
+  "noext": [],
+  "method": 3,
+  "seconds": 44.738,
+  "timings": {
+    "simMs": 176.09999990463257,
+    "drawMs": 44174.10000014305,
+    "samples": 24,
+    "steps": 98
+  },
+  "measured": {
+    "sanity": {
+      "invalid": 0,
+      "pixels": 2073600,
+      "first": null
+    },
+    "inside": {
+      "inside": 0,
+      "outside": 0,
+      "total": 102000
+    }
+  },
+  "framing": null,
+  "framingFrom": "none",
+  "state": {
+    "camera": [
+      -6.666321486391252,
+      109.4073864404794,
+      511.96148213380695,
+      0,
+      67.22107366435188,
+      0,
+      16
+    ],
+    "shot": "open",
+    "season": "winter",
+    "globe": {
+      "heightMm": 0,
+      "tiltDeg": [
+        0,
+        0
+      ]
+    },
+    "change": {
+      "base": 0,
+      "miniature": 0,
+      "glass-dressing": 0,
+      "surface-dressing": 0,
+      "light": 0,
+      "veil": 0,
+      "particles": 0
+    },
+    "cover": null
+  },
+  "standIns": 0,
+  "counts": {
+    "triangles": 1454065,
+    "drawCalls": 54,
+    "particles": 102000
+  },
+  "errors": []
+}
