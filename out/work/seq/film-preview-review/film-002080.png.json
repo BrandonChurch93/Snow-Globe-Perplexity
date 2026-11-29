@@ -1,0 +1,35 @@
+{
+  "engineHash": "edec10f0bc22222c",
+  "seasonHashes": {
+    "winter": "5c39d16f98d3d0be",
+    "spring": "c5bc5c38fdabce09",
+    "summer": "e54346370f9c451d",
+    "fall": "762ec02dc7ee1a90"
+  },
+  "format": "preview",
+  "tier": "review",
+  "assets": "full",
+  "diagnostic": "",
+  "browser": "Google Chrome for Testing 147.0.7727.15",
+  "graphics": "software",
+  "renderer": "lavapipe",
+  "machine": "space-sandbox · 4 x Intel(R) Xeon(R) Processor @ 2.90GHz · 7957 MB",
+  "time": "2026-11-29T13:11:04.471Z",
+  "diag": "",
+  "spec": {
+    "source": "film",
+    "index": 2080
+  },
+  "frameSeconds": 34.666666666666664,
+  "shot": "shake-3",
+  "season": "summer",
+  "seconds": 18.7,
+  "timings": {
+    "simMs": 111.20000010728836,
+    "drawMs": 18486.199999928474,
+    "samples": 8,
+    "steps": 48
+  },
+  "precision": "float32",
+  "errors": []
+}
