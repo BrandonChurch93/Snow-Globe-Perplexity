@@ -2685,6 +2685,41 @@ describe('the keys of the opening (decision 330)', () => {
             oldStand(s)
           }, SLOW)
 
+          // Ruling 1, the search. The line of a lock that could not be taken away is said from a catch: where the lock
+          // stays and that line cannot be said either, the refusal of the run is the one that ends it.
+          it('a lock that cannot be taken away and its line that cannot be said take the place of no refusal: the run ends as it would have', () => {
+            const s = standIn()
+            const lock = lockOf(s)
+            const marker = path.join(s.dir, G.MARKER_NAME)
+            fs.writeFileSync(marker, 'not a marker')
+            const real = fs.rmSync
+            const tried: string[] = []
+            let thrown: unknown = null
+            const spy = vi.spyOn(fs, 'rmSync').mockImplementation((p, o) => {
+              if (p === lock) throw Object.assign(new Error(`EACCES: permission denied, unlink '${lock}'`), { code: 'EACCES', syscall: 'unlink', path: lock })
+              real(p, o)
+            })
+            try {
+              G.finalMix({
+                ...s,
+                say: (l) => {
+                  tried.push(l)
+                  throw new Error('this line could not be said')
+                },
+              })
+            } catch (e) {
+              thrown = e
+            } finally {
+              spy.mockRestore()
+            }
+            // The refusal the run had: a marker that cannot be read. Not the line that could not be said.
+            expect(thrown).toBeInstanceOf(F.Refusal)
+            expect((thrown as Error).message).toContain(`its marker ${at(marker)} cannot be read, so this run mixed nothing`)
+            expect(tried).toEqual([`the lock ${at(lock)} could not be taken away (EACCES): it is left on disk. Take that file away by hand`])
+            expect(fs.readdirSync(s.dir).sort()).toEqual([...Object.keys(OLD), G.LOCK_NAME, G.MARKER_NAME].sort())
+            oldStand(s)
+          }, SLOW)
+
           // Ruling 2. The reviewer's case: the start of a process that still runs here, written with a zero in front.
           it('a start with a zero in front is not a start this tool writes: the lock of a run that still runs is held and not taken over', () => {
             const here = os.hostname()
