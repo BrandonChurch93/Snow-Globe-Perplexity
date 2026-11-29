@@ -84,8 +84,21 @@ export function identityDiff(test, now) {
   return out
 }
 export const BUILD_CHANGED = "the build changed since the test: run step 1's test again, give Brandon its report, stop"
-/** The refusal of a render whose build is not the one the test passed on. */
-export const buildChanged = (diff) => `${BUILD_CHANGED}. What changed: ${diff.join('; ')}`
+/**
+ * Order 410, point 2 e: the first words of that refusal name what changed. Where the opening pack alone is another
+ * one than the test passed on, the build is the same, and the sentence does not say that it changed.
+ */
+export const PACK_CHANGED = BUILD_CHANGED.replace(/^the build/, IDENTITY.pack)
+export const BOTH_CHANGED = BUILD_CHANGED.replace(/^the build/, `the build and ${IDENTITY.pack}`)
+const OF_THE_PACK = `${IDENTITY.pack} is now `
+/** The first words for a list of what differs, as `identityDiff` gives it: the build, the opening pack, or both. */
+export function changedHead(diff) {
+  const pack = diff.some((d) => String(d).startsWith(OF_THE_PACK))
+  const build = diff.some((d) => !String(d).startsWith(OF_THE_PACK))
+  return pack && build ? BOTH_CHANGED : pack ? PACK_CHANGED : BUILD_CHANGED
+}
+/** The refusal of a render whose build or opening pack is not the one the test passed on. */
+export const buildChanged = (diff) => `${changedHead(diff)}. What changed: ${diff.join('; ')}`
 export const NO_IDENTITY = `${BUILD_CHANGED}. The record of the short test on this machine does not say which build it passed on`
 
 // ---------------------------------------------------------------------------------------------------------------------

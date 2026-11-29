@@ -3895,7 +3895,8 @@ describe('order 373: what is joined into a film is what passed, and every record
     }
   })
 
-  it('b, the short test, the yes and the check: the mark of the test names the pack, a render after a change of pack is refused as a changed build, and a film of another pack does not pass the check', () => {
+  // (order 410, point 2 e: the first words of that refusal name what changed, and here it is the opening pack alone)
+  it('b, the short test, the yes and the check: the mark of the test names the pack, a render after a change of pack is refused as a changed opening pack, and a film of another pack does not pass the check', () => {
     const stampOf = (files: Record<string, string>) => ({ references: [{ what: 'film-b', frame: 120, sha256: SHA('1') }], floors: { psnrWhole: 30 }, opening: { files } })
     const of = (files: Record<string, string>) => A.identityOf({ engineHash: E, stamp: stampOf(files), calibration: SHA('c'), renderer: 'ANGLE (NVIDIA, NVIDIA GeForce RTX 5080 Direct3D11)', driver: '32.0.15.6094', chrome: '147.0.7727.15' })
     const tested = of(OTHER)
@@ -3906,7 +3907,7 @@ describe('order 373: what is joined into a film is what passed, and every record
     // the engine, the references and the floors are the same, and the pack alone is another one
     expect(tested.stamp).toBe(now.stamp)
     expect(A.identityDiff(tested, now)).toEqual([`the opening pack is now ${Pack.packShort(HERE)}, and the test passed on ${Pack.packShort(OTHER)}`])
-    expect(A.buildChanged(A.identityDiff(tested, now))).toBe(`the build changed since the test: run step 1's test again, give Brandon its report, stop. What changed: the opening pack is now ${Pack.packShort(HERE)}, and the test passed on ${Pack.packShort(OTHER)}`)
+    expect(A.buildChanged(A.identityDiff(tested, now))).toBe(`the opening pack changed since the test: run step 1's test again, give Brandon its report, stop. What changed: the opening pack is now ${Pack.packShort(HERE)}, and the test passed on ${Pack.packShort(OTHER)}`)
     // a yes given on the test of the earlier pack does not start a render of this one
     const longRun: { kind: string; text: string }[] = []
     const o = { words: 'yes the full render may start', time: '2026-11-29T04:00:00.000Z', machine: 'm1', identity: tested, test: { time: '2026-11-29T03:00:00.000Z', report: { path: 'r', sha256: SHA('r') }, film: { path: 'f', sha256: SHA('f') }, sheet: { path: 's', sha256: SHA('s') } }, disk: { needBytes: 1, freeBytes: 2 }, longRun }
@@ -5771,5 +5772,68 @@ describe('order 410, SHOULD 3: the approve line asks the guard of the render bef
     const guard = work.slice(work.indexOf('export async function renderGuard('), work.indexOf('export async function renderWouldRefuse('))
     expect(guard).toContain('const heldPack = await P.openHeld(PACK_DIR, { named: stamp.opening?.files, where: short(PACK_DIR) })')
     expect(guard).toContain("`${heldPack.why}. ${L.PACK_STOP}`")
+  })
+})
+
+describe('order 410, point 2 e: the first words of the refusal name what changed since the test: the build, the opening pack, or both', () => {
+  const ACT = "changed since the test: run step 1's test again, give Brandon its report, stop"
+  const TABLE = 'Do the one thing the table of 2.2 names for that sentence. If it names none, stop and give Brandon the report'
+  const OTHER = { ...HERE410, 'manifest.json': SHA('e') }
+
+  it('2 e, command line: a short test that passed with another opening pack, and the render next: the status says that the opening pack changed and not the build; with another driver too it names both; with the driver alone it names the build', async () => {
+    const { root, H } = scratch410({ ended: { setup: at410('PASS', 1), doctor: at410('PASS', 2), test: at410('PASS', 3, { pack: HERE410 }) } })
+    try {
+      write410(path.join(H, 'render-state.json'), JSON.stringify({ sessions: [{ started: 'once' }] }))
+      const { identity } = await passedTest410(root, H)
+      const test = readJson(path.join(H, 'test.json'))
+      const pack = `the opening pack is now ${Pack.packShort(HERE410)}, and the test passed on ${Pack.packShort(OTHER)}`
+      const driver = `the card's driver is now ${identity.driver}, and the test passed on another driver`
+      const cases: [Record<string, string>, string][] = [
+        [{ pack: Pack.packMark(OTHER) }, `the opening pack ${ACT}. What changed: ${pack}`],
+        [{ pack: Pack.packMark(OTHER), driver: 'another driver' }, `the build and the opening pack ${ACT}. What changed: ${driver}; ${pack}`],
+        [{ driver: 'another driver' }, `the build ${ACT}. What changed: ${driver}`],
+      ]
+      for (const [other, why] of cases) {
+        fs.writeFileSync(path.join(H, 'test.json'), JSON.stringify({ ...test, identity: { ...identity, ...other } }))
+        const said = line410(root, 'status', [], SMALL410)
+        expect(said.code, why).toBe(0)
+        expect(said.out, why).toContain(`WHERE THE WORK STANDS: render. the render line would be refused now and would draw nothing: ${why}. ${TABLE}\n`)
+        expect(said.out, why).toContain('NEXT LINE: none')
+      }
+    } finally {
+      sweep410(root)
+    }
+  }, 240000)
+
+  it('2 e, the words: one list of what differs gives one beginning, and a list with no pack in it says the build as before', () => {
+    const stampOf = (files: Record<string, string>) => ({ references: [{ what: 'film-b', frame: 120, sha256: SHA('1') }], floors: { psnrWhole: 38 }, opening: { files } })
+    const of = (files: Record<string, string>, more = {}) => A.identityOf({ engineHash: E410, stamp: stampOf(files), calibration: SHA('c'), renderer: 'a card', driver: '1', chrome: '2', ...more })
+    const pack = `the opening pack is now ${Pack.packShort(HERE410)}, and the test passed on ${Pack.packShort(OTHER)}`
+    expect(A.BUILD_CHANGED).toBe(`the build ${ACT}`)
+    expect(A.PACK_CHANGED).toBe(`the opening pack ${ACT}`)
+    expect(A.BOTH_CHANGED).toBe(`the build and the opening pack ${ACT}`)
+    expect(A.buildChanged(A.identityDiff(of(OTHER), of(HERE410)))).toBe(`${A.PACK_CHANGED}. What changed: ${pack}`)
+    expect(A.buildChanged(A.identityDiff(of(OTHER), of(HERE410, { chrome: '3' })))).toBe(`${A.BOTH_CHANGED}. What changed: Chrome is now 3, and the test passed on 2; ${pack}`)
+    expect(A.buildChanged(A.identityDiff(of(HERE410), of(HERE410, { chrome: '3' })))).toBe(`${A.BUILD_CHANGED}. What changed: Chrome is now 3, and the test passed on 2`)
+    // every key of the mark but the pack is the build
+    for (const [key, value] of Object.entries({ engineHash: 'f'.repeat(16), stamp: '0'.repeat(16), calibration: SHA('d'), renderer: 'another card', driver: '9', chrome: '9' })) {
+      expect(A.changedHead(A.identityDiff(of(HERE410), { ...of(HERE410), [key]: value })), key).toBe(A.BUILD_CHANGED)
+    }
+    // the lists that are made by hand in the tool name no pack: a mix, a calibration picture, a driver
+    expect(A.changedHead(['a final mix that the test found is not that mix now (x)'])).toBe(A.BUILD_CHANGED)
+    // a test whose record names no build at all keeps the older words
+    expect(A.NO_IDENTITY.startsWith(`${A.BUILD_CHANGED}. `)).toBe(true)
+  })
+
+  it('2 e, the file: each table that names the sentence of the build names the two other beginnings in a row of its own, with the same act, and no command is added', () => {
+    const guide = fs.readFileSync(rel('RENDER-ON-YOUR-PC.md'), 'utf8')
+    const rows = guide.split('\n').filter((l) => l.startsWith('| `the opening pack changed since the test: run step 1\'s test again, give Brandon its report, stop`, or the same sentence with the first words `the build and the opening pack changed since the test`'))
+    expect(rows).toHaveLength(2)
+    for (const r of rows) expect(r).toContain('| the same: run `node tools/handoff.mjs test` once, give Brandon its report as in 1.6, and stop')
+    const lines = guide.split('\n')
+    const builds = lines.map((l, n) => (l.startsWith("| `the build changed since the test: run step 1's test again, give Brandon its report, stop`") ? n : -1)).filter((n) => n >= 0)
+    expect(builds).toHaveLength(2)
+    for (const n of builds) expect(lines[n + 1]).toBe(rows[builds.indexOf(n)])
+    expect(guideCommands(guide).size).toBe(27)
   })
 })
