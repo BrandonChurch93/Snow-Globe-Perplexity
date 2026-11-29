@@ -1631,6 +1631,93 @@ describe('render processes side by side, with a stand-in for the renderer', () =
     expect(third.lines.some((l) => /^3 chunks are finished, 0 to do/.test(l))).toBe(true)
   }, 180000)
 
+  // Order 386, part 3 (open item 308). The closes of a render, with a stand-in whose count or closes fail for a test
+  // (--stand-in-broken counts,run,session). With that flag the stand-in says each close that is tried.
+  const RUN_OPEN = 'the pages of this render did not close: the run would not close (a stand-in said so, for a test)'
+  const SESSION_OPEN = 'the session of this render (its browser, its server and the render lock) did not close: the session would not close (a stand-in said so, for a test)'
+  const NOT_THE_STOP = '. That is not what stopped this run: its error follows.'
+  const TRIED = ['stand-in: the close of the run was tried', 'stand-in: the close of the session was tried']
+  const tried = (lines: string[]) => lines.filter((l) => l.startsWith('stand-in: the close of'))
+  const typedAs = (d: string, typed: string[]) => `To go on from there: npm run master -- --what film-b --chunk 2 --format preview --samples 1 --stand-in ${d} ${typed.join(' ')}`
+
+  // a. tools/master.mjs, render(): the first error stands whatever a close does after it.
+  it.runIf(haveFfmpeg)("a close that fails after a render's first error: the run still ends with that error, its stopped frame and the line for carrying on, and after good chunks a close that fails is the error of the run", () => {
+    const d = path.join(dir, 'close-a')
+    const typed = ['--first', '0', '--last', '3', '--stand-in-fail', '2', '--stand-in-broken', 'run,session']
+    const r = run(d, ...typed)
+    expect(r.lines.at(-1)).toBe(typedAs(d, typed))
+    expect(r.lines.at(-2)).toMatch(/^Nothing drawn is lost: every finished frame is a PNG under .* and neither is drawn again\. A lost context /)
+    expect(r.lines.at(-3)).toMatch(/^master: stopped at chunk 000002-000003, frame 2: the WebGL context was lost before the picture was read back.*0 of this chunk's 2 frames are PNGs in .*frames-000002-000003 and stay there\.$/)
+    expect(r.code).toBe(1)
+    expect(r.lines.filter((l) => l.startsWith('master: ')).length).toBe(1)
+    // Both closes were tried after that error, both failed, and each is said in a line of its own before the error.
+    expect(tried(r.lines)).toEqual(TRIED)
+    expect(r.lines.slice(-5, -3)).toEqual([`${RUN_OPEN}${NOT_THE_STOP}`, `${SESSION_OPEN}${NOT_THE_STOP}`])
+    // What was drawn before the stop is finished and stays.
+    expect(chunks(d)).toEqual(['film-b-000000-000001.mp4'])
+    // Good chunks and then a close that fails: the frames are drawn, and the run is still a failure that says which
+    // close failed, why, and the line for carrying on.
+    const g = path.join(dir, 'close-a-good')
+    const after = ['--first', '0', '--last', '3', '--stand-in-broken', 'session']
+    const good = run(g, ...after)
+    expect(good.code).toBe(1)
+    expect(chunks(g)).toEqual(['film-b-000000-000001.mp4', 'film-b-000002-000003.mp4'])
+    expect(good.lines.slice(-3)).toEqual([`master: ${SESSION_OPEN}`, expect.stringMatching(/^Nothing drawn is lost: every finished frame is a PNG under .* and neither is drawn again\.$/), typedAs(g, after)])
+    // The same range again, with nothing broken: both chunks are finished, nothing is drawn, and the run ends well.
+    const on = run(g, '--first', '0', '--last', '3')
+    expect(on.lines.some((l) => /^2 chunks are finished, 0 to do, 0 frames to render/.test(l))).toBe(true)
+    expect(on.code).toBe(0)
+  }, 180000)
+
+  // b. tools/master.mjs, closeSource(): what the real source and the stand-in both close through.
+  it.runIf(haveFfmpeg)("the close of the run fails: the close of the session is tried all the same, and where both fail both are said, the run's first", () => {
+    const d = path.join(dir, 'close-b')
+    const r = run(d, '--first', '0', '--last', '1', '--stand-in-broken', 'run')
+    expect(tried(r.lines)).toEqual(TRIED)
+    expect(r.code).toBe(1)
+    expect(r.lines.filter((l) => / did not close: /.test(l))).toEqual([`master: ${RUN_OPEN}`])
+    const both = path.join(dir, 'close-b-both')
+    const typed = ['--first', '0', '--last', '1', '--stand-in-broken', 'run,session']
+    const b = run(both, ...typed)
+    expect(tried(b.lines)).toEqual(TRIED)
+    expect(b.code).toBe(1)
+    expect(b.lines.slice(-4)).toEqual([`master: ${RUN_OPEN}`, SESSION_OPEN, expect.stringMatching(/^Nothing drawn is lost: /), typedAs(both, typed)])
+    // In a render process of several, the same: each process tries both closes of its own, and the run fails.
+    const w = run(path.join(dir, 'close-b-worker'), '--first', '0', '--last', '3', '--procs', '2', '--worker', '1', '--stand-in-broken', 'run')
+    expect(tried(w.lines)).toEqual(TRIED)
+    expect(w.code).toBe(1)
+    expect(w.lines.at(-1)).toBe(`master: ${RUN_OPEN}`)
+    // With the flag and nothing broken, both closes are tried, nothing is said of them, and the run ends well.
+    const none = run(path.join(dir, 'close-b-none'), '--first', '0', '--last', '1', '--stand-in-broken', 'nothing')
+    expect(tried(none.lines)).toEqual(TRIED)
+    expect(none.lines.filter((l) => / did not close: /.test(l))).toEqual([])
+    expect(none.code).toBe(0)
+  }, 180000)
+
+  // c. tools/master.mjs, withWorkers(): the count that is made before the render processes are started.
+  it.runIf(haveFfmpeg)('the count before the render processes: its error is what the run ends with whatever the close does after it, and a close that fails after a good count stops the run before a process is started', () => {
+    const d = path.join(dir, 'close-c')
+    const r = run(d, '--first', '0', '--last', '7', '--procs', '2', '--stand-in-broken', 'counts,run,session')
+    expect(r.lines.at(-1)).toBe('master: the counts of samples could not be read (a stand-in said so, for a test)')
+    expect(r.code).toBe(1)
+    expect(r.lines.slice(-5, -1)).toEqual([...TRIED, `${RUN_OPEN}${NOT_THE_STOP}`, `${SESSION_OPEN}${NOT_THE_STOP}`])
+    expect(r.lines.filter((l) => l.startsWith('['))).toEqual([])
+    expect(chunks(d)).toEqual([])
+    // A good count, and the close after it fails: said, a failure of the run, and no render process is started.
+    const g = path.join(dir, 'close-c-good')
+    const typed = ['--first', '0', '--last', '7', '--procs', '2', '--stand-in-broken', 'session']
+    const good = run(g, ...typed)
+    expect(good.code).toBe(1)
+    expect(tried(good.lines)).toEqual(TRIED)
+    expect(good.lines.filter((l) => l.startsWith('['))).toEqual([])
+    expect(chunks(g)).toEqual([])
+    expect(good.lines.slice(-4)).toEqual([`master: ${SESSION_OPEN}`, 'No render process was started.', expect.stringMatching(/^Nothing drawn is lost: /), typedAs(g, typed)])
+    // The same range with nothing broken: two processes draw the four chunks.
+    const on = run(g, '--first', '0', '--last', '7', '--procs', '2')
+    expect(on.code).toBe(0)
+    expect(chunks(g).length).toBe(4)
+  }, 180000)
+
   it('refuses --local on a machine without a display before anything is started', () => {
     const r = spawnSync(process.execPath, [tool, '--what', 'film-b', '--first', '0', '--last', '29', '--local'], { encoding: 'utf8', env: { ...process.env, DISPLAY: '', WAYLAND_DISPLAY: '' } })
     const lines = (r.stdout + r.stderr).split('\n').filter(Boolean)
