@@ -84,6 +84,8 @@ export interface Dev {
   testShakeState(frameIndex: number): FilmState
   loopState(frameIndex: number): FilmState
   loopPlan(): { season: string; frameCount: number; shake: { first: number; liftEnd: number; strokesEnd: number; landing: number } }
+  /** The season the loop's particle paths at hand were made for, as the paths say it; null before a loop frame is drawn. */
+  loopPaths(): { season: string | null }
   openingPlan(): { frameCount: number; typing: { first: number; last: number }; reasoning: { first: number; open: number; choose: number; last: number }; send: number; build: { first: number; last: number }; steps: number[]; keyTaps: number[] }
   sanity(): Sanity
   watchSamples(on: boolean, at?: { x: number; y: number }): void
@@ -494,6 +496,7 @@ export function createShowcase(deps: Deps, ready: Promise<void>): Showcase {
         return { camera: cameraNumbers(loopPose(t)), shot: 'loop', season: cardSeason(), globe: { heightMm: g.y, tiltDeg: [g.tiltX * DEG, g.tiltZ * DEG] }, change, cover: null }
       },
       loopPlan: () => loopPlan(),
+      loopPaths: () => ({ season: loop.madeFor ?? null }),
       openingPlan: () => openingPlan(),
       sanity: () => acc.invalid(),
       watchSamples: (on, at) => {

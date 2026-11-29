@@ -10,6 +10,8 @@ export interface LoopParticles {
   setTime(seconds: number): void
   /** Paths that can be made for another season are told the season the loop plays. The capture page's are the card's and take no season. */
   setSeason?(season: string): void
+  /** The season the paths at hand were made for, read from the paths themselves; null while none are made. A check holds it against the season the loop draws. */
+  readonly madeFor?: string | null
 }
 
 /**

@@ -619,6 +619,11 @@ export function lazyLoop(make: (season: string) => LoopPaths, options: LazyLoopO
     get source() {
       return view ?? get()
     },
+    // What the paths at hand say of themselves (`LoopPaths.season`, the season of the engine they were made from), not the
+    // season they were asked for: a maker that hands back another season's paths is named by it.
+    get madeFor(): string | null {
+      return made ? made.paths.season : null
+    },
     setTime(seconds: number): void {
       get().setTime(seconds)
       view?.touch()

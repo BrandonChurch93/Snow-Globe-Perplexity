@@ -537,6 +537,7 @@ export function addChecks(checks, { cfg, phase, args, dir, run, tail, probe, gri
       const step = cfg.film.fps / cfg.deliver.cardLoop.fps
       let n
       let season
+      let made
       const file = (i) => path.join(dir, `g14-loop-${i}.png`)
       try {
         const page = await session.page({ format })
@@ -552,6 +553,10 @@ export function addChecks(checks, { cfg, phase, args, dir, run, tail, probe, gri
           )
           lib.writeWithRecord(file(i), await session.grab(page), session.record(info, { call: 'renderLoopFrame', index: i }))
         }
+        // The season the loop's particle paths were made for, as the paths at hand say it once the loop is drawn. It is
+        // not the config's word and not cardSeason()'s: paths made for another season are named here. A page that cannot
+        // say it says nothing, and the line fails.
+        made = await page.evaluate(() => window.showcase.dev.loopPaths?.().season ?? null)
       } finally {
         await session.close()
       }
@@ -564,7 +569,10 @@ export function addChecks(checks, { cfg, phase, args, dir, run, tail, probe, gri
       // held against the steps beside it, sees that (tools/lib/seam.mjs).
       const seam = seamStep([await pixels(file(n - 2 * step)), await pixels(file(n - step)), await pixels(file(0)), await pixels(file(step))])
       const two = `between the card's frames ${(n - 2 * step) / step}, ${(n - step) / step}, 0 and 1 ${seam.line}`
-      return { pass: d.identical && seam.pass, detail: `${one}; ${two} (${what})` }
+      // Line three. The paths the loop plays were made for the season the loop draws.
+      const wrong = made === season ? null : made ? `the loop draws ${season} but its particle paths were made for ${made}` : `the loop draws ${season} but the page does not say which season its particle paths were made for`
+      const lines = wrong ? [wrong, one, two] : [one, two, `its particle paths were made for ${made}, the season the loop draws`]
+      return { pass: d.identical && seam.pass && made === season, detail: `${lines.join('; ')} (${what})` }
     },
   }
 
