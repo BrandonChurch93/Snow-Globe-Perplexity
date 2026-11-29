@@ -13,6 +13,8 @@ import { Run, argFrame, argText, pngOk, short } from './lib/frames.mjs'
 import { decodedHashes, encodeFinal, encodeMasterChunk, finalVideoArgs, frameLevels, framePsnr, haveFfmpeg, headerRefFrames, keyFrames, masterVideoArgs, probe, probeLine, probeStreams, scaleEvery, soundSeconds, startsFast, stillJpeg, toolVersions, videoSettings } from './lib/encode.mjs'
 import { COLOUR_TAGS, FPS, JOINS, LOOK_WIDTH, M, SOUND, STILL_MAX_MB, WHATS, bestRun, bigSha, chunkDir, chunkStem, coverReport, dB, encodeProofRows, finalKbps, framesOf, heartbeat, firstPlace, heldLine, heldRanges, hours, intermediateVideo, joinPlan, markedHolder, notNumberFrames, levelProblems, masterConfigProblems, openingPack, pad6, pictureLevels, procsProblem, NOT_A_NUMBER, notNumberLine, notNumberLoud, notNumberOf, notNumberRecord, notNumberUnknown, parseTake, procsGainLine, SHORT_FLAG, memoryAvailable, memoryStart, watchFrame, limitsLine, limitsRecord, localProblem, machineLimits, sameCommand, standInPicture, stoppedAt, stoppedLine, writeJsonAtomic, sampleRule, pieceCounts, countFacts, countsLine, psnrFacts, rangeChunks, readChunks, recordMatchesRun, crfLadder, crfOf, resultName, sendGroups, shipTitle, shippedLine, split, splitFile, stillName, stillToDo, table, takeFiles, tierOf, totalsFromCut, unsplitFile, hashFolder, chunkName } from './lib/master.mjs'
 import { Shipper, identityProblem, mainAuthor, collectBranches, repoFacts } from './lib/mastergit.mjs'
+import { holdSavedCut } from './lib/cutcheck.mjs'
+import { holdPackTiming } from './lib/packcheck.mjs'
 
 const args = parseArgs(process.argv.slice(2))
 const say = console.log
@@ -218,10 +220,14 @@ async function source(ctx, lock) {
     }
   }
   if (!ctx.engine) {
-    const pack = await openingPack(args.pack && args.pack !== true ? path.resolve(String(args.pack)) : undefined)
+    const packDir = args.pack && args.pack !== true ? path.resolve(String(args.pack)) : rel('out', 'work', 'opening', 'master')
+    const pack = await openingPack(packDir)
     if (pack.fps !== FPS) throw new Error(`the opening pack is at ${pack.fps} frames a second, the master is at ${FPS}`)
     if (pack.width !== ctx.format.width || pack.height !== ctx.format.height) throw new Error(`the opening pack is ${pack.width} x ${pack.height}, the master is ${ctx.format.width} x ${ctx.format.height}`)
     if (pack.frameCount !== ctx.total) throw new Error(`the opening pack holds ${pack.frameCount} frames, cut/CUTLIST.json holds ${ctx.total} for the opening`)
+    // Order 352, M2 a: the pack's timing is held against the plan by the page's own reader (tools/lib/packcheck.mjs)
+    // before a frame of it is taken. A pack of this count and rate drawn for another timing stops the run here.
+    await holdPackTiming(packDir)
     return {
       graphics: 'none, the pictures come from the opening pack',
       browser: 'none',
@@ -581,6 +587,14 @@ async function withWorkers(ctx, shipper, count) {
 function goOn(ctx, stops) {
   const lost = stops.some((s) => /context was lost|flat value/.test(s.why))
   return `Nothing drawn is lost: every finished frame is a PNG under ${short(ctx.work)}, every finished chunk is in ${short(ctx.out)}, and neither is drawn again.${lost ? goOnHint(ctx.procs > 1 ? ` than ${ctx.procs}` : '') : ''}\nTo go on from there: ${COMMAND}`
+}
+
+// Order 352, M2 b: a run that draws frames of a master or lays the film's sound under them first holds the saved cut
+// against the cut the config gives now (tools/lib/cutcheck.mjs), before it reads, draws or writes anything. A stand-in
+// of the tool's own tests draws no film, and a worker was started by a run that has held it: neither holds it again.
+async function held(run) {
+  if (args['stand-in'] === undefined && args.worker === undefined) await holdSavedCut()
+  return run()
 }
 
 async function render() {
@@ -1046,13 +1060,13 @@ try {
   const wrong = masterConfigProblems()
   if (wrong.length) throw new Error(`config/showcase.json: ${wrong.join('; ')}`)
   if (args.calibrate !== undefined) await calibrate()
-  else if (args.hd !== undefined) await hdFromMaster()
+  else if (args.hd !== undefined) await held(hdFromMaster)
   else if (args.collect !== undefined) collect()
-  else if (args.encode !== undefined) await encodeMaster()
+  else if (args.encode !== undefined) await held(encodeMaster)
   else if (args.split !== undefined) splitCommand()
   else if (args.unsplit !== undefined) unsplitCommand()
   else if (args.join !== undefined) throw new Error('--join is gone: a master is one encode of the whole film from its chunks. Use --encode film-b|film-a|loop --from DIR')
-  else if (args.what !== undefined) await render()
+  else if (args.what !== undefined) await held(render)
   else say(USAGE)
 } catch (e) {
   say(`master: ${e.message}`)

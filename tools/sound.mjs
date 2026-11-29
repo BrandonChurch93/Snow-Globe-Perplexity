@@ -7,6 +7,7 @@ import { freeDiskGb } from './lib/browser.mjs'
 import { limits } from './lib/compose.mjs'
 import { addLook } from './lib/looks.mjs'
 import { cfg, RATE, MEASURES, KEPT, TAKES, PUBLIC_AUDIO, classOf, seasonOf, chainOf, cueSeconds, isLoop, decodeFile, encodeWav, ffmpeg, ffmpegLoudness, keepChain, layTogether, measure, peak, readKept, readLedger, writeLedger, currentRound, writePack, round, seconds, LAID, LAID_STATE, TYPING, buildLaid, setNames, readLaid } from './lib/audio.mjs'
+import { outsideTypingSet, typingEntry } from './lib/typingrecord.mjs'
 
 const args = parseArgs(process.argv.slice(2))
 const text = (k) => (args[k] !== undefined && args[k] !== true ? String(args[k]) : null)
@@ -369,18 +370,12 @@ function typingSet() {
   }
   if (wrong.length) fail(`not the bytes ${show(file)} names: ${wrong.join(', ')}`)
   if (set.credits?.spentInThisProject !== 0) fail(`${show(file)} has to say credits.spentInThisProject: 0, since no call was made for these files here`)
+  // Order 352, M4: the record holds the fields of its one list (tools/lib/typingrecord.mjs) and no other, and the
+  // ledger's entry is written from that list.
+  const beyond = outsideTypingSet(set)
+  if (beyond.length) fail(`${show(file)} holds ${beyond.length === 1 ? 'a field' : `${beyond.length} fields`} outside the list of its record (TYPING_RECORD in tools/lib/typingrecord.mjs): ${beyond.join(', ')}`)
   const ledger = readLedger()
-  ledger.typing = {
-    state: set.state,
-    decision: set.decision,
-    record: show(file),
-    files: set.files.length,
-    laid: laidNames.length,
-    carried: set.files.length - laidNames.length,
-    bytes: set.files.reduce((n, f) => n + f.bytes, 0),
-    creditsSpentInThisProject: 0,
-    source: { repo: set.source.repo, commit: set.source.commit, folder: set.source.folder },
-  }
+  ledger.typing = typingEntry(set, show(file))
   writeLedger(ledger)
   console.log(`${show(file)} · ${set.files.length} files, ${laidNames.length} laid in the opening and ${set.files.length - laidNames.length} carried · ${set.files.length - absent.length} in this workspace, each the bytes its record names${absent.length ? ` (not here: ${absent.join(', ')})` : ''} · no call, no credit of this project, not takes`)
 }

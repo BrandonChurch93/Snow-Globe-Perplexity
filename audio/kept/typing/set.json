@@ -11,12 +11,11 @@
     "folder": "assets-src/sound/film",
     "record": "its ASSETS.md, lines 89 to 100, one line a file; sourceLine below names the line",
     "tool": "ElevenLabs text to sound effects",
-    "made": "2026-11-24, for that film",
-    "copy": "the files came in a copy of that commit (its HEAD.txt reads 1dfa9d884affc2867fd9efee3d67b88a8a8fd836 2026-11-27T10:04:49Z)"
+    "made": "2026-11-24, for that film"
   },
   "credits": {
     "spentInThisProject": 0,
-    "note": "No call to ElevenLabs or to any other paid service was made for these files in this project. The 6 credits a file are counted in the other film's ledger, as its table states, and are not in the takes of audio/RECORDS.json."
+    "note": "No call to ElevenLabs or to any other paid service was made for these files in this project."
   },
   "files": [
     {
@@ -32,12 +31,8 @@
       "samples": 5311,
       "seconds": 0.11065,
       "sourceLine": 89,
-      "rawTake": "assets-src/sound/raw/filmKey-0.pcm",
       "sound": "a key of the prompt screen",
-      "prompt": "A single key pressed once on a mechanical keyboard: one crisp plastic click with a soft bottom-out, very short, dry, close, no room, one key only",
-      "model": "eleven_text_to_sound_v2, 0.5 s",
-      "made": "2026-11-24 21:57:15 UTC",
-      "creditsInTheOtherFilm": 6
+      "prompt": "A single key pressed once on a mechanical keyboard: one crisp plastic click with a soft bottom-out, very short, dry, close, no room, one key only"
     },
     {
       "name": "key-1.wav",
@@ -52,12 +47,8 @@
       "samples": 6720,
       "seconds": 0.14,
       "sourceLine": 90,
-      "rawTake": "assets-src/sound/raw/filmKey-2.pcm",
       "sound": "a key of the prompt screen",
-      "prompt": "A single key pressed once on a mechanical keyboard: one crisp plastic click with a soft bottom-out, very short, dry, close, no room, one key only",
-      "model": "eleven_text_to_sound_v2, 0.5 s",
-      "made": "2026-11-24 21:57:18 UTC",
-      "creditsInTheOtherFilm": 6
+      "prompt": "A single key pressed once on a mechanical keyboard: one crisp plastic click with a soft bottom-out, very short, dry, close, no room, one key only"
     },
     {
       "name": "key-2.wav",
@@ -72,12 +63,8 @@
       "samples": 6720,
       "seconds": 0.14,
       "sourceLine": 91,
-      "rawTake": "assets-src/sound/raw/filmKey-3.pcm",
       "sound": "a key of the prompt screen",
-      "prompt": "A single key pressed once on a mechanical keyboard: one crisp plastic click with a soft bottom-out, very short, dry, close, no room, one key only",
-      "model": "eleven_text_to_sound_v2, 0.5 s",
-      "made": "2026-11-24 21:57:19 UTC",
-      "creditsInTheOtherFilm": 6
+      "prompt": "A single key pressed once on a mechanical keyboard: one crisp plastic click with a soft bottom-out, very short, dry, close, no room, one key only"
     },
     {
       "name": "key-3.wav",
@@ -92,12 +79,8 @@
       "samples": 6720,
       "seconds": 0.14,
       "sourceLine": 92,
-      "rawTake": "assets-src/sound/raw/filmKey-6.pcm",
       "sound": "a key of the prompt screen",
-      "prompt": "A single key pressed once on a mechanical keyboard: one crisp plastic click with a soft bottom-out, very short, dry, close, no room, one key only",
-      "model": "eleven_text_to_sound_v2, 0.5 s",
-      "made": "2026-11-24 21:57:23 UTC",
-      "creditsInTheOtherFilm": 6
+      "prompt": "A single key pressed once on a mechanical keyboard: one crisp plastic click with a soft bottom-out, very short, dry, close, no room, one key only"
     },
     {
       "name": "key-4.wav",
@@ -112,12 +95,8 @@
       "samples": 6720,
       "seconds": 0.14,
       "sourceLine": 93,
-      "rawTake": "assets-src/sound/raw/filmKey-7.pcm",
       "sound": "a key of the prompt screen",
-      "prompt": "A single key pressed once on a mechanical keyboard: one crisp plastic click with a soft bottom-out, very short, dry, close, no room, one key only",
-      "model": "eleven_text_to_sound_v2, 0.5 s",
-      "made": "2026-11-24 21:57:24 UTC",
-      "creditsInTheOtherFilm": 6
+      "prompt": "A single key pressed once on a mechanical keyboard: one crisp plastic click with a soft bottom-out, very short, dry, close, no room, one key only"
     },
     {
       "name": "key-5.wav",
@@ -132,12 +111,8 @@
       "samples": 6720,
       "seconds": 0.14,
       "sourceLine": 94,
-      "rawTake": "assets-src/sound/raw/filmKey-8.pcm",
       "sound": "a key of the prompt screen",
-      "prompt": "A single key pressed once on a mechanical keyboard: one crisp plastic click with a soft bottom-out, very short, dry, close, no room, one key only",
-      "model": "eleven_text_to_sound_v2, 0.5 s",
-      "made": "2026-11-24 21:57:25 UTC",
-      "creditsInTheOtherFilm": 6
+      "prompt": "A single key pressed once on a mechanical keyboard: one crisp plastic click with a soft bottom-out, very short, dry, close, no room, one key only"
     },
     {
       "name": "key-6.wav",
@@ -152,12 +127,8 @@
       "samples": 6720,
       "seconds": 0.14,
       "sourceLine": 95,
-      "rawTake": "assets-src/sound/raw/filmKey-9.pcm",
       "sound": "a key of the prompt screen",
-      "prompt": "A single key pressed once on a mechanical keyboard: one crisp plastic click with a soft bottom-out, very short, dry, close, no room, one key only",
-      "model": "eleven_text_to_sound_v2, 0.5 s",
-      "made": "2026-11-24 21:57:26 UTC",
-      "creditsInTheOtherFilm": 6
+      "prompt": "A single key pressed once on a mechanical keyboard: one crisp plastic click with a soft bottom-out, very short, dry, close, no room, one key only"
     },
     {
       "name": "key-7.wav",
@@ -172,12 +143,8 @@
       "samples": 6720,
       "seconds": 0.14,
       "sourceLine": 96,
-      "rawTake": "assets-src/sound/raw/filmKey-11.pcm",
       "sound": "a key of the prompt screen",
-      "prompt": "A single key pressed once on a mechanical keyboard: one crisp plastic click with a soft bottom-out, very short, dry, close, no room, one key only",
-      "model": "eleven_text_to_sound_v2, 0.5 s",
-      "made": "2026-11-24 21:57:29 UTC",
-      "creditsInTheOtherFilm": 6
+      "prompt": "A single key pressed once on a mechanical keyboard: one crisp plastic click with a soft bottom-out, very short, dry, close, no room, one key only"
     },
     {
       "name": "space-0.wav",
@@ -192,12 +159,8 @@
       "samples": 8640,
       "seconds": 0.18,
       "sourceLine": 97,
-      "rawTake": "assets-src/sound/raw/filmSpace-3.pcm",
       "sound": "the space bar of the prompt screen",
-      "prompt": "The space bar pressed once on a mechanical keyboard: one deeper hollow clack with a faint rattle, short, dry, close, no room, one press only",
-      "model": "eleven_text_to_sound_v2, 0.5 s",
-      "made": "2026-11-24 21:57:35 UTC",
-      "creditsInTheOtherFilm": 6
+      "prompt": "The space bar pressed once on a mechanical keyboard: one deeper hollow clack with a faint rattle, short, dry, close, no room, one press only"
     },
     {
       "name": "space-1.wav",
@@ -212,12 +175,8 @@
       "samples": 8640,
       "seconds": 0.18,
       "sourceLine": 98,
-      "rawTake": "assets-src/sound/raw/filmSpace-1.pcm",
       "sound": "the space bar of the prompt screen",
-      "prompt": "The space bar pressed once on a mechanical keyboard: one deeper hollow clack with a faint rattle, short, dry, close, no room, one press only",
-      "model": "eleven_text_to_sound_v2, 0.5 s",
-      "made": "2026-11-24 21:57:32 UTC",
-      "creditsInTheOtherFilm": 6
+      "prompt": "The space bar pressed once on a mechanical keyboard: one deeper hollow clack with a faint rattle, short, dry, close, no room, one press only"
     },
     {
       "name": "send-0.wav",
@@ -232,12 +191,8 @@
       "samples": 12480,
       "seconds": 0.26,
       "sourceLine": 99,
-      "rawTake": "assets-src/sound/raw/filmSend-2.pcm",
       "sound": "the press of Send",
-      "prompt": "The large enter key pressed once, firmly, on a mechanical keyboard: one heavier solid clack with a low thud, short, dry, close, no room, one press only",
-      "model": "eleven_text_to_sound_v2, 0.5 s",
-      "made": "2026-11-24 21:57:39 UTC",
-      "creditsInTheOtherFilm": 6
+      "prompt": "The large enter key pressed once, firmly, on a mechanical keyboard: one heavier solid clack with a low thud, short, dry, close, no room, one press only"
     },
     {
       "name": "step-0.wav",
@@ -252,12 +207,8 @@
       "samples": 4320,
       "seconds": 0.09,
       "sourceLine": 100,
-      "rawTake": "assets-src/sound/raw/filmStep-2.pcm",
       "sound": "the tick of a build step",
-      "prompt": "One very soft tiny tick, a small plastic switch settling once, quiet, dull, dry, close, no room",
-      "model": "eleven_text_to_sound_v2, 0.5 s",
-      "made": "2026-11-24 21:57:44 UTC",
-      "creditsInTheOtherFilm": 6
+      "prompt": "One very soft tiny tick, a small plastic switch settling once, quiet, dull, dry, close, no room"
     }
   ],
   "where": "The wav files are git-ignored like every wav under audio/ and are not in this repository: they come from a private repository. A workspace that mixes film A puts the twelve files under audio/kept/typing/ and can check them against bytes and sha256 here.",

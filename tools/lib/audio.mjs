@@ -57,9 +57,10 @@ export const TYPING = { cue: 'key-tap', send: 'ui-send', dir: 'typing', gainDb: 
 // (cue ui-send), where the film's own kept Send is no longer laid. What is asked, read in the finished film A: the true
 // peak of each tick at truePeakDb within withinDb, and the loudest windowSeconds of Send, moved in steps of hopSeconds
 // with the BS.1770 weighting, at lufs within withinLu with its true peak under maxTruePeakDb. The gains were found by
-// mixing film A (npm run mix -- --final): at -11.75 dB each tick read -12.618 dBTP and at -9.05 dB Send read -32.622
-// LUFS; at -11.13 dB and -8.43 dB they read -11.998 dBTP and -32.002 LUFS, Send's true peak -9.18 dBTP, with the master
-// at 2.064 dB.
+// mixing film A (npm run mix -- --final): at -11.75 dB each tick read -12.618 dBTP, which is 0.118 dB outside its band
+// of -12.5 to -11.5, and at -9.05 dB Send read -32.622 LUFS, inside its band of -33 to -31 and off its value; at
+// -11.13 dB and -8.43 dB they read -11.998 dBTP and -32.002 LUFS, both inside, Send's true peak -9.18 dBTP, with the
+// master at 2.064 dB.
 export const PRESSES = {
   level: { cue: 'ui-level', gainDb: -11.13, truePeakDb: -12, withinDb: 0.5 },
   send: { cue: 'ui-send', gainDb: -8.43, lufs: -32, withinLu: 1, maxTruePeakDb: -6, windowSeconds: 0.4, hopSeconds: 0.05 },
