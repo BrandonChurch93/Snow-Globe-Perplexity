@@ -25,6 +25,20 @@ export function flowFront(sinceLanding: number): number {
   return Math.pow(t, FLOW.power)
 }
 
+/**
+ * The clock the water's patterns read. A film, a still and a visit give it the moment's time as it is. A moment that keeps its
+ * season and has a period (the card loop) starts its time again at the seam, in full view, with the trickle running: a
+ * pattern that read that time started again there too, a step on the last frame of every round. In such a moment the clock
+ * folds at the landing in place of the seam: the time before the landing, the time less the period from the landing on. So it
+ * runs through 0 at the seam without a jump, and the fold lies where no trickle is drawn: the trickle has left the base by
+ * the end of the swap window and starts again `FLOW.startSeconds` after the landing.
+ */
+export function waterClock(moment: Pick<KitMoment, 'time' | 'period' | 'sinceLanding' | 'kept'>): number {
+  if (!moment.kept || !(moment.period > 0)) return moment.time
+  // From the landing on, the landing lies less far back than the start of the period.
+  return moment.sinceLanding < moment.time ? moment.time - moment.period : moment.time
+}
+
 export const waterUniforms = {
   uWater: { value: new THREE.Vector4(1, 0, 40, 1) },
   uWaterKeyDir: { value: new THREE.Vector3(0, 1, 0) },
@@ -560,6 +574,6 @@ export function update(moment: KitMoment): void {
     else strength = 1 - Math.min(1, partChange('shed', through) / FLOW.leaveLead)
   }
   u.uWater.value.x = front
-  u.uWater.value.y = moment.time
+  u.uWater.value.y = waterClock(moment)
   u.uWater.value.w = strength
 }

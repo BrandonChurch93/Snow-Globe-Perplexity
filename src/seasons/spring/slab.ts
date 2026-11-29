@@ -319,6 +319,16 @@ void main() {
 }
 `
 
+/**
+ * How fast the pool's rings turn, radians a second. It is read from the shader's own line for their phase, so the number
+ * stands in one place and the shader's text stays as it is. A text without that line, or with two, stops the page here.
+ */
+export const POOL_RING_RATE = ((): number => {
+  const lines = [...POOL_FRAG.matchAll(/float phase = re \* [0-9.]+ - uPoolIn\.z \* ([0-9.]+);/g)]
+  if (lines.length !== 1) throw new Error(`the pool's shader has ${lines.length} lines for the phase of its rings, not one`)
+  return Number(lines[0]![1])
+})()
+
 export async function prepare(): Promise<void> {}
 
 let surface: THREE.Object3D | null = null
