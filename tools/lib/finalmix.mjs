@@ -47,6 +47,15 @@ import { AUDIO, KEPT, LEDGER, PRESSES, RATE, TYPING, cfg, encodeWav, ffmpegLoudn
 //      against the sha256 the marker names). The tool still finishes nothing by itself.
 //   6. what else writes a mix's line to the ledger (a candidate, tools/mix.mjs) does it through underFinalLock below:
 //      under this lock, after the same look for a marker, with the ledger written beside and moved.
+//
+// Order 378, the rest of rulings 2, 3 and 5:
+//   1. nothing inside a cleanup throws out of it. What a leftover is, is learned without following a link and inside a
+//      guard of its own; every staged path is tried; one line names every leftover; a line that cannot be said is lost
+//      and the error of the run is not. The same holds for the takeover file and for the return of the lock.
+//   2. a start is well formed only as the writer writes it: digits with no zero in front, or the one digit 0.
+//   3. what stands at a staged name or at a final's name and is no ordinary file that can be read (a folder, a link, a
+//      file without leave to read) throws nothing: it closes the second way with its name and why, and the first way
+//      names it too.
 
 const show = (f) => path.relative(rel(), f).split(path.sep).join('/')
 
@@ -181,11 +190,17 @@ export function gateProblem(report, cut, rate = RATE) {
 export const LOCK_NAME = 'final-mix.lock'
 export const MARKER_NAME = 'final-mix.publishing.json'
 
-// The start of a process as the system counts it (Linux: field 22 of /proc/PID/stat), or null where it cannot be read.
+// Order 378, ruling 2. The one form a start is written and read in: the digits the system gives, with no zero in front
+// unless it is the one digit 0. A start in any other form is not one this tool wrote.
+const START_FORM = /^(0|[1-9][0-9]*)$/
+
+// The start of a process as the system counts it (Linux: field 22 of /proc/PID/stat), or null where it cannot be read
+// or is not in that one form.
 const startOf = (pid) => {
   try {
     const stat = fs.readFileSync(`/proc/${pid}/stat`, 'utf8')
-    return stat.slice(stat.lastIndexOf(')') + 2).split(' ')[19] ?? null
+    const start = stat.slice(stat.lastIndexOf(')') + 2).split(' ')[19] ?? null
+    return start !== null && START_FORM.test(start) ? start : null
   } catch {
     return null
   }
@@ -205,13 +220,14 @@ const LOCK_FIELDS = { pid: 'its process', start: 'the start of its process', hos
 /**
  * Order 370, ruling 3. Null where a lock's record is one a final mix writes: a process (a whole number), its start (the
  * digits the system gives, or null on a machine that gives none), a machine and a time. Else what is wrong, in a few words.
+ * Order 378, ruling 2: the digits of a start have no zero in front, as the writer writes them; "0123" is not "123".
  */
 export function lockProblem(lock) {
   if (lock === null || typeof lock !== 'object' || Array.isArray(lock)) return 'it is not a record'
   const missing = Object.keys(LOCK_FIELDS).filter((k) => !Object.hasOwn(lock, k))
   if (missing.length) return `it does not name ${missing.map((k) => LOCK_FIELDS[k]).join(', ')}`
   if (!Number.isInteger(lock.pid) || lock.pid < 1) return 'its process is not a whole number'
-  if (lock.start !== null && !(typeof lock.start === 'string' && /^[0-9]+$/.test(lock.start))) return 'the start of its process is not a well formed number'
+  if (lock.start !== null && !(typeof lock.start === 'string' && START_FORM.test(lock.start))) return 'the start of its process is not a well formed number'
   if (typeof lock.host !== 'string' || lock.host === '') return 'its machine is not a name'
   if (typeof lock.since !== 'string' || lock.since === '') return 'its time is not written'
   return null
@@ -223,6 +239,32 @@ export function leftByADeadRun(lock) {
   if (!runsHere(lock.pid)) return true
   const now = startOf(lock.pid)
   return lock.start !== null && now !== null && now !== lock.start
+}
+
+// Order 378, ruling 1. A line said from a catch or a finally: where it cannot be said it is lost, and nothing is thrown,
+// so the run ends with the error or the refusal it had.
+const sayQuietly = (say, line) => {
+  try {
+    say(line)
+  } catch {
+    // the line is lost; the error of the run is not
+  }
+}
+
+// Order 378, ruling 1. What could not be taken away, in a few words, learned without following a link and inside a guard
+// of its own. Where nothing can be learned, the removal's own error code stands for it.
+const leftoverWords = (file, e) => {
+  const code = e?.code ?? 'an error'
+  let st = null
+  try {
+    st = fs.lstatSync(file, { throwIfNoEntry: false }) ?? null
+  } catch {
+    st = null
+  }
+  if (st?.isDirectory()) return 'a folder, which this tool does not take away'
+  if (st?.isSymbolicLink()) return `a link, which could not be removed: ${code}`
+  if (st?.isFile()) return `a file, which could not be removed: ${code}`
+  return `it could not be removed: ${code}`
 }
 
 // Takes the lock of the final destination or throws a Refusal with one line. Gives back the function that returns it.
@@ -277,7 +319,13 @@ function takeLock(dir, say, again = 'run the final mix again') {
       fs.rmSync(file, { force: true })
       if (!create(file)) throw new Refusal(heldLine(read()).line)
     } finally {
-      fs.rmSync(over, { force: true })
+      // Order 378, ruling 1: a takeover file that cannot be taken away is said in one line and takes the place of no
+      // refusal and of no error.
+      try {
+        fs.rmSync(over, { force: true })
+      } catch (e) {
+        sayQuietly(say, `the takeover file ${show(over)} could not be taken away (${e.code ?? 'an error'}): it is left on disk. Take that file away by hand: while it stands, no final mix takes over a lock that a dead run left`)
+      }
     }
     say(`${show(file)} was left by a final mix that no longer runs on this machine (process ${lock.pid}, since ${lock.since}): this run takes the lock over`)
   }
@@ -287,8 +335,31 @@ function takeLock(dir, say, again = 'run the final mix again') {
     try {
       if (read() === text) fs.rmSync(file, { force: true })
     } catch (e) {
-      say(`the lock ${show(file)} could not be taken away (${e.code ?? e.message}): it is left on disk. Take that file away by hand`)
+      sayQuietly(say, `the lock ${show(file)} could not be taken away (${e.code ?? e.message}): it is left on disk. Take that file away by hand`)
     }
+  }
+}
+
+// Order 378, ruling 3. What stands at a name, learned without a throw and without following a link: null where nothing
+// stands, { sha } for an ordinary file that can be read, else { odd, as }: what it is, as the line says it of a path
+// (odd) and beside a path in the first way (as).
+const standsAt = (file) => {
+  let st
+  try {
+    st = fs.lstatSync(file, { throwIfNoEntry: false })
+  } catch (e) {
+    const code = e.code ?? 'an error'
+    return { odd: `cannot be looked at (${code})`, as: `it cannot be looked at: ${code}` }
+  }
+  if (!st) return null
+  if (st.isDirectory()) return { odd: 'is a folder, not a file', as: 'a folder, which this tool does not take away: a person has to' }
+  if (st.isSymbolicLink()) return { odd: 'is a link, not a file', as: 'a link' }
+  if (!st.isFile()) return { odd: 'is not an ordinary file', as: 'not an ordinary file' }
+  try {
+    return { sha: fileSha(file) }
+  } catch (e) {
+    const code = e.code ?? 'an error'
+    return { odd: `cannot be read (${code})`, as: `a file that cannot be read: ${code}` }
   }
 }
 
@@ -298,6 +369,8 @@ function takeLock(dir, say, again = 'run the final mix again') {
 // is run again. Two, finish by hand: which staged file goes onto which final, each checked first against the sha256
 // the marker names for it. Where a staged file is missing or is not the one the marker names, the second way is closed
 // and the line says why. This tool takes neither way by itself.
+// Order 378, ruling 3: what stands at a staged name or at a final's name is looked at without a throw (standsAt). What
+// is no ordinary file that can be read closes the second way with its name and why, and the first way names it too.
 function interruptedLine(markerFile, ledgerFile) {
   const dir = path.dirname(markerFile)
   let marker = null
@@ -308,10 +381,24 @@ function interruptedLine(markerFile, ledgerFile) {
   }
   const named = marker && Array.isArray(marker.files) && marker.files.every((f) => f && typeof f.staged === 'string' && typeof f.final === 'string' && typeof f.sha256 === 'string') ? marker.files : null
   const list = (names) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0])
+  // What stands at each name, looked at once.
+  const looked = new Map()
+  const at = (f) => {
+    if (!looked.has(f)) looked.set(f, standsAt(f))
+    return looked.get(f)
+  }
   // Every staged file on disk: those the marker names, and any other under the names a final mix stages beside.
-  const besideNames = fs.existsSync(dir) ? fs.readdirSync(dir).filter((n) => /\.new\.(wav|json)$/.test(n)).sort().map((n) => path.join(dir, n)) : []
-  const staged = [...new Set([...(named ?? []).map((f) => path.resolve(dir, f.staged)), ...besideNames, besideOf(ledgerFile)])].filter((f) => fs.existsSync(f))
-  const discard = `One, discard: remove ${list([markerFile, ...staged].map(show))}, then run the final mix again, which makes every final anew`
+  let besideNames = []
+  try {
+    besideNames = fs.readdirSync(dir).filter((n) => /\.new\.(wav|json)$/.test(n)).sort().map((n) => path.join(dir, n))
+  } catch {
+    besideNames = []
+  }
+  const staged = [...new Set([...(named ?? []).map((f) => path.resolve(dir, f.staged)), ...besideNames, besideOf(ledgerFile)])].filter((f) => at(f) !== null)
+  // A final's name at which no file stands (a folder, a link) is in the way of the next publication too.
+  const oddFinals = [...new Set((named ?? []).map((f) => path.resolve(dir, f.final)))].filter((f) => at(f)?.odd && !staged.includes(f))
+  const shown = (f) => `${show(f)}${at(f)?.odd ? ` (${at(f).as})` : ''}`
+  const discard = `One, discard: remove ${list([show(markerFile), ...[...staged, ...oddFinals].map(shown)])}, then run the final mix again, which makes every final anew`
   const ways = 'This tool finishes nothing by itself: a person takes one of two ways'
   if (!named) return `a publication of the final mix was interrupted, and its marker ${show(markerFile)} cannot be read, so this run mixed nothing. ${ways}. ${discard}. Two, finish by hand, is closed here: without the marker no staged file can be checked`
   const steps = []
@@ -319,20 +406,23 @@ function interruptedLine(markerFile, ledgerFile) {
   const stands = named.map((f) => {
     const final = path.resolve(dir, f.final)
     const beside = path.resolve(dir, f.staged)
-    const has = fs.existsSync(final) ? fileSha(final) : null
-    const waiting = fs.existsSync(beside) ? fileSha(beside) : null
-    if (has === f.sha256) {
+    const has = at(final)
+    const waiting = at(beside)
+    if (has?.sha === f.sha256) {
       if (waiting === null) return `${f.final}: the new one stands`
       steps.push(`remove ${show(beside)}, whose final ${show(final)} already is the new one`)
-      return `${f.final}: the new one stands, and ${f.staged} is still beside it${waiting === f.sha256 ? '' : ', which is not the file the marker names'}`
+      return `${f.final}: the new one stands, and ${f.staged} is still beside it${waiting.sha === f.sha256 ? '' : waiting.odd ? `, which ${waiting.odd}` : ', which is not the file the marker names'}`
     }
-    if (waiting === f.sha256) steps.push(`check that the sha256 of ${show(beside)} is ${f.sha256}, then move it onto ${show(final)}`)
-    else closed.push(waiting === null ? `${show(beside)} is not on disk` : `${show(beside)} is not the file the marker names (its sha256 is ${waiting}, the marker names ${f.sha256})`)
-    const waits = waiting === null ? 'the new one is not beside it' : waiting === f.sha256 ? `the new one is beside it as ${f.staged}` : `${f.staged} beside it is not the file the marker names`
-    return `${f.final}: ${has === null ? 'none stands' : 'the old one stands'}, ${waits}`
+    // No file stands at the final's name: nothing can be moved onto it by hand.
+    if (has?.odd) closed.push(`${show(final)} ${has.odd}`)
+    if (waiting?.sha === f.sha256) {
+      if (!has?.odd) steps.push(`check that the sha256 of ${show(beside)} is ${f.sha256}, then move it onto ${show(final)}`)
+    } else closed.push(waiting === null ? `${show(beside)} is not on disk` : waiting.odd ? `${show(beside)} ${waiting.odd}` : `${show(beside)} is not the file the marker names (its sha256 is ${waiting.sha}, the marker names ${f.sha256})`)
+    const waits = waiting === null ? 'the new one is not beside it' : waiting.sha === f.sha256 ? `the new one is beside it as ${f.staged}` : waiting.odd ? `${f.staged} beside it ${waiting.odd}` : `${f.staged} beside it is not the file the marker names`
+    return `${f.final}: ${has === null ? 'none stands' : has.odd ? `it ${has.odd}` : 'the old one stands'}, ${waits}`
   })
   const dropped = (Array.isArray(marker.drops) ? marker.drops : []).map((d) => {
-    const there = fs.existsSync(path.resolve(dir, d))
+    const there = at(path.resolve(dir, d)) !== null
     if (there) steps.unshift(`remove ${show(path.resolve(dir, d))}, which the new mix does not have`)
     return `${d}: ${there ? 'the old one stands, and the new mix has none' : 'taken away, as the new mix has none'}`
   })
@@ -413,16 +503,22 @@ export function finalMix({ cut, cutFile, candidate, musicFile = null, skip = [],
       // Every other run takes away what it staged, each path on its own. One that cannot be taken away (a folder that
       // stands at a staged name is not this tool's to remove) is said in one line that names it; it stops neither the
       // others nor the return of the lock, and it does not take the place of the error the run ends with.
+      // Order 378, ruling 1: nothing here throws. Every staged path is tried, whatever came of the ones before it; what
+      // a leftover is, is learned without following a link (leftoverWords); the one line names every leftover.
       if (!publishing) {
         const left = []
         for (const [s] of beside) {
           try {
             fs.rmSync(s, { force: true })
           } catch (e) {
-            left.push(`${show(s)} (${fs.statSync(s, { throwIfNoEntry: false })?.isDirectory() ? 'a folder, which this tool does not take away' : (e.code ?? 'it could not be removed')})`)
+            left.push([s, `${show(s)} (${leftoverWords(s, e)})`])
           }
         }
-        if (left.length) say(`the final mix could not take away ${left.join(', ')}: ${left.length === 1 ? 'it is' : 'they are'} left on disk beside the finals. Take ${left.length === 1 ? 'it' : 'them'} away by hand before the next final mix`)
+        if (left.length) {
+          const one = left.length === 1
+          const where = left.every(([s]) => path.dirname(path.resolve(s)) === path.resolve(dir)) ? ' beside the finals' : ''
+          sayQuietly(say, `the final mix could not take away ${left.map((l) => l[1]).join(', ')}: ${one ? 'it is' : 'they are'} left on disk${where}. Take ${one ? 'it' : 'them'} away by hand before the next final mix`)
+        }
       }
     }
   } finally {

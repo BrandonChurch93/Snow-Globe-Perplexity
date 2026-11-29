@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { spawnSync } from 'node:child_process'
 import * as lib from '../tools/lib/audio.mjs'
 import * as cutcheckLib from '../tools/lib/cutcheck.mjs'
@@ -2492,6 +2492,325 @@ describe('the keys of the opening (decision 330)', () => {
           // The mix of the candidate stands inside the work that runs under the lock.
           expect(mix.indexOf('const mixed = mixOne(')).toBeGreaterThan(mix.indexOf('m = underFinalLock('))
           expect(mix.split('mixOne(').length - 1).toBe(1)
+        })
+
+        // Order 378. What the reading of order 370's mend left open, all three in tools/lib/finalmix.mjs.
+        describe('what the cleanup says cannot throw, a start with a zero in front, and what is no file at a staged name (order 378)', () => {
+          // A mode closes nothing to the system's first user, and Windows has no such modes: such a case cannot be made there.
+          const noModes = process.platform === 'win32' || process.getuid?.() === 0
+          const since = '2026-11-29T00:00:00.000Z'
+          const oldStand = (s: { dir: string; ledgerFile: string }): void => {
+            for (const [name, text] of Object.entries(OLD)) expect(fs.readFileSync(path.join(s.dir, name), 'utf8'), name).toBe(text)
+            expect(fs.readFileSync(s.ledgerFile, 'utf8')).toBe(OLD_LEDGER)
+          }
+          // The final mix of the library in a process of its own, as the tool runs it: nothing catches what it throws.
+          const alone = (s: FinalArgs & { root: string }): { status: number | null; out: string[]; err: string[] } => {
+            const code = [
+              "import fs from 'node:fs'",
+              "import { finalMix } from './tools/lib/finalmix.mjs'",
+              'const a = JSON.parse(process.env.FINAL_MIX_ARGS)',
+              "finalMix({ ...a, cut: JSON.parse(fs.readFileSync(a.cutFile, 'utf8')), measure: () => ({ lufs: -16, lra: 5, truePeakDb: -1 }) })",
+            ].join('\n')
+            const { cut: _cut, measure: _measure, root: _root, ...plain } = s
+            const r = spawnSync(process.execPath, ['--input-type=module', '-e', code], { encoding: 'utf8', env: { ...process.env, FINAL_MIX_ARGS: JSON.stringify(plain) } })
+            const lines = (t: string): string[] => t.split('\n').filter((l) => l !== '')
+            return { status: r.status, out: lines(r.stdout), err: lines(r.stderr) }
+          }
+
+          // Ruling 1 (a). The reviewer's probe: the ledger's staged name is a link that leads into a folder this user cannot
+          // enter, the folder the link stands in cannot be written, and the folder of the finals can.
+          it.skipIf(noModes)("a link at a staged name that leads where this user cannot enter: the run ends with the write's own error, one line names the link, and no lock is left", () => {
+            for (const how of ['in this process', 'in a process of its own'] as const) {
+              const s = standIn()
+              const audio = path.dirname(s.ledgerFile)
+              const link = path.join(audio, 'RECORDS.new.json')
+              const closedTo = `${s.root}-closed`
+              fs.mkdirSync(closedTo)
+              fs.symlinkSync(path.join(closedTo, 'inside.json'), link)
+              fs.chmodSync(closedTo, 0o000)
+              fs.chmodSync(audio, 0o555)
+              try {
+                // The write's own error, word for word: the same open made here, with no final mix around it.
+                let own = 'the open did not fail'
+                try {
+                  fs.writeFileSync(link, '')
+                } catch (e) {
+                  own = (e as Error).message
+                }
+                expect(own, how).toBe(`EACCES: permission denied, open '${link}'`)
+                const line = `the final mix could not take away ${at(link)} (a link, which could not be removed: EACCES): it is left on disk. Take it away by hand before the next final mix`
+                if (how === 'in this process') {
+                  const said: string[] = []
+                  let thrown: unknown = null
+                  try {
+                    G.finalMix({ ...s, say: (l) => said.push(l) })
+                  } catch (e) {
+                    thrown = e
+                  }
+                  expect(thrown).toBeInstanceOf(Error)
+                  expect(thrown).not.toBeInstanceOf(F.Refusal)
+                  expect((thrown as Error).message).toBe(own)
+                  expect((thrown as NodeJS.ErrnoException).syscall).toBe('open')
+                  expect(said).toEqual([line])
+                } else {
+                  const r = alone(s)
+                  expect(r.status).toBe(1)
+                  expect(r.out).toEqual([line])
+                  expect(r.err.filter((l) => l.startsWith('Error: '))).toEqual([`Error: ${own}`])
+                  expect(r.err.join('\n')).toMatch(/syscall: 'open'/)
+                  expect(r.err.join('\n')).not.toMatch(/, stat '|syscall: 'stat'/)
+                }
+                // No lock is left, the old finals and the ledger are as they were, and the link stands where it stood.
+                expect(fs.existsSync(lockOf(s)), how).toBe(false)
+                expect(fs.readdirSync(s.dir).sort(), how).toEqual(Object.keys(OLD).sort())
+                oldStand(s)
+                expect(fs.lstatSync(link).isSymbolicLink(), how).toBe(true)
+                expect(fs.readdirSync(audio).sort(), how).toEqual(['RECORDS.json', 'RECORDS.new.json', 'final', 'kept'])
+              } finally {
+                fs.chmodSync(audio, 0o755)
+                fs.chmodSync(closedTo, 0o755)
+              }
+              // With the link taken away by hand, the final mix runs as ever.
+              fs.rmSync(link)
+              published(s, G.finalMix(s))
+            }
+          }, SLOW)
+
+          // Ruling 1 (b). Two leftovers, the first of which made the old words throw: both are named in the one line.
+          it.skipIf(noModes)('two leftovers, the first a link that cannot be looked through: every staged path is tried, both are named in the one line, and the first error ends the run', () => {
+            const s = standIn()
+            const first = path.join(s.dir, 'film-b.new.wav')
+            const second = path.join(s.dir, 'film-b.new.json')
+            const closedTo = `${s.root}-closed`
+            fs.mkdirSync(closedTo)
+            const said: string[] = []
+            let thrown: unknown = null
+            let calls = 0
+            try {
+              try {
+                G.finalMix({
+                  ...s,
+                  say: (l) => said.push(l),
+                  // As film B's staged file is measured, the first thing the run does once it is written: a link takes its
+                  // place, a folder stands where the record of film B is staged next, and the folder takes no more changes.
+                  measure: (file) => {
+                    const m = s.measure(file)
+                    if (calls++ === 0) {
+                      expect(file).toBe(first)
+                      fs.rmSync(first)
+                      fs.symlinkSync(path.join(closedTo, 'inside.wav'), first)
+                      fs.mkdirSync(second)
+                      fs.chmodSync(closedTo, 0o000)
+                      fs.chmodSync(s.dir, 0o555)
+                    }
+                    return m
+                  },
+                })
+              } catch (e) {
+                thrown = e
+              }
+              // The first error: the write of film B's record met the folder. Not the look the cleanup took at the link.
+              expect(thrown).toBeInstanceOf(Error)
+              expect((thrown as NodeJS.ErrnoException).code).toBe('EISDIR')
+              expect((thrown as NodeJS.ErrnoException).syscall).toBe('open')
+              expect((thrown as NodeJS.ErrnoException).path).toBe(second)
+              expect(calls).toBe(1)
+              // The lock stands in the folder that takes no changes, so its own line follows: nothing here throws either.
+              expect(said).toEqual([
+                `the final mix could not take away ${at(first)} (a link, which could not be removed: EACCES), ${at(second)} (a folder, which this tool does not take away): they are left on disk beside the finals. Take them away by hand before the next final mix`,
+                `the lock ${at(lockOf(s))} could not be taken away (EACCES): it is left on disk. Take that file away by hand`,
+              ])
+              expect(fs.lstatSync(first).isSymbolicLink()).toBe(true)
+              expect(fs.lstatSync(second).isDirectory()).toBe(true)
+            } finally {
+              fs.chmodSync(s.dir, 0o755)
+              fs.chmodSync(closedTo, 0o755)
+            }
+            oldStand(s)
+            // With the three taken away by hand, as the two lines say, the final mix runs as ever.
+            fs.rmSync(first)
+            fs.rmdirSync(second)
+            fs.rmSync(lockOf(s))
+            published(s, G.finalMix(s))
+          }, SLOW)
+
+          // Ruling 1, the search. The file of a takeover is removed in a finally: where that fails, the refusal stands.
+          it('a takeover file that cannot be taken away does not take the place of the refusal: one line names it, and it is left on disk', () => {
+            const s = standIn()
+            const lock = lockOf(s)
+            const over = `${lock}.takeover`
+            const dead = spawnSync(process.execPath, ['-e', '']).pid
+            const here = os.hostname()
+            fs.writeFileSync(lock, `${JSON.stringify({ pid: dead, start: '1', host: here, since })}\n`)
+            const other = `${JSON.stringify({ pid: process.pid, start: '1', host: here, since: '2026-11-29T00:00:01.000Z' })}\n`
+            const real = fs.rmSync
+            const said: string[] = []
+            // As this run takes the dead lock away another run makes its own, and the takeover file then cannot be removed.
+            const spy = vi.spyOn(fs, 'rmSync').mockImplementation((p, o) => {
+              if (p === over) throw Object.assign(new Error(`EACCES: permission denied, unlink '${over}'`), { code: 'EACCES', syscall: 'unlink', path: over })
+              real(p, o)
+              if (p === lock) fs.writeFileSync(lock, other)
+            })
+            try {
+              expect(refused({ ...s, say: (l: string) => said.push(l) } as More)).toBe(`another final mix holds ${at(lock)} (process ${process.pid} on this machine, since 2026-11-29T00:00:01.000Z), so this run mixed and wrote nothing; if that run is gone, take that file away and run the final mix again`)
+            } finally {
+              spy.mockRestore()
+            }
+            expect(said).toEqual([`the takeover file ${at(over)} could not be taken away (EACCES): it is left on disk. Take that file away by hand: while it stands, no final mix takes over a lock that a dead run left`])
+            expect(fs.existsSync(over)).toBe(true)
+            expect(fs.readFileSync(lock, 'utf8')).toBe(other)
+            expect(fs.readdirSync(s.dir).sort()).toEqual([...Object.keys(OLD), G.LOCK_NAME, `${G.LOCK_NAME}.takeover`].sort())
+            oldStand(s)
+          }, SLOW)
+
+          // Ruling 1: a line that cannot be said is lost, and the error of the run is not.
+          it('a line of the cleanup that cannot be said takes the place of no error: the run ends with its first error and the lock is given back', () => {
+            const s = standIn()
+            fs.mkdirSync(path.join(s.dir, 'film-b.new.wav'))
+            let thrown: unknown = null
+            try {
+              G.finalMix({
+                ...s,
+                say: () => {
+                  throw new Error('this line could not be said')
+                },
+              })
+            } catch (e) {
+              thrown = e
+            }
+            expect((thrown as NodeJS.ErrnoException).code).toBe('EISDIR')
+            expect((thrown as NodeJS.ErrnoException).syscall).toBe('open')
+            expect(fs.existsSync(lockOf(s))).toBe(false)
+            expect(fs.readdirSync(s.dir).sort()).toEqual([...Object.keys(OLD), 'film-b.new.wav'].sort())
+            oldStand(s)
+          }, SLOW)
+
+          // Ruling 2. The reviewer's case: the start of a process that still runs here, written with a zero in front.
+          it('a start with a zero in front is not a start this tool writes: the lock of a run that still runs is held and not taken over', () => {
+            const here = os.hostname()
+            const mine = ((): string => {
+              try {
+                const t = fs.readFileSync(`/proc/${process.pid}/stat`, 'utf8')
+                return t.slice(t.lastIndexOf(')') + 2).split(' ')[19] ?? '4242'
+              } catch {
+                return '4242'
+              }
+            })()
+            expect(mine).toMatch(/^(0|[1-9][0-9]*)$/)
+            const why = 'the start of its process is not a well formed number'
+            const s = standIn()
+            const text = `${JSON.stringify({ pid: process.pid, start: `0${mine}`, host: here, since })}\n`
+            fs.writeFileSync(lockOf(s), text)
+            const before = listing(s.root)
+            const line = `another final mix holds ${at(lockOf(s))} (a record that cannot be trusted: ${why}), so this run mixed and wrote nothing; if that run is gone, take that file away and run the final mix again`
+            const none: string[] = []
+            expect(refused({ ...s, say: (l: string) => none.push(l) } as More)).toBe(line)
+            expect(none).toEqual([])
+            // The tool as it is run: exit 1, one plain line, nothing changed.
+            const r = toolWith(s.root)
+            expect(r.status).toBe(1)
+            expect(r.out).toEqual([])
+            expect(r.err).toEqual([`the final mix is refused: ${line}. Nothing in audio/final/ and no record was replaced.`])
+            expect(listing(s.root)).toEqual(before)
+            expect(fs.readFileSync(lockOf(s), 'utf8')).toBe(text)
+            // The record itself. The one form the writer writes: digits with no zero in front, or the one digit 0.
+            const dead = spawnSync(process.execPath, ['-e', '']).pid
+            const good = { pid: dead, start: '1', host: here, since }
+            for (const start of ['0', '1', '10', '907', mine]) expect(H.lockProblem({ ...good, start }), start).toBeNull()
+            for (const start of ['00', '01', '010', '0907', `0${mine}`, `00${mine}`]) {
+              for (const pid of [dead, process.pid]) {
+                expect(H.lockProblem({ ...good, pid, start }), start).toBe(why)
+                expect(G.leftByADeadRun({ ...good, pid, start }), start).toBe(false)
+              }
+            }
+            fs.rmSync(lockOf(s))
+            published(s, G.finalMix(s))
+          }, SLOW)
+
+          // Ruling 3. What stands at a staged name or at a final's name and is no file that can be read closes the second
+          // way with its name and why, is named in the first way, and throws nothing.
+          it('a folder or a link in place of a needed stage, or a folder in place of a final: the second way is closed with its name and why, the first way names it, and nothing is moved or removed', () => {
+            const person = 'a folder, which this tool does not take away: a person has to'
+            const files = (s: { root: string }): string[] => listing(s.root, false).filter((l) => !l.includes(G.LOCK_NAME))
+            // A folder in place of a needed stage, the reviewer's case.
+            {
+              const { s, marker } = killed()
+              const name = (n: string): string => at(path.resolve(s.dir, n))
+              const stage = path.join(s.dir, 'film-a.new.wav')
+              fs.rmSync(stage)
+              fs.mkdirSync(stage)
+              const before = files(s)
+              const line = refused(quiet(s))
+              expect(line).toContain('; film-a.wav: the old one stands, film-a.new.wav beside it is a folder, not a file; ')
+              expect(line).toContain(`One, discard: remove ${name(G.MARKER_NAME)}, ${name('film-b.new.json')}, ${name('film-a.new.wav')} (${person}), ${name('film-a.new.json')} and ${name('../RECORDS.new.json')}, then run the final mix again, which makes every final anew. `)
+              expect(line.endsWith(`. Two, finish by hand, is closed here: ${name('film-a.new.wav')} is a folder, not a file`)).toBe(true)
+              // The tool as it is run: that one line, an exit code of 1, no stack.
+              const r = toolWith(s.root)
+              expect(r.status).toBe(1)
+              expect(r.out).toEqual([])
+              expect(r.err).toEqual([`the final mix is refused: ${line}. Nothing in audio/final/ and no record was replaced.`])
+              expect(files(s)).toEqual(before)
+              expect(fs.existsSync(marker)).toBe(true)
+              expect(fs.readdirSync(stage)).toEqual([])
+              expect(fs.existsSync(lockOf(s))).toBe(false)
+            }
+            // A folder in place of a final: a staged file moved onto it would land inside it.
+            {
+              const { s, marker } = killed()
+              const name = (n: string): string => at(path.resolve(s.dir, n))
+              const final = path.join(s.dir, 'film-a.wav')
+              fs.rmSync(final)
+              fs.mkdirSync(final)
+              const before = files(s)
+              const line = refused(quiet(s))
+              expect(line).toContain('; film-a.wav: it is a folder, not a file, the new one is beside it as film-a.new.wav; ')
+              expect(line).toContain(`One, discard: remove ${name(G.MARKER_NAME)}, ${name('film-b.new.json')}, ${name('film-a.new.wav')}, ${name('film-a.new.json')}, ${name('../RECORDS.new.json')} and ${name('film-a.wav')} (${person}), then run the final mix again, which makes every final anew. `)
+              expect(line.endsWith(`. Two, finish by hand, is closed here: ${name('film-a.wav')} is a folder, not a file`)).toBe(true)
+              expect(files(s)).toEqual(before)
+              expect(fs.existsSync(marker)).toBe(true)
+              expect(fs.readdirSync(final)).toEqual([])
+            }
+            // A link that leads nowhere in place of a needed stage: it is on disk, and it is no file.
+            {
+              const { s, marker } = killed()
+              const name = (n: string): string => at(path.resolve(s.dir, n))
+              const stage = path.join(s.dir, 'film-a.new.json')
+              fs.rmSync(stage)
+              fs.symlinkSync(path.join(s.root, 'nowhere.json'), stage)
+              const names = fs.readdirSync(s.dir).filter((n) => n !== G.LOCK_NAME).sort()
+              const line = refused(quiet(s))
+              expect(line).toContain('; film-a.json: the old one stands, film-a.new.json beside it is a link, not a file; ')
+              expect(line).toContain(`One, discard: remove ${name(G.MARKER_NAME)}, ${name('film-b.new.json')}, ${name('film-a.new.wav')}, ${name('film-a.new.json')} (a link) and ${name('../RECORDS.new.json')}, then run the final mix again, which makes every final anew. `)
+              expect(line.endsWith(`. Two, finish by hand, is closed here: ${name('film-a.new.json')} is a link, not a file`)).toBe(true)
+              expect(fs.readdirSync(s.dir).sort()).toEqual(names)
+              expect(fs.existsSync(marker)).toBe(true)
+              expect(fs.lstatSync(stage).isSymbolicLink()).toBe(true)
+              expect(fs.existsSync(path.join(s.root, 'nowhere.json'))).toBe(false)
+            }
+          }, SLOW)
+
+          it.skipIf(noModes)('a needed stage that cannot be read: the second way is closed with its name and why, the first way names it, and nothing is moved or removed', () => {
+            const { s, marker } = killed()
+            const name = (n: string): string => at(path.resolve(s.dir, n))
+            const files = (): string[] => listing(s.root, false).filter((l) => !l.includes(G.LOCK_NAME))
+            const stage = path.join(s.dir, 'film-a.new.wav')
+            const before = files()
+            fs.chmodSync(stage, 0o000)
+            try {
+              const line = refused(quiet(s))
+              expect(line).toContain('; film-a.wav: the old one stands, film-a.new.wav beside it cannot be read (EACCES); ')
+              expect(line).toContain(`One, discard: remove ${name(G.MARKER_NAME)}, ${name('film-b.new.json')}, ${name('film-a.new.wav')} (a file that cannot be read: EACCES), ${name('film-a.new.json')} and ${name('../RECORDS.new.json')}, then run the final mix again, which makes every final anew. `)
+              expect(line.endsWith(`. Two, finish by hand, is closed here: ${name('film-a.new.wav')} cannot be read (EACCES)`)).toBe(true)
+              const r = toolWith(s.root)
+              expect(r.status).toBe(1)
+              expect(r.out).toEqual([])
+              expect(r.err).toEqual([`the final mix is refused: ${line}. Nothing in audio/final/ and no record was replaced.`])
+            } finally {
+              fs.chmodSync(stage, 0o644)
+            }
+            expect(files()).toEqual(before)
+            expect(fs.existsSync(marker)).toBe(true)
+          }, SLOW)
         })
       })
     })
