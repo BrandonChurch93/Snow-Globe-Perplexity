@@ -9,798 +9,802 @@
     "music": null
   },
   "cutlist": {
-    "sha256": "41c0d3791baf32994da238361df06b048bba4a86e98886ef264abc84de696b64",
+    "sha256": "78f741e6f0a01254453b5763829dae8491eea2999a1c4a413b3e2634e4ab7dab",
     "source": "default-grid",
     "seconds": 60,
     "frameCount": 3600
   },
-  "seconds": 74.45,
-  "openingSeconds": 14.45,
+  "seconds": 72.3,
+  "openingSeconds": 12.3,
   "placed": [
+    {
+      "cue": "ui-level",
+      "at": 0.8833,
+      "frame": 53,
+      "sample": 42400,
+      "class": "step",
+      "file": "step-0"
+    },
+    {
+      "cue": "ui-level",
+      "at": 1.6667,
+      "frame": 100,
+      "sample": 80000,
+      "class": "step",
+      "file": "step-0"
+    },
+    {
+      "cue": "key-tap",
+      "at": 1.9667,
+      "frame": 118,
+      "sample": 94400,
+      "class": "key",
+      "file": "key-5"
+    },
+    {
+      "cue": "key-tap",
+      "at": 2.0167,
+      "frame": 121,
+      "sample": 96800,
+      "class": "key",
+      "file": "key-7"
+    },
+    {
+      "cue": "key-tap",
+      "at": 2.0667,
+      "frame": 124,
+      "sample": 99200,
+      "class": "key",
+      "file": "key-0"
+    },
+    {
+      "cue": "key-tap",
+      "at": 2.1167,
+      "frame": 127,
+      "sample": 101600,
+      "class": "key",
+      "file": "key-1"
+    },
+    {
+      "cue": "key-tap",
+      "at": 2.15,
+      "frame": 129,
+      "sample": 103200,
+      "class": "key",
+      "file": "key-2"
+    },
+    {
+      "cue": "key-tap",
+      "at": 2.1833,
+      "frame": 131,
+      "sample": 104800,
+      "class": "space",
+      "file": "space-1"
+    },
+    {
+      "cue": "key-tap",
+      "at": 2.2833,
+      "frame": 137,
+      "sample": 109600,
+      "class": "key",
+      "file": "key-4"
+    },
+    {
+      "cue": "key-tap",
+      "at": 2.3167,
+      "frame": 139,
+      "sample": 111200,
+      "class": "space",
+      "file": "space-0"
+    },
+    {
+      "cue": "key-tap",
+      "at": 2.4,
+      "frame": 144,
+      "sample": 115200,
+      "class": "key",
+      "file": "key-3"
+    },
+    {
+      "cue": "key-tap",
+      "at": 2.45,
+      "frame": 147,
+      "sample": 117600,
+      "class": "key",
+      "file": "key-7"
+    },
     {
       "cue": "key-tap",
       "at": 2.5,
-      "cents": 0,
-      "moveMs": 0,
-      "downDb": 0,
-      "press": 0
+      "frame": 150,
+      "sample": 120000,
+      "class": "key",
+      "file": "key-3"
     },
     {
       "cue": "key-tap",
-      "at": 2.5667,
-      "cents": 0,
-      "moveMs": 14,
-      "downDb": -2.5,
-      "press": 3
+      "at": 2.55,
+      "frame": 153,
+      "sample": 122400,
+      "class": "key",
+      "file": "key-7"
     },
     {
       "cue": "key-tap",
-      "at": 2.65,
-      "cents": 0,
-      "moveMs": -9,
-      "downDb": -1,
-      "press": 6
+      "at": 2.6,
+      "frame": 156,
+      "sample": 124800,
+      "class": "key",
+      "file": "key-6"
     },
     {
       "cue": "key-tap",
-      "at": 2.7167,
-      "cents": 0,
-      "moveMs": 18,
-      "downDb": -4,
-      "press": 9
+      "at": 2.6333,
+      "frame": 158,
+      "sample": 126400,
+      "class": "key",
+      "file": "key-4"
+    },
+    {
+      "cue": "key-tap",
+      "at": 2.6667,
+      "frame": 160,
+      "sample": 128000,
+      "class": "key",
+      "file": "key-2"
+    },
+    {
+      "cue": "key-tap",
+      "at": 2.7,
+      "frame": 162,
+      "sample": 129600,
+      "class": "key",
+      "file": "key-4"
+    },
+    {
+      "cue": "key-tap",
+      "at": 2.7333,
+      "frame": 164,
+      "sample": 131200,
+      "class": "key",
+      "file": "key-2"
     },
     {
       "cue": "key-tap",
       "at": 2.7833,
-      "cents": 0,
-      "moveMs": -16,
-      "downDb": -0.5,
-      "press": 2
+      "frame": 167,
+      "sample": 133600,
+      "class": "key",
+      "file": "key-3"
+    },
+    {
+      "cue": "key-tap",
+      "at": 2.8167,
+      "frame": 169,
+      "sample": 135200,
+      "class": "key",
+      "file": "key-1"
     },
     {
       "cue": "key-tap",
       "at": 2.85,
-      "cents": 0,
-      "moveMs": 6,
-      "downDb": -3,
-      "press": 5
+      "frame": 171,
+      "sample": 136800,
+      "class": "key",
+      "file": "key-2"
     },
     {
       "cue": "key-tap",
-      "at": 2.9333,
-      "cents": 0,
-      "moveMs": -20,
-      "downDb": -1.5,
-      "press": 8
+      "at": 2.8833,
+      "frame": 173,
+      "sample": 138400,
+      "class": "key",
+      "file": "key-1"
+    },
+    {
+      "cue": "key-tap",
+      "at": 2.9167,
+      "frame": 175,
+      "sample": 140000,
+      "class": "key",
+      "file": "key-4"
+    },
+    {
+      "cue": "key-tap",
+      "at": 2.95,
+      "frame": 177,
+      "sample": 141600,
+      "class": "key",
+      "file": "key-2"
     },
     {
       "cue": "key-tap",
       "at": 3,
-      "cents": 0,
-      "moveMs": 11,
-      "downDb": 0,
-      "press": 1
+      "frame": 180,
+      "sample": 144000,
+      "class": "space",
+      "file": "space-1"
     },
     {
       "cue": "key-tap",
-      "at": 3.0667,
-      "cents": 0,
-      "moveMs": -4,
-      "downDb": -2.5,
-      "press": 4
+      "at": 3.1,
+      "frame": 186,
+      "sample": 148800,
+      "class": "key",
+      "file": "key-3"
     },
     {
       "cue": "key-tap",
       "at": 3.15,
-      "cents": 0,
-      "moveMs": 20,
-      "downDb": -1,
-      "press": 7
+      "frame": 189,
+      "sample": 151200,
+      "class": "key",
+      "file": "key-0"
     },
     {
       "cue": "key-tap",
-      "at": 3.2167,
-      "cents": 0,
-      "moveMs": -13,
-      "downDb": -4,
-      "press": 0
+      "at": 3.2,
+      "frame": 192,
+      "sample": 153600,
+      "class": "key",
+      "file": "key-4"
+    },
+    {
+      "cue": "key-tap",
+      "at": 3.25,
+      "frame": 195,
+      "sample": 156000,
+      "class": "key",
+      "file": "key-0"
     },
     {
       "cue": "key-tap",
       "at": 3.2833,
-      "cents": 0,
-      "moveMs": 8,
-      "downDb": -0.5,
-      "press": 3
+      "frame": 197,
+      "sample": 157600,
+      "class": "space",
+      "file": "space-0"
     },
     {
       "cue": "key-tap",
-      "at": 3.35,
-      "cents": 0,
-      "moveMs": -18,
-      "downDb": -3,
-      "press": 6
+      "at": 3.4,
+      "frame": 204,
+      "sample": 163200,
+      "class": "key",
+      "file": "key-3"
     },
     {
       "cue": "key-tap",
-      "at": 3.4333,
-      "cents": 0,
-      "moveMs": 0,
-      "downDb": -1.5,
-      "press": 9
+      "at": 3.45,
+      "frame": 207,
+      "sample": 165600,
+      "class": "key",
+      "file": "key-7"
     },
     {
       "cue": "key-tap",
-      "at": 3.5,
-      "cents": 0,
-      "moveMs": 14,
-      "downDb": 0,
-      "press": 2
+      "at": 3.4833,
+      "frame": 209,
+      "sample": 167200,
+      "class": "key",
+      "file": "key-4"
+    },
+    {
+      "cue": "key-tap",
+      "at": 3.5167,
+      "frame": 211,
+      "sample": 168800,
+      "class": "key",
+      "file": "key-7"
     },
     {
       "cue": "key-tap",
       "at": 3.5667,
-      "cents": 0,
-      "moveMs": -9,
-      "downDb": -2.5,
-      "press": 5
+      "frame": 214,
+      "sample": 171200,
+      "class": "key",
+      "file": "key-4"
     },
     {
       "cue": "key-tap",
-      "at": 3.65,
-      "cents": 0,
-      "moveMs": 18,
-      "downDb": -1,
-      "press": 8
+      "at": 3.6,
+      "frame": 216,
+      "sample": 172800,
+      "class": "space",
+      "file": "space-1"
     },
     {
       "cue": "key-tap",
       "at": 3.7167,
-      "cents": 0,
-      "moveMs": -16,
-      "downDb": -4,
-      "press": 1
+      "frame": 223,
+      "sample": 178400,
+      "class": "key",
+      "file": "key-6"
     },
     {
       "cue": "key-tap",
-      "at": 3.7833,
-      "cents": 0,
-      "moveMs": 6,
-      "downDb": -0.5,
-      "press": 4
+      "at": 3.7667,
+      "frame": 226,
+      "sample": 180800,
+      "class": "key",
+      "file": "key-4"
     },
     {
       "cue": "key-tap",
-      "at": 3.85,
-      "cents": 0,
-      "moveMs": -20,
-      "downDb": -3,
-      "press": 7
+      "at": 3.8,
+      "frame": 228,
+      "sample": 182400,
+      "class": "space",
+      "file": "space-0"
     },
     {
       "cue": "key-tap",
-      "at": 3.9333,
-      "cents": 0,
-      "moveMs": 11,
-      "downDb": -1.5,
-      "press": 0
+      "at": 3.9167,
+      "frame": 235,
+      "sample": 188000,
+      "class": "key",
+      "file": "key-6"
     },
     {
       "cue": "key-tap",
-      "at": 4,
-      "cents": 0,
-      "moveMs": -4,
-      "downDb": 0,
-      "press": 3
+      "at": 3.9667,
+      "frame": 238,
+      "sample": 190400,
+      "class": "key",
+      "file": "key-3"
     },
     {
       "cue": "key-tap",
-      "at": 4.0667,
-      "cents": 0,
-      "moveMs": 20,
-      "downDb": -2.5,
-      "press": 6
+      "at": 4.0167,
+      "frame": 241,
+      "sample": 192800,
+      "class": "key",
+      "file": "key-7"
+    },
+    {
+      "cue": "key-tap",
+      "at": 4.05,
+      "frame": 243,
+      "sample": 194400,
+      "class": "key",
+      "file": "key-4"
+    },
+    {
+      "cue": "key-tap",
+      "at": 4.0833,
+      "frame": 245,
+      "sample": 196000,
+      "class": "key",
+      "file": "key-7"
+    },
+    {
+      "cue": "key-tap",
+      "at": 4.1167,
+      "frame": 247,
+      "sample": 197600,
+      "class": "key",
+      "file": "key-5"
     },
     {
       "cue": "key-tap",
       "at": 4.15,
-      "cents": 0,
-      "moveMs": -13,
-      "downDb": -1,
-      "press": 9
+      "frame": 249,
+      "sample": 199200,
+      "class": "key",
+      "file": "key-4"
     },
     {
       "cue": "key-tap",
-      "at": 4.2167,
-      "cents": 0,
-      "moveMs": 8,
-      "downDb": -4,
-      "press": 2
+      "at": 4.1833,
+      "frame": 251,
+      "sample": 200800,
+      "class": "key",
+      "file": "key-7"
+    },
+    {
+      "cue": "key-tap",
+      "at": 4.2333,
+      "frame": 254,
+      "sample": 203200,
+      "class": "key",
+      "file": "key-4"
     },
     {
       "cue": "key-tap",
       "at": 4.2833,
-      "cents": 0,
-      "moveMs": -18,
-      "downDb": -0.5,
-      "press": 5
+      "frame": 257,
+      "sample": 205600,
+      "class": "space",
+      "file": "space-1"
     },
     {
       "cue": "key-tap",
-      "at": 4.35,
-      "cents": 0,
-      "moveMs": 0,
-      "downDb": -3,
-      "press": 8
+      "at": 4.4667,
+      "frame": 268,
+      "sample": 214400,
+      "class": "key",
+      "file": "key-7"
     },
     {
       "cue": "key-tap",
-      "at": 4.4333,
-      "cents": 0,
-      "moveMs": 14,
-      "downDb": -1.5,
-      "press": 1
+      "at": 4.5167,
+      "frame": 271,
+      "sample": 216800,
+      "class": "key",
+      "file": "key-0"
     },
     {
       "cue": "key-tap",
-      "at": 4.5,
-      "cents": 0,
-      "moveMs": -9,
-      "downDb": 0,
-      "press": 4
+      "at": 4.55,
+      "frame": 273,
+      "sample": 218400,
+      "class": "key",
+      "file": "key-1"
     },
     {
       "cue": "key-tap",
-      "at": 4.5667,
-      "cents": 0,
-      "moveMs": 18,
-      "downDb": -2.5,
-      "press": 7
+      "at": 4.6,
+      "frame": 276,
+      "sample": 220800,
+      "class": "key",
+      "file": "key-3"
     },
     {
       "cue": "key-tap",
       "at": 4.65,
-      "cents": 0,
-      "moveMs": -16,
-      "downDb": -1,
-      "press": 0
+      "frame": 279,
+      "sample": 223200,
+      "class": "space",
+      "file": "space-0"
     },
     {
       "cue": "key-tap",
-      "at": 4.7167,
-      "cents": 0,
-      "moveMs": 6,
-      "downDb": -4,
-      "press": 3
+      "at": 4.7333,
+      "frame": 284,
+      "sample": 227200,
+      "class": "key",
+      "file": "key-0"
     },
     {
       "cue": "key-tap",
-      "at": 4.7833,
-      "cents": 0,
-      "moveMs": -20,
-      "downDb": -0.5,
-      "press": 6
+      "at": 4.7667,
+      "frame": 286,
+      "sample": 228800,
+      "class": "space",
+      "file": "space-1"
     },
     {
       "cue": "key-tap",
       "at": 4.85,
-      "cents": 0,
-      "moveMs": 11,
-      "downDb": -3,
-      "press": 9
+      "frame": 291,
+      "sample": 232800,
+      "class": "key",
+      "file": "key-1"
     },
     {
       "cue": "key-tap",
-      "at": 4.9333,
-      "cents": 0,
-      "moveMs": -4,
-      "downDb": -1.5,
-      "press": 2
+      "at": 4.9,
+      "frame": 294,
+      "sample": 235200,
+      "class": "key",
+      "file": "key-5"
+    },
+    {
+      "cue": "key-tap",
+      "at": 4.95,
+      "frame": 297,
+      "sample": 237600,
+      "class": "key",
+      "file": "key-7"
     },
     {
       "cue": "key-tap",
       "at": 5,
-      "cents": 0,
-      "moveMs": 20,
-      "downDb": 0,
-      "press": 5
+      "frame": 300,
+      "sample": 240000,
+      "class": "key",
+      "file": "key-2"
     },
     {
       "cue": "key-tap",
-      "at": 5.0667,
-      "cents": 0,
-      "moveMs": -13,
-      "downDb": -2.5,
-      "press": 8
+      "at": 5.0333,
+      "frame": 302,
+      "sample": 241600,
+      "class": "key",
+      "file": "key-4"
     },
     {
       "cue": "key-tap",
-      "at": 5.15,
-      "cents": 0,
-      "moveMs": 8,
-      "downDb": -1,
-      "press": 1
+      "at": 5.0833,
+      "frame": 305,
+      "sample": 244000,
+      "class": "space",
+      "file": "space-0"
     },
     {
       "cue": "key-tap",
-      "at": 5.2167,
-      "cents": 0,
-      "moveMs": -18,
-      "downDb": -4,
-      "press": 4
+      "at": 5.2,
+      "frame": 312,
+      "sample": 249600,
+      "class": "key",
+      "file": "key-1"
+    },
+    {
+      "cue": "key-tap",
+      "at": 5.25,
+      "frame": 315,
+      "sample": 252000,
+      "class": "key",
+      "file": "key-7"
     },
     {
       "cue": "key-tap",
       "at": 5.2833,
-      "cents": 0,
-      "moveMs": 0,
-      "downDb": -0.5,
-      "press": 7
+      "frame": 317,
+      "sample": 253600,
+      "class": "key",
+      "file": "key-1"
     },
     {
       "cue": "key-tap",
-      "at": 5.35,
-      "cents": 0,
-      "moveMs": 14,
-      "downDb": -3,
-      "press": 0
+      "at": 5.3167,
+      "frame": 319,
+      "sample": 255200,
+      "class": "space",
+      "file": "space-1"
     },
     {
       "cue": "key-tap",
-      "at": 5.4333,
-      "cents": 0,
-      "moveMs": -9,
-      "downDb": -1.5,
-      "press": 3
+      "at": 5.4,
+      "frame": 324,
+      "sample": 259200,
+      "class": "key",
+      "file": "key-3"
     },
     {
       "cue": "key-tap",
-      "at": 5.5,
-      "cents": 0,
-      "moveMs": 18,
-      "downDb": 0,
-      "press": 6
+      "at": 5.45,
+      "frame": 327,
+      "sample": 261600,
+      "class": "key",
+      "file": "key-7"
     },
     {
       "cue": "key-tap",
-      "at": 5.5667,
-      "cents": 0,
-      "moveMs": -16,
-      "downDb": -2.5,
-      "press": 9
+      "at": 5.4833,
+      "frame": 329,
+      "sample": 263200,
+      "class": "key",
+      "file": "key-1"
     },
     {
       "cue": "key-tap",
-      "at": 5.65,
-      "cents": 0,
-      "moveMs": 6,
-      "downDb": -1,
-      "press": 2
+      "at": 5.5333,
+      "frame": 332,
+      "sample": 265600,
+      "class": "space",
+      "file": "space-0"
+    },
+    {
+      "cue": "key-tap",
+      "at": 5.6167,
+      "frame": 337,
+      "sample": 269600,
+      "class": "key",
+      "file": "key-6"
+    },
+    {
+      "cue": "key-tap",
+      "at": 5.6667,
+      "frame": 340,
+      "sample": 272000,
+      "class": "key",
+      "file": "key-7"
     },
     {
       "cue": "key-tap",
       "at": 5.7167,
-      "cents": 0,
-      "moveMs": -20,
-      "downDb": -4,
-      "press": 5
+      "frame": 343,
+      "sample": 274400,
+      "class": "key",
+      "file": "key-5"
+    },
+    {
+      "cue": "key-tap",
+      "at": 5.75,
+      "frame": 345,
+      "sample": 276000,
+      "class": "key",
+      "file": "key-2"
     },
     {
       "cue": "key-tap",
       "at": 5.7833,
-      "cents": 0,
-      "moveMs": 11,
-      "downDb": -0.5,
-      "press": 8
+      "frame": 347,
+      "sample": 277600,
+      "class": "key",
+      "file": "key-7"
     },
     {
       "cue": "key-tap",
-      "at": 5.85,
-      "cents": 0,
-      "moveMs": -4,
-      "downDb": -3,
-      "press": 1
+      "at": 5.8167,
+      "frame": 349,
+      "sample": 279200,
+      "class": "key",
+      "file": "key-0"
     },
     {
       "cue": "key-tap",
-      "at": 5.9333,
-      "cents": 0,
-      "moveMs": 20,
-      "downDb": -1.5,
-      "press": 4
+      "at": 5.8667,
+      "frame": 352,
+      "sample": 281600,
+      "class": "space",
+      "file": "space-1"
+    },
+    {
+      "cue": "key-tap",
+      "at": 5.95,
+      "frame": 357,
+      "sample": 285600,
+      "class": "key",
+      "file": "key-7"
     },
     {
       "cue": "key-tap",
       "at": 6,
-      "cents": 0,
-      "moveMs": -13,
-      "downDb": 0,
-      "press": 7
+      "frame": 360,
+      "sample": 288000,
+      "class": "key",
+      "file": "key-4"
     },
     {
       "cue": "key-tap",
-      "at": 6.0667,
-      "cents": 0,
-      "moveMs": 8,
-      "downDb": -2.5,
-      "press": 0
+      "at": 6.05,
+      "frame": 363,
+      "sample": 290400,
+      "class": "key",
+      "file": "key-3"
     },
     {
       "cue": "key-tap",
-      "at": 6.15,
-      "cents": 0,
-      "moveMs": -18,
-      "downDb": -1,
-      "press": 3
+      "at": 6.0833,
+      "frame": 365,
+      "sample": 292000,
+      "class": "key",
+      "file": "key-0"
     },
     {
       "cue": "key-tap",
-      "at": 6.2167,
-      "cents": 0,
-      "moveMs": 0,
-      "downDb": -4,
-      "press": 6
+      "at": 6.1333,
+      "frame": 368,
+      "sample": 294400,
+      "class": "key",
+      "file": "key-2"
+    },
+    {
+      "cue": "key-tap",
+      "at": 6.1833,
+      "frame": 371,
+      "sample": 296800,
+      "class": "key",
+      "file": "key-7"
+    },
+    {
+      "cue": "key-tap",
+      "at": 6.2333,
+      "frame": 374,
+      "sample": 299200,
+      "class": "key",
+      "file": "key-0"
     },
     {
       "cue": "key-tap",
       "at": 6.2833,
-      "cents": 0,
-      "moveMs": 14,
-      "downDb": -0.5,
-      "press": 9
-    },
-    {
-      "cue": "key-tap",
-      "at": 6.35,
-      "cents": 0,
-      "moveMs": -9,
-      "downDb": -3,
-      "press": 2
-    },
-    {
-      "cue": "key-tap",
-      "at": 6.4333,
-      "cents": 0,
-      "moveMs": 18,
-      "downDb": -1.5,
-      "press": 5
-    },
-    {
-      "cue": "key-tap",
-      "at": 6.5,
-      "cents": 0,
-      "moveMs": -16,
-      "downDb": 0,
-      "press": 8
-    },
-    {
-      "cue": "key-tap",
-      "at": 6.5667,
-      "cents": 0,
-      "moveMs": 6,
-      "downDb": -2.5,
-      "press": 1
-    },
-    {
-      "cue": "key-tap",
-      "at": 6.65,
-      "cents": 0,
-      "moveMs": -20,
-      "downDb": -1,
-      "press": 4
-    },
-    {
-      "cue": "key-tap",
-      "at": 6.7167,
-      "cents": 0,
-      "moveMs": 11,
-      "downDb": -4,
-      "press": 7
-    },
-    {
-      "cue": "key-tap",
-      "at": 6.7833,
-      "cents": 0,
-      "moveMs": -4,
-      "downDb": -0.5,
-      "press": 0
-    },
-    {
-      "cue": "key-tap",
-      "at": 6.85,
-      "cents": 0,
-      "moveMs": 20,
-      "downDb": -3,
-      "press": 3
-    },
-    {
-      "cue": "key-tap",
-      "at": 6.9333,
-      "cents": 0,
-      "moveMs": -13,
-      "downDb": -1.5,
-      "press": 6
-    },
-    {
-      "cue": "key-tap",
-      "at": 7,
-      "cents": 0,
-      "moveMs": 8,
-      "downDb": 0,
-      "press": 9
-    },
-    {
-      "cue": "key-tap",
-      "at": 7.0667,
-      "cents": 0,
-      "moveMs": -18,
-      "downDb": -2.5,
-      "press": 2
-    },
-    {
-      "cue": "key-tap",
-      "at": 7.15,
-      "cents": 0,
-      "moveMs": 0,
-      "downDb": -1,
-      "press": 5
-    },
-    {
-      "cue": "key-tap",
-      "at": 7.2167,
-      "cents": 0,
-      "moveMs": 14,
-      "downDb": -4,
-      "press": 8
-    },
-    {
-      "cue": "key-tap",
-      "at": 7.2833,
-      "cents": 0,
-      "moveMs": -9,
-      "downDb": -0.5,
-      "press": 1
-    },
-    {
-      "cue": "key-tap",
-      "at": 7.35,
-      "cents": 0,
-      "moveMs": 18,
-      "downDb": -3,
-      "press": 4
-    },
-    {
-      "cue": "key-tap",
-      "at": 7.4333,
-      "cents": 0,
-      "moveMs": -16,
-      "downDb": -1.5,
-      "press": 7
-    },
-    {
-      "cue": "key-tap",
-      "at": 7.5,
-      "cents": 0,
-      "moveMs": 6,
-      "downDb": 0,
-      "press": 0
-    },
-    {
-      "cue": "key-tap",
-      "at": 7.5667,
-      "cents": 0,
-      "moveMs": -20,
-      "downDb": -2.5,
-      "press": 3
-    },
-    {
-      "cue": "key-tap",
-      "at": 7.65,
-      "cents": 0,
-      "moveMs": 11,
-      "downDb": -1,
-      "press": 6
-    },
-    {
-      "cue": "key-tap",
-      "at": 7.7167,
-      "cents": 0,
-      "moveMs": -4,
-      "downDb": -4,
-      "press": 9
-    },
-    {
-      "cue": "key-tap",
-      "at": 7.7833,
-      "cents": 0,
-      "moveMs": 20,
-      "downDb": -0.5,
-      "press": 2
-    },
-    {
-      "cue": "key-tap",
-      "at": 7.85,
-      "cents": 0,
-      "moveMs": -13,
-      "downDb": -3,
-      "press": 5
-    },
-    {
-      "cue": "key-tap",
-      "at": 7.9333,
-      "cents": 0,
-      "moveMs": 8,
-      "downDb": -1.5,
-      "press": 8
-    },
-    {
-      "cue": "key-tap",
-      "at": 8,
-      "cents": 0,
-      "moveMs": -18,
-      "downDb": 0,
-      "press": 1
-    },
-    {
-      "cue": "key-tap",
-      "at": 8.0667,
-      "cents": 0,
-      "moveMs": 0,
-      "downDb": -2.5,
-      "press": 4
-    },
-    {
-      "cue": "key-tap",
-      "at": 8.15,
-      "cents": 0,
-      "moveMs": 14,
-      "downDb": -1,
-      "press": 7
-    },
-    {
-      "cue": "key-tap",
-      "at": 8.2167,
-      "cents": 0,
-      "moveMs": -9,
-      "downDb": -4,
-      "press": 0
-    },
-    {
-      "cue": "key-tap",
-      "at": 8.2833,
-      "cents": 0,
-      "moveMs": 18,
-      "downDb": -0.5,
-      "press": 3
-    },
-    {
-      "cue": "key-tap",
-      "at": 8.35,
-      "cents": 0,
-      "moveMs": -16,
-      "downDb": -3,
-      "press": 6
-    },
-    {
-      "cue": "key-tap",
-      "at": 8.4333,
-      "cents": 0,
-      "moveMs": 6,
-      "downDb": -1.5,
-      "press": 9
+      "frame": 377,
+      "sample": 301600,
+      "class": "key",
+      "file": "key-5"
     },
     {
       "cue": "ui-send",
-      "at": 9.3,
-      "cents": 0
+      "at": 7.15,
+      "frame": 429,
+      "sample": 343200,
+      "class": "send",
+      "file": "send-0"
     },
     {
       "cue": "riser",
-      "at": 13.25,
-      "cents": 0
+      "at": 11.1
     },
     {
       "cue": "music-box",
-      "at": 14.45,
-      "cents": 0
+      "at": 12.3
     },
     {
       "cue": "lift",
-      "at": 24.05,
-      "cents": 0
+      "at": 21.9
     },
     {
       "cue": "shake-spring",
-      "at": 24.05,
-      "cents": 0,
+      "at": 21.9,
       "downDb": -3,
       "riseMs": 30
     },
     {
       "cue": "glass-clink",
-      "at": 26.45,
-      "cents": 0
+      "at": 24.3
     },
     {
       "cue": "lift",
-      "at": 36.05,
-      "cents": 0
+      "at": 33.9
     },
     {
       "cue": "shake-summer",
-      "at": 36.05,
-      "cents": 0,
+      "at": 33.9,
       "downDb": -3,
       "riseMs": 30
     },
     {
       "cue": "glass-clink",
-      "at": 38.45,
-      "cents": 0
+      "at": 36.3
     },
     {
       "cue": "lift",
-      "at": 48.05,
-      "cents": 0
+      "at": 45.9
     },
     {
       "cue": "shake-fall",
-      "at": 48.05,
-      "cents": 0,
+      "at": 45.9,
       "downDb": -6,
       "riseMs": 30
     },
     {
       "cue": "glass-clink",
-      "at": 50.45,
-      "cents": 0
+      "at": 48.3
     },
     {
       "cue": "lift",
-      "at": 60.05,
-      "cents": 0
+      "at": 57.9
     },
     {
       "cue": "shake-winter",
-      "at": 60.05,
-      "cents": 0,
+      "at": 57.9,
       "downDb": -3,
       "riseMs": 30
     },
     {
       "cue": "glass-clink",
-      "at": 62.45,
-      "cents": 0
+      "at": 60.3
     },
     {
       "cue": "music-box",
-      "at": 72.05,
-      "cents": 0
+      "at": 69.9
     },
     {
       "cue": "amb-winter",
-      "from": 14.45,
-      "to": 26.45
+      "from": 12.3,
+      "to": 24.3
     },
     {
       "cue": "amb-spring",
-      "from": 24.05,
-      "to": 38.45
+      "from": 21.9,
+      "to": 36.3
     },
     {
       "cue": "amb-summer",
-      "from": 36.05,
-      "to": 50.45
+      "from": 33.9,
+      "to": 48.3
     },
     {
       "cue": "amb-fall",
-      "from": 48.05,
-      "to": 62.45
+      "from": 45.9,
+      "to": 60.3
     },
     {
       "cue": "amb-winter",
-      "from": 60.05,
-      "to": 74.45
+      "from": 57.9,
+      "to": 72.3
     }
   ],
   "skipped": [
@@ -822,15 +826,6 @@
     }
   ],
   "laid": [
-    {
-      "cue": "key-tap",
-      "state": "laid by decision 141",
-      "kept": false,
-      "times": 84,
-      "presses": 10,
-      "step": 3,
-      "varied": false
-    },
     {
       "cue": "shake-summer",
       "state": "laid by decision 141, the water of shake-spring",
@@ -855,10 +850,101 @@
     "taps": 84,
     "withoutKey": 0,
     "keysWithoutTap": 0,
-    "limitMs": 20,
-    "largestOffsetMs": 20,
-    "earliestMs": -20,
-    "latestMs": 20
+    "largestOffsetSamples": 0,
+    "files": {
+      "key-5": 5,
+      "key-7": 16,
+      "key-0": 8,
+      "key-1": 8,
+      "key-2": 8,
+      "space-1": 7,
+      "key-4": 13,
+      "space-0": 6,
+      "key-3": 9,
+      "key-6": 4
+    },
+    "sameFileTwice": 0,
+    "gainDb": -15.75,
+    "level": {
+      "measuredIn": "the finished mix, after the master",
+      "from": 1.9667,
+      "to": 6.4233,
+      "alone": true,
+      "shortTermLufs": -30.002,
+      "windowFrom": 2.0667,
+      "truePeakDb": -14.887,
+      "peakAt": 2.9196,
+      "peakKey": {
+        "frame": 175,
+        "file": "key-4"
+      },
+      "leftOverRightDb": 0,
+      "send": {
+        "at": 7.15,
+        "truePeakDb": -9.18,
+        "overKeysDb": 5.708
+      },
+      "wanted": {
+        "shortTermLufs": -30,
+        "withinLu": 1.5,
+        "maxTruePeakDb": -14
+      },
+      "inside": true
+    }
+  },
+  "levelChange": {
+    "cue": "ui-level",
+    "presses": 2,
+    "laid": 2,
+    "gainDb": -11.13,
+    "ticks": [
+      {
+        "frame": 53,
+        "at": 0.8833,
+        "sample": 42400,
+        "file": "step-0",
+        "truePeakDb": -11.998
+      },
+      {
+        "frame": 100,
+        "at": 1.6667,
+        "sample": 80000,
+        "file": "step-0",
+        "truePeakDb": -11.998
+      }
+    ],
+    "wanted": {
+      "truePeakDb": -12,
+      "withinDb": 0.5
+    },
+    "inside": true
+  },
+  "send": {
+    "cue": "ui-send",
+    "presses": 1,
+    "laid": 1,
+    "ownTakeLaid": 0,
+    "gainDb": -8.43,
+    "sends": [
+      {
+        "frame": 429,
+        "at": 7.15,
+        "sample": 343200,
+        "file": "send-0",
+        "loudestLufs": -32.002,
+        "windowFrom": 7.05,
+        "truePeakDb": -9.18,
+        "alone": true
+      }
+    ],
+    "wanted": {
+      "lufs": -32,
+      "withinLu": 1,
+      "maxTruePeakDb": -6,
+      "windowSeconds": 0.4,
+      "hopSeconds": 0.05
+    },
+    "inside": true
   },
   "music": {
     "candidate": "four-tracks",
@@ -866,7 +952,7 @@
     "parts": [
       {
         "id": "music-winter",
-        "at": 14.45,
+        "at": 12.3,
         "fromBar": 2,
         "toBar": 6,
         "sourceAt": 4.808,
@@ -879,7 +965,7 @@
       },
       {
         "id": "music-spring",
-        "at": 26.45,
+        "at": 24.3,
         "fromBar": 0,
         "toBar": 4,
         "sourceAt": 0.006,
@@ -892,7 +978,7 @@
       },
       {
         "id": "music-summer",
-        "at": 38.45,
+        "at": 36.3,
         "fromBar": 0,
         "toBar": 4,
         "sourceAt": 0.012,
@@ -905,7 +991,7 @@
       },
       {
         "id": "music-fall",
-        "at": 50.45,
+        "at": 48.3,
         "fromBar": 1,
         "toBar": 5,
         "sourceAt": 2.404,
@@ -918,7 +1004,7 @@
       },
       {
         "id": "music-winter",
-        "at": 62.45,
+        "at": 60.3,
         "fromBar": 6,
         "toBar": 10,
         "sourceAt": 14.409,
@@ -934,31 +1020,31 @@
   },
   "landings": {
     "at": [
-      26.45,
-      38.45,
-      50.45,
-      62.45
+      24.3,
+      36.3,
+      48.3,
+      60.3
     ],
     "firstMomentSeconds": 0.05,
     "beforeDb": [
-      -11.04,
+      -11.05,
       -9.93,
-      -12.9,
-      -14.7
+      -12.92,
+      -14.71
     ],
     "trimsDb": [
-      -1.28,
-      -2.38,
+      -1.27,
+      -2.39,
       0.59,
-      2.38
+      2.39
     ],
     "afterDb": [
-      -12.3,
-      -11.71,
-      -12.3,
-      -12.3
+      -12.31,
+      -11.73,
+      -12.31,
+      -12.31
     ],
-    "spreadDb": 0.6,
+    "spreadDb": 0.59,
     "rounds": 1
   },
   "channels": {
@@ -968,28 +1054,38 @@
   "master": {
     "targetLufs": -14,
     "ceilingDb": -1,
-    "gainDb": 2.078,
-    "limiterReductionDb": 1.29,
+    "gainDb": 2.064,
+    "limiterReductionDb": 1.28,
     "lufs": -14.02,
-    "truePeakDb": -1.3,
+    "truePeakDb": -1.15,
     "passes": 2,
     "silent": false,
     "encoded": {
       "codec": "aac",
       "kbps": 256,
-      "truePeakDb": -1.37,
+      "truePeakDb": -1.29,
       "roomDb": 0,
       "gaveWay": [
         {
-          "at": 41.445,
-          "db": 0.15
+          "at": 31.275,
+          "db": 0.13
         }
       ]
     }
   },
   "inputs": {
-    "laid:key-tap": "d39cd9e6a38b41bfff04ff2263811ec76ca0c40efc15262e60cdf90b86fbb23c",
-    "ui-send": "e7cb8c15334e581643d44fa0ca2d50dbee2718fadd6fd904d70d0ef8b84aa34a",
+    "typing:key-5": "a8d2d3d87f19e7a0671b0350343efa985b5325c6af525b1a906119961ea57619",
+    "typing:key-7": "856689c2b410ca98ebeb78ca95e6fdd1300e393bb629e6658fa16808c32bc112",
+    "typing:key-0": "f6a48e630da7581a4ad5add806ac60b9c29a4a2d8cacfae9826d926232c28c69",
+    "typing:key-1": "740862d612ece1f31d7c415d46d3d41b495ffc24c33342eb1d1d96dd940ef55d",
+    "typing:key-2": "9ea21aac9b845e09889c6fa73e2e58ca97cddce75848ad7cd277f4f2fe17d14c",
+    "typing:space-1": "05b37f49c89a4273e85959b35b4393f7a3d865dcb43e5761f277ac4de0f76b0a",
+    "typing:key-4": "5ac84cb48854ab231da1fa310380058dde4e91a74e45ea9160abac8301a63538",
+    "typing:space-0": "e107f52a654d47632fd409f21753395c593d0dcf101b508e29365eced315889a",
+    "typing:key-3": "25ca6465e9396b09f2192d1be67a810e04c08db14decb959b88f77f0d2cdd4c3",
+    "typing:key-6": "7380ba77f7bab4b0777eb3d0d2b2449c97df635ab6c7040c3060d22193fa3909",
+    "typing:step-0": "2b01b940b141de9e1997dd02c999fe13e3b6c594749e151c52128b0554d1b647",
+    "typing:send-0": "0ad9a092db3681b605c4cc67c80fe12cc79ca101c651e8cbe73860fd5fe5443a",
     "riser": "3a9aa41c40237b23ad846e32e0e239d7f11415a9bed99992f4647b3bfcde19ab",
     "music-box": "72151df063e96e705b89f33748f908f0c03530a75cfac77da7719a3c6a5c9a82",
     "lift": "3def1da6008ad9f0cb4e3435664c84e5bc123b468ffa00a1872b2ae509ee85c6",
@@ -1009,11 +1105,11 @@
   },
   "measuredByFfmpeg": {
     "lufs": -14,
-    "lra": 3.6,
-    "truePeakDb": -1.3
+    "lra": 10.1,
+    "truePeakDb": -1.1
   },
-  "sha256": "883ee8bd67c284161d0156b0e10fcc7dc79be5c0526423809174e456544b5515",
+  "sha256": "7a4b56a3ac577157de3a61b6d72ec42f8b3e8add0482a82aaf07540e7022c68e",
   "musicStem": null,
-  "engineHash": "108b05aa8366ba41",
-  "time": "2026-11-26T07:49:32.688Z"
+  "engineHash": "d0ce81a8ab4d4654",
+  "time": "2026-11-28T20:51:48.238Z"
 }

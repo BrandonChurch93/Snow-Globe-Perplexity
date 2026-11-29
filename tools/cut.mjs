@@ -85,7 +85,7 @@ function cuesText(c) {
   out.push('')
   const taps = o.cues.filter((q) => q.cue === 'key-tap')
   const others = o.cues.filter((q) => q.cue !== 'key-tap')
-  if (taps.length) out.push(`- \`key-tap\`: ${taps.length} times, one for each character, from ${oat(taps[0].frame)} to ${oat(taps.at(-1).frame)}. The frames are in \`opening.cues\` of \`CUTLIST.json\`.`)
+  if (taps.length) out.push(`- \`key-tap\`: ${taps.length} times, one for each character, from ${oat(taps[0].frame)} to ${oat(taps.at(-1).frame)}, in the rhythm of \`intro.typing\`: ${((taps.length - 1) / ((taps.at(-1).frame - taps[0].frame) / o.fps)).toFixed(1)} gaps a second. The frame, the class and the file of each key are in \`opening.cues\` of \`CUTLIST.json\`.`)
   for (const q of others) out.push(`- \`${q.cue}\`: ${oat(q.frame)}, frame ${q.frame}.`)
   out.push('')
   out.push('## The card loop')

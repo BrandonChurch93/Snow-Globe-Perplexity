@@ -1,7 +1,7 @@
 import { config } from '../config'
 import type { Moment } from '../core/stage'
 import { filmCut, type Cut } from '../film/cut'
-import { loopSeconds, wrapLoop, type LoopParticles, type SourceSwitch } from '../film/loop'
+import { cardSeason, loopSeconds, wrapLoop, type LoopParticles, type SourceSwitch } from '../film/loop'
 import { loopMoment, timelineMoment } from '../film/moments'
 import { filmPose, loopPose } from '../film/moves'
 import { openingPlan } from '../film/opening'
@@ -84,7 +84,10 @@ export class Autopilot {
 export class LoopPlayer {
   private t = 0
 
-  constructor(private readonly particles: SourceSwitch, private readonly loop: LoopParticles, private readonly season: string = config.defaultSeason) {}
+  /** Plays the card unless it is given a season, and asks the loop for the paths of the season it plays. */
+  constructor(private readonly particles: SourceSwitch, private readonly loop: LoopParticles, private readonly season: string = cardSeason()) {
+    loop.setSeason?.(season)
+  }
 
   get seconds(): number {
     return this.t

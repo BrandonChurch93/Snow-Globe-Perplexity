@@ -16,7 +16,13 @@ const FOOT_RADIUS_MM = config.globe.baseDiameterMm / 2
 
 export const PETALS = { count: 300, nearMm: 63, farMm: 240, sizeMm: [4.4, 12.5], clumpMm: 74, wetShare: 0.2, focusMm: 60, far: [70, 330], near: [4, 80], farMips: 3.2, nearMips: 4.2, incomingHalfTurns: [1, 1.4] as const, inkRadiusShare: 0.44 }
 export const JUMP = { reachMm: 60, shockMmPerSecond: 1500, heightMm: 15, flight: [0.34, 0.8], shiftMm: 9, rise: 0.5, floor: 0.1, footClearMm: 2, contactEaseSeconds: 0.12 }
-export const POOL = { radiusMm: 15, outMm: 8.5, fillSeconds: 5 }
+/**
+ * `calmSeconds` and `wakeSeconds` are read in a shake that keeps its season alone (arrival.ts, `poolRings`): how long the pool's
+ * rings take to die once the trickle leaves the base, and to grow again once the first water is back.
+ * - `calmSeconds`: one turn of the rings (`POOL_RING_RATE`, 8.5 radians a second). The last ring the trickle made runs out by its own width and none follows it.
+ * - `wakeSeconds`: the first ring's way from the trickle's foot to the middle of the pool, `outMm` at the rings' own speed (`POOL_RING_RATE` over the 1.9 radians a millimetre of the shader's line for their phase, 4.47 mm a second).
+ */
+export const POOL = { radiusMm: 15, outMm: 8.5, fillSeconds: 5, calmSeconds: 0.74, wakeSeconds: 1.9 }
 
 const veil = {
   transparent: true,
@@ -28,6 +34,12 @@ const veil = {
   blendSrcAlpha: THREE.ZeroFactor,
   blendDstAlpha: THREE.OneFactor,
 } as const
+
+/**
+ * The pool's own copy of the trickle's `uWater`, set each frame in `update`: the same numbers, but for the strength in a shake
+ * that keeps its season (`poolWater`). Everywhere else the pool reads what the trickle reads.
+ */
+const poolUniform = { value: waterUniforms.uWater.value.clone() }
 
 const uniforms = {
   uPetals: { value: null as THREE.Texture | null },
@@ -250,6 +262,16 @@ void main() {
 }
 `
 
+/**
+ * How fast the pool's rings turn, radians a second. The number stands here and nowhere else: the pool's shader gets its line
+ * for the rings' phase written from it, and the card loop's clock (arrival.ts, `poolClock`) reads this constant. Nothing reads
+ * the number back out of the shader's text, so the way that text is spaced or broken into lines can stop no build.
+ */
+export const POOL_RING_RATE: number = 8.5
+
+/** A number as a shader writes a float: the shortest text that reads back as the same number, with a point or an exponent in it. */
+const glslFloat = (n: number): string => (Number.isInteger(n) ? n.toFixed(1) : String(n))
+
 const POOL_FRAG = `
 ${ROOM_GLSL}
 uniform vec4 uPoolAt;
@@ -285,7 +307,7 @@ void main() {
   float re = length(e);
   float live = uPoolIn.w;
   float wave = live * exp(-re / 13.0) * 0.8;
-  float phase = re * 1.9 - uPoolIn.z * 8.5;
+  float phase = re * 1.9 - uPoolIn.z * ${glslFloat(POOL_RING_RATE)};
   vec2 grad = dir * (0.1 * lip) + (e / max(re, 1e-3)) * (wave * cos(phase)) + 0.1 * live * vec2(poolNoise(p * 1.1 + uPoolIn.z * 0.6) - 0.5, poolNoise(p * 1.1 + 7.0 - uPoolIn.z * 0.5) - 0.5);
   vec3 n = normalize(vec3(-grad.x, 1.0, -grad.y));
   vec3 v = normalize(cameraPosition - vStageWorld);
@@ -410,7 +432,7 @@ function makeSurface(): THREE.Group {
   far.position.y = 0.05
   far.frustumCulled = false
   far.renderOrder = 2
-  const pool = new THREE.Mesh(new THREE.PlaneGeometry(4.4 * POOL.radiusMm, 4.4 * POOL.radiusMm), stageShader({ ...lit, uniforms: shared, fragment: POOL_FRAG, params: { ...veil } }))
+  const pool = new THREE.Mesh(new THREE.PlaneGeometry(4.4 * POOL.radiusMm, 4.4 * POOL.radiusMm), stageShader({ ...lit, uniforms: { ...shared, uWater: poolUniform }, fragment: POOL_FRAG, params: { ...veil } }))
   pool.rotation.x = -Math.PI / 2
   pool.frustumCulled = false
   pool.renderOrder = 3
@@ -449,9 +471,21 @@ function petalContactShare(sinceLanding: number): number {
   return t * t * (3 - 2 * t)
 }
 
+/** The share of the jump's clock the petals read. A landing eases it in from nothing; a shake that keeps its season leaves it whole, so its landing moves no petal. */
+export function petalContact(moment: Pick<KitMoment, 'sinceLanding' | 'kept'>): number {
+  return moment.kept ? 1 : petalContactShare(moment.sinceLanding)
+}
+
+/** The strength of the pool's water: the trickle's, and whole through a shake that keeps its season, where the pool lies as at rest while the trickle leaves the base and comes back. */
+export function poolWater(moment: Pick<KitMoment, 'kept'>, trickle: number): number {
+  return moment.kept ? 1 : trickle
+}
+
 export function update(moment: KitMoment): void {
   // The arrival cues the puff early; blend that clock in from zero at actual contact.
-  uniforms.uJump.value.y = petalContactShare(moment.sinceLanding)
+  uniforms.uJump.value.y = petalContact(moment)
+  // The base has set the trickle for this frame (src/seasons/spring/index.ts updates it first).
+  poolUniform.value.copy(waterUniforms.uWater.value).setW(poolWater(moment, waterUniforms.uWater.value.w))
   const f = moment.frame
   const flies = f.from !== f.to && (f.from.season === 'spring' || f.to.season === 'spring') && gustStreaks(f.sample, f.to.season === 'spring', f.blurMm, f.pose.focusMm)
   for (const show of inAir) show(flies)

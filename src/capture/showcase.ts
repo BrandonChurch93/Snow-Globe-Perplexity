@@ -19,8 +19,9 @@ import { openingPlan } from '../film/opening'
 import { renderOpening } from '../film/openingPack'
 import { cutList, filmCut, type Cut } from '../film/cut'
 import { cameraKeys, cameraNumbers, filmPose, loopCamera, loopPose, MOVES, shotNotes, type ShotNote } from '../film/moves'
-import { loopGlobe, type LoopParticles, type SourceSwitch } from '../film/loop'
-import { loopMoment, timelineMoment } from '../film/moments'
+import { cardSeason, loopGlobe, type LoopParticles, type SourceSwitch } from '../film/loop'
+import { cardMoment, timelineMoment } from '../film/moments'
+import { heldUniforms, type Held } from './handed'
 import { flaggedStandIns } from '../core/standins'
 import { VIEWS } from '../diagnostics/views'
 import { levelById, stageQuality, topLevel } from '../core/quality'
@@ -65,7 +66,7 @@ export interface Showcase {
   renderFilmFrame(frameIndex: number, tier: string): Promise<void>
   opening(): { frameCount: number }
   renderOpeningFrame(frameIndex: number): Promise<void>
-  loop(): { frameCount: number }
+  loop(): { frameCount: number; season: string }
   renderLoopFrame(frameIndex: number, tier: string): Promise<void>
   dev: Dev
 }
@@ -83,7 +84,15 @@ export interface Dev {
   testShake(): { frameCount: number; first: number; liftEnd: number; strokesEnd: number; landing: number; swap: { first: number; last: number } }
   testShakeState(frameIndex: number): FilmState
   loopState(frameIndex: number): FilmState
-  loopPlan(): { frameCount: number; shake: { first: number; liftEnd: number; strokesEnd: number; landing: number } }
+  loopPlan(): { season: string; frameCount: number; shake: { first: number; liftEnd: number; strokesEnd: number; landing: number } }
+  /** The season the loop's particle paths at hand were made for, as the paths say it; null before a loop frame is drawn. */
+  loopPaths(): { season: string | null }
+  /**
+   * What the loop was handed for the sample drawn last, read only: the time its particle paths and its moment were asked for,
+   * each as the one that took it kept it (null before a loop frame is drawn), and what the scene's materials hold for the
+   * uniforms named. Nothing that is drawn changes by asking.
+   */
+  loopHanded(names: string[]): { paths: number | null; moment: number | null; uniforms: Record<string, Held[]> }
   openingPlan(): { frameCount: number; typing: { first: number; last: number }; reasoning: { first: number; open: number; choose: number; last: number }; send: number; build: { first: number; last: number }; steps: number[]; keyTaps: number[] }
   sanity(): Sanity
   watchSamples(on: boolean, at?: { x: number; y: number }): void
@@ -172,6 +181,8 @@ export function createShowcase(deps: Deps, ready: Promise<void>): Showcase {
   let tier = 'draft'
   let diag = ''
   let lastSeason: string = config.defaultSeason
+  /** The moment the loop made last, kept for the reply that reads what the loop was handed (`dev.loopHanded`); nothing draws from it. */
+  let handedMoment: Moment | null = null
   let drawn: Framing | null = null
   let filmTl: Timeline | null = null
   const stills = new Map<string, Timeline>()
@@ -218,8 +229,10 @@ export function createShowcase(deps: Deps, ready: Promise<void>): Showcase {
   const around: At = async (t, seed) => {
     loop.setTime(t)
     particles.use(loop.source)
-    lastSeason = config.defaultSeason
-    return loopMoment(config.defaultSeason, t, seed)
+    const moment = cardMoment(t, seed)
+    lastSeason = moment.season
+    handedMoment = moment
+    return moment
   }
 
   const count = (done: number) => {
@@ -435,14 +448,18 @@ export function createShowcase(deps: Deps, ready: Promise<void>): Showcase {
       opening.hidden = false
     },
     loop() {
-      return { frameCount: loopFrames() }
+      return { frameCount: loopFrames(), season: cardSeason() }
     },
     async renderLoopFrame(i, t) {
       await ready
       tier = t
+      // The loop is handed the frame's own time, not a time brought round here: a frame one past the last is drawn at the
+      // loop's length and on, so a reader of the time that does not bring it round itself makes that frame differ from
+      // frame 0 where it shows there (G14). Equal pixels in that one frame do not prove that every reader closes.
+      // What is counted by the frame comes round with the frame: the salt of its grain and the count of its samples.
       const w = wrapFrame(i)
       const f = shot(t, w / fpsFilm, loopGlobe, loopPose)
-      await picture(around, w / fpsFilm, shutter, loopPose, f.samples, 100000 + w, f.travel)
+      await picture(around, i / fpsFilm, shutter, loopPose, f.samples, 100000 + w, f.travel)
     },
     dev: {
       caps: () => ({ ...gfx.caps, precision: acc.precision }),
@@ -487,9 +504,11 @@ export function createShowcase(deps: Deps, ready: Promise<void>): Showcase {
         const g = loopGlobe(t)
         const change: Record<string, number> = {}
         for (const part of SEASONAL_PARTS) change[part] = partChange(part, 0)
-        return { camera: cameraNumbers(loopPose(t)), shot: 'loop', season: config.defaultSeason, globe: { heightMm: g.y, tiltDeg: [g.tiltX * DEG, g.tiltZ * DEG] }, change, cover: null }
+        return { camera: cameraNumbers(loopPose(t)), shot: 'loop', season: cardSeason(), globe: { heightMm: g.y, tiltDeg: [g.tiltX * DEG, g.tiltZ * DEG] }, change, cover: null }
       },
       loopPlan: () => loopPlan(),
+      loopPaths: () => ({ season: loop.madeFor ?? null }),
+      loopHanded: (names) => ({ paths: loop.rawTime ?? null, moment: handedMoment?.rawTime ?? null, uniforms: heldUniforms((stage as unknown as { scene: Parameters<typeof heldUniforms>[0] }).scene, names) }),
       openingPlan: () => openingPlan(),
       sanity: () => acc.invalid(),
       watchSamples: (on, at) => {

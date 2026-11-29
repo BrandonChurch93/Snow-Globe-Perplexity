@@ -1201,7 +1201,7 @@ export async function openingPack(dir = rel('out', 'work', 'opening', 'master'),
   const openPack = load ?? (await import(pathToFileURL(lib).href)).openPack
   const pack = await openPack(dir)
   for (const k of ['width', 'height', 'fps', 'frameCount']) if (!Number.isInteger(pack[k]) || pack[k] < 1) throw new Error(`the opening pack gives no ${k}`)
-  return { name: 'master', width: pack.width, height: pack.height, fps: pack.fps, frameCount: pack.frameCount, frame: (i) => pack.frame(i) }
+  return { name: 'master', width: pack.width, height: pack.height, fps: pack.fps, frameCount: pack.frameCount, frame: (i) => pack.frame(i), manifest: pack.manifest, binBytes: pack.binBytes }
 }
 
 export function hours(seconds) {

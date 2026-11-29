@@ -1,5 +1,6 @@
 import { config, formats, shots } from '../config'
 import { VIEWS } from '../diagnostics/views'
+import { cardSeason } from '../film/loop'
 
 export type Mode = 'live' | 'autopilot' | 'loop' | 'capture' | 'probe'
 const MODES: Mode[] = ['live', 'autopilot', 'loop', 'capture', 'probe']
@@ -46,7 +47,8 @@ export function readParams(search: string, host: string = typeof location === 'u
   const diag = q.get('diag') ?? ''
   return {
     mode,
-    season: config.seasons.includes(season) ? season : config.defaultSeason,
+    // The loop with no season named is the card, so it plays the card's season. Every other page opens on the default season.
+    season: config.seasons.includes(season) ? season : mode === 'loop' ? cardSeason() : config.defaultSeason,
     format: known ? named : config.formats.hd.id,
     tier: q.get('tier') ?? 'draft',
     assets: Object.hasOwn(config.assetSets, assets) ? assets : 'web',

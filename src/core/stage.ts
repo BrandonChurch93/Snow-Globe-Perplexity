@@ -22,6 +22,20 @@ export interface Moment {
    * from a shake that changed nothing; the cover of a change dies away over those frames (src/shake/change.ts, `CHANGE_COVER`).
    */
   left?: string | null
+  /**
+   * True where the shake of the moment's clock keeps its season: the same season stood before it, nothing came and nothing went,
+   * so what lay on the table before the shake lies there through it and after its landing, as the season at rest draws it. Only the
+   * card loop says so (src/film/moments.ts, `loopMoment`). A film, a visit and a still do not: there a landing is an arrival, also
+   * the landing of a still's test shake, whose one event names its season twice (src/film/timeline.ts, `stillTimeline`). Nothing
+   * else in a moment tells the two apart: `from`, `to`, `change` and what a stage reads of them are the same after either landing.
+   */
+  kept?: boolean
+  /**
+   * The time a moment of the loop was asked for, as it came: `time` is that time brought round. Only the loop says it
+   * (src/film/moments.ts, `loopMoment`) and nothing that draws reads it. A check holds with it that the loop is handed a frame's
+   * own time (tools/lib/checks.mjs, G14).
+   */
+  rawTime?: number
 }
 
 export interface Counts {

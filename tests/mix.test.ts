@@ -1,8 +1,11 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { spawnSync } from 'node:child_process'
 import * as lib from '../tools/lib/audio.mjs'
+import * as cutcheckLib from '../tools/lib/cutcheck.mjs'
+import * as finalmixLib from '../tools/lib/finalmix.mjs'
 import { loadConfig } from '../tools/lib/paths.mjs'
 
 type Sound = { rate: number; L: Float64Array; R: Float64Array }
@@ -14,26 +17,55 @@ type Heard = { periodSeconds: number; seamSeconds: number; meanDb: number; seamD
 type Loop = { id: string; audio: Sound; loopStart: number; loopSeconds: number; gain: number; seam: Ends | null; heard: Heard; bars?: number; periodSeconds?: number; tailSeconds?: number; fromBar?: number; toBar?: number; leadSeconds?: number; centredByDb?: number; turnedSeconds?: number }
 type ShakeOfPack = { id: string; class: string; trimDb: number; stepDb: number; appDb: number; riseMs: number; gain: number }
 type Plan = { sprite: { audio: Sound | null; entries: Record<string, { start: number; seconds: number; gain: number }> }; loops: Loop[]; notes: string[]; laid: { id: string; state: string }[]; shakes: ShakeOfPack[]; trimsDb: Record<string, number> }
+type KeyCue = { cue: string; frame: number; at: number; class: string; file: string; shift?: number }
+type LaidKey = { index: number; cue: string; frame: number; sample: number; class: string; file: string; samples: number }
+type Span = { cue: string; from: number; to: number }
+type Tick = { frame: number; at: number; sample: number; file: string; truePeakDb: number }
+type SendRead = { frame: number; at: number; sample: number; file: string; loudestLufs: number; windowFrom: number | null; truePeakDb: number; alone: boolean }
+type LevelChange = { cue: string; presses: number; laid: number; gainDb: number; ticks: Tick[]; wanted: { truePeakDb: number; withinDb: number }; inside: boolean }
+type SendReport = { cue: string; presses: number; laid: number; ownTakeLaid: number; gainDb: number; sends: SendRead[]; wanted: { lufs: number; withinLu: number; maxTruePeakDb: number; windowSeconds: number; hopSeconds: number }; inside: boolean }
+type TypingLevel = {
+  from: number
+  to: number
+  alone: boolean
+  shortTermLufs: number
+  truePeakDb: number
+  peakAt: number
+  peakKey: { frame: number; file: string } | null
+  leftOverRightDb: number
+  send: { at: number; truePeakDb: number; overKeysDb: number } | null
+  inside: boolean
+}
 type Mixed = {
   audio: Sound
   music: Sound
   report: {
     seconds: number
     openingSeconds: number
-    placed: { cue: string; at?: number; cents?: number; moveMs?: number; downDb?: number; riseMs?: number; press?: number }[]
-    laid: { cue: string; state: string; kept: boolean; times: number; presses?: number; step?: number; varied?: boolean }[]
-    typing: { keys: number; taps: number; withoutKey: number; keysWithoutTap: number; limitMs: number; largestOffsetMs: number; earliestMs: number; latestMs: number }
+    placed: { cue: string; at?: number; frame?: number; sample?: number; class?: string; file?: string; downDb?: number; riseMs?: number }[]
+    laid: { cue: string; state: string; kept: boolean; times: number }[]
+    typing: { keys: number; taps: number; withoutKey: number; keysWithoutTap: number; largestOffsetSamples: number; files: Record<string, number>; sameFileTwice: number; gainDb: number; level: TypingLevel | null }
+    levelChange: LevelChange
+    send: SendReport
+    inputs: Record<string, string>
     skipped: { cue: string; why: string }[]
     music: { source: string; parts: { id: string; fromBar?: number; toBar?: number; centredByDb?: number }[] }
     landings: { at: number[]; beforeDb: number[]; trimsDb: number[]; afterDb: number[]; spreadDb: number }
     channels: { leftOverRightDb: number }
-    master: { lufs: number; truePeakDb: number; silent: boolean; encoded: { truePeakDb: number; roomDb: number } | null }
+    master: { gainDb: number; lufs: number; truePeakDb: number; silent: boolean; encoded: { truePeakDb: number; roomDb: number } | null }
   }
 }
 type Cut = Record<string, unknown>
 type Lib = {
   RATE: number
-  HAND_LIMIT_MS: number
+  TYPING: { cue: string; send: string; dir: string; gainDb: number; shortTermLufs: number; withinLu: number; maxTruePeakDb: number; windowSeconds: number; hopSeconds: number }
+  PRESSES: { level: { cue: string; gainDb: number; truePeakDb: number; withinDb: number }; send: { cue: string; gainDb: number; lufs: number; withinLu: number; maxTruePeakDb: number; windowSeconds: number; hopSeconds: number } }
+  keyNames(): string[]
+  setNames(): string[]
+  cueFiles(cue: string): string[]
+  layKeys(cues: KeyCue[], o: { fps: number; length: number; rate?: number; dir?: string }): { mono: Float64Array; placed: LaidKey[]; missing: string[]; inputs: Record<string, string> }
+  shortTermMax(a: Sound, from?: number, to?: number, windowSeconds?: number, hopSeconds?: number): { lufs: number; from: number | null }
+  typingLevel(a: Sound, keys: LaidKey[], spans?: Span[]): TypingLevel | null
   PEAK_MARGIN_DB: number
   LOUDNESS_BLOCK: number
   SHORT_CREST_DB: number
@@ -51,8 +83,8 @@ type Lib = {
   spriteSound(id: string, cls: string, a: Sound): { audio: Sound; gain: number; shake: Omit<ShakeOfPack, 'id'> | null } | null
   laidDirOf(keptDir: string): string
   readLaid(dir: string): { id: string; file: string | null; record: Record<string, unknown> }[]
-  laidSound(id: string, dir: string): { file: string; audio: Sound; set: { presses: Sound[]; step: number; varied: boolean } | null } | null
-  buildLaid(recipe: Record<string, unknown>, o: { takesDir?: string; keptDir?: string }): { audio: Sound; presses: { at: number; seconds: number; fromDb: number }[] | null; source: Record<string, unknown> }
+  laidSound(id: string, dir: string): { file: string; audio: Sound; record: Record<string, unknown> } | null
+  buildLaid(recipe: Record<string, unknown>, o: { keptDir?: string }): { audio: Sound; source: Record<string, unknown> }
   heardSeam(body: Sound, seamSeconds: number): Heard
   riseIn(a: Sound, seconds: number): Sound
   make(n: number, rate?: number): Sound
@@ -477,13 +509,16 @@ describe('mix', () => {
     expect(A.seconds(a.audio)).toBeCloseTo(A.seconds(b.audio) + 1.5, 3)
     expect(a.report.placed.filter((p) => p.cue === 'key-tap').length).toBe(2)
     expect(b.report.placed.filter((p) => p.cue === 'key-tap').length).toBe(0)
-    // A run of key presses is laid as a hand types: each repeat keeps its place in the report and says by how many
-    // milliseconds it was moved (never more than 20, the first not at all) and how far under one press alone it lies.
+    // A sound kept under the name key-tap is laid as every kept cue is: at the time of its cue and at its own level, the
+    // second as the first. The hand of decision 144, which moved each repeat a few milliseconds and turned it down, is
+    // gone with decision 330, where every key of the film names its own file ("the keys of the opening", below).
     const taps = a.report.placed.filter((p) => p.cue === 'key-tap')
     expect(taps.map((p) => p.at)).toEqual([0.2, 0.5])
-    expect(taps.map((p) => p.moveMs)).toEqual([0, 14])
-    expect(taps.map((p) => p.downDb)).toEqual([-9, -11.5])
-    expect(a.report.placed.find((p) => p.cue === 'lift')!.moveMs).toBeUndefined()
+    expect(taps.every((p) => p.downDb === undefined && p.file === undefined)).toBe(true)
+    const tap = Math.round(0.08 * rate)
+    const [one, two] = [0.2, 0.5].map((t) => A.levelDb(a.audio, Math.round(t * rate), Math.round(t * rate) + tap))
+    expect(Number.isFinite(one!)).toBe(true)
+    expect(two!).toBeCloseTo(one!, 1)
     expect(a.report.skipped.map((s) => s.cue)).toContain('riser')
     const liftA = a.report.placed.find((p) => p.cue === 'lift')!.at!
     const liftB = b.report.placed.find((p) => p.cue === 'lift')!.at!
@@ -678,20 +713,111 @@ describe('the film mix, by number', () => {
       const cut = A.readJson('cut/CUTLIST.json') as Cut
       const m = A.mixFilm({ cut, which, candidate: 'four-tracks' })
       expectFilm(filmNumbers(m, cut, which === 'a' ? Number((cut.opening as { seconds: number }).seconds) : 0), m)
-      // Decision 144: one tap for each key of the cut list and none without a key, each beginning within 20 ms of the
-      // time of its own key, and nothing sounds before the first cue of the opening.
-      const cues = which === 'a' ? (cut.opening as { cues: { cue: string; at: number }[] }).cues : []
+      // Decisions 144 and 330: one sound for each key of the cut list and none without a key, each beginning on the
+      // sample of its own frame with the file its key names, and nothing sounds before the first cue of the opening.
+      const cues = which === 'a' ? (cut.opening as { cues: KeyCue[] }).cues : []
       const keys = cues.filter((c) => c.cue === 'key-tap')
       const t = m.report.typing
       expect(t.keys).toBe(keys.length)
       expect(t.withoutKey).toBe(0)
-      expect(t.limitMs).toBe(20)
-      expect(t.largestOffsetMs).toBeLessThanOrEqual(20)
+      expect(t.largestOffsetSamples).toBe(0)
       if (keys.length && !m.report.skipped.some((s) => s.cue === 'key-tap')) {
         expect(t.taps).toBe(keys.length)
         expect(t.keysWithoutTap).toBe(0)
+        expect(t.sameFileTwice).toBe(0)
+        expect(Object.keys(t.files).sort()).toEqual(A.keyNames().sort())
+        const taps = m.report.placed.filter((p) => p.cue === 'key-tap')
+        expect(taps.map((p) => [p.sample, p.file])).toEqual(keys.map((k) => [(k.frame * rate) / Number(cut.fps), k.file]))
+        // Ruling 335: the first cue of the opening is the first tick of the level change, where it was the first key.
+        // Nothing sounds before the first cue, whichever it is.
         const first = Math.min(...cues.map((c) => Number(c.at)))
-        if (first === Number(keys[0]!.at)) expect(A.peak(A.slice(m.audio, 0, Math.round(first * rate)))).toBe(0)
+        expect(A.peak(A.slice(m.audio, 0, Math.round(first * rate)))).toBe(0)
+        // The level of decision 330, read in the finished film: the loudest three seconds of the typing on a short term
+        // meter, no key's true peak over the limit, both channels alike, and Send over the keys.
+        const level = t.level!
+        expect(level.alone).toBe(true)
+        expect(Math.abs(level.shortTermLufs - A.TYPING.shortTermLufs)).toBeLessThanOrEqual(A.TYPING.withinLu)
+        expect(level.truePeakDb).toBeLessThanOrEqual(A.TYPING.maxTruePeakDb)
+        expect(level.inside).toBe(true)
+        expect(level.leftOverRightDb).toBe(0)
+        if (level.send) expect(level.send.truePeakDb).toBeGreaterThanOrEqual(level.truePeakDb)
+        // Decision 333: the limit is 0 samples. From the sample of its first key to the end of its last key the film is
+        // the files of the set, each added from the sample of its own frame, times one number; one key a sample late is
+        // another sound. (Ruling 335: the stretch begins at the first key, since the two ticks sound before it.)
+        const start = (keys[0]!.frame * rate) / Number(cut.fps)
+        const end = Math.round(level.to * rate)
+        const sum = (late = -1): Float64Array => {
+          const out = new Float64Array(end)
+          for (const [i, k] of keys.entries()) {
+            const x = A.parseWav(fs.readFileSync(path.join(A.KEPT, A.TYPING.dir, `${k.file}.wav`))).L
+            const from = (k.frame * rate) / Number(cut.fps) + (i === late ? 1 : 0)
+            for (let j = 0; j < x.length && from + j < end; j++) out[from + j]! += x[j]!
+          }
+          return out
+        }
+        const far = (b: Float64Array, gain: number): number => {
+          let worst = 0
+          for (let i = start; i < end; i++) worst = Math.max(worst, Math.abs(m.audio.L[i]! - gain * b[i]!))
+          return worst
+        }
+        const laidAs = sum()
+        let fit = 0
+        let power = 0
+        for (let i = start; i < end; i++) {
+          fit += m.audio.L[i]! * laidAs[i]!
+          power += laidAs[i]! * laidAs[i]!
+        }
+        const gain = fit / power
+        expect(Math.abs(A.db(gain) - (t.gainDb + m.report.master.gainDb))).toBeLessThan(0.002)
+        expect(far(laidAs, gain)).toBeLessThan(1e-9)
+        for (const late of [0, keys.length >> 1, keys.length - 1]) expect(far(sum(late), gain)).toBeGreaterThan(1e-5)
+      }
+      // Ruling 335: a tick on each of the two presses of the level change and the Send of the set on the press of Send.
+      // Each is the file its cue names, from the sample of its frame, times the one gain of its cue, the same in both
+      // channels; the film's own kept Send is laid 0 times. The levels asked are read in the finished film.
+      const presses = cues.filter((c) => c.cue === A.PRESSES.level.cue || c.cue === A.PRESSES.send.cue)
+      const lc = m.report.levelChange
+      const sn = m.report.send
+      expect(lc.presses).toBe(which === 'a' ? 2 : 0)
+      expect(sn.presses).toBe(which === 'a' ? 1 : 0)
+      expect(sn.ownTakeLaid).toBe(0)
+      expect(m.report.placed.filter((p) => p.cue === A.PRESSES.send.cue && p.file === undefined)).toEqual([])
+      if (presses.length && !m.report.skipped.some((x) => x.cue === A.PRESSES.level.cue || x.cue === A.PRESSES.send.cue)) {
+        expect(lc.laid).toBe(2)
+        expect(sn.laid).toBe(1)
+        expect(lc.ticks.map((k) => [k.frame, k.sample, k.file])).toEqual(presses.filter((c) => c.cue === A.PRESSES.level.cue).map((c) => [c.frame, (c.frame * rate) / Number(cut.fps), c.file]))
+        expect(sn.sends.map((k) => [k.frame, k.sample, k.file])).toEqual(presses.filter((c) => c.cue === A.PRESSES.send.cue).map((c) => [c.frame, (c.frame * rate) / Number(cut.fps), c.file]))
+        for (const k of lc.ticks) expect(Math.abs(k.truePeakDb - A.PRESSES.level.truePeakDb), `the tick on frame ${k.frame}`).toBeLessThanOrEqual(A.PRESSES.level.withinDb)
+        expect(lc.inside).toBe(true)
+        for (const k of sn.sends) {
+          expect(Math.abs(k.loudestLufs - A.PRESSES.send.lufs)).toBeLessThanOrEqual(A.PRESSES.send.withinLu)
+          expect(k.truePeakDb).toBeLessThan(A.PRESSES.send.maxTruePeakDb)
+          expect(k.alone).toBe(true)
+        }
+        expect(sn.inside).toBe(true)
+        for (const c of presses) {
+          const x = A.parseWav(fs.readFileSync(path.join(A.KEPT, A.TYPING.dir, `${c.file}.wav`))).L
+          const from = (c.frame * rate) / Number(cut.fps)
+          expect(Number.isInteger(from), c.cue).toBe(true)
+          let fit = 0
+          let power = 0
+          for (let j = 0; j < x.length; j++) {
+            fit += m.audio.L[from + j]! * x[j]!
+            power += x[j]! * x[j]!
+          }
+          const gain = fit / power
+          const asked = (c.cue === A.PRESSES.level.cue ? lc.gainDb : sn.gainDb) + m.report.master.gainDb
+          expect(Math.abs(A.db(gain) - asked), `${c.cue} on frame ${c.frame}`).toBeLessThan(0.002)
+          let worst = 0
+          let late = 0
+          for (let j = 0; j < x.length; j++) {
+            worst = Math.max(worst, Math.abs(m.audio.L[from + j]! - gain * x[j]!))
+            late = Math.max(late, Math.abs(m.audio.L[from + j + 1]! - gain * x[j]!))
+            expect(m.audio.R[from + j]).toBe(m.audio.L[from + j])
+          }
+          expect(worst, `${c.cue} on frame ${c.frame}`).toBeLessThan(1e-9)
+          expect(late, `${c.cue} on frame ${c.frame}, one sample late`).toBeGreaterThan(1e-5)
+        }
       }
     }, SLOW)
   }
@@ -921,138 +1047,64 @@ describe('laying sounds together', () => {
 // may be laid in its place. It is not a kept take: its record lies in laid/ beside the kept folder and never in it, its
 // cue stays open, and every report names it as laid and not kept.
 describe('sounds laid by decision 141', () => {
-  const HZ = [500, 700, 900, 1100]
   let ownKept = ''
   let ownLaid = ''
-  let takes = ''
   const water = (): string => `${A.LAID_STATE}, the water of shake-spring`
-  const setOf = (varied: boolean): Record<string, unknown> => ({
-    set: { cue: 'key-tap', take: 7, windows: HZ.map((_, k) => [0.09 + 0.2 * k, 0.19 + 0.2 * k]), highCutHz: 2500, highCutEndHz: 3500, fadeInMs: 2, fadeOutMs: 30, pressDb: -30 },
-    step: 3,
-    varied,
-  })
-  const lay = (id: string, recipe: Record<string, unknown>, state = A.LAID_STATE): void => {
-    const built = A.buildLaid(recipe, { takesDir: takes, keptDir: ownKept })
-    fs.writeFileSync(path.join(ownLaid, `${id}.wav`), A.encodeWav(built.audio))
-    fs.writeFileSync(path.join(ownLaid, `${id}.json`), JSON.stringify({ id, state, kept: false, recipe, ...(built.presses ? { presses: built.presses } : {}) }))
+  const lay = (id: string, recipe: Record<string, unknown>, state = A.LAID_STATE, to = ownLaid): void => {
+    const built = A.buildLaid(recipe, { keptDir: ownKept })
+    fs.writeFileSync(path.join(to, `${id}.wav`), A.encodeWav(built.audio))
+    fs.writeFileSync(path.join(to, `${id}.json`), JSON.stringify({ id, state, kept: false, recipe }))
   }
   const typed = (): Cut => ({
     ...cutOf(),
     opening: { frameCount: 90, seconds: 1.5, cues: Array.from({ length: 6 }, (_, k) => ({ cue: 'key-tap', frame: 6 + 12 * k, at: 0.1 + 0.2 * k })) },
     cues: [...(cutOf().cues as Record<string, unknown>[]), { cue: 'shake-summer', frame: 0, at: 3 * bar }],
   })
-  // Which of the four tones a stretch of sound holds: that is the press that lies there.
-  const toneOf = (a: Sound, from: number, n: number): number => {
-    const power = HZ.map((hz) => {
-      let re = 0
-      let im = 0
-      for (let i = 0; i < n; i++) {
-        re += a.L[from + i]! * Math.cos((2 * Math.PI * hz * i) / rate)
-        im += a.L[from + i]! * Math.sin((2 * Math.PI * hz * i) / rate)
-      }
-      return re * re + im * im
-    })
-    return power.indexOf(Math.max(...power))
-  }
-
   beforeAll(() => {
     const own = path.join(dir, 'own')
     ownKept = path.join(own, 'kept')
     ownLaid = path.join(own, 'laid')
-    takes = path.join(own, 'takes')
     fs.mkdirSync(ownKept, { recursive: true })
     fs.mkdirSync(ownLaid, { recursive: true })
-    fs.mkdirSync(path.join(takes, 'key-tap'), { recursive: true })
     for (const n of fs.readdirSync(kept)) if (!n.startsWith('key-tap')) fs.copyFileSync(path.join(kept, n), path.join(ownKept, n))
-    // One take that holds four presses, each a different tone at a different level.
-    const take = A.make(Math.round(0.9 * rate), rate)
-    HZ.forEach((hz, k) => {
-      const from = Math.round((0.1 + 0.2 * k) * rate)
-      for (let i = 0; i < Math.round(0.08 * rate); i++) {
-        const v = 0.1 * (k + 1) * Math.sin((2 * Math.PI * hz * i) / rate) * Math.exp(-i / (0.03 * rate))
-        take.L[from + i] = v
-        take.R[from + i] = v
-      }
-    })
-    fs.writeFileSync(path.join(takes, 'key-tap', 'take-7.wav'), A.encodeWav(take))
-    lay('key-tap', setOf(false))
     lay('shake-summer', { borrow: { kept: 'shake-spring', cents: -110 } }, water())
   })
 
-  it('builds a set of presses levelled alike and a borrow at its pitch, the same bytes twice', () => {
+  it('builds a borrow at its pitch, the same bytes twice', () => {
     expect(A.laidDirOf(ownKept)).toBe(ownLaid)
-    const one = A.buildLaid(setOf(false), { takesDir: takes, keptDir: ownKept })
-    const two = A.buildLaid(setOf(false), { takesDir: takes, keptDir: ownKept })
-    expect(A.encodeWav(one.audio).equals(A.encodeWav(two.audio))).toBe(true)
-    expect(one.presses!.length).toBe(4)
-    expect(one.source).toMatchObject({ cue: 'key-tap', take: 7 })
-    // In the take the first press and the last lie 12 dB apart; in the set every press is at the level of the recipe.
-    expect(one.presses![3]!.fromDb - one.presses![0]!.fromDb).toBeGreaterThan(11)
-    const l = A.laidSound('key-tap', ownLaid)!
-    expect(l.set!.step).toBe(3)
-    expect(l.set!.varied).toBe(false)
-    expect(l.set!.presses.length).toBe(4)
-    for (const [k, p] of l.set!.presses.entries()) {
-      expect(A.levelDb(p)).toBeCloseTo(-30, 1)
-      expect(toneOf(p, 0, p.L.length)).toBe(k)
-    }
     const spring = A.parseWav(fs.readFileSync(path.join(ownKept, 'shake-spring.wav')))
     const low = A.buildLaid({ borrow: { kept: 'shake-spring', cents: -110 } }, { keptDir: ownKept })
+    const again = A.buildLaid({ borrow: { kept: 'shake-spring', cents: -110 } }, { keptDir: ownKept })
     const high = A.buildLaid({ borrow: { kept: 'shake-spring', cents: 40 } }, { keptDir: ownKept })
+    expect(A.encodeWav(low.audio).equals(A.encodeWav(again.audio))).toBe(true)
     expect(A.seconds(low.audio) / A.seconds(spring)).toBeCloseTo(2 ** (110 / 1200), 3)
     expect(A.seconds(high.audio) / A.seconds(spring)).toBeCloseTo(2 ** (-40 / 1200), 3)
     expect(low.source).toMatchObject({ kept: 'shake-spring' })
     expect(() => A.buildLaid({ borrow: { kept: 'shake-nowhere', cents: 0 } }, { keptDir: ownKept })).toThrow(/not in this workspace/)
-    expect(() => A.buildLaid({}, { keptDir: ownKept })).toThrow(/recipe.borrow or recipe.set/)
-  })
-
-  it('lays the presses of a set in turn at their own level and names the cue as laid, not kept', () => {
-    const one = A.mixFilm({ cut: typed(), which: 'a', candidate: 'blockout', keptDir: ownKept, mapsDir: maps })
-    const two = A.mixFilm({ cut: typed(), which: 'a', candidate: 'blockout', keptDir: ownKept, mapsDir: maps })
-    expect(A.encodeWav(one.audio).equals(A.encodeWav(two.audio))).toBe(true)
-    expect(JSON.stringify(one.report)).toBe(JSON.stringify(two.report))
-    const taps = one.report.placed.filter((p) => p.cue === 'key-tap')
-    expect(taps.map((p) => p.press)).toEqual([0, 3, 2, 1, 0, 3])
-    expect(taps.map((p) => p.cents)).toEqual([0, 0, 0, 0, 0, 0])
-    expect(taps.map((p) => p.moveMs)).toEqual([0, 14, -9, 18, -16, 6])
-    // The level of a set is in its record, so the 9 dB one kept press is turned down by are not taken off again.
-    expect(taps.map((p) => p.downDb)).toEqual([0, -2.5, -1, -4, -0.5, -3])
-    expect(one.report.skipped.map((s) => s.cue)).not.toContain('key-tap')
-    expect(one.report.laid.find((l) => l.cue === 'key-tap')).toEqual({ cue: 'key-tap', state: A.LAID_STATE, kept: false, times: 6, presses: 4, step: 3, varied: false })
-    // Decision 144: the taps against the keys. One for each key, none without one, none further than 20 ms from its own.
-    expect(A.HAND_LIMIT_MS).toBe(20)
-    expect(one.report.typing).toEqual({ keys: 6, taps: 6, withoutKey: 0, keysWithoutTap: 0, limitMs: 20, largestOffsetMs: 18, earliestMs: -16, latestMs: 18 })
-    expect(A.mixFilm({ cut: typed(), which: 'b', candidate: 'blockout', keptDir: ownKept, mapsDir: maps }).report.typing).toMatchObject({ keys: 0, taps: 0, withoutKey: 0, largestOffsetMs: 0 })
-    expect(A.mixFilm({ cut: typed(), which: 'a', candidate: 'blockout', keptDir: ownKept, mapsDir: maps, skip: ['key-tap'] }).report.typing).toMatchObject({ keys: 6, taps: 0, withoutKey: 0, keysWithoutTap: 6 })
-    // In the sound itself: each tap holds the tone of its press and lies under the first by what the hand takes off.
-    const n = Math.round(0.1 * rate)
-    const at = taps.map((p) => Math.round((p.at! + p.moveMs! / 1000) * rate))
-    const first = A.levelDb(one.audio, at[0]!, at[0]! + n)
-    for (const [k, p] of taps.entries()) {
-      expect(toneOf(one.audio, at[k]!, n)).toBe(p.press)
-      expect(A.levelDb(one.audio, at[k]!, at[k]! + n) - first).toBeCloseTo(p.downDb!, 1)
-    }
-  })
-
-  it('uses the pitch offsets on a set only when its record says so', () => {
-    lay('key-tap', setOf(true))
-    const m = A.mixFilm({ cut: typed(), which: 'a', candidate: 'blockout', keptDir: ownKept, mapsDir: maps })
-    lay('key-tap', setOf(false))
-    const taps = m.report.placed.filter((p) => p.cue === 'key-tap')
-    expect(taps.map((p) => p.cents)).toEqual([0, -45, 30, -20, 55, -65])
-    expect(taps.map((p) => p.press)).toEqual([0, 3, 2, 1, 0, 3])
-    expect(m.report.laid.find((l) => l.cue === 'key-tap')!.varied).toBe(true)
+    expect(() => A.buildLaid({}, { keptDir: ownKept })).toThrow(/recipe.borrow/)
+    // The set of presses of decision 141 left the build with decision 330: a recipe of that kind is refused.
+    expect(() => A.buildLaid({ set: { cue: 'key-tap', take: 7, windows: [[0.1, 0.2]], pressDb: -30 } }, { keptDir: ownKept })).toThrow(/recipe.borrow/)
+    const l = A.laidSound('shake-summer', ownLaid)!
+    expect(A.encodeWav(l.audio).equals(A.encodeWav(low.audio))).toBe(true)
+    expect(l.record).toMatchObject({ id: 'shake-summer', state: water(), kept: false })
   })
 
   it('lets a kept take win over a laid sound and never counts a laid sound as kept', () => {
-    // The folder kept/ of this file holds a kept key press: beside the same laid folder nothing of the set is used.
-    const m = A.mixFilm({ cut: typed(), which: 'a', candidate: 'blockout', keptDir: kept, laidDir: ownLaid, mapsDir: maps })
+    // The laid folder both/ holds a laid key press beside the laid shake. The folder kept/ of this file holds a kept key
+    // press, so there nothing of the laid one is used; where no key press is kept, the laid one plays and is named as laid.
+    const both = path.join(dir, 'both-laid')
+    fs.mkdirSync(both, { recursive: true })
+    for (const n of fs.readdirSync(ownLaid)) fs.copyFileSync(path.join(ownLaid, n), path.join(both, n))
+    lay('key-tap', { borrow: { kept: 'glass-clink', cents: 0 } }, A.LAID_STATE, both)
+    const m = A.mixFilm({ cut: typed(), which: 'a', candidate: 'blockout', keptDir: kept, laidDir: both, mapsDir: maps })
     const taps = m.report.placed.filter((p) => p.cue === 'key-tap')
     expect(taps.length).toBe(6)
-    expect(taps.every((p) => p.press === undefined)).toBe(true)
-    expect(taps.slice(0, 2).map((p) => p.downDb)).toEqual([-9, -11.5])
     expect(m.report.laid.map((l) => l.cue)).toEqual(['shake-summer'])
     expect(m.report.laid.every((l) => l.kept === false && l.state.startsWith(A.LAID_STATE))).toBe(true)
+    const laidOnly = A.mixFilm({ cut: typed(), which: 'a', candidate: 'blockout', keptDir: ownKept, laidDir: both, mapsDir: maps })
+    expect(laidOnly.report.laid.find((l) => l.cue === 'key-tap')).toEqual({ cue: 'key-tap', state: A.LAID_STATE, kept: false, times: 6 })
+    expect(laidOnly.report.skipped.map((s) => s.cue)).not.toContain('key-tap')
+    expect(A.encodeWav(laidOnly.audio).equals(A.encodeWav(m.audio))).toBe(false)
     // With no laid folder the cue is silent and named, as it was before the decision.
     const none = A.mixFilm({ cut: typed(), which: 'a', candidate: 'blockout', keptDir: ownKept, laidDir: path.join(dir, 'nothing-laid'), mapsDir: maps })
     expect(none.report.skipped.map((s) => s.cue)).toEqual(expect.arrayContaining(['key-tap', 'shake-summer']))
@@ -1066,7 +1118,7 @@ describe('sounds laid by decision 141', () => {
     expect(A.readLaid(odd)).toEqual([])
   })
 
-  it('places a borrowed shake in the film and in the pack as laid, and leaves a set of presses to the film', () => {
+  it('places a borrowed shake in the film and in the pack as laid', () => {
     const m = A.mixFilm({ cut: typed(), which: 'b', candidate: 'blockout', keptDir: ownKept, mapsDir: maps })
     expect(m.report.placed.map((p) => p.cue)).toContain('shake-summer')
     expect(m.report.skipped.map((s) => s.cue)).not.toContain('shake-summer')
@@ -1105,6 +1157,1828 @@ describe('sounds laid by decision 141', () => {
     expect(A.levelDb(r, 0, n >> 2)).toBeLessThan(A.levelDb(a, 0, n >> 2) - 12)
     expect(A.levelDb(r, n >> 1, n)).toBeGreaterThan(A.levelDb(a, n >> 1, n) - 3)
     for (let i = n; i < a.L.length; i += 997) expect(r.L[i]).toBe(a.L[i])
+  })
+})
+
+// Decision 330 of kit/PROGRESS.md: the keys of film A's opening are the files of another film's set (audio/kept/typing),
+// one for each character, each from the exact sample of the frame its character appears on, all at one gain and the same
+// in both channels. The cut list names the class and the file of each key; the mix lays what it names and nothing else.
+describe('the keys of the opening (decision 330)', () => {
+  const names = A.keyNames()
+  const fps = config.film.fps
+  const frames = [12, 15, 17, 20, 23, 25, 31, 34, 36, 39, 41, 44]
+  const fileAt = ['key-0', 'key-1', 'key-2', 'space-0', 'key-3', 'key-4', 'space-1', 'key-5', 'key-6', 'key-7', 'key-0', 'space-0']
+  const sampleOf = (frame: number): number => (frame * rate) / fps
+  const keyCues = (): KeyCue[] => frames.map((frame, i) => ({ cue: 'key-tap', frame, at: Math.round((frame / fps) * 1e4) / 1e4, class: fileAt[i]!.split('-')[0]!, file: fileAt[i]! }))
+  const cutKeys = (cues: Record<string, unknown>[] = keyCues()): Cut => ({ ...cutOf(), opening: { frameCount: 90, seconds: 1.5, cues: [...cues, { cue: 'ui-send', frame: 60, at: 1 }, { cue: 'riser', frame: 70, at: 1.1667 }] } })
+  let keysKept = ''
+  let typing = ''
+  // A mono 16 bit wav as the files of the set are: 44 bytes of header, then the samples.
+  const monoWav = (x: Float64Array, hz = rate): Buffer => {
+    const b = Buffer.alloc(44 + 2 * x.length)
+    b.write('RIFF', 0, 'ascii')
+    b.writeUInt32LE(36 + 2 * x.length, 4)
+    b.write('WAVEfmt ', 8, 'ascii')
+    b.writeUInt32LE(16, 16)
+    b.writeUInt16LE(1, 20)
+    b.writeUInt16LE(1, 22)
+    b.writeUInt32LE(hz, 24)
+    b.writeUInt32LE(2 * hz, 28)
+    b.writeUInt16LE(2, 32)
+    b.writeUInt16LE(16, 34)
+    b.write('data', 36, 'ascii')
+    b.writeUInt32LE(2 * x.length, 40)
+    for (let i = 0; i < x.length; i++) b.writeInt16LE(Math.round(x[i]! * 32767), 44 + 2 * i)
+    return b
+  }
+  // Ten presses of 60 ms, each with its own tone and its own level, each loud from its first sample on. They are longer
+  // than the gap between two keys, as the files of the set are, so a key begins inside the one before it.
+  const PRESS = 0.06
+  const press = (k: number): Float64Array => Float64Array.from({ length: Math.round(PRESS * rate) }, (_, i) => (0.05 + 0.01 * k) * Math.cos((2 * Math.PI * (1000 + 300 * k) * i) / rate) * Math.exp(-i / (0.01 * rate)))
+  const TICK = 0.02
+  const SENT = 0.12
+  const fileOf = (name: string): Float64Array => A.parseWav(fs.readFileSync(path.join(typing, `${name}.wav`))).L
+  // The keys as this file lays them, without the library: each file added from the sample of its frame. With late set,
+  // that one key begins one sample after its frame.
+  const sumOf = (length: number, late = -1): Float64Array => {
+    const out = new Float64Array(length)
+    for (const [i, f] of frames.entries()) {
+      const x = fileOf(fileAt[i]!)
+      const from = sampleOf(f) + (i === late ? 1 : 0)
+      for (let j = 0; j < x.length; j++) out[from + j]! += x[j]!
+    }
+    return out
+  }
+  const farthest = (a: Float64Array, b: Float64Array, gain: number, to: number): number => {
+    let worst = 0
+    for (let i = 0; i < to; i++) worst = Math.max(worst, Math.abs(a[i]! - gain * b[i]!))
+    return worst
+  }
+  const copyOf = (to: string, leave: (name: string) => boolean = () => false): string => {
+    const out = path.join(dir, to)
+    fs.mkdirSync(path.join(out, A.TYPING.dir), { recursive: true })
+    for (const n of fs.readdirSync(keysKept)) if (fs.statSync(path.join(keysKept, n)).isFile()) fs.copyFileSync(path.join(keysKept, n), path.join(out, n))
+    for (const n of fs.readdirSync(typing)) if (!leave(n)) fs.copyFileSync(path.join(typing, n), path.join(out, A.TYPING.dir, n))
+    return out
+  }
+
+  beforeAll(() => {
+    keysKept = path.join(dir, 'keys-kept')
+    typing = path.join(keysKept, A.TYPING.dir)
+    fs.mkdirSync(typing, { recursive: true })
+    for (const n of fs.readdirSync(kept)) if (!n.startsWith('key-tap') && fs.statSync(path.join(kept, n)).isFile()) fs.copyFileSync(path.join(kept, n), path.join(keysKept, n))
+    names.forEach((name, k) => fs.writeFileSync(path.join(typing, `${name}.wav`), monoWav(press(k))))
+    // Ruling 335: the tick of the level change and the Send of the set, each with its own tone, loud from its first sample on.
+    fs.writeFileSync(path.join(typing, 'step-0.wav'), monoWav(Float64Array.from({ length: Math.round(TICK * rate) }, (_, i) => 0.5 * Math.cos((2 * Math.PI * 2200 * i) / rate) * Math.exp(-i / (0.004 * rate)))))
+    fs.writeFileSync(path.join(typing, 'send-0.wav'), monoWav(Float64Array.from({ length: Math.round(SENT * rate) }, (_, i) => 0.4 * Math.cos((2 * Math.PI * 520 * i) / rate) * Math.exp(-i / (0.03 * rate)))))
+    fs.writeFileSync(path.join(keysKept, 'ui-send.wav'), A.encodeWav(A.keepChain(tone(700, 0.2, 0.5, 0, 0.03), A.classOf('ui-send')).audio))
+  })
+
+  it('names the files of the set from the config: eight keys and two space bars', () => {
+    expect(names).toEqual(['key-0', 'key-1', 'key-2', 'key-3', 'key-4', 'key-5', 'key-6', 'key-7', 'space-0', 'space-1'])
+    expect(A.TYPING).toMatchObject({ cue: 'key-tap', send: 'ui-send', dir: 'typing', shortTermLufs: -30, withinLu: 1.5, maxTruePeakDb: -14, windowSeconds: 3 })
+    expect(Number.isFinite(A.TYPING.gainDb)).toBe(true)
+  })
+
+  // Decision 333: the limit is 0 samples. The sound of the keys is each file from the sample of its own frame and nothing
+  // else; with one key a single sample late it is another sound, so a key that begins off its character fails here.
+  it('lays each key from the exact sample of its frame, as its file is, and sums two that overlap', () => {
+    const length = Math.round(1.5 * rate)
+    const laid = A.layKeys(keyCues(), { fps, length, dir: typing })
+    expect(laid.missing).toEqual([])
+    expect(laid.placed.map((k) => [k.index, k.frame, k.sample, k.class, k.file])).toEqual(frames.map((f, i) => [i, f, sampleOf(f), fileAt[i]!.split('-')[0], fileAt[i]]))
+    expect(frames.every((f) => Number.isInteger(sampleOf(f)))).toBe(true)
+    for (const [i] of frames.entries()) {
+      const x = fileOf(fileAt[i]!)
+      expect(laid.placed[i]!.samples).toBe(x.length)
+      expect(x[0]).not.toBe(0)
+      expect(x.length).toBeGreaterThan(sampleOf(2))
+    }
+    expect(farthest(laid.mono, sumOf(length), 1, length)).toBe(0)
+    for (const late of [0, 5, frames.length - 1]) expect(farthest(laid.mono, sumOf(length, late), 1, length)).toBeGreaterThanOrEqual(Math.abs(fileOf(fileAt[late]!)[0]!))
+    for (let i = 0; i < sampleOf(frames[0]!); i++) expect(laid.mono[i]).toBe(0)
+    expect(Object.keys(laid.inputs).sort()).toEqual([...new Set(fileAt)].map((n) => `typing:${n}`).sort())
+    expect(laid.inputs['typing:key-0']).toBe(A.sha256(fs.readFileSync(path.join(typing, 'key-0.wav'))))
+    // A key one frame after another begins inside it: there the two are summed, sample for sample.
+    const [first, second] = keyCues()
+    const near = A.layKeys([first!, { ...second!, frame: first!.frame + 1 }], { fps, length, dir: typing })
+    const a = fileOf(first!.file)
+    const b = fileOf(second!.file)
+    const step = rate / fps
+    expect(a.length).toBeGreaterThan(step)
+    for (let j = 0; j < a.length - step; j++) expect(near.mono[sampleOf(first!.frame) + step + j]).toBe(a[step + j]! + b[j]!)
+    // The same cues give the same sound, and a cut with no key gives silence.
+    expect(A.layKeys(keyCues(), { fps, length, dir: typing }).mono).toEqual(laid.mono)
+    expect(A.layKeys([], { fps, length, dir: typing })).toMatchObject({ placed: [], missing: [] })
+  })
+
+  it('puts them in film A at one gain, the same in both channels, and gives the same bytes twice', () => {
+    const one = A.mixFilm({ cut: cutKeys(), which: 'a', candidate: 'blockout', keptDir: keysKept, mapsDir: maps })
+    const two = A.mixFilm({ cut: cutKeys(), which: 'a', candidate: 'blockout', keptDir: keysKept, mapsDir: maps })
+    expect(A.encodeWav(one.audio).equals(A.encodeWav(two.audio))).toBe(true)
+    expect(JSON.stringify(one.report)).toBe(JSON.stringify(two.report))
+    const taps = one.report.placed.filter((p) => p.cue === 'key-tap')
+    expect(taps.map((p) => [p.frame, p.sample, p.class, p.file])).toEqual(frames.map((f, i) => [f, sampleOf(f), fileAt[i]!.split('-')[0], fileAt[i]]))
+    expect(one.report.skipped.map((s) => s.cue)).not.toContain('key-tap')
+    // Nothing sounds before the first key. From there to Send the finished film is the files of the set, each from the
+    // sample of its own frame, times one number, whatever the file, in both channels (decision 333: the limit is 0
+    // samples). With any one key a single sample late the film is no longer that sum.
+    const first = sampleOf(frames[0]!)
+    const to = sampleOf(60)
+    expect(A.peak(A.slice(one.audio, 0, first))).toBe(0)
+    const g = one.audio.L[first]! / fileOf(fileAt[0]!)[0]!
+    expect(farthest(one.audio.L, sumOf(to), g, to)).toBeLessThan(1e-12)
+    for (const [late] of frames.entries()) expect(farthest(one.audio.L, sumOf(to, late), g, to)).toBeGreaterThan(0.99 * g * Math.abs(fileOf(fileAt[late]!)[0]!))
+    for (let i = 0; i < to; i++) expect(one.audio.R[i]).toBe(one.audio.L[i])
+    // That number is the gain of the typing and the gain of the master, and nothing else.
+    expect(Math.abs(A.db(g) - (A.TYPING.gainDb + one.report.master.gainDb))).toBeLessThan(0.002)
+    const louder = A.mixFilm({ cut: cutKeys(), which: 'a', candidate: 'blockout', keptDir: keysKept, mapsDir: maps, gains: { 'key-tap': 3 } })
+    expect(louder.report.typing.gainDb).toBeCloseTo(A.TYPING.gainDb + 3, 3)
+  })
+
+  it('says in the report what was laid and what the typing reads in the finished film', () => {
+    const m = A.mixFilm({ cut: cutKeys(), which: 'a', candidate: 'blockout', keptDir: keysKept, mapsDir: maps })
+    const t = m.report.typing
+    expect(t).toMatchObject({ keys: 12, taps: 12, withoutKey: 0, keysWithoutTap: 0, largestOffsetSamples: 0, sameFileTwice: 0, gainDb: A.TYPING.gainDb })
+    expect(t.files).toEqual({ 'key-0': 2, 'key-1': 1, 'key-2': 1, 'space-0': 2, 'key-3': 1, 'key-4': 1, 'space-1': 1, 'key-5': 1, 'key-6': 1, 'key-7': 1 })
+    const level = t.level!
+    expect(level.from).toBeCloseTo(frames[0]! / fps, 4)
+    expect(level.to).toBeCloseTo(frames[frames.length - 1]! / fps + PRESS, 4)
+    // In that stretch nothing but the keys sounds, both channels are one, and the peak lies under the loudest file.
+    expect(level.alone).toBe(true)
+    expect(level.leftOverRightDb).toBe(0)
+    expect(level.peakKey).toEqual({ frame: 31, file: 'space-1' })
+    expect(level.peakAt).toBeCloseTo(31 / fps, 4)
+    expect(Number.isFinite(level.shortTermLufs)).toBe(true)
+    const stretch = A.slice(m.audio, sampleOf(frames[0]!), sampleOf(frames[frames.length - 1]!) + Math.round(PRESS * rate))
+    expect(Math.abs(level.truePeakDb - A.db(A.truePeak(stretch)))).toBeLessThan(0.05)
+    // Send is read where its cue lies, against the keys.
+    expect(level.send!.at).toBeCloseTo(1, 4)
+    expect(level.send!.overKeysDb).toBeCloseTo(level.send!.truePeakDb - level.truePeakDb, 2)
+    expect(level.inside).toBe(Math.abs(level.shortTermLufs - A.TYPING.shortTermLufs) <= A.TYPING.withinLu && level.truePeakDb <= A.TYPING.maxTruePeakDb)
+    // A sound that lies over the typing is named: the stretch is then not the keys alone.
+    const over = A.mixFilm({ cut: cutKeys([...keyCues(), { cue: 'ui-send', frame: 30, at: 0.5 }]), which: 'a', candidate: 'blockout', keptDir: keysKept, mapsDir: maps })
+    expect(over.report.typing.level!.alone).toBe(false)
+  })
+
+  it('lays no key in film B, none that --skip leaves out, and none whose file is not in the workspace', () => {
+    const b = A.mixFilm({ cut: cutKeys(), which: 'b', candidate: 'blockout', keptDir: keysKept, mapsDir: maps })
+    expect(b.report.typing).toMatchObject({ keys: 0, taps: 0, withoutKey: 0, keysWithoutTap: 0, largestOffsetSamples: 0, files: {}, sameFileTwice: 0, level: null })
+    expect(b.report.placed.some((p) => p.cue === 'key-tap')).toBe(false)
+    const skipped = A.mixFilm({ cut: cutKeys(), which: 'a', candidate: 'blockout', keptDir: keysKept, mapsDir: maps, skip: ['key-tap'] })
+    expect(skipped.report.typing).toMatchObject({ keys: 12, taps: 0, withoutKey: 0, keysWithoutTap: 12, level: null })
+    expect(skipped.report.skipped.find((s) => s.cue === 'key-tap')?.why).toContain('--skip')
+    expect(A.peak(A.slice(skipped.audio, 0, sampleOf(60)))).toBe(0)
+    // One file gone: its keys are silent and named, every other key is laid where it was.
+    const short = copyOf('keys-one-gone', (n) => n === 'key-0.wav')
+    const some = A.mixFilm({ cut: cutKeys(), which: 'a', candidate: 'blockout', keptDir: short, mapsDir: maps })
+    expect(some.report.typing).toMatchObject({ keys: 12, taps: 10, withoutKey: 0, keysWithoutTap: 2 })
+    expect(some.report.skipped.find((s) => s.cue === 'key-tap')?.why).toBe('no kept file')
+    expect(some.report.placed.filter((p) => p.cue === 'key-tap').map((p) => p.file)).toEqual(fileAt.filter((n) => n !== 'key-0'))
+    expect(A.peak(A.slice(some.audio, 0, sampleOf(frames[1]!)))).toBe(0)
+    // No file of the set at all, as in a workspace that never had them: the film is made and the typing is silent.
+    const none = A.mixFilm({ cut: cutKeys(), which: 'a', candidate: 'blockout', keptDir: copyOf('keys-all-gone', () => true), mapsDir: maps })
+    expect(none.report.typing).toMatchObject({ keys: 12, taps: 0, keysWithoutTap: 12, level: null })
+    expect(none.report.master.silent).toBe(false)
+  })
+
+  // Ruling 335 of kit/PROGRESS.md: a tick on each of the two presses of the level change and the Send of the set on the
+  // press of Send, laid as the keys are laid: the file as it is, mono, from the exact sample of its press frame, at the
+  // one gain of its cue. The film's own kept Send is laid 0 times, also where the file of the set is not there.
+  it('lays a tick on each press of the level change and the Send of the set on the press of Send, and the own Send 0 times', () => {
+    const pressFrames = [3, 8]
+    const sendFrame = 60
+    const cues = (): Record<string, unknown>[] => [
+      ...pressFrames.map((frame) => ({ cue: 'ui-level', frame, at: Math.round((frame / fps) * 1e4) / 1e4, class: 'step', file: 'step-0' })),
+      ...keyCues(),
+      { cue: 'ui-send', frame: sendFrame, at: 1, class: 'send', file: 'send-0' },
+      { cue: 'riser', frame: 70, at: 1.1667 },
+    ]
+    const cutPresses = (): Cut => ({ ...cutOf(), opening: { frameCount: 90, seconds: 1.5, cues: cues() } })
+    expect(fs.existsSync(path.join(keysKept, 'ui-send.wav'))).toBe(true)
+    const m = A.mixFilm({ cut: cutPresses(), which: 'a', candidate: 'blockout', keptDir: keysKept, mapsDir: maps })
+    const again = A.mixFilm({ cut: cutPresses(), which: 'a', candidate: 'blockout', keptDir: keysKept, mapsDir: maps })
+    expect(A.encodeWav(m.audio).equals(A.encodeWav(again.audio))).toBe(true)
+    const lc = m.report.levelChange
+    const sn = m.report.send
+    expect(lc).toMatchObject({ cue: 'ui-level', presses: 2, laid: 2, gainDb: A.PRESSES.level.gainDb, wanted: { truePeakDb: -12, withinDb: 0.5 } })
+    expect(lc.ticks.map((k) => [k.frame, k.sample, k.file])).toEqual(pressFrames.map((f) => [f, sampleOf(f), 'step-0']))
+    expect(sn).toMatchObject({ cue: 'ui-send', presses: 1, laid: 1, ownTakeLaid: 0, gainDb: A.PRESSES.send.gainDb, wanted: { lufs: -32, withinLu: 1, maxTruePeakDb: -6, windowSeconds: 0.4, hopSeconds: 0.05 } })
+    expect(sn.sends.map((k) => [k.frame, k.sample, k.file])).toEqual([[sendFrame, sampleOf(sendFrame), 'send-0']])
+    expect(m.report.placed.filter((p) => p.cue === 'ui-level').map((p) => [p.frame, p.sample, p.class, p.file])).toEqual(pressFrames.map((f) => [f, sampleOf(f), 'step', 'step-0']))
+    expect(m.report.placed.filter((p) => p.cue === 'ui-send').map((p) => [p.frame, p.sample, p.class, p.file])).toEqual([[sendFrame, sampleOf(sendFrame), 'send', 'send-0']])
+    expect(m.report.skipped.map((s) => s.cue)).not.toEqual(expect.arrayContaining(['ui-level']))
+    expect(m.report.skipped.map((s) => s.cue)).not.toEqual(expect.arrayContaining(['ui-send']))
+    // The film was made from the two files of the set and not from the kept take of Send, though that take lies there.
+    expect(Object.keys(m.report.inputs)).toEqual(expect.arrayContaining(['typing:step-0', 'typing:send-0']))
+    expect(Object.keys(m.report.inputs)).not.toContain('ui-send')
+    // The keys are laid as they were: the same frames, samples and files, at the same gain.
+    expect(m.report.typing).toMatchObject({ keys: 12, taps: 12, withoutKey: 0, keysWithoutTap: 0, largestOffsetSamples: 0, gainDb: A.TYPING.gainDb })
+    // Nothing sounds before the first tick. Each tick is its file from the sample of its press frame times one number,
+    // the same number for both, in both channels; between the two and up to the first key nothing sounds; one sample
+    // late it is another sound. That number is the gain of the cue and of the master and nothing else.
+    const tick = fileOf('step-0')
+    const sent = fileOf('send-0')
+    expect(tick.length).toBe(Math.round(TICK * rate))
+    expect(A.peak(A.slice(m.audio, 0, sampleOf(pressFrames[0]!)))).toBe(0)
+    const gTick = m.audio.L[sampleOf(pressFrames[0]!)]! / tick[0]!
+    expect(Math.abs(A.db(gTick) - (A.PRESSES.level.gainDb + m.report.master.gainDb))).toBeLessThan(0.002)
+    for (const f of pressFrames) {
+      const from = sampleOf(f)
+      expect(Number.isInteger(from)).toBe(true)
+      let worst = 0
+      let late = 0
+      for (let j = 0; j < tick.length; j++) {
+        worst = Math.max(worst, Math.abs(m.audio.L[from + j]! - gTick * tick[j]!))
+        late = Math.max(late, Math.abs(m.audio.L[from + j + 1]! - gTick * tick[j]!))
+        expect(m.audio.R[from + j]).toBe(m.audio.L[from + j])
+      }
+      expect(worst).toBeLessThan(1e-12)
+      expect(late).toBeGreaterThan(0.1 * gTick * Math.abs(tick[0]!))
+    }
+    expect(A.peak(A.slice(m.audio, sampleOf(pressFrames[0]!) + tick.length, sampleOf(pressFrames[1]!)))).toBe(0)
+    expect(A.peak(A.slice(m.audio, sampleOf(pressFrames[1]!) + tick.length, sampleOf(frames[0]!)))).toBe(0)
+    // Send: the file of the set from the sample of the press of Send, times the one gain of its cue and the master's.
+    const at = sampleOf(sendFrame)
+    const gSend = m.audio.L[at]! / sent[0]!
+    expect(Math.abs(A.db(gSend) - (A.PRESSES.send.gainDb + m.report.master.gainDb))).toBeLessThan(0.002)
+    let worst = 0
+    let late = 0
+    for (let j = 0; j < sent.length; j++) {
+      worst = Math.max(worst, Math.abs(m.audio.L[at + j]! - gSend * sent[j]!))
+      late = Math.max(late, Math.abs(m.audio.L[at + j + 1]! - gSend * sent[j]!))
+      expect(m.audio.R[at + j]).toBe(m.audio.L[at + j])
+    }
+    expect(worst).toBeLessThan(1e-12)
+    expect(late).toBeGreaterThan(0.01 * gSend * Math.abs(sent[0]!))
+    expect(A.peak(A.slice(m.audio, sampleOf(frames[frames.length - 1]!) + Math.round(PRESS * rate), at))).toBe(0)
+    // A gain given for the cue moves that cue alone.
+    const louder = A.mixFilm({ cut: cutPresses(), which: 'a', candidate: 'blockout', keptDir: keysKept, mapsDir: maps, gains: { 'ui-level': 2 } })
+    expect(louder.report.levelChange.gainDb).toBeCloseTo(A.PRESSES.level.gainDb + 2, 3)
+    expect(louder.report.send.gainDb).toBe(A.PRESSES.send.gainDb)
+    expect(louder.report.typing.gainDb).toBe(A.TYPING.gainDb)
+    // The two files of the set gone, the kept take of Send still there: the presses are silent and named, and the own
+    // Send is not laid in the place of the file its cue names.
+    const gone = A.mixFilm({ cut: cutPresses(), which: 'a', candidate: 'blockout', keptDir: copyOf('presses-gone', (n) => n === 'step-0.wav' || n === 'send-0.wav'), mapsDir: maps })
+    expect(gone.report.levelChange).toMatchObject({ presses: 2, laid: 0, ticks: [] })
+    expect(gone.report.send).toMatchObject({ presses: 1, laid: 0, ownTakeLaid: 0, sends: [] })
+    expect(gone.report.skipped.find((s) => s.cue === 'ui-level')?.why).toBe('no kept file')
+    expect(gone.report.skipped.find((s) => s.cue === 'ui-send')?.why).toBe('no kept file')
+    expect(gone.report.placed.some((p) => p.cue === 'ui-send' || p.cue === 'ui-level')).toBe(false)
+    expect(A.peak(A.slice(gone.audio, 0, sampleOf(frames[0]!)))).toBe(0)
+    expect(A.peak(A.slice(gone.audio, sampleOf(frames[frames.length - 1]!) + Math.round(PRESS * rate), sampleOf(70)))).toBe(0)
+    expect(Object.keys(gone.report.inputs)).not.toContain('ui-send')
+    // Left out by --skip, they are silent and named so.
+    const skipped = A.mixFilm({ cut: cutPresses(), which: 'a', candidate: 'blockout', keptDir: keysKept, mapsDir: maps, skip: ['ui-level', 'ui-send'] })
+    expect(skipped.report.levelChange.laid).toBe(0)
+    expect(skipped.report.send).toMatchObject({ laid: 0, ownTakeLaid: 0 })
+    expect(skipped.report.skipped.find((s) => s.cue === 'ui-send')?.why).toContain('--skip')
+    // Film B has no opening: no tick and no Send.
+    const b = A.mixFilm({ cut: cutPresses(), which: 'b', candidate: 'blockout', keptDir: keysKept, mapsDir: maps })
+    expect(b.report.levelChange).toMatchObject({ presses: 0, laid: 0, ticks: [], inside: true })
+    expect(b.report.send).toMatchObject({ presses: 0, laid: 0, ownTakeLaid: 0, sends: [], inside: true })
+    // A cut whose Send names no file, as cut lists were before the ruling, still lays the kept take: the cut list of
+    // the film names the file (tests/cut.test.ts holds that), so in the film the own take is laid 0 times.
+    const old = A.mixFilm({ cut: cutKeys(), which: 'a', candidate: 'blockout', keptDir: keysKept, mapsDir: maps })
+    expect(old.report.send).toMatchObject({ presses: 1, laid: 0, ownTakeLaid: 1 })
+    expect(Object.keys(old.report.inputs)).toContain('ui-send')
+  })
+
+  it('refuses a key the set does not hold, a file of another class, a key with no frame and a file at another rate', () => {
+    const length = Math.round(1.5 * rate)
+    const [first] = keyCues()
+    expect(() => A.layKeys([{ ...first!, file: 'key-8' }], { fps, length, dir: typing })).toThrow(/intro\.typing\.files names/)
+    expect(() => A.layKeys([{ ...first!, class: 'space' }], { fps, length, dir: typing })).toThrow(/intro\.typing\.files names/)
+    expect(() => A.layKeys([{ ...first!, class: 'send', file: 'send-0' }], { fps, length, dir: typing })).toThrow(/intro\.typing\.files names/)
+    // Ruling 335: a press that is not a key names the one file of its own press and no other, and a key never names it.
+    expect(A.cueFiles('key-tap')).toEqual(names)
+    expect([A.cueFiles('ui-level'), A.cueFiles('ui-send')]).toEqual([['step-0'], ['send-0']])
+    expect(A.setNames()).toEqual([...names, 'step-0', 'send-0'])
+    expect(() => A.layKeys([{ ...first!, cue: 'ui-level', class: 'key', file: 'key-0' }], { fps, length, dir: typing })).toThrow(/intro\.presses names step-0/)
+    expect(() => A.layKeys([{ ...first!, cue: 'ui-level', class: 'send', file: 'send-0' }], { fps, length, dir: typing })).toThrow(/intro\.presses names step-0/)
+    expect(() => A.layKeys([{ ...first!, cue: 'ui-send', class: 'step', file: 'step-0' }], { fps, length, dir: typing })).toThrow(/intro\.presses names send-0/)
+    expect(() => A.layKeys([{ ...first!, cue: 'ui-send', class: 'step', file: 'send-0' }], { fps, length, dir: typing })).toThrow(/intro\.presses names send-0/)
+    expect(() => A.layKeys([{ ...first!, frame: 12.5 }], { fps, length, dir: typing })).toThrow(/has no frame/)
+    const slow = copyOf('keys-other-rate')
+    fs.writeFileSync(path.join(slow, A.TYPING.dir, 'key-0.wav'), monoWav(press(0), 44100))
+    expect(() => A.layKeys(keyCues(), { fps, length, dir: path.join(slow, A.TYPING.dir) })).toThrow(/never resampled/)
+    expect(() => A.mixFilm({ cut: cutKeys(), which: 'a', candidate: 'blockout', keptDir: slow, mapsDir: maps })).toThrow(/never resampled/)
+  })
+
+  it('reads the loudest three seconds as a short term meter does', () => {
+    // A sine of 997 Hz at full scale in both channels reads 0 LUFS on the meter of BS.1770, and -23 dB under it reads -23.
+    const full = tone(997, 4, 1)
+    expect(Math.abs(A.shortTermMax(full).lufs)).toBeLessThan(0.1)
+    expect(Math.abs(A.shortTermMax(tone(997, 4, A.lin(-23))).lufs + 23)).toBeLessThan(0.1)
+    expect(Math.abs(A.shortTermMax(full).lufs - A.loudness(full))).toBeLessThan(0.1)
+    // A loud three seconds between quiet ones is found where it lies, and only the stretch asked for is read.
+    const a = A.make(Math.round(10 * rate), rate)
+    for (let i = 0; i < a.L.length; i++) {
+      const t = i / rate
+      const v = (t >= 4 && t < 7 ? A.lin(-20) : A.lin(-40)) * Math.sin(2 * Math.PI * 997 * t)
+      a.L[i] = v
+      a.R[i] = v
+    }
+    const loud = A.shortTermMax(a)
+    expect(Math.abs(loud.lufs + 20)).toBeLessThan(0.1)
+    expect(Math.abs(loud.from! / rate - 4)).toBeLessThanOrEqual(A.TYPING.hopSeconds)
+    expect(Math.abs(A.shortTermMax(a, 0, Math.round(3.5 * rate)).lufs + 40)).toBeLessThan(0.1)
+    // A stretch shorter than the window is read as one window that ends where the stretch ends: half the window full,
+    // half empty, is 3 dB under the tone.
+    const half = A.shortTermMax(tone(997, 1.5, A.lin(-20)))
+    expect(Math.abs(half.lufs + 23)).toBeLessThan(0.15)
+    expect(A.shortTermMax(A.make(Math.round(4 * rate), rate)).lufs).toBe(-Infinity)
+  })
+
+  it('keeps the set out of the pack of the app', () => {
+    // The pack takes the kept sounds that have a record. Two of them get one here; the set lies in its folder beside them.
+    const pack = copyOf('keys-pack')
+    for (const id of ['lift', 'glass-clink']) fs.writeFileSync(path.join(pack, `${id}.json`), JSON.stringify({ id, class: A.classOf(id) }))
+    // Ruling 335: the folder holds the tick and the Send of the set beside the keys, twelve files, and none is packed.
+    expect(fs.readdirSync(path.join(pack, A.TYPING.dir)).sort()).toEqual(A.setNames().map((n) => `${n}.wav`).sort())
+    const plan = A.planPack({ keptDir: pack, mapsDir: maps, laidDir: path.join(dir, 'nothing-laid') })
+    const packed = Object.keys(plan.sprite.entries)
+    expect(packed.sort()).toEqual(['glass-clink', 'lift'])
+    for (const n of [...A.setNames(), 'key-tap', 'ui-level', 'typing']) expect(packed).not.toContain(n)
+    expect(plan.loops.map((l) => l.id)).toEqual([])
+    expect(plan.laid).toEqual([])
+  })
+
+  // The record of the set is tracked; its files are not (every wav under audio/ is git-ignored). Where the files are in
+  // the workspace they are the bytes the record names.
+  it('records the twelve files of the set: name, class, bytes, sha256, and no credit of this project', () => {
+    type SetFile = { name: string; class: string; use: string; cue: string; bytes: number; sha256: string; sampleRate: number; channels: number; bits: number; samples: number; prompt: string; sourceLine: number }
+    const set = A.readJson(path.join(A.KEPT, A.TYPING.dir, 'set.json')) as { decision: number; ruling: number; source: { commit: string; folder: string }; credits: { spentInThisProject: number }; files: SetFile[] }
+    expect(set.decision).toBe(330)
+    expect(set.ruling).toBe(335)
+    expect(set.credits.spentInThisProject).toBe(0)
+    expect(set.source.commit).toMatch(/^[0-9a-f]{40}$/)
+    expect(set.files.map((f) => f.name)).toEqual([...names, 'send-0', 'step-0'].map((n) => `${n}.wav`))
+    // Ruling 335: all twelve are laid (ten were, with two carried), each on its cue: the keys, Send, the level change.
+    expect(set.files.filter((f) => f.use === 'laid').map((f) => f.name)).toEqual(set.files.map((f) => f.name))
+    expect(set.files.map((f) => f.cue)).toEqual([...names.map(() => 'key-tap'), 'ui-send', 'ui-level'])
+    expect(set.files.map((f) => f.name.replace(/\.wav$/, '')).sort()).toEqual(A.setNames().sort())
+    for (const f of set.files) expect(A.cueFiles(f.cue), f.name).toContain(f.name.replace(/\.wav$/, ''))
+    // The twelve files as they came, byte for byte: the record names these bytes and these sha256 and no others.
+    const came: [string, number, string][] = [
+      ['key-0.wav', 10666, 'f6a48e630da7581a4ad5add806ac60b9c29a4a2d8cacfae9826d926232c28c69'],
+      ['key-1.wav', 13484, '740862d612ece1f31d7c415d46d3d41b495ffc24c33342eb1d1d96dd940ef55d'],
+      ['key-2.wav', 13484, '9ea21aac9b845e09889c6fa73e2e58ca97cddce75848ad7cd277f4f2fe17d14c'],
+      ['key-3.wav', 13484, '25ca6465e9396b09f2192d1be67a810e04c08db14decb959b88f77f0d2cdd4c3'],
+      ['key-4.wav', 13484, '5ac84cb48854ab231da1fa310380058dde4e91a74e45ea9160abac8301a63538'],
+      ['key-5.wav', 13484, 'a8d2d3d87f19e7a0671b0350343efa985b5325c6af525b1a906119961ea57619'],
+      ['key-6.wav', 13484, '7380ba77f7bab4b0777eb3d0d2b2449c97df635ab6c7040c3060d22193fa3909'],
+      ['key-7.wav', 13484, '856689c2b410ca98ebeb78ca95e6fdd1300e393bb629e6658fa16808c32bc112'],
+      ['space-0.wav', 17324, 'e107f52a654d47632fd409f21753395c593d0dcf101b508e29365eced315889a'],
+      ['space-1.wav', 17324, '05b37f49c89a4273e85959b35b4393f7a3d865dcb43e5761f277ac4de0f76b0a'],
+      ['send-0.wav', 25004, '0ad9a092db3681b605c4cc67c80fe12cc79ca101c651e8cbe73860fd5fe5443a'],
+      ['step-0.wav', 8684, '2b01b940b141de9e1997dd02c999fe13e3b6c594749e151c52128b0554d1b647'],
+    ]
+    expect(set.files.map((f) => [f.name, f.bytes, f.sha256])).toEqual(came)
+    for (const f of set.files) {
+      expect(f.name.startsWith(`${f.class}-`)).toBe(true)
+      expect([f.sampleRate, f.channels, f.bits]).toEqual([rate, 1, 16])
+      expect(f.bytes).toBe(44 + 2 * f.samples)
+      expect(f.sha256).toMatch(/^[0-9a-f]{64}$/)
+      expect(f.prompt.length).toBeGreaterThan(20)
+      expect(f.sourceLine).toBeGreaterThanOrEqual(89)
+      expect(f.sourceLine).toBeLessThanOrEqual(100)
+      const file = path.join(A.KEPT, A.TYPING.dir, f.name)
+      if (!fs.existsSync(file)) continue
+      const bytes = fs.readFileSync(file)
+      expect(bytes.length).toBe(f.bytes)
+      expect(A.sha256(bytes)).toBe(f.sha256)
+    }
+    // No take of the ledger is one of these files, so the sum of credits of this project does not hold them.
+    const ledger = A.readJson('audio/RECORDS.json') as { takes: { cue: string; sha256: string }[]; typing?: { files: number; creditsSpentInThisProject: number } }
+    expect(ledger.takes.some((t) => set.files.some((f) => f.sha256 === t.sha256))).toBe(false)
+    expect(ledger.typing).toMatchObject({ files: 12, laid: 12, carried: 0, creditsSpentInThisProject: 0 })
+    // The film's own Send leaves the mix as the presses of decision 141 did: its record stays in the ledger.
+    const own = (A.readJson('audio/RECORDS.json') as { kept: { cue: string; file: string; sha256: string }[] }).kept.find((k) => k.cue === 'ui-send')
+    expect(own).toMatchObject({ cue: 'ui-send', file: 'audio/kept/ui-send.wav' })
+    expect(own!.sha256).toMatch(/^[0-9a-f]{64}$/)
+    expect(set.files.some((f) => f.sha256 === own!.sha256)).toBe(false)
+  })
+
+  // The level of decision 330 in the finished film A itself. The wav is git-ignored, so this runs where the film has been
+  // mixed: only when audio/final/film-a.wav is the file its tracked record names. Run npm run mix -- --final first.
+  const finalWav = path.join('audio', 'final', 'film-a.wav')
+  const finalRecord = path.join('audio', 'final', 'film-a.json')
+  const finalIsHere = fs.existsSync(finalWav) && fs.existsSync(finalRecord) && fs.existsSync('cut/CUTLIST.json') && A.sha256(fs.readFileSync(finalWav)) === (A.readJson(finalRecord) as { sha256: string }).sha256
+  it.skipIf(!finalIsHere)('holds the level of the typing in audio/final/film-a.wav itself when the mixed film is in the workspace', () => {
+    const cut = A.readJson('cut/CUTLIST.json') as { fps: number; opening: { cues: KeyCue[] } }
+    const record = A.readJson(finalRecord) as { typing: Mixed['report']['typing']; levelChange: LevelChange; send: SendReport; master: { gainDb: number }; inputs: Record<string, string> }
+    const set = A.readJson(path.join(A.KEPT, A.TYPING.dir, 'set.json')) as { files: { name: string; samples: number }[] }
+    const film = A.parseWav(fs.readFileSync(finalWav))
+    expect(film.rate).toBe(rate)
+    const keys = cut.opening.cues.filter((c) => c.cue === 'key-tap')
+    expect(keys.length).toBeGreaterThan(0)
+    const laid = keys.map((k, index) => ({ index, cue: k.cue, frame: k.frame, sample: (k.frame * rate) / cut.fps, class: k.class, file: k.file, samples: set.files.find((f) => f.name === `${k.file}.wav`)!.samples }))
+    expect(laid.every((k) => Number.isInteger(k.sample))).toBe(true)
+    const send = cut.opening.cues.find((c) => c.cue === 'ui-send')!
+    const sendFrom = Math.round(send.at * rate)
+    const level = A.typingLevel(film, laid, [{ cue: 'ui-send', from: sendFrom, to: sendFrom + set.files.find((f) => f.name === `${send.file}.wav`)!.samples }])!
+    // The loudest three seconds of the typing at -30 LUFS short term within 1.5, and no key's true peak over -14 dBTP.
+    expect(Math.abs(level.shortTermLufs - A.TYPING.shortTermLufs)).toBeLessThanOrEqual(A.TYPING.withinLu)
+    expect(level.truePeakDb).toBeLessThanOrEqual(A.TYPING.maxTruePeakDb)
+    expect(level.inside).toBe(true)
+    // Mono: the two channels of the stretch are one. Send does not lie under the loudest key.
+    expect(level.leftOverRightDb).toBe(0)
+    for (let i = laid[0]!.sample; i < laid[laid.length - 1]!.sample; i += 7) expect(film.R[i]).toBe(film.L[i])
+    expect(level.send!.truePeakDb).toBeGreaterThanOrEqual(level.truePeakDb)
+    // Nothing sounds before the first cue of the opening (ruling 335: that is the first tick of the level change, where
+    // it was the first key). Decision 333, the limit is 0 samples: where the files of the set are in the workspace, the
+    // film from its first key on is their sum from the samples of the frames of the cut list, times one number, to
+    // within the steps of its 24 bits, and with one key a sample late it is not.
+    const firstCue = Math.min(...cut.opening.cues.map((c) => (c.frame * rate) / cut.fps))
+    expect(A.peak(A.slice(film, 0, firstCue))).toBe(0)
+    const start = laid[0]!.sample
+    const end = Math.round(level.to * rate)
+    if (laid.every((k) => fs.existsSync(path.join(A.KEPT, A.TYPING.dir, `${k.file}.wav`)))) {
+      const sum = (late = -1): Float64Array => {
+        const out = new Float64Array(end)
+        for (const [i, k] of laid.entries()) {
+          const x = A.parseWav(fs.readFileSync(path.join(A.KEPT, A.TYPING.dir, `${k.file}.wav`))).L
+          const from = k.sample + (i === late ? 1 : 0)
+          for (let j = 0; j < x.length && from + j < end; j++) out[from + j]! += x[j]!
+        }
+        return out
+      }
+      const far = (b: Float64Array, gain: number): number => {
+        let worst = 0
+        for (let i = start; i < end; i++) worst = Math.max(worst, Math.abs(film.L[i]! - gain * b[i]!))
+        return worst
+      }
+      const laidAs = sum()
+      let fit = 0
+      let power = 0
+      for (let i = start; i < end; i++) {
+        fit += film.L[i]! * laidAs[i]!
+        power += laidAs[i]! * laidAs[i]!
+      }
+      const gain = fit / power
+      expect(Math.abs(A.db(gain) - record.typing.gainDb - record.master.gainDb)).toBeLessThan(0.002)
+      expect(far(laidAs, gain)).toBeLessThan(2 / 8388608)
+      for (const late of [0, laid.length >> 1, laid.length - 1]) expect(far(sum(late), gain)).toBeGreaterThan(1e-5)
+    }
+    // Ruling 335, read in the file itself. A tick on each of the two presses of the level change: the true peak of each
+    // at -12.0 dBTP within 0.5. Send is the Send of the set: its loudest 400 ms, moved in steps of 50 ms with the
+    // BS.1770 weighting, at -32.0 LUFS within 1.0, and its true peak under -6 dBTP. The film's own Send is laid 0 times.
+    const ticks = cut.opening.cues.filter((c) => c.cue === A.PRESSES.level.cue)
+    expect(ticks.map((c) => [c.class, c.file])).toEqual([['step', 'step-0'], ['step', 'step-0']])
+    expect([send.class, send.file]).toEqual(['send', 'send-0'])
+    const samplesOf = (name: string): number => set.files.find((f) => f.name === `${name}.wav`)!.samples
+    const pad = 64
+    for (const [i, c] of ticks.entries()) {
+      const from = (c.frame * rate) / cut.fps
+      expect(Number.isInteger(from)).toBe(true)
+      const tp = A.db(A.truePeak(A.slice(film, from - pad, from + samplesOf(c.file) + pad)))
+      expect(Math.abs(tp - A.PRESSES.level.truePeakDb), `the tick on frame ${c.frame}`).toBeLessThanOrEqual(A.PRESSES.level.withinDb)
+      expect(record.levelChange.ticks[i]).toMatchObject({ frame: c.frame, sample: from, file: c.file })
+      expect(Math.abs(record.levelChange.ticks[i]!.truePeakDb - tp)).toBeLessThan(0.01)
+    }
+    expect(record.levelChange).toMatchObject({ presses: 2, laid: 2, gainDb: A.PRESSES.level.gainDb, inside: true })
+    const sendAt = (send.frame * rate) / cut.fps
+    const win = Math.round(A.PRESSES.send.windowSeconds * rate)
+    const hop = Math.round(A.PRESSES.send.hopSeconds * rate)
+    const loudest = A.shortTermMax(film, Math.floor((sendAt - win) / hop) * hop, sendAt + samplesOf(send.file) + win, A.PRESSES.send.windowSeconds, A.PRESSES.send.hopSeconds)
+    expect(Math.abs(loudest.lufs - A.PRESSES.send.lufs)).toBeLessThanOrEqual(A.PRESSES.send.withinLu)
+    const sendPeak = A.db(A.truePeak(A.slice(film, sendAt - pad, sendAt + samplesOf(send.file) + pad)))
+    expect(sendPeak).toBeLessThan(A.PRESSES.send.maxTruePeakDb)
+    expect(record.send).toMatchObject({ presses: 1, laid: 1, ownTakeLaid: 0, gainDb: A.PRESSES.send.gainDb, inside: true })
+    expect(record.send.sends[0]).toMatchObject({ frame: send.frame, sample: sendAt, file: send.file, alone: true })
+    expect(Math.abs(record.send.sends[0]!.loudestLufs - loudest.lufs)).toBeLessThan(0.01)
+    expect(Math.abs(record.send.sends[0]!.truePeakDb - sendPeak)).toBeLessThan(0.01)
+    // The own Send is not among the files the film was made from; the two files of the set are.
+    expect(Object.keys(record.inputs)).not.toContain('ui-send')
+    expect(Object.keys(record.inputs)).toEqual(expect.arrayContaining(['typing:step-0', 'typing:send-0']))
+    // Where the files are in the workspace, each tick and Send is its file from the sample of its press frame, times
+    // the one gain of its cue and the master's, in both channels, to within the steps of the file's 24 bits.
+    for (const c of [...ticks, send]) {
+      const file = path.join(A.KEPT, A.TYPING.dir, `${c.file}.wav`)
+      if (!fs.existsSync(file)) continue
+      const x = A.parseWav(fs.readFileSync(file)).L
+      const from = (c.frame * rate) / cut.fps
+      let fit = 0
+      let power = 0
+      for (let j = 0; j < x.length; j++) {
+        fit += film.L[from + j]! * x[j]!
+        power += x[j]! * x[j]!
+      }
+      const gain = fit / power
+      const asked = (c.cue === A.PRESSES.level.cue ? record.levelChange.gainDb : record.send.gainDb) + record.master.gainDb
+      expect(Math.abs(A.db(gain) - asked), `${c.cue} on frame ${c.frame}`).toBeLessThan(0.002)
+      let worst = 0
+      let late = 0
+      for (let j = 0; j < x.length; j++) {
+        worst = Math.max(worst, Math.abs(film.L[from + j]! - gain * x[j]!))
+        late = Math.max(late, Math.abs(film.L[from + j + 1]! - gain * x[j]!))
+        expect(film.R[from + j]).toBe(film.L[from + j])
+      }
+      expect(worst, `${c.cue} on frame ${c.frame}`).toBeLessThan(2 / 8388608)
+      expect(late, `${c.cue} on frame ${c.frame}, one sample late`).toBeGreaterThan(1e-5)
+    }
+    // The tracked record says what the file holds.
+    expect(record.typing.taps).toBe(keys.length)
+    expect(Math.abs(record.typing.level!.shortTermLufs - level.shortTermLufs)).toBeLessThan(0.01)
+    expect(Math.abs(record.typing.level!.truePeakDb - level.truePeakDb)).toBeLessThan(0.01)
+    expect(record.typing.level!.peakKey).toEqual(level.peakKey)
+  }, SLOW)
+
+  // Order 352, M3 and M2 c. The final mix writes beside its files and moves them into place only when its gate has
+  // passed: the twelve carried files are the bytes their record names; every key of the prompt, the two ticks and Send
+  // are placed on the frames the cut names; the film's own Send take is not loaded; and the three level checks of film
+  // A are inside the meters' own limits. A refusal leaves the old final files, their records and the ledger byte for
+  // byte. The stand-in: the sounds of this file with a record of the set, the opening of the tracked cut (its frames
+  // and its file names) over the short body of this file, and old final files planted in the folder.
+  describe('the gate of the final mix (order 352)', () => {
+    type Film = { record: Mixed['report'] & { sha256: string; file: string }; lines: string[]; drops: string[]; ledger: [string, { sha256: string }] }
+    type FinalArgs = { cut: Cut; cutFile: string; candidate: string; dir: string; keptDir: string; mapsDir: string; ledgerFile: string; gains?: Record<string, number>; skip?: string[]; measure: (file: string) => { lufs: number; lra: number; truePeakDb: number } }
+    const F = finalmixLib as unknown as {
+      Refusal: new (m: string) => Error
+      besideOf(f: string): string
+      carriedProblem(o: { keptDir: string }): string | null
+      gateProblem(report: Mixed['report'], cut: Cut): string | null
+      finalMix(o: FinalArgs): Film[]
+    }
+    const C = cutcheckLib as unknown as { openingDifference(fresh: Record<string, unknown>[], saved: Record<string, unknown>[]): string | null }
+    const realCut = A.readJson('cut/CUTLIST.json') as { opening: { frameCount: number; seconds: number; cues: (KeyCue & Record<string, unknown>)[] } }
+    const prompt = (loadConfig() as { intro: { prompt: string } }).intro.prompt
+    const gateCut = (): Cut => ({ ...cutOf(), opening: JSON.parse(JSON.stringify(realCut.opening)) as Cut })
+    const measure = (): { lufs: number; lra: number; truePeakDb: number } => ({ lufs: -16, lra: 5, truePeakDb: -1 })
+    const OLD: Record<string, string> = { 'film-a.wav': 'the old film A', 'film-a.json': '{ "old": "a" }\n', 'film-b.wav': 'the old film B', 'film-b.json': '{ "old": "b" }\n', 'music.wav': 'the old music alone' }
+    const OLD_LEDGER = '{\n  "version": 1,\n  "takes": [],\n  "kept": [],\n  "pack": null,\n  "mixes": { "audio/final/film-a.wav": { "sha256": "old" } }\n}\n'
+    let gains: Record<string, number> = {}
+    let setKept = ''
+    let n = 0
+    // A stand-in of the workspace with the old final files in it. `change` is given the folder of the kept sounds.
+    const standIn = (change: (keptDir: string) => void = () => {}): FinalArgs & { root: string } => {
+      const root = path.join(dir, `final-${n++}`)
+      const keptDir = path.join(root, 'audio', 'kept')
+      fs.mkdirSync(path.join(keptDir, A.TYPING.dir), { recursive: true })
+      for (const f of fs.readdirSync(setKept)) if (fs.statSync(path.join(setKept, f)).isFile()) fs.copyFileSync(path.join(setKept, f), path.join(keptDir, f))
+      for (const f of fs.readdirSync(path.join(setKept, A.TYPING.dir))) fs.copyFileSync(path.join(setKept, A.TYPING.dir, f), path.join(keptDir, A.TYPING.dir, f))
+      change(keptDir)
+      const final = path.join(root, 'audio', 'final')
+      fs.mkdirSync(final, { recursive: true })
+      for (const [name, text] of Object.entries(OLD)) fs.writeFileSync(path.join(final, name), text)
+      fs.writeFileSync(path.join(root, 'audio', 'RECORDS.json'), OLD_LEDGER)
+      fs.mkdirSync(path.join(root, 'cut'), { recursive: true })
+      fs.writeFileSync(path.join(root, 'cut', 'CUTLIST.json'), JSON.stringify(gateCut()))
+      return { root, cut: gateCut(), cutFile: path.join(root, 'cut', 'CUTLIST.json'), candidate: 'blockout', dir: final, keptDir, mapsDir: maps, ledgerFile: path.join(root, 'audio', 'RECORDS.json'), gains, measure }
+    }
+    // After a refusal: every old file as it was, the ledger as it was, and nothing left beside them.
+    const untouched = (s: { root: string; dir: string; ledgerFile: string }): void => {
+      expect(fs.readdirSync(s.dir).sort()).toEqual(Object.keys(OLD).sort())
+      for (const [name, text] of Object.entries(OLD)) expect(fs.readFileSync(path.join(s.dir, name), 'utf8'), name).toBe(text)
+      expect(fs.readFileSync(s.ledgerFile, 'utf8')).toBe(OLD_LEDGER)
+    }
+    const refused = (s: FinalArgs): string => {
+      try {
+        F.finalMix(s)
+      } catch (e) {
+        expect(e).toBeInstanceOf(F.Refusal)
+        return (e as Error).message
+      }
+      return 'the final mix was not refused'
+    }
+
+    beforeAll(() => {
+      // The record of the set, as audio/kept/typing/set.json names it: each file and its sha256.
+      setKept = copyOf('gate-kept')
+      const record = { files: A.setNames().map((name) => ({ name: `${name}.wav`, sha256: A.sha256(fs.readFileSync(path.join(setKept, A.TYPING.dir, `${name}.wav`))) })) }
+      fs.writeFileSync(path.join(setKept, A.TYPING.dir, 'set.json'), JSON.stringify(record))
+      // The sounds of this file are not the carried ones, so their gains are found here as those were found in the
+      // film: each cue is moved by what its own meter reads off its own target, until all three read inside.
+      gains = {}
+      for (let pass = 0; pass < 8; pass++) {
+        const r = A.mixFilm({ cut: gateCut(), which: 'a', candidate: 'blockout', keptDir: setKept, mapsDir: maps, gains }).report
+        if (r.typing.level!.inside && r.levelChange.inside && r.send.inside) break
+        gains = {
+          'key-tap': (gains['key-tap'] ?? 0) + A.TYPING.shortTermLufs - r.typing.level!.shortTermLufs,
+          'ui-level': (gains['ui-level'] ?? 0) + A.PRESSES.level.truePeakDb - Math.max(...r.levelChange.ticks.map((t) => t.truePeakDb)),
+          'ui-send': (gains['ui-send'] ?? 0) + A.PRESSES.send.lufs - r.send.sends[0]!.loudestLufs,
+        }
+      }
+    }, SLOW)
+
+    it('passes a film whose carried files, placed events and levels are right, and only then replaces the final files', () => {
+      const s = standIn()
+      expect(F.carriedProblem({ keptDir: s.keptDir })).toBeNull()
+      const films = F.finalMix(s)
+      expect(films.map((f) => f.record.file)).toEqual(['film-b.wav', 'film-a.wav'])
+      const a = films[1]!.record
+      expect(F.gateProblem(a, s.cut)).toBeNull()
+      expect(a.placed.filter((p) => p.cue === 'key-tap').length).toBe(prompt.length)
+      expect(a.placed.filter((p) => p.cue === 'ui-level').length).toBe(2)
+      expect(a.placed.filter((p) => p.cue === 'ui-send' && p.file === 'send-0').length).toBe(1)
+      expect([a.typing.level!.inside, a.levelChange.inside, a.send.inside, a.send.ownTakeLaid]).toEqual([true, true, true, 0])
+      // The new files are in place, each the bytes its record names; the blockout has no music, so the old stem went.
+      for (const f of films) expect(A.sha256(fs.readFileSync(path.join(s.dir, f.record.file)))).toBe(f.record.sha256)
+      expect(fs.readdirSync(s.dir).sort()).toEqual(['film-a.json', 'film-a.wav', 'film-b.json', 'film-b.wav'])
+      expect((JSON.parse(fs.readFileSync(path.join(s.dir, 'film-a.json'), 'utf8')) as { sha256: string }).sha256).toBe(a.sha256)
+      const ledger = JSON.parse(fs.readFileSync(s.ledgerFile, 'utf8')) as { mixes: Record<string, { sha256: string }> }
+      expect(Object.values(ledger.mixes).map((m) => m.sha256)).toEqual(expect.arrayContaining([a.sha256, films[0]!.record.sha256]))
+    }, SLOW)
+
+    it('refuses a carried file that is missing, before a sound is read, and leaves the old final files and records', () => {
+      const s = standIn((keptDir) => fs.rmSync(path.join(keptDir, A.TYPING.dir, 'key-3.wav')))
+      let read = 0
+      const line = refused({ ...s, measure: () => (read++, measure()) })
+      expect(line).toContain('typing/key-3.wav is not there')
+      expect(line.split('\n').length).toBe(1)
+      expect(read).toBe(0)
+      untouched(s)
+    })
+
+    it('refuses a carried file with wrong bytes, and names the sha256 it has and the one its record names', () => {
+      const s = standIn((keptDir) => {
+        const file = path.join(keptDir, A.TYPING.dir, 'send-0.wav')
+        const bytes = fs.readFileSync(file)
+        bytes[bytes.length - 1] = bytes[bytes.length - 1]! ^ 1
+        fs.writeFileSync(file, bytes)
+      })
+      const line = refused(s)
+      const has = A.sha256(fs.readFileSync(path.join(s.keptDir, A.TYPING.dir, 'send-0.wav')))
+      const named = A.sha256(fs.readFileSync(path.join(setKept, A.TYPING.dir, 'send-0.wav')))
+      expect(has).not.toBe(named)
+      expect(line).toContain('typing/send-0.wav is not the file its record names')
+      expect(line).toContain(has)
+      expect(line).toContain(named)
+      untouched(s)
+      // A record that names eleven files, or a set with no record, is refused too.
+      const short = standIn((keptDir) => {
+        const file = path.join(keptDir, A.TYPING.dir, 'set.json')
+        const record = JSON.parse(fs.readFileSync(file, 'utf8')) as { files: { name: string }[] }
+        fs.writeFileSync(file, JSON.stringify({ files: record.files.filter((f) => f.name !== 'step-0.wav') }))
+      })
+      expect(refused(short)).toContain('names 11 files where the opening lays 12 (it does not name step-0.wav)')
+      untouched(short)
+      const none = standIn((keptDir) => fs.rmSync(path.join(keptDir, A.TYPING.dir, 'set.json')))
+      expect(refused(none)).toContain('the record of the carried files is not there')
+      untouched(none)
+    })
+
+    it('refuses a level out of its band: the ticks, the typing, Send, each by the limits its own meter gave', () => {
+      const out: [string, number, RegExp][] = [
+        ['ui-level', 3, /^the ticks of the level change read -[\d.]+ and -[\d.]+ dB true peak, outside their limits \(-12 dB within 0\.5\)$/],
+        ['key-tap', 4, /^the typing's loudest 3 seconds read -[\d.]+ LUFS short term with a true peak of -[\d.]+ dB, outside its limits \(-30 LUFS within 1\.5, no peak over -14 dB\)$/],
+        ['ui-send', -3, /^Send reads -[\d.]+ LUFS over its loudest 0\.4 s with a true peak of -[\d.]+ dB, outside its limits \(-32 LUFS within 1, the peak under -6 dB\)$/],
+      ]
+      for (const [cue, by, said] of out) {
+        const s = standIn()
+        const line = refused({ ...s, gains: { ...gains, [cue]: (gains[cue] ?? 0) + by } })
+        expect(line, cue).toMatch(said)
+        untouched(s)
+      }
+    }, SLOW)
+
+    it('refuses a key, a tick or Send that is not placed on the frame the cut names, and the own Send take', () => {
+      const s = standIn()
+      expect(refused({ ...s, skip: ['ui-send'] })).toMatch(/^Send \(send-0 on frame \d+\) is not placed: 0 of 1 Send are placed on the frames the cut names$/)
+      untouched(s)
+      // The film as it passes, then the same report with a tick or the keys taken out of what was placed, held against
+      // a cut with one key a frame later or with a key less, and with the own take loaded or laid.
+      const report = A.mixFilm({ cut: s.cut, which: 'a', candidate: 'blockout', keptDir: s.keptDir, mapsDir: maps, gains }).report
+      expect(F.gateProblem(report, s.cut)).toBeNull()
+      const without = (cue: string, keep = 0): Mixed['report'] => ({ ...report, placed: report.placed.filter((p, i, all) => p.cue !== cue || all.slice(0, i).filter((q) => q.cue === cue).length < keep) })
+      expect(F.gateProblem(without('ui-level', 1), s.cut)).toMatch(/^tick of the level change 2 \(step-0 on frame \d+\) is not placed: 1 of 2 ticks of the level change are placed on the frames the cut names$/)
+      expect(F.gateProblem(without('key-tap'), s.cut)).toMatch(new RegExp(`^key 1 \\((key|space)-\\d on frame \\d+\\) is not placed: 0 of ${prompt.length} keys are placed on the frames the cut names$`))
+      const moved = gateCut() as { opening: { cues: { cue: string; frame: number }[] } }
+      const fifth = moved.opening.cues.filter((c) => c.cue === 'key-tap')[4]!
+      fifth.frame += 1
+      expect(F.gateProblem(report, moved)).toBe(`key 5 (${(fifth as unknown as KeyCue).file} on frame ${fifth.frame}) is not placed: ${prompt.length - 1} of ${prompt.length} keys are placed on the frames the cut names`)
+      const fewer = gateCut() as { opening: { cues: { cue: string }[] } }
+      fewer.opening.cues.splice(10, 1)
+      expect(F.gateProblem(report, fewer)).toBe(`the cut names ${prompt.length - 1} keys in the opening, and the opening has ${prompt.length}`)
+      const other = gateCut() as { opening: { cues: { cue: string; file: string }[] } }
+      other.opening.cues.find((c) => c.cue === 'ui-send')!.file = 'send-1'
+      expect(F.gateProblem(report, other)).toMatch(/^Send \(send-1 on frame \d+\) is placed as send-0, not as the file the cut names$/)
+      expect(F.gateProblem({ ...report, inputs: { ...report.inputs, 'ui-send': 'the own take' } }, s.cut)).toBe("the film's own Send take is loaded (ui-send), and the opening lays send-0 of the carried set alone")
+      expect(F.gateProblem({ ...report, send: { ...report.send, ownTakeLaid: 1 } }, s.cut)).toBe("the film's own Send take is laid 1 times, and the opening lays send-0 of the carried set alone")
+      // The three level checks are the meters' own answers: a film that reads outside is refused whatever else holds.
+      expect(F.gateProblem({ ...report, levelChange: { ...report.levelChange, inside: false } }, s.cut)).toMatch(/^the ticks of the level change read /)
+      expect(F.gateProblem({ ...report, typing: { ...report.typing, level: { ...report.typing.level!, inside: false } } }, s.cut)).toMatch(/^the typing's loudest 3 seconds read /)
+      expect(F.gateProblem({ ...report, send: { ...report.send, inside: false } }, s.cut)).toMatch(/^Send reads /)
+      expect(F.gateProblem({ ...report, typing: { ...report.typing, level: null } }, s.cut)).toBe('the typing could not be read in the finished film A (the mix is silent)')
+    }, SLOW)
+
+    // The tool itself, as it is run: an exit code that is not 0, one line, and nothing replaced.
+    const tool = (root: string): { status: number | null; out: string; err: string[] } => {
+      const r = spawnSync(process.execPath, ['tools/mix.mjs', '--final', '--candidate', 'blockout', '--stand-in', root], { encoding: 'utf8' })
+      return { status: r.status, out: r.stdout, err: r.stderr.split('\n').filter((l) => l !== '') }
+    }
+
+    it('the tool refuses a saved cut with one key moved before it reads a sound, and writes nothing', () => {
+      const s = standIn()
+      const saved = JSON.parse(JSON.stringify(A.readJson('cut/CUTLIST.json'))) as { opening: { cues: (KeyCue & Record<string, unknown>)[] } }
+      const keys = saved.opening.cues.filter((c) => c.cue === 'key-tap')
+      const was = keys[6]!.frame
+      keys[6]!.frame = was + 1
+      fs.writeFileSync(s.cutFile, JSON.stringify(saved))
+      const r = tool(s.root)
+      expect(r.status).toBe(1)
+      expect(r.out).toBe('')
+      expect(r.err).toEqual([`cut/CUTLIST.json is not the cut of this config: key 7 of the opening is on frame ${was + 1}, class ${keys[6]!.class}, file ${keys[6]!.file} in the saved cut, and on frame ${was}, class ${keys[6]!.class}, file ${keys[6]!.file} in the cut the config gives. Run npm run cut, then mix again. Nothing was read, drawn or written.`])
+      untouched(s)
+      // The same rule on every event of the opening the mix lays: a tick, Send, the riser, a file, a class, a count.
+      const fresh = realCut.opening.cues
+      const changed = (f: (cues: (KeyCue & Record<string, unknown>)[]) => void): string | null => {
+        const cues = JSON.parse(JSON.stringify(fresh)) as (KeyCue & Record<string, unknown>)[]
+        f(cues)
+        return C.openingDifference(fresh, cues)
+      }
+      expect(changed(() => {})).toBeNull()
+      expect(changed((c) => void (c.find((e) => e.cue === 'ui-level')!.frame += 1))).toMatch(/^tick of the level change 1 of the opening is on frame \d+, class step, file step-0 in the saved cut, and on frame \d+, class step, file step-0 in the cut the config gives$/)
+      expect(changed((c) => void (c.find((e) => e.cue === 'ui-send')!.frame -= 1))).toMatch(/^Send of the opening is on frame \d+, class send, file send-0 in the saved cut, and on frame \d+/)
+      expect(changed((c) => void (c.find((e) => e.cue === 'riser')!.frame += 2))).toMatch(/^the riser of the opening is on frame \d+ in the saved cut, and on frame \d+ in the cut the config gives$/)
+      expect(changed((c) => void (c.filter((e) => e.cue === 'key-tap')[83]!.file = 'key-0x'))).toMatch(/^key 84 of the opening is on frame \d+, class \w+, file key-0x in the saved cut/)
+      expect(changed((c) => void (c.find((e) => e.cue === 'ui-send')!.class = 'key'))).toMatch(/^Send of the opening is on frame \d+, class key, file send-0 in the saved cut/)
+      expect(changed((c) => void c.pop())).toMatch(/^the saved cut holds 87 events in the opening and the config gives 88: the riser on frame \d+ is not in it$/)
+    }, SLOW)
+
+    it('the tool refuses the final mix with one line and an exit code of 1 where a carried file is missing', () => {
+      const s = standIn((keptDir) => fs.rmSync(path.join(keptDir, A.TYPING.dir, 'space-1.wav')))
+      fs.writeFileSync(s.cutFile, fs.readFileSync('cut/CUTLIST.json'))
+      const r = tool(s.root)
+      expect(r.status).toBe(1)
+      expect(r.out).toBe('')
+      expect(r.err.length).toBe(1)
+      expect(r.err[0]).toMatch(/^the final mix is refused: .*typing\/space-1\.wav is not there: the opening lays the 12 carried files, each as .*set\.json names it\. Nothing in audio\/final\/ and no record was replaced\.$/)
+      untouched(s)
+    }, SLOW)
+
+    // Order 365, rulings B, C and D. B: the hold of the saved cut also compares the rate, the length of the opening and
+    // the time of every opening cue, exactly. C: one lock for the final destination, so two final mixes never stage
+    // and publish at once. D: the ledger is written beside and moved, and a marker beside the finals says where a
+    // publication stopped, for the next run to find.
+    describe('a saved cut held in full, one final mix at a time, and a publication that says where it stopped (order 365)', () => {
+      type More = FinalArgs & { moved?: (file: string) => void; say?: (line: string) => void }
+      type Fresh = { fps: number; plan: { fps: number; frameCount: number; seconds: number }; cues: (KeyCue & Record<string, unknown>)[] }
+      type SavedCut = { fps: number; opening: { fps: number; frameCount: number; seconds: number; cues: (KeyCue & Record<string, unknown>)[] } }
+      type Marker = { time: string; pid: number; files: { staged: string; final: string; sha256: string }[]; drops: string[] }
+      const G = finalmixLib as unknown as { finalMix(o: More): Film[]; LOCK_NAME: string; MARKER_NAME: string; leftByADeadRun(lock: unknown): boolean }
+      const K = cutcheckLib as unknown as { freshOpening(): Promise<Fresh>; timingDifference(fresh: Fresh, saved: SavedCut): string | null }
+      const savedCut = (): SavedCut => JSON.parse(fs.readFileSync('cut/CUTLIST.json', 'utf8')) as SavedCut
+      const shaOf = (file: string): string => A.sha256(fs.readFileSync(file))
+      // Every path under a folder: a folder with its time of modification, a file with its size, its time and its sha256.
+      const listing = (root: string, folders = true): string[] => {
+        const out: string[] = []
+        const walk = (at: string): void => {
+          for (const name of fs.readdirSync(at).sort()) {
+            const full = path.join(at, name)
+            const st = fs.statSync(full)
+            if (st.isDirectory()) {
+              if (folders) out.push(`${path.relative(root, full)}/ ${st.mtimeMs}`)
+              walk(full)
+            } else out.push(`${path.relative(root, full)} ${st.size} ${st.mtimeMs} ${shaOf(full)}`)
+          }
+        }
+        walk(root)
+        return out
+      }
+      const toolWith = (root: string, more: string[] = []): { status: number | null; signal: string | null; out: string[]; err: string[] } => {
+        const r = spawnSync(process.execPath, ['tools/mix.mjs', '--final', '--candidate', 'blockout', '--stand-in', root, ...more], { encoding: 'utf8' })
+        const lines = (t: string): string[] => t.split('\n').filter((l) => l !== '')
+        return { status: r.status, signal: r.signal, out: lines(r.stdout), err: lines(r.stderr) }
+      }
+      const published = (s: FinalArgs, films: Film[]): void => {
+        for (const f of films) expect(shaOf(path.join(s.dir, f.record.file)), f.record.file).toBe(f.record.sha256)
+        expect(fs.readdirSync(s.dir).sort()).toEqual(['film-a.json', 'film-a.wav', 'film-b.json', 'film-b.wav'])
+        expect((JSON.parse(fs.readFileSync(path.join(s.dir, 'film-a.json'), 'utf8')) as { sha256: string }).sha256).toBe(films[1]!.record.sha256)
+        const ledger = JSON.parse(fs.readFileSync(s.ledgerFile, 'utf8')) as { mixes: Record<string, { sha256: string }> }
+        expect(Object.values(ledger.mixes).map((m) => m.sha256)).toEqual(expect.arrayContaining(films.map((f) => f.record.sha256)))
+        expect(fs.readdirSync(path.dirname(s.ledgerFile)).filter((n) => n.includes('.new.'))).toEqual([])
+      }
+      const HELD = /^the final mix is refused: another final mix holds .*final-mix\.lock \(process \d+ on this machine, since [\dT:.Z-]+\), so this run mixed and wrote nothing; if that run is gone, take that file away and run the final mix again\. Nothing in audio\/final\/ and no record was replaced\.$/
+
+      // B, each alone, through the tool as it is run.
+      it('the tool refuses a saved cut at 59 frames a second with nothing else changed, and writes nothing', () => {
+        const s = standIn()
+        const saved = savedCut()
+        expect(saved.fps).toBe(config.film.fps)
+        saved.fps = 59
+        fs.writeFileSync(s.cutFile, JSON.stringify(saved))
+        const before = listing(s.root)
+        const r = toolWith(s.root)
+        expect(r.status).toBe(1)
+        expect(r.out).toEqual([])
+        expect(r.err).toEqual([`cut/CUTLIST.json is not the cut of this config: the saved cut is at 59 frames a second, and the config gives ${config.film.fps}. Run npm run cut, then mix again. Nothing was read, drawn or written.`])
+        expect(listing(s.root)).toEqual(before)
+      }, SLOW)
+
+      it('the tool refuses a saved cut with the riser 0.2 s late and nothing else changed, and writes nothing', () => {
+        const s = standIn()
+        const saved = savedCut()
+        const riser = saved.opening.cues.find((c) => c.cue === 'riser')!
+        const was = riser.at
+        riser.at = Math.round((was + 0.2) * 1e4) / 1e4
+        fs.writeFileSync(s.cutFile, JSON.stringify(saved))
+        const before = listing(s.root)
+        const r = toolWith(s.root)
+        expect(r.status).toBe(1)
+        expect(r.out).toEqual([])
+        expect(r.err).toEqual([`cut/CUTLIST.json is not the cut of this config: the riser of the opening (frame ${riser.frame}) is at ${riser.at} s in the saved cut, and at ${was} s in the cut the config gives. Run npm run cut, then mix again. Nothing was read, drawn or written.`])
+        expect(listing(s.root)).toEqual(before)
+      }, SLOW)
+
+      it('holds the rate, the length of the opening and the time of every opening cue, exactly', async () => {
+        const fresh = await K.freshOpening()
+        expect(fresh.cues.length).toBe(prompt.length + 4)
+        expect(K.timingDifference(fresh, savedCut())).toBeNull()
+        const changed = (f: (c: SavedCut) => void): string | null => {
+          const c = savedCut()
+          f(c)
+          return K.timingDifference(fresh, c)
+        }
+        const fps = config.film.fps
+        expect(changed((c) => void (c.fps = 59))).toBe(`the saved cut is at 59 frames a second, and the config gives ${fps}`)
+        expect(changed((c) => void (c.opening.fps = 59))).toBe(`the opening of the saved cut is at 59 frames a second, and the config gives ${fps}`)
+        expect(changed((c) => void (c.opening.seconds += 0.2))).toMatch(/^the opening of the saved cut lasts [\d.]+ s \(\d+ frames\), and the config gives [\d.]+ s \(\d+ frames\)$/)
+        expect(changed((c) => void (c.opening.frameCount += 1))).toMatch(/^the opening of the saved cut lasts /)
+        // Every one of the cues, each alone, by the smallest step the saved cut can hold (a ten thousandth of a second,
+        // under five samples at the mix's rate) and by a part of a sample: the times are compared exactly.
+        for (const by of [0.0001, 1 / rate / 4]) {
+          for (let i = 0; i < fresh.cues.length; i++) {
+            const line = changed((c) => void (c.opening.cues[i]!.at += by))
+            expect(line, `cue ${i}`).toMatch(/ of the opening \(frame \d+\) is at [\d.]+ s in the saved cut, and at [\d.]+ s in the cut the config gives$/)
+          }
+        }
+        expect(changed((c) => void (c.opening.cues.find((e) => e.cue === 'ui-send')!.at -= 0.05))).toMatch(/^Send of the opening \(frame \d+\) is at /)
+        expect(changed((c) => void (c.opening.cues.filter((e) => e.cue === 'ui-level')[1]!.at += 0.05))).toMatch(/^tick of the level change 2 of the opening \(frame \d+\) is at /)
+        expect(changed((c) => void (c.opening.cues.filter((e) => e.cue === 'key-tap')[83]!.at += 0.05))).toMatch(/^key 84 of the opening \(frame \d+\) is at /)
+        // A frame that differs is still named first, in the words of order 352.
+        expect(changed((c) => void (c.opening.cues.find((e) => e.cue === 'riser')!.frame += 2))).toMatch(/^the riser of the opening is on frame \d+ in the saved cut, and on frame \d+ in the cut the config gives$/)
+      }, SLOW)
+
+      it('the hold of the saved cut comes before the final mix and its gate on every path of the tools', () => {
+        const mix = fs.readFileSync(path.join('tools', 'mix.mjs'), 'utf8')
+        const hold = mix.indexOf('const cut = await holdSavedCut(cutFile)')
+        const final = mix.indexOf('films = finalMix({ cut, cutFile,')
+        expect(hold).toBeGreaterThan(-1)
+        expect(final).toBeGreaterThan(hold)
+        // One call of the final mix in the tool, with the cut the hold gave back, and no other use of the gate's file.
+        expect(mix.split('finalMix(').length - 1).toBe(1)
+        expect(mix.slice(0, hold)).not.toMatch(/process\.argv\.slice\(2\)[\s\S]*mixOne\(/)
+        const others = [...fs.readdirSync('tools').map((n) => path.join('tools', n)), ...fs.readdirSync(path.join('tools', 'lib')).map((n) => path.join('tools', 'lib', n))].filter((f) => f.endsWith('.mjs') && f !== path.join('tools', 'mix.mjs') && f !== path.join('tools', 'lib', 'finalmix.mjs'))
+        expect(others.length).toBeGreaterThan(20)
+        for (const f of others) expect(fs.readFileSync(f, 'utf8'), f).not.toContain('finalmix.mjs')
+        // The gate takes its rate from the cut it is given, the one the hold passed.
+        const gate = fs.readFileSync(path.join('tools', 'lib', 'finalmix.mjs'), 'utf8')
+        expect(gate).toContain('const problem = gateProblem(films[1].record, cut)')
+      })
+
+      // C: two runs on one destination at the same time, in both orders. The second run is the tool as it is run, in a
+      // process of its own, started while the first holds the lock with a file already staged.
+      it('a run started while a passing run holds the lock exits 1 with one line and changes no byte and no time; the passing run publishes its own', () => {
+        const s = standIn()
+        let other = { status: null as number | null, signal: null as string | null, out: [''], err: [''] }
+        let before: string[] = []
+        let after: string[] = []
+        let asked = 0
+        const films = G.finalMix({
+          ...s,
+          measure: () => {
+            if (asked++ === 0) {
+              before = listing(s.root)
+              // The run the gate would refuse for a missing Send.
+              other = toolWith(s.root, ['--skip', 'ui-send'])
+              after = listing(s.root)
+            }
+            return measure()
+          },
+        })
+        expect(asked).toBe(2)
+        expect(other.status).toBe(1)
+        expect(other.out).toEqual([])
+        expect(other.err.length).toBe(1)
+        expect(other.err[0]).toMatch(HELD)
+        expect(after).toEqual(before)
+        expect(before.some((l) => l.includes(G.LOCK_NAME))).toBe(true)
+        expect(before.some((l) => l.includes('film-b.new.wav'))).toBe(true)
+        published(s, films)
+      }, SLOW)
+
+      it('a passing run started while a run the gate refuses holds the lock exits 1 and changes nothing; the refused run publishes nothing, and then the passing run publishes its own', () => {
+        const s = standIn()
+        let other = { status: null as number | null, signal: null as string | null, out: [''], err: [''] }
+        let inner = ''
+        let before: string[] = []
+        let after: string[] = []
+        let asked = 0
+        const line = refused({
+          ...s,
+          skip: ['ui-send'],
+          measure: () => {
+            if (asked++ === 0) {
+              before = listing(s.root)
+              // The tool as it is run, with nothing skipped, in a process of its own.
+              other = toolWith(s.root)
+              // And the very run that passes at the end of this test, with the same meter, in this process: the tool's
+              // own meter would not pass the sounds of a stand-in, so this is the run that is known to pass.
+              inner = refused(s)
+              after = listing(s.root)
+            }
+            return measure()
+          },
+        })
+        expect(line).toMatch(/^Send \(send-0 on frame \d+\) is not placed: 0 of 1 Send are placed on the frames the cut names$/)
+        expect(other.status).toBe(1)
+        expect(other.out).toEqual([])
+        expect(other.err.length).toBe(1)
+        expect(other.err[0]).toMatch(HELD)
+        expect(inner).toMatch(/^another final mix holds .*final-mix\.lock \(process \d+ on this machine, since [\dT:.Z-]+\), so this run mixed and wrote nothing; if that run is gone, take that file away and run the final mix again$/)
+        expect(after).toEqual(before)
+        expect(before.some((l) => l.includes('film-b.new.wav'))).toBe(true)
+        // Nothing the refused run staged stands published, and it gave the lock back.
+        untouched(s)
+        expect(listing(s.root).filter((l) => l.includes('.new.') || l.includes('final-mix.'))).toEqual([])
+        published(s, G.finalMix(s))
+      }, SLOW)
+
+      it('gives the lock back on an error too, and a second run in the same process is refused as any other', () => {
+        const s = standIn()
+        let inner = ''
+        expect(() =>
+          G.finalMix({
+            ...s,
+            measure: () => {
+              inner = refused(s)
+              throw new Error('the meter broke (a test said so)')
+            },
+          }),
+        ).toThrow('the meter broke (a test said so)')
+        expect(inner).toMatch(/^another final mix holds .*final-mix\.lock \(process \d+ on this machine, since /)
+        untouched(s)
+        published(s, G.finalMix(s))
+      }, SLOW)
+
+      it('takes over a lock left by a run that died with one printed line, and holds a lock that is live, of another machine or unreadable', () => {
+        const dead = spawnSync(process.execPath, ['-e', '']).pid
+        const lockOf = (s: FinalArgs): string => path.join(s.dir, G.LOCK_NAME)
+        const here = os.hostname()
+        expect(G.leftByADeadRun({ pid: dead, start: '1', host: here, since: 'then' })).toBe(true)
+        expect(G.leftByADeadRun({ pid: dead, start: '1', host: 'another-machine', since: 'then' })).toBe(false)
+        expect(G.leftByADeadRun({ pid: process.pid, start: null, host: here, since: 'then' })).toBe(false)
+        expect(G.leftByADeadRun(null)).toBe(false)
+        expect(G.leftByADeadRun({ host: here })).toBe(false)
+        // A process of that number that started at another moment is not the run that made the lock (Linux tells).
+        if (fs.existsSync('/proc/self/stat')) expect(G.leftByADeadRun({ pid: process.pid, start: '1', host: here, since: 'then' })).toBe(true)
+        const s = standIn()
+        fs.writeFileSync(lockOf(s), `${JSON.stringify({ pid: dead, start: '1', host: here, since: '2026-11-28T00:00:00.000Z' })}\n`)
+        const said: string[] = []
+        const films = G.finalMix({ ...s, say: (l) => said.push(l) })
+        expect(said.length).toBe(1)
+        expect(said[0]).toMatch(new RegExp(`final-mix\\.lock was left by a final mix that no longer runs on this machine \\(process ${dead}, since 2026-11-28T00:00:00\\.000Z\\): this run takes the lock over$`))
+        published(s, films)
+        for (const [text, who] of [
+          [`${JSON.stringify({ pid: dead, start: '1', host: 'another-machine', since: 'then' })}\n`, `process ${dead} on another machine \\(another-machine\\), since then`],
+          [`${JSON.stringify({ pid: process.pid, start: null, host: here, since: 'then' })}\n`, `process ${process.pid} on this machine, since then`],
+          ['', 'a run that has not said who it is'],
+        ] as const) {
+          const t = standIn()
+          fs.writeFileSync(lockOf(t), text)
+          const before = listing(t.root)
+          const none: string[] = []
+          expect(refused({ ...t, say: (l: string) => none.push(l) } as More)).toMatch(new RegExp(`^another final mix holds .*final-mix\\.lock \\(${who}\\), so this run mixed and wrote nothing; if that run is gone, take that file away and run the final mix again$`))
+          expect(none).toEqual([])
+          expect(listing(t.root)).toEqual(before)
+          expect(fs.readFileSync(lockOf(t), 'utf8')).toBe(text)
+        }
+      }, SLOW)
+
+      // D: the ledger is staged and moved as the finals are, under a marker that is there for the moves and no longer.
+      it('writes the ledger beside and moves it last, with the marker there from the first move to the last', () => {
+        const s = standIn()
+        const marker = path.join(s.dir, G.MARKER_NAME)
+        const staged = F.besideOf(s.ledgerFile)
+        const seen: string[] = []
+        let named = null as Marker | null
+        const films = G.finalMix({
+          ...s,
+          moved: (f) => {
+            seen.push(path.basename(f))
+            expect(fs.existsSync(marker), f).toBe(true)
+            named ??= JSON.parse(fs.readFileSync(marker, 'utf8')) as Marker
+            if (f === s.ledgerFile) return
+            // Until its own move the ledger is the old one, whole, with the new one beside it.
+            expect(fs.readFileSync(s.ledgerFile, 'utf8')).toBe(OLD_LEDGER)
+            expect(JSON.parse(fs.readFileSync(staged, 'utf8'))).toMatchObject({ mixes: { 'audio/final/film-a.wav': { sha256: 'old' } } })
+          },
+        })
+        expect(seen).toEqual(['film-b.wav', 'film-b.json', 'film-a.wav', 'film-a.json', 'RECORDS.json'])
+        // The marker named every staged file with the sha256 it was published with, and the stem the new mix has not.
+        expect(named!.files.map((f) => [f.staged, f.final])).toEqual([['film-b.new.wav', 'film-b.wav'], ['film-b.new.json', 'film-b.json'], ['film-a.new.wav', 'film-a.wav'], ['film-a.new.json', 'film-a.json'], ['../RECORDS.new.json', '../RECORDS.json']])
+        for (const f of named!.files) expect(shaOf(path.resolve(s.dir, f.final)), f.final).toBe(f.sha256)
+        expect(named!.drops).toEqual(['music.wav'])
+        expect(fs.existsSync(marker)).toBe(false)
+        published(s, films)
+      }, SLOW)
+
+      it('a run killed after its first move is found by the next run, which mixes nothing and says what stands', () => {
+        const s = standIn()
+        const marker = path.join(s.dir, G.MARKER_NAME)
+        // The run that dies: a process of its own, killed as its first file has taken its place.
+        const code = [
+          "import fs from 'node:fs'",
+          "import { finalMix } from './tools/lib/finalmix.mjs'",
+          'const a = JSON.parse(process.env.FINAL_MIX_ARGS)',
+          "finalMix({ ...a, cut: JSON.parse(fs.readFileSync(a.cutFile, 'utf8')), measure: () => ({ lufs: -16, lra: 5, truePeakDb: -1 }), moved: () => process.kill(process.pid, 'SIGKILL') })",
+        ].join('\n')
+        const { cut: _cut, measure: _measure, root: _root, ...plain } = s
+        const died = spawnSync(process.execPath, ['--input-type=module', '-e', code], { encoding: 'utf8', env: { ...process.env, FINAL_MIX_ARGS: JSON.stringify(plain) } })
+        expect([died.status, died.signal]).toEqual([null, 'SIGKILL'])
+        // What it left: the new film B in place, every other final and the ledger old, the old stem gone, the rest
+        // staged beside, the marker, and its lock.
+        const named = JSON.parse(fs.readFileSync(marker, 'utf8')) as Marker
+        expect(named.files.map((f) => f.final)).toEqual(['film-b.wav', 'film-b.json', 'film-a.wav', 'film-a.json', '../RECORDS.json'])
+        expect(shaOf(path.join(s.dir, 'film-b.wav'))).toBe(named.files[0]!.sha256)
+        for (const name of ['film-b.json', 'film-a.wav', 'film-a.json']) expect(fs.readFileSync(path.join(s.dir, name), 'utf8'), name).toBe(OLD[name])
+        expect(fs.readFileSync(s.ledgerFile, 'utf8')).toBe(OLD_LEDGER)
+        for (const f of named.files.slice(1)) expect(shaOf(path.resolve(s.dir, f.staged)), f.staged).toBe(f.sha256)
+        expect(fs.existsSync(path.join(s.dir, 'music.wav'))).toBe(false)
+        expect((JSON.parse(fs.readFileSync(path.join(s.dir, G.LOCK_NAME), 'utf8')) as { pid: number }).pid).toBe(died.pid)
+        // The next run, the tool as it is run: it takes the dead run's lock over with one line, finds the marker, and
+        // stops with one line. No file changes but the lock, which it gave back.
+        const before = listing(s.root, false)
+        const next = toolWith(s.root)
+        expect(next.status).toBe(1)
+        expect(next.out.length).toBe(1)
+        expect(next.out[0]).toMatch(new RegExp(`final-mix\\.lock was left by a final mix that no longer runs on this machine \\(process ${died.pid}, since [\\dT:.Z-]+\\): this run takes the lock over$`))
+        expect(next.err.length).toBe(1)
+        const stands = 'film-b.wav: the new one stands; film-b.json: the old one stands, the new one is beside it as film-b.new.json; film-a.wav: the old one stands, the new one is beside it as film-a.new.wav; film-a.json: the old one stands, the new one is beside it as film-a.new.json; ../RECORDS.json: the old one stands, the new one is beside it as ../RECORDS.new.json; music.wav: taken away, as the new mix has none'
+        // Order 370, ruling 5: the two ways, told apart. Each file is named as the tool names it, from the repo's root.
+        const at = (name: string): string => path.relative(process.cwd(), path.resolve(s.dir, name)).split(path.sep).join('/')
+        const discard = `One, discard: remove ${at(G.MARKER_NAME)}, ${at('film-b.new.json')}, ${at('film-a.new.wav')}, ${at('film-a.new.json')} and ${at('../RECORDS.new.json')}, then run the final mix again, which makes every final anew`
+        const byHand = `Two, finish by hand, in this order: ${named.files
+          .slice(1)
+          .map((f) => `check that the sha256 of ${at(f.staged)} is ${f.sha256}, then move it onto ${at(f.final)}`)
+          .join('; ')}; remove ${at(G.MARKER_NAME)}`
+        const mend = `This tool finishes nothing by itself: a person takes one of two ways. ${discard}. ${byHand}`
+        expect(next.err[0]).toBe(`the final mix is refused: a publication of the final mix was interrupted (marker ${at(G.MARKER_NAME)}, written ${named.time}), so this run mixed nothing: ${stands}. ${mend}. Nothing in audio/final/ and no record was replaced.`)
+        expect(listing(s.root, false)).toEqual(before.filter((l) => !l.includes(G.LOCK_NAME)))
+        // And the run after that, with no lock to take over: the same line, and still nothing changed.
+        const again = refused(s)
+        expect(again).toBe(next.err[0]!.slice('the final mix is refused: '.length, -'. Nothing in audio/final/ and no record was replaced.'.length))
+        expect(listing(s.root, false)).toEqual(before.filter((l) => !l.includes(G.LOCK_NAME)))
+        // A person takes the marker and the files beside away, and the final mix makes every final anew.
+        fs.rmSync(marker)
+        for (const f of named.files) fs.rmSync(path.resolve(s.dir, f.staged), { force: true })
+        published(s, G.finalMix(s))
+      }, SLOW)
+
+      // Order 370, rulings 2 to 6.
+      describe('the lock given back whatever the cleanup does, a record that is not trusted, a folder that is closed, the two ways on, and the other writer of the ledger (order 370)', () => {
+        type Ledger = { mixes: Record<string, unknown> }
+        type Under = { dir: string; ledgerFile: string; again?: string; say?: (line: string) => void }
+        const H = finalmixLib as unknown as { lockProblem(lock: unknown): string | null; underFinalLock<T>(work: (replace: (change: (ledger: Ledger) => void) => void) => T, o: Under): T }
+        const at = (file: string): string => path.relative(process.cwd(), file).split(path.sep).join('/')
+        const lockOf = (s: { dir: string }): string => path.join(s.dir, G.LOCK_NAME)
+        const quiet = (s: FinalArgs): More => ({ ...s, say: () => {} })
+        const refusal = (run: () => unknown): string => {
+          try {
+            run()
+          } catch (e) {
+            expect(e).toBeInstanceOf(F.Refusal)
+            return (e as Error).message
+          }
+          return 'it was not refused'
+        }
+        // A run killed as its first file has taken its place, as in the test above: what it left, and what its marker named.
+        const killed = (): { s: FinalArgs & { root: string }; marker: string; named: Marker } => {
+          const s = standIn()
+          const code = [
+            "import fs from 'node:fs'",
+            "import { finalMix } from './tools/lib/finalmix.mjs'",
+            'const a = JSON.parse(process.env.FINAL_MIX_ARGS)',
+            "finalMix({ ...a, cut: JSON.parse(fs.readFileSync(a.cutFile, 'utf8')), measure: () => ({ lufs: -16, lra: 5, truePeakDb: -1 }), moved: () => process.kill(process.pid, 'SIGKILL') })",
+          ].join('\n')
+          const { cut: _cut, measure: _measure, root: _root, ...plain } = s
+          const died = spawnSync(process.execPath, ['--input-type=module', '-e', code], { encoding: 'utf8', env: { ...process.env, FINAL_MIX_ARGS: JSON.stringify(plain) } })
+          expect([died.status, died.signal]).toEqual([null, 'SIGKILL'])
+          const marker = path.join(s.dir, G.MARKER_NAME)
+          return { s, marker, named: JSON.parse(fs.readFileSync(marker, 'utf8')) as Marker }
+        }
+
+        // Ruling 2. The reviewer's case: a folder stands where film B is staged, so the write fails and the cleanup after it too.
+        it('a folder at a staged name: the run ends with its first error, one line names what is left, and no lock is left', () => {
+          const s = standIn()
+          const staged = path.join(s.dir, 'film-b.new.wav')
+          fs.mkdirSync(staged)
+          fs.writeFileSync(path.join(staged, 'kept.txt'), 'not the tool to remove')
+          const said: string[] = []
+          let thrown: unknown = null
+          try {
+            G.finalMix({ ...s, say: (l) => said.push(l) })
+          } catch (e) {
+            thrown = e
+          }
+          // No lock is left, and the old finals and the ledger are as they were; the folder is not the tool's to remove.
+          expect(fs.existsSync(lockOf(s))).toBe(false)
+          expect(fs.readdirSync(s.dir).sort()).toEqual([...Object.keys(OLD), 'film-b.new.wav'].sort())
+          for (const [name, text] of Object.entries(OLD)) expect(fs.readFileSync(path.join(s.dir, name), 'utf8'), name).toBe(text)
+          expect(fs.readFileSync(s.ledgerFile, 'utf8')).toBe(OLD_LEDGER)
+          expect(fs.readFileSync(path.join(staged, 'kept.txt'), 'utf8')).toBe('not the tool to remove')
+          // The first error is the write that met the folder (an open), not the cleanup that met it after (an rm).
+          expect(thrown).toBeInstanceOf(Error)
+          expect(thrown).not.toBeInstanceOf(F.Refusal)
+          expect((thrown as NodeJS.ErrnoException).code).toBe('EISDIR')
+          expect((thrown as NodeJS.ErrnoException).syscall).toBe('open')
+          const line = `the final mix could not take away ${at(staged)} (a folder, which this tool does not take away): it is left on disk beside the finals. Take it away by hand before the next final mix`
+          expect(said).toEqual([line])
+          // The tool as it is run: that line, the first error, an exit code of 1, and again no lock.
+          const r = toolWith(s.root)
+          expect(r.status).toBe(1)
+          expect(r.out).toEqual([line])
+          expect(r.err.join('\n')).toMatch(/EISDIR: illegal operation on a directory, open /)
+          expect(r.err.join('\n')).not.toMatch(/Path is a directory|ERR_FS_EISDIR/)
+          expect(fs.existsSync(lockOf(s))).toBe(false)
+          expect(fs.readdirSync(s.dir).sort()).toEqual([...Object.keys(OLD), 'film-b.new.wav'].sort())
+          expect(fs.readFileSync(s.ledgerFile, 'utf8')).toBe(OLD_LEDGER)
+          // With the folder taken away by hand, the final mix runs as ever.
+          fs.rmSync(staged, { recursive: true })
+          published(s, G.finalMix(s))
+        }, SLOW)
+
+        // Ruling 3.
+        it('a lock whose record cannot be trusted counts as held: a start that is not a well formed number, a field that is missing', () => {
+          const dead = spawnSync(process.execPath, ['-e', '']).pid
+          const here = os.hostname()
+          const good = { pid: dead, start: '1', host: here, since: '2026-11-29T00:00:00.000Z' }
+          const start = 'the start of its process is not a well formed number'
+          // Through the final mix. The reviewer's case first: a process that runs, its start written as a number.
+          for (const [lock, why] of [
+            [{ pid: process.pid, start: 12345, host: here, since: good.since }, start],
+            [{ pid: dead, start: 'another moment', host: here, since: good.since }, start],
+            [{ pid: dead, host: here, since: good.since }, 'it does not name the start of its process'],
+          ] as const) {
+            const t = standIn()
+            const text = `${JSON.stringify(lock)}\n`
+            fs.writeFileSync(lockOf(t), text)
+            const before = listing(t.root)
+            const none: string[] = []
+            expect(refused({ ...t, say: (l: string) => none.push(l) } as More)).toBe(`another final mix holds ${at(lockOf(t))} (a record that cannot be trusted: ${why}), so this run mixed and wrote nothing; if that run is gone, take that file away and run the final mix again`)
+            expect(none).toEqual([])
+            expect(listing(t.root)).toEqual(before)
+            expect(fs.readFileSync(lockOf(t), 'utf8')).toBe(text)
+          }
+          // The record itself, case by case.
+          expect(H.lockProblem(good)).toBeNull()
+          expect(H.lockProblem({ ...good, start: null })).toBeNull()
+          expect(G.leftByADeadRun(good)).toBe(true)
+          const bad: [Record<string, unknown>, string][] = [
+            [{ ...good, start: 'another moment' }, start],
+            [{ ...good, start: 12345 }, start],
+            [{ ...good, start: '12 345' }, start],
+            [{ ...good, start: '-5' }, start],
+            [{ ...good, start: '1e3' }, start],
+            [{ ...good, start: '' }, start],
+            [{ ...good, start: undefined }, start],
+            [{ pid: dead, host: here, since: good.since }, 'it does not name the start of its process'],
+            [{ pid: dead, start: '1', since: good.since }, 'it does not name its machine'],
+            [{ pid: dead, start: '1', host: here }, 'it does not name its time'],
+            [{ start: '1', host: here, since: good.since }, 'it does not name its process'],
+            [{ host: here }, 'it does not name its process, the start of its process, its time'],
+            [{ ...good, pid: String(dead) }, 'its process is not a whole number'],
+            [{ ...good, pid: 0 }, 'its process is not a whole number'],
+            [{ ...good, host: '' }, 'its machine is not a name'],
+            [{ ...good, since: 5 }, 'its time is not written'],
+          ]
+          for (const [lock, why] of bad) {
+            expect(H.lockProblem(lock), JSON.stringify(lock)).toBe(why)
+            // Held where its process is gone, and held where the process it names runs.
+            expect(G.leftByADeadRun(lock), JSON.stringify(lock)).toBe(false)
+            const live = { ...lock, pid: process.pid }
+            if (H.lockProblem(live) !== null) expect(G.leftByADeadRun(live), JSON.stringify(live)).toBe(false)
+          }
+          for (const lock of [null, 5, 'text', [good]]) {
+            expect(H.lockProblem(lock)).toBe('it is not a record')
+            expect(G.leftByADeadRun(lock)).toBe(false)
+          }
+        }, SLOW)
+
+        // Ruling 4. A folder that a mode closes is open to the system's first user and on Windows, so the case cannot be made there.
+        it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('a folder of the finals that cannot be written gives one plain line, an exit code of 1 and no stack', () => {
+          const s = standIn()
+          fs.chmodSync(s.dir, 0o555)
+          try {
+            const before = listing(s.root)
+            const line = `the folder ${at(s.dir)} cannot be written (EACCES), so the lock final-mix.lock could not be made in it and this run mixed and wrote nothing; make that folder writable for the user who runs the mix, then run the final mix again`
+            const r = toolWith(s.root)
+            expect(r.status).toBe(1)
+            expect(r.out).toEqual([])
+            expect(r.err).toEqual([`the final mix is refused: ${line}. Nothing in audio/final/ and no record was replaced.`])
+            expect(refused(s)).toBe(line)
+            expect(listing(s.root)).toEqual(before)
+          } finally {
+            fs.chmodSync(s.dir, 0o755)
+          }
+          published(s, G.finalMix(s))
+        }, SLOW)
+
+        // Ruling 5, the second way: the moves are finished by hand exactly as the line says them.
+        it('the second way of an interrupted publication: each staged file checked against the marker and moved as the line says, and the finals are the new ones', () => {
+          const { s, marker, named } = killed()
+          const line = refused(quiet(s))
+          const lead = 'Two, finish by hand, in this order: '
+          expect(line).toContain(lead)
+          const steps = line.slice(line.indexOf(lead) + lead.length).split('; ')
+          expect(steps.length).toBe(named.files.length)
+          for (const step of steps.slice(0, -1)) {
+            const m = /^check that the sha256 of (.+) is ([0-9a-f]{64}), then move it onto (.+)$/.exec(step)
+            expect(m, step).not.toBeNull()
+            expect(shaOf(m![1]!), step).toBe(m![2])
+            fs.renameSync(m![1]!, m![3]!)
+          }
+          expect(steps.at(-1)).toBe(`remove ${at(marker)}`)
+          fs.rmSync(marker)
+          // Every final is the one the marker named, the ledger among them; nothing is staged, and no marker and no lock is left.
+          for (const f of named.files) expect(shaOf(path.resolve(s.dir, f.final)), f.final).toBe(f.sha256)
+          expect(listing(s.root).filter((l) => l.includes('.new.') || l.includes('final-mix.'))).toEqual([])
+          expect(fs.readdirSync(s.dir).sort()).toEqual(['film-a.json', 'film-a.wav', 'film-b.json', 'film-b.wav'])
+          published(s, G.finalMix(s))
+        }, SLOW)
+
+        // Ruling 5: every staged file that is on disk is named, also one whose final already matches; a staged file that
+        // is not the marker's closes the second way; and so does a marker that cannot be read.
+        it('names every staged file still on disk, also one whose final already matches, and closes the second way where a staged file cannot be trusted', () => {
+          const { s, marker, named } = killed()
+          const name = (n: string): string => at(path.resolve(s.dir, n))
+          // The reviewer's case: film B is the new one already, and a file of the same bytes is staged beside it.
+          fs.copyFileSync(path.join(s.dir, 'film-b.wav'), path.join(s.dir, 'film-b.new.wav'))
+          const before = listing(s.root, false).filter((l) => !l.includes(G.LOCK_NAME))
+          const one = refused(quiet(s))
+          expect(one).toContain('so this run mixed nothing: film-b.wav: the new one stands, and film-b.new.wav is still beside it; film-b.json: the old one stands, the new one is beside it as film-b.new.json; ')
+          expect(one).toContain(`One, discard: remove ${name(G.MARKER_NAME)}, ${name('film-b.new.wav')}, ${name('film-b.new.json')}, ${name('film-a.new.wav')}, ${name('film-a.new.json')} and ${name('../RECORDS.new.json')}, then run the final mix again, which makes every final anew. `)
+          expect(one).toContain(`Two, finish by hand, in this order: remove ${name('film-b.new.wav')}, whose final ${name('film-b.wav')} already is the new one; check that the sha256 of ${name('film-b.new.json')} is ${named.files[1]!.sha256}, then move it onto ${name('film-b.json')}; `)
+          expect(one.endsWith(`; remove ${name(G.MARKER_NAME)}`)).toBe(true)
+          expect(listing(s.root, false)).toEqual(before)
+          // A staged film A of other bytes, and its staged record gone: the second way is closed, and the line says why.
+          fs.writeFileSync(path.join(s.dir, 'film-a.new.wav'), 'not the staged film A')
+          fs.rmSync(path.join(s.dir, 'film-a.new.json'))
+          const two = refused(quiet(s))
+          expect(two).toContain('film-a.wav: the old one stands, film-a.new.wav beside it is not the file the marker names; film-a.json: the old one stands, the new one is not beside it; ')
+          expect(two).toContain(`One, discard: remove ${name(G.MARKER_NAME)}, ${name('film-b.new.wav')}, ${name('film-b.new.json')}, ${name('film-a.new.wav')} and ${name('../RECORDS.new.json')}, then run the final mix again, which makes every final anew. `)
+          expect(two.endsWith(`Two, finish by hand, is closed here: ${name('film-a.new.wav')} is not the file the marker names (its sha256 is ${shaOf(path.join(s.dir, 'film-a.new.wav'))}, the marker names ${named.files[2]!.sha256}); ${name('film-a.new.json')} is not on disk`)).toBe(true)
+          expect(two).not.toContain('Two, finish by hand, in this order')
+          // A marker that cannot be read: the staged files are found by their names, and only the first way is open.
+          fs.writeFileSync(marker, '{ "files": [')
+          const three = refused(quiet(s))
+          expect(three).toBe(`a publication of the final mix was interrupted, and its marker ${name(G.MARKER_NAME)} cannot be read, so this run mixed nothing. This tool finishes nothing by itself: a person takes one of two ways. One, discard: remove ${name(G.MARKER_NAME)}, ${name('film-a.new.wav')}, ${name('film-b.new.json')}, ${name('film-b.new.wav')} and ${name('../RECORDS.new.json')}, then run the final mix again, which makes every final anew. Two, finish by hand, is closed here: without the marker no staged file can be checked`)
+          // The first way, taken as the line says: every file it names is removed, and the final mix makes every final anew.
+          const lead = 'One, discard: remove '
+          const names = three.slice(three.indexOf(lead) + lead.length, three.indexOf(', then run the final mix again')).split(/, | and /)
+          expect(names.length).toBe(5)
+          for (const n of names) fs.rmSync(n)
+          expect(listing(s.root).filter((l) => l.includes('.new.') || l.includes('final-mix.'))).toEqual([])
+          published(s, G.finalMix(s))
+        }, SLOW)
+
+        // Ruling 6: the helper the candidate mix writes its line of the ledger through.
+        it('another writer of the ledger works under the lock and replaces the ledger by a move; held, or after an interrupted publication, it is refused before it works', () => {
+          const s = standIn()
+          const o = { dir: s.dir, ledgerFile: s.ledgerFile, again: 'run the mix again', say: () => {} }
+          // A second name of the old ledger: a ledger written in place would change what this name reads; one moved into place does not.
+          const second = path.join(s.root, 'the-ledger-as-it-was.json')
+          fs.linkSync(s.ledgerFile, second)
+          let during: string[] = []
+          const got = H.underFinalLock((replace) => {
+            during = fs.readdirSync(s.dir)
+            replace((ledger) => void (ledger.mixes['audio/mix/blockout.wav'] = { sha256: 'new' }))
+            return 'worked'
+          }, o)
+          expect(got).toBe('worked')
+          expect(during).toContain(G.LOCK_NAME)
+          expect(fs.existsSync(lockOf(s))).toBe(false)
+          expect(JSON.parse(fs.readFileSync(s.ledgerFile, 'utf8'))).toEqual({ version: 1, takes: [], kept: [], pack: null, mixes: { 'audio/final/film-a.wav': { sha256: 'old' }, 'audio/mix/blockout.wav': { sha256: 'new' } } })
+          expect(fs.readFileSync(second, 'utf8')).toBe(OLD_LEDGER)
+          expect(fs.existsSync(F.besideOf(s.ledgerFile))).toBe(false)
+          expect(fs.readdirSync(s.dir).sort()).toEqual(Object.keys(OLD).sort())
+          // Work that throws gives the lock back and leaves the ledger.
+          const was = fs.readFileSync(s.ledgerFile, 'utf8')
+          expect(() =>
+            H.underFinalLock(() => {
+              throw new Error('the work broke (a test said so)')
+            }, o),
+          ).toThrow('the work broke (a test said so)')
+          expect(fs.existsSync(lockOf(s))).toBe(false)
+          expect(fs.readFileSync(s.ledgerFile, 'utf8')).toBe(was)
+          // Under a held lock: refused before the work is called, and no byte and no time changed.
+          const t = standIn()
+          const held = `${JSON.stringify({ pid: process.pid, start: null, host: os.hostname(), since: 'then' })}\n`
+          fs.writeFileSync(lockOf(t), held)
+          let worked = 0
+          let before = listing(t.root)
+          expect(refusal(() => H.underFinalLock(() => worked++, { ...o, dir: t.dir, ledgerFile: t.ledgerFile }))).toBe(`another final mix holds ${at(lockOf(t))} (process ${process.pid} on this machine, since then), so this run mixed and wrote nothing; if that run is gone, take that file away and run the mix again`)
+          expect(worked).toBe(0)
+          expect(listing(t.root)).toEqual(before)
+          expect(fs.readFileSync(lockOf(t), 'utf8')).toBe(held)
+          // After an interrupted publication: refused too, and the staged ledger of that publication is not written over.
+          fs.rmSync(lockOf(t))
+          fs.writeFileSync(path.join(t.dir, G.MARKER_NAME), JSON.stringify({ time: 'then', files: [{ staged: '../RECORDS.new.json', final: '../RECORDS.json', sha256: A.sha256(Buffer.from('the staged ledger')) }], drops: [] }))
+          fs.writeFileSync(F.besideOf(t.ledgerFile), 'the staged ledger')
+          before = listing(t.root, false)
+          expect(refusal(() => H.underFinalLock(() => worked++, { ...o, dir: t.dir, ledgerFile: t.ledgerFile }))).toMatch(/^a publication of the final mix was interrupted \(marker .*final-mix\.publishing\.json, written then\), so this run mixed nothing: \.\.\/RECORDS\.json: the old one stands, the new one is beside it as \.\.\/RECORDS\.new\.json\. This tool finishes nothing by itself: a person takes one of two ways\. One, discard: /)
+          expect(worked).toBe(0)
+          expect(listing(t.root, false)).toEqual(before)
+          expect(fs.readFileSync(F.besideOf(t.ledgerFile), 'utf8')).toBe('the staged ledger')
+        }, SLOW)
+
+        it('the candidate mix of the tool goes through that helper, and no other writer of the ledger is in it', () => {
+          const mix = fs.readFileSync(path.join('tools', 'mix.mjs'), 'utf8')
+          expect(mix).toContain('m = underFinalLock(')
+          expect(mix).toContain('replaceLedger((ledger) => void (ledger.mixes[mixed.ledger[0]] = mixed.ledger[1]))')
+          expect(mix).not.toMatch(/writeLedger|readLedger|writeJson/)
+          // The mix of the candidate stands inside the work that runs under the lock.
+          expect(mix.indexOf('const mixed = mixOne(')).toBeGreaterThan(mix.indexOf('m = underFinalLock('))
+          expect(mix.split('mixOne(').length - 1).toBe(1)
+        })
+
+        // Order 378. What the reading of order 370's mend left open, all three in tools/lib/finalmix.mjs.
+        describe('what the cleanup says cannot throw, a start with a zero in front, and what is no file at a staged name (order 378)', () => {
+          // A mode closes nothing to the system's first user, and Windows has no such modes: such a case cannot be made there.
+          const noModes = process.platform === 'win32' || process.getuid?.() === 0
+          const since = '2026-11-29T00:00:00.000Z'
+          const oldStand = (s: { dir: string; ledgerFile: string }): void => {
+            for (const [name, text] of Object.entries(OLD)) expect(fs.readFileSync(path.join(s.dir, name), 'utf8'), name).toBe(text)
+            expect(fs.readFileSync(s.ledgerFile, 'utf8')).toBe(OLD_LEDGER)
+          }
+          // The final mix of the library in a process of its own, as the tool runs it: nothing catches what it throws.
+          const alone = (s: FinalArgs & { root: string }): { status: number | null; out: string[]; err: string[] } => {
+            const code = [
+              "import fs from 'node:fs'",
+              "import { finalMix } from './tools/lib/finalmix.mjs'",
+              'const a = JSON.parse(process.env.FINAL_MIX_ARGS)',
+              "finalMix({ ...a, cut: JSON.parse(fs.readFileSync(a.cutFile, 'utf8')), measure: () => ({ lufs: -16, lra: 5, truePeakDb: -1 }) })",
+            ].join('\n')
+            const { cut: _cut, measure: _measure, root: _root, ...plain } = s
+            const r = spawnSync(process.execPath, ['--input-type=module', '-e', code], { encoding: 'utf8', env: { ...process.env, FINAL_MIX_ARGS: JSON.stringify(plain) } })
+            const lines = (t: string): string[] => t.split('\n').filter((l) => l !== '')
+            return { status: r.status, out: lines(r.stdout), err: lines(r.stderr) }
+          }
+
+          // Ruling 1 (a). The reviewer's probe: the ledger's staged name is a link that leads into a folder this user cannot
+          // enter, the folder the link stands in cannot be written, and the folder of the finals can.
+          it.skipIf(noModes)("a link at a staged name that leads where this user cannot enter: the run ends with the write's own error, one line names the link, and no lock is left", () => {
+            for (const how of ['in this process', 'in a process of its own'] as const) {
+              const s = standIn()
+              const audio = path.dirname(s.ledgerFile)
+              const link = path.join(audio, 'RECORDS.new.json')
+              const closedTo = `${s.root}-closed`
+              fs.mkdirSync(closedTo)
+              fs.symlinkSync(path.join(closedTo, 'inside.json'), link)
+              fs.chmodSync(closedTo, 0o000)
+              fs.chmodSync(audio, 0o555)
+              try {
+                // The write's own error, word for word: the same open made here, with no final mix around it.
+                let own = 'the open did not fail'
+                try {
+                  fs.writeFileSync(link, '')
+                } catch (e) {
+                  own = (e as Error).message
+                }
+                expect(own, how).toBe(`EACCES: permission denied, open '${link}'`)
+                const line = `the final mix could not take away ${at(link)} (a link, which could not be removed: EACCES): it is left on disk. Take it away by hand before the next final mix`
+                if (how === 'in this process') {
+                  const said: string[] = []
+                  let thrown: unknown = null
+                  try {
+                    G.finalMix({ ...s, say: (l) => said.push(l) })
+                  } catch (e) {
+                    thrown = e
+                  }
+                  expect(thrown).toBeInstanceOf(Error)
+                  expect(thrown).not.toBeInstanceOf(F.Refusal)
+                  expect((thrown as Error).message).toBe(own)
+                  expect((thrown as NodeJS.ErrnoException).syscall).toBe('open')
+                  expect(said).toEqual([line])
+                } else {
+                  const r = alone(s)
+                  expect(r.status).toBe(1)
+                  expect(r.out).toEqual([line])
+                  expect(r.err.filter((l) => l.startsWith('Error: '))).toEqual([`Error: ${own}`])
+                  expect(r.err.join('\n')).toMatch(/syscall: 'open'/)
+                  expect(r.err.join('\n')).not.toMatch(/, stat '|syscall: 'stat'/)
+                }
+                // No lock is left, the old finals and the ledger are as they were, and the link stands where it stood.
+                expect(fs.existsSync(lockOf(s)), how).toBe(false)
+                expect(fs.readdirSync(s.dir).sort(), how).toEqual(Object.keys(OLD).sort())
+                oldStand(s)
+                expect(fs.lstatSync(link).isSymbolicLink(), how).toBe(true)
+                expect(fs.readdirSync(audio).sort(), how).toEqual(['RECORDS.json', 'RECORDS.new.json', 'final', 'kept'])
+              } finally {
+                fs.chmodSync(audio, 0o755)
+                fs.chmodSync(closedTo, 0o755)
+              }
+              // With the link taken away by hand, the final mix runs as ever.
+              fs.rmSync(link)
+              published(s, G.finalMix(s))
+            }
+          }, SLOW)
+
+          // Ruling 1 (b). Two leftovers, the first of which made the old words throw: both are named in the one line.
+          it.skipIf(noModes)('two leftovers, the first a link that cannot be looked through: every staged path is tried, both are named in the one line, and the first error ends the run', () => {
+            const s = standIn()
+            const first = path.join(s.dir, 'film-b.new.wav')
+            const second = path.join(s.dir, 'film-b.new.json')
+            const closedTo = `${s.root}-closed`
+            fs.mkdirSync(closedTo)
+            const said: string[] = []
+            let thrown: unknown = null
+            let calls = 0
+            try {
+              try {
+                G.finalMix({
+                  ...s,
+                  say: (l) => said.push(l),
+                  // As film B's staged file is measured, the first thing the run does once it is written: a link takes its
+                  // place, a folder stands where the record of film B is staged next, and the folder takes no more changes.
+                  measure: (file) => {
+                    const m = s.measure(file)
+                    if (calls++ === 0) {
+                      expect(file).toBe(first)
+                      fs.rmSync(first)
+                      fs.symlinkSync(path.join(closedTo, 'inside.wav'), first)
+                      fs.mkdirSync(second)
+                      fs.chmodSync(closedTo, 0o000)
+                      fs.chmodSync(s.dir, 0o555)
+                    }
+                    return m
+                  },
+                })
+              } catch (e) {
+                thrown = e
+              }
+              // The first error: the write of film B's record met the folder. Not the look the cleanup took at the link.
+              expect(thrown).toBeInstanceOf(Error)
+              expect((thrown as NodeJS.ErrnoException).code).toBe('EISDIR')
+              expect((thrown as NodeJS.ErrnoException).syscall).toBe('open')
+              expect((thrown as NodeJS.ErrnoException).path).toBe(second)
+              expect(calls).toBe(1)
+              // The lock stands in the folder that takes no changes, so its own line follows: nothing here throws either.
+              expect(said).toEqual([
+                `the final mix could not take away ${at(first)} (a link, which could not be removed: EACCES), ${at(second)} (a folder, which this tool does not take away): they are left on disk beside the finals. Take them away by hand before the next final mix`,
+                `the lock ${at(lockOf(s))} could not be taken away (EACCES): it is left on disk. Take that file away by hand`,
+              ])
+              expect(fs.lstatSync(first).isSymbolicLink()).toBe(true)
+              expect(fs.lstatSync(second).isDirectory()).toBe(true)
+            } finally {
+              fs.chmodSync(s.dir, 0o755)
+              fs.chmodSync(closedTo, 0o755)
+            }
+            oldStand(s)
+            // With the three taken away by hand, as the two lines say, the final mix runs as ever.
+            fs.rmSync(first)
+            fs.rmdirSync(second)
+            fs.rmSync(lockOf(s))
+            published(s, G.finalMix(s))
+          }, SLOW)
+
+          // Order 386, part 2. The look at a leftover fails itself: the folder the ledger's staged name stands in cannot be
+          // searched, so the removal fails and nothing can be learned about what stands there. This holds the guard
+          // around that look: without it the look's own error would end the run in place of the write's.
+          it.skipIf(noModes)("a staged name in a folder that cannot be searched: the look at it fails too, the run still ends with the write's own error, one line names the stage with the removal's own reason, and no lock is left", () => {
+            for (const how of ['in this process', 'in a process of its own'] as const) {
+              const made = standIn()
+              // The ledger in a folder of its own, apart from the finals and their lock, so that it alone is closed.
+              const apart = `${made.root}-ledger`
+              fs.mkdirSync(apart)
+              const s = { ...made, ledgerFile: path.join(apart, 'RECORDS.json') }
+              fs.renameSync(made.ledgerFile, s.ledgerFile)
+              const stage = path.join(apart, 'RECORDS.new.json')
+              const before = listing(s.root, false)
+              fs.chmodSync(apart, 0o000)
+              try {
+                // The write's own error and the look's, word for word: both made here, with no final mix around them.
+                const errorOf = (work: () => void): string => {
+                  try {
+                    work()
+                  } catch (e) {
+                    return (e as Error).message
+                  }
+                  return 'it did not fail'
+                }
+                const own = errorOf(() => fs.writeFileSync(stage, ''))
+                expect(own, how).toBe(`EACCES: permission denied, open '${stage}'`)
+                expect(errorOf(() => fs.lstatSync(stage)), how).toBe(`EACCES: permission denied, lstat '${stage}'`)
+                const line = `the final mix could not take away ${at(stage)} (it could not be removed: EACCES): it is left on disk. Take it away by hand before the next final mix`
+                if (how === 'in this process') {
+                  const said: string[] = []
+                  let thrown: unknown = null
+                  try {
+                    G.finalMix({ ...s, say: (l) => said.push(l) })
+                  } catch (e) {
+                    thrown = e
+                  }
+                  expect(thrown).toBeInstanceOf(Error)
+                  expect(thrown).not.toBeInstanceOf(F.Refusal)
+                  expect((thrown as Error).message).toBe(own)
+                  expect((thrown as NodeJS.ErrnoException).syscall).toBe('open')
+                  expect(said).toEqual([line])
+                } else {
+                  const r = alone(s)
+                  expect(r.status).toBe(1)
+                  expect(r.out).toEqual([line])
+                  expect(r.err.filter((l) => l.startsWith('Error: '))).toEqual([`Error: ${own}`])
+                  expect(r.err.join('\n')).toMatch(/syscall: 'open'/)
+                  expect(r.err.join('\n')).not.toMatch(/, lstat '|syscall: 'lstat'/)
+                }
+                // No lock is left, and nothing stands beside the old finals.
+                expect(fs.existsSync(lockOf(s)), how).toBe(false)
+                expect(fs.readdirSync(s.dir).sort(), how).toEqual(Object.keys(OLD).sort())
+              } finally {
+                fs.chmodSync(apart, 0o755)
+              }
+              // Nothing else changed: the old finals, the ledger alone in its folder, every other file as it was.
+              oldStand(s)
+              expect(fs.readdirSync(apart), how).toEqual(['RECORDS.json'])
+              expect(listing(s.root, false), how).toEqual(before)
+              // With the folder open again, the final mix runs as ever.
+              published(s, G.finalMix(s))
+            }
+          }, SLOW)
+
+          // Ruling 1, the search. The file of a takeover is removed in a finally: where that fails, the refusal stands.
+          it('a takeover file that cannot be taken away does not take the place of the refusal: one line names it, and it is left on disk', () => {
+            const s = standIn()
+            const lock = lockOf(s)
+            const over = `${lock}.takeover`
+            const dead = spawnSync(process.execPath, ['-e', '']).pid
+            const here = os.hostname()
+            fs.writeFileSync(lock, `${JSON.stringify({ pid: dead, start: '1', host: here, since })}\n`)
+            const other = `${JSON.stringify({ pid: process.pid, start: '1', host: here, since: '2026-11-29T00:00:01.000Z' })}\n`
+            const real = fs.rmSync
+            const said: string[] = []
+            // As this run takes the dead lock away another run makes its own, and the takeover file then cannot be removed.
+            const spy = vi.spyOn(fs, 'rmSync').mockImplementation((p, o) => {
+              if (p === over) throw Object.assign(new Error(`EACCES: permission denied, unlink '${over}'`), { code: 'EACCES', syscall: 'unlink', path: over })
+              real(p, o)
+              if (p === lock) fs.writeFileSync(lock, other)
+            })
+            try {
+              expect(refused({ ...s, say: (l: string) => said.push(l) } as More)).toBe(`another final mix holds ${at(lock)} (process ${process.pid} on this machine, since 2026-11-29T00:00:01.000Z), so this run mixed and wrote nothing; if that run is gone, take that file away and run the final mix again`)
+            } finally {
+              spy.mockRestore()
+            }
+            expect(said).toEqual([`the takeover file ${at(over)} could not be taken away (EACCES): it is left on disk. Take that file away by hand: while it stands, no final mix takes over a lock that a dead run left`])
+            expect(fs.existsSync(over)).toBe(true)
+            expect(fs.readFileSync(lock, 'utf8')).toBe(other)
+            expect(fs.readdirSync(s.dir).sort()).toEqual([...Object.keys(OLD), G.LOCK_NAME, `${G.LOCK_NAME}.takeover`].sort())
+            oldStand(s)
+          }, SLOW)
+
+          // Ruling 1: a line that cannot be said is lost, and the error of the run is not.
+          it('a line of the cleanup that cannot be said takes the place of no error: the run ends with its first error and the lock is given back', () => {
+            const s = standIn()
+            fs.mkdirSync(path.join(s.dir, 'film-b.new.wav'))
+            let thrown: unknown = null
+            try {
+              G.finalMix({
+                ...s,
+                say: () => {
+                  throw new Error('this line could not be said')
+                },
+              })
+            } catch (e) {
+              thrown = e
+            }
+            expect((thrown as NodeJS.ErrnoException).code).toBe('EISDIR')
+            expect((thrown as NodeJS.ErrnoException).syscall).toBe('open')
+            expect(fs.existsSync(lockOf(s))).toBe(false)
+            expect(fs.readdirSync(s.dir).sort()).toEqual([...Object.keys(OLD), 'film-b.new.wav'].sort())
+            oldStand(s)
+          }, SLOW)
+
+          // Ruling 1, the search. The line of a lock that could not be taken away is said from a catch: where the lock
+          // stays and that line cannot be said either, the refusal of the run is the one that ends it.
+          it('a lock that cannot be taken away and its line that cannot be said take the place of no refusal: the run ends as it would have', () => {
+            const s = standIn()
+            const lock = lockOf(s)
+            const marker = path.join(s.dir, G.MARKER_NAME)
+            fs.writeFileSync(marker, 'not a marker')
+            const real = fs.rmSync
+            const tried: string[] = []
+            let thrown: unknown = null
+            const spy = vi.spyOn(fs, 'rmSync').mockImplementation((p, o) => {
+              if (p === lock) throw Object.assign(new Error(`EACCES: permission denied, unlink '${lock}'`), { code: 'EACCES', syscall: 'unlink', path: lock })
+              real(p, o)
+            })
+            try {
+              G.finalMix({
+                ...s,
+                say: (l) => {
+                  tried.push(l)
+                  throw new Error('this line could not be said')
+                },
+              })
+            } catch (e) {
+              thrown = e
+            } finally {
+              spy.mockRestore()
+            }
+            // The refusal the run had: a marker that cannot be read. Not the line that could not be said.
+            expect(thrown).toBeInstanceOf(F.Refusal)
+            expect((thrown as Error).message).toContain(`its marker ${at(marker)} cannot be read, so this run mixed nothing`)
+            expect(tried).toEqual([`the lock ${at(lock)} could not be taken away (EACCES): it is left on disk. Take that file away by hand`])
+            expect(fs.readdirSync(s.dir).sort()).toEqual([...Object.keys(OLD), G.LOCK_NAME, G.MARKER_NAME].sort())
+            oldStand(s)
+          }, SLOW)
+
+          // Ruling 2. The reviewer's case: the start of a process that still runs here, written with a zero in front.
+          it('a start with a zero in front is not a start this tool writes: the lock of a run that still runs is held and not taken over', () => {
+            const here = os.hostname()
+            const mine = ((): string => {
+              try {
+                const t = fs.readFileSync(`/proc/${process.pid}/stat`, 'utf8')
+                return t.slice(t.lastIndexOf(')') + 2).split(' ')[19] ?? '4242'
+              } catch {
+                return '4242'
+              }
+            })()
+            expect(mine).toMatch(/^(0|[1-9][0-9]*)$/)
+            const why = 'the start of its process is not a well formed number'
+            const s = standIn()
+            const text = `${JSON.stringify({ pid: process.pid, start: `0${mine}`, host: here, since })}\n`
+            fs.writeFileSync(lockOf(s), text)
+            const before = listing(s.root)
+            const line = `another final mix holds ${at(lockOf(s))} (a record that cannot be trusted: ${why}), so this run mixed and wrote nothing; if that run is gone, take that file away and run the final mix again`
+            const none: string[] = []
+            expect(refused({ ...s, say: (l: string) => none.push(l) } as More)).toBe(line)
+            expect(none).toEqual([])
+            // The tool as it is run: exit 1, one plain line, nothing changed.
+            const r = toolWith(s.root)
+            expect(r.status).toBe(1)
+            expect(r.out).toEqual([])
+            expect(r.err).toEqual([`the final mix is refused: ${line}. Nothing in audio/final/ and no record was replaced.`])
+            expect(listing(s.root)).toEqual(before)
+            expect(fs.readFileSync(lockOf(s), 'utf8')).toBe(text)
+            // The record itself. The one form the writer writes: digits with no zero in front, or the one digit 0.
+            const dead = spawnSync(process.execPath, ['-e', '']).pid
+            const good = { pid: dead, start: '1', host: here, since }
+            for (const start of ['0', '1', '10', '907', mine]) expect(H.lockProblem({ ...good, start }), start).toBeNull()
+            for (const start of ['00', '01', '010', '0907', `0${mine}`, `00${mine}`]) {
+              for (const pid of [dead, process.pid]) {
+                expect(H.lockProblem({ ...good, pid, start }), start).toBe(why)
+                expect(G.leftByADeadRun({ ...good, pid, start }), start).toBe(false)
+              }
+            }
+            fs.rmSync(lockOf(s))
+            published(s, G.finalMix(s))
+          }, SLOW)
+
+          // Order 386, part 1. A start that the system's counter cannot hold is not a start this tool wrote, and it proves
+          // nothing: the lock of a run that still runs is held. The counter is an unsigned count of 64 bits.
+          it("a start larger than the system's counter can hold is not a start this tool writes: the lock of a run that still runs is held and not taken over", () => {
+            const here = os.hostname()
+            const mine = ((): string | null => {
+              try {
+                const t = fs.readFileSync(`/proc/${process.pid}/stat`, 'utf8')
+                return t.slice(t.lastIndexOf(')') + 2).split(' ')[19] ?? null
+              } catch {
+                return null
+              }
+            })()
+            const most = '18446744073709551615'
+            const oneMore = '18446744073709551616'
+            const nines = '9'.repeat(40)
+            const digits21 = '100000000000000000000'
+            expect(BigInt(most)).toBe(2n ** 64n - 1n)
+            expect(BigInt(oneMore) - BigInt(most)).toBe(1n)
+            expect(digits21).toHaveLength(21)
+            expect(mine).not.toBe(most)
+            const why = 'the start of its process is not a well formed number'
+            const s = standIn()
+            // The tool as it is run, then the library. For each start the counter cannot give: exit 1, the held line,
+            // nothing changed, and the lock of the process that still runs stands as it was written.
+            for (const start of [nines, oneMore, digits21]) {
+              const text = `${JSON.stringify({ pid: process.pid, start, host: here, since })}\n`
+              fs.writeFileSync(lockOf(s), text)
+              const before = listing(s.root)
+              const line = `another final mix holds ${at(lockOf(s))} (a record that cannot be trusted: ${why}), so this run mixed and wrote nothing; if that run is gone, take that file away and run the final mix again`
+              const r = toolWith(s.root)
+              expect(r.out, start).toEqual([])
+              expect(r.err, start).toEqual([`the final mix is refused: ${line}. Nothing in audio/final/ and no record was replaced.`])
+              expect(r.status, start).toBe(1)
+              const none: string[] = []
+              expect(refused({ ...s, say: (l: string) => none.push(l) } as More), start).toBe(line)
+              expect(none, start).toEqual([])
+              expect(listing(s.root), start).toEqual(before)
+              expect(fs.readFileSync(lockOf(s), 'utf8'), start).toBe(text)
+            }
+            // The record itself, weighed as a whole number. Not as a float: the largest count and the one after it are
+            // one float. Not as a text: nineteen nines stand after the largest count as texts, and 21 digits before it.
+            const dead = spawnSync(process.execPath, ['-e', '']).pid
+            const good = { pid: dead, start: '1', host: here, since }
+            for (const start of [most, '18446744073709551614', '9'.repeat(19), '10000000000000000000']) {
+              expect(H.lockProblem({ ...good, start }), start).toBeNull()
+              expect(G.leftByADeadRun({ ...good, start }), start).toBe(true)
+            }
+            for (const start of [oneMore, '18446744073709551617', '9'.repeat(20), digits21, nines, '9'.repeat(400)]) {
+              for (const pid of [dead, process.pid]) {
+                expect(H.lockProblem({ ...good, pid, start }), start).toBe(why)
+                expect(G.leftByADeadRun({ ...good, pid, start }), start).toBe(false)
+              }
+            }
+            // The largest count is in form, so it is weighed as every start is. Where the system gives a start for this
+            // process it is another one, so the record is a dead run's whose number was given again; where it gives none,
+            // nothing is proved and the lock is held.
+            expect(G.leftByADeadRun({ ...good, pid: process.pid, start: most })).toBe(mine !== null)
+            // And through the final mix: a lock with the largest count, left by a process that is gone, is taken over.
+            fs.writeFileSync(lockOf(s), `${JSON.stringify({ ...good, start: most })}\n`)
+            const said: string[] = []
+            const films = G.finalMix({ ...s, say: (l: string) => said.push(l) })
+            expect(said).toEqual([`${at(lockOf(s))} was left by a final mix that no longer runs on this machine (process ${dead}, since ${since}): this run takes the lock over`])
+            expect(fs.existsSync(lockOf(s))).toBe(false)
+            published(s, films)
+          }, SLOW)
+
+          // Ruling 3. What stands at a staged name or at a final's name and is no file that can be read closes the second
+          // way with its name and why, is named in the first way, and throws nothing.
+          it('a folder or a link in place of a needed stage, or a folder in place of a final: the second way is closed with its name and why, the first way names it, and nothing is moved or removed', () => {
+            const person = 'a folder, which this tool does not take away: a person has to'
+            const files = (s: { root: string }): string[] => listing(s.root, false).filter((l) => !l.includes(G.LOCK_NAME))
+            // A folder in place of a needed stage, the reviewer's case.
+            {
+              const { s, marker } = killed()
+              const name = (n: string): string => at(path.resolve(s.dir, n))
+              const stage = path.join(s.dir, 'film-a.new.wav')
+              fs.rmSync(stage)
+              fs.mkdirSync(stage)
+              const before = files(s)
+              const line = refused(quiet(s))
+              expect(line).toContain('; film-a.wav: the old one stands, film-a.new.wav beside it is a folder, not a file; ')
+              expect(line).toContain(`One, discard: remove ${name(G.MARKER_NAME)}, ${name('film-b.new.json')}, ${name('film-a.new.wav')} (${person}), ${name('film-a.new.json')} and ${name('../RECORDS.new.json')}, then run the final mix again, which makes every final anew. `)
+              expect(line.endsWith(`. Two, finish by hand, is closed here: ${name('film-a.new.wav')} is a folder, not a file`)).toBe(true)
+              // The tool as it is run: that one line, an exit code of 1, no stack.
+              const r = toolWith(s.root)
+              expect(r.status).toBe(1)
+              expect(r.out).toEqual([])
+              expect(r.err).toEqual([`the final mix is refused: ${line}. Nothing in audio/final/ and no record was replaced.`])
+              expect(files(s)).toEqual(before)
+              expect(fs.existsSync(marker)).toBe(true)
+              expect(fs.readdirSync(stage)).toEqual([])
+              expect(fs.existsSync(lockOf(s))).toBe(false)
+            }
+            // A folder in place of a final: a staged file moved onto it would land inside it.
+            {
+              const { s, marker } = killed()
+              const name = (n: string): string => at(path.resolve(s.dir, n))
+              const final = path.join(s.dir, 'film-a.wav')
+              fs.rmSync(final)
+              fs.mkdirSync(final)
+              const before = files(s)
+              const line = refused(quiet(s))
+              expect(line).toContain('; film-a.wav: it is a folder, not a file, the new one is beside it as film-a.new.wav; ')
+              expect(line).toContain(`One, discard: remove ${name(G.MARKER_NAME)}, ${name('film-b.new.json')}, ${name('film-a.new.wav')}, ${name('film-a.new.json')}, ${name('../RECORDS.new.json')} and ${name('film-a.wav')} (${person}), then run the final mix again, which makes every final anew. `)
+              expect(line.endsWith(`. Two, finish by hand, is closed here: ${name('film-a.wav')} is a folder, not a file`)).toBe(true)
+              expect(files(s)).toEqual(before)
+              expect(fs.existsSync(marker)).toBe(true)
+              expect(fs.readdirSync(final)).toEqual([])
+            }
+            // A link that leads nowhere in place of a needed stage: it is on disk, and it is no file.
+            {
+              const { s, marker } = killed()
+              const name = (n: string): string => at(path.resolve(s.dir, n))
+              const stage = path.join(s.dir, 'film-a.new.json')
+              fs.rmSync(stage)
+              fs.symlinkSync(path.join(s.root, 'nowhere.json'), stage)
+              const names = fs.readdirSync(s.dir).filter((n) => n !== G.LOCK_NAME).sort()
+              const line = refused(quiet(s))
+              expect(line).toContain('; film-a.json: the old one stands, film-a.new.json beside it is a link, not a file; ')
+              expect(line).toContain(`One, discard: remove ${name(G.MARKER_NAME)}, ${name('film-b.new.json')}, ${name('film-a.new.wav')}, ${name('film-a.new.json')} (a link) and ${name('../RECORDS.new.json')}, then run the final mix again, which makes every final anew. `)
+              expect(line.endsWith(`. Two, finish by hand, is closed here: ${name('film-a.new.json')} is a link, not a file`)).toBe(true)
+              expect(fs.readdirSync(s.dir).sort()).toEqual(names)
+              expect(fs.existsSync(marker)).toBe(true)
+              expect(fs.lstatSync(stage).isSymbolicLink()).toBe(true)
+              expect(fs.existsSync(path.join(s.root, 'nowhere.json'))).toBe(false)
+            }
+          }, SLOW)
+
+          it.skipIf(noModes)('a needed stage that cannot be read: the second way is closed with its name and why, the first way names it, and nothing is moved or removed', () => {
+            const { s, marker } = killed()
+            const name = (n: string): string => at(path.resolve(s.dir, n))
+            const files = (): string[] => listing(s.root, false).filter((l) => !l.includes(G.LOCK_NAME))
+            const stage = path.join(s.dir, 'film-a.new.wav')
+            const before = files()
+            fs.chmodSync(stage, 0o000)
+            try {
+              const line = refused(quiet(s))
+              expect(line).toContain('; film-a.wav: the old one stands, film-a.new.wav beside it cannot be read (EACCES); ')
+              expect(line).toContain(`One, discard: remove ${name(G.MARKER_NAME)}, ${name('film-b.new.json')}, ${name('film-a.new.wav')} (a file that cannot be read: EACCES), ${name('film-a.new.json')} and ${name('../RECORDS.new.json')}, then run the final mix again, which makes every final anew. `)
+              expect(line.endsWith(`. Two, finish by hand, is closed here: ${name('film-a.new.wav')} cannot be read (EACCES)`)).toBe(true)
+              const r = toolWith(s.root)
+              expect(r.status).toBe(1)
+              expect(r.out).toEqual([])
+              expect(r.err).toEqual([`the final mix is refused: ${line}. Nothing in audio/final/ and no record was replaced.`])
+            } finally {
+              fs.chmodSync(stage, 0o644)
+            }
+            expect(files()).toEqual(before)
+            expect(fs.existsSync(marker)).toBe(true)
+          }, SLOW)
+        })
+      })
+    })
   })
 })
 

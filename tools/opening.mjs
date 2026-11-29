@@ -116,7 +116,7 @@ function prepare(skill, effort) {
     'the send is pressed',
     'T.send = T.sendMoveEnd + (quick ? .16 : .22);',
     () =>
-      'T.send = FILM.send / fps;\nconst effortTo = FILM.to;\nconst E = effortTimeline({ effort, effortTo, start: FILM.enter / fps, resume: T.typeStart });\nif (E.added !== 0) throw new Error("the film types before the level change has ended");\nT.effortSelect = E.effortSelect;',
+      'T.send = FILM.send / fps;\nconst effortTo = FILM.to;\nconst E = effortTimeline({ effort, effortTo, start: FILM.enter / fps, resume: T.typeStart });\nif (T.typeStart < E.effortClose - 1e-9) throw new Error("the film types before the level is settled");\nT.effortSelect = E.effortSelect;',
   )
   s = edit(s, 'a character for every key', 'Math.floor((t - T.typeStart) / T.typeDuration * prompt.length)', () => 'FILM.keyTaps.filter(k => k <= Math.round(t * fps)).length')
   s = edit(s, 'the menu, its rows and its check mark', 'function composer(t) {', (a) => `${menuDef}\n{ const dx = 975 + 12 - MENU.x - MENU.w, dy = 436 + 19 - 425 - 38; for (const k of ["x", "rowX", "labelX", "checkX", "pointerX"]) MENU[k] += dx; for (const k of ["y", "rowY"]) MENU[k] += dy; }\n${rowAndTick}\n${a}`)
@@ -194,7 +194,7 @@ async function openScreens(session, plan, intro, scale) {
   }
   fs.writeFileSync(path.join(COPY, 'scripts', 'film.json'), JSON.stringify(threadConfig(plan, intro)))
   const film = { fps: plan.fps, enter: plan.pointer.enter, keyTaps: plan.keyTaps, toSend: plan.pointer.toSend, atSend: plan.pointer.atSend, send: plan.send, to: intro.reasoning }
-  const q = new URLSearchParams({ q: intro.prompt, model: intro.model, effort: intro.reasoningFrom, cps: String(intro.charsPerSecond), capture: '1', film: JSON.stringify(film) })
+  const q = new URLSearchParams({ q: intro.prompt, model: intro.model, effort: intro.reasoningFrom, capture: '1', film: JSON.stringify(film) })
   const composer = await open(`${server.url}scripts/composer.html?${q}`)
   const thread = await open(`${server.url}scripts/sequence.html?config=film.json&capture=1`)
   const draw = async (i) => {
@@ -251,10 +251,9 @@ function filmChecks(plan, intro, states, raw, motion, effortModel) {
   const at = (sec) => Math.ceil(sec * plan.fps - 1e-6)
   const E = motion.composer.effortChange.times
   out.levelNames = JSON.stringify(effortModel.EFFORTS) === JSON.stringify(intro.reasoningLevels)
-  out.levelPacing = near(pace.travel, plan.pacing.toControl) && near(pace.dwell, plan.pacing.rest) && near(pace.menuFade, plan.pacing.menuIn) && near(pace.read, plan.pacing.read) && near(pace.rowTravel, plan.pacing.toLevel) && near(pace.settle, plan.pacing.settle) && near(pace.menuOut, plan.pacing.menuOut) && near(pace.pointerOut, plan.pacing.pointerOut) && near(pace.beat, plan.pacing.beat)
+  out.levelPacing = near(pace.travel, plan.pacing.toControl) && near(pace.dwell, plan.pacing.rest) && near(pace.menuFade, plan.pacing.menuIn) && near(pace.read, plan.pacing.read) && near(pace.rowTravel, plan.pacing.toLevel) && near(pace.settle, plan.pacing.settle) && near(pace.menuOut, plan.pacing.menuOut) && near(pace.pointerOut, plan.pacing.pointerOut)
   out.levelTimes =
     JSON.stringify(E) === JSON.stringify(want) &&
-    want.added === 0 &&
     at(E.effortMoveStart) === plan.pointer.enter &&
     at(E.effortArrive) === plan.pointer.atControl &&
     at(E.effortOpen) === plan.reasoning.open &&
@@ -265,6 +264,11 @@ function filmChecks(plan, intro, states, raw, motion, effortModel) {
     at(E.effortClose) === plan.menu.fade &&
     at(E.effortMenuGone) === plan.menu.gone &&
     at(E.effortEnd) === plan.pointer.gone
+  // Ruling 335: the first keys may come while the menu fades and the pointer leaves, never before the level is settled.
+  // The package's own beat after the pointer is gone is no longer waited for; every other time of the change is the package's.
+  out.typingAfterSettle = plan.typing.first >= plan.menu.fade && plan.typing.first / plan.fps >= E.effortClose - 1e-9
+  out.firstPressInTime = plan.reasoning.open / plan.fps <= intro.firstPressBySeconds + 1e-9
+  out.firstKeyInTime = plan.typing.first / plan.fps >= intro.firstKeySeconds[0] - 1e-9 && plan.typing.first / plan.fps <= intro.firstKeySeconds[1] + 1e-9
   const geo = motion.composer.effortChange
   const menuBox = { x: geo.menu.x, y: geo.menu.y, w: geo.menu.w, h: geo.menu.h }
   const apart = (a, b) => a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y

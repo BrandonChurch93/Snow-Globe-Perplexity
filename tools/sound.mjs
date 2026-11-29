@@ -6,7 +6,8 @@ import { engineHash, fileSha, sha256 } from './lib/hashes.mjs'
 import { freeDiskGb } from './lib/browser.mjs'
 import { limits } from './lib/compose.mjs'
 import { addLook } from './lib/looks.mjs'
-import { cfg, RATE, MEASURES, KEPT, TAKES, PUBLIC_AUDIO, classOf, seasonOf, chainOf, cueSeconds, isLoop, decodeFile, encodeWav, ffmpeg, ffmpegLoudness, keepChain, layTogether, measure, peak, readKept, readLedger, writeLedger, currentRound, writePack, round, seconds, LAID, LAID_STATE, buildLaid, readLaid } from './lib/audio.mjs'
+import { cfg, RATE, MEASURES, KEPT, TAKES, PUBLIC_AUDIO, classOf, seasonOf, chainOf, cueSeconds, isLoop, decodeFile, encodeWav, ffmpeg, ffmpegLoudness, keepChain, layTogether, measure, peak, readKept, readLedger, writeLedger, currentRound, writePack, round, seconds, LAID, LAID_STATE, TYPING, buildLaid, setNames, readLaid } from './lib/audio.mjs'
+import { outsideTypingSet, typingEntry } from './lib/typingrecord.mjs'
 
 const args = parseArgs(process.argv.slice(2))
 const text = (k) => (args[k] !== undefined && args[k] !== true ? String(args[k]) : null)
@@ -24,6 +25,7 @@ const usage = () => {
       'npm run sound -- --answers FILE [--cue ID] [--take N]                                                         the listener answers, to the newest take',
       'npm run sound -- --cue ID --keep [--take N] [--why TEXT] [--fade-in MS] [--fade-out MS] [--low-cut HZ] [--trim-db DB] [--cap SECONDS|none]',
       'npm run sound -- --laid [ID]                                                                                 build the sounds laid by decision 141 from their records in audio/laid/ (no call, not a take, not kept)',
+      'npm run sound -- --typing                                                                                    check the key sounds of the opening (audio/kept/typing/) against their record and write them in the ledger (no call, not takes)',
       'npm run sound -- --pack | --sheet | --list',
     ].join('\n'),
   )
@@ -309,7 +311,7 @@ function keep() {
 }
 
 // Decision 141 of kit/PROGRESS.md: a sound that plays where its cue has no kept take. Built from the recipe in its record
-// (a kept sound of another cue at a fixed pitch offset, or a set of presses cut out of one take). No call, no credit, not
+// (a kept sound of another cue at a fixed pitch offset). No call, no credit, not
 // a take and not kept: the record stays in audio/laid/, its state begins "laid by decision 141", and its cue stays open.
 function laid() {
   checkDisk()
@@ -337,15 +339,45 @@ function laid() {
     fs.writeFileSync(out, bytes)
     const hash = sha256(bytes)
     const m = measure(built.audio)
-    const { presses: _old, ...rest } = record
-    const next = { ...rest, id, file: `${id}.wav`, kept: false, class: record.class ?? classOf(id), season: seasonOf(id), line: record.line ?? lines[id] ?? null, seconds: m.seconds, source: built.source, ...(built.presses ? { presses: built.presses } : {}), measured: m, ffmpeg: ffmpegLoudness(out), sha256: hash, time: record.sha256 === hash && record.time ? record.time : new Date().toISOString() }
+    const next = { ...record, id, file: `${id}.wav`, kept: false, class: record.class ?? classOf(id), season: seasonOf(id), line: record.line ?? lines[id] ?? null, seconds: m.seconds, source: built.source, measured: m, ffmpeg: ffmpegLoudness(out), sha256: hash, time: record.sha256 === hash && record.time ? record.time : new Date().toISOString() }
     writeJson(file, next)
     ledger.laid = [...(ledger.laid ?? []).filter((l) => l.cue !== id), { cue: id, state: record.state, kept: false, file: `audio/laid/${id}.wav`, sha256: hash, seconds: m.seconds, lufs: m.lufs, time: next.time }]
-    console.log(`${show(out)} · ${record.state} · not kept, the cue stays open · ${m.seconds} s${built.presses ? `, ${built.presses.length} presses` : ''}, peak ${m.truePeakDb} dB · sha256 ${hash.slice(0, 12)}`)
+    console.log(`${show(out)} · ${record.state} · not kept, the cue stays open · ${m.seconds} s, peak ${m.truePeakDb} dB · sha256 ${hash.slice(0, 12)}`)
   }
   // A record taken out of audio/laid/ is no longer laid: the ledger lists only what the folder holds.
   ledger.laid = (ledger.laid ?? []).filter((l) => names.includes(l.cue))
   writeLedger(ledger)
+}
+
+// Decision 330 of kit/PROGRESS.md: the keys of film A's opening are the files of another film's set, carried here
+// unchanged. No call, no credit, not takes: their record is audio/kept/typing/set.json, and the ledger says what the
+// record holds. The files are git-ignored; each that is in this workspace has to be the bytes its record names.
+function typingSet() {
+  const dir = path.join(KEPT, TYPING.dir)
+  const file = path.join(dir, 'set.json')
+  if (!fs.existsSync(file)) fail(`${show(file)} is not there: it is the record of the key sounds of the opening`)
+  const set = readJson(file)
+  // Ruling 335: the two files that are not keys are laid too, one on the presses of the level change and one on Send.
+  const asked = setNames().map((n) => `${n}.wav`)
+  const laidNames = set.files.filter((f) => f.use === 'laid').map((f) => f.name)
+  if (JSON.stringify([...laidNames].sort()) !== JSON.stringify([...asked].sort())) fail(`${show(file)} lays ${laidNames.join(', ')} and intro.typing.files with intro.presses ask for ${asked.join(', ')}`)
+  const wrong = []
+  const absent = []
+  for (const f of set.files) {
+    const wav = path.join(dir, f.name)
+    if (!fs.existsSync(wav)) absent.push(f.name)
+    else if (fs.statSync(wav).size !== f.bytes || fileSha(wav) !== f.sha256) wrong.push(f.name)
+  }
+  if (wrong.length) fail(`not the bytes ${show(file)} names: ${wrong.join(', ')}`)
+  if (set.credits?.spentInThisProject !== 0) fail(`${show(file)} has to say credits.spentInThisProject: 0, since no call was made for these files here`)
+  // Order 352, M4: the record holds the fields of its one list (tools/lib/typingrecord.mjs) and no other, and the
+  // ledger's entry is written from that list.
+  const beyond = outsideTypingSet(set)
+  if (beyond.length) fail(`${show(file)} holds ${beyond.length === 1 ? 'a field' : `${beyond.length} fields`} outside the list of its record (TYPING_RECORD in tools/lib/typingrecord.mjs): ${beyond.join(', ')}`)
+  const ledger = readLedger()
+  ledger.typing = typingEntry(set, show(file))
+  writeLedger(ledger)
+  console.log(`${show(file)} · ${set.files.length} files, ${laidNames.length} laid in the opening and ${set.files.length - laidNames.length} carried · ${set.files.length - absent.length} in this workspace, each the bytes its record names${absent.length ? ` (not here: ${absent.join(', ')})` : ''} · no call, no credit of this project, not takes`)
 }
 
 function pack() {
@@ -446,6 +478,7 @@ function list() {
 
 if (args.pack === true) pack()
 else if (args.laid !== undefined) laid()
+else if (args.typing === true) typingSet()
 else if (args.sheet === true) await sheet()
 else if (args.list === true) list()
 else if (args.lay !== undefined) lay()

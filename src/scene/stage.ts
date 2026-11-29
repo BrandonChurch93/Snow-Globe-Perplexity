@@ -720,7 +720,7 @@ export class GlobeStage implements Stage {
       for (const m of s.materials) setPresence(m, mode, 1)
       const here = single ? arrived : s === a ? 1 : 0
       for (const m of s.arrival) setPresence(m, mode, here)
-      s.kit.update?.({ time: moment.time, period, sinceLanding: single || s === b ? moment.sinceLanding : Infinity, arrived: here, beat: moment.beat, seed: moment.seed, frame: f })
+      s.kit.update?.({ time: moment.time, period, sinceLanding: single || s === b ? moment.sinceLanding : Infinity, arrived: here, beat: moment.beat, seed: moment.seed, frame: f, kept: moment.kept === true })
       s.lights.traverse((o) => {
         const l = o.userData.light
         const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined

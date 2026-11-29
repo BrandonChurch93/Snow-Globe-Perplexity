@@ -1,8 +1,9 @@
 import { config } from '../../config'
 import { hash2, unit } from '../../core/rng'
-import type { SdfGrid } from '../../core/stage'
+import type { ParticleSource, SdfGrid } from '../../core/stage'
+import { cardSeason, type LoopParticles } from '../../film/loop'
 import { barSeconds, beatSeconds, eventAt, globePoseAt, stateSeconds, stillTimeline, type Timeline } from '../../film/timeline'
-import { Liquid, LIQUID_LENGTH, LIQUID_R, LIQUID_SLOSH, LIQUID_TURBULENCE, LIQUID_TURN, TURBULENCE_MAX } from '../../globe/liquid'
+import { Liquid, LIQUID_LENGTH, LIQUID_PHASE, LIQUID_PHASE_B, LIQUID_R, LIQUID_ROLL, LIQUID_SLOSH, LIQUID_SWIRL, LIQUID_TURBULENCE, LIQUID_TURN, TURBULENCE_MAX } from '../../globe/liquid'
 import { makeShake } from '../../shake/table'
 import { COVER_N, COVER_SPAN_MM, DT, emberGlow, heapCover, ParticleEngine, parkPoint, STATE_HIDDEN, STATE_LIQUID, WALL, wanderAt, wanderRates, type EngineOptions } from './engine'
 import { BEHAVIOUR, KINDS } from './kinds'
@@ -10,6 +11,11 @@ import { sdfSample } from './sdf'
 
 const HZ = config.sim.stepHz
 const TAU = Math.PI * 2
+/**
+ * The values of the liquid that are angles kept within one turn: the two phases of its eddies and the swirl
+ * (src/globe/liquid.ts, where each is brought back below a whole turn as it grows). No other value of the liquid is one.
+ */
+export const LIQUID_ANGLES: readonly number[] = [LIQUID_PHASE, LIQUID_PHASE_B, LIQUID_SWIRL]
 const R2 = LIQUID_R * LIQUID_R
 const WALL2 = WALL * WALL
 
@@ -53,6 +59,8 @@ export class LoopPaths {
   readonly count: number
   readonly kinds: readonly string[] = KINDS
   readonly season: string
+  /** The time the paths were last asked for, as it came. `setTime` brings the time round itself and keeps this one untouched; a check reads it (tools/lib/checks.mjs, G14). */
+  rawTime: number | null = null
   readonly seconds: number
   readonly timeline: Timeline
   readonly periods: readonly number[]
@@ -110,7 +118,7 @@ export class LoopPaths {
   private ph = 0
   private st = 0
 
-  static fromRest(season: string = config.defaultSeason, engine: EngineOptions = {}, options: LoopOptions = {}): LoopPaths {
+  static fromRest(season: string = cardSeason(), engine: EngineOptions = {}, options: LoopOptions = {}): LoopPaths {
     const sim = new ParticleEngine({ ...engine, season })
     sim.reset(season)
     sim.advanceTo(Math.round(stateSeconds('rest') * HZ), stillTimeline(season))
@@ -181,9 +189,12 @@ export class LoopPaths {
     let py = 0
     let pz = 0
     const keep = Math.exp(-DT / SURGE_SECONDS)
+    const windowAt = (t: number): number => 1 - smooth((t - (end - WINDOW)) / WINDOW)
+    // The steps at which the liquid's swirl has just passed a whole turn and begun again from nothing.
+    const turned = new Uint8Array(steps + 2)
     for (let j = 0; j <= steps; j++) {
       const t = j * DT
-      const window = 1 - smooth((t - (end - WINDOW)) / WINDOW)
+      const window = windowAt(t)
       const s = model.state
       const along = s[LIQUID_TURN]! * ax[0] + s[LIQUID_TURN + 1]! * ax[1] + s[LIQUID_TURN + 2]! * ax[2]
       side += along * DT
@@ -199,7 +210,21 @@ export class LoopPaths {
       peak = Math.max(peak, Math.hypot(px, py, pz) * window)
       reach[j] = Math.max(j > 0 ? reach[j - 1]! : 0, t >= t0 ? model.maxSpeed : 0)
       for (let c = 0; c < LIQUID_LENGTH; c++) this.trace[j * LIQUID_LENGTH + c] = s[c]! * window
+      const swirl = s[LIQUID_SWIRL]!
       model.step(globePoseAt(tl, t - DT), globePoseAt(tl, t), globePoseAt(tl, t + DT), t, eventAt(tl, t)?.beat ?? null)
+      // While the liquid rolls its swirl only grows, so a swirl that is less after a step has passed a whole turn.
+      if (s[LIQUID_SWIRL]! < swirl && s[LIQUID_ROLL]! > 0) turned[j + 1] = 1
+    }
+    // The swirl is an angle, kept within one turn (src/globe/liquid.ts): past a whole turn it begins again from nothing, and
+    // a whole turn is nothing to see. Under the window that is so only while the window is 1. Where it has fallen to `w`
+    // the turn the liquid takes off is drawn as `w` of a turn, and what is drawn by the angle jumps round by the rest in
+    // one frame (spring's mist, between the card's frames 192 and 193: order 355, S4). So the angle is brought to the whole
+    // turns it has still to pass, not to none: for each of them the share of a turn the window has taken off is put back.
+    // Past its last turn, and wherever the window is 1, nothing is added.
+    let ahead = 0
+    for (let j = steps; j >= 0; j--) {
+      ahead += turned[j + 1]!
+      if (ahead > 0) this.trace[j * LIQUID_LENGTH + LIQUID_SWIRL] = this.trace[j * LIQUID_LENGTH + LIQUID_SWIRL]! + TAU * ahead * (1 - windowAt(j * DT))
     }
     const tame = peak > SURGE_MAX ? SURGE_MAX / peak : 1
     for (let j = 0; j <= steps; j++) {
@@ -550,6 +575,7 @@ export class LoopPaths {
   }
 
   setTime(seconds: number): void {
+    this.rawTime = seconds
     const L = this.seconds
     const n = this.count
     let t = seconds - L * Math.floor(seconds / L)
@@ -587,6 +613,79 @@ export class LoopPaths {
       const a = tr[j * LIQUID_LENGTH + c]!
       this.liquid[c] = a + (tr[(j + 1) * LIQUID_LENGTH + c]! - a) * m
     }
+    // Three values of the liquid are angles kept within one turn (LIQUID_ANGLES), so of two neighbouring steps one may lie
+    // just before a whole turn and the other just past it. Laid between them as a plain number the angle ran back through
+    // the whole turn. For the swirl a sample of a frame that fell between the two was drawn with the mist turned by up to
+    // half a turn (half the samples of the card's frames 82, 97, 112 and 129: order 355, S4b). The two phases of the eddies
+    // pass no whole turn inside a card frame's shutter, but the page's player asks at the display's own times, and a draw of
+    // it can fall between any two steps (order 355, S4c). Across a whole turn each of them is laid the shortest way round.
+    // Everywhere else, and for every other value, the plain number above stands.
+    for (const c of LIQUID_ANGLES) {
+      const from = tr[j * LIQUID_LENGTH + c]!
+      const turn = tr[(j + 1) * LIQUID_LENGTH + c]! - from
+      if (Math.abs(turn) > Math.PI) {
+        const laid = from + (turn - TAU * Math.round(turn / TAU)) * m
+        this.liquid[c] = laid - TAU * Math.floor(laid / TAU)
+      }
+    }
     this.drifted = true
+  }
+}
+
+export interface LazyLoopOptions {
+  /** The season the paths are first made for. The card's, unless the page opens the loop on another. */
+  first?: string
+  /** A view the page draws in place of the paths themselves (the live page pads them to the pool's size). */
+  view?: (paths: () => ParticleSource) => ParticleSource & { touch(): void }
+  /** Something a season needs before its paths can be made, as when the stage has still to prepare its collider. */
+  ready?: (season: string) => Promise<unknown> | undefined
+}
+
+/**
+ * The loop's paths, made when they are first asked for and made again when the loop is told to play another season. A season
+ * that has to wait (`ready`) takes over when its wait is done, and until then the paths at hand play on. The last season
+ * asked for wins.
+ */
+export function lazyLoop(make: (season: string) => LoopPaths, options: LazyLoopOptions = {}): LoopParticles {
+  let season = options.first ?? cardSeason()
+  let asked = season
+  let made: { season: string; paths: LoopPaths } | null = null
+  const get = (): LoopPaths => {
+    if (made?.season !== season) made = { season, paths: make(season) }
+    return made.paths
+  }
+  const view = options.view?.(get) ?? null
+  return {
+    get source() {
+      return view ?? get()
+    },
+    // What the paths at hand say of themselves (`LoopPaths.season`, the season of the engine they were made from), not the
+    // season they were asked for: a maker that hands back another season's paths is named by it.
+    get madeFor(): string | null {
+      return made ? made.paths.season : null
+    },
+    // The time the paths at hand were last asked for, as they kept it themselves (`LoopPaths.rawTime`), not as it was passed here.
+    get rawTime(): number | null {
+      return made ? made.paths.rawTime : null
+    },
+    setTime(seconds: number): void {
+      get().setTime(seconds)
+      view?.touch()
+    },
+    setSeason(next: string): void {
+      asked = next
+      if (next === season) return
+      const wait = options.ready?.(next)
+      if (!wait) {
+        season = next
+        return
+      }
+      void wait.then(
+        () => {
+          if (asked === next) season = next
+        },
+        () => undefined,
+      )
+    },
   }
 }

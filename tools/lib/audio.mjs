@@ -8,7 +8,7 @@ export const cfg = loadConfig()
 export const RATE = cfg.audio.sampleRate
 
 const CLASS_LUFS = { ambience: -30, interface: -26, touch: -22, impact: -18, music: -16 }
-const CLASS_OF = { lift: 'touch', 'glass-clink': 'touch', riser: 'touch', 'music-box': 'interface', 'ui-tick': 'interface', 'ui-sound-on': 'interface', 'key-tap': 'interface', 'ui-send': 'interface' }
+const CLASS_OF = { lift: 'touch', 'glass-clink': 'touch', riser: 'touch', 'music-box': 'interface', 'ui-tick': 'interface', 'ui-sound-on': 'interface', 'key-tap': 'interface', 'ui-level': 'interface', 'ui-send': 'interface' }
 const CHAIN = {
   ambience: { trimDb: -60, padMs: 0, fadeInMs: 0, fadeOutMs: 0, lowCutHz: 70, loop: true, crossSeconds: 1.5, cap: true },
   interface: { trimDb: -48, padMs: 2, fadeInMs: 2, fadeOutMs: 30, lowCutHz: 120, loop: false, cap: true },
@@ -42,19 +42,29 @@ const CHAIN = {
 // stand at -1.54 and -1.56 dBFS now, and every other line is 0.5 dB lower too (audio/RECIPE.md, "The uniform step").
 // Only the gains of index.json moved: the sound files of the pack are byte for byte the same.
 export const APP_TRIM_DB = { ambience: -8.5, interface: -0.5, touch: -8.5, impact: -8.5, music: -8.5 }
-const VARIED = { 'key-tap': [0, -45, 30, -20, 55, -65, 15, 40, -30] }
-// A hand does not type like a wheel. At the film's 14 a second one press repeated in the cut list's even steps was heard as
-// a ratchet, a prize wheel or a card in bicycle spokes (asked 5 times, with three different presses), and as typing on a
-// keyboard once each repeat is moved a few milliseconds off its place and turned down a little. Both lists are fixed, so
-// the film stays the same bytes; no tap is moved by more than 20 ms, about one frame, and the first tap is not moved at all.
-// underDb: a run of 14 presses a second, each at the level its class gives one press alone, was heard in film A as loud,
-// sharp typing (fit to "Soft key presses": no, twice); 9 dB lower it was heard as soft typing (yes, twice), 6 dB lower once.
-const HAND = { 'key-tap': { ms: [0, 14, -9, 18, -16, 6, -20, 11, -4, 20, -13, 8, -18], db: [0, -2.5, -1, -4, -0.5, -3, -1.5], underDb: 9 } }
-// Decision 144 of kit/PROGRESS.md: a tap may begin this far from the time of its own key and no further. The cut of the
-// opening gives every key its own frame; laid exactly on it, or kept inside it, the typing was heard once in three as a
-// rapid mechanical clicking, and with the list above as keyboard typing three times of three. So the list stays, the mix
-// refuses a move beyond the limit, and every mix reports its taps against the keys of the cut list.
-export const HAND_LIMIT_MS = 20
+// Decision 330 of kit/PROGRESS.md. The keys of film A's opening are the sounds of another of the owner's films (their record:
+// audio/kept/typing/set.json), laid as that film lays them. Each key of the cut list names its class and its file; the
+// file starts on the exact sample of the key's frame, its one channel goes into both channels, and one gain serves all
+// of them: nothing is moved in time, turned in pitch or levelled one against another. The rhythm of the cut is the hand.
+// gainDb is that one gain before the master of the mix. The rest is that film's own check, read in the finished film A:
+// the loudest three seconds of the typing at shortTermLufs within withinLu, and no key's true peak over maxTruePeakDb.
+// Found by mixing film A (npm run mix -- --final): at -13 dB, the gain of that film, the typing read -27.245 LUFS and
+// -12.13 dBTP here, where the master adds 2.071 dB. At -15.75 dB it read -29.995 LUFS and -14.88 dBTP. Since ruling 335
+// (the opening 32 frames shorter, the master at 2.064 dB) the same gain reads -30.002 LUFS and -14.887 dBTP.
+export const TYPING = { cue: 'key-tap', send: 'ui-send', dir: 'typing', gainDb: -15.75, shortTermLufs: -30, withinLu: 1.5, maxTruePeakDb: -14, windowSeconds: 3, hopSeconds: 0.1 }
+// Ruling 335 of kit/PROGRESS.md. Two more files of the same set are laid in the opening as the keys are, each at the one
+// gain of its cue: step-0 on each of the two presses of the level change (cue ui-level) and send-0 on the press of Send
+// (cue ui-send), where the film's own kept Send is no longer laid. What is asked, read in the finished film A: the true
+// peak of each tick at truePeakDb within withinDb, and the loudest windowSeconds of Send, moved in steps of hopSeconds
+// with the BS.1770 weighting, at lufs within withinLu with its true peak under maxTruePeakDb. The gains were found by
+// mixing film A (npm run mix -- --final): at -11.75 dB each tick read -12.618 dBTP, which is 0.118 dB outside its band
+// of -12.5 to -11.5, and at -9.05 dB Send read -32.622 LUFS, inside its band of -33 to -31 and off its value; at
+// -11.13 dB and -8.43 dB they read -11.998 dBTP and -32.002 LUFS, both inside, Send's true peak -9.18 dBTP, with the
+// master at 2.064 dB.
+export const PRESSES = {
+  level: { cue: 'ui-level', gainDb: -11.13, truePeakDb: -12, withinDb: 0.5 },
+  send: { cue: 'ui-send', gainDb: -8.43, lufs: -32, withinLu: 1, maxTruePeakDb: -6, windowSeconds: 0.4, hopSeconds: 0.05 },
+}
 // Decision 142 of kit/PROGRESS.md. In its own bar of film B the kept shake was called too loud or abrupt against the
 // music in 4 of 4 listenings. So every shake of the film comes down by downDb and rises from nothing over its first
 // riseMs. A shake still called so in 2 or more of 4 listenings at that level comes down by moreDb more, once, and is
@@ -85,7 +95,6 @@ const LOOP_STEP_DB = 3
 export const APP_SEAM = { music: (cfg.film.beatsPerBar * 60) / cfg.film.defaultBpm, ambience: 1.5 }
 export const APP_SEAM_SHARE = 0.25
 export const appSeam = (cls, loopSeconds) => Math.min(cls === 'music' ? APP_SEAM.music : APP_SEAM.ambience, loopSeconds * APP_SEAM_SHARE)
-const SET_GAP = 0.02
 const HOLD_DB = 9
 const OPEN_SECONDS = 0.05
 const CENTRE_WITHIN_DB = 0.1
@@ -991,8 +1000,7 @@ export function keptFile(id, dir = KEPT) {
 // Laid by decision 141 of kit/PROGRESS.md. Where every allowed take of a cue is used and its silence reads as a fault,
 // the nearest right sound plays in its place. It is not a kept take and its cue stays open: its record lies in
 // audio/laid/ and never in audio/kept/, its state begins "laid by decision 141", and no check counts it as kept.
-// Two kinds: a borrow (a kept sound of another cue at a fixed pitch offset) and a set (the presses of one take, each cut
-// out by a fixed window, band limited, levelled alike, which the mix takes in turn).
+// One kind: a borrow, a kept sound of another cue at a fixed pitch offset.
 export const LAID = rel('audio', 'laid')
 export const LAID_STATE = 'laid by decision 141'
 export const laidDirOf = (keptDir = KEPT) => path.join(path.dirname(keptDir), 'laid')
@@ -1022,99 +1030,138 @@ export function riseIn(a, seconds) {
   return o
 }
 
-// A laid sound as the mix and the pack take it: the file, its record and, for a set, each press as its own sound.
+// A laid sound as the mix and the pack take it: the file and its record.
 export function laidSound(id, dir = LAID, rate = RATE) {
   const file = path.join(dir, `${id}.wav`)
   const rec = path.join(dir, `${id}.json`)
   if (!fs.existsSync(file) || !fs.existsSync(rec)) return null
   const record = readJson(rec)
   if (typeof record?.state !== 'string' || !record.state.startsWith(LAID_STATE)) return null
-  const audio = decodeFile(file, rate)
-  const presses = Array.isArray(record.presses) && record.presses.length ? record.presses.map((p) => slice(audio, Math.round(Number(p.at) * rate), Math.round((Number(p.at) + Number(p.seconds)) * rate))) : null
-  const step = Math.max(1, Math.round(Number(record.recipe?.step ?? 1)))
-  return { file, record, audio, set: presses ? { presses, step, varied: record.recipe?.varied === true } : null }
-}
-
-// The parts of a short sound under a frequency, with nothing moved in time: the sound is taken as one period, what lies
-// over endHz is dropped and what lies between hz and endHz is eased out along a raised cosine.
-export function lowpassWhole(a, hz, endHz = hz * 1.4) {
-  const n = a.L.length
-  if (!(hz > 0) || n < 2) return a
-  const cos = new Float64Array(n)
-  const sin = new Float64Array(n)
-  for (let j = 0; j < n; j++) {
-    cos[j] = Math.cos((2 * Math.PI * j) / n)
-    sin[j] = Math.sin((2 * Math.PI * j) / n)
-  }
-  const half = Math.floor(n / 2)
-  const run = (x) => {
-    const y = new Float64Array(n)
-    for (let k = 0; k <= half; k++) {
-      const f = (k * a.rate) / n
-      const g = f <= hz ? 1 : f >= endHz ? 0 : 0.5 * (1 + Math.cos((Math.PI * (f - hz)) / (endHz - hz)))
-      if (g === 0) break
-      let re = 0
-      let im = 0
-      for (let i = 0, j = 0; i < n; i++, j = (j + k) % n) {
-        re += x[i] * cos[j]
-        im -= x[i] * sin[j]
-      }
-      const w = ((k === 0 || (n % 2 === 0 && k === half) ? 1 : 2) * g) / n
-      for (let i = 0, j = 0; i < n; i++, j = (j + k) % n) y[i] += w * (re * cos[j] - im * sin[j])
-    }
-    return y
-  }
-  return { rate: a.rate, L: run(a.L), R: run(a.R) }
+  return { file, record, audio: decodeFile(file, rate) }
 }
 
 // Builds the sound of a laid record from its recipe. The same recipe and the same sources give the same bytes.
-export function buildLaid(recipe, { takesDir = TAKES, keptDir = KEPT, rate = RATE } = {}) {
-  if (recipe?.borrow) {
-    const b = recipe.borrow
-    const file = path.join(keptDir, `${b.kept}.wav`)
-    if (!fs.existsSync(file)) throw new Error(`the kept sound to borrow is not in this workspace: ${file}`)
-    const cents = Number(b.cents ?? 0)
-    if (!Number.isFinite(cents)) throw new Error('a borrow needs cents as a number')
-    const a = decodeFile(file, rate)
-    return { audio: cents ? resample(a, Math.pow(2, cents / 1200)) : a, presses: null, source: { kept: b.kept, sha256: fileSha(file) } }
-  }
-  if (recipe?.set) {
-    const s = recipe.set
-    const file = path.join(takesDir, String(s.cue), `take-${s.take}.wav`)
-    if (!fs.existsSync(file)) throw new Error(`the take of the set is not in this workspace: ${file}`)
-    if (!Array.isArray(s.windows) || !s.windows.length) throw new Error('a set needs its windows, each [from, to] in seconds of the take')
-    if (!Number.isFinite(Number(s.pressDb))) throw new Error('a set needs pressDb, the level every press is brought to')
-    const take = decodeFile(file, rate)
-    const gap = Math.round(SET_GAP * rate)
-    const parts = []
-    const presses = []
-    let at = 0
-    for (const [from, to] of s.windows) {
-      let p = slice(take, Math.round(Number(from) * rate), Math.round(Number(to) * rate))
-      if (s.highCutHz) p = lowpassWhole(p, Number(s.highCutHz), Number(s.highCutEndHz ?? Number(s.highCutHz) * 1.4))
-      const n = p.L.length
-      const ni = Math.min(n, Math.floor((Number(s.fadeInMs ?? 0) / 1000) * rate))
-      const no = Math.min(n >> 1, Math.floor((Number(s.fadeOutMs ?? 0) / 1000) * rate))
-      for (let i = 0; i < ni; i++) {
-        const g = ni > 1 ? i / (ni - 1) : 1
-        p.L[i] *= g
-        p.R[i] *= g
-      }
-      for (let i = 0; i < no; i++) {
-        const g = no > 1 ? 1 - i / (no - 1) : 0
-        p.L[n - no + i] *= g
-        p.R[n - no + i] *= g
-      }
-      const level = levelDb(p)
-      if (!Number.isFinite(level)) throw new Error(`the window ${from} to ${to} s of the take holds no sound`)
-      p = scale(p, lin(Number(s.pressDb) - level))
-      presses.push({ at: round(at / rate, 6), seconds: round(n / rate, 6), fromDb: round(level) })
-      parts.push(p, make(gap, rate))
-      at += n + gap
+export function buildLaid(recipe, { keptDir = KEPT, rate = RATE } = {}) {
+  if (!recipe?.borrow) throw new Error('a laid record needs recipe.borrow')
+  const b = recipe.borrow
+  const file = path.join(keptDir, `${b.kept}.wav`)
+  if (!fs.existsSync(file)) throw new Error(`the kept sound to borrow is not in this workspace: ${file}`)
+  const cents = Number(b.cents ?? 0)
+  if (!Number.isFinite(cents)) throw new Error('a borrow needs cents as a number')
+  const a = decodeFile(file, rate)
+  return { audio: cents ? resample(a, Math.pow(2, cents / 1200)) : a, source: { kept: b.kept, sha256: fileSha(file) } }
+}
+
+// The keys a cut list names, as one sound of their own before any gain (decision 330): each file from the exact sample
+// of its key's frame, its first channel alone, summed where two overlap. The rate of a file has to be the film's, since
+// a key is never resampled. A file that is not in this workspace is named in missing and its keys stay silent.
+export const keyNames = () => Object.entries(cfg.intro.typing.files).flatMap(([cls, n]) => Array.from({ length: n }, (_, i) => `${cls}-${i}`))
+// Every file of the set a cut list may name: the keys, and the one file of each press that is not a key (ruling 335).
+export const setNames = () => [...keyNames(), ...Object.values(cfg.intro.presses)]
+// The files one cue may name: any key of the set for a key, and for a press that is not a key the one file of that press.
+export const cueFiles = (cue) => (cue === PRESSES.level.cue ? [cfg.intro.presses.level] : cue === PRESSES.send.cue ? [cfg.intro.presses.send] : keyNames())
+export function layKeys(cues, { fps, length, rate = RATE, dir = path.join(KEPT, TYPING.dir) }) {
+  const sounds = new Map()
+  const inputs = {}
+  const read = (name) => {
+    if (sounds.has(name)) return sounds.get(name)
+    const file = path.join(dir, `${name}.wav`)
+    let x = null
+    if (fs.existsSync(file)) {
+      const wav = parseWav(fs.readFileSync(file))
+      if (!wav) throw new Error(`${file} is not a wav file the mix can read`)
+      if (wav.rate !== rate) throw new Error(`${name}.wav is at ${wav.rate} Hz and the film's sound at ${rate} Hz: a key is laid as it is, never resampled`)
+      x = wav.L
+      inputs[`typing:${name}`] = fileSha(file)
     }
-    return { audio: concat(parts, rate), presses, source: { cue: String(s.cue), take: Number(s.take), sha256: fileSha(file) } }
+    sounds.set(name, x)
+    return x
   }
-  throw new Error('a laid record needs recipe.borrow or recipe.set')
+  const mono = new Float64Array(Math.max(0, length))
+  const placed = []
+  const missing = []
+  for (const [index, c] of cues.entries()) {
+    const names = cueFiles(c.cue)
+    const press = c.cue === PRESSES.level.cue || c.cue === PRESSES.send.cue
+    if (!names.includes(c.file) || !String(c.file).startsWith(`${c.class}-`)) throw new Error(press ? `the cut list asks for the sound ${c.file} of class ${c.class} on ${c.cue}: intro.presses names ${names.join(', ')}` : `the cut list asks for the key sound ${c.file} of class ${c.class}: intro.typing.files names ${names.join(', ')}`)
+    if (!Number.isInteger(c.frame) || c.frame < 0) throw new Error(`a key of the cut list has no frame: ${JSON.stringify(c)}`)
+    const x = read(c.file)
+    if (!x) {
+      if (!missing.includes(c.file)) missing.push(c.file)
+      continue
+    }
+    const sample = Math.round((c.frame * rate) / fps + Number(c.shift ?? 0) * rate)
+    for (let i = 0; i < x.length && sample + i < mono.length; i++) mono[sample + i] += x[i]
+    placed.push({ index, cue: c.cue, frame: c.frame, sample, class: c.class, file: c.file, samples: x.length })
+  }
+  return { mono, placed, missing, inputs }
+}
+
+// The loudest stretch of a sound as a short term meter reads it: BS.1770 weighting, a window of windowSeconds moved in
+// steps of hopSeconds, every window wholly between the two samples named (one window ending at the second when the
+// stretch is shorter than a window).
+export function shortTermMax(a, from = 0, to = a.L.length, windowSeconds = TYPING.windowSeconds, hopSeconds = TYPING.hopSeconds) {
+  const end = Math.min(a.L.length, to)
+  const l = kWeight(a.L.subarray(0, end), a.rate)
+  const r = kWeight(a.R.subarray(0, end), a.rate)
+  const win = Math.round(windowSeconds * a.rate)
+  const hop = Math.max(1, Math.round(hopSeconds * a.rate))
+  const sums = new Float64Array(end + 1)
+  for (let i = 0; i < end; i++) sums[i + 1] = sums[i] + l[i] * l[i] + r[i] * r[i]
+  let best = -Infinity
+  let at = null
+  for (let e = Math.min(Math.max(0, from) + win, end); e <= end; e += hop) {
+    const p = (sums[e] - sums[Math.max(0, e - win)]) / win
+    const v = p > 0 ? -0.691 + 10 * Math.log10(p) : -Infinity
+    if (v > best) {
+      best = v
+      at = Math.max(0, e - win)
+    }
+  }
+  return { lufs: best, from: at }
+}
+
+// What the typing reads in a finished film (decision 330), over the stretch from its first key to the end of its last:
+// the loudest three seconds on a short term meter, the true peak and the key that had begun last before it, the two
+// channels against each other, whether anything else sounds in that stretch, and the true peak of Send against the keys'.
+export function typingLevel(audio, keys, spans = []) {
+  if (!keys.length) return null
+  const rate = audio.rate
+  const n = audio.L.length
+  const from = Math.min(...keys.map((k) => k.sample))
+  const to = Math.min(n, Math.max(...keys.map((k) => k.sample + k.samples)))
+  const pad = TP_TAPS * 2
+  const tpOf = (a, b) => db(truePeak(slice(audio, Math.max(0, a - pad), Math.min(n, b + pad))))
+  let top = -1
+  let topAt = from
+  for (let i = from; i < to; i++) {
+    const m = Math.max(Math.abs(audio.L[i]), Math.abs(audio.R[i]))
+    if (m > top) {
+      top = m
+      topAt = i
+    }
+  }
+  const under = keys.filter((k) => k.sample <= topAt).reduce((best, k) => (!best || k.sample >= best.sample ? k : best), null)
+  const st = shortTermMax(audio, from, to)
+  const truePeakDb = tpOf(from, to)
+  const sendSpan = spans.find((s) => s.cue === TYPING.send) ?? null
+  const sendDb = sendSpan ? tpOf(sendSpan.from, sendSpan.to) : null
+  const others = spans.filter((s) => s.from < to && s.to > from).map((s) => s.cue)
+  return {
+    measuredIn: 'the finished mix, after the master',
+    from: round(from / rate, 4),
+    to: round(to / rate, 4),
+    alone: others.length === 0,
+    shortTermLufs: round(st.lufs, 3),
+    windowFrom: st.from === null ? null : round(st.from / rate, 4),
+    truePeakDb: round(truePeakDb, 3),
+    peakAt: round(topAt / rate, 5),
+    peakKey: under ? { frame: under.frame, file: under.file } : null,
+    leftOverRightDb: round(channelsDb(audio, from, to), 3),
+    send: sendSpan ? { at: round(sendSpan.from / rate, 4), truePeakDb: round(sendDb, 3), overKeysDb: round(sendDb - truePeakDb, 3) } : null,
+    wanted: { shortTermLufs: TYPING.shortTermLufs, withinLu: TYPING.withinLu, maxTruePeakDb: TYPING.maxTruePeakDb },
+    inside: Math.abs(st.lufs - TYPING.shortTermLufs) <= TYPING.withinLu && truePeakDb <= TYPING.maxTruePeakDb,
+  }
 }
 
 export function mixFilm({ cut, which = 'b', candidate = 'blockout', keptDir = KEPT, laidDir = laidDirOf(keptDir), mapsDir = rel('out', 'work', 'audio', 'maps'), musicFile = null, skip = [], gains = {}, rate = RATE, target = cfg.audio.filmLoudnessLufs, ceilingDb = cfg.audio.truePeakDb }) {
@@ -1143,14 +1190,50 @@ export function mixFilm({ cut, which = 'b', candidate = 'blockout', keptDir = KE
     return a
   }
   const placed = []
+  const spans = []
   const skipped = new Map()
   const miss = (id, why) => skipped.set(id, why)
   const gainOf = (id, entry) => lin((gains[id] ?? 0) + Number(entry?.gainDb ?? 0))
-  const counts = {}
-  const cues = [...(which === 'a' ? (cut.opening?.cues ?? []).map((c) => ({ ...c, at: Number(c.at) })) : []), ...(cut.cues ?? []).map((c) => ({ ...c, at: Number(c.at) + offset }))]
+  const cues = [...(which === 'a' ? (cut.opening?.cues ?? []).map((c) => ({ ...c, at: Number(c.at), shift: 0 })) : []), ...(cut.cues ?? []).map((c) => ({ ...c, at: Number(c.at) + offset, shift: offset }))]
+  // The sounds of the opening that the cut list names by file (decision 330, ruling 335): the keys, the two presses of
+  // the level change and the press of Send. Each cue is laid as layKeys says, at the one gain of its cue. A cue that
+  // names a file is never looked for among the kept takes, so the film's own Send is laid 0 times.
+  const isKey = (c) => c.cue === TYPING.cue && c.file !== undefined
+  const setGainDb = { [TYPING.cue]: TYPING.gainDb, [PRESSES.level.cue]: PRESSES.level.gainDb, [PRESSES.send.cue]: PRESSES.send.gainDb }
+  const fromSet = (c) => c.file !== undefined && c.cue in setGainDb
+  const setLaid = {}
+  const setOf = new Map()
+  for (const cue of Object.keys(setGainDb)) {
+    const asked = skip.includes(cue) ? [] : cues.filter((c) => c.cue === cue && c.file !== undefined)
+    const sound = layKeys(asked, { fps: cut.fps, length: total, rate, dir: path.join(keptDir, TYPING.dir) })
+    Object.assign(inputs, sound.inputs)
+    const gainDb = setGainDb[cue] + (gains[cue] ?? 0)
+    const g = lin(gainDb)
+    if (sound.placed.length) {
+      for (let i = 0; i < total; i++) {
+        const v = sound.mono[i] * g
+        bus.L[i] += v
+        bus.R[i] += v
+      }
+    }
+    for (const k of sound.placed) {
+      setOf.set(asked[k.index], k)
+      if (cue !== TYPING.cue) spans.push({ cue, from: k.sample, to: Math.min(total, k.sample + k.samples) })
+    }
+    setLaid[cue] = { asked, placed: sound.placed, gainDb }
+  }
+  const keyCues = setLaid[TYPING.cue].asked
+  const keys = { placed: setLaid[TYPING.cue].placed }
+  const keyGainDb = setLaid[TYPING.cue].gainDb
   for (const c of cues) {
     if (skip.includes(c.cue)) {
       miss(c.cue, 'left out by --skip')
+      continue
+    }
+    if (fromSet(c)) {
+      const k = setOf.get(c)
+      if (!k) miss(c.cue, 'no kept file')
+      else placed.push({ cue: c.cue, at: round(c.at, 4), frame: k.frame, sample: k.sample, class: k.class, file: k.file })
       continue
     }
     let a = load(c.cue)
@@ -1158,27 +1241,14 @@ export function mixFilm({ cut, which = 'b', candidate = 'blockout', keptDir = KE
       miss(c.cue, 'no kept file')
       continue
     }
-    const k = counts[c.cue] ?? 0
-    counts[c.cue] = k + 1
-    // A laid set gives its presses in turn (press k times its step), each a different press of the take, so no pitch
-    // offset is needed to keep one press from sounding as a wheel; its own record says whether the offsets are used.
-    const set = laid[c.cue]?.set ?? null
-    const press = set ? (k * set.step) % set.presses.length : null
-    if (set) a = set.presses[press]
-    const offsets = set && !set.varied ? null : VARIED[c.cue]
-    const cents = offsets ? offsets[k % offsets.length] : 0
-    if (cents) a = resample(a, Math.pow(2, cents / 1200))
-    const hand = HAND[c.cue]
-    const moveMs = hand ? hand.ms[k % hand.ms.length] : 0
-    if (Math.abs(moveMs) > HAND_LIMIT_MS) throw new Error(`${c.cue} would begin ${moveMs} ms from its place: the limit is ${HAND_LIMIT_MS} ms (decision 144)`)
-    // The level of a set is in its record (the level every press is brought to), so the step down of one kept press is not taken twice.
-    const downDb = hand ? hand.db[k % hand.db.length] - (set ? 0 : (hand.underDb ?? 0)) : 0
     // A shake comes down and rises over its first moment (decision 142), kept or laid alike.
     const shake = isShake(c.cue) ? SHAKE : null
     const shakeDb = shakeStepDb(c.cue)
     if (shake) a = riseIn(a, shake.riseMs / 1000)
-    add(bus, a, Math.max(0, Math.round((c.at + moveMs / 1000) * rate)), gainOf(c.cue, c) * lin(downDb + shakeDb))
-    placed.push({ cue: c.cue, at: round(c.at, 4), cents, ...(hand ? { moveMs, downDb } : {}), ...(shake ? { downDb: shakeDb, riseMs: shake.riseMs } : {}), ...(set ? { press } : {}) })
+    const start = Math.max(0, Math.round(c.at * rate))
+    add(bus, a, start, gainOf(c.cue, c) * lin(shakeDb))
+    spans.push({ cue: c.cue, from: start, to: Math.min(total, start + a.L.length) })
+    placed.push({ cue: c.cue, at: round(c.at, 4), ...(shake ? { downDb: shakeDb, riseMs: shake.riseMs } : {}) })
   }
   for (const e of cut.ambience ?? []) {
     if (skip.includes(e.cue)) {
@@ -1306,19 +1376,63 @@ export function mixFilm({ cut, which = 'b', candidate = 'blockout', keptDir = KE
   }
   const encodedDb = done.encodedDb ?? null
   const stem = done.silent ? music : scale(music, lin(done.gainDb))
-  // The taps against the keys of the cut list (decision 144): one tap for each key, none without a key, and how far the
-  // furthest begins from the time of its own key.
-  const keys = which === 'a' ? (cut.opening?.cues ?? []).filter((c) => HAND[c.cue]).map((c) => round(Number(c.at), 4)) : []
-  const taps = placed.filter((p) => HAND[p.cue])
-  const unmet = [...keys]
-  let withoutKey = 0
-  for (const t of taps) {
-    const i = unmet.indexOf(t.at)
-    if (i < 0) withoutKey++
-    else unmet.splice(i, 1)
+  // The keys against the cut list (decisions 144 and 330): one sound for each key and none without a key, each from the
+  // sample of its own frame, and what the typing reads in the finished film.
+  const asked = cues.filter(isKey)
+  const laidKeys = keys.placed
+  const files = {}
+  for (const k of laidKeys) files[k.file] = (files[k.file] ?? 0) + 1
+  const typing = {
+    keys: asked.length,
+    taps: laidKeys.length,
+    withoutKey: laidKeys.filter((k) => !asked.includes(keyCues[k.index])).length,
+    keysWithoutTap: asked.length - laidKeys.length,
+    // How far the first sample of a key lies from the time of its frame, in samples: 0 where the rate is a whole
+    // multiple of the frames a second, as 48,000 is of 60.
+    largestOffsetSamples: round(laidKeys.reduce((m, k) => Math.max(m, Math.abs(k.sample - ((k.frame * rate) / cut.fps + Number(keyCues[k.index].shift) * rate))), 0), 3),
+    files,
+    sameFileTwice: laidKeys.filter((k, i) => i > 0 && k.file === laidKeys[i - 1].file).length,
+    gainDb: round(keyGainDb, 3),
+    level: done.silent ? null : typingLevel(done.audio, laidKeys, spans),
   }
-  const moves = taps.map((t) => t.moveMs)
-  const typing = { keys: keys.length, taps: taps.length, withoutKey, keysWithoutTap: unmet.length, limitMs: HAND_LIMIT_MS, largestOffsetMs: moves.length ? Math.max(...moves.map((v) => Math.abs(v))) : 0, earliestMs: moves.length ? Math.min(...moves) : 0, latestMs: moves.length ? Math.max(...moves) : 0 }
+  // The presses that are not keys (ruling 335), read in the finished film: each tick of the level change by its true
+  // peak, Send by the loudest 400 ms a meter reads around it and by its true peak.
+  const tpAround = (k) => db(truePeak(slice(done.audio, Math.max(0, k.sample - TP_TAPS * 2), Math.min(total, k.sample + k.samples + TP_TAPS * 2))))
+  const PL = PRESSES.level
+  const PS = PRESSES.send
+  const lv = setLaid[PL.cue]
+  const ticks = done.silent ? [] : lv.placed.map((k) => ({ frame: k.frame, at: round(k.sample / rate, 4), sample: k.sample, file: k.file, truePeakDb: round(tpAround(k), 3) }))
+  const levelChange = {
+    cue: PL.cue,
+    presses: cues.filter((c) => c.cue === PL.cue).length,
+    laid: lv.placed.length,
+    gainDb: round(lv.gainDb, 3),
+    ticks,
+    wanted: { truePeakDb: PL.truePeakDb, withinDb: PL.withinDb },
+    inside: ticks.every((t) => Math.abs(t.truePeakDb - PL.truePeakDb) <= PL.withinDb),
+  }
+  const sd = setLaid[PS.cue]
+  const sends = done.silent
+    ? []
+    : sd.placed.map((k) => {
+        const hop = Math.max(1, Math.round(PS.hopSeconds * rate))
+        const win = Math.round(PS.windowSeconds * rate)
+        const from = Math.max(0, Math.floor((k.sample - win) / hop) * hop)
+        const to = Math.min(total, k.sample + k.samples + win)
+        const st = shortTermMax(done.audio, from, to, PS.windowSeconds, PS.hopSeconds)
+        const others = [...spans.filter((s) => s.from !== k.sample && s.from < to && s.to > from).map((s) => s.cue), ...laidKeys.filter((q) => q.sample < to && q.sample + q.samples > from).map((q) => q.cue)]
+        return { frame: k.frame, at: round(k.sample / rate, 4), sample: k.sample, file: k.file, loudestLufs: round(st.lufs, 3), windowFrom: st.from === null ? null : round(st.from / rate, 4), truePeakDb: round(tpAround(k), 3), alone: others.length === 0 }
+      })
+  const send = {
+    cue: PS.cue,
+    presses: cues.filter((c) => c.cue === PS.cue).length,
+    laid: sd.placed.length,
+    ownTakeLaid: placed.filter((p) => p.cue === PS.cue && p.file === undefined).length,
+    gainDb: round(sd.gainDb, 3),
+    sends,
+    wanted: { lufs: PS.lufs, withinLu: PS.withinLu, maxTruePeakDb: PS.maxTruePeakDb, windowSeconds: PS.windowSeconds, hopSeconds: PS.hopSeconds },
+    inside: sends.every((s) => Math.abs(s.loudestLufs - PS.lufs) <= PS.withinLu && s.truePeakDb < PS.maxTruePeakDb),
+  }
   return {
     audio: done.audio,
     music: stem,
@@ -1329,8 +1443,10 @@ export function mixFilm({ cut, which = 'b', candidate = 'blockout', keptDir = KE
       openingSeconds: round(offset, 4),
       placed,
       skipped: [...skipped].map(([cue, why]) => ({ cue, why })),
-      laid: Object.entries(laid).map(([cue, l]) => ({ cue, state: l.record.state, kept: false, times: placed.filter((p) => p.cue === cue).length, ...(l.set ? { presses: l.set.presses.length, step: l.set.step, varied: l.set.varied } : {}) })),
+      laid: Object.entries(laid).map(([cue, l]) => ({ cue, state: l.record.state, kept: false, times: placed.filter((p) => p.cue === cue).length })),
       typing,
+      levelChange,
+      send,
       music: musicNote,
       landings: { at: landingTimes.map((t) => round(t, 4)), firstMomentSeconds: OPEN_SECONDS, beforeDb: before.map((v) => round(v)), trimsDb: trims.map((v) => round(v)), afterDb: heard.map((v) => round(v)), spreadDb: round(spreadOf(heard)), rounds },
       channels: { leftOverRightDb: done.silent ? 0 : round(channelsDb(done.audio)), busMovedDb: centred.movedDb },
@@ -1688,10 +1804,10 @@ export function planPack({ keptDir = KEPT, laidDir = laidDirOf(keptDir), mapsDir
     const body = scale(loop, loopNorm)
     loops.push({ id: k.id, audio: concat([slice(body, body.L.length - pad), body, slice(body, 0, pad)], rate), loopStart: round(pad / rate, 5), loopSeconds: round(body.L.length / rate, 5), gain: loopGain, seam: ends, heard: heardSeam(loop, appSeam(cls, seconds(loop))), ...how })
   }
-  // The sounds laid by decision 141 play in the app as they do in the film. A set of presses is the film's alone.
+  // The sounds laid by decision 141 play in the app as they do in the film.
   const laid = []
   for (const l of readLaid(laidDir)) {
-    if (!l.file || Array.isArray(l.record.presses) || isLoop(l.id) || sprite.entries[l.id]) continue
+    if (!l.file || isLoop(l.id) || sprite.entries[l.id]) continue
     const cls = l.record.class ?? classOf(l.id)
     if (!put(l.id, cls, decodeFile(l.file, rate))) continue
     laid.push({ id: l.id, state: l.record.state })
