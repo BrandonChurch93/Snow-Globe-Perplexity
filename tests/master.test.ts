@@ -1718,6 +1718,86 @@ describe('render processes side by side, with a stand-in for the renderer', () =
     expect(chunks(g).length).toBe(4)
   }, 180000)
 
+  // Order 396, S1. b again, at the place the reviewer named: the close of the real source in source(). No run of the
+  // tests above reaches it, they drive closeSource through the stand-in, and the real source cannot be opened without a
+  // browser. So this one reads tools/master.mjs as a tree (vite's parseAst): blank space and comments are no part of
+  // what it holds. It holds that the close of the real source and the close of the stand-in, which a, b and c drive,
+  // are the same call and nothing more; that the real one's session is the one openSession gave and its run the one
+  // made on that session; and that nothing in source() reaches for a close of anything outside the catch of a source
+  // that could not open.
+  it("the close of the real source is the call of closeSource with its run and its session and nothing more, as the stand-in's is, and no other close stands in source() outside the catch of a source that could not open", async () => {
+    type Node = { type: string; start: number; end: number; [key: string]: any }
+    const { parseAst } = await import('vite')
+    const text = fs.readFileSync(rel('tools', 'master.mjs'), 'utf8')
+    const program = parseAst(text) as unknown as Node
+    const each = (n: Node, see: (n: Node, above: Node[]) => boolean | void, above: Node[] = []): void => {
+      if (see(n, above) === false) return
+      for (const v of Object.values(n)) for (const c of Array.isArray(v) ? v : [v]) if (c && typeof c === 'object' && typeof c.type === 'string') each(c, see, [...above, n])
+    }
+    const lineOf = (n: Node) => text.slice(0, n.start).split('\n').length
+    const flat = (n: Node) => text.slice(n.start, n.end).replace(/\s+/g, ' ')
+    const named = (n: Node | null | undefined, name: string) => n?.type === 'Identifier' && n.name === name
+    const word = (n: Node | null | undefined) => (n?.type === 'Literal' ? n.value : n?.type === 'TemplateLiteral' && n.expressions.length === 0 ? n.quasis[0].value.cooked : null)
+    const saysClose = (holder: Node, at: Node) => (holder.computed ? word(at) === 'close' : named(at, 'close') || word(at) === 'close')
+    // The one object a block returns, outside any function inside it.
+    const sourceOf = (block: Node | undefined) => {
+      const returns: Node[] = []
+      if (block) each(block, (n) => (/Function/.test(n.type) ? false : void (n.type === 'ReturnStatement' && returns.push(n))))
+      return returns.length === 1 && returns[0].argument?.type === 'ObjectExpression' ? (returns[0].argument as Node) : null
+    }
+    const CALL = '() => closeSource(run, session)'
+    // What the close of such an object is: CALL where it is that call and nothing more, and else its own text.
+    const said = (obj: Node | null) => {
+      if (!obj) return 'no one object is returned there'
+      const at = obj.properties.findIndex((p: Node) => p.type === 'Property' && saysClose(p, p.key))
+      if (at < 0) return 'no close'
+      if (obj.properties.slice(at + 1).some((p: Node) => p.type === 'SpreadElement' || (p.type === 'Property' && saysClose(p, p.key)))) return 'a later part of the object can take the place of its close'
+      const value: Node = obj.properties[at].value
+      const call: Node | undefined = value.body
+      const plain = value.type === 'ArrowFunctionExpression' && value.params.length === 0 && call?.type === 'CallExpression' && !call.optional && named(call.callee, 'closeSource') && call.arguments.length === 2 && named(call.arguments[0], 'run') && named(call.arguments[1], 'session')
+      return plain ? CALL : flat(value)
+    }
+
+    const sources: Node[] = []
+    each(program, (n) => void (n.type === 'FunctionDeclaration' && named(n.id, 'source') && sources.push(n)))
+    expect(sources.length, 'tools/master.mjs holds one function named source').toBe(1)
+    const body: Node[] = sources[0].body.body
+    const tries = body.filter((s) => s.type === 'TryStatement')
+    expect(tries.length, 'source() holds one try of its own: the real source').toBe(1)
+    const real = tries[0]
+    const standIn = body.find((s) => s.type === 'IfStatement' && s.test.type === 'MemberExpression' && !s.test.computed && named(s.test.object, 'ctx') && named(s.test.property, 'standIn'))
+    const closes: string[] = []
+    each(sources[0], (n, above) => {
+      const close = n.type === 'MemberExpression' ? saysClose(n, n.property) : n.type === 'Property' && above.at(-1)?.type === 'ObjectPattern' && saysClose(n, n.key)
+      if (close && !above.includes(real.handler)) closes.push(`line ${lineOf(n)}: ${flat(n)}`)
+    })
+    expect({ real: said(sourceOf(real.block)), standIn: said(sourceOf(standIn?.consequent)), closesOutsideTheCatch: closes }).toEqual({ real: CALL, standIn: CALL, closesOutsideTheCatch: [] })
+
+    // Its session and its run: the names the call is given are the real source's own, and are given once.
+    const init = (s: Node | undefined, name: string): Node | null => (s?.type === 'VariableDeclaration' && s.kind === 'const' && s.declarations.length === 1 && named(s.declarations[0].id, name) ? s.declarations[0].init : null)
+    const opened = body[body.indexOf(real) - 1]
+    const session = init(opened, 'session')
+    expect(session?.type === 'AwaitExpression' && session.argument.type === 'CallExpression' && named(session.argument.callee, 'openSession'), 'the statement before the try is `const session = await openSession(...)`').toBe(true)
+    const runs: Node[] = real.block.body.map((s: Node) => init(s, 'run')).filter(Boolean)
+    expect(runs.length === 1 && runs[0].type === 'NewExpression' && named(runs[0].callee, 'Run') && named(runs[0].arguments[0], 'session'), 'the try holds one `const run = new Run(session, ...)`').toBe(true)
+    const given: string[] = []
+    for (const part of [opened, real.block]) {
+      each(part, (n) => {
+        for (const id of n.type === 'VariableDeclarator' ? [n.id] : /Function/.test(n.type) ? n.params : []) if (named(id, 'run') || named(id, 'session')) given.push(id.name)
+      })
+    }
+    expect(given, 'the real source gives the names session and run once each').toEqual(['session', 'run'])
+
+    // closeSource is the one function test b holds: the name is declared once, at the top of the file, and is only called.
+    const uses: string[] = []
+    each(program, (n, above) => {
+      if (!named(n, 'closeSource')) return
+      const up = above.at(-1)!
+      uses.push(up.type === 'CallExpression' && up.callee === n ? 'called' : up.type === 'FunctionDeclaration' && up.id === n && above.length === 2 ? 'declared' : `line ${lineOf(n)}: ${flat(up).slice(0, 80)}`)
+    })
+    expect(uses.filter((u) => u !== 'called')).toEqual(['declared'])
+  })
+
   it('refuses --local on a machine without a display before anything is started', () => {
     const r = spawnSync(process.execPath, [tool, '--what', 'film-b', '--first', '0', '--last', '29', '--local'], { encoding: 'utf8', env: { ...process.env, DISPLAY: '', WAYLAND_DISPLAY: '' } })
     const lines = (r.stdout + r.stderr).split('\n').filter(Boolean)
