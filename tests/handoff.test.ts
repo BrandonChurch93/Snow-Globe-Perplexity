@@ -4479,7 +4479,7 @@ describe('order 392: a line that is refused leaves every record, report and file
     // the check says these words and no other, and writes what it measured into its record
     const work = fs.readFileSync(rel('tools', 'lib', 'handoff-work.mjs'), 'utf8')
     const check = work.slice(work.indexOf('export async function check('), work.indexOf('export async function deliver('))
-    expect(check).toContain("const made = packOfFilmA(records['film-a'], packWant, named)")
+    expect(check).toContain("const made = packOfFilmA(records['film-a'], packWant, named, ")
     expect(check).toContain('out.otherPack = made.said')
     expect(check).toContain("${made.said ? `. ${made.said[0].toUpperCase()}${made.said.slice(1)}. ${OTHER_PACK}` : ''}")
     expect(work).not.toMatch(/A pull brought/)
@@ -4561,6 +4561,23 @@ describe('order 392: a line that is refused leaves every record, report and file
       // a check that did not pass for the pack while the stamp named another pack than it names now says nothing of now
       write(path.join(H, 'check.json'), JSON.stringify({ pass: false, small: true, pack: OTHER, otherPack: said, why: '1 of the checks fail' }))
       expect((await line('deliver')).why).toBe('the check has not passed here, so nothing is delivered. Run: node tools/handoff.mjs check')
+      // 6. the tool's own small run, the road the reader can walk on the command line: film A is made through a small
+      // pack, and after a change of pack that small pack is not of the pack the stamp names, so the check holds the film
+      // to no pack. What it measured is said all the same: the film names the small pack, and the small pack's record
+      // names the pack it was made from. So the check's record holds it, and the three words say it as in a real run
+      const smallFiles = { 'opening.bin': SHA('1'), 'manifest.json': SHA('2') }
+      const small = { from: OTHER, engineHash: E, width: 960, height: 540, files: smallFiles }
+      const throughSmall = Work.packOfFilmA({ pack: smallFiles, chunks: [chunk(smallFiles)] }, null, HERE, small)
+      expect(throughSmall).toEqual({ ok: false, found: '', said: `film A was made with another opening pack (${Pack.packShort(OTHER)}) than the one the stamp of this clone names (${Pack.packShort(HERE)})` })
+      expect(throughSmall.said).toBe(said)
+      // a small pack made from the pack the stamp names, a film of another small pack, and no small pack: as before
+      expect(Work.packOfFilmA({ pack: smallFiles, chunks: [chunk(smallFiles)] }, null, HERE, { ...small, from: HERE }).said).toBe('')
+      expect(Work.packOfFilmA({ pack: OTHER, chunks: [chunk(OTHER)] }, null, HERE, small).said).toBe('')
+      expect(Work.packOfFilmA({ pack: smallFiles, chunks: [chunk(smallFiles)] }, null, HERE).said).toBe('')
+      expect(Work.packOfFilmA({ pack: smallFiles, chunks: [chunk(smallFiles)] }, null, HERE, null).said).toBe('')
+      // and the check hands the record of its small pack to that question
+      const workText = fs.readFileSync(rel('tools', 'lib', 'handoff-work.mjs'), 'utf8')
+      expect(workText).toContain("const made = packOfFilmA(records['film-a'], packWant, named, mode.small ? readOr(path.join(smallDir, P.SMALL_RECORD)) : null)")
       // the function the three ask, by itself
       expect(A.otherPackOfWork({ checked: { pass: false, pack: HERE, otherPack: said }, delivered: null, pack: HERE })).toBe(`the check did not pass, because ${said}`)
       expect(A.otherPackOfWork({ checked: { pass: true, pack: HERE }, delivered: { pass: true, pack: HERE }, pack: HERE })).toBe('')

@@ -2109,7 +2109,9 @@ export async function check(ctx, { stamp = readStamp(), plan = readOr(PLAN_FILE)
   const smallWhy = mode.small ? P.smallPackProblem(smallDir, { from: named, engineHash: engineHash(), width: mode.format.width, height: mode.format.height }) : ''
   const packWant = mode.small ? (smallWhy ? null : P.packIdentity(smallDir)) : named
   // order 392, SHOULD 5: what is said of the pack of film A is what its record says: another pack, or none named
-  const made = packOfFilmA(records['film-a'], packWant, named)
+  // order 392, SHOULD 4: the tool's own small run makes film A through a small pack, and the record of that small pack
+  // names the pack it was made from. It is handed over, so that a film of another pack is said to be one there too
+  const made = packOfFilmA(records['film-a'], packWant, named, mode.small ? readOr(path.join(smallDir, P.SMALL_RECORD)) : null)
   const ofPack = !!packWant && made.ok
   row('the opening pack of film A', ofPack ? `every chunk of the opening was made from the pack the stamp names (${P.packShort(named)})${mode.small ? ', through the small pack made from it' : ''}` : !named ? 'the stamp names no opening pack' : smallWhy ? `the small pack of the tool's own tests is not of the pack the stamp names: ${smallWhy}` : made.found, `the pack the stamp names: ${P.packShort(named)}`, ofPack)
   // Order 373, MUST 1: the films are made of the chunks the render approved, by their sha256, and of no other holder
@@ -2133,9 +2135,16 @@ export async function check(ctx, { stamp = readStamp(), plan = readOr(PLAN_FILE)
  * the record says is said: a film whose opening names another pack was made with another pack, and a film whose
  * opening names none is said to name none.
  */
-export function packOfFilmA(rec, want, named) {
+export function packOfFilmA(rec, want, named, small = /** @type {any} */ (null)) {
   const chunks = (rec?.chunks ?? []).filter((c) => c.what === 'opening')
   if (!chunks.length) return { ok: false, found: 'film A holds no chunk of the opening', said: '' }
+  // Order 392, SHOULD 4: the tool's own small run. `small` is the record of its small pack: the two files it is
+  // (`files`) and the pack it was made from (`from`). A film whose opening names that small pack was made with the
+  // pack the small pack was made from. Where that is another pack than the stamp names, this is said in the words of
+  // a real run, so that the delivery, the clean and the upload say it too on the road the tool's own tests walk.
+  if (small?.from && small.files && !P.samePack(small.from, named) && chunks.every((c) => P.samePack(c.pack, small.files))) {
+    return { ok: false, found: '', said: `film A was made with another opening pack (${P.packShort(small.from)}) than the one the stamp of this clone names (${P.packShort(named)})` }
+  }
   if (!want) return { ok: false, found: 'no opening pack is named to hold film A to', said: '' }
   const off = filmOfApproved('film-a', rec, rec.chunks, want)
   if (!off) return { ok: true, found: '', said: '' }
