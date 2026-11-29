@@ -2456,6 +2456,27 @@ export async function deliver(ctx, reportText) {
   // lies aside by then (order 413 c, below), and the sentence says where it lies. It lies there until a delivery
   // passes again, so a second such FAIL in a row names it too
   const held = (name) => ({ pass: false, why: L.heldSentence(name) })
+  // Order 413 e: what this run itself put into the folder. Where a file that is not this run's appears or changes
+  // there after the first of them, the folder was not left alone, so the sentence does not say that it was. It
+  // names what this run put there, says that it stays and that nothing was deleted, names the file that is not
+  // this run's, and says what is done next. It stays a refusal: no record and no report of the tool changes
+  /** @type {string[]} */
+  const put = []
+  const leaveAfter = (names) => {
+    if (!put.length) return leave(names)
+    const wrote = put.includes(path.basename(report))
+    const notOurs = names.filter((n) => !put.includes(n))
+    const notAsWritten = names.filter((n) => put.includes(n))
+    const found = [
+      ...(notOurs.length ? [`the folder held what this run did not put there: ${notOurs.join(', ')}`] : []),
+      ...(notAsWritten.length ? [`what this run wrote there does not read back as it was written: ${notAsWritten.join(', ')}`] : []),
+    ].join(', and ')
+    return {
+      pass: false,
+      refused: true,
+      why: `stopped in the middle of the delivery to ${folder}: after the copies of this run began, ${found}. This run put these files there: ${put.join(', ')}. They stay as they are, and nothing was deleted. No record of the tool was changed${wrote ? '' : ', and this run wrote no report there'}. Tell Brandon the folder and the file named first, and do not delete, rename, or replace anything there. Brandon takes that file out of the folder himself, then the same line is run again: it holds each copy that lies there against the checked file, copies none of them again, and writes the report`,
+    }
+  }
   if (other.length) return leave(other)
   const exists = (file) => !!fs.lstatSync(file, { throwIfNoEntry: false })
   const priorReport = exists(report)
@@ -2474,9 +2495,10 @@ export async function deliver(ctx, reportText) {
         if (!exists(to)) {
           ctx.say(`copying ${path.basename(to)} (MEASURED: ${mb(f.bytes)})`)
           fs.copyFileSync(f.file, to, fs.constants.COPYFILE_EXCL)
+          put.push(path.basename(to))
         }
       } catch (e) {
-        if (e.code === 'EEXIST') return leave([path.basename(to)])
+        if (e.code === 'EEXIST') return leaveAfter([path.basename(to)])
         if (L.heldOpen(e)) return held(path.basename(to))
         throw e
       }
@@ -2487,20 +2509,21 @@ export async function deliver(ctx, reportText) {
     const pass = rows.every((r) => r.pass)
     if (!pass) return { pass, why: 'a copy on the Desktop is not the file that was checked', rows, folder, files, small: mode.small, pack: packHere }
     const more = unexpectedEntries(folder, [...targets.map(({ to }) => path.basename(to)), ...(priorReport ? [path.basename(report)] : [])])
-    if (more.length) return leave(more)
+    if (more.length) return leaveAfter(more)
     let reportSha256
     try {
       if (priorReport) {
         reportSha256 = previous.reportSha256
-        if (!fileMatches(report, reportSha256)) return leave([path.basename(report)])
+        if (!fileMatches(report, reportSha256)) return leaveAfter([path.basename(report)])
       } else {
         const body = reportText({ machine, mode, checked, files, rows, folder })
         fs.writeFileSync(report, body, { flag: 'wx' })
+        put.push(path.basename(report))
         reportSha256 = crypto.createHash('sha256').update(body).digest('hex')
-        if (!fileMatches(report, reportSha256)) return leave([path.basename(report)])
+        if (!fileMatches(report, reportSha256)) return leaveAfter([path.basename(report)])
       }
     } catch (e) {
-      if (e.code === 'EEXIST') return leave([path.basename(report)])
+      if (e.code === 'EEXIST') return leaveAfter([path.basename(report)])
       if (L.heldOpen(e)) return held(path.basename(report))
       throw e
     }

@@ -6378,3 +6378,55 @@ describe('order 413, d: where the record of a delivery does not name its opening
     expect(guideCommands(guide).size).toBe(27)
   })
 })
+
+describe('order 413, e: where a file that is not the tool\'s appears after the copies began, the sentence does not say that the folder was left alone', () => {
+  const passedBefore = (folder: string) => JSON.stringify({ pass: true, why: `the four files and the report are in ${folder}`, folder, files: [], small: true, pack: HERE410, time: '2026-11-29T05:00:00.000Z', command: 'deliver' }, null, 2) + '\n'
+
+  it.skipIf(process.platform === 'win32')('413 e 1, command line: a file of a guest appears in the Desktop folder after the second copy. The sentence names the copies this run put there, says that they stay and that nothing was deleted, names the file that appeared, and says what is done next; the records and the report of the run before stay as they were. With that file taken out the same line passes: it copies none of the copies again and writes the report', () => {
+    const d = delivery413({ deliver: at410('PASS', 6, { pack: HERE410 }) })
+    try {
+      const record = path.join(d.H, 'deliver.json')
+      write410(record, passedBefore(d.folder))
+      write410(path.join(d.H, 'report-deliver.txt'), 'the report of the delivery that passed\n')
+      const kept = ['deliver.json', 'report-deliver.txt', 'ended.json']
+      const before = facts410(d.H, kept)
+      const said = d.line({ drop: 2 })
+      expect(said.code, said.out).toBe(1)
+      expect(said.out).not.toContain('left the Desktop folder alone')
+      expect(said.last).toBe(
+        `FAIL: stopped in the middle of the delivery to ${d.folder}: after the copies of this run began, the folder held what this run did not put there: Guest.txt. This run put these files there: ${d.names.join(', ')}. They stay as they are, and nothing was deleted. No record of the tool was changed, and this run wrote no report there. Tell Brandon the folder and the file named first, and do not delete, rename, or replace anything there. Brandon takes that file out of the folder himself, then the same line is run again: it holds each copy that lies there against the checked file, copies none of them again, and writes the report`,
+      )
+      // MEASURED: what the sentence says of the folder and of the records
+      expect(fs.readdirSync(d.folder).sort()).toEqual([...d.names, 'Guest.txt'].sort())
+      for (const [i, name] of d.names.entries()) expect(L.sha256File(path.join(d.folder, name))).toBe(d.made[i].sha256)
+      expect(fs.readFileSync(path.join(d.folder, 'Guest.txt'), 'utf8')).toBe('a file of a guest')
+      expect(facts410(d.H, kept)).toEqual(before)
+      expect(fs.existsSync(path.join(d.H, 'deliver-passed-before.json'))).toBe(false)
+      expect(readJson(path.join(d.H, 'refused.json')).deliver).toMatchObject({ state: 'FAIL', refused: true })
+      expect(lastLineOf(path.join(d.H, 'report-deliver-refused.txt'))).toBe(said.last)
+      // what the next delivery line does with the copies that lie there: Brandon took the file out
+      fs.rmSync(path.join(d.folder, 'Guest.txt'))
+      const copies = facts410(d.folder, d.names)
+      const next = d.line()
+      expect(next.code, next.out).toBe(0)
+      expect(next.last).toContain(`PASS: the four files and the report are in ${d.folder}`)
+      expect(next.out).not.toContain('copying ')
+      expect(facts410(d.folder, d.names)).toEqual(copies)
+      expect(fs.readdirSync(d.folder).sort()).toEqual([...d.names, `${L.TITLE} - Render Report.txt`].sort())
+      expect(readJson(record)).toMatchObject({ pass: true, folder: d.folder })
+    } finally {
+      sweep410(d.root)
+    }
+  }, 240000)
+
+  it('413 e 2, the file: it has a row for these words, and the row says what stays and who takes the file out', () => {
+    const guide = fs.readFileSync(rel('RENDER-ON-YOUR-PC.md'), 'utf8')
+    const rows = guide.split('\n').filter((l) => l.startsWith('| `stopped in the middle of the delivery to ...` |'))
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toContain('Those copies stay, nothing was deleted, and no record of the tool was changed.')
+    expect(rows[0]).toContain('Do not delete, rename, or replace anything in the folder. When he writes that he has taken that file out of the folder himself, run the same line again, once')
+    const work = fs.readFileSync(rel('tools', 'lib', 'handoff-work.mjs'), 'utf8')
+    expect(work).toContain('why: `stopped in the middle of the delivery to ${folder}: after the copies of this run began, ${found}. This run put these files there: ${put.join(\', \')}. They stay as they are, and nothing was deleted.')
+    expect(guideCommands(guide).size).toBe(27)
+  })
+})
