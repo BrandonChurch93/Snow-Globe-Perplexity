@@ -7573,3 +7573,65 @@ describe('order 419, a: the tool never writes through a link at a place of its p
     }
   }, 300000)
 })
+
+describe('order 419, b: the record kept aside is made by the rule of a place of the tool: a link at its path is in the way, and nothing is written there or at its far end', () => {
+  const passedBefore = (folder: string) => JSON.stringify({ pass: true, why: `the four files and the report are in ${folder}`, folder, files: [], small: true, pack: HERE410, time: '2026-11-29T05:00:00.000Z', command: 'deliver' }, null, 2) + '\n'
+  const KEPT = ['deliver.json', 'report-deliver.txt', 'ended.json', 'deliver-passed-before.json']
+  /** A delivery that passed before, with its record and its report, and what the refusal says where something is in the way at the aside. */
+  const earlier = () => {
+    const d = delivery413({ deliver: at410('PASS', 6, { pack: HERE410 }) })
+    const record = write410(path.join(d.H, 'deliver.json'), passedBefore(d.folder))
+    const report = write410(path.join(d.H, 'report-deliver.txt'), 'the report of the delivery that passed\n')
+    const aside = path.join(d.H, 'deliver-passed-before.json')
+    const refusal = (lies: string) => `FAIL: nothing is delivered, and nothing on the Desktop and no record is changed: the record of the delivery that passed here before this one stays at ${record}. It must lie safe at ${aside} before a new delivery begins, and it could not be put there: ${lies}. Brandon moves or renames what lies at ${aside}, then the same line is run again`
+    return { ...d, record, report, aside, refusal }
+  }
+
+  for (const [n, far] of [
+    [1, 'report-deliver.txt'],
+    [2, 'deliver.json'],
+  ] as const) {
+    it.skipIf(process.platform === 'win32')(`419 b ${n}, command line: a delivery that passed, and at the path of the aside a link that points to ${far}: the line is refused before any write, the sentence names the path and says that a link lies there, and the record, the report, the row and the link are the same by sha256, by size and by time; nothing is on the Desktop; with the link taken away the same line passes`, (ctx) => {
+      const d = earlier()
+      try {
+        link419(ctx, path.join(d.H, far), d.aside)
+        const before = all419(d.H, KEPT)
+        const said = d.line()
+        expect(said.code, said.out).toBe(1)
+        expect(all419(d.H, KEPT)).toEqual(before)
+        expect(said.last).toBe(d.refusal('a link lies at that path'))
+        expect(fs.existsSync(d.folder)).toBe(false)
+        expect(fs.readdirSync(d.desktop)).toEqual([])
+        expect(readJson(path.join(d.H, 'refused.json')).deliver).toMatchObject({ state: 'FAIL', refused: true })
+        expect(lastLineOf(path.join(d.H, 'report-deliver-refused.txt'))).toBe(said.last)
+        // nothing was made beside the link under another name
+        expect(fs.readdirSync(d.H).filter((name) => name.includes('.tmp'))).toEqual([])
+        // Brandon takes the link away: the same line delivers, and no record is left aside
+        fs.unlinkSync(d.aside)
+        const again = d.line()
+        expect(again.code, again.out).toBe(0)
+        expect(again.last).toContain('PASS: the four files and the report are in')
+        expect(lies419(d.aside)).toBe('nothing')
+      } finally {
+        sweep410(d.root)
+      }
+    }, 240000)
+  }
+
+  it.skipIf(process.platform === 'win32')('419 b 3, command line: at the path of the aside lies a second name of a file that is not the tool\'s: that file is the same by sha256, by size and by time after the line, it has its one name again, and the delivery passes', (ctx) => {
+    const d = earlier()
+    try {
+      const far = write410(path.join(d.root, 'far', 'a file that is not the tool\'s.txt'), 'the bytes of a file that is not the tool\'s\n')
+      link419(ctx, far, d.aside, 'second name')
+      const before = lies419(far)
+      const said = d.line()
+      expect(said.code, said.out).toBe(0)
+      expect(said.last).toContain('PASS: the four files and the report are in')
+      expect(lies419(far)).toBe(before)
+      expect(fs.statSync(far).nlink).toBe(1)
+      expect(lies419(d.aside)).toBe('nothing')
+    } finally {
+      sweep410(d.root)
+    }
+  }, 240000)
+})

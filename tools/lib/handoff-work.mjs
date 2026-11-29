@@ -15,6 +15,7 @@ import { PROFILE_ENV, endBrowsersOf, profileRoot } from './handoff-processes.mjs
 import { BUNDLE_RECORDS, addBundleFile, discardBundle, fileMatches, startBundle, unexpectedEntries } from './handoff-owned-files.mjs'
 import { compareLoopScreenshot, decodeScreenshot, validScreenshotSpec } from './handoff-screenshot.mjs'
 import * as P from './handoff-pack.mjs'
+import * as Place from './handoff-place.mjs'
 
 export const STAMP_DIR = rel('render')
 export const STAMP_FILE = rel('render', 'STAMP.json')
@@ -2460,8 +2461,13 @@ function keepPassedBefore(ctx, previous) {
   if (previous?.pass === true) {
     let why = ''
     try {
-      const want = L.sha256File(record)
-      fs.copyFileSync(record, aside)
+      // order 419 b: the aside is made by the rule of a place of the tool (tools/lib/handoff-place.mjs). A link, a
+      // folder or anything that is not a plain file at its path is in the way: the line is refused before any
+      // write, there or at the far end of a link, and the words say what lies there. A plain file at the path is
+      // replaced by a new file, made beside it and moved onto it, and is never written in its place
+      const bytes = fs.readFileSync(record)
+      const want = crypto.createHash('sha256').update(bytes).digest('hex')
+      Place.putFile(aside, bytes)
       if (isFile(aside) && L.sha256File(aside) === want) return { sha256: want, fresh: true, why: '' }
       why = 'what lies at that path after the copy is not the record, byte for byte'
     } catch (e) {
