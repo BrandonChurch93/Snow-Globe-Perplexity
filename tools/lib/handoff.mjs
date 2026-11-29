@@ -1303,9 +1303,12 @@ export const notLookedWords = (notLooked) => `This status could not look at ever
  * its place. `notLooked` says what the look before the render line could not look at, or is empty: where it is
  * not empty the render line is named by the records, and the sentence says what could not be looked at. Every
  * sentence that names the render line says that the line asks this machine again before it draws.
- * @param {{ packages: boolean, engineHere: string, engineBuilt: string, ended?: Record<string, any>, job?: { cmd: string, state: string, alive: boolean, stops?: number, final?: boolean } | null, renderBegun?: boolean, pack?: Record<string, string> | null, yes?: boolean, packWhy?: string, renderWhy?: string, noYes?: boolean, notLooked?: string }} o
+ * Order 423 a: `left` says which processes the look before the render line left alone after it, and why (the tool
+ * ends only a process that it can show to be its own Chrome), or is empty. It is said in the sentence, whether the
+ * render line is named or not.
+ * @param {{ packages: boolean, engineHere: string, engineBuilt: string, ended?: Record<string, any>, job?: { cmd: string, state: string, alive: boolean, stops?: number, final?: boolean } | null, renderBegun?: boolean, pack?: Record<string, string> | null, yes?: boolean, packWhy?: string, renderWhy?: string, noYes?: boolean, notLooked?: string, left?: string }} o
  */
-export function statusPlan({ packages, engineHere, engineBuilt, ended = {}, job = null, renderBegun = false, pack = null, yes = false, packWhy = '', renderWhy = '', noYes = false, notLooked = '' }) {
+export function statusPlan({ packages, engineHere, engineBuilt, ended = {}, job = null, renderBegun = false, pack = null, yes = false, packWhy = '', renderWhy = '', noYes = false, notLooked = '', left = '' }) {
   const last = (w) => ended[w] ?? null
   // the words of a word, without the dot at their end: the sentence here puts its own
   const said = (w) => String(last(w)?.why ?? '').trim().replace(/[.\s]+$/, '')
@@ -1323,10 +1326,11 @@ export function statusPlan({ packages, engineHere, engineBuilt, ended = {}, job 
   const run = (stage, word, why) => ({ stage, next: LINE(word), why })
   // order 414 a: what a sentence that names the render line ends with: what the look could not look at, where it
   // did not come about, and that the line asks this machine again before it draws
-  const asks = (why) => `${why}. ${notLooked ? `${notLookedWords(notLooked)}. ` : ''}${RENDER_ASKS}`
+  const leftSaid = left ? `${left}. ` : ''
+  const asks = (why) => `${why}. ${notLooked ? `${notLookedWords(notLooked)}. ` : ''}${leftSaid}${RENDER_ASKS}`
   const SECOND = 'If it stops a second time at the same place, stop and report'
   // a plan that names the render line by the records alone says so to the one who asked, beside its sentence
-  const named = (plan) => (notLooked ? { ...plan, notLooked } : plan)
+  const named = (plan) => (notLooked || left ? { ...plan, ...(notLooked ? { notLooked } : {}), ...(left ? { left } : {}) } : plan)
   const again = (w) => (w === 'render' ? named(run(w, w, `${asks(RENDER_STOPPED_NEXT)}. ${SECOND}`)) : run(w, w, `"${w}" was stopped before it ended (sleep, a restart, a closed window). Run its line once more: it carries on and nothing finished is lost. ${SECOND}`))
   if (job?.state === 'running' && job.alive) return run(job.cmd, job.cmd, `"${job.cmd}" is at work in the background now. The line follows it and starts nothing new`)
   if (job?.state === 'starting') return run(job.cmd, job.cmd, `"${job.cmd}" is being started in the background now. The line follows it`)
@@ -1374,7 +1378,7 @@ export function statusPlan({ packages, engineHere, engineBuilt, ended = {}, job 
     // order 414 a (1): no yes for the test that passed here is on record: the line would be refused
     if (noYes) return none('render', `${RENDER_STOPPED_AND}${RENDER_NOT_NEXT_NOW}: ${NO_YES}`)
     // order 410, MUST 9: every other reason for which the render line would be refused before it draws
-    if (!first && renderWhy) return none('render', `${RENDER_STOPPED_AND}${RENDER_REFUSED_NOW}: ${renderWhy}. ${RENDER_TABLE}`)
+    if (!first && renderWhy) return named(none('render', `${RENDER_STOPPED_AND}${RENDER_REFUSED_NOW}: ${renderWhy}. ${leftSaid}${RENDER_TABLE}`))
   }
   if (stopped && STAGES.concat('upload').includes(stopped) && !ok(stopped)) return again(stopped)
   const first = before()
@@ -1386,7 +1390,7 @@ export function statusPlan({ packages, engineHere, engineBuilt, ended = {}, job 
   const render = (why) => {
     if (packWhy) return none('render', `the render line would be refused now and would draw nothing: ${packWhy}. ${PACK_STOP}`)
     if (noYes) return none('step 2.2', `the short test passed on this build, and ${NO_YES}`)
-    if (renderWhy) return none('render', `the render line would be refused now and would draw nothing: ${renderWhy}. ${RENDER_TABLE}`)
+    if (renderWhy) return named(none('render', `the render line would be refused now and would draw nothing: ${renderWhy}. ${leftSaid}${RENDER_TABLE}`))
     return named(run('render', 'render', asks(why)))
   }
   if (!ok('render')) {
@@ -1443,15 +1447,18 @@ export const RENDER_STOPPED = Object.freeze({ cmd: 'render', state: 'stopped', a
  * the line it says so, and in every other case it says that the render line is not the next one now.
  * Order 414 a: where the plan names the render line and says that the look did not come about (`notLooked`), the
  * stop says what could not be looked at and names the render line by the records.
- * @param {{ why: string, next?: string, notLooked?: string }} plan what statusPlan gives for the records, with RENDER_STOPPED as its `job`
+ * Order 423 a: where the look left a process alone after it (`left`), the stop says which and why before its last
+ * sentence.
+ * @param {{ why: string, next?: string, notLooked?: string, left?: string }} plan what statusPlan gives for the records, with RENDER_STOPPED as its `job`
  */
 export function renderStopSays(plan) {
+  const left = plan.left ? `${plan.left}. ` : ''
   // order 414 a (3): where the look before the render line did not come about, the stop says that first, and then
   // names the render line by the records
-  if (plan.next === LINE('render')) return plan.notLooked ? `The tool could not look at everything the render line asks before it draws: ${plan.notLooked}. So what could not be looked at is not known, and the render line is named by the records alone. ${RENDER_ASKS_AGAIN}` : ''
+  if (plan.next === LINE('render')) return plan.notLooked ? `The tool could not look at everything the render line asks before it draws: ${plan.notLooked}. So what could not be looked at is not known, and the render line is named by the records alone. ${RENDER_ASKS_AGAIN}` : left ? `${left}${RENDER_ASKS_AGAIN}` : ''
   const words = [RENDER_NOT_NEXT, RENDER_REFUSED_NOW].find((w) => plan.why.startsWith(`${RENDER_STOPPED_AND}${w}`)) ?? RENDER_NOT_NEXT_NOW
   const why = words === RENDER_REFUSED_NOW && plan.why.endsWith(PACK_STOP) ? `${words}, because the opening pack on disk may not be used` : words
-  return `${why[0].toUpperCase()}${why.slice(1)}. ${STATUS_SAYS}`
+  return `${left}${why[0].toUpperCase()}${why.slice(1)}. ${STATUS_SAYS}`
 }
 
 /**

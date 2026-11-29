@@ -939,7 +939,7 @@ async function planNow(dir = H, as = null) {
   // order 414 a (1): `noYes` says that the record of a short test that passed is here and no yes on record names
   // it: the render line is not named then. Where no such record is here at all, the guard below says so in its words
   const noYes = test?.pass === true && !yes
-  const planWith = (renderWhy, notLooked = '') => L.statusPlan({ renderWhy, notLooked, packages: fs.existsSync(rel('node_modules', 'playwright-core')), engineHere, engineBuilt: built?.engineHash ?? '', ended: asked, job: as ?? job, renderBegun, pack: stamp?.opening?.files ?? null, noYes, yes, packWhy })
+  const planWith = (renderWhy, notLooked = '', left = '') => L.statusPlan({ renderWhy, notLooked, left, packages: fs.existsSync(rel('node_modules', 'playwright-core')), engineHere, engineBuilt: built?.engineHash ?? '', ended: asked, job: as ?? job, renderBegun, pack: stamp?.opening?.files ?? null, noYes, yes, packWhy })
   let plan = planWith('')
   // Order 410, MUST 9, b: before the render line is named as a line to run, the render's own guard is asked whether
   // the line would be refused now (Work.renderWouldRefuse: it draws no frame of the film; it asks what the doctor
@@ -950,14 +950,15 @@ async function planNow(dir = H, as = null) {
   const now = as ?? job
   const live = now?.state === 'starting' || (now?.state === 'running' && now.alive)
   if (plan.next === SAME_LINE('render') && !live) {
-    let looked = { why: '', notLooked: '' }
+    let looked = { why: '', notLooked: '', left: '' }
     try {
       const Work = await import('./lib/handoff-work.mjs')
       looked = await Work.renderWouldRefuse({ H: dir, T: L.testSwitches(process.env[L.TEST_VARIABLE]) })
     } catch (e) {
       looked = { why: '', notLooked: `the guard of the render could not be asked (${String(e?.message ?? e).split('\n')[0]})` }
     }
-    if (looked.why || looked.notLooked) plan = planWith(looked.why, looked.notLooked)
+    // order 423 a: what the look left alone of its Chrome, and why, is said with whatever else the plan says
+    if (looked.why || looked.notLooked || looked.left) plan = planWith(looked.why, looked.notLooked, looked.left)
   }
   return { engineHere, built, stamp, ended, job, plan }
 }

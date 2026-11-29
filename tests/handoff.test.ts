@@ -7798,3 +7798,271 @@ describe('order 422, point 2, a record: no record of the handoff is written thro
     }
   })
 })
+
+/**
+ * Order 423 a: a file that node loads before the tool and that gives the folder of a look a name that is known
+ * before the tool is started, so that a process that only names that folder can be there before the look is made.
+ * It writes the folder and the parent of the tool beside itself. The tool itself has no switch for it.
+ */
+const knownLook423 = (root: string, more: { NODE_OPTIONS?: string } = {}) => {
+  const lines = [
+    "const fs = require('node:fs')",
+    "const path = require('node:path')",
+    'const real = fs.mkdtempSync',
+    'fs.mkdtempSync = function (prefix, ...rest) {',
+    "  if (!String(prefix).endsWith('snow-globe-look-')) return real.call(this, prefix, ...rest)",
+    "  const dir = String(prefix) + 'known'",
+    '  fs.mkdirSync(dir)',
+    "  fs.writeFileSync(path.join(__dirname, 'look-made.txt'), dir + '\\n' + process.ppid + '\\n')",
+    '  return dir',
+    '}',
+    "require('node:module').syncBuiltinESMExports()",
+  ]
+  const own = `--require ${write410(path.join(root, 'stand-in-known-look.cjs'), lines.join('\n') + '\n')}`
+  return { NODE_OPTIONS: more.NODE_OPTIONS ? `${own} ${more.NODE_OPTIONS}` : own }
+}
+/** Whether a process is there and has not ended (one that has ended and is only waited for is not there). */
+const lives423 = (pid: number) => {
+  try {
+    const stat = fs.readFileSync(`/proc/${pid}/stat`, 'utf8')
+    return stat.slice(stat.lastIndexOf(') ') + 2)[0] !== 'Z'
+  } catch {
+    return false
+  }
+}
+/** A process that is no browser and that the tool did not start: it only waits, and carries `arg` in its command as one whole argument. */
+const bystander423 = async (root: string, arg: string) => {
+  const { spawn } = await import('node:child_process')
+  const child = spawn(process.execPath, [write410(path.join(root, 'bystander.cjs'), 'setInterval(() => {}, 1000)\n'), arg], { stdio: 'ignore' })
+  for (let n = 0; n < 100; n++) {
+    try {
+      if (fs.readFileSync(`/proc/${child.pid}/cmdline`, 'utf8').split('\0').includes(arg)) break
+    } catch {}
+    await new Promise((r) => setTimeout(r, 50))
+  }
+  return child as { pid: number, kill: (signal?: string) => boolean }
+}
+
+describe('order 423, a: the tool ends only a process that it can show to be its own, and it ends the very process it looked at', () => {
+  const RENDER = 'node tools/handoff.mjs render'
+  const ASKS = 'That line asks this machine again before it draws, and where the machine does not pass it refuses with its reason and draws nothing'
+  const AGAIN = `Run the same line again. It asks this machine again before it draws, and where the machine does not pass it refuses with its reason and draws nothing: ${RENDER}`
+  const NEXT = `the full render was begun here and has not ended. Nothing finished is lost, and by the records its line is the next one. ${ASKS}. Next line: ${RENDER}`
+  const begun = (H: string) => write410(path.join(H, 'render-state.json'), JSON.stringify({ sessions: [{ started: 'once' }] }))
+  const passed = { setup: at410('PASS', 1), doctor: at410('PASS', 2), test: at410('PASS', 3, { pack: HERE410 }) }
+  const LINUX = process.platform === 'linux'
+  const made = (root: string) => fs.readFileSync(path.join(root, 'look-made.txt'), 'utf8').trim().split('\n')
+
+  it.skipIf(!LINUX)('423 a 1, command line: a process that is no browser and no child of the tool, and carries the folder of the look in its command, lives through a status that passes and through a look that hangs; the Chrome that hung is ended and nothing of it is left', async () => {
+    const { root, H } = scratch410({ ended: passed })
+    let by: Awaited<ReturnType<typeof bystander423>> | null = null
+    try {
+      begun(H)
+      await passedTest410(root, H)
+      const temp = fs.realpathSync(fs.mkdtempSync(path.join(root, 'temp-')))
+      const folder = path.join(temp, 'snow-globe-look-known')
+      by = await bystander423(root, `--user-data-dir=${path.join(folder, 'playwright_chromiumdev_profile-bystander')}`)
+      expect(lives423(by.pid)).toBe(true)
+      // a status that passes: the look is made in the folder that the process names, and Chrome answers
+      const pass = line410(root, 'status', [], SMALL410, { ...knownLook423(root), TMPDIR: temp })
+      expect(pass.code).toBe(0)
+      expect(made(root)[0]).toBe(folder)
+      expect(lives423(by.pid)).toBe(true)
+      expect(pass.last.endsWith(NEXT)).toBe(true)
+      expect(pass.last).not.toContain('left alone')
+      expect(fs.readdirSync(temp)).toEqual([])
+      // a look that hangs: the Chrome of the look is ended by its numbers, and the process that names the folder lives
+      const hung = line410(root, 'status', [], SMALL410, { ...knownLook423(root, standIn414(root, 'noAnswer')), TMPDIR: temp })
+      expect(hung.code).toBe(0)
+      expect(lives423(by.pid)).toBe(true)
+      expect(hung.last).toMatch(/This status could not look at everything the render line asks before it draws: Chrome did not answer within 30 s on an empty page; the look waited 3\d\.\d s, then ended that Chrome \(\d+ process(es)? by (its|their) numbers?\) and took its folder away\. So the render line is named by the records alone/)
+      expect(hung.last).not.toContain('left alone')
+      expect(fs.readdirSync(temp)).toEqual([])
+      // MEASURED by the list of processes: the one process that still names the folder is the one the tool did not start
+      const naming = fs.readdirSync('/proc').filter((n) => /^\d+$/.test(n)).filter((n) => {
+        try {
+          return fs.readFileSync(`/proc/${n}/cmdline`, 'utf8').includes(folder)
+        } catch {
+          return false
+        }
+      }).map(Number)
+      expect(naming).toEqual([by.pid])
+    } finally {
+      by?.kill('SIGKILL')
+      sweep410(root)
+    }
+  }, 480000)
+
+  it.skipIf(!LINUX)('423 a 2, command line: a shell that names the folder of the look in its own command and is the parent of the tool lives through a status that passes, and its other child lives', async () => {
+    const { root, H } = scratch410({ ended: passed })
+    let shell: { pid?: number, exitCode: number | null, signalCode: string | null } | null = null
+    try {
+      begun(H)
+      await passedTest410(root, H)
+      const temp = fs.realpathSync(fs.mkdtempSync(path.join(root, 'temp-')))
+      const folder = path.join(temp, 'snow-globe-look-known')
+      const script = `sleep 600 & echo $! > other.pid; "${process.execPath}" tools/handoff.mjs status > said.txt 2>&1; echo $? > code.txt; wait; : --user-data-dir=${path.join(folder, 'playwright_chromiumdev_profile-shell')}`
+      const { spawn } = await import('node:child_process')
+      const child = spawn('/bin/sh', ['-c', script], { cwd: root, env: { ...process.env, HANDOFF_TEST: SMALL410, ...knownLook423(root), TMPDIR: temp }, stdio: 'ignore', detached: true })
+      shell = child
+      const file = (n: string) => path.join(root, n)
+      const said = () => (fs.existsSync(file('said.txt')) ? fs.readFileSync(file('said.txt'), 'utf8').trim().split('\n').at(-1) ?? '' : '')
+      // until the shell has written how the status ended, or the shell is gone and the status has said its last line
+      for (let n = 0; n < 480 && !fs.existsSync(file('code.txt')) && !(child.exitCode !== null || child.signalCode !== null ? /^(PASS|FAIL): /.test(said()) : false); n++) await new Promise((r) => setTimeout(r, 250))
+      await new Promise((r) => setTimeout(r, 500))
+      // MEASURED: the look was made in the folder the shell names, and the shell is the parent of the tool
+      expect(made(root)).toEqual([folder, String(child.pid)])
+      expect(child.signalCode).toBeNull()
+      expect(lives423(child.pid as number)).toBe(true)
+      const other = Number(fs.readFileSync(file('other.pid'), 'utf8').trim())
+      expect(lives423(other)).toBe(true)
+      expect(fs.readFileSync(file('code.txt'), 'utf8').trim()).toBe('0')
+      expect(said().endsWith(NEXT)).toBe(true)
+      expect(said()).not.toContain('left alone')
+      expect(fs.readdirSync(temp)).toEqual([])
+    } finally {
+      try {
+        if (shell?.pid) process.kill(-shell.pid, 'SIGKILL')
+      } catch {}
+      sweep410(root)
+    }
+  }, 480000)
+
+  it.skipIf(!LINUX)('423 a 3, command line: a process that names a folder whose path begins with the path of the folder of the look and goes on lives through a status that passes', async () => {
+    const { root, H } = scratch410({ ended: passed })
+    let by: Awaited<ReturnType<typeof bystander423>> | null = null
+    try {
+      begun(H)
+      await passedTest410(root, H)
+      const temp = fs.realpathSync(fs.mkdtempSync(path.join(root, 'temp-')))
+      const folder = path.join(temp, 'snow-globe-look-known')
+      by = await bystander423(root, `--user-data-dir=${path.join(`${folder}-and-more`, 'playwright_chromiumdev_profile-bystander')}`)
+      const pass = line410(root, 'status', [], SMALL410, { ...knownLook423(root), TMPDIR: temp })
+      expect(pass.code).toBe(0)
+      expect(made(root)[0]).toBe(folder)
+      expect(lives423(by.pid)).toBe(true)
+      expect(pass.last.endsWith(NEXT)).toBe(true)
+      expect(pass.last).not.toContain('left alone')
+      expect(fs.readdirSync(temp)).toEqual([])
+    } finally {
+      by?.kill('SIGKILL')
+      sweep410(root)
+    }
+  }, 480000)
+
+  it.skipIf(!LINUX)("423 a 4, by the function's own seam: a number whose start is another one at the second look gets no signal, and the process under that number lives; the same number with the start that was read is ended", async () => {
+    const Processes: any = await import('../tools/lib/handoff-processes.mjs')
+    const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'order-423-')))
+    let by: Awaited<ReturnType<typeof bystander423>> | null = null
+    try {
+      const folder = path.join(dir, 'snow-globe-look-known')
+      fs.mkdirSync(folder)
+      const arg = `--user-data-dir=${path.join(folder, 'playwright_chromiumdev_profile-earlier')}`
+      by = await bystander423(dir, arg)
+      const real = Processes.processStart(by.pid)
+      expect(typeof real).toBe('string')
+      // the seam: what the first look saw under that number was the browser of this look (a child of the tool, the
+      // folder of its profile one whole argument, not older than the folder), with another start than the process
+      // that is under the number now. The second look and the signal are the function's own
+      const row = { pid: by.pid, parent: process.pid, started: `${real}-earlier`, startedMs: Date.now(), program: process.execPath, command: `${process.execPath} ${arg}`, args: [process.execPath, arg] }
+      const end = await Processes.endBrowsersOf(folder, { wait: 1200, since: Date.now() - 1000, seam: { table: () => [row], facts: () => [row] } })
+      await new Promise((r) => setTimeout(r, 300))
+      expect(lives423(by.pid)).toBe(true)
+      expect(end.ended).toBe(0)
+      expect(end.left).toEqual([by.pid])
+      // the step of the signal alone: another start, no signal; the start that was read, the signal; gone, nothing
+      expect([...Processes.endSameProcesses([{ pid: by.pid, started: `${real}-earlier` }])]).toEqual([[by.pid, 'other']])
+      await new Promise((r) => setTimeout(r, 300))
+      expect(lives423(by.pid)).toBe(true)
+      expect([...Processes.endSameProcesses([{ pid: by.pid, started: real }])]).toEqual([[by.pid, 'ended']])
+      for (let n = 0; n < 40 && lives423(by.pid); n++) await new Promise((r) => setTimeout(r, 50))
+      expect(lives423(by.pid)).toBe(false)
+      expect(['gone', 'other']).toContain(Processes.endSameProcesses([{ pid: by.pid, started: real }]).get(by.pid))
+    } finally {
+      by?.kill('SIGKILL')
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  }, 60000)
+
+  it.skipIf(!LINUX)("423 a 6, by the function's own seam: a process of the browser's program that is older than the folder of the look, and one whose start the system does not give, get no signal, and the sentence names both numbers with the reason and does not say that Chrome was closed or ended", async () => {
+    const Processes: any = await import('../tools/lib/handoff-processes.mjs')
+    const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'order-423-')))
+    const by: Awaited<ReturnType<typeof bystander423>>[] = []
+    try {
+      const folder = path.join(dir, 'snow-globe-look-known')
+      fs.mkdirSync(folder)
+      const since = Date.now()
+      const browser = '/opt/the-browser-of-this-look/chrome'
+      const rows: Record<string, unknown>[] = []
+      for (const name of ['older', 'unread']) {
+        const arg = `--user-data-dir=${path.join(folder, `playwright_chromiumdev_profile-${name}`)}`
+        const p = await bystander423(dir, arg)
+        by.push(p)
+        rows.push(name === 'older'
+          ? { pid: p.pid, parent: 1, started: Processes.processStart(p.pid), startedMs: since - 60000, program: browser, command: `${browser} ${arg}`, args: [browser, arg] }
+          : { pid: p.pid, parent: process.pid, started: null, startedMs: null, program: browser, command: `${browser} ${arg}`, args: [browser, arg] })
+      }
+      const end = await Processes.endBrowsersOf(folder, { wait: 1200, since, program: browser, seam: { table: () => rows, facts: () => rows } })
+      await new Promise((r) => setTimeout(r, 300))
+      expect(by.map((p) => lives423(p.pid))).toEqual([true, true])
+      expect(end).toEqual({ ended: 0, left: [], unshown: [{ pid: by[1].pid, why: 'its start could not be read' }, { pid: by[0].pid, why: 'it is older than the folder of this look' }], folder: true, asked: true })
+      const ALONE = `2 processes that name the folder of this look were left alone, because the tool could not show them to be the Chrome it had started: ${by[1].pid} (its start could not be read), ${by[0].pid} (it is older than the folder of this look)`
+      expect(Work.lookEnded(end, folder, true)).toEqual({ then: `; ${ALONE}`, after: `After the look at Chrome on an empty page, ${ALONE}` })
+      // and where nothing is left, the look says what it said before this order, word for word
+      expect(Work.lookEnded({ ended: 0, left: [], unshown: [], folder: true, asked: true }, folder, true)).toEqual({ then: ', then closed that Chrome and took its folder away', after: '' })
+      expect(Work.lookEnded({ ended: 3, left: [], unshown: [], folder: true, asked: true }, folder, true)).toEqual({ then: ', then ended that Chrome (3 processes by their numbers) and took its folder away', after: '' })
+      expect(Work.lookEnded({ ended: 0, left: [], unshown: [], folder: true, asked: true }, folder, false)).toEqual({ then: '', after: '' })
+    } finally {
+      for (const p of by) p.kill('SIGKILL')
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  }, 60000)
+
+  it.skipIf(!LINUX)('423 a 7, command line: Chrome cannot be opened for the look, so the tool knows no program of its Chrome: a process that carries the folder of a profile of this look as a whole argument is left alone, and the status and the stop name its number and say why; neither says that a Chrome was ended or closed', async () => {
+    const { root, H } = scratch410({ ended: passed })
+    let by: Awaited<ReturnType<typeof bystander423>> | null = null
+    try {
+      begun(H)
+      await passedTest410(root, H)
+      const temp = fs.realpathSync(fs.mkdtempSync(path.join(root, 'temp-')))
+      const folder = path.join(temp, 'snow-globe-look-known')
+      by = await bystander423(root, `--user-data-dir=${path.join(folder, 'playwright_chromiumdev_profile-bystander')}`)
+      const env = { ...knownLook423(root, standIn414(root, 'noProfile')), TMPDIR: temp }
+      const ALONE = `; 1 process that names the folder of this look was left alone, because the tool could not show it to be the Chrome it had started: ${by.pid} (the program of the Chrome of this look is not known, so its program could not be held against it). So `
+      const said = line410(root, 'status', [], SMALL410, env)
+      expect(said.code).toBe(0)
+      expect(made(root)[0]).toBe(folder)
+      expect(lives423(by.pid)).toBe(true)
+      expect(said.last).toMatch(/This status could not look at everything the render line asks before it draws: Chrome could not be opened to ask which card draws \(browserType\.launch: EACCES: permission denied, mkdtemp '[^']+playwright_chromiumdev_profile-XXXXXX'\); the look waited \d+\.\d s; 1 process that names the folder of this look was left alone/)
+      expect(said.last).toContain(`${ALONE}the render line is named by the records alone`)
+      expect(said.last).not.toMatch(/ended that Chrome|closed that Chrome/)
+      expect(fs.readdirSync(temp)).toEqual([])
+      killed410(H)
+      const stop = line410(root, 'render', [], SMALL410, env)
+      expect(stop.code).toBe(1)
+      expect(lives423(by.pid)).toBe(true)
+      expect(stop.last).toContain(`${ALONE}what could not be looked at is not known, and the render line is named by the records alone. ${AGAIN}`)
+      expect(stop.last).not.toMatch(/ended that Chrome|closed that Chrome/)
+    } finally {
+      by?.kill('SIGKILL')
+      sweep410(root)
+    }
+  }, 480000)
+
+  it('423 a 8, the plan and the stop: what a look that came about left alone is said before the last sentence, where the render line is named and where it is not', () => {
+    const LEFT = 'After the look at Chrome on an empty page, 1 process that names the folder of this look was left alone, because the tool could not show it to be the Chrome it had started: 4242 (its start could not be read)'
+    const base = { packages: true, engineHere: E410, engineBuilt: E410, renderBegun: true, pack: HERE410, job: null, ended: passed }
+    const named = L.statusPlan({ ...base, left: LEFT })
+    expect(named.next).toBe(RENDER)
+    expect(named.why).toBe(`the full render was begun here and has not ended. Nothing finished is lost, and by the records its line is the next one. ${LEFT}. ${ASKS}`)
+    expect(L.renderStopNext({ ...base, left: LEFT })).toBe(`${LEFT}. ${AGAIN}`)
+    const WHY = 'Chrome draws on another card than the one this machine must draw with'
+    const refused = L.statusPlan({ ...base, left: LEFT, renderWhy: WHY })
+    expect(refused.next).toBe('')
+    expect(refused.why).toBe(`the render line would be refused now and would draw nothing: ${WHY}. ${LEFT}. ${L.RENDER_TABLE}`)
+    expect(L.renderStopNext({ ...base, left: LEFT, renderWhy: WHY })).toBe(`${LEFT}. Its line would be refused now and would draw nothing. ${L.STATUS_SAYS}`)
+    // nothing left alone: the sentences are the ones of before, word for word
+    expect(L.statusPlan(base).why).toBe(`the full render was begun here and has not ended. Nothing finished is lost, and by the records its line is the next one. ${ASKS}`)
+    expect(L.renderStopNext(base)).toBe('')
+  })
+})

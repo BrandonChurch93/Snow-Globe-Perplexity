@@ -181,40 +181,117 @@ export function launchHandoffBrowser(chromium, options, wanted) {
 // ---------------------------------------------------------------------------------------------------------------------
 // Order 414 a: the browser of one look. The status and the stop of a render open Chrome on an empty page for one
 // question. That Chrome gets a folder of its own for its profile (a new folder with a name nobody else has, made by
-// the look itself), so that it can be found again by that folder alone where it does not answer, ended, and its
-// folder taken away, before the line that asked ends.
+// the look itself), so that it can be found again where it does not answer, ended, and its folder taken away,
+// before the line that asked ends.
+//
+// Order 423 a: the tool ends a process only where it can show that the process is its own, and it shows it at the
+// moment of the signal.
+// One, its own. A browser that this tool started itself: a child of this very process, whose command holds the
+// profile folder that was made for it inside the folder of the look as one whole argument, and that is not older
+// than that folder. Or a process of that browser whose parent is gone: the browser's own program, with the same
+// whole argument, not older than the folder. Or a process that one of these started. A process that only names
+// the folder (a search, an editor, a watcher, a shell whose command holds the text) is not the tool's.
+// Two, the same process. The start of each process is read together with its number. Before the signal the number
+// is asked again, and where its start is another one, or the process is gone, no signal goes out.
+// Three, where the tool cannot show it (the system does not give the start, the program cannot be read), it ends
+// nothing of that process, and the one who asked gets its number and the reason.
+
+/** How many ticks of the clock of a process's start make one second on Linux. Asked once; 100 where it cannot be asked. */
+let ticksASecond = 0
+function linuxTicks() {
+  if (ticksASecond) return ticksASecond
+  ticksASecond = 100
+  try {
+    const r = spawnSync('/usr/bin/getconf', ['CLK_TCK'], { encoding: 'utf8', timeout: 5000 })
+    const n = Number(String(r.stdout ?? '').trim())
+    if (r.status === 0 && Number.isFinite(n) && n > 0) ticksASecond = n
+  } catch {}
+  return ticksASecond
+}
+
+/** When this machine was started, in milliseconds of the clock of Date.now(), or null (Linux alone). */
+function linuxBoot() {
+  try {
+    const up = Number(fs.readFileSync('/proc/uptime', 'utf8').split(' ')[0])
+    return Number.isFinite(up) ? Date.now() - up * 1000 : null
+  } catch {
+    return null
+  }
+}
 
 /**
- * The processes of this machine, each by its number, the number of the one that started it and its command line.
- * A process that has ended and is only waited for (a zombie) is left out. Null where the system could not be asked.
- * @returns {{ pid: number, parent: number, command: string }[] | null}
+ * The start of a process as a time of the clock of Date.now(), in milliseconds, from the word the system gives for
+ * it (`processStart`), or null where that word cannot be read as a time. Linux counts the start in ticks since the
+ * machine was started, Windows in ticks of 100 ns since the year 1, macOS writes it out to the second.
+ * @param {string | null} started
+ * @param {number | null} [boot] when the machine was started (Linux), read once for a whole table
+ */
+export function startedAt(started, boot = undefined) {
+  if (typeof started !== 'string' || !started) return null
+  try {
+    if (process.platform === 'win32') return /^\d+$/.test(started) ? Number((BigInt(started) - 621355968000000000n) / 10000n) : null
+    if (process.platform === 'linux') {
+      const birth = Number(started.slice(started.lastIndexOf(':') + 1))
+      const from = boot === undefined ? linuxBoot() : boot
+      return Number.isFinite(birth) && from !== null ? from + (birth / linuxTicks()) * 1000 : null
+    }
+    const at = Date.parse(`${started} UTC`)
+    return Number.isFinite(at) ? at : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * @typedef {{ pid: number, parent: number, started: string | null, startedMs: number | null, program: string | null, command: string, args?: string[] | null }} ProcessRow
+ * One process as the system gives it: its number, the number of the one that started it, its start, its program
+ * by its whole path, and its command. `started` and `program` are null where the system did not give them.
+ */
+
+const MAC_ENV = () => ({ ...process.env, LC_ALL: 'C', TZ: 'UTC' })
+
+/**
+ * The processes of this machine. A process that has ended and is only waited for (a zombie) is left out. Null where
+ * the system could not be asked. On Linux every row holds its start and its program, read together with its
+ * number. On Windows and macOS the rows of this list hold the number, the parent and the command, and `processFacts`
+ * reads the start and the program of the ones that matter.
+ * @returns {ProcessRow[] | null}
  */
 export function processTable() {
   try {
     if (process.platform === 'linux') {
       const out = []
+      const boot = linuxBoot()
+      const id = fs.readFileSync('/proc/sys/kernel/random/boot_id', 'utf8').trim()
       for (const name of fs.readdirSync('/proc')) {
         if (!/^\d+$/.test(name)) continue
         try {
           const stat = fs.readFileSync(`/proc/${name}/stat`, 'utf8')
           const fields = stat.slice(stat.lastIndexOf(') ') + 2).split(' ')
           if (fields[0] === 'Z') continue
-          out.push({ pid: Number(name), parent: Number(fields[1]), command: fs.readFileSync(`/proc/${name}/cmdline`, 'utf8').split('\0').join(' ').trim() })
+          const args = fs.readFileSync(`/proc/${name}/cmdline`, 'utf8').split('\0')
+          if (args.at(-1) === '') args.pop()
+          const started = /^\d+$/.test(fields[19]) && id ? `${id}:${fields[19]}` : null
+          let program = null
+          try {
+            program = fs.readlinkSync(`/proc/${name}/exe`)
+          } catch {}
+          out.push({ pid: Number(name), parent: Number(fields[1]), started, startedMs: startedAt(started, boot), program, command: args.join(' ').trim(), args })
         } catch {}
       }
       return out
     }
     if (process.platform === 'win32') {
-      const said = windowsProcess('Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId)`t$($_.ParentProcessId)`t$(($_.CommandLine -replace "\\s+", " "))" }')
+      const said = windowsProcess('Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId)`t$($_.ParentProcessId)`t$($_.ExecutablePath)`t$(($_.CommandLine -replace "[\\t\\r\\n]+", " "))" }')
       if (!said) return null
-      return said.split(/\r?\n/).map((l) => l.split('\t')).filter((f) => /^\d+$/.test(f[0] ?? '')).map((f) => ({ pid: Number(f[0]), parent: Number(f[1]), command: f.slice(2).join(' ') }))
+      return said.split(/\r?\n/).map((l) => l.split('\t')).filter((f) => /^\d+$/.test(f[0] ?? '')).map((f) => ({ pid: Number(f[0]), parent: Number(f[1]), started: null, startedMs: null, program: f[2] || null, command: f.slice(3).join(' ') }))
     }
-    const r = spawnSync('/bin/ps', ['-ax', '-ww', '-o', 'pid=', '-o', 'ppid=', '-o', 'state=', '-o', 'command='], { encoding: 'utf8', timeout: 10000, maxBuffer: 1 << 26, env: { ...process.env, LC_ALL: 'C' } })
+    const r = spawnSync('/bin/ps', ['-ax', '-ww', '-o', 'pid=', '-o', 'ppid=', '-o', 'state=', '-o', 'lstart=', '-o', 'command='], { encoding: 'utf8', timeout: 10000, maxBuffer: 1 << 26, env: MAC_ENV() })
     if (r.status !== 0) return null
     const out = []
     for (const l of r.stdout.split('\n')) {
-      const m = /^\s*(\d+)\s+(\d+)\s+(\S+)\s+(.*)$/.exec(l)
-      if (m && !m[3].includes('Z')) out.push({ pid: Number(m[1]), parent: Number(m[2]), command: m[4] })
+      const m = /^\s*(\d+)\s+(\d+)\s+(\S+)\s+(\w+ \w+ +\d+ \d\d:\d\d:\d\d \d+)\s+(.*)$/.exec(l)
+      if (m && !m[3].includes('Z')) out.push({ pid: Number(m[1]), parent: Number(m[2]), started: m[4], startedMs: startedAt(m[4]), program: null, command: m[5] })
     }
     return out
   } catch {
@@ -222,53 +299,352 @@ export function processTable() {
   }
 }
 
-/** The processes that were started with a profile inside `folder`, and everything those started, by their numbers. */
-export function browsersOf(folder, table = processTable()) {
-  if (!table) return null
-  const arg = `--user-data-dir=${folder}`
-  const low = (s) => (process.platform === 'win32' ? String(s).toLowerCase() : String(s))
-  const found = new Set(table.filter((p) => p.pid !== process.pid && low(p.command).includes(low(arg))).map((p) => p.pid))
-  for (let grew = true; grew; ) {
-    grew = false
-    for (const p of table) {
-      if (!found.has(p.pid) && found.has(p.parent) && p.pid !== process.pid) {
-        found.add(p.pid)
-        grew = true
+/**
+ * The start and the program of the processes with these numbers, each read together with its number, as rows of
+ * the kind `processTable` gives. On Linux the table holds them already. On Windows each process is held open by
+ * its number while its start, its parent, its program and its command are read, so that all of a row is of one
+ * process. On macOS the start and the program are read by one call for each number, and a row whose start is not
+ * the one of the list is left out. A number that is gone, or that the system does not let this user read, has no
+ * row. Null where the system could not be asked at all.
+ * @param {number[]} pids
+ * @param {ProcessRow[]} table what `processTable` gave
+ * @returns {ProcessRow[] | null}
+ */
+export function processFacts(pids, table) {
+  const wanted = new Set(pids.filter(validPid))
+  if (process.platform === 'linux') return table.filter((r) => wanted.has(r.pid))
+  if (!wanted.size) return []
+  try {
+    if (process.platform === 'win32') {
+      const script = [
+        "$ErrorActionPreference = 'Stop'",
+        '$rows = @()',
+        `foreach ($id in @(${[...wanted].join(',')})) {`,
+        "  $started = ''",
+        '  $p = $null',
+        '  try {',
+        '    $p = Get-Process -Id $id',
+        '    $null = $p.Handle',
+        '    $started = $p.StartTime.ToUniversalTime().Ticks.ToString()',
+        "  } catch { $started = '' }",
+        '  try {',
+        '    $c = Get-CimInstance Win32_Process -Filter "ProcessId = $id"',
+        "    if ($started -ne '' -and $p.HasExited) { $c = $null }",
+        '    if ($c) { $rows += "$id`t$($c.ParentProcessId)`t$started`t$($c.ExecutablePath)`t$(($c.CommandLine -replace "[\\t\\r\\n]+", " "))" }',
+        '  } catch { }',
+        '}',
+        "'read'",
+        '$rows -join "`n"',
+      ].join('\n')
+      const said = windowsProcess(script)
+      if (!said.startsWith('read')) return null
+      // a process that is there and that this user may not open has a row with no start: it is there, and unread
+      return said.split(/\r?\n/).slice(1).map((l) => l.split('\t')).filter((f) => /^\d+$/.test(f[0] ?? '')).map((f) => {
+        const started = /^\d+$/.test(f[2] ?? '') ? f[2] : null
+        return { pid: Number(f[0]), parent: Number(f[1]), started, startedMs: startedAt(started), program: f[3] || null, command: f.slice(4).join(' ') }
+      })
+    }
+    const out = []
+    for (const row of table) {
+      if (!wanted.has(row.pid)) continue
+      const r = spawnSync('/bin/ps', ['-ww', '-p', String(row.pid), '-o', 'lstart=', '-o', 'comm='], { encoding: 'utf8', timeout: 5000, env: MAC_ENV() })
+      const m = r.status === 0 ? /^\s*(\w+ \w+ +\d+ \d\d:\d\d:\d\d \d+)\s+(.+?)\s*$/.exec(r.stdout.split('\n')[0] ?? '') : null
+      // the number is of another process now, or of none: it has no row
+      if (!m || m[1] !== row.started) continue
+      out.push({ ...row, program: m[2] })
+    }
+    return out
+  } catch {
+    return null
+  }
+}
+
+/** The arguments of a command line of Windows, by the rules a program of Windows reads its own with. */
+export function windowsArgs(line) {
+  const out = []
+  let now = ''
+  let has = false
+  let quoted = false
+  const text = String(line ?? '')
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]
+    if (c === '\\') {
+      let n = 0
+      while (text[i] === '\\') {
+        n++
+        i++
       }
+      has = true
+      if (text[i] === '"') {
+        now += '\\'.repeat(Math.floor(n / 2))
+        if (n % 2) now += '"'
+        else quoted = !quoted
+      } else {
+        now += '\\'.repeat(n)
+        i--
+      }
+      continue
+    }
+    if (c === '"') {
+      quoted = !quoted
+      has = true
+      continue
+    }
+    if (!quoted && /\s/.test(c)) {
+      if (has) out.push(now)
+      now = ''
+      has = false
+      continue
+    }
+    now += c
+    has = true
+  }
+  if (has) out.push(now)
+  return out
+}
+
+/** The name Playwright gives the folder of a profile that it makes itself, in the folder for temporary files. */
+const PROFILE_NAME = 'playwright_chromiumdev_profile-[A-Za-z0-9_-]+'
+const forRegExp = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+/**
+ * The name of the profile folder directly inside `folder` that stands in the command of this process as one whole
+ * argument (`--user-data-dir=<folder>/<name>`), or null. A text of the folder somewhere in a line is not that: not
+ * inside another argument, not with a path that goes on behind the name, and not a folder whose path only begins
+ * with the path of `folder`. Linux gives the arguments one by one, and Windows gives a line that is read by the
+ * rules of Windows. Where the system gives one line with no marks between the arguments (macOS, and the processes
+ * that Chrome starts on Linux, which write their own line), the argument is told by the blanks around it.
+ * @param {{ command: string, args?: string[] | null }} row
+ * @param {string} folder
+ */
+export function profileArgOf(row, folder) {
+  const win = process.platform === 'win32'
+  const dir = forRegExp(folder.endsWith(path.sep) ? folder : `${folder}${path.sep}`)
+  const args = win ? windowsArgs(row.command) : Array.isArray(row.args) && row.args.length > 1 ? row.args : null
+  if (args) {
+    const whole = new RegExp(`^--user-data-dir=${dir}(${PROFILE_NAME})$`, win ? 'i' : '')
+    for (const a of args) {
+      const m = whole.exec(a)
+      if (m) return m[1]
+    }
+    return null
+  }
+  return new RegExp(`(?:^|\\s)--user-data-dir=${dir}(${PROFILE_NAME})(?=\\s|$)`).exec(String(row.command ?? ''))?.[1] ?? null
+}
+
+/** A program by one spelling of its path: as the system resolves it, and on Windows without regard to case. */
+function programKey(program) {
+  if (!program) return ''
+  if (process.platform === 'win32') return path.resolve(program).toLowerCase()
+  try {
+    return fs.realpathSync(program)
+  } catch {
+    return path.resolve(program)
+  }
+}
+/** The application a program of macOS lies in (the helpers of Chrome are programs of their own inside Chrome's). */
+const appOf = (program) => /^(.*?\.app)(?:\/|$)/.exec(program)?.[1] ?? ''
+const browsersProgram = (program, programs) => {
+  const key = programKey(program)
+  if (programs.has(key)) return true
+  const app = process.platform === 'darwin' ? appOf(key) : ''
+  return !!app && [...programs].some((p) => appOf(p) === app)
+}
+
+/** A start that the system writes to the second (macOS) is not held against a clock of milliseconds more closely than this. */
+const START_SLACK_MS = 2000
+
+/**
+ * Order 423 a, one and three: which of these processes are browsers of the look that made `folder`, and which the
+ * tool could not show to be so.
+ * @param {ProcessRow[]} rows the processes, each with its start and its program as far as the system gave them
+ * @param {{ folder: string, since?: number | null, self?: number, known?: Map<number, string>, programs?: Set<string>, above?: Set<number> }} o
+ *   `since` is when the look made the folder (Date.now()); `self` this process; `known` what an earlier look of
+ *   the same ending showed to be the tool's own, by number and start; `programs` the program of the browser of
+ *   this look, as far as it is known (a browser that is found adds its own); `above` the processes this one
+ *   comes from (its parent and theirs), which are never the tool's to end
+ * @returns {{ own: ProcessRow[], unshown: { pid: number, why: string }[] }} `own` with the browser itself first.
+ *   `unshown`: what carries the folder of a profile of this look as one whole argument, or was started by a
+ *   process of the tool, and could be a browser of this look for all the tool can read, but is not shown to be
+ *   one. A process that is plainly another program is neither the tool's nor named
+ */
+export function browsersOfLook(rows, { folder, since = null, self = process.pid, known = new Map(), programs = new Set(), above = new Set() }) {
+  /** @type {Map<number, ProcessRow>} */
+  const own = new Map()
+  /** @type {Map<number, string>} */
+  const unshown = new Map()
+  const other = (r) => r.pid === self || above.has(r.pid)
+  const read = (r) => !!r.started && r.startedMs !== null
+  const older = (r) => since !== null && r.startedMs < since - START_SLACK_MS
+  const NO_START = 'its start could not be read'
+  const NO_PROGRAM = 'its program could not be read'
+  const OLDER = 'it is older than the folder of this look'
+  const named = rows.filter((r) => !other(r) && profileArgOf(r, folder))
+  // the browser this tool started itself: a child of this process with the folder of its profile as one whole
+  // argument, not older than the folder of the look. Its program is the browser of this look
+  for (const r of named) {
+    if (r.parent !== self) continue
+    if (!read(r)) unshown.set(r.pid, NO_START)
+    else if (!r.program) unshown.set(r.pid, NO_PROGRAM)
+    else if (older(r)) unshown.set(r.pid, OLDER)
+    else {
+      own.set(r.pid, r)
+      programs.add(programKey(r.program))
     }
   }
-  return [...found]
+  // what an earlier look of this ending showed to be the tool's own is the same process still, by number and start
+  for (const r of rows) if (!other(r) && r.started && known.get(r.pid) === r.started) own.set(r.pid, r)
+  // a process of that browser whose parent is gone: the browser's own program, with the same whole argument
+  for (const r of named) {
+    if (own.has(r.pid) || r.parent === self) continue
+    if (!read(r)) unshown.set(r.pid, NO_START)
+    else if (!r.program) unshown.set(r.pid, NO_PROGRAM)
+    else if (!programs.size) unshown.set(r.pid, 'the program of the Chrome of this look is not known, so its program could not be held against it')
+    else if (!browsersProgram(r.program, programs)) continue
+    else if (older(r)) unshown.set(r.pid, OLDER)
+    else own.set(r.pid, r)
+  }
+  // what a process of the tool started. A process that is older than the one under the number of its parent was
+  // not started by it (Windows keeps the number of a parent that is gone, and gives the number out again)
+  for (let grew = true; grew; ) {
+    grew = false
+    for (const r of rows) {
+      const parent = own.get(r.parent)
+      if (!parent || other(r) || own.has(r.pid)) continue
+      if (!read(r)) {
+        unshown.set(r.pid, NO_START)
+        continue
+      }
+      if (r.startedMs + START_SLACK_MS < /** @type {number} */ (parent.startedMs)) continue
+      own.set(r.pid, r)
+      grew = true
+    }
+  }
+  const list = [...own.values()].sort((a, b) => Number(b.parent === self) - Number(a.parent === self))
+  return { own: list, unshown: [...unshown].filter(([pid]) => !own.has(pid)).map(([pid, why]) => ({ pid, why })) }
 }
 
 /**
- * Ends every browser that was started with a profile inside `folder` and waits until none of them is left, then
- * takes the folder away. The folder is one that the caller made itself for one look, so a process that names it is
- * the caller's own. Nothing else is ended.
- * @param {string} folder
- * @param {{ wait?: number }} [o] how long to wait for the processes to be gone, in milliseconds
- * @returns {Promise<{ ended: number, left: number[], folder: boolean, asked: boolean }>} how many were ended, which
- *   are still there, whether the folder is gone, and whether the system could be asked for its processes at all
+ * Order 423 a, two: ends each of these processes, and only the process that was looked at. The number is asked
+ * again, and the signal goes out only where the start under it is the start that was read with it before. On
+ * Windows the process is held open by its number while its start is read and while it is ended, so no other
+ * process can come under that number in between. On Linux and macOS the start is read and the signal sent one
+ * after the other, with nothing in between: Node gives no hold on a process by its number there, so a short time
+ * stays in which the process could end and its number go to another one. `window` is told how long that time was
+ * at most, in milliseconds, counted from before the start is read until the signal is sent.
+ * @param {{ pid: number, started: string }[]} records
+ * @param {{ window?: (ms: number) => void }} [o]
+ * @returns {Map<number, 'ended' | 'gone' | 'other' | 'failed'>} what became of each number: ended by this signal;
+ *   gone before it; another process under the number now, which got no signal; or the signal failed
  */
-export async function endBrowsersOf(folder, { wait = 10000 } = {}) {
+export function endSameProcesses(records, { window = () => {} } = {}) {
+  /** @type {Map<number, 'ended' | 'gone' | 'other' | 'failed'>} */
+  const said = new Map()
+  const list = records.filter((r) => validPid(r?.pid) && r.pid !== process.pid && typeof r.started === 'string' && r.started)
+  if (!list.length) return said
+  if (process.platform === 'win32') {
+    const script = [
+      "$ErrorActionPreference = 'Stop'",
+      '$said = @()',
+      `foreach ($r in @(${list.map((r) => `'${r.pid} ${String(r.started).replace(/[^0-9]/g, '')}'`).join(',')})) {`,
+      "  $id, $t = $r -split ' '",
+      '  try { $p = Get-Process -Id ([int]$id); $null = $p.Handle } catch { $said += "$id gone"; continue }',
+      '  try {',
+      '    if ($p.HasExited) { $said += "$id gone" }',
+      '    elseif ($p.StartTime.ToUniversalTime().Ticks.ToString() -cne $t) { $said += "$id other" }',
+      '    else { $p.Kill(); $said += "$id ended" }',
+      '  } catch { $said += "$id failed" }',
+      '}',
+      '$said -join "`n"',
+    ].join('\n')
+    for (const l of windowsProcess(script).split(/\r?\n/)) {
+      const m = /^(\d+) (ended|gone|other|failed)$/.exec(l.trim())
+      if (m) said.set(Number(m[1]), /** @type {'ended' | 'gone' | 'other' | 'failed'} */ (m[2]))
+    }
+    for (const r of list) if (!said.has(r.pid)) said.set(r.pid, 'failed')
+    return said
+  }
+  for (const r of list) {
+    // the window between the last look at this process and its signal is counted from before that look
+    const t0 = process.hrtime.bigint()
+    const seen = processInfo(r.pid)
+    if (!seen) said.set(r.pid, 'gone')
+    else if (seen.started !== r.started) said.set(r.pid, 'other')
+    else {
+      try {
+        process.kill(r.pid, 'SIGKILL')
+        window(Number(process.hrtime.bigint() - t0) / 1e6)
+        said.set(r.pid, 'ended')
+      } catch (e) {
+        said.set(r.pid, e?.code === 'ESRCH' ? 'gone' : 'failed')
+      }
+    }
+  }
+  return said
+}
+
+/** The processes this one comes from: its parent, the parent of that one, and so on. */
+function aboveOf(table, self) {
+  const by = new Map(table.map((r) => [r.pid, r]))
+  const above = new Set()
+  for (let p = by.get(self)?.parent; p && p > 1 && !above.has(p); p = by.get(p)?.parent) above.add(p)
+  return above
+}
+
+/**
+ * Ends the browser of one look and what it started, waits until none of them is left, and takes the folder of the
+ * look away. Order 423 a: only a process that is shown to be the tool's own gets a signal (`browsersOfLook`), and
+ * only as the same process that was looked at (`endSameProcesses`). A process that names the folder and is not the
+ * tool's is left alone and is not counted. A process that the tool could not show to be its own is left alone too,
+ * and is given back by its number with the reason.
+ * @param {string} folder the folder the look made for its Chrome
+ * @param {{ wait?: number, since?: number | null, program?: string | null, seam?: { table?: typeof processTable, facts?: typeof processFacts, signal?: typeof endSameProcesses, self?: number } }} [o]
+ *   `wait`: how long to wait for the processes to be gone, in milliseconds; `since`: when the look made the folder
+ *   (Date.now()); `program`: the program of the browser of this look, where the look knows it; `seam`: the three
+ *   steps (the list, the facts, the signal) from outside, for the tool's own tests
+ * @returns {Promise<{ ended: number, left: number[], unshown: { pid: number, why: string }[], folder: boolean, asked: boolean }>}
+ *   how many were ended, which of the tool's own are still there, which were left alone because they could not be
+ *   shown to be the tool's own, whether the folder is gone, and whether the system could be asked at all
+ */
+export async function endBrowsersOf(folder, { wait = 10000, since = null, program = null, seam = {} } = {}) {
+  const table = seam.table ?? processTable
+  const facts = seam.facts ?? processFacts
+  const signal = seam.signal ?? endSameProcesses
+  const self = seam.self ?? process.pid
   const ended = new Set()
+  /** @type {Map<number, string>} */
+  const known = new Map()
+  const programs = new Set(program ? [programKey(program)] : [])
   let left = []
+  /** @type {{ pid: number, why: string }[]} */
+  let unshown = []
   let asked = true
   const t0 = Date.now()
   for (;;) {
-    const now = browsersOf(folder)
-    if (now === null) {
+    const all = table()
+    // the ones that matter: what names the folder as a whole argument, what was shown before, and what those started
+    const picked = all && new Set(all.filter((r) => r.pid !== self && (known.has(r.pid) || profileArgOf(r, folder))).map((r) => r.pid))
+    for (let grew = !!picked; grew; ) {
+      grew = false
+      for (const r of all) {
+        if (r.pid !== self && !picked.has(r.pid) && picked.has(r.parent)) {
+          picked.add(r.pid)
+          grew = true
+        }
+      }
+    }
+    const rows = picked && facts([...picked], all)
+    if (!rows) {
       asked = false
       break
     }
-    left = now
-    if (!now.length) break
-    for (const pid of now) {
-      try {
-        process.kill(pid, 'SIGKILL')
-        ended.add(pid)
-      } catch {}
-    }
-    if (Date.now() - t0 > wait) break
+    const now = browsersOfLook(rows, { folder, since, self, known, programs, above: aboveOf(all, self) })
+    for (const r of now.own) known.set(r.pid, /** @type {string} */ (r.started))
+    // what the last look found is what is said to be left
+    left = now.own.map((r) => r.pid)
+    unshown = now.unshown
+    if (!now.own.length || Date.now() - t0 > wait) break
+    for (const [pid, how] of signal(now.own.map((r) => ({ pid: r.pid, started: /** @type {string} */ (r.started) })))) if (how === 'ended') ended.add(pid)
     await new Promise((r) => setTimeout(r, 150))
   }
   let gone = false
@@ -276,5 +652,5 @@ export async function endBrowsersOf(folder, { wait = 10000 } = {}) {
     fs.rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
     gone = !fs.existsSync(folder)
   } catch {}
-  return { ended: ended.size, left, folder: gone, asked }
+  return { ended: ended.size, left, unshown, folder: gone, asked }
 }

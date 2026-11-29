@@ -264,11 +264,25 @@ export async function readRenderer(mode, held = null) {
   // order 414 a: the one who asked can close this browser itself where the page does not answer
   if (held) held.browser = browser
   try {
+    // order 423 a: the browser says which program it is, so that a process of it can be told from another program
+    // that only names its folder. Where it does not say, the look goes on, and the one who asked knows no program
+    if (held) held.program = await browserProgram(browser).catch(() => null)
     const page = await browser.newPage()
     const gl = await page.evaluate(GL_FACTS)
     return { browser: browser.version(), renderer: gl ? gl.renderer : 'no WebGL', vendor: gl ? gl.vendor : '' }
   } finally {
     await browser.close().catch(() => {})
+  }
+}
+
+/** The program this browser runs, as the browser itself names it (the first word of its own command), or null. */
+async function browserProgram(browser) {
+  const session = await browser.newBrowserCDPSession()
+  try {
+    const { arguments: args } = await session.send('Browser.getBrowserCommandLine')
+    return typeof args?.[0] === 'string' && path.isAbsolute(args[0]) ? args[0] : null
+  } finally {
+    await session.detach().catch(() => {})
   }
 }
 
@@ -1800,12 +1814,15 @@ export async function lookAtMachine(ctx, mode, read = null) {
   const kept = { args: process.env.SHOWCASE_LOCAL_ARGS, profile: process.env[PROFILE_ENV], temp: temp.map((k) => process.env[k]) }
   const back = (name, value) => (value === undefined ? delete process.env[name] : (process.env[name] = value))
   let folder
+  // order 423 a: a browser of this look is not older than the folder of this look
+  const since = Date.now()
   try {
     folder = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), LOOK_FOLDER)))
   } catch (e) {
     return { pass: true, why: '', machine, driver, look: true, notAsked: `Chrome was not opened to ask which card draws: a folder for it could not be made in ${os.tmpdir()} (${first(e)})` }
   }
-  const held = { browser: null }
+  /** @type {{ browser: any, program: string | null }} */
+  const held = { browser: null, program: null }
   const t0 = Date.now()
   let seen = null
   let failed = ''
@@ -1829,22 +1846,52 @@ export async function lookAtMachine(ctx, mode, read = null) {
   }
   const waited = (Date.now() - t0) / 1000
   // the browser of this look is ended before the look ends: first asked to close, for a short time, then every
-  // process that was started with the folder of this look is ended by its number, and the folder is taken away
+  // process that is shown to be this look's own Chrome, or to be started by it, is ended by its number as the very
+  // process that was looked at, and the folder is taken away (order 423 a). A process that only names the folder
+  // is not the tool's and is left alone; one that the tool cannot show to be its own is left alone and named
   if (failed && held.browser) await Promise.race([Promise.resolve().then(() => held.browser.close()).catch(() => {}), new Promise((r) => setTimeout(r, LOOK_CLOSE_SECONDS * 1000))])
-  const end = await endBrowsersOf(folder)
-  if (failed) {
-    // what became of the Chrome of this look, as it was measured just now
-    const away = end.folder ? ' and took its folder away' : ''
-    let then = ''
-    if (!end.asked) then = '; the processes of this machine could not be listed, so the tool does not know whether a Chrome of this look is still open'
-    else if (end.left.length) then = `; ${end.left.length} ${end.left.length === 1 ? 'process' : 'processes'} of that Chrome could not be ended (${end.left.join(', ')})`
-    else if (end.ended) then = `, then ended that Chrome (${end.ended === 1 ? '1 process by its number' : `${end.ended} processes by their numbers`})${away}`
-    else if (held.browser) then = `, then closed that Chrome${away}`
-    if (!end.folder) then += `; the folder of this look could not be taken away (${folder})`
-    return { pass: true, why: '', machine, driver, look: true, notAsked: `${failed}; the look waited ${waited.toFixed(1)} s${then}` }
-  }
+  const end = await endBrowsersOf(folder, { since, program: held.program })
+  const said = lookEnded(end, folder, !!held.browser)
+  // what became of the Chrome of this look, as it was measured just now
+  if (failed) return { pass: true, why: '', machine, driver, look: true, notAsked: `${failed}; the look waited ${waited.toFixed(1)} s${said.then}` }
   const verdict = L.drawVerdict({ renderer: seen.renderer, cards: machine.cards, allowSoftware: ctx.T.software })
-  return { pass: verdict.ok, why: verdict.ok ? '' : verdict.why, machine, driver, renderer: seen.renderer, page: { browser: seen.browser }, look: true }
+  return { pass: verdict.ok, why: verdict.ok ? '' : verdict.why, machine, driver, renderer: seen.renderer, page: { browser: seen.browser }, look: true, left: said.after }
+}
+
+/**
+ * Order 423 a: what became of the Chrome of a look, as the ending measured it, in the words of the look.
+ * @param {{ ended: number, left: number[], unshown: { pid: number, why: string }[], folder: boolean, asked: boolean }} end what `endBrowsersOf` gave
+ * @param {string} folder the folder of the look
+ * @param {boolean} opened whether Chrome was opened by this look at all
+ * @returns {{ then: string, after: string }} `then` goes behind the wait of a look that did not come about;
+ *   `after` is a sentence of its own for a look that came about (no dot at its end), and is empty where every
+ *   process of that Chrome is gone and its folder is taken away
+ */
+export function lookEnded(end, folder, opened) {
+  const count = (k) => `${k} ${k === 1 ? 'process' : 'processes'}`
+  const one = end.unshown.length === 1
+  const alone = end.unshown.length
+    ? `${count(end.unshown.length)} that ${one ? 'names' : 'name'} the folder of this look ${one ? 'was' : 'were'} left alone, because the tool could not show ${one ? 'it' : 'them'} to be the Chrome it had started: ${end.unshown.map((u) => `${u.pid} (${u.why})`).join(', ')}`
+    : ''
+  const notEnded = `${count(end.left.length)} of that Chrome could not be ended (${end.left.join(', ')})`
+  const notListed = 'the processes of this machine could not be listed, so the tool does not know whether a Chrome of this look is still open'
+  const kept = `the folder of this look could not be taken away (${folder})`
+  const away = end.folder ? ' and took its folder away' : ''
+  let then = ''
+  if (!end.asked) then = `; ${notListed}`
+  else if (end.left.length) then = `; ${notEnded}`
+  else if (end.ended) then = `, then ended that Chrome (${end.ended === 1 ? '1 process by its number' : `${end.ended} processes by their numbers`})${away}`
+  else if (opened && !alone) then = `, then closed that Chrome${away}`
+  if (end.asked && alone) then += `; ${alone}`
+  if (!end.folder) then += `; ${kept}`
+  const parts = []
+  if (!end.asked) parts.push(notListed)
+  else {
+    if (end.left.length) parts.push(notEnded)
+    if (alone) parts.push(alone)
+  }
+  if (!end.folder) parts.push(kept)
+  return { then, after: parts.length ? `After the look at Chrome on an empty page, ${parts.join('; ')}` : '' }
 }
 
 /** How long the look waits for Chrome on an empty page, and what it says where Chrome did not answer in that time. */
@@ -1885,20 +1932,24 @@ const RENDER_REFUSED = 'the full render is refused, and nothing was drawn: '
  * that itself, and the status says so. Where the look did not come about, `notLooked` says what was not looked at.
  * @param {any} ctx
  * @param {{ see: (mode: any) => Promise<any>, look?: boolean }} o
- * @returns {Promise<{ why: string, said: string, more: Record<string, any>, seen: any, notLooked?: string }>} `why` is the sentence of
- *   the render line, or '' where the line would not be refused here; `said` is the same without the words that say
- *   that a render was refused; `more` goes into the answer of the line; `seen` is what was read, for the render
+ * @returns {Promise<{ why: string, said: string, more: Record<string, any>, seen: any, notLooked?: string, left: string }>} `why` is the
+ *   sentence of the render line, or '' where the line would not be refused here; `said` is the same without the
+ *   words that say that a render was refused; `more` goes into the answer of the line; `seen` is what was read,
+ *   for the render; `left` (order 423 a) is what a look left alone of its Chrome and why, in its words, or ''
  */
 export async function renderGuard(ctx, { see, look = false }) {
   const stamp = readStamp()
   const cfg = loadCfg()
   const mode = modeOf(ctx, cfg)
   const hash = engineHash()
-  const fail = (why, more = {}, said = why) => ({ why, said, more, seen: null })
+  // order 423 a: what the look left alone of its own Chrome, or could not show to be its own, in its words
+  let leftAlone = ''
+  const fail = (why, more = {}, said = why) => ({ why, said, more, seen: null, left: leftAlone })
   // the gate comes before anything else is read or drawn
   const gate = L.renderRefusals({ stamp, engineHash: hash, doctor: { pass: true }, test: { pass: true, engineHash: hash }, sound: [], small: mode.small })
   if (gate.length) return fail(gate[0], { refused: true })
   const doc = await see(mode)
+  leftAlone = doc.left ?? ''
   const { machineId } = await import('./browser.mjs')
   const test = readOr(path.join(ctx.H, 'test.json'))
   let sound = soundState(stamp)
@@ -1955,7 +2006,7 @@ export async function renderGuard(ctx, { see, look = false }) {
   // the engine is named once where the record and its mark of the build say the same of it
   if (since.length) return sinceSaid([...new Set([...changed, ...since])])
   if (changed.length) return fail(A.buildChanged(changed), { refused: true })
-  return { why: '', said: '', more: {}, notLooked: doc.notAsked ?? '', seen: { stamp, mode, hash, doc, machineId, test, sound, tones, procs, need, parts, cal, ledger, packNow, judge, done, planNow, heldPack, identity } }
+  return { why: '', said: '', more: {}, notLooked: doc.notAsked ?? '', left: leftAlone, seen: { stamp, mode, hash, doc, machineId, test, sound, tones, procs, need, parts, cal, ledger, packNow, judge, done, planNow, heldPack, identity } }
 }
 
 /**
@@ -1963,14 +2014,16 @@ export async function renderGuard(ctx, { see, look = false }) {
  * itself (`why`, or '' where it would not). This is what the stop of a render and the status ask before they name
  * the render line: the guard of the render with a look at the machine in the doctor's place. No frame of the film
  * is drawn. Order 414 a: `notLooked` says what the look could not look at, why, and how long it waited, where it
- * did not come about; it is empty where everything was looked at. An exception goes to the one who asked.
+ * did not come about; it is empty where everything was looked at. Order 423 a: `left` says which processes the
+ * look left alone after it, and why (the tool ends only a process that it can show to be its own Chrome), or is
+ * empty. An exception goes to the one who asked.
  * @param {{ H: string, T: any }} ctx the folder of the records and the switches of the tool's own tests
- * @returns {Promise<{ why: string, notLooked: string }>}
+ * @returns {Promise<{ why: string, notLooked: string, left: string }>}
  */
 export async function renderWouldRefuse(ctx) {
   const quiet = { ...ctx, say: () => {}, note: () => {}, tables: [] }
   const g = await renderGuard(quiet, { see: (mode) => lookBeforeRender(quiet, mode), look: true })
-  return { why: String(g.said).trim().replace(/[.\s]+$/, ''), notLooked: g.why ? '' : (g.notLooked ?? '') }
+  return { why: String(g.said).trim().replace(/[.\s]+$/, ''), notLooked: g.why ? '' : (g.notLooked ?? ''), left: g.left ?? '' }
 }
 
 export async function fullRender(ctx) {
