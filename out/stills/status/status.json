@@ -1,49 +1,49 @@
 {
-  "number": 313,
-  "time": "2026-11-29 07:23 UTC",
+  "number": 314,
+  "time": "2026-11-29 07:56 UTC",
   "phase": "6",
   "unit": "",
   "lines": [
-    "Status 313 · 2026-11-29 07:23 UTC · Phase 6",
-    "Status 313, 12:23 AM MT Nov 29. Nothing new waits on you. Still open with you, unchanged: your word on Preview 14, the opening alone with sound, out since 1:46 PM on Nov 28.",
-    "Phases 0 to 5 are complete. Phase 6, the films, in four steps. One: the opening's change and spring's loop go to the main branch, each after a fresh reviewer's yes, and the page is published once more with them. Two: the render handoff gets one last round of mends and a fresh reader's yes, takes that head and one hosted proof, and then you get one file to follow. Three: the 4K render runs on your PC when you start it. Four: you receive With Prompt, Without Prompt, Portfolio Looping Video and Portfolio Screenshot.",
-    "The render handoff: I read its reader's 64 line report whole (decision 392). Its words: \"MERGE ORDER 373: yes.\" and \"MUST: none.\", with five shoulds and a score of 7 of 10. All five shoulds are taken. Each is a place where the agent that follows the file alone on your PC would meet a word that is not true, or a state with no next line, after a change of the opening. One rule covers three of them: a line that is refused leaves every record of a line that passed as it was, and writes what it says into a file of its own. The three claims the reader found wrong get corrected. The order went to the builder at 12:15 AM, with the opening's final head for its merge. A fresh reader reads that round afterwards. None of the reader's runs was repeated here.",
-    "Spring's loop, the water: its reader's yes, received at about 12:00 AM, is ruled (decision 393). Point c of the earlier freeze is closed for the loop's four judged frames and no mend is ordered. The loop's branch still waits for its third critic and for the mender's merge report.",
-    "Open item 308, what a stopped render ends with: a fresh reviewer, not the one that read the opening's change, started on the builder's one commit at 12:19 AM. It is asked for what the builder says itself is not shown or was left as it was. A real close that fails, made to fail by the reviewer's own hand in small test runs. A close that never returns, and whether the handoff's tool would notice it. And which of the closes left as they were lie on the road of the render on your PC. Measured here by a trial without a working tree: this commit and the handoff's head meet in one place, two neighbouring lines of the usage text, and both lines stay.",
-    "The four pictures are sheets of the loop's water mends that had not been shown yet, all on the loop's branch and not on main: the trickle across the loop's seam (Still 484), the trickle's place on the rock at the landing (Still 485), the pool at 3.7 s and 6 s at the final quality, before and with its mend (Still 486) and the pool's change from frame to frame (Still 487). The calm pool is one of the things the loop's third critic judges now.",
-    "Due next: the loop mender's merge report by 12:45 AM. The loop's third critic by 12:49 AM. The held shake's reviewer and the handoff builder's first line by 1:05 AM. Fall's reader by 1:23 AM. Open item 308's reviewer by 1:59 AM. The handoff builder's report by 2:45 AM. Chain 50 is put together when the loop's critic and the mender's merge report are in: with a yes it carries the opening's change, the card's season and the loop, without it the first two alone.",
+    "Status 314 · 2026-11-29 07:56 UTC · Phase 6",
+    "Status 314, 12:56 AM MT Nov 29. Nothing new waits on you. Still open with you, unchanged: your word on Preview 14, the opening alone with sound, out since 1:46 PM on Nov 28.",
+    "Phases 0 to 5 are complete. Phase 6, the films, in four steps. One: the opening's change and spring's loop go to the main branch and the page is published once more with them. Both have their reviewers' yes now and are in their last checks. Two: the render handoff gets one last round of mends and a fresh reader's yes, takes that head and one hosted proof, and then you get one file to follow. Three: the 4K render runs on your PC when you start it. Four: you receive With Prompt, Without Prompt, Portfolio Looping Video and Portfolio Screenshot.",
+    "Spring's loop, its third critic: I read its 90 line report whole and looked at its eight pictures (decision 394). Its words: \"POOL: the calm pool stands.\", \"MERGE yes\" and \"the seven commits 8 of 10; the loop as a shot at card size 8 of 10\". Under what must be mended it writes \"None.\" The question was what reads better while no water runs down the rock: rings in the pool, or a calm pool. Its answer: \"rings with no water are a wrong cause that a careful eye catches at own size and that is plain enlarged; the calm pool shows nothing wrong at any size\". So the calm pool stays, no mend of the pool follows, and open item 306 is answered.",
+    "What the critic did, none of it run again here: it drew ten frames at the final quality before the pool's mend and with it, the whole loop at draft, and the built page playing the loop twice through its seam. Its word on the loop: \"No step at the seam.\" It put nine faults back by its own hand, and the tests stopped each. It has one should: the gate that reads the loop's water, run alone, let three of those faults through. I took that as one mend of the gate, in its tools, its tests and its written rules alone, with no frame changed. It was ordered at 12:52 AM and its report is due at 1:37 AM, and the same critic reads it again. It does not hold the merge, since the tests stop all three faults.",
+    "The merge: the loop's mender sent its closing line, 12:49 AM by its clock. On the merge commit itself, built again, it states that the eight guard pictures equal the list in force, that twelve film frames are the same bytes as the main branch's, and that the loop's 240 draft frames are the same bytes as on the head the critic read. In its words: \"frames that moved through the merge: none\". On that I merged the branch here at 12:51 AM as chain 50 (decision 395). It carries 75 files: the opening's new typing, the card's season and the loop's mends. The chain's helper got it at 12:52 AM and now runs the build, the guard pictures, the measures, the whole test suite and the loop's gate on the merged tree. It reaches the main branch only after I have read that report whole and run the mix test here.",
+    "The four pictures are the critic's own sheets, on the loop's branch and not on main yet: the pool while no water runs at three times, before the pool's mend left and with it right (Still 488), the pool and the trickle at own size (Still 489), how much the loop changes from frame to frame, the seam level with its neighbours (Still 490), and the built page playing the loop twice through its seam (Still 491).",
+    "Due next: the held shake's reviewer by 1:20 AM, a limit it moved itself from 1:05 AM while its browser runs go on. Fall's reader by 1:23 AM. The gate's mend by 1:37 AM. Open item 308's reviewer by 1:59 AM. The handoff builder's report by 2:45 AM. Chain 50's report comes when its steps are done, its order sets no limit. After chain 50 is on main, the next chain carries the held shake, fall's held shake and the mend of open item 308, each on its reader's yes. The page is published once, after that chain, and is visited with real shakes through their landings on a helper machine.",
     "Sound credits stand at 7,420 of 10,000 and stay there: music 4,851, sound effects 2,569, summed again from the ledger's 52 lines for this status. Nothing was generated.",
     "Still open with you, unchanged: the two what-ifs of Preview 12 (the sand mound leaving, fall's faces going out) stay off the film until you say yes.",
-    "Not verified: the numbers of the handoff reader's and the water reader's reports, none of them run here; the numbers of open item 308's builder, which its reviewer checks now; whether a real close that fails ends a render as that commit says; whether the loop mender's real merge has the tree of its second try; fall's glass in a shake that keeps fall as an eye sees it, open item 309; how a held shake reads at speed; how any mix sounds, which nobody here can hear.",
-    "phase 6: 76.56 h used of its 12.00 h box",
-    "allowance (after the review): 76.56 h used of 12.00 h allowed",
+    "Not verified: the numbers of the critic's report and of the mender's closing line, none of them run here, the chain's helper measures the merged tree now; the mender sent no new picture with its closing line and states its frames to be the same bytes as ones already looked at; the critic did not draw the loop before the pool's mend in motion, so the rings under the dry rock are judged in stills alone; the landing of a real shake on the built page with the loop's mends, since the critic's two visits ended before it; what reached the graphics card, which neither the gate nor the critic reads; a new open item, 310, that the loop's window also multiplies the liquid's two phases, which shows nowhere today by the critic's word and is not mended; the reports still out; how a held shake reads at speed; how any mix sounds, which nobody here can hear.",
+    "phase 6: 77.11 h used of its 12.00 h box",
+    "allowance (after the review): 77.11 h used of 12.00 h allowed",
     "App: https://snow-globe-seasons.pplx.app",
     "Review page: https://snow-globe-seasons.pplx.app/review.html"
   ],
   "pictures": [
     {
-      "file": "out/stills/status/status-313-1.jpg",
-      "caption": "Still 484. The trickle across the loop's seam at draft at three times, frames 238, 239, 0 and 1 with their differences at eight times, before the water's mend above and with it below, its reviewer's sheet, not on main yet.",
+      "file": "out/stills/status/status-314-1.jpg",
+      "caption": "Still 488. The pool while no water runs at three times, loop frames 76 to 150, a dotted teal line of rings before its mend left and the calm pool right, the loop critic's sheet, not on main yet",
       "w": 1200,
-      "h": 866
+      "h": 1132
     },
     {
-      "file": "out/stills/status/status-313-2.jpg",
-      "caption": "Still 485. The trickle's place on the rock at the landing at draft at three times, loop frames 94 to 98 with their differences at eight times, before the water's mend above and with it below, its reviewer's sheet, not on main yet.",
-      "w": 1200,
-      "h": 1186
+      "file": "out/stills/status/status-314-2.jpg",
+      "caption": "Still 489. The pool and the trickle at own size at the final quality, loop frames 111, 130, 156 and 170, before the pool's mend left and with it right, the loop critic's sheet, not on main yet",
+      "w": 735,
+      "h": 1200
     },
     {
-      "file": "out/stills/status/status-313-3.jpg",
-      "caption": "Still 486. The pool at 3.7 s and 6 s of the loop at the final quality at own size, before its mend above, with it in the middle, the difference at eight times below, its mender's sheet, not on main yet.",
-      "w": 916,
-      "h": 1046
+      "file": "out/stills/status/status-314-3.jpg",
+      "caption": "Still 490. How much the loop changes from frame to frame at draft, the whole picture, the pool and the trickle, the seam level with its neighbours, the loop critic's chart, a measuring aid",
+      "w": 1200,
+      "h": 675
     },
     {
-      "file": "out/stills/status/status-313-4.jpg",
-      "caption": "Still 487. How much the pool changes from frame to frame over the loop at draft, before and with its mend, and the strength its rings are given below, its mender's chart, a measuring aid.",
+      "file": "out/stills/status/status-314-4.jpg",
+      "caption": "Still 491. The built page playing spring's loop twice through its seam, the pool without water and both seams above, the base at own size below, the loop critic's sheet, not on main yet",
       "w": 1200,
-      "h": 568
+      "h": 596
     }
   ]
 }
