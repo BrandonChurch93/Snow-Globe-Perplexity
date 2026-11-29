@@ -1,0 +1,15 @@
+Round 23 motion-g marker, written by draft_renderer_5 at 2026-11-29T14:02:52Z (READ by date -u)
+judged commit: cebdd1cb2b05ae7e271ebfafea818bb5db838fc8
+engine hash (MEASURED, dist/build.json): edec10f0bc22222c
+calibration pixelsSha256 (MEASURED 12:40:58 UTC today, out/work/master/calibration.json): b787bfddbdcb884b3aec15586ae903a16d802c3c99d24e5b98b8aa78d3ed049b
+
+line: node tools/sheet.mjs --motion move --shot close --tier review --look no --at 7.2
+last line: sheet: done · 4 sheets · 48 frames (8 rendered, 40 reused) · 97 s
+first film frame of the share: 3320 (caption 3320 55.33 s). last film frame: 3414 (caption 3414 56.90 s). 48 frames, every second film frame (READ from the sheets' captions and the file names).
+
+runs:
+run 1, 13:52:35 UTC, exit=3 wall=415 end=13:59:30: sheet: incomplete · 40 of 48 frames (40 rendered, 0 reused) · 3 sheets written · sandbox.chunkBudgetMinutes ran out after 415 s · run the same command again to carry on
+run 2, 13:59:53 UTC, exit=1 wall=8 end=14:00:01: the tool ended with exit code 1 and printed nothing; it drew no frame. Cause UNKNOWN.
+run 3, 14:00:24 UTC, exit=0 wall=97 end=14:02:01: sheet: done · 4 sheets · 48 frames (8 rendered, 40 reused) · 97 s
+
+pushed: 48 png and their 48 records under out/work/seq/film-preview-review, 960 x 540, tier review, 8 samples each, every record with engine edec10f0bc22222c and errors [] (READ). The 4 sheets of the share stay on this machine.
