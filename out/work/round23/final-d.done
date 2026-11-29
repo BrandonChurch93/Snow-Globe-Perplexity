@@ -1,0 +1,22 @@
+Round 23, helper final-d (frame_helper_2), marker
+judged commit: cebdd1cb2b05ae7e271ebfafea818bb5db838fc8
+engine hash (READ from dist/build.json): edec10f0bc22222c
+calibration pixelsSha256 (READ from out/work/master/calibration.json): b787bfddbdcb884b3aec15586ae903a16d802c3c99d24e5b98b8aa78d3ed049b
+
+line: node tools/sheet.mjs --shot fall --tier final --look no
+last line: sheet: done · 1 sheet · 12 frames (3 rendered, 9 reused) · 128 s
+
+line: node tools/sheet.mjs --shot shake-4 --tier final --look no
+last line: sheet: done · 1 sheet · 12 frames (5 rendered, 7 reused) · 343 s
+
+line: node tools/sheet.mjs --shot close --tier final --look no
+last line: sheet: done · 1 sheet · 12 frames (6 rendered, 6 reused) · 206 s
+
+line: node tools/stress.mjs --tier final --look no --shot shake-4
+last line: stills and encodes are in out/work/stress, the numbers in out/work/stress/stress.json. Not every moment is there yet: run it again without --shot
+exit code 0. ffmpeg and ffprobe were present, nothing installed.
+
+check before the marker: git diff --name-only cebdd1cb2b05ae7e271ebfafea818bb5db838fc8 HEAD | grep -vc '^out/work/' printed 0
+sheet opened at full size (shot-shake-4-preview-final.jpg, 1149 x 986): twelve frames of a glass snow globe on a dark table with out of focus lights behind it, an autumn scene with leaves and lit pumpkins on the base that turns into a white winter globe with a small lit house; no blockout shapes, no black frame, no error text seen.
+not run: nothing of the list. The stress frames in out/work/frames/stress-shake-4 are not in the push (the order names seq, sheets and stress only).
+Sun Nov 29 13:52:39 UTC 2026
