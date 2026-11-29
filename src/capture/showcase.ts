@@ -441,9 +441,12 @@ export function createShowcase(deps: Deps, ready: Promise<void>): Showcase {
     async renderLoopFrame(i, t) {
       await ready
       tier = t
+      // The loop is handed the frame's own time, not a time brought round here: a frame one past the last is drawn at the
+      // loop's length and on, and it equals frame 0 only where every reader of the time brings it round itself (G14).
+      // What is counted by the frame comes round with the frame: the salt of its grain and the count of its samples.
       const w = wrapFrame(i)
       const f = shot(t, w / fpsFilm, loopGlobe, loopPose)
-      await picture(around, w / fpsFilm, shutter, loopPose, f.samples, 100000 + w, f.travel)
+      await picture(around, i / fpsFilm, shutter, loopPose, f.samples, 100000 + w, f.travel)
     },
     dev: {
       caps: () => ({ ...gfx.caps, precision: acc.precision }),

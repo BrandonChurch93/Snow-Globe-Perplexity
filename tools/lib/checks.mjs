@@ -4,6 +4,7 @@ import path from 'node:path'
 import { rel, readJson, readSection } from './paths.mjs'
 import { engineHash, hashList, listFiles } from './hashes.mjs'
 import { compareFiles, diff, pixels } from './pixels.mjs'
+import { seamStep } from './seam.mjs'
 
 const SOUND = /\.(wav|mp3|flac|ogg|m4a|aac)$/i
 const POSE_TOLERANCE = 0.001
@@ -532,6 +533,8 @@ export function addChecks(checks, { cfg, phase, args, dir, run, tail, probe, gri
       const { lib, session } = await open('gate G14')
       const format = cfg.deliver.cardLoop.format
       const tier = 'draft'
+      // The card plays every `step`-th frame of the loop, so the frames beside the seam are counted at the card's pace.
+      const step = cfg.film.fps / cfg.deliver.cardLoop.fps
       let n
       let season
       const file = (i) => path.join(dir, `g14-loop-${i}.png`)
@@ -539,7 +542,7 @@ export function addChecks(checks, { cfg, phase, args, dir, run, tail, probe, gri
         const page = await session.page({ format })
         // The page says which season its loop draws (src/film/loop.ts, cardSeason): the tool reads no key of its own.
         ;({ frameCount: n, season } = await page.evaluate(() => window.showcase.loop()))
-        for (const i of [0, n]) {
+        for (const i of [0, n, n - 2 * step, n - step, step]) {
           const info = await page.evaluate(
             async ([index, t]) => {
               await window.showcase.renderLoopFrame(index, t)
@@ -552,8 +555,16 @@ export function addChecks(checks, { cfg, phase, args, dir, run, tail, probe, gri
       } finally {
         await session.close()
       }
+      const what = `the card loop in ${season}, ${format}, ${tier}`
+      // Line one. The frame one past the last is drawn at its own time, the loop's length and on: it equals frame 0 only
+      // where every reader of the time brings it round.
       const d = await compareFiles(file(0), file(n))
-      return { pass: d.identical, detail: d.identical ? `renderLoopFrame(${n}), one past the last, is pixel-identical to frame 0 (the card loop in ${season}, ${format}, ${tier})` : `renderLoopFrame(${n}) differs from frame 0 in ${d.differing} pixels, the largest difference ${d.maxDiff} of 255 (the card loop in ${season}, ${format}, ${tier})` }
+      const one = d.identical ? `renderLoopFrame(${n}), one past the last and drawn at its own time, is pixel-identical to frame 0` : `renderLoopFrame(${n}), one past the last and drawn at its own time, differs from frame 0 in ${d.differing} pixels, the largest difference ${d.maxDiff} of 255`
+      // Line two. A pattern can come round with the frame and still start again at the seam: only the step across the seam,
+      // held against the steps beside it, sees that (tools/lib/seam.mjs).
+      const seam = seamStep([await pixels(file(n - 2 * step)), await pixels(file(n - step)), await pixels(file(0)), await pixels(file(step))])
+      const two = `between the card's frames ${(n - 2 * step) / step}, ${(n - step) / step}, 0 and 1 ${seam.line}`
+      return { pass: d.identical && seam.pass, detail: `${one}; ${two} (${what})` }
     },
   }
 
