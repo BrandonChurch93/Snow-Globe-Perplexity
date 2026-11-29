@@ -244,6 +244,22 @@ async function openSession(lock, local) {
   return s
 }
 
+// The opening's pack, opened once and held: its rate, its size and its count against the master's, then its timing.
+// Order 352, M2 a: the pack's timing is held against the plan by the page's own reader (tools/lib/packcheck.mjs)
+// before a frame of it is taken. A pack of this count and rate drawn for another timing stops the run here.
+// Order 365, F: what is held is the manifest this pack was opened from, not the file read a second time.
+// Order 370, ruling 1: render() calls this before its sweep, before the ship's preparation and before anything else of
+// the run is removed, made or written, and source() takes the pack it gave back. A pack that is refused removes nothing.
+async function openHeldPack(ctx) {
+  const packDir = args.pack && args.pack !== true ? path.resolve(String(args.pack)) : rel('out', 'work', 'opening', 'master')
+  const pack = await openingPack(packDir)
+  if (pack.fps !== FPS) throw new Error(`the opening pack is at ${pack.fps} frames a second, the master is at ${FPS}`)
+  if (pack.width !== ctx.format.width || pack.height !== ctx.format.height) throw new Error(`the opening pack is ${pack.width} x ${pack.height}, the master is ${ctx.format.width} x ${ctx.format.height}`)
+  if (pack.frameCount !== ctx.total) throw new Error(`the opening pack holds ${pack.frameCount} frames, cut/CUTLIST.json holds ${ctx.total} for the opening`)
+  await holdPackTiming(pack)
+  return pack
+}
+
 async function source(ctx, lock) {
   if (ctx.standIn) {
     const standInCount = (index) => (index === ctx.moreAt ? ctx.samples * 2 : ctx.samples)
@@ -261,14 +277,10 @@ async function source(ctx, lock) {
     }
   }
   if (!ctx.engine) {
-    const packDir = args.pack && args.pack !== true ? path.resolve(String(args.pack)) : rel('out', 'work', 'opening', 'master')
-    const pack = await openingPack(packDir)
-    if (pack.fps !== FPS) throw new Error(`the opening pack is at ${pack.fps} frames a second, the master is at ${FPS}`)
-    if (pack.width !== ctx.format.width || pack.height !== ctx.format.height) throw new Error(`the opening pack is ${pack.width} x ${pack.height}, the master is ${ctx.format.width} x ${ctx.format.height}`)
-    if (pack.frameCount !== ctx.total) throw new Error(`the opening pack holds ${pack.frameCount} frames, cut/CUTLIST.json holds ${ctx.total} for the opening`)
-    // Order 352, M2 a: the pack's timing is held against the plan by the page's own reader (tools/lib/packcheck.mjs)
-    // before a frame of it is taken. A pack of this count and rate drawn for another timing stops the run here.
-    await holdPackTiming(packDir)
+    // Order 370, ruling 1: the pack render() opened and held before anything else of the run. It is not opened here a
+    // second time, so the frames come from the very pack that was held.
+    const pack = ctx.openedPack
+    if (!pack) throw new Error('the opening pack was not opened and held before its frames were asked for')
     return {
       graphics: 'none, the pictures come from the opening pack',
       browser: 'none',
@@ -657,6 +669,9 @@ async function held(run) {
 async function render() {
   const ctx = setup()
   const worker = args.worker === undefined ? null : Number(args.worker)
+  // Order 370, ruling 1: for the opening the pack is opened and held here (the saved cut was held before it, in held()),
+  // before the sweep of the frames on disk, before the ship's preparation and before any line of what is on disk.
+  if (!ctx.engine) ctx.openedPack = await openHeldPack(ctx)
   if (!haveFfmpeg()) throw new Error('ffmpeg and ffprobe are needed and were not found')
   const tooMany = ctx.engine && !ctx.standIn ? procsProblem(ctx.procs, ctx.format.id, LIMITS) : null
   if (tooMany) throw new Error(tooMany)

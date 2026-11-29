@@ -2,9 +2,9 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { parseArgs, rel } from './lib/paths.mjs'
 import { freeDiskGb } from './lib/browser.mjs'
-import { cfg, AUDIO, keptFile, readLedger, writeLedger } from './lib/audio.mjs'
+import { cfg, AUDIO, keptFile } from './lib/audio.mjs'
 import { holdSavedCut } from './lib/cutcheck.mjs'
-import { Refusal, finalMix, mixOne } from './lib/finalmix.mjs'
+import { Refusal, finalMix, mixOne, underFinalLock } from './lib/finalmix.mjs'
 
 const args = parseArgs(process.argv.slice(2))
 const text = (k) => (args[k] !== undefined && args[k] !== true ? String(args[k]) : null)
@@ -22,6 +22,8 @@ if (freeDiskGb() < cfg.sandbox.minFreeDiskGb) fail(`only ${freeDiskGb().toFixed(
 
 // Order 352, M2 b: the saved cut is held against the cut the config gives now, before a sound is read. A saved cut whose
 // opening is another's stops the mix here with one line, and nothing is written (tools/lib/cutcheck.mjs).
+// Order 365, B: the hold also compares the rate of the saved cut, the length of its opening and the time of every opening
+// cue. Every mix below, the final one and its gate among them, takes the cut this line gives back and no other.
 // --stand-in DIR is for the tool's own tests of the final mix: the saved cut, the kept sounds, the final files and the
 // ledger are DIR's (DIR/cut/CUTLIST.json, DIR/audio/kept, DIR/audio/final, DIR/audio/RECORDS.json), so a test can show a
 // refusal without a file of the repo being touched. The config is the repo's, and the stand-in's cut is held against it.
@@ -89,6 +91,8 @@ if (args.final === true) {
   candidate = candidate ?? 'supplied'
   // Order 352, M3: the final mix writes beside its files and moves them into place only when its gate has passed
   // (tools/lib/finalmix.mjs). A refusal is one line and an exit code of 1, with audio/final/ and the ledger as they were.
+  // Order 365, C and D: it runs under the lock of its destination, so a second final mix at the same time stops with
+  // one line, and a publication that was interrupted is found by the next run, which mixes nothing.
   let films
   try {
     films = finalMix({ cut, cutFile, candidate, musicFile, skip, gains, ...(standIn ? { dir: path.join(standIn, 'audio', 'final'), keptDir: path.join(standIn, 'audio', 'kept'), ledgerFile: path.join(standIn, 'audio', 'RECORDS.json') } : {}) })
@@ -108,10 +112,24 @@ if (args.final === true) {
   const dir = path.join(AUDIO, 'mix')
   const base = which === 'a' ? `${candidate}-film-a` : candidate
   // A candidate or the blockout is a diagnostic: it is written as it is mixed and is not gated.
-  const m = mixOne({ cut, cutFile, name: base, which, candidate, musicFile, out: path.join(dir, `${base}.wav`), stem: path.join(dir, `${base}-music.wav`), skip, gains })
-  for (const f of m.drops) fs.rmSync(f, { force: true })
-  const ledger = readLedger()
-  ledger.mixes[m.ledger[0]] = m.ledger[1]
-  writeLedger(ledger)
+  // Order 370, ruling 6: its line of the ledger is written as the final mix writes its own. The run takes the lock of
+  // the final mix before it reads a sound and holds it to the end, and the ledger is written beside itself and moved
+  // into place (tools/lib/finalmix.mjs). Beside a final mix, or after a publication that was interrupted, it stops with
+  // one line and an exit code of 1, and has mixed and written nothing.
+  let m
+  try {
+    m = underFinalLock(
+      (replaceLedger) => {
+        const mixed = mixOne({ cut, cutFile, name: base, which, candidate, musicFile, out: path.join(dir, `${base}.wav`), stem: path.join(dir, `${base}-music.wav`), skip, gains })
+        for (const f of mixed.drops) fs.rmSync(f, { force: true })
+        replaceLedger((ledger) => void (ledger.mixes[mixed.ledger[0]] = mixed.ledger[1]))
+        return mixed
+      },
+      { again: 'run the mix again' },
+    )
+  } catch (e) {
+    if (!(e instanceof Refusal)) throw e
+    fail(`the mix is refused: ${e.message}. Nothing in audio/mix/ and no record was replaced.`)
+  }
   for (const line of m.lines) console.log(line)
 }

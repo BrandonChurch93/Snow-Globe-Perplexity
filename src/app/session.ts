@@ -11,6 +11,8 @@ export interface LiveSim {
   advanceTo(step: number, tl: Timeline): void
   reset(): void
   stir?(x: number, y: number, z: number): void
+  /** The page stands and asks nothing more: a worker is let go with the job it was given. */
+  stop?(): void
 }
 
 export const LIVE = {

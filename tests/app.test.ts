@@ -19,6 +19,7 @@ import { SourceSwitch, loopSeconds, standInLoop } from '../src/film/loop'
 import { cameraNumbers, filmPose, poseOfRig, reachOf, rigOf } from '../src/film/moves'
 import { openingPlan } from '../src/film/opening'
 import { barSeconds, beatSeconds, type Timeline } from '../src/film/timeline'
+import { seasonShown } from '../src/shake/change'
 import { REST_POSE, makeShake } from '../src/shake/table'
 import { framingOf } from '../src/scene/framing'
 import { seasonsIn } from '../src/scene/steps'
@@ -1591,13 +1592,21 @@ describe('the canvas over the first still', () => {
       firstStill: still ? { place: (): void => undefined, end: (): void => void ended.push({ mark: canvas.dataset.live, fade: canvas.style.transition }) } : undefined,
       setTimeout: (over: () => void, ms: number): number => waits.push({ over, ms }),
     }
-    reveal(canvas as unknown as HTMLCanvasElement, win as unknown as Window, () => void told.gone++)
-    return { canvas, heard, waits, ended, told }
+    const keep = reveal(canvas as unknown as HTMLCanvasElement, win as unknown as Window, () => void told.gone++)
+    return { canvas, heard, waits, ended, told, keep }
   }
 
-  it('fades the canvas in to full sight over half a second, by the sheet of the page', () => {
-    expect(rule('#view')).toMatch(/opacity: 0;/)
-    expect(rule('#view[data-live]')).toMatch(/opacity: 1;/)
+  // A layer at exactly 0 is not drawn by the browser. A canvas first drawn at the first picture lost the card on hosted Macs
+  // (item 295), so the canvas waits at a hair: there for the machine, a level at most for the eye.
+  it('keeps the canvas at a hair and never at nothing before its first picture, and fades it in to full sight over half a second, by the sheet of the page', () => {
+    const waiting = /\n\s*opacity: ([\d.]+);/.exec(rule('#view'))![1]!
+    // The bounds first, so that they speak when the value is loosened and the exact string with it: above nothing, and
+    // 0.005 at most, which is one level of 255 at most over the still.
+    expect(Number(waiting)).toBeGreaterThan(0)
+    expect(Number(waiting)).toBeLessThanOrEqual(0.005)
+    expect(waiting).toBe('0.004')
+    expect(rule('#view[data-live]')).toMatch(/\n\s*opacity: 1;/)
+    expect(rule('#view[data-live]')).toMatch(/\n\s*transition: opacity 0\.5s ease;/)
     expect(fadeMs).toBe(500)
   })
 
@@ -1637,6 +1646,17 @@ describe('the canvas over the first still', () => {
     expect(p.told.gone).toBe(1)
   })
 
+  // A canvas that lost its picture while it came in (src/app/lost.ts) has nothing to show: the still under it is the page's picture.
+  it('keeps the still where it is when the app says so: neither the end of the fade nor the end of the wait takes it away', () => {
+    const p = page(true)
+    p.keep()
+    p.heard.transitionend![0]!()
+    p.waits[0]!.over()
+    expect(p.ended).toHaveLength(0)
+    expect(p.told.gone).toBe(0)
+    expect(p.canvas.style.transition).toBe('')
+  })
+
   it('starts a film or the loop at once: no still, no fade and no wait', () => {
     const p = page(false)
     expect(p.canvas.style.transition).toBe('none')
@@ -1644,6 +1664,118 @@ describe('the canvas over the first still', () => {
     expect(p.waits).toHaveLength(0)
     expect(p.heard.transitionend).toBeUndefined()
     expect(p.told.gone).toBe(1)
+  })
+})
+
+/**
+ * A browser takes a context away some time before it tells the page, and the app may run a frame in between. That frame
+ * drew nothing. No test starts the app, so the end of its frame is taken from src/app/app.ts as it is written, from the
+ * paint to the telling, and run here on a page that the test holds: the app's own lines, with the canvas, the window, the
+ * document and the context of the test.
+ */
+describe('a frame that is run after the context went, before the page is told', () => {
+  const app = readFileSync('src/app/app.ts', 'utf8')
+  const from = app.indexOf('    painter.paint(pose, moment)\n')
+  const to = app.indexOf('    tell()\n  }\n', from)
+  const run = new Function('page', `with (page) {\n${app.slice(from, to)}\n}`) as (page: object) => void
+
+  const page = () => {
+    const heard: Record<string, (() => void)[]> = {}
+    const waits: number[] = []
+    const count = { paints: 0, reads: 0, first: 0, rests: 0, frames: 0, levels: 0, ended: 0 }
+    const canvas = {
+      style: { transition: '' },
+      dataset: {} as Record<string, string>,
+      addEventListener: (type: string, f: () => void): void => void (heard[type] ??= []).push(f),
+    }
+    const p = {
+      lost: false,
+      // What the frame hands to its end.
+      pose: {},
+      moment: { season: 'winter', from: 'winter', to: 'winter', change: 0 },
+      dt: 1 / 60,
+      // What the app keeps from frame to frame.
+      shown: 'winter',
+      drawn: 0,
+      ready: false,
+      keepStill: (): void => undefined,
+      onFrame: (): void => void count.frames++,
+      // The page.
+      painter: { paint: (): void => void count.paints++ },
+      gfx: { gl: { isContextLost: (): boolean => (count.reads++, p.lost) } },
+      doc: { dataset: {} as Record<string, string> },
+      canvas,
+      window: {
+        firstStill: { end: (): void => void count.ended++ },
+        setTimeout: (_over: () => void, ms: number): number => waits.push(ms),
+        removeEventListener: (): void => undefined,
+      },
+      placeStill: (): void => undefined,
+      markFirst: (): void => void count.first++,
+      governor: { rest: (): void => void count.rests++, frame: (): boolean => true },
+      session: { skipping: false },
+      d: { stage: {} },
+      applyLevel: (): void => void count.levels++,
+      seasonShown,
+      reveal,
+    }
+    const frame = (lost: boolean): void => {
+      p.lost = lost
+      run(p)
+    }
+    return { p, count, heard, waits, canvas, frame }
+  }
+
+  it('the lines that are run are the end of the frame: one paint, one read of the context, one count', () => {
+    expect(from).toBeGreaterThan(0)
+    expect(to).toBeGreaterThan(from)
+    const end = app.slice(from, to)
+    for (const once of ['painter.paint(', 'seasonShown(', 'gfx.gl', 'drawn++', 'reveal(', "doc.dataset.firstPicture = '1'", 'markFirst()', 'onFrame?.(dt)']) expect(end.split(once), once).toHaveLength(2)
+  })
+
+  it('a loss in the gap before the second frame: the first still stays in sight at full strength, and that frame sets no first picture', () => {
+    const a = page()
+    a.frame(false)
+    expect([a.p.drawn, a.p.ready, a.p.doc.dataset.firstPicture]).toEqual([1, false, undefined])
+    const untouched = (frames: number): void => {
+      // Run and painted, the context read once, and not counted.
+      expect(a.count).toEqual({ paints: frames, reads: frames, first: 0, rests: 0, frames: 0, levels: 0, ended: 0 })
+      expect([a.p.drawn, a.p.ready]).toEqual([1, false])
+      expect(a.p.doc.dataset.firstPicture).toBeUndefined()
+      // The canvas keeps the hair of the sheet (#view without data-live, index.html): no fade is begun and no wait for
+      // one, so the still under it is whole, and nothing ends it.
+      expect(a.canvas.dataset.live).toBeUndefined()
+      expect(a.canvas.style.transition).toBe('')
+      expect(a.heard.transitionend).toBeUndefined()
+      expect(a.waits).toEqual([])
+    }
+    a.frame(true)
+    untouched(2)
+    // However many frames the app runs before it is told.
+    for (let i = 0; i < 5; i++) a.frame(true)
+    untouched(7)
+
+    // The second frame that the context draws is the first picture, as it was.
+    const b = page()
+    b.frame(false)
+    b.frame(false)
+    expect(b.count).toEqual({ paints: 2, reads: 2, first: 1, rests: 1, frames: 0, levels: 0, ended: 0 })
+    expect([b.p.drawn, b.p.ready, b.p.doc.dataset.firstPicture, b.canvas.dataset.live]).toEqual([2, true, '1', ''])
+    expect(b.heard.transitionend).toHaveLength(1)
+    expect(b.waits).toHaveLength(1)
+  })
+
+  it('such a frame after the first picture: the season on show stays, and no frame is told of, to the interface or to the governor', () => {
+    const c = page()
+    for (let i = 0; i < 3; i++) c.frame(false)
+    expect(c.count).toEqual({ paints: 3, reads: 3, first: 1, rests: 1, frames: 1, levels: 1, ended: 0 })
+    c.p.moment = { season: 'spring', from: 'spring', to: 'spring', change: 0 }
+    c.frame(true)
+    expect(c.count).toEqual({ paints: 4, reads: 4, first: 1, rests: 1, frames: 1, levels: 1, ended: 0 })
+    expect([c.p.shown, c.p.drawn]).toEqual(['winter', 3])
+    c.frame(false)
+    expect(c.count).toEqual({ paints: 5, reads: 5, first: 1, rests: 1, frames: 2, levels: 2, ended: 0 })
+    expect([c.p.shown, c.p.drawn]).toEqual(['spring', 4])
   })
 })
 
@@ -1975,6 +2107,7 @@ describe('where the page puts a picture of the first still', () => {
       clientHeight = 0
       laid?: Box
       heard: Heard[] = []
+      constructor(readonly tag = '') {}
       appendChild(c: Piece): Piece {
         c.parentNode?.removeChild(c)
         c.parentNode = this
@@ -1991,6 +2124,18 @@ describe('where the page puts a picture of the first still', () => {
         this.children.splice(this.children.indexOf(c), 1)
         c.parentNode = null
         return c
+      }
+      /** Out of what it is in, and nothing where it is in nothing: as a browser has it. */
+      remove(): void {
+        this.parentNode?.removeChild(this)
+      }
+      /** The first of a tag in it, in the order of the page. */
+      querySelector(tag: string): Piece | null {
+        for (const c of this.children) {
+          const found = c.tag === tag ? c : c.querySelector(tag)
+          if (found) return found
+        }
+        return null
       }
       setAttribute(): void {}
       getBoundingClientRect(): { height: number } {
@@ -2069,7 +2214,7 @@ describe('where the page puts a picture of the first still', () => {
       }
       box.clientWidth = at.w
       box.clientHeight = at.h
-      whole(win, { getElementById: (id: string) => (id === 'first' ? box : null), createElement: () => new Piece() }, { search: '' })
+      whole(win, { getElementById: (id: string) => (id === 'first' ? box : null), createElement: (tag: string) => new Piece(tag) }, { search: '' })
       const stills = (): Piece[] => {
         const out: Piece[] = []
         const walk = (p: Piece): void => {
@@ -2483,7 +2628,8 @@ describe('the tints of the controls in the sheet as the build makes it', () => {
         expect(r.body.split(new RegExp(`/\\s*calc\\(var\\(${name}\\)\\s*/\\s*255\\)\\)`)).length - 1, `${r.selector} ${name}`).toBe(uses)
       }
     }
-    expect(painted.sort()).toEqual(['.disc --warmth', '.shake --tint', '.shake:before --warmth', '.sound .disc --tint', '.sound:active .disc,.sound[data-press] .disc --tint'])
+    // A control that does nothing shows no press: the sound's, on a page that lost its picture (src/app/app.ts, `lost`).
+    expect(painted.sort()).toEqual(['.disc --warmth', '.shake --tint', '.shake:before --warmth', '.sound .disc --tint', '.sound:active:not([aria-disabled=true]) .disc,.sound[data-press] .disc --tint'])
     expect(set.sort()).toEqual(
       [
         '.shake --tint 117',
@@ -2493,9 +2639,9 @@ describe('the tints of the controls in the sheet as the build makes it', () => {
         '.shake:before --warmth 0',
         '.shake:active:not([aria-disabled=true]):before,.shake[data-press]:before --warmth 33',
         '.disc --warmth 0',
-        '.mark:active:not([aria-disabled=true]) .disc,.mark[data-press] .disc,.sound:active .disc,.sound[data-press] .disc --warmth 43',
+        '.mark:active:not([aria-disabled=true]) .disc,.mark[data-press] .disc,.sound:active:not([aria-disabled=true]) .disc,.sound[data-press] .disc --warmth 43',
         '.sound .disc --tint 117',
-        '.sound:active .disc,.sound[data-press] .disc --tint 158',
+        '.sound:active:not([aria-disabled=true]) .disc,.sound[data-press] .disc --tint 158',
       ].sort(),
     )
   })
@@ -2515,6 +2661,8 @@ describe('the tints of the controls in the sheet as the build makes it', () => {
     const told = rules.filter((r) => r.selector.includes('[data-reduced]'))
     expect(told.map(line)).toEqual([`.ui[data-reduced],.ui[data-reduced] *,.ui[data-reduced] :before,.ui[data-reduced] :after{${still}}`])
     const stronger = rules.filter((r) => !asked.includes(r) && !told.includes(r) && /(?:^|;)(transition|animation)[\w-]*:[^;]*!important/.test(r.body))
-    expect(stronger.map(line)).toEqual([])
+    // One rule more stops a glide, and it is no matter of motion asked for: the season marks take the still's season in the
+    // one paint of a lost context, and the rule is off again when the browser has taken the new styles (src/ui/index.ts).
+    expect(stronger.map(line)).toEqual(['.ui[data-snap] .mark,.ui[data-snap] .mark *,.ui[data-snap] .mark:before,.ui[data-snap] .mark:after{transition:none!important}'])
   })
 })
