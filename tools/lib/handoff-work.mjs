@@ -1995,12 +1995,16 @@ export async function lookBeforeRender(ctx, mode) {
   return lookAtMachine(ctx, mode, doc.machine)
 }
 
-/** The first words of a render that is refused for what `L.renderRefusals` or the opening pack says. */
-const RENDER_REFUSED = 'the full render is refused, and nothing was drawn: '
+/**
+ * The first words of a render that is refused for what `L.renderRefusals` or the opening pack says. Order 430 f,
+ * Two: they do not say that nothing was drawn, since the doctor of the line drew its probe before the refusal.
+ * Every refusal that follows the doctor says `A.NOT_STARTED` in its place.
+ */
+const RENDER_REFUSED = 'the full render is refused: '
 
 /**
- * Order 410, MUST 9: the one place that holds every reason for which the render line is refused before anything is
- * drawn, in the order the line asks them: the stamp and its release, what the machine says, the record of the short
+ * Order 410, MUST 9: the one place that holds every reason for which the render line is refused before a frame of
+ * the render is drawn, in the order the line asks them: the stamp and its release, what the machine says, the record of the short
  * test, the sound, the room on the disk, the opening pack on disk, and the build the test passed on (the engine,
  * the stamp's references and floors, the kept calibration picture, the card that draws, its driver and Chrome).
  * The render line asks it and is refused by it. The approve line asks it before a yes is recorded. The stop of a
@@ -2028,7 +2032,8 @@ export async function renderGuard(ctx, { see, look = false }) {
   // order 423 a: what the look left alone of its own Chrome, or could not show to be its own, in its words
   let leftAlone = ''
   const fail = (why, more = {}, said = why) => ({ why, said, more, seen: null, left: leftAlone })
-  // the gate comes before anything else is read or drawn
+  // the gate comes before anything else is read or drawn: its refusals keep their words. Every refusal after `see`
+  // can follow the doctor's probe, and says so (order 430 f, Two). `said` stays the reason alone
   const gate = L.renderRefusals({ stamp, engineHash: hash, doctor: { pass: true }, test: { pass: true, engineHash: hash }, sound: [], small: mode.small })
   if (gate.length) return fail(gate[0], { refused: true })
   const doc = await see(mode)
@@ -2038,7 +2043,7 @@ export async function renderGuard(ctx, { see, look = false }) {
   let sound = soundState(stamp)
   const tones = mode.small && ctx.T.tones
   if (tones) sound = []
-  else if (mode.small) return fail("a small run of the tool's own tests needs its made up sound", { refused: true })
+  else if (mode.small) return fail(`a small run of the tool's own tests needs its made up sound. ${A.NOT_STARTED}`, { refused: true }, "a small run of the tool's own tests needs its made up sound")
   const procs = mode.small ? 2 : (test?.procs ?? 1)
   const need = diskNeed(stamp, mode, test?.disk ?? null, procs)
   const parts = renderParts(stamp, mode)
@@ -2064,23 +2069,23 @@ export async function renderGuard(ctx, { see, look = false }) {
   /** @type {string[]} */
   const since = []
   const refusals = L.renderRefusals({ stamp, engineHash: hash, doctor: doc, test, sound, freeGb: L.gb(X.freeBytes(rel())), needGb: L.gb(left.total), small: mode.small, machine: machineId(), since })
-  if (refusals.length && !since.length) return fail(`${RENDER_REFUSED}${refusals.join('. ')}`, { refused: true, refusals }, refusals.join('. '))
-  if (!since.length && !mode.small && test.software) return fail('the short test here was drawn in software, so no full render starts on this machine', { refused: true })
+  if (refusals.length && !since.length) return fail(`${RENDER_REFUSED}${refusals.join('. ')}. ${A.NOT_STARTED}`, { refused: true, refusals }, refusals.join('. '))
+  if (!since.length && !mode.small && test.software) return fail(`the short test here was drawn in software, so no full render starts on this machine. ${A.NOT_STARTED}`, { refused: true }, 'the short test here was drawn in software, so no full render starts on this machine')
   // order 340, addition 2, b: the pack is asked whether it is the one the stamp names and fits the film of this
   // commit, before a chunk on disk is set aside and before one is drawn or encoded from it. (The count of finished
   // chunks above is only for the room on the disk: nothing is taken or deleted by it.)
   const heldPack = await P.openHeld(PACK_DIR, { named: stamp.opening?.files, where: short(PACK_DIR) })
-  if (heldPack.why) return fail(`the full render is refused, and nothing was drawn: ${heldPack.why}. ${PACK_NEXT}`, { refused: true, for: 'pack' }, `${heldPack.why}. ${L.PACK_STOP}`)
+  if (heldPack.why) return fail(`the full render is refused: ${heldPack.why}. ${A.NOT_STARTED}. ${PACK_NEXT}`, { refused: true, for: 'pack' }, `${heldPack.why}. ${L.PACK_STOP}`)
   // the build the test passed on is the build that is here now: the engine, the stamp's references and floors, the
   // kept calibration picture, the card, its driver and Chrome. Else nothing is drawn
   // order 414 c: the sentence for what the record's own marks say changed, with everything else that changed beside
   // it and with what else refuses the line, in the words the line said for the engine before
   const sinceSaid = (all) => {
     const said = [A.buildChanged(all), ...refusals]
-    return fail(`${RENDER_REFUSED}${said.join('. ')}`, { refused: true, refusals: said }, said.join('. '))
+    return fail(`${RENDER_REFUSED}${said.join('. ')}. ${A.NOT_STARTED}`, { refused: true, refusals: said }, said.join('. '))
   }
   if (!test.identity && since.length) return sinceSaid(since)
-  if (!test.identity) return fail(A.NO_IDENTITY, { refused: true })
+  if (!test.identity) return fail(`${A.NO_IDENTITY}. ${A.NOT_STARTED}`, { refused: true }, A.NO_IDENTITY)
   // order 414 a (3): a look that did not come about knows neither the card that draws nor Chrome. They are left out
   // of the comparison: nothing that was read at an earlier time stands in it as if it were read now
   const identity = A.identityOf({ engineHash: hash, stamp, calibration: cal.sha256 ?? '', renderer: doc.renderer, driver: doc.driver ?? '', chrome: doc.page?.browser ?? '' })
@@ -2088,7 +2093,7 @@ export async function renderGuard(ctx, { see, look = false }) {
   const changed = A.identityDiff(test.identity, identity, !doc.pass ? ['renderer', 'driver', 'chrome'] : doc.notAsked ? ['renderer', 'chrome'] : [])
   // the engine is named once where the record and its mark of the build say the same of it
   if (since.length) return sinceSaid([...new Set([...changed, ...since])])
-  if (changed.length) return fail(A.buildChanged(changed), { refused: true })
+  if (changed.length) return fail(`${A.buildChanged(changed)}. ${A.NOT_STARTED}`, { refused: true }, A.buildChanged(changed))
   return { why: '', said: '', more: {}, left: leftAlone, seen: { stamp, mode, hash, doc, machineId, test, sound, tones, procs, need, parts, cal, ledger, packNow, judge, done, planNow, heldPack, identity } }
 }
 

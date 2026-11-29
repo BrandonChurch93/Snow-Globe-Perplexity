@@ -1746,10 +1746,12 @@ describe('order 312: where the files are, what a pass rests on, and where the wo
     expect(failed).toMatchObject({ stage: 'test', next: '' })
     expect(failed.why).toContain('It is not run a second time')
     expect(L.statusPlan({ ...base, ended: { ...step1, setup: at('FAIL', 4) } })).toMatchObject({ stage: 'setup', next: '' })
-    // a render that was refused drew nothing, and its line is not named
+    // a render that was refused: its line is not named, and the status says the refusal in the line's own words
+    // (order 430 f, Two: it does not say that the line drew nothing, since the doctor of the line may have drawn its probe)
     const refused = L.statusPlan({ ...base, ended: { ...step1, render: at('FAIL', 9, E, { refused: true }) } })
     expect(refused).toMatchObject({ stage: 'render', next: '' })
-    expect(refused.why).toContain('was refused and drew nothing')
+    expect(refused.why.startsWith('the render line was refused: '), refused.why).toBe(true)
+    expect(refused.why).not.toContain('drew nothing')
     // the render line is named only when the records say that a render was begun here
     expect(L.statusPlan({ ...base, ended: step1, renderBegun: true })).toMatchObject({ stage: 'render', next: 'node tools/handoff.mjs render' })
     // every case in which nothing was begun: the next line is never the render's
@@ -1899,8 +1901,8 @@ describe("order 312, the guards: Brandon's yes, the build of the test, and the c
     expect(A.identityDiff(id, { ...id, calibration: '' })).toEqual([])
     // a record of a test that names no build is no ground for a render
     expect(A.NO_IDENTITY).toContain(BUILD)
-    expect(work).toContain('if (!test.identity) return fail(A.NO_IDENTITY, { refused: true })')
-    expect(work).toContain('if (changed.length) return fail(A.buildChanged(changed), { refused: true })')
+    expect(work).toContain('if (!test.identity) return fail(`${A.NO_IDENTITY}. ${A.NOT_STARTED}`, { refused: true }, A.NO_IDENTITY)')
+    expect(work).toContain('if (changed.length) return fail(`${A.buildChanged(changed)}. ${A.NOT_STARTED}`, { refused: true }, A.buildChanged(changed))')
     // the test writes what it passed on, and takes away a yes that was given for an older test
     expect(work).toMatch(/result\.identity = A\.identityOf\(/)
     // order 422, point 2: each of the three is taken away by the rule of a place of the tool, and only where it is a plain file
@@ -1983,7 +1985,8 @@ describe("order 312, the guards: Brandon's yes, the build of the test, and the c
     expect(fits()).toEqual([])
     const none = fits({ approval: null })
     expect(none).toHaveLength(1)
-    expect(none[0]).toContain('the full render is not approved on this machine, and nothing was drawn')
+    expect(none[0]).toContain(`the full render is not approved on this machine. ${A.NOT_STARTED}. It starts only after`)
+    expect(none[0]).not.toContain('nothing was drawn')
     expect(none[0]).toContain('node tools/handoff.mjs approve render <his words>')
     // a record of another kind is no yes for a render
     expect(fits({ approval: { ...yes().record, what: 'upload' } })[0]).toContain('the full render is not approved on this machine')
@@ -1996,7 +1999,9 @@ describe("order 312, the guards: Brandon's yes, the build of the test, and the c
     expect(fits({ test: null })[0]).toContain('the short test was run again since his yes')
     for (const r of [fits({ machine: 'm2' }), fits({ reportSha: SHA('x') })]) {
       expect(r).toHaveLength(1)
-      expect(r[0]).toContain('the full render is not started, and nothing was drawn')
+      expect(r[0].startsWith('the full render is not started: '), r[0]).toBe(true)
+      expect(r[0]).toContain(`. ${A.NOT_STARTED}. Give Brandon the report of the short test and what is said here.`)
+      expect(r[0]).not.toContain('nothing was drawn')
       expect(r[0]).toContain('If he says that the full render may start, copy his words into this line')
     }
     // the render asks for the yes after the gate of the stamp and before its first frame
@@ -2351,14 +2356,14 @@ describe("order 312, the guards: Brandon's yes, the build of the test, and the c
       '| `this is new since the test, and the report Brandon read does not say it: ...` |',
       "| `the build changed since the test: run step 1's test again, give Brandon its report, stop` |",
       '| `the full render is not approved on this machine ...` |',
-      '| `the full render is not started, and nothing was drawn: ...`',
+      '| `the full render is not started: ...`',
       '| `the chunk ... that was just drawn is not taken: ...` | stop and report. Do not run the render line again |',
       '| `Chrome is now version ...: the browser was updated` |',
     ]) expect(render, row).toContain(row)
     for (const row of ['| `the four files are not delivered to the Desktop yet ...` |', '| `the upload is not approved on this machine ...` |', '| `the upload is not started, and nothing is sent: ...`']) expect(upload, row).toContain(row)
     // every sentence the rows quote is one the tool can say
     const rules = fs.readFileSync(rel('tools', 'lib', 'handoff-approve.mjs'), 'utf8')
-    for (const said of ['the full render is not approved on this machine', 'the full render is not started, and nothing was drawn', 'the upload is not approved on this machine', 'the upload is not started, and nothing is sent', 'the four files are not delivered to the Desktop yet']) expect(rules, said).toContain(said)
+    for (const said of ['the full render is not approved on this machine', 'the full render is not started: ', 'the upload is not approved on this machine', 'the upload is not started, and nothing is sent', 'the four files are not delivered to the Desktop yet']) expect(rules, said).toContain(said)
     expect(work).toContain('that was just drawn is not taken')
     // no row of these tables is without an act
     for (const table of [render, upload]) {
@@ -3291,7 +3296,7 @@ describe('order 340, addition 2: a pack is asked before it is used, and what is 
         expect(render.indexOf(use), use).toBeGreaterThan(0)
         expect(render.indexOf(ask), use).toBeLessThan(render.indexOf(use))
       }
-      expect(render).toContain('`the full render is refused, and nothing was drawn: ${heldPack.why}. ${PACK_NEXT}`')
+      expect(render).toContain('`the full render is refused: ${heldPack.why}. ${A.NOT_STARTED}. ${PACK_NEXT}`')
     } finally {
       fs.rmSync(t, { recursive: true, force: true })
     }
@@ -6635,11 +6640,11 @@ describe('order 414, a: the status and the last sentence of a stop say only what
       expect(there.out).toContain(`NEXT LINE: ${RENDER}`)
       expect(there.last).toContain(`. ${ASKS}. If it stops a second time at the same place, stop and report. Next line: ${RENDER}`)
       expect(there.out).not.toContain('it carries on')
-      // the render line itself, run all the same without ffmpeg, is refused in the doctor's words and draws nothing
+      // the render line itself, run all the same without ffmpeg, is refused in the doctor's words
       let more = line410(root, 'render', [], SMALL410, env)
       for (let n = 0; n < 8 && more.code === 3; n++) more = line410(root, 'render', [], SMALL410, env)
       expect(more.code).toBe(1)
-      expect(more.last).toContain(`FAIL: the full render is refused, and nothing was drawn: ${DOCTOR}`)
+      expect(more.last).toContain(`FAIL: the full render is refused: ${DOCTOR}`)
       expect(fs.existsSync(path.join(root, 'out', 'master'))).toBe(false)
     } finally {
       sweep410(root)
@@ -6841,7 +6846,7 @@ describe('order 414, a: the status and the last sentence of a stop say only what
 describe('order 414, c: the first words of the refusal name everything that changed since the test, and the engine is not said before the pack is asked', () => {
   const ACT = "changed since the test: run step 1's test again, give Brandon its report, stop"
   const TABLE = 'Do the one thing the table of 2.2 names for that sentence. If it names none, stop and give Brandon the report'
-  const REFUSED = 'the full render is refused, and nothing was drawn: '
+  const REFUSED = 'the full render is refused: '
   const EARLIER = 'd0ce81a8ab4d4654'
   const OTHER = { ...HERE410, 'manifest.json': SHA('e') }
   const passed = { setup: at410('PASS', 1), doctor: at410('PASS', 2), test: at410('PASS', 3, { pack: HERE410 }) }
@@ -6884,7 +6889,7 @@ describe('order 414, c: the first words of the refusal name everything that chan
       fs.writeFileSync(manifest, fs.readFileSync(manifest, 'utf8') + '\n')
       const disk = render(root)
       expect(disk.code).toBe(1)
-      expect(disk.last).toMatch(/^FAIL: the full render is refused, and nothing was drawn: the opening pack in render\/opening-pack is not the pack the stamp names: manifest\.json has the sha256 [0-9a-f]{12} and the stamp names [0-9a-f]{12}\. /)
+      expect(disk.last).toMatch(/^FAIL: the full render is refused: the opening pack in render\/opening-pack is not the pack the stamp names: manifest\.json has the sha256 [0-9a-f]{12} and the stamp names [0-9a-f]{12}\. /)
       expect(disk.last).not.toContain('the engine is now')
       expect(disk.last).not.toContain('changed since the test')
     } finally {
@@ -7157,7 +7162,7 @@ describe('order 414, b: the file says the rule of a stop once, at one place, and
     expect(said[0].chunks.join('…')).not.toMatch(/carries on|carry on/)
     expect(said[0].chunks[said[0].chunks.length - 2].endsWith('\nNothing drawn is lost. ')).toBe(true)
     const listed = FAILS.filter((f) => f.line === 'render' && f.says.startsWith('the render stopped at '))
-    expect(listed.map((f) => f.says)).toEqual(['the render stopped at … frames … to …: …\nNothing drawn is lost. The render line asks this machine again before it draws: where the machine passes, it takes up what is finished, and where it does not, it refuses with its reason and draws nothing'])
+    expect(listed.map((f) => f.says)).toEqual(['the render stopped at … frames … to …: …\nNothing drawn is lost. The render line asks this machine again before it draws: where the machine passes, it takes up what is finished, and where it does not, it refuses with its reason and the full render does not start'])
     // no sentence of the render's own work says it at any other place; the stop of a word other than the render
     // keeps the words that order 414 a left it
     expect(failSites430().filter((x) => x.top === 'fullRender' && x.chunks.some((c) => /carries on|carry on/.test(c))).map((x) => x.at)).toEqual([])
@@ -9746,7 +9751,7 @@ const inOrder430 = (parts: string[], sentence: string) => {
 }
 // The functions and the constants of the handoff that make a reason which a line says after FAIL: a sentence that
 // is returned, pushed or named inside one of them is a sentence of a FAIL.
-const REASONS_430 = new Set(['stampProblems', 'renderRefusals', 'renderApprovalProblems', 'uploadApprovalProblems', 'placeProblem', 'filmOfApproved', 'desktopRoom', 'leftLinesSay', 'placeStopSays', 'jobLeftSays', 'ghMissing', 'stopVerdict', 'notReadyReasons', 'fullRender', 'buildChanged', 'hashCause', 'heldSentence', 'notSignedIn', 'notPrivate', 'NOT_RELEASED', 'PACK_STOP', 'NO_IDENTITY', 'BUILD_CHANGED', 'NO_REPO', 'approveArgs', 'ground', 'openHeld', 'keepPassedBefore', 'jobStep', 'check'])
+const REASONS_430 = new Set(['stampProblems', 'renderRefusals', 'renderApprovalProblems', 'uploadApprovalProblems', 'placeProblem', 'filmOfApproved', 'desktopRoom', 'leftLinesSay', 'placeStopSays', 'jobLeftSays', 'ghMissing', 'stopVerdict', 'notReadyReasons', 'fullRender', 'buildChanged', 'NOT_STARTED', 'hashCause', 'heldSentence', 'notSignedIn', 'notPrivate', 'NOT_RELEASED', 'PACK_STOP', 'NO_IDENTITY', 'BUILD_CHANGED', 'NO_REPO', 'approveArgs', 'ground', 'openHeld', 'keepPassedBefore', 'jobStep', 'check'])
 /**
  * Every place of the handoff's own sources (tools/handoff.mjs and tools/lib/handoff*.mjs, without the stamp, the
  * stand-in of the tests and the list itself) at which words of four or more are said after FAIL. The kinds of
@@ -10514,4 +10519,94 @@ describe('order 423, f: the file says that the doctor draws one frame of the fil
       sweep410(root)
     }
   }, 240000)
+
+  it.skipIf(!LINUX || !BUILT)("430 f 2, command line: the render line, refused after its doctor drew the probe, in the reader's five cases (a low disk, a pack that is not the stamp's, no yes, an old yes, no record of the test) and where the build changed since the test: the report of each refusal shows the probe drawn and read back, and the FAIL says that the full render did not start and saved no new render frames or films, and that the doctor may have drawn a probe; none says that nothing was drawn, and no frame and no film is saved", async () => {
+    // the reader's words, as the order rules them
+    const SAYS = 'The full render did not start and saved no new render frames or films. The doctor may have drawn a probe; see the report'
+    const pictures = (all: string[]) => all.filter((f) => /\.(png|jpe?g|webp|bmp|mp4|mov|webm|mkv)$/i.test(f))
+    const { machineId } = await import('../tools/lib/browser.mjs')
+    type Made = { identity: Record<string, string>, film: string }
+    /**
+     * A clone of a test in which the doctor of the render line passes and draws its probe (the build, the public
+     * files and the assets of this clone by links), with the record of a short test that passed, its report and
+     * its film. `change` makes the case. The render line is run to its end, as an agent runs it.
+     */
+    const refused = async (name: string, yes: boolean, more: Record<string, unknown>, change: (root: string, H: string, made: Made) => void) => {
+      const { root, H } = scratch410({ ended: passed })
+      try {
+        fs.rmSync(path.join(root, 'dist'), { recursive: true })
+        for (const n of ['dist', 'assets-full', 'public']) fs.symlinkSync(rel(n), path.join(root, n), 'junction')
+        const film = write410(path.join(H, 'test', 'the-test-film.mp4'), 'the test film of this test')
+        write410(path.join(H, 'report-test.txt'), 'the report of the short test that passed here\n')
+        const { identity } = await passedTest410(root, H, { testFilm: { file: film, sha256: L.sha256File(film) }, longRun: [], ...more }, { yes })
+        change(root, H, { identity, film })
+        const out = path.join(root, 'out')
+        const before = pictures(under(out))
+        let said = line410(root, 'render', [], SMALL410)
+        for (let n = 0; n < 40 && said.code === 3; n++) said = line410(root, 'render', [], SMALL410)
+        expect(said.code, `${name}: ${said.out}`).toBe(1)
+        // the doctor of the line drew its probe and read it back before the line was refused
+        const report = fs.readFileSync(path.join(H, 'report-render-refused.txt'), 'utf8')
+        expect(report, name).toMatch(/one picture\s+film B frame 0 at \d+ x \d+, 1 sample, drawn and read back in /)
+        // no frame and no film of the render is saved
+        expect(pictures(under(out)), name).toEqual(before)
+        expect(fs.existsSync(path.join(root, 'out', 'master', 'test', 'frames')), name).toBe(false)
+        return said.last
+      } finally {
+        sweep410(root)
+      }
+    }
+    const NOT = /nothing was drawn|drew nothing/i
+    const none = () => {}
+
+    // one, a low disk: the record of the test says that a chunk takes more room than the drive has. Chunks lie at
+    // their places that the render does not take: the doctor counts them as on disk and passes, the guard does not
+    const disk = await refused('a low disk', true, { disk: { chunkMb: 5e7 } }, (root, H) => {
+      own422(H)
+      for (const [what, frames] of [['film-b', 18], ['loop', 12], ['opening', 12]] as const) {
+        for (const c of L.chunkLines(0, frames - 1, 6)) for (const ext of ['json', 'mp4']) write410(path.join(root, 'out', 'master', 'test', what, `${L.chunkFile(what, c)}.${ext}`), ext === 'json' ? '{}' : 'no film')
+      }
+    })
+    // two, a pack on disk that is not the one the stamp names
+    const pack = await refused('a pack that is not the stamp\'s', true, {}, (root) => {
+      const manifest = path.join(root, 'render', 'opening-pack', 'manifest.json')
+      fs.writeFileSync(manifest, fs.readFileSync(manifest, 'utf8') + '\n')
+    })
+    // three, no yes of Brandon on record
+    const noYes = await refused('no yes', false, {}, none)
+    // four, an old yes: it names this machine and this build, and the short test was run again since
+    const old = await refused('an old yes', false, {}, (_root, H, made) => {
+      const test = readJson(path.join(H, 'test.json'))
+      const report = path.join(H, 'report-test.txt')
+      const earlier = new Date(Date.parse(test.time) - 3600000).toISOString()
+      const file = { path: made.film, sha256: L.sha256File(made.film) }
+      const yes = A.renderApproval({ words: 'yes the full render may start', time: new Date(Date.parse(test.time) - 1800000).toISOString(), machine: machineId(), identity: made.identity, test: { time: earlier, report: { path: report, sha256: L.sha256File(report) }, film: file, sheet: { path: 'none was made by this test', sha256: 'none' } }, projection: null, disk: { needBytes: 1, freeBytes: 2 }, longRun: [], look: [], small: true })
+      fs.writeFileSync(path.join(H, A.APPROVAL_FILES.render), JSON.stringify(yes.record))
+    })
+    // five, no record of the short test on this machine
+    const noTest = await refused('no record of the test', true, {}, (_root, H) => fs.rmSync(path.join(H, 'test.json')))
+    // and a refusal that said nothing of what was drawn: the build changed since the test (another driver)
+    const changed = await refused('the build changed', true, {}, (_root, H) => {
+      const test = readJson(path.join(H, 'test.json'))
+      fs.writeFileSync(path.join(H, 'test.json'), JSON.stringify({ ...test, identity: { ...test.identity, driver: 'another driver' } }))
+    })
+
+    // all six at once: none says that nothing was drawn, and each says the reader's sentence
+    const each = { 'a low disk': disk, "a pack that is not the stamp's": pack, 'no yes': noYes, 'an old yes': old, 'no record of the test': noTest, 'the build changed': changed }
+    const wanted = Object.fromEntries(Object.keys(each).map((k) => [k, 'does not say that nothing was drawn, and says that the full render did not start']))
+    expect(Object.fromEntries(Object.entries(each).map(([k, l]) => [k, !NOT.test(l) && l.includes(SAYS) ? wanted[k] : l]))).toEqual(wanted)
+    // and each in its own words, with the sentence at its place
+    expect(disk).toMatch(/^FAIL: the full render is refused: .*\d+ GB of disk is free where the clone is, and the render needs \d+ GB\. /)
+    expect(disk.endsWith(`. ${SAYS}`), disk).toBe(true)
+    expect(pack).toMatch(/^FAIL: the full render is refused: the opening pack in render\/opening-pack is not the pack the stamp names: manifest\.json has the sha256 [0-9a-f]{12} and the stamp names [0-9a-f]{12}\. /)
+    expect(pack.endsWith(`and the stamp names ${HERE410['manifest.json'].slice(0, 12)}. ${SAYS}. ${L.PACK_STOP}.`), pack).toBe(true)
+    expect(noYes).toBe(`FAIL: the full render is not approved on this machine. ${SAYS}. It starts only after Brandon wrote in the chat that the full render may start, and after his words were copied into this line: node tools/handoff.mjs approve render <his words>`)
+    expect(old.startsWith('FAIL: the full render is not started: the short test was run again since his yes, or its report is not the one his yes names. '), old).toBe(true)
+    expect(old).toContain(`. ${SAYS}. Give Brandon the report of the short test and what is said here. If he says that the full render may start, copy his words into this line, then run the render line again: node tools/handoff.mjs approve render <his words>`)
+    expect(noTest).toBe(`FAIL: the full render is refused: the short test has not been run on this machine. Run step 1 first. ${SAYS}`)
+    expect(changed).toMatch(/^FAIL: the build changed since the test: run step 1's test again, give Brandon its report, stop\. What changed: the card's driver is now .*, and the test passed on another driver\. /)
+    expect(changed.endsWith(`and the test passed on another driver. ${SAYS}`), changed).toBe(true)
+    // the one place of the tool that holds the sentence
+    expect(A.NOT_STARTED).toBe(SAYS)
+  }, 900000)
 })

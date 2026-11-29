@@ -804,6 +804,17 @@ Brandon in the report of 2.7 if you see it:
   encodes film A again. Every finished chunk of film B and of the loop is kept, and film B and the loop are not
   encoded again.
 
+Each time the render line starts its work, it first runs the doctor of 1.4, as the approve line does: a Chrome
+window opens on the page of the build, draws one frame of the film as the doctor's probe, reads it back and
+closes by itself. No picture and no film is saved by that. So where the line is refused after its doctor (by the
+doctor itself, the record of the short test, the room on the disk, the opening pack, the build, or Brandon's
+yes), its `FAIL:` does not say that nothing was drawn. It says: `The full render did not start and saved no new
+render frames or films. The doctor may have drawn a probe; see the report`. The report is the one the line
+`THE REPORT` names, and where the probe was drawn its row `one picture` says so. Those words name nothing to do:
+the row of the table below that fits the other words of the sentence holds. A refusal that comes before the
+doctor keeps its own words: a stamp that is not whole says `Nothing was drawn`, and a film that is not released
+says that.
+
 Good: `PASS: the two films, the loop and the screenshot are made in ...`.
 
 Bad, each with the one thing to do:
@@ -812,7 +823,7 @@ Bad, each with the one thing to do:
 | --- | --- |
 | `the film is not released for its final render yet; step 1 only` | stop and tell Brandon. The remote team releases the film; nothing here can |
 | `the full render is not approved on this machine ...` | do the first half of 2.2: Brandon's yes in the chat, the approve line, then the render line |
-| `the full render is not started, and nothing was drawn: ...` (the short test was run again since his yes, his yes was given for another machine or another build, it was given before the film was rendered, delivered and cleaned here, or something `is new since his yes`) | give Brandon the report of the short test and that sentence, word for word. If he then writes that the full render may start, do the first half of 2.2 with his new words. If he does not, stop |
+| `the full render is not started: ...` (the short test was run again since his yes, his yes was given for another machine or another build, it was given before the film was rendered, delivered and cleaned here, or something `is new since his yes`) | give Brandon the report of the short test and that sentence, word for word. If he then writes that the full render may start, do the first half of 2.2 with his new words. If he does not, stop |
 | `the build changed since the test: run step 1's test again, give Brandon its report, stop` (the tool measured that the engine, the stamp's references and floors, the calibration picture, the card that draws, its driver or Chrome is not the one the short test passed on; after `What changed:` it names which, with what it is now and what the test passed on, and it names no cause) | run `node tools/handoff.mjs test` once, give Brandon its report as in 1.6, and stop. Nothing drawn is deleted by you. The render starts again only on a new yes |
 | `the opening pack changed since the test: run step 1's test again, give Brandon its report, stop`, or the same sentence with the first words `the build and the opening pack changed since the test` (the stamp of this clone names another opening pack than the one the short test passed on) | the same: run `node tools/handoff.mjs test` once, give Brandon its report as in 1.6, and stop. Nothing drawn is deleted by you. The render starts again only on a new yes |
 | `the chunk ... that was just drawn is not taken: ...` | stop and report. Do not run the render line again |

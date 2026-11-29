@@ -1311,7 +1311,7 @@ export const RENDER_ASKS = 'That line asks this machine again before it draws, a
  * of the card or of the program that draws. It is said under its condition: the guard of the render may refuse,
  * so no sentence says as a fact that the line carries on (no dot).
  */
-export const RENDER_TAKES_UP = 'The render line asks this machine again before it draws: where the machine passes, it takes up what is finished, and where it does not, it refuses with its reason and draws nothing'
+export const RENDER_TAKES_UP = 'The render line asks this machine again before it draws: where the machine passes, it takes up what is finished, and where it does not, it refuses with its reason and the full render does not start'
 /** Order 414 a: the words of the status for a render that was stopped and whose line is the next one by the records (no dot). */
 export const RENDER_STOPPED_NEXT = '"render" was stopped before it ended (sleep, a restart, a closed window). Nothing finished is lost, and by the records its line is the next one'
 /**
@@ -1496,7 +1496,7 @@ export function statusPlan({ packages, engineHere, engineBuilt, ended = {}, job 
     // order 373, MUST 2: a refusal of the render line that is older than the short test that passed here last is over
     // (the render was refused because the build or the pack had changed since the test, and the test was run again)
     if (failed('render') && last('render').refused && Date.parse(last('test').time) > Date.parse(last('render').time)) return render("the render line was last refused before the short test that has passed here since. The full render is started by its line, and only after Brandon's yes for this test, as 2.2 says")
-    if (failed('render') && last('render').refused) return none('render', `the render line was refused and drew nothing: ${said('render')}. Do the one thing the table of 2.2 names for that sentence. If it names none, stop and give Brandon the report`)
+    if (failed('render') && last('render').refused) return none('render', `the render line was refused: ${said('render')}. Do the one thing the table of 2.2 names for that sentence. If it names none, stop and give Brandon the report`)
     if (died('render')) return packWhy || renderWhy || noYes ? render('') : again('render')
     if (failed('render')) return none('render', `the render ended in FAIL: ${said('render')}. Do the one thing the table of 2.2 names for that sentence. If it names none, stop and give Brandon the report`)
     if (last('render')?.state === 'PASS' && last('render').engineHash === engineHere && !thisPack('render')) return render(`the full render that ended here read ${packWords('render')}. The short test passed with the pack of this clone. The render line draws the opening again from this pack and encodes film A again, and it keeps every finished chunk of film B and of the loop. It starts only after Brandon's yes for this test, as 2.2 says`)

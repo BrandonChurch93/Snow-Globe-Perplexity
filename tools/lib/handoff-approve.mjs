@@ -188,12 +188,21 @@ export function renderApproval(o) {
 }
 
 /**
+ * Order 430 f, Two: what a refusal of the render line says of what was drawn, where the refusal can follow the
+ * doctor of that line (no dot). The doctor draws one frame of the film as its probe before the records, the disk,
+ * the opening pack and the yes are asked. So such a refusal does not say that nothing was drawn: it says that the
+ * full render did not start and saved no frame and no film, and that the doctor may have drawn its probe. The
+ * refusals that come before the doctor (a stamp that is not whole, a film that is not released) keep their words.
+ */
+export const NOT_STARTED = 'The full render did not start and saved no new render frames or films. The doctor may have drawn a probe; see the report'
+
+/**
  * Why a render may not start on the approval that is here. An empty list: the approval fits.
  * @param {{ approval: any, machine: string, identity: Record<string, string>, test: { time?: string } | null, reportSha: string, longRun: { kind: string, text: string }[], cleanTime?: string }} o
  */
 export function renderApprovalProblems({ approval, machine, identity, test, reportSha, longRun, cleanTime = '' }) {
   const line = approveLine('render')
-  if (!approval || approval.what !== 'render') return [`the full render is not approved on this machine, and nothing was drawn. It starts only after Brandon wrote in the chat that the full render may start, and after his words were copied into this line: ${line}`]
+  if (!approval || approval.what !== 'render') return [`the full render is not approved on this machine. ${NOT_STARTED}. It starts only after Brandon wrote in the chat that the full render may start, and after his words were copied into this line: ${line}`]
   const out = []
   if (approval.machine !== machine) out.push('the yes that is recorded here was given for another machine')
   const diff = identityDiff(approval.identity, identity)
@@ -203,7 +212,7 @@ export function renderApprovalProblems({ approval, machine, identity, test, repo
   const fresh = freshLines(longRun, approval.longRun ?? [])
   if (fresh.length) out.push(`this is new since his yes, and his yes does not cover it: ${fresh.map((l) => l.text).join(' | ')}`)
   if (!out.length) return []
-  return [`the full render is not started, and nothing was drawn: ${out.join('. ')}. Give Brandon the report of the short test and what is said here. If he says that the full render may start, copy his words into this line, then run the render line again: ${line}`]
+  return [`the full render is not started: ${out.join('. ')}. ${NOT_STARTED}. Give Brandon the report of the short test and what is said here. If he says that the full render may start, copy his words into this line, then run the render line again: ${line}`]
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
