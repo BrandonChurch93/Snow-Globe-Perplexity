@@ -1,0 +1,19 @@
+Round 23, pack at the final tier, helper final-c (frame_helper_1)
+judged commit: cebdd1cb2b05ae7e271ebfafea818bb5db838fc8
+engine hash (dist/build.json): edec10f0bc22222c
+calibration pixelsSha256: b787bfddbdcb884b3aec15586ae903a16d802c3c99d24e5b98b8aa78d3ed049b
+renderer: lavapipe
+
+line: node tools/sheet.mjs --shot summer --tier final --look no
+last line: sheet: done · 1 sheet · 12 frames (2 rendered, 10 reused) · 80 s
+runs: 2 (the first ended with exit 3 after 400 s, 10 of 12 frames)
+
+line: node tools/sheet.mjs --shot shake-3 --tier final --look no
+last line: sheet: done · 1 sheet · 12 frames (4 rendered, 8 reused) · 289 s
+runs: 2 (the first ended with exit 3 after 403 s, 8 of 12 frames)
+
+line: node tools/stress.mjs --tier final --look no --shot fall
+last line: stills and encodes are in out/work/stress, the numbers in out/work/stress/stress.json. Not every moment is there yet: run it again without --shot
+exit code: 0
+
+not run: nothing. ffmpeg and ffprobe were already installed.
