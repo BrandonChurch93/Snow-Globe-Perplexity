@@ -10,6 +10,7 @@ import { engineHash } from './hashes.mjs'
 import * as L from './handoff.mjs'
 import { PACK_DIR, PLAN_FILE, REFS_DIR, STAMP_FILE, runTool, readRenderer, readOr, short, mb } from './handoff-work.mjs'
 import { validScreenshotSpec } from './handoff-screenshot.mjs'
+import { PACK_NAMES, packIdentity, packProblem, samePack } from './handoff-pack.mjs'
 
 export const REFS_MOST_BYTES = 40e6
 export const FILE_MOST_BYTES = 45e6
@@ -87,8 +88,8 @@ function keptReference(entry, hash) {
   return { ...r, name: entry.name ?? r.name }
 }
 
-/** The opening pack's two files, copied out of the commit that holds them. */
-function copyPack(plan, say) {
+/** Reads one file of the opening pack out of the commit that holds it. */
+function fromCommit(plan, say) {
   const { branch, commit, path: dir } = plan.opening
   try {
     git(['cat-file', '-e', `${commit}^{commit}`])
@@ -97,18 +98,37 @@ function copyPack(plan, say) {
     git(['fetch', 'origin', branch])
     git(['cat-file', '-e', `${commit}^{commit}`])
   }
-  fs.mkdirSync(PACK_DIR, { recursive: true })
-  const files = {}
-  for (const name of ['opening.bin', 'manifest.json']) {
-    const bytes = git(['show', `${commit}:${dir}/${name}`])
-    const to = path.join(PACK_DIR, name)
-    if (!fs.existsSync(to) || !fs.readFileSync(to).equals(bytes)) fs.writeFileSync(to, bytes)
-    files[name] = L.sha256File(to)
-  }
-  return files
+  return (name) => git(['show', `${commit}:${dir}/${name}`])
 }
 
-export async function stamp(argv, say = console.log) {
+/**
+ * The pack the plan names, taken for a stamp (order 340, addition 2, b). Its two files are first written to a folder
+ * in work and asked there whether they fit the film of this commit, with the page's own reader (packProblem). Only a
+ * pack that fits is copied to render/opening-pack: a pack of another count or drawn for another timing is never
+ * copied, never made into a reference and never named by a stamp. Returns `{ files }` (the sha256 of the two files)
+ * or `{ why }`. `show`, `into`, `work` and `reader` are for the tests.
+ */
+export async function planPack(plan, { say = /** @type {(line: string) => void} */ (() => {}), show = /** @type {any} */ (null), into = PACK_DIR, work = rel('out', 'work', 'handoff', 'stamp-pack'), reader = /** @type {any} */ (null) } = {}) {
+  const { branch, commit, path: dir } = plan.opening
+  const read = show ?? fromCommit(plan, say)
+  fs.rmSync(work, { recursive: true, force: true })
+  fs.mkdirSync(work, { recursive: true })
+  for (const name of PACK_NAMES) fs.writeFileSync(path.join(work, name), read(name))
+  const where = `${dir} at commit ${commit}${branch ? ` of ${branch}` : ''}, the pack that render/PLAN.json names`
+  const why = await packProblem(work, { where, reader })
+  if (why) return { why: `${why}. Nothing was copied to ${short(into)}, and no reference and no stamp was made from it. Name in render/PLAN.json (opening.commit and opening.path) a pack that was made for the film of this commit, then run the stamp again` }
+  const taken = packIdentity(work)
+  fs.mkdirSync(into, { recursive: true })
+  for (const name of PACK_NAMES) {
+    const bytes = fs.readFileSync(path.join(work, name))
+    const to = path.join(into, name)
+    if (!fs.existsSync(to) || !fs.readFileSync(to).equals(bytes)) fs.writeFileSync(to, bytes)
+  }
+  if (!samePack(packIdentity(into), taken)) return { why: `the opening pack in ${short(into)} is not the pack that was just checked. No reference and no stamp was made. Run the stamp again` }
+  return { files: taken }
+}
+
+export async function stamp(argv, say = console.log, seams = /** @type {any} */ ({})) {
   const args = parseArgs(argv)
   const { cfg, formatById, currentSeasonHashes, Session } = await import('./page.mjs')
   const { Run } = await import('./frames.mjs')
@@ -116,9 +136,15 @@ export async function stamp(argv, say = console.log) {
   const { openPack } = await import('./openingpack.mjs')
   const sharp = (await import('sharp')).default
   const format = formatById(cfg.deliver.master.format)
-  const plan = readOr(PLAN_FILE)
+  const plan = seams.plan ?? readOr(PLAN_FILE)
   const bad = planProblems(plan, format)
   if (bad.length) return { pass: false, why: `the plan is not whole: ${bad.join('; ')}` }
+  // order 340, addition 2, b: the plan's pack is asked whether it fits the film of this commit before anything of it
+  // is copied, read or named. `seams` is for the tests of that: a plan, a pack and a folder in place of the real ones
+  const packDir = seams.into ?? PACK_DIR
+  const taken = await planPack(plan, { say, show: seams.show ?? null, into: packDir, ...(seams.work ? { work: seams.work } : {}), reader: seams.reader ?? null })
+  if (taken.why) return { pass: false, why: taken.why }
+  const packFiles = taken.files
   const hash = engineHash()
   const built = readOr(rel('dist', 'build.json'))
   if (built?.engineHash !== hash) return { pass: false, why: `the build is not made for engine ${hash}. Run npm run build first` }
@@ -131,9 +157,8 @@ export async function stamp(argv, say = console.log) {
   const ctx = { say, note: () => {}, T: {}, H: rel('out', 'work', 'handoff') }
   const work = rel('out', 'work', 'handoff', 'stamp-frames')
 
-  const packFiles = copyPack(plan, say)
-  say(`the opening pack is in ${short(PACK_DIR)}: opening.bin ${packFiles['opening.bin'].slice(0, 12)}, manifest.json ${packFiles['manifest.json'].slice(0, 12)}`)
-  const pack = await openPack(PACK_DIR)
+  say(`the opening pack is in ${short(packDir)} and fits the film of this commit: opening.bin ${packFiles['opening.bin'].slice(0, 12)}, manifest.json ${packFiles['manifest.json'].slice(0, 12)}`)
+  const pack = await openPack(packDir)
   if (pack.width !== format.width || pack.height !== format.height) return { pass: false, why: `the opening pack is ${pack.width} x ${pack.height}, not ${format.width} x ${format.height}` }
 
   // the frames: those kept for this engine stay, the others are drawn (or left to another helper by --only)
@@ -182,9 +207,9 @@ export async function stamp(argv, say = console.log) {
   }
   for (const entry of plan.frames.filter((f) => f.what === 'opening')) {
     if (entry.frame >= pack.frameCount) return { pass: false, why: `the opening has frames 0 to ${pack.frameCount - 1}, and the plan names ${entry.frame}` }
-    const kept = keptReference(entry, hash)
-    if (kept && kept.pack === packFiles['opening.bin']) references.push(kept)
-    else references.push(await makeReference(entry, await pack.frame(entry.frame), pack.width, pack.height, { engineHash: hash, samples: 0, pack: packFiles['opening.bin'], renderer: 'none: read from the opening pack, never drawn', browser: '' }))
+    // a reference of the opening is made from the pack that was just checked, every time: the same pack gives the
+    // same files, and a pack with the same pictures and another manifest can not keep an older reference
+    references.push(await makeReference(entry, await pack.frame(entry.frame), pack.width, pack.height, { engineHash: hash, samples: 0, pack: packFiles['opening.bin'], renderer: 'none: read from the opening pack, never drawn', browser: '' }))
   }
   const order = (r) => plan.frames.findIndex((f) => f.what === r.what && f.frame === r.frame)
   references.sort((a, b) => order(a) - order(b))

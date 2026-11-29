@@ -3,6 +3,7 @@
 // finished chunks count for an approved render. Rules only: nothing here reads the machine or starts anything.
 // tools/lib/handoff-work.mjs does the reading and the writing with these rules.
 import crypto from 'node:crypto'
+import { packShort, samePack } from './packid.mjs'
 
 const sha = (text) => crypto.createHash('sha256').update(text).digest('hex')
 const gbText = (bytes) => `${(bytes / 1024 ** 3).toFixed(1)} GB`
@@ -272,15 +273,23 @@ export function remainingText(left) {
  * the approved test passed on (the engine, the calibration picture, the renderer string, Chrome's version), when
  * the tool's own ledger says which driver was read before its first frame and that is the test's driver, when its
  * bytes have the sha256 its record names, and when the tool has not rejected this very chunk before. A chunk of
- * the opening is read from the pack and drawn by no card: its bytes and the ledger of rejected chunks are held.
- * @param {{ what: string, record: any, bytesSha: string, identity: Record<string, string>, calibration: string, drawn?: { driver?: string } | null, rejected?: { key: string, time?: string, sha256?: string }[], key: string, allowSoftware?: boolean }} o
+ * the opening is read from the pack and drawn by no card: its bytes and the ledger of rejected chunks are held,
+ * and since order 340, addition 2, the build and the pack it was made from (`pack`, the identity of the pack this
+ * render reads).
+ * @param {{ what: string, record: any, bytesSha: string, identity: Record<string, string>, calibration: string, drawn?: { driver?: string } | null, rejected?: { key: string, time?: string, sha256?: string }[], key: string, allowSoftware?: boolean, pack?: Record<string, string> | null }} o
  * @returns {string} empty when the chunk counts, else why it does not
  */
-export function chunkProblem({ what, record, bytesSha, identity, calibration, drawn = null, rejected = [], key }) {
+export function chunkProblem({ what, record, bytesSha, identity, calibration, drawn = null, rejected = [], key, pack = null }) {
   if (!record) return 'it left no record'
   if (rejected.some((r) => r.key === key && r.time === record.time && r.sha256 === record.sha256)) return 'the tool rejected this very chunk before, and a rejected chunk is never taken again'
   if (bytesSha !== record.sha256) return `its bytes are not the ones its record names (sha256 ${String(bytesSha).slice(0, 12)}, the record says ${String(record.sha256).slice(0, 12)})`
-  if (what === 'opening') return ''
+  if (what === 'opening') {
+    // order 340, addition 2, c: a chunk of the opening is taken again only when it was made by this build from the
+    // pack this render reads. A chunk made from another pack, or one whose record names no pack, is drawn again
+    if (record.engineHash !== identity.engineHash) return `it was made by engine ${record.engineHash}, and the approved test passed on ${identity.engineHash}`
+    if (!samePack(record.pack, pack)) return record.pack ? `it was made from another opening pack (${packShort(record.pack)}) than the one this render reads (${packShort(pack)})` : `its record does not name the opening pack it was made from, and this render reads ${packShort(pack)}`
+    return ''
+  }
   if (record.engineHash !== identity.engineHash) return `it was drawn by engine ${record.engineHash}, and the approved test passed on ${identity.engineHash}`
   if (!calibration || record.calibration !== calibration) return 'it names another calibration picture than the one the approved test saw'
   if (record.graphics !== identity.renderer) return `it was drawn on "${record.graphics}", and the approved test passed on "${identity.renderer}"`

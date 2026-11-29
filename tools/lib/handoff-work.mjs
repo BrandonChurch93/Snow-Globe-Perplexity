@@ -14,11 +14,14 @@ import * as X from './handoff-machine.mjs'
 import { PROFILE_ENV, profileRoot } from './handoff-processes.mjs'
 import { BUNDLE_RECORDS, addBundleFile, discardBundle, fileMatches, startBundle, unexpectedEntries } from './handoff-owned-files.mjs'
 import { compareLoopScreenshot, decodeScreenshot, validScreenshotSpec } from './handoff-screenshot.mjs'
+import * as P from './handoff-pack.mjs'
 
 export const STAMP_DIR = rel('render')
 export const STAMP_FILE = rel('render', 'STAMP.json')
 export const PLAN_FILE = rel('render', 'PLAN.json')
 export const PACK_DIR = rel('render', 'opening-pack')
+/** What the one who meets a pack that is refused does: the pack and the stamp are made by the one who released the film. */
+export const PACK_NEXT = 'The files of render/opening-pack and render/STAMP.json come with the commit and are not made on this machine: stop here and send these words to the one who released the film.'
 export const REFS_DIR = rel('render', 'refs')
 const WIN = process.platform === 'win32'
 const short = (p) => path.relative(rel(), p).split(path.sep).join('/') || '.'
@@ -931,6 +934,10 @@ async function shortTestOnce(ctx) {
   Object.assign(result, { engineHash: hash, machine: machineId(), small: mode.small, software: doc.software === true, renderer: doc.renderer, browser: doc.page.browser, width: mode.format.width, height: mode.format.height, switches: { ...ctx.T } })
   const counts = { 'film-b': L.countsOf(stamp.samples?.['film-b']), loop: L.countsOf(stamp.samples?.loop) }
   const refs = stamp.references.filter((r) => !ctx.T.refs || ctx.T.refs.split('+').includes(`${r.what}:${r.frame}`))
+  // order 340, addition 2, b: before a frame of the pack is compared with a reference or made into a chunk, the pack
+  // is asked whether it is the one the stamp names and whether it fits the film of this commit
+  const packWhy = await P.packProblem(PACK_DIR, { named: stamp.opening?.files, where: short(PACK_DIR) })
+  if (packWhy) return fail(`${packWhy}. Nothing was drawn and nothing was compared. ${PACK_NEXT}`)
   const stretch = L.stretchPlan(ctx.T.stretch || (mode.small ? '708-731/6' : ''), stamp.test.stretch, mode.chunk)
   const size = stretch.size
   const memoryHolds = mode.small ? 2 : procsMemoryHolds(os.totalmem())
@@ -1337,12 +1344,23 @@ function renderParts(stamp, mode) {
 }
 
 /** A small pack of the opening for the tool's own tests, made from the real one: every frame, at the small size. */
-async function smallPack(ctx, mode) {
+export async function smallPack(ctx, mode, { from = PACK_DIR, named = /** @type {any} */ (undefined), hash = engineHash(), reader = /** @type {any} */ (null) } = {}) {
   const dir = path.join(ctx.H, 'small-pack')
   const { openPack, buildPack, hasPack, PACK_FILES } = await import('./openingpack.mjs')
-  if (hasPack(dir)) return dir
+  // order 340, addition 2, b and c: the pack is asked first whether it is the one named and fits the film, and a
+  // small pack on disk is used again only when it was made from this very pack, with this build, at this size
+  const why = await P.packProblem(from, { named, where: short(from), reader })
+  if (why) throw new Error(why)
+  const made0 = { from: P.packIdentity(from), engineHash: hash, width: mode.format.width, height: mode.format.height }
+  let stale = ''
+  if (hasPack(dir)) {
+    stale = P.smallPackProblem(dir, made0)
+    if (!stale) return dir
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
   const sharp = (await import('sharp')).default
-  const pack = await openPack(PACK_DIR)
+  const pack = await openPack(from)
+  if (stale) ctx.say(`the small pack in ${short(dir)} is made again, all ${pack.frameCount} frames of it: ${stale}, and this run reads ${P.packShort(made0.from)} with build ${hash}`)
   const made = buildPack({ width: mode.format.width, height: mode.format.height, fps: pack.fps })
   let last = null
   let lastSmall = null
@@ -1358,6 +1376,7 @@ async function smallPack(ctx, mode) {
   fs.mkdirSync(dir, { recursive: true })
   fs.writeFileSync(path.join(dir, PACK_FILES.bin), out.bin)
   fs.writeFileSync(path.join(dir, PACK_FILES.manifest), out.manifest)
+  writeJson(path.join(dir, P.SMALL_RECORD), P.smallPackRecord(dir, made0))
   return dir
 }
 
@@ -1534,7 +1553,7 @@ function chunkJudge(mode, now) {
     const k = now()
     const key = chunkKey(what, c)
     const record = readOr(`${stem}.json`)
-    return { there: true, record, stem, key, why: A.chunkProblem({ what, record, bytesSha: sums.get(at), identity: k.identity, calibration: k.calibration ?? '', drawn: k.ledger.drawn[key] ?? null, rejected: k.ledger.rejected, key }) }
+    return { there: true, record, stem, key, why: A.chunkProblem({ what, record, bytesSha: sums.get(at), identity: k.identity, calibration: k.calibration ?? '', drawn: k.ledger.drawn[key] ?? null, rejected: k.ledger.rejected, key, pack: what === 'opening' ? k.pack?.() ?? null : null }) }
   }
 }
 
@@ -1588,7 +1607,10 @@ export async function fullRender(ctx) {
   let cal = await keptCalibration(ctx, mode, hash, parts, { draw: false })
   // a chunk on disk counts only for the build the approved test passed on, with the bytes its record names
   const ledger = readLedger(ctx)
-  const judge = chunkJudge(mode, () => ({ identity: test?.identity ?? {}, calibration: test?.identity?.calibration ?? '', ledger }))
+  // a chunk of the opening counts only when it was made from the pack this render reads: the pack the stamp names,
+  // or in the tool's own small run the small pack that was made from it (order 340, addition 2, c)
+  const packNow = () => (mode.small ? P.packIdentity(path.join(ctx.H, 'small-pack')) : (stamp.opening?.files ?? null))
+  const judge = chunkJudge(mode, () => ({ identity: test?.identity ?? {}, calibration: test?.identity?.calibration ?? '', ledger, pack: packNow }))
   const done = (what, c) => judge(what, c).why === ''
   const planNow = L.resumePlan({ parts, chunkFrames: mode.chunk, batchChunks: BATCH_CHUNKS, done })
   // what is drawn, encoded or delivered already needs no room again: the room is asked for the work that remains
@@ -1597,6 +1619,11 @@ export async function fullRender(ctx) {
   const refusals = L.renderRefusals({ stamp, engineHash: hash, doctor: doc, test, sound, freeGb: L.gb(X.freeBytes(rel())), needGb: L.gb(left.total), small: mode.small, machine: machineId() })
   if (refusals.length) return fail(`the full render is refused, and nothing was drawn: ${refusals.join('. ')}`, { refused: true, refusals })
   if (!mode.small && test.software) return fail('the short test here was drawn in software, so no full render starts on this machine', { refused: true })
+  // order 340, addition 2, b: the pack is asked whether it is the one the stamp names and fits the film of this
+  // commit, before a chunk on disk is set aside and before one is drawn or encoded from it. (The count of finished
+  // chunks above is only for the room on the disk: nothing is taken or deleted by it.)
+  const packWhy = await P.packProblem(PACK_DIR, { named: stamp.opening?.files, where: short(PACK_DIR) })
+  if (packWhy) return fail(`the full render is refused, and nothing was drawn: ${packWhy}. ${PACK_NEXT}`, { refused: true })
   // the build the test passed on is the build that is here now: the engine, the stamp's references and floors, the
   // kept calibration picture, the card, its driver and Chrome. Else nothing is drawn
   if (!test.identity) return fail(A.NO_IDENTITY, { refused: true })
@@ -1730,7 +1757,14 @@ export async function fullRender(ctx) {
     return free < floor ? `only ${L.gb(free).toFixed(1)} GB of disk is free and the films still to encode need ${L.gb(floor).toFixed(1)} GB. Nothing drawn is lost: make room and run the same line again` : ''
   }
 
-  const packDir = mode.small ? await smallPack(ctx, mode) : PACK_DIR
+  let packDir = PACK_DIR
+  if (mode.small) {
+    try {
+      packDir = await smallPack(ctx, mode, { named: stamp.opening?.files, hash })
+    } catch (e) {
+      return end(fail(`the small pack of the opening could not be made: ${String(e?.message ?? e).split('\n')[0]}`))
+    }
+  }
   for (const part of parts) {
     const plan = L.resumePlan({ parts: [part], chunkFrames: mode.chunk, batchChunks: BATCH_CHUNKS, done })[0]
     ctx.say(`${part.what}: ${plan.finished} of ${plan.chunks} chunks are finished, ${plan.batches.length} ${plan.batches.length === 1 ? 'batch' : 'batches'} to draw`)

@@ -4,6 +4,7 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import crypto from 'node:crypto'
 import { loadConfig, readJson, rel, writeJson } from './paths.mjs'
+import { samePack } from './packid.mjs'
 
 const cfg = loadConfig()
 export const M = cfg.deliver.master
@@ -836,6 +837,8 @@ export function recordMatchesRun(r, want) {
   if (want.renderer !== undefined && r.renderer !== want.renderer) return false
   if (want.calibration !== undefined && (r.calibration ?? null) !== want.calibration) return false
   if (!!r.test !== !!want.test) return false
+  // order 340, addition 2, c: a chunk of the opening is this run's only when it was made from the pack this run reads
+  if (want.pack !== undefined && !samePack(r.pack, want.pack)) return false
   if (want.motion !== undefined) {
     if (JSON.stringify(r.motion ?? null) !== JSON.stringify(want.motion)) return false
     if (!Array.isArray(r.frameSamples) || r.frameSamples.length !== want.last - want.first + 1 || r.frameSamples.some((n) => !Number.isInteger(n) || n < want.samples)) return false

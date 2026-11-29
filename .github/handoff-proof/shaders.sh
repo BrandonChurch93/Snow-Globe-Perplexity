@@ -14,11 +14,24 @@ if [ -z "$BRANCH" ] || [ -z "$SHA" ]; then
   SHA="$GITHUB_SHA"
   note "other-head.txt names no head: the shaders of this push are listed"
 fi
+# The branch and the commit go into lines that proof.sh runs through eval. So a branch is taken only as a plain branch
+# name (the same check as guide-lines.mjs makes of the proof's branch) and a commit only as 40 hex characters.
+# Anything else is refused here in words, before a line is run, and both are quoted in the lines all the same.
+PLAIN_BRANCH='^[A-Za-z0-9_][A-Za-z0-9_./-]*$'
+FULL_SHA='^[0-9a-f]{40}$'
+if ! [[ "$BRANCH" =~ $PLAIN_BRANCH ]]; then
+  note "PROBLEM: the branch whose shaders were to be listed is not a plain branch name (letters, digits, and _ . / - after the first character). Nothing was cloned and no line was run."
+  exit 0
+fi
+if ! [[ "$SHA" =~ $FULL_SHA ]]; then
+  note "PROBLEM: the commit whose shaders were to be listed is not 40 hex characters. Nothing was cloned and no line was run."
+  exit 0
+fi
 note "the head whose shaders are listed: branch $BRANCH, commit $SHA"
-line clone 0 "git clone --filter=blob:none --single-branch --branch $BRANCH https://github.com/BrandonChurch93/Snow-Globe-Perplexity.git shaders"
+line clone 0 "git clone --filter=blob:none --single-branch --branch '$BRANCH' https://github.com/BrandonChurch93/Snow-Globe-Perplexity.git shaders"
 line cd 0 'cd shaders'
 pwd > "$PROOF_OUT/clone-path-shaders.txt"
-line checkout 0 "git checkout --quiet --detach $SHA"
+line checkout 0 "git checkout --quiet --detach '$SHA'"
 note "clone head: $(git rev-parse HEAD)"
 note "engine hash of this head: $(node "$HELP/engine-hash.mjs" .)"
 line install 0 'npm ci --no-audit --no-fund'

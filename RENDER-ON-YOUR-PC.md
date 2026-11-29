@@ -705,6 +705,7 @@ Bad, each with the one thing to do:
 | the page draws in software, or on another card | stop and report. Nothing drawn is lost |
 | too little free disk (`only ... GB of disk is free ...`) | stop and report. Nothing drawn is lost. When Brandon says he has made room, run the same line again |
 | `"<word>" is still at work in the background` | no stop: run the line that sentence names until it ends, then the render line |
+| `the opening pack in render/opening-pack is not the pack the stamp names ...` or `... does not fit the film of this commit ...` (the short test of step 1 can say the same) | stop and report, with those words. The pack and the stamp come with the commit and the remote team makes them; nothing on this machine can. Do not run the line again. A line that says a chunk of the opening `on disk is not taken` because it was made from another pack is no stop: the tool draws that chunk again by itself |
 | anything else | stop and report |
 
 The tool itself tries nothing a second time: when a picture cannot be drawn it stops at once, keeps every

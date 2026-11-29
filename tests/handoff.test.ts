@@ -6,7 +6,12 @@ import { describe, expect, it } from 'vitest'
 import * as L from '../tools/lib/handoff.mjs'
 import * as A from '../tools/lib/handoff-approve.mjs'
 import * as S from '../tools/lib/handoff-shaders.mjs'
-import { planProblems } from '../tools/lib/handoff-stamp.mjs'
+import { planPack, planProblems, stamp as makeStamp } from '../tools/lib/handoff-stamp.mjs'
+import * as Pack from '../tools/lib/handoff-pack.mjs'
+import { openPack } from '../tools/lib/openingpack.mjs'
+import { engineHash, sha256 } from '../tools/lib/hashes.mjs'
+import { openingPlan } from '../src/film/opening'
+import { readManifest } from '../src/film/openingPack'
 import { crc32, zipRead, zipWrite } from '../tools/lib/handoff-zip.mjs'
 import * as WinFs from '../tools/lib/handoff-win-fs.mjs'
 import * as Work from '../tools/lib/handoff-work.mjs'
@@ -2154,10 +2159,12 @@ describe("order 312, the guards: Brandon's yes, the build of the test, and the c
     // the driver is not in the chunk's own record: the tool's ledger says which one was read before its first frame
     expect(ask({ drawn: null })).toBe('the tool holds no record of the driver that was read before its first frame')
     expect(ask({ drawn: { driver: '32.0.15.7000 (NVIDIA GeForce RTX 5080)' } })).toContain('the driver read before its first frame was 32.0.15.7000')
-    // a chunk of the opening is read from the pack and drawn by no card: its bytes are held
-    const opening = { ...record, engineHash: 'none', graphics: 'none', browser: '' }
-    expect(A.chunkProblem({ what: 'opening', record: opening, bytesSha: SHA('9'), identity: id, calibration: id.calibration, drawn: null, rejected: [], key: 'opening/x' })).toBe('')
-    expect(A.chunkProblem({ what: 'opening', record: opening, bytesSha: SHA('8'), identity: id, calibration: id.calibration, drawn: null, rejected: [], key: 'opening/x' })).toContain('its bytes are not the ones its record names')
+    // a chunk of the opening is read from the pack and drawn by no card: its bytes are held, and the build and the
+    // pack it was made from (order 340, addition 2; the tests of that are at the end of this file)
+    const pack = { 'opening.bin': SHA('1'), 'manifest.json': SHA('2') }
+    const opening = { ...record, graphics: 'none', browser: '', pack }
+    expect(A.chunkProblem({ what: 'opening', record: opening, bytesSha: SHA('9'), identity: id, calibration: id.calibration, drawn: null, rejected: [], key: 'opening/x', pack })).toBe('')
+    expect(A.chunkProblem({ what: 'opening', record: opening, bytesSha: SHA('8'), identity: id, calibration: id.calibration, drawn: null, rejected: [], key: 'opening/x', pack })).toContain('its bytes are not the ones its record names')
   })
   it('never takes a chunk again that the tool rejected once', () => {
     const record = { engineHash: E, calibration: id.calibration, graphics: id.renderer, browser: 'Chrome 147.0.7727.15', sha256: SHA('9'), bytes: 1000, time: '2026-11-28T11:30:00.000Z' }
@@ -3164,5 +3171,350 @@ describe('order 340: the three things the third reader asked for, and the openin
     } finally {
       fs.rmSync(root, { recursive: true, force: true })
     }
+  })
+})
+
+describe('order 340, addition 2: a pack is asked before it is used, and what is taken again was made from it', () => {
+  const reader = { readManifest, plan: openingPlan() }
+  const real = rel('render', 'opening-pack')
+  const hd = rel('public', 'opening')
+  type Manifest = { frameCount: number; frames: number[]; states: { typed: number }[] }
+  const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'pack-340-'))
+  /** A pack made from the one in `from`: the same pictures, and a manifest that `change` may alter. */
+  const packOf = (from: string, dir: string, change: (m: Manifest) => void = () => {}, tail = '') => {
+    fs.mkdirSync(dir, { recursive: true })
+    const m = JSON.parse(fs.readFileSync(path.join(from, 'manifest.json'), 'utf8')) as Manifest
+    change(m)
+    fs.writeFileSync(path.join(dir, 'manifest.json'), JSON.stringify(m) + tail)
+    fs.copyFileSync(path.join(from, 'opening.bin'), path.join(dir, 'opening.bin'))
+    return dir
+  }
+  // the reader's stale pack: the count and the rate of the film, and key 12 one frame late
+  const late = (m: Manifest) => {
+    m.states[reader.plan.keyTaps[11]!]!.typed = 11
+  }
+  const shorter = (m: Manifest) => {
+    m.frameCount -= 1
+    m.frames.pop()
+    m.states.pop()
+  }
+  const treeOf = (dir: string) => fs.readdirSync(dir).sort().map((n) => `${n} ${L.sha256File(path.join(dir, n))}`)
+
+  it('b, the stamp: a stale pack of the same count can not become its own reference or its own stamp', async () => {
+    const t = tmp()
+    try {
+      const plan = readJson(rel('render', 'PLAN.json'))
+      const before = { stamp: L.sha256File(rel('render', 'STAMP.json')), refs: treeOf(rel('render', 'refs')), pack: treeOf(real) }
+      const stale = packOf(real, path.join(t, 'stale'), late)
+      const show = (dir: string) => (name: string) => fs.readFileSync(path.join(dir, name))
+      // the stamp itself, with the stale pack in place of the one the plan's commit holds
+      const said: string[] = []
+      const r = await makeStamp(['--released', 'false'], (l: string) => said.push(l), { plan, show: show(stale), into: path.join(t, 'into'), work: path.join(t, 'work'), reader })
+      expect(r.pass).toBe(false)
+      expect(r.why).toContain(`${plan.opening.path} at commit ${plan.opening.commit}`)
+      expect(r.why).toMatch(/does not fit the film of this commit: the opening pack was drawn for another timing: on frame \d+ the pack shows characters typed 11, and the film's opening has characters typed 12 there/)
+      expect(r.why).toContain('Nothing was copied to')
+      expect(r.why).toContain('no reference and no stamp was made from it')
+      expect(r.why).toContain('then run the stamp again')
+      // nothing of it reached the folder of the pack, the references or the stamp
+      expect(fs.existsSync(path.join(t, 'into'))).toBe(false)
+      expect({ stamp: L.sha256File(rel('render', 'STAMP.json')), refs: treeOf(rel('render', 'refs')), pack: treeOf(real) }).toEqual(before)
+      // a pack of another count is named by its count
+      const short = await planPack(plan, { show: show(packOf(real, path.join(t, 'short'), shorter)), into: path.join(t, 'into2'), work: path.join(t, 'work2'), reader })
+      expect(short.why).toContain(`the opening pack holds ${OPENING_PIN.frames - 1} frames`)
+      expect(fs.existsSync(path.join(t, 'into2'))).toBe(false)
+      // and the pack the plan names is taken, through the page's reader as it is loaded from the source
+      const good = await planPack(plan, { show: show(real), into: path.join(t, 'into3'), work: path.join(t, 'work3') })
+      expect(good.why).toBeUndefined()
+      expect(good.files).toEqual(readJson(rel('render', 'STAMP.json')).opening.files)
+      expect(treeOf(path.join(t, 'into3'))).toEqual(treeOf(real))
+    } finally {
+      fs.rmSync(t, { recursive: true, force: true })
+    }
+  }, 120_000)
+
+  it('b, the short test and the render: a pack that is not the one the stamp names, or does not fit the film, is refused in words', async () => {
+    const t = tmp()
+    try {
+      const named = Pack.packIdentity(real)
+      expect(named).toEqual(readJson(rel('render', 'STAMP.json')).opening.files)
+      expect(await Pack.packProblem(real, { named, where: 'render/opening-pack', reader })).toBe('')
+      // the same pictures under another manifest: not the pack the stamp names
+      const other = packOf(real, path.join(t, 'other'), () => {}, ' \n \n')
+      expect(await Pack.packProblem(other, { named, where: 'render/opening-pack', reader })).toMatch(/^the opening pack in render\/opening-pack is not the pack the stamp names: manifest\.json has the sha256 [0-9a-f]{12} and the stamp names b63aaf26c913$/)
+      // a stale pack that became its own stamp: its own sha256 are named, and it still does not fit the film
+      const stale = packOf(real, path.join(t, 'stale'), late)
+      expect(await Pack.packProblem(stale, { named: Pack.packIdentity(stale), where: 'render/opening-pack', reader })).toMatch(/^the opening pack in render\/opening-pack \(opening\.bin 949f420cb28d, manifest\.json [0-9a-f]{12}\) does not fit the film of this commit: the opening pack was drawn for another timing: on frame \d+ the pack shows characters typed 11/)
+      expect(await Pack.packProblem(packOf(real, path.join(t, 'short'), shorter), { where: 'render/opening-pack', reader })).toContain(`the opening pack holds ${OPENING_PIN.frames - 1} frames`)
+      expect(await Pack.packProblem(path.join(t, 'none'), { named, where: 'render/opening-pack', reader })).toBe('there is no opening pack in render/opening-pack (its two files are opening.bin and manifest.json)')
+      // where the tool asks: in the short test before a frame is compared, in the render before a chunk on disk is
+      // set aside, a small pack is made or the master is run, and with the stamp's own two sha256 both times
+      const work = fs.readFileSync(rel('tools', 'lib', 'handoff-work.mjs'), 'utf8')
+      const ask = 'await P.packProblem(PACK_DIR, { named: stamp.opening?.files, where: short(PACK_DIR) })'
+      const test = work.slice(work.indexOf('async function shortTestOnce('), work.indexOf('function addTally('))
+      expect(test.indexOf(ask)).toBeGreaterThan(0)
+      for (const use of ['await openPack(PACK_DIR)', "'--pack', PACK_DIR]", 'await loadReference(', 'await keptCalibration(', 'await fillSimcache(']) expect(test.indexOf(ask), use).toBeLessThan(test.indexOf(use))
+      const render = work.slice(work.indexOf('export async function fullRender('))
+      expect(render.indexOf(ask)).toBeGreaterThan(0)
+      for (const use of ['rejectChunk(ctx, mode, ledger, part.what, c, v)', 'await smallPack(ctx, mode', "await runTool(ctx, 'master.mjs', args"]) expect(render.indexOf(ask), use).toBeLessThan(render.indexOf(use))
+      expect(render).toContain('`the full render is refused, and nothing was drawn: ${packWhy}. ${PACK_NEXT}`')
+    } finally {
+      fs.rmSync(t, { recursive: true, force: true })
+    }
+  }, 120_000)
+
+  it('b and c, the small pack: one on disk that was made from another pack is not used again, and a stale pack is never made small', async () => {
+    const t = tmp()
+    try {
+      const said: string[] = []
+      const ctx = { H: path.join(t, 'H'), say: (l: string) => said.push(l) }
+      const mode = { format: { width: 96, height: 54 } }
+      const from = packOf(hd, path.join(t, 'from'))
+      const opts = { from, named: Pack.packIdentity(from), hash: 'e'.repeat(16), reader }
+      const dir = await Work.smallPack(ctx, mode, opts)
+      const small = await openPack(dir)
+      expect([small.width, small.height, small.frameCount]).toEqual([96, 54, OPENING_PIN.frames])
+      const made = treeOf(dir)
+      const times = () => fs.readdirSync(dir).sort().map((n) => fs.statSync(path.join(dir, n)).mtimeMs)
+      const at = times()
+      // started again with nothing changed: the same small pack, not written again, and not a word
+      expect(await Work.smallPack(ctx, mode, opts)).toBe(dir)
+      expect(times()).toEqual(at)
+      expect(said).toEqual([])
+      // the pack is exchanged for another one that fits the film: the small pack is made again, and the line says why
+      packOf(hd, from, () => {}, ' \n \n')
+      const opts2 = { ...opts, named: Pack.packIdentity(from) }
+      await Work.smallPack(ctx, mode, opts2)
+      expect(said).toHaveLength(1)
+      expect(said[0]).toMatch(new RegExp(`^the small pack in .*small-pack is made again, all ${OPENING_PIN.frames} frames of it: it was made from another pack \\(opening\\.bin [0-9a-f]{12}, manifest\\.json [0-9a-f]{12}\\), and this run reads opening\\.bin [0-9a-f]{12}, manifest\\.json [0-9a-f]{12} with build e{16}$`))
+      expect(readJson(path.join(dir, Pack.SMALL_RECORD)).from).toEqual(opts2.named)
+      // another build makes it again too, and so does a small pack that does not say what it was made from
+      expect(Pack.smallPackProblem(dir, { from: opts2.named, engineHash: 'f'.repeat(16), width: 96, height: 54 })).toBe(`it was made with another build (${'e'.repeat(16)})`)
+      fs.rmSync(path.join(dir, Pack.SMALL_RECORD))
+      expect(Pack.smallPackProblem(dir, { from: opts2.named, engineHash: opts.hash, width: 96, height: 54 })).toBe('it does not say which pack it was made from')
+      said.length = 0
+      await Work.smallPack(ctx, mode, opts2)
+      expect(said[0]).toContain('it does not say which pack it was made from')
+      expect(treeOf(dir).filter((l) => !l.startsWith(Pack.SMALL_RECORD))).toEqual(made.filter((l) => !l.startsWith(Pack.SMALL_RECORD)))
+      // a pack that is not the one named, and a stale pack of the same count, are refused before anything is made small
+      await expect(Work.smallPack(ctx, mode, opts)).rejects.toThrow(/is not the pack the stamp names/)
+      packOf(hd, from, late)
+      const kept = times()
+      await expect(Work.smallPack(ctx, mode, { ...opts, named: Pack.packIdentity(from) })).rejects.toThrow(/does not fit the film of this commit: the opening pack was drawn for another timing/)
+      expect(times()).toEqual(kept)
+    } finally {
+      fs.rmSync(t, { recursive: true, force: true })
+    }
+  }, 240_000)
+
+  it('c, the render: a chunk of the opening counts only when this build made it from the pack this render reads', () => {
+    const id = { engineHash: 'e1', renderer: 'r', driver: 'd', chrome: 'c', calibration: SHA('a') }
+    const pack = { 'opening.bin': SHA('1'), 'manifest.json': SHA('2') }
+    const record = { what: 'opening', first: 0, last: 29, engineHash: 'e1', sha256: SHA('9'), time: 't', pack }
+    const ask = (over: Record<string, unknown> = {}) => A.chunkProblem({ what: 'opening', record, bytesSha: SHA('9'), identity: id, calibration: id.calibration, drawn: null, rejected: [], key: 'opening/x', pack, ...over })
+    expect(ask()).toBe('')
+    expect(ask({ pack: { ...pack, 'manifest.json': SHA('3') } })).toBe(`it was made from another opening pack (opening.bin ${'1'.repeat(12)}, manifest.json ${'2'.repeat(12)}) than the one this render reads (opening.bin ${'1'.repeat(12)}, manifest.json ${'3'.repeat(12)})`)
+    expect(ask({ record: { ...record, pack: undefined } })).toBe(`its record does not name the opening pack it was made from, and this render reads opening.bin ${'1'.repeat(12)}, manifest.json ${'2'.repeat(12)}`)
+    expect(ask({ record: { ...record, engineHash: 'e0' } })).toBe('it was made by engine e0, and the approved test passed on e1')
+    expect(ask({ pack: null })).toContain('than the one this render reads (no pack)')
+    // the render hands the judge the pack it reads: the stamp's, or in the tool's own small run the small pack
+    const work = fs.readFileSync(rel('tools', 'lib', 'handoff-work.mjs'), 'utf8')
+    expect(work).toContain("const packNow = () => (mode.small ? P.packIdentity(path.join(ctx.H, 'small-pack')) : (stamp.opening?.files ?? null))")
+    expect(work).toContain("pack: what === 'opening' ? k.pack?.() ?? null : null })")
+  })
+
+  const haveFfmpeg = !spawnSync('ffmpeg', ['-version']).error
+  describe('c, the master of the opening on real runs', () => {
+    const tool = rel('tools', 'master.mjs')
+    const out = rel('out', 'master', 'test', 'opening')
+    const work = rel('out', 'work', 'master', 'test', 'opening')
+    const stem = (first: number) => `opening-${String(first).padStart(6, '0')}-${String(first + 1).padStart(6, '0')}`
+    const framesDir = (first: number) => path.join(work, `frames-${String(first).padStart(6, '0')}-${String(first + 1).padStart(6, '0')}`)
+    // the tool writes a test's chunks into the clone's own test folders: this test takes away what it wrote, and no more
+    const sweep = (firsts: number[]) => {
+      for (const f of firsts) {
+        for (const dir of [out, work]) for (const n of fs.existsSync(dir) ? fs.readdirSync(dir) : []) if (n.startsWith(stem(f))) fs.rmSync(path.join(dir, n), { force: true })
+        fs.rmSync(framesDir(f), { recursive: true, force: true })
+      }
+    }
+    const run = (pack: string, first: number, last: number, ...more: string[]) => {
+      const r = spawnSync(process.execPath, [tool, '--what', 'opening', '--format', 'hd', '--chunk', '2', '--first', String(first), '--last', String(last), '--pack', pack, ...more], { encoding: 'utf8', cwd: rel() })
+      return { code: r.status, text: `${r.stdout}\n${r.stderr}` }
+    }
+    const fileFacts = (first: number) => ['mp4', 'json'].map((e) => fs.statSync(path.join(out, `${stem(first)}.${e}`))).map((s) => `${s.size} ${s.mtimeMs}`)
+
+    it.runIf(haveFfmpeg)('a run started again with nothing changed draws no finished chunk twice, and a finished chunk is not taken after the pack is exchanged', () => {
+      const t = tmp()
+      sweep([146, 148])
+      try {
+        const pack = packOf(hd, path.join(t, 'pack'))
+        const first = run(pack, 146, 149)
+        expect(first.code, first.text).toBe(0)
+        expect(first.text).toContain('0 chunks are finished, 2 to do, 4 frames to render')
+        expect(first.text).not.toContain('drawn again')
+        const record = readJson(path.join(out, `${stem(146)}.json`))
+        const facts = [fileFacts(146), fileFacts(148)]
+        // nothing changed: both chunks are taken as they are, no frame is read and no chunk is encoded
+        const again = run(pack, 146, 149)
+        expect(again.code, again.text).toBe(0)
+        expect(again.text).toContain('2 chunks are finished, 0 to do, 0 frames to render')
+        expect(again.text).not.toMatch(/drawn again|^finished opening-| · frame \d+ · /m)
+        expect([fileFacts(146), fileFacts(148)]).toEqual(facts)
+        // the pack is exchanged for a stale one of the same count: the finished chunks are not taken, the line
+        // says how many and why, and the stale pack stops the run before a frame of it is read
+        packOf(hd, pack, late)
+        const stale = run(pack, 146, 149)
+        expect(stale.code, stale.text).not.toBe(0)
+        expect(stale.text).toContain('0 chunks are finished, 2 to do')
+        expect(stale.text).toMatch(/drawn again: 2 finished chunks of the opening, made from another opening pack \(opening\.bin [0-9a-f]{12}, manifest\.json [0-9a-f]{12}\)\. This run reads the pack in .* with build [0-9a-f]{16}, and takes again only what was made from that pack with that build\./)
+        expect(stale.text).toContain('the opening pack was drawn for another timing')
+        expect(stale.text).not.toMatch(/^finished opening-/m)
+        // a chunk names the pack and the build it was made from
+        expect(record.pack).toEqual(Pack.packIdentity(packOf(hd, path.join(t, 'same'))))
+        expect(record.engineHash).toBe(engineHash())
+        // exchanged for a pack that fits the film: both chunks are made again from it and name it
+        packOf(hd, pack, () => {}, ' \n \n')
+        const other = run(pack, 146, 149)
+        expect(other.code, other.text).toBe(0)
+        expect(other.text).toMatch(/drawn again: 2 finished chunks of the opening, made from another opening pack/)
+        expect(other.text.match(/^finished opening-/gm)).toHaveLength(2)
+        expect(readJson(path.join(out, `${stem(146)}.json`)).pack).toEqual(Pack.packIdentity(pack))
+        // a chunk made before chunks named their pack is drawn again once
+        const file = path.join(out, `${stem(148)}.json`)
+        const old = readJson(file)
+        delete old.pack
+        fs.writeFileSync(file, JSON.stringify(old, null, 2))
+        const unnamed = run(pack, 146, 149)
+        expect(unnamed.code, unnamed.text).toBe(0)
+        expect(unnamed.text).toContain('1 chunk is finished, 1 to do')
+        expect(unnamed.text).toContain('drawn again: 1 finished chunk of the opening, made from a pack that their record does not name.')
+      } finally {
+        sweep([146, 148])
+        fs.rmSync(t, { recursive: true, force: true })
+      }
+    }, 300_000)
+
+    it.runIf(haveFfmpeg)('a PNG of frame 152 at the place of frame 153 is not encoded: the frame is drawn again from the pack', async () => {
+      const t = tmp()
+      sweep([152])
+      try {
+        const pack = packOf(hd, path.join(t, 'pack'))
+        const opened = await openPack(pack)
+        const sha = async (i: number) => sha256(await opened.frame(i))
+        expect(await sha(152)).not.toBe(await sha(153))
+        // a run that stops after its PNGs are written (a floor no encode can pass) leaves them in work
+        const stopped = run(pack, 152, 153, '--min-psnr', '1000')
+        expect(stopped.code).not.toBe(0)
+        const dir = framesDir(152)
+        expect(fs.readdirSync(dir).filter((n) => n.endsWith('.png')).sort()).toEqual(['000152.png', '000153.png'])
+        const key = readJson(path.join(dir, 'frames.json'))
+        // started again with nothing changed: both PNGs are taken as they are
+        const again = run(pack, 152, 153, '--min-psnr', '1000')
+        expect(again.text).toContain('0 frames to render (2 more are on disk as PNGs)')
+        expect(again.text).toContain('chunk 000152-000153: 2 of its 2 frames were on disk and were not rendered again')
+        expect(again.text).not.toContain('drawn again')
+        // the reader's probe: the pixels of frame 152 at the place of frame 153, beside the record of 153
+        fs.copyFileSync(path.join(dir, '000152.png'), path.join(dir, '000153.png'))
+        const probe = run(pack, 152, 153)
+        expect(probe.code, probe.text).toBe(0)
+        expect(probe.text).toContain('chunk 000152-000153: 1 of its 2 frames were on disk and were not rendered again')
+        expect(probe.text).toContain("chunk 000152-000153: drawn again from the pack: 1 frame whose PNG in work was not the pack's picture for that frame (frame 153)")
+        const record = readJson(path.join(out, `${stem(152)}.json`))
+        expect(record.frameHashes).toEqual([await sha(152), await sha(153)])
+        // what was encoded is two pictures, not frame 152 twice
+        expect(record.decodedHashes[0]).not.toBe(record.decodedHashes[1])
+        // the folder of the PNGs names the pack and the build they were made from
+        expect(key).toMatchObject({ engineHash: engineHash(), pack: Pack.packIdentity(pack) })
+        // PNGs made from another pack are dropped whole, and the line says how many and why
+        sweep([152])
+        run(pack, 152, 153, '--min-psnr', '1000')
+        packOf(hd, pack, () => {}, ' \n \n')
+        const other = run(pack, 152, 153)
+        expect(other.code, other.text).toBe(0)
+        expect(other.text).toMatch(/drawn again: 2 PNGs in work of the opening, made from another opening pack \(opening\.bin [0-9a-f]{12}, manifest\.json [0-9a-f]{12}\)\./)
+        expect(other.text).not.toContain('were on disk and were not rendered again')
+      } finally {
+        sweep([152])
+        fs.rmSync(t, { recursive: true, force: true })
+      }
+    }, 300_000)
+  })
+
+  describe('e, the workflow and its scripts', () => {
+    it('pins every action of the proof workflow to a full commit, with its version behind it', () => {
+      const yml = fs.readFileSync(rel('.github', 'workflows', 'handoff-proof.yml'), 'utf8')
+      const uses = yml.split('\n').filter((l) => /^\s*(- )?uses:/.test(l)).map((l) => l.trim().replace(/^- /, ''))
+      expect(uses).toHaveLength(9)
+      for (const u of uses) expect(u, u).toMatch(/^uses: actions\/[a-z-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+$/)
+      const count = (name: string) => uses.filter((u) => u.startsWith(`uses: actions/${name}@`)).length
+      expect([count('checkout'), count('setup-node'), count('upload-artifact'), count('download-artifact')]).toEqual([2, 1, 5, 1])
+      // one commit an action, wherever it is used
+      expect(new Set(uses).size).toBe(4)
+    })
+
+    it.skipIf(process.platform === 'win32')('refuses a branch name with a space, a semicolon and a dollar sign in words, and runs nothing', () => {
+      const t = tmp()
+      try {
+        const help = path.join(t, 'help')
+        const bin = path.join(t, 'bin')
+        fs.mkdirSync(help)
+        fs.mkdirSync(bin)
+        for (const n of ['shaders.sh', 'proof.sh']) fs.copyFileSync(rel('.github', 'handoff-proof', n), path.join(help, n))
+        // git, node and npm of this test write down how they were called and do nothing else
+        for (const n of ['git', 'node', 'npm']) {
+          fs.writeFileSync(path.join(bin, n), `#!/bin/sh\nprintf '%s' "${n}" >> "$FAKE_LOG"\nfor a in "$@"; do printf ' [%s]' "$a" >> "$FAKE_LOG"; done\nprintf '\\n' >> "$FAKE_LOG"\nif [ "${n}" = git ] && [ "$1" = clone ]; then for last in "$@"; do :; done; mkdir -p "$last"; fi\nexit 0\n`)
+          fs.chmodSync(path.join(bin, n), 0o755)
+        }
+        const sha = 'ab12'.repeat(10)
+        const go = (name: string, { branch = 'agent/ok', other = '' } = {}) => {
+          const o = path.join(t, name)
+          fs.mkdirSync(path.join(o, 'out'), { recursive: true })
+          fs.writeFileSync(path.join(help, 'other-head.txt'), `# the head\n${other}\n`)
+          const log = path.join(o, 'calls.txt')
+          const r = spawnSync('bash', [path.join(help, 'shaders.sh')], { encoding: 'utf8', cwd: o, env: { PATH: `${bin}:${process.env.PATH}`, HOME: o, RUNNER_TEMP: o, PROOF_OUT: path.join(o, 'out'), PROOF_ROOT: path.join(o, 'root'), PROOF_BRANCH: branch, GITHUB_SHA: sha, FAKE_LOG: log } })
+          const read = (f: string) => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : '')
+          return { code: r.status, notes: read(path.join(o, 'out', 'notes.txt')), calls: read(log), ran: fs.existsSync(path.join(o, 'out', 'ran')), rows: read(path.join(o, 'out', 'results.tsv')) }
+        }
+        const refusedBranch = 'PROBLEM: the branch whose shaders were to be listed is not a plain branch name (letters, digits, and _ . / - after the first character). Nothing was cloned and no line was run.\n'
+        // the branch of the push itself, with a space, a semicolon and a dollar sign
+        const a = go('a', { branch: 'x y;touch "$PROOF_OUT/ran";$(touch "$PROOF_OUT/ran")' })
+        expect(a).toEqual({ code: 0, notes: `other-head.txt names no head: the shaders of this push are listed\n${refusedBranch}`, calls: '', ran: false, rows: '' })
+        // the same through other-head.txt, where a space ends the name
+        const b = go('b', { other: `x;touch\${IFS}"$PROOF_OUT/ran";$(touch\${IFS}"$PROOF_OUT/ran") ${sha}` })
+        expect(b).toEqual({ code: 0, notes: refusedBranch, calls: '', ran: false, rows: '' })
+        // a commit that is not 40 hex characters
+        const c = go('c', { other: 'agent/ok 1234;touch${IFS}"$PROOF_OUT/ran"' })
+        expect(c).toEqual({ code: 0, notes: 'PROBLEM: the commit whose shaders were to be listed is not 40 hex characters. Nothing was cloned and no line was run.\n', calls: '', ran: false, rows: '' })
+        // a plain branch and a full commit run the lines, each as one word of its command
+        const d = go('d', { other: `agent/p6-ok_1.2 ${sha}` })
+        expect(d.code).toBe(0)
+        expect(d.notes).toContain(`the head whose shaders are listed: branch agent/p6-ok_1.2, commit ${sha}`)
+        expect(d.notes).not.toContain('PROBLEM')
+        expect(d.calls).toContain('git [clone] [--filter=blob:none] [--single-branch] [--branch] [agent/p6-ok_1.2] [https://github.com/BrandonChurch93/Snow-Globe-Perplexity.git] [shaders]\n')
+        expect(d.calls).toContain(`git [checkout] [--quiet] [--detach] [${sha}]\n`)
+        expect(d.ran).toBe(false)
+      } finally {
+        fs.rmSync(t, { recursive: true, force: true })
+      }
+    }, 60_000)
+  })
+
+  it('f, the file: the new refusal is named once, where the file lists what stops a render, and no command is added', () => {
+    const md = fs.readFileSync(rel('RENDER-ON-YOUR-PC.md'), 'utf8')
+    const rows = md.split('\n').filter((l) => l.includes('is not the pack the stamp names'))
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatch(/^\| `the opening pack in render\/opening-pack is not the pack the stamp names \.\.\.` or `\.\.\. does not fit the film of this commit \.\.\.` .*\| stop and report, with those words\./)
+    expect(md.split('does not fit the film of this commit').length - 1).toBe(1)
+    const lines = md.split('\n')
+    const at = lines.indexOf(rows[0]!)
+    expect(lines[at + 1]).toBe('| anything else | stop and report |')
+    expect(lines.slice(0, at).reverse().find((l) => !l.startsWith('|') && l.trim() !== '')).toBe('Bad, each with the one thing to do:')
+    // the words of the row are the words the tool says
+    const pack = fs.readFileSync(rel('tools', 'lib', 'handoff-pack.mjs'), 'utf8')
+    expect(pack).toContain('is not the pack the stamp names: ')
+    expect(pack).toContain('does not fit the film of this commit: ')
+    expect(fs.readFileSync(rel('tools', 'lib', 'handoff-work.mjs'), 'utf8')).toContain("on disk is not taken: ${v.why}. Its film is deleted and it is drawn again")
+    // no command of the file changed and none was added
+    expect(guideCommands(md).size).toBe(27)
   })
 })

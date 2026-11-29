@@ -15,6 +15,7 @@ import { COLOUR_TAGS, FPS, JOINS, LOOK_WIDTH, M, SOUND, STILL_MAX_MB, WHATS, bes
 import { Shipper, identityProblem, mainAuthor, collectBranches, repoFacts } from './lib/mastergit.mjs'
 import { holdSavedCut } from './lib/cutcheck.mjs'
 import { holdPackTiming } from './lib/packcheck.mjs'
+import { packIdentity, packShort, samePack } from './lib/packid.mjs'
 
 const args = parseArgs(process.argv.slice(2))
 const say = console.log
@@ -84,6 +85,10 @@ function psnrFloor(test) {
 
 const rgbOf = async (png) => sharp(png).removeAlpha().raw().toBuffer()
 
+// Order 340, addition 2, c. What a run of the opening takes again from disk (a finished chunk, a PNG in work) is
+// taken only when it was made from the pack this run reads, with this build. The folder is the one source() reads.
+const packFolder = () => (args.pack && args.pack !== true ? path.resolve(String(args.pack)) : rel('out', 'work', 'opening', 'master'))
+
 function setup() {
   const what = argText(args, 'what', '')
   if (!WHATS.includes(what)) throw new Error(`--what takes ${WHATS.join(', ')}.\n${USAGE}`)
@@ -104,8 +109,9 @@ function setup() {
   if (noScreen && !standIn) throw new Error(noScreen)
   const renderer = standIn ? 'stand-in' : engine ? rendererName(args.local === true) : 'pack'
   const calibration = engine && !standIn ? calibrationOf(hash, renderer) : null
-  const want = (c) => ({ what, first: c.first, last: c.last, engineHash: hash, samples, format: format.id, fps: FPS, test, renderer, calibration, ...(rule ? { motion: rule.motion } : {}), encoderArgs: masterVideoArgs({ ...intermediateVideo(), crf: INTER.crf }, SIZE) })
-  return { what, engine, test, format, samples, rule, moreAt: standIn && args['stand-in-more'] !== undefined ? Number(args['stand-in-more']) : -1, procs, total, chunks, work, want, hash, renderer, calibration, floor: psnrFloor(test), out: standIn ? path.join(standIn, 'out', what) : chunkDir(what, test), local: args.local === true, standIn, failAt: standIn && args['stand-in-fail'] !== undefined ? Number(args['stand-in-fail']) : null, nanAt: standIn && args['stand-in-nan'] !== undefined ? Number(args['stand-in-nan']) : null, overrides: overridden(['crf', 'part-mb']) }
+  const pack = engine ? undefined : packIdentity(packFolder())
+  const want = (c) => ({ what, first: c.first, last: c.last, engineHash: hash, samples, format: format.id, fps: FPS, test, renderer, calibration, ...(engine ? {} : { pack }), ...(rule ? { motion: rule.motion } : {}), encoderArgs: masterVideoArgs({ ...intermediateVideo(), crf: INTER.crf }, SIZE) })
+  return { what, engine, test, format, samples, rule, moreAt: standIn && args['stand-in-more'] !== undefined ? Number(args['stand-in-more']) : -1, procs, total, chunks, work, want, hash, renderer, calibration, pack, again: { chunks: new Map(), frames: 0, why: new Set() }, floor: psnrFloor(test), out: standIn ? path.join(standIn, 'out', what) : chunkDir(what, test), local: args.local === true, standIn, failAt: standIn && args['stand-in-fail'] !== undefined ? Number(args['stand-in-fail']) : null, nanAt: standIn && args['stand-in-nan'] !== undefined ? Number(args['stand-in-nan']) : null, overrides: overridden(['crf', 'part-mb']) }
 }
 
 const filesOf = (ctx, c) => {
@@ -122,13 +128,36 @@ function finished(ctx, c) {
   } catch {
     return null
   }
-  if (!recordMatchesRun(r, ctx.want(c)) || fs.statSync(f.mp4).size !== r.bytes || fileSha(f.mp4) !== r.sha256) return null
+  if (!recordMatchesRun(r, ctx.want(c))) {
+    const why = madeFromElse(ctx, r)
+    if (why) ctx.again.chunks.set(f.json, why)
+    return null
+  }
+  if (fs.statSync(f.mp4).size !== r.bytes || fileSha(f.mp4) !== r.sha256) return null
   if (f.still && !(fs.existsSync(f.still) && fileSha(f.still) === r.still?.sha256)) return null
   for (const p of r.parts ?? []) {
     const part = path.join(ctx.out, p.file)
     if (!fs.existsSync(part) || fs.statSync(part).size !== p.bytes || fileSha(part) !== p.sha256) return null
   }
   return r
+}
+
+/** Why a chunk or a folder of PNGs of the opening is not taken again, where the reason is the pack or the build; null for every other reason. */
+function madeFromElse(ctx, r) {
+  if (ctx.engine || !r) return null
+  if (typeof r.engineHash === 'string' && r.engineHash !== ctx.hash) return `with another build (${r.engineHash || 'not named'})`
+  if (!samePack(r.pack, ctx.pack)) return r.pack ? `from another opening pack (${packShort(r.pack)})` : 'from a pack that their record does not name'
+  return null
+}
+
+/** One line for all that a run of the opening draws again because of the pack or the build, or null. */
+function againLine(ctx) {
+  const chunks = ctx.again.chunks.size
+  const frames = ctx.again.frames
+  if (ctx.engine || (!chunks && !frames)) return null
+  const why = [...new Set([...ctx.again.chunks.values(), ...ctx.again.why])]
+  const parts = [chunks ? `${chunks} finished ${chunks === 1 ? 'chunk' : 'chunks'}` : '', frames ? `${frames} ${frames === 1 ? 'PNG' : 'PNGs'} in work` : ''].filter(Boolean)
+  return `drawn again: ${parts.join(' and ')} of the opening, made ${why.join(', or ')}. This run reads the pack in ${short(packFolder())} (${packShort(ctx.pack)}) with build ${ctx.hash}, and takes again only what was made from that pack with that build.`
 }
 
 function frameOnDisk(ctx, c, index) {
@@ -171,7 +200,8 @@ async function calibrate() {
 }
 
 function framesKey(ctx) {
-  return { what: ctx.what, engineHash: ctx.engine ? ctx.hash : '', samples: ctx.samples, motion: ctx.rule?.motion ?? null, format: ctx.format.id, width: ctx.format.width, height: ctx.format.height, renderer: ctx.renderer, calibration: ctx.calibration }
+  // the opening's PNGs are the pack's frames, so their key names the pack and the build (order 340, addition 2, c); the key of a film drawn by the engine is what it was
+  return { what: ctx.what, engineHash: ctx.hash, samples: ctx.samples, motion: ctx.rule?.motion ?? null, format: ctx.format.id, width: ctx.format.width, height: ctx.format.height, renderer: ctx.renderer, calibration: ctx.calibration, ...(ctx.engine ? {} : { pack: ctx.pack }) }
 }
 
 function dropStaleFrames(ctx, c) {
@@ -179,10 +209,20 @@ function dropStaleFrames(ctx, c) {
   const keyFile = path.join(dir, 'frames.json')
   const key = framesKey(ctx)
   let same = false
+  let old = null
   try {
-    same = JSON.stringify(readJson(keyFile)) === JSON.stringify(key)
+    old = readJson(keyFile)
+    same = JSON.stringify(old) === JSON.stringify(key)
   } catch {}
-  if (!same && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true })
+  if (!same && fs.existsSync(dir)) {
+    const pngs = fs.readdirSync(dir).filter((n) => /^\d{6}\.png$/.test(n)).length
+    const why = madeFromElse(ctx, old ?? {})
+    if (why && pngs) {
+      ctx.again.frames += pngs
+      ctx.again.why.add(why)
+    }
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
   return { dir, keyFile, key }
 }
 
@@ -343,8 +383,21 @@ async function doChunk(ctx, src, c, progress) {
   const factsFile = path.join(dir, 'source.json')
   const frames = []
   let kept = 0
+  const notThePack = []
   for (const index of framesOf(c)) {
-    const had = frameOnDisk(ctx, c, index)
+    let had = frameOnDisk(ctx, c, index)
+    let fresh = null
+    if (had && !ctx.engine) {
+      // Order 340, addition 2, c: a PNG of the opening is taken again only when its pixels are this frame of the
+      // pack this run reads. A PNG of another frame at this place, or one whose record is not its own, is drawn again.
+      fresh = await src.picture(index)
+      const is = sha256(fresh.rgb)
+      if (had.sha256 !== is || sha256(await rgbOf(had.file)) !== is) {
+        notThePack.push(index)
+        had = null
+        progress.left++
+      } else fresh = null
+    }
     const planned = progress.counts?.get(index)
     if (had && (planned === undefined || had.samples === undefined || had.samples === planned)) {
       frames.push(had)
@@ -363,7 +416,7 @@ async function doChunk(ctx, src, c, progress) {
     const perSample = progress.samplesDone > 0 ? progress.seconds / progress.samplesDone : null
     const unwatch = watchFrame({ frame: index, expected: planned !== undefined && perSample !== null ? perSample * planned : progress.rendered > 0 ? progress.seconds / progress.rendered : null, say })
     try {
-      ;({ png, rgb, samples, notNumber = null, sanityMs = null, first = null } = await src.picture(index))
+      ;({ png, rgb, samples, notNumber = null, sanityMs = null, first = null } = fresh ?? (await src.picture(index)))
       if (planned !== undefined && samples !== planned) throw new Error(`the page gave ${planned} samples for this frame when the range was counted and ${samples} when it was drawn`)
     } catch (e) {
       const more = String(e.message).split('\n').slice(1).join('\n')
@@ -396,6 +449,8 @@ async function doChunk(ctx, src, c, progress) {
     say(heartbeat({ chunk: c, frame: index, seconds, left: progress.left, average: progress.seconds / progress.rendered, ...(samples === undefined ? {} : { samples, samplesLeft: progress.samplesLeft, perSample: progress.seconds / progress.samplesDone }) }))
   }
   if (kept) say(`chunk ${pad6(c.first)}-${pad6(c.last)}: ${kept} of its ${frames.length} frames were on disk and were not rendered again`)
+  if (notThePack.length) say(`chunk ${pad6(c.first)}-${pad6(c.last)}: drawn again from the pack: ${notThePack.length} ${notThePack.length === 1 ? 'frame whose PNG in work was' : 'frames whose PNGs in work were'} not the pack's ${notThePack.length === 1 ? 'picture' : 'pictures'} for ${notThePack.length === 1 ? 'that frame' : 'those frames'} (${notThePack.length === 1 ? 'frame' : 'frames'} ${notThePack.slice(0, 8).join(', ')}${notThePack.length > 8 ? ' and more' : ''})`)
+  if (!ctx.engine && !samePack(packIdentity(packFolder()), ctx.pack)) throw new Error(`the opening pack in ${short(packFolder())} changed while this run read it. Nothing was written for chunk ${pad6(c.first)}-${pad6(c.last)}. Run the same command again.`)
 
   const tmp = path.join(ctx.work, `${path.basename(f.mp4)}.new`)
   const e0 = Date.now()
@@ -452,6 +507,7 @@ async function doChunk(ctx, src, c, progress) {
     height: ctx.format.height,
     fps: FPS,
     renderer: ctx.renderer,
+    ...(ctx.engine ? {} : { pack: ctx.pack }),
     flatFrames: frames.filter((x) => x.flat === true).map((x) => x.index),
     ...(ctx.engine ? { seasonHashes: currentSeasonHashes() } : {}),
     graphics: facts.graphics,
@@ -626,6 +682,8 @@ async function render() {
     const slow = ctx.engine && !ctx.standIn ? procsGainLine(ctx.procs, LIMITS) : null
     if (slow) say(slow)
     say(`${all - todo.length} ${all - todo.length === 1 ? 'chunk is' : 'chunks are'} finished, ${todo.length} to do, ${progress.left} frames to render (${todo.reduce((n, c) => n + c.last - c.first + 1 - c.missing.length, 0)} more are on disk as PNGs)`)
+    const again = againLine(ctx)
+    if (again) say(again)
     if (args.ship !== undefined) {
       shipper = new Shipper({ branch: argText(args, 'ship', ''), say })
       const who = identityProblem(mainAuthor(), shipper.identity())
