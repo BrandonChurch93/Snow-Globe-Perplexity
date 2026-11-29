@@ -1,0 +1,17 @@
+Round 23 motion-b marker, written 2026-11-29T13:51:37Z
+judged commit: cebdd1cb2b05ae7e271ebfafea818bb5db838fc8
+engine: edec10f0bc22222c
+calibration pixelsSha256: b787bfddbdcb884b3aec15586ae903a16d802c3c99d24e5b98b8aa78d3ed049b
+tier: review, by motion_renderer_b
+
+line: node tools/sheet.mjs --shot open --tier review --look no
+last line: sheet: done · 1 sheet · 12 frames (12 rendered, 0 reused) · 133 s
+
+line: node tools/sheet.mjs --shot shake-1 --tier review --look no
+last line: sheet: done · 1 sheet · 12 frames (12 rendered, 0 reused) · 232 s
+
+line: node tools/sheet.mjs --shot spring --tier review --look no
+last line: sheet: done · 1 sheet · 12 frames (12 rendered, 0 reused) · 180 s
+
+line: node tools/sheet.mjs --motion move --shot spring --tier review --look no
+last line: sheet: done · 22 sheets · 254 frames (7 rendered, 247 reused) · 97 s
