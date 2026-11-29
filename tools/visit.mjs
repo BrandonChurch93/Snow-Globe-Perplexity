@@ -1137,11 +1137,14 @@ if (want(16)) {
   }
   const whole = (list) => list.filter((x) => x.live && x.canvasOpacity >= 0.999 && x.shown).length
   const told = (list) => list.map((x) => ({ ms: x.ms, pageMs: x.pageMs, mean: x.mean, ...(x.stage ? { stage: x.stage, fromLast: x.fromLast } : {}), still: x.still, sharp: x.sharp, live: x.live, ...(x.cameIn ? { liveCameInDuringIt: true } : {}), canvasOpacity: x.canvasOpacity, controls: x.shown, said: x.said, steady: x.steady, spread: x.spread, frames: x.frames }))
-  const inFocusStill = (x) => x.steady && x.still && x.sharp && (!x.live || x.canvasOpacity <= 0.001)
+  // The canvas waits at a hair and never at nothing (0.004 in the page's sheet, item 295): at 0.005 or less it is not seen,
+  // a level of 255 at most, and above that it is in the picture, whether the page has said data-live or not.
+  const unseen = (x) => (x.canvasOpacity ?? 0) <= 0.005
+  const inFocusStill = (x) => x.steady && x.still && x.sharp && unseen(x)
   const wholeLive = (x) => x.steady && x.live && x.canvasOpacity >= 0.999
   // Taken while the live picture was coming in over the still: the page said so before the picture, or it had come further
   // in when the picture was done.
-  const halfIn = (x) => x.cameIn || (x.live && x.canvasOpacity > 0.001 && x.canvasOpacity < 0.999)
+  const halfIn = (x) => x.cameIn || (x.live && !unseen(x) && x.canvasOpacity < 0.999)
   // The live picture moved over the still by whole pixels each way: where the two lie closest is how far the one stands
   // from the other. A shift is named only where it lies closer than no shift does, so two places that lie equally close
   // (a picture half a pixel to one side) are not told as a whole pixel. `fine` is the place between the pixels, read from

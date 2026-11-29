@@ -58,6 +58,8 @@ class El {
     return c
   }
   insertBefore(c: El, before: El | null): El {
+    // As a browser does: no place is found before a node that is not in this one.
+    if (before && before.parentNode !== this) throw new Error('NotFoundError: the node before which the new node is to be inserted is not a child of this node')
     c.parentNode?.removeChild(c)
     c.parentNode = this
     const at = before ? this.children.indexOf(before) : -1
@@ -66,9 +68,18 @@ class El {
     return c
   }
   removeChild(c: El): El {
+    if (c.parentNode !== this) throw new Error('NotFoundError: the node to be removed is not a child of this node')
     this.children = this.children.filter((x) => x !== c)
     c.parentNode = null
     return c
+  }
+  /** Out of what it is in; nothing where it is in nothing. */
+  remove(): void {
+    this.parentNode?.removeChild(this)
+  }
+  /** The first of a tag in it, in the order of the page. */
+  querySelector(tag: string): El | null {
+    return this.all(tag)[0] ?? null
   }
   setAttribute(k: string, v: string): void {
     this.attrs[k] = v
@@ -122,7 +133,7 @@ function holds(query: string, width: number, height: number, coarse: boolean): b
   )
 }
 
-function open(width: number, height: number, search = '', screen: Screen = {}): { box: El; win: { firstStill?: FirstStill; resize(w: number, h: number): void; later(): void } } {
+function open(width: number, height: number, search = '', screen: Screen = {}): { box: El; win: { firstStill?: FirstStill; stillOf?: (season: string) => void; resize(w: number, h: number): void; later(): void } } {
   const box = new El('div', width, height)
   El.inset = screen.inset ?? 0
   const listeners: Record<string, (() => void)[]> = {}
@@ -131,6 +142,7 @@ function open(width: number, height: number, search = '', screen: Screen = {}): 
     innerWidth: width,
     innerHeight: height,
     firstStill: undefined as FirstStill | undefined,
+    stillOf: undefined as ((season: string) => void) | undefined,
     addEventListener: (name: string, fn: () => void) => void (listeners[name] ??= []).push(fn),
     removeEventListener: (name: string, fn: () => void) => void (listeners[name] = (listeners[name] ?? []).filter((x) => x !== fn)),
     setTimeout: (fn: () => void) => timers.push(fn),
@@ -289,6 +301,13 @@ describe('the page before the app runs', () => {
       const { box, win } = open(1920, 1080, `?mode=${mode}`)
       expect(box.children, mode).toHaveLength(0)
       expect(win.firstStill, mode).toBeUndefined()
+      // A screen that changes shape lays nothing there either: no first still is waiting to be placed.
+      win.resize(1280, 720)
+      win.later()
+      expect(box.children, mode).toHaveLength(0)
+      expect(win.firstStill, mode).toBeUndefined()
+      // The films and the loop can ask for a still by name when their picture is gone; a capture page has no visitor.
+      expect(typeof win.stillOf, mode).toBe(mode === 'capture' ? 'undefined' : 'function')
     }
   })
 
@@ -589,5 +608,231 @@ describe('the page once the app runs', () => {
     win.firstStill!.end()
     expect(box.children).toHaveLength(0)
     expect(win.firstStill).toBeUndefined()
+  })
+})
+
+// A page whose WebGL context is gone (src/app/lost.ts) has no picture of its own, long after its first still went.
+describe('the still of a season, for a page that lost its picture', () => {
+  it('lays the still of the season asked for as the first was laid: soft at once, the file over it, and no word', () => {
+    for (const f of judged) {
+      const { box, win } = open(f.width, f.height, `?season=${config.seasons[0]}`)
+      const firstFiles = stillsIn(box).map((img) => img.src)
+      win.firstStill!.end()
+      for (const season of ['summer', config.seasons[0]!]) {
+        win.stillOf!(season)
+        expect(win.firstStill, f.id).toBeDefined()
+        const soft = softIn(box)
+        expect(soft, f.id).toHaveLength(1)
+        expect(table.b[season]!.some((data) => soft[0]!.src === `data:image/webp;base64,${data}`), f.id).toBe(true)
+        const b = boxOf(soft[0]!)
+        expect(b.x, f.id).toBeLessThanOrEqual(0)
+        expect(b.y, f.id).toBeLessThanOrEqual(0)
+        expect(b.right, f.id).toBeGreaterThanOrEqual(f.width)
+        expect(b.bottom, f.id).toBeGreaterThanOrEqual(f.height)
+        const stills = stillsIn(box)
+        expect(stills.length, f.id).toBeGreaterThan(0)
+        for (const img of stills) expect(img.src, f.id).toMatch(new RegExp(`^first/${season}-`))
+        for (const img of stills) expect([img.style.opacity, img.style.transition], f.id).toEqual(['0', 'none'])
+        // The page holds pictures and nothing else: the still of one season, with no copy of another left under it.
+        const kinds = new Set<string>()
+        const walk = (el: El): void => el.children.forEach((c) => (kinds.add(c.tag), walk(c)))
+        walk(box)
+        expect([...kinds].sort(), f.id).toEqual(['div', 'img', 'picture', 'source'])
+      }
+      // Asked for the season the page opened with, it is the same file in the same place as the first still was.
+      expect(stillsIn(box).map((img) => img.src), f.id).toEqual(firstFiles)
+    }
+  })
+
+  it('stands where the app says the glass is, follows a screen that changes shape, and goes as the first still goes', () => {
+    const f = config.formats.phone
+    const { box, win } = open(f.width, f.height)
+    win.firstStill!.end()
+    win.stillOf!('fall')
+    const img = stillsIn(box)[0]!
+    const before = boxOf(img)
+    const still = table.stills.find((s) => img.src.includes(`-${s[0]}.`))!
+    win.firstStill!.place({ cx: f.width / 2 + 3, cy: (still[3] / 1e5) * f.height + 5, r: (still[4] / 1e5) * f.height })
+    expect(boxOf(img).x - before.x).toBeCloseTo(3, 6)
+    expect(boxOf(img).y - before.y).toBeCloseTo(5, 6)
+    img.fire('load')
+    win.later()
+    win.resize(config.formats.hd.width, config.formats.hd.height)
+    const now = stillsIn(box)
+    expect(now[now.length - 1]!.src).not.toBe(img.src)
+    expect(now[now.length - 1]!.src).toMatch(/^first\/fall-/)
+    win.firstStill!.end()
+    expect(box.children).toHaveLength(0)
+    expect(win.firstStill).toBeUndefined()
+    // A still that is asked for while another lies there takes its place.
+    win.stillOf!('spring')
+    win.stillOf!('winter')
+    expect(stillsIn(box).every((s) => s.src.startsWith('first/winter-'))).toBe(true)
+    expect(softIn(box)).toHaveLength(1)
+  })
+
+  // The soft picture goes 400 ms after the file can be painted, by the wall. A fade of the file keeps the time of the page's
+  // frames: on a page that has few, the soft picture went from under a still at half its light, and the page stood dim.
+  it('shows the file whole the moment it can be painted, with no fade, and drops the soft picture after it', () => {
+    const { box, win } = open(config.formats.phone.width, config.formats.phone.height)
+    win.firstStill!.end()
+    win.stillOf!('winter')
+    const still = stillsIn(box)[0]!
+    expect([still.style.opacity, still.style.transition]).toEqual(['0', 'none'])
+    expect(softIn(box)).toHaveLength(1)
+    still.fire('load')
+    expect([still.style.opacity, still.style.transition]).toEqual(['1', 'none'])
+    expect(softIn(box)).toHaveLength(1)
+    win.later()
+    expect(softIn(box)).toHaveLength(0)
+    expect(stillsIn(box)).toEqual([still])
+  })
+
+  // With no network the file of the still cannot be had, where the browser does not hold it. An img that has a size and
+  // no picture is where a browser draws its own mark of a broken picture, and a line around it: in the corner of the page
+  // and along its edges, over the ground the words stand on. A picture whose file fails leaves the page.
+  it('a still whose file cannot be had leaves the page, each copy as its own file fails, and takes nothing else with it', () => {
+    for (const f of judged) {
+      const { box, win } = open(f.width, f.height, `?season=${config.seasons[0]}`)
+      win.firstStill!.end()
+      win.stillOf!('fall')
+      // The glass far to one side: the still does not reach across the screen, and copies of it are laid under it.
+      win.firstStill!.place({ cx: f.width * 0.1, cy: f.height * 0.5, r: f.height * 0.2 })
+      const asked = stillsIn(box)
+      expect(asked.length, f.id).toBeGreaterThan(1)
+      const soft = softIn(box)
+      expect(soft, f.id).toHaveLength(1)
+      asked[0]!.fire('error')
+      expect(stillsIn(box), f.id).toEqual(asked.slice(1))
+      for (const img of asked) img.fire('error')
+      expect(stillsIn(box), f.id).toEqual([])
+      expect([box.all('picture').length, box.all('source').length], f.id).toEqual([0, 0])
+      // The soft picture is no file: no failure takes it out. The page drops it as it drops it under a still that came.
+      expect(softIn(box), f.id).toEqual(soft)
+    }
+  })
+
+  it('a copy that left gives no place to lay by: the next one goes under the lowest picture that is in the page, and none over the still', () => {
+    for (const f of judged) {
+      const at = (r: number): { cx: number; cy: number; r: number } => ({ cx: f.width * 0.5, cy: f.height * 0.5, r: f.height * r })
+      const count = (r: number): number => {
+        const { box, win } = open(f.width, f.height)
+        win.firstStill!.place(at(r))
+        return stillsIn(box).length
+      }
+      // A glass that asks for one copy, and a smaller one that asks for more: found on a whole page.
+      const radii: number[] = []
+      for (let r = 1; r > 0.15; r *= 0.995) radii.push(r)
+      const counts = radii.map(count)
+      const few = radii[counts.indexOf(2)]
+      const many = radii[counts.findIndex((n) => n > 3)]
+      expect([few, many].map((r) => typeof r), f.id).toEqual(['number', 'number'])
+
+      const { box, win } = open(f.width, f.height)
+      win.firstStill!.place(at(few!))
+      const before = stillsIn(box)
+      const still = before[before.length - 1]!
+      // The lowest copy is the first in the page, and the one the next would be laid before.
+      before[0]!.fire('error')
+      expect(stillsIn(box), f.id).toEqual(before.slice(1))
+      expect(() => win.firstStill!.place(at(many!)), f.id).not.toThrow()
+      const after = stillsIn(box)
+      expect(after.length, f.id).toBe(count(many!) - 1)
+      // What stayed keeps its order, the still last and so over all, above every copy that came.
+      expect(after[after.length - 1], f.id).toBe(still)
+      expect(after.slice(-(before.length - 1)), f.id).toEqual(before.slice(1))
+    }
+  })
+
+  it('a page whose still has left is laid on as before: more copies and fewer of a picture that is not there, another screen, and nothing is thrown', () => {
+    for (const f of judged) {
+      const side = { cx: f.width * 0.1, cy: f.height * 0.5, r: f.height * 0.2 }
+      const middle = { cx: f.width * 0.5, cy: f.height * 0.5, r: f.height * 3 }
+      // On a whole page these two places of the glass ask for copies of the still, and for none.
+      const whole = open(f.width, f.height)
+      whole.win.firstStill!.place(middle)
+      const none = stillsIn(whole.box).length
+      whole.win.firstStill!.place(side)
+      const some = stillsIn(whole.box).length
+      expect(none, f.id).toBe(1)
+      expect(some, f.id).toBeGreaterThan(1)
+
+      const { box, win } = open(f.width, f.height)
+      win.firstStill!.end()
+      win.stillOf!('winter')
+      const fail = (): void => stillsIn(box).forEach((img) => img.fire('error'))
+      const steps: [string, () => void][] = [
+        ['copies are put under a still that left', () => win.firstStill!.place(side)],
+        ['copies are taken from under it', () => win.firstStill!.place(middle)],
+        ['copies are put under it again', () => win.firstStill!.place(side)],
+        ['the screen turns', () => win.resize(f.height, f.width)],
+        ['the screen turns back', () => win.resize(f.width, f.height)],
+      ]
+      fail()
+      for (const [what, step] of steps) {
+        expect(step, `${f.id}: ${what}`).not.toThrow()
+        // Copies that were asked for and whose file has not failed yet are taken away and added to as any are.
+        if (what === 'copies are put under it again') {
+          expect(() => win.firstStill!.place(middle), `${f.id}: copies whose file has not failed yet are taken from under it`).not.toThrow()
+          expect(() => win.firstStill!.place(side), f.id).not.toThrow()
+        }
+        fail()
+        expect(stillsIn(box), `${f.id}: ${what}`).toEqual([])
+      }
+      win.firstStill!.end()
+      expect([box.children.length, win.firstStill], f.id).toEqual([0, undefined])
+    }
+  })
+
+  it('keeps the season it has when it is asked for one the page does not know', () => {
+    const { box, win } = open(1920, 1080, '?season=summer')
+    win.stillOf!('monsoon')
+    expect(stillsIn(box).every((s) => s.src.startsWith('first/summer-'))).toBe(true)
+  })
+
+  // The films and the loop draw with no still under them. With their picture gone they had none to stand on: the page was
+  // one flat dark colour. The same still is laid there, when it is asked for and not before.
+  it('on the address of a film or of the loop: nothing until it is asked for, then the whole still of that season, which follows the screen and goes as the first goes', () => {
+    for (const mode of ['autopilot', 'loop']) {
+      for (const f of judged) {
+        const note = `${mode} ${f.id}`
+        const { box, win } = open(f.width, f.height, `?mode=${mode}&season=fall`)
+        expect([box.children.length, win.firstStill], note).toEqual([0, undefined])
+        win.stillOf!('spring')
+        expect(win.firstStill, note).toBeDefined()
+        const soft = softIn(box)
+        expect(soft, note).toHaveLength(1)
+        expect(table.b.spring!.some((data) => soft[0]!.src === `data:image/webp;base64,${data}`), note).toBe(true)
+        const b = boxOf(soft[0]!)
+        expect([b.x <= 0, b.y <= 0, b.right >= f.width, b.bottom >= f.height], note).toEqual([true, true, true, true])
+        const stills = stillsIn(box)
+        expect(stills.length, note).toBeGreaterThan(0)
+        for (const img of stills) expect(img.src, note).toMatch(/^first\/spring-/)
+        // It is the still the live page lays for that season on that screen, file for file.
+        const live = open(f.width, f.height, '?season=spring')
+        expect(stills.map((img) => img.src), note).toEqual(stillsIn(live.box).map((img) => img.src))
+        // The season of the address, where the page asks for that one: a tab that was refused its picture at its own load.
+        win.stillOf!('fall')
+        expect(stillsIn(box).every((img) => img.src.startsWith('first/fall-')), note).toBe(true)
+        win.resize(f.height, f.width)
+        expect(stillsIn(box).some((img) => img.src.startsWith('first/fall-')), note).toBe(true)
+        win.firstStill!.end()
+        expect([box.children.length, win.firstStill], note).toEqual([0, undefined])
+        win.resize(f.width, f.height)
+        expect(box.children, note).toHaveLength(0)
+      }
+    }
+  })
+
+  it('the app asks for it at the loss whatever is playing, takes a film\'s opening away with the canvas, and a tab refused its picture at its own load asks for it too', () => {
+    const app = fs.readFileSync(path.join(root, 'src', 'app', 'app.ts'), 'utf8')
+    const main = fs.readFileSync(path.join(root, 'src', 'main.ts'), 'utf8')
+    const stand = app.slice(app.indexOf('    stand(): string {\n'), app.indexOf('    cannot(): void {\n'))
+    const steps = ['      if (opening) opening.hidden = true\n', '      if (!window.firstStill || season !== params.season) window.stillOf?.(season)\n', '      delete canvas.dataset.live\n']
+    const at = steps.map((step) => stand.indexOf(step))
+    expect(at.every((a, i) => a >= 0 && (i === 0 || a > at[i - 1]!))).toBe(true)
+    // Asked for in every mode: only the placing by the app's own measure is the live page's.
+    expect(stand).toContain("      if (playing === 'live') {\n        window.addEventListener('resize', placeStill)\n        placeStill()\n      }\n")
+    expect(main).toContain('    const before = !capture && drewBefore()\n    if (before && !window.firstStill) window.stillOf?.(params.season)\n')
   })
 })

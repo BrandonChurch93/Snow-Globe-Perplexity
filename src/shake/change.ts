@@ -354,3 +354,24 @@ export function veilCrossed(place: number): number {
   if (place >= CHANGE_COVER.tailTo) return 1
   return 1 - (VEIL_AT * (Math.exp(-VEIL_PACE * (place - VEIL_LEAVE.ratioFrom)) - VEIL_END)) / (1 - VEIL_END)
 }
+
+/**
+ * The season a frame is a picture of. Outside a change it is the frame's own. In the middle of one, with parts of both in
+ * the frame, the rule is one line: it is the season whose miniature has the greater share of the glass, so the season that
+ * leaves until the miniature's span is half over (`SPANS.miniature`, the middle of the swap window) and the one that comes
+ * from there. A page that lost its picture lays the still of this season (src/app/app.ts).
+ */
+export function seasonDrawn(moment: { season: string; from: string; to: string; change: number }): string {
+  if (moment.from === moment.to || !(moment.change > 0) || moment.change >= 1) return moment.season
+  return partChange('miniature', moment.change) < 0.5 ? moment.from : moment.to
+}
+
+/**
+ * The season of the picture the visitor has once a frame was run: the season that frame drew, where the context was
+ * there to draw it. A browser takes a context away some time before it tells the page, and a frame the app runs in
+ * between draws nothing: the picture is still the one before. The context is asked once. Handed no season before, it
+ * says none for such a frame: so the app tells a frame that was no picture from one that was (src/app/app.ts).
+ */
+export function seasonShown<B extends string | null>(before: B, moment: Parameters<typeof seasonDrawn>[0], gl: { isContextLost(): boolean }): string | B {
+  return gl.isContextLost() ? before : seasonDrawn(moment)
+}

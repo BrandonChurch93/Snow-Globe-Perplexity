@@ -181,7 +181,8 @@ export function readPack(manifestBytes, bin) {
     busy = run.catch(() => {})
     return run
   }
-  return { width, height, fps: m.fps, frameCount: m.frameCount, background: m.background, states: m.states, pictures: m.pictures.length, images: m.images.length, frame }
+  // `manifest` and `binBytes` are what was read here, for a check of the very pack the frames come from (tools/lib/packcheck.mjs).
+  return { width, height, fps: m.fps, frameCount: m.frameCount, background: m.background, states: m.states, pictures: m.pictures.length, images: m.images.length, frame, manifest: m, binBytes: bin.length }
 }
 
 export async function openPack(dir) {

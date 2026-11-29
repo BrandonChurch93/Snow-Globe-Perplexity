@@ -160,4 +160,17 @@ describe("the opening's plan at the preview's rate (order 352, M1)", () => {
     expect([film.pointer.enter, film.pointer.atControl, film.reasoning.open, film.menu.full, film.pointer.toLevel, film.pointer.atLevel, film.reasoning.choose, film.menu.fade, film.menu.gone, film.pointer.gone]).toEqual([12, 45, 53, 65, 72, 93, 100, 112, 122, 123])
     expect([film.keyTaps[0], film.keyTaps.at(-1), film.typing.last, film.pointer.toSend, film.pointer.atSend, film.send, film.build.first, ...film.steps, film.lastDone, film.build.last, film.frameCount]).toEqual([118, 377, 380, 381, 416, 429, 468, 504, 558, 612, 666, 714, 737, 738])
   })
+
+  // Order 365, E: the tools' list of what the page gives told the old rule (a key at a lower rate in the frame its
+  // time falls in). It now carries the rule of kit/01-FILM.md and of the opening's recipe.
+  it("is told by the same rule in the tools' list of what the page gives", () => {
+    const readme = fs.readFileSync(path.resolve(__dirname, '..', 'tools', 'README.md'), 'utf8')
+    const line = readme.split('\n').find((l) => l.startsWith('| `openingPlan()` |')) ?? ''
+    expect(line).toContain("the first frame of that rate whose film frame is on or after the mark's")
+    expect(line).toContain('a key on an odd film frame is in the next preview frame, at most 16.7 ms after its sound begins')
+    expect(line).not.toContain('time falls in')
+    for (const file of [path.join('kit', '01-FILM.md'), path.join('assets-src', 'opening', 'RECIPE.md')]) {
+      expect(fs.readFileSync(path.resolve(__dirname, '..', file), 'utf8'), file).toMatch(/a key on an odd film frame appears in the next preview frame, at most 16\.7 ms after its sound begins/)
+    }
+  })
 })

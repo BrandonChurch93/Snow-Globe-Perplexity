@@ -1,50 +1,49 @@
 {
-  "number": 294,
-  "time": "2026-11-29 00:19 UTC",
+  "number": 300,
+  "time": "2026-11-29 02:38 UTC",
   "phase": "6",
   "unit": "",
   "lines": [
-    "Status 294 · 2026-11-29 00:19 UTC · Phase 6",
-    "Status 294, 5:19 PM MT Nov 28. Nothing new waits on you. Still open with you, unchanged: your word on Preview 14, the opening alone with sound, out since 1:46 PM.",
-    "The loop's review came at 5:12 PM, 50 minutes before its limit, from a fresh reviewer who read the branch that sets the portfolio loop to spring. Its verdict in its words: \"MERGE after the must list\" and \"Scores: the change as wiring 7 of 10. Spring's loop as the card's shot 5 of 10 (as drawn now, with the jump at 78 in it).\" Its one must is the fault Status 293 told you of: the petals on the table jump in one frame at 2.6 s and hop after the landing, and the small pool under the trickle empties and fills again at the same moment. It tried the mend's idea in a copy of its own: with the table held at rest the jump and the hop are gone, MEASURED by it as a step of 2.255 in place of 9.124 at the jump, against 2.708 in the step before it. Still 424 shows that test. The mend itself is another builder's and is due at 5:58 PM.",
-    "Why 5 of 10 as a shot, in the reviewer's words: \"The storm reads as a matte pale pink ball, not as petals in motion: 48 to about 92, few petals seen at card size\" (frames 48 to 92 are 1.6 to about 3.1 s), and \"The strokes are short (24 to 44) and the globe's travel small at card size; the storm hides more than the shake shows\". It adds: \"Weaknesses, none caused by the change, all shown by it (spring's look and the shake are unchanged, guard stills equal)\". Spring's storm and the shake are the film's own, so I order no look work on them (decision 359, open item 299). The loop stays spring, as the five jurors picked it from the four pictures at rest, and the mend's reviewer scores the mended loop as a shot again. If you want another season for the loop, your word changes it: on this branch, not live yet, the page plays the loop in a named season, and the reviewer ran it in winter and in summer.",
-    "The level edge in the loop's storm (open item 298): the reviewer sees it too, in its words \"A straight level edge crosses the glass left of the chimney near its mid height at 96, 99, 105 and 111\", in view on and off for about 0.5 s from the landing on. Its ruling is to leave it until your word, so nothing is ordered. Still 422 shows three of those frames and one from before the landing, at the final quality.",
-    "Three smaller points of the reviewer I take as orders, because the kit asks that the loop's last frame runs into its first to the pixel. The check of the seam is made to draw the frame after the last at its own time. The thin trickle and the pool's rings are made to return exactly inside the loop: MEASURED by the reviewer, the trickle's step at the seam is 4.144 at draft against 3.630 and 3.262 beside it, and it could not pick the seam frame by eye. One test is made stricter. They go to the mend's builder after its report, and a fresh reviewer reads them.",
-    "The petals' mend, STATED by its builder at 4:58 PM: one commit; its new tests failed first on the old head (8 of 12) and pass now; the four one frame steps are gone; the eight guard stills and twelve film frames are equal; 1,430 tests passed and 10 skipped. Preview 16 follows its report in two parts: the mended loop at draft first, then the same loop at the review quality, 8 samples a frame against the draft's 2, so moving edges are no longer doubled. The second part takes about 84 minutes to draw (21.03 s a frame, timed on 5 frames).",
-    "The opening's typing, STATED by its builder at 5:04 PM: the reviewer's four musts, two shoulds and three corrections are committed; on its merged head 1,435 tests passed and 5 skipped, the calibration picture and the eight guard stills are equal, and the final mix passes its new check. One more small commit of its own decision goes before its reviewer. Its report is expected at 5:40 PM, its limit is 5:50 PM.",
-    "The page mends, STATED by their builder at 5:15 PM: two of the three rare cases of Status 292 are pushed (the branch's head reads 1bfb97e6, MEASURED by me), the third is written and inside its 6:00 PM limit. Its report is due 7:10 PM.",
-    "Still 423 shows the page playing the loop: spring at rest, spring in its storm, and winter when winter is named.",
+    "Status 300 · 2026-11-29 02:38 UTC · Phase 6",
+    "Status 300, 7:38 PM MT Nov 28. Nothing new waits on you. Still open with you, unchanged: your word on Preview 14, the opening alone with sound, out since 1:46 PM.",
+    "The loop's first fresh reviewer answered at 7:29 PM on the table petals' mend: \"MERGE yes\", its must list \"None.\", \"Score: 8 / 10\". For the loop as a shot it gave \"Shot score: 7.5 / 10 (table petals and landing weight read cleanly at 960 and 480 wide; held back by the loop-only 192->193 cloud step, the 239->0 pool ring skip, and dry-trickle pool rings)\". I read its report whole, 49 lines, and looked at its seven sheets. MEASURED by it and not run again here: 1,430 tests passed and 10 were skipped, six film frames changed in no pixel, and the eight guard stills are equal.",
+    "The three things that hold the loop at 7.5, and where each stands. The cloud that goes out in one frame at 6.4 s, open item 301: the mender has committed its mend, READ here on its branch, and its report is due by 8:30 PM. The pool's rings skipping where the loop closes: mended in the water's three points, which the second fresh reviewer reads until 8:35 PM. The pool's rings pulsing while the rock above is dry, from about 2.5 s to 5.2 s of the loop (Still 443): I ruled that the rings follow the water, fading after the trickle has left and returning when it arrives. That order goes to the mender next, behind the two steps it has in hand.",
+    "A second finding of that reviewer may reach open item 303, the storm haze's steps of one frame. It READ a second line in the loop's own code that mixes the storm's turning angle wrongly where the angle passes a whole turn, and it counts that line in one of the steps (Still 445). I ordered the mender at 7:34 PM to measure it across all 240 frames first. If a part of those steps is the loop's own, that part is mended in the loop alone and the films' look is not touched. Report due by 9:15 PM.",
+    "A third finding is about the live page and not the films. READ here in the code: when a visitor shakes and the next season has not loaded within the page's wait of 4 seconds, the globe lands back in the season it left. MEASURED by the reviewer with the loop set to summer and to fall, where the season is kept the same way: summer's sand heap is hidden in one frame, and fall's leaves snap and its candles go out in one frame (Still 444). READ by it and not measured: on the live page spring's table petals leave in one frame and hop at the landing in that case. I ruled it a defect of the page on a slow line. A second builder gets it next, on the condition that no film frame, guard still or judged picture changes by one pixel.",
+    "The seventeenth publish is built and tested here, and the upload waits only for the second half of the helper's check of the build. The fresh security reviewer answered \"BLOCKS: no\" with one warning. It concerns the repository and not the site: the workflow file of the hosted proof names four GitHub actions by version tag and not by their full commit. I ruled at 7:17 PM that it does not hold the publish, and its mend is ordered with the render handoff. MEASURED here: the type check ended with exit 0, 1,484 tests passed and 10 were skipped of 1,494, the build's 16 code files equal the reviewer's by checksum, and the build is 326 files and 160,245,265 bytes. STATED by the helper so far: nine addresses load with no console line, and a round of four real presses landed on spring, summer, fall and winter. Until the upload the live page is the sixteenth publish.",
+    "The render handoff got its next step at 7:27 PM: the holes two readers found in its tools, so that it refuses an opening pack, a finished piece or a cached frame that does not belong to the plan in force, and the pinning of the four actions. Its builder answered with its plan and STATED two more holes it found beside the list, both in its plan to mend. Limit 9:20 PM. No command of the file you will follow changes.",
+    "The opening's typing: the mend of the reviewer's three musts is due by 8:40 PM, and the same reviewer reads it after that. Nothing is generated.",
     "Sound credits stand at 7,420 of 10,000 and stay there: music 4,851, sound effects 2,569, summed again from the ledger's 52 lines for this status. Nothing was generated.",
-    "Phases 0 to 5 are complete. Phase 6, the films, in four steps. One: the two page mends, then the opening's change and spring's loop go to the main branch, each after a fresh reviewer, and you get Preview 16 of the mended loop on the way. Two: the render handoff takes that head and one hosted proof, and then you get one file to follow. Three: the 4K render runs on your PC when you start it. Four: you receive With Prompt, Without Prompt, Portfolio Looping Video and Portfolio Screenshot.",
+    "Phases 0 to 5 are complete. Phase 6, the films, in four steps. One: the live page published with the lost drawing's mend, then the opening's change and spring's loop go to the main branch, each after a fresh reviewer's yes. Two: the render handoff takes that head and one hosted proof, and then you get one file to follow. Three: the 4K render runs on your PC when you start it. Four: you receive With Prompt, Without Prompt, Portfolio Looping Video and Portfolio Screenshot.",
     "Still open with you, unchanged: the two what-ifs of Preview 12 (the sand mound leaving, fall's faces going out) stay off the film until you say yes.",
-    "Not verified: the sound as heard, a real desktop graphics card, a phone, Safari, Firefox, a real Apple chip. At its final quality the loop has been drawn only in single frames so far. The reviewer's numbers are its own, taken from its report; I looked at its pictures and did not measure them again.",
-    "phase 6: 69.50 h used of its 12.00 h box",
-    "allowance (after the review): 69.50 h used of 12.00 h allowed",
+    "Not verified: the sound as heard, how any film or the loop reads at speed, a real desktop graphics card, a phone, Safari, Firefox, a real Apple chip. The reviewer's and the helper's numbers are theirs. The loop as a whole at the final quality is not drawn yet. The kept shake on a slow line was read in the code and not yet reproduced on the live page.",
+    "phase 6: 71.82 h used of its 12.00 h box",
+    "allowance (after the review): 71.82 h used of 12.00 h allowed",
     "App: https://snow-globe-seasons.pplx.app",
     "Review page: https://snow-globe-seasons.pplx.app/review.html"
   ],
   "pictures": [
     {
-      "file": "out/stills/status/status-294-1.jpg",
-      "caption": "Still 424. The loop's reviewer trying the mend's idea in its own copy: the table's petals jumping on the branch left and held at rest right",
-      "w": 1084,
-      "h": 844
-    },
-    {
-      "file": "out/stills/status/status-294-2.jpg",
-      "caption": "Still 422. Spring's loop at the final quality round the landing, frames 90, 96, 99 and 105, whole left and the glass at three times right, not on main yet",
+      "file": "out/stills/status/status-300-1.jpg",
+      "caption": "Still 443. The pool and the foot of the trickle through the loop, the rock dry from frame 76 to about 156 while the pool's rings go on, its reviewer's sheet, being mended",
       "w": 1200,
-      "h": 1093
+      "h": 699
     },
     {
-      "file": "out/stills/status/status-294-3.jpg",
-      "caption": "Still 423. The page playing the portfolio loop: spring at rest, spring in its storm, winter when winter is named, not on main yet",
+      "file": "out/stills/status/status-300-2.jpg",
+      "caption": "Still 444. Winter, summer and fall with the loop set to each, summer's sand heap hidden and fall's leaves and candles changed in one frame at 73 to 74, its reviewer's sheet, a finding for the live page",
       "w": 1200,
-      "h": 239
+      "h": 744
     },
     {
-      "file": "out/stills/status/status-294-4.jpg",
-      "caption": "Still: summer landed hero, hd, draft",
+      "file": "out/stills/status/status-300-3.jpg",
+      "caption": "Still 445. The cloud going out at loop frames 192 to 193 and the storm's steps at 122 to 131 at the review quality with their differences, its reviewer's sheet, open items 301 and 303",
+      "w": 1200,
+      "h": 744
+    },
+    {
+      "file": "out/stills/status/status-300-4.jpg",
+      "caption": "Still: spring rest hero, hd, draft",
       "w": 1200,
       "h": 675
     }

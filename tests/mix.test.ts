@@ -1907,6 +1907,320 @@ describe('the keys of the opening (decision 330)', () => {
       expect(r.err[0]).toMatch(/^the final mix is refused: .*typing\/space-1\.wav is not there: the opening lays the 12 carried files, each as .*set\.json names it\. Nothing in audio\/final\/ and no record was replaced\.$/)
       untouched(s)
     }, SLOW)
+
+    // Order 365, rulings B, C and D. B: the hold of the saved cut also compares the rate, the length of the opening and
+    // the time of every opening cue, exactly. C: one lock for the final destination, so two final mixes never stage
+    // and publish at once. D: the ledger is written beside and moved, and a marker beside the finals says where a
+    // publication stopped, for the next run to find.
+    describe('a saved cut held in full, one final mix at a time, and a publication that says where it stopped (order 365)', () => {
+      type More = FinalArgs & { moved?: (file: string) => void; say?: (line: string) => void }
+      type Fresh = { fps: number; plan: { fps: number; frameCount: number; seconds: number }; cues: (KeyCue & Record<string, unknown>)[] }
+      type SavedCut = { fps: number; opening: { fps: number; frameCount: number; seconds: number; cues: (KeyCue & Record<string, unknown>)[] } }
+      type Marker = { time: string; pid: number; files: { staged: string; final: string; sha256: string }[]; drops: string[] }
+      const G = finalmixLib as unknown as { finalMix(o: More): Film[]; LOCK_NAME: string; MARKER_NAME: string; leftByADeadRun(lock: unknown): boolean }
+      const K = cutcheckLib as unknown as { freshOpening(): Promise<Fresh>; timingDifference(fresh: Fresh, saved: SavedCut): string | null }
+      const savedCut = (): SavedCut => JSON.parse(fs.readFileSync('cut/CUTLIST.json', 'utf8')) as SavedCut
+      const shaOf = (file: string): string => A.sha256(fs.readFileSync(file))
+      // Every path under a folder: a folder with its time of modification, a file with its size, its time and its sha256.
+      const listing = (root: string, folders = true): string[] => {
+        const out: string[] = []
+        const walk = (at: string): void => {
+          for (const name of fs.readdirSync(at).sort()) {
+            const full = path.join(at, name)
+            const st = fs.statSync(full)
+            if (st.isDirectory()) {
+              if (folders) out.push(`${path.relative(root, full)}/ ${st.mtimeMs}`)
+              walk(full)
+            } else out.push(`${path.relative(root, full)} ${st.size} ${st.mtimeMs} ${shaOf(full)}`)
+          }
+        }
+        walk(root)
+        return out
+      }
+      const toolWith = (root: string, more: string[] = []): { status: number | null; signal: string | null; out: string[]; err: string[] } => {
+        const r = spawnSync(process.execPath, ['tools/mix.mjs', '--final', '--candidate', 'blockout', '--stand-in', root, ...more], { encoding: 'utf8' })
+        const lines = (t: string): string[] => t.split('\n').filter((l) => l !== '')
+        return { status: r.status, signal: r.signal, out: lines(r.stdout), err: lines(r.stderr) }
+      }
+      const published = (s: FinalArgs, films: Film[]): void => {
+        for (const f of films) expect(shaOf(path.join(s.dir, f.record.file)), f.record.file).toBe(f.record.sha256)
+        expect(fs.readdirSync(s.dir).sort()).toEqual(['film-a.json', 'film-a.wav', 'film-b.json', 'film-b.wav'])
+        expect((JSON.parse(fs.readFileSync(path.join(s.dir, 'film-a.json'), 'utf8')) as { sha256: string }).sha256).toBe(films[1]!.record.sha256)
+        const ledger = JSON.parse(fs.readFileSync(s.ledgerFile, 'utf8')) as { mixes: Record<string, { sha256: string }> }
+        expect(Object.values(ledger.mixes).map((m) => m.sha256)).toEqual(expect.arrayContaining(films.map((f) => f.record.sha256)))
+        expect(fs.readdirSync(path.dirname(s.ledgerFile)).filter((n) => n.includes('.new.'))).toEqual([])
+      }
+      const HELD = /^the final mix is refused: another final mix holds .*final-mix\.lock \(process \d+ on this machine, since [\dT:.Z-]+\), so this run mixed and wrote nothing; if that run is gone, take that file away and run the final mix again\. Nothing in audio\/final\/ and no record was replaced\.$/
+
+      // B, each alone, through the tool as it is run.
+      it('the tool refuses a saved cut at 59 frames a second with nothing else changed, and writes nothing', () => {
+        const s = standIn()
+        const saved = savedCut()
+        expect(saved.fps).toBe(config.film.fps)
+        saved.fps = 59
+        fs.writeFileSync(s.cutFile, JSON.stringify(saved))
+        const before = listing(s.root)
+        const r = toolWith(s.root)
+        expect(r.status).toBe(1)
+        expect(r.out).toEqual([])
+        expect(r.err).toEqual([`cut/CUTLIST.json is not the cut of this config: the saved cut is at 59 frames a second, and the config gives ${config.film.fps}. Run npm run cut, then mix again. Nothing was read, drawn or written.`])
+        expect(listing(s.root)).toEqual(before)
+      }, SLOW)
+
+      it('the tool refuses a saved cut with the riser 0.2 s late and nothing else changed, and writes nothing', () => {
+        const s = standIn()
+        const saved = savedCut()
+        const riser = saved.opening.cues.find((c) => c.cue === 'riser')!
+        const was = riser.at
+        riser.at = Math.round((was + 0.2) * 1e4) / 1e4
+        fs.writeFileSync(s.cutFile, JSON.stringify(saved))
+        const before = listing(s.root)
+        const r = toolWith(s.root)
+        expect(r.status).toBe(1)
+        expect(r.out).toEqual([])
+        expect(r.err).toEqual([`cut/CUTLIST.json is not the cut of this config: the riser of the opening (frame ${riser.frame}) is at ${riser.at} s in the saved cut, and at ${was} s in the cut the config gives. Run npm run cut, then mix again. Nothing was read, drawn or written.`])
+        expect(listing(s.root)).toEqual(before)
+      }, SLOW)
+
+      it('holds the rate, the length of the opening and the time of every opening cue, exactly', async () => {
+        const fresh = await K.freshOpening()
+        expect(fresh.cues.length).toBe(prompt.length + 4)
+        expect(K.timingDifference(fresh, savedCut())).toBeNull()
+        const changed = (f: (c: SavedCut) => void): string | null => {
+          const c = savedCut()
+          f(c)
+          return K.timingDifference(fresh, c)
+        }
+        const fps = config.film.fps
+        expect(changed((c) => void (c.fps = 59))).toBe(`the saved cut is at 59 frames a second, and the config gives ${fps}`)
+        expect(changed((c) => void (c.opening.fps = 59))).toBe(`the opening of the saved cut is at 59 frames a second, and the config gives ${fps}`)
+        expect(changed((c) => void (c.opening.seconds += 0.2))).toMatch(/^the opening of the saved cut lasts [\d.]+ s \(\d+ frames\), and the config gives [\d.]+ s \(\d+ frames\)$/)
+        expect(changed((c) => void (c.opening.frameCount += 1))).toMatch(/^the opening of the saved cut lasts /)
+        // Every one of the cues, each alone, by the smallest step the saved cut can hold (a ten thousandth of a second,
+        // under five samples at the mix's rate) and by a part of a sample: the times are compared exactly.
+        for (const by of [0.0001, 1 / rate / 4]) {
+          for (let i = 0; i < fresh.cues.length; i++) {
+            const line = changed((c) => void (c.opening.cues[i]!.at += by))
+            expect(line, `cue ${i}`).toMatch(/ of the opening \(frame \d+\) is at [\d.]+ s in the saved cut, and at [\d.]+ s in the cut the config gives$/)
+          }
+        }
+        expect(changed((c) => void (c.opening.cues.find((e) => e.cue === 'ui-send')!.at -= 0.05))).toMatch(/^Send of the opening \(frame \d+\) is at /)
+        expect(changed((c) => void (c.opening.cues.filter((e) => e.cue === 'ui-level')[1]!.at += 0.05))).toMatch(/^tick of the level change 2 of the opening \(frame \d+\) is at /)
+        expect(changed((c) => void (c.opening.cues.filter((e) => e.cue === 'key-tap')[83]!.at += 0.05))).toMatch(/^key 84 of the opening \(frame \d+\) is at /)
+        // A frame that differs is still named first, in the words of order 352.
+        expect(changed((c) => void (c.opening.cues.find((e) => e.cue === 'riser')!.frame += 2))).toMatch(/^the riser of the opening is on frame \d+ in the saved cut, and on frame \d+ in the cut the config gives$/)
+      }, SLOW)
+
+      it('the hold of the saved cut comes before the final mix and its gate on every path of the tools', () => {
+        const mix = fs.readFileSync(path.join('tools', 'mix.mjs'), 'utf8')
+        const hold = mix.indexOf('const cut = await holdSavedCut(cutFile)')
+        const final = mix.indexOf('films = finalMix({ cut, cutFile,')
+        expect(hold).toBeGreaterThan(-1)
+        expect(final).toBeGreaterThan(hold)
+        // One call of the final mix in the tool, with the cut the hold gave back, and no other use of the gate's file.
+        expect(mix.split('finalMix(').length - 1).toBe(1)
+        expect(mix.slice(0, hold)).not.toMatch(/process\.argv\.slice\(2\)[\s\S]*mixOne\(/)
+        const others = [...fs.readdirSync('tools').map((n) => path.join('tools', n)), ...fs.readdirSync(path.join('tools', 'lib')).map((n) => path.join('tools', 'lib', n))].filter((f) => f.endsWith('.mjs') && f !== path.join('tools', 'mix.mjs') && f !== path.join('tools', 'lib', 'finalmix.mjs'))
+        expect(others.length).toBeGreaterThan(20)
+        for (const f of others) expect(fs.readFileSync(f, 'utf8'), f).not.toContain('finalmix.mjs')
+        // The gate takes its rate from the cut it is given, the one the hold passed.
+        const gate = fs.readFileSync(path.join('tools', 'lib', 'finalmix.mjs'), 'utf8')
+        expect(gate).toContain('const problem = gateProblem(films[1].record, cut)')
+      })
+
+      // C: two runs on one destination at the same time, in both orders. The second run is the tool as it is run, in a
+      // process of its own, started while the first holds the lock with a file already staged.
+      it('a run started while a passing run holds the lock exits 1 with one line and changes no byte and no time; the passing run publishes its own', () => {
+        const s = standIn()
+        let other = { status: null as number | null, signal: null as string | null, out: [''], err: [''] }
+        let before: string[] = []
+        let after: string[] = []
+        let asked = 0
+        const films = G.finalMix({
+          ...s,
+          measure: () => {
+            if (asked++ === 0) {
+              before = listing(s.root)
+              // The run the gate would refuse for a missing Send.
+              other = toolWith(s.root, ['--skip', 'ui-send'])
+              after = listing(s.root)
+            }
+            return measure()
+          },
+        })
+        expect(asked).toBe(2)
+        expect(other.status).toBe(1)
+        expect(other.out).toEqual([])
+        expect(other.err.length).toBe(1)
+        expect(other.err[0]).toMatch(HELD)
+        expect(after).toEqual(before)
+        expect(before.some((l) => l.includes(G.LOCK_NAME))).toBe(true)
+        expect(before.some((l) => l.includes('film-b.new.wav'))).toBe(true)
+        published(s, films)
+      }, SLOW)
+
+      it('a passing run started while a run the gate refuses holds the lock exits 1 and changes nothing; the refused run publishes nothing, and then the passing run publishes its own', () => {
+        const s = standIn()
+        let other = { status: null as number | null, signal: null as string | null, out: [''], err: [''] }
+        let inner = ''
+        let before: string[] = []
+        let after: string[] = []
+        let asked = 0
+        const line = refused({
+          ...s,
+          skip: ['ui-send'],
+          measure: () => {
+            if (asked++ === 0) {
+              before = listing(s.root)
+              // The tool as it is run, with nothing skipped, in a process of its own.
+              other = toolWith(s.root)
+              // And the very run that passes at the end of this test, with the same meter, in this process: the tool's
+              // own meter would not pass the sounds of a stand-in, so this is the run that is known to pass.
+              inner = refused(s)
+              after = listing(s.root)
+            }
+            return measure()
+          },
+        })
+        expect(line).toMatch(/^Send \(send-0 on frame \d+\) is not placed: 0 of 1 Send are placed on the frames the cut names$/)
+        expect(other.status).toBe(1)
+        expect(other.out).toEqual([])
+        expect(other.err.length).toBe(1)
+        expect(other.err[0]).toMatch(HELD)
+        expect(inner).toMatch(/^another final mix holds .*final-mix\.lock \(process \d+ on this machine, since [\dT:.Z-]+\), so this run mixed and wrote nothing; if that run is gone, take that file away and run the final mix again$/)
+        expect(after).toEqual(before)
+        expect(before.some((l) => l.includes('film-b.new.wav'))).toBe(true)
+        // Nothing the refused run staged stands published, and it gave the lock back.
+        untouched(s)
+        expect(listing(s.root).filter((l) => l.includes('.new.') || l.includes('final-mix.'))).toEqual([])
+        published(s, G.finalMix(s))
+      }, SLOW)
+
+      it('gives the lock back on an error too, and a second run in the same process is refused as any other', () => {
+        const s = standIn()
+        let inner = ''
+        expect(() =>
+          G.finalMix({
+            ...s,
+            measure: () => {
+              inner = refused(s)
+              throw new Error('the meter broke (a test said so)')
+            },
+          }),
+        ).toThrow('the meter broke (a test said so)')
+        expect(inner).toMatch(/^another final mix holds .*final-mix\.lock \(process \d+ on this machine, since /)
+        untouched(s)
+        published(s, G.finalMix(s))
+      }, SLOW)
+
+      it('takes over a lock left by a run that died with one printed line, and holds a lock that is live, of another machine or unreadable', () => {
+        const dead = spawnSync(process.execPath, ['-e', '']).pid
+        const lockOf = (s: FinalArgs): string => path.join(s.dir, G.LOCK_NAME)
+        const here = os.hostname()
+        expect(G.leftByADeadRun({ pid: dead, start: '1', host: here, since: 'then' })).toBe(true)
+        expect(G.leftByADeadRun({ pid: dead, start: '1', host: 'another-machine', since: 'then' })).toBe(false)
+        expect(G.leftByADeadRun({ pid: process.pid, start: null, host: here, since: 'then' })).toBe(false)
+        expect(G.leftByADeadRun(null)).toBe(false)
+        expect(G.leftByADeadRun({ host: here })).toBe(false)
+        // A process of that number that started at another moment is not the run that made the lock (Linux tells).
+        if (fs.existsSync('/proc/self/stat')) expect(G.leftByADeadRun({ pid: process.pid, start: 'another moment', host: here, since: 'then' })).toBe(true)
+        const s = standIn()
+        fs.writeFileSync(lockOf(s), `${JSON.stringify({ pid: dead, start: '1', host: here, since: '2026-11-28T00:00:00.000Z' })}\n`)
+        const said: string[] = []
+        const films = G.finalMix({ ...s, say: (l) => said.push(l) })
+        expect(said.length).toBe(1)
+        expect(said[0]).toMatch(new RegExp(`final-mix\\.lock was left by a final mix that no longer runs on this machine \\(process ${dead}, since 2026-11-28T00:00:00\\.000Z\\): this run takes the lock over$`))
+        published(s, films)
+        for (const [text, who] of [
+          [`${JSON.stringify({ pid: dead, start: '1', host: 'another-machine', since: 'then' })}\n`, `process ${dead} on another machine \\(another-machine\\), since then`],
+          [`${JSON.stringify({ pid: process.pid, start: null, host: here, since: 'then' })}\n`, `process ${process.pid} on this machine, since then`],
+          ['', 'a run that has not said who it is'],
+        ] as const) {
+          const t = standIn()
+          fs.writeFileSync(lockOf(t), text)
+          const before = listing(t.root)
+          const none: string[] = []
+          expect(refused({ ...t, say: (l: string) => none.push(l) } as More)).toMatch(new RegExp(`^another final mix holds .*final-mix\\.lock \\(${who}\\), so this run mixed and wrote nothing; if that run is gone, take that file away and run the final mix again$`))
+          expect(none).toEqual([])
+          expect(listing(t.root)).toEqual(before)
+          expect(fs.readFileSync(lockOf(t), 'utf8')).toBe(text)
+        }
+      }, SLOW)
+
+      // D: the ledger is staged and moved as the finals are, under a marker that is there for the moves and no longer.
+      it('writes the ledger beside and moves it last, with the marker there from the first move to the last', () => {
+        const s = standIn()
+        const marker = path.join(s.dir, G.MARKER_NAME)
+        const staged = F.besideOf(s.ledgerFile)
+        const seen: string[] = []
+        let named = null as Marker | null
+        const films = G.finalMix({
+          ...s,
+          moved: (f) => {
+            seen.push(path.basename(f))
+            expect(fs.existsSync(marker), f).toBe(true)
+            named ??= JSON.parse(fs.readFileSync(marker, 'utf8')) as Marker
+            if (f === s.ledgerFile) return
+            // Until its own move the ledger is the old one, whole, with the new one beside it.
+            expect(fs.readFileSync(s.ledgerFile, 'utf8')).toBe(OLD_LEDGER)
+            expect(JSON.parse(fs.readFileSync(staged, 'utf8'))).toMatchObject({ mixes: { 'audio/final/film-a.wav': { sha256: 'old' } } })
+          },
+        })
+        expect(seen).toEqual(['film-b.wav', 'film-b.json', 'film-a.wav', 'film-a.json', 'RECORDS.json'])
+        // The marker named every staged file with the sha256 it was published with, and the stem the new mix has not.
+        expect(named!.files.map((f) => [f.staged, f.final])).toEqual([['film-b.new.wav', 'film-b.wav'], ['film-b.new.json', 'film-b.json'], ['film-a.new.wav', 'film-a.wav'], ['film-a.new.json', 'film-a.json'], ['../RECORDS.new.json', '../RECORDS.json']])
+        for (const f of named!.files) expect(shaOf(path.resolve(s.dir, f.final)), f.final).toBe(f.sha256)
+        expect(named!.drops).toEqual(['music.wav'])
+        expect(fs.existsSync(marker)).toBe(false)
+        published(s, films)
+      }, SLOW)
+
+      it('a run killed after its first move is found by the next run, which mixes nothing and says what stands', () => {
+        const s = standIn()
+        const marker = path.join(s.dir, G.MARKER_NAME)
+        // The run that dies: a process of its own, killed as its first file has taken its place.
+        const code = [
+          "import fs from 'node:fs'",
+          "import { finalMix } from './tools/lib/finalmix.mjs'",
+          'const a = JSON.parse(process.env.FINAL_MIX_ARGS)',
+          "finalMix({ ...a, cut: JSON.parse(fs.readFileSync(a.cutFile, 'utf8')), measure: () => ({ lufs: -16, lra: 5, truePeakDb: -1 }), moved: () => process.kill(process.pid, 'SIGKILL') })",
+        ].join('\n')
+        const { cut: _cut, measure: _measure, root: _root, ...plain } = s
+        const died = spawnSync(process.execPath, ['--input-type=module', '-e', code], { encoding: 'utf8', env: { ...process.env, FINAL_MIX_ARGS: JSON.stringify(plain) } })
+        expect([died.status, died.signal]).toEqual([null, 'SIGKILL'])
+        // What it left: the new film B in place, every other final and the ledger old, the old stem gone, the rest
+        // staged beside, the marker, and its lock.
+        const named = JSON.parse(fs.readFileSync(marker, 'utf8')) as Marker
+        expect(named.files.map((f) => f.final)).toEqual(['film-b.wav', 'film-b.json', 'film-a.wav', 'film-a.json', '../RECORDS.json'])
+        expect(shaOf(path.join(s.dir, 'film-b.wav'))).toBe(named.files[0]!.sha256)
+        for (const name of ['film-b.json', 'film-a.wav', 'film-a.json']) expect(fs.readFileSync(path.join(s.dir, name), 'utf8'), name).toBe(OLD[name])
+        expect(fs.readFileSync(s.ledgerFile, 'utf8')).toBe(OLD_LEDGER)
+        for (const f of named.files.slice(1)) expect(shaOf(path.resolve(s.dir, f.staged)), f.staged).toBe(f.sha256)
+        expect(fs.existsSync(path.join(s.dir, 'music.wav'))).toBe(false)
+        expect((JSON.parse(fs.readFileSync(path.join(s.dir, G.LOCK_NAME), 'utf8')) as { pid: number }).pid).toBe(died.pid)
+        // The next run, the tool as it is run: it takes the dead run's lock over with one line, finds the marker, and
+        // stops with one line. No file changes but the lock, which it gave back.
+        const before = listing(s.root, false)
+        const next = toolWith(s.root)
+        expect(next.status).toBe(1)
+        expect(next.out.length).toBe(1)
+        expect(next.out[0]).toMatch(new RegExp(`final-mix\\.lock was left by a final mix that no longer runs on this machine \\(process ${died.pid}, since [\\dT:.Z-]+\\): this run takes the lock over$`))
+        expect(next.err.length).toBe(1)
+        const stands = 'film-b.wav: the new one stands; film-b.json: the old one stands, the new one is beside it as film-b.new.json; film-a.wav: the old one stands, the new one is beside it as film-a.new.wav; film-a.json: the old one stands, the new one is beside it as film-a.new.json; ../RECORDS.json: the old one stands, the new one is beside it as ../RECORDS.new.json; music.wav: taken away, as the new mix has none'
+        const mend = 'Finishing is left to a person: look at the files, then take the marker and the files beside away and run the final mix again, which makes every final anew'
+        expect(next.err[0]!.startsWith('the final mix is refused: a publication of the final mix was interrupted (marker ')).toBe(true)
+        expect(next.err[0]!.endsWith(`final-mix.publishing.json, written ${named.time}), so this run mixed nothing: ${stands}. ${mend}. Nothing in audio/final/ and no record was replaced.`)).toBe(true)
+        expect(listing(s.root, false)).toEqual(before.filter((l) => !l.includes(G.LOCK_NAME)))
+        // And the run after that, with no lock to take over: the same line, and still nothing changed.
+        const again = refused(s)
+        expect(again).toBe(next.err[0]!.slice('the final mix is refused: '.length, -'. Nothing in audio/final/ and no record was replaced.'.length))
+        expect(listing(s.root, false)).toEqual(before.filter((l) => !l.includes(G.LOCK_NAME)))
+        // A person takes the marker and the files beside away, and the final mix makes every final anew.
+        fs.rmSync(marker)
+        for (const f of named.files) fs.rmSync(path.resolve(s.dir, f.staged), { force: true })
+        published(s, G.finalMix(s))
+      }, SLOW)
+    })
   })
 })
 

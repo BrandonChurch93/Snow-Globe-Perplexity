@@ -227,7 +227,8 @@ async function source(ctx, lock) {
     if (pack.frameCount !== ctx.total) throw new Error(`the opening pack holds ${pack.frameCount} frames, cut/CUTLIST.json holds ${ctx.total} for the opening`)
     // Order 352, M2 a: the pack's timing is held against the plan by the page's own reader (tools/lib/packcheck.mjs)
     // before a frame of it is taken. A pack of this count and rate drawn for another timing stops the run here.
-    await holdPackTiming(packDir)
+    // Order 365, F: what is held is the manifest this pack was opened from, not the file read a second time.
+    await holdPackTiming(pack)
     return {
       graphics: 'none, the pictures come from the opening pack',
       browser: 'none',
@@ -612,7 +613,9 @@ async function render() {
   const mine = todo
   const progress = { left: mine.reduce((n, c) => n + c.missing.length, 0), rendered: 0, seconds: 0, samplesLeft: 0, samplesDone: 0, counts: /** @type {Map<number, number> | undefined} */ (undefined) }
   const count = async (src) => {
-    if (!ctx.engine) return
+    // Order 365, A: the opening's pack is opened and held here, before a folder is made or a file is written for its
+    // frames. A pack that is refused leaves nothing behind.
+    if (!ctx.engine) return void (await src.counts([]))
     const list = (worker === null ? ctx.chunks : mine).flatMap(framesOf)
     const counts = await src.counts(list)
     progress.counts = new Map(list.map((i, k) => [i, counts[k]]))
