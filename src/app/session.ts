@@ -98,6 +98,8 @@ export class LiveSession {
   private dissolve: { to: string; asked: number; drawn: boolean; left: number | null } | null = null
   private skipTo = 0
   private landed = -config.states.settledSeconds
+  /** The shake that gave up waiting for its season and so keeps the one it had (`hold`). */
+  private held: ShakeEvent | null = null
 
   constructor(
     private readonly sim: LiveSim,
@@ -213,6 +215,7 @@ export class LiveSession {
     else {
       e.to = e.from
       this.target = null
+      this.held = e
     }
   }
 
@@ -255,7 +258,20 @@ export class LiveSession {
     return this.playing
   }
 
+  /**
+   * A shake that gave up waiting keeps its season, and the moments say so (`kept`, src/core/stage.ts) from the step it gives up,
+   * through its landing, until the next shake starts or the season is set another way (a jump, a still, a change with reduced
+   * motion), which takes the shake off the timeline. A shake that changes its season and a still's test shake never say so.
+   */
+  private get keeps(): boolean {
+    const at = this.held ? this.tl.events.indexOf(this.held) : -1
+    if (at < 0) return false
+    const next = this.tl.events[at + 1]
+    return next === undefined || this.clock < next.startSec
+  }
+
   moment(mix: number, seed: number): Moment {
-    return { ...timelineMoment(this.tl, this.clock, mix, seed), sinceLanding: this.clock - this.landed }
+    const m: Moment = { ...timelineMoment(this.tl, this.clock, mix, seed), sinceLanding: this.clock - this.landed }
+    return this.keeps ? { ...m, kept: true } : m
   }
 }
