@@ -1,0 +1,35 @@
+{
+  "engineHash": "edec10f0bc22222c",
+  "seasonHashes": {
+    "winter": "5c39d16f98d3d0be",
+    "spring": "c5bc5c38fdabce09",
+    "summer": "e54346370f9c451d",
+    "fall": "762ec02dc7ee1a90"
+  },
+  "format": "preview",
+  "tier": "review",
+  "assets": "full",
+  "diagnostic": "",
+  "browser": "Google Chrome for Testing 147.0.7727.15",
+  "graphics": "software",
+  "renderer": "lavapipe",
+  "machine": "runtime-f5d76035c09c56e7-0 · 64 x Intel(R) Xeon(R) Platinum 8488C · 253660 MB",
+  "time": "2026-11-29T13:56:32.752Z",
+  "diag": "",
+  "spec": {
+    "source": "loop",
+    "index": 10
+  },
+  "frameSeconds": 0.16666666666666666,
+  "shot": "loop",
+  "season": "spring",
+  "seconds": 8.491,
+  "timings": {
+    "simMs": 60.89999771118164,
+    "drawMs": 8369.70000076294,
+    "samples": 8,
+    "steps": 0
+  },
+  "precision": "float32",
+  "errors": []
+}
