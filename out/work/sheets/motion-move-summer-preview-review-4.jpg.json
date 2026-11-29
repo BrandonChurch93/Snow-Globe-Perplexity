@@ -1,0 +1,194 @@
+{
+  "engineHash": "edec10f0bc22222c",
+  "seasonHashes": {
+    "winter": "5c39d16f98d3d0be",
+    "spring": "c5bc5c38fdabce09",
+    "summer": "e54346370f9c451d",
+    "fall": "762ec02dc7ee1a90"
+  },
+  "format": "preview",
+  "tier": "review",
+  "assets": "full",
+  "diagnostic": "",
+  "browser": "Google Chrome for Testing 147.0.7727.15",
+  "graphics": "software",
+  "renderer": "lavapipe",
+  "machine": "space-sandbox · 4 x Intel(R) Xeon(R) Processor @ 2.90GHz · 7957 MB",
+  "time": "2026-11-29T13:14:22.104Z",
+  "diag": "",
+  "layoutHash": "bd80b09ac119de83",
+  "spec": {
+    "kind": "motion",
+    "motion": "move",
+    "source": "film",
+    "shot": "summer",
+    "stride": 1,
+    "frames": [
+      1524,
+      1526,
+      1528,
+      1530,
+      1532,
+      1534,
+      1536,
+      1538,
+      1540,
+      1542,
+      1544,
+      1546
+    ]
+  },
+  "caption": "Motion sheet 4 of 22: the move of summer, frames 1524 to 1546, 2 frames apart at 60 frames a second, preview, review",
+  "width": 1149,
+  "height": 986,
+  "limits": {
+    "longEdge": 1400,
+    "maxPixels": 1140000
+  },
+  "layout": {
+    "cols": 3,
+    "rows": 4,
+    "cell": {
+      "width": 367,
+      "height": 206
+    },
+    "labelHeight": 24,
+    "gap": 12,
+    "rowGap": 14,
+    "margin": 12
+  },
+  "frames": [
+    {
+      "index": 1524,
+      "seconds": 25.4,
+      "file": "out/work/seq/film-preview-review/film-001524.png",
+      "at": {
+        "left": 12,
+        "top": 12,
+        "width": 367,
+        "height": 206
+      }
+    },
+    {
+      "index": 1526,
+      "seconds": 25.433333333333334,
+      "file": "out/work/seq/film-preview-review/film-001526.png",
+      "at": {
+        "left": 391,
+        "top": 12,
+        "width": 367,
+        "height": 206
+      }
+    },
+    {
+      "index": 1528,
+      "seconds": 25.466666666666665,
+      "file": "out/work/seq/film-preview-review/film-001528.png",
+      "at": {
+        "left": 770,
+        "top": 12,
+        "width": 367,
+        "height": 206
+      }
+    },
+    {
+      "index": 1530,
+      "seconds": 25.5,
+      "file": "out/work/seq/film-preview-review/film-001530.png",
+      "at": {
+        "left": 12,
+        "top": 256,
+        "width": 367,
+        "height": 206
+      }
+    },
+    {
+      "index": 1532,
+      "seconds": 25.533333333333335,
+      "file": "out/work/seq/film-preview-review/film-001532.png",
+      "at": {
+        "left": 391,
+        "top": 256,
+        "width": 367,
+        "height": 206
+      }
+    },
+    {
+      "index": 1534,
+      "seconds": 25.566666666666666,
+      "file": "out/work/seq/film-preview-review/film-001534.png",
+      "at": {
+        "left": 770,
+        "top": 256,
+        "width": 367,
+        "height": 206
+      }
+    },
+    {
+      "index": 1536,
+      "seconds": 25.6,
+      "file": "out/work/seq/film-preview-review/film-001536.png",
+      "at": {
+        "left": 12,
+        "top": 500,
+        "width": 367,
+        "height": 206
+      }
+    },
+    {
+      "index": 1538,
+      "seconds": 25.633333333333333,
+      "file": "out/work/seq/film-preview-review/film-001538.png",
+      "at": {
+        "left": 391,
+        "top": 500,
+        "width": 367,
+        "height": 206
+      }
+    },
+    {
+      "index": 1540,
+      "seconds": 25.666666666666668,
+      "file": "out/work/seq/film-preview-review/film-001540.png",
+      "at": {
+        "left": 770,
+        "top": 500,
+        "width": 367,
+        "height": 206
+      }
+    },
+    {
+      "index": 1542,
+      "seconds": 25.7,
+      "file": "out/work/seq/film-preview-review/film-001542.png",
+      "at": {
+        "left": 12,
+        "top": 744,
+        "width": 367,
+        "height": 206
+      }
+    },
+    {
+      "index": 1544,
+      "seconds": 25.733333333333334,
+      "file": "out/work/seq/film-preview-review/film-001544.png",
+      "at": {
+        "left": 391,
+        "top": 744,
+        "width": 367,
+        "height": 206
+      }
+    },
+    {
+      "index": 1546,
+      "seconds": 25.766666666666666,
+      "file": "out/work/seq/film-preview-review/film-001546.png",
+      "at": {
+        "left": 770,
+        "top": 744,
+        "width": 367,
+        "height": 206
+      }
+    }
+  ]
+}
