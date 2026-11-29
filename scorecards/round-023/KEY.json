@@ -1,0 +1,1479 @@
+{
+ "round": 23,
+ "phase": 6,
+ "unit": "film",
+ "tier": "final",
+ "motionTier": "review",
+ "record": false,
+ "limits": {
+  "longEdge": 1400,
+  "maxPixels": 1140000,
+  "maxFiles": 10
+ },
+ "engineHash": "edec10f0bc22222c",
+ "roles": {
+  "R2": {
+   "parts": [
+    {
+     "folder": "out/work/packs/round-023/R2",
+     "message": "out/work/packs/round-023/R2.message.md",
+     "files": [
+      {
+       "name": "set-A-01.jpg",
+       "what": "judged: film-hold-open: the middle of the hold open, hd, final tier",
+       "sha256": "54896df8aec925ac9e5a02cf77084c86668661ed7e4731aa8a86809f38239f28",
+       "width": 1093,
+       "height": 1036,
+       "jury": "judged",
+       "id": "film-hold-open"
+      },
+      {
+       "name": "set-A-02.jpg",
+       "what": "control: the approved image references/approved/winter-rest.png",
+       "sha256": "97703992b9ac148d383783ba527cdc0a0604a76b6627e53d74372c75d66d87c7",
+       "width": 1093,
+       "height": 1036,
+       "jury": "control",
+       "id": "approved winter-rest",
+       "sha256Source": "1cbc7f6c260402fd025a9c08d5fe1e945a8f704bbdef57ff298b96d531cb06e8"
+      },
+      {
+       "name": "set-A-03.jpg",
+       "what": "judged: film-shake-1-landed: states.landedSeconds after the landing of shake-1, hd, final tier",
+       "sha256": "32c89c9655d84d13f87c460de4cf1a8e7d16f86dab529557d38d6464923c9d84",
+       "width": 1093,
+       "height": 1036,
+       "jury": "judged",
+       "id": "film-shake-1-landed"
+      },
+      {
+       "name": "set-A-04.jpg",
+       "what": "judged: film-shake-1-landing: the landing of shake-1, hd, final tier",
+       "sha256": "617087457cb839100716c7786f892605be5b996307448c475cd41769d2e18328",
+       "width": 1093,
+       "height": 1036,
+       "jury": "judged",
+       "id": "film-shake-1-landing"
+      },
+      {
+       "name": "set-A-05.jpg",
+       "what": "judged: film-reveal: the frame at film.revealBySeconds, hd, final tier",
+       "sha256": "c9f4aea06892eb40bc642edc188cd80f8f801b0e16ec1e49403e202e0c69c18a",
+       "width": 1093,
+       "height": 1036,
+       "jury": "judged",
+       "id": "film-reveal"
+      },
+      {
+       "name": "set-A-06.jpg",
+       "what": "control: the approved image references/approved/spring-shake.png",
+       "sha256": "f29a69f5f1ac0361b09de022c168c6ce6d588679be6312aaae9989d0b68ec0aa",
+       "width": 1093,
+       "height": 1036,
+       "jury": "control",
+       "id": "approved spring-shake",
+       "sha256Source": "1402ef4e31019fa3e6e20f587e7283ae2f5fc8e1911f944a1d6cfe8540721f19"
+      }
+     ]
+    }
+   ],
+   "missing": [],
+   "notes": [
+    "left out of the jury: film-first. Its framing does not show the globe and its base whole, so it cannot be cropped to what a control shows",
+    "left out of the jury: film-hook. Its framing does not show the globe and its base whole, so it cannot be cropped to what a control shows",
+    "every image is cropped to 1.45 radii left, 1.45 right, 1.17 up and 1.58 down of the globe centre, at 1093 x 1036"
+   ]
+  },
+  "R5": {
+   "parts": [
+    {
+     "folder": "out/work/packs/round-023/R5-1",
+     "message": "out/work/packs/round-023/R5-1.message.md",
+     "files": [
+      {
+       "name": "set-A-01.jpg",
+       "what": "the whole film, from node tools/sheet.mjs --film --tier final: out/work/sheets/film-preview-final-overview.jpg",
+       "source": "out/work/sheets/film-preview-final-overview.jpg",
+       "sha256": "9204474a3f571ab5925d7d0458fe4337991c6f97e7fe27a6b132ecb400edefc6",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-A-02.jpg",
+       "what": "the whole film, from node tools/sheet.mjs --film --tier final: out/work/sheets/shot-open-preview-final.jpg",
+       "source": "out/work/sheets/shot-open-preview-final.jpg",
+       "sha256": "2d919d0cc8ca247d89393c24cb81c9123cababf00d04a885687353760dab7626",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-A-03.jpg",
+       "what": "the whole film, from node tools/sheet.mjs --film --tier final: out/work/sheets/shot-shake-1-preview-final.jpg",
+       "source": "out/work/sheets/shot-shake-1-preview-final.jpg",
+       "sha256": "68ec53016db04e10e690a9052236e14f2435abb649ce1a6dba2892f740f9f513",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-A-04.jpg",
+       "what": "the whole film, from node tools/sheet.mjs --film --tier final: out/work/sheets/shot-spring-preview-final.jpg",
+       "source": "out/work/sheets/shot-spring-preview-final.jpg",
+       "sha256": "7f2e2083ed24d381df18ca86cd8fe471f7a97992a52740ac8b2e8d8709c33e10",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-A-05.jpg",
+       "what": "the whole film, from node tools/sheet.mjs --film --tier final: out/work/sheets/shot-shake-2-preview-final.jpg",
+       "source": "out/work/sheets/shot-shake-2-preview-final.jpg",
+       "sha256": "f13423918f8b036a417623737fa19837fbceafc94cdecba5a0257bda3b887498",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-A-06.jpg",
+       "what": "the whole film, from node tools/sheet.mjs --film --tier final: out/work/sheets/shot-summer-preview-final.jpg",
+       "source": "out/work/sheets/shot-summer-preview-final.jpg",
+       "sha256": "f55440e642e96be0736812f0a8d719c0d377cf6070c737d6bbd9290b16eacb8f",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-A-07.jpg",
+       "what": "the whole film, from node tools/sheet.mjs --film --tier final: out/work/sheets/shot-shake-3-preview-final.jpg",
+       "source": "out/work/sheets/shot-shake-3-preview-final.jpg",
+       "sha256": "44b0dc64cee8191b0133875d74594bd7ff71b40d988473d169b4aed33390ccc5",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-A-08.jpg",
+       "what": "the whole film, from node tools/sheet.mjs --film --tier final: out/work/sheets/shot-fall-preview-final.jpg",
+       "source": "out/work/sheets/shot-fall-preview-final.jpg",
+       "sha256": "edcd312cb46ebc9afdcfff6b923f78eba313028294b8d43be94e4b2f79e3c71c",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-A-09.jpg",
+       "what": "the whole film, from node tools/sheet.mjs --film --tier final: out/work/sheets/shot-shake-4-preview-final.jpg",
+       "source": "out/work/sheets/shot-shake-4-preview-final.jpg",
+       "sha256": "5cb1e26189c200b86103c5fa77f486adcbc71084fbbed2353b09c7f9a34fd31d",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-A-10.jpg",
+       "what": "the whole film, from node tools/sheet.mjs --film --tier final: out/work/sheets/shot-close-preview-final.jpg",
+       "source": "out/work/sheets/shot-close-preview-final.jpg",
+       "sha256": "b40adcc9fefda2db2f6bfc81ea1e6e1b2a8edf953db9bb51f97d1489838589e9",
+       "width": 1149,
+       "height": 986
+      }
+     ]
+    },
+    {
+     "folder": "out/work/packs/round-023/R5-2",
+     "message": "out/work/packs/round-023/R5-2.message.md",
+     "files": [
+      {
+       "name": "set-B-01.jpg",
+       "what": "frames film-first, film-hook, film-reveal, film-hold-open, film-shake-1-swap, film-shake-1-landing, film-shake-1-landed, film-hold-spring, film-shake-2-swap, final tier: 1 frame 0; 2 the frame at film.hookSeconds; 3 the frame at film.revealBySeconds; 4 the middle of the hold open; 5 the middle of the swap window of shake-1; 6 the landing of shake-1; 7 states.landedSeconds after the landing of shake-1; 8 the middle of the hold spring; 9 the middle of the swap window of shake-2",
+       "sha256": "207f8fcc168be46c04ffe831ce0fce1618d6180b72227909f9c53fd6b4d6c92e",
+       "width": 1365,
+       "height": 834
+      },
+      {
+       "name": "set-B-02.jpg",
+       "what": "frames film-shake-2-landing, film-shake-2-landed, film-hold-summer, film-shake-3-swap, film-shake-3-landing, film-shake-3-landed, film-hold-fall, film-shake-4-swap, film-shake-4-landing, final tier: 10 the landing of shake-2; 11 states.landedSeconds after the landing of shake-2; 12 the middle of the hold summer; 13 the middle of the swap window of shake-3; 14 the landing of shake-3; 15 states.landedSeconds after the landing of shake-3; 16 the middle of the hold fall; 17 the middle of the swap window of shake-4; 18 the landing of shake-4",
+       "sha256": "9c1046d2edf35acc655844ae3557c762a5f2df93e1cd7dec5845daccfa59e5dc",
+       "width": 1365,
+       "height": 834
+      },
+      {
+       "name": "set-B-03.jpg",
+       "what": "frames film-shake-4-landed, film-hold-close, film-last, final tier: 19 states.landedSeconds after the landing of shake-4; 20 the middle of the hold close; 21 the last frame",
+       "sha256": "c49f208da8c97c5c80a0a02129209eb1f9b44ace21c738484480ea5e9a85b3f2",
+       "width": 1365,
+       "height": 274
+      }
+     ]
+    }
+   ],
+   "missing": [],
+   "notes": []
+  },
+  "R7": {
+   "parts": [
+    {
+     "folder": "out/work/packs/round-023/R7-1",
+     "message": "out/work/packs/round-023/R7-1.message.md",
+     "files": [
+      {
+       "name": "set-A-01-a.jpg",
+       "what": "the hold open at 4.80 s: film frame 288 before encoding, out/work/stress/open-274-302-frame-288-source.jpg, resized to fit",
+       "sha256": "c705e7b8764262408effb7d95860a9da9a1966a5c6b75d2ca1e40b4d9f091a59",
+       "width": 1400,
+       "height": 787,
+       "sha256Source": "c6046ad08643a3def59cd198dacda4e02d9cbe2176057ab7a4d1577f3cd0af1b"
+      },
+      {
+       "name": "set-A-01-b.jpg",
+       "what": "the hold open at 4.80 s: the same frame taken out of the encode at 5 Mbps (5.58 Mbps in the file, 37.1 dB against the frame before), out/work/stress/open-274-302-frame-288-5mbps.jpg, resized to fit",
+       "sha256": "39d1053a335eeebe58a63eca80a9ad6bd3a83aaefdd8b91bfd7aee8fac9d4854",
+       "width": 1400,
+       "height": 787,
+       "sha256Source": "7b057be305944e39a6c8d74839c0ca07d357c0390b8907db78076110b054fb85"
+      },
+      {
+       "name": "set-A-02-a.jpg",
+       "what": "the hold open at 4.80 s: native size crops of the frame before encoding: 1 the dark backdrop; 2 the soft discs of light; 3 the surface the globe stands on, left; 4 the surface the globe stands on, right; 5 the particles inside the globe; 6 frost on the glass; 7 fine branches; 8 glow",
+       "sha256": "bdcc762be2b2b37f25a25e3f461604a40210b513d6a46371948435f94a6a262e",
+       "width": 1398,
+       "height": 736
+      },
+      {
+       "name": "set-A-02-b.jpg",
+       "what": "the hold open at 4.80 s: native size crops of the frame out of the encode: 1 the dark backdrop; 2 the soft discs of light; 3 the surface the globe stands on, left; 4 the surface the globe stands on, right; 5 the particles inside the globe; 6 frost on the glass; 7 fine branches; 8 glow",
+       "sha256": "d48c4e257059deb56e9fa6febef01c3dd6d7bf4f9b3a5fa457406ff59362e592",
+       "width": 1398,
+       "height": 736
+      },
+      {
+       "name": "set-B-01-a.jpg",
+       "what": "the hold fall at 40.80 s: film frame 2448 before encoding, out/work/stress/fall-2434-2462-frame-2448-source.jpg, resized to fit",
+       "sha256": "38c532c8349f47d9458ccc59424ae887912b8d531eeb970aba9515009bedf797",
+       "width": 1400,
+       "height": 787,
+       "sha256Source": "264312f12056a383547b945dd12c3c6e5771fd0e9c7df13ec541648ef1329757"
+      },
+      {
+       "name": "set-B-01-b.jpg",
+       "what": "the hold fall at 40.80 s: the same frame taken out of the encode at 5 Mbps (5.27 Mbps in the file, 36.9 dB against the frame before), out/work/stress/fall-2434-2462-frame-2448-5mbps.jpg, resized to fit",
+       "sha256": "939739dc0b8cdf01ebed04540f3a2753613f80f7cb35f2dec43c9aad670f92cf",
+       "width": 1400,
+       "height": 787,
+       "sha256Source": "ed953b8af30a94a4f9a2eee564b08102a576fa45636daaa457aab0e484f2cb3c"
+      },
+      {
+       "name": "set-B-02-a.jpg",
+       "what": "the hold fall at 40.80 s: native size crops of the frame before encoding: 1 the dark backdrop; 2 the soft discs of light; 3 the surface the globe stands on, left; 4 the surface the globe stands on, right; 5 the particles inside the globe; 6 frost on the glass; 7 fine branches; 8 glow",
+       "sha256": "eadfe6408e8ac8773e9ea1ae8bd5ae120ac2529d0562569cf18442e855a570e0",
+       "width": 1398,
+       "height": 736
+      },
+      {
+       "name": "set-B-02-b.jpg",
+       "what": "the hold fall at 40.80 s: native size crops of the frame out of the encode: 1 the dark backdrop; 2 the soft discs of light; 3 the surface the globe stands on, left; 4 the surface the globe stands on, right; 5 the particles inside the globe; 6 frost on the glass; 7 fine branches; 8 glow",
+       "sha256": "60a79243f27c7bc39754e74137b134e2dddeffe562677cebb1c484a3cae35770",
+       "width": 1398,
+       "height": 736
+      }
+     ]
+    },
+    {
+     "folder": "out/work/packs/round-023/R7-2",
+     "message": "out/work/packs/round-023/R7-2.message.md",
+     "files": [
+      {
+       "name": "set-C-01-a.jpg",
+       "what": "the shake shake-1 at 11.10 s: film frame 666 before encoding, out/work/stress/shake-1-652-680-frame-666-source.jpg, resized to fit",
+       "sha256": "4be367ace844b1c9a28eae41e791fd2c82ac4540ac4c6da615d944418a66b9ba",
+       "width": 1400,
+       "height": 787,
+       "sha256Source": "645279017d49fe09a25d4de3862b6f01a50c519674f8f0768a44c6928786d570"
+      },
+      {
+       "name": "set-C-01-b.jpg",
+       "what": "the shake shake-1 at 11.10 s: the same frame taken out of the encode at 5 Mbps (5.34 Mbps in the file, 39.0 dB against the frame before), out/work/stress/shake-1-652-680-frame-666-5mbps.jpg, resized to fit",
+       "sha256": "2c49712843d83bf9af9d058229a77818e13c715e46ea893f5e52e914370bf81c",
+       "width": 1400,
+       "height": 787,
+       "sha256Source": "b522edab1dc547d5f90dcb2bcf9f425416bcc1d3d0d83c427403307f4629e92e"
+      },
+      {
+       "name": "set-C-02-a.jpg",
+       "what": "the shake shake-1 at 11.10 s: native size crops of the frame before encoding: 1 the dark backdrop; 2 the soft discs of light; 3 the surface the globe stands on, left; 4 the surface the globe stands on, right; 5 the particles inside the globe; 6 frost on the glass; 7 fine branches; 8 glow",
+       "sha256": "cb6aa0acf2140ee97809ce93a641e0cfc5cad232282d6ade3936c22a63491fa8",
+       "width": 1398,
+       "height": 736
+      },
+      {
+       "name": "set-C-02-b.jpg",
+       "what": "the shake shake-1 at 11.10 s: native size crops of the frame out of the encode: 1 the dark backdrop; 2 the soft discs of light; 3 the surface the globe stands on, left; 4 the surface the globe stands on, right; 5 the particles inside the globe; 6 frost on the glass; 7 fine branches; 8 glow",
+       "sha256": "6b40399370c205654daf024b8e8db42605dbb5eb03e9d68959070aa7b16f3e9a",
+       "width": 1398,
+       "height": 736
+      },
+      {
+       "name": "set-D-01-a.jpg",
+       "what": "the shake shake-4 at 47.10 s: film frame 2826 before encoding, out/work/stress/shake-4-2812-2840-frame-2826-source.jpg, resized to fit",
+       "sha256": "ff131dda8157d2231b1728f2ffd7318319b567b76823d78afec23bcd83f5b2cf",
+       "width": 1400,
+       "height": 787,
+       "sha256Source": "e073d37f802df9fb49fe91e877aa935819cb8457bd77ba1e6a3d1f171136e9e6"
+      },
+      {
+       "name": "set-D-01-b.jpg",
+       "what": "the shake shake-4 at 47.10 s: the same frame taken out of the encode at 5 Mbps (5.41 Mbps in the file, 38.7 dB against the frame before), out/work/stress/shake-4-2812-2840-frame-2826-5mbps.jpg, resized to fit",
+       "sha256": "f104b1c42adec6ef0804d46fcf66fd435d1840a1d105316dda56bd3be20c95cb",
+       "width": 1400,
+       "height": 787,
+       "sha256Source": "770d4c2da505190e303b19ee071827b1ef7d5cc9f4633ef3ca01f71ad265beca"
+      },
+      {
+       "name": "set-D-02-a.jpg",
+       "what": "the shake shake-4 at 47.10 s: native size crops of the frame before encoding: 1 the dark backdrop; 2 the soft discs of light; 3 the surface the globe stands on, left; 4 the surface the globe stands on, right; 5 the particles inside the globe; 6 frost on the glass; 7 fine branches; 8 glow",
+       "sha256": "3320532e0633b0f2affab447b8a9ad9defbe7df710081eed9f7e2538096c3e88",
+       "width": 1398,
+       "height": 736
+      },
+      {
+       "name": "set-D-02-b.jpg",
+       "what": "the shake shake-4 at 47.10 s: native size crops of the frame out of the encode: 1 the dark backdrop; 2 the soft discs of light; 3 the surface the globe stands on, left; 4 the surface the globe stands on, right; 5 the particles inside the globe; 6 frost on the glass; 7 fine branches; 8 glow",
+       "sha256": "fdf672fc2e02f2fc9f3c7c471208a882ec3de00610048015968b44c60fa91205",
+       "width": 1398,
+       "height": 736
+      }
+     ]
+    }
+   ],
+   "missing": [],
+   "notes": []
+  },
+  "R6": {
+   "parts": [
+    {
+     "folder": "out/work/packs/round-023/R6",
+     "message": "out/work/packs/round-023/R6.message.md",
+     "files": [
+      {
+       "name": "set-A-01.jpg",
+       "what": "film B, frame 0, 400 px wide",
+       "sha256": "d98ba093a7a5d6b8f1d15fe54bbded2f4e8b2d56b60cceab9c572a67265b81cc",
+       "width": 400,
+       "height": 225
+      },
+      {
+       "name": "set-A-02.jpg",
+       "what": "frames film-frame-0, film-frame-30, film-frame-60, film-frame-90, film-frame-120, film-frame-150, film-frame-180, final tier: 1 the frame at 0.00 s; 2 the frame at 0.50 s; 3 the frame at 1.00 s; 4 the frame at 1.50 s; 5 the frame at 2.00 s; 6 the frame at 2.50 s; 7 the frame at 3.00 s",
+       "sha256": "752d2be493955b7ec60a7f6767309dc9a3aed504e2f15a8def1c9b57ad45e2de",
+       "width": 1212,
+       "height": 747
+      },
+      {
+       "name": "set-B-01.jpg",
+       "what": "film A, frame 0, 400 px wide",
+       "sha256": "4e66e8019e07b57f45548f2f4910383e1d313929f7d0724aaf30871e8e77be33",
+       "width": 400,
+       "height": 225
+      },
+      {
+       "name": "set-B-02.jpg",
+       "what": "frames opening-frame-0, opening-frame-30, opening-frame-60, opening-frame-90, opening-frame-120, opening-frame-150, opening-frame-180, final tier: 1 the frame at 0.00 s; 2 the frame at 0.50 s; 3 the frame at 1.00 s; 4 the frame at 1.50 s; 5 the frame at 2.00 s; 6 the frame at 2.50 s; 7 the frame at 3.00 s",
+       "sha256": "c13758d6540dd17f5e5e65e91875e5dfbbedf7ee52b5b3d5bbe7e471b22dc25b",
+       "width": 1212,
+       "height": 747
+      }
+     ]
+    }
+   ],
+   "missing": [],
+   "notes": []
+  },
+  "R4": {
+   "parts": [
+    {
+     "folder": "out/work/packs/round-023/R4-1",
+     "message": "out/work/packs/round-023/R4-1.message.md",
+     "files": [
+      {
+       "name": "set-A-01.jpg",
+       "what": "the whole film, from node tools/sheet.mjs --film --tier review: out/work/sheets/film-preview-review-overview.jpg",
+       "source": "out/work/sheets/film-preview-review-overview.jpg",
+       "sha256": "6ed97b10bbeeea9506c4fcea975e4ff7b21fbcb1a220653e0448cf1482501835",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-A-02.jpg",
+       "what": "the whole film, from node tools/sheet.mjs --film --tier review: out/work/sheets/shot-open-preview-review.jpg",
+       "source": "out/work/sheets/shot-open-preview-review.jpg",
+       "sha256": "96b7429d18028d63e455367b9ec29dd5ecf895ed439ca9bde293688459e568bf",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-A-03.jpg",
+       "what": "the whole film, from node tools/sheet.mjs --film --tier review: out/work/sheets/shot-shake-1-preview-review.jpg. Also: one sheet across the shake shake-1",
+       "source": "out/work/sheets/shot-shake-1-preview-review.jpg",
+       "sha256": "b983f5ce4f21145245a65b8a85e8ec0cf9bd799c1247dba5447bbda720fee34f",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-A-04.jpg",
+       "what": "the whole film, from node tools/sheet.mjs --film --tier review: out/work/sheets/shot-spring-preview-review.jpg",
+       "source": "out/work/sheets/shot-spring-preview-review.jpg",
+       "sha256": "459402d87fbe66a9d62ece40a0784fa2cd9b61574ad2b8cf5a866e9ee36d322f",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-A-05.jpg",
+       "what": "the whole film, from node tools/sheet.mjs --film --tier review: out/work/sheets/shot-shake-2-preview-review.jpg. Also: one sheet across the shake shake-2",
+       "source": "out/work/sheets/shot-shake-2-preview-review.jpg",
+       "sha256": "359dbffebe2bae0244f85d274142a3a0d5565a6fc6d955759480333d95deb953",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-A-06.jpg",
+       "what": "the whole film, from node tools/sheet.mjs --film --tier review: out/work/sheets/shot-summer-preview-review.jpg",
+       "source": "out/work/sheets/shot-summer-preview-review.jpg",
+       "sha256": "ffac91afdd557530f3d6ccf261b7426ade92f65a5f4377aa5eddaae6372f98db",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-A-07.jpg",
+       "what": "the whole film, from node tools/sheet.mjs --film --tier review: out/work/sheets/shot-shake-3-preview-review.jpg. Also: one sheet across the shake shake-3",
+       "source": "out/work/sheets/shot-shake-3-preview-review.jpg",
+       "sha256": "8a88e4eb0b5b475297f980014a0fea088c3ab3368b7551e6b91a0d703c24349b",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-A-08.jpg",
+       "what": "the whole film, from node tools/sheet.mjs --film --tier review: out/work/sheets/shot-fall-preview-review.jpg",
+       "source": "out/work/sheets/shot-fall-preview-review.jpg",
+       "sha256": "c655461f3ddc463fe2f061b46cea773cfc2cc4719e90c8a3afcc9d547b13a9ad",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-A-09.jpg",
+       "what": "the whole film, from node tools/sheet.mjs --film --tier review: out/work/sheets/shot-shake-4-preview-review.jpg. Also: one sheet across the shake shake-4",
+       "source": "out/work/sheets/shot-shake-4-preview-review.jpg",
+       "sha256": "45c91179650d59e030e6fd0bff80fa2c6e16232eedf2588ce580822b5da059ef",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-A-10.jpg",
+       "what": "the whole film, from node tools/sheet.mjs --film --tier review: out/work/sheets/shot-close-preview-review.jpg",
+       "source": "out/work/sheets/shot-close-preview-review.jpg",
+       "sha256": "bf22bb6e6a5e01f4740738cb6b3b648ad6cba1e3e113a1aa2529734d645e67cf",
+       "width": 1149,
+       "height": 986
+      }
+     ]
+    },
+    {
+     "folder": "out/work/packs/round-023/R4-2",
+     "message": "out/work/packs/round-023/R4-2.message.md",
+     "files": [
+      {
+       "name": "set-B-01.jpg",
+       "what": "the opening pull back, from node tools/sheet.mjs --motion move --shot open --tier review: out/work/sheets/motion-move-open-preview-review-1.jpg",
+       "source": "out/work/sheets/motion-move-open-preview-review-1.jpg",
+       "sha256": "1566d4112e96434bd681499ee8b56fca3d26131ac41ada443fe34fa335ac1c61",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-B-02.jpg",
+       "what": "the opening pull back, from node tools/sheet.mjs --motion move --shot open --tier review: out/work/sheets/motion-move-open-preview-review-2.jpg",
+       "source": "out/work/sheets/motion-move-open-preview-review-2.jpg",
+       "sha256": "a8a699e698e639a1727f0d0162a19eba47ad6cada5e81b3fc094d5122d0b8f47",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-B-03.jpg",
+       "what": "the opening pull back, from node tools/sheet.mjs --motion move --shot open --tier review: out/work/sheets/motion-move-open-preview-review-3.jpg",
+       "source": "out/work/sheets/motion-move-open-preview-review-3.jpg",
+       "sha256": "9e49eae30b4f0b628015396fa823fcd04184f90419aa51db65e087ff3c409e79",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-B-04.jpg",
+       "what": "the opening pull back, from node tools/sheet.mjs --motion move --shot open --tier review: out/work/sheets/motion-move-open-preview-review-4.jpg",
+       "source": "out/work/sheets/motion-move-open-preview-review-4.jpg",
+       "sha256": "464bb03f26817c7bc3638ae77d32c8610df0a35280ae2cae3e1eb3103f0e2430",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-B-05.jpg",
+       "what": "the opening pull back, from node tools/sheet.mjs --motion move --shot open --tier review: out/work/sheets/motion-move-open-preview-review-5.jpg",
+       "source": "out/work/sheets/motion-move-open-preview-review-5.jpg",
+       "sha256": "f1d06f2bd191ad7526a06ad483e6fa56849dffd068b417bbc8bccb4b86932468",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-B-06.jpg",
+       "what": "the opening pull back, from node tools/sheet.mjs --motion move --shot open --tier review: out/work/sheets/motion-move-open-preview-review-6.jpg",
+       "source": "out/work/sheets/motion-move-open-preview-review-6.jpg",
+       "sha256": "def088838e757c842d43307de55e143b4976d64571f476a61d546808d7f31a2d",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-B-07.jpg",
+       "what": "the opening pull back, from node tools/sheet.mjs --motion move --shot open --tier review: out/work/sheets/motion-move-open-preview-review-7.jpg",
+       "source": "out/work/sheets/motion-move-open-preview-review-7.jpg",
+       "sha256": "45b2c75a0e8f63c14f55582b8b7c71079ebb7d74196551ed456748e703c5e305",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-B-08.jpg",
+       "what": "the opening pull back, from node tools/sheet.mjs --motion move --shot open --tier review: out/work/sheets/motion-move-open-preview-review-8.jpg",
+       "source": "out/work/sheets/motion-move-open-preview-review-8.jpg",
+       "sha256": "815d4b4f1a6b438ea0212085a895901ee3a4322aae8ca1ff808ec9962554a442",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-B-09.jpg",
+       "what": "the opening pull back, from node tools/sheet.mjs --motion move --shot open --tier review: out/work/sheets/motion-move-open-preview-review-9.jpg",
+       "source": "out/work/sheets/motion-move-open-preview-review-9.jpg",
+       "sha256": "b1b2d844dae8645df718c3edfbde3786aa2f33ab337b02b09c9a9c4975e70b9d",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-B-10.jpg",
+       "what": "the opening pull back, from node tools/sheet.mjs --motion move --shot open --tier review: out/work/sheets/motion-move-open-preview-review-10.jpg",
+       "source": "out/work/sheets/motion-move-open-preview-review-10.jpg",
+       "sha256": "141eda7acd9fb179359c7302441ed98a32a7c045e5b6d87926349f3d24984f63",
+       "width": 1149,
+       "height": 986
+      }
+     ]
+    },
+    {
+     "folder": "out/work/packs/round-023/R4-3",
+     "message": "out/work/packs/round-023/R4-3.message.md",
+     "files": [
+      {
+       "name": "set-C-01.jpg",
+       "what": "the opening pull back, from node tools/sheet.mjs --motion move --shot open --tier review: out/work/sheets/motion-move-open-preview-review-11.jpg",
+       "source": "out/work/sheets/motion-move-open-preview-review-11.jpg",
+       "sha256": "bdfae76f6a3796123ddb27f192d77719fe89bdbbc9da1d0bbd0d8b8a2a89c4a2",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-C-02.jpg",
+       "what": "the opening pull back, from node tools/sheet.mjs --motion move --shot open --tier review: out/work/sheets/motion-move-open-preview-review-12.jpg",
+       "source": "out/work/sheets/motion-move-open-preview-review-12.jpg",
+       "sha256": "63fdcce7c533440fe0e27faa599d5c938d95cb9057bee2486b0b882368695169",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-C-03.jpg",
+       "what": "the opening pull back, from node tools/sheet.mjs --motion move --shot open --tier review: out/work/sheets/motion-move-open-preview-review-13.jpg",
+       "source": "out/work/sheets/motion-move-open-preview-review-13.jpg",
+       "sha256": "4cb3841f0deb14a8c6fe743f7023db1873f4980c304713e53d5727efe739d9e5",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-C-04.jpg",
+       "what": "the opening pull back, from node tools/sheet.mjs --motion move --shot open --tier review: out/work/sheets/motion-move-open-preview-review-14.jpg",
+       "source": "out/work/sheets/motion-move-open-preview-review-14.jpg",
+       "sha256": "f76ab4403a9d790f6ba4f14a82ce7e5298c0bd4ab96f2bf0f7b98b90a2b3f944",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-C-05.jpg",
+       "what": "the opening pull back, from node tools/sheet.mjs --motion move --shot open --tier review: out/work/sheets/motion-move-open-preview-review-15.jpg",
+       "source": "out/work/sheets/motion-move-open-preview-review-15.jpg",
+       "sha256": "3ed771c3094b30e3a936dc91dc4ada37144f1805292a8fceaef22bb5a9563791",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-C-06.jpg",
+       "what": "the opening pull back, from node tools/sheet.mjs --motion move --shot open --tier review: out/work/sheets/motion-move-open-preview-review-16.jpg",
+       "source": "out/work/sheets/motion-move-open-preview-review-16.jpg",
+       "sha256": "ede90089c27017257b83f69410853e0e1cbd859039b97423cd115a19c29578c6",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-C-07.jpg",
+       "what": "the opening pull back, from node tools/sheet.mjs --motion move --shot open --tier review: out/work/sheets/motion-move-open-preview-review-17.jpg",
+       "source": "out/work/sheets/motion-move-open-preview-review-17.jpg",
+       "sha256": "8268b1349b21577fbb5877aa7b4fa73fae217cd0b255348a4f9fca402c0dfc29",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-C-08.jpg",
+       "what": "the opening pull back, from node tools/sheet.mjs --motion move --shot open --tier review: out/work/sheets/motion-move-open-preview-review-18.jpg",
+       "source": "out/work/sheets/motion-move-open-preview-review-18.jpg",
+       "sha256": "05907d4aa985e835bf3137813e2d04ee975bc25863a3a10a1c7c7befd0ebb797",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-C-09.jpg",
+       "what": "the opening pull back, from node tools/sheet.mjs --motion move --shot open --tier review: out/work/sheets/motion-move-open-preview-review-19.jpg",
+       "source": "out/work/sheets/motion-move-open-preview-review-19.jpg",
+       "sha256": "b0047d30c3bb6c9b2ea23e808a755728c49872135de547f01c492113d6d44499",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-C-10.jpg",
+       "what": "the opening pull back, from node tools/sheet.mjs --motion move --shot open --tier review: out/work/sheets/motion-move-open-preview-review-20.jpg",
+       "source": "out/work/sheets/motion-move-open-preview-review-20.jpg",
+       "sha256": "3fea3862d88d1b4c740b8ece3c6dda625a0ac36dc537f5244d968b7656664bd9",
+       "width": 1149,
+       "height": 986
+      }
+     ]
+    },
+    {
+     "folder": "out/work/packs/round-023/R4-4",
+     "message": "out/work/packs/round-023/R4-4.message.md",
+     "files": [
+      {
+       "name": "set-D-01.jpg",
+       "what": "the opening pull back, from node tools/sheet.mjs --motion move --shot open --tier review: out/work/sheets/motion-move-open-preview-review-21.jpg",
+       "source": "out/work/sheets/motion-move-open-preview-review-21.jpg",
+       "sha256": "ba21ea3881c6a30b65ee9bb6aea6d38bbcc662d591f42a6e6002250fa41af450",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-D-02.jpg",
+       "what": "the opening pull back, from node tools/sheet.mjs --motion move --shot open --tier review: out/work/sheets/motion-move-open-preview-review-22.jpg",
+       "source": "out/work/sheets/motion-move-open-preview-review-22.jpg",
+       "sha256": "378e4aa6b7445287298089fe682f20dd1c42e0e190b00f6a44ebbd7bd803989a",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-D-03.jpg",
+       "what": "the opening pull back, from node tools/sheet.mjs --motion move --shot open --tier review: out/work/sheets/motion-move-open-preview-review-23.jpg",
+       "source": "out/work/sheets/motion-move-open-preview-review-23.jpg",
+       "sha256": "eec7b5a0b42fa2e36ad42018f7ff3219771e639f9c2a76d569aa174ef2c9e192",
+       "width": 1149,
+       "height": 254
+      }
+     ]
+    },
+    {
+     "folder": "out/work/packs/round-023/R4-5",
+     "message": "out/work/packs/round-023/R4-5.message.md",
+     "files": [
+      {
+       "name": "set-E-01.jpg",
+       "what": "the camera move in spring, from node tools/sheet.mjs --motion move --shot spring --tier review: out/work/sheets/motion-move-spring-preview-review-1.jpg",
+       "source": "out/work/sheets/motion-move-spring-preview-review-1.jpg",
+       "sha256": "a293ce1b0d30b18175922a30cb2e8d8aa2c8a3759954e4539ad428bf02f0762c",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-E-02.jpg",
+       "what": "the camera move in spring, from node tools/sheet.mjs --motion move --shot spring --tier review: out/work/sheets/motion-move-spring-preview-review-2.jpg",
+       "source": "out/work/sheets/motion-move-spring-preview-review-2.jpg",
+       "sha256": "60e73113060889965607ed3a3aa01c8e50fa2693eca74b089e11f9e982723582",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-E-03.jpg",
+       "what": "the camera move in spring, from node tools/sheet.mjs --motion move --shot spring --tier review: out/work/sheets/motion-move-spring-preview-review-3.jpg",
+       "source": "out/work/sheets/motion-move-spring-preview-review-3.jpg",
+       "sha256": "629e8894e11e98ded2bd34b06c5d60f220f20fda7b6c429aa5db2b8cfe3c1d9e",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-E-04.jpg",
+       "what": "the camera move in spring, from node tools/sheet.mjs --motion move --shot spring --tier review: out/work/sheets/motion-move-spring-preview-review-4.jpg",
+       "source": "out/work/sheets/motion-move-spring-preview-review-4.jpg",
+       "sha256": "504c5346d5c4c19ae016a0f8a3f930884bf9466877fa4568d3d90fa313012aa0",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-E-05.jpg",
+       "what": "the camera move in spring, from node tools/sheet.mjs --motion move --shot spring --tier review: out/work/sheets/motion-move-spring-preview-review-5.jpg",
+       "source": "out/work/sheets/motion-move-spring-preview-review-5.jpg",
+       "sha256": "bd09d98661bf05bc967f0eba0db38f3ca478b16feda45ad31ee043937aa7cff2",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-E-06.jpg",
+       "what": "the camera move in spring, from node tools/sheet.mjs --motion move --shot spring --tier review: out/work/sheets/motion-move-spring-preview-review-6.jpg",
+       "source": "out/work/sheets/motion-move-spring-preview-review-6.jpg",
+       "sha256": "efaf2062bb9142caaf7548d524c82cbb080f7baafc27990aafebbd0d1960b94d",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-E-07.jpg",
+       "what": "the camera move in spring, from node tools/sheet.mjs --motion move --shot spring --tier review: out/work/sheets/motion-move-spring-preview-review-7.jpg",
+       "source": "out/work/sheets/motion-move-spring-preview-review-7.jpg",
+       "sha256": "d05d82b684bf5fcdd2719d453cddf63770366ae8359e793ce325f265ac14ccef",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-E-08.jpg",
+       "what": "the camera move in spring, from node tools/sheet.mjs --motion move --shot spring --tier review: out/work/sheets/motion-move-spring-preview-review-8.jpg",
+       "source": "out/work/sheets/motion-move-spring-preview-review-8.jpg",
+       "sha256": "1997150eaecf94ca7c2f01b9ce7e5b7ba369a8fc7891c2823bda5ecf6c6da5bd",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-E-09.jpg",
+       "what": "the camera move in spring, from node tools/sheet.mjs --motion move --shot spring --tier review: out/work/sheets/motion-move-spring-preview-review-9.jpg",
+       "source": "out/work/sheets/motion-move-spring-preview-review-9.jpg",
+       "sha256": "93bd6e2822653c7288cba287f8323592478c3bf691a2ec8e79eb08024f1435db",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-E-10.jpg",
+       "what": "the camera move in spring, from node tools/sheet.mjs --motion move --shot spring --tier review: out/work/sheets/motion-move-spring-preview-review-10.jpg",
+       "source": "out/work/sheets/motion-move-spring-preview-review-10.jpg",
+       "sha256": "780f4710770248ce75ff7b943ab221b4b3b92a564a1cfe05a93e3c8be00a6fee",
+       "width": 1149,
+       "height": 986
+      }
+     ]
+    },
+    {
+     "folder": "out/work/packs/round-023/R4-6",
+     "message": "out/work/packs/round-023/R4-6.message.md",
+     "files": [
+      {
+       "name": "set-F-01.jpg",
+       "what": "the camera move in spring, from node tools/sheet.mjs --motion move --shot spring --tier review: out/work/sheets/motion-move-spring-preview-review-11.jpg",
+       "source": "out/work/sheets/motion-move-spring-preview-review-11.jpg",
+       "sha256": "6f270dca4e197ce27708f315c0883913458c3b7c0ebd2408f5ab24ffea094216",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-F-02.jpg",
+       "what": "the camera move in spring, from node tools/sheet.mjs --motion move --shot spring --tier review: out/work/sheets/motion-move-spring-preview-review-12.jpg",
+       "source": "out/work/sheets/motion-move-spring-preview-review-12.jpg",
+       "sha256": "283cefdd340272bc16db3b52c068e56091b585811555ca86bf72138b940b28fd",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-F-03.jpg",
+       "what": "the camera move in spring, from node tools/sheet.mjs --motion move --shot spring --tier review: out/work/sheets/motion-move-spring-preview-review-13.jpg",
+       "source": "out/work/sheets/motion-move-spring-preview-review-13.jpg",
+       "sha256": "d872e895e1a9f69c833d68faf33ceb9ce33786f42892f456172350fda7859f07",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-F-04.jpg",
+       "what": "the camera move in spring, from node tools/sheet.mjs --motion move --shot spring --tier review: out/work/sheets/motion-move-spring-preview-review-14.jpg",
+       "source": "out/work/sheets/motion-move-spring-preview-review-14.jpg",
+       "sha256": "3c85bc0ae37533073a53f9d3214a0aa34bfc3a163a70f6924e740754d1187915",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-F-05.jpg",
+       "what": "the camera move in spring, from node tools/sheet.mjs --motion move --shot spring --tier review: out/work/sheets/motion-move-spring-preview-review-15.jpg",
+       "source": "out/work/sheets/motion-move-spring-preview-review-15.jpg",
+       "sha256": "fbddc5d9a5e36ef92e545de1accf494288143f29ffad508539096577a43d5d64",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-F-06.jpg",
+       "what": "the camera move in spring, from node tools/sheet.mjs --motion move --shot spring --tier review: out/work/sheets/motion-move-spring-preview-review-16.jpg",
+       "source": "out/work/sheets/motion-move-spring-preview-review-16.jpg",
+       "sha256": "5d66b77eb67453bccc29d5f971a0fa5f592d2db61b7b19cb067385e215bf4079",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-F-07.jpg",
+       "what": "the camera move in spring, from node tools/sheet.mjs --motion move --shot spring --tier review: out/work/sheets/motion-move-spring-preview-review-17.jpg",
+       "source": "out/work/sheets/motion-move-spring-preview-review-17.jpg",
+       "sha256": "167016eb917f58691dc5ca15fc152f52ed7ca65812eed8759f52f746080425e8",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-F-08.jpg",
+       "what": "the camera move in spring, from node tools/sheet.mjs --motion move --shot spring --tier review: out/work/sheets/motion-move-spring-preview-review-18.jpg",
+       "source": "out/work/sheets/motion-move-spring-preview-review-18.jpg",
+       "sha256": "15cef56b82d21f9efe6a01b0959585549c87b2897b64e0d41772bf0c9db120f7",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-F-09.jpg",
+       "what": "the camera move in spring, from node tools/sheet.mjs --motion move --shot spring --tier review: out/work/sheets/motion-move-spring-preview-review-19.jpg",
+       "source": "out/work/sheets/motion-move-spring-preview-review-19.jpg",
+       "sha256": "1b948e782bcc4cf95b96061c6ab7719664bd9262858e7ae8edf56bff7c4e8043",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-F-10.jpg",
+       "what": "the camera move in spring, from node tools/sheet.mjs --motion move --shot spring --tier review: out/work/sheets/motion-move-spring-preview-review-20.jpg",
+       "source": "out/work/sheets/motion-move-spring-preview-review-20.jpg",
+       "sha256": "a7fda1705da70ed3d90ff7b62e36784f30d165399ce9b173086ecf3733575012",
+       "width": 1149,
+       "height": 986
+      }
+     ]
+    },
+    {
+     "folder": "out/work/packs/round-023/R4-7",
+     "message": "out/work/packs/round-023/R4-7.message.md",
+     "files": [
+      {
+       "name": "set-G-01.jpg",
+       "what": "the camera move in spring, from node tools/sheet.mjs --motion move --shot spring --tier review: out/work/sheets/motion-move-spring-preview-review-21.jpg",
+       "source": "out/work/sheets/motion-move-spring-preview-review-21.jpg",
+       "sha256": "610a558ac7310848da492c08280a7c17940162b895db6091e37a47e7c56ca8e6",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-G-02.jpg",
+       "what": "the camera move in spring, from node tools/sheet.mjs --motion move --shot spring --tier review: out/work/sheets/motion-move-spring-preview-review-22.jpg",
+       "source": "out/work/sheets/motion-move-spring-preview-review-22.jpg",
+       "sha256": "20be20e1d9bee22bf3bd9f193048b65da650d98151a5698bd0d8969708111cdb",
+       "width": 1149,
+       "height": 254
+      }
+     ]
+    },
+    {
+     "folder": "out/work/packs/round-023/R4-8",
+     "message": "out/work/packs/round-023/R4-8.message.md",
+     "files": [
+      {
+       "name": "set-H-01.jpg",
+       "what": "the camera move in summer, from node tools/sheet.mjs --motion move --shot summer --tier review: out/work/sheets/motion-move-summer-preview-review-1.jpg",
+       "source": "out/work/sheets/motion-move-summer-preview-review-1.jpg",
+       "sha256": "c65a496bad5490f0a95f90cee60f20df93e214a6a3c0b6afca8acf5410a7cf6b",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-H-02.jpg",
+       "what": "the camera move in summer, from node tools/sheet.mjs --motion move --shot summer --tier review: out/work/sheets/motion-move-summer-preview-review-2.jpg",
+       "source": "out/work/sheets/motion-move-summer-preview-review-2.jpg",
+       "sha256": "9c65a3919a689fa49002211863b99bd5201b9c66ae7a8a7c33630b95a86750bf",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-H-03.jpg",
+       "what": "the camera move in summer, from node tools/sheet.mjs --motion move --shot summer --tier review: out/work/sheets/motion-move-summer-preview-review-3.jpg",
+       "source": "out/work/sheets/motion-move-summer-preview-review-3.jpg",
+       "sha256": "7f08e0a2945e6057df9403b58b643ef22f9df8b5315fc6a8de002d0c9940d6ec",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-H-04.jpg",
+       "what": "the camera move in summer, from node tools/sheet.mjs --motion move --shot summer --tier review: out/work/sheets/motion-move-summer-preview-review-4.jpg",
+       "source": "out/work/sheets/motion-move-summer-preview-review-4.jpg",
+       "sha256": "185423409c0182e0345feaa211596ab9a4d5a145cc68f025e524f5d07821586b",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-H-05.jpg",
+       "what": "the camera move in summer, from node tools/sheet.mjs --motion move --shot summer --tier review: out/work/sheets/motion-move-summer-preview-review-5.jpg",
+       "source": "out/work/sheets/motion-move-summer-preview-review-5.jpg",
+       "sha256": "6c0dbf1d15de8716501dd98d990dc9726b21ffeab14f79748782212c5dff5703",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-H-06.jpg",
+       "what": "the camera move in summer, from node tools/sheet.mjs --motion move --shot summer --tier review: out/work/sheets/motion-move-summer-preview-review-6.jpg",
+       "source": "out/work/sheets/motion-move-summer-preview-review-6.jpg",
+       "sha256": "8ecf1598467176e4f7fdae1d56883a4cc6a37ac49cf1ec295a063e8a3ad028fa",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-H-07.jpg",
+       "what": "the camera move in summer, from node tools/sheet.mjs --motion move --shot summer --tier review: out/work/sheets/motion-move-summer-preview-review-7.jpg",
+       "source": "out/work/sheets/motion-move-summer-preview-review-7.jpg",
+       "sha256": "4e3dd79ed342629a874a0e84371adc9234bbe451ee8b7cda0f656bac26fedf0d",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-H-08.jpg",
+       "what": "the camera move in summer, from node tools/sheet.mjs --motion move --shot summer --tier review: out/work/sheets/motion-move-summer-preview-review-8.jpg",
+       "source": "out/work/sheets/motion-move-summer-preview-review-8.jpg",
+       "sha256": "1b5533f5d807616ca92cd1f3ad8c612b117e8b6e8849b6a9b2685fffa2f1b168",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-H-09.jpg",
+       "what": "the camera move in summer, from node tools/sheet.mjs --motion move --shot summer --tier review: out/work/sheets/motion-move-summer-preview-review-9.jpg",
+       "source": "out/work/sheets/motion-move-summer-preview-review-9.jpg",
+       "sha256": "b1841bf21fe238d86dde4a48d15caad29baeeee46ff1d8b0990c20ce2500f2f0",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-H-10.jpg",
+       "what": "the camera move in summer, from node tools/sheet.mjs --motion move --shot summer --tier review: out/work/sheets/motion-move-summer-preview-review-10.jpg",
+       "source": "out/work/sheets/motion-move-summer-preview-review-10.jpg",
+       "sha256": "5202784c1ace4af3f072cbf5d46357dc865516929e91e4ac9297d257c2192e5d",
+       "width": 1149,
+       "height": 986
+      }
+     ]
+    },
+    {
+     "folder": "out/work/packs/round-023/R4-9",
+     "message": "out/work/packs/round-023/R4-9.message.md",
+     "files": [
+      {
+       "name": "set-I-01.jpg",
+       "what": "the camera move in summer, from node tools/sheet.mjs --motion move --shot summer --tier review: out/work/sheets/motion-move-summer-preview-review-11.jpg",
+       "source": "out/work/sheets/motion-move-summer-preview-review-11.jpg",
+       "sha256": "aaa8b2c94590efaab302b72f63ed6c8f6832e7c1007ad34867284ff9dcb6dca0",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-I-02.jpg",
+       "what": "the camera move in summer, from node tools/sheet.mjs --motion move --shot summer --tier review: out/work/sheets/motion-move-summer-preview-review-12.jpg",
+       "source": "out/work/sheets/motion-move-summer-preview-review-12.jpg",
+       "sha256": "da8e9a6e34b0ffe53d33a80a42f53e70f4428db531a367f455c97820812ee4e8",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-I-03.jpg",
+       "what": "the camera move in summer, from node tools/sheet.mjs --motion move --shot summer --tier review: out/work/sheets/motion-move-summer-preview-review-13.jpg",
+       "source": "out/work/sheets/motion-move-summer-preview-review-13.jpg",
+       "sha256": "9d8567490fd53faedf7bb799b173fc975b47b09a810d28b69fe3189dbbde102c",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-I-04.jpg",
+       "what": "the camera move in summer, from node tools/sheet.mjs --motion move --shot summer --tier review: out/work/sheets/motion-move-summer-preview-review-14.jpg",
+       "source": "out/work/sheets/motion-move-summer-preview-review-14.jpg",
+       "sha256": "08cdee508247b7ca1f69713d2c9dd4bf9a34a0ec39fd3c92f196eda4febdd372",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-I-05.jpg",
+       "what": "the camera move in summer, from node tools/sheet.mjs --motion move --shot summer --tier review: out/work/sheets/motion-move-summer-preview-review-15.jpg",
+       "source": "out/work/sheets/motion-move-summer-preview-review-15.jpg",
+       "sha256": "7ef1626c0f3686e5586299f9d9f2aecb5fb30bdbce2f5b244377b25327247d9c",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-I-06.jpg",
+       "what": "the camera move in summer, from node tools/sheet.mjs --motion move --shot summer --tier review: out/work/sheets/motion-move-summer-preview-review-16.jpg",
+       "source": "out/work/sheets/motion-move-summer-preview-review-16.jpg",
+       "sha256": "100aa893fffaee9325c4543f7b3e49810e9409c1cfedf001f03e9d6b573f04be",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-I-07.jpg",
+       "what": "the camera move in summer, from node tools/sheet.mjs --motion move --shot summer --tier review: out/work/sheets/motion-move-summer-preview-review-17.jpg",
+       "source": "out/work/sheets/motion-move-summer-preview-review-17.jpg",
+       "sha256": "189d9d38009fee7b4207877f007c2762fd322b8051976690553de17304f99d0c",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-I-08.jpg",
+       "what": "the camera move in summer, from node tools/sheet.mjs --motion move --shot summer --tier review: out/work/sheets/motion-move-summer-preview-review-18.jpg",
+       "source": "out/work/sheets/motion-move-summer-preview-review-18.jpg",
+       "sha256": "c177371c06398573eb80f9c08efebc05b24db3f90cda34097b2d6f1f2772b493",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-I-09.jpg",
+       "what": "the camera move in summer, from node tools/sheet.mjs --motion move --shot summer --tier review: out/work/sheets/motion-move-summer-preview-review-19.jpg",
+       "source": "out/work/sheets/motion-move-summer-preview-review-19.jpg",
+       "sha256": "80e339904ee8ac533a1795738704a11f2cc4e9aeb5196faf7b172e5e830002e7",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-I-10.jpg",
+       "what": "the camera move in summer, from node tools/sheet.mjs --motion move --shot summer --tier review: out/work/sheets/motion-move-summer-preview-review-20.jpg",
+       "source": "out/work/sheets/motion-move-summer-preview-review-20.jpg",
+       "sha256": "146e67bee11ef40c857aa76b69e0382d48c3baac9a23f6369a63a6acf009a3df",
+       "width": 1149,
+       "height": 986
+      }
+     ]
+    },
+    {
+     "folder": "out/work/packs/round-023/R4-10",
+     "message": "out/work/packs/round-023/R4-10.message.md",
+     "files": [
+      {
+       "name": "set-J-01.jpg",
+       "what": "the camera move in summer, from node tools/sheet.mjs --motion move --shot summer --tier review: out/work/sheets/motion-move-summer-preview-review-21.jpg",
+       "source": "out/work/sheets/motion-move-summer-preview-review-21.jpg",
+       "sha256": "8ee147c5a915e2e599bbc2ff1927d022da702f3d546089af9c7c3caa368e6537",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-J-02.jpg",
+       "what": "the camera move in summer, from node tools/sheet.mjs --motion move --shot summer --tier review: out/work/sheets/motion-move-summer-preview-review-22.jpg",
+       "source": "out/work/sheets/motion-move-summer-preview-review-22.jpg",
+       "sha256": "b51845b44ab1a19cf20ecab57c1c5d4890d6d295890d79c14011f46ef46b624c",
+       "width": 1149,
+       "height": 742
+      }
+     ]
+    },
+    {
+     "folder": "out/work/packs/round-023/R4-11",
+     "message": "out/work/packs/round-023/R4-11.message.md",
+     "files": [
+      {
+       "name": "set-K-01.jpg",
+       "what": "the camera move in fall, from node tools/sheet.mjs --motion move --shot fall --tier review: out/work/sheets/motion-move-fall-preview-review-1.jpg",
+       "source": "out/work/sheets/motion-move-fall-preview-review-1.jpg",
+       "sha256": "4fc03f68b5c86b3a3634ec478b1bbfd01fea62e3b10173377830152bb637f022",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-K-02.jpg",
+       "what": "the camera move in fall, from node tools/sheet.mjs --motion move --shot fall --tier review: out/work/sheets/motion-move-fall-preview-review-2.jpg",
+       "source": "out/work/sheets/motion-move-fall-preview-review-2.jpg",
+       "sha256": "4bb8d61751639a4d16de26aba67d0510655412e5395514cf25ccf19b860f9eb7",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-K-03.jpg",
+       "what": "the camera move in fall, from node tools/sheet.mjs --motion move --shot fall --tier review: out/work/sheets/motion-move-fall-preview-review-3.jpg",
+       "source": "out/work/sheets/motion-move-fall-preview-review-3.jpg",
+       "sha256": "7a96412d16cd3f8ed5f4903054814112e84885ff2aef2e10faf9310f55984364",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-K-04.jpg",
+       "what": "the camera move in fall, from node tools/sheet.mjs --motion move --shot fall --tier review: out/work/sheets/motion-move-fall-preview-review-4.jpg",
+       "source": "out/work/sheets/motion-move-fall-preview-review-4.jpg",
+       "sha256": "0e61a2310c809bac90107c5ad2f80b259e375da62b4ff822b8f167a207503f91",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-K-05.jpg",
+       "what": "the camera move in fall, from node tools/sheet.mjs --motion move --shot fall --tier review: out/work/sheets/motion-move-fall-preview-review-5.jpg",
+       "source": "out/work/sheets/motion-move-fall-preview-review-5.jpg",
+       "sha256": "8bc24a67e2500e8c74b75a2f25deea29d6165b8c4f05905d58e94a5cbc24f03c",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-K-06.jpg",
+       "what": "the camera move in fall, from node tools/sheet.mjs --motion move --shot fall --tier review: out/work/sheets/motion-move-fall-preview-review-6.jpg",
+       "source": "out/work/sheets/motion-move-fall-preview-review-6.jpg",
+       "sha256": "5c89c5c0a60ec649d0b928cf9531e6abea605f2f12dd4bd2f31bd4d9a2c75d3d",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-K-07.jpg",
+       "what": "the camera move in fall, from node tools/sheet.mjs --motion move --shot fall --tier review: out/work/sheets/motion-move-fall-preview-review-7.jpg",
+       "source": "out/work/sheets/motion-move-fall-preview-review-7.jpg",
+       "sha256": "adc459f24e3a21345bbd9cc7f010d96dfcf4c56c188a1a21cd55bd581aea6d4d",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-K-08.jpg",
+       "what": "the camera move in fall, from node tools/sheet.mjs --motion move --shot fall --tier review: out/work/sheets/motion-move-fall-preview-review-8.jpg",
+       "source": "out/work/sheets/motion-move-fall-preview-review-8.jpg",
+       "sha256": "ed92346b061f8fda70bd8e9d3a162c4ad2deef0c5bebad5b02a7250f93914366",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-K-09.jpg",
+       "what": "the camera move in fall, from node tools/sheet.mjs --motion move --shot fall --tier review: out/work/sheets/motion-move-fall-preview-review-9.jpg",
+       "source": "out/work/sheets/motion-move-fall-preview-review-9.jpg",
+       "sha256": "1f535bc5310623addbd2afdfd5ee67d3e2938d4218c1920ff286a9dd707ca539",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-K-10.jpg",
+       "what": "the camera move in fall, from node tools/sheet.mjs --motion move --shot fall --tier review: out/work/sheets/motion-move-fall-preview-review-10.jpg",
+       "source": "out/work/sheets/motion-move-fall-preview-review-10.jpg",
+       "sha256": "88135a2638ea250373b0398540b63ec4174008434e584963ace9b277573a2b26",
+       "width": 1149,
+       "height": 986
+      }
+     ]
+    },
+    {
+     "folder": "out/work/packs/round-023/R4-12",
+     "message": "out/work/packs/round-023/R4-12.message.md",
+     "files": [
+      {
+       "name": "set-L-01.jpg",
+       "what": "the camera move in fall, from node tools/sheet.mjs --motion move --shot fall --tier review: out/work/sheets/motion-move-fall-preview-review-11.jpg",
+       "source": "out/work/sheets/motion-move-fall-preview-review-11.jpg",
+       "sha256": "61f9d329f2acd549bf52c241efcb3b79680ec7d7af30be4b22e6df7f49c0133c",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-L-02.jpg",
+       "what": "the camera move in fall, from node tools/sheet.mjs --motion move --shot fall --tier review: out/work/sheets/motion-move-fall-preview-review-12.jpg",
+       "source": "out/work/sheets/motion-move-fall-preview-review-12.jpg",
+       "sha256": "ee4dcd48f0efeef0bed97c0de1064a35fe62c5debc8230f35139226c68265d03",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-L-03.jpg",
+       "what": "the camera move in fall, from node tools/sheet.mjs --motion move --shot fall --tier review: out/work/sheets/motion-move-fall-preview-review-13.jpg",
+       "source": "out/work/sheets/motion-move-fall-preview-review-13.jpg",
+       "sha256": "16635c30a14c22c67d1e0ef376b53640fe624b40afbefb2ede6826d6197a6266",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-L-04.jpg",
+       "what": "the camera move in fall, from node tools/sheet.mjs --motion move --shot fall --tier review: out/work/sheets/motion-move-fall-preview-review-14.jpg",
+       "source": "out/work/sheets/motion-move-fall-preview-review-14.jpg",
+       "sha256": "33abcec2e942b56afec49c740707cc48878a7c1fd8fde131982c66a7d2057fe6",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-L-05.jpg",
+       "what": "the camera move in fall, from node tools/sheet.mjs --motion move --shot fall --tier review: out/work/sheets/motion-move-fall-preview-review-15.jpg",
+       "source": "out/work/sheets/motion-move-fall-preview-review-15.jpg",
+       "sha256": "5c881c787ea3f0aeff9734ed3720d9fe8f9dc6204356d163b879fae750ba8c4d",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-L-06.jpg",
+       "what": "the camera move in fall, from node tools/sheet.mjs --motion move --shot fall --tier review: out/work/sheets/motion-move-fall-preview-review-16.jpg",
+       "source": "out/work/sheets/motion-move-fall-preview-review-16.jpg",
+       "sha256": "ce351caabd446edc9176babc1925dfca90a7c710a864abec670c1ea47c2499f4",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-L-07.jpg",
+       "what": "the camera move in fall, from node tools/sheet.mjs --motion move --shot fall --tier review: out/work/sheets/motion-move-fall-preview-review-17.jpg",
+       "source": "out/work/sheets/motion-move-fall-preview-review-17.jpg",
+       "sha256": "357c986e6a5b2b811d0759e1475b225fa7be43fb26e116b658ad343b114b1863",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-L-08.jpg",
+       "what": "the camera move in fall, from node tools/sheet.mjs --motion move --shot fall --tier review: out/work/sheets/motion-move-fall-preview-review-18.jpg",
+       "source": "out/work/sheets/motion-move-fall-preview-review-18.jpg",
+       "sha256": "d53a81433fd17f19e52cff24546935dbc0f3e9b45eeeb89d772f90439b253d7c",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-L-09.jpg",
+       "what": "the camera move in fall, from node tools/sheet.mjs --motion move --shot fall --tier review: out/work/sheets/motion-move-fall-preview-review-19.jpg",
+       "source": "out/work/sheets/motion-move-fall-preview-review-19.jpg",
+       "sha256": "d03e5a412389be4c6180ad8e282b85132cc9e9f2ffbab0328030ac5596dd8366",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-L-10.jpg",
+       "what": "the camera move in fall, from node tools/sheet.mjs --motion move --shot fall --tier review: out/work/sheets/motion-move-fall-preview-review-20.jpg",
+       "source": "out/work/sheets/motion-move-fall-preview-review-20.jpg",
+       "sha256": "f9e99b19c2b521872173d86d96fe449b85b591ae9cd880fa21a34ef0d26c397a",
+       "width": 1149,
+       "height": 986
+      }
+     ]
+    },
+    {
+     "folder": "out/work/packs/round-023/R4-13",
+     "message": "out/work/packs/round-023/R4-13.message.md",
+     "files": [
+      {
+       "name": "set-M-01.jpg",
+       "what": "the camera move in fall, from node tools/sheet.mjs --motion move --shot fall --tier review: out/work/sheets/motion-move-fall-preview-review-21.jpg",
+       "source": "out/work/sheets/motion-move-fall-preview-review-21.jpg",
+       "sha256": "be0de27ca869da24fbcf01a3f558d43cb627a02a3b7859bd2acc599cf81dcfbb",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-M-02.jpg",
+       "what": "the camera move in fall, from node tools/sheet.mjs --motion move --shot fall --tier review: out/work/sheets/motion-move-fall-preview-review-22.jpg",
+       "source": "out/work/sheets/motion-move-fall-preview-review-22.jpg",
+       "sha256": "51434f351e48a041601a90bb8c128057375513650758ff214ce158238ac56354",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-M-03.jpg",
+       "what": "the camera move in fall, from node tools/sheet.mjs --motion move --shot fall --tier review: out/work/sheets/motion-move-fall-preview-review-23.jpg",
+       "source": "out/work/sheets/motion-move-fall-preview-review-23.jpg",
+       "sha256": "17fe6e006dba8427bf987e568d83434e3b22b341a95283339e58c324735be14d",
+       "width": 1149,
+       "height": 254
+      }
+     ]
+    },
+    {
+     "folder": "out/work/packs/round-023/R4-14",
+     "message": "out/work/packs/round-023/R4-14.message.md",
+     "files": [
+      {
+       "name": "set-N-01.jpg",
+       "what": "the last push in, from node tools/sheet.mjs --motion move --shot close --tier review: out/work/sheets/motion-move-close-preview-review-1.jpg",
+       "source": "out/work/sheets/motion-move-close-preview-review-1.jpg",
+       "sha256": "b46d1877862393da23bab905fea432f0a088ea08dcdd766666791a560f2544e4",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-N-02.jpg",
+       "what": "the last push in, from node tools/sheet.mjs --motion move --shot close --tier review: out/work/sheets/motion-move-close-preview-review-2.jpg",
+       "source": "out/work/sheets/motion-move-close-preview-review-2.jpg",
+       "sha256": "6d48706e1e626a1144360fb1d28054a3cdca8f9147709987ca5b6c8496e76b47",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-N-03.jpg",
+       "what": "the last push in, from node tools/sheet.mjs --motion move --shot close --tier review: out/work/sheets/motion-move-close-preview-review-3.jpg",
+       "source": "out/work/sheets/motion-move-close-preview-review-3.jpg",
+       "sha256": "0def50a8520d18b40892c7c7bf5055495a7f11a5b5acd77147dad8dc8317aab0",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-N-04.jpg",
+       "what": "the last push in, from node tools/sheet.mjs --motion move --shot close --tier review: out/work/sheets/motion-move-close-preview-review-4.jpg",
+       "source": "out/work/sheets/motion-move-close-preview-review-4.jpg",
+       "sha256": "90f7c4346c42c9429e1eac5b2c556c1834f2edcbbda5025a8391957251236ddc",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-N-05.jpg",
+       "what": "the last push in, from node tools/sheet.mjs --motion move --shot close --tier review: out/work/sheets/motion-move-close-preview-review-5.jpg",
+       "source": "out/work/sheets/motion-move-close-preview-review-5.jpg",
+       "sha256": "16b3ee78f01a55c1d9d65ad298a082c83df627beee4da11d823bd7866b6437e0",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-N-06.jpg",
+       "what": "the last push in, from node tools/sheet.mjs --motion move --shot close --tier review: out/work/sheets/motion-move-close-preview-review-6.jpg",
+       "source": "out/work/sheets/motion-move-close-preview-review-6.jpg",
+       "sha256": "735addfe0d368cb32b26ac75492f0d165c9703d5beff803d8e829e9d1b693f84",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-N-07.jpg",
+       "what": "the last push in, from node tools/sheet.mjs --motion move --shot close --tier review: out/work/sheets/motion-move-close-preview-review-7.jpg",
+       "source": "out/work/sheets/motion-move-close-preview-review-7.jpg",
+       "sha256": "c4da20a2b02499cef1e5a5f873d5eca1a0fa81c4e4f17df9aa36b862208af57e",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-N-08.jpg",
+       "what": "the last push in, from node tools/sheet.mjs --motion move --shot close --tier review: out/work/sheets/motion-move-close-preview-review-8.jpg",
+       "source": "out/work/sheets/motion-move-close-preview-review-8.jpg",
+       "sha256": "872d0e90f9c118ee46d5821756ce6b3f23db565869a498ee73f2213285129f39",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-N-09.jpg",
+       "what": "the last push in, from node tools/sheet.mjs --motion move --shot close --tier review: out/work/sheets/motion-move-close-preview-review-9.jpg",
+       "source": "out/work/sheets/motion-move-close-preview-review-9.jpg",
+       "sha256": "429e1bfe978cbd67e3fef79410ac34f3a95a1d0bf9b95ad5663d8e036d4cf9f4",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-N-10.jpg",
+       "what": "the last push in, from node tools/sheet.mjs --motion move --shot close --tier review: out/work/sheets/motion-move-close-preview-review-10.jpg",
+       "source": "out/work/sheets/motion-move-close-preview-review-10.jpg",
+       "sha256": "34e78332c85c6a5f403d38a9f3ddd010f1c2463a9ca717ad3fa7ed31c3c187f3",
+       "width": 1149,
+       "height": 986
+      }
+     ]
+    },
+    {
+     "folder": "out/work/packs/round-023/R4-15",
+     "message": "out/work/packs/round-023/R4-15.message.md",
+     "files": [
+      {
+       "name": "set-O-01.jpg",
+       "what": "the last push in, from node tools/sheet.mjs --motion move --shot close --tier review: out/work/sheets/motion-move-close-preview-review-11.jpg",
+       "source": "out/work/sheets/motion-move-close-preview-review-11.jpg",
+       "sha256": "b760d99021d6c27ed2f9dca07b2a1f454be1cce059cb23fab9b34c887a5c29d3",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-O-02.jpg",
+       "what": "the last push in, from node tools/sheet.mjs --motion move --shot close --tier review: out/work/sheets/motion-move-close-preview-review-12.jpg",
+       "source": "out/work/sheets/motion-move-close-preview-review-12.jpg",
+       "sha256": "5bd99275f5e5fd5a91cd2c12de2d14cb7f57f8b7573305a3102894a2b335fd2b",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-O-03.jpg",
+       "what": "the last push in, from node tools/sheet.mjs --motion move --shot close --tier review: out/work/sheets/motion-move-close-preview-review-13.jpg",
+       "source": "out/work/sheets/motion-move-close-preview-review-13.jpg",
+       "sha256": "31a4ccb30e6baa5c0ed62141ee7b4c18f50416a533185e832fb84c0ff74fd488",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-O-04.jpg",
+       "what": "the last push in, from node tools/sheet.mjs --motion move --shot close --tier review: out/work/sheets/motion-move-close-preview-review-14.jpg",
+       "source": "out/work/sheets/motion-move-close-preview-review-14.jpg",
+       "sha256": "d13e282cf409123f7e4311d989e33fa77cafed7d3210a3bb09a022b6a0cbe127",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-O-05.jpg",
+       "what": "the last push in, from node tools/sheet.mjs --motion move --shot close --tier review: out/work/sheets/motion-move-close-preview-review-15.jpg",
+       "source": "out/work/sheets/motion-move-close-preview-review-15.jpg",
+       "sha256": "20d103ea6ff22066add7a18b37349cb4ee67680e654ebca671eb2bf07088d1e5",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-O-06.jpg",
+       "what": "the last push in, from node tools/sheet.mjs --motion move --shot close --tier review: out/work/sheets/motion-move-close-preview-review-16.jpg",
+       "source": "out/work/sheets/motion-move-close-preview-review-16.jpg",
+       "sha256": "4da088ea1ca24f8fdb6662e0798ad5792fdba6e16fed3433680d8209bc903234",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-O-07.jpg",
+       "what": "the last push in, from node tools/sheet.mjs --motion move --shot close --tier review: out/work/sheets/motion-move-close-preview-review-17.jpg",
+       "source": "out/work/sheets/motion-move-close-preview-review-17.jpg",
+       "sha256": "936189e16933e7a420f59dace64c127a767b29df2d2fb88913cdb32f38561fe8",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-O-08.jpg",
+       "what": "the last push in, from node tools/sheet.mjs --motion move --shot close --tier review: out/work/sheets/motion-move-close-preview-review-18.jpg",
+       "source": "out/work/sheets/motion-move-close-preview-review-18.jpg",
+       "sha256": "9227fd0076ea2c079a4a1c21aa7fd64a3228db933487e291f066889f00debb73",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-O-09.jpg",
+       "what": "the last push in, from node tools/sheet.mjs --motion move --shot close --tier review: out/work/sheets/motion-move-close-preview-review-19.jpg",
+       "source": "out/work/sheets/motion-move-close-preview-review-19.jpg",
+       "sha256": "64d86a6aacce53b03c25d4b5b60f943e905947d6bbfaae92c5914a70705b636e",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-O-10.jpg",
+       "what": "the last push in, from node tools/sheet.mjs --motion move --shot close --tier review: out/work/sheets/motion-move-close-preview-review-20.jpg",
+       "source": "out/work/sheets/motion-move-close-preview-review-20.jpg",
+       "sha256": "3beb3d7d85902ba794a23df2c68879ad906bb07cde702dfbf3715c81b6cc7b94",
+       "width": 1149,
+       "height": 986
+      }
+     ]
+    },
+    {
+     "folder": "out/work/packs/round-023/R4-16",
+     "message": "out/work/packs/round-023/R4-16.message.md",
+     "files": [
+      {
+       "name": "set-P-01.jpg",
+       "what": "the last push in, from node tools/sheet.mjs --motion move --shot close --tier review: out/work/sheets/motion-move-close-preview-review-21.jpg",
+       "source": "out/work/sheets/motion-move-close-preview-review-21.jpg",
+       "sha256": "4b4ad45016749f52aa0c86f5d3560ccc3ff515b64ce20f516b8a2d07bf548c94",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-P-02.jpg",
+       "what": "the last push in, from node tools/sheet.mjs --motion move --shot close --tier review: out/work/sheets/motion-move-close-preview-review-22.jpg",
+       "source": "out/work/sheets/motion-move-close-preview-review-22.jpg",
+       "sha256": "bf626f79815b0510186b7db5470156612b2c5b293089ab6b7e9788780532ff8f",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-Q-01.jpg",
+       "what": "one sheet across the loop, from node tools/sheet.mjs --loop --tier review: out/work/sheets/loop-preview-review.jpg",
+       "source": "out/work/sheets/loop-preview-review.jpg",
+       "sha256": "3fc2eb2f972c85add3a687f60234614fdde403b45538bbe3aa1ad6582d1028cf",
+       "width": 1149,
+       "height": 986
+      },
+      {
+       "name": "set-R-01.jpg",
+       "what": "the loop's seam, last frames then first frames, from node tools/sheet.mjs --loop --seam --tier review: out/work/sheets/loop-seam-preview-review.jpg",
+       "source": "out/work/sheets/loop-seam-preview-review.jpg",
+       "sha256": "e9aeb39cca71f7e0a5f1436e8a77d769988647b4788e6e99c6a2b2f9804e9db9",
+       "width": 1149,
+       "height": 986
+      }
+     ]
+    }
+   ],
+   "missing": [],
+   "notes": []
+  }
+ }
+}

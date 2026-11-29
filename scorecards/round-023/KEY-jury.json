@@ -1,0 +1,102 @@
+[
+ {
+  "name": "viewer_r23_01",
+  "model": "claude_sonnet_5_5",
+  "img": "set-A-01"
+ },
+ {
+  "name": "viewer_r23_02",
+  "model": "claude_sonnet_5_5",
+  "img": "set-A-03"
+ },
+ {
+  "name": "viewer_r23_03",
+  "model": "claude_sonnet_5_5",
+  "img": "set-A-04"
+ },
+ {
+  "name": "viewer_r23_04",
+  "model": "claude_sonnet_5_5",
+  "img": "set-A-05"
+ },
+ {
+  "name": "viewer_r23_05",
+  "model": "gpt_6_2_astra",
+  "img": "set-A-01"
+ },
+ {
+  "name": "viewer_r23_06",
+  "model": "gpt_6_2_astra",
+  "img": "set-A-03"
+ },
+ {
+  "name": "viewer_r23_07",
+  "model": "gpt_6_2_astra",
+  "img": "set-A-04"
+ },
+ {
+  "name": "viewer_r23_08",
+  "model": "gpt_6_2_astra",
+  "img": "set-A-05"
+ },
+ {
+  "name": "viewer_r23_09",
+  "model": "gemini_neon",
+  "img": "set-A-01"
+ },
+ {
+  "name": "viewer_r23_10",
+  "model": "gemini_neon",
+  "img": "set-A-03"
+ },
+ {
+  "name": "viewer_r23_11",
+  "model": "gemini_neon",
+  "img": "set-A-04"
+ },
+ {
+  "name": "viewer_r23_12",
+  "model": "gemini_neon",
+  "img": "set-A-05"
+ },
+ {
+  "name": "viewer_r23_13",
+  "model": "pplx_computer_glm_5_3_1009",
+  "img": "set-A-01"
+ },
+ {
+  "name": "viewer_r23_14",
+  "model": "pplx_computer_glm_5_3_1009",
+  "img": "set-A-03"
+ },
+ {
+  "name": "viewer_r23_15",
+  "model": "pplx_computer_glm_5_3_1009",
+  "img": "set-A-04"
+ },
+ {
+  "name": "viewer_r23_16",
+  "model": "pplx_computer_glm_5_3_1009",
+  "img": "set-A-05"
+ },
+ {
+  "name": "viewer_r23_17",
+  "model": "kimi_k3",
+  "img": "set-A-01"
+ },
+ {
+  "name": "viewer_r23_18",
+  "model": "kimi_k3",
+  "img": "set-A-03"
+ },
+ {
+  "name": "viewer_r23_19",
+  "model": "kimi_k3",
+  "img": "set-A-04"
+ },
+ {
+  "name": "viewer_r23_20",
+  "model": "kimi_k3",
+  "img": "set-A-05"
+ }
+]
