@@ -5,6 +5,7 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { makeTree } from './handoff-place.mjs'
 
 /**
  * Runs in the page before any script of the build. It notes the source of every shader and which shaders a program
@@ -387,10 +388,12 @@ export function shaderList(seen, head = [], { srcDir = '' } = {}) {
 }
 
 /** Writes the shaders of every entry beside the list, own source and translation, so that a place can be looked up. */
-export function writeShaders(seen, dir) {
+export function writeShaders(seen, dir, home = path.dirname(dir)) {
   const entries = sortLogs(seen)
   if (!entries.length) return []
-  fs.mkdirSync(dir, { recursive: true })
+  // order 422, point 2: the folder is a tree of the tool, named in the record of its trees before it is made (the
+  // record lies in `home`, the folder beside the list), and each file in it is made new and exclusively
+  makeTree(home, dir)
   const files = []
   entries.forEach((e, i) => {
     const stem = `${String(i + 1).padStart(2, '0')}-${(nameOf(e.frag?.source) || 'no-name').replace(/[^A-Za-z0-9_.-]/g, '_')}`
@@ -403,7 +406,7 @@ export function writeShaders(seen, dir) {
   return files
 }
 const write = (file, text) => {
-  fs.writeFileSync(file, text)
+  fs.writeFileSync(file, text, { flag: 'wx' })
   return file
 }
 

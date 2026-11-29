@@ -238,6 +238,16 @@ export function whyNotAt(file, e) {
  */
 export const placeSays = (place, why) => `nothing was started, and no file was written, emptied or removed: ${place} is a place of this tool, and ${why.words}. The tool does not follow what lies there, and does not write to it, empty it or remove it. Brandon moves or renames what lies at ${why.path}, then the same line is run again`
 /**
+ * Order 422, point 2 (the reader's lines 39 and 65): what the clean says where something it would remove is not
+ * the tool's own: a folder that the record of the tool's trees does not name, or what is neither a folder, a plain
+ * file nor a link, or a folder on the way that is not a real folder. Nothing is deleted.
+ * @param {string} place
+ * @param {{ path: string, words: string }} why
+ */
+export const placeCleanSays = (place, why) => `nothing is deleted, and the work files stay: ${place} is a place of this tool, and ${why.words}. The tool does not follow what lies there, and does not write to it, empty it or remove it. Brandon moves or renames what lies at ${why.path}, then the same line is run again`
+/** Whether a value is the plain name of a file: a string with no folder in it, and neither "." nor "..". */
+export const plainName = (name) => typeof name === 'string' && !!name && name !== '.' && name !== '..' && name === path.posix.basename(name) && name === path.win32.basename(name)
+/**
  * Order 422, point 2: what a line says where the printed lines of the run before, which was not refused, still lie
  * in the file of a run at work and could be put at neither of their two places. Nothing is started, and the lines
  * are not removed. Where both places are in the way, Brandon clears the first; else the same line is run once more.

@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
 import { sha256File } from './handoff.mjs'
-import { putFile, takeAway, whatLies } from './handoff-place.mjs'
+import { claimTree, forgetTree, putFile, takeAway, whatLies } from './handoff-place.mjs'
 
 export const BUNDLE_RECORDS = 'failed-test-ownership'
 const sumOf = (bytes) => crypto.createHash('sha256').update(bytes).digest('hex')
@@ -20,6 +20,11 @@ export function fileMatches(file, sha256, bytes = null) {
   } catch {
     return false
   }
+}
+
+const inFolder = (dir, p) => {
+  const r = path.relative(path.resolve(dir), path.resolve(p))
+  return !!r && !r.startsWith('..') && !path.isAbsolute(r)
 }
 
 function recordPath(work, folder) {
@@ -66,7 +71,10 @@ export function discardBundle(work, folder, say) {
     }
     fs.unlinkSync(file)
   }
-  if (record.made) fs.rmdirSync(folder)
+  if (record.made) {
+    fs.rmdirSync(folder)
+    forgetTree(work, folder)
+  }
   // the record alone is taken away, by its name; what is not a plain file at its path is not removed
   takeAway(recordPath(work, folder))
   say(`removed the recorded files of the earlier failed test from ${folder}`)
@@ -78,6 +86,9 @@ export function startBundle(work, folder, say) {
   let stat = present(folder)
   const made = !stat
   if (made) {
+    // order 422, point 2: a folder that the tool makes inside its own folder (the bundle of a failed test, where
+    // the Desktop could not be written) is named in the record of the tool's trees before it is made
+    if (inFolder(work, folder)) claimTree(work, folder)
     fs.mkdirSync(folder)
     stat = fs.lstatSync(folder)
   }

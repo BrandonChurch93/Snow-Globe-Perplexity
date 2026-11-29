@@ -8340,6 +8340,319 @@ describe('order 422, point 2, a slot of the printed lines of the tool or of a ch
 })
 
 /**
+ * Order 422, point 2: the record of the tool's own trees, as the tool leaves it in a clone where it made these
+ * folders: those beside the record, named from there, and those of the clone, named from the clone.
+ */
+const own422 = (H: string, inHandoff: string[] = [], inClone: string[] = ['out/deliver', 'out/master', 'out/work']) => write410(path.join(H, 'trees.json'), JSON.stringify({ what: 'the folders this tool made, or took for its work where nothing lay', inHandoff, inClone }, null, 2) + '\n')
+/** Ends the work that a line started in the clone of a test, and what that work started: the same line once more, after the work's own process is gone. */
+const endWork422 = (root: string, word: string, switches: string, env: Record<string, string> = {}) => {
+  try {
+    const pid = readJson(path.join(root, 'out', 'work', 'handoff', 'job.json')).pid
+    if (typeof pid !== 'number' || pid <= 1) return
+    try {
+      process.kill(pid, 'SIGKILL')
+    } catch {}
+    line410(root, word, [], switches, env)
+  } catch {}
+}
+
+describe('order 422, point 2, a tree that the tool resets, moves or removes: a folder is the tool\'s own by the record of its trees, and a folder at one of its places that this record does not name is in the way, is named and is not removed', () => {
+  const LINUX = process.platform === 'linux'
+  const BUILT = fs.existsSync(rel('dist', 'build.json')) && readJson(rel('dist', 'build.json')).engineHash === E410 && fs.existsSync(rel('dist', 'index.html'))
+  const NO_RECORD = 'a folder lies at that path that this tool has no record of having made'
+  const FAR = 'the bytes of a file that is not the tool\'s\n'
+  const HIS = 'a file of Brandon\'s\n'
+  const DONE = { setup: at410('PASS', 1), doctor: at410('PASS', 2), test: at410('PASS', 3, { pack: HERE410 }), render: at410('PASS', 4, { pack: HERE410 }), check: at410('PASS', 5, { pack: HERE410 }), deliver: at410('PASS', 6, { pack: HERE410 }) }
+  /** The clone of a test with the build of this engine and a stamp made for it, as the doctor line needs them, and a Chrome that says when it was opened. */
+  const built422 = (ended: Record<string, unknown>) => {
+    const { root, H } = scratch410({ ended })
+    fs.rmSync(path.join(root, 'dist'), { recursive: true })
+    for (const n of ['dist', 'assets-full', 'public']) fs.symlinkSync(rel(n), path.join(root, n), 'junction')
+    const stampFile = path.join(root, 'render', 'STAMP.json')
+    fs.writeFileSync(stampFile, JSON.stringify({ ...readJson(stampFile), engineHash: engineHash() }, null, 2) + '\n')
+    return { root, H, ...seenChrome(root) }
+  }
+
+  it('422 f 5 a, command line, the clean line: a folder under out that the tool has no record of having made, and then a folder of Brandon\'s beside the records, each ends the line with its path named and nothing deleted; after he has moved them away the same line passes, the tool\'s own trees are gone, and a link beside the records is taken away as a link with its far end as it was', (ctx) => {
+    const { root, H } = scratch410({ ended: DONE })
+    try {
+      const desk = path.join(root, 'desk')
+      const files = L.KINDS.map((kind: string) => fileOf410(kind, write410(path.join(desk, `${kind}.bin`), `the ${kind} that was delivered`)))
+      const report = write410(path.join(desk, 'report.txt'), 'the report on the Desktop')
+      write410(path.join(H, 'deliver.json'), JSON.stringify({ pass: true, pack: HERE410, files, report, reportSha256: L.sha256File(report) }))
+      // the tool's own trees, as it leaves them: the record names them
+      own422(H, ['small-pack', 'test'], ['out/master', 'out/work'])
+      const own = [
+        write410(path.join(root, 'out', 'master', 'film-b', 'a-chunk.mp4'), 'a chunk'),
+        write410(path.join(root, 'out', 'work', 'master', 'film-b', 'frames-000000-000005', '000000.png'), 'a frame'),
+        write410(path.join(H, 'test', 'the-test-film.mp4'), 'the test film'),
+        write410(path.join(H, 'small-pack', 'opening.bin'), 'the small pack'),
+        write410(path.join(H, 'heartbeat.json'), '{}'),
+      ]
+      // a link beside the records, to a file that is not the tool's
+      const far = write410(path.join(root, 'far', 'a file that is not the tool\'s.txt'), FAR)
+      const link = path.join(H, 'a-link')
+      link419(ctx, far, link)
+      // what is not the tool's: a folder at out/deliver that the record does not name, and a folder of Brandon's beside the records
+      const deliverDir = path.join(root, 'out', 'deliver')
+      const hisDir = path.join(H, 'brandon')
+      const theirs = [write410(path.join(deliverDir, 'a film of Brandon\'s.mp4'), HIS), write410(path.join(hisDir, 'notes.txt'), HIS)]
+      const refused = (dir: string, name: string) => {
+        const said = line410(root, 'clean')
+        // nothing is deleted: what is not the tool's first, then the tool's own
+        for (const f of [...theirs, ...own, far]) expect(fs.existsSync(f), `${name}: ${f}`).toBe(true)
+        expect(lies419(link), name).toBe(`a link to ${far}`)
+        expect(said.code, `${name}: ${said.out}`).toBe(1)
+        expect(said.last, name).toBe(`FAIL: ${L.placeCleanSays(dir, { path: dir, words: NO_RECORD })}`)
+        expect(readJson(path.join(H, 'refused.json')).clean, name).toMatchObject({ state: 'FAIL', refused: true })
+        expect(lastLineOf(path.join(H, 'report-clean-refused.txt')), name).toBe(said.last)
+      }
+      refused(deliverDir, 'the folder at out/deliver')
+      // Brandon moves it away, and the same line names the next
+      fs.renameSync(deliverDir, path.join(root, 'moved-deliver'))
+      theirs[0] = path.join(root, 'moved-deliver', 'a film of Brandon\'s.mp4')
+      refused(hisDir, 'the folder beside the records')
+      fs.renameSync(hisDir, path.join(root, 'moved-brandon'))
+      theirs[1] = path.join(root, 'moved-brandon', 'notes.txt')
+      // nothing is in the way now: the tool's own trees and files go, the link goes as a link
+      const said = line410(root, 'clean')
+      expect(said.code, said.out).toBe(0)
+      expect(said.last).toMatch(/^PASS: the work files are deleted and /)
+      for (const f of own) expect(fs.existsSync(f), f).toBe(false)
+      for (const d of [path.join(root, 'out', 'master'), path.join(root, 'out', 'work', 'master'), path.join(H, 'test'), path.join(H, 'small-pack')]) expect(lies419(d), d).toBe('nothing')
+      expect(lies419(link)).toBe('nothing')
+      expect(fs.readFileSync(far, 'utf8')).toBe(FAR)
+      for (const f of theirs) expect(fs.readFileSync(f, 'utf8'), f).toBe(HIS)
+      // the record of the trees stays, and names no tree that is gone
+      expect(Place.ownTrees(H).inHandoff).toEqual([])
+      expect(fs.existsSync(path.join(H, 'deliver.json'))).toBe(true)
+    } finally {
+      sweep410(root)
+    }
+  }, 240000)
+
+  it.skipIf(!LINUX || !BUILT)('422 f 5 b, command line, the doctor line, with a folder at shaders-doctor that the tool has no record of having made: the line ends before it writes anything and opens no Chrome, and the folder with the file in it stays; after it is moved away the same line passes', () => {
+    const { root, H, seen, env } = built422(PASSED419)
+    try {
+      const dir = path.join(H, 'shaders-doctor')
+      const his = write410(path.join(dir, 'notes.txt'), HIS)
+      const said = line410(root, 'doctor', [], SMALL410, env)
+      expect(fs.existsSync(his), 'the file in the folder is still there').toBe(true)
+      expect(said.code, said.out).toBe(1)
+      expect(said.last).toBe(inTheWay422(dir, NO_RECORD))
+      expect(fs.existsSync(seen)).toBe(false)
+      expect(fs.readdirSync(H).sort()).toEqual(['ended.json', 'shaders-doctor'])
+      // Brandon moves it away: the same line passes, with its one Chrome, and the record of the trees is there
+      fs.renameSync(dir, path.join(root, 'moved'))
+      const again = line410(root, 'doctor', [], SMALL410, env)
+      expect(again.code, again.out).toBe(0)
+      expect(fs.readFileSync(seen, 'utf8')).toBe('opened\nclosed\n')
+      expect(fs.readFileSync(path.join(root, 'moved', 'notes.txt'), 'utf8')).toBe(HIS)
+      expect(Place.ownTrees(H).inClone).toEqual(['out/deliver', 'out/master', 'out/work'])
+    } finally {
+      sweep410(root)
+    }
+  }, 240000)
+
+  it('422 f 5 c, by the function that writes the shaders: into a folder that the record does not name nothing is written, and in a folder of the tool\'s own each file is made new, so that a link at the name of a file is not written through; the far file is the same by its bytes', (ctx) => {
+    const t = fs.mkdtempSync(path.join(os.tmpdir(), 'order-422-shaders-'))
+    try {
+      const home = path.join(t, 'handoff')
+      const dir = path.join(home, 'shaders-doctor')
+      const far = write410(path.join(t, 'far', 'a file that is not the tool\'s.txt'), FAR)
+      const shaders = { linked: 1, logs: [{ shaders: [{ stage: 'fragment', source: '#define SHADER_NAME mine\nvoid main(){}', translated: 'the translation' }], log: '(1,1): warning X4000: use of potentially uninitialized variable (f_x)' }] }
+      const first = path.join(dir, '01-mine.fragment.own.glsl')
+      const got: Record<string, string> = {}
+      const tried = (name: string) => {
+        try {
+          S.writeShaders(shaders, dir)
+          got[name] = 'written'
+        } catch (e) {
+          got[name] = `${(e as NodeJS.ErrnoException).code}`
+        }
+        got[`${name}, the far file`] = fs.readFileSync(far, 'utf8')
+      }
+      // a folder that the record does not name, with a link at the name of the first file
+      fs.mkdirSync(dir, { recursive: true })
+      link419(ctx, far, first)
+      tried('a folder with no record')
+      expect(got).toEqual({ 'a folder with no record': 'EINTHEWAY', 'a folder with no record, the far file': FAR })
+      // a folder of the tool's own, with a link at the name of the first file
+      fs.rmSync(dir, { recursive: true })
+      Place.makeTree(home, dir)
+      link419(ctx, far, first)
+      tried('a folder of the tool\'s own')
+      expect(got).toMatchObject({ 'a folder of the tool\'s own': 'EEXIST', 'a folder of the tool\'s own, the far file': FAR })
+      // with nothing in the way the files are written, and the record names the folder
+      Place.removeTree(home, dir)
+      expect(S.writeShaders(shaders, dir).map((f: string) => path.basename(f))).toEqual(['01-mine.fragment.own.glsl', '01-mine.fragment.translated.txt'])
+      expect(Place.ownTrees(home).inHandoff).toEqual(['shaders-doctor'])
+      expect(fs.readFileSync(first, 'utf8')).toBe('#define SHADER_NAME mine\nvoid main(){}')
+    } finally {
+      fs.rmSync(t, { recursive: true, force: true })
+    }
+  })
+
+  it.skipIf(!LINUX || !BUILT)('422 f 5 d, command line, the test line, with folders that the tool has no record of having made at test and at compared beside the records and at out/master/test: each ends the line before it writes anything, with its path named, in turn as the one before is moved away; no Chrome is opened and each folder with the file in it stays', () => {
+    const { root, H, seen, env } = built422({ setup: at410('PASS', 1), doctor: at410('PASS', 2) })
+    const TEST = 'fast-watch,linux,small,software'
+    try {
+      const dirs = [path.join(H, 'test'), path.join(H, 'compared'), path.join(root, 'out', 'master', 'test')]
+      const his = dirs.map((d) => write410(path.join(d, 'notes.txt'), HIS))
+      for (const [i, dir] of dirs.entries()) {
+        let said = line410(root, 'test', [], TEST, env)
+        // (on the code before this order the work is started, and takes the folders away once its doctor has drawn)
+        for (let n = 0; n < 60 && said.code === 3 && his.every((f) => fs.existsSync(f)); n++) said = line410(root, 'test', [], TEST, env)
+        for (const f of his) expect(fs.existsSync(f), `${dir}: ${f} is still there`).toBe(true)
+        expect(said.code, said.out).toBe(1)
+        expect(said.last, dir).toBe(inTheWay422(dir, NO_RECORD))
+        expect(fs.existsSync(seen), dir).toBe(false)
+        expect(fs.existsSync(path.join(H, 'job.json')), dir).toBe(false)
+        if (i === dirs.length - 1) break
+        // Brandon moves it away
+        fs.renameSync(dir, path.join(root, `moved-${i}`))
+        his[i] = path.join(root, `moved-${i}`, 'notes.txt')
+      }
+      for (const f of his) expect(fs.readFileSync(f, 'utf8'), f).toBe(HIS)
+    } finally {
+      endWork422(root, 'test', TEST, env)
+      sweep410(root)
+    }
+  }, 480000)
+
+  it('422 f 5 e, by the function that makes the small pack: a small pack that is not to be used again is removed only where its folder is the tool\'s own, so that a folder the record does not name stays with what it holds; and the files of the pack are put at their places as new files, so that a link at the name of the manifest is not written through', async (ctx) => {
+    const t = fs.mkdtempSync(path.join(os.tmpdir(), 'order-422-pack-'))
+    try {
+      const reader = { readManifest, plan: openingPlan() }
+      const from = path.join(t, 'from')
+      fs.cpSync(rel('public', 'opening'), from, { recursive: true })
+      const H = path.join(t, 'H')
+      const dir = path.join(H, 'small-pack')
+      const call = { H, say: () => {} }
+      const mode = { format: { width: 96, height: 54 } }
+      const opts = { from, named: Pack.packIdentity(from), hash: 'e'.repeat(16), reader }
+      const far = write410(path.join(t, 'far', 'a file that is not the tool\'s.txt'), FAR)
+      const got: Record<string, unknown> = {}
+      const tried = async (name: string) => {
+        try {
+          await Work.smallPack(call, mode, opts)
+          got[name] = 'made'
+        } catch (e) {
+          got[name] = `${(e as NodeJS.ErrnoException).code}: ${(e as Error).message}`
+        }
+      }
+      // a folder that the record does not name, with a pack in it that says nothing of where it came from, and a file of Brandon's
+      fs.cpSync(from, dir, { recursive: true })
+      const his = write410(path.join(dir, 'notes.txt'), HIS)
+      await tried('a folder with no record')
+      got['a folder with no record, his file'] = fs.existsSync(his) ? fs.readFileSync(his, 'utf8') : 'gone'
+      expect(got).toEqual({ 'a folder with no record': `EINTHEWAY: ${NO_RECORD}`, 'a folder with no record, his file': HIS })
+      // a folder of the tool's own with no pack in it, and a link at the name of the manifest
+      fs.rmSync(dir, { recursive: true, force: true })
+      Place.makeTree(H, dir)
+      link419(ctx, far, path.join(dir, 'manifest.json'))
+      await tried('a link at the manifest')
+      got['a link at the manifest, the far file'] = fs.readFileSync(far, 'utf8')
+      expect(got).toMatchObject({ 'a link at the manifest': 'EINTHEWAY: a link lies at that path', 'a link at the manifest, the far file': FAR })
+      // the link is taken away: the small pack is made, in the tool's own folder
+      fs.rmSync(path.join(dir, 'manifest.json'))
+      expect(await Work.smallPack(call, mode, opts)).toBe(dir)
+      expect(Place.ownTrees(H).inHandoff).toEqual(['small-pack'])
+      expect((await openPack(dir)).width).toBe(96)
+    } finally {
+      fs.rmSync(t, { recursive: true, force: true })
+    }
+  }, 120000)
+
+  it('422 f 5 f, by the function that takes a chunk out that does not count: a part is taken away only by a plain name that the record of the chunk holds, so that a path in a record leads nowhere out of the folder of the chunks; the far file stays, the film and the record of the chunk go, and the folder of what was rejected is the tool\'s own', () => {
+    const t = fs.mkdtempSync(path.join(os.tmpdir(), 'order-422-chunk-'))
+    try {
+      const H = path.join(t, 'H')
+      const what = 'a-film-of-order-422'
+      const c = { first: 0, last: 5 }
+      const far = write410(path.join(t, 'far', 'a file that is not the tool\'s.txt'), FAR)
+      const stem = path.join(t, 'chunks', what, L.chunkFile(what, c))
+      for (const ext of ['mp4', 'json']) write410(`${stem}.${ext}`, 'of the chunk')
+      // the record of the chunk names a part by a path that leads out of the folder of the chunks, to the far file
+      const leadsOut = path.relative(path.join(Work.chunksDir({ small: true }), what), far)
+      expect(leadsOut.startsWith('..')).toBe(true)
+      const ledger = { drawn: { [`${what}:0-5`]: { driver: 'a driver' } }, rejected: [] as { key: string }[] }
+      Work.rejectChunk({ H }, { small: true }, ledger, what, c, { record: { time: 'then', sha256: SHA('a'), parts: [{ file: leadsOut }] }, why: 'it was drawn by another build', key: `${what}:0-5`, stem })
+      expect(fs.existsSync(far) ? fs.readFileSync(far, 'utf8') : 'gone').toBe(FAR)
+      expect([`${stem}.mp4`, `${stem}.json`].map((f) => fs.existsSync(f))).toEqual([false, false])
+      expect(ledger.rejected.map((r) => r.key)).toEqual([`${what}:0-5`])
+      expect(ledger.drawn).toEqual({})
+      expect(fs.readdirSync(path.join(H, 'rejected'))).toHaveLength(1)
+      expect(Place.ownTrees(H).inHandoff).toEqual(['rejected'])
+      expect([L.plainName('part-1.mp4'), L.plainName('../part-1.mp4'), L.plainName('a/part-1.mp4'), L.plainName('a\\part-1.mp4'), L.plainName('..'), L.plainName(''), L.plainName(undefined)]).toEqual([true, false, false, false, false, false, false])
+    } finally {
+      fs.rmSync(t, { recursive: true, force: true })
+    }
+  })
+
+  it('422 f 5 g, by the function that takes frames in work away which another reading drew: a folder of frames that the tool has no record of having made is not removed and is named, and a folder of the tool\'s own goes as before', () => {
+    const t = fs.mkdtempSync(path.join(os.tmpdir(), 'order-422-frames-'))
+    const what = `a-film-of-order-422-${process.pid}`
+    // the frames in work lie in the clone itself: what this test puts there it takes away again, and no more
+    const root = path.join(rel('out', 'work', 'master', 'test'), what)
+    let made = root
+    while (!fs.existsSync(path.dirname(made))) made = path.dirname(made)
+    try {
+      const H = path.join(t, 'H')
+      const c = { first: 0, last: 5 }
+      const frames = path.join(root, 'frames-000000-000005')
+      const his = write410(path.join(frames, 'notes.txt'), HIS)
+      const said: string[] = []
+      const call = { H, say: (l: string) => said.push(l) }
+      const read = { driver: 'a driver', chrome: '1.2.3.4', renderer: 'a card' }
+      const ledger = { drawn: {} as Record<string, unknown>, rejected: [] }
+      let thrown: (NodeJS.ErrnoException & { place?: string }) | null = null
+      try {
+        Work.framesOfOneReading(call, { small: true }, ledger, what, [c], read)
+      } catch (e) {
+        thrown = e as NodeJS.ErrnoException
+      }
+      expect(fs.existsSync(his) ? fs.readFileSync(his, 'utf8') : 'gone').toBe(HIS)
+      expect([thrown?.code, thrown?.message, thrown?.path]).toEqual(['EINTHEWAY', NO_RECORD, frames])
+      expect(L.placeStopSays(thrown)).toBe(`the work ended at a place of this tool that is in the way: ${frames}: ${NO_RECORD}. The tool did not follow what lies there, and did not write to it, empty it or remove it. Brandon moves or renames what lies at ${frames}, then the same line is run again`)
+      expect(said).toEqual([])
+      // the same folder by the record of a home that names it: it is the tool's own, and goes as before
+      fs.rmSync(his)
+      own422(H, [], [path.relative(rel(), rel('out', 'work', 'master', 'test')).split(path.sep).join('/')])
+      write410(path.join(frames, '000000.png'), 'a frame of another reading')
+      Work.framesOfOneReading(call, { small: true }, ledger, what, [c], read)
+      expect(fs.existsSync(frames)).toBe(false)
+      expect(said).toEqual([`the frames in work of ${L.chunkFile(what, c)} were drawn before the tool recorded what drew them: they are deleted and the chunk is drawn whole`])
+      expect(Object.values(ledger.drawn)).toEqual([read])
+    } finally {
+      fs.rmSync(made, { recursive: true, force: true })
+      fs.rmSync(t, { recursive: true, force: true })
+    }
+  })
+
+  it.skipIf(!LINUX || !BUILT)('422 f 5 h, command line, the render line of the tool\'s own small run, with a folder of frames in work that the tool has no record of having made: the line ends before it writes anything and opens no Chrome, the folder of its frames in work is named, and the folder with the file in it stays', async () => {
+    const { root, H, seen, env } = built422(PASSED419)
+    try {
+      await passedTest410(root, H)
+      const work = path.join(root, 'out', 'work', 'master', 'test')
+      const his = write410(path.join(work, 'film-b', 'frames-000000-000005', 'notes.txt'), HIS)
+      let said = line410(root, 'render', [], SMALL410, env)
+      // (on the code before this order the work is started, and takes the folder away before the first chunk is drawn)
+      for (let n = 0; n < 90 && said.code === 3 && fs.existsSync(his); n++) said = line410(root, 'render', [], SMALL410, env)
+      expect(fs.existsSync(his), 'the file in the folder of the frames is still there').toBe(true)
+      expect(said.code, said.out).toBe(1)
+      expect(said.last).toBe(inTheWay422(work, NO_RECORD))
+      expect(fs.existsSync(seen)).toBe(false)
+      expect(fs.existsSync(path.join(H, 'job.json'))).toBe(false)
+      expect(fs.readFileSync(his, 'utf8')).toBe(HIS)
+    } finally {
+      endWork422(root, 'render', SMALL410, env)
+      sweep410(root)
+    }
+  }, 480000)
+})
+
+/**
  * Order 423 a: a file that node loads before the tool and that gives the folder of a look a name that is known
  * before the tool is started, so that a process that only names that folder can be there before the look is made.
  * It writes the folder and the parent of the tool beside itself. The tool itself has no switch for it.
@@ -8826,6 +9139,9 @@ describe('order 423, c: a look that did not come about is said with its wait, wh
     try {
       begun(H)
       await passedTest410(root, H, { disk: { chunkMb: 5e7 } })
+      // order 422, point 2: the chunks lie in a folder that the record of the tool's trees names, as the short test
+      // leaves it; a folder there that the record does not name would end the render line before the look
+      own422(H)
       for (const [what, frames] of [['film-b', 18], ['loop', 12], ['opening', 12]] as const) {
         for (const c of L.chunkLines(0, frames - 1, 6)) for (const ext of ['json', 'mp4']) write410(path.join(root, 'out', 'master', 'test', what, `${L.chunkFile(what, c)}.${ext}`), ext === 'json' ? '{}' : 'no film')
       }
@@ -9068,11 +9384,12 @@ describe('order 423, f: the file says that the doctor draws one frame of the fil
   }
   // MEASURED on the command line in the clone of a test: what the doctor line leaves under out that was not there
   // (the folder shaders-doctor comes only where a shader wrote a message, and is left out of the comparison)
-  const WRITTEN_BY_DOCTOR: string[] = ['work/handoff/doctor.json', 'work/handoff/job-doctor.log', 'work/handoff/report-doctor.txt', 'work/handoff/shader-messages-doctor.txt', 'work/simcache']
+  // (order 422, point 2: and the record of the tool's own trees, which every line but the status keeps)
+  const WRITTEN_BY_DOCTOR: string[] = ['work/handoff/doctor.json', 'work/handoff/job-doctor.log', 'work/handoff/report-doctor.txt', 'work/handoff/shader-messages-doctor.txt', 'work/handoff/trees.json', 'work/simcache']
   // and what the approve line leaves there beside that, where it records no yes (on Linux nothing keeps the system
   // awake, which is new since the test, and the line gives that to Brandon first): its own records, and no more
   const WRITTEN_BY_APPROVE: string[] = ['work/handoff/approval-asked.json', 'work/handoff/job-approve.log', 'work/handoff/refused.json', 'work/handoff/report-approve-refused.txt']
-  const PROBE = "On that page the doctor draws one frame of the film as its probe and reads it back: frame 0 of film B, with one sample. The row `one picture` of its report says so. It saves no picture and no film. What it writes beside its report, its record and its log: what the shader compiler said, in `out/work/handoff/shader-messages-doctor.txt` (and, where a shader wrote a message, the shaders in the folder `shaders-doctor` beside it), and the cache of the simulation that the page fills, in `out/work/simcache`."
+  const PROBE = "On that page the doctor draws one frame of the film as its probe and reads it back: frame 0 of film B, with one sample. The row `one picture` of its report says so. It saves no picture and no film. What it writes beside its report, its record and its log: what the shader compiler said, in `out/work/handoff/shader-messages-doctor.txt` (and, where a shader wrote a message, the shaders in the folder `shaders-doctor` beside it), and the cache of the simulation that the page fills, in `out/work/simcache`. Like every line but `status`, it also keeps the list of the folders that the tool made, or took for its work where nothing lay: `out/work/handoff/trees.json`. By that list the doctor, the short test, the render and the clean know a folder as the tool's own before they empty, move or remove it. A folder at one of their places that the list does not name is not touched: the line ends with `FAIL:` and names its path."
 
   it('423 f 1, the file: no sentence says of the doctor or of the approve line that no frame is drawn or that one picture is all; 1.4, the row of approve and 2.2 say the probe, that nothing of it is saved and what is written; the sentence of the status line stays', () => {
     // what was said and is not so

@@ -288,6 +288,9 @@ export async function carryOut(cmd, ctx) {
   // how each word last ended here is kept in one record, read before the work: the clean word deletes what it does not know
   const endedBefore = readOr(file('ended.json'), {})
   try {
+    // order 422, point 2 (the reader's line 65): the folders that the render fills are taken for the tool where
+    // nothing lies at their places, before any tool is started that makes them
+    Place.takeGrounds(ctx.H ?? H)
     result = await runCommand(cmd, ctx)
   } catch (e) {
     ctx.note(String(e?.stack ?? e))
@@ -531,11 +534,13 @@ function sweepStreams(names) {
   for (const name of names) {
     const dir = file(name)
     try {
+      if (Place.whatLies(dir) === 'nothing') Place.forgetTree(H, dir)
       if (Place.whatLies(dir) !== 'folder') continue
       const inside = fs.readdirSync(dir)
       if (inside.some((n) => !STREAM_FILES.includes(n) || Place.whatLies(path.join(dir, n)) !== 'file')) continue
       for (const n of inside) fs.rmSync(path.join(dir, n))
       fs.rmdirSync(dir)
+      Place.forgetTree(H, dir)
     } catch {
       left.push(name)
     }
@@ -563,6 +568,8 @@ function startWorker(cmd, carried = {}) {
   // anything lies at that name by now, the start fails and nothing is written there
   const older = sweepStreams(streamsOf(readOr(jobFile())))
   const streams = `job-${cmd}-streams.${crypto.randomBytes(6).toString('hex')}`
+  // the record of the tool's trees names the folder before it is made, so that the clean knows it as the tool's
+  Place.claimTree(H, file(streams))
   fs.mkdirSync(file(streams))
   writeJson(jobFile(), { id, cmd, state: 'starting', pid: null, started: new Date().toISOString(), out: outNow(cmd), streams: [streams, ...older], ...carried })
   Place.takeAway(seenFile())
@@ -1078,7 +1085,7 @@ function placesOf(cmd) {
   if (cmd === 'status') return [file('report-status.txt')]
   const messages = { doctor: [L.SHADER_MESSAGES.doctor], test: [L.SHADER_MESSAGES.doctor, L.SHADER_MESSAGES.test], approve: [L.SHADER_MESSAGES.doctor], render: [L.SHADER_MESSAGES.doctor] }
   const more = { test: [A.APPROVAL_FILES.render, A.APPROVAL_FILES.asked], approve: [A.APPROVAL_FILES.render, A.APPROVAL_FILES.upload, A.APPROVAL_FILES.asked], render: ['render-state.json', 'browser-moved.json', A.APPROVAL_FILES.ledger, 'approved-chunks.json'], upload: ['upload-release.json'] }
-  return ['job.json', 'job-seen.json', 'heartbeat.json', 'ended.json', REFUSED, 'children.json', ...(KEPT[cmd] ? [KEPT[cmd]] : []), ...(more[cmd] ?? []), `report-${cmd}.txt`, refusedReport(cmd), ...(messages[cmd] ?? []), `job-${cmd}.log`].map(file)
+  return ['job.json', 'job-seen.json', 'heartbeat.json', 'ended.json', REFUSED, 'children.json', Place.TREES, ...(KEPT[cmd] ? [KEPT[cmd]] : []), ...(more[cmd] ?? []), `report-${cmd}.txt`, refusedReport(cmd), ...(messages[cmd] ?? []), `job-${cmd}.log`].map(file)
 }
 
 /**
@@ -1087,12 +1094,35 @@ function placesOf(cmd) {
  * not a real folder between the clone and out/work/handoff, is not followed, not written, not emptied and not
  * removed: the line ends before it writes anything and names the path and what lies there.
  */
-function inTheWayOf(cmd) {
+function inTheWayOf(cmd, T = null) {
   for (const place of [file('job.json'), ...placesOf(cmd)]) {
     const why = Place.placeWhy(place)
     if (why) return L.placeSays(place, why)
   }
+  for (const tree of treesOf(cmd, T)) {
+    const why = Place.treeWhy(H, tree)
+    if (why) return L.placeSays(tree, why)
+  }
   return null
+}
+
+/**
+ * Order 422, point 2 (the reader's line 65): the trees that a word resets, moves or removes, each by its whole
+ * path: the folders of the shaders (the doctor, which the test, the approve line and the render run too, and the
+ * short test), the small pack of the opening (the short test and the tool's own small render make it), the
+ * short test's own folders, and the folders of the render. A tree is the tool's by the record of its trees
+ * (out/work/handoff/trees.json). What lies at one of these places and is not a folder that this record names is in
+ * the way: the line ends before it writes anything.
+ */
+function treesOf(cmd, T = null) {
+  const doctor = [file('shaders-doctor')]
+  const pack = [file('small-pack')]
+  const small = [rel('out', 'master', 'test'), rel('out', 'work', 'master', 'test')]
+  const test = [file('shaders-test'), file('test'), file('compared'), file('small-render-chunks'), ...small]
+  // the render: the folder of its chunks and the folder of its frames in work (those of the tool's own small run
+  // are the short test's two), and the folders the handoff makes for it beside its records
+  const render = [...(T?.small ? small : [rel('out', 'master'), rel('out', 'work', 'master')]), file('rejected'), file('collect'), file('tones')]
+  return { doctor, test: [...doctor, ...pack, ...test], approve: doctor, render: [...doctor, ...pack, ...render] }[cmd] ?? []
 }
 
 async function main() {
@@ -1113,7 +1143,7 @@ async function main() {
   }
   // order 422, point 2: a place of this line that is in the way ends the line here, before anything is written
   if (argv[1] !== '--worker') {
-    const blocked = inTheWayOf(cmd)
+    const blocked = inTheWayOf(cmd, T)
     if (blocked) end('FAIL', blocked)
   }
   if (cmd === 'status') return status()

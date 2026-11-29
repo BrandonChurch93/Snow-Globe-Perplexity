@@ -251,3 +251,182 @@ export function addToPlain(f, text) {
     fs.closeSync(fd)
   }
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Order 422 (the reader's line 65, the second sentence): a tree that the tool resets, moves or removes is the
+// tool's by a sign that the tool itself left when it made the tree. The sign is a record that names it:
+// trees.json in the tool's own folder (out/work/handoff, called the home here) holds the folders this tool made,
+// or took for its work where nothing lay. A tree at a place of the tool without that sign is in the way: it is not
+// reset, not moved and not removed, and the one who asks gets the words that say so.
+// - In the home a folder is the tool's when the record names it (from the home), or names a folder that it lies in.
+// - Elsewhere in the clone (out/master, out/deliver, out/work: the folders that the render fills) a folder is the
+//   tool's when the record names it (from the clone) or a folder that it lies in. These three are taken by the
+//   first line of the tool that finds nothing there (takeGrounds), before the render makes them.
+// Every function takes the home first, as the one who calls holds it.
+
+/** The name of the record of the tool's trees, in the home. */
+export const TREES = 'trees.json'
+/** The folders that the render fills: taken whole where nothing lies there, or (the last) where it holds nothing but the home. */
+const GROUNDS = ['out/master', 'out/deliver', 'out/work']
+const HOME_IN_CLONE = ['out', 'work', 'handoff']
+const inside = (dir, p) => {
+  const r = path.relative(path.resolve(dir), path.resolve(p))
+  return !r || r.startsWith('..') || path.isAbsolute(r) ? '' : r.split(path.sep).join('/')
+}
+/** Where the record names a path: in the home (named from it), or in the clone (named from it), or nowhere. */
+function treeName(home, p) {
+  const here = inside(home, p)
+  if (here) return { list: 'inHandoff', name: here }
+  const clone = inside(roots[0], p)
+  return clone ? { list: 'inClone', name: clone } : null
+}
+/** The trees the record names. Read only where a plain file lies at the record's place. */
+export function ownTrees(home) {
+  const none = { inHandoff: [], inClone: [] }
+  try {
+    const f = path.join(home, TREES)
+    if (whatLies(f) !== 'file') return none
+    const d = JSON.parse(fs.readFileSync(f, 'utf8'))
+    const list = (l) => (Array.isArray(l) ? l.filter((t) => typeof t === 'string' && t) : [])
+    return { inHandoff: list(d?.inHandoff), inClone: list(d?.inClone) }
+  } catch {
+    return none
+  }
+}
+function writeTrees(home, trees) {
+  putJson(path.join(home, TREES), {
+    what: 'the folders this tool made, or took for its work where nothing lay. By this record the tool knows a tree as its own before it resets, moves or removes it. inHandoff: folders beside this record, named from here. inClone: folders of the clone that the render fills, named from the folder of the clone',
+    inHandoff: [...new Set(trees.inHandoff)].sort(),
+    inClone: [...new Set(trees.inClone)].sort(),
+  })
+}
+const within = (name, tree) => name.startsWith(`${tree}/`)
+const namedOwn = (at, trees) => !!at && trees[at.list].some((t) => t === at.name || within(at.name, t))
+
+/** Whether the folder at a path is the tool's by the record of its trees. */
+export function isOwnTree(home, p) {
+  return namedOwn(treeName(home, p), ownTrees(home))
+}
+
+const TREE_IN_THE_WAY = {
+  link: 'a link lies at that path',
+  file: 'a file lies at that path, where a folder of this tool belongs',
+  other: 'what lies at that path is not a folder',
+  folder: 'a folder lies at that path that this tool has no record of having made',
+}
+
+/**
+ * Why the tree at a place of the tool cannot be reset, moved or removed as it lies: a folder on the way to it is not
+ * a real folder, or what lies at the place is not a folder, or it is a folder that the record of the tool's trees
+ * does not name. Null where nothing lies there, or a folder of the tool's own.
+ * @returns {{ path: string, words: string } | null}
+ */
+export function treeWhy(home, p) {
+  const chain = chainWhy(p)
+  if (chain) return chain
+  const kind = whatLies(p)
+  if (kind === 'nothing') return null
+  if (kind === 'folder' && isOwnTree(home, p)) return null
+  return { path: p, words: TREE_IN_THE_WAY[kind] }
+}
+const treeError = (p, why) => Object.assign(new Error(why.words), { code: 'EINTHEWAY', path: why.path, place: p, inTheWay: why.words })
+function treeRefusal(home, p) {
+  const why = treeWhy(home, p)
+  return why ? treeError(p, why) : null
+}
+
+/**
+ * Takes a place for a tree of the tool, before the tool or a tool it starts makes the folder: where nothing lies
+ * there, the record names it from now on. A folder of the tool's own there stays as it is. Anything else at the
+ * place is in the way and is thrown.
+ */
+export function claimTree(home, p) {
+  const no = treeRefusal(home, p)
+  if (no) throw no
+  const at = treeName(home, p)
+  const trees = ownTrees(home)
+  if (!at || namedOwn(at, trees)) return
+  trees[at.list].push(at.name)
+  writeTrees(home, trees)
+}
+
+/** Makes a tree of the tool: the record names it first, then the folder is made, never through a link. */
+export function makeTree(home, p) {
+  claimTree(home, p)
+  makeFolder(p)
+}
+
+/** Takes the name of a tree, and of every tree in it, out of the record: the tree is gone. */
+export function forgetTree(home, p) {
+  const at = treeName(home, p)
+  if (!at) return
+  const trees = ownTrees(home)
+  const left = trees[at.list].filter((t) => t !== at.name && !within(t, at.name))
+  if (left.length === trees[at.list].length) return
+  trees[at.list] = left
+  writeTrees(home, trees)
+}
+
+/**
+ * Removes a tree of the tool, whole. A link inside it is taken away as a link: what it points at is not touched.
+ * Where the folder at the place is not the tool's by its record, or what lies there is not a folder, or a folder on
+ * the way to it is not a real folder, nothing is removed and the error says what lies there.
+ * @returns {boolean} whether a tree was removed
+ */
+export function removeTree(home, p, options = {}) {
+  const no = treeRefusal(home, p)
+  if (no) throw no
+  if (whatLies(p) === 'nothing') return false
+  fs.rmSync(p, { recursive: true, force: true, ...options })
+  if (whatLies(p) === 'nothing') forgetTree(home, p)
+  return true
+}
+
+/** Makes a tree of the tool empty: its own folder there is removed whole, then the tree is made new. */
+export function resetTree(home, p) {
+  removeTree(home, p)
+  makeTree(home, p)
+}
+
+/**
+ * Moves a tree of the tool to another place of the tool where nothing lies. The record names the new place before
+ * the move and forgets the old one after it. A tree that is not the tool's is not moved, and nothing is moved onto
+ * a place where anything lies.
+ */
+export function moveTree(home, from, to) {
+  const no = treeRefusal(home, from)
+  if (no) throw no
+  if (whatLies(from) !== 'folder') throw Object.assign(new Error('no folder lies at the path of the tree to move'), { code: 'ENOENT', path: from })
+  if (whatLies(to) !== 'nothing') throw treeError(to, treeWhy(home, to) ?? { path: to, words: 'a folder of this tool lies at that path already, where a tree is to be moved to' })
+  claimTree(home, to)
+  makeFolder(path.dirname(to))
+  fs.renameSync(from, to)
+  forgetTree(home, from)
+}
+
+/**
+ * Takes the folders that the render fills for the tool, each where nothing lies at its place: out/master,
+ * out/deliver and out/work (this last also where it holds nothing but the home). A folder that lies there already
+ * and is not named stays unnamed: the tool then resets, moves and removes nothing in it. Only the home of the
+ * clone takes them: a home elsewhere (the tool's own tests make such) takes nothing of the clone.
+ */
+export function takeGrounds(home) {
+  if (path.resolve(home) !== path.join(roots[0], ...HOME_IN_CLONE)) return
+  const trees = ownTrees(home)
+  const add = []
+  for (const g of GROUNDS) {
+    if (trees.inClone.includes(g)) continue
+    const p = path.join(roots[0], ...g.split('/'))
+    if (chainWhy(p)) continue
+    const kind = whatLies(p)
+    if (kind === 'nothing') add.push(g)
+    else if (kind === 'folder' && g === 'out/work') {
+      try {
+        if (fs.readdirSync(p).every((n) => n === HOME_IN_CLONE[2])) add.push(g)
+      } catch {}
+    }
+  }
+  if (!add.length) return
+  trees.inClone.push(...add)
+  writeTrees(home, trees)
+}

@@ -141,7 +141,7 @@ export async function stillTest(ctx) {
   const how = ctx.T.standIn
   if (!(ctx.T.still > 0) || !how) return { pass: false, refused: true, why: `"${L.STILL_TEST_WORD}" is a word of the tool's own tests and does nothing without their switches` }
   const dir = path.join(ctx.H, 'still-test')
-  fs.mkdirSync(dir, { recursive: true })
+  Place.makeTree(ctx.H, dir)
   const framesNow = () => fs.readdirSync(dir).filter((f) => /^frame-\d+\.png$/.test(f)).length
   // the frames on disk, as the render counts its own: a stop is held against the frames done at the stop before
   ctx.heartbeat = () => ({ framesDone: framesNow() })
@@ -248,7 +248,9 @@ async function readPage(ctx, mode) {
       shaderFile = path.join(ctx.H, L.SHADER_MESSAGES.doctor)
       // order 422, point 2: a file of messages is put at its place whole, as a new file, never through a link
       Place.putFile(shaderFile, S.shaderList(shaders, [`${L.TITLE}: what the shader compiler wrote, program by program`, `written   ${new Date().toISOString()}`, `drawn by  ${gl?.renderer ?? 'nothing'}`, `browser   ${session.browserVersion}`, `page      the build's own page, film B frame 0 at ${mode.format.width} x ${mode.format.height}, one sample`, ''], { srcDir: rel('src') }))
-      fs.rmSync(path.join(ctx.H, 'shaders-doctor'), { recursive: true, force: true })
+      // order 422, point 2: the folder of the shaders is removed only where it is the tool's own by the record of
+      // its trees, and is made new by that record (writeShaders)
+      Place.removeTree(ctx.H, path.join(ctx.H, 'shaders-doctor'))
       S.writeShaders(shaders, path.join(ctx.H, 'shaders-doctor'))
     }
     const programs = shaders ? { linked: shaders.linked, withLog: shaders.logs.length, file: shaderFile, different: S.briefLogs(shaders) } : null
@@ -947,7 +949,8 @@ function holdSmallRender(ctx) {
   if (fs.existsSync(held)) return
   const started = (readOr(path.join(ctx.H, 'render-state.json'))?.sessions ?? []).length > 0
   if (started && fs.existsSync(here)) {
-    fs.renameSync(here, held)
+    // order 422, point 2: a tree is moved only where it is the tool's own by the record of its trees
+    Place.moveTree(ctx.H, here, held)
     ctx.note(`small run: the chunks of the render stand aside in ${short(held)} while the test runs`)
   }
 }
@@ -956,9 +959,8 @@ function backSmallRender(ctx) {
   const here = rel('out', 'master', 'test')
   const held = smallHeld(ctx)
   if (!fs.existsSync(held)) return
-  fs.rmSync(here, { recursive: true, force: true })
-  fs.mkdirSync(path.dirname(here), { recursive: true })
-  fs.renameSync(held, here)
+  Place.removeTree(ctx.H, here)
+  Place.moveTree(ctx.H, held, here)
   ctx.note(`small run: the chunks of the render are back in ${short(here)}`)
 }
 
@@ -1017,11 +1019,16 @@ async function shortTestOnce(ctx) {
   const mode = modeOf(ctx, cfg)
   const hash = engineHash()
   const T = path.join(ctx.H, 'test')
-  fs.rmSync(T, { recursive: true, force: true })
-  fs.mkdirSync(T, { recursive: true })
-  // the test's own chunks and films: nothing of a real render lives in these two folders
-  fs.rmSync(rel('out', 'master', 'test'), { recursive: true, force: true })
-  fs.rmSync(rel('out', 'work', 'master', 'test'), { recursive: true, force: true })
+  // order 422, point 2 (the reader's line 65): a tree is reset, moved or removed only where it is the tool's own by
+  // the record of its trees (out/work/handoff/trees.json). A folder at one of these places that the record does
+  // not name is in the way: it is not removed, and the line says which path it is
+  Place.resetTree(ctx.H, T)
+  // the test's own chunks and films: nothing of a real render lives in these two folders. The film tool makes
+  // them: the record names each place before it does
+  for (const tree of [rel('out', 'master', 'test'), rel('out', 'work', 'master', 'test')]) {
+    Place.removeTree(ctx.H, tree)
+    Place.claimTree(ctx.H, tree)
+  }
   Object.assign(result, { engineHash: hash, machine: machineId(), small: mode.small, software: doc.software === true, renderer: doc.renderer, browser: doc.page.browser, width: mode.format.width, height: mode.format.height, switches: { ...ctx.T } })
   const counts = { 'film-b': L.countsOf(stamp.samples?.['film-b']), loop: L.countsOf(stamp.samples?.loop) }
   const refs = stamp.references.filter((r) => !ctx.T.refs || ctx.T.refs.split('+').includes(`${r.what}:${r.frame}`))
@@ -1076,7 +1083,7 @@ async function shortTestOnce(ctx) {
     const file = path.join(ctx.H, L.SHADER_MESSAGES.test)
     // order 422, point 2: a file of messages is put at its place whole, as a new file, never through a link
     Place.putFile(file, S.shaderList(walk.seen, S.walkHead(walk, [`${L.TITLE}: what the shader compiler wrote, program by program, across the film`, `written   ${new Date().toISOString()}`, `engine    ${hash}`]), { srcDir: rel('src') }))
-    fs.rmSync(path.join(ctx.H, 'shaders-test'), { recursive: true, force: true })
+    Place.removeTree(ctx.H, path.join(ctx.H, 'shaders-test'))
     S.writeShaders(walk.seen, path.join(ctx.H, 'shaders-test'))
     const brief = S.briefLogs(walk.seen)
     const errors = brief.flatMap((e) => e.messages.filter((m) => m.kind === 'error').map((m) => `${e.fragment}: ${m.code} ${m.text}`))
@@ -1124,8 +1131,7 @@ async function shortTestOnce(ctx) {
   const drawnDir = path.join(T, 'frames')
   const sharp = (await import('sharp')).default
   const comparedDir = path.join(ctx.H, 'compared')
-  fs.rmSync(comparedDir, { recursive: true, force: true })
-  fs.mkdirSync(comparedDir, { recursive: true })
+  Place.resetTree(ctx.H, comparedDir)
   for (const what of ['film-b', 'loop']) {
     const list = refs.filter((r) => r.what === what)
     if (!list.length) continue
@@ -1383,8 +1389,8 @@ async function shortTestOnce(ctx) {
   ctx.say(`test film: ${result.testFilm.file} (${mb(fs.statSync(made).size)}, ${frames} frames)`)
 
   // the test's chunks leave the folder a later encode reads
-  fs.renameSync(rel('out', 'master', 'test'), path.join(T, 'chunks'))
-  fs.rmSync(rel('out', 'work', 'master', 'test'), { recursive: true, force: true })
+  Place.moveTree(ctx.H, rel('out', 'master', 'test'), path.join(T, 'chunks'))
+  Place.removeTree(ctx.H, rel('out', 'work', 'master', 'test'))
   result.pass = rows.every((r) => r.pass !== false)
   // a picture that passed is not yet a render that can start: what stands in its way is said in the same sentence
   const notReady = L.notReadyReasons({ stamp, sound: mixes, tones: ctx.T.tones === true, small: mode.small })
@@ -1455,7 +1461,8 @@ export async function smallPack(ctx, mode, { from = PACK_DIR, named = /** @type 
   if (hasPack(dir)) {
     stale = P.smallPackProblem(dir, made0)
     if (!stale) return dir
-    fs.rmSync(dir, { recursive: true, force: true })
+    // order 422, point 2: the stale pack is removed only where its folder is the tool's own by the record of its trees
+    Place.removeTree(ctx.H, dir)
   }
   const sharp = (await import('sharp')).default
   const pack = held.pack
@@ -1472,9 +1479,10 @@ export async function smallPack(ctx, mode, { from = PACK_DIR, named = /** @type 
     await made.add(lastSmall)
   }
   const out = await made.finish(pack.states ?? [], pack.background ?? null)
-  fs.mkdirSync(dir, { recursive: true })
-  fs.writeFileSync(path.join(dir, PACK_FILES.bin), out.bin)
-  fs.writeFileSync(path.join(dir, PACK_FILES.manifest), out.manifest)
+  // each file of the small pack is put at its place whole, as a new file, never through a link
+  Place.makeTree(ctx.H, dir)
+  Place.putFile(path.join(dir, PACK_FILES.bin), out.bin)
+  Place.putFile(path.join(dir, PACK_FILES.manifest), out.manifest)
   writeJson(path.join(dir, P.SMALL_RECORD), P.smallPackRecord(dir, made0))
   return dir
 }
@@ -1640,7 +1648,9 @@ function readLedger(ctx) {
   return { drawn: l?.drawn ?? {}, rejected: l?.rejected ?? [] }
 }
 const chunkKey = (what, c) => `${what}/${L.chunkFile(what, c)}`
-const framesFolder = (mode, what, c) => path.join(mode.small ? rel('out', 'work', 'master', 'test', what) : rel('out', 'work', 'master', what), `frames-${String(c.first).padStart(6, '0')}-${String(c.last).padStart(6, '0')}`)
+/** Where the film's tool keeps its frames in work: the short test and the tool's own small run have a folder of their own. */
+const framesDir = (mode) => (mode.small ? rel('out', 'work', 'master', 'test') : rel('out', 'work', 'master'))
+const framesFolder = (mode, what, c) => path.join(framesDir(mode), what, `frames-${String(c.first).padStart(6, '0')}-${String(c.last).padStart(6, '0')}`)
 
 /**
  * Order 410, MUST 4: the PNGs of a chunk in work that the film's tool keeps at its next start and does not draw
@@ -1717,9 +1727,9 @@ function chunkJudge(mode, now) {
 }
 
 /** A chunk that does not count leaves the folder of the chunks for good: its film is deleted, its record is kept, and the ledger names it. */
-function rejectChunk(ctx, mode, ledger, what, c, v) {
+export function rejectChunk(ctx, mode, ledger, what, c, v) {
   const dir = path.join(ctx.H, 'rejected')
-  Place.makeFolder(dir)
+  Place.makeTree(ctx.H, dir)
   const name = `${L.chunkFile(what, c)}-${Date.now().toString(36)}.json`
   try {
     if (v.record) writeJson(path.join(dir, name), { ...v.record, rejected: { why: v.why, time: new Date().toISOString() } })
@@ -1730,14 +1740,39 @@ function rejectChunk(ctx, mode, ledger, what, c, v) {
   writeJson(ledgerFile(ctx), ledger)
   // then its film, its record and its frames leave the folders of the render. A file that another program holds
   // stays where it is and is still rejected: the render then ends at this chunk, with the reason
-  const gone = (f, o = {}) => {
+  // Order 422, point 2: each file goes by its name alone and only where a plain file lies there, in a folder that
+  // is a real folder. A part is named by the record of the chunk: only a plain name is taken from it, so that no
+  // path a record holds leads out of the folder of the chunks. The frames in work go as a tree of the tool's own
+  const gone = (f) => {
     try {
-      fs.rmSync(f, { force: true, ...o })
+      if (Place.whatLies(f) === 'file' && !Place.chainWhy(f)) fs.rmSync(f, { force: true })
     } catch {}
   }
-  for (const p of v.record?.parts ?? []) gone(path.join(chunksDir(mode), what, p.file))
+  for (const p of v.record?.parts ?? []) if (L.plainName(p?.file)) gone(path.join(chunksDir(mode), what, p.file))
   for (const ext of ['mp4', 'json', 'jpg']) gone(`${v.stem}.${ext}`)
-  gone(framesFolder(mode, what, c), { recursive: true })
+  try {
+    Place.removeTree(ctx.H, framesFolder(mode, what, c))
+  } catch {}
+}
+
+/**
+ * The ledger says what was read before the first frame of each chunk. Frames that lie in work from an earlier
+ * start under another reading, or under none, are deleted: a chunk is drawn whole by one build. Order 422, point 2:
+ * the folder of such frames is removed only where it is the tool's own by the record of its trees; a folder there
+ * that the record does not name is in the way, and the error names its path.
+ */
+export function framesOfOneReading(ctx, mode, ledger, what, batch, read, done = () => false) {
+  for (const c of batch) {
+    if (done(what, c)) continue
+    const key = chunkKey(what, c)
+    const had = ledger.drawn[key]
+    const frames = framesFolder(mode, what, c)
+    if (fs.existsSync(frames) && (!had || had.driver !== read.driver || had.chrome !== read.chrome || had.renderer !== read.renderer)) {
+      Place.removeTree(ctx.H, frames)
+      ctx.say(`the frames in work of ${L.chunkFile(what, c)} were drawn ${had ? 'under another card, driver or browser' : 'before the tool recorded what drew them'}: they are deleted and the chunk is drawn whole`)
+    }
+    ledger.drawn[key] = { ...read }
+  }
 }
 
 /** Order 373, MUST 1: the list of the chunks a join may take, beside the records of the handoff. */
@@ -2080,9 +2115,15 @@ export async function fullRender(ctx) {
       packDir = await smallPack(ctx, mode, { named: stamp.opening?.files, hash, held: heldPack })
     } catch (e) {
       awake.stop()
+      // order 422, point 2: a place of the tool that is in the way is said by its own sentence, with its path
+      if (Place.isInTheWay(e)) throw e
       return fail(`the small pack of the opening could not be made: ${String(e?.message ?? e).split('\n')[0]}`)
     }
   }
+  // order 422, point 2: the folder of the chunks and the folder of the frames in work are trees of the tool. The
+  // record of its trees names each before the film's tool makes it; a folder there that the record does not name
+  // is in the way (the line said so before this work began, inTheWayOf of tools/handoff.mjs)
+  for (const tree of [chunksDir(mode), framesDir(mode)]) Place.claimTree(ctx.H, tree)
   // chunks on disk that do not count leave the folder for good, before the first frame: they are drawn again
   let setAside = 0
   for (const part of parts) {
@@ -2227,19 +2268,7 @@ export async function fullRender(ctx) {
       if (stop) return end(fail(stop))
       const batch = L.chunkLines(b2.first, b2.last, mode.chunk)
       if (engine) {
-        // the ledger says what was read before the first frame of each chunk. Frames that lie in work from an
-        // earlier start under another reading, or under none, are deleted: a chunk is drawn whole by one build
-        for (const c of batch) {
-          if (done(part.what, c)) continue
-          const key = chunkKey(part.what, c)
-          const had = ledger.drawn[key]
-          const frames = framesFolder(mode, part.what, c)
-          if (fs.existsSync(frames) && (!had || had.driver !== read.driver || had.chrome !== read.chrome || had.renderer !== read.renderer)) {
-            fs.rmSync(frames, { recursive: true, force: true })
-            ctx.say(`the frames in work of ${L.chunkFile(part.what, c)} were drawn ${had ? 'under another card, driver or browser' : 'before the tool recorded what drew them'}: they are deleted and the chunk is drawn whole`)
-          }
-          ledger.drawn[key] = { ...read }
-        }
+        framesOfOneReading(ctx, mode, ledger, part.what, batch, read, done)
         writeJson(ledgerFile(ctx), ledger)
       }
       // counted after the frames of another card are gone, so that only what the film's tool keeps is counted
@@ -2297,6 +2326,8 @@ export async function fullRender(ctx) {
   }
   const only = writeApproved(path.join(ctx.H, APPROVED), { engineHash: hash, pack: packOfRender, named: stamp.opening?.files ?? null, chunks: approved })
   if (!mode.small) {
+    // the film tool makes this folder: the record of the tool's trees names the place before it does
+    Place.claimTree(ctx.H, path.join(ctx.H, 'collect'))
     const col = await runTool(ctx, 'master.mjs', ['--collect', path.join(ctx.H, 'collect'), '--no-branches', '--only', only])
     if (col.code !== 0) return end(fail(`the chunks are drawn and their check before the encode fails: ${whyOf(col)}\n${lastLines(col, 8)}`))
   }
@@ -2320,6 +2351,7 @@ export async function fullRender(ctx) {
       extra = ['--test', '--gaps', '--target-mb', '2', '--chunk', String(mode.chunk)]
       if (which !== 'loop') {
         const tone = path.join(tonesDir, `${which}.wav`)
+        Place.makeTree(ctx.H, tonesDir)
         if (!fs.existsSync(tone) && !(await makeSound(ctx, tone, 'tone', 2))) return end(fail('a made up sound could not be written'))
         extra.push('--sound', tone)
       }
@@ -2784,6 +2816,34 @@ export function clean(ctx, recordsZip = null) {
     return !path.isAbsolute(part) && part !== '..' && !part.startsWith(`..${path.sep}`)
   })
   if (files.some((f) => inWork(f.file))) return { pass: false, refused: true, why: 'the Desktop copies are inside the render work folders, so the work files stay' }
+  // Order 422, point 2 (the reader's lines 39 and 65): what the clean will remove is looked at first, with a look
+  // that follows no link, before the zip of the records is written and before anything is deleted. Between the
+  // clone and each of these places every folder is a real folder. A folder goes only where it is the tool's own by
+  // the record of its trees (out/work/handoff/trees.json); a plain file goes by its name; a link goes as a link,
+  // and what it points at is not touched. A folder that the record does not name, and what is neither a folder,
+  // a plain file nor a link, is in the way: nothing is deleted, and the sentence names the path
+  for (const place of [path.join(ctx.H, Place.TREES), rel('out', 'work', Place.TREES), rel('out', 'master'), rel('out', 'deliver')]) {
+    const chain = Place.chainWhy(place)
+    if (chain) return { pass: false, refused: true, why: L.placeCleanSays(path.dirname(place), chain) }
+  }
+  const namesIn = (dir) => {
+    try {
+      return fs.readdirSync(dir)
+    } catch {
+      return []
+    }
+  }
+  // the reports stay, and so does what the doctor, the short test and the delivery found; the state of the render goes
+  const keep = (n) => /^report-.*\.txt$/.test(n) || ['doctor.json', 'test.json', 'check.json', 'deliver.json', 'upload.json', 'upload-release.json', 'upload', 'job.json', 'job-seen.json', Place.TREES, BUNDLE_RECORDS].includes(n)
+  const wanted = [rel('out', 'master'), rel('out', 'deliver'), ...namesIn(rel('out', 'work')).filter((n) => n !== 'handoff').map((n) => rel('out', 'work', n)), ...namesIn(ctx.H).filter((n) => !keep(n)).map((n) => path.join(ctx.H, n))]
+  /** @type {{ p: string, kind: string }[]} */
+  const list = []
+  for (const p of wanted) {
+    const kind = Place.whatLies(p)
+    if (kind === 'nothing') continue
+    if (kind === 'other' || (kind === 'folder' && !Place.isOwnTree(ctx.H, p))) return { pass: false, refused: true, why: L.placeCleanSays(p, Place.treeWhy(ctx.H, p) ?? { path: p, words: 'what lies at that path is not a folder' }) }
+    list.push({ p, kind })
+  }
   // the records of the render are kept as one zip before anything goes, so that an upload after this still has them
   let kept = ''
   if (recordsZip && fs.existsSync(path.join(ctx.H, 'render-state.json'))) {
@@ -2796,21 +2856,12 @@ export function clean(ctx, recordsZip = null) {
   }
   const before = X.freeBytes(rel())
   const gone = []
-  const drop = (p) => {
-    if (!fs.existsSync(p)) return
-    fs.rmSync(p, { recursive: true, force: true })
+  for (const { p, kind } of list) {
+    if (kind === 'folder') Place.removeTree(ctx.H, p)
+    // a plain file, or a link, which goes as a link: what stands there now and is a folder was not on the list
+    else fs.rmSync(p, { force: true })
     gone.push(short(p))
   }
-  drop(rel('out', 'master'))
-  drop(rel('out', 'deliver'))
-  let names = []
-  try {
-    names = fs.readdirSync(rel('out', 'work'))
-  } catch {}
-  for (const n of names) if (n !== 'handoff') drop(rel('out', 'work', n))
-  // the reports stay, and so does what the doctor, the short test and the delivery found; the state of the render goes
-  const keep = (n) => /^report-.*\.txt$/.test(n) || ['doctor.json', 'test.json', 'check.json', 'deliver.json', 'upload.json', 'upload-release.json', 'upload', 'job.json', 'job-seen.json', BUNDLE_RECORDS].includes(n)
-  for (const n of fs.readdirSync(ctx.H)) if (!keep(n)) drop(path.join(ctx.H, n))
   const after = X.freeBytes(rel())
   return { pass: true, why: `the work files are deleted and ${L.gb(Math.max(0, after - before)).toFixed(1)} GB of disk is regained (${L.gb(after).toFixed(1)} GB free now). The delivered files on the Desktop, the reports${kept ? `, the records of the render as one zip (${kept})` : ''} and the clone itself stay`, gone, regainedBytes: Math.max(0, after - before), rows: gone.map((g) => ({ check: g, found: 'deleted', wanted: 'a work folder of the render, which git does not track', pass: true })) }
 }

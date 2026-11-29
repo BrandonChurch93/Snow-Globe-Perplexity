@@ -345,7 +345,11 @@ On that page the doctor draws one frame of the film as its probe and reads it ba
 sample. The row `one picture` of its report says so. It saves no picture and no film. What it writes beside its
 report, its record and its log: what the shader compiler said, in `out/work/handoff/shader-messages-doctor.txt`
 (and, where a shader wrote a message, the shaders in the folder `shaders-doctor` beside it), and the cache of the
-simulation that the page fills, in `out/work/simcache`.
+simulation that the page fills, in `out/work/simcache`. Like every line but `status`, it also keeps the list of
+the folders that the tool made, or took for its work where nothing lay: `out/work/handoff/trees.json`. By that
+list the doctor, the short test, the render and the clean know a folder as the tool's own before they empty, move
+or remove it. A folder at one of their places that the list does not name is not touched: the line ends with
+`FAIL:` and names its path.
 
 Good: `PASS: this machine can draw the film: ...` with the name of the graphics card that draws.
 

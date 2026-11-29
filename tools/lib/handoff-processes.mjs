@@ -100,6 +100,8 @@ export function rememberBrowser(work, pid, profile) {
   if (!validProfile(work, profile) || !stopVerifiedProcess(record, { stop: false, profile })) throw new Error('the handoff could not verify its browser process and profile')
   const folder = browserRecords(work)
   const file = path.join(folder, `${pid}.json`)
+  // the folder of these records is a tree of the tool, named in the record of its trees before it is made
+  Place.makeTree(work, folder)
   // order 422, point 2: the record is made new beside its place and moved onto it, in a folder that is a real
   // folder; a link, a folder or anything that is not a plain file at its path is in the way and is not written
   Place.putFile(file, JSON.stringify(record))
@@ -142,7 +144,9 @@ export function launchHandoffBrowser(chromium, options, wanted) {
     const work = rel('out', 'work', 'handoff')
     const root = profileRoot(work)
     if (!samePath(root, wanted)) throw new Error('the handoff browser profile must be inside this clone')
-    fs.mkdirSync(root, { recursive: true })
+    // order 422, point 2: the folder of the profiles is a tree of the tool, named in the record of its trees
+    // before it is made, and made never through a link
+    Place.makeTree(work, root)
     if (!samePath(root, fs.realpathSync(root))) throw new Error('the handoff browser profile folder points outside its place')
     const saved = { ...process.env }
     const temp = ['TMPDIR', 'TMP', 'TEMP']
