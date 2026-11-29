@@ -1,47 +1,46 @@
 {
-  "number": 306,
-  "time": "2026-11-29 04:22 UTC",
+  "number": 307,
+  "time": "2026-11-29 04:37 UTC",
   "phase": "6",
   "unit": "",
   "lines": [
-    "Status 306 · 2026-11-29 04:22 UTC · Phase 6",
-    "Status 306, 9:22 PM MT Nov 28. Nothing new waits on you. Still open with you, unchanged: your word on Preview 14, the opening alone with sound, out since 1:46 PM.",
-    "The stray pixels are explained (Still 460). The water's reviewer had found a few changed pixels far from the water and asked for their cause before spring's loop may go to the main branch. A helper measured it and reported at 9:19 PM, ahead of its limit. I read its report whole, 60 lines, and looked at its sheet. Each version of the build draws itself the same twice, so nothing in it is random. The far pixels go when three parts of the picture are switched off in both versions: the dew drops on spring's glass, which show what lies behind them, the lens glow, and the table's mirror of the pool. What is left then is the water alone. At the final quality, in the two frames it measured: 7 far pixels of 1 level of 255 in one, and in the other 15 single pixels and a patch of 1,217 pixels under the pool, where the table mirrors it, beside 143 pixels it counts as the trickle itself. So they are the water's own change carried on by the glass, the glow and the mirror, and nothing is to be removed. None of its numbers was run here. What it did not do: the mirror switched off alone, the mirror off at the final quality, drops and glow off together in the first of the two frames, and a second draw of any switched version. The report went to the water's reviewer at 9:20 PM for its yes or no.",
-    "The water's reviewer sent a line at 9:15 PM on the cloud's mend in the loop, in its words: \"the S4 late cloud cut is gone in both the angle-only control and the fix; all 12 films, 8 stills, final card 0 and G14 match the parent. Both final haze steps remain.\" The haze steps are open item 303. Its report is due by 9:45 PM.",
-    "Open item 305, the pale veil in spring's film from Status 305: the same helper now measures on the main branch, at draft, whether summer and fall show the same at their places, and looks along the whole film for any further place. Nothing is built for it. Its report is due by 10:20 PM.",
-    "The typing's builder sent a line at 9:10 PM: all six rulings are in one commit, each seen red once and green after, the whole proof chain is running at that commit, and nothing is pushed yet. Its report is held for 9:45 PM.",
-    "Due next: the typing's two musts and the water reviewer's report by 9:45 PM. The handoff builder's line by 10:00 PM. The veil's measure by 10:20 PM. The pool's rings following the water by 10:30 PM. The held shake on a slow line by 10:45 PM. The handoff's round by 11:15 PM. The rest of the water reviewer's list and the bubble's angle by 11:30 PM. Then one fresh critic reads the loop's whole branch before it may go to the main branch.",
+    "Status 307 · 2026-11-29 04:37 UTC · Phase 6",
+    "Status 307, 9:37 PM MT Nov 28. Nothing new waits on you. Still open with you, unchanged: your word on Preview 14, the opening alone with sound, out since 1:46 PM.",
+    "The opening's change is delivered and with its reviewer. Its builder reported at 9:29 PM, inside its limit: the two musts of its reviewer and four smaller points, in one commit of 6 files with 663 lines added and 83 taken out, all in the tools and their tests and none in the page. I read its report whole, 119 lines, and read both of its branch heads back from the repository: they are as it says. What it states as measured, none of it run here: each of the six rulings has a test that failed once without the change. The whole tests pass on both branches, 1,569 and 1,579, with 5 skipped and none failed. The eight guard pictures and the calibration are as before. One real final mix, from the sounds in hand, gave both final sound files at their known checksums. What it did not run: the whole tests at the two pushed heads themselves, which differ from the tested ones by 12 files of the status and the kit, a master at 4K, and a master of the whole opening. Its reviewer got the order at 9:33 PM and answers by 10:28 PM. Nothing merges before its yes with no must.",
+    "The held shake: its builder sent a line at 9:28 PM. The first part is committed and pushed: a live shake that keeps its season when the next one is not ready. The second part, the same for summer and fall, will not be built. In its words: \"with the plain branch in sinceLoose the loop of summer draws the standing fall of sand in the air in frames 74 to 80 (the base swung away)\". The order foresaw this, so it becomes open item 304: where a shake keeps its season in summer or in fall, summer's sand heap goes and fall's leaves and candles change in one frame (Still 444). It shows in two places: the page's loop when it is set to summer or fall, and a live shake in those seasons on a line so slow that the next season is not ready. Your portfolio loop is spring's. Its report with pictures is due by 10:45 PM.",
+    "Open item 305, the pale veil in the film, is measured in three seasons (Still 462). The helper reported at 9:33 PM, ahead of its limit. Spring: its numbers equal the mender's, and in its words \"A pale veil comes over the trunk and the ground left of it within 988 and 989 (up to +15 levels), and at the same time a veil goes from the air right of the trunk and above it (down to -13)\". Summer, at film frames 1707 and 1708: \"a step of about 6 to 8 levels in one small place, 5 to 6 times its neighbours, in the numbers but hard to see.\" Fall: \"nothing shows. No veil comes or goes.\" On its sheet I see wide smooth fields in spring's difference across the step and none in summer or fall. It also stepped the water's motion without drawing and found five places where the water's roll wakes, one before the film begins and four about 39 frames into each shake. What those do in the picture is unknown, so it now draws the four in the film and one small place in winter, a measure only, due by 10:20 PM. No mend is ordered: the film's look does not change without your word.",
+    "Due next: the water reviewer's report on the cloud's mend, with its word on the stray pixels, by 9:45 PM. The handoff builder's line by 10:00 PM. The roll's waking by 10:20 PM. The opening's reviewer by 10:28 PM. The pool's rings following the water by 10:30 PM. The held shake's report by 10:45 PM. The handoff's round by 11:15 PM. The rest of the water reviewer's list and the bubble's angle by 11:30 PM. Then one fresh critic reads the loop's whole branch before it may go to the main branch.",
     "Sound credits stand at 7,420 of 10,000 and stay there: music 4,851, sound effects 2,569, summed again from the ledger's 52 lines for this status. Nothing was generated.",
     "Phases 0 to 5 are complete. Phase 6, the films, in four steps. One: the opening's change and spring's loop go to the main branch, each after a fresh reviewer's yes, and the page is published once more with them. Two: the render handoff, after its reader's yes with no must, takes that head and one hosted proof, and then you get one file to follow. Three: the 4K render runs on your PC when you start it. Four: you receive With Prompt, Without Prompt, Portfolio Looping Video and Portfolio Screenshot.",
     "Still open with you, unchanged: the two what-ifs of Preview 12 (the sand mound leaving, fall's faces going out) stay off the film until you say yes.",
-    "Not verified: every number of the stray pixels' measure, none of them run here; the water reviewer's word on it; every number of the swirl's second mend; how the bubble's angle looks on the page; open item 305 in summer and fall and at speed; the handoff reader's two musts; the cloud's mend at speed; every number a builder or a reviewer states that I did not run here; the live address in a signed-in browser; the sound as heard; how any film or the loop reads at speed; a real desktop graphics card; a phone in the hand; Safari; Firefox; a real Apple chip.",
-    "phase 6: 73.55 h used of its 12.00 h box",
-    "allowance (after the review): 73.55 h used of 12.00 h allowed",
+    "Not verified: every number of the opening builder's report, none of them run here, and its reviewer's word; the held shake's first part on the page, its proofs still running; every number of the veil's measure, none of them run here; what the roll's waking does in the picture; the water reviewer's word on the stray pixels; every number of the swirl's second mend; how the bubble's angle looks on the page; the handoff reader's two musts; the cloud's mend at speed; every number a builder or a reviewer states that I did not run here; the live address in a signed-in browser; the sound as heard; how any film or the loop reads at speed; a real desktop graphics card; a phone in the hand; Safari; Firefox; a real Apple chip.",
+    "phase 6: 73.80 h used of its 12.00 h box",
+    "allowance (after the review): 73.80 h used of 12.00 h allowed",
     "App: https://snow-globe-seasons.pplx.app",
     "Review page: https://snow-globe-seasons.pplx.app/review.html"
   ],
   "pictures": [
     {
-      "file": "out/stills/status/status-306-1.jpg",
-      "caption": "Still 460. The stray pixels at draft, loop frames 111 and 180 whole with the far pixels ringed above, and below the difference at eight times with the glass's drops, the lens glow and the table's mirror switched off one after another, its measurer's sheet",
-      "w": 1200,
-      "h": 1143
-    },
-    {
-      "file": "out/stills/status/status-306-2.jpg",
-      "caption": "Still 461. The loop's first frame at the final quality, the pool and the trickle at three times, before the water's mend and with it, the rest still beside them and the difference at eight times, dark, its reviewer's sheet, not on main yet",
-      "w": 1144,
+      "file": "out/stills/status/status-307-1.jpg",
+      "caption": "Still 462. Open item 305 in the film at draft, spring's frames 987 to 989, summer's 1706 to 1708 and fall's 2382 to 2384 at own size, each with its differences before, across and after the step at four times, its measurer's sheet",
+      "w": 966,
       "h": 1200
     },
     {
-      "file": "out/stills/status/status-306-3.jpg",
-      "caption": "Still: spring landed hero, hd, draft",
+      "file": "out/stills/status/status-307-2.jpg",
+      "caption": "Still 463. The pool at the landing in the loop at draft at three times, frames 94 to 98 and their differences at eight times, before the water's mend above and with it below, alike, its reviewer's sheet, not on main yet",
+      "w": 1200,
+      "h": 909
+    },
+    {
+      "file": "out/stills/status/status-307-3.jpg",
+      "caption": "Still: winter landed hero, hd, draft",
       "w": 1200,
       "h": 675
     },
     {
-      "file": "out/stills/status/status-306-4.jpg",
-      "caption": "Still: spring rest hero, hd, draft",
+      "file": "out/stills/status/status-307-4.jpg",
+      "caption": "Still: winter rest hero, hd, draft",
       "w": 1200,
       "h": 675
     }
