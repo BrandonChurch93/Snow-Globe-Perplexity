@@ -1,0 +1,25 @@
+Round 23, role R4 helper motion_renderer_d, marker
+judged commit: cebdd1cb2b05ae7e271ebfafea818bb5db838fc8
+engine hash: edec10f0bc22222c (READ from the sheet records, equal to the ordered value)
+calibration pixelsSha256: b787bfddbdcb884b3aec15586ae903a16d802c3c99d24e5b98b8aa78d3ed049b (equal to the ordered value)
+
+lines, each with the last line of its output word for word:
+
+1. node tools/sheet.mjs --shot fall --tier review --look no
+sheet: done · 1 sheet · 12 frames (12 rendered, 0 reused) · 190 s
+
+2. node tools/sheet.mjs --motion move --shot fall --tier review --look no
+sheet: done · 23 sheets · 266 frames (30 rendered, 236 reused) · 397 s
+(9 runs; runs 1 to 8 ended with exit code 3 and "sheet: incomplete", run 9 with exit code 0)
+
+3. node tools/sheet.mjs --shot shake-4 --tier review --look no
+sheet: done · 1 sheet · 12 frames (12 rendered, 0 reused) · 248 s
+
+4. node tools/sheet.mjs --shot close --tier review --look no
+sheet: done · 1 sheet · 12 frames (12 rendered, 0 reused) · 201 s
+
+simcache, last line word for word: simcache: film, stills, loop complete for engine edec10f0bc22
+(the tool prints 12 characters of the engine hash, not 16)
+
+disk ruling: old-engine simcache folders deleted, 1308 MiB freed (MEASURED: 3479 MiB free before, 4787 MiB after). Nothing else deleted.
+sheet opened at full size: out/work/sheets/shot-close-preview-review.jpg, 12 cells, a snow globe with a lit stone cottage, a tree and falling snow on a dark table, the camera going in to the cottage; no blockout shapes, no black frame, no error text.
