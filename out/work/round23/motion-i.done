@@ -1,0 +1,10 @@
+Round 23 motion-i marker, written 2026-11-29T14:08:07Z
+judged commit: cebdd1cb2b05ae7e271ebfafea818bb5db838fc8
+engine: edec10f0bc22222c
+calibration pixelsSha256: b787bfddbdcb884b3aec15586ae903a16d802c3c99d24e5b98b8aa78d3ed049b
+tier: review, by motion_renderer_b
+line: node tools/sheet.mjs --motion move --shot close --tier review --look no --at 2.9 --seconds 1.3
+last line: sheet: done · 4 sheets · 39 frames (19 rendered, 20 reused) · 369 s
+first film frame: 3062
+last film frame: 3138
+frames: 39, every second film frame, out/work/seq/film-preview-review/film-003062.png to film-003138.png
