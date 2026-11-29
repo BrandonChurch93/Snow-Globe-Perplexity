@@ -1,47 +1,48 @@
 {
-  "number": 337,
-  "time": "2026-11-29 22:14 UTC",
+  "number": 338,
+  "time": "2026-11-29 23:48 UTC",
   "phase": "6",
   "unit": "",
   "lines": [
-    "Status 337 · 2026-11-29 22:14 UTC · Phase 6",
-    "Status 337, 3:14 PM MT Nov 29. Nothing new waits on you. Still open with you, unchanged: your word on Preview 14, the opening alone with sound, out since 1:46 PM on Nov 28.",
-    "Phases 0 to 5 are complete. Phase 6, the films, in four steps. One: the build is frozen and the record round is next; after it you receive from the frozen build both films at 1920x1080 with the final sound mix, then the portfolio loop and its screenshot. Two: the render handoff, whose builder works through its newest order and reports by 11:00 PM on Nov 30 at the latest; then a fresh reading and a second hosted proof before you get one file to follow. Three: the 4K render runs on your PC when you start it. Four: you receive With Prompt, Without Prompt, Portfolio Looping Video and Portfolio Screenshot.",
-    "First, a gap you should know of. Between 12:53 PM and 2:39 PM this thread took no turn, so nothing moved on this side in that time and this status is late; the handoff's builder worked on by itself. Since 2:39 PM I have read the builder's lines, ruled on them and read the kit and the tools for the record round. No picture was drawn and nothing in the app changed since the last status.",
-    "The render handoff. Two lines of its builder were read at 2:39 PM. It has pushed the first three of the six points of its newest order, and its branch stands at a135cd36, read here. By its count, in the handoff's pair of test files 415 tests passed and 1 was skipped of 416, the one that needs PowerShell, and by its list 17 tests are new, each red on the head its reader had judged. What the third of them does, by its words: every browser that a tool of the handoff starts passes one place in the tool and is closed through it, and when a tool ends by an error or by a signal the browsers it holds are ended first. It named the limits that stay, among them a hard end of the tool, where a browser without a record is left, and macOS, where it cannot be told that a process's parent is gone. They stand as limits where the handoff's file says each one, and the fresh reader judges that. It also found, and left, two places where the tool says a film is deleted one line before the removal, the fault its second point mended elsewhere. I ordered them mended in one small commit of their own, or left and logged as open if that costs it more than 30 minutes. This is logged as decision 433. Nothing of its work was run here.",
-    "Next is the record round, steps 9 and 10 of the last phase in the build order. Every judged picture is drawn once more from the frozen build, and then every unit is measured and judged once more: the four seasons, the change of season, the globe as the page shows it and the film. It is a record. It is not followed by fixes, and its scores are the build's final scores. I have not sent its orders yet; they go out in the next turn. The plan as it stands, not fixed until it is logged: the drawing is split over helper machines, up to 14 at a time, each standing on the frozen commit after its calibration; every critic the kit gives each unit judges again, which for the film alone was 21 in Round 23; and one jury gets every judged picture that shows no interface and lies outside the opening and the swaps, each picture five times, beside the approved pictures, whose 40 votes are kept. By the earlier rounds' times I expect hours of drawing before the first score; that is my estimate and not a measure.",
-    "This machine's free disk stands at 3,323 MiB against its floor of 3,072, measured for this status. I removed earlier rounds' sheets and packs and one double of a preview film here, 189 MiB by the measures before and after; the rounds' branches all stand on the repository. Nothing large is drawn or fetched here.",
-    "The two pictures are sheets of the opening pull back from Round 23's motion pack, drawn at the review quality by the engine the frozen build has, and not shown before. I looked at both. Still 553: its first third of a second, 12 frames from 0.00 s to 0.37 s by the sheet's labels, winter seen close as the pull back begins. Still 554: the same pull back from 1.20 s to 1.57 s, the glass and the base coming into view.",
-    "Sound credits stand at 7,420 of 10,000 and stay there: music 4,851, sound effects 2,569, summed again from the ledger's 52 lines for this status. Nothing was generated.",
+    "Status 338 · 2026-11-29 23:48 UTC · Phase 6",
+    "Status 338, 4:48 PM MT Nov 29. Nothing waits on you. I read your message in this thread at 4:14 PM, and both things you asked for are under way: the sound of the prompt screen and the 1080p video.",
+    "Phases 0 to 5 are complete. Phase 6, the films, in four steps. One: both films at 1920x1080 at the final quality are being drawn now from the frozen build; you receive Snow Globe Seasons - With Prompt - 1920x1080 and Snow Globe Seasons - Without Prompt - 1920x1080 tonight, by my estimate between 8 and 9 PM MT, which is an estimate and no promise. After them comes the record round, a last measuring and judging of the frozen build that no fixes follow, and then the portfolio loop and its screenshot. Two: the render handoff, whose builder reports by 11:00 PM on Nov 30 at the latest; then a fresh reading and a second hosted proof before you get one file to follow. Three: the 4K render runs on your PC when you start it. Four: you receive With Prompt, Without Prompt, Portfolio Looping Video and Portfolio Screenshot.",
+    "Your sound update, what is already there. The keyboard sounds of the prompt screen are Halation v2's own: twelve files copied out of Halation v2's repository as they are, eight keys, two space bars, one Send and one step tick, at no credit. They have been in the opening's sound since Nov 28 and went to you as Preview 14. The same set gives a tick on each of the two presses of the reasoning level change, at 0.88 s and 1.67 s, and the sound on the press of Send at 7.15 s. I read the final mix again today: its record names 84 key sounds on 84 typed characters, the two ticks and the Send, and the record's checksum equals the sound file's.",
+    "What was missing, and what I am adding. Measured today on that mix, the film is silent from 7.8 s to 11.0 s, while the generation screen brings up its four build steps. Halation's set has a sound for exactly that, which it calls the tick of a build step; it is the tick the level change already uses. So each of the four steps, at 8.4, 9.3, 10.2 and 11.1 s, gets that tick, at the level of the two ticks on the level change. It is sound only: no picture changes, no credit is spent, and the frames being drawn now stay good, because the change lives in the mix tool alone. The order is written and goes to the builder of the typing sounds as soon as one film machine is free, since all sixteen places are at work now, and a fresh reviewer reads the change before it is taken. The With Prompt film gets the new mix. If its picture is ready before its sound, the Without Prompt film reaches you first.",
+    "The 1080p films. The orders went out at 4:29 PM to fourteen helper machines. They draw the film in 50 pieces of 1.2 seconds each, at the final quality and 30 frames a second, from the frozen build. Each machine first drew the calibration picture, and all fourteen report it equal to the reference and report the frozen build's engine; that is their word, in fourteen first lines saved here. The prompt opening is already drawn at 1920x1080: I fetched it, it holds 369 frames at 30 a second, and its checksum equals its record's. The machines' limit is 7:49 PM tonight. Then the pieces are joined with the sound, both films are looked at and measured here, and they come to you.",
+    "The render handoff. Its builder's hourly line came at 4:38 PM. By its word it has pushed two more parts of the sixth point of its order and its branch stands at 859babd4; its pair of test files stood at 418 passed, 1 failed and 1 skipped of 420 on the first form of the second part, the red one was mended before the push, and the whole pair was not run again on the pushed head. It is at work on the second point of its newest order. None of this was run here.",
+    "This machine's free disk stands at 3,375 MiB against its floor of 3,072, measured for this status.",
+    "The two pictures. Still 555: six frames of the prompt opening as it was drawn today at 1920x1080 at the final quality, the first frames of the 1080p film: the level menu opening, the level chosen, the typing, the press of Send and the generation screen with its steps. I looked at it. Still 556: the opening's sound in the present final mix as a picture: the two ticks, the typing, Send, then the silent stretch with the four build steps marked as dashed lines where the new ticks come, and the riser into the music. It is a measuring aid; it shows where sounds sit and not how they sound.",
+    "Sound credits stand at 7,420 of 10,000 and stay there: music 4,851, sound effects 2,569, summed again from the ledger's 52 lines for this status. Nothing was generated, and nothing is generated for this update.",
     "Still open with you, unchanged: the two what-ifs of Preview 12 (the sand mound leaving, fall's faces going out) stay off the film until you say yes.",
-    "Not verified: the builder's three commits were not run here, and its test counts are its word. The record round's plan, which is not logged yet, and how long the round takes. The live address in a signed-in browser, since a browser here that is not signed in is sent to the sign-in page. A real graphics card, a phone in the hand, Safari and Firefox. How any mix sounds.",
-    "phase 6: 91.42 h used of its 12.00 h box",
-    "allowance (after the review): 91.42 h used of 12.00 h allowed",
+    "Not verified: how any of the sound is heard, since a model cannot hear; whether the ticks are too loud or too soft is yours to say, and another level is a new mix of minutes with nothing drawn again. The fourteen machines' calibrations and engines beyond the one piece I fetched. How long the drawing takes. The handoff builder's commits. A real graphics card, a phone in the hand, Safari and Firefox.",
+    "phase 6: 92.98 h used of its 12.00 h box",
+    "allowance (after the review): 92.98 h used of 12.00 h allowed",
     "App: https://snow-globe-seasons.pplx.app",
     "Review page: https://snow-globe-seasons.pplx.app/review.html"
   ],
   "pictures": [
     {
-      "file": "out/stills/status/status-337-1.jpg",
-      "caption": "Still 553. Round 23, a motion sheet of the opening pull back, 12 film frames from 0.00 s to 0.37 s, winter seen close as the pull back begins, drawn at the review quality by the engine the frozen build has, its helper's sheet",
-      "w": 1149,
-      "h": 986
+      "file": "out/stills/status/status-338-1.jpg",
+      "caption": "Still 555. The prompt opening as drawn today at 1920x1080 at the final quality, six frames of the 1080p film's first 12 seconds: the level menu opening, the level chosen, the typing, the press of Send and the generation screen with its steps. Fetched from its helper machine, checksum equal to its record.",
+      "w": 1200,
+      "h": 1093
     },
     {
-      "file": "out/stills/status/status-337-2.jpg",
-      "caption": "Still 554. Round 23, a motion sheet of the opening pull back, 12 film frames from 1.20 s to 1.57 s, the glass and the base coming into view, drawn at the review quality by the engine the frozen build has, its helper's sheet",
-      "w": 1149,
-      "h": 986
-    },
-    {
-      "file": "out/stills/status/status-337-3.jpg",
-      "caption": "Still: spring rest hero, hd, draft",
+      "file": "out/stills/status/status-338-2.jpg",
+      "caption": "Still 556. The prompt opening's sound in the present final mix as a picture, a measuring aid: two ticks on the level change, the typing, Send, the silent generation screen with its four build steps dashed where the new ticks come, and the riser into the music. It shows where sounds sit, not how they sound.",
       "w": 1200,
       "h": 675
     },
     {
-      "file": "out/stills/status/status-337-4.jpg",
-      "caption": "Still: winter landed hero, hd, draft",
+      "file": "out/stills/status/status-338-3.jpg",
+      "caption": "Still: winter rest hero, hd, draft",
+      "w": 1200,
+      "h": 675
+    },
+    {
+      "file": "out/stills/status/status-338-4.jpg",
+      "caption": "Still: fall landed hero, hd, draft",
       "w": 1200,
       "h": 675
     }
