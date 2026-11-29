@@ -256,6 +256,16 @@ void main() {
 }
 `
 
+/**
+ * How fast the pool's rings turn, radians a second. The number stands here and nowhere else: the pool's shader gets its line
+ * for the rings' phase written from it, and the card loop's clock (arrival.ts, `poolClock`) reads this constant. Nothing reads
+ * the number back out of the shader's text, so the way that text is spaced or broken into lines can stop no build.
+ */
+export const POOL_RING_RATE: number = 8.5
+
+/** A number as a shader writes a float: the shortest text that reads back as the same number, with a point or an exponent in it. */
+const glslFloat = (n: number): string => (Number.isInteger(n) ? n.toFixed(1) : String(n))
+
 const POOL_FRAG = `
 ${ROOM_GLSL}
 uniform vec4 uPoolAt;
@@ -291,7 +301,7 @@ void main() {
   float re = length(e);
   float live = uPoolIn.w;
   float wave = live * exp(-re / 13.0) * 0.8;
-  float phase = re * 1.9 - uPoolIn.z * 8.5;
+  float phase = re * 1.9 - uPoolIn.z * ${glslFloat(POOL_RING_RATE)};
   vec2 grad = dir * (0.1 * lip) + (e / max(re, 1e-3)) * (wave * cos(phase)) + 0.1 * live * vec2(poolNoise(p * 1.1 + uPoolIn.z * 0.6) - 0.5, poolNoise(p * 1.1 + 7.0 - uPoolIn.z * 0.5) - 0.5);
   vec3 n = normalize(vec3(-grad.x, 1.0, -grad.y));
   vec3 v = normalize(cameraPosition - vStageWorld);
@@ -318,16 +328,6 @@ void main() {
   if (uDiag != 0) gl_FragColor = stageDiag(vec3(0.6, 0.7, 0.8), n, 0.0, c, 0.0);
 }
 `
-
-/**
- * How fast the pool's rings turn, radians a second. It is read from the shader's own line for their phase, so the number
- * stands in one place and the shader's text stays as it is. A text without that line, or with two, stops the page here.
- */
-export const POOL_RING_RATE = ((): number => {
-  const lines = [...POOL_FRAG.matchAll(/float phase = re \* [0-9.]+ - uPoolIn\.z \* ([0-9.]+);/g)]
-  if (lines.length !== 1) throw new Error(`the pool's shader has ${lines.length} lines for the phase of its rings, not one`)
-  return Number(lines[0]![1])
-})()
 
 export async function prepare(): Promise<void> {}
 

@@ -152,11 +152,9 @@ describe("the clock of spring's water (order 355, S3)", () => {
 describe("the rings of spring's pool in the card loop (order 355, S3)", () => {
   const factor = wholeTurns(POOL_RING_RATE, loopSeconds)
 
-  it("the rate is the one the pool's shader turns its rings by, read from its text", () => {
-    const text = read('src/seasons/spring/slab.ts')
-    const lines = [...text.matchAll(/float phase = re \* [0-9.]+ - uPoolIn\.z \* ([0-9.]+);/g)]
-    expect(lines).toHaveLength(1)
-    expect(POOL_RING_RATE).toBe(Number(lines[0]![1]))
+  it("the rate is the one constant the pool's shader is written from (tests/pool-shader.test.ts holds the shader's bytes)", () => {
+    expect(read('src/seasons/spring/slab.ts').split('uPoolIn.z * ${glslFloat(POOL_RING_RATE)};')).toHaveLength(2)
+    expect(read('src/seasons/spring/arrival.ts')).toContain('waterClock(moment) * wholeTurns(POOL_RING_RATE, moment.period)')
     expect(POOL_RING_RATE).toBeGreaterThan(0)
   })
 
