@@ -11,7 +11,7 @@
     "fall": "762ec02dc7ee1a90"
   },
   "browser": "147.0.7727.15",
-  "time": "2026-11-29T13:21:29.119Z",
+  "time": "2026-11-29T14:51:32.670Z",
   "complete": true,
   "planned": 36,
   "red": 0,
@@ -240,7 +240,8 @@
       "threshold": 0,
       "key": "",
       "detail": "0 invalid values in 2073600 pixels; no framing rule for this camera",
-      "framed": true
+      "framed": true,
+      "picture": "stage"
     },
     {
       "measure": "M1",
@@ -250,7 +251,8 @@
       "threshold": 0,
       "key": "",
       "detail": "0 invalid values in 2073600 pixels; no framing rule for this camera",
-      "framed": true
+      "framed": true,
+      "picture": "stage"
     },
     {
       "measure": "M1",
@@ -260,7 +262,8 @@
       "threshold": 0,
       "key": "",
       "detail": "0 invalid values in 2073600 pixels; no framing rule for this camera",
-      "framed": true
+      "framed": true,
+      "picture": "stage"
     },
     {
       "measure": "M1",

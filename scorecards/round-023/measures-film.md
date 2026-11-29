@@ -1,6 +1,6 @@
 # Measures · film
 
-Complete: 36 of 36 lines, 0 red. Tier final, asset set full, engine edec10f0bc22222c, 2026-11-29T13:21:29.119Z.
+Complete: 36 of 36 lines, 0 red. Tier final, asset set full, engine edec10f0bc22222c, 2026-11-29T14:51:32.670Z.
 
 | Measure | Still or shake | Result | Number | Threshold | Config key | What was measured |
 | --- | --- | --- | --- | --- | --- | --- |

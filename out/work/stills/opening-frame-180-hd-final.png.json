@@ -1,0 +1,60 @@
+{
+  "engineHash": "edec10f0bc22222c",
+  "seasonHashes": {
+    "winter": "5c39d16f98d3d0be",
+    "spring": "c5bc5c38fdabce09",
+    "summer": "e54346370f9c451d",
+    "fall": "762ec02dc7ee1a90"
+  },
+  "format": "hd",
+  "tier": "final",
+  "assets": "full",
+  "diagnostic": "",
+  "browser": "Google Chrome for Testing 147.0.7727.15",
+  "graphics": "software",
+  "renderer": "lavapipe",
+  "machine": "space-sandbox · 4 x Intel(R) Xeon(R) Processor @ 2.90GHz · 7957 MB",
+  "time": "2026-11-29T14:51:59.529Z",
+  "picture": "stage",
+  "diag": "",
+  "spec": {
+    "id": "opening-frame-180",
+    "kind": "opening",
+    "tier": "final",
+    "format": "hd",
+    "assets": "full",
+    "diag": "",
+    "frame": 180
+  },
+  "noext": [],
+  "method": 3,
+  "seconds": 0.114,
+  "timings": {
+    "simMs": 0,
+    "drawMs": 0,
+    "samples": 0,
+    "steps": 0
+  },
+  "measured": {
+    "sanity": {
+      "invalid": 0,
+      "pixels": 2073600,
+      "first": null
+    },
+    "inside": {
+      "inside": 0,
+      "outside": 0,
+      "total": 102000
+    }
+  },
+  "framing": null,
+  "framingFrom": "none",
+  "state": null,
+  "standIns": 0,
+  "counts": {
+    "triangles": 0,
+    "drawCalls": 0,
+    "particles": 0
+  },
+  "errors": []
+}

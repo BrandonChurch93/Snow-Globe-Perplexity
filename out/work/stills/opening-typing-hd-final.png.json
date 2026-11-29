@@ -14,7 +14,8 @@
   "graphics": "software",
   "renderer": "lavapipe",
   "machine": "space-sandbox · 4 x Intel(R) Xeon(R) Processor @ 2.90GHz · 7957 MB",
-  "time": "2026-11-29T13:15:36.744Z",
+  "time": "2026-11-29T14:51:30.015Z",
+  "picture": "stage",
   "diag": "",
   "spec": {
     "id": "opening-typing",
@@ -27,7 +28,7 @@
   },
   "noext": [],
   "method": 3,
-  "seconds": 0.44,
+  "seconds": 0.257,
   "timings": {
     "simMs": 0,
     "drawMs": 0,
