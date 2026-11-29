@@ -7397,9 +7397,9 @@ describe('order 414, f: the file says what the status line starts and writes, an
     expect(status).toHaveLength(1)
     expect(status[0]).toContain('It may be run at any time, beside work in the background too. It draws no frame of the film and changes no record of the work: the one file it writes is its report, `out/work/handoff/report-status.txt`.')
     // (order 423, e: the row says when the look with Chrome is made and when it is not; its test holds the conditions)
-    expect(status[0]).toContain('It opens Chrome only where all of this holds: the records would name the render line, no work is alive, the stamp is whole and says that the film is released, and what the doctor asks without a picture passes')
+    expect(status[0]).toContain('It opens Chrome only where all of this holds: the records would name the render line, no work is alive, the stamp is whole, says that the film is released and lacks no reference frame, and what the doctor asks without a picture passes')
     expect(status[0]).toContain('Then it opens Chrome for a moment on an empty page to ask which card draws, and closes it again')
-    expect(status[0]).toContain('The folder it makes for that Chrome among the temporary files is taken away before the line ends. What Chrome itself keeps in the home folder stays there (measured on Linux, where the tool\'s own tests run: caches of fonts and of the graphics library, and a few small files of Chrome\'s own; not measured on Windows or macOS)')
+    expect(status[0]).toContain('The folder it makes for that Chrome among the temporary files is taken away before the line ends. Where the tool cannot take it away, the folder stays where it is, and the status says so in its sentence beside `WHERE THE WORK STANDS:` with the words `the folder of this look could not be taken away` and the path of the folder: leave it there, and give Brandon that sentence. What Chrome itself keeps in the home folder stays there (measured on Linux, where the tool\'s own tests run: caches of fonts and of the graphics library, and a few small files of Chrome\'s own; not measured on Windows or macOS)')
     const approve = lines.filter((l) => l.startsWith('| `approve` | '))
     expect(approve).toHaveLength(1)
     // (order 423, f: the doctor draws one frame of the film as its probe; the row and 2.2 say so, and what is written)
@@ -10284,9 +10284,9 @@ describe('order 423, e: the row of the status line says when the look with Chrom
   const LINUX = process.platform === 'linux'
   const RENDER = 'node tools/handoff.mjs render'
 
-  it('423 e 1, the file and the tool: the row names the four conditions of the look and the four cases with no Chrome, and each is a condition of the tool, in the order the tool asks them', () => {
-    expect(row).toContain('It opens Chrome only where all of this holds: the records would name the render line, no work is alive, the stamp is whole and says that the film is released, and what the doctor asks without a picture passes (the place and the machine, read from the system; node, npm, git, ffmpeg, ffprobe and Chrome; the stamp, the engine and the build; the room on the drive of the clone and on the drive of the Desktop). Then it opens Chrome for a moment on an empty page to ask which card draws, and closes it again: a Chrome window may open and close by itself, do not touch it.')
-    expect(row).toContain("Where one of these does not hold it opens no Chrome: with no yes of Brandon's on record for the short test that passed here (the records do not name the render line then), beside work that is alive, with a stamp that does not say that the film is released, and where a tool is missing or another of those rows of the doctor does not pass.")
+  it('423 e 1, the file and the tool: the row names the four conditions of the look and the five cases with no Chrome, and each is a condition of the tool, in the order the tool asks them', () => {
+    expect(row).toContain('It opens Chrome only where all of this holds: the records would name the render line, no work is alive, the stamp is whole, says that the film is released and lacks no reference frame, and what the doctor asks without a picture passes (the place and the machine, read from the system; node, npm, git, ffmpeg, ffprobe and Chrome; the stamp, the engine and the build; the room on the drive of the clone and on the drive of the Desktop). Then it opens Chrome for a moment on an empty page to ask which card draws, and closes it again: a Chrome window may open and close by itself, do not touch it.')
+    expect(row).toContain("Where one of these does not hold it opens no Chrome: with no yes of Brandon's on record for the short test that passed here (the records do not name the render line then), beside work that is alive, with a stamp that does not say that the film is released, with a stamp that says so and still lacks reference frames (the status then says `the film is not released for its final render yet; step 1 only (the stamp still lacks the references of ...)`), and where a tool is missing or another of those rows of the doctor does not pass.")
     expect(row).not.toContain('Where the records would name the render line and no work is alive, it asks first what that line asks before it draws')
     // one: the guard is asked only where the plan by the records names the render line and no work is alive
     const tool = fs.readFileSync(rel('tools', 'handoff.mjs'), 'utf8')
@@ -10321,6 +10321,42 @@ describe('order 423, e: the row of the status line says when the look with Chrom
     const doctor = work.slice(work.indexOf('export async function doctor(ctx, { draw = true, page = true } = {}) {'), work.indexOf("if (!page) return done('')"))
     for (const asked of ["fail('the place', ", "fail('the machine', ", "need('node', ", "row('npm', ", "need('git', ", "need('ffmpeg', ", "need('ffprobe', ", "need('chrome', ", "fail('the stamp', ", "fail('engine hash', ", "fail('the build', ", "fail('free disk', ", 'fail("free on the Desktop\'s drive", ']) expect(doctor, asked).toContain(asked)
     expect(doctor).not.toContain('readPage(')
+    expect(guideCommands(guide).size).toBe(27)
+  })
+
+  it('430 f 1, the file and the tool: the row of the status line names a stamp that says that the film is released and still lacks reference frames as a case with no Chrome, in the words the tool says then; and it says that the folder of the look stays where the tool cannot take it away, in the words the tool says then', () => {
+    // one: a released stamp that still lacks references is refused at the gate, before the machine is looked at
+    const stamp = readJson(rel('render', 'STAMP.json'))
+    const gate = (s: unknown) => L.renderRefusals({ stamp: s, engineHash: E410, doctor: { pass: true }, test: { pass: true, engineHash: E410 }, sound: [], freeGb: 500, needGb: 100 })
+    const lacks = gate({ ...stamp, engineHash: E410, releasedForFinalRender: true, stillToDraw: ['film-b:0'] })
+    expect(lacks).toEqual(['the film is not released for its final render yet; step 1 only (the stamp still lacks the references of film-b:0)'])
+    const work = fs.readFileSync(rel('tools', 'lib', 'handoff-work.mjs'), 'utf8')
+    const guard = work.slice(work.indexOf('export async function renderGuard('), work.indexOf('export async function renderWouldRefuse('))
+    expect(guard.indexOf('const gate = L.renderRefusals(')).toBeGreaterThan(0)
+    expect(guard.indexOf('if (gate.length) return fail(gate[0], { refused: true })')).toBeLessThan(guard.indexOf('const doc = await see(mode)'))
+    // the row names it among what the look needs and among the cases with no Chrome, with the tool's words
+    expect(row).toContain('the stamp is whole, says that the film is released and lacks no reference frame, and what the doctor asks without a picture passes')
+    const said = /with a stamp that says so and still lacks reference frames \(the status then says `([^`]+)`\)/.exec(row)?.[1] ?? ''
+    expect(said).toBe('the film is not released for its final render yet; step 1 only (the stamp still lacks the references of ...)')
+    expect(lacks[0].startsWith(said.slice(0, -4))).toBe(true)
+    expect(row.indexOf('with a stamp that does not say that the film is released, with a stamp that says so and still lacks reference frames')).toBeGreaterThan(row.indexOf('Where one of these does not hold it opens no Chrome:'))
+    // two: the folder of the look. Where the ending could not take it away, the look says so with its path, and
+    // the status says it in its sentence, whether the look came about or not
+    const FOLDER = path.join(os.tmpdir(), 'snow-globe-look-430f')
+    const KEPT = `the folder of this look could not be taken away (${FOLDER})`
+    const closed = { ended: 0, left: [], unshown: [], asked: true }
+    expect(Work.lookEnded({ ...closed, folder: true }, FOLDER, true)).toEqual({ then: ', then closed that Chrome and took its folder away', after: '' })
+    const stays = Work.lookEnded({ ...closed, folder: false }, FOLDER, true)
+    expect(stays).toEqual({ then: `, then closed that Chrome; ${KEPT}`, after: `After the look at Chrome on an empty page, ${KEPT}` })
+    const base = { packages: true, engineHere: E410, engineBuilt: E410, ended: passed, pack: HERE410, yes: true }
+    const plan = L.statusPlan({ ...base, left: stays.after })
+    expect(plan.next).toBe(RENDER)
+    expect(plan.why).toContain(`${stays.after}. `)
+    const not = L.statusPlan({ ...base, notLooked: `Chrome did not answer within 30 s on an empty page; the look waited 30.0 s${stays.then}` })
+    expect(not.why).toContain(`; ${KEPT}`)
+    // the row says that the folder stays, with those words, and what the agent does then
+    expect(row).toContain('The folder it makes for that Chrome among the temporary files is taken away before the line ends. Where the tool cannot take it away, the folder stays where it is, and the status says so in its sentence beside `WHERE THE WORK STANDS:` with the words `the folder of this look could not be taken away` and the path of the folder: leave it there, and give Brandon that sentence.')
+    expect(KEPT.startsWith(/with the words `([^`]+)` and the path of the folder/.exec(row)?.[1] ?? 'no words')).toBe(true)
     expect(guideCommands(guide).size).toBe(27)
   })
 
