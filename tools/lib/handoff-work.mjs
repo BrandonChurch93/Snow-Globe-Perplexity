@@ -2220,13 +2220,29 @@ export async function deliver(ctx, reportText) {
   const other = unexpectedEntries(folder, [...targets.map(({ to }) => path.basename(to)), path.basename(report)])
   const previous = readOr(path.join(ctx.H, 'deliver.json'))
   // order 392, SHOULD 2: where the record of a delivery that passed names this folder and another opening pack than
-  // the one here now, the refusal says whose files these are. It says what was measured and no more: the time and
-  // the pack the kept record names, and the pack the stamp of this clone names now. The folder is never touched
+  // the one here now, the refusal says so. It says what was measured and no more: the time and the pack the kept
+  // record names, and the pack the stamp of this clone names now. The folder is never touched
+  // Order 410, SHOULD 1: whose files these are is said only where it was measured. The folder holds exactly the
+  // files that record names, each by its name, its size and its sha256, and nothing else: then they are the files
+  // of that delivery, and the film With Prompt among them was made with the other pack. In every other case (a file
+  // of another origin in the folder, a file of the record missing or changed) the sentence says what the record
+  // names, and says that the tool does not say whose files these are
   let earlier = ''
   if (previous?.pass === true && previous.folder === folder && !P.samePack(previous.pack, packHere)) {
     const ended = readOr(path.join(ctx.H, 'ended.json'), {})?.deliver
     const when = previous.time ?? (ended?.state === 'PASS' ? ended.time : '')
-    earlier = `. These are the files of your delivery${when ? ` of ${when}` : ' before this one'}, made with ${previous.pack ? `the opening pack ${P.packShort(previous.pack)}` : 'an opening pack its record does not name'}, and the opening pack of this clone is ${P.packShort(packHere)} now; the film With Prompt among them is out of date. Move or rename this folder yourself and tell me, then I run the same line again.`
+    const of = when ? ` of ${when}` : ' before this one'
+    const packWas = previous.pack ? `the opening pack ${P.packShort(previous.pack)}` : 'an opening pack its record does not name'
+    const named = Array.isArray(previous.files) ? previous.files : []
+    const inFolder = (f) => typeof f === 'string' && path.dirname(f) === folder
+    const theirs =
+      named.some((f) => f?.kind === 'film-a') &&
+      named.every((f) => inFolder(f?.file) && fileMatches(f.file, f.sha256, f.bytes)) &&
+      (!previous.report || (inFolder(previous.report) && fileMatches(previous.report, previous.reportSha256))) &&
+      unexpectedEntries(folder, [...named.map((f) => path.basename(f.file)), ...(previous.report ? [path.basename(previous.report)] : [])]).length === 0
+    earlier = theirs
+      ? `. These are the files of your delivery${of}, made with ${packWas}, and the opening pack of this clone is ${P.packShort(packHere)} now; the film With Prompt among them is out of date. Move or rename this folder yourself and tell me, then I run the same line again.`
+      : `. The record of your delivery${of} names this folder. It was made with ${packWas}, and the opening pack of this clone is ${P.packShort(packHere)} now. The folder does not hold exactly the files that record names, each by its name and SHA-256, so the tool does not say whose files these are`
   }
   const leave = (names) => ({ pass: false, refused: true, why: `left the Desktop folder alone at ${folder}. It contains other or changed files: ${names.join(', ')}${earlier}` })
   // Order 410, MUST 7, as ruled: a file that another program holds open is found in the middle of the copies, so

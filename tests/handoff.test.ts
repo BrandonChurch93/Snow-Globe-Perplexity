@@ -5110,8 +5110,8 @@ const scratch410 = ({ packages = true, ended = {} as Record<string, unknown> } =
   return { root, H }
 }
 /** One call of a line, as an agent makes it: its exit code, its last line, all it printed. */
-const line410 = (root: string, word: string, more: string[] = [], test = 'fast-watch') => {
-  const r = spawnSync(process.execPath, [path.join(root, 'tools', 'handoff.mjs'), word, ...more], { cwd: root, encoding: 'utf8', timeout: 180000, env: { ...process.env, HANDOFF_TEST: test } })
+const line410 = (root: string, word: string, more: string[] = [], test = 'fast-watch', env: Record<string, string> = {}) => {
+  const r = spawnSync(process.execPath, [path.join(root, 'tools', 'handoff.mjs'), word, ...more], { cwd: root, encoding: 'utf8', timeout: 180000, env: { ...process.env, HANDOFF_TEST: test, ...env } })
   return { code: r.status, last: (r.stdout ?? '').trim().split('\n').at(-1) ?? '', out: `${r.stdout}${r.stderr}` }
 }
 const sweep410 = (root: string) => {
@@ -5396,5 +5396,87 @@ describe('order 410, MUST 7: a line that is refused before any work leaves the r
       gh.mockRestore()
       f.end()
     }
+  })
+})
+
+describe('order 410, SHOULD 1: the refusal for the Desktop folder says whose files lie there only where that was measured', () => {
+  const OTHER = { ...HERE410, 'manifest.json': SHA('e') }
+  const TIME = '2026-11-29T05:00:00.000Z'
+  // The Desktop of a line is the folder Desktop in the home of the one who runs it. On Linux and macOS the home is
+  // read from HOME, so the line of this test gets a home of its own; on Windows it is not, and the test is skipped
+  it.skipIf(process.platform === 'win32')('S1, command line: the record of a delivery names the folder and another pack. With one file of another origin there and none of the delivery, the sentence says what the record names and not whose files these are; with exactly the files of the record there, by name and sha256, it says so as before; the folder is never touched', () => {
+    const { root, H } = scratch410({ ended: { setup: at410('PASS', 1), doctor: at410('PASS', 2), test: at410('PASS', 3, { pack: HERE410 }), render: at410('PASS', 4, { pack: HERE410 }), check: at410('PASS', 5, { pack: HERE410 }), deliver: { ...at410('PASS', 0, { pack: OTHER }), time: TIME } } })
+    try {
+      const home = path.join(root, 'home')
+      const { width, height } = Work.modeOf({ T: {} }, Work.loadCfg()).format
+      const folder = path.join(home, 'Desktop', L.deliveryFolder(false))
+      const nameOf = (kind: string) => L.deliveryName(kind, width, height)
+      const reportName = `${L.TITLE} - Render Report.txt`
+      // what the line would deliver: film A was made again with the pack of this clone
+      const made = L.KINDS.map((kind: string) => fileOf410(kind, write410(path.join(root, 'made', `${kind}.bin`), kind === 'film-a' ? 'film A, made again with the pack of this clone' : `the ${kind} of the earlier delivery`)))
+      write410(path.join(H, 'check.json'), JSON.stringify({ pass: true, small: false, pack: HERE410, files: Object.fromEntries(made.map((f) => [f.kind, f])) }))
+      // the record of the delivery that passed: it names this folder, four files and a report in it, and the other pack
+      const record = (files: { kind: string, file: string, bytes: number, sha256: string }[], report: string, reportSha256: string) => write410(path.join(H, 'deliver.json'), JSON.stringify({ pass: true, why: `the four files and the report are in ${folder}`, folder, files, report, reportSha256, small: false, pack: OTHER, time: TIME }, null, 2) + '\n')
+      const named = L.KINDS.map((kind: string) => ({ kind, file: path.join(folder, nameOf(kind)), bytes: `the ${kind} of the earlier delivery`.length, sha256: sha256(`the ${kind} of the earlier delivery`) }))
+      const report = path.join(folder, reportName)
+      record(named, report, sha256('the report of the earlier delivery'))
+      const NOT_SAID = `The record of your delivery of ${TIME} names this folder. It was made with the opening pack ${Pack.packShort(OTHER)}, and the opening pack of this clone is ${Pack.packShort(HERE410)} now. The folder does not hold exactly the files that record names, each by its name and SHA-256, so the tool does not say whose files these are`
+      const SAID = `These are the files of your delivery of ${TIME}, made with the opening pack ${Pack.packShort(OTHER)}, and the opening pack of this clone is ${Pack.packShort(HERE410)} now; the film With Prompt among them is out of date. Move or rename this folder yourself and tell me, then I run the same line again.`
+      const all = () => {
+        const out: Record<string, string> = {}
+        for (const n of fs.readdirSync(folder).sort()) out[n] = `${L.sha256File(path.join(folder, n))} ${fs.statSync(path.join(folder, n)).mtimeMs}`
+        return out
+      }
+      const deliver = () => line410(root, 'deliver', [], 'fast-watch', { HOME: home })
+      // 1. the reader's case: the folder holds one file of another origin and no film
+      write410(path.join(folder, 'Someone else.txt'), 'not a film')
+      let before = all()
+      let said = deliver()
+      expect(said.code).toBe(1)
+      expect(said.last).toBe(`FAIL: left the Desktop folder alone at ${folder}. It contains other or changed files: Someone else.txt. ${NOT_SAID}`)
+      expect(said.out).not.toContain('These are the files of your delivery')
+      expect(said.out).not.toContain('out of date')
+      expect(all()).toEqual(before)
+      // 2. exactly the files of the record, by name and sha256, and its report: whose they are is measured, and said
+      fs.rmSync(path.join(folder, 'Someone else.txt'))
+      for (const kind of L.KINDS) write410(path.join(folder, nameOf(kind)), `the ${kind} of the earlier delivery`)
+      write410(report, 'the report of the earlier delivery')
+      before = all()
+      said = deliver()
+      expect(said.code).toBe(1)
+      expect(said.last).toBe(`FAIL: left the Desktop folder alone at ${folder}. It contains other or changed files: ${nameOf('film-a')}. ${SAID}`)
+      expect(all()).toEqual(before)
+      // 3. the same with one file of another origin beside them: not exactly the files of the record
+      write410(path.join(folder, 'Someone else.txt'), 'not a film')
+      before = all()
+      said = deliver()
+      expect(said.last).toBe(`FAIL: left the Desktop folder alone at ${folder}. It contains other or changed files: Someone else.txt. ${NOT_SAID}`)
+      expect(all()).toEqual(before)
+      // 4. no file of another origin, but one film is not the one the record names by sha256
+      fs.rmSync(path.join(folder, 'Someone else.txt'))
+      fs.writeFileSync(path.join(folder, nameOf('loop')), 'the loop, written again by someone')
+      before = all()
+      said = deliver()
+      // (the tool names the first file it would have to replace, as before)
+      expect(said.last).toBe(`FAIL: left the Desktop folder alone at ${folder}. It contains other or changed files: ${nameOf('film-a')}. ${NOT_SAID}`)
+      expect(all()).toEqual(before)
+      // every one of these is a refusal: the record of the delivery that passed is as it was
+      expect(readJson(path.join(H, 'deliver.json'))).toMatchObject({ pass: true, time: TIME })
+      expect(readJson(path.join(H, 'refused.json')).deliver).toMatchObject({ state: 'FAIL', refused: true })
+    } finally {
+      sweep410(root)
+    }
+  }, 240000)
+
+  it('S1, the file: the row of that sentence names both endings, and says of the first what the tool measured', () => {
+    const guide = fs.readFileSync(rel('RENDER-ON-YOUR-PC.md'), 'utf8')
+    const row = guide.split('\n').find((l) => l.startsWith('| `left the Desktop folder alone at ... It contains other or changed files: ...` |')) ?? ''
+    expect(row).toContain('Where the sentence goes on with `These are the files of your delivery of ...`, the tool found in the folder exactly the files its record of that delivery names, each by its name and SHA-256, and they were made with another opening pack: give Brandon that part word for word.')
+    expect(row).toContain('Where it goes on with `The record of your delivery of ...`, the tool did not find exactly those files there and does not say whose files these are: give Brandon that part word for word too, and stop |')
+    expect(row).not.toContain('the folder holds an earlier delivery')
+    const work = fs.readFileSync(rel('tools', 'lib', 'handoff-work.mjs'), 'utf8')
+    expect(work).toContain('`. These are the files of your delivery${of}, made with ${packWas}')
+    expect(work).toContain('`. The record of your delivery${of} names this folder.')
+    expect(guideCommands(guide).size).toBe(27)
   })
 })
