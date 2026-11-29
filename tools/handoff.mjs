@@ -683,15 +683,16 @@ async function stopRecord(cmd, job, how, { minutes = 0, seconds = 0, last = '', 
 /**
  * Order 405: what the stop of a render says in place of the render line, or '' where that line carries on. The
  * build and the opening pack are asked as the status asks them: it is the status's own plan of the same records,
- * asked as for a render that was stopped (planNow, L.renderStopSays). Nothing is written. Where the records cannot
- * be read, the words of the stop stay as they were.
+ * asked as for a render that was stopped (planNow, L.renderStopSays). Nothing is written. Order 414 a: where the
+ * records cannot be read, the stop says so and names the status line; it does not name the render line.
  */
 async function renderStopNext(cmd) {
   if (cmd !== 'render') return ''
   try {
     return L.renderStopSays((await planNow(H, L.RENDER_STOPPED)).plan)
-  } catch {
-    return ''
+  } catch (e) {
+    // order 414 a (4): records that cannot be read are no reason to name the render line as if they had been read
+    return `The records of this clone could not be read for the line that comes next (${String(e?.message ?? e).split('\n')[0]}). ${L.STATUS_SAYS}`
   }
 }
 
@@ -845,7 +846,8 @@ export async function statusNow(dir = H) {
  * The plan of the status and what it is asked with, read from the records in `dir` and from this clone: the build,
  * the stamp, the opening pack on disk, how each word last ended, the work in the background and Brandon's yes.
  * Nothing is written. Nothing is started but, where the plan would name the render line and no work is alive,
- * Chrome on an empty page, which is asked for the card that draws and for its version (order 410, MUST 9).
+ * the tools the doctor asks for their versions and Chrome on an empty page, which is asked for the card that draws
+ * and for its version (order 410, MUST 9; order 414 a). That Chrome is closed again before this ends.
  * The status reads it, and so does the stop of a render (order 405),
  * which gives `as` to ask the plan as for a render that was stopped, so that the two say the same of the same
  * records.
@@ -883,21 +885,28 @@ async function planNow(dir = H, as = null) {
   // is asked after it: with the row of that stop in place of what the word said before (a PASS of an earlier run
   // among it), so that the stop and the status that follows it say the same
   const asked = as ? L.withStopRow(ended, as.cmd, engineHere, stamp?.opening?.files ?? null) : ended
-  const planWith = (renderWhy) => L.statusPlan({ renderWhy, packages: fs.existsSync(rel('node_modules', 'playwright-core')), engineHere, engineBuilt: built?.engineHash ?? '', ended: asked, job: as ?? job, renderBegun, pack: stamp?.opening?.files ?? null, yes, packWhy })
+  // order 414 a (1): `noYes` says that the record of a short test that passed is here and no yes on record names
+  // it: the render line is not named then. Where no such record is here at all, the guard below says so in its words
+  const noYes = test?.pass === true && !yes
+  const planWith = (renderWhy, notLooked = '') => L.statusPlan({ renderWhy, notLooked, packages: fs.existsSync(rel('node_modules', 'playwright-core')), engineHere, engineBuilt: built?.engineHash ?? '', ended: asked, job: as ?? job, renderBegun, pack: stamp?.opening?.files ?? null, noYes, yes, packWhy })
   let plan = planWith('')
   // Order 410, MUST 9, b: before the render line is named as a line to run, the render's own guard is asked whether
-  // the line would be refused now (Work.renderWouldRefuse: it only reads, and looks at the card, its driver and
-  // Chrome). It is not asked beside work that is alive. Where it cannot be asked, the plan stays as it is: the
-  // render line asks the same itself before it draws
+  // the line would be refused now (Work.renderWouldRefuse: it draws no frame of the film; it asks what the doctor
+  // asks without a picture, and Chrome on an empty page for the card that draws and for its version). It is not
+  // asked beside work that is alive. Order 414 a (3) and (4): where the look did not come about, or the guard
+  // threw, nothing is made of it but what it is: the plan names the render line by the records and says what
+  // could not be looked at, and why
   const now = as ?? job
   const live = now?.state === 'starting' || (now?.state === 'running' && now.alive)
   if (plan.next === SAME_LINE('render') && !live) {
-    let renderWhy = ''
+    let looked = { why: '', notLooked: '' }
     try {
       const Work = await import('./lib/handoff-work.mjs')
-      renderWhy = await Work.renderWouldRefuse({ H: dir, T: L.testSwitches(process.env[L.TEST_VARIABLE]) })
-    } catch {}
-    if (renderWhy) plan = planWith(renderWhy)
+      looked = await Work.renderWouldRefuse({ H: dir, T: L.testSwitches(process.env[L.TEST_VARIABLE]) })
+    } catch (e) {
+      looked = { why: '', notLooked: `the guard of the render could not be asked (${String(e?.message ?? e).split('\n')[0]})` }
+    }
+    if (looked.why || looked.notLooked) plan = planWith(looked.why, looked.notLooked)
   }
   return { engineHere, built, stamp, ended, job, plan }
 }

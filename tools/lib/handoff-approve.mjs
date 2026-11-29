@@ -72,10 +72,12 @@ const IDENTITY = {
 export function identityOf({ engineHash, stamp, calibration, renderer, driver, chrome }) {
   return { engineHash: engineHash ?? '', stamp: stampMark(stamp), calibration: calibration ?? '', renderer: renderer ?? '', driver: driver ?? '', chrome: chrome ?? '', pack: packMark(stamp?.opening?.files) }
 }
-/** What differs between the build a test passed on and the build that is here now, each in a few words. An empty list: the same build. */
-export function identityDiff(test, now) {
+/** What differs between the build a test passed on and the build that is here now, each in a few words. An empty list: the same build. `leave` names the parts that could not be read now: they are not compared. */
+export function identityDiff(test, now, leave = []) {
   const out = []
   for (const [k, name] of Object.entries(IDENTITY)) {
+    // order 414 a: what could not be read now is not held against the test, and stands for nothing
+    if (leave.includes(k)) continue
     // a calibration picture that is not drawn yet is no other picture
     if (k === 'calibration' && (!now?.[k] || !test?.[k])) continue
     const words = (v) => (k === 'pack' ? markShort(v) : v)
@@ -356,19 +358,32 @@ export function chunkProblem({ what, record, bytesSha, identity, calibration, dr
 // ---------------------------------------------------------------------------------------------------------------------
 // A word whose work was stopped: what the line says, and when its line is not run again.
 
-const carriesOn = (line) => `Run the same line again and it carries on: ${line}`
+const RENDER_LINE = 'node tools/handoff.mjs render'
+/** The last words of a stop whose line is the next one. */
+const carriesPlain = (line) => `Run the same line again and it carries on: ${line}`
+/**
+ * Order 414 a (2): what the render line does when it is run again cannot be known without a picture: it asks this
+ * machine again before it draws. So the stop of a render says that, and does not say as a fact that the line
+ * carries on (no dot: the line is its end).
+ */
+export const RENDER_ASKS_AGAIN = `Run the same line again. It asks this machine again before it draws, and where the machine does not pass it refuses with its reason and draws nothing: ${RENDER_LINE}`
+const carriesOn = (line) => (line === RENDER_LINE ? RENDER_ASKS_AGAIN : carriesPlain(line))
 
 /**
  * Order 405: the sentence of a stop that is on record, as it is said now. A stop is recorded with the words that
  * were true when it was made. Where it is said later and its line would be refused by then (`next` is what
  * L.renderStopNext gives), the words that name the line as the one that carries on give way to `next`. Every other
- * sentence, and every sentence where `next` is empty, is given back as it is, byte for byte.
+ * sentence, and every sentence where `next` is empty, is given back as it is, byte for byte, but for one: a stop of
+ * the render that was recorded with the words "and it carries on" is said with the words of order 414 a.
  * @param {string} why the sentence on record
  * @param {{ line: string, next?: string }} now
  */
 export function stopSaidNow(why, { line, next = '' }) {
-  const tail = carriesOn(line)
-  return next && String(why).endsWith(tail) ? `${String(why).slice(0, -tail.length)}${next}` : why
+  // a stop of the render that was recorded with the older words is said with the words of order 414 a
+  const tail = [carriesOn(line), carriesPlain(line)].find((t) => String(why).endsWith(t))
+  if (!tail) return why
+  const now = next || carriesOn(line)
+  return now === tail ? why : `${String(why).slice(0, -tail.length)}${now}`
 }
 
 /**

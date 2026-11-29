@@ -3820,7 +3820,7 @@ describe('order 373: what is joined into a film is what passed, and every record
     expect(L.statusPlan({ ...base, pack: HERE, ended: refusedFirst })).toMatchObject({ stage: 'test', next: 'node tools/handoff.mjs test' })
     const then = L.statusPlan({ ...base, pack: HERE, ended: { ...refusedFirst, test: at('PASS', 20, HERE) } })
     expect(then).toMatchObject({ stage: 'render', next: 'node tools/handoff.mjs render' })
-    expect(then.why).toBe("the render line was last refused before the short test that has passed here since. The full render is started by its line, and only after Brandon's yes for this test, as 2.2 says")
+    expect(then.why).toBe("the render line was last refused before the short test that has passed here since. The full render is started by its line, and only after Brandon's yes for this test, as 2.2 says. That line asks this machine again before it draws, and where the machine does not pass it refuses with its reason and draws nothing")
     // a refusal that came after the test stands as before: no line is named, and the table of 2.2 is
     expect(L.statusPlan({ ...base, pack: HERE, ended: { ...refusedFirst, test: at('PASS', 20, HERE), render: at('FAIL', 25, HERE, { refused: true }) } })).toMatchObject({ stage: 'render', next: '' })
     // the render ended with this pack: the check, the delivery, and the clean only after both passed with it
@@ -4034,7 +4034,7 @@ describe('order 373: what is joined into a film is what passed, and every record
     // a passed test and its yes stand: the render
     const withYes = L.statusPlan({ ...base, ended: after, yes: true })
     expect(withYes).toMatchObject({ stage: 'render', next: 'node tools/handoff.mjs render' })
-    expect(withYes.why).toBe("the short test passed on this build, and Brandon's yes on record names this test and its report. The full render is started by its line, as 2.2 says")
+    expect(withYes.why).toBe("the short test passed on this build, and Brandon's yes on record names this test and its report. The full render is started by its line, as 2.2 says. That line asks this machine again before it draws, and where the machine does not pass it refuses with its reason and draws nothing")
     // a passed test and no yes: step 1 is done, as before
     expect(L.statusPlan({ ...base, ended: after })).toMatchObject({ stage: 'step 1 is done', next: '' })
     // no test passed before the refusal: the test
@@ -4410,8 +4410,8 @@ describe('order 392: a line that is refused leaves every record, report and file
     const at = (state: string, minute: number, pack: unknown = HERE, more = {}) => ({ state, why: 'the words of that word', time: new Date(Date.UTC(2026, 10, 29, 6, minute)).toISOString(), engineHash: E, pack, ...more })
     const base = { packages: true, engineHere: E, engineBuilt: E, renderBegun: true, pack: HERE }
     const job = { cmd: 'render', state: 'stopped', alive: false, stops: 1, final: false }
-    const sameWords = '"render" was stopped before it ended (sleep, a restart, a closed window). Run its line once more: it carries on and nothing finished is lost. If it stops a second time at the same place, stop and report'
-    // nothing changed: the render carries on, in the words it had
+    const sameWords = '"render" was stopped before it ended (sleep, a restart, a closed window). Nothing finished is lost, and by the records its line is the next one. That line asks this machine again before it draws, and where the machine does not pass it refuses with its reason and draws nothing. If it stops a second time at the same place, stop and report'
+    // nothing changed: the render line is the next one, in the words of order 414 a
     const same = { setup: at('PASS', 1), doctor: at('PASS', 2), test: at('PASS', 3) }
     expect(L.statusPlan({ ...base, ended: same, job })).toEqual({ stage: 'render', next: 'node tools/handoff.mjs render', why: sameWords })
     // another pack since the test: the test, and no word that the render carries on
@@ -4440,6 +4440,9 @@ describe('order 392: a line that is refused leaves every record, report and file
       write(path.join(H, 'job.json'), JSON.stringify({ id: 'render-1', cmd: 'render', state: 'stopped', pid: null, stops: 1 }))
       write(path.join(H, 'render-state.json'), JSON.stringify({ sessions: [{ started: 'once' }] }))
       write(path.join(H, 'ended.json'), JSON.stringify(pulled))
+      // (order 414 a: a test that passed and Brandon's yes for it are on record, so that the render line can be named)
+      write(path.join(H, 'test.json'), JSON.stringify({ pass: true, time: same.test.time }))
+      yes410(H, same.test.time)
       const builtFor = fs.existsSync(rel('dist', 'build.json')) ? readJson(rel('dist', 'build.json')).engineHash : ''
       const said = await Tool.statusNow(H)
       // where this clone has no build for its engine, the build is what the status names first
@@ -4457,7 +4460,7 @@ describe('order 392: a line that is refused leaves every record, report and file
         expect(refusedHere.plan.why).toContain('"render" was stopped before it ended, and its line would be refused now and would draw nothing: ')
       }
       // (where the guard refuses nothing, the render carries on, in the words that were there before)
-      const guard = vi.spyOn(Work, 'renderWouldRefuse').mockResolvedValue('')
+      const guard = vi.spyOn(Work, 'renderWouldRefuse').mockResolvedValue({ why: '', notLooked: '' })
       let on
       try {
         on = await Tool.statusNow(H)
@@ -4466,7 +4469,7 @@ describe('order 392: a line that is refused leaves every record, report and file
       }
       if (builtFor === E) expect(on.plan).toEqual({ stage: 'render', next: 'node tools/handoff.mjs render', why: sameWords })
       // the status writes nothing but its own report
-      expect(fs.readdirSync(H).sort()).toEqual(['ended.json', 'job.json', 'render-state.json', 'report-status.txt'])
+      expect(fs.readdirSync(H).sort()).toEqual(['approval-render.json', 'ended.json', 'job.json', 'render-state.json', 'report-status.txt', 'report-test.txt', 'test.json'])
     } finally {
       fs.rmSync(t, { recursive: true, force: true })
     }
@@ -4808,7 +4811,7 @@ describe('order 396: work in the background that has stood still for a stated ti
       const render = (made: boolean) => A.stopVerdict({ cmd: 'render', stops: 2, how: 'still', seconds: L.stillSeconds(), last: 'finished film-b-000120-000179', line: 'node tools/handoff.mjs render', made })
       expect(render(false)).toEqual({ again: false, why: '"render" was stopped before it ended: it stood still: nothing moved for 45 min (no line of the tool it had started, no new frame, no file of the work that grew), so the tool ended it and the browsers it had recorded. The last line that tool wrote: "finished film-b-000120-000179". This is stop 2 in a row, and no more frames were done since the stop before. Nothing finished is lost. Do not run the line again: stop and give Brandon the report' })
       expect(render(true).again).toBe(true)
-      expect(render(true).why.endsWith('Nothing finished is lost. Run the same line again and it carries on: node tools/handoff.mjs render')).toBe(true)
+      expect(render(true).why.endsWith('Nothing finished is lost. Run the same line again. It asks this machine again before it draws, and where the machine does not pass it refuses with its reason and draws nothing: node tools/handoff.mjs render')).toBe(true)
     } finally {
       sweep(never)
       sweep(more)
@@ -4901,7 +4904,7 @@ describe('order 405: the stop of a render names the status line where the render
   const E = engineHash()
   const HERE = readJson(rel('render', 'STAMP.json')).opening.files as Record<string, string>
   const GONE = '"render" was stopped before it ended: its process is gone (the machine slept or restarted, or the process was ended)'
-  const CARRIES = 'Run the same line again and it carries on: node tools/handoff.mjs render'
+  const CARRIES = 'Run the same line again. It asks this machine again before it draws, and where the machine does not pass it refuses with its reason and draws nothing: node tools/handoff.mjs render'
   const STATUS = 'Run the status line, which says where the work stands and which line comes next, if any: node tools/handoff.mjs status'
   const NOT_NEXT = `Its line is not the next one: it would be refused, because the build or the opening pack is not the one of the short test any more. ${STATUS}`
   const STOOD = '"render" was stopped before it ended: it stood still: nothing moved for 45 min (no line of the tool it had started, no new frame, no file of the work that grew), so the tool ended it and the browsers it had recorded. The last line that tool wrote: "frame 118 of film-b"'
@@ -5168,7 +5171,11 @@ const lastLineOf = (f: string) => fs.readFileSync(f, 'utf8').trim().split('\n').
  */
 const SMALL410 = 'fast-watch,linux,small,tones,software'
 let look410: Promise<any> | null = null
-async function passedTest410(root: string, H: string, more: Record<string, unknown> = {}) {
+/**
+ * Order 414 a: the record of a passed test comes with a yes of Brandon on record that names this test and its
+ * report by its sha256, as the status asks it, unless `yes` is false (a test that passed and no yes yet).
+ */
+async function passedTest410(root: string, H: string, more: Record<string, unknown> = {}, { yes = true } = {}) {
   const T = L.testSwitches(SMALL410)
   look410 ??= Work.lookAtMachine({ T }, Work.modeOf({ T }, readJson(rel('config', 'showcase.json'))))
   const seen = await look410
@@ -5183,8 +5190,16 @@ async function passedTest410(root: string, H: string, more: Record<string, unkno
   }
   const identity = A.identityOf({ engineHash: engineHash(), stamp, calibration: '', renderer: seen.renderer, driver: seen.driver, chrome: seen.page?.browser ?? '' })
   fs.mkdirSync(H, { recursive: true })
-  fs.writeFileSync(path.join(H, 'test.json'), JSON.stringify({ pass: true, small: true, time: new Date(Date.UTC(2026, 10, 29, 6, 3)).toISOString(), engineHash: engineHash(), machine: machineId(), identity, notReady: [], ...more }))
+  const time = new Date(Date.UTC(2026, 10, 29, 6, 3)).toISOString()
+  fs.writeFileSync(path.join(H, 'test.json'), JSON.stringify({ pass: true, small: true, time, engineHash: engineHash(), machine: machineId(), identity, notReady: [], ...more }))
+  if (yes) yes410(H, time)
   return { identity, seen }
+}
+/** A yes of Brandon on record for the test of that time and its report, as the status reads it. */
+function yes410(H: string, time: string) {
+  const report = path.join(H, 'report-test.txt')
+  if (!fs.existsSync(report)) fs.writeFileSync(report, 'the report of the short test that passed here\n')
+  fs.writeFileSync(path.join(H, A.APPROVAL_FILES.render), JSON.stringify({ what: 'render', test: { time, report: { path: report, sha256: L.sha256File(report) } } }))
 }
 
 describe('order 410, MUST 7: a line that is refused before any work leaves the records, the report and the printed lines of the run before it as they were', () => {
@@ -5555,7 +5570,7 @@ function killed410(H: string, cmd = 'render', framesDone = 18) {
 describe('order 410, MUST 9: the stop of a render names the render line only where the plan names it, and the stop and the status ask the render\'s own guard first', () => {
   const WIN = process.platform === 'win32'
   const GONE = '"render" was stopped before it ended: its process is gone (the machine slept or restarted, or the process was ended)'
-  const CARRIES = 'Run the same line again and it carries on: node tools/handoff.mjs render'
+  const CARRIES = 'Run the same line again. It asks this machine again before it draws, and where the machine does not pass it refuses with its reason and draws nothing: node tools/handoff.mjs render'
   const STATUS = 'Run the status line, which says where the work stands and which line comes next, if any: node tools/handoff.mjs status'
   const TABLE = 'Do the one thing the table of 2.2 names for that sentence. If it names none, stop and give Brandon the report'
   const begun = (H: string) => write410(path.join(H, 'render-state.json'), JSON.stringify({ sessions: [{ started: 'once' }] }))
@@ -5710,10 +5725,10 @@ describe('order 410, MUST 9: the stop of a render names the render line only whe
     expect(full.indexOf('if (guarded.why) return fail(guarded.why, guarded.more)')).toBeGreaterThan(full.indexOf('const guarded = await renderGuard('))
     // the render holds none of these refusals itself any more
     for (const own of ['L.renderRefusals(', 'A.identityDiff(', 'A.NO_IDENTITY', 'P.openHeld(']) expect(full.slice(0, full.indexOf('export function renderHistory(')).includes(own), own).toBe(false)
-    expect(work).toContain('const g = await renderGuard(quiet, { see: (mode) => lookAtMachine(quiet, mode), look: true })')
+    expect(work).toContain('const g = await renderGuard(quiet, { see: (mode) => lookBeforeRender(quiet, mode), look: true })')
     const tool = fs.readFileSync(rel('tools', 'handoff.mjs'), 'utf8')
     expect(tool).toContain("if (plan.next === SAME_LINE('render') && !live) {")
-    expect(tool).toContain('renderWhy = await Work.renderWouldRefuse({ H: dir, T: L.testSwitches(process.env[L.TEST_VARIABLE]) })')
+    expect(tool).toContain('looked = await Work.renderWouldRefuse({ H: dir, T: L.testSwitches(process.env[L.TEST_VARIABLE]) })')
     expect(tool).toContain('const asked = as ? L.withStopRow(ended, as.cmd, engineHere, stamp?.opening?.files ?? null) : ended')
     const flat = fs.readFileSync(rel('RENDER-ON-YOUR-PC.md'), 'utf8').replace(/\s+/g, ' ')
     expect(flat).toContain("or the render line would refuse before it draws for another reason (the stamp, the card that draws, its driver or Chrome is not what the short test passed on, a final mix is not the stamp's, or the drive has too little room). That `FAIL:` then says `Its line is not the next one` or `Its line would be refused now`")
@@ -5743,7 +5758,7 @@ describe('order 410, SHOULD 3: the approve line asks the guard of the render bef
       write410(path.join(H, 'report-test.txt'), 'the report of the short test\n')
       const film = path.join(H, 'test', 'the-test-film.mp4')
       write410(film, 'the test film')
-      await passedTest410(root, H, { testFilm: { file: film, sha256: sha256(fs.readFileSync(film)) }, longRun: [] })
+      await passedTest410(root, H, { testFilm: { file: film, sha256: sha256(fs.readFileSync(film)) }, longRun: [] }, { yes: false })
       const manifest = path.join(root, 'render', 'opening-pack', 'manifest.json')
       fs.writeFileSync(manifest, fs.readFileSync(manifest, 'utf8') + '\n')
       // the first line, and the same line once more, as a line that is new since the test asks for it
@@ -5862,7 +5877,7 @@ describe('order 410, MUST 10 with SHOULD 2: the file gives one instruction for a
     expect(flat).not.toContain('For each word this table is the whole rule. ')
     // the row says what the tool says: the three ends a stop of the render can have
     const on = { cmd: 'render', how: 'gone' as const, line: 'node tools/handoff.mjs render' }
-    expect(A.stopVerdict({ ...on, stops: 1 }).why.endsWith('Run the same line again and it carries on: node tools/handoff.mjs render')).toBe(true)
+    expect(A.stopVerdict({ ...on, stops: 1 }).why.endsWith('Run the same line again. It asks this machine again before it draws, and where the machine does not pass it refuses with its reason and draws nothing: node tools/handoff.mjs render')).toBe(true)
     expect(A.stopVerdict({ ...on, stops: 1, next: `Its line would be refused now and would draw nothing. ${L.STATUS_SAYS}` }).why.endsWith(': node tools/handoff.mjs status')).toBe(true)
     expect(A.stopVerdict({ ...on, stops: 2, made: false }).why.endsWith('Do not run the line again: stop and give Brandon the report')).toBe(true)
     for (const end of ['`node tools/handoff.mjs render`', '`node tools/handoff.mjs status`', '`Do not run the line again`']) expect(row[0], end).toContain(end)
@@ -5962,7 +5977,7 @@ describe('order 410, MUST 4: the frames a render has done count the PNGs kept in
       expect(second.done()).toBe(16)
       const stopTwo = A.stopVerdict({ ...RENDER, stops: 2, made: second.done() > doneBefore })
       expect(stopTwo.again).toBe(true)
-      expect(stopTwo.why.endsWith('Nothing finished is lost. Run the same line again and it carries on: node tools/handoff.mjs render')).toBe(true)
+      expect(stopTwo.why.endsWith('Nothing finished is lost. Run the same line again. It asks this machine again before it draws, and where the machine does not pass it refuses with its reason and draws nothing: node tools/handoff.mjs render')).toBe(true)
       expect(stopTwo.why).not.toContain('no more frames were done since the stop before')
       // the count before this mend, finished chunks and the lines of this start alone: 13, and the render ended there
       const before = A.stopVerdict({ ...RENDER, stops: 2, made: 12 + 1 > doneBefore })
@@ -6429,4 +6444,274 @@ describe('order 413, e: where a file that is not the tool\'s appears after the c
     expect(work).toContain('why: `stopped in the middle of the delivery to ${folder}: after the copies of this run began, ${found}. This run put these files there: ${put.join(\', \')}. They stay as they are, and nothing was deleted.')
     expect(guideCommands(guide).size).toBe(27)
   })
+})
+
+/**
+ * Order 414 a: files that node loads before the tool, each a stand-in for one thing of the machine. The tool itself
+ * has no switch for any of them. `noFfmpeg`: ffmpeg and ffprobe do not run. `noProfile`: the folder of Chrome's
+ * profile is refused when Playwright makes it, after it has made its folder for artifacts. `noAnswer`: Chrome
+ * opens, and then no page comes and it does not close when asked.
+ */
+const standIn414 = (root: string, which: 'noFfmpeg' | 'noProfile' | 'noAnswer') => {
+  const lines = {
+    noFfmpeg: [
+      "const cp = require('node:child_process')",
+      "const path = require('node:path')",
+      'const real = cp.spawnSync',
+      'cp.spawnSync = function (file, ...rest) {',
+      "  if (/^ff(mpeg|probe)(\\.exe)?$/.test(path.basename(String(file)))) return { pid: 0, status: null, signal: null, output: [null, '', ''], stdout: '', stderr: '', error: Object.assign(new Error('spawnSync ' + file + ' ENOENT'), { code: 'ENOENT' }) }",
+      '  return real.call(this, file, ...rest)',
+      '}',
+      "require('node:module').syncBuiltinESMExports()",
+    ],
+    noProfile: [
+      "const fs = require('node:fs')",
+      'const real = fs.promises.mkdtemp',
+      'fs.promises.mkdtemp = async function (prefix, ...rest) {',
+      "  if (String(prefix).includes('playwright_chromiumdev_profile-')) throw Object.assign(new Error(\"EACCES: permission denied, mkdtemp '\" + prefix + \"XXXXXX'\"), { code: 'EACCES' })",
+      '  return real.call(this, prefix, ...rest)',
+      '}',
+    ],
+    noAnswer: [
+      "const { chromium } = require(require.resolve('playwright-core', { paths: [process.cwd()] }))",
+      'const real = chromium.launch',
+      'chromium.launch = async function (...args) {',
+      '  const browser = await real.apply(this, args)',
+      '  browser.newPage = () => new Promise(() => {})',
+      '  browser.close = () => new Promise(() => {})',
+      '  return browser',
+      '}',
+    ],
+  }[which]
+  return { NODE_OPTIONS: `--require ${write410(path.join(root, `stand-in-${which}.cjs`), lines.join('\n') + '\n')}` }
+}
+
+describe('order 414, a: the status and the last sentence of a stop say only what was looked at', () => {
+  const GONE = '"render" was stopped before it ended: its process is gone (the machine slept or restarted, or the process was ended)'
+  const STATUS = 'Run the status line, which says where the work stands and which line comes next, if any: node tools/handoff.mjs status'
+  const RENDER = 'node tools/handoff.mjs render'
+  const ASKS = 'That line asks this machine again before it draws, and where the machine does not pass it refuses with its reason and draws nothing'
+  const AGAIN = `Run the same line again. It asks this machine again before it draws, and where the machine does not pass it refuses with its reason and draws nothing: ${RENDER}`
+  const begun = (H: string) => write410(path.join(H, 'render-state.json'), JSON.stringify({ sessions: [{ started: 'once' }] }))
+  const passed = { setup: at410('PASS', 1), doctor: at410('PASS', 2), test: at410('PASS', 3, { pack: HERE410 }) }
+  const LINUX = process.platform === 'linux'
+
+  it.skipIf(!LINUX)('414 a 1, command line: ffmpeg does not run on this machine and a render is found gone: the stop names the status line, the status names no line and says what the doctor says, and the render line run all the same is refused in those words', async () => {
+    const { root, H } = scratch410({ ended: passed })
+    try {
+      begun(H)
+      await passedTest410(root, H)
+      const env = standIn414(root, 'noFfmpeg')
+      killed410(H)
+      const said = line410(root, 'render', [], SMALL410, env)
+      expect(said.code).toBe(1)
+      expect(said.last).toBe(`FAIL: ${GONE}. Nothing finished is lost. Its line would be refused now and would draw nothing. ${STATUS}`)
+      expect(said.out).not.toContain('it carries on')
+      const after = line410(root, 'status', [], SMALL410, env)
+      expect(after.code).toBe(0)
+      expect(after.out).toContain('NEXT LINE: none')
+      expect(after.out).not.toContain(`NEXT LINE: ${RENDER}`)
+      const DOCTOR = 'the doctor does not pass on this machine now: ffmpeg is missing. Install it with this line, then run the doctor again: '
+      expect(after.last).toContain(`render: "render" was stopped before it ended, and its line would be refused now and would draw nothing: ${DOCTOR}`)
+      expect(after.last.endsWith('Do the one thing the table of 2.2 names for that sentence. If it names none, stop and give Brandon the report. Next line: none')).toBe(true)
+      // the same records with ffmpeg there: the status names the render line, and says what it cannot know without a picture
+      const there = line410(root, 'status', [], SMALL410)
+      expect(there.out).toContain(`NEXT LINE: ${RENDER}`)
+      expect(there.last).toContain(`. ${ASKS}. If it stops a second time at the same place, stop and report. Next line: ${RENDER}`)
+      expect(there.out).not.toContain('it carries on')
+      // the render line itself, run all the same without ffmpeg, is refused in the doctor's words and draws nothing
+      let more = line410(root, 'render', [], SMALL410, env)
+      for (let n = 0; n < 8 && more.code === 3; n++) more = line410(root, 'render', [], SMALL410, env)
+      expect(more.code).toBe(1)
+      expect(more.last).toContain(`FAIL: the full render is refused, and nothing was drawn: ${DOCTOR}`)
+      expect(fs.existsSync(path.join(root, 'out', 'master'))).toBe(false)
+    } finally {
+      sweep410(root)
+    }
+  }, 480000)
+
+  it.skipIf(!LINUX)('414 a 2, command line: a test that passed is on record and no yes of Brandon for it: the status names no line and says what 2.2 asks for, a stop of the render names the status line, and with the yes on record both name the render line and say that it asks the machine again', async () => {
+    const { root, H } = scratch410({ ended: passed })
+    try {
+      begun(H)
+      await passedTest410(root, H, {}, { yes: false })
+      const NO_YES = 'no yes of Brandon for the short test that passed here last and for its report is on record, so the render line is not the next one: it would be refused and would draw nothing. Do what 2.2 says: give Brandon the whole report of that test and ask him. Only when he has written in the chat that the full render may start, copy his words into this line and run it, and after it the render line: node tools/handoff.mjs approve render <his words>'
+      const none = line410(root, 'status', [], SMALL410)
+      expect(none.code).toBe(0)
+      expect(none.out).toContain('NEXT LINE: none')
+      expect(none.out).not.toContain(`NEXT LINE: ${RENDER}`)
+      expect(none.last).toBe(`PASS: this is the clone of the film, at ${fs.realpathSync(root)}. step 2.2: the short test passed on this build, and ${NO_YES}. Next line: none`)
+      killed410(H)
+      const stop = line410(root, 'render', [], SMALL410)
+      expect(stop.code).toBe(1)
+      expect(stop.last).toBe(`FAIL: ${GONE}. Nothing finished is lost. Its line is not the next one now. ${STATUS}`)
+      const after = line410(root, 'status', [], SMALL410)
+      expect(after.out).toContain('NEXT LINE: none')
+      expect(after.last).toContain(`render: "render" was stopped before it ended, and its line is not the next one now: ${NO_YES}. Next line: none`)
+      // the same records with the yes on record: the stop and the status name the render line
+      yes410(H, readJson(path.join(H, 'test.json')).time)
+      const yes = line410(root, 'status', [], SMALL410)
+      expect(yes.out).toContain(`NEXT LINE: ${RENDER}`)
+      expect(yes.last).toContain(`render: "render" was stopped before it ended (sleep, a restart, a closed window). Nothing finished is lost, and by the records its line is the next one. ${ASKS}. If it stops a second time at the same place, stop and report. Next line: ${RENDER}`)
+      expect(yes.out).not.toContain('it carries on')
+      const { root: r2, H: h2 } = scratch410({ ended: passed })
+      try {
+        begun(h2)
+        await passedTest410(r2, h2)
+        killed410(h2)
+        const named = line410(r2, 'render', [], SMALL410)
+        expect(named.code).toBe(1)
+        expect(named.last).toBe(`FAIL: ${GONE}. Nothing finished is lost. ${AGAIN}`)
+        expect(named.out).not.toContain('it carries on')
+      } finally {
+        sweep410(r2)
+      }
+    } finally {
+      sweep410(root)
+    }
+  }, 480000)
+
+  it.skipIf(!LINUX)('414 a 3, command line: Chrome cannot be opened for the look (the folder of its profile is refused): the status says exactly that with the reason and how long it waited, names the render line by the records, and no folder of that Chrome is left; the stop says the same', async () => {
+    const { root, H } = scratch410({ ended: passed })
+    try {
+      begun(H)
+      await passedTest410(root, H)
+      const temp = path.join(root, 'temp')
+      fs.mkdirSync(temp)
+      const env = { ...standIn414(root, 'noProfile'), TMPDIR: temp }
+      const said = line410(root, 'status', [], SMALL410, env)
+      expect(said.code).toBe(0)
+      expect(said.out).toContain(`NEXT LINE: ${RENDER}`)
+      expect(said.out).not.toContain('NEXT LINE: none')
+      const NOT = /This status could not look at everything the render line asks before it draws: Chrome could not be opened to ask which card draws \(browserType\.launch: EACCES: permission denied, mkdtemp '[^']+playwright_chromiumdev_profile-XXXXXX'\); the look waited (\d+\.\d) s\. So the render line is named by the records alone, and what could not be looked at is not known\. /
+      expect(said.last).toMatch(NOT)
+      expect(said.last).toContain(`the full render was begun here and has not ended. Nothing finished is lost, and by the records its line is the next one. This status could not look`)
+      expect(said.last.endsWith(`. ${ASKS}. Next line: ${RENDER}`)).toBe(true)
+      expect(said.out).not.toContain('would be refused')
+      // MEASURED by the list of files: nothing of that Chrome is left in the folder for temporary files
+      expect(fs.readdirSync(temp)).toEqual([])
+      // the stop of a render says the same before it names the render line by the records
+      killed410(H)
+      const stop = line410(root, 'render', [], SMALL410, env)
+      expect(stop.code).toBe(1)
+      expect(stop.last.startsWith(`FAIL: ${GONE}. Nothing finished is lost. The tool could not look at everything the render line asks before it draws: Chrome could not be opened to ask which card draws (browserType.launch: EACCES: permission denied, mkdtemp `)).toBe(true)
+      expect(stop.last.endsWith(`So what could not be looked at is not known, and the render line is named by the records alone. ${AGAIN}`)).toBe(true)
+      expect(fs.readdirSync(temp)).toEqual([])
+    } finally {
+      sweep410(root)
+    }
+  }, 480000)
+
+  it.skipIf(!LINUX)('414 a 4, command line: Chrome opens for the look and answers nothing: the status says that it did not answer within 30 s, names the render line by the records, ends in under 60 s, and leaves no process and no folder of that Chrome, MEASURED by the list of processes and the list of files', async () => {
+    const { root, H } = scratch410({ ended: passed })
+    try {
+      begun(H)
+      await passedTest410(root, H)
+      const temp = fs.realpathSync(fs.mkdtempSync(path.join(root, 'temp-')))
+      const env = { ...process.env, HANDOFF_TEST: SMALL410, ...standIn414(root, 'noAnswer'), TMPDIR: temp }
+      // the processes whose command line names the folder for temporary files of this line, alive or ended and not yet taken
+      const ofLook = () => fs.readdirSync('/proc').filter((n) => /^\d+$/.test(n)).filter((n) => {
+        try {
+          return fs.readFileSync(`/proc/${n}/cmdline`, 'utf8').includes(temp)
+        } catch {
+          return false
+        }
+      }).map(Number)
+      const seen = new Set<number>()
+      const inTemp = new Set<string>()
+      const { spawn } = await import('node:child_process')
+      const t0 = Date.now()
+      const child = spawn(process.execPath, [path.join(root, 'tools', 'handoff.mjs'), 'status'], { cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'] })
+      let out = ''
+      child.stdout.on('data', (d) => (out += d))
+      child.stderr.on('data', (d) => (out += d))
+      const watch = setInterval(() => {
+        for (const pid of ofLook()) seen.add(pid)
+        for (const n of fs.readdirSync(temp)) inTemp.add(n)
+      }, 250)
+      const code: number | null = await new Promise((done) => child.on('close', done))
+      clearInterval(watch)
+      const seconds = (Date.now() - t0) / 1000
+      expect(code).toBe(0)
+      expect(seconds).toBeLessThan(60)
+      const last = out.trim().split('\n').at(-1) ?? ''
+      expect(out).toContain(`NEXT LINE: ${RENDER}`)
+      expect(last).toMatch(/This status could not look at everything the render line asks before it draws: Chrome did not answer within 30 s on an empty page; the look waited 3\d\.\d s, then ended that Chrome \(\d+ process(es)? by (its|their) numbers?\) and took its folder away\. So the render line is named by the records alone, and what could not be looked at is not known\. /)
+      expect(last.endsWith(`. ${ASKS}. Next line: ${RENDER}`)).toBe(true)
+      // the watch saw that Chrome and its folder while the line waited, so the two lists below measure something
+      expect(seen.size).toBeGreaterThan(0)
+      expect([...inTemp].some((n) => n.startsWith('snow-globe-look-'))).toBe(true)
+      // MEASURED by the list of processes: none of them is there any more, neither alive nor ended and not yet taken
+      for (let n = 0; n < 40 && [...seen].some((pid) => fs.existsSync(`/proc/${pid}`)); n++) await new Promise((r) => setTimeout(r, 250))
+      expect([...seen].filter((pid) => fs.existsSync(`/proc/${pid}`))).toEqual([])
+      expect(ofLook()).toEqual([])
+      // MEASURED by the list of files: nothing is left in the folder for temporary files of that line
+      expect(fs.readdirSync(temp)).toEqual([])
+    } finally {
+      sweep410(root)
+    }
+  }, 240000)
+
+  it('414 a 5, the plan and the stop: no sentence that names the render line says as a fact that it carries on; no yes on record, a look that did not come about and a guard that threw are each said as what they are', () => {
+    const base = { packages: true, engineHere: E410, engineBuilt: E410, renderBegun: true, pack: HERE410, job: null }
+    const stopped = { cmd: 'render', state: 'stopped', alive: false, stops: 1, final: false }
+    const OTHER = { ...HERE410, 'manifest.json': SHA('e') }
+    const cases = [
+      { ...base, ended: passed },
+      { ...base, ended: passed, job: stopped },
+      { ...base, ended: { ...passed, render: at410('FAIL', 4, { died: true, pack: HERE410 }) } },
+      { ...base, renderBegun: false, yes: true, ended: passed },
+      { ...base, ended: { ...passed, render: at410('PASS', 2, { pack: OTHER }) } },
+      { ...base, ended: { ...passed, test: at410('PASS', 5, { pack: HERE410 }), render: at410('FAIL', 4, { refused: true, pack: HERE410 }) } },
+    ]
+    for (const o of cases) {
+      const plan = L.statusPlan(o)
+      expect(plan.next).toBe(RENDER)
+      expect(plan.why.endsWith(ASKS) || plan.why.endsWith(`${ASKS}. If it stops a second time at the same place, stop and report`), plan.why).toBe(true)
+      expect(plan.why).not.toContain('carries on')
+      // no yes on record: no render line, and what 2.2 asks for
+      // (a render that was never begun and has no yes is where step 1 ends, in the words that were there before)
+      const noYes = L.statusPlan({ ...o, yes: false, noYes: true })
+      expect(noYes.next, plan.why).toBe('')
+      expect(noYes.why, plan.why).toContain(o.renderBegun ? L.NO_YES : 'Step 1 ends here: give Brandon its report and stop (1.6)')
+      // a look that did not come about: the render line by the records, and what could not be looked at
+      const not = L.statusPlan({ ...o, notLooked: 'Chrome did not answer within 30 s on an empty page; the look waited 30.0 s' })
+      expect(not.next).toBe(RENDER)
+      expect(not.notLooked).toBe('Chrome did not answer within 30 s on an empty page; the look waited 30.0 s')
+      expect(not.why).toContain(`. ${L.notLookedWords('Chrome did not answer within 30 s on an empty page; the look waited 30.0 s')}. ${ASKS}`)
+      expect(L.renderStopSays(not)).toBe(`The tool could not look at everything the render line asks before it draws: Chrome did not answer within 30 s on an empty page; the look waited 30.0 s. So what could not be looked at is not known, and the render line is named by the records alone. ${AGAIN}`)
+      expect(L.renderStopSays(plan)).toBe('')
+    }
+    // the stop of a render: its last words do not say that the line carries on, and a stop of another word says what it said
+    const v = A.stopVerdict({ cmd: 'render', stops: 1, how: 'gone', line: RENDER })
+    expect(v.why).toBe(`${GONE}. Nothing finished is lost. ${AGAIN}`)
+    expect(A.stopVerdict({ cmd: 'test', stops: 1, how: 'gone', line: 'node tools/handoff.mjs test' }).why.endsWith('Nothing finished is lost. Run the same line again and it carries on: node tools/handoff.mjs test')).toBe(true)
+    // a stop that was recorded with the older words is said with the new ones
+    expect(A.stopSaidNow(`${GONE}. Nothing finished is lost. Run the same line again and it carries on: ${RENDER}`, { line: RENDER, next: '' })).toBe(v.why)
+    // one place: the guard's exception is caught with its reason, and the look asks the doctor's first part
+    const tool = fs.readFileSync(rel('tools', 'handoff.mjs'), 'utf8')
+    const plan = tool.slice(tool.indexOf('async function planNow('), tool.indexOf('async function status()'))
+    expect(plan).not.toContain('catch {}\n    if (')
+    expect(plan).toContain("looked = { why: '', notLooked: `the guard of the render could not be asked (${String(e?.message ?? e).split('\\n')[0]})` }")
+    const work = fs.readFileSync(rel('tools', 'lib', 'handoff-work.mjs'), 'utf8')
+    expect(work).toContain('const g = await renderGuard(quiet, { see: (mode) => lookBeforeRender(quiet, mode), look: true })')
+    expect(work).toContain('const doc = await doctor(ctx, { page: false })')
+  })
+
+  it.skipIf(!LINUX)('414 a 6, command line: the guard of the render throws (the record of the short test cannot be read as a record): the status says that the guard could not be asked, and why, and names the render line by the records', async () => {
+    const { root, H } = scratch410({ ended: passed })
+    try {
+      begun(H)
+      await passedTest410(root, H)
+      // a stand-in: the guard throws when it reads the kept calibration record
+      const env = { NODE_OPTIONS: `--require ${write410(path.join(root, 'stand-in-throws.cjs'), ["const os = require('node:os')", 'const real = os.cpus', "os.cpus = function () { if (new Error().stack.includes('machineId')) throw new Error('the processors of this machine could not be read'); return real.call(os) }", "require('node:module').syncBuiltinESMExports()"].join('\n') + '\n')}` }
+      const said = line410(root, 'status', [], SMALL410, env)
+      expect(said.code).toBe(0)
+      expect(said.out).toContain(`NEXT LINE: ${RENDER}`)
+      expect(said.last).toContain('This status could not look at everything the render line asks before it draws: the guard of the render could not be asked (the processors of this machine could not be read). So the render line is named by the records alone, and what could not be looked at is not known. ')
+      expect(said.last.endsWith(`. ${ASKS}. Next line: ${RENDER}`)).toBe(true)
+    } finally {
+      sweep410(root)
+    }
+  }, 240000)
 })

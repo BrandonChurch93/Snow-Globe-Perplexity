@@ -11,7 +11,7 @@ import { engineHash } from './hashes.mjs'
 import * as L from './handoff.mjs'
 import * as A from './handoff-approve.mjs'
 import * as X from './handoff-machine.mjs'
-import { PROFILE_ENV, profileRoot } from './handoff-processes.mjs'
+import { PROFILE_ENV, endBrowsersOf, profileRoot } from './handoff-processes.mjs'
 import { BUNDLE_RECORDS, addBundleFile, discardBundle, fileMatches, startBundle, unexpectedEntries } from './handoff-owned-files.mjs'
 import { compareLoopScreenshot, decodeScreenshot, validScreenshotSpec } from './handoff-screenshot.mjs'
 import * as P from './handoff-pack.mjs'
@@ -248,9 +248,11 @@ async function readPage(ctx, mode) {
 }
 
 /** The renderer and the browser's version alone, from a blank page: what is read again before every render process. */
-export async function readRenderer(mode) {
+export async function readRenderer(mode, held = null) {
   const { launch } = await import('./browser.mjs')
   const browser = await launch({ local: mode.local })
+  // order 414 a: the one who asked can close this browser itself where the page does not answer
+  if (held) held.browser = browser
   try {
     const page = await browser.newPage()
     const gl = await page.evaluate(GL_FACTS)
@@ -355,7 +357,11 @@ export function desktopRoom(ctx) {
   return free >= need ? '' : `the drive of the Desktop (${desktop}) has ${mb(free)} free, and the four files and their report need ${mb(need)} there. Nothing was copied. Make room on that drive, then run the same line again: node tools/handoff.mjs deliver`
 }
 
-export async function doctor(ctx, { draw = true } = {}) {
+/**
+ * Order 414 a: with `page: false` the doctor stops before it opens the browser. What it has asked by then is known
+ * without a picture: the place, the machine, the tools, the stamp, the engine, the build and the room on the disk.
+ */
+export async function doctor(ctx, { draw = true, page = true } = {}) {
   const rows = []
   const row = (check, found, wanted, pass) => rows.push({ check, found, wanted, pass })
   const out = { pass: false, why: '', rows, time: new Date().toISOString() }
@@ -492,6 +498,7 @@ export async function doctor(ctx, { draw = true } = {}) {
 
   // the browser, opened as the render opens it
   if (rows.some((r) => r.pass === false)) return done('')
+  if (!page) return done('')
   const switches = setChromeSwitches(ctx)
   let seen
   try {
@@ -1752,46 +1759,101 @@ export function renderPack(mode, stamp, smallDir, hash) {
  * Order 410, MUST 9: what the machine says now, by a look alone: the cards and the driver the system names, and
  * Chrome on an empty page for the card that draws and for its version, as the render reads them before every
  * batch. No page of the build is loaded and nothing is drawn. It answers in the doctor's form, so that the guard of
- * the render reads it in the doctor's place: `pass` is false where the machine or Chrome could not be asked, or
- * where Chrome draws on another card than it must.
+ * the render reads it in the doctor's place: `pass` is false where the machine could not be read, or where Chrome
+ * draws on another card than it must.
+ * Order 414 a (3): where the look itself did not come about (Chrome could not be opened, or did not answer in
+ * time) that is no refusal and no pass of the machine: `notAsked` says what could not be looked at, why, and how
+ * long the look waited, and `pass` stays true so that nothing is made of it but what it is. The Chrome of a look
+ * gets a folder of its own for its profile. Before the look ends, every process that was started with that folder
+ * is ended and the folder is taken away, in the good case too.
+ * @param {any} ctx
+ * @param {any} mode
+ * @param {any} [read] the machine, where the caller has read it just now
  */
-export async function lookAtMachine(ctx, mode) {
+export async function lookAtMachine(ctx, mode, read = null) {
   const first = (e) => String(e?.message ?? e).split('\n')[0]
-  let machine
-  try {
-    machine = X.readMachine()
-  } catch (e) {
-    return { pass: false, why: `the machine could not be read: ${first(e)}`, look: true }
+  let machine = read
+  if (!machine) {
+    try {
+      machine = X.readMachine()
+    } catch (e) {
+      return { pass: false, why: `the machine could not be read: ${first(e)}`, look: true }
+    }
   }
   const driver = A.driverText({ platform: process.platform, os: machine.os, cards: machine.cards, wanted: L.wantedCard(machine.cards) }).text
   // the switches Chrome is started with are set for this look alone, and put back as they were. This Chrome is not
   // put on record among the browsers of a render (no profile folder of the handoff is made for it): it is open
-  // for one question and is closed here
-  const kept = { args: process.env.SHOWCASE_LOCAL_ARGS, profile: process.env[PROFILE_ENV] }
+  // for one question and is closed here. Its profile and what else it writes lie in a folder this look makes
+  const temp = ['TMPDIR', 'TMP', 'TEMP']
+  const kept = { args: process.env.SHOWCASE_LOCAL_ARGS, profile: process.env[PROFILE_ENV], temp: temp.map((k) => process.env[k]) }
   const back = (name, value) => (value === undefined ? delete process.env[name] : (process.env[name] = value))
-  let seen
+  let folder
+  try {
+    folder = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), LOOK_FOLDER)))
+  } catch (e) {
+    return { pass: true, why: '', machine, driver, look: true, notAsked: `Chrome was not opened to ask which card draws: a folder for it could not be made in ${os.tmpdir()} (${first(e)})` }
+  }
+  const held = { browser: null }
+  const t0 = Date.now()
+  let seen = null
+  let failed = ''
   let timer
   try {
     setChromeSwitches({ T: ctx.T })
     delete process.env[PROFILE_ENV]
+    for (const k of temp) process.env[k] = folder
     // a Chrome that does not answer is not waited for without end: then nothing is known, and that is said
     const late = new Promise((_, no) => (timer = setTimeout(() => no(new Error(LOOK_LATE)), LOOK_SECONDS * 1000)))
-    seen = await Promise.race([readRenderer(mode), late])
+    const asking = readRenderer(mode, held)
+    asking.catch(() => {})
+    seen = await Promise.race([asking, late])
   } catch (e) {
-    if (first(e) === LOOK_LATE) return { pass: true, why: '', machine, driver, look: true, notAsked: LOOK_LATE }
-    return { pass: false, why: `Chrome could not be opened to ask which card draws: ${first(e)}`, machine, driver, look: true }
+    failed = first(e) === LOOK_LATE ? LOOK_LATE : `Chrome could not be opened to ask which card draws (${first(e)})`
   } finally {
     clearTimeout(timer)
     back('SHOWCASE_LOCAL_ARGS', kept.args)
     back(PROFILE_ENV, kept.profile)
+    temp.forEach((k, i) => back(k, kept.temp[i]))
+  }
+  const waited = (Date.now() - t0) / 1000
+  // the browser of this look is ended before the look ends: first asked to close, for a short time, then every
+  // process that was started with the folder of this look is ended by its number, and the folder is taken away
+  if (failed && held.browser) await Promise.race([Promise.resolve().then(() => held.browser.close()).catch(() => {}), new Promise((r) => setTimeout(r, LOOK_CLOSE_SECONDS * 1000))])
+  const end = await endBrowsersOf(folder)
+  if (failed) {
+    // what became of the Chrome of this look, as it was measured just now
+    const away = end.folder ? ' and took its folder away' : ''
+    let then = ''
+    if (!end.asked) then = '; the processes of this machine could not be listed, so the tool does not know whether a Chrome of this look is still open'
+    else if (end.left.length) then = `; ${end.left.length} ${end.left.length === 1 ? 'process' : 'processes'} of that Chrome could not be ended (${end.left.join(', ')})`
+    else if (end.ended) then = `, then ended that Chrome (${end.ended === 1 ? '1 process by its number' : `${end.ended} processes by their numbers`})${away}`
+    else if (held.browser) then = `, then closed that Chrome${away}`
+    if (!end.folder) then += `; the folder of this look could not be taken away (${folder})`
+    return { pass: true, why: '', machine, driver, look: true, notAsked: `${failed}; the look waited ${waited.toFixed(1)} s${then}` }
   }
   const verdict = L.drawVerdict({ renderer: seen.renderer, cards: machine.cards, allowSoftware: ctx.T.software })
   return { pass: verdict.ok, why: verdict.ok ? '' : verdict.why, machine, driver, renderer: seen.renderer, page: { browser: seen.browser }, look: true }
 }
 
 /** How long the look waits for Chrome on an empty page, and what it says where Chrome did not answer in that time. */
-const LOOK_SECONDS = 90
+const LOOK_SECONDS = 30
 const LOOK_LATE = `Chrome did not answer within ${LOOK_SECONDS} s on an empty page`
+/** How long a Chrome that did not answer is given to close when asked, before it is ended by its number. */
+const LOOK_CLOSE_SECONDS = 5
+/** The first part of the name of the folder a look makes for its Chrome, in the folder for temporary files. */
+export const LOOK_FOLDER = 'snow-globe-look-'
+
+/**
+ * Order 414 a (1): what the status and the stop of a render look at before they name the render line. First what
+ * can be known without a picture, by the doctor's own rows: the place, the machine, the tools, the stamp, the
+ * engine, the build and the room on the disk. Where one of them does not pass, that is the answer, in the doctor's
+ * words, and no Chrome is opened. Else the look at the card that draws and at Chrome.
+ */
+export async function lookBeforeRender(ctx, mode) {
+  const doc = await doctor(ctx, { page: false })
+  if (!doc.pass) return { ...doc, look: true }
+  return lookAtMachine(ctx, mode, doc.machine)
+}
 
 /** The first words of a render that is refused for what `L.renderRefusals` or the opening pack says. */
 const RENDER_REFUSED = 'the full render is refused, and nothing was drawn: '
@@ -1804,12 +1866,14 @@ const RENDER_REFUSED = 'the full render is refused, and nothing was drawn: '
  * The render line asks it and is refused by it. The approve line asks it before a yes is recorded. The stop of a
  * render and the status ask it before they name the render line.
  * `see` gives what the machine says now. The render and the approve line hand in the doctor, which loads the page
- * of the build and draws one picture. The stop and the status hand in `lookAtMachine` and say `look`: then nothing
- * is written, put back or drawn, and what the doctor alone can find (a tool that is missing, an error of the
- * build's page) is not asked: the render line finds that itself.
+ * of the build and draws one picture. The stop and the status hand in `lookBeforeRender` and say `look`: then
+ * nothing of the film is written, put back or drawn. Order 414 a: that look asks what the doctor asks without a
+ * picture (a tool that is missing among it) and then Chrome on an empty page. What the doctor finds only on the
+ * page of the build (an error of that page, a picture that cannot be drawn) is not asked: the render line finds
+ * that itself, and the status says so. Where the look did not come about, `notLooked` says what was not looked at.
  * @param {any} ctx
  * @param {{ see: (mode: any) => Promise<any>, look?: boolean }} o
- * @returns {Promise<{ why: string, said: string, more: Record<string, any>, seen: any }>} `why` is the sentence of
+ * @returns {Promise<{ why: string, said: string, more: Record<string, any>, seen: any, notLooked?: string }>} `why` is the sentence of
  *   the render line, or '' where the line would not be refused here; `said` is the same without the words that say
  *   that a render was refused; `more` goes into the answer of the line; `seen` is what was read, for the render
  */
@@ -1859,24 +1923,27 @@ export async function renderGuard(ctx, { see, look = false }) {
   // the build the test passed on is the build that is here now: the engine, the stamp's references and floors, the
   // kept calibration picture, the card, its driver and Chrome. Else nothing is drawn
   if (!test.identity) return fail(A.NO_IDENTITY, { refused: true })
-  // a look in which Chrome did not answer knows neither the card that draws nor Chrome: they are not held against the test
-  const asked = doc.notAsked ? { renderer: test.identity.renderer, chrome: test.identity.chrome } : { renderer: doc.renderer, chrome: doc.page?.browser ?? '' }
-  const identity = A.identityOf({ engineHash: hash, stamp, calibration: cal.sha256 ?? '', renderer: asked.renderer, driver: doc.driver ?? '', chrome: asked.chrome })
-  const changed = A.identityDiff(test.identity, identity)
+  // order 414 a (3): a look that did not come about knows neither the card that draws nor Chrome. They are left out
+  // of the comparison: nothing that was read at an earlier time stands in it as if it were read now
+  const identity = A.identityOf({ engineHash: hash, stamp, calibration: cal.sha256 ?? '', renderer: doc.renderer, driver: doc.driver ?? '', chrome: doc.page?.browser ?? '' })
+  const changed = A.identityDiff(test.identity, identity, doc.notAsked ? ['renderer', 'chrome'] : [])
   if (changed.length) return fail(A.buildChanged(changed), { refused: true })
-  return { why: '', said: '', more: {}, seen: { stamp, mode, hash, doc, machineId, test, sound, tones, procs, need, parts, cal, ledger, packNow, judge, done, planNow, heldPack, identity } }
+  return { why: '', said: '', more: {}, notLooked: doc.notAsked ?? '', seen: { stamp, mode, hash, doc, machineId, test, sound, tones, procs, need, parts, cal, ledger, packNow, judge, done, planNow, heldPack, identity } }
 }
 
 /**
  * Order 410, MUST 9: why the render line would be refused now and would draw nothing, in the words of the line
- * itself, or '' where it would not. This is what the stop of a render and the status ask before they name the
- * render line: the guard of the render with a look at the machine in the doctor's place. It only reads.
+ * itself (`why`, or '' where it would not). This is what the stop of a render and the status ask before they name
+ * the render line: the guard of the render with a look at the machine in the doctor's place. No frame of the film
+ * is drawn. Order 414 a: `notLooked` says what the look could not look at, why, and how long it waited, where it
+ * did not come about; it is empty where everything was looked at. An exception goes to the one who asked.
  * @param {{ H: string, T: any }} ctx the folder of the records and the switches of the tool's own tests
+ * @returns {Promise<{ why: string, notLooked: string }>}
  */
 export async function renderWouldRefuse(ctx) {
   const quiet = { ...ctx, say: () => {}, note: () => {}, tables: [] }
-  const g = await renderGuard(quiet, { see: (mode) => lookAtMachine(quiet, mode), look: true })
-  return String(g.said).trim().replace(/[.\s]+$/, '')
+  const g = await renderGuard(quiet, { see: (mode) => lookBeforeRender(quiet, mode), look: true })
+  return { why: String(g.said).trim().replace(/[.\s]+$/, ''), notLooked: g.why ? '' : (g.notLooked ?? '') }
 }
 
 export async function fullRender(ctx) {
