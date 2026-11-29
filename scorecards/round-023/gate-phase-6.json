@@ -1,0 +1,148 @@
+{
+  "phase": 6,
+  "time": "2026-11-29T13:30:23.471Z",
+  "engineHash": "edec10f0bc22222c",
+  "commit": "cebdd1cb",
+  "results": [
+    {
+      "id": "G1",
+      "name": "the build is clean",
+      "pass": true,
+      "detail": "npm run build exited 0 in 38.8 s, no type errors",
+      "seconds": 38.828
+    },
+    {
+      "id": "G2",
+      "name": "unit tests",
+      "pass": true,
+      "detail": "1696 of 1706 tests pass in 96 files",
+      "seconds": 320.071
+    },
+    {
+      "id": "G3",
+      "name": "determinism",
+      "pass": true,
+      "detail": "5 pictures pixel-identical across 4 fresh page loads in 4 orders (preview, draft, with a late film frame and a loop frame)",
+      "seconds": 270.092
+    },
+    {
+      "id": "G4",
+      "name": "sizes and counts",
+      "pass": true,
+      "detail": "a still in every format has its exact size (uhd 3840 x 2160, hd 1920 x 1080, preview 960 x 540, phone 390 x 844, tablet 1024 x 1366), 5 stills on disk agree with their records, loop().frameCount is 480, film().frameCount 3600 matches frameCount in cut/CUTLIST.json",
+      "seconds": 10.791
+    },
+    {
+      "id": "G5",
+      "name": "no interface pixel where none belongs",
+      "pass": true,
+      "detail": "in 25 stills without interface, film B frames 0, 666, 720, 3598 and loop frames 0, 120, 478 the stage is pixel-identical to the canvas and #ui is empty or hidden; 4 screen stills (screen-wide, screen-wide-fall, screen-phone, screen-tablet) show the Shake control, 4 season marks and the sound control, and their stage differs from the canvas in 26811 to 87573 pixels; 36 pictures reused from records of this build",
+      "seconds": 52.383
+    },
+    {
+      "id": "G6",
+      "name": "startup validation and the judged list",
+      "pass": true,
+      "detail": "the page starts in capture mode with no error, so the config passes startup validation; all 69 ids of dev.judged() are in the Judged list of kit/PROGRESS.md (69 rows), each under its unit",
+      "seconds": 6.533
+    },
+    {
+      "id": "G7",
+      "name": "lengths",
+      "pass": true,
+      "detail": "film B is 3600 frames, 60.00 s: at most film.maxSeconds 80 and at least film.minSeconds 45; the opening is 738 frames, 12.30 s of at most 16; film A is 72.30 s of at most 140; at 20 Mbit/s of picture and 256 kbit/s of sound film A is 183 MB (152 MB for film B), under platform.maxFileMb 512",
+      "seconds": 6.647
+    },
+    {
+      "id": "G8",
+      "name": "sources and recipes",
+      "pass": true,
+      "detail": "242 shipped files checked: 6 third-party with rows, 235 made with recipes, 1 written by the build; 24 recipe files well formed; 9 sound files and 16 kept sound records in order",
+      "seconds": 0.009
+    },
+    {
+      "id": "G9",
+      "name": "the repo",
+      "pass": true,
+      "detail": "1909 tracked files, 832 MB in all, the largest 22.2 MB (assets-full/fall/village-fall.glb); no secret found; references/cache/ and out/work/ untracked; 9 of 9 approved files hold their hashes",
+      "seconds": 0.193
+    },
+    {
+      "id": "G10",
+      "name": "portable WebGL2",
+      "pass": true,
+      "detail": "src asks for EXT_color_buffer_float, EXT_color_buffer_half_float, EXT_texture_filter_anisotropic, WEBGL_debug_renderer_info; with all 24 extensions that are not portable denied the still is pixel-identical; without EXT_color_buffer_float it renders on the half float path at 70.4 dB from the float path; with no float target it still renders (41.0 dB)",
+      "seconds": 47.861
+    },
+    {
+      "id": "G11",
+      "name": "the change stays in its window",
+      "pass": true,
+      "detail": "film: 7 seasonal parts read on all 3600 frames, every value 0 or 1 on the 3456 frames outside the 4 swap windows (648 to 683, 1368 to 1403, 2088 to 2123, 2808 to 2843), a part mid change on 140 frames inside them; test shake: the same on 828 of 864 frames outside 72 to 107; loop: no value changes across 480 frames and the frame one past the last",
+      "seconds": 6.604
+    },
+    {
+      "id": "G12",
+      "name": "landings",
+      "pass": true,
+      "detail": "4 shakes of the cut list: globe.heightMm is above zero on all 432 frames from each liftEnd to the frame before each landing (the lowest is 0.44 mm); every landing frame (720, 1440, 2160, 2880) is one of the 25 bar lines of the cut list and of film().landings; the camera on each first frame (576, 1296, 2016, 2736) equals dev.pose('hero') within 0.001 mm and degrees (the largest difference is 0.0e+0)",
+      "seconds": 6.642
+    },
+    {
+      "id": "G13",
+      "name": "stand-ins",
+      "pass": true,
+      "detail": "covers 54 of 54 parts: the unit of this round, film; the units marked finished in kit/PROGRESS.md (winter, spring, summer, fall, change, globe); every part outside film, from the first round on globe; every part there is, from the first round on film. None is stand-in in the register, the files of each differ from its stand-in hash, the standins view of 69 of 69 judged stills and frames shows no pixel within 2 of a covered part's colour, and dev.flagged() names none of them; 69 views reused from records of this build",
+      "seconds": 52.396
+    },
+    {
+      "id": "G14",
+      "name": "the loop's seam",
+      "pass": true,
+      "detail": "renderLoopFrame(480), one past the last and drawn at its own time, is pixel-identical to frame 0; between the card's frames 238, 239, 0 and 1 the step across the seam is at most 1.3 times the larger step beside it (a step beside it counts as 1.2 of 255 at least): the whole frame steps 1.840 beside 1.847 before and 1.849 after, and of 576 cells the largest ratio is 1.068, in the cell x 1380 to 1440, y 780 to 840 (1.336 beside 1.183 and 1.251); its particle paths were made for spring, the season the loop draws; the loop is handed each frame's own time, not a time brought round (8.0068 s for the frame one past the last); the trickle's clock runs through the seam in steps of one frame (-0.0599, -0.0265, 0.0068 and 0.0401 s at the card's frames 238, 239, 0 and 1, 0.0068 s one past the last) and folds once, from 3.1735 to -4.7932 s between the card's frames 95 and 96; the pool's clock is the trickle's times 1.016398 at all 12 frames read, its rings whole beside the seam and nothing at the card's frames 95, 96, 97 and 98; at the card's frame 76, where no water runs, the water that is drawn has the strengths 0 and 1; at the card's frame 186, where the rings wake, their strength is 0.5369 (the card loop in spring, hd, draft)",
+      "seconds": 59.641
+    },
+    {
+      "id": "G15",
+      "name": "memory and counts",
+      "pass": true,
+      "detail": "info().textureMb in uhd, the largest format, after all 4 seasons were drawn on one page: web 241.4 of 500 MB (most in winter), full 687.4 of 2000 MB (most in winter); the most info().counts gives in any season through the app's path in hd: high 1774148 of 1800000 triangles and 72 of 140 draw calls with 102000 particles, medium 1037625 of 1100000 triangles and 72 of 140 draw calls with 61200 particles, low 481069 of 600000 triangles and 55 of 140 draw calls with 30600 particles",
+      "seconds": 109.638
+    },
+    {
+      "id": "G16",
+      "name": "hosting",
+      "pass": true,
+      "detail": "npm run hostcheck on this build: dist/ is 73.80 of 95 MB in 190 files, the largest 7.62 of 20 MB (assets/fall/village-fall.glb); 14.93 of 16 MB in 42 requests before the first complete picture of winter; the clean install and build took 0.7 of 20 minutes; the built site opens in live mode and reaches its first picture in 23.0 s",
+      "seconds": 0.086
+    },
+    {
+      "id": "D2",
+      "name": "the preview of film B",
+      "pass": false,
+      "detail": "out/preview-b.mp4: its record names build b98352868abb52c6, the current build is edec10f0bc22222c",
+      "seconds": 3.565
+    },
+    {
+      "id": "D3",
+      "name": "the local render proof",
+      "pass": false,
+      "detail": "out/work/local/proof.json does not exist. Run npm run render:local -- --proof",
+      "seconds": 0.001
+    },
+    {
+      "id": "D5",
+      "name": "the preview of film A",
+      "pass": false,
+      "detail": "out/preview-a.mp4 does not exist. Render film A in preview, then npm run keep -- --film",
+      "seconds": 0
+    },
+    {
+      "id": "D6",
+      "name": "the card",
+      "pass": false,
+      "detail": "deliver/card-loop.mp4 does not exist; deliver/card-loop-web.mp4 does not exist; deliver/card-still.jpg does not exist",
+      "seconds": 0
+    }
+  ]
+}
