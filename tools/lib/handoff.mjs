@@ -1173,7 +1173,7 @@ export const PACK_STOP = 'The files of render/opening-pack and render/STAMP.json
  * passed here and its report by its sha256. `packWhy` is why the pack on disk may not be used now, or empty.
  * Order 392, SHOULD 5: a render that was stopped is told to carry on only where the build and the pack are those of
  * the short test still and the pack on disk may be used. Else the line the render's own refusal sends to is named.
- * @param {{ packages: boolean, engineHere: string, engineBuilt: string, ended?: Record<string, any>, job?: { cmd: string, state: string, alive: boolean, stops?: number, final?: boolean } | null, renderBegun?: boolean, pack?: Record<string, string> | null }} o
+ * @param {{ packages: boolean, engineHere: string, engineBuilt: string, ended?: Record<string, any>, job?: { cmd: string, state: string, alive: boolean, stops?: number, final?: boolean } | null, renderBegun?: boolean, pack?: Record<string, string> | null, yes?: boolean, packWhy?: string }} o
  */
 export function statusPlan({ packages, engineHere, engineBuilt, ended = {}, job = null, renderBegun = false, pack = null, yes = false, packWhy = '' }) {
   const last = (w) => ended[w] ?? null
