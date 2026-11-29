@@ -656,13 +656,14 @@
     {
       "name": "loop",
       "unit": "film",
-      "state": "stand-in",
+      "state": "built",
       "files": [
         "src/film",
         "src/particles"
       ],
       "standInHash": "7d33ff1c40639830",
-      "commit": "2530677"
+      "commit": "6e3ed7a2",
+      "note": "the real loop, made by its method: every particle on a closed path over the loop's length (src/particles/engine/loop.ts), played by the page and drawn for the card; the stand-in stays in src/film/loop.ts as a double for two tests"
     }
   ]
 }
