@@ -1,52 +1,49 @@
 {
-  "number": 328,
-  "time": "2026-11-29 15:58 UTC",
+  "number": 329,
+  "time": "2026-11-29 16:29 UTC",
   "phase": "6",
   "unit": "",
   "lines": [
-    "Status 328 · 2026-11-29 15:58 UTC · Phase 6",
-    "Status 328, 8:58 AM MT Nov 29. Nothing new waits on you. Still open with you, unchanged: your word on Preview 14, the opening alone with sound, out since 1:46 PM on Nov 28.",
-    "Phases 0 to 5 are complete. Phase 6, the films, in four steps. One: Round 23, the film's first judging round, is judged whole and does not pass; its open issues go into the log next and the film goes on to its last steps as it stands; you receive both films at 1920x1080 with the final sound mix, then the portfolio loop and its screenshot. Two: the render handoff, in a round of mends; its builder now names 7:00 AM on Nov 30 for its report, then a fresh reading and a second hosted proof before you get one file to follow. Three: the 4K render runs on your PC when you start it. Four: you receive With Prompt, Without Prompt, Portfolio Looping Video and Portfolio Screenshot.",
-    "The motion critic is in whole. Its 16 parts, each by a fresh reader, score 3, 9, 7, 9, 8, 8, 10, 10, 7, 8, 7, 8, 9, 8, 10 and 8 against the pass score of 9. The lowest part counts, so the motion critic stands at 3. Six parts pass. In all it names 4 severe, 16 major and 9 minor issues, counted here from the 16 files. All four severe ones are in part 1, the reader that got the ten overview sheets of the whole film.",
-    "Part 1's four severe issues in its words (Still 534 puts two rows of its sheets one above the other). One: in the middle of each shake the picture \"blooms an artificial blinding halo around the glass\". Two: \"the unoccluded pedestal swaps in plain sight between four different sculpts\". Three: \"the sand drift leaning against the right flank of the summer base stays frozen\" while the globe lifts away. Four: \"All four shakes share a floaty, mechanical hover\". What I see in the same sheets and in the approved pictures: the four bases are the approved design, each approved picture has its own, and the bloom is the kit's own way to change them, a short burst of the new season's light at the fastest moment of the strokes. The critic judges that this bloom does not hide the change. The sand heap does keep its shape on the table while the globe lifts. The what-if of Preview 12 changes how the heap leaves at the change of season, a later moment than the one the critic names. The path of the shake is look work. Nothing of this changes without your word.",
-    "Two of part 1's points rest on what its sheets could not show. Its major issue about a loop seam takes the film for the loop. The film does not loop. The portfolio loop and its seam sheet were judged in part 16, which scored 8. And it says fall's faces come on at film frame 2212, the next frame its overview sheet holds. The motion sheet of fall's landing (Still 535) shows two of the three lit at frame 2170 and all three from 2172, and that part's own critic names the step: \"The lantern goes from unlit to about 70 percent of full glow in a single sampled step.\" Its other major issue: \"After the landing, every leaf on the table slides outward by about the same distance\". Every issue goes into the log as its critic named it, with my note beside these two.",
-    "The round's ruling. Round 23 does not pass: the jury did not pass, the motion critic stands at 3, the whole film's critic at 7 with six major issues, the scroll stop's critic at 6 with one severe and one major. The compression critic passes at 9. The clock allows no second round. By the kit the film is kept as judged, every severe and major issue goes into the log as an open item with its picture, the critic's words, what was tried and what to try next (5 severe and 23 major in all, and the jury's fail, which counts as one major), and the film is marked finished with the clock as its limit. Then the build is frozen and the last steps start. Nothing of the look changes without your word.",
-    "Three rulings went into the log at 8:50 AM as decisions 420, 421 and 422. 420: the opening's judging pictures were taken from the wrong picture, one mend of the tool was ordered and the pictures drawn again before they were judged. 421: the motion pack could not end under the tool's cap of frames kept on disk, a way around the cap was refused, and one mend of the sheet tool is with its reader. 422: the handoff reader's list of 42 places is split, 31 ordered whole, 4 in part, 7 not ordered with the reason for each, and one limit is logged as open item 318: the render's own work folders in the clone are not hardened against a file or a link someone else puts there.",
-    "The tool mend for the opening's pictures. Its reader read the second round and answers \"MERGE OPENING STILLS: after the must list\", \"SCORE: 9/10\". One must point is left: a torn record of one opening picture stops the whole measuring command, where that one picture should be drawn again. A third and last round went to its builder at 8:54 AM, report due by 9:39 AM. The same reader reads it after, then I merge it.",
-    "The render handoff. Its builder's hourly line of 8:49 AM: the first two points of the new order are pushed, each with tests that failed before and pass now (its statement). With the reader's list now ordered it names 7:00 AM on Nov 30 for its report and calls the hours \"an estimate, not a measure\". The second group of its mends is with its reader again, answer due by 10:08 AM.",
-    "The three pictures. Still 534: two rows from the overview sheets part 1 judged, winter into spring at film frames 654, 666 and 680 above and summer into fall at 2094, 2106 and 2120 below. In the last frame of each row the next season's base stands in its bloom of light, and in the lower row summer's sand heap is gone. Still 535: a motion sheet of fall just after its landing, 12 film frames from 36.17 s to 36.53 s, the three faces on the base. That part scored 7. Still 536: a motion sheet of summer's hold from the close camera, 12 film frames from 29.00 s to 29.37 s, with the glowing lights its critic named: \"the motes move like sprites on rails, not like things in liquid\". That part scored 7.",
-    "Due next: the sheet tool's reader by 9:20 AM. The opening's third round by 9:39 AM. The handoff's reader by 10:08 AM. From me: the round's open items in the log, the film marked finished, the freeze, then the judged stills from the frozen build.",
-    "This machine's free disk stands at 3,156 MiB against its floor of 3,072, measured for this status, so nothing large is drawn or fetched here.",
+    "Status 329 · 2026-11-29 16:29 UTC · Phase 6",
+    "Status 329, 9:29 AM MT Nov 29. Nothing new waits on you. Still open with you, unchanged: your word on Preview 14, the opening alone with sound, out since 1:46 PM on Nov 28.",
+    "Phases 0 to 5 are complete. Phase 6, the films, in four steps. One: Round 23, the film's first judging round, is judged whole and does not pass; its open issues go into the log now and the film goes on to its last steps as it stands; you receive both films at 1920x1080 with the final sound mix, then the portfolio loop and its screenshot. Two: the render handoff, in a round of mends; its builder names 7:00 AM on Nov 30 for its report, then a fresh reading and a second hosted proof before you get one file to follow. Three: the 4K render runs on your PC when you start it. Four: you receive With Prompt, Without Prompt, Portfolio Looping Video and Portfolio Screenshot.",
+    "Both mends of the judging tools are read to a yes and merged here. The mend for the opening's pictures: its reader's third and last reading answers \"MERGE OPENING STILLS: yes\", \"SCORE: 9/10\", with no must point left. The mend of the sheet tool: its reader answers \"MERGE SHEETS KEPT: yes\" with 8 of 10 and no must point. Each reader ran its own mend alone, so the two together are in one check run on a helper machine since 9:22 AM: the build, the eight guard pictures, the measures, the whole test suite and three gates. Its report is due by 10:37 AM. The main branch does not move before that report is read and one more test has run green here. Until then the log's newest entries are on the side branch agent/p6-log.",
+    "Two limits of the opening's tool stay. They are logged as open item 320 and not mended. One: a record file that holds only the word null stops the measuring command. Its reader on the risk: \"Null is a fault, but cutting short a record object cannot produce it.\" Two: for a torn record of a picture outside the opening the reader calls the builder's advice wrong: \"Both still record and saved row need attention, not either alone.\" The log now says what to do in that case. The sheet tool's three should points and two could points are open item 319. This is decision 425, in the log since 9:25 AM. Decisions 423 and 424 went in at 9:15 AM.",
+    "The render handoff has a new must point, and it comes before all else. In its own test the handoff's reader found that the status command of step 1 ended a program that was not its own: \"It was neither Chrome nor a child of status.\" By my reading of that code, not run here, the command could end a program on your PC that only names the tool's browser folder in its command line, your agent's own shell among them. No handoff file is in the repo for you yet, and none goes there before this is mended and read again. The order went to its builder at 9:12 AM: the tool ends a process only where it can show that the process is its own, with five tests asked for, the reader's case first. The reader's other three must points and two should points went with it.",
+    "Round 23's end is in work. Counted by script from the critics' cards: 44 issues, 5 severe, 23 major and 16 minor. I have read all 28 severe and major ones. They go into the log as open items from number 321, one item where two critics name the same thing, each with its picture, the critic's words, what was tried and what to try next. Where a critic's fix asks for something the approved pictures or the kit rule out, that half is logged as declined with its reason. A writer drafts the list from the cards and a script checks every quoted word against them before the list enters the log.",
+    "The two pictures show one issue of each kind. Both right halves are frames from the sheets the whole film's critic got, enlarged, so they are soft. Still 537: summer's pond from the close camera, the approved picture left and film frame 1754 right. The approved has dark water with a soft warm reflection. The film has pale flat rectangles. Its critic: \"the summer pond renders as flat white and pale grey rectangles instead of water\". That is a fault against the approved picture. It is open item 279, known and not mended. Still 538: fall's glass, the approved picture left and film frame 2316 right. Its critic writes \"fall is the only season with coloured water\" and asks for water and glass as clear as in the other three seasons. The approved picture has the green band at the foot of the glass and the teal cast, so both are the design and stay. What the film lacks against the approved picture is a clear interior: its glass is fuller and darker. That half goes into the log as open.",
+    "Due next: the check run's report by 10:37 AM. The handoff builder's line on the new must point, then the reader's third and last reading of the second group. From me: the round's open items in the log, the film marked finished, the freeze, then the judged stills from the frozen build.",
+    "This machine's free disk stands at 3,148 MiB against its floor of 3,072, measured for this status, so nothing large is drawn or fetched here.",
     "Sound credits stand at 7,420 of 10,000 and stay there: music 4,851, sound effects 2,569, summed again from the ledger's 52 lines for this status. Nothing was generated.",
     "Still open with you, unchanged: the two what-ifs of Preview 12 (the sand mound leaving, fall's faces going out) stay off the film until you say yes.",
-    "Not verified: every number in the readers', the builders' and the critics' mails and files, none of which is run here. The critics' other points against the approved pictures, not yet looked at one by one. The opening's third round and the sheet tool's mend, neither read to a yes. The live address in a signed-in browser, since a browser here that is not signed in is sent to the sign-in page. A real graphics card, a phone in the hand, Safari and Firefox. How any mix sounds.",
-    "phase 6: 85.15 h used of its 12.00 h box",
-    "allowance (after the review): 85.15 h used of 12.00 h allowed",
+    "Not verified: every number in the readers', the builders' and the critics' mails and files, none of which is run here. The two tool mends together on one tree, which is what the check run is for. The handoff's mend of the new must point, not written yet. The live address in a signed-in browser, since a browser here that is not signed in is sent to the sign-in page. A real graphics card, a phone in the hand, Safari and Firefox. How any mix sounds.",
+    "phase 6: 85.67 h used of its 12.00 h box",
+    "allowance (after the review): 85.67 h used of 12.00 h allowed",
     "App: https://snow-globe-seasons.pplx.app",
     "Review page: https://snow-globe-seasons.pplx.app/review.html"
   ],
   "pictures": [
     {
-      "file": "out/stills/status/status-328-1.jpg",
-      "caption": "Still 534. Round 23, two rows from the overview sheets the motion critic's part 1 judged, winter into spring at film frames 654, 666 and 680 above and summer into fall at 2094, 2106 and 2120 below, the next season's base in its bloom of light in each row's last frame. That part scored 3",
+      "file": "out/stills/status/status-329-1.jpg",
+      "caption": "Still 537. Round 23, summer's pond from the close camera, the approved picture left and film frame 1754 from its critic's sheet enlarged right, pale flat rectangles where the approved has dark water, open item 279",
       "w": 1200,
-      "h": 514
+      "h": 338
     },
     {
-      "file": "out/stills/status/status-328-2.jpg",
-      "caption": "Still 535. Round 23, a motion sheet of fall just after its landing, 12 film frames from 36.17 s to 36.53 s, the three faces on the base, two lit at frame 2170 and all three from 2172. That part scored 7",
-      "w": 1149,
-      "h": 986
+      "file": "out/stills/status/status-329-2.jpg",
+      "caption": "Still 538. Round 23, fall's glass, the approved picture left and film frame 2316 from its critic's sheet enlarged right, the green band at the foot of the glass and the teal cast in both",
+      "w": 1200,
+      "h": 673
     },
     {
-      "file": "out/stills/status/status-328-3.jpg",
-      "caption": "Still 536. Round 23, a motion sheet of summer's hold from the close camera, 12 film frames from 29.00 s to 29.37 s, with the glowing lights its critic named. That part scored 7",
-      "w": 1149,
-      "h": 986
+      "file": "out/stills/status/status-329-3.jpg",
+      "caption": "Still: spring rest hero, hd, draft",
+      "w": 1200,
+      "h": 675
     },
     {
-      "file": "out/stills/status/status-328-4.jpg",
-      "caption": "Still: spring landed hero, hd, draft",
+      "file": "out/stills/status/status-329-4.jpg",
+      "caption": "Still: winter landed hero, hd, draft",
       "w": 1200,
       "h": 675
     }
