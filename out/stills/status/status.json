@@ -1,48 +1,51 @@
 {
-  "number": 303,
-  "time": "2026-11-29 03:42 UTC",
+  "number": 304,
+  "time": "2026-11-29 03:57 UTC",
   "phase": "6",
   "unit": "",
   "lines": [
-    "Status 303 · 2026-11-29 03:42 UTC · Phase 6",
-    "Status 303, 8:42 PM MT Nov 28. Nothing new waits on you. Still open with you, unchanged: your word on Preview 14, the opening alone with sound, out since 1:46 PM.",
-    "The opening's typing does not go to the main branch yet. The reviewer of its mend answered at 8:29 PM: no, with two musts, 8 of 10. I read its report whole, 67 lines. Its words: \"The main timing and overlap holes are fixed; the two Musts keep this out.\" Of the six points it calls four closed and two open. Must one: \"Hold the opening pack before sweeping cached frames or preparing to ship. Reuse that opened pack.\" It measured that a render of the opening that is refused for a wrong pack had already removed frames kept on disk, and I read the same order of steps in the code here. Must two: \"Release the lock even if staged-file cleanup throws. Add a test with a directory at the staged path.\" It measured that a failed cleanup left the final mix's lock behind. Both are taken as written and went to the builder at 8:31 PM with four smaller points, limit 9:45 PM. The same reviewer reads it again after. One thing is not taken: any change to the tool that buys sound. It is not touched and not run, not even in a test. No sound moves and nothing was generated.",
-    "The loop's water, the trickle and the pool running through the loop's seam. The second fresh reviewer answered at 8:32 PM: merge after the must list, 7 of 10. I read its report whole, 116 lines, and looked at two of its nine pictures (Stills 452 and 453). What it measured itself agrees with the builder: the eight guard pictures match the list, twelve film frames are the same bytes before and after, 1,455 tests passed and 10 were skipped, and at 1920 wide the step across the seam is smaller than the larger step beside it at all three qualities. At the final quality it is 0.984 of that step in the trickle and 0.912 in the pool. At draft before the mend they were 1.1456 and 1.3585. At the small preview size at draft the trickle's is 1.013, a hair over, and across all 240 frames there no step is more than twice its larger neighbour. Its must: the loop's four judged pictures changed, and a few single pixels away from the water changed by one or two levels of 255, cause unknown. Ruled in three parts. The water in those four pictures may change, because they are frames of the loop itself. I had written that into the log at 7:12 PM and the reviewer's order did not carry it, which is my omission. The stray pixels are not waved through: a helper measures their cause on both versions since 8:39 PM, due by 9:30 PM, and the reviewer then says yes or no. The four pictures are drawn again at the final quality after the last change to the water and go to the reviewer too. Its three smaller points are taken and ordered to the builder. The loop's branch stays off the main branch until then.",
-    "The same reviewer now reads the mend of the cloud that went out in one frame, open item 301, word due by 9:45 PM, and gives its view on the storm's steps, open item 303, for the record.",
-    "The render handoff. Its builder's trial of joining the typing came at 8:38 PM, ahead of its limit of 9:15 PM. I read its mail whole. STATED by it as measured: the two join with no conflict, 1,566 tests passed and 10 were skipped, and a run started again with nothing changed takes 21.0 s once and then 0.97 s and 0.76 s. It found the typing reviewer's first must from its own side: a render of the opening started by hand with a stale pack removed kept frames before it refused. Its words: \"The handoff tool asks the pack before it starts the master, so the commands of RENDER-ON-YOUR-PC.md do not reach this; the master's own command line does.\" Ruled: one mend for one defect, the typing's. The handoff's own mend stays unpushed and its test is kept for the joined version. At 8:41 PM it added that the pack is refused at five places in that block and all must come before the removal. That went to the typing's builder at once. The fresh reader of the handoff is asked to check the quoted sentence road by road, word due by 9:50 PM.",
-    "Not read whole by me yet: the typing builder's report of 246 lines, seven of the water reviewer's nine pictures, and the handoff's unpushed patch of 187 lines. Nothing of them is merged before it is read.",
-    "Due next: the measure of the loop's second small mend of the swirl by 9:15 PM. The stray pixels' cause by 9:30 PM. The typing's two musts by 9:45 PM. The pool's rings following the water by 10:30 PM. The held shake on a slow line by 10:45 PM. The rest of the water reviewer's list by 11:30 PM. The typing and the loop go to the main branch as chain 50 after their reviewers' yes, and the page is then published an eighteenth time.",
+    "Status 304 · 2026-11-29 03:57 UTC · Phase 6",
+    "Status 304, 8:57 PM MT Nov 28. Nothing new waits on you. Still open with you, unchanged: your word on Preview 14, the opening alone with sound, out since 1:46 PM.",
+    "The render handoff does not get its yes yet. Its fresh reader's word came at 8:50 PM: no, two musts, 6 of 10. I read its report whole, 79 lines. Nothing of its numbers was run here.",
+    "Must one, in its words: \"the join can take a stale opening holder after the canonical chunk passed.\" In plain words: when the tool joins the finished pieces into a film it looks through the folder again and does not take the list it has just approved, so an older copy of the opening can get in. It measured that on a prepared case: \"a real 960x540 Film A with 12 frames passed; its opening source SHA was the old holder's, not canonical.\" It also read that a clean run of your file leaves no such older copy behind.",
+    "Must two, in its words: \"a pack-only pull leaves old render and check records usable for delivery.\" In plain words: if only the opening changes after a film is rendered, the tool does not notice, says check and then deliver, and hands over the film that was made before the change. It measured that on a small prepared case: \"check passed 30 checks and the Desktop Film A matched the stale encode byte for byte.\" Its own limit: \"Small mode and its allowed loop draft row only; not a released run.\"",
+    "Both are taken as written. A change to the opening after your first render walks exactly this road, and your word on the opening is still out. The rule, in the reader's words: \"join only the ordered approved chunks and seal actual source bytes and both pack file hashes into test, render, check and delivery records.\" It went to the handoff's builder at 8:54 PM with four smaller points: the short test asks for the right opening before it clears earlier test work, the stamp checks everything before it copies anything, the hosted proof's scripts lose one unsafe shell construct and one wrong sentence, and your file says once what a new opening makes the render draw again. Each comes with a test seen red and then green. No command of your file changes. The builder's line is due by 10:00 PM and its report by 11:15 PM. Then the same reader reads again.",
+    "What the reader measured as holding on this version: a swapped picture of the opening is found and drawn again, an unchanged stretch is taken again with nothing drawn, your file has \"same 27 distinct commands and order\", and of the hosted proof \"All nine SHA pins resolve to the named releases.\"",
+    "The sentence of the handoff's builder that I quoted in Status 303 was checked road by road. It holds for the render and not for the short test. The reader's words: \"A wrong pack on the guide's render line costs no production opening work; on test it costs test work.\" The short test is the first of the four smaller points.",
+    "The opening's typing. The same reader ran the film tool directly with a wrong opening and measured that the refused run \"removed 6 good PNGs with their directory and key\" and wrote a new key. That is the typing reviewer's first must seen from another side. It went to the typing's builder at 8:54 PM as a fact inside that must: after a refusal nothing is removed and nothing is written. Its limit stays 9:45 PM.",
+    "Read whole since Status 303: the typing builder's report of 246 lines, which had itself named the removal before the opening is asked, and all nine pictures of the water's reviewer (Stills 454 to 456 are three of them). They agree with its numbers: at draft before the mend the step across the seam shows as a broader band than the steps beside it, and with the mend it is level with them. At the loop's first frame, the frame your Portfolio Screenshot will be, the water's mend changes 26 pixels by one level of 255, all in the pool, measured by the reviewer. Still owed: the handoff's two patches of 187 and 66 lines, read when the typing's final version is joined on its branch.",
+    "Due next: the measure of the swirl's second small mend by 9:15 PM. The stray pixels' cause by 9:30 PM. The typing's two musts and the water reviewer's reading of the cloud's mend by 9:45 PM. The handoff builder's line by 10:00 PM. The pool's rings following the water by 10:30 PM. The held shake on a slow line by 10:45 PM. The handoff's round by 11:15 PM. The rest of the water reviewer's list by 11:30 PM. The typing and the loop go to the main branch as chain 50 after their reviewers' yes, and the page is then published an eighteenth time. Chain 50 does not wait for the handoff.",
     "Sound credits stand at 7,420 of 10,000 and stay there: music 4,851, sound effects 2,569, summed again from the ledger's 52 lines for this status. Nothing was generated.",
-    "Phases 0 to 5 are complete. Phase 6, the films, in four steps. One: the opening's change and spring's loop go to the main branch, each after a fresh reviewer's yes, and the page is published once more with them. Two: the render handoff takes that head and one hosted proof, and then you get one file to follow. Three: the 4K render runs on your PC when you start it. Four: you receive With Prompt, Without Prompt, Portfolio Looping Video and Portfolio Screenshot.",
+    "Phases 0 to 5 are complete. Phase 6, the films, in four steps. One: the opening's change and spring's loop go to the main branch, each after a fresh reviewer's yes, and the page is published once more with them. Two: the render handoff, after its reader's yes with no must, takes that head and one hosted proof, and then you get one file to follow. Three: the 4K render runs on your PC when you start it. Four: you receive With Prompt, Without Prompt, Portfolio Looping Video and Portfolio Screenshot.",
     "Still open with you, unchanged: the two what-ifs of Preview 12 (the sand mound leaving, fall's faces going out) stay off the film until you say yes.",
-    "Not verified: the cause of the stray pixels; the cloud's mend at the final quality and at speed; every number a builder or a reviewer states that I did not run here; the live address in a signed-in browser; the sound as heard; how any film or the loop reads at speed; a real desktop graphics card; a phone in the hand; Safari; Firefox; a real Apple chip.",
-    "phase 6: 72.88 h used of its 12.00 h box",
-    "allowance (after the review): 72.88 h used of 12.00 h allowed",
+    "Not verified: the handoff reader's two musts and every other number of its report, none of them run here; the cause of the stray pixels; the cloud's mend at the final quality and at speed; every number a builder or a reviewer states that I did not run here; the live address in a signed-in browser; the sound as heard; how any film or the loop reads at speed; a real desktop graphics card; a phone in the hand; Safari; Firefox; a real Apple chip.",
+    "phase 6: 73.13 h used of its 12.00 h box",
+    "allowance (after the review): 73.13 h used of 12.00 h allowed",
     "App: https://snow-globe-seasons.pplx.app",
     "Review page: https://snow-globe-seasons.pplx.app/review.html"
   ],
   "pictures": [
     {
-      "file": "out/stills/status/status-303-1.jpg",
-      "caption": "Still 452. The loop's four judged frames at the final quality, before the water's mend left, with it in the middle, their difference at eight times right, its reviewer's sheet, not on main yet",
-      "w": 940,
-      "h": 817
-    },
-    {
-      "file": "out/stills/status/status-303-2.jpg",
-      "caption": "Still 453. How much the loop changes from frame to frame at draft with the water's mend, the whole picture, the trickle and the pool, the seam at the right end level with its neighbours, its reviewer's chart, a measuring aid",
+      "file": "out/stills/status/status-304-1.jpg",
+      "caption": "Still 454. The loop's seam at the final quality with the water's mend, the pool and the trickle at frames 238, 239, 0 and 1 at three times and their differences at eight times, the step across the seam like the steps beside it, its reviewer's sheet, not on main yet",
       "w": 1200,
-      "h": 729
+      "h": 1067
     },
     {
-      "file": "out/stills/status/status-303-3.jpg",
-      "caption": "Still: fall landed hero, hd, draft",
+      "file": "out/stills/status/status-304-2.jpg",
+      "caption": "Still 455. The pool across the loop's seam at draft at three times, before the mend above with a broad band of rings in the step from 239 to 0, with the mend below, its reviewer's sheet, not on main yet",
+      "w": 997,
+      "h": 1200
+    },
+    {
+      "file": "out/stills/status/status-304-3.jpg",
+      "caption": "Still 456. The built page playing spring's loop twice across its seam and a usual visit after a press on Shake, at 1280 wide with the water's mend, its reviewer's sheet, not on main yet",
       "w": 1200,
-      "h": 675
+      "h": 1152
     },
     {
-      "file": "out/stills/status/status-303-4.jpg",
-      "caption": "Still: fall rest hero, hd, draft",
+      "file": "out/stills/status/status-304-4.jpg",
+      "caption": "Still: summer landed hero, hd, draft",
       "w": 1200,
       "h": 675
     }
