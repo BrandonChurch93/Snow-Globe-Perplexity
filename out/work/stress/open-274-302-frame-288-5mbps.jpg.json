@@ -1,0 +1,74 @@
+{
+  "engineHash": "edec10f0bc22222c",
+  "seasonHashes": {
+    "winter": "5c39d16f98d3d0be",
+    "spring": "c5bc5c38fdabce09",
+    "summer": "e54346370f9c451d",
+    "fall": "762ec02dc7ee1a90"
+  },
+  "format": "hd",
+  "tier": "final",
+  "assets": "full",
+  "diagnostic": "",
+  "browser": "Google Chrome for Testing 147.0.7727.15",
+  "graphics": "software",
+  "renderer": "lavapipe",
+  "machine": "space-sandbox · 4 x Intel(R) Xeon(R) Processor @ 2.90GHz · 7957 MB",
+  "time": "2026-11-29T13:15:08.064Z",
+  "kind": "stress",
+  "shot": "open",
+  "moment": "hold",
+  "first": 274,
+  "last": 302,
+  "frame": 288,
+  "fps": 30,
+  "frames": 15,
+  "secondsPerFrame": 43.7618,
+  "source": "out/work/stress/open-274-302-frame-288-source.jpg",
+  "encodes": [
+    {
+      "mbps": 20,
+      "file": "out/work/stress/open-274-302-20mbps.mp4",
+      "still": "out/work/stress/open-274-302-frame-288-20mbps.jpg",
+      "sha256": "e15a8a9d727018fa44d8da3b434fcb6dd65dfbb364fc31698f24c1e4d91d284a",
+      "probe": {
+        "codec": "h264",
+        "profile": "High",
+        "pixFmt": "yuv420p",
+        "width": 1920,
+        "height": 1080,
+        "fps": 30,
+        "frames": 15,
+        "seconds": 0.5,
+        "bytes": 1264297,
+        "mbps": 20.23,
+        "streams": 1,
+        "audio": null
+      },
+      "psnr": 41.28693441270634,
+      "maxDiff": 93
+    },
+    {
+      "mbps": 5,
+      "file": "out/work/stress/open-274-302-5mbps.mp4",
+      "still": "out/work/stress/open-274-302-frame-288-5mbps.jpg",
+      "sha256": "a0558936df83a51d12a659b5225908ff3e54007eda050e1e067aa10c9bc92118",
+      "probe": {
+        "codec": "h264",
+        "profile": "High",
+        "pixFmt": "yuv420p",
+        "width": 1920,
+        "height": 1080,
+        "fps": 30,
+        "frames": 15,
+        "seconds": 0.5,
+        "bytes": 348596,
+        "mbps": 5.58,
+        "streams": 1,
+        "audio": null
+      },
+      "psnr": 37.088566989646054,
+      "maxDiff": 85
+    }
+  ]
+}

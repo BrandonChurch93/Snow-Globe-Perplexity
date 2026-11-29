@@ -1,0 +1,74 @@
+{
+  "engineHash": "edec10f0bc22222c",
+  "seasonHashes": {
+    "winter": "5c39d16f98d3d0be",
+    "spring": "c5bc5c38fdabce09",
+    "summer": "e54346370f9c451d",
+    "fall": "762ec02dc7ee1a90"
+  },
+  "format": "hd",
+  "tier": "final",
+  "assets": "full",
+  "diagnostic": "",
+  "browser": "Google Chrome for Testing 147.0.7727.15",
+  "graphics": "software",
+  "renderer": "lavapipe",
+  "machine": "space-sandbox · 4 x Intel(R) Xeon(R) Processor @ 2.90GHz · 7957 MB",
+  "time": "2026-11-29T13:20:12.369Z",
+  "kind": "stress",
+  "shot": "fall",
+  "moment": "hold",
+  "first": 2434,
+  "last": 2462,
+  "frame": 2448,
+  "fps": 30,
+  "frames": 15,
+  "secondsPerFrame": 56.361599999999996,
+  "source": "out/work/stress/fall-2434-2462-frame-2448-source.jpg",
+  "encodes": [
+    {
+      "mbps": 20,
+      "file": "out/work/stress/fall-2434-2462-20mbps.mp4",
+      "still": "out/work/stress/fall-2434-2462-frame-2448-20mbps.jpg",
+      "sha256": "031b236e5af8402f29e2727172017bb2f7c1188f07a4a9a7a4f0613a5fd8e86c",
+      "probe": {
+        "codec": "h264",
+        "profile": "High",
+        "pixFmt": "yuv420p",
+        "width": 1920,
+        "height": 1080,
+        "fps": 30,
+        "frames": 15,
+        "seconds": 0.5,
+        "bytes": 1278877,
+        "mbps": 20.46,
+        "streams": 1,
+        "audio": null
+      },
+      "psnr": 40.75885953655164,
+      "maxDiff": 106
+    },
+    {
+      "mbps": 5,
+      "file": "out/work/stress/fall-2434-2462-5mbps.mp4",
+      "still": "out/work/stress/fall-2434-2462-frame-2448-5mbps.jpg",
+      "sha256": "dfe050c988f967b6c461b9ae1b32af1a92b562170268fa97267353e870bf4eaf",
+      "probe": {
+        "codec": "h264",
+        "profile": "High",
+        "pixFmt": "yuv420p",
+        "width": 1920,
+        "height": 1080,
+        "fps": 30,
+        "frames": 15,
+        "seconds": 0.5,
+        "bytes": 329312,
+        "mbps": 5.27,
+        "streams": 1,
+        "audio": null
+      },
+      "psnr": 36.878820487891126,
+      "maxDiff": 131
+    }
+  ]
+}

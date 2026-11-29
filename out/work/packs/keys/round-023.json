@@ -1,0 +1,385 @@
+{
+  "round": 23,
+  "phase": 6,
+  "unit": "film",
+  "tier": "final",
+  "motionTier": "final",
+  "record": false,
+  "limits": {
+    "longEdge": 1400,
+    "maxPixels": 1140000,
+    "maxFiles": 10
+  },
+  "engineHash": "edec10f0bc22222c",
+  "roles": {
+    "R2": {
+      "parts": [
+        {
+          "folder": "out/work/packs/round-023/R2",
+          "message": "out/work/packs/round-023/R2.message.md",
+          "files": [
+            {
+              "name": "set-A-01.jpg",
+              "what": "judged: film-hold-open: the middle of the hold open, hd, final tier",
+              "sha256": "54896df8aec925ac9e5a02cf77084c86668661ed7e4731aa8a86809f38239f28",
+              "width": 1093,
+              "height": 1036,
+              "jury": "judged",
+              "id": "film-hold-open"
+            },
+            {
+              "name": "set-A-02.jpg",
+              "what": "control: the approved image references/approved/winter-rest.png",
+              "sha256": "97703992b9ac148d383783ba527cdc0a0604a76b6627e53d74372c75d66d87c7",
+              "width": 1093,
+              "height": 1036,
+              "jury": "control",
+              "id": "approved winter-rest",
+              "sha256Source": "1cbc7f6c260402fd025a9c08d5fe1e945a8f704bbdef57ff298b96d531cb06e8"
+            },
+            {
+              "name": "set-A-03.jpg",
+              "what": "judged: film-shake-1-landed: states.landedSeconds after the landing of shake-1, hd, final tier",
+              "sha256": "32c89c9655d84d13f87c460de4cf1a8e7d16f86dab529557d38d6464923c9d84",
+              "width": 1093,
+              "height": 1036,
+              "jury": "judged",
+              "id": "film-shake-1-landed"
+            },
+            {
+              "name": "set-A-04.jpg",
+              "what": "judged: film-shake-1-landing: the landing of shake-1, hd, final tier",
+              "sha256": "617087457cb839100716c7786f892605be5b996307448c475cd41769d2e18328",
+              "width": 1093,
+              "height": 1036,
+              "jury": "judged",
+              "id": "film-shake-1-landing"
+            },
+            {
+              "name": "set-A-05.jpg",
+              "what": "judged: film-reveal: the frame at film.revealBySeconds, hd, final tier",
+              "sha256": "c9f4aea06892eb40bc642edc188cd80f8f801b0e16ec1e49403e202e0c69c18a",
+              "width": 1093,
+              "height": 1036,
+              "jury": "judged",
+              "id": "film-reveal"
+            },
+            {
+              "name": "set-A-06.jpg",
+              "what": "control: the approved image references/approved/spring-shake.png",
+              "sha256": "f29a69f5f1ac0361b09de022c168c6ce6d588679be6312aaae9989d0b68ec0aa",
+              "width": 1093,
+              "height": 1036,
+              "jury": "control",
+              "id": "approved spring-shake",
+              "sha256Source": "1402ef4e31019fa3e6e20f587e7283ae2f5fc8e1911f944a1d6cfe8540721f19"
+            }
+          ]
+        }
+      ],
+      "missing": [],
+      "notes": [
+        "left out of the jury: film-first. Its framing does not show the globe and its base whole, so it cannot be cropped to what a control shows",
+        "left out of the jury: film-hook. Its framing does not show the globe and its base whole, so it cannot be cropped to what a control shows",
+        "every image is cropped to 1.45 radii left, 1.45 right, 1.17 up and 1.58 down of the globe centre, at 1093 x 1036"
+      ]
+    },
+    "R5": {
+      "parts": [
+        {
+          "folder": "out/work/packs/round-023/R5-1",
+          "message": "out/work/packs/round-023/R5-1.message.md",
+          "files": [
+            {
+              "name": "set-A-01.jpg",
+              "what": "the whole film, from node tools/sheet.mjs --film --tier final: out/work/sheets/film-preview-final-overview.jpg",
+              "source": "out/work/sheets/film-preview-final-overview.jpg",
+              "sha256": "9204474a3f571ab5925d7d0458fe4337991c6f97e7fe27a6b132ecb400edefc6",
+              "width": 1149,
+              "height": 986
+            },
+            {
+              "name": "set-A-02.jpg",
+              "what": "the whole film, from node tools/sheet.mjs --film --tier final: out/work/sheets/shot-open-preview-final.jpg",
+              "source": "out/work/sheets/shot-open-preview-final.jpg",
+              "sha256": "2d919d0cc8ca247d89393c24cb81c9123cababf00d04a885687353760dab7626",
+              "width": 1149,
+              "height": 986
+            },
+            {
+              "name": "set-A-03.jpg",
+              "what": "the whole film, from node tools/sheet.mjs --film --tier final: out/work/sheets/shot-shake-1-preview-final.jpg",
+              "source": "out/work/sheets/shot-shake-1-preview-final.jpg",
+              "sha256": "68ec53016db04e10e690a9052236e14f2435abb649ce1a6dba2892f740f9f513",
+              "width": 1149,
+              "height": 986
+            },
+            {
+              "name": "set-A-04.jpg",
+              "what": "the whole film, from node tools/sheet.mjs --film --tier final: out/work/sheets/shot-spring-preview-final.jpg",
+              "source": "out/work/sheets/shot-spring-preview-final.jpg",
+              "sha256": "7f2e2083ed24d381df18ca86cd8fe471f7a97992a52740ac8b2e8d8709c33e10",
+              "width": 1149,
+              "height": 986
+            },
+            {
+              "name": "set-A-05.jpg",
+              "what": "the whole film, from node tools/sheet.mjs --film --tier final: out/work/sheets/shot-shake-2-preview-final.jpg",
+              "source": "out/work/sheets/shot-shake-2-preview-final.jpg",
+              "sha256": "f13423918f8b036a417623737fa19837fbceafc94cdecba5a0257bda3b887498",
+              "width": 1149,
+              "height": 986
+            },
+            {
+              "name": "set-A-06.jpg",
+              "what": "the whole film, from node tools/sheet.mjs --film --tier final: out/work/sheets/shot-summer-preview-final.jpg",
+              "source": "out/work/sheets/shot-summer-preview-final.jpg",
+              "sha256": "f55440e642e96be0736812f0a8d719c0d377cf6070c737d6bbd9290b16eacb8f",
+              "width": 1149,
+              "height": 986
+            },
+            {
+              "name": "set-A-07.jpg",
+              "what": "the whole film, from node tools/sheet.mjs --film --tier final: out/work/sheets/shot-shake-3-preview-final.jpg",
+              "source": "out/work/sheets/shot-shake-3-preview-final.jpg",
+              "sha256": "44b0dc64cee8191b0133875d74594bd7ff71b40d988473d169b4aed33390ccc5",
+              "width": 1149,
+              "height": 986
+            },
+            {
+              "name": "set-A-08.jpg",
+              "what": "the whole film, from node tools/sheet.mjs --film --tier final: out/work/sheets/shot-fall-preview-final.jpg",
+              "source": "out/work/sheets/shot-fall-preview-final.jpg",
+              "sha256": "edcd312cb46ebc9afdcfff6b923f78eba313028294b8d43be94e4b2f79e3c71c",
+              "width": 1149,
+              "height": 986
+            },
+            {
+              "name": "set-A-09.jpg",
+              "what": "the whole film, from node tools/sheet.mjs --film --tier final: out/work/sheets/shot-shake-4-preview-final.jpg",
+              "source": "out/work/sheets/shot-shake-4-preview-final.jpg",
+              "sha256": "5cb1e26189c200b86103c5fa77f486adcbc71084fbbed2353b09c7f9a34fd31d",
+              "width": 1149,
+              "height": 986
+            },
+            {
+              "name": "set-A-10.jpg",
+              "what": "the whole film, from node tools/sheet.mjs --film --tier final: out/work/sheets/shot-close-preview-final.jpg",
+              "source": "out/work/sheets/shot-close-preview-final.jpg",
+              "sha256": "b40adcc9fefda2db2f6bfc81ea1e6e1b2a8edf953db9bb51f97d1489838589e9",
+              "width": 1149,
+              "height": 986
+            }
+          ]
+        },
+        {
+          "folder": "out/work/packs/round-023/R5-2",
+          "message": "out/work/packs/round-023/R5-2.message.md",
+          "files": [
+            {
+              "name": "set-B-01.jpg",
+              "what": "frames film-first, film-hook, film-reveal, film-hold-open, film-shake-1-swap, film-shake-1-landing, film-shake-1-landed, film-hold-spring, film-shake-2-swap, final tier: 1 frame 0; 2 the frame at film.hookSeconds; 3 the frame at film.revealBySeconds; 4 the middle of the hold open; 5 the middle of the swap window of shake-1; 6 the landing of shake-1; 7 states.landedSeconds after the landing of shake-1; 8 the middle of the hold spring; 9 the middle of the swap window of shake-2",
+              "sha256": "207f8fcc168be46c04ffe831ce0fce1618d6180b72227909f9c53fd6b4d6c92e",
+              "width": 1365,
+              "height": 834
+            },
+            {
+              "name": "set-B-02.jpg",
+              "what": "frames film-shake-2-landing, film-shake-2-landed, film-hold-summer, film-shake-3-swap, film-shake-3-landing, film-shake-3-landed, film-hold-fall, film-shake-4-swap, film-shake-4-landing, final tier: 10 the landing of shake-2; 11 states.landedSeconds after the landing of shake-2; 12 the middle of the hold summer; 13 the middle of the swap window of shake-3; 14 the landing of shake-3; 15 states.landedSeconds after the landing of shake-3; 16 the middle of the hold fall; 17 the middle of the swap window of shake-4; 18 the landing of shake-4",
+              "sha256": "9c1046d2edf35acc655844ae3557c762a5f2df93e1cd7dec5845daccfa59e5dc",
+              "width": 1365,
+              "height": 834
+            },
+            {
+              "name": "set-B-03.jpg",
+              "what": "frames film-shake-4-landed, film-hold-close, film-last, final tier: 19 states.landedSeconds after the landing of shake-4; 20 the middle of the hold close; 21 the last frame",
+              "sha256": "c49f208da8c97c5c80a0a02129209eb1f9b44ace21c738484480ea5e9a85b3f2",
+              "width": 1365,
+              "height": 274
+            }
+          ]
+        }
+      ],
+      "missing": [],
+      "notes": []
+    },
+    "R6": {
+      "parts": [
+        {
+          "folder": "out/work/packs/round-023/R6",
+          "message": "out/work/packs/round-023/R6.message.md",
+          "files": [
+            {
+              "name": "set-A-01.jpg",
+              "what": "film B, frame 0, 400 px wide",
+              "sha256": "d98ba093a7a5d6b8f1d15fe54bbded2f4e8b2d56b60cceab9c572a67265b81cc",
+              "width": 400,
+              "height": 225
+            },
+            {
+              "name": "set-A-02.jpg",
+              "what": "frames film-frame-0, film-frame-30, film-frame-60, film-frame-90, film-frame-120, film-frame-150, film-frame-180, final tier: 1 the frame at 0.00 s; 2 the frame at 0.50 s; 3 the frame at 1.00 s; 4 the frame at 1.50 s; 5 the frame at 2.00 s; 6 the frame at 2.50 s; 7 the frame at 3.00 s",
+              "sha256": "752d2be493955b7ec60a7f6767309dc9a3aed504e2f15a8def1c9b57ad45e2de",
+              "width": 1212,
+              "height": 747
+            },
+            {
+              "name": "set-B-01.jpg",
+              "what": "film A, frame 0, 400 px wide",
+              "sha256": "85bbc2673a3a6f9e0779c09126d4dac2cd3356fa1251ad885486b0c87f6faff1",
+              "width": 400,
+              "height": 225
+            },
+            {
+              "name": "set-B-02.jpg",
+              "what": "frames opening-frame-0, opening-frame-30, opening-frame-60, opening-frame-90, opening-frame-120, opening-frame-150, opening-frame-180, final tier: 1 the frame at 0.00 s; 2 the frame at 0.50 s; 3 the frame at 1.00 s; 4 the frame at 1.50 s; 5 the frame at 2.00 s; 6 the frame at 2.50 s; 7 the frame at 3.00 s",
+              "sha256": "94d660dcad4f3b4985f395ce109716e3f753bf9d5bf79a4f7674dc2a0d8fc33c",
+              "width": 1212,
+              "height": 747
+            }
+          ]
+        }
+      ],
+      "missing": [],
+      "notes": []
+    },
+    "R7": {
+      "parts": [
+        {
+          "folder": "out/work/packs/round-023/R7-1",
+          "message": "out/work/packs/round-023/R7-1.message.md",
+          "files": [
+            {
+              "name": "set-A-01-a.jpg",
+              "what": "the hold open at 4.80 s: film frame 288 before encoding, out/work/stress/open-274-302-frame-288-source.jpg, resized to fit",
+              "sha256": "c705e7b8764262408effb7d95860a9da9a1966a5c6b75d2ca1e40b4d9f091a59",
+              "width": 1400,
+              "height": 787,
+              "sha256Source": "c6046ad08643a3def59cd198dacda4e02d9cbe2176057ab7a4d1577f3cd0af1b"
+            },
+            {
+              "name": "set-A-01-b.jpg",
+              "what": "the hold open at 4.80 s: the same frame taken out of the encode at 5 Mbps (5.58 Mbps in the file, 37.1 dB against the frame before), out/work/stress/open-274-302-frame-288-5mbps.jpg, resized to fit",
+              "sha256": "39d1053a335eeebe58a63eca80a9ad6bd3a83aaefdd8b91bfd7aee8fac9d4854",
+              "width": 1400,
+              "height": 787,
+              "sha256Source": "7b057be305944e39a6c8d74839c0ca07d357c0390b8907db78076110b054fb85"
+            },
+            {
+              "name": "set-A-02-a.jpg",
+              "what": "the hold open at 4.80 s: native size crops of the frame before encoding: 1 the dark backdrop; 2 the soft discs of light; 3 the surface the globe stands on, left; 4 the surface the globe stands on, right; 5 the particles inside the globe; 6 frost on the glass; 7 fine branches; 8 glow",
+              "sha256": "bdcc762be2b2b37f25a25e3f461604a40210b513d6a46371948435f94a6a262e",
+              "width": 1398,
+              "height": 736
+            },
+            {
+              "name": "set-A-02-b.jpg",
+              "what": "the hold open at 4.80 s: native size crops of the frame out of the encode: 1 the dark backdrop; 2 the soft discs of light; 3 the surface the globe stands on, left; 4 the surface the globe stands on, right; 5 the particles inside the globe; 6 frost on the glass; 7 fine branches; 8 glow",
+              "sha256": "d48c4e257059deb56e9fa6febef01c3dd6d7bf4f9b3a5fa457406ff59362e592",
+              "width": 1398,
+              "height": 736
+            },
+            {
+              "name": "set-B-01-a.jpg",
+              "what": "the hold fall at 40.80 s: film frame 2448 before encoding, out/work/stress/fall-2434-2462-frame-2448-source.jpg, resized to fit",
+              "sha256": "38c532c8349f47d9458ccc59424ae887912b8d531eeb970aba9515009bedf797",
+              "width": 1400,
+              "height": 787,
+              "sha256Source": "264312f12056a383547b945dd12c3c6e5771fd0e9c7df13ec541648ef1329757"
+            },
+            {
+              "name": "set-B-01-b.jpg",
+              "what": "the hold fall at 40.80 s: the same frame taken out of the encode at 5 Mbps (5.27 Mbps in the file, 36.9 dB against the frame before), out/work/stress/fall-2434-2462-frame-2448-5mbps.jpg, resized to fit",
+              "sha256": "939739dc0b8cdf01ebed04540f3a2753613f80f7cb35f2dec43c9aad670f92cf",
+              "width": 1400,
+              "height": 787,
+              "sha256Source": "ed953b8af30a94a4f9a2eee564b08102a576fa45636daaa457aab0e484f2cb3c"
+            },
+            {
+              "name": "set-B-02-a.jpg",
+              "what": "the hold fall at 40.80 s: native size crops of the frame before encoding: 1 the dark backdrop; 2 the soft discs of light; 3 the surface the globe stands on, left; 4 the surface the globe stands on, right; 5 the particles inside the globe; 6 frost on the glass; 7 fine branches; 8 glow",
+              "sha256": "eadfe6408e8ac8773e9ea1ae8bd5ae120ac2529d0562569cf18442e855a570e0",
+              "width": 1398,
+              "height": 736
+            },
+            {
+              "name": "set-B-02-b.jpg",
+              "what": "the hold fall at 40.80 s: native size crops of the frame out of the encode: 1 the dark backdrop; 2 the soft discs of light; 3 the surface the globe stands on, left; 4 the surface the globe stands on, right; 5 the particles inside the globe; 6 frost on the glass; 7 fine branches; 8 glow",
+              "sha256": "60a79243f27c7bc39754e74137b134e2dddeffe562677cebb1c484a3cae35770",
+              "width": 1398,
+              "height": 736
+            }
+          ]
+        },
+        {
+          "folder": "out/work/packs/round-023/R7-2",
+          "message": "out/work/packs/round-023/R7-2.message.md",
+          "files": [
+            {
+              "name": "set-C-01-a.jpg",
+              "what": "the shake shake-1 at 11.10 s: film frame 666 before encoding, out/work/stress/shake-1-652-680-frame-666-source.jpg, resized to fit",
+              "sha256": "4be367ace844b1c9a28eae41e791fd2c82ac4540ac4c6da615d944418a66b9ba",
+              "width": 1400,
+              "height": 787,
+              "sha256Source": "645279017d49fe09a25d4de3862b6f01a50c519674f8f0768a44c6928786d570"
+            },
+            {
+              "name": "set-C-01-b.jpg",
+              "what": "the shake shake-1 at 11.10 s: the same frame taken out of the encode at 5 Mbps (5.34 Mbps in the file, 39.0 dB against the frame before), out/work/stress/shake-1-652-680-frame-666-5mbps.jpg, resized to fit",
+              "sha256": "2c49712843d83bf9af9d058229a77818e13c715e46ea893f5e52e914370bf81c",
+              "width": 1400,
+              "height": 787,
+              "sha256Source": "b522edab1dc547d5f90dcb2bcf9f425416bcc1d3d0d83c427403307f4629e92e"
+            },
+            {
+              "name": "set-C-02-a.jpg",
+              "what": "the shake shake-1 at 11.10 s: native size crops of the frame before encoding: 1 the dark backdrop; 2 the soft discs of light; 3 the surface the globe stands on, left; 4 the surface the globe stands on, right; 5 the particles inside the globe; 6 frost on the glass; 7 fine branches; 8 glow",
+              "sha256": "cb6aa0acf2140ee97809ce93a641e0cfc5cad232282d6ade3936c22a63491fa8",
+              "width": 1398,
+              "height": 736
+            },
+            {
+              "name": "set-C-02-b.jpg",
+              "what": "the shake shake-1 at 11.10 s: native size crops of the frame out of the encode: 1 the dark backdrop; 2 the soft discs of light; 3 the surface the globe stands on, left; 4 the surface the globe stands on, right; 5 the particles inside the globe; 6 frost on the glass; 7 fine branches; 8 glow",
+              "sha256": "6b40399370c205654daf024b8e8db42605dbb5eb03e9d68959070aa7b16f3e9a",
+              "width": 1398,
+              "height": 736
+            },
+            {
+              "name": "set-D-01-a.jpg",
+              "what": "the shake shake-4 at 47.10 s: film frame 2826 before encoding, out/work/stress/shake-4-2812-2840-frame-2826-source.jpg, resized to fit",
+              "sha256": "ff131dda8157d2231b1728f2ffd7318319b567b76823d78afec23bcd83f5b2cf",
+              "width": 1400,
+              "height": 787,
+              "sha256Source": "e073d37f802df9fb49fe91e877aa935819cb8457bd77ba1e6a3d1f171136e9e6"
+            },
+            {
+              "name": "set-D-01-b.jpg",
+              "what": "the shake shake-4 at 47.10 s: the same frame taken out of the encode at 5 Mbps (5.41 Mbps in the file, 38.7 dB against the frame before), out/work/stress/shake-4-2812-2840-frame-2826-5mbps.jpg, resized to fit",
+              "sha256": "f104b1c42adec6ef0804d46fcf66fd435d1840a1d105316dda56bd3be20c95cb",
+              "width": 1400,
+              "height": 787,
+              "sha256Source": "770d4c2da505190e303b19ee071827b1ef7d5cc9f4633ef3ca01f71ad265beca"
+            },
+            {
+              "name": "set-D-02-a.jpg",
+              "what": "the shake shake-4 at 47.10 s: native size crops of the frame before encoding: 1 the dark backdrop; 2 the soft discs of light; 3 the surface the globe stands on, left; 4 the surface the globe stands on, right; 5 the particles inside the globe; 6 frost on the glass; 7 fine branches; 8 glow",
+              "sha256": "3320532e0633b0f2affab447b8a9ad9defbe7df710081eed9f7e2538096c3e88",
+              "width": 1398,
+              "height": 736
+            },
+            {
+              "name": "set-D-02-b.jpg",
+              "what": "the shake shake-4 at 47.10 s: native size crops of the frame out of the encode: 1 the dark backdrop; 2 the soft discs of light; 3 the surface the globe stands on, left; 4 the surface the globe stands on, right; 5 the particles inside the globe; 6 frost on the glass; 7 fine branches; 8 glow",
+              "sha256": "fdf672fc2e02f2fc9f3c7c471208a882ec3de00610048015968b44c60fa91205",
+              "width": 1398,
+              "height": 736
+            }
+          ]
+        }
+      ],
+      "missing": [],
+      "notes": []
+    }
+  }
+}

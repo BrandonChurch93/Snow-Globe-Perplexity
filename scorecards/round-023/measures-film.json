@@ -1,0 +1,394 @@
+{
+  "unit": "film",
+  "tier": "final",
+  "assets": "full",
+  "method": 3,
+  "engineHash": "edec10f0bc22222c",
+  "seasonHashes": {
+    "winter": "5c39d16f98d3d0be",
+    "spring": "c5bc5c38fdabce09",
+    "summer": "e54346370f9c451d",
+    "fall": "762ec02dc7ee1a90"
+  },
+  "browser": "147.0.7727.15",
+  "time": "2026-11-29T13:21:29.119Z",
+  "complete": true,
+  "planned": 36,
+  "red": 0,
+  "measures": [
+    "M1",
+    "M4",
+    "M5"
+  ],
+  "notes": [],
+  "lines": [
+    {
+      "measure": "M1",
+      "still": "film-first",
+      "pass": true,
+      "value": 0,
+      "threshold": 0,
+      "key": "",
+      "detail": "0 invalid values in 2073600 pixels; no framing rule for this camera",
+      "framed": true
+    },
+    {
+      "measure": "M1",
+      "still": "film-hook",
+      "pass": true,
+      "value": 0,
+      "threshold": 0,
+      "key": "",
+      "detail": "0 invalid values in 2073600 pixels; no framing rule for this camera",
+      "framed": true
+    },
+    {
+      "measure": "M1",
+      "still": "film-reveal",
+      "pass": true,
+      "value": 0,
+      "threshold": 0,
+      "key": "",
+      "detail": "0 invalid values in 2073600 pixels; no framing rule for this camera",
+      "framed": true
+    },
+    {
+      "measure": "M1",
+      "still": "film-hold-open",
+      "pass": true,
+      "value": 0,
+      "threshold": 0,
+      "key": "",
+      "detail": "0 invalid values in 2073600 pixels; no framing rule for this camera",
+      "framed": true
+    },
+    {
+      "measure": "M1",
+      "still": "film-shake-1-swap",
+      "pass": true,
+      "value": 0,
+      "threshold": 0,
+      "key": "",
+      "detail": "0 invalid values in 2073600 pixels; no framing rule for this camera",
+      "framed": true
+    },
+    {
+      "measure": "M1",
+      "still": "film-shake-1-landing",
+      "pass": true,
+      "value": 0,
+      "threshold": 0,
+      "key": "",
+      "detail": "0 invalid values in 2073600 pixels; no framing rule for this camera",
+      "framed": true
+    },
+    {
+      "measure": "M1",
+      "still": "film-shake-1-landed",
+      "pass": true,
+      "value": 0,
+      "threshold": 0,
+      "key": "",
+      "detail": "0 invalid values in 2073600 pixels; no framing rule for this camera",
+      "framed": true
+    },
+    {
+      "measure": "M1",
+      "still": "film-hold-spring",
+      "pass": true,
+      "value": 0,
+      "threshold": 0,
+      "key": "",
+      "detail": "0 invalid values in 2073600 pixels; no framing rule for this camera",
+      "framed": true
+    },
+    {
+      "measure": "M1",
+      "still": "film-shake-2-swap",
+      "pass": true,
+      "value": 0,
+      "threshold": 0,
+      "key": "",
+      "detail": "0 invalid values in 2073600 pixels; no framing rule for this camera",
+      "framed": true
+    },
+    {
+      "measure": "M1",
+      "still": "film-shake-2-landing",
+      "pass": true,
+      "value": 0,
+      "threshold": 0,
+      "key": "",
+      "detail": "0 invalid values in 2073600 pixels; no framing rule for this camera",
+      "framed": true
+    },
+    {
+      "measure": "M1",
+      "still": "film-shake-2-landed",
+      "pass": true,
+      "value": 0,
+      "threshold": 0,
+      "key": "",
+      "detail": "0 invalid values in 2073600 pixels; no framing rule for this camera",
+      "framed": true
+    },
+    {
+      "measure": "M1",
+      "still": "film-hold-summer",
+      "pass": true,
+      "value": 0,
+      "threshold": 0,
+      "key": "",
+      "detail": "0 invalid values in 2073600 pixels; no framing rule for this camera",
+      "framed": true
+    },
+    {
+      "measure": "M1",
+      "still": "film-shake-3-swap",
+      "pass": true,
+      "value": 0,
+      "threshold": 0,
+      "key": "",
+      "detail": "0 invalid values in 2073600 pixels; no framing rule for this camera",
+      "framed": true
+    },
+    {
+      "measure": "M1",
+      "still": "film-shake-3-landing",
+      "pass": true,
+      "value": 0,
+      "threshold": 0,
+      "key": "",
+      "detail": "0 invalid values in 2073600 pixels; no framing rule for this camera",
+      "framed": true
+    },
+    {
+      "measure": "M1",
+      "still": "film-shake-3-landed",
+      "pass": true,
+      "value": 0,
+      "threshold": 0,
+      "key": "",
+      "detail": "0 invalid values in 2073600 pixels; no framing rule for this camera",
+      "framed": true
+    },
+    {
+      "measure": "M1",
+      "still": "film-hold-fall",
+      "pass": true,
+      "value": 0,
+      "threshold": 0,
+      "key": "",
+      "detail": "0 invalid values in 2073600 pixels; no framing rule for this camera",
+      "framed": true
+    },
+    {
+      "measure": "M1",
+      "still": "film-shake-4-swap",
+      "pass": true,
+      "value": 0,
+      "threshold": 0,
+      "key": "",
+      "detail": "0 invalid values in 2073600 pixels; no framing rule for this camera",
+      "framed": true
+    },
+    {
+      "measure": "M1",
+      "still": "film-shake-4-landing",
+      "pass": true,
+      "value": 0,
+      "threshold": 0,
+      "key": "",
+      "detail": "0 invalid values in 2073600 pixels; no framing rule for this camera",
+      "framed": true
+    },
+    {
+      "measure": "M1",
+      "still": "film-shake-4-landed",
+      "pass": true,
+      "value": 0,
+      "threshold": 0,
+      "key": "",
+      "detail": "0 invalid values in 2073600 pixels; no framing rule for this camera",
+      "framed": true
+    },
+    {
+      "measure": "M1",
+      "still": "film-hold-close",
+      "pass": true,
+      "value": 0,
+      "threshold": 0,
+      "key": "",
+      "detail": "0 invalid values in 2073600 pixels; no framing rule for this camera",
+      "framed": true
+    },
+    {
+      "measure": "M1",
+      "still": "film-last",
+      "pass": true,
+      "value": 0,
+      "threshold": 0,
+      "key": "",
+      "detail": "0 invalid values in 2073600 pixels; no framing rule for this camera",
+      "framed": true
+    },
+    {
+      "measure": "M1",
+      "still": "opening-typing",
+      "pass": true,
+      "value": 0,
+      "threshold": 0,
+      "key": "",
+      "detail": "0 invalid values in 2073600 pixels; no framing rule for this camera",
+      "framed": true
+    },
+    {
+      "measure": "M1",
+      "still": "opening-reasoning",
+      "pass": true,
+      "value": 0,
+      "threshold": 0,
+      "key": "",
+      "detail": "0 invalid values in 2073600 pixels; no framing rule for this camera",
+      "framed": true
+    },
+    {
+      "measure": "M1",
+      "still": "opening-build",
+      "pass": true,
+      "value": 0,
+      "threshold": 0,
+      "key": "",
+      "detail": "0 invalid values in 2073600 pixels; no framing rule for this camera",
+      "framed": true
+    },
+    {
+      "measure": "M1",
+      "still": "loop-first",
+      "pass": true,
+      "value": 0,
+      "threshold": 0,
+      "key": "",
+      "detail": "0 invalid values in 2073600 pixels; no framing rule for this camera",
+      "framed": true
+    },
+    {
+      "measure": "M1",
+      "still": "loop-strokes",
+      "pass": true,
+      "value": 0,
+      "threshold": 0,
+      "key": "",
+      "detail": "0 invalid values in 2073600 pixels; no framing rule for this camera",
+      "framed": true
+    },
+    {
+      "measure": "M1",
+      "still": "loop-landed",
+      "pass": true,
+      "value": 0,
+      "threshold": 0,
+      "key": "",
+      "detail": "0 invalid values in 2073600 pixels; no framing rule for this camera",
+      "framed": true
+    },
+    {
+      "measure": "M1",
+      "still": "loop-three-quarters",
+      "pass": true,
+      "value": 0,
+      "threshold": 0,
+      "key": "",
+      "detail": "0 invalid values in 2073600 pixels; no framing rule for this camera",
+      "framed": true
+    },
+    {
+      "measure": "M4",
+      "still": "shake-1",
+      "pass": true,
+      "value": 0.9694,
+      "threshold": 0.85,
+      "key": "shake.minCoverAtSwap",
+      "detail": "144094 of 148646 miniature pixels are hidden to at least shake.coverOpacity in the middle of the swap window",
+      "miniature": 148646,
+      "hidden": 144094
+    },
+    {
+      "measure": "M5",
+      "still": "shake-1",
+      "pass": true,
+      "value": 0.9932,
+      "threshold": 0.6,
+      "key": "shake.minVisibleAfterSettle",
+      "detail": "158618 of 159704 miniature pixels are hidden by less than shake.coverOpacity, shake.settleCheckSeconds after the landing",
+      "miniature": 159704,
+      "hidden": 1086
+    },
+    {
+      "measure": "M4",
+      "still": "shake-2",
+      "pass": true,
+      "value": 0.889,
+      "threshold": 0.85,
+      "key": "shake.minCoverAtSwap",
+      "detail": "131288 of 147674 miniature pixels are hidden to at least shake.coverOpacity in the middle of the swap window",
+      "miniature": 147674,
+      "hidden": 131288
+    },
+    {
+      "measure": "M5",
+      "still": "shake-2",
+      "pass": true,
+      "value": 1,
+      "threshold": 0.6,
+      "key": "shake.minVisibleAfterSettle",
+      "detail": "170683 of 170683 miniature pixels are hidden by less than shake.coverOpacity, shake.settleCheckSeconds after the landing",
+      "miniature": 170683,
+      "hidden": 0
+    },
+    {
+      "measure": "M4",
+      "still": "shake-3",
+      "pass": true,
+      "value": 0.9572,
+      "threshold": 0.85,
+      "key": "shake.minCoverAtSwap",
+      "detail": "136549 of 142656 miniature pixels are hidden to at least shake.coverOpacity in the middle of the swap window",
+      "miniature": 142656,
+      "hidden": 136549
+    },
+    {
+      "measure": "M5",
+      "still": "shake-3",
+      "pass": true,
+      "value": 0.99,
+      "threshold": 0.6,
+      "key": "shake.minVisibleAfterSettle",
+      "detail": "137406 of 138793 miniature pixels are hidden by less than shake.coverOpacity, shake.settleCheckSeconds after the landing",
+      "miniature": 138793,
+      "hidden": 1387
+    },
+    {
+      "measure": "M4",
+      "still": "shake-4",
+      "pass": true,
+      "value": 0.961,
+      "threshold": 0.85,
+      "key": "shake.minCoverAtSwap",
+      "detail": "141171 of 146894 miniature pixels are hidden to at least shake.coverOpacity in the middle of the swap window",
+      "miniature": 146894,
+      "hidden": 141171
+    },
+    {
+      "measure": "M5",
+      "still": "shake-4",
+      "pass": true,
+      "value": 0.9998,
+      "threshold": 0.6,
+      "key": "shake.minVisibleAfterSettle",
+      "detail": "155926 of 155962 miniature pixels are hidden by less than shake.coverOpacity, shake.settleCheckSeconds after the landing",
+      "miniature": 155962,
+      "hidden": 36
+    }
+  ]
+}
