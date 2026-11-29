@@ -67,7 +67,8 @@ function end(state, sentence, where = []) {
 function makeCtx(cmd, T, { background, live = true }) {
   fs.mkdirSync(H, { recursive: true })
   const log = file(`job-${cmd}.log`)
-  let out = file(`job-${cmd}.out`)
+  // order 413 b: work in the background writes its lines to a file of its own name until it knows how it ends
+  let out = file(background ? outNow(cmd) : outName(cmd))
   const lines = []
   const write = (f, text) => {
     try {
@@ -217,16 +218,18 @@ const KEPT = { doctor: 'doctor.json', test: 'test.json', check: 'check.json', de
  * it was, byte for byte. What the refusal has to say goes into files of its own name beside them: its report into
  * report-<word>-refused.txt and its record into refused.json. Nothing reads those as if they were the others: the yes
  * for the render names report-test.txt alone, and the status reads refused.json as refusals (lastSaid).
- * Order 410, MUST 7: the lines a word wrote in the background are such a file too. A start keeps job-<word>.out of
- * the run before it aside (job-<word>-before.out); work that ends as a refusal moves its own lines to
- * job-<word>-refused.out and puts the earlier file back under its name, with its bytes and its time of writing.
+ * Order 410, MUST 7, and order 413 b: the lines a word wrote in the background are such a file too. job-<word>.out
+ * holds the lines of the last run of the word that was not refused. A run writes its lines to a file of its own
+ * name (job-<word>-now.out), so that job-<word>.out is not emptied and not moved before the run knows that it is
+ * not refused. A run that is not refused puts its file in the place of job-<word>.out when it ends or is stopped;
+ * a refusal puts its file under job-<word>-refused.out, and job-<word>.out is not touched.
  * The log (job-<word>.log) is one running file of every start and is only ever added to.
  */
 export const refusedReport = (cmd) => `report-${cmd}-refused.txt`
 export const REFUSED = 'refused.json'
 export const refusedOut = (cmd) => `job-${cmd}-refused.out`
 const outName = (cmd) => `job-${cmd}.out`
-const outBefore = (cmd) => `job-${cmd}-before.out`
+export const outNow = (cmd) => `job-${cmd}-now.out`
 
 /** Runs a command to its end and writes its report and its record. The folder of the records is the tool's own, or the one a test of the tool hands in. */
 export async function carryOut(cmd, ctx) {
@@ -242,6 +245,13 @@ export async function carryOut(cmd, ctx) {
   }
   const state = result.pass ? 'PASS' : 'FAIL'
   const refused = !result.pass && !!result.refused
+  // order 413 b: the printed lines of work in the background take their place before the report is written, so
+  // that the sentence, the report and the records say with the same words where they lie if they could not be kept
+  try {
+    ctx.linesEnd?.(result, refused)
+  } catch (e) {
+    ctx.note(`the printed lines of this run: ${String(e?.stack ?? e)}`)
+  }
   const reportFile = file(refused ? refusedReport(cmd) : `report-${cmd}.txt`)
   if (result.rows?.length && !ctx.tables.some((t) => t.rows === result.rows)) ctx.tables.push({ title: `the checks of "${cmd}"`, rows: result.rows, after: result.after })
   if (KEPT[cmd] && !result.refused) {
@@ -318,9 +328,20 @@ async function worker(cmd, T) {
   // the stops in a row that the line counted before this start are carried in the record of the work
   const asked = readOr(jobFile())
   const carried = asked?.id === id && asked.stops ? { stops: asked.stops, doneBefore: asked.doneBefore ?? null } : {}
-  const job = { id, cmd, state: 'running', pid: process.pid, processStart: X.processStart?.(process.pid) ?? null, started: new Date().toISOString(), ...carried }
+  const job = { id, cmd, state: 'running', pid: process.pid, processStart: X.processStart?.(process.pid) ?? null, started: new Date().toISOString(), out: outNow(cmd), ...carried }
   writeJson(jobFile(), job)
   const ctx = makeCtx(cmd, T, { background: true })
+  // order 413 b: once the work knows how it ends its lines take their place, and the record names the file that
+  // holds them where it is not job-<word>.out. A refusal whose lines could not be kept says so in its sentence
+  ctx.linesEnd = (result, refused) => {
+    const own = readOr(jobFile())
+    if (own?.id && own.id !== id) return
+    const settled = settleLines(cmd, ctx, refused)
+    if (settled.out) job.out = settled.out
+    else delete job.out
+    if (settled.said) result.why = `${String(result.why).trimEnd()} (${settled.said})`
+    writeJson(jobFile(), job)
+  }
   ctx.note(`===== ${cmd} started, process ${process.pid}, job ${id} =====`)
   const beat = () => {
     // The record of the work names one start. When it names another by now, a later line has taken the work over:
@@ -418,9 +439,8 @@ async function worker(cmd, T) {
   clearInterval(watching)
   beat()
   const ownRecord = readOr(jobFile())
-  // order 410, MUST 7: a refusal's lines go to a file of their own name, and the lines of the run before it are put back
-  const out = !ownRecord?.id || ownRecord.id === id ? outAfter(cmd, ctx, job, done.refused) : ''
-  if (!ownRecord?.id || ownRecord.id === id) writeJson(jobFile(), { ...job, state: 'done', verdict: done.state, why: done.why, where: done.where, ended: new Date().toISOString(), ...(out ? { out } : {}) })
+  // order 410, MUST 7, and order 413 b: the record names the file of this run's lines where it is not job-<word>.out
+  if (!ownRecord?.id || ownRecord.id === id) writeJson(jobFile(), { ...job, state: 'done', verdict: done.state, why: done.why, where: done.where, ended: new Date().toISOString(), ...(done.refused ? { refused: true } : {}) })
   else ctx.note(`the record of the work names another start by now (${ownRecord.id}); this one leaves it alone`)
   ctx.note(`===== ${cmd} ended: ${done.state} =====`)
   process.exit(0)
@@ -429,13 +449,13 @@ async function worker(cmd, T) {
 function startWorker(cmd, carried = {}) {
   const id = `${cmd}-${Date.now().toString(36)}`
   fs.mkdirSync(H, { recursive: true })
-  writeJson(jobFile(), { id, cmd, state: 'starting', pid: null, started: new Date().toISOString(), ...carried })
-  // order 410, MUST 7: the lines of the run before this one are kept aside until this run knows how it ends
+  // order 413 b: job-<word>.out, the lines of the last run that was not refused, is not emptied and not moved here.
+  // This run writes to a file of its own name, and what an earlier run left under that name is settled first
+  leftLines(cmd)
+  writeJson(jobFile(), { id, cmd, state: 'starting', pid: null, started: new Date().toISOString(), out: outNow(cmd), ...carried })
   try {
-    fs.rmSync(file(outBefore(cmd)), { force: true })
-    if (fs.existsSync(file(outName(cmd)))) fs.renameSync(file(outName(cmd)), file(outBefore(cmd)))
+    fs.writeFileSync(file(outNow(cmd)), '')
   } catch {}
-  fs.writeFileSync(file(outName(cmd)), '')
   fs.rmSync(seenFile(), { force: true })
   process.env.HANDOFF_JOB = id
   if (WIN) {
@@ -452,32 +472,105 @@ function startWorker(cmd, carried = {}) {
   return id
 }
 
-/**
- * Order 410, MUST 7: what becomes of the lines of work in the background when it has ended. Work that ran to its end
- * keeps its lines under job-<word>.out, and the file kept aside at its start is removed. Work that ended as a
- * refusal copies its lines to job-<word>-refused.out, names that file in the record of the work (so that a line
- * that follows reads on there, at the same place), and then puts the earlier file back under its name: a rename,
- * so its bytes and its time of writing are the ones it had. Where there was no earlier file, there is none after.
- * @returns {string} the name of the file that holds this work's lines where it is not job-<word>.out, else ''
- */
-function outAfter(cmd, ctx, job, refused) {
-  const now = file(outName(cmd))
-  const before = file(outBefore(cmd))
+const isFile = (f) => {
   try {
-    if (!refused) {
-      fs.rmSync(before, { force: true })
-      return ''
-    }
-    fs.copyFileSync(now, file(refusedOut(cmd)))
-    ctx.sayInto(refusedOut(cmd))
-    writeJson(jobFile(), { ...job, out: refusedOut(cmd) })
-    if (fs.existsSync(before)) fs.renameSync(before, now)
-    else fs.rmSync(now, { force: true })
-    return refusedOut(cmd)
-  } catch (e) {
-    ctx.note(`the lines of this refusal could not be moved to ${refusedOut(cmd)}: ${e.message}`)
-    return readOr(jobFile())?.out === refusedOut(cmd) ? refusedOut(cmd) : ''
+    return fs.lstatSync(f).isFile()
+  } catch {
+    return false
   }
+}
+
+const hasLines = (f) => {
+  try {
+    return fs.lstatSync(f).isFile() && fs.statSync(f).size > 0
+  } catch {
+    return false
+  }
+}
+
+/** Why a file of the tool could not be put at a path, in plain words. */
+function slotWhy(f, e) {
+  try {
+    if (fs.lstatSync(f).isDirectory()) return 'a folder lies at that path'
+  } catch {}
+  if (e?.code === 'ENOSPC') return 'the disk is full'
+  if (['EBUSY', 'EPERM', 'EACCES'].includes(e?.code)) return 'another program holds that file open, or it may not be written'
+  return String(e?.message ?? e).split('\n')[0]
+}
+
+/**
+ * Order 413 b: what becomes of the lines of work in the background when it knows how it ends. Until then they lie
+ * in job-<word>-now.out, and job-<word>.out holds the lines of the last run that was not refused, untouched.
+ * - A run that is not refused puts its lines in the place of job-<word>.out.
+ * - A refusal puts its lines under job-<word>-refused.out. job-<word>.out keeps the bytes it had.
+ * The file is moved; where it cannot be moved, the lines are written there from what the run said (ctx.lines holds
+ * the same lines). Where that fails too, a folder at the path, a file another program holds, a full disk, the lines
+ * stay where they are, the record of the work names that file, and for a refusal the words for the FAIL sentence
+ * say which path could not be used and where the lines lie.
+ * @returns {{ out: string, said: string }} `out`: the name of the file that holds this run's lines where it is not
+ *   job-<word>.out, else ''; `said`: words for the end of the sentence, else ''
+ */
+function settleLines(cmd, ctx, refused) {
+  const now = file(outNow(cmd))
+  const target = file(refused ? refusedOut(cmd) : outName(cmd))
+  const wrote = isFile(now)
+  let why = ''
+  try {
+    if (!wrote) throw new Error('the file of this run is not there')
+    fs.renameSync(now, target)
+  } catch {
+    try {
+      fs.writeFileSync(target, ctx.lines.length ? `${ctx.lines.join('\n')}\n` : '')
+      if (wrote) fs.rmSync(now, { force: true })
+    } catch (e) {
+      why = slotWhy(target, e)
+    }
+  }
+  if (!why) {
+    ctx.sayInto(refused ? refusedOut(cmd) : outName(cmd))
+    return { out: refused ? refusedOut(cmd) : '', said: '' }
+  }
+  ctx.note(`the printed lines of this run could not be put at ${target}: ${why}`)
+  // the record goes on naming the file of this run, so that no line reads the lines of an earlier run as its own
+  if (!refused) return { out: outNow(cmd), said: '' }
+  return { out: outNow(cmd), said: `The printed lines of this refusal could not be kept at ${target}: ${why}. ${wrote ? `They lie in ${now} until this word is run again, and in the report` : `They could not be written to ${now} either, and stand in the report alone`}` }
+}
+
+/**
+ * Order 413 b: the lines of work that was stopped, which never came to its own end, take the place of
+ * job-<word>.out here: a stop is no refusal. Where the file cannot be moved, the record goes on naming it.
+ * @returns {string} the name of the file that holds the lines of the stopped work
+ */
+function stoppedLines(cmd, job) {
+  if (job?.cmd !== cmd || job.out !== outNow(cmd)) return typeof job?.out === 'string' && job.out ? job.out : outName(cmd)
+  // work that said nothing before it was stopped takes the place of no earlier lines
+  if (!hasLines(file(outNow(cmd)))) return outNow(cmd)
+  try {
+    fs.renameSync(file(outNow(cmd)), file(outName(cmd)))
+    return outName(cmd)
+  } catch {
+    return outNow(cmd)
+  }
+}
+
+/**
+ * Order 413 b: a file of an earlier run that still lies under job-<word>-now.out when the word is started again.
+ * It is there only where its lines could not be put in their place when that run ended. The lines of a refusal are
+ * removed (its sentence said where they lay until now); the lines of a run that was not refused are tried once more.
+ */
+function leftLines(cmd) {
+  const now = file(outNow(cmd))
+  if (!isFile(now)) return
+  const job = readOr(jobFile())
+  if (job?.cmd === cmd && job.out === outNow(cmd) && job.refused !== true && hasLines(now)) {
+    try {
+      fs.renameSync(now, file(outName(cmd)))
+      return
+    } catch {}
+  }
+  try {
+    fs.rmSync(now, { force: true })
+  } catch {}
 }
 
 /** The file that holds the lines of the work in the background of this word: the one its record names, else job-<word>.out. */
@@ -530,7 +623,7 @@ function tailOf(name, most) {
 async function deathReport(cmd, why, { died = true, lines = null, still = false } = {}) {
   const report = file(`report-${cmd}.txt`)
   const bar = '-'.repeat(100)
-  const said = lines ? lines.slice(-40) : tailOf(`job-${cmd}.out`, 40)
+  const said = lines ? lines.slice(-40) : tailOf(outOf(cmd), 40)
   const wrote = tailOf(`job-${cmd}.stderr`, 20)
   const text = [
     `${L.TITLE}: the render handoff, "${cmd}"`,
@@ -585,10 +678,14 @@ async function stopRecord(cmd, job, how, { minutes = 0, seconds = 0, last = '', 
   const beat = readOr(beatFile())
   const done = beat?.id === job.id && typeof beat.framesDone === 'number' ? beat.framesDone : null
   const stops = (job.stops ?? 0) + 1
+  // order 413 b: the lines of the stopped work take the place of job-<word>.out, and the record names no other file
+  const linesIn = stoppedLines(cmd, job)
+  const { out: _now, ...stopped } = job
+  job = { ...stopped, ...(linesIn === outName(cmd) ? {} : { out: linesIn }) }
   const v = A.stopVerdict({ cmd, stops, how, minutes, seconds, last, line: SAME_LINE(cmd), made: (done ?? 0) > (job.doneBefore ?? 0), next: await renderStopNext(cmd) })
   const record = { ...job, state: 'stopped', stops, doneBefore: done ?? job.doneBefore ?? null, final: !v.again, why: v.why, ended: new Date().toISOString() }
   if (!reportFirst) writeJson(jobFile(), record)
-  const where = await deathReport(cmd, v.why, how === 'still' ? { still: true, lines: [...tailOf(`job-${cmd}.out`, 28), `the last lines of the tool that was started (${tail.length}):`, ...tail.map((l) => `| ${l}`)] } : {})
+  const where = await deathReport(cmd, v.why, how === 'still' ? { still: true, lines: [...tailOf(linesIn, 28), `the last lines of the tool that was started (${tail.length}):`, ...tail.map((l) => `| ${l}`)] } : {})
   if (reportFirst) writeJson(jobFile(), { ...record, said: false })
   return { why: v.why, where }
 }
