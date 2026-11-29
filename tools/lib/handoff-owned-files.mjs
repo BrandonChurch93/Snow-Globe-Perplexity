@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
 import { sha256File } from './handoff.mjs'
+import { putFile, takeAway, whatLies } from './handoff-place.mjs'
 
 export const BUNDLE_RECORDS = 'failed-test-ownership'
 const sumOf = (bytes) => crypto.createHash('sha256').update(bytes).digest('hex')
@@ -27,18 +28,18 @@ function recordPath(work, folder) {
 
 function readOwned(work, folder, stat) {
   try {
+    // a record is a plain file at its place: a link there is not read as the tool's record
+    if (whatLies(recordPath(work, folder)) !== 'file') return null
     const record = JSON.parse(fs.readFileSync(recordPath(work, folder), 'utf8'))
     if (record.folder === path.resolve(folder) && record.dev === stat.dev && record.ino === stat.ino && Array.isArray(record.files)) return record
   } catch {}
   return null
 }
 
+// order 422, point 2: the record is written by the handoff's own writer (tools/lib/handoff-place.mjs): made new
+// beside its place under a fresh name, exclusively, and moved onto it, never through a link
 function saveOwned(work, folder, record) {
-  const file = recordPath(work, folder)
-  fs.mkdirSync(path.dirname(file), { recursive: true })
-  const tmp = `${file}.${process.pid}.tmp`
-  fs.writeFileSync(tmp, JSON.stringify(record))
-  fs.renameSync(tmp, file)
+  putFile(recordPath(work, folder), JSON.stringify(record))
 }
 
 /** A Desktop folder with any other or altered entry stays wholly as it is. */
@@ -66,7 +67,8 @@ export function discardBundle(work, folder, say) {
     fs.unlinkSync(file)
   }
   if (record.made) fs.rmdirSync(folder)
-  fs.rmSync(recordPath(work, folder), { force: true })
+  // the record alone is taken away, by its name; what is not a plain file at its path is not removed
+  takeAway(recordPath(work, folder))
   say(`removed the recorded files of the earlier failed test from ${folder}`)
   return true
 }

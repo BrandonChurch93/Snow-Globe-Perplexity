@@ -39,17 +39,21 @@ const readOr = (f, fallback = null) => {
     }
   }
 }
-/** Writes a record whole: beside its place first, then into its place. If the place is held for too long, it is written there directly. */
+/**
+ * Writes a record whole, by the tool's own writer of records (tools/lib/handoff-place.mjs): a new file made beside
+ * its place under a fresh name, exclusively, and moved onto the place. Order 422, point 2: it is never written in
+ * its place, so a second name of the same file keeps its bytes, and where a link, a folder or anything that is not
+ * a plain file lies at the place, or on the way to it, nothing is written and the error says what lies there.
+ * A place that another program holds for longer than the rename waits is tried twice more, and then it is an error.
+ */
 const writeJson = (f, v) => {
-  fs.mkdirSync(path.dirname(f), { recursive: true })
-  const text = JSON.stringify(v, null, 2) + '\n'
-  const tmp = `${f}.${process.pid}.tmp`
-  try {
-    fs.writeFileSync(tmp, text)
-    fs.renameSync(tmp, f)
-  } catch {
-    fs.writeFileSync(f, text)
-    fs.rmSync(tmp, { force: true })
+  for (let i = 0; ; i++) {
+    try {
+      return Place.putJson(f, v)
+    } catch (e) {
+      if (i >= 2 || !['EPERM', 'EACCES', 'EBUSY'].includes(e?.code)) throw e
+      nap(500)
+    }
   }
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -275,7 +279,9 @@ export async function carryOut(cmd, ctx) {
     result = await runCommand(cmd, ctx)
   } catch (e) {
     ctx.note(String(e?.stack ?? e))
-    result = { pass: false, why: `the tool itself stopped on an error, which is a fault of the tool and not of this machine: ${String(e?.message ?? e).split('\n')[0]}`, error: String(e?.stack ?? e) }
+    // order 422, point 2: a place of the tool that is in the way is no fault of the tool. The word says which
+    // path it is and what lies there, and that it was not followed, written, emptied or removed
+    result = Place.isInTheWay(e) ? { pass: false, why: L.placeStopSays(e) } : { pass: false, why: `the tool itself stopped on an error, which is a fault of the tool and not of this machine: ${String(e?.message ?? e).split('\n')[0]}`, error: String(e?.stack ?? e) }
   }
   const state = result.pass ? 'PASS' : 'FAIL'
   const refused = !result.pass && !!result.refused
@@ -323,6 +329,9 @@ export async function carryOut(cmd, ctx) {
   // a refusal is recorded beside the record of how the word last ran to its end, and that record stays as it was
   if (refused) writeJson(file(REFUSED), { ...readOr(file(REFUSED), {}), [cmd]: { ...entry, refused: true, ...(result.for ? { for: result.for } : {}) } })
   else writeJson(file('ended.json'), { ...endedBefore, [cmd]: { ...entry, ...(result.refused ? { refused: true } : {}) } })
+  // order 422 (the reader's line 65, three): the record of the delivery that passed before, kept aside, is taken
+  // away only here, after the PASS of this delivery is recorded
+  if (cmd === 'deliver' && result.pass) ctx.work?.dropPassedBefore?.(ctx)
   return { state, why: result.why, text, where, report: reportFile, refused }
 }
 
@@ -351,8 +360,11 @@ function sweepLeftovers(ctx) {
   let ended = 0
   if (Array.isArray(kids)) for (const child of kids) if (killTree(child)) ended++
   try {
-    fs.rmSync(file('children.json'), { force: true })
-  } catch {}
+    // order 422, point 2: the record alone is taken away, by its name. What is not a plain file there is left
+    Place.takeAway(file('children.json'))
+  } catch (e) {
+    ctx.note(`the record of the started tools could not be taken away at ${file('children.json')}: ${L.whyNotAt(file('children.json'), e)}`)
+  }
   if (ended || browsers) ctx.say(`MEASURED: ended ${ended} recorded ${ended === 1 ? 'tool' : 'tools'} and ${browsers} recorded ${browsers === 1 ? 'browser' : 'browsers'} left by the handoff`)
 }
 
@@ -489,7 +501,7 @@ function startWorker(cmd, carried = {}) {
   // that nothing is written through a link and no file is emptied in its place
   leftLines(cmd)
   writeJson(jobFile(), { id, cmd, state: 'starting', pid: null, started: new Date().toISOString(), out: outNow(cmd), ...carried })
-  fs.rmSync(seenFile(), { force: true })
+  Place.takeAway(seenFile())
   process.env.HANDOFF_JOB = id
   if (WIN) {
     // A process of its own with a hidden console of its own: the tools it starts open no windows, and ending the
@@ -958,6 +970,30 @@ async function status() {
 
 // ---------------------------------------------------------------------------------------------------------------------
 
+/**
+ * Order 422, point 2: the places of a line, each by its whole path: the records this word reads and writes under
+ * out/work/handoff. They are looked at before the line writes anything (inTheWayOf).
+ */
+function placesOf(cmd) {
+  if (cmd === 'status') return []
+  const more = { test: [A.APPROVAL_FILES.render, A.APPROVAL_FILES.asked], approve: [A.APPROVAL_FILES.render, A.APPROVAL_FILES.upload, A.APPROVAL_FILES.asked], render: ['render-state.json', 'browser-moved.json', A.APPROVAL_FILES.ledger, 'approved-chunks.json'], upload: ['upload-release.json'] }
+  return ['job.json', 'job-seen.json', 'heartbeat.json', 'ended.json', REFUSED, 'children.json', ...(KEPT[cmd] ? [KEPT[cmd]] : []), ...(more[cmd] ?? [])].map(file)
+}
+
+/**
+ * Order 422, point 2: the first place of this line that is in the way, with the sentence of the line, or null.
+ * A link, a folder or anything that is not a plain file at a record of the tool, and a link or anything that is
+ * not a real folder between the clone and out/work/handoff, is not followed, not written, not emptied and not
+ * removed: the line ends before it writes anything and names the path and what lies there.
+ */
+function inTheWayOf(cmd) {
+  for (const place of [file('job.json'), ...placesOf(cmd)]) {
+    const why = Place.placeWhy(place)
+    if (why) return L.placeSays(place, why)
+  }
+  return null
+}
+
 async function main() {
   const argv = process.argv.slice(2)
   const problem = L.argProblem(argv)
@@ -973,6 +1009,11 @@ async function main() {
     const { stamp } = await import('./lib/handoff-stamp.mjs')
     const r = await stamp(argv.slice(1))
     end(r.pass ? 'PASS' : 'FAIL', r.why)
+  }
+  // order 422, point 2: a place of this line that is in the way ends the line here, before anything is written
+  if (argv[1] !== '--worker') {
+    const blocked = inTheWayOf(cmd)
+    if (blocked) end('FAIL', blocked)
   }
   if (cmd === 'status') return status()
   if (argv[1] === '--worker') return worker(cmd, T)
@@ -1015,5 +1056,6 @@ async function main() {
 const IMPORTED = !!process.argv[1] && path.basename(process.argv[1]).toLowerCase() !== path.basename(SELF).toLowerCase()
 if (!IMPORTED) main().catch((e) => {
   console.error(e?.stack ?? e)
-  end('FAIL', `the tool itself stopped on an error: ${String(e?.message ?? e).split('\n')[0]}`)
+  // order 422, point 2: a place of the tool that is in the way is named as what it is
+  end('FAIL', Place.isInTheWay(e) ? L.placeStopSays(e) : `the tool itself stopped on an error: ${String(e?.message ?? e).split('\n')[0]}`)
 })

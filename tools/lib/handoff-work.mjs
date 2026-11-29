@@ -6,7 +6,7 @@ import os from 'node:os'
 import path from 'node:path'
 import crypto from 'node:crypto'
 import { spawn, spawnSync } from 'node:child_process'
-import { rel, readJson, writeJson } from './paths.mjs'
+import { rel, readJson } from './paths.mjs'
 import { engineHash } from './hashes.mjs'
 import * as L from './handoff.mjs'
 import * as A from './handoff-approve.mjs'
@@ -46,6 +46,13 @@ const readOr = (file, fallback = null) => {
     return fallback
   }
 }
+/**
+ * Order 422, point 2: the handoff's own writer of records (tools/lib/handoff-place.mjs). A record is made new
+ * beside its place under a fresh name, exclusively, and moved onto the place: it is never written in its place,
+ * and never through a link or over anything that is not a plain file. No record here goes through the writer of
+ * tools/lib/paths.mjs, which the cloud's build uses too and which writes in place.
+ */
+const writeJson = (file, value) => Place.putJson(file, value)
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Children. Every child is a program by its full path or a name the system finds as an .exe: never npm, npx or a
@@ -60,9 +67,11 @@ function trackChild(ctx, pid, on) {
   const started = on ? X.processStart(pid) : null
   if (started) list.push({ pid, started })
   try {
-    fs.mkdirSync(ctx.H, { recursive: true })
-    fs.writeFileSync(f, JSON.stringify(list))
-  } catch {}
+    // order 422, point 2: the record is made new beside its place and moved onto it, never written in its place
+    Place.putFile(f, JSON.stringify(list))
+  } catch (e) {
+    ctx.note?.(`the record of the started tools could not be written at ${f}: ${L.whyNotAt(f, e)}`)
+  }
 }
 
 /**
@@ -962,7 +971,10 @@ async function shortTestOnce(ctx) {
   if (held) result.pack = held.id
   // a test that begins takes away the record of the test before it, and the yes that was given on that test: a test
   // that dies leaves no older pass behind, and every yes belongs to one test
-  for (const f of ['test.json', A.APPROVAL_FILES.render, A.APPROVAL_FILES.asked]) fs.rmSync(path.join(ctx.H, f), { force: true })
+  // order 422, point 2: each is taken away by its name alone, and only where it is a plain file. A link, a folder
+  // or anything else at one of these paths is in the way: it is not removed, and the line that started this work
+  // has said so before the work began (inTheWayOf of tools/handoff.mjs)
+  for (const f of ['test.json', A.APPROVAL_FILES.render, A.APPROVAL_FILES.asked]) Place.takeAway(path.join(ctx.H, f))
   let onFail = () => {}
   const fail = (why) => {
     onFail()
@@ -1689,7 +1701,7 @@ function chunkJudge(mode, now) {
 /** A chunk that does not count leaves the folder of the chunks for good: its film is deleted, its record is kept, and the ledger names it. */
 function rejectChunk(ctx, mode, ledger, what, c, v) {
   const dir = path.join(ctx.H, 'rejected')
-  fs.mkdirSync(dir, { recursive: true })
+  Place.makeFolder(dir)
   const name = `${L.chunkFile(what, c)}-${Date.now().toString(36)}.json`
   try {
     if (v.record) writeJson(path.join(dir, name), { ...v.record, rejected: { why: v.why, time: new Date().toISOString() } })
@@ -1717,7 +1729,6 @@ const ORDER = ['opening', 'film-b', 'loop']
 /** What each film is joined from, as JOINS of tools/lib/master.mjs says it (a test holds the two to each other). */
 export const JOINS = { 'film-b': ['film-b'], 'film-a': ['opening', 'film-b'], loop: ['loop'] }
 function writeApproved(file, list) {
-  fs.mkdirSync(path.dirname(file), { recursive: true })
   writeJson(file, { time: new Date().toISOString(), ...list })
   return file
 }
@@ -2633,23 +2644,39 @@ export async function deliver(ctx, reportText) {
     ctx.note(String(e?.stack ?? e))
     done = { pass: false, why: `the tool itself stopped on an error, which is a fault of the tool and not of this machine: ${String(e?.message ?? e).split('\n')[0]}`, error: String(e?.stack ?? e) }
   }
-  const dropAside = () => {
-    try {
-      if (fs.lstatSync(aside, { throwIfNoEntry: false })?.isFile()) fs.rmSync(aside, { force: true })
-    } catch (e) {
-      ctx.note(`the record kept aside could not be taken away: ${e.message}`)
-    }
-  }
-  // a delivery that passed is the record now, and the one kept aside is not needed any more. A refusal leaves the
-  // record as it was, so the copy made for this line is taken away again. A FAIL takes the place of the record:
-  // its sentence and its record say where the record that passed before it lies
-  if (done.pass) dropAside()
-  else if (done.refused) {
-    if (before.fresh) dropAside()
-  } else if (before.sha256) {
+  // Order 422 (the reader's line 65, three): the record kept aside stays where it lies until a new PASS is
+  // recorded. It is not taken away here: this function ends before the record of this delivery is written. The
+  // word that writes the records takes it away after it wrote the PASS (dropPassedBefore, below), and only where
+  // the file at that path still is the record this line knows by its sha256. A refusal leaves the record as it
+  // was and leaves the copy aside too. A FAIL takes the place of the record: its sentence and its record say where
+  // the record that passed before it lies
+  if (done.pass) ctx.passedBeforeKept = before.sha256
+  else if (!done.refused && before.sha256) {
     done = { ...done, why: `${done.why}. The record of the delivery that passed here before this one is kept at ${aside}`, passedBefore: { file: aside, sha256: before.sha256 } }
   }
   return done
+}
+
+/**
+ * Order 422 (the reader's line 65, three): after the PASS of a delivery is recorded, the record of the delivery
+ * that passed before it, kept aside, is not needed any more and is taken away. Only a plain file that still is
+ * that record by its sha256 is taken away, by its name alone: a link, a folder, or a file with other bytes at that
+ * path is not the tool's copy, and is left where it lies.
+ */
+export function dropPassedBefore(ctx) {
+  const aside = path.join(ctx.H, DELIVER_BEFORE)
+  const sha256 = ctx.passedBeforeKept
+  try {
+    if (!sha256 || Place.whatLies(aside) !== 'file') return false
+    if (L.sha256File(aside) !== sha256) {
+      ctx.note(`the file at ${aside} is not the record this delivery kept aside (another sha256), so it is left where it lies`)
+      return false
+    }
+    return Place.takeAway(aside)
+  } catch (e) {
+    ctx.note(`the record kept aside could not be taken away at ${aside}: ${L.whyNotAt(aside, e)}`)
+    return false
+  }
 }
 
 /** @param {((ctx: any, mode: any) => {file: string, entries: number, bytes: number}) | null} recordsZip */

@@ -224,10 +224,21 @@ export function whyNotAt(file, e) {
   // order 419: a link, a folder or anything else that is not a plain file is in the way, and is named as what it is
   const lies = inTheWay(file)
   if (lies) return lies
+  // order 422: so is a link, or anything that is not a real folder, on the way to the path
+  if (e?.code === 'EINTHEWAY' && e.inTheWay) return e.inTheWay
   if (e?.code === 'ENOSPC') return 'the disk is full'
   if (heldOpen(e)) return 'another program holds that file open, or it may not be written'
   return String(e?.message ?? e).split('\n')[0]
 }
+/**
+ * Order 422, point 2: what a line says where one of its places is in the way before it wrote anything. `why` names
+ * the path that is in the way (the place itself, or a folder on the way to it) and says what lies there.
+ * @param {string} place
+ * @param {{ path: string, words: string }} why
+ */
+export const placeSays = (place, why) => `nothing was started, and no file was written, emptied or removed: ${place} is a place of this tool, and ${why.words}. The tool does not follow what lies there, and does not write to it, empty it or remove it. Brandon moves or renames what lies at ${why.path}, then the same line is run again`
+/** Order 422, point 2: what a word says where a place of the tool was found in the way while it worked. */
+export const placeStopSays = (e) => `the work ended at a place of this tool that is in the way: ${e.place ?? e.path}: ${e.inTheWay ?? e.message}. The tool did not follow what lies there, and did not write to it, empty it or remove it. Brandon moves or renames what lies at ${e.path}, then the same line is run again`
 /** The name a second copy gets beside a file that is held open: "a.mp4" becomes "a (new).mp4". */
 export const besideName = (name) => name.replace(/(\.[^.]+)?$/, (ext) => ` (new)${ext}`)
 

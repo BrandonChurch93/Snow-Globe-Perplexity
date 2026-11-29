@@ -18,6 +18,7 @@ import * as Machine from '../tools/lib/handoff-machine.mjs'
 import * as Work from '../tools/lib/handoff-work.mjs'
 import { JOINS as MASTER_JOINS, approvedChunks, heartbeat as filmToolLine, heldRanges, readChunks } from '../tools/lib/master.mjs'
 import { rel, readJson } from '../tools/lib/paths.mjs'
+import * as Place from '../tools/lib/handoff-place.mjs'
 import { openingPlaces, openingTruth, writeOpeningPlaces } from '../tools/lib/handoff-opening.mjs'
 import { chooseGuideLine, guideCommands, planGuideLine } from '../.github/handoff-proof/guide-lines.mjs'
 
@@ -1900,7 +1901,8 @@ describe("order 312, the guards: Brandon's yes, the build of the test, and the c
     expect(work).toContain('if (changed.length) return fail(A.buildChanged(changed), { refused: true })')
     // the test writes what it passed on, and takes away a yes that was given for an older test
     expect(work).toMatch(/result\.identity = A\.identityOf\(/)
-    expect(work).toContain("for (const f of ['test.json', A.APPROVAL_FILES.render, A.APPROVAL_FILES.asked]) fs.rmSync(path.join(ctx.H, f), { force: true })")
+    // order 422, point 2: each of the three is taken away by the rule of a place of the tool, and only where it is a plain file
+    expect(work).toContain("for (const f of ['test.json', A.APPROVAL_FILES.render, A.APPROVAL_FILES.asked]) Place.takeAway(path.join(ctx.H, f))")
   })
   it("reads the driver's version on Windows, takes the system for it on a Mac, and says when it could not be read", () => {
     const cards = [{ name: 'Intel(R) UHD Graphics', driverVersion: '31.0.101.5186' }, { name: 'NVIDIA GeForce RTX 5080', driverVersion: '32.0.15.6094', driverDate: '2026-10-01' }]
@@ -5405,9 +5407,15 @@ describe('order 410, MUST 7: a line that is refused before any work leaves the r
       expect(fs.readFileSync(aside, 'utf8')).toBe(earlier)
       // the program is closed: the delivery passes, and the record aside is not needed any more
       busy = false
-      const third = await Work.deliver(ctx(), () => 'the report of this delivery')
+      const passing = ctx()
+      const third = await Work.deliver(passing, () => 'the report of this delivery')
       expect(third.why).toContain('the four files and the report are in')
       expect(third.pass).toBe(true)
+      // order 422 (the reader's line 65, three): the record aside is kept until the new PASS is recorded. The work
+      // that passed has not recorded it yet, so the aside lies there still with the bytes that passed; the tool takes
+      // it away after it wrote the records of the PASS (carryOut of tools/handoff.mjs), by this function
+      expect(fs.readFileSync(aside, 'utf8')).toBe(earlier)
+      Work.dropPassedBefore(passing)
       expect(fs.existsSync(aside)).toBe(false)
       // where no delivery passed before, the sentence is the old one, word for word
       busy = true
@@ -6461,7 +6469,10 @@ describe('order 413, e: where a file that is not the tool\'s appears after the c
       for (const [i, name] of d.names.entries()) expect(L.sha256File(path.join(d.folder, name))).toBe(d.made[i].sha256)
       expect(fs.readFileSync(path.join(d.folder, 'Guest.txt'), 'utf8')).toBe('a file of a guest')
       expect(facts410(d.H, kept)).toEqual(before)
-      expect(fs.existsSync(path.join(d.H, 'deliver-passed-before.json'))).toBe(false)
+      // order 422 (the reader's line 65, three): the record kept aside stays until a new PASS is recorded. A refusal
+      // records no PASS, so the copy lies there still, and it is the record that passed by its sha256
+      expect(lies419(path.join(d.H, 'deliver-passed-before.json'))).toMatch(/^a file /)
+      expect(L.sha256File(path.join(d.H, 'deliver-passed-before.json'))).toBe(L.sha256File(record))
       expect(readJson(path.join(d.H, 'refused.json')).deliver).toMatchObject({ state: 'FAIL', refused: true })
       expect(lastLineOf(path.join(d.H, 'report-deliver-refused.txt'))).toBe(said.last)
       // what the next delivery line does with the copies that lie there: Brandon took the file out
@@ -6474,6 +6485,8 @@ describe('order 413, e: where a file that is not the tool\'s appears after the c
       expect(facts410(d.folder, d.names)).toEqual(copies)
       expect(fs.readdirSync(d.folder).sort()).toEqual([...d.names, `${L.TITLE} - Render Report.txt`].sort())
       expect(readJson(record)).toMatchObject({ pass: true, folder: d.folder })
+      // the PASS is recorded: the record kept aside is taken away after it
+      expect(lies419(path.join(d.H, 'deliver-passed-before.json'))).toBe('nothing')
     } finally {
       sweep410(d.root)
     }
@@ -7634,4 +7647,154 @@ describe('order 419, b: the record kept aside is made by the rule of a place of 
       sweep410(d.root)
     }
   }, 240000)
+})
+
+/** Order 422: a clone of a test that holds the tools alone, for the word of the tool's own tests that starts a stand-in and draws nothing. */
+const standInClone422 = () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'order-422-'))
+  fs.cpSync(rel('tools'), path.join(root, 'tools'), { recursive: true })
+  const H = path.join(root, 'out', 'work', 'handoff')
+  fs.mkdirSync(H, { recursive: true })
+  const far = write410(path.join(root, 'far', 'a file that is not the tool\'s.txt'), 'the bytes of a file that is not the tool\'s\n')
+  /** The word still-test with a stand-in that ends well, followed to its end. */
+  const line = () => {
+    let said = line410(root, 'still-test', [], 'fast-watch,still=3,stand-in=slow')
+    for (let i = 0; i < 6 && said.code === 3; i++) said = line410(root, 'still-test', [], 'fast-watch,still=3,stand-in=slow')
+    return said
+  }
+  return { root, H, far, line }
+}
+/** Order 422, point 2: the sentence of a line that ends before it writes anything, because one of its places is in the way. */
+const inTheWay422 = (place: string, words = 'a link lies at that path', at = place) => `FAIL: ${L.placeSays(place, { path: at, words })}`
+
+describe('order 422, point 2, a record: no record of the handoff is written through a link or in its place, and what is not a plain file at a record is not removed', () => {
+  it('422 f 1 a, command line, the word test, with a link at refused.json that points to the report of the short test that passed: the line ends before it writes anything, FAIL and exit 1; its sentence names the path and says that a link lies there; the link is not followed, not written and not removed, and no record and no report is made or changed', (ctx) => {
+    const { root, H } = refusedTest419()
+    try {
+      const place = path.join(H, 'refused.json')
+      link419(ctx, path.join(H, 'report-test.txt'), place)
+      const names = ['test.json', 'report-test.txt', 'ended.json', 'job-test.out', 'refused.json', 'job.json', 'job-seen.json', 'heartbeat.json', 'report-test-refused.txt', 'job-test-now.out', 'job-test-refused.out']
+      const before = all419(H, names)
+      const said = line410(root, 'test')
+      expect(said.code, said.out).toBe(1)
+      // the link is there as it was, and its far end holds its bytes: MEASURED by sha256, size and time
+      expect(all419(H, names)).toEqual(before)
+      expect(lies419(place)).toMatch(/^a link to /)
+      expect(said.last).toBe(inTheWay422(place))
+      expect(said.last).toContain(`${place} is a place of this tool, and a link lies at that path`)
+      expect(fs.readdirSync(H).filter((name) => name.includes('.tmp'))).toEqual([])
+      // Brandon takes the link away: the same line is refused for its own reason, and records that
+      fs.unlinkSync(place)
+      const again = line410(root, 'test')
+      expect(again.code, again.out).toBe(1)
+      expect(again.last).toMatch(WRONG_PACK419)
+      expect(readJson(place).test).toMatchObject({ state: 'FAIL', refused: true })
+    } finally {
+      sweep410(root)
+    }
+  }, 240000)
+
+  it('422 f 1 b, command line, a word that starts a tool, with a second name of a file that is not the tool\'s at children.json: the word ends well, and that file is the same by sha256, by size and by time; with a link there in its place the line ends before it writes anything and names the path', (ctx) => {
+    const made = standInClone422()
+    try {
+      const place = path.join(made.H, 'children.json')
+      link419(ctx, made.far, place, 'second name')
+      const before = lies419(made.far)
+      const said = made.line()
+      expect(said.code, said.out).toBe(0)
+      expect(said.last).toContain('PASS: the stand-in tool ended well')
+      // MEASURED: the file under its other name holds its bytes, and has its one name again
+      expect(lies419(made.far)).toBe(before)
+      expect(fs.readFileSync(made.far, 'utf8')).toBe('the bytes of a file that is not the tool\'s\n')
+      expect(fs.statSync(made.far).nlink).toBe(1)
+      // a link at the same place: the line writes nothing and names it
+      fs.rmSync(place, { force: true })
+      link419(ctx, made.far, place)
+      const names = ['children.json', 'job.json', 'job-seen.json', 'heartbeat.json', 'ended.json', 'report-still-test.txt']
+      const facts = all419(made.H, names)
+      const refused = line410(made.root, 'still-test', [], 'fast-watch,still=3,stand-in=slow')
+      // MEASURED first: the link is there as it was, and no record changed
+      expect(all419(made.H, names)).toEqual(facts)
+      expect(lies419(made.far)).toBe(before)
+      expect(refused.code, refused.out).toBe(1)
+      expect(refused.last).toBe(inTheWay422(place))
+    } finally {
+      sweep410(made.root)
+    }
+  }, 300000)
+
+  it('422 f 1 c, command line: a folder of the tool that is a link (out/work points to a folder that is not the tool\'s): no line writes beyond it. The status and the word test end before they write anything, name the link and say that a folder of the tool belongs there, and the far folder holds what it held', (ctx) => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'order-422-'))
+    try {
+      fs.cpSync(rel('tools'), path.join(root, 'tools'), { recursive: true })
+      const far = path.join(root, 'far')
+      write410(path.join(far, 'handoff', 'ended.json'), '{"a record": "that is not the tool\'s"}\n')
+      fs.mkdirSync(path.join(root, 'out'))
+      const work = path.join(root, 'out', 'work')
+      try {
+        fs.symlinkSync(far, work, 'junction')
+      } catch (e) {
+        console.log(`SKIPPED, not run on this machine: it does not let a test make a link to a folder (${(e as NodeJS.ErrnoException).code})`)
+        ctx.skip()
+      }
+      const before = { names: fs.readdirSync(path.join(far, 'handoff')), record: lies419(path.join(far, 'handoff', 'ended.json')) }
+      const H = path.join(work, 'handoff')
+      for (const word of ['status', 'test', 'deliver']) {
+        const said = line410(root, word)
+        // MEASURED first: nothing was written beyond the link
+        expect({ names: fs.readdirSync(path.join(far, 'handoff')), record: lies419(path.join(far, 'handoff', 'ended.json')) }).toEqual(before)
+        expect(said.code, said.out).toBe(1)
+        expect(said.last).toBe(inTheWay422(path.join(H, 'job.json'), `a link lies at ${work}, where a folder of this tool belongs on the way to that path`, work))
+      }
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true })
+    }
+  }, 120000)
+
+  it('422 f 1 e, by the function: a tool is started while a link lies at the record of the started tools (children.json): nothing is written through the link, the file at its far end is the same by sha256, by size and by time, the link stays, and the log of the word names the path and says that a link lies there', async (ctx) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'order-422-'))
+    try {
+      const far = write410(path.join(dir, 'far.txt'), 'the bytes of a file that is not the tool\'s\n')
+      const H = path.join(dir, 'handoff')
+      fs.mkdirSync(H)
+      const place = path.join(H, 'children.json')
+      link419(ctx, far, place)
+      const before = { far: lies419(far), link: lies419(place) }
+      const notes: string[] = []
+      const ran = await Work.runFile({ H, note: (l: string) => notes.push(l) }, process.execPath, ['-e', 'console.log("a tool that ends at once")'])
+      expect(ran.code).toBe(0)
+      expect({ far: lies419(far), link: lies419(place) }).toEqual(before)
+      expect(notes.join('\n')).toContain(`the record of the started tools could not be written at ${place}: a link lies at that path`)
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('422 f 1 d, by the function: the handoff writes no record through the writer of tools/lib/paths.mjs, and its own writer makes a record new: a second name of the record keeps its bytes, a link at its place is refused and stays, and a link on the way to it is refused', (ctx) => {
+    for (const f of ['handoff-work.mjs', 'handoff-upload.mjs', 'handoff-owned-files.mjs', 'handoff-processes.mjs']) {
+      const text = fs.readFileSync(rel('tools', 'lib', f), 'utf8')
+      expect(/import \{[^}]*\bwriteJson\b[^}]*\} from '\.\/paths\.mjs'/.test(text), f).toBe(false)
+    }
+    expect(fs.readFileSync(rel('tools', 'handoff.mjs'), 'utf8')).not.toContain('fs.writeFileSync(f, text)')
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'order-422-'))
+    try {
+      const record = write410(path.join(dir, 'approval-render.json'), '{"yes": "of the test before"}\n')
+      const other = path.join(dir, 'kept elsewhere.json')
+      link419(ctx, record, other, 'second name')
+      const before = lies419(other)
+      Place.putJson(record, { yes: 'of this test' })
+      expect(readJson(record)).toEqual({ yes: 'of this test' })
+      expect(lies419(other)).toBe(before)
+      const linked = path.join(dir, 'chunk-ledger.json')
+      link419(ctx, other, linked)
+      expect(() => Place.putJson(linked, { drawn: {} })).toThrow('a link lies at that path')
+      expect(lies419(linked)).toMatch(/^a link to /)
+      expect(() => Place.takeAway(linked)).toThrow('a link lies at that path')
+      expect(lies419(linked)).toMatch(/^a link to /)
+      expect(lies419(other)).toBe(before)
+      expect(fs.readdirSync(dir).filter((name) => name.includes('.tmp'))).toEqual([])
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })
 })

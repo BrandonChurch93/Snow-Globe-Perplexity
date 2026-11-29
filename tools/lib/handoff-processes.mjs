@@ -3,6 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { rel } from './paths.mjs'
+import * as Place from './handoff-place.mjs'
 
 export const PROFILE_ENV = 'SHOWCASE_HANDOFF_PROFILE_ROOT'
 export const profileRoot = (work) => path.join(work, 'browser-profiles')
@@ -98,13 +99,16 @@ export function rememberBrowser(work, pid, profile) {
   const record = { pid, started: processStart(pid), profile }
   if (!validProfile(work, profile) || !stopVerifiedProcess(record, { stop: false, profile })) throw new Error('the handoff could not verify its browser process and profile')
   const folder = browserRecords(work)
-  fs.mkdirSync(folder, { recursive: true })
   const file = path.join(folder, `${pid}.json`)
-  fs.writeFileSync(file, JSON.stringify(record))
+  // order 422, point 2: the record is made new beside its place and moved onto it, in a folder that is a real
+  // folder; a link, a folder or anything that is not a plain file at its path is in the way and is not written
+  Place.putFile(file, JSON.stringify(record))
   return () => {
     try {
+      // read and taken away only where a plain file lies there: a link is not read as the record and not removed
+      if (Place.whatLies(file) !== 'file') return
       const saved = JSON.parse(fs.readFileSync(file, 'utf8'))
-      if (saved.pid === pid && saved.started === record.started && saved.profile === profile) fs.rmSync(file)
+      if (saved.pid === pid && saved.started === record.started && saved.profile === profile) Place.takeAway(file)
     } catch {}
   }
 }
@@ -121,8 +125,11 @@ export function endRememberedBrowsers(work) {
     try {
       if (!fs.lstatSync(file).isFile()) continue
       const record = JSON.parse(fs.readFileSync(file, 'utf8'))
-      if (name === `${record.pid}.json` && validProfile(work, record.profile) && stopVerifiedProcess(record, { profile: record.profile })) ended++
-      fs.rmSync(file)
+      // order 422, point 2: only a record of the tool is taken away: one that names the process of its own file
+      // name and a profile of this clone. A file of that name that is no such record is left where it lies
+      if (!(name === `${record?.pid}.json` && validProfile(work, record.profile))) continue
+      if (stopVerifiedProcess(record, { profile: record.profile })) ended++
+      Place.takeAway(file)
     } catch {}
   }
   return ended

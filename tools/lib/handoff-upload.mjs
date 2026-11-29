@@ -12,16 +12,16 @@ import { rel } from './paths.mjs'
 import * as L from './handoff.mjs'
 import * as X from './handoff-machine.mjs'
 import * as W from './handoff-work.mjs'
+import * as Place from './handoff-place.mjs'
 import { zipWrite, zipRead } from './handoff-zip.mjs'
 import { privateRecord, redactRecordText, releaseBody, releaseMachine, safeDraftIdentity } from './handoff-record-privacy.mjs'
 import { readAssetStream, sha256Hex } from './handoff-release-assets.mjs'
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const mb = (bytes) => (bytes < 1e5 ? `${bytes} bytes` : `${(bytes / 1e6).toFixed(1)} MB`)
-const writeJson = (f, v) => {
-  fs.mkdirSync(path.dirname(f), { recursive: true })
-  fs.writeFileSync(f, JSON.stringify(v, null, 2) + '\n')
-}
+// order 422, point 2: the handoff's own writer of records: a new file beside the place, moved onto it, never
+// written in its place and never through a link (tools/lib/handoff-place.mjs)
+const writeJson = (f, v) => Place.putJson(f, v)
 
 // ---------------------------------------------------------------------------------------------------------------------
 // gh.
