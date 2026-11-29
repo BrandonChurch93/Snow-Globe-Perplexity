@@ -1741,7 +1741,12 @@ function chunkJudge(mode, now) {
   }
 }
 
-/** A chunk that does not count leaves the folder of the chunks for good: its film is deleted, its record is kept, and the ledger names it. */
+/**
+ * A chunk that does not count leaves the folder of the chunks for good: its film is deleted, its record is kept, and
+ * the ledger names it.
+ * @returns {{ path: string, why: string, inTheWay: string | null }[]} what of the film still lies there and why
+ *   it was not removed (order 433, point 2): nothing where the film is gone
+ */
 export function rejectChunk(ctx, mode, ledger, what, c, v) {
   const dir = path.join(ctx.H, 'rejected')
   Place.makeTree(ctx.H, dir)
@@ -1758,16 +1763,31 @@ export function rejectChunk(ctx, mode, ledger, what, c, v) {
   // Order 422, point 2: each file goes by its name alone and only where a plain file lies there, in a folder that
   // is a real folder. A part is named by the record of the chunk: only a plain name is taken from it, so that no
   // path a record holds leads out of the folder of the chunks. The frames in work go as a tree of the tool's own
+  // Order 433, point 2: what still lies there after this is given back with the reason, so that the render says
+  // that a film is deleted only when it is gone. The record of the chunk leaves after its film: while the film
+  // lies there the record stays beside it, and the next start of the render meets the pair again as rejected
+  /** @type {{ path: string, why: string, inTheWay: string | null }[]} */
+  const left = []
   const gone = (f) => {
+    const kind = Place.whatLies(f)
+    if (kind === 'nothing') return
+    const chain = Place.chainWhy(f)
+    if (chain) return void left.push({ path: f, why: chain.words, inTheWay: chain.path })
+    if (kind !== 'file') return void left.push({ path: f, why: Place.IN_THE_WAY[kind], inTheWay: f })
     try {
-      if (Place.whatLies(f) === 'file' && !Place.chainWhy(f)) fs.rmSync(f, { force: true })
-    } catch {}
+      fs.rmSync(f, { force: true })
+      if (Place.whatLies(f) !== 'nothing') left.push({ path: f, why: 'the system took the removal and the file is still there', inTheWay: null })
+    } catch (e) {
+      left.push({ path: f, why: `the system did not let the tool remove it: ${String(e?.code ?? e?.message ?? e).split('\n')[0]}`, inTheWay: null })
+    }
   }
   for (const p of v.record?.parts ?? []) if (L.plainName(p?.file)) gone(path.join(chunksDir(mode), what, p.file))
-  for (const ext of ['mp4', 'json', 'jpg']) gone(`${v.stem}.${ext}`)
+  for (const ext of ['mp4', 'jpg']) gone(`${v.stem}.${ext}`)
+  if (!left.length) gone(`${v.stem}.json`)
   try {
     Place.removeTree(ctx.H, framesFolder(mode, what, c))
   } catch {}
+  return left
 }
 
 /**
@@ -2159,8 +2179,14 @@ export async function fullRender(ctx) {
     for (const c of L.chunkLines(part.first, part.last, mode.chunk)) {
       const v = judge(part.what, c)
       if (!v.there || !v.why) continue
+      // order 433, point 2: the film is said to be deleted after it is gone. Where it still lies there the render
+      // ends here, before it draws, and says what lies there, why, and what mends it
+      const left = rejectChunk(ctx, mode, ledger, part.what, c, v)
+      if (left.length) {
+        awake.stop()
+        return fail(`the chunk ${L.chunkFile(part.what, c)} on disk is not taken: ${v.why}. ${L.filmStaysSays(left)}. The chunk is listed in ${short(ledgerFile(ctx))} and is never taken again. The render stops here. ${L.filmStaysNext(left, 'node tools/handoff.mjs render')}`)
+      }
       ctx.say(`the chunk ${L.chunkFile(part.what, c)} on disk is not taken: ${v.why}. Its film is deleted and it is drawn again`)
-      rejectChunk(ctx, mode, ledger, part.what, c, v)
       setAside++
     }
   }
@@ -2321,6 +2347,7 @@ export async function fullRender(ctx) {
       }
       // every chunk of the batch says what drew it, and counts only as the approved test's build with its own bytes
       let bad = ''
+      let stays = ''
       for (const c of batch) {
         const v = judge(part.what, c)
         if (!v.there || !v.record) return end(fail(`the chunk ${L.chunkFile(part.what, c)} left no record`))
@@ -2328,11 +2355,14 @@ export async function fullRender(ctx) {
         if (!why && engine && L.softwareName(v.record.graphics) && !ctx.T.software) why = `it was drawn in software ("${v.record.graphics}")`
         if (!why && engine && driverAfter !== expected.driver) why = `the card's driver was ${driverAfter} after its batch, and the test passed on ${expected.driver}`
         if (!why) continue
-        ctx.say(`the chunk ${L.chunkFile(part.what, c)} that was just drawn is not taken: ${why}. Its film is deleted`)
-        rejectChunk(ctx, mode, ledger, part.what, c, { ...v, why })
+        // order 433, point 2: the film is said to be deleted after it is gone, else what still lies there and why
+        const left = rejectChunk(ctx, mode, ledger, part.what, c, { ...v, why })
+        if (!left.length) ctx.say(`the chunk ${L.chunkFile(part.what, c)} that was just drawn is not taken: ${why}. Its film is deleted`)
+        else ctx.say(`the chunk ${L.chunkFile(part.what, c)} that was just drawn is not taken: ${why}. ${L.filmStaysSays(left)}. ${L.FILM_STAYS_LATER}`)
+        if (!bad && left.length) stays = ` ${L.filmStaysSays(left)}. ${L.FILM_STAYS_LATER}.`
         bad ||= `the chunk ${L.chunkFile(part.what, c)} that was just drawn is not taken: ${why}`
       }
-      if (bad) return end(fail(`${bad}. It is not taken a second time, and what the tool rejected is listed in ${short(ledgerFile(ctx))}. Stop and report`))
+      if (bad) return end(fail(`${bad}. It is not taken a second time, and what the tool rejected is listed in ${short(ledgerFile(ctx))}.${stays} Stop and report`))
       count.read()
       ctx.say(beat().line)
     }

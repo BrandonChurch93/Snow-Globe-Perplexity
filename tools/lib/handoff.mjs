@@ -267,6 +267,26 @@ export function leftLinesSay(cmd, now, tried, line) {
 /** Order 422, point 2: what a word says where a place of the tool was found in the way while it worked. */
 export const placeStopSays = (e) => `the work ended at a place of this tool that is in the way: ${e.place ?? e.path}: ${e.inTheWay ?? e.message}. The tool did not follow what lies there, and did not write to it, empty it or remove it. Brandon moves or renames what lies at ${e.path}, then the same line is run again`
 /**
+ * Order 433, point 2: what the render says of a chunk that it does not take where its film could not be deleted.
+ * A film is said to be deleted only after it is gone. Where it still lies there, these words name each path and
+ * say why it was not removed.
+ * @param {{ path: string, why: string }[]} left what still lies there
+ */
+export const filmStaysSays = (left) => `Its film is not deleted: ${left.map((l) => `${l.path} still lies there (${l.why})`).join(', and ')}`
+/**
+ * What mends it where a finished chunk on disk is not taken and its film still lies there. Something that is not
+ * a plain file of the tool is Brandon's to move, by the row of what every line can say. A plain file that the
+ * system did not let go is tried once more by the same line.
+ * @param {{ inTheWay?: string | null }[]} left
+ * @param {string} line the render line
+ */
+export const filmStaysNext = (left, line) => {
+  const way = left.find((l) => l.inTheWay)?.inTheWay
+  return way ? `Brandon moves or renames what lies at ${way}, then the same line is run again` : `Run the same line once more: ${line}. If it says this again, stop and report`
+}
+/** The same where the chunk was just drawn and the render ends with stop and report: no line is named to run. */
+export const FILM_STAYS_LATER = 'The render line deletes it before it draws again, or says then what is in the way'
+/**
  * Order 422, point 2: the files of messages the tool writes under out/work/handoff: what the shader compiler said
  * on the doctor's page, and across the film in the short test. Each is put at its place whole, as a new file.
  */

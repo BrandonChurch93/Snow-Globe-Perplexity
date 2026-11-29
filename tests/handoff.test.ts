@@ -2193,7 +2193,7 @@ describe("order 312, the guards: Brandon's yes, the build of the test, and the c
     expect(A.chunkProblem({ what: 'opening', record, bytesSha: SHA('9'), identity: id, calibration: id.calibration, drawn: null, rejected: [{ key: 'opening/x', time: record.time, sha256: record.sha256 }], key: 'opening/x' })).toContain('never taken again')
     // what was rejected leaves the folder of the chunks, so that no later step joins it, and is written into the ledger first
     expect(A.APPROVAL_FILES.ledger).toBe('chunk-ledger.json')
-    const reject = work.slice(work.indexOf('function rejectChunk('), work.indexOf('function rejectChunk(') + 1600)
+    const reject = work.slice(work.indexOf('function rejectChunk('), work.indexOf('\n}\n', work.indexOf('function rejectChunk(')))
     expect(reject).toContain('ledger.rejected.push(')
     expect(reject.indexOf('writeJson(ledgerFile(ctx), ledger)')).toBeGreaterThan(-1)
     expect(reject.indexOf('writeJson(ledgerFile(ctx), ledger)')).toBeLessThan(reject.indexOf('fs.rmSync('))
@@ -8756,6 +8756,108 @@ describe('order 422, point 2, a tree that the tool resets, moves or removes: a f
       sweep410(root)
     }
   }, 480000)
+
+  it('433 2 a, by the function that takes a chunk out that does not count, with the removal of its film made to fail (a film in a folder that lets nothing be removed, then a link at the place of the film): the function gives back what still lies there and why, the record of the chunk stays beside the film, the far file keeps its bytes, and the words say that the film is not deleted and never that it is; with the film gone it gives back nothing', (ctx) => {
+    const t = fs.mkdtempSync(path.join(os.tmpdir(), 'order-433-chunk-'))
+    const what = 'a-film-of-order-433'
+    const shut = path.join(t, 'shut', what)
+    try {
+      const H = path.join(t, 'H')
+      const c = { first: 0, last: 5 }
+      const key = `${what}:0-5`
+      const far = write410(path.join(t, 'far', 'a file that is not the tool\'s.txt'), FAR)
+      const take = (stem: string): { path: string; why: string; inTheWay: string | null }[] => {
+        const ledger = { drawn: { [key]: { driver: 'a driver' } }, rejected: [] as { key: string }[] }
+        return Work.rejectChunk({ H }, { small: true }, ledger, what, c, { record: { time: 'then', sha256: SHA('a'), parts: [] }, why: 'it was drawn by another build', key, stem })
+      }
+      const lies = (stem: string) => ({ film: Place.whatLies(`${stem}.mp4`), record: Place.whatLies(`${stem}.json`) })
+      const got: Record<string, unknown> = {}
+      const wanted: Record<string, unknown> = {}
+      // a plain film in a folder that lets nothing be removed (not on Windows, and not for a user who may do all)
+      const shutStem = path.join(shut, L.chunkFile(what, c))
+      const canShut = process.platform !== 'win32' && process.getuid?.() !== 0
+      if (canShut) {
+        for (const ext of ['mp4', 'json']) write410(`${shutStem}.${ext}`, 'of the chunk')
+        fs.chmodSync(shut, 0o555)
+        got.shut = { left: take(shutStem), ...lies(shutStem) }
+        wanted.shut = { left: [{ path: `${shutStem}.mp4`, why: 'the system did not let the tool remove it: EACCES', inTheWay: null }], film: 'file', record: 'file' }
+      } else console.log('NOT RUN on this machine: the film in a folder that lets nothing be removed (Windows, or a user who may do all)')
+      // a link at the place of the film, which points at a far file
+      const stem = path.join(t, 'chunks', what, L.chunkFile(what, c))
+      write410(`${stem}.json`, 'the record of the chunk')
+      link419(ctx, far, `${stem}.mp4`)
+      got.link = { left: take(stem), ...lies(stem), far: fs.readFileSync(far, 'utf8') }
+      wanted.link = { left: [{ path: `${stem}.mp4`, why: 'a link lies at that path', inTheWay: `${stem}.mp4` }], film: 'link', record: 'file', far: FAR }
+      // the film gone: nothing is given back, and the record goes after the film
+      const plain = path.join(t, 'plain', what, L.chunkFile(what, c))
+      for (const ext of ['mp4', 'json']) write410(`${plain}.${ext}`, 'of the chunk')
+      got.plain = { left: take(plain), ...lies(plain) }
+      wanted.plain = { left: [], film: 'nothing', record: 'nothing' }
+      expect(got).toEqual(wanted)
+      // the words of the render for what is left, by the one function that both places of the render call
+      const left = (got.link as { left: { path: string; why: string; inTheWay: string | null }[] }).left
+      expect(L.filmStaysSays(left)).toBe(`Its film is not deleted: ${stem}.mp4 still lies there (a link lies at that path)`)
+      expect(L.filmStaysNext(left, 'node tools/handoff.mjs render')).toBe(`Brandon moves or renames what lies at ${stem}.mp4, then the same line is run again`)
+      expect(L.filmStaysNext([{ inTheWay: null }], 'node tools/handoff.mjs render')).toBe('Run the same line once more: node tools/handoff.mjs render. If it says this again, stop and report')
+      expect(L.FILM_STAYS_LATER).toBe('The render line deletes it before it draws again, or says then what is in the way')
+      // both places of the render say deleted only behind the function, and where nothing is left
+      const work = fs.readFileSync(rel('tools', 'lib', 'handoff-work.mjs'), 'utf8')
+      const render = work.slice(work.indexOf('export async function fullRender('), work.indexOf('export async function check('))
+      const deleted = [...render.matchAll(/Its film is deleted/g)].map((m) => m.index!)
+      expect(deleted).toHaveLength(2)
+      for (const at of deleted) {
+        const before = render.slice(0, at)
+        expect(before.lastIndexOf('const left = rejectChunk(ctx, mode, ledger, part.what, c, ')).toBeGreaterThan(before.lastIndexOf('const v = judge(part.what, c)'))
+      }
+      expect(render).toContain('if (!left.length) ctx.say(`the chunk ${L.chunkFile(part.what, c)} that was just drawn is not taken: ${why}. Its film is deleted`)')
+      expect(render).toContain('if (left.length) {\n        awake.stop()\n        return fail(`the chunk ${L.chunkFile(part.what, c)} on disk is not taken: ${v.why}. ${L.filmStaysSays(left)}. ')
+    } finally {
+      if (fs.existsSync(shut)) fs.chmodSync(shut, 0o755)
+      fs.rmSync(t, { recursive: true, force: true })
+    }
+  })
+
+  it.skipIf(!LINUX || !BUILT)('433 2 b, command line, the render line of the tool\'s own small run, with a finished chunk on disk that does not count and a link at the place of its film: no line says that the film is deleted; the line ends FAIL and exit 1 before it draws, names the path, says that a link lies there and that Brandon moves or renames what lies there; the link, the far file and the record of the chunk stay, and the ledger lists the chunk', async (ctx) => {
+    const { root, H, env } = built422(PASSED419)
+    const t = fs.mkdtempSync(path.join(os.tmpdir(), 'order-433-far-'))
+    try {
+      // a short test that passed here, and a yes of Brandon that fits this machine, this build and that test
+      const { machineId } = await import('../tools/lib/browser.mjs')
+      const testFilm = write410(path.join(H, 'test', 'the-test-film.mp4'), 'the test film of this test')
+      const report = write410(path.join(H, 'report-test.txt'), 'the report of the short test that passed here\n')
+      const { identity } = await passedTest410(root, H, { testFilm: { file: testFilm, sha256: L.sha256File(testFilm) }, longRun: [] }, { yes: false })
+      const test = readJson(path.join(H, 'test.json'))
+      const covered = ['hours', 'disk', 'power', 'restart', 'cloud', 'driver', 'awake'].map((kind) => ({ kind, text: 'covered by this yes' }))
+      const yes = A.renderApproval({ words: 'yes the full render may start', time: new Date(Date.parse(test.time) + 60000).toISOString(), machine: machineId(), identity, test: { time: test.time, report: { path: report, sha256: L.sha256File(report) }, film: { path: testFilm, sha256: L.sha256File(testFilm) }, sheet: { path: 'none was made by this test', sha256: 'none' } }, projection: null, disk: { needBytes: 1, freeBytes: 2 }, longRun: covered, look: [], small: true })
+      fs.writeFileSync(path.join(H, A.APPROVAL_FILES.render), JSON.stringify(yes.record))
+      own422(H)
+      const far = write410(path.join(t, 'a file that is not the tool\'s.txt'), FAR)
+      const name = L.chunkFile('film-b', { first: 0, last: 5 })
+      const stem = path.join(root, 'out', 'master', 'test', 'film-b', name)
+      write410(`${stem}.json`, JSON.stringify({ time: 'then', sha256: SHA('a'), parts: [] }) + '\n')
+      link419(ctx, far, `${stem}.mp4`)
+      // every line the render printed: what the line shows, and the files of printed lines beside the records
+      const printed: string[] = []
+      const now = () => fs.readdirSync(H).filter((n) => /\.(out|txt|log)$/.test(n) && Place.whatLies(path.join(H, n)) === 'file').map((n) => fs.readFileSync(path.join(H, n), 'utf8'))
+      let said = line410(root, 'render', [], SMALL410, env)
+      printed.push(said.out, ...now())
+      // (on the code before this order the line says that the film is deleted, and goes on to draw)
+      for (let n = 0; n < 90 && said.code === 3 && !printed.join('\n').includes('Its film is deleted'); n++) printed.push((said = line410(root, 'render', [], SMALL410, env)).out, ...now())
+      const lines = [...new Set(printed.join('\n').split('\n').filter((l) => l.includes(`the chunk ${name} `)))]
+      expect({ saysDeleted: lines.filter((l) => l.includes('Its film is deleted')), film: Place.whatLies(`${stem}.mp4`), far: fs.readFileSync(far, 'utf8') }).toEqual({ saysDeleted: [], film: 'link', far: FAR })
+      expect(said.code, said.out).toBe(1)
+      const film = `${stem}.mp4`
+      const SAYS = new RegExp(`^FAIL: the chunk ${name} on disk is not taken: its bytes are not the ones its record names \\(sha256 [0-9a-f]{12}, the record says a{12}\\)\\. Its film is not deleted: (.+) still lies there \\(a link lies at that path\\)\\. The chunk is listed in out/work/handoff/chunk-ledger\\.json and is never taken again\\. The render stops here\\. Brandon moves or renames what lies at (.+), then the same line is run again$`)
+      expect(said.last).toMatch(SAYS)
+      expect(SAYS.exec(said.last)!.slice(1).map((p) => fs.realpathSync(path.dirname(p)) + path.sep + path.basename(p))).toEqual([film, film].map((p) => fs.realpathSync(path.dirname(p)) + path.sep + path.basename(p)))
+      expect(Place.whatLies(`${stem}.json`)).toBe('file')
+      expect(readJson(path.join(H, 'chunk-ledger.json')).rejected.map((r: { key: string; why: string }) => [r.key, r.why.split(' (')[0]])).toEqual([[`film-b/${name}`, 'its bytes are not the ones its record names']])
+    } finally {
+      endWork422(root, 'render', SMALL410, env)
+      sweep410(root)
+      fs.rmSync(t, { recursive: true, force: true })
+    }
+  }, 480000)
 })
 
 /**
@@ -9751,7 +9853,7 @@ const inOrder430 = (parts: string[], sentence: string) => {
 }
 // The functions and the constants of the handoff that make a reason which a line says after FAIL: a sentence that
 // is returned, pushed or named inside one of them is a sentence of a FAIL.
-const REASONS_430 = new Set(['stampProblems', 'renderRefusals', 'renderApprovalProblems', 'uploadApprovalProblems', 'placeProblem', 'filmOfApproved', 'desktopRoom', 'leftLinesSay', 'placeStopSays', 'jobLeftSays', 'ghMissing', 'stopVerdict', 'notReadyReasons', 'fullRender', 'buildChanged', 'NOT_STARTED', 'hashCause', 'heldSentence', 'notSignedIn', 'notPrivate', 'NOT_RELEASED', 'PACK_STOP', 'NO_IDENTITY', 'BUILD_CHANGED', 'NO_REPO', 'approveArgs', 'ground', 'openHeld', 'keepPassedBefore', 'jobStep', 'check'])
+const REASONS_430 = new Set(['stampProblems', 'renderRefusals', 'renderApprovalProblems', 'uploadApprovalProblems', 'placeProblem', 'filmOfApproved', 'desktopRoom', 'leftLinesSay', 'placeStopSays', 'filmStaysSays', 'filmStaysNext', 'FILM_STAYS_LATER', 'jobLeftSays', 'ghMissing', 'stopVerdict', 'notReadyReasons', 'fullRender', 'buildChanged', 'NOT_STARTED', 'hashCause', 'heldSentence', 'notSignedIn', 'notPrivate', 'NOT_RELEASED', 'PACK_STOP', 'NO_IDENTITY', 'BUILD_CHANGED', 'NO_REPO', 'approveArgs', 'ground', 'openHeld', 'keepPassedBefore', 'jobStep', 'check'])
 /**
  * Every place of the handoff's own sources (tools/handoff.mjs and tools/lib/handoff*.mjs, without the stamp, the
  * stand-in of the tests and the list itself) at which words of four or more are said after FAIL. The kinds of
