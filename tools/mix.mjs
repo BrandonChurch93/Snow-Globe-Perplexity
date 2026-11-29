@@ -22,6 +22,8 @@ if (freeDiskGb() < cfg.sandbox.minFreeDiskGb) fail(`only ${freeDiskGb().toFixed(
 
 // Order 352, M2 b: the saved cut is held against the cut the config gives now, before a sound is read. A saved cut whose
 // opening is another's stops the mix here with one line, and nothing is written (tools/lib/cutcheck.mjs).
+// Order 365, B: the hold also compares the rate of the saved cut, the length of its opening and the time of every opening
+// cue. Every mix below, the final one and its gate among them, takes the cut this line gives back and no other.
 // --stand-in DIR is for the tool's own tests of the final mix: the saved cut, the kept sounds, the final files and the
 // ledger are DIR's (DIR/cut/CUTLIST.json, DIR/audio/kept, DIR/audio/final, DIR/audio/RECORDS.json), so a test can show a
 // refusal without a file of the repo being touched. The config is the repo's, and the stand-in's cut is held against it.
@@ -89,6 +91,8 @@ if (args.final === true) {
   candidate = candidate ?? 'supplied'
   // Order 352, M3: the final mix writes beside its files and moves them into place only when its gate has passed
   // (tools/lib/finalmix.mjs). A refusal is one line and an exit code of 1, with audio/final/ and the ledger as they were.
+  // Order 365, C and D: it runs under the lock of its destination, so a second final mix at the same time stops with
+  // one line, and a publication that was interrupted is found by the next run, which mixes nothing.
   let films
   try {
     films = finalMix({ cut, cutFile, candidate, musicFile, skip, gains, ...(standIn ? { dir: path.join(standIn, 'audio', 'final'), keptDir: path.join(standIn, 'audio', 'kept'), ledgerFile: path.join(standIn, 'audio', 'RECORDS.json') } : {}) })
