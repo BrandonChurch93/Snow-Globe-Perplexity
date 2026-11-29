@@ -1,0 +1,22 @@
+Round 23, role R4, motion sheets at the review tier, helper motion-c (motion_renderer_c)
+written 2026-11-29 13:55:38 UTC
+judged commit: cebdd1cb2b05ae7e271ebfafea818bb5db838fc8
+engine hash (dist/build.json): edec10f0bc22222c
+calibration pixelsSha256 (out/work/master/calibration.json): b787bfddbdcb884b3aec15586ae903a16d802c3c99d24e5b98b8aa78d3ed049b
+calibration first line: calibration ad1c6495e7f09eec6324eca368580a7416a288a9228fbc681a340112f61612d4
+renderer: lavapipe, space-sandbox · 4 x Intel(R) Xeon(R) Processor @ 2.90GHz · 7957 MB
+
+lines, each with the last line of its output word for word:
+1. node tools/sheet.mjs --shot shake-2 --tier review --look no
+   sheet: done · 1 sheet · 12 frames (12 rendered, 0 reused) · 233 s
+2. node tools/sheet.mjs --shot summer --tier review --look no
+   sheet: done · 1 sheet · 12 frames (12 rendered, 0 reused) · 164 s
+3. node tools/sheet.mjs --motion move --shot summer --tier review --look no
+   sheet: done · 22 sheets · 261 frames (44 rendered, 217 reused) · 418 s
+   (run 8 times; the runs before the last ended with exit 3, sheet: incomplete, on the 7 minute budget)
+4. node tools/sheet.mjs --shot shake-3 --tier review --look no
+   sheet: done · 1 sheet · 12 frames (12 rendered, 0 reused) · 248 s
+
+order drawn: 1, 2, two chunks of 3, 4, the rest of 3 (line 4 was taken between two chunks of line 3; one draw at a time)
+disk: by the ruling of /root of 12:43 UTC the simulation cache folders of earlier engines were deleted in the old clone and five worktrees (33 folders and one progress file); 4014 MiB freed, MEASURED by df. Nothing else was deleted.
+files under out/work/seq and out/work/sheets on this branch: 624
