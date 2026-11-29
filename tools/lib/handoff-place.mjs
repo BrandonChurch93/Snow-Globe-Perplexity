@@ -236,9 +236,14 @@ export function addLines(f, text) {
   }
 }
 
-/** Adds to a plain file of the tool by its name. A link is not followed, and nothing is made where no file lies. */
+/**
+ * Adds to a plain file of the tool by its name. A link is not followed, and nothing is made where no file lies.
+ * Order 422, point 2: where the file has a second name, its bytes are first put into a new file at the place, so
+ * that the file under the other name keeps the bytes it had and gains none.
+ */
 export function addToPlain(f, text) {
   if (whatLies(f) !== 'file') throw refusal(f) ?? Object.assign(new Error('no file lies at that path'), { code: 'ENOENT', path: f })
+  if (fs.lstatSync(f).nlink > 1) putFile(f, fs.readFileSync(f))
   const fd = fs.openSync(f, fs.constants.O_WRONLY | fs.constants.O_APPEND | (fs.constants.O_NOFOLLOW ?? 0))
   try {
     fs.writeSync(fd, text)

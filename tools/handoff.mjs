@@ -7,6 +7,7 @@
 // The rules are in tools/lib/handoff.mjs, the work in tools/lib/handoff-work.mjs.
 import fs from 'node:fs'
 import path from 'node:path'
+import crypto from 'node:crypto'
 import { spawn, spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import * as L from './lib/handoff.mjs'
@@ -276,6 +277,8 @@ export const refusedReport = (cmd) => `report-${cmd}-refused.txt`
 export const REFUSED = 'refused.json'
 export const refusedOut = (cmd) => `job-${cmd}-refused.out`
 const outName = (cmd) => `job-${cmd}.out`
+/** Order 422, point 2: where the lines of an earlier run that was not refused lie when job-<word>.out could not take them. */
+export const earlierOut = (cmd) => `job-${cmd}-earlier.out`
 export const outNow = (cmd) => `job-${cmd}-now.out`
 
 /** Runs a command to its end and writes its report and its record. The folder of the records is the tool's own, or the one a test of the tool hands in. */
@@ -384,6 +387,8 @@ async function worker(cmd, T) {
   // the stops in a row that the line counted before this start are carried in the record of the work
   const asked = readOr(jobFile())
   const carried = asked?.id === id && asked.stops ? { stops: asked.stops, doneBefore: asked.doneBefore ?? null } : {}
+  // order 422, point 2: so is the name of the folder that holds what this process writes to its standard streams
+  if (asked?.id === id && streamsOf(asked).length) carried.streams = streamsOf(asked)
   const job = { id, cmd, state: 'running', pid: process.pid, processStart: X.processStart?.(process.pid) ?? null, started: new Date().toISOString(), out: outNow(cmd), ...carried }
   writeJson(jobFile(), job)
   const ctx = makeCtx(cmd, T, { background: true })
@@ -502,6 +507,50 @@ async function worker(cmd, T) {
   process.exit(0)
 }
 
+/**
+ * Order 422, point 2: what the work in the background writes to its standard streams (what Node itself says when
+ * the work cannot start or breaks) is written by the system, or on Windows by the program that starts the work, and
+ * not by this tool. So it does not go to a name that may hold anything: every start makes a folder new, under a
+ * name that nothing has (job-<word>-streams.<12 random hex digits>, in out/work/handoff), and the streams are
+ * written to stdout.txt and stderr.txt in it. The record of the work names the folder (`streams`, the one of this
+ * start first). The folders of the starts before are removed at the next start, and only what the record names and
+ * the tool can tell to be its own: a real folder of that name that holds nothing but those two plain files.
+ */
+const STREAMS = /^job-[a-z0-9-]+-streams\.[0-9a-f]{12}$/
+const STREAM_FILES = ['stdout.txt', 'stderr.txt']
+const streamsOf = (job) => (Array.isArray(job?.streams) ? job.streams.filter((n) => typeof n === 'string' && STREAMS.test(n)) : [])
+
+/**
+ * Removes the folders of streams that a record names. A name where no real folder lies is forgotten. A folder that
+ * holds anything but the two files of the streams, each a plain file, is left whole and forgotten: something in it
+ * is not the tool's. A folder that could not be removed at this moment is kept in the list for the next start.
+ * @returns {string[]} the names that are still to be removed
+ */
+function sweepStreams(names) {
+  const left = []
+  for (const name of names) {
+    const dir = file(name)
+    try {
+      if (Place.whatLies(dir) !== 'folder') continue
+      const inside = fs.readdirSync(dir)
+      if (inside.some((n) => !STREAM_FILES.includes(n) || Place.whatLies(path.join(dir, n)) !== 'file')) continue
+      for (const n of inside) fs.rmSync(path.join(dir, n))
+      fs.rmdirSync(dir)
+    } catch {
+      left.push(name)
+    }
+  }
+  return left
+}
+
+/** The last lines that the work of this word wrote as errors: read from the folder its record names, and only from a plain file in a real folder. */
+function wroteOf(cmd, most) {
+  const job = readOr(jobFile())
+  const name = job?.cmd === cmd ? streamsOf(job)[0] : null
+  if (!name || Place.whatLies(file(name)) !== 'folder' || Place.whatLies(path.join(file(name), 'stderr.txt')) !== 'file') return []
+  return tailOf(path.join(name, 'stderr.txt'), most)
+}
+
 function startWorker(cmd, carried = {}) {
   const id = `${cmd}-${Date.now().toString(36)}`
   fs.mkdirSync(H, { recursive: true })
@@ -510,16 +559,23 @@ function startWorker(cmd, carried = {}) {
   // Order 419 a: the file of this run's lines is not made here. The work makes it itself, new and exclusively, so
   // that nothing is written through a link and no file is emptied in its place
   leftLines(cmd)
-  writeJson(jobFile(), { id, cmd, state: 'starting', pid: null, started: new Date().toISOString(), out: outNow(cmd), ...carried })
+  // order 422, point 2: the folder of this start's streams is made new, under a name that nothing has. Where
+  // anything lies at that name by now, the start fails and nothing is written there
+  const older = sweepStreams(streamsOf(readOr(jobFile())))
+  const streams = `job-${cmd}-streams.${crypto.randomBytes(6).toString('hex')}`
+  fs.mkdirSync(file(streams))
+  writeJson(jobFile(), { id, cmd, state: 'starting', pid: null, started: new Date().toISOString(), out: outNow(cmd), streams: [streams, ...older], ...carried })
   Place.takeAway(seenFile())
   process.env.HANDOFF_JOB = id
+  const stream = (n) => path.join(file(streams), n)
   if (WIN) {
     // A process of its own with a hidden console of its own: the tools it starts open no windows, and ending the
     // terminal that started it does not end it.
     const q = (s) => `'${String(s).replace(/'/g, "''")}'`
-    X.powershellStart(`Start-Process -FilePath ${q(process.execPath)} -ArgumentList ${q(`"${SELF}" ${cmd} --worker`)} -WorkingDirectory ${q(rel())} -WindowStyle Hidden -RedirectStandardOutput ${q(file(`job-${cmd}.stdout`))} -RedirectStandardError ${q(file(`job-${cmd}.stderr`))} | Out-Null`)
+    X.powershellStart(`Start-Process -FilePath ${q(process.execPath)} -ArgumentList ${q(`"${SELF}" ${cmd} --worker`)} -WorkingDirectory ${q(rel())} -WindowStyle Hidden -RedirectStandardOutput ${q(stream('stdout.txt'))} -RedirectStandardError ${q(stream('stderr.txt'))} | Out-Null`)
   } else {
-    const err = fs.openSync(file(`job-${cmd}.stderr`), 'w')
+    // made exclusively, in the folder that was made new above: no file is emptied and no link is followed
+    const err = fs.openSync(stream('stderr.txt'), 'wx')
     const child = spawn(process.execPath, [SELF, cmd, '--worker'], { cwd: rel(), detached: true, stdio: ['ignore', 'ignore', err], env: process.env })
     child.unref()
     fs.closeSync(err)
@@ -577,6 +633,7 @@ function settleLines(cmd, ctx, refused) {
   }
   if (!why) {
     ctx.sayInto(refused ? refusedOut(cmd) : outName(cmd))
+    if (!refused) earlierGone(cmd)
     return { out: refused ? refusedOut(cmd) : '', said: '' }
   }
   ctx.note(`the printed lines of this run could not be put at ${target}: ${why}`)
@@ -597,6 +654,7 @@ function stoppedLines(cmd, job) {
   try {
     // order 419 a: a link, a folder or anything that is not a plain file at job-<word>.out is in the way
     Place.moveOnto(file(outNow(cmd)), file(outName(cmd)))
+    earlierGone(cmd)
     return outName(cmd)
   } catch {
     return outNow(cmd)
@@ -607,20 +665,44 @@ function stoppedLines(cmd, job) {
  * Order 413 b: a file of an earlier run that still lies under job-<word>-now.out when the word is started again.
  * It is there only where its lines could not be put in their place when that run ended. The lines of a refusal are
  * removed (its sentence said where they lay until now); the lines of a run that was not refused are tried once more.
+ * Order 422, point 2: the lines of a run that was not refused are not removed before they lie safe under another
+ * name. They are moved onto job-<word>.out, and where that place is in the way, onto job-<word>-earlier.out. Where
+ * they can be put at neither, nothing is started: the error says both paths, why, and where the lines still lie.
  */
 function leftLines(cmd) {
   const now = file(outNow(cmd))
   if (!isFile(now)) return
   const job = readOr(jobFile())
   if (job?.cmd === cmd && job.out === outNow(cmd) && job.refused !== true && hasLines(now)) {
-    try {
-      Place.moveOnto(now, file(outName(cmd)))
-    } catch {}
+    /** @type {{ at: string, why: string, inTheWay: string | null }[]} */
+    const tried = []
+    for (const name of [outName(cmd), earlierOut(cmd)]) {
+      const to = file(name)
+      try {
+        Place.moveOnto(now, to)
+        tried.length = 0
+        break
+      } catch (e) {
+        tried.push({ at: to, why: L.whyNotAt(to, e), inTheWay: Place.placeWhy(to)?.path ?? null })
+      }
+    }
+    if (tried.length) throw Object.assign(new Error(L.leftLinesSay(cmd, now, tried, SAME_LINE(cmd))), { leftLines: true })
   }
   // order 419 a: asked again, for a second name of the file at job-<word>.out is still there after the move (the
   // system moves nothing then). Its name alone is taken away, and the file keeps its bytes under its other name
   try {
     if (isFile(now)) fs.rmSync(now, { force: true })
+  } catch {}
+}
+
+/**
+ * Order 422, point 2: once the lines of a later run lie at job-<word>.out, the lines of an earlier run that were
+ * kept under job-<word>-earlier.out are older than those and are taken away, by their name alone and only where a
+ * plain file lies there. A link, a folder or anything else at that path is left as it lies.
+ */
+function earlierGone(cmd) {
+  try {
+    Place.takeAway(file(earlierOut(cmd)))
   } catch {}
 }
 
@@ -675,7 +757,7 @@ async function deathReport(cmd, why, { died = true, lines = null, still = false 
   const report = file(`report-${cmd}.txt`)
   const bar = '-'.repeat(100)
   const said = lines ? lines.slice(-40) : tailOf(outOf(cmd), 40)
-  const wrote = tailOf(`job-${cmd}.stderr`, 20)
+  const wrote = wroteOf(cmd, 20)
   const text = [
     `${L.TITLE}: the render handoff, "${cmd}"`,
     `written    ${new Date().toISOString()}`,
@@ -841,6 +923,8 @@ async function foreground(cmd, T) {
     try {
       startWorker(cmd, carried)
     } catch (e) {
+      // order 422, point 2: lines of the run before that could not be put safe. Nothing was started or written
+      if (e?.leftLines) end('FAIL', e.message)
       const why = `the work could not be started in the background: ${e.message}. Run the same line once more: ${SAME_LINE(cmd)}. If it says this again, stop and report`
       end('FAIL', why, await deathReport(cmd, why))
     }
@@ -878,10 +962,7 @@ async function foreground(cmd, T) {
       await stopEnd(cmd, job, 'gone')
     }
     if (job.state === 'starting' && Date.now() - t0 > 90000) {
-      let said = ''
-      try {
-        said = fs.readFileSync(file(`job-${cmd}.stderr`), 'utf8').trim().split(/\r?\n/).slice(-6).join(' / ')
-      } catch {}
+      const said = wroteOf(cmd, 6).join(' / ')
       writeJson(jobFile(), { ...job, state: 'stopped', ended: new Date().toISOString() })
       const why = `the work did not start in the background within 90 s${said ? `. It wrote: ${said}` : ''}. Run the same line once more: ${SAME_LINE(cmd)}. If it says this again, stop and report`
       end('FAIL', why, await deathReport(cmd, why))

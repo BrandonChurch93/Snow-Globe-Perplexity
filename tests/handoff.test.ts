@@ -8165,6 +8165,180 @@ describe('order 422, point 2, a log that is added to: the log of a word is added
   }, 120000)
 })
 
+describe('order 422, point 2, a slot of the printed lines of the tool or of a child: lines that are not yet safe are not removed, and what the work writes to its standard streams goes to a folder made new', () => {
+  const STILL = 'fast-watch,still=3,stand-in=frame'
+  const STARTED = 'the stand-in tool is started (frame); work that has not moved for 3 s is ended'
+  /** A clone with the tool alone, a link at job-still-test.out that points to a file that is not the tool's, and work that was stopped: its lines lie in the file of the run. */
+  const stopped422 = (ctx: { skip: () => void }) => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'order-422-'))
+    fs.cpSync(rel('tools'), path.join(root, 'tools'), { recursive: true })
+    const H = path.join(root, 'out', 'work', 'handoff')
+    const out = path.join(H, 'job-still-test.out')
+    const now = path.join(H, 'job-still-test-now.out')
+    const earlier = path.join(H, 'job-still-test-earlier.out')
+    const far = write410(path.join(root, 'far', 'a file that is not the tool\'s.txt'), 'the bytes of a file that is not the tool\'s\n')
+    fs.mkdirSync(H, { recursive: true })
+    try {
+      link419(ctx, far, out)
+      const stopped = line410(root, 'still-test', [], STILL)
+      expect(stopped.code, stopped.out).toBe(1)
+      expect(stopped.last).toContain('it stood still')
+      expect(readJson(path.join(H, 'job.json'))).toMatchObject({ cmd: 'still-test', state: 'stopped', stops: 1, out: 'job-still-test-now.out' })
+      expect(fs.readFileSync(now, 'utf8').split('\n')[0]).toBe(STARTED)
+    } catch (e) {
+      sweep410(root)
+      throw e
+    }
+    return { root, H, out, now, earlier, far }
+  }
+  const again = (root: string) => {
+    let on = line410(root, 'still-test', [], STILL)
+    if (on.code === 3) on = line410(root, 'still-test', [], STILL)
+    return on
+  }
+  // the stand-in is timed for the machines of the tool's own tests, as in the tests of order 396: a, b and d are
+  // not run on Windows
+
+  it.skipIf(process.platform === 'win32')('422 f 4 a, command line: work that was stopped, whose lines could not take their place at job-<word>.out because a link lies there, and the same line run again: the lines of the stopped work are not removed, they lie in job-<word>-earlier.out the same by sha256, by size and by time; once a later run has its lines at job-<word>.out they are taken away', (ctx) => {
+    const d = stopped422(ctx)
+    try {
+      const lines = lies419(d.now)
+      const before = { link: lies419(d.out), far: lies419(d.far) }
+      const on = again(d.root)
+      // MEASURED first: the lines of the stopped work lie safe under the other name
+      expect(lies419(d.earlier), on.out).toBe(lines)
+      expect(on.code, on.out).toBe(0)
+      expect(on.last).toBe('PASS: the stand-in tool ended well, and its 4 frames are in out/work/handoff/still-test')
+      expect({ link: lies419(d.out), far: lies419(d.far) }).toEqual(before)
+      // the run that ended well keeps its own lines in the file of the run, which the record names: the link is still in the way
+      expect(readJson(path.join(d.H, 'job.json'))).toMatchObject({ cmd: 'still-test', state: 'done', verdict: 'PASS', out: 'job-still-test-now.out' })
+      expect(lies419(d.now)).not.toBe(lines)
+      // with the link taken away the next run has its lines at their place, and the older lines are taken away
+      fs.unlinkSync(d.out)
+      const next = again(d.root)
+      expect(next.code, next.out).toBe(0)
+      expect(lies419(d.out)).toMatch(/^a file /)
+      expect(lies419(d.now)).toBe('nothing')
+      expect(lies419(d.earlier)).toBe('nothing')
+      expect(lies419(d.far)).toBe(before.far)
+    } finally {
+      sweep410(d.root)
+    }
+  }, 300000)
+
+  it.skipIf(process.platform === 'win32')('422 f 4 b, command line: the same, and a folder lies at job-<word>-earlier.out too: nothing is started, FAIL and exit 1, the sentence names both paths, says what lies at each and where the lines still lie, and the lines, the link, the folder, the record and the file at the far end are the same by sha256, by size and by time; with the folder gone the same line carries on', (ctx) => {
+    const d = stopped422(ctx)
+    try {
+      fs.mkdirSync(d.earlier)
+      const names = fs.readdirSync(d.H)
+      const lines = lies419(d.now)
+      const before = { ...all419(d.H, names), far: lies419(d.far) }
+      const said = line410(d.root, 'still-test', [], STILL)
+      // MEASURED first: the lines of the stopped work lie where they lay
+      expect(lies419(d.now), said.out).toBe(lines)
+      expect(said.code, said.out).toBe(1)
+      expect(said.last).toBe(`FAIL: nothing was started, and no file was written, emptied or removed: the printed lines of the run of "still-test" before this one still lie in ${d.now}, and they could be put neither at ${d.out} (a link lies at that path) nor at ${d.earlier} (a folder lies at that path). The tool does not remove them while they lie nowhere else. Brandon moves or renames what lies at ${d.out}, then the same line is run again`)
+      expect({ ...all419(d.H, fs.readdirSync(d.H)), far: lies419(d.far) }).toEqual(before)
+      // with the folder gone the same line carries on, and the lines of the stopped work lie under the other name
+      fs.rmdirSync(d.earlier)
+      const on = again(d.root)
+      expect(on.code, on.out).toBe(0)
+      expect(lies419(d.earlier)).toBe(lines)
+    } finally {
+      sweep410(d.root)
+    }
+  }, 300000)
+
+  it('422 f 4 c, command line, the word test, which works in the background, with a link at job-test.stderr that points to a file that is not the tool\'s, and then with a second name of that file there: the file is the same by sha256, by size and by time; what the work wrote as errors lies in stderr.txt in a folder made new, which the record names; the next start removes that folder and names a new one', (ctx) => {
+    const { root, H } = refusedTest419()
+    try {
+      const far = write410(path.join(root, 'far', 'a file that is not the tool\'s.txt'), 'the bytes of a file that is not the tool\'s\n')
+      // the work in the background writes one line to its standard error as it starts
+      const loud = write410(path.join(root, 'far', 'loud.cjs'), "if (process.argv.includes('--worker')) require('node:fs').writeSync(2, 'a line that the work wrote as an error\\n')\n")
+      const env = { NODE_OPTIONS: `--require=${loud.replace(/\\/g, '/')}` }
+      const place = path.join(H, 'job-test.stderr')
+      const folders = () => fs.readdirSync(H).filter((n) => n.includes('-streams.'))
+      const seen: string[] = []
+      for (const kind of ['symbolic', 'second name'] as const) {
+        link419(ctx, far, place, kind)
+        const before = { far: lies419(far), place: lies419(place) }
+        const said = line410(root, 'test', [], 'fast-watch', env)
+        // MEASURED first: the file that is not the tool's holds the bytes it held
+        expect(lies419(far), `${kind}: ${said.out}`).toBe(before.far)
+        expect(lies419(place), kind).toBe(before.place)
+        expect(said.code, said.out).toBe(1)
+        expect(said.last).toMatch(WRONG_PACK419)
+        // the record names the folder of this start, and it is the one folder of streams that lies there
+        const job = readJson(path.join(H, 'job.json'))
+        expect(job.streams, kind).toHaveLength(1)
+        expect(job.streams[0]).toMatch(/^job-test-streams\.[0-9a-f]{12}$/)
+        expect(folders()).toEqual([job.streams[0]])
+        expect(seen).not.toContain(job.streams[0])
+        seen.push(job.streams[0])
+        expect(lies419(path.join(H, job.streams[0]))).toMatch(/^a folder that holds /)
+        expect(fs.lstatSync(path.join(H, job.streams[0], 'stderr.txt')).isFile()).toBe(true)
+        expect(fs.readFileSync(path.join(H, job.streams[0], 'stderr.txt'), 'utf8')).toContain('a line that the work wrote as an error')
+        fs.rmSync(place)
+      }
+      // a folder of streams that holds a file that is not the tool's is left whole at the next start
+      const mine = write410(path.join(H, seen[1], 'a note of mine.txt'), 'kept\n')
+      const said = line410(root, 'test', [], 'fast-watch', env)
+      expect(said.code, said.out).toBe(1)
+      expect(lies419(mine)).toMatch(/^a file /)
+      expect(fs.readdirSync(path.join(H, seen[1])).sort()).toEqual(['a note of mine.txt', 'stderr.txt'])
+      expect(folders().length).toBe(2)
+      // no line of the tool opens a file of streams by a name that may hold anything
+      const tool = fs.readFileSync(rel('tools', 'handoff.mjs'), 'utf8')
+      expect(tool).not.toMatch(/job-\$\{cmd\}\.std(out|err)/)
+      expect(tool).toContain("const err = fs.openSync(stream('stderr.txt'), 'wx')")
+      expect(tool).toContain("-RedirectStandardOutput ${q(stream('stdout.txt'))} -RedirectStandardError ${q(stream('stderr.txt'))}")
+    } finally {
+      sweep410(root)
+    }
+  }, 240000)
+
+  it.skipIf(process.platform === 'win32')('422 f 4 d, command line: work that wrote a line as an error and was then stopped: the report of the stop holds that line under "what the work wrote as errors", read from the folder that the record names', (ctx) => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'order-422-'))
+    try {
+      fs.cpSync(rel('tools'), path.join(root, 'tools'), { recursive: true })
+      const H = path.join(root, 'out', 'work', 'handoff')
+      const far = write410(path.join(root, 'far', 'a file that is not the tool\'s.txt'), 'the bytes of a file that is not the tool\'s\n')
+      const loud = write410(path.join(root, 'far', 'loud.cjs'), "if (process.argv.includes('--worker')) require('node:fs').writeSync(2, 'a line that the work wrote as an error\\n')\n")
+      fs.mkdirSync(H, { recursive: true })
+      link419(ctx, far, path.join(H, 'job-still-test.stderr'))
+      const before = lies419(far)
+      const stopped = line410(root, 'still-test', [], STILL, { NODE_OPTIONS: `--require=${loud}` })
+      // MEASURED first: the file at the far end of the link holds the bytes it held
+      expect(lies419(far), stopped.out).toBe(before)
+      expect(stopped.code, stopped.out).toBe(1)
+      expect(stopped.last).toContain('it stood still')
+      const report = fs.readFileSync(path.join(H, 'report-still-test.txt'), 'utf8')
+      expect(report).toContain('what the work wrote as errors, 1 line:\n  a line that the work wrote as an error\n')
+      const job = readJson(path.join(H, 'job.json'))
+      expect(job.streams).toHaveLength(1)
+      expect(fs.readFileSync(path.join(H, job.streams[0], 'stderr.txt'), 'utf8')).toBe('a line that the work wrote as an error\n')
+    } finally {
+      sweep410(root)
+    }
+  }, 120000)
+
+  it('422 f 4 e, by the function, lines that are said after the lines of a run took their place: where the file at the place has a second name, the file under the other name gains no line and is the same by sha256, by size and by time, and the file at the place holds what it held and the new line', (ctx) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'order-422-'))
+    try {
+      const out = write410(path.join(dir, 'job-check.out'), 'the lines of the run\n')
+      const kept = path.join(dir, 'the lines I kept.txt')
+      link419(ctx, out, kept, 'second name')
+      const before = lies419(kept)
+      Place.addToPlain(out, 'one more line\n')
+      expect(lies419(kept)).toBe(before)
+      expect(fs.readFileSync(out, 'utf8')).toBe('the lines of the run\none more line\n')
+      expect(fs.statSync(out).nlink).toBe(1)
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })
+})
+
 /**
  * Order 423 a: a file that node loads before the tool and that gives the folder of a look a name that is known
  * before the tool is started, so that a process that only names that folder can be there before the look is made.

@@ -237,6 +237,21 @@ export function whyNotAt(file, e) {
  * @param {{ path: string, words: string }} why
  */
 export const placeSays = (place, why) => `nothing was started, and no file was written, emptied or removed: ${place} is a place of this tool, and ${why.words}. The tool does not follow what lies there, and does not write to it, empty it or remove it. Brandon moves or renames what lies at ${why.path}, then the same line is run again`
+/**
+ * Order 422, point 2: what a line says where the printed lines of the run before, which was not refused, still lie
+ * in the file of a run at work and could be put at neither of their two places. Nothing is started, and the lines
+ * are not removed. Where both places are in the way, Brandon clears the first; else the same line is run once more.
+ * @param {string} cmd
+ * @param {string} now the file that holds the lines
+ * @param {{ at: string, why: string, inTheWay: string | null }[]} tried the two places, why each could not take
+ *   the lines, and the path that is in the way there (the place, or a folder on the way to it), else null
+ * @param {string} line the same line
+ */
+export function leftLinesSay(cmd, now, tried, line) {
+  const head = `nothing was started, and no file was written, emptied or removed: the printed lines of the run of "${cmd}" before this one still lie in ${now}, and they could be put neither at ${tried.map((t) => `${t.at} (${t.why})`).join(' nor at ')}. The tool does not remove them while they lie nowhere else`
+  const way = tried.every((t) => t.inTheWay) ? tried[0].inTheWay : null
+  return way ? `${head}. Brandon moves or renames what lies at ${way}, then the same line is run again` : `${head}. Run the same line once more: ${line}. If it says this again, stop and report`
+}
 /** Order 422, point 2: what a word says where a place of the tool was found in the way while it worked. */
 export const placeStopSays = (e) => `the work ended at a place of this tool that is in the way: ${e.place ?? e.path}: ${e.inTheWay ?? e.message}. The tool did not follow what lies there, and did not write to it, empty it or remove it. Brandon moves or renames what lies at ${e.path}, then the same line is run again`
 /**
