@@ -194,13 +194,20 @@ export const MARKER_NAME = 'final-mix.publishing.json'
 // unless it is the one digit 0. A start in any other form is not one this tool wrote.
 const START_FORM = /^(0|[1-9][0-9]*)$/
 
+// Order 386, part 1. The system counts a start in an unsigned count of 64 bits (proc(5), field 22: `starttime %llu`),
+// so it gives none larger than this one. Digits that say more are not a start this tool wrote, and they prove nothing
+// about the process they name. A start is weighed as a whole number of any size, never as a float and never as a text:
+// with no zero in front, more digits than the largest count has are a larger number, and as many are compared whole.
+const START_MOST = 18446744073709551615n
+const inForm = (start) => typeof start === 'string' && START_FORM.test(start) && start.length <= String(START_MOST).length && BigInt(start) <= START_MOST
+
 // The start of a process as the system counts it (Linux: field 22 of /proc/PID/stat), or null where it cannot be read
 // or is not in that one form.
 const startOf = (pid) => {
   try {
     const stat = fs.readFileSync(`/proc/${pid}/stat`, 'utf8')
     const start = stat.slice(stat.lastIndexOf(')') + 2).split(' ')[19] ?? null
-    return start !== null && START_FORM.test(start) ? start : null
+    return inForm(start) ? start : null
   } catch {
     return null
   }
@@ -221,13 +228,14 @@ const LOCK_FIELDS = { pid: 'its process', start: 'the start of its process', hos
  * Order 370, ruling 3. Null where a lock's record is one a final mix writes: a process (a whole number), its start (the
  * digits the system gives, or null on a machine that gives none), a machine and a time. Else what is wrong, in a few words.
  * Order 378, ruling 2: the digits of a start have no zero in front, as the writer writes them; "0123" is not "123".
+ * Order 386, part 1: and they say no more than the system's counter can hold; forty nines are not a start.
  */
 export function lockProblem(lock) {
   if (lock === null || typeof lock !== 'object' || Array.isArray(lock)) return 'it is not a record'
   const missing = Object.keys(LOCK_FIELDS).filter((k) => !Object.hasOwn(lock, k))
   if (missing.length) return `it does not name ${missing.map((k) => LOCK_FIELDS[k]).join(', ')}`
   if (!Number.isInteger(lock.pid) || lock.pid < 1) return 'its process is not a whole number'
-  if (lock.start !== null && !(typeof lock.start === 'string' && START_FORM.test(lock.start))) return 'the start of its process is not a well formed number'
+  if (lock.start !== null && !inForm(lock.start)) return 'the start of its process is not a well formed number'
   if (typeof lock.host !== 'string' || lock.host === '') return 'its machine is not a name'
   if (typeof lock.since !== 'string' || lock.since === '') return 'its time is not written'
   return null

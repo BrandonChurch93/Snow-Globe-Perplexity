@@ -2762,6 +2762,72 @@ describe('the keys of the opening (decision 330)', () => {
             published(s, G.finalMix(s))
           }, SLOW)
 
+          // Order 386, part 1. A start that the system's counter cannot hold is not a start this tool wrote, and it proves
+          // nothing: the lock of a run that still runs is held. The counter is an unsigned count of 64 bits.
+          it("a start larger than the system's counter can hold is not a start this tool writes: the lock of a run that still runs is held and not taken over", () => {
+            const here = os.hostname()
+            const mine = ((): string | null => {
+              try {
+                const t = fs.readFileSync(`/proc/${process.pid}/stat`, 'utf8')
+                return t.slice(t.lastIndexOf(')') + 2).split(' ')[19] ?? null
+              } catch {
+                return null
+              }
+            })()
+            const most = '18446744073709551615'
+            const oneMore = '18446744073709551616'
+            const nines = '9'.repeat(40)
+            const digits21 = '100000000000000000000'
+            expect(BigInt(most)).toBe(2n ** 64n - 1n)
+            expect(BigInt(oneMore) - BigInt(most)).toBe(1n)
+            expect(digits21).toHaveLength(21)
+            expect(mine).not.toBe(most)
+            const why = 'the start of its process is not a well formed number'
+            const s = standIn()
+            // The tool as it is run, then the library. For each start the counter cannot give: exit 1, the held line,
+            // nothing changed, and the lock of the process that still runs stands as it was written.
+            for (const start of [nines, oneMore, digits21]) {
+              const text = `${JSON.stringify({ pid: process.pid, start, host: here, since })}\n`
+              fs.writeFileSync(lockOf(s), text)
+              const before = listing(s.root)
+              const line = `another final mix holds ${at(lockOf(s))} (a record that cannot be trusted: ${why}), so this run mixed and wrote nothing; if that run is gone, take that file away and run the final mix again`
+              const r = toolWith(s.root)
+              expect(r.out, start).toEqual([])
+              expect(r.err, start).toEqual([`the final mix is refused: ${line}. Nothing in audio/final/ and no record was replaced.`])
+              expect(r.status, start).toBe(1)
+              const none: string[] = []
+              expect(refused({ ...s, say: (l: string) => none.push(l) } as More), start).toBe(line)
+              expect(none, start).toEqual([])
+              expect(listing(s.root), start).toEqual(before)
+              expect(fs.readFileSync(lockOf(s), 'utf8'), start).toBe(text)
+            }
+            // The record itself, weighed as a whole number. Not as a float: the largest count and the one after it are
+            // one float. Not as a text: nineteen nines stand after the largest count as texts, and 21 digits before it.
+            const dead = spawnSync(process.execPath, ['-e', '']).pid
+            const good = { pid: dead, start: '1', host: here, since }
+            for (const start of [most, '18446744073709551614', '9'.repeat(19), '10000000000000000000']) {
+              expect(H.lockProblem({ ...good, start }), start).toBeNull()
+              expect(G.leftByADeadRun({ ...good, start }), start).toBe(true)
+            }
+            for (const start of [oneMore, '18446744073709551617', '9'.repeat(20), digits21, nines, '9'.repeat(400)]) {
+              for (const pid of [dead, process.pid]) {
+                expect(H.lockProblem({ ...good, pid, start }), start).toBe(why)
+                expect(G.leftByADeadRun({ ...good, pid, start }), start).toBe(false)
+              }
+            }
+            // The largest count is in form, so it is weighed as every start is. Where the system gives a start for this
+            // process it is another one, so the record is a dead run's whose number was given again; where it gives none,
+            // nothing is proved and the lock is held.
+            expect(G.leftByADeadRun({ ...good, pid: process.pid, start: most })).toBe(mine !== null)
+            // And through the final mix: a lock with the largest count, left by a process that is gone, is taken over.
+            fs.writeFileSync(lockOf(s), `${JSON.stringify({ ...good, start: most })}\n`)
+            const said: string[] = []
+            const films = G.finalMix({ ...s, say: (l: string) => said.push(l) })
+            expect(said).toEqual([`${at(lockOf(s))} was left by a final mix that no longer runs on this machine (process ${dead}, since ${since}): this run takes the lock over`])
+            expect(fs.existsSync(lockOf(s))).toBe(false)
+            published(s, films)
+          }, SLOW)
+
           // Ruling 3. What stands at a staged name or at a final's name and is no file that can be read closes the second
           // way with its name and why, is named in the first way, and throws nothing.
           it('a folder or a link in place of a needed stage, or a folder in place of a final: the second way is closed with its name and why, the first way names it, and nothing is moved or removed', () => {
