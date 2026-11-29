@@ -10,7 +10,7 @@ import { engineHash } from './hashes.mjs'
 import * as L from './handoff.mjs'
 import { PACK_DIR, PLAN_FILE, REFS_DIR, STAMP_FILE, runTool, readRenderer, readOr, short, mb } from './handoff-work.mjs'
 import { validScreenshotSpec } from './handoff-screenshot.mjs'
-import { PACK_NAMES, openHeld, packIdentity, samePack } from './handoff-pack.mjs'
+import { PACK_NAMES, openHeld } from './handoff-pack.mjs'
 
 export const REFS_MOST_BYTES = 40e6
 export const FILE_MOST_BYTES = 45e6
@@ -58,31 +58,34 @@ async function writeLossless(rgb, width, height, file) {
   return { file: path.basename(file), sha256: L.sha256File(file), bytes: buf.length }
 }
 
-/** The reference of one frame from its full picture: the half size whole, the full size cuts, the glass regions, and its record. */
-async function makeReference(entry, rgb, width, height, facts) {
-  fs.mkdirSync(REFS_DIR, { recursive: true })
+/**
+ * The reference of one frame from its full picture: the half size whole, the full size cuts, the glass regions, and
+ * its record. Order 392, SHOULD 1: it is made in `dir`, a folder aside, and nothing of render/refs is written or
+ * deleted by it. What was made goes into render/refs only when the stamp passes (`put` of the stamp).
+ */
+async function makeReference(entry, rgb, width, height, facts, dir) {
+  fs.mkdirSync(dir, { recursive: true })
   const s = stem(entry.what, entry.frame)
-  for (const n of fs.readdirSync(REFS_DIR)) if (n.startsWith(`${s}-`) || n === `${s}.json`) fs.rmSync(path.join(REFS_DIR, n))
   const h = L.half(rgb, width, height)
-  const half = { ...(await writeLossless(h.data, h.width, h.height, path.join(REFS_DIR, `${s}-half.webp`))), width: h.width, height: h.height }
+  const half = { ...(await writeLossless(h.data, h.width, h.height, path.join(dir, `${s}-half.webp`))), width: h.width, height: h.height }
   const cuts = []
-  for (const c of entry.cuts ?? []) cuts.push({ name: c.name, x: c.x, y: c.y, w: c.w, h: c.h, ...(await writeLossless(L.crop(rgb, width, c), c.w, c.h, path.join(REFS_DIR, `${s}-cut-${c.name}.webp`))) })
+  for (const c of entry.cuts ?? []) cuts.push({ name: c.name, x: c.x, y: c.y, w: c.w, h: c.h, ...(await writeLossless(L.crop(rgb, width, c), c.w, c.h, path.join(dir, `${s}-cut-${c.name}.webp`))) })
   const glass = (entry.glass ?? []).map((g) => {
     const st = L.glassStats(rgb, width, g)
     return { name: g.name, x: g.x, y: g.y, w: g.w, h: g.h, meanLuma: Math.round(st.meanLuma * 1e6) / 1e6, nearWhite: Math.round(st.nearWhite * 1e6) / 1e6 }
   })
   const record = { what: entry.what, frame: entry.frame, name: entry.name ?? '', ...facts, half, cuts, glass }
-  writeJson(path.join(REFS_DIR, `${s}.json`), record)
+  writeJson(path.join(dir, `${s}.json`), record)
   return record
 }
 
 const boxesOf = (list) => JSON.stringify((list ?? []).map((b) => [b.name, b.x, b.y, b.w, b.h]))
 /** The reference on disk of a frame of the plan, when it was made for this engine and these boxes and its files are whole. */
-function keptReference(entry, hash) {
-  const r = readOr(path.join(REFS_DIR, `${stem(entry.what, entry.frame)}.json`))
+function keptReference(entry, hash, dir = REFS_DIR) {
+  const r = readOr(path.join(dir, `${stem(entry.what, entry.frame)}.json`))
   if (!r || r.engineHash !== hash || boxesOf(r.cuts) !== boxesOf(entry.cuts) || boxesOf(r.glass) !== boxesOf(entry.glass)) return null
   for (const f of [r.half, ...r.cuts]) {
-    const file = path.join(REFS_DIR, f.file)
+    const file = path.join(dir, f.file)
     if (!fs.existsSync(file) || L.sha256File(file) !== f.sha256) return null
   }
   return { ...r, name: entry.name ?? r.name }
@@ -102,16 +105,14 @@ function fromCommit(plan, say) {
 }
 
 /**
- * The pack the plan names, taken for a stamp (order 340, addition 2, b, and order 373, S3). Its two files are read
+ * The pack the plan names, opened for a stamp (order 340, addition 2, b, and order 373, S3). Its two files are read
  * out of the commit into memory, once, and that pack is held as it was opened: the tools' reader opens those bytes,
- * the page's own reader asks whether it fits the film of this commit, and its size is held to `format`. Only then
- * are the same bytes written to render/opening-pack: a pack of another count, drawn for another timing or of
- * another size is never copied, never made into a reference and never named by a stamp, and a refusal has written
- * nothing, neither there nor in out/work/handoff/stamp-pack. Returns `{ files, pack }` (the sha256 of the two
- * files and the opened pack) or `{ why }`. `show`, `into`, `work` and `reader` are for the tests; `work` is the
- * folder of the stamp's earlier form, which is left empty and removed.
+ * the page's own reader asks whether it fits the film of this commit, and its size is held to `format`. Nothing is
+ * written here, whatever the answer: a pack of another count, drawn for another timing or of another size is never
+ * copied, never made into a reference and never named by a stamp. Returns `{ files, pack, bytes }` (the sha256 of
+ * the two files, the opened pack and the bytes that were opened) or `{ why }`. `show` and `reader` are for the tests.
  */
-export async function planPack(plan, { say = /** @type {(line: string) => void} */ (() => {}), show = /** @type {any} */ (null), into = PACK_DIR, work = rel('out', 'work', 'handoff', 'stamp-pack'), reader = /** @type {any} */ (null), format = /** @type {any} */ (null) } = {}) {
+export async function openPlanPack(plan, { say = /** @type {(line: string) => void} */ (() => {}), show = /** @type {any} */ (null), into = PACK_DIR, reader = /** @type {any} */ (null), format = /** @type {any} */ (null) } = {}) {
   const { branch, commit, path: dir } = plan.opening
   const read = show ?? fromCommit(plan, say)
   const bytes = Object.fromEntries(PACK_NAMES.map((name) => [name, Buffer.from(read(name))]))
@@ -120,19 +121,75 @@ export async function planPack(plan, { say = /** @type {(line: string) => void} 
   const held = await openHeld(bytes, { where, reader })
   if (held.why) return { why: `${held.why}. ${nothing}. Name in render/PLAN.json (opening.commit and opening.path) a pack that was made for the film of this commit, then run the stamp again` }
   if (format && (held.pack.width !== format.width || held.pack.height !== format.height)) return { why: `the opening pack is ${held.pack.width} x ${held.pack.height}, not ${format.width} x ${format.height}. ${nothing}` }
+  return { files: held.id, pack: held.pack, bytes }
+}
+
+/**
+ * Order 392, SHOULD 1: the copy of a pack that was opened and checked, which is the last thing a stamp does before
+ * it writes its references and itself. Each file is written beside its place under another name and held by its
+ * sha256 against what was opened; only then does it take its place. Where a copy is not the file that was checked,
+ * the copies are taken away again, a folder this made is removed, and the files that were there are as they were.
+ * Returns '' or why. `write` is for the tests.
+ * @param {Record<string, Buffer>} bytes the two files as they were opened
+ * @param {Record<string, string>} id their sha256
+ */
+export function putPack(bytes, id, into = PACK_DIR, write = /** @type {any} */ (fs.writeFileSync)) {
+  const fresh = !fs.existsSync(into)
   fs.mkdirSync(into, { recursive: true })
-  for (const name of PACK_NAMES) {
-    const to = path.join(into, name)
-    if (!fs.existsSync(to) || !fs.readFileSync(to).equals(bytes[name])) fs.writeFileSync(to, bytes[name])
+  const copies = []
+  const back = () => {
+    for (const c of copies) fs.rmSync(c.aside, { force: true })
+    if (fresh) fs.rmSync(into, { recursive: true, force: true })
   }
-  // the copy is held against what was opened; the pack itself is not opened from the folder
-  if (!samePack(packIdentity(into), held.id)) return { why: `the opening pack in ${short(into)} is not the pack that was just checked. No reference and no stamp was made. Run the stamp again` }
+  try {
+    for (const name of PACK_NAMES) {
+      const to = path.join(into, name)
+      if (fs.existsSync(to) && fs.readFileSync(to).equals(bytes[name])) continue
+      const c = { name, to, aside: `${to}.stamp-${process.pid}` }
+      copies.push(c)
+      write(c.aside, bytes[name])
+    }
+    const off = copies.find((c) => L.sha256File(c.aside) !== id[c.name])
+    if (off) {
+      back()
+      return `the opening pack could not be copied whole to ${short(into)}: the copy of ${off.name} is not the file that was checked. Nothing was left there, and no reference and no stamp was written. Run the stamp again`
+    }
+    for (const c of copies) fs.renameSync(c.aside, c.to)
+  } catch (e) {
+    back()
+    throw e
+  }
+  return ''
+}
+
+/**
+ * The pack the plan names, opened and then copied to `into` (openPlanPack, putPack). A refusal has written nothing,
+ * neither there nor in `work`, the folder of the stamp's earlier form, which is removed once the pack is taken.
+ * The stamp itself does not use this: it opens the pack first and copies it last. Returns `{ files, pack }` or `{ why }`.
+ */
+export async function planPack(plan, { say = /** @type {(line: string) => void} */ (() => {}), show = /** @type {any} */ (null), into = PACK_DIR, work = rel('out', 'work', 'handoff', 'stamp-pack'), reader = /** @type {any} */ (null), format = /** @type {any} */ (null) } = {}) {
+  const taken = await openPlanPack(plan, { say, show, into, reader, format })
+  if (taken.why) return { why: taken.why }
+  const why = putPack(taken.bytes, taken.files, into)
+  if (why) return { why }
   // what an earlier stamp left in its folder of work goes now that this pack is taken: nothing of a pack lies there
   fs.rmSync(work, { recursive: true, force: true })
-  return { files: held.id, pack: held.pack }
+  return { files: taken.files, pack: taken.pack }
 }
 
 export async function stamp(argv, say = console.log, seams = /** @type {any} */ ({})) {
+  // the folder aside, where the references of this stamp lie until it passes: a refusal takes it away, and so does
+  // an error of the tool itself
+  const aside = seams.aside ?? rel('out', 'work', 'handoff', 'stamp-aside')
+  try {
+    return await stampOnce(argv, say, seams, aside)
+  } catch (e) {
+    fs.rmSync(aside, { recursive: true, force: true })
+    throw e
+  }
+}
+
+async function stampOnce(argv, say, seams, aside) {
   const args = parseArgs(argv)
   const { cfg, formatById, currentSeasonHashes, Session } = await import('./page.mjs')
   const { Run } = await import('./frames.mjs')
@@ -142,9 +199,16 @@ export async function stamp(argv, say = console.log, seams = /** @type {any} */ 
   const plan = seams.plan ?? readOr(PLAN_FILE)
   const bad = planProblems(plan, format)
   if (bad.length) return { pass: false, why: `the plan is not whole: ${bad.join('; ')}` }
-  // order 373, S3: the flags and the build are asked first, then the pack, its timing and its size, and only then is
-  // anything copied. A stamp that is refused has written nothing. `seams` is for the tests: a plan, a pack, a folder
-  // and a build in place of the real ones
+  // order 373, S3, and order 392, SHOULD 1: a stamp that is refused, at any of its refusals, has written nothing:
+  // not in the folder of the pack, not in render/refs, not in render/STAMP.json and not in the folder of work of
+  // its earlier form. The pack is opened in memory and copied last; the references are made in a folder aside and
+  // go to render/refs only when the stamp passes; the folder aside is removed by every refusal. What stays of a
+  // refused stamp is the pictures it drew, in out/work/handoff/stamp-frames, which no other line reads and which
+  // the next stamp for the same engine uses again. `seams` is for the tests: a plan, a pack, a build, folders, the
+  // drawing and the reading of the samples in place of the real ones
+  const refsDir = seams.refs ?? REFS_DIR
+  const stampFile = seams.stampFile ?? STAMP_FILE
+  const most = { refs: REFS_MOST_BYTES, file: FILE_MOST_BYTES, ...(seams.limits ?? {}) }
   const only = typeof args.only === 'string' ? args.only.split(',').filter(Boolean) : null
   const unknown = (only ?? []).filter((id) => !plan.frames.some((f) => `${f.what}:${f.frame}` === id))
   if (unknown.length) return { pass: false, why: `--only names ${unknown.join(', ')}, and the plan has no such frame` }
@@ -156,14 +220,52 @@ export async function stamp(argv, say = console.log, seams = /** @type {any} */ 
   // order 340, addition 2, b: the plan's pack is asked whether it fits the film of this commit before anything of it
   // is copied, read or named
   const packDir = seams.into ?? PACK_DIR
-  const taken = await planPack(plan, { say, show: seams.show ?? null, into: packDir, ...(seams.work ? { work: seams.work } : {}), reader: seams.reader ?? null, format: seams.format ?? format })
+  const packWork = seams.work ?? rel('out', 'work', 'handoff', 'stamp-pack')
+  const taken = await openPlanPack(plan, { say, show: seams.show ?? null, into: packDir, reader: seams.reader ?? null, format: seams.format ?? format })
   if (taken.why) return { pass: false, why: taken.why }
   const packFiles = taken.files
   const local = args.local === true
   const ctx = { say, note: () => {}, T: {}, H: rel('out', 'work', 'handoff') }
-  const work = rel('out', 'work', 'handoff', 'stamp-frames')
+  const work = seams.frames ?? rel('out', 'work', 'handoff', 'stamp-frames')
+  // the folder aside: the references this stamp makes lie here until it passes. A refusal takes it away
+  fs.rmSync(aside, { recursive: true, force: true })
+  const refuse = (why) => {
+    fs.rmSync(aside, { recursive: true, force: true })
+    return { pass: false, why }
+  }
+  // where a file of a reference is now: made by this stamp, in the folder aside, or kept in render/refs
+  const refFile = (name) => (fs.existsSync(path.join(aside, name)) ? path.join(aside, name) : path.join(refsDir, name))
+  const filesOf = (r) => [`${stem(r.what, r.frame)}.json`, r.half.file, ...r.cuts.map((c) => c.file)]
+  const made = []
+  /**
+   * What this stamp made goes to its places, last and in one go: the pack, then the references, then the stamp.
+   * `out` is the stamp, or null for a stamp that made a part of the references only. Returns '' or why.
+   */
+  const put = (out, wanted = null) => {
+    const why = putPack(taken.bytes, packFiles, packDir, seams.write ?? fs.writeFileSync)
+    if (why) return why
+    fs.mkdirSync(refsDir, { recursive: true })
+    // a reference that was made again takes the place of every file of the earlier one
+    for (const r of made) {
+      const s = stem(r.what, r.frame)
+      for (const n of fs.readdirSync(refsDir)) if (n.startsWith(`${s}-`) || n === `${s}.json`) fs.rmSync(path.join(refsDir, n))
+    }
+    for (const n of fs.existsSync(aside) ? fs.readdirSync(aside) : []) fs.copyFileSync(path.join(aside, n), path.join(refsDir, n))
+    // references no plan names any more leave the folder
+    if (wanted) for (const n of fs.readdirSync(refsDir)) if (!wanted.has(n)) fs.rmSync(path.join(refsDir, n))
+    if (out) writeJson(stampFile, out)
+    fs.rmSync(aside, { recursive: true, force: true })
+    // what an earlier stamp left in its folder of work goes now that this pack is taken: nothing of a pack lies there
+    fs.rmSync(packWork, { recursive: true, force: true })
+    return ''
+  }
+  const reference = async (entry, rgb, width, height, facts) => {
+    const r = await makeReference(entry, rgb, width, height, facts, aside)
+    made.push(r)
+    return r
+  }
 
-  say(`the opening pack is in ${short(packDir)} and fits the film of this commit: opening.bin ${packFiles['opening.bin'].slice(0, 12)}, manifest.json ${packFiles['manifest.json'].slice(0, 12)}`)
+  say(`the opening pack the plan names fits the film of this commit, and is copied to ${short(packDir)} when the stamp passes: opening.bin ${packFiles['opening.bin'].slice(0, 12)}, manifest.json ${packFiles['manifest.json'].slice(0, 12)}`)
   // the pack as it was opened for that check: the folder is not read a second time
   const pack = taken.pack
 
@@ -175,7 +277,7 @@ export async function stamp(argv, say = console.log, seams = /** @type {any} */ 
     const list = plan.frames.filter((f) => f.what === what)
     const todo = []
     for (const entry of list) {
-      const kept = args.again === true && (!only || only.includes(`${what}:${entry.frame}`)) ? null : keptReference(entry, hash)
+      const kept = args.again === true && (!only || only.includes(`${what}:${entry.frame}`)) ? null : keptReference(entry, hash, refsDir)
       if (kept) references.push(kept)
       else if (only && !only.includes(`${what}:${entry.frame}`)) missing.push(`${what}:${entry.frame}`)
       else todo.push(entry)
@@ -189,33 +291,34 @@ export async function stamp(argv, say = console.log, seams = /** @type {any} */ 
     }
     const draw = todo.filter((e) => !have.has(e.frame))
     if (draw.length) {
-      seen ??= await readRenderer({ local })
+      seen ??= seams.draw ? { renderer: 'a test', browser: 'a test' } : await readRenderer({ local })
       say(`drawing ${what} ${draw.length === 1 ? 'frame' : 'frames'} ${draw.map((e) => e.frame).join(', ')} at ${format.width} x ${format.height} as the masters draw them`)
-      const r = await runTool(ctx, 'shutter-frame.mjs', ['--what', what, '--frames', draw.map((e) => e.frame).join(','), '--out', short(work), ...(local ? ['--local'] : [])], (l) => {
+      const onLine = (l) => {
         const m = FRAME_LINE.exec(l)
         if (!m) return
         const rec = { what, frame: Number(m[2]), engineHash: hash, travelPx: Number(m[3]), samples: Number(m[4]), seconds: Number(m[5]), sha256: m[6], file: path.basename(m[7]), renderer: seen.renderer, browser: seen.browser }
         writeJson(path.join(work, `${stem(what, rec.frame)}.json`), rec)
         have.set(rec.frame, rec)
         say(`drawn: ${what} frame ${rec.frame}, ${rec.samples} samples, ${rec.seconds} s`)
-      })
-      if (r.code !== 0) return { pass: false, why: `the frames of ${what} could not be drawn: ${r.tail.slice(-3).join(' / ')}` }
+      }
+      const r = seams.draw ? await seams.draw(what, draw.map((e) => e.frame), onLine) : await runTool(ctx, 'shutter-frame.mjs', ['--what', what, '--frames', draw.map((e) => e.frame).join(','), '--out', short(work), ...(local ? ['--local'] : [])], onLine)
+      if (r.code !== 0) return refuse(`the frames of ${what} could not be drawn: ${r.tail.slice(-3).join(' / ')}`)
     }
     for (const entry of todo) {
       const rec = have.get(entry.frame)
-      if (!rec) return { pass: false, why: `${what} frame ${entry.frame} was not drawn` }
+      if (!rec) return refuse(`${what} frame ${entry.frame} was not drawn`)
       const { data, info } = await sharp(path.join(work, rec.file)).removeAlpha().raw().toBuffer({ resolveWithObject: true })
-      if (info.width !== format.width || info.height !== format.height) return { pass: false, why: `${rec.file} is ${info.width} x ${info.height}` }
+      if (info.width !== format.width || info.height !== format.height) return refuse(`${rec.file} is ${info.width} x ${info.height}`)
       const flat = L.pictureProblem(data, info.width, info.height)
-      if (flat) return { pass: false, why: `${what} frame ${entry.frame}: ${flat}` }
-      references.push(await makeReference(entry, data, info.width, info.height, { engineHash: hash, samples: rec.samples, travelPx: rec.travelPx, seconds: rec.seconds, png: { sha256: rec.sha256, bytes: fs.statSync(path.join(work, rec.file)).size }, renderer: rec.renderer, browser: rec.browser }))
+      if (flat) return refuse(`${what} frame ${entry.frame}: ${flat}`)
+      references.push(await reference(entry, data, info.width, info.height, { engineHash: hash, samples: rec.samples, travelPx: rec.travelPx, seconds: rec.seconds, png: { sha256: rec.sha256, bytes: fs.statSync(path.join(work, rec.file)).size }, renderer: rec.renderer, browser: rec.browser }))
     }
   }
   for (const entry of plan.frames.filter((f) => f.what === 'opening')) {
-    if (entry.frame >= pack.frameCount) return { pass: false, why: `the opening has frames 0 to ${pack.frameCount - 1}, and the plan names ${entry.frame}` }
+    if (entry.frame >= pack.frameCount) return refuse(`the opening has frames 0 to ${pack.frameCount - 1}, and the plan names ${entry.frame}`)
     // a reference of the opening is made from the pack that was just checked, every time: the same pack gives the
     // same files, and a pack with the same pictures and another manifest can not keep an older reference
-    references.push(await makeReference(entry, await pack.frame(entry.frame), pack.width, pack.height, { engineHash: hash, samples: 0, pack: packFiles['opening.bin'], renderer: 'none: read from the opening pack, never drawn', browser: '' }))
+    references.push(await reference(entry, await pack.frame(entry.frame), pack.width, pack.height, { engineHash: hash, samples: 0, pack: packFiles['opening.bin'], renderer: 'none: read from the opening pack, never drawn', browser: '' }))
   }
   const order = (r) => plan.frames.findIndex((f) => f.what === r.what && f.frame === r.frame)
   references.sort((a, b) => order(a) - order(b))
@@ -223,45 +326,52 @@ export async function stamp(argv, say = console.log, seams = /** @type {any} */ 
   // --proof writes a stamp that holds only the references made so far. It names what is still to draw, it can never be
   // released, and the full render refuses it by name. It is for proving the tools before the film is frozen.
   const proof = args.proof === true
-  if (missing.length && released) return { pass: false, why: `a stamp can be released only when every frame of the plan has its reference, and ${missing.join(', ')} are still to draw` }
+  if (missing.length && released) return refuse(`a stamp can be released only when every frame of the plan has its reference, and ${missing.join(', ')} are still to draw`)
   if (missing.length && !proof) {
+    // a part of the references is made and no stamp: the pack and what was made go to their places now
+    const why = put(null)
+    if (why) return refuse(why)
     return { pass: true, partial: true, why: `${references.length} of the plan's ${plan.frames.length} references are made for engine ${hash}; ${missing.join(', ')} are still to draw, so render/STAMP.json was not written. Bring the files of ${short(REFS_DIR)} together and run the stamp again` }
   }
 
-  // references no plan names any more leave the folder
-  const wanted = new Set(references.flatMap((r) => [`${stem(r.what, r.frame)}.json`, r.half.file, ...r.cuts.map((c) => c.file)]))
-  for (const n of fs.readdirSync(REFS_DIR)) if (!wanted.has(n)) fs.rmSync(path.join(REFS_DIR, n))
-  const sizes = [...wanted].map((n) => fs.statSync(path.join(REFS_DIR, n)).size)
+  // the references the stamp will name, and no other (those no plan names any more leave the folder when it passes).
+  // Their sizes are read where they lie now, and the pack's from the bytes that were opened: nothing is copied yet
+  const wanted = new Set(references.flatMap(filesOf))
+  const sizes = [...wanted].map((n) => fs.statSync(refFile(n)).size)
   const total = sizes.reduce((a, b) => a + b, 0)
-  if (total > REFS_MOST_BYTES) return { pass: false, why: `the references are ${mb(total)}, over the ${mb(REFS_MOST_BYTES)} they may be in all. Take a cut out of the plan` }
-  const big = [PACK_DIR, REFS_DIR].flatMap((d) => fs.readdirSync(d).map((n) => path.join(d, n))).find((f) => fs.statSync(f).size > FILE_MOST_BYTES)
-  if (big) return { pass: false, why: `${short(big)} is over ${mb(FILE_MOST_BYTES)}` }
+  if (total > most.refs) return refuse(`the references are ${mb(total)}, over the ${mb(most.refs)} they may be in all. Take a cut out of the plan`)
+  const big = [...PACK_NAMES.map((n) => ({ file: path.join(packDir, n), bytes: taken.bytes[n].length })), ...[...wanted].map((n) => ({ file: path.join(refsDir, n), bytes: fs.statSync(refFile(n)).size }))].find((f) => f.bytes > most.file)
+  if (big) return refuse(`${short(big.file)} is over ${mb(most.file)}`)
 
   // the count of samples of every frame, for the projection of the short test
   say('reading the count of samples of every frame')
-  const samples = {}
-  const session = await Session.open({ local, what: 'handoff stamp', say })
-  try {
-    const run = new Run(session, { by: 'handoff', looks: false, say })
-    for (const what of ['film-b', 'loop']) {
-      const rule = sampleRule(what)
-      const track = { kind: what === 'loop' ? 'loop' : 'film', name: what, format, tier: tierOf(rule.base), assets: 'full', fps: cfg.film.fps, step: 1 }
-      const page = await run.page(track)
-      const p = await run.plan(track)
-      const has = track.kind === 'loop' ? p.loop : p.film.frameCount
-      const got = await page.evaluate(([k, n, t]) => Array.from({ length: n }, (_, i) => window.showcase.dev.frameSamples(k, i, t)), [track.kind, has, rule.tier])
-      samples[what] = L.runsOf(pieceCounts(rule, got, track.kind === 'loop').counts)
+  const readSamples = async () => {
+    const counts = {}
+    const session = await Session.open({ local, what: 'handoff stamp', say })
+    try {
+      const run = new Run(session, { by: 'handoff', looks: false, say })
+      for (const what of ['film-b', 'loop']) {
+        const rule = sampleRule(what)
+        const track = { kind: what === 'loop' ? 'loop' : 'film', name: what, format, tier: tierOf(rule.base), assets: 'full', fps: cfg.film.fps, step: 1 }
+        const page = await run.page(track)
+        const p = await run.plan(track)
+        const has = track.kind === 'loop' ? p.loop : p.film.frameCount
+        const got = await page.evaluate(([k, n, t]) => Array.from({ length: n }, (_, i) => window.showcase.dev.frameSamples(k, i, t)), [track.kind, has, rule.tier])
+        counts[what] = L.runsOf(pieceCounts(rule, got, track.kind === 'loop').counts)
+      }
+    } finally {
+      await session.close().catch(() => {})
     }
-  } finally {
-    await session.close().catch(() => {})
+    return counts
   }
+  const samples = seams.samples ? await seams.samples() : await readSamples()
   const count = (runs) => runs.reduce((n, [, k]) => n + k, 0)
   const frames = { 'film-b': count(samples['film-b']), loop: count(samples.loop), opening: pack.frameCount }
   frames['film-a'] = frames.opening + frames['film-b']
   const engineRefs = references.filter((r) => r.what !== 'opening')
   for (const r of engineRefs) {
     const want = L.countsOf(samples[r.what])[r.frame]
-    if (want !== r.samples) return { pass: false, why: `${r.what} frame ${r.frame} was drawn with ${r.samples} samples and the rule now gives it ${want}. Run the stamp with --again` }
+    if (want !== r.samples) return refuse(`${r.what} frame ${r.frame} was drawn with ${r.samples} samples and the rule now gives it ${want}. Run the stamp with --again`)
   }
   const rule = sampleRule('film-b')
   const out = {
@@ -292,7 +402,10 @@ export async function stamp(argv, say = console.log, seams = /** @type {any} */ 
     disk: plan.disk,
   }
   const problems = L.stampProblems(out)
-  if (problems.length) return { pass: false, why: `the stamp would not be whole: ${problems.join('; ')}` }
-  writeJson(STAMP_FILE, out)
+  if (problems.length) return refuse(`the stamp would not be whole: ${problems.join('; ')}`)
+  // all refusals but one are behind: the pack is copied now, then the references, then the stamp. The copy of the
+  // pack is held against what was opened before it takes its place, and where it is not that, nothing was written
+  const why = put(out, wanted)
+  if (why) return refuse(why)
   return { pass: true, why: `render/STAMP.json is written for engine ${hash}: ${references.length} references (${mb(total)}), the opening pack, releasedForFinalRender ${released}${missing.length ? `. It is a proof stamp: ${missing.join(', ')} are still to draw, and the full render refuses it` : ''}` }
 }

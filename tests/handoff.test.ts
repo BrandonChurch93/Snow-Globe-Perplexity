@@ -4045,32 +4045,76 @@ describe('order 373: what is joined into a film is what passed, and every record
     expect(line.stdout).toContain('FAIL: this tool takes one word and nothing else')
   })
 
-  // S3, test d
+  // S3, test d (order 373), made whole by order 392, SHOULD 1: one case for each refusal the stamp has. The stamp
+  // is the function the command line runs, with a plan, a pack, a build and folders of this test in place of the
+  // real ones: the folder that stands for render/refs is a copy of it, and the clone's own is never written
   it('d, a stamp that is refused has written nothing, in the destination and in its folder of work', async () => {
     const t = tmp()
     try {
+      const sharp = (await import('sharp')).default
       const plan = readJson(rel('render', 'PLAN.json'))
       const show = (dir: string) => (name: string) => fs.readFileSync(path.join(dir, name))
       const built = { engineHash: E }
-      const before = { stamp: L.sha256File(rel('render', 'STAMP.json')), pack: fs.readdirSync(real).sort().map((n) => `${n} ${L.sha256File(path.join(real, n))}`) }
+      /** Every file of a folder, by its sha256 and its time of writing. */
+      const facts = (dir: string) => Object.fromEntries((fs.existsSync(dir) ? fs.readdirSync(dir).sort() : []).map((n) => [n, `${L.sha256File(path.join(dir, n))} ${fs.statSync(path.join(dir, n)).mtimeMs}`]))
+      const own = () => ({ stamp: `${L.sha256File(rel('render', 'STAMP.json'))} ${fs.statSync(rel('render', 'STAMP.json')).mtimeMs}`, pack: facts(real), refs: facts(rel('render', 'refs')) })
+      const before = own()
+      const refs = path.join(t, 'refs')
+      fs.cpSync(rel('render', 'refs'), refs, { recursive: true })
+      const refsBefore = facts(refs)
+      expect(Object.keys(refsBefore).length).toBeGreaterThan(0)
+      // what an earlier stamp left in its folder of work
+      const left = path.join(t, 'stamp-pack')
+      fs.mkdirSync(left)
+      fs.writeFileSync(path.join(left, 'opening.bin'), 'left by an earlier stamp')
+      const leftBefore = facts(left)
+      // the plans of this test: the opening alone, and the opening with one frame of film B that has no reference
+      const opening = plan.frames.filter((f: { what: string }) => f.what === 'opening')
+      const first = `opening:${opening[0].frame}`
+      const extra = { what: 'film-b', frame: 7, name: 'a frame of this test', cuts: [{ name: 'c', x: 0, y: 0, w: 64, h: 64 }], glass: [{ name: 'g', x: 64, y: 64, w: 64, h: 64 }] }
+      const planO = { ...plan, frames: opening }
+      const planX = { ...plan, frames: [...opening, extra] }
+      const samples = async () => ({ 'film-b': [[8, 100]], loop: [[8, 10]] })
+      const { width, height } = Work.modeOf({ T: {} }, Work.loadCfg()).format
+      /** A picture of film B frame 7 as the stamp's own drawing leaves it in its folder of frames, with its record. */
+      const drawn = async (dir: string, w: number, h: number, flat = false) => {
+        fs.mkdirSync(dir, { recursive: true })
+        const rgb = Buffer.alloc(w * h * 3, 40)
+        if (!flat) for (let y = 0; y < h; y++) rgb.fill(y & 255, y * w * 3, (y + 1) * w * 3)
+        await sharp(rgb, { raw: { width: w, height: h, channels: 3 } }).png({ compressionLevel: 1 }).toFile(path.join(dir, 'film-b-000007.png'))
+        fs.writeFileSync(path.join(dir, 'film-b-000007.json'), JSON.stringify({ what: 'film-b', frame: 7, engineHash: E, travelPx: 1, samples: 8, seconds: 1, sha256: L.sha256File(path.join(dir, 'film-b-000007.png')), file: 'film-b-000007.png', renderer: 'a test', browser: 'a test' }))
+        return dir
+      }
       let n = 0
-      const refused = async (argv: string[], seams: object) => {
+      const run = async (argv: string[], seams: Record<string, unknown> = {}) => {
         const into = path.join(t, `into-${++n}`)
-        const folder = path.join(t, `work-${n}`)
-        const r = await makeStamp(argv, () => {}, { plan, show: show(real), into, work: folder, reader, built, ...seams })
-        expect(r.pass, r.why).toBe(false)
-        expect([fs.existsSync(into), fs.existsSync(folder)], `${argv.join(' ')}: ${r.why}`).toEqual([false, false])
+        const stampFile = path.join(t, `STAMP-${n}.json`)
+        const aside = path.join(t, `aside-${n}`)
+        const r = await makeStamp(argv, () => {}, { plan: planO, show: show(real), into, work: left, reader, built, refs, stampFile, aside, frames: path.join(t, `frames-${n}`), samples, ...seams })
+        return { r, into, stampFile, aside }
+      }
+      const refused = async (argv: string[], seams: Record<string, unknown> = {}) => {
+        const { r, into, stampFile, aside } = await run(argv, seams)
+        const at = `${argv.join(' ')}: ${r.why}`
+        expect(r.pass, at).toBe(false)
+        // a fresh destination that is empty afterwards: it is not there at all, and neither is a stamp
+        expect([fs.existsSync(into), fs.existsSync(stampFile), fs.existsSync(aside)], at).toEqual([false, false, false])
+        // the references and the stamp's folder of work: the same by sha256 and time of writing
+        expect(facts(refs), at).toEqual(refsBefore)
+        expect(facts(left), at).toEqual(leftBefore)
         return r.why as string
       }
-      // a flag that is not one, a frame the plan does not hold, a build that is not this engine's: each with the good pack
-      expect(await refused(['--released', 'maybe'], {})).toBe('--released takes true or false')
-      expect(await refused(['--released', 'false', '--only', 'film-b:999999'], {})).toBe('--only names film-b:999999, and the plan has no such frame')
+      // 1. a plan that is not whole
+      expect(await refused(['--released', 'false'], { plan: { ...plan, frames: [] } })).toBe('the plan is not whole: the plan names no frame')
+      // 2. and 3. a frame the plan does not hold, and a flag that is not one
+      expect(await refused(['--released', 'false', '--only', 'film-b:999999'])).toBe('--only names film-b:999999, and the plan has no such frame')
+      expect(await refused(['--released', 'maybe'])).toBe('--released takes true or false')
+      // 4. a build that is not this engine's
       expect(await refused(['--released', 'false'], { built: { engineHash: 'not this engine' } })).toBe(`the build is not made for engine ${E}. Run npm run build first`)
       expect(await refused(['--released', 'false'], { built: null })).toBe(`the build is not made for engine ${E}. Run npm run build first`)
-      // a pack of another size than the film's
+      // 5. a pack of another size than the film's, a stale pack, and a pack of another count
       const size = await refused(['--released', 'false'], { format: { width: 1920, height: 1080 } })
       expect(size).toMatch(/^the opening pack is \d+ x \d+, not 1920 x 1080\. Nothing was copied to /)
-      // a stale pack, and a pack of another count
       const m = (change: (x: { frameCount: number; frames: number[]; states: { typed: number }[] }) => void, dir: string) => {
         fs.mkdirSync(dir, { recursive: true })
         const x = JSON.parse(fs.readFileSync(path.join(real, 'manifest.json'), 'utf8'))
@@ -4083,31 +4127,71 @@ describe('order 373: what is joined into a film is what passed, and every record
       expect(await refused(['--released', 'false'], { show: show(stale) })).toContain('the opening pack was drawn for another timing')
       const shorter = m((x) => { x.frameCount -= 1; x.frames.pop(); x.states.pop() }, path.join(t, 'shorter'))
       expect(await refused(['--released', 'false'], { show: show(shorter) })).toContain(`the opening pack holds ${OPENING_PIN.frames - 1} frames`)
-      // what an earlier stamp left in its folder of work stays as it was when the stamp is refused
-      const left = path.join(t, 'left')
-      fs.mkdirSync(left)
-      fs.writeFileSync(path.join(left, 'opening.bin'), 'left by an earlier stamp')
-      const r = await makeStamp(['--released', 'maybe'], () => {}, { plan, show: show(real), into: path.join(t, 'into-left'), work: left, reader, built })
-      expect(r.pass).toBe(false)
-      expect(fs.readFileSync(path.join(left, 'opening.bin'), 'utf8')).toBe('left by an earlier stamp')
-      expect(fs.existsSync(path.join(t, 'into-left'))).toBe(false)
-      // the pack itself, by its own function: asked in memory, of the size it is held to, and written last
+      // 6. the reader's fixture: a plan that names a frame the opening does not have. The reference of the opening
+      // frame before it was made already, and the pack was good
+      const beyond = { ...plan, frames: [...plan.frames, { what: 'opening', frame: 99999, name: 'beyond the opening', cuts: [{ name: 'c', x: 0, y: 0, w: 64, h: 64 }] }] }
+      expect(await refused(['--released', 'false', '--only', 'opening:99999'], { plan: beyond })).toBe(`the opening has frames 0 to ${OPENING_PIN.frames - 1}, and the plan names 99999`)
+      // 7. a stamp that is to be released while a frame of the plan has no reference: after the opening's was made
+      expect(await refused(['--released', 'true', '--only', first], { plan: planX })).toBe('a stamp can be released only when every frame of the plan has its reference, and film-b:7 are still to draw')
+      // 8. and 9. frames that could not be drawn, and a frame the drawing did not leave
+      expect(await refused(['--released', 'false', '--only', 'film-b:7'], { plan: planX, draw: async () => ({ code: 1, tail: ['one', 'two', 'three'] }) })).toBe('the frames of film-b could not be drawn: one / two / three')
+      expect(await refused(['--released', 'false', '--only', 'film-b:7'], { plan: planX, draw: async () => ({ code: 0, tail: [] }) })).toBe('film-b frame 7 was not drawn')
+      // 10. and 11. a drawn picture of another size, and a flat one
+      expect(await refused(['--released', 'false', '--only', 'film-b:7'], { plan: planX, frames: await drawn(path.join(t, 'small'), 64, 36) })).toBe('film-b-000007.png is 64 x 36')
+      expect(await refused(['--released', 'false', '--only', 'film-b:7'], { plan: planX, frames: await drawn(path.join(t, 'flat'), width, height, true) })).toBe('film-b frame 7: it is one flat value (40 to 40) over the whole picture')
+      // 12. and 13. references that are too large in all, and one file that is too large
+      expect(await refused(['--released', 'false'], { limits: { refs: 1 } })).toMatch(/^the references are .* MB, over the .* MB they may be in all\. Take a cut out of the plan$/)
+      expect(await refused(['--released', 'false'], { limits: { file: 1 } })).toMatch(/ is over .* MB$/)
+      // 14. a reference that was drawn with another count of samples than the rule gives now
+      const good = await drawn(path.join(t, 'good'), width, height)
+      expect(await refused(['--released', 'false'], { plan: planX, frames: good, samples: async () => ({ 'film-b': [[16, 100]], loop: [[8, 10]] }) })).toBe('film-b frame 7 was drawn with 8 samples and the rule now gives it 16. Run the stamp with --again')
+      // 15. a stamp that would not be whole
+      expect(await refused(['--released', 'false'], { samples: async () => ({ 'film-b': [], loop: [[8, 10]] }) })).toContain('the stamp would not be whole: the stamp holds no frame count for film-b')
+      // 16. a copy of the pack that is not the pack that was checked: the last refusal there is
+      expect(await refused(['--released', 'false'], { write: (file: string) => fs.writeFileSync(file, 'not the pack that was checked') })).toMatch(/^the opening pack could not be copied whole to .*: the copy of (opening\.bin|manifest\.json) is not the file that was checked\. Nothing was left there, and no reference and no stamp was written\. Run the stamp again$/)
+      // the pack itself, by its own function: asked in memory, of the size it is held to, and nothing written on a refusal
       const sized = await planPack(plan, { show: show(real), into: path.join(t, 'p-into'), work: path.join(t, 'p-work'), reader, format: { width: 1920, height: 1080 } })
       expect(sized.why).toMatch(/^the opening pack is \d+ x \d+, not 1920 x 1080\. Nothing was copied to /)
       expect([fs.existsSync(path.join(t, 'p-into')), fs.existsSync(path.join(t, 'p-work'))]).toEqual([false, false])
-      const good = await planPack(plan, { show: show(real), into: path.join(t, 'g-into'), work: path.join(t, 'g-work'), reader })
-      expect(good.why).toBeUndefined()
-      expect(good.files).toEqual(HERE)
+      const taken = await planPack(plan, { show: show(real), into: path.join(t, 'g-into'), work: path.join(t, 'g-work'), reader })
+      expect(taken.why).toBeUndefined()
+      expect(taken.files).toEqual(HERE)
       expect(fs.readdirSync(path.join(t, 'g-into')).sort()).toEqual(['manifest.json', 'opening.bin'])
       expect(fs.existsSync(path.join(t, 'g-work'))).toBe(false)
       // the pack is held as it was opened: the stamp and the handoff take it from that one opening
-      expect(good.pack?.frameCount).toBe(OPENING_PIN.frames)
+      expect(taken.pack?.frameCount).toBe(OPENING_PIN.frames)
       const stampTool = fs.readFileSync(rel('tools', 'lib', 'handoff-stamp.mjs'), 'utf8')
       expect(stampTool).toContain('const pack = taken.pack')
       expect(stampTool).not.toContain('openPack(')
       expect(work).not.toContain('openPack(')
-      // nothing of this clone's own stamp and pack was touched
-      expect({ stamp: L.sha256File(rel('render', 'STAMP.json')), pack: fs.readdirSync(real).sort().map((x) => `${x} ${L.sha256File(path.join(real, x))}`) }).toEqual(before)
+      // and what a stamp that passes writes, last and all of it. First one that makes a part of the references only:
+      // the pack and the reference it made are in their places, the other references are as they were, no stamp
+      const part = await run(['--released', 'false', '--only', first], { plan: planX })
+      expect(part.r, part.r.why).toMatchObject({ pass: true, partial: true })
+      expect(Pack.packIdentity(part.into)).toEqual(HERE)
+      expect(fs.existsSync(part.stampFile)).toBe(false)
+      const afterPart = facts(refs)
+      expect(Object.keys(afterPart)).toEqual(Object.keys(refsBefore))
+      const ofOpening = (name: string) => name.startsWith('opening-')
+      expect(Object.keys(afterPart).filter(ofOpening).length).toBeGreaterThan(0)
+      // the references of the other frames are as they were, and the opening's is the one this stamp made, whole
+      for (const name of Object.keys(afterPart)) if (!ofOpening(name)) expect(afterPart[name], name).toBe(refsBefore[name])
+      const again = readJson(path.join(refs, `opening-${String(opening[0].frame).padStart(6, '0')}.json`))
+      expect(again.engineHash).toBe(E)
+      for (const f of [again.half, ...again.cuts]) expect(L.sha256File(path.join(refs, f.file)), f.file).toBe(f.sha256)
+      expect([fs.existsSync(left), fs.existsSync(part.aside)]).toEqual([false, false])
+      // then a whole one: the pack, the references the plan names and no other, and the stamp
+      const whole = await run(['--released', 'false'])
+      expect(whole.r.pass, whole.r.why).toBe(true)
+      expect(Pack.packIdentity(whole.into)).toEqual(HERE)
+      const made = readJson(whole.stampFile)
+      expect(made).toMatchObject({ releasedForFinalRender: false, engineHash: E, stillToDraw: [], opening: { files: HERE, frames: OPENING_PIN.frames } })
+      expect(made.references.length).toBe(opening.length)
+      expect(fs.readdirSync(refs).sort()).toEqual(made.references.flatMap((r: { what: string; frame: number; half: { file: string }; cuts: { file: string }[] }) => [`${r.what}-${String(r.frame).padStart(6, '0')}.json`, r.half.file, ...r.cuts.map((c) => c.file)]).sort())
+      for (const r of made.references) for (const f of [r.half, ...r.cuts]) expect(L.sha256File(path.join(refs, f.file)), f.file).toBe(f.sha256)
+      expect(fs.existsSync(whole.aside)).toBe(false)
+      // nothing of this clone's own stamp, pack and references was touched: the same by sha256 and time of writing
+      expect(own()).toEqual(before)
     } finally {
       fs.rmSync(t, { recursive: true, force: true })
     }
