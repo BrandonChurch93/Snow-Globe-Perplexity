@@ -1449,6 +1449,10 @@ export const RENDER_STOPPED = Object.freeze({ cmd: 'render', state: 'stopped', a
  * stop says what could not be looked at and names the render line by the records.
  * Order 423 a: where the look left a process alone after it (`left`), the stop says which and why before its last
  * sentence.
+ * Order 423 b: wherever the stop ends with the status line it says before that last sentence the cause the plan
+ * knows, with what mends it, in the words the status says beside WHERE THE WORK STANDS: the sentence of the plan,
+ * without its first words (the stop has said that the render was stopped). So the stop and the status say the same
+ * of the same records, for every case in which the stop ends so. Its last sentence stays the status line.
  * @param {{ why: string, next?: string, notLooked?: string, left?: string }} plan what statusPlan gives for the records, with RENDER_STOPPED as its `job`
  */
 export function renderStopSays(plan) {
@@ -1456,9 +1460,12 @@ export function renderStopSays(plan) {
   // order 414 a (3): where the look before the render line did not come about, the stop says that first, and then
   // names the render line by the records
   if (plan.next === LINE('render')) return plan.notLooked ? `The tool could not look at everything the render line asks before it draws: ${plan.notLooked}. So what could not be looked at is not known, and the render line is named by the records alone. ${RENDER_ASKS_AGAIN}` : left ? `${left}${RENDER_ASKS_AGAIN}` : ''
-  const words = [RENDER_NOT_NEXT, RENDER_REFUSED_NOW].find((w) => plan.why.startsWith(`${RENDER_STOPPED_AND}${w}`)) ?? RENDER_NOT_NEXT_NOW
-  const why = words === RENDER_REFUSED_NOW && plan.why.endsWith(PACK_STOP) ? `${words}, because the opening pack on disk may not be used` : words
-  return `${left}${why[0].toUpperCase()}${why.slice(1)}. ${STATUS_SAYS}`
+  // the words of the plan, without the dot at their end: the sentence here puts its own
+  const said = String(plan.why ?? '').trim().replace(/[.\s]+$/, '')
+  // the plan of a render that was stopped begins with those words. Any other plan is said whole behind the words
+  // that the render line is not the next one now. (What the look left alone is in the words of the plan.)
+  const why = said.startsWith(RENDER_STOPPED_AND) ? said.slice(RENDER_STOPPED_AND.length) : said ? `${RENDER_NOT_NEXT_NOW}: ${said}` : RENDER_NOT_NEXT_NOW
+  return `${why[0].toUpperCase()}${why.slice(1)}. ${STATUS_SAYS}`
 }
 
 /**

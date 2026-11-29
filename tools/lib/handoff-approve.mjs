@@ -368,22 +368,34 @@ const carriesPlain = (line) => `Run the same line again and it carries on: ${lin
  */
 export const RENDER_ASKS_AGAIN = `Run the same line again. It asks this machine again before it draws, and where the machine does not pass it refuses with its reason and draws nothing: ${RENDER_LINE}`
 const carriesOn = (line) => (line === RENDER_LINE ? RENDER_ASKS_AGAIN : carriesPlain(line))
+/** What stands between the head of a stop that may be run again and its last words. */
+const NOTHING_LOST = '. Nothing finished is lost. '
+/** Order 423 b: the last words of a stop of the render that names the status line (L.STATUS_SAYS ends with them). */
+const STATUS_LINE_SAID = 'which line comes next, if any: node tools/handoff.mjs status'
 
 /**
  * Order 405: the sentence of a stop that is on record, as it is said now. A stop is recorded with the words that
  * were true when it was made. Where it is said later and its line would be refused by then (`next` is what
  * L.renderStopNext gives), the words that name the line as the one that carries on give way to `next`. Every other
- * sentence, and every sentence where `next` is empty, is given back as it is, byte for byte, but for one: a stop of
- * the render that was recorded with the words "and it carries on" is said with the words of order 414 a.
+ * sentence, and every sentence where `next` is empty, is given back as it is, byte for byte, but for two: a stop of
+ * the render that was recorded with the words "and it carries on" is said with the words of order 414 a, and
+ * (order 423 b) a stop of the render that was recorded with a cause and the status line is said with what is known
+ * now, so that it says no cause that is over.
  * @param {string} why the sentence on record
  * @param {{ line: string, next?: string }} now
  */
 export function stopSaidNow(why, { line, next = '' }) {
-  // a stop of the render that was recorded with the older words is said with the words of order 414 a
-  const tail = [carriesOn(line), carriesPlain(line)].find((t) => String(why).endsWith(t))
-  if (!tail) return why
+  const text = String(why)
   const now = next || carriesOn(line)
-  return now === tail ? why : `${String(why).slice(0, -tail.length)}${now}`
+  // a stop of the render that was recorded with the older words is said with the words of order 414 a
+  const tail = [carriesOn(line), carriesPlain(line)].find((t) => text.endsWith(t))
+  if (tail) return now === tail ? why : `${text.slice(0, -tail.length)}${now}`
+  // order 423 b: a stop of the render that ended with the status line says before it the cause that was known when
+  // it was recorded. Said later, it says what is known now: the cause of now, or the render line where that line is
+  // the next one by now. So no stop says a cause that is over
+  const at = text.lastIndexOf(NOTHING_LOST)
+  if (line === RENDER_LINE && at >= 0 && text.endsWith(STATUS_LINE_SAID)) return `${text.slice(0, at + NOTHING_LOST.length)}${now}`
+  return why
 }
 
 /**
@@ -410,7 +422,7 @@ export function stopVerdict({ cmd, stops, how, minutes = 0, line, made = true, s
   const byFrames = cmd === 'render' || cmd === 'still-test'
   const last = byFrames ? stops >= 2 && !made : upload ? stops >= 3 : stops >= 2
   // order 405: `next` is what the stop says in place of the line that carries on, where that line would be refused
-  if (!last) return { again: true, why: `${head}. Nothing finished is lost. ${next || carriesOn(line)}` }
+  if (!last) return { again: true, why: `${head}${NOTHING_LOST}${next || carriesOn(line)}` }
   const count = byFrames ? `This is stop ${stops} in a row, and no more frames were done since the stop before` : `This is stop ${stops} in a row`
   return { again: false, why: `${head}. ${count}. Nothing finished is lost. Do not run the line again: stop and give Brandon the report` }
 }
