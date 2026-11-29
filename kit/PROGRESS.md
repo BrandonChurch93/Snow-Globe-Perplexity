@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 329 · 2026-11-29 16:29 UTC
+Status 330 · 2026-11-29 17:13 UTC
 
-- `out/stills/status/status-329-1.jpg`: Still 537. Round 23, summer's pond from the close camera, the approved picture left and film frame 1754 from its critic's sheet enlarged right, pale flat rectangles where the approved has dark water, open item 279
-- `out/stills/status/status-329-2.jpg`: Still 538. Round 23, fall's glass, the approved picture left and film frame 2316 from its critic's sheet enlarged right, the green band at the foot of the glass and the teal cast in both
-- `out/stills/status/status-329-3.jpg`: Still: spring rest hero, hd, draft
-- `out/stills/status/status-329-4.jpg`: Still: winter landed hero, hd, draft
+- `out/stills/status/status-330-1.jpg`: Still 539. Round 23, the summer reveal, the three stills the whole film's critic got in its second part above, six frames of the same film with their times below, the whole globe clear with its base at 26.60 s and from 31.83 s
+- `out/stills/status/status-330-2.jpg`: Still 540. Round 23, the spring reveal, the three stills the whole film's critic got in its second part above, six frames of the same film with their times below, the whole globe clear at 14.60 s and from 19.83 s
+- `out/stills/status/status-330-3.jpg`: Still: winter rest hero, hd, draft
+- `out/stills/status/status-330-4.jpg`: Still: fall landed hero, hd, draft
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-11-29 16:29 UTC
-clock: phase 6, tick of 30.9 minutes
-phase 6: 85.67 h used of its 12.00 h box
-allowance (after the review): 85.67 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 85.67 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-11-29 17:13 UTC
+clock: phase 6, tick of 44.0 minutes
+phase 6: 86.40 h used of its 12.00 h box
+allowance (after the review): 86.40 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 86.40 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
