@@ -149,6 +149,37 @@ describe('cuts: the camera jumps between two takes on a beat line', () => {
     expect(planProblems(wrong, rules)).toEqual([])
     expect(cutProblems(buildCut(null, fps, wrong)).join('\n')).toMatch(/take landed begins on another camera than the one shake shake-1 is locked on/)
   })
+
+  it("holds the frame after a landing to the shake's aperture and focus shift too, by the same tolerance, and says which number differs (order 459)", () => {
+    const after = (camera: CameraGiven): string[] => {
+      const p: Plan = JSON.parse(JSON.stringify(plan))
+      const spring = p.shots[2]!
+      if (spring.kind !== 'hold') throw new Error('not a hold')
+      spring.takes![0]!.camera = camera
+      expect(planProblems(p, rules)).toEqual([])
+      return cutProblems(buildCut(null, fps, p))
+    }
+    const hero = rigOf('hero')
+    const words = (what: string): string => `take landed begins on another camera than the one shake shake-1 is locked on (${what}): the frame after a landing is drawn from the shake's camera, and a cut away comes on a later beat`
+    expect(after('hero')).toEqual([])
+    expect(after({ camera: 'hero', apertureMm: hero.apertureMm + 0.5 })).toEqual([words('the aperture differs by 0.5 mm')])
+    expect(after({ camera: 'hero', focusShiftMm: hero.focusShiftMm + 6 })).toEqual([words('the focus shift differs by 6 mm')])
+    expect(after({ camera: 'hero', apertureMm: hero.apertureMm + 0.5, focusShiftMm: hero.focusShiftMm - 2 })).toEqual([words('the aperture differs by 0.5 mm, the focus shift differs by 2 mm')])
+    expect(after({ camera: 'hero', apertureMm: hero.apertureMm + JOIN_GAP / 2, focusShiftMm: hero.focusShiftMm - JOIN_GAP / 2 })).toEqual([])
+    expect(after({ camera: 'hero', apertureMm: hero.apertureMm + JOIN_GAP * 2 })).toEqual([words('the aperture differs by 0.002 mm')])
+    expect(after({ camera: 'hero', fovDeg: hero.fovDeg + 1 })).toEqual([words('the field of view differs by 1 degrees')])
+    const low = after('low').join('\n')
+    expect(low).toMatch(/the place of the lens differs by [\d.]+ mm/)
+    const lowRig = rigOf('low')
+    expect(/the aperture differs/.test(low)).toBe(Math.abs(lowRig.apertureMm - hero.apertureMm) > JOIN_GAP)
+    expect(/the focus shift differs/.test(low)).toBe(Math.abs(lowRig.focusShiftMm - hero.focusShiftMm) > JOIN_GAP)
+    const shaken: Plan = JSON.parse(JSON.stringify(plan))
+    const shake = shaken.shots[1]!
+    if (shake.kind !== 'shake') throw new Error('not a shake')
+    shake.camera = { camera: 'hero', apertureMm: hero.apertureMm + 1 }
+    expect(planProblems(shaken, rules)).toEqual([])
+    expect(cutProblems(buildCut(null, fps, shaken)).join('\n')).toMatch(/take landed begins on another camera than the one shake shake-1 is locked on \(the aperture differs by 1 mm\)/)
+  })
 })
 
 describe('the shutter at a cut: no frame reaches across it', () => {

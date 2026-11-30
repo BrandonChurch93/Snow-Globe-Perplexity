@@ -742,6 +742,21 @@ export function takeCameras(cut: Cut): TakeCamera[] {
   })
 }
 
+/** What differs between two cameras by more than JOIN_GAP, each with how far: the lens too, which poseGap does not take. */
+export function rigGaps(a: Rig, b: Rig): string[] {
+  const x = cameraNumbers(poseOfRig(a))
+  const y = cameraNumbers(poseOfRig(b))
+  const gap = (from: number, to: number): number => Math.max(...x.slice(from, to).map((v, i) => Math.abs(v - y[from + i]!)))
+  const all: [string, number, string][] = [
+    ['the place of the lens', gap(0, 3), 'mm'],
+    ['the aim point', gap(3, 6), 'mm'],
+    ['the field of view', gap(6, 7), 'degrees'],
+    ['the aperture', Math.abs(a.apertureMm - b.apertureMm), 'mm'],
+    ['the focus shift', Math.abs(a.focusShiftMm - b.focusShiftMm), 'mm'],
+  ]
+  return all.filter(([, g]) => g > JOIN_GAP).map(([what, g, unit]) => `${what} differs by ${Number(g.toPrecision(3))} ${unit}`)
+}
+
 export function cutProblems(cut: Cut): string[] {
   const out: string[] = []
   const fps = cut.fps
@@ -770,7 +785,8 @@ export function cutProblems(cut: Cut): string[] {
   cut.takes.forEach((t, i) => {
     const before = cut.takes[i - 1]
     if (!before || before.kind !== 'shake' || t.kind === 'globes') return
-    if (poseGap(framePose(cut, before.last), framePose(cut, t.first)) > JOIN_GAP) out.push(`take ${t.id} begins on another camera than the one shake ${before.id} is locked on: the frame after a landing is drawn from the shake's camera, and a cut away comes on a later beat`)
+    const off = rigGaps(frameRig(cut, before.last), frameRig(cut, t.first))
+    if (off.length) out.push(`take ${t.id} begins on another camera than the one shake ${before.id} is locked on (${off.join(', ')}): the frame after a landing is drawn from the shake's camera, and a cut away comes on a later beat`)
   })
   return out
 }
