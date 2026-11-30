@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 341 · 2026-11-30 02:14 UTC
+Status 342 · 2026-11-30 02:40 UTC
 
-- `out/stills/status/status-341-1.jpg`: Still 563. Nearly the whole film at 1920x1080 at the final quality: one frame from the middle of each of the 47 pieces that were here when the sheet was made, in film order, each with its film frame and its time, drawn on fourteen helper machines. Three places are missing on it: spring at 13.2 s, fall at 37.2 s and winter at 49.2 s. Each piece's checksum was measured here and equals its record's.
-- `out/stills/status/status-341-2.jpg`: Still 564. Film frame 2554 at its own size of 1920x1080, fall at rest at 42.57 s: the cottage with its green and purple windows, the bare tree with its lights and two bats, three lit faces on the base and leaves on the table, out of one helper machine's piece, saved as a JPEG.
-- `out/stills/status/status-341-3.jpg`: Still 565. Film frame 3562 at its own size of 1920x1080, winter seen close at 59.37 s, out of the film's last piece: the stone cottage under snow with its string of lights and the wreath on its door, the lamp and the tree's trunk in falling snow, saved as a JPEG.
-- `out/stills/status/status-341-4.jpg`: Still: summer rest hero, hd, draft
+- `out/stills/status/status-342-1.jpg`: Still 566. The whole Without Prompt film as joined at 1920x1080 at the final quality: 60 pictures, one a second, each with its time, taken from my own pass through the joined file. Winter to 10 s, spring from 12 s, summer from 24 s, fall from 36 s and winter again from 48 s, with a storm between each two.
+- `out/stills/status/status-342-2.jpg`: Still 567. Seven of the 49 joins between pieces in the Without Prompt film, at 18.0, 19.2, 20.4, 21.6, 22.8, 24.0 and 25.2 s: left the last picture of one piece, in the middle the first picture of the next, right their difference enlarged eight times. Each difference shows the motion of that moment and no step in the whole picture.
+- `out/stills/status/status-342-3.jpg`: Still 568. The With Prompt film at 11.5 s at its own size of 1920x1080, frame 345: the generation screen with the prompt above, three build steps ticked and the fourth at work. Each of the four steps carries a tick sound since decision 435; saved as a JPEG.
+- `out/stills/status/status-342-4.jpg`: Still: spring landed hero, hd, draft
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-11-30 02:14 UTC
-clock: phase 6, tick of 74.4 minutes
-phase 6: 95.42 h used of its 12.00 h box
-allowance (after the review): 95.42 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 95.42 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-11-30 02:40 UTC
+clock: phase 6, tick of 25.8 minutes
+phase 6: 95.85 h used of its 12.00 h box
+allowance (after the review): 95.85 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 95.85 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
