@@ -41,21 +41,16 @@ export interface CutSection {
   from: number
   to: number
   bars: number
-  /** Only on the section of a `globes` shot, whose `season` is the word globes. */
+  music: string
   shot?: string
 }
 
-/** A shot list that is not the config's own: a trial, or a film's plan before it is the config's (cut/FORM.md). */
 export interface Plan {
   id: string
   cameras?: Record<string, CameraGiven>
   shots: Shot[]
 }
 
-/**
- * One take of the film: a run of frames with a camera path of its own. A hold that is given takes has one for each;
- * a hold that is given none is one take that moves as the film always moved it (`move`); a shake and a `globes` shot are one take each.
- */
 export interface TakeSpan {
   id: string
   shot: string
@@ -64,14 +59,12 @@ export interface TakeSpan {
   last: number
   startSec: number
   endSec: number
-  /** The beat line it starts on, counted from 0 at the film's first frame, and its length in beats. */
   firstBeat: number
   beats: number
   given: TakeCameras | null
   shows: string
 }
 
-/** One globe of a `globes` shot with its own small timeline, in frames of the film. */
 export interface CutGlobe {
   id: string
   season: string
@@ -84,12 +77,14 @@ export interface CutGlobes {
   shot: string
   first: number
   last: number
+  music: string
+  ambience: string | null
+  takes: string[]
   globes: CutGlobe[]
 }
 
 export interface Cut extends Grid {
   id: string
-  /** The id of the plan the shots came from; empty for the config's own shots. */
   plan: string
   source: 'default-grid' | 'audio-map'
   bpm: number
@@ -111,7 +106,6 @@ export interface Cue {
   optional?: boolean
   class?: string
   file?: string
-  /** Only on a cue of a globe's own shake inside a `globes` shot: the globe's id. */
   globe?: string
 }
 
@@ -246,7 +240,7 @@ const pathOf = (t: TakeCameras): TakeCameras => ({
   ...(t.ease !== undefined ? { ease: t.ease } : {}),
 })
 
-/** Whether a shot list is cut into takes or holds a `globes` shot: then every shot keeps its own bars, and the camera is read by the frame. */
+/** Then every shot keeps its own bars under a map of the music. */
 export const hasTakes = (list: Shot[]): boolean => list.some((s) => s.kind === 'globes' || (s.kind === 'hold' && s.takes !== undefined))
 
 export function buildCut(map: AudioMap | null = null, fps: number = config.film.fps, plan: Plan | null = null): Cut {
@@ -318,11 +312,19 @@ export function buildCut(map: AudioMap | null = null, fps: number = config.film.
         })
         take(shot.id, 'shake', 0, bars * beats, shot.camera !== undefined ? { camera: shot.camera } : null, '')
       } else if (shot.kind === 'globes') {
-        take(shot.id, 'globes', 0, bars * beats, pathOf(shot), shot.shows)
+        const own = shot.takes ?? [{ ...pathOf(shot), id: shot.id, beats: bars * beats, shows: shot.shows }]
+        let at = 0
+        for (const t of own) {
+          take(t.id, 'globes', at, t.beats, pathOf(t), t.shows)
+          at += t.beats
+        }
         globes.push({
           shot: shot.id,
           first: span.first,
           last: span.last,
+          music: shot.music,
+          ambience: shot.ambience ?? null,
+          takes: own.map((t) => t.id),
           globes: shot.globes.map((x): CutGlobe => {
             const at = { id: x.id, season: x.season, xMm: x.xMm, zMm: x.zMm }
             if (!x.shake) return { ...at, shake: null }
@@ -340,13 +342,15 @@ export function buildCut(map: AudioMap | null = null, fps: number = config.film.
       bar += bars
     }
     const lead = group.find((s) => s.kind !== 'shake') ?? group[0]!
+    const season = lead.kind === 'hold' ? lead.season : lead.kind === 'shake' ? lead.from : 'globes'
     sections.push({
-      season: lead.kind === 'hold' ? lead.season : lead.kind === 'shake' ? lead.from : 'globes',
+      season,
       first: frames[first]!,
       last: frames[bar]! - 1,
       from: round(lines[first]!),
       to: round(lines[bar]!),
       bars: run,
+      music: lead.kind === 'globes' ? lead.music : season,
       ...(lead.kind === 'globes' ? { shot: lead.id } : {}),
     })
   })
@@ -377,13 +381,14 @@ export function buildCut(map: AudioMap | null = null, fps: number = config.film.
   }
 }
 
-export function cuesOf(cut: Cut): { cues: Cue[]; ambience: Bed[] } {
+/** `left`: the cues of a landing on the frame after the last one, which are not in `cues`. The ambience at a `globes` shot: cut/FORM.md. */
+export function cuesOf(cut: Cut): { cues: Cue[]; ambience: Bed[]; left: Cue[] } {
   const fps = cut.fps
   const at = (frame: number) => round(frame / fps)
   const known = new Set(config.audio.sfx.map((s) => s.id))
-  const cues: Cue[] = []
+  const all: Cue[] = []
   const add = (cue: string, frame: number, optional = false) => {
-    if (known.has(cue)) cues.push({ cue, frame, at: at(frame), ...(optional ? { optional: true } : {}) })
+    if (known.has(cue)) all.push({ cue, frame, at: at(frame), ...(optional ? { optional: true } : {}) })
   }
   add('music-box', 0, true)
   for (const s of cut.shakes) {
@@ -398,24 +403,44 @@ export function cuesOf(cut: Cut): { cues: Cue[]; ambience: Bed[] } {
       if (!g.shake) continue
       for (const [cue, frame] of [['lift', g.shake.first], [`shake-${g.shake.to}`, g.shake.first], [`land-${g.shake.to}`, g.shake.landing], ['glass-clink', g.shake.landing]] as const) {
         if (!known.has(cue)) continue
-        cues.push({ cue, frame, at: at(frame), globe: g.id })
+        all.push({ cue, frame, at: at(frame), globe: g.id })
         own++
       }
     }
   }
-  if (own) cues.sort((a, b) => a.frame - b.frame)
+  if (own) all.sort((a, b) => a.frame - b.frame)
+  const cues = all.filter((c) => c.frame < cut.frameCount)
+  const left = all.filter((c) => c.frame >= cut.frameCount)
   const ambience: Bed[] = []
-  let season = cut.sections[0]?.season ?? config.defaultSeason
-  let from = 0
-  let fadeIn = 0
-  for (const s of cut.shakes) {
-    ambience.push({ cue: `amb-${season}`, from: at(from), to: at(s.landing), fadeIn: round(fadeIn), fadeOut: round(s.seconds) })
-    season = s.to
-    from = s.first
-    fadeIn = s.seconds
+  const bars = cut.lines.length - 1
+  const beatAt = (bar: number): number => {
+    const b = Math.max(0, Math.min(bars - 1, bar))
+    return (cut.lines[b + 1]! - cut.lines[b]!) / config.film.beatsPerBar
   }
-  ambience.push({ cue: `amb-${season}`, from: at(from), to: at(cut.frameCount), fadeIn: round(fadeIn), fadeOut: 0 })
-  return { cues, ambience }
+  let open: { season: string; from: number; fadeIn: number; held: boolean } | null = null
+  const close = (frame: number, fadeOut: number): void => {
+    if (open) ambience.push({ cue: `amb-${open.season}`, from: at(open.from), to: at(frame), fadeIn: round(open.fadeIn), fadeOut: round(fadeOut) })
+    open = null
+  }
+  for (const span of cut.spans) {
+    const shot = span.shot
+    if (shot.kind === 'shake') {
+      const s = cut.shakes.find((x) => x.shot === shot.id)!
+      if (open && open.season === s.to && open.season !== s.from) continue
+      close(s.landing, s.seconds)
+      open = { season: s.to, from: s.first, fadeIn: s.seconds, held: false }
+      continue
+    }
+    const want = shot.kind === 'hold' ? shot.season : (shot.ambience ?? null)
+    if (open && open.season === want) {
+      open.held = true
+      continue
+    }
+    if (open && open.held) close(span.first, beatAt(span.firstBar - 1))
+    open = want ? { season: want, from: span.first, fadeIn: span.first === 0 ? 0 : beatAt(span.firstBar), held: true } : null
+  }
+  close(cut.frameCount, 0)
+  return { cues, ambience, left }
 }
 
 export function openingCues(fps: number = config.film.fps): Cue[] {
@@ -446,7 +471,6 @@ export function openingCues(fps: number = config.film.fps): Cue[] {
 export interface CameraKey {
   frame: number
   shot: string
-  /** Only on a key of a take that a hold was given. */
   take?: string
   what: string
   camera: number[]
@@ -454,7 +478,6 @@ export interface CameraKey {
   apertureMm: number
 }
 
-/** A camera in full, as the cut list writes it. */
 export interface RigNumbers {
   fovDeg: number
   distanceMm: number
@@ -467,13 +490,10 @@ export interface RigNumbers {
   focusShiftMm: number
 }
 
-/** What the cut list says of one take's camera (film/moves.ts, `takeCameras`). */
 export interface TakeCamera {
   id: string
-  /** Whether the camera jumps onto the take's first frame: a hard cut. Not so where the take before ends on this camera. */
   cut: boolean
   ease: string | null
-  /** The cameras the take was given, in full; none for a hold that moves as the film always moved it. */
   cameras: { from: RigNumbers; via?: RigNumbers; to: RigNumbers } | null
   keys: CameraKey[]
 }
@@ -487,13 +507,10 @@ export interface LoopCamera {
 
 export const CUT_LIST_VERSION = 2
 
-/**
- * The cut list, version 2: what version 1 held, and beside it the takes with their frames and their cameras, the cuts and the globes of a `globes` shot.
- * A film whose shots carry cameras of their own needs `takes` from film/moves.ts (`takeCameras`); a film without them is written from its camera keys alone.
- */
 export function cutList(cut: Cut, cameraKeys: CameraKey[], loopCamera?: LoopCamera, takes?: TakeCamera[]): Record<string, unknown> {
   const fps = cut.fps
-  const { cues, ambience } = cuesOf(cut)
+  const { cues, ambience, left } = cuesOf(cut)
+  const notes = left.length ? [...cut.notes, `the film ends on a landing, so ${left.map((c) => c.cue).join(', ')} at frame ${left[0]!.frame} would begin on the frame after the last one and ${left.length === 1 ? 'is' : 'are'} not in the cues`] : cut.notes
   const plan = openingPlan(fps)
   const loop = loopPlan(fps)
   const c = config.deliver.cardLoop
@@ -542,7 +559,7 @@ export function cutList(cut: Cut, cameraKeys: CameraKey[], loopCamera?: LoopCame
     opening: { ...plan, seconds: round(plan.seconds), cues: openingCues(fps) },
     loop: { fps, frameCount: loop.frameCount, seconds: c.seconds, camera: c.camera, ...(loopCamera ? { distanceMm: loopCamera.distanceMm, cameraNumbers: loopCamera.numbers, fit: loopCamera.fit } : {}), format: c.format, shake: loop.shake },
     musicFade: cut.musicFade,
-    notes: cut.notes,
+    notes,
   }
 }
 
@@ -552,7 +569,6 @@ export const audioMap: AudioMap | null = Object.values(found)[0] ?? null
 const made = new Map<number, Cut>()
 let planned: Plan | null = null
 
-/** Puts a plan in the place of the config's shots for whatever asks for the film's cut from here on: a trial, or a film's plan before it is the config's. With null the config's shots are the film again. */
 export function usePlan(plan: Plan | null): void {
   planned = plan
   made.clear()

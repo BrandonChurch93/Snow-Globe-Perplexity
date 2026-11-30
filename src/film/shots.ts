@@ -1,8 +1,4 @@
-/**
- * The words of a shot list and their checks, without the config: `configProblems` reads film.shots with them,
- * and a plan in a file of its own is read with them before it is cut (cut/FORM.md).
- */
-
+/** The words of a shot list and their checks, without the config, so that a plan in a file of its own is read by them too (cut/FORM.md). */
 export const EASES = ['linear', 'in', 'out', 'inOut', 'pull'] as const
 export type Ease = (typeof EASES)[number]
 export const RIG_FIELDS = ['fovDeg', 'distanceMm', 'yawDeg', 'pitchDeg', 'aimHeightMm', 'apertureMm', 'focusShiftMm'] as const
@@ -10,10 +6,8 @@ export const AIM_FIELDS = ['aimXMm', 'aimZMm'] as const
 
 export interface ShotRules {
   seasons: readonly string[]
-  /** The names a camera may be called by: the config's cameras, and for a plan its own as well. */
   cameras: readonly string[]
   beatsPerBar: number
-  /** The least distance between two globes of one picture, in mm: the wider of the glass and the base. */
   globeMm: number
 }
 
@@ -27,7 +21,7 @@ const PATH_KEYS = ['camera', 'from', 'via', 'to'] as const
 const TAKE_KEYS = new Set<string>(['id', 'beats', 'shows', 'ease', ...PATH_KEYS])
 const HOLD_KEYS = new Set<string>(['id', 'kind', 'season', 'bars', 'takes'])
 const SHAKE_KEYS = new Set<string>(['id', 'kind', 'from', 'to', 'bars', 'camera'])
-const GLOBES_KEYS = new Set<string>(['id', 'kind', 'bars', 'shows', 'globes', 'ease', ...PATH_KEYS])
+const GLOBES_KEYS = new Set<string>(['id', 'kind', 'bars', 'shows', 'music', 'ambience', 'takes', 'globes', 'ease', ...PATH_KEYS])
 const GLOBE_KEYS = new Set<string>(['id', 'season', 'xMm', 'zMm', 'shake'])
 const PLAN_KEYS = new Set<string>(['id', 'about', 'cameras', 'shots'])
 
@@ -67,6 +61,33 @@ function pathProblems(t: Record<string, unknown>, at: string, cameras: readonly 
 
 const strays = (o: Record<string, unknown>, known: Set<string>, at: string, whose: string): string[] => Object.keys(o).filter((k) => !known.has(k)).map((k) => `${at} has a field that is not ${whose}: ${k}`)
 
+function takesProblems(shot: Record<string, unknown>, at: string, without: string, rules: ShotRules, count: (id: string) => void): string[] {
+  const out: string[] = []
+  const takes = shot.takes
+  if (!Array.isArray(takes) || takes.length === 0) return [`${at}: takes is not a list of takes; ${without}`]
+  let sum = 0
+  let counted = true
+  takes.forEach((t: unknown, n) => {
+    if (!isObject(t) || !isText(t.id)) {
+      out.push(`${at}: take ${n} has no id`)
+      counted = false
+      return
+    }
+    count(t.id)
+    const take = `take ${t.id}`
+    out.push(...strays(t, TAKE_KEYS, take, "a take's"))
+    if (!isWhole(t.beats) || t.beats < 1) {
+      out.push(`${take} is not a whole number of beats, one or more: ${String(t.beats)}`)
+      counted = false
+    } else sum += Math.round(t.beats)
+    if (!isText(t.shows)) out.push(`${take} does not say what it shows`)
+    out.push(...pathProblems(t, take, rules.cameras))
+  })
+  const beats = rules.beatsPerBar
+  if (counted && isWhole(shot.bars) && sum !== Math.round(shot.bars * beats)) out.push(`the takes of ${String(shot.id)} add up to ${sum} beats, not to its ${shot.bars} bars (${Math.round(shot.bars * beats)} beats)`)
+  return out
+}
+
 export function shotProblems(input: unknown, rules: ShotRules): string[] {
   if (!Array.isArray(input) || input.length === 0) return ['the list of shots is missing or is an empty list']
   const out: string[] = []
@@ -94,36 +115,14 @@ export function shotProblems(input: unknown, rules: ShotRules): string[] {
         if (running !== null && kindOf(before) !== 'shake' && shot.season !== running) out.push(`hold ${id} is in ${shot.season} where the film is in ${running}: only a shake changes the season`)
         running = shot.season
       }
-      if ('takes' in shot) {
-        const takes = shot.takes
-        if (!Array.isArray(takes) || takes.length === 0) out.push(`hold ${id}: takes is not a list of takes; left out, the hold moves as the film always moved it`)
-        else {
-          let sum = 0
-          let counted = true
-          takes.forEach((t: unknown, n) => {
-            if (!isObject(t) || !isText(t.id)) {
-              out.push(`hold ${id}: take ${n} has no id`)
-              counted = false
-              return
-            }
-            count(t.id)
-            const at = `take ${t.id}`
-            out.push(...strays(t, TAKE_KEYS, at, "a take's"))
-            if (!isWhole(t.beats) || t.beats < 1) {
-              out.push(`${at} is not a whole number of beats, one or more: ${String(t.beats)}`)
-              counted = false
-            } else sum += Math.round(t.beats)
-            if (!isText(t.shows)) out.push(`${at} does not say what it shows`)
-            out.push(...pathProblems(t, at, rules.cameras))
-          })
-          if (counted && isWhole(shot.bars) && sum !== Math.round(shot.bars * beats)) out.push(`the takes of ${id} add up to ${sum} beats, not to its ${shot.bars} bars (${Math.round(shot.bars * beats)} beats)`)
-        }
-      }
+      if ('takes' in shot) out.push(...takesProblems(shot, `hold ${id}`, 'left out, the hold moves as the film always moved it', rules, count))
     } else if (shot.kind === 'shake') {
       out.push(...strays(shot, SHAKE_KEYS, `shake ${id}`, "a shake's"))
       if (!isSeason(shot.from)) out.push(`shot ${id} names a season that does not exist: ${String(shot.from)}`)
       if (!isSeason(shot.to)) out.push(`shot ${id} names a season that does not exist: ${String(shot.to)}`)
-      if (!isObject(before) || before.kind !== 'hold' || before.season !== shot.from) out.push(`shake ${id} starts from ${String(shot.from)}, which is not the season of the hold before it`)
+      if (kindOf(before) === 'globes') {
+        if (running !== null && shot.from !== running) out.push(`shake ${id} starts from ${String(shot.from)} where the film is in ${running}: a globes shot does not change the season of the one globe`)
+      } else if (!isObject(before) || before.kind !== 'hold' || before.season !== shot.from) out.push(`shake ${id} starts from ${String(shot.from)}, which is not the season of the hold before it`)
       if (after !== undefined && kindOf(after) !== 'globes' && (!isObject(after) || after.kind !== 'hold' || after.season !== shot.to)) out.push(`shake ${id} goes to ${String(shot.to)}, which is not the season of the hold after it`)
       if (shot.bars !== 1) out.push(`shake ${id} is not one bar long`)
       if ('camera' in shot) out.push(...cameraProblems(shot.camera, `shake ${id}: camera`, rules.cameras))
@@ -132,7 +131,12 @@ export function shotProblems(input: unknown, rules: ShotRules): string[] {
       const at = `globes shot ${id}`
       out.push(...strays(shot, GLOBES_KEYS, at, "a globes shot's"))
       if (!isText(shot.shows)) out.push(`${at} does not say what it shows`)
-      out.push(...pathProblems(shot, at, rules.cameras))
+      if (!isSeason(shot.music)) out.push(`${at} does not name its music, the season whose track plays under it: ${String(shot.music)}`)
+      if ('ambience' in shot && !isSeason(shot.ambience)) out.push(`${at} names an ambience that is not a season's: ${String(shot.ambience)}; left out, the shot has none`)
+      if ('takes' in shot) {
+        if (['ease', ...PATH_KEYS].some((k) => k in shot)) out.push(`${at} gives takes and a camera of its own as well: a camera on the shot itself is for a shot of one take`)
+        out.push(...takesProblems(shot, at, 'left out, the shot is one take with the camera it gives itself', rules, count))
+      } else out.push(...pathProblems(shot, at, rules.cameras))
       const globes = shot.globes
       if (!Array.isArray(globes) || globes.length < 2) out.push(`${at} holds fewer than two globes`)
       else {
@@ -174,7 +178,6 @@ export function shotProblems(input: unknown, rules: ShotRules): string[] {
   return out
 }
 
-/** A plan: a shot list in a file of its own, with cameras of its own by name (cut/FORM.md). */
 export function planProblems(input: unknown, rules: ShotRules): string[] {
   if (!isObject(input)) return ['the plan is not an object with an id and a list of shots']
   const out: string[] = []

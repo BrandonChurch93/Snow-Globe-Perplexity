@@ -63,7 +63,7 @@ export interface Showcase {
   setAssets(id: string): Promise<void>
   setDiagnostic(view: string): void
   renderStill(spec: StillSpec): Promise<void>
-  film(): { frameCount: number; shots: { id: string; first: number; last: number }[]; swaps: { shot: string; first: number; last: number }[]; landings: number[]; barLines: number[] }
+  film(): { frameCount: number; shots: { id: string; kind: string; first: number; last: number }[]; swaps: { shot: string; first: number; last: number }[]; landings: number[]; barLines: number[] }
   filmState(frameIndex: number): FilmState
   renderFilmFrame(frameIndex: number, tier: string): Promise<void>
   opening(): { frameCount: number }
@@ -103,7 +103,7 @@ export interface Dev {
   simcache(what: 'film' | 'stills' | 'loop', budgetSeconds?: number, fromSeconds?: number): Promise<{ checkpoints: number; simulatedSeconds: number; ms: number; done: boolean; totalSeconds: number }>
   flagged(): string[]
   cut(): { list: Record<string, unknown>; shots: ShotNote[]; problems: string[] }
-  /** Puts a plan (cut/FORM.md) in the place of the config's shots, on a page that has drawn no frame of the film yet; null gives the config's shots back. It is read and checked first. */
+  /** A plan (cut/FORM.md) in the place of the config's shots, before the page has drawn a picture; null gives the config's shots back. */
   usePlan(plan: unknown): { plan: string; frameCount: number; takes: number }
   renderTestShakeFrame(frameIndex: number, tier: string): Promise<void>
   frameSamples(kind: 'film' | 'loop', frameIndex: number, tier: string): { samples: number; travelPx: number; even: boolean }
@@ -189,7 +189,8 @@ export function createShowcase(deps: Deps, ready: Promise<void>): Showcase {
   let handedMoment: Moment | null = null
   let drawn: Framing | null = null
   let filmTl: Timeline | null = null
-  let filmDrawn = false
+  /** Whether the page has drawn a picture: after the first one a plan is not set any more, since what draws keeps the film's timeline. */
+  let pictured = false
   const stills = new Map<string, Timeline>()
   const timing = { simMs: 0, drawMs: 0, samples: 0, steps: 0 }
   const counts = { triangles: 0, drawCalls: 0, particles: 0 }
@@ -255,6 +256,7 @@ export function createShowcase(deps: Deps, ready: Promise<void>): Showcase {
   }
 
   async function picture(at: At, timeSec: number, shutterSec: number, pose: (t: number) => Pose, samples: number, salt: number, travel?: Travel): Promise<void> {
+    pictured = true
     plain()
     const flat = diag !== ''
     // One set for every picture, not one a frame: 24 places in a pixel and on the lens cannot
@@ -289,6 +291,7 @@ export function createShowcase(deps: Deps, ready: Promise<void>): Showcase {
   }
 
   async function livePicture(at: At, timeSec: number, pose: Pose, level: string): Promise<void> {
+    pictured = true
     plain()
     const q = levelById(level)
     stage.setQuality?.(stageQuality(q))
@@ -314,7 +317,7 @@ export function createShowcase(deps: Deps, ready: Promise<void>): Showcase {
     const c = Math.max(0, Math.min(g.frameCount - 1, i))
     return g.spans.find((s) => c >= s.first && c <= s.last)!
   }
-  /** The camera of one frame of the film, at the frame's time and beside it: the frame's own take, carried on, so that nothing a frame is drawn with reaches across a cut (film/moves.ts, `framePose`). */
+  /** The frame's own take, carried on, so that nothing a frame is drawn with reaches across a cut (film/moves.ts, `framePose`). */
   const frameCamera = (i: number) => {
     const g = getGrid()
     const frame = Math.max(0, Math.min(g.frameCount - 1, i))
@@ -433,7 +436,7 @@ export function createShowcase(deps: Deps, ready: Promise<void>): Showcase {
       const g = getGrid()
       return {
         frameCount: g.frameCount,
-        shots: g.spans.map((s) => ({ id: s.shot.id, first: s.first, last: s.last })),
+        shots: g.spans.map((s) => ({ id: s.shot.id, kind: s.shot.kind, first: s.first, last: s.last })),
         swaps: g.swaps.map((s) => ({ ...s })),
         landings: [...g.landings],
         barLines: [...g.barLines],
@@ -449,7 +452,6 @@ export function createShowcase(deps: Deps, ready: Promise<void>): Showcase {
       if (span.shot.kind === 'globes') throw new Error(`frame ${i} lies in the globes shot ${span.shot.id}: a picture of several globes cannot be drawn yet`)
       const camera = frameCamera(i)
       const f = filmShot(t, i, camera)
-      filmDrawn = true
       await picture(along(getFilm()), frameTime(i), shutter, camera, f.samples, i + 1, f.travel)
     },
     opening() {
@@ -504,7 +506,7 @@ export function createShowcase(deps: Deps, ready: Promise<void>): Showcase {
       flagged: () => flaggedStandIns(),
       cut: () => ({ list: cutList(getGrid(), cameraKeys(getGrid()), loopCamera(), takeCameras(getGrid())), shots: shotNotes(getGrid()), problems: cutProblems(getGrid()) }),
       usePlan(plan) {
-        if (filmDrawn) throw new Error('a frame of the film is drawn already: a plan is set on a page that has drawn none')
+        if (pictured) throw new Error('this page has drawn a picture already: a plan is set on a page that has drawn none')
         if (plan !== null) {
           const words = planProblems(plan, { seasons: config.seasons, cameras: Object.keys(config.cameras), beatsPerBar: config.film.beatsPerBar, globeMm: Math.max(config.globe.sphereDiameterMm, config.globe.baseDiameterMm) })
           if (words.length) throw new Error(`the plan is not valid:\n- ${words.join('\n- ')}`)

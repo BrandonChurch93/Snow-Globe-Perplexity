@@ -1,10 +1,15 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { parseArgs, rel, writeJson } from './lib/paths.mjs'
+import { loadConfig, parseArgs, rel, writeJson } from './lib/paths.mjs'
 import { Session } from './lib/page.mjs'
 
 const args = parseArgs(process.argv.slice(2))
-const dir = args.out && args.out !== true ? path.resolve(String(args.out)) : rel('cut')
+// Order 451: `--plan <file>` cuts a shot list that is in a file of its own (cut/FORM.md) and not the config's. Its cut list
+// goes to cut/<the plan's id>/ unless --out names another place, so that cut/CUTLIST.json stays the film's own.
+const plan = args.plan && args.plan !== true ? JSON.parse(fs.readFileSync(path.resolve(String(args.plan)), 'utf8')) : null
+if (args.plan === true) throw new Error('--plan needs the file of a plan, as cut/FORM.md describes it')
+if (plan && (typeof plan.id !== 'string' || !/^[a-z0-9][a-z0-9-]*$/.test(plan.id))) throw new Error(`the plan in ${args.plan} has no id of small letters, digits and hyphens`)
+const dir = args.out && args.out !== true ? path.resolve(String(args.out)) : plan ? rel('cut', plan.id) : rel('cut')
 
 const n3 = (v) => String(Math.round(v * 1000) / 1000)
 const clock = (s) => {
@@ -25,6 +30,7 @@ function cuesText(c) {
   out.push('')
   out.push('Written by `npm run cut` from the page. Do not edit by hand: change the config or the audio map and run it again.')
   out.push('')
+  if (c.plan) out.push(`- This is the cut of the plan \`${c.plan}\`, a shot list in a file of its own, and not the film's.`)
   out.push(`- Source of the timing: ${c.source === 'audio-map' ? 'the music, from `cut/AUDIO-MAP.json`' : 'the default grid, until the music has a map'}.`)
   out.push(`- Film B is ${n3(c.seconds)} s: ${c.frameCount} frames at ${c.fps} a second, ${c.barLines.length} bars of ${c.beatsPerBar} beats at ${n3(c.bpm)} beats a minute.`)
   out.push(`- Times are from frame 0 of film B. In film A everything moves later by the opening, ${n3(c.opening.seconds)} s (${c.opening.frameCount} frames).`)
@@ -36,10 +42,37 @@ function cuesText(c) {
   out.push(
     table(
       ['Shot', 'Kind', 'Season', 'Starts', 'Bar', 'Bars', 'Frames', 'Length'],
-      c.shots.map((s) => [`\`${s.id}\``, s.kind, s.kind === 'shake' ? `${s.from} to ${s.to}` : s.season, at(s.first), String(s.firstBar + 1), String(s.bars), `${s.first} to ${s.last}`, `${n3(s.seconds)} s`]),
+      c.shots.map((s) => [`\`${s.id}\``, s.kind, s.kind === 'shake' ? `${s.from} to ${s.to}` : s.kind === 'globes' ? s.globes.map((g) => g.season).join(', ') : s.season, at(s.first), String(s.firstBar + 1), String(s.bars), `${s.first} to ${s.last}`, `${n3(s.seconds)} s`]),
     ),
   )
   out.push('')
+  if (c.takes.some((t) => t.kind === 'take' || t.kind === 'globes') || c.cuts.length) {
+    out.push('## Takes and cuts')
+    out.push('')
+    out.push('A take is a run of frames with a camera of its own. Where the camera of one take does not go on into the next, the picture jumps from one frame to the next: a hard cut on a beat line.')
+    out.push('')
+    out.push(
+      table(
+        ['Take', 'Shot', 'Kind', 'Starts', 'Bar and beat', 'Beats', 'Frames', 'Cut onto', 'Camera', 'Shows'],
+        c.takes.map((t) => [`\`${t.id}\``, `\`${t.shot}\``, t.kind, at(t.first), `${t.bar + 1}.${t.beat + 1}`, String(t.beats), `${t.first} to ${t.last}`, t.cut ? 'yes' : '', t.cameras ? (t.ease ? `moves${t.cameras.via ? ' through a middle camera' : ''}, ${t.ease}` : 'stands still') : t.kind === 'shake' ? 'locked' : 'as the film moves it', t.shows ?? '']),
+      ),
+    )
+    out.push('')
+    out.push(c.cuts.length ? `${c.cuts.length} hard ${c.cuts.length === 1 ? 'cut' : 'cuts'}, each on a beat line: ${c.cuts.map((x) => `frame ${x.frame} (${at(x.frame)}, bar ${x.bar + 1} beat ${x.beat + 1}) from \`${x.from}\` to \`${x.to}\``).join('; ')}.` : 'No hard cut: every take begins on the camera the take before ends on.')
+    out.push('')
+  }
+  if (c.globes.length) {
+    out.push('## Globes')
+    out.push('')
+    out.push('A `globes` shot holds several globes in one picture. It is cut into frames here and cannot be drawn yet.')
+    out.push('')
+    for (const g of c.globes) {
+      out.push(`\`${g.shot}\`, frames ${g.first} to ${g.last}, music of ${g.music}, ${g.ambience ? `ambience of ${g.ambience}` : 'no ambience'}:`)
+      out.push('')
+      out.push(table(['Globe', 'Season', 'Across', 'Toward the hero camera', 'Shake'], g.globes.map((x) => [`\`${x.id}\``, x.season, `${n3(x.xMm)} mm`, `${n3(x.zMm)} mm`, x.shake ? `to ${x.shake.to}: lift ${at(x.shake.first)}, landing ${at(x.shake.landing)} on frame ${x.shake.landing}` : 'at rest'])))
+      out.push('')
+    }
+  }
   out.push('## Shakes')
   out.push('')
   out.push('Each shake is one bar with the camera locked. The season changes inside the swap window, behind the storm, and the globe is down on the bar line.')
@@ -53,7 +86,7 @@ function cuesText(c) {
   out.push('')
   out.push('## Sound cues')
   out.push('')
-  out.push(table(['Time', 'Frame', 'Cue', 'Note'], c.cues.map((q) => [at(q.frame), String(q.frame), `\`${q.cue}\``, q.optional ? 'only if it has a kept take' : ''])))
+  out.push(table(['Time', 'Frame', 'Cue', 'Note'], c.cues.map((q) => [at(q.frame), String(q.frame), `\`${q.cue}\``, [q.optional ? 'only if it has a kept take' : '', q.globe ? `the globe \`${q.globe}\`` : ''].filter(Boolean).join(', ')])))
   out.push('')
   out.push('## Ambience')
   out.push('')
@@ -62,7 +95,7 @@ function cuesText(c) {
   if (c.sections?.length) {
     out.push('## Music sections')
     out.push('')
-    out.push(table(['Season', 'From', 'To', 'Bars'], c.sections.map((s) => [s.season, at(s.first), at(s.last + 1), String(s.bars)])))
+    out.push(table(['Season', 'From', 'To', 'Bars', 'Music'], c.sections.map((s) => [s.shot ? `${s.season} (\`${s.shot}\`)` : s.season, at(s.first), at(s.last + 1), String(s.bars), s.music])))
     out.push('')
   }
   out.push("## Film A's opening")
@@ -107,7 +140,7 @@ function shotsText(c, shots) {
     const span = c.shots.find((x) => x.id === s.shot)
     out.push(`## \`${s.shot}\``)
     out.push('')
-    out.push(`- When: ${at(span.first)} to ${at(span.last + 1)}, frames ${span.first} to ${span.last}, ${span.bars} ${span.bars === 1 ? 'bar' : 'bars'}. ${span.kind === 'shake' ? `The shake from ${span.from} to ${span.to}.` : `A hold on ${span.season}.`}`)
+    out.push(`- When: ${at(span.first)} to ${at(span.last + 1)}, frames ${span.first} to ${span.last}, ${span.bars} ${span.bars === 1 ? 'bar' : 'bars'}. ${span.kind === 'shake' ? `The shake from ${span.from} to ${span.to}.` : span.kind === 'globes' ? `Several globes in one picture: ${span.globes.map((g) => g.season).join(', ')}.` : `A hold on ${span.season}.`}`)
     out.push(`- Lens: ${s.lens}.`)
     out.push(`- Move: ${s.move}`)
     out.push(`- Starts: ${s.start}.`)
@@ -139,14 +172,21 @@ function judgedText(judged) {
 const session = await Session.open({ local: args.local === true })
 try {
   const page = await session.page({ simcache: false })
-  const { list, shots, judged } = await page.evaluate(() => ({ ...window.showcase.dev.cut(), judged: window.showcase.dev.judged() }))
+  if (plan) await page.evaluate((p) => window.showcase.dev.usePlan(p), plan)
+  const { list, shots, problems, judged } = await page.evaluate(() => ({ ...window.showcase.dev.cut(), judged: window.showcase.dev.judged() }))
+  const limits = { min: loadConfig().film.minSeconds, max: loadConfig().film.maxSeconds }
+  if (problems.length) throw new Error(`the cut is not valid and nothing was written:\n- ${problems.join('\n- ')}`)
   fs.mkdirSync(dir, { recursive: true })
   writeJson(path.join(dir, 'CUTLIST.json'), list)
   fs.writeFileSync(path.join(dir, 'CUES.md'), cuesText(list))
   fs.writeFileSync(path.join(dir, 'SHOTS.md'), shotsText(list, shots))
   fs.writeFileSync(path.join(dir, 'JUDGED.md'), judgedText(judged))
-  console.log(`cut: ${list.source}, ${list.shots.length} shots, ${list.shakes.length} shakes, ${list.frameCount} frames at ${list.fps} a second (${n3(list.seconds)} s), ${list.cues.length} cues, ${list.cameraKeys.length} camera keys, opening ${list.opening.frameCount} frames, loop ${list.loop.frameCount} frames, ${judged.length} judged pictures`)
+  console.log(`cut: ${list.plan ? `plan ${list.plan}, ` : ''}${list.source}, ${list.shots.length} shots, ${list.takes.length} takes, ${list.cuts.length} hard cuts, ${list.shakes.length} shakes, ${list.frameCount} frames at ${list.fps} a second (${n3(list.seconds)} s), ${list.cues.length} cues, ${list.cameraKeys.length} camera keys, opening ${list.opening.frameCount} frames, loop ${list.loop.frameCount} frames, ${judged.length} judged pictures`)
   console.log(`wrote ${['CUTLIST.json', 'CUES.md', 'SHOTS.md', 'JUDGED.md'].map((f) => path.relative(rel(), path.join(dir, f))).join(', ')}`)
+  // The length is checked where it always was (G7 of tools/lib/checks.mjs, from the page's frame count). Here it is only said, so that a plan's length is seen as soon as it is cut.
+  if (list.seconds < limits.min) console.log(`note: ${n3(list.seconds)} s is under film.minSeconds (${limits.min} s)${list.plan ? ', as a trial may be; a film of this plan would not pass the check of the length' : ''}`)
+  if (list.seconds > limits.max) console.log(`note: ${n3(list.seconds)} s is over film.maxSeconds (${limits.max} s): the check of the length fails until that number is changed, which is the owner's word`)
+  if (list.globes.length) console.log(`note: ${list.globes.length === 1 ? 'the shot' : 'the shots'} ${list.globes.map((g) => g.shot).join(', ')} hold several globes in one picture. The cut list is valid; the film tool cannot draw such a shot yet`)
   if (page.errors.length) console.log(`page messages:\n${page.errors.join('\n')}`)
 } finally {
   await session.close()

@@ -68,6 +68,7 @@ export interface Grid {
   barLines: number[]
   swaps: { shot: string; first: number; last: number }[]
   landings: number[]
+  takes?: { id: string; shot: string; first: number; last: number }[]
 }
 
 export function defaultGrid(fps: number = config.film.fps): Grid {

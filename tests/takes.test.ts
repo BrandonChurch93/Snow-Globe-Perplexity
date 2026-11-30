@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { config } from '../src/config'
-import { buildCut, cutList, type Plan } from '../src/film/cut'
-import { JOIN_GAP, byFrame, cameraKeys, cameraNumbers, cutProblems, cutsIn, easeAt, framePose, frameRig, loopCamera, mixRig, poseGap, poseOfRig, rigGiven, rigOf, takeAt, takeCameras } from '../src/film/moves'
-import { EASES, planProblems, type ShotRules } from '../src/film/shots'
+import { config, type CameraGiven } from '../src/config'
+import { buildCut, cutList, type Cut, type Plan } from '../src/film/cut'
+import { centrePacePx, shutterTravelPx, spreadAt } from '../src/film/motion'
+import { JOIN_GAP, byFrame, cameraKeys, cameraNumbers, cutProblems, cutsIn, easeAt, filmPose, framePose, frameRig, loopCamera, mixRig, poseGap, poseOfRig, rigGiven, rigOf, takeAt, takeCameras } from '../src/film/moves'
+import { EASES, planProblems, shotProblems, type ShotRules } from '../src/film/shots'
+import { filmTimeline, globePoseAt, prerollSeconds } from '../src/film/timeline'
 import { poseById, poseOf, poseWith } from '../src/scene/cameras'
 
 const rules: ShotRules = { seasons: config.seasons, cameras: Object.keys(config.cameras), beatsPerBar: config.film.beatsPerBar, globeMm: Math.max(config.globe.sphereDiameterMm, config.globe.baseDiameterMm) }
@@ -176,6 +178,118 @@ describe('the shutter at a cut: no frame reaches across it', () => {
     expect(poseGap(poseOfRig(on), framePose(cut, lights.first))).toBeGreaterThan(50)
     expect(takeAt(cut, door.last).id).toBe('door')
     expect(takeAt(cut, lights.first).id).toBe('lights')
+  })
+})
+
+describe('the shutter at a cut: what the two frames beside it are drawn with', () => {
+  const door = take('door')
+  const lights = take('lights')
+  const shutter = config.film.shutterDegrees / 360 / fps
+  const W = config.formats.preview.width
+  const H = config.formats.preview.height
+  const frameTime = (i: number) => prerollSeconds + i / fps
+  // The page's camera of one frame (capture/showcase.ts, frameCamera): the frame's own take, at whatever time is asked.
+  const cameraOf = (c: Cut, i: number, asked: number[] = []) => (t: number) => {
+    asked.push(t - prerollSeconds)
+    return framePose(c, i, t - prerollSeconds)
+  }
+  const globeOf = (c: Cut) => {
+    const tl = filmTimeline(c)
+    return (sec: number) => globePoseAt(tl, sec)
+  }
+  const withTake = (id: string, camera: CameraGiven): Cut => {
+    const p = JSON.parse(JSON.stringify(plan)) as Plan
+    const open = p.shots[0]!
+    if (open.kind !== 'hold') throw new Error('not a hold')
+    open.takes = open.takes!.map((t) => (t.id === id ? { id: t.id, beats: t.beats, shows: t.shows, camera } : t))
+    return buildCut(null, fps, p)
+  }
+  const numbers = (c: Cut, i: number) => {
+    const pose = cameraOf(c, i)
+    const globe = globeOf(c)
+    const from = frameTime(i)
+    return {
+      travel: shutterTravelPx(from, shutter, globe, pose, W, H),
+      pace: [0, 0.25, 0.5, 0.75, 1].map((u) => centrePacePx(from + u * shutter, shutter, globe, pose, W, H)),
+      spread: [0, 0.5, 0.875].map((u) => spreadAt(from + u * shutter, shutter / 8, globe, pose, W, H)),
+    }
+  }
+
+  it('is asked for times on the other side of the cut, and answers them from the frame\'s own take', () => {
+    const asked: number[] = []
+    const pose = cameraOf(cut, lights.first, asked)
+    centrePacePx(frameTime(lights.first), shutter, globeOf(cut), pose, W, H)
+    spreadAt(frameTime(lights.first), shutter / 8, globeOf(cut), pose, W, H)
+    const before = asked.filter((t) => t < lights.first / fps)
+    expect(before.length).toBeGreaterThan(0)
+    for (const t of before) {
+      expect(poseGap(framePose(cut, lights.first, t), framePose(cut, lights.first))).toBeLessThan(1)
+      expect(poseGap(framePose(cut, lights.first, t), framePose(cut, door.last))).toBeGreaterThan(50)
+    }
+  })
+
+  it('draws the last frame before a cut with the same numbers whatever the take after it is', () => {
+    const other = withTake('lights', 'low')
+    expect(poseGap(framePose(other, lights.first), framePose(cut, lights.first))).toBeGreaterThan(50)
+    expect(numbers(other, door.last)).toEqual(numbers(cut, door.last))
+    expect(numbers(cut, door.last).travel).toBeGreaterThan(0)
+  })
+
+  it('draws the first frame after a cut with the same numbers whatever the take before it is', () => {
+    const other = withTake('door', 'low')
+    expect(poseGap(framePose(other, door.last), framePose(cut, door.last))).toBeGreaterThan(50)
+    expect(numbers(other, lights.first)).toEqual(numbers(cut, lights.first))
+  })
+
+  it('would carry the take before the cut into the first frame after it if the camera were read by the time alone', () => {
+    const globe = globeOf(cut)
+    const from = frameTime(lights.first)
+    const byTime = (t: number) => filmPose(cut, t - prerollSeconds)
+    const own = centrePacePx(from, shutter, globe, cameraOf(cut, lights.first), W, H)
+    const ghost = centrePacePx(from, shutter, globe, byTime, W, H)
+    expect(Math.hypot(...own)).toBeLessThan(50)
+    expect(Math.hypot(...ghost)).toBeGreaterThan(1000)
+  })
+})
+
+describe('the words of a take', () => {
+  const wrong = (change: (takes: Record<string, unknown>[]) => void): string => {
+    const p = JSON.parse(JSON.stringify(plan)) as Plan
+    const open = p.shots[0]!
+    if (open.kind !== 'hold') throw new Error('not a hold')
+    change(open.takes as unknown as Record<string, unknown>[])
+    return planProblems(p, rules).join('\n')
+  }
+
+  it('says what is wrong with a take', () => {
+    expect(wrong((t) => (t[1]!.beats = 5))).toMatch(/the takes of open add up to 17 beats, not to its 4 bars \(16 beats\)/)
+    expect(wrong((t) => (t[1]!.beats = 1.5))).toMatch(/take door is not a whole number of beats, one or more: 1.5/)
+    expect(wrong((t) => (t[1]!.beats = 0))).toMatch(/take door is not a whole number of beats, one or more: 0/)
+    expect(wrong((t) => delete t[1]!.shows)).toMatch(/take door does not say what it shows/)
+    expect(wrong((t) => delete t[1]!.to)).toMatch(/take door gives neither one camera nor a first and a last camera/)
+    expect(wrong((t) => (t[1]!.camera = 'hero'))).toMatch(/take door gives one camera for a take that stands still and a first, a middle or a last camera as well/)
+    expect(wrong((t) => (t[1]!.ease = 'bounce'))).toMatch(/take door names an easing that does not exist: bounce/)
+    expect(wrong((t) => (t[1]!.from = 'nowhere'))).toMatch(/take door: from names a camera that does not exist: nowhere/)
+    expect(wrong((t) => (t[1]!.from = { camera: 'macro', yawDegrees: 4 }))).toMatch(/take door: from has a field that is not a camera's: yawDegrees/)
+    expect(wrong((t) => (t[1]!.from = { fovDeg: 16, distanceMm: 200, yawDeg: 0, pitchDeg: 0, aimHeightMm: 60 }))).toMatch(/take door: from names no camera, so it is a rig in full, and its apertureMm is missing/)
+    expect(wrong((t) => (t[1]!.id = 'pull'))).toMatch(/two shots or takes share the id pull/)
+    expect(wrong((t) => (t[1]!.speed = 2))).toMatch(/take door has a field that is not a take's: speed/)
+  })
+
+  it('reads the shots of today, which give no takes, without a problem', () => {
+    expect(shotProblems(config.film.shots, rules)).toEqual([])
+    expect(byFrame(buildCut(null))).toBe(false)
+    expect(buildCut(null).takes.map((t) => t.kind)).toEqual(config.film.shots.map((s) => (s.kind === 'shake' ? 'shake' : 'move')))
+  })
+
+  it('lets a film end on a shake and hold any number of bars and shakes', () => {
+    const p: Plan = { id: 'short', shots: [{ id: 'a', kind: 'hold', season: 'fall', bars: 7, takes: [{ id: 'a1', beats: 28, shows: 'the pull back', from: 'macro', to: 'hero', ease: 'pull' }] }, { id: 's', kind: 'shake', from: 'fall', to: 'winter', bars: 1 }] }
+    expect(planProblems(p, rules)).toEqual([])
+    const c = buildCut(null, fps, p)
+    expect(cutProblems(c)).toEqual([])
+    expect(c.frameCount).toBe(8 * 4 * beat)
+    expect(c.shakes.map((s) => s.landing)).toEqual([c.frameCount])
+    expect(c.sections.map((s) => [s.season, s.bars])).toEqual([['fall', 8]])
   })
 })
 

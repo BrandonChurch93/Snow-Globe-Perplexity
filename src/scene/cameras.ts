@@ -67,7 +67,6 @@ export function poseOf(spec: CameraSpec, lens = { apertureMm: 8, focusShiftMm: 0
 const lensOf = (id: string) => (Object.hasOwn(LENS, id) ? LENS[id] : undefined)
 
 export const poseById = (id: string): Pose => poseOf(cameraById(id), lensOf(id))
-/** A rig in the place of a camera's own: its aperture and its focus shift are the rig's where it carries them, and the lens of the camera named where it does not. */
 export function poseWith(id: string, rig: CameraSpec & { apertureMm?: number; focusShiftMm?: number }): Pose {
   const lens = lensOf(id)
   if (rig.apertureMm === undefined && rig.focusShiftMm === undefined) return poseOf(rig, lens)

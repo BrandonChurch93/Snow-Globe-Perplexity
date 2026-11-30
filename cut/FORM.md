@@ -83,7 +83,7 @@ How a take moves:
 
 ## A `globes` shot
 
-Several globes stand in one picture, with one camera.
+Several globes stand in one picture.
 
 ```json
 {
@@ -91,13 +91,17 @@ Several globes stand in one picture, with one camera.
   "kind": "globes",
   "bars": 4,
   "shows": "the four seasons side by side on the table",
-  "from": { "camera": "hero", "distanceMm": 1500, "aimHeightMm": 60 },
-  "to": { "camera": "hero", "distanceMm": 1350, "aimHeightMm": 60 },
-  "ease": "out",
+  "music": "spring",
+  "ambience": "spring",
+  "takes": [
+    { "id": "four-wide", "beats": 8, "shows": "the row from the front, wide", "from": { "camera": "hero", "distanceMm": 1500, "aimHeightMm": 60 }, "to": { "camera": "hero", "distanceMm": 1350, "aimHeightMm": 60 }, "ease": "out" },
+    { "id": "four-end", "beats": 4, "shows": "along the row from its end, the focus shallow", "camera": { "camera": "hero", "distanceMm": 700, "yawDeg": 80, "aimXMm": -270, "aimHeightMm": 60, "apertureMm": 6 } },
+    { "id": "four-two", "beats": 4, "shows": "close on two of them", "camera": { "camera": "hero", "distanceMm": 520, "aimXMm": 180, "aimHeightMm": 60 } }
+  ],
   "globes": [
     { "id": "one", "season": "winter", "xMm": -270, "zMm": 0 },
     { "id": "two", "season": "spring", "xMm": -90, "zMm": 0, "shake": { "beat": 4, "to": "summer" } },
-    { "id": "three", "season": "summer", "xMm": 90, "zMm": 0 },
+    { "id": "three", "season": "summer", "xMm": 90, "zMm": 0, "shake": { "beat": 6 } },
     { "id": "four", "season": "fall", "xMm": 270, "zMm": 0 }
   ]
 }
@@ -106,14 +110,37 @@ Several globes stand in one picture, with one camera.
 | field | what it is |
 | --- | --- |
 | `bars`, `shows` | as a hold and a take have them |
-| `camera`, or `from`, `to`, `via`, `ease` | the one camera of the shot, as a take has it. Its aim is counted from the middle of the table, where the one globe of the other shots stands |
+| `music` | the season whose track plays under the shot. It has to be there: a `globes` shot without `music` is an error |
+| `ambience` | a season's name: the bed of that season lies under the shot. Left out, the cut list holds no ambience for the shot |
+| `takes` | as a hold has them: cameras of their own in whole beats that add up to the shot's `bars`, a hard cut where two do not join |
+| `camera`, or `from`, `to`, `via`, `ease` | on the shot itself, for a shot of one take: the one camera of the shot, as a take has it. A shot gives `takes` or a camera of its own, not both |
 | `globes` | two or more globes |
 | a globe's `id` | a name of its own inside the shot |
 | a globe's `season` | the season it shows on the shot's first frame |
 | a globe's `xMm`, `zMm` | where its axis stands on the table, counted as `aimXMm` and `aimZMm` are. Two globes stand at least one globe's width apart |
-| a globe's `shake` | left out, the globe is at rest. `{ "beat": 4 }` shakes it for one bar from beat 4 of the shot, counted from 0 at the shot's first frame; `to` is the season it lands in, and left out it is the next one in the order of the seasons. The shake lands inside the shot |
+| a globe's `shake` | left out, the globe is at rest. `{ "beat": 4 }` shakes it for one bar from beat 4 of the shot, counted from 0 at the shot's first frame and on across its takes; `to` is the season it lands in, and left out it is the next one in the order of the seasons. The shake lands inside the shot |
 
-A shot list with a `globes` shot is valid and is cut into frames. It cannot be drawn yet: the film tool says so and draws nothing of that shot.
+- A camera's aim is counted from the middle of the table, where the one globe of the other shots stands.
+- The globes' time runs through the whole shot: a cut between two of its takes changes the camera and nothing else, so a row of shakes can run under one wide take or across several.
+- The picture always cuts onto a `globes` shot and out of it: between the one globe and several there is no join, whatever the cameras are.
+- A `globes` shot does not change the season of the one globe. A hold after it is in the season the film was in before it, and a shake after it starts from that season.
+- A shake may stand before a `globes` shot and after one. The frame after a landing is the first frame of the `globes` shot then, and its camera is free.
+
+A shot list with a `globes` shot is valid and is cut into frames. It cannot be drawn yet: the film tool says so plainly, leaves its frames out and draws the rest, and no judged frame lies inside it.
+
+## The music and the ambience at a `globes` shot
+
+Every section of the cut list carries `music`, the season whose track plays under it. A section runs from a hold or a `globes` shot to the end of the shakes after it. For a season's section `music` is its own season; for the section of a `globes` shot it is the shot's `music`, and its `season` is the word `globes`.
+
+The ambience is a list of beds, each with `from`, `to`, `fadeIn` and `fadeOut` in seconds.
+
+- Over a shake the beds of its two seasons blend, as before: the one before fades out over the shake's bar and ends on the landing, the one after begins on the shake's first frame and fades in over the bar.
+- A `globes` shot is cut onto, so its ambience is cut too, with a fade of one beat on each side so that nothing clicks. The bed before the shot fades out over the last beat before the shot and ends on the shot's first frame. The shot's own bed begins on the shot's first frame and fades in over its first beat.
+- The shot's bed ends in the same way: it fades out over the shot's last beat and ends on the first frame of the hold after it, and the bed of that hold begins there and fades in over one beat.
+- A shot without `ambience` has no bed: between the end of the bed before it and the beginning of the next one the list holds nothing.
+- Where two shots that follow each other have the same ambience, the bed runs on through the cut without a fade.
+- A shake after a `globes` shot blends as every shake does: the shot's bed fades out over the shake's bar, the bed of the season it lands in fades in. Where the shot's bed is that season's already, it runs on.
+- A shake before a `globes` shot fades the bed before it out over its bar. The bed of the season it lands in is laid only where the `globes` shot goes on in it: a bed that would live in the shake's bar alone is left out.
 
 ## A plan
 
@@ -139,10 +166,15 @@ A plan is a shot list in a file of its own, for a trial or for a film before it 
 `cut/CUTLIST.json` holds what version 1 held, with these differences.
 
 - `version` is 2.
-- `takes` is new: every take of the film in order. A hold without takes, a shake and a `globes` shot are one take each. Each entry has `id`, `shot`, `kind` (`move` for a hold without takes, `take`, `shake`, `globes`), `first`, `last`, `frames`, `bar`, `beat` (the bar and the beat in it that it starts on, counted from 0), `beats`, `startSeconds`, `seconds`, `cut` (true where the camera jumps onto its first frame), `shows`, `ease`, `cameras` (`from`, `via`, `to` in full, for a take that was given cameras) and `keys` (its camera keys: `frame`, `shot`, `take`, `what`, `camera`, `focusMm`, `apertureMm`).
+- `takes` is new: every take of the film in order. A hold without takes and a shake are one take each, and so is a `globes` shot without takes. Each entry has `id`, `shot`, `kind` (`move` for a hold without takes, `take`, `shake`, `globes`), `first`, `last`, `frames`, `bar`, `beat` (the bar and the beat in it that it starts on, counted from 0), `beats`, `startSeconds`, `seconds`, `cut` (true where the camera jumps onto its first frame), `shows`, `ease`, `cameras` (`from`, `via`, `to` in full, for a take that was given cameras) and `keys` (its camera keys: `frame`, `shot`, `take`, `what`, `camera`, `focusMm`, `apertureMm`).
 - `cuts` is new: one entry for each hard cut, with `frame` (the first frame after the cut), `at` in seconds, `bar`, `beat`, `from` and `to` (the takes on its two sides).
-- `globes` is new: for each `globes` shot its `shot`, `first`, `last` and its globes with `id`, `season`, `xMm`, `zMm` and `shake` (null, or `to`, `first`, `liftEnd`, `strokesEnd`, `landing`, `swap` in frames of the film).
+- `globes` is new: for each `globes` shot its `shot`, `first`, `last`, `music`, `ambience` (a season, or null), `takes` (the ids of its takes) and its globes with `id`, `season`, `xMm`, `zMm` and `shake` (null, or `to`, `first`, `liftEnd`, `strokesEnd`, `landing`, `swap` in frames of the film).
+- `sections`: every section carries `music`. A section of a `globes` shot has the season `globes` and carries `shot`.
 - `plan` is there only in the cut list of a plan: its id.
 - `cameraKeys` stays: the keys of all takes in one list.
 - `cues` no longer holds the `music-box` cue on the last bar line. The one at frame 0 stays. A cue of a globe's own shake carries `globe`, the globe's id.
-- A section of a `globes` shot has the season `globes` and carries `shot`.
+- A film may end on a shake. Its landing is the frame after the last one, so the two cues of that landing are not in `cues`, and `notes` says so.
+
+With the shots of today, which give no takes, the differences are these and no others: `version`, the new `takes`, `cuts` (an empty list) and `globes` (an empty list), `music` in each section, and the `music-box` cue at the end gone.
+
+`npm run cut` writes the cut list of the config's shots to `cut/`. `npm run cut -- --plan cut/TRIAL-451.json` writes the cut list of a plan to `cut/<the plan's id>/` and changes nothing in `cut/` itself.

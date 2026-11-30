@@ -64,6 +64,28 @@ export function planChunks(track, spans, { first = null, last = null } = {}) {
   return out
 }
 
+// Order 451. The page cannot draw a `globes` shot yet: the spans come back without its frames, and the shots left out are named.
+export function withoutGlobes(spans, shots) {
+  const globes = shots.filter((s) => s.kind === 'globes')
+  const left = new Set()
+  const out = []
+  for (const s of spans) {
+    let parts = [{ ...s }]
+    for (const g of globes) {
+      parts = parts.flatMap((p) => {
+        if (g.last < p.first || g.first > p.last) return [p]
+        left.add(g.id)
+        return [g.first > p.first ? { ...p, last: g.first - 1 } : null, g.last < p.last ? { ...p, first: g.last + 1 } : null].filter(Boolean)
+      })
+    }
+    out.push(...parts)
+  }
+  return { spans: out, left: globes.filter((g) => left.has(g.id)).map((g) => g.id) }
+}
+
+export const globesLine = (ids) =>
+  `${ids.length === 1 ? `the shot ${ids[0]} holds` : `the shots ${ids.join(', ')} hold`} several globes in one picture, and a picture of several globes cannot be drawn yet: ${ids.length === 1 ? 'its' : 'their'} frames are left out and the film that is joined is not the whole film`
+
 export const keptFrame = (track, index) => path.join(track.dir, `frame-${index}.png`)
 export const chunkFile = (track, c) => path.join(track.dir, `chunk-${c.first}-${c.last}.${track.settings.container}`)
 

@@ -15,7 +15,6 @@ export interface Rig {
   aimHeightMm: number
   apertureMm: number
   focusShiftMm: number
-  /** The point the camera turns round and looks at, off the globe's axis; left out it is on the axis. */
   aimXMm?: number
   aimZMm?: number
 }
@@ -94,7 +93,6 @@ export function mixRig(a: Rig, b: Rig, w: number): Rig {
   }
 }
 
-/** `takes`: a hold that is cut into takes, each with cameras of its own. `globes`: a shot of several globes in one picture. */
 export type Role = 'open' | 'detail' | 'close' | 'shake' | 'plain' | 'takes' | 'globes'
 
 export interface Move {
@@ -297,7 +295,6 @@ export function largestReach(camera: string): number {
   return 0
 }
 
-/** The camera of a hold that was given no takes, as the film always moved it: by its place in the film, on the film's own time. */
 export function moveRig(cut: Cut, move: Move, t: number): Rig {
   const wide = rigOf(MOVES.wide)
   let rig: Rig
@@ -333,7 +330,6 @@ export function moveRig(cut: Cut, move: Move, t: number): Rig {
   return rig
 }
 
-/** A camera as a shot list gives it, in full: a name of the plan's own cameras or of the config's, a rig in full, or a name with the fields that differ. */
 export function rigGiven(given: CameraGiven, table: Record<string, CameraGiven> = {}): Rig {
   if (typeof given === 'string') {
     const names = Object.keys(table)
@@ -358,7 +354,7 @@ const EASE: Record<Ease, { at: (u: number) => number; d0: number; d1: number }> 
 
 export const easeOf = (name: string | undefined): Ease => ((EASES as readonly string[]).includes(name ?? '') ? (name as Ease) : 'linear')
 
-/** How far along its way a take is at `u` of its time. Before 0 and past 1 the way is carried on at the speed it has at that end, so a frame's shutter and whatever asks beside a frame stay on the take's own path. */
+/** Before 0 and past 1 the way is carried on at the speed it has at that end, so a frame's shutter stays on the path of its own take. */
 export function easeAt(name: string | undefined, u: number): number {
   const e = EASE[easeOf(name)]
   return u <= 0 ? e.d0 * u : u >= 1 ? 1 + e.d1 * (u - 1) : e.at(u)
@@ -374,7 +370,6 @@ interface Leg {
 
 const numbersOf = (r: Rig): RigNumbers => ({ fovDeg: r.fovDeg, distanceMm: r.distanceMm, yawDeg: r.yawDeg, pitchDeg: r.pitchDeg, aimHeightMm: r.aimHeightMm, aimXMm: r.aimXMm ?? 0, aimZMm: r.aimZMm ?? 0, apertureMm: r.apertureMm, focusShiftMm: r.focusShiftMm })
 
-/** The camera of a take at `w` of its way: the distance by ratio and the rest evenly; through the middle camera, when there is one, at half the way. `w` may lie before 0 or past 1. */
 function legRig(leg: Leg, w: number): Rig {
   if (leg.still || w === 0) return { ...leg.from }
   if (w === 1) return { ...leg.to }
@@ -400,7 +395,6 @@ function legRig(leg: Leg, w: number): Rig {
 
 const legs = new WeakMap<Cut, Map<string, Leg | null>>()
 
-/** The cameras a take was given, in full; none for a hold that moves as the film always moved it. A shake that names no camera is locked on the wide camera. */
 function legOf(cut: Cut, take: TakeSpan): Leg | null {
   let all = legs.get(cut)
   if (!all) legs.set(cut, (all = new Map()))
@@ -423,7 +417,7 @@ function legOf(cut: Cut, take: TakeSpan): Leg | null {
   return leg
 }
 
-/** Whether the film's camera is read by the frame: so it is as soon as one shot carries a camera of its own. A film without one is one path on the film's time, as it always was. */
+/** With one camera of its own in the shots the camera is read by the frame; without one the film is one path on its own time, as it always was. */
 export const byFrame = (cut: Cut): boolean => cut.takes.some((t) => t.given !== null)
 
 export function takeAt(cut: Cut, frame: number): TakeSpan {
@@ -431,10 +425,7 @@ export function takeAt(cut: Cut, frame: number): TakeSpan {
   return cut.takes.at(-1)!
 }
 
-/**
- * The camera of a frame, at the frame's own time or at a time beside it (a sample of its shutter, a look half a frame back).
- * It is the camera of the frame's own take, whose path is carried on past its first and its last frame, so nothing a frame is drawn with reaches across a cut.
- */
+/** The camera of the frame's own take, also at a time beside the frame, so nothing a frame is drawn with reaches across a cut. */
 export function frameRig(cut: Cut, frame: number, t: number = frame / cut.fps): Rig {
   if (!byFrame(cut)) return moveRig(cut, moveAt(cut, t), t)
   const take = takeAt(cut, frame)
@@ -599,7 +590,6 @@ function framing(r: Rig): string {
 const lensWords = (r: Rig): string => `field of view ${n1(r.fovDeg)} degrees, aperture ${n1(r.apertureMm)} mm`
 const focusWords = (r: Rig): string => `${n1(r.distanceMm + r.focusShiftMm)} mm from the lens, ${n1(Math.abs(r.focusShiftMm))} mm ${r.focusShiftMm > 0 ? 'behind' : 'in front of'} the aim point`
 
-/** The frames of a take that the cut list gives a camera for: its first, the one nearest its middle camera when it has one, and its last. */
 function takeKeyFrames(cut: Cut, t: TakeSpan): { frame: number; what: string }[] {
   const leg = legOf(cut, t)
   const keys = [{ frame: t.first, what: 'first frame' }]
@@ -623,10 +613,8 @@ function takesNote(cut: Cut, m: Move): ShotNote {
   const takes = cut.takes.filter((t) => t.shot === s.shot.id)
   const a = frameRig(cut, s.first)
   const b = frameRig(cut, s.last)
-  const move =
-    m.role === 'globes'
-      ? `Several globes in one picture, one camera. ${takes.map((t) => takeWords(cut, t)).join('. ')}.`
-      : `Cut into ${takes.length} ${takes.length === 1 ? 'take' : 'takes'}, each with a camera of its own, and a hard cut where the camera of one does not go on into the next. ${takes.map((t) => takeWords(cut, t)).join('. ')}.`
+  const cutInto = `Cut into ${takes.length} ${takes.length === 1 ? 'take' : 'takes'}, each with a camera of its own, and a hard cut where the camera of one does not go on into the next.`
+  const move = `${m.role === 'globes' ? `Several globes in one picture${takes.length === 1 ? ', one camera.' : `. ${cutInto}`}` : cutInto} ${takes.map((t) => takeWords(cut, t)).join('. ')}.`
   return {
     shot: s.shot.id,
     kind: s.shot.kind,
@@ -707,7 +695,7 @@ export function cameraKeys(cut: Cut): CameraKey[] {
   const notes = shotNotes(cut)
   if (byFrame(cut)) {
     for (const t of cut.takes) {
-      if (legOf(cut, t)) for (const k of takeKeyFrames(cut, t)) out.push(keyOf(cut, k.frame, t.shot, k.what, t.kind === 'take' ? t.id : undefined))
+      if (legOf(cut, t)) for (const k of takeKeyFrames(cut, t)) out.push(keyOf(cut, k.frame, t.shot, k.what, t.id !== t.shot ? t.id : undefined))
       else for (const k of notes.find((n) => n.shot === t.shot)?.keys ?? []) if (k.frame >= t.first && k.frame <= t.last) out.push(keyOf(cut, k.frame, t.shot, k.what))
     }
     return out
@@ -721,7 +709,6 @@ export function cameraKeys(cut: Cut): CameraKey[] {
   return out.sort((a, b) => a.frame - b.frame)
 }
 
-/** How far two cameras are apart: the most that one of their numbers differs by, in mm and in degrees. */
 export function poseGap(a: Pose, b: Pose): number {
   const x = cameraNumbers(a)
   const y = cameraNumbers(b)
@@ -731,16 +718,16 @@ export function poseGap(a: Pose, b: Pose): number {
 /** Under this, in mm and degrees, the camera of one take goes on into the next and there is no cut between them. */
 export const JOIN_GAP = 1e-3
 
-/** Whether the camera jumps onto a take's first frame: it does unless that frame's camera is the one the take before ends on, or the one its path comes to when it is carried one frame on. */
+/** A take that begins where the one before would be one frame on is joined to it, not cut. Between the one globe and several the picture always cuts. */
 export function cutsIn(cut: Cut, index: number): boolean {
   const take = cut.takes[index]
   const before = cut.takes[index - 1]
   if (!take || !before) return false
+  if ((take.kind === 'globes' || before.kind === 'globes') && take.shot !== before.shot) return true
   const first = framePose(cut, take.first)
   return Math.min(poseGap(framePose(cut, before.last), first), poseGap(framePose(cut, before.last, take.first / cut.fps), first)) > JOIN_GAP
 }
 
-/** What the cut list says of each take's camera: whether it is cut onto, its easing, the cameras it was given in full, and its camera keys. */
 export function takeCameras(cut: Cut): TakeCamera[] {
   const keys = cameraKeys(cut)
   return cut.takes.map((t, i): TakeCamera => {
@@ -755,11 +742,6 @@ export function takeCameras(cut: Cut): TakeCamera[] {
   })
 }
 
-/**
- * What a cut must hold beyond the words of its shot list, which film/shots.ts reads: the kit's rule for the first frames
- * (frame 0 from the close camera, already pulling back, the edge of the glass in the picture by film.revealBySeconds),
- * a camera the page can draw on every frame, and the frame after a landing on the camera the shake was locked on.
- */
 export function cutProblems(cut: Cut): string[] {
   const out: string[] = []
   const fps = cut.fps

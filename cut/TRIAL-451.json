@@ -1,0 +1,39 @@
+{
+  "id": "trial-451",
+  "about": "Order 451, the trial cut: it proves takes, hard cuts on bar lines and cameras of their own on two seasons. Its cameras are guesses; the film's real ones come later as data. 11 bars, 26.4 s, shorter than film.minSeconds, as a trial may be.",
+  "cameras": {
+    "door": { "camera": "macro", "distanceMm": 120, "pitchDeg": 8, "aimHeightMm": 64, "aimXMm": -7.5, "aimZMm": -2 },
+    "lights": { "camera": "macro", "distanceMm": 135, "pitchDeg": 4, "aimHeightMm": 86, "aimXMm": 12.5, "aimZMm": -5 },
+    "pond": { "camera": "macro", "distanceMm": 130, "pitchDeg": 14, "aimHeightMm": 52, "aimXMm": 5.6, "aimZMm": 22 },
+    "window": { "camera": "macro", "distanceMm": 115, "pitchDeg": 5, "aimHeightMm": 65, "aimXMm": -14.3, "aimZMm": 1.4 },
+    "over": { "camera": "interior", "distanceMm": 300, "pitchDeg": 34, "aimHeightMm": 58 }
+  },
+  "shots": [
+    {
+      "id": "winter",
+      "kind": "hold",
+      "season": "winter",
+      "bars": 4,
+      "takes": [
+        { "id": "winter-pull", "beats": 8, "shows": "the pull back from the macro camera to the hero camera, the whole globe", "from": "macro", "to": "hero", "ease": "pull" },
+        { "id": "winter-door", "beats": 4, "shows": "the cottage's door, the camera moving round it", "from": { "camera": "door", "yawDeg": 2 }, "to": { "camera": "door", "yawDeg": 40, "pitchDeg": 5 } },
+        { "id": "winter-lights", "beats": 4, "shows": "the lights of the tree, the camera moving round them", "from": { "camera": "lights", "yawDeg": 30 }, "to": { "camera": "lights", "yawDeg": -8, "pitchDeg": 9 } }
+      ]
+    },
+    { "id": "shake-1", "kind": "shake", "from": "winter", "to": "spring", "bars": 1, "camera": "hero" },
+    {
+      "id": "spring",
+      "kind": "hold",
+      "season": "spring",
+      "bars": 5,
+      "takes": [
+        { "id": "spring-hero", "beats": 4, "shows": "the whole globe after the landing, the hero camera pushing in a little", "from": "hero", "to": { "camera": "hero", "distanceMm": 540 }, "ease": "in" },
+        { "id": "spring-pond", "beats": 4, "shows": "the pond, low over the water", "from": { "camera": "pond", "yawDeg": -24 }, "to": { "camera": "pond", "yawDeg": 6 } },
+        { "id": "spring-tree", "beats": 4, "shows": "the crown of the tree in blossom, rising along it", "from": { "camera": "lights", "yawDeg": 14, "aimHeightMm": 76 }, "to": { "camera": "lights", "yawDeg": 22, "aimHeightMm": 94 }, "ease": "inOut" },
+        { "id": "spring-window", "beats": 4, "shows": "the cottage's window, an arc past it", "from": { "camera": "window", "yawDeg": -10 }, "via": { "camera": "window", "yawDeg": 8, "distanceMm": 100 }, "to": { "camera": "window", "yawDeg": 26 } },
+        { "id": "spring-over", "beats": 4, "shows": "the island from above, coming down toward the hero camera's height", "from": "over", "to": { "camera": "over", "pitchDeg": 16, "distanceMm": 360 }, "ease": "out" }
+      ]
+    },
+    { "id": "shake-2", "kind": "shake", "from": "spring", "to": "summer", "bars": 1 }
+  ]
+}

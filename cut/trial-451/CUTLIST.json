@@ -1,0 +1,2258 @@
+{
+  "version": 2,
+  "plan": "trial-451",
+  "source": "default-grid",
+  "fps": 60,
+  "previewFps": 30,
+  "bpm": 100,
+  "beatsPerBar": 4,
+  "frameCount": 1584,
+  "seconds": 26.4,
+  "barLines": [
+    0,
+    144,
+    288,
+    432,
+    576,
+    720,
+    864,
+    1008,
+    1152,
+    1296,
+    1440
+  ],
+  "shots": [
+    {
+      "id": "winter",
+      "kind": "hold",
+      "season": "winter",
+      "bars": 4,
+      "takes": [
+        {
+          "id": "winter-pull",
+          "beats": 8,
+          "shows": "the pull back from the macro camera to the hero camera, the whole globe",
+          "from": "macro",
+          "to": "hero",
+          "ease": "pull"
+        },
+        {
+          "id": "winter-door",
+          "beats": 4,
+          "shows": "the cottage's door, the camera moving round it",
+          "from": {
+            "camera": "door",
+            "yawDeg": 2
+          },
+          "to": {
+            "camera": "door",
+            "yawDeg": 40,
+            "pitchDeg": 5
+          }
+        },
+        {
+          "id": "winter-lights",
+          "beats": 4,
+          "shows": "the lights of the tree, the camera moving round them",
+          "from": {
+            "camera": "lights",
+            "yawDeg": 30
+          },
+          "to": {
+            "camera": "lights",
+            "yawDeg": -8,
+            "pitchDeg": 9
+          }
+        }
+      ],
+      "first": 0,
+      "last": 575,
+      "firstBar": 0,
+      "startSeconds": 0,
+      "seconds": 9.6
+    },
+    {
+      "id": "shake-1",
+      "kind": "shake",
+      "from": "winter",
+      "to": "spring",
+      "bars": 1,
+      "camera": "hero",
+      "first": 576,
+      "last": 719,
+      "firstBar": 4,
+      "startSeconds": 9.6,
+      "seconds": 2.4
+    },
+    {
+      "id": "spring",
+      "kind": "hold",
+      "season": "spring",
+      "bars": 5,
+      "takes": [
+        {
+          "id": "spring-hero",
+          "beats": 4,
+          "shows": "the whole globe after the landing, the hero camera pushing in a little",
+          "from": "hero",
+          "to": {
+            "camera": "hero",
+            "distanceMm": 540
+          },
+          "ease": "in"
+        },
+        {
+          "id": "spring-pond",
+          "beats": 4,
+          "shows": "the pond, low over the water",
+          "from": {
+            "camera": "pond",
+            "yawDeg": -24
+          },
+          "to": {
+            "camera": "pond",
+            "yawDeg": 6
+          }
+        },
+        {
+          "id": "spring-tree",
+          "beats": 4,
+          "shows": "the crown of the tree in blossom, rising along it",
+          "from": {
+            "camera": "lights",
+            "yawDeg": 14,
+            "aimHeightMm": 76
+          },
+          "to": {
+            "camera": "lights",
+            "yawDeg": 22,
+            "aimHeightMm": 94
+          },
+          "ease": "inOut"
+        },
+        {
+          "id": "spring-window",
+          "beats": 4,
+          "shows": "the cottage's window, an arc past it",
+          "from": {
+            "camera": "window",
+            "yawDeg": -10
+          },
+          "via": {
+            "camera": "window",
+            "yawDeg": 8,
+            "distanceMm": 100
+          },
+          "to": {
+            "camera": "window",
+            "yawDeg": 26
+          }
+        },
+        {
+          "id": "spring-over",
+          "beats": 4,
+          "shows": "the island from above, coming down toward the hero camera's height",
+          "from": "over",
+          "to": {
+            "camera": "over",
+            "pitchDeg": 16,
+            "distanceMm": 360
+          },
+          "ease": "out"
+        }
+      ],
+      "first": 720,
+      "last": 1439,
+      "firstBar": 5,
+      "startSeconds": 12,
+      "seconds": 12
+    },
+    {
+      "id": "shake-2",
+      "kind": "shake",
+      "from": "spring",
+      "to": "summer",
+      "bars": 1,
+      "first": 1440,
+      "last": 1583,
+      "firstBar": 10,
+      "startSeconds": 24,
+      "seconds": 2.4
+    }
+  ],
+  "shakes": [
+    {
+      "shot": "shake-1",
+      "from": "winter",
+      "to": "spring",
+      "first": 576,
+      "liftEnd": 612,
+      "strokesEnd": 684,
+      "landing": 720,
+      "swap": {
+        "first": 648,
+        "last": 683
+      }
+    },
+    {
+      "shot": "shake-2",
+      "from": "spring",
+      "to": "summer",
+      "first": 1440,
+      "liftEnd": 1476,
+      "strokesEnd": 1548,
+      "landing": 1584,
+      "swap": {
+        "first": 1512,
+        "last": 1547
+      }
+    }
+  ],
+  "landings": [
+    720,
+    1584
+  ],
+  "sections": [
+    {
+      "season": "winter",
+      "first": 0,
+      "last": 719,
+      "from": 0,
+      "to": 12,
+      "bars": 5,
+      "music": "winter"
+    },
+    {
+      "season": "spring",
+      "first": 720,
+      "last": 1583,
+      "from": 12,
+      "to": 26.4,
+      "bars": 6,
+      "music": "spring"
+    }
+  ],
+  "takes": [
+    {
+      "id": "winter-pull",
+      "shot": "winter",
+      "kind": "take",
+      "first": 0,
+      "last": 287,
+      "frames": 288,
+      "bar": 0,
+      "beat": 0,
+      "beats": 8,
+      "startSeconds": 0,
+      "seconds": 4.8,
+      "cut": false,
+      "shows": "the pull back from the macro camera to the hero camera, the whole globe",
+      "ease": "pull",
+      "cameras": {
+        "from": {
+          "fovDeg": 16,
+          "distanceMm": 150,
+          "yawDeg": -6,
+          "pitchDeg": 6,
+          "aimHeightMm": 66,
+          "aimXMm": 0,
+          "aimZMm": 0,
+          "apertureMm": 2.5,
+          "focusShiftMm": 1.6999999999999886
+        },
+        "to": {
+          "fovDeg": 16,
+          "distanceMm": 615.3,
+          "yawDeg": 0,
+          "pitchDeg": 4.5,
+          "aimHeightMm": 67.4,
+          "aimXMm": 0,
+          "aimZMm": 0,
+          "apertureMm": 2,
+          "focusShiftMm": -12
+        }
+      },
+      "keys": [
+        {
+          "frame": 0,
+          "shot": "winter",
+          "take": "winter-pull",
+          "what": "first frame",
+          "camera": [
+            -15.593,
+            81.679,
+            148.361,
+            0,
+            66,
+            0,
+            16
+          ],
+          "focusMm": 151.7,
+          "apertureMm": 2.5
+        },
+        {
+          "frame": 287,
+          "shot": "winter",
+          "take": "winter-pull",
+          "what": "last frame",
+          "camera": [
+            0,
+            115.676,
+            613.403,
+            0,
+            67.4,
+            0,
+            16
+          ],
+          "focusMm": 603.3,
+          "apertureMm": 2
+        }
+      ]
+    },
+    {
+      "id": "winter-door",
+      "shot": "winter",
+      "kind": "take",
+      "first": 288,
+      "last": 431,
+      "frames": 144,
+      "bar": 2,
+      "beat": 0,
+      "beats": 4,
+      "startSeconds": 4.8,
+      "seconds": 2.4,
+      "cut": true,
+      "shows": "the cottage's door, the camera moving round it",
+      "ease": "linear",
+      "cameras": {
+        "from": {
+          "fovDeg": 16,
+          "distanceMm": 120,
+          "yawDeg": 2,
+          "pitchDeg": 8,
+          "aimHeightMm": 64,
+          "aimXMm": -7.5,
+          "aimZMm": -2,
+          "apertureMm": 2.5,
+          "focusShiftMm": 1.6999999999999886
+        },
+        "to": {
+          "fovDeg": 16,
+          "distanceMm": 120,
+          "yawDeg": 40,
+          "pitchDeg": 5,
+          "aimHeightMm": 64,
+          "aimXMm": -7.5,
+          "aimZMm": -2,
+          "apertureMm": 2.5,
+          "focusShiftMm": 1.6999999999999886
+        }
+      },
+      "keys": [
+        {
+          "frame": 288,
+          "shot": "winter",
+          "take": "winter-door",
+          "what": "first frame",
+          "camera": [
+            -3.353,
+            80.701,
+            116.76,
+            -7.5,
+            64,
+            -2,
+            16
+          ],
+          "focusMm": 121.7,
+          "apertureMm": 2.5
+        },
+        {
+          "frame": 431,
+          "shot": "winter",
+          "take": "winter-door",
+          "what": "last frame",
+          "camera": [
+            69.341,
+            74.459,
+            89.576,
+            -7.5,
+            64,
+            -2,
+            16
+          ],
+          "focusMm": 121.7,
+          "apertureMm": 2.5
+        }
+      ]
+    },
+    {
+      "id": "winter-lights",
+      "shot": "winter",
+      "kind": "take",
+      "first": 432,
+      "last": 575,
+      "frames": 144,
+      "bar": 3,
+      "beat": 0,
+      "beats": 4,
+      "startSeconds": 7.2,
+      "seconds": 2.4,
+      "cut": true,
+      "shows": "the lights of the tree, the camera moving round them",
+      "ease": "linear",
+      "cameras": {
+        "from": {
+          "fovDeg": 16,
+          "distanceMm": 135,
+          "yawDeg": 30,
+          "pitchDeg": 4,
+          "aimHeightMm": 86,
+          "aimXMm": 12.5,
+          "aimZMm": -5,
+          "apertureMm": 2.5,
+          "focusShiftMm": 1.6999999999999886
+        },
+        "to": {
+          "fovDeg": 16,
+          "distanceMm": 135,
+          "yawDeg": -8,
+          "pitchDeg": 9,
+          "aimHeightMm": 86,
+          "aimXMm": 12.5,
+          "aimZMm": -5,
+          "apertureMm": 2.5,
+          "focusShiftMm": 1.6999999999999886
+        }
+      },
+      "keys": [
+        {
+          "frame": 432,
+          "shot": "winter",
+          "take": "winter-lights",
+          "what": "first frame",
+          "camera": [
+            79.836,
+            95.417,
+            111.629,
+            12.5,
+            86,
+            -5,
+            16
+          ],
+          "focusMm": 136.7,
+          "apertureMm": 2.5
+        },
+        {
+          "frame": 575,
+          "shot": "winter",
+          "take": "winter-lights",
+          "what": "last frame",
+          "camera": [
+            -6.057,
+            107.119,
+            127.04,
+            12.5,
+            86,
+            -5,
+            16
+          ],
+          "focusMm": 136.7,
+          "apertureMm": 2.5
+        }
+      ]
+    },
+    {
+      "id": "shake-1",
+      "shot": "shake-1",
+      "kind": "shake",
+      "first": 576,
+      "last": 719,
+      "frames": 144,
+      "bar": 4,
+      "beat": 0,
+      "beats": 4,
+      "startSeconds": 9.6,
+      "seconds": 2.4,
+      "cut": true,
+      "cameras": {
+        "from": {
+          "fovDeg": 16,
+          "distanceMm": 615.3,
+          "yawDeg": 0,
+          "pitchDeg": 4.5,
+          "aimHeightMm": 67.4,
+          "aimXMm": 0,
+          "aimZMm": 0,
+          "apertureMm": 2,
+          "focusShiftMm": -12
+        },
+        "to": {
+          "fovDeg": 16,
+          "distanceMm": 615.3,
+          "yawDeg": 0,
+          "pitchDeg": 4.5,
+          "aimHeightMm": 67.4,
+          "aimXMm": 0,
+          "aimZMm": 0,
+          "apertureMm": 2,
+          "focusShiftMm": -12
+        }
+      },
+      "keys": [
+        {
+          "frame": 576,
+          "shot": "shake-1",
+          "what": "first frame",
+          "camera": [
+            0,
+            115.676,
+            613.403,
+            0,
+            67.4,
+            0,
+            16
+          ],
+          "focusMm": 603.3,
+          "apertureMm": 2
+        },
+        {
+          "frame": 719,
+          "shot": "shake-1",
+          "what": "last frame",
+          "camera": [
+            0,
+            115.676,
+            613.403,
+            0,
+            67.4,
+            0,
+            16
+          ],
+          "focusMm": 603.3,
+          "apertureMm": 2
+        }
+      ]
+    },
+    {
+      "id": "spring-hero",
+      "shot": "spring",
+      "kind": "take",
+      "first": 720,
+      "last": 863,
+      "frames": 144,
+      "bar": 5,
+      "beat": 0,
+      "beats": 4,
+      "startSeconds": 12,
+      "seconds": 2.4,
+      "cut": false,
+      "shows": "the whole globe after the landing, the hero camera pushing in a little",
+      "ease": "in",
+      "cameras": {
+        "from": {
+          "fovDeg": 16,
+          "distanceMm": 615.3,
+          "yawDeg": 0,
+          "pitchDeg": 4.5,
+          "aimHeightMm": 67.4,
+          "aimXMm": 0,
+          "aimZMm": 0,
+          "apertureMm": 2,
+          "focusShiftMm": -12
+        },
+        "to": {
+          "fovDeg": 16,
+          "distanceMm": 540,
+          "yawDeg": 0,
+          "pitchDeg": 4.5,
+          "aimHeightMm": 67.4,
+          "aimXMm": 0,
+          "aimZMm": 0,
+          "apertureMm": 2,
+          "focusShiftMm": -12
+        }
+      },
+      "keys": [
+        {
+          "frame": 720,
+          "shot": "spring",
+          "take": "spring-hero",
+          "what": "first frame",
+          "camera": [
+            0,
+            115.676,
+            613.403,
+            0,
+            67.4,
+            0,
+            16
+          ],
+          "focusMm": 603.3,
+          "apertureMm": 2
+        },
+        {
+          "frame": 863,
+          "shot": "spring",
+          "take": "spring-hero",
+          "what": "last frame",
+          "camera": [
+            0,
+            109.768,
+            538.335,
+            0,
+            67.4,
+            0,
+            16
+          ],
+          "focusMm": 528,
+          "apertureMm": 2
+        }
+      ]
+    },
+    {
+      "id": "spring-pond",
+      "shot": "spring",
+      "kind": "take",
+      "first": 864,
+      "last": 1007,
+      "frames": 144,
+      "bar": 6,
+      "beat": 0,
+      "beats": 4,
+      "startSeconds": 14.4,
+      "seconds": 2.4,
+      "cut": true,
+      "shows": "the pond, low over the water",
+      "ease": "linear",
+      "cameras": {
+        "from": {
+          "fovDeg": 16,
+          "distanceMm": 130,
+          "yawDeg": -24,
+          "pitchDeg": 14,
+          "aimHeightMm": 52,
+          "aimXMm": 5.6,
+          "aimZMm": 22,
+          "apertureMm": 2.5,
+          "focusShiftMm": 1.6999999999999886
+        },
+        "to": {
+          "fovDeg": 16,
+          "distanceMm": 130,
+          "yawDeg": 6,
+          "pitchDeg": 14,
+          "aimHeightMm": 52,
+          "aimXMm": 5.6,
+          "aimZMm": 22,
+          "apertureMm": 2.5,
+          "focusShiftMm": 1.6999999999999886
+        }
+      },
+      "keys": [
+        {
+          "frame": 864,
+          "shot": "spring",
+          "take": "spring-pond",
+          "what": "first frame",
+          "camera": [
+            -45.705,
+            83.45,
+            137.233,
+            5.6,
+            52,
+            22,
+            16
+          ],
+          "focusMm": 131.7,
+          "apertureMm": 2.5
+        },
+        {
+          "frame": 1007,
+          "shot": "spring",
+          "take": "spring-pond",
+          "what": "last frame",
+          "camera": [
+            18.785,
+            83.45,
+            147.447,
+            5.6,
+            52,
+            22,
+            16
+          ],
+          "focusMm": 131.7,
+          "apertureMm": 2.5
+        }
+      ]
+    },
+    {
+      "id": "spring-tree",
+      "shot": "spring",
+      "kind": "take",
+      "first": 1008,
+      "last": 1151,
+      "frames": 144,
+      "bar": 7,
+      "beat": 0,
+      "beats": 4,
+      "startSeconds": 16.8,
+      "seconds": 2.4,
+      "cut": true,
+      "shows": "the crown of the tree in blossom, rising along it",
+      "ease": "inOut",
+      "cameras": {
+        "from": {
+          "fovDeg": 16,
+          "distanceMm": 135,
+          "yawDeg": 14,
+          "pitchDeg": 4,
+          "aimHeightMm": 76,
+          "aimXMm": 12.5,
+          "aimZMm": -5,
+          "apertureMm": 2.5,
+          "focusShiftMm": 1.6999999999999886
+        },
+        "to": {
+          "fovDeg": 16,
+          "distanceMm": 135,
+          "yawDeg": 22,
+          "pitchDeg": 4,
+          "aimHeightMm": 94,
+          "aimXMm": 12.5,
+          "aimZMm": -5,
+          "apertureMm": 2.5,
+          "focusShiftMm": 1.6999999999999886
+        }
+      },
+      "keys": [
+        {
+          "frame": 1008,
+          "shot": "spring",
+          "take": "spring-tree",
+          "what": "first frame",
+          "camera": [
+            45.08,
+            85.417,
+            125.671,
+            12.5,
+            76,
+            -5,
+            16
+          ],
+          "focusMm": 136.7,
+          "apertureMm": 2.5
+        },
+        {
+          "frame": 1151,
+          "shot": "spring",
+          "take": "spring-tree",
+          "what": "last frame",
+          "camera": [
+            62.949,
+            103.417,
+            119.865,
+            12.5,
+            94,
+            -5,
+            16
+          ],
+          "focusMm": 136.7,
+          "apertureMm": 2.5
+        }
+      ]
+    },
+    {
+      "id": "spring-window",
+      "shot": "spring",
+      "kind": "take",
+      "first": 1152,
+      "last": 1295,
+      "frames": 144,
+      "bar": 8,
+      "beat": 0,
+      "beats": 4,
+      "startSeconds": 19.2,
+      "seconds": 2.4,
+      "cut": true,
+      "shows": "the cottage's window, an arc past it",
+      "ease": "linear",
+      "cameras": {
+        "from": {
+          "fovDeg": 16,
+          "distanceMm": 115,
+          "yawDeg": -10,
+          "pitchDeg": 5,
+          "aimHeightMm": 65,
+          "aimXMm": -14.3,
+          "aimZMm": 1.4,
+          "apertureMm": 2.5,
+          "focusShiftMm": 1.6999999999999886
+        },
+        "via": {
+          "fovDeg": 16,
+          "distanceMm": 100,
+          "yawDeg": 8,
+          "pitchDeg": 5,
+          "aimHeightMm": 65,
+          "aimXMm": -14.3,
+          "aimZMm": 1.4,
+          "apertureMm": 2.5,
+          "focusShiftMm": 1.6999999999999886
+        },
+        "to": {
+          "fovDeg": 16,
+          "distanceMm": 115,
+          "yawDeg": 26,
+          "pitchDeg": 5,
+          "aimHeightMm": 65,
+          "aimXMm": -14.3,
+          "aimZMm": 1.4,
+          "apertureMm": 2.5,
+          "focusShiftMm": 1.6999999999999886
+        }
+      },
+      "keys": [
+        {
+          "frame": 1152,
+          "shot": "spring",
+          "take": "spring-window",
+          "what": "first frame",
+          "camera": [
+            -34.194,
+            75.023,
+            114.222,
+            -14.3,
+            65,
+            1.4,
+            16
+          ],
+          "focusMm": 116.7,
+          "apertureMm": 2.5
+        },
+        {
+          "frame": 1223,
+          "shot": "spring",
+          "take": "spring-window",
+          "what": "the middle camera",
+          "camera": [
+            -0.652,
+            73.716,
+            100.081,
+            -14.3,
+            65,
+            1.4,
+            16
+          ],
+          "focusMm": 101.7,
+          "apertureMm": 2.5
+        },
+        {
+          "frame": 1295,
+          "shot": "spring",
+          "take": "spring-window",
+          "what": "last frame",
+          "camera": [
+            35.921,
+            75.023,
+            104.368,
+            -14.3,
+            65,
+            1.4,
+            16
+          ],
+          "focusMm": 116.7,
+          "apertureMm": 2.5
+        }
+      ]
+    },
+    {
+      "id": "spring-over",
+      "shot": "spring",
+      "kind": "take",
+      "first": 1296,
+      "last": 1439,
+      "frames": 144,
+      "bar": 9,
+      "beat": 0,
+      "beats": 4,
+      "startSeconds": 21.6,
+      "seconds": 2.4,
+      "cut": true,
+      "shows": "the island from above, coming down toward the hero camera's height",
+      "ease": "out",
+      "cameras": {
+        "from": {
+          "fovDeg": 16,
+          "distanceMm": 300,
+          "yawDeg": 0,
+          "pitchDeg": 34,
+          "aimHeightMm": 58,
+          "aimXMm": 0,
+          "aimZMm": 0,
+          "apertureMm": 0.5,
+          "focusShiftMm": -12
+        },
+        "to": {
+          "fovDeg": 16,
+          "distanceMm": 360,
+          "yawDeg": 0,
+          "pitchDeg": 16,
+          "aimHeightMm": 58,
+          "aimXMm": 0,
+          "aimZMm": 0,
+          "apertureMm": 0.5,
+          "focusShiftMm": -12
+        }
+      },
+      "keys": [
+        {
+          "frame": 1296,
+          "shot": "spring",
+          "take": "spring-over",
+          "what": "first frame",
+          "camera": [
+            0,
+            225.758,
+            248.711,
+            0,
+            58,
+            0,
+            16
+          ],
+          "focusMm": 288,
+          "apertureMm": 0.5
+        },
+        {
+          "frame": 1439,
+          "shot": "spring",
+          "take": "spring-over",
+          "what": "last frame",
+          "camera": [
+            0,
+            157.229,
+            346.054,
+            0,
+            58,
+            0,
+            16
+          ],
+          "focusMm": 348,
+          "apertureMm": 0.5
+        }
+      ]
+    },
+    {
+      "id": "shake-2",
+      "shot": "shake-2",
+      "kind": "shake",
+      "first": 1440,
+      "last": 1583,
+      "frames": 144,
+      "bar": 10,
+      "beat": 0,
+      "beats": 4,
+      "startSeconds": 24,
+      "seconds": 2.4,
+      "cut": true,
+      "keys": [
+        {
+          "frame": 1440,
+          "shot": "shake-2",
+          "what": "first frame",
+          "camera": [
+            0,
+            115.676,
+            613.403,
+            0,
+            67.4,
+            0,
+            16
+          ],
+          "focusMm": 603.3,
+          "apertureMm": 2
+        },
+        {
+          "frame": 1583,
+          "shot": "shake-2",
+          "what": "last frame",
+          "camera": [
+            0,
+            115.676,
+            613.403,
+            0,
+            67.4,
+            0,
+            16
+          ],
+          "focusMm": 603.3,
+          "apertureMm": 2
+        }
+      ]
+    }
+  ],
+  "cuts": [
+    {
+      "frame": 288,
+      "at": 4.8,
+      "bar": 2,
+      "beat": 0,
+      "from": "winter-pull",
+      "to": "winter-door"
+    },
+    {
+      "frame": 432,
+      "at": 7.2,
+      "bar": 3,
+      "beat": 0,
+      "from": "winter-door",
+      "to": "winter-lights"
+    },
+    {
+      "frame": 576,
+      "at": 9.6,
+      "bar": 4,
+      "beat": 0,
+      "from": "winter-lights",
+      "to": "shake-1"
+    },
+    {
+      "frame": 864,
+      "at": 14.4,
+      "bar": 6,
+      "beat": 0,
+      "from": "spring-hero",
+      "to": "spring-pond"
+    },
+    {
+      "frame": 1008,
+      "at": 16.8,
+      "bar": 7,
+      "beat": 0,
+      "from": "spring-pond",
+      "to": "spring-tree"
+    },
+    {
+      "frame": 1152,
+      "at": 19.2,
+      "bar": 8,
+      "beat": 0,
+      "from": "spring-tree",
+      "to": "spring-window"
+    },
+    {
+      "frame": 1296,
+      "at": 21.6,
+      "bar": 9,
+      "beat": 0,
+      "from": "spring-window",
+      "to": "spring-over"
+    },
+    {
+      "frame": 1440,
+      "at": 24,
+      "bar": 10,
+      "beat": 0,
+      "from": "spring-over",
+      "to": "shake-2"
+    }
+  ],
+  "globes": [],
+  "cameraKeys": [
+    {
+      "frame": 0,
+      "shot": "winter",
+      "take": "winter-pull",
+      "what": "first frame",
+      "camera": [
+        -15.593,
+        81.679,
+        148.361,
+        0,
+        66,
+        0,
+        16
+      ],
+      "focusMm": 151.7,
+      "apertureMm": 2.5
+    },
+    {
+      "frame": 287,
+      "shot": "winter",
+      "take": "winter-pull",
+      "what": "last frame",
+      "camera": [
+        0,
+        115.676,
+        613.403,
+        0,
+        67.4,
+        0,
+        16
+      ],
+      "focusMm": 603.3,
+      "apertureMm": 2
+    },
+    {
+      "frame": 288,
+      "shot": "winter",
+      "take": "winter-door",
+      "what": "first frame",
+      "camera": [
+        -3.353,
+        80.701,
+        116.76,
+        -7.5,
+        64,
+        -2,
+        16
+      ],
+      "focusMm": 121.7,
+      "apertureMm": 2.5
+    },
+    {
+      "frame": 431,
+      "shot": "winter",
+      "take": "winter-door",
+      "what": "last frame",
+      "camera": [
+        69.341,
+        74.459,
+        89.576,
+        -7.5,
+        64,
+        -2,
+        16
+      ],
+      "focusMm": 121.7,
+      "apertureMm": 2.5
+    },
+    {
+      "frame": 432,
+      "shot": "winter",
+      "take": "winter-lights",
+      "what": "first frame",
+      "camera": [
+        79.836,
+        95.417,
+        111.629,
+        12.5,
+        86,
+        -5,
+        16
+      ],
+      "focusMm": 136.7,
+      "apertureMm": 2.5
+    },
+    {
+      "frame": 575,
+      "shot": "winter",
+      "take": "winter-lights",
+      "what": "last frame",
+      "camera": [
+        -6.057,
+        107.119,
+        127.04,
+        12.5,
+        86,
+        -5,
+        16
+      ],
+      "focusMm": 136.7,
+      "apertureMm": 2.5
+    },
+    {
+      "frame": 576,
+      "shot": "shake-1",
+      "what": "first frame",
+      "camera": [
+        0,
+        115.676,
+        613.403,
+        0,
+        67.4,
+        0,
+        16
+      ],
+      "focusMm": 603.3,
+      "apertureMm": 2
+    },
+    {
+      "frame": 719,
+      "shot": "shake-1",
+      "what": "last frame",
+      "camera": [
+        0,
+        115.676,
+        613.403,
+        0,
+        67.4,
+        0,
+        16
+      ],
+      "focusMm": 603.3,
+      "apertureMm": 2
+    },
+    {
+      "frame": 720,
+      "shot": "spring",
+      "take": "spring-hero",
+      "what": "first frame",
+      "camera": [
+        0,
+        115.676,
+        613.403,
+        0,
+        67.4,
+        0,
+        16
+      ],
+      "focusMm": 603.3,
+      "apertureMm": 2
+    },
+    {
+      "frame": 863,
+      "shot": "spring",
+      "take": "spring-hero",
+      "what": "last frame",
+      "camera": [
+        0,
+        109.768,
+        538.335,
+        0,
+        67.4,
+        0,
+        16
+      ],
+      "focusMm": 528,
+      "apertureMm": 2
+    },
+    {
+      "frame": 864,
+      "shot": "spring",
+      "take": "spring-pond",
+      "what": "first frame",
+      "camera": [
+        -45.705,
+        83.45,
+        137.233,
+        5.6,
+        52,
+        22,
+        16
+      ],
+      "focusMm": 131.7,
+      "apertureMm": 2.5
+    },
+    {
+      "frame": 1007,
+      "shot": "spring",
+      "take": "spring-pond",
+      "what": "last frame",
+      "camera": [
+        18.785,
+        83.45,
+        147.447,
+        5.6,
+        52,
+        22,
+        16
+      ],
+      "focusMm": 131.7,
+      "apertureMm": 2.5
+    },
+    {
+      "frame": 1008,
+      "shot": "spring",
+      "take": "spring-tree",
+      "what": "first frame",
+      "camera": [
+        45.08,
+        85.417,
+        125.671,
+        12.5,
+        76,
+        -5,
+        16
+      ],
+      "focusMm": 136.7,
+      "apertureMm": 2.5
+    },
+    {
+      "frame": 1151,
+      "shot": "spring",
+      "take": "spring-tree",
+      "what": "last frame",
+      "camera": [
+        62.949,
+        103.417,
+        119.865,
+        12.5,
+        94,
+        -5,
+        16
+      ],
+      "focusMm": 136.7,
+      "apertureMm": 2.5
+    },
+    {
+      "frame": 1152,
+      "shot": "spring",
+      "take": "spring-window",
+      "what": "first frame",
+      "camera": [
+        -34.194,
+        75.023,
+        114.222,
+        -14.3,
+        65,
+        1.4,
+        16
+      ],
+      "focusMm": 116.7,
+      "apertureMm": 2.5
+    },
+    {
+      "frame": 1223,
+      "shot": "spring",
+      "take": "spring-window",
+      "what": "the middle camera",
+      "camera": [
+        -0.652,
+        73.716,
+        100.081,
+        -14.3,
+        65,
+        1.4,
+        16
+      ],
+      "focusMm": 101.7,
+      "apertureMm": 2.5
+    },
+    {
+      "frame": 1295,
+      "shot": "spring",
+      "take": "spring-window",
+      "what": "last frame",
+      "camera": [
+        35.921,
+        75.023,
+        104.368,
+        -14.3,
+        65,
+        1.4,
+        16
+      ],
+      "focusMm": 116.7,
+      "apertureMm": 2.5
+    },
+    {
+      "frame": 1296,
+      "shot": "spring",
+      "take": "spring-over",
+      "what": "first frame",
+      "camera": [
+        0,
+        225.758,
+        248.711,
+        0,
+        58,
+        0,
+        16
+      ],
+      "focusMm": 288,
+      "apertureMm": 0.5
+    },
+    {
+      "frame": 1439,
+      "shot": "spring",
+      "take": "spring-over",
+      "what": "last frame",
+      "camera": [
+        0,
+        157.229,
+        346.054,
+        0,
+        58,
+        0,
+        16
+      ],
+      "focusMm": 348,
+      "apertureMm": 0.5
+    },
+    {
+      "frame": 1440,
+      "shot": "shake-2",
+      "what": "first frame",
+      "camera": [
+        0,
+        115.676,
+        613.403,
+        0,
+        67.4,
+        0,
+        16
+      ],
+      "focusMm": 603.3,
+      "apertureMm": 2
+    },
+    {
+      "frame": 1583,
+      "shot": "shake-2",
+      "what": "last frame",
+      "camera": [
+        0,
+        115.676,
+        613.403,
+        0,
+        67.4,
+        0,
+        16
+      ],
+      "focusMm": 603.3,
+      "apertureMm": 2
+    }
+  ],
+  "cues": [
+    {
+      "cue": "music-box",
+      "frame": 0,
+      "at": 0,
+      "optional": true
+    },
+    {
+      "cue": "lift",
+      "frame": 576,
+      "at": 9.6
+    },
+    {
+      "cue": "shake-spring",
+      "frame": 576,
+      "at": 9.6
+    },
+    {
+      "cue": "land-spring",
+      "frame": 720,
+      "at": 12
+    },
+    {
+      "cue": "glass-clink",
+      "frame": 720,
+      "at": 12
+    },
+    {
+      "cue": "lift",
+      "frame": 1440,
+      "at": 24
+    },
+    {
+      "cue": "shake-summer",
+      "frame": 1440,
+      "at": 24
+    }
+  ],
+  "ambience": [
+    {
+      "cue": "amb-winter",
+      "from": 0,
+      "to": 12,
+      "fadeIn": 0,
+      "fadeOut": 2.4
+    },
+    {
+      "cue": "amb-spring",
+      "from": 9.6,
+      "to": 26.4,
+      "fadeIn": 2.4,
+      "fadeOut": 2.4
+    },
+    {
+      "cue": "amb-summer",
+      "from": 24,
+      "to": 26.4,
+      "fadeIn": 2.4,
+      "fadeOut": 0
+    }
+  ],
+  "opening": {
+    "fps": 60,
+    "frameCount": 738,
+    "seconds": 12.3,
+    "typing": {
+      "first": 118,
+      "last": 380
+    },
+    "reasoning": {
+      "first": 12,
+      "open": 53,
+      "choose": 100,
+      "last": 122
+    },
+    "send": 429,
+    "build": {
+      "first": 468,
+      "last": 737
+    },
+    "steps": [
+      504,
+      558,
+      612,
+      666
+    ],
+    "keyTaps": [
+      118,
+      121,
+      124,
+      127,
+      129,
+      131,
+      137,
+      139,
+      144,
+      147,
+      150,
+      153,
+      156,
+      158,
+      160,
+      162,
+      164,
+      167,
+      169,
+      171,
+      173,
+      175,
+      177,
+      180,
+      186,
+      189,
+      192,
+      195,
+      197,
+      204,
+      207,
+      209,
+      211,
+      214,
+      216,
+      223,
+      226,
+      228,
+      235,
+      238,
+      241,
+      243,
+      245,
+      247,
+      249,
+      251,
+      254,
+      257,
+      268,
+      271,
+      273,
+      276,
+      279,
+      284,
+      286,
+      291,
+      294,
+      297,
+      300,
+      302,
+      305,
+      312,
+      315,
+      317,
+      319,
+      324,
+      327,
+      329,
+      332,
+      337,
+      340,
+      343,
+      345,
+      347,
+      349,
+      352,
+      357,
+      360,
+      363,
+      365,
+      368,
+      371,
+      374,
+      377
+    ],
+    "pointer": {
+      "enter": 12,
+      "atControl": 45,
+      "toLevel": 72,
+      "atLevel": 93,
+      "gone": 123,
+      "toSend": 381,
+      "atSend": 416
+    },
+    "menu": {
+      "full": 65,
+      "fade": 112,
+      "gone": 122
+    },
+    "lastDone": 714,
+    "pacing": {
+      "toControl": 0.55,
+      "rest": 0.12,
+      "menuIn": 0.2,
+      "read": 0.12,
+      "toLevel": 0.35,
+      "settle": 0.2,
+      "menuOut": 0.16,
+      "pointerOut": 0.18,
+      "beat": 0.1
+    },
+    "cues": [
+      {
+        "cue": "ui-level",
+        "frame": 53,
+        "at": 0.8833,
+        "class": "step",
+        "file": "step-0"
+      },
+      {
+        "cue": "ui-level",
+        "frame": 100,
+        "at": 1.6667,
+        "class": "step",
+        "file": "step-0"
+      },
+      {
+        "cue": "key-tap",
+        "frame": 118,
+        "at": 1.9667,
+        "class": "key",
+        "file": "key-5"
+      },
+      {
+        "cue": "key-tap",
+        "frame": 121,
+        "at": 2.0167,
+        "class": "key",
+        "file": "key-7"
+      },
+      {
+        "cue": "key-tap",
+        "frame": 124,
+        "at": 2.0667,
+        "class": "key",
+        "file": "key-0"
+      },
+      {
+        "cue": "key-tap",
+        "frame": 127,
+        "at": 2.1167,
+        "class": "key",
+        "file": "key-1"
+      },
+      {
+        "cue": "key-tap",
+        "frame": 129,
+        "at": 2.15,
+        "class": "key",
+        "file": "key-2"
+      },
+      {
+        "cue": "key-tap",
+        "frame": 131,
+        "at": 2.1833,
+        "class": "space",
+        "file": "space-1"
+      },
+      {
+        "cue": "key-tap",
+        "frame": 137,
+        "at": 2.2833,
+        "class": "key",
+        "file": "key-4"
+      },
+      {
+        "cue": "key-tap",
+        "frame": 139,
+        "at": 2.3167,
+        "class": "space",
+        "file": "space-0"
+      },
+      {
+        "cue": "key-tap",
+        "frame": 144,
+        "at": 2.4,
+        "class": "key",
+        "file": "key-3"
+      },
+      {
+        "cue": "key-tap",
+        "frame": 147,
+        "at": 2.45,
+        "class": "key",
+        "file": "key-7"
+      },
+      {
+        "cue": "key-tap",
+        "frame": 150,
+        "at": 2.5,
+        "class": "key",
+        "file": "key-3"
+      },
+      {
+        "cue": "key-tap",
+        "frame": 153,
+        "at": 2.55,
+        "class": "key",
+        "file": "key-7"
+      },
+      {
+        "cue": "key-tap",
+        "frame": 156,
+        "at": 2.6,
+        "class": "key",
+        "file": "key-6"
+      },
+      {
+        "cue": "key-tap",
+        "frame": 158,
+        "at": 2.6333,
+        "class": "key",
+        "file": "key-4"
+      },
+      {
+        "cue": "key-tap",
+        "frame": 160,
+        "at": 2.6667,
+        "class": "key",
+        "file": "key-2"
+      },
+      {
+        "cue": "key-tap",
+        "frame": 162,
+        "at": 2.7,
+        "class": "key",
+        "file": "key-4"
+      },
+      {
+        "cue": "key-tap",
+        "frame": 164,
+        "at": 2.7333,
+        "class": "key",
+        "file": "key-2"
+      },
+      {
+        "cue": "key-tap",
+        "frame": 167,
+        "at": 2.7833,
+        "class": "key",
+        "file": "key-3"
+      },
+      {
+        "cue": "key-tap",
+        "frame": 169,
+        "at": 2.8167,
+        "class": "key",
+        "file": "key-1"
+      },
+      {
+        "cue": "key-tap",
+        "frame": 171,
+        "at": 2.85,
+        "class": "key",
+        "file": "key-2"
+      },
+      {
+        "cue": "key-tap",
+        "frame": 173,
+        "at": 2.8833,
+        "class": "key",
+        "file": "key-1"
+      },
+      {
+        "cue": "key-tap",
+        "frame": 175,
+        "at": 2.9167,
+        "class": "key",
+        "file": "key-4"
+      },
+      {
+        "cue": "key-tap",
+        "frame": 177,
+        "at": 2.95,
+        "class": "key",
+        "file": "key-2"
+      },
+      {
+        "cue": "key-tap",
+        "frame": 180,
+        "at": 3,
+        "class": "space",
+        "file": "space-1"
+      },
+      {
+        "cue": "key-tap",
+        "frame": 186,
+        "at": 3.1,
+        "class": "key",
+        "file": "key-3"
+      },
+      {
+        "cue": "key-tap",
+        "frame": 189,
+        "at": 3.15,
+        "class": "key",
+        "file": "key-0"
+      },
+      {
+        "cue": "key-tap",
+        "frame": 192,
+        "at": 3.2,
+        "class": "key",
+        "file": "key-4"
+      },
+      {
+        "cue": "key-tap",
+        "frame": 195,
+        "at": 3.25,
+        "class": "key",
+        "file": "key-0"
+      },
+      {
+        "cue": "key-tap",
+        "frame": 197,
+        "at": 3.2833,
+        "class": "space",
+        "file": "space-0"
+      },
+      {
+        "cue": "key-tap",
+        "frame": 204,
+        "at": 3.4,
+        "class": "key",
+        "file": "key-3"
+      },
+      {
+        "cue": "key-tap",
+        "frame": 207,
+        "at": 3.45,
+        "class": "key",
+        "file": "key-7"
+      },
+      {
+        "cue": "key-tap",
+        "frame": 209,
+        "at": 3.4833,
+        "class": "key",
+        "file": "key-4"
+      },
+      {
+        "cue": "key-tap",
+        "frame": 211,
+        "at": 3.5167,
+        "class": "key",
+        "file": "key-7"
+      },
+      {
+        "cue": "key-tap",
+        "frame": 214,
+        "at": 3.5667,
+        "class": "key",
+        "file": "key-4"
+      },
+      {
+        "cue": "key-tap",
+        "frame": 216,
+        "at": 3.6,
+        "class": "space",
+        "file": "space-1"
+      },
+      {
+        "cue": "key-tap",
+        "frame": 223,
+        "at": 3.7167,
+        "class": "key",
+        "file": "key-6"
+      },
+      {
+        "cue": "key-tap",
+        "frame": 226,
+        "at": 3.7667,
+        "class": "key",
+        "file": "key-4"
+      },
+      {
+        "cue": "key-tap",
+        "frame": 228,
+        "at": 3.8,
+        "class": "space",
+        "file": "space-0"
+      },
+      {
+        "cue": "key-tap",
+        "frame": 235,
+        "at": 3.9167,
+        "class": "key",
+        "file": "key-6"
+      },
+      {
+        "cue": "key-tap",
+        "frame": 238,
+        "at": 3.9667,
+        "class": "key",
+        "file": "key-3"
+      },
+      {
+        "cue": "key-tap",
+        "frame": 241,
+        "at": 4.0167,
+        "class": "key",
+        "file": "key-7"
+      },
+      {
+        "cue": "key-tap",
+        "frame": 243,
+        "at": 4.05,
+        "class": "key",
+        "file": "key-4"
+      },
+      {
+        "cue": "key-tap",
+        "frame": 245,
+        "at": 4.0833,
+        "class": "key",
+        "file": "key-7"
+      },
+      {
+        "cue": "key-tap",
+        "frame": 247,
+        "at": 4.1167,
+        "class": "key",
+        "file": "key-5"
+      },
+      {
+        "cue": "key-tap",
+        "frame": 249,
+        "at": 4.15,
+        "class": "key",
+        "file": "key-4"
+      },
+      {
+        "cue": "key-tap",
+        "frame": 251,
+        "at": 4.1833,
+        "class": "key",
+        "file": "key-7"
+      },
+      {
+        "cue": "key-tap",
+        "frame": 254,
+        "at": 4.2333,
+        "class": "key",
+        "file": "key-4"
+      },
+      {
+        "cue": "key-tap",
+        "frame": 257,
+        "at": 4.2833,
+        "class": "space",
+        "file": "space-1"
+      },
+      {
+        "cue": "key-tap",
+        "frame": 268,
+        "at": 4.4667,
+        "class": "key",
+        "file": "key-7"
+      },
+      {
+        "cue": "key-tap",
+        "frame": 271,
+        "at": 4.5167,
+        "class": "key",
+        "file": "key-0"
+      },
+      {
+        "cue": "key-tap",
+        "frame": 273,
+        "at": 4.55,
+        "class": "key",
+        "file": "key-1"
+      },
+      {
+        "cue": "key-tap",
+        "frame": 276,
+        "at": 4.6,
+        "class": "key",
+        "file": "key-3"
+      },
+      {
+        "cue": "key-tap",
+        "frame": 279,
+        "at": 4.65,
+        "class": "space",
+        "file": "space-0"
+      },
+      {
+        "cue": "key-tap",
+        "frame": 284,
+        "at": 4.7333,
+        "class": "key",
+        "file": "key-0"
+      },
+      {
+        "cue": "key-tap",
+        "frame": 286,
+        "at": 4.7667,
+        "class": "space",
+        "file": "space-1"
+      },
+      {
+        "cue": "key-tap",
+        "frame": 291,
+        "at": 4.85,
+        "class": "key",
+        "file": "key-1"
+      },
+      {
+        "cue": "key-tap",
+        "frame": 294,
+        "at": 4.9,
+        "class": "key",
+        "file": "key-5"
+      },
+      {
+        "cue": "key-tap",
+        "frame": 297,
+        "at": 4.95,
+        "class": "key",
+        "file": "key-7"
+      },
+      {
+        "cue": "key-tap",
+        "frame": 300,
+        "at": 5,
+        "class": "key",
+        "file": "key-2"
+      },
+      {
+        "cue": "key-tap",
+        "frame": 302,
+        "at": 5.0333,
+        "class": "key",
+        "file": "key-4"
+      },
+      {
+        "cue": "key-tap",
+        "frame": 305,
+        "at": 5.0833,
+        "class": "space",
+        "file": "space-0"
+      },
+      {
+        "cue": "key-tap",
+        "frame": 312,
+        "at": 5.2,
+        "class": "key",
+        "file": "key-1"
+      },
+      {
+        "cue": "key-tap",
+        "frame": 315,
+        "at": 5.25,
+        "class": "key",
+        "file": "key-7"
+      },
+      {
+        "cue": "key-tap",
+        "frame": 317,
+        "at": 5.2833,
+        "class": "key",
+        "file": "key-1"
+      },
+      {
+        "cue": "key-tap",
+        "frame": 319,
+        "at": 5.3167,
+        "class": "space",
+        "file": "space-1"
+      },
+      {
+        "cue": "key-tap",
+        "frame": 324,
+        "at": 5.4,
+        "class": "key",
+        "file": "key-3"
+      },
+      {
+        "cue": "key-tap",
+        "frame": 327,
+        "at": 5.45,
+        "class": "key",
+        "file": "key-7"
+      },
+      {
+        "cue": "key-tap",
+        "frame": 329,
+        "at": 5.4833,
+        "class": "key",
+        "file": "key-1"
+      },
+      {
+        "cue": "key-tap",
+        "frame": 332,
+        "at": 5.5333,
+        "class": "space",
+        "file": "space-0"
+      },
+      {
+        "cue": "key-tap",
+        "frame": 337,
+        "at": 5.6167,
+        "class": "key",
+        "file": "key-6"
+      },
+      {
+        "cue": "key-tap",
+        "frame": 340,
+        "at": 5.6667,
+        "class": "key",
+        "file": "key-7"
+      },
+      {
+        "cue": "key-tap",
+        "frame": 343,
+        "at": 5.7167,
+        "class": "key",
+        "file": "key-5"
+      },
+      {
+        "cue": "key-tap",
+        "frame": 345,
+        "at": 5.75,
+        "class": "key",
+        "file": "key-2"
+      },
+      {
+        "cue": "key-tap",
+        "frame": 347,
+        "at": 5.7833,
+        "class": "key",
+        "file": "key-7"
+      },
+      {
+        "cue": "key-tap",
+        "frame": 349,
+        "at": 5.8167,
+        "class": "key",
+        "file": "key-0"
+      },
+      {
+        "cue": "key-tap",
+        "frame": 352,
+        "at": 5.8667,
+        "class": "space",
+        "file": "space-1"
+      },
+      {
+        "cue": "key-tap",
+        "frame": 357,
+        "at": 5.95,
+        "class": "key",
+        "file": "key-7"
+      },
+      {
+        "cue": "key-tap",
+        "frame": 360,
+        "at": 6,
+        "class": "key",
+        "file": "key-4"
+      },
+      {
+        "cue": "key-tap",
+        "frame": 363,
+        "at": 6.05,
+        "class": "key",
+        "file": "key-3"
+      },
+      {
+        "cue": "key-tap",
+        "frame": 365,
+        "at": 6.0833,
+        "class": "key",
+        "file": "key-0"
+      },
+      {
+        "cue": "key-tap",
+        "frame": 368,
+        "at": 6.1333,
+        "class": "key",
+        "file": "key-2"
+      },
+      {
+        "cue": "key-tap",
+        "frame": 371,
+        "at": 6.1833,
+        "class": "key",
+        "file": "key-7"
+      },
+      {
+        "cue": "key-tap",
+        "frame": 374,
+        "at": 6.2333,
+        "class": "key",
+        "file": "key-0"
+      },
+      {
+        "cue": "key-tap",
+        "frame": 377,
+        "at": 6.2833,
+        "class": "key",
+        "file": "key-5"
+      },
+      {
+        "cue": "ui-send",
+        "frame": 429,
+        "at": 7.15,
+        "class": "send",
+        "file": "send-0"
+      },
+      {
+        "cue": "riser",
+        "frame": 666,
+        "at": 11.1
+      }
+    ]
+  },
+  "loop": {
+    "fps": 60,
+    "frameCount": 480,
+    "seconds": 8,
+    "camera": "hero",
+    "distanceMm": 662.6,
+    "cameraNumbers": [
+      7.808,
+      122.658,
+      660.229,
+      0,
+      67.4,
+      0,
+      16
+    ],
+    "fit": "moved back from 615.3 mm along its own axis, so the glass and the base stay inside the centred square crop of the card through the shake",
+    "format": "hd",
+    "shake": {
+      "first": 48,
+      "liftEnd": 84,
+      "strokesEnd": 156,
+      "landing": 192
+    }
+  },
+  "musicFade": null,
+  "notes": [
+    "the film ends on a landing, so land-summer, glass-clink at frame 1584 would begin on the frame after the last one and are not in the cues"
+  ]
+}
