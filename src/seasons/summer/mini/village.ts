@@ -6,11 +6,11 @@ import { stageMaterial, type Rgb } from '../../../core/materials'
 import { LevelIndex, geometry, prepareModel } from '../../../core/models'
 import { texture } from '../../../core/textures'
 import { GLOW, glowGeometry, glowMaterial, glowPiece, haloGeometry, haloMaterial } from '../../../miniature/glow'
-import { MIRROR_GLSL, MIRROR_MAX, mirrorUniforms } from '../../../miniature/mirror'
+import { MIRROR_GLSL, mirrorUniforms } from '../../../miniature/mirror'
 import { prepareVillage, tileMm, villageGeometry, villageGrain } from '../../../miniature/model'
-import { lampFlame, lampFoot, shrubDistance } from '../../../miniature/roof'
+import { lampFlame, shrubDistance } from '../../../miniature/roof'
 import { BUMP_GLSL, SURFACE_VERT_MAIN, SURFACE_VERT_PARS, surfaceMaterial, surfacing, type GlowSource } from '../../../miniature/surface'
-import { anchors, cottage as house, cottageFrame, fence as paling, groundAt, moundAt, moundSlope, pond, solidDistance, tree } from '../../../scene/layout'
+import { anchors, cottage as house, cottageFrame, fence as paling, groundAt, moundAt, moundSlope, pond, solidDistance } from '../../../scene/layout'
 import { gainOf } from '../../../scene/lightgrid'
 import { ROW } from '../../../scene/steps'
 import type { InnerLight, KitMoment } from '../../kit'
@@ -43,7 +43,6 @@ const SLOPE = { ground: 2.6, blade: 6.5, fromMm: 55.6, toMm: 56.3 }
 // The low sun stands behind the scene to the right. What turns from the eye toward it takes a rim of it; a blade's tip lets it through.
 const RIM = { wall: 2.0, tint: [0.62, 0.46, 0.26] as Rgb, share: 0.5, turf: 0.5, body: 0.125, bodyFar: 0.075, tipLow: 0.12, tipTint: [1.0, 1.1, 0.5] as Rgb, tipShare: 0.8, edge: 1.8, edgeTint: [1.0, 0.82, 0.55] as Rgb, edgeFromMm: 0.1, edgeToMm: 0.55, topMm: 0.85, eave: 0.7, eaveFromMm: 1.25, eaveToMm: 1.6, leaf: 1.2, petal: 3.0, rail: 0.6, railLow: 0.3, railSide: 0.1, postFromMm: 4.9 }
 const NEAR_WALL = { lamp: { power: 0.5, reachMm: 8, ends: 3 }, pane: { power: 0.5, reachMm: 4.5, ends: 3 }, paper: { power: 1.5, reachMm: 6.5, ends: 3 } }
-const MIRROR = { lamp: 9, flame: 5, pane: 1.2, paper: 1.6, tight: 0.002, wide: 0.03, wideShare: 0.01, lowMm: 3.4 }
 const HALO = { radiusMm: 0.75, strength: 1, hot: 2, pullMm: 1.6, flicker: 0.07, cycles: 2, through: 5, wide: 2.4, bloom: 1, glare: [1.6, 1.12, 0.66] as Rgb }
 const HALO_KIND = { lamp: { size: 3.6, rest: 0.08, hot: 0, bloom: 0.2 }, pane: { size: 2.6, rest: 0.07, hot: 0, bloom: 0.2 }, pool: { size: 5, rest: 0, hot: 0, bloom: 0.06 } }
 const THROUGH = 6
@@ -253,13 +252,16 @@ const palingLength = Math.hypot(paling.to[0] - paling.from[0], paling.to[1] - pa
 const palingU: [number, number] = [(paling.to[0] - paling.from[0]) / palingLength, (paling.to[1] - paling.from[1]) / palingLength]
 const palingAt = (x: number, z: number): [number, number] => [(x - paling.from[0]) * palingU[0] + (z - paling.from[1]) * palingU[1], -(x - paling.from[0]) * palingU[1] + (z - paling.from[1]) * palingU[0]]
 const palingPost = (along: number): number => Math.min(paling.posts - 1, Math.max(0, Math.round((along / palingLength) * (paling.posts - 1))))
-const WATER = { spark: 0.5, mass: 0.975, houseMm: 9.5, houseTall: 17, flat: 0.14, wobble: 0.1, rough: 0.035, ripple: 0.0045, fine: 0.0012, shoreFrom: 0.84, shoreTo: 1.0, sky: 1.25, skyFrom: -0.75, skyTo: 0.35, skyAt: -2.3, skyWide: 22.0, skyLow: 0.4, bankMm: 0.5, bankVary: 0.4, bankFine: 0.25, bankEdge: 0.3, bankTuft: 0.1, bankTuftPerMm: 0.19, bankDark: 0.8, env: 0.1, glint: 0.65, squash: 0.14, paperGlint: 0.03, paperMm: 0.9, paperTall: 0.5, post: 0.975, postMm: 0.5, postTall: 11.5, trunk: 0.975, trunkMm: 4.8, trunkTall: 26, body: 0.4, soft: 0.45, postSoft: 0.12, bankBlur: 2.5, floor: [0.012, 0.0105, 0.0085] as Rgb, deep: 0.4, deepFrom: 0.72, deepTo: 1.0, deepNear: 0.8, nearFromMm: -2.0, nearToMm: 3.0, ring: 0.12, ringPer: 19.0, ringFrom: 0.55, ringTo: 0.95, edgeWave: 0.35, stirBeats: 0.5, calmSeconds: 1.0, restEdgeMm: 0.15, restBankEdge: 0.15, veilMean: 0.474, ringMean: 0.32, flare: 0.6, flareFromMm: 12.0, flareMm: 7.0, restWide: 0.73 }
+// The pond is dark still water. `steep` is the slope of the line along which it mirrors the lights over it from a low lens
+// (`draw` and `drawMost`: how far a light is drawn out toward that lens). `lamp` and `halo` are the lamp's core and its wide
+// soft glow, `paper` a lantern's with a brighter `heart` so the eye finds its source; `haloLong` and `paperLong` are their
+// share of the draw. `sheen` is the share of the evening air that lies on the water at a grazing lens.
+const WATER = { steep: 0.9, draw: 2, drawMost: 10, lamp: 0.8, lampMm: 1.1, halo: 0.16, haloMm: 3.2, haloLong: 0.5, paper: 0.4, paperMm: 0.42, paperLong: 0.8, heart: 0.6, sway: 12, sheen: 0.03, spark: 0.5, flat: 0.14, rough: 0.035, ripple: 0.0045, fine: 0.0012, shoreFrom: 0.84, shoreTo: 1.0, bankMm: 0.5, bankVary: 0.4, bankFine: 0.25, bankEdge: 0.3, bankTuft: 0.1, bankTuftPerMm: 0.19, bankDark: 0.8, env: 0.1, body: 0.4, bankBlur: 2.5, floor: [0.012, 0.0105, 0.0085] as Rgb, deep: 0.4, deepFrom: 0.72, deepTo: 1.0, deepNear: 0.8, nearFromMm: -2.0, nearToMm: 3.0, ring: 0.12, ringPer: 19.0, ringFrom: 0.55, ringTo: 0.95, stirBeats: 0.5, calmSeconds: 1.0, restBankEdge: 0.15, veilMean: 0.474, ringMean: 0.32 }
+// A stone that stands at the pond is wet from its foot up, most on the side toward the water (`field`, the pond's own measure).
+const WET = { dark: 0.62, field: [1.05, 1.22], mm: [0.5, 1.4] }
 
 const flame = lampFlame()
-const mirrored: [number, number, number] = [flame[0], flame[1] - MIRROR.lowMm, flame[2]]
-const postFoot = lampFoot() as Rgb
-const trunkFoot: Rgb = [tree.x, groundAt(tree.x, tree.z), tree.z]
-const houseFoot: Rgb = [-9.6, groundAt(-9.6, -3), -3]
+const waterLevel = moundAt(pond.z) - pond.level
 const paperOf = (tone: string): Rgb => (tone === 'cream' ? tones.creamLight : tones.paperLight)
 
 export const innerLights: InnerLight[] = [
@@ -788,9 +790,33 @@ totalEmissiveRadiance += mix(${glsl(GRASS_LOOK.lift)}, ${glsl(GRASS_LOOK.liftRig
   })
 }
 
+// The lights that lie in the pond: the lamp as a core with a wide soft glow round it, and each lantern by its own size and
+// paper. A lantern comes up in the water after a landing as its pool on the lawn does.
+interface Glow {
+  at: readonly [number, number, number]
+  color: Rgb
+  wideMm: number
+  power: number
+  heart: number
+  long: number
+  startS: number
+  rampS: number
+}
+// A cream lantern lies in the water in the lamp's own warm tone: its paler light reads grey on dark water.
+const mirrorOf = (tone: string): Rgb => (tone === 'cream' ? tones.lamp : tones.paperLight)
+const pondGlows: Glow[] = [
+  { at: flame, color: tones.lamp, wideMm: WATER.lampMm, power: WATER.lamp, heart: 0, long: 1, startS: -1, rampS: 1 },
+  { at: flame, color: tones.lampLight, wideMm: WATER.haloMm, power: WATER.halo, heart: 0, long: WATER.haloLong, startS: -1, rampS: 1 },
+  ...lanterns.map((l): Glow => ({ at: l.at, color: mirrorOf(l.tone), wideMm: WATER.paperMm * l.radius, power: WATER.paper, heart: WATER.heart, long: WATER.paperLong, startS: startOf(l.order), rampS: l.order < 2 ? POOL.firstRampS : POOL.rampS })),
+]
+const glowGlsl = (g: Glow): string => `  {
+    vec2 q = at - vec2(${g.at[0].toFixed(2)}, ${g.at[2].toFixed(2)}) + away * (${(g.at[1] - waterLevel).toFixed(2)} / lift);
+    vec2 m = vec2(dot(q, away) / max(draw * ${g.long.toFixed(2)}, 1.0), dot(q, vec2(-away.y, away.x))) / ${g.wideMm.toFixed(2)};
+    float d = dot(m, m);
+    sum += ${glsl(g.color)} * (${g.power.toFixed(3)} * exp(-d)${g.heart > 0 ? ` * (1.0 + ${g.heart.toFixed(2)} * exp(-3.0 * d))` : ''}${g.startS < 0 ? '' : ` * mix(${POOL.dim.toFixed(2)}, 1.0, smoothstep(0.0, ${g.rampS.toFixed(2)}, uPoolSince - ${g.startS.toFixed(2)}))`});
+  }`
+
 function waterMaterial(): THREE.MeshStandardMaterial {
-  const level = moundAt(pond.z) - pond.level
-  const sources = [{ at: mirrored, strength: MIRROR.flame }, { at: anchors.window, strength: 0 }, ...lanterns.map((l) => ({ at: [l.at[0], level + (l.at[1] - level) * WATER.squash, l.at[2]] as [number, number, number], strength: MIRROR.paper * l.radius }))]
   return stageMaterial({
     part: PART,
     standIn: false,
@@ -803,7 +829,7 @@ function waterMaterial(): THREE.MeshStandardMaterial {
     change: 'miniature',
     key: 'village-water-summer',
     hook: (shader) => {
-      Object.assign(shader.uniforms, { uGlowGain: gain, uPondStir: stir }, mirrorUniforms(sources))
+      Object.assign(shader.uniforms, { uGlowGain: gain, uPondStir: stir, uPoolSince: since }, mirrorUniforms([]))
       shader.vertexShader = shader.vertexShader.replace('#include <uv_pars_vertex>', `#include <uv_pars_vertex>\n${SURFACE_VERT_PARS}`).replace('#include <uv_vertex>', `#include <uv_vertex>\n${SURFACE_VERT_MAIN}`)
       shader.fragmentShader = shader.fragmentShader
         .replace(
@@ -812,9 +838,9 @@ function waterMaterial(): THREE.MeshStandardMaterial {
 ${BUMP_GLSL}
 ${MIRROR_GLSL}
 uniform float uPondStir;
+uniform float uPoolSince;
 vec3 waterFlat = vec3(0.0, 0.0, 1.0);
 float waterShade = 0.0;
-float waterBank = 0.0;
 float waterHeight(vec2 uv) {
   return texture2D(map, uv * 0.6).b * ${WATER.ripple.toFixed(4)} + texture2D(map, uv * vec2(1.3, 3.1) + 0.37).g * ${WATER.fine.toFixed(4)};
 }
@@ -842,34 +868,16 @@ float waterShoreline(vec3 r) {
     t = tn;
   }
   vec2 at = vStageLocal.xz + dir * hit;
-  // Tufts stand on the bank, each wider than a pixel of the picture: the mirror shows their outline against the sky.
+  // Tufts stand on the bank, each wider than a pixel of the picture: the mirror shows their outline against the air.
   float tall = ${WATER.bankMm.toFixed(2)} + ${WATER.bankVary.toFixed(2)} * texture2D(map, at * 0.021 + 0.3, ${WATER.bankBlur.toFixed(1)}).g + ${WATER.bankFine.toFixed(2)} * texture2D(map, at * 0.083, ${WATER.bankBlur.toFixed(1)}).r + ${WATER.bankTuft.toFixed(2)} * smoothstep(0.5, 0.6, texture2D(map, at * ${WATER.bankTuftPerMm.toFixed(3)} + 0.61, ${WATER.bankBlur.toFixed(1)}).g);
   float edge = mix(${WATER.restBankEdge.toFixed(2)}, ${WATER.bankEdge.toFixed(2)}, uPondStir);
   return 1.0 - smoothstep(tall - edge, tall + edge, hit * rise);
 }
-float waterPost(vec3 r, vec3 foot, float radius, float tall, float soft, float spread) {
-  vec2 to = foot.xz - vStageLocal.xz;
-  float along = dot(to, r.xz) / max(dot(r.xz, r.xz), 1e-5);
-  // The outline of what stands in a stirred pond is not ruled; in the pond at rest it stands straight.
-  float miss = length(vStageLocal.xz + r.xz * along - foot.xz) + uPondStir * radius * soft * ${(WATER.edgeWave / WATER.soft).toFixed(3)} * (texture2D(map, vStageLocal.xz * 0.045 + 0.23).g - 0.5);
-  float up = vStageLocal.y + r.y * along - foot.y;
-  // The foot of what stands in the mirror may spread, as a trunk does into its roots: widest where the water meets its bank.
-  float wide = radius * (1.0 + spread * exp(-max(along - ${WATER.flareFromMm.toFixed(1)}, 0.0) / ${WATER.flareMm.toFixed(1)}));
-  return step(0.0, along) * (1.0 - smoothstep(wide * (1.0 - soft), wide * (1.0 + soft), miss)) * (1.0 - smoothstep(tall * 0.85, tall, up));
-}
-vec3 waterLights(vec3 r) {
+// A light over the pond lies in the water where the mirrored sight line passes it: a soft glow with no edge, drawn out
+// toward the lens by \`draw\`. \`away\` points from the lens across the water, \`lift\` is the slope of the mirrored line.
+vec3 waterGlow(vec2 at, vec2 away, float lift, float draw) {
   vec3 sum = vec3(0.0);
-  vec2 dir = r.xz / max(length(r.xz), 1e-4);
-  float rise = r.y / max(length(r.xz), 1e-4);
-  for (int i = 0; i < ${MIRROR_MAX}; i++) {
-    if (i >= uMirrorCount) break;
-    vec2 to = uMirror[i].xz - vStageLocal.xz;
-    float along = dot(to, dir);
-    float side = length(to - dir * along) / ${WATER.paperMm.toFixed(2)};
-    float tall = uMirror[i].y - vStageLocal.y;
-    float off = (along * rise - tall) / (${WATER.paperTall.toFixed(2)} * tall + 0.25);
-    sum += (i == 0 ? ${glsl(tones.lampLight)} : ${glsl(tones.paperLight)}) * (${WATER.paperGlint.toFixed(2)} * step(0.0, along) * exp(-side * side - off * off)) * uMirror[i].w;
-  }
+${pondGlows.map(glowGlsl).join('\n')}
   return sum;
 }`,
         )
@@ -900,25 +908,28 @@ diffuseColor.rgb = mix(${glsl(tones.waterDeep)}, vec3(0.08, 0.085, 0.05), waterS
   vec3 waterN = villageInside(normal);
   vec3 waterSight = villageSight();
   float waterFresnel = 0.03 + 0.97 * pow(abs(1.0 - clamp(dot(waterN, waterSight), 0.0, 1.0)), 5.0);
-  vec3 waterR = reflect(-waterSight, waterN);
-  // The pond is drawn as the low view of a pond: what it mirrors is looked up along a flatter line than the lens gives, so
-  // that the bank, the foot of the tree and the lamp post lie in it and the open evening sky fills the rest.
-  vec2 waterAway = normalize(vStageLocal.xz - (uGlobeInv * vec4(cameraPosition, 1.0)).xz);
-  vec3 waterLow = normalize(vec3(waterAway.x, ${WATER.flat.toFixed(2)}, waterAway.y) + ${WATER.wobble.toFixed(2)} * vec3(waterN.x, 0.0, waterN.z));
-  vec3 waterGlint = waterLights(waterLow);
-  waterShade = max(${WATER.post.toFixed(2)} * waterPost(waterLow, ${glsl(postFoot)}, ${WATER.postMm.toFixed(2)}, ${WATER.postTall.toFixed(1)}, ${WATER.postSoft.toFixed(2)}, 0.0), ${WATER.trunk.toFixed(2)} * waterPost(waterLow, ${glsl(trunkFoot)}, ${WATER.trunkMm.toFixed(2)} * mix(${WATER.restWide.toFixed(2)}, 1.0, uPondStir), ${WATER.trunkTall.toFixed(1)}, mix(${(WATER.restEdgeMm / (WATER.restWide * WATER.trunkMm)).toFixed(4)}, ${WATER.soft.toFixed(2)}, uPondStir), ${WATER.flare.toFixed(2)} * (1.0 - uPondStir)));
-  waterShade = max(waterShade, ${WATER.mass.toFixed(2)} * waterPost(waterLow, ${glsl(houseFoot)}, ${WATER.houseMm.toFixed(2)} * mix(${WATER.restWide.toFixed(2)}, 1.0, uPondStir), ${WATER.houseTall.toFixed(1)}, mix(${(WATER.restEdgeMm / (WATER.restWide * WATER.houseMm)).toFixed(4)}, ${WATER.soft.toFixed(2)}, uPondStir), 0.0));
-  waterBank = ${WATER.bankDark.toFixed(2)} * waterShoreline(waterLow);
-  waterShade = max(waterShade, waterBank);
-  float waterSky = smoothstep(${WATER.skyFrom.toFixed(2)}, ${WATER.skyTo.toFixed(2)}, waterR.x * 0.75 - waterR.z * 0.5 + 0.2);
-  // Toward its banks the pond mirrors them and not the sky: dark at its ends and along the far shore, open toward the lens.
+  // The pond is small and the lens low: a true mirror would hold the foot of the far bank and nothing over it. The lights
+  // are looked up along a steeper line than the lens gives, so that the lamp and the lanterns lie in the water, each on
+  // the line from its own foot to the lens. Under a high lens the line is the true one.
+  float waterReach = max(length(waterSight.xz), 1e-4);
+  vec2 waterAway = -waterSight.xz / waterReach;
+  float waterRise = max(waterSight.y, 0.0) / waterReach;
+  float waterLift = sqrt(waterRise * waterRise + ${(WATER.steep * WATER.steep).toFixed(4)});
+  float waterDraw = clamp(${WATER.draw.toFixed(2)} / max(waterRise, 1e-3), 1.0, ${WATER.drawMost.toFixed(2)});
+  // A stirred pond carries the lights off their places by its ripples; at rest its normal is upright and they lie still.
+  vec3 waterLit = waterGlow(vStageLocal.xz + ${WATER.sway.toFixed(1)} * (waterN.xz - villageInside(waterFlat).xz), waterAway, waterLift, waterDraw);
+  // Toward its far shore the pond mirrors the bank, dark, with the outline of what grows there.
+  waterShade = ${WATER.bankDark.toFixed(2)} * waterShoreline(normalize(vec3(waterAway.x, ${WATER.flat.toFixed(2)}, waterAway.y)));
   float waterNear = smoothstep(${WATER.nearFromMm.toFixed(1)}, ${WATER.nearToMm.toFixed(1)}, -dot(vStageLocal.xz - vec2(${pond.x.toFixed(2)}, ${pond.z.toFixed(2)}), waterAway));
   float waterDepth = 1.0 - ${WATER.deep.toFixed(2)} * smoothstep(${WATER.deepFrom.toFixed(2)}, ${WATER.deepTo.toFixed(2)}, vSurf.x + 0.12 * (texture2D(map, vMapUv * 0.5 + 0.7).g - 0.5)) * (1.0 - ${WATER.deepNear.toFixed(2)} * waterNear);
   // A stirred pond carries faint rings in from the banks, each wider than a pixel of the picture; at rest it keeps their mean.
   waterDepth *= 1.0 - ${WATER.ring.toFixed(2)} * mix(${WATER.ringMean.toFixed(2)}, smoothstep(${WATER.ringFrom.toFixed(2)}, ${WATER.ringTo.toFixed(2)}, 0.5 + 0.5 * sin(vSurf.x * ${WATER.ringPer.toFixed(1)} + 3.0 * texture2D(map, vMapUv * 0.35 + 0.19).g)), uPondStir);
   // Held low: one glint alone on the pond, clipped to white, reads as a fault and not as a ripple.
   float waterSpark = min(pow(abs(texture2D(map, vMapUv * 2.3 + 0.41).r * texture2D(map, vMapUv * 5.9 + 0.13).r * 2.2), 5.0), 0.35);
-  totalEmissiveRadiance += waterGlint * (uGlowGain * ${WATER.glint.toFixed(2)}) * (1.0 - 0.6 * waterShore) * (1.0 - 0.5 * waterBank) + ${glsl(tones.waterSky)} * (${WATER.sky.toFixed(2)} * waterSky * (0.55 + 0.45 * waterFresnel) * (0.86 + 0.14 * mix(${WATER.veilMean.toFixed(3)}, texture2D(map, vMapUv * vec2(0.9, 2.2)).b, uPondStir) + ${WATER.spark.toFixed(2)} * uPondStir * waterSpark)) * (1.0 - waterShade) * waterDepth * (1.0 - 0.75 * waterShore) * (${WATER.skyLow.toFixed(2)} + ${(1 - WATER.skyLow).toFixed(2)} * exp(-pow(abs((vStageLocal.x + 14.0 * waterN.x - ${(pond.x + WATER.skyAt).toFixed(2)}) / ${WATER.skyWide.toFixed(2)}), 2.0)));
+  float waterVeil = 0.86 + 0.14 * mix(${WATER.veilMean.toFixed(3)}, texture2D(map, vMapUv * vec2(0.9, 2.2)).b, uPondStir) + ${WATER.spark.toFixed(2)} * uPondStir * waterSpark;
+  // The evening air lies on the water as a dim sheen, most under a grazing lens and none from above: dark water at every
+  // height, never a pale plate.
+  totalEmissiveRadiance += (waterLit * (uGlowGain * (1.0 - 0.6 * waterShore) * (1.0 - 0.5 * waterShade)) + ${glsl(tones.waterSky)} * (${WATER.sheen.toFixed(3)} * waterFresnel * (1.0 - waterShade) * (1.0 - 0.75 * waterShore))) * (waterVeil * waterDepth);
   // What the pond mirrors is dark, not black: the bank, the bark and the wall in shade.
   totalEmissiveRadiance += ${glsl(WATER.floor)};
 }
@@ -1165,7 +1176,7 @@ function rimmed(m: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
     before.call(m, shader, renderer)
     Object.assign(shader.uniforms, { uPoolSince: since })
     shader.vertexShader = shader.vertexShader.replace('#include <uv_pars_vertex>', `#include <uv_pars_vertex>\n${POOL_VERT_PARS}\n${PATCH_VERT_PARS}\nattribute float aRim;\nvarying float vRim;\nattribute vec4 aCobble;\nvarying vec4 vCobble;`).replace('#include <uv_vertex>', `#include <uv_vertex>\n${POOL_VERT_MAIN}\n${PATCH_VERT_MAIN}\nvRim = aRim;\nvCobble = aCobble;`)
-    shader.fragmentShader = shader.fragmentShader.replace('#include <map_pars_fragment>', `#include <map_pars_fragment>\n${POOL_FRAG_PARS}\n${PATCH_VERT_PARS}\nvarying float vRim;\n${COBBLE_PARS}`)
+    shader.fragmentShader = shader.fragmentShader.replace('#include <map_pars_fragment>', `#include <map_pars_fragment>\n${POOL_FRAG_PARS}\n${PATCH_VERT_PARS}\nvarying float vRim;\n${COBBLE_PARS}\n${POND_GLSL}`)
     if (!shader.fragmentShader.includes(COBBLE_AT)) throw new Error('village-summer: the surface map of the walls has moved')
     shader.fragmentShader = shader.fragmentShader.replace(COBBLE_AT, `${COBBLE_AT}\n${cobbleMap()}`)
     if (!shader.fragmentShader.includes(BUMP_AT)) throw new Error('village-summer: the bump of the walls has moved')
@@ -1183,7 +1194,12 @@ ${patchLight(`(material.diffuseContribution * (1.0 - ${(1 - POOL.leaf).toFixed(2
 }
 // A stone on the ground lies open to the sky: its top takes the sky's light and its flank a share of it, as the loaves by the pond do in the approved image.
 reflectedLight.directDiffuse += stageKeyC * (RECIPROCAL_PI * ${STONE_TOP.sky.toFixed(2)} * villageStone * (1.0 - max(vCobble.w, 0.0)) * smoothstep(${STONE_TOP.from.toFixed(2)}, ${STONE_TOP.to.toFixed(2)}, normalize(vPoolN).y) * (1.0 - smoothstep(${(frame.floor + STONE_TOP.fromMm).toFixed(2)}, ${(frame.floor + STONE_TOP.toMm).toFixed(2)}, vStageLocal.y))) * material.diffuseContribution;
-totalEmissiveRadiance += mix(${glsl(LIFT)}, ${glsl(SLATE_LIFT)}, max(-vCobble.w, 0.0));`,
+totalEmissiveRadiance += mix(${glsl(LIFT)}, ${glsl(SLATE_LIFT)}, max(-vCobble.w, 0.0));
+// A stone that stands at the pond is wet and dark from its foot up, as the mud beside it is.
+float wetFoot = ${WET.dark.toFixed(2)} * villageStone * (1.0 - smoothstep(${WET.field[0]!.toFixed(2)}, ${WET.field[1]!.toFixed(2)}, turfPond(vStageLocal.xz))) * (1.0 - smoothstep(${(waterLevel + WET.mm[0]!).toFixed(2)}, ${(waterLevel + WET.mm[1]!).toFixed(2)}, vStageLocal.y));
+reflectedLight.directDiffuse *= 1.0 - wetFoot;
+reflectedLight.indirectDiffuse *= 1.0 - wetFoot;
+totalEmissiveRadiance *= 1.0 - wetFoot;`,
     )
   }
   return m
