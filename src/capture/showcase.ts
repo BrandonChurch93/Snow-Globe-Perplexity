@@ -39,8 +39,8 @@ export interface StillSpec {
   change?: { shot: string; at: 'swap' | 'landing' }
   interface?: boolean
   live?: string
-  /** A rig in the place of the camera's own. aimXMm and aimZMm put its aim off the globe's axis; apertureMm and focusShiftMm, left out, are those of the camera named. */
-  rig?: { fovDeg: number; distanceMm: number; yawDeg: number; pitchDeg: number; aimHeightMm: number; aimXMm?: number; aimZMm?: number; apertureMm?: number; focusShiftMm?: number }
+  /** A rig over the camera named. aimXMm and aimZMm put its aim off the globe's axis; every field that is left out is that of the camera named, apertureMm and focusShiftMm too. */
+  rig?: { fovDeg?: number; distanceMm?: number; yawDeg?: number; pitchDeg?: number; aimHeightMm?: number; aimXMm?: number; aimZMm?: number; apertureMm?: number; focusShiftMm?: number }
   /** A measuring aid: the same still with the air left out (no particle, no veil, bank or storm haze, no mist or fog of a season). Never a judged picture. */
   noAir?: boolean
 }
