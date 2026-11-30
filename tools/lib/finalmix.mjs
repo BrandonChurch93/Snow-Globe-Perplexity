@@ -3,7 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { readJson, rel, writeJson } from './paths.mjs'
 import { engineHash, fileSha, sha256 } from './hashes.mjs'
-import { AUDIO, KEPT, LEDGER, PRESSES, RATE, STEPS, TYPING, cfg, encodeWav, ffmpegLoudness, mixFilm, peak, setNames, stepDoneFrames } from './audio.mjs'
+import { AUDIO, KEPT, LEDGER, PRESSES, RATE, STEPS, TYPING, cfg, encodeWav, ffmpegLoudness, holdUnder, mixFilm, peak, setNames, stepDoneFrames } from './audio.mjs'
 
 // The mix of one film as `npm run mix` makes it, and the gate of the final mix (order 352, M3).
 //
@@ -87,10 +87,15 @@ export function mixOne({ cut, cutFile, name, which, candidate, musicFile = null,
   const hash = sha256(bytes)
   const measured = measure(side(out))
   let stemSha = null
+  let stemHeld = null
   if (stem && peak(r.music) > 0) {
-    const sb = encodeWav(r.music)
+    // Order 482, S3: the music alone is written under the film's ceiling. Under it the bytes are the mix's own, as they
+    // always were; over it the places that stand over are taken down and the record says so (`holdUnder`).
+    const under = holdUnder(r.music, cfg.audio.truePeakDb)
+    const sb = encodeWav(under.audio)
     fs.writeFileSync(side(stem), sb)
     stemSha = sha256(sb)
+    stemHeld = under.held
   } else if (stem) drops.push(stem)
   const record = {
     name,
@@ -102,7 +107,7 @@ export function mixOne({ cut, cutFile, name, which, candidate, musicFile = null,
     ...r.report,
     measuredByFfmpeg: measured,
     sha256: hash,
-    musicStem: stemSha ? { file: path.basename(stem), sha256: stemSha } : null,
+    musicStem: stemSha ? { file: path.basename(stem), sha256: stemSha, ...(stemHeld ? { held: stemHeld } : {}) } : null,
     engineHash: engineHash(),
     time: new Date().toISOString(),
   }
@@ -148,7 +153,7 @@ export function mixOne({ cut, cutFile, name, which, candidate, musicFile = null,
     if (l.at.length > 1) lines.push(`  landings, first ${l.firstMomentSeconds * 1000} ms: ${l.afterDb.join(', ')} dB (${l.spreadDb} dB apart; ${l.beforeDb.join(', ')} before trims of ${l.trimsDb.join(', ')} dB)`)
     lines.push(`  left over right: ${r.report.channels.leftOverRightDb} dB`)
   }
-  if (stemSha) lines.push(`  music alone: ${show(stem)}`)
+  if (stemSha) lines.push(`  music alone: ${show(stem)}${stemHeld ? `, held under the film's ceiling of ${stemHeld.ceilingDb} dB: its true peak was ${stemHeld.truePeakWasDb} dB, ${stemHeld.overByDb} dB over, and is ${stemHeld.truePeakDb} dB; the limiter took off at most ${stemHeld.mostTakenOffDb} dB, over ${stemHeld.heldSeconds} s between ${stemHeld.from} s and ${stemHeld.to} s, and nothing else of it was changed` : ''}`)
   lines.push(`  sha256 ${hash}`)
   return { record, lines, drops, ledger: [show(out), entry] }
 }

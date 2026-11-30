@@ -3,6 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import * as lib from '../tools/lib/audio.mjs'
+import * as finalmix from '../tools/lib/finalmix.mjs'
 import { loadConfig } from '../tools/lib/paths.mjs'
 
 // Order 453: the sound of a film whose sections a plan gives (cut/FORM.md, the cut list in version 2). Every sound here
@@ -32,6 +33,7 @@ type Report = {
   master: { gainDb: number; lufs: number; truePeakDb: number; silent: boolean; encoded: { truePeakDb: number } | null }
 }
 type Mixed = { audio: Sound; music: Sound; report: Report }
+type Held = { ceilingDb: number; truePeakWasDb: number; overByDb: number; truePeakDb: number; mostTakenOffDb: number; at: number; from: number; to: number; heldSeconds: number; passes: number }
 type GlobeCue = { shot: string; globe: string; xMm: number; globes: number; index: number; delaySeconds: number; gainDb: number; place: number } | null
 type Cut = Record<string, unknown>
 type Lib = {
@@ -54,6 +56,10 @@ type Lib = {
   shakeWindows(cut: Cut): (Span & { first?: number; landing?: number })[]
   globeLandings(cut: Cut): number[]
   mixFilm(o: { cut: Cut; which?: string; candidate?: string; keptDir?: string; mapsDir?: string }): Mixed
+  parseWav(b: Buffer): Sound
+  sha256(b: Buffer): string
+  HOLD: { roomDb: number; countedFromDb: number }
+  holdUnder(a: Sound, ceilingDb: number): { audio: Sound; held: Held | null }
 }
 const A = lib as unknown as Lib
 const config = loadConfig() as { audio: { filmLoudnessLufs: number; truePeakDb: number }; film: { defaultBpm: number; beatsPerBar: number; fps: number }; seasons: string[] }
@@ -712,4 +718,118 @@ describe("the film's kept lift and clink for several globes at once (order 453, 
       }
     }
   })
+})
+
+// Order 482, S3. The music alone is written beside the film (`mixOne` of tools/lib/finalmix.mjs) under the ceiling the
+// film is held under, `audio.truePeakDb` of the config. Two films of four bars of one made track, the second with one
+// short loud place in its second bar. The film's own limiter takes that place down in the film; the music alone is
+// the track at the film's one gain, and there the place stands over the ceiling.
+describe('the music alone is written under the ceiling of the film (order 482, S3)', () => {
+  type One = { record: { sha256: string; musicStem: { file: string; sha256: string; held?: Held } | null }; lines: string[] }
+  const F = finalmix as unknown as { mixOne(o: { cut: Cut; cutFile: string; name: string; which: string; candidate: string; out: string; stem: string; keptDir: string; mapsDir: string; measure: (file: string) => { lufs: number; lra: number; truePeakDb: number } }): One }
+  const ceiling = config.audio.truePeakDb
+  // Seconds into the track and into the film: the track has the film's four bars, so the run begins on its first bar.
+  const loudAt = bar + 0.5
+  const film = (name: string, loud: number): { one: One; m: Mixed; out: string; stem: string } => {
+    const to = path.join(dir, name)
+    fs.mkdirSync(to, { recursive: true })
+    const track = trackOf([0.1, 0.1, 0.1, 0.1], 220)
+    const n = Math.round(0.03 * rate)
+    for (let i = 0; i < n; i++) {
+      const v = loud * Math.sin((2 * Math.PI * 997 * i) / rate) * Math.sin((Math.PI * i) / n) ** 2
+      track.L[Math.round(loudAt * rate) + i] += v
+      track.R[Math.round(loudAt * rate) + i] += 0.8 * v
+    }
+    write(to, 'music-winter', track)
+    const cut = cutFrom([{ season: 'winter', music: 'winter', bars: 4 }])
+    const cutFile = path.join(to, 'CUTLIST.json')
+    fs.writeFileSync(cutFile, JSON.stringify(cut))
+    const out = path.join(to, 'film-b.wav')
+    const stem = path.join(to, 'music.wav')
+    const one = F.mixOne({ cut, cutFile, name: 'film-b', which: 'b', candidate: 'four-tracks', out, stem, keptDir: to, mapsDir: maps, measure: () => ({ lufs: config.audio.filmLoudnessLufs, lra: 1, truePeakDb: ceiling }) })
+    return { one, m: A.mixFilm({ cut, candidate: 'four-tracks', keptDir: to, mapsDir: maps }), out, stem }
+  }
+
+  it('under the ceiling the file is the music as the mix gives it, byte for byte, and the record says nothing of a hold', () => {
+    const { one, m, out, stem } = film('stem-under', 0)
+    const was = A.db(A.truePeak(m.music))
+    expect(was).toBeLessThan(ceiling - 3)
+    expect(was).toBeGreaterThan(-20)
+    const file = fs.readFileSync(stem)
+    expect(file.equals(A.encodeWav(m.music))).toBe(true)
+    expect(one.record.musicStem).toEqual({ file: 'music.wav', sha256: A.sha256(file) })
+    expect(one.lines.filter((l) => l.includes('music alone'))).toEqual([`  music alone: ${path.relative(process.cwd(), stem).split(path.sep).join('/')}`])
+    expect(A.holdUnder(m.music, ceiling)).toEqual({ audio: m.music, held: null })
+    expect(A.holdUnder(m.music, ceiling).audio).toBe(m.music)
+    // The film is the mix's own bytes, whatever is done to the music alone.
+    expect(fs.readFileSync(out).equals(A.encodeWav(m.audio))).toBe(true)
+    expect(one.record.sha256).toBe(A.sha256(A.encodeWav(m.audio)))
+  }, SLOW)
+
+  it('over the ceiling the file is held at it, the record says by how much it stood over, and nothing else of the music is changed', () => {
+    const { one, m, out, stem } = film('stem-over', 0.3)
+    // As the mix gives it the music alone stands over the ceiling, and over full scale: written so, its file would be cut off.
+    const was = A.db(A.truePeak(m.music))
+    expect(was).toBeGreaterThan(ceiling + 1)
+    expect(was).toBeLessThan(ceiling + 9)
+    const file = fs.readFileSync(stem)
+    const mixed = A.encodeWav(m.music)
+    expect(file.equals(mixed)).toBe(false)
+    const held = A.parseWav(file)
+    const asMixed = A.parseWav(mixed)
+    // Held at the ceiling: under it, and by less than a tenth of a decibel.
+    const now = A.db(A.truePeak(held))
+    expect(now).toBeLessThanOrEqual(ceiling)
+    expect(now).toBeGreaterThan(ceiling - 0.1)
+    // The record: that it was held, how far it stood over, and where.
+    const h = one.record.musicStem!.held!
+    expect(one.record.musicStem).toEqual({ file: 'music.wav', sha256: A.sha256(file), held: h })
+    expect(h.ceilingDb).toBe(ceiling)
+    expect(h.truePeakWasDb).toBeCloseTo(was, 3)
+    expect(h.overByDb).toBeCloseTo(was - ceiling, 3)
+    expect(h.truePeakDb).toBeCloseTo(now, 2)
+    expect(h.mostTakenOffDb).toBeGreaterThanOrEqual(h.overByDb)
+    expect(h.mostTakenOffDb).toBeLessThan(h.overByDb + 0.5)
+    expect(h.from).toBeGreaterThan(loudAt - 0.005)
+    expect(h.at).toBeGreaterThan(loudAt)
+    expect(h.at).toBeLessThan(loudAt + 0.03)
+    expect(h.to).toBeGreaterThan(h.at)
+    expect(h.to).toBeLessThan(loudAt + 1)
+    expect(h.heldSeconds).toBeCloseTo(h.to - h.from, 3)
+    expect(one.lines.find((l) => l.includes('music alone'))).toBe(`  music alone: ${path.relative(process.cwd(), stem).split(path.sep).join('/')}, held under the film's ceiling of ${ceiling} dB: its true peak was ${h.truePeakWasDb} dB, ${h.overByDb} dB over, and is ${h.truePeakDb} dB; the limiter took off at most ${h.mostTakenOffDb} dB, over ${h.heldSeconds} s between ${h.from} s and ${h.to} s, and nothing else of it was changed`)
+    // Nothing else changes. Up to 5 ms before the first place the limiter takes down, the file is the mix's own bytes.
+    const before = 44 + Math.round((h.from - 0.005) * rate) * 6
+    expect(before).toBeGreaterThan(44 + rate * 6)
+    expect(file.subarray(0, before).equals(mixed.subarray(0, before))).toBe(true)
+    // Every sample is the mix's own at one gain for both channels: never more than it was, never less than what the
+    // record says was taken off at most, and outside the span the record names (it is written to a tenth of a
+    // millisecond) within the HOLD.countedFromDb of the rule. The mix's own samples are read as the mix gives them,
+    // since its file would cut off the ones over full scale.
+    const step = 1 / 8388607
+    const least = A.lin(-h.mostTakenOffDb - 0.005)
+    const outside = A.lin(-A.HOLD.countedFromDb)
+    const span = [Math.round((h.from - 0.0001) * rate), Math.round((h.to + 0.0001) * rate)] as const
+    let touched = 0
+    const wrong: string[] = []
+    for (let i = 0; i < held.L.length && wrong.length < 5; i++) {
+      for (const [x, y] of [[held.L[i]!, m.music.L[i]!], [held.R[i]!, m.music.R[i]!]] as const) {
+        if (Math.abs(x - y) > step) touched++
+        if (Math.sign(x) * Math.sign(y) < 0 && Math.abs(y) > step) wrong.push(`sample ${i} has turned its sign: ${x} for ${y}`)
+        if (Math.abs(x) > Math.abs(y) + step) wrong.push(`sample ${i} is more than it was: ${x} for ${y}`)
+        if (Math.abs(x) < Math.abs(y) * least - step) wrong.push(`sample ${i} is taken down by more than the record says: ${x} for ${y}`)
+        if ((i < span[0] || i > span[1]) && Math.abs(x) < Math.abs(y) * outside - step) wrong.push(`sample ${i}, outside the span the record names, is taken down: ${x} for ${y}`)
+      }
+      // One gain for both channels: the two are in the proportion they were in, so no tone and no place is changed.
+      const [l, r] = [m.music.L[i]!, m.music.R[i]!]
+      if (Math.abs(l) > 0.05 && Math.abs(r) > 0.05 && Math.abs(held.L[i]! / l - held.R[i]! / r) > 5e-5) wrong.push(`sample ${i}: left is at ${held.L[i]! / l} of what it was and right at ${held.R[i]! / r}`)
+    }
+    expect(wrong).toEqual([])
+    expect(touched).toBeGreaterThan(0)
+    // The level of the music away from the place is what it was: the bar before it and the two bars after it.
+    for (const [from, to] of [[0, bar], [2 * bar, 4 * bar]] as const) expect(A.levelDb(held, Math.round(from * rate), Math.round(to * rate)) - A.levelDb(asMixed, Math.round(from * rate), Math.round(to * rate))).toBeCloseTo(0, 3)
+    // The film is the mix's own bytes: the hold is laid on the music alone.
+    expect(fs.readFileSync(out).equals(A.encodeWav(m.audio))).toBe(true)
+    expect(one.record.sha256).toBe(A.sha256(A.encodeWav(m.audio)))
+    expect(A.db(A.truePeak(m.audio))).toBeLessThanOrEqual(ceiling)
+  }, SLOW)
 })

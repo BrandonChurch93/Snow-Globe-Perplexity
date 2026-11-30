@@ -967,6 +967,50 @@ export function limit(a, ceiling) {
   return { audio: o, reductionDb: round(-db(least)), gain: gains }
 }
 
+// Order 482, S3. A sound that is written beside the film, the music alone, lies under the film's ceiling as the film
+// does. `holdUnder` gives a sound back as it is, the same samples, where its true peak lies at or under the ceiling, and
+// `held` is null. Where the true peak lies above, the limiter of the film's master (`limit`: 4 ms ahead, 80 ms to let
+// go) takes down the places that stand over, and nothing else is done: no gain is laid on the whole and no filter on
+// any part, both channels take one gain, and every sample before the limiter's first reach is the sample that came in.
+// After a place it lets go as it does in the film, nearer to nothing taken off with every 80 ms and never quite there.
+// A peak between two samples can stand over a ceiling that every sample is under, so the limit is lowered until the
+// true peak itself holds, with HOLD.roomDb of room for the rounding of the file. `held` says in numbers what was done:
+// `from`, `to` and `heldSeconds` count the samples from which HOLD.countedFromDb or more was taken off.
+export const HOLD = { roomDb: 0.001, countedFromDb: 0.01 }
+export function holdUnder(a, ceilingDb) {
+  const wasDb = db(truePeak(a))
+  if (!(wasDb > ceilingDb)) return { audio: a, held: null }
+  const goal = ceilingDb - HOLD.roomDb
+  let ceiling = lin(goal)
+  let best = null
+  for (let pass = 1; pass <= 14; pass++) {
+    const limited = limit(a, ceiling)
+    const nowDb = db(truePeak(limited.audio))
+    best = { ...limited, nowDb, pass }
+    if (nowDb <= goal) break
+    ceiling *= lin(goal - nowDb - 0.002)
+  }
+  if (!(best.nowDb <= ceilingDb)) throw new Error(`a sound whose true peak is ${round(wasDb, 3)} dB could not be held under ${ceilingDb} dB: after ${best.pass} passes of the limiter it reads ${round(best.nowDb, 3)} dB`)
+  const counted = lin(-HOLD.countedFromDb)
+  let first = -1
+  let last = -1
+  let touched = 0
+  let least = 0
+  for (let i = 0; i < a.L.length; i++) {
+    if (best.gain[i] < best.gain[least]) least = i
+    if (!(best.gain[i] <= counted)) continue
+    if (first < 0) first = i
+    last = i
+    touched++
+  }
+  if (first < 0) first = last = least
+  return {
+    audio: best.audio,
+    gain: best.gain,
+    held: { ceilingDb, truePeakWasDb: round(wasDb, 3), overByDb: round(wasDb - ceilingDb, 3), truePeakDb: round(best.nowDb, 3), mostTakenOffDb: best.reductionDb, at: round(least / a.rate, 4), from: round(first / a.rate, 4), to: round((last + 1) / a.rate, 4), heldSeconds: round(touched / a.rate, 4), passes: best.pass },
+  }
+}
+
 export function master(a, target, ceilingDb) {
   const start = loudness(a)
   if (!Number.isFinite(start)) return { audio: a, gainDb: 0, reductionDb: 0, lufs: null, truePeakDb: null, passes: 0, silent: true }
