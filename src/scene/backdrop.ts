@@ -8,7 +8,7 @@ import { FAR_GLSL, ROOM_RADIUS_MM, farApertureMm, farFromMm, lensUniforms, poseB
 import type { StageFrame } from './frame'
 import { centreHeightMm } from './layout'
 import { ROOM_RIG, cardOf } from './lighting'
-import { PLACE_GLSL, placeUniforms, roomAt } from './place'
+import { PLACE_GLSL, placeUniforms, roomAt, roomKit, roomLamps } from './place'
 import { ROOM_GLSL, ROOM_LIGHTS, ROOM_SEEN, roomUniforms } from './room'
 import { SLAB_EDGE_GLSL, SLAB_SHAPE_GLSL } from './surface'
 
@@ -497,6 +497,18 @@ export class Backdrop {
       ca.color[1] * ca.intensity + (cb.color[1] * cb.intensity - ca.color[1] * ca.intensity) * t,
       ca.color[2] * ca.intensity + (cb.color[2] * cb.intensity - ca.color[2] * ca.intensity) * t,
     )
+    const room = roomKit()
+    if (room) {
+      const k = room.rig.key
+      const r = room.rig.rim
+      const c = cardOf(room.rig)
+      roomUniforms.uRoomKey.value.set(k.from[0] - at[0], k.from[1] - at[1], k.from[2] - at[2]).normalize()
+      roomUniforms.uRoomKeyCol.value.setRGB(k.color[0] * k.intensity, k.color[1] * k.intensity, k.color[2] * k.intensity)
+      roomUniforms.uRoomRim.value.set(r.from[0] - at[0], r.from[1] - at[1], r.from[2] - at[2]).normalize()
+      roomUniforms.uRoomRimCol.value.setRGB(r.color[0] * r.intensity, r.color[1] * r.intensity, r.color[2] * r.intensity)
+      roomUniforms.uRoomCard.value.set(c.from[0] - at[0], c.from[1] - at[1], c.from[2] - at[2]).normalize()
+      roomUniforms.uRoomCardCol.value.setRGB(c.color[0] * c.intensity, c.color[1] * c.intensity, c.color[2] * c.intensity)
+    }
     lensState.bloomTint.copy(f.bloomTint)
     // Under the cover of a change the lamps fall with the exposure and do not go out: veiled by the glow of the glass, not gone.
     this.material.uniforms.uBackHold!.value = f.lamps
@@ -507,12 +519,14 @@ export class Backdrop {
     this.material.uniforms.uBackEven!.value = f.mix.shown
     // The discs and the room's walls cross with the base, in its few frames: there the room has fallen dark under the flare, so
     // the lights of one season go down and the lights of the next come up, and no clean frame holds a room between two seasons.
-    if (f.left) this.set(f.left, f.to, 1)
-    else this.set(f.from, f.to, f.mix.base)
+    if (room && roomLamps()) this.set(room, room, 0)
+    else if (f.left) this.set(f.left, f.to, 1, room)
+    else this.set(f.from, f.to, f.mix.base, room)
     this.group.visible = f.view !== 'flow' && f.view !== 'lightgrid'
   }
 
-  set(from: SeasonKit, to: SeasonKit, mix: number): void {
+  /** `behind`, when given, is the season whose wall and table tint stand behind the lamps of `from` and `to` (place.ts). */
+  set(from: SeasonKit, to: SeasonKit, mix: number, behind: SeasonKit | null = null): void {
     if (this.a !== from.season) {
       this.fill(this.colorA, from)
       this.a = from.season
@@ -524,13 +538,13 @@ export class Backdrop {
     this.material.uniforms.uBackMix!.value = mix
     const wall = roomUniforms.uRoomWall.value
     const floor = roomUniforms.uRoomFloor.value
-    const ra = from.backdrop.room
-    const rb = to.backdrop.room
-    const fa = from.backdrop.floor
-    const fb = to.backdrop.floor
+    const ra = (behind ?? from).backdrop.room
+    const rb = (behind ?? to).backdrop.room
+    const fa = (behind ?? from).backdrop.floor
+    const fb = (behind ?? to).backdrop.floor
     wall.setRGB(ra[0] + (rb[0] - ra[0]) * mix, ra[1] + (rb[1] - ra[1]) * mix, ra[2] + (rb[2] - ra[2]) * mix)
-    const ta = tintOf(from.season)
-    const tb = tintOf(to.season)
+    const ta = tintOf((behind ?? from).season)
+    const tb = tintOf((behind ?? to).season)
     wallUniforms.uWallBase.value.set(ta.base[0] + (tb.base[0] - ta.base[0]) * mix, ta.base[1] + (tb.base[1] - ta.base[1]) * mix, ta.base[2] + (tb.base[2] - ta.base[2]) * mix).multiplyScalar(WALL.base)
     ;(this.material.uniforms.uHazeTint!.value as THREE.Vector3).set(ta.haze[0] + (tb.haze[0] - ta.haze[0]) * mix, ta.haze[1] + (tb.haze[1] - ta.haze[1]) * mix, ta.haze[2] + (tb.haze[2] - ta.haze[2]) * mix)
     wallUniforms.uWallColumn.value.set(ta.column[0] + (tb.column[0] - ta.column[0]) * mix, ta.column[1] + (tb.column[1] - ta.column[1]) * mix, ta.column[2] + (tb.column[2] - ta.column[2]) * mix).multiplyScalar(WALL.column)

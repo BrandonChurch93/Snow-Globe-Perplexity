@@ -3,7 +3,8 @@ import { config } from '../config'
 import type { Moment } from '../core/stage'
 import { globePoseAt, prerollSeconds, stateSeconds, stillTimeline, type ShakeEvent, type Timeline } from '../film/timeline'
 import type { Pose } from '../scene/cameras'
-import { setGlobePlace } from '../scene/place'
+import { setGlobePlace, setRoomKit } from '../scene/place'
+import { kitOf } from '../seasons'
 import { makeShake, type GlobePose } from '../shake/table'
 
 /**
@@ -31,6 +32,10 @@ export interface PlacedStill {
   tier: string
   /** The grain's and the shader's count: one number for every globe of one picture. */
   salt?: number
+  /** The season whose room (wall, table tint, mirrored lights) every globe of the picture stands in; without it each stands in its own. */
+  room?: string
+  /** With a room: `room` has its lamps too; `own`, and left out, each globe has its own season's lamps on the room's wall. */
+  lamps?: 'own' | 'room'
 }
 
 /**
@@ -55,6 +60,8 @@ export interface PlacedFrame {
   cameraEnd?: PlacedCamera
   tier: string
   salt?: number
+  room?: string
+  lamps?: 'own' | 'room'
 }
 
 export interface PlacedShots {
@@ -119,12 +126,15 @@ export function placedShots(deps: PlacedDeps): PlacedShots {
     if (!config.seasons.includes(name)) throw new Error(`no such season: ${name}`)
   }
   /** The picture with the room moved for the globe's place, and the room back where it stands whatever became of the picture. */
-  const placed = async (at: [number, number], draw: () => Promise<void>): Promise<void> => {
+  const placed = async (at: [number, number], room: string | undefined, lamps: string | undefined, draw: () => Promise<void>): Promise<void> => {
+    if (room !== undefined) season(room)
     setGlobePlace(at[0], at[1])
+    setRoomKit(room === undefined ? null : kitOf(room), lamps === 'room')
     try {
       await draw()
     } finally {
       setGlobePlace(0, 0)
+      setRoomKit(null)
     }
   }
   return {
@@ -136,7 +146,7 @@ export function placedShots(deps: PlacedDeps): PlacedShots {
       const tl = stillTl(spec.season)
       const t = stateSeconds(spec.state)
       const f = deps.shot(spec.tier, t, (sec) => globePoseAt(tl, sec), () => pose)
-      await placed(spec.at, () => deps.picture(deps.along(tl), t, spec.state === 'landed' ? deps.shutter : 0, () => pose, f.samples, spec.salt ?? 0))
+      await placed(spec.at, spec.room, spec.lamps, () => deps.picture(deps.along(tl), t, spec.state === 'landed' ? deps.shutter : 0, () => pose, f.samples, spec.salt ?? 0))
     },
     async frame(spec) {
       await deps.ready
@@ -157,7 +167,7 @@ export function placedShots(deps: PlacedDeps): PlacedShots {
         seen ??= m
         return m
       }
-      await placed(spec.at, () => deps.picture(at, t, deps.shutter, pose, f.samples, spec.salt ?? spec.frame + 1, f.travel))
+      await placed(spec.at, spec.room, spec.lamps, () => deps.picture(at, t, deps.shutter, pose, f.samples, spec.salt ?? spec.frame + 1, f.travel))
       const m = seen as Moment | null
       const g = globe(t)
       return { season: m?.season ?? spec.take.from, beat: m?.beat ?? null, sinceLanding: m?.sinceLanding ?? 0, globe: { heightMm: g.y, tiltDeg: [g.tiltX * DEG, g.tiltZ * DEG] } }

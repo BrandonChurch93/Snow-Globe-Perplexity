@@ -6,21 +6,31 @@ import sharp from 'sharp'
 import { parseArgs, readJson, rel, writeJson } from './lib/paths.mjs'
 import { Session, cfg, formatById, refuseFlat } from './lib/page.mjs'
 import { blur1, cameraOf, figureOf, layTogether, mixCamera, shares, toBytes, toFloat } from './lib/globes.mjs'
+import { shotLayout } from './lib/globes-shot.mjs'
 
 // Several globes in one picture (order 450, a trial): npm run globes -- --layout cut/globes/<name>.json
+// or, for a `globes` shot written in the cut's form (cut/FORM.md of order 451): --shot <plan or shot>.json [--pick <shot id>]
 // A layout names the one camera, and each globe's season, place on the table and state or take. The page draws every globe
 // by itself from that camera (window.showcase.dev.placed), and the pictures are laid together here (tools/lib/globes.mjs).
 // --tier, --format: as the stills. --frames a-b: of a layout that moves, these frames only. --soft: how wide two globes'
-// parts pass into one another, in ball radii. --bodies no: lay the parts together by their shares alone.
+// parts pass into one another, in ball radii. --bodies no: lay the parts together by their shares alone. --room <season>:
+// every globe stands in that season's room (wall, table tint, mirrored lights), with its own season's lamps, or with
+// --lamps room the room's lamps too; --room own: each in its own season's room.
 
 const args = parseArgs(process.argv.slice(2))
-if (!args.layout || args.layout === true) throw new Error('give a layout: --layout cut/globes/<name>.json')
-const layout = readJson(path.resolve(String(args.layout)))
+const shot = args.shot && args.shot !== true ? shotLayout(readJson(path.resolve(String(args.shot))), args.pick && args.pick !== true ? String(args.pick) : '') : null
+if (!shot && (!args.layout || args.layout === true)) throw new Error('give a layout: --layout cut/globes/<name>.json, or a shot: --shot <file>.json')
+const layout = shot ? shot.layout : readJson(path.resolve(String(args.layout)))
 const id = layout.id ?? path.basename(String(args.layout), '.json')
 const tier = String(args.tier ?? layout.tier ?? 'review')
 const format = formatById(String(args.format ?? layout.format ?? cfg.formats.hd.id))
 const softness = Number(args.soft ?? layout.softness ?? 0.25)
 const withBodies = args.bodies !== 'no'
+const roomArg = args.room && args.room !== true ? String(args.room) : (layout.room ?? 'own')
+const room = roomArg === 'own' ? null : roomArg
+const lamps = room && String(args.lamps ?? layout.lamps ?? 'own') === 'room' ? 'room' : 'own'
+const inRoom = room ? { room, lamps } : {}
+const name = `${id}${args.room && args.room !== true ? (room ? `-room-${room}` : '-room-own') : ''}${args.lamps && args.lamps !== true ? `-lamps-${lamps}` : ''}`
 const work = rel('out', 'work', 'globes')
 const cache = path.join(work, 'cache')
 fs.mkdirSync(cache, { recursive: true })
@@ -30,10 +40,10 @@ const fps = motion ? (motion.fps ?? cfg.film.previewFps) : 0
 const every = motion ? Math.round(cfg.film.fps / fps) : 1
 const frameCount = motion ? Math.round(motion.seconds * fps) : 1
 const ease = (t) => (motion?.ease === 'none' ? t : t * t * (3 - 2 * t))
-const cameraFrom = cameraOf(layout.camera, layout.globes)
-const cameraTo = layout.cameraTo ? cameraOf(layout.cameraTo, layout.globes) : null
+const cameraFrom = shot ? shot.cameraAt(0) : cameraOf(layout.camera, layout.globes)
+const cameraTo = shot ? (shot.moves ? shot.cameraAt(shot.filmFrames - 1) : null) : layout.cameraTo ? cameraOf(layout.cameraTo, layout.globes) : null
 const shutterShare = cfg.film.shutterDegrees / 360 / every
-const cameraAt = (f) => (cameraTo ? mixCamera(cameraFrom, cameraTo, ease(Math.min(1, Math.max(0, f / Math.max(1, frameCount - 1))))) : cameraFrom)
+const cameraAt = (f) => (shot ? shot.cameraAt(f * every) : cameraTo ? mixCamera(cameraFrom, cameraTo, ease(Math.min(1, Math.max(0, f / Math.max(1, frameCount - 1))))) : cameraFrom)
 
 const rgbOf = async (png) => new Uint8Array((await sharp(png).removeAlpha().raw().toBuffer()).buffer)
 const keyOf = (o) => crypto.createHash('sha1').update(JSON.stringify(o)).digest('hex').slice(0, 20)
@@ -42,7 +52,9 @@ const session = await Session.open()
 const times = []
 let page = null
 let info = null
-let room = null
+let body = null
+// The parts of a globe's body, by name: the glass and what it holds, and the base. The table, what a season lays on it and the room are not.
+const BODY = /^(glass|liquid|lens|base-|miniature-|glass-dressing-|particle-(?!engine)|light-(?!engine)|veil-|arrival-)/
 
 async function drawn(call, kind, diag) {
   const key = keyOf({ engine: session.hash, format: format.id, call, kind, diag })
@@ -70,24 +82,18 @@ async function drawn(call, kind, diag) {
   const png = await session.grab(page)
   if (!diag) await refuseFlat(png, `a globe of ${id}`)
   info = r.info
-  room ??= r.parts.filter((p) => p.name === 'surface' || p.name === 'backdrop' || p.name.startsWith('surface-dressing-')).map((p) => [(p.color >> 16) & 255, (p.color >> 8) & 255, p.color & 255])
-  const record = { seconds: (Date.now() - t0) / 1000, timings: r.timings, state: r.state, room, engineHash: r.info.engineHash, tier: r.info.tier, format: r.info.format, call }
+  body ??= r.parts.filter((p) => BODY.test(p.name)).map((p) => [(p.color >> 16) & 255, (p.color >> 8) & 255, p.color & 255])
+  const record = { seconds: (Date.now() - t0) / 1000, timings: r.timings, state: r.state, body, engineHash: r.info.engineHash, tier: r.info.tier, format: r.info.format, call }
   fs.writeFileSync(file, png)
   writeJson(`${file}.json`, record)
   return { png, record, reused: false }
 }
 
-/** How much of every pixel a globe's body covers, from the picture of the parts: every part that is not the table, its dressing or the room. */
-function coverOf(ids, roomColours, blurPx) {
+/** How much of every pixel a globe's body covers, from the picture of the parts: the parts of the body by their colours there. */
+function coverOf(ids, bodyColours, blurPx) {
   const cover = new Float32Array(width * height)
-  for (let i = 0; i < width * height; i++) {
-    const r = ids[i * 3]
-    const g = ids[i * 3 + 1]
-    const b = ids[i * 3 + 2]
-    let isRoom = r + g + b === 0
-    for (const c of roomColours) if (Math.abs(r - c[0]) <= 2 && Math.abs(g - c[1]) <= 2 && Math.abs(b - c[2]) <= 2) isRoom = true
-    cover[i] = isRoom ? 0 : 1
-  }
+  const is = new Set(bodyColours.map((c) => (c[0] << 16) | (c[1] << 8) | c[2]))
+  for (let i = 0; i < width * height; i++) cover[i] = is.has((ids[i * 3] << 16) | (ids[i * 3 + 1] << 8) | ids[i * 3 + 2]) ? 1 : 0
   return blur1(cover, width, height, Math.max(0.9, blurPx))
 }
 
@@ -104,8 +110,8 @@ async function frame(f) {
     const g = layout.globes[k]
     const salt = layout.salt ?? (motion ? f * every + 1 : 0)
     const call = motion
-      ? { take: g.take ?? { from: g.season, holdSeconds: 1e6 }, frame: f * every, at: g.at, camera, ...(cameraEnd ? { cameraEnd } : {}), tier, salt }
-      : { season: g.season, state: g.state ?? 'rest', at: g.at, camera, tier, salt }
+      ? { take: g.take ?? { from: g.season, holdSeconds: 1e6 }, frame: f * every, at: g.at, camera, ...(cameraEnd ? { cameraEnd } : {}), tier, salt, ...inRoom }
+      : { season: g.season, state: g.state ?? 'rest', at: g.at, camera, tier, salt, ...inRoom }
     const kind = motion ? 'frame' : 'still'
     const p = await drawn(call, kind, '')
     pictures.push(toFloat(await rgbOf(p.png)))
@@ -113,13 +119,22 @@ async function frame(f) {
     if (withBodies) {
       const m = await drawn({ ...call, tier: 'draft' }, kind, 'ids')
       if (!m.reused) seconds += m.record.seconds
-      covers.push(coverOf(await rgbOf(m.png), m.record.room, figures[k].blurPx))
+      covers.push(coverOf(await rgbOf(m.png), m.record.body ?? body ?? bodyFromCache(), figures[k].blurPx))
     } else covers.push(null)
     perGlobe.push({ globe: k, season: g.season ?? g.take?.from, reused: p.reused, seconds: p.record.seconds, timings: p.record.timings, state: p.record.state })
     if (!p.reused) times.push(seconds)
   }
   const out = layTogether({ pictures, share, covers, order, width, height })
   return { png: await sharp(toBytes(out), { raw: { width, height, channels: 3 } }).png({ compressionLevel: 6 }).toBuffer(), perGlobe, camera, figures, share }
+}
+
+function bodyFromCache() {
+  for (const f of fs.readdirSync(cache)) {
+    if (!f.endsWith('.json')) continue
+    const r = readJson(path.join(cache, f))
+    if (r.body) return (body = r.body)
+  }
+  throw new Error('no record names the parts of a body: draw one globe anew with --force')
 }
 
 const range = (() => {
@@ -135,7 +150,7 @@ try {
   const t0 = Date.now()
   if (!motion) {
     const r = await frame(0)
-    const out = args.out && args.out !== true ? path.resolve(String(args.out)) : path.join(work, `${id}-${format.id}-${tier}.png`)
+    const out = args.out && args.out !== true ? path.resolve(String(args.out)) : path.join(work, `${name}-${format.id}-${tier}.png`)
     fs.mkdirSync(path.dirname(out), { recursive: true })
     fs.writeFileSync(out, r.png)
     for (let k = 0; k < r.share.length; k++) {
@@ -150,6 +165,8 @@ try {
       format: format.id,
       camera: r.camera,
       softness,
+      room: room ?? 'own',
+      lamps,
       bodies: withBodies,
       figures: r.figures.map((f) => ({ centre: f.centre, foot: f.foot, radiusPx: f.radius, depthMm: f.depth, blurPx: f.blurPx })),
       globes: r.perGlobe,
@@ -160,7 +177,7 @@ try {
     })
     console.log(`${path.relative(rel(), out)} in ${((Date.now() - t0) / 1000).toFixed(1)} s: ${r.perGlobe.map((g) => `${g.season} ${g.reused ? 'kept' : `${g.seconds.toFixed(1)} s (simulation ${(g.timings.simMs / 1000).toFixed(1)} s, ${g.timings.samples} samples in ${(g.timings.drawMs / 1000).toFixed(1)} s)`}`).join(', ')}`)
   } else {
-    const dir = path.join(work, `${id}-${format.id}-${tier}`)
+    const dir = path.join(work, `${name}-${format.id}-${tier}`)
     fs.mkdirSync(dir, { recursive: true })
     // Every globe has a simulation of its own, and the page holds one: so each globe's frames are drawn in a row before the
     // next globe's, and the frames are laid together after. Drawn a frame at a time, every globe would be simulated anew
@@ -172,7 +189,7 @@ try {
       for (let f = range[0]; f <= range[1]; f++) {
         const camera = cameraAt(f)
         const cameraEnd = cameraTo ? cameraAt(f + shutterShare) : null
-        const call = { take: g.take ?? { from: g.season, holdSeconds: 1e6 }, frame: f * every, at: g.at, camera, ...(cameraEnd ? { cameraEnd } : {}), tier, salt: layout.salt ?? f * every + 1 }
+        const call = { take: g.take ?? { from: g.season, holdSeconds: 1e6 }, frame: f * every, at: g.at, camera, ...(cameraEnd ? { cameraEnd } : {}), tier, salt: layout.salt ?? f * every + 1, ...inRoom }
         const p = await drawn(call, 'frame', '')
         if (!p.reused) fresh++
         if (withBodies) await drawn({ ...call, tier: 'draft' }, 'frame', 'ids')
@@ -186,9 +203,9 @@ try {
       fs.writeFileSync(path.join(dir, `frame-${String(f).padStart(4, '0')}.png`), r.png)
       states.push({ frame: f, globes: r.perGlobe.map((g) => ({ season: g.state?.season, beat: g.state?.beat, sinceLanding: g.state?.sinceLanding, seconds: g.seconds, timings: g.timings })) })
     }
-    writeJson(path.join(dir, 'record.json'), { id, layout, tier, format: format.id, fps, frames: range, softness, bodies: withBodies, drawSeconds, seconds: (Date.now() - t0) / 1000, states, engineHash: info?.engineHash ?? session.hash, time: new Date().toISOString() })
+    writeJson(path.join(dir, 'record.json'), { id, layout, tier, format: format.id, fps, frames: range, softness, room: room ?? 'own', lamps, bodies: withBodies, drawSeconds, seconds: (Date.now() - t0) / 1000, states, engineHash: info?.engineHash ?? session.hash, time: new Date().toISOString() })
     if (range[0] === 0 && range[1] === frameCount - 1) {
-      const out = path.join(work, `${id}-${format.id}-${tier}.mp4`)
+      const out = path.join(work, `${name}-${format.id}-${tier}.mp4`)
       const r = spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(fps), '-i', path.join(dir, 'frame-%04d.png'), '-an', '-c:v', 'libx264', '-preset', 'slow', '-crf', '14', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', out], { stdio: 'inherit' })
       if (r.status !== 0) throw new Error('ffmpeg did not write the film')
       console.log(`${path.relative(rel(), out)}: ${frameCount} frames at ${fps} a second, drawn in ${drawSeconds.toFixed(1)} s`)

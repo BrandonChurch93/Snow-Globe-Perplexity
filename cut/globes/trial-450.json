@@ -1,0 +1,40 @@
+{
+  "id": "trial-450",
+  "about": "Order 450. Two globes shots written in the form of cut/FORM.md (order 451), drawn by tools/globes.mjs --shot. Beside the form each shot names the season whose room the globes stand in (room), which the form does not carry yet. The cameras are given in full, because on this branch a tool cannot read the lens of a camera of the config.",
+  "cameras": {
+    "row": { "fovDeg": 16, "distanceMm": 1900, "yawDeg": 0, "pitchDeg": 4.5, "aimHeightMm": 100, "aimXMm": 18, "aimZMm": 400, "apertureMm": 3, "focusShiftMm": 0 },
+    "along": { "fovDeg": 16, "distanceMm": 1300, "yawDeg": -9, "pitchDeg": 4, "aimHeightMm": 84, "aimXMm": -120, "aimZMm": 400, "apertureMm": 3, "focusShiftMm": 0 }
+  },
+  "shots": [
+    {
+      "id": "four-shaken",
+      "kind": "globes",
+      "bars": 2,
+      "shows": "the four seasons in a row, shaken at once, each landing in its next season; the camera locked",
+      "camera": "row",
+      "room": "winter",
+      "globes": [
+        { "id": "one", "season": "winter", "xMm": -282, "zMm": 400, "shake": { "beat": 0 } },
+        { "id": "two", "season": "spring", "xMm": -82, "zMm": 400, "shake": { "beat": 0 } },
+        { "id": "three", "season": "summer", "xMm": 118, "zMm": 400, "shake": { "beat": 0 } },
+        { "id": "four", "season": "fall", "xMm": 318, "zMm": 400, "shake": { "beat": 0, "to": "winter" } }
+      ]
+    },
+    {
+      "id": "row-along",
+      "kind": "globes",
+      "bars": 2,
+      "shows": "the four seasons at rest, the camera moving slowly along the row",
+      "from": "along",
+      "to": { "camera": "along", "yawDeg": 9, "aimXMm": 156 },
+      "ease": "linear",
+      "room": "winter",
+      "globes": [
+        { "id": "one", "season": "winter", "xMm": -282, "zMm": 400 },
+        { "id": "two", "season": "spring", "xMm": -82, "zMm": 400 },
+        { "id": "three", "season": "summer", "xMm": 118, "zMm": 400 },
+        { "id": "four", "season": "fall", "xMm": 318, "zMm": 400 }
+      ]
+    }
+  ]
+}

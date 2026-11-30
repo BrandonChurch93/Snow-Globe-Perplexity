@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import type { SeasonKit } from '../seasons/kit'
 
 /**
  * Where the room stands against the stage. The stage draws one globe on its own axis, and the room round it (the slab's
@@ -22,3 +23,19 @@ export function setGlobePlace(x: number, z: number): void {
 }
 
 export const roomAt = (): THREE.Vector2 => placeUniforms.uRoomAt.value
+
+let room: SeasonKit | null = null
+let lamps = false
+
+/**
+ * One season's room for every globe of a picture: its wall, the tint of its table and the lights the glass mirrors, and
+ * with `itsLamps` its lamps too. Each globe keeps the light on itself and round its foot, and without `itsLamps` the
+ * colours of its own season's lamps. With no room a globe stands in its own season's, as the stage draws it.
+ */
+export function setRoomKit(kit: SeasonKit | null, itsLamps = false): void {
+  room = kit
+  lamps = kit !== null && itsLamps
+}
+
+export const roomKit = (): SeasonKit | null => room
+export const roomLamps = (): boolean => lamps
