@@ -937,6 +937,67 @@ export function soundState(stamp) {
   })
 }
 
+/** The record of the previews that the short test put on the Desktop: each by its path, with its sha256 and its size. */
+export const PREVIEWS = 'desktop-previews.json'
+export const NOT_PUT = 'a file lies at that path that this tool has no record of having put there'
+/** What the report says where a preview lies beside a file that was left as it is, and why that file was left. */
+export const previewBeside = (what, word, name, put) =>
+  put.held
+    ? `the ${what} of an earlier test, "${name}" on the Desktop, is held open by another program and was left as it is. The ${word} of this test is beside it as "${path.basename(put.at)}"`
+    : `"${name}" on the Desktop was left as it is: ${put.left}. The ${word} of this test is beside it as "${path.basename(put.at)}"`
+
+/**
+ * Order 422, point 2 (the reader's lines 24 and 66): a preview of the short test on the Desktop, the sheet of
+ * pictures or the test film. The tool replaces a file there only where it is the tool's own by its record
+ * (out/work/handoff/desktop-previews.json: the path, the sha256 and the size of what the tool put there), and
+ * never by a copy into the file in its place: the new file is made exclusively under a fresh name in the same
+ * folder and renamed onto the name. Where nothing lies at the name, the copy is made there exclusively. What lies
+ * at the name and is not the tool's by that record (a file of another, a file that was changed since, a link, a
+ * folder), and a file of the tool's that another program holds open, is left as it is: the preview goes beside
+ * it under the name with "(new)", by the same rule. Where that name cannot take it either, nothing is put, and
+ * `why` names each path with what lies there.
+ * @returns {{ at: string, beside: boolean, held: boolean, left: string, why: string }}
+ */
+export function putPreview(ctx, from, folder, name) {
+  const recordFile = path.join(ctx.H, PREVIEWS)
+  const facts = { sha256: L.sha256File(from), bytes: fs.statSync(from).size }
+  const read = () => {
+    const r = Place.whatLies(recordFile) === 'file' ? readOr(recordFile) : null
+    return r?.files && typeof r.files === 'object' ? r.files : {}
+  }
+  const write = (files) => Place.putJson(recordFile, { what: 'the previews that the short test of this tool put on the Desktop, each by its path, with its sha256 and its size', files })
+  const said = []
+  let first = null
+  for (const to of [path.join(folder, name), path.join(folder, L.besideName(name))]) {
+    const lies = Place.whatLies(to)
+    const files = read()
+    const known = Array.isArray(files[to]) ? files[to] : []
+    if (lies !== 'nothing' && !(lies === 'file' && known.some((k) => fileMatches(to, k.sha256, k.bytes)))) {
+      const words = lies === 'file' ? NOT_PUT : (Place.IN_THE_WAY[lies] ?? Place.IN_THE_WAY.other)
+      said.push(`${to}: ${words}`)
+      first ??= { held: false, words }
+      continue
+    }
+    try {
+      // the record names the new file before it lies there, beside what it named before: a stop between the two
+      // leaves a file at the name that the record still names
+      write({ ...files, [to]: [...known, facts] })
+      if (lies === 'nothing') fs.copyFileSync(from, to, fs.constants.COPYFILE_EXCL)
+      else Place.putCopy(from, to)
+      write({ ...read(), [to]: [facts] })
+      return { at: to, beside: !!first, held: !!first?.held, left: first?.words ?? '', why: '' }
+    } catch (e) {
+      const held = L.heldOpen(e)
+      // a file that came to the name after the look is not the tool's either
+      const words = e?.code === 'EEXIST' ? NOT_PUT : L.whyNotAt(to, e)
+      said.push(`${to}: ${words}`)
+      first ??= { held, words }
+      if (!held && e?.code !== 'EEXIST') break
+    }
+  }
+  return { at: '', beside: false, held: false, left: '', why: said.join('; ') }
+}
+
 /**
  * A short test that failed leaves one folder for the remote team, where the floors are ruled on: the numbers, the
  * sheet of pictures, what this machine drew and what the doctor found. It lies on the Desktop, or in the work folder
@@ -956,10 +1017,8 @@ export function keepFailedTest(ctx, result) {
     for (const n of fs.readdirSync(path.join(ctx.H, 'compared'))) see(`compared/${n}`)
   } catch {}
   const picked = L.failedTestPick(have, since)
-  const desktop = result.desktop || readOr(path.join(ctx.H, 'doctor.json'))?.machine?.desktop || ''
-  const places = [...(desktop ? [path.join(desktop, L.failedTestName())] : []), path.join(ctx.H, 'test-failed')]
   const say = (m) => (ctx.say ?? ctx.note)(m)
-  for (const folder of places) {
+  for (const folder of failedTestPlaces(ctx, result)) {
     try {
       if (!startBundle(ctx.H, folder, say)) continue
       for (const f of picked) addBundleFile(ctx.H, folder, f.as, (to) => fs.copyFileSync(path.join(ctx.H, ...f.from.split('/')), to, fs.constants.COPYFILE_EXCL))
@@ -971,11 +1030,20 @@ export function keepFailedTest(ctx, result) {
   return null
 }
 
+/**
+ * Order 422, point 2 (the reader's line 30): where the folder of a failed test may lie. On the Desktop it goes by
+ * the Desktop's real path, with every parent resolved, read once here: every look, every file and every removal
+ * of this call goes by that path, and the tool names that path. In the clone it lies beside the records.
+ */
+function failedTestPlaces(ctx, result) {
+  const desktop = result.desktop || readOr(path.join(ctx.H, 'doctor.json'))?.machine?.desktop || ''
+  return [...(desktop ? [path.join(Place.realFolder(desktop), L.failedTestName())] : []), path.join(ctx.H, 'test-failed')]
+}
+
 /** A short test that passed takes away only sealed files of an earlier failed test. */
 export function dropFailedTest(ctx, result) {
-  const desktop = result.desktop || readOr(path.join(ctx.H, 'doctor.json'))?.machine?.desktop || ''
   const say = (m) => (ctx.say ?? ctx.note)(m)
-  for (const folder of [...(desktop ? [path.join(desktop, L.failedTestName())] : []), path.join(ctx.H, 'test-failed')]) {
+  for (const folder of failedTestPlaces(ctx, result)) {
     try {
       discardBundle(ctx.H, folder, say)
     } catch (e) {
@@ -1252,20 +1320,15 @@ async function shortTestOnce(ctx) {
     const sheetName = `${L.TITLE} - Test - Contact Sheet.jpg`
     let sheetProblem = ''
     try {
-      const to = path.join(doc.machine.desktop, sheetName)
-      fs.copyFileSync(file, to)
-      result.sheet.onDesktop = to
+      // order 422, point 2 (the reader's lines 24 and 66): the sheet on the Desktop is put by the rule of
+      // putPreview. The sheet of an earlier test that is open in a viewer, and a file at that name that this tool
+      // did not put there, stay as they are: the new one goes beside it
+      const put = putPreview(ctx, file, Place.realFolder(doc.machine.desktop), sheetName)
+      if (put.at) result.sheet.onDesktop = put.at
+      else sheetProblem = put.why
+      if (put.beside) look.push(previewBeside('sheet of pictures', 'sheet', sheetName, put))
     } catch (e) {
-      // the sheet of an earlier test is open in a viewer: the new one goes beside it
-      try {
-        if (!L.heldOpen(e)) throw e
-        const beside = path.join(doc.machine.desktop, L.besideName(sheetName))
-        fs.copyFileSync(file, beside)
-        result.sheet.onDesktop = beside
-        look.push(`the sheet of pictures of an earlier test, "${sheetName}" on the Desktop, is held open by another program and was left as it is. The sheet of this test is beside it as "${path.basename(beside)}"`)
-      } catch (e2) {
-        sheetProblem = String(e2?.message ?? e2).split('\n')[0]
-      }
+      sheetProblem = String(e?.message ?? e).split('\n')[0]
     }
     // a preview that is not where the reader is sent is a failure of the test, and it is said which one
     row('sheet of pictures: on the Desktop', result.sheet.onDesktop ?? `not copied (${sheetProblem}); it is in the clone as ${file}`, 'copied there', !!result.sheet.onDesktop)
@@ -1379,17 +1442,13 @@ async function shortTestOnce(ctx) {
   let onDesktop = ''
   try {
     fs.mkdirSync(doc.machine.desktop, { recursive: true })
-    onDesktop = path.join(doc.machine.desktop, testName)
-    try {
-      fs.copyFileSync(made, onDesktop)
-    } catch (e) {
-      // the test film of an earlier test is open in a player: the new one goes beside it, and the test goes on
-      if (!L.heldOpen(e)) throw e
-      const beside = path.join(doc.machine.desktop, L.besideName(testName))
-      fs.copyFileSync(made, beside)
-      look.push(`the test film of an earlier test, "${testName}" on the Desktop, is held open by another program and was left as it is. The film of this test is beside it as "${path.basename(beside)}"`)
-      onDesktop = beside
-    }
+    // order 422, point 2 (the reader's lines 24 and 66): the film on the Desktop is put by the rule of putPreview.
+    // The film of an earlier test that is open in a player, and a file at that name that this tool did not put
+    // there, stay as they are: the new one goes beside it, and the test goes on
+    const put = putPreview(ctx, made, Place.realFolder(doc.machine.desktop), testName)
+    if (!put.at) throw new Error(put.why)
+    onDesktop = put.at
+    if (put.beside) look.push(previewBeside('test film', 'film', testName, put))
     row('test film: on the Desktop', onDesktop, 'copied there', L.sha256File(onDesktop) === madeRecord.sha256)
   } catch (e) {
     row('test film: on the Desktop', `not copied (${e.message})`, 'copied there', false)
@@ -2941,7 +3000,7 @@ export function clean(ctx, recordsZip = null) {
     }
   }
   // the reports stay, and so does what the doctor, the short test and the delivery found; the state of the render goes
-  const keep = (n) => /^report-.*\.txt$/.test(n) || ['doctor.json', 'test.json', 'check.json', 'deliver.json', 'upload.json', 'upload-release.json', 'upload', 'job.json', 'job-seen.json', Place.TREES, BUNDLE_RECORDS].includes(n)
+  const keep = (n) => /^report-.*\.txt$/.test(n) || ['doctor.json', 'test.json', 'check.json', 'deliver.json', 'upload.json', 'upload-release.json', 'upload', 'job.json', 'job-seen.json', Place.TREES, BUNDLE_RECORDS, PREVIEWS].includes(n)
   const wanted = [rel('out', 'master'), rel('out', 'deliver'), ...namesIn(rel('out', 'work')).filter((n) => n !== 'handoff').map((n) => rel('out', 'work', n)), ...namesIn(ctx.H).filter((n) => !keep(n)).map((n) => path.join(ctx.H, n))]
   /** @type {{ p: string, kind: string }[]} */
   const list = []

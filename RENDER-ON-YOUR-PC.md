@@ -568,8 +568,9 @@ Good: the last line is one of these two.
   remote team has released the film this is the answer to expect. Say the sentence to Brandon as it is.
 
 Above the last line the tool prints `THE TEST FILM` and `THE SHEET OF PICTURES`, each with its whole path. They
-are on the Desktop. If an older one was open in a player, the new one lies beside it with `(new)` in its name,
-and the printed path names it.
+are on the Desktop. If an older one was open in a player, or a file that this tool did not put there lies at that
+name, the new one lies beside it with `(new)` in its name, and the printed path names it. The tool replaces only a
+file that it put there itself, and never writes into a file in its place.
 
 The sound. The two final sound mixes come with the clone: the remote team puts them into the repository when it
 releases the film. The test checks both against the stamp and prints one line for each, and its film says which
@@ -706,8 +707,9 @@ Bad, each with the one thing to do:
 | setup, doctor or test end in `FAIL:` | the tables of 1.3, 1.4 and 1.5 hold here too |
 | the test ends with `... and the render is not ready: ...` | do not run 2.2. Say that sentence to Brandon as it is, and that the remote team has not released the film or has not put the sound mixes into the repository yet. Wait for his word. When he says the remote team has done it, begin 2.1 again |
 
-If the test film of step 1 is still open in a player, this test writes its film beside it with `(new)` in the
-name and says so in a `LOOK` line. That is no failure.
+If the test film of step 1 is still open in a player, or a file that this tool did not put there lies at its
+name, this test writes its film beside it with `(new)` in the name and says so in a `LOOK` line. That is no
+failure.
 
 ### 2.2 Brandon's yes, then the render
 

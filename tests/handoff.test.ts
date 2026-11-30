@@ -9187,6 +9187,105 @@ describe('order 422, point 2, a file that another program writes: the program wr
   })
 })
 
+describe('order 422, point 2, a copy or a bundle on the Desktop: a preview of the short test is replaced only where it is the tool\'s own by its record and never by a copy into the file in its place, and the folder of a failed test goes by the real path of the Desktop', () => {
+  const HIS = 'a file of Brandon\'s\n'
+  const SHEET = `${L.TITLE} - Test - Contact Sheet.jpg`
+
+  it('422 f 7 a, by the function that puts a preview of the short test on the Desktop: the first preview is made at its name and the record names it; the next test replaces it by a new file, so that a second name of the old one keeps its bytes; a file at the name that the record does not name (a second name of a file of Brandon\'s) is left as it is, the same by sha256, by size and by time, and the preview lies beside it with (new) in its name; with a link at that name too nothing is put, and both paths are named with what lies at each', (ctx) => {
+    const t = fs.mkdtempSync(path.join(os.tmpdir(), 'order-422-desk-'))
+    try {
+      const call = { H: path.join(t, 'H') }
+      const desk = path.join(t, 'the Desktop')
+      fs.mkdirSync(desk)
+      const at = path.join(desk, SHEET)
+      const beside = path.join(desk, L.besideName(SHEET))
+      const made = write410(path.join(t, 'made', 'contact-sheet.jpg'), 'the sheet of the first test')
+      const recorded = () => readJson(path.join(call.H, Work.PREVIEWS)).files
+      const facts = () => ({ sha256: L.sha256File(made), bytes: fs.statSync(made).size })
+      const PUT = { at, beside: false, held: false, left: '', why: '' }
+      // nothing lies at the name
+      expect(Work.putPreview(call, made, desk, SHEET)).toEqual(PUT)
+      expect(fs.readFileSync(at, 'utf8')).toBe('the sheet of the first test')
+      expect(recorded()).toEqual({ [at]: [facts()] })
+      // the next test, while the sheet of the first has a second name that Brandon kept
+      const keptName = path.join(t, 'the sheet I kept.jpg')
+      link419(ctx, at, keptName, 'second name')
+      const kept = lies419(keptName)
+      fs.writeFileSync(made, 'the sheet of the second test')
+      expect(Work.putPreview(call, made, desk, SHEET)).toEqual(PUT)
+      // MEASURED first: the file under the second name is the same
+      expect(lies419(keptName)).toBe(kept)
+      expect(fs.readFileSync(at, 'utf8')).toBe('the sheet of the second test')
+      expect(recorded()).toEqual({ [at]: [facts()] })
+      expect(fs.readdirSync(desk)).toEqual([SHEET])
+      // a file of Brandon's at the name: the record does not name it
+      const his = write410(path.join(t, 'far', 'a picture of Brandon\'s.jpg'), HIS)
+      fs.rmSync(at)
+      link419(ctx, his, at, 'second name')
+      const before = lies419(his)
+      const third = Work.putPreview(call, made, desk, SHEET)
+      expect(lies419(his)).toBe(before)
+      expect(third).toEqual({ at: beside, beside: true, held: false, left: Work.NOT_PUT, why: '' })
+      expect(fs.readFileSync(beside, 'utf8')).toBe('the sheet of the second test')
+      expect(Work.previewBeside('sheet of pictures', 'sheet', SHEET, third)).toBe(`"${SHEET}" on the Desktop was left as it is: a file lies at that path that this tool has no record of having put there. The sheet of this test is beside it as "${L.besideName(SHEET)}"`)
+      // what the report says of a file that another program holds open stays word for word
+      expect(Work.previewBeside('test film', 'film', 'a.mp4', { held: true, at: path.join(desk, 'a (new).mp4') })).toBe('the test film of an earlier test, "a.mp4" on the Desktop, is held open by another program and was left as it is. The film of this test is beside it as "a (new).mp4"')
+      expect(Work.previewBeside('sheet of pictures', 'sheet', 'a.jpg', { held: true, at: path.join(desk, 'a (new).jpg') })).toBe('the sheet of pictures of an earlier test, "a.jpg" on the Desktop, is held open by another program and was left as it is. The sheet of this test is beside it as "a (new).jpg"')
+      // a link at the name with (new) too: nothing is put
+      fs.rmSync(beside)
+      link419(ctx, his, beside)
+      expect(Work.putPreview(call, made, desk, SHEET)).toEqual({ at: '', beside: false, held: false, left: '', why: `${at}: ${Work.NOT_PUT}; ${beside}: a link lies at that path` })
+      expect(lies419(his)).toBe(before)
+      expect(lies419(beside)).toBe(`a link to ${his}`)
+      expect(fs.readdirSync(desk).sort()).toEqual([SHEET, L.besideName(SHEET)].sort())
+    } finally {
+      fs.rmSync(t, { recursive: true, force: true })
+    }
+  })
+
+  it('422 f 7 b, by the functions that keep and take away the folder of a failed test: where a link stands above the Desktop, the folder is taken by the real path of the Desktop, read once; the tool names that path and its files lie there, and the test that passes after it takes the folder away by the same path', () => {
+    const t = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'order-422-failed-')))
+    try {
+      const H = path.join(t, 'H')
+      const real = path.join(t, 'where the Desktop is')
+      const desktop = path.join(t, 'the Desktop')
+      fs.mkdirSync(real)
+      fs.symlinkSync(real, desktop, 'junction')
+      for (const n of ['test.json', 'doctor.json']) write410(path.join(H, n), '{}')
+      const notes: string[] = []
+      const call = { H, note: (l: string) => notes.push(l) }
+      const folder = path.join(real, L.failedTestName())
+      const kept = Work.keepFailedTest(call, { time: new Date(Date.now() - 1000).toISOString(), desktop })
+      expect(kept, notes.join('\n')).toEqual({ folder, files: 2, bytes: 4, pictures: 0 })
+      expect(fs.readdirSync(folder).sort()).toEqual(['doctor.json', 'test.json'])
+      Work.dropFailedTest(call, { desktop })
+      expect(fs.existsSync(folder), notes.join('\n')).toBe(false)
+      expect(fs.readdirSync(real)).toEqual([])
+      // the real path of a folder that is not there yet is named under the nearest folder above it that is there
+      expect(Place.realFolder(path.join(desktop, 'not there yet', 'deeper'))).toBe(path.join(real, 'not there yet', 'deeper'))
+      expect(Place.realFolder(real)).toBe(real)
+    } finally {
+      fs.rmSync(t, { recursive: true, force: true })
+    }
+  })
+
+  it('422 f 7 c, command line, the word test, with a link at the record of the previews (desktop-previews.json) that points to a file that is not the tool\'s: the line ends before it writes anything, FAIL and exit 1, names the path and says that a link lies there, and the file at the far end is the same by sha256, by size and by time', (ctx) => {
+    const { root, H } = refusedTest419()
+    try {
+      const his = write410(path.join(root, 'far', 'a file that is not the tool\'s.json'), HIS)
+      const record = path.join(H, Work.PREVIEWS)
+      link419(ctx, his, record)
+      const before = [lies419(his), fs.readdirSync(H).sort()]
+      const said = line410(root, 'test')
+      expect([lies419(his), fs.readdirSync(H).sort()], said.out).toEqual(before)
+      expect(said.code, said.out).toBe(1)
+      expect(said.last).toBe(inTheWay422(record))
+    } finally {
+      sweep410(root)
+    }
+  })
+})
+
 describe('order 423, a: the tool ends only a process that it can show to be its own, and it ends the very process it looked at', () => {
   const RENDER = 'node tools/handoff.mjs render'
   const ASKS = 'That line asks this machine again before it draws, and where the machine does not pass it refuses with its reason and draws nothing'

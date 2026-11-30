@@ -166,6 +166,27 @@ export function putFile(f, data) {
 }
 
 /**
+ * Order 422, point 2 (the reader's lines 30 and 54): a folder outside the clone, the Desktop, by its real path with
+ * every parent resolved, read once by the caller, who goes by that path from then on. A link above the Desktop is
+ * the owner's own and is resolved here, not refused. A folder that is not there yet is named under the real path
+ * of the nearest folder above it that is there.
+ */
+export function realFolder(dir) {
+  const full = path.resolve(dir)
+  const rest = []
+  for (let at = full; ; ) {
+    try {
+      return path.join(fs.realpathSync(at), ...rest)
+    } catch (e) {
+      const up = path.dirname(at)
+      if (e?.code !== 'ENOENT' || up === at) return full
+      rest.unshift(path.basename(at))
+      at = up
+    }
+  }
+}
+
+/**
  * Order 422, point 2: looks at a place before the tool uses it. Where a folder on the way to it is not a real
  * folder, or what lies at the place is not a plain file, the error that says what lies there is thrown.
  */

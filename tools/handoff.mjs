@@ -1142,7 +1142,7 @@ async function status() {
 function placesOf(cmd) {
   if (cmd === 'status') return [file('report-status.txt')]
   const messages = { doctor: [L.SHADER_MESSAGES.doctor], test: [L.SHADER_MESSAGES.doctor, L.SHADER_MESSAGES.test], approve: [L.SHADER_MESSAGES.doctor], render: [L.SHADER_MESSAGES.doctor] }
-  const more = { test: [A.APPROVAL_FILES.render, A.APPROVAL_FILES.asked], approve: [A.APPROVAL_FILES.render, A.APPROVAL_FILES.upload, A.APPROVAL_FILES.asked], render: ['render-state.json', 'browser-moved.json', A.APPROVAL_FILES.ledger, 'approved-chunks.json'], upload: ['upload-release.json'] }
+  const more = { test: [A.APPROVAL_FILES.render, A.APPROVAL_FILES.asked, 'desktop-previews.json'], approve: [A.APPROVAL_FILES.render, A.APPROVAL_FILES.upload, A.APPROVAL_FILES.asked], render: ['render-state.json', 'browser-moved.json', A.APPROVAL_FILES.ledger, 'approved-chunks.json'], upload: ['upload-release.json'] }
   return ['job.json', 'job-seen.json', 'heartbeat.json', 'ended.json', REFUSED, 'children.json', Place.TREES, ...(KEPT[cmd] ? [KEPT[cmd]] : []), ...(more[cmd] ?? []), `report-${cmd}.txt`, refusedReport(cmd), ...(messages[cmd] ?? []), `job-${cmd}.log`].map(file)
 }
 
