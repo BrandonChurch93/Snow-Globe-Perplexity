@@ -939,10 +939,50 @@ async function deathReport(cmd, why, { died = true, lines = null, still = false 
  */
 async function stopEnd(cmd, job, how, minutes = 0) {
   // two lines can follow the same work. The stop is counted once: the line that comes second says what is on record
-  const onRecord = readOr(jobFile())
-  if (onRecord?.id === job.id && onRecord.state === 'stopped' && onRecord.why) await saidStop(cmd, onRecord)
-  const stop = await stopRecord(cmd, job, how, { minutes })
+  const saidBefore = () => {
+    const onRecord = readOr(jobFile())
+    return onRecord?.id === job.id && onRecord.state === 'stopped' && onRecord.why ? onRecord : null
+  }
+  const before = saidBefore()
+  if (before) await saidStop(cmd, before)
+  // Order 410, MUST 1 (ruling 2 g): the work is gone, and what it had started may live on. This line ends it here,
+  // before the stop is said, so that the sentence of the stop names what lives on and was left, and names no line
+  // then. The work that is started next would end it too, but only after a stop that said to run the line again
+  const left = sweepAtStop(cmd)
+  // the sweep looks at each process until it is gone, which takes its time: the other line may have said the stop
+  const meanwhile = saidBefore()
+  if (meanwhile) await saidStop(cmd, meanwhile)
+  const stop = await stopRecord(cmd, job, how, { minutes, left })
   end('FAIL', stop.why, stop.where)
+}
+
+/**
+ * Order 410, MUST 1 (ruling 2 g): the sweep of a line that found the work of its word gone, or ended it here for
+ * its silence. It is the one road that ends what stopped work left behind (sweepLeftovers): the tools on record
+ * with all that they had started and the browsers recorded with this clone's own profile, each by its number and
+ * its start, and nothing else on the machine. What it says is printed by this line and added to the log of the
+ * word; a line for the log alone that could not be added there is printed, so that it is not lost.
+ * @returns {string[]} what was left: each process with its number and why
+ */
+function sweepAtStop(cmd) {
+  const add = (line) => {
+    try {
+      Place.addLines(file(`job-${cmd}.log`), `${clock()} ${line}\n`)
+      return true
+    } catch {
+      return false
+    }
+  }
+  return sweepLeftovers({
+    H,
+    say: (line) => {
+      console.log(line)
+      add(line)
+    },
+    note: (line) => {
+      if (!add(line)) console.log(line)
+    },
+  })
 }
 
 /**

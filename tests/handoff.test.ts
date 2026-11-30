@@ -2245,7 +2245,8 @@ describe("order 312, the guards: Brandon's yes, the build of the test, and the c
     // order 430 c: the silence is said as an end only after the process was looked at and found gone
     expect(tool).toContain("if (closed.is === 'ended') await stopEnd(cmd, job, 'silent', minutes)")
     // order 396: every stop is recorded on one road, the one that work which ended itself for standing still goes too
-    expect(tool).toContain('const stop = await stopRecord(cmd, job, how, { minutes })')
+    // order 410, MUST 1 c: the stop is recorded with what its sweep left alive
+    expect(tool).toContain('const stop = await stopRecord(cmd, job, how, { minutes, left })')
     expect(tool).toContain("end('FAIL', stop.why, stop.where)")
     expect(tool).toContain("const where = await deathReport(cmd, v.why, how === 'still' ?")
     expect(tool).not.toContain('carrying on from there')
@@ -12906,4 +12907,129 @@ describe('order 410, MUST 1: a tool that the work started is ended with all that
       sweepWatch(root)
     }
   }, 240000)
+
+  const GONE_410 = '"still-test" was stopped before it ended: its process is gone (the machine slept or restarted, or the process was ended)'
+  const CARRIES_410 = 'Nothing finished is lost. Run the same line again and it carries on: node tools/handoff.mjs still-test'
+
+  it.skipIf(!LINUX)('410 MUST 1 c 1, command line: the work of a word is ended from outside while the tool it had started lives, with a process of its own under it that has started one more. The line that says the stop ends the three first, each looked at until it is gone, says so in the line of the count, and only then says the stop: the line that was following the work, and the line that comes after it and finds the work gone', async () => {
+    const { spawn } = await import('node:child_process')
+    // the time of the watch is long here: the watch itself stops nothing in this test
+    const SWITCHES = 'fast-watch,still=600,stand-in=tree'
+    for (const how of ['follows', 'finds'] as const) {
+      const { root, H } = scratchWatch()
+      const line = spawn(process.execPath, [path.join(root, 'tools', 'handoff.mjs'), 'still-test'], { cwd: root, env: { ...process.env, HANDOFF_TEST: SWITCHES }, stdio: ['ignore', 'pipe', 'pipe'] })
+      let out = ''
+      line.stdout.on('data', (d) => (out += d))
+      line.stderr.on('data', (d) => (out += d))
+      const ended = new Promise<number | null>((r) => line.on('close', (code) => r(code)))
+      try {
+        // the tree stands: the stand-in has written the numbers of the two under it, and it writes no more
+        for (let n = 0; n < 300 && !startsWatch(H)[0]?.grandchild; n++) await waitWatch(100)
+        const [start] = startsWatch(H)
+        expect(start?.grandchild, `${how}: ${out}`).toBeGreaterThan(1)
+        const three = [start.tool, start.child as number, start.grandchild as number]
+        for (const pid of three) expect(lives423(pid), `${how}: ${pid}`).toBe(true)
+        const job = readJson(path.join(H, 'job.json'))
+        expect(job).toMatchObject({ cmd: 'still-test', state: 'running' })
+        if (how === 'finds') {
+          line.kill('SIGKILL')
+          await ended
+        }
+        // the work is ended from outside, as by a window that was closed. Its tool is no process under it any more
+        process.kill(job.pid, 'SIGKILL')
+        const r = how === 'follows' ? await ended.then((code) => ({ code, out, last: out.trim().split('\n').at(-1) ?? '' })) : line410(root, 'still-test', [], SWITCHES)
+        expect(r.code, `${how}: ${r.out}`).toBe(1)
+        expect(r.last, how).toBe(`FAIL: ${GONE_410}. ${CARRIES_410}`)
+        // red on the commit before: the three lived on after the line that said the stop
+        for (const pid of three) expect(lives423(pid), `${how}: process ${pid} after the stop`).toBe(false)
+        const count = 'MEASURED: ended 1 recorded tool and 0 recorded browsers left by the handoff, and 2 processes that a recorded tool had started'
+        expect(r.out, how).toContain(count)
+        expect(r.out.lastIndexOf(count), how).toBeLessThan(r.out.lastIndexOf(r.last))
+        expect(fs.existsSync(path.join(H, 'children.json')), how).toBe(false)
+        expect(readJson(path.join(H, 'job.json'))).toMatchObject({ id: job.id, state: 'stopped', stops: 1, final: false, why: r.last.replace(/^FAIL: /, '') })
+        // the line of the count stands in the log of the word too
+        expect(fs.readFileSync(path.join(H, 'job-still-test.log'), 'utf8')).toContain(count)
+        // the same line carries on and ends well, and finds nothing left to end
+        const again = toItsEndWatch(root, 'tree', 600)
+        expect(again.code, `${how}: ${again.out}`).toBe(0)
+        expect(again.out, how).not.toContain('MEASURED: ended')
+      } finally {
+        line.kill('SIGKILL')
+        sweepWatch(root)
+      }
+    }
+  }, 240000)
+
+  it.skipIf(!LINUX)('410 MUST 1 c 2, command line: the work of a word is gone, and the record of the started tools names a process that lives and that the tool cannot show to be its own. The line that finds the work gone leaves that process alive, names it in the sentence of the stop and names no line, at this first stop too. The status names no line, and the line run again starts nothing beside it. Once the process lives no more, the same line carries on', async () => {
+    const { root, H } = scratch410()
+    const by = await bystander423(root, '--waits')
+    const NO_START = 'its record holds no start, so the tool cannot show whether the process that lives under the number is the one of the record'
+    const children = path.join(H, 'children.json')
+    try {
+      // the record of work of this word whose process is gone: the number of a process that has ended
+      const before = spawnSync(process.execPath, ['-e', '']).pid as number
+      expect(lives423(before)).toBe(false)
+      write410(path.join(H, 'job.json'), JSON.stringify({ id: 'still-test-before', cmd: 'still-test', state: 'running', pid: before, started: new Date(Date.now() - 60000).toISOString() }))
+      write410(children, JSON.stringify([{ pid: by.pid }]))
+      const r = lineWatch(root, 'line')
+      expect(r.code, r.out).toBe(1)
+      const left = `process ${by.pid}, on record as a tool that this tool started, lives and is left alone: ${NO_START}. Its record stays`
+      // red on the commit before: the stop ended with "Run the same line again and it carries on" and named no process
+      expect(r.last).toBe(`FAIL: ${GONE_410}. The tool did not end every process on its records: ${left}. Nothing finished is lost. Do not run the line again: stop and give Brandon the report`)
+      expect(lives423(by.pid)).toBe(true)
+      expect(startsWatch(H)).toEqual([])
+      const kept = readJson(children)
+      expect(kept).toMatchObject([{ pid: by.pid, started: null, left: { why: NO_START } }])
+      // it is a stop that is counted, and not the last one by its count
+      expect(readJson(path.join(H, 'job.json'))).toMatchObject({ id: 'still-test-before', state: 'stopped', stops: 1, final: false, why: r.last.replace(/^FAIL: /, '') })
+      expect(readJson(path.join(H, 'ended.json'))['still-test']).toMatchObject({ state: 'FAIL', died: true, why: r.last.replace(/^FAIL: /, '') })
+      const said = line410(root, 'status')
+      expect(said.code, said.out).toBe(0)
+      expect(said.out).toContain(`left alone  ${left}`)
+      expect(said.out).toContain('NEXT LINE: none')
+      // the line again starts nothing beside the process, and its record keeps the time at which it was left first
+      await waitWatch(1100)
+      const second = lineWatch(root, 'line')
+      expect(second.code, second.out).toBe(1)
+      expect(second.last).toBe(`FAIL: ${left}. Nothing is started beside it. Stop and report`)
+      expect(startsWatch(H)).toEqual([])
+      expect(readJson(children)).toEqual(kept)
+      // once the process lives no more, the same line does its work
+      by.kill('SIGKILL')
+      for (let n = 0; n < 50 && lives423(by.pid); n++) await waitWatch(100)
+      const third = toItsEndWatch(root, 'line')
+      expect(third.code, third.out).toBe(0)
+      expect(startsWatch(H).length).toBe(1)
+    } finally {
+      by.kill('SIGKILL')
+      sweepWatch(root)
+    }
+  }, 240000)
+
+  it.skipIf(!LINUX)('410 MUST 1 c 3, command line: the work of a word gave no sign of life for twenty minutes, its process lives and is shown to be the work of the record, and the record of the started tools names a tool with its start. The line ends the work, then the tool, each looked at until it is gone, and only then says the stop', async () => {
+    const { root, H } = scratch410()
+    const work = await bystander423(root, '--work')
+    const tool = await bystander423(root, '--tool')
+    const children = path.join(H, 'children.json')
+    try {
+      write410(path.join(H, 'job.json'), JSON.stringify({ id: 'still-test-before', cmd: 'still-test', state: 'running', pid: work.pid, processStart: Machine.processStart(work.pid), started: new Date(Date.now() - 20 * 60000).toISOString() }))
+      write410(children, JSON.stringify([{ pid: tool.pid, started: Machine.processStart(tool.pid) }]))
+      const r = lineWatch(root, 'line')
+      expect(r.code, r.out).toBe(1)
+      expect(r.last).toBe(`FAIL: "still-test" was stopped before it ended: it gave no sign of life for 20 min and was ended here. ${CARRIES_410}`)
+      expect(lives423(work.pid)).toBe(false)
+      // red on the commit before: the tool on record lived on after the line that said the stop
+      expect(lives423(tool.pid)).toBe(false)
+      const count = 'MEASURED: ended 1 recorded tool and 0 recorded browsers left by the handoff'
+      expect(r.out).toContain(count)
+      expect(r.out.lastIndexOf(count)).toBeLessThan(r.out.lastIndexOf(r.last))
+      expect(fs.existsSync(children)).toBe(false)
+      expect(startsWatch(H)).toEqual([])
+      expect(readJson(path.join(H, 'job.json'))).toMatchObject({ id: 'still-test-before', state: 'stopped', stops: 1, final: false })
+    } finally {
+      work.kill('SIGKILL')
+      tool.kill('SIGKILL')
+      sweepWatch(root)
+    }
+  }, 120000)
 })
