@@ -64,6 +64,13 @@ const show = (f) => path.relative(rel(), f).split(path.sep).join('/')
 
 export class Refusal extends Error {}
 
+// Order 453. The name of the plan a cut list was made from, or null: the cut list of the config's film names none. The
+// name is the folder a plan's mixes are written to, so it is what the cut's tool takes as the id of a plan
+// (tools/cut.mjs): small letters, digits and hyphens, the first no hyphen, and nothing else: no dot, no slash, no name
+// that climbs out of the folder. Here it is at most 64 of them as well.
+const PLAN_NAME = /^[a-z0-9][a-z0-9-]*$/
+export const planName = (cut) => (typeof cut?.plan === 'string' && cut.plan.length <= 64 && PLAN_NAME.test(cut.plan) ? cut.plan : null)
+
 /** The same file beside itself: film-a.wav as film-a.new.wav, film-a.json as film-a.new.json. */
 export const besideOf = (f) => f.replace(/\.(wav|json)$/, '.new.$1')
 
@@ -91,7 +98,7 @@ export function mixOne({ cut, cutFile, name, which, candidate, musicFile = null,
     which,
     candidate,
     args: { skip, gains, music: musicFile ? show(musicFile) : null },
-    cutlist: { sha256: fileSha(cutFile), source: cut.source ?? null, seconds: cut.seconds, frameCount: cut.frameCount },
+    cutlist: { sha256: fileSha(cutFile), source: cut.source ?? null, seconds: cut.seconds, frameCount: cut.frameCount, ...(planName(cut) ? { plan: planName(cut), file: show(cutFile) } : {}) },
     ...r.report,
     measuredByFfmpeg: measured,
     sha256: hash,
@@ -127,7 +134,16 @@ export function mixOne({ cut, cutFile, name, which, candidate, musicFile = null,
       lines.push(`  as ${m.encoded.codec} at ${m.encoded.kbps} kbit/s: true peak ${m.encoded.truePeakDb} dB; ${gave.length ? `the wav gives way in ${gave.length} place${gave.length === 1 ? '' : 's'} of 5 ms where the encoder overshoots (${gave.slice(0, 6).map((g) => `${g.db} dB at ${g.at} s`).join(', ')}${gave.length > 6 ? ', ...' : ''})` : 'the encoder overshoots nowhere'}${m.encoded.roomDb ? `, and the whole film stays ${m.encoded.roomDb} dB lower under the limit` : ''}`)
     }
     const parts = r.report.music.parts.filter((p) => p.fromBar !== undefined)
-    if (parts.length) lines.push(`  music: ${parts.map((p) => `${p.id} bars ${p.fromBar} to ${p.toBar}${p.centredByDb ? `, centred by ${p.centredByDb} dB` : ''}`).join(' · ')}`)
+    if (parts.length) lines.push(`  music: ${parts.map((p) => `${p.id} bars ${p.fromBar} to ${p.toBar}${p.sections > 1 ? ` through ${p.sections} sections` : ''}${p.centredByDb ? `, centred by ${p.centredByDb} dB` : ''}`).join(' · ')}`)
+    // Order 453: what the cut list of a plan can ask that the film's never did, each said in a line of its own.
+    for (const w of r.report.music.without ?? []) lines.push(`  no music from ${w.from} s to ${w.to} s: ${w.why}`)
+    for (const sh of r.report.music.short ?? []) lines.push(`  ${sh.id} is shorter than its place: ${sh.asked} s are asked of it from ${sh.at} s on and it holds ${sh.has} s from that bar to its end, so the film has no music from ${sh.noMusicFrom} s to ${sh.noMusicTo} s`)
+    const together = new Map()
+    for (const p of r.report.placed) if (p.globes > 1) together.set(`${p.shot} ${p.at}`, [...(together.get(`${p.shot} ${p.at}`) ?? []), p])
+    for (const list of together.values()) {
+      const each = [...new Map(list.map((p) => [p.globe, p])).values()].sort((x, y) => x.index - y.index)
+      lines.push(`  ${each.length} globes at once at ${list[0].at} s (${[...new Set(list.map((p) => p.cue))].join(', ')}): each globe's cues ${-list[0].groupDb} dB under one globe's, from left to right ${each.map((p) => `${p.globe} after ${p.stepMs} ms at place ${p.place}`).join(', ')}`)
+    }
     const l = r.report.landings
     if (l.at.length > 1) lines.push(`  landings, first ${l.firstMomentSeconds * 1000} ms: ${l.afterDb.join(', ')} dB (${l.spreadDb} dB apart; ${l.beforeDb.join(', ')} before trims of ${l.trimsDb.join(', ')} dB)`)
     lines.push(`  left over right: ${r.report.channels.leftOverRightDb} dB`)
@@ -481,6 +497,19 @@ function interruptedLine(markerFile, ledgerFile) {
   return `a publication of the final mix was interrupted (marker ${show(markerFile)}, written ${marker.time}), so this run mixed nothing: ${[...stands, ...dropped].join('; ')}. ${ways}. ${discard}. ${byHand}`
 }
 
+// Order 453. The markers a run looks for before it mixes: the one of the film's publication, and the one of every plan's,
+// which lies in the plan's folder inside the destination. Every final mix and every candidate writes to the one ledger,
+// so a publication that was interrupted stops them all, the film's and each plan's, until a person has taken a way.
+const markersOf = (dir) => {
+  let plans = []
+  try {
+    plans = fs.readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory() && PLAN_NAME.test(d.name)).map((d) => path.join(dir, d.name, MARKER_NAME)).sort()
+  } catch {
+    plans = []
+  }
+  return [path.join(dir, MARKER_NAME), ...plans].filter((m) => fs.existsSync(m))
+}
+
 /** The ledger as a mix reads it: the file's own lines over an empty ledger. */
 const ledgerOf = (ledgerFile) => ({ version: 1, takes: [], kept: [], pack: null, mixes: {}, ...(fs.existsSync(ledgerFile) ? readJson(ledgerFile) : {}) })
 
@@ -491,8 +520,8 @@ const ledgerOf = (ledgerFile) => ({ version: 1, takes: [], kept: [], pack: null,
 export function underFinalLock(work, { dir = path.join(AUDIO, 'final'), ledgerFile = LEDGER, again = 'run the final mix again', say = (line) => console.log(line) } = {}) {
   const giveBack = takeLock(dir, say, again)
   try {
-    const markerFile = path.join(dir, MARKER_NAME)
-    if (fs.existsSync(markerFile)) throw new Refusal(interruptedLine(markerFile, ledgerFile))
+    const interrupted = markersOf(dir)[0]
+    if (interrupted) throw new Refusal(interruptedLine(interrupted, ledgerFile))
     return work((change) => {
       const ledger = ledgerOf(ledgerFile)
       change(ledger)
@@ -508,8 +537,19 @@ export function underFinalLock(work, { dir = path.join(AUDIO, 'final'), ledgerFi
 // The final mix: under the lock of its destination, film B, then film A, each written beside its file; then the gate;
 // then, and only then, the marker, the moves into place (the ledger's last) and the marker gone. A Refusal leaves
 // audio/final/ and the ledger as they were. `moved` is for the tool's own tests: it is called after each move.
+//
+// Order 453. The cut list of a plan (one that names its plan) is mixed by the same steps into a folder of its own inside
+// the destination, named after the plan: audio/final/PLAN/film-b.wav, film-a.wav, music.wav and their records. So the
+// mix of a plan never takes the place of the film's finals or of another plan's, whoever calls. The lock is the
+// destination's own, the one the film's final mix and the candidates take, for a plan's mix writes its lines to the
+// same ledger: one final mix at a time, the film's or a plan's. Its marker lies in the plan's folder, and the marker
+// of any publication that was interrupted, the film's or a plan's, stops every run (markersOf).
 export function finalMix({ cut, cutFile, candidate, musicFile = null, skip = [], gains = {}, dir = path.join(AUDIO, 'final'), keptDir = null, mapsDir = null, ledgerFile = LEDGER, measure = ffmpegLoudness, moved = () => {}, say = (line) => console.log(line) }) {
-  const giveBack = takeLock(dir, say)
+  const plan = planName(cut)
+  if (plan === null && cut?.plan !== undefined) throw new Refusal(`the cut list names a plan whose name is no folder's (${JSON.stringify(cut.plan)}): a plan's name is small letters, digits and hyphens, the first no hyphen, at most 64 of them`)
+  const base = dir
+  if (plan) dir = path.join(base, plan)
+  const giveBack = takeLock(base, say)
   // Order 370, ruling 2: the lock is given back in a finally of its own, whatever the mix, the gate, the moves or the
   // cleanup inside did.
   try {
@@ -517,7 +557,8 @@ export function finalMix({ cut, cutFile, candidate, musicFile = null, skip = [],
     let publishing = false
     try {
       const markerFile = path.join(dir, MARKER_NAME)
-      if (fs.existsSync(markerFile)) throw new Refusal(interruptedLine(markerFile, ledgerFile))
+      const interrupted = markersOf(base)[0]
+      if (interrupted) throw new Refusal(interruptedLine(interrupted, ledgerFile))
       const carried = carriedProblem(keptDir ? { keptDir } : {})
       if (carried) throw new Refusal(carried)
       const side = (f) => {

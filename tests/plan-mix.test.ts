@@ -1,0 +1,668 @@
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import * as lib from '../tools/lib/audio.mjs'
+import { loadConfig } from '../tools/lib/paths.mjs'
+
+// Order 453: the sound of a film whose sections a plan gives (cut/FORM.md, the cut list in version 2). Every sound here
+// is made in this file and written to a folder of its own: no kept take of the film is read but in the last test, which
+// is passed over where the film's tracks are not in the workspace. Nothing here was heard: each line holds a number.
+//
+// The points of the order, by the letter each test names:
+//   a. a section's track is its `music`, then its season, and never a track named after the word globes;
+//   b. sections that follow one another with one track are one run of it, unbroken across the cuts between them;
+//   c. the track's bar line lies on the run's first frame, and what is done at a landing is said in numbers;
+//   d. the music is thinned under a shake, from the shake's first frame to its landing, and not under a cut;
+//   e. several globes shaken at once are laid as one event: lower, a step apart in time, each at its place;
+//   f. the crank is laid where the cut list has it, and nowhere else;
+//   g. the ambience lies where the cut list has it, and the sections without one are without one.
+
+type Sound = { rate: number; L: Float64Array; R: Float64Array }
+type Span = { from: number; to: number }
+type Part = { id: string; at: number; fromBar: number; toBar: number; sourceAt: number; seconds: number; barLines: string; firstBarWithMusic: number; lastBarWithMusic: number; thinned: boolean; sections: number; thinnedOver: Span[] }
+type Placed = { cue: string; at?: number; from?: number; to?: number; globe?: string; shot?: string; globes?: number; index?: number; sounds?: number; stepMs?: number; groupDb?: number; place?: number; leftOverRightDb?: number }
+type Report = {
+  seconds: number
+  placed: Placed[]
+  inputs: Record<string, string>
+  skipped: { cue: string; why: string }[]
+  music: { source: string; parts: Part[]; without?: { section: number; from: number; to: number; names: string | null; why: string }[]; short?: { id: string; at: number; asked: number; has: number; noMusicFrom: number; noMusicTo: number }[] }
+  landings: { at: number[]; beforeDb: number[]; trimsDb: number[]; afterDb: number[]; spreadDb: number }
+  master: { gainDb: number; lufs: number; truePeakDb: number; silent: boolean; encoded: { truePeakDb: number } | null }
+}
+type Mixed = { audio: Sound; music: Sound; report: Report }
+type GlobeCue = { shot: string; globe: string; xMm: number; globes: number; index: number; delaySeconds: number; gainDb: number; place: number } | null
+type Cut = Record<string, unknown>
+type Lib = {
+  RATE: number
+  KEPT: string
+  GLOBES: { stepMs: number; spreadMs: number; panMost: number }
+  make(n: number, rate?: number): Sound
+  encodeWav(a: Sound): Buffer
+  decodeFile(file: string): Sound
+  lin(db: number): number
+  db(x: number): number
+  levelDb(a: Sound, from?: number, to?: number): number
+  loudness(a: Sound): number
+  truePeak(a: Sound): number
+  classOf(id: string): string
+  readJson(file: string): unknown
+  panGains(place: number): [number, number]
+  globeCues(cut: Cut): GlobeCue[]
+  sectionMusic(sec: Record<string, unknown>): string | null
+  shakeWindows(cut: Cut): (Span & { first?: number; landing?: number })[]
+  globeLandings(cut: Cut): number[]
+  mixFilm(o: { cut: Cut; which?: string; candidate?: string; keptDir?: string; mapsDir?: string }): Mixed
+}
+const A = lib as unknown as Lib
+const config = loadConfig() as { audio: { filmLoudnessLufs: number; truePeakDb: number }; film: { defaultBpm: number; beatsPerBar: number; fps: number }; seasons: string[] }
+const rate = A.RATE
+const fps = config.film.fps
+const bar = (config.film.beatsPerBar * 60) / config.film.defaultBpm
+const FB = Math.round(bar * fps) // the frames of a bar
+const SB = Math.round(bar * rate) // the samples of a bar
+const sampleOf = (frame: number): number => Math.round((frame * rate) / fps)
+const SLOW = 300000
+const RISE = Math.round(0.002 * rate) // the samples over which a piece of music rises
+const BEAT = Math.round((bar / config.film.beatsPerBar) * rate)
+// "The same samples": the stem against the kept file times the one gain of the film, to a millionth of a millionth of
+// full scale. On the machine these were written on the difference was exact zero.
+const EXACT = 1e-12
+
+let dir = ''
+let kept = ''
+let maps = ''
+
+// A track of whole bars: bar k sounds at `levels[k]`, a tone with a slow swell so that no two samples of it repeat, and
+// `lead` seconds of nothing stand before its first bar line. Both channels are the same, so the mix centres nothing.
+const LEAD = 0.25
+const trackOf = (levels: number[], hz: number, lead = 0, tail = 0.5): Sound => {
+  const a = A.make(Math.round((lead + levels.length * bar + tail) * rate), rate)
+  const from = Math.round(lead * rate)
+  for (let i = from; i < a.L.length; i++) {
+    const t = (i - from) / rate
+    const k = Math.min(levels.length - 1, Math.floor(t / bar))
+    const v = levels[k]! * (Math.sin(2 * Math.PI * hz * t) + 0.4 * Math.sin(2 * Math.PI * 2.31 * hz * t + 1)) * (0.75 + 0.25 * Math.sin(2 * Math.PI * 0.37 * t))
+    a.L[i] = v
+    a.R[i] = v
+  }
+  return a
+}
+// A click of 2 ms that begins on its first sample.
+const CLICK = Math.round(0.002 * rate)
+const click = (hz: number, amp: number): Sound => {
+  const a = A.make(CLICK, rate)
+  for (let i = 0; i < CLICK; i++) {
+    const v = amp * Math.cos((2 * Math.PI * hz * i) / rate) * Math.exp(-i / (CLICK / 3))
+    a.L[i] = v
+    a.R[i] = v
+  }
+  return a
+}
+const noise = (seconds: number, amp: number, seed: number): Sound => {
+  const a = A.make(Math.round(seconds * rate), rate)
+  let s = seed >>> 0
+  let l = 0
+  let r = 0
+  const next = (): number => {
+    s = (Math.imul(s, 1664525) + 1013904223) >>> 0
+    return s / 2147483648 - 1
+  }
+  for (let i = 0; i < a.L.length; i++) {
+    l += 0.08 * (next() - l)
+    r += 0.08 * (next() - r)
+    a.L[i] = amp * l * 4
+    a.R[i] = amp * r * 4
+  }
+  return a
+}
+const write = (to: string, id: string, a: Sound): void => {
+  fs.writeFileSync(path.join(to, `${id}.wav`), A.encodeWav(a))
+  fs.writeFileSync(path.join(to, `${id}.json`), JSON.stringify({ id, class: A.classOf(id) }))
+}
+const folder = (name: string, ids: string[]): string => {
+  const to = path.join(dir, name)
+  fs.mkdirSync(to, { recursive: true })
+  for (const id of ids) for (const ext of ['wav', 'json']) fs.copyFileSync(path.join(kept, `${id}.${ext}`), path.join(to, `${id}.${ext}`))
+  return to
+}
+
+// A cut list as the cut tool writes one for a plan, from sections given in bars.
+type Sec = { season: string; music?: string; bars: number; shot?: string }
+const cutFrom = (secs: Sec[], more: Cut = {}): Cut => {
+  let f = 0
+  const sections = secs.map((s) => {
+    const first = f
+    f += s.bars * FB
+    return { season: s.season, first, last: f - 1, from: first / fps, to: f / fps, bars: s.bars, ...(s.music !== undefined ? { music: s.music } : {}), ...(s.shot ? { shot: s.shot } : {}) }
+  })
+  return {
+    version: 2,
+    plan: 'trial',
+    source: 'default-grid',
+    fps,
+    bpm: config.film.defaultBpm,
+    beatsPerBar: config.film.beatsPerBar,
+    frameCount: f,
+    seconds: f / fps,
+    barLines: Array.from({ length: f / FB }, (_, k) => k * FB),
+    sections,
+    shakes: [],
+    landings: [],
+    globes: [],
+    cues: [],
+    ambience: [],
+    opening: { frameCount: 90, seconds: 1.5, cues: [] },
+    ...more,
+  }
+}
+const at = (frame: number): number => frame / fps
+const XS = [-341, -101, 139, 379]
+const IDS = ['one', 'two', 'three', 'four']
+const SEASONS = ['winter', 'spring', 'summer', 'fall']
+const row = (first: number, last: number, shake: { first: number; landing: number } | null, order = [0, 1, 2, 3]) => ({
+  shot: 'row',
+  first,
+  last,
+  music: 'fall',
+  ambience: null,
+  globes: order.map((k) => ({ id: IDS[k]!, season: SEASONS[k]!, xMm: XS[k]!, zMm: 550, shake: shake ? { to: SEASONS[(k + 1) % 4]!, ...shake } : null })),
+})
+
+// The plan of these tests, the shape of the film's first plan in ten bars: winter 2 bars, spring 2, fall 2, then two
+// `globes` shots under fall's track, a line of 1 bar and a row of 3. Two shakes between the seasons, and in the row four
+// globes shaken at once from frame 1152 to their landing on 1296, one bar before the film's end.
+const SHAKES = [
+  { shot: 'shake-1', from: 'winter', to: 'spring', first: FB, landing: 2 * FB },
+  { shot: 'shake-2', from: 'spring', to: 'fall', first: 3 * FB, landing: 4 * FB },
+]
+const FOUR = { first: 8 * FB, landing: 9 * FB }
+const planCut = (more: Cut = {}): Cut =>
+  cutFrom(
+    [
+      { season: 'winter', music: 'winter', bars: 2 },
+      { season: 'spring', music: 'spring', bars: 2 },
+      { season: 'fall', music: 'fall', bars: 2 },
+      { season: 'globes', music: 'fall', bars: 1, shot: 'line' },
+      { season: 'globes', music: 'fall', bars: 3, shot: 'row' },
+    ],
+    {
+      shakes: SHAKES,
+      landings: [2 * FB, 4 * FB],
+      globes: [
+        { shot: 'line', first: 6 * FB, last: 7 * FB - 1, music: 'fall', ambience: null, globes: IDS.map((id, k) => ({ id, season: SEASONS[k]!, xMm: -240 + 160 * k, zMm: 700 - 220 * k, shake: null })) },
+        row(7 * FB, 10 * FB - 1, FOUR),
+      ],
+      cues: [
+        { cue: 'music-box', frame: 0, at: 0, optional: true },
+        { cue: 'lift', frame: FB, at: at(FB) },
+        { cue: 'shake-spring', frame: FB, at: at(FB) },
+        { cue: 'land-spring', frame: 2 * FB, at: at(2 * FB) },
+        { cue: 'glass-clink', frame: 2 * FB, at: at(2 * FB) },
+        { cue: 'lift', frame: 3 * FB, at: at(3 * FB) },
+        { cue: 'shake-fall', frame: 3 * FB, at: at(3 * FB) },
+        { cue: 'land-fall', frame: 4 * FB, at: at(4 * FB) },
+        { cue: 'glass-clink', frame: 4 * FB, at: at(4 * FB) },
+        ...IDS.flatMap((globe, k) => [
+          { cue: 'lift', frame: FOUR.first, at: at(FOUR.first), globe },
+          { cue: `shake-${SEASONS[(k + 1) % 4]!}`, frame: FOUR.first, at: at(FOUR.first), globe },
+        ]),
+        ...IDS.flatMap((globe, k) => [
+          { cue: `land-${SEASONS[(k + 1) % 4]!}`, frame: FOUR.landing, at: at(FOUR.landing), globe },
+          { cue: 'glass-clink', frame: FOUR.landing, at: at(FOUR.landing), globe },
+        ]),
+      ],
+      ambience: [
+        { cue: 'amb-winter', from: 0, to: at(2 * FB), fadeIn: 0, fadeOut: bar },
+        { cue: 'amb-spring', from: at(FB), to: at(4 * FB), fadeIn: bar, fadeOut: bar },
+        { cue: 'amb-fall', from: at(3 * FB), to: at(6 * FB), fadeIn: bar, fadeOut: bar / 4 },
+      ],
+      ...more,
+    },
+  )
+
+// How far the stem lies from the track at one gain, over samples [from, to) of the film: the largest difference.
+// `src` is the track's sample that lies on the film's sample `begin`.
+const apart = (stem: Sound, track: Sound, gain: number, begin: number, src: number, from: number, to: number): number => {
+  let most = 0
+  for (let i = from; i < to; i++) most = Math.max(most, Math.abs(stem.L[i]! - track.L[src + i - begin]! * gain), Math.abs(stem.R[i]! - track.R[src + i - begin]! * gain))
+  return most
+}
+const peakOf = (x: Float64Array, from: number, n: number): number => {
+  let top = 0
+  for (let i = Math.max(0, from); i < Math.min(x.length, from + n); i++) top = Math.max(top, Math.abs(x[i]!))
+  return top
+}
+const part = (m: Mixed, id: string): Part => m.report.music.parts.find((p) => p.id === id)!
+const trackFile = (to: string, id: string): Sound => A.decodeFile(path.join(to, `${id}.wav`))
+
+beforeAll(() => {
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'plan-mix-'))
+  kept = path.join(dir, 'kept')
+  maps = path.join(dir, 'maps')
+  fs.mkdirSync(kept)
+  fs.mkdirSync(maps)
+  // Winter's first two bars hold next to nothing, as the film's winter track begins: its first bar with music is 2.
+  write(kept, 'music-winter', trackOf([0.0005, 0.0005, 0.3, 0.3, 0.3, 0.3], 220))
+  // Spring's first bar line lies 0.25 s into its file, and its map says so.
+  write(kept, 'music-spring', trackOf([0.3, 0.3, 0.3, 0.3, 0.3, 0.3], 277, LEAD))
+  fs.writeFileSync(path.join(maps, 'music-spring.json'), JSON.stringify({ barLines: Array.from({ length: 6 }, (_, k) => LEAD + k * bar) }))
+  write(kept, 'music-summer', trackOf([0.3, 0.3, 0.3, 0.3], 330))
+  write(kept, 'music-fall', trackOf([0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3], 147))
+  // A file under the name the old mix asked for. No mix may read it.
+  write(kept, 'music-globes', trackOf([0.3, 0.3, 0.3, 0.3], 500))
+  write(kept, 'lift', click(3000, 0.05))
+  write(kept, 'glass-clink', click(5000, 0.05))
+  write(kept, 'music-box', click(1500, 0.05))
+  write(kept, 'amb-winter', noise(6, 0.2, 7))
+  write(kept, 'amb-spring', noise(6, 0.2, 11))
+  write(kept, 'amb-fall', noise(6, 0.2, 13))
+  for (const [k, s] of SEASONS.entries()) write(kept, `shake-${s}`, noise(2.2, 0.25, 31 + k))
+  for (const [k, s] of SEASONS.entries()) write(kept, `land-${s}`, noise(0.6, 0.3, 51 + k))
+})
+
+afterAll(() => {
+  fs.rmSync(dir, { recursive: true, force: true })
+})
+
+describe('the music of a plan (order 453, points a to d)', () => {
+  let music = ''
+  let one: Mixed
+  let gain = 1
+  beforeAll(() => {
+    music = folder('music', ['music-winter', 'music-spring', 'music-summer', 'music-fall', 'music-globes'])
+    one = A.mixFilm({ cut: planCut(), candidate: 'four-tracks', keptDir: music, mapsDir: maps })
+    gain = A.lin(one.report.master.gainDb)
+  }, SLOW)
+
+  it('a: a section names its track in `music`, then by its season, and no word but a season of the config names one', () => {
+    expect(A.sectionMusic({ season: 'globes', music: 'fall' })).toBe('music-fall')
+    expect(A.sectionMusic({ season: 'winter' })).toBe('music-winter')
+    expect(A.sectionMusic({ season: 'winter', music: 'spring' })).toBe('music-spring')
+    expect(A.sectionMusic({ season: 'globes' })).toBeNull()
+    expect(A.sectionMusic({ season: 'globes', music: 'globes' })).toBeNull()
+    expect(A.sectionMusic({ season: 'fall', music: 'one-piece' })).toBeNull()
+    expect(A.sectionMusic({})).toBeNull()
+    for (const s of config.seasons) expect(A.sectionMusic({ season: 'globes', music: s })).toBe(`music-${s}`)
+  })
+
+  it('a: the two `globes` sections play the track their `music` names, and the file named after the word globes is never read', () => {
+    expect(one.report.music.parts.map((p) => p.id)).toEqual(['music-winter', 'music-spring', 'music-fall'])
+    // The folder holds a file under that name, and the mix has not opened it. The cues are skipped: this folder holds music alone.
+    expect(fs.existsSync(path.join(music, 'music-globes.wav'))).toBe(true)
+    expect(Object.keys(one.report.inputs).sort()).toEqual(['music-fall', 'music-spring', 'music-winter'])
+    expect(one.report.skipped.map((s) => s.cue).filter((c) => /^music-(?!box$)/.test(c))).toEqual([])
+    expect(one.report.music.without).toBeUndefined()
+    // The stem sounds under both shots: each of their bars holds the level of a bar of fall's own section.
+    const level = (frame: number): number => A.levelDb(one.music, sampleOf(frame) + RISE, sampleOf(frame + FB))
+    for (const frame of [6 * FB, 7 * FB]) expect(Math.abs(level(frame) - level(5 * FB)), `the bar from frame ${frame}`).toBeLessThan(1.5)
+  })
+
+  it('a: a section that names a season other than its own plays that season, and a `globes` section without `music` has none and is named', () => {
+    const cut = cutFrom([
+      { season: 'winter', music: 'spring', bars: 2 },
+      { season: 'globes', bars: 1, shot: 'line' },
+      { season: 'fall', bars: 2 },
+    ])
+    // A folder without a file named after the word globes: the mix does not ask for one, so it misses none.
+    const plain = folder('plain', ['music-winter', 'music-spring', 'music-summer', 'music-fall'])
+    const m = A.mixFilm({ cut, candidate: 'four-tracks', keptDir: plain, mapsDir: maps })
+    expect(m.report.music.parts.map((p) => [p.id, p.at, p.sections])).toEqual([['music-spring', 0, 1], ['music-fall', at(3 * FB), 1]])
+    expect(Object.keys(m.report.inputs).sort()).toEqual(['music-fall', 'music-spring'])
+    expect(m.report.skipped).toEqual([])
+    expect(m.report.music.without).toEqual([{ section: 1, from: at(2 * FB), to: at(3 * FB), names: 'globes', why: '"globes" is no season of the film: no track is asked for' }])
+    expect(peakOf(m.music.L, sampleOf(2 * FB), SB)).toBe(0)
+    expect(peakOf(m.music.L, sampleOf(3 * FB), SB)).toBeGreaterThan(0.01)
+  }, SLOW)
+
+  it('b: a run of sections with one track is as long as its bars, begins on its first frame and plays the kept file on, sample after sample, across the cuts inside it', () => {
+    const fall = part(one, 'music-fall')
+    const track = trackFile(music, 'music-fall')
+    const begin = sampleOf(4 * FB)
+    const src = Math.round(fall.sourceAt * rate)
+    expect(fall.at).toBe(at(4 * FB))
+    // The samples first. Around the cut onto the line (frame 864) and the cut onto the row (frame 1008) the stem is
+    // the kept file at one gain, 50 ms before and 50 ms after: the track's own time runs on through both.
+    for (const cutFrame of [6 * FB, 7 * FB]) expect(apart(one.music, track, gain, begin, src, sampleOf(cutFrame) - 2400, sampleOf(cutFrame) + 2400), `the cut on frame ${cutFrame}`).toBeLessThan(EXACT)
+    // And so it is from the end of its rise to the first frame of the four globes' shake, 4 bars and 2 ms on.
+    expect(apart(one.music, track, gain, begin, src, begin + RISE, sampleOf(FOUR.first))).toBeLessThan(EXACT)
+    // After the landing the same file goes on where its own time has come to, not from an earlier bar.
+    expect(apart(one.music, track, gain, begin, src, sampleOf(FOUR.landing) + RISE, one.music.L.length - BEAT)).toBeLessThan(EXACT)
+    expect(peakOf(one.music.L, begin + RISE, 5 * SB)).toBeGreaterThan(0.05)
+    // The record says the same. Six bars from frame 576 to the film's end, through fall's section and both shots: one
+    // part, not three, and each run as many bars as its sections have.
+    expect(fall.sections).toBe(3)
+    expect(fall.seconds).toBeCloseTo(6 * bar, 9)
+    expect(fall.toBar - fall.fromBar + 1).toBe(6)
+    expect(part(one, 'music-winter').toBar - part(one, 'music-winter').fromBar + 1).toBe(2)
+    expect(part(one, 'music-spring').seconds).toBeCloseTo(2 * bar, 9)
+  })
+
+  it('b: a run that is longer than what its track holds plays the file to its last sample, then nothing, and the record says from where', () => {
+    // Summer's file holds four bars and half a second. Six bars are asked of it, and it is the film's last run.
+    const cut = cutFrom([{ season: 'winter', bars: 2 }, { season: 'summer', bars: 3 }, { season: 'globes', music: 'summer', bars: 3, shot: 'row' }], { globes: [row(5 * FB, 8 * FB - 1, null)] })
+    const m = A.mixFilm({ cut, candidate: 'four-tracks', keptDir: music, mapsDir: maps })
+    const g = A.lin(m.report.master.gainDb)
+    const track = trackFile(music, 'music-summer')
+    const has = track.L.length / rate
+    const begin = sampleOf(2 * FB)
+    expect(has).toBeLessThan(6 * bar)
+    // The whole file from its first bar line, at one gain, to its last sample: no bar of it is played twice, none is
+    // stretched and no other file is laid after it. From there to the film's end the stem is exact zero.
+    expect(apart(m.music, track, g, begin, 0, begin + RISE, begin + track.L.length)).toBeLessThan(EXACT)
+    expect(peakOf(m.music.L, begin + track.L.length, m.music.L.length)).toBe(0)
+    expect(peakOf(m.music.R, begin + track.L.length, m.music.L.length)).toBe(0)
+    expect(m.report.music.short).toEqual([{ id: 'music-summer', at: at(2 * FB), asked: Math.round(6 * bar * 1000) / 1000, has: Math.round(has * 1000) / 1000, noMusicFrom: Math.round((at(2 * FB) + has) * 1000) / 1000, noMusicTo: at(8 * FB) }])
+    const summer = part(m, 'music-summer')
+    expect([summer.fromBar, summer.sourceAt, summer.sections, summer.seconds]).toEqual([0, 0, 2, Math.round(has * 1000) / 1000])
+    // A run that its track covers names no such thing.
+    expect(one.report.music.short).toBeUndefined()
+  }, SLOW)
+
+  it("c: every run begins on a bar line of the film with a bar line of its track, and the film's last run ends on the track's last bar with music", () => {
+    for (const p of one.report.music.parts) expect(Number.isInteger(Math.round((p.at / bar) * 1e6) / 1e6), `${p.id} at ${p.at} s`).toBe(true)
+    const winter = part(one, 'music-winter')
+    const spring = part(one, 'music-spring')
+    const fall = part(one, 'music-fall')
+    // Winter: its first bar with music, as in the film of today. Spring: its first bar line, which its map puts 0.25 s
+    // into the file. Fall, the last run: the six bars that end on its last bar with music.
+    expect([winter.fromBar, winter.toBar, winter.sourceAt, winter.firstBarWithMusic, winter.barLines]).toEqual([2, 3, 2 * bar, 2, 'grid'])
+    expect([spring.fromBar, spring.toBar, spring.sourceAt, spring.firstBarWithMusic, spring.barLines]).toEqual([0, 1, LEAD, 0, 'map'])
+    expect([fall.fromBar, fall.toBar, fall.sourceAt, fall.lastBarWithMusic]).toEqual([2, 7, 2 * bar, 7])
+    // The samples say the same: the stem on spring's first frame is the track from 0.25 s on, bar line on bar line.
+    const track = trackFile(music, 'music-spring')
+    const begin = sampleOf(2 * FB)
+    expect(apart(one.music, track, gain, begin, Math.round(LEAD * rate), begin + RISE, sampleOf(3 * FB))).toBeLessThan(EXACT)
+    expect(apart(one.music, trackFile(music, 'music-winter'), gain, 0, 2 * SB, RISE, sampleOf(FB))).toBeLessThan(EXACT)
+  })
+
+  it('c: at a landing the track that ends has fallen to nothing on the sample before, and what follows begins on the landing with nothing and is whole 2 ms later', () => {
+    // The two landings between the seasons, where one track ends and another begins, and the landing of the four
+    // globes, where fall's track ends its thinning and goes on. The track's sample that lies on a landing is counted
+    // from the record of the run that plays there: its first second in the file and its first second in the film.
+    const joins: [number, string][] = [
+      [2 * FB, 'music-spring'],
+      [4 * FB, 'music-fall'],
+      [FOUR.landing, 'music-fall'],
+    ]
+    for (const [frame, id] of joins) {
+      const s = sampleOf(frame)
+      const track = trackFile(music, id)
+      const run = part(one, id)
+      const src = Math.round(run.sourceAt * rate) + s - Math.round(run.at * rate)
+      const whole = peakOf(track.L, src, SB) * gain
+      // The last 2 ms before the landing: under a thousandth of the track's own peak, and the last sample under a
+      // hundred thousandth of it.
+      expect(peakOf(one.music.L, s - RISE, RISE) / whole, `before frame ${frame}`).toBeLessThan(1e-3)
+      expect(Math.abs(one.music.L[s - 1]!) / whole, `the sample before frame ${frame}`).toBeLessThan(1e-5)
+      // The landing's own sample is nothing, the rise is under the track, and from 2 ms on it is the track.
+      expect(one.music.L[s], `frame ${frame}`).toBe(0)
+      for (let i = 1; i < RISE; i++) expect(Math.abs(one.music.L[s + i]!)).toBeLessThanOrEqual(Math.abs(track.L[src + i]! * gain))
+      expect(apart(one.music, track, gain, s, src, s + RISE, s + 4800), `after frame ${frame}`).toBeLessThan(EXACT)
+    }
+  })
+
+  it('d: the music is thinned from the first frame of a shake to its landing, the four globes among them, and the record names each span', () => {
+    const spans: [number, number, string, number, number][] = [
+      [FB, 2 * FB, 'music-winter', 0, 2 * SB],
+      [3 * FB, 4 * FB, 'music-spring', sampleOf(2 * FB), Math.round(LEAD * rate)],
+      [FOUR.first, FOUR.landing, 'music-fall', sampleOf(4 * FB), 2 * SB],
+    ]
+    for (const [first, landing, id, begin, src] of spans) {
+      const track = trackFile(music, id)
+      const a = sampleOf(first)
+      const b = sampleOf(landing)
+      const own = (from: number, to: number): number => {
+        let e = 0
+        for (let i = from; i < to; i++) e += (track.L[src + i - begin]! * gain) ** 2
+        return 10 * Math.log10(e / (to - from))
+      }
+      // The half second before the shake is the track itself, and the shake's first sample is too.
+      expect(apart(one.music, track, gain, begin, src, Math.max(begin + RISE, a - rate / 2), a), `before frame ${first}`).toBeLessThan(EXACT)
+      // Then it thins: by its last quarter it stands more than 9 dB under the track, and it ends on nothing.
+      const quarter = Math.round((b - a) / 4)
+      expect(A.levelDb(one.music, b - quarter, b) - own(b - quarter, b), `the last quarter of the shake from frame ${first}`).toBeLessThan(-9)
+      expect(A.levelDb(one.music, a + quarter, a + 2 * quarter) - own(a + quarter, a + 2 * quarter)).toBeLessThan(-1.5)
+    }
+    // The bar before each cut is no shake: the stem there is the track, as loud as the track is.
+    const fall = trackFile(music, 'music-fall')
+    for (const cutFrame of [6 * FB, 7 * FB]) expect(apart(one.music, fall, gain, sampleOf(4 * FB), 2 * SB, sampleOf(cutFrame - FB) + RISE, sampleOf(cutFrame)), `the bar before the cut on frame ${cutFrame}`).toBeLessThan(EXACT)
+    expect(one.report.music.parts.map((p) => [p.id, p.thinned, p.thinnedOver])).toEqual([
+      ['music-winter', true, [{ from: at(FB), to: at(2 * FB) }]],
+      ['music-spring', true, [{ from: at(3 * FB), to: at(4 * FB) }]],
+      ['music-fall', true, [{ from: at(FOUR.first), to: at(FOUR.landing) }]],
+    ])
+  })
+
+  it('d: nothing is done to the music at a cut, and a shake of half a bar thins half a bar', () => {
+    // Two sections with a hard cut between them and no shake in the cut list: winter plays to its last sample.
+    const hard = A.mixFilm({ cut: cutFrom([{ season: 'fall', bars: 2 }, { season: 'spring', bars: 2 }]), candidate: 'four-tracks', keptDir: music, mapsDir: maps })
+    const g = A.lin(hard.report.master.gainDb)
+    expect(apart(hard.music, trackFile(music, 'music-fall'), g, 0, 0, RISE, sampleOf(2 * FB))).toBeLessThan(EXACT)
+    expect(hard.music.L[sampleOf(2 * FB)]).toBe(0)
+    expect(apart(hard.music, trackFile(music, 'music-spring'), g, sampleOf(2 * FB), Math.round(LEAD * rate) + (6 - 2) * SB, sampleOf(2 * FB) + RISE, hard.music.L.length - BEAT)).toBeLessThan(EXACT)
+    expect(hard.report.music.parts.map((p) => [p.id, p.thinned, p.thinnedOver])).toEqual([['music-fall', false, []], ['music-spring', false, []]])
+    // The same two sections with a shake over the second half of fall's last bar.
+    const half = 2 * FB - FB / 2
+    const short = A.mixFilm({ cut: cutFrom([{ season: 'fall', bars: 2 }, { season: 'spring', bars: 2 }], { shakes: [{ shot: 'shake-1', first: half, landing: 2 * FB }], landings: [2 * FB] }), candidate: 'four-tracks', keptDir: music, mapsDir: maps })
+    const gs = A.lin(short.report.master.gainDb)
+    expect(apart(short.music, trackFile(music, 'music-fall'), gs, 0, 0, RISE, sampleOf(half))).toBeLessThan(EXACT)
+    expect(Math.abs(short.music.L[sampleOf(2 * FB) - 1]!)).toBeLessThan(1e-6)
+    expect(short.report.music.parts[0]!.thinnedOver).toEqual([{ from: at(half), to: at(2 * FB) }])
+  }, SLOW)
+
+  it('d: the shakes of a cut list are read from `shakes` and from the globes, each span once, and a cut list that names neither keeps the old rule', () => {
+    expect(A.shakeWindows(planCut())).toEqual([
+      { from: at(FB), to: at(2 * FB), first: FB, landing: 2 * FB },
+      { from: at(3 * FB), to: at(4 * FB), first: 3 * FB, landing: 4 * FB },
+      { from: at(FOUR.first), to: at(FOUR.landing), first: FOUR.first, landing: FOUR.landing },
+    ])
+    expect(A.globeLandings(planCut())).toEqual([FOUR.landing])
+    expect(A.shakeWindows(cutFrom([{ season: 'winter', bars: 2 }, { season: 'spring', bars: 2 }]))).toEqual([])
+    // Made before shakes were written into the cut list: the last bar of every section but the last.
+    const old = cutFrom([{ season: 'winter', bars: 2 }, { season: 'spring', bars: 3 }, { season: 'fall', bars: 2 }])
+    delete old.shakes
+    delete old.globes
+    expect(A.shakeWindows(old)).toEqual([{ from: bar, to: 2 * bar }, { from: 4 * bar, to: 5 * bar }])
+    expect(A.globeLandings(old)).toEqual([])
+  })
+})
+
+describe('several globes shaken at once (order 453, point e)', () => {
+  const places = [-0.5, -1 / 6, 1 / 6, 0.5]
+
+  it('each of four comes down by 6.02 dB, sounds 12 ms after the one to its left and lies at its place in the row', () => {
+    expect(A.GLOBES).toEqual({ stepMs: 12, spreadMs: 36, panMost: 0.5 })
+    const cut = planCut()
+    const cues = cut.cues as { cue: string; frame: number; globe?: string }[]
+    const laid = A.globeCues(cut)
+    expect(laid.length).toBe(cues.length)
+    for (const [i, c] of cues.entries()) {
+      const g = laid[i]!
+      if (c.globe === undefined) {
+        expect(g, `${c.cue} on frame ${c.frame}`).toBeNull()
+        continue
+      }
+      const k = IDS.indexOf(c.globe)
+      expect([g!.shot, g!.globe, g!.xMm, g!.globes, g!.index], `${c.cue} of ${c.globe}`).toEqual(['row', c.globe, XS[k], 4, k])
+      expect(g!.gainDb).toBeCloseTo(-10 * Math.log10(4), 9)
+      expect(g!.gainDb).toBeCloseTo(-6.0206, 4)
+      expect(g!.delaySeconds).toBeCloseTo(k * 0.012, 12)
+      expect(g!.place).toBeCloseTo(places[k]!, 12)
+    }
+    // Sixteen cues of globes: four lifts and four shakes on the first frame, four landings and four clinks on the landing.
+    expect(laid.filter((g) => g !== null).length).toBe(16)
+  })
+
+  it('the order is the order the globes stand in from the left, whatever order the cut list holds them in', () => {
+    const turned = planCut({ globes: [row(7 * FB, 10 * FB - 1, FOUR, [2, 0, 3, 1])] })
+    const laid = A.globeCues(turned)
+    const cues = turned.cues as { cue: string; globe?: string }[]
+    for (const [i, c] of cues.entries()) if (c.globe !== undefined) expect([laid[i]!.index, laid[i]!.xMm], c.globe).toEqual([IDS.indexOf(c.globe), XS[IDS.indexOf(c.globe)]])
+  })
+
+  it('two at once come down by 3.01 dB, one alone by nothing, and more than four still sound within 36 ms', () => {
+    const lifts = (frames: number[]): Cut => planCut({ globes: [row(7 * FB, 10 * FB - 1, null)], cues: IDS.map((globe, k) => ({ cue: 'lift', frame: frames[k]!, at: at(frames[k]!), globe })) })
+    // The two on the left on one frame, the two on the right on another: each pair is an event of two, at its places.
+    const pairs = A.globeCues(lifts([8 * FB, 8 * FB, 8 * FB + 30, 8 * FB + 30]))
+    expect(pairs.map((g) => [g!.globes, g!.index, Math.round(g!.delaySeconds * 1000)])).toEqual([[2, 0, 0], [2, 1, 12], [2, 0, 0], [2, 1, 12]])
+    for (const [k, g] of pairs.entries()) {
+      expect(g!.gainDb).toBeCloseTo(-10 * Math.log10(2), 9)
+      expect(g!.place).toBeCloseTo(places[k]!, 12)
+    }
+    // Each on a frame of its own: its level and its frame as they are, and its place.
+    const alone = A.globeCues(lifts([8 * FB, 8 * FB + 10, 8 * FB + 20, 8 * FB + 30]))
+    expect(alone.map((g) => [g!.globes, g!.index, g!.delaySeconds, g!.gainDb])).toEqual([[1, 0, 0, 0], [1, 0, 0, 0], [1, 0, 0, 0], [1, 0, 0, 0]])
+    expect(alone.map((g) => Math.round(g!.place * 1e6) / 1e6)).toEqual(places.map((p) => Math.round(p * 1e6) / 1e6))
+    // Seven in a row: 6 ms apart, the last 36 ms after the first, each 8.45 dB down.
+    const seven = Array.from({ length: 7 }, (_, k) => ({ id: `g${k}`, season: 'winter', xMm: -360 + 120 * k, zMm: 550, shake: null }))
+    const many = A.globeCues({ ...planCut(), globes: [{ shot: 'row', first: 7 * FB, last: 10 * FB - 1, globes: seven }], cues: seven.map((x) => ({ cue: 'lift', frame: 8 * FB, at: at(8 * FB), globe: x.id })) })
+    expect(many.map((g) => Math.round(g!.delaySeconds * 1e6) / 1e6)).toEqual([0, 0.006, 0.012, 0.018, 0.024, 0.03, 0.036])
+    for (const g of many) expect(g!.gainDb).toBeCloseTo(-10 * Math.log10(7), 9)
+    expect(many.map((g) => Math.round(g!.place * 1e6) / 1e6)).toEqual([-0.5, -0.333333, -0.166667, 0, 0.166667, 0.333333, 0.5])
+    // A cue whose globe the cut list does not hold, and a cut list without a `globes` shot: laid as every cue is.
+    expect(A.globeCues({ ...planCut(), cues: [{ cue: 'lift', frame: 8 * FB, at: at(8 * FB), globe: 'five' }] })).toEqual([null])
+    expect(A.globeCues({ cues: [{ cue: 'lift', frame: 8, at: 1 }] })).toEqual([null])
+  })
+
+  it('a place moves a sound between the channels and takes nothing from its energy', () => {
+    expect(A.panGains(0)).toEqual([1, 1])
+    for (const p of [-1, -0.5, -1 / 6, 1 / 6, 0.5, 1]) {
+      const [l, r] = A.panGains(p)
+      expect(l * l + r * r).toBeCloseTo(2, 12)
+      expect(A.panGains(-p)[0]).toBeCloseTo(r, 12)
+      expect(Math.sign(Math.round((r - l) * 1e9))).toBe(Math.sign(p))
+    }
+    expect(A.db(A.panGains(-0.5)[0] / A.panGains(-0.5)[1])).toBeCloseTo(7.656, 3)
+    expect(A.db(A.panGains(-1 / 6)[0] / A.panGains(-1 / 6)[1])).toBeCloseTo(2.3, 2)
+  })
+
+  // The mix itself, read from its samples. The kept sounds are a lift and a clink of 2 ms each and one bed that ends
+  // before the first of them, so every click stands alone in silence and can be read by its own peak. One lift alone
+  // on frame 144 is the measure: the four of frame 1152 are read against it in the same film.
+  describe('in a mixed film', () => {
+    let m: Mixed
+    const single = sampleOf(FB)
+    const four = sampleOf(FOUR.first)
+    const step = Math.round(0.012 * rate)
+    beforeAll(() => {
+      const clicks = folder('clicks', ['lift', 'glass-clink', 'amb-winter'])
+      const cut = planCut({ ambience: [{ cue: 'amb-winter', from: 0, to: 2, fadeIn: 0, fadeOut: 0.2 }] })
+      m = A.mixFilm({ cut, candidate: 'blockout', keptDir: clicks, mapsDir: maps })
+    }, SLOW)
+
+    it('four lifts on one frame are four clicks, each 6.02 dB under one lift alone, 12 ms apart from left to right, the first on the first sample of the frame', () => {
+      const L = m.audio.L
+      const R = m.audio.R
+      const alone = peakOf(L, single, CLICK)
+      expect(alone).toBeGreaterThan(0.001)
+      expect(peakOf(R, single, CLICK)).toBeCloseTo(alone, 9)
+      // Nothing before the frame, the first click on its first sample, and nothing between two clicks.
+      expect(peakOf(L, four - 4800, 4800)).toBe(0)
+      expect(L[four]).not.toBe(0)
+      const wantDb = [7.656, 2.3, -2.3, -7.656]
+      for (let k = 0; k < 4; k++) {
+        const l = peakOf(L, four + k * step, CLICK)
+        const r = peakOf(R, four + k * step, CLICK)
+        expect(A.db(Math.sqrt((l * l + r * r) / 2) / alone), `globe ${IDS[k]!}`).toBeCloseTo(-6.0206, 2)
+        expect(A.db(l / r), `globe ${IDS[k]!}, left over right`).toBeCloseTo(wantDb[k]!, 2)
+        expect(peakOf(L, four + k * step + CLICK, step - CLICK), `after globe ${IDS[k]!}`).toBe(0)
+        expect(peakOf(R, four + k * step + CLICK, step - CLICK), `after globe ${IDS[k]!}`).toBe(0)
+      }
+      // No channel of any of the four reaches the peak of the one alone.
+      expect(A.db(Math.max(peakOf(L, four, 4 * step), peakOf(R, four, 4 * step)) / alone)).toBeLessThan(-3)
+    })
+
+    it('the four together carry the energy of one, where four of one file on one sample stood 12.04 dB over it', () => {
+      const window = Math.round(0.05 * rate)
+      const event = A.levelDb(m.audio, four, four + window) - A.levelDb(m.audio, single, single + window)
+      expect(event).toBeGreaterThan(-0.05)
+      expect(event).toBeLessThan(0.05)
+    })
+
+    it('the record names each globe of the event: its place in the row, its step, its level and where it sounds', () => {
+      const lifts = m.report.placed.filter((p) => p.cue === 'lift')
+      expect(lifts.slice(0, 2).map((p) => [p.at, p.globe])).toEqual([[at(FB), undefined], [at(3 * FB), undefined]])
+      expect(lifts.slice(2).map((p) => [p.at, p.globe, p.shot, p.globes, p.index, p.stepMs, p.groupDb, p.place, p.sounds, p.leftOverRightDb])).toEqual([
+        [at(FOUR.first), 'one', 'row', 4, 0, 0, -6.021, -0.5, at(FOUR.first), 7.656],
+        [at(FOUR.first), 'two', 'row', 4, 1, 12, -6.021, -0.1667, Math.round((at(FOUR.first) + 0.012) * 1e5) / 1e5, 2.3],
+        [at(FOUR.first), 'three', 'row', 4, 2, 24, -6.021, 0.1667, Math.round((at(FOUR.first) + 0.024) * 1e5) / 1e5, -2.3],
+        [at(FOUR.first), 'four', 'row', 4, 3, 36, -6.021, 0.5, Math.round((at(FOUR.first) + 0.036) * 1e5) / 1e5, -7.656],
+      ])
+      const clinks = m.report.placed.filter((p) => p.cue === 'glass-clink' && p.globe !== undefined)
+      expect(clinks.map((p) => [p.at, p.globe, p.stepMs, p.groupDb])).toEqual(IDS.map((id, k) => [at(FOUR.landing), id, 12 * k, -6.021]))
+      // The four clinks of the landing lie on the landing's frame and the three steps after it.
+      for (let k = 0; k < 4; k++) expect(peakOf(m.audio.L, sampleOf(FOUR.landing) + k * step, CLICK), IDS[k]!).toBeGreaterThan(0)
+      expect(peakOf(m.audio.L, sampleOf(FOUR.landing) + 4 * step, 4800)).toBe(0)
+    })
+
+    it("the landing of the four is matched with the seasons' landings, and the film holds its loudness and its peak", () => {
+      expect(m.report.landings.at).toEqual([at(2 * FB), at(4 * FB), at(FOUR.landing)])
+      expect(m.report.landings.spreadDb).toBeLessThanOrEqual(1)
+      expect(Math.abs(A.loudness(m.audio) - config.audio.filmLoudnessLufs)).toBeLessThan(0.5)
+      expect(A.db(A.truePeak(m.audio))).toBeLessThanOrEqual(config.audio.truePeakDb)
+      expect(m.report.master.encoded!.truePeakDb).toBeLessThanOrEqual(config.audio.truePeakDb)
+    })
+  })
+
+  it('with shakes, landings and music under them the film of the plan holds its loudness and its peak, and its landings begin alike', () => {
+    const m = A.mixFilm({ cut: planCut(), candidate: 'four-tracks', keptDir: kept, mapsDir: maps })
+    // The bar of the four globes' shake against the bar of one globe's: the four are not four times one.
+    const bars = [FB, 3 * FB, FOUR.first].map((f) => A.levelDb(m.audio, sampleOf(f), sampleOf(f + FB)))
+    expect(Math.abs(bars[2]! - (bars[0]! + bars[1]!) / 2)).toBeLessThan(3)
+    expect(m.report.skipped).toEqual([])
+    expect(Math.abs(A.loudness(m.audio) - config.audio.filmLoudnessLufs)).toBeLessThan(0.5)
+    expect(A.db(A.truePeak(m.audio))).toBeLessThanOrEqual(config.audio.truePeakDb)
+    expect(m.report.master.encoded).not.toBeNull()
+    expect(m.report.master.encoded!.truePeakDb).toBeLessThanOrEqual(config.audio.truePeakDb)
+    expect(m.report.landings.at).toEqual([at(2 * FB), at(4 * FB), at(FOUR.landing)])
+    expect(m.report.landings.spreadDb).toBeLessThanOrEqual(1)
+  }, SLOW)
+})
+
+describe('the crank and the beds of a plan (order 453, points f and g)', () => {
+  let m: Mixed
+  beforeAll(() => {
+    m = A.mixFilm({ cut: planCut(), candidate: 'blockout', keptDir: folder('beds', ['music-box', 'amb-winter', 'amb-spring', 'amb-fall']), mapsDir: maps })
+  }, SLOW)
+
+  it('f: the crank is laid once, on frame 0, and the film has none at its end', () => {
+    expect(m.report.placed.filter((p) => p.cue === 'music-box')).toEqual([{ cue: 'music-box', at: 0 }])
+    expect(peakOf(m.audio.L, 0, CLICK)).toBeGreaterThan(0)
+  })
+
+  it('g: each bed lies from its first second to its last as the cut list gives them, and the two `globes` shots have none', () => {
+    expect(m.report.placed.filter((p) => p.cue.startsWith('amb-'))).toEqual([
+      { cue: 'amb-winter', from: 0, to: at(2 * FB) },
+      { cue: 'amb-spring', from: at(FB), to: at(4 * FB) },
+      { cue: 'amb-fall', from: at(3 * FB), to: at(6 * FB) },
+    ])
+    // With no music and no cue under them, the film from the first frame of the line to its end is exact silence.
+    expect(peakOf(m.audio.L, sampleOf(6 * FB), m.audio.L.length)).toBe(0)
+    expect(peakOf(m.audio.R, sampleOf(6 * FB), m.audio.L.length)).toBe(0)
+    expect(A.levelDb(m.audio, sampleOf(5 * FB), sampleOf(5 * FB) + rate)).toBeGreaterThan(-60)
+  })
+})
+
+// The plans whose cut lists are in the repo, mixed from the film's own kept tracks where they are in the workspace.
+describe("a plan's own cut list under the film's kept tracks", () => {
+  const file = path.join('cut', 'trial-451', 'CUTLIST.json')
+  const here = fs.existsSync(file) && config.seasons.every((s) => fs.existsSync(path.join(A.KEPT, `music-${s}.wav`)))
+  it.skipIf(!here)('the trial of order 451 mixes by the same rules: bars as the cut list says, bar line on bar line, thinned under its shakes alone', () => {
+    const cut = A.readJson(file) as Cut & { plan: string; fps: number; sections: { from: number; to: number; bars: number; music: string }[]; shakes: { first: number; landing: number }[] }
+    const m = A.mixFilm({ cut, candidate: 'four-tracks' })
+    const parts = m.report.music.parts
+    expect(parts.map((p) => p.id)).toEqual(cut.sections.map((s) => `music-${s.music}`))
+    for (const [k, p] of parts.entries()) {
+      const sec = cut.sections[k]!
+      expect([p.at, p.toBar - p.fromBar + 1, p.sections], p.id).toEqual([sec.from, sec.bars, 1])
+      expect(p.thinnedOver).toEqual(cut.shakes.filter((s) => s.landing / cut.fps > sec.from && s.landing / cut.fps <= sec.to).map((s) => ({ from: s.first / cut.fps, to: s.landing / cut.fps })))
+    }
+    expect(m.report.music.without).toBeUndefined()
+    expect(m.report.music.short).toBeUndefined()
+    expect(Object.keys(m.report.inputs)).not.toContain('music-globes')
+    expect(Math.abs(A.loudness(m.audio) - config.audio.filmLoudnessLufs)).toBeLessThan(0.5)
+    expect(A.db(A.truePeak(m.audio))).toBeLessThanOrEqual(config.audio.truePeakDb)
+  }, SLOW)
+})

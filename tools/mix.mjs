@@ -4,7 +4,7 @@ import { parseArgs, rel } from './lib/paths.mjs'
 import { freeDiskGb } from './lib/browser.mjs'
 import { cfg, AUDIO, keptFile } from './lib/audio.mjs'
 import { holdSavedCut } from './lib/cutcheck.mjs'
-import { Refusal, finalMix, mixOne, underFinalLock } from './lib/finalmix.mjs'
+import { Refusal, finalMix, mixOne, planName, underFinalLock } from './lib/finalmix.mjs'
 
 const args = parseArgs(process.argv.slice(2))
 const text = (k) => (args[k] !== undefined && args[k] !== true ? String(args[k]) : null)
@@ -15,7 +15,7 @@ const fail = (message) => {
 }
 
 if (args.final !== true && text('candidate') === null) {
-  console.log(['npm run mix -- --candidate NAME [--which b|a] [--music FILE] [--skip CUE,CUE] [--gain CUE=DB,music=DB]', 'npm run mix -- --final [--candidate NAME | --music FILE] [--skip CUE,CUE] [--gain CUE=DB,music=DB]', `NAME is blockout (effects and ambience only) or one of ${cfg.audio.candidates.join(', ')}`].join('\n'))
+  console.log(['npm run mix -- --candidate NAME [--which b|a] [--music FILE] [--skip CUE,CUE] [--gain CUE=DB,music=DB] [--cut FILE]', 'npm run mix -- --final [--candidate NAME | --music FILE] [--skip CUE,CUE] [--gain CUE=DB,music=DB] [--cut FILE]', `NAME is blockout (effects and ambience only) or one of ${cfg.audio.candidates.join(', ')}`, "--cut FILE mixes the cut list of a plan (as npm run cut -- --plan writes it) in place of the film's: its files go to audio/final/PLAN/ or audio/mix/PLAN/"].join('\n'))
   process.exit(2)
 }
 if (freeDiskGb() < cfg.sandbox.minFreeDiskGb) fail(`only ${freeDiskGb().toFixed(1)} GB of disk is free, under sandbox.minFreeDiskGb`)
@@ -29,8 +29,20 @@ if (freeDiskGb() < cfg.sandbox.minFreeDiskGb) fail(`only ${freeDiskGb().toFixed(
 // refusal without a file of the repo being touched. The config is the repo's, and the stand-in's cut is held against it.
 const standIn = text('stand-in') ? path.resolve(text('stand-in')) : null
 if (args['stand-in'] !== undefined && (!standIn || args.final !== true || text('candidate') !== 'blockout')) fail("--stand-in DIR is for the tool's own tests: it takes a folder, with --final --candidate blockout")
-const cutFile = standIn ? path.join(standIn, 'cut', 'CUTLIST.json') : rel('cut', 'CUTLIST.json')
+// Order 453: --cut FILE mixes the cut list of a plan (cut/FORM.md; `npm run cut -- --plan FILE` writes it) by the same
+// steps as the film's own: the same hold, the same mix, the same gate. The config's film is mixed without it, from
+// cut/CUTLIST.json, as before. A plan's cut list names its plan (`plan`), and that name is the folder its mixes are
+// written to: audio/final/PLAN/ for the final mix (tools/lib/finalmix.mjs puts it there) and audio/mix/PLAN/ for a
+// candidate, so a plan's mix never takes the place of the film's or of another plan's. A file that names no plan is
+// refused before a sound is read. With --stand-in the places are the stand-in's and the cut list is FILE.
+const planFile = text('cut') ? path.resolve(text('cut')) : null
+if (args.cut !== undefined && !planFile) fail('--cut takes a file: the cut list of a plan, as npm run cut -- --plan writes it')
+if (planFile && !fs.existsSync(planFile)) fail(`no such file: ${planFile}`)
+const cutFile = planFile ?? (standIn ? path.join(standIn, 'cut', 'CUTLIST.json') : rel('cut', 'CUTLIST.json'))
 const cut = await holdSavedCut(cutFile).catch((e) => fail(String(e.message ?? e)))
+const plan = planName(cut)
+if (planFile && plan === null) fail(`${show(planFile)} names no plan (its "plan" is ${JSON.stringify(cut.plan ?? null)}, and a plan's name is small letters, digits and hyphens, the first no hyphen, at most 64 of them): --cut is for the cut list of a plan, and the config's film is mixed without it. Nothing was read or written.`)
+if (!planFile && cut.plan !== undefined) fail(`${show(cutFile)} names a plan (${JSON.stringify(cut.plan)}): the film's own cut list names none. A plan's cut list is mixed with --cut FILE. Nothing was read or written.`)
 const skip = (text('skip') ?? '').split(',').filter(Boolean)
 const gains = Object.fromEntries(
   (text('gain') ?? '')
@@ -82,7 +94,7 @@ if (args.final === true) {
   }
   if (musicFile && !fs.existsSync(musicFile)) fail(`no such file: ${musicFile}`)
   if (candidate && candidate !== 'blockout' && !musicFile) {
-    const stem = path.join(AUDIO, 'mix', `${candidate}-music.wav`)
+    const stem = path.join(AUDIO, 'mix', ...(plan ? [plan] : []), `${candidate}-music.wav`)
     if (candidate === 'four-tracks' && cut.source !== 'default-grid' && fs.existsSync(stem)) {
       musicFile = stem
       why += ', laid as the one bed the cut was fitted to'
@@ -98,8 +110,9 @@ if (args.final === true) {
     films = finalMix({ cut, cutFile, candidate, musicFile, skip, gains, ...(standIn ? { dir: path.join(standIn, 'audio', 'final'), keptDir: path.join(standIn, 'audio', 'kept'), ledgerFile: path.join(standIn, 'audio', 'RECORDS.json') } : {}) })
   } catch (e) {
     if (!(e instanceof Refusal)) throw e
-    fail(`the final mix is refused: ${e.message}. Nothing in audio/final/ and no record was replaced.`)
+    fail(`the final mix is refused: ${e.message}. Nothing in audio/final/${plan ? `${plan}/` : ''} and no record was replaced.`)
   }
+  if (plan) console.log(`the cut list of plan ${plan}: ${show(cutFile)}`)
   console.log(`final mix: ${musicFile ? show(musicFile) : candidate} · ${why}`)
   for (const m of films) for (const line of m.lines) console.log(line)
   console.log('  the gate of the final mix passed: the carried files are the ones their record names, every key, both ticks and Send are placed on the frames the cut names, a tick of a build step lies on each frame on which a step ticks off (opening.steps from the second on, then opening.lastDone) and on no other, the film\'s own Send take is not loaded, and the four level checks of film A are inside their limits, the ticks of the build steps each by its own true peak')
@@ -109,7 +122,7 @@ if (args.final === true) {
   const which = text('which') === 'a' ? 'a' : 'b'
   const musicFile = text('music') ? path.resolve(text('music')) : null
   if (musicFile && !fs.existsSync(musicFile)) fail(`no such file: ${musicFile}`)
-  const dir = path.join(AUDIO, 'mix')
+  const dir = path.join(AUDIO, 'mix', ...(plan ? [plan] : []))
   const base = which === 'a' ? `${candidate}-film-a` : candidate
   // A candidate or the blockout is a diagnostic: it is written as it is mixed and is not gated.
   // Order 370, ruling 6: its line of the ledger is written as the final mix writes its own. The run takes the lock of
@@ -129,7 +142,8 @@ if (args.final === true) {
     )
   } catch (e) {
     if (!(e instanceof Refusal)) throw e
-    fail(`the mix is refused: ${e.message}. Nothing in audio/mix/ and no record was replaced.`)
+    fail(`the mix is refused: ${e.message}. Nothing in ${show(dir)}/ and no record was replaced.`)
   }
+  if (plan) console.log(`the cut list of plan ${plan}: ${show(cutFile)}`)
   for (const line of m.lines) console.log(line)
 }

@@ -655,8 +655,11 @@ function goOn(ctx, stops) {
 // Order 352, M2 b: a run that draws frames of a master or lays the film's sound under them first holds the saved cut
 // against the cut the config gives now (tools/lib/cutcheck.mjs), before it reads, draws or writes anything. A stand-in
 // of the tool's own tests draws no film, and a worker was started by a run that has held it: neither holds it again.
-async function held(run) {
-  if (args['stand-in'] === undefined && args.worker === undefined) await holdSavedCut()
+// Order 453, on the reviewer's words about order 446 (its SHOULD 3): that leave is for the drawing of frames alone.
+// --encode and --hd lay the film's sound under the picture, no stand-in and no worker has a part in them, and so they
+// hold the saved cut always (`always`), whatever else stands on the command line.
+async function held(run, always = false) {
+  if (always || (args['stand-in'] === undefined && args.worker === undefined)) await holdSavedCut()
   return run()
 }
 
@@ -1128,9 +1131,9 @@ try {
   const wrong = masterConfigProblems()
   if (wrong.length) throw new Error(`config/showcase.json: ${wrong.join('; ')}`)
   if (args.calibrate !== undefined) await calibrate()
-  else if (args.hd !== undefined) await held(hdFromMaster)
+  else if (args.hd !== undefined) await held(hdFromMaster, true)
   else if (args.collect !== undefined) collect()
-  else if (args.encode !== undefined) await held(encodeMaster)
+  else if (args.encode !== undefined) await held(encodeMaster, true)
   else if (args.split !== undefined) splitCommand()
   else if (args.unsplit !== undefined) unsplitCommand()
   else if (args.join !== undefined) throw new Error('--join is gone: a master is one encode of the whole film from its chunks. Use --encode film-b|film-a|loop --from DIR')

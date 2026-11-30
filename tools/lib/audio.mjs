@@ -111,6 +111,60 @@ export const SHAKE = { downDb: 3, riseMs: 30, moreDb: 3, more: ['shake-fall'] }
 export const isShake = (id) => String(id).startsWith('shake-')
 // What that rule takes off a shake, in dB, and nothing off any other sound: the film's mix and the app's pack both ask here.
 export const shakeStepDb = (id) => (isShake(id) ? -(SHAKE.downDb + (SHAKE.more.includes(id) ? SHAKE.moreDb : 0)) : 0)
+// Order 453, point e. A `globes` shot holds several globes in one picture, and the cut list lays the cues of each globe's
+// shake with the globe's id (`globe`). Where several globes are shaken at once, their cues fall on one frame: four lifts
+// and four clinks from the one kept file each, and four shakes of which three are the one kept water. Laid as every
+// other cue is, the copies of one file add up sample by sample: four of them stand 12.04 dB over one. So the cues of
+// the globes of one frame are laid as one event of that many globes, by three rules, each a number here:
+//   level: each globe's cue comes down by 10 log10(n) dB for n globes on the frame (6.02 dB for four), so that the n
+//          together carry the energy of one globe's cue where they do not meet in phase, and not n times its peak;
+//   time:  the globes sound from left to right as they stand (by `xMm` of the cut list's `globes`), each `stepMs` after
+//          the one to its left, and all within `spreadMs` (a step of spreadMs / (n - 1) where that is shorter). The
+//          leftmost begins on the first sample of the frame, as every cue of a shake does, and none begins before it;
+//   place: each globe's cues lie where it stands in its row. The outermost globes of the shot lie `panMost` of the way
+//          to their side and the others between them in proportion to `xMm`; a sound is moved by equal power
+//          (panGains), so a place takes nothing from its energy.
+// A globe that is shaken alone in its shot keeps its level and its frame and takes its place. A cue without `globe`,
+// which is every cue of a film without a `globes` shot, is laid as it always was, sample for sample.
+// Not heard by a human: what is said here is what was laid, in numbers.
+export const GLOBES = { stepMs: 12, spreadMs: 36, panMost: 0.5 }
+/** The gains of the left and the right channel for a place from -1 (left) to 1 (right), by equal power: 1 and 1 in the middle. */
+export const panGains = (place) => {
+  const p = Math.max(-1, Math.min(1, Number(place) || 0))
+  if (p === 0) return [1, 1]
+  const angle = ((p + 1) * Math.PI) / 4
+  return [Math.SQRT2 * Math.cos(angle), Math.SQRT2 * Math.sin(angle)]
+}
+/**
+ * For each cue of `cut.cues`, in their order: null, or how the cue of a globe is laid (order 453, point e): its shot and
+ * globe, how many globes sound on its frame (`globes`), which of them it is from the left (`index`, from 0), and the
+ * step in time, the level and the place that follow from GLOBES. A cue whose globe the cut list does not hold is null.
+ */
+export function globeCues(cut) {
+  const cues = Array.isArray(cut?.cues) ? cut.cues : []
+  const shots = Array.isArray(cut?.globes) ? cut.globes : []
+  const standing = (c) => {
+    if (typeof c?.globe !== 'string') return null
+    const shot = shots.find((g) => Number(g.first) <= Number(c.frame) && Number(c.frame) <= Number(g.last) && (g.globes ?? []).some((x) => x.id === c.globe))
+    return shot ? { shot, globe: shot.globes.find((x) => x.id === c.globe) } : null
+  }
+  const found = cues.map(standing)
+  return cues.map((c, i) => {
+    const own = found[i]
+    if (!own) return null
+    // The globes that sound on this frame, from left to right as they stand; two at one place keep the shot's order.
+    const row = own.shot.globes.filter((x) => found.some((f, k) => f && f.shot === own.shot && f.globe === x && cues[k].frame === c.frame))
+    const order = row.map((x, k) => ({ x, k })).sort((a, b) => Number(a.x.xMm) - Number(b.x.xMm) || a.k - b.k).map((e) => e.x)
+    const n = order.length
+    const index = order.indexOf(own.globe)
+    const stepMs = n > 1 ? Math.min(GLOBES.stepMs, GLOBES.spreadMs / (n - 1)) : 0
+    const xs = own.shot.globes.map((x) => Number(x.xMm))
+    const middle = (Math.min(...xs) + Math.max(...xs)) / 2
+    const half = (Math.max(...xs) - Math.min(...xs)) / 2
+    const place = half > 0 ? (GLOBES.panMost * (Number(own.globe.xMm) - middle)) / half : 0
+    return { shot: own.shot.shot, globe: own.globe.id, xMm: Number(own.globe.xMm), globes: n, index, delaySeconds: (index * stepMs) / 1000, gainDb: n > 1 ? -10 * Math.log10(n) : 0, place }
+  })
+}
 export const PEAK_MARGIN_DB = 0.15
 export const LOUDNESS_BLOCK = 0.4
 export const SHORT_CREST_DB = 16
@@ -745,6 +799,16 @@ function add(bus, a, at, gain = 1) {
   return a.L.length + at > n
 }
 
+// The sound with one gain on its left channel and one on its right.
+function scale2(a, [left, right]) {
+  const o = make(a.L.length, a.rate)
+  for (let i = 0; i < a.L.length; i++) {
+    o.L[i] = a.L[i] * left
+    o.R[i] = a.R[i] * right
+  }
+  return o
+}
+
 function addLooped(bus, a, from, to, fadeIn, fadeOut) {
   const rate = bus.rate
   const s0 = Math.max(0, Math.round(from * rate))
@@ -1211,6 +1275,56 @@ export function typingLevel(audio, keys, spans = []) {
   }
 }
 
+// Order 453, points a to d: where the four tracks lie in a film whose sections a plan gives.
+//   a. A section names its track in `music`, and where it names none its season does. Only a season of the config has a
+//      track (cfg.seasons): a section of several globes, whose `season` is the word globes, names one in `music` or has
+//      no music, and no track is ever asked for by another word. The report says which section has none, and why.
+//   b. Sections that follow one another and name the same track are one run of it: the track is laid once, from the
+//      run's first frame, and plays on through every cut inside the run, sample after sample of the kept file.
+//   c. A bar line of the track lies on the run's first frame, and the film's bar is the track's (both are 100 bpm), so
+//      every bar line of the track in the run lies on a bar line of the film. Which bar comes first is the rule that
+//      was there: the track's first bar with music; where the same track comes again, the bar after the last one
+//      played, as long as bars with music are left; and in the film's last run the bars that end on the track's last
+//      bar with music, so that the film ends on the track's own close.
+//   d. The music is thinned under a shake and nowhere else: over the frames from a shake's first to its landing, as the
+//      cut list gives them in `shakes` and in the globes of `globes` (`thin`: the low end is taken away up to 900 Hz,
+//      the level falls by 12 dB over the shake, and its last 150 ms fall to nothing). What follows the landing, the
+//      next track or the same one, begins on the landing's first sample and rises over 2 ms. A cut inside a run is no
+//      shake: nothing is done to the music there.
+// A cut list that names no shakes at all (one made before they were written into it) is read as it always was: a
+// shake is the last bar of every section but the last.
+
+/** The track a section of the cut list asks for (`music-winter`), or null where it names no season of the config. */
+export function sectionMusic(sec) {
+  const name = sec?.music ?? sec?.season
+  return typeof name === 'string' && cfg.seasons.includes(name) ? `music-${name}` : null
+}
+
+/** The shakes of a cut list as spans of the film without its opening, in seconds, each once, in the order they land. */
+export function shakeWindows(cut) {
+  const sections = cut?.sections ?? []
+  const fps = Number(cut?.fps)
+  if (!Array.isArray(cut?.shakes) && !Array.isArray(cut?.globes)) {
+    const barSeconds = (cut.beatsPerBar * 60) / cut.bpm
+    return sections.slice(0, -1).map((sec) => ({ from: sec.to - barSeconds, to: sec.to }))
+  }
+  const all = [...(Array.isArray(cut.shakes) ? cut.shakes : []), ...(Array.isArray(cut.globes) ? cut.globes : []).flatMap((g) => (g?.globes ?? []).map((x) => x?.shake))]
+  const out = []
+  for (const s of all) {
+    const first = Number(s?.first)
+    const landing = Number(s?.landing)
+    if (!s || !(fps > 0) || !Number.isFinite(first) || !Number.isFinite(landing) || landing <= first) continue
+    if (!out.some((w) => w.first === first && w.landing === landing)) out.push({ from: first / fps, to: landing / fps, first, landing })
+  }
+  return out.sort((a, b) => a.to - b.to || a.from - b.from)
+}
+
+/** The landings of the globes of a cut list's `globes` shots, in frames, each once. */
+export function globeLandings(cut) {
+  const frames = (Array.isArray(cut?.globes) ? cut.globes : []).flatMap((g) => (g?.globes ?? []).map((x) => Number(x?.shake?.landing))).filter(Number.isFinite)
+  return [...new Set(frames)].sort((a, b) => a - b)
+}
+
 export function mixFilm({ cut, which = 'b', candidate = 'blockout', keptDir = KEPT, laidDir = laidDirOf(keptDir), mapsDir = rel('out', 'work', 'audio', 'maps'), musicFile = null, skip = [], gains = {}, rate = RATE, target = cfg.audio.filmLoudnessLufs, ceilingDb = cfg.audio.truePeakDb }) {
   const offset = which === 'a' ? Number(cut.opening?.seconds ?? 0) : 0
   const total = Math.round((offset + cut.seconds) * rate)
@@ -1241,7 +1355,8 @@ export function mixFilm({ cut, which = 'b', candidate = 'blockout', keptDir = KE
   const skipped = new Map()
   const miss = (id, why) => skipped.set(id, why)
   const gainOf = (id, entry) => lin((gains[id] ?? 0) + Number(entry?.gainDb ?? 0))
-  const cues = [...(which === 'a' ? (cut.opening?.cues ?? []).map((c) => ({ ...c, at: Number(c.at), shift: 0 })) : []), ...(cut.cues ?? []).map((c) => ({ ...c, at: Number(c.at) + offset, shift: offset }))]
+  const ofGlobes = globeCues(cut)
+  const cues = [...(which === 'a' ? (cut.opening?.cues ?? []).map((c) => ({ ...c, at: Number(c.at), shift: 0 })) : []), ...(cut.cues ?? []).map((c, i) => ({ ...c, at: Number(c.at) + offset, shift: offset, ...(ofGlobes[i] ? { laidAs: ofGlobes[i] } : {}) }))]
   // The sounds of the opening that the cut list names by file (decision 330, ruling 335): the keys, the two presses of
   // the level change and the press of Send. Each cue is laid as layKeys says, at the one gain of its cue. A cue that
   // names a file is never looked for among the kept takes, so the film's own Send is laid 0 times.
@@ -1312,10 +1427,14 @@ export function mixFilm({ cut, which = 'b', candidate = 'blockout', keptDir = KE
     const shake = isShake(c.cue) ? SHAKE : null
     const shakeDb = shakeStepDb(c.cue)
     if (shake) a = riseIn(a, shake.riseMs / 1000)
-    const start = Math.max(0, Math.round(c.at * rate))
-    add(bus, a, start, gainOf(c.cue, c) * lin(shakeDb))
+    // The cue of a globe of a `globes` shot (order 453, point e; GLOBES above): its step in time, its level among the
+    // globes of its frame and its place. `at` stays the time of the cue's frame, and `sounds` is where it begins.
+    const g = c.laidAs ?? null
+    if (g && g.place !== 0) a = scale2(a, panGains(g.place))
+    const start = Math.max(0, Math.round((c.at + (g ? g.delaySeconds : 0)) * rate))
+    add(bus, a, start, gainOf(c.cue, c) * lin(shakeDb) * (g ? lin(g.gainDb) : 1))
     spans.push({ cue: c.cue, from: start, to: Math.min(total, start + a.L.length) })
-    placed.push({ cue: c.cue, at: round(c.at, 4), ...(shake ? { downDb: shakeDb, riseMs: shake.riseMs } : {}) })
+    placed.push({ cue: c.cue, at: round(c.at, 4), ...(shake ? { downDb: shakeDb, riseMs: shake.riseMs } : {}), ...(g ? { globe: g.globe, shot: g.shot, globes: g.globes, index: g.index, sounds: round(start / rate, 5), stepMs: round(g.delaySeconds * 1000, 3), groupDb: round(g.gainDb, 3), place: round(g.place, 4), leftOverRightDb: round(db(panGains(g.place)[0] / panGains(g.place)[1]), 3) } : {}) })
   }
   for (const e of cut.ambience ?? []) {
     if (skip.includes(e.cue)) {
@@ -1352,14 +1471,33 @@ export function mixFilm({ cut, which = 'b', candidate = 'blockout', keptDir = KE
       whole(a, 'music-one-piece')
     } else miss('music-one-piece', 'no kept file')
   } else if (candidate === 'four-tracks') {
+    // Order 453, points a to d (said in full above sectionMusic).
     const sections = cut.sections ?? []
-    const seen = {}
+    const near = 0.5 / rate
+    const runs = []
     sections.forEach((sec, index) => {
-      const id = `music-${sec.season}`
+      const id = sectionMusic(sec)
+      const run = runs[runs.length - 1]
+      if (id && run && run.id === id && Math.abs(sec.from - run.to) < near) {
+        run.to = sec.to
+        run.sections.push(index)
+      } else runs.push({ id, from: sec.from, to: sec.to, sections: [index] })
+    })
+    const windows = shakeWindows(cut)
+    const seen = {}
+    for (const run of runs) {
+      const lastRun = run.sections.includes(sections.length - 1)
+      if (!run.id) {
+        const sec = sections[run.sections[0]]
+        const named = sec.music ?? sec.season
+        ;(musicNote.without ??= []).push({ section: run.sections[0], from: round(run.from + offset, 4), to: round(run.to + offset, 4), names: named ?? null, why: `${named === undefined || named === null ? 'the section names no music and no season' : `"${named}" is no season of the film`}: no track is asked for` })
+        continue
+      }
+      const id = run.id
       const kept = load(id)
       if (!kept) {
         miss(id, 'no kept file')
-        return
+        continue
       }
       musicNote.source = 'four tracks'
       if (!seen[id]) seen[id] = { ...centre(kept), next: null }
@@ -1367,22 +1505,42 @@ export function mixFilm({ cut, which = 'b', candidate = 'blockout', keptDir = KE
       const map = mapOf(id)
       const lines = Array.isArray(map?.barLines) && map.barLines.length ? map.barLines : Array.from({ length: Math.max(1, Math.floor(seconds(a) / barSeconds)) }, (_, i) => i * barSeconds)
       const found = musicBars(a, lines)
-      const bars = Math.max(1, Math.round((sec.to - sec.from) / barSeconds))
+      const bars = Math.max(1, Math.round((run.to - run.from) / barSeconds))
       const again = seen[id].next !== null
-      const lastSection = index === sections.length - 1
       const toTheEnd = found.last - bars + 1
-      const wanted = lastSection ? toTheEnd : !again ? found.first : seen[id].next + bars - 1 <= found.last ? seen[id].next : toTheEnd
+      const wanted = lastRun ? toTheEnd : !again ? found.first : seen[id].next + bars - 1 <= found.last ? seen[id].next : toTheEnd
       const first = Math.max(0, Math.min(wanted, found.lastWhole - bars + 1))
       seen[id].next = first + bars
       const src = Math.round(lines[first] * rate)
-      const len = Math.round((sec.to - sec.from) * rate)
-      const part = fade(slice(a, src, src + len), 0.002, 0)
-      const section = make(total, rate)
-      add(section, part, Math.round((sec.from + offset) * rate), lin(gains.music ?? 0))
-      if (!lastSection) thin(section, sec.to + offset - barSeconds, sec.to + offset)
-      add(music, section, 0)
-      musicNote.parts.push({ id, at: round(sec.from + offset, 4), fromBar: first, toBar: first + bars - 1, sourceAt: round(lines[first], 3), seconds: round(part.L.length / rate, 3), barLines: map ? 'map' : 'grid', firstBarWithMusic: found.first, lastBarWithMusic: found.last, centredByDb: seen[id].movedDb, thinned: !lastSection })
-    })
+      const len = Math.round((run.to - run.from) * rate)
+      const begin = Math.round((run.from + offset) * rate)
+      // The run is laid in pieces that end on the landings inside it. A piece is the track's own samples, in their
+      // place: piece after piece reads on in the kept file where the one before stopped, so the bar lines hold.
+      const landings = windows.filter((w) => w.to > run.from + near && w.to < run.to + near)
+      const ends = [...new Set([...landings.map((w) => Math.min(len, Math.round((w.to - run.from) * rate))), len])].sort((x, y) => x - y)
+      const thinnedOver = []
+      let had = 0
+      let from = 0
+      for (const to of ends) {
+        const part = fade(slice(a, src + from, src + to), 0.002, 0)
+        had += part.L.length
+        const piece = make(total, rate)
+        add(piece, part, begin + from, lin(gains.music ?? 0))
+        // The longest shake that lands where this piece ends, from its first frame or from the piece's first sample.
+        const shake = landings.filter((w) => Math.min(len, Math.round((w.to - run.from) * rate)) === to)[0]
+        if (shake) {
+          const start = Math.max(run.from + from / rate, shake.from)
+          thin(piece, start + offset, shake.to + offset)
+          thinnedOver.push({ from: round(start + offset, 4), to: round(shake.to + offset, 4) })
+        }
+        add(music, piece, 0)
+        from = to
+      }
+      // A run that is longer than what its track holds from that bar on: the track plays to the last sample of its
+      // file and the rest of the run has no music. Nothing is stretched, looped or begun again.
+      if (had < len) (musicNote.short ??= []).push({ id, at: round(run.from + offset, 4), asked: round(len / rate, 3), has: round(had / rate, 3), noMusicFrom: round(run.from + offset + had / rate, 3), noMusicTo: round(run.to + offset, 4) })
+      musicNote.parts.push({ id, at: round(run.from + offset, 4), fromBar: first, toBar: first + bars - 1, sourceAt: round(lines[first], 3), seconds: round(had / rate, 3), barLines: map ? 'map' : 'grid', firstBarWithMusic: found.first, lastBarWithMusic: found.last, centredByDb: seen[id].movedDb, thinned: thinnedOver.length > 0, sections: run.sections.length, thinnedOver })
+    }
   }
   if (which === 'a' && musicNote.source !== 'none') musicNote.note = 'the music starts on frame 0 of film B'
 
@@ -1404,7 +1562,11 @@ export function mixFilm({ cut, which = 'b', candidate = 'blockout', keptDir = KE
   endFade(bus, beat)
   endFade(music, beat)
 
-  const landingTimes = (Array.isArray(cut.landings) && cut.fps > 0 ? cut.landings.map((f) => Number(f) / cut.fps) : (cut.sections ?? []).slice(1).map((sec) => Number(sec.from))).map((t) => t + offset).filter((t) => t >= 0 && Math.round((t + OPEN_SECONDS) * rate) <= total)
+  // The landings whose first moment is matched: the seasons' (`landings`), and with them the landings of the globes of
+  // a `globes` shot (order 453, point e), each frame once, so that several globes set down at once begin as one
+  // landing does. A cut list without such a shot gives the list it always gave.
+  const landingFrames = Array.isArray(cut.landings) && cut.fps > 0 ? [...cut.landings.map(Number), ...globeLandings(cut).filter((f) => !cut.landings.map(Number).includes(f))] : null
+  const landingTimes = (landingFrames ? landingFrames.map((f) => f / cut.fps) : (cut.sections ?? []).slice(1).map((sec) => Number(sec.from))).map((t) => t + offset).filter((t) => t >= 0 && Math.round((t + OPEN_SECONDS) * rate) <= total)
   const firstMoment = (a) => landingTimes.map((t) => levelDb(a, Math.round(t * rate), Math.round((t + OPEN_SECONDS) * rate)))
   const spreadOf = (v) => {
     const f = v.filter(Number.isFinite)

@@ -21,8 +21,14 @@ import { withSource } from './source.mjs'
 
 const NAMES = { 'key-tap': 'key', 'ui-level': 'tick of the level change', 'ui-send': 'Send', riser: 'the riser' }
 
-/** The events of an opening that a mix lays, in the order of the cut: the cue, its frame, its class and its file. */
-export const openingEvents = (cues) => (cues ?? []).map((c) => ({ cue: c.cue, frame: c.frame, class: c.class ?? null, file: c.file ?? null }))
+// Order 453, on the reviewer's words about order 446 (its SHOULD 2). The mix lays a cue at the gain its entry carries
+// (`gainDb`; mixFilm's gainOf in tools/lib/audio.mjs), and a cue of the opening that is not of the carried set, the
+// riser, is laid by that rule. The source gives no cue of the opening a gain of its own, so a saved riser with a
+// `gainDb` written into it passed the hold and was mixed that much louder or softer. The gain is now one of the things
+// an event is: it is compared for every cue of the opening, of the set or not, and one that differs is a difference.
+
+/** The events of an opening that a mix lays, in the order of the cut: the cue, its frame, its class, its file and its gain. */
+export const openingEvents = (cues) => (Array.isArray(cues) ? cues : []).map((c) => ({ cue: c?.cue, frame: c?.frame, class: c?.class ?? null, file: c?.file ?? null, gainDb: c?.gainDb ?? null }))
 
 /** The opening as the source draws it from the config now, at film.fps: the rate, the plan and the cues. */
 export async function freshOpening() {
@@ -39,6 +45,7 @@ const nth = (list, i) => {
   return list[i].cue === 'key-tap' || list[i].cue === 'ui-level' ? `${name} ${same}` : name
 }
 const said = (e) => `frame ${e.frame}${e.file ? `, class ${e.class}, file ${e.file}` : ''}`
+const gainSaid = (g) => (g === null ? 'no gain of its own (gainDb)' : `a gain of its own of ${typeof g === 'number' ? g : JSON.stringify(g)} dB (gainDb)`)
 
 /** Null where the saved cut's opening is the fresh one's, or one line that names the first event that differs. */
 export function openingDifference(fresh, saved) {
@@ -52,6 +59,7 @@ export function openingDifference(fresh, saved) {
     if (!want) return `the saved cut holds ${b.length} events in the opening and the config gives ${a.length}: ${nth(b, i)} on ${said(has)} is not in the config's cut`
     if (want.cue !== has.cue) return `event ${i + 1} of the opening is ${nth(b, i)} on ${said(has)} in the saved cut, and ${nth(a, i)} on ${said(want)} in the cut the config gives`
     if (want.frame !== has.frame || want.class !== has.class || want.file !== has.file) return `${nth(a, i)} of the opening is on ${said(has)} in the saved cut, and on ${said(want)} in the cut the config gives`
+    if (want.gainDb !== has.gainDb) return `${nth(a, i)} of the opening (frame ${want.frame}) carries ${gainSaid(has.gainDb)} in the saved cut, and ${gainSaid(want.gainDb)} in the cut the config gives`
   }
   return null
 }
@@ -104,7 +112,9 @@ function stepsDifference(plan, has) {
  * that names the first thing that differs. `fresh` is what `freshOpening` gives.
  */
 export function timingDifference(fresh, saved) {
-  const has = saved.opening ?? {}
+  const shape = shapeDifference(saved)
+  if (shape) return shape
+  const has = saved.opening
   if (saved.fps !== fresh.fps) return `the saved cut is at ${saved.fps} frames a second, and the config gives ${fresh.fps}`
   if (has.fps !== fresh.plan.fps) return `the opening of the saved cut is at ${has.fps} frames a second, and the config gives ${fresh.plan.fps}`
   const seconds = saved4(fresh.plan.seconds)
@@ -118,15 +128,42 @@ export function timingDifference(fresh, saved) {
   return stepsDifference(fresh.plan, has)
 }
 
+// Order 453, on the reviewer's words about order 446 (its SHOULD 1). A saved file that is no cut list at all gave an
+// error of the language with a stack: JSON that cannot be read, a root that is null, a list or a bare value, an
+// opening whose `cues` is no list or holds something that is no cue. Each is now one plain line of the hold, like every
+// other difference, and the run that asked reads, draws and writes nothing.
+const kind = (v) => (v === null ? 'null' : Array.isArray(v) ? 'a list' : typeof v === 'object' ? 'an object' : typeof v === 'string' ? 'a text' : `a ${typeof v}`)
+
+/** Null where the saved file holds a cut list whose opening can be compared, or one line that says what it holds. */
+export function shapeDifference(saved) {
+  if (saved === null || typeof saved !== 'object' || Array.isArray(saved)) return `the saved file holds no cut list: its JSON is ${kind(saved)}`
+  const has = saved.opening
+  if (has === null || typeof has !== 'object' || Array.isArray(has)) return `the saved cut holds no opening: its "opening" is ${has === undefined ? 'not there' : kind(has)}`
+  if (!Array.isArray(has.cues)) return `the opening of the saved cut holds no list of cues: its "cues" is ${has.cues === undefined ? 'not there' : kind(has.cues)}`
+  const odd = has.cues.findIndex((c) => c === null || typeof c !== 'object' || Array.isArray(c))
+  if (odd >= 0) return `entry ${odd + 1} of the opening's cues in the saved cut is no cue: it is ${kind(has.cues[odd])}`
+  return null
+}
+
 /**
  * Holds the saved cut against the cut the config gives now. Throws one plain line on the first difference, before the
  * caller has read a sound or drawn a frame; the caller writes nothing after it, and the hold itself writes nothing.
  * `fresh` is for the tests: what `freshOpening` gives, in place of the one drawn from the source.
+ * Order 453: the cut list of a plan is held the same way, for its opening is the film's own. A saved cut that names
+ * its plan is called by it in the line, and the line says how such a file is made again.
  */
 export async function holdSavedCut(file = rel('cut', 'CUTLIST.json'), fresh = null) {
   if (!fs.existsSync(file)) throw new Error('cut/CUTLIST.json does not exist. Run npm run cut.')
-  const saved = readJson(file)
-  const differs = timingDifference(fresh ?? (await freshOpening()), saved)
-  if (differs) throw new Error(`cut/CUTLIST.json is not the cut of this config: ${differs}. Run npm run cut, then mix again. Nothing was read, drawn or written.`)
+  let saved
+  try {
+    saved = readJson(file)
+  } catch (e) {
+    throw new Error(`cut/CUTLIST.json is not the cut of this config: the saved file cannot be read as JSON (${String(e?.message ?? e).split('\n')[0]}). Run npm run cut, then mix again. Nothing was read, drawn or written.`)
+  }
+  const ofPlan = saved !== null && typeof saved === 'object' && typeof saved.plan === 'string'
+  const name = ofPlan ? `the cut list of plan ${JSON.stringify(saved.plan)}` : 'cut/CUTLIST.json'
+  const remake = ofPlan ? "Run npm run cut -- --plan with the plan's file" : 'Run npm run cut'
+  const differs = shapeDifference(saved) ?? timingDifference(fresh ?? (await freshOpening()), saved)
+  if (differs) throw new Error(`${name} is not the cut of this config: ${differs}. ${remake}, then mix again. Nothing was read, drawn or written.`)
   return saved
 }

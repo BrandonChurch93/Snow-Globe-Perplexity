@@ -321,6 +321,86 @@ describe('a refused check writes nothing (order 365, A)', () => {
     })
   })
 
+  // Order 453, on the reviewer's words about order 446 (its SHOULD 3). The hold of the saved cut was left out of every
+  // run of the master that named a stand-in or a worker, and the local render never held it. The leave was meant for
+  // the drawing of frames, which a stand-in of the tests and a worker of a held run do; --encode and --hd lay the
+  // film's sound under the picture and now hold the cut always. The case is the one of order 444 again: the saved
+  // `opening.lastDone` alone, 714 made 720, in a tree with no index.
+  const LATE = 'cut/CUTLIST.json is not the cut of this config: the last check mark of the build steps (opening.lastDone) is on frame 720 in the saved cut, and on frame 714 in the cut the config gives. Run npm run cut, then mix again. Nothing was read, drawn or written.'
+  const late = (root: string): { file: string; good: Buffer } => {
+    const file = path.join(root, 'cut', 'CUTLIST.json')
+    const good = fs.readFileSync(file)
+    const saved = JSON.parse(good.toString('utf8')) as { opening: { lastDone: number } }
+    expect(saved.opening.lastDone).toBe(714)
+    saved.opening.lastDone = 720
+    fs.writeFileSync(file, JSON.stringify(saved))
+    return { file, good }
+  }
+
+  it("the master's --encode and --hd with a stand-in or a worker named hold the saved cut all the same: an exit code of 1, the hold's one line, and no path of the tree changed (order 453)", () => {
+    const root = tree('laid-under')
+    const { file, good } = late(root)
+    expect(fs.existsSync(path.join(root, INDEX))).toBe(false)
+    const before = listing(root, true)
+    expect(before.length).toBeGreaterThan(300)
+    const lines: string[][] = [
+      ['--encode', 'film-b', '--stand-in', path.join(root, 'stand-in')],
+      ['--encode', 'film-a', '--worker', '1'],
+      ['--hd', 'film-b', '--stand-in', path.join(root, 'stand-in')],
+      ['--hd', 'film-a', '--worker', '1'],
+    ]
+    for (const typed of lines) {
+      const r = run(root, [path.join('tools', 'master.mjs'), ...typed], { GIT_CEILING_DIRECTORIES: base })
+      const said = [...r.out, ...r.err]
+      expect(said.filter((l) => l.startsWith('master: ')), typed.join(' ')).toEqual([`master: ${LATE}`])
+      expect(said.at(-1), typed.join(' ')).toBe(`master: ${LATE}`)
+      expect(r.status, typed.join(' ')).toBe(1)
+      expect(listing(root, true), typed.join(' ')).toEqual(before)
+    }
+    expect(fs.existsSync(path.join(root, INDEX))).toBe(false)
+    // With the cut the source gives the same command lines go past the hold, and each stops on what it lacks here.
+    fs.writeFileSync(file, good)
+    for (const typed of lines) {
+      const r = run(root, [path.join('tools', 'master.mjs'), ...typed], { GIT_CEILING_DIRECTORIES: base })
+      const said = [...r.out, ...r.err]
+      expect(said.some((l) => l.includes('is not the cut of this config')), typed.join(' ')).toBe(false)
+      expect(said.join('\n'), typed.join(' ')).toMatch(typed[0] === '--hd' ? /is not here\. Encode it first/ : /cannot be encoded/)
+      expect(r.status, typed.join(' ')).toBe(1)
+    }
+  }, 120_000)
+
+  // The local render lays audio/final/film-b.wav or film-a.wav under the picture it joins, and the proof lays film B's.
+  // A file stands here where the tool makes its work folder, so a run that goes past the hold stops at once and
+  // loudly: the hold comes before the folder, before a browser and before a frame.
+  it("the local render holds the saved cut before it makes its folder wherever a film's sound can be laid: an exit code of 1, the hold's one line, and no path of the tree changed (order 453)", () => {
+    const root = tree('local-render')
+    const { file, good } = late(root)
+    fs.writeFileSync(path.join(root, 'out'), 'a file where the work folder would be made\n')
+    expect(fs.existsSync(path.join(root, INDEX))).toBe(false)
+    const before = listing(root, true)
+    const tool = path.join('tools', 'render-local.mjs')
+    for (const typed of [['--what', 'film-b', '--test', '--rehearse'], ['--what', 'film-a', '--test', '--rehearse'], ['--what', 'film-b', '--go', '--rehearse'], ['--what', 'film-a', '--go'], ['--proof']]) {
+      const r = run(root, [tool, ...typed])
+      expect(r.err, typed.join(' ')).toEqual([LATE])
+      expect(r.out, typed.join(' ')).toEqual([])
+      expect(r.status, typed.join(' ')).toBe(1)
+      expect(listing(root, true), typed.join(' ')).toEqual(before)
+    }
+    expect(fs.existsSync(path.join(root, INDEX))).toBe(false)
+    const past = (typed: string[]): void => {
+      const r = run(root, [tool, ...typed])
+      const said = [...r.out, ...r.err].join('\n')
+      expect(said, typed.join(' ')).not.toContain('is not the cut of this config')
+      expect(said, typed.join(' ')).toMatch(/ENOTDIR|EEXIST/)
+      expect(r.status, typed.join(' ')).not.toBe(0)
+    }
+    // The card loop has no sound of the film under it: it is not held, and goes on to its folder with the late cut.
+    past(['--what', 'loop', '--test', '--rehearse'])
+    // And with the cut the source gives a film's run goes past the hold to its folder too.
+    fs.writeFileSync(file, good)
+    past(['--what', 'film-b', '--test', '--rehearse'])
+  }, 120_000)
+
   // Order 370, ruling 6: the candidate mix writes its line of the ledger under the final mix's lock. Its command line
   // beside a lock that is held (the record names this process, which runs) stops before a sound is read.
   it("the candidate mix's command line under a held lock of the final mix exits 1 with one line, and no path of the tree changed", () => {

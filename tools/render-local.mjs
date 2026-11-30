@@ -10,6 +10,7 @@ import { freeDiskGb, machineId } from './lib/browser.mjs'
 import { psnr, sideBySide } from './lib/compose.mjs'
 import { Run, argText, chunkRecord, coverNotes, coverOf, joinCovers, keptFrame, makeTrack, minutes, pickSound, planChunks, short, soundStart } from './lib/frames.mjs'
 import { framePicture, haveFfmpeg, probe, probeLine, stillJpeg } from './lib/encode.mjs'
+import { holdSavedCut } from './lib/cutcheck.mjs'
 
 const args = parseArgs(process.argv.slice(2))
 const modes = ['test', 'go', 'proof'].filter((m) => args[m] === true)
@@ -315,6 +316,18 @@ async function proofRun() {
   writeJson(file, { engineHash: hash || engineHash(), time: new Date().toISOString(), machine: machineId(), platform: `${os.platform()} ${os.arch()}`, graphics, format: formatId, tier, fps, seconds: cfg.export.proofSeconds, results })
   say(`proof written to ${short(file)}`)
   say(soundLine(sounds[0] ? { file: sounds[0] } : null, 'b'))
+}
+
+// Order 453, on the reviewer's words about order 446 (its SHOULD 3). A film made here has the final mix laid under its
+// picture (finalMix above), and that mix was laid on the frames of the saved cut, while the page draws the opening from
+// the config. So a run that can lay it, every one but the card loop's, first holds the saved cut against the cut the
+// config gives now (tools/lib/cutcheck.mjs), before its folder is made, a browser is opened or a frame is drawn. A
+// difference is one line and an exit code of 1, and nothing is written.
+if (mode === 'proof' || what !== 'loop') {
+  await holdSavedCut().catch((e) => {
+    console.error(String(e.message ?? e))
+    process.exit(1)
+  })
 }
 
 fs.mkdirSync(dir, { recursive: true })
