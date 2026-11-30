@@ -4,10 +4,10 @@ import path from 'node:path'
 import sharp from 'sharp'
 import { afterAll, describe, expect, it } from 'vitest'
 import { placedShots, shotTimeline, type PlacedDeps } from '../src/capture/globes'
-import { config, tierEvenFromPx, tierMotion, tierSamples, type GlobesShot, type RigGiven } from '../src/config'
+import { config, tierEvenFromPx, tierMotion, tierSamples, type CameraGiven, type GlobesShot, type RigGiven } from '../src/config'
 import { buildCut, type Plan } from '../src/film/cut'
 import { framesamples, shutterTravelPx } from '../src/film/motion'
-import { JOIN_GAP as CUT_JOIN_GAP, cutProblems, cutsIn, framePose, frameRig, joinsNext } from '../src/film/moves'
+import { JOIN_GAP as CUT_JOIN_GAP, cutProblems, cutsIn, framePose, frameRig, joinsNext, poseGap, poseOfRig, rigGiven } from '../src/film/moves'
 import { planProblems, SHAKEN_APART_MM as CUT_APART_MM, type ShotRules } from '../src/film/shots'
 import { globePoseAt, prerollSeconds } from '../src/film/timeline'
 import type { Pose } from '../src/scene/cameras'
@@ -249,6 +249,88 @@ describe("the trial tool's camera is the cut's", () => {
     expect(takes.map((i) => joinsNext(c, i))).toEqual([true, true, false, false, false, false])
     expect(takes.map((i) => cutsIn(c, i))).toEqual([true, false, false, true, false, true])
     expect(worst(p, shot)).toBeLessThan(1e-6)
+  })
+
+  it('on every frame of a shot whose takes lie within that gap of the next in every way of order 478: a curved take keeps its own frames where the next one stands nearer to where it would be one frame on than to its last camera, and is laid over one frame more where the next begins exactly on its last camera, where the take comes to rest on it, and where the next stands nearer to its last camera', () => {
+    const cameras: Record<string, CameraGiven> = { door: rigGiven('door', readJson(rel('cut', 'TRIAL-451.json')).cameras) }
+    const door = (yawDeg: number): CameraGiven => ({ camera: 'door', yawDeg })
+    const rig = (yawDeg: number) => rigGiven(door(yawDeg), cameras)
+    const VIA = 26.933949826388645
+    const n = 4 * beat
+    const yawOf = (w: number): number => VIA * -4 * w * (w - 1) + 36 * 2 * w * (w - 0.5)
+    const [onward, onwardLonger] = [yawOf(n / (n - 1)), yawOf((n + 1) / n)]
+    expect(onward).toBeCloseTo(36.0001, 9)
+    expect(onwardLonger).toBeCloseTo(36.00011136, 8)
+    const [NEARER, PLAIN] = [36.000053, 36.000047]
+    const gap = (a: number, b: number): number => poseGap(poseOfRig(rig(a)), poseOfRig(rig(b)))
+    expect(gap(36, 36.0001)).toBeCloseTo(0.0001678, 7)
+    expect(gap(36, 35.9999)).toBeCloseTo(0.0001678, 7)
+    for (const yaw of [36.0001, 35.9999, NEARER, PLAIN]) expect(gap(36, yaw)).toBeLessThan(CUT_JOIN_GAP)
+    expect(gap(onward, 36.0001)).toBeLessThan(gap(36, 36.0001) / 1e6)
+    expect(gap(onward, 35.9999)).toBeGreaterThan(gap(36, 35.9999))
+    expect(gap(onward, NEARER)).toBeLessThan(gap(36, NEARER))
+    expect(gap(onwardLonger, NEARER)).toBeGreaterThan(gap(36, NEARER))
+    expect(gap(onward, PLAIN)).toBeGreaterThan(gap(36, PLAIN))
+
+    const curved = { beats: 4, from: door(0), via: door(VIA), to: door(36) }
+    const shot: GlobesShot = {
+      id: 'curved',
+      kind: 'globes',
+      bars: 12,
+      shows: 'one curved take, slow at its end alone, met in every way that lies within the gap',
+      room: 'winter',
+      music: 'winter',
+      takes: [
+        { id: 'older', shows: 'the curved take', ...curved },
+        { id: 'older-on', beats: 4, shows: 'the camera stands where that take would be one frame on', camera: door(36.0001) },
+        { id: 'exact', shows: 'the same take', ...curved },
+        { id: 'exact-on', beats: 4, shows: 'a move that begins exactly on its last camera', from: door(36), to: door(30) },
+        { id: 'rest', shows: 'the same take, eased to rest on its last camera', ...curved, ease: 'out' },
+        { id: 'rest-on', beats: 4, shows: 'the camera stands where the take that did not come to rest would be one frame on', camera: door(36.0001) },
+        { id: 'short', shows: 'the same take', ...curved },
+        { id: 'short-on', beats: 4, shows: 'the camera stands short of its last camera', camera: door(35.9999) },
+        { id: 'nearer', shows: 'the same take', ...curved },
+        { id: 'nearer-on', beats: 4, shows: 'the camera stands a little nearer to the way carried one frame on than to its last camera', camera: door(NEARER) },
+        { id: 'plain', shows: 'the same take', ...curved },
+        { id: 'plain-on', beats: 4, shows: 'the camera stands a little nearer to its last camera than to the way carried one frame on', camera: door(PLAIN) },
+      ],
+      globes: [
+        { id: 'left', season: 'winter', xMm: -150, zMm: 300 },
+        { id: 'right', season: 'spring', xMm: 150, zMm: 300 },
+      ],
+    }
+    const p: Plan = { id: 'test-globes-curved', cameras, shots: [open, shot] }
+    expect(planProblems(p, rules)).toEqual([])
+    const c = buildCut(null, fps, p)
+    expect(cutProblems(c)).toEqual([])
+    const span = (id: string): number[] => c.takes.filter((t) => t.id === id).flatMap((t) => [t.first, t.last])
+    expect([span('older'), span('older-on')]).toEqual([[288, 431], [432, 575]])
+    const takes = shot.takes!.map((t) => c.takes.findIndex((x) => x.id === t.id))
+    expect(takes.map((i) => joinsNext(c, i))).toEqual([false, false, true, false, true, false, true, false, false, false, true, false])
+    expect(takes.map((i) => cutsIn(c, i))).toEqual([true, false, true, false, true, false, true, false, true, false, true, false])
+    const doc = { cameras, shots: [shot] }
+    expect(worst(p, doc)).toBeLessThan(1e-6)
+
+    const tool = shotLayout(doc, '')
+    const first = (id: string): number => shot.takes!.findIndex((t) => t.id === id) * n
+    for (const id of ['older', 'nearer']) {
+      expect(tool.rigAt(first(id) + n - 1), id).toEqual(rig(36))
+      expect(tool.rigAt(first(id) + n / 2).yawDeg, id).toBeCloseTo(yawOf(n / 2 / (n - 1)), 9)
+      expect(tool.rigAt(first(id) + n / 2).yawDeg, id).toBeGreaterThan(VIA + 0.1)
+    }
+    for (const id of ['exact', 'short', 'plain']) {
+      expect(tool.rigAt(first(id) + n / 2).yawDeg, id).toBe(VIA)
+      expect(tool.rigAt(first(id) + n - 1).yawDeg, id).toBeCloseTo(yawOf((n - 1) / n), 9)
+      expect(tool.rigAt(first(id) + n - 1).yawDeg, id).toBeLessThan(36)
+    }
+    expect(tool.rigAt(first('rest') + n / 2).yawDeg).toBeCloseTo(yawOf(0.75), 9)
+    expect(tool.rigAt(first('rest') + n - 1).yawDeg).toBeCloseTo(yawOf(1 - 1 / (n * n)), 9)
+    expect(tool.rigAt(first('rest') + n - 1).yawDeg).toBeLessThan(36)
+    expect(tool.rigAt(first('exact-on'))).toEqual(rig(36))
+    expect([first('older-on'), first('rest-on'), first('short-on'), first('nearer-on'), first('plain-on')].map((f) => tool.rigAt(f).yawDeg)).toEqual([36.0001, 36.0001, 35.9999, NEARER, PLAIN])
+    const eye = (f: number): number[] => tool.cameraAt(f).position
+    const apart = Math.hypot(...eye(first('older') + n / 2).map((v, i) => v - eye(first('exact') + n / 2)[i]!))
+    expect(apart).toBeCloseTo(0.26016, 5)
   })
 })
 

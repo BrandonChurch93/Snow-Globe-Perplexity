@@ -5,7 +5,8 @@ import { loadConfig } from './paths.mjs'
 // season, place and own shake. The camera of a frame is worked out as src/film/moves.ts of that order works it out for a
 // take (the distance by ratio, the rest evenly, through a middle camera at half the way, eased, and carried on past both
 // ends at the speed it has there); a frame is drawn with the camera of its own take, also at a time beside it. A moving
-// take whose last camera the next take begins on is laid over one frame more, as that file lays it since ruling 474.
+// take whose last camera the next take begins on is laid over one frame more, as that file lays it since ruling 474,
+// and a take that the next one begins one frame further on from keeps its own frames (order 478): `framesOfWay`.
 // What the shot does not say follows from it by the rules below (order 462): `shotRules`.
 
 const cfg = loadConfig()
@@ -134,6 +135,23 @@ function rigsApart(a, b) {
 }
 
 /**
+ * The frames a take's way is laid over. A take that stands, the last take and a take that a cut follows keep their own:
+ * from the first frame to the last. Where the next take begins exactly on this take's `to`, in the place of the lens,
+ * the aim point and the field of view, the way is one frame longer and the take is on its `to` on that next take's
+ * first frame. Within `JOIN_GAP` of it the same holds, unless the next take begins nearer to where this take's way,
+ * laid over its own frames, is one frame past its last: that take is written the older way and keeps its own frames.
+ */
+function framesOfWay(leg, next) {
+  const own = leg.last - leg.first
+  if (leg.still || !next) return own
+  const gap = rigsApart(leg.to, next.from)
+  if (gap === 0) return own + 1
+  if (gap > JOIN_GAP) return own
+  const onward = rigAt(leg, own > 0 ? easeAt(leg.ease, (own + 1) / own) : 0)
+  return rigsApart(onward, next.from) >= gap ? own + 1 : own
+}
+
+/**
  * The shot as a layout that moves. `doc` is a plan (its `cameras` and `shots`) or one shot by itself; `pick` names the
  * shot where a plan holds more than one `globes` shot. The answer's `cameraAt` takes a frame of the film at `film.fps`,
  * counted from the shot's first frame, whole or not. The shot names its `room`; a shot without one is refused, and so
@@ -166,7 +184,7 @@ export function shotLayout(doc, pick) {
     first += frames
     return { ...leg, first: first - frames, last: first - 1 }
   })
-  const ways = legs.map((l, k) => l.last - l.first + (!l.still && k + 1 < legs.length && rigsApart(l.to, legs[k + 1].from) <= JOIN_GAP ? 1 : 0))
+  const ways = legs.map((l, k) => framesOfWay(l, legs[k + 1]))
   const rigOf = (filmFrame) => {
     const found = legs.findIndex((l) => Math.floor(filmFrame + 1e-6) <= l.last)
     const k = found < 0 ? legs.length - 1 : found
