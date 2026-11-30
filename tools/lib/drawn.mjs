@@ -367,7 +367,10 @@ export function standsInFor({ frame, shown, wanted, have }) {
   return shown !== null && shown > w && shown <= frame ? null : w
 }
 
-/** What the strip says of the picture that a frame of the joined film is shown by. `missing` is the wanted picture it stands in for, or null. */
+/**
+ * What the strip says of the picture that a frame of the joined film is shown by. `missing` is the wanted picture it stands in for, or null.
+ * @param {{ frame: number, shown: number | null, plate?: boolean, missing?: number | null }} of
+ */
 export function stripWords({ frame, shown, plate = false, missing = null }) {
   if (missing !== null) return shown === null ? `card stands in for ${missing}` : `${shown} stands in for ${missing}`
   return shown === frame ? (plate ? 'plate' : '') : `${plate ? 'plate' : 'picture'} of frame ${shown}`
