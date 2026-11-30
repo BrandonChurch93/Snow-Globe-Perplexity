@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 353 · 2026-11-30 09:28 UTC
+Status 354 · 2026-11-30 10:55 UTC
 
-- `out/stills/status/status-353-1.jpg`: Still 595. Winter's twelve best views by its scout, each drawn at 1920x1080 at the final quality and shown small: the whole globe, cottage with lamp and tree, the frost fern on the glass, the base, the lamp, the crown, the door, the icicles, the star.
-- `out/stills/status/status-353-2.jpg`: Still 596. Spring's twelve best views by its scout, each drawn at 1920x1080 at the final quality and shown small: the village through a long lens, the pond, the mossy base with trickle and pool, blossom at the rim of the glass, the stepping stones, door and lantern.
-- `out/stills/status/status-353-3.jpg`: Still 597. Summer's twelve best views by its scout, each drawn at 1920x1080 at the final quality and shown small: the lantern row, door and window, the lanterns at the trunk, seeds at the rim of the glass, the crown, the shell base. The pond's pale panel shows in the second last picture, being mended.
-- `out/stills/status/status-353-4.jpg`: Still 598. Fall's twelve best views by its scout, each drawn at 1920x1080 at the final quality and shown small: the three lit faces mirrored in the table, the miniature through the glass, the lamp, the fence, the cottage, the bats, leaves in the boughs.
+- `out/stills/status/status-354-1.jpg`: Still 599. The foot of winter's tree at 4K at its own size, the main branch left and the mend right: the piece set against the trunk is gone and the grain runs through. Its builder's sheet, not on main yet.
+- `out/stills/status/status-354-2.jpg`: Still 600. The four seasons in a shallow arc in one picture at 1920x1080 at the final quality, winter, spring, summer and fall, each with its own scatter on the table. Its builder's picture, not on main yet.
+- `out/stills/status/status-354-3.jpg`: Still 601. The line of four globes from the front at 1920x1080 at the final quality, winter near and sharp, spring, summer and fall going soft behind it. Its builder's picture, not on main yet.
+- `out/stills/status/status-354-4.jpg`: Still 602. The new cut tool's first trial: the first, middle and last picture of five of its takes, winter's pull back, the door, the lights in the crown, the shake and spring's landing. A trial with guessed cameras, not the film.
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-11-30 09:28 UTC
-clock: phase 6, tick of 24.8 minutes
-phase 6: 102.65 h used of its 12.00 h box
-allowance (after the review): 102.65 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 102.65 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-11-30 10:55 UTC
+clock: phase 6, tick of 87.2 minutes
+phase 6: 104.11 h used of its 12.00 h box
+allowance (after the review): 104.11 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 104.11 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
