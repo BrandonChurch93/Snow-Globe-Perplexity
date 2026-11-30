@@ -416,6 +416,13 @@ const IRON_AFTER = `
 // The pumpkins. The first coordinates of a vertex lie on the face (0.5 the middle of it); the paint is its shade, which face
 // it belongs to and which of the four carvings it wears. An opening is cut by the carving's distance map; behind it a
 // second reading of the map, moved by the thickness of the rind along the line of sight, leaves the cut wall in view.
+// The edge of a cut. The light behind a cut is many times the skin beside it, and a picture's samples are averaged as light:
+// a ramp of light one pixel wide therefore reads on the screen as a step at its dark end, and the step climbs the pixels as
+// a stair. The ramp is `wide` pixels to each side, and across it the share of the brighter side grows as a power of how
+// many times brighter it is (`cut`: the rind's wall over the skin, `wall`: the hollow over the wall), so that what the
+// screen shows climbs evenly. `out` moves the ramp of the cut outward by that share of its half width: its middle then lies
+// where the step lay, and an opening keeps its size.
+const FACE_EDGE = { wide: 1.2, out: 0.4, cut: 16, wall: 4 }
 const PUMPKIN_PAINT = `
 int faceId = int(vBasePaint.y * 8.0);
 float faceCell = floor(vBasePaint.z * 4.0);
@@ -430,9 +437,9 @@ vec2 faceIn = faceUv - faceLine.xy / faceLine.z * uFaceRind;
 float faceInside = step(0.02, faceUv.x) * step(faceUv.x, 0.98) * step(0.02, faceUv.y) * step(faceUv.y, 0.98) * (1.0 - faceStem);
 float faceD = (texture2D(uFaceMap, vec2((faceOrigin.x + faceUv.x) * 0.5, 1.0 - (faceOrigin.y + 1.0 - faceUv.y) * 0.5)).r - 0.5) * 2.0 * uFaceRange;
 float faceD2 = (texture2D(uFaceMap, vec2((faceOrigin.x + clamp(faceIn.x, 0.02, 0.98)) * 0.5, 1.0 - (faceOrigin.y + 1.0 - clamp(faceIn.y, 0.02, 0.98)) * 0.5)).r - 0.5) * 2.0 * uFaceRange;
-float faceAa = max(0.6 * fwidth(faceD), 0.002);
-float faceOpen = smoothstep(-faceAa, faceAa, faceD) * faceInside;
-float faceThrough = smoothstep(-faceAa, faceAa, min(faceD, faceD2) - 0.008) * faceInside;
+float faceAa = max(${FACE_EDGE.wide.toFixed(2)} * fwidth(faceD), 0.002);
+float faceOpen = (pow(${FACE_EDGE.cut.toFixed(1)}, smoothstep(-faceAa, faceAa, faceD + ${FACE_EDGE.out.toFixed(2)} * faceAa)) - 1.0) / ${(FACE_EDGE.cut - 1).toFixed(1)} * faceInside;
+float faceThrough = (pow(${FACE_EDGE.wall.toFixed(1)}, smoothstep(-faceAa, faceAa, min(faceD, faceD2) - 0.008)) - 1.0) / ${(FACE_EDGE.wall - 1).toFixed(1)} * faceInside;
 float faceGlowing = uFaceGlow[faceId];
 float baseAo = vBasePaint.x;
 float faceRib = baseNoise(vBasePos * 1.7) * 0.6 + baseNoise(vBasePos * 5.0) * 0.4;
