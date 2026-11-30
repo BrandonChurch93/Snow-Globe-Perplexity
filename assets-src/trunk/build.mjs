@@ -320,4 +320,16 @@ for (let i = 0; i < at.count; i++) {
   out = Math.max(out, d)
   if (d > -0.5) close++
 }
-console.log(`trunk: ${triangles} triangles in ${parts.length} pieces (${T.limbs.length} chains), the stem ${stem.triangles} in ${stem.rows} rows, ${stem.dense} of them ${FOOT.around} round at the foot set up to ${(1 + stem.crowd).toFixed(2)} times as close on the roots as between them, bark maps ${MAP_PX} px; no vertex lies more than ${out.toFixed(2)} mm outside the solid, ${((100 * close) / at.count).toFixed(1)}% lie on it or less than 0.5 mm under it`)
+const TURN = { from: 12, to: 0, step: 0.02, around: 1440, most: 0.05 }
+let back = 0
+for (let i = 0; i < TURN.around; i++) {
+  const phi = (i / TURN.around) * TAU
+  let far = -Infinity
+  for (let k = 0; k <= Math.round((TURN.from - TURN.to) / TURN.step); k++) {
+    const r = T.trunkForm(phi, TURN.from - k * TURN.step)
+    if (r > far) far = r
+    else back = Math.max(back, far - r)
+  }
+}
+if (back > TURN.most) throw new Error(`the foot turns back toward the axis by ${back.toFixed(3)} mm on the way down, more than ${TURN.most} mm`)
+console.log(`trunk: ${triangles} triangles in ${parts.length} pieces (${T.limbs.length} chains), the stem ${stem.triangles} in ${stem.rows} rows, ${stem.dense} of them ${FOOT.around} round at the foot set up to ${(1 + stem.crowd).toFixed(2)} times as close on the roots as between them, bark maps ${MAP_PX} px; no vertex lies more than ${out.toFixed(2)} mm outside the solid, ${((100 * close) / at.count).toFixed(1)}% lie on it or less than 0.5 mm under it; without its bark the skin turns back toward the axis by no more than ${back.toFixed(3)} mm on the way down from ${TURN.from} mm to the ground, in ${TURN.around} directions round the stem`)
