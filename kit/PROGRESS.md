@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 371 · 2026-11-30 22:09 UTC
+Status 372 · 2026-11-30 22:32 UTC
 
-- `out/stills/status/status-371-1.jpg`: Still 664. Fall's vines at two places at 3840x2160 at own size, before at the left and after at the right. Before, the warm light lies on the vines as small gold blobs with stepped edges; after, it runs along each vine as fine dashes. Its mender's cut, not on main yet.
-- `out/stills/status/status-371-2.jpg`: Still 665. The air in fall's dome at 3840x2160 at own size, before at the left and after at the right. Before, ribbons of fine parallel pale lines and a long level golden one; after, soft pale bands without inner lines, the long one gone, and a hard step at one joint that is ordered to be mended. Its mender's cut, not on main yet.
-- `out/stills/status/status-371-3.jpg`: Still 666. Fall's three runs of wax at 3840x2160 at own size, before at the left and after at the right. Before, thick stalks standing on their pools with flat cut tops; after, thin curls with no cut end that still rise from their pools, ordered to become flat ribbons on the wood. Its mender's cut, not on main yet.
-- `out/stills/status/status-371-4.jpg`: Still 667. The storm in fall's first take at 1920x1080 at three places of the camera's way, before at the left and after at the right; in each pair the same picture to my eye. Its mender's sheet, not on main yet.
+- `out/stills/status/status-372-1.jpg`: Still 668. An eye and the left end of the mouth of one carved face on fall's base, at four times out of a 3840x2160 picture, before at the left and after at the right. Before, the slanted cut edges run in small stair steps; after, each edge is an even soft ramp. Its mender's cut, not on main yet.
+- `out/stills/status/status-372-2.jpg`: Still 669. Fall's two small pumpkins at 3840x2160 at own size, before at the left and after at the right. Above, the door pumpkin's carved face is blocky before and cut clean after; below, the tree's pumpkin is stair stepped in both, and the same cut is ordered for it. Its mender's cut, not on main yet.
+- `out/stills/status/status-372-3.jpg`: Still 670. Fall's pond at the bottom edge of one camera at 3840x2160 at own size, in three rows. Before, a cloud of fine sharp green dots on the blurred water; in the first try fewer dots and the cream sheen gone dull; in the second try larger green blobs and broad swells. Neither try is taken; one more try is ordered.
+- `out/stills/status/status-372-4.jpg`: Still 671. Three cameras for the end of the take that rises to the bats, at 1920x1080 at the final quality, at rest. Above, the film's camera with two small bats; in the middle, the first trial with each bat about a sixth of the width; below, the second trial. The first trial goes into the new plan.
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-11-30 22:09 UTC
-clock: phase 6, tick of 69.5 minutes
-phase 6: 115.34 h used of its 12.00 h box
-allowance (after the review): 115.34 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 115.34 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-11-30 22:32 UTC
+clock: phase 6, tick of 22.6 minutes
+phase 6: 115.71 h used of its 12.00 h box
+allowance (after the review): 115.71 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 115.71 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
