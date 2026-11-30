@@ -12378,18 +12378,26 @@ describe('order 418, the stop of a render counts what lies on disk: the render l
     const beatFile = path.join(p.H, 'heartbeat.json')
     const jobFile = path.join(p.H, 'job.json')
     try {
+      // the stand-in of the second start was ended while it waited before frame 10, and its sign of that wait lies
+      // there still: it is taken away, so that the sign below is the one of this start
+      fs.rmSync(mark(10), { force: true })
       // the third start: the line answers that the work runs
       const started = line410(p.root, 'render', [], SWITCHES)
       expect(started.code, started.out).toBe(3)
       const job = readJson(jobFile) as Job
       expect(job).toMatchObject({ cmd: 'render', state: 'running', stops: 2, doneBefore: 16 })
       expect(job.id).not.toBe(p.two.job.id)
-      // the stand-in waits before frame 10, until a heartbeat of this work, written just now, says 16
+      // the stand-in waits before frame 10, until a heartbeat of this work, written just now, says 16. It is one that
+      // was written while the stand-in waits, so the timer of the work wrote it and the next one is 20 s away. The
+      // heartbeat that the work writes at the start of a tool (order 410, MUST 8) is not taken: the timer's can come
+      // right behind it, and then the exit below would not come before the next heartbeat (MEASURED once in the
+      // whole set: the two were 345 ms apart)
       await until(() => fs.existsSync(mark(10)), 300000, 'the stand-in of the film\'s tool did not come to frame 10')
+      const waitsSince = fs.statSync(mark(10)).mtimeMs
       const beat = await until(() => {
         try {
           const b = readJson(beatFile) as { id: string; time: string; framesDone?: number }
-          return b.id === job.id && b.framesDone === 16 && Date.now() - Date.parse(b.time) < 1000 ? b : null
+          return b.id === job.id && b.framesDone === 16 && Date.parse(b.time) > waitsSince && Date.now() - Date.parse(b.time) < 1000 ? b : null
         } catch {
           return null
         }
