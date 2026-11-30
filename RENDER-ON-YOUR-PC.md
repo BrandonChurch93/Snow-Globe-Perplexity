@@ -58,7 +58,8 @@ of 2.1, which may bring a newer one. Carry on in the newer copy at the step you 
 8. Change no setting of Windows, of the graphics driver or of Chrome, and no registry value. Where a report names a
    setting, it is for Brandon to change.
 9. Never mix the work of two computers. Copy nothing from another machine into the clone's folder `out`. The tool
-   refuses frames that another graphics card drew.
+   refuses frames that another graphics card drew. The folder `out` of the clone and every folder inside it are
+   the tool's own: neither you nor Brandon puts a file or a link of his own into them.
 
 ## How every command here behaves
 
