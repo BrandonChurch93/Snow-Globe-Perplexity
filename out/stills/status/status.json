@@ -1,52 +1,51 @@
 {
-  "number": 350,
-  "time": "2026-11-30 08:16 UTC",
+  "number": 351,
+  "time": "2026-11-30 08:38 UTC",
   "phase": "6",
   "unit": "",
   "lines": [
-    "Status 350 · 2026-11-30 08:16 UTC · Phase 6",
-    "Status 350, 1:16 AM MT Nov 30. Nothing waits on you.",
-    "Your message of 12:53 AM is applied; the log carries it as decision 441 with your own words quoted. In short: the tree's foot is being remade, the film is being cut anew as a showcase with close moving takes in every season, the return to winter at the end is cut, no sound credit is spent, and when all of it is finished you get the new film at low resolution to review before the final render is planned.",
-    "The tree. What you saw is a real fault, and all four seasons carry it: the trunk with its roots is one shared model that every season's tree uses. By my reading of the model's code, which the builder checks against the model itself before it changes anything, the trunk is one column and each root a tube of its own, joined to it along a hard edge, so in winter's close shot the roots read as pieces set against the trunk: a block with a level top, a dark fin with a notch, each piece with its own grain (Still 586, out of the Without Prompt film at 58.0 s). Winter's close shot is the only one in today's film near enough to show it plainly (Still 587). A builder has the order to remake the foot as one piece of wood, the roots flaring out of the trunk with the grain running through, and to prove it close up in all four seasons. Its first look is due within 60 minutes of 1:10 AM and the whole by 4:10 AM.",
-    "The new cut, a first draft (Still 588). Winter opens seen close and pulls back to the whole globe as today, then gets two close moving takes. Spring, summer and fall each show the whole globe first while their storm settles, then four close takes each, the camera moving round the cottage, the tree, the base and one further side. The film ends on the four seasons in one picture, shaken at once, instead of going back to winter. That makes 24 takes, 14 of them close, where today's film has 9 shots, and 62.4 s where today's runs 60.0 s, with the prompt opening of 12.3 s before it in the With Prompt film. In the draft every cut falls on a beat of the music. It is a draft: the takes are settled by what the scouting shows, and fresh reviewers judge the plan before the film is drawn.",
-    "At work since 1:10 AM on orders 448 to 451, seven fresh builders and scouts: the foot's builder; four scouts, one for each season, who draw their globe from all round, front, sides, back, low and close, to find its best views and camera moves and to say whether the sides and the back hold up, due by 2:30 AM; a builder trying several globes in one picture, due by 3:40 AM; and a builder giving the film tool takes with their own cameras inside a season, due by 4:10 AM. Their findings go into the plan, and the plan comes to you with the chosen views as pictures.",
-    "The sound. Nothing is generated and no credit is spent. The four seasons' kept music will be laid anew to the new lengths. I read the cranking you name as the music box sound; counted without the prompt opening, today's film lays it twice, at 0 s and at 57.6 s. It is not laid at the end again. At the film's first second it stays, since you named the end alone; one word from you takes it out there too.",
-    "The prompt opening stays as you accepted it. In the new film its four ticks sit on the four check marks, as in Preview 17, at 9.3, 10.2, 11.1 and 11.9 s; three of those are times you heard in the film, the tick at 8.4 s goes and the one at 11.9 s comes. That waits only for its fresh review, due by 1:34 AM. The With Prompt film of the old cut is not joined once more, since the new film replaces it.",
-    "Phases 0 to 5 are complete. Phase 6, the films, now in five steps. One: the foot mended and the new cut scouted, planned and reviewed; you receive the plan with pictures. Two: the new film drawn and reviewed; you receive it for your review at 960x540 and at 1920x1080, with and without the prompt opening. Three, after your yes: the record round, then the portfolio loop and its screenshot, which wait for the mended foot because spring's loop shows the trunk. Four: the render handoff, one file to follow on your PC, brought up to the new film, after a fresh reading and a second hosted proof. Five: the 4K render runs on your PC when you start it, and you receive With Prompt, Without Prompt, Portfolio Looping Video and Portfolio Screenshot.",
-    "What landed since Status 349. Your message, saved word for word at 12:53 AM. Decision 441, logged at 1:01 AM and READ back from GitHub on the main branch at commit 4eeff2a9. The seven orders, sent at 1:10 AM. Nothing was merged into the build and nothing was published since.",
-    "Pictures with this status. Still 586: the foot of winter's tree, enlarged out of the Without Prompt film at 58.0 s. Still 587: each season at the closest its camera comes in today's film, winter at 0.0 s, spring at 17.0 s, summer at 29.0 s and fall at 41.0 s. Still 588: today's cut above the first draft of the new cut, on one time line.",
-    "Sound credits stand at 7,420 of 10,000 and stay there: music 4,851, sound effects 2,569, summed again from the ledger's 52 lines for this status. Nothing was generated. Free disk stands at 3,155 MiB against the floor of 3,072, measured for this status.",
+    "Status 351 · 2026-11-30 08:38 UTC · Phase 6",
+    "Status 351, 1:38 AM MT Nov 30. Nothing waits on you.",
+    "The four scouts' first pictures are in (Stills 589 to 592): each season's globe at rest from 12 directions round it, in steps of 30 degrees, at draft quality. Under each picture stands its scout's word. Of the 48 wide views 12 hold, 16 are limited and 20 fail. The whole globe holds as a wide picture only near the front: winter and fall up to 30 degrees to either side, spring at the front and 30 degrees to one side, summer from 60 degrees on one side to 30 on the other.",
+    "Why the sides and the back fail, as the scouts write on the sheets: the room behind the globe is black or bare there in all four seasons; winter's frost fern turns to the camera and ends in a straight line; spring's mist stands as hard edged cream sheets; fall shows a green band across the lower glass and a blank back wall on its cottage; summer's base shows a seam at the back and a brown ribbon at its side. The cottages and trees themselves are solid from behind in winter, spring and summer. You asked for side and back views only if they look good and wrote no worries if not, so I plan the new film's whole globe views inside that front arc and leave the room, the frost, the mist and the bases as they are. Close views of the things inside, and how far round each of them holds, are what the scouts test now; their whole is due by 2:30 AM.",
+    "The tree's foot. Its builder first measured what its proof costs: by its report one still at 3840x2160 at the final quality takes 228.6 s on its machine and the proof needs about 68 of them, about 4.3 hours for one machine. I ruled that nothing is drawn smaller or at a lower quality; instead four helper machines draw those stills for it (order 452, sent 1:28 AM), and all four reported ready by 1:30 AM. The builder's first look at the mended foot is due by 2:10 AM, its whole by 4:10 AM.",
+    "The prompt opening's four ticks on the check marks. Their fresh reviewer said yes to the merge at 1:23 AM with nothing that must change, a score of 10 of 10 and three points that should be tidied, which I carry into the sound order. It is merged here, and the whole test run is going on it since 1:26 AM. It goes to GitHub when that run and the two checks after it end clean; until then GitHub's main branch stands as at Status 350, and this status's log entry goes up together with the merge.",
+    "A finding for the new cut. On the main branch a take that brings its own camera cannot yet bring its own lens or aim to the side: the film takes aperture and focus from the named camera. The summer scout measured it, four stills with different lens and aim values coming out byte for byte the same, and I read the same in the code. The cut's builder now adds it, so that close takes can focus on what they look at, with today's pictures staying byte for byte the same; its first push with the cut's form is due by 2:10 AM, its whole by 4:10 AM. The builder trying several globes in one picture sends a first look by 2:00 AM and its whole by 3:40 AM.",
+    "Phases 0 to 5 are complete. Phase 6, the films, in five steps. One: the foot mended and the new cut scouted, planned and reviewed; you receive the plan with pictures. Two: the new film drawn and reviewed; you receive it for your review at 960x540 and at 1920x1080, with and without the prompt opening. Three, after your yes: the record round, then the portfolio loop and its screenshot, which wait for the mended foot because spring's loop shows the trunk. Four: the render handoff, one file to follow on your PC, brought up to the new film, after a fresh reading and a second hosted proof. Five: the 4K render runs on your PC when you start it, and you receive With Prompt, Without Prompt, Portfolio Looping Video and Portfolio Screenshot.",
+    "What landed since Status 350. The four scouts' first sheets. The reviewer's yes on the ticks. Order 452 to the four helper machines. Two rulings, to the foot's builder and to the cut's builder, both noted. To keep the disk above its floor, the 50 pieces the old Without Prompt film at 1920x1080 was joined from were removed at 1:23 AM, 139.0 MiB, after each was read back equal to its recorded checksum; both joined films stay here, and the files you have are untouched. Nothing was published. A correction to my own record: I had filed the first mails of three scouts from my own summary and not from their words; those three files are now marked as not the scouts' words, and the scouts send the text again. What this status says of their pictures I read off the pictures themselves.",
+    "Pictures with this status. Still 589: winter. Still 590: spring. Still 591: summer. Still 592: fall. Each shows the globe from 12 directions, the front and its neighbours in the middle row, with the scout's word under each view.",
+    "Sound credits stand at 7,420 of 10,000 and stay there: music 4,851, sound effects 2,569, summed again from the ledger's 52 lines for this status. Nothing was generated. Free disk stands at 3,284 MiB against the floor of 3,072, measured for this status.",
     "Still open with you, unchanged: the two what-ifs of Preview 12 (the sand mound leaving, fall's faces going out) stay off the film until you say yes.",
-    "Not verified: how any of the sound is heard, since a model cannot hear. The cause of the tree's fault beyond my reading of the code, until the foot's builder has checked it. Whether the sides and the back of the globes hold up to a camera, until the scouts' pictures are in. Whether several globes stand in one picture at the film's quality, until the trial is in. The mend of the ticks beyond my own reading, until its fresh reviewer has answered. The films as an eye sees them in motion.",
-    "phase 6: 101.45 h used of its 12.00 h box",
-    "allowance (after the review): 101.45 h used of 12.00 h allowed",
+    "Not verified: how any of the sound is heard, since a model cannot hear. The scouts' words beyond what their sheets show at reduced size; I have not looked at each of the 48 pictures at its own size. The times of the foot's builder, which are its report and not measured here. Whether close takes from the side hold and whether several globes stand in one picture at the film's quality, until those pictures are in. The merge of the ticks, until the whole test run has ended clean.",
+    "phase 6: 101.81 h used of its 12.00 h box",
+    "allowance (after the review): 101.81 h used of 12.00 h allowed",
     "App: https://snow-globe-seasons.pplx.app",
     "Review page: https://snow-globe-seasons.pplx.app/review.html"
   ],
   "pictures": [
     {
-      "file": "out/stills/status/status-350-1.jpg",
-      "caption": "Still 586. The foot of winter's tree, enlarged out of the Without Prompt film at 58.0 s: a block with a level top, a dark fin with a notch, roots with their own grain. The fault you named, being remade as one piece of wood.",
-      "w": 1120,
-      "h": 1080
+      "file": "out/stills/status/status-351-1.jpg",
+      "caption": "Still 589. Winter from 12 directions round the globe at draft quality, the front and its neighbours in the middle row. Its scout's word under each view: 3 hold, 2 limited, 7 fail.",
+      "w": 1200,
+      "h": 688
     },
     {
-      "file": "out/stills/status/status-350-2.jpg",
-      "caption": "Still 587. Each season at the closest its camera comes in today's film: winter at 0.0 s, spring at 17.0 s, summer at 29.0 s, fall at 41.0 s. Only winter is seen close.",
+      "file": "out/stills/status/status-351-2.jpg",
+      "caption": "Still 590. Spring from 12 directions round the globe at draft quality, the front and its neighbours in the middle row. Its scout's word under each view: 2 hold, 5 limited, 5 fail.",
       "w": 1200,
-      "h": 675
+      "h": 726
     },
     {
-      "file": "out/stills/status/status-350-3.jpg",
-      "caption": "Still 588. Today's cut above and a first draft of the new cut below, on one time line: 24 takes in 62.4 s, 14 of them close, ending on the four seasons in one picture.",
+      "file": "out/stills/status/status-351-3.jpg",
+      "caption": "Still 591. Summer from 12 directions round the globe at draft quality, the front and its neighbours in the middle row. Its scout's word under each view: 4 hold, 6 limited, 2 fail.",
       "w": 1200,
-      "h": 675
+      "h": 689
     },
     {
-      "file": "out/stills/status/status-350-4.jpg",
-      "caption": "Still: fall landed hero, hd, draft",
+      "file": "out/stills/status/status-351-4.jpg",
+      "caption": "Still 592. Fall from 12 directions round the globe at draft quality, the front and its neighbours in the middle row. Its scout's word under each view: 3 hold, 3 limited, 6 fail.",
       "w": 1200,
-      "h": 675
+      "h": 691
     }
   ]
 }
