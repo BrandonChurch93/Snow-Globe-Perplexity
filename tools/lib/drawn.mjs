@@ -37,8 +37,15 @@ function holdPictures(dir, recordFile, record, say) {
 }
 
 export function readPlan(file) {
-  const text = fs.readFileSync(path.resolve(String(file)), 'utf8')
-  const plan = JSON.parse(text)
+  if (typeof file !== 'string' || file === '') throw new Error('--plan needs the file of a plan, as cut/FORM.md describes it')
+  let plan
+  try {
+    plan = JSON.parse(fs.readFileSync(path.resolve(file), 'utf8'))
+  } catch (err) {
+    if (err instanceof SyntaxError) throw new Error(`the plan in ${file} is not JSON: ${err.message.replace(/\s+/g, ' ')}`)
+    throw new Error(err.code === 'ENOENT' ? `there is no plan at ${file}: the file is not there` : `the plan at ${file} cannot be read: ${err.message}`)
+  }
+  if (typeof plan !== 'object' || plan === null || Array.isArray(plan)) throw new Error(`the plan in ${file} is not an object with an id and a list of shots`)
   if (typeof plan.id !== 'string' || !/^[a-z0-9][a-z0-9-]*$/.test(plan.id)) throw new Error(`the plan in ${file} has no id of small letters, digits and hyphens`)
   return { plan, sha: sha256(JSON.stringify(plan)) }
 }

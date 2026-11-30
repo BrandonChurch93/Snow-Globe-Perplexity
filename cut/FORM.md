@@ -214,7 +214,7 @@ So a plan becomes the film by copying its `shots` to `film.shots` and its `camer
 
 With the shots of today, which give no takes, the differences are these and no others: `version`, the new `takes`, `cuts` (an empty list) and `globes` (an empty list), `music` in each section, and the `music-box` cue at the end gone.
 
-`npm run cut` writes the cut list of the config's shots to `cut/`. `npm run cut -- --plan cut/TRIAL-451.json` writes the cut list of a plan to `cut/<the plan's id>/` and changes nothing in `cut/` itself.
+`npm run cut` writes the cut list of the config's shots to `cut/`. `npm run cut -- --plan cut/TRIAL-451.json` writes the cut list of a plan to `cut/<the plan's id>/` and changes nothing in `cut/` itself. A plan file that is not there, one that is not JSON and a plan that is refused each end the tool with exit code 1 and write nothing, before a browser is opened: in one line where there is one reason, and in a line for each reason under the first where there are several.
 
 ## An animatic of a plan
 

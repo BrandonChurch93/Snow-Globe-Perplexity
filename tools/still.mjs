@@ -15,7 +15,10 @@ try {
   console.error(plainWords(err))
   process.exit(1)
 }
-const session = await Session.open({ local: args.local === true })
+const session = await Session.open({ local: args.local === true }).catch((err) => {
+  console.error(plainWords(err))
+  process.exit(1)
+})
 try {
   const r = await renderStill(session, spec, { noext, force: args.force === true, file, aid: true })
   const what = `${spec.id || `${spec.season} ${spec.state} ${spec.camera}`}, ${spec.format}, ${spec.tier}${spec.diag ? `, ${spec.diag} view` : ''}${spec.noAir ? ', without the air (a measuring aid, not a judged picture)' : ''}`
