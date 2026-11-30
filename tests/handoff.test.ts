@@ -1810,7 +1810,9 @@ describe('order 312: where the files are, what a pass rests on, and where the wo
     expect(middle).toContain('node tools/handoff.mjs status')
     expect(middle).toContain('Start nothing by a guess: not the render, not the setup')
     // the one sentence that is a FAIL and no stop is the same in the tool and in every table of the file
-    expect(tool.split('is still at work in the background').length - 1).toBeGreaterThanOrEqual(3)
+    // (order 410, MUST 8: the sentence of RUNNING is made in tools/lib/handoff.mjs now, so the tool holds these words twice, in its two FAILs)
+    expect(tool.split('is still at work in the background').length - 1).toBeGreaterThanOrEqual(2)
+    expect(fs.readFileSync(rel('tools', 'lib', 'handoff.mjs'), 'utf8').split('is still at work in the background').length - 1).toBeGreaterThanOrEqual(2)
     expect(tool).not.toMatch(/" is at work in the background and holds/)
     expect(md.split('`"<word>" is still at work in the background`').length - 1).toBeGreaterThanOrEqual(2)
   })
@@ -5016,8 +5018,9 @@ describe('order 396: work in the background that has stood still for a stated ti
     expect(flat).toContain(`One stop the tool makes itself. Work in the background that stands still is ended by the tool: when a tool it started has written no line, finished no new frame and written no file of the work for ${L.STILL_MINUTES} minutes (longer on a machine whose short test showed that a frame of the film takes long there or that healthy work is silent for long; the report of that test names the time), the work ends that tool, all that the tool had started and the browsers it recorded, and the last line says \`FAIL: "<word>" was stopped before it ended: it stood still\`, with how long nothing moved, which tool stood still and the last line that tool wrote, if it wrote one. A line in which a tool says that it waits for another render of this clone, or that a frame is overdue, does not count as a line here, and a file that another program writes does not count as a file of the work. It is a stop like every other: it is counted, nothing finished is lost, and the rule above holds for it.`)
     // (order 423, d: the row says what the tool knows when it answers, and no more)
     // (order 422, point 4: rule 9 of the file gained a line, so the two lines lie one line further down)
-    expect(guide.split('\n')[74]).toContain('| `RUNNING:` | 3 | the work was alive in the background when the line answered | run the very same line again, as often as it takes. Start nothing else in between |')
-    expect(guide.split('\n')[144]).toBe('- `RUNNING:` is the answer of work that goes on. Run the same line again.')
+    // (order 410, MUST 8: the row sends the sentence that is for Brandon to him, and the line below it says what the answer is of)
+    expect(guide.split('\n')[74]).toContain('| `RUNNING:` | 3 | the work was alive in the background when the line answered | run the very same line again, as often as it takes. Start nothing else in between. Where its sentence says `Give Brandon this sentence, once, and go on`, write it to him too |')
+    expect(guide.split('\n')[144]).toBe('- `RUNNING:` is the answer of work whose process was alive when the line answered. Run the same line again.')
     expect(guideCommands(guide).size).toBe(27)
   })
 })
@@ -5268,8 +5271,9 @@ describe('order 405: the stop of a render names the status line where the render
     expect(guide).toContain('| `"render" was stopped before it ended` (sleep, a restart, a closed window) | a stop: "Stop and recovery, one rule" is the whole rule for it |')
     // (order 423, d: the row says what the tool knows when it answers, and no more)
     // (order 422, point 4: rule 9 of the file gained a line, so the two lines lie one line further down)
-    expect(guide.split('\n')[74]).toContain('| `RUNNING:` | 3 | the work was alive in the background when the line answered | run the very same line again, as often as it takes. Start nothing else in between |')
-    expect(guide.split('\n')[144]).toBe('- `RUNNING:` is the answer of work that goes on. Run the same line again.')
+    // (order 410, MUST 8: the row sends the sentence that is for Brandon to him, and the line below it says what the answer is of)
+    expect(guide.split('\n')[74]).toContain('| `RUNNING:` | 3 | the work was alive in the background when the line answered | run the very same line again, as often as it takes. Start nothing else in between. Where its sentence says `Give Brandon this sentence, once, and go on`, write it to him too |')
+    expect(guide.split('\n')[144]).toBe('- `RUNNING:` is the answer of work whose process was alive when the line answered. Run the same line again.')
     expect(guideCommands(guide).size).toBe(27)
   })
 })
@@ -13330,5 +13334,228 @@ describe('order 410, MUST 3: the longest silence of each watched tool that then 
     expect(L.fittedFrameSeconds({ each: 1.5, perSample: 0.25 }, { 'film-b': [24, 96, 24], loop: [48] })).toBe(25.5)
     expect(L.fittedFrameSeconds({ each: 1.5, perSample: 0 }, { 'film-b': [96] })).toBe(0)
     expect(L.fittedFrameSeconds(null, { 'film-b': [96] })).toBe(0)
+  })
+})
+
+describe('order 410, MUST 8, with order 414 h and order 418 f: a line that answers RUNNING says what the heartbeat of the work holds and no more', () => {
+  const WIN = process.platform === 'win32'
+  const HEAD = '"still-test" is still at work in the background'
+  const GO = 'Run the same line again to go on following it: node tools/handoff.mjs still-test'
+  const LONG = (limit: string) => ` That is as long as watched work may stand still on this machine (${limit}). Give Brandon this sentence, once, and go on.`
+  const standIn = (how: string, still: number) => `tools/handoff-stand-in.mjs ${how} out/work/handoff/still-test ${still}`
+  const plain = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  /** The answer of a tool that is not watched: the seconds of its silence are the one group. */
+  const notWatched = (tool: string, more: string) => new RegExp(`^RUNNING: ${plain(HEAD)}\\. By its heartbeat of \\d+ s ago the tool at work, ${plain(tool)}, is not watched, so no time ends it, and it had written no line for (\\d+) s\\.${more} ${plain(GO)}$`)
+  const moved = (tool: string) => new RegExp(`^RUNNING: ${plain(HEAD)} and nothing is wrong: by its heartbeat of \\d+ s ago the tool at work, ${plain(tool)}, has moved since the last look\\. ${plain(GO)}$`)
+
+  it.skipIf(WIN)('410 MUST 8 1, command line: a tool that the work does not watch writes one line, then nothing, and never ends. No answer says that nothing is wrong: each names the tool, says that it is not watched and that no time ends it, and for how long it had written no line. Once that is as long as watched work may stand still, the answer says so and tells to give Brandon the sentence, and the tool is left at work', () => {
+    const { root, H } = scratchWatch()
+    try {
+      const tool = standIn('unwatched', 3)
+      const first = lineWatch(root, 'unwatched')
+      expect(first.code, first.out).toBe(3)
+      // red on the commit before: the line said that nothing is wrong, of a tool that nothing watches
+      expect(first.last).not.toContain('nothing is wrong')
+      expect(first.last).toMatch(notWatched(tool, `(${plain(LONG('3 s'))})?`))
+      const second = lineWatch(root, 'unwatched')
+      expect(second.code, second.out).toBe(3)
+      expect(second.last).not.toContain('nothing is wrong')
+      // the tool wrote its one line at its start: by the heartbeat of this answer it had been silent for 19 s at least
+      expect(second.last).toMatch(notWatched(tool, plain(LONG('3 s'))))
+      expect(Number(notWatched(tool, plain(LONG('3 s'))).exec(second.last)?.[1])).toBeGreaterThanOrEqual(19)
+      // the heartbeat holds what the sentence says: the tool, that it is not watched, since when it is silent, and the time
+      const beat = readJson(path.join(H, 'heartbeat.json'))
+      expect(beat).toMatchObject({ cmd: 'still-test', tool, watched: false, limitSeconds: 3 })
+      expect(Date.parse(beat.time) - Date.parse(beat.quietSince)).toBeGreaterThanOrEqual(19000)
+      // no time ended it: the tool and the work live, and the record of the work says that it is at work
+      expect(Machine.processStart(startsWatch(H)[0].tool)).not.toBeNull()
+      expect(readJson(path.join(H, 'job.json'))).toMatchObject({ cmd: 'still-test', state: 'running' })
+    } finally {
+      sweepWatch(root)
+    }
+  }, 240000)
+
+  it.skipIf(WIN)('410 MUST 8 2, command line: the same tool where the time is longer than its silence. The answers name the tool and its silence and hold no word for Brandon; and the line that the work writes once a minute by a timer is no line of the work: after it the silence is still counted from the tool\'s own last line', () => {
+    const { root, H } = scratchWatch()
+    try {
+      const tool = standIn('unwatched', 1000)
+      const first = lineWatch(root, 'unwatched', 1000)
+      expect(first.code, first.out).toBe(3)
+      // red on the commit before: the line said that nothing is wrong
+      expect(first.last).not.toContain('nothing is wrong')
+      expect(first.last).toMatch(notWatched(tool, ''))
+      expect(readJson(path.join(H, 'heartbeat.json'))).toMatchObject({ tool, watched: false, limitSeconds: 1000 })
+      // four more answers, 100 s and more after the start: the work has written its line of the minute by then
+      let last = first
+      let printed = first.out
+      for (let n = 0; n < 4; n++) {
+        last = lineWatch(root, 'unwatched', 1000)
+        printed += last.out
+        expect(last.code, last.out).toBe(3)
+        expect(last.last).toMatch(notWatched(tool, ''))
+      }
+      expect(printed).toContain('heartbeat: the stand-in tool, 1 frames on disk')
+      // a silence of under 75 s here would be one counted from the line of the timer
+      expect(Number(notWatched(tool, '').exec(last.last)?.[1])).toBeGreaterThanOrEqual(75)
+      expect(Machine.processStart(startsWatch(H)[0].tool)).not.toBeNull()
+    } finally {
+      sweepWatch(root)
+    }
+  }, 300000)
+
+  it.skipIf(WIN)('410 MUST 8 3, command line: a watched tool that works slowly and well. The answer says that nothing is wrong and what it rests on: the tool by its name, and that it has moved since the last look by a heartbeat whose age it names. The same line then ends well', () => {
+    const { root, H } = scratchWatch()
+    try {
+      const tool = standIn('slow', 5)
+      const r = lineWatch(root, 'slow', 5)
+      expect(r.code, r.out).toBe(3)
+      // red on the commit before: the sentence named no tool and no move, so it said no more than that a process lived
+      expect(r.last).toMatch(moved(tool))
+      expect(readJson(path.join(H, 'heartbeat.json'))).toMatchObject({ cmd: 'still-test', tool, watched: true, limitSeconds: 5 })
+      const end = toItsEndWatch(root, 'slow', 5)
+      expect(end.code, end.out).toBe(0)
+      // at its end no tool is at work, and the last heartbeat names none
+      expect(readJson(path.join(H, 'heartbeat.json'))).toMatchObject({ tool: '', watched: false })
+    } finally {
+      sweepWatch(root)
+    }
+  }, 240000)
+
+  it.skipIf(WIN)('410 MUST 8 4, command line: a watched tool draws one frame, says one line and then stands. The first answer says that it has moved since the last look. The next one does not say that nothing is wrong: it says that the tool has not moved since the last look, how long ago that look was, for how long it had not moved, and after which time the tool ends it by itself', () => {
+    const { root, H } = scratchWatch()
+    try {
+      const tool = standIn('never', 100)
+      const first = lineWatch(root, 'never', 100)
+      const second = lineWatch(root, 'never', 100)
+      expect(first.code, first.out).toBe(3)
+      expect(second.code, second.out).toBe(3)
+      // red on the commit before: the second answer said that nothing is wrong, of a tool that had not moved since the first
+      expect(second.last).not.toContain('nothing is wrong')
+      expect(first.last).toMatch(moved(tool))
+      const stands = new RegExp(`^RUNNING: ${plain(HEAD)}\\. By its heartbeat of \\d+ s ago the tool at work, ${plain(tool)}, has not moved since the last look, (\\d+) s ago: it had not moved for (\\d+) s at that heartbeat\\. The tool ends it by itself once nothing has moved for 100 s\\. ${plain(GO)}$`)
+      expect(second.last).toMatch(stands)
+      const [, look, quiet] = stands.exec(second.last) ?? []
+      // the last look is the first answer, one following of 20 s ago; the tool's last move lies before it
+      expect(Number(look)).toBeGreaterThanOrEqual(19)
+      expect(Number(look)).toBeLessThan(40)
+      expect(Number(quiet)).toBeGreaterThanOrEqual(5)
+      // the record of what the lines have seen holds the time of the look
+      const seen = readJson(path.join(H, 'job-seen.json'))
+      expect(seen.id).toBe(readJson(path.join(H, 'job.json')).id)
+      expect(Date.parse(seen.looked)).toBeGreaterThan(Date.now() - 60000)
+      expect(readJson(path.join(H, 'heartbeat.json'))).toMatchObject({ tool, watched: true, limitSeconds: 100 })
+    } finally {
+      sweepWatch(root)
+    }
+  }, 240000)
+
+  // what the sentence says in each case, by the function that the line calls
+  const now = Date.parse('2026-11-30T12:00:00.000Z')
+  const ago = (seconds: number) => new Date(now - seconds * 1000).toISOString()
+  const RENDER = 'node tools/handoff.mjs render'
+  const FILM = 'tools/master.mjs --what film-b --first 120 --last 143'
+  const ENCODE = 'tools/master.mjs --encode --what film-a'
+  const COUNT = 'heartbeat: film B, 120 of 3600 frames done, 3480 left, 14.20 s a frame, expected end about 03:10 (13 h 40 min from now)'
+  const said = (beat: Record<string, unknown> | null, lastLook = now - 510000) => L.runningSays({ cmd: 'render', beat, lastLook, now, sameLine: RENDER })
+  const head = '"render" is still at work in the background'
+  const go = `Run the same line again to go on following it: ${RENDER}`
+  /** The answers of every case, made when a test asks for them. */
+  const cases = () => ({
+    moved: said({ time: ago(12), tool: FILM, watched: true, quietSince: ago(40), limitSeconds: 2700, line: COUNT }),
+    movedByAnOldHeartbeat: said({ time: ago(200), tool: FILM, watched: true, quietSince: ago(240), limitSeconds: 2700 }),
+    notMoved: said({ time: ago(12), tool: FILM, watched: true, quietSince: ago(712), limitSeconds: 2700, line: COUNT }),
+    notWatched: said({ time: ago(5), tool: ENCODE, watched: false, quietSince: ago(305), limitSeconds: 2700 }),
+    notWatchedLong: said({ time: ago(5), tool: ENCODE, watched: false, quietSince: ago(2705), limitSeconds: 2700 }),
+    own: said({ time: ago(5), tool: '', watched: false, quietSince: ago(35), limitSeconds: 2700, line: 'the films: sending the loop (1,200 MB), file 2 of 6, for 3 min now' }),
+    ownLong: said({ time: ago(5), tool: '', watched: false, quietSince: ago(4005), limitSeconds: 4000 }),
+    none: said(null),
+  })
+
+  it('410 MUST 8 5, by the function: the sentence in each case. That nothing is wrong is said of one case alone: a watched tool that has moved since the last look, by a heartbeat that is a minute old at most. A heartbeat names what is at work as the work knows it, and a program that could not be started is not named', async () => {
+    const CASES = cases()
+    expect(CASES.moved).toBe(`${head} and nothing is wrong: by its heartbeat of 12 s ago the tool at work, ${FILM}, has moved since the last look (${COUNT}). ${go}`)
+    expect(CASES.movedByAnOldHeartbeat).toBe(`${head}. By its heartbeat of 3 min ago the tool at work, ${FILM}, has moved since the last look. ${go}`)
+    expect(CASES.notMoved).toBe(`${head}. By its heartbeat of 12 s ago the tool at work, ${FILM}, has not moved since the last look, 9 min ago: it had not moved for 12 min at that heartbeat (${COUNT}). The tool ends it by itself once nothing has moved for 45 min. ${go}`)
+    expect(CASES.notWatched).toBe(`${head}. By its heartbeat of 5 s ago the tool at work, ${ENCODE}, is not watched, so no time ends it, and it had written no line for 5 min. ${go}`)
+    expect(CASES.notWatchedLong).toBe(`${head}. By its heartbeat of 5 s ago the tool at work, ${ENCODE}, is not watched, so no time ends it, and it had written no line for 45 min.${LONG('45 min')} ${go}`)
+    expect(CASES.own).toBe(`${head}. By its heartbeat of 5 s ago no tool that it started is at work: it does a part of its own, which is not watched, so no time ends it, and it had written no line for 30 s (the films: sending the loop (1,200 MB), file 2 of 6, for 3 min now). ${go}`)
+    expect(CASES.ownLong).toBe(`${head}. By its heartbeat of 5 s ago no tool that it started is at work: it does a part of its own, which is not watched, so no time ends it, and it had written no line for 67 min.${LONG('67 min')} ${go}`)
+    expect(CASES.none).toBe(`${head}: its process lives, and no heartbeat of this start says yet what it does. ${go}`)
+    // a heartbeat that does not say since when (one of a work that was started by an older tool) is none to rest on
+    expect(said({ time: ago(5), id: 'x', cmd: 'render', pid: 1, line: COUNT })).toBe(CASES.none)
+    // the one case with the words: every other sentence is without them
+    for (const [name, sentence] of Object.entries(CASES)) expect(sentence.includes('nothing is wrong'), name).toBe(name === 'moved')
+    // a move at the very time of the last look is no move since it; a silence just under the time holds no word for Brandon
+    expect(said({ time: ago(12), tool: FILM, watched: true, quietSince: ago(510), limitSeconds: 2700 })).toContain('has not moved since the last look, 9 min ago: it had not moved for 8 min at that heartbeat')
+    expect(said({ time: ago(60), tool: FILM, watched: true, quietSince: ago(100), limitSeconds: 2700 })).toContain('and nothing is wrong: by its heartbeat of 60 s ago')
+    expect(said({ time: ago(61), tool: FILM, watched: true, quietSince: ago(100), limitSeconds: 2700 })).not.toContain('nothing is wrong')
+    expect(said({ time: ago(5), tool: ENCODE, watched: false, quietSince: ago(2704), limitSeconds: 2700 })).not.toContain('Give Brandon')
+    // what the heartbeat holds: watched tools before all, then the tools that are not watched, then the work's own part
+    const at = { moved: now - 40000, heard: now - 7000, limitSeconds: 2700 }
+    expect(L.atWork({ ...at, watched: [FILM, 'tools/simcache.mjs film'], unwatched: [ENCODE] })).toEqual({ tool: `${FILM}; tools/simcache.mjs film`, watched: true, quietSince: ago(40), limitSeconds: 2700 })
+    expect(L.atWork({ ...at, unwatched: [ENCODE] })).toEqual({ tool: ENCODE, watched: false, quietSince: ago(7), limitSeconds: 2700 })
+    expect(L.atWork(at)).toEqual({ tool: '', watched: false, quietSince: ago(7), limitSeconds: 2700 })
+    // the road of every started program: one that is not watched tells of its start and of its end, by its number
+    // and its name, and one that could not be started has no number and tells of nothing
+    const calls: unknown[][] = []
+    const ctx = { note: () => {}, watch: { started: () => calls.push(['started']), said: () => {}, ended: () => {}, unwatched: (...a: unknown[]) => calls.push(a) } }
+    const ran = await Work.runFile(ctx, process.execPath, ['-e', 'console.log("a tool that ends at once")'])
+    expect(ran.code).toBe(0)
+    expect(calls.length).toBe(2)
+    expect(calls[0]).toEqual([expect.any(Number), '-e console.log("a tool that ends at once")', true])
+    expect(calls[1]).toEqual([calls[0][0], '', false])
+    calls.length = 0
+    const none = await Work.runFile(ctx, path.join(os.tmpdir(), 'no-such-program-of-order-410'), [])
+    expect(none.code).not.toBe(0)
+    expect(calls).toEqual([])
+  })
+
+  it('410 MUST 8 6, the file: it promises no count of frames and no end that an answer may not hold (order 414 h, order 418 f), says of RUNNING no more than the tool knows, and every sentence it quotes in the table of RUNNING is one the tool says; no command is added', () => {
+    const guide = fs.readFileSync(rel('RENDER-ON-YOUR-PC.md'), 'utf8')
+    const flat = guide.replace(/\s+/g, ' ')
+    // red on the commit before: the file promised a count of frames and an end in every answer of the render
+    expect(flat).not.toContain('with a line that says how many frames are done and when it expects to end')
+    // red on the commit before: the file said of every RUNNING that the work goes on
+    expect(flat).not.toContain('is the answer of work that goes on')
+    expect(flat).not.toContain('(the work goes on, follow it)')
+    const CASES = cases()
+    expect(flat).toContain('it answers `RUNNING:` (the process of the work lives: follow it)')
+    expect(flat).toContain('- `RUNNING:` is the answer of work whose process was alive when the line answered. Run the same line again. Its sentence says what the tool knows of that work then and no more, and the table below has its rows.')
+    // order 418 f: a count and an end only when a heartbeat of this start holds them, and what the answer holds before
+    expect(flat).toContain('An answer names a count of frames and an end only when a heartbeat of this start holds them, and then they stand in brackets in its sentence: `(heartbeat: ..., N of M frames done, L left, ...)`.')
+    expect(flat).toContain('its heartbeats hold no count until that is done. An answer that rests on such a heartbeat names no count and no end: it says which tool is at work, or that the work does a part of its own.')
+    expect(flat).toContain('It names a pace only once this start has drawn frames of its own, and says `no pace yet` until then. It names the end it expects, by the short test\'s time estimate or by that pace, and says `no end to name yet` where it has neither.')
+    // the words are the tool's: the reader's case, a heartbeat right after a restart, with 15 of 42 done and no end
+    const restart = L.heartbeatLine({ done: 15, total: 42, secondsAFrame: 0, leftSeconds: 0, phase: 'starting' })
+    expect(restart).toBe('heartbeat: starting, 15 of 42 frames done, 27 left, no pace yet, no end to name yet')
+    expect(restart).toMatch(/^heartbeat: .*, \d+ of \d+ frames done, \d+ left, /)
+    // and an answer holds that line in brackets only where the heartbeat holds it
+    expect(said({ time: ago(5), tool: FILM, watched: true, quietSince: ago(9), limitSeconds: 2700, line: restart })).toContain(`has moved since the last look (${restart}). `)
+    expect(CASES.notWatched).not.toContain('frames done')
+    // every sentence the table of RUNNING quotes is said by the tool: its pieces stand, in their order, in one answer
+    const table = guide.slice(guide.indexOf('| the RUNNING says | what the tool knows | do this |'), guide.indexOf('What every line can say.'))
+    const rows = table.split('\n').filter((l) => l.startsWith('| ') && !l.startsWith('| the RUNNING says') && !l.startsWith('| ---'))
+    expect(rows.length).toBe(7)
+    const inOrder = (sentence: string, pieces: string[]) => {
+      let from = 0
+      for (const piece of pieces) {
+        const at = sentence.indexOf(piece, from)
+        if (at < 0) return false
+        from = at + piece.length
+      }
+      return true
+    }
+    const quotes = rows.map((row) => row.split('|')[1]).flatMap((cell) => [...cell.matchAll(/`([^`]+)`/g)].map((m) => m[1]))
+    expect(quotes.length).toBe(7)
+    for (const quote of [...quotes, 'by its heartbeat of ... ago', 'Give Brandon this sentence, once, and go on']) {
+      const pieces = quote.split('...').map((x) => x.trim()).filter(Boolean)
+      expect(Object.values(CASES).some((sentence) => inOrder(sentence, pieces)), quote).toBe(true)
+    }
+    // each case of the tool has its row: the table leaves none of them out
+    for (const [name, sentence] of Object.entries(CASES)) expect(quotes.some((quote) => inOrder(sentence, quote.split('...').map((x) => x.trim()).filter(Boolean))), name).toBe(true)
+    // what the agent does with the sentence that is for Brandon, and that no process is ended for it
+    expect(table).toContain('write the whole sentence to Brandon in the chat, word for word, and run the same line again without waiting for his answer. Do that once for each part of the work that says so, not at every answer. End no process yourself. If Brandon tells you to stop following, stop and wait for him |')
+    expect(flat).toContain('Work that is not watched is never ended so: the table of `RUNNING:` above names it, and says what you do when it is silent for as long.')
+    expect(guideCommands(guide).size).toBe(27)
   })
 })

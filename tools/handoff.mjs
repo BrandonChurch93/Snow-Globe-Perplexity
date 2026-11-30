@@ -94,6 +94,9 @@ function makeCtx(cmd, T, { background, live = true }) {
   let slot = null
   /** @type {string | null} the file the lines are added to by its name, once they took their place */
   let out = null
+  // Order 410, MUST 8: when this work last wrote a line, of its own or of a tool it started. The line that follows
+  // the work says it of work that is not watched. What a timer of the work writes is no sign of work (unheard)
+  let heard = Date.now()
   if (background) {
     try {
       slot = Place.freshSlot(file(outNow(cmd)))
@@ -115,6 +118,7 @@ function makeCtx(cmd, T, { background, live = true }) {
     tables: [],
     /** A line the reader sees, and the report holds. */
     say(line) {
+      heard = Date.now()
       lines.push(line)
       write(log, `${clock()} ${line}\n`)
       if (background) writeOut(`${line}\n`)
@@ -122,7 +126,23 @@ function makeCtx(cmd, T, { background, live = true }) {
     },
     /** A line for the log file alone. */
     note(line) {
+      heard = Date.now()
       write(log, `${clock()} ${line}\n`)
+    },
+    /** Order 410, MUST 8: when the work last wrote a line, in ms. */
+    heard: () => heard,
+    /** A start or an end of a tool: a sign of the work as a line is. */
+    sign() {
+      heard = Date.now()
+    },
+    /** What a timer of the work writes (the heartbeat line once a minute, a note of the watch): written, and no sign of work. */
+    unheard(write2) {
+      const was = heard
+      try {
+        write2()
+      } finally {
+        heard = was
+      }
     },
     heartbeat: null,
     heartbeatLine: null,
@@ -484,6 +504,17 @@ async function worker(cmd, T) {
     writeJson(jobFile(), job)
   }
   ctx.note(`===== ${cmd} started, process ${process.pid}, job ${id} =====`)
+  // Order 396: a tool this work started that has stood still for the stated time is ended here, by the work itself,
+  // and the stop is said like every other stop. What counts as moving is written in tools/lib/handoff.mjs.
+  // Order 410, MUST 5: the lines are kept by tool. A start opens an empty list under the tool's number, an end drops
+  // it: the stop names the tool that stood still and its own last line, and never the line of a tool that had ended
+  // Order 410, MUST 3: for each tool at work the longest time in which nothing moved is kept (`quiet`, from `since`
+  // on), and where the tool ends well it is kept under the tool's kind: the longest silence of healthy work
+  // Order 410, MUST 8: `loose` holds the tools at work that are not watched, each by its number and its name
+  /** @type {{ tools: Map<number, { name: string, kind: string, last: string, noMove: boolean, tail: string[], since: number, quiet: number }>, loose: Map<number, string>, silences: Map<string, { tool: string, seconds: number, starts: number }>, moved: number, looked: number, printed: number, print: string, over: boolean }} */
+  const still = { tools: new Map(), loose: new Map(), silences: new Map(), moved: Date.now(), looked: Date.now(), printed: 0, print: '', over: false }
+  /** The seconds after which watched work that has not moved is ended, as this work knows them now. */
+  const limitNow = () => L.stillSeconds({ short: T.still, frameSeconds: ctx.frameSeconds ?? 0, silenceSeconds: ctx.silenceSeconds ?? 0 })
   const beat = () => {
     // The record of the work names one start. When it names another by now, a later line has taken the work over:
     // this start ends itself, so that two never draw side by side and the record is never written by the older one.
@@ -496,31 +527,28 @@ async function worker(cmd, T) {
     try {
       more = ctx.heartbeat?.() ?? {}
     } catch {}
+    // Order 410, MUST 8: the heartbeat says what this work knows of itself now: the tool at work, whether the watch
+    // watches it, since when it has not moved (or, of work that is not watched, has written no line), and the
+    // time after which watched work is ended. The line that follows the work says no more than this
+    const at = L.atWork({ watched: [...still.tools.values()].map((t) => t.name), unwatched: [...still.loose.values()], moved: still.moved, heard: ctx.heard(), limitSeconds: limitNow() })
     try {
-      writeJson(beatFile(), { time: new Date().toISOString(), id, cmd, pid: process.pid, ...more })
+      writeJson(beatFile(), { time: new Date().toISOString(), id, cmd, pid: process.pid, ...at, ...more })
     } catch (e) {
-      ctx.note(`the heartbeat file could not be written this time: ${e.message}`)
+      ctx.unheard(() => ctx.note(`the heartbeat file could not be written this time: ${e.message}`))
     }
   }
   beat()
   const ticking = setInterval(beat, 20000)
   const saying = setInterval(() => {
     try {
-      if (ctx.heartbeatLine) ctx.say(ctx.heartbeatLine())
+      // the line of a timer: no sign of work
+      if (ctx.heartbeatLine) ctx.unheard(() => ctx.say(ctx.heartbeatLine()))
     } catch {}
   }, 60000)
   process.on('uncaughtException', (e) => ctx.note(`uncaught: ${e?.stack ?? e}`))
   process.on('unhandledRejection', (e) => ctx.note(`unhandled: ${e?.stack ?? e}`))
   // order 410, MUST 1 (ruling 2 g): what the sweep left alive is kept, and the word is refused before any work
   if (cmd !== 'setup') ctx.leftAtStart = sweepLeftovers(ctx)
-  // Order 396: a tool this work started that has stood still for the stated time is ended here, by the work itself,
-  // and the stop is said like every other stop. What counts as moving is written in tools/lib/handoff.mjs.
-  // Order 410, MUST 5: the lines are kept by tool. A start opens an empty list under the tool's number, an end drops
-  // it: the stop names the tool that stood still and its own last line, and never the line of a tool that had ended
-  // Order 410, MUST 3: for each tool at work the longest time in which nothing moved is kept (`quiet`, from `since`
-  // on), and where the tool ends well it is kept under the tool's kind: the longest silence of healthy work
-  /** @type {{ tools: Map<number, { name: string, kind: string, last: string, noMove: boolean, tail: string[], since: number, quiet: number }>, silences: Map<string, { tool: string, seconds: number, starts: number }>, moved: number, looked: number, printed: number, print: string, over: boolean }} */
-  const still = { tools: new Map(), silences: new Map(), moved: Date.now(), looked: Date.now(), printed: 0, print: '', over: false }
   // order 410, MUST 2: the print is taken of the folders in which the watched tools write, and of nothing else
   const workFolders = L.workFolders(rel(), H)
   const every = Math.min(20000, Math.max(200, Math.round((L.stillSeconds({ short: T.still }) * 1000) / 20)))
@@ -535,6 +563,8 @@ async function worker(cmd, T) {
       const now = Date.now()
       move(now)
       still.tools.set(pid, { name, kind: kind || name, last: '', noMove: false, tail: [], since: now, quiet: 0 })
+      // order 410, MUST 8: the heartbeat names the tool at work from its start on, and not only at the next tick
+      beat()
     },
     said: (line, pid) => {
       const tool = still.tools.get(pid)
@@ -557,9 +587,19 @@ async function worker(cmd, T) {
         still.silences.set(tool.kind, { tool: tool.kind, seconds: Math.max(kept.seconds, tool.quiet / 1000), starts: kept.starts + 1 })
       }
       still.tools.delete(pid)
+      if (tool && !still.over) beat()
     },
     // order 410, MUST 3: what the short test writes into its record and its report
     silences: () => [...still.silences.values()].map((s) => ({ ...s })),
+    // Order 410, MUST 8: a tool that is not watched tells of its start and of its end, so that the heartbeat names
+    // it for as long as it is at work. No time ends it, and nothing of it counts as a move of watched work
+    unwatched: (pid, name = '', atWork = true) => {
+      const was = still.loose.has(pid)
+      if (atWork) still.loose.set(pid, name)
+      else still.loose.delete(pid)
+      ctx.sign()
+      if (was !== atWork && !still.over) beat()
+    },
   }
   const stoodStill = async (quiet) => {
     still.over = true
@@ -599,10 +639,10 @@ async function worker(cmd, T) {
         move(now)
       }
     }
-    const step = L.stillStep({ now, looked: still.looked, moved: still.moved, every, limitSeconds: L.stillSeconds({ short: T.still, frameSeconds: ctx.frameSeconds ?? 0, silenceSeconds: ctx.silenceSeconds ?? 0 }) })
+    const step = L.stillStep({ now, looked: still.looked, moved: still.moved, every, limitSeconds: limitNow() })
     still.looked = now
     still.moved = step.moved
-    if (step.slept) ctx.note(`the watch for work that stands still looked later than it was due (the machine slept or was held): the silence is counted from now`)
+    if (step.slept) ctx.unheard(() => ctx.note(`the watch for work that stands still looked later than it was due (the machine slept or was held): the silence is counted from now`))
     if (step.still) stoodStill(step.still).catch((e) => ctx.note(`the stop of work that stood still: ${e?.stack ?? e}`))
   }, every)
   const done = await carryOut(cmd, ctx)
@@ -1220,9 +1260,12 @@ async function foreground(cmd, T) {
         console.log(otherSays(`the work of "${job.cmd}"`, now, 'the work of the record is gone'))
         await stopEnd(cmd, job, 'gone')
       }
-      writeJson(seenFile(), { id: job.id, offset: from, shown: false })
+      // Order 410, MUST 8: the sentence says what the heartbeat of this work holds and no more. The last look is the
+      // last time a line answered RUNNING of this work, or, where none did, the time this line began to follow it
+      const lastLook = seen?.id === job.id && Date.parse(seen.looked ?? '') > 0 ? Date.parse(seen.looked) : t0
+      writeJson(seenFile(), { id: job.id, offset: from, shown: false, looked: new Date().toISOString() })
       const b = readOr(beatFile())
-      end('RUNNING', `"${cmd}" is still at work in the background and nothing is wrong${b?.id === job.id && b.line ? ` (${b.line})` : ''}. Run the same line again to go on following it: ${SAME_LINE(cmd)}`)
+      end('RUNNING', L.runningSays({ cmd, beat: b?.id === job.id ? b : null, lastLook, sameLine: SAME_LINE(cmd) }))
     }
     await sleep(1000)
   }

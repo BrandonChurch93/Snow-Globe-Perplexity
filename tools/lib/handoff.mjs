@@ -1316,6 +1316,61 @@ export function stillStep({ now, looked, moved, every, limitSeconds }) {
   return { moved, still: quiet >= limitSeconds * 1000 ? quiet : 0, slept: false }
 }
 
+/**
+ * Order 410, MUST 8: what the heartbeat of work in the background says of that work, as the work knows it:
+ * - `tool`: the tool at work by its name, several joined by "; ", or '' where no started tool is at work;
+ * - `watched`: whether the watch for work that stands still watches it. Where a watched tool is at work, the
+ *   watched tools alone are named: the watch counts their moves, and its time ends them;
+ * - `quietSince`: of a watched tool, when the work last moved as the watch counts it (a line that tells of work, a
+ *   new frame, a file of the work that grew, the start of the tool). Of a tool that is not watched, and of a part
+ *   the work does itself, when the work last wrote a line of its own or of that tool, or started or ended a tool;
+ * - `limitSeconds`: the seconds after which watched work that has not moved is ended on this machine.
+ * @param {{ watched?: string[], unwatched?: string[], moved: number, heard: number, limitSeconds: number }} p
+ * @returns {{ tool: string, watched: boolean, quietSince: string, limitSeconds: number }}
+ */
+export function atWork({ watched = [], unwatched = [], moved, heard, limitSeconds }) {
+  const iso = (ms) => new Date(ms).toISOString()
+  if (watched.length) return { tool: watched.join('; '), watched: true, quietSince: iso(moved), limitSeconds }
+  return { tool: unwatched.join('; '), watched: false, quietSince: iso(heard), limitSeconds }
+}
+/** Only a heartbeat that is no older than this many seconds lets a line say that nothing is wrong: the work writes one every 20 s. */
+export const BEAT_FRESH_SECONDS = 60
+/**
+ * Order 410, MUST 8: the sentence of a line that leaves work in the background at work (RUNNING). It says what the
+ * heartbeat of that work holds, as of that heartbeat, and no more:
+ * - that nothing is wrong, only of a watched tool that moved since the last look, by a heartbeat that is fresh;
+ * - of a watched tool that did not move since the last look: that, how long it had not moved, and after which
+ *   time the tool ends it by itself;
+ * - of a tool that is not watched, and of a part the work does itself: that it is not watched, that no time ends
+ *   it, and for how long it had written no line. Where that is as long as watched work may stand still, the
+ *   sentence says so and tells the reader to give it to Brandon and to go on following;
+ * - with no heartbeat of this start: that the process lives, and nothing else.
+ * `lastLook` is when a line last answered RUNNING of this work, or when this line began to follow it.
+ * @param {{ cmd: string, beat?: any, lastLook?: number, now?: number, sameLine: string }} p
+ */
+export function runningSays({ cmd, beat = null, lastLook = 0, now = Date.now(), sameLine }) {
+  const head = `"${cmd}" is still at work in the background`
+  const go = `Run the same line again to go on following it: ${sameLine}`
+  const at = Date.parse(beat?.time ?? '')
+  const since = Date.parse(beat?.quietSince ?? '')
+  if (!beat || !(at > 0) || !(since > 0)) return `${head}: its process lives, and no heartbeat of this start says yet what it does. ${go}`
+  const by = `its heartbeat of ${spanWords(Math.max(0, (now - at) / 1000))} ago`
+  // the silence as the heartbeat holds it: what came after that heartbeat is not known to this line
+  const quiet = Math.max(0, (at - since) / 1000)
+  const line = beat.line ? ` (${beat.line})` : ''
+  const limit = beat.limitSeconds > 0 ? beat.limitSeconds : 0
+  if (beat.tool && beat.watched) {
+    const tool = `the tool at work, ${beat.tool},`
+    if (since > lastLook) return now - at <= BEAT_FRESH_SECONDS * 1000 ? `${head} and nothing is wrong: by ${by} ${tool} has moved since the last look${line}. ${go}` : `${head}. By ${by} ${tool} has moved since the last look${line}. ${go}`
+    const ends = limit ? ` The tool ends it by itself once nothing has moved for ${spanWords(limit)}.` : ''
+    return `${head}. By ${by} ${tool} has not moved since the last look, ${spanWords(Math.max(0, (now - lastLook) / 1000))} ago: it had not moved for ${spanWords(quiet)} at that heartbeat${line}.${ends} ${go}`
+  }
+  const what = beat.tool ? `the tool at work, ${beat.tool}, is not watched, so no time ends it, and it had written no line for ${spanWords(quiet)}` : `no tool that it started is at work: it does a part of its own, which is not watched, so no time ends it, and it had written no line for ${spanWords(quiet)}`
+  // as long as watched work may stand still: Brandon is told, and the work is followed on
+  const long = limit && quiet >= limit ? ` That is as long as watched work may stand still on this machine (${spanWords(limit)}). Give Brandon this sentence, once, and go on.` : ''
+  return `${head}. By ${by} ${what}${line}.${long} ${go}`
+}
+
 /** One line of progress for a render: frames done and left, the pace, the expected end. */
 export function heartbeatLine({ done, total, secondsAFrame, leftSeconds, now = Date.now(), phase = '' }) {
   const left = total - done

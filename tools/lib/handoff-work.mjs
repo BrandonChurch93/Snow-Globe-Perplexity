@@ -133,6 +133,9 @@ export function runFile(ctx, file, args, onLine = null, watched = false) {
     // (order 410, MUST 5: by its number and its name, so that the lines it writes are kept as its own)
     const watch = watched ? ctx.watch : null
     watch?.started(child.pid, startedName(file, args), toolKind(file, args))
+    // order 410, MUST 8: a tool that is not watched is named to the work too, so that its heartbeat says which tool
+    // is at work and that no time ends it. A program that could not be started has no number and is not at work
+    if (!watched && child.pid) ctx.watch?.unwatched?.(child.pid, startedName(file, args), true)
     const tail = []
     let rest = ''
     const line = (l) => {
@@ -158,6 +161,7 @@ export function runFile(ctx, file, args, onLine = null, watched = false) {
       trackChild(ctx, child.pid, false)
       // order 410, MUST 3: with how it ended, since only a tool that ended well gives a measure of healthy work
       watch?.ended(child.pid, code)
+      if (!watched && child.pid) ctx.watch?.unwatched?.(child.pid, '', false)
       resolve({ code, tail, seconds: (Date.now() - t0) / 1000 })
     })
   })
@@ -190,6 +194,9 @@ export async function stillTest(ctx) {
   const framesNow = () => stillTestFrames(ctx.H)
   // the frames on disk, as the render counts its own: a stop is held against the frames done at the stop before
   ctx.heartbeat = () => ({ framesDone: framesNow() })
+  // order 410, MUST 8: with the stand-in that is not watched the work writes a line once a minute by a timer, as
+  // the render and the upload do. It is no line of the work, and the silence is not counted from it
+  if (how.split('-then-').includes('unwatched')) ctx.heartbeatLine = () => `heartbeat: the stand-in tool, ${framesNow()} frames on disk`
   ctx.say(`the stand-in tool is started (${how}); work that has not moved for ${ctx.T.still} s is ended`)
   // one stand-in, or several one after the other (joined by -then-), each on the road of every started tool. The
   // one that is called unwatched is started as the tools are that the work does not watch

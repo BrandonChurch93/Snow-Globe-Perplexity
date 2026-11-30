@@ -72,7 +72,7 @@ of 2.1, which may bring a newer one. Carry on in the newer copy at the step you 
 | last line starts with | exit code | what it means | what to do |
 | --- | --- | --- | --- |
 | `PASS:` | 0 | the step is done and good | go to the next line of this file |
-| `RUNNING:` | 3 | the work was alive in the background when the line answered | run the very same line again, as often as it takes. Start nothing else in between |
+| `RUNNING:` | 3 | the work was alive in the background when the line answered | run the very same line again, as often as it takes. Start nothing else in between. Where its sentence says `Give Brandon this sentence, once, and go on`, write it to him too |
 | `FAIL:` | 1 | the step did not pass | rule 5: the row that fits, or stop and give Brandon the report |
 
 - Just above its last line each line prints where its files are, each by its whole path: always `THE REPORT`, and
@@ -109,8 +109,8 @@ run the line it names, and no other. That sentence ends in one of three ways:
 | `Do not run the line again: stop and give Brandon the report` | run no line. Stop and report. `status` then names no next line |
 
 Where your own command was cut off before any last line came, there is no last sentence yet. Run the same line
-again: it answers `RUNNING:` (the work goes on, follow it), the `FAIL:` of a stop (the rule above holds), or the
-end of the work.
+again: it answers `RUNNING:` (the process of the work lives: follow it), the `FAIL:` of a stop (the rule above
+holds), or the end of the work.
 
 The tool counts the stops of a word itself, so you do not count them, and it never starts stopped work again in
 silence: the line that finds the work gone says so with this `FAIL:`. The table of this part says at which stop
@@ -142,10 +142,26 @@ sentence ends with `Stop and give Brandon the report`: do that.
 
 Two answers are no stop:
 
-- `RUNNING:` is the answer of work that goes on. Run the same line again.
+- `RUNNING:` is the answer of work whose process was alive when the line answered. Run the same line again.
+  Its sentence says what the tool knows of that work then and no more, and the table below has its rows.
 - `FAIL: "<word>" is still at work in the background` says that another word of the tool is still at work, which
-  can happen after a restart of the agent. Nothing is wrong. Run the line that sentence names until it ends, then
-  go on where you were. This is the one `FAIL:` that needs no report.
+  can happen after a restart of the agent. It is no failure of the line you ran. Run the line that sentence names
+  until it ends, then go on where you were. This is the one `FAIL:` that needs no report.
+
+What a `RUNNING:` says of the work. The work in the background writes a heartbeat every 20 seconds and at every
+start and end of a tool, and the sentence says what the last one holds and how old it is (`by its heartbeat of
+... ago`): that was so then. The last look is the last `RUNNING:` of this work or, where there was none yet,
+the start of the line that answers:
+
+| the RUNNING says | what the tool knows | do this |
+| --- | --- | --- |
+| `and nothing is wrong: by its heartbeat of ... ago the tool at work, ..., has moved since the last look` | a tool that is watched has moved since the last look: it was started, wrote a line that tells of work, finished a frame, or a file of the work grew. The heartbeat that says so is a minute old at most | run the same line again |
+| `By its heartbeat of ... ago the tool at work, ..., has moved since the last look`, with no word that nothing is wrong | the same by a heartbeat that is older than a minute: the work has written none since | run the same line again. A line that finds the heartbeat 15 minutes old does not answer `RUNNING:` any more: it says a `FAIL:`, the one of a stop or one that has its row in the table below |
+| `the tool at work, ..., has not moved since the last look, ... ago: it had not moved for ... at that heartbeat` | a tool that is watched did none of these since the last look. That alone is no fault: one frame can take longer than one look. The sentence names the time after which the tool ends such work by itself, and the part on the one stop the tool makes itself, below, says how | run the same line again |
+| `the tool at work, ..., is not watched, so no time ends it, and it had written no line for ...` | the process of the work lives, and the tool it started is one that is not watched: the encode of a whole film and the collecting of its chunks, which read a whole film and write no line meanwhile, npm and the build in the setup, and ffmpeg where it makes the sound of the short test. The tool knows no more of it than for how long it has written no line | run the same line again |
+| `no tool that it started is at work: it does a part of its own, which is not watched, so no time ends it, and it had written no line for ...` | the process of the work lives and does a part itself, between two tools: it asks what the doctor asks, reads and compares files, or sends files. The tool knows no more of it than for how long it has written no line | run the same line again |
+| one of the last two, and then `That is as long as watched work may stand still on this machine (...). Give Brandon this sentence, once, and go on` | the same, and that silence has reached the time after which a watched tool would have been ended. The tool does not know whether this work is well | write the whole sentence to Brandon in the chat, word for word, and run the same line again without waiting for his answer. Do that once for each part of the work that says so, not at every answer. End no process yourself. If Brandon tells you to stop following, stop and wait for him |
+| `its process lives, and no heartbeat of this start says yet what it does` | the work was started a moment ago and has written no heartbeat of its own yet | run the same line again |
 
 What every line can say. These sentences can come from any line of the tool, in every step, and each has its
 row here:
@@ -169,7 +185,8 @@ browsers it recorded, and the last line says `FAIL: "<word>" was stopped before 
 how long nothing moved, which tool stood still and the last line that tool wrote, if it wrote one. A line in
 which a tool says that it waits for another render of this clone, or that a frame is overdue, does not count as
 a line here, and a file that another program writes does not count as a file of the work. It is a stop like
-every other: it is counted, nothing finished is lost, and the rule above holds for it.
+every other: it is counted, nothing finished is lost, and the rule above holds for it. Work that is not watched
+is never ended so: the table of `RUNNING:` above names it, and says what you do when it is silent for as long.
 
 The tool says an end only after it has looked and found the process gone. Each process is ended by its own
 number and the time it was started, and so is each one that a tool on the records had started: the tool reads
@@ -783,9 +800,16 @@ Then the render:
 node tools/handoff.mjs render
 ```
 
-It answers `RUNNING:` every few minutes with a line that says how many frames are done and when it expects to
-end. Run the same line again each time, for as long as it takes. Do nothing else on this machine with the
-graphics card meanwhile, and leave the Chrome windows alone.
+It answers `RUNNING:` every few minutes: run the same line again each time, for as long as it takes. An answer
+names a count of frames and an end only when a heartbeat of this start holds them, and then they stand in
+brackets in its sentence: `(heartbeat: ..., N of M frames done, L left, ...)`. A start of the render first asks
+this machine what the doctor asks, reads its records and judges the chunks that lie on disk, and its heartbeats
+hold no count until that is done. An answer that rests on such a heartbeat names no count and no end: it says
+which tool is at work, or that the work does a part of its own. An answer that rests on a later heartbeat names
+the frames done and the frames left. It names a pace only once this start has drawn frames of its own, and says
+`no pace yet` until then. It names the end it expects, by the short test's time estimate or by that pace, and
+says `no end to name yet` where it has neither. Do nothing else on this machine with the graphics card
+meanwhile, and leave the Chrome windows alone.
 
 Before you run it, tell Brandon, word for word: "The render opens Chrome windows for hours. Please do not minimize
 them, do not lock the screen and do not start a game until I say it is done. If Chrome asks to restart for an
