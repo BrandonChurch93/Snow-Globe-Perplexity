@@ -6,6 +6,7 @@ import { rel, readJson } from './paths.mjs'
 import { engineHash, fileSha, sha256 } from './hashes.mjs'
 import { Session, cfg, formatById } from './page.mjs'
 import { withSource } from './source.mjs'
+import { lastFrameWords, takeHead } from './takewords.mjs'
 
 // Order 451. An animatic that the page draws: the frames of a plan (cut/FORM.md) from the film's own cameras, at a lower
 // rate than the film's. Every frame that is drawn is a frame of the film at its own number, so a take's first frame is
@@ -701,9 +702,9 @@ async function sheetsOf({ dir, record, list, drawn, plateFrames = [], plateFiles
       const own = (plate ? plateFrames : drawn).filter((d) => d >= t.first && d <= t.last)
       const mid = (t.first + t.last) / 2
       const picks = own.length ? [own[0], own.reduce((a, b) => (Math.abs(b - mid) < Math.abs(a - mid) ? b : a)), own.at(-1)] : []
-      const words = [own[0] === t.first ? `first frame, ${t.first}` : `first drawn frame, ${own[0]}`, `middle, frame ${picks[1]}`, own.at(-1) === t.last ? `last frame, ${t.last}` : `last drawn frame, ${own.at(-1)} (the take ends on ${t.last})`]
+      const words = [own[0] === t.first ? `first frame, ${t.first}` : `first drawn frame, ${own[0]}`, `middle, frame ${picks[1]}`, own.at(-1) === t.last ? lastFrameWords(t) : `last drawn frame, ${own.at(-1)} (the take ends on ${t.last})`]
       const how = t.kind === 'shake' ? 'the shake, the camera locked' : globes ? (plate ? 'several globes, shown by plates' : 'several globes') : t.kind === 'move' ? 'a hold without takes' : `easing ${t.ease ?? 'none, the camera stands'}`
-      text += `<text x="${gap}" y="${top + 34}" font-family="${FONT}" font-size="30" fill="#e8ebf0">${xml(`${t.id}: frames ${t.first} to ${t.last}, from bar ${t.bar} beat ${t.beat}, ${t.beats} beats, ${t.cut ? 'a hard cut onto its first frame' : o + r === 0 ? 'the first take' : 'joined to the take before it, no cut'}, ${how}`)}</text>`
+      text += `<text x="${gap}" y="${top + 34}" font-family="${FONT}" font-size="30" fill="#e8ebf0">${xml(takeHead(t, o + r === 0, how, list.takes[o + r + 1]))}</text>`
       text += `<text x="${gap}" y="${top + 70}" font-family="${FONT}" font-size="24" fill="#aab1bd">${xml(t.shows ?? (t.kind === 'shake' ? `shot ${t.shot}` : ''))}</text>`
       picks.forEach((d, c) => {
         const left = gap + c * (W + gap)

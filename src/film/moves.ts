@@ -765,6 +765,7 @@ export function takeCameras(cut: Cut): TakeCamera[] {
     return {
       id: t.id,
       cut: cutsIn(cut, i),
+      ...(joinsNext(cut, i) ? { goesOnOverJoin: true as const } : {}),
       ease: leg && !leg.still ? leg.ease : null,
       cameras: leg && t.given ? { from: numbersOf(leg.from), ...(leg.via ? { via: numbersOf(leg.via) } : {}), to: numbersOf(leg.to) } : null,
       keys: keys.filter((k) => k.frame >= t.first && k.frame <= t.last),

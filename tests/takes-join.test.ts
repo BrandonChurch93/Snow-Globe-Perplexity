@@ -5,6 +5,7 @@ import { buildCut, cutList, type AudioMap, type Cut, type Plan } from '../src/fi
 import { JOIN_GAP, byFrame, cameraKeys, cutProblems, cutsIn, easeAt, framePose, frameRig, joinsNext, loopCamera, poseGap, poseOfRig, rigGiven, rigOf, shotNotes, takeCameras } from '../src/film/moves'
 import { planProblems, type ShotRules } from '../src/film/shots'
 import { probePose } from '../src/capture/showcase'
+import { lastFrameWords, takeHead, takesSection } from '../tools/lib/takewords.mjs'
 
 const rules: ShotRules = { seasons: config.seasons, cameras: Object.keys(config.cameras), beatsPerBar: config.film.beatsPerBar, globeMm: Math.max(config.globe.sphereDiameterMm, config.globe.baseDiameterMm) }
 const fps = config.film.fps
@@ -557,5 +558,67 @@ describe('a join: a take of an odd number of frames through a middle camera, a m
     expect(joinsNext(lone, lone.takes.indexOf(only))).toBe(false)
     expect(frameRig(lone, only.last)).toEqual(rigGiven(wide(144)))
     expect(frameRig(lone, only.last - 1).aimXMm).toBeCloseTo(144 - 144 / (8 * beat - 1), 9)
+  })
+})
+
+describe('a take that goes on over its join has a mark of its own in the list, in the table of takes and on the sheet, and no other take has it (order 478, should 3)', () => {
+  type Listed = { id: string; first: number; last: number; cut: boolean; goesOnOverJoin?: true }
+  const text = (file: string): string => fs.readFileSync(new URL(file, import.meta.url), 'utf8')
+  const listOf = (cut: Cut) => JSON.parse(JSON.stringify(cutList(cut, cameraKeys(cut), loopCamera(), takeCameras(cut)))) as { takes: Listed[] }
+  const pace = 36 / (n - 1)
+  const second = { id: 'second', kind: 'hold', season: 'winter', bars: 1, takes: [move('f', 136 + pace * n, 200)] } as Shot
+  const cut = filmOf([move('a', 0, 36), move('b', 36, 72), move('c', 100, 136), move('d', 136 + pace, 136 + pace * n)], [second])
+  const list = listOf(cut)
+  const [a, b, c, d] = ['a', 'b', 'c', 'd'].map((id) => list.takes.find((t) => t.id === id)!) as [Listed, Listed, Listed, Listed]
+
+  it('marks in the cut list the one take that goes on over its join: not the take a cut follows, not the take written the older way, not the last take of a shot before a camera that matches', () => {
+    expect(list.takes.map((t) => [t.id, t.cut, t.goesOnOverJoin])).toEqual([['pull', false, undefined], ['a', true, true], ['b', false, undefined], ['c', true, undefined], ['d', false, undefined], ['f', false, undefined]])
+    expect(list.takes.map((t) => t.goesOnOverJoin === true)).toEqual(cut.takes.map((_, i) => joinsNext(cut, i)))
+    const keys = Object.keys(a)
+    expect(keys[keys.indexOf('cut') + 1]).toBe('goesOnOverJoin')
+    for (const t of list.takes) expect('goesOnOverJoin' in t, t.id).toBe(t.id === 'a')
+    expect(JSON.stringify(list).match(/goesOnOverJoin/g)!.length).toBe(1)
+    expect(frameRig(cut, a.last).yawDeg).toBeLessThan(36)
+    for (const [id, yawDeg] of [['b', 72], ['c', 136], ['d', 136 + pace * n]] as [string, number][]) expect(frameRig(cut, take(cut, id).last), id).toEqual(rig(door(yawDeg)))
+  })
+
+  it('writes the mark only where it is so: the lists of the film of the config and of the trial plan do not hold the word, and neither do their saved files', () => {
+    const trial = JSON.parse(text('../cut/TRIAL-451.json')) as Plan
+    for (const made of [buildCut(null), buildCut(null, fps, trial)]) {
+      expect(made.takes.some((_, i) => joinsNext(made, i))).toBe(false)
+      expect(JSON.stringify(listOf(made))).not.toContain('goesOnOverJoin')
+    }
+    for (const file of ['../cut/CUTLIST.json', '../cut/trial-451/CUTLIST.json', '../cut/CUES.md', '../cut/trial-451/CUES.md']) expect(text(file), file).not.toMatch(/goesOnOverJoin|Goes on over the join|on over a join/)
+  })
+
+  it('gives the table of takes a column and a sentence for it, and leaves the table of a plan without such a take as it is saved, to the byte', () => {
+    const lines = takesSection(list) as string[]
+    const said = lines.join('\n')
+    expect(said).toContain('| Take | Shot | Kind | Starts | Bar and beat | Beats | Frames | Cut onto | Goes on over the join | Camera | Shows |')
+    const row = (id: string): string[] => said.split('\n').find((l) => l.startsWith(`| \`${id}\` |`))!.split(' | ')
+    expect(['pull', 'a', 'b', 'c', 'd', 'f'].map((id) => [row(id)[7], row(id)[8]])).toEqual([['', ''], ['yes', 'yes'], ['', ''], ['yes', ''], ['', ''], ['', '']])
+    expect(row('a')[9]).toBe('moves, linear')
+    expect(lines.at(-2)).toBe('1 take goes on over a join: `a` into `b`. Such a take does not end on its last camera: its way is laid over one frame more than the take has, so on its own last frame it is one step short, and it arrives on the first frame of the take after it, which is drawn with the camera that take gives. Every other take that is given cameras is on its last camera on its own last frame, also where no cut follows it.')
+    expect(lines.at(-1)).toBe('')
+    const chain = listOf(filmOf([move('a', 0, 36), move('b', 36, 72), move('c', 72, 100)]))
+    expect((takesSection(chain) as string[]).at(-2)).toMatch(/^2 takes go on over a join: `a` into `b`, `b` into `c`\. Such a take /)
+    const saved = text('../cut/trial-451/CUES.md')
+    const from = saved.indexOf('## Takes and cuts')
+    expect(from).toBeGreaterThan(0)
+    expect(`${(takesSection(JSON.parse(text('../cut/trial-451/CUTLIST.json'))) as string[]).join('\n')}`).toBe(saved.slice(from, saved.indexOf('\n## ', from)))
+    expect(takesSection(JSON.parse(text('../cut/CUTLIST.json')))).toEqual([])
+    expect(text('../cut/CUES.md')).not.toContain('## Takes and cuts')
+    expect(text('../tools/cut.mjs')).toContain('out.push(...takesSection(c))')
+  })
+
+  it('says it on the sheet of takes in the line of that take and under its last frame, and leaves the words of every other take as they were', () => {
+    expect(takeHead(a, false, 'easing linear', b)).toBe(`a: frames ${a.first} to ${a.last}, from bar 2 beat 0, 4 beats, a hard cut onto its first frame, easing linear, goes on over the join into b`)
+    expect(takeHead(b, false, 'easing linear', c)).toBe(`b: frames ${b.first} to ${b.last}, from bar 3 beat 0, 4 beats, joined to the take before it, no cut, easing linear`)
+    expect(takeHead(d, false, 'easing linear', undefined)).toBe(`d: frames ${d.first} to ${d.last}, from bar 5 beat 0, 4 beats, joined to the take before it, no cut, easing linear`)
+    expect(takeHead(list.takes[0], true, 'easing pull', a)).toBe(`pull: frames 0 to ${a.first - 1}, from bar 0 beat 0, 8 beats, the first take, easing pull`)
+    expect([a, b, c, d].map((t) => lastFrameWords(t))).toEqual([`last frame, ${a.last}, one step short of its last camera`, `last frame, ${b.last}`, `last frame, ${c.last}`, `last frame, ${d.last}`])
+    const sheet = text('../tools/lib/drawn.mjs')
+    expect(sheet).toContain('${xml(takeHead(t, o + r === 0, how, list.takes[o + r + 1]))}')
+    expect(sheet).toContain('own.at(-1) === t.last ? lastFrameWords(t) : `last drawn frame, ${own.at(-1)} (the take ends on ${t.last})`')
   })
 })
