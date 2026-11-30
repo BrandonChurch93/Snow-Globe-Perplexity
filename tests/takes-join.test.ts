@@ -16,9 +16,9 @@ const rig = (c: CameraGiven) => rigGiven(c, cameras)
 const pull: TakeGiven = { id: 'pull', beats: 8, shows: 'the pull back from the macro camera', from: 'macro', to: 'hero', ease: 'pull' }
 const move = (id: string, from: number, to: number, more: Partial<TakeGiven> = {}): TakeGiven => ({ id, beats: 4, shows: `the door from ${from} to ${to} degrees`, from: door(from), to: door(to), ...more })
 
-function filmOf(takes: TakeGiven[], after: Shot[] = []): Cut {
+function filmOf(takes: TakeGiven[], after: Shot[] = [], table: Record<string, CameraGiven> = cameras): Cut {
   const all = [pull, ...takes]
-  const plan: Plan = { id: 'test-join', cameras, shots: [{ id: 'open', kind: 'hold', season: 'winter', bars: all.reduce((sum, t) => sum + t.beats, 0) / config.film.beatsPerBar, takes: all }, ...after] }
+  const plan: Plan = { id: 'test-join', cameras: table, shots: [{ id: 'open', kind: 'hold', season: 'winter', bars: all.reduce((sum, t) => sum + t.beats, 0) / config.film.beatsPerBar, takes: all }, ...after] }
   expect(planProblems(plan, rules)).toEqual([])
   const cut = buildCut(null, fps, plan)
   expect(cutProblems(cut)).toEqual([])
@@ -179,6 +179,112 @@ describe('a join: every other take is drawn as before (ruling 474)', () => {
     expect(byFrame(trial)).toBe(true)
     expect(trial.takes.filter((t) => t.given !== null).length).toBeGreaterThan(5)
     expect(trial.takes.some((_, i) => joinsNext(trial, i))).toBe(false)
+  })
+})
+
+describe('a join: an exact match goes on over it, and a take written the older way keeps its way to the bit (order 478, must 1)', () => {
+  const table: Record<string, CameraGiven> = { door: { camera: 'macro', distanceMm: 120, pitchDeg: 8, aimHeightMm: 64, aimXMm: -7.5, aimZMm: -2 } }
+  const d = (yawDeg: number): CameraGiven => ({ camera: 'door', yawDeg })
+  const r = (c: CameraGiven) => rigGiven(c, table)
+  const VIA = 26.933949826388645
+  const curved = (more: Partial<TakeGiven> = {}): TakeGiven => ({ id: 'a', beats: 4, shows: 'the door on a curved way that is slow at its end', from: d(0), via: d(VIA), to: d(36), ...more })
+  const straight = (id: string, from: number, to: number, more: Partial<TakeGiven> = {}): TakeGiven => ({ id, beats: 4, shows: `the door from ${from} to ${to} degrees`, from: d(from), to: d(to), ...more })
+  const stands = (yawDeg: number): TakeGiven => ({ id: 'b', beats: 4, shows: 'the door, standing', camera: d(yawDeg) })
+  const elsewhere: TakeGiven = { id: 'b', beats: 4, shows: 'the hero camera, after a cut', camera: 'hero' }
+  const film = (...takes: TakeGiven[]): Cut => filmOf(takes, [], table)
+  const apart = (a: Cut, b: Cut, f: number): number => {
+    const p = framePose(a, f).position
+    const q = framePose(b, f).position
+    return Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z)
+  }
+
+  it('keeps the old span of a curved take, slow at its end, where the next take stands one frame further on its way inside the gap: every frame is the frame of the take before a cut, to the bit, and there is no cut', () => {
+    const cut = film(curved(), stands(36.0001))
+    const lone = film(curved(), elsewhere)
+    const longer = film(curved(), stands(36))
+    const a = take(cut, 'a')
+    const mid = a.first + n / 2
+    const gap = poseGap(poseOfRig(r(d(36))), poseOfRig(r(d(36.0001))))
+    expect(gap).toBeCloseTo(0.0001678, 7)
+    expect(gap).toBeLessThan(JOIN_GAP)
+    expect([joinsNext(cut, at(cut, 'a')), joinsNext(lone, at(lone, 'a')), joinsNext(longer, at(longer, 'a'))]).toEqual([false, false, true])
+    expect([cutsIn(cut, at(cut, 'b')), cutsIn(lone, at(lone, 'b')), cutsIn(longer, at(longer, 'b'))]).toEqual([false, true, false])
+    expect(frameRig(cut, a.last)).toEqual(r(d(36)))
+    for (let f = a.first; f <= a.last; f++) expect(frameRig(cut, f), `frame ${f}`).toEqual(frameRig(lone, f))
+    for (const share of [0.25, 0.5, 0.999]) expect(frameRig(cut, mid, mid / fps + share * shutter)).toEqual(frameRig(lone, mid, mid / fps + share * shutter))
+    const w = (mid - a.first) / (a.last - a.first)
+    expect(yaw(cut, mid)).toBeCloseTo(VIA * -4 * w * (w - 1) + 36 * 2 * w * (w - 0.5), 12)
+    expect(apart(cut, lone, mid)).toBe(0)
+    expect(apart(cut, longer, mid)).toBeCloseTo(0.26016, 4)
+    expect(poseGap(framePose(cut, a.last, (a.last + 1) / fps), poseOfRig(r(d(36.0001))))).toBeLessThan(1e-7)
+  })
+
+  it('leaves the older way that was measured for ruling 474 unmoved, steps of 0.522129 mm: the next take begins far outside the gap', () => {
+    const pace = 36 / (n - 1)
+    const cut = film(straight('a', 0, 36), straight('b', 36 + pace, 36 + pace * n))
+    const lone = film(straight('a', 0, 36), elsewhere)
+    const a = take(cut, 'a')
+    expect(step(cut, a.last)).toBeCloseTo(0.522129, 6)
+    expect(poseGap(poseOfRig(r(d(36))), poseOfRig(r(d(36 + pace))))).toBeGreaterThan(100 * JOIN_GAP)
+    expect(joinsNext(cut, at(cut, 'a'))).toBe(false)
+    expect(cutsIn(cut, at(cut, 'b'))).toBe(false)
+    for (let f = a.first; f <= a.last; f++) expect(frameRig(cut, f), `frame ${f}`).toEqual(frameRig(lone, f))
+    expect(unevenness(steps(cut, a.first, take(cut, 'b').last))).toBeLessThan(1e-9)
+  })
+
+  it('lays the same curved take over the longer way where the next take is given its last camera exactly, by the name or in full', () => {
+    for (const next of [stands(36), { id: 'b', beats: 4, shows: 'the same camera, given in full', camera: { ...r(d(36)) } } as TakeGiven]) {
+      const cut = film(curved(), next)
+      const a = take(cut, 'a')
+      const b = take(cut, 'b')
+      expect(joinsNext(cut, at(cut, 'a'))).toBe(true)
+      expect(cutsIn(cut, at(cut, 'b'))).toBe(false)
+      expect(frameRig(cut, b.first)).toEqual(r(d(36)))
+      expect(poseGap(framePose(cut, a.first + n / 2), poseOfRig(r(d(VIA))))).toBeLessThan(1e-9)
+      expect(yaw(cut, a.last)).toBeLessThan(36)
+      expect(poseGap(framePose(cut, a.last, b.first / fps), poseOfRig(r(d(36))))).toBeLessThan(1e-9)
+    }
+  })
+
+  it('takes a near match for a plain join where the next camera is nearer to the last camera than to the way carried one frame on, and for the older way where it is nearer to that', () => {
+    const joined = (yawDeg: number): boolean => {
+      const cut = film(curved(), stands(yawDeg))
+      expect(poseGap(poseOfRig(r(d(36))), poseOfRig(r(d(yawDeg)))), `yaw ${yawDeg}`).toBeLessThan(JOIN_GAP)
+      expect(cutsIn(cut, at(cut, 'b')), `yaw ${yawDeg}`).toBe(false)
+      const on = joinsNext(cut, at(cut, 'a'))
+      expect(poseGap(framePose(cut, take(cut, 'a').last), poseOfRig(r(d(36)))) === 0, `yaw ${yawDeg}`).toBe(!on)
+      return on
+    }
+    expect([35.9998, 35.9999, 35.99996, 36.00004].map(joined)).toEqual([true, true, true, true])
+    expect([36.00006, 36.0001, 36.00014, 36.0003].map(joined)).toEqual([false, false, false, false])
+  })
+
+  it('decides from the cameras as given and the declared way alone: the decision asks no frame, no way and no cut, so the longer way cannot change it', () => {
+    const source = fs.readFileSync(new URL('../src/film/moves.ts', import.meta.url), 'utf8')
+    const from = source.indexOf('export function joinsNext(')
+    const body = source.slice(from, source.indexOf('\n}\n', from))
+    expect(from).toBeGreaterThan(0)
+    expect(body).toContain('take.last - take.first')
+    expect(body.match(/\b(frameRig|framePose|filmRig|filmPose|wayOf|cutsIn|takeAt|takeKeyFrames|cameraKeys)\b/g)).toBe(null)
+    expect(body.match(/\b(legOf|legRig|easeAt|poseOfRig|poseGap)\(/g)!.sort()).toEqual(['easeAt(', 'legOf(', 'legOf(', 'legRig(', 'poseGap(', 'poseGap(', 'poseOfRig(', 'poseOfRig(', 'poseOfRig('])
+    const helpers = source.slice(source.indexOf('function legRig('), source.indexOf('const legs = new WeakMap'))
+    expect(helpers.match(/\b(frameRig|framePose|wayOf|cutsIn)\b/g)).toBe(null)
+  })
+
+  it('lays a take that comes to rest on the join over the longer way, into an exact match and into a near one: its way carried on is its last camera, a tie', () => {
+    for (const ease of ['out', 'inOut'] as const) {
+      for (const first of [curved({ ease }), straight('a', 0, 36, { ease })]) {
+        for (const yawDeg of [36, 36.0001, 35.9999]) {
+          const cut = film(first, stands(yawDeg))
+          const b = take(cut, 'b')
+          expect(joinsNext(cut, at(cut, 'a')), `${ease} into ${yawDeg}`).toBe(true)
+          expect(cutsIn(cut, at(cut, 'b')), `${ease} into ${yawDeg}`).toBe(false)
+          expect(frameRig(cut, b.first)).toEqual(r(d(yawDeg)))
+          expect(yaw(cut, b.first - 1)).toBeLessThan(36)
+          expect(poseGap(framePose(cut, b.first - 1, b.first / fps), poseOfRig(r(d(36))))).toBeLessThan(1e-9)
+        }
+      }
+    }
   })
 })
 

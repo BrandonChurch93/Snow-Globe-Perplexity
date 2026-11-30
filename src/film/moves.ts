@@ -433,7 +433,14 @@ export function joinsNext(cut: Cut, index: number): boolean {
   const leg = legOf(cut, take)
   if (!leg || leg.still) return false
   const on = legOf(cut, next)
-  return !!on && poseGap(poseOfRig(leg.to), poseOfRig(on.from)) <= JOIN_GAP
+  if (!on) return false
+  const begins = poseOfRig(on.from)
+  const gap = poseGap(poseOfRig(leg.to), begins)
+  if (gap === 0) return true
+  if (gap > JOIN_GAP) return false
+  const span = take.last - take.first
+  const onward = poseOfRig(legRig(leg, span > 0 ? easeAt(leg.ease, (span + 1) / span) : 0))
+  return poseGap(onward, begins) >= gap
 }
 
 const ways = new WeakMap<Cut, Map<string, number>>()
