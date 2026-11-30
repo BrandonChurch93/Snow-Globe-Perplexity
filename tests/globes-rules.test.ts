@@ -156,8 +156,9 @@ describe('the switches of the command line', () => {
     expect(drawnWith({}, { globes: [{ season: 'winter', at: [0, 0], take: { from: 'winter', to: 'spring', holdSeconds: 1 } }, globes[1]] }).even).toBe(true)
     expect(drawnWith({}, { globes, room: 'fall', lamps: 'room', softness: 0.4, soften: 1, even: 'yes' })).toEqual({ softness: 0.4, soften: 1, even: true, room: 'fall', lamps: 'room' })
     expect(drawnWith({ soften: '1', room: 'winter' }, { globes })).toEqual({ softness: 0.25, soften: 1, even: false, room: 'winter', lamps: 'own' })
-    for (const file of fs.readdirSync(rel('cut', 'globes')).filter((f) => f.endsWith('.json') && !f.startsWith('trial-'))) {
+    for (const file of fs.readdirSync(rel('cut', 'globes')).filter((f) => f.endsWith('.json'))) {
       const layout = readJson(rel('cut', 'globes', file))
+      if (Array.isArray(layout.shots)) continue
       const d = drawnWith({}, layout)
       expect(d.softness, file).toBe(layout.softness ?? 0.25)
       expect(d.soften, file).toBe(layout.soften ?? 0)
@@ -186,6 +187,26 @@ describe('the switches of the command line', () => {
       expect(fs.readdirSync(dir)).toEqual(['shot.json'])
     } finally {
       fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })
+})
+
+describe('the shots of order 469', () => {
+  it("are drawn by the rules as their files hold them: the shot four shaken in winter's room, the three seen so far at rest in summer's", () => {
+    for (const file of ['four-v1.json', 'four-v2.json']) {
+      const { layout, moves } = shotLayout(readJson(rel('cut', 'globes', file)), '')
+      expect(moves, file).toBe(true)
+      expect(drawnWith({}, layout), file).toEqual({ softness: 0.6, soften: 1, even: true, room: 'winter', lamps: 'room' })
+    }
+    const { layout, moves } = shotLayout(readJson(rel('cut', 'globes', 'three-seen.json')), '')
+    expect(moves).toBe(true)
+    expect(drawnWith({}, layout)).toEqual({ softness: 0.25, soften: 1, even: false, room: 'summer', lamps: 'room' })
+  })
+
+  it('every file of the folder is a layout or holds a globes shot', () => {
+    for (const file of fs.readdirSync(rel('cut', 'globes')).filter((f) => f.endsWith('.json'))) {
+      const doc = readJson(rel('cut', 'globes', file))
+      expect(Array.isArray(doc.shots) ? doc.shots.some((s: { kind: string }) => s.kind === 'globes') : Array.isArray(doc.globes), file).toBe(true)
     }
   })
 })
