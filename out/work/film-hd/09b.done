@@ -1,0 +1,12 @@
+film-hd-09, the added piece, done. Written 2026-11-30T01:42:55Z (READ from date -u).
+drawn on commit: 87841641053f204eea0cb5459dd1c730038162db
+engine hash: edec10f0bc22222c (READ from dist/build.json)
+calibration pixelsSha256: b787bfddbdcb884b3aec15586ae903a16d802c3c99d24e5b98b8aa78d3ed049b (READ from out/work/master/calibration.json)
+
+piece 5, film B, grid frames 2448 to 2519, 36 drawn frames
+  chunk: out/work/film/b-hd-final/chunk-2448-2518.mp4
+  sha256 in its record: d4d5f904129b7ce0d7db72f92663f6158b639baed453d6f7d71c8ae1d336b013
+  the tool's line: rendered 36 frames at 54.83 s a frame
+  wall time: 33 min 20 s, 2026-11-30T01:09:11Z to 2026-11-30T01:42:31Z
+
+The sha256 in the record equals the sha256 of the file (MEASURED by sha256sum). The chunk reads 1920x1080 at 30 frames a second, 36 frames (MEASURED by ffprobe). Values that are no number: total 0, no frame unread (READ from the record). The run did not die and was not run twice. Not run: --join.
