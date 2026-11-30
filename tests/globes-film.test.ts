@@ -1,0 +1,417 @@
+import crypto from 'node:crypto'
+import fs from 'node:fs'
+import path from 'node:path'
+import sharp from 'sharp'
+import { afterAll, describe, expect, it } from 'vitest'
+import { shotTimeline } from '../src/capture/globes'
+import { config } from '../src/config'
+import { buildCut, type Plan } from '../src/film/cut'
+import { cutProblems, framePose } from '../src/film/moves'
+import { planProblems, SHAKEN_APART_MM as CUT_APART_MM, type ShotRules } from '../src/film/shots'
+import { prerollSeconds } from '../src/film/timeline'
+import { drawnAnimatic } from '../tools/lib/drawn.mjs'
+import { Run } from '../tools/lib/frames.mjs'
+import { globesFrame, globesShotAt } from '../tools/lib/globes-film.mjs'
+import { JOINS, SHAKEN_APART_MM } from '../tools/lib/globes-shot.mjs'
+import { engineHash } from '../tools/lib/hashes.mjs'
+import { Session, formatById, renderBusy } from '../tools/lib/page.mjs'
+import { readJson, rel } from '../tools/lib/paths.mjs'
+
+type Any = Record<string, any>
+const fps = config.film.fps
+const beat = Math.round((60 / config.film.defaultBpm) * fps)
+const bar = beat * config.film.beatsPerBar
+const W = config.formats.preview.width
+const H = config.formats.preview.height
+const TIER = 'draft'
+const FORMAT = config.formats.preview.id
+const sha256 = (data: Buffer): string => crypto.createHash('sha256').update(data).digest('hex')
+const frameName = (i: number): string => `frame-${String(i).padStart(6, '0')}.png`
+const rules: ShotRules = { seasons: config.seasons, cameras: Object.keys(config.cameras), beatsPerBar: config.film.beatsPerBar, globeMm: Math.max(config.globe.sphereDiameterMm, config.globe.baseDiameterMm) }
+
+const open: Plan['shots'][number] = {
+  id: 'open',
+  kind: 'hold',
+  season: 'winter',
+  bars: 2,
+  takes: [
+    { id: 'pull', beats: 6, shows: 'the pull back from the macro camera', from: 'macro', to: 'hero', ease: 'pull' },
+    { id: 'wide', beats: 2, shows: 'the whole globe', camera: 'hero' },
+  ],
+}
+const plan: Plan = {
+  id: 'test-globes-film',
+  shots: [
+    open,
+    {
+      id: 'pair',
+      kind: 'globes',
+      bars: 1,
+      shows: 'two globes side by side',
+      room: 'winter',
+      music: 'winter',
+      takes: [{ id: 'pair-in', beats: 4, shows: 'toward the two from the front', from: { camera: 'hero', distanceMm: 950, aimHeightMm: 60 }, to: { camera: 'hero', distanceMm: 850, aimHeightMm: 60 }, ease: 'out' }],
+      globes: [
+        { id: 'left', season: 'winter', xMm: -150, zMm: 0 },
+        { id: 'right', season: 'spring', xMm: 150, zMm: 0, shake: { beat: 0 } },
+      ],
+    },
+  ],
+}
+const plain: Plan = { id: 'test-globes-film-plain', shots: [open] }
+const cut = buildCut(null, fps, plan)
+const FIRST = 2 * bar
+const FRAME = FIRST + 2 * beat
+
+describe("a globes shot of the film: each globe's own time", () => {
+  it('reads both plans without a problem', () => {
+    for (const p of [plan, plain]) {
+      expect(planProblems(p, rules), p.id).toEqual([])
+      expect(cutProblems(buildCut(null, fps, p)), p.id).toEqual([])
+    }
+    expect(cut.globes.map((g) => [g.shot, g.first, g.last, g.room])).toEqual([['pair', FIRST, FIRST + bar - 1, 'winter']])
+  })
+
+  it('rests a globe that is not shaken in its season, as a film begins', () => {
+    const shot = cut.globes[0]
+    const tl = shotTimeline(cut, shot, shot.globes[0])
+    expect(tl.id).toBe('globes-shot-winter-rest')
+    expect(tl.startSeason).toBe('winter')
+    expect(tl.events.map((e) => [e.id, e.startSec, e.from, e.to])).toEqual([['preroll', 0, 'winter', 'winter']])
+  })
+
+  it('lifts a shaken globe on the frame the cut names and lands it on the one it names', () => {
+    const shot = cut.globes[0]
+    const g = shot.globes[1]
+    expect([g.shake!.first, g.shake!.landing, g.shake!.to]).toEqual([FIRST, FIRST + bar, 'summer'])
+    const tl = shotTimeline(cut, shot, g)
+    expect(tl.id).toBe(`globes-shot-spring-summer-0-${bar}-at-${fps}`)
+    expect(tl.startSeason).toBe('spring')
+    expect(tl.events.length).toBe(2)
+    const e = tl.events[1]
+    expect([e.from, e.to, e.seconds]).toEqual(['spring', 'summer', bar / fps])
+    expect(e.startSec).toBeCloseTo(prerollSeconds, 12)
+    expect(shotTimeline(cut, shot, g)).toBe(tl)
+  })
+
+  it('names the time by all that makes it: a later shake is another time, the same shake in another shot is the same', () => {
+    const later = JSON.parse(JSON.stringify(plan)) as Plan
+    const pair = later.shots[1] as Any
+    pair.bars = 2
+    pair.takes[0].beats = 8
+    pair.globes[1].shake = { beat: 2 }
+    const c = buildCut(null, fps, later)
+    expect(cutProblems(c)).toEqual([])
+    const tl = shotTimeline(c, c.globes[0], c.globes[0].globes[1])
+    expect(tl.id).toBe(`globes-shot-spring-summer-${2 * beat}-${bar}-at-${fps}`)
+    expect(tl.events[1].startSec).toBeCloseTo(prerollSeconds + (2 * beat) / fps, 12)
+    const moved = JSON.parse(JSON.stringify(plan)) as Plan
+    ;(moved.shots[0] as Any).bars = 3
+    ;(moved.shots[0] as Any).takes[1].beats = 6
+    const m = buildCut(null, fps, moved)
+    expect(m.globes[0].first).toBe(3 * bar)
+    expect(shotTimeline(m, m.globes[0], m.globes[0].globes[1])).toBe(shotTimeline(cut, cut.globes[0], cut.globes[0].globes[1]))
+  })
+
+  it('keeps one distance for two globes shaken at once, in the cut and in the tool', () => {
+    expect(SHAKEN_APART_MM).toBe(CUT_APART_MM)
+  })
+})
+
+const picture = async (k: number): Promise<Buffer> => {
+  const data = Buffer.alloc(W * H * 3)
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) for (let c = 0; c < 3; c++) data[(y * W + x) * 3 + c] = (x * (k + 1) + y * (c + 2) + 37 * k) % 256
+  return sharp(data, { raw: { width: W, height: H, channels: 3 } }).png().toBuffer()
+}
+
+interface Fake {
+  calls: string[]
+  page: Any
+  session: Any
+}
+
+/** A page and a session that draw nothing: the page's calls are written down, and every picture is one made here. */
+async function fake(shots: Any[], placedShot: Any | null): Promise<Fake> {
+  const calls: string[] = []
+  const pictures = await Promise.all([0, 1, 2, 3, 4].map(picture))
+  let grabbed = 0
+  const state = { season: 'winter', beat: null, sinceLanding: 0, globe: { heightMm: 0, tiltDeg: [0, 0] } }
+  let diagnostic = 'none'
+  let samples = 0
+  const showcase = {
+    film: () => (calls.push('film'), { shots }),
+    setDiagnostic: (d: string) => void (diagnostic = d),
+    renderFilmFrame: async (i: number, t: string) => void calls.push(`renderFilmFrame ${i} ${t}`),
+    renderLoopFrame: async (i: number, t: string) => void calls.push(`renderLoopFrame ${i} ${t}`),
+    dev: {
+      timings: () => ({ samples }),
+      parts: () => (calls.push('parts'), [{ name: 'glass', color: 0x102030 }, { name: 'base', color: 0x405060 }]),
+      sanity: () => (calls.push('sanity'), { invalid: 3, pixels: W * H, first: { x: 5, y: 6, channel: 'r', kind: 'nan' } }),
+      placed: {
+        shot: (i: number) => (calls.push(`placed.shot ${i}`), placedShot),
+        film: async (call: Any) => {
+          samples += 2
+          calls.push(`placed.film ${diagnostic} ${JSON.stringify(call)}`)
+          return { ...state, season: placedShot!.globes[call.globe].season }
+        },
+      },
+    },
+  }
+  const page = {
+    evaluate: async (fn: (arg: unknown) => unknown, arg: unknown) => {
+      const g = globalThis as Any
+      const before = g.window
+      g.window = { showcase }
+      try {
+        return await fn(arg)
+      } finally {
+        if (before === undefined) delete g.window
+        else g.window = before
+      }
+    },
+  }
+  const session = { grab: async () => (calls.push('grab'), pictures[grabbed++ % pictures.length]), grabStage: async () => (calls.push('grabStage'), pictures[0]) }
+  return { calls, page, session }
+}
+
+const track = (kind: string): Any => ({ kind, name: kind === 'film' ? 'film-b' : kind, tier: TIER, format: formatById(FORMAT) })
+const shotsOf = (c: typeof cut): Any[] => c.spans.map((s) => ({ id: s.shot.id, kind: s.shot.kind, first: s.first, last: s.last }))
+
+describe('a frame of the film: which frames are laid together', () => {
+  it('finds the globes shot a frame lies in, and none for a frame of one globe', () => {
+    const shots = shotsOf(cut)
+    expect(globesShotAt(shots, FIRST - 1)).toBe(null)
+    expect(globesShotAt(shots, FIRST)!.id).toBe('pair')
+    expect(globesShotAt(shots, FIRST + bar - 1)!.id).toBe('pair')
+    expect(globesShotAt(shots, FIRST + bar)).toBe(null)
+    expect(globesShotAt(shotsOf(buildCut(null, fps, plain)), FIRST)).toBe(null)
+  })
+
+  it('draws a film without a globes shot by the calls it was drawn by: the frame, then the picture, and the bytes as they came', async () => {
+    const f = await fake(shotsOf(buildCut(null)), null)
+    const run = new Run(f.session, { looks: false, say: () => {} })
+    const first = await run.frame(track('film'), f.page, 7)
+    const second = await run.frame(track('film'), f.page, 9)
+    expect(f.calls).toEqual(['film', 'renderFilmFrame 7 draft', 'grab', 'renderFilmFrame 9 draft', 'grab'])
+    expect(sha256(first)).toBe(sha256(await picture(0)))
+    expect(sha256(second)).toBe(sha256(await picture(1)))
+    expect(await run.sanity(f.page)).toEqual({ invalid: 3, pixels: W * H, first: { x: 5, y: 6, channel: 'r', kind: 'nan' } })
+  })
+
+  it('asks nothing of the film for a frame of the loop', async () => {
+    const f = await fake(shotsOf(cut), null)
+    const run = new Run(f.session, { looks: false, say: () => {} })
+    await run.frame(track('loop'), f.page, FRAME)
+    expect(f.calls).toEqual([`renderLoopFrame ${FRAME} draft`, 'grab'])
+  })
+
+  it('draws a frame of one globe of a film that holds a globes shot as before', async () => {
+    const f = await fake(shotsOf(cut), null)
+    const run = new Run(f.session, { looks: false, say: () => {} })
+    await run.frame(track('film'), f.page, FIRST - 1)
+    expect(f.calls).toEqual(['film', `renderFilmFrame ${FIRST - 1} draft`, 'grab'])
+  })
+
+  const placedShot = (moves: boolean, shaken: boolean): Any => ({
+    shot: 'pair',
+    first: FIRST,
+    last: FIRST + bar - 1,
+    room: 'winter',
+    moves,
+    globes: [
+      { id: 'left', season: 'winter', at: [-150, 0], shake: null },
+      { id: 'right', season: 'spring', at: [150, 0], shake: shaken ? { to: 'summer', first: FIRST, landing: FIRST + bar } : null },
+    ],
+    camera: { position: [0, 180, 900], aim: [0, 60, 0], fovDeg: 30, focusMm: 900, apertureMm: 4 },
+  })
+
+  it('draws each globe of a frame in a globes shot by itself, its parts first, in the room and under the lamps the rules give, and lays them together', async () => {
+    const f = await fake(shotsOf(cut), placedShot(true, true))
+    const run = new Run(f.session, { looks: false, say: () => {} })
+    const png = await run.frame({ ...track('film'), tier: 'review' }, f.page, FRAME)
+    const call = (globe: number, tier: string) => JSON.stringify({ frame: FRAME, globe, room: 'winter', lamps: 'room', tier })
+    expect(f.calls).toEqual([
+      'film',
+      `placed.shot ${FRAME}`,
+      'parts',
+      `placed.film ids ${call(0, 'draft')}`,
+      'grab',
+      `placed.film none ${call(0, 'review')}`,
+      'sanity',
+      'grab',
+      `placed.film ids ${call(1, 'draft')}`,
+      'grab',
+      `placed.film none ${call(1, 'review')}`,
+      'sanity',
+      'grab',
+    ])
+    const meta = await sharp(png).metadata()
+    expect([meta.width, meta.height, meta.format]).toEqual([W, H, 'png'])
+    expect(await run.sanity(f.page)).toEqual({ invalid: 6, pixels: 2 * W * H, first: { x: 5, y: 6, channel: 'r', kind: 'nan' } })
+    await run.frame(track('film'), f.page, FIRST - 1)
+    expect(f.calls.slice(-2)).toEqual([`renderFilmFrame ${FIRST - 1} draft`, 'grab'])
+    f.calls.length = 0
+    expect(await run.sanity(f.page)).toEqual({ invalid: 3, pixels: W * H, first: { x: 5, y: 6, channel: 'r', kind: 'nan' } })
+    expect(f.calls).toEqual(['sanity'])
+  })
+
+  it('keeps each globe under the lamps of its own season where no take of the shot moves, and counts nothing where it is not asked', async () => {
+    const f = await fake(shotsOf(cut), placedShot(false, false))
+    const got = await globesFrame({ session: f.session, page: f.page, index: FRAME, tier: TIER, format: FORMAT })
+    expect(f.calls.filter((c) => c.startsWith('placed.film')).map((c) => JSON.parse(c.slice(c.indexOf('{'))).lamps)).toEqual(['own', 'own', 'own', 'own'])
+    expect(f.calls.includes('sanity')).toBe(false)
+    expect([got.sanity, got.shot, got.room, got.seasons]).toEqual([null, 'pair', 'winter', 'winter, spring'])
+    expect(got.globes.map((g: Any) => [g.id, g.season])).toEqual([
+      ['left', 'winter'],
+      ['right', 'spring'],
+    ])
+  })
+
+  it('lays a shot with a shaken globe together by the wider joins, and one at rest by the narrow ones', async () => {
+    const laid = async (shaken: boolean): Promise<string> => {
+      const f = await fake(shotsOf(cut), placedShot(false, shaken))
+      return sha256((await globesFrame({ session: f.session, page: f.page, index: FRAME, tier: TIER, format: FORMAT })).png)
+    }
+    expect(JOINS.shaken).toBeGreaterThan(JOINS.atRest)
+    expect(await laid(true)).not.toBe(await laid(false))
+    expect(await laid(true)).toBe(await laid(true))
+  })
+
+  it('refuses a shot without a room, and two shaken globes that stand too near, before anything is drawn', async () => {
+    const none = await fake(shotsOf(cut), { ...placedShot(false, false), room: undefined })
+    await expect(globesFrame({ session: none.session, page: none.page, index: FRAME, tier: TIER, format: FORMAT })).rejects.toThrow(/^pair: a globes shot names its room/)
+    expect(none.calls).toEqual([`placed.shot ${FRAME}`])
+    const near = placedShot(false, true)
+    near.globes[0].shake = { to: 'spring', first: FIRST, landing: FIRST + bar }
+    near.globes[1].at = [SHAKEN_APART_MM - 150 - 1, 0]
+    const f = await fake(shotsOf(cut), near)
+    await expect(globesFrame({ session: f.session, page: f.page, index: FRAME, tier: TIER, format: FORMAT })).rejects.toThrow(/^pair: globes left and right are shaken in the same frames and stand 239 mm apart/)
+    expect(f.calls).toEqual([`placed.shot ${FRAME}`])
+  })
+
+  it('says so where the frame lies in no globes shot', async () => {
+    const f = await fake(shotsOf(cut), null)
+    await expect(globesFrame({ session: f.session, page: f.page, index: 3, tier: TIER, format: FORMAT })).rejects.toThrow('frame 3 lies in no globes shot')
+  })
+})
+
+const built = fs.existsSync(rel('dist', 'build.json')) && readJson(rel('dist', 'build.json')).engineHash === engineHash()
+const ROOT = rel('out', 'work', 'tests', `globes-film-${process.pid}`)
+const LONG = 20 * 60 * 1000
+
+describe.skipIf(!built || renderBusy() !== null)('a globes shot drawn by the page, where the workspace holds a build of this source and no render runs', () => {
+  const drawn: Record<string, Buffer> = {}
+  let session: Any | null = null
+  const planFile = (p: Plan): string => {
+    fs.mkdirSync(ROOT, { recursive: true })
+    const file = path.join(ROOT, `${p.id}.json`)
+    fs.writeFileSync(file, JSON.stringify(p, null, 2))
+    return file
+  }
+  const animatic = async (p: Plan, frame: number, into: string): Promise<{ png: Buffer; record: Any; files: string[] }> => {
+    const dir = path.join(ROOT, into)
+    await drawnAnimatic({ plan: planFile(p), tier: TIER, format: FORMAT, first: frame, last: frame, join: 'no', frames: dir }, () => {})
+    return { png: fs.readFileSync(path.join(dir, frameName(frame))), record: readJson(path.join(dir, 'frames.json')), files: fs.readdirSync(dir).filter((f) => f.endsWith('.png')) }
+  }
+  const pageOf = async (p: Plan): Promise<Any> => {
+    session ??= await Session.open({ what: 'tests/globes-film.test.ts', say: () => {} })
+    const page = await session!.page({ format: FORMAT })
+    await page.evaluate((q: unknown) => (window as Any).showcase.dev.usePlan(q), p)
+    return page
+  }
+  const own = async (page: Any, frame: number): Promise<Buffer> => {
+    await page.evaluate(([i, t]: [number, string]) => (window as Any).showcase.renderFilmFrame(i, t), [frame, TIER])
+    return session!.grab(page)
+  }
+  const close = async (page: Any): Promise<void> => {
+    await page.context().close()
+    session!.pages.delete(page)
+  }
+
+  afterAll(async () => {
+    if (session) await session.close()
+    fs.rmSync(ROOT, { recursive: true, force: true })
+  })
+
+  it(
+    'draws a frame of a globes shot of a small plan through the animatic: one picture of the format, written down under its shot with the seasons of its globes',
+    async () => {
+      const got = await animatic(plan, FRAME, 'first')
+      drawn.first = got.png
+      expect(got.files).toEqual([frameName(FRAME)])
+      const meta = await sharp(got.png).metadata()
+      expect([meta.width, meta.height]).toEqual([W, H])
+      const stats = await sharp(got.png).stats()
+      expect(Math.min(...stats.channels.map((c) => c.stdev))).toBeGreaterThan(4)
+      const entry = got.record.frames[FRAME]
+      expect(entry.sha256).toBe(sha256(got.png))
+      expect([entry.shot, entry.season]).toEqual(['pair', 'winter, spring'])
+      expect(Object.keys(got.record.frames)).toEqual([String(FRAME)])
+    },
+    LONG,
+  )
+
+  it(
+    'draws the same bytes on a second run into another folder',
+    async () => {
+      const again = await animatic(plan, FRAME, 'second')
+      expect(sha256(again.png)).toBe(sha256(drawn.first))
+    },
+    LONG,
+  )
+
+  it(
+    "gives the same bytes by the film's own drawing, from the camera the cut gives the frame, with the count summed over both globes",
+    async () => {
+      const page = await pageOf(plan)
+      const seen = await page.evaluate((i: number) => (window as Any).showcase.dev.placed.shot(i), FRAME)
+      const pose = framePose(cut, FRAME)
+      expect([seen.shot, seen.first, seen.last, seen.room, seen.moves]).toEqual(['pair', FIRST, FIRST + bar - 1, 'winter', true])
+      expect(seen.globes).toEqual([
+        { id: 'left', season: 'winter', at: [-150, 0], shake: null },
+        { id: 'right', season: 'spring', at: [150, 0], shake: { to: 'summer', first: FIRST, landing: FIRST + bar } },
+      ])
+      const numbers = [...seen.camera.position, ...seen.camera.aim, seen.camera.fovDeg, seen.camera.focusMm, seen.camera.apertureMm]
+      const wanted = [pose.position.x, pose.position.y, pose.position.z, pose.aim.x, pose.aim.y, pose.aim.z, pose.fovDeg, pose.focusMm, pose.apertureMm]
+      numbers.forEach((v: number, k: number) => expect(v, `number ${k} of the camera`).toBeCloseTo(wanted[k], 9))
+      expect(await page.evaluate((i: number) => (window as Any).showcase.dev.placed.shot(i), FIRST - 1)).toBe(null)
+      const run = new Run(session, { looks: false, say: () => {} })
+      const png = await run.frame(track('film'), page, FRAME)
+      expect(sha256(png)).toBe(sha256(drawn.first))
+      const sane = await run.sanity(page)
+      expect([sane.invalid, sane.pixels, sane.first]).toEqual([0, 2 * (await page.evaluate(() => (window as Any).showcase.dev.sanity().pixels)), null])
+      drawn.after = await run.frame(track('film'), page, FIRST - 1)
+      await expect(page.evaluate(([i, t]: [number, string]) => (window as Any).showcase.renderFilmFrame(i, t), [FRAME, TIER])).rejects.toThrow(`frame ${FRAME} lies in the globes shot pair: one call of the page draws one globe`)
+      await close(page)
+    },
+    LONG,
+  )
+
+  it(
+    "draws a frame of one globe after a frame of several as the page's own call draws it on a page that has drawn nothing",
+    async () => {
+      const page = await pageOf(plan)
+      const fresh = await own(page, FIRST - 1)
+      await close(page)
+      expect(sha256(drawn.after)).toBe(sha256(fresh))
+    },
+    LONG,
+  )
+
+  it(
+    "draws a film without a globes shot as the page's own call draws it: through the animatic and by the film's own drawing, the same bytes",
+    async () => {
+      await session!.close()
+      session = null
+      const got = await animatic(plain, 0, 'plain')
+      expect([got.record.frames[0].shot, got.record.frames[0].season]).toEqual(['open', 'winter'])
+      const page = await pageOf(plain)
+      const fresh = await own(page, 0)
+      expect(sha256(got.png)).toBe(sha256(fresh))
+      const run = new Run(session, { looks: false, say: () => {} })
+      expect(sha256(await run.frame(track('film'), page, 0))).toBe(sha256(fresh))
+      await close(page)
+    },
+    LONG,
+  )
+})

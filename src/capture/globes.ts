@@ -1,6 +1,8 @@
 import * as THREE from 'three'
 import { config } from '../config'
 import type { Moment } from '../core/stage'
+import type { Cut, CutGlobe, CutGlobes } from '../film/cut'
+import { framePose } from '../film/moves'
 import { globePoseAt, prerollSeconds, stateSeconds, stillTimeline, type ShakeEvent, type Timeline } from '../film/timeline'
 import type { Pose } from '../scene/cameras'
 import { setGlobePlace, setRoomKit } from '../scene/place'
@@ -11,7 +13,8 @@ import { makeShake, type GlobePose } from '../shake/table'
  * One globe of a picture that holds several (order 450, a trial). The stage draws one globe on its own axis, so each
  * globe of such a picture is drawn by itself: the camera of the whole picture is moved against the globe's place on the
  * table without being turned, and the room is moved with it (src/scene/place.ts). The pictures are laid together by the
- * tool (tools/globes.mjs). Nothing here is reached by a still, a film frame or a loop frame of one globe.
+ * tools (tools/globes.mjs for a trial, tools/lib/globes-film.mjs for a frame of the film that lies in a `globes` shot).
+ * Nothing here is reached by a still, a film frame or a loop frame of one globe.
  */
 
 /** The one camera of the whole picture, in the room's millimetres: where it stands, where it looks, its lens. */
@@ -64,9 +67,48 @@ export interface PlacedFrame {
   lamps?: 'own' | 'room'
 }
 
+/** A globe of a `globes` shot of the film: its place, and where it is shaken the frames of the film it is lifted on and lands on. */
+export interface PlacedGlobe {
+  id: string
+  season: string
+  at: [number, number]
+  shake: { to: string; first: number; landing: number } | null
+}
+
+/** The `globes` shot a frame of the film lies in, as the tool that lays its globes together takes it. */
+export interface PlacedShot {
+  shot: string
+  first: number
+  last: number
+  room: string
+  /** Whether a take of the shot moves its camera. */
+  moves: boolean
+  globes: PlacedGlobe[]
+  /** The one camera of the frame as its shutter opens. */
+  camera: PlacedCamera
+}
+
+/** One globe of a frame of the film: the globe by its place in the shot's list. The room and its lamps are the tool's to say (tools/lib/globes-shot.mjs). */
+export interface PlacedFilm {
+  frame: number
+  globe: number
+  tier: string
+  room?: string
+  lamps?: 'own' | 'room'
+}
+
+export interface PlacedState {
+  season: string
+  beat: number | null
+  sinceLanding: number
+  globe: { heightMm: number; tiltDeg: number[] }
+}
+
 export interface PlacedShots {
   still(spec: PlacedStill): Promise<void>
-  frame(spec: PlacedFrame): Promise<{ season: string; beat: number | null; sinceLanding: number; globe: { heightMm: number; tiltDeg: number[] } }>
+  frame(spec: PlacedFrame): Promise<PlacedState>
+  shot(frame: number): PlacedShot | null
+  film(spec: PlacedFilm): Promise<PlacedState>
 }
 
 type At = (t: number, seed: number) => Promise<Moment>
@@ -78,6 +120,7 @@ export interface PlacedDeps {
   shot(tier: string, from: number, globe: (sec: number) => GlobePose, pose: (sec: number) => Pose): { samples: number; travelPx: number; travel?: unknown }
   shutter: number
   setTier(tier: string): void
+  cut(): Cut
 }
 
 const DEG = 180 / Math.PI
@@ -114,6 +157,26 @@ export function takeTimeline(take: PlacedTake): Timeline {
   }
   return tl
 }
+
+/**
+ * A globe's own timeline in a `globes` shot of the film: at the shot's first frame it rests in its season as a film
+ * begins, and where it is shaken it is lifted on the frame the cut names and lands on the one it names. Its name says all
+ * of it, because the moments of a simulation are kept by the name.
+ */
+export function shotTimeline(cut: Cut, shot: CutGlobes, g: CutGlobe): Timeline {
+  const hold = g.shake ? g.shake.first - shot.first : 0
+  const frames = g.shake ? g.shake.landing - g.shake.first : 0
+  const id = g.shake ? `globes-shot-${g.season}-${g.shake.to}-${hold}-${frames}-at-${cut.fps}` : `globes-shot-${g.season}-rest`
+  let tl = takes.get(id)
+  if (!tl) {
+    const events: ShakeEvent[] = [{ id: 'preroll', startSec: 0, from: g.season, to: g.season, path: makeShake('preroll') }]
+    if (g.shake) events.push({ id, startSec: prerollSeconds + hold / cut.fps, from: g.season, to: g.shake.to, path: makeShake(`globes-${g.season}-${g.shake.to}`), seconds: frames / cut.fps })
+    takes.set(id, (tl = { id, startSeason: g.season, events }))
+  }
+  return tl
+}
+
+const shotAt = (cut: Cut, frame: number): CutGlobes | null => cut.globes.find((g) => frame >= g.first && frame <= g.last) ?? null
 
 export function placedShots(deps: PlacedDeps): PlacedShots {
   const stills = new Map<string, Timeline>()
@@ -171,6 +234,55 @@ export function placedShots(deps: PlacedDeps): PlacedShots {
       const m = seen as Moment | null
       const g = globe(t)
       return { season: m?.season ?? spec.take.from, beat: m?.beat ?? null, sinceLanding: m?.sinceLanding ?? 0, globe: { heightMm: g.y, tiltDeg: [g.tiltX * DEG, g.tiltZ * DEG] } }
+    },
+    shot(frame) {
+      const cut = deps.cut()
+      const shot = shotAt(cut, frame)
+      if (!shot) return null
+      const p = framePose(cut, frame)
+      return {
+        shot: shot.shot,
+        first: shot.first,
+        last: shot.last,
+        room: shot.room,
+        moves: cut.takes.some((t) => t.shot === shot.shot && t.given !== null && t.given.camera === undefined),
+        globes: shot.globes.map((g) => ({ id: g.id, season: g.season, at: [g.xMm, g.zMm], shake: g.shake ? { to: g.shake.to, first: g.shake.first, landing: g.shake.landing } : null })),
+        camera: { position: [p.position.x, p.position.y, p.position.z], aim: [p.aim.x, p.aim.y, p.aim.z], fovDeg: p.fovDeg, focusMm: p.focusMm, apertureMm: p.apertureMm },
+      }
+    },
+    async film(spec) {
+      await deps.ready
+      const cut = deps.cut()
+      const shot = shotAt(cut, spec.frame)
+      if (!shot) throw new Error(`frame ${spec.frame} lies in no globes shot`)
+      const g = shot.globes[spec.globe]
+      if (!g) throw new Error(`the globes shot ${shot.shot} holds ${shot.globes.length} globes, and globe ${spec.globe} is asked`)
+      deps.setTier(spec.tier)
+      const tl = shotTimeline(cut, shot, g)
+      const t = prerollSeconds + (spec.frame - shot.first) / cut.fps
+      const place: [number, number] = [g.xMm, g.zMm]
+      // The frame's own take at any time of its shutter, as a frame of one globe has it (film/moves.ts, `framePose`), moved against the globe's place.
+      const pose = (sec: number): Pose => {
+        const p = framePose(cut, spec.frame, spec.frame / cut.fps + (sec - t))
+        p.position.x -= place[0]
+        p.position.z -= place[1]
+        p.aim.x -= place[0]
+        p.aim.z -= place[1]
+        return p
+      }
+      const globe = (sec: number): GlobePose => globePoseAt(tl, sec)
+      const f = deps.shot(spec.tier, t, globe, pose)
+      let seen: Moment | null = null
+      const along = deps.along(tl)
+      const at: At = async (sec, seed) => {
+        const m = await along(sec, seed)
+        seen ??= m
+        return m
+      }
+      await placed(place, spec.room, spec.lamps, () => deps.picture(at, t, deps.shutter, pose, f.samples, spec.frame + 1, f.travel))
+      const m = seen as Moment | null
+      const now = globe(t)
+      return { season: m?.season ?? g.season, beat: m?.beat ?? null, sinceLanding: m?.sinceLanding ?? 0, globe: { heightMm: now.y, tiltDeg: [now.tiltX * DEG, now.tiltZ * DEG] } }
     },
   }
 }

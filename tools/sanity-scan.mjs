@@ -97,7 +97,7 @@ try {
     const samples = counts.get(index)
     const tier = tierOf(samples, rule)
     const png = await run.frame({ ...track, tier }, page, index)
-    const sane = await page.evaluate(() => window.showcase.dev.sanity())
+    const sane = await run.sanity(page)
     const seen = watch ? await page.evaluate(() => window.showcase.dev.sampleFacts().map((f) => ({ ...f, peak: f.peak, at: f.at ? f.at.map((v) => (Number.isFinite(v) ? v : String(v))) : null, before: f.before ? f.before.map((v) => (Number.isFinite(v) ? v : String(v))) : null }))) : []
     const back = (t) => (t ? t.map((v) => (typeof v === 'string' ? Number(v) : v)) : null)
     for (const f of seen) {

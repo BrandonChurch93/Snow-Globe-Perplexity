@@ -452,7 +452,7 @@ export function createShowcase(deps: Deps, ready: Promise<void>): Showcase {
       await ready
       tier = t
       const span = spanAt(i)
-      if (span.shot.kind === 'globes') throw new Error(`frame ${i} lies in the globes shot ${span.shot.id}: a picture of several globes cannot be drawn yet`)
+      if (span.shot.kind === 'globes') throw new Error(`frame ${i} lies in the globes shot ${span.shot.id}: one call of the page draws one globe, and the tool that draws the film lays the globes of such a frame together`)
       const camera = frameCamera(i)
       const f = filmShot(t, i, camera)
       await picture(along(getFilm()), frameTime(i), shutter, camera, f.samples, i + 1, f.travel)
@@ -657,7 +657,7 @@ export function createShowcase(deps: Deps, ready: Promise<void>): Showcase {
         const f = filmShot(t, i, hero)
         await picture(along(getFilm()), frameTime(i), shutter, hero, f.samples, i + 1, f.travel)
       },
-      placed: placedShots({ ready, along, picture: (at, timeSec, shutterSec, pose, samples, salt, travel) => picture(at, timeSec, shutterSec, pose, samples, salt, travel as Travel | undefined), shot, shutter, setTier: (t) => void (tier = t) }),
+      placed: placedShots({ ready, along, picture: (at, timeSec, shutterSec, pose, samples, salt, travel) => picture(at, timeSec, shutterSec, pose, samples, salt, travel as Travel | undefined), shot, shutter, setTier: (t) => void (tier = t), cut: getGrid }),
       async simulate(fromSeconds, seconds) {
         replay = null
         const tl = stillTl(config.defaultSeason)

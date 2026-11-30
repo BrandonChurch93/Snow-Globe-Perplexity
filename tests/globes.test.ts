@@ -7,7 +7,6 @@ import { judgedList } from '../src/film/judged'
 import { cameraKeys, cutProblems, cutsIn, loopCamera, shotNotes, takeCameras } from '../src/film/moves'
 import { openingPlan } from '../src/film/opening'
 import { planProblems, SHAKEN_APART_MM, type ShotRules } from '../src/film/shots'
-import { globesLine, withoutGlobes } from '../tools/lib/frames.mjs'
 
 const rules: ShotRules = { seasons: config.seasons, cameras: Object.keys(config.cameras), beatsPerBar: config.film.beatsPerBar, globeMm: Math.max(config.globe.sphereDiameterMm, config.globe.baseDiameterMm) }
 const fps = config.film.fps
@@ -431,7 +430,7 @@ describe('a globes shot: the ambience', () => {
   })
 })
 
-describe('a globes shot: what cannot be drawn yet', () => {
+describe('a globes shot: what is judged and noted', () => {
   it('judges no frame inside a globes shot and none past the last frame, and one frame in the middle of every take of a hold', () => {
     const list = judgedList(cut, openingPlan(fps))
     const film = list.filter((e) => e.kind === 'film')
@@ -458,20 +457,5 @@ describe('a globes shot: what cannot be drawn yet', () => {
     expect(note.role).toBe('globes')
     expect(note.move).toMatch(/^Several globes in one picture\. Cut into 2 takes/)
     expect(note.keys.map((k) => k.what)).toEqual(['take row-wide: first frame', 'take row-wide: last frame', 'take row-end: first frame', 'take row-end: last frame'])
-  })
-
-  it('gives the film tool the frames without those of a globes shot, and the words that say so', () => {
-    const shots = cut.spans.map((s) => ({ id: s.shot.id, kind: s.shot.kind, first: s.first, last: s.last }))
-    const whole = withoutGlobes(shots, shots)
-    expect(whole.left).toEqual(['row'])
-    expect(whole.spans.map((s: { id: string }) => s.id)).toEqual(['open', 'back', 'shake-1'])
-    const range = withoutGlobes([{ id: 'range', first: bar, last: 7 * bar }], shots)
-    expect(range.spans).toEqual([
-      { id: 'range', first: bar, last: 3 * bar - 1 },
-      { id: 'range', first: 6 * bar, last: 7 * bar },
-    ])
-    expect(withoutGlobes([shots[1]], shots)).toEqual({ spans: [], left: ['row'] })
-    expect(withoutGlobes(shots.slice(0, 1), shots)).toEqual({ spans: [shots[0]], left: [] })
-    expect(globesLine(['row'])).toBe('the shot row holds several globes in one picture, and a picture of several globes cannot be drawn yet: its frames are left out and the film that is joined is not the whole film')
   })
 })

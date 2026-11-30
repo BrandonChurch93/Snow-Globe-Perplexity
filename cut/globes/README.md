@@ -1,6 +1,6 @@
-# Several globes in one picture: a trial (orders 450 and 454)
+# Several globes in one picture (orders 450, 454 and 462)
 
-Decision 441 allows several globes in one picture, drawn by the page's own scene. This folder holds the trial of it: the layouts, a plan of two `globes` shots in the cut's form, and what was found. Nothing here is reached by a still, a film frame or a loop frame of one globe, and what the scene asks for a placed globe it does not ask for a globe at 0 0.
+Decision 441 allows several globes in one picture, drawn by the page's own scene. This folder holds the trial of it: the layouts, a plan of two `globes` shots in the cut's form, and what was found. The animatic of a plan and the film draw a `globes` shot the same way (below). Nothing here is reached by a still, a film frame or a loop frame of one globe, and what the scene asks for a placed globe it does not ask for a globe at 0 0.
 
 ## How a picture is drawn
 
@@ -34,7 +34,23 @@ node tools/globes-sheet.mjs --joins out/work/globes/row-front-hd-review.png --ou
 
 `tools/lib/globes-shot.mjs` reads a `globes` shot as `cut/FORM.md` writes it: `bars`, `room`, either `takes` (each with `id`, `beats` and `camera` or `from`, `to`, `via`, `ease`; a hard cut where two do not join) or one camera on the shot, and each globe's `id`, `season`, `xMm`, `zMm` and `shake` (`beat`, `to`). The camera of a frame is worked out as `src/film/moves.ts` works it out. The globes' time runs through the whole shot. `music` and `ambience` are not the picture's and are passed over. `trial-450.json` and `trial-454.json` hold such shots.
 
-A camera named from the config has no lens that a tool by itself can read, so a camera in these files gives `apertureMm` and `focusShiftMm` in full. In the film the page knows a frame's whole camera and should hand it over.
+A camera named from the config has no lens that a tool by itself can read, so a camera in these files gives `apertureMm` and `focusShiftMm` in full when `tools/globes.mjs` reads them. The film needs none of that: the page knows a frame's whole camera and draws each globe from it (the next part), so a plan names a camera as the form names any.
+
+## A `globes` shot in the animatic and in the film (order 462)
+
+`npm run animatic -- --plan <file>` and the film's own drawing (`Run.frame` in `tools/lib/frames.mjs`, which `npm run film`, the masters and the tools that look at single frames draw by) give a frame that lies in a `globes` shot as they give a frame of a hold: no plate is taken, no frame is left out, at every tier and format, and the same bytes on a second run.
+
+1. `tools/lib/globes-film.mjs` asks the page which shot the frame lies in (`window.showcase.dev.placed.shot`): its room, whether a take of it moves, its globes with their places and the frames their shakes begin and land on, and the frame's own camera.
+2. It draws each globe by itself (`window.showcase.dev.placed.film`: the frame, the globe by its place in the shot's list, the tier). The page works the camera out as it does for a frame of one globe (`framePose` in `src/film/moves.ts`), lens and all, at every time of the shutter, and moves it against the globe's place.
+3. It lays the pictures together as the trial tool does (`laid` in `tools/lib/globes.mjs`), each body over what is behind it by a picture of its parts.
+
+A shot drawn for the film is drawn by the rules below and by nothing else. The animatic and the film tool have no switch for the room, the lamps, the joins, the softening or the wide light, and the page is told the room and the lamps by the tool that read the rules.
+
+A globe has a time of its own in the shot. At the shot's first frame it rests in its season as a film begins. Where it is shaken it is lifted on the frame the cut names and lands on the frame it names, on the path the trial tool gives that change of season. The grain of a frame is the film's, by the frame's number, as for a frame of one globe.
+
+What the page counts in such a frame, the values that are no number, is the sum over its globes' own pictures (`Run.sanity`).
+
+One call of the page still draws one globe: `renderFilmFrame` refuses a frame that lies in a `globes` shot and says which tool lays such a frame together. The film keeps none of a globe's pictures: each is drawn when its frame is asked. The pictures that `tools/globes.mjs` keeps are its own.
 
 ## The rules of a globes shot (orders 454 and 462)
 

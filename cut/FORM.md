@@ -131,7 +131,7 @@ Several globes stand in one picture.
 - A `globes` shot does not change the season of the one globe. A hold after it is in the season the film was in before it, and a shake after it starts from that season.
 - A shake may stand before a `globes` shot and after one. The frame after a landing is the first frame of the `globes` shot then, and its camera is free.
 
-A shot list with a `globes` shot is valid and is cut into frames. It cannot be drawn yet: the film tool says so plainly, leaves its frames out and draws the rest, and no judged frame lies inside it.
+A shot list with a `globes` shot is valid and is cut into frames. One call of the page draws one globe: the film tool and the animatic draw each globe of such a frame by itself and lay them together into the one picture. No judged frame lies inside a `globes` shot.
 
 ## The music and the ambience at a `globes` shot
 

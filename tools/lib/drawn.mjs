@@ -5,6 +5,7 @@ import sharp from 'sharp'
 import { rel, readJson, writeJson } from './paths.mjs'
 import { engineHash, fileSha, sha256 } from './hashes.mjs'
 import { Session, cfg, formatById } from './page.mjs'
+import { globesFrame, globesShotAt } from './globes-film.mjs'
 import { withSource } from './source.mjs'
 
 // Order 451. An animatic that the page draws: the frames of a plan (cut/FORM.md) from the film's own cameras, at a lower
@@ -106,9 +107,7 @@ export async function drawFrames({ plan, sha, tier, format, step, coarse, first 
     let record = fs.existsSync(recordFile) ? readJson(recordFile) : null
     if (record && JSON.stringify(headOf(record)) !== JSON.stringify(head)) throw new Error(`${path.relative(rel(), dir)} holds frames of another engine, plan, tier or format. Remove it, or name another folder with --frames.`)
     record ??= { ...head, list, frames: {} }
-    const globes = list.shots.filter((s) => s.kind === 'globes')
-    if (globes.length) say(`the plan holds ${globes.length === 1 ? 'the globes shot' : 'the globes shots'} ${globes.map((s) => s.id).join(', ')}: a picture of several globes cannot be drawn yet, so ${globes.length === 1 ? 'its' : 'their'} frames are left out, and the join takes them from a folder given with --plates`)
-    const drawable = (i) => !globes.some((s) => i >= s.first && i <= s.last) && (first === null || i >= first) && (last === null || i <= last)
+    const drawable = (i) => (first === null || i >= first) && (last === null || i <= last)
     const order = passes(list, step, coarse).map((p) => p.filter(drawable))
     const total = order.reduce((n, p) => n + p.length, 0)
     let done = 0
@@ -119,9 +118,10 @@ export async function drawFrames({ plan, sha, tier, format, step, coarse, first 
         done++
         if (record.frames[i] && fs.existsSync(path.join(dir, name(i)))) continue
         const t = Date.now()
-        await page.evaluate(([i, tier]) => window.showcase.renderFilmFrame(i, tier), [i, tier])
-        const png = await session.grab(page)
-        const state = await page.evaluate((i) => window.showcase.filmState(i), i)
+        const several = globesShotAt(list.shots, i) ? await globesFrame({ session, page, index: i, tier, format }) : null
+        if (!several) await page.evaluate(([i, tier]) => window.showcase.renderFilmFrame(i, tier), [i, tier])
+        const png = several ? several.png : await session.grab(page)
+        const state = { ...(await page.evaluate((i) => window.showcase.filmState(i), i)), ...(several ? { season: several.seasons } : {}) }
         fs.writeFileSync(path.join(dir, name(i)), png)
         record.frames[i] = { sha256: sha256(png), seconds: Math.round((Date.now() - t) / 100) / 10, camera: state.camera.map((v) => Math.round(v * 1000) / 1000), shot: state.shot, season: state.season }
         writeJson(recordFile, record)

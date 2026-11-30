@@ -64,7 +64,7 @@ function cuesText(c) {
   if (c.globes.length) {
     out.push('## Globes')
     out.push('')
-    out.push('A `globes` shot holds several globes in one picture. It is cut into frames here and cannot be drawn yet.')
+    out.push('A `globes` shot holds several globes in one picture. The film tool and the animatic draw each of its globes by itself and lay them together.')
     out.push('')
     for (const g of c.globes) {
       out.push(`\`${g.shot}\`, frames ${g.first} to ${g.last}, in the room of ${g.room}, music of ${g.music}, ${g.ambience ? `ambience of ${g.ambience}` : 'no ambience'}:`)
@@ -186,7 +186,6 @@ try {
   // The length is checked where it always was (G7 of tools/lib/checks.mjs, from the page's frame count). Here it is only said, so that a plan's length is seen as soon as it is cut.
   if (list.seconds < limits.min) console.log(`note: ${n3(list.seconds)} s is under film.minSeconds (${limits.min} s)${list.plan ? ', as a trial may be; a film of this plan would not pass the check of the length' : ''}`)
   if (list.seconds > limits.max) console.log(`note: ${n3(list.seconds)} s is over film.maxSeconds (${limits.max} s): the check of the length fails until that number is changed, which is the owner's word`)
-  if (list.globes.length) console.log(`note: ${list.globes.length === 1 ? 'the shot' : 'the shots'} ${list.globes.map((g) => g.shot).join(', ')} hold several globes in one picture. The cut list is valid; the film tool cannot draw such a shot yet`)
   if (page.errors.length) console.log(`page messages:\n${page.errors.join('\n')}`)
 } finally {
   await session.close()
