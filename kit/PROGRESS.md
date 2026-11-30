@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 367 · 2026-11-30 19:10 UTC
+Status 368 · 2026-11-30 19:44 UTC
 
-- `out/stills/status/status-367-1.jpg`: Still 648. Winter's opening take, its scout's sheet of five pictures at the final quality: close on the stone cottage with its lit windows and wreath, the lamp and the tree's trunk in snow, then the yard, the glass filling the picture, the whole globe, and the whole globe at rest on the dark table. Each picture is marked as holding.
-- `out/stills/status/status-367-2.jpg`: Still 649. Winter's base take above and its alternate below, its scout's sheet at the final quality: the dark carved base close under the glass with brass rings, icicles, carved leaves and a pine cone. The upper take ends closer and higher on the icicles and is the better of the two by its scout.
-- `out/stills/status/status-367-3.jpg`: Still 650. Spring's last take, its scout's sheet of four pictures at the final quality: from the mossy base and the lower half of the globe the camera pulls back to the whole globe at rest, petals in the air inside it and on the table.
-- `out/stills/status/status-367-4.jpg`: Still 651. Summer's lantern take, its scout's sheet of five pictures at the final quality: orange paper lanterns on a string from the cottage's gable across to the tree, a big yellow lantern at the tree's fork coming in from the right.
+- `out/stills/status/status-368-1.jpg`: Still 652. The picture the new cut opens on, at the final quality, the main branch above and the foot's mend below: the right side of the tree's foot nearly black with one swept line at the snow above, blue grey wood with its grain and snow banked up between the roots below. Its builder's sheet, not on main yet.
+- `out/stills/status/status-368-2.jpg`: Still 653. The foot of winter's tree cut out at its own size from a 3840x2160 picture at the final quality, the main branch above and the mend below. A few pale tabs of snow stand up against the wood, the weak part, still to be ruled. Its builder's sheet, not on main yet.
+- `out/stills/status/status-368-3.jpg`: Still 654. Out of the new cut's last shot at the final quality on the remade trees, at the bar line where the last globe lands: four small globes on one dark table, in spring, summer, fall and winter. Its builder's picture, not on main yet.
+- `out/stills/status/status-368-4.jpg`: Still 655. The second and third globe in the middle of their change at the lowest quality, enlarged four times: a faintly paler box with a straight upper and left edge in the dark at the upper left of the left globe. A fault found, its mend ordered.
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-11-30 19:10 UTC
-clock: phase 6, tick of 49.7 minutes
-phase 6: 112.35 h used of its 12.00 h box
-allowance (after the review): 112.35 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 112.35 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-11-30 19:44 UTC
+clock: phase 6, tick of 33.5 minutes
+phase 6: 112.91 h used of its 12.00 h box
+allowance (after the review): 112.91 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 112.91 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
