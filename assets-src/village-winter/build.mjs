@@ -693,27 +693,6 @@ for (const run of [hangs.eave, hangs.rake]) {
   }
 }
 
-// Small clumps of snow on the backs of the tree's roots (footsnow.ts lists them). A clump lies as snow lies: its thickness
-// is measured straight up from the bark, so it is full on a root's back, thins where the bark turns steep and is gone on
-// an upright side; it is longer along the root than across it and its rim wanders. The top is the trunk's own skin lifted
-// by that thickness and drawn in a little, more and more toward the rim, so that the line a clump ends at is where its
-// top goes under the wood and not the edge of a triangle.
-for (const c of FS.FOOT_SNOW.clumps) {
-  const { at, phi } = FS.rootBack(c.deg, c.upMm)
-  const cos = Math.cos(phi)
-  const sin = Math.sin(phi)
-  const sdf = (x, y, z) => {
-    const dx = x - at[0]
-    const dz = z - at[2]
-    const q = Math.hypot(Math.hypot(dx * cos + dz * sin, y - at[1]) / c.longMm, (dz * cos - dx * sin) / c.wideMm) + fbm(x * 1.3 + c.deg, y * 1.3, z * 1.3, 3) - 0.44
-    const s = smooth(0.05, 1.1, q)
-    const tall = c.tallMm * (1 - s) * (0.6 + 0.9 * fbm(x * 2.6 + 1.7, y * 2.6 + c.deg, z * 2.6, 2))
-    return FS.woodGap(x, y - tall, z) + 0.05 + 0.45 * s
-  }
-  const reach = Math.max(c.longMm, c.wideMm) * 1.25 + 0.25
-  addSnow(netGeometry(sdf, [at[0] - reach, at[1] - reach, at[2] - reach], [at[0] + reach, at[1] + reach, at[2] + reach], 0.16, (x, y, z) => FS.woodGap(x, y, z) > -0.11), undefined, 0.6, snow, 'clumps', FS.FOOT_SNOW.clumpTone)
-}
-
 const roofBase = roofSnow(0, 0.07)
 addSnow(netGeometry((a, h, l) => roofBase(a, h, l) - FRESH_MM, roofMin.map((v) => v - 0.4), roofMax.map((v) => v + 0.4), 0.6, (a, h, l) => keepRoof(a, h, l) && Math.max(slopeOf(-1, a, h)[1], slopeOf(1, a, h)[1]) > 0.12), cottageM, 1, fresh, 'fresh', ROOF_TONE)
 for (const s of fenceShapes.filter((q) => q.half[2] < 2)) {

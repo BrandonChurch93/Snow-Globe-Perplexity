@@ -42,25 +42,7 @@ export const FOOT_SNOW = {
   /** The shade in the snow beside the wood: how dark at the wood, and the distance over which it lifts to 1/e. */
   shade: { dark: 0.3, wideMm: 0.75 },
   /** The steepest the top gets beside the wood, for the collider's distance. */
-  slope: 3,
-  /**
-   * Small clumps on the backs of the roots, each by the turn its root runs out at, its height above the ground, its length
-   * along the root, its width across it and its thickness in the middle, measured straight up from the bark. A clump thins
-   * outward to a wandering rim and is gone where the bark turns upright. They are drawn only (the model's build); none is
-   * thicker than half a millimetre, so the collider, whose cells are 1.4 mm, is as true without them.
-   */
-  clumps: [
-    { deg: 354, upMm: 0.7, longMm: 1.5, wideMm: 0.55, tallMm: 0.4 },
-    { deg: 24, upMm: 0.2, longMm: 1.3, wideMm: 0.5, tallMm: 0.34 },
-    { deg: 87, upMm: 1.2, longMm: 0.9, wideMm: 0.5, tallMm: 0.32 },
-    { deg: 120, upMm: 0.8, longMm: 1.4, wideMm: 0.55, tallMm: 0.4 },
-    { deg: 171, upMm: 1.0, longMm: 1.4, wideMm: 0.55, tallMm: 0.38 },
-    { deg: 216, upMm: 0.9, longMm: 1.2, wideMm: 0.5, tallMm: 0.36 },
-    { deg: 267, upMm: 1.2, longMm: 1.2, wideMm: 0.5, tallMm: 0.36 },
-    { deg: 312, upMm: 0.9, longMm: 1.1, wideMm: 0.5, tallMm: 0.34 }
-  ],
-  /** A clump lies in the shade of the wood it lies on, as the snow beside the wood does: its tone against open snow. */
-  clumpTone: 0.86
+  slope: 3
 } as const
 
 const TAU = Math.PI * 2
@@ -172,24 +154,6 @@ export function woodGap(x: number, y: number, z: number): number {
   const dx = x - tree.x - ax
   const dz = z - tree.z - az
   return Math.hypot(dx, dz) - trunkSkin(Math.atan2(dz, dx), h)
-}
-
-/** The place on the back of the root that runs out nearest a turn, at a height above the ground, and the turn it lies at. */
-export function rootBack(deg: number, upMm: number): { at: [number, number, number]; phi: number } {
-  let far = 0
-  let phi = 0
-  for (let d = -14; d <= 14; d += 0.5) {
-    const a = ((deg + d) / 360) * TAU
-    const r = trunkSkin(a, upMm)
-    if (r > far) {
-      far = r
-      phi = a
-    }
-  }
-  const [ax, az] = trunkAxis(upMm)
-  const x = tree.x + ax + far * Math.cos(phi)
-  const z = tree.z + az + far * Math.sin(phi)
-  return { at: [x, groundAt(x, z) + upMm, z], phi }
 }
 
 /** The shade the wood throws into the snow beside it, as a factor on the snow's colour at a point of its top. */

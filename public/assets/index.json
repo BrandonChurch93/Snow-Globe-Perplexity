@@ -212,8 +212,8 @@
         },
         {
           "path": "winter/village-winter.glb",
-          "bytes": 2252432,
-          "sha": "52bd44c68aae0883"
+          "bytes": 2218648,
+          "sha": "e5b037a580fef36c"
         }
       ],
       "spring": [
@@ -574,8 +574,8 @@
         },
         {
           "path": "winter/village-winter.glb",
-          "bytes": 4707480,
-          "sha": "9feda51ed0f3caf5"
+          "bytes": 4633644,
+          "sha": "5d602c3891d053ae"
         }
       ],
       "spring": [
@@ -757,7 +757,7 @@
     }
   },
   "seasonHashes": {
-    "winter": "1515da6defc9aa60",
+    "winter": "b98d9020a9567508",
     "spring": "167b8d50a2da4cd2",
     "summer": "a1007438db5ab383",
     "fall": "2df44b67cc62672d"
