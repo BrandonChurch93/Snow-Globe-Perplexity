@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 365 · 2026-11-30 17:44 UTC
+Status 366 · 2026-11-30 18:20 UTC
 
-- `out/stills/status/status-365-1.jpg`: Still 640. The foot of winter's tree. Above, the approved picture at three times: the stem flares into roots that go under the snow at different places, a clump of snow lies between two roots, the left side is lit warm and the shaded right side is a cool grey in which the grain reads. Below, two cuts of the build at own size from the film's camera at the foot, as given and corrected: the stem stands on the snow like a cone with a hump of snow in front of it and no root running out, and its right side is near black. This is the target of the mend ordered now.
-- `out/stills/status/status-365-2.jpg`: Still 641. The bulb drawn as a bare square, two cuts at own size from winter's tree take, each with its box written under it: a bare cream square with hard edges on a limb, and at the upper left another bulb as a soft glowing disc.
-- `out/stills/status/status-365-3.jpg`: Still 642. The scout's sheet of fall's second take, two rows of five small pictures with its notes under each. Above, the planned take: the first picture with the lamp's head cut by the top edge, the second and third with the lit lamp whole between the cottage and the tree, the fourth the crown full of orange lights, the fifth the top of the dome with two bats. Below, the corrected first, second and fourth pictures with the lamp whole in the first, and two dark panels for the points that do not change.
-- `out/stills/status/status-365-4.jpg`: Still 643. The scout's sheet of fall's base take, four rows of three small pictures with its notes under each: the planned take, the corrected take, a second try for the start that was not taken, and the dropped alternate. Carved pumpkin faces lit orange among dark vines with gold drips. A blurred green band lies along the top in the first and the last row. In the second and third rows it is gone and orange reflections lie on the table below. The vines at the left of the first pictures are speckled with gold.
+- `out/stills/status/status-366-1.jpg`: Still 644. The gold speckle on fall's vines in a cut at own size from the start of the base take: dark thorny vines cross the picture and their lit backs are covered with small gold blobs with stepped edges, like a pattern, with a tuft of straw behind them and a part of a lit pumpkin face at the right edge. Being mended.
+- `out/stills/status/status-366-2.jpg`: Still 645. The ribbons in fall's dome in a cut at own size from the end of the second take: bands of hair thin pale lines side by side run through the dark dome, a long level one and shorter ones rising to the upper right with kinks, between round orange lights out of focus and a few orange leaves. Being mended.
+- `out/stills/status/status-366-3.jpg`: Still 646. The corrected last picture of fall's base take, cut at own size out of its scout's sheet: three carved pumpkin faces lit orange among dark vines, gold drips hanging down from the top edge, the faces' orange reflections on the wet table, and three gold stalks that stand on the table, each rising from a small pool and ending in the air. The standing stalks are being mended.
+- `out/stills/status/status-366-4.jpg`: Still 647. The foot of fall's trunk in a cut at own size from the end of the first take: dark bark with warm orange light on its left side, its left outline running down in small steps against the teal background, blurred orange leaves and round lights in front. Mild by its scout's report, mended in a later order.
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-11-30 17:44 UTC
-clock: phase 6, tick of 32.8 minutes
-phase 6: 110.92 h used of its 12.00 h box
-allowance (after the review): 110.92 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 110.92 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-11-30 18:20 UTC
+clock: phase 6, tick of 35.8 minutes
+phase 6: 111.52 h used of its 12.00 h box
+allowance (after the review): 111.52 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 111.52 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
