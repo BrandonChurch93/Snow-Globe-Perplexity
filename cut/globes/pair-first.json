@@ -1,0 +1,33 @@
+{
+  "id": "pair-first",
+  "room": "summer",
+  "camera": {
+    "aim": [
+      0,
+      70,
+      525
+    ],
+    "yawDeg": 6,
+    "pitchDeg": 12,
+    "distanceMm": 875,
+    "fovDeg": 16,
+    "focus": 875,
+    "apertureMm": 1.2
+  },
+  "globes": [
+    {
+      "season": "spring",
+      "at": [
+        -95,
+        550
+      ]
+    },
+    {
+      "season": "summer",
+      "at": [
+        95,
+        530
+      ]
+    }
+  ]
+}

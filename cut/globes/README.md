@@ -61,3 +61,19 @@ It does not hold by itself, and what mends it:
 - Globes shaken at once at 200 mm between their axes nearly touch: each ball swings about 30 mm to each side and neighbours swing against one another. The rule is 240 mm between their axes, each on its own path.
 
 What this way cannot give: a globe mirrored in another's glass or seen through it (a nearer globe hides a farther one wholly), a globe's light and shade on its neighbour, a mirror image in the table beyond its own figure, and one set of lights for all (each globe is lit as its season is).
+
+## The shot four and a smaller moment before it (order 469)
+
+`four-v1.json` and `four-v2.json` hold the last shot of the film as one `globes` shot of 4 bars in winter's room: winter, spring, summer and fall from the left in a shallow arc open to the camera, each shaken into its next season, so the last picture reads spring, summer, fall, winter. In `four-v1.json` all four lift at beat 8 and land at beat 12. In `four-v2.json` they lift at beats 5, 6, 7 and 8 from the left and land at beats 9, 10, 11 and 12. The last 4 beats hold the four landed seasons in both. Three takes are joined without a cut: `four-gather` (6 beats) comes round from fall's end, low and near, `four-lock` (6 beats) pushes in too slowly to notice, `four-end` (4 beats) comes to rest a little nearer.
+
+The staging: the axes stand at (-322, 478), (-188, 277), (42, 202) and (269, 286) on one circle, the outer two 150 mm nearer the front edge than the inner two. Neighbours stand 241.6, 241.9 and 242.0 mm apart; the least way from an axis to an edge of the table is 221 mm (winter, the left edge). The table's front edge is turned 18 degrees, so the cameras of the lock look along yaw 18 and see it square. The pitch is the lowest that leaves 40 mm of table below the frame's bottom row: 12 degrees at the lock, 10 degrees at rest. No frame of the shot shows the front edge.
+
+`four-plan.json` looks straight down at the staging. `four-b-entry.json`, `four-b-lock.json` and `four-b-end.json` show the same staging through three higher cameras that a review proposed, fitted to it. `pair-first.json` and `pair-last.json` (spring and summer) and `three-first.json` and `three-last.json` (winter, spring and summer on a line into the depth) hold two candidates for a smaller moment of several globes earlier in the film, each at the first and the last camera of a slow move. Nobody is shaken in them, so they may stand nearer than 240 mm.
+
+```
+npm run build
+node tools/globes.mjs --shot cut/globes/four-v1.json --room winter --lamps room --soft 0.6 --soften 1 --tier draft --format preview --fps 60 --frames 0-575
+node tools/globes.mjs --shot cut/globes/four-v2.json --room winter --lamps room --soft 0.6 --soften 1 --tier draft --format preview --fps 60 --frames 0-575
+```
+
+Frames count from 0, and the shot has 576 of them at 60 a second.
