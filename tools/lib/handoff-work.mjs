@@ -2849,8 +2849,39 @@ export async function deliver(ctx, reportText) {
   const put = []
   // order 422, point 5 (the reader's line 63): whether this run wrote the record that names its report
   let recorded = false
-  const leaveAfter = (names) => {
-    if (!put.length) return leave(names)
+  // Order 422, point 3 (the reader's line 57): what the tool notes of a file of the folder when it reads it back:
+  // its size and its time of change, as they are before the reading and after it. At the last look every name that
+  // the run expects is there, is a plain file, and has that size and that time. It is a look, and the bytes are not
+  // read a second time: a file that was changed and given its old size and its old time again is not seen by it
+  /** @type {Map<string, { size: bigint, changed: bigint }>} */
+  const noted = new Map()
+  const lookAt = (file) => {
+    const s = fs.lstatSync(file, { bigint: true, throwIfNoEntry: false })
+    return s?.isFile() ? { size: s.size, changed: s.mtimeNs } : null
+  }
+  const readBack = (file, sha256, bytes = null) => {
+    const was = lookAt(file)
+    if (!was || !fileMatches(file, sha256, bytes)) return false
+    const is = lookAt(file)
+    if (!is || is.size !== was.size || is.changed !== was.changed) return false
+    noted.set(path.basename(file), was)
+    return true
+  }
+  const GONE = 'it lay there when the tool read it back, and is not there any more'
+  /** The names that are not as they were noted, each with what the look found, in brackets. */
+  const notAsNoted = (names) =>
+    names.flatMap((name) => {
+      const was = noted.get(name)
+      const s = fs.lstatSync(path.join(folder, name), { bigint: true, throwIfNoEntry: false })
+      if (!s) return [`${name} (${GONE})`]
+      if (!s.isFile()) return [`${name} (it was a plain file when the tool read it back, and is not one any more)`]
+      if (!was || s.size !== was.size) return [`${name} (its size is not the one it had when the tool read it back)`]
+      if (s.mtimeNs !== was.changed) return [`${name} (its time of change is not the one it had when the tool read it back)`]
+      return []
+    })
+  const leaveAfter = (names, atLast = []) => {
+    // where this run put nothing there, the folder was left alone: what the last look found is named with the rest
+    if (!put.length) return leave([...names, ...atLast])
     const wrote = put.includes(path.basename(report))
     // the one record that a run writes before its last look is the record of its report: where it was written,
     // the sentence names it, so that it does not say of every record what is not so of this one
@@ -2866,11 +2897,14 @@ export async function deliver(ctx, reportText) {
     const found = [
       ...(notOurs.length ? [`the folder held what this run did not put there: ${notOurs.join(', ')}`] : []),
       ...(notAsWritten.length ? [`what this run wrote there does not read back as it was written: ${notAsWritten.join(', ')}`] : []),
+      ...(atLast.length ? [`at the last look a file was not as the tool had read it back: ${atLast.join(', ')}`] : []),
     ].join(', and ')
+    // where every file that the sentence names is gone, there is none to take out of the folder
+    const act = !names.length && atLast.length && atLast.every((a) => a.endsWith(`(${GONE})`)) ? 'Brandon looks at the folder himself' : 'Brandon takes that file out of the folder himself'
     return {
       pass: false,
       refused: true,
-      why: `stopped in the middle of the delivery to ${folder}: after the copies of this run began, ${found}. This run put these files there: ${put.join(', ')}. They stay as they are, and nothing was deleted. No record of the tool was changed${records}. Tell Brandon the folder and the file named first, and do not delete, rename, or replace anything there. Brandon takes that file out of the folder himself, then the same line is run again: ${next}`,
+      why: `stopped in the middle of the delivery to ${folder}: after the copies of this run began, ${found}. This run put these files there: ${put.join(', ')}. They stay as they are, and nothing was deleted. No record of the tool was changed${records}. Tell Brandon the folder and the file named first, and do not delete, rename, or replace anything there. ${act}, then the same line is run again: ${next}`,
     }
   }
   if (other.length) return leave(other)
@@ -2922,7 +2956,7 @@ export async function deliver(ctx, reportText) {
           throw e
         }
       }
-      const same = fileMatches(to, f.sha256, f.bytes)
+      const same = readBack(to, f.sha256, f.bytes)
       // a copy that lay there at the first look and is not the checked file any more was changed by another: the
       // sentence of a copy that is not the checked file is kept for a copy that this run made
       if (!same && lay.has(name)) return leaveAfter([name])
@@ -2937,7 +2971,7 @@ export async function deliver(ctx, reportText) {
     try {
       if (priorReport) {
         reportSha256 = ownReport
-        if (!fileMatches(report, reportSha256)) return leaveAfter([path.basename(report)])
+        if (!readBack(report, reportSha256)) return leaveAfter([path.basename(report)])
       } else {
         const body = reportText({ machine, mode, checked, files, rows, folder })
         reportSha256 = crypto.createHash('sha256').update(body).digest('hex')
@@ -2946,7 +2980,7 @@ export async function deliver(ctx, reportText) {
         recorded = true
         fs.writeFileSync(report, body, { flag: 'wx' })
         put.push(path.basename(report))
-        if (!fileMatches(report, reportSha256)) return leaveAfter([path.basename(report)])
+        if (!readBack(report, reportSha256)) return leaveAfter([path.basename(report)])
       }
     } catch (e) {
       if (e.code === 'EEXIST') return leaveAfter([path.basename(report)])
@@ -2957,8 +2991,10 @@ export async function deliver(ctx, reportText) {
     // and only then is a record or a report of the tool replaced and PASS said. A name that the tool did not put
     // there is the refusal of order 413 e: the records and the report of the run before stay as they were. What
     // comes into the folder after this look is after the delivery, and the PASS says what was so at this look
-    const last = unexpectedEntries(folder, [...targets.map(({ to }) => path.basename(to)), path.basename(report)])
-    if (last.length) return leaveAfter(last)
+    const expected = [...targets.map(({ to }) => path.basename(to)), path.basename(report)]
+    const last = unexpectedEntries(folder, expected)
+    const changed = notAsNoted(expected)
+    if (last.length || changed.length) return leaveAfter(last, changed)
     return { pass, why: `the four files and the report are in ${folder}. Next, only if Brandon says yes to sending them to the remote team: node tools/handoff.mjs upload. Then: node tools/handoff.mjs clean`, rows, folder, files, report, reportSha256, small: mode.small, pack: packHere, sources: checked.sources ?? null, time: new Date().toISOString() }
   }
   // Order 413 c: from here on the Desktop is written to. Wherever a delivery passed before, its record is made
