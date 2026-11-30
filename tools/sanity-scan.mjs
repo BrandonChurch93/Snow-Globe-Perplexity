@@ -114,12 +114,15 @@ try {
     }
     odd++
     const place = sane.first ?? seen[k].first
-    await page.evaluate(() => window.showcase.setDiagnostic('ids'))
-    await page.evaluate(([c, i, t]) => window.showcase[c](i, t), [call, index, tier])
-    const ids = await session.grab(page)
-    await page.evaluate(() => window.showcase.setDiagnostic('none'))
-    const px = await sharp(ids).extract({ left: place.x, top: place.y, width: 1, height: 1 }).removeAlpha().raw().toBuffer()
-    const part = partAt(px[0], px[1], px[2])
+    let part = 'not named (the frame lies in a globes shot, and the place is in the picture of one of its globes)'
+    if (!(await run.several(track, page, index))) {
+      await page.evaluate(() => window.showcase.setDiagnostic('ids'))
+      await page.evaluate(([c, i, t]) => window.showcase[c](i, t), [call, index, tier])
+      const ids = await session.grab(page)
+      await page.evaluate(() => window.showcase.setDiagnostic('none'))
+      const px = await sharp(ids).extract({ left: place.x, top: place.y, width: 1, height: 1 }).removeAlpha().raw().toBuffer()
+      part = partAt(px[0], px[1], px[2])
+    }
     let line = `frame ${index}${rule.tier ? ` (${samples} samples)` : ''}: ${sane.invalid} values that are not finite in the mean, the first at ${place.x}, ${place.y} from the top left (${place.channel}, ${place.kind}), part ${part}`
     if (watch) {
       if (k < 0) line += `. No sample holds one: it is made in the mean`
