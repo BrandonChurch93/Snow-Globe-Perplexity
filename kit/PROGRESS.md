@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 370 · 2026-11-30 21:00 UTC
+Status 371 · 2026-11-30 22:09 UTC
 
-- `out/stills/status/status-370-1.jpg`: Still 660. The upper part of the second of the four globes in the middle of its change, frame 612 of the shot at the lowest quality, at own size above and at four times below: at the left before the mend, with a faint pale box standing at the ball's upper left; at the right with the mend, the glow round and no box. Its builder's cut, not on main yet.
-- `out/stills/status/status-370-2.jpg`: Still 661. The same frame whole at 1920x1080 at the final quality with the mend: spring landed at the left, the second globe a cream ball of light in the middle of its change with no box beside it, the third pale in its storm with a heap of sand at its foot, fall at the right with its leaves whirling. Its builder's picture, not on main yet.
-- `out/stills/status/status-370-3.jpg`: Still 662. The two takes at winter's cottage door that the cut tool joins without a cut, with the tool's own words above each row: the first goes on over the join into the second, the second is joined to the take before it. Three frames drawn at draft, so each row's middle picture repeats its first. Its reviewer's sheet.
-- `out/stills/status/status-370-4.jpg`: Still 663. The sound's trial mix as a picture: the film's wave and the music alone over winter, spring, summer, fall and the four globes above, the four globes' shot alone with its four lifts and four landings below. A measuring aid; by its own last line neither the mix nor the cut list is committed, and it says nothing about how the film sounds.
+- `out/stills/status/status-371-1.jpg`: Still 664. Fall's vines at two places at 3840x2160 at own size, before at the left and after at the right. Before, the warm light lies on the vines as small gold blobs with stepped edges; after, it runs along each vine as fine dashes. Its mender's cut, not on main yet.
+- `out/stills/status/status-371-2.jpg`: Still 665. The air in fall's dome at 3840x2160 at own size, before at the left and after at the right. Before, ribbons of fine parallel pale lines and a long level golden one; after, soft pale bands without inner lines, the long one gone, and a hard step at one joint that is ordered to be mended. Its mender's cut, not on main yet.
+- `out/stills/status/status-371-3.jpg`: Still 666. Fall's three runs of wax at 3840x2160 at own size, before at the left and after at the right. Before, thick stalks standing on their pools with flat cut tops; after, thin curls with no cut end that still rise from their pools, ordered to become flat ribbons on the wood. Its mender's cut, not on main yet.
+- `out/stills/status/status-371-4.jpg`: Still 667. The storm in fall's first take at 1920x1080 at three places of the camera's way, before at the left and after at the right; in each pair the same picture to my eye. Its mender's sheet, not on main yet.
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-11-30 21:00 UTC
-clock: phase 6, tick of 41.8 minutes
-phase 6: 114.18 h used of its 12.00 h box
-allowance (after the review): 114.18 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 114.18 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-11-30 22:09 UTC
+clock: phase 6, tick of 69.5 minutes
+phase 6: 115.34 h used of its 12.00 h box
+allowance (after the review): 115.34 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 115.34 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
