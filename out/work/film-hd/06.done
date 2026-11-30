@@ -1,0 +1,25 @@
+Order film-hd-06, film B at 1920x1080, final tier, 30 frames a second, helper motion_renderer_c
+written 2026-11-30 01:34:06 UTC
+commit drawn on: 87841641053f204eea0cb5459dd1c730038162db
+engine hash (dist/build.json): edec10f0bc22222c
+calibration pixelsSha256 (out/work/master/calibration.json): b787bfddbdcb884b3aec15586ae903a16d802c3c99d24e5b98b8aa78d3ed049b
+machine: space-sandbox · 4 x Intel(R) Xeon(R) Processor @ 2.90GHz · 7957 MB, renderer lavapipe
+
+pieces:
+piece 1, frames 2088 to 2159 of the 60 grid
+   chunk: chunk-2088-2158.mp4
+   sha256 in its record: e361c9e56ba059f50cec71e855b0aca723434388ba876db4f1c7f483b044c382
+   sha256 of the file by sha256sum: e361c9e56ba059f50cec71e855b0aca723434388ba876db4f1c7f483b044c382
+   tool line: rendered 36 frames at 112.12 s a frame 
+   wall time: 4068 s, 1 run(s)
+   frames in the chunk: 36, values that are no number: 0
+piece 2, frames 2160 to 2231 of the 60 grid
+   chunk: chunk-2160-2230.mp4
+   sha256 in its record: a6341afb19d945058cbfc9605e3241df86fd534900e32540cc2d4c98f3f8dd56
+   sha256 of the file by sha256sum: a6341afb19d945058cbfc9605e3241df86fd534900e32540cc2d4c98f3f8dd56
+   tool line: rendered 36 frames at 89.09 s a frame 
+   wall time: 3235 s, 1 run(s)
+   frames in the chunk: 36, values that are no number: 0
+piece 3, frames 2232 to 2303 of the 60 grid: NOT DRAWN here. Dropped by the change of /root written 01:15 UTC Nov 30 (order-film-hd-06-drop-2232.txt), before it had begun; no frame of it was drawn on this machine.
+
+disk: nothing was deleted; free before the draw 7023 MiB, free now 7010 MiB (MEASURED by df)
