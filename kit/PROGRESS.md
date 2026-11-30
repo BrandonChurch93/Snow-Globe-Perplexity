@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 372 · 2026-11-30 22:32 UTC
+Status 373 · 2026-11-30 23:53 UTC
 
-- `out/stills/status/status-372-1.jpg`: Still 668. An eye and the left end of the mouth of one carved face on fall's base, at four times out of a 3840x2160 picture, before at the left and after at the right. Before, the slanted cut edges run in small stair steps; after, each edge is an even soft ramp. Its mender's cut, not on main yet.
-- `out/stills/status/status-372-2.jpg`: Still 669. Fall's two small pumpkins at 3840x2160 at own size, before at the left and after at the right. Above, the door pumpkin's carved face is blocky before and cut clean after; below, the tree's pumpkin is stair stepped in both, and the same cut is ordered for it. Its mender's cut, not on main yet.
-- `out/stills/status/status-372-3.jpg`: Still 670. Fall's pond at the bottom edge of one camera at 3840x2160 at own size, in three rows. Before, a cloud of fine sharp green dots on the blurred water; in the first try fewer dots and the cream sheen gone dull; in the second try larger green blobs and broad swells. Neither try is taken; one more try is ordered.
-- `out/stills/status/status-372-4.jpg`: Still 671. Three cameras for the end of the take that rises to the bats, at 1920x1080 at the final quality, at rest. Above, the film's camera with two small bats; in the middle, the first trial with each bat about a sixth of the width; below, the second trial. The first trial goes into the new plan.
+- `out/stills/status/status-373-1.jpg`: Still 672. The lower part of the foot of winter's tree from the close camera, cut at own size out of 3840x2160 pictures at the final quality, in three rows. Above, the head before, with pale clumps of snow against the wood between the roots; in the middle, the clumps taken out; below, the snow banked up along the far right root on the dark side. Its builder's sheet, not on main yet.
+- `out/stills/status/status-373-2.jpg`: Still 673. The picture the new cut opens on, at 1920x1080 at the final quality, the head before above and the last head below: winter's cottage, the street lamp and the tree under falling snow. In the lower picture the roots run into the snow with no pale tab at the wood. Its builder's pair, not on main yet.
+- `out/stills/status/status-373-3.jpg`: Still 674. Three frames of the four globes' shot at 1920x1080 at the final quality. Above, winter, spring, summer and fall before the first shake; in the middle, the first globe landed in spring while the second and the third are plain white balls at once; below, the held ending in spring, summer, fall and winter. Its reviewer's sheet; a trial with the shakes two beats apart is ordered.
+- `out/stills/status/status-373-4.jpg`: Still 675. Fall's base enlarged, the approved picture above and the build at the mender's new head below. The approved picture has short drips at the collar and three short thick runs low on the base; the build has three thin pale gold runs from the collar to the table. Not taken as built; short runs are ordered.
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-11-30 22:32 UTC
-clock: phase 6, tick of 22.6 minutes
-phase 6: 115.71 h used of its 12.00 h box
-allowance (after the review): 115.71 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 115.71 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-11-30 23:53 UTC
+clock: phase 6, tick of 81.3 minutes
+phase 6: 117.07 h used of its 12.00 h box
+allowance (after the review): 117.07 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 117.07 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
