@@ -718,9 +718,11 @@ export async function contactSheet(items, file, title) {
     }
     y += PAD
   }
-  fs.mkdirSync(path.dirname(file), { recursive: true })
-  await sharp({ create: { width, height: y + PAD, channels: 3, background: '#101010' } }).composite(parts).jpeg({ quality: 82, chromaSubsampling: '4:2:0', mozjpeg: true }).toFile(file)
-  return { file, bytes: fs.statSync(file).size, width, height: y + PAD }
+  // order 422, point 2: the picture is made in memory and put at its place as a new file (Place.putFile). The
+  // library that makes it is not given the path, so it writes through no link and into no file that lies there
+  const jpeg = await sharp({ create: { width, height: y + PAD, channels: 3, background: '#101010' } }).composite(parts).jpeg({ quality: 82, chromaSubsampling: '4:2:0', mozjpeg: true }).toBuffer()
+  Place.putFile(file, jpeg)
+  return { file, bytes: jpeg.length, width, height: y + PAD }
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -767,12 +769,22 @@ const shaOfFile = (file) => crypto.createHash('sha256').update(fs.readFileSync(f
 
 /** A second drawing that was cut short left the kept pair under its other name: it comes back before anything else. */
 function calibrationHome(ctx, cut = true) {
+  // order 422, point 2: only a plain file at the name of a kept file is the kept file, and it is moved onto its
+  // place by its name. A link, a folder or anything else at that name or at the place is in the way: it is not
+  // followed and not removed, the file at the place stays as it is, and the error says what lies there. The other
+  // files are still put back, and the first thing that was in the way is thrown after them
+  let first = null
   for (const f of [CAL_FILE(), CAL_PNG(), CAL_SIDE()]) {
-    if (!fs.existsSync(`${f}.kept`)) continue
-    fs.rmSync(f, { force: true })
-    fs.renameSync(`${f}.kept`, f)
-    if (cut) ctx.note(`put back after a second drawing that was cut short: the kept ${path.basename(f)}`)
+    try {
+      Place.lookAt(`${f}.kept`)
+      if (Place.whatLies(`${f}.kept`) !== 'file') continue
+      Place.moveOnto(`${f}.kept`, f)
+      if (cut) ctx.note(`put back after a second drawing that was cut short: the kept ${path.basename(f)}`)
+    } catch (e) {
+      first ??= e
+    }
   }
+  if (first) throw first
 }
 
 /** The records of the finished chunks of film B and of the loop that lie on disk, whatever build and picture they name. */
@@ -818,7 +830,10 @@ async function keptCalibration(ctx, mode, hash, parts, { draw = true, look = fal
     ctx.say(`the calibration picture of this build on this machine is kept and not drawn again: ${step.sha256.slice(0, 12)}`)
   } else if (step.do === 'restore') {
     const png = CAL_PNG()
-    if (fs.existsSync(png) && shaOfFile(png) !== step.sha256) fs.rmSync(png, { force: true })
+    // order 422, point 2: a picture that is not the one of the record is taken away by its name alone, and only
+    // where it is a plain file. What else lies there is in the way and is said
+    Place.lookAt(png)
+    if (Place.whatLies(png) === 'file' && shaOfFile(png) !== step.sha256) Place.takeAway(png)
     writeJson(CAL_FILE(), { sha256: step.sha256, engineHash: want.engineHash, renderer: want.renderer, machine: want.machine, restored: new Date().toISOString(), restoredFrom: `${step.chunks} finished chunks (${step.frames} frames) that this machine drew for this build` })
     ctx.say(`the record of the calibration picture was gone or could not be read, and ${step.chunks} finished ${step.chunks === 1 ? 'chunk' : 'chunks'} (${step.frames} frames) of this build name the picture ${step.sha256.slice(0, 12)}: the record is written again from them and no new picture is drawn, so every chunk goes on naming one picture`)
   } else if (!draw) {
@@ -846,28 +861,43 @@ async function calibrationTwice(ctx, mode, T) {
   const png = CAL_PNG()
   const kept = readOr(json)
   if (!kept) return { why: 'no kept record to compare with' }
-  const keptPng = fs.existsSync(png) && shaOfFile(png) === kept.sha256
   const secondJson = path.join(T, 'calibration-second.json')
   const secondPng = path.join(T, 'calibration-second.png')
+  // order 422, point 2: every place of these moves is looked at before the first of them: the three files, the
+  // names they stand aside under, and the two of the second picture. What lies at one of them and is not a plain
+  // file is in the way: nothing is moved, and the error says what lies there. Each move is of a plain file onto a
+  // name, and what the second drawing left is taken away by its name alone
+  const three = [json, png, CAL_SIDE()]
+  for (const f of [...three, ...three.map((x) => `${x}.kept`), secondJson, secondPng]) Place.lookAt(f)
+  const keptPng = Place.whatLies(png) === 'file' && shaOfFile(png) === kept.sha256
   // aside: the picture first, then the record. Back: the record first, then the picture. calibrationHome mends a cut
-  if (fs.existsSync(CAL_SIDE())) fs.renameSync(CAL_SIDE(), `${CAL_SIDE()}.kept`)
-  if (fs.existsSync(png)) fs.renameSync(png, `${png}.kept`)
-  fs.renameSync(json, `${json}.kept`)
+  if (Place.whatLies(CAL_SIDE()) === 'file') Place.moveOnto(CAL_SIDE(), `${CAL_SIDE()}.kept`)
+  if (Place.whatLies(png) === 'file') Place.moveOnto(png, `${png}.kept`)
+  Place.moveOnto(json, `${json}.kept`)
   let r = null
   let second = null
   try {
     r = await runTool(ctx, 'master.mjs', ['--calibrate', ...(mode.local ? ['--local'] : [])])
     second = r.code === 0 ? readOr(json) : null
-    if (second && fs.existsSync(png)) {
-      fs.rmSync(secondPng, { force: true })
-      fs.renameSync(png, secondPng)
-    }
+    if (second && Place.whatLies(png) === 'file') Place.moveOnto(png, secondPng)
     if (second) writeJson(secondJson, second)
   } finally {
-    fs.rmSync(json, { force: true })
-    fs.rmSync(png, { force: true })
-    fs.rmSync(CAL_SIDE(), { force: true })
-    calibrationHome(ctx, false)
+    // what the second drawing left at the three places goes, each by its name alone, and the kept ones come back.
+    // Where something is in the way at one of them, the others are still done and the first such thing is thrown
+    let first = null
+    for (const f of three) {
+      try {
+        Place.takeAway(f)
+      } catch (e) {
+        first ??= e
+      }
+    }
+    try {
+      calibrationHome(ctx, false)
+    } catch (e) {
+      first ??= e
+    }
+    if (first) throw first
   }
   if (!second) return { why: `the second picture could not be drawn: ${r ? whyOf(r) : 'the renderer did not start'}` }
   const out = { sha256: second.sha256, kept: kept.sha256, same: second.sha256 === kept.sha256, seconds: second.seconds }
@@ -881,8 +911,14 @@ async function calibrationTwice(ctx, mode, T) {
 }
 
 async function makeSound(ctx, file, kind, seconds, { from = null, offset = 0 } = {}) {
-  fs.mkdirSync(path.dirname(file), { recursive: true })
   const d = seconds.toFixed(6)
+  // order 422, point 2 d: ffmpeg writes the sound under a name in a folder that this tool has just made new, where
+  // nothing lay, and what it wrote is moved onto its place by its name (Place.madeByAnother). What lies at the
+  // place and is not a plain file is in the way: ffmpeg is not started, and the error says what lies there
+  return Place.madeByAnother(file, async (fresh) => (await runFile(ctx, 'ffmpeg', soundArgs(fresh, kind, d, from, offset))).code === 0)
+}
+/** What ffmpeg is told for a sound of the test: a piece of a final mix, a made up sound, or silence. */
+function soundArgs(file, kind, d, from, offset) {
   const args =
     kind === 'mix'
       ? ['-v', 'error', '-nostdin', '-y', '-ss', offset.toFixed(6), '-t', d, '-i', from, '-c:a', 'copy', file]
@@ -890,8 +926,7 @@ async function makeSound(ctx, file, kind, seconds, { from = null, offset = 0 } =
         ? // two channels of noise that share nothing: the one made up sound that takes the bits a real mix takes
           ['-v', 'error', '-nostdin', '-y', '-f', 'lavfi', '-i', `anoisesrc=color=white:sample_rate=48000:amplitude=0.25:duration=${d}:seed=7`, '-f', 'lavfi', '-i', `anoisesrc=color=white:sample_rate=48000:amplitude=0.25:duration=${d}:seed=11`, '-filter_complex', '[0:a][1:a]amerge=inputs=2[a]', '-map', '[a]', '-c:a', 'pcm_s16le', file]
         : ['-v', 'error', '-nostdin', '-y', '-f', 'lavfi', '-i', 'anullsrc=channel_layout=stereo:sample_rate=48000', '-t', d, '-c:a', 'pcm_s16le', file]
-  const r = await runFile(ctx, 'ffmpeg', args)
-  return r.code === 0 && fs.existsSync(file)
+  return args
 }
 
 /** The two final mixes against the stamp. */
@@ -1147,6 +1182,11 @@ async function shortTestOnce(ctx) {
   const sharp = (await import('sharp')).default
   const comparedDir = path.join(ctx.H, 'compared')
   Place.resetTree(ctx.H, comparedDir)
+  // order 422, point 2 d: the frames are written by another program (tools/shutter-frame.mjs). The folder it
+  // writes them into is made new here, exclusively, in the folder of the test that this run has just made new:
+  // nothing lay in it, so no frame is written through a link or into a file that lay there. What lies at its name
+  // is in the way and is said
+  Place.newFolder(drawnDir)
   for (const what of ['film-b', 'loop']) {
     const list = refs.filter((r) => r.what === what)
     if (!list.length) continue
@@ -1182,9 +1222,10 @@ async function shortTestOnce(ctx) {
       // what this machine drew is kept beside the reports, so that a frame that fails can be looked at far away
       const stem = path.join(comparedDir, `${what}-${String(ref.frame).padStart(6, '0')}`)
       const raw3 = (data, w, hh) => sharp(data, { raw: { width: w, height: hh, channels: 3 } })
-      await raw3(h.data, h.width, h.height).webp({ lossless: true }).toFile(`${stem}-here-half.webp`)
-      await raw3(L.apartPicture(h.data, loaded.half.data, h.width, h.height), h.width, h.height).png().toFile(`${stem}-apart-half.png`)
-      for (const cut of loaded.cuts) await raw3(L.crop(here.data, here.width, cut), cut.w, cut.h).webp({ lossless: true }).toFile(`${stem}-here-cut-${cut.name}.webp`)
+      // order 422, point 2: each picture is made in memory and put at its place as a new file
+      Place.putFile(`${stem}-here-half.webp`, await raw3(h.data, h.width, h.height).webp({ lossless: true }).toBuffer())
+      Place.putFile(`${stem}-apart-half.png`, await raw3(L.apartPicture(h.data, loaded.half.data, h.width, h.height), h.width, h.height).png().toBuffer())
+      for (const cut of loaded.cuts) Place.putFile(`${stem}-here-cut-${cut.name}.webp`, await raw3(L.crop(here.data, here.width, cut), cut.w, cut.h).webp({ lossless: true }).toBuffer())
       sheet.push({ label: `${name}, ${got.samples} samples: whole ${Number.isFinite(c.numbers.psnrWhole) ? c.numbers.psnrWhole.toFixed(2) : 'identical'} dB${c.pass ? '' : '   FAILS'}`, pairs: [{ label: 'the whole picture at half size', ref: loaded.half.data, here: h.data, w: h.width, h: h.height }, ...loaded.cuts.map((cut, k) => ({ label: `cut ${cut.name} at full size, x ${cut.x} y ${cut.y}: ${Number.isFinite(c.numbers.cuts[k].psnr) ? c.numbers.cuts[k].psnr.toFixed(2) : 'identical'} dB`, ref: cut.data, here: L.crop(here.data, here.width, cut), w: cut.w, h: cut.h }))] })
     }
   }
@@ -1333,7 +1374,8 @@ async function shortTestOnce(ctx) {
   row("test film: the encoder's own proof", rateNote ? `${madeRecord.proof.length - 1} of ${madeRecord.proof.length} checks hold; ${rateNote}, which a piece of two seconds cannot show` : `${madeRecord.proof.filter((p) => p.pass === false).length} of ${madeRecord.proof.length} checks fail`, 'none fails but the bit rate of a short piece of sound', rateNote ? null : madeRecord.passed === true)
   const testName = L.testFilmName(mode.format.width, mode.format.height)
   const kept = path.join(T, testName)
-  fs.copyFileSync(made, kept)
+  // order 422, point 2: a new copy under a fresh name, renamed onto its place; never a copy into what lies there
+  Place.putCopy(made, kept)
   let onDesktop = ''
   try {
     fs.mkdirSync(doc.machine.desktop, { recursive: true })
@@ -1439,13 +1481,17 @@ function draftAccept(which, mode) {
   const u = readOr(`${unproven}.json`)
   const failing = (u?.proof ?? []).filter((x) => x.pass === false).map((x) => x.check)
   if (!u || !fs.existsSync(unproven) || !failing.length || failing.some((c) => !DRAFT_ROWS.includes(c))) return null
-  fs.renameSync(unproven, files[which])
-  fs.writeFileSync(`${files[which]}.json`, `${JSON.stringify({ ...u, draftNoted: failing }, null, 2)}\n`)
-  fs.rmSync(`${unproven}.json`, { force: true })
-  if (which === 'loop') {
-    const png = path.join(chunksDir(mode), 'loop', 'frame-000000.png')
-    if (fs.existsSync(png)) fs.copyFileSync(png, files.still)
-  }
+  // order 422, point 2: the film is moved onto its name, its record is made new, the record of the unproven film
+  // is taken away by its name alone, and the still is a new copy. Every one of these places is looked at before
+  // the first move: what lies at one of them and is not a plain file is in the way, nothing is moved or written,
+  // and the error says what lies there
+  const png = path.join(chunksDir(mode), 'loop', 'frame-000000.png')
+  const still = which === 'loop' && Place.whatLies(png) === 'file'
+  for (const f of [unproven, `${unproven}.json`, files[which], `${files[which]}.json`, ...(still ? [files.still] : [])]) Place.lookAt(f)
+  Place.moveOnto(unproven, files[which])
+  Place.putFile(`${files[which]}.json`, `${JSON.stringify({ ...u, draftNoted: failing }, null, 2)}\n`)
+  Place.takeAway(`${unproven}.json`)
+  if (still) Place.putCopy(png, files.still)
   return failing
 }
 export const finalFiles = (mode) => ({
@@ -2411,7 +2457,9 @@ export async function fullRender(ctx) {
       if (which !== 'loop') {
         const tone = path.join(tonesDir, `${which}.wav`)
         Place.makeTree(ctx.H, tonesDir)
-        if (!fs.existsSync(tone) && !(await makeSound(ctx, tone, 'tone', 2))) return end(fail('a made up sound could not be written'))
+        // order 422, point 2: only a plain file at that name is the sound made before. A link or anything else
+        // there is not read and not written: makeSound says what lies there
+        if (Place.whatLies(tone) !== 'file' && !(await makeSound(ctx, tone, 'tone', 2))) return end(fail('a made up sound could not be written'))
         extra.push('--sound', tone)
       }
     }

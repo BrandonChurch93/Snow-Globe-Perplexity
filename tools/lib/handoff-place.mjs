@@ -165,6 +165,88 @@ export function putFile(f, data) {
   }
 }
 
+/**
+ * Order 422, point 2: looks at a place before the tool uses it. Where a folder on the way to it is not a real
+ * folder, or what lies at the place is not a plain file, the error that says what lies there is thrown.
+ */
+export function lookAt(f) {
+  const no = refusal(f)
+  if (no) throw no
+}
+
+/**
+ * Order 422, point 2 d: a folder that the tool makes new, for files that another program writes there (the
+ * program that draws the frames of the short test). It is made exclusively: nothing lay in it before this call, so
+ * no file in it can be a link or the second name of another file. Where anything lies at the name, a folder too,
+ * it is in the way: it is not used, not emptied and not removed, and the error says what lies there.
+ */
+export function newFolder(dir) {
+  const chain = chainWhy(dir)
+  if (chain) throw Object.assign(new Error(chain.words), { code: 'EINTHEWAY', path: chain.path, place: dir, inTheWay: chain.words })
+  makeFolder(path.dirname(dir))
+  try {
+    fs.mkdirSync(dir)
+  } catch (e) {
+    if (e?.code !== 'EEXIST') throw e
+    const kind = whatLies(dir)
+    const words = `${kind === 'folder' ? 'a folder lies at that path already' : (IN_THE_WAY[kind] ?? IN_THE_WAY.other)}, where this tool makes a folder new for what it draws`
+    throw Object.assign(new Error(words), { code: 'EINTHEWAY', path: dir, place: dir, inTheWay: words })
+  }
+}
+
+/**
+ * Order 422, point 2 d: a file that another program writes (ffmpeg). The program is given a name in a folder that
+ * the tool has just made new beside the place, where nothing lay, and what it wrote there is moved onto the place
+ * by its name: a link at the place is not written through, and a second name of the file at the place keeps its
+ * bytes. What lies at the place and is not a plain file is in the way: the program is not started, and the error
+ * says what lies there. `make(fresh)` runs the program and says whether it ended well.
+ * @param {string} f the place
+ * @param {(fresh: string) => Promise<boolean> | boolean} make
+ * @returns {Promise<boolean>} whether the place holds the new file
+ */
+export async function madeByAnother(f, make) {
+  const no = refusal(f)
+  if (no) throw no
+  makeFolder(path.dirname(f))
+  const dir = `${f}.${process.pid}.${crypto.randomBytes(6).toString('hex')}.making`
+  fs.mkdirSync(dir)
+  try {
+    const fresh = path.join(dir, path.basename(f))
+    if (!(await make(fresh)) || whatLies(fresh) !== 'file') return false
+    moveOnto(fresh, f)
+    return true
+  } finally {
+    // the folder is this call's own: made new here, and only the program of this call wrote in it
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+}
+
+/**
+ * Order 422, point 2: puts a copy of a file at a place of the tool. The copy is made exclusively under a fresh
+ * name in the same folder and renamed onto the place: never a copy into the file that lies there. What lies at the
+ * place and is not a plain file is in the way: nothing is copied, and the error says what lies there.
+ */
+export function putCopy(from, f) {
+  const no = refusal(f)
+  if (no) throw no
+  makeFolder(path.dirname(f))
+  const tmp = freshName(f)
+  let mine = false
+  try {
+    fs.copyFileSync(from, tmp, fs.constants.COPYFILE_EXCL)
+    mine = true
+    fs.renameSync(tmp, f)
+  } catch (e) {
+    // a copy that broke off is this call's own unless the name was taken, which the exclusive copy says by EEXIST
+    if (mine || e?.code !== 'EEXIST') {
+      try {
+        fs.rmSync(tmp, { force: true })
+      } catch {}
+    }
+    throw e
+  }
+}
+
 /** Puts a record of the tool at its place, whole, by the road of putFile. This is the handoff's own writer of records. */
 export function putJson(f, value) {
   putFile(f, `${JSON.stringify(value, null, 2)}\n`)

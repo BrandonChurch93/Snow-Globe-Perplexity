@@ -1147,13 +1147,25 @@ function placesOf(cmd) {
 }
 
 /**
+ * Order 422, point 2: the places of a line that another program writes and that the tool itself moves, takes away
+ * or reads again later: the kept calibration picture with its record and its note, and the names the three stand
+ * aside under while the short test draws a second one (out/work/master), and the made up sounds of the tool's own
+ * small run. They are looked at with the other places before the line writes anything.
+ */
+function placesBeside(cmd, T = null) {
+  const kept = ['calibration.json', 'calibration.png', 'calibration.png.json'].map((n) => rel('out', 'work', 'master', n)).flatMap((f) => [f, `${f}.kept`])
+  const tones = T?.small ? ['film-a', 'film-b'].map((which) => file(path.join('tones', `${which}.wav`))) : []
+  return { test: kept, approve: kept, render: [...kept, ...tones] }[cmd] ?? []
+}
+
+/**
  * Order 422, point 2: the first place of this line that is in the way, with the sentence of the line, or null.
  * A link, a folder or anything that is not a plain file at a record of the tool, and a link or anything that is
  * not a real folder between the clone and out/work/handoff, is not followed, not written, not emptied and not
  * removed: the line ends before it writes anything and names the path and what lies there.
  */
 function inTheWayOf(cmd, T = null) {
-  for (const place of [file('job.json'), ...placesOf(cmd)]) {
+  for (const place of [file('job.json'), ...placesOf(cmd), ...placesBeside(cmd, T)]) {
     const why = Place.placeWhy(place)
     if (why) return L.placeSays(place, why)
   }

@@ -8957,6 +8957,236 @@ const bystander423 = async (root: string, arg: string) => {
   return child as { pid: number, kill: (signal?: string) => boolean }
 }
 
+/**
+ * Order 422, point 2: the functions of tools/lib/handoff-work.mjs that the module does not give out, in the test's
+ * own copy of the tool. The test adds one line to its copy that gives them out, and a script that calls one of them
+ * by its name and prints what it gave or what it threw. Nothing of the clone itself is changed for this.
+ */
+const inside422 = (root: string) => {
+  fs.appendFileSync(path.join(root, 'tools', 'lib', 'handoff-work.mjs'), '\nexport const inside422 = { makeSound, draftAccept, calibrationHome, calibrationTwice }\n')
+  const script = write410(path.join(root, 'inside-422.mjs'), [
+    "import path from 'node:path'",
+    "import { pathToFileURL } from 'node:url'",
+    'const root = process.cwd()',
+    "const W = await import(pathToFileURL(path.join(root, 'tools', 'lib', 'handoff-work.mjs')).href)",
+    'const [name, json] = process.argv.slice(2)',
+    'const notes = []',
+    "const ctx = { say: (l) => notes.push(l), note: (l) => notes.push(l), T: {}, H: path.join(root, 'out', 'work', 'handoff') }",
+    "const args = JSON.parse(json).map((a) => (a === '<ctx>' ? ctx : a))",
+    'let out',
+    'try {',
+    '  out = { gave: (await W.inside422[name](...args)) ?? null }',
+    '} catch (e) {',
+    '  out = { threw: { code: e.code ?? null, message: e.message, path: e.path ?? null } }',
+    '}',
+    'console.log(JSON.stringify({ ...out, notes }))',
+  ].join('\n') + '\n')
+  return (name: string, args: unknown[]) => {
+    const r = spawnSync(process.execPath, [script, name, JSON.stringify(args)], { cwd: root, encoding: 'utf8', timeout: 120000 })
+    try {
+      return JSON.parse((r.stdout ?? '').trim().split('\n').at(-1) ?? '') as { gave?: unknown; threw?: { code: string | null; message: string; path: string | null }; notes: string[] }
+    } catch {
+      throw new Error(`the script of the test did not say what the function gave: ${r.stdout}${r.stderr}`)
+    }
+  }
+}
+
+describe('order 422, point 2, a file that another program writes: the program writes under a name in a folder that the tool has just made new, what it wrote is taken to its place by its name, and what the tool moves, copies or takes away beside it goes by the same road', () => {
+  const haveFfmpeg = !spawnSync('ffmpeg', ['-version']).error
+  const FAR = 'the bytes of a file that is not the tool\'s\n'
+  const HIS = 'a file of Brandon\'s\n'
+  const LINK = 'a link lies at that path'
+  const thrown = async (f: () => unknown) => {
+    try {
+      await f()
+      return null
+    } catch (e) {
+      const x = e as NodeJS.ErrnoException
+      return [x.code, x.message, x.path]
+    }
+  }
+
+  it.runIf(haveFfmpeg)('422 f 6 a, by the function that has ffmpeg write a sound, in the test\'s own copy of the tool: with a second name of a file that is not the tool\'s at the place of the short test\'s sound, the sound is a new file and that file is the same by sha256, by size and by time; with a link at the place of a made up sound of the small run ffmpeg is not started, the error names the path and says that a link lies there, and the file at its far end is the same; no folder of the making is left', (ctx) => {
+    const { root, H } = scratch410()
+    try {
+      const call = inside422(root)
+      const his = write410(path.join(root, 'far', 'a sound that is not the tool\'s.wav'), FAR)
+      const sound = path.join(H, 'test', 'sound.wav')
+      fs.mkdirSync(path.dirname(sound), { recursive: true })
+      link419(ctx, his, sound, 'second name')
+      const before = lies419(his)
+      const made = call('makeSound', ['<ctx>', sound, 'silence', 0.1])
+      // MEASURED first: the file that is not the tool's is the same
+      expect(lies419(his), JSON.stringify(made)).toBe(before)
+      expect(made.gave, JSON.stringify(made)).toBe(true)
+      expect(fs.readFileSync(sound).subarray(0, 4).toString('latin1')).toBe('RIFF')
+      expect(fs.statSync(sound).nlink).toBe(1)
+      expect(fs.readdirSync(path.dirname(sound))).toEqual(['sound.wav'])
+      // a made up sound of the tool's own small run, with a link to his file at its place
+      const tone = path.join(H, 'tones', 'film-a.wav')
+      fs.mkdirSync(path.dirname(tone), { recursive: true })
+      link419(ctx, his, tone)
+      const refused = call('makeSound', ['<ctx>', tone, 'tone', 0.1])
+      expect(lies419(his), JSON.stringify(refused)).toBe(before)
+      expect(refused.threw).toEqual({ code: 'EINTHEWAY', message: LINK, path: tone })
+      expect(lies419(tone)).toBe(`a link to ${his}`)
+      expect(fs.readdirSync(path.dirname(tone))).toEqual(['film-a.wav'])
+      expect(refused.notes.filter((l) => l.includes('ffmpeg'))).toEqual([])
+    } finally {
+      sweep410(root)
+    }
+  })
+
+  it('422 f 6 b, by the function that makes the contact sheet of the short test: with a second name of a file that is not the tool\'s at the place of the sheet, the sheet is a new file and that file is the same by sha256, by size and by time; with a link there no picture is written, the error names the path and says that a link lies there, and the file at its far end is the same', async (ctx) => {
+    const t = fs.mkdtempSync(path.join(os.tmpdir(), 'order-422-sheet-'))
+    try {
+      const his = write410(path.join(t, 'far', 'a picture that is not the tool\'s.jpg'), FAR)
+      const sheet = path.join(t, 'H', 'test', 'contact-sheet.jpg')
+      fs.mkdirSync(path.dirname(sheet), { recursive: true })
+      link419(ctx, his, sheet, 'second name')
+      const before = lies419(his)
+      const items = [{ label: 'a frame of the test', pairs: [{ ref: Buffer.alloc(8 * 8 * 3, 40), here: Buffer.alloc(8 * 8 * 3, 200), w: 8, h: 8, label: 'whole, at half size' }] }]
+      const made = await Work.contactSheet(items, sheet, 'the title of the sheet')
+      // MEASURED first: the file that is not the tool's is the same
+      expect(lies419(his)).toBe(before)
+      expect(fs.readFileSync(sheet).subarray(0, 2).toString('hex')).toBe('ffd8')
+      expect([made.file, made.bytes]).toEqual([sheet, fs.statSync(sheet).size])
+      expect(fs.statSync(sheet).nlink).toBe(1)
+      fs.rmSync(sheet)
+      link419(ctx, his, sheet)
+      expect(await thrown(() => Work.contactSheet(items, sheet, 'the title of the sheet'))).toEqual(['EINTHEWAY', LINK, sheet])
+      expect(lies419(his)).toBe(before)
+      expect(lies419(sheet)).toBe(`a link to ${his}`)
+      expect(fs.readdirSync(path.dirname(sheet))).toEqual(['contact-sheet.jpg'])
+    } finally {
+      fs.rmSync(t, { recursive: true, force: true })
+    }
+  })
+
+  it('422 f 6 c, by the function that takes a draft of the tool\'s own small run as its film, in the test\'s own copy of the tool: with second names of files that are not the tool\'s at the record of the film and at the still, the record and the still are new files and those files are the same by sha256, by size and by time; with a link at the record of the film nothing is moved, written or taken away, the error names the path and says that a link lies there, and the file at its far end is the same', (ctx) => {
+    const { root } = scratch410()
+    try {
+      const call = inside422(root)
+      const names = readJson(rel('config', 'showcase.json')).deliver.master.names as Record<string, string>
+      const mode = { small: true, names }
+      const finals = path.join(root, 'out', 'work', 'master', 'test')
+      const film = path.join(finals, names.loop)
+      const unproven = film.replace(/\.mp4$/, '.unproven.mp4')
+      const still = path.join(finals, `test-${names.still}`)
+      const here = [names.loop, `${names.loop}.json`, path.basename(unproven), `${path.basename(unproven)}.json`, path.basename(still)]
+      write410(path.join(root, 'out', 'master', 'test', 'loop', 'frame-000000.png'), 'the first frame of the loop')
+      const u = { sha256: SHA('b'), proof: [{ check: 'the wrap', pass: false }, { check: 'frames', pass: true }] }
+      const lay = () => {
+        write410(unproven, 'the film that is not proven')
+        write410(`${unproven}.json`, JSON.stringify(u))
+      }
+      const his = write410(path.join(root, 'far', 'a record that is not the tool\'s.json'), FAR)
+      const picture = write410(path.join(root, 'far', 'a picture that is not the tool\'s.png'), HIS)
+      lay()
+      link419(ctx, his, `${film}.json`, 'second name')
+      link419(ctx, picture, still, 'second name')
+      const before = [lies419(his), lies419(picture)]
+      const took = call('draftAccept', ['loop', mode])
+      // MEASURED first: the two files that are not the tool's are the same
+      expect([lies419(his), lies419(picture)], JSON.stringify(took)).toEqual(before)
+      expect(took.gave, JSON.stringify(took)).toEqual(['the wrap'])
+      expect(fs.readFileSync(film, 'utf8')).toBe('the film that is not proven')
+      expect(readJson(`${film}.json`)).toEqual({ ...u, draftNoted: ['the wrap'] })
+      expect(fs.readFileSync(still, 'utf8')).toBe('the first frame of the loop')
+      expect(fs.readdirSync(finals).sort()).toEqual([names.loop, `${names.loop}.json`, path.basename(still)].sort())
+      // a link at the record of the film: every place is looked at before the first move
+      for (const f of [film, `${film}.json`, still]) fs.rmSync(f)
+      lay()
+      link419(ctx, his, `${film}.json`)
+      const lay2 = all419(finals, here)
+      const refused = call('draftAccept', ['loop', mode])
+      expect(lies419(his), JSON.stringify(refused)).toBe(before[0])
+      expect(refused.threw).toEqual({ code: 'EINTHEWAY', message: LINK, path: `${film}.json` })
+      expect(all419(finals, here)).toEqual(lay2)
+      expect(lay2[`${names.loop}.json`]).toBe(`a link to ${his}`)
+    } finally {
+      sweep410(root)
+    }
+  })
+
+  it('422 f 6 d, command line, the word test, with a link at the name that the kept record of the calibration picture stands aside under (out/work/master/calibration.json.kept): the line ends before it writes anything, FAIL and exit 1, names the path and says that a link lies there, and the kept record, the kept picture, the link and the file at its far end are as they were; the same with a link at the place of the kept picture; and by the function that draws a second picture, in the test\'s own copy of the tool, with a link at the name the picture stands aside under: no tool is started, nothing is moved, and the link stays', (ctx) => {
+    const { root, H } = refusedTest419()
+    try {
+      const master = path.join(root, 'out', 'work', 'master')
+      const json = write410(path.join(master, 'calibration.json'), JSON.stringify({ sha256: SHA('c'), seconds: 1 }) + '\n')
+      const png = write410(path.join(master, 'calibration.png'), 'the kept picture')
+      const his = write410(path.join(root, 'far', 'a file that is not the tool\'s.json'), FAR)
+      const names = ['calibration.json', 'calibration.json.kept', 'calibration.png', 'calibration.png.kept', 'calibration.png.json', 'calibration.png.json.kept']
+      const lies = () => ({ at: all419(master, names), his: lies419(his), records: fs.readdirSync(H).sort() })
+      link419(ctx, his, `${json}.kept`)
+      const first = lies()
+      const said = line410(root, 'test')
+      // MEASURED first: the kept record lies at its place and is the same
+      expect(lies(), said.out).toEqual(first)
+      expect(first.at['calibration.json.kept']).toBe(`a link to ${his}`)
+      expect(said.code, said.out).toBe(1)
+      expect(said.last).toBe(inTheWay422(`${json}.kept`))
+      // a link at the place of the kept picture
+      fs.rmSync(`${json}.kept`)
+      fs.rmSync(png)
+      link419(ctx, his, png)
+      const second = lies()
+      const again = line410(root, 'test')
+      expect(lies(), again.out).toEqual(second)
+      expect(again.code, again.out).toBe(1)
+      expect(again.last).toBe(inTheWay422(png))
+      // by the function: the kept picture is a plain file again, and a link lies at the name it stands aside under.
+      // The tool that draws is a stand-in in the test's own copy: it ends at once with exit 1 and draws nothing
+      fs.rmSync(png)
+      write410(png, 'the kept picture')
+      link419(ctx, his, `${png}.kept`)
+      write410(path.join(root, 'tools', 'master.mjs'), 'process.exit(1)\n')
+      const call = inside422(root)
+      const third = lies()
+      const twice = call('calibrationTwice', ['<ctx>', { local: false }, path.join(H, 'test')])
+      expect(lies(), JSON.stringify(twice)).toEqual(third)
+      expect(third.at['calibration.png.kept']).toBe(`a link to ${his}`)
+      expect(twice.threw).toEqual({ code: 'EINTHEWAY', message: LINK, path: `${png}.kept` })
+      expect(twice.notes.filter((l) => l.includes('master.mjs'))).toEqual([])
+    } finally {
+      sweep410(root)
+    }
+  })
+
+  it('422 f 6 e, by the functions of the tool\'s places: the folder that the frames of the short test are drawn into is made new and exclusively, and what lies at its name, a folder too, is in the way, is named and stays as it is; a copy that the tool keeps is made under a fresh name and renamed onto its place, so that a second name of the file at the place keeps its bytes, and a link there is refused with the far file the same', async (ctx) => {
+    const t = fs.mkdtempSync(path.join(os.tmpdir(), 'order-422-made-'))
+    try {
+      const frames = path.join(t, 'H', 'test', 'frames')
+      Place.newFolder(frames)
+      expect(fs.readdirSync(frames)).toEqual([])
+      const note = write410(path.join(frames, 'notes.txt'), HIS)
+      expect(await thrown(() => Place.newFolder(frames))).toEqual(['EINTHEWAY', 'a folder lies at that path already, where this tool makes a folder new for what it draws', frames])
+      expect(fs.readFileSync(note, 'utf8')).toBe(HIS)
+      const linked = path.join(t, 'H', 'test', 'frames of another test')
+      fs.symlinkSync(frames, linked, 'junction')
+      expect(await thrown(() => Place.newFolder(linked))).toEqual(['EINTHEWAY', `${LINK}, where this tool makes a folder new for what it draws`, linked])
+      expect(fs.readdirSync(frames)).toEqual(['notes.txt'])
+      // the copy
+      const from = write410(path.join(t, 'made', 'the film of the test.mp4'), 'the film that the test made')
+      const his = write410(path.join(t, 'far', 'a film that is not the tool\'s.mp4'), FAR)
+      const kept = path.join(t, 'H', 'test', 'the kept film.mp4')
+      link419(ctx, his, kept, 'second name')
+      const before = lies419(his)
+      Place.putCopy(from, kept)
+      expect(lies419(his)).toBe(before)
+      expect(fs.readFileSync(kept, 'utf8')).toBe('the film that the test made')
+      expect(fs.statSync(kept).nlink).toBe(1)
+      fs.rmSync(kept)
+      link419(ctx, his, kept)
+      expect(await thrown(() => Place.putCopy(from, kept))).toEqual(['EINTHEWAY', LINK, kept])
+      expect(lies419(his)).toBe(before)
+      expect(fs.readdirSync(path.dirname(kept)).sort()).toEqual(['frames', 'frames of another test', 'the kept film.mp4'])
+    } finally {
+      fs.rmSync(t, { recursive: true, force: true })
+    }
+  })
+})
+
 describe('order 423, a: the tool ends only a process that it can show to be its own, and it ends the very process it looked at', () => {
   const RENDER = 'node tools/handoff.mjs render'
   const ASKS = 'That line asks this machine again before it draws, and where the machine does not pass it refuses with its reason and draws nothing'
