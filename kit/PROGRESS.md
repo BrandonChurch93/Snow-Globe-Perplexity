@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 339 · 2026-11-30 00:27 UTC
+Status 340 · 2026-11-30 01:00 UTC
 
-- `out/stills/status/status-339-1.jpg`: Still 557. The first frames of the film at 1920x1080 at the final quality: one frame from the middle of each of the twelve pieces that are here, drawn on ten helper machines, each with its film frame and its time. Each piece's checksum was measured here and equals its record's.
-- `out/stills/status/status-339-2.jpg`: Still 558. Film frame 2796 at its own size of 1920x1080, fall's storm in the shake at 46.6 s, out of one helper machine's piece, saved as a JPEG: leaves and two bats in the dome, three lit faces on the base.
-- `out/stills/status/status-339-3.jpg`: Still: fall rest hero, hd, draft
-- `out/stills/status/status-339-4.jpg`: Still: summer landed hero, hd, draft
+- `out/stills/status/status-340-1.jpg`: Still 559. Half the film at 1920x1080 at the final quality: one frame from the middle of each of the 25 pieces that are here, in film order, each with its film frame and its time, drawn on fourteen helper machines. Each piece's checksum was measured here and equals its record's.
+- `out/stills/status/status-340-2.jpg`: Still 560. Film frame 898 at its own size of 1920x1080, spring at 14.97 s with petals in the dome and on the table, out of one helper machine's piece, saved as a JPEG.
+- `out/stills/status/status-340-3.jpg`: Still 561. Film frame 1834 at its own size of 1920x1080, summer seen close at 30.57 s with its seeds, lights and lanterns, out of one helper machine's piece, saved as a JPEG.
+- `out/stills/status/status-340-4.jpg`: Still 562. The first 13 seconds of the With Prompt film's sound with the four new ticks on the build steps in red, the builder's picture, saved as a JPEG. A measuring aid: it says where sounds sit, not how they sound. Not on the main branch yet, with its reviewer.
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-11-30 00:27 UTC
-clock: phase 6, tick of 38.8 minutes
-phase 6: 93.62 h used of its 12.00 h box
-allowance (after the review): 93.62 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 93.62 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-11-30 01:00 UTC
+clock: phase 6, tick of 33.1 minutes
+phase 6: 94.17 h used of its 12.00 h box
+allowance (after the review): 94.17 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 94.17 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
