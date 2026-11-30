@@ -222,6 +222,33 @@ export function writeWithRecord(file, buffer, record) {
   writeJson(`${file}.json`, record)
 }
 
+export const RIG_FIELDS = ['fovDeg', 'distanceMm', 'yawDeg', 'pitchDeg', 'aimHeightMm', 'aimXMm', 'aimZMm', 'apertureMm', 'focusShiftMm']
+
+function rigGiven(given) {
+  let rig = given
+  if (typeof given === 'string') {
+    try {
+      rig = JSON.parse(given)
+    } catch (err) {
+      throw new Error(`--rig is not JSON: ${err.message}`)
+    }
+  }
+  if (typeof rig !== 'object' || rig === null || Array.isArray(rig)) throw new Error("--rig is not a rig: it is the fields of a camera between braces, as cut/FORM.md gives them")
+  for (const [k, v] of Object.entries(rig)) {
+    if (!RIG_FIELDS.includes(k)) throw new Error(`--rig has a field that is not a camera's: ${k}. A rig's fields are ${RIG_FIELDS.join(', ')}.`)
+    if (typeof v !== 'number' || !Number.isFinite(v)) throw new Error(`--rig: ${k} is not a number`)
+  }
+  return rig
+}
+
+/** A refusal in its own words: a page's refusal comes with the caller's name before it and a stack after it. */
+export function plainWords(err) {
+  const lines = String(err?.message ?? err).replace(/^page\.evaluate: /, '').replace(/^Error: /, '').split('\n')
+  const stack = lines.findIndex((l) => /^\s+at /.test(l))
+  const words = (stack < 0 ? lines : lines.slice(0, stack)).filter((l) => l.trim() !== '')
+  return words.length === 2 && words[1].startsWith('- ') ? `${words[0]} ${words[1].slice(2)}` : words.join('\n')
+}
+
 export function stillSpec(args) {
   const all = [...cfg.keys, ...cfg.stills]
   const id = args.key ?? args.id
@@ -243,7 +270,8 @@ export function stillSpec(args) {
     interface: args.interface === true || base.interface === true,
     live: args.live && args.live !== true ? args.live : '',
   }
-  if (args.rig && args.rig !== true) spec.rig = typeof args.rig === 'string' ? JSON.parse(args.rig) : args.rig
+  if (args.rig === true) throw new Error('--rig needs the fields of a camera, as cut/FORM.md gives them')
+  if (args.rig) spec.rig = rigGiven(args.rig)
   if (args['no-air'] !== undefined) {
     if (args['no-air'] !== true) throw new Error('--no-air takes no value')
     if (id) throw new Error(`${id} is a judged picture and is never drawn without the air. --no-air goes with --season, --state and --camera.`)

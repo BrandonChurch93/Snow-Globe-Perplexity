@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "source": "default-grid",
   "fps": 60,
   "previewFps": 30,
@@ -206,7 +206,8 @@
       "last": 719,
       "from": 0,
       "to": 12,
-      "bars": 5
+      "bars": 5,
+      "music": "winter"
     },
     {
       "season": "spring",
@@ -214,7 +215,8 @@
       "last": 1439,
       "from": 12,
       "to": 24,
-      "bars": 5
+      "bars": 5,
+      "music": "spring"
     },
     {
       "season": "summer",
@@ -222,7 +224,8 @@
       "last": 2159,
       "from": 24,
       "to": 36,
-      "bars": 5
+      "bars": 5,
+      "music": "summer"
     },
     {
       "season": "fall",
@@ -230,7 +233,8 @@
       "last": 2879,
       "from": 36,
       "to": 48,
-      "bars": 5
+      "bars": 5,
+      "music": "fall"
     },
     {
       "season": "winter",
@@ -238,9 +242,750 @@
       "last": 3599,
       "from": 48,
       "to": 60,
-      "bars": 5
+      "bars": 5,
+      "music": "winter"
     }
   ],
+  "takes": [
+    {
+      "id": "open",
+      "shot": "open",
+      "kind": "move",
+      "first": 0,
+      "last": 575,
+      "frames": 576,
+      "bar": 0,
+      "beat": 0,
+      "beats": 16,
+      "startSeconds": 0,
+      "seconds": 9.6,
+      "cut": false,
+      "keys": [
+        {
+          "frame": 0,
+          "shot": "open",
+          "what": "first frame",
+          "camera": [
+            -15.593,
+            81.679,
+            148.361,
+            0,
+            66,
+            0,
+            16
+          ],
+          "focusMm": 151.7,
+          "apertureMm": 2.5
+        },
+        {
+          "frame": 120,
+          "shot": "open",
+          "what": "film.hookSeconds: the pull back is plain",
+          "camera": [
+            -6.666,
+            109.407,
+            511.961,
+            0,
+            67.221,
+            0,
+            16
+          ],
+          "focusMm": 503.5,
+          "apertureMm": 2.06
+        },
+        {
+          "frame": 180,
+          "shot": "open",
+          "what": "film.revealBySeconds: the edge of the glass is in frame",
+          "camera": [
+            -2.594,
+            113.951,
+            595.181,
+            0,
+            67.37,
+            0,
+            16
+          ],
+          "focusMm": 585.3,
+          "apertureMm": 2.01
+        },
+        {
+          "frame": 270,
+          "shot": "open",
+          "what": "the hero camera reached",
+          "camera": [
+            -1.726,
+            115.427,
+            613.42,
+            0,
+            67.4,
+            0,
+            16
+          ],
+          "focusMm": 603.3,
+          "apertureMm": 2
+        },
+        {
+          "frame": 405,
+          "shot": "open",
+          "what": "the widest point of the drift",
+          "camera": [
+            29.24,
+            112.764,
+            612.667,
+            0,
+            64,
+            0,
+            16
+          ],
+          "focusMm": 603.3,
+          "apertureMm": 2
+        },
+        {
+          "frame": 540,
+          "shot": "open",
+          "what": "back at hero, 1 beat before the shake",
+          "camera": [
+            0.712,
+            115.015,
+            613.454,
+            0,
+            67.4,
+            0,
+            16
+          ],
+          "focusMm": 603.3,
+          "apertureMm": 2
+        },
+        {
+          "frame": 575,
+          "shot": "open",
+          "what": "last frame",
+          "camera": [
+            0,
+            115.676,
+            613.403,
+            0,
+            67.4,
+            0,
+            16
+          ],
+          "focusMm": 603.3,
+          "apertureMm": 2
+        }
+      ]
+    },
+    {
+      "id": "shake-1",
+      "shot": "shake-1",
+      "kind": "shake",
+      "first": 576,
+      "last": 719,
+      "frames": 144,
+      "bar": 4,
+      "beat": 0,
+      "beats": 4,
+      "startSeconds": 9.6,
+      "seconds": 2.4,
+      "cut": false,
+      "keys": [
+        {
+          "frame": 576,
+          "shot": "shake-1",
+          "what": "first frame",
+          "camera": [
+            0,
+            115.676,
+            613.403,
+            0,
+            67.4,
+            0,
+            16
+          ],
+          "focusMm": 603.3,
+          "apertureMm": 2
+        },
+        {
+          "frame": 719,
+          "shot": "shake-1",
+          "what": "last frame",
+          "camera": [
+            0,
+            115.676,
+            613.403,
+            0,
+            67.4,
+            0,
+            16
+          ],
+          "focusMm": 603.3,
+          "apertureMm": 2
+        }
+      ]
+    },
+    {
+      "id": "spring",
+      "shot": "spring",
+      "kind": "move",
+      "first": 720,
+      "last": 1295,
+      "frames": 576,
+      "bar": 5,
+      "beat": 0,
+      "beats": 16,
+      "startSeconds": 12,
+      "seconds": 9.6,
+      "cut": false,
+      "keys": [
+        {
+          "frame": 720,
+          "shot": "shake-1",
+          "what": "the landing, the first frame of the next shot",
+          "camera": [
+            0,
+            115.676,
+            613.403,
+            0,
+            67.4,
+            0,
+            16
+          ],
+          "focusMm": 603.3,
+          "apertureMm": 2
+        },
+        {
+          "frame": 828,
+          "shot": "spring",
+          "what": "the move toward base begins",
+          "camera": [
+            1.106,
+            111.884,
+            613.46,
+            0,
+            64.352,
+            0,
+            16
+          ],
+          "focusMm": 603.3,
+          "apertureMm": 2
+        },
+        {
+          "frame": 1022,
+          "shot": "spring",
+          "what": "the nearest point to the base camera",
+          "camera": [
+            37.084,
+            65.094,
+            365.46,
+            0,
+            33.99,
+            0,
+            16
+          ],
+          "focusMm": 345.3,
+          "apertureMm": 1.1
+        },
+        {
+          "frame": 1066,
+          "shot": "spring",
+          "what": "leaving the nearest point to base",
+          "camera": [
+            38.539,
+            64.706,
+            365.342,
+            0,
+            33.99,
+            0,
+            16
+          ],
+          "focusMm": 345.3,
+          "apertureMm": 1.1
+        },
+        {
+          "frame": 1260,
+          "shot": "spring",
+          "what": "back at hero, 1 beat before the shake",
+          "camera": [
+            0.966,
+            116.357,
+            613.349,
+            0,
+            67.4,
+            0,
+            16
+          ],
+          "focusMm": 603.3,
+          "apertureMm": 2
+        },
+        {
+          "frame": 1295,
+          "shot": "spring",
+          "what": "last frame",
+          "camera": [
+            0,
+            115.676,
+            613.403,
+            0,
+            67.4,
+            0,
+            16
+          ],
+          "focusMm": 603.3,
+          "apertureMm": 2
+        }
+      ]
+    },
+    {
+      "id": "shake-2",
+      "shot": "shake-2",
+      "kind": "shake",
+      "first": 1296,
+      "last": 1439,
+      "frames": 144,
+      "bar": 9,
+      "beat": 0,
+      "beats": 4,
+      "startSeconds": 21.6,
+      "seconds": 2.4,
+      "cut": false,
+      "keys": [
+        {
+          "frame": 1296,
+          "shot": "shake-2",
+          "what": "first frame",
+          "camera": [
+            0,
+            115.676,
+            613.403,
+            0,
+            67.4,
+            0,
+            16
+          ],
+          "focusMm": 603.3,
+          "apertureMm": 2
+        },
+        {
+          "frame": 1439,
+          "shot": "shake-2",
+          "what": "last frame",
+          "camera": [
+            0,
+            115.676,
+            613.403,
+            0,
+            67.4,
+            0,
+            16
+          ],
+          "focusMm": 603.3,
+          "apertureMm": 2
+        }
+      ]
+    },
+    {
+      "id": "summer",
+      "shot": "summer",
+      "kind": "move",
+      "first": 1440,
+      "last": 2015,
+      "frames": 576,
+      "bar": 10,
+      "beat": 0,
+      "beats": 16,
+      "startSeconds": 24,
+      "seconds": 9.6,
+      "cut": false,
+      "keys": [
+        {
+          "frame": 1440,
+          "shot": "shake-2",
+          "what": "the landing, the first frame of the next shot",
+          "camera": [
+            0,
+            115.676,
+            613.403,
+            0,
+            67.4,
+            0,
+            16
+          ],
+          "focusMm": 603.3,
+          "apertureMm": 2
+        },
+        {
+          "frame": 1548,
+          "shot": "summer",
+          "what": "the move toward interior begins",
+          "camera": [
+            -1.924,
+            113.149,
+            613.359,
+            0,
+            64.352,
+            0,
+            16
+          ],
+          "focusMm": 603.3,
+          "apertureMm": 2
+        },
+        {
+          "frame": 1742,
+          "shot": "summer",
+          "what": "the interior camera reached",
+          "camera": [
+            0.021,
+            82.441,
+            309.824,
+            0,
+            72,
+            0,
+            16
+          ],
+          "focusMm": 298,
+          "apertureMm": 0.5
+        },
+        {
+          "frame": 1786,
+          "shot": "summer",
+          "what": "leaving interior",
+          "camera": [
+            1.82,
+            82.597,
+            309.813,
+            0,
+            72,
+            0,
+            16
+          ],
+          "focusMm": 298,
+          "apertureMm": 0.5
+        },
+        {
+          "frame": 1980,
+          "shot": "summer",
+          "what": "back at hero, 1 beat before the shake",
+          "camera": [
+            -1.908,
+            115.516,
+            613.413,
+            0,
+            67.4,
+            0,
+            16
+          ],
+          "focusMm": 603.3,
+          "apertureMm": 2
+        },
+        {
+          "frame": 2015,
+          "shot": "summer",
+          "what": "last frame",
+          "camera": [
+            0,
+            115.676,
+            613.403,
+            0,
+            67.4,
+            0,
+            16
+          ],
+          "focusMm": 603.3,
+          "apertureMm": 2
+        }
+      ]
+    },
+    {
+      "id": "shake-3",
+      "shot": "shake-3",
+      "kind": "shake",
+      "first": 2016,
+      "last": 2159,
+      "frames": 144,
+      "bar": 14,
+      "beat": 0,
+      "beats": 4,
+      "startSeconds": 33.6,
+      "seconds": 2.4,
+      "cut": false,
+      "keys": [
+        {
+          "frame": 2016,
+          "shot": "shake-3",
+          "what": "first frame",
+          "camera": [
+            0,
+            115.676,
+            613.403,
+            0,
+            67.4,
+            0,
+            16
+          ],
+          "focusMm": 603.3,
+          "apertureMm": 2
+        },
+        {
+          "frame": 2159,
+          "shot": "shake-3",
+          "what": "last frame",
+          "camera": [
+            0,
+            115.676,
+            613.403,
+            0,
+            67.4,
+            0,
+            16
+          ],
+          "focusMm": 603.3,
+          "apertureMm": 2
+        }
+      ]
+    },
+    {
+      "id": "fall",
+      "shot": "fall",
+      "kind": "move",
+      "first": 2160,
+      "last": 2735,
+      "frames": 576,
+      "bar": 15,
+      "beat": 0,
+      "beats": 16,
+      "startSeconds": 36,
+      "seconds": 9.6,
+      "cut": false,
+      "keys": [
+        {
+          "frame": 2160,
+          "shot": "shake-3",
+          "what": "the landing, the first frame of the next shot",
+          "camera": [
+            0,
+            115.676,
+            613.403,
+            0,
+            67.4,
+            0,
+            16
+          ],
+          "focusMm": 603.3,
+          "apertureMm": 2
+        },
+        {
+          "frame": 2268,
+          "shot": "fall",
+          "what": "the move toward low begins",
+          "camera": [
+            1.275,
+            112.743,
+            613.393,
+            0,
+            64.352,
+            0,
+            16
+          ],
+          "focusMm": 603.3,
+          "apertureMm": 2
+        },
+        {
+          "frame": 2462,
+          "shot": "fall",
+          "what": "the low camera reached",
+          "camera": [
+            -204.981,
+            14.963,
+            453.567,
+            0,
+            62.5,
+            0,
+            20
+          ],
+          "focusMm": 488,
+          "apertureMm": 1.4
+        },
+        {
+          "frame": 2506,
+          "shot": "fall",
+          "what": "leaving low",
+          "camera": [
+            -201.8,
+            15.185,
+            455.014,
+            0,
+            62.5,
+            0,
+            20
+          ],
+          "focusMm": 488,
+          "apertureMm": 1.4
+        },
+        {
+          "frame": 2700,
+          "shot": "fall",
+          "what": "back at hero, 1 beat before the shake",
+          "camera": [
+            1.394,
+            115.188,
+            613.44,
+            0,
+            67.4,
+            0,
+            16
+          ],
+          "focusMm": 603.3,
+          "apertureMm": 2
+        },
+        {
+          "frame": 2735,
+          "shot": "fall",
+          "what": "last frame",
+          "camera": [
+            0,
+            115.676,
+            613.403,
+            0,
+            67.4,
+            0,
+            16
+          ],
+          "focusMm": 603.3,
+          "apertureMm": 2
+        }
+      ]
+    },
+    {
+      "id": "shake-4",
+      "shot": "shake-4",
+      "kind": "shake",
+      "first": 2736,
+      "last": 2879,
+      "frames": 144,
+      "bar": 19,
+      "beat": 0,
+      "beats": 4,
+      "startSeconds": 45.6,
+      "seconds": 2.4,
+      "cut": false,
+      "keys": [
+        {
+          "frame": 2736,
+          "shot": "shake-4",
+          "what": "first frame",
+          "camera": [
+            0,
+            115.676,
+            613.403,
+            0,
+            67.4,
+            0,
+            16
+          ],
+          "focusMm": 603.3,
+          "apertureMm": 2
+        },
+        {
+          "frame": 2879,
+          "shot": "shake-4",
+          "what": "last frame",
+          "camera": [
+            0,
+            115.676,
+            613.403,
+            0,
+            67.4,
+            0,
+            16
+          ],
+          "focusMm": 603.3,
+          "apertureMm": 2
+        }
+      ]
+    },
+    {
+      "id": "close",
+      "shot": "close",
+      "kind": "move",
+      "first": 2880,
+      "last": 3599,
+      "frames": 720,
+      "bar": 20,
+      "beat": 0,
+      "beats": 20,
+      "startSeconds": 48,
+      "seconds": 12,
+      "cut": false,
+      "keys": [
+        {
+          "frame": 2880,
+          "shot": "shake-4",
+          "what": "the landing, the first frame of the next shot",
+          "camera": [
+            0,
+            115.676,
+            613.403,
+            0,
+            67.4,
+            0,
+            16
+          ],
+          "focusMm": 603.3,
+          "apertureMm": 2
+        },
+        {
+          "frame": 3024,
+          "shot": "close",
+          "what": "the push toward macro begins",
+          "camera": [
+            1.238,
+            112.027,
+            613.422,
+            0,
+            64,
+            0,
+            16
+          ],
+          "focusMm": 603.3,
+          "apertureMm": 2
+        },
+        {
+          "frame": 3456,
+          "shot": "close",
+          "what": "the macro camera reached, held to the end",
+          "camera": [
+            -15.324,
+            81.821,
+            148.374,
+            0,
+            66,
+            0,
+            16
+          ],
+          "focusMm": 151.7,
+          "apertureMm": 2.5
+        },
+        {
+          "frame": 3599,
+          "shot": "close",
+          "what": "last frame",
+          "camera": [
+            -15.593,
+            81.679,
+            148.361,
+            0,
+            66,
+            0,
+            16
+          ],
+          "focusMm": 151.7,
+          "apertureMm": 2.5
+        }
+      ]
+    }
+  ],
+  "cuts": [],
+  "globes": [],
   "cameraKeys": [
     {
       "frame": 0,
@@ -921,12 +1666,6 @@
       "cue": "glass-clink",
       "frame": 2880,
       "at": 48
-    },
-    {
-      "cue": "music-box",
-      "frame": 3456,
-      "at": 57.6,
-      "optional": true
     }
   ],
   "ambience": [

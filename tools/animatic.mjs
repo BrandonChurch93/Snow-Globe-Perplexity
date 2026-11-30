@@ -4,6 +4,7 @@ import { spawn, spawnSync } from 'node:child_process'
 import sharp from 'sharp'
 import { rel, readJson, writeJson, loadConfig, parseArgs } from './lib/paths.mjs'
 import { fileSha } from './lib/hashes.mjs'
+import { animaticNotKnown } from './lib/switches.mjs'
 
 // The lit cottage, the lamppost and the foot of the tree in winter-rest.png: left, top and width as fractions of the image.
 const TIGHT = { x: 0.371, y: 0.356, w: 0.224 }
@@ -25,8 +26,24 @@ const ENCODERS = { h264: 'libx264' }
 // The encoder's bytes depend on its thread count, so it is pinned. A rate cap is left out for the same reason.
 const ENCODER_THREADS = '2'
 
+const stray = animaticNotKnown(process.argv.slice(2))
+if (stray) {
+  console.error(stray)
+  process.exit(1)
+}
 const cfg = loadConfig()
 const args = parseArgs(process.argv.slice(2))
+// Order 451: with --plan the animatic is drawn by the page from the cameras of the plan's takes (cut/FORM.md), not laid out from the approved stills.
+if (args.plan !== undefined) {
+  const { drawnAnimatic } = await import('./lib/drawn.mjs')
+  try {
+    await drawnAnimatic(args)
+  } catch (err) {
+    console.error(err.message)
+    process.exitCode = 1
+  }
+  process.exit()
+}
 const { film, shake, formats } = cfg
 const OW = formats.preview.width
 const OH = formats.preview.height

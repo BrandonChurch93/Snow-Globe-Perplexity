@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { cameraById, config, type CameraSpec } from '../config'
+import { cameraById, cameras, config, type CameraSpec } from '../config'
 import type { Sample } from '../core/sampler'
 
 export interface Pose {
@@ -50,10 +50,12 @@ export function setLens(pose: Pose, sample: Sample | null, focalPx: number, on: 
   lensUniforms.uFocal.value = focalPx
 }
 
-export function poseOf(spec: CameraSpec, lens = { apertureMm: 8, focusShiftMm: 0 }): Pose {
+const PLAIN_LENS = { apertureMm: 8, focusShiftMm: 0 }
+
+export function poseOf(spec: CameraSpec, lens = PLAIN_LENS): Pose {
   const yaw = spec.yawDeg * RAD
   const pitch = spec.pitchDeg * RAD
-  const aim = new THREE.Vector3(0, spec.aimHeightMm, 0)
+  const aim = new THREE.Vector3(spec.aimXMm ?? 0, spec.aimHeightMm, spec.aimZMm ?? 0)
   const dir = new THREE.Vector3(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch))
   return {
     position: aim.clone().addScaledVector(dir, spec.distanceMm),
@@ -66,8 +68,18 @@ export function poseOf(spec: CameraSpec, lens = { apertureMm: 8, focusShiftMm: 0
 
 const lensOf = (id: string) => (Object.hasOwn(LENS, id) ? LENS[id] : undefined)
 
+/** The aperture and the focus shift a camera is named with: the numbers themselves, not read back from a pose. */
+export const lensById = (id: string): { apertureMm: number; focusShiftMm: number } => ({ ...(lensOf(id) ?? PLAIN_LENS) })
+
 export const poseById = (id: string): Pose => poseOf(cameraById(id), lensOf(id))
-export const poseWith = (id: string, rig: CameraSpec): Pose => poseOf(rig, lensOf(id))
+/** A camera with a rig over it. Every field the rig leaves out is the named camera's, the aperture and the focus shift too: the camera that `{ camera: id, ...rig }` is in a plan (cut/FORM.md). */
+export function poseWith(id: string, rig: Partial<CameraSpec> & { apertureMm?: number; focusShiftMm?: number }): Pose {
+  const given = Object.fromEntries(Object.entries(rig).filter(([, v]) => v !== undefined))
+  const whole = (['fovDeg', 'distanceMm', 'yawDeg', 'pitchDeg', 'aimHeightMm'] as const).every((k) => Object.hasOwn(given, k))
+  const full = { ...(whole && !Object.hasOwn(cameras, id) ? {} : cameraById(id)), ...lensById(id), ...given } as CameraSpec & { apertureMm: number; focusShiftMm: number }
+  if (!(full.distanceMm + full.focusShiftMm > 0)) throw new Error(`a rig over the camera ${id} puts the focus at or behind the lens: distanceMm (${full.distanceMm}) plus the focus shift (${full.focusShiftMm}) is not above zero`)
+  return poseOf(full, { apertureMm: full.apertureMm, focusShiftMm: full.focusShiftMm })
+}
 
 export function mixPose(a: Pose, b: Pose, t: number): Pose {
   return {

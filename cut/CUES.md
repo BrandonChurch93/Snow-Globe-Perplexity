@@ -52,7 +52,6 @@ Each shake is one bar with the camera locked. The season changes inside the swap
 | 0:45.60 | 2736 | `shake-winter` |  |
 | 0:48.00 | 2880 | `land-winter` |  |
 | 0:48.00 | 2880 | `glass-clink` |  |
-| 0:57.60 | 3456 | `music-box` | only if it has a kept take |
 
 ## Ambience
 
@@ -66,13 +65,13 @@ Each shake is one bar with the camera locked. The season changes inside the swap
 
 ## Music sections
 
-| Season | From | To | Bars |
-| --- | --- | --- | --- |
-| winter | 0:00.00 | 0:12.00 | 5 |
-| spring | 0:12.00 | 0:24.00 | 5 |
-| summer | 0:24.00 | 0:36.00 | 5 |
-| fall | 0:36.00 | 0:48.00 | 5 |
-| winter | 0:48.00 | 1:00.00 | 5 |
+| Season | From | To | Bars | Music |
+| --- | --- | --- | --- | --- |
+| winter | 0:00.00 | 0:12.00 | 5 | winter |
+| spring | 0:12.00 | 0:24.00 | 5 | spring |
+| summer | 0:24.00 | 0:36.00 | 5 | summer |
+| fall | 0:36.00 | 0:48.00 | 5 | fall |
+| winter | 0:48.00 | 1:00.00 | 5 | winter |
 
 ## Film A's opening
 

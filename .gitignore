@@ -18,3 +18,4 @@ audio/**/*.pcm
 public/audio/
 out/master/
 out/deliver/
+out/animatic-*
