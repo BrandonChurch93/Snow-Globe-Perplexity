@@ -8,6 +8,33 @@ export interface CameraSpec {
   yawDeg: number
   pitchDeg: number
   aimHeightMm: number
+  aimXMm?: number
+  aimZMm?: number
+}
+export interface RigGiven extends CameraSpec {
+  apertureMm: number
+  focusShiftMm: number
+}
+/** The name of a camera, a rig in full, or a name with the fields that differ (cut/FORM.md). */
+export type CameraGiven = string | RigGiven | ({ camera: string } & Partial<RigGiven>)
+export interface TakeCameras {
+  camera?: CameraGiven
+  from?: CameraGiven
+  via?: CameraGiven
+  to?: CameraGiven
+  ease?: string
+}
+export interface TakeGiven extends TakeCameras {
+  id: string
+  beats: number
+  shows: string
+}
+export interface GlobeGiven {
+  id: string
+  season: string
+  xMm: number
+  zMm: number
+  shake?: { beat: number; to?: string }
 }
 export interface FormatSpec {
   id: string
@@ -19,6 +46,7 @@ export interface HoldShot {
   kind: 'hold'
   season: string
   bars: number
+  takes?: TakeGiven[]
 }
 export interface ShakeShot {
   id: string
@@ -26,8 +54,20 @@ export interface ShakeShot {
   from: string
   to: string
   bars: number
+  camera?: CameraGiven
 }
-export type Shot = HoldShot | ShakeShot
+export interface GlobesShot extends TakeCameras {
+  id: string
+  kind: 'globes'
+  bars: number
+  shows: string
+  room: string
+  music: string
+  ambience?: string
+  takes?: TakeGiven[]
+  globes: GlobeGiven[]
+}
+export type Shot = HoldShot | ShakeShot | GlobesShot
 export interface ParticleKind {
   kind: string
   count: number
@@ -50,6 +90,8 @@ if (problems.length) throw new Error(`config/showcase.json is not valid:\n- ${pr
 
 export const config: Config = raw
 export const shots = raw.film.shots as Shot[]
+/** The film's own cameras beside the config's `cameras`, as a plan has them (cut/FORM.md); the key may be left out. */
+export const filmCameras: Record<string, CameraGiven> = (raw.film as { cameras?: Record<string, CameraGiven> }).cameras ?? {}
 export const cameras = raw.cameras as Record<string, CameraSpec>
 export const formats: FormatSpec[] = Object.values(raw.formats)
 export interface TierMotion {

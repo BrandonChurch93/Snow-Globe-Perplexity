@@ -1,4 +1,4 @@
-import { config, shots, type Shot } from '../config'
+import { config, filmCameras, shots, type CameraGiven, type Shot, type TakeCameras } from '../config'
 import { hashText } from '../core/rng'
 import { loopPlan } from './judged'
 import { openingPlan, previewFrame, typingSchedule } from './opening'
@@ -41,16 +41,62 @@ export interface CutSection {
   from: number
   to: number
   bars: number
+  music: string
+  shot?: string
+  room?: string
+}
+
+export interface Plan {
+  id: string
+  cameras?: Record<string, CameraGiven>
+  shots: Shot[]
+}
+
+export interface TakeSpan {
+  id: string
+  shot: string
+  kind: 'move' | 'take' | 'shake' | 'globes'
+  first: number
+  last: number
+  startSec: number
+  endSec: number
+  firstBeat: number
+  beats: number
+  given: TakeCameras | null
+  shows: string
+}
+
+export interface CutGlobe {
+  id: string
+  season: string
+  xMm: number
+  zMm: number
+  shake: { to: string; first: number; liftEnd: number; strokesEnd: number; landing: number; swap: { first: number; last: number } } | null
+}
+
+export interface CutGlobes {
+  shot: string
+  first: number
+  last: number
+  room: string
+  music: string
+  ambience: string | null
+  takes: string[]
+  globes: CutGlobe[]
 }
 
 export interface Cut extends Grid {
   id: string
+  plan: string
   source: 'default-grid' | 'audio-map'
   bpm: number
   seconds: number
   lines: number[]
   shakes: CutShake[]
   sections: CutSection[]
+  takes: TakeSpan[]
+  globes: CutGlobes[]
+  cameras: Record<string, CameraGiven>
   musicFade: { from: number; to: number } | null
   notes: string[]
 }
@@ -62,6 +108,7 @@ export interface Cue {
   optional?: boolean
   class?: string
   file?: string
+  globe?: string
 }
 
 export interface Bed {
@@ -79,7 +126,7 @@ const round = (v: number, places = 4): number => Math.round(v * 10 ** places) / 
 export function groupsOf(list: Shot[] = shots): Shot[][] {
   const out: Shot[][] = []
   for (const s of list) {
-    if (s.kind === 'hold' || out.length === 0) out.push([s])
+    if (s.kind !== 'shake' || out.length === 0) out.push([s])
     else out.at(-1)!.push(s)
   }
   return out
@@ -115,7 +162,7 @@ interface Fit {
   notes: string[]
 }
 
-function fitMap(map: AudioMap, fps: number, groups: Shot[][]): Fit | null {
+function fitMap(map: AudioMap, fps: number, groups: Shot[][], exact = false): Fit | null {
   const notes: string[] = []
   const gaps: number[] = []
   const sorted = [...map.barLines].sort((a, b) => a - b)
@@ -144,6 +191,16 @@ function fitMap(map: AudioMap, fps: number, groups: Shot[][]): Fit | null {
     if (!frames.length || f > frames.at(-1)!) frames.push(f)
   }
   const total = frames.length - 1
+  if (exact) {
+    const need = groups.reduce((n, g) => n + barsOf(g), 0)
+    if (total < need) return null
+    notes.push('the shots are cut into takes, so every shot keeps its own bars on the bar lines of the music as they come')
+    if (total > need) {
+      fade = true
+      notes.push(`the shots are ${need} bars and the music has ${total}: the film ends on the bar line at ${round(frames[need]! / fps, 3)} s and the sound fades over the last bar`)
+    }
+    return { frames: frames.slice(0, need + 1), runs: groups.map(barsOf), fade, notes }
+  }
   if (total < MIN_BARS * groups.length) return null
   const lines = frames.map((f) => f / fps)
   const want = groups.length - 1
@@ -177,32 +234,92 @@ function fitMap(map: AudioMap, fps: number, groups: Shot[][]): Fit | null {
   return { frames, runs: groups.map((_, k) => edges[k + 1]! - edges[k]!), fade, notes }
 }
 
-export function buildCut(map: AudioMap | null = null, fps: number = config.film.fps): Cut {
-  const groups = groupsOf()
+const pathOf = (t: TakeCameras): TakeCameras => ({
+  ...(t.camera !== undefined ? { camera: t.camera } : {}),
+  ...(t.from !== undefined ? { from: t.from } : {}),
+  ...(t.via !== undefined ? { via: t.via } : {}),
+  ...(t.to !== undefined ? { to: t.to } : {}),
+  ...(t.ease !== undefined ? { ease: t.ease } : {}),
+})
+
+/** Then every shot keeps its own bars under a map of the music. */
+export const hasTakes = (list: Shot[]): boolean => list.some((s) => s.kind === 'globes' || (s.kind === 'hold' && s.takes !== undefined))
+
+/** The cameras of a table that no take stands on, itself or through a camera that names it. */
+export function idleCameras(list: Shot[], table: Record<string, CameraGiven>): string[] {
+  const names = Object.keys(table)
+  const used = new Set<string>()
+  const use = (c: CameraGiven | undefined): void => {
+    const name = typeof c === 'string' ? c : c && 'camera' in c ? c.camera : undefined
+    if (name === undefined || used.has(name) || !names.includes(name)) return
+    used.add(name)
+    use(table[name])
+  }
+  const path = (t: TakeCameras): void => [t.camera, t.from, t.via, t.to].forEach(use)
+  for (const s of list) {
+    if (s.kind === 'shake') use(s.camera)
+    else {
+      if (s.kind === 'globes') path(s)
+      s.takes?.forEach(path)
+    }
+  }
+  return names.filter((n) => !used.has(n))
+}
+
+export function buildCut(map: AudioMap | null = null, fps: number = config.film.fps, plan: Plan | null = null): Cut {
+  const list = plan ? plan.shots : shots
+  const table = plan ? (plan.cameras ?? {}) : filmCameras
+  const groups = groupsOf(list)
+  const exact = hasTakes(list)
   const notes: string[] = []
   let fit: Fit | null = null
   if (map) {
-    fit = fitMap(map, fps, groups)
+    fit = fitMap(map, fps, groups, exact)
     if (!fit) notes.push('the music has too few bars for the shots, so the default grid is kept')
   }
-  const total = shots.reduce((n, s) => n + s.bars, 0)
+  const total = list.reduce((n, s) => n + s.bars, 0)
   const frames = fit ? fit.frames : Array.from({ length: total + 1 }, (_, b) => Math.round(b * barSeconds * fps))
   const runs = fit ? fit.runs : groups.map(barsOf)
   if (fit) notes.push(...fit.notes)
+  const idle = idleCameras(list, table)
+  if (idle.length) notes.push(`the table of cameras holds ${idle.join(', ')}, which no take stands on`)
   const lines = frames.map((f) => f / fps)
   const beats = config.film.beatsPerBar
+  const beatFrame = (bar: number, beat: number): number => {
+    const b = bar + Math.floor(beat / beats)
+    const k = beat - Math.floor(beat / beats) * beats
+    return k === 0 ? frames[b]! : Math.round((lines[b]! + (k / beats) * (lines[b + 1]! - lines[b]!)) * fps)
+  }
+  const shaken = (first: number, landing: number) => {
+    const perBeat = (landing - first) / beats
+    const s = config.shake
+    return {
+      first,
+      liftEnd: first + Math.round(s.liftBeats * perBeat),
+      strokesEnd: first + Math.round((s.liftBeats + s.strokeBeats) * perBeat),
+      landing,
+      swap: { first: first + Math.round(s.swapWindow.fromBeat * perBeat), last: first + Math.round(s.swapWindow.toBeat * perBeat) - 1 },
+    }
+  }
   const spans: ShotSpan[] = []
   const shakes: CutShake[] = []
   const sections: CutSection[] = []
+  const takes: TakeSpan[] = []
+  const globes: CutGlobes[] = []
   let bar = 0
   groups.forEach((group, g) => {
     const run = runs[g]!
-    const fixed = group.filter((s) => s.kind === 'shake').reduce((n, s) => n + s.bars, 0)
+    const fixed = group.filter((s) => s.kind !== 'hold').reduce((n, s) => n + s.bars, 0)
     const first = bar
     for (const shot of group) {
       const bars = shot.kind === 'hold' ? run - fixed : shot.bars
       const span: ShotSpan = { shot, first: frames[bar]!, last: frames[bar + bars]! - 1, startSec: lines[bar]!, seconds: lines[bar + bars]! - lines[bar]!, bars, firstBar: bar }
       spans.push(span)
+      const take = (id: string, kind: TakeSpan['kind'], from: number, n: number, given: TakeCameras | null, shows: string): void => {
+        const a = beatFrame(bar, from)
+        const b = beatFrame(bar, from + n)
+        takes.push({ id, shot: shot.id, kind, first: a, last: b - 1, startSec: a / fps, endSec: b / fps, firstBeat: bar * beats + from, beats: n, given, shows })
+      }
       if (shot.kind === 'shake') {
         const perBeat = (span.seconds / beats) * fps
         const s = config.shake
@@ -219,17 +336,58 @@ export function buildCut(map: AudioMap | null = null, fps: number = config.film.
           endSec: lines[bar + bars]!,
           seconds: span.seconds,
         })
-      }
+        take(shot.id, 'shake', 0, bars * beats, shot.camera !== undefined ? { camera: shot.camera } : null, '')
+      } else if (shot.kind === 'globes') {
+        const own = shot.takes ?? [{ ...pathOf(shot), id: shot.id, beats: bars * beats, shows: shot.shows }]
+        let at = 0
+        for (const t of own) {
+          take(t.id, 'globes', at, t.beats, pathOf(t), t.shows)
+          at += t.beats
+        }
+        globes.push({
+          shot: shot.id,
+          first: span.first,
+          last: span.last,
+          room: shot.room,
+          music: shot.music,
+          ambience: shot.ambience ?? null,
+          takes: own.map((t) => t.id),
+          globes: shot.globes.map((x): CutGlobe => {
+            const at = { id: x.id, season: x.season, xMm: x.xMm, zMm: x.zMm }
+            if (!x.shake) return { ...at, shake: null }
+            const to = x.shake.to ?? config.seasons[(config.seasons.indexOf(x.season) + 1) % config.seasons.length]!
+            return { ...at, shake: { to, ...shaken(beatFrame(bar, x.shake.beat), beatFrame(bar, x.shake.beat + beats)) } }
+          }),
+        })
+      } else if (shot.takes) {
+        let at = 0
+        for (const t of shot.takes) {
+          take(t.id, 'take', at, t.beats, pathOf(t), t.shows)
+          at += t.beats
+        }
+      } else take(shot.id, 'move', 0, bars * beats, null, '')
       bar += bars
     }
-    const lead = group.find((s) => s.kind === 'hold') ?? group[0]!
-    sections.push({ season: lead.kind === 'hold' ? lead.season : lead.from, first: frames[first]!, last: frames[bar]! - 1, from: round(lines[first]!), to: round(lines[bar]!), bars: run })
+    const lead = group.find((s) => s.kind !== 'shake') ?? group[0]!
+    const season = lead.kind === 'hold' ? lead.season : lead.kind === 'shake' ? lead.from : 'globes'
+    sections.push({
+      season,
+      first: frames[first]!,
+      last: frames[bar]! - 1,
+      from: round(lines[first]!),
+      to: round(lines[bar]!),
+      bars: run,
+      music: lead.kind === 'globes' ? lead.music : season,
+      ...(lead.kind === 'globes' ? { shot: lead.id, room: lead.room } : {}),
+    })
   })
   const frameCount = frames.at(-1)!
   const seconds = frameCount / fps
-  const id = fit ? hashText(JSON.stringify([frames, runs]), config.seed).toString(16) : ''
+  const words = plan ? [frames, runs, plan.id, list.map((s) => [s.id, s.kind, s.bars, s.kind === 'hold' ? s.season : s.kind === 'shake' ? `${s.from} ${s.to}` : ''])] : [frames, runs]
+  const id = fit || plan ? hashText(JSON.stringify(words), config.seed).toString(16) : ''
   return {
     id,
+    plan: plan ? plan.id : '',
     source: fit ? 'audio-map' : 'default-grid',
     fps,
     bpm: fit && map ? map.bpm : config.film.defaultBpm,
@@ -242,18 +400,22 @@ export function buildCut(map: AudioMap | null = null, fps: number = config.film.
     landings: shakes.map((s) => s.landing),
     shakes,
     sections,
+    takes,
+    globes,
+    cameras: table,
     musicFade: fit?.fade ? { from: round(lines.at(-2)!), to: round(lines.at(-1)!) } : null,
     notes,
   }
 }
 
-export function cuesOf(cut: Cut): { cues: Cue[]; ambience: Bed[] } {
+/** `left`: the cues of a landing on the frame after the last one, which are not in `cues`. The ambience at a `globes` shot: cut/FORM.md. */
+export function cuesOf(cut: Cut): { cues: Cue[]; ambience: Bed[]; left: Cue[] } {
   const fps = cut.fps
   const at = (frame: number) => round(frame / fps)
   const known = new Set(config.audio.sfx.map((s) => s.id))
-  const cues: Cue[] = []
+  const all: Cue[] = []
   const add = (cue: string, frame: number, optional = false) => {
-    if (known.has(cue)) cues.push({ cue, frame, at: at(frame), ...(optional ? { optional: true } : {}) })
+    if (known.has(cue)) all.push({ cue, frame, at: at(frame), ...(optional ? { optional: true } : {}) })
   }
   add('music-box', 0, true)
   for (const s of cut.shakes) {
@@ -262,19 +424,50 @@ export function cuesOf(cut: Cut): { cues: Cue[]; ambience: Bed[] } {
     add(`land-${s.to}`, s.landing)
     add('glass-clink', s.landing)
   }
-  add('music-box', cut.barLines.at(-1)!, true)
-  const ambience: Bed[] = []
-  let season = cut.sections[0]?.season ?? config.defaultSeason
-  let from = 0
-  let fadeIn = 0
-  for (const s of cut.shakes) {
-    ambience.push({ cue: `amb-${season}`, from: at(from), to: at(s.landing), fadeIn: round(fadeIn), fadeOut: round(s.seconds) })
-    season = s.to
-    from = s.first
-    fadeIn = s.seconds
+  let own = 0
+  for (const shot of cut.globes) {
+    for (const g of shot.globes) {
+      if (!g.shake) continue
+      for (const [cue, frame] of [['lift', g.shake.first], [`shake-${g.shake.to}`, g.shake.first], [`land-${g.shake.to}`, g.shake.landing], ['glass-clink', g.shake.landing]] as const) {
+        if (!known.has(cue)) continue
+        all.push({ cue, frame, at: at(frame), globe: g.id })
+        own++
+      }
+    }
   }
-  ambience.push({ cue: `amb-${season}`, from: at(from), to: at(cut.frameCount), fadeIn: round(fadeIn), fadeOut: 0 })
-  return { cues, ambience }
+  if (own) all.sort((a, b) => a.frame - b.frame)
+  const cues = all.filter((c) => c.frame < cut.frameCount)
+  const left = all.filter((c) => c.frame >= cut.frameCount)
+  const ambience: Bed[] = []
+  const bars = cut.lines.length - 1
+  const beatAt = (bar: number): number => {
+    const b = Math.max(0, Math.min(bars - 1, bar))
+    return (cut.lines[b + 1]! - cut.lines[b]!) / config.film.beatsPerBar
+  }
+  let open: { season: string; from: number; fadeIn: number; held: boolean } | null = null
+  const close = (frame: number, fadeOut: number): void => {
+    if (open) ambience.push({ cue: `amb-${open.season}`, from: at(open.from), to: at(frame), fadeIn: round(open.fadeIn), fadeOut: round(fadeOut) })
+    open = null
+  }
+  for (const span of cut.spans) {
+    const shot = span.shot
+    if (shot.kind === 'shake') {
+      const s = cut.shakes.find((x) => x.shot === shot.id)!
+      if (open && open.season === s.to && open.season !== s.from) continue
+      close(s.landing, s.seconds)
+      open = { season: s.to, from: s.first, fadeIn: s.seconds, held: false }
+      continue
+    }
+    const want = shot.kind === 'hold' ? shot.season : (shot.ambience ?? null)
+    if (open && open.season === want) {
+      open.held = true
+      continue
+    }
+    if (open && open.held) close(span.first, beatAt(span.firstBar - 1))
+    open = want ? { season: want, from: span.first, fadeIn: span.first === 0 ? 0 : beatAt(span.firstBar), held: true } : null
+  }
+  close(cut.frameCount, 0)
+  return { cues, ambience, left }
 }
 
 export function openingCues(fps: number = config.film.fps): Cue[] {
@@ -305,10 +498,31 @@ export function openingCues(fps: number = config.film.fps): Cue[] {
 export interface CameraKey {
   frame: number
   shot: string
+  take?: string
   what: string
   camera: number[]
   focusMm: number
   apertureMm: number
+}
+
+export interface RigNumbers {
+  fovDeg: number
+  distanceMm: number
+  yawDeg: number
+  pitchDeg: number
+  aimHeightMm: number
+  aimXMm: number
+  aimZMm: number
+  apertureMm: number
+  focusShiftMm: number
+}
+
+export interface TakeCamera {
+  id: string
+  cut: boolean
+  ease: string | null
+  cameras: { from: RigNumbers; via?: RigNumbers; to: RigNumbers } | null
+  keys: CameraKey[]
 }
 
 /** Where the loop's camera stands at its first frame, when that is not the config's camera as given. */
@@ -318,19 +532,27 @@ export interface LoopCamera {
   fit: string
 }
 
-export function cutList(cut: Cut, cameraKeys: CameraKey[], loopCamera?: LoopCamera): Record<string, unknown> {
+export const CUT_LIST_VERSION = 2
+
+export function cutList(cut: Cut, cameraKeys: CameraKey[], loopCamera?: LoopCamera, takes?: TakeCamera[]): Record<string, unknown> {
   const fps = cut.fps
-  const { cues, ambience } = cuesOf(cut)
+  const { cues, ambience, left } = cuesOf(cut)
+  const notes = left.length ? [...cut.notes, `the film ends on a landing, so ${left.map((c) => c.cue).join(', ')} at frame ${left[0]!.frame} would begin on the frame after the last one and ${left.length === 1 ? 'is' : 'are'} not in the cues`] : cut.notes
   const plan = openingPlan(fps)
   const loop = loopPlan(fps)
   const c = config.deliver.cardLoop
+  const beats = config.film.beatsPerBar
+  if (!takes && cut.takes.some((t) => t.given !== null)) throw new Error('this cut has takes with cameras of their own: cutList needs takeCameras(cut) of film/moves.ts as well')
+  const cameraOf = (t: TakeSpan): TakeCamera => takes?.find((x) => x.id === t.id) ?? { id: t.id, cut: false, ease: null, cameras: null, keys: cameraKeys.filter((k) => k.frame >= t.first && k.frame <= t.last) }
+  const listed = cut.takes.map((t) => ({ take: t, camera: cameraOf(t) }))
   return {
-    version: 1,
+    version: CUT_LIST_VERSION,
+    ...(cut.plan ? { plan: cut.plan } : {}),
     source: cut.source,
     fps,
     previewFps: config.film.previewFps,
     bpm: cut.bpm,
-    beatsPerBar: config.film.beatsPerBar,
+    beatsPerBar: beats,
     frameCount: cut.frameCount,
     seconds: round(cut.seconds),
     barLines: cut.barLines,
@@ -338,13 +560,33 @@ export function cutList(cut: Cut, cameraKeys: CameraKey[], loopCamera?: LoopCame
     shakes: cut.shakes.map((s) => ({ shot: s.shot, from: s.from, to: s.to, first: s.first, liftEnd: s.liftEnd, strokesEnd: s.strokesEnd, landing: s.landing, swap: s.swap })),
     landings: cut.landings,
     sections: cut.sections,
+    takes: listed.map(({ take: t, camera: k }) => ({
+      id: t.id,
+      shot: t.shot,
+      kind: t.kind,
+      first: t.first,
+      last: t.last,
+      frames: t.last - t.first + 1,
+      bar: Math.floor(t.firstBeat / beats),
+      beat: t.firstBeat % beats,
+      beats: t.beats,
+      startSeconds: round(t.startSec),
+      seconds: round(t.endSec - t.startSec),
+      cut: k.cut,
+      ...(t.shows ? { shows: t.shows } : {}),
+      ...(k.ease ? { ease: k.ease } : {}),
+      ...(k.cameras ? { cameras: k.cameras } : {}),
+      keys: k.keys,
+    })),
+    cuts: listed.flatMap(({ take: t, camera: k }, i) => (i > 0 && k.cut ? [{ frame: t.first, at: round(t.startSec), bar: Math.floor(t.firstBeat / beats), beat: t.firstBeat % beats, from: cut.takes[i - 1]!.id, to: t.id }] : [])),
+    globes: cut.globes,
     cameraKeys,
     cues,
     ambience,
     opening: { ...plan, seconds: round(plan.seconds), cues: openingCues(fps) },
     loop: { fps, frameCount: loop.frameCount, seconds: c.seconds, camera: c.camera, ...(loopCamera ? { distanceMm: loopCamera.distanceMm, cameraNumbers: loopCamera.numbers, fit: loopCamera.fit } : {}), format: c.format, shake: loop.shake },
     musicFade: cut.musicFade,
-    notes: cut.notes,
+    notes,
   }
 }
 
@@ -352,8 +594,15 @@ const found = import.meta.glob('../../cut/AUDIO-MAP.json', { eager: true, import
 export const audioMap: AudioMap | null = Object.values(found)[0] ?? null
 
 const made = new Map<number, Cut>()
+let planned: Plan | null = null
+
+export function usePlan(plan: Plan | null): void {
+  planned = plan
+  made.clear()
+}
+
 export function filmCut(fps: number = config.film.fps): Cut {
   let c = made.get(fps)
-  if (!c) made.set(fps, (c = buildCut(audioMap, fps)))
+  if (!c) made.set(fps, (c = buildCut(audioMap, fps, planned)))
   return c
 }

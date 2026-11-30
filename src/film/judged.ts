@@ -57,13 +57,20 @@ export function judgedList(grid: Grid, opening: OpeningPlan): JudgedEntry[] {
   const top = Object.keys(config.live.quality)[0]!
   for (const season of config.seasons) out.push({ id: `live-${season}`, unit: 'globe', kind: 'live', format: hd, season, state: 'rest', camera: 'hero', level: top, what: `${season} at rest through the app's own path at the ${top} level` })
   const fps = grid.fps
-  const film = (id: string, frame: number, what: string) => out.push({ id, unit: 'film', kind: 'film', format: hd, frame, what })
+  /** A frame of the film is judged where the film has it and can draw it: not past the last frame, which a film that ends on a landing would ask for, and not in a `globes` shot. */
+  const drawn = (frame: number): boolean => frame >= 0 && frame < grid.frameCount && !grid.spans.some((s) => s.shot.kind === 'globes' && frame >= s.first && frame <= s.last)
+  const film = (id: string, frame: number, what: string) => {
+    if (drawn(frame)) out.push({ id, unit: 'film', kind: 'film', format: hd, frame, what })
+  }
   film('film-first', 0, 'frame 0')
   film('film-hook', Math.round(config.film.hookSeconds * fps), 'the frame at film.hookSeconds')
   film('film-reveal', Math.round(config.film.revealBySeconds * fps), 'the frame at film.revealBySeconds')
   for (const s of grid.spans) {
+    if (s.shot.kind === 'globes') continue
     if (s.shot.kind === 'hold') {
-      film(`film-hold-${s.shot.id}`, Math.floor((s.first + s.last) / 2), `the middle of the hold ${s.shot.id}`)
+      const takes = s.shot.takes ? (grid.takes ?? []).filter((t) => t.shot === s.shot.id) : []
+      for (const t of takes) film(`film-take-${t.id}`, Math.floor((t.first + t.last) / 2), `the middle of the take ${t.id} of the hold ${s.shot.id}`)
+      if (!takes.length) film(`film-hold-${s.shot.id}`, Math.floor((s.first + s.last) / 2), `the middle of the hold ${s.shot.id}`)
       continue
     }
     const swap = grid.swaps.find((w) => w.shot === s.shot.id)!

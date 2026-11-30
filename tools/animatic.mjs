@@ -27,6 +27,17 @@ const ENCODER_THREADS = '2'
 
 const cfg = loadConfig()
 const args = parseArgs(process.argv.slice(2))
+// Order 451: with --plan the animatic is drawn by the page from the cameras of the plan's takes (cut/FORM.md), not laid out from the approved stills.
+if (args.plan) {
+  const { drawnAnimatic } = await import('./lib/drawn.mjs')
+  try {
+    await drawnAnimatic(args)
+  } catch (err) {
+    console.error(err.message)
+    process.exitCode = 1
+  }
+  process.exit()
+}
 const { film, shake, formats } = cfg
 const OW = formats.preview.width
 const OH = formats.preview.height

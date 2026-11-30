@@ -1,3 +1,5 @@
+import { shotProblems, tableProblems } from './film/shots.ts'
+
 type Spec = 'n' | 's' | 'b' | readonly ['arr', Spec] | readonly ['rec', Spec] | { readonly [k: string]: Spec }
 
 const camera: Spec = { fovDeg: 'n', distanceMm: 'n', yawDeg: 'n', pitchDeg: 'n', aimHeightMm: 'n' }
@@ -180,20 +182,9 @@ export function configProblems(input: unknown, approvedPresent: readonly string[
     else for (const k of kinds) if (typeof k?.kind !== 'string' || typeof k?.count !== 'number') out.push(`particles.${s} holds an entry without a kind or a count`)
   }
 
-  const shots: { id: string; kind: string; season?: string; from?: string; to?: string; bars: number }[] = c.film.shots
-  shots.forEach((shot, i) => {
-    if (shot.kind === 'hold') {
-      if (!seasons.includes(String(shot.season))) out.push(`shot ${shot.id} names a season that does not exist: ${shot.season}`)
-    } else if (shot.kind === 'shake') {
-      if (!seasons.includes(String(shot.from))) out.push(`shot ${shot.id} names a season that does not exist: ${shot.from}`)
-      if (!seasons.includes(String(shot.to))) out.push(`shot ${shot.id} names a season that does not exist: ${shot.to}`)
-      const before = shots[i - 1]
-      const after = shots[i + 1]
-      if (!before || before.kind !== 'hold' || before.season !== shot.from) out.push(`shake ${shot.id} starts from ${shot.from}, which is not the season of the hold before it`)
-      if (!after || after.kind !== 'hold' || after.season !== shot.to) out.push(`shake ${shot.id} goes to ${shot.to}, which is not the season of the hold after it`)
-      if (shot.bars !== 1) out.push(`shake ${shot.id} is not one bar long`)
-    } else out.push(`shot ${shot.id} has a kind that is neither hold nor shake: ${shot.kind}`)
-  })
+  const table = 'cameras' in c.film ? tableProblems(c.film.cameras, cameras, 'film') : { problems: [], known: cameras }
+  out.push(...table.problems)
+  out.push(...shotProblems(c.film.shots, { seasons, cameras: table.known, beatsPerBar: c.film.beatsPerBar, globeMm: Math.max(c.globe.sphereDiameterMm, c.globe.baseDiameterMm) }))
 
   const pictures: { id: string; unit: string; season: string; state: string; camera: string; format: string; image?: string }[] = [...c.keys, ...c.stills]
   for (const p of pictures) {
