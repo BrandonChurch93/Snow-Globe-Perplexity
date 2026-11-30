@@ -1,0 +1,512 @@
+{
+  "name": "film-b",
+  "file": "film-b.wav",
+  "which": "b",
+  "candidate": "four-tracks",
+  "args": {
+    "skip": [],
+    "gains": {},
+    "music": null
+  },
+  "cutlist": {
+    "sha256": "f9382d177250a7e70dbcb2c1cfba0dfdc640b1b89f2307def733ac7a222959ef",
+    "source": "default-grid",
+    "seconds": 72,
+    "frameCount": 4320,
+    "plan": "cine-1",
+    "file": "out/work/t453/cine-1/CUTLIST.json"
+  },
+  "seconds": 72,
+  "openingSeconds": 0,
+  "placed": [
+    {
+      "cue": "music-box",
+      "at": 0
+    },
+    {
+      "cue": "lift",
+      "at": 14.4
+    },
+    {
+      "cue": "shake-spring",
+      "at": 14.4,
+      "downDb": -3,
+      "riseMs": 30
+    },
+    {
+      "cue": "glass-clink",
+      "at": 16.8
+    },
+    {
+      "cue": "lift",
+      "at": 28.8
+    },
+    {
+      "cue": "shake-summer",
+      "at": 28.8,
+      "downDb": -3,
+      "riseMs": 30
+    },
+    {
+      "cue": "glass-clink",
+      "at": 31.2
+    },
+    {
+      "cue": "lift",
+      "at": 43.2
+    },
+    {
+      "cue": "shake-fall",
+      "at": 43.2,
+      "downDb": -6,
+      "riseMs": 30
+    },
+    {
+      "cue": "glass-clink",
+      "at": 45.6
+    },
+    {
+      "cue": "lift",
+      "at": 67.2,
+      "globe": "one",
+      "shot": "row",
+      "globes": 4,
+      "index": 0,
+      "sounds": 67.2,
+      "stepMs": 0,
+      "groupDb": -6.021,
+      "place": -0.5,
+      "leftOverRightDb": 7.656
+    },
+    {
+      "cue": "shake-spring",
+      "at": 67.2,
+      "downDb": -3,
+      "riseMs": 30,
+      "globe": "one",
+      "shot": "row",
+      "globes": 4,
+      "index": 0,
+      "sounds": 67.2,
+      "stepMs": 0,
+      "groupDb": -6.021,
+      "place": -0.5,
+      "leftOverRightDb": 7.656
+    },
+    {
+      "cue": "lift",
+      "at": 67.2,
+      "globe": "two",
+      "shot": "row",
+      "globes": 4,
+      "index": 1,
+      "sounds": 67.212,
+      "stepMs": 12,
+      "groupDb": -6.021,
+      "place": -0.1667,
+      "leftOverRightDb": 2.3
+    },
+    {
+      "cue": "shake-summer",
+      "at": 67.2,
+      "downDb": -3,
+      "riseMs": 30,
+      "globe": "two",
+      "shot": "row",
+      "globes": 4,
+      "index": 1,
+      "sounds": 67.212,
+      "stepMs": 12,
+      "groupDb": -6.021,
+      "place": -0.1667,
+      "leftOverRightDb": 2.3
+    },
+    {
+      "cue": "lift",
+      "at": 67.2,
+      "globe": "three",
+      "shot": "row",
+      "globes": 4,
+      "index": 2,
+      "sounds": 67.224,
+      "stepMs": 24,
+      "groupDb": -6.021,
+      "place": 0.1667,
+      "leftOverRightDb": -2.3
+    },
+    {
+      "cue": "shake-fall",
+      "at": 67.2,
+      "downDb": -6,
+      "riseMs": 30,
+      "globe": "three",
+      "shot": "row",
+      "globes": 4,
+      "index": 2,
+      "sounds": 67.224,
+      "stepMs": 24,
+      "groupDb": -6.021,
+      "place": 0.1667,
+      "leftOverRightDb": -2.3
+    },
+    {
+      "cue": "lift",
+      "at": 67.2,
+      "globe": "four",
+      "shot": "row",
+      "globes": 4,
+      "index": 3,
+      "sounds": 67.236,
+      "stepMs": 36,
+      "groupDb": -6.021,
+      "place": 0.5,
+      "leftOverRightDb": -7.656
+    },
+    {
+      "cue": "shake-winter",
+      "at": 67.2,
+      "downDb": -3,
+      "riseMs": 30,
+      "globe": "four",
+      "shot": "row",
+      "globes": 4,
+      "index": 3,
+      "sounds": 67.236,
+      "stepMs": 36,
+      "groupDb": -6.021,
+      "place": 0.5,
+      "leftOverRightDb": -7.656
+    },
+    {
+      "cue": "glass-clink",
+      "at": 69.6,
+      "globe": "one",
+      "shot": "row",
+      "globes": 4,
+      "index": 0,
+      "sounds": 69.6,
+      "stepMs": 0,
+      "groupDb": -6.021,
+      "place": -0.5,
+      "leftOverRightDb": 7.656
+    },
+    {
+      "cue": "glass-clink",
+      "at": 69.6,
+      "globe": "two",
+      "shot": "row",
+      "globes": 4,
+      "index": 1,
+      "sounds": 69.612,
+      "stepMs": 12,
+      "groupDb": -6.021,
+      "place": -0.1667,
+      "leftOverRightDb": 2.3
+    },
+    {
+      "cue": "glass-clink",
+      "at": 69.6,
+      "globe": "three",
+      "shot": "row",
+      "globes": 4,
+      "index": 2,
+      "sounds": 69.624,
+      "stepMs": 24,
+      "groupDb": -6.021,
+      "place": 0.1667,
+      "leftOverRightDb": -2.3
+    },
+    {
+      "cue": "glass-clink",
+      "at": 69.6,
+      "globe": "four",
+      "shot": "row",
+      "globes": 4,
+      "index": 3,
+      "sounds": 69.636,
+      "stepMs": 36,
+      "groupDb": -6.021,
+      "place": 0.5,
+      "leftOverRightDb": -7.656
+    },
+    {
+      "cue": "amb-winter",
+      "from": 0,
+      "to": 16.8
+    },
+    {
+      "cue": "amb-spring",
+      "from": 14.4,
+      "to": 31.2
+    },
+    {
+      "cue": "amb-summer",
+      "from": 28.8,
+      "to": 45.6
+    },
+    {
+      "cue": "amb-fall",
+      "from": 43.2,
+      "to": 57.6
+    }
+  ],
+  "skipped": [
+    {
+      "cue": "land-spring",
+      "why": "no kept file"
+    },
+    {
+      "cue": "land-summer",
+      "why": "no kept file"
+    },
+    {
+      "cue": "land-fall",
+      "why": "no kept file"
+    },
+    {
+      "cue": "land-winter",
+      "why": "no kept file"
+    }
+  ],
+  "laid": [
+    {
+      "cue": "shake-summer",
+      "state": "laid by decision 141, the water of shake-spring",
+      "kept": false,
+      "times": 2
+    },
+    {
+      "cue": "shake-fall",
+      "state": "laid by decision 141, the water of shake-spring",
+      "kept": false,
+      "times": 2
+    },
+    {
+      "cue": "shake-winter",
+      "state": "laid by decision 141, the water of shake-spring",
+      "kept": false,
+      "times": 1
+    }
+  ],
+  "typing": {
+    "keys": 0,
+    "taps": 0,
+    "withoutKey": 0,
+    "keysWithoutTap": 0,
+    "largestOffsetSamples": 0,
+    "files": {},
+    "sameFileTwice": 0,
+    "gainDb": -15.75,
+    "level": null
+  },
+  "levelChange": {
+    "cue": "ui-level",
+    "presses": 0,
+    "laid": 0,
+    "gainDb": -11.13,
+    "ticks": [],
+    "wanted": {
+      "truePeakDb": -12,
+      "withinDb": 0.5
+    },
+    "inside": true
+  },
+  "buildSteps": {
+    "frames": "the frames on which a build step ticks off: opening.steps of the cut list from the second on, then opening.lastDone",
+    "steps": 0,
+    "laid": 0,
+    "gainDb": -11.13,
+    "ticks": [],
+    "wanted": {
+      "truePeakDb": -12,
+      "withinDb": 0.5
+    },
+    "inside": true
+  },
+  "send": {
+    "cue": "ui-send",
+    "presses": 0,
+    "laid": 0,
+    "ownTakeLaid": 0,
+    "gainDb": -8.43,
+    "sends": [],
+    "wanted": {
+      "lufs": -32,
+      "withinLu": 1,
+      "maxTruePeakDb": -6,
+      "windowSeconds": 0.4,
+      "hopSeconds": 0.05
+    },
+    "inside": true
+  },
+  "music": {
+    "candidate": "four-tracks",
+    "source": "four tracks",
+    "parts": [
+      {
+        "id": "music-winter",
+        "at": 0,
+        "fromBar": 2,
+        "toBar": 8,
+        "sourceAt": 4.808,
+        "seconds": 16.8,
+        "barLines": "map",
+        "firstBarWithMusic": 2,
+        "lastBarWithMusic": 10,
+        "centredByDb": -0.52,
+        "thinned": true,
+        "sections": 1,
+        "thinnedOver": [
+          {
+            "from": 14.4,
+            "to": 16.8
+          }
+        ]
+      },
+      {
+        "id": "music-spring",
+        "at": 16.8,
+        "fromBar": 0,
+        "toBar": 5,
+        "sourceAt": 0.006,
+        "seconds": 14.4,
+        "barLines": "map",
+        "firstBarWithMusic": 0,
+        "lastBarWithMusic": 10,
+        "centredByDb": 8.05,
+        "thinned": true,
+        "sections": 1,
+        "thinnedOver": [
+          {
+            "from": 28.8,
+            "to": 31.2
+          }
+        ]
+      },
+      {
+        "id": "music-summer",
+        "at": 31.2,
+        "fromBar": 0,
+        "toBar": 5,
+        "sourceAt": 0.012,
+        "seconds": 14.4,
+        "barLines": "map",
+        "firstBarWithMusic": 0,
+        "lastBarWithMusic": 10,
+        "centredByDb": -0.11,
+        "thinned": true,
+        "sections": 1,
+        "thinnedOver": [
+          {
+            "from": 43.2,
+            "to": 45.6
+          }
+        ]
+      },
+      {
+        "id": "music-fall",
+        "at": 45.6,
+        "fromBar": 0,
+        "toBar": 10,
+        "sourceAt": 0.003,
+        "seconds": 26.4,
+        "barLines": "map",
+        "firstBarWithMusic": 1,
+        "lastBarWithMusic": 10,
+        "centredByDb": -0.82,
+        "thinned": true,
+        "sections": 3,
+        "thinnedOver": [
+          {
+            "from": 67.2,
+            "to": 69.6
+          }
+        ]
+      }
+    ]
+  },
+  "landings": {
+    "at": [
+      16.8,
+      31.2,
+      45.6,
+      69.6
+    ],
+    "firstMomentSeconds": 0.05,
+    "beforeDb": [
+      -11.1,
+      -9.95,
+      -20.08,
+      -13.7
+    ],
+    "trimsDb": [
+      -3.91,
+      -5.07,
+      5.07,
+      -1.31
+    ],
+    "afterDb": [
+      -14.98,
+      -14.43,
+      -14.98,
+      -14.98
+    ],
+    "spreadDb": 0.55,
+    "rounds": 1
+  },
+  "channels": {
+    "leftOverRightDb": -0.01,
+    "busMovedDb": 0
+  },
+  "master": {
+    "targetLufs": -14,
+    "ceilingDb": -1,
+    "gainDb": 2.036,
+    "limiterReductionDb": 1.25,
+    "lufs": -14.02,
+    "truePeakDb": -1.27,
+    "passes": 2,
+    "silent": false,
+    "encoded": {
+      "codec": "aac",
+      "kbps": 256,
+      "truePeakDb": -1.38,
+      "roomDb": 0,
+      "gaveWay": [
+        {
+          "at": 34.195,
+          "db": 0.13
+        }
+      ]
+    }
+  },
+  "inputs": {
+    "music-box": "72151df063e96e705b89f33748f908f0c03530a75cfac77da7719a3c6a5c9a82",
+    "lift": "3def1da6008ad9f0cb4e3435664c84e5bc123b468ffa00a1872b2ae509ee85c6",
+    "shake-spring": "e6abd21dd21a3ebf8d1e5b5a120cbc919c28d72c3ec23ecc1cb636f0f50c2f9c",
+    "glass-clink": "a62138e2781a5f480ec29a3cbe16cabf876f0f466600e4e9223fa2e54c2f984e",
+    "laid:shake-summer": "db5026b473ef767f0efc64c971685707af42d83a99b1c42be3f3ec29eb48715b",
+    "laid:shake-fall": "78bfd501f9b037bdfcc07a35764f083b755071e544749faef56c9931223f6462",
+    "laid:shake-winter": "78bfd501f9b037bdfcc07a35764f083b755071e544749faef56c9931223f6462",
+    "amb-winter": "ac4bf0c6cea391e2ca91aa5a9988c1003a6a4887abf977033002c90b9032462d",
+    "amb-spring": "8201e37f095b1644d48d18c13a2bdc63622f7880ed2a6cc79406ce1b38dbd35c",
+    "amb-summer": "692f4040c43aa832b9fdcaa17e2c762312807c1e83894f1c62dc57aaa3167bda",
+    "amb-fall": "07ded692ee7571b68493eb6ff1ef5826ab3771d83210b3b7a65311ff3b452db8",
+    "music-winter": "f21f53156f8d47122176e61ad3c0207a85cdee83a04d87c6548535b5091cebb2",
+    "music-spring": "1a82c5957c58a4c66255310434f5e75f461204452ce9747e6772dad305993ea1",
+    "music-summer": "82e1b12920f1e5def907b8144639a04528e9f3d84275479b837273b55c7e2cee",
+    "music-fall": "dfa4603dd806ebf6d55ac4ad587e7b8edf5c157654a7581d2c07f7b0e0b623e3"
+  },
+  "measuredByFfmpeg": {
+    "lufs": -14,
+    "lra": 4.5,
+    "truePeakDb": -1.3
+  },
+  "sha256": "65f20144790b3d13e731f830682e2b348d21ca3eac5dea0b9b1fd537c1bf877d",
+  "musicStem": {
+    "file": "music.wav",
+    "sha256": "4196c2e107f1c5ae0bd6f2df84be0bacc10d4d4ecc608b56a6f3e0e29d2a3587"
+  },
+  "engineHash": "454e39d52e2cd656",
+  "time": "2026-11-30T13:16:46.900Z"
+}
