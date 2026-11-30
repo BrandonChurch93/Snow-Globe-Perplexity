@@ -55,6 +55,7 @@ const plan: Plan = {
 const cut = buildCut(null, fps, plan)
 const list = cutList(cut, cameraKeys(cut), loopCamera(), takeCameras(cut)) as Any
 const ENGINE = 'aaaaaaaaaaaaaaaa'
+const DREW = { renderer: 'a renderer of this test', browser: 'A Browser 1.2', assets: 'cccccccccccccccc' }
 const PALETTE = [
   [210, 60, 60],
   [60, 200, 70],
@@ -74,7 +75,7 @@ const picture = (rgb: number[], w = W, h = H): Promise<Buffer> => sharp({ create
 
 async function machine(dir: string, frames: number[], change: Any = {}, tint = 0): Promise<Any> {
   fs.mkdirSync(dir, { recursive: true })
-  const record: Any = { plan: plan.id, planSha256: sha, engineHash: ENGINE, tier: 'draft', format: 'preview', fps: list.fps, frameCount: list.frameCount, list, ...change, frames: {} }
+  const record: Any = { plan: plan.id, planSha256: sha, engineHash: ENGINE, tier: 'draft', format: 'preview', fps: list.fps, frameCount: list.frameCount, ...DREW, list, ...change, frames: {} }
   for (const i of frames) {
     const bytes = await picture(colourOf(i).map((v) => v + tint))
     fs.writeFileSync(path.join(dir, frameName(i)), bytes)
@@ -206,7 +207,7 @@ describe('gather: the folders of several machines into one (order 458, 3a)', () 
     const { say, said } = quiet()
     const got = gatherFrames({ plan, sha, list, tier: 'draft', format: 'preview', engine: ENGINE, from: [at('a'), at('b'), at('c')], dir: at('all'), say })
     expect(Object.keys(got.record.frames).map(Number)).toEqual(ALL)
-    expect(fs.readdirSync(at('all')).sort()).toEqual([...ALL.map(frameName), 'frames.json'].sort())
+    expect(fs.readdirSync(at('all')).sort()).toEqual([...ALL.map(frameName), 'frames.json', 'twice.json'].sort())
     for (const i of ALL) expect(sha256(fs.readFileSync(at('all', frameName(i)))), `frame ${i}`).toBe(got.record.frames[i].sha256)
     expect(got.record.gathered.from.map((s: Any) => [path.basename(s.dir), s.listed, s.taken, s.sameBytesTwice, s.otherBytesTwice])).toEqual([
       ['a', 12, 12, 0, 0],
@@ -222,7 +223,7 @@ describe('gather: the folders of several machines into one (order 458, 3a)', () 
     expect(said.join('\n')).toContain(`frame 0 is there twice with other bytes: kept ${first.slice(0, 16)} of ${at('a')}, left ${other.slice(0, 16)} of ${at('c')}`)
     expect(said.at(-1)).toBe(`gathered 26 frames, 0 to 287, of the 432 of the plan test-join into ${at('all')}`)
     expect(got.refused).toEqual([])
-    expect(got.faults).toBe(false)
+    expect(got.faults).toBe(true)
   })
 
   it("leaves a folder that can be drawn into further and joined: its head is a machine's own, with what was gathered beside it", () => {
@@ -302,13 +303,80 @@ describe('gather: the folders of several machines into one (order 458, 3a)', () 
   })
 
   it('is one command: --gather with the folders one after another or with commas, and --engine', async () => {
-    const got = (await drawnAnimatic({ plan: planFile, gather: at('a'), _: [`${at('b')},${at('c')}`], frames: at('by-command'), engine: ENGINE }, () => {})) as Any
-    expect(Object.keys(got.record.frames).length).toBe(26)
-    expect(got.twice.map((t: Any) => t.frame)).toEqual([0])
+    const code = process.exitCode
+    try {
+      process.exitCode = 0
+      const got = (await drawnAnimatic({ plan: planFile, gather: at('a'), _: [`${at('b')},${at('c')}`], frames: at('by-command'), engine: ENGINE }, () => {})) as Any
+      expect(Object.keys(got.record.frames).length).toBe(26)
+      expect(got.twice.map((t: Any) => t.frame)).toEqual([0])
+      expect(process.exitCode, 'a frame that two folders hold with other bytes is a fault').toBe(1)
+    } finally {
+      process.exitCode = code
+    }
     expect(fs.existsSync(at('by-command', 'frames.json'))).toBe(true)
     await expect(drawnAnimatic({ plan: planFile, gather: true, frames: at('nowhere') }, () => {})).rejects.toThrow(/--gather needs the folders of the machines/)
     await expect(drawnAnimatic({ plan: planFile, join: 'yes', frames: at('all') }, () => {})).rejects.toThrow(/--join stands alone, to join what is drawn, or is --join no/)
     await expect(drawnAnimatic({ plan: planFile, join: true, step: 12, strip: 'off', frames: at('all') }, () => {})).rejects.toThrow(/--strip is yes or no: off/)
+  })
+})
+
+describe('the record names what drew it, and the gather holds it equal (order 466 should 1, with order 461 point 5-1)', () => {
+  const gather = (dir: string, from: string[], say: (line: string) => void): Any => gatherFrames({ plan, sha, list, tier: 'draft', format: 'preview', engine: ENGINE, from: from.map((d) => at(dir, d)), dir: at(dir, 'into'), say })
+
+  it('refuses by name a folder of another renderer, browser or set of assets, with the reason, and the gathered record names the three', async () => {
+    await machine(at('s1', 'one'), [0, 12])
+    await machine(at('s1', 'renderer'), [24], { renderer: 'another renderer' })
+    await machine(at('s1', 'browser'), [36], { browser: 'A Browser 9.9' })
+    await machine(at('s1', 'assets'), [48], { assets: 'dddddddddddddddd' })
+    const { say, said } = quiet()
+    const got = gather('s1', ['one', 'renderer', 'browser', 'assets'], say)
+    expect(got.refused).toEqual([
+      { dir: at('s1', 'renderer'), why: 'it is of another renderer (another renderer, where a renderer of this test is asked)' },
+      { dir: at('s1', 'browser'), why: 'it is of another browser (A Browser 9.9, where A Browser 1.2 is asked)' },
+      { dir: at('s1', 'assets'), why: 'it is of another set of assets (dddddddddddddddd, where cccccccccccccccc is asked)' },
+    ])
+    expect(Object.keys(got.record.frames).map(Number)).toEqual([0, 12])
+    expect([got.record.renderer, got.record.browser, got.record.assets]).toEqual([DREW.renderer, DREW.browser, DREW.assets])
+    expect(got.faults).toBe(true)
+    expect(said).toContain(`refused ${at('s1', 'renderer')}: it is of another renderer (another renderer, where a renderer of this test is asked). None of its frames is taken.`)
+    expect(gatherFrames({ plan, sha, list, tier: 'draft', format: 'preview', engine: ENGINE, from: [at('s1', 'one')], dir: at('s1', 'renderer'), say: () => {} }).refused.map((r: Any) => r.why), 'the folder gathered into is the first').toEqual(['it is of another renderer (a renderer of this test, where another renderer is asked)'])
+  })
+
+  it('takes a folder whose record names none of the three, as an earlier tool wrote it, and says so in one line', async () => {
+    await machine(at('s1-old', 'old'), [0], { renderer: undefined, browser: undefined, assets: undefined })
+    await machine(at('s1-old', 'new'), [12])
+    const { say, said } = quiet()
+    const got = gather('s1-old', ['old', 'new'], say)
+    expect(got.refused).toEqual([])
+    expect(said).toContain(`${at('s1-old', 'old')}: its record names no renderer, browser, assets, as an earlier tool wrote it, so those are not held against the other folders`)
+    expect(Object.keys(got.record.frames).map(Number)).toEqual([0, 12])
+    expect([got.record.renderer, got.record.browser, got.record.assets]).toEqual([DREW.renderer, DREW.browser, DREW.assets])
+    expect(got.faults).toBe(false)
+  })
+
+  it('counts the frames that two folders hold with other bytes as a fault, names every one of them in twice.json and not only the first 20, and keeps the picture of the folder given first', async () => {
+    const frames = every12(0, 276)
+    const first = await machine(at('s1-twice', 'first'), frames)
+    const second = await machine(at('s1-twice', 'second'), frames, {}, 3)
+    const { say, said } = quiet()
+    const got = gather('s1-twice', ['first', 'second'], say)
+    expect([got.faults, got.faultWords]).toEqual([true, ['found 24 frames that two folders hold with other bytes']])
+    const file = JSON.parse(fs.readFileSync(at('s1-twice', 'into', 'twice.json'), 'utf8'))
+    expect([file.plan, file.count, file.frames.map((t: Any) => t.frame)]).toEqual(['test-join', 24, frames])
+    expect(file.frames[23]).toEqual({ frame: 276, kept: { from: at('s1-twice', 'first'), sha256: first.frames[276].sha256 }, other: [{ from: at('s1-twice', 'second'), sha256: second.frames[276].sha256 }] })
+    expect(said.filter((line) => / is there twice with other bytes: kept /.test(line)).length).toBe(20)
+    expect(said).toContain(`24 frames are there twice with other bytes, which is a fault: all 24 are named in ${at('s1-twice', 'into', 'twice.json')}, and the picture of the folder given first is kept`)
+    for (const i of frames) expect(sha256(fs.readFileSync(at('s1-twice', 'into', frameName(i)))), `frame ${i}`).toBe(first.frames[i].sha256)
+    const code = process.exitCode
+    try {
+      process.exitCode = 0
+      await drawnAnimatic({ plan: planFile, gather: at('s1-twice', 'first'), _: [at('s1-twice', 'second')], frames: at('s1-twice', 'by-command'), engine: ENGINE }, () => {})
+      expect(process.exitCode).toBe(1)
+    } finally {
+      process.exitCode = code
+    }
+    const again = gather('s1-twice', ['first'], () => {})
+    expect([again.faults, again.twice.length, fs.existsSync(at('s1-twice', 'into', 'twice.json'))], 'a later gather that finds none is no fault, and the file stays').toEqual([false, 24, true])
   })
 })
 

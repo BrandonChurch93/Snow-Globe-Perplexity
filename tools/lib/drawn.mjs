@@ -59,8 +59,9 @@ export function cutDifference(has, want) {
 export const framesDir = (plan, format, tier) => rel('out', 'work', 'animatic', `${plan.id}-${format}-${tier}`)
 export const joinedFile = (plan, strip = true) => rel('out', `animatic-${plan.id}${strip ? '' : '-nostrip'}.${cfg.export.container}`)
 
-const HEAD = ['plan', 'planSha256', 'engineHash', 'tier', 'format', 'fps', 'frameCount']
-/** What a folder of frames is of. Two folders with the same head hold frames of the same film. */
+const DREW = ['renderer', 'browser', 'assets']
+const HEAD = ['plan', 'planSha256', 'engineHash', 'tier', 'format', 'fps', 'frameCount', ...DREW]
+/** What a folder of frames is of, and what drew it. Two folders with the same head hold frames of the same film. */
 export const headOf = (record) => Object.fromEntries(HEAD.map((k) => [k, record[k]]))
 const placeOf = (file) => {
   const r = path.relative(rel(), file)
@@ -88,7 +89,10 @@ export function stepProblems(list, step) {
   return out
 }
 
-/** Draws the frames that are asked and not there yet. A folder of another engine, plan, tier or format is not drawn into: its frames are another film's. */
+/** The assets a page drew from, as the page says them: a hash of its set and of the season hashes of the `assets/index.json` it read. */
+export const assetsOf = (info) => sha256(JSON.stringify([info.assets, info.seasonHashes])).slice(0, 16)
+
+/** Draws the frames that are asked and not there yet. A folder of another engine, plan, tier, format, renderer, browser or set of assets is not drawn into: its frames are another film's. */
 export async function drawFrames({ plan, sha, tier, format, step, coarse, first = null, last = null, dir = framesDir(plan, format, tier), say = console.log }) {
   formatById(format)
   fs.mkdirSync(dir, { recursive: true })
@@ -102,9 +106,11 @@ export async function drawFrames({ plan, sha, tier, format, step, coarse, first 
     const wrong = stepProblems(list, step)
     if (wrong.length) throw new Error(wrong.join('\n'))
     const info = await page.evaluate(() => window.showcase.info())
-    const head = { plan: plan.id, planSha256: sha, engineHash: info.engineHash, tier, format, fps: list.fps, frameCount: list.frameCount }
+    const drew = session.record(info)
+    const head = { plan: plan.id, planSha256: sha, engineHash: info.engineHash, tier, format, fps: list.fps, frameCount: list.frameCount, renderer: drew.renderer, browser: drew.browser, assets: assetsOf(info) }
     let record = fs.existsSync(recordFile) ? readJson(recordFile) : null
-    if (record && JSON.stringify(headOf(record)) !== JSON.stringify(head)) throw new Error(`${path.relative(rel(), dir)} holds frames of another engine, plan, tier or format. Remove it, or name another folder with --frames.`)
+    const off = record ? HEAD.filter((k) => JSON.stringify(record[k]) !== JSON.stringify(head[k])) : []
+    if (off.length) throw new Error(`${placeOf(dir)} is not drawn into: its frames are another film's, by ${off.map((k) => `${k} (${record[k] === undefined ? 'not named' : record[k]} in its record, ${head[k]} now)`).join(', ')}. Remove it, or name another folder with --frames.`)
     record ??= { ...head, list, frames: {} }
     const globes = list.shots.filter((s) => s.kind === 'globes')
     if (globes.length) say(`the plan holds ${globes.length === 1 ? 'the globes shot' : 'the globes shots'} ${globes.map((s) => s.id).join(', ')}: a picture of several globes cannot be drawn yet, so ${globes.length === 1 ? 'its' : 'their'} frames are left out, and the join takes them from a folder given with --plates`)
@@ -144,6 +150,7 @@ function otherFilm(record, want) {
   if (record.plan !== want.plan || record.planSha256 !== want.planSha256) off.push(`another plan (${record.plan} ${String(record.planSha256).slice(0, 16)}, where ${want.plan} ${want.planSha256.slice(0, 16)} is asked)`)
   if (record.tier !== want.tier) off.push(`another tier (${record.tier}, where ${want.tier} is asked)`)
   if (record.format !== want.format) off.push(`another format (${record.format}, where ${want.format} is asked)`)
+  for (const k of DREW) if (want[k] !== undefined && record[k] !== undefined && record[k] !== want[k]) off.push(`another ${k === 'assets' ? 'set of assets' : k} (${record[k]}, where ${want[k]} is asked)`)
   if (off.length) return `it is of ${off.join(' and ')}`
   const cut = cutDifference(record.list, want.list)
   return cut ? `its cut list is not the plan's own: ${cut}` : null
@@ -166,8 +173,8 @@ function folderOf(d, want) {
 
 /**
  * Gathers the frames that several machines drew of one plan into one folder, which `--join` takes and which can be drawn into further.
- * A machine's folder is its `frame-NNNNNN.png` files and its `frames.json`; nothing else is read. A folder of another engine, plan, tier
- * or format is refused whole. A frame that two folders hold with other bytes is kept from the folder given first, and is named.
+ * A machine's folder is its `frame-NNNNNN.png` files and its `frames.json`; nothing else is read. A folder of another engine, plan, tier, format,
+ * renderer, browser or set of assets is refused whole. A frame that two folders hold with other bytes is kept from the folder given first, named in `twice.json`, and a fault.
  */
 export function gatherFrames({ plan, sha, list, tier, format, engine = engineHash(), from, dir = framesDir(plan, format, tier), step = 0, say = console.log }) {
   formatById(format)
@@ -183,6 +190,8 @@ export function gatherFrames({ plan, sha, list, tier, format, engine = engineHas
   const stats = []
   const refused = []
   const take = (d, record, into) => {
+    const unnamed = DREW.filter((k) => record[k] === undefined)
+    for (const k of DREW) want[k] ??= record[k]
     const st = { dir: placeOf(d), listed: 0, taken: 0, sameBytesTwice: 0, otherBytesTwice: 0, notInTheFolder: [], otherBytesThanRecorded: [] }
     for (const [key, entry] of Object.entries(record.frames)) {
       st.listed++
@@ -220,6 +229,7 @@ export function gatherFrames({ plan, sha, list, tier, format, engine = engineHas
       st.otherBytesThanRecorded.length ? `${st.otherBytesThanRecorded.length} whose bytes are not the ones its record names, left out` : '',
     ].filter(Boolean)
     say(`${st.dir}: ${st.listed} frames in its record, ${st.taken} taken${more.length ? `, ${more.join(', ')}` : ''}`)
+    if (unnamed.length) say(`${st.dir}: its record names no ${unnamed.join(', ')}, as an earlier tool wrote it, so ${unnamed.length === 1 ? 'that is' : 'those are'} not held against the other folders`)
   }
   if (own) take(dir, own.record, false)
   for (const d of folders) {
@@ -236,11 +246,15 @@ export function gatherFrames({ plan, sha, list, tier, format, engine = engineHas
   if (!any) throw new Error(`no folder could be gathered: ${refused.map((r) => `${r.dir}, ${r.why}`).join('; ')}`)
   const frames = Object.fromEntries([...merged.keys()].sort((a, b) => a - b).map((i) => [i, merged.get(i).entry]))
   const all = [...twice.values()].sort((a, b) => a.frame - b.frame)
-  const record = { plan: plan.id, planSha256: sha, engineHash: engine, tier, format, fps: list.fps, frameCount: list.frameCount, list, frames, gathered: { from: stats, refused, twice: all } }
+  const drew = Object.fromEntries(DREW.filter((k) => want[k] !== undefined).map((k) => [k, want[k]]))
+  const record = { plan: plan.id, planSha256: sha, engineHash: engine, tier, format, fps: list.fps, frameCount: list.frameCount, ...drew, list, frames, gathered: { from: stats, refused, twice: all } }
   writeJson(path.join(dir, 'frames.json'), record)
+  const twiceFile = path.join(dir, 'twice.json')
+  if (all.length) writeJson(twiceFile, { plan: plan.id, planSha256: sha, engineHash: engine, tier, format, count: all.length, frames: all })
+  else fs.rmSync(twiceFile, { force: true })
   const now = all.filter((t) => found.has(t.frame))
   for (const t of now.slice(0, 20)) say(`frame ${t.frame} is there twice with other bytes: kept ${t.kept.sha256.slice(0, 16)} of ${t.kept.from}, left ${t.other.map((o) => `${o.sha256.slice(0, 16)} of ${o.from}`).join(' and ')}`)
-  if (now.length > 20) say(`and ${now.length - 20} more frames twice with other bytes: all are in frames.json under gathered.twice`)
+  if (now.length) say(`${now.length === 1 ? 'that frame is' : `${now.length} frames are`} there twice with other bytes, which is a fault: ${all.length === now.length ? '' : `with the ${all.length - now.length} of earlier gathers `}${all.length === 1 ? 'it is' : `all ${all.length} are`} named in ${placeOf(twiceFile)}, and the picture of the folder given first is kept`)
   const starts = list.takes.filter((t) => t.kind !== 'globes' && !merged.has(t.first))
   if (starts.length) say(`not there yet, the first frame of ${starts.length === 1 ? 'the take' : 'the takes'} ${starts.slice(0, 12).map((t) => `${t.id} (frame ${t.first})`).join(', ')}${starts.length > 12 ? ` and of ${starts.length - 12} more` : ''}`)
   const numbers = Object.keys(frames).map(Number)
@@ -255,6 +269,7 @@ export function gatherFrames({ plan, sha, list, tier, format, engine = engineHas
     refused.length ? `refused ${refused.length === 1 ? 'the folder' : `${refused.length} folders:`} ${refused.map((r) => r.dir).join(', ')}` : '',
     count((st) => st.notInTheFolder) ? `found ${count((st) => st.notInTheFolder)} frames named in a record and not in its folder` : '',
     count((st) => st.otherBytesThanRecorded) ? `left out ${count((st) => st.otherBytesThanRecorded)} frames whose bytes are not the ones their record names` : '',
+    now.length ? `found ${now.length} frames that two folders hold with other bytes` : '',
   ].filter(Boolean)
   return { dir, record, refused, twice: all, faults: faultWords.length > 0, faultWords }
 }
