@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 349 · 2026-11-30 07:40 UTC
+Status 350 · 2026-11-30 08:16 UTC
 
-- `out/stills/status/status-349-1.jpg`: Still 584. Preview 18, the small copy of your With Prompt film, in 24 frames, one every 3 s from 1.5 s: the prompt opening in the first four, then winter, spring, summer, fall and winter again.
-- `out/stills/status/status-349-2.jpg`: Still 585. Preview 18 at 20.0 s at its own size, 960x540: winter at rest, the whole globe, 7.7 s after the prompt opening ends.
-- `out/stills/status/status-349-3.jpg`: Still: winter landed hero, hd, draft
-- `out/stills/status/status-349-4.jpg`: Still: winter rest hero, hd, draft
+- `out/stills/status/status-350-1.jpg`: Still 586. The foot of winter's tree, enlarged out of the Without Prompt film at 58.0 s: a block with a level top, a dark fin with a notch, roots with their own grain. The fault you named, being remade as one piece of wood.
+- `out/stills/status/status-350-2.jpg`: Still 587. Each season at the closest its camera comes in today's film: winter at 0.0 s, spring at 17.0 s, summer at 29.0 s, fall at 41.0 s. Only winter is seen close.
+- `out/stills/status/status-350-3.jpg`: Still 588. Today's cut above and a first draft of the new cut below, on one time line: 24 takes in 62.4 s, 14 of them close, ending on the four seasons in one picture.
+- `out/stills/status/status-350-4.jpg`: Still: fall landed hero, hd, draft
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-11-30 07:40 UTC
-clock: phase 6, tick of 91.4 minutes
-phase 6: 100.84 h used of its 12.00 h box
-allowance (after the review): 100.84 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 100.84 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-11-30 08:16 UTC
+clock: phase 6, tick of 36.7 minutes
+phase 6: 101.45 h used of its 12.00 h box
+allowance (after the review): 101.45 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 101.45 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
