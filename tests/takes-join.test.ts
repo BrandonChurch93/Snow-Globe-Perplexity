@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { config, type CameraGiven, type Shot, type TakeGiven } from '../src/config'
-import { buildCut, cutList, type AudioMap, type Cut, type Plan } from '../src/film/cut'
+import { buildCut, cutList, filmCut, usePlan, type AudioMap, type Cut, type Plan } from '../src/film/cut'
 import { JOIN_GAP, byFrame, cameraKeys, cutProblems, cutsIn, easeAt, framePose, frameRig, joinsNext, loopCamera, poseGap, poseOfRig, rigGiven, rigOf, shotNotes, takeCameras } from '../src/film/moves'
 import { planProblems, type ShotRules } from '../src/film/shots'
 import { probePose } from '../src/capture/showcase'
@@ -620,5 +620,31 @@ describe('a take that goes on over its join has a mark of its own in the list, i
     const sheet = text('../tools/lib/drawn.mjs')
     expect(sheet).toContain('${xml(takeHead(t, o + r === 0, how, list.takes[o + r + 1]))}')
     expect(sheet).toContain('own.at(-1) === t.last ? lastFrameWords(t) : `last drawn frame, ${own.at(-1)} (the take ends on ${t.last})`')
+  })
+})
+
+describe('the words that stay in the part of the join (order 478, should 4 and should 5)', () => {
+  const lines = fs.readFileSync(new URL('../src/film/moves.ts', import.meta.url), 'utf8').split('\n')
+  const legs = lines.indexOf('const legs = new WeakMap<Cut, Map<string, Leg | null>>()')
+
+  it('says in one line where the two maps are kept what they rest on, and both things are so: takes that share an id are refused by the check, and another plan is another cut', () => {
+    expect(legs).toBeGreaterThan(0)
+    expect(lines[legs - 1]).toBe("/** A cut is never changed once it is built, and its takes' ids are checked to be unique before this map and `ways` are asked. */")
+    expect(lines.filter((l) => l === 'const ways = new WeakMap<Cut, Map<string, number>>()').length).toBe(1)
+    const shots = (takes: TakeGiven[]): Shot[] => [{ id: 'open', kind: 'hold', season: 'winter', bars: 4, takes: [pull, ...takes] }]
+    expect(planProblems({ id: 'test-join', cameras, shots: shots([move('a', 0, 36), move('a', 36, 72)]) }, rules)).toEqual(['two shots or takes share the id a'])
+    try {
+      usePlan({ id: 'test-join', cameras, shots: shots([move('a', 0, 36), move('b', 36, 72)]) })
+      const one = filmCut()
+      expect(filmCut()).toBe(one)
+      expect(joinsNext(one, at(one, 'a'))).toBe(true)
+      usePlan({ id: 'test-join', cameras, shots: shots([move('a', 0, 36), move('b', 100, 120)]) })
+      const other = filmCut()
+      expect(other).not.toBe(one)
+      expect([joinsNext(other, at(other, 'a')), joinsNext(one, at(one, 'a'))]).toEqual([false, true])
+      expect([frameRig(other, take(other, 'a').last).yawDeg === 36, frameRig(one, take(one, 'a').last).yawDeg < 36]).toEqual([true, true])
+    } finally {
+      usePlan(null)
+    }
   })
 })

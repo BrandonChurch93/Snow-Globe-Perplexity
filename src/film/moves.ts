@@ -393,6 +393,7 @@ function legRig(leg: Leg, w: number): Rig {
   }
 }
 
+/** A cut is never changed once it is built, and its takes' ids are checked to be unique before this map and `ways` are asked. */
 const legs = new WeakMap<Cut, Map<string, Leg | null>>()
 
 function legOf(cut: Cut, take: TakeSpan): Leg | null {
