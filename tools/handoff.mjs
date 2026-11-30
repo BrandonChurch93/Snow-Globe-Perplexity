@@ -143,7 +143,8 @@ function makeCtx(cmd, T, { background, live = true }) {
     },
     /** Order 410, MUST 7: from here on the lines of work in the background go to the file of this name. */
     sayInto(name) {
-      out = file(name)
+      // order 419 d: with no name, no file holds the lines, and none is written from here on
+      out = name ? file(name) : null
     },
     /** What stood after the word on its line: Brandon's words, for approve alone. */
     args: process.argv.slice(3).filter((a) => a !== '--worker'),
@@ -442,6 +443,9 @@ async function worker(cmd, T) {
     const settled = settleLines(cmd, ctx, refused)
     if (settled.out) job.out = settled.out
     else delete job.out
+    // order 419 d: where no file holds the lines of this run, the record says so in words and names no file
+    if (settled.lines) job.lines = settled.lines
+    else delete job.lines
     if (settled.said) result.why = `${String(result.why).trimEnd()} (${settled.said})`
     writeJson(jobFile(), job)
   }
@@ -509,7 +513,7 @@ async function worker(cmd, T) {
     // clone's own profile, each by its number and its start, and nothing else on the machine. Order 430 c: the
     // stop says that they were ended only after each was looked at and found gone, and names what was left
     const left = sweepLeftovers(ctx)
-    const stop = await stopRecord(cmd, job, 'still', { seconds, last: still.last, tail: still.tail, reportFirst: true, left })
+    const stop = await stopRecord(cmd, job, 'still', { seconds, last: still.last, tail: still.tail, reportFirst: true, left, said: ctx.lines })
     ctx.note(`===== ${cmd} ended: stopped by the tool itself (${stop.why}) =====`)
     process.exit(0)
   }
@@ -638,6 +642,14 @@ const isFile = (f) => {
   }
 }
 
+/**
+ * Order 419 d: what the record of the work (job.json) says under `lines` where no file holds the printed lines of
+ * a run. The record then has no `out`: it names a file only where that file was read back and holds the lines.
+ */
+export const NO_LINES = 'this run printed no line of its own'
+export const REPORT_ALONE = 'the printed lines of this run stand in its report alone'
+export const NO_FILE = 'no file holds the printed lines of this run'
+
 const hasLines = (f) => {
   try {
     return fs.lstatSync(f).isFile() && fs.statSync(f).size > 0
@@ -655,8 +667,9 @@ const hasLines = (f) => {
  * the same lines). Where that fails too, a folder at the path, a file another program holds, a full disk, the lines
  * stay where they are, the record of the work names that file, and for a refusal the words for the FAIL sentence
  * say which path could not be used and where the lines lie.
- * @returns {{ out: string, said: string }} `out`: the name of the file that holds this run's lines where it is not
- *   job-<word>.out, else ''; `said`: words for the end of the sentence, else ''
+ * @returns {{ out: string, said: string, lines?: string }} `out`: the name of the file that holds this run's lines
+ *   where it is not job-<word>.out, else ''; `said`: words for the end of the sentence, else ''; `lines`: where no
+ *   file holds the lines of this run, the words that say so in the record of the work (order 419 d)
  */
 function settleLines(cmd, ctx, refused) {
   const now = file(outNow(cmd))
@@ -684,20 +697,59 @@ function settleLines(cmd, ctx, refused) {
     return { out: refused ? refusedOut(cmd) : '', said: '' }
   }
   ctx.note(`the printed lines of this run could not be put at ${target}: ${why}`)
-  // the record goes on naming the file of this run, so that no line reads the lines of an earlier run as its own
-  if (!refused) return { out: outNow(cmd), said: '' }
-  return { out: outNow(cmd), said: `The printed lines of this refusal could not be kept at ${target}: ${why}. ${wrote ? `They lie in ${now} until this word is run again, and in the report` : `They could not be written to ${now} either, and stand in the report alone`}` }
+  // Order 419 d: the file of this run is named as the place of its lines, in the sentence and in the record of the
+  // work, only after it was read back and holds them. Where it does not hold them they are written there once
+  // more, as a new file, and read back. Where that cannot be done they stand in the report alone, and the record
+  // says that in words and names no file: no folder, no link, no empty file. A run that printed no line names no
+  // file either, and the empty file that this work made for its lines is taken away. In each case the record
+  // keeps a line of a later look from reading the lines of an earlier run as the lines of this one (outOf)
+  const text = ctx.lines.length ? `${ctx.lines.join('\n')}\n` : ''
+  const head = `The printed lines of this refusal could not be kept at ${target}: ${why}. `
+  const holds = () => {
+    try {
+      return isFile(now) && fs.readFileSync(now, 'utf8') === text
+    } catch {
+      return false
+    }
+  }
+  if (!text && wrote) {
+    try {
+      fs.rmSync(now, { force: true })
+    } catch {}
+    ctx.sayInto('')
+    return { out: '', lines: NO_LINES, said: refused ? `${head}The refusal printed no line of its own before this sentence, so no file is named for them` : '' }
+  }
+  let kept = false
+  if (text) {
+    kept = wrote && holds()
+    if (!kept) {
+      try {
+        Place.putFile(now, text)
+        kept = holds()
+      } catch {}
+    }
+  }
+  if (!kept) {
+    ctx.sayInto('')
+    return { out: '', lines: REPORT_ALONE, said: refused ? `${head}They could not be written to ${now} either, and stand in the report alone` : '' }
+  }
+  // lines that are said from here on are added to the file that the record names
+  ctx.sayInto(outNow(cmd))
+  return { out: outNow(cmd), said: refused ? `${head}They lie in ${now} until this word is run again, and in the report` : '' }
 }
 
 /**
  * Order 413 b: the lines of work that was stopped, which never came to its own end, take the place of
  * job-<word>.out here: a stop is no refusal. Where the file cannot be moved, the record goes on naming it.
- * @returns {string} the name of the file that holds the lines of the stopped work
+ * @returns {string} the name of the file that holds the lines of the stopped work, or '' where no file holds any
  */
 function stoppedLines(cmd, job) {
+  if (job?.cmd === cmd && !job.out && typeof job.lines === 'string' && job.lines) return ''
   if (job?.cmd !== cmd || job.out !== outNow(cmd)) return typeof job?.out === 'string' && job.out ? job.out : outName(cmd)
-  // work that said nothing before it was stopped takes the place of no earlier lines
-  if (!hasLines(file(outNow(cmd)))) return outNow(cmd)
+  // work that said nothing before it was stopped takes the place of no earlier lines. Order 419 d: and the record
+  // names no file then. What lies at job-<word>-now.out holds no line of this run: it is an empty file, or it is
+  // nothing, or it is a folder or a link that was in the way when the work started
+  if (!hasLines(file(outNow(cmd)))) return ''
   try {
     // order 419 a: a link, a folder or anything that is not a plain file at job-<word>.out is in the way
     Place.moveOnto(file(outNow(cmd)), file(outName(cmd)))
@@ -756,6 +808,8 @@ function earlierGone(cmd) {
 /** The file that holds the lines of the work in the background of this word: the one its record names, else job-<word>.out. */
 function outOf(cmd) {
   const job = readOr(jobFile())
+  // order 419 d: where the record says in words that no file holds the lines of this run, no file is read ('')
+  if (job?.cmd === cmd && !job.out && typeof job.lines === 'string' && job.lines) return ''
   return job?.cmd === cmd && typeof job.out === 'string' && job.out ? job.out : outName(cmd)
 }
 
@@ -765,6 +819,7 @@ function printNew(cmd, from) {
   // the file is asked before and after the read: work that ended as a refusal moves its lines to a file of another
   // name, and what was read across that move is not printed. The next look reads the file that is named then
   const name = outOf(cmd)
+  if (!name) return from
   try {
     const fd = fs.openSync(file(name), 'r')
     const size = fs.fstatSync(fd).size
@@ -787,6 +842,7 @@ const SAME_LINE = (cmd) => `node tools/handoff.mjs ${cmd}`
 
 /** The last lines of a file of the tool, for a report. */
 function tailOf(name, most) {
+  if (!name) return []
   try {
     return fs.readFileSync(file(name), 'utf8').split(/\r?\n/).filter((l) => l.trim()).slice(-most)
   } catch {
@@ -860,18 +916,21 @@ async function stopEnd(cmd, job, how, minutes = 0) {
  * gone goes this road, and so does work that ended itself because it stood still (order 396). That work writes the
  * report first and the record last, and marks the stop as not yet said: a line that follows it reads the record.
  */
-async function stopRecord(cmd, job, how, { minutes = 0, seconds = 0, last = '', tail = [], reportFirst = false, left = [] } = {}) {
+async function stopRecord(cmd, job, how, { minutes = 0, seconds = 0, last = '', tail = [], reportFirst = false, left = [], said = null } = {}) {
   const beat = readOr(beatFile())
   const done = beat?.id === job.id && typeof beat.framesDone === 'number' ? beat.framesDone : null
   const stops = (job.stops ?? 0) + 1
   // order 413 b: the lines of the stopped work take the place of job-<word>.out, and the record names no other file
   const linesIn = stoppedLines(cmd, job)
-  const { out: _now, ...stopped } = job
-  job = { ...stopped, ...(linesIn === outName(cmd) ? {} : { out: linesIn }) }
+  const { out: _now, lines: _words, ...stopped } = job
+  // order 419 d: where no file holds lines of the stopped work, the record says so in words and names no file
+  job = { ...stopped, ...(linesIn === outName(cmd) ? {} : linesIn ? { out: linesIn } : { lines: NO_FILE }) }
+  // and the report of the stop holds the last lines that the work itself still has, where it is the work that stops
+  const lastSaid = linesIn ? tailOf(linesIn, 28) : (said ?? []).slice(-28)
   const v = A.stopVerdict({ cmd, stops, how, minutes, seconds, last, left: left.join('. '), line: SAME_LINE(cmd), made: (done ?? 0) > (job.doneBefore ?? 0), next: await renderStopNext(cmd) })
   const record = { ...job, state: 'stopped', stops, doneBefore: done ?? job.doneBefore ?? null, final: !v.again, why: v.why, ended: new Date().toISOString() }
   if (!reportFirst) writeJson(jobFile(), record)
-  const where = await deathReport(cmd, v.why, how === 'still' ? { still: true, lines: [...tailOf(linesIn, 28), `the last lines of the tool that was started (${tail.length}):`, ...tail.map((l) => `| ${l}`)] } : {})
+  const where = await deathReport(cmd, v.why, how === 'still' ? { still: true, lines: [...lastSaid, `the last lines of the tool that was started (${tail.length}):`, ...tail.map((l) => `| ${l}`)] } : {})
   if (reportFirst) writeJson(jobFile(), { ...record, said: false })
   return { why: v.why, where }
 }

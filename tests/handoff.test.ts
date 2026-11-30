@@ -6237,7 +6237,7 @@ describe('order 413, b: a line that is refused before any work leaves the printe
     }
   }, 120000)
 
-  it('413 b 2, command line, the word test with a folder at job-test-refused.out: job-test.out is the same by sha256, by size and by time and no bytes lie under another name; the FAIL sentence, the report and the record of the refusal say that its lines could not be kept there and where they lie; with the folder gone the same line keeps them there', () => {
+  it('413 b 2, command line, the word test with a folder at job-test-refused.out: job-test.out is the same by sha256, by size and by time and no bytes lie under another name; the FAIL sentence, the report and the record of the refusal say that its lines could not be kept there and, by order 419 d, that it printed no line of its own, so that no file is named for them; with the folder gone the same line keeps them there', () => {
     const { root, H } = wrongPack()
     try {
       const slot = path.join(H, 'job-test-refused.out')
@@ -6250,13 +6250,14 @@ describe('order 413, b: a line that is refused before any work leaves the printe
       expect(facts410(H, KEPT)).toEqual(before)
       expect(fs.statSync(path.join(H, 'job-test.out')).size).toBe(Buffer.byteLength(EARLIER))
       expect(fs.existsSync(path.join(H, 'job-test-before.out'))).toBe(false)
-      const told = ` (The printed lines of this refusal could not be kept at ${slot}: a folder lies at that path. They lie in ${now} until this word is run again, and in the report)`
+      const told = ` (The printed lines of this refusal could not be kept at ${slot}: a folder lies at that path. The refusal printed no line of its own before this sentence, so no file is named for them)`
       expect(said.last.slice(-told.length)).toBe(told)
-      // the folder is as it was, the lines lie where the sentence says, and the records and the report say the same words
+      // the folder is as it was, no empty file is left for lines that were not printed, and the records and the report say the same words
       expect(isFolder(slot)).toBe(true)
       expect(fs.readdirSync(slot)).toEqual([])
-      expect(fs.lstatSync(now).isFile()).toBe(true)
-      expect(readJson(path.join(H, 'job.json'))).toMatchObject({ cmd: 'test', state: 'done', verdict: 'FAIL', refused: true, out: 'job-test-now.out' })
+      expect(fs.existsSync(now)).toBe(false)
+      expect(readJson(path.join(H, 'job.json'))).toMatchObject({ cmd: 'test', state: 'done', verdict: 'FAIL', refused: true, lines: 'this run printed no line of its own' })
+      expect('out' in readJson(path.join(H, 'job.json'))).toBe(false)
       expect(readJson(path.join(H, 'refused.json')).test.why.slice(-told.length + 1)).toBe(told.slice(1))
       expect(lastLineOf(path.join(H, 'report-test-refused.txt'))).toBe(said.last)
       expect(said.out).not.toContain('the first line the short test that passed printed')
@@ -6342,7 +6343,8 @@ describe('order 413, b: a line that is refused before any work leaves the printe
       expect(blocked.code, blocked.out).toBe(1)
       expect(facts410(H, kept)).toEqual(before)
       expect(fs.statSync(out).size).toBe(size)
-      expect(blocked.last).toBe(`FAIL: ${NOT_A_WORD} (The printed lines of this refusal could not be kept at ${path.join(H, 'job-still-test-refused.out')}: a folder lies at that path. They lie in ${now} until this word is run again, and in the report)`)
+      expect(blocked.last).toBe(`FAIL: ${NOT_A_WORD} (The printed lines of this refusal could not be kept at ${path.join(H, 'job-still-test-refused.out')}: a folder lies at that path. The refusal printed no line of its own before this sentence, so no file is named for them)`)
+      expect(fs.existsSync(now)).toBe(false)
     } finally {
       sweep410(root)
     }
@@ -7906,6 +7908,183 @@ describe('order 419, a: the tool never writes through a link at a place of its p
       expect(lies419(now)).toBe('nothing')
       expect('out' in readJson(path.join(H, 'job.json'))).toBe(false)
       expect(lies419(far)).toBe(before.far)
+    } finally {
+      sweep410(root)
+    }
+  }, 300000)
+})
+
+describe('order 419, d: a file is named as the place of the printed lines, in the sentence and in the record of the work, only after the tool read it back and it holds them', () => {
+  const KEPT = ['test.json', 'report-test.txt', 'ended.json', 'job-test.out']
+  const NO_LINES = 'this run printed no line of its own'
+  const REPORT_ALONE = 'the printed lines of this run stand in its report alone'
+  /** What lies at the file that a record of the work names as the place of its lines; a record that names none says so. */
+  const namedBy = (H: string, job: { out?: unknown }) => (typeof job.out === 'string' ? `${job.out}: ${lies419(path.join(H, job.out))}` : 'no file is named')
+  /** The files that a sentence names as the place where the printed lines lie, each with what lies there. */
+  const namedIn = (sentence: string) => [...sentence.matchAll(/They lie in (.+?) until this word is run again/g)].map((m) => `${m[1]}: ${lies419(m[1])}`)
+  const HOLDS_NONE = /: (nothing|a folder .*|a link .*|a file [0-9a-f]{64} of 0 bytes, .*)$/
+
+  it('419 d 1, command line, the reader\'s first case: the word test with a folder at job-test-refused.out, where the refusal printed no line of its own: the sentence names no file as the place of printed lines, no empty file is left at job-test-now.out, and the record of the work names no file and says in words that the run printed no line; with the folder gone the same line keeps its lines under their name', () => {
+    const { root, H } = refusedTest419()
+    try {
+      const slot = path.join(H, 'job-test-refused.out')
+      const now = path.join(H, 'job-test-now.out')
+      fs.mkdirSync(slot)
+      const names = [...KEPT, 'job-test-refused.out']
+      const before = all419(H, names)
+      const said = line410(root, 'test')
+      expect(said.code, said.out).toBe(1)
+      expect(said.last).toMatch(WRONG_PACK419)
+      const job = readJson(path.join(H, 'job.json'))
+      // MEASURED first, the reader's finding: no file that the sentence or the record names as the place of the lines is empty
+      expect(namedIn(said.last).filter((l) => HOLDS_NONE.test(l))).toEqual([])
+      expect(namedBy(H, job)).not.toMatch(HOLDS_NONE)
+      // the words of the tool now
+      const told = ` (The printed lines of this refusal could not be kept at ${slot}: a folder lies at that path. The refusal printed no line of its own before this sentence, so no file is named for them)`
+      expect(said.last.slice(-told.length)).toBe(told)
+      expect(lies419(now)).toBe('nothing')
+      expect(job).toMatchObject({ cmd: 'test', state: 'done', verdict: 'FAIL', refused: true, lines: NO_LINES })
+      expect('out' in job).toBe(false)
+      expect(readJson(path.join(H, 'refused.json')).test.why.slice(-told.length + 1)).toBe(told.slice(1))
+      expect(lastLineOf(path.join(H, 'report-test-refused.txt'))).toBe(said.last)
+      // the folder, the lines of the test that passed, its record, its report and its row are as they were
+      expect(all419(H, names)).toEqual(before)
+      expect(said.out).not.toContain('the first line the short test that passed printed')
+      // the folder is taken away and the same line is run again: the lines of the refusal are kept under their name
+      fs.rmdirSync(slot)
+      const again = line410(root, 'test')
+      expect(again.code, again.out).toBe(1)
+      expect(again.last).toMatch(WRONG_PACK419)
+      expect(again.last).not.toContain('could not be kept')
+      expect(lies419(slot)).toMatch(/^a file /)
+      expect(lies419(now)).toBe('nothing')
+      const after = readJson(path.join(H, 'job.json'))
+      expect(after.out).toBe('job-test-refused.out')
+      expect('lines' in after).toBe(false)
+      expect(all419(H, KEPT)).toEqual(Object.fromEntries(KEPT.map((n) => [n, before[n]])))
+    } finally {
+      sweep410(root)
+    }
+  }, 240000)
+
+  it('419 d 2, command line, the reader\'s second case: the word test with folders at job-test-now.out and at job-test-refused.out: the sentence says, word for word as before, that the lines stand in the report alone, and the record of the work names no folder: it names no file and says the same in words', () => {
+    const { root, H } = refusedTest419()
+    try {
+      const slot = path.join(H, 'job-test-refused.out')
+      const now = path.join(H, 'job-test-now.out')
+      fs.mkdirSync(slot)
+      fs.mkdirSync(now)
+      const names = [...KEPT, 'job-test-refused.out', 'job-test-now.out']
+      const before = all419(H, names)
+      const said = line410(root, 'test')
+      expect(said.code, said.out).toBe(1)
+      expect(said.last).toMatch(WRONG_PACK419)
+      const told = ` (The printed lines of this refusal could not be kept at ${slot}: a folder lies at that path. They could not be written to ${now} either, and stand in the report alone)`
+      expect(said.last.slice(-told.length)).toBe(told)
+      const job = readJson(path.join(H, 'job.json'))
+      // MEASURED first, the reader's finding: the record names no folder as the place of the lines
+      expect(namedBy(H, job)).not.toMatch(HOLDS_NONE)
+      expect(job).toMatchObject({ cmd: 'test', state: 'done', verdict: 'FAIL', refused: true, lines: REPORT_ALONE })
+      expect('out' in job).toBe(false)
+      expect(readJson(path.join(H, 'refused.json')).test.why.slice(-told.length + 1)).toBe(told.slice(1))
+      expect(lastLineOf(path.join(H, 'report-test-refused.txt'))).toBe(said.last)
+      // both folders, the lines of the test that passed, its record, its report and its row are as they were
+      expect(all419(H, names)).toEqual(before)
+      expect(said.out).not.toContain('the first line the short test that passed printed')
+    } finally {
+      sweep410(root)
+    }
+  }, 240000)
+
+  it.skipIf(process.platform === 'win32')('419 d 3, command line, a refusal that printed a line before it was refused (the upload\'s own test with a stand-in for gh that is not signed in): with a folder at the place of its lines the sentence names job-upload-test-now.out, word for word as before, and that file holds the printed line, as the report does, and the record names it; with a folder there too the line stands in the report alone, and the record names no folder', () => {
+    const SIGN_IN = `gh, the GitHub program, is not signed in on this machine, so nothing is sent. Brandon runs this one line in a terminal of his own and answers what it asks, then the upload line is run again: gh auth login`
+    const PRINTED = /^gh +gh version 0\.0\.0 \(a stand-in of this test\), found on [^\n]+\n$/
+    /** A clone whose origin is a GitHub address, and a stand-in for gh on the path that says its version and is not signed in. */
+    const clone = () => {
+      const made = scratch410()
+      spawnSync('git', ['init', '-q'], { cwd: made.root })
+      spawnSync('git', ['remote', 'add', 'origin', 'https://github.com/a-test/a-repo.git'], { cwd: made.root })
+      const bin = path.join(made.root, 'stand-in-bin')
+      write410(path.join(bin, 'gh'), ['#!/usr/bin/env node', "if (process.argv[2] === '--version') {", "  console.log('gh version 0.0.0 (a stand-in of this test)')", '  process.exit(0)', '}', "console.error('To get started with GitHub CLI, please run:  gh auth login')", 'process.exit(4)', ''].join('\n'))
+      fs.chmodSync(path.join(bin, 'gh'), 0o755)
+      return { ...made, env: { PATH: `${bin}${path.delimiter}${process.env.PATH ?? ''}` } }
+    }
+    const word = L.UPLOAD_TEST_WORD
+    // a folder at the place of the lines of the refusal: the lines lie in the file of the run, which was read back
+    const one = clone()
+    try {
+      const slot = path.join(one.H, `job-${word}-refused.out`)
+      const now = path.join(one.H, `job-${word}-now.out`)
+      fs.mkdirSync(slot)
+      const said = line410(one.root, word, [], 'fast-watch', one.env)
+      expect(said.code, said.out).toBe(1)
+      expect(said.last).toBe(`FAIL: ${SIGN_IN} (The printed lines of this refusal could not be kept at ${slot}: a folder lies at that path. They lie in ${now} until this word is run again, and in the report)`)
+      expect(namedIn(said.last).filter((l) => HOLDS_NONE.test(l))).toEqual([])
+      const held = fs.readFileSync(now, 'utf8')
+      expect(held).toMatch(PRINTED)
+      expect(fs.readFileSync(path.join(one.H, `report-${word}-refused.txt`), 'utf8')).toContain(held.trimEnd())
+      const job = readJson(path.join(one.H, 'job.json'))
+      expect(job).toMatchObject({ cmd: word, state: 'done', verdict: 'FAIL', refused: true, out: `job-${word}-now.out` })
+      expect('lines' in job).toBe(false)
+      expect(lies419(slot)).toBe('a folder that holds 0')
+    } finally {
+      sweep410(one.root)
+    }
+    // folders at both places: the line stands in the report alone, and the record says so and names no folder
+    const two = clone()
+    try {
+      const slot = path.join(two.H, `job-${word}-refused.out`)
+      const now = path.join(two.H, `job-${word}-now.out`)
+      fs.mkdirSync(slot)
+      fs.mkdirSync(now)
+      const said = line410(two.root, word, [], 'fast-watch', two.env)
+      expect(said.code, said.out).toBe(1)
+      expect(said.last).toBe(`FAIL: ${SIGN_IN} (The printed lines of this refusal could not be kept at ${slot}: a folder lies at that path. They could not be written to ${now} either, and stand in the report alone)`)
+      expect(fs.readFileSync(path.join(two.H, `report-${word}-refused.txt`), 'utf8')).toMatch(/\ngh +gh version 0\.0\.0 \(a stand-in of this test\), found on /)
+      const job = readJson(path.join(two.H, 'job.json'))
+      // MEASURED first: the record names no folder as the place of the lines
+      expect(namedBy(two.H, job)).not.toMatch(HOLDS_NONE)
+      expect(job).toMatchObject({ cmd: word, state: 'done', verdict: 'FAIL', refused: true, lines: REPORT_ALONE })
+      expect('out' in job).toBe(false)
+      expect([lies419(slot), lies419(now)]).toEqual(['a folder that holds 0', 'a folder that holds 0'])
+    } finally {
+      sweep410(two.root)
+    }
+  }, 240000)
+
+  it.skipIf(process.platform === 'win32')('419 d 4, command line, work that is stopped while a folder lies at job-<word>-now.out: the record of the stop names no folder, it names no file and says in words that no file holds the printed lines of the run, and the report of the stop holds the line that the work printed; the folder is as it was, and the same line carries on and puts its lines at job-<word>.out', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'order-419-d-'))
+    fs.cpSync(rel('tools'), path.join(root, 'tools'), { recursive: true })
+    const H = path.join(root, 'out', 'work', 'handoff')
+    const out = path.join(H, 'job-still-test.out')
+    const now = path.join(H, 'job-still-test-now.out')
+    const STARTED = 'the stand-in tool is started (frame); work that has not moved for 3 s is ended'
+    try {
+      fs.mkdirSync(now, { recursive: true })
+      const stopped = line410(root, 'still-test', [], 'fast-watch,still=3,stand-in=frame')
+      expect(stopped.code, stopped.out).toBe(1)
+      expect(stopped.last).toContain('it stood still')
+      const job = readJson(path.join(H, 'job.json'))
+      expect(job).toMatchObject({ cmd: 'still-test', state: 'stopped', stops: 1 })
+      // MEASURED first: the record names no folder as the place of the lines
+      expect(namedBy(H, job)).not.toMatch(HOLDS_NONE)
+      expect('out' in job).toBe(false)
+      expect(job.lines).toBe('no file holds the printed lines of this run')
+      // the line that the work printed is in no file of its lines: the report of the stop holds it
+      expect(fs.readFileSync(path.join(H, 'report-still-test.txt'), 'utf8').split('\n').map((l) => l.trim())).toContain(STARTED)
+      expect(lies419(now)).toBe('a folder that holds 0')
+      expect(lies419(out)).toBe('nothing')
+      // the same line carries on and ends well: its lines are put at job-still-test.out, and the record names no other file
+      let on = line410(root, 'still-test', [], 'fast-watch,still=3,stand-in=frame')
+      if (on.code === 3) on = line410(root, 'still-test', [], 'fast-watch,still=3,stand-in=frame')
+      expect(on.code, on.out).toBe(0)
+      expect(on.last).toBe('PASS: the stand-in tool ended well, and its 4 frames are in out/work/handoff/still-test')
+      expect(fs.readFileSync(out, 'utf8').split('\n')[0]).toBe(STARTED)
+      const done = readJson(path.join(H, 'job.json'))
+      expect(done).toMatchObject({ cmd: 'still-test', state: 'done', verdict: 'PASS' })
+      expect('out' in done).toBe(false)
+      expect('lines' in done).toBe(false)
+      expect(lies419(now)).toBe('a folder that holds 0')
     } finally {
       sweep410(root)
     }
