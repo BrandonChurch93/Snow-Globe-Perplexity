@@ -1,51 +1,49 @@
 {
-  "number": 347,
-  "time": "2026-11-30 05:39 UTC",
+  "number": 348,
+  "time": "2026-11-30 06:08 UTC",
   "phase": "6",
   "unit": "",
   "lines": [
-    "Status 347 · 2026-11-30 05:39 UTC · Phase 6",
-    "Status 347, 10:39 PM MT Nov 29. Nothing waits on you.",
+    "Status 348 · 2026-11-30 06:08 UTC · Phase 6",
+    "Status 348, 11:08 PM MT Nov 29. Nothing waits on you.",
     "Phases 0 to 5 are complete. Phase 6, the films, in four steps. One: both films at 1920x1080 at the final quality are with you since Status 343; the With Prompt film comes once more as a file of its own with the four ticks on the check marks; after it come a fresh review of both films, the record round, then the portfolio loop and its screenshot. Two: the render handoff, one file to follow on your PC, after a fresh reading and a second hosted proof. Three: the 4K render runs on your PC when you start it. Four: you receive With Prompt, Without Prompt, Portfolio Looping Video and Portfolio Screenshot.",
-    "What landed since Status 346. The fresh reviewer's answer on the four ticks came at 10:22 PM, before its limit of 11:08 PM: no to the merge for now, 8 of 10, one must fix and 3 should fixes. The sound itself it found on the check marks. By its own measure the four check marks are first to be seen at 9.3, 10.2, 11.1 and 11.9 s of the With Prompt opening, none in the picture before, and the new mix has one tick on each. The mix's record gives all four the same peak of their own, -11.998 dB of full level, and its own measure of the fourth agrees.",
-    "The must fix is in the mix tool, not in the film. The tool takes the four ticks' places from the cut list saved in the build and does not yet compare those saved numbers with the plan the picture is drawn from. The reviewer tried it: with one saved number changed by hand, the frame of the last check mark from 714 to 720, the tool made the mix, said its check had passed and wrote the fourth tick 0.1 s after its check mark. With the cut list as it is in the build the four numbers are right, and so is the mix. The gap was known: the typing builder named it in its report on the first ticks and offered a patch, the reviewer of that order wrote that the patch could wait, and I kept it as an offer. With the ticks now on the very frames of the check marks it no longer waits.",
-    "Its measures agree with mine in Status 346. Outside the two moved ticks it finds at most 80 of 8,388,608 steps of difference in the opening and at most 182 after it, leaving out the same place between 31.26 and 31.30 s, and the level lower by 0.00019 dB; my numbers were 80, 182 and 0.00019. On the point I left to it, whether making the whole With Prompt sound again lies within the order, it answers yes: the order allows it as a consequence of unchanged arithmetic, and pinning the level would change the recipe. Nothing is pinned.",
-    "Also found right by the reviewer: nothing under the frozen build is touched, the Without Prompt film's sound record is unchanged, the type check passes and a trial merge onto main as it stood is clean. Its whole test run gave 1,714 passed, 7 failed and 12 skipped of 1,733; all 7 failures sit in one test file that needs a graphics driver file its machine does not have, and run again alone with another driver file named, those 7 passed. The whole suite runs here on the merged tree before anything is pushed, as always.",
-    "What I did. I read its report whole, 48 lines, and looked the place up in the code. One mend went to the typing builder at 10:26 PM, due by 11:26 PM, logged as decision 439: before it reads any sound the tool compares the saved step numbers and the saved last check mark with the picture's plan and stops with one plain line if they differ; a test for each case, each seen failing once without the mend; the three should fixes in a commit of their own; and one final mix to show both sounds' checksums unchanged.",
-    "So that you can hear the ticks on the check marks now, Preview 17 is attached: the first 14 seconds of your With Prompt film's picture at 960x540 with the new sound, the one that is not on main yet. The last quarter second of its sound fades out because the excerpt ends there. Measured from the preview's own file: between 7.0 and 12.4 s its sound lies 0 samples off the new mix, and at each of the four check marks the tick begins in the very picture that first shows the check mark, with a peak of -12.1 dB of full level under the first three. In the picture before each of those three the sound stays under -56.8 dB; under the fourth the riser into the globe already plays and the tick rides on it.",
-    "What follows. A fresh reviewer of another family reads the two new commits. On its yes with no must fix: the merge, the whole test suite here, the mix once more on the merged tree, the With Prompt film joined again with the new sound, and that file to you under the name Snow Globe Seasons - With Prompt, ticks on the check marks - 1920x1080. The Without Prompt film stays as it is.",
-    "Also at work: the handoff's builder goes down its list, its line of the hour came at 10:34 PM, and it moves three pins of the handoff once I send it the new sound's checksum after the merge; by its own word its report comes by about 12:28 AM on Tuesday, December 1. After the ticks come the three should fixes left by the review of the joined films' record, as an order of their own, none touching a film, and the record round on the helper machines: every measure and every critic once on the frozen build, whose scores are the final scores.",
-    "Pictures with this status. Still 580: a diagram of the must fix, from the build's schedule, my measure of the new mix and the reviewer's report: the four check marks above, the new mix with one tick on each in the middle, and below the reviewer's test of the tool, the fourth tick at 12.0 s, 0.1 s late. Still 581: Preview 17 measured from its own file, for each check mark the picture before it, the picture on it and the picture after it, and in red under each the sound that plays while it shows.",
-    "Sound credits stand at 7,420 of 10,000 and stay there: music 4,851, sound effects 2,569, summed again from the ledger's 52 lines for this status. Nothing was generated. Free disk stands at 3,165 MiB against the floor of 3,072, measured for this status.",
+    "What landed since Status 347. The mend of the reviewer's must fix is on its branch. The typing builder's half time line came at 10:56 PM: the mend with its tests made as a first commit and seen failing once by hand without the mend, the three should fixes written, its test run going, nothing blocking it. At 11:08 PM I read its branch on GitHub: two commits on top of the head the reviewer had read, the mend and then the three should fixes, with no merge among them. They touch 5 files, all of them tools and tests; nothing under the frozen build, and no sound record changes. A trial merge onto main is clean. Its report is due by 11:26 PM and is not in yet; until it is, and until a fresh reviewer has said yes, nothing of this is on main.",
+    "I read the mend's own lines in the code. Before the mix reads any sound, the tool now compares the saved build steps, count for count and frame for frame, and the saved frame of the last check mark with the plan the picture is drawn from, and stops with one plain line that names the first that differs. Whether it holds against every wrong saved cut is the fresh reviewer's question, not mine to answer by reading.",
+    "The fresh reviewer's order for the mend is written and waits for the report. It quotes the first reviewer's must fix and its three should fixes word for word, and a check finds each quoted passage in that reviewer's own mail. It asks for the first reviewer's test again, for at least eight more ways to get a wrong mix past the tool, for the builder's tests to be made to fail once by the reviewer's own hand, and for a yes or a no.",
+    "The log. Open items 350 and 351 now stand as numbered entries, entered at 10:58 PM. Item 350, the fine grain of the dark backdrop stepping at some joins of the 1920x1080 review copies, stays open until the 4K masters are looked at at every join. Item 351, the joined film's record losing its renderer's name, is mended and closed.",
+    "The handoff's builder sent its line at 10:57 PM. I read its branch's head back equal. By its own measure the type check passes and its whole test set stands at 440 passed and 1 skipped of 441, the skipped one needing PowerShell. All 8 kinds of its order's cases are pushed with their tests, one row comes with its next commits, and its report's time holds: about 12:28 AM on Tuesday, December 1.",
+    "Pictures with this status, both cut from your With Prompt film at 1920x1080 at its own size, so that you can see where the sounds you asked for sit. Still 582: the film at 1.6 s, the level menu open with the pointer on High. By the mix's record a tick plays on each of the two presses of the level change, at 0.88 s when the menu opens and at 1.67 s when High is chosen, each with a peak of -12.0 dB of full level. Still 583: the film at 7.17 s, the press on Send; the Send sound starts at 7.15 s. Between the two, under the typing, lie the 84 key sounds. The keys are the sounds made for the prompt opening of Halation v2, as you asked; the ticks and the Send sound come from the same set, and all of them are laid here unchanged. After Send, on the generation screen, come four ticks: in the film you have at 8.4, 9.3, 10.2 and 11.1 s, where each line appears, and in the new sound at 9.3, 10.2, 11.1 and 11.9 s, on the check marks, as Preview 17 lets you hear.",
+    "What follows. The report, read whole, and the pushed head held against it. Then a fresh reviewer of another family. On its yes with no must fix: the merge, the whole test suite here, the mix once more on the merged tree, the With Prompt film joined again with the new sound, and that file to you under the name Snow Globe Seasons - With Prompt, ticks on the check marks - 1920x1080. The Without Prompt film stays as it is. Beside it I am laying out the record round for the helper machines: every measure and every critic once on the frozen build, whose scores are the final scores.",
+    "Sound credits stand at 7,420 of 10,000 and stay there: music 4,851, sound effects 2,569, summed again from the ledger's 52 lines for this status. Nothing was generated. Free disk stands at 3,162 MiB against the floor of 3,072, measured for this status.",
     "Still open with you, unchanged: the two what-ifs of Preview 12 (the sand mound leaving, fall's faces going out) stay off the film until you say yes.",
-    "Not verified: how any of the sound is heard, since a model cannot hear, and that includes whether the ticks sound right on the check marks; Preview 17 is there so that you can judge it. The films as an eye sees them in motion. A real graphics card, a phone in the hand, Safari and Firefox.",
-    "phase 6: 98.84 h used of its 12.00 h box",
-    "allowance (after the review): 98.84 h used of 12.00 h allowed",
+    "Not verified: how any of the sound is heard, since a model cannot hear, and that includes the ticks, the key sounds and the Send sound; Preview 17 is there so that you can judge them. The mend beyond my own reading of its lines, until the fresh reviewer has answered. The films as an eye sees them in motion. A real graphics card, a phone in the hand, Safari and Firefox.",
+    "phase 6: 99.32 h used of its 12.00 h box",
+    "allowance (after the review): 99.32 h used of 12.00 h allowed",
     "App: https://snow-globe-seasons.pplx.app",
     "Review page: https://snow-globe-seasons.pplx.app/review.html"
   ],
   "pictures": [
     {
-      "file": "out/stills/status/status-347-1.jpg",
-      "caption": "Still 580. A diagram of the reviewer's must fix, made from the build's schedule, my measure of the new mix and the reviewer's report. Above, the four check marks of the generation screen at 9.3, 10.2, 11.1 and 11.9 s. In the middle, the new mix as it stands, with one tick on each check mark. Below, the reviewer's test of the mix tool: with one saved number of the cut list changed by hand from 714 to 720, the tool made a mix with the fourth tick at 12.0 s, 0.1 s late, and passed it. The dotted line is the cut to the globe at 12.3 s. The mend makes the tool compare the saved numbers with the picture's plan first; it is ordered and not on main yet.",
+      "file": "out/stills/status/status-348-1.jpg",
+      "caption": "Still 582. Your With Prompt film at 1920x1080 at 1.6 s, at its own size: the level menu open with the pointer on High. By the mix's record a tick plays on each of the two presses of the level change, at 0.88 s when the menu opens and at 1.67 s when High is chosen, each with a peak of -12.0 dB of full level.",
       "w": 1200,
       "h": 675
     },
     {
-      "file": "out/stills/status/status-347-2.jpg",
-      "caption": "Still 581. Preview 17 measured from its own file. Each row is one check mark: the picture before it, the picture on it and the picture after it, cut from the 960x540 preview and shown at two times. In red under each picture is the sound that plays while that picture shows, a thirtieth of a second, decoded from the preview itself. In all four rows the tick begins with the check mark. Under the fourth check mark the slow wave is the riser that leads into the globe; the tick rides on it.",
-      "w": 1200,
-      "h": 816
-    },
-    {
-      "file": "out/stills/status/status-347-3.jpg",
-      "caption": "Still: summer landed hero, hd, draft",
+      "file": "out/stills/status/status-348-2.jpg",
+      "caption": "Still 583. Your With Prompt film at 1920x1080 at 7.17 s, at its own size: the whole prompt typed and the press on Send. By the mix's record the Send sound starts at 7.15 s, after the 84 key sounds under the typing.",
       "w": 1200,
       "h": 675
     },
     {
-      "file": "out/stills/status/status-347-4.jpg",
-      "caption": "Still: summer rest hero, hd, draft",
+      "file": "out/stills/status/status-348-3.jpg",
+      "caption": "Still: spring landed hero, hd, draft",
+      "w": 1200,
+      "h": 675
+    },
+    {
+      "file": "out/stills/status/status-348-4.jpg",
+      "caption": "Still: spring rest hero, hd, draft",
       "w": 1200,
       "h": 675
     }

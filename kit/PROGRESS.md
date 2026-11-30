@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 347 · 2026-11-30 05:39 UTC
+Status 348 · 2026-11-30 06:08 UTC
 
-- `out/stills/status/status-347-1.jpg`: Still 580. A diagram of the reviewer's must fix, made from the build's schedule, my measure of the new mix and the reviewer's report. Above, the four check marks of the generation screen at 9.3, 10.2, 11.1 and 11.9 s. In the middle, the new mix as it stands, with one tick on each check mark. Below, the reviewer's test of the mix tool: with one saved number of the cut list changed by hand from 714 to 720, the tool made a mix with the fourth tick at 12.0 s, 0.1 s late, and passed it. The dotted line is the cut to the globe at 12.3 s. The mend makes the tool compare the saved numbers with the picture's plan first; it is ordered and not on main yet.
-- `out/stills/status/status-347-2.jpg`: Still 581. Preview 17 measured from its own file. Each row is one check mark: the picture before it, the picture on it and the picture after it, cut from the 960x540 preview and shown at two times. In red under each picture is the sound that plays while that picture shows, a thirtieth of a second, decoded from the preview itself. In all four rows the tick begins with the check mark. Under the fourth check mark the slow wave is the riser that leads into the globe; the tick rides on it.
-- `out/stills/status/status-347-3.jpg`: Still: summer landed hero, hd, draft
-- `out/stills/status/status-347-4.jpg`: Still: summer rest hero, hd, draft
+- `out/stills/status/status-348-1.jpg`: Still 582. Your With Prompt film at 1920x1080 at 1.6 s, at its own size: the level menu open with the pointer on High. By the mix's record a tick plays on each of the two presses of the level change, at 0.88 s when the menu opens and at 1.67 s when High is chosen, each with a peak of -12.0 dB of full level.
+- `out/stills/status/status-348-2.jpg`: Still 583. Your With Prompt film at 1920x1080 at 7.17 s, at its own size: the whole prompt typed and the press on Send. By the mix's record the Send sound starts at 7.15 s, after the 84 key sounds under the typing.
+- `out/stills/status/status-348-3.jpg`: Still: spring landed hero, hd, draft
+- `out/stills/status/status-348-4.jpg`: Still: spring rest hero, hd, draft
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-11-30 05:39 UTC
-clock: phase 6, tick of 42.7 minutes
-phase 6: 98.84 h used of its 12.00 h box
-allowance (after the review): 98.84 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 98.84 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-11-30 06:08 UTC
+clock: phase 6, tick of 28.9 minutes
+phase 6: 99.32 h used of its 12.00 h box
+allowance (after the review): 99.32 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 99.32 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
