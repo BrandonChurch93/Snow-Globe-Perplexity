@@ -30,7 +30,7 @@ type Report = {
   skipped: { cue: string; why: string }[]
   music: { source: string; parts: Part[]; without?: { section: number; from: number; to: number; names: string | null; why: string }[]; short?: { id: string; at: number; asked: number; has: number; noMusicFrom: number; noMusicTo: number }[] }
   landings: { at: number[]; beforeDb: number[]; trimsDb: number[]; afterDb: number[]; spreadDb: number }
-  master: { gainDb: number; lufs: number; truePeakDb: number; silent: boolean; encoded: { truePeakDb: number } | null }
+  master: { gainDb: number; limiterReductionDb: number; lufs: number; truePeakDb: number; silent: boolean; encoded: { truePeakDb: number } | null }
 }
 type Mixed = { audio: Sound; music: Sound; report: Report }
 type Held = { ceilingDb: number; truePeakWasDb: number; overByDb: number; truePeakDb: number; mostTakenOffDb: number; at: number; from: number; to: number; heldSeconds: number; passes: number }
@@ -55,7 +55,8 @@ type Lib = {
   sectionMusic(sec: Record<string, unknown>): string | null
   shakeWindows(cut: Cut): (Span & { first?: number; landing?: number })[]
   globeLandings(cut: Cut): number[]
-  mixFilm(o: { cut: Cut; which?: string; candidate?: string; keptDir?: string; mapsDir?: string }): Mixed
+  mixFilm(o: { cut: Cut; which?: string; candidate?: string; keptDir?: string; mapsDir?: string; target?: number }): Mixed
+  centre(a: Sound): { audio: Sound; movedDb: number }
   parseWav(b: Buffer): Sound
   sha256(b: Buffer): string
   HOLD: { roomDb: number; countedFromDb: number }
@@ -549,13 +550,25 @@ describe('several globes shaken at once (order 453, point e)', () => {
   // on frame 144 is the measure: the four of frame 1152 are read against it in the same film.
   describe('in a mixed film', () => {
     let m: Mixed
+    // The same film with the seasons' two clinks laid DOWN dB lower (order 482, S2): there the landing of the four
+    // begins DOWN dB over the seasons' before any trim, so the matching of the landings has work to do.
+    let quiet: Mixed
+    const DOWN = 5
     const single = sampleOf(FB)
     const four = sampleOf(FOUR.first)
     const step = Math.round(0.012 * rate)
+    // One click of the film, read from its samples: the level of its two peaks together, and left over right.
+    const clickAt = (x: Mixed, from: number): { level: number; leftOverRightDb: number } => {
+      const l = peakOf(x.audio.L, from, CLICK)
+      const r = peakOf(x.audio.R, from, CLICK)
+      return { level: Math.sqrt((l * l + r * r) / 2), leftOverRightDb: A.db(l / r) }
+    }
     beforeAll(() => {
       const clicks = folder('clicks', ['lift', 'glass-clink', 'amb-winter'])
       const cut = planCut({ ambience: [{ cue: 'amb-winter', from: 0, to: 2, fadeIn: 0, fadeOut: 0.2 }] })
       m = A.mixFilm({ cut, candidate: 'blockout', keptDir: clicks, mapsDir: maps })
+      const cues = (cut.cues as { cue: string; globe?: string }[]).map((c) => (c.cue === 'glass-clink' && c.globe === undefined ? { ...c, gainDb: -DOWN } : c))
+      quiet = A.mixFilm({ cut: { ...cut, cues }, candidate: 'blockout', keptDir: clicks, mapsDir: maps })
     }, SLOW)
 
     it('four lifts on one frame are four clicks, each 6.02 dB under one lift alone, 12 ms apart from left to right, the first on the first sample of the frame', () => {
@@ -601,6 +614,28 @@ describe('several globes shaken at once (order 453, point e)', () => {
       // The four clinks of the landing lie on the landing's frame and the three steps after it.
       for (let k = 0; k < 4; k++) expect(peakOf(m.audio.L, sampleOf(FOUR.landing) + k * step, CLICK), IDS[k]!).toBeGreaterThan(0)
       expect(peakOf(m.audio.L, sampleOf(FOUR.landing) + 4 * step, 4800)).toBe(0)
+      // Order 482, S2. What the record names is what the film holds, read from its samples. Each lift and each clink of
+      // the four against one of its kind alone in the same film (the lift of frame 144, the clink of frame 288): its
+      // level is the record's `groupDb`, with the difference of the two landings' trims for a clink, since a trim lies
+      // on the first 50 ms of a landing; its channels stand as `leftOverRightDb` says; and its first sample is the
+      // sample of `sounds`, with nothing between it and the click before it.
+      const trims = m.report.landings.trimsDb
+      expect(m.report.landings.at).toEqual([at(2 * FB), at(4 * FB), at(FOUR.landing)])
+      for (const [cue, aloneFrame, list, trimDb] of [['lift', FB, lifts.slice(2), 0], ['glass-clink', 2 * FB, clinks, trims[2]! - trims[0]!]] as const) {
+        const alone = clickAt(m, sampleOf(aloneFrame))
+        expect(alone.level, `one ${cue} alone`).toBeGreaterThan(0.001)
+        expect(alone.leftOverRightDb, `one ${cue} alone, left over right`).toBeCloseTo(0, 6)
+        expect(list.length, cue).toBe(4)
+        for (const p of list) {
+          const s0 = Math.round(p.sounds! * rate)
+          const read = clickAt(m, s0)
+          expect(A.db(read.level / alone.level), `${cue} of ${p.globe!}, level under one alone`).toBeCloseTo(p.groupDb! + trimDb, 1)
+          expect(read.leftOverRightDb, `${cue} of ${p.globe!}, left over right`).toBeCloseTo(p.leftOverRightDb!, 2)
+          expect(m.audio.L[s0], `${cue} of ${p.globe!}, the sample of \`sounds\``).not.toBe(0)
+          expect(peakOf(m.audio.L, s0 - (step - CLICK), step - CLICK), `before the ${cue} of ${p.globe!}`).toBe(0)
+          expect(peakOf(m.audio.R, s0 - (step - CLICK), step - CLICK), `before the ${cue} of ${p.globe!}`).toBe(0)
+        }
+      }
     })
 
     it("the landing of the four is matched with the seasons' landings, and the film holds its loudness and its peak", () => {
@@ -609,6 +644,31 @@ describe('several globes shaken at once (order 453, point e)', () => {
       expect(Math.abs(A.loudness(m.audio) - config.audio.filmLoudnessLufs)).toBeLessThan(0.5)
       expect(A.db(A.truePeak(m.audio))).toBeLessThanOrEqual(config.audio.truePeakDb)
       expect(m.report.master.encoded!.truePeakDb).toBeLessThanOrEqual(config.audio.truePeakDb)
+      // Order 482, S2. The same read from the samples: the first 50 ms of the three landings, at most 1 dB apart.
+      const frames = [2 * FB, 4 * FB, FOUR.landing]
+      const open = (x: Mixed): number[] => frames.map((f) => A.levelDb(x.audio, sampleOf(f), sampleOf(f) + Math.round(0.05 * rate)))
+      const spread = (v: number[]): number => Math.max(...v) - Math.min(...v)
+      expect(spread(open(m))).toBeLessThanOrEqual(1)
+      // And in the film whose seasons' clinks are laid DOWN dB lower, where the matching has work to do. As laid, the
+      // landing of the four begins DOWN dB over the seasons'. In the film the three begin alike.
+      expect(quiet.report.landings.at).toEqual(frames.map(at))
+      expect(spread(open(quiet))).toBeLessThanOrEqual(1)
+      // The trims that did it, read from the samples against the lift of frame 144, which lies at no landing and
+      // takes none (the made lift and the made clink have one peak): the seasons' clink is DOWN dB under the lift as
+      // laid and each clink of the four 6.02 dB under it, and what the film holds over that is the landing's trim.
+      const lift = clickAt(quiet, single).level
+      const season = [2 * FB, 4 * FB].map((f) => A.db(clickAt(quiet, sampleOf(f)).level / lift) + DOWN)
+      const ofFour = [0, 1, 2, 3].map((k) => A.db(clickAt(quiet, sampleOf(FOUR.landing) + k * step).level / lift) + 10 * Math.log10(4))
+      for (const t of season) expect(t).toBeGreaterThan(1)
+      for (const t of ofFour) expect(t).toBeLessThan(-1)
+      for (const t of ofFour) expect(season[0]! - t).toBeGreaterThan(DOWN - 1)
+      for (const t of ofFour) expect(season[0]! - t).toBeLessThan(DOWN + 1)
+      // The record says the same trims.
+      expect(quiet.report.landings.trimsDb[0]).toBeCloseTo(season[0]!, 1)
+      expect(quiet.report.landings.trimsDb[1]).toBeCloseTo(season[1]!, 1)
+      for (const t of ofFour) expect(quiet.report.landings.trimsDb[2]).toBeCloseTo(t, 1)
+      expect(Math.abs(A.loudness(quiet.audio) - config.audio.filmLoudnessLufs)).toBeLessThan(0.5)
+      expect(A.db(A.truePeak(quiet.audio))).toBeLessThanOrEqual(config.audio.truePeakDb)
     })
   })
 
@@ -624,6 +684,24 @@ describe('several globes shaken at once (order 453, point e)', () => {
     expect(m.report.master.encoded!.truePeakDb).toBeLessThanOrEqual(config.audio.truePeakDb)
     expect(m.report.landings.at).toEqual([at(2 * FB), at(4 * FB), at(FOUR.landing)])
     expect(m.report.landings.spreadDb).toBeLessThanOrEqual(1)
+    // Order 482, S2. Both read from the samples.
+    // The landings begin alike: the first 50 ms of each, at most 1 dB apart.
+    const open = [2 * FB, 4 * FB, FOUR.landing].map((f) => A.levelDb(m.audio, sampleOf(f), sampleOf(f) + Math.round(0.05 * rate)))
+    expect(Math.max(...open) - Math.min(...open)).toBeLessThanOrEqual(1)
+    // The four are as one: the same film with one globe of the row shaken alone, on the same frames, is the measure.
+    // Each film's bar of the row's shake is read against its own two bars of the seasons' shakes, since each film has
+    // its own gain. The four shaken at once stand within 1.5 dB of the one alone (MEASURED here: 0.26 dB under it,
+    // and 3.4 dB over it where each of the four is laid at the level of one alone).
+    const cues = (planCut().cues as { globe?: string }[]).filter((c) => c.globe === undefined || c.globe === IDS[0])
+    const shot = row(7 * FB, 10 * FB - 1, null)
+    const alone = planCut({ cues, globes: [{ ...shot, globes: shot.globes.map((g, k) => (k === 0 ? { ...g, shake: { to: SEASONS[1]!, ...FOUR } } : g)) }] })
+    const ref = A.mixFilm({ cut: alone, candidate: 'four-tracks', keptDir: kept, mapsDir: maps })
+    expect(ref.report.placed.filter((p) => p.globe !== undefined).map((p) => [p.cue, p.globe, p.globes, p.groupDb])).toEqual([['lift', 'one', 1, 0], ['shake-spring', 'one', 1, 0], ['land-spring', 'one', 1, 0], ['glass-clink', 'one', 1, 0]])
+    const over = (x: Mixed): number => {
+      const b = [FB, 3 * FB, FOUR.first].map((f) => A.levelDb(x.audio, sampleOf(f), sampleOf(f + FB)))
+      return b[2]! - (b[0]! + b[1]!) / 2
+    }
+    expect(Math.abs(over(m) - over(ref))).toBeLessThan(1.5)
   }, SLOW)
 })
 
@@ -670,6 +748,42 @@ describe("a plan's own cut list under the film's kept tracks", () => {
     expect(Object.keys(m.report.inputs)).not.toContain('music-globes')
     expect(Math.abs(A.loudness(m.audio) - config.audio.filmLoudnessLufs)).toBeLessThan(0.5)
     expect(A.db(A.truePeak(m.audio))).toBeLessThanOrEqual(config.audio.truePeakDb)
+    // Order 482, S2. The same read from the samples of the music alone. Each run is its kept track, centred as the
+    // mix centres it, at the film's one gain, with the track's bar line `fromBar` on the run's first sample: the bar
+    // line as the track's map gives it where the mix read a map, and the grid's where it did not. So it is from 2 ms
+    // after the run's first sample and after each landing (a piece rises over 2 ms) to the first frame of the next
+    // shake, and to the run's end, the film's last beat left out, where the whole film fades. Under a shake it is not:
+    // over the second half of each shake the music lies more than 3 dB under the track.
+    const gain = A.lin(m.report.master.gainDb)
+    const mapsHere = path.join('out', 'work', 'audio', 'maps')
+    let read = 0
+    for (const p of parts) {
+      const track = A.centre(A.decodeFile(path.join(A.KEPT, `${p.id}.wav`))).audio
+      const mapFile = path.join(mapsHere, `${p.id}.json`)
+      const line = p.barLines === 'map' ? (A.readJson(mapFile) as { barLines: number[] }).barLines[p.fromBar]! : p.fromBar * bar
+      const src = Math.round(line * rate)
+      const begin = Math.round(p.at * rate)
+      const end = Math.min(Math.round((p.at + p.seconds) * rate), m.music.L.length - BEAT)
+      let from = begin + RISE
+      for (const w of p.thinnedOver) {
+        const first = Math.round(w.from * rate)
+        const landing = Math.round(w.to * rate)
+        if (first > from) {
+          expect(apart(m.music, track, gain, begin, src, from, first), `${p.id}, from ${from / rate} s to the shake at ${w.from} s`).toBeLessThan(EXACT)
+          read += first - from
+        }
+        const half = Math.round((first + landing) / 2)
+        expect(A.levelDb(m.music, half, landing) - (A.levelDb(track, src + half - begin, src + landing - begin) + m.report.master.gainDb), `${p.id}, under the shake that lands at ${w.to} s`).toBeLessThan(-3)
+        from = landing + RISE
+      }
+      if (end > from) {
+        expect(apart(m.music, track, gain, begin, src, from, end), `${p.id}, from ${from / rate} s to ${end / rate} s`).toBeLessThan(EXACT)
+        read += end - from
+      }
+      expect(peakOf(m.music.L, begin + RISE, end - begin - RISE), p.id).toBeGreaterThan(0.001)
+    }
+    // More than three quarters of the film were read so (MEASURED: 0.818 of its samples).
+    expect(read / m.music.L.length).toBeGreaterThan(0.75)
   }, SLOW)
 })
 
@@ -687,37 +801,71 @@ describe("the film's kept lift and clink for several globes at once (order 453, 
     for (let i = 0; i < a.L.length; i++) e += a.L[i]! * a.L[i]! + a.R[i]! * a.R[i]!
     return e
   }
+  // Order 482, S2. The bounds are read twice: from a sum made here by the numbers of `globeCues` and `panGains`, as
+  // before, and from the samples of a mixed film, so that a mix that does not lay those numbers is red. One film for
+  // each take: the take alone on frame 60, then two, three and four globes of a row with the take on one frame each,
+  // two seconds apart, with no music and no bed. The film is mixed 26 dB under the film's own loudness so that its
+  // limiter has nothing to take down (the record says 0 dB), and each event of several is read against the one alone
+  // in the same film. The film's level over one is the sum's within 0.1 dB: the mix centres its bus, by 0.13 dB for
+  // the clink (MEASURED), and the sum made here does not.
   it.skipIf(!here)('two, three and four of them read between one alone and 10 log10 n dB over it, in level and in peak', () => {
-    for (const id of ids) {
-      const one = A.decodeFile(path.join(A.KEPT, `${id}.wav`))
-      const len = one.L.length
-      const peakOne = Math.max(peakOf(one.L, 0, len), peakOf(one.R, 0, len))
-      expect(peakOne, id).toBeGreaterThan(0)
-      for (const n of [2, 3, 4]) {
-        const standing = IDS.slice(0, n).map((globe, k) => ({ id: globe, season: SEASONS[k]!, xMm: XS[k]!, zMm: 550, shake: null }))
-        const cut = { ...planCut(), globes: [{ shot: 'row', first: 7 * FB, last: 10 * FB - 1, globes: standing }], cues: standing.map((g) => ({ cue: id, frame: 8 * FB, at: at(8 * FB), globe: g.id })) }
-        const laid = A.globeCues(cut)
-        expect(laid.map((g) => g!.globes), `${n} of ${id}`).toEqual(standing.map(() => n))
+    const to = fs.mkdtempSync(path.join(os.tmpdir(), 'kept-globes-'))
+    try {
+      for (const id of ids) fs.copyFileSync(path.join(A.KEPT, `${id}.wav`), path.join(to, `${id}.wav`))
+      for (const id of ids) {
+        const one = A.decodeFile(path.join(A.KEPT, `${id}.wav`))
+        const len = one.L.length
         const total = len + Math.round(0.05 * rate)
-        const sum = { L: new Float64Array(total), R: new Float64Array(total) }
-        for (const g of laid) {
-          const from = Math.round(g!.delaySeconds * rate)
-          const [l, r] = A.panGains(g!.place)
-          const gain = 10 ** (g!.gainDb / 20)
-          for (let i = 0; i < len; i++) {
-            sum.L[from + i] = sum.L[from + i]! + one.L[i]! * gain * l
-            sum.R[from + i] = sum.R[from + i]! + one.R[i]! * gain * r
+        const peakOne = Math.max(peakOf(one.L, 0, len), peakOf(one.R, 0, len))
+        expect(peakOne, id).toBeGreaterThan(0)
+        // The film.
+        const frameOf = (n: number): number => 180 + 120 * (n - 2)
+        const shots = [2, 3, 4].map((n) => ({ shot: `row-of-${n}`, first: frameOf(n) - 60, last: frameOf(n) + 59, globes: IDS.slice(0, n).map((globe, k) => ({ id: globe, season: SEASONS[k]!, xMm: XS[k]!, zMm: 550, shake: null })) }))
+        const filmCues = [{ cue: id, frame: 60, at: at(60) }, ...shots.flatMap((shot, j) => shot.globes.map((g) => ({ cue: id, frame: frameOf(j + 2), at: at(frameOf(j + 2)), globe: g.id })))]
+        const m = A.mixFilm({ cut: cutFrom([{ season: 'winter', bars: 4 }], { globes: shots, cues: filmCues }), candidate: 'blockout', keptDir: to, mapsDir: maps, target: config.audio.filmLoudnessLufs - 26 })
+        expect(m.report.skipped, id).toEqual([])
+        expect(m.report.master.limiterReductionDb, id).toBe(0)
+        expect(m.report.placed.map((p) => [p.cue, p.globes ?? 1, p.groupDb ?? 0])).toEqual([[id, 1, 0], ...[2, 3, 4].flatMap((n) => Array.from({ length: n }, () => [id, n, Math.round(-10 * Math.log10(n) * 1000) / 1000]))])
+        const window = (frame: number): { L: Float64Array; R: Float64Array } => ({ L: m.audio.L.slice(sampleOf(frame), sampleOf(frame) + total), R: m.audio.R.slice(sampleOf(frame), sampleOf(frame) + total) })
+        const filmOne = window(60)
+        const filmPeakOne = Math.max(peakOf(filmOne.L, 0, total), peakOf(filmOne.R, 0, total))
+        expect(filmPeakOne, id).toBeGreaterThan(0)
+        // Nothing sounds between two events of the film: each window holds its own event alone.
+        for (const frame of [60, frameOf(2), frameOf(3)]) expect(peakOf(m.audio.L, sampleOf(frame) + total, sampleOf(frame + 120) - sampleOf(frame) - total), `${id}, after frame ${frame}`).toBe(0)
+        for (const n of [2, 3, 4]) {
+          const standing = IDS.slice(0, n).map((globe, k) => ({ id: globe, season: SEASONS[k]!, xMm: XS[k]!, zMm: 550, shake: null }))
+          const cut = { ...planCut(), globes: [{ shot: 'row', first: 7 * FB, last: 10 * FB - 1, globes: standing }], cues: standing.map((g) => ({ cue: id, frame: 8 * FB, at: at(8 * FB), globe: g.id })) }
+          const laid = A.globeCues(cut)
+          expect(laid.map((g) => g!.globes), `${n} of ${id}`).toEqual(standing.map(() => n))
+          const sum = { L: new Float64Array(total), R: new Float64Array(total) }
+          for (const g of laid) {
+            const from = Math.round(g!.delaySeconds * rate)
+            const [l, r] = A.panGains(g!.place)
+            const gain = 10 ** (g!.gainDb / 20)
+            for (let i = 0; i < len; i++) {
+              sum.L[from + i] = sum.L[from + i]! + one.L[i]! * gain * l
+              sum.R[from + i] = sum.R[from + i]! + one.R[i]! * gain * r
+            }
           }
+          const most = 10 * Math.log10(n) + 0.1
+          const level = 10 * Math.log10(energy(sum) / energy(one))
+          expect(level, `${n} of ${id}, level over one`).toBeLessThanOrEqual(most)
+          expect(level, `${n} of ${id}, level over one`).toBeGreaterThanOrEqual(-1)
+          const peak = A.db(Math.max(peakOf(sum.L, 0, total), peakOf(sum.R, 0, total)) / peakOne)
+          expect(peak, `${n} of ${id}, peak over one`).toBeLessThanOrEqual(most)
+          // The same event in the film, against the one alone in the film.
+          const event = window(frameOf(n))
+          const filmLevel = 10 * Math.log10(energy(event) / energy(filmOne))
+          expect(filmLevel, `${n} of ${id} in the film, level over one`).toBeLessThanOrEqual(most)
+          expect(filmLevel, `${n} of ${id} in the film, level over one`).toBeGreaterThanOrEqual(-1)
+          expect(Math.abs(filmLevel - level), `${n} of ${id}, the film against the sum`).toBeLessThan(0.1)
+          expect(A.db(Math.max(peakOf(event.L, 0, total), peakOf(event.R, 0, total)) / filmPeakOne), `${n} of ${id} in the film, peak over one`).toBeLessThanOrEqual(most)
         }
-        const most = 10 * Math.log10(n) + 0.1
-        const level = 10 * Math.log10(energy(sum) / energy(one))
-        expect(level, `${n} of ${id}, level over one`).toBeLessThanOrEqual(most)
-        expect(level, `${n} of ${id}, level over one`).toBeGreaterThanOrEqual(-1)
-        const peak = A.db(Math.max(peakOf(sum.L, 0, total), peakOf(sum.R, 0, total)) / peakOne)
-        expect(peak, `${n} of ${id}, peak over one`).toBeLessThanOrEqual(most)
       }
+    } finally {
+      fs.rmSync(to, { recursive: true, force: true })
     }
-  })
+  }, SLOW)
 })
 
 // Order 482, S3. The music alone is written beside the film (`mixOne` of tools/lib/finalmix.mjs) under the ceiling the
