@@ -444,7 +444,7 @@ describe("the cut list is the plan's own: the gather and the join hold every rec
     const plates = await platesFolder(at('a-join', 'plates'), { '288.png': PLATES[288]!, '360.png': PLATES[360]! })
     const words = `${at('a-join', 'wrong')}, the folder to join, is not joined: ${why}.`
     await expect(joinDrawn({ list, step: 12, dir: at('a-join', 'wrong'), out: at('a-join', 'film.mp4'), plates, say: () => {} })).rejects.toThrow(words)
-    await expect(drawnAnimatic({ plan: planFile, join: true, step: 12, frames: at('a-join', 'wrong'), plates, out: at('a-join', 'film.mp4') }, () => {})).rejects.toThrow(words)
+    await expect(drawnAnimatic({ plan: planFile, join: true, step: 12, engine: ENGINE, frames: at('a-join', 'wrong'), plates, out: at('a-join', 'film.mp4') }, () => {})).rejects.toThrow(words)
     expect(fs.readdirSync(at('a-join')).sort()).toEqual(['plates', 'wrong'])
   }, 120_000)
 })
@@ -472,14 +472,14 @@ describe('a whole film has every picture that was asked for (order 466, b)', () 
         `All of them are named in ${path.join(dir, 'missing.json')}. Draw them, or gather the folders that hold them. A film at another step is asked with --step, and a film of what is there with --partial.`,
     )
     expect(lack.filter((i) => i <= 215).length).toBe(17)
-    expect(JSON.parse(fs.readFileSync(path.join(dir, 'missing.json'), 'utf8'))).toEqual({ plan: 'test-join', planSha256: sha, engineHash: ENGINE, tier: 'draft', format: 'preview', step: 12, wanted: 28, missing: 24, frames: lack, plates: [] })
+    expect(JSON.parse(fs.readFileSync(path.join(dir, 'missing.json'), 'utf8'))).toEqual({ plan: 'test-join', planSha256: sha, engineHash: ENGINE, tier: 'draft', format: 'preview', step: 12, wanted: 28, missing: 24, frames: lack, plates: [], otherBytes: [] })
     expect(made(at('b-two'))).toEqual([])
   })
 
   it('ends the command with exit code 1 and the same words, without a stack, and writes no film', async () => {
     const dir = at('b-command', 'frames')
     await machine(dir, [0, 12])
-    const r = spawnSync(process.execPath, ['tools/animatic.mjs', '--plan', planFile, '--join', '--step', '12', '--frames', dir, '--plates', at('plates'), '--out', at('b-command', 'film.mp4')], { cwd: repo, encoding: 'utf8' })
+    const r = spawnSync(process.execPath, ['tools/animatic.mjs', '--plan', planFile, '--join', '--step', '12', '--engine', ENGINE, '--frames', dir, '--plates', at('plates'), '--out', at('b-command', 'film.mp4')], { cwd: repo, encoding: 'utf8' })
     expect(r.status).toBe(1)
     expect(r.stderr).toContain(`the join writes no film: ${dir} ${head(24, 28, 12)}`)
     expect(r.stderr).toContain(`All of them are named in ${path.join(dir, 'missing.json')}.`)
@@ -667,7 +667,7 @@ describe('a part of a film is asked for in words (order 466, c)', () => {
     expect(made(at('c-command'))).toEqual(['film-takes-1.jpg', 'film.json', 'film.mp4'])
     const two = at('c-command', 'two')
     await machine(two, [0, 12])
-    const part = tool('--join', '--step', '12', '--partial', '--frames', two, '--plates', at('plates'), '--out', at('c-command', 'part.mp4'))
+    const part = tool('--join', '--step', '12', '--partial', '--engine', ENGINE, '--frames', two, '--plates', at('plates'), '--out', at('c-command', 'part.mp4'))
     expect(part.status, part.stderr).toBe(0)
     expect(part.stdout).toContain(`a part of a film, as --partial asks: ${two} is short of 24 of the 28 pictures`)
     expect(JSON.parse(fs.readFileSync(at('c-command', 'part.json'), 'utf8'))).toMatchObject({ partial: true, missing: { count: 24, joinedFrames: 132 } })
@@ -675,6 +675,48 @@ describe('a part of a film is asked for in words (order 466, c)', () => {
     expect(word.status).toBe(1)
     expect(word.stderr).toContain('--partial stands alone and asks for a film of what is there: yes')
   }, 180_000)
+})
+
+describe('the join by itself holds the folder: its engine, tier, format and plan, and every picture against its record (order 466 should 3, with order 461 point 5-1)', () => {
+  const made = (dir: string): string[] => fs.readdirSync(dir).filter((f) => !['frames', 'engine', 'tier', 'format', 'plan', 'bare'].includes(f)).sort()
+  const refusal = async (run: Promise<unknown>): Promise<string> => run.then(() => 'it joined', (err: Error) => err.message)
+  const tail = "Its frames are another film's. Draw the plan into another folder, or gather the folders that hold this plan's frames."
+
+  it('does not join a folder of another engine, tier, format or plan, or one without a record, by the command or by the join, and says which', async () => {
+    const join = (dir: string, more: Any = {}): Promise<string> => refusal(drawnAnimatic({ plan: planFile, join: true, step: 12, engine: ENGINE, frames: dir, plates: at('plates'), out: at('s3', 'film.mp4'), ...more }, () => {}))
+    await machine(at('s3', 'engine'), ALL, { engineHash: 'bbbbbbbbbbbbbbbb' })
+    await machine(at('s3', 'tier'), ALL, { tier: 'final' })
+    await machine(at('s3', 'format'), ALL, { format: 'hd' })
+    await machine(at('s3', 'plan'), ALL, { planSha256: 'f'.repeat(64) })
+    fs.mkdirSync(at('s3', 'bare'))
+    expect(await join(at('s3', 'engine'))).toBe(`${at('s3', 'engine')}, the folder to join, is not joined: it is of another engine (bbbbbbbbbbbbbbbb, where aaaaaaaaaaaaaaaa is asked). ${tail}`)
+    expect(await join(at('s3', 'engine'), { engine: undefined })).toContain(`it is of another engine (bbbbbbbbbbbbbbbb, where ${engineHash()} is asked)`)
+    expect(await join(at('s3', 'tier'))).toContain(`${at('s3', 'tier')}, the folder to join, is not joined: it is of another tier (final, where draft is asked).`)
+    expect(await join(at('s3', 'tier'), { tier: 'final', format: 'hd' })).toContain('is not joined: it is of another format (preview, where hd is asked).')
+    expect(await join(at('s3', 'format'))).toContain('is not joined: it is of another format (hd, where preview is asked).')
+    expect(await join(at('s3', 'plan'))).toContain(`is not joined: it is of another plan (test-join ffffffffffffffff, where test-join ${sha.slice(0, 16)} is asked).`)
+    expect(await join(at('s3', 'bare'))).toContain(`${at('s3', 'bare')}, the folder to join, is not joined: it holds no frames.json, the record of its frames.`)
+    expect(await refusal(joinDrawn({ list, of: { engineHash: ENGINE, tier: 'draft', format: 'preview' }, step: 12, dir: at('s3', 'engine'), out: at('s3', 'film.mp4'), plates: at('plates'), say: () => {} }))).toContain('it is of another engine (bbbbbbbbbbbbbbbb, where aaaaaaaaaaaaaaaa is asked)')
+    expect(made(at('s3'))).toEqual([])
+  })
+
+  it('holds every picture against the sha256 its record names: one with other bytes is not joined, counts as missing where it is wanted, and is a fault where it is not', async () => {
+    const dir = at('s3-bytes', 'frames')
+    await machine(dir, [...ALL, 6])
+    fs.writeFileSync(path.join(dir, frameName(24)), await picture([0, 0, 0]))
+    const { say, said } = quiet()
+    expect(await refusal(joinDrawn({ list, step: 12, dir, out: at('s3-bytes', 'film.mp4'), plates: at('plates'), say }))).toContain(
+      'They are, take by take: pull: 24.\nThe picture of frame 24 does not have the bytes that the record names, and is not joined.\nAll of them are named in',
+    )
+    expect(said).toEqual(['the picture of frame 24 does not have the bytes that the record names, and is not joined'])
+    expect(JSON.parse(fs.readFileSync(path.join(dir, 'missing.json'), 'utf8'))).toMatchObject({ missing: 1, frames: [24], otherBytes: [24] })
+    expect(made(at('s3-bytes'))).toEqual([])
+    await machine(dir, [...ALL, 6])
+    fs.writeFileSync(path.join(dir, frameName(6)), await picture([0, 0, 0]))
+    const joined = (await joinDrawn({ list, step: 12, dir, out: at('s3-bytes', 'film.mp4'), strip: false, plates: at('plates'), say: () => {} })) as Any
+    expect([joined.otherBytes, joined.drawnFrames, joined.faults]).toEqual([[6], 26, ['the picture of frame 6 does not have the bytes that the record names, and is not joined']])
+    expect(far(colourIn(at('s3-bytes', 'film.mp4'), 3, 'middle'), colourOf(0)), 'frame 6 of the film is shown by frame 0').toBeLessThan(TOLERANCE)
+  }, 60_000)
 })
 
 describe('the frames of a globes shot come from plates (order 458, 3d)', () => {
@@ -819,7 +861,7 @@ describe('the join: with the strip or without, with a wav under it, with plates 
     const said: string[] = []
     let joined: Any
     try {
-      joined = (await drawnAnimatic({ plan: planFile, join: true, step: 12, frames: at('all'), strip: 'no', sound: at('short.wav'), plates: stray, out: at('asked.mp4') }, (line: string) => void said.push(line))) as Any
+      joined = (await drawnAnimatic({ plan: planFile, join: true, step: 12, engine: ENGINE, frames: at('all'), strip: 'no', sound: at('short.wav'), plates: stray, out: at('asked.mp4') }, (line: string) => void said.push(line))) as Any
       expect(process.exitCode).toBe(1)
     } finally {
       process.exitCode = code
@@ -832,7 +874,7 @@ describe('the join: with the strip or without, with a wav under it, with plates 
     expect(joined.faults).toEqual(['the plate of frame 12 is not of a globes shot, and is not shown'])
     expect(said.join('\n')).toContain('without the strip, with sound')
     expect([joinedFile(plan), joinedFile(plan, false)].map((f) => path.basename(f))).toEqual(['animatic-test-join.mp4', 'animatic-test-join-nostrip.mp4'])
-    await expect(drawnAnimatic({ plan: planFile, join: true, step: 12, frames: at('all'), sound: at('no-such.wav'), plates: at('plates'), out: at('asked2.mp4') }, () => {})).rejects.toThrow(/the sound is not there/)
+    await expect(drawnAnimatic({ plan: planFile, join: true, step: 12, engine: ENGINE, frames: at('all'), sound: at('no-such.wav'), plates: at('plates'), out: at('asked2.mp4') }, () => {})).rejects.toThrow(/the sound is not there/)
     await expect(drawnAnimatic({ plan: planFile, join: true, step: 12, frames: at('all'), sound: true, plates: at('plates') }, () => {})).rejects.toThrow(/--sound is given without the wav/)
   }, 120_000)
 })
