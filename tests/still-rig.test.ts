@@ -95,6 +95,17 @@ describe("the still's --rig takes every field it leaves out from the camera name
     }
   })
 
+  it('keeps a rig of the five over a name that is no camera of the config as the rig itself with the plain lens, as it was, and refuses that name where a field is left out', () => {
+    for (const id of ['constructor', '__proto__', 'toString', 'no-such-camera']) {
+      expect(numbers(poseWith(id, fiveOther)), id).toEqual(numbers(poseOf(fiveOther)))
+      expect(numbers(poseWith(id, { ...fiveOther, apertureMm: 0.7 })), id).toEqual(numbers(poseOf(fiveOther, { apertureMm: 0.7, focusShiftMm: 0 })))
+      const { yawDeg: _yaw, ...noYaw } = fiveOther
+      expect(() => poseWith(id, noYaw), id).toThrow(`no such camera: ${id}`)
+      expect(() => poseWith(id, {}), id).toThrow(`no such camera: ${id}`)
+      expect(() => poseById(id), id).toThrow(`no such camera: ${id}`)
+    }
+  })
+
   it("refuses a focus at or behind the lens with the camera's own distance where the rig gives none", () => {
     expect(() => poseWith('macro', { focusShiftMm: -150 })).toThrow('a rig over the camera macro puts the focus at or behind the lens: distanceMm (150) plus the focus shift (-150) is not above zero')
     expect(() => poseWith('macro', { distanceMm: 1, focusShiftMm: -1 })).toThrow('distanceMm (1) plus the focus shift (-1) is not above zero')

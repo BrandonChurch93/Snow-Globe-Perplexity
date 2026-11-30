@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { cameraById, config, type CameraSpec } from '../config'
+import { cameraById, cameras, config, type CameraSpec } from '../config'
 import type { Sample } from '../core/sampler'
 
 export interface Pose {
@@ -74,9 +74,9 @@ export const lensById = (id: string): { apertureMm: number; focusShiftMm: number
 export const poseById = (id: string): Pose => poseOf(cameraById(id), lensOf(id))
 /** A camera with a rig over it. Every field the rig leaves out is the named camera's, the aperture and the focus shift too: the camera that `{ camera: id, ...rig }` is in a plan (cut/FORM.md). */
 export function poseWith(id: string, rig: Partial<CameraSpec> & { apertureMm?: number; focusShiftMm?: number }): Pose {
-  const named: CameraSpec & { apertureMm: number; focusShiftMm: number } = { ...cameraById(id), ...lensById(id) }
   const given = Object.fromEntries(Object.entries(rig).filter(([, v]) => v !== undefined))
-  const full = { ...named, ...given }
+  const whole = (['fovDeg', 'distanceMm', 'yawDeg', 'pitchDeg', 'aimHeightMm'] as const).every((k) => Object.hasOwn(given, k))
+  const full = { ...(whole && !Object.hasOwn(cameras, id) ? {} : cameraById(id)), ...lensById(id), ...given } as CameraSpec & { apertureMm: number; focusShiftMm: number }
   if (!(full.distanceMm + full.focusShiftMm > 0)) throw new Error(`a rig over the camera ${id} puts the focus at or behind the lens: distanceMm (${full.distanceMm}) plus the focus shift (${full.focusShiftMm}) is not above zero`)
   return poseOf(full, { apertureMm: full.apertureMm, focusShiftMm: full.focusShiftMm })
 }
