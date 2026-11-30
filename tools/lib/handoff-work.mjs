@@ -2794,7 +2794,50 @@ export async function deliver(ctx, reportText) {
   // order 373, MUST 2: what the check passed with another opening pack than this clone holds now is not delivered
   if (!P.samePack(checked.pack, packHere)) return { pass: false, refused: true, pack: packHere, why: `nothing is delivered: the check passed with ${checked.pack ? `another opening pack (${P.packShort(checked.pack)})` : 'no opening pack named in its record'}, and the stamp of this clone names ${P.packShort(packHere)}. ${OTHER_PACK}` }
   const machine = X.readMachine()
-  const folder = path.join(machine.desktop, L.deliveryFolder(mode.small))
+  // Order 422, point 3 (the reader's line 54): the folder on the Desktop is taken once, here at the first look, by
+  // its real path with every parent resolved. A link above it is the owner's own (a Desktop that is kept in another
+  // place) and is resolved this once. Every copy, the report and the last look go by this path. The name of the
+  // folder itself is a place of the tool: what lies there and is not a real folder is in the way. It is not
+  // followed, not written and not removed, and the sentence says what lies there (the reader's line 33)
+  const folder = path.join(Place.realFolder(machine.desktop), L.deliveryFolder(mode.small))
+  const atFolder = Place.whatLies(folder)
+  if (atFolder !== 'nothing' && atFolder !== 'folder') {
+    const words = atFolder === 'file' ? 'a file lies at that path' : Place.IN_THE_WAY[atFolder]
+    return { pass: false, refused: true, why: `nothing is delivered: ${folder} is where the tool makes the folder of the delivery, and ${words}. The tool does not follow what lies there, and does not write to it, empty it or remove it. No record of the tool was changed. Brandon moves or renames what lies at ${folder}, then the same line is run again` }
+  }
+  // Which folder it is: its device, its number on that device and its real path. It is noted at the first look,
+  // or where nothing lay there then, as soon as the folder is made. Before each copy, before the report and at the
+  // last look the path is read again: where it is not that folder any more, the line is refused and writes nothing
+  // more
+  const whichFolder = () => {
+    try {
+      const s = fs.lstatSync(folder, { bigint: true, throwIfNoEntry: false })
+      return s?.isDirectory() ? { dev: s.dev, ino: s.ino, real: fs.realpathSync(folder) } : null
+    } catch {
+      return null
+    }
+  }
+  let first = whichFolder()
+  const layAtFirst = !!first
+  /** '' where what lay at the path of the folder at the first look still lies there, else the words that say what lies there now. */
+  const folderNow = () => {
+    const is = whichFolder()
+    const kind = Place.whatLies(folder)
+    if (!first && kind === 'nothing') return ''
+    if (first && is && is.dev === first.dev && is.ino === first.ino && is.real === first.real) return ''
+    let real = ''
+    try {
+      real = fs.realpathSync(folder)
+    } catch {}
+    if (kind === 'nothing') return 'nothing lies there now'
+    if (kind === 'link') return `a link lies there now${real ? `, which leads to ${real}` : ''}`
+    if (kind !== 'folder') return 'what lies there now is not a folder'
+    if (!first) return 'a folder lies there now that this run did not make'
+    return real && real !== first.real ? `that path leads to ${real} now` : 'another folder lies there now'
+  }
+  // a record of an earlier line may name the folder or the report by a path that leads through a link above the
+  // Desktop: it names the same place where its real path, with every parent resolved, is the path of this line
+  const sameAs = (named, real) => typeof named === 'string' && !!named && (named === real || Place.realFolder(named) === real)
   const report = path.join(folder, `${L.TITLE} - Render Report.txt`)
   const targets = L.KINDS.map((kind) => ({ kind, from: checked.files[kind], to: path.join(folder, L.deliveryName(kind, mode.format.width, mode.format.height)) }))
   const other = unexpectedEntries(folder, [...targets.map(({ to }) => path.basename(to)), path.basename(report)])
@@ -2808,7 +2851,7 @@ export async function deliver(ctx, reportText) {
   // of another origin in the folder, a file of the record missing or changed) the sentence says what the record
   // names, and says that the tool does not say whose files these are
   let earlier = ''
-  if (previous?.pass === true && previous.folder === folder && !P.samePack(previous.pack, packHere)) {
+  if (previous?.pass === true && sameAs(previous.folder, folder) && !P.samePack(previous.pack, packHere)) {
     const ended = readOr(path.join(ctx.H, 'ended.json'), {})?.deliver
     const when = previous.time ?? (ended?.state === 'PASS' ? ended.time : '')
     const of = when ? ` of ${when}` : ' before this one'
@@ -2817,7 +2860,7 @@ export async function deliver(ctx, reportText) {
     const packWas = previous.pack ? `the opening pack ${P.packShort(previous.pack)}` : ''
     const here = P.packShort(packHere)
     const named = Array.isArray(previous.files) ? previous.files : []
-    const inFolder = (f) => typeof f === 'string' && path.dirname(f) === folder
+    const inFolder = (f) => typeof f === 'string' && sameAs(path.dirname(f), folder)
     const theirs =
       named.some((f) => f?.kind === 'film-a') &&
       named.every((f) => inFolder(f?.file) && fileMatches(f.file, f.sha256, f.bytes)) &&
@@ -2883,13 +2926,26 @@ export async function deliver(ctx, reportText) {
       if (s.mtimeNs !== was.changed) return [`${name} (its time of change is not the one it had when the tool read it back)`]
       return []
     })
+  // the one record that a run writes before its last look is the record of its report: where it was written,
+  // the sentence names it, so that it does not say of every record what is not so of this one
+  const recordsSay = () => `${recorded ? ` but the one that names the report of this run (${path.join(ctx.H, DESKTOP_REPORT)})` : ''}${put.includes(path.basename(report)) ? '' : ', and this run wrote no report there'}`
+  /** Order 422, point 3 (the reader's line 54): null where the folder of the first look lies at its path, else the refusal that names both. */
+  const notTheFolder = (also = '') => {
+    const now = folderNow()
+    if (!now) return null
+    const had = put.length ? `This run had put these files into its folder: ${put.join(', ')}` : 'This run had put no file into its folder'
+    const then = layAtFirst ? 'a folder lay there' : first ? 'nothing lay there, and this run made its folder there' : 'nothing lay there'
+    return {
+      pass: false,
+      refused: true,
+      why: `the delivery stopped and wrote nothing more: what lies at the path of its folder on the Desktop is not what lay there at the first look. The path is ${folder}. At the first look ${then}; ${now}. ${had}. Nothing was deleted. No record of the tool was changed${recordsSay()}. Tell Brandon this sentence whole, and do not delete, rename, or replace anything in either place. Brandon puts back at that path the folder that lay there before, or moves away what lies there now, then the same line is run again${also ? `. ${ALSO}: ${also}` : ''}`,
+    }
+  }
   const leaveAfter = (names, atLast = [], also = '') => {
     // where this run put nothing there, the folder was left alone: what the last look found is named with the rest
     if (!put.length) return leave([...names, ...atLast], also)
     const wrote = put.includes(path.basename(report))
-    // the one record that a run writes before its last look is the record of its report: where it was written,
-    // the sentence names it, so that it does not say of every record what is not so of this one
-    const records = `${recorded ? ` but the one that names the report of this run (${path.join(ctx.H, DESKTOP_REPORT)})` : ''}${wrote ? '' : ', and this run wrote no report there'}`
+    const records = recordsSay()
     // order 419 c Two: what the next delivery line does with a report that already lies there
     const next = wrote
       ? 'it holds each copy that lies there against the checked file and the report against that record, copies none of them again, and writes no second report'
@@ -2920,9 +2976,9 @@ export async function deliver(ctx, reportText) {
   const written = readOr(path.join(ctx.H, DESKTOP_REPORT))
   const ownReport = !priorReport
     ? ''
-    : previous?.report === report && fileMatches(report, previous?.reportSha256)
+    : sameAs(previous?.report, report) && fileMatches(report, previous?.reportSha256)
       ? previous.reportSha256
-      : written?.report === report && typeof written.bytes === 'number' && fileMatches(report, written.sha256, written.bytes)
+      : sameAs(written?.report, report) && typeof written.bytes === 'number' && fileMatches(report, written.sha256, written.bytes)
         ? written.sha256
         : ''
   if (priorReport && !ownReport) return leave([path.basename(report)])
@@ -2942,10 +2998,14 @@ export async function deliver(ctx, reportText) {
   // the copies and the report, in a function of its own, so that every way it ends goes through the lines below it
   const copies = async () => {
     fs.mkdirSync(folder, { recursive: true })
+    // nothing lay at the path at the first look: the folder is noted now, as this run made it
+    first ??= whichFolder()
     const rows = []
     const files = []
     for (const { kind, from: f, to } of targets) {
       const name = path.basename(to)
+      const moved = notTheFolder()
+      if (moved) return moved
       if (!lay.has(name)) {
         // a name that was empty at the first look: what lies there now came in the meantime, and the copy itself
         // refuses what comes after this look (it is made exclusively)
@@ -2969,6 +3029,8 @@ export async function deliver(ctx, reportText) {
     }
     const pass = rows.every((r) => r.pass)
     if (!pass) return { pass, why: 'a copy on the Desktop is not the file that was checked', rows, folder, files, small: mode.small, pack: packHere }
+    const moved = notTheFolder()
+    if (moved) return moved
     const more = unexpectedEntries(folder, [...targets.map(({ to }) => path.basename(to)), ...(priorReport ? [path.basename(report)] : [])])
     if (more.length) return leaveAfter(more)
     let reportSha256
@@ -2995,6 +3057,9 @@ export async function deliver(ctx, reportText) {
     // and only then is a record or a report of the tool replaced and PASS said. A name that the tool did not put
     // there is the refusal of order 413 e: the records and the report of the run before stay as they were. What
     // comes into the folder after this look is after the delivery, and the PASS says what was so at this look
+    // the last look reads the path of the folder again (the reader's line 54)
+    const gone = notTheFolder()
+    if (gone) return gone
     const expected = [...targets.map(({ to }) => path.basename(to)), path.basename(report)]
     const last = unexpectedEntries(folder, expected)
     const changed = notAsNoted(expected)
@@ -3024,12 +3089,14 @@ export async function deliver(ctx, reportText) {
   // run before stay as they were
   if (!done.pass && !done.refused) {
     let strangers = []
+    const moved = notTheFolder(done.why)
     try {
-      strangers = unexpectedEntries(folder, [...lay, ...put, ...(priorReport ? [path.basename(report)] : [])])
+      if (!moved) strangers = unexpectedEntries(folder, [...lay, ...put, ...(priorReport ? [path.basename(report)] : [])])
     } catch (e) {
       ctx.note(`the folder could not be listed before the FAIL was recorded: ${String(e?.message ?? e)}`)
     }
-    if (strangers.length) done = leaveAfter(strangers, [], done.why)
+    if (moved) done = moved
+    else if (strangers.length) done = leaveAfter(strangers, [], done.why)
   }
   // Order 422 (the reader's line 65, three): the record kept aside stays where it lies until a new PASS is
   // recorded. It is not taken away here: this function ends before the record of this delivery is written. The

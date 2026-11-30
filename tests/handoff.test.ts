@@ -6357,12 +6357,14 @@ describe('order 413, b: a line that is refused before any work leaves the printe
  * `fill` puts a file at a given name of the Desktop folder after the given copy, with the bytes of a guest or with
  * the bytes of the file named by `from` (order 419 c); `atReport` puts a file of another origin into the folder as
  * the report on the Desktop is written (order 419 c Two); `change` changes a copy at that moment, after the tool
- * read it back: it grows, gets another time of change, or is taken away (order 422 point 3, the reader's line 57).
+ * read it back: it grows, gets another time of change, or is taken away (order 422 point 3, the reader's line 57);
+ * `swap` moves the folder away after the given copy and puts an empty folder, or a link to the folder named by
+ * `to`, at its path (the reader's line 54).
  */
 const delivery413 = (ended: Record<string, unknown> = {}) => {
   const all = { setup: at410('PASS', 1), doctor: at410('PASS', 2), test: at410('PASS', 3, { pack: HERE410 }), render: at410('PASS', 4, { pack: HERE410 }), check: at410('PASS', 5, { pack: HERE410 }), ...ended }
   const { root, H } = scratch410({ ended: all })
-  const home = path.join(root, 'home')
+  const home = path.join(fs.realpathSync(root), 'home')
   const desktop = path.join(home, 'Desktop')
   fs.mkdirSync(desktop, { recursive: true })
   const { width, height } = Work.modeOf({ T: { small: true } }, Work.loadCfg()).format
@@ -6383,6 +6385,12 @@ const delivery413 = (ended: Record<string, unknown> = {}) => {
       "  if (process.env.TEST_HOLD_FROM && copies >= Number(process.env.TEST_HOLD_FROM)) throw Object.assign(new Error('EBUSY: resource busy or locked, copyfile'), { code: 'EBUSY' })",
       '  const done = real.call(fs, from, to, mode)',
       "  if (process.env.TEST_DROP_AFTER && copies === Number(process.env.TEST_DROP_AFTER)) fs.writeFileSync(path.join(path.dirname(String(to)), 'Guest.txt'), 'a file of a guest')",
+      "  if (process.env.TEST_SWAP_AFTER && copies === Number(process.env.TEST_SWAP_AFTER)) {",
+      '    const dir = path.dirname(String(to))',
+      "    fs.renameSync(dir, dir + ' moved away')",
+      "    if (process.env.TEST_SWAP_TO) fs.symlinkSync(process.env.TEST_SWAP_TO, dir, 'dir')",
+      '    else fs.mkdirSync(dir)',
+      '  }',
       "  if (process.env.TEST_FILL_AFTER && copies === Number(process.env.TEST_FILL_AFTER)) fs.writeFileSync(path.join(path.dirname(String(to)), process.env.TEST_FILL_NAME), process.env.TEST_FILL_FROM ? fs.readFileSync(process.env.TEST_FILL_FROM) : 'a file of a guest')",
       '  return done',
       '}',
@@ -6401,8 +6409,8 @@ const delivery413 = (ended: Record<string, unknown> = {}) => {
       '}',
     ].join('\n') + '\n',
   )
-  /** The deliver line. `hold`: the copy to the Desktop from which on a program holds the file. `drop`: the copy after which a file of a guest appears. `fill`: the copy after which a file comes to a name of the folder. `atReport`: a file of a guest appears as the report is written. `change`: a copy is changed as the report is written. */
-  const line = ({ hold = 0, drop = 0, fill = null as null | { after: number; name: string; from?: string }, atReport = false, change = null as null | { how: 'grows' | 'time' | 'gone'; name: string } } = {}) =>
+  /** The deliver line. `hold`: the copy to the Desktop from which on a program holds the file. `drop`: the copy after which a file of a guest appears. `fill`: the copy after which a file comes to a name of the folder. `atReport`: a file of a guest appears as the report is written. `change`: a copy is changed as the report is written. `swap`: the copy after which the folder is moved away and another folder or a link lies at its path. */
+  const line = ({ hold = 0, drop = 0, fill = null as null | { after: number; name: string; from?: string }, atReport = false, change = null as null | { how: 'grows' | 'time' | 'gone'; name: string }, swap = null as null | { after: number; to?: string } } = {}) =>
     line410(root, 'deliver', [], 'fast-watch,linux,small', {
       HOME: home,
       USERPROFILE: home,
@@ -6415,6 +6423,8 @@ const delivery413 = (ended: Record<string, unknown> = {}) => {
       TEST_FILL_FROM: fill?.from ?? '',
       TEST_DROP_AT_REPORT: atReport ? '1' : '',
       TEST_CHANGE_AT_REPORT: change ? `${change.how}|${change.name}` : '',
+      TEST_SWAP_AFTER: swap ? String(swap.after) : '',
+      TEST_SWAP_TO: swap?.to ?? '',
     })
   return { root, H, home, desktop, folder, names, made, line }
 }
@@ -8164,6 +8174,98 @@ describe('order 419, c: a file that this run did not put into the folder on the 
       expect(all419(d.folder, d.names.slice(0, 2))).toEqual(copies)
     } finally {
       sweep410(d.root)
+    }
+  }, 240000)
+
+  it.skipIf(process.platform === 'win32')('419 c 7, command line, the folder is not the folder of the first look any more (order 422 point 3, the reader\'s line 54): after the second copy the folder is moved away, and a link to a folder that is not the tool\'s, or another folder, lies at its path. The line writes nothing more: no file comes into what lies at the path now, and the line is refused with the sentence that names the path, what lay there at the first look and what lies there now; the three files of the run before are the same by sha256, by size and by time. With the folder put back the same line passes and copies only the two that were not made', (ctx) => {
+    for (const how of ['link', 'folder'] as const) {
+      const d = earlier()
+      try {
+        const far = path.join(d.root, 'far', 'a folder of Brandon\'s')
+        fs.mkdirSync(far, { recursive: true })
+        if (how === 'link') {
+          // where this machine does not let a test make a link, the test says so and is skipped
+          link419(ctx, far, path.join(d.root, 'a link of the test'))
+        }
+        const away = `${d.folder} moved away`
+        const said = d.line({ swap: { after: 2, to: how === 'link' ? far : '' } })
+        // MEASURED first: nothing was written into what lies at the path now, and the two copies lie where they were made
+        expect(fs.readdirSync(far), `${how}: ${said.out}`).toEqual([])
+        expect(fs.readdirSync(d.folder), `${how}: ${said.out}`).toEqual([])
+        expect(fs.readdirSync(away).sort()).toEqual(d.names.slice(0, 2).sort())
+        expect(said.code, said.out).toBe(1)
+        expect(all419(d.H, KEPT), how).toEqual(d.before)
+        const now = how === 'link' ? `a link lies there now, which leads to ${far}` : 'another folder lies there now'
+        expect(said.last).toBe(
+          `FAIL: the delivery stopped and wrote nothing more: what lies at the path of its folder on the Desktop is not what lay there at the first look. The path is ${d.folder}. At the first look nothing lay there, and this run made its folder there; ${now}. This run had put these files into its folder: ${d.names.slice(0, 2).join(', ')}. Nothing was deleted. No record of the tool was changed, and this run wrote no report there. Tell Brandon this sentence whole, and do not delete, rename, or replace anything in either place. Brandon puts back at that path the folder that lay there before, or moves away what lies there now, then the same line is run again`,
+        )
+        expect(readJson(path.join(d.H, 'refused.json')).deliver).toMatchObject({ state: 'FAIL', refused: true })
+        // Brandon puts the folder back: the same line passes and copies only what was not made
+        if (how === 'link') fs.unlinkSync(d.folder)
+        else fs.rmdirSync(d.folder)
+        fs.renameSync(away, d.folder)
+        const copies = all419(d.folder, d.names.slice(0, 2))
+        const next = d.line()
+        expect(next.code, next.out).toBe(0)
+        expect(next.last).toContain(`PASS: the four files and the report are in ${d.folder}`)
+        expect(next.out.split('\n').filter((l) => l.includes('copying ')).map((l) => d.names.find((n) => l.includes(`copying ${n} `)))).toEqual(d.names.slice(2))
+        expect(all419(d.folder, d.names.slice(0, 2))).toEqual(copies)
+        expect(fs.readdirSync(far)).toEqual([])
+      } finally {
+        sweep410(d.root)
+      }
+    }
+  }, 240000)
+
+  it.skipIf(process.platform === 'win32')('419 c 8, command line, the path of the folder (order 422 point 3, the reader\'s line 54, and its line 33): a link above the Desktop is the owner\'s own and is resolved once, so that the line passes and names the folder by its real path in its sentence and in its record; a link at the name of the folder itself is in the way, and so is a file: the line is refused before any copy with a sentence that names the path and says what lies there, the link is not followed and not removed, and no record changes', (ctx) => {
+    const above = earlier()
+    try {
+      // a Desktop that is kept in another place: the Desktop of the home is a link to it
+      const real = path.join(above.root, 'kept in another place', 'Desktop')
+      fs.mkdirSync(real, { recursive: true })
+      fs.rmdirSync(above.desktop)
+      link419(ctx, real, above.desktop)
+      const folder = path.join(real, path.basename(above.folder))
+      const said = above.line()
+      expect(said.code, said.out).toBe(0)
+      expect(said.last).toContain(`PASS: the four files and the report are in ${folder}.`)
+      expect(readJson(above.record)).toMatchObject({ pass: true, folder, report: path.join(folder, REPORT) })
+      expect(fs.readdirSync(folder).sort()).toEqual([...above.names, REPORT].sort())
+      expect(lies419(above.desktop)).toBe(`a link to ${real}`)
+      // a record that names the folder and the report by the path through the link, as a line before this order
+      // wrote it, names the same place: the same line passes, copies nothing again and writes no second report
+      const through = path.join(above.desktop, path.basename(folder))
+      const record = readJson(above.record)
+      write410(above.record, JSON.stringify({ ...record, folder: through, report: path.join(through, REPORT) }))
+      fs.rmSync(path.join(above.H, 'desktop-report.json'), { force: true })
+      const lay = all419(folder, [...above.names, REPORT])
+      const next = above.line()
+      expect(next.code, next.out).toBe(0)
+      expect(next.last).toContain(`PASS: the four files and the report are in ${folder}.`)
+      expect(next.out).not.toContain('copying ')
+      expect(all419(folder, [...above.names, REPORT])).toEqual(lay)
+    } finally {
+      sweep410(above.root)
+    }
+    for (const what of ['link', 'file'] as const) {
+      const d = earlier()
+      try {
+        const far = path.join(d.root, 'far', 'a folder of Brandon\'s')
+        fs.mkdirSync(far, { recursive: true })
+        if (what === 'link') link419(ctx, far, d.folder)
+        else write410(d.folder, 'a file of Brandon\'s\n')
+        const lay = lies419(d.folder)
+        const said = d.line()
+        expect(said.code, said.out).toBe(1)
+        expect(said.last).toBe(`FAIL: nothing is delivered: ${d.folder} is where the tool makes the folder of the delivery, and ${what === 'link' ? 'a link lies at that path' : 'a file lies at that path'}. The tool does not follow what lies there, and does not write to it, empty it or remove it. No record of the tool was changed. Brandon moves or renames what lies at ${d.folder}, then the same line is run again`)
+        expect(lies419(d.folder)).toBe(lay)
+        expect(fs.readdirSync(far)).toEqual([])
+        expect(all419(d.H, KEPT)).toEqual(d.before)
+        expect(readJson(path.join(d.H, 'refused.json')).deliver).toMatchObject({ state: 'FAIL', refused: true })
+        expect(fs.existsSync(path.join(d.H, 'deliver-passed-before.json'))).toBe(false)
+      } finally {
+        sweep410(d.root)
+      }
     }
   }, 240000)
 })
