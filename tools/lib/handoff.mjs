@@ -1075,6 +1075,14 @@ export const STAND_INS = [
 ]
 export const STAND_IN_RECORDS = 'Upload Test Stand In - Render Records.zip'
 export const STAND_IN_SUMS = 'Upload Test Stand In - Render Sums.txt'
+/**
+ * Order 418 d: the line of a delivery that passed while plain files lay in its folder under names that a file
+ * manager gives its own files (.DS_Store, desktop.ini, Thumbs.db). It says what was measured: the names, that
+ * plain files lie there, and what the tool did not do with them. It does not say who wrote them.
+ */
+export const fileManagersSays = (folder, names) =>
+  `left as ${names.length === 1 ? 'it lies' : 'they lie'} in ${folder}: ${names.join(', ')} (${names.length === 1 ? 'a plain file under a name that a file manager gives its' : 'plain files under names that a file manager gives its'} own files). The tool did not read, change or remove ${names.length === 1 ? 'it. It is' : 'them. They are'} no part of the delivery, and no line of this tool sends ${names.length === 1 ? 'it' : 'them'}`
+
 export const recordsName = () => `${TITLE} - Render Records.zip`
 export const sumsName = () => `${TITLE} - Render Sums.txt`
 

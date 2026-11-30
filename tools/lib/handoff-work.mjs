@@ -2862,6 +2862,18 @@ function keepPassedBefore(ctx, previous) {
  */
 
 /**
+ * Order 418 d: the names that the file manager of a system gives the files it writes into a folder that was
+ * looked at in a window: .DS_Store on a Mac, desktop.ini and Thumbs.db on Windows. They are compared without
+ * regard to case, since Windows does not tell upper from lower case in a name. In the folder of the delivery,
+ * and nowhere else, such a name is not counted as a file that is not the tool's where a plain file lies there. A
+ * link or a folder of that name is counted as before. The tool never reads, changes, removes or sends such a
+ * file: the delivery copies by the names of its own four files and of its report, the upload takes its files from
+ * the records of the check and of the delivery, and the zip of the records takes the report alone from the Desktop.
+ */
+const FILE_MANAGERS_OWN = ['.ds_store', 'desktop.ini', 'thumbs.db']
+const fileManagersOwn = (folder, name) => FILE_MANAGERS_OWN.includes(String(name).toLowerCase()) && Place.whatLies(path.join(folder, name)) === 'file'
+
+/**
  * The delivery line: the four checked files and the report go into one folder on the Desktop.
  * @param {any} ctx what the word works with (makeCtx of tools/handoff.mjs)
  * @param {(facts: any) => string} reportText makes the text of the report from what was delivered
@@ -2928,8 +2940,11 @@ export async function deliver(ctx, reportText) {
   // Desktop: it names the same place where its real path, with every parent resolved, is the path of this line
   const sameAs = (named, real) => typeof named === 'string' && !!named && (named === real || Place.realFolder(named) === real)
   const report = path.join(folder, `${L.TITLE} - Render Report.txt`)
+  // order 418 d: the names in the folder that this delivery does not expect. A plain file under a name of a file
+  // manager's own is not among them, at the first look, between the copies and at the last look alike
+  const notExpected = (names) => unexpectedEntries(folder, names).filter((n) => !fileManagersOwn(folder, n))
   const targets = L.KINDS.map((kind) => ({ kind, from: checked.files[kind], to: path.join(folder, L.deliveryName(kind, mode.format.width, mode.format.height)) }))
-  const other = unexpectedEntries(folder, [...targets.map(({ to }) => path.basename(to)), path.basename(report)])
+  const other = notExpected([...targets.map(({ to }) => path.basename(to)), path.basename(report)])
   const previous = readOr(path.join(ctx.H, 'deliver.json'))
   // order 392, SHOULD 2: where the record of a delivery that passed names this folder and another opening pack than
   // the one here now, the refusal says so. It says what was measured and no more: the time and the pack the kept
@@ -2954,7 +2969,7 @@ export async function deliver(ctx, reportText) {
       named.some((f) => f?.kind === 'film-a') &&
       named.every((f) => inFolder(f?.file) && fileMatches(f.file, f.sha256, f.bytes)) &&
       (!previous.report || (inFolder(previous.report) && fileMatches(previous.report, previous.reportSha256))) &&
-      unexpectedEntries(folder, [...named.map((f) => path.basename(f.file)), ...(previous.report ? [path.basename(previous.report)] : [])]).length === 0
+      notExpected([...named.map((f) => path.basename(f.file)), ...(previous.report ? [path.basename(previous.report)] : [])]).length === 0
     const NOT_EXACT = 'The folder does not hold exactly the files that record names, each by its name and SHA-256, so the tool does not say whose files these are'
     const MOVE = 'Move or rename this folder yourself and tell me, then I run the same line again.'
     if (theirs) {
@@ -3120,7 +3135,7 @@ export async function deliver(ctx, reportText) {
     if (!pass) return { pass, why: 'a copy on the Desktop is not the file that was checked', rows, folder, files, small: mode.small, pack: packHere }
     const moved = notTheFolder()
     if (moved) return moved
-    const more = unexpectedEntries(folder, [...targets.map(({ to }) => path.basename(to)), ...(priorReport ? [path.basename(report)] : [])])
+    const more = notExpected([...targets.map(({ to }) => path.basename(to)), ...(priorReport ? [path.basename(report)] : [])])
     if (more.length) return leaveAfter(more)
     let reportSha256
     try {
@@ -3150,9 +3165,17 @@ export async function deliver(ctx, reportText) {
     const gone = notTheFolder()
     if (gone) return gone
     const expected = [...targets.map(({ to }) => path.basename(to)), path.basename(report)]
-    const last = unexpectedEntries(folder, expected)
+    const last = notExpected(expected)
     const changed = notAsNoted(expected)
     if (last.length || changed.length) return leaveAfter(last, changed)
+    // order 418 d: what lies there under a name of a file manager's own is said in a line above the verdict, which
+    // the report of this line holds. No record names it, and the sentence of the PASS is as it was
+    try {
+      const theirs = fs.readdirSync(folder).filter((n) => fileManagersOwn(folder, n)).sort()
+      if (theirs.length) ctx.say(L.fileManagersSays(folder, theirs))
+    } catch (e) {
+      ctx.note(`the folder could not be listed for the names of a file manager's own files: ${String(e?.message ?? e)}`)
+    }
     return { pass, why: `the four files and the report are in ${folder}. Next, only if Brandon says yes to sending them to the remote team: node tools/handoff.mjs upload. Then: node tools/handoff.mjs clean`, rows, folder, files, report, reportSha256, small: mode.small, pack: packHere, sources: checked.sources ?? null, time: new Date().toISOString() }
   }
   // Order 413 c: from here on the Desktop is written to. Wherever a delivery passed before, its record is made
@@ -3180,7 +3203,7 @@ export async function deliver(ctx, reportText) {
     let strangers = []
     const moved = notTheFolder(done.why)
     try {
-      if (!moved) strangers = unexpectedEntries(folder, [...lay, ...put, ...(priorReport ? [path.basename(report)] : [])])
+      if (!moved) strangers = notExpected([...lay, ...put, ...(priorReport ? [path.basename(report)] : [])])
     } catch (e) {
       ctx.note(`the folder could not be listed before the FAIL was recorded: ${String(e?.message ?? e)}`)
     }

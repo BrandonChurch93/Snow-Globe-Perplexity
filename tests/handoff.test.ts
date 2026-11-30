@@ -12395,3 +12395,155 @@ describe('order 418, the stop of a render counts what lies on disk: the render l
     }
   }, 900000)
 })
+
+// The Desktop of these lines is the folder Desktop in a home of the test, as in the tests of order 413: on Windows
+// the Desktop is not read from the home, so these tests are skipped there
+describe('order 418, d: a plain file in the folder of the delivery under a name that a file manager gives its own files (.DS_Store, desktop.ini, Thumbs.db, in upper or lower case) is no file of another origin for the delivery line; it is never read, changed, removed or sent, and every other guard of the folder stays', () => {
+  const WIN = process.platform === 'win32'
+  const REPORT = `${L.TITLE} - Render Report.txt`
+  // the second name as Windows also writes it
+  const THREE = ['.DS_Store', 'Desktop.ini', 'Thumbs.db']
+  const KEPT = ['deliver.json', 'report-deliver.txt', 'ended.json']
+  const put = (folder: string, name: string) => {
+    const f = write410(path.join(folder, name), `what a file manager wrote into ${name}\n`)
+    fs.utimesSync(f, new Date(Date.UTC(2026, 10, 1, 12)), new Date(Date.UTC(2026, 10, 1, 12)))
+    return f
+  }
+  const low = (names: string[]) => names.map((n) => n.toLowerCase())
+
+  it.skipIf(WIN)('418 d 1, command line, the reader\'s first case: after a delivery that passed, .DS_Store, Desktop.ini and Thumbs.db lie in the folder as plain files. The delivery line again passes with the same sentence and copies nothing again; a line above it names the three and says that they were left as they lie; the three are the same after it by sha256, by size and by time of change. The record of the delivery names the four files and the report and none of the three. The clean line then passes, the zip of the records holds the report of the Desktop and none of the three, and the three still lie in the folder as they were', () => {
+    const d = delivery413()
+    try {
+      const first = d.line()
+      expect(first.code, first.out).toBe(0)
+      expect(first.out).not.toContain('left as ')
+      for (const n of THREE) put(d.folder, n)
+      const before = all419(d.folder, THREE)
+      const again = d.line()
+      expect(again.code, again.out).toBe(0)
+      expect(again.last).toBe(first.last)
+      expect(again.last).toBe(`PASS: the four files and the report are in ${d.folder}. Next, only if Brandon says yes to sending them to the remote team: node tools/handoff.mjs upload. Then: node tools/handoff.mjs clean`)
+      expect(again.out).not.toContain('copying ')
+      expect(again.out).toContain(`left as they lie in ${d.folder}: ${[...THREE].sort().join(', ')} (plain files under names that a file manager gives its own files). The tool did not read, change or remove them. They are no part of the delivery, and no line of this tool sends them`)
+      expect(all419(d.folder, THREE)).toEqual(before)
+      expect(fs.readdirSync(d.folder).sort()).toEqual([...d.names, REPORT, ...THREE].sort())
+      // the record of the delivery, which the upload takes its files from, names none of the three
+      const record = readJson(path.join(d.H, 'deliver.json'))
+      expect(record.pass).toBe(true)
+      expect(record.files.map((f: { file: string }) => path.basename(f.file))).toEqual(d.names)
+      expect(path.basename(record.report)).toBe(REPORT)
+      for (const n of low(THREE)) expect(JSON.stringify(record).toLowerCase(), n).not.toContain(n)
+      // the clean line makes the zip of the records where a render left its record: the report of the Desktop is in it, and none of the three
+      write410(path.join(d.H, 'render-state.json'), JSON.stringify({ sessions: [] }))
+      own422(d.H)
+      const clean = line410(d.root, 'clean', [], 'fast-watch,linux,small', { HOME: d.home, USERPROFILE: d.home })
+      expect(clean.code, clean.out).toBe(0)
+      const zip = zipRead(path.join(d.H, 'upload', L.recordsName())).map((e: { name: string }) => e.name)
+      expect(zip).toContain(`Desktop/${REPORT}`)
+      for (const n of low(THREE)) expect(zip.filter((z: string) => z.toLowerCase().endsWith(n)), n).toEqual([])
+      expect(all419(d.folder, THREE)).toEqual(before)
+      expect(fs.readdirSync(d.folder).sort()).toEqual([...d.names, REPORT, ...THREE].sort())
+    } finally {
+      sweep410(d.root)
+    }
+  }, 240000)
+
+  it.skipIf(WIN)('418 d 2, command line, the reader\'s second case: in a first delivery .DS_Store comes into the folder right after the first copy. The line passes, the four files and the report are in the folder, .DS_Store lies there with the bytes it came with, a line above the verdict names it, and the record of the delivery that passed names none of it', () => {
+    const d = delivery413()
+    try {
+      const said = d.line({ fill: { after: 1, name: '.DS_Store' } })
+      expect(said.code, said.out).toBe(0)
+      expect(said.last).toBe(`PASS: the four files and the report are in ${d.folder}. Next, only if Brandon says yes to sending them to the remote team: node tools/handoff.mjs upload. Then: node tools/handoff.mjs clean`)
+      expect(said.out).toContain(`left as it lies in ${d.folder}: .DS_Store (a plain file under a name that a file manager gives its own files). The tool did not read, change or remove it. It is no part of the delivery, and no line of this tool sends it`)
+      expect(fs.readdirSync(d.folder).sort()).toEqual([...d.names, REPORT, '.DS_Store'].sort())
+      expect(fs.readFileSync(path.join(d.folder, '.DS_Store'), 'utf8')).toBe('a file of a guest')
+      const record = readJson(path.join(d.H, 'deliver.json'))
+      expect(record.pass).toBe(true)
+      expect(JSON.stringify(record).toLowerCase()).not.toContain('.ds_store')
+      expect(readJson(path.join(d.H, 'ended.json')).deliver).toMatchObject({ state: 'PASS' })
+    } finally {
+      sweep410(d.root)
+    }
+  }, 240000)
+
+  it.skipIf(WIN)('418 d 3, command line, the guards stay: after a delivery that passed, a folder under the name .DS_Store, a link under the name Thumbs.db, and a plain file under a name that is none of the three (desktop.ini.txt) each end the delivery line with the refusal that names it, as before; the link is not followed and not removed, the far file keeps its bytes, and deliver.json, ended.json and report-deliver.txt of the delivery that passed are the same by sha256, by size and by time of change. With a plain file .DS_Store beside it the refusal names the other file alone. A file that is none of the three and comes after the first copy of a first delivery stops that delivery as before', (ctx) => {
+    const d = delivery413()
+    const fresh = delivery413()
+    try {
+      const first = d.line()
+      expect(first.code, first.out).toBe(0)
+      const passed = all419(d.H, KEPT)
+      const refusedFor = (name: string) => {
+        const said = d.line()
+        expect(said.code, said.out).toBe(1)
+        expect(said.last).toBe(`FAIL: left the Desktop folder alone at ${d.folder}. It contains other or changed files: ${name}`)
+        expect(all419(d.H, KEPT)).toEqual(passed)
+      }
+      // a folder under one of the three names
+      fs.mkdirSync(path.join(d.folder, '.DS_Store'))
+      refusedFor('.DS_Store')
+      expect(lies419(path.join(d.folder, '.DS_Store'))).toBe('a folder that holds 0')
+      fs.rmdirSync(path.join(d.folder, '.DS_Store'))
+      // a plain file under a name that is none of the three, beside a plain file .DS_Store
+      put(d.folder, '.DS_Store')
+      const other = write410(path.join(d.folder, 'desktop.ini.txt'), 'a file of a guest')
+      refusedFor('desktop.ini.txt')
+      fs.rmSync(other)
+      // a file that is none of the three and comes after the first copy of a first delivery
+      const stopped = fresh.line({ fill: { after: 1, name: 'Thumbs.db.txt' } })
+      expect(stopped.code, stopped.out).toBe(1)
+      expect(stopped.last).toContain(`FAIL: stopped in the middle of the delivery to ${fresh.folder}: after the copies of this run began, the folder held what this run did not put there: Thumbs.db.txt. `)
+      // a link under one of the three names (where this machine lets a test make one)
+      const far = write410(path.join(d.root, 'far', 'a file that is not the tool\'s.txt'), 'the bytes of a file that is not the tool\'s\n')
+      const farWas = lies419(far)
+      link419(ctx, far, path.join(d.folder, 'Thumbs.db'))
+      refusedFor('Thumbs.db')
+      expect(lies419(path.join(d.folder, 'Thumbs.db'))).toBe(`a link to ${far}`)
+      expect(lies419(far)).toBe(farWas)
+    } finally {
+      sweep410(d.root)
+      sweep410(fresh.root)
+    }
+  }, 240000)
+
+  // the upload line asks GitHub, which no test does: the upload is called here with a stand-in for gh, as in test 7 h
+  it.skipIf(WIN)('418 d 4, the upload sends none of them: the record of a delivery that passed names the four files on the Desktop and its report, and .DS_Store, Desktop.ini and Thumbs.db lie beside them as plain files. The upload reads the four files from the Desktop, and the sums it writes name those four and the zip of the records and nothing else; the zip of the records holds the report of the Desktop and none of the three; the three are the same after it by sha256, by size and by time of change', async () => {
+    const f = await uploadFixture()
+    const fake = write410(path.join(f.t, 'gh'), ['#!/usr/bin/env node', "const a = process.argv.slice(2), last = a.at(-1)", "if (a[0] !== 'api') process.exit(0)", "if (a.includes('POST')) console.log(JSON.stringify({ id: 7, draft: true, html_url: 'https://example.invalid/draft', upload_url: '' }))", "else if (/\\/releases\\?/.test(last)) console.log('[]')", "else console.log(JSON.stringify({ private: true, permissions: { push: true } }))", ''].join('\n'))
+    fs.chmodSync(fake, 0o755)
+    const gh = vi.spyOn(Machine, 'locate').mockReturnValue({ file: fake, from: 'this test' })
+    try {
+      // the delivery on record: the four checked files lie on the Desktop alone, under the names of the delivery
+      const format = Work.modeOf(f.ctx, readJson(rel('config', 'showcase.json'))).format
+      const folder = path.join(f.t, 'Desktop', 'the folder of the delivery')
+      const checked = readJson(path.join(f.H, 'check.json')).files as Record<string, { kind: string; file: string; bytes: number; sha256: string }>
+      const files = L.KINDS.map((kind: string) => {
+        const to = path.join(folder, L.deliveryName(kind, format.width, format.height))
+        fs.mkdirSync(folder, { recursive: true })
+        fs.renameSync(checked[kind].file, to)
+        return { ...checked[kind], file: to }
+      })
+      const report = write410(path.join(folder, REPORT), 'the report of the delivery\n')
+      write410(path.join(f.H, 'deliver.json'), JSON.stringify({ pass: true, small: true, pack: HERE410, folder, files, report, reportSha256: L.sha256File(report), time: '2026-11-29T05:10:00.000Z' }))
+      for (const n of THREE) put(folder, n)
+      const before = all419(folder, THREE)
+      const Up = await import('../tools/lib/handoff-upload.mjs')
+      const r = await Up.upload(f.ctx)
+      // past the last refusal, where the sums and the zip are put into their places: the stand-in names no address
+      expect(r.pass).toBe(false)
+      expect(r.why).toContain('GitHub named no address to send the files of this release to')
+      const rows = fs.readFileSync(f.sums, 'utf8').split('\n').filter((l) => /^[0-9a-f]{64}\t/.test(l)).map((l) => l.split('\t'))
+      expect(rows.map((c) => c.at(-1))).toEqual([...files.map((x: { file: string }) => path.basename(x.file)), L.recordsName()])
+      expect(rows.slice(0, 4).map((c) => c[0])).toEqual(files.map((x: { sha256: string }) => x.sha256))
+      for (const n of low(THREE)) expect(fs.readFileSync(f.sums, 'utf8').toLowerCase(), n).not.toContain(n)
+      const zip = zipRead(f.zip).map((e: { name: string }) => e.name)
+      expect(zip).toContain(`Desktop/${REPORT}`)
+      for (const n of low(THREE)) expect(zip.filter((z: string) => z.toLowerCase().endsWith(n)), n).toEqual([])
+      expect(all419(folder, THREE)).toEqual(before)
+      expect(fs.readdirSync(folder).sort()).toEqual([...files.map((x: { file: string }) => path.basename(x.file)), REPORT, ...THREE].sort())
+    } finally {
+      gh.mockRestore()
+      f.end()
+    }
+  }, 120000)
+})
