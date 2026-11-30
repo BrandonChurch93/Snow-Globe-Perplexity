@@ -773,6 +773,19 @@ describe('the frames of a globes shot come from plates (order 458, 3d)', () => {
   })
 })
 
+describe("a take's count of plates is the count of plates shown (order 466 should 5, report 460 point 10)", () => {
+  it('counts the plates that a frame of the joined film is shown by: one off its frames that is shown counts, and one that lies between two of them does not', async () => {
+    const plates = await platesFolder(at('count', 'plates'), { '288.png': PLATES[288]!, '289.png': PLATES[324]!, '290.png': PLATES[360]!, '301.png': PLATES[324]!, '360.png': PLATES[360]! })
+    const joined = (await joinDrawn({ list, step: 12, dir: at('all'), out: at('count', 'film.mp4'), strip: false, plates, say: () => {} })) as Any
+    expect([joined.plates.frames, joined.plates.notShown]).toEqual([[288, 290, 301, 360], [289]])
+    const take = (id: string): Any => joined.takes.find((t: Any) => t.id === id)
+    expect([take('row-wide').plates, take('row-wide').shown, take('row-wide').longestHeldFrames], 'given are 288, 289, 290 and 301: shown are 288, 290 and 301').toEqual([3, 3, 59])
+    expect([take('row-near').plates, take('row-near').shown, take('row-near').longestHeldFrames]).toEqual([1, 1, 72])
+    expect([take('pull').drawn, take('pull').shown, take('pull').plates], 'the last frame of a take is on the sheet and in no frame of the film').toEqual([19, 18, undefined])
+    expect(far(colourIn(at('count', 'film.mp4'), 151, 'middle'), PLATES[324]!), 'frame 302 of the film is shown by the plate of frame 301').toBeLessThan(TOLERANCE)
+  })
+})
+
 describe('the join: with the strip or without, with a wav under it, with plates (order 458, 3b to 3d)', () => {
   let withStrip: Any
   let bare: Any

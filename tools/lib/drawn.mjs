@@ -37,8 +37,15 @@ function holdPictures(dir, recordFile, record, say) {
 }
 
 export function readPlan(file) {
-  const text = fs.readFileSync(path.resolve(String(file)), 'utf8')
-  const plan = JSON.parse(text)
+  if (typeof file !== 'string' || file === '') throw new Error('--plan needs the file of a plan, as cut/FORM.md describes it')
+  let plan
+  try {
+    plan = JSON.parse(fs.readFileSync(path.resolve(file), 'utf8'))
+  } catch (err) {
+    if (err instanceof SyntaxError) throw new Error(`the plan in ${file} is not JSON: ${err.message.replace(/\s+/g, ' ')}`)
+    throw new Error(err.code === 'ENOENT' ? `there is no plan at ${file}: the file is not there` : `the plan at ${file} cannot be read: ${err.message}`)
+  }
+  if (typeof plan !== 'object' || plan === null || Array.isArray(plan)) throw new Error(`the plan in ${file} is not an object with an id and a list of shots`)
   if (typeof plan.id !== 'string' || !/^[a-z0-9][a-z0-9-]*$/.test(plan.id)) throw new Error(`the plan in ${file} has no id of small letters, digits and hyphens`)
   return { plan, sha: sha256(JSON.stringify(plan)) }
 }
@@ -91,10 +98,7 @@ const placeOf = (file) => {
   return r && !r.startsWith('..') && !path.isAbsolute(r) ? r : file
 }
 
-/**
- * The frames to draw: every `step`th frame of the film, in passes, the coarsest first, so that a run that is stopped leaves a whole film at a lower rate.
- * After the coarsest pass comes the last frame of every take, which the sheet shows and the film at a lower rate does not.
- */
+/** The frames to draw, in passes, so that a run that is stopped leaves a whole film at a lower rate: the coarse grid, the take ends off the step's grid, the rest, and of the rest the shakes last. */
 export function passes(list, step, coarse) {
   const all = []
   for (let i = 0; i < list.frameCount; i += step) all.push(i)
@@ -199,11 +203,7 @@ function folderOf(d, want) {
   return why ? { why } : { record }
 }
 
-/**
- * Gathers the frames that several machines drew of one plan into one folder, which `--join` takes and which can be drawn into further.
- * A machine's folder is its `frame-NNNNNN.png` files and its `frames.json`; nothing else is read. A folder of another engine, plan, tier, format,
- * renderer, browser or set of assets is refused whole. A frame that two folders hold with other bytes is kept from the folder given first, named in `twice.json`, and a fault.
- */
+/** Gathers the folders that several machines drew of one plan into one: cut/FORM.md, "A plan drawn on several machines". */
 export function gatherFrames({ plan, sha, list, tier, format, engine = engineHash(), from, dir = framesDir(plan, format, tier), step = 0, say = console.log }) {
   formatById(format)
   const want = { plan: plan.id, planSha256: sha, engineHash: engine, tier, format, list }
@@ -431,15 +431,8 @@ function byTake(list, entries) {
 }
 
 /**
- * Joins the drawn frames of a plan into a film at film.previewFps, and lays the takes out on sheets.
- * Each frame of the joined film is a frame of the plan's film at its own time and, with the strip, carries its take, bar, beat, frame and time.
- * `strip: false` leaves the strip off. `sound` is a wav that is laid under the picture as it is, the film's length ruling; no mix is made here.
- * `list` is the cut list of the plan, worked out from the plan itself: the cut list in the folder's record is held against it and not read otherwise.
- * `step` is the step of the film that is asked for. The film is made of every `step`th frame, of the first and the last frame of every take, and of a plate
- * for the first frame of every take that is shown from plates: where one of them is not there, no film is written and all of them are named in `missing.json` in the folder.
- * `plates` is a folder with the frames of the takes that are shown from plates: the takes of a `globes` shot of which the folder holds no drawn frame.
- * `of` is the film that is asked: the plan's id and `planSha256`, the engine hash, the tier and the format. The folder's record is held against it, and every picture against the sha256 its record names.
- * `partial` asks for a film of what is there: the missing pictures are counted and named in the film's record, and the strip says of each frame that stands in for one that it does.
+ * Joins the drawn frames of a plan into a film at film.previewFps and lays the takes out on sheets: cut/FORM.md, "An animatic of a plan".
+ * `list` is the plan's own cut list and `of` the film that is asked, which the folder's record is held against.
  * @param {{ dir: string, out: string, list: Record<string, any>, of?: Record<string, string>, step?: number, partial?: boolean, strip?: boolean, sound?: string | null, plates?: string | null, say?: (line: string) => void }} options
  */
 export async function joinDrawn({ dir, out, list, of = {}, step, partial = false, strip: withStrip = true, sound = null, plates = null, say = console.log }) {
@@ -528,6 +521,7 @@ export async function joinDrawn({ dir, out, list, of = {}, step, partial = false
     return held.get(key)
   }
   const platesShown = new Map()
+  const shownIn = new Map(list.takes.map((t) => [t.id, new Set()]))
   const wantedIn = new Map(list.takes.map((t) => [t.first, fromPlates(t) ? [t.first] : wanted.filter((f) => f >= t.first && f <= t.last)]))
   let standIns = 0
   const frameAt = async (n) => {
@@ -538,6 +532,7 @@ export async function joinDrawn({ dir, out, list, of = {}, step, partial = false
     const d = pictureOf(list, have, f)
     const missing = standsInFor({ frame: f, shown: d, wanted: wantedIn.get(t.first), have })
     if (missing !== null) standIns++
+    if (d !== null) shownIn.get(t.id).add(d)
     if (plate && d !== null) {
       const shown = platesShown.get(d) ?? { frame: d, file: path.basename(plateFiles.get(d)), sha256: fileSha(plateFiles.get(d)), take: t.id, first: f, last: f, joinedFrames: 0 }
       shown.last = f
@@ -621,10 +616,9 @@ export async function joinDrawn({ dir, out, list, of = {}, step, partial = false
   for (const c of cuts) if (!c.onBeatLine) faults.push(`the cut at frame ${c.frame} is not on a beat line of the joined film`)
   const takes = list.takes.map((t) => {
     const plate = fromPlates(t)
-    const own = (plate ? plateFrames : drawn).filter((d) => d >= t.first && d <= t.last)
-    const shown = own.filter((d) => d % per === 0)
+    const shown = [...shownIn.get(t.id)].sort((a, b) => a - b)
     const gaps = shown.map((d, i) => (shown[i + 1] ?? t.last + 1) - d)
-    return { id: t.id, shot: t.shot, kind: t.kind, first: t.first, last: t.last, cut: t.cut, drawn: plate ? 0 : own.length, ...(plate ? { plates: own.length } : {}), shown: shown.length, longestHeldFrames: gaps.length ? Math.max(...gaps) : null }
+    return { id: t.id, shot: t.shot, kind: t.kind, first: t.first, last: t.last, cut: t.cut, drawn: plate ? 0 : drawn.filter((d) => d >= t.first && d <= t.last).length, ...(plate ? { plates: shown.length } : {}), shown: shown.length, longestHeldFrames: gaps.length ? Math.max(...gaps) : null }
   })
   const elsewhere = change.map((v, n) => (cutFrames.has(n) ? 0 : v))
   const most = elsewhere.indexOf(Math.max(...elsewhere))
@@ -710,10 +704,7 @@ async function sheetsOf({ dir, record, list, drawn, plateFrames = [], plateFiles
   return files
 }
 
-/**
- * `npm run animatic -- --plan <file>`: draws the plan's frames from the film's own cameras and joins them (cut/FORM.md).
- * `--join` joins what is drawn without drawing more, `--join no` draws and does not join, `--gather <dir> ...` gathers the folders of several machines.
- */
+/** `npm run animatic -- --plan <file>`, as cut/FORM.md says it. */
 export async function drawnAnimatic(args, say = console.log) {
   const { plan, sha } = readPlan(args.plan)
   const tier = typeof args.tier === 'string' ? args.tier : 'draft'
@@ -736,7 +727,10 @@ export async function drawnAnimatic(args, say = console.log) {
     if (got.faults) process.exitCode = 1
     if (args.join !== true) return got
     if (got.faults && args.partial !== true) throw new Error(`the join is not begun: the gather ${got.faultWords.join(', and ')}. Join what is gathered with --join by itself, or ask for a film of what is there with --partial.`)
-  } else if (args.join !== true) await drawFrames({ plan, sha, tier, format, step, coarse, first: num(args.first), last: num(args.last), dir, say })
+  } else if (args.join !== true) {
+    if (args.coarse !== undefined && !(coarse > step && Number.isInteger(coarse / step))) say(`--coarse ${args.coarse} is not a whole multiple of the step of ${step} frames and greater than it, so no coarse pass is drawn: the frames of the step are drawn in their order`)
+    await drawFrames({ plan, sha, tier, format, step, coarse, first: num(args.first), last: num(args.last), dir, say })
+  }
   if (args.join === 'no') return { dir }
   const of = { plan: plan.id, planSha256: sha, engineHash: typeof args.engine === 'string' ? args.engine : engineHash(), tier, format }
   const out = typeof args.out === 'string' ? path.resolve(args.out) : joinedFile(plan, strip)
