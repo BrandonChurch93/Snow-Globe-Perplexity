@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 361 · 2026-11-30 15:08 UTC
+Status 362 · 2026-11-30 15:53 UTC
 
-- `out/stills/status/status-361-1.jpg`: Still 624. The first picture of the shot of four globes that ends the new cut, frame 0 of its 576, at 1920x1080 at the final quality: the camera low and near at fall, summer and spring behind it. Winter is still outside the left of the picture and comes in as the camera goes round. Its builder's picture, not on the main branch yet.
-- `out/stills/status/status-361-2.jpg`: Still 625. The four globes on their arc in one picture before they are shaken, winter, spring, summer and fall from the left, in winter's room, at 1920x1080 at the final quality. By their builder's measure the four fill 84 % of the width. Not on the main branch yet.
-- `out/stills/status/status-361-3.jpg`: Still 626. The last picture of the new cut: the same four places after the shake, each globe landed in its next season, spring, summer, fall and winter from the left, at 1920x1080 at the final quality. Not on the main branch yet.
-- `out/stills/status/status-361-4.jpg`: Still 627. The smaller moment after summer, a sheet of two: winter, spring and summer in a line into the depth in summer's room, at the first camera left and at the last camera right. Nobody is shaken. Its builder's sheet, not on the main branch yet.
+- `out/stills/status/status-362-1.jpg`: Still 628. The picture the new cut opens on, at 1920x1080 at the final quality: close on winter's cottage with its wreath and lit windows, the lamp in the middle and the tree at the right, its trunk widening into the remade foot behind a hump of snow. Drawn for the scouts' order on the cut tool's branch with the remade foot merged in.
+- `out/stills/status/status-362-2.jpg`: Still 629. The foot of winter's tree cut out of Still 628 at its own size. The bark runs down into the foot in one piece. Still off and to be mended: the snow meets the bark in a knife sharp line, the foot's lower edge runs level, and its right side is dark.
+- `out/stills/status/status-362-3.jpg`: Still 630. Five pictures along summer's first take, the whole globe after its landing and the camera going round to its left side, each drawn at 1920x1080 at the final quality and shown small. The first four hold and the fourth is the best. In the fifth the room is black at the right, so the take will end earlier.
+- `out/stills/status/status-362-4.jpg`: Still 631. Five pictures along fall's first take, from the whole globe after its landing in through the leaves to the cottage door, each drawn at 1920x1080 at the final quality and shown small, with the scout's words under each. The scout says all five hold.
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-11-30 15:08 UTC
-clock: phase 6, tick of 36.7 minutes
-phase 6: 108.31 h used of its 12.00 h box
-allowance (after the review): 108.31 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 108.31 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-11-30 15:53 UTC
+clock: phase 6, tick of 45.5 minutes
+phase 6: 109.06 h used of its 12.00 h box
+allowance (after the review): 109.06 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 109.06 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
