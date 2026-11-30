@@ -188,4 +188,5 @@ With the shots of today, which give no takes, the differences are these and no o
 - A frame of the joined film is the frame of the film at the same time. Where that frame is not drawn it is shown by the latest drawn frame of its own take, never by a frame of another take: a cut stays on its beat line whatever the step is. The step has to draw the first frame of every take.
 - Every frame carries the plan, its take, the bar and the beat counted from 0 as the cut list counts them, its frame of the film and its time.
 - Beside the film the tool writes `out/animatic-<id>.json`, with how far the picture changes at every cut as it is read back from the film, and sheets of the takes: the first frame, a middle one and the last of each take.
+- `planSha256` in that record and in `frames.json` of the drawn frames is the sha256 of the plan as data, the file read and written again without its spaces and line breaks. It is not the sha256 of the file: a plan that is only laid out anew keeps its frames.
 - The takes of a `globes` shot are shown by a plate that says they cannot be drawn yet.
