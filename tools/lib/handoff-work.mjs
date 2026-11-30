@@ -87,6 +87,23 @@ function trackChild(ctx, pid, on) {
  */
 export const watchedTool = (tool, args) => !(tool === 'master.mjs' && (args.includes('--encode') || args.includes('--collect')))
 
+/**
+ * Order 410, MUST 5: the name of a started program in a sentence. A tool of this clone is named by its file under
+ * the clone and what it was started with (tools/master.mjs --what film-b ...), another program by its file's name.
+ * A path inside the clone is written from the clone on. The name is cut after 120 characters. No "node" stands
+ * before it: it is a name, and no line to run.
+ */
+export function startedName(file, args) {
+  const under = (word) => {
+    if (!path.isAbsolute(word)) return word
+    const inClone = path.relative(rel(), word)
+    return inClone && !inClone.startsWith('..') && !path.isAbsolute(inClone) ? inClone.split(path.sep).join('/') : word
+  }
+  const words = (file === process.execPath ? [...args] : [path.basename(String(file)), ...args]).map((w) => under(String(w)))
+  const name = words.join(' ').replace(/\s+/g, ' ').trim()
+  return name.length > 120 ? `${name.slice(0, 120)} ...` : name
+}
+
 export function runFile(ctx, file, args, onLine = null, watched = false) {
   return new Promise((resolve) => {
     const t0 = Date.now()
@@ -99,8 +116,9 @@ export function runFile(ctx, file, args, onLine = null, watched = false) {
     }
     trackChild(ctx, child.pid, true)
     // the work in the background knows from here when this tool last moved (tools/handoff.mjs, the watch)
+    // (order 410, MUST 5: by its number and its name, so that the lines it writes are kept as its own)
     const watch = watched ? ctx.watch : null
-    watch?.started(child.pid)
+    watch?.started(child.pid, startedName(file, args))
     const tail = []
     let rest = ''
     const line = (l) => {
@@ -108,7 +126,7 @@ export function runFile(ctx, file, args, onLine = null, watched = false) {
       tail.push(l)
       if (tail.length > 80) tail.shift()
       ctx.note(`  | ${l}`)
-      watch?.said(l)
+      watch?.said(l, child.pid)
       onLine?.(l)
     }
     const take = (d) => {

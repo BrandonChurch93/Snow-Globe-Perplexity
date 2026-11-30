@@ -27,7 +27,7 @@ const ownTests = (line, list) => list.map((says) => ({ line, says, own: true }))
 const stops = () => {
   const out = []
   for (const how of /** @type {const} */ (['gone', 'silent', 'still'])) {
-    const more = { how, minutes: 20, seconds: 2700, last: 'frame 12 of 600' }
+    const more = { how, minutes: 20, seconds: 2700, tools: [{ name: 'tools/master.mjs --what film-b', last: 'frame 12 of 600' }] }
     out.push(A.stopVerdict({ cmd: 'check', stops: 1, line: LINE('check'), ...more }).why)
     out.push(A.stopVerdict({ cmd: 'check', stops: 2, line: LINE('check'), ...more }).why)
     out.push(A.stopVerdict({ cmd: 'render', stops: 1, line: LINE('render'), ...more }).why)
@@ -35,6 +35,9 @@ const stops = () => {
     out.push(A.stopVerdict({ cmd: 'render', stops: 2, made: false, line: LINE('render'), ...more }).why)
     out.push(A.stopVerdict({ cmd: 'upload', stops: 3, line: LINE('upload'), ...more }).why)
   }
+  // order 410, MUST 5: a tool that stood still and wrote no line, and more than one tool at work
+  out.push(A.stopVerdict({ cmd: 'check', stops: 1, how: 'still', seconds: 2700, line: LINE('check'), tools: [{ name: 'tools/master.mjs --calibrate', last: '' }] }).why)
+  out.push(A.stopVerdict({ cmd: 'check', stops: 1, how: 'still', seconds: 2700, line: LINE('check'), tools: [{ name: 'tools/master.mjs --calibrate', last: '' }, { name: 'tools/simcache.mjs', last: 'frame 12 of 600' }] }).why)
   // order 410, MUST 1: a stop at which a process on the records lives on and was left names it, and names no line
   for (const how of /** @type {const} */ (['still', 'gone', 'silent'])) out.push(A.stopVerdict({ cmd: 'render', stops: 1, how, minutes: 20, seconds: 2700, line: LINE('render'), left: 'process 4242 lives and is left alone, because the tool could not show it to be its own' }).why)
   return out

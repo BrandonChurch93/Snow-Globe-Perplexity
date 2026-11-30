@@ -4803,7 +4803,7 @@ describe('order 396: work in the background that has stood still for a stated ti
     }
     fs.rmSync(root, { recursive: true, force: true })
   }
-  const STOOD = (seconds: number, last: string) => new RegExp(`^FAIL: "still-test" was stopped before it ended: it stood still: nothing moved for (${seconds}|${seconds + 1}) s \\(no line of the tool it had started, no new frame, no file of the work that grew\\), so the tool ended it and the browsers it had recorded\\. The last line that tool wrote: "${last}"\\.`)
+  const STOOD = (seconds: number, last: string) => new RegExp(`^FAIL: "still-test" was stopped before it ended: it stood still: nothing moved for (${seconds}|${seconds + 1}) s \\(no line of the tool it had started, no new frame, no file of the work that grew\\), so the tool ended it and the browsers it had recorded\\. The tool that stood still: tools/handoff-stand-in\\.mjs (close|frame|never|more) out/work/handoff/still-test ${seconds}\\. The last line that tool wrote: "${last}"\\.`)
   const AGAIN = 'Nothing finished is lost. Run the same line again and it carries on: node tools/handoff.mjs still-test'
 
   it.skipIf(WIN)('1, a started tool that goes silent and never ends is ended by the work itself with the browser it recorded, and the word ends as a stop that is counted once: a hang in a close, and a frame that never answers', () => {
@@ -5009,7 +5009,7 @@ describe('order 396: work in the background that has stood still for a stated ti
     // the file names the new FAIL once, where it lists the stops, with the number; no command is added
     const flat = guide.replace(/\s+/g, ' ')
     expect(flat.split('it stood still').length - 1).toBe(1)
-    expect(flat).toContain(`One stop the tool makes itself. Work in the background that stands still is ended by the tool: when a tool it started has written no line, finished no new frame and written no file of the work for ${L.STILL_MINUTES} minutes (longer on a machine whose short test measured slow frames), the work ends that tool, all that the tool had started and the browsers it recorded, and the last line says \`FAIL: "<word>" was stopped before it ended: it stood still\`, with how long nothing moved and the last line that tool wrote. It is a stop like every other: it is counted, nothing finished is lost, and the rule above holds for it.`)
+    expect(flat).toContain(`One stop the tool makes itself. Work in the background that stands still is ended by the tool: when a tool it started has written no line, finished no new frame and written no file of the work for ${L.STILL_MINUTES} minutes (longer on a machine whose short test measured slow frames), the work ends that tool, all that the tool had started and the browsers it recorded, and the last line says \`FAIL: "<word>" was stopped before it ended: it stood still\`, with how long nothing moved, which tool stood still and the last line that tool wrote, if it wrote one. It is a stop like every other: it is counted, nothing finished is lost, and the rule above holds for it.`)
     // (order 423, d: the row says what the tool knows when it answers, and no more)
     // (order 422, point 4: rule 9 of the file gained a line, so the two lines lie one line further down)
     expect(guide.split('\n')[74]).toContain('| `RUNNING:` | 3 | the work was alive in the background when the line answered | run the very same line again, as often as it takes. Start nothing else in between |')
@@ -10922,7 +10922,8 @@ describe('order 430, c: an end is said only after it happened, and no process th
       expect(readJson(recordOf(H, quiet.pid))).toMatchObject({ pid: quiet.pid, left: { why: NO_START } })
       // the stop says no end of all, and names what was left; what the work itself had started is gone
       expect(r.last).toContain(`it stood still: nothing moved for`)
-      expect(r.last).toContain(`and the tool did not end every process on its records: ${left}. The last line that tool wrote: "stand-in: closing the browser".`)
+      // (order 410, MUST 5: the stop names the tool that stood still before its last line)
+      expect(r.last).toContain(`and the tool did not end every process on its records: ${left}. The tool that stood still: tools/handoff-stand-in.mjs close out/work/handoff/still-test 3. The last line that tool wrote: "stand-in: closing the browser".`)
       expect(r.last).not.toContain('so the tool ended it and the browsers it had recorded')
       // order 410, MUST 1 b (ruling 2 g): the stop that left a process names no line, at the first stop too
       expect(r.last.endsWith('Nothing finished is lost. Do not run the line again: stop and give Brandon the report')).toBe(true)
@@ -12321,7 +12322,7 @@ describe('order 418, the stop of a render counts what lies on disk: the render l
 
   /** The first words of the line the film's tool writes for a frame of the chunk that is not finished. */
   const FRAME_LINE = (frame: number) => `[1] ${filmToolLine({ chunk: { first: 6, last: 11 }, frame, seconds: 0, left: 0, average: 0, samples: 2 }).split(' · ').slice(0, 3).join(' · ')} · `
-  const STOOD = new RegExp(`^FAIL: "render" was stopped before it ended: it stood still: nothing moved for \\d+ s \\(no line of the tool it had started, no new frame, no file of the work that grew\\), so the tool ended it and the browsers it had recorded\\. The last line that tool wrote: "(.+)"\\. Nothing finished is lost\\. `)
+  const STOOD = new RegExp(`^FAIL: "render" was stopped before it ended: it stood still: nothing moved for \\d+ s \\(no line of the tool it had started, no new frame, no file of the work that grew\\), so the tool ended it and the browsers it had recorded\\. The tool that stood still: tools/master\\.mjs --what film-b [^"]+\\. The last line that tool wrote: "(.+)"\\. Nothing finished is lost\\. `)
 
   it.skipIf(!LINUX || !BUILT)('418 c, command line, the watched pair: node tools/handoff.mjs render and the same line again, with the stand-in of the film\'s tool held before frame 9 and after the restart before frame 10. The first stop is recorded with the 15 frames that lie on disk (two finished chunks and three PNGs in work). The restart keeps the three PNGs and draws one more. The second stop is recorded with the 16 frames that lie on disk and not with fewer, the last heartbeat of that work says 16 too, and the stop is not final: its sentence names the render line and does not say that no more frames were done', async () => {
     const p = await watchedPair()
@@ -12635,7 +12636,8 @@ describe('order 410, MUST 1: a tool that the work started is ended with all that
       expect(await goneWatch(start.grandchild as number), 'what that one had started').toBe(true)
       expect(r.out).toContain('MEASURED: ended 1 recorded tool and 0 recorded browsers left by the handoff, and 2 processes that a recorded tool had started')
       // the sentence of the stop is the one of every stop of the watch, and no record of a tool is left
-      expect(r.last).toContain('so the tool ended it and the browsers it had recorded. The last line that tool wrote: "stand-in: a tree is started".')
+      // (order 410, MUST 5: the stop names the tool that stood still before its last line)
+      expect(r.last).toContain('so the tool ended it and the browsers it had recorded. The tool that stood still: tools/handoff-stand-in.mjs tree out/work/handoff/still-test 3. The last line that tool wrote: "stand-in: a tree is started".')
       expect(r.last.endsWith('Nothing finished is lost. Run the same line again and it carries on: node tools/handoff.mjs still-test')).toBe(true)
       expect(fs.existsSync(path.join(H, 'children.json'))).toBe(false)
       // the same line again carries on and ends well: nothing was left that stands in its way
@@ -13032,4 +13034,60 @@ describe('order 410, MUST 1: a tool that the work started is ended with all that
       sweepWatch(root)
     }
   }, 120000)
+})
+
+describe('order 410, MUST 5: the stop of work that stood still names the tool that stood still and that tool\'s own last line', () => {
+  const WIN = process.platform === 'win32'
+  const SILENT = 'tools/handoff-stand-in.mjs silent out/work/handoff/still-test 3'
+  const FIRST_LINE = 'stand-in: the one line of a tool that ends well'
+
+  it.skipIf(WIN)('410 MUST 5 1, command line: a first started tool writes one line and ends well, a second one writes nothing and never ends. The stop names the second by its file and what it was started with, says that it wrote no line, and holds no line of the first, in its sentence, in the record and in its report', () => {
+    const { root, H } = scratchWatch()
+    try {
+      const r = toItsEndWatch(root, 'line-then-silent')
+      expect(r.code, r.out).toBe(1)
+      // red on the commit before: the stop said the first tool's line as the last line of the tool that stood still
+      expect(r.last).not.toContain(FIRST_LINE)
+      expect(r.last).toMatch(new RegExp(`^FAIL: "still-test" was stopped before it ended: it stood still: nothing moved for (3|4) s \\(no line of the tool it had started, no new frame, no file of the work that grew\\), so the tool ended it and the browsers it had recorded\\. The tool that stood still: ${SILENT.replace(/\./g, '\\.')}\\. That tool wrote no line\\. Nothing finished is lost\\. Run the same line again and it carries on: node tools/handoff\\.mjs still-test$`))
+      // both were started, one after the other, and the first had ended before the second began
+      const starts = startsWatch(H)
+      expect(starts.length).toBe(2)
+      expect(Machine.processStart(starts[0].tool)).toBeNull()
+      // the record holds the sentence, and the report holds the lines by tool: the one that stood still wrote none
+      expect(readJson(path.join(H, 'job.json'))).toMatchObject({ cmd: 'still-test', state: 'stopped', stops: 1, final: false, why: r.last.replace(/^FAIL: /, '') })
+      const report = fs.readFileSync(path.join(H, 'report-still-test.txt'), 'utf8')
+      expect(report).toContain(`the last lines of the tool that stood still, ${SILENT} (0):`)
+      expect(report).not.toContain(`| ${FIRST_LINE}`)
+      expect(report.trimEnd().split('\n').at(-1)).toBe(r.last)
+    } finally {
+      sweepWatch(root)
+    }
+  }, 240000)
+
+  it('410 MUST 5 2, by the function: the sentence of the stop with one tool that wrote a line, one tool that wrote none, and two tools at work, each named with its own; a caller that names no tool gets the words of before', () => {
+    const line = 'node tools/handoff.mjs check'
+    const head = '"check" was stopped before it ended: it stood still: nothing moved for 45 min (no line of the tool it had started, no new frame, no file of the work that grew), so the tool ended it and the browsers it had recorded. '
+    const foot = `. Nothing finished is lost. Run the same line again and it carries on: ${line}`
+    const stop = (tools: { name: string; last?: string }[], last = '') => A.stopVerdict({ cmd: 'check', stops: 1, how: 'still', seconds: 2700, line, tools, last }).why
+    // red on the commit before, each of the three: the tool is not named, and the line is the one the caller gave
+    expect(stop([{ name: 'tools/master.mjs --what film-b --first 0 --last 5', last: 'frame 12 of 600' }], 'a line of a tool that had ended')).toBe(`${head}The tool that stood still: tools/master.mjs --what film-b --first 0 --last 5. The last line that tool wrote: "frame 12 of 600"${foot}`)
+    expect(stop([{ name: 'tools/master.mjs --calibrate', last: '' }], 'a line of a tool that had ended')).toBe(`${head}The tool that stood still: tools/master.mjs --calibrate. That tool wrote no line${foot}`)
+    expect(stop([{ name: 'tools/master.mjs --calibrate' }, { name: 'tools/simcache.mjs film-b', last: 'frame 12 of 600' }])).toBe(`${head}The tools that stood still: tools/master.mjs --calibrate (it wrote no line); tools/simcache.mjs film-b (its last line: "frame 12 of 600")${foot}`)
+    // a line of many words is flattened and cut as before, and a name too
+    expect(stop([{ name: `tools/x.mjs ${'a'.repeat(300)}`, last: `one\n  two ${'b'.repeat(300)}` }])).toBe(`${head}The tool that stood still: ${`tools/x.mjs ${'a'.repeat(300)}`.slice(0, 160)}. The last line that tool wrote: "${`one two ${'b'.repeat(300)}`.slice(0, 240)}"${foot}`)
+    // no tool named: the words of before, which the older tests of the function hold
+    expect(stop([], 'frame 12 of 600')).toBe(`${head}The last line that tool wrote: "frame 12 of 600"${foot}`)
+    expect(stop([])).toBe(`${head}The last line that tool wrote: none${foot}`)
+  })
+
+  it('410 MUST 5 3, by the function: the name of a started tool in a sentence is its file under the clone and what it was started with, a path inside the clone is written from the clone on, another program is named by its file\'s name, and a long name is cut', async () => {
+    const Work: any = await import('../tools/lib/handoff-work.mjs')
+    expect(Work.startedName(process.execPath, [rel('tools', 'master.mjs'), '--what', 'film-b', '--first', '0', '--last', '5'])).toBe('tools/master.mjs --what film-b --first 0 --last 5')
+    expect(Work.startedName(process.execPath, [rel('tools', 'shutter-frame.mjs'), '--out', rel('out', 'work', 'handoff', 'test', 'frames')])).toBe('tools/shutter-frame.mjs --out out/work/handoff/test/frames')
+    expect(Work.startedName(path.join(path.sep, 'somewhere', 'bin', 'ffmpeg'), ['-i', 'a.mp4'])).toBe('ffmpeg -i a.mp4')
+    const long = Work.startedName(process.execPath, [rel('tools', 'master.mjs'), ...Array.from({ length: 60 }, (_, i) => `--word${i}`)])
+    expect(long.length).toBe(124)
+    expect(long.endsWith(' ...')).toBe(true)
+    expect(long.startsWith('tools/master.mjs --word0 --word1 ')).toBe(true)
+  })
 })

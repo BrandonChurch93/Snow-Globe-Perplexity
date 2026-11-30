@@ -515,18 +515,24 @@ async function worker(cmd, T) {
   if (cmd !== 'setup') ctx.leftAtStart = sweepLeftovers(ctx)
   // Order 396: a tool this work started that has stood still for the stated time is ended here, by the work itself,
   // and the stop is said like every other stop. What counts as moving is written in tools/lib/handoff.mjs.
-  const still = { tools: new Set(), moved: Date.now(), looked: Date.now(), printed: 0, print: '', last: '', tail: [], over: false }
+  // Order 410, MUST 5: the lines are kept by tool. A start opens an empty list under the tool's number, an end drops
+  // it: the stop names the tool that stood still and its own last line, and never the line of a tool that had ended
+  /** @type {{ tools: Map<number, { name: string, last: string, tail: string[] }>, moved: number, looked: number, printed: number, print: string, over: boolean }} */
+  const still = { tools: new Map(), moved: Date.now(), looked: Date.now(), printed: 0, print: '', over: false }
   const ownOfHandoff = L.ownOfHandoff(H)
   const every = Math.min(20000, Math.max(200, Math.round((L.stillSeconds({ short: T.still }) * 1000) / 20)))
   ctx.watch = {
-    started: (pid) => {
-      still.tools.add(pid)
+    started: (pid, name = '') => {
+      still.tools.set(pid, { name, last: '', tail: [] })
       still.moved = Date.now()
     },
-    said: (line) => {
-      still.last = line
-      still.tail.push(line)
-      if (still.tail.length > 11) still.tail.shift()
+    said: (line, pid) => {
+      const tool = still.tools.get(pid)
+      if (tool) {
+        tool.last = line
+        tool.tail.push(line)
+        if (tool.tail.length > 11) tool.tail.shift()
+      }
       if (L.movingLine(line)) still.moved = Date.now()
     },
     ended: (pid) => {
@@ -547,8 +553,10 @@ async function worker(cmd, T) {
     // the road that ends what stopped work left behind: the tools on record and the browsers recorded with this
     // clone's own profile, each by its number and its start, and nothing else on the machine. Order 430 c: the
     // stop says that they were ended only after each was looked at and found gone, and names what was left
+    // order 410, MUST 5: every tool that is at work now stood still, since nothing moved; each with its own lines
+    const stood = [...still.tools.values()].map((t) => ({ name: t.name, last: t.last, tail: [...t.tail] }))
     const left = sweepLeftovers(ctx)
-    const stop = await stopRecord(cmd, job, 'still', { seconds, last: still.last, tail: still.tail, reportFirst: true, left, said: ctx.lines, lying: ctx.framesLying ?? null })
+    const stop = await stopRecord(cmd, job, 'still', { seconds, stood, reportFirst: true, left, said: ctx.lines, lying: ctx.framesLying ?? null })
     ctx.note(`===== ${cmd} ended: stopped by the tool itself (${stop.why}) =====`)
     process.exit(0)
   }
@@ -991,7 +999,7 @@ function sweepAtStop(cmd) {
  * gone goes this road, and so does work that ended itself because it stood still (order 396). That work writes the
  * report first and the record last, and marks the stop as not yet said: a line that follows it reads the record.
  */
-async function stopRecord(cmd, job, how, { minutes = 0, seconds = 0, last = '', tail = [], reportFirst = false, left = [], said = null, lying = null } = {}) {
+async function stopRecord(cmd, job, how, { minutes = 0, seconds = 0, stood = [], reportFirst = false, left = [], said = null, lying = null } = {}) {
   // order 418 a: what lies on disk at this stop, where the stops of the word are held to its frames. The last
   // heartbeat of the work alone is not taken: a frame that was written after it lies on disk, and the next start
   // keeps it
@@ -1007,10 +1015,10 @@ async function stopRecord(cmd, job, how, { minutes = 0, seconds = 0, last = '', 
   // a stop is final only where the count on disk did not grow since the stop before: both were counted, and the
   // one of now is not greater. Where a count could not be made, that was not measured, and the stop is not final
   const noMore = typeof done === 'number' && typeof job.doneBefore === 'number' && done <= job.doneBefore
-  const v = A.stopVerdict({ cmd, stops, how, minutes, seconds, last, left: left.join('. '), line: SAME_LINE(cmd), made: !noMore, next: await renderStopNext(cmd) })
+  const v = A.stopVerdict({ cmd, stops, how, minutes, seconds, tools: stood, left: left.join('. '), line: SAME_LINE(cmd), made: !noMore, next: await renderStopNext(cmd) })
   const record = { ...job, state: 'stopped', stops, doneBefore: done ?? job.doneBefore ?? null, final: !v.again, why: v.why, ended: new Date().toISOString() }
   if (!reportFirst) writeJson(jobFile(), record)
-  const where = await deathReport(cmd, v.why, how === 'still' ? { still: true, lines: [...lastSaid, `the last lines of the tool that was started (${tail.length}):`, ...tail.map((l) => `| ${l}`)] } : {})
+  const where = await deathReport(cmd, v.why, how === 'still' ? { still: true, lines: [...lastSaid, ...stood.flatMap((t) => [`the last lines of the tool that stood still, ${t.name} (${t.tail.length}):`, ...t.tail.map((l) => `| ${l}`)])] } : {})
   if (reportFirst) writeJson(jobFile(), { ...record, said: false })
   return { why: v.why, where }
 }

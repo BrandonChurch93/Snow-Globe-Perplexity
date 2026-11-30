@@ -428,23 +428,36 @@ export const stopsByFrames = (cmd) => cmd === 'render' || cmd === 'still-test'
  * such stop is a FAIL with a report of its own, and the next line carries on. The tool counts the stops in a row
  * itself: a word that may be run once more is not run a third time, a render is not run again after two stops with
  * no more frames done in between, and an upload not after its third stop in a row.
- * @param {{ cmd: string, stops: number, how: 'gone' | 'silent' | 'still', minutes?: number, line: string, made?: boolean, seconds?: number, last?: string, next?: string, left?: string }} p
+ * @param {{ cmd: string, stops: number, how: 'gone' | 'silent' | 'still', minutes?: number, line: string, made?: boolean, seconds?: number, last?: string, tools?: { name: string, last?: string }[], next?: string, left?: string }} p
  *   `stops` counts this stop too; `made: false` says that the frames on disk were counted at this stop and at the
  *   stop before, and are no more now than then (a render only, order 418 a);
  *   `next` (order 405) is said in place of the line that carries on, where that line would be refused now;
+ *   `tools` (order 410, MUST 5) are the tools that stood still, each with its name and the last line it wrote
+ *   itself ('' where it wrote none);
  *   `left` (order 430 c; order 410, MUST 1) names each process on the records that lives on and was left, with its
  *   number and why: the stop of every kind names them then and names no line, whatever its count
  * @returns {{ again: boolean, why: string }}
  */
-export function stopVerdict({ cmd, stops, how, minutes = 0, line, made = true, seconds = 0, last: said = '', next = '', left = '' }) {
+export function stopVerdict({ cmd, stops, how, minutes = 0, line, made = true, seconds = 0, last: said = '', tools = [], next = '', left = '' }) {
   // order 396: work that stood still and was ended by the tool itself. `seconds` is how long nothing moved, `last`
   // the last line the started tool wrote. Order 430 c: the sweep looked at each process until it was gone before
   // this is said; `left` names what lives on and was left, each with its number and why, and then no end is said
   const span = seconds >= 120 ? `${Math.round(seconds / 60)} min` : `${Math.round(seconds)} s`
-  const lastLine = String(said ?? '').replace(/\s+/g, ' ').trim().slice(0, 240)
+  const flat = (text, most) => String(text ?? '').replace(/\s+/g, ' ').trim().slice(0, most)
+  const lastLine = flat(said, 240)
+  // Order 410, MUST 5: the tool that stood still is named, and the line is its own: the last one that this tool
+  // wrote, or the words that it wrote none. A line of a tool that had ended before is never said here. Where more
+  // than one tool was at work, each is named with its own. A caller that names no tool gets the words of before
+  const named = (Array.isArray(tools) ? tools : []).map((t) => ({ name: flat(t?.name, 160), last: flat(t?.last, 240) })).filter((t) => t.name)
+  const wrote =
+    named.length === 1
+      ? `The tool that stood still: ${named[0].name}. ${named[0].last ? `The last line that tool wrote: "${named[0].last}"` : 'That tool wrote no line'}`
+      : named.length > 1
+        ? `The tools that stood still: ${named.map((t) => `${t.name} (${t.last ? `its last line: "${t.last}"` : 'it wrote no line'})`).join('; ')}`
+        : `The last line that tool wrote: ${lastLine ? `"${lastLine}"` : 'none'}`
   // order 410, MUST 1 (ruling 2 g): what lives on and was left, with no dot at its end
   const leftSaid = String(left ?? '').replace(/[.\s]+$/, '')
-  const still = `it stood still: nothing moved for ${span} (no line of the tool it had started, no new frame, no file of the work that grew), ${leftSaid ? `and the tool did not end every process on its records: ${leftSaid}` : 'so the tool ended it and the browsers it had recorded'}. The last line that tool wrote: ${lastLine ? `"${lastLine}"` : 'none'}`
+  const still = `it stood still: nothing moved for ${span} (no line of the tool it had started, no new frame, no file of the work that grew), ${leftSaid ? `and the tool did not end every process on its records: ${leftSaid}` : 'so the tool ended it and the browsers it had recorded'}. ${wrote}`
   const what = how === 'still' ? still : how === 'silent' ? `it gave no sign of life for ${minutes} min and was ended here` : 'its process is gone (the machine slept or restarted, or the process was ended)'
   // a stop of work that was found gone, or was ended for its silence, names what was left in a sentence of its own
   const head = `"${cmd}" was stopped before it ended: ${what}${leftSaid && how !== 'still' ? `. ${NOT_ALL_ENDED}: ${leftSaid}` : ''}`
