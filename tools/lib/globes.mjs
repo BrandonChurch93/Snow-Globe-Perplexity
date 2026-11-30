@@ -1,3 +1,4 @@
+import sharp from 'sharp'
 import { loadConfig } from './paths.mjs'
 
 // Several globes in one picture (order 450, a trial). The page draws each globe by itself from the one camera of the
@@ -385,4 +386,58 @@ export function layTogether({ pictures, share, covers, order, width, height, fig
     }
   }
   return out
+}
+
+/** The parts of a globe's body, by name: the glass and what it holds, and the base. The table, what a season lays on it and the room are not. */
+const BODY = /^(glass|liquid|lens|base-|miniature-|glass-dressing-|particle-(?!engine)|light-(?!engine)|veil-|arrival-)/
+
+/** The colours a body's parts have in the picture of the parts, from the page's list of them. */
+export const bodyColours = (parts) => parts.filter((p) => BODY.test(p.name)).map((p) => [(p.color >> 16) & 255, (p.color >> 8) & 255, p.color & 255])
+
+export const rgbOf = async (png) => new Uint8Array((await sharp(png).removeAlpha().raw().toBuffer()).buffer)
+
+function softened(picture, width, height, radius) {
+  const n = width * height
+  const out = new Float32Array(n * 3)
+  for (let c = 0; c < 3; c++) {
+    const plane = new Float32Array(n)
+    for (let i = 0; i < n; i++) plane[i] = picture[i * 3 + c]
+    const soft = blur1(plane, width, height, radius)
+    for (let i = 0; i < n; i++) out[i * 3 + c] = soft[i]
+  }
+  return out
+}
+
+/** How much of every pixel a globe's body covers, from the picture of the parts: the parts of the body by their colours there. */
+function coverOf(ids, body, blurPx, width, height) {
+  const cover = new Float32Array(width * height)
+  const is = new Set(body.map((c) => (c[0] << 16) | (c[1] << 8) | c[2]))
+  for (let i = 0; i < width * height; i++) cover[i] = is.has((ids[i * 3] << 16) | (ids[i * 3 + 1] << 8) | ids[i * 3 + 2]) ? 1 : 0
+  return blur1(cover, width, height, Math.max(0.9, blurPx))
+}
+
+/**
+ * One picture of several globes out of each globe's own, as a png. `globes` gives each globe's place (`at`), `camera` is
+ * the one camera of the whole picture as its shutter opens, and `drawn` holds for each globe its picture (`png`), the
+ * count of the lens's places it was drawn from (`samples`) and, where the bodies are laid over, the picture of its parts
+ * (`parts`) with the colours of the body's parts in it (`body`). The page's lens stands at a few places, and a globe far
+ * out of focus shows them as copies of itself: softened by `soften` times half the gap between two copies, they run
+ * into one another. `softness` is the joins' width in ball radii, and with `even` the room's wide light is made one.
+ */
+export async function laid({ globes, camera, width, height, softness, soften, even, drawn }) {
+  const figures = globes.map((g) => figureOf(g, camera, width, height))
+  const share = shares(figures, width, height, softness)
+  const order = figures.map((_, k) => k).sort((a, b) => figures[b].depth - figures[a].depth)
+  const pictures = []
+  const covers = []
+  for (let k = 0; k < globes.length; k++) {
+    const d = drawn[k]
+    let picture = toFloat(await rgbOf(d.png))
+    const gapPx = figures[k].blurPx * Math.sqrt(Math.PI / Math.max(1, d.samples ?? 1))
+    if (soften > 0 && gapPx > 1.5) picture = softened(picture, width, height, (soften * gapPx) / 2)
+    pictures.push(picture)
+    covers.push(d.parts ? coverOf(await rgbOf(d.parts), d.body, figures[k].blurPx, width, height) : null)
+  }
+  const out = layTogether({ pictures, share, covers, order, width, height, figures: even ? figures : null })
+  return { png: await sharp(toBytes(out), { raw: { width, height, channels: 3 } }).png({ compressionLevel: 6 }).toBuffer(), figures, share }
 }

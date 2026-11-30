@@ -6,7 +6,7 @@ import sharp from 'sharp'
 import { parseArgs, readJson, rel, writeJson } from './lib/paths.mjs'
 import { Session, cfg, formatById, refuseFlat } from './lib/page.mjs'
 import { engineHash } from './lib/hashes.mjs'
-import { blur1, cameraOf, figureOf, layTogether, mixCamera, shares, toBytes, toFloat } from './lib/globes.mjs'
+import { bodyColours, cameraOf, laid, mixCamera } from './lib/globes.mjs'
 import { drawnWith, shotLayout } from './lib/globes-shot.mjs'
 
 // Several globes in one picture (order 450, a trial): npm run globes -- --layout cut/globes/<name>.json
@@ -49,18 +49,14 @@ const cameraTo = shot ? (shot.moves ? shot.cameraAt(shot.filmFrames - 1) : null)
 const shutterShare = cfg.film.shutterDegrees / 360 / every
 const cameraAt = (f) => (shot ? shot.cameraAt(f * every) : cameraTo ? mixCamera(cameraFrom, cameraTo, ease(Math.min(1, Math.max(0, f / Math.max(1, frameCount - 1))))) : cameraFrom)
 
-const rgbOf = async (png) => new Uint8Array((await sharp(png).removeAlpha().raw().toBuffer()).buffer)
 const keyOf = (o) => crypto.createHash('sha1').update(JSON.stringify(o)).digest('hex').slice(0, 20)
 
 // The render's lock is taken when a picture has to be drawn, not to lay kept pictures together.
 const hash = engineHash()
 let session = null
-const times = []
 let page = null
 let info = null
 let body = null
-// The parts of a globe's body, by name: the glass and what it holds, and the base. The table, what a season lays on it and the room are not.
-const BODY = /^(glass|liquid|lens|base-|miniature-|glass-dressing-|particle-(?!engine)|light-(?!engine)|veil-|arrival-)/
 
 async function drawn(call, kind, diag) {
   const key = keyOf({ engine: hash, format: format.id, call, kind, diag })
@@ -89,41 +85,17 @@ async function drawn(call, kind, diag) {
   const png = await session.grab(page)
   if (!diag) await refuseFlat(png, `a globe of ${id}`)
   info = r.info
-  body ??= r.parts.filter((p) => BODY.test(p.name)).map((p) => [(p.color >> 16) & 255, (p.color >> 8) & 255, p.color & 255])
+  body ??= bodyColours(r.parts)
   const record = { seconds: (Date.now() - t0) / 1000, timings: r.timings, state: r.state, body, engineHash: r.info.engineHash, tier: r.info.tier, format: r.info.format, call }
   fs.writeFileSync(file, png)
   writeJson(`${file}.json`, record)
   return { png, record, reused: false }
 }
 
-function softened(picture, radius) {
-  const n = width * height
-  const out = new Float32Array(n * 3)
-  for (let c = 0; c < 3; c++) {
-    const plane = new Float32Array(n)
-    for (let i = 0; i < n; i++) plane[i] = picture[i * 3 + c]
-    const soft = blur1(plane, width, height, radius)
-    for (let i = 0; i < n; i++) out[i * 3 + c] = soft[i]
-  }
-  return out
-}
-
-/** How much of every pixel a globe's body covers, from the picture of the parts: the parts of the body by their colours there. */
-function coverOf(ids, bodyColours, blurPx) {
-  const cover = new Float32Array(width * height)
-  const is = new Set(bodyColours.map((c) => (c[0] << 16) | (c[1] << 8) | c[2]))
-  for (let i = 0; i < width * height; i++) cover[i] = is.has((ids[i * 3] << 16) | (ids[i * 3 + 1] << 8) | ids[i * 3 + 2]) ? 1 : 0
-  return blur1(cover, width, height, Math.max(0.9, blurPx))
-}
-
 async function frame(f) {
   const camera = cameraAt(f)
   const cameraEnd = cameraTo ? cameraAt(f + shutterShare) : null
-  const figures = layout.globes.map((g) => figureOf(g, camera, width, height))
-  const share = shares(figures, width, height, softness)
-  const order = figures.map((_, k) => k).sort((a, b) => figures[b].depth - figures[a].depth)
   const pictures = []
-  const covers = []
   const perGlobe = []
   for (let k = 0; k < layout.globes.length; k++) {
     const g = layout.globes[k]
@@ -133,23 +105,16 @@ async function frame(f) {
       : { season: g.season, state: g.state ?? 'rest', at: g.at, camera, tier, salt, ...inRoom }
     const kind = motion ? 'frame' : 'still'
     const p = await drawn(call, kind, '')
-    let picture = toFloat(await rgbOf(p.png))
-    // The page's lens stands at a few places, and a globe far out of focus shows them as copies of itself. Softened by half
-    // the gap between two copies, they run into one another.
-    const gapPx = figures[k].blurPx * Math.sqrt(Math.PI / Math.max(1, p.record.timings?.samples ?? 1))
-    if (soften > 0 && gapPx > 1.5) picture = softened(picture, (soften * gapPx) / 2)
-    pictures.push(picture)
-    let seconds = p.reused ? 0 : p.record.seconds
+    let parts = null
     if (withBodies) {
       const m = await drawn({ ...call, tier: 'draft' }, kind, 'ids')
-      if (!m.reused) seconds += m.record.seconds
-      covers.push(coverOf(await rgbOf(m.png), m.record.body ?? body ?? bodyFromCache(), figures[k].blurPx))
-    } else covers.push(null)
+      parts = { parts: m.png, body: m.record.body ?? body ?? bodyFromCache() }
+    }
+    pictures.push({ png: p.png, samples: p.record.timings?.samples ?? 1, ...parts })
     perGlobe.push({ globe: k, season: g.season ?? g.take?.from, reused: p.reused, seconds: p.record.seconds, timings: p.record.timings, state: p.record.state })
-    if (!p.reused) times.push(seconds)
   }
-  const out = layTogether({ pictures, share, covers, order, width, height, figures: even ? figures : null })
-  return { png: await sharp(toBytes(out), { raw: { width, height, channels: 3 } }).png({ compressionLevel: 6 }).toBuffer(), perGlobe, camera, figures, share }
+  const out = await laid({ globes: layout.globes, camera, width, height, softness, soften, even, drawn: pictures })
+  return { png: out.png, perGlobe, camera, figures: out.figures, share: out.share }
 }
 
 function bodyFromCache() {
