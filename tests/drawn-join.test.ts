@@ -1,0 +1,472 @@
+import crypto from 'node:crypto'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { spawnSync } from 'node:child_process'
+import sharp from 'sharp'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { config } from '../src/config'
+import { buildCut, cutList, type Plan } from '../src/film/cut'
+import { cameraKeys, cutProblems, loopCamera, takeCameras } from '../src/film/moves'
+import { planProblems } from '../src/film/shots'
+import { drawnAnimatic, gatherFrames, headOf, joinDrawn, joinedFile, platesIn, readPlan } from '../tools/lib/drawn.mjs'
+import { engineHash } from '../tools/lib/hashes.mjs'
+
+type Any = Record<string, any>
+const W = config.formats.preview.width
+const H = config.formats.preview.height
+const fps = config.film.fps
+const per = fps / config.film.previewFps
+const rate = config.audio.sampleRate
+const sha256 = (data: Buffer | string): string => crypto.createHash('sha256').update(data).digest('hex')
+const frameName = (i: number): string => `frame-${String(i).padStart(6, '0')}.png`
+
+const plan: Plan = {
+  id: 'test-join',
+  shots: [
+    {
+      id: 'open',
+      kind: 'hold',
+      season: 'winter',
+      bars: 2,
+      takes: [
+        { id: 'pull', beats: 6, shows: 'the pull back from the macro camera', from: 'macro', to: 'hero', ease: 'pull' },
+        { id: 'low', beats: 2, shows: 'the globe from below', camera: 'low' },
+      ],
+    },
+    {
+      id: 'row',
+      kind: 'globes',
+      bars: 1,
+      shows: 'two globes side by side',
+      music: 'winter',
+      takes: [
+        { id: 'row-wide', beats: 2, shows: 'the two from the front', camera: { camera: 'hero', distanceMm: 900, aimHeightMm: 60 } },
+        { id: 'row-near', beats: 2, shows: 'closer on the two', camera: { camera: 'hero', distanceMm: 600, aimHeightMm: 60 } },
+      ],
+      globes: [
+        { id: 'one', season: 'winter', xMm: -150, zMm: 0 },
+        { id: 'two', season: 'spring', xMm: 150, zMm: 0 },
+      ],
+    },
+  ],
+}
+const cut = buildCut(null, fps, plan)
+const list = cutList(cut, cameraKeys(cut), loopCamera(), takeCameras(cut)) as Any
+const ENGINE = 'aaaaaaaaaaaaaaaa'
+const PALETTE = [
+  [210, 60, 60],
+  [60, 200, 70],
+  [60, 80, 210],
+  [210, 190, 60],
+  [200, 70, 200],
+  [60, 200, 200],
+]
+const colourOf = (i: number): number[] => PALETTE[Math.floor(i / 12) % PALETTE.length]!
+const PLATES: Record<number, number[]> = { 288: [230, 230, 230], 324: [30, 30, 30], 360: [230, 120, 30] }
+
+let root = ''
+let planFile = ''
+let sha = ''
+const at = (...parts: string[]): string => path.join(root, ...parts)
+const picture = (rgb: number[], w = W, h = H): Promise<Buffer> => sharp({ create: { width: w, height: h, channels: 3, background: { r: rgb[0]!, g: rgb[1]!, b: rgb[2]! } } }).png().toBuffer()
+
+async function machine(dir: string, frames: number[], change: Any = {}, tint = 0): Promise<Any> {
+  fs.mkdirSync(dir, { recursive: true })
+  const record: Any = { plan: plan.id, planSha256: sha, engineHash: ENGINE, tier: 'draft', format: 'preview', fps: list.fps, frameCount: list.frameCount, list, ...change, frames: {} }
+  for (const i of frames) {
+    const bytes = await picture(colourOf(i).map((v) => v + tint))
+    fs.writeFileSync(path.join(dir, frameName(i)), bytes)
+    record.frames[i] = { sha256: sha256(bytes), seconds: 1, camera: [0, 0, 0, 0, 0, 0, 16], shot: 'open', season: 'winter' }
+  }
+  fs.writeFileSync(path.join(dir, 'frames.json'), `${JSON.stringify(record, null, 2)}\n`)
+  return record
+}
+
+async function platesFolder(dir: string, files: Record<string, number[]>, w = W, h = H): Promise<string> {
+  fs.mkdirSync(dir, { recursive: true })
+  for (const [file, rgb] of Object.entries(files)) fs.writeFileSync(path.join(dir, file), file.endsWith('.png') ? await picture(rgb, w, h) : await sharp(await picture(rgb, w, h)).jpeg({ quality: 95 }).toBuffer())
+  return dir
+}
+
+function wavFile(file: string, seconds: number, toneFrom: number): string {
+  const n = Math.round(seconds * rate)
+  const data = Buffer.alloc(n * 2)
+  for (let i = Math.round(toneFrom * rate); i < n; i++) data.writeInt16LE(Math.round(8000 * Math.sin((2 * Math.PI * 440 * (i - toneFrom * rate)) / rate)), i * 2)
+  const head = Buffer.alloc(44)
+  head.write('RIFF', 0)
+  head.writeUInt32LE(36 + data.length, 4)
+  head.write('WAVEfmt ', 8)
+  head.writeUInt32LE(16, 16)
+  head.writeUInt16LE(1, 20)
+  head.writeUInt16LE(1, 22)
+  head.writeUInt32LE(rate, 24)
+  head.writeUInt32LE(rate * 2, 28)
+  head.writeUInt16LE(2, 32)
+  head.writeUInt16LE(16, 34)
+  head.write('data', 36)
+  head.writeUInt32LE(data.length, 40)
+  fs.writeFileSync(file, Buffer.concat([head, data]))
+  return file
+}
+
+function colourIn(file: string, n: number, part: 'middle' | 'strip'): number[] {
+  const r = spawnSync('ffmpeg', ['-v', 'error', '-i', file, '-an', '-vf', `select=eq(n\\,${n}),scale=in_range=tv:out_range=full:in_color_matrix=bt709,format=rgb24`, '-frames:v', '1', '-f', 'rawvideo', 'pipe:1'], { maxBuffer: W * H * 3 + 4096 })
+  expect(r.status, String(r.stderr)).toBe(0)
+  expect(r.stdout.length).toBe(W * H * 3)
+  const [x0, x1, y0, y1] = part === 'middle' ? [W * 0.4, W * 0.6, H * 0.4, H * 0.6].map(Math.round) : [Math.round(W * 0.3), Math.round(W * 0.38), H - 18, H - 6]
+  const sum = [0, 0, 0]
+  let count = 0
+  for (let y = y0!; y < y1!; y++) {
+    for (let x = x0!; x < x1!; x++) {
+      for (let c = 0; c < 3; c++) sum[c]! += r.stdout[(y * W + x) * 3 + c]!
+      count++
+    }
+  }
+  return sum.map((v) => v / count)
+}
+const far = (a: number[], b: number[]): number => Math.max(...a.map((v, i) => Math.abs(v - b[i]!)))
+function toneIn(file: string): { seconds: number; first: number; last: number; loudestAfter: (t: number) => number } {
+  const r = spawnSync('ffmpeg', ['-v', 'error', '-i', file, '-vn', '-ac', '1', '-ar', String(rate), '-c:a', 'pcm_s16le', '-f', 's16le', 'pipe:1'], { maxBuffer: 64 * 1024 * 1024 })
+  expect(r.status, String(r.stderr)).toBe(0)
+  const n = r.stdout.length >> 1
+  const loud = (i: number): number => Math.abs(r.stdout.readInt16LE(i * 2))
+  let first = -1
+  let last = -1
+  for (let i = 0; i < n; i++) {
+    if (loud(i) <= 1000) continue
+    if (first < 0) first = i
+    last = i
+  }
+  const loudestAfter = (t: number): number => {
+    let most = 0
+    for (let i = Math.round(t * rate); i < n; i++) most = Math.max(most, loud(i))
+    return most
+  }
+  return { seconds: n / rate, first: first / rate, last: last / rate, loudestAfter }
+}
+const pictureMd5 = (file: string): string => {
+  const r = spawnSync('ffmpeg', ['-v', 'error', '-i', file, '-map', '0:v:0', '-c', 'copy', '-f', 'md5', 'pipe:1'], { encoding: 'utf8' })
+  expect(r.status, r.stderr).toBe(0)
+  return r.stdout.trim()
+}
+const streamsOf = (file: string): Any[] => JSON.parse(spawnSync('ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_type,codec_name,sample_rate,duration,nb_frames:format=duration', '-of', 'json', file], { encoding: 'utf8' }).stdout).streams
+const quiet = (): { say: (line: string) => void; said: string[] } => {
+  const said: string[] = []
+  return { say: (line) => void said.push(line), said }
+}
+const every12 = (first: number, last: number): number[] => Array.from({ length: (last - first) / 12 + 1 }, (_, k) => first + k * 12)
+const A = every12(0, 132)
+const B = [...every12(144, 276), 215, 287, 132]
+const ALL = [...A, ...B.filter((i) => i !== 132)].sort((x, y) => x - y)
+const TOLERANCE = 30
+
+beforeAll(async () => {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'drawn-join-'))
+  planFile = at('plan.json')
+  fs.writeFileSync(planFile, `${JSON.stringify(plan, null, 2)}\n`)
+  sha = readPlan(planFile).sha
+  await machine(at('a'), A)
+  await machine(at('b'), B)
+  fs.writeFileSync(at('b', 'notes.txt'), 'a file that is not a frame\n')
+  fs.writeFileSync(at('b', frameName(999)), await picture([1, 2, 3]))
+  await machine(at('c'), [0], {}, 1)
+  const again = await machine(at('c2'), [36])
+  const c = JSON.parse(fs.readFileSync(at('c', 'frames.json'), 'utf8'))
+  c.frames[36] = again.frames[36]
+  fs.copyFileSync(at('c2', frameName(36)), at('c', frameName(36)))
+  fs.writeFileSync(at('c', 'frames.json'), `${JSON.stringify(c, null, 2)}\n`)
+  await platesFolder(at('plates'), { [frameName(288)]: PLATES[288]!, '324.png': PLATES[324]!, 'frame-000360.jpg': PLATES[360]!, 'readme.txt': [0, 0, 0] })
+  wavFile(at('long.wav'), 9, 1)
+  wavFile(at('short.wav'), 2, 1)
+})
+
+afterAll(() => {
+  if (root) fs.rmSync(root, { recursive: true, force: true })
+})
+
+describe('a plan drawn on several machines: the test plan', () => {
+  it('is a valid plan of two bars on the one globe and one bar of several globes', () => {
+    const rules = { seasons: config.seasons, cameras: Object.keys(config.cameras), beatsPerBar: config.film.beatsPerBar, globeMm: Math.max(config.globe.sphereDiameterMm, config.globe.baseDiameterMm) }
+    expect(planProblems(plan, rules)).toEqual([])
+    expect(cutProblems(cut)).toEqual([])
+    expect(list.takes.map((t: Any) => [t.id, t.kind, t.first, t.last])).toEqual([
+      ['pull', 'take', 0, 215],
+      ['low', 'take', 216, 287],
+      ['row-wide', 'globes', 288, 359],
+      ['row-near', 'globes', 360, 431],
+    ])
+    expect(list.frameCount).toBe(432)
+  })
+})
+
+describe('gather: the folders of several machines into one (order 458, 3a)', () => {
+  it('takes the frames of three machines, counts a frame that is there twice with the same bytes, names one that is there twice with other bytes, and keeps the first', () => {
+    const { say, said } = quiet()
+    const got = gatherFrames({ plan, sha, tier: 'draft', format: 'preview', engine: ENGINE, from: [at('a'), at('b'), at('c')], dir: at('all'), say })
+    expect(Object.keys(got.record.frames).map(Number)).toEqual(ALL)
+    expect(fs.readdirSync(at('all')).sort()).toEqual([...ALL.map(frameName), 'frames.json'].sort())
+    for (const i of ALL) expect(sha256(fs.readFileSync(at('all', frameName(i)))), `frame ${i}`).toBe(got.record.frames[i].sha256)
+    expect(got.record.gathered.from.map((s: Any) => [path.basename(s.dir), s.listed, s.taken, s.sameBytesTwice, s.otherBytesTwice])).toEqual([
+      ['a', 12, 12, 0, 0],
+      ['b', 15, 14, 1, 0],
+      ['c', 2, 0, 1, 1],
+    ])
+    const first = sha256(fs.readFileSync(at('a', frameName(0))))
+    const other = sha256(fs.readFileSync(at('c', frameName(0))))
+    expect(other).not.toBe(first)
+    expect(got.twice).toEqual([{ frame: 0, kept: { from: at('a'), sha256: first }, other: [{ from: at('c'), sha256: other }] }])
+    expect(got.record.gathered.twice).toEqual(got.twice)
+    expect(sha256(fs.readFileSync(at('all', frameName(0))))).toBe(first)
+    expect(said.join('\n')).toContain(`frame 0 is there twice with other bytes: kept ${first.slice(0, 16)} of ${at('a')}, left ${other.slice(0, 16)} of ${at('c')}`)
+    expect(said.at(-1)).toBe(`gathered 26 frames, 0 to 287, of the 432 of the plan test-join into ${at('all')}`)
+    expect(got.refused).toEqual([])
+    expect(got.faults).toBe(false)
+  })
+
+  it("leaves a folder that can be drawn into further and joined: its head is a machine's own, with what was gathered beside it", () => {
+    const record = JSON.parse(fs.readFileSync(at('all', 'frames.json'), 'utf8'))
+    const one = JSON.parse(fs.readFileSync(at('a', 'frames.json'), 'utf8'))
+    expect(JSON.stringify(headOf(record))).toBe(JSON.stringify(headOf(one)))
+    expect(JSON.stringify(headOf(one))).toBe(JSON.stringify({ ...one, list: undefined, frames: undefined }))
+    expect(Object.keys(record)).toEqual([...Object.keys(headOf(one)), 'list', 'frames', 'gathered'])
+    expect(record.list).toEqual(one.list)
+  })
+
+  it('refuses by name a folder of another engine, plan, tier or format and one without a record, and gathers the others', async () => {
+    await machine(at('engine'), [1], { engineHash: 'bbbbbbbbbbbbbbbb' })
+    await machine(at('plan'), [2], { planSha256: 'c'.repeat(64) })
+    await machine(at('tier'), [3], { tier: 'review' })
+    await machine(at('format'), [4], { format: 'hd' })
+    await machine(at('both'), [5], { engineHash: 'bbbbbbbbbbbbbbbb', tier: 'review' })
+    fs.mkdirSync(at('bare'), { recursive: true })
+    fs.writeFileSync(at('bare', frameName(6)), await picture([9, 9, 9]))
+    await machine(at('cut'), [7], { list: { ...list, frameCount: 300 } })
+    const { say, said } = quiet()
+    const got = gatherFrames({ plan, sha, tier: 'draft', format: 'preview', engine: ENGINE, from: ['engine', 'plan', 'tier', 'a', 'format', 'both', 'bare', 'cut'].map((d) => at(d)), dir: at('some'), say })
+    expect(got.refused.map((r: Any) => [path.basename(r.dir), r.why])).toEqual([
+      ['engine', 'it is of another engine (bbbbbbbbbbbbbbbb, where aaaaaaaaaaaaaaaa is asked)'],
+      ['plan', `it is of another plan (test-join cccccccccccccccc, where test-join ${sha.slice(0, 16)} is asked)`],
+      ['tier', 'it is of another tier (review, where draft is asked)'],
+      ['format', 'it is of another format (hd, where preview is asked)'],
+      ['both', 'it is of another engine (bbbbbbbbbbbbbbbb, where aaaaaaaaaaaaaaaa is asked) and another tier (review, where draft is asked)'],
+      ['bare', 'it holds no frames.json, the record of its frames'],
+      ['cut', 'its cut list is not the one of the folders before it, with the same engine and plan'],
+    ])
+    expect(said).toContain(`refused ${at('tier')}: it is of another tier (review, where draft is asked). None of its frames is taken.`)
+    expect(Object.keys(got.record.frames).map(Number)).toEqual(A)
+    expect(fs.readdirSync(at('some')).sort()).toEqual([...A.map(frameName), 'frames.json'].sort())
+    expect(got.record.gathered.refused).toEqual(got.refused)
+    expect(got.faults).toBe(true)
+  })
+
+  it('asks for the engine of this checkout where none is named', async () => {
+    await machine(at('here'), [8], { engineHash: engineHash() })
+    const { say } = quiet()
+    const got = gatherFrames({ plan, sha, tier: 'draft', format: 'preview', from: [at('here'), at('a')], dir: at('mine'), say })
+    expect(Object.keys(got.record.frames).map(Number)).toEqual([8])
+    expect(got.refused.map((r: Any) => r.why)).toEqual([`it is of another engine (${ENGINE}, where ${engineHash()} is asked)`])
+  })
+
+  it('leaves out a frame whose bytes are not the ones its record names and one that was not sent, and says so', async () => {
+    await machine(at('hurt'), [10, 20, 30])
+    fs.writeFileSync(at('hurt', frameName(10)), await picture([5, 5, 5]))
+    fs.rmSync(at('hurt', frameName(20)))
+    const { say, said } = quiet()
+    const got = gatherFrames({ plan, sha, tier: 'draft', format: 'preview', engine: ENGINE, from: [at('hurt')], dir: at('healed'), say })
+    expect(Object.keys(got.record.frames).map(Number)).toEqual([30])
+    expect(got.record.gathered.from[0].otherBytesThanRecorded).toEqual([10])
+    expect(got.record.gathered.from[0].notInTheFolder).toEqual(['20'])
+    expect(said[0]).toBe(`${at('hurt')}: 3 frames in its record, 1 taken, 1 named in its record and not in the folder, 1 whose bytes are not the ones its record names, left out`)
+    expect(said.join('\n')).toContain('not there yet, the first frame of the takes pull (frame 0), low (frame 216)')
+    expect(got.faults).toBe(true)
+  })
+
+  it('gathers again into the same folder, where what is there stays, and not into a folder of another engine', async () => {
+    await machine(at('d'), [6, 0], {}, 2)
+    const { say } = quiet()
+    const got = gatherFrames({ plan, sha, tier: 'draft', format: 'preview', engine: ENGINE, from: [at('d'), at('all')], dir: at('all'), say })
+    expect(Object.keys(got.record.frames).map(Number)).toEqual([...ALL, 6].sort((x, y) => x - y))
+    expect(got.record.gathered.from.map((s: Any) => [path.basename(s.dir), s.taken, s.otherBytesTwice])).toEqual([
+      ['all', 26, 0],
+      ['d', 1, 1],
+    ])
+    expect(got.record.gathered.twice.map((t: Any) => [t.frame, path.basename(t.kept.from), t.other.map((o: Any) => path.basename(o.from))])).toEqual([[0, 'a', ['c', 'd']]])
+    expect(sha256(fs.readFileSync(at('all', frameName(0))))).toBe(sha256(fs.readFileSync(at('a', frameName(0)))))
+    fs.rmSync(at('all', frameName(6)))
+    const back = JSON.parse(fs.readFileSync(at('all', 'frames.json'), 'utf8'))
+    delete back.frames[6]
+    fs.writeFileSync(at('all', 'frames.json'), `${JSON.stringify(back, null, 2)}\n`)
+    expect(() => gatherFrames({ plan, sha, tier: 'draft', format: 'preview', engine: 'bbbbbbbbbbbbbbbb', from: [at('a')], dir: at('all'), say })).toThrow(/the folder to gather into, cannot be gathered into: it is of another engine \(aaaaaaaaaaaaaaaa, where bbbbbbbbbbbbbbbb is asked\)/)
+  })
+
+  it('is one command: --gather with the folders one after another or with commas, and --engine', async () => {
+    const got = (await drawnAnimatic({ plan: planFile, gather: at('a'), _: [`${at('b')},${at('c')}`], frames: at('by-command'), engine: ENGINE }, () => {})) as Any
+    expect(Object.keys(got.record.frames).length).toBe(26)
+    expect(got.twice.map((t: Any) => t.frame)).toEqual([0])
+    expect(fs.existsSync(at('by-command', 'frames.json'))).toBe(true)
+    await expect(drawnAnimatic({ plan: planFile, gather: true, frames: at('nowhere') }, () => {})).rejects.toThrow(/--gather needs the folders of the machines/)
+    await expect(drawnAnimatic({ plan: planFile, join: 'yes', frames: at('all') }, () => {})).rejects.toThrow(/--join stands alone, to join what is drawn, or is --join no/)
+    await expect(drawnAnimatic({ plan: planFile, join: true, strip: 'off', frames: at('all') }, () => {})).rejects.toThrow(/--strip is yes or no: off/)
+  })
+})
+
+describe('the frames of a globes shot come from plates (order 458, 3d)', () => {
+  it('stops the join at the first such frame and names it where no plates are given, and writes no film', async () => {
+    await expect(joinDrawn({ dir: at('all'), out: at('none.mp4'), say: () => {} })).rejects.toThrow(
+      `the join stops at frame 288, the first frame of the take row-wide of the globes shot row: a picture of several globes cannot be drawn yet. Give the frames of such a shot in a folder with --plates <dir>, files named by the film's frame number (frame-000288.png or 288.png), ${W} x ${H} as the format preview is.`,
+    )
+    expect(fs.existsSync(at('none.mp4'))).toBe(false)
+  })
+
+  it('asks a plate for the first frame of every take of the shot, and names the frame that has none, a plate of another size, and a frame that is there twice', async () => {
+    const late = await platesFolder(at('late'), { '324.png': PLATES[324]!, '360.png': PLATES[360]! })
+    await expect(joinDrawn({ dir: at('all'), out: at('none.mp4'), plates: late, say: () => {} })).rejects.toThrow(`frame 288, the first frame of the take row-wide of the globes shot row, has no plate in ${late}: files named by the film's frame number`)
+    const one = await platesFolder(at('one-take'), { '288.png': PLATES[288]!, '324.png': PLATES[324]! })
+    await expect(joinDrawn({ dir: at('all'), out: at('none.mp4'), plates: one, say: () => {} })).rejects.toThrow(`frame 360, the first frame of the take row-near of the globes shot row, has no plate in ${one}: files named by the film's frame number (frame-000360.png or 360.png), ${W} x ${H} as the format preview is`)
+    const small = await platesFolder(at('small'), { '288.png': PLATES[288]!, '360.png': PLATES[360]! }, W / 2, H / 2)
+    await expect(joinDrawn({ dir: at('all'), out: at('none.mp4'), plates: small, say: () => {} })).rejects.toThrow(`the plate ${path.join(small, '288.png')} is ${W / 2} x ${H / 2}, not the ${W} x ${H} of the format preview`)
+    const twice = await platesFolder(at('twice'), { '288.png': PLATES[288]!, [frameName(288)]: PLATES[288]! })
+    expect(() => platesIn(twice)).toThrow('the folder of plates holds frame 288 twice: 288.png and frame-000288.png')
+    expect(() => platesIn(at('not-there'))).toThrow(/the folder of plates is not there/)
+    expect([...platesIn(at('plates')).entries()].map(([i, f]) => [i, path.basename(f)])).toEqual([
+      [288, 'frame-000288.png'],
+      [324, '324.png'],
+      [360, 'frame-000360.jpg'],
+    ])
+    expect(fs.existsSync(at('none.mp4'))).toBe(false)
+  })
+})
+
+describe('the join: with the strip or without, with a wav under it, with plates (order 458, 3b to 3d)', () => {
+  let withStrip: Any
+  let bare: Any
+  let short: Any
+
+  beforeAll(async () => {
+    withStrip = await joinDrawn({ dir: at('all'), out: at('strip.mp4'), plates: at('plates'), say: () => {} })
+    const loud = quiet()
+    bare = await joinDrawn({ dir: at('all'), out: at('bare.mp4'), plates: at('plates'), strip: false, sound: at('long.wav'), say: loud.say })
+    bare.said = loud.said
+    short = await joinDrawn({ dir: at('all'), out: at('short.mp4'), plates: at('plates'), sound: at('short.wav'), say: () => {} })
+  }, 240_000)
+
+  it('joins with the strip by default, without sound, one picture stream', () => {
+    expect(withStrip.faults).toEqual([])
+    expect(withStrip.strip).toBe(true)
+    expect(withStrip.sound).toBe(null)
+    expect(withStrip.frames).toBe(list.frameCount / per)
+    expect(withStrip.probe.streams).toBe(1)
+    expect(streamsOf(at('strip.mp4')).map((s) => s.codec_type)).toEqual(['video'])
+    expect(JSON.parse(fs.readFileSync(at('strip.json'), 'utf8')).strip).toBe(true)
+  })
+
+  it('leaves the strip off with strip: false: the foot of the picture is the picture, where the strip darkens it', () => {
+    expect(bare.strip).toBe(false)
+    expect(bare.frames).toBe(withStrip.frames)
+    for (const n of [0, 30, 120]) {
+      const want = colourOf(n * per - ((n * per) % 12))
+      expect(far(colourIn(at('bare.mp4'), n, 'middle'), want), `the middle of frame ${n}`).toBeLessThan(TOLERANCE)
+      expect(far(colourIn(at('bare.mp4'), n, 'strip'), want), `the foot of frame ${n} without the strip`).toBeLessThan(TOLERANCE)
+      expect(far(colourIn(at('strip.mp4'), n, 'middle'), want), `the middle of frame ${n} with the strip`).toBeLessThan(TOLERANCE)
+      expect(far(colourIn(at('strip.mp4'), n, 'strip'), want), `the foot of frame ${n} with the strip`).toBeGreaterThan(60)
+    }
+  })
+
+  it("lays a wav under the film, the film's length ruling: a longer wav is cut at the film's end, and both lengths are said", () => {
+    const seconds = list.frameCount / fps
+    expect(bare.faults).toEqual([])
+    expect(bare.seconds).toBe(seconds)
+    expect(bare.sound.seconds).toBeCloseTo(9, 3)
+    expect(bare.sound.filmSeconds).toBe(seconds)
+    expect(seconds).toBe(7.2)
+    expect(bare.sound.laid).toBe('the sound is cut at the end of the film, 1.800 s before its own end')
+    expect(bare.sound.sha256).toBe(sha256(fs.readFileSync(at('long.wav'))))
+    expect(bare.probe.streams).toBe(2)
+    expect(bare.probe.frames).toBe(list.frameCount / per)
+    expect(Math.abs(bare.sound.inTheFilm.seconds - seconds)).toBeLessThan(0.05)
+    expect(bare.sound.inTheFilm.codec).toBe(config.export.audioCodec)
+    expect(bare.sound.inTheFilm.sampleRate).toBe(config.audio.sampleRate)
+    const streams = streamsOf(at('bare.mp4'))
+    expect(streams.map((s) => s.codec_type)).toEqual(['video', 'audio'])
+    expect(Math.abs(Number(streams[0]!.duration) - seconds)).toBeLessThan(1e-3)
+    const tone = toneIn(at('bare.mp4'))
+    expect(Math.abs(tone.first - 1), `the tone begins at ${tone.first} s in the film`).toBeLessThan(0.005)
+    expect(tone.last).toBeGreaterThan(seconds - 0.005)
+    expect(tone.last).toBeLessThan(seconds + 0.03)
+    expect(bare.said.join('\n')).toContain(`sound: ${at('long.wav')} is 9.000 s and the film is 7.200 s. The film's length rules: the sound is cut at the end of the film, 1.800 s before its own end. In the film the sound is `)
+  })
+
+  it("fills a shorter wav with silence to the film's end at the film's own time, and the picture is the same bytes with the sound as without", () => {
+    const seconds = list.frameCount / fps
+    expect(short.faults).toEqual([])
+    expect(short.sound.seconds).toBeCloseTo(2, 3)
+    expect(short.sound.laid).toBe('the sound ends 5.200 s before the film, and silence goes on to the end')
+    expect(Math.abs(short.sound.inTheFilm.seconds - seconds)).toBeLessThan(0.05)
+    expect(short.probe.streams).toBe(2)
+    const tone = toneIn(at('short.mp4'))
+    expect(Math.abs(tone.first - 1), `the tone begins at ${tone.first} s in the film`).toBeLessThan(0.005)
+    expect(Math.abs(tone.last - 2), `the tone ends at ${tone.last} s in the film`).toBeLessThan(0.005)
+    expect(tone.loudestAfter(2.05)).toBeLessThan(100)
+    expect(tone.seconds).toBeGreaterThan(seconds - 0.03)
+    expect(pictureMd5(at('short.mp4'))).toBe(pictureMd5(at('strip.mp4')))
+    expect(pictureMd5(at('bare.mp4'))).not.toBe(pictureMd5(at('strip.mp4')))
+  })
+
+  it('takes the frames of the globes shot from the plates, holds each to the next one, and says in the record which frames came from there', () => {
+    const plateSha = (f: string): string => sha256(fs.readFileSync(at('plates', f)))
+    expect(withStrip.plates).toEqual({
+      dir: at('plates'),
+      frames: [288, 324, 360],
+      shown: [
+        { frame: 288, file: 'frame-000288.png', sha256: plateSha('frame-000288.png'), take: 'row-wide', first: 288, last: 322, joinedFrames: 18 },
+        { frame: 324, file: '324.png', sha256: plateSha('324.png'), take: 'row-wide', first: 324, last: 358, joinedFrames: 18 },
+        { frame: 360, file: 'frame-000360.jpg', sha256: plateSha('frame-000360.jpg'), take: 'row-near', first: 360, last: 430, joinedFrames: 36 },
+      ],
+      joinedFrames: 72,
+      notShown: [],
+    })
+    expect(JSON.parse(fs.readFileSync(at('strip.json'), 'utf8')).plates).toEqual(withStrip.plates)
+    expect(bare.plates.frames).toEqual([288, 324, 360])
+    expect(withStrip.takes.map((t: Any) => [t.id, t.drawn, t.plates])).toEqual([
+      ['pull', 19, undefined],
+      ['low', 7, undefined],
+      ['row-wide', 0, 2],
+      ['row-near', 0, 1],
+    ])
+    for (const [n, plate] of [
+      [144, 288],
+      [160, 288],
+      [162, 324],
+      [179, 324],
+      [180, 360],
+      [215, 360],
+    ] as const) expect(far(colourIn(at('bare.mp4'), n, 'middle'), PLATES[plate]!), `frame ${n * per} of the film is the plate of frame ${plate}`).toBeLessThan(TOLERANCE)
+    expect(far(colourIn(at('bare.mp4'), 143, 'middle'), colourOf(276))).toBeLessThan(TOLERANCE)
+    expect(withStrip.sheets.length).toBe(1)
+    expect(fs.existsSync(at('strip-takes-1.jpg'))).toBe(true)
+  })
+
+  it('is asked by --strip no, --sound and --plates of the command, names the film without the strip apart, and counts a plate that is of no globes shot as a fault', async () => {
+    const stray = await platesFolder(at('stray'), { '288.png': PLATES[288]!, '12.png': PLATES[324]!, '289.png': PLATES[324]!, '290.png': PLATES[360]!, '360.png': PLATES[360]! })
+    const code = process.exitCode
+    const said: string[] = []
+    let joined: Any
+    try {
+      joined = (await drawnAnimatic({ plan: planFile, join: true, frames: at('all'), strip: 'no', sound: at('short.wav'), plates: stray, out: at('asked.mp4') }, (line: string) => void said.push(line))) as Any
+      expect(process.exitCode).toBe(1)
+    } finally {
+      process.exitCode = code
+    }
+    expect(joined.strip).toBe(false)
+    expect(joined.sound.file).toBe(at('short.wav'))
+    expect(joined.plates.frames).toEqual([288, 290, 360])
+    expect(joined.plates.notShown).toEqual([12, 289])
+    expect(said).toContain('the plate of frame 289 lies between two frames of the joined film, which is at 30 frames a second, and is not shown')
+    expect(joined.faults).toEqual(['the plate of frame 12 is not of a globes shot, and is not shown'])
+    expect(said.join('\n')).toContain('without the strip, with sound')
+    expect([joinedFile(plan), joinedFile(plan, false)].map((f) => path.basename(f))).toEqual(['animatic-test-join.mp4', 'animatic-test-join-nostrip.mp4'])
+    await expect(drawnAnimatic({ plan: planFile, join: true, frames: at('all'), sound: at('no-such.wav'), plates: at('plates'), out: at('asked2.mp4') }, () => {})).rejects.toThrow(/the sound is not there/)
+    await expect(drawnAnimatic({ plan: planFile, join: true, frames: at('all'), sound: true, plates: at('plates') }, () => {})).rejects.toThrow(/--sound is given without the wav/)
+  }, 120_000)
+})

@@ -3,7 +3,7 @@ import path from 'node:path'
 import { spawn, spawnSync } from 'node:child_process'
 import sharp from 'sharp'
 import { rel, readJson, writeJson } from './paths.mjs'
-import { fileSha, sha256 } from './hashes.mjs'
+import { engineHash, fileSha, sha256 } from './hashes.mjs'
 import { Session, cfg, formatById } from './page.mjs'
 
 // Order 451. An animatic that the page draws: the frames of a plan (cut/FORM.md) from the film's own cameras, at a lower
@@ -20,6 +20,15 @@ export function readPlan(file) {
 }
 
 export const framesDir = (plan, format, tier) => rel('out', 'work', 'animatic', `${plan.id}-${format}-${tier}`)
+export const joinedFile = (plan, strip = true) => rel('out', `animatic-${plan.id}${strip ? '' : '-nostrip'}.${cfg.export.container}`)
+
+const HEAD = ['plan', 'planSha256', 'engineHash', 'tier', 'format', 'fps', 'frameCount']
+/** What a folder of frames is of. Two folders with the same head hold frames of the same film. */
+export const headOf = (record) => Object.fromEntries(HEAD.map((k) => [k, record[k]]))
+const placeOf = (file) => {
+  const r = path.relative(rel(), file)
+  return r && !r.startsWith('..') && !path.isAbsolute(r) ? r : file
+}
 
 /**
  * The frames to draw: every `step`th frame of the film, in passes, the coarsest first, so that a run that is stopped leaves a whole film at a lower rate.
@@ -58,10 +67,10 @@ export async function drawFrames({ plan, sha, tier, format, step, coarse, first 
     const info = await page.evaluate(() => window.showcase.info())
     const head = { plan: plan.id, planSha256: sha, engineHash: info.engineHash, tier, format, fps: list.fps, frameCount: list.frameCount }
     let record = fs.existsSync(recordFile) ? readJson(recordFile) : null
-    if (record && JSON.stringify({ ...record, frames: undefined, list: undefined }) !== JSON.stringify(head)) throw new Error(`${path.relative(rel(), dir)} holds frames of another engine, plan, tier or format. Remove it, or name another folder with --frames.`)
+    if (record && JSON.stringify(headOf(record)) !== JSON.stringify(head)) throw new Error(`${path.relative(rel(), dir)} holds frames of another engine, plan, tier or format. Remove it, or name another folder with --frames.`)
     record ??= { ...head, list, frames: {} }
     const globes = list.shots.filter((s) => s.kind === 'globes')
-    if (globes.length) say(`the plan holds ${globes.length === 1 ? 'the globes shot' : 'the globes shots'} ${globes.map((s) => s.id).join(', ')}: a picture of several globes cannot be drawn yet, so ${globes.length === 1 ? 'its' : 'their'} frames are left out`)
+    if (globes.length) say(`the plan holds ${globes.length === 1 ? 'the globes shot' : 'the globes shots'} ${globes.map((s) => s.id).join(', ')}: a picture of several globes cannot be drawn yet, so ${globes.length === 1 ? 'its' : 'their'} frames are left out, and the join takes them from a folder given with --plates`)
     const drawable = (i) => !globes.some((s) => i >= s.first && i <= s.last) && (first === null || i >= first) && (last === null || i <= last)
     const order = passes(list, step, coarse).map((p) => p.filter(drawable))
     const total = order.reduce((n, p) => n + p.length, 0)
@@ -91,10 +100,133 @@ export async function drawFrames({ plan, sha, tier, format, step, coarse, first 
   }
 }
 
+/**
+ * Gathers the frames that several machines drew of one plan into one folder, which `--join` takes and which can be drawn into further.
+ * A machine's folder is its `frame-NNNNNN.png` files and its `frames.json`; nothing else is read. A folder of another engine, plan, tier
+ * or format is refused whole. A frame that two folders hold with other bytes is kept from the folder given first, and is named.
+ */
+export function gatherFrames({ plan, sha, tier, format, engine = engineHash(), from, dir = framesDir(plan, format, tier), say = console.log }) {
+  formatById(format)
+  const want = { plan: plan.id, planSha256: sha, engineHash: engine, tier, format }
+  const whyNot = (record) => {
+    const off = []
+    if (record.engineHash !== want.engineHash) off.push(`another engine (${record.engineHash}, where ${want.engineHash} is asked)`)
+    if (record.plan !== want.plan || record.planSha256 !== want.planSha256) off.push(`another plan (${record.plan} ${String(record.planSha256).slice(0, 16)}, where ${want.plan} ${want.planSha256.slice(0, 16)} is asked)`)
+    if (record.tier !== want.tier) off.push(`another tier (${record.tier}, where ${want.tier} is asked)`)
+    if (record.format !== want.format) off.push(`another format (${record.format}, where ${want.format} is asked)`)
+    return off.length ? `it is of ${off.join(' and ')}` : null
+  }
+  const read = (d) => {
+    const file = path.join(d, 'frames.json')
+    if (!fs.existsSync(file)) return { why: 'it holds no frames.json, the record of its frames' }
+    let record
+    try {
+      record = readJson(file)
+    } catch (err) {
+      return { why: `its frames.json cannot be read (${err.message})` }
+    }
+    if (typeof record !== 'object' || record === null || typeof record.frames !== 'object' || record.frames === null || typeof record.list !== 'object' || record.list === null) return { why: 'its frames.json is not the record of a folder of frames' }
+    const why = whyNot(record)
+    return why ? { why } : { record }
+  }
+  const folders = [...new Set(from.map((d) => path.resolve(d)))].filter((d) => d !== path.resolve(dir))
+  const own = fs.existsSync(path.join(dir, 'frames.json')) ? read(dir) : null
+  if (own?.why) throw new Error(`${placeOf(dir)}, the folder to gather into, cannot be gathered into: ${own.why}. Remove it, or name another folder with --frames.`)
+  let ref = own ? own.record : null
+  const merged = new Map()
+  const twice = new Map((own?.record.gathered?.twice ?? []).filter((t) => own.record.frames[t.frame]?.sha256 === t.kept.sha256).map((t) => [t.frame, { ...t, other: [...t.other] }]))
+  const found = new Set()
+  const stats = []
+  const refused = []
+  const take = (d, record, into) => {
+    const st = { dir: placeOf(d), listed: 0, taken: 0, sameBytesTwice: 0, otherBytesTwice: 0, notInTheFolder: [], otherBytesThanRecorded: [] }
+    for (const [key, entry] of Object.entries(record.frames)) {
+      st.listed++
+      const i = Number(key)
+      const file = path.join(d, name(i))
+      if (!Number.isInteger(i) || i < 0 || i >= record.frameCount || String(i) !== key || !fs.existsSync(file)) {
+        st.notInTheFolder.push(key)
+        continue
+      }
+      const has = fileSha(file)
+      if (has !== entry?.sha256) {
+        st.otherBytesThanRecorded.push(i)
+        continue
+      }
+      const kept = merged.get(i)
+      if (kept) {
+        if (kept.entry.sha256 === has) st.sameBytesTwice++
+        else {
+          st.otherBytesTwice++
+          found.add(i)
+          if (!twice.has(i)) twice.set(i, { frame: i, kept: { from: kept.from, sha256: kept.entry.sha256 }, other: [] })
+          if (!twice.get(i).other.some((o) => o.from === st.dir && o.sha256 === has)) twice.get(i).other.push({ from: st.dir, sha256: has })
+        }
+        continue
+      }
+      merged.set(i, { entry, from: st.dir })
+      st.taken++
+      if (into) fs.copyFileSync(file, path.join(dir, name(i)))
+    }
+    stats.push(st)
+    const more = [
+      st.sameBytesTwice ? `${st.sameBytesTwice} there already with the same bytes` : '',
+      st.otherBytesTwice ? `${st.otherBytesTwice} there already with other bytes, kept as they were` : '',
+      st.notInTheFolder.length ? `${st.notInTheFolder.length} named in its record and not in the folder` : '',
+      st.otherBytesThanRecorded.length ? `${st.otherBytesThanRecorded.length} whose bytes are not the ones its record names, left out` : '',
+    ].filter(Boolean)
+    say(`${st.dir}: ${st.listed} frames in its record, ${st.taken} taken${more.length ? `, ${more.join(', ')}` : ''}`)
+  }
+  fs.mkdirSync(dir, { recursive: true })
+  if (ref) take(dir, ref, false)
+  for (const d of folders) {
+    const got = read(d)
+    const why = got.why ?? (ref && (got.record.fps !== ref.fps || got.record.frameCount !== ref.frameCount || JSON.stringify(got.record.list) !== JSON.stringify(ref.list)) ? 'its cut list is not the one of the folders before it, with the same engine and plan' : null)
+    if (why) {
+      refused.push({ dir: placeOf(d), why })
+      say(`refused ${placeOf(d)}: ${why}. None of its frames is taken.`)
+      continue
+    }
+    ref ??= got.record
+    take(d, got.record, true)
+  }
+  if (!ref) throw new Error(`no folder could be gathered: ${refused.map((r) => `${r.dir}, ${r.why}`).join('; ')}`)
+  const frames = Object.fromEntries([...merged.keys()].sort((a, b) => a - b).map((i) => [i, merged.get(i).entry]))
+  const all = [...twice.values()].sort((a, b) => a.frame - b.frame)
+  const record = { ...headOf(ref), list: ref.list, frames, gathered: { from: stats, refused, twice: all } }
+  writeJson(path.join(dir, 'frames.json'), record)
+  const now = all.filter((t) => found.has(t.frame))
+  for (const t of now.slice(0, 20)) say(`frame ${t.frame} is there twice with other bytes: kept ${t.kept.sha256.slice(0, 16)} of ${t.kept.from}, left ${t.other.map((o) => `${o.sha256.slice(0, 16)} of ${o.from}`).join(' and ')}`)
+  if (now.length > 20) say(`and ${now.length - 20} more frames twice with other bytes: all are in frames.json under gathered.twice`)
+  const starts = ref.list.takes.filter((t) => t.kind !== 'globes' && !merged.has(t.first))
+  if (starts.length) say(`not there yet, the first frame of ${starts.length === 1 ? 'the take' : 'the takes'} ${starts.slice(0, 12).map((t) => `${t.id} (frame ${t.first})`).join(', ')}${starts.length > 12 ? ` and of ${starts.length - 12} more` : ''}`)
+  const numbers = Object.keys(frames).map(Number)
+  say(`gathered ${numbers.length} frames${numbers.length ? `, ${numbers[0]} to ${numbers.at(-1)},` : ''} of the ${ref.frameCount} of the plan ${ref.plan} into ${placeOf(dir)}`)
+  const faults = refused.length > 0 || stats.some((st) => st.notInTheFolder.length || st.otherBytesThanRecorded.length)
+  return { dir, record, refused, twice: all, faults }
+}
+
+/** The plates of a folder by the film's frame number: `frame-000960.png` or `960.png`, png or jpg. Other files are passed over. */
+export function platesIn(dir) {
+  if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) throw new Error(`the folder of plates is not there: ${dir}`)
+  const out = new Map()
+  for (const f of fs.readdirSync(dir).sort()) {
+    const m = /^(?:frame-)?(\d+)\.(?:png|jpe?g)$/i.exec(f)
+    if (!m) continue
+    const i = Number(m[1])
+    if (out.has(i)) throw new Error(`the folder of plates holds frame ${i} twice: ${path.basename(out.get(i))} and ${f}`)
+    out.set(i, path.join(dir, f))
+  }
+  return new Map([...out].sort((a, b) => a[0] - b[0]))
+}
+
 const FONT = 'DejaVu Sans, Liberation Sans, Noto Sans, Helvetica, Arial, sans-serif'
 const ENCODERS = { h264: 'libx264' }
+const SOUND_ENCODERS = { aac: 'aac' }
 // The encoder's bytes depend on its thread count, so it is pinned, as the rough cut pins it.
 const ENCODER_THREADS = '2'
+// An AAC stream ends on a whole packet of 1024 samples, so the sound in the film may be this much off the film's length, in seconds.
+const SOUND_SLACK = 0.05
 const xml = (text) => String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 const takeOf = (list, f) => list.takes.find((t) => f >= t.first && f <= t.last) ?? list.takes.at(-1)
 
@@ -108,19 +240,50 @@ export function pictureOf(list, drawn, f) {
 }
 
 function probe(file) {
-  const r = spawnSync('ffprobe', ['-v', 'error', '-count_frames', '-show_entries', 'stream=codec_type,codec_name,pix_fmt,width,height,r_frame_rate,nb_read_frames', '-of', 'json', file], { encoding: 'utf8' })
+  const r = spawnSync('ffprobe', ['-v', 'error', '-count_frames', '-show_entries', 'stream=codec_type,codec_name,pix_fmt,width,height,r_frame_rate,nb_read_frames,sample_rate,channels,duration', '-of', 'json', file], { encoding: 'utf8' })
   if (r.status !== 0) throw new Error(`ffprobe failed: ${r.stderr}`)
   const streams = JSON.parse(r.stdout).streams
   const v = streams.find((s) => s.codec_type === 'video')
+  const a = streams.find((s) => s.codec_type === 'audio')
   const [num, den] = v.r_frame_rate.split('/').map(Number)
-  return { streams: streams.length, codec: v.codec_name, pixFmt: v.pix_fmt, width: v.width, height: v.height, fps: num / (den || 1), frames: Number(v.nb_read_frames) }
+  return { streams: streams.length, codec: v.codec_name, pixFmt: v.pix_fmt, width: v.width, height: v.height, fps: num / (den || 1), frames: Number(v.nb_read_frames), ...(a ? { sound: { codec: a.codec_name, sampleRate: Number(a.sample_rate), channels: a.channels, seconds: Number(a.duration) } } : {}) }
+}
+
+/** The length and the form of a sound file, read from the file. */
+function soundOf(file) {
+  if (!fs.existsSync(file)) throw new Error(`the sound is not there: ${file}`)
+  const r = spawnSync('ffprobe', ['-v', 'error', '-select_streams', 'a:0', '-show_entries', 'stream=codec_name,sample_rate,channels,duration:format=duration', '-of', 'json', file], { encoding: 'utf8' })
+  const read = r.status === 0 ? JSON.parse(r.stdout) : null
+  const a = read?.streams?.[0]
+  const seconds = Number(a?.duration ?? read?.format?.duration)
+  if (!a || !(seconds > 0)) throw new Error(`${file} holds no sound that can be read${r.stderr ? `: ${r.stderr.trim()}` : ''}`)
+  return { codec: a.codec_name, sampleRate: Number(a.sample_rate), channels: a.channels, seconds }
+}
+
+/** Lays a wav under a film that has its picture already: the picture is copied as it is, and the sound is cut or filled with silence to the film's length. */
+function laySound(picture, wav, seconds, out) {
+  const encoder = SOUND_ENCODERS[cfg.export.audioCodec]
+  if (!encoder) throw new Error(`no encoder for ${cfg.export.audioCodec}`)
+  const d = seconds.toFixed(6)
+  const r = spawnSync(
+    'ffmpeg',
+    [
+      '-v', 'error', '-y', '-i', picture, '-i', wav,
+      '-map', '0:v:0', '-map', '1:a:0', '-c:v', 'copy',
+      '-af', `apad=whole_dur=${d},atrim=duration=${d}`, '-c:a', encoder, '-b:a', `${cfg.export.audioKbps}k`, '-ar', String(cfg.audio.sampleRate),
+      '-map_metadata', '-1', '-fflags', '+bitexact', '-flags:a', '+bitexact',
+      '-movflags', '+faststart', '-f', cfg.export.container, out,
+    ],
+    { encoding: 'utf8' },
+  )
+  if (r.status !== 0) throw new Error(`ffmpeg could not lay the sound under the film: ${r.stderr}`)
 }
 
 /** How much the picture of the joined film changes from each frame to the next, read back from the file itself: the mean difference of the luma, 0 to 255, on a small copy. */
 function changes(file, frames) {
   const w = 160
   const h = 90
-  const r = spawnSync('ffmpeg', ['-v', 'error', '-i', file, '-vf', `scale=${w}:${h},format=gray`, '-f', 'rawvideo', 'pipe:1'], { maxBuffer: w * h * (frames + 8) })
+  const r = spawnSync('ffmpeg', ['-v', 'error', '-i', file, '-an', '-vf', `scale=${w}:${h},format=gray`, '-f', 'rawvideo', 'pipe:1'], { maxBuffer: w * h * (frames + 8) })
   if (r.status !== 0) throw new Error(`ffmpeg could not read ${file} back: ${r.stderr}`)
   const out = [0]
   for (let n = 1; n < frames; n++) {
@@ -132,13 +295,31 @@ function changes(file, frames) {
 }
 
 /**
- * Joins the drawn frames of a plan into a film at film.previewFps without sound, and lays the takes out on sheets.
- * Each frame of the joined film is a frame of the plan's film at its own time and carries its take, bar, beat, frame and time.
+ * Joins the drawn frames of a plan into a film at film.previewFps, and lays the takes out on sheets.
+ * Each frame of the joined film is a frame of the plan's film at its own time and, with the strip, carries its take, bar, beat, frame and time.
+ * `strip: false` leaves the strip off. `sound` is a wav that is laid under the picture as it is, the film's length ruling; no mix is made here.
+ * `plates` is a folder with the frames of the `globes` shots, which cannot be drawn yet; without it the join stops at the first such frame.
+ * @param {{ dir: string, out: string, strip?: boolean, sound?: string | null, plates?: string | null, say?: (line: string) => void }} options
  */
-export async function joinDrawn({ dir, out, say = console.log }) {
+export async function joinDrawn({ dir, out, strip: withStrip = true, sound = null, plates = null, say = console.log }) {
   const record = readJson(path.join(dir, 'frames.json'))
   const list = record.list
   const { width: W, height: H } = formatById(record.format)
+  const wav = sound ? soundOf(sound) : null
+  const plateFiles = plates ? platesIn(plates) : new Map()
+  const inGlobes = (f) => f < list.frameCount && takeOf(list, f).kind === 'globes'
+  const plateFrames = [...plateFiles.keys()].filter(inGlobes).sort((a, b) => a - b)
+  const strays = [...plateFiles.keys()].filter((f) => !inGlobes(f)).sort((a, b) => a - b)
+  for (const t of list.takes) {
+    if (t.kind !== 'globes' || plateFiles.has(t.first)) continue
+    const what = `frame ${t.first}, the first frame of the take ${t.id} of the globes shot ${t.shot}`
+    const how = `files named by the film's frame number (frame-${String(t.first).padStart(6, '0')}.png or ${t.first}.png), ${W} x ${H} as the format ${record.format} is`
+    throw new Error(plates ? `${what}, has no plate in ${placeOf(plates)}: ${how}` : `the join stops at ${what}: a picture of several globes cannot be drawn yet. Give the frames of such a shot in a folder with --plates <dir>, ${how}.`)
+  }
+  for (const f of plateFrames) {
+    const meta = await sharp(plateFiles.get(f)).metadata()
+    if (meta.width !== W || meta.height !== H) throw new Error(`the plate ${placeOf(plateFiles.get(f))} is ${meta.width} x ${meta.height}, not the ${W} x ${H} of the format ${record.format}`)
+  }
   const rate = cfg.film.previewFps
   const per = list.fps / rate
   if (!Number.isInteger(per)) throw new Error(`the film's ${list.fps} frames a second are not a whole number of times film.previewFps (${rate})`)
@@ -155,37 +336,48 @@ export async function joinDrawn({ dir, out, say = console.log }) {
   }
   const strip = Math.round(H * 0.052)
   const size = Math.round(strip * 0.52)
-  const label = (f, d, t) => {
+  const label = (f, d, t, globes) => {
     const { bar, beat } = beatOf(f)
     const cols = [
       [0.012, `${list.plan ?? 'film'}: ${t.id}`],
       [0.4, `bar ${bar} beat ${beat}`],
       [0.56, `frame ${f}`],
       [0.69, `${(f / list.fps).toFixed(2)} s`],
-      [0.79, d === null ? 'not drawn' : d === f ? '' : `picture of frame ${d}`],
+      [0.79, d === null ? 'not drawn' : d === f ? (globes ? 'plate' : '') : `${globes ? 'plate' : 'picture'} of frame ${d}`],
     ]
     const text = cols.map(([x, w]) => `<text x="${Math.round(x * W)}" y="${Math.round(strip * 0.68)}" font-family="${FONT}" font-size="${size}" fill="#e8ebf0">${xml(w)}</text>`).join('')
     return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${strip}"><rect width="100%" height="100%" fill="#0a0c11" fill-opacity="0.62"/>${text}</svg>`)
   }
   const plate = async (t) => {
-    const why = t.kind === 'globes' ? 'several globes in one picture: this cannot be drawn yet' : 'no frame of this take is drawn'
+    const why = 'no frame of this take is drawn'
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><rect width="100%" height="100%" fill="#14161b"/><text x="50%" y="46%" text-anchor="middle" font-family="${FONT}" font-size="${Math.round(H * 0.05)}" fill="#c9ced6">${xml(t.id)}</text><text x="50%" y="56%" text-anchor="middle" font-family="${FONT}" font-size="${Math.round(H * 0.034)}" fill="#8b93a1">${xml(why)}</text></svg>`
     return sharp(Buffer.from(svg)).removeAlpha().raw().toBuffer()
   }
   const held = new Map()
-  const base = async (d, t) => {
-    const key = d === null ? `plate ${t.id}` : d
+  const base = async (d, t, globes) => {
+    const key = d === null ? `none ${t.id}` : `${globes ? 'plate' : 'drawn'} ${d}`
     if (!held.has(key)) {
       held.clear()
-      held.set(key, d === null ? await plate(t) : await sharp(path.join(dir, name(d))).flatten({ background: '#000000' }).resize(W, H).removeAlpha().raw().toBuffer())
+      const picture = d === null ? null : globes ? sharp(plateFiles.get(d)).flatten({ background: '#000000' }) : sharp(path.join(dir, name(d))).flatten({ background: '#000000' }).resize(W, H)
+      held.set(key, picture ? await picture.removeAlpha().raw().toBuffer() : await plate(t))
     }
     return held.get(key)
   }
+  const fromPlates = new Map()
   const frameAt = async (n) => {
     const f = n * per
     const t = takeOf(list, f)
-    const d = pictureOf(list, drawn, f)
-    return sharp(await base(d, t), { raw: { width: W, height: H, channels: 3 } }).composite([{ input: label(f, d, t), left: 0, top: H - strip }]).removeAlpha().raw().toBuffer()
+    const globes = t.kind === 'globes'
+    const d = pictureOf(list, globes ? plateFrames : drawn, f)
+    if (globes) {
+      const shown = fromPlates.get(d) ?? { frame: d, file: path.basename(plateFiles.get(d)), sha256: fileSha(plateFiles.get(d)), take: t.id, first: f, last: f, joinedFrames: 0 }
+      shown.last = f
+      shown.joinedFrames++
+      fromPlates.set(d, shown)
+    }
+    const picture = await base(d, t, globes)
+    if (!withStrip) return picture
+    return sharp(picture, { raw: { width: W, height: H, channels: 3 } }).composite([{ input: label(f, d, t, globes), left: 0, top: H - strip }]).removeAlpha().raw().toBuffer()
   }
 
   const encoder = ENCODERS[cfg.export.videoCodec]
@@ -218,14 +410,32 @@ export async function joinDrawn({ dir, out, say = console.log }) {
   for (let n = 0; n < total; n++) if (!ff.stdin.write(await frameAt(n))) await new Promise((resolve) => ff.stdin.once('drain', resolve))
   ff.stdin.end()
   await done
-  fs.renameSync(temp, out)
+  const seconds = total / rate
+  if (wav) {
+    const under = `${out}.sound.${cfg.export.container}`
+    try {
+      laySound(temp, sound, seconds, under)
+      fs.renameSync(under, out)
+    } finally {
+      fs.rmSync(temp, { force: true })
+      fs.rmSync(under, { force: true })
+    }
+  } else fs.renameSync(temp, out)
 
   const seen = probe(out)
   const faults = []
   if (seen.width !== W || seen.height !== H) faults.push(`size is not ${W} x ${H}`)
   if (Math.abs(seen.fps - rate) > 1e-9) faults.push(`frame rate is not ${rate}`)
   if (seen.frames !== total) faults.push(`frame count is not ${total}`)
-  if (seen.streams !== 1) faults.push('there is more than the one picture stream')
+  if (!wav && seen.streams !== 1) faults.push('there is more than the one picture stream')
+  if (wav && (seen.streams !== 2 || !seen.sound)) faults.push('the film does not hold the one picture stream and the one sound stream')
+  if (wav && seen.sound && Math.abs(seen.sound.seconds - seconds) > SOUND_SLACK) faults.push(`the sound in the film is ${seen.sound.seconds} s, not the film's ${seconds} s`)
+  if (strays.length) faults.push(`${strays.length === 1 ? 'the plate of frame' : 'the plates of frames'} ${strays.join(', ')} ${strays.length === 1 ? 'is' : 'are'} not of a globes shot, and ${strays.length === 1 ? 'is' : 'are'} not shown`)
+  const shownPlates = [...fromPlates.values()].sort((a, b) => a.frame - b.frame)
+  const plateShown = shownPlates.reduce((n, p) => n + p.joinedFrames, 0)
+  const between = plateFrames.filter((f) => !fromPlates.has(f))
+  const gap = wav ? wav.seconds - seconds : 0
+  const laid = !wav ? null : Math.abs(gap) < 1e-3 ? 'the sound and the film are the same length' : gap > 0 ? `the sound is cut at the end of the film, ${gap.toFixed(3)} s before its own end` : `the sound ends ${(-gap).toFixed(3)} s before the film, and silence goes on to the end`
   const change = changes(out, total)
   const cutFrames = new Set(list.cuts.map((c) => Math.ceil(c.frame / per)))
   const cuts = list.cuts.map((c) => {
@@ -235,10 +445,11 @@ export async function joinDrawn({ dir, out, say = console.log }) {
   })
   for (const c of cuts) if (!c.onBeatLine) faults.push(`the cut at frame ${c.frame} is not on a beat line of the joined film`)
   const takes = list.takes.map((t) => {
-    const own = drawn.filter((d) => d >= t.first && d <= t.last)
+    const globes = t.kind === 'globes'
+    const own = (globes ? plateFrames : drawn).filter((d) => d >= t.first && d <= t.last)
     const shown = own.filter((d) => d % per === 0)
     const gaps = shown.map((d, i) => (shown[i + 1] ?? t.last + 1) - d)
-    return { id: t.id, shot: t.shot, kind: t.kind, first: t.first, last: t.last, cut: t.cut, drawn: own.length, shown: shown.length, longestHeldFrames: gaps.length ? Math.max(...gaps) : null }
+    return { id: t.id, shot: t.shot, kind: t.kind, first: t.first, last: t.last, cut: t.cut, drawn: globes ? 0 : own.length, ...(globes ? { plates: own.length } : {}), shown: shown.length, longestHeldFrames: gaps.length ? Math.max(...gaps) : null }
   })
   const elsewhere = change.map((v, n) => (cutFrames.has(n) ? 0 : v))
   const most = elsewhere.indexOf(Math.max(...elsewhere))
@@ -254,8 +465,10 @@ export async function joinDrawn({ dir, out, say = console.log }) {
     height: H,
     fps: rate,
     frames: total,
-    seconds: total / rate,
-    sound: null,
+    seconds,
+    strip: withStrip,
+    sound: wav ? { file: placeOf(path.resolve(sound)), sha256: fileSha(sound), seconds: wav.seconds, filmSeconds: seconds, laid, codec: wav.codec, sampleRate: wav.sampleRate, channels: wav.channels, inTheFilm: seen.sound ?? null } : null,
+    plates: plates ? { dir: placeOf(path.resolve(plates)), frames: shownPlates.map((p) => p.frame), shown: shownPlates, joinedFrames: plateShown, notShown: [...plateFiles.keys()].filter((f) => !fromPlates.has(f)) } : null,
     filmFps: list.fps,
     filmFrames: list.frameCount,
     drawnFrames: drawn.length,
@@ -266,16 +479,19 @@ export async function joinDrawn({ dir, out, say = console.log }) {
     faults,
   }
   writeJson(out.replace(/\.[a-z0-9]+$/, '.json'), result)
-  say(`joined ${total} frames at ${rate} a second (${(total / rate).toFixed(2)} s) into ${path.relative(rel(), out)}: ${drawn.length} drawn frames, ${seen.width} x ${seen.height}, ${seen.codec} ${seen.pixFmt}, ${seen.streams} stream, no sound`)
+  say(`joined ${total} frames at ${rate} a second (${seconds.toFixed(2)} s) into ${path.relative(rel(), out)}: ${drawn.length} drawn frames, ${seen.width} x ${seen.height}, ${seen.codec} ${seen.pixFmt}, ${seen.streams} ${seen.streams === 1 ? 'stream' : 'streams'}, ${withStrip ? 'with the strip' : 'without the strip'}, ${wav ? 'with sound' : 'no sound'}`)
+  if (wav) say(`sound: ${placeOf(path.resolve(sound))} is ${wav.seconds.toFixed(3)} s and the film is ${seconds.toFixed(3)} s. The film's length rules: ${laid}. In the film the sound is ${seen.sound ? `${seen.sound.seconds.toFixed(3)} s, ${seen.sound.codec} ${seen.sound.sampleRate} Hz ${seen.sound.channels} ch` : 'not there'}`)
+  if (plates) say(`plates: ${plateShown} frames of the joined film are shown by ${shownPlates.length} plates of ${placeOf(path.resolve(plates))}: ${shownPlates.map((p) => (p.first === p.last ? `frame ${p.first}` : `frames ${p.first} to ${p.last}`) + ` by ${p.file}`).join(', ')}`)
+  if (between.length) say(`${between.length === 1 ? 'the plate of frame' : 'the plates of frames'} ${between.join(', ')} ${between.length === 1 ? 'lies' : 'lie'} between two frames of the joined film, which is at ${rate} frames a second, and ${between.length === 1 ? 'is' : 'are'} not shown`)
   for (const c of cuts) say(`cut at frame ${c.frame} (${c.at} s, bar ${c.bar} beat ${c.beat}), ${c.from} to ${c.to}: joined frame ${c.joinedFrame}, the picture changes by ${c.change}`)
   say(`the largest change that is not at a cut: ${result.largestChangeNotAtACut.change} at frame ${result.largestChangeNotAtACut.frame}, in ${result.largestChangeNotAtACut.take}`)
-  const sheets = await sheetsOf({ dir, record, drawn, out: out.replace(/\.[a-z0-9]+$/, ''), say })
+  const sheets = await sheetsOf({ dir, record, drawn, plateFrames, plateFiles, out: out.replace(/\.[a-z0-9]+$/, ''), say })
   for (const fault of faults) say(`fault: ${fault}`)
   return { ...result, sheets }
 }
 
 /** Sheets of the takes: one row for each take with its first frame, the drawn frame nearest its middle and its last frame, at the frames' own size. */
-async function sheetsOf({ dir, record, drawn, out, say, rows = 5 }) {
+async function sheetsOf({ dir, record, drawn, plateFrames = [], plateFiles = new Map(), out, say, rows = 5 }) {
   const list = record.list
   const { width: W, height: H } = formatById(record.format)
   const gap = 24
@@ -290,19 +506,20 @@ async function sheetsOf({ dir, record, drawn, out, say, rows = 5 }) {
     let text = ''
     part.forEach((t, r) => {
       const top = gap + r * (head + H + foot + gap)
-      const own = drawn.filter((d) => d >= t.first && d <= t.last)
+      const globes = t.kind === 'globes'
+      const own = (globes ? plateFrames : drawn).filter((d) => d >= t.first && d <= t.last)
       const mid = (t.first + t.last) / 2
       const picks = own.length ? [own[0], own.reduce((a, b) => (Math.abs(b - mid) < Math.abs(a - mid) ? b : a)), own.at(-1)] : []
       const words = [own[0] === t.first ? `first frame, ${t.first}` : `first drawn frame, ${own[0]}`, `middle, frame ${picks[1]}`, own.at(-1) === t.last ? `last frame, ${t.last}` : `last drawn frame, ${own.at(-1)} (the take ends on ${t.last})`]
-      const how = t.kind === 'shake' ? 'the shake, the camera locked' : t.kind === 'globes' ? 'several globes' : t.kind === 'move' ? 'a hold without takes' : `easing ${t.ease ?? 'none, the camera stands'}`
+      const how = t.kind === 'shake' ? 'the shake, the camera locked' : globes ? 'several globes, shown by plates' : t.kind === 'move' ? 'a hold without takes' : `easing ${t.ease ?? 'none, the camera stands'}`
       text += `<text x="${gap}" y="${top + 34}" font-family="${FONT}" font-size="30" fill="#e8ebf0">${xml(`${t.id}: frames ${t.first} to ${t.last}, from bar ${t.bar} beat ${t.beat}, ${t.beats} beats, ${t.cut ? 'a hard cut onto its first frame' : o + r === 0 ? 'the first take' : 'joined to the take before it, no cut'}, ${how}`)}</text>`
       text += `<text x="${gap}" y="${top + 70}" font-family="${FONT}" font-size="24" fill="#aab1bd">${xml(t.shows ?? (t.kind === 'shake' ? `shot ${t.shot}` : ''))}</text>`
       picks.forEach((d, c) => {
         const left = gap + c * (W + gap)
-        parts.push({ input: path.join(dir, name(d)), left, top: top + head })
+        parts.push({ input: globes ? plateFiles.get(d) : path.join(dir, name(d)), left, top: top + head })
         text += `<text x="${left}" y="${top + head + H + 28}" font-family="${FONT}" font-size="24" fill="#c9ced6">${xml(words[c])}</text>`
       })
-      if (!picks.length) text += `<text x="${gap}" y="${top + head + 60}" font-family="${FONT}" font-size="28" fill="#c9ced6">${xml(t.kind === 'globes' ? 'several globes in one picture: this cannot be drawn yet' : 'no frame of this take is drawn')}</text>`
+      if (!picks.length) text += `<text x="${gap}" y="${top + head + 60}" font-family="${FONT}" font-size="28" fill="#c9ced6">${xml('no frame of this take is drawn')}</text>`
     })
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="100%" height="100%" fill="#14161b"/>${text}</svg>`
     const file = `${out}-takes-${files.length + 1}.jpg`
@@ -313,7 +530,10 @@ async function sheetsOf({ dir, record, drawn, out, say, rows = 5 }) {
   return files
 }
 
-/** `npm run animatic -- --plan <file>`: draws the plan's frames from the film's own cameras and joins them. `--join` joins what is drawn without drawing more. */
+/**
+ * `npm run animatic -- --plan <file>`: draws the plan's frames from the film's own cameras and joins them (cut/FORM.md).
+ * `--join` joins what is drawn without drawing more, `--join no` draws and does not join, `--gather <dir> ...` gathers the folders of several machines.
+ */
 export async function drawnAnimatic(args, say = console.log) {
   const { plan, sha } = readPlan(args.plan)
   const tier = typeof args.tier === 'string' ? args.tier : 'draft'
@@ -324,11 +544,22 @@ export async function drawnAnimatic(args, say = console.log) {
   if (!Number.isInteger(step / per)) throw new Error(`a step of ${step} frames is not a whole number of the ${per} frames between two frames of film.previewFps`)
   const dir = typeof args.frames === 'string' ? path.resolve(args.frames) : framesDir(plan, format, tier)
   const num = (v) => (v === undefined ? null : Number(v))
-  if (!args.join) await drawFrames({ plan, sha, tier, format, step, coarse, first: num(args.first), last: num(args.last), dir, say })
+  if (args.join !== undefined && args.join !== true && args.join !== 'no') throw new Error(`--join stands alone, to join what is drawn, or is --join no, to draw and not join: ${args.join}`)
+  if (args.strip !== undefined && args.strip !== 'no' && args.strip !== 'yes') throw new Error(`--strip is yes or no: ${args.strip === true ? 'it is given without a word' : args.strip}`)
+  for (const k of ['sound', 'plates', 'out', 'engine']) if (args[k] === true) throw new Error(`--${k} is given without ${k === 'sound' ? 'the wav' : k === 'plates' ? 'the folder' : k === 'out' ? 'the file' : 'the hash'}`)
+  const strip = args.strip !== 'no'
+  if (args.gather !== undefined) {
+    if (args.gather === true) throw new Error('--gather needs the folders of the machines: --gather <dir> <dir> ..., or one list with commas between them')
+    const from = [String(args.gather), ...(args._ ?? []).map(String)].flatMap((s) => s.split(',')).filter(Boolean)
+    const got = gatherFrames({ plan, sha, tier, format, ...(typeof args.engine === 'string' ? { engine: args.engine } : {}), from, dir, say })
+    if (got.faults) process.exitCode = 1
+    if (args.join !== true) return got
+  } else if (args.join !== true) await drawFrames({ plan, sha, tier, format, step, coarse, first: num(args.first), last: num(args.last), dir, say })
+  if (args.join === 'no') return { dir }
   const record = readJson(path.join(dir, 'frames.json'))
   if (record.planSha256 !== sha) throw new Error(`${path.relative(rel(), dir)} holds the frames of another plan than ${args.plan}`)
-  const out = typeof args.out === 'string' ? path.resolve(args.out) : rel('out', `animatic-${plan.id}.${cfg.export.container}`)
-  const joined = await joinDrawn({ dir, out, say })
+  const out = typeof args.out === 'string' ? path.resolve(args.out) : joinedFile(plan, strip)
+  const joined = await joinDrawn({ dir, out, strip, sound: typeof args.sound === 'string' ? path.resolve(args.sound) : null, plates: typeof args.plates === 'string' ? path.resolve(args.plates) : null, say })
   if (joined.faults.length) process.exitCode = 1
   return joined
 }

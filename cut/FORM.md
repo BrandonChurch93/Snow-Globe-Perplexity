@@ -210,12 +210,46 @@ With the shots of today, which give no takes, the differences are these and no o
 
 ## An animatic of a plan
 
-`npm run animatic -- --plan cut/TRIAL-451.json` draws the plan's frames with the page, from the cameras of its takes, at the `draft` tier in the `preview` format, and joins them into `out/animatic-<the plan's id>.mp4` at `film.previewFps`, without sound. Without `--plan` the tool makes the rough cut from the approved stills, as before.
+`npm run animatic -- --plan cut/TRIAL-451.json` draws the plan's frames with the page, from the cameras of its takes, at the `draft` tier in the `preview` format, and joins them into `out/animatic-<the plan's id>.mp4` at `film.previewFps`. Without `--plan` the tool makes the rough cut from the approved stills, as before.
 
 - `--step 6` draws every 6th frame of the film, and `--coarse 12` draws every 12th first: the film at a lower rate, then the last frame of every take, then the frames between. A run that is stopped leaves what it drew, and the next run goes on from there.
-- `--join` joins what is drawn and draws nothing.
+- `--first 1440 --last 2880` draws only the frames from the one to the other, both counted in. `--frames <dir>` names the folder they are drawn into; without it that is `out/work/animatic/<id>-<format>-<tier>`. `--tier` and `--format` name another tier and another format.
+- `--join` joins what is drawn and draws nothing. `--join no` draws and does not join.
 - A frame of the joined film is the frame of the film at the same time. Where that frame is not drawn it is shown by the latest drawn frame of its own take, never by a frame of another take: a cut stays on its beat line whatever the step is. The step has to draw the first frame of every take.
-- Every frame carries the plan, its take, the bar and the beat counted from 0 as the cut list counts them, its frame of the film and its time.
-- Beside the film the tool writes `out/animatic-<id>.json`, with how far the picture changes at every cut as it is read back from the film, and sheets of the takes: the first frame, a middle one and the last of each take.
+- Every frame carries a strip with the plan, its take, the bar and the beat counted from 0 as the cut list counts them, its frame of the film and its time. `--strip no` joins the film without the strip, for a film that is shown to the owner, into `out/animatic-<id>-nostrip.mp4`. With the strip is the default. `--out <file>` names another file.
+- `--sound <wav>` lays the wav under the joined film as it is. The tool makes no mix: the wav comes from the sound's builder. The film's length rules: a longer wav is cut at the film's end, a shorter one is followed by silence to the film's end. The tool says both lengths, and the record holds them under `sound` with the wav's sha256. The picture is the same bytes with the sound as without it.
+- The frames of a `globes` shot cannot be drawn yet, and a drawing run leaves them out. `--plates <dir>` gives the join their pictures: files named by the film's frame number, `frame-000960.png` or `960.png`, png or jpg, the same size as the format. The first frame of every take of a `globes` shot has to have a plate. A later frame without one is shown by the latest plate of its take at or before it. The record names under `plates` each plate with its sha256 and the frames of the film it stands for. Without `--plates` the join stops at the first frame of a `globes` shot, names it and writes no film. A plate whose number is not a frame of a `globes` shot is not shown, and the tool counts it as a fault.
+- Beside the film the tool writes its record, the film's name with `.json` (`out/animatic-<id>.json`), with how far the picture changes at every cut as it is read back from the film, and sheets of the takes: the first frame, a middle one and the last of each take.
 - `planSha256` in that record and in `frames.json` of the drawn frames is the sha256 of the plan as data, the file read and written again without its spaces and line breaks. It is not the sha256 of the file: a plan that is only laid out anew keeps its frames.
-- The takes of a `globes` shot are shown by a plate that says they cannot be drawn yet.
+
+### A plan drawn on several machines
+
+Each machine draws a range of the plan's frames into a folder and sends two things of that folder, and nothing else: its `frame-*.png` files and its `frames.json`. No film, no sheet and no log is needed. `frames.json` is the folder's record: the plan's id and `planSha256`, the engine hash, the tier, the format, the cut list, and the sha256 of every frame.
+
+`npm run animatic -- --plan <file> --gather <dir> <dir> ... --frames <dir>` gathers the folders of the machines into the one that `--frames` names. `--join` takes that folder, and it can be drawn into further.
+
+- A folder of another engine, plan, tier or format is refused whole: the tool names it and says which of the four differs, and none of its frames is taken. A folder without `frames.json` is refused too. The other folders are gathered.
+- The engine that is asked is the one of the checkout that gathers. `--engine <hash>` asks for another.
+- Every frame's bytes are held against the sha256 its record names. A frame with other bytes, and one that the record names and that was not sent, is left out and said.
+- A frame that two folders hold with the same bytes is counted. A frame that two folders hold with other bytes is kept from the folder given first: the tool says the frame, both folders and both hashes, and writes them into `frames.json` under `gathered.twice`. Two machines whose ranges share one frame show in this way whether they draw the same bytes.
+- Without `--frames` the folders are gathered into `out/work/animatic/<id>-<format>-<tier>`. A folder that holds frames already keeps them and counts as the first folder, so a machine gathers the others into what it drew itself, and gathering again adds to what is there.
+- The tool ends with exit code 1 where a folder was refused or a frame was left out. What it took is whole all the same.
+- With `--join` on the same line the film is joined as soon as the folders are gathered.
+
+Three machines and a plan of 4320 frames. Frames 1440 and 2880 are drawn twice, once by each neighbour:
+
+```
+npm run animatic -- --plan cut/PLAN.json --first 0 --last 1440 --frames out/work/part-1 --join no
+npm run animatic -- --plan cut/PLAN.json --first 1440 --last 2880 --frames out/work/part-2 --join no
+npm run animatic -- --plan cut/PLAN.json --first 2880 --last 4319 --frames out/work/part-3 --join no
+```
+
+Each machine runs its own line and sends its `frame-*.png` and its `frames.json`. On the machine that joins they lie in `in/1`, `in/2` and `in/3`, the plates of the `globes` shot in `in/plates`, and the wav of the sound's builder is `in/film.wav`:
+
+```
+npm run animatic -- --plan cut/PLAN.json --gather in/1 in/2 in/3 --frames out/work/all
+npm run animatic -- --plan cut/PLAN.json --join --frames out/work/all --plates in/plates
+npm run animatic -- --plan cut/PLAN.json --join --frames out/work/all --plates in/plates --sound in/film.wav --strip no --out out/film-for-the-owner.mp4
+```
+
+The second line joins the film with the strip and without sound, to read the cut by. The third joins the same frames without the strip and with the sound, to show.
