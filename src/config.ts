@@ -89,6 +89,8 @@ if (problems.length) throw new Error(`config/showcase.json is not valid:\n- ${pr
 
 export const config: Config = raw
 export const shots = raw.film.shots as Shot[]
+/** The film's own cameras beside the config's `cameras`, as a plan has them (cut/FORM.md); the key may be left out. */
+export const filmCameras: Record<string, CameraGiven> = (raw.film as { cameras?: Record<string, CameraGiven> }).cameras ?? {}
 export const cameras = raw.cameras as Record<string, CameraSpec>
 export const formats: FormatSpec[] = Object.values(raw.formats)
 export interface TierMotion {

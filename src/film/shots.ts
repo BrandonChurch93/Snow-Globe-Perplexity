@@ -178,22 +178,27 @@ export function shotProblems(input: unknown, rules: ShotRules): string[] {
   return out
 }
 
+/** The table of cameras beside a shot list, a plan's or the film's (`film.cameras`), and the names a take may name with it. */
+export function tableProblems(table: unknown, cameras: readonly string[], of: 'plan' | 'film'): { problems: string[]; known: string[] } {
+  const known = [...cameras]
+  const one = (name: string): string => (of === 'plan' ? `the plan's camera ${name}` : `film.cameras.${name}`)
+  if (!isObject(table)) return { problems: [of === 'plan' ? "the plan's cameras are not a table of names and cameras" : 'film.cameras is not a table of names and cameras'], known }
+  const problems: string[] = []
+  for (const [name, given] of Object.entries(table)) {
+    if (cameras.includes(name)) problems.push(of === 'plan' ? `${one(name)} has the name of a camera of the config` : `${one(name)} has the name of a camera of the config's cameras, and that name is not given again`)
+    problems.push(...cameraProblems(given, one(name), known))
+    known.push(name)
+  }
+  return { problems, known }
+}
+
 export function planProblems(input: unknown, rules: ShotRules): string[] {
   if (!isObject(input)) return ['the plan is not an object with an id and a list of shots']
   const out: string[] = []
   if (!isText(input.id) || !/^[a-z0-9][a-z0-9-]*$/.test(input.id)) out.push(`the plan's id is missing, or is not small letters, digits and hyphens: ${String(input.id)}`)
   out.push(...strays(input, PLAN_KEYS, 'the plan', "a plan's"))
-  const known = [...rules.cameras]
-  if ('cameras' in input) {
-    if (!isObject(input.cameras)) out.push("the plan's cameras are not a table of names and cameras")
-    else {
-      for (const [name, given] of Object.entries(input.cameras)) {
-        if (rules.cameras.includes(name)) out.push(`the plan's camera ${name} has the name of a camera of the config`)
-        out.push(...cameraProblems(given, `the plan's camera ${name}`, known))
-        known.push(name)
-      }
-    }
-  }
-  out.push(...shotProblems(input.shots, { ...rules, cameras: known }))
+  const table = 'cameras' in input ? tableProblems(input.cameras, rules.cameras, 'plan') : { problems: [], known: [...rules.cameras] }
+  out.push(...table.problems)
+  out.push(...shotProblems(input.shots, { ...rules, cameras: table.known }))
   return out
 }

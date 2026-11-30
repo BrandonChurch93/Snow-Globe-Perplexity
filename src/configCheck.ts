@@ -1,4 +1,4 @@
-import { shotProblems } from './film/shots.ts'
+import { shotProblems, tableProblems } from './film/shots.ts'
 
 type Spec = 'n' | 's' | 'b' | readonly ['arr', Spec] | readonly ['rec', Spec] | { readonly [k: string]: Spec }
 
@@ -182,7 +182,9 @@ export function configProblems(input: unknown, approvedPresent: readonly string[
     else for (const k of kinds) if (typeof k?.kind !== 'string' || typeof k?.count !== 'number') out.push(`particles.${s} holds an entry without a kind or a count`)
   }
 
-  out.push(...shotProblems(c.film.shots, { seasons, cameras, beatsPerBar: c.film.beatsPerBar, globeMm: Math.max(c.globe.sphereDiameterMm, c.globe.baseDiameterMm) }))
+  const table = 'cameras' in c.film ? tableProblems(c.film.cameras, cameras, 'film') : { problems: [], known: cameras }
+  out.push(...table.problems)
+  out.push(...shotProblems(c.film.shots, { seasons, cameras: table.known, beatsPerBar: c.film.beatsPerBar, globeMm: Math.max(c.globe.sphereDiameterMm, c.globe.baseDiameterMm) }))
 
   const pictures: { id: string; unit: string; season: string; state: string; camera: string; format: string; image?: string }[] = [...c.keys, ...c.stills]
   for (const p of pictures) {

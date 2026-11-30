@@ -1,4 +1,4 @@
-import { config, shots, type CameraGiven, type Shot, type TakeCameras } from '../config'
+import { config, filmCameras, shots, type CameraGiven, type Shot, type TakeCameras } from '../config'
 import { hashText } from '../core/rng'
 import { loopPlan } from './judged'
 import { openingPlan, previewFrame, typingSchedule } from './opening'
@@ -243,8 +243,30 @@ const pathOf = (t: TakeCameras): TakeCameras => ({
 /** Then every shot keeps its own bars under a map of the music. */
 export const hasTakes = (list: Shot[]): boolean => list.some((s) => s.kind === 'globes' || (s.kind === 'hold' && s.takes !== undefined))
 
+/** The cameras of a table that no take stands on, itself or through a camera that names it. */
+export function idleCameras(list: Shot[], table: Record<string, CameraGiven>): string[] {
+  const names = Object.keys(table)
+  const used = new Set<string>()
+  const use = (c: CameraGiven | undefined): void => {
+    const name = typeof c === 'string' ? c : c && 'camera' in c ? c.camera : undefined
+    if (name === undefined || used.has(name) || !names.includes(name)) return
+    used.add(name)
+    use(table[name])
+  }
+  const path = (t: TakeCameras): void => [t.camera, t.from, t.via, t.to].forEach(use)
+  for (const s of list) {
+    if (s.kind === 'shake') use(s.camera)
+    else {
+      if (s.kind === 'globes') path(s)
+      s.takes?.forEach(path)
+    }
+  }
+  return names.filter((n) => !used.has(n))
+}
+
 export function buildCut(map: AudioMap | null = null, fps: number = config.film.fps, plan: Plan | null = null): Cut {
   const list = plan ? plan.shots : shots
+  const table = plan ? (plan.cameras ?? {}) : filmCameras
   const groups = groupsOf(list)
   const exact = hasTakes(list)
   const notes: string[] = []
@@ -257,6 +279,8 @@ export function buildCut(map: AudioMap | null = null, fps: number = config.film.
   const frames = fit ? fit.frames : Array.from({ length: total + 1 }, (_, b) => Math.round(b * barSeconds * fps))
   const runs = fit ? fit.runs : groups.map(barsOf)
   if (fit) notes.push(...fit.notes)
+  const idle = idleCameras(list, table)
+  if (idle.length) notes.push(`the table of cameras holds ${idle.join(', ')}, which no take stands on`)
   const lines = frames.map((f) => f / fps)
   const beats = config.film.beatsPerBar
   const beatFrame = (bar: number, beat: number): number => {
@@ -375,7 +399,7 @@ export function buildCut(map: AudioMap | null = null, fps: number = config.film.
     sections,
     takes,
     globes,
-    cameras: plan?.cameras ?? {},
+    cameras: table,
     musicFade: fit?.fade ? { from: round(lines.at(-2)!), to: round(lines.at(-1)!) } : null,
     notes,
   }

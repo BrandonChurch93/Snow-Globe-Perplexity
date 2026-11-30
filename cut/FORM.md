@@ -24,7 +24,7 @@ The aim point is the point the camera turns round and looks at: (`aimXMm`, `aimH
 
 A camera is given in one of three ways.
 
-1. A name: `"hero"`. It is a camera of `cameras` in the config (hero, macro, interior, base, surface, low) or of the plan's own `cameras`. The aperture and the focus shift are the ones that camera has.
+1. A name: `"hero"`. It is a camera of `cameras` in the config (hero, macro, interior, base, surface, low), or of the plan's own `cameras`, or, in the film of the config, of `film.cameras`. The aperture and the focus shift are the ones that camera has.
 2. A name and the fields that differ: `{ "camera": "macro", "distanceMm": 170, "aimXMm": -12, "aimZMm": 18 }`. Every field that is left out is the named camera's, the aperture and the focus shift too.
 3. A rig in full, without a name: `fovDeg`, `distanceMm`, `yawDeg`, `pitchDeg`, `aimHeightMm`, `apertureMm` and `focusShiftMm` are all there; `aimXMm` and `aimZMm` may be left out.
 
@@ -160,6 +160,35 @@ A plan is a shot list in a file of its own, for a trial or for a film before it 
 - `id`: small letters, digits and hyphens.
 - `cameras`: cameras by a name of the plan's own, each given in one of the three ways. A name of the config's cameras is not used again, and a camera names only cameras above it.
 - `shots`: the list, as `film.shots` has it.
+
+## The film's own cameras: `film.cameras`
+
+Order 459. `film` in config/showcase.json takes a key `cameras` beside `shots`. It holds what a plan's `cameras` holds, as it is: each camera a rig in full, or a name with the fields that differ. A take of the film names them as a take of a plan does.
+
+```json
+"film": {
+  "fps": 60,
+  "cameras": {
+    "door": { "camera": "macro", "distanceMm": 120, "pitchDeg": 8, "aimHeightMm": 64, "aimXMm": -7.5, "aimZMm": -2 },
+    "over": { "camera": "interior", "distanceMm": 300, "pitchDeg": 34, "aimHeightMm": 58 }
+  },
+  "shots": [
+    { "id": "winter", "kind": "hold", "season": "winter", "bars": 3, "takes": [
+      { "id": "winter-pull", "beats": 8, "shows": "the pull back", "from": "macro", "to": "hero", "ease": "pull" },
+      { "id": "winter-door", "beats": 4, "shows": "the door", "from": "door", "to": { "camera": "door", "yawDeg": 6 } }
+    ] }
+  ]
+}
+```
+
+So a plan becomes the film by copying its `shots` to `film.shots` and its `cameras` to `film.cameras`, as they are. Nothing is written into the takes. The cut list of the film is then the plan's, byte for byte, without the one line `plan` that names a plan (tests/film-cameras.test.ts makes such a config and compares the two).
+
+- The key may be left out. The config of today has none, and its cut is what it was.
+- A name of the config's `cameras` is not given again. It is refused in these words: `film.cameras.hero has the name of a camera of the config's cameras, and that name is not given again`. The six keep their own table of aperture and focus shift (`lensById` in src/scene/cameras.ts); a film camera carries its own two numbers, or those of the camera it names.
+- A film camera names only the config's cameras and the film cameras above it.
+- A camera that no take stands on is allowed, in the film as in a plan, so that a plan is always copied as it is. It is not passed over in silence: the cut's `notes` name it, `the table of cameras holds spare, which no take stands on`. A camera is stood on when a take or a shake names it, or names a camera that is made from it.
+- A plan does not see `film.cameras`. A plan brings its own table and stands in the place of the film's shots and cameras together.
+- The stills, the keys and the card loop name one of the config's `cameras`, as before.
 
 ## The cut list, version 2
 
