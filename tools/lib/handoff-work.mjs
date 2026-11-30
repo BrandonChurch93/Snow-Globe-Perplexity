@@ -2734,6 +2734,14 @@ export function packOfFilmA(rec, want, named, small = /** @type {any} */ (null))
 
 /** Order 410, MUST 7: where the record of a delivery that passed is kept when a later delivery is held open in the middle of its copies. */
 export const DELIVER_BEFORE = 'deliver-passed-before.json'
+/**
+ * Order 422, point 5 (the reader's line 63): the record of the report that a delivery line wrote into the folder
+ * on the Desktop: its path, its sha256 and its size. It is kept apart from the record of the delivery that passed
+ * (deliver.json), and it names the report before the report lies there. A delivery line whose last look refused
+ * it has written its report by then: the next delivery line takes a report at that path as the tool's own where
+ * it reads back as this record says, and as a file that is not the tool's otherwise.
+ */
+export const DESKTOP_REPORT = 'desktop-report.json'
 
 /**
  * Order 413 c: the record of a delivery that passed (deliver.json) is never replaced unless its bytes lie safe at
@@ -2839,9 +2847,20 @@ export async function deliver(ctx, reportText) {
   // this run's, and says what is done next. It stays a refusal: no record and no report of the tool changes
   /** @type {string[]} */
   const put = []
+  // order 422, point 5 (the reader's line 63): whether this run wrote the record that names its report
+  let recorded = false
   const leaveAfter = (names) => {
     if (!put.length) return leave(names)
     const wrote = put.includes(path.basename(report))
+    // the one record that a run writes before its last look is the record of its report: where it was written,
+    // the sentence names it, so that it does not say of every record what is not so of this one
+    const records = `${recorded ? ` but the one that names the report of this run (${path.join(ctx.H, DESKTOP_REPORT)})` : ''}${wrote ? '' : ', and this run wrote no report there'}`
+    // order 419 c Two: what the next delivery line does with a report that already lies there
+    const next = wrote
+      ? 'it holds each copy that lies there against the checked file and the report against that record, copies none of them again, and writes no second report'
+      : priorReport
+        ? 'it holds each copy that lies there against the checked file and the report that lies there against the record of it, copies none of them again, and writes no second report'
+        : 'it holds each copy that lies there against the checked file, copies none of them again, and writes the report'
     const notOurs = names.filter((n) => !put.includes(n))
     const notAsWritten = names.filter((n) => put.includes(n))
     const found = [
@@ -2851,13 +2870,24 @@ export async function deliver(ctx, reportText) {
     return {
       pass: false,
       refused: true,
-      why: `stopped in the middle of the delivery to ${folder}: after the copies of this run began, ${found}. This run put these files there: ${put.join(', ')}. They stay as they are, and nothing was deleted. No record of the tool was changed${wrote ? '' : ', and this run wrote no report there'}. Tell Brandon the folder and the file named first, and do not delete, rename, or replace anything there. Brandon takes that file out of the folder himself, then the same line is run again: it holds each copy that lies there against the checked file, copies none of them again, and writes the report`,
+      why: `stopped in the middle of the delivery to ${folder}: after the copies of this run began, ${found}. This run put these files there: ${put.join(', ')}. They stay as they are, and nothing was deleted. No record of the tool was changed${records}. Tell Brandon the folder and the file named first, and do not delete, rename, or replace anything there. Brandon takes that file out of the folder himself, then the same line is run again: ${next}`,
     }
   }
   if (other.length) return leave(other)
   const exists = (file) => !!fs.lstatSync(file, { throwIfNoEntry: false })
   const priorReport = exists(report)
-  if (priorReport && (previous?.report !== report || !fileMatches(report, previous?.reportSha256))) return leave([path.basename(report)])
+  // Order 422, point 5 (the reader's line 63): a report that lies there is the tool's own by the record of the
+  // delivery that passed, or by the record of the report that a delivery line wrote there (DESKTOP_REPORT). It is
+  // held to the sha256 that record names, and to its size where the record names one
+  const written = readOr(path.join(ctx.H, DESKTOP_REPORT))
+  const ownReport = !priorReport
+    ? ''
+    : previous?.report === report && fileMatches(report, previous?.reportSha256)
+      ? previous.reportSha256
+      : written?.report === report && typeof written.bytes === 'number' && fileMatches(report, written.sha256, written.bytes)
+        ? written.sha256
+        : ''
+  if (priorReport && !ownReport) return leave([path.basename(report)])
   // Order 419 c One, with order 422 point 3 (the reader's line 55): the first look, before the first copy. A name
   // of a copy that is filled now, by a plain file that is the checked file byte for byte, is a copy that lay there
   // (`lay`): it is held to the checked file and is not copied again. Every other name of a copy is empty now, and
@@ -2906,13 +2936,16 @@ export async function deliver(ctx, reportText) {
     let reportSha256
     try {
       if (priorReport) {
-        reportSha256 = previous.reportSha256
+        reportSha256 = ownReport
         if (!fileMatches(report, reportSha256)) return leaveAfter([path.basename(report)])
       } else {
         const body = reportText({ machine, mode, checked, files, rows, folder })
+        reportSha256 = crypto.createHash('sha256').update(body).digest('hex')
+        // the record names the report before the report lies there (the reader's line 63)
+        Place.putJson(path.join(ctx.H, DESKTOP_REPORT), { what: 'the report that the delivery line of this tool wrote into the folder on the Desktop, by its path, with its sha256 and its size', report, sha256: reportSha256, bytes: Buffer.byteLength(body), time: new Date().toISOString() })
+        recorded = true
         fs.writeFileSync(report, body, { flag: 'wx' })
         put.push(path.basename(report))
-        reportSha256 = crypto.createHash('sha256').update(body).digest('hex')
         if (!fileMatches(report, reportSha256)) return leaveAfter([path.basename(report)])
       }
     } catch (e) {
@@ -2920,6 +2953,12 @@ export async function deliver(ctx, reportText) {
       if (L.heldOpen(e)) return held(path.basename(report))
       throw e
     }
+    // Order 419 c Two: the last look. After the report is written and read back the folder is listed once more,
+    // and only then is a record or a report of the tool replaced and PASS said. A name that the tool did not put
+    // there is the refusal of order 413 e: the records and the report of the run before stay as they were. What
+    // comes into the folder after this look is after the delivery, and the PASS says what was so at this look
+    const last = unexpectedEntries(folder, [...targets.map(({ to }) => path.basename(to)), path.basename(report)])
+    if (last.length) return leaveAfter(last)
     return { pass, why: `the four files and the report are in ${folder}. Next, only if Brandon says yes to sending them to the remote team: node tools/handoff.mjs upload. Then: node tools/handoff.mjs clean`, rows, folder, files, report, reportSha256, small: mode.small, pack: packHere, sources: checked.sources ?? null, time: new Date().toISOString() }
   }
   // Order 413 c: from here on the Desktop is written to. Wherever a delivery passed before, its record is made
@@ -2934,9 +2973,10 @@ export async function deliver(ctx, reportText) {
     done = await copies()
   } catch (e) {
     // an error of the tool itself in the middle of the copies is a FAIL with a record too, as carryOut of
-    // tools/handoff.mjs says it: it is caught here so that its sentence names the record kept aside
+    // tools/handoff.mjs says it: it is caught here so that its sentence names the record kept aside. A place of
+    // the tool that is in the way is no fault of the tool, and is said as carryOut says it
     ctx.note(String(e?.stack ?? e))
-    done = { pass: false, why: `the tool itself stopped on an error, which is a fault of the tool and not of this machine: ${String(e?.message ?? e).split('\n')[0]}`, error: String(e?.stack ?? e) }
+    done = Place.isInTheWay(e) ? { pass: false, why: L.placeStopSays(e) } : { pass: false, why: `the tool itself stopped on an error, which is a fault of the tool and not of this machine: ${String(e?.message ?? e).split('\n')[0]}`, error: String(e?.stack ?? e) }
   }
   // Order 422 (the reader's line 65, three): the record kept aside stays where it lies until a new PASS is
   // recorded. It is not taken away here: this function ends before the record of this delivery is written. The
@@ -3016,7 +3056,7 @@ export function clean(ctx, recordsZip = null) {
     }
   }
   // the reports stay, and so does what the doctor, the short test and the delivery found; the state of the render goes
-  const keep = (n) => /^report-.*\.txt$/.test(n) || ['doctor.json', 'test.json', 'check.json', 'deliver.json', 'upload.json', 'upload-release.json', 'upload', 'job.json', 'job-seen.json', Place.TREES, BUNDLE_RECORDS, PREVIEWS].includes(n)
+  const keep = (n) => /^report-.*\.txt$/.test(n) || ['doctor.json', 'test.json', 'check.json', 'deliver.json', DESKTOP_REPORT, 'upload.json', 'upload-release.json', 'upload', 'job.json', 'job-seen.json', Place.TREES, BUNDLE_RECORDS, PREVIEWS].includes(n)
   const wanted = [rel('out', 'master'), rel('out', 'deliver'), ...namesIn(rel('out', 'work')).filter((n) => n !== 'handoff').map((n) => rel('out', 'work', n)), ...namesIn(ctx.H).filter((n) => !keep(n)).map((n) => path.join(ctx.H, n))]
   /** @type {{ p: string, kind: string }[]} */
   const list = []

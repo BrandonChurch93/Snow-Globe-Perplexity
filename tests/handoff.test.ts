@@ -6355,7 +6355,8 @@ describe('order 413, b: a line that is refused before any work leaves the printe
  * on as a file does that another program holds open, through a file that node loads before the tool (the tool
  * itself has no switch for it); `drop` puts a file of another origin into the Desktop folder after the given copy;
  * `fill` puts a file at a given name of the Desktop folder after the given copy, with the bytes of a guest or with
- * the bytes of the file named by `from` (order 419 c).
+ * the bytes of the file named by `from` (order 419 c); `atReport` puts a file of another origin into the folder as
+ * the report on the Desktop is written (order 419 c Two).
  */
 const delivery413 = (ended: Record<string, unknown> = {}) => {
   const all = { setup: at410('PASS', 1), doctor: at410('PASS', 2), test: at410('PASS', 3, { pack: HERE410 }), render: at410('PASS', 4, { pack: HERE410 }), check: at410('PASS', 5, { pack: HERE410 }), ...ended }
@@ -6384,10 +6385,16 @@ const delivery413 = (ended: Record<string, unknown> = {}) => {
       "  if (process.env.TEST_FILL_AFTER && copies === Number(process.env.TEST_FILL_AFTER)) fs.writeFileSync(path.join(path.dirname(String(to)), process.env.TEST_FILL_NAME), process.env.TEST_FILL_FROM ? fs.readFileSync(process.env.TEST_FILL_FROM) : 'a file of a guest')",
       '  return done',
       '}',
+      'const write = fs.writeFileSync',
+      'fs.writeFileSync = function (to, ...rest) {',
+      '  const done = write.call(fs, to, ...rest)',
+      "  if (process.env.TEST_DROP_AT_REPORT && String(to).startsWith(process.env.TEST_DESKTOP) && String(to).endsWith('Render Report.txt')) write.call(fs, path.join(path.dirname(String(to)), 'Guest.txt'), 'a file of a guest')",
+      '  return done',
+      '}',
     ].join('\n') + '\n',
   )
-  /** The deliver line. `hold`: the copy to the Desktop from which on a program holds the file. `drop`: the copy after which a file of a guest appears. `fill`: the copy after which a file comes to a name of the folder. */
-  const line = ({ hold = 0, drop = 0, fill = null as null | { after: number; name: string; from?: string } } = {}) =>
+  /** The deliver line. `hold`: the copy to the Desktop from which on a program holds the file. `drop`: the copy after which a file of a guest appears. `fill`: the copy after which a file comes to a name of the folder. `atReport`: a file of a guest appears as the report is written. */
+  const line = ({ hold = 0, drop = 0, fill = null as null | { after: number; name: string; from?: string }, atReport = false } = {}) =>
     line410(root, 'deliver', [], 'fast-watch,linux,small', {
       HOME: home,
       USERPROFILE: home,
@@ -6398,6 +6405,7 @@ const delivery413 = (ended: Record<string, unknown> = {}) => {
       TEST_FILL_AFTER: fill ? String(fill.after) : '',
       TEST_FILL_NAME: fill?.name ?? '',
       TEST_FILL_FROM: fill?.from ?? '',
+      TEST_DROP_AT_REPORT: atReport ? '1' : '',
     })
   return { root, H, home, desktop, folder, names, made, line }
 }
@@ -8012,6 +8020,71 @@ describe('order 419, c: a file that this run did not put into the folder on the 
       expect(next.out.split('\n').filter((l) => l.includes('copying ')).map((l) => d.names.find((n) => l.includes(`copying ${n} `)))).toEqual(d.names.slice(3))
       expect(all419(d.folder, d.names.slice(0, 3))).toEqual(lay)
       expect(fs.readdirSync(d.folder).sort()).toEqual([...d.names, REPORT].sort())
+    } finally {
+      sweep410(d.root)
+    }
+  }, 240000)
+
+  /** The sentence of order 413 e at the last look: this run wrote the report, and the record that names it. */
+  const stoppedAtLast = (H: string, folder: string, notOurs: string, put: string[]) =>
+    `FAIL: stopped in the middle of the delivery to ${folder}: after the copies of this run began, the folder held what this run did not put there: ${notOurs}. This run put these files there: ${put.join(', ')}. They stay as they are, and nothing was deleted. No record of the tool was changed but the one that names the report of this run (${path.join(H, Work.DESKTOP_REPORT)}). Tell Brandon the folder and the file named first, and do not delete, rename, or replace anything there. Brandon takes that file out of the folder himself, then the same line is run again: it holds each copy that lies there against the checked file and the report against that record, copies none of them again, and writes no second report`
+
+  it.skipIf(process.platform === 'win32')('419 c 3, command line, the reader\'s second case: a file that is not the tool\'s comes into the folder as the report is written. The line does not say PASS: at its last look it is refused with the sentence that names that file, the copies and the report this run put there, and the one record that names that report; deliver.json, ended.json and report-deliver.txt of the run before are the same by sha256, by size and by time. With the file taken out the same line passes: it copies nothing again, takes the report as the tool\'s own by that record, and writes no second one', () => {
+    const d = earlier()
+    try {
+      const said = d.line({ atReport: true })
+      const report = path.join(d.folder, REPORT)
+      expect(fs.readdirSync(d.folder).sort()).toEqual([...d.names, REPORT, 'Guest.txt'].sort())
+      expect(said.code, said.out).toBe(1)
+      // a refusal: the three files of the run before are as they were
+      expect(all419(d.H, KEPT)).toEqual(d.before)
+      expect(said.last).toBe(stoppedAtLast(d.H, d.folder, 'Guest.txt', [...d.names, REPORT]))
+      expect(readJson(path.join(d.H, 'refused.json')).deliver).toMatchObject({ state: 'FAIL', refused: true })
+      expect(lastLineOf(path.join(d.H, 'report-deliver-refused.txt'))).toBe(said.last)
+      // the record of the report is kept apart from the record of the delivery that passed, and names the report by its path, its sha256 and its size
+      expect(readJson(path.join(d.H, Work.DESKTOP_REPORT))).toMatchObject({ report, sha256: L.sha256File(report), bytes: fs.statSync(report).size })
+      // Brandon took the file out: the same line passes, copies nothing again and writes no second report
+      fs.rmSync(path.join(d.folder, 'Guest.txt'))
+      const lay = all419(d.folder, [...d.names, REPORT])
+      const next = d.line()
+      expect(next.code, next.out).toBe(0)
+      expect(next.last).toContain(`PASS: the four files and the report are in ${d.folder}`)
+      expect(next.out).not.toContain('copying ')
+      expect(all419(d.folder, [...d.names, REPORT])).toEqual(lay)
+      expect(fs.readdirSync(d.folder).sort()).toEqual([...d.names, REPORT].sort())
+      expect(readJson(d.record)).toMatchObject({ pass: true, folder: d.folder, report, reportSha256: L.sha256File(report) })
+    } finally {
+      sweep410(d.root)
+    }
+  }, 240000)
+
+  it.skipIf(process.platform === 'win32')('419 c 4, command line, a report that a run wrote before its last look refused the line (order 422 point 5, the reader\'s line 63): at the next line it is the tool\'s own only where it reads back as the record of it says. A report at that name with other bytes is a file that is not the tool\'s: the line leaves the folder alone and names it, copies nothing, changes no byte of it, and the three files of the run before stay as they were. A link at the place of that record ends the line before it writes anything', (ctx) => {
+    const d = earlier()
+    try {
+      const first = d.line({ atReport: true })
+      expect(first.code, first.out).toBe(1)
+      fs.rmSync(path.join(d.folder, 'Guest.txt'))
+      const report = path.join(d.folder, REPORT)
+      const record = path.join(d.H, Work.DESKTOP_REPORT)
+      // the report is changed by another hand: it is not the file that the record names any more
+      fs.appendFileSync(report, 'a line that is not the tool\'s\n')
+      const lay = all419(d.folder, [...d.names, REPORT])
+      const kept = all419(d.H, [...KEPT, Work.DESKTOP_REPORT])
+      const said = d.line()
+      expect(said.code, said.out).toBe(1)
+      expect(said.last).toBe(`FAIL: left the Desktop folder alone at ${d.folder}. It contains other or changed files: ${REPORT}`)
+      expect(said.out).not.toContain('copying ')
+      expect(all419(d.folder, [...d.names, REPORT])).toEqual(lay)
+      expect(all419(d.H, [...KEPT, Work.DESKTOP_REPORT])).toEqual(kept)
+      // a link at the place of the record: the line ends before it writes anything
+      const his = write410(path.join(d.root, 'far', 'a file that is not the tool\'s.json'), fs.readFileSync(record, 'utf8'))
+      fs.rmSync(record)
+      link419(ctx, his, record)
+      const before = [lies419(his), all419(d.folder, [...d.names, REPORT]), all419(d.H, KEPT), fs.readdirSync(d.H).sort()]
+      const linked = d.line()
+      expect([lies419(his), all419(d.folder, [...d.names, REPORT]), all419(d.H, KEPT), fs.readdirSync(d.H).sort()], linked.out).toEqual(before)
+      expect(linked.code, linked.out).toBe(1)
+      expect(linked.last).toBe(inTheWay422(record))
     } finally {
       sweep410(d.root)
     }

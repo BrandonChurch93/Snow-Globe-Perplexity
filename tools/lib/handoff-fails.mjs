@@ -249,7 +249,7 @@ export const FAILS = [
     'the room on the drive of the Desktop (…) could not be read (…), so nothing was copied. Stop and report',
     'the drive of the Desktop (…) has … free, and the four files and their report need … there. Nothing was copied. Make room on that drive, then run the same line again: node tools/handoff.mjs deliver',
     'left the Desktop folder alone at …. It contains other or changed files: ……',
-    'stopped in the middle of the delivery to …: after the copies of this run began, …. This run put these files there: …. They stay as they are, and nothing was deleted. No record of the tool was changed…. Tell Brandon the folder and the file named first, and do not delete, rename, or replace anything there. Brandon takes that file out of the folder himself, then the same line is run again: it holds each copy that lies there against the checked file, copies none of them again, and writes the report',
+    'stopped in the middle of the delivery to …: after the copies of this run began, …. This run put these files there: …. They stay as they are, and nothing was deleted. No record of the tool was changed…. Tell Brandon the folder and the file named first, and do not delete, rename, or replace anything there. Brandon takes that file out of the folder himself, then the same line is run again: …',
     '… is not the file that was checked any more (…). Run the check again',
     'a copy on the Desktop is not the file that was checked',
     L.heldSentence('…'),
