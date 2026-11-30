@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { cfg, formatById, currentSeasonHashes, refuseFlat } from './page.mjs'
 import { rel, readJson, writeJson } from './paths.mjs'
-import { freeDiskGb, machineId } from './browser.mjs'
+import { freeDiskGb, machineId, rendererOf } from './browser.mjs'
 import { engineHash, fileSha } from './hashes.mjs'
 import { addLook } from './looks.mjs'
 import { encodeFrames, join, probe, timing, tmpDir, videoSettings } from './encode.mjs'
@@ -413,6 +413,9 @@ export async function joinCovers({ covers, out, container, fps, sound = null, ex
   }
   const r0 = parts[0].record
   const machines = [...new Set(parts.map((c) => c.record.machine))]
+  // The renderer that drew the chunks, as each chunk's record names it. Where the chunks name more than one, the record
+  // holds the list, as `machine` does: a list equals no renderer's name, so that film counts under none (sameRenderer).
+  const renderers = [...new Set(parts.map((c) => rendererOf(c.record)))]
   const record = {
     engineHash: r0.engineHash,
     seasonHashes: r0.seasonHashes,
@@ -422,6 +425,7 @@ export async function joinCovers({ covers, out, container, fps, sound = null, ex
     diagnostic: '',
     browser: r0.browser,
     graphics: r0.graphics,
+    renderer: renderers.length === 1 ? renderers[0] : renderers,
     machine: machines.length === 1 ? machines[0] : machines,
     joinedOn: machineId(),
     time: new Date().toISOString(),
