@@ -791,7 +791,8 @@ totalEmissiveRadiance += mix(${glsl(GRASS_LOOK.lift)}, ${glsl(GRASS_LOOK.liftRig
 }
 
 // The lights that lie in the pond: the lamp as a core with a wide soft glow round it, and each lantern by its own size and
-// paper. A lantern comes up in the water after a landing as its pool on the lawn does.
+// paper. They hold through a landing: the lanterns' paper stays as bright while their pools on the lawn come up, and a glow
+// that dipped with its pool fell in the one frame of the landing.
 interface Glow {
   at: readonly [number, number, number]
   color: Rgb
@@ -799,21 +800,19 @@ interface Glow {
   power: number
   heart: number
   long: number
-  startS: number
-  rampS: number
 }
 // A cream lantern lies in the water in the lamp's own warm tone: its paler light reads grey on dark water.
 const mirrorOf = (tone: string): Rgb => (tone === 'cream' ? tones.lamp : tones.paperLight)
 const pondGlows: Glow[] = [
-  { at: flame, color: tones.lamp, wideMm: WATER.lampMm, power: WATER.lamp, heart: 0, long: 1, startS: -1, rampS: 1 },
-  { at: flame, color: tones.lampLight, wideMm: WATER.haloMm, power: WATER.halo, heart: 0, long: WATER.haloLong, startS: -1, rampS: 1 },
-  ...lanterns.map((l): Glow => ({ at: l.at, color: mirrorOf(l.tone), wideMm: WATER.paperMm * l.radius, power: WATER.paper, heart: WATER.heart, long: WATER.paperLong, startS: startOf(l.order), rampS: l.order < 2 ? POOL.firstRampS : POOL.rampS })),
+  { at: flame, color: tones.lamp, wideMm: WATER.lampMm, power: WATER.lamp, heart: 0, long: 1 },
+  { at: flame, color: tones.lampLight, wideMm: WATER.haloMm, power: WATER.halo, heart: 0, long: WATER.haloLong },
+  ...lanterns.map((l): Glow => ({ at: l.at, color: mirrorOf(l.tone), wideMm: WATER.paperMm * l.radius, power: WATER.paper, heart: WATER.heart, long: WATER.paperLong })),
 ]
 const glowGlsl = (g: Glow): string => `  {
     vec2 q = at - vec2(${g.at[0].toFixed(2)}, ${g.at[2].toFixed(2)}) + away * (${(g.at[1] - waterLevel).toFixed(2)} / lift);
     vec2 m = vec2(dot(q, away) / max(draw * ${g.long.toFixed(2)}, 1.0), dot(q, vec2(-away.y, away.x))) / ${g.wideMm.toFixed(2)};
     float d = dot(m, m);
-    sum += ${glsl(g.color)} * (${g.power.toFixed(3)} * exp(-d)${g.heart > 0 ? ` * (1.0 + ${g.heart.toFixed(2)} * exp(-3.0 * d))` : ''}${g.startS < 0 ? '' : ` * mix(${POOL.dim.toFixed(2)}, 1.0, smoothstep(0.0, ${g.rampS.toFixed(2)}, uPoolSince - ${g.startS.toFixed(2)}))`});
+    sum += ${glsl(g.color)} * (${g.power.toFixed(3)} * exp(-d)${g.heart > 0 ? ` * (1.0 + ${g.heart.toFixed(2)} * exp(-3.0 * d))` : ''});
   }`
 
 function waterMaterial(): THREE.MeshStandardMaterial {
@@ -829,7 +828,7 @@ function waterMaterial(): THREE.MeshStandardMaterial {
     change: 'miniature',
     key: 'village-water-summer',
     hook: (shader) => {
-      Object.assign(shader.uniforms, { uGlowGain: gain, uPondStir: stir, uPoolSince: since }, mirrorUniforms([]))
+      Object.assign(shader.uniforms, { uGlowGain: gain, uPondStir: stir }, mirrorUniforms([]))
       shader.vertexShader = shader.vertexShader.replace('#include <uv_pars_vertex>', `#include <uv_pars_vertex>\n${SURFACE_VERT_PARS}`).replace('#include <uv_vertex>', `#include <uv_vertex>\n${SURFACE_VERT_MAIN}`)
       shader.fragmentShader = shader.fragmentShader
         .replace(
@@ -838,7 +837,6 @@ function waterMaterial(): THREE.MeshStandardMaterial {
 ${BUMP_GLSL}
 ${MIRROR_GLSL}
 uniform float uPondStir;
-uniform float uPoolSince;
 vec3 waterFlat = vec3(0.0, 0.0, 1.0);
 float waterShade = 0.0;
 float waterHeight(vec2 uv) {
