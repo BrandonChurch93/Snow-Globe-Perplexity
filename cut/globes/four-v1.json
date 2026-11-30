@@ -1,6 +1,6 @@
 {
   "id": "four-v1",
-  "about": "Order 469. The shot four, the last of the film: the four seasons in a shallow arc open to the camera, winter, spring, summer and fall from the left, each shaken into its next season, so that the last picture reads spring, summer, fall, winter. Three takes joined without a cut: the camera comes round from fall's end, pushes in slowly through the shake and comes to rest. All four lift at beat 8 and land at beat 12. The cameras are given in full, as in trial-450.json.",
+  "about": "Order 469. The shot four, the last of the film: the four seasons in a shallow arc open to the camera, winter, spring, summer and fall from the left, each shaken into its next season, so that the last picture reads spring, summer, fall, winter. Three takes joined without a cut: the camera comes round from fall's side of the arc, pushes in slowly through the shake and comes to rest. All four lift at beat 8 and land at beat 12. The cameras are given in full, as in trial-450.json.",
   "cameras": {
     "four-start": {
       "fovDeg": 16,
@@ -47,7 +47,7 @@
         {
           "id": "four-gather",
           "beats": 6,
-          "shows": "round from fall's end, low and near, to the four in their arc",
+          "shows": "from low and near at fall's side of the arc, round to the four in their arc",
           "from": "four-start",
           "to": "four-lock",
           "ease": "inOut"

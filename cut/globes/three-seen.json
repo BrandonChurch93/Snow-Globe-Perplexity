@@ -1,6 +1,6 @@
 {
   "id": "three-seen",
-  "about": "Order 469 and ruling 473. The smaller moment of several globes before the shake into fall: the three seasons seen so far, winter, spring and summer from the left on a line into the depth with summer nearest, in summer's room, 2 bars on summer's music. Nobody is shaken, so the three may stand nearer than 240 mm: 225 and 199 mm. One take, a slow turn toward summer with a small push, at one speed from the first frame to the last. The cameras are those of three-first.json and three-last.json, given in full.",
+  "about": "Order 469 and ruling 473. The smaller moment of several globes before the shake into fall: the three seasons seen so far, winter, spring and summer from the left on a line into the depth with summer nearest, in summer's room, 2 bars on summer's music. Nobody is shaken, so the three may stand nearer than 240 mm: 225 and 199 mm. One take, a slow turn toward summer with a small push, linear from the first frame to the last: the shot begins and ends on a cut, and the camera neither starts nor stops in it. The cameras are those of three-first.json and three-last.json, given in full.",
   "cameras": {
     "three-first": {
       "fovDeg": 16,

@@ -158,7 +158,7 @@ describe("a globes shot of the film: each globe's own time", () => {
     }
   })
 
-  it('takes the three seen so far as their file holds them: 2 bars in the room of summer on its music, nobody shaken, one take at one speed between the cameras of the two stills', () => {
+  it('takes the three seen so far as their file holds them: 2 bars in the room of summer on its music, nobody shaken, one linear take between the cameras of the two stills that neither starts nor stops in the shot', () => {
     const p = piecePlan('three-seen')
     expect(planProblems(p, rules)).toEqual([])
     const c = buildCut(null, fps, p)
