@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 363 · 2026-11-30 16:34 UTC
+Status 364 · 2026-11-30 17:12 UTC
 
-- `out/stills/status/status-363-1.jpg`: Still 632. Winter's tree in three takes of five pictures each, drawn at 1920x1080 at the final quality and shown small with the scout's words under each: the rise as planned in the first row, its alternate in the second, the corrected take in the third. The third row is the one the plan now uses: from the foot beside the cottage's door, the lamp and the wreath, up the trunk and the fork with the string of lights, through the lit limbs with their pads of snow to the gold star.
-- `out/stills/status/status-363-2.jpg`: Still 633. Winter's door at its own size, two cuts side by side. Left as planned, soft. Right with the corrected camera: the planks' grain, the green wreath with its red bow, the ring knocker, the black hinges and the stones are crisp, with soft snowflakes in front.
-- `out/stills/status/status-363-3.jpg`: Still 634. Summer's pond before and with its mend beside the approved picture, at rest and just after a landing, with the whole globe below. Before, large flat cream plates lie on the water between hard dark bars. With the mend the water is dark with soft warm glows standing in it. The approved pond is brighter and mirrors the yard. The mender scores its own result 6 of 10. Not on the main branch yet.
-- `out/stills/status/status-363-4.jpg`: Still 635. Spring's pond seen close in two takes of three pictures each, drawn at 1920x1080 at the final quality and shown small with the scout's words under each: ringed water with pink petals lying on it and a golden path of light across it, mossy stones at the left, the cottage's door and a lit window soft behind. In the second row, the take the film uses, the cottage's front turns into view.
+- `out/stills/status/status-364-1.jpg`: Still 636. The chosen way of the last shot in eight pictures at their own size, with their times: three globes near at 0.0 s with fall the nearest, all four on their arc at 3.0 s, the left glass white with its storm at 4.2 s, then one globe after another glowing at 4.8, 5.4, 6.0 and 6.6 s, and the four standing clear in spring, summer, fall and winter at 9.6 s. The room keeps its dark blue. Lowest quality, trees before the remade foot.
+- `out/stills/status/status-364-2.jpg`: Still 637. The alternate in eight pictures at their own size, with their times: the same first two pictures, all four glasses full of their storms at 5.4 and 6.0 s, all four glowing at once at 6.4 s while the room behind them turns to a warm near black, the room blue again at 6.8 s, and the four standing in spring, summer, fall and winter at 7.2 and 9.6 s. Lowest quality, trees before the remade foot.
+- `out/stills/status/status-364-3.jpg`: Still 638. The three globes after summer, four cuts at their own size out of one picture drawn at 4K at the lowest quality: winter soft in the distance, spring sharp with its pink tree and flying petals, summer near with its lanterns, seed heads and a star of light on the glass, and spring's mossy base with petals mirrored on the dark table and grains of sand at the right edge.
+- `out/stills/status/status-364-4.jpg`: Still 639. The join reader's sheet: winter's cottage door at both joins, four rows of four small pictures, before the commit and with it, with the steps between pictures in pixels above each row. In the first row the picture stands across the join, 1.04, 0.03 and 1.02. In the second the steps are even, 1.02, 1.03 and 1.01.
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-11-30 16:34 UTC
-clock: phase 6, tick of 41.3 minutes
-phase 6: 109.75 h used of its 12.00 h box
-allowance (after the review): 109.75 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 109.75 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-11-30 17:12 UTC
+clock: phase 6, tick of 37.3 minutes
+phase 6: 110.37 h used of its 12.00 h box
+allowance (after the review): 110.37 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 110.37 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
