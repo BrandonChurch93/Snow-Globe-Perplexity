@@ -9,7 +9,7 @@ import { config } from '../src/config'
 import { buildCut, cutList, type Plan } from '../src/film/cut'
 import { cameraKeys, cutProblems, loopCamera, takeCameras } from '../src/film/moves'
 import { planProblems } from '../src/film/shots'
-import { drawnAnimatic, gatherFrames, headOf, joinDrawn, joinedFile, platesIn, readPlan } from '../tools/lib/drawn.mjs'
+import { cutDifference, drawnAnimatic, gatherFrames, headOf, joinDrawn, joinedFile, planCut, platesIn, readPlan } from '../tools/lib/drawn.mjs'
 import { engineHash } from '../tools/lib/hashes.mjs'
 
 type Any = Record<string, any>
@@ -204,7 +204,7 @@ describe('a plan drawn on several machines: the test plan', () => {
 describe('gather: the folders of several machines into one (order 458, 3a)', () => {
   it('takes the frames of three machines, counts a frame that is there twice with the same bytes, names one that is there twice with other bytes, and keeps the first', () => {
     const { say, said } = quiet()
-    const got = gatherFrames({ plan, sha, tier: 'draft', format: 'preview', engine: ENGINE, from: [at('a'), at('b'), at('c')], dir: at('all'), say })
+    const got = gatherFrames({ plan, sha, list, tier: 'draft', format: 'preview', engine: ENGINE, from: [at('a'), at('b'), at('c')], dir: at('all'), say })
     expect(Object.keys(got.record.frames).map(Number)).toEqual(ALL)
     expect(fs.readdirSync(at('all')).sort()).toEqual([...ALL.map(frameName), 'frames.json'].sort())
     for (const i of ALL) expect(sha256(fs.readFileSync(at('all', frameName(i)))), `frame ${i}`).toBe(got.record.frames[i].sha256)
@@ -244,7 +244,7 @@ describe('gather: the folders of several machines into one (order 458, 3a)', () 
     fs.writeFileSync(at('bare', frameName(6)), await picture([9, 9, 9]))
     await machine(at('cut'), [7], { list: { ...list, frameCount: 300 } })
     const { say, said } = quiet()
-    const got = gatherFrames({ plan, sha, tier: 'draft', format: 'preview', engine: ENGINE, from: ['engine', 'plan', 'tier', 'a', 'format', 'both', 'bare', 'cut'].map((d) => at(d)), dir: at('some'), say })
+    const got = gatherFrames({ plan, sha, list, tier: 'draft', format: 'preview', engine: ENGINE, from: ['engine', 'plan', 'tier', 'a', 'format', 'both', 'bare', 'cut'].map((d) => at(d)), dir: at('some'), say })
     expect(got.refused.map((r: Any) => [path.basename(r.dir), r.why])).toEqual([
       ['engine', 'it is of another engine (bbbbbbbbbbbbbbbb, where aaaaaaaaaaaaaaaa is asked)'],
       ['plan', `it is of another plan (test-join cccccccccccccccc, where test-join ${sha.slice(0, 16)} is asked)`],
@@ -252,7 +252,7 @@ describe('gather: the folders of several machines into one (order 458, 3a)', () 
       ['format', 'it is of another format (hd, where preview is asked)'],
       ['both', 'it is of another engine (bbbbbbbbbbbbbbbb, where aaaaaaaaaaaaaaaa is asked) and another tier (review, where draft is asked)'],
       ['bare', 'it holds no frames.json, the record of its frames'],
-      ['cut', 'its cut list is not the one of the folders before it, with the same engine and plan'],
+      ['cut', "its cut list is not the plan's own: frameCount is 300 in the record and 432 in the plan's cut"],
     ])
     expect(said).toContain(`refused ${at('tier')}: it is of another tier (review, where draft is asked). None of its frames is taken.`)
     expect(Object.keys(got.record.frames).map(Number)).toEqual(A)
@@ -264,7 +264,7 @@ describe('gather: the folders of several machines into one (order 458, 3a)', () 
   it('asks for the engine of this checkout where none is named', async () => {
     await machine(at('here'), [8], { engineHash: engineHash() })
     const { say } = quiet()
-    const got = gatherFrames({ plan, sha, tier: 'draft', format: 'preview', from: [at('here'), at('a')], dir: at('mine'), say })
+    const got = gatherFrames({ plan, sha, list, tier: 'draft', format: 'preview', from: [at('here'), at('a')], dir: at('mine'), say })
     expect(Object.keys(got.record.frames).map(Number)).toEqual([8])
     expect(got.refused.map((r: Any) => r.why)).toEqual([`it is of another engine (${ENGINE}, where ${engineHash()} is asked)`])
   })
@@ -274,7 +274,7 @@ describe('gather: the folders of several machines into one (order 458, 3a)', () 
     fs.writeFileSync(at('hurt', frameName(10)), await picture([5, 5, 5]))
     fs.rmSync(at('hurt', frameName(20)))
     const { say, said } = quiet()
-    const got = gatherFrames({ plan, sha, tier: 'draft', format: 'preview', engine: ENGINE, from: [at('hurt')], dir: at('healed'), say })
+    const got = gatherFrames({ plan, sha, list, tier: 'draft', format: 'preview', engine: ENGINE, from: [at('hurt')], dir: at('healed'), say })
     expect(Object.keys(got.record.frames).map(Number)).toEqual([30])
     expect(got.record.gathered.from[0].otherBytesThanRecorded).toEqual([10])
     expect(got.record.gathered.from[0].notInTheFolder).toEqual(['20'])
@@ -286,7 +286,7 @@ describe('gather: the folders of several machines into one (order 458, 3a)', () 
   it('gathers again into the same folder, where what is there stays, and not into a folder of another engine', async () => {
     await machine(at('d'), [6, 0], {}, 2)
     const { say } = quiet()
-    const got = gatherFrames({ plan, sha, tier: 'draft', format: 'preview', engine: ENGINE, from: [at('d'), at('all')], dir: at('all'), say })
+    const got = gatherFrames({ plan, sha, list, tier: 'draft', format: 'preview', engine: ENGINE, from: [at('d'), at('all')], dir: at('all'), say })
     expect(Object.keys(got.record.frames).map(Number)).toEqual([...ALL, 6].sort((x, y) => x - y))
     expect(got.record.gathered.from.map((s: Any) => [path.basename(s.dir), s.taken, s.otherBytesTwice])).toEqual([
       ['all', 26, 0],
@@ -298,7 +298,7 @@ describe('gather: the folders of several machines into one (order 458, 3a)', () 
     const back = JSON.parse(fs.readFileSync(at('all', 'frames.json'), 'utf8'))
     delete back.frames[6]
     fs.writeFileSync(at('all', 'frames.json'), `${JSON.stringify(back, null, 2)}\n`)
-    expect(() => gatherFrames({ plan, sha, tier: 'draft', format: 'preview', engine: 'bbbbbbbbbbbbbbbb', from: [at('a')], dir: at('all'), say })).toThrow(/the folder to gather into, cannot be gathered into: it is of another engine \(aaaaaaaaaaaaaaaa, where bbbbbbbbbbbbbbbb is asked\)/)
+    expect(() => gatherFrames({ plan, sha, list, tier: 'draft', format: 'preview', engine: 'bbbbbbbbbbbbbbbb', from: [at('a')], dir: at('all'), say })).toThrow(/the folder to gather into, cannot be gathered into: it is of another engine \(aaaaaaaaaaaaaaaa, where bbbbbbbbbbbbbbbb is asked\)/)
   })
 
   it('is one command: --gather with the folders one after another or with commas, and --engine', async () => {
@@ -312,9 +312,78 @@ describe('gather: the folders of several machines into one (order 458, 3a)', () 
   })
 })
 
+describe("the cut list is the plan's own: the gather and the join hold every record against the cut of the plan they are given (order 466, a)", () => {
+  const clone = (v: Any): Any => JSON.parse(JSON.stringify(v))
+  const other = (): Any => ({ ...clone(list), frameCount: 434 })
+  const why = "its cut list is not the plan's own: frameCount is 434 in the record and 432 in the plan's cut"
+
+  it("works the cut out of the plan without a page: it is the list the film's own code gives, and for today's film the bytes of cut/CUTLIST.json", async () => {
+    expect(JSON.stringify(await planCut(plan))).toBe(JSON.stringify(list))
+    expect(`${JSON.stringify(await planCut(null), null, 2)}\n`).toBe(fs.readFileSync(path.resolve(__dirname, '..', 'cut', 'CUTLIST.json'), 'utf8'))
+    await expect(planCut({ ...plan, shots: [] })).rejects.toThrow(/the plan is not valid/)
+  })
+
+  it('names the first place where a record holds another cut, and takes two numbers that differ in their last digits as one number', () => {
+    expect(cutDifference(clone(list), list)).toBe(null)
+    expect(cutDifference(other(), list)).toBe("frameCount is 434 in the record and 432 in the plan's cut")
+    const moved = clone(list)
+    moved.takes[1].first = 218
+    expect(cutDifference(moved, list)).toBe("takes[1].first is 218 in the record and 216 in the plan's cut")
+    const fewer = clone(list)
+    fewer.takes.pop()
+    expect(cutDifference(fewer, list)).toBe("takes holds 3 in the record and 4 in the plan's cut")
+    const named = clone(list)
+    named.takes[0].id = 'push'
+    expect(cutDifference(named, list)).toBe('takes[0].id is "push" in the record and "pull" in the plan\'s cut')
+    expect(cutDifference(undefined, list)).toMatch(/^the list is null in the record and /)
+    expect(list.seconds).toBe(7.2)
+    expect(cutDifference({ ...clone(list), seconds: 7.2 + 1e-12 }, list)).toBe(null)
+    expect(cutDifference({ ...clone(list), seconds: 7.2001 }, list)).toBe("seconds is 7.2001 in the record and 7.2 in the plan's cut")
+    expect(cutDifference({ ...clone(list), fps: fps + 1e-12 }, list)).toBe(null)
+    expect(cutDifference({ ...clone(list), fps: fps + 1 }, list)).toBe(`fps is ${fps + 1} in the record and ${fps} in the plan's cut`)
+  })
+
+  it('refuses a folder of another cut by name with the reason where it is given first, and takes the folder of the plan that comes after it', async () => {
+    await machine(at('a-first', 'wrong'), [0, 12], { list: other() })
+    await machine(at('a-first', 'right'), [0, 24])
+    const { say, said } = quiet()
+    const got = gatherFrames({ plan, sha, list, tier: 'draft', format: 'preview', engine: ENGINE, from: [at('a-first', 'wrong'), at('a-first', 'right')], dir: at('a-first', 'into'), say })
+    expect(got.refused).toEqual([{ dir: at('a-first', 'wrong'), why }])
+    expect(said).toContain(`refused ${at('a-first', 'wrong')}: ${why}. None of its frames is taken.`)
+    expect(Object.keys(got.record.frames).map(Number)).toEqual([0, 24])
+    expect(got.record.gathered.from.map((s: Any) => [path.basename(s.dir), s.taken])).toEqual([['right', 2]])
+    expect(JSON.stringify(got.record.list)).toBe(JSON.stringify(list))
+    expect(got.record.frameCount).toBe(432)
+    expect(got.faults).toBe(true)
+  })
+
+  it('refuses it where it is the only folder, and writes nothing', async () => {
+    await machine(at('a-only', 'wrong'), [0, 12], { list: other() })
+    expect(() => gatherFrames({ plan, sha, list, tier: 'draft', format: 'preview', engine: ENGINE, from: [at('a-only', 'wrong')], dir: at('a-only', 'into'), say: () => {} })).toThrow(`no folder could be gathered: ${at('a-only', 'wrong')}, ${why}`)
+    expect(fs.existsSync(at('a-only', 'into'))).toBe(false)
+  })
+
+  it('refuses it where it is the folder gathered into, and brings nothing into it', async () => {
+    await machine(at('a-into', 'wrong'), [0, 12], { list: other() })
+    await machine(at('a-into', 'right'), [24])
+    expect(() => gatherFrames({ plan, sha, list, tier: 'draft', format: 'preview', engine: ENGINE, from: [at('a-into', 'right')], dir: at('a-into', 'wrong'), say: () => {} })).toThrow(`${at('a-into', 'wrong')}, the folder to gather into, cannot be gathered into: ${why}. Remove it, or name another folder with --frames.`)
+    expect(fs.existsSync(at('a-into', 'wrong', frameName(24)))).toBe(false)
+    expect(Object.keys(JSON.parse(fs.readFileSync(at('a-into', 'wrong', 'frames.json'), 'utf8')).frames)).toEqual(['0', '12'])
+  })
+
+  it('does not join it: the film of 217 frames that its list asks for is not written, by the join or by the command, which works the cut out of the plan itself', async () => {
+    await machine(at('a-join', 'wrong'), ALL, { list: other() })
+    const plates = await platesFolder(at('a-join', 'plates'), { '288.png': PLATES[288]!, '360.png': PLATES[360]! })
+    const words = `${at('a-join', 'wrong')}, the folder to join, is not joined: ${why}.`
+    await expect(joinDrawn({ list, dir: at('a-join', 'wrong'), out: at('a-join', 'film.mp4'), plates, say: () => {} })).rejects.toThrow(words)
+    await expect(drawnAnimatic({ plan: planFile, join: true, frames: at('a-join', 'wrong'), plates, out: at('a-join', 'film.mp4') }, () => {})).rejects.toThrow(words)
+    expect(fs.readdirSync(at('a-join')).sort()).toEqual(['plates', 'wrong'])
+  }, 120_000)
+})
+
 describe('the frames of a globes shot come from plates (order 458, 3d)', () => {
   it('stops the join at the first such frame and names it where no plates are given, and writes no film', async () => {
-    await expect(joinDrawn({ dir: at('all'), out: at('none.mp4'), say: () => {} })).rejects.toThrow(
+    await expect(joinDrawn({ list, dir: at('all'), out: at('none.mp4'), say: () => {} })).rejects.toThrow(
       `the join stops at frame 288, the first frame of the take row-wide of the globes shot row: a picture of several globes cannot be drawn yet. Give the frames of such a shot in a folder with --plates <dir>, files named by the film's frame number (frame-000288.png or 288.png), ${W} x ${H} as the format preview is.`,
     )
     expect(fs.existsSync(at('none.mp4'))).toBe(false)
@@ -322,11 +391,11 @@ describe('the frames of a globes shot come from plates (order 458, 3d)', () => {
 
   it('asks a plate for the first frame of every take of the shot, and names the frame that has none, a plate of another size, and a frame that is there twice', async () => {
     const late = await platesFolder(at('late'), { '324.png': PLATES[324]!, '360.png': PLATES[360]! })
-    await expect(joinDrawn({ dir: at('all'), out: at('none.mp4'), plates: late, say: () => {} })).rejects.toThrow(`frame 288, the first frame of the take row-wide of the globes shot row, has no plate in ${late}: files named by the film's frame number`)
+    await expect(joinDrawn({ list, dir: at('all'), out: at('none.mp4'), plates: late, say: () => {} })).rejects.toThrow(`frame 288, the first frame of the take row-wide of the globes shot row, has no plate in ${late}: files named by the film's frame number`)
     const one = await platesFolder(at('one-take'), { '288.png': PLATES[288]!, '324.png': PLATES[324]! })
-    await expect(joinDrawn({ dir: at('all'), out: at('none.mp4'), plates: one, say: () => {} })).rejects.toThrow(`frame 360, the first frame of the take row-near of the globes shot row, has no plate in ${one}: files named by the film's frame number (frame-000360.png or 360.png), ${W} x ${H} as the format preview is`)
+    await expect(joinDrawn({ list, dir: at('all'), out: at('none.mp4'), plates: one, say: () => {} })).rejects.toThrow(`frame 360, the first frame of the take row-near of the globes shot row, has no plate in ${one}: files named by the film's frame number (frame-000360.png or 360.png), ${W} x ${H} as the format preview is`)
     const small = await platesFolder(at('small'), { '288.png': PLATES[288]!, '360.png': PLATES[360]! }, W / 2, H / 2)
-    await expect(joinDrawn({ dir: at('all'), out: at('none.mp4'), plates: small, say: () => {} })).rejects.toThrow(`the plate ${path.join(small, '288.png')} is ${W / 2} x ${H / 2}, not the ${W} x ${H} of the format preview`)
+    await expect(joinDrawn({ list, dir: at('all'), out: at('none.mp4'), plates: small, say: () => {} })).rejects.toThrow(`the plate ${path.join(small, '288.png')} is ${W / 2} x ${H / 2}, not the ${W} x ${H} of the format preview`)
     const twice = await platesFolder(at('twice'), { '288.png': PLATES[288]!, [frameName(288)]: PLATES[288]! })
     expect(() => platesIn(twice)).toThrow('the folder of plates holds frame 288 twice: 288.png and frame-000288.png')
     expect(() => platesIn(at('not-there'))).toThrow(/the folder of plates is not there/)
@@ -345,11 +414,11 @@ describe('the join: with the strip or without, with a wav under it, with plates 
   let short: Any
 
   beforeAll(async () => {
-    withStrip = await joinDrawn({ dir: at('all'), out: at('strip.mp4'), plates: at('plates'), say: () => {} })
+    withStrip = await joinDrawn({ list, dir: at('all'), out: at('strip.mp4'), plates: at('plates'), say: () => {} })
     const loud = quiet()
-    bare = await joinDrawn({ dir: at('all'), out: at('bare.mp4'), plates: at('plates'), strip: false, sound: at('long.wav'), say: loud.say })
+    bare = await joinDrawn({ list, dir: at('all'), out: at('bare.mp4'), plates: at('plates'), strip: false, sound: at('long.wav'), say: loud.say })
     bare.said = loud.said
-    short = await joinDrawn({ dir: at('all'), out: at('short.mp4'), plates: at('plates'), sound: at('short.wav'), say: () => {} })
+    short = await joinDrawn({ list, dir: at('all'), out: at('short.mp4'), plates: at('plates'), sound: at('short.wav'), say: () => {} })
   }, 240_000)
 
   it('joins with the strip by default, without sound, one picture stream', () => {
