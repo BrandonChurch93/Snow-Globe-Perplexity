@@ -1,0 +1,44 @@
+Film B at 1080p, final tier, 30 frames a second: eight pieces drawn by farm_machine_10 (order film-hd-10 and its two additions).
+commit drawn on: 87841641053f204eea0cb5459dd1c730038162db
+engine hash: edec10f0bc22222c
+calibration pixelsSha256: b787bfddbdcb884b3aec15586ae903a16d802c3c99d24e5b98b8aa78d3ed049b
+piece 1, frames 216 to 287 of the 60 grid
+  chunk: chunk-216-286.mp4
+  sha256 in its record: 4995d2a89ced70988170af9b9520d9ab28ebaf4470c866146520c8a3d7c32d4c
+  the tool's line: rendered 36 frames at 26.91 s a frame
+  wall time: 988 s, one run, exit 0
+piece 2, frames 288 to 359 of the 60 grid
+  chunk: chunk-288-358.mp4
+  sha256 in its record: e70655e2f23241be3a2ccd9b0a79676b44b3fbdde768b6e73fd807c36b155829
+  the tool's line: rendered 36 frames at 26.86 s a frame
+  wall time: 987 s, one run, exit 0
+piece 3, frames 360 to 431 of the 60 grid
+  chunk: chunk-360-430.mp4
+  sha256 in its record: de0ede2da8e8826174f6095c04b29269bfd1275ee69c4151fb58b8d3c30b68d7
+  the tool's line: rendered 36 frames at 27.09 s a frame
+  wall time: 995 s, one run, exit 0
+piece 4, frames 864 to 935 of the 60 grid
+  chunk: chunk-864-934.mp4
+  sha256 in its record: 2410669b9be8bfda2b0e6257cdbb608aabf9709e736de20e1cfb6d6d43d1c9a5
+  the tool's line: rendered 36 frames at 37.02 s a frame
+  wall time: 1352 s, one run, exit 0
+piece 5, frames 936 to 1007 of the 60 grid
+  chunk: chunk-936-1006.mp4
+  sha256 in its record: 2e41c68de7fb3629f6a0eb18b151a27cebb3605eba2223fcce572502a13ee2c8
+  the tool's line: rendered 36 frames at 35.02 s a frame
+  wall time: 1280 s, one run, exit 0
+piece 6, frames 1656 to 1727 of the 60 grid
+  chunk: chunk-1656-1726.mp4
+  sha256 in its record: 0ec06a9cb429b89309b9300eabc4df37ee4b28576bd20f3067546489a5a11201
+  the tool's line: rendered 36 frames at 34.40 s a frame
+  wall time: 1258 s, one run, exit 0
+piece 7, frames 1728 to 1799 of the 60 grid
+  chunk: chunk-1728-1798.mp4
+  sha256 in its record: 6c65691848f63a395a875b47e474d17ca965056e483e9596587c3d389126d81f
+  the tool's line: rendered 36 frames at 25.24 s a frame
+  wall time: 927 s, one run, exit 0
+piece 8, frames 3240 to 3311 of the 60 grid
+  chunk: chunk-3240-3310.mp4
+  sha256 in its record: e6c4acccc696a106b5502d7eea9ecff7769e1a24ed9c5fe7076618b2b5aed5ed
+  the tool's line: rendered 36 frames at 34.27 s a frame
+  wall time: 1253 s, one run, exit 0
