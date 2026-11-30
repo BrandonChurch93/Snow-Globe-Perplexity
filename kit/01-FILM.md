@@ -104,7 +104,7 @@ The cues are listed in `audio.sfx` with their lengths.
 | `amb-<season>` | Under each hold, looped, very quiet, crossfading through the shake | Winter: wind and distant bells. Spring: birds and light rain. Summer: crickets and warm air. Fall: wind, dry leaves and a low eerie tone |
 | `glass-clink` | On the set down, under `land-<season>` | One small clean ring of glass |
 | `music-box` | Under the first bar of `open` and the last bar of `close`, if it suits the music | A music box mechanism turning |
-| `key-tap`, `ui-level`, `ui-send`, `riser` | The prompt opening of film A | `key-tap`: the press of a key for each character typed and of the space bar for each space, from the set of sounds in `audio/kept/typing/` (decision 330). `ui-level`: a tick on each of the two presses of the reasoning level change, from the same set (ruling 335). `ui-send`: one press of a button, the Send sound of the same set (ruling 335). `riser`: a rising breath of air into frame 0 |
+| `key-tap`, `ui-level`, `ui-send`, `riser` | The prompt opening of film A | `key-tap`: the press of a key for each character typed and of the space bar for each space, from the set of sounds in `audio/kept/typing/` (decision 330). `ui-level`: a tick on each of the two presses of the reasoning level change, from the same set (ruling 335). `ui-send`: one press of a button, the Send sound of the same set (ruling 335). `riser`: a rising breath of air into frame 0. Each of the four build steps gets a tick of the same set, laid by the mix on the frames of `opening.steps` (decision 435) |
 | `ui-tick`, `ui-sound-on` | The app only | A soft tick for a control, a small chime when sound comes on |
 
 ### The mix

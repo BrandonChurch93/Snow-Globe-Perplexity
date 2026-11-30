@@ -919,6 +919,54 @@
     },
     "inside": true
   },
+  "buildSteps": {
+    "frames": "opening.steps",
+    "steps": 4,
+    "laid": 4,
+    "gainDb": -11.13,
+    "ticks": [
+      {
+        "frame": 504,
+        "at": 8.4,
+        "sample": 403200,
+        "file": "step-0",
+        "truePeakDb": -11.998,
+        "alone": true
+      },
+      {
+        "frame": 558,
+        "at": 9.3,
+        "sample": 446400,
+        "file": "step-0",
+        "truePeakDb": -11.998,
+        "alone": true
+      },
+      {
+        "frame": 612,
+        "at": 10.2,
+        "sample": 489600,
+        "file": "step-0",
+        "truePeakDb": -11.998,
+        "alone": true
+      },
+      {
+        "frame": 666,
+        "at": 11.1,
+        "sample": 532800,
+        "file": "step-0",
+        "truePeakDb": -11.983,
+        "alone": false,
+        "with": [
+          "riser"
+        ]
+      }
+    ],
+    "wanted": {
+      "truePeakDb": -12,
+      "withinDb": 0.5
+    },
+    "inside": true
+  },
   "send": {
     "cue": "ui-send",
     "presses": 1,
@@ -1063,7 +1111,7 @@
     "encoded": {
       "codec": "aac",
       "kbps": 256,
-      "truePeakDb": -1.29,
+      "truePeakDb": -1.35,
       "roomDb": 0,
       "gaveWay": [
         {
@@ -1105,11 +1153,11 @@
   },
   "measuredByFfmpeg": {
     "lufs": -14,
-    "lra": 10.1,
+    "lra": 10.9,
     "truePeakDb": -1.1
   },
-  "sha256": "7a4b56a3ac577157de3a61b6d72ec42f8b3e8add0482a82aaf07540e7022c68e",
+  "sha256": "d70c956380a7d0f7d2b8f8a97a66c43361f6ebe3169f2a7aa451b4ba1890efa9",
   "musicStem": null,
-  "engineHash": "d0ce81a8ab4d4654",
-  "time": "2026-11-28T20:51:48.238Z"
+  "engineHash": "edec10f0bc22222c",
+  "time": "2026-11-30T00:31:33.813Z"
 }

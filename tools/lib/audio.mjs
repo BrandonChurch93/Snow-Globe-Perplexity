@@ -65,6 +65,20 @@ export const PRESSES = {
   level: { cue: 'ui-level', gainDb: -11.13, truePeakDb: -12, withinDb: 0.5 },
   send: { cue: 'ui-send', gainDb: -8.43, lufs: -32, withinLu: 1, maxTruePeakDb: -6, windowSeconds: 0.4, hopSeconds: 0.05 },
 }
+// Decision 435 of kit/PROGRESS.md. The build screen of film A's opening was silent. The same step-0 of the set, which
+// its own film calls the tick of a build step, is laid on each frame of `opening.steps` of the cut list, the frames on
+// which the step lines come onto the build screen, as the two ticks of the level change are laid: the file as it is,
+// mono, from the exact sample of the frame, one gain for all of them. The cut list names frames there and no cue, and
+// the config holds no cue for them: the mix reads the frames and lays the file this rule names. `name` is how the mix
+// calls them where a cue would be named (--skip, --gain, the stretches of the report). Nothing is laid on
+// `opening.lastDone`, and film B, which has no opening, carries none. What is asked, read in the finished film A: the
+// true peak of each tick at truePeakDb within withinDb, the band of the level change's ticks.
+// How the gain was found: it is the gain ruling 335 found for the two ticks of the level change, -11.13 dB, since the
+// file is the same and the band is the same. Read in the finished film A with the four ticks in (the master's gain
+// read 2.064 dB with them and without them): the three that sound alone -11.998 dBTP each, as the two ticks of the
+// level change read, and the fourth, which begins on the first sample of the riser, -11.983 dBTP with the riser under
+// it (the riser alone reads -44.664 dBTP over the same samples). All four are inside the band, so the gain stands.
+export const STEPS = { name: 'opening.steps', class: 'step', file: 'step-0', gainDb: -11.13, truePeakDb: -12, withinDb: 0.5 }
 // Decision 142 of kit/PROGRESS.md. In its own bar of film B the kept shake was called too loud or abrupt against the
 // music in 4 of 4 listenings. So every shake of the film comes down by downDb and rises from nothing over its first
 // riseMs. A shake still called so in 2 or more of 4 listenings at that level comes down by moreDb more, once, and is
@@ -1059,7 +1073,8 @@ export const keyNames = () => Object.entries(cfg.intro.typing.files).flatMap(([c
 // Every file of the set a cut list may name: the keys, and the one file of each press that is not a key (ruling 335).
 export const setNames = () => [...keyNames(), ...Object.values(cfg.intro.presses)]
 // The files one cue may name: any key of the set for a key, and for a press that is not a key the one file of that press.
-export const cueFiles = (cue) => (cue === PRESSES.level.cue ? [cfg.intro.presses.level] : cue === PRESSES.send.cue ? [cfg.intro.presses.send] : keyNames())
+// The build steps are no cue (decision 435): under their name the one file of their rule is asked for.
+export const cueFiles = (cue) => (cue === PRESSES.level.cue ? [cfg.intro.presses.level] : cue === PRESSES.send.cue ? [cfg.intro.presses.send] : cue === STEPS.name ? [STEPS.file] : keyNames())
 export function layKeys(cues, { fps, length, rate = RATE, dir = path.join(KEPT, TYPING.dir) }) {
   const sounds = new Map()
   const inputs = {}
@@ -1083,6 +1098,7 @@ export function layKeys(cues, { fps, length, rate = RATE, dir = path.join(KEPT, 
   for (const [index, c] of cues.entries()) {
     const names = cueFiles(c.cue)
     const press = c.cue === PRESSES.level.cue || c.cue === PRESSES.send.cue
+    if (c.cue === STEPS.name && (!names.includes(c.file) || !String(c.file).startsWith(`${c.class}-`) || !setNames().includes(c.file))) throw new Error(`the build steps ask for the sound ${c.file} of class ${c.class}: the set holds ${setNames().join(', ')}`)
     if (!names.includes(c.file) || !String(c.file).startsWith(`${c.class}-`)) throw new Error(press ? `the cut list asks for the sound ${c.file} of class ${c.class} on ${c.cue}: intro.presses names ${names.join(', ')}` : `the cut list asks for the key sound ${c.file} of class ${c.class}: intro.typing.files names ${names.join(', ')}`)
     if (!Number.isInteger(c.frame) || c.frame < 0) throw new Error(`a key of the cut list has no frame: ${JSON.stringify(c)}`)
     const x = read(c.file)
@@ -1222,6 +1238,25 @@ export function mixFilm({ cut, which = 'b', candidate = 'blockout', keptDir = KE
     }
     setLaid[cue] = { asked, placed: sound.placed, gainDb }
   }
+  // The ticks of the build steps (decision 435): the file of STEPS on each frame of `opening.steps`, in film A alone,
+  // laid as layKeys says at the one gain of the rule. They are no cues of the cut list, so they are not among `placed`:
+  // the report names them in buildSteps.
+  const stepFrames = which === 'a' && Array.isArray(cut.opening?.steps) ? cut.opening.steps : []
+  const stepsAsked = skip.includes(STEPS.name) ? [] : stepFrames.map((frame) => ({ cue: STEPS.name, frame, class: STEPS.class, file: STEPS.file, shift: 0 }))
+  const stepSound = layKeys(stepsAsked, { fps: cut.fps, length: total, rate, dir: path.join(keptDir, TYPING.dir) })
+  Object.assign(inputs, stepSound.inputs)
+  const stepGainDb = STEPS.gainDb + (gains[STEPS.name] ?? 0)
+  if (stepSound.placed.length) {
+    const g = lin(stepGainDb)
+    for (let i = 0; i < total; i++) {
+      const v = stepSound.mono[i] * g
+      bus.L[i] += v
+      bus.R[i] += v
+    }
+  }
+  for (const k of stepSound.placed) spans.push({ cue: STEPS.name, from: k.sample, to: Math.min(total, k.sample + k.samples) })
+  if (stepFrames.length && skip.includes(STEPS.name)) miss(STEPS.name, 'left out by --skip')
+  else if (stepSound.missing.length) miss(STEPS.name, 'no kept file')
   const keyCues = setLaid[TYPING.cue].asked
   const keys = { placed: setLaid[TYPING.cue].placed }
   const keyGainDb = setLaid[TYPING.cue].gainDb
@@ -1433,6 +1468,25 @@ export function mixFilm({ cut, which = 'b', candidate = 'blockout', keptDir = KE
     wanted: { lufs: PS.lufs, withinLu: PS.withinLu, maxTruePeakDb: PS.maxTruePeakDb, windowSeconds: PS.windowSeconds, hopSeconds: PS.hopSeconds },
     inside: sends.every((s) => Math.abs(s.loudestLufs - PS.lufs) <= PS.withinLu && s.truePeakDb < PS.maxTruePeakDb),
   }
+  // The ticks of the build steps (decision 435), read in the finished film as the ticks of the level change are: the
+  // true peak of the film over the samples of each tick. Where another sound lies in those samples too, the tick's
+  // entry names it in `with`, and its true peak is that of the two together.
+  const stepTicks = done.silent
+    ? []
+    : stepSound.placed.map((k) => {
+        const to = k.sample + k.samples
+        const others = [...new Set([...spans.filter((s) => s.cue !== STEPS.name && s.from < to && s.to > k.sample).map((s) => s.cue), ...laidKeys.filter((q) => q.sample < to && q.sample + q.samples > k.sample).map((q) => q.cue)])]
+        return { frame: k.frame, at: round(k.sample / rate, 4), sample: k.sample, file: k.file, truePeakDb: round(tpAround(k), 3), alone: others.length === 0, ...(others.length ? { with: others } : {}) }
+      })
+  const buildSteps = {
+    frames: STEPS.name,
+    steps: stepFrames.length,
+    laid: stepSound.placed.length,
+    gainDb: round(stepGainDb, 3),
+    ticks: stepTicks,
+    wanted: { truePeakDb: STEPS.truePeakDb, withinDb: STEPS.withinDb },
+    inside: stepTicks.every((t) => Math.abs(t.truePeakDb - STEPS.truePeakDb) <= STEPS.withinDb),
+  }
   return {
     audio: done.audio,
     music: stem,
@@ -1446,6 +1500,7 @@ export function mixFilm({ cut, which = 'b', candidate = 'blockout', keptDir = KE
       laid: Object.entries(laid).map(([cue, l]) => ({ cue, state: l.record.state, kept: false, times: placed.filter((p) => p.cue === cue).length })),
       typing,
       levelChange,
+      buildSteps,
       send,
       music: musicNote,
       landings: { at: landingTimes.map((t) => round(t, 4)), firstMomentSeconds: OPEN_SECONDS, beforeDb: before.map((v) => round(v)), trimsDb: trims.map((v) => round(v)), afterDb: heard.map((v) => round(v)), spreadDb: round(spreadOf(heard)), rounds },

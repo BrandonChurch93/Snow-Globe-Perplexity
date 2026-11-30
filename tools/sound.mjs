@@ -7,7 +7,7 @@ import { freeDiskGb } from './lib/browser.mjs'
 import { limits } from './lib/compose.mjs'
 import { addLook } from './lib/looks.mjs'
 import { cfg, RATE, MEASURES, KEPT, TAKES, PUBLIC_AUDIO, classOf, seasonOf, chainOf, cueSeconds, isLoop, decodeFile, encodeWav, ffmpeg, ffmpegLoudness, keepChain, layTogether, measure, peak, readKept, readLedger, writeLedger, currentRound, writePack, round, seconds, LAID, LAID_STATE, TYPING, buildLaid, setNames, readLaid } from './lib/audio.mjs'
-import { outsideTypingSet, typingEntry } from './lib/typingrecord.mjs'
+import { isLaid, outsideTypingSet, typingEntry } from './lib/typingrecord.mjs'
 
 const args = parseArgs(process.argv.slice(2))
 const text = (k) => (args[k] !== undefined && args[k] !== true ? String(args[k]) : null)
@@ -359,7 +359,7 @@ function typingSet() {
   const set = readJson(file)
   // Ruling 335: the two files that are not keys are laid too, one on the presses of the level change and one on Send.
   const asked = setNames().map((n) => `${n}.wav`)
-  const laidNames = set.files.filter((f) => f.use === 'laid').map((f) => f.name)
+  const laidNames = set.files.filter(isLaid).map((f) => f.name) // decision 435: step-0 names its two places in its use
   if (JSON.stringify([...laidNames].sort()) !== JSON.stringify([...asked].sort())) fail(`${show(file)} lays ${laidNames.join(', ')} and intro.typing.files with intro.presses ask for ${asked.join(', ')}`)
   const wrong = []
   const absent = []
