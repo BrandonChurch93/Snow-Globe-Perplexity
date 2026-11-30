@@ -1,0 +1,7 @@
+film-hd-08, machine of motion_renderer
+commit drawn on: 87841641053f204eea0cb5459dd1c730038162db
+engine hash: edec10f0bc22222c
+calibration pixelsSha256: b787bfddbdcb884b3aec15586ae903a16d802c3c99d24e5b98b8aa78d3ed049b
+piece 1, frames 2808 to 2879: chunk-2808-2878.mp4, sha256 83b9fee31c9df0b9a188fc742298df1720daeb9cc13edd7f561db83aa2daceb6, "rendered 36 frames at 108.72 s a frame", wall 3949 s (23:32:16 to 00:38:05 UTC)
+piece 2, frames 2880 to 2951: chunk-2880-2950.mp4, sha256 6ebd3248580b375eee239acc1a2227e5f17f634369fee0a5e56b525b61e007c1, "rendered 36 frames at 83.89 s a frame", wall 3054 s (00:38:06 to 01:29:00 UTC)
+piece 3, frames 2952 to 3023: not drawn here, dropped by the change order of 01:19 UTC before it began
