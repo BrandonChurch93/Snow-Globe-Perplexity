@@ -178,3 +178,14 @@ A plan is a shot list in a file of its own, for a trial or for a film before it 
 With the shots of today, which give no takes, the differences are these and no others: `version`, the new `takes`, `cuts` (an empty list) and `globes` (an empty list), `music` in each section, and the `music-box` cue at the end gone.
 
 `npm run cut` writes the cut list of the config's shots to `cut/`. `npm run cut -- --plan cut/TRIAL-451.json` writes the cut list of a plan to `cut/<the plan's id>/` and changes nothing in `cut/` itself.
+
+## An animatic of a plan
+
+`npm run animatic -- --plan cut/TRIAL-451.json` draws the plan's frames with the page, from the cameras of its takes, at the `draft` tier in the `preview` format, and joins them into `out/animatic-<the plan's id>.mp4` at `film.previewFps`, without sound. Without `--plan` the tool makes the rough cut from the approved stills, as before.
+
+- `--step 6` draws every 6th frame of the film, and `--coarse 12` draws every 12th first: the film at a lower rate, then the last frame of every take, then the frames between. A run that is stopped leaves what it drew, and the next run goes on from there.
+- `--join` joins what is drawn and draws nothing.
+- A frame of the joined film is the frame of the film at the same time. Where that frame is not drawn it is shown by the latest drawn frame of its own take, never by a frame of another take: a cut stays on its beat line whatever the step is. The step has to draw the first frame of every take.
+- Every frame carries the plan, its take, the bar and the beat counted from 0 as the cut list counts them, its frame of the film and its time.
+- Beside the film the tool writes `out/animatic-<id>.json`, with how far the picture changes at every cut as it is read back from the film, and sheets of the takes: the first frame, a middle one and the last of each take.
+- The takes of a `globes` shot are shown by a plate that says they cannot be drawn yet.
