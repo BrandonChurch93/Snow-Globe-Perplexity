@@ -7,6 +7,7 @@ import { framesamples } from '../film/motion'
 import { globePoseAt, prerollSeconds, stateSeconds, stillTimeline, type ShakeEvent, type Timeline } from '../film/timeline'
 import type { Pose } from '../scene/cameras'
 import { setGlobePlace, setRoomKit } from '../scene/place'
+import { setOutline } from '../particles/draw/outline'
 import { kitOf } from '../seasons'
 import { makeShake, type GlobePose } from '../shake/table'
 
@@ -193,16 +194,18 @@ export function placedShots(deps: PlacedDeps): PlacedShots {
   const season = (name: string): void => {
     if (!config.seasons.includes(name)) throw new Error(`no such season: ${name}`)
   }
-  /** The picture with the room moved for the globe's place, and the room back where it stands whatever became of the picture. */
+  /** The picture with the room moved for the globe's place, and the room back where it stands whatever became of the picture. A ball of such a picture is small on it, so the sheets of its storm end at its outline (particles/draw/outline.ts). */
   const placed = async (at: [number, number], room: string | undefined, lamps: string | undefined, draw: () => Promise<void>): Promise<void> => {
     if (room !== undefined) season(room)
     setGlobePlace(at[0], at[1])
     setRoomKit(room === undefined ? null : kitOf(room), lamps === 'room')
+    setOutline(true)
     try {
       await draw()
     } finally {
       setGlobePlace(0, 0)
       setRoomKit(null)
+      setOutline(false)
     }
   }
   /**
