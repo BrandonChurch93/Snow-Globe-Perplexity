@@ -530,14 +530,25 @@ function weaveOut(az, h, halfDeg) {
   return best
 }
 
-// A run at the foot: the widest gap between two vines the wax hangs across (mm); how far behind the front under it a
-// vine's front may stand and still send its wax over that front (mm: a vine's radius and the 0.9 mm behind a crest from
-// where a lip of 0.3 mm is all the wax has to rise over); how far under a place the front under it is looked for (mm);
-// and how flat a run lies (its thickness over its width).
-const RUN_GAP = 1.2
-const RUN_BACK = 2.5
-const RUN_UNDER = 2.0
-const RUN_FLAT = 0.5
+// A run at the foot is a flat ribbon. Its thickness over its width, and how much of that thickness stands over the wood
+// it lies on; the tallest hollow between two vines it hangs across as a curtain (mm); how fast it comes back to the wall
+// under a vine that has no other so near below it (mm inward for each mm it falls: a thin curtain, never a ledge), the
+// same for its fall from the lowest vine into its pool, and the height under which that holds (mm); how far it keeps
+// from the rim of a carved face (mm); how far it is lifted off a smooth vine, whose knots are not in the weave's own
+// measure (mm); the heights between which it comes out from the wall to the front of the foot, and how far before the
+// wall the vines carry it on the whole above them (mm): by these it keeps its place across the picture; and how far in
+// the approved image a drip of the collar may stand from the run that comes from it (pixels).
+const RUN_FLAT = 0.3
+const RUN_OVER = 0.4
+const RUN_SPAN = 6
+const RUN_HANG = 2.0
+const RUN_FALL = 0.3
+const RUN_FALL_UNDER = 2.5
+const RUN_CLEAR = 0.7
+const RUN_LIFT = 0.2
+const RUN_STEP = [14, 4]
+const RUN_STAND = 2
+const RUN_DRIP_PX = 10
 
 // The wax: a lumpy ring where the glass meets the iron, the runs that hang from it, and the runs that reached the slab.
 export function buildWax() {
@@ -546,7 +557,7 @@ export function buildWax() {
   const drips = L.DRIPS.map((d) => {
     const top = L.onCylinder(d.x, 1085, 48.5)
     const end = L.onCylinder(d.x, d.y1, 51.5)
-    return { az: top.az, h1: end.h, w: (d.w / 9.3) * 0.72, wide: d.wide }
+    return { x: d.x, az: top.az, h1: end.h, w: (d.w / 9.3) * 0.72, wide: d.wide }
   })
   for (let az = 100; az < 260; az += 23 + 9 * Math.sin(az)) drips.push({ az: L.wrapDeg(az), h1: 35.5 - 9 * Math.abs(Math.sin(az * 1.7)), w: 0.85, wide: 1.4 })
   const heavy = (az) => {
@@ -616,6 +627,7 @@ export function buildWax() {
       radii.push(rad)
     }
     tube(soup, pts, radii, L.front(d.az) <= 125 ? 12 : 4, (j, a, p, nrm) => [0.6 + 0.4 * (0.5 + 0.5 * dot3(nrm, norm3([p[0], 0, p[2]]))), clamp(radii[j] * 0.55, 0, 1), j / n], 0.72)
+    d.pts = pts
     count++
   }
   for (const run of L.RUNS) {
@@ -639,81 +651,101 @@ export function buildWax() {
       for (let i = 0; i <= n; i++) outs[i] = Math.max(0.25 * prev[Math.max(i - 1, 0)] + 0.5 * prev[i] + 0.25 * prev[Math.min(i + 1, n)], prev[i] - 0.35)
     }
     const foot = outs[n] - 0.6
-    // The wax never stands free. It lies on the vines of the foot: the hull of the weave under the run is read every
-    // tenth of a mm, from the slab up. Wax falls straight down, so a vine carries the run only while its front stands
-    // no further in than the back of the front under it (the wax flows over a low lip, not over a vine), and no gap
-    // is wider than the wax can hang across. Where that ends is the crest of the highest vine the run can lie on: it
-    // begins behind that crest, comes over the vine's back as a flat tongue and lies on the fronts below, down to its pool.
+    // The wax never stands free, and it does not begin in the air: the run is a flat ribbon that lies on the base all
+    // the way. It comes out from under the wax of the collar, or out of the drip that hangs over it, goes over every
+    // vine it meets, hangs from vine to vine across the hollow between them as a thin curtain, comes back to the wall
+    // under a vine that has no other near below it, and under the lowest it falls into its pool.
+    const hang = drips.filter((d) => d.x !== undefined && Math.abs(d.x - run.x) <= RUN_DRIP_PX).sort((a, b) => a.h1 - b.h1)[0]
+    const wall = (h) => drumR(clamp(h, 0, 38.3)) + 0.05
+    // Where the drip is no more than a lobe of the collar's wax, the run begins inside that wax; else in the drip's bulb.
+    const from = hang.h1 < 37 ? hang.pts[Math.round((hang.pts.length - 1) * 0.86)] : place(wall(38.3) + 0.5, 38.3, hang.az)
+    const hTop = from[1]
+    const wide = w * 0.6
     const dh = 0.1
-    const prof = []
-    for (let i = 0; 0.5 + i * dh <= top + 0.5; i++) prof.push(weaveOut(start.az, 0.5 + i * dh, 2.0))
-    let end = null
-    let gap = 0
-    for (let i = 0; i < prof.length; i++) {
-      if (prof[i] === null) {
-        if (end !== null && ++gap * dh > RUN_GAP) break
-        continue
+    const rows = Math.round((hTop - 0.5) / dh)
+    const heights = Array.from({ length: rows + 1 }, (_, i) => hTop - i * dh)
+    // Beside a carved face the run keeps clear of the face.
+    const clear = (az, h) => {
+      for (const f of FACES) {
+        const across = L.wrapDeg(az - f.az) * RAD * FACE_R
+        const up = (h - f.h) / (f.tall + wide + RUN_CLEAR)
+        if (Math.abs(up) >= 1) continue
+        const half = (f.rad + wide + RUN_CLEAR) * Math.sqrt(1 - up * up)
+        if (Math.abs(across) < half) az = f.az + ((across < 0 ? -half : half) / (RAD * FACE_R))
       }
-      let front = null
-      for (let k = Math.max(i - Math.round(RUN_UNDER / dh), 0); k < i; k++) if (prof[k] !== null && (front === null || prof[k] > front)) front = prof[k]
-      if (front !== null && prof[i] < front - RUN_BACK) break
-      end = i
-      gap = 0
+      return az
     }
-    const crest = 0.5 + end * dh
-    // The vine whose back that crest is.
-    let vine = null
-    for (const q of WEAVE) {
-      if (Math.abs(L.wrapDeg(q[0] - start.az)) > 2.0 || Math.abs(q[1] - (crest - 0.05)) >= q[3]) continue
-      if (vine === null || q[2] + Math.sqrt(q[3] * q[3] - (q[1] - (crest - 0.05)) ** 2) > vine[2] + Math.sqrt(vine[3] * vine[3] - (vine[1] - (crest - 0.05)) ** 2)) vine = q
+    // Seen from the front it falls straight, as the runs of the approved image do: from under its drip to its pool it
+    // keeps its place across the picture, on a wall that leans out and a foot that stands out before the wall.
+    const footOut = Math.max(...outs)
+    const ref = (h) => mix(wall(h) + RUN_STAND, footOut, smooth(RUN_STEP[0], RUN_STEP[1], h))
+    const acrossTop = ref(hTop) * Math.sin(azOf(from) * RAD)
+    const acrossFoot = footOut * Math.sin(start.az * RAD)
+    const azs = heights.map((h) => clear(Math.asin(clamp(mix(acrossFoot, acrossTop, h / hTop) / ref(h), -1, 1)) / RAD, h))
+    const under = heights.map((h, i) => {
+      const vine = weaveOut(azs[i], h, 2.0)
+      return Math.max(wall(h), vine === null ? -Infinity : vine + RUN_LIFT)
+    })
+    const onVine = under.map((out, i) => out > wall(heights[i]))
+    // Over a hollow between two vines it hangs from the upper to the lower as a thin curtain; under a vine with no
+    // other near below it comes back to the wall.
+    const lie = under.slice()
+    const reach = Math.round(RUN_SPAN / dh)
+    for (let j = 0; j <= rows; j++) {
+      if (!onVine[j]) continue
+      for (let k = j + 2; k <= Math.min(rows, j + reach); k++) {
+        if (!onVine[k]) continue
+        for (let i = j + 1; i < k; i++) lie[i] = Math.max(lie[i], mix(under[j], under[k], (i - j) / (k - j)))
+      }
     }
-    // Between two vines the wax hangs across the hollow, a curtain from front to front, and under the lowest it falls into its pool.
-    const reach = Math.round(RUN_GAP / 2 / dh)
-    const dil = prof.map((_, i) => {
-      let far = null
-      for (let k = Math.max(i - reach, 0); k <= Math.min(i + reach, end); k++) if (prof[k] !== null && (far === null || prof[k] > far)) far = prof[k]
-      return far
-    })
-    const lie = prof.map((o, i) => {
-      let near = Infinity
-      for (let k = Math.max(i - reach, 0); k <= Math.min(i + reach, end); k++) near = Math.min(near, dil[k] ?? -Infinity)
-      return Math.max(o ?? -Infinity, near - 0.15)
-    })
-    // Over the back of its highest vine the wax lies on the wood itself: nothing of it stands in front of the crest.
-    for (let i = end; i >= 0 && 0.5 + i * dh > crest - 0.7 * vine[3]; i--) if (prof[i] !== null) lie[i] = prof[i]
-    const lowest = prof.findIndex((o) => o !== null)
-    for (let i = lowest - 1; i >= 0; i--) lie[i] = lie[i + 1] - 0.3 * dh
-    const pathStep = 0.3
-    const m = Math.max(8, Math.ceil((crest - 0.5) / pathStep))
-    const lies = []
-    for (let i = 0; i <= m; i++) {
-      const at = clamp((mix(crest, 0.5, i / m) - 0.5) / dh, 0, end)
-      const k = Math.min(Math.floor(at), end - 1)
-      lies.push(mix(lie[k], lie[k + 1], at - k))
+    lie[0] = Math.max(lie[0], Math.hypot(from[0], from[2]))
+    for (let i = 1; i <= rows; i++) lie[i] = Math.max(lie[i], lie[i - 1] - (heights[i] > RUN_FALL_UNDER ? RUN_HANG : RUN_FALL) * dh)
+    // The path is stepped evenly along the wood, over the back of a vine too, and its corners are rounded a little.
+    const fine = []
+    for (let i = 0; i <= rows; i++) {
+      const at = [lie[i], heights[i], azs[i]]
+      if (i > 0) {
+        const was = fine[fine.length - 1]
+        const far = Math.hypot(at[0] - was[0], at[1] - was[1], (at[2] - was[2]) * RAD * at[0])
+        const cuts = Math.max(1, Math.ceil(far / 0.1))
+        for (let k = 1; k < cuts; k++) fine.push([mix(was[0], at[0], k / cuts), mix(was[1], at[1], k / cuts), mix(was[2], at[2], k / cuts)])
+      }
+      fine.push(at)
+    }
+    const along = [0]
+    for (let i = 1; i < fine.length; i++) along.push(along[i - 1] + Math.hypot(fine[i][0] - fine[i - 1][0], fine[i][1] - fine[i - 1][1], (fine[i][2] - fine[i - 1][2]) * RAD * fine[i][0]))
+    const length = along[along.length - 1]
+    const m = Math.max(8, Math.ceil(length / 0.3))
+    let path = []
+    for (let i = 0, k = 0; i <= m; i++) {
+      const want = (length * i) / m
+      while (k < fine.length - 2 && along[k + 1] < want) k++
+      const t = clamp((want - along[k]) / Math.max(along[k + 1] - along[k], 1e-6), 0, 1)
+      path.push([mix(fine[k][0], fine[k + 1][0], t), mix(fine[k][1], fine[k + 1][1], t), mix(fine[k][2], fine[k + 1][2], t)])
     }
     for (let pass = 0; pass < 2; pass++) {
-      const prev = lies.slice()
-      for (let i = 1; i < m; i++) lies[i] = Math.max(0.25 * prev[i - 1] + 0.5 * prev[i] + 0.25 * prev[i + 1], prev[i] - 0.1)
+      const prev = path
+      path = prev.map((q, i) => (i === 0 || i === m ? q : q.map((v, c) => 0.25 * prev[i - 1][c] + 0.5 * v + 0.25 * prev[i + 1][c])))
     }
     const pts = []
     const radii = []
-    const wide = w * 0.6
-    const sway = Math.sin(run.x) * 0.35
-    // The run begins thin, as a trail does: its tip lies behind the crest, on the back of the vine.
-    pts.push(place(vine[2] - 0.55 * vine[3], crest - 0.16 * vine[3], start.az))
-    radii.push(wide * 0.03)
     for (let i = 0; i <= m; i++) {
       const t = i / m
-      const h = mix(crest, 0.5, t)
-      const trail = 0.24 + 0.56 * smooth(0, 0.55, t)
-      const tail = 1 + 1.25 * smooth(0.72, 1, t) ** 2
-      const rad = wide * trail * tail * (0.88 + 0.24 * fbm(t * 3.1 + run.x, 0.3, 64, 4, 29, 2))
-      const turn = sway * 0.9 * Math.sin(2 * Math.PI * t) * (1 - t) + 0.9 * (fbm(t * 2.5 + run.x, 0.4, 64, 4, 23, 2) - 0.5) * (1 - t) * smooth(0, 0.12, t)
-      pts.push(place(lies[i] + rad * RUN_FLAT * 0.3, h, start.az + turn))
+      const left = length * (1 - t)
+      // It begins thin under its drip, as a trail does, and widens into its pool.
+      const rad = wide * smooth(0, 1.2, length * t + 0.15) * (0.45 + 0.55 * smooth(0, 0.6, t)) * (1 + 0.8 * smooth(2.5, 0, left) ** 2) * (0.9 + 0.2 * fbm(t * 3.1 + run.x, 0.3, 64, 4, 29, 2))
+      const a = path[Math.max(i - 1, 0)]
+      const b = path[Math.min(i + 1, m)]
+      const dr = b[0] - a[0]
+      const dy = b[1] - a[1]
+      const step = Math.max(Math.hypot(dr, dy), 1e-6)
+      const off = rad * RUN_FLAT * RUN_OVER
+      pts.push(place(path[i][0] - (dy / step) * off, path[i][1] + (dr / step) * off, path[i][2]))
       radii.push(rad)
     }
     const steps = pts.length - 1
-    tube(soup, pts, radii, 10, (j, a, p, nrm) => [(0.55 + 0.45 * (0.5 + 0.5 * dot3(nrm, norm3([p[0], 0, p[2]])))) * (0.5 + 0.5 * smooth(0, 16, p[1])), clamp(radii[j] * 0.55, 0, 1), j / steps], RUN_FLAT)
+    // Paler than the wax of the collar: a run is a thin skin of it.
+    tube(soup, pts, radii, 8, (j, a, p, nrm) => [0.8 + 0.2 * (0.5 + 0.5 * dot3(nrm, norm3([p[0], 0, p[2]]))), 0.1, (0.3 * j) / steps], RUN_FLAT)
     count++
     if (run.pool <= 0) continue
     const centre = place(foot + run.pool * 0.12, 0, start.az + (run.x < 1400 ? -1 : 1))
