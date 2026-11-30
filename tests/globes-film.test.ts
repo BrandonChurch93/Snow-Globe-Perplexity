@@ -3,12 +3,15 @@ import fs from 'node:fs'
 import path from 'node:path'
 import sharp from 'sharp'
 import { afterAll, describe, expect, it } from 'vitest'
-import { shotTimeline } from '../src/capture/globes'
-import { config } from '../src/config'
+import { placedShots, shotTimeline, type PlacedDeps } from '../src/capture/globes'
+import { config, tierEvenFromPx, tierMotion, tierSamples } from '../src/config'
 import { buildCut, type Plan } from '../src/film/cut'
+import { framesamples, shutterTravelPx } from '../src/film/motion'
 import { cutProblems, framePose } from '../src/film/moves'
 import { planProblems, SHAKEN_APART_MM as CUT_APART_MM, type ShotRules } from '../src/film/shots'
-import { prerollSeconds } from '../src/film/timeline'
+import { globePoseAt, prerollSeconds } from '../src/film/timeline'
+import type { Pose } from '../src/scene/cameras'
+import type { GlobePose } from '../src/shake/table'
 import { drawnAnimatic } from '../tools/lib/drawn.mjs'
 import { Run } from '../tools/lib/frames.mjs'
 import { globesFrame, globesShotAt } from '../tools/lib/globes-film.mjs'
@@ -115,6 +118,110 @@ describe("a globes shot of the film: each globe's own time", () => {
 
   it('keeps one distance for two globes shaken at once, in the cut and in the tool', () => {
     expect(SHAKEN_APART_MM).toBe(CUT_APART_MM)
+  })
+})
+
+describe('a frame of several globes has one count of samples, the largest of its globes', () => {
+  const shutter = config.film.shutterDegrees / 360 / fps
+  const wide = config.formats.master
+  const travelPx: PlacedDeps['travelPx'] = (from, globe, pose) => shutterTravelPx(from, shutter, globe, pose, wide.width, wide.height)
+  const QUICK = FIRST + 102
+  /** The page's own parts, with a picture that only writes down what it was asked. */
+  const stand = (of = cut) => {
+    const drawn: { samples: number; salt: number; even: boolean }[] = []
+    const placed = placedShots({
+      ready: Promise.resolve(),
+      along: () => async () => ({ season: 'winter', beat: null, sinceLanding: 0 }) as never,
+      picture: async (_at, _time, _shutter, _pose, samples, salt, travel) => void drawn.push({ samples, salt, even: travel !== undefined }),
+      shot: (tier, from, globe, pose) => {
+        const px = travelPx(from, globe, pose)
+        const even = tierEvenFromPx(tier)
+        return { samples: framesamples(tierSamples(tier), tierMotion(tier), () => px), travelPx: px, ...(even !== undefined && px >= even ? { travel: {} } : {}) }
+      },
+      travelPx,
+      shutter,
+      setTier: () => undefined,
+      cut: () => of,
+    })
+    return { placed, drawn }
+  }
+  /** A globe's own travel in a frame, worked out here: its own time, and the frame's camera moved against its place. */
+  const own = (k: number, frame: number): number => {
+    const shot = cut.globes[0]
+    const g = shot.globes[k]
+    const tl = shotTimeline(cut, shot, g)
+    const t = prerollSeconds + (frame - shot.first) / fps
+    const globe = (sec: number): GlobePose => globePoseAt(tl, sec)
+    const pose = (sec: number): Pose => {
+      const p = framePose(cut, frame, frame / fps + (sec - t))
+      p.position.x -= g.xMm
+      p.aim.x -= g.xMm
+      p.position.z -= g.zMm
+      p.aim.z -= g.zMm
+      return p
+    }
+    return travelPx(t, globe, pose)
+  }
+  const final = (px: number): number => framesamples(tierSamples('final'), tierMotion('final'), () => px)
+
+  it('is asked beforehand as the count of a frame of one globe is, and is null for a frame of one globe', () => {
+    const { placed } = stand()
+    expect(placed.samples(FIRST - 1, 'final')).toBeNull()
+    expect(placed.samples(FIRST + bar, 'final')).toBeNull()
+    const [rest, shaken] = [own(0, QUICK), own(1, QUICK)]
+    expect(rest).toBeGreaterThan(0)
+    expect(shaken).toBeGreaterThan(rest)
+    expect(final(rest)).toBe(tierSamples('final'))
+    expect(final(shaken)).toBeGreaterThan(tierSamples('final'))
+    expect(placed.samples(QUICK, 'final')).toEqual({ samples: final(shaken), travelPx: shaken, even: true })
+    expect(placed.samples(QUICK, 'draft')).toEqual({ samples: tierSamples('draft'), travelPx: shaken, even: false })
+    expect(placed.samples(QUICK, 'final-40')).toEqual({ samples: 40, travelPx: shaken, even: true })
+    expect(placed.samples(QUICK, 'samples-7')).toEqual({ samples: 7, travelPx: shaken, even: false })
+  })
+
+  it('draws every globe of the frame with it: the one at rest with the count of the one that is shaken, each with even times by its own travel', async () => {
+    const { placed, drawn } = stand()
+    const most = final(own(1, QUICK))
+    for (const tier of ['final', `final-${most}`]) {
+      drawn.length = 0
+      await placed.film({ frame: QUICK, globe: 0, tier, room: 'winter', lamps: 'room' })
+      await placed.film({ frame: QUICK, globe: 1, tier, room: 'winter', lamps: 'room' })
+      expect(drawn, tier).toEqual([
+        { samples: most, salt: QUICK + 1, even: false },
+        { samples: most, salt: QUICK + 1, even: true },
+      ])
+    }
+    drawn.length = 0
+    await placed.film({ frame: QUICK, globe: 0, tier: 'draft', room: 'winter', lamps: 'room' })
+    await placed.film({ frame: QUICK, globe: 1, tier: 'samples-7', room: 'winter', lamps: 'room' })
+    expect(drawn.map((d) => d.samples)).toEqual([tierSamples('draft'), 7])
+  })
+
+  it('says of the shot what the rules are read from: its room, whether a take moves, each globe with its place and its shake, and the camera of the frame', () => {
+    const { placed } = stand()
+    expect(placed.shot(FIRST - 1)).toBeNull()
+    expect(placed.shot(FIRST + bar)).toBeNull()
+    const s = placed.shot(FRAME)!
+    expect([s.shot, s.first, s.last, s.room, s.moves]).toEqual(['pair', FIRST, FIRST + bar - 1, 'winter', true])
+    expect(s.globes).toEqual([
+      { id: 'left', season: 'winter', at: [-150, 0], shake: null },
+      { id: 'right', season: 'spring', at: [150, 0], shake: { to: 'summer', first: FIRST, landing: FIRST + bar } },
+    ])
+    const p = framePose(cut, FRAME)
+    expect(s.camera).toEqual({ position: [p.position.x, p.position.y, p.position.z], aim: [p.aim.x, p.aim.y, p.aim.z], fovDeg: p.fovDeg, focusMm: p.focusMm, apertureMm: p.apertureMm })
+    expect(s.camera.position[2]).toBeLessThan(placed.shot(FIRST)!.camera.position[2])
+    const locked = JSON.parse(JSON.stringify(plan)) as Plan
+    ;(locked.shots[1] as Any).takes = [{ id: 'pair-still', beats: 4, shows: 'the two from the front', camera: 'hero' }]
+    const c = buildCut(null, fps, locked)
+    expect(cutProblems(c)).toEqual([])
+    expect(stand(c).placed.shot(FRAME)!.moves).toBe(false)
+  })
+
+  it('refuses a frame of one globe and a globe the shot does not hold', async () => {
+    const { placed, drawn } = stand()
+    await expect(placed.film({ frame: FIRST - 1, globe: 0, tier: 'draft' })).rejects.toThrow(`frame ${FIRST - 1} lies in no globes shot`)
+    await expect(placed.film({ frame: FIRST, globe: 2, tier: 'draft' })).rejects.toThrow('the globes shot pair holds 2 globes, and globe 2 is asked')
+    expect(drawn).toEqual([])
   })
 })
 

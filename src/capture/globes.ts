@@ -1,8 +1,9 @@
 import * as THREE from 'three'
-import { config } from '../config'
+import { config, tierEvenFromPx, tierMotion, tierSamples } from '../config'
 import type { Moment } from '../core/stage'
 import type { Cut, CutGlobe, CutGlobes } from '../film/cut'
 import { framePose } from '../film/moves'
+import { framesamples } from '../film/motion'
 import { globePoseAt, prerollSeconds, stateSeconds, stillTimeline, type ShakeEvent, type Timeline } from '../film/timeline'
 import type { Pose } from '../scene/cameras'
 import { setGlobePlace, setRoomKit } from '../scene/place'
@@ -108,6 +109,8 @@ export interface PlacedShots {
   still(spec: PlacedStill): Promise<void>
   frame(spec: PlacedFrame): Promise<PlacedState>
   shot(frame: number): PlacedShot | null
+  /** The count of a frame of the film that lies in a `globes` shot, by the tier's rule from the largest travel of its globes, or null for a frame of one globe. Every globe of the frame is drawn with it. */
+  samples(frame: number, tier: string): { samples: number; travelPx: number; even: boolean } | null
   film(spec: PlacedFilm): Promise<PlacedState>
 }
 
@@ -118,6 +121,7 @@ export interface PlacedDeps {
   along(tl: Timeline): At
   picture(at: At, timeSec: number, shutterSec: number, pose: (t: number) => Pose, samples: number, salt: number, travel?: unknown): Promise<void>
   shot(tier: string, from: number, globe: (sec: number) => GlobePose, pose: (sec: number) => Pose): { samples: number; travelPx: number; travel?: unknown }
+  travelPx(from: number, globe: (sec: number) => GlobePose, pose: (sec: number) => Pose): number
   shutter: number
   setTier(tier: string): void
   cut(): Cut
@@ -200,6 +204,26 @@ export function placedShots(deps: PlacedDeps): PlacedShots {
       setRoomKit(null)
     }
   }
+  /** One globe of a frame of the film: its own timeline, the time of the frame in it, and the frame's own take at any time of its shutter, as a frame of one globe has it (film/moves.ts, `framePose`), moved against the globe's place. */
+  const own = (cut: Cut, shot: CutGlobes, g: CutGlobe, frame: number) => {
+    const tl = shotTimeline(cut, shot, g)
+    const t = prerollSeconds + (frame - shot.first) / cut.fps
+    const place: [number, number] = [g.xMm, g.zMm]
+    const pose = (sec: number): Pose => {
+      const p = framePose(cut, frame, frame / cut.fps + (sec - t))
+      p.position.x -= place[0]
+      p.position.z -= place[1]
+      p.aim.x -= place[0]
+      p.aim.z -= place[1]
+      return p
+    }
+    return { tl, t, place, pose, globe: (sec: number): GlobePose => globePoseAt(tl, sec) }
+  }
+  const count = (cut: Cut, shot: CutGlobes, frame: number, tier: string) => {
+    const travelPx = Math.max(...shot.globes.map((g) => ((o) => deps.travelPx(o.t, o.globe, o.pose))(own(cut, shot, g, frame))))
+    const even = tierEvenFromPx(tier)
+    return { samples: framesamples(tierSamples(tier), tierMotion(tier), () => travelPx), travelPx, even: even !== undefined && travelPx >= even }
+  }
   return {
     async still(spec) {
       await deps.ready
@@ -250,6 +274,11 @@ export function placedShots(deps: PlacedDeps): PlacedShots {
         camera: { position: [p.position.x, p.position.y, p.position.z], aim: [p.aim.x, p.aim.y, p.aim.z], fovDeg: p.fovDeg, focusMm: p.focusMm, apertureMm: p.apertureMm },
       }
     },
+    samples(frame, tier) {
+      const cut = deps.cut()
+      const shot = shotAt(cut, frame)
+      return shot ? count(cut, shot, frame, tier) : null
+    },
     async film(spec) {
       await deps.ready
       const cut = deps.cut()
@@ -258,19 +287,7 @@ export function placedShots(deps: PlacedDeps): PlacedShots {
       const g = shot.globes[spec.globe]
       if (!g) throw new Error(`the globes shot ${shot.shot} holds ${shot.globes.length} globes, and globe ${spec.globe} is asked`)
       deps.setTier(spec.tier)
-      const tl = shotTimeline(cut, shot, g)
-      const t = prerollSeconds + (spec.frame - shot.first) / cut.fps
-      const place: [number, number] = [g.xMm, g.zMm]
-      // The frame's own take at any time of its shutter, as a frame of one globe has it (film/moves.ts, `framePose`), moved against the globe's place.
-      const pose = (sec: number): Pose => {
-        const p = framePose(cut, spec.frame, spec.frame / cut.fps + (sec - t))
-        p.position.x -= place[0]
-        p.position.z -= place[1]
-        p.aim.x -= place[0]
-        p.aim.z -= place[1]
-        return p
-      }
-      const globe = (sec: number): GlobePose => globePoseAt(tl, sec)
+      const { tl, t, place, pose, globe } = own(cut, shot, g, spec.frame)
       const f = deps.shot(spec.tier, t, globe, pose)
       let seen: Moment | null = null
       const along = deps.along(tl)
@@ -279,7 +296,7 @@ export function placedShots(deps: PlacedDeps): PlacedShots {
         seen ??= m
         return m
       }
-      await placed(place, spec.room, spec.lamps, () => deps.picture(at, t, deps.shutter, pose, f.samples, spec.frame + 1, f.travel))
+      await placed(place, spec.room, spec.lamps, () => deps.picture(at, t, deps.shutter, pose, count(cut, shot, spec.frame, spec.tier).samples, spec.frame + 1, f.travel))
       const m = seen as Moment | null
       const now = globe(t)
       return { season: m?.season ?? g.season, beat: m?.beat ?? null, sinceLanding: m?.sinceLanding ?? 0, globe: { heightMm: now.y, tiltDeg: [now.tiltX * DEG, now.tiltZ * DEG] } }

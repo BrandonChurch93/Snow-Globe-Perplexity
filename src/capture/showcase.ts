@@ -338,6 +338,16 @@ export function createShowcase(deps: Deps, ready: Promise<void>): Showcase {
   }
   const filmGlobe: Globe = (sec) => globePoseAt(getFilm(), sec)
   const filmShot = (t: string, i: number, pose: (sec: number) => Pose) => shot(t, frameTime(i), filmGlobe, pose)
+  const placed = placedShots({
+    ready,
+    along,
+    picture: (at, timeSec, shutterSec, pose, samples, salt, travel) => picture(at, timeSec, shutterSec, pose, samples, salt, travel as Travel | undefined),
+    shot,
+    travelPx: (from, globe, pose) => shutterTravelPx(from, shutter, globe, pose, format.width, format.height),
+    shutter,
+    setTier: (t) => void (tier = t),
+    cut: getGrid,
+  })
   const loopFrames = () => loopPlan().frameCount
   const wrapFrame = (i: number) => ((i % loopFrames()) + loopFrames()) % loopFrames()
 
@@ -628,6 +638,8 @@ export function createShowcase(deps: Deps, ready: Promise<void>): Showcase {
         return { checkpoints, simulatedSeconds: totalSeconds, ms: now() - t0, done: true, totalSeconds }
       },
       frameSamples(kind, i, t) {
+        const several = kind === 'film' ? placed.samples(i, t) : null
+        if (several) return several
         const travelPx =
           kind === 'film'
             ? shutterTravelPx(frameTime(i), shutter, filmGlobe, frameCamera(i), format.width, format.height)
@@ -657,7 +669,7 @@ export function createShowcase(deps: Deps, ready: Promise<void>): Showcase {
         const f = filmShot(t, i, hero)
         await picture(along(getFilm()), frameTime(i), shutter, hero, f.samples, i + 1, f.travel)
       },
-      placed: placedShots({ ready, along, picture: (at, timeSec, shutterSec, pose, samples, salt, travel) => picture(at, timeSec, shutterSec, pose, samples, salt, travel as Travel | undefined), shot, shutter, setTier: (t) => void (tier = t), cut: getGrid }),
+      placed,
       async simulate(fromSeconds, seconds) {
         replay = null
         const tl = stillTl(config.defaultSeason)

@@ -48,6 +48,8 @@ A shot drawn for the film is drawn by the rules below and by nothing else. The a
 
 A globe has a time of its own in the shot. At the shot's first frame it rests in its season as a film begins. Where it is shaken it is lifted on the frame the cut names and lands on the frame it names, on the path the trial tool gives that change of season. The grain of a frame is the film's, by the frame's number, as for a frame of one globe.
 
+A frame has one count of samples. The page gives it by the tier's rule from the largest travel among the frame's globes, each in its own time and from the frame's camera moved against its place (`window.showcase.dev.frameSamples`, which the masters ask beforehand, answers so for such a frame), and every globe of the frame is drawn with it: a globe at rest beside one that is shaken takes the shaken one's count. Each globe is drawn with even times by its own travel. So `final-N` draws for such a frame what `final` draws, as for a frame of one globe.
+
 What the page counts in such a frame, the values that are no number, is the sum over its globes' own pictures (`Run.sanity`).
 
 One call of the page still draws one globe: `renderFilmFrame` refuses a frame that lies in a `globes` shot and says which tool lays such a frame together. The film keeps none of a globe's pictures: each is drawn when its frame is asked. The pictures that `tools/globes.mjs` keeps are its own.
