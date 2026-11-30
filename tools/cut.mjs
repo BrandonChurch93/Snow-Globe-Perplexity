@@ -3,7 +3,13 @@ import path from 'node:path'
 import { loadConfig, parseArgs, rel, writeJson } from './lib/paths.mjs'
 import { Session, plainWords } from './lib/page.mjs'
 import { planCut, readPlan } from './lib/drawn.mjs'
+import { CUT_SWITCHES, notKnown } from './lib/switches.mjs'
 
+const stray = notKnown(process.argv.slice(2), CUT_SWITCHES, 'npm run cut')
+if (stray) {
+  console.error(stray)
+  process.exit(1)
+}
 const args = parseArgs(process.argv.slice(2))
 // Order 451: `--plan <file>` cuts a shot list that is in a file of its own (cut/FORM.md) and not the config's. Its cut list
 // goes to cut/<the plan's id>/ unless --out names another place, so that cut/CUTLIST.json stays the film's own.

@@ -3,7 +3,8 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { rel } from '../tools/lib/paths.mjs'
+import { parseArgs, rel } from '../tools/lib/paths.mjs'
+import { ANIMATIC_PLAN_SWITCHES, ANIMATIC_STILLS_SWITCHES, CUT_SWITCHES, animaticNotKnown, given, notKnown } from '../tools/lib/switches.mjs'
 
 const valid = {
   id: 'test-cut-tool',
@@ -82,4 +83,106 @@ describe('npm run cut -- --plan ends a plan it cannot cut in plain words (order 
     const list = file('list.json', '[]\n')
     expect(refused(cut(list))).toBe(`the plan in ${list} is not an object with an id and a list of shots\n`)
   }, 180000)
+})
+
+describe('a switch that a tool does not know is refused before anything is written or drawn (order 476, should 4)', () => {
+  const CUT = '--plan, --out, --local'
+  const OF_A_PLAN = '--tier, --format, --step, --coarse, --first, --last, --frames, --gather, --join, --partial, --strip, --sound, --plates, --out, --engine'
+  const cutLine = (what: string): string => `${what} not known to npm run cut: it takes ${CUT}. Nothing was written or drawn.`
+  const stillsLine = (what: string): string => `${what} not known to npm run animatic without --plan: it takes --frames-only, --sheet, and with --plan <file> it takes ${OF_A_PLAN}. Nothing was written or drawn.`
+  const planLine = (what: string): string => `${what} not known to npm run animatic with --plan: it takes --plan, ${OF_A_PLAN}. Nothing was written or drawn.`
+  const lies = ['cut/CUTLIST.json', 'cut/CUES.md', 'cut/SHOTS.md', 'cut/JUDGED.md', 'out/roughcut.mp4', 'out/roughcut.json', 'out/work/animatic/roughcut.part.mp4']
+  const held = (): unknown[] =>
+    lies.map((f) => {
+      const at = rel(...f.split('/'))
+      return fs.existsSync(at) ? [f, fs.statSync(at).mtimeMs, fs.statSync(at).size] : [f, 'is not there']
+    })
+  const run = (tool: string, ...given: string[]): { status: number | null; stdout: string; stderr: string } => spawnSync(process.execPath, [rel('tools', tool), ...given], { encoding: 'utf8', timeout: 15000, env: { ...process.env, SHOWCASE_RENDERER: 'none' } })
+  const refused = (r: { status: number | null; stdout: string; stderr: string }, line: string): void => expect([r.status, r.stdout, r.stderr]).toEqual([1, '', `${line}\n`])
+  let dir = ''
+  let plan = ''
+
+  beforeAll(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'switches-'))
+    plan = path.join(dir, 'plan.json')
+    fs.writeFileSync(plan, JSON.stringify(valid))
+  })
+  afterAll(() => {
+    fs.rmSync(dir, { recursive: true, force: true })
+  })
+
+  it('npm run cut: --help, a switch that is misspelt, one written with =, and a word that stands by itself each end in one line with exit code 1, and nothing of cut/ is touched', () => {
+    const before = held()
+    expect(before.slice(0, 4).every((f) => (f as unknown[]).length === 3), 'the cut of the film lies in cut/').toBe(true)
+    refused(run('cut.mjs', '--help'), cutLine('--help is'))
+    refused(run('cut.mjs', '--plan', plan, '--out', path.join(dir, 'cut'), '--help'), cutLine('--help is'))
+    refused(run('cut.mjs', '--plann', plan, '--out', path.join(dir, 'cut')), cutLine('--plann is'))
+    refused(run('cut.mjs', '--out=x', '--verbose'), cutLine('--out=x and --verbose are'))
+    refused(run('cut.mjs', '-h'), cutLine('-h is'))
+    refused(run('cut.mjs', plan), cutLine(`${plan} is`))
+    refused(run('cut.mjs', '--plan', plan, '--no-air'), cutLine('--no-air is'))
+    expect(fs.existsSync(path.join(dir, 'cut'))).toBe(false)
+    expect(held()).toEqual(before)
+  }, 120000)
+
+  it('npm run animatic without --plan: --help, a switch of the animatic of a plan, and a word by itself are refused, and no frame of the rough cut is laid out', () => {
+    const before = held()
+    refused(run('animatic.mjs', '--help'), stillsLine('--help is'))
+    refused(run('animatic.mjs', '--join', '--step', '12'), stillsLine('--join and --step are'))
+    refused(run('animatic.mjs', '--sheet', '--frames-only', '0', '--frame-only', '1'), stillsLine('--frame-only is'))
+    refused(run('animatic.mjs', '-h'), stillsLine('-h is'))
+    refused(run('animatic.mjs', '--no-air', '--sheet'), stillsLine('--no-air is'))
+    expect(held()).toEqual(before)
+  }, 120000)
+
+  it('npm run animatic with --plan: --help and a switch of the other animatic are refused, a word by itself is a folder only after --gather, and a --plan without a file is no animatic without a plan', () => {
+    const before = held()
+    refused(run('animatic.mjs', '--plan', plan, '--help'), planLine('--help is'))
+    refused(run('animatic.mjs', '--plan', plan, '--join', '--sheet'), planLine('--sheet is'))
+    refused(run('animatic.mjs', '--plan', plan, '--join', 'no', 'stray'), planLine('stray is'))
+    refused(run('animatic.mjs', '--plan', plan, '--no-air'), planLine('--no-air is'))
+    refused(run('animatic.mjs', '--plan', ''), '--plan needs the file of a plan, as cut/FORM.md describes it')
+    refused(run('animatic.mjs', '--plan'), '--plan needs the file of a plan, as cut/FORM.md describes it')
+    expect(fs.readdirSync(dir)).toEqual(['plan.json'])
+    const gathered = run('animatic.mjs', '--plan', plan, '--gather', path.join(dir, 'a'), path.join(dir, 'b'), '--frames', path.join(dir, 'all'))
+    expect(gathered.status).toBe(1)
+    expect(gathered.stdout + gathered.stderr).not.toContain('not known')
+    expect(gathered.stdout + gathered.stderr).toContain(path.join(dir, 'b'))
+    expect(held()).toEqual(before)
+  }, 120000)
+
+  it('names every switch that the two tools read, and no other, so that a switch that is added is known', () => {
+    const text = (...file: string[]): string => fs.readFileSync(rel(...file), 'utf8')
+    const read = (source: string): string[] => [...new Set([...source.matchAll(/\bargs(?:\.([a-zA-Z]+)|\['([a-z-]+)'\])/g)].map((m) => m[1] ?? m[2]!))].sort()
+    expect(read(text('tools', 'cut.mjs'))).toEqual([...CUT_SWITCHES].sort())
+    expect(read(text('tools', 'animatic.mjs'))).toEqual(['plan', ...ANIMATIC_STILLS_SWITCHES].sort())
+    const drawn = text('tools', 'lib', 'drawn.mjs')
+    const from = drawn.indexOf('export async function drawnAnimatic(')
+    expect(from).toBeGreaterThan(0)
+    expect(read(drawn.slice(0, from))).toEqual([])
+    expect(read(drawn.slice(from))).toEqual([...ANIMATIC_PLAN_SWITCHES].sort())
+  })
+
+  it('says nothing where all is known, takes the words after --gather for its folders, and says a switch once and in the order given', () => {
+    expect(notKnown(['--plan', 'p.json', '--out', 'x', '--local'], CUT_SWITCHES, 'npm run cut')).toBe(null)
+    expect(notKnown([], CUT_SWITCHES, 'npm run cut')).toBe(null)
+    expect(notKnown(['--out', '--local', '--plan'], CUT_SWITCHES, 'npm run cut')).toBe(null)
+    expect(notKnown(['one', '--help', '--plan', 'p.json', '', '--help', '--', 'one'], CUT_SWITCHES, 'npm run cut')).toBe(cutLine("one and --help and '' and -- are"))
+    expect(animaticNotKnown([])).toBe(null)
+    expect(animaticNotKnown(['--sheet', '--frames-only', '0,12'])).toBe(null)
+    expect(animaticNotKnown(['--plan', 'p.json', '--gather', 'a', 'b', 'c', '--join', '--partial', '--strip', 'no', '--step', '12'])).toBe(null)
+    expect(animaticNotKnown(['--plan', 'p.json', '--join', 'yes', 'b'])).toBe(planLine('b is'))
+    expect(animaticNotKnown(['--plan', '--help'])).toBe(planLine('--help is'))
+    expect(animaticNotKnown(['--gather', 'a', 'b'])).toBe(stillsLine('--gather and b are'))
+  })
+
+  it("reads a command line as the tools' own reader does: the same switches, and the same words that stand by themselves", () => {
+    const lines = [[], ['--plan', 'p.json'], ['--plan'], ['--plan', '', '--out', 'x'], ['a', '--out', 'b', 'c', '--local', '--step', '12', 'd'], ['--out=x', '--verbose', '-h'], ['--', '--help', 'x', 'y'], ['--gather', 'a,b', 'c', '--frames', 'all'], ['--step', '-2', '--first', '--last']]
+    for (const argv of lines) {
+      const args = (parseArgs as (argv: string[]) => Record<string, unknown>)(argv)
+      const got = given(argv)
+      expect([...new Set(got.switches)], argv.join(' ')).toEqual(Object.keys(args).filter((k) => k !== '_'))
+      expect(got.words, argv.join(' ')).toEqual(args._)
+    }
+  })
 })
