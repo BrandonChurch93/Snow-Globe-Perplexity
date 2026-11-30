@@ -423,8 +423,8 @@
         },
         {
           "path": "fall/village-fall.glb",
-          "bytes": 8001872,
-          "sha": "53cc1e113cf938fd"
+          "bytes": 8010348,
+          "sha": "af9d57b2c7984c74"
         },
         {
           "path": "fall/village-litter.srgb.tile.w1024.png",
@@ -745,8 +745,8 @@
         },
         {
           "path": "fall/village-fall.glb",
-          "bytes": 23261556,
-          "sha": "efbbf2ecceab6141"
+          "bytes": 23285532,
+          "sha": "9b7d3ef10698dc0b"
         },
         {
           "path": "fall/village-litter.srgb.tile.w1024.png",
@@ -760,6 +760,6 @@
     "winter": "74c41d99dbd779e5",
     "spring": "167b8d50a2da4cd2",
     "summer": "a1007438db5ab383",
-    "fall": "342b075eafbd7adc"
+    "fall": "d1789e27fba45e3c"
   }
 }
