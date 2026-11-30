@@ -26,6 +26,16 @@ export const FOOT_SNOW = {
   bank: { lowMm: 0.45, highMm: 1.25, wideMm: 1.5 },
   /** Over this much of the turn the banks and the sinkings run into each other, so that a narrow hollow holds a low bank and no bank stands as a wedge between two roots. */
   softDeg: 6,
+  /**
+   * Snow laid by name where two roots run out side by side and the fold between them is too shallow for the even line to
+   * tell it from a root: a bank in the fold, toward which the snow rises a little along both roots, and a low swell over the
+   * end of the farther root, so that neither root meets the snow at one level. Each by its turn, its height at the wood
+   * there, and the part of the turn over which it is down to 1/e.
+   */
+  folds: [
+    { deg: 18, highMm: 0.61, alongDeg: 14.7 },
+    { deg: 2, highMm: 0.4, alongDeg: 3 }
+  ],
   /** The snow creeps up the wood in places, right at the line where they meet: how high, the size of a place, and the distance from the wood over which that is gone to 1/e. */
   creep: { highMm: 0.5, placeMm: 1.5, wideMm: 0.34 },
   /** Where the ground's own heap (src/scene/layout.ts, `heapAt`) already fills a hollow, the bank on top of it is this much lower at the heap's full height. */
@@ -99,7 +109,17 @@ function read(): Plan {
     wide[i] = F.sink.wideMm + (F.bank.wideMm - F.sink.wideMm) * hollow
   }
   const soft = (F.softDeg / 360) * n
-  return { x: tree.x + ax, z: tree.z + az, edge, rise: evened(rise, soft), wide: evened(wide, soft) }
+  const risen = evened(rise, soft)
+  const widened = evened(wide, soft)
+  for (let i = 0; i < n; i++) {
+    for (const fold of F.folds) {
+      const off = ((((i / n) * 360 - fold.deg) % 360) + 540) % 360 - 180
+      const bell = Math.exp(-(off * off) / (fold.alongDeg * fold.alongDeg))
+      risen[i] = risen[i]! + fold.highMm * bell
+      widened[i] = widened[i]! + (F.bank.wideMm - widened[i]!) * bell
+    }
+  }
+  return { x: tree.x + ax, z: tree.z + az, edge, rise: risen, wide: widened }
 }
 
 /** How far a point of the ground is from the wood at the level the snow meets it, and what the snow does at that turn. */
