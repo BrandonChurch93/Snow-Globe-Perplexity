@@ -4,7 +4,8 @@ import { loadConfig } from './paths.mjs'
 // camera by its nine numbers, given as that form gives a camera, on the shot itself or in its `takes`, and each globe's
 // season, place and own shake. The camera of a frame is worked out as src/film/moves.ts of that order works it out for a
 // take (the distance by ratio, the rest evenly, through a middle camera at half the way, eased, and carried on past both
-// ends at the speed it has there); a frame is drawn with the camera of its own take, also at a time beside it.
+// ends at the speed it has there); a frame is drawn with the camera of its own take, also at a time beside it. A moving
+// take whose last camera the next take begins on is laid over one frame more, as that file lays it since ruling 474.
 // What the shot does not say follows from it by the rules below (order 462): `shotRules`.
 
 const cfg = loadConfig()
@@ -24,6 +25,7 @@ export const beatSeconds = 60 / cfg.film.defaultBpm
 export const barSeconds = cfg.film.beatsPerBar * beatSeconds
 
 export const SHAKEN_APART_MM = 240
+export const JOIN_GAP = 1e-3
 export const JOINS = { atRest: 0.25, shaken: 0.6 }
 const NOT_THE_SHOTS = ['lamps', 'softness', 'soften', 'even']
 const under = (mm, limit) => {
@@ -124,6 +126,13 @@ export function cameraOfRig(r) {
   }
 }
 
+function rigsApart(a, b) {
+  const [p, q] = [cameraOfRig(a), cameraOfRig(b)]
+  const numbers = (c) => [...c.position, ...c.aim, c.fovDeg]
+  const y = numbers(q)
+  return Math.max(...numbers(p).map((v, i) => Math.abs(v - y[i])))
+}
+
 /**
  * The shot as a layout that moves. `doc` is a plan (its `cameras` and `shots`) or one shot by itself; `pick` names the
  * shot where a plan holds more than one `globes` shot. The answer's `cameraAt` takes a frame of the film at `film.fps`,
@@ -157,9 +166,11 @@ export function shotLayout(doc, pick) {
     first += frames
     return { ...leg, first: first - frames, last: first - 1 }
   })
+  const ways = legs.map((l, k) => l.last - l.first + (!l.still && k + 1 < legs.length && rigsApart(l.to, legs[k + 1].from) <= JOIN_GAP ? 1 : 0))
   const rigOf = (filmFrame) => {
-    const leg = legs.find((l) => Math.floor(filmFrame + 1e-6) <= l.last) ?? legs.at(-1)
-    return rigAt(leg, leg.still || leg.last === leg.first ? 0 : easeAt(leg.ease, (filmFrame - leg.first) / (leg.last - leg.first)))
+    const found = legs.findIndex((l) => Math.floor(filmFrame + 1e-6) <= l.last)
+    const k = found < 0 ? legs.length - 1 : found
+    return rigAt(legs[k], legs[k].still || ways[k] === 0 ? 0 : easeAt(legs[k].ease, (filmFrame - legs[k].first) / ways[k]))
   }
   const globes = shot.globes.map((g) => {
     if (!cfg.seasons.includes(g.season)) throw new Error(`${shot.id}, globe ${g.id}: no such season: ${g.season}`)

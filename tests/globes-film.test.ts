@@ -4,10 +4,10 @@ import path from 'node:path'
 import sharp from 'sharp'
 import { afterAll, describe, expect, it } from 'vitest'
 import { placedShots, shotTimeline, type PlacedDeps } from '../src/capture/globes'
-import { config, tierEvenFromPx, tierMotion, tierSamples } from '../src/config'
+import { config, tierEvenFromPx, tierMotion, tierSamples, type GlobesShot, type RigGiven } from '../src/config'
 import { buildCut, type Plan } from '../src/film/cut'
 import { framesamples, shutterTravelPx } from '../src/film/motion'
-import { cutProblems, framePose } from '../src/film/moves'
+import { JOIN_GAP as CUT_JOIN_GAP, cutProblems, cutsIn, framePose, frameRig, joinsNext } from '../src/film/moves'
 import { planProblems, SHAKEN_APART_MM as CUT_APART_MM, type ShotRules } from '../src/film/shots'
 import { globePoseAt, prerollSeconds } from '../src/film/timeline'
 import type { Pose } from '../src/scene/cameras'
@@ -15,7 +15,7 @@ import type { GlobePose } from '../src/shake/table'
 import { drawnAnimatic } from '../tools/lib/drawn.mjs'
 import { Run } from '../tools/lib/frames.mjs'
 import { globesFrame, globesShotAt } from '../tools/lib/globes-film.mjs'
-import { JOINS, SHAKEN_APART_MM } from '../tools/lib/globes-shot.mjs'
+import { JOINS, JOIN_GAP, SHAKEN_APART_MM, shotLayout } from '../tools/lib/globes-shot.mjs'
 import { engineHash } from '../tools/lib/hashes.mjs'
 import { Session, formatById, renderBusy } from '../tools/lib/page.mjs'
 import { readJson, rel } from '../tools/lib/paths.mjs'
@@ -148,7 +148,11 @@ describe("a globes shot of the film: each globe's own time", () => {
         ['four-lock', 6, 6],
         ['four-end', 12, 4],
       ])
-      for (const t of takes.slice(1)) expect(framePose(c, t.first).position.distanceTo(framePose(c, t.first - 1).position), `${way} ${t.id}`).toBeLessThan(1e-6)
+      const index = (id: string): number => c.takes.findIndex((t) => t.id === id)
+      expect(takes.map((t) => [joinsNext(c, index(t.id)), cutsIn(c, index(t.id))]), way).toEqual([[true, true], [true, false], [false, false]])
+      const step = (f: number): number => framePose(c, f).position.distanceTo(framePose(c, f - 1).position)
+      for (let f = shot.first + 1; f <= shot.last; f++) expect(step(f), `${way} ${f}`).toBeGreaterThan(1e-4)
+      for (const t of takes.slice(1)) for (const f of [t.first - 1, t.first + 1]) expect(Math.abs(step(f) - step(t.first)), `${way} ${t.id} ${f}`).toBeLessThan(0.01)
       expect(framePose(c, shot.last).position.distanceTo(framePose(c, shot.last - 1).position), way).toBeLessThan(0.01)
       for (const g of shot.globes) {
         const tl = shotTimeline(c, shot, g)
@@ -183,6 +187,68 @@ describe("a globes shot of the film: each globe's own time", () => {
     expect(middle / begins).toBeGreaterThan(0.85)
     expect(ends / begins).toBeGreaterThan(0.85)
     expect(Math.max(middle, ends) / begins).toBeLessThan(1.15)
+  })
+})
+
+describe("the trial tool's camera is the cut's", () => {
+  const numbers = (r: Any): number[] => [r.fovDeg, r.distanceMm, r.yawDeg, r.pitchDeg, r.aimHeightMm, r.aimXMm ?? 0, r.aimZMm ?? 0, r.apertureMm, r.focusShiftMm]
+  const far = (a: number[], b: number[]): number => Math.max(...a.map((v, i) => Math.abs(v - b[i])))
+  const worst = (p: Plan, doc: object): number => {
+    const c = buildCut(null, fps, p)
+    const shot = c.globes[0]
+    const tool = shotLayout(doc, '')
+    expect(tool.filmFrames, p.id).toBe(shot.last - shot.first + 1)
+    let gap = 0
+    for (let f = 0; f < tool.filmFrames; f++) {
+      const film = shot.first + f
+      for (const beside of [0, config.film.shutterDegrees / 360]) gap = Math.max(gap, far(numbers(tool.rigAt(f + beside)), numbers(frameRig(c, film, (film + beside) / fps))))
+      const pose = framePose(c, film)
+      const cam = tool.cameraAt(f)
+      gap = Math.max(gap, far([...cam.position, ...cam.aim, cam.fovDeg, cam.focusMm, cam.apertureMm], [pose.position.x, pose.position.y, pose.position.z, pose.aim.x, pose.aim.y, pose.aim.z, pose.fovDeg, pose.focusMm, pose.apertureMm]))
+    }
+    return gap
+  }
+
+  it('keeps one gap under which a take goes on into the next, in the cut and in the tool', () => {
+    expect(JOIN_GAP).toBe(CUT_JOIN_GAP)
+  })
+
+  it('on every frame of the three pieces of order 469, and where the shutter closes on it', () => {
+    for (const name of ['four-v1', 'four-v2', 'three-seen']) expect(worst(piecePlan(name), readJson(rel('cut', 'globes', `${name}.json`))), name).toBeLessThan(1e-6)
+  })
+
+  it('on every frame of a shot whose takes meet in every way: a move that goes on, a move onto a standing camera, a cut, a take that begins one frame on, a middle camera', () => {
+    const at = (over: Partial<RigGiven> = {}): RigGiven => ({ fovDeg: 16, distanceMm: 1500, yawDeg: 0, pitchDeg: 8, aimHeightMm: 70, aimXMm: 0, aimZMm: 300, apertureMm: 2, focusShiftMm: 0, ...over })
+    const lock = at({ yawDeg: 14, distanceMm: 1300 })
+    const stand = at({ yawDeg: 24, distanceMm: 1200 })
+    const shot: GlobesShot = {
+      id: 'ways',
+      kind: 'globes',
+      bars: 6,
+      shows: 'every way two takes meet',
+      room: 'winter',
+      music: 'winter',
+      takes: [
+        { id: 'ways-on', beats: 4, shows: 'a move that the next take goes on from', from: at(), to: lock, ease: 'inOut' },
+        { id: 'ways-via', beats: 4, shows: 'a move past a middle camera onto a camera that stands', from: lock, via: at({ yawDeg: 20, distanceMm: 1250, pitchDeg: 10 }), to: stand },
+        { id: 'ways-stand', beats: 4, shows: 'the camera stands, and a cut follows', camera: stand },
+        { id: 'ways-older', beats: 4, shows: 'a move that the next take begins one frame on from', from: at({ yawDeg: -10 }), to: at({ yawDeg: 4.3 }) },
+        { id: 'ways-cut', beats: 4, shows: 'a move that a cut follows', from: at({ yawDeg: 4.4 }), to: at({ yawDeg: 9, aimXMm: 30 }), ease: 'pull' },
+        { id: 'ways-last', beats: 4, shows: 'the last move of the shot', from: at({ yawDeg: 30, pitchDeg: 12 }), to: at({ yawDeg: 26, pitchDeg: 9, focusShiftMm: -40 }), ease: 'in' },
+      ],
+      globes: [
+        { id: 'left', season: 'winter', xMm: -150, zMm: 300 },
+        { id: 'right', season: 'spring', xMm: 150, zMm: 300 },
+      ],
+    }
+    const p: Plan = { id: 'test-globes-ways', shots: [open, shot] }
+    expect(planProblems(p, rules)).toEqual([])
+    const c = buildCut(null, fps, p)
+    expect(cutProblems(c)).toEqual([])
+    const takes = shot.takes!.map((t) => c.takes.findIndex((x) => x.id === t.id))
+    expect(takes.map((i) => joinsNext(c, i))).toEqual([true, true, false, false, false, false])
+    expect(takes.map((i) => cutsIn(c, i))).toEqual([true, false, false, true, false, true])
+    expect(worst(p, shot)).toBeLessThan(1e-6)
   })
 })
 
