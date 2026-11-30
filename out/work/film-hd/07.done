@@ -1,0 +1,31 @@
+film-hd-07, motion_renderer_d, marker
+commit drawn on: 87841641053f204eea0cb5459dd1c730038162db
+engine hash: edec10f0bc22222c (READ from dist/build.json and from each chunk's record)
+calibration pixelsSha256: b787bfddbdcb884b3aec15586ae903a16d802c3c99d24e5b98b8aa78d3ed049b (equal to the ordered value)
+
+pieces, film B, hd, final, 30 frames a second, each 1 run with exit 0:
+
+1. frames 2736 to 2807 of the 60 grid
+chunk: out/work/film/b-hd-final/chunk-2736-2806.mp4
+sha256 in its record: a16a61dd70ae7e93505f83a0bcf163f684789d3357c7b7ed366424c929544b15
+rendered 36 frames at 73.07 s a frame
+wall time: 2656 s (MEASURED, 23:32:53 Nov 29 to 00:17:09 Nov 30 UTC)
+
+2. frames 2592 to 2663 of the 60 grid
+chunk: out/work/film/b-hd-final/chunk-2592-2662.mp4
+sha256 in its record: 53ed3452c60113354e409d0d980d42590f41f13bae2cf43845e6ef2e1ae250bd
+rendered 36 frames at 54.17 s a frame
+wall time: 1975 s (MEASURED, 00:17:12 to 00:50:07 UTC Nov 30)
+
+3. frames 2664 to 2735 of the 60 grid
+chunk: out/work/film/b-hd-final/chunk-2664-2734.mp4
+sha256 in its record: 8ae7c1007554abc058f6a9929617cd371b092bb951a0a74f2673fd10d55c0c99
+rendered 36 frames at 55.04 s a frame
+wall time: 2006 s (MEASURED, 00:50:10 to 01:23:36 UTC Nov 30)
+
+each record's sha256 is equal to sha256sum of its chunk on this machine (MEASURED).
+each chunk holds 36 frames of 1920x1080, h264 (MEASURED by ffprobe).
+values that are no number: 0 in each record, and no such line in any log (READ).
+simcache, last line word for word: simcache: film, stills, loop complete for engine edec10f0bc22
+(the tool prints 12 characters of the engine hash, not 16)
+frame 1 of chunk-2736-2806.mp4 opened at full size (1920x1080): the fall globe on a dark table with fallen leaves, a stone cottage with green and purple windows, a bare tree with orange leaves, two bats, three lit pumpkin faces on a base of dark thorns, orange lights out of focus behind; no blockout shapes, no black frame, no error text.
