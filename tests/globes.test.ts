@@ -1,6 +1,8 @@
+import fs from 'node:fs'
+import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { config, type GlobesShot } from '../src/config'
-import { buildCut, cuesOf, cutList, type Plan } from '../src/film/cut'
+import { audioMap, buildCut, cuesOf, cutList, type Plan } from '../src/film/cut'
 import { judgedList } from '../src/film/judged'
 import { cameraKeys, cutProblems, cutsIn, loopCamera, shotNotes, takeCameras } from '../src/film/moves'
 import { openingPlan } from '../src/film/opening'
@@ -17,6 +19,7 @@ const row: GlobesShot = {
   kind: 'globes',
   bars: 3,
   shows: 'four globes in a row',
+  room: 'winter',
   music: 'spring',
   ambience: 'spring',
   takes: [
@@ -93,7 +96,7 @@ describe('a globes shot: the words', () => {
 
   it('gives every globe its season, its place and a timeline of its own, counted in beats from the first frame of the shot across its takes', () => {
     const g = cut.globes[0]!
-    expect(g).toMatchObject({ shot: 'row', first: 3 * bar, last: 6 * bar - 1, music: 'spring', ambience: 'spring', takes: ['row-wide', 'row-end'] })
+    expect(g).toMatchObject({ shot: 'row', first: 3 * bar, last: 6 * bar - 1, room: 'winter', music: 'spring', ambience: 'spring', takes: ['row-wide', 'row-end'] })
     expect(g.globes.map((x) => [x.id, x.season, x.xMm, x.zMm])).toEqual([
       ['one', 'winter', -270, 0],
       ['two', 'spring', -90, 0],
@@ -116,6 +119,25 @@ describe('a globes shot: the words', () => {
     for (const s of buildCut(null).sections) expect(s.music).toBe(s.season)
   })
 
+  it('asks a globes shot for its room as it asks for its music: a season, and the words name the shot', () => {
+    expect(problems((r) => delete r.room)).toBe('globes shot row does not name its room, the season whose table, wall and light all its globes stand in: undefined')
+    expect(problems((r) => (r.room = 'monsoon'))).toBe('globes shot row does not name its room, the season whose table, wall and light all its globes stand in: monsoon')
+    expect(problems((r) => (r.room = ['winter']))).toMatch(/globes shot row does not name its room/)
+    for (const season of config.seasons) expect(problems((r) => (r.room = season))).toBe('')
+    for (const field of ['lamps', 'even', 'soften']) expect(problems((r) => (r[field] = 'room'))).toBe(`globes shot row has a field that is not a globes shot's: ${field}`)
+  })
+
+  it('carries the room in the cut on the globes of the shot and on its section, and on no section of a season', () => {
+    expect(cut.globes.map((g) => [g.shot, g.room])).toEqual([['row', 'winter']])
+    expect(cut.sections.map((s) => [s.season, s.shot, s.room])).toEqual([
+      ['winter', undefined, undefined],
+      ['globes', 'row', 'winter'],
+      ['winter', undefined, undefined],
+    ])
+    const fall = buildCut(null, fps, withRow((r) => (r.room = 'fall')))
+    expect([fall.globes[0]!.room, fall.sections[1]!.room, fall.globes[0]!.music]).toEqual(['fall', 'fall', 'spring'])
+  })
+
   it('says what is wrong with the words of a globes shot', () => {
     expect(problems((r) => delete r.music)).toMatch(/globes shot row does not name its music, the season whose track plays under it: undefined/)
     expect(problems((r) => (r.music = 'monsoon'))).toMatch(/does not name its music/)
@@ -134,13 +156,34 @@ describe('a globes shot: the words', () => {
 describe('a globes shot: the cut list', () => {
   const list = cutList(cut, cameraKeys(cut), loopCamera(), takeCameras(cut)) as {
     version: number
-    globes: { shot: string; music: string; ambience: string | null; takes: string[]; globes: { id: string }[] }[]
+    shots: { id: string; kind: string; room?: string }[]
+    globes: { shot: string; room: string; music: string; ambience: string | null; takes: string[]; globes: { id: string }[] }[]
     takes: { id: string; shot: string; kind: string; cut: boolean; cameras?: { from: { distanceMm: number; aimXMm: number } }; keys: { frame: number; take?: string }[] }[]
     cuts: { frame: number; from: string; to: string }[]
-    sections: { season: string; music: string }[]
+    sections: { season: string; music: string; shot?: string; room?: string }[]
     cues: { cue: string; frame: number; globe?: string }[]
     notes: string[]
   }
+
+  it('names the room in the cut list on the shot, on its section and on its globes, and the film of today holds the word nowhere', () => {
+    expect(list.shots.map((s) => [s.id, s.kind, s.room])).toEqual([
+      ['open', 'hold', undefined],
+      ['row', 'globes', 'winter'],
+      ['back', 'hold', undefined],
+      ['shake-1', 'shake', undefined],
+    ])
+    expect(list.sections.map((s) => [s.season, s.shot, s.room])).toEqual([
+      ['winter', undefined, undefined],
+      ['globes', 'row', 'winter'],
+      ['winter', undefined, undefined],
+    ])
+    expect(list.globes.map((g) => [g.shot, g.room])).toEqual([['row', 'winter']])
+    expect(JSON.stringify(list)).toContain('"room":"winter"')
+    const today = buildCut(audioMap)
+    const ofToday = cutList(today, cameraKeys(today), loopCamera(), takeCameras(today))
+    expect(JSON.stringify(ofToday)).not.toContain('"room"')
+    expect(`${JSON.stringify(ofToday, null, 2)}\n`).toBe(fs.readFileSync(path.resolve(__dirname, '..', 'cut', 'CUTLIST.json'), 'utf8'))
+  })
 
   it('holds the globes, the takes of the shot with their cameras in full, and the cuts onto and out of it', () => {
     expect(list.version).toBe(2)

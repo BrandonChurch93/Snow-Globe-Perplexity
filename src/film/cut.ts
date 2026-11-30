@@ -43,6 +43,7 @@ export interface CutSection {
   bars: number
   music: string
   shot?: string
+  room?: string
 }
 
 export interface Plan {
@@ -77,6 +78,7 @@ export interface CutGlobes {
   shot: string
   first: number
   last: number
+  room: string
   music: string
   ambience: string | null
   takes: string[]
@@ -346,6 +348,7 @@ export function buildCut(map: AudioMap | null = null, fps: number = config.film.
           shot: shot.id,
           first: span.first,
           last: span.last,
+          room: shot.room,
           music: shot.music,
           ambience: shot.ambience ?? null,
           takes: own.map((t) => t.id),
@@ -375,7 +378,7 @@ export function buildCut(map: AudioMap | null = null, fps: number = config.film.
       to: round(lines[bar]!),
       bars: run,
       music: lead.kind === 'globes' ? lead.music : season,
-      ...(lead.kind === 'globes' ? { shot: lead.id } : {}),
+      ...(lead.kind === 'globes' ? { shot: lead.id, room: lead.room } : {}),
     })
   })
   const frameCount = frames.at(-1)!

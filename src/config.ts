@@ -61,6 +61,7 @@ export interface GlobesShot extends TakeCameras {
   kind: 'globes'
   bars: number
   shows: string
+  room: string
   music: string
   ambience?: string
   takes?: TakeGiven[]

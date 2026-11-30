@@ -39,6 +39,7 @@ const plan: Plan = {
       kind: 'globes',
       bars: 1,
       shows: 'two globes side by side',
+      room: 'winter',
       music: 'winter',
       takes: [
         { id: 'row-wide', beats: 2, shows: 'the two from the front', camera: { camera: 'hero', distanceMm: 900, aimHeightMm: 60 } },

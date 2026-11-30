@@ -67,7 +67,7 @@ function cuesText(c) {
     out.push('A `globes` shot holds several globes in one picture. It is cut into frames here and cannot be drawn yet.')
     out.push('')
     for (const g of c.globes) {
-      out.push(`\`${g.shot}\`, frames ${g.first} to ${g.last}, music of ${g.music}, ${g.ambience ? `ambience of ${g.ambience}` : 'no ambience'}:`)
+      out.push(`\`${g.shot}\`, frames ${g.first} to ${g.last}, in the room of ${g.room}, music of ${g.music}, ${g.ambience ? `ambience of ${g.ambience}` : 'no ambience'}:`)
       out.push('')
       out.push(table(['Globe', 'Season', 'Across', 'Toward the hero camera', 'Shake'], g.globes.map((x) => [`\`${x.id}\``, x.season, `${n3(x.xMm)} mm`, `${n3(x.zMm)} mm`, x.shake ? `to ${x.shake.to}: lift ${at(x.shake.first)}, landing ${at(x.shake.landing)} on frame ${x.shake.landing}` : 'at rest'])))
       out.push('')

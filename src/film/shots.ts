@@ -21,7 +21,7 @@ const PATH_KEYS = ['camera', 'from', 'via', 'to'] as const
 const TAKE_KEYS = new Set<string>(['id', 'beats', 'shows', 'ease', ...PATH_KEYS])
 const HOLD_KEYS = new Set<string>(['id', 'kind', 'season', 'bars', 'takes'])
 const SHAKE_KEYS = new Set<string>(['id', 'kind', 'from', 'to', 'bars', 'camera'])
-const GLOBES_KEYS = new Set<string>(['id', 'kind', 'bars', 'shows', 'music', 'ambience', 'takes', 'globes', 'ease', ...PATH_KEYS])
+const GLOBES_KEYS = new Set<string>(['id', 'kind', 'bars', 'shows', 'room', 'music', 'ambience', 'takes', 'globes', 'ease', ...PATH_KEYS])
 const GLOBE_KEYS = new Set<string>(['id', 'season', 'xMm', 'zMm', 'shake'])
 const PLAN_KEYS = new Set<string>(['id', 'about', 'cameras', 'shots'])
 
@@ -131,6 +131,7 @@ export function shotProblems(input: unknown, rules: ShotRules): string[] {
       const at = `globes shot ${id}`
       out.push(...strays(shot, GLOBES_KEYS, at, "a globes shot's"))
       if (!isText(shot.shows)) out.push(`${at} does not say what it shows`)
+      if (!isSeason(shot.room)) out.push(`${at} does not name its room, the season whose table, wall and light all its globes stand in: ${String(shot.room)}`)
       if (!isSeason(shot.music)) out.push(`${at} does not name its music, the season whose track plays under it: ${String(shot.music)}`)
       if ('ambience' in shot && !isSeason(shot.ambience)) out.push(`${at} names an ambience that is not a season's: ${String(shot.ambience)}; left out, the shot has none`)
       if ('takes' in shot) {

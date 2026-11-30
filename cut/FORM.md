@@ -91,6 +91,7 @@ Several globes stand in one picture.
   "kind": "globes",
   "bars": 4,
   "shows": "the four seasons side by side on the table",
+  "room": "winter",
   "music": "spring",
   "ambience": "spring",
   "takes": [
@@ -110,6 +111,7 @@ Several globes stand in one picture.
 | field | what it is |
 | --- | --- |
 | `bars`, `shows` | as a hold and a take have them |
+| `room` | a season's name: the one table, wall and light that all globes of the shot stand in, whatever season each globe shows. It has to be there, as `music` has: a `globes` shot without `room`, or with a name that is not one of the seasons, is an error that names the shot |
 | `music` | the season whose track plays under the shot. It has to be there: a `globes` shot without `music` is an error |
 | `ambience` | a season's name: the bed of that season lies under the shot. Left out, the cut list holds no ambience for the shot |
 | `takes` | as a hold has them: cameras of their own in whole beats that add up to the shot's `bars`, a hard cut where two do not join |
@@ -120,6 +122,7 @@ Several globes stand in one picture.
 | a globe's `xMm`, `zMm` | where its axis stands on the table, counted as `aimXMm` and `aimZMm` are. Two globes stand at least one globe's width apart |
 | a globe's `shake` | left out, the globe is at rest. `{ "beat": 4 }` shakes it for one bar from beat 4 of the shot, counted from 0 at the shot's first frame and on across its takes; `to` is the season it lands in, and left out it is the next one in the order of the seasons. The shake lands inside the shot |
 
+- The lamps, the wide light and the softening of far globes get no field: the tool that draws the globes decides them by rules of its own.
 - A camera's aim is counted from the middle of the table, where the one globe of the other shots stands.
 - The globes' time runs through the whole shot: a cut between two of its takes changes the camera and nothing else, so a row of shakes can run under one wide take or across several.
 - The picture always cuts onto a `globes` shot and out of it: between the one globe and several there is no join, whatever the cameras are.
@@ -197,8 +200,9 @@ So a plan becomes the film by copying its `shots` to `film.shots` and its `camer
 - `version` is 2.
 - `takes` is new: every take of the film in order. A hold without takes and a shake are one take each, and so is a `globes` shot without takes. Each entry has `id`, `shot`, `kind` (`move` for a hold without takes, `take`, `shake`, `globes`), `first`, `last`, `frames`, `bar`, `beat` (the bar and the beat in it that it starts on, counted from 0), `beats`, `startSeconds`, `seconds`, `cut` (true where the camera jumps onto its first frame), `shows`, `ease`, `cameras` (`from`, `via`, `to` in full, for a take that was given cameras) and `keys` (its camera keys: `frame`, `shot`, `take`, `what`, `camera`, `focusMm`, `apertureMm`).
 - `cuts` is new: one entry for each hard cut, with `frame` (the first frame after the cut), `at` in seconds, `bar`, `beat`, `from` and `to` (the takes on its two sides).
-- `globes` is new: for each `globes` shot its `shot`, `first`, `last`, `music`, `ambience` (a season, or null), `takes` (the ids of its takes) and its globes with `id`, `season`, `xMm`, `zMm` and `shake` (null, or `to`, `first`, `liftEnd`, `strokesEnd`, `landing`, `swap` in frames of the film).
-- `sections`: every section carries `music`. A section of a `globes` shot has the season `globes` and carries `shot`.
+- `globes` is new: for each `globes` shot its `shot`, `first`, `last`, `room`, `music`, `ambience` (a season, or null), `takes` (the ids of its takes) and its globes with `id`, `season`, `xMm`, `zMm` and `shake` (null, or `to`, `first`, `liftEnd`, `strokesEnd`, `landing`, `swap` in frames of the film).
+- `sections`: every section carries `music`. A section of a `globes` shot has the season `globes` and carries `shot` and `room`.
+- The room of a `globes` shot is named in three places with the same word: `shots[n].room`, where the shot stands with every field it was given, `sections[n].room` of its section, and `globes[n].room`. No other shot and no section of a season carries `room`, so the cut list of a film without a `globes` shot does not hold the word.
 - `plan` is there only in the cut list of a plan: its id.
 - `cameraKeys` stays: the keys of all takes in one list.
 - `cues` no longer holds the `music-box` cue on the last bar line. The one at frame 0 stays. A cue of a globe's own shake carries `globe`, the globe's id.
