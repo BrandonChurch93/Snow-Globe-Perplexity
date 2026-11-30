@@ -15,6 +15,7 @@ import { wispGeometry, wispMaterial, wispPose, type Wisp, type WispLook } from '
 import { anchors, bankAt, cottage, cottageFrame, cottagePoint, driftAt, groundAt, heapAt, moundSlope, pond, pondField, rimAt, solidDistance, tree } from '../../../scene/layout'
 import { gainOf } from '../../../scene/lightgrid'
 import type { InnerLight, KitMoment } from '../../kit'
+import { footLift, footSlope } from './footsnow'
 import { isTree, season, tones } from './palette'
 
 const MODEL = 'winter/village-winter.glb'
@@ -395,8 +396,8 @@ function groundDistance(x: number, y: number, z: number): number {
   const heap = heapAt(x, z)
   const b = Math.min(1, Math.max(0, (bank - BANK_SHUTS.from) / (BANK_SHUTS.to - BANK_SHUTS.from)))
   const under = (SINK.depthMm - pond.dip) * (1 - t * t * (3 - 2 * t)) * (1 - b * b * (3 - 2 * b))
-  const slope = moundSlope(z) + BANK_SLOPE * Math.min(1, bank * 0.5) + RIM_SLOPE * Math.min(1, rim) + DRIFT_SLOPE * Math.min(1, drift * 2) + HEAP_SLOPE * Math.min(1, heap * 2)
-  return (y - (groundAt(x, z) + bank + rim + drift + heap - under)) / Math.sqrt(1 + slope * slope)
+  const slope = moundSlope(z) + BANK_SLOPE * Math.min(1, bank * 0.5) + RIM_SLOPE * Math.min(1, rim) + DRIFT_SLOPE * Math.min(1, drift * 2) + HEAP_SLOPE * Math.min(1, heap * 2) + footSlope(x, z)
+  return (y - (groundAt(x, z) + bank + rim + drift + heap + footLift(x, z) - under)) / Math.sqrt(1 + slope * slope)
 }
 
 const LOAD = { topMm: 1.1, outMm: 0.6 }
