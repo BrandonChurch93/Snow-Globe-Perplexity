@@ -8137,6 +8137,35 @@ describe('order 419, c: a file that this run did not put into the folder on the 
       }
     }
   }, 240000)
+
+  it.skipIf(process.platform === 'win32')('419 c 6, command line, a FAIL while a file that is not the tool\'s lies in the folder (order 422 point 3, the reader\'s line 58): a file of a guest comes after the first copy and a program holds the third copy open. The line lists the folder before it records anything: it is refused with the sentence that names the file of the guest and the two copies this run put there, and says after it what else was so; it is not recorded as a delivery that failed, and deliver.json, ended.json and report-deliver.txt of the run before are the same by sha256, by size and by time. With the file taken out and the program closed the same line passes and copies only the two that were not made', () => {
+    const d = earlier()
+    try {
+      const said = d.line({ hold: 3, drop: 1 })
+      expect(said.code, said.out).toBe(1)
+      // a refusal, and not a delivery that failed: the three files of the run before are as they were
+      expect(all419(d.H, KEPT)).toEqual(d.before)
+      expect(said.last).toBe(`${stopped(d.folder, 'Guest.txt', d.names.slice(0, 2))}. What else was so when the line stopped, and is not recorded either: ${L.heldSentence(d.names[2])}`)
+      expect(readJson(path.join(d.H, 'refused.json')).deliver).toMatchObject({ state: 'FAIL', refused: true })
+      expect(lastLineOf(path.join(d.H, 'report-deliver-refused.txt'))).toBe(said.last)
+      expect(fs.readdirSync(d.folder).sort()).toEqual([...d.names.slice(0, 2), 'Guest.txt'].sort())
+      // without the file of the guest the same hold stays a FAIL that is recorded, as before
+      fs.rmSync(path.join(d.folder, 'Guest.txt'))
+      const copies = all419(d.folder, d.names.slice(0, 2))
+      const held = d.line({ hold: 1 })
+      expect(held.code, held.out).toBe(1)
+      expect(held.last.startsWith(`FAIL: ${L.heldSentence(d.names[2])}`), held.last).toBe(true)
+      expect(readJson(d.record)).toMatchObject({ pass: false })
+      // the program is closed: the same line passes and copies only what was not made
+      const next = d.line()
+      expect(next.code, next.out).toBe(0)
+      expect(next.last).toContain(`PASS: the four files and the report are in ${d.folder}`)
+      expect(next.out.split('\n').filter((l) => l.includes('copying ')).map((l) => d.names.find((n) => l.includes(`copying ${n} `)))).toEqual(d.names.slice(2))
+      expect(all419(d.folder, d.names.slice(0, 2))).toEqual(copies)
+    } finally {
+      sweep410(d.root)
+    }
+  }, 240000)
 })
 
 /** Order 422: a clone of a test that holds the tools alone, for the word of the tool's own tests that starts a stand-in and draws nothing. */

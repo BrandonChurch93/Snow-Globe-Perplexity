@@ -2835,7 +2835,11 @@ export async function deliver(ctx, reportText) {
         : `. The record of your delivery${of} names this folder. It does not name the opening pack that delivery was made with, and the opening pack of this clone is ${here} now. ${NOT_EXACT}`
     }
   }
-  const leave = (names) => ({ pass: false, refused: true, why: `left the Desktop folder alone at ${folder}. It contains other or changed files: ${names.join(', ')}${earlier}` })
+  // Order 422, point 3 (the reader's line 58): what else was so when a line is refused for a file that is not the
+  // tool's, where the delivery had stopped for another cause by then. That cause is said after the sentence of the
+  // refusal, and is not recorded as a delivery that failed
+  const ALSO = 'What else was so when the line stopped, and is not recorded either'
+  const leave = (names, also = '') => ({ pass: false, refused: true, why: `left the Desktop folder alone at ${folder}. It contains other or changed files: ${names.join(', ')}${earlier}${also ? `. ${ALSO}: ${also}` : ''}` })
   // Order 410, MUST 7, as ruled: a file that another program holds open is found in the middle of the copies, so
   // this is no refusal. It stays a FAIL and its record is written. The record of a delivery that passed before it
   // lies aside by then (order 413 c, below), and the sentence says where it lies. It lies there until a delivery
@@ -2879,9 +2883,9 @@ export async function deliver(ctx, reportText) {
       if (s.mtimeNs !== was.changed) return [`${name} (its time of change is not the one it had when the tool read it back)`]
       return []
     })
-  const leaveAfter = (names, atLast = []) => {
+  const leaveAfter = (names, atLast = [], also = '') => {
     // where this run put nothing there, the folder was left alone: what the last look found is named with the rest
-    if (!put.length) return leave([...names, ...atLast])
+    if (!put.length) return leave([...names, ...atLast], also)
     const wrote = put.includes(path.basename(report))
     // the one record that a run writes before its last look is the record of its report: where it was written,
     // the sentence names it, so that it does not say of every record what is not so of this one
@@ -2904,7 +2908,7 @@ export async function deliver(ctx, reportText) {
     return {
       pass: false,
       refused: true,
-      why: `stopped in the middle of the delivery to ${folder}: after the copies of this run began, ${found}. This run put these files there: ${put.join(', ')}. They stay as they are, and nothing was deleted. No record of the tool was changed${records}. Tell Brandon the folder and the file named first, and do not delete, rename, or replace anything there. ${act}, then the same line is run again: ${next}`,
+      why: `stopped in the middle of the delivery to ${folder}: after the copies of this run began, ${found}. This run put these files there: ${put.join(', ')}. They stay as they are, and nothing was deleted. No record of the tool was changed${records}. Tell Brandon the folder and the file named first, and do not delete, rename, or replace anything there. ${act}, then the same line is run again: ${next}${also ? `. ${ALSO}: ${also}` : ''}`,
     }
   }
   if (other.length) return leave(other)
@@ -3013,6 +3017,19 @@ export async function deliver(ctx, reportText) {
     // the tool that is in the way is no fault of the tool, and is said as carryOut says it
     ctx.note(String(e?.stack ?? e))
     done = Place.isInTheWay(e) ? { pass: false, why: L.placeStopSays(e) } : { pass: false, why: `the tool itself stopped on an error, which is a fault of the tool and not of this machine: ${String(e?.message ?? e).split('\n')[0]}`, error: String(e?.stack ?? e) }
+  }
+  // Order 422, point 3 (the reader's line 58): before a FAIL of a delivery is recorded, the folder is listed. A
+  // name there that neither lay there as a checked copy or as the tool's own report at the first look, nor was put
+  // there by this run, gives the refusal of order 413 e, with what else was so: the records and the report of the
+  // run before stay as they were
+  if (!done.pass && !done.refused) {
+    let strangers = []
+    try {
+      strangers = unexpectedEntries(folder, [...lay, ...put, ...(priorReport ? [path.basename(report)] : [])])
+    } catch (e) {
+      ctx.note(`the folder could not be listed before the FAIL was recorded: ${String(e?.message ?? e)}`)
+    }
+    if (strangers.length) done = leaveAfter(strangers, [], done.why)
   }
   // Order 422 (the reader's line 65, three): the record kept aside stays where it lies until a new PASS is
   // recorded. It is not taken away here: this function ends before the record of this delivery is written. The
