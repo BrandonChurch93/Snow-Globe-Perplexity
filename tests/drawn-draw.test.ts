@@ -14,7 +14,7 @@ const box = vi.hoisted(() => ({ session: null as unknown }))
 
 vi.mock('../tools/lib/page.mjs', async (original) => ({ ...(await original<Record<string, unknown>>()), Session: { open: async () => box.session } }))
 
-const { assetsOf, drawFrames, frameName } = await import('../tools/lib/drawn.mjs')
+const { assetsOf, drawFrames, drawnAnimatic, frameName } = await import('../tools/lib/drawn.mjs')
 
 type Any = Record<string, any>
 const plan: Plan = { id: 'test-draw', shots: [{ id: 'open', kind: 'hold', season: 'winter', bars: 1, takes: [{ id: 'low', beats: 4, shows: 'the globe from below', camera: 'low' }] }] }
@@ -172,5 +172,33 @@ describe('a resumed draw and its record (order 466 should 2, with order 461 poin
     expect(drawn).toEqual(ASKED.slice(2))
     expect(recorded(dir)).toEqual(sorted)
     expect(fs.readdirSync(dir).sort()).toEqual([...ASKED.map(frameName), 'frames.json'].sort())
+  })
+})
+
+describe('the passes of a draw are said as they are (order 461 point 5-5, report 456 point 13)', () => {
+  const run = async (coarse: number | undefined, dir: string): Promise<{ drawn: number[]; said: string[] }> => {
+    const { drawn } = standIn()
+    const said: string[] = []
+    fs.writeFileSync(at('plan.json'), `${JSON.stringify(plan, null, 2)}\n`)
+    await drawnAnimatic({ plan: at('plan.json'), step: 12, ...(coarse === undefined ? {} : { coarse }), join: 'no', frames: dir }, (line: string) => void said.push(line))
+    return { drawn, said }
+  }
+  const STEP = [0, 12, 24, 36, 48, 60, 72, 84, 96, 108, 120, 132]
+
+  it('says that a --coarse which is not a whole multiple of the step and greater than it does not count, and draws the frames of the step in their order and the take ends after them', async () => {
+    for (const coarse of [30, 12, 6]) {
+      const { drawn, said } = await run(coarse, at(`coarse-${coarse}`))
+      expect(said[0], `--coarse ${coarse}`).toBe(`--coarse ${coarse} is not a whole multiple of the step of 12 frames and greater than it, so no coarse pass is drawn: the frames of the step are drawn in their order`)
+      expect(drawn).toEqual([...STEP, 143])
+    }
+  })
+
+  it('draws the coarse grid first, then the take ends that the step does not draw, then the rest, and says nothing of a --coarse that counts or that is left out', async () => {
+    const asked = await run(24, at('coarse-24'))
+    expect(asked.drawn).toEqual([0, 24, 48, 72, 96, 120, 143, 12, 36, 60, 84, 108, 132])
+    expect(asked.said.some((line) => line.includes('--coarse'))).toBe(false)
+    const left = await run(undefined, at('coarse-left-out'))
+    expect(left.drawn).toEqual(ASKED)
+    expect(left.said.some((line) => line.includes('--coarse'))).toBe(false)
   })
 })

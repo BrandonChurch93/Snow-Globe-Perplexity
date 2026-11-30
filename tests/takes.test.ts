@@ -364,3 +364,47 @@ describe('the aim off the axis', () => {
     expect(half.focusMm).toBe(211)
   })
 })
+
+describe('a take through a middle camera may pass beyond its ends, as cut/FORM.md says (order 461 point 5-5, report 456 point 3)', () => {
+  const yawThrough = (via: number): number[] => {
+    const through: Plan = {
+      id: 'test-via',
+      shots: [
+        {
+          id: 'open',
+          kind: 'hold',
+          season: 'winter',
+          bars: 3,
+          takes: [
+            { id: 'pull', beats: 8, shows: 'the pull back', from: 'macro', to: 'hero', ease: 'pull' },
+            { id: 'arc', beats: 4, shows: 'an arc', from: { camera: 'hero', yawDeg: 0 }, via: { camera: 'hero', yawDeg: via }, to: { camera: 'hero', yawDeg: 10 } },
+          ],
+        },
+      ],
+    }
+    expect(planProblems(through, rules)).toEqual([])
+    const made = buildCut(null, fps, through)
+    expect(cutProblems(made)).toEqual([])
+    const arc = made.takes.find((t) => t.id === 'arc')!
+    return Array.from({ length: arc.last - arc.first + 1 }, (_, k) => frameRig(made, arc.first + k).yawDeg)
+  }
+
+  it('goes one way only where the middle value lies between a quarter and three quarters of the way from the one end to the other', () => {
+    for (const via of [2.5, 5, 7.5]) {
+      const yaw = yawThrough(via)
+      expect([yaw[0], yaw.at(-1)], `via ${via}`).toEqual([0, 10])
+      for (let k = 1; k < yaw.length; k++) expect(yaw[k]! - yaw[k - 1]!, `via ${via}, frame ${k}`).toBeGreaterThan(-1e-9)
+    }
+  })
+
+  it('passes beyond the end that the middle value lies nearer to, and turns back: a yaw of 0, 9 and 10 reaches 10.56, and one of 0, 1 and 10 goes back to -0.56 first', () => {
+    const late = yawThrough(9)
+    expect([late[0], late.at(-1)]).toEqual([0, 10])
+    expect(Math.max(...late)).toBeCloseTo(10.5625, 2)
+    expect(late.indexOf(Math.max(...late)) / (late.length - 1)).toBeCloseTo(0.8125, 1)
+    expect(late.filter((v) => v > 10).length).toBeGreaterThan(late.length / 4)
+    const early = yawThrough(1)
+    expect(Math.min(...early)).toBeCloseTo(-0.5625, 2)
+    expect(early.indexOf(Math.min(...early)) / (early.length - 1)).toBeCloseTo(0.1875, 1)
+  })
+})
