@@ -1250,3 +1250,93 @@ describe("of a ripple's landings only the last is matched with the film's other 
     expect(m.report.master.encoded!.truePeakDb).toBeLessThanOrEqual(config.audio.truePeakDb)
   }, SLOW)
 })
+
+// Order 482, the beds. A plan gives each globes shot the bed of the season before it, and the cut's rule is that a bed
+// which two shots that follow each other share runs on through the cut without a fade: the cut tool writes one entry
+// for it. Here fall's bed comes up under spring's last bar, as the tool lays it, and lies to the film's end: under fall,
+// under the line and under the row, whose globes are shaken as a ripple (RIPPLE above). The folder holds that bed
+// alone, so that the film is read against the bed's file. The film is mixed 26 dB under the film's loudness, where the
+// limiter takes nothing off and the master is one gain.
+describe('a bed that shots share runs on through the cut (order 482, the beds)', () => {
+  let m: Mixed
+  let file: Sound
+  let gain: [number, number] = [0, 0]
+  const begin = sampleOf(3 * FB) // the bed's first sample
+  const whole = sampleOf(4 * FB) // where it has come up
+  const CUTS = [6 * FB, 7 * FB] // the first frames of the line and of the row
+  const last = RIPPLE[3]!.landing
+  // The reach of a landing's trim: from 2 ms before the landing to 300 ms after it. 10 ms and 310 ms clear it.
+  const BEFORE = Math.round(0.01 * rate)
+  const AFTER = Math.round(0.31 * rate)
+  // How far the film lies from the bed's file laid end to end, its sample `first` on the film's sample `from0`, at the
+  // gain of each channel: the largest difference over the samples [from, to), each times `shape` where one is given.
+  const off = (from: number, to: number, from0 = begin, shape: (i: number) => number = () => 1): number => {
+    const len = file.L.length
+    let most = 0
+    for (let i = from; i < to; i++) {
+      const k = (i - from0) % len
+      most = Math.max(most, Math.abs(m.audio.L[i]! - file.L[k]! * gain[0] * shape(i)), Math.abs(m.audio.R[i]! - file.R[k]! * gain[1] * shape(i)))
+    }
+    return most
+  }
+  beforeAll(() => {
+    const beds = folder('bed-alone', ['amb-fall'])
+    file = trackFile(beds, 'amb-fall')
+    const base = rippleCut()
+    const cut = {
+      ...base,
+      globes: (base.globes as Cut[]).map((g) => ({ ...g, ambience: 'fall' })),
+      ambience: [
+        { cue: 'amb-winter', from: 0, to: at(2 * FB), fadeIn: 0, fadeOut: bar },
+        { cue: 'amb-spring', from: at(FB), to: at(4 * FB), fadeIn: bar, fadeOut: bar },
+        { cue: 'amb-fall', from: at(3 * FB), to: at(10 * FB), fadeIn: bar, fadeOut: 0 },
+      ],
+    }
+    m = A.mixFilm({ cut, candidate: 'blockout', keptDir: beds, mapsDir: maps, target: config.audio.filmLoudnessLufs - 26 })
+    // The gain of each channel is read in fall's own shot, over one second that ends a bar before the first cut.
+    const a = sampleOf(5 * FB) - rate
+    const sum = [0, 0, 0, 0]
+    for (let i = a; i < a + rate; i++) {
+      const k = (i - begin) % file.L.length
+      sum[0]! += m.audio.L[i]! * file.L[k]!
+      sum[1]! += file.L[k]! * file.L[k]!
+      sum[2]! += m.audio.R[i]! * file.R[k]!
+      sum[3]! += file.R[k]! * file.R[k]!
+    }
+    gain = [sum[0]! / sum[1]!, sum[2]! / sum[3]!]
+  }, SLOW)
+
+  it('the bed of the season before a globes shot is one unbroken run of its file through the cut, with no fade and no new start', () => {
+    expect(m.report.master.limiterReductionDb).toBe(0)
+    expect(m.report.placed.filter((p) => p.cue.startsWith('amb-'))).toEqual([{ cue: 'amb-fall', from: at(3 * FB), to: at(10 * FB) }])
+    expect(gain[0]).toBeGreaterThan(0)
+    expect(gain[1]).toBeGreaterThan(0)
+    const total = m.audio.L.length
+    expect(total).toBe(sampleOf(10 * FB))
+    const peak = Math.max(peakOf(file.L, 0, file.L.length) * gain[0], peakOf(file.R, 0, file.R.length) * gain[1])
+    expect(peak).toBeGreaterThan(1e-4)
+    // One run. From where the bed has come up to the ripple's last landing the film is the bed's file laid end to end
+    // from the bed's first sample, at the gain it has in fall's own shot: through both cuts, sample for sample.
+    expect(off(whole + AFTER, sampleOf(last) - BEFORE)).toBeLessThan(EXACT)
+    // No fade at a cut: the 20 ms before it and the 20 ms after it are that run at that gain.
+    const near = Math.round(0.02 * rate)
+    for (const f of CUTS) expect(off(sampleOf(f) - near, sampleOf(f)), `the 20 ms before frame ${f}`).toBeLessThan(EXACT)
+    for (const f of CUTS) expect(off(sampleOf(f), sampleOf(f) + near), `the 20 ms after frame ${f}`).toBeLessThan(EXACT)
+    // No new start at a cut: the file laid anew from the cut's first sample is far from the film there.
+    for (const f of CUTS) expect(off(sampleOf(f), sampleOf(f) + rate, sampleOf(f)), `the file begun anew on frame ${f}`).toBeGreaterThan(0.05 * peak)
+    // The file is 6 s long and the run 16.8 s: its ends meet 6 s and 12 s after the bed's first sample, inside fall's
+    // shot and inside the row, and on no cut.
+    expect(file.L.length).toBe(6 * rate)
+    expect(CUTS.map((f) => ((sampleOf(f) - begin) % file.L.length) / rate)).toEqual([1.2, 3.6])
+    // Under the shaken globes nothing is taken off the bed: from the first globe's first frame to the last landing it
+    // is the same run at the same gain, through the three landings that take no trim (R2).
+    expect(off(sampleOf(RIPPLE[0]!.first), sampleOf(last) - BEFORE)).toBeLessThan(EXACT)
+    // After the last landing, the one that is matched, the run goes on to the film's last beat.
+    expect(off(sampleOf(last) + AFTER, total - BEAT)).toBeLessThan(EXACT)
+    // At the film's end the bed has no fade of its own (`fadeOut` 0): over the last beat it is the same run under the
+    // fade that the whole film takes there, and the film's last sample is next to nothing.
+    const fade = (i: number): number => Math.sin((Math.PI / 2) * ((total - 1 - i + 0.5) / BEAT))
+    expect(off(total - BEAT, total, begin, fade)).toBeLessThan(EXACT)
+    expect(Math.abs(m.audio.L[total - 1]!)).toBeLessThan(1e-4 * peak)
+  })
+})
