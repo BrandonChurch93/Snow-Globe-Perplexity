@@ -309,17 +309,6 @@ const stem = column()
 const parts = [stem.geometry, ...tubes.map((t) => tube(t.limb, t.n))]
 const merged = mergeGeometries(parts)
 const triangles = merged.index.count / 3
-writeGlb(rel('assets-full', 'shared', 'trunk-wood.glb'), [fromThree('trunk', merged, { triangles })])
-await barkMaps()
-const at = merged.getAttribute('position')
-let out = 0
-let close = 0
-for (let i = 0; i < at.count; i++) {
-  const q = T.placePoint([at.getX(i), at.getY(i), at.getZ(i)])
-  const d = T.trunkSolid(q[0], q[1], q[2])
-  out = Math.max(out, d)
-  if (d > -0.5) close++
-}
 const TURN = { from: 12, to: 0, step: 0.02, around: 1440, most: 0.05 }
 let back = 0
 for (let i = 0; i < TURN.around; i++) {
@@ -332,4 +321,15 @@ for (let i = 0; i < TURN.around; i++) {
   }
 }
 if (back > TURN.most) throw new Error(`the foot turns back toward the axis by ${back.toFixed(3)} mm on the way down, more than ${TURN.most} mm`)
+writeGlb(rel('assets-full', 'shared', 'trunk-wood.glb'), [fromThree('trunk', merged, { triangles })])
+await barkMaps()
+const at = merged.getAttribute('position')
+let out = 0
+let close = 0
+for (let i = 0; i < at.count; i++) {
+  const q = T.placePoint([at.getX(i), at.getY(i), at.getZ(i)])
+  const d = T.trunkSolid(q[0], q[1], q[2])
+  out = Math.max(out, d)
+  if (d > -0.5) close++
+}
 console.log(`trunk: ${triangles} triangles in ${parts.length} pieces (${T.limbs.length} chains), the stem ${stem.triangles} in ${stem.rows} rows, ${stem.dense} of them ${FOOT.around} round at the foot set up to ${(1 + stem.crowd).toFixed(2)} times as close on the roots as between them, bark maps ${MAP_PX} px; no vertex lies more than ${out.toFixed(2)} mm outside the solid, ${((100 * close) / at.count).toFixed(1)}% lie on it or less than 0.5 mm under it; without its bark the skin turns back toward the axis by no more than ${back.toFixed(3)} mm on the way down from ${TURN.from} mm to the ground, in ${TURN.around} directions round the stem`)
