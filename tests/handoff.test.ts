@@ -30,7 +30,7 @@ import { parseAst } from 'vite'
 // The opening's numbers in this file, in one place (order 340). The frames are also read from the pack that is drawn,
 // so a pack of another length makes the pin red; `node tools/handoff-opening.mjs --write` mends this line and the
 // other places that carry these numbers. No other line of this file names them.
-const OPENING_PIN = { frames: 738, refFrame: 250, commit: '91454816e427625f864aa8a8a8804e2ff584f90c', soundA: '7a4b56a3ac577157de3a61b6d72ec42f8b3e8add0482a82aaf07540e7022c68e' }
+const OPENING_PIN = { frames: 738, refFrame: 250, commit: '91454816e427625f864aa8a8a8804e2ff584f90c', soundA: 'd70c956380a7d0f7d2b8f8a97a66c43361f6ebe3169f2a7aa451b4ba1890efa9' }
 const FILM_B_FRAMES = 3600
 const LOOP_FRAMES = 480
 const FILM_A_FRAMES = FILM_B_FRAMES + OPENING_PIN.frames

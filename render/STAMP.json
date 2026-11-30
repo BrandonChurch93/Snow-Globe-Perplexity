@@ -12,9 +12,9 @@
     "film-b:2440",
     "film-b:2880"
   ],
-  "engineHash": "d0ce81a8ab4d4654",
-  "commit": "b8fca21053a0b28cff4f5c4fec6a9596577a6277",
-  "made": "2026-11-28T21:41:41.244Z",
+  "engineHash": "ccd183788761cc09",
+  "commit": "93957362551424b8b07ed3501f4f8f1c12630367",
+  "made": "2026-11-30T03:03:24.745Z",
   "seasonHashes": {
     "winter": "5c39d16f98d3d0be",
     "spring": "c5bc5c38fdabce09",
@@ -84,10 +84,10 @@
       "what": "film-b",
       "frame": 120,
       "name": "winter at rest",
-      "engineHash": "d0ce81a8ab4d4654",
+      "engineHash": "ccd183788761cc09",
       "samples": 24,
       "travelPx": 2.73,
-      "seconds": 153.4,
+      "seconds": 147.5,
       "png": {
         "sha256": "188d0fc9058522f6de412b7b1a7a87f615813f214a1a0360cbe0accb11f1e573",
         "bytes": 14031775
@@ -139,10 +139,10 @@
       "what": "film-b",
       "frame": 720,
       "name": "spring in storm, just landed",
-      "engineHash": "d0ce81a8ab4d4654",
+      "engineHash": "ccd183788761cc09",
       "samples": 24,
       "travelPx": 7.27,
-      "seconds": 237.3,
+      "seconds": 220.3,
       "png": {
         "sha256": "a0f74bad16db639165a1a17e84025a52491684a28b35eb232faef190bc82fc4f",
         "bytes": 12772503
@@ -194,10 +194,10 @@
       "what": "loop",
       "frame": 0,
       "name": "the first frame of the loop, which is also the screenshot",
-      "engineHash": "d0ce81a8ab4d4654",
+      "engineHash": "ccd183788761cc09",
       "samples": 96,
       "travelPx": 0.09,
-      "seconds": 407.5,
+      "seconds": 400.6,
       "png": {
         "sha256": "dff51b5e335ad41fbb03f1190dfc86a47ecfc668c6318a964a69008deada7680",
         "bytes": 13329762
@@ -249,7 +249,7 @@
       "what": "opening",
       "frame": 250,
       "name": "the opening while the prompt is typed",
-      "engineHash": "d0ce81a8ab4d4654",
+      "engineHash": "ccd183788761cc09",
       "samples": 0,
       "pack": "949f420cb28d184d063571a5f3e023406dce41749b51d8613145e5cfec2c5f05",
       "renderer": "none: read from the opening pack, never drawn",
@@ -306,7 +306,7 @@
     }
   },
   "sound": {
-    "film-a": "7a4b56a3ac577157de3a61b6d72ec42f8b3e8add0482a82aaf07540e7022c68e",
+    "film-a": "d70c956380a7d0f7d2b8f8a97a66c43361f6ebe3169f2a7aa451b4ba1890efa9",
     "film-b": "3edd8ff579404fce8d62a041b2172306a6b26eb9a31d59e0b90d82315337bf23"
   },
   "delivery": {

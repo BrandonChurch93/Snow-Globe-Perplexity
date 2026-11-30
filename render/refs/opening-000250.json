@@ -2,7 +2,7 @@
   "what": "opening",
   "frame": 250,
   "name": "the opening while the prompt is typed",
-  "engineHash": "d0ce81a8ab4d4654",
+  "engineHash": "ccd183788761cc09",
   "samples": 0,
   "pack": "949f420cb28d184d063571a5f3e023406dce41749b51d8613145e5cfec2c5f05",
   "renderer": "none: read from the opening pack, never drawn",
