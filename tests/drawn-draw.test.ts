@@ -105,3 +105,72 @@ describe('the record of a drawn folder names what drew it (order 466 should 1, w
     expect(drawn).toEqual([])
   })
 })
+
+describe('a resumed draw and its record (order 466 should 2, with order 461 point 5-1)', () => {
+  const recorded = (dir: string): number[] => Object.keys(JSON.parse(fs.readFileSync(path.join(dir, 'frames.json'), 'utf8')).frames).map(Number)
+  const sorted = [...ASKED].sort((a, b) => a - b)
+
+  it('holds every saved picture against its record before it skips it: one with other bytes and one that is not there are drawn again, and no other', async () => {
+    const dir = at('resume')
+    standIn()
+    await draw(dir)
+    fs.writeFileSync(path.join(dir, frameName(24)), await picture(24, 9))
+    fs.rmSync(path.join(dir, frameName(96)))
+    const said: string[] = []
+    const { drawn } = standIn()
+    const { record } = await drawFrames({ plan, sha: SHA, tier: 'draft', format: 'preview', step: 12, coarse: 72, dir, say: (line: string) => void said.push(line) })
+    expect(said[0]).toBe('2 frames that the record names are not in the folder with the bytes the record names: they are out of the record, and drawn again where they are asked (24, 96)')
+    expect(drawn).toEqual([24, 96])
+    expect(sha256(fs.readFileSync(path.join(dir, frameName(24))))).toBe(sha256(await picture(24)))
+    expect(record.frames[24].sha256).toBe(sha256(await picture(24)))
+    expect(recorded(dir)).toEqual(sorted)
+    const third = standIn()
+    await draw(dir)
+    expect(third.drawn).toEqual([])
+  })
+
+  it('takes a picture that is gone out of the record also where this run is not asked to draw it', async () => {
+    const dir = at('range')
+    standIn()
+    await draw(dir)
+    fs.rmSync(path.join(dir, frameName(96)))
+    const said: string[] = []
+    const { drawn } = standIn()
+    await drawFrames({ plan, sha: SHA, tier: 'draft', format: 'preview', step: 12, coarse: 72, first: 0, last: 60, dir, say: (line: string) => void said.push(line) })
+    expect(drawn).toEqual([])
+    expect(said[0]).toBe('frame 96, which the record names, is not in the folder with the bytes the record names: it is out of the record, and drawn again where it is asked')
+    expect(recorded(dir)).toEqual(sorted.filter((i) => i !== 96))
+  })
+
+  it('writes the record beside itself and renames it after every frame, so that a write that is stopped leaves the record that was there', async () => {
+    const dir = at('beside')
+    const file = path.join(dir, 'frames.json')
+    standIn()
+    const write = vi.spyOn(fs, 'writeFileSync')
+    const rename = vi.spyOn(fs, 'renameSync')
+    let writes = 0
+    const real = fs.writeSync
+    const stop = vi.spyOn(fs, 'writeSync').mockImplementation(((...args: Parameters<typeof fs.writeSync>) => {
+      if (typeof args[1] === 'string' && ++writes === 3) throw new Error('the disk is full')
+      return real(...args)
+    }) as typeof fs.writeSync)
+    try {
+      expect(await refusal(draw(dir))).toBe('the disk is full')
+      expect(write.mock.calls.filter(([to]) => to === file), 'the record is not written in its place').toEqual([])
+      expect(rename.mock.calls.map(([from, to]) => [from, to])).toEqual([
+        [`${file}.part`, file],
+        [`${file}.part`, file],
+      ])
+    } finally {
+      stop.mockRestore()
+      write.mockRestore()
+      rename.mockRestore()
+    }
+    expect(recorded(dir), 'the record of the two frames before the stop is whole').toEqual([0, 72])
+    const { drawn } = standIn()
+    await draw(dir)
+    expect(drawn).toEqual(ASKED.slice(2))
+    expect(recorded(dir)).toEqual(sorted)
+    expect(fs.readdirSync(dir).sort()).toEqual([...ASKED.map(frameName), 'frames.json'].sort())
+  })
+})
