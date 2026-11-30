@@ -102,7 +102,7 @@ if (args.final === true) {
   }
   console.log(`final mix: ${musicFile ? show(musicFile) : candidate} · ${why}`)
   for (const m of films) for (const line of m.lines) console.log(line)
-  console.log('  the gate of the final mix passed: the carried files are the ones their record names, every key, both ticks and Send are placed on the frames the cut names, the film\'s own Send take is not loaded, and the three level checks of film A are inside their limits')
+  console.log('  the gate of the final mix passed: the carried files are the ones their record names, every key, both ticks and Send are placed on the frames the cut names, a tick of a build step lies on each frame of opening.steps and on no other, the film\'s own Send take is not loaded, and the four level checks of film A are inside their limits')
 } else {
   const candidate = text('candidate')
   if (candidate !== 'blockout' && !cfg.audio.candidates.includes(candidate) && !text('music')) fail(`no such candidate: ${candidate}. Known: blockout, ${cfg.audio.candidates.join(', ')}`)

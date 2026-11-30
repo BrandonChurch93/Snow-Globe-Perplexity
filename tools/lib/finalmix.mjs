@@ -3,7 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { readJson, rel, writeJson } from './paths.mjs'
 import { engineHash, fileSha, sha256 } from './hashes.mjs'
-import { AUDIO, KEPT, LEDGER, PRESSES, RATE, TYPING, cfg, encodeWav, ffmpegLoudness, mixFilm, peak, setNames } from './audio.mjs'
+import { AUDIO, KEPT, LEDGER, PRESSES, RATE, STEPS, TYPING, cfg, encodeWav, ffmpegLoudness, mixFilm, peak, setNames } from './audio.mjs'
 
 // The mix of one film as `npm run mix` makes it, and the gate of the final mix (order 352, M3).
 //
@@ -17,7 +17,9 @@ import { AUDIO, KEPT, LEDGER, PRESSES, RATE, TYPING, cfg, encodeWav, ffmpegLoudn
 //      names, from the files it names; the film's own Send take is neither loaded nor laid; and the three level checks
 //      of the opening are inside their limits. The limits are the meters' own (TYPING and PRESSES in audio.mjs): the
 //      gate reads the answer each meter gave (`inside`) and the limits it gave it against (`wanted`), and holds no
-//      number of its own.
+//      number of its own;
+//   3. decision 435, in the finished film A: one tick of a build step on each frame of `opening.steps` of the cut and
+//      on no other frame, from the file of STEPS, each from the first sample of its frame, and all inside their limit.
 // A check that fails throws a Refusal with one plain line; the files written beside are taken away, and the old final
 // files, their records and the ledger are as they were. A blockout or a candidate mix is a diagnostic and is not gated.
 //
@@ -111,6 +113,8 @@ export function mixOne({ cut, cutFile, name, which, candidate, musicFile = null,
   }
   const lc = r.report.levelChange
   if (lc && lc.presses) lines.push(`  level change: ${lc.laid} ticks for ${lc.presses} presses at ${lc.gainDb} dB before the master${lc.ticks.length ? `; in the finished film ${lc.ticks.map((t) => `frame ${t.frame} (${t.at} s) true peak ${t.truePeakDb} dB`).join(', ')} (wanted ${lc.wanted.truePeakDb} within ${lc.wanted.withinDb})` : ''}${lc.inside && lc.laid === lc.presses ? '' : ' · OUTSIDE WHAT IS ASKED'}`)
+  const bs = r.report.buildSteps
+  if (bs && bs.steps) lines.push(`  build steps: ${bs.laid} ticks for ${bs.steps} steps at ${bs.gainDb} dB before the master${bs.ticks.length ? `; in the finished film ${bs.ticks.map((t) => `frame ${t.frame} (${t.at} s) true peak ${t.truePeakDb} dB${t.alone ? '' : ` with ${t.with.join(' and ')}`}`).join(', ')} (wanted ${bs.wanted.truePeakDb} within ${bs.wanted.withinDb})` : ''}${bs.inside && bs.laid === bs.steps ? '' : ' · OUTSIDE WHAT IS ASKED'}`)
   const sn = r.report.send
   if (sn && sn.presses) lines.push(`  Send: ${sn.laid} of the set for ${sn.presses} ${sn.presses === 1 ? 'press' : 'presses'} at ${sn.gainDb} dB before the master, the film's own take laid ${sn.ownTakeLaid} times${sn.sends.length ? `; in the finished film ${sn.sends.map((s) => `${s.file} on frame ${s.frame} (${s.at} s)${s.alone ? ', where nothing else sounds' : ''}: the loudest ${sn.wanted.windowSeconds} s ${s.loudestLufs} LUFS (wanted ${sn.wanted.lufs} within ${sn.wanted.withinLu}), true peak ${s.truePeakDb} dB (under ${sn.wanted.maxTruePeakDb})`).join(', ')}` : ''}${sn.inside && sn.laid === sn.presses ? '' : ' · OUTSIDE WHAT IS ASKED'}`)
   if (m.silent) lines.push('  the mix is silent: nothing was placed')
@@ -158,6 +162,34 @@ const LAID = () => [
   { cue: PRESSES.send.cue, one: 'Send', many: 'Send', count: 1 },
 ]
 
+/**
+ * Decision 435. The ticks of the build steps in film A's report against the frames of `opening.steps` of the cut: null,
+ * or one line. One tick on each frame the cut names and none on another, each the file of STEPS from the first sample
+ * of its frame, as many frames as the config has build steps, and the meter's own answer for their level.
+ */
+export function stepsProblem(report, cut, rate = RATE) {
+  const frames = cut.opening?.steps ?? []
+  const count = (cfg.intro.steps ?? []).length
+  const many = 'ticks of the build steps'
+  if (frames.length !== count) return `the cut names ${frames.length} build steps in the opening, and the opening has ${count}`
+  const bs = report.buildSteps
+  if (!bs) return 'the report of film A names no ticks of the build steps'
+  const ticks = bs.ticks ?? []
+  for (const [i, frame] of frames.entries()) {
+    const what = `tick of a build step ${i + 1} (${STEPS.file} on frame ${frame})`
+    const on = ticks.filter((t) => t.frame === frame)
+    if (!on.length) return `${what} is not placed: ${frames.filter((f) => ticks.some((t) => t.frame === f)).length} of ${count} ${many} are placed on the frames the cut names`
+    if (on.length > 1) return `${what} is placed ${on.length} times`
+    if (on[0].file !== STEPS.file) return `${what} is placed as ${on[0].file}, not as the file of the build steps`
+    if (on[0].sample !== Math.round((frame * rate) / cut.fps)) return `${what} begins on sample ${on[0].sample}, not on the first sample of its frame (${Math.round((frame * rate) / cut.fps)})`
+  }
+  const off = ticks.find((t) => !frames.includes(t.frame))
+  if (off) return `a tick of a build step is placed on frame ${off.frame}, which is no frame of the build steps in the cut (${frames.join(', ')})`
+  if (ticks.length !== count || bs.laid !== count || bs.steps !== count) return `${ticks.length} ${many} are placed (the report counts ${bs.laid} for ${bs.steps} steps), and the cut names ${count}`
+  if (bs.inside !== true) return `the ticks of the build steps read ${ticks.map((t) => t.truePeakDb).join(', ')} dB true peak, outside their limits (${bs.wanted?.truePeakDb} dB within ${bs.wanted?.withinDb})`
+  return null
+}
+
 /** Film A's report against the cut and against the meters' own answers: null, or one line. */
 export function gateProblem(report, cut, rate = RATE) {
   const cues = cut.opening?.cues ?? []
@@ -183,6 +215,8 @@ export function gateProblem(report, cut, rate = RATE) {
   if (ty.inside !== true) return `the typing's loudest ${TYPING.windowSeconds} seconds read ${ty.shortTermLufs} LUFS short term with a true peak of ${ty.truePeakDb} dB, outside its limits (${ty.wanted.shortTermLufs} LUFS within ${ty.wanted.withinLu}, no peak over ${ty.wanted.maxTruePeakDb} dB)`
   const lc = report.levelChange
   if (!lc || lc.inside !== true) return `the ticks of the level change read ${(lc?.ticks ?? []).map((t) => t.truePeakDb).join(' and ')} dB true peak, outside their limits (${lc?.wanted.truePeakDb} dB within ${lc?.wanted.withinDb})`
+  const steps = stepsProblem(report, cut, rate)
+  if (steps) return steps
   if (send.inside !== true) return `Send reads ${send.sends.map((s) => `${s.loudestLufs} LUFS over its loudest ${send.wanted.windowSeconds} s with a true peak of ${s.truePeakDb} dB`).join(' and ')}, outside its limits (${send.wanted.lufs} LUFS within ${send.wanted.withinLu}, the peak under ${send.wanted.maxTruePeakDb} dB)`
   return null
 }

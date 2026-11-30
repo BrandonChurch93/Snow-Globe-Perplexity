@@ -13,6 +13,7 @@ const T = lib as unknown as {
   TYPING_RECORD: Lists
   outsideTypingSet(set: unknown): string[]
   outsideTypingEntry(entry: unknown): string[]
+  isLaid(file: unknown): boolean
   typingEntry(set: TypingSet, record: string): Record<string, unknown>
 }
 const SET = 'audio/kept/typing/set.json'
@@ -60,6 +61,17 @@ describe('the record of the carried files (order 352, M4)', () => {
       expect(row.split('|').length - 2, row.slice(0, 40)).toBe(7)
       expect(row).not.toMatch(/eleven_|\d\d:\d\d:\d\d/)
     }
+  })
+
+  // Decision 435: step-0 is laid in two places, and its use names both: "laid: " and then the places. It is counted
+  // as laid, as the eleven that say the one word are, so the ledger still says twelve laid and none carried.
+  it('counts a file whose use names its places as laid, and no other use (decision 435)', () => {
+    const step = set.files.find((f) => f.name === 'step-0.wav')!
+    expect(step.use).toMatch(/^laid: .*level change.*ruling 335.*build steps.*opening\.steps.*decision 435/)
+    expect(set.files.filter((f) => f.use !== 'laid').map((f) => f.name)).toEqual(['step-0.wav'])
+    expect(set.files.every((f) => T.isLaid(f))).toBe(true)
+    expect([T.isLaid({ use: 'laid' }), T.isLaid({ use: 'laid: here and there' }), T.isLaid({ use: 'carried' }), T.isLaid({ use: 'laidback' }), T.isLaid({ use: 'not laid: x' }), T.isLaid({}), T.isLaid(null)]).toEqual([true, true, false, false, false, false, false])
+    expect(T.typingEntry(set, SET)).toMatchObject({ files: 12, laid: 12, carried: 0 })
   })
 
   it('finds a field that is outside the list, wherever it is put', () => {

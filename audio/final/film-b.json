@@ -168,6 +168,18 @@
     },
     "inside": true
   },
+  "buildSteps": {
+    "frames": "opening.steps",
+    "steps": 0,
+    "laid": 0,
+    "gainDb": -11.13,
+    "ticks": [],
+    "wanted": {
+      "truePeakDb": -12,
+      "withinDb": 0.5
+    },
+    "inside": true
+  },
   "send": {
     "cue": "ui-send",
     "presses": 0,
@@ -337,6 +349,6 @@
     "file": "music.wav",
     "sha256": "6bda4fcffd7a9ca47d361e6e1f09127941cb19cf07bf13791577ca9282c1f3e6"
   },
-  "engineHash": "d0ce81a8ab4d4654",
-  "time": "2026-11-28T20:51:33.826Z"
+  "engineHash": "edec10f0bc22222c",
+  "time": "2026-11-30T00:31:19.396Z"
 }

@@ -28,9 +28,13 @@ export const outsideTypingSet = (set) => [
 /** The same for the entry `typing` of the ledger. */
 export const outsideTypingEntry = (entry) => [...outside(entry, TYPING_RECORD.ledger, ''), ...outside(entry?.source, TYPING_RECORD.ledgerSource, 'source.')]
 
+// Decision 435: a file laid in more than one place names the places in its use, "laid: " and then the places (step-0:
+// the level change and the build steps). It is laid all the same, and is counted so here and by the writer.
+export const isLaid = (f) => f?.use === 'laid' || (typeof f?.use === 'string' && f.use.startsWith('laid: '))
+
 /** The entry `typing` of the ledger: every field of the list, in the list's order, and no other. */
 export function typingEntry(set, record) {
-  const laid = set.files.filter((f) => f.use === 'laid').length
+  const laid = set.files.filter(isLaid).length
   const has = {
     state: set.state,
     decision: set.decision,
