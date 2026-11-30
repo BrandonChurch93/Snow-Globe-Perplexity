@@ -6,6 +6,7 @@ import { blurWrap, loadSource, luma, normalsOf, readPicture, seamless, toBytes, 
 
 const TAU = Math.PI * 2
 const AROUND = 144
+const FOOT = { from: -1.5, to: 6, around: 208, lanes: 432, sparse: 5, proud: [0.3, 1], ease: 8, hollow: 0.42, hollowRad: 0.36, hollowMm: [0.5, 2.2] }
 const MAP_PX = 2048
 const STRANDS = { across: 9, fine: 23, crack: 0.1, dark: 0.2, sway: 0.22, bend: 0.3, hue: 0.62, streakPx: 110, streak: 0.7 }
 const lerp = (a, b, t) => a + (b - a) * t
@@ -21,8 +22,10 @@ const hash = (n) => {
   return s - Math.floor(s)
 }
 
-const tubes = T.limbs.filter((l) => l.kind !== 'stem')
-const tubeSolid = T.chainSolid(tubes.map((l) => ({ points: l.local, radii: l.radii })))
+const boughs = T.limbs.filter((l) => l.kind !== 'stem')
+const tubes = boughs.map((limb, i) => ({ limb, n: i + 1 })).filter((t) => t.limb.kind !== 'root')
+const boughSolid = T.chainSolid(boughs.map((l) => ({ points: l.local, radii: l.radii })))
+const limbSolid = T.chainSolid(tubes.map((t) => ({ points: t.limb.local, radii: t.limb.radii })))
 const stemSolid = T.chainSolid(T.limbs.filter((l) => l.kind === 'stem').map((l) => ({ points: l.local, radii: l.radii })))
 
 function finish(pos, uv, col, index, rows, row) {
@@ -43,48 +46,136 @@ function finish(pos, uv, col, index, rows, row) {
   return g
 }
 
+function spread(hs) {
+  const m = 1440
+  let soft = Float64Array.from({ length: m }, (_, i) => smooth(FOOT.proud[0], FOOT.proud[1], Math.max(...hs.map((h) => T.trunkSkin((i / m) * TAU, h) - T.trunkRadius((i / m) * TAU, h)))))
+  for (let pass = 0; pass < 2; pass++) {
+    const out = new Float64Array(m)
+    for (let i = 0; i < m; i++) {
+      let s = 0
+      for (let d = -FOOT.ease; d <= FOOT.ease; d++) s += soft[(i + d + m) % m]
+      out[i] = s / (2 * FOOT.ease + 1)
+    }
+    soft = out
+  }
+  const share = soft.reduce((a, b) => a + b, 0) / m
+  const crowd = share > 0 ? (FOOT.around / AROUND - 1) / share : 0
+  const weight = soft.map((s) => 1 + crowd * s)
+  const total = weight.reduce((a, b) => a + b, 0)
+  const angles = new Float64Array(FOOT.around + 1)
+  let i = 0
+  let below = 0
+  for (let j = 1; j < FOOT.around; j++) {
+    const want = (j / FOOT.around) * total
+    while (below + weight[i] < want) below += weight[i++]
+    angles[j] = ((i + (want - below) / weight[i]) / m) * TAU
+  }
+  angles[FOOT.around] = TAU
+  return { angles, share, crowd }
+}
+
 function column() {
-  const hs = []
-  for (let h = S.deep; h < S.fork + 1.4; h += 0.19) hs.push(h)
-  for (let h = hs[hs.length - 1] + 0.8; h < S.top - 0.4; h += 0.85) hs.push(h)
-  hs.push(S.top)
-  const row = AROUND + 1
+  const full = []
+  for (let h = S.deep; h < S.fork + 1.4; h += 0.19) full.push(h)
+  for (let h = full[full.length - 1] + 0.8; h < S.top - 0.4; h += 0.85) full.push(h)
+  full.push(S.top)
+  const marks = []
+  let v = 0
+  let last = null
+  for (const h of full) {
+    const mean = T.trunkRadius(1.1, h)
+    if (last) v += Math.hypot(h - last.h, mean - last.mean)
+    last = { h, mean }
+    marks.push(v)
+  }
+  const first = full.findIndex((h) => h >= FOOT.from)
+  const rows = full.map((h, k) => ({ h, k, v: marks[k], dense: h >= FOOT.from && h <= FOOT.to })).filter((r) => r.k >= first - 1 || r.k % FOOT.sparse === 0)
+  const join = rows.findIndex((r) => r.h >= S.rise)
+  const even = Float64Array.from({ length: AROUND + 1 }, (_, j) => (j / AROUND) * TAU)
+  const crowded = spread(rows.filter((r) => r.dense).map((r) => r.h))
+  const angles = rows.map((r) => (r.dense ? crowded.angles : even))
+  const starts = []
+  let count = 0
+  for (const ring of angles) {
+    starts.push(count)
+    count += ring.length
+  }
+  const lanes = FOOT.lanes
+  const lane = rows.map((r, k) => (k <= join ? Float64Array.from({ length: lanes }, (_, i) => T.trunkSkin((i / lanes) * TAU - T.trunkTwist(r.h), r.h)) : null))
+  const run = rows.map((_, k) => (k <= join ? new Float64Array(lanes) : null))
+  for (let k = join - 1; k >= 0; k--) for (let i = 0; i < lanes; i++) run[k][i] = run[k + 1][i] + Math.hypot(rows[k + 1].h - rows[k].h, lane[k + 1][i] - lane[k][i])
+  const along = (k, a) => {
+    if (k >= join) return rows[k].v
+    const f = ((((a / TAU) % 1) + 1) % 1) * lanes
+    const i = Math.floor(f) % lanes
+    return rows[join].v - lerp(run[k][i], run[k][(i + 1) % lanes], f - Math.floor(f))
+  }
+  const reach = Math.round((FOOT.hollowRad / TAU) * lanes)
   const pos = []
   const uv = []
   const col = []
   const index = []
-  let v = 0
-  let last = null
-  for (let k = 0; k < hs.length; k++) {
-    const h = hs[k]
+  for (let k = 0; k < rows.length; k++) {
+    const h = rows[k].h
+    const ring = angles[k]
     const [ax, az] = T.trunkAxis(h)
-    const mean = T.trunkRadius(1.1, h)
-    if (last) v += Math.hypot(h - last.h, mean - last.mean)
-    last = { h, mean }
-    for (let j = 0; j <= AROUND; j++) {
-      const phi = (j / AROUND) * TAU
-      const r = T.trunkRadius(phi, h)
+    const twist = T.trunkTwist(h)
+    for (let j = 0; j < ring.length; j++) {
+      const phi = ring[j]
+      const r = T.trunkSkin(phi, h)
       const x = ax + Math.cos(phi) * r
       const z = az + Math.sin(phi) * r
       pos.push(x, h, z)
-      uv.push(((phi + T.trunkTwist(h)) / TAU) * S.barkAround, v / S.barkMm)
+      uv.push(((phi + twist) / TAU) * S.barkAround, along(k, phi + twist) / S.barkMm)
       const ridge = T.trunkRidge(phi, h)
-      const near = tubeSolid(x, h, z)
+      const near = k < join ? limbSolid(x, h, z) : boughSolid(x, h, z)
       const crotch = h > 4 ? smooth(-0.1, 1.3, near) : 1
       const low = 0.8 + 0.2 * smooth(-1, 5, h)
-      const shade = (0.42 + 0.58 * Math.pow(smooth(0.05, 0.9, ridge), 1.4)) * (0.4 + 0.6 * crotch) * low
-      const warm = 0.94 + 0.12 * hash(Math.round(((phi + T.trunkTwist(h)) / TAU) * 11) + 7)
-      col.push(shade * warm, shade * (0.98 + 0.04 * hash(k * 0.37)), shade * (2 - warm) * 0.98)
+      let rim = r
+      if (k < join) {
+        const c = Math.round(((phi + twist) / TAU) * lanes)
+        for (let d = -reach; d <= reach; d++) rim = Math.max(rim, lane[k][(((c + d) % lanes) + lanes) % lanes])
+      }
+      const hollow = 1 - FOOT.hollow * smooth(FOOT.hollowMm[0], FOOT.hollowMm[1], rim - r) * smooth(S.rise - 0.5, S.rise - 2, h)
+      const shade = (0.42 + 0.58 * Math.pow(smooth(0.05, 0.9, ridge), 1.4)) * (0.4 + 0.6 * crotch) * low * hollow
+      const warm = 0.94 + 0.12 * hash(Math.round(((phi + twist) / TAU) * 11) + 7)
+      col.push(shade * warm, shade * (0.98 + 0.04 * hash(rows[k].k * 0.37)), shade * (2 - warm) * 0.98)
     }
   }
-  for (let k = 0; k < hs.length - 1; k++) {
-    for (let j = 0; j < AROUND; j++) {
-      const a = k * row + j
-      const b = a + row
-      index.push(a, b, a + 1, a + 1, b, b + 1)
+  for (let k = 0; k < rows.length - 1; k++) {
+    const lower = angles[k]
+    const upper = angles[k + 1]
+    let i = 0
+    let j = 0
+    while (i < lower.length - 1 || j < upper.length - 1) {
+      const a = starts[k] + i
+      const b = starts[k + 1] + j
+      const nextLower = i < lower.length - 1 ? lower[i + 1] : Infinity
+      const nextUpper = j < upper.length - 1 ? upper[j + 1] : Infinity
+      if (nextLower <= nextUpper) {
+        index.push(a, b, a + 1)
+        i++
+      } else {
+        index.push(a, b, b + 1)
+        j++
+      }
     }
   }
-  return finish(pos, uv, col, index, hs.length, row)
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3))
+  g.setIndex(index)
+  g.computeVertexNormals()
+  const nor = g.getAttribute('normal')
+  for (let k = 0; k < rows.length; k++) {
+    const a = starts[k]
+    const b = a + angles[k].length - 1
+    const w = new THREE.Vector3(nor.getX(a) + nor.getX(b), nor.getY(a) + nor.getY(b), nor.getZ(a) + nor.getZ(b)).normalize()
+    nor.setXYZ(a, w.x, w.y, w.z)
+    nor.setXYZ(b, w.x, w.y, w.z)
+  }
+  return { geometry: g, rows: rows.length, dense: rows.filter((r) => r.dense).length, share: crowded.share, crowd: crowded.crowd, triangles: index.length / 3 }
 }
 
 function tube(limb, n) {
@@ -214,7 +305,8 @@ async function barkMaps() {
   await writePng(rel('assets-full', 'shared', 'trunk-bark-n.lin.tile.w1024.png'), normalsOf(height, w, h, 5.5), w, h, 3, MAP_PX)
 }
 
-const parts = [column(), ...tubes.map((l, i) => tube(l, i + 1))]
+const stem = column()
+const parts = [stem.geometry, ...tubes.map((t) => tube(t.limb, t.n))]
 const merged = mergeGeometries(parts)
 const triangles = merged.index.count / 3
 writeGlb(rel('assets-full', 'shared', 'trunk-wood.glb'), [fromThree('trunk', merged, { triangles })])
@@ -228,4 +320,4 @@ for (let i = 0; i < at.count; i++) {
   out = Math.max(out, d)
   if (d > -0.5) close++
 }
-console.log(`trunk: ${triangles} triangles in ${parts.length} pieces (${T.limbs.length} chains), bark maps ${MAP_PX} px; no vertex lies more than ${out.toFixed(2)} mm outside the solid, ${((100 * close) / at.count).toFixed(1)}% lie on it or less than 0.5 mm under it`)
+console.log(`trunk: ${triangles} triangles in ${parts.length} pieces (${T.limbs.length} chains), the stem ${stem.triangles} in ${stem.rows} rows, ${stem.dense} of them ${FOOT.around} round at the foot set up to ${(1 + stem.crowd).toFixed(2)} times as close on the roots as between them, bark maps ${MAP_PX} px; no vertex lies more than ${out.toFixed(2)} mm outside the solid, ${((100 * close) / at.count).toFixed(1)}% lie on it or less than 0.5 mm under it`)

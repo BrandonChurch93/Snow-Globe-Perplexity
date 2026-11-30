@@ -325,6 +325,65 @@ function grow(): Limb[] {
 
 export const limbs: readonly Limb[] = grow()
 
+const ROOT_TOP = 6.6
+const ROOT_BLEND = 0.5
+const ROOT_FLANK = 2.4
+const ROOT_FLUTE = 0.45
+const ROOT_STEP = 0.1
+const FLANK_S1 = Math.sqrt(1 + ROOT_FLANK * ROOT_FLANK)
+const FLANK_Q0 = ROOT_FLANK / FLANK_S1
+
+const rootBalls: readonly Float64Array[] = limbs
+  .filter((l) => l.kind === 'root')
+  .map((l) => {
+    const out: number[] = []
+    for (let k = 0; k < l.local.length - 1; k++) {
+      const a = l.local[k]!
+      const b = l.local[k + 1]!
+      const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) / ROOT_STEP))
+      for (let i = k === 0 ? 0 : 1; i <= n; i++) {
+        const t = i / n
+        out.push(lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t), lerp(l.radii[k]!, l.radii[k + 1]!, t))
+      }
+    }
+    return Float64Array.from(out)
+  })
+
+function rootExit(phi: number, h: number): number {
+  const [ax, az] = trunkAxis(h)
+  const cx = Math.cos(phi)
+  const cz = Math.sin(phi)
+  let best = -Infinity
+  for (const b of rootBalls) {
+    for (let o = 0; o < b.length; o += 4) {
+      const dv = b[o + 1]! - h
+      const R2 = b[o + 3]! * b[o + 3]! - dv * dv
+      if (R2 <= 0) continue
+      const rx = b[o]! - ax
+      const rz = b[o + 2]! - az
+      const side = Math.abs(rx * cz - rz * cx)
+      const R = Math.sqrt(R2)
+      const exit = rx * cx + rz * cz + (side < R * FLANK_Q0 ? Math.sqrt(R2 - side * side) : R * FLANK_S1 - ROOT_FLANK * side)
+      if (exit > best) best = exit
+    }
+  }
+  return best
+}
+
+export function trunkSkin(phi: number, h: number): number {
+  const base = trunkRadius(phi, h)
+  if (h >= ROOT_TOP) return base
+  const exit = rootExit(phi, h)
+  if (exit === -Infinity) return base
+  const relief = trunkGirth(h) * RIDGE_DEEP * (trunkRidge(phi, h) - 0.6)
+  const plain = base - relief
+  const d = exit - plain
+  if (d <= -ROOT_BLEND) return base
+  const t = clamp01((d + ROOT_BLEND) / (2 * ROOT_BLEND))
+  const fillet = Math.max(ROOT_BLEND - Math.abs(d), 0) / ROOT_BLEND
+  return Math.max(plain, exit) + 0.25 * ROOT_BLEND * fillet * fillet + relief * (1 - (1 - ROOT_FLUTE) * t * t * (3 - 2 * t))
+}
+
 export const foot: Vec3 = [FOOT_X, footGround(), FOOT_Z]
 
 export const localPads: readonly Pad[] = PADS.map((p) => ({ at: p.at, size: p.size, dir: padFrame(p.lean, p.tip).up }))
@@ -486,7 +545,7 @@ export const padAxes = (pad: Pad): { up: Vec3; side: Vec3; depth: Vec3 } => {
   return { up, side, depth: [side[1] * up[2] - side[2] * up[1], side[2] * up[0] - side[0] * up[2], side[0] * up[1] - side[1] * up[0]] }
 }
 
-export const trunkShape = { deep: DEEP_H, flare: FLARE_H, fork: FORK_H, top: TOP_H, barkMm: BARK_MM, barkAround: BARK_AROUND, footX: FOOT_X, footZ: FOOT_Z }
+export const trunkShape = { deep: DEEP_H, flare: FLARE_H, fork: FORK_H, top: TOP_H, rise: ROOT_RISE, barkMm: BARK_MM, barkAround: BARK_AROUND, footX: FOOT_X, footZ: FOOT_Z }
 
 interface Chain {
   box: Float64Array
@@ -570,7 +629,7 @@ function columnSolid(x: number, y: number, z: number): number {
   const rho = Math.hypot(dx, dz)
   const past = Math.max(h - TOP_H, DEEP_H - h, 0)
   if (rho > COLUMN_REACH) return Math.hypot(rho - COLUMN_REACH + 1, past)
-  const side = (rho - trunkRadius(Math.atan2(dz, dx), hc)) * COLUMN_SLOPE
+  const side = (rho - trunkSkin(Math.atan2(dz, dx), hc)) * COLUMN_SLOPE
   return past > 0 ? Math.hypot(Math.max(side, 0), past) : side
 }
 
