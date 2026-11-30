@@ -28,6 +28,16 @@ const LAMP_ON_WOOD = { power: 160, reachMm: 14, wrap: -0.35 }
 const LAMP_ON_SNOW = { power: 1.5, reachMm: 14, wrap: 0.6 }
 const LAMP_SHIFT: Vec3 = [-3, 0, -5]
 const FILL_ON_WOOD = { power: 1.3, reachMm: 1000, wrap: 0.4 }
+/**
+ * What the snow round the foot throws back onto the wood. The side of the stem turned from the lamp had the one far fill
+ * and nothing else, on a bark that gives back a tenth of what falls on it, and stood black over white snow. Snow under an
+ * open sky throws that sky's light up onto what stands in it: cool, strongest at the foot and gone by the boughs. Five
+ * lights lie on the snow in an arc round the side turned from the lamp, `outMm` from the stem's axis and `upMm` over the
+ * ground, each with its share of the power; their short reach makes the fall up the stem. On the lamp's side the wood
+ * that faces the lamp has the lamp, beside which this is next to nothing; a groove there that faces away gets it too.
+ */
+const SNOW_ON_WOOD = { power: 32, reachMm: 7, wrap: 0.1, outMm: 9.5, upMm: 0.5, arcDeg: [-60, -30, 0, 35, 85], share: [0.65, 1, 1, 1, 1.2] }
+const SNOW_LIGHT: [number, number, number] = [0.18, 0.36, 1]
 const SKY_ON_SNOW = { power: 1.7, reachMm: 14, wrap: 0.15 }
 const SKY_FROM: Vec3 = [20, 42, 7]
 const FILL_FROM: Vec3 = [40, 20, 60]
@@ -247,6 +257,16 @@ function lampOn(on: { power: number; reachMm: number; wrap: number }): GlowLight
   return { at: [flame[0] + LAMP_SHIFT[0], flame[1] + LAMP_SHIFT[1], flame[2] + LAMP_SHIFT[2]], color: tones.lampLight, ...on, phase: 0.1 }
 }
 
+function snowOnWood(): GlowLight[] {
+  const foot = placePoint([0, 0, 0])
+  const lamp = lampOn(LAMP_ON_WOOD).at
+  const away = Math.atan2(foot[2] - lamp[2], foot[0] - lamp[0])
+  return SNOW_ON_WOOD.arcDeg.map((deg, i) => {
+    const a = away + (deg * Math.PI) / 180
+    return { at: placePoint([SNOW_ON_WOOD.outMm * Math.cos(a), SNOW_ON_WOOD.upMm, SNOW_ON_WOOD.outMm * Math.sin(a)]), color: SNOW_LIGHT, power: SNOW_ON_WOOD.power * SNOW_ON_WOOD.share[i]!, reachMm: SNOW_ON_WOOD.reachMm, wrap: SNOW_ON_WOOD.wrap, phase: 0.6 }
+  })
+}
+
 const onSnow = (): GlowLight[] => [...bulbs(GLOW.snow), lampOn(LAMP_ON_SNOW), { at: placePoint(SKY_FROM), color: tones.sheen, ...SKY_ON_SNOW, phase: 0.6 }]
 
 function* placedInSteps(name: string, lit: readonly GlowLight[]): Generator<void, THREE.BufferGeometry> {
@@ -274,7 +294,7 @@ export function* making(): Generator<void, THREE.Object3D> {
   const snow = stageMaterial({ part, standIn: false, inside: true, miniature: true, change: 'miniature', map: texture(SNOW), color: new THREE.Color(SNOW_TINT[0], SNOW_TINT[1], SNOW_TINT[2]), vertexColors: true, roughness: 0.8, hook: snowHook, key: 'tree-snow' })
   const fill: GlowLight = { at: placePoint(FILL_FROM), color: tones.sheen, ...FILL_ON_WOOD, phase: 0.6 }
   const all = new THREE.Group()
-  const trunk = yield* trunkMaking(part, twinkle, [...bulbs(GLOW.wood), lampOn(LAMP_ON_WOOD), fill], BARK)
+  const trunk = yield* trunkMaking(part, twinkle, [...bulbs(GLOW.wood), lampOn(LAMP_ON_WOOD), fill, ...snowOnWood()], BARK)
   yield
   const crown = solidMesh(yield* placedInSteps('needles', [...bulbs(GLOW.needles), lampOn(LAMP_ON_NEEDLES), { ...fill, ...FILL_ON_NEEDLES, at: placePoint(FILL_ON_NEEDLES_FROM) }]), needles)
   yield
