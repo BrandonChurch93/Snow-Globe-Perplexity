@@ -21,7 +21,7 @@ import { loadConfig } from '../tools/lib/paths.mjs'
 
 type Sound = { rate: number; L: Float64Array; R: Float64Array }
 type Span = { from: number; to: number }
-type Part = { id: string; at: number; fromBar: number; toBar: number; sourceAt: number; seconds: number; barLines: string; firstBarWithMusic: number; lastBarWithMusic: number; thinned: boolean; sections: number; thinnedOver: Span[] }
+type Part = { id: string; at: number; fromBar: number; toBar: number; sourceAt: number; seconds: number; barLines: string; firstBarWithMusic: number; lastBarWithMusic: number; thinned: boolean; sections: number; thinnedOver: (Span & { shakes?: number; landings?: number[] })[] }
 type Placed = { cue: string; at?: number; from?: number; to?: number; globe?: string; shot?: string; globes?: number; index?: number; sounds?: number; stepMs?: number; groupDb?: number; place?: number; leftOverRightDb?: number }
 type Report = {
   seconds: number
@@ -54,6 +54,7 @@ type Lib = {
   globeCues(cut: Cut): GlobeCue[]
   sectionMusic(sec: Record<string, unknown>): string | null
   shakeWindows(cut: Cut): (Span & { first?: number; landing?: number })[]
+  thinnedSpans(cut: Cut): (Span & { first?: number; landing?: number; shot?: string; shakes?: { first: number; landing: number }[]; landings?: number[] })[]
   globeLandings(cut: Cut): number[]
   mixFilm(o: { cut: Cut; which?: string; candidate?: string; keptDir?: string; mapsDir?: string; target?: number }): Mixed
   centre(a: Sound): { audio: Sound; movedDb: number }
@@ -228,6 +229,28 @@ const planCut = (more: Cut = {}): Cut =>
       ...more,
     },
   )
+
+// Order 482, R1 and R2. The same plan with the row shaken as a ripple: the four globes one after another from left to
+// right, 36 frames apart, each for one bar, so that each begins before the one before it has landed. The first begins
+// on frame 1044 and the last lands on frame 1296, the landing of the four at once: a span of 252 frames, 4.2 s.
+const RIPPLE = IDS.map((_, k) => ({ first: 7 * FB + 36 * (k + 1), landing: 8 * FB + 36 * (k + 1) }))
+const rippleCut = (more: Cut = {}): Cut => {
+  const base = planCut()
+  const shot = row(7 * FB, 10 * FB - 1, null)
+  return planCut({
+    globes: [(base.globes as unknown[])[0], { ...shot, globes: shot.globes.map((g, k) => ({ ...g, shake: { to: SEASONS[(k + 1) % 4]!, ...RIPPLE[k]! } })) }],
+    cues: [
+      ...(base.cues as { globe?: string }[]).filter((c) => c.globe === undefined),
+      ...IDS.flatMap((globe, k) => [
+        { cue: 'lift', frame: RIPPLE[k]!.first, at: at(RIPPLE[k]!.first), globe },
+        { cue: `shake-${SEASONS[(k + 1) % 4]!}`, frame: RIPPLE[k]!.first, at: at(RIPPLE[k]!.first), globe },
+        { cue: `land-${SEASONS[(k + 1) % 4]!}`, frame: RIPPLE[k]!.landing, at: at(RIPPLE[k]!.landing), globe },
+        { cue: 'glass-clink', frame: RIPPLE[k]!.landing, at: at(RIPPLE[k]!.landing), globe },
+      ]),
+    ],
+    ...more,
+  })
+}
 
 // How far the stem lies from the track at one gain, over samples [from, to) of the film: the largest difference.
 // `src` is the track's sample that lies on the film's sample `begin`.
@@ -980,4 +1003,121 @@ describe('the music alone is written under the ceiling of the film (order 482, S
     expect(one.record.sha256).toBe(A.sha256(A.encodeWav(m.audio)))
     expect(A.db(A.truePeak(m.audio))).toBeLessThanOrEqual(ceiling)
   }, SLOW)
+})
+
+// Order 482, R1. One thinning under a ripple. The music of the plan with the row shaken as a ripple (RIPPLE above) and
+// of the plan with the four shaken at once, from one folder of made tracks that holds music alone, so that the stem is
+// read against fall's made track. Fall's run begins on frame 576 with the track's bar 2.
+describe('the music under a ripple of globes is thinned once (order 482, R1)', () => {
+  let folderOfMusic = ''
+  let ripple: Mixed
+  let atOnce: Mixed
+  let track: Sound
+  const begin = sampleOf(4 * FB)
+  const src = 2 * SB
+  const first = RIPPLE[0]!.first
+  const last = RIPPLE[3]!.landing
+  // By how many dB the music lies under its track over the samples [from, to) of a film: 0 where it is whole.
+  const under = (x: Mixed, from: number, to: number): number => A.levelDb(x.music, from, to) - (A.levelDb(track, src + from - begin, src + to - begin) + x.report.master.gainDb)
+  beforeAll(() => {
+    folderOfMusic = folder('ripple-music', ['music-winter', 'music-spring', 'music-summer', 'music-fall'])
+    track = trackFile(folderOfMusic, 'music-fall')
+    ripple = A.mixFilm({ cut: rippleCut(), candidate: 'four-tracks', keptDir: folderOfMusic, mapsDir: maps })
+    atOnce = A.mixFilm({ cut: planCut(), candidate: 'four-tracks', keptDir: folderOfMusic, mapsDir: maps })
+  }, SLOW)
+
+  it('shakes of one shot that follow one another before the one before has landed are one span, from the first frame of the first to the last landing', () => {
+    expect([first, last]).toEqual([1044, 1296])
+    expect(A.thinnedSpans(rippleCut())).toEqual([
+      { from: at(FB), to: at(2 * FB), first: FB, landing: 2 * FB },
+      { from: at(3 * FB), to: at(4 * FB), first: 3 * FB, landing: 4 * FB },
+      { from: at(first), to: at(last), first, landing: last, shot: 'row', shakes: RIPPLE, landings: RIPPLE.map((r) => r.landing) },
+    ])
+    // The shakes themselves are told as they were: the ripple is four of them.
+    expect(A.shakeWindows(rippleCut()).length).toBe(6)
+    // Globes shaken at once are one shake (D5), and a cut list without a ripple gives what it always gave.
+    expect(A.thinnedSpans(planCut())).toEqual(A.shakeWindows(planCut()))
+    expect(A.thinnedSpans(planCut()).map((w) => Object.keys(w))).toEqual([['from', 'to', 'first', 'landing'], ['from', 'to', 'first', 'landing'], ['from', 'to', 'first', 'landing']])
+    const old = cutFrom([{ season: 'winter', bars: 2 }, { season: 'spring', bars: 3 }, { season: 'fall', bars: 2 }])
+    delete old.shakes
+    delete old.globes
+    expect(A.thinnedSpans(old)).toEqual([{ from: bar, to: 2 * bar }, { from: 4 * bar, to: 5 * bar }])
+    // A globe that is lifted on the frame on which the one before it lands does not begin before that landing: two
+    // globes shaken so, and a third that begins one frame before the second lands, are a shake and a ripple of two.
+    const shot = row(7 * FB, 10 * FB - 1, null)
+    const steps = [{ first: 7 * FB, landing: 7 * FB + 72 }, { first: 7 * FB + 72, landing: 7 * FB + 144 }, { first: 7 * FB + 143, landing: 7 * FB + 215 }]
+    const stepped = planCut({ globes: [{ ...shot, globes: shot.globes.slice(0, 3).map((g, k) => ({ ...g, shake: { to: SEASONS[k + 1]!, ...steps[k]! } })) }], cues: [] })
+    expect(A.thinnedSpans(stepped).slice(2)).toEqual([
+      { from: at(steps[0]!.first), to: at(steps[0]!.landing), first: steps[0]!.first, landing: steps[0]!.landing },
+      { from: at(steps[1]!.first), to: at(steps[2]!.landing), first: steps[1]!.first, landing: steps[2]!.landing, shot: 'row', shakes: steps.slice(1), landings: [steps[1]!.landing, steps[2]!.landing] },
+    ])
+    // Two shots are never one span: each shot's globes are told alone.
+    const two = planCut({ globes: [{ ...shot, shot: 'left', globes: shot.globes.slice(0, 1).map((g) => ({ ...g, shake: { to: 'spring', ...steps[1]! } })) }, { ...shot, shot: 'right', globes: shot.globes.slice(1, 2).map((g) => ({ ...g, shake: { to: 'summer', ...steps[2]! } })) }], cues: [] })
+    expect(A.thinnedSpans(two).slice(2).map((w) => [w.first, w.landing, w.shakes])).toEqual([[steps[1]!.first, steps[1]!.landing, undefined], [steps[2]!.first, steps[2]!.landing, undefined]])
+  })
+
+  it('the record names the one span with its four shakes and its landings', () => {
+    expect(ripple.report.music.parts.map((p) => [p.id, p.thinned, p.thinnedOver])).toEqual([
+      ['music-winter', true, [{ from: at(FB), to: at(2 * FB) }]],
+      ['music-spring', true, [{ from: at(3 * FB), to: at(4 * FB) }]],
+      ['music-fall', true, [{ from: at(first), to: at(last), shakes: 4, landings: RIPPLE.map((r) => at(r.landing)) }]],
+    ])
+    expect(part(ripple, 'music-fall').sourceAt).toBe(2 * bar)
+  })
+
+  it('the music is whole to the first frame of the first globe, falls from there without a step up at any landing before the last, is nothing at the last landing and whole 2 ms after it', () => {
+    const gain = A.lin(ripple.report.master.gainDb)
+    const a = sampleOf(first)
+    const b = sampleOf(last)
+    // Whole before: the track's own samples at the film's one gain, from the run's rise to the first globe's first frame.
+    expect(apart(ripple.music, track, gain, begin, src, begin + RISE, a)).toBeLessThan(EXACT)
+    // From there it falls. Read every 18 frames, over 20 ms: no reading stands over the one before it.
+    const window = Math.round(0.02 * rate)
+    const marks = Array.from({ length: (last - first) / 18 }, (_, k) => sampleOf(first + 18 * k))
+    const fall = marks.map((s0) => under(ripple, s0, s0 + window))
+    expect(fall[0]!).toBeGreaterThan(-0.5)
+    for (let k = 1; k < fall.length; k++) expect(fall[k]!, `frame ${first + 18 * k} against frame ${first + 18 * (k - 1)}`).toBeLessThan(fall[k - 1]! + 0.25)
+    expect(fall[fall.length - 1]!).toBeLessThan(-9)
+    // Nothing steps up at a landing before the last: the 20 ms after it are not over the 20 ms before it, and the
+    // music has not fallen to nothing there (it lies less than 6 dB under where it lay 18 frames earlier, and the
+    // landing's own sample is not nothing). Before the last landing it has: the track that ends falls to nothing.
+    for (const r of RIPPLE.slice(0, 3)) {
+      const s0 = sampleOf(r.landing)
+      const before = under(ripple, s0 - window, s0)
+      const after = under(ripple, s0, s0 + window)
+      expect(after, `after the landing on frame ${r.landing}`).toBeLessThan(before + 0.25)
+      expect(after, `after the landing on frame ${r.landing}`).toBeGreaterThan(before - 0.25)
+      expect(before, `before the landing on frame ${r.landing}`).toBeGreaterThan(under(ripple, sampleOf(r.landing - 18), sampleOf(r.landing - 18) + window) - 6)
+      expect(ripple.music.L[s0], `frame ${r.landing}`).not.toBe(0)
+    }
+    const whole = peakOf(track.L, src + b - begin, SB) * gain
+    expect(peakOf(ripple.music.L, b - RISE, RISE) / whole).toBeLessThan(1e-3)
+    expect(Math.abs(ripple.music.L[b - 1]!) / whole).toBeLessThan(1e-5)
+    expect(ripple.music.L[b]).toBe(0)
+    // Whole after it, as under every shake: from 2 ms after the last landing the track's own samples, to the film's last beat.
+    expect(apart(ripple.music, track, gain, begin, src, b + RISE, ripple.music.L.length - BEAT)).toBeLessThan(EXACT)
+  })
+
+  it('the fall is the curve of one shake drawn out over the span: at each share of the span the music lies as far under its track as under one shake', () => {
+    // The film with the four shaken at once has one shake of one bar over the same track. At the same share of the
+    // way, read over one twentieth of each span, the two lie within 0.5 dB of each other (MEASURED: within 0.16 dB).
+    const shares = [0.1, 0.25, 0.4, 0.5, 0.6, 0.75, 0.85]
+    const at2 = (x: Mixed, from: number, to: number, share: number): number => {
+      const n = sampleOf(to) - sampleOf(from)
+      const s0 = sampleOf(from) + Math.round((share - 0.025) * n)
+      return under(x, s0, s0 + Math.round(0.05 * n))
+    }
+    const drawn = shares.map((t) => at2(ripple, first, last, t))
+    const one = shares.map((t) => at2(atOnce, FOUR.first, FOUR.landing, t))
+    for (const [k, t] of shares.entries()) expect(drawn[k]! - one[k]!, `at ${t} of the span`).toBeGreaterThan(-0.5)
+    for (const [k, t] of shares.entries()) expect(drawn[k]! - one[k]!, `at ${t} of the span`).toBeLessThan(0.5)
+    // And it is a fall: about 3 dB by a quarter of the way, 6 dB by half and 9 dB by three quarters, and more by the
+    // tone that the rising corner takes off.
+    expect(drawn[1]!).toBeLessThan(-2.5)
+    expect(drawn[3]!).toBeLessThan(-5.5)
+    expect(drawn[5]!).toBeLessThan(-8.5)
+    // The four at once are thinned as they were (D5): one shake, from frame 1152 to frame 1296, and whole before it.
+    expect(part(atOnce, 'music-fall').thinnedOver).toEqual([{ from: at(FOUR.first), to: at(FOUR.landing) }])
+    expect(apart(atOnce.music, track, A.lin(atOnce.report.master.gainDb), begin, src, begin + RISE, sampleOf(FOUR.first))).toBeLessThan(EXACT)
+  })
 })

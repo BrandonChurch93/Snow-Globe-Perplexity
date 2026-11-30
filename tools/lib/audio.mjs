@@ -1370,6 +1370,46 @@ export function shakeWindows(cut) {
   return out.sort((a, b) => a.to - b.to || a.from - b.from)
 }
 
+/**
+ * The spans over which the music is thinned, in seconds of the film without its opening, in the order they end (order
+ * 453, point d; order 482, R1). A shake is a span of its own, from its first frame to its landing, and globes shaken at
+ * once are one shake: for every cut list without a ripple this is what `shakeWindows` gives. Where the shakes of the
+ * globes of one `globes` shot follow one another so that the next begins before the one before it has landed, they are
+ * one span, from the first globe's first frame to the last landing, and the music is thinned once over it. Such a span
+ * names its shot, its shakes and its landings, in frames. A shake that begins on or after the landing of the one before
+ * it is a span of its own.
+ */
+export function thinnedSpans(cut) {
+  const windows = shakeWindows(cut)
+  const fps = Number(cut?.fps)
+  const ripples = []
+  for (const shot of Array.isArray(cut?.globes) ? cut.globes : []) {
+    const own = []
+    for (const x of shot?.globes ?? []) {
+      const first = Number(x?.shake?.first)
+      const landing = Number(x?.shake?.landing)
+      if (!x?.shake || !(fps > 0) || !Number.isFinite(first) || !Number.isFinite(landing) || landing <= first) continue
+      if (!own.some((w) => w.first === first && w.landing === landing)) own.push({ first, landing })
+    }
+    own.sort((a, b) => a.first - b.first || a.landing - b.landing)
+    let group = null
+    for (const w of own) {
+      if (group && w.first < group.landing) {
+        group.shakes.push(w)
+        group.landing = Math.max(group.landing, w.landing)
+      } else {
+        group = { shot: shot.shot, first: w.first, landing: w.landing, shakes: [w] }
+        ripples.push(group)
+      }
+    }
+  }
+  const several = ripples.filter((g) => g.shakes.length > 1)
+  if (!several.length) return windows
+  const inOne = (w) => several.some((g) => g.shakes.some((x) => x.first === w.first && x.landing === w.landing))
+  const spans = several.map((g) => ({ from: g.first / fps, to: g.landing / fps, first: g.first, landing: g.landing, shot: g.shot, shakes: g.shakes, landings: [...new Set(g.shakes.map((x) => x.landing))].sort((a, b) => a - b) }))
+  return [...windows.filter((w) => !inOne(w)), ...spans].sort((a, b) => a.to - b.to || a.from - b.from)
+}
+
 /** The landings of the globes of a cut list's `globes` shots, in frames, each once. */
 export function globeLandings(cut) {
   const frames = (Array.isArray(cut?.globes) ? cut.globes : []).flatMap((g) => (g?.globes ?? []).map((x) => Number(x?.shake?.landing))).filter(Number.isFinite)
@@ -1534,7 +1574,7 @@ export function mixFilm({ cut, which = 'b', candidate = 'blockout', keptDir = KE
         run.sections.push(index)
       } else runs.push({ id, from: sec.from, to: sec.to, sections: [index] })
     })
-    const windows = shakeWindows(cut)
+    const windows = thinnedSpans(cut)
     const seen = {}
     for (const run of runs) {
       const lastRun = run.sections.includes(sections.length - 1)
@@ -1567,6 +1607,11 @@ export function mixFilm({ cut, which = 'b', candidate = 'blockout', keptDir = KE
       const begin = Math.round((run.from + offset) * rate)
       // The run is laid in pieces that end on the landings inside it. A piece is the track's own samples, in their
       // place: piece after piece reads on in the kept file where the one before stopped, so the bar lines hold.
+      // Order 482, R1: of a ripple, the shakes of one shot's globes that follow one another before the one before
+      // has landed, only the last landing ends a piece (thinnedSpans). The piece is thinned once, from the first
+      // globe's first frame to that landing, by the curve of one shake drawn out over the span (`thin` lays its fall
+      // of THIN_DB, its corner and its blend by the share of the span that has passed). Its last fall to nothing
+      // stays THIN_TAIL long, as under a shake of any length. So nothing steps up at a landing before the last.
       const landings = windows.filter((w) => w.to > run.from + near && w.to < run.to + near)
       const ends = [...new Set([...landings.map((w) => Math.min(len, Math.round((w.to - run.from) * rate))), len])].sort((x, y) => x - y)
       const thinnedOver = []
@@ -1582,7 +1627,7 @@ export function mixFilm({ cut, which = 'b', candidate = 'blockout', keptDir = KE
         if (shake) {
           const start = Math.max(run.from + from / rate, shake.from)
           thin(piece, start + offset, shake.to + offset)
-          thinnedOver.push({ from: round(start + offset, 4), to: round(shake.to + offset, 4) })
+          thinnedOver.push({ from: round(start + offset, 4), to: round(shake.to + offset, 4), ...(shake.shakes ? { shakes: shake.shakes.length, landings: shake.landings.map((f) => round(f / cut.fps + offset, 4)) } : {}) })
         }
         add(music, piece, 0)
         from = to
