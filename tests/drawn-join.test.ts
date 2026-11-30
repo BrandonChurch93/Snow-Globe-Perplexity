@@ -164,6 +164,8 @@ const ALL = [...A, ...B.filter((i) => i !== 132)].sort((x, y) => x - y)
 const TOLERANCE = 30
 
 beforeAll(async () => {
+  const absent = ['ffmpeg', 'ffprobe'].filter((bin) => spawnSync(bin, ['-version'], { stdio: 'ignore' }).error)
+  if (absent.length) throw new Error(`tests/drawn-join.test.ts needs ffmpeg and ffprobe on the path: ${absent.join(' and ')} ${absent.length === 1 ? 'was' : 'were'} not found`)
   root = fs.mkdtempSync(path.join(os.tmpdir(), 'drawn-join-'))
   planFile = at('plan.json')
   fs.writeFileSync(planFile, `${JSON.stringify(plan, null, 2)}\n`)
@@ -178,6 +180,7 @@ beforeAll(async () => {
   c.frames[36] = again.frames[36]
   fs.copyFileSync(at('c2', frameName(36)), at('c', frameName(36)))
   fs.writeFileSync(at('c', 'frames.json'), `${JSON.stringify(c, null, 2)}\n`)
+  await machine(at('all'), ALL)
   await platesFolder(at('plates'), { [frameName(288)]: PLATES[288]!, '324.png': PLATES[324]!, 'frame-000360.jpg': PLATES[360]!, 'readme.txt': [0, 0, 0] })
   wavFile(at('long.wav'), 9, 1)
   wavFile(at('short.wav'), 2, 1)
@@ -204,11 +207,12 @@ describe('a plan drawn on several machines: the test plan', () => {
 
 describe('gather: the folders of several machines into one (order 458, 3a)', () => {
   it('takes the frames of three machines, counts a frame that is there twice with the same bytes, names one that is there twice with other bytes, and keeps the first', () => {
+    const into = at('three', 'into')
     const { say, said } = quiet()
-    const got = gatherFrames({ plan, sha, list, tier: 'draft', format: 'preview', engine: ENGINE, from: [at('a'), at('b'), at('c')], dir: at('all'), say })
+    const got = gatherFrames({ plan, sha, list, tier: 'draft', format: 'preview', engine: ENGINE, from: [at('a'), at('b'), at('c')], dir: into, say })
     expect(Object.keys(got.record.frames).map(Number)).toEqual(ALL)
-    expect(fs.readdirSync(at('all')).sort()).toEqual([...ALL.map(frameName), 'frames.json', 'twice.json'].sort())
-    for (const i of ALL) expect(sha256(fs.readFileSync(at('all', frameName(i)))), `frame ${i}`).toBe(got.record.frames[i].sha256)
+    expect(fs.readdirSync(into).sort()).toEqual([...ALL.map(frameName), 'frames.json', 'twice.json'].sort())
+    for (const i of ALL) expect(sha256(fs.readFileSync(path.join(into, frameName(i)))), `frame ${i}`).toBe(got.record.frames[i].sha256)
     expect(got.record.gathered.from.map((s: Any) => [path.basename(s.dir), s.listed, s.taken, s.sameBytesTwice, s.otherBytesTwice])).toEqual([
       ['a', 12, 12, 0, 0],
       ['b', 15, 14, 1, 0],
@@ -219,15 +223,16 @@ describe('gather: the folders of several machines into one (order 458, 3a)', () 
     expect(other).not.toBe(first)
     expect(got.twice).toEqual([{ frame: 0, kept: { from: at('a'), sha256: first }, other: [{ from: at('c'), sha256: other }] }])
     expect(got.record.gathered.twice).toEqual(got.twice)
-    expect(sha256(fs.readFileSync(at('all', frameName(0))))).toBe(first)
+    expect(sha256(fs.readFileSync(path.join(into, frameName(0))))).toBe(first)
     expect(said.join('\n')).toContain(`frame 0 is there twice with other bytes: kept ${first.slice(0, 16)} of ${at('a')}, left ${other.slice(0, 16)} of ${at('c')}`)
-    expect(said.at(-1)).toBe(`gathered 26 frames, 0 to 287, of the 432 of the plan test-join into ${at('all')}`)
+    expect(said.at(-1)).toBe(`gathered 26 frames, 0 to 287, of the 432 of the plan test-join into ${into}`)
     expect(got.refused).toEqual([])
     expect(got.faults).toBe(true)
   })
 
   it("leaves a folder that can be drawn into further and joined: its head is a machine's own, with what was gathered beside it", () => {
-    const record = JSON.parse(fs.readFileSync(at('all', 'frames.json'), 'utf8'))
+    const { record } = gatherFrames({ plan, sha, list, tier: 'draft', format: 'preview', engine: ENGINE, from: [at('a'), at('b'), at('c')], dir: at('head', 'into'), say: () => {} })
+    expect(JSON.parse(fs.readFileSync(at('head', 'into', 'frames.json'), 'utf8'))).toEqual(JSON.parse(JSON.stringify(record)))
     const one = JSON.parse(fs.readFileSync(at('a', 'frames.json'), 'utf8'))
     expect(JSON.stringify(headOf(record))).toBe(JSON.stringify(headOf(one)))
     expect(JSON.stringify(headOf(one))).toBe(JSON.stringify({ ...one, list: undefined, frames: undefined }))
@@ -285,21 +290,19 @@ describe('gather: the folders of several machines into one (order 458, 3a)', () 
   })
 
   it('gathers again into the same folder, where what is there stays, and not into a folder of another engine', async () => {
-    await machine(at('d'), [6, 0], {}, 2)
+    const into = at('again', 'into')
     const { say } = quiet()
-    const got = gatherFrames({ plan, sha, list, tier: 'draft', format: 'preview', engine: ENGINE, from: [at('d'), at('all')], dir: at('all'), say })
+    gatherFrames({ plan, sha, list, tier: 'draft', format: 'preview', engine: ENGINE, from: [at('a'), at('b'), at('c')], dir: into, say })
+    await machine(at('again', 'd'), [6, 0], {}, 2)
+    const got = gatherFrames({ plan, sha, list, tier: 'draft', format: 'preview', engine: ENGINE, from: [at('again', 'd'), into], dir: into, say })
     expect(Object.keys(got.record.frames).map(Number)).toEqual([...ALL, 6].sort((x, y) => x - y))
     expect(got.record.gathered.from.map((s: Any) => [path.basename(s.dir), s.taken, s.otherBytesTwice])).toEqual([
-      ['all', 26, 0],
+      ['into', 26, 0],
       ['d', 1, 1],
     ])
     expect(got.record.gathered.twice.map((t: Any) => [t.frame, path.basename(t.kept.from), t.other.map((o: Any) => path.basename(o.from))])).toEqual([[0, 'a', ['c', 'd']]])
-    expect(sha256(fs.readFileSync(at('all', frameName(0))))).toBe(sha256(fs.readFileSync(at('a', frameName(0)))))
-    fs.rmSync(at('all', frameName(6)))
-    const back = JSON.parse(fs.readFileSync(at('all', 'frames.json'), 'utf8'))
-    delete back.frames[6]
-    fs.writeFileSync(at('all', 'frames.json'), `${JSON.stringify(back, null, 2)}\n`)
-    expect(() => gatherFrames({ plan, sha, list, tier: 'draft', format: 'preview', engine: 'bbbbbbbbbbbbbbbb', from: [at('a')], dir: at('all'), say })).toThrow(/the folder to gather into, cannot be gathered into: it is of another engine \(aaaaaaaaaaaaaaaa, where bbbbbbbbbbbbbbbb is asked\)/)
+    expect(sha256(fs.readFileSync(path.join(into, frameName(0))))).toBe(sha256(fs.readFileSync(at('a', frameName(0)))))
+    expect(() => gatherFrames({ plan, sha, list, tier: 'draft', format: 'preview', engine: 'bbbbbbbbbbbbbbbb', from: [at('a')], dir: into, say })).toThrow(/the folder to gather into, cannot be gathered into: it is of another engine \(aaaaaaaaaaaaaaaa, where bbbbbbbbbbbbbbbb is asked\)/)
   })
 
   it('is one command: --gather with the folders one after another or with commas, and --engine', async () => {
@@ -717,6 +720,30 @@ describe('the join by itself holds the folder: its engine, tier, format and plan
     expect([joined.otherBytes, joined.drawnFrames, joined.faults]).toEqual([[6], 26, ['the picture of frame 6 does not have the bytes that the record names, and is not joined']])
     expect(far(colourIn(at('s3-bytes', 'film.mp4'), 3, 'middle'), colourOf(0)), 'frame 6 of the film is shown by frame 0').toBeLessThan(TOLERANCE)
   }, 60_000)
+})
+
+describe('the file looks for ffmpeg and ffprobe first, and so does the join (order 466 should 4)', () => {
+  const repo = path.resolve(__dirname, '..')
+  const without = (dir: string): NodeJS.ProcessEnv => ({ ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('VITEST'))), PATH: dir, TMPDIR: dir })
+
+  it('fails in one plain line where they are not on the path, before it writes a folder and without waiting', () => {
+    const nothing = at('s4', 'nothing')
+    fs.mkdirSync(nothing, { recursive: true })
+    const r = spawnSync(process.execPath, ['node_modules/vitest/vitest.mjs', 'run', 'tests/drawn-join.test.ts', '-t', 'is a valid plan of two bars'], { cwd: repo, encoding: 'utf8', env: without(nothing), timeout: 50_000 })
+    expect(`${r.stdout}${r.stderr}`.replace(/\u001b\[[0-9;]*m/g, '')).toContain('Error: tests/drawn-join.test.ts needs ffmpeg and ffprobe on the path: ffmpeg and ffprobe were not found\n')
+    expect(r.status).toBe(1)
+    expect(fs.readdirSync(nothing)).toEqual([])
+  })
+
+  it('ends the join in one plain line with exit code 1 where they are not found, and writes no film', async () => {
+    const nothing = at('s4-join', 'nothing')
+    fs.mkdirSync(nothing, { recursive: true })
+    await machine(at('s4-join', 'frames'), ALL)
+    const r = spawnSync(process.execPath, ['tools/animatic.mjs', '--plan', planFile, '--join', '--step', '12', '--engine', ENGINE, '--frames', at('s4-join', 'frames'), '--plates', at('plates'), '--out', at('s4-join', 'film.mp4')], { cwd: repo, encoding: 'utf8', env: without(nothing), timeout: 50_000 })
+    expect(r.stderr).toBe('ffmpeg and ffprobe were not found on this machine: the join needs ffmpeg to write the film and ffprobe to read it back\n')
+    expect(r.status).toBe(1)
+    expect(fs.readdirSync(at('s4-join')).sort()).toEqual(['frames', 'nothing'])
+  })
 })
 
 describe('the frames of a globes shot come from plates (order 458, 3d)', () => {

@@ -451,6 +451,8 @@ export async function joinDrawn({ dir, out, list, of = {}, step, partial = false
   if (!Number.isInteger(per)) throw new Error(`the film's ${list.fps} frames a second are not a whole number of times film.previewFps (${rate})`)
   step ??= per
   if (!Number.isInteger(step) || step < 1) throw new Error(`the step is not a whole number of frames, one or more: ${step}`)
+  const absent = ['ffmpeg', 'ffprobe'].filter((bin) => spawnSync(bin, ['-version'], { stdio: 'ignore' }).error)
+  if (absent.length) throw new Error(`${absent.join(' and ')} ${absent.length === 1 ? 'was' : 'were'} not found on this machine: the join needs ffmpeg to write the film and ffprobe to read it back`)
   const wav = sound ? soundOf(sound) : null
   const there = Object.keys(record.frames).map(Number).filter((i) => fs.existsSync(path.join(dir, name(i)))).sort((a, b) => a - b)
   const otherBytes = there.filter((i) => fileSha(path.join(dir, name(i))) !== record.frames[i]?.sha256)
@@ -570,11 +572,12 @@ export async function joinDrawn({ dir, out, list, of = {}, step, partial = false
     { stdio: ['pipe', 'inherit', 'inherit'] },
   )
   const done = new Promise((resolve, reject) => {
-    ff.on('error', reject)
+    ff.on('error', (err) => reject(new Error(`ffmpeg could not be run: ${err.message}`)))
     ff.on('close', (code) => (code === 0 ? resolve() : reject(new Error(`ffmpeg ended with code ${code}`))))
   })
+  done.catch(() => {})
   ff.stdin.on('error', () => {})
-  for (let n = 0; n < total; n++) if (!ff.stdin.write(await frameAt(n))) await new Promise((resolve) => ff.stdin.once('drain', resolve))
+  for (let n = 0; n < total; n++) if (!ff.stdin.write(await frameAt(n))) await Promise.race([new Promise((resolve) => ff.stdin.once('drain', resolve)), done])
   ff.stdin.end()
   await done
   const seconds = total / rate
