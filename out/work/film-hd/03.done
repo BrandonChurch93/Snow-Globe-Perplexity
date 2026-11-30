@@ -1,0 +1,16 @@
+Film hd 03, frame_helper_1
+commit drawn on: 87841641053f204eea0cb5459dd1c730038162db
+engine: edec10f0bc22222c
+calibration pixelsSha256: b787bfddbdcb884b3aec15586ae903a16d802c3c99d24e5b98b8aa78d3ed049b
+piece 1, frames 1296 to 1367: chunk-1296-1366.mp4
+  sha256 in its record: 03977e96e0776bb473aff56cdc70546e7eac8dc56ec5619f573db1fd2586c010
+  tool line: rendered 36 frames at 68.24 s a frame
+  wall time: 23:31:58 Nov 29 to 00:13:20 Nov 30 UTC, 2482 s, one run
+piece 2, frames 1152 to 1223: chunk-1152-1222.mp4
+  sha256 in its record: 70562e4b91cbe890bb9a6f1ff02df09cbe1562299a914490c4c6ff463fa819d6
+  tool line: rendered 36 frames at 55.02 s a frame
+  wall time: 00:13:21 to 00:46:48 Nov 30 UTC, 2007 s, one run
+piece 3, frames 1224 to 1295: chunk-1224-1294.mp4
+  sha256 in its record: a13ec83bee5bc250fa8bf46a8409969e9676c0d9bbe0ce3bebe312e98c41d4f7
+  tool line: rendered 36 frames at 50.21 s a frame
+  wall time: 00:46:49 to 01:17:23 Nov 30 UTC, 1834 s, one run
