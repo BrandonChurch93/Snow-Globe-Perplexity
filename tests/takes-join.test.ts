@@ -647,4 +647,15 @@ describe('the words that stay in the part of the join (order 478, should 4 and s
       usePlan(null)
     }
   })
+
+  it('keeps one short comment on joinsNext, which says why it asks no frame, and none on wayOf: with the line of the maps and the older one on byFrame that is every comment from the maps to wayOf', () => {
+    const joins = lines.findIndex((l) => l.startsWith('export function joinsNext('))
+    const way = lines.findIndex((l) => l.startsWith('function wayOf('))
+    expect(lines[joins - 1]).toBe('/** Decided from the cameras as given and the declared way, never from a frame, so the longer way cannot change its own decision. */')
+    expect(lines.slice(way - 2, way)).toEqual(['const ways = new WeakMap<Cut, Map<string, number>>()', ''])
+    const said = lines.slice(legs - 1, way).filter((l) => /^\s*(\/\*|\*|\/\/)/.test(l))
+    expect(said.length).toBe(3)
+    expect(said.map((l) => l.split(' ').slice(0, 3).join(' '))).toEqual(['/** A cut', '/** With one', '/** Decided from'])
+    expect(lines.slice(joins, way).some((l) => l.includes('//') || l.includes('/*'))).toBe(false)
+  })
 })

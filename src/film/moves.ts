@@ -426,7 +426,7 @@ export function takeAt(cut: Cut, frame: number): TakeSpan {
   return cut.takes.at(-1)!
 }
 
-/** A moving take whose `to` is the camera that the next take of its shot is given to begin on goes on over the join. Read from the two cameras as the plan gives them, never from a frame. */
+/** Decided from the cameras as given and the declared way, never from a frame, so the longer way cannot change its own decision. */
 export function joinsNext(cut: Cut, index: number): boolean {
   const take = cut.takes[index]
   const next = cut.takes[index + 1]
@@ -446,7 +446,6 @@ export function joinsNext(cut: Cut, index: number): boolean {
 
 const ways = new WeakMap<Cut, Map<string, number>>()
 
-/** The frames a take's way is laid over: to its last frame, and one frame more where it joins the next take, on whose first frame it is on its `to`. */
 function wayOf(cut: Cut, take: TakeSpan): number {
   let all = ways.get(cut)
   if (!all) ways.set(cut, (all = new Map()))
