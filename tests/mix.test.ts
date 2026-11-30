@@ -3249,6 +3249,119 @@ describe('the keys of the opening (decision 330)', () => {
   })
 })
 
+// Decision 436 of kit/PROGRESS.md. The sound files are not in git. Where they are missing, the two tests above that read
+// audio/final/film-a.wav are skipped, and the tests on made-up sounds take each gain from its own rule, so a gain
+// changed in tools/lib/audio.mjs with no new final mix passed every test that ran there. These tests read no sound
+// file. They hold each rule of the opening against two tracked files: the record of the shipped mix,
+// audio/final/film-a.json, which names the gain each sound was laid at and what the finished film read there, and the
+// cut list. The gain of the rule is the gain of the record. The record names one sound on each frame the cut names,
+// from the first sample of that frame, and none on another frame. What the record read lies inside the limit the rule
+// asks. The mix was made with no gain given by hand and nothing left out, from the files the set's record names. So a
+// changed gain is red here until the film is mixed again and its record is committed.
+// The limit: these hold the record, not the wav. That the wav reads what its record says is held by the two tests
+// above, where the wav lies in the workspace, and by the gate of the final mix.
+describe('the gains of the opening held against the record of the shipped mix, with no sound file read (decision 436)', () => {
+  type ShippedCut = { fps: number; opening: { steps: number[]; lastDone: number; cues: KeyCue[] } }
+  type Shipped = {
+    args: { skip: string[]; gains: Record<string, number> }
+    placed: { cue: string; frame?: number; sample?: number; file?: string }[]
+    typing: {
+      keys: number
+      taps: number
+      withoutKey: number
+      keysWithoutTap: number
+      largestOffsetSamples: number
+      files: Record<string, number>
+      sameFileTwice: number
+      gainDb: number
+      level: { shortTermLufs: number; truePeakDb: number; wanted: { shortTermLufs: number; withinLu: number; maxTruePeakDb: number }; inside: boolean }
+    }
+    levelChange: LevelChange
+    buildSteps: BuildSteps
+    send: SendReport
+    inputs: Record<string, string>
+  }
+  const shipped = (): Shipped => A.readJson(path.join('audio', 'final', 'film-a.json')) as Shipped
+  const shippedCut = (): ShippedCut => A.readJson('cut/CUTLIST.json') as ShippedCut
+  const ofSet = (name: string): string | undefined => (A.readJson(path.join(A.KEPT, A.TYPING.dir, 'set.json')) as { files: { name: string; sha256: string }[] }).files.find((f) => f.name === `${name}.wav`)?.sha256
+  const how = (rule: string, entry: string): string => `${rule} of tools/lib/audio.mjs against ${entry} of audio/final/film-a.json: after a change of the gain the film is mixed again (npm run mix -- --final) and its record committed`
+  // The mix as it was run: nothing left out and no gain given by hand, so each gain the record names is the gain of
+  // its rule on that day. And each file it laid is the file the set's record names.
+  const madeByTheRules = (record: Shipped, files: string[]): void => {
+    expect(record.args.skip).toEqual([])
+    expect(record.args.gains).toEqual({})
+    expect(files.length).toBeGreaterThan(0)
+    for (const name of files) {
+      expect(ofSet(name), name).toMatch(/^[0-9a-f]{64}$/)
+      expect(record.inputs[`typing:${name}`], name).toBe(ofSet(name))
+    }
+  }
+
+  it('holds the gain of the build steps: the gain of the rule is the gain the record names, with one tick on each frame of opening.steps and each read inside its band', () => {
+    const cut = shippedCut()
+    const record = shipped()
+    const steps = cut.opening.steps
+    const bs = record.buildSteps
+    expect(steps.length).toBeGreaterThan(0)
+    expect(steps).not.toContain(cut.opening.lastDone)
+    expect(A.STEPS.gainDb, how('STEPS.gainDb', 'buildSteps.gainDb')).toBe(bs.gainDb)
+    madeByTheRules(record, [A.STEPS.file])
+    // One tick on each frame of the cut's build steps and on no other, from the first sample of its frame.
+    expect(bs).toMatchObject({ frames: A.STEPS.name, steps: steps.length, laid: steps.length, wanted: { truePeakDb: A.STEPS.truePeakDb, withinDb: A.STEPS.withinDb }, inside: true })
+    expect(bs.ticks.map((t) => [t.frame, t.sample, t.file])).toEqual(steps.map((f) => [f, (f * rate) / cut.fps, A.STEPS.file]))
+    // What the finished film read on each tick lies inside the band of the rule.
+    for (const t of bs.ticks) expect(Math.abs(t.truePeakDb - A.STEPS.truePeakDb), `the tick on frame ${t.frame}`).toBeLessThanOrEqual(A.STEPS.withinDb)
+  })
+
+  it("holds the gain of the level change's ticks in the same manner: one tick on each press the cut names, each read inside its band", () => {
+    const cut = shippedCut()
+    const record = shipped()
+    const presses = cut.opening.cues.filter((c) => c.cue === A.PRESSES.level.cue)
+    const lc = record.levelChange
+    expect(presses.length).toBeGreaterThan(0)
+    expect(A.PRESSES.level.gainDb, how('PRESSES.level.gainDb', 'levelChange.gainDb')).toBe(lc.gainDb)
+    madeByTheRules(record, presses.map((c) => c.file))
+    expect(lc).toMatchObject({ cue: A.PRESSES.level.cue, presses: presses.length, laid: presses.length, wanted: { truePeakDb: A.PRESSES.level.truePeakDb, withinDb: A.PRESSES.level.withinDb }, inside: true })
+    expect(lc.ticks.map((t) => [t.frame, t.sample, t.file])).toEqual(presses.map((c) => [c.frame, (c.frame * rate) / cut.fps, c.file]))
+    for (const t of lc.ticks) expect(Math.abs(t.truePeakDb - A.PRESSES.level.truePeakDb), `the tick on frame ${t.frame}`).toBeLessThanOrEqual(A.PRESSES.level.withinDb)
+  })
+
+  it('holds the gain of Send in the same manner: the one Send on the frame the cut names, read inside its band and under its peak', () => {
+    const cut = shippedCut()
+    const record = shipped()
+    const presses = cut.opening.cues.filter((c) => c.cue === A.PRESSES.send.cue)
+    const sn = record.send
+    const rule = A.PRESSES.send
+    expect(presses.length).toBe(1)
+    expect(rule.gainDb, how('PRESSES.send.gainDb', 'send.gainDb')).toBe(sn.gainDb)
+    madeByTheRules(record, presses.map((c) => c.file))
+    expect(sn).toMatchObject({ cue: rule.cue, presses: 1, laid: 1, ownTakeLaid: 0, wanted: { lufs: rule.lufs, withinLu: rule.withinLu, maxTruePeakDb: rule.maxTruePeakDb, windowSeconds: rule.windowSeconds, hopSeconds: rule.hopSeconds }, inside: true })
+    expect(sn.sends.map((s) => [s.frame, s.sample, s.file])).toEqual(presses.map((c) => [c.frame, (c.frame * rate) / cut.fps, c.file]))
+    for (const s of sn.sends) {
+      expect(Math.abs(s.loudestLufs - rule.lufs), `Send on frame ${s.frame}`).toBeLessThanOrEqual(rule.withinLu)
+      expect(s.truePeakDb, `Send on frame ${s.frame}`).toBeLessThan(rule.maxTruePeakDb)
+    }
+  })
+
+  it('holds the gain of the keys in the same manner: one tap on each key the cut names, the typing read inside its band and under its peak', () => {
+    const cut = shippedCut()
+    const record = shipped()
+    const keys = cut.opening.cues.filter((c) => c.cue === A.TYPING.cue)
+    const ty = record.typing
+    expect(keys.length).toBeGreaterThan(0)
+    expect(A.TYPING.gainDb, how('TYPING.gainDb', 'typing.gainDb')).toBe(ty.gainDb)
+    const times: Record<string, number> = {}
+    for (const k of keys) times[k.file] = (times[k.file] ?? 0) + 1
+    madeByTheRules(record, Object.keys(times))
+    expect(ty).toMatchObject({ keys: keys.length, taps: keys.length, withoutKey: 0, keysWithoutTap: 0, largestOffsetSamples: 0, sameFileTwice: 0, files: times })
+    expect(Object.keys(ty.files).sort()).toEqual(Object.keys(times).sort())
+    expect(record.placed.filter((p) => p.cue === A.TYPING.cue).map((p) => [p.frame, p.sample, p.file])).toEqual(keys.map((k) => [k.frame, (k.frame * rate) / cut.fps, k.file]))
+    expect(ty.level).toMatchObject({ wanted: { shortTermLufs: A.TYPING.shortTermLufs, withinLu: A.TYPING.withinLu, maxTruePeakDb: A.TYPING.maxTruePeakDb }, inside: true })
+    expect(Math.abs(ty.level.shortTermLufs - A.TYPING.shortTermLufs)).toBeLessThanOrEqual(A.TYPING.withinLu)
+    expect(ty.level.truePeakDb).toBeLessThanOrEqual(A.TYPING.maxTruePeakDb)
+  })
+})
+
 // Decision 146 of kit/PROGRESS.md: the app keeps the film's distances between every sound that plays in a shake, at
 // its own lower level. Touch and impact take the music's trim, as the ambience did; a shake takes the film's own step
 // on top, from the one constant SHAKE, and rises over its first moment in the sprite's own audio.
