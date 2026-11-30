@@ -87,7 +87,15 @@ export function cutDifference(has, want) {
 }
 
 export const framesDir = (plan, format, tier) => rel('out', 'work', 'animatic', `${plan.id}-${format}-${tier}`)
-export const joinedFile = (plan, strip = true) => rel('out', `animatic-${plan.id}${strip ? '' : '-nostrip'}.${cfg.export.container}`)
+/** Where a joined film lies when no file is named. A film that is short of pictures has a name of its own, so that it never lies where a whole film lies. */
+export const joinedFile = (plan, strip = true, partial = false) => rel('out', `animatic-${plan.id}${strip ? '' : '-nostrip'}${partial ? '-partial' : ''}.${cfg.export.container}`)
+
+/** A film's name without its ending, whatever the ending's letters: its record is that with .json and its sheets begin with it. A film named as a record would be written over by its own record, and is refused. */
+export function filmStem(out) {
+  const ending = path.extname(out)
+  if (ending.toLowerCase() === '.json') throw new Error(`the film cannot be named ${out}: a name that ends in .json is the name of a film's record, which is written beside the film`)
+  return ending.length > 1 ? out.slice(0, -ending.length) : out
+}
 
 const DREW = ['renderer', 'browser', 'assets']
 const HEAD = ['plan', 'planSha256', 'engineHash', 'tier', 'format', 'fps', 'frameCount', ...DREW]
@@ -433,9 +441,11 @@ function byTake(list, entries) {
 /**
  * Joins the drawn frames of a plan into a film at film.previewFps and lays the takes out on sheets: cut/FORM.md, "An animatic of a plan".
  * `list` is the plan's own cut list and `of` the film that is asked, which the folder's record is held against.
- * @param {{ dir: string, out: string, list: Record<string, any>, of?: Record<string, string>, step?: number, partial?: boolean, strip?: boolean, sound?: string | null, plates?: string | null, say?: (line: string) => void }} options
+ * `out` is the film's file, or what gives it once it is known whether the film is short of pictures.
+ * @param {{ dir: string, out: string | ((partial: boolean) => string), list: Record<string, any>, of?: Record<string, string>, step?: number, partial?: boolean, strip?: boolean, sound?: string | null, plates?: string | null, say?: (line: string) => void }} options
  */
-export async function joinDrawn({ dir, out, list, of = {}, step, partial = false, strip: withStrip = true, sound = null, plates = null, say = console.log }) {
+export async function joinDrawn({ dir, out: named, list, of = {}, step, partial = false, strip: withStrip = true, sound = null, plates = null, say = console.log }) {
+  if (typeof named === 'string') filmStem(named)
   const { record, why } = folderOf(dir, { ...of, list })
   if (why) throw new Error(`${placeOf(dir)}, the folder to join, is not joined: ${why}. Its frames are another film's. Draw the plan into another folder, or gather the folders that hold this plan's frames.`)
   const { width: W, height: H } = formatById(record.format)
@@ -463,6 +473,8 @@ export async function joinDrawn({ dir, out, list, of = {}, step, partial = false
   const noPlate = platedTakes.filter((t) => !plateFiles.has(t.first))
   const pictures = wanted.length + platedTakes.length
   const short = [...missing.map((frame) => ({ frame })), ...noPlate.map((t) => ({ frame: t.first, plate: true }))].sort((a, b) => a.frame - b.frame)
+  const out = typeof named === 'function' ? named(short.length > 0) : named
+  const stem = filmStem(out)
   const missingFile = path.join(dir, 'missing.json')
   if (short.length) writeRecord(missingFile, { plan: record.plan, planSha256: record.planSha256, engineHash: record.engineHash, tier: record.tier, format: record.format, step, wanted: pictures, missing: short.length, frames: missing, plates: noPlate.map((t) => t.first), otherBytes })
   else fs.rmSync(missingFile, { force: true })
@@ -576,6 +588,7 @@ export async function joinDrawn({ dir, out, list, of = {}, step, partial = false
   ff.stdin.end()
   await done
   const seconds = total / rate
+  fs.rmSync(`${stem}.json`, { force: true })
   if (wav) {
     const under = `${out}.sound.${cfg.export.container}`
     try {
@@ -652,14 +665,14 @@ export async function joinDrawn({ dir, out, list, of = {}, step, partial = false
     largestChangeNotAtACut: { joinedFrame: most, frame: most * per, take: takeOf(list, most * per).id, change: Math.round(elsewhere[most] * 100) / 100 },
     faults,
   }
-  writeRecord(out.replace(/\.[a-z0-9]+$/, '.json'), result)
+  writeRecord(`${stem}.json`, result)
   say(`joined ${total} frames at ${rate} a second (${seconds.toFixed(2)} s) into ${path.relative(rel(), out)}: ${drawn.length} drawn frames, ${short.length ? `${pictures - short.length} of the ${pictures} pictures of a film at a step of ${step} frames, ${short.length} missing, ${standIns} frames of the joined film stand in for a missing one` : `all ${pictures} pictures of a film at a step of ${step} frames`}, ${seen.width} x ${seen.height}, ${seen.codec} ${seen.pixFmt}, ${seen.streams} ${seen.streams === 1 ? 'stream' : 'streams'}, ${withStrip ? 'with the strip' : 'without the strip'}, ${wav ? 'with sound' : 'no sound'}`)
   if (wav) say(`sound: ${placeOf(path.resolve(sound))} is ${wav.seconds.toFixed(3)} s and the film is ${seconds.toFixed(3)} s. The film's length rules: ${laid}. In the film the sound is ${seen.sound ? `${seen.sound.seconds.toFixed(3)} s, ${seen.sound.codec} ${seen.sound.sampleRate} Hz ${seen.sound.channels} ch` : 'not there'}`)
   if (plates) say(`plates: ${plateShown} frames of the joined film are shown by ${shownPlates.length} plates of ${placeOf(path.resolve(plates))}: ${shownPlates.map((p) => (p.first === p.last ? `frame ${p.first}` : `frames ${p.first} to ${p.last}`) + ` by ${p.file}`).join(', ')}`)
   if (between.length) say(`${between.length === 1 ? 'the plate of frame' : 'the plates of frames'} ${between.join(', ')} ${between.length === 1 ? 'lies' : 'lie'} between two frames of the joined film, which is at ${rate} frames a second, and ${between.length === 1 ? 'is' : 'are'} not shown`)
   for (const c of cuts) say(`cut at frame ${c.frame} (${c.at} s, bar ${c.bar} beat ${c.beat}), ${c.from} to ${c.to}: joined frame ${c.joinedFrame}, the picture changes by ${c.change}`)
   say(`the largest change that is not at a cut: ${result.largestChangeNotAtACut.change} at frame ${result.largestChangeNotAtACut.frame}, in ${result.largestChangeNotAtACut.take}`)
-  const sheets = await sheetsOf({ dir, record, list, drawn, plateFrames, plateFiles, out: out.replace(/\.[a-z0-9]+$/, ''), say })
+  const sheets = await sheetsOf({ dir, record, list, drawn, plateFrames, plateFiles, out: stem, say })
   for (const fault of faults) say(`fault: ${fault}`)
   return { ...result, sheets }
 }
@@ -720,6 +733,7 @@ export async function drawnAnimatic(args, say = console.log) {
   if (args.strip !== undefined && args.strip !== 'no' && args.strip !== 'yes') throw new Error(`--strip is yes or no: ${args.strip === true ? 'it is given without a word' : args.strip}`)
   for (const k of ['sound', 'plates', 'out', 'engine']) if (args[k] === true) throw new Error(`--${k} is given without ${k === 'sound' ? 'the wav' : k === 'plates' ? 'the folder' : k === 'out' ? 'the file' : 'the hash'}`)
   const strip = args.strip !== 'no'
+  if (typeof args.out === 'string') filmStem(path.resolve(args.out))
   if (args.gather !== undefined) {
     if (args.gather === true) throw new Error('--gather needs the folders of the machines: --gather <dir> <dir> ..., or one list with commas between them')
     const from = [String(args.gather), ...(args._ ?? []).map(String)].flatMap((s) => s.split(',')).filter(Boolean)
@@ -733,7 +747,7 @@ export async function drawnAnimatic(args, say = console.log) {
   }
   if (args.join === 'no') return { dir }
   const of = { plan: plan.id, planSha256: sha, engineHash: typeof args.engine === 'string' ? args.engine : engineHash(), tier, format }
-  const out = typeof args.out === 'string' ? path.resolve(args.out) : joinedFile(plan, strip)
+  const out = typeof args.out === 'string' ? path.resolve(args.out) : (partial) => joinedFile(plan, strip, partial)
   const joined = await joinDrawn({ dir, out, list: await planCut(plan), of, step, partial: args.partial === true, strip, sound: typeof args.sound === 'string' ? path.resolve(args.sound) : null, plates: typeof args.plates === 'string' ? path.resolve(args.plates) : null, say })
   if (joined.faults.length) process.exitCode = 1
   return joined

@@ -918,3 +918,75 @@ describe('the join: with the strip or without, with a wav under it, with plates 
     await expect(drawnAnimatic({ plan: planFile, join: true, step: 12, frames: at('all'), sound: true, plates: at('plates') }, () => {})).rejects.toThrow(/--sound is given without the wav/)
   }, 120_000)
 })
+
+describe("the film's name and its record: a part of a film has a name of its own, the record never lies beside another film, and never over its own (order 476, should 1)", () => {
+  const repo = path.resolve(__dirname, '..')
+  const tool = (args: string[], env: NodeJS.ProcessEnv = {}): { status: number | null; stdout: string; stderr: string } =>
+    spawnSync(process.execPath, ['tools/animatic.mjs', '--plan', planFile, '--join', '--step', '12', '--engine', ENGINE, '--plates', at('plates'), ...args], { cwd: repo, encoding: 'utf8', env: { ...process.env, ...env } })
+  const isFilm = (file: string): boolean => fs.readFileSync(file).subarray(4, 8).toString('latin1') === 'ftyp'
+  const shaOf = (file: string): string => sha256(fs.readFileSync(file))
+  const recordOf = (file: string): Any => JSON.parse(fs.readFileSync(file, 'utf8'))
+
+  it('names a film that is short of pictures apart where no file is named, with the strip and without it', () => {
+    expect([joinedFile(plan), joinedFile(plan, false), joinedFile(plan, true, true), joinedFile(plan, false, true)].map((f) => path.basename(f))).toEqual([
+      'animatic-test-join.mp4',
+      'animatic-test-join-nostrip.mp4',
+      'animatic-test-join-partial.mp4',
+      'animatic-test-join-nostrip-partial.mp4',
+    ])
+  })
+
+  it('asks for the name once it knows whether pictures are missing: a part of a film is not written where the whole film lies, and a film asked with --partial that misses nothing is a whole film', async () => {
+    const part = at('n1', 'part')
+    await machine(part, [0, 12])
+    const named = (partial: boolean): string => at('n1', partial ? 'film-partial.mp4' : 'film.mp4')
+    const whole = (await joinDrawn({ list, step: 12, partial: true, dir: at('all'), out: named, plates: at('plates'), say: () => {} })) as Any
+    expect([whole.partial, path.basename(whole.file)]).toEqual([false, 'film.mp4'])
+    const before = [shaOf(at('n1', 'film.mp4')), fs.readFileSync(at('n1', 'film.json'), 'utf8'), shaOf(at('n1', 'film-takes-1.jpg'))]
+    const short = (await joinDrawn({ list, step: 12, partial: true, dir: part, out: named, plates: at('plates'), say: () => {} })) as Any
+    expect([short.partial, path.basename(short.file)]).toEqual([true, 'film-partial.mp4'])
+    expect([shaOf(at('n1', 'film.mp4')), fs.readFileSync(at('n1', 'film.json'), 'utf8'), shaOf(at('n1', 'film-takes-1.jpg'))]).toEqual(before)
+    expect(recordOf(at('n1', 'film-partial.json'))).toMatchObject({ partial: true, sha256: shaOf(at('n1', 'film-partial.mp4')) })
+    expect(fs.readdirSync(at('n1')).sort()).toEqual(['film-partial-takes-1.jpg', 'film-partial.json', 'film-partial.mp4', 'film-takes-1.jpg', 'film.json', 'film.mp4', 'part'])
+    await expect(joinDrawn({ list, step: 12, dir: part, out: named, plates: at('plates'), say: () => {} })).rejects.toThrow('the join writes no film')
+  }, 120_000)
+
+  it.skipIf(process.platform === 'win32')('takes the record of the film that lay there away before the new film is put in its place: a join that is stopped in between leaves no film beside the record of another', async () => {
+    const film = at('n2', 'film.mp4')
+    const first = tool(['--frames', at('all'), '--out', film])
+    expect(first.status, first.stderr).toBe(0)
+    const was = shaOf(film)
+    expect(recordOf(at('n2', 'film.json')).sha256).toBe(was)
+    const stand = at('n2', 'bin')
+    fs.mkdirSync(stand, { recursive: true })
+    fs.writeFileSync(path.join(stand, 'ffprobe'), '#!/bin/sh\nif [ "$1" = "-version" ]; then exit 0; fi\necho "the ffprobe of this test stops the join here" >&2\nexit 1\n', { mode: 0o755 })
+    const stopped = tool(['--frames', at('all'), '--out', film, '--strip', 'no'], { PATH: `${stand}${path.delimiter}${process.env.PATH}` })
+    expect(stopped.status).toBe(1)
+    expect(stopped.stderr).toContain('the ffprobe of this test stops the join here')
+    expect(isFilm(film)).toBe(true)
+    expect(shaOf(film), 'the new film lies in its place').not.toBe(was)
+    expect(fs.existsSync(at('n2', 'film.json')), 'and the record of the film that lay there is gone').toBe(false)
+    const again = tool(['--frames', at('all'), '--out', film, '--strip', 'no'])
+    expect(again.status, again.stderr).toBe(0)
+    expect(recordOf(at('n2', 'film.json'))).toMatchObject({ sha256: shaOf(film), strip: false })
+  }, 180_000)
+
+  it("writes the record beside the film whatever the letters of the film's ending are, and where it has none, and refuses a film that is named as a record", async () => {
+    for (const [file, record, sheet] of [
+      ['bare', 'bare.json', 'bare-takes-1.jpg'],
+      ['LOUD.MP4', 'LOUD.json', 'LOUD-takes-1.jpg'],
+    ]) {
+      const out = at('n3', file!)
+      const joined = (await joinDrawn({ list, step: 12, dir: at('all'), out, plates: at('plates'), say: () => {} })) as Any
+      expect([file, isFilm(out)]).toEqual([file, true])
+      expect([file, recordOf(at('n3', record!)).sha256]).toEqual([file, shaOf(out)])
+      expect(joined.sheets.map((f: string) => path.basename(f))).toEqual([sheet])
+    }
+    expect(fs.readdirSync(at('n3')).sort()).toEqual(['LOUD-takes-1.jpg', 'LOUD.MP4', 'LOUD.json', 'bare', 'bare-takes-1.jpg', 'bare.json'])
+    await expect(joinDrawn({ list, step: 12, dir: at('all'), out: at('n3', 'named.json'), plates: at('plates'), say: () => {} })).rejects.toThrow(`the film cannot be named ${at('n3', 'named.json')}: a name that ends in .json is the name of a film's record, which is written beside the film`)
+    const asked = tool(['--frames', at('all'), '--out', at('n3', 'asked.JSON')])
+    expect(asked.status).toBe(1)
+    expect(asked.stderr).toBe(`the film cannot be named ${at('n3', 'asked.JSON')}: a name that ends in .json is the name of a film's record, which is written beside the film\n`)
+    expect(fs.readdirSync(at('n3')).sort()).toEqual(['LOUD-takes-1.jpg', 'LOUD.MP4', 'LOUD.json', 'bare', 'bare-takes-1.jpg', 'bare.json'])
+  }, 120_000)
+})
