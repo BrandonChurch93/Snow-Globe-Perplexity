@@ -4365,3 +4365,88 @@ describe("the app's pack keeps the film's balance of a shake", () => {
     expect(engine).toMatch(/if \(now - lastInterface < INTERFACE_GAP\) return false/)
   })
 })
+
+// Order 482, S1. The records of a plan's final mix (audio/final/PLAN/film-b.json and film-a.json, and the plan's lines
+// in the ledger) are committed only when the plan and the cut list they name are in the repo, and by the head that
+// mixed them. The records of plan cine-1 named a cut list under out/work/, which no clone holds, and an engine that
+// was not their head's: they were removed, and their two lines of the ledger with them.
+// The first test reads what git tracks and not what lies in the folder: the mix writes a plan's records beside its
+// wavs on the machine that mixes, and they are no part of the repo until they are committed. It holds the plan, the
+// cut list and the ledger. It does not hold the head: a record's engine hash goes stale with the next change of the
+// source, so a test of it would be red on every commit after the mix. That part of the rule is kept by whoever commits.
+describe("the records of a plan's final mix that the repo holds (order 482, S1)", () => {
+  type PlanRecord = { sha256?: string; cutlist?: { sha256?: string; plan?: string; file?: string } }
+  const sha = (b: Buffer): string => A.sha256(b)
+  // What is wrong with the plans' records among `tracked`, the files of the repo, in words: nothing where the rule holds.
+  const problems = (tracked: string[], read: (file: string) => Buffer, ledger: Record<string, { sha256: string }>): string[] => {
+    const out: string[] = []
+    const has = new Set(tracked)
+    const json = (file: string): Record<string, unknown> | null => {
+      try {
+        const v = JSON.parse(read(file).toString('utf8')) as unknown
+        return typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : null
+      } catch {
+        return null
+      }
+    }
+    const plans = tracked.filter((f) => f.startsWith('cut/') && f.endsWith('.json')).map((f) => ({ f, v: json(f) })).filter((p) => p.v !== null && Array.isArray(p.v.shots) && typeof p.v.id === 'string')
+    for (const file of tracked) {
+      const m = /^audio\/final\/([^/]+)\/(film-[ab])\.json$/.exec(file)
+      if (!m) continue
+      const plan = m[1]!
+      const r = json(file) as PlanRecord | null
+      const c = r?.cutlist
+      if (!c || c.plan !== plan) {
+        out.push(`${file} does not name the plan ${plan} whose folder it lies in`)
+        continue
+      }
+      if (!plans.some((p) => p.v!.id === plan)) out.push(`${file} is the record of plan ${plan}, and no file under cut/ in the repo is a plan with that id`)
+      if (typeof c.file !== 'string' || !has.has(c.file)) out.push(`${file} names the cut list ${String(c.file)}, which is not a file of the repo`)
+      else if (sha(read(c.file)) !== c.sha256) out.push(`${file} names the cut list ${c.file} with sha256 ${String(c.sha256)}, and the file in the repo has ${sha(read(c.file))}`)
+    }
+    for (const [key, line] of Object.entries(ledger)) {
+      const m = /^audio\/final\/([^/]+)\/(film-[ab])\.wav$/.exec(key)
+      if (!m) continue
+      const record = `audio/final/${m[1]!}/${m[2]!}.json`
+      if (!has.has(record)) out.push(`the ledger has a line for ${key}, and its record ${record} is not in the repo`)
+      else if ((json(record) as PlanRecord | null)?.sha256 !== line.sha256) out.push(`the ledger's line for ${key} and its record ${record} name two films`)
+    }
+    return out
+  }
+
+  const ls = spawnSync('git', ['ls-files', '-z', '--', 'audio/final', 'cut'], { encoding: 'utf8', maxBuffer: 1 << 26 })
+  const tracked = ls.status === 0 && ls.stdout.length > 0 ? ls.stdout.split('\0').filter(Boolean) : null
+
+  it.skipIf(tracked === null)('each names a plan and a cut list that are files of the repo, the cut list with the sha256 the record names, and the ledger has a line for a plan only beside its record', () => {
+    const here = tracked!.filter((f) => fs.existsSync(f))
+    const ledger = (A.readJson(path.join('audio', 'RECORDS.json')) as { mixes: Record<string, { sha256: string }> }).mixes
+    expect(problems(here, (f) => fs.readFileSync(f), ledger)).toEqual([])
+    // The film's own two records are tracked and are no plan's: the rule does not reach them.
+    expect(here).toEqual(expect.arrayContaining(['audio/final/film-a.json', 'audio/final/film-b.json']))
+  })
+
+  it('a record is refused that names a cut list outside the repo, a cut list of other bytes, a plan with no file, or another plan, and a line of the ledger without its record', () => {
+    const cutlist = Buffer.from(JSON.stringify({ version: 2, plan: 'trial' }))
+    const record = (over: Record<string, unknown> = {}): Buffer => Buffer.from(JSON.stringify({ sha256: 'film', cutlist: { sha256: sha(cutlist), plan: 'trial', file: 'cut/trial/CUTLIST.json', ...over } }))
+    const files: Record<string, Buffer> = {
+      'cut/TRIAL.json': Buffer.from(JSON.stringify({ id: 'trial', shots: [] })),
+      'cut/trial/CUTLIST.json': cutlist,
+      'audio/final/trial/film-b.json': record(),
+      'audio/final/film-b.json': Buffer.from(JSON.stringify({ sha256: 'own', cutlist: { sha256: 'x' } })),
+    }
+    const ask = (set: Record<string, Buffer>, ledger: Record<string, { sha256: string }> = {}): string[] => problems(Object.keys(set), (f) => set[f]!, ledger)
+    // As the rule asks: the plan, its cut list and its record in the repo, and the ledger's line beside the record.
+    expect(ask(files, { 'audio/final/trial/film-b.wav': { sha256: 'film' }, 'audio/final/film-b.wav': { sha256: 'own' } })).toEqual([])
+    // As cine-1's records were: the cut list at a place of the machine that mixed it.
+    expect(ask({ ...files, 'audio/final/trial/film-b.json': record({ file: 'out/work/t453/trial/CUTLIST.json' }) })).toEqual(['audio/final/trial/film-b.json names the cut list out/work/t453/trial/CUTLIST.json, which is not a file of the repo'])
+    expect(ask({ ...files, 'cut/trial/CUTLIST.json': Buffer.from('{}') })[0]).toMatch(/^audio\/final\/trial\/film-b\.json names the cut list cut\/trial\/CUTLIST\.json with sha256 [0-9a-f]{64}, and the file in the repo has [0-9a-f]{64}$/)
+    const noPlan = { ...files }
+    delete noPlan['cut/TRIAL.json']
+    expect(ask(noPlan)).toEqual(['audio/final/trial/film-b.json is the record of plan trial, and no file under cut/ in the repo is a plan with that id'])
+    expect(ask({ ...files, 'audio/final/trial/film-b.json': record({ plan: 'other' }) })).toEqual(['audio/final/trial/film-b.json does not name the plan trial whose folder it lies in'])
+    const noRecord = { ...files }
+    delete noRecord['audio/final/trial/film-b.json']
+    expect(ask(noRecord, { 'audio/final/trial/film-b.wav': { sha256: 'film' } })).toEqual(['the ledger has a line for audio/final/trial/film-b.wav, and its record audio/final/trial/film-b.json is not in the repo'])
+    expect(ask(files, { 'audio/final/trial/film-b.wav': { sha256: 'another' } })).toEqual(["the ledger's line for audio/final/trial/film-b.wav and its record audio/final/trial/film-b.json name two films"])
+  })
+})
