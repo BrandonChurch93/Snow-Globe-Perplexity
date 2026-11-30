@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 357 · 2026-11-30 12:43 UTC
+Status 358 · 2026-11-30 13:05 UTC
 
-- `out/stills/status/status-357-1.jpg`: Still 611. The foot of winter's tree at 4K at its own size, under falling snow. Left the main branch, the flap set against the trunk that you named. Middle the first remake. Right the new work: the trunk runs into its roots as one piece of wood. Its builder's sheet, not on main yet.
-- `out/stills/status/status-357-2.jpg`: Still 612. One root of summer's tree at 4K at its own size. Left the main branch and middle the first remake, a knot standing on the root like a lump. Right the new work, the knot filled level. Its builder's sheet, not on main yet.
-- `out/stills/status/status-357-3.jpg`: Still 613. Once round the foot of summer's tree on the new work, nine cuts at 4K at their own size. At the left of the globe the cottage stands before the foot, so that cut is a blur. Its builder's sheet, not on main yet.
-- `out/stills/status/status-357-4.jpg`: Still 614. The four whole globes at rest with the new foot, winter, spring, summer and fall, each at 1920x1080 at the final quality. Its builder's sheet, not on main yet.
+- `out/stills/status/status-358-1.jpg`: Still 615. The storyboard of the new cut from 0 to 35 s, one picture a second, each with its second and the name of its take: winter from close to whole and close again, the first shake, spring, the second shake, and the first of summer. Lowest quality; a plan, not the film.
+- `out/stills/status/status-358-2.jpg`: Still 616. The storyboard from 36 to 71 s, one picture a second: summer, the third shake, fall, then four globes in one picture. In the last six pictures the globes stand small in the middle with a dark empty band below the table's edge; that end is being revised.
+- `out/stills/status/status-358-3.jpg`: Still 617. One picture of the storyboard at its own size, at 35.4 s: summer's string of lanterns between the cottage and the tree. The soft dark rims round the lanterns are in the lowest quality's picture; whether they stay at the final quality is not verified.
+- `out/stills/status/status-358-4.jpg`: Still 618. The last three takes of the storyboard, three pictures each, its gathering machine's sheet: along the row, all four globes shaken at once, and each in its next season. The globes stand small, the table ends in a level edge and the picture below it is dark. Being revised.
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-11-30 12:43 UTC
-clock: phase 6, tick of 23.9 minutes
-phase 6: 105.90 h used of its 12.00 h box
-allowance (after the review): 105.90 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 105.90 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-11-30 13:05 UTC
+clock: phase 6, tick of 21.5 minutes
+phase 6: 106.26 h used of its 12.00 h box
+allowance (after the review): 106.26 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 106.26 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
