@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 351 · 2026-11-30 08:38 UTC
+Status 352 · 2026-11-30 09:04 UTC
 
-- `out/stills/status/status-351-1.jpg`: Still 589. Winter from 12 directions round the globe at draft quality, the front and its neighbours in the middle row. Its scout's word under each view: 3 hold, 2 limited, 7 fail.
-- `out/stills/status/status-351-2.jpg`: Still 590. Spring from 12 directions round the globe at draft quality, the front and its neighbours in the middle row. Its scout's word under each view: 2 hold, 5 limited, 5 fail.
-- `out/stills/status/status-351-3.jpg`: Still 591. Summer from 12 directions round the globe at draft quality, the front and its neighbours in the middle row. Its scout's word under each view: 4 hold, 6 limited, 2 fail.
-- `out/stills/status/status-351-4.jpg`: Still 592. Fall from 12 directions round the globe at draft quality, the front and its neighbours in the middle row. Its scout's word under each view: 3 hold, 3 limited, 6 fail.
+- `out/stills/status/status-352-1.jpg`: Still 593. The foot of winter's tree from the close camera, drawn at 3840x2160 at the final quality and cut out at its own size. Left the main branch, a root lying against the trunk with a flat cut edge. Right the builder's unfinished mend, trunk and roots one skin. Not pushed yet.
+- `out/stills/status/status-352-2.jpg`: Still 594. Winter, spring, summer and fall at rest in a row in one picture, one camera in front, 1920x1080 at the review quality. A first look, rough: the wall passes from light to dark between spring and summer, being mended.
+- `out/stills/status/status-352-3.jpg`: Still: fall rest hero, hd, draft
+- `out/stills/status/status-352-4.jpg`: Still: summer landed hero, hd, draft
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-11-30 08:38 UTC
-clock: phase 6, tick of 21.4 minutes
-phase 6: 101.81 h used of its 12.00 h box
-allowance (after the review): 101.81 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 101.81 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-11-30 09:04 UTC
+clock: phase 6, tick of 25.6 minutes
+phase 6: 102.24 h used of its 12.00 h box
+allowance (after the review): 102.24 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 102.24 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
