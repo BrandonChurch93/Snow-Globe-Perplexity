@@ -76,4 +76,4 @@ node tools/globes.mjs --shot cut/globes/four-v1.json --room winter --lamps room 
 node tools/globes.mjs --shot cut/globes/four-v2.json --room winter --lamps room --soft 0.6 --soften 1 --tier draft --format preview --fps 60 --frames 0-575
 ```
 
-Frames count from 0, and the shot has 576 of them at 60 a second.
+Frames count from 0, and the shot has 576 of them at 60 a second. The shot is named `four-v1` in the one file and `four-v2` in the other, so the frames of the two lie in folders of their own under `out/work/globes/`.
