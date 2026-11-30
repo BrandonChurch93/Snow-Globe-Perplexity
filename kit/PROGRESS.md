@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 358 · 2026-11-30 13:05 UTC
+Status 359 · 2026-11-30 13:50 UTC
 
-- `out/stills/status/status-358-1.jpg`: Still 615. The storyboard of the new cut from 0 to 35 s, one picture a second, each with its second and the name of its take: winter from close to whole and close again, the first shake, spring, the second shake, and the first of summer. Lowest quality; a plan, not the film.
-- `out/stills/status/status-358-2.jpg`: Still 616. The storyboard from 36 to 71 s, one picture a second: summer, the third shake, fall, then four globes in one picture. In the last six pictures the globes stand small in the middle with a dark empty band below the table's edge; that end is being revised.
-- `out/stills/status/status-358-3.jpg`: Still 617. One picture of the storyboard at its own size, at 35.4 s: summer's string of lanterns between the cottage and the tree. The soft dark rims round the lanterns are in the lowest quality's picture; whether they stay at the final quality is not verified.
-- `out/stills/status/status-358-4.jpg`: Still 618. The last three takes of the storyboard, three pictures each, its gathering machine's sheet: along the row, all four globes shaken at once, and each in its next season. The globes stand small, the table ends in a level edge and the picture below it is dark. Being revised.
+- `out/stills/status/status-359-1.jpg`: Still 619. Six pictures out of the storyboard of the first plan at places the two critics named, each with its second and its take's name: spring's blossom and summer's seeds as the same half empty picture, fall's lamp with the sawn looking outline on the trunk, the line with winter in front, the row with winter cut by the frame's edge, and the small dark end. All six are being changed or dropped.
+- `out/stills/status/status-359-2.jpg`: Still 620. The table from straight above with the four globes in three stagings, a drawing from the numbers and not a render: the row of the first plan, its builder's arc and one critic's arc. Green numbers are distances of 240 mm or more between neighbours, red ones are less; globes shaken together need 240 mm.
+- `out/stills/status/status-359-3.jpg`: Still: summer rest hero, hd, draft
+- `out/stills/status/status-359-4.jpg`: Still: spring landed hero, hd, draft
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-11-30 13:05 UTC
-clock: phase 6, tick of 21.5 minutes
-phase 6: 106.26 h used of its 12.00 h box
-allowance (after the review): 106.26 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 106.26 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-11-30 13:50 UTC
+clock: phase 6, tick of 45.2 minutes
+phase 6: 107.02 h used of its 12.00 h box
+allowance (after the review): 107.02 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 107.02 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
