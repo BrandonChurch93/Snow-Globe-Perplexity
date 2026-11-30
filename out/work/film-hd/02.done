@@ -1,0 +1,16 @@
+film-hd-02 marker, written by draft_renderer_5 at 2026-11-30T01:24:55Z (READ by date -u)
+commit drawn on: 87841641053f204eea0cb5459dd1c730038162db
+engine hash (MEASURED, dist/build.json): edec10f0bc22222c
+calibration pixelsSha256 (MEASURED 23:31:45 UTC Nov 29, out/work/master/calibration.json): b787bfddbdcb884b3aec15586ae903a16d802c3c99d24e5b98b8aa78d3ed049b
+
+piece 1, film B frames 648 to 719: chunk-648-718.mp4
+sha256 in its record: 6d2d644b17222ebf90f2626f17fd02dc2841c1daee9cefaa93da25f699902fdf
+tool line: rendered 36 frames at 101.99 s a frame
+wall: 3700 s MEASURED, 23:32:20 Nov 29 to 00:34:00 Nov 30 UTC, one run, exit 0
+
+piece 2, film B frames 720 to 791: chunk-720-790.mp4
+sha256 in its record: 8c336a59b61a6bfc0ec160b3a88e58e9e439e95faba3e731e833a62c843da6bb
+tool line: rendered 36 frames at 82.69 s a frame
+wall: 3000 s MEASURED, 00:34:22 to 01:24:22 UTC Nov 30, one run, exit 0
+
+piece 3, film B frames 792 to 863: NOT DRAWN here. Dropped by the change to the order written 01:19 UTC Nov 30 (machine 03 is to draw it). No draw of it began on this machine.
