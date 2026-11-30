@@ -7,7 +7,7 @@ import { parseArgs, readJson, rel, writeJson } from './lib/paths.mjs'
 import { Session, cfg, formatById, refuseFlat } from './lib/page.mjs'
 import { engineHash } from './lib/hashes.mjs'
 import { blur1, cameraOf, figureOf, layTogether, mixCamera, shares, toBytes, toFloat } from './lib/globes.mjs'
-import { shotLayout } from './lib/globes-shot.mjs'
+import { drawnWith, shotLayout } from './lib/globes-shot.mjs'
 
 // Several globes in one picture (order 450, a trial): npm run globes -- --layout cut/globes/<name>.json
 // or, for a `globes` shot written in the cut's form (cut/FORM.md of order 451): --shot <plan or shot>.json [--pick <shot id>]
@@ -21,6 +21,8 @@ import { shotLayout } from './lib/globes-shot.mjs'
 // softened by half the gap between the copies the lens's few places leave of it. --even yes|no: the room's wide light is
 // made one for all the pictures (tools/lib/globes.mjs); without the flag it is where a globe of the layout is shaken,
 // because under the cover of its change a globe's glow lies on the whole of its own picture.
+// A shot is drawn by its rules (shotRules of tools/lib/globes-shot.mjs: its room, and from it the lamps, the joins, the
+// softening and the wide light); on a shot these flags are for a trial.
 
 const args = parseArgs(process.argv.slice(2))
 const shot = args.shot && args.shot !== true ? shotLayout(readJson(path.resolve(String(args.shot))), args.pick && args.pick !== true ? String(args.pick) : '') : null
@@ -29,13 +31,8 @@ const layout = shot ? shot.layout : readJson(path.resolve(String(args.layout)))
 const id = layout.id ?? path.basename(String(args.layout), '.json')
 const tier = String(args.tier ?? layout.tier ?? 'review')
 const format = formatById(String(args.format ?? layout.format ?? cfg.formats.hd.id))
-const softness = Number(args.soft ?? layout.softness ?? 0.25)
+const { softness, soften, even, room, lamps } = drawnWith(args, layout)
 const withBodies = args.bodies !== 'no'
-const soften = Number(args.soften ?? layout.soften ?? 0)
-const even = String(args.even ?? layout.even ?? (layout.globes.some((g) => g.take?.to) ? 'yes' : 'no')) === 'yes'
-const roomArg = args.room && args.room !== true ? String(args.room) : (layout.room ?? 'own')
-const room = roomArg === 'own' ? null : roomArg
-const lamps = room && String(args.lamps ?? layout.lamps ?? 'own') === 'room' ? 'room' : 'own'
 const inRoom = room ? { room, lamps } : {}
 const name = `${id}${args.room && args.room !== true ? (room ? `-room-${room}` : '-room-own') : ''}${args.lamps && args.lamps !== true ? `-lamps-${lamps}` : ''}${args.soften !== undefined && soften > 0 ? '-soften' : ''}${args.even !== undefined ? (even ? '-even' : '-uneven') : ''}${layout.motion && args.fps !== undefined ? `-${Number(args.fps)}fps` : ''}`
 const work = rel('out', 'work', 'globes')

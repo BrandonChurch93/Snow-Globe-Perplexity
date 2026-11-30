@@ -1,6 +1,6 @@
 {
   "id": "trial-454",
-  "about": "Order 454. The row of four with 240 mm between axes, at the depth where the outer globes stand as far from the table's side edges as the nearest of them from its front edge, shaken at once: a globes shot in the form of cut/FORM.md, drawn by tools/globes.mjs --shot. Beside the form the shot names the season whose room the globes stand in (room). The camera is given in full, as in trial-450.json.",
+  "about": "Order 454. The row of four with 240 mm between axes, at the depth where the outer globes stand as far from the table's side edges as the nearest of them from its front edge, shaken at once: a globes shot in the form of cut/FORM.md, drawn by tools/globes.mjs --shot. The shot names its room, the season whose table, wall and light its globes stand in. The camera is given in full, as in trial-450.json.",
   "cameras": {
     "row-240": {
       "fovDeg": 16,

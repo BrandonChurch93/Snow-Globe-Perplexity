@@ -5,6 +5,7 @@ import { loadConfig } from './paths.mjs'
 // season, place and own shake. The camera of a frame is worked out as src/film/moves.ts of that order works it out for a
 // take (the distance by ratio, the rest evenly, through a middle camera at half the way, eased, and carried on past both
 // ends at the speed it has there); a frame is drawn with the camera of its own take, also at a time beside it.
+// What the shot does not say follows from it by the rules below (order 462): `shotRules`.
 
 const cfg = loadConfig()
 const RAD = Math.PI / 180
@@ -21,6 +22,48 @@ const EASE = {
 
 export const beatSeconds = 60 / cfg.film.defaultBpm
 export const barSeconds = cfg.film.beatsPerBar * beatSeconds
+
+export const SHAKEN_APART_MM = 240
+export const JOINS = { atRest: 0.25, shaken: 0.6 }
+const NOT_THE_SHOTS = ['lamps', 'softness', 'soften', 'even']
+const under = (mm, limit) => {
+  for (let k = 10; k <= 1e6; k *= 10) if (Math.round(mm * k) / k < limit) return Math.round(mm * k) / k
+  return mm
+}
+
+/**
+ * What a `globes` shot is drawn with beside what it says itself. It names its room, the season whose table, wall and
+ * light all its globes stand in. Where a take moves, every globe takes the room's lamps. Where a globe is shaken, the
+ * room's wide light is made one and the joins are the wider ones. A globe far out of focus is softened. Two globes whose
+ * shakes share a frame stand `SHAKEN_APART_MM` apart, axis to axis. `globes`: each with its `id`, its place `at` and,
+ * where it is shaken, `shake` with the frame or beat it begins on (`first`) and the one it lands on (`landing`).
+ */
+export function shotRules({ id, room, moves, globes }) {
+  if (typeof room !== 'string' || !cfg.seasons.includes(room)) throw new Error(`${id}: a globes shot names its room, the season whose table, wall and light all its globes stand in, and this one names ${room === undefined ? 'none' : String(room)}`)
+  const shaken = globes.filter((g) => g.shake)
+  for (let a = 0; a < shaken.length; a++) {
+    for (let b = a + 1; b < shaken.length; b++) {
+      const [p, q] = [shaken[a], shaken[b]]
+      const mm = Math.hypot(p.at[0] - q.at[0], p.at[1] - q.at[1])
+      if (p.shake.first < q.shake.landing && q.shake.first < p.shake.landing && mm < SHAKEN_APART_MM)
+        throw new Error(`${id}: globes ${p.id} and ${q.id} are shaken in the same frames and stand ${under(mm, SHAKEN_APART_MM)} mm apart from axis to axis, nearer than the ${SHAKEN_APART_MM} mm that two globes shaken at once keep`)
+    }
+  }
+  return { room, lamps: moves ? 'room' : 'own', softness: shaken.length ? JOINS.shaken : JOINS.atRest, soften: 1, even: shaken.length ? 'yes' : 'no' }
+}
+
+/** What a run of tools/globes.mjs is drawn with: a switch of the command line, which is for a trial, before what the layout says or the rules of a shot give. */
+export function drawnWith(args, layout) {
+  const roomArg = args.room && args.room !== true ? String(args.room) : (layout.room ?? 'own')
+  const room = roomArg === 'own' ? null : roomArg
+  return {
+    softness: Number(args.soft ?? layout.softness ?? JOINS.atRest),
+    soften: Number(args.soften ?? layout.soften ?? 0),
+    even: String(args.even ?? layout.even ?? (layout.globes.some((g) => g.take?.to) ? 'yes' : 'no')) === 'yes',
+    room,
+    lamps: room && String(args.lamps ?? layout.lamps ?? 'own') === 'room' ? 'room' : 'own',
+  }
+}
 
 function given(camera, table) {
   if (typeof camera === 'string') {
@@ -84,14 +127,16 @@ export function cameraOfRig(r) {
 /**
  * The shot as a layout that moves. `doc` is a plan (its `cameras` and `shots`) or one shot by itself; `pick` names the
  * shot where a plan holds more than one `globes` shot. The answer's `cameraAt` takes a frame of the film at `film.fps`,
- * counted from the shot's first frame, whole or not. `room` and `lamps` are not of the form: a shot that carries them
- * names the season whose room the globes stand in (tools/globes.mjs). `music` and `ambience` are not the picture's.
+ * counted from the shot's first frame, whole or not. The shot names its `room`; a shot without one is refused, and so
+ * is one that names its lamps, its joins, its softening or its wide light, which follow from it (`shotRules`). `music`
+ * and `ambience` are not the picture's.
  */
 export function shotLayout(doc, pick) {
   const shots = Array.isArray(doc.shots) ? doc.shots : [doc]
   const shot = shots.find((s) => s.kind === 'globes' && (!pick || s.id === pick))
   if (!shot) throw new Error(`no globes shot${pick ? ` named ${pick}` : ''} in the file`)
   const table = doc.cameras ?? {}
+  for (const k of NOT_THE_SHOTS) if (k in shot) throw new Error(`${shot.id}: a globes shot has no field ${k}: the lamps, the wide light, the joins and the softening follow from the shot`)
   if (!Number.isInteger(shot.bars) || shot.bars < 1) throw new Error(`${shot.id}: bars is a whole number, 1 or more`)
   if (!Array.isArray(shot.globes) || shot.globes.length < 2) throw new Error(`${shot.id}: a globes shot has two or more globes`)
   const seconds = shot.bars * barSeconds
@@ -126,11 +171,14 @@ export function shotLayout(doc, pick) {
     }
     return { id: g.id, season: g.season, at: [g.xMm, g.zMm], take }
   })
+  const moves = legs.some((l) => !l.still)
+  const shakeOf = (g) => (g.shake ? { first: g.shake.beat, landing: g.shake.beat + cfg.film.beatsPerBar } : null)
+  const rules = shotRules({ id: shot.id, room: shot.room, moves, globes: shot.globes.map((g) => ({ id: g.id, at: [g.xMm, g.zMm], shake: shakeOf(g) })) })
   return {
-    layout: { id: shot.id, ...(shot.room ? { room: shot.room } : {}), ...(shot.lamps ? { lamps: shot.lamps } : {}), globes, motion: { seconds } },
+    layout: { id: shot.id, ...rules, globes, motion: { seconds } },
     rigAt: rigOf,
     cameraAt: (filmFrame) => cameraOfRig(rigOf(filmFrame)),
-    moves: legs.some((l) => !l.still),
+    moves,
     filmFrames,
   }
 }

@@ -19,13 +19,12 @@ npm run build
 npm run globes -- --layout cut/globes/row-front.json --tier review --format hd
 npm run globes -- --layout cut/globes/line-near.json --tier review --format hd --soften 1
 npm run globes -- --layout cut/globes/row-240-front.json --tier review --format hd
-npm run globes -- --shot cut/globes/trial-454.json --pick four-shaken-240 --tier review --format hd --fps 12 --frames 41-41 --even yes --soft 0.6
-npm run globes -- --shot cut/globes/trial-450.json --pick four-shaken --tier draft --format preview --fps 12 --soft 0.6
-npm run globes -- --shot cut/globes/trial-450.json --pick row-along --tier draft --format preview --fps 15 --bodies no
+npm run globes -- --shot cut/globes/trial-454.json --pick four-shaken-240 --tier review --format hd --fps 12 --frames 41-41
+npm run globes -- --shot cut/globes/trial-450.json --pick row-along --tier draft --format preview --fps 15
 node tools/globes-sheet.mjs --joins out/work/globes/row-front-hd-review.png --out out/work/globes/joins.jpg --times 3
 ```
 
-`--room <season|own>`, `--lamps room|own`, `--soft <ball radii>`, `--bodies no`, `--soften 1`, `--even yes|no`, `--frames a-b`, `--fps n`, `--force` are described at the head of `tools/globes.mjs`. Pictures and their records are written under `out/work/globes/`; every globe's picture is kept there by the engine's hash and its call, so a layout drawn again with other shares or another softening is laid together without the page and without the render's lock.
+`--room <season|own>`, `--lamps room|own`, `--soft <ball radii>`, `--bodies no`, `--soften 1`, `--even yes|no`, `--frames a-b`, `--fps n`, `--force` are described at the head of `tools/globes.mjs`. A layout is drawn as it says and by these flags; a shot is drawn by its rules (below), and on a shot the flags are for a trial. Pictures and their records are written under `out/work/globes/`; every globe's picture is kept there by the engine's hash and its call, so a layout drawn again with other shares or another softening is laid together without the page and without the render's lock.
 
 ## A layout
 
@@ -33,19 +32,23 @@ node tools/globes-sheet.mjs --joins out/work/globes/row-front-hd-review.png --ou
 
 ## A `globes` shot in the cut's form
 
-`tools/lib/globes-shot.mjs` reads a `globes` shot as `cut/FORM.md` of order 451 writes it: `bars`, either `takes` (each with `id`, `beats` and `camera` or `from`, `to`, `via`, `ease`; a hard cut where two do not join) or one camera on the shot, and each globe's `id`, `season`, `xMm`, `zMm` and `shake` (`beat`, `to`). The camera of a frame is worked out as that order's `src/film/moves.ts` works it out. The globes' time runs through the whole shot. `music` and `ambience` are not the picture's and are passed over. `trial-450.json` holds two such shots. Beside the form each carries `room`, and the one whose camera moves `lamps`. That order's own code at 14a71c01 (`buildCut`, `framePose`) cuts the two shots into frames and gives the same camera as this reader on the frames compared; its `planProblems` names `room` and `lamps` as fields that are not a globes shot's, so the form has to take them in.
+`tools/lib/globes-shot.mjs` reads a `globes` shot as `cut/FORM.md` writes it: `bars`, `room`, either `takes` (each with `id`, `beats` and `camera` or `from`, `to`, `via`, `ease`; a hard cut where two do not join) or one camera on the shot, and each globe's `id`, `season`, `xMm`, `zMm` and `shake` (`beat`, `to`). The camera of a frame is worked out as `src/film/moves.ts` works it out. The globes' time runs through the whole shot. `music` and `ambience` are not the picture's and are passed over. `trial-450.json` and `trial-454.json` hold such shots.
 
-A camera named from the config has no lens that a tool can read on this branch, so a camera here gives `apertureMm` and `focusShiftMm` in full. In the film the page knows a frame's whole camera and should hand it over.
+A camera named from the config has no lens that a tool by itself can read, so a camera in these files gives `apertureMm` and `focusShiftMm` in full. In the film the page knows a frame's whole camera and should hand it over.
 
-## The rules of a globes shot (order 454)
+## The rules of a globes shot (orders 454 and 462)
 
-- One room is named on the shot.
-- Where the camera moves, every globe takes the room's lamps.
-- Where a globe of the shot is shaken, the wide light is made one and the joins are the wider ones (`--even yes`, `--soft 0.6`).
-- A globe far out of focus is softened (`--soften 1`).
-- Globes shaken in the same bar stand 240 mm apart, axis to axis, each on its own path.
+A shot read from the form is drawn by these rules. They are the tool's own (`shotRules` in `tools/lib/globes-shot.mjs`): the shot says its room and its globes, and the rest follows from it.
 
-`row-240-front.json` and `row-240-low.json` hold the row at that distance at the depth that leaves the most table round it: the least way from a globe's axis to an edge is largest near z 556 (234 mm), and the layouts stand at z 550 (231 mm to the left edge, 232 mm to the right, 240 mm to the front). `trial-454.json` holds the same row with all four shaken in one bar. `row-240-plan.json`, `arc-plan.json` and `two-two-plan.json` look straight down at the table, to see the scatter against the edges.
+- The shot names one room, `room`, a season's name: the table, the wall and the light that all its globes stand in. A shot without a room is refused.
+- Where a take of the shot moves, every globe takes the room's lamps. Where every take is locked, each globe keeps the lamps of its own season.
+- Where a globe of the shot is shaken, the joins are the wider ones, 0.6 of a ball's radius, and the room's wide light is made one. Where none is shaken, the joins are 0.25.
+- A globe far out of focus is softened.
+- Two globes whose shakes share a frame stand 240 mm apart, axis to axis, each on its own path. Nearer is refused, in words that name both globes and the distance. A shake's frames run from its first to its landing, the landing not among them, so two shakes share a frame where their beats differ by less than a bar.
+
+A shot has no field for the lamps, the joins, the softening or the wide light: one that carries `lamps`, `softness`, `soften` or `even` is refused. The switches of the command line (`--room`, `--lamps`, `--soft`, `--soften`, `--even`) stay for trials and go before the rules. `--room` changes a shot's room and does not stand in for a missing one, and no switch lets shaken globes stand nearer. A shot drawn for the film takes none of them.
+
+`row-240-front.json` and `row-240-low.json` hold the row at that distance at the depth that leaves the most table round it: the least way from a globe's axis to an edge is largest near z 556 (234 mm), and the layouts stand at z 550 (231 mm to the left edge, 232 mm to the right, 240 mm to the front). `trial-454.json` holds the same row with all four shaken in one bar. `trial-450.json` keeps the row at 200 mm that the trial began with, all four shaken at once: it is refused now. `row-240-plan.json`, `arc-plan.json` and `two-two-plan.json` look straight down at the table, to see the scatter against the edges.
 
 ## What was found
 
@@ -55,7 +58,7 @@ It does not hold by itself, and what mends it:
 
 - Each globe in its own season's room: the wall changes in a band between the parts. A picture names one room.
 - A globe far out of focus: the page's lens stands at a few places (8 at the review tier, 24 at the final), and the globe shows them as copies of itself. `--soften 1` softens such a globe by half the gap between two copies. More places of the lens for such a globe would mend it at the root.
-- A moving camera: the same lamps stand at the same places in every season, coloured by the season. With each globe's own lamps a lamp would change colour where it crosses from one part to the next, so a shot whose camera moves takes `lamps: "room"`.
+- A moving camera: the same lamps stand at the same places in every season, coloured by the season. With each globe's own lamps a lamp would change colour where it crosses from one part to the next, so a layout whose camera moves takes `lamps: "room"`, and a shot with a take that moves takes the room's lamps by its rules.
 - A change of season: under the cover of its change a globe's glow lies on the whole of its own picture, and the parts stand as bands with straight edges. `--even yes` (the rule where a globe of the layout is shaken) makes the room's wide light one for all pictures, and wider joins (`--soft 0.6`) take the rest. This is the tool's work on the pictures, not the scene's. The root would be a page that lays the cover's light round the globe alone when it draws a placed globe.
 - A season's scatter was not cut at the table's edge. Seen from above, fall's leaves lie up to 589 mm from their globe's axis, spring's petals 517 mm, winter's frost 170 mm and summer's sand 148 mm after a landing, and a globe placed nearer than that to an edge of the slab laid pieces past it, in the air: fall's leaves past the front edge in the row and the arc and past the right edge in the arc, spring's petals past the front edge in the two in front and two behind. Mended in order 454 at the page (point 5 above). What the mend leaves: the frost, the lumps, the heap, the pool, the far petals and the rim's light end at the edge's line without the softness the slab's own edge is painted with; summer's pool of light on the table (`src/seasons/summer/glass.ts`) is not cut and wants a globe at least its own reach inside; a piece in flight is gone at the moment its middle crosses the line.
 - Globes shaken at once at 200 mm between their axes nearly touch: each ball swings about 30 mm to each side and neighbours swing against one another. The rule is 240 mm between their axes, each on its own path.
