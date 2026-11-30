@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 366 · 2026-11-30 18:20 UTC
+Status 367 · 2026-11-30 19:10 UTC
 
-- `out/stills/status/status-366-1.jpg`: Still 644. The gold speckle on fall's vines in a cut at own size from the start of the base take: dark thorny vines cross the picture and their lit backs are covered with small gold blobs with stepped edges, like a pattern, with a tuft of straw behind them and a part of a lit pumpkin face at the right edge. Being mended.
-- `out/stills/status/status-366-2.jpg`: Still 645. The ribbons in fall's dome in a cut at own size from the end of the second take: bands of hair thin pale lines side by side run through the dark dome, a long level one and shorter ones rising to the upper right with kinks, between round orange lights out of focus and a few orange leaves. Being mended.
-- `out/stills/status/status-366-3.jpg`: Still 646. The corrected last picture of fall's base take, cut at own size out of its scout's sheet: three carved pumpkin faces lit orange among dark vines, gold drips hanging down from the top edge, the faces' orange reflections on the wet table, and three gold stalks that stand on the table, each rising from a small pool and ending in the air. The standing stalks are being mended.
-- `out/stills/status/status-366-4.jpg`: Still 647. The foot of fall's trunk in a cut at own size from the end of the first take: dark bark with warm orange light on its left side, its left outline running down in small steps against the teal background, blurred orange leaves and round lights in front. Mild by its scout's report, mended in a later order.
+- `out/stills/status/status-367-1.jpg`: Still 648. Winter's opening take, its scout's sheet of five pictures at the final quality: close on the stone cottage with its lit windows and wreath, the lamp and the tree's trunk in snow, then the yard, the glass filling the picture, the whole globe, and the whole globe at rest on the dark table. Each picture is marked as holding.
+- `out/stills/status/status-367-2.jpg`: Still 649. Winter's base take above and its alternate below, its scout's sheet at the final quality: the dark carved base close under the glass with brass rings, icicles, carved leaves and a pine cone. The upper take ends closer and higher on the icicles and is the better of the two by its scout.
+- `out/stills/status/status-367-3.jpg`: Still 650. Spring's last take, its scout's sheet of four pictures at the final quality: from the mossy base and the lower half of the globe the camera pulls back to the whole globe at rest, petals in the air inside it and on the table.
+- `out/stills/status/status-367-4.jpg`: Still 651. Summer's lantern take, its scout's sheet of five pictures at the final quality: orange paper lanterns on a string from the cottage's gable across to the tree, a big yellow lantern at the tree's fork coming in from the right.
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-11-30 18:20 UTC
-clock: phase 6, tick of 35.8 minutes
-phase 6: 111.52 h used of its 12.00 h box
-allowance (after the review): 111.52 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 111.52 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-11-30 19:10 UTC
+clock: phase 6, tick of 49.7 minutes
+phase 6: 112.35 h used of its 12.00 h box
+allowance (after the review): 112.35 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 112.35 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
