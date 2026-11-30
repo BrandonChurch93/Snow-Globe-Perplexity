@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 352 · 2026-11-30 09:04 UTC
+Status 353 · 2026-11-30 09:28 UTC
 
-- `out/stills/status/status-352-1.jpg`: Still 593. The foot of winter's tree from the close camera, drawn at 3840x2160 at the final quality and cut out at its own size. Left the main branch, a root lying against the trunk with a flat cut edge. Right the builder's unfinished mend, trunk and roots one skin. Not pushed yet.
-- `out/stills/status/status-352-2.jpg`: Still 594. Winter, spring, summer and fall at rest in a row in one picture, one camera in front, 1920x1080 at the review quality. A first look, rough: the wall passes from light to dark between spring and summer, being mended.
-- `out/stills/status/status-352-3.jpg`: Still: fall rest hero, hd, draft
-- `out/stills/status/status-352-4.jpg`: Still: summer landed hero, hd, draft
+- `out/stills/status/status-353-1.jpg`: Still 595. Winter's twelve best views by its scout, each drawn at 1920x1080 at the final quality and shown small: the whole globe, cottage with lamp and tree, the frost fern on the glass, the base, the lamp, the crown, the door, the icicles, the star.
+- `out/stills/status/status-353-2.jpg`: Still 596. Spring's twelve best views by its scout, each drawn at 1920x1080 at the final quality and shown small: the village through a long lens, the pond, the mossy base with trickle and pool, blossom at the rim of the glass, the stepping stones, door and lantern.
+- `out/stills/status/status-353-3.jpg`: Still 597. Summer's twelve best views by its scout, each drawn at 1920x1080 at the final quality and shown small: the lantern row, door and window, the lanterns at the trunk, seeds at the rim of the glass, the crown, the shell base. The pond's pale panel shows in the second last picture, being mended.
+- `out/stills/status/status-353-4.jpg`: Still 598. Fall's twelve best views by its scout, each drawn at 1920x1080 at the final quality and shown small: the three lit faces mirrored in the table, the miniature through the glass, the lamp, the fence, the cottage, the bats, leaves in the boughs.
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-11-30 09:04 UTC
-clock: phase 6, tick of 25.6 minutes
-phase 6: 102.24 h used of its 12.00 h box
-allowance (after the review): 102.24 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 102.24 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-11-30 09:28 UTC
+clock: phase 6, tick of 24.8 minutes
+phase 6: 102.65 h used of its 12.00 h box
+allowance (after the review): 102.65 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 102.65 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
