@@ -6,7 +6,7 @@ import { audioMap, buildCut, cuesOf, cutList, type Plan } from '../src/film/cut'
 import { judgedList } from '../src/film/judged'
 import { cameraKeys, cutProblems, cutsIn, loopCamera, shotNotes, takeCameras } from '../src/film/moves'
 import { openingPlan } from '../src/film/opening'
-import { planProblems, type ShotRules } from '../src/film/shots'
+import { planProblems, SHAKEN_APART_MM, type ShotRules } from '../src/film/shots'
 import { globesLine, withoutGlobes } from '../tools/lib/frames.mjs'
 
 const rules: ShotRules = { seasons: config.seasons, cameras: Object.keys(config.cameras), beatsPerBar: config.film.beatsPerBar, globeMm: Math.max(config.globe.sphereDiameterMm, config.globe.baseDiameterMm) }
@@ -136,6 +136,141 @@ describe('a globes shot: the words', () => {
     ])
     const fall = buildCut(null, fps, withRow((r) => (r.room = 'fall')))
     expect([fall.globes[0]!.room, fall.sections[1]!.room, fall.globes[0]!.music]).toEqual(['fall', 'fall', 'spring'])
+  })
+
+  describe('two globes shaken at once stand 240 mm apart', () => {
+    type Globe = { id: string; xMm: number; zMm: number; shake?: { beat: number; to?: string } }
+    const placed = (change: (g: Globe[]) => void): string => problems((r) => change(r.globes as Globe[]))
+    const both = (two: number | null, three: number | null, at: [number, number] = [90, 0]): string =>
+      placed((g) => {
+        if (two === null) delete g[1]!.shake
+        else g[1]!.shake = { beat: two, to: 'summer' }
+        if (three === null) delete g[2]!.shake
+        else g[2]!.shake = { beat: three }
+        g[2]!.xMm = at[0]
+        g[2]!.zMm = at[1]
+      })
+    const words = (a: number, b: number, mm: number): string =>
+      `globes shot row: globes two and three are shaken in the same frames, from beat ${a} and from beat ${b} for one bar each, and stand ${mm} mm apart from axis to axis, nearer than the 240 mm that two globes shaken at once keep`
+
+    it('is 240 mm, a number of the code and not of the config', () => {
+      expect(SHAKEN_APART_MM).toBe(240)
+      expect(JSON.stringify(config)).not.toContain('"shakenApartMm"')
+    })
+
+    it('refuses two that begin on the same beat and stand nearer, in words that name both globes and the distance', () => {
+      expect(both(2, 2)).toBe(words(2, 2, 180))
+      expect(both(0, 0)).toBe(words(0, 0, 180))
+    })
+
+    it('refuses two whose bars overlap by a beat, whichever begins first', () => {
+      expect(both(2, 5)).toBe(words(2, 5, 180))
+      expect(both(5, 2)).toBe(words(5, 2, 180))
+      expect(both(4, 3)).toBe(words(4, 3, 180))
+    })
+
+    it('takes two at 240 mm and farther, and refuses 239.9 mm', () => {
+      expect(both(2, 2, [150, 0])).toBe('')
+      expect(both(2, 2, [149.9, 0])).toBe(words(2, 2, 239.9))
+      expect(both(2, 2, [150, 30])).toBe('')
+    })
+
+    it('measures from axis to axis in xMm and zMm together', () => {
+      expect(both(2, 2, [54, 192])).toBe('')
+      expect(both(2, 2, [54, 191])).toBe(words(2, 2, 239.2))
+      expect(both(2, 2, [-90, 240])).toBe('')
+      expect(both(2, 2, [-90, 239])).toBe(words(2, 2, 239))
+    })
+
+    it('does not hold a globe at rest beside a shaken one to it, nor two at rest', () => {
+      expect(both(2, null)).toBe('')
+      expect(both(null, 6)).toBe('')
+      expect(both(null, null)).toBe('')
+    })
+
+    it('does not hold two whose shakes share no frame to it: the one begins on the frame the other lands on, or later', () => {
+      expect(both(2, 6)).toBe('')
+      expect(both(6, 2)).toBe('')
+      expect(both(0, 8)).toBe('')
+      expect(both(0, 4)).toBe('')
+      expect(both(0, 3)).toBe(words(0, 3, 180))
+    })
+
+    it('counts a shake from its first frame to its landing as the cut list does: the beats share a frame where the frames of the cut do', () => {
+      const frames = (a: number, b: number) => {
+        const made = buildCut(
+          null,
+          fps,
+          withRow((r) => {
+            const g = r.globes as Globe[]
+            g[1]!.shake = { beat: a, to: 'summer' }
+            g[2]!.shake = { beat: b }
+            g[1]!.xMm = -120
+            g[2]!.xMm = 120
+          }),
+        )
+        const [two, three] = [made.globes[0]!.globes[1]!.shake!, made.globes[0]!.globes[2]!.shake!]
+        return two.first < three.landing && three.first < two.landing
+      }
+      let shared = 0
+      for (let a = 0; a <= 8; a++) {
+        for (let b = 0; b <= 8; b++) {
+          const share = frames(a, b)
+          expect([a, b, share]).toEqual([a, b, Math.abs(a - b) < config.film.beatsPerBar])
+          expect([a, b, both(a, b) === '']).toEqual([a, b, !share])
+          if (share) shared++
+        }
+      }
+      expect(shared).toBe(51)
+      const back = cut.globes[0]!.globes
+      expect(back[2]!.shake!.first).toBe(back[1]!.shake!.landing)
+    })
+
+    it('names every pair that is too near, and a pair only once', () => {
+      const three = placed((g) => {
+        g[0]!.shake = { beat: 1 }
+        g[1]!.shake = { beat: 2 }
+        g[2]!.shake = { beat: 3 }
+      })
+      expect(three.split('\n')).toEqual([
+        'globes shot row: globes one and two are shaken in the same frames, from beat 1 and from beat 2 for one bar each, and stand 180 mm apart from axis to axis, nearer than the 240 mm that two globes shaken at once keep',
+        'globes shot row: globes two and three are shaken in the same frames, from beat 2 and from beat 3 for one bar each, and stand 180 mm apart from axis to axis, nearer than the 240 mm that two globes shaken at once keep',
+      ])
+    })
+
+    it('says of two that stand inside one another only that, and never names a distance that is the limit', () => {
+      expect(both(2, 2, [10, 0])).toBe('globes shot row: globes two and three stand 100 mm apart, nearer than the 120 mm one globe is wide')
+      expect(both(2, 2, [149.99996, 0])).toBe(words(2, 2, 239.99996))
+      expect(both(null, null, [29.99996, 0])).toBe('globes shot row: globes two and three stand 119.99996 mm apart, nearer than the 120 mm one globe is wide')
+    })
+
+    it('holds the example of the form, which stands at the limit: a millimetre nearer is refused', () => {
+      const text = fs.readFileSync(path.resolve(__dirname, '..', 'cut', 'FORM.md'), 'utf8')
+      const part = text.slice(text.indexOf('## A `globes` shot'))
+      const shot = JSON.parse(part.slice(part.indexOf('```json') + 7, part.indexOf('```', part.indexOf('```json') + 7))) as GlobesShot
+      const made = (change: (g: Globe[]) => void = () => {}): Plan => {
+        const p = JSON.parse(JSON.stringify({ ...plan, id: 'form', shots: [plan.shots[0], shot, ...plan.shots.slice(2)] })) as Plan
+        change((p.shots[1] as GlobesShot).globes as Globe[])
+        return p
+      }
+      expect(planProblems(made(), rules)).toEqual([])
+      expect(cutProblems(buildCut(null, fps, made()))).toEqual([])
+      expect(shot.room).toBe('winter')
+      const shaken = shot.globes.filter((g) => g.shake)
+      expect(shaken.map((g) => [g.id, g.shake!.beat])).toEqual([
+        ['two', 4],
+        ['three', 6],
+      ])
+      expect(shot.globes.map((g) => [g.xMm, g.zMm])).toEqual([
+        [-341, 550],
+        [-101, 550],
+        [139, 550],
+        [379, 550],
+      ])
+      expect(planProblems(made((g) => (g[2]!.xMm = 138)), rules)).toEqual([
+        'globes shot four: globes two and three are shaken in the same frames, from beat 4 and from beat 6 for one bar each, and stand 239 mm apart from axis to axis, nearer than the 240 mm that two globes shaken at once keep',
+      ])
+    })
   })
 
   it('says what is wrong with the words of a globes shot', () => {

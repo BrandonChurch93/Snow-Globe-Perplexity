@@ -95,15 +95,15 @@ Several globes stand in one picture.
   "music": "spring",
   "ambience": "spring",
   "takes": [
-    { "id": "four-wide", "beats": 8, "shows": "the row from the front, wide", "from": { "camera": "hero", "distanceMm": 1500, "aimHeightMm": 60 }, "to": { "camera": "hero", "distanceMm": 1350, "aimHeightMm": 60 }, "ease": "out" },
-    { "id": "four-end", "beats": 4, "shows": "along the row from its end, the focus shallow", "camera": { "camera": "hero", "distanceMm": 700, "yawDeg": 80, "aimXMm": -270, "aimHeightMm": 60, "apertureMm": 6 } },
-    { "id": "four-two", "beats": 4, "shows": "close on two of them", "camera": { "camera": "hero", "distanceMm": 520, "aimXMm": 180, "aimHeightMm": 60 } }
+    { "id": "four-wide", "beats": 8, "shows": "the row from the front, wide", "from": { "camera": "hero", "distanceMm": 2400, "aimHeightMm": 100, "aimXMm": 19, "aimZMm": 550, "apertureMm": 3 }, "to": { "camera": "hero", "distanceMm": 2280, "aimHeightMm": 100, "aimXMm": 19, "aimZMm": 550, "apertureMm": 3 }, "ease": "out" },
+    { "id": "four-end", "beats": 4, "shows": "along the row from its end, the focus shallow", "camera": { "camera": "hero", "distanceMm": 900, "yawDeg": 80, "aimHeightMm": 60, "aimXMm": -341, "aimZMm": 550, "apertureMm": 6 } },
+    { "id": "four-two", "beats": 4, "shows": "close on two of them", "camera": { "camera": "hero", "distanceMm": 800, "aimHeightMm": 60, "aimXMm": 259, "aimZMm": 550 } }
   ],
   "globes": [
-    { "id": "one", "season": "winter", "xMm": -270, "zMm": 0 },
-    { "id": "two", "season": "spring", "xMm": -90, "zMm": 0, "shake": { "beat": 4, "to": "summer" } },
-    { "id": "three", "season": "summer", "xMm": 90, "zMm": 0, "shake": { "beat": 6 } },
-    { "id": "four", "season": "fall", "xMm": 270, "zMm": 0 }
+    { "id": "one", "season": "winter", "xMm": -341, "zMm": 550 },
+    { "id": "two", "season": "spring", "xMm": -101, "zMm": 550, "shake": { "beat": 4, "to": "summer" } },
+    { "id": "three", "season": "summer", "xMm": 139, "zMm": 550, "shake": { "beat": 6 } },
+    { "id": "four", "season": "fall", "xMm": 379, "zMm": 550 }
   ]
 }
 ```
@@ -119,9 +119,11 @@ Several globes stand in one picture.
 | `globes` | two or more globes |
 | a globe's `id` | a name of its own inside the shot |
 | a globe's `season` | the season it shows on the shot's first frame |
-| a globe's `xMm`, `zMm` | where its axis stands on the table, counted as `aimXMm` and `aimZMm` are. Two globes stand at least one globe's width apart |
+| a globe's `xMm`, `zMm` | where its axis stands on the table, counted as `aimXMm` and `aimZMm` are. Two globes stand at least one globe's width apart, and two that are shaken at once at least 240 mm, as said below |
 | a globe's `shake` | left out, the globe is at rest. `{ "beat": 4 }` shakes it for one bar from beat 4 of the shot, counted from 0 at the shot's first frame and on across its takes; `to` is the season it lands in, and left out it is the next one in the order of the seasons. The shake lands inside the shot |
 
+- Shaken globes stand apart. Two globes of one shot whose shakes share a frame stand at least 240 mm apart from axis to axis, measured in `xMm` and `zMm` together. Nearer is an error that names both globes and the distance. A shake's frames are counted from its first frame to its landing: the frames of its one bar, without the landing frame itself, on which the globe stands again as it stood before. So two shakes share a frame where their beats differ by less than a bar, and a shake that begins on the frame another lands on shares none with it. A globe that is not shaken, and two whose shakes share no frame, are held only to one globe's width.
+- The example stands at that limit: `two` and `three` are shaken from beat 4 and from beat 6, share two beats, and stand 240 mm apart. Its row is the one that has room on the table: four globes at 240 mm stand on it whole only near `zMm` 550 with the middle of the row at `xMm` 19, where every axis is 231 mm or more from an edge of the table. At `zMm` 0 the outer axes of such a row would be within 10 mm of an edge. No check looks at the table's edge: where the globes stand on it is the plan's to choose.
 - The lamps, the wide light and the softening of far globes get no field: the tool that draws the globes decides them by rules of its own.
 - A camera's aim is counted from the middle of the table, where the one globe of the other shots stands.
 - The globes' time runs through the whole shot: a cut between two of its takes changes the camera and nothing else, so a row of shakes can run under one wide take or across several.
