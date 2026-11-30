@@ -10887,11 +10887,25 @@ describe('order 430, c: an end is said only after it happened, and no process th
     try {
       const start = Machine.processStart(other.pid) as string
       write410(recordOf(H, other.pid), JSON.stringify({ pid: other.pid, started: `${start}-before`, profile: profileOf(H, 'other1') }))
-      // a record that holds no start: the tool cannot show which process lives under its number
-      write410(recordOf(H, quiet.pid), JSON.stringify({ pid: quiet.pid, profile: profileOf(H, 'quiet1') }))
       // the folder of these records is the tool's own by its record of its trees, as after a run of the tool
       own422(H, ['browser-processes'])
-      const r = toItsEnd(root, 'still-test', STILL)
+      // Order 410, MUST 1 b: no work is started beside a process that was left. So the record that holds no start
+      // (the tool cannot show which process lives under its number) is put there while the work is going, once
+      // the stand-in tool has started, and the stop of that work finds it
+      const { spawn } = await import('node:child_process')
+      const first = spawn(process.execPath, [path.join(root, 'tools', 'handoff.mjs'), 'still-test'], { cwd: root, env: { ...process.env, HANDOFF_TEST: STILL }, stdio: ['ignore', 'pipe', 'pipe'] })
+      let printed = ''
+      first.stdout.on('data', (d) => (printed += d))
+      first.stderr.on('data', (d) => (printed += d))
+      const ended = new Promise<number | null>((done) => first.on('close', done))
+      for (let n = 0; n < 400 && !startsWatch(H).length; n++) await wait(25)
+      expect(startsWatch(H).length, printed).toBe(1)
+      write410(recordOf(H, quiet.pid), JSON.stringify({ pid: quiet.pid, profile: profileOf(H, 'quiet1') }))
+      let r = { code: await ended, last: printed.trim().split('\n').at(-1) ?? '', out: printed }
+      if (r.code === 3) {
+        const more = toItsEnd(root, 'still-test', STILL)
+        r = { code: more.code, last: more.last, out: `${r.out}${more.out}` }
+      }
       expect(r.code, r.out).toBe(1)
       // the record of the process that lives and is left is not gone
       expect(lives423(quiet.pid)).toBe(true)
@@ -10909,20 +10923,27 @@ describe('order 430, c: an end is said only after it happened, and no process th
       expect(r.last).toContain(`it stood still: nothing moved for`)
       expect(r.last).toContain(`and the tool did not end every process on its records: ${left}. The last line that tool wrote: "stand-in: closing the browser".`)
       expect(r.last).not.toContain('so the tool ended it and the browsers it had recorded')
+      // order 410, MUST 1 b (ruling 2 g): the stop that left a process names no line, at the first stop too
+      expect(r.last.endsWith('Nothing finished is lost. Do not run the line again: stop and give Brandon the report')).toBe(true)
+      expect(r.last).not.toContain('Run the same line again')
+      expect(readJson(path.join(H, 'job.json'))).toMatchObject({ state: 'stopped', stops: 1, final: false })
       expect(r.out).toContain('MEASURED: ended 1 recorded tool and 1 recorded browser left by the handoff')
       expect(fs.readdirSync(path.join(H, 'browser-processes'))).toEqual([`${quiet.pid}.json`])
-      // the status says it again for as long as the process lives, and writes nothing but its report
+      // the status says it again for as long as the process lives, names no line, and writes nothing but its report
       const before = fs.readFileSync(recordOf(H, quiet.pid), 'utf8')
       const again = line410(root, 'status')
       expect(again.code, again.out).toBe(0)
-      expect(again.last).toContain(`${left}. Next line: `)
+      expect(again.last.endsWith(`: ${left}. Nothing is started beside it. Stop and report. Next line: none`)).toBe(true)
       expect(again.out).toContain(`left alone  ${left}`)
+      expect(again.out).toContain('NEXT LINE: none')
       expect(fs.readFileSync(recordOf(H, quiet.pid), 'utf8')).toBe(before)
       quiet.kill('SIGKILL')
       for (let n = 0; n < 50 && lives423(quiet.pid); n++) await wait(100)
       const after = line410(root, 'status')
       expect(after.code, after.out).toBe(0)
       expect(after.out).not.toContain(`process ${quiet.pid}`)
+      // once that process lives no more the status names a line again
+      expect(after.out).not.toContain('NEXT LINE: none')
     } finally {
       other.kill('SIGKILL')
       quiet.kill('SIGKILL')
@@ -11336,7 +11357,7 @@ const inOrder430 = (parts: string[], sentence: string) => {
 }
 // The functions and the constants of the handoff that make a reason which a line says after FAIL: a sentence that
 // is returned, pushed or named inside one of them is a sentence of a FAIL.
-const REASONS_430 = new Set(['stampProblems', 'renderRefusals', 'renderApprovalProblems', 'uploadApprovalProblems', 'placeProblem', 'filmOfApproved', 'desktopRoom', 'leftLinesSay', 'placeStopSays', 'filmStaysSays', 'filmStaysNext', 'FILM_STAYS_LATER', 'jobLeftSays', 'ghMissing', 'stopVerdict', 'notReadyReasons', 'fullRender', 'buildChanged', 'NOT_STARTED', 'hashCause', 'heldSentence', 'notSignedIn', 'notPrivate', 'NOT_RELEASED', 'PACK_STOP', 'NO_IDENTITY', 'BUILD_CHANGED', 'NO_REPO', 'approveArgs', 'ground', 'openHeld', 'keepPassedBefore', 'jobStep', 'check'])
+const REASONS_430 = new Set(['stampProblems', 'renderRefusals', 'renderApprovalProblems', 'uploadApprovalProblems', 'placeProblem', 'filmOfApproved', 'desktopRoom', 'leftLinesSay', 'placeStopSays', 'filmStaysSays', 'filmStaysNext', 'FILM_STAYS_LATER', 'jobLeftSays', 'ghMissing', 'stopVerdict', 'notReadyReasons', 'fullRender', 'buildChanged', 'NOT_STARTED', 'hashCause', 'heldSentence', 'notSignedIn', 'notPrivate', 'NOT_RELEASED', 'PACK_STOP', 'NO_IDENTITY', 'BUILD_CHANGED', 'NO_REPO', 'approveArgs', 'ground', 'openHeld', 'keepPassedBefore', 'jobStep', 'check', 'leftStop', 'leftSaysStop'])
 /**
  * Every place of the handoff's own sources (tools/handoff.mjs and tools/lib/handoff*.mjs, without the stamp, the
  * stand-in of the tests and the list itself) at which words of four or more are said after FAIL. The kinds of
@@ -12645,6 +12666,16 @@ describe('order 410, MUST 1: a tool that the work started is ended with all that
       const started = Machine.processStart(tool.pid as number) as string
       expect(started).toBeTruthy()
       const record = { pid: tool.pid as number, started }
+      // Order 410, MUST 1 b: a record of this number that holds no start. Where it was left alone before this tool
+      // was started, the process under the number is shown to be another one; where it was left after that, or
+      // at no time on record, nothing is shown. Read on this system, and nothing is sent
+      const NO_START = 'its record holds no start, so the tool cannot show whether the process that lives under the number is the one of the record'
+      const hourBefore = Processes.whoLives({ pid: tool.pid, left: { why: 'left', time: new Date(Date.now() - 3600000).toISOString() } })
+      expect(hourBefore.is, hourBefore.why).toBe('other')
+      expect(hourBefore.why).toMatch(/^its record holds no start, and it started after the tool had left the process of the record alone \(it started at \d{4}-\d\d-\d\dT[\d:.]+Z, and the record was left at \d{4}-\d\d-\d\dT[\d:.]+Z\)$/)
+      expect(Processes.whoLives({ pid: tool.pid, left: { why: 'left', time: new Date().toISOString() } })).toEqual({ is: 'unshown', pid: tool.pid, why: NO_START })
+      expect(Processes.whoLives({ pid: tool.pid, left: { why: 'left' } })).toEqual({ is: 'unshown', pid: tool.pid, why: NO_START })
+      expect(Processes.whoLives({ pid: tool.pid })).toEqual({ is: 'unshown', pid: tool.pid, why: NO_START })
       // read, and nothing is sent: the three live after it
       const under = Processes.startedUnder(record)
       expect(under.unshown).toEqual([])
@@ -12762,4 +12793,117 @@ describe('order 410, MUST 1: a tool that the work started is ended with all that
     expect(guide).not.toContain('own-test')
     expect(guideCommands(guide).size).toBe(27)
   })
+
+  it('410 MUST 1 b 1, by the function: a stop at which a process on the records lives on and was left names it and names no line, whatever kind of stop it is: work that stood still, work that was found gone, work that was ended for its silence, a render whose line would be refused. It ends with the words of the third way of the rule of the stop at the first stop too, and it is not the last stop by its count', () => {
+    const LEFT = 'process 4242, on record as a tool that this tool started, lives and is left alone: its record holds no start. Its record stays'
+    const END = 'Nothing finished is lost. Do not run the line again: stop and give Brandon the report'
+    const CHECK = 'node tools/handoff.mjs check'
+    const RENDER = 'node tools/handoff.mjs render'
+    const GONE = 'its process is gone (the machine slept or restarted, or the process was ended)'
+    const one = (how: string, more: Record<string, unknown> = {}) => A.stopVerdict({ cmd: 'check', stops: 1, how, line: CHECK, minutes: 20, seconds: 2700, last: 'frame 12 of 600', left: LEFT, ...more } as any)
+    const still = one('still')
+    expect(still).toEqual({ again: true, why: `"check" was stopped before it ended: it stood still: nothing moved for 45 min (no line of the tool it had started, no new frame, no file of the work that grew), and the tool did not end every process on its records: ${LEFT}. The last line that tool wrote: "frame 12 of 600". ${END}` })
+    expect(one('gone')).toEqual({ again: true, why: `"check" was stopped before it ended: ${GONE}. The tool did not end every process on its records: ${LEFT}. ${END}` })
+    expect(one('silent')).toEqual({ again: true, why: `"check" was stopped before it ended: it gave no sign of life for 20 min and was ended here. The tool did not end every process on its records: ${LEFT}. ${END}` })
+    // a render, and a render whose line would be refused: no line is named, neither its own nor the status line
+    const NEXT = `Its line is not the next one now. ${L.STATUS_SAYS}`
+    for (const how of ['still', 'gone', 'silent']) {
+      for (const next of ['', NEXT]) {
+        const v = A.stopVerdict({ cmd: 'render', stops: 1, how, line: RENDER, minutes: 20, seconds: 2700, next, left: LEFT } as any)
+        expect(v.again, `${how} ${next}`).toBe(true)
+        expect(v.why, `${how} ${next}`).toContain(LEFT)
+        expect(v.why.endsWith(END), `${how} ${next}: ${v.why}`).toBe(true)
+        expect(v.why).not.toContain('Run the same line again')
+        expect(v.why).not.toContain('node tools/handoff.mjs')
+        // said later from the record, the sentence is as it is: no line comes into it
+        expect(A.stopSaidNow(v.why, { line: RENDER, next: NEXT })).toBe(v.why)
+        expect(A.stopSaidNow(v.why, { line: RENDER })).toBe(v.why)
+      }
+    }
+    // the last stop by its count says its count as before, and names what was left
+    expect(one('gone', { stops: 2 })).toEqual({ again: false, why: `"check" was stopped before it ended: ${GONE}. The tool did not end every process on its records: ${LEFT}. This is stop 2 in a row. ${END}` })
+    // with nothing left, every stop says what it said
+    expect(one('gone', { left: '' }).why).toBe(`"check" was stopped before it ended: ${GONE}. Nothing finished is lost. Run the same line again and it carries on: ${CHECK}`)
+    expect(one('silent', { left: '' }).why).toBe(`"check" was stopped before it ended: it gave no sign of life for 20 min and was ended here. Nothing finished is lost. Run the same line again and it carries on: ${CHECK}`)
+    expect(one('gone', { left: '', stops: 2 }).why).toBe(`"check" was stopped before it ended: ${GONE}. This is stop 2 in a row. ${END}`)
+    // the file: the rule of the stop holds this ending as its third way, and says that such a stop names no line
+    const flat = fs.readFileSync(rel('RENDER-ON-YOUR-PC.md'), 'utf8').replace(/\s+/g, ' ')
+    expect(flat).toContain('| `Do not run the line again: stop and give Brandon the report` | run no line. Stop and report. `status` then names no next line |')
+    expect(flat).toContain('the last line gives the number of that process and why it was left, and its record stays. A stop that left such a process names no line: it ends with `Do not run the line again: stop and give Brandon the report`, at the first stop too. For as long as that process lives, the status names it again and names no next line, and no work is started beside it: a line that would start work is refused with the row above (`Nothing is started beside ...`). Stop and report then.')
+  })
+
+  it('410 MUST 1 b 2, by the functions: a line that was refused because a process on the records lives on and was left is no answer of its word, so the status does not read it in place of how the word last ended; and the plan of the status names no line that would start work beside such a process, but for the line that only follows work that is alive', () => {
+    const LEFT = 'process 4242, on record as a tool that this tool started, lives and is left alone: its record holds no start. Its record stays'
+    const OTHER = 'process 4300, on record as a browser of this tool, lives and is left alone: the tool sent it the end and it still lives after 5 s. Its record stays'
+    const at = (minute: number) => new Date(Date.UTC(2026, 0, 1, 0, minute)).toISOString()
+    const ended = { render: { state: 'PASS', why: 'the render ended', time: at(1) } }
+    // red on the commit before: the refusal was read as the last answer of the render
+    expect(L.lastSaid(ended, { render: { state: 'FAIL', why: `${LEFT}. Nothing is started beside it. Stop and report`, time: at(2), refused: true, for: 'left' } })).toEqual(ended)
+    // every other refusal is read as before
+    expect(L.lastSaid(ended, { render: { state: 'FAIL', why: 'the short test did not pass here', time: at(2), refused: true } }).render).toMatchObject({ state: 'FAIL', refused: true, why: 'the short test did not pass here' })
+    // the plan (a function that is new with this mend)
+    const plan = { stage: 'render', next: 'node tools/handoff.mjs render', why: 'the render line is the next one' }
+    expect(L.planBesideLeft(plan, [])).toBe(plan)
+    expect(L.planBesideLeft(plan, [LEFT])).toEqual({ stage: 'render', next: '', why: `${LEFT}. Nothing is started beside it. Stop and report`, beside: true })
+    expect(L.planBesideLeft(plan, [LEFT, OTHER])).toEqual({ stage: 'render', next: '', why: `${LEFT}. ${OTHER}. Nothing is started beside them. Stop and report`, beside: true })
+    expect(L.planBesideLeft(plan, [LEFT], { follows: true })).toBe(plan)
+    const none = { stage: 'test', next: '', why: 'the short test ended in FAIL on this build' }
+    expect(L.planBesideLeft(none, [LEFT])).toBe(none)
+  })
+
+  it.skipIf(!LINUX)('410 MUST 1 b 3, command line: the record of the started tools names a process that lives and that the tool cannot show to be its own. The line starts no work beside it: it ends with a FAIL that gives the number and why, the stand-in tool is not started, the process lives on and its record stays with the time at which it was left first. The status names it and names no line. Once the process lives no more, the status names a line again and the same line does its work', async () => {
+    const { root, H } = scratch410()
+    const by = await bystander423(root, '--waits')
+    const NO_START = 'its record holds no start, so the tool cannot show whether the process that lives under the number is the one of the record'
+    const children = path.join(H, 'children.json')
+    try {
+      write410(children, JSON.stringify([{ pid: by.pid }]))
+      const r = lineWatch(root, 'line')
+      expect(r.code, r.out).toBe(1)
+      const left = `process ${by.pid}, on record as a tool that this tool started, lives and is left alone: ${NO_START}. Its record stays`
+      expect(r.last).toBe(`FAIL: ${left}. Nothing is started beside it. Stop and report`)
+      // red on the commit before: the stand-in tool was started beside it, and the line ended well
+      expect(startsWatch(H)).toEqual([])
+      expect(lives423(by.pid)).toBe(true)
+      const kept = readJson(children)
+      expect(kept).toMatchObject([{ pid: by.pid, started: null, left: { why: NO_START } }])
+      expect(Number.isFinite(Date.parse(kept[0].left.time))).toBe(true)
+      // it is a refusal: the record of how the words ended holds nothing of it, and the record of the refusals says what it was for
+      expect(readJson(path.join(H, 'ended.json'))).toEqual({})
+      expect(readJson(path.join(H, 'refused.json'))['still-test']).toMatchObject({ state: 'FAIL', refused: true, for: 'left' })
+      // the status names the process, and no line
+      const said = line410(root, 'status')
+      expect(said.code, said.out).toBe(0)
+      expect(said.last.endsWith(`: ${left}. Nothing is started beside it. Stop and report. Next line: none`)).toBe(true)
+      expect(said.out).toContain(`left alone  ${left}`)
+      expect(said.out).toContain('NEXT LINE: none')
+      // the line again: the same answer, nothing started, and the time at which the process was left first stays
+      await waitWatch(1100)
+      const second = lineWatch(root, 'line')
+      expect(second.code, second.out).toBe(1)
+      expect(second.last).toBe(r.last)
+      expect(startsWatch(H)).toEqual([])
+      expect(readJson(children)).toEqual(kept)
+      // a word that does its work inside the line is refused the same way, and nothing is sent to the process
+      const doctor = line410(root, 'doctor')
+      expect(doctor.code, doctor.out).toBe(1)
+      expect(doctor.last).toBe(r.last)
+      expect(lives423(by.pid)).toBe(true)
+      // once the process lives no more: the status names a line again, and the same line does its work
+      by.kill('SIGKILL')
+      for (let n = 0; n < 50 && lives423(by.pid); n++) await waitWatch(100)
+      const after = line410(root, 'status')
+      expect(after.code, after.out).toBe(0)
+      expect(after.out).not.toContain(`process ${by.pid}`)
+      expect(after.out).not.toContain('NEXT LINE: none')
+      const third = toItsEndWatch(root, 'line')
+      expect(third.code, third.out).toBe(0)
+      expect(startsWatch(H).length).toBe(1)
+      // the record of the process that is gone went with the sweep at the start of that work
+      expect(readJson(children)).toEqual([])
+    } finally {
+      by.kill('SIGKILL')
+      sweepWatch(root)
+    }
+  }, 240000)
 })

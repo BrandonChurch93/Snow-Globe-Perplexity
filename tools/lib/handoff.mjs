@@ -1297,6 +1297,9 @@ export function lastSaid(ended = {}, refused = {}, { packWhy = '' } = {}) {
     if (out[w]?.time && Date.parse(out[w].time) >= Date.parse(r.time)) continue
     if (r.for === 'pack' && !packWhy) continue
     if (r.for === 'packages') continue
+    // order 410, MUST 1: a line that was refused because a process on the records lives on and was left is no
+    // answer of the word: the status says that process itself, for as long as it lives
+    if (r.for === 'left') continue
     out[w] = { ...r, state: 'FAIL', refused: true }
   }
   return out
@@ -1601,6 +1604,31 @@ export function renderStopSays(plan) {
  */
 export function renderStopNext(o) {
   return renderStopSays(statusPlan({ ...o, ended: withStopRow(o.ended, 'render', o.engineHere, o.pack ?? null), job: RENDER_STOPPED }))
+}
+
+/** Order 410, MUST 1: what the tool says where a process on its records lives on and was left (no dot). */
+export const leftStop = (count = 1) => `Nothing is started beside ${count === 1 ? 'it' : 'them'}. Stop and report`
+/**
+ * Order 410, MUST 1 (ruling 2 g): what a line and the status say while processes on the records live on and were
+ * left: each with its number and why, and that nothing is started beside them.
+ * @param {string[]} left each process as a sentence with its number and why
+ */
+export const leftSaysStop = (left) => `${left.map((l) => String(l).replace(/[.\s]+$/, '')).join('. ')}. ${leftStop(left.length)}`
+/**
+ * Order 410, MUST 1 (ruling 2 g): the plan of the status while a process on the records lives on and was left.
+ * No line is named that would start work beside it: the stage stays, and the sentence names each such process
+ * with its number and why, and says to stop and report. A plan whose line only follows work that is alive is
+ * given back as it is: that line starts nothing. So is a plan that names no line.
+ * @template {{ stage: string, next: string, why: string }} P
+ * @param {P} plan
+ * @param {string[]} [left] each process that lives and was left, as a sentence with its number and why
+ * @param {{ follows?: boolean }} [o] the plan's line follows work that is alive in the background
+ * @returns {P | { stage: string, next: string, why: string, beside: true }}
+ */
+export function planBesideLeft(plan, left = [], { follows = false } = {}) {
+  // a plan that names no line already keeps its own sentence, and the status says the processes beside it
+  if (!left.length || follows || !plan.next) return plan
+  return { stage: plan.stage, next: '', why: leftSaysStop(left), beside: true }
 }
 
 /**

@@ -35,7 +35,8 @@ const stops = () => {
     out.push(A.stopVerdict({ cmd: 'render', stops: 2, made: false, line: LINE('render'), ...more }).why)
     out.push(A.stopVerdict({ cmd: 'upload', stops: 3, line: LINE('upload'), ...more }).why)
   }
-  out.push(A.stopVerdict({ cmd: 'render', stops: 1, how: 'still', seconds: 2700, line: LINE('render'), left: 'process 4242 lives and is left alone, because the tool could not show it to be its own' }).why)
+  // order 410, MUST 1: a stop at which a process on the records lives on and was left names it, and names no line
+  for (const how of /** @type {const} */ (['still', 'gone', 'silent'])) out.push(A.stopVerdict({ cmd: 'render', stops: 1, how, minutes: 20, seconds: 2700, line: LINE('render'), left: 'process 4242 lives and is left alone, because the tool could not show it to be its own' }).why)
   return out
 }
 
@@ -60,6 +61,9 @@ export const FAILS = [
     L.leftLinesSay('render', 'out/work/handoff/lines.txt', TRIED, LINE('render')),
     L.placeStopSays(PLACE),
     'the last "…" gave no sign of life for … min. Process … lives under the number of its record and is left alone: …. Nothing is started beside it. Stop and report',
+    // order 410, MUST 1: no word starts work beside a process on the records that lives on and was left
+    L.leftSaysStop(['process …, on record as …, lives and is left alone: …. Its record stays']),
+    L.leftSaysStop(['process …, on record as …, lives and is left alone: …. Its record stays', 'process …, on record as …, lives and is left alone: …. Its record stays']),
     '"…" did not end within … on this machine, which it should, and was ended here.… Nothing of the film is lost. Stop and give Brandon the report',
     'the tool itself stopped on an error, which is a fault of the tool and not of this machine: …',
     'the tool itself stopped on an error: …',

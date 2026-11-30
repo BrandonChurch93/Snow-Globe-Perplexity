@@ -14,7 +14,7 @@ import * as L from './lib/handoff.mjs'
 import * as X from './lib/handoff-machine.mjs'
 import * as A from './lib/handoff-approve.mjs'
 import { rel } from './lib/paths.mjs'
-import { A_BROWSER, A_STARTED, A_TOOL, endRecorded, endRecordedTree, leftAlive, leftSays, otherSays, sweepBrowsers, whoLives } from './lib/handoff-processes.mjs'
+import { A_BROWSER, A_STARTED, A_TOOL, endRecorded, endRecordedTree, firstLeft, leftAlive, leftSays, otherSays, sweepBrowsers, whoLives } from './lib/handoff-processes.mjs'
 import * as Place from './lib/handoff-place.mjs'
 // on Windows: a rename that waits for a file another program holds, here and in every node process started from here
 import './lib/handoff-win-fs.mjs'
@@ -227,6 +227,12 @@ function finalReport(ctx, { machine, mode, checked, files, rows, folder }) {
 async function runCommand(cmd, ctx) {
   const Work = await import('./lib/handoff-work.mjs')
   ctx.work = Work
+  // Order 410, MUST 1 (ruling 2 g): a process on the records that lives on and was left. No word starts work
+  // beside it: the line is refused here, before any work, with the number of each such process and why it was
+  // left. Work in the background has asked at its start, when it ended what was left behind (`leftAtStart`); a
+  // word in the line itself reads the records, and sends nothing
+  const beside = besideLeft(ctx)
+  if (beside) return beside
   if (cmd === 'setup') return Work.setup(ctx)
   // the packages are needed from here on
   // the word of the tool's own tests sends stand-ins it makes itself and needs no package
@@ -250,6 +256,15 @@ async function runCommand(cmd, ctx) {
   if (cmd === 'upload') return (await import('./lib/handoff-upload.mjs')).upload(ctx)
   if (cmd === 'clean') return Work.clean(ctx, (await import('./lib/handoff-upload.mjs')).recordsZip)
   throw new Error(`${cmd} is no word of this tool`)
+}
+
+/**
+ * Order 410, MUST 1 (ruling 2 g): the refusal of a line while a process on the records lives on and was left, or
+ * null. The status never reads it in place of a run of the word (`for`).
+ */
+function besideLeft(ctx) {
+  const left = ctx.leftAtStart ?? leftAlive(ctx.H ?? H, readOr(path.join(ctx.H ?? H, 'children.json'), []))
+  return left.length ? { pass: false, refused: true, for: 'left', why: L.leftSaysStop(left) } : null
 }
 
 /**
@@ -410,7 +425,8 @@ function sweepLeftovers(ctx) {
       if (r.is === 'ended') child?.of ? under++ : ended++
       else if (r.is === 'other') ctx.say(otherSays(what, r))
       else if (r.is === 'left') {
-        keep.push({ pid: child.pid, started: child.started ?? null, ...(child.of ? { of: child.of } : {}), left: { why: r.why, time: new Date().toISOString() } })
+        // the time at which it was left first stays (firstLeft)
+        keep.push({ pid: child.pid, started: child.started ?? null, ...(child.of ? { of: child.of } : {}), left: { why: r.why, time: firstLeft(child) } })
         left.push(leftSays(what, r))
         ctx.say(leftSays(what, r))
       }
@@ -495,7 +511,8 @@ async function worker(cmd, T) {
   }, 60000)
   process.on('uncaughtException', (e) => ctx.note(`uncaught: ${e?.stack ?? e}`))
   process.on('unhandledRejection', (e) => ctx.note(`unhandled: ${e?.stack ?? e}`))
-  if (cmd !== 'setup') sweepLeftovers(ctx)
+  // order 410, MUST 1 (ruling 2 g): what the sweep left alive is kept, and the word is refused before any work
+  if (cmd !== 'setup') ctx.leftAtStart = sweepLeftovers(ctx)
   // Order 396: a tool this work started that has stood still for the stated time is ended here, by the work itself,
   // and the stop is said like every other stop. What counts as moving is written in tools/lib/handoff.mjs.
   const still = { tools: new Set(), moved: Date.now(), looked: Date.now(), printed: 0, print: '', last: '', tail: [], over: false }
@@ -1154,12 +1171,16 @@ export async function statusNow(dir = H) {
   // order 430 c: a tool or a browser on record that was left and still lives is said again, with its number and
   // why, for as long as it lives. It is read and nothing is sent; nothing but the report below is written
   const leftNow = leftAlive(dir, readOr(file('children.json'), []))
-  const lines = [...L.statusLines({ clone: rel(), engineHere, engineBuilt: built?.engineHash ?? '', engineStamp: stamp?.engineHash ?? '', released: stamp?.releasedForFinalRender === true, ended, job, plan }), ...leftNow.map((l) => `left alone  ${l}`)]
-  const sentence = `this is the clone of the film, at ${rel()}. ${plan.stage}: ${plan.why}. ${leftNow.length ? `${leftNow.join('. ')}. ` : ''}Next line: ${plan.next || 'none'}`
+  // Order 410, MUST 1 (ruling 2 g): while such a process lives, the status names no line that would start work
+  // beside it. The line that follows work that is alive in the background starts nothing and is named as before
+  const follows = !!job && (job.state === 'starting' || (job.state === 'running' && job.alive && !job.left))
+  const named = L.planBesideLeft(plan, leftNow, { follows })
+  const lines = [...L.statusLines({ clone: rel(), engineHere, engineBuilt: built?.engineHash ?? '', engineStamp: stamp?.engineHash ?? '', released: stamp?.releasedForFinalRender === true, ended, job, plan: named }), ...leftNow.map((l) => `left alone  ${l}`)]
+  const sentence = `this is the clone of the film, at ${rel()}. ${named.stage}: ${named.why}. ${leftNow.length && named === plan ? `${leftNow.join('. ')}. ` : ''}Next line: ${named.next || 'none'}`
   const text = [`${L.TITLE}: the render handoff, "status"`, `written    ${new Date().toISOString()}`, '-'.repeat(100), ...lines, '-'.repeat(100), L.verdictLine('PASS', sentence), ''].join('\n')
   // order 422, point 2: the report is a new file at its place, never written through a link or in its place
   Place.putFile(file('report-status.txt'), text)
-  return { plan, lines, sentence, text, report: file('report-status.txt') }
+  return { plan: named, lines, sentence, text, report: file('report-status.txt') }
 }
 
 /**

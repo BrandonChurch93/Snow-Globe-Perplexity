@@ -157,6 +157,7 @@ row here:
 | `... Run the same line once more: ... If it says this again, stop and report` (the work could not be started in the background, or the printed lines of the run before this one could not be put away) | run the line that sentence names once more. If it says the same again, stop and report |
 | `... Brandon moves or renames what lies at ..., then the same line is run again` (something that is not the tool's lies at a place of the tool) | stop and give Brandon the sentence word for word. Do not move, rename or delete what lies there yourself. When he writes that he has done it, run the same line again, once |
 | `the last "<word>" gave no sign of life for ... min. Process ... lives under the number of its record and is left alone ...` | stop and report. Start no line and end no process yourself |
+| `process ..., on record as ..., lives and is left alone: ... Its record stays. Nothing is started beside ...` (a process on the tool's records that the tool could not show to be its own, or that lived on after the tool sent it the end) | stop and report. Start no line and end no process yourself |
 | `"<word>" did not end within ...` | stop and give Brandon the report |
 | `the tool itself stopped on an error ...` | stop and report |
 
@@ -171,10 +172,12 @@ The tool says an end only after it has looked and found the process gone. Each p
 number and the time it was started, and so is each one that a tool on the records had started: the tool reads
 what hangs under that tool before it ends it. Where a process on its records, or one that such a tool had
 started, still lives and the tool cannot show that it is the tool's own, the tool leaves it: the last line gives
-the number of that process and why it was left, its record stays, the status names it again for as long as it
-lives, and no work is started beside it. Stop and report then. Where the process under a number is shown to be
-another one than the record means, the tool says so with the number, leaves that process alone and takes the
-record away.
+the number of that process and why it was left, and its record stays. A stop that left such a process names no
+line: it ends with `Do not run the line again: stop and give Brandon the report`, at the first stop too. For as
+long as that process lives, the status names it again and names no next line, and no work is started beside it:
+a line that would start work is refused with the row above (`Nothing is started beside ...`). Stop and report
+then. Where the process under a number is shown to be another one than the record means, the tool says so with
+the number, leaves that process alone and takes the record away.
 
 A Chrome that the tool opened and that does not close when the tool asks it to is ended by the tool itself.
 The tool ends the one process it started itself directly, and each process which that Chrome started by its

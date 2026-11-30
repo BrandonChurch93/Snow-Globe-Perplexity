@@ -242,6 +242,23 @@ ${checkProfile}
 }
 
 const NO_START = 'its record holds no start, so the tool cannot show whether the process that lives under the number is the one of the record'
+/** How far after the time a record was left the start of a process must lie to show that it is another one, in milliseconds. */
+export const LEFT_AFTER_MS = 5000
+/**
+ * Order 410, MUST 1: a record that holds no start, of a process that was left alive at `left.time`. The process
+ * of the record lived at that time. So a process that lives under the number now and that started after that
+ * time is another one: the number was given out again, as after a restart of the machine. Without this such a
+ * record would hold every line back for good, since no line starts work beside a process that was left.
+ * @param {string | null | undefined} seen the start of the process that lives under the number now, as the system gives it
+ * @param {{ left?: { time?: string } } | null | undefined} record
+ * @returns {string} why it is another one, or '' where that is not shown
+ */
+function startedAfterLeft(seen, record) {
+  const left = Date.parse(String(record?.left?.time ?? ''))
+  const at = startedAt(seen ?? null)
+  if (!Number.isFinite(left) || at === null || !(at > left + LEFT_AFTER_MS)) return ''
+  return `its record holds no start, and it started after the tool had left the process of the record alone (it started at ${new Date(at).toISOString()}, and the record was left at ${new Date(left).toISOString()})`
+}
 const otherStart = (seen, record) => `it started at another time than the record says (its start reads ${seen}, and the record says ${record.started})`
 const otherProfile = (profile) => `it does not carry the folder of the record's profile as an argument (${profile})`
 
@@ -251,7 +268,9 @@ const otherProfile = (profile) => `it does not carry the folder of the record's 
  * - `same`: the process there started when the record says, and carries the record's profile where one is given.
  * - `other`: it is shown not to be the one of the record: it started at another time, or does not carry the profile.
  * - `unshown`: a process lives there and the tool cannot show which it is; `why` says what could not be read.
- * @param {{ pid?: number, started?: string | null } | null | undefined} record
+ * Order 410, MUST 1: a record with no start that was left alive at a time (`left.time`) is shown to be `other`
+ * where the process under its number started after that time.
+ * @param {{ pid?: number, started?: string | null, left?: { time?: string } } | null | undefined} record
  * @param {{ profile?: string | null }} [o]
  * @returns {{ is: 'gone' | 'same' | 'other' | 'unshown', pid: number, why: string }}
  */
@@ -263,7 +282,10 @@ export function whoLives(record, { profile = null } = {}) {
     if (process.platform === 'win32') {
       // a number under which nothing lives needs no reading of a start
       if (!numberLives(pid)) return { is: 'gone', pid, why: '' }
-      if (!/^\d+$/.test(started)) return { is: 'unshown', pid, why: NO_START }
+      if (!/^\d+$/.test(started)) {
+        const after = startedAfterLeft(processStart(pid), record)
+        return after ? { is: 'other', pid, why: after } : { is: 'unshown', pid, why: NO_START }
+      }
       const said = winWho({ pid, started }, profile)
       if (said === 'gone') return { is: 'gone', pid, why: '' }
       if (said === 'same') return { is: 'same', pid, why: '' }
@@ -274,7 +296,10 @@ export function whoLives(record, { profile = null } = {}) {
     const seen = seenProcess(pid, !!profile)
     if (seen.gone) return { is: 'gone', pid, why: '' }
     if (seen.unread) return { is: 'unshown', pid, why: seen.unread }
-    if (!started) return { is: 'unshown', pid, why: NO_START }
+    if (!started) {
+      const after = startedAfterLeft(seen.started, record)
+      return after ? { is: 'other', pid, why: after } : { is: 'unshown', pid, why: NO_START }
+    }
     if (seen.started !== started) return { is: 'other', pid, why: otherStart(seen.started, { started }) }
     if (profile) {
       const arg = `--user-data-dir=${profile}`
@@ -512,7 +537,9 @@ export function sweepBrowsers(work, { say = () => {} } = {}) {
         out.left.push({ pid: r.pid, why: r.why })
         say(leftSays(A_BROWSER, r))
         try {
-          Place.putFile(file, JSON.stringify({ pid: record.pid, started: record.started, profile: record.profile, left: { why: r.why, time: new Date().toISOString() } }))
+          // order 410, MUST 1: the time at which it was left first stays, so that a process that started after
+          // it is shown to be another one
+          Place.putFile(file, JSON.stringify({ pid: record.pid, started: record.started, profile: record.profile, left: { why: r.why, time: firstLeft(record) } }))
         } catch {}
         continue
       }
@@ -525,6 +552,9 @@ export function sweepBrowsers(work, { say = () => {} } = {}) {
   }
   return out
 }
+
+/** Order 410, MUST 1: the time at which the process of a record was left alive first: the one on record, else now. */
+export const firstLeft = (record) => (Number.isFinite(Date.parse(String(record?.left?.time ?? ''))) ? String(record.left.time) : new Date().toISOString())
 
 /** The count of browsers on record that the sweep ended and found gone. What it says of the others goes to the line. */
 export function endRememberedBrowsers(work) {

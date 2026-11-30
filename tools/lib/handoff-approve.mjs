@@ -385,6 +385,10 @@ export const RENDER_ASKS_AGAIN = `Run the same line again. It asks this machine 
 const carriesOn = (line) => (line === RENDER_LINE ? RENDER_ASKS_AGAIN : carriesPlain(line))
 /** What stands between the head of a stop that may be run again and its last words. */
 const NOTHING_LOST = '. Nothing finished is lost. '
+/** The last words of a stop that names no line (no dot: they are its end). */
+export const NO_LINE_AGAIN = 'Do not run the line again: stop and give Brandon the report'
+/** Order 410, MUST 1: what a stop says before it names the processes on the records that live on and were left. */
+export const NOT_ALL_ENDED = 'The tool did not end every process on its records'
 /** Order 423 b: the last words of a stop of the render that names the status line (L.STATUS_SAYS ends with them). */
 const STATUS_LINE_SAID = 'which line comes next, if any: node tools/handoff.mjs status'
 
@@ -427,7 +431,9 @@ export const stopsByFrames = (cmd) => cmd === 'render' || cmd === 'still-test'
  * @param {{ cmd: string, stops: number, how: 'gone' | 'silent' | 'still', minutes?: number, line: string, made?: boolean, seconds?: number, last?: string, next?: string, left?: string }} p
  *   `stops` counts this stop too; `made: false` says that the frames on disk were counted at this stop and at the
  *   stop before, and are no more now than then (a render only, order 418 a);
- *   `next` (order 405) is said in place of the line that carries on, where that line would be refused now
+ *   `next` (order 405) is said in place of the line that carries on, where that line would be refused now;
+ *   `left` (order 430 c; order 410, MUST 1) names each process on the records that lives on and was left, with its
+ *   number and why: the stop of every kind names them then and names no line, whatever its count
  * @returns {{ again: boolean, why: string }}
  */
 export function stopVerdict({ cmd, stops, how, minutes = 0, line, made = true, seconds = 0, last: said = '', next = '', left = '' }) {
@@ -436,14 +442,21 @@ export function stopVerdict({ cmd, stops, how, minutes = 0, line, made = true, s
   // this is said; `left` names what lives on and was left, each with its number and why, and then no end is said
   const span = seconds >= 120 ? `${Math.round(seconds / 60)} min` : `${Math.round(seconds)} s`
   const lastLine = String(said ?? '').replace(/\s+/g, ' ').trim().slice(0, 240)
-  const still = `it stood still: nothing moved for ${span} (no line of the tool it had started, no new frame, no file of the work that grew), ${left ? `and the tool did not end every process on its records: ${String(left).replace(/[.\s]+$/, '')}` : 'so the tool ended it and the browsers it had recorded'}. The last line that tool wrote: ${lastLine ? `"${lastLine}"` : 'none'}`
+  // order 410, MUST 1 (ruling 2 g): what lives on and was left, with no dot at its end
+  const leftSaid = String(left ?? '').replace(/[.\s]+$/, '')
+  const still = `it stood still: nothing moved for ${span} (no line of the tool it had started, no new frame, no file of the work that grew), ${leftSaid ? `and the tool did not end every process on its records: ${leftSaid}` : 'so the tool ended it and the browsers it had recorded'}. The last line that tool wrote: ${lastLine ? `"${lastLine}"` : 'none'}`
   const what = how === 'still' ? still : how === 'silent' ? `it gave no sign of life for ${minutes} min and was ended here` : 'its process is gone (the machine slept or restarted, or the process was ended)'
-  const head = `"${cmd}" was stopped before it ended: ${what}`
+  // a stop of work that was found gone, or was ended for its silence, names what was left in a sentence of its own
+  const head = `"${cmd}" was stopped before it ended: ${what}${leftSaid && how !== 'still' ? `. ${NOT_ALL_ENDED}: ${leftSaid}` : ''}`
   const upload = cmd === 'upload' || cmd === 'upload-test'
   const byFrames = stopsByFrames(cmd)
   const last = byFrames ? stops >= 2 && !made : upload ? stops >= 3 : stops >= 2
   // order 405: `next` is what the stop says in place of the line that carries on, where that line would be refused
+  // Order 410, MUST 1 (ruling 2 g): where a process on the records lives on and was left, the stop names it and
+  // names no line, so that nothing is carried on beside it. It is not the last stop by its count: the status
+  // names the line again once that process lives no more
+  if (!last && leftSaid) return { again: true, why: `${head}${NOTHING_LOST}${NO_LINE_AGAIN}` }
   if (!last) return { again: true, why: `${head}${NOTHING_LOST}${next || carriesOn(line)}` }
   const count = byFrames ? `This is stop ${stops} in a row, and no more frames were done since the stop before` : `This is stop ${stops} in a row`
-  return { again: false, why: `${head}. ${count}. Nothing finished is lost. Do not run the line again: stop and give Brandon the report` }
+  return { again: false, why: `${head}. ${count}${NOTHING_LOST}${NO_LINE_AGAIN}` }
 }
