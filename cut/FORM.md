@@ -22,6 +22,8 @@ A camera is nine numbers.
 
 The aim point is the point the camera turns round and looks at: (`aimXMm`, `aimHeightMm`, `aimZMm`). The lens stands at the aim point plus `distanceMm` times (sin yaw cos pitch, sin pitch, cos yaw cos pitch).
 
+The focus lies in front of the lens: `distanceMm` plus `focusShiftMm` is above zero. A camera that gives both numbers and breaks that is refused by its name. Where a camera gives one of the two, the other is the named camera's, and between two cameras the distance and the shift each go their own way, so every frame of every take is held as well: the tool names the take and the first frame whose focus is at or behind the lens.
+
 A camera is given in one of three ways.
 
 1. A name: `"hero"`. It is a camera of `cameras` in the config (hero, macro, interior, base, surface, low), or of the plan's own `cameras`, or, in the film of the config, of `film.cameras`. The aperture and the focus shift are the ones that camera has.
@@ -30,7 +32,7 @@ A camera is given in one of three ways.
 
 The still tool draws the same numbers: `npm run still -- --season spring --camera macro --rig '{"fovDeg":16,"distanceMm":170,"yawDeg":-20,"pitchDeg":6,"aimHeightMm":60,"aimXMm":-12,"aimZMm":18}'`. Its `--rig` carries the five fields of a camera of the config and may carry `aimXMm`, `aimZMm`, `apertureMm` and `focusShiftMm`; the last two, left out, are those of the camera named by `--camera`. So the rig of a scout's still and the camera of a take are the same numbers: `--camera macro --rig R` is the camera `{ "camera": "macro", ...R }`.
 
-A field with a name that is not in the table is an error, so a slip of the hand is found.
+A field with a name that is not in the table is an error, so a slip of the hand is found. The still's `--rig` is held in the same way: a field that is not one of the nine, a value that is not a number, and a `--rig` that is not JSON are each refused in one line before a picture is begun, and a rig whose focus is at or behind the lens is refused when the picture is asked.
 
 ## A take
 
