@@ -126,6 +126,13 @@ export const shakeStepDb = (id) => (isShake(id) ? -(SHAKE.downDb + (SHAKE.more.i
 //          (panGains), so a place takes nothing from its energy.
 // A globe that is shaken alone in its shot keeps its level and its frame and takes its place. A cue without `globe`,
 // which is every cue of a film without a `globes` shot, is laid as it always was, sample for sample.
+// MEASURED on the kept takes (order 453; tests/plan-mix.test.ts reads them where they are in the workspace). The kept
+// clink of the landing is one ringing tone near 2,497 Hz and 12 ms is 30 of its periods, so its copies do meet in
+// phase: four of them by this rule read 4.99 dB over one clink alone (its peak 3.91 dB over), where four on one sample
+// at full level stood 12.04 dB over it. Four of the kept lift read 0.44 dB over one (its peak 1.72 dB under). What
+// holds for every sound in a row whose globes stand evenly about its middle is the bound: n globes never read more
+// than 10 log10(n) dB over one. For a tone like the clink a step other than 12 ms can make the copies cancel instead
+// (five globes, a step of 9 ms: 7.59 dB under one clink), so more than four globes on one frame want this read again.
 // Not heard by a human: what is said here is what was laid, in numbers.
 export const GLOBES = { stepMs: 12, spreadMs: 36, panMost: 0.5 }
 /** The gains of the left and the right channel for a place from -1 (left) to 1 (right), by equal power: 1 and 1 in the middle. */

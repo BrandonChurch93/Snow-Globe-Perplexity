@@ -666,3 +666,50 @@ describe("a plan's own cut list under the film's kept tracks", () => {
     expect(A.db(A.truePeak(m.audio))).toBeLessThanOrEqual(config.audio.truePeakDb)
   }, SLOW)
 })
+
+// The film's own kept takes of the lift and of the landing's clink, where they are in the workspace, laid by the
+// numbers of `globeCues` and `panGains` for two, three and four globes of a row and read against one take alone.
+// MEASURED on the takes of order 453: the clink is one ringing tone near 2,497 Hz and 12 ms is 30 of its periods, so
+// its copies meet in phase and four of them read 4.99 dB over one; four of the lift read 0.44 dB over one. The bound
+// that holds for every sound is 10 log10(n) dB over one. That the event does not fall under one take alone holds for
+// these takes at this step, and this test says so if a new take or a new step ends it.
+describe("the film's kept lift and clink for several globes at once (order 453, point e)", () => {
+  const ids = ['lift', 'glass-clink']
+  const here = ids.every((id) => fs.existsSync(path.join(A.KEPT, `${id}.wav`)))
+  const energy = (a: { L: Float64Array; R: Float64Array }): number => {
+    let e = 0
+    for (let i = 0; i < a.L.length; i++) e += a.L[i]! * a.L[i]! + a.R[i]! * a.R[i]!
+    return e
+  }
+  it.skipIf(!here)('two, three and four of them read between one alone and 10 log10 n dB over it, in level and in peak', () => {
+    for (const id of ids) {
+      const one = A.decodeFile(path.join(A.KEPT, `${id}.wav`))
+      const len = one.L.length
+      const peakOne = Math.max(peakOf(one.L, 0, len), peakOf(one.R, 0, len))
+      expect(peakOne, id).toBeGreaterThan(0)
+      for (const n of [2, 3, 4]) {
+        const standing = IDS.slice(0, n).map((globe, k) => ({ id: globe, season: SEASONS[k]!, xMm: XS[k]!, zMm: 550, shake: null }))
+        const cut = { ...planCut(), globes: [{ shot: 'row', first: 7 * FB, last: 10 * FB - 1, globes: standing }], cues: standing.map((g) => ({ cue: id, frame: 8 * FB, at: at(8 * FB), globe: g.id })) }
+        const laid = A.globeCues(cut)
+        expect(laid.map((g) => g!.globes), `${n} of ${id}`).toEqual(standing.map(() => n))
+        const total = len + Math.round(0.05 * rate)
+        const sum = { L: new Float64Array(total), R: new Float64Array(total) }
+        for (const g of laid) {
+          const from = Math.round(g!.delaySeconds * rate)
+          const [l, r] = A.panGains(g!.place)
+          const gain = 10 ** (g!.gainDb / 20)
+          for (let i = 0; i < len; i++) {
+            sum.L[from + i] = sum.L[from + i]! + one.L[i]! * gain * l
+            sum.R[from + i] = sum.R[from + i]! + one.R[i]! * gain * r
+          }
+        }
+        const most = 10 * Math.log10(n) + 0.1
+        const level = 10 * Math.log10(energy(sum) / energy(one))
+        expect(level, `${n} of ${id}, level over one`).toBeLessThanOrEqual(most)
+        expect(level, `${n} of ${id}, level over one`).toBeGreaterThanOrEqual(-1)
+        const peak = A.db(Math.max(peakOf(sum.L, 0, total), peakOf(sum.R, 0, total)) / peakOne)
+        expect(peak, `${n} of ${id}, peak over one`).toBeLessThanOrEqual(most)
+      }
+    }
+  })
+})
