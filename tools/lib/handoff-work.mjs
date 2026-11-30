@@ -2858,9 +2858,18 @@ export async function deliver(ctx, reportText) {
   const exists = (file) => !!fs.lstatSync(file, { throwIfNoEntry: false })
   const priorReport = exists(report)
   if (priorReport && (previous?.report !== report || !fileMatches(report, previous?.reportSha256))) return leave([path.basename(report)])
+  // Order 419 c One, with order 422 point 3 (the reader's line 55): the first look, before the first copy. A name
+  // of a copy that is filled now, by a plain file that is the checked file byte for byte, is a copy that lay there
+  // (`lay`): it is held to the checked file and is not copied again. Every other name of a copy is empty now, and
+  // is filled by this run's own exclusive copy or it is a refusal: a file that comes to such a name after this
+  // look is a file that this run did not put there, whatever bytes it holds
+  /** @type {Set<string>} */
+  const lay = new Set()
   for (const { kind, from, to } of targets) {
     if (!from || !fileMatches(from.file, from.sha256, from.bytes)) return { pass: false, refused: true, why: `${kind} is not the file that was checked any more (${from ? short(from.file) : 'not named'}). Run the check again` }
-    if (exists(to) && !fileMatches(to, from.sha256, from.bytes)) return leave([path.basename(to)])
+    if (!exists(to)) continue
+    if (!fileMatches(to, from.sha256, from.bytes)) return leave([path.basename(to)])
+    lay.add(path.basename(to))
   }
   // the copies and the report, in a function of its own, so that every way it ends goes through the lines below it
   const copies = async () => {
@@ -2868,18 +2877,25 @@ export async function deliver(ctx, reportText) {
     const rows = []
     const files = []
     for (const { kind, from: f, to } of targets) {
-      try {
-        if (!exists(to)) {
-          ctx.say(`copying ${path.basename(to)} (MEASURED: ${mb(f.bytes)})`)
+      const name = path.basename(to)
+      if (!lay.has(name)) {
+        // a name that was empty at the first look: what lies there now came in the meantime, and the copy itself
+        // refuses what comes after this look (it is made exclusively)
+        if (exists(to)) return leaveAfter([name])
+        try {
+          ctx.say(`copying ${name} (MEASURED: ${mb(f.bytes)})`)
           fs.copyFileSync(f.file, to, fs.constants.COPYFILE_EXCL)
-          put.push(path.basename(to))
+          put.push(name)
+        } catch (e) {
+          if (e.code === 'EEXIST') return leaveAfter([name])
+          if (L.heldOpen(e)) return held(name)
+          throw e
         }
-      } catch (e) {
-        if (e.code === 'EEXIST') return leaveAfter([path.basename(to)])
-        if (L.heldOpen(e)) return held(path.basename(to))
-        throw e
       }
       const same = fileMatches(to, f.sha256, f.bytes)
+      // a copy that lay there at the first look and is not the checked file any more was changed by another: the
+      // sentence of a copy that is not the checked file is kept for a copy that this run made
+      if (!same && lay.has(name)) return leaveAfter([name])
       rows.push({ check: path.basename(to), found: same ? `MEASURED: ${mb(f.bytes)}, sha256 ${f.sha256}` : 'not the checked file', wanted: 'the checked file, byte for byte', pass: same })
       files.push({ kind, file: to, bytes: f.bytes, sha256: f.sha256 })
     }
