@@ -517,23 +517,27 @@ async function worker(cmd, T) {
   // and the stop is said like every other stop. What counts as moving is written in tools/lib/handoff.mjs.
   // Order 410, MUST 5: the lines are kept by tool. A start opens an empty list under the tool's number, an end drops
   // it: the stop names the tool that stood still and its own last line, and never the line of a tool that had ended
-  /** @type {{ tools: Map<number, { name: string, last: string, tail: string[] }>, moved: number, looked: number, printed: number, print: string, over: boolean }} */
+  /** @type {{ tools: Map<number, { name: string, last: string, noMove: boolean, tail: string[] }>, moved: number, looked: number, printed: number, print: string, over: boolean }} */
   const still = { tools: new Map(), moved: Date.now(), looked: Date.now(), printed: 0, print: '', over: false }
-  const ownOfHandoff = L.ownOfHandoff(H)
+  // order 410, MUST 2: the print is taken of the folders in which the watched tools write, and of nothing else
+  const workFolders = L.workFolders(rel(), H)
   const every = Math.min(20000, Math.max(200, Math.round((L.stillSeconds({ short: T.still }) * 1000) / 20)))
   ctx.watch = {
     started: (pid, name = '') => {
-      still.tools.set(pid, { name, last: '', tail: [] })
+      still.tools.set(pid, { name, last: '', noMove: false, tail: [] })
       still.moved = Date.now()
     },
     said: (line, pid) => {
       const tool = still.tools.get(pid)
+      // order 410, MUST 2: a line that tells of no work is kept as the tool's last line, and is no move
+      const moves = L.movingLine(line)
       if (tool) {
         tool.last = line
+        tool.noMove = !moves
         tool.tail.push(line)
         if (tool.tail.length > 11) tool.tail.shift()
       }
-      if (L.movingLine(line)) still.moved = Date.now()
+      if (moves) still.moved = Date.now()
     },
     ended: (pid) => {
       still.tools.delete(pid)
@@ -554,7 +558,7 @@ async function worker(cmd, T) {
     // clone's own profile, each by its number and its start, and nothing else on the machine. Order 430 c: the
     // stop says that they were ended only after each was looked at and found gone, and names what was left
     // order 410, MUST 5: every tool that is at work now stood still, since nothing moved; each with its own lines
-    const stood = [...still.tools.values()].map((t) => ({ name: t.name, last: t.last, tail: [...t.tail] }))
+    const stood = [...still.tools.values()].map((t) => ({ name: t.name, last: t.last, noMove: t.noMove, tail: [...t.tail] }))
     const left = sweepLeftovers(ctx)
     const stop = await stopRecord(cmd, job, 'still', { seconds, stood, reportFirst: true, left, said: ctx.lines, lying: ctx.framesLying ?? null })
     ctx.note(`===== ${cmd} ended: stopped by the tool itself (${stop.why}) =====`)
@@ -572,7 +576,7 @@ async function worker(cmd, T) {
     // a frame that appeared on disk, a file of the work that grew: looked at when the tool wrote no line of late
     if (now - still.moved >= every && now - still.printed >= Math.min(60000, every * 2)) {
       still.printed = now
-      const print = X.workPrint(rel('out'), ownOfHandoff)
+      const print = X.workPrint(workFolders)
       if (print !== still.print) {
         still.print = print
         still.moved = now

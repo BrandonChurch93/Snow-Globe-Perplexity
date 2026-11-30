@@ -165,8 +165,10 @@ One stop the tool makes itself. Work in the background that stands still is ende
 started has written no line, finished no new frame and written no file of the work for 45 minutes (longer on a
 machine whose short test measured slow frames), the work ends that tool, all that the tool had started and the
 browsers it recorded, and the last line says `FAIL: "<word>" was stopped before it ended: it stood still`, with
-how long nothing moved, which tool stood still and the last line that tool wrote, if it wrote one. It is a stop
-like every other: it is counted, nothing finished is lost, and the rule above holds for it.
+how long nothing moved, which tool stood still and the last line that tool wrote, if it wrote one. A line in
+which a tool says that it waits for another render of this clone, or that a frame is overdue, does not count as
+a line here, and a file that another program writes does not count as a file of the work. It is a stop like
+every other: it is counted, nothing finished is lost, and the rule above holds for it.
 
 The tool says an end only after it has looked and found the process gone. Each process is ended by its own
 number and the time it was started, and so is each one that a tool on the records had started: the tool reads

@@ -4956,37 +4956,41 @@ describe('order 396: work in the background that has stood still for a stated ti
     expect(L.COMMANDS).not.toContain(L.STILL_TEST_WORD)
     const refused = await Work.stillTest({ T: L.testSwitches('small'), H: os.tmpdir(), say: () => {}, note: () => {} })
     expect(refused).toEqual({ pass: false, refused: true, why: '"still-test" is a word of the tool\'s own tests and does nothing without their switches' })
-    // what counts as moving: a line of the started tool, but for the line that says a frame is overdue
+    // what counts as moving: a line of the started tool, but for the line that says a frame is overdue, and (order
+    // 410, MUST 2) the line with which the film's tool waits for the lock of the clone
     expect(L.movingLine('[1] finished film-b-000120-000179: 60 frames, 4.1 s a frame')).toBe(true)
     expect(L.movingLine('simcache film-b: 12.0 of 60.0 s, 3 checkpoints, 41.2 s of work')).toBe(true)
-    expect(L.movingLine('waiting for the render that holds this clone\'s lock: master (pid 12), 3 min so far.')).toBe(true)
+    expect(L.movingLine('waiting for the render that holds this clone\'s lock: master (pid 12), 3 min so far.')).toBe(false)
     expect(L.movingLine('OVERDUE: frame 12 has been drawing for 20.0 min, 4.0 times the 300.0 s the frames so far give it.')).toBe(false)
     expect(L.movingLine('[2] OVERDUE: frame 12 has been drawing for 20.0 min')).toBe(false)
-    // a file that appeared under out/ and a file there that grew count; the handoff's own records and the browsers' folders do not
+    // a file that appeared in a folder of the work and a file there that grew count; the handoff's own records and
+    // the browsers' folders do not. Order 410, MUST 2: the print is taken of the folders in which the watched tools
+    // write and of nothing else, so the folder of the collecting, which is not watched, does not count either
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'order-396-print-'))
     try {
-      const Hd = path.join(root, 'work', 'handoff')
+      const Hd = path.join(root, 'out', 'work', 'handoff')
       const put = (f: string, text: string) => {
         fs.mkdirSync(path.dirname(f), { recursive: true })
         fs.writeFileSync(f, text)
       }
-      const print = () => Machine.workPrint(root, L.ownOfHandoff(Hd))
-      put(path.join(root, 'work', 'master', 'film-b', 'frame-000000.png'), 'a')
+      const print = () => Machine.workPrint(L.workFolders(root, Hd))
+      put(path.join(root, 'out', 'work', 'master', 'film-b', 'frame-000000.png'), 'a')
       const p0 = print()
       for (const own of ['heartbeat.json', 'job.json', 'job-render.log', 'job-render.out', 'render-state.json', 'children.json']) put(path.join(Hd, own), String(Date.now()))
       put(path.join(Hd, 'browser-profiles', 'playwright_chromiumdev_profile-x', 'Local State'), 'x')
       put(path.join(Hd, 'browser-processes', '12.json'), '{}')
+      put(path.join(Hd, 'collect', 'film-b-000000-000059.mp4'), 'c')
       expect(print()).toBe(p0)
-      put(path.join(root, 'work', 'master', 'film-b', 'frame-000001.png'), 'b')
+      put(path.join(root, 'out', 'work', 'master', 'film-b', 'frame-000001.png'), 'b')
       const p1 = print()
       expect(p1).not.toBe(p0)
-      put(path.join(root, 'master', 'film.mp4.part'), 'xx')
+      put(path.join(root, 'out', 'master', 'film.mp4.part'), 'xx')
       const p2 = print()
       expect(p2).not.toBe(p1)
-      fs.appendFileSync(path.join(root, 'master', 'film.mp4.part'), 'xx')
+      fs.appendFileSync(path.join(root, 'out', 'master', 'film.mp4.part'), 'xx')
       const p3 = print()
       expect(p3).not.toBe(p2)
-      put(path.join(Hd, 'collect', 'film-b-000000-000059.mp4'), 'c')
+      put(path.join(Hd, 'test', 'frames', 'film-b-000120.png'), 'c')
       expect(print()).not.toBe(p3)
     } finally {
       fs.rmSync(root, { recursive: true, force: true })
@@ -5009,7 +5013,7 @@ describe('order 396: work in the background that has stood still for a stated ti
     // the file names the new FAIL once, where it lists the stops, with the number; no command is added
     const flat = guide.replace(/\s+/g, ' ')
     expect(flat.split('it stood still').length - 1).toBe(1)
-    expect(flat).toContain(`One stop the tool makes itself. Work in the background that stands still is ended by the tool: when a tool it started has written no line, finished no new frame and written no file of the work for ${L.STILL_MINUTES} minutes (longer on a machine whose short test measured slow frames), the work ends that tool, all that the tool had started and the browsers it recorded, and the last line says \`FAIL: "<word>" was stopped before it ended: it stood still\`, with how long nothing moved, which tool stood still and the last line that tool wrote, if it wrote one. It is a stop like every other: it is counted, nothing finished is lost, and the rule above holds for it.`)
+    expect(flat).toContain(`One stop the tool makes itself. Work in the background that stands still is ended by the tool: when a tool it started has written no line, finished no new frame and written no file of the work for ${L.STILL_MINUTES} minutes (longer on a machine whose short test measured slow frames), the work ends that tool, all that the tool had started and the browsers it recorded, and the last line says \`FAIL: "<word>" was stopped before it ended: it stood still\`, with how long nothing moved, which tool stood still and the last line that tool wrote, if it wrote one. A line in which a tool says that it waits for another render of this clone, or that a frame is overdue, does not count as a line here, and a file that another program writes does not count as a file of the work. It is a stop like every other: it is counted, nothing finished is lost, and the rule above holds for it.`)
     // (order 423, d: the row says what the tool knows when it answers, and no more)
     // (order 422, point 4: rule 9 of the file gained a line, so the two lines lie one line further down)
     expect(guide.split('\n')[74]).toContain('| `RUNNING:` | 3 | the work was alive in the background when the line answered | run the very same line again, as often as it takes. Start nothing else in between |')
@@ -13089,5 +13093,117 @@ describe('order 410, MUST 5: the stop of work that stood still names the tool th
     expect(long.length).toBe(124)
     expect(long.endsWith(' ...')).toBe(true)
     expect(long.startsWith('tools/master.mjs --word0 --word1 ')).toBe(true)
+  })
+})
+
+describe('order 410, MUST 2: what counts as a move of watched work is a line that tells of work, and a file in a folder in which a watched tool writes', () => {
+  const WIN = process.platform === 'win32'
+  const HEAD = (parenthesis: string) => `^FAIL: "still-test" was stopped before it ended: it stood still: nothing moved for (3|4) s \\(${parenthesis}, no new frame, no file of the work that grew\\), so the tool ended it and the browsers it had recorded\\. `
+  const FOOT = 'Nothing finished is lost\\. Run the same line again and it carries on: node tools/handoff\\.mjs still-test$'
+
+  it.skipIf(WIN)('410 MUST 2 1, command line: a started tool that only writes, again and again, the line with which the film\'s tool waits for the lock of the clone. One line of the word: the work is ended inside the time, and the stop says that the tool wrote lines that say it waits, names the tool and quotes the last of them', () => {
+    const { root, H } = scratchWatch()
+    try {
+      const r = lineWatch(root, 'lock')
+      // red on the commit before: the line answered RUNNING (exit 3), since every such line counted as a move
+      expect(r.code, r.out).toBe(1)
+      expect(r.last).toMatch(new RegExp(`${HEAD('no line of the tool it had started but lines that say it waits or that a frame is overdue')}The tool that stood still: tools/handoff-stand-in\\.mjs lock out/work/handoff/still-test 3\\. The last line that tool wrote: "waiting for the render that holds this clone's lock: stand-in \\(pid 1\\), \\d+ min so far\\. Nothing is drawn here meanwhile and no time ends the wait\\. [^"]*"\\. ${FOOT}`))
+      const [start] = startsWatch(H)
+      expect(Machine.processStart(start.tool)).toBeNull()
+      expect(readJson(path.join(H, 'job.json'))).toMatchObject({ cmd: 'still-test', state: 'stopped', stops: 1, final: false, why: r.last.replace(/^FAIL: /, '') })
+      // the report holds the lines of that tool, and they are the lines of the wait
+      const report = fs.readFileSync(path.join(H, 'report-still-test.txt'), 'utf8')
+      expect(report).toMatch(/the last lines of the tool that stood still, tools\/handoff-stand-in\.mjs lock out\/work\/handoff\/still-test 3 \(\d+\):\n\s*\| waiting for the render that holds this clone's lock: /)
+    } finally {
+      sweepWatch(root)
+    }
+  }, 120000)
+
+  it.skipIf(WIN)('410 MUST 2 2, command line: a started tool hangs, and beside it another program writes under out/ ten times a second: into a folder of its own, and into the folder of the collecting inside the handoff\'s folder. One line of the word: the work is ended inside the time all the same, and the other program\'s files are as it wrote them', async () => {
+    const { spawn } = await import('node:child_process')
+    const { root, H } = scratchWatch()
+    const beside = [path.join(root, 'out', 'elsewhere', 'grows.bin'), path.join(H, 'collect', 'grows.bin')]
+    for (const f of beside) write410(f, '')
+    const writer = spawn(process.execPath, ['-e', 'const fs = require("node:fs"); setInterval(() => { for (const f of process.argv.slice(1)) fs.appendFileSync(f, "x") }, 100)', ...beside], { stdio: 'ignore' })
+    try {
+      const r = lineWatch(root, 'never')
+      // red on the commit before: the line answered RUNNING (exit 3) for as long as the other program wrote
+      expect(r.code, r.out).toBe(1)
+      expect(r.last).toMatch(new RegExp(`${HEAD('no line of the tool it had started')}The tool that stood still: tools/handoff-stand-in\\.mjs never out/work/handoff/still-test 3\\. The last line that tool wrote: "stand-in: drawing frame 1"\\. ${FOOT}`))
+      const [start] = startsWatch(H)
+      expect(Machine.processStart(start.tool)).toBeNull()
+      // the other program wrote all the while, it lives, and its files lie where it put them
+      expect(lives423(writer.pid as number)).toBe(true)
+      for (const f of beside) expect(fs.statSync(f).size, f).toBeGreaterThan(20)
+    } finally {
+      writer.kill('SIGKILL')
+      sweepWatch(root)
+    }
+  }, 120000)
+
+  it('410 MUST 2 3, by the function: the print of the work changes where one file grows and another shrinks by as many bytes with the times of writing held, and where a file is written again while another one is dated ahead of the clock; it is the same where nothing changed, and it takes several folders', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'order-410-print-'))
+    try {
+      const a = write410(path.join(root, 'one', 'a.bin'), 'aaaa')
+      const b = write410(path.join(root, 'one', 'deep', 'b.bin'), 'bbbb')
+      const when = new Date(Date.now() - 60000)
+      for (const f of [a, b]) fs.utimesSync(f, when, when)
+      const p0 = Machine.workPrint(path.join(root, 'one'))
+      expect(Machine.workPrint(path.join(root, 'one'))).toBe(p0)
+      // one grows and one shrinks by two bytes, and both keep their time of writing: the count, the sum of the bytes
+      // and the newest time are what they were
+      fs.writeFileSync(a, 'aaaaaa')
+      fs.writeFileSync(b, 'bb')
+      for (const f of [a, b]) fs.utimesSync(f, when, when)
+      const p1 = Machine.workPrint(path.join(root, 'one'))
+      // red on the commit before: the print was the same
+      expect(p1).not.toBe(p0)
+      // a file dated ahead of the clock, and then another file written again with as many bytes
+      const ahead = new Date(Date.now() + 3600000)
+      fs.utimesSync(a, ahead, ahead)
+      const p2 = Machine.workPrint(path.join(root, 'one'))
+      fs.writeFileSync(b, 'cc')
+      const later = new Date(when.getTime() + 5000)
+      fs.utimesSync(b, later, later)
+      // red on the commit before: the print was the same
+      expect(Machine.workPrint(path.join(root, 'one'))).not.toBe(p2)
+      // the print is the count of the files and one sha256 of every path, size and time of writing
+      expect(p0).toMatch(/^2 files, sha256 [0-9a-f]{64}$/)
+      // several folders: a file in the second one counts, and a folder that is not there counts as empty
+      const two = [path.join(root, 'one'), path.join(root, 'two'), path.join(root, 'not-there')]
+      const p3 = Machine.workPrint(two)
+      write410(path.join(root, 'two', 'c.bin'), 'c')
+      const p4 = Machine.workPrint(two)
+      expect(p4).not.toBe(p3)
+      expect(p4.startsWith('3 files, ')).toBe(true)
+      // a file beside the folders does not count
+      write410(path.join(root, 'three', 'd.bin'), 'd')
+      expect(Machine.workPrint(two)).toBe(p4)
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('410 MUST 2 4, by the function: the line with which the film\'s tool waits for the lock, as that tool writes it, is no move, alone and behind the number of a worker; the folders of the print are the six in which a watched tool writes; and the sentence of the stop says that lines of a wait were written', async () => {
+    const Page: any = await import('../tools/lib/page.mjs')
+    const waits = Page.lockWaitLine({ what: 'master film-b', pid: 4711 }, 185)
+    expect(waits.startsWith('waiting for the render that holds this clone\'s lock: master film-b (pid 4711), 3 min so far. ')).toBe(true)
+    // red on the commit before: true, twice
+    expect(L.movingLine(waits)).toBe(false)
+    expect(L.movingLine(`[2] ${waits}`)).toBe(false)
+    expect(L.movingLine(Page.lockWaitLine({ what: 'master film-b', pid: 4711 }, 0))).toBe(false)
+    // every other line still moves
+    expect(L.movingLine('the render that holds this clone\'s lock has ended')).toBe(true)
+    expect(L.movingLine('frame 12 of 600')).toBe(true)
+    const root = path.join(os.tmpdir(), 'a clone')
+    const Hd = path.join(root, 'out', 'work', 'handoff')
+    expect(L.workFolders(root, Hd)).toEqual([path.join(root, 'out', 'master'), path.join(root, 'out', 'work', 'master'), path.join(root, 'out', 'work', 'simcache'), path.join(root, 'out', 'work', 'tmp'), path.join(Hd, 'test', 'frames'), path.join(Hd, 'still-test')])
+    const line = 'node tools/handoff.mjs check'
+    const stop = (tools: { name: string; last?: string; noMove?: boolean }[]) => A.stopVerdict({ cmd: 'check', stops: 1, how: 'still', seconds: 2700, line, tools }).why
+    // red on the commit before: "no line of the tool it had started", of a tool that had written lines
+    expect(stop([{ name: 'tools/master.mjs --calibrate', last: waits, noMove: true }])).toBe(`"check" was stopped before it ended: it stood still: nothing moved for 45 min (no line of the tool it had started but lines that say it waits or that a frame is overdue, no new frame, no file of the work that grew), so the tool ended it and the browsers it had recorded. The tool that stood still: tools/master.mjs --calibrate. The last line that tool wrote: "${waits.slice(0, 240)}". Nothing finished is lost. Run the same line again and it carries on: ${line}`)
+    // a tool whose last line told of work, and a tool that wrote none: the words of before
+    expect(stop([{ name: 'tools/master.mjs --calibrate', last: 'frame 12 of 600', noMove: false }])).toContain('(no line of the tool it had started, no new frame, no file of the work that grew)')
+    expect(stop([{ name: 'tools/master.mjs --calibrate', last: '', noMove: true }])).toContain('(no line of the tool it had started, no new frame, no file of the work that grew)')
   })
 })

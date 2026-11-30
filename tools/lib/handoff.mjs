@@ -1190,9 +1190,11 @@ export function jobStep({ job, cmd, alive, age }) {
 // Work in the background that stands still (order 396). A tool the handoff started that has not moved for the time
 // below is ended by the work itself, with the browsers it recorded, and the stop is said like every other stop.
 //
-// What counts as moving, for every tool that is watched: a line the tool wrote (but for the line in which the film's
-// own tool says that a frame is overdue, which says that nothing has moved), a file that appeared under out/, and a
-// file there that grew or was written again. The handoff's own records and the browsers' own folders do not count.
+// What counts as moving, for every tool that is watched: a line the tool wrote (but for the two lines of the film's
+// own tool that tell of no work: that a frame is overdue, and that it waits for the render that holds this clone's
+// lock), and, in the folders in which the watched tools write while they work (workFolders), a file that appeared,
+// a file that grew or shrank, and a file that was written again. Order 410, MUST 2: nothing else under out/ counts,
+// so a program that writes beside the work does not keep work alive that stands still.
 
 /**
  * THE ONE NUMBER: the minutes after which watched work that has not moved is ended. Never under 30. The longest
@@ -1212,15 +1214,32 @@ export function stillSeconds({ short = 0, frameSeconds = 0 } = {}) {
   return Math.max(STILL_MINUTES * 60, Math.ceil(STILL_FRAMES * (frameSeconds > 0 ? frameSeconds : 0)))
 }
 /**
- * What does not count as a file of the work: the handoff's own records, which lie in its folder itself and are
- * written while a tool is silent too (the heartbeat, the logs, the record of the work), and the two folders the
- * browsers are kept in, where a browser that hangs still writes.
+ * Order 410, MUST 2 (ruling 2 f): the folders in which the watched tools write while they work, read in each tool.
+ * The print of the watch is taken of these and of nothing else. Every watched tool has a sign in one of them:
+ * - out/master: the finished chunks of a film and their records (tools/master.mjs, tools/lib/master.mjs);
+ * - out/work/master: the frames in work and the chunk in the making (tools/master.mjs --what), and the calibration
+ *   picture with its record, which is written once, at the end of its drawing (tools/master.mjs --calibrate);
+ * - out/work/simcache: the checkpoints of the simulation and their progress (tools/simcache.mjs, and the film's
+ *   tool where it makes them itself);
+ * - out/work/tmp: the list the encoder of a chunk reads (tools/lib/encode.mjs);
+ * - <the handoff's folder>/test/frames: the reference frames of the short test (tools/shutter-frame.mjs --out);
+ * - <the handoff's folder>/still-test: the stand-in of the tool's own tests (tools/handoff-stand-in.mjs).
+ * Not in the list, because nothing that is watched writes there while it works: the handoff's own records and
+ * logs, which are written while a tool is silent too, the folders the browsers are kept in, where a browser that
+ * hangs still writes, the finished films, and the folders of the two words that are not watched (the encode of a
+ * film and the collecting of its chunks).
+ * @param {string} root the clone
  * @param {string} H the handoff's folder
- * @returns {(file: string, entry: { isFile: () => boolean, name: string }) => boolean}
+ * @returns {string[]}
  */
-export const ownOfHandoff = (H) => (file, entry) => path.dirname(file) === H && (entry.isFile() || entry.name === 'browser-profiles' || entry.name === 'browser-processes')
-/** A line of a started tool counts as moving, but for the one in which the film's tool says a frame is overdue. */
-export const movingLine = (line) => !/^(\[\d+\] )?OVERDUE: /.test(String(line))
+export const workFolders = (root, H) => [path.join(root, 'out', 'master'), path.join(root, 'out', 'work', 'master'), path.join(root, 'out', 'work', 'simcache'), path.join(root, 'out', 'work', 'tmp'), path.join(H, 'test', 'frames'), path.join(H, 'still-test')]
+/**
+ * A line of a started tool counts as moving, but for two lines of the film's tool that tell of no work: the one in
+ * which it says that a frame is overdue, and (order 410, MUST 2) the one in which it says that it waits for the
+ * render that holds this clone's lock, which it writes once a minute for as long as it waits and with no end
+ * (lockWaitLine of tools/lib/page.mjs).
+ */
+export const movingLine = (line) => !/^(\[\d+\] )?(OVERDUE: |waiting for the render that holds this clone's lock: )/.test(String(line))
 /**
  * One look of the watch. `moved` is when the work last moved, `looked` when the watch last looked, `every` how often
  * it looks. A look that comes far later than it was due shows that the machine slept or the process was held: the

@@ -1,5 +1,6 @@
 // What the render handoff reads from the machine it stands on: processor, memory, video cards, system, tools, power, Desktop.
 // Nothing here is taken from a description of the machine: every line is read, and a line that cannot be read says so.
+import crypto from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -272,15 +273,17 @@ export function stopLeftBrowsers(work) {
 }
 
 /**
- * What the work on disk looks like at this moment: how many files, their bytes, the newest time of writing. Two
- * looks that give the same answer saw no file appear, none grow and none written again.
- * @param {string} root
+ * What the work on disk looks like at this moment, in the folders named: every file with its path, its size and
+ * its time of writing, in the order of the paths, as one sha256 with the count of the files before it. Two looks
+ * that give the same answer saw no file appear or go, none grow or shrink, and none written again.
+ * Order 410, MUST 2: it was three sums (the count, the bytes, the newest time), and those stayed the same where one
+ * file grew and another shrank by as much while the times were held, and where a file was written again while
+ * another one was dated ahead of the clock.
+ * @param {string | string[]} roots a folder, or several
  * @param {(file: string, entry: fs.Dirent) => boolean} [skip] what does not count
  */
-export function workPrint(root, skip = () => false) {
-  let files = 0
-  let bytes = 0
-  let newest = 0
+export function workPrint(roots, skip = () => false) {
+  const rows = []
   const walk = (dir, depth) => {
     let list
     try {
@@ -296,15 +299,14 @@ export function workPrint(root, skip = () => false) {
       } else if (e.isFile()) {
         try {
           const s = fs.statSync(p)
-          files++
-          bytes += s.size
-          if (s.mtimeMs > newest) newest = s.mtimeMs
+          rows.push(JSON.stringify([p, s.size, s.mtimeMs]))
         } catch {}
       }
     }
   }
-  walk(root, 0)
-  return `${files} files, ${bytes} bytes, newest ${newest}`
+  for (const root of Array.isArray(roots) ? roots : [roots]) walk(root, 0)
+  rows.sort()
+  return `${rows.length} files, sha256 ${crypto.createHash('sha256').update(rows.join('\n')).digest('hex')}`
 }
 
 /** Whether a process with this number lives. */
