@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 356 · 2026-11-30 12:19 UTC
+Status 357 · 2026-11-30 12:43 UTC
 
-- `out/stills/status/status-356-1.jpg`: Still 607. The new plan's first picture as the storyboard draws it, at draft: the film opens close on winter's cottage, its lamp and its tree, before it pulls back to the whole globe. Drawn here as a test of the command.
-- `out/stills/status/status-356-2.jpg`: Still 608. One storyboard picture without its strip above and with it below: the strip names the take, the bar and the beat, the frame and the time. From the cut builder's trial, not from the new plan.
-- `out/stills/status/status-356-3.jpg`: Still 609. Two more layouts of the four globes with the edge mend: left the four in an arc at the final quality, right two in front and two behind from the side at the review quality, winter standing behind spring and summer. Its builder's sheet, not in the plan, not on main yet.
-- `out/stills/status/status-356-4.jpg`: Still 610. The three layouts at rest from straight above, brightened by its builder: the row, the arc, and two in front of two, each globe with its scatter round it on the table. Its builder's sheet, a measuring aid.
+- `out/stills/status/status-357-1.jpg`: Still 611. The foot of winter's tree at 4K at its own size, under falling snow. Left the main branch, the flap set against the trunk that you named. Middle the first remake. Right the new work: the trunk runs into its roots as one piece of wood. Its builder's sheet, not on main yet.
+- `out/stills/status/status-357-2.jpg`: Still 612. One root of summer's tree at 4K at its own size. Left the main branch and middle the first remake, a knot standing on the root like a lump. Right the new work, the knot filled level. Its builder's sheet, not on main yet.
+- `out/stills/status/status-357-3.jpg`: Still 613. Once round the foot of summer's tree on the new work, nine cuts at 4K at their own size. At the left of the globe the cottage stands before the foot, so that cut is a blur. Its builder's sheet, not on main yet.
+- `out/stills/status/status-357-4.jpg`: Still 614. The four whole globes at rest with the new foot, winter, spring, summer and fall, each at 1920x1080 at the final quality. Its builder's sheet, not on main yet.
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-11-30 12:19 UTC
-clock: phase 6, tick of 41.7 minutes
-phase 6: 105.50 h used of its 12.00 h box
-allowance (after the review): 105.50 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 105.50 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-11-30 12:43 UTC
+clock: phase 6, tick of 23.9 minutes
+phase 6: 105.90 h used of its 12.00 h box
+allowance (after the review): 105.90 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 105.90 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
