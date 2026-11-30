@@ -67,14 +67,15 @@ export function planCut(plan) {
 
 /**
  * Where a record's cut list is not the plan's own: the first place that differs, in words, or null where the two are one cut.
- * Two numbers of which one is not whole and that lie less than a millionth apart are one number, written by the arithmetic of two machines.
+ * Two numbers that are both not whole and lie less than a millionth apart are one number, written by the arithmetic of two machines.
+ * A whole number, a frame, a count or a rate, is held as it is: no number beside it is taken for it.
  */
 export function cutDifference(has, want) {
   if (JSON.stringify(has) === JSON.stringify(want)) return null
   const show = (v) => (v === undefined ? 'not there' : JSON.stringify(v).length > 48 ? `${JSON.stringify(v).slice(0, 48)}...` : JSON.stringify(v))
   const walk = (a, b, where) => {
     const said = `${where || 'the list'} is ${show(a)} in the record and ${show(b)} in the plan's cut`
-    if (typeof a === 'number' && typeof b === 'number') return a === b || (Math.abs(a - b) < 1e-6 && !(Number.isInteger(a) && Number.isInteger(b))) ? null : said
+    if (typeof a === 'number' && typeof b === 'number') return a === b || (Math.abs(a - b) < 1e-6 && !Number.isInteger(a) && !Number.isInteger(b)) ? null : said
     if (a === null || b === null || typeof a !== 'object' || typeof b !== 'object' || Array.isArray(a) !== Array.isArray(b)) return a === b ? null : said
     if (Array.isArray(a) && a.length !== b.length) return `${where || 'the list'} holds ${a.length} in the record and ${b.length} in the plan's cut`
     for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
@@ -129,6 +130,7 @@ export const assetsOf = (info) => sha256(JSON.stringify([info.assets, info.seaso
 
 /**
  * Draws the frames that are asked and not there yet. A folder of another engine, plan, tier, format, renderer, browser or set of assets is not drawn into: its frames are another film's.
+ * Nor is a folder whose record holds another cut list than the plan's: the join would refuse it once it is drawn.
  * @param {{ plan: Record<string, any>, sha: string, tier: string, format: string, step: number, coarse?: number, first?: number | null, last?: number | null, dir?: string, say?: (line: string) => void }} options
  */
 export async function drawFrames({ plan, sha, tier, format, step, coarse, first = null, last = null, dir = framesDir(plan, format, tier), say = console.log }) {
@@ -149,6 +151,8 @@ export async function drawFrames({ plan, sha, tier, format, step, coarse, first 
     let record = fs.existsSync(recordFile) ? readJson(recordFile) : null
     const off = record ? HEAD.filter((k) => JSON.stringify(record[k]) !== JSON.stringify(head[k])) : []
     if (off.length) throw new Error(`${placeOf(dir)} is not drawn into: its frames are another film's, by ${off.map((k) => `${k} (${record[k] === undefined ? 'not named' : record[k]} in its record, ${head[k]} now)`).join(', ')}. Remove it, or name another folder with --frames.`)
+    const cut = record ? cutDifference(record.list, list) : null
+    if (cut) throw new Error(`${placeOf(dir)} is not drawn into: its record's cut list is not the plan's own: ${cut}. Its frames are of another cut. Remove it, or name another folder with --frames.`)
     if (record) holdPictures(dir, recordFile, record, say)
     record ??= { ...head, list, frames: {} }
     const globes = list.shots.filter((s) => s.kind === 'globes')

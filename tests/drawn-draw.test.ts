@@ -175,6 +175,60 @@ describe('a resumed draw and its record (order 466 should 2, with order 461 poin
   })
 })
 
+describe("a resumed draw holds the record's cut list against the plan's before it draws (order 476, should 3)", () => {
+  const file = (dir: string): string => path.join(dir, 'frames.json')
+  const recordOf = (dir: string): Any => JSON.parse(fs.readFileSync(file(dir), 'utf8'))
+  const write = (dir: string, record: Any): string => {
+    const text = `${JSON.stringify(record, null, 2)}\n`
+    fs.writeFileSync(file(dir), text)
+    return text
+  }
+
+  it('does not draw into a folder whose record holds another cut, says the first place that differs, and leaves the folder and its record as they were', async () => {
+    const dir = at('other-cut')
+    standIn()
+    await draw(dir)
+    expect(list.takes[0].last).toBe(143)
+    const record = recordOf(dir)
+    record.list.takes[0].last = 142
+    const before = write(dir, record)
+    fs.rmSync(path.join(dir, frameName(96)))
+    const held = fs.readdirSync(dir).sort()
+    const { drawn } = standIn()
+    expect(await refusal(draw(dir))).toBe(`${dir} is not drawn into: its record's cut list is not the plan's own: takes[0].last is 142 in the record and 143 in the plan's cut. Its frames are of another cut. Remove it, or name another folder with --frames.`)
+    expect(drawn).toEqual([])
+    expect(fs.readFileSync(file(dir), 'utf8')).toBe(before)
+    expect(fs.readdirSync(dir).sort()).toEqual(held)
+    delete record.list
+    write(dir, record)
+    const none = standIn()
+    expect(await refusal(draw(dir))).toMatch(/^.+ is not drawn into: its record's cut list is not the plan's own: the list is null in the record and /)
+    expect(none.drawn).toEqual([])
+  })
+
+  it('goes on where the lists are one cut, also where a number that is not whole differs in its last digits, and stops where a whole number has digits after it', async () => {
+    const dir = at('same-cut')
+    standIn()
+    await draw(dir)
+    expect(list.seconds).toBe(2.4)
+    const record = recordOf(dir)
+    record.list.seconds = 2.4 + 1e-12
+    write(dir, record)
+    fs.rmSync(path.join(dir, frameName(96)))
+    const again = standIn()
+    await draw(dir)
+    expect(again.drawn).toEqual([96])
+    expect(recordOf(dir).list.seconds).toBe(2.4 + 1e-12)
+    const whole = recordOf(dir)
+    whole.list.takes[0].last = 143 + 1e-9
+    write(dir, whole)
+    fs.rmSync(path.join(dir, frameName(96)))
+    const stopped = standIn()
+    expect(await refusal(draw(dir))).toBe(`${dir} is not drawn into: its record's cut list is not the plan's own: takes[0].last is ${143 + 1e-9} in the record and 143 in the plan's cut. Its frames are of another cut. Remove it, or name another folder with --frames.`)
+    expect(stopped.drawn).toEqual([])
+  })
+})
+
 describe('the passes of a draw are said as they are (order 461 point 5-5, report 456 point 13)', () => {
   const run = async (coarse: number | undefined, dir: string): Promise<{ drawn: number[]; said: string[] }> => {
     const { drawn } = standIn()

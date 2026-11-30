@@ -410,8 +410,22 @@ describe("the cut list is the plan's own: the gather and the join hold every rec
     expect(list.seconds).toBe(7.2)
     expect(cutDifference({ ...clone(list), seconds: 7.2 + 1e-12 }, list)).toBe(null)
     expect(cutDifference({ ...clone(list), seconds: 7.2001 }, list)).toBe("seconds is 7.2001 in the record and 7.2 in the plan's cut")
-    expect(cutDifference({ ...clone(list), fps: fps + 1e-12 }, list)).toBe(null)
     expect(cutDifference({ ...clone(list), fps: fps + 1 }, list)).toBe(`fps is ${fps + 1} in the record and ${fps} in the plan's cut`)
+  })
+
+  it('takes two numbers for one only where neither is whole: a frame, a count or a rate with digits after it is another number, on either side (order 476, should 3)', () => {
+    expect([Number.isInteger(fps), Number.isInteger(list.takes[1].first), Number.isInteger(list.seconds)]).toEqual([true, true, false])
+    expect(cutDifference({ ...clone(list), fps: fps + 1e-9 }, list)).toBe(`fps is ${fps + 1e-9} in the record and ${fps} in the plan's cut`)
+    expect(cutDifference(list, { ...clone(list), fps: fps - 1e-9 })).toBe(`fps is ${fps} in the record and ${fps - 1e-9} in the plan's cut`)
+    const moved = clone(list)
+    moved.takes[1].first = 216 + 1e-7
+    expect(cutDifference(moved, list)).toBe(`takes[1].first is ${216 + 1e-7} in the record and 216 in the plan's cut`)
+    expect(cutDifference(list, moved)).toBe(`takes[1].first is 216 in the record and ${216 + 1e-7} in the plan's cut`)
+    expect(cutDifference({ ...clone(list), seconds: 7.2 + 9e-7 }, list)).toBe(null)
+    expect(cutDifference(list, { ...clone(list), seconds: 7.2 - 9e-7 })).toBe(null)
+    expect(cutDifference({ ...clone(list), seconds: 7.2 + 2e-6 }, list)).toBe(`seconds is ${7.2 + 2e-6} in the record and 7.2 in the plan's cut`)
+    expect(cutDifference({ ...clone(list), seconds: 7 }, { ...clone(list), seconds: 7 + 1e-9 })).toBe(`seconds is 7 in the record and ${7 + 1e-9} in the plan's cut`)
+    expect(cutDifference({ ...clone(list), seconds: 7 + 1e-9 }, { ...clone(list), seconds: 7 })).toBe(`seconds is ${7 + 1e-9} in the record and 7 in the plan's cut`)
   })
 
   it('refuses a folder of another cut by name with the reason where it is given first, and takes the folder of the plan that comes after it', async () => {
