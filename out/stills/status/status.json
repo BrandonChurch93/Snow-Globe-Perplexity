@@ -1,49 +1,52 @@
 {
-  "number": 349,
-  "time": "2026-11-30 07:40 UTC",
+  "number": 355,
+  "time": "2026-11-30 11:38 UTC",
   "phase": "6",
   "unit": "",
   "lines": [
-    "Status 349 · 2026-11-30 07:40 UTC · Phase 6",
-    "Status 349, 12:40 AM MT Nov 30. Nothing waits on you.",
-    "The video you asked for is attached in this chat, as three files. The low quality one is Snow Globe Seasons - Preview 18 - Whole film with prompt opening, a small copy of the 1920x1080 film - 960x540: the whole With Prompt film, 72.3 s, 30.6 MB, in this chat since 12:29 AM, made from the rendered 1920x1080 file and carrying that film's own sound. Attached again beside it are the two rendered films themselves, Snow Globe Seasons - With Prompt - 1920x1080 (72.3 s, 149.6 MB) and Snow Globe Seasons - Without Prompt - 1920x1080 (60 s, 147.7 MB), both at the final quality at 30 pictures a second. These two are the files to judge the look by before the 4K render on your PC. They first came with Status 343; the statuses after it carried pictures and the opening alone, which is why you were looking at screenshots.",
-    "What the With Prompt film's sound holds, by the mix's record: the Halation v2 key sounds under the typing, 84 of them; a tick on each press of the level change, at 0.88 s and 1.67 s; the Send sound from 7.15 s; and four ticks on the generation screen at 8.4, 9.3, 10.2 and 11.1 s. One more file follows: the same film with those four ticks moved onto the four check marks, at 9.3, 10.2, 11.1 and 11.9 s. Preview 17, already with you, carries that newer sound for the opening alone.",
-    "Phases 0 to 5 are complete. Phase 6, the films, in four steps. One: both films at 1920x1080 at the final quality are with you since Status 343; the With Prompt film comes once more as a file of its own with the four ticks on the check marks; after it come a fresh review of both films, the record round, then the portfolio loop and its screenshot. Two: the render handoff, one file to follow on your PC, after a fresh reading and a second hosted proof. Three: the 4K render runs on your PC when you start it. Four: you receive With Prompt, Without Prompt, Portfolio Looping Video and Portfolio Screenshot.",
-    "What landed since Status 348. The typing builder's report on the mend came at 11:12 PM and I read it whole with its files. Checked here against GitHub: its branch stands at the head it reports, 2 commits touching 5 files, all of them tools and tests; nothing of the frozen build and nothing of the sound's records changed; a trial merge into the main branch is clean. By its own measure 120 tests in 3 test files pass and none fails; that stays its statement until the reviewer and the whole suite here have run. I ruled on its two open points: film B's record is committed as the mix writes it after the merge, and the part of the saved cut that the new check does not cover is compared by hand, byte for byte, before the final mix. A fresh reviewer of another family got its order at 12:34 AM, with a limit of 1:34 AM. On its yes with no must fix: the merge, the whole test suite here, the mix on the merged tree, and the With Prompt film joined again and sent to you as Snow Globe Seasons - With Prompt, ticks on the check marks - 1920x1080.",
-    "The handoff's builder reported at 12:37 AM that all of its order's mends are pushed, and I read its branch's head back equal to the one it names. By its own measure the type check passes and its test set stands at 456 passed and 1 skipped of 457, the skipped one needing PowerShell. It says openly that one run was red by an older test, mended in a commit of its own, and that the Windows and macOS roads of these mends are not run yet and stay unknown until the hosted proof. It waits for the new With Prompt sound's two checksums from me.",
-    "Pictures with this status, both out of Preview 18. Still 584: the whole film in 24 frames, one every 3 s from 1.5 s. Still 585: the film at 20.0 s at the preview's own size, winter at rest, 7.7 s after the prompt opening ends.",
-    "Sound credits stand at 7,420 of 10,000 and stay there: music 4,851, sound effects 2,569, summed again from the ledger's 52 lines for this status. Nothing was generated. Free disk stands at 3,159 MiB against the floor of 3,072, measured for this status.",
+    "Status 355 · 2026-11-30 11:38 UTC · Phase 6",
+    "Status 355, 4:37 AM MT Nov 30. Nothing waits on you.",
+    "The new film's first plan is written, and the cut tool has checked it. You wrote that you wish each of the seasons had a zoomed in shot, that winter should not be there twice, that you would love shots that move around some of the objects, and maybe several globes on the screen at certain points. The plan does each of these. Without the prompt opening it runs 72.0 s, 30 bars of the music, in 28 takes with 22 hard cuts, every cut on a beat. Winter opens close on the cottage and the tree and pulls back to the whole globe, as today, and then gets 5 close takes: the door and the lamp, up the tree, a frost fern on the glass, the icicles, round the base. Spring, summer and fall each begin on the whole globe right after the landing and then go close, with 3, 4 and 4 close takes. In all, 20 of the 28 takes are close or move between the whole globe and a close view. The film does not go back to winter alone. After fall it cuts to the four globes together for 14.4 s: first in a line into the depth, then the camera travels along the row, then all four are lifted and shaken at once and land in their next seasons. There is no music box at the end. Still 603 is the plan as a time line, with what every take shows.",
+    "On the side and the back, which you asked for if they look good: the scouts' pictures from 12 directions (Stills 589 to 592) showed that many directions do not hold, so this plan builds its takes from the scouts' cameras (their best views are Stills 595 to 598) and turns at most 38.5 degrees to the side of the front. Whether one season should turn farther is a question I put to the critics. It is a plan: no frame of it is drawn yet, and takes may still change.",
+    "Several globes: the fault at the table's edge is mended on its builder's branch. A petal, a leaf or a grain of sand whose middle lies past the table's edge is no longer drawn. One whose middle is on the table is drawn whole and may hang over the edge a little, as on a real table. No piece is cut along the edge. For the film's last part the four stand in a row 240 mm apart, nearer the table's front edge, where the table is wide enough for them. Still 604 shows that row at rest from the front and from a lower camera. Still 605 shows it about a second after all four were shaken and landed in their next seasons, with the same moment from straight above. I looked at both. By its builder's report, nine pictures of the single globe are the same byte for byte as on the main branch. Its builder has drawn no film of this row being shaken yet. A fresh reviewer reads the mend before it is merged.",
+    "The cut tool passed its review. A fresh reviewer read the cut builder's work and said yes to the merge, with no must-fix, 8 of 10, and 5 things that should be mended; they go to the builders now. On the frames it drew, today's film came out the same byte for byte before and after the change. Still 606 is its sheet of the pictures on both sides of three cuts of the trial. The builder's report on its two newer orders is due by 5:48 AM; after a short fresh reading of those commits the work goes onto the main branch.",
+    "The tree's foot: its builder's last touch, the small knob at the top of a root seen from the side, is due by 5:44 AM. Then a fresh reviewer reads it, and it goes onto the main branch and into the live app.",
+    "What comes next, in this order. Helper machines draw the plan as a rough moving storyboard, so its cameras can be judged in motion; you receive it as a preview. Two fresh critics read the plan with those pictures. The sound's builder fits the kept music to the new lengths, with nothing generated. Summer's pond gets its mend, because summer's close takes look at it. Then the draft is drawn and a fresh reviewer scores it, and you receive the film at 960x540 for your review and at 1920x1080 with and without the prompt opening.",
+    "Phases 0 to 5 are complete. Phase 6, the films, in five steps. One: the foot mended and the new cut scouted, planned and reviewed; you receive the plan with pictures. Two: the new film drawn and reviewed; you receive it for your review at 960x540 and at 1920x1080, with and without the prompt opening. Three, after your yes: the record round, then the portfolio loop and its screenshot, which wait for the mended foot because spring's loop shows the trunk. Four: the render handoff, one file to follow on your PC, brought up to the new film, after a fresh reading and a second hosted proof. Five: the 4K render runs on your PC when you start it, and you receive With Prompt, Without Prompt, Portfolio Looping Video and Portfolio Screenshot.",
+    "What landed since Status 354. The plan of the new film, written and checked by the cut tool. The globes builder's report on the edge mend with 13 files and its two notes after it; I looked at the two sheets attached here. The cut reviewer's report, read whole, with its three pictures looked at. A further order to the cut's builder with my rulings, among them that every cut stays on a whole beat and that the new film does not repeat. Nothing was merged and nothing was published since Status 354.",
+    "Attached with this status. Still 603: the plan as a time line, 1920x1080. Still 604: the row of four at rest, 3840x1271. Still 605: the row after all four landed, 3840x1271. Still 606: the reviewer's sheet of three cuts, 1920x1882.",
+    "Sound credits stand at 7,420 of 10,000 and stay there: music 4,851, sound effects 2,569, summed again from the ledger's 52 lines for this status. Nothing was generated. Free disk stands at 3,162 MiB against the floor of 3,072, measured for this status.",
     "Still open with you, unchanged: the two what-ifs of Preview 12 (the sand mound leaving, fall's faces going out) stay off the film until you say yes.",
-    "Not verified: how any of the sound is heard, since a model cannot hear; the films are there so that you can judge it. The mend beyond my own reading of its report and its branch, until the fresh reviewer has answered. The films as an eye sees them in motion. A real graphics card, a phone in the hand, Safari and Firefox.",
-    "phase 6: 100.84 h used of its 12.00 h box",
-    "allowance (after the review): 100.84 h used of 12.00 h allowed",
+    "Not verified: how any of the sound is heard, since a model cannot hear. The plan in motion, since no frame of it is drawn yet. The builders' and the reviewer's numbers, which are their reports; I looked at their pictures and measured nothing again. The row of four being shaken at this spacing, of which no film exists yet. The mended foot in motion and in the live app, which follow its merge.",
+    "phase 6: 104.81 h used of its 12.00 h box",
+    "allowance (after the review): 104.81 h used of 12.00 h allowed",
     "App: https://snow-globe-seasons.pplx.app",
     "Review page: https://snow-globe-seasons.pplx.app/review.html"
   ],
   "pictures": [
     {
-      "file": "out/stills/status/status-349-1.jpg",
-      "caption": "Still 584. Preview 18, the small copy of your With Prompt film, in 24 frames, one every 3 s from 1.5 s: the prompt opening in the first four, then winter, spring, summer, fall and winter again.",
-      "w": 1200,
-      "h": 454
-    },
-    {
-      "file": "out/stills/status/status-349-2.jpg",
-      "caption": "Still 585. Preview 18 at 20.0 s at its own size, 960x540: winter at rest, the whole globe, 7.7 s after the prompt opening ends.",
-      "w": 960,
-      "h": 540
-    },
-    {
-      "file": "out/stills/status/status-349-3.jpg",
-      "caption": "Still: winter landed hero, hd, draft",
+      "file": "out/stills/status/status-355-1.jpg",
+      "caption": "Still 603. The new cut's first plan as a time line: 28 takes in 72.0 s in five parts, winter, spring, summer, fall and the four globes together, with what every take shows. A plan for the critics and the first draft, not drawn yet.",
       "w": 1200,
       "h": 675
     },
     {
-      "file": "out/stills/status/status-349-4.jpg",
-      "caption": "Still: winter rest hero, hd, draft",
+      "file": "out/stills/status/status-355-2.jpg",
+      "caption": "Still 604. The four seasons in a row 240 mm apart, at rest, with the edge mend: from the camera in front left, from a lower camera right. Its builder's sheet at the review quality, not on main yet.",
       "w": 1200,
-      "h": 675
+      "h": 397
+    },
+    {
+      "file": "out/stills/status/status-355-3.jpg",
+      "caption": "Still 605. The same row about a second after all four were shaken at once and landed in their next seasons, spring, summer, fall and winter from the left. Right the same moment from straight above, brightened: spring's petals end at the table's left edge. Its builder's sheet, not on main yet.",
+      "w": 1200,
+      "h": 397
+    },
+    {
+      "file": "out/stills/status/status-355-4.jpg",
+      "caption": "Still 606. The cut reviewer's sheet: the pictures on both sides of three cuts of the trial at draft. The landing in spring, the pond from low then the cottage and the tree, spring from above then the whole globe as the second shake begins.",
+      "w": 1200,
+      "h": 1176
     }
   ]
 }

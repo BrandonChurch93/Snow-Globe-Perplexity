@@ -66,19 +66,40 @@ export const PRESSES = {
   send: { cue: 'ui-send', gainDb: -8.43, lufs: -32, withinLu: 1, maxTruePeakDb: -6, windowSeconds: 0.4, hopSeconds: 0.05 },
 }
 // Decision 435 of kit/PROGRESS.md. The build screen of film A's opening was silent. The same step-0 of the set, which
-// its own film calls the tick of a build step, is laid on each frame of `opening.steps` of the cut list, the frames on
-// which the step lines come onto the build screen, as the two ticks of the level change are laid: the file as it is,
-// mono, from the exact sample of the frame, one gain for all of them. The cut list names frames there and no cue, and
-// the config holds no cue for them: the mix reads the frames and lays the file this rule names. `name` is how the mix
-// calls them where a cue would be named (--skip, --gain, the stretches of the report). Nothing is laid on
-// `opening.lastDone`, and film B, which has no opening, carries none. What is asked, read in the finished film A: the
-// true peak of each tick at truePeakDb within withinDb, the band of the level change's ticks.
-// How the gain was found: it is the gain ruling 335 found for the two ticks of the level change, -11.13 dB, since the
-// file is the same and the band is the same. Read in the finished film A with the four ticks in (the master's gain
-// read 2.064 dB with them and without them): the three that sound alone -11.998 dBTP each, as the two ticks of the
-// level change read, and the fourth, which begins on the first sample of the riser, -11.983 dBTP with the riser under
-// it (the riser alone reads -44.664 dBTP over the same samples). All four are inside the band, so the gain stands.
-export const STEPS = { name: 'opening.steps', class: 'step', file: 'step-0', gainDb: -11.13, truePeakDb: -12, withinDb: 0.5 }
+// its own film calls the tick of a build step, is laid for the build steps as the two ticks of the level change are
+// laid: the file as it is, mono, from the exact sample of the frame, one gain for all of them. The cut list names
+// frames there and no cue, and the config holds no cue for them: the mix reads the frames and lays the file this rule
+// names. Film B, which has no opening, carries none.
+// Decision 437, the frames. A tick lies on each frame on which a step ticks off, that is gets its check mark: the
+// frames of `opening.steps` from the second on, then `opening.lastDone` (stepDoneFrames below, the form the picture
+// reads them by). Nothing is laid on the first frame of `opening.steps`. Decision 435 had laid the ticks on the frames
+// of `opening.steps` themselves, on which the step lines begin to come onto the build screen, and none on
+// `opening.lastDone`. The film the set comes from lays each tick as its step ticks off, so one tick moved: from the
+// frame on which the first line comes to the last check mark. `name` is how the mix calls the ticks where a cue would
+// be named (--skip, --gain, the stretches of the report). It is a handle and stays as it was, so that command lines
+// and older reports hold; `frames` says which frames they are, and the report carries that text.
+// Decision 437, the level. What is asked, read in the finished film A: each tick's own true peak at truePeakDb within
+// withinDb, the band of the level change's ticks. The own true peak is that of the tick's own samples at this rule's
+// gain through every gain the finish lays on those samples: the master's gain, the limiter's where it is at work, and
+// the others that `carried` in mixFilm names. Decision 435 asked for the film's true peak over each tick's samples.
+// The last check mark lies 0.8 s into the riser, whose sample peak over that tick's samples is -10.21 dBFS (read in
+// the film of decision 435, which had no tick there), so the film's true peak there is no reading of the tick. Where
+// another sound lies in a tick's samples the report keeps that reading of all together beside the own one and names it.
+// How the gain was found, as decision 435 wrote it: it is the gain ruling 335 found for the two ticks of the level
+// change, -11.13 dB, since the file is the same and the band is the same. Read in the finished film A with the four
+// ticks of decision 435 in (the master's gain read 2.064 dB with them and without them): the three that sounded alone
+// -11.998 dBTP each, as the two ticks of the level change read, and the fourth, which began on the first sample of
+// the riser, -11.983 dBTP with the riser under it (the riser alone read -44.664 dBTP over the same samples). All four
+// were inside the band, so the gain stood. Decision 437 does not move it.
+export const STEPS = { name: 'opening.steps', frames: 'the frames on which a build step ticks off: opening.steps of the cut list from the second on, then opening.lastDone', class: 'step', file: 'step-0', gainDb: -11.13, truePeakDb: -12, withinDb: 0.5 }
+// The frames on which a build step ticks off, from the opening of a cut list, by the form the picture reads them by
+// (src/film/openingPack.ts: `[...plan.steps.slice(1), plan.lastDone]`). The mix lays what the cut can name: with no
+// `opening.steps` there is no step and so no frame, and with steps and no `opening.lastDone` the last check mark is
+// left out here, and the gate of the final mix refuses that film (its stepsProblem).
+export const stepDoneFrames = (opening) => {
+  const steps = Array.isArray(opening?.steps) ? opening.steps : []
+  return steps.length ? [...steps.slice(1), ...(Number.isInteger(opening?.lastDone) ? [opening.lastDone] : [])] : []
+}
 // Decision 142 of kit/PROGRESS.md. In its own bar of film B the kept shake was called too loud or abrupt against the
 // music in 4 of 4 listenings. So every shake of the film comes down by downDb and rises from nothing over its first
 // riseMs. A shake still called so in 2 or more of 4 listenings at that level comes down by moreDb more, once, and is
@@ -804,7 +825,7 @@ export function centre(a, most = Infinity) {
     o.L[i] = a.L[i] * gl
     o.R[i] = a.R[i] * gr
   }
-  return { audio: o, movedDb: round(move) }
+  return { audio: o, movedDb: round(move), gains: [gl, gr] }
 }
 
 export function musicBars(a, lines) {
@@ -857,6 +878,9 @@ export function limit(a, ceiling) {
     held[i] = g
   }
   const o = make(n, a.rate)
+  // Decision 437: the gain laid on each sample is kept and given back, so that one sound of the mix can be read as
+  // the limited film carries it. Where the limiter has nothing to do there is no `gain`, and it is 1 everywhere.
+  const gains = new Float64Array(n)
   const win = look + 1
   let acc = 0
   let least = 1
@@ -865,10 +889,11 @@ export function limit(a, ceiling) {
     if (i >= win) acc -= held[i - win]
     const gain = Math.min(1, acc / Math.min(win, i + 1))
     if (gain < least) least = gain
+    gains[i] = gain
     o.L[i] = a.L[i] * gain
     o.R[i] = a.R[i] * gain
   }
-  return { audio: o, reductionDb: round(-db(least)) }
+  return { audio: o, reductionDb: round(-db(least)), gain: gains }
 }
 
 export function master(a, target, ceilingDb) {
@@ -882,7 +907,9 @@ export function master(a, target, ceilingDb) {
     const limited = limit(scale(a, lin(gainDb)), ceiling)
     const lufs = loudness(limited.audio)
     const tp = db(truePeak(limited.audio))
-    best = { audio: limited.audio, gainDb: round(gainDb, 3), reductionDb: limited.reductionDb, lufs: round(lufs), truePeakDb: round(tp), passes: pass, silent: false }
+    // `gain` is the gain as it was laid (gainDb is rounded for the report) and `limiterGain` the limiter's gain on each
+    // sample in the pass that stands, or null where it had nothing to do (decision 437).
+    best = { audio: limited.audio, gainDb: round(gainDb, 3), reductionDb: limited.reductionDb, lufs: round(lufs), truePeakDb: round(tp), passes: pass, silent: false, gain: lin(gainDb), limiterGain: limited.gain ?? null }
     const offLevel = Math.abs(lufs - target) > 0.05
     const offPeak = tp > goal + 0.02
     if (!offLevel && !offPeak) break
@@ -952,6 +979,8 @@ export function giveWay(a, ceilingDb, codec = cfg.export?.audioCodec, kbps = cfg
   const taken = new Map()
   let audio = a
   let encodedDb = null
+  // Decision 437: the gain all the dips together lay on each sample, or null where the wav gives way nowhere.
+  let gain = null
   for (let pass = 0; pass <= GIVE_PASSES; pass++) {
     const back = encodedCopy(audio, codec, kbps)
     if (!back) return { audio: a, encodedDb: null, places: [] }
@@ -977,14 +1006,16 @@ export function giveWay(a, ceilingDb, codec = cfg.export?.audioCodec, kbps = cfg
       }
     }
     const next = make(n, a.rate)
+    if (!gain) gain = new Float64Array(n).fill(1)
     for (let i = 0; i < n; i++) {
       next.L[i] = audio.L[i] * curve[i]
       next.R[i] = audio.R[i] * curve[i]
+      gain[i] *= curve[i]
     }
     audio = next
   }
   const places = [...taken].sort((p, q) => p[0] - q[0]).map(([w, by]) => ({ at: round((w * win) / a.rate, 3), db: round(by) }))
-  return { audio, encodedDb, places }
+  return { audio, encodedDb, places, gain }
 }
 
 function accent(bus, times, trims) {
@@ -1238,10 +1269,11 @@ export function mixFilm({ cut, which = 'b', candidate = 'blockout', keptDir = KE
     }
     setLaid[cue] = { asked, placed: sound.placed, gainDb }
   }
-  // The ticks of the build steps (decision 435): the file of STEPS on each frame of `opening.steps`, in film A alone,
-  // laid as layKeys says at the one gain of the rule. They are no cues of the cut list, so they are not among `placed`:
-  // the report names them in buildSteps.
-  const stepFrames = which === 'a' && Array.isArray(cut.opening?.steps) ? cut.opening.steps : []
+  // The ticks of the build steps (decisions 435 and 437): the file of STEPS on each frame on which a step ticks off
+  // (stepDoneFrames: `opening.steps` from the second on, then `opening.lastDone`), in film A alone, laid as layKeys
+  // says at the one gain of the rule. They are no cues of the cut list, so they are not among `placed`: the report
+  // names them in buildSteps.
+  const stepFrames = which === 'a' ? stepDoneFrames(cut.opening) : []
   const stepsAsked = skip.includes(STEPS.name) ? [] : stepFrames.map((frame) => ({ cue: STEPS.name, frame, class: STEPS.class, file: STEPS.file, shift: 0 }))
   const stepSound = layKeys(stepsAsked, { fps: cut.fps, length: total, rate, dir: path.join(keptDir, TYPING.dir) })
   Object.assign(inputs, stepSound.inputs)
@@ -1254,7 +1286,7 @@ export function mixFilm({ cut, which = 'b', candidate = 'blockout', keptDir = KE
       bus.R[i] += v
     }
   }
-  for (const k of stepSound.placed) spans.push({ cue: STEPS.name, from: k.sample, to: Math.min(total, k.sample + k.samples) })
+  for (const k of stepSound.placed) spans.push({ cue: STEPS.name, tick: k.index, from: k.sample, to: Math.min(total, k.sample + k.samples) })
   if (stepFrames.length && skip.includes(STEPS.name)) miss(STEPS.name, 'left out by --skip')
   else if (stepSound.missing.length) miss(STEPS.name, 'no kept file')
   const keyCues = setLaid[TYPING.cue].asked
@@ -1385,7 +1417,7 @@ export function mixFilm({ cut, which = 'b', candidate = 'blockout', keptDir = KE
     if (m.silent) return { ...m, encodedDb: null, places: [] }
     const fit = giveWay(m.audio, ceilingDb)
     if (!fit.places.length) return { ...m, encodedDb: fit.encodedDb, places: [] }
-    return { ...m, audio: fit.audio, lufs: round(loudness(fit.audio)), truePeakDb: round(db(truePeak(fit.audio))), encodedDb: fit.encodedDb, places: fit.places }
+    return { ...m, audio: fit.audio, lufs: round(loudness(fit.audio)), truePeakDb: round(db(truePeak(fit.audio))), encodedDb: fit.encodedDb, places: fit.places, gaveWayGain: fit.gain }
   }
   let trims = landingTimes.map(() => 0)
   let room = 0
@@ -1432,7 +1464,26 @@ export function mixFilm({ cut, which = 'b', candidate = 'blockout', keptDir = KE
   }
   // The presses that are not keys (ruling 335), read in the finished film: each tick of the level change by its true
   // peak, Send by the loudest 400 ms a meter reads around it and by its true peak.
-  const tpAround = (k) => db(truePeak(slice(done.audio, Math.max(0, k.sample - TP_TAPS * 2), Math.min(total, k.sample + k.samples + TP_TAPS * 2))))
+  const tpOf = (a, k) => db(truePeak(slice(a, Math.max(0, k.sample - TP_TAPS * 2), Math.min(total, k.sample + k.samples + TP_TAPS * 2))))
+  const tpAround = (k) => tpOf(done.audio, k)
+  // Decision 437. What the finish does to a sound of the bus is one gain on each sample: the fade over the film's last
+  // beat, the centring of the bus, the landings' trims, the master's gain, the limiter's gain where it is at work, and
+  // the dips that give way to the encoded copy. `carried` lays those gains, as the finish that stands found them, on
+  // sounds that were laid on the bus (`mono` at `gain`, the same in both channels), so that they can be read alone as
+  // the finished film carries them. It is a reading: no sample of the film is made from it.
+  const carried = (mono, gain) => {
+    const own = make(total, rate)
+    for (let i = 0; i < total; i++) own.L[i] = own.R[i] = mono[i] * gain
+    endFade(own, beat)
+    const o = accent(own, landingTimes, trims)
+    const [gl, gr] = centred.gains ?? [1, 1]
+    for (let i = 0; i < total; i++) {
+      const g = done.gain * (done.limiterGain ? done.limiterGain[i] : 1) * (done.gaveWayGain ? done.gaveWayGain[i] : 1)
+      o.L[i] *= gl * g
+      o.R[i] *= gr * g
+    }
+    return o
+  }
   const PL = PRESSES.level
   const PS = PRESSES.send
   const lv = setLaid[PL.cue]
@@ -1468,18 +1519,28 @@ export function mixFilm({ cut, which = 'b', candidate = 'blockout', keptDir = KE
     wanted: { lufs: PS.lufs, withinLu: PS.withinLu, maxTruePeakDb: PS.maxTruePeakDb, windowSeconds: PS.windowSeconds, hopSeconds: PS.hopSeconds },
     inside: sends.every((s) => Math.abs(s.loudestLufs - PS.lufs) <= PS.withinLu && s.truePeakDb < PS.maxTruePeakDb),
   }
-  // The ticks of the build steps (decision 435), read in the finished film as the ticks of the level change are: the
-  // true peak of the film over the samples of each tick. Where another sound lies in those samples too, the tick's
-  // entry names it in `with`, and its true peak is that of the two together.
+  // The ticks of the build steps, read in the finished film (decision 437). `truePeakDb` is each tick's own true peak:
+  // that one tick alone, at the gain of the rule, as the finished film carries it (`carried`), read over the tick's
+  // samples. It means that for every tick, and it is what `inside` and the gate of the final mix judge.
+  // Order 446: each tick is laid by itself for that reading, as layKeys lays its one entry. Before, the ticks of the
+  // build steps were read from one sound of them all, so two ticks whose samples met, or lay within the meter's reach
+  // of each other, would each have read the two together as its own. Where no tick is near another, as in the film,
+  // the one sound of them all was the tick alone over those samples, and the reading is the number it was.
+  // Where another sound lies in a tick's samples too, another tick of the build steps among them, the entry names it
+  // in `with` and keeps in `togetherTruePeakDb` the true peak of the film itself over those samples, all sounds
+  // together: the one reading there was before decision 437. `limited` says whether the limiter's gain is other than 1
+  // on any sample of the tick. No sample of the film is made from any of this.
+  const ownStep = (k) => carried(layKeys([stepsAsked[k.index]], { fps: cut.fps, length: total, rate, dir: path.join(keptDir, TYPING.dir) }).mono, lin(stepGainDb))
   const stepTicks = done.silent
     ? []
     : stepSound.placed.map((k) => {
-        const to = k.sample + k.samples
-        const others = [...new Set([...spans.filter((s) => s.cue !== STEPS.name && s.from < to && s.to > k.sample).map((s) => s.cue), ...laidKeys.filter((q) => q.sample < to && q.sample + q.samples > k.sample).map((q) => q.cue)])]
-        return { frame: k.frame, at: round(k.sample / rate, 4), sample: k.sample, file: k.file, truePeakDb: round(tpAround(k), 3), alone: others.length === 0, ...(others.length ? { with: others } : {}) }
+        const to = Math.min(total, k.sample + k.samples)
+        const others = [...new Set([...spans.filter((s) => !(s.cue === STEPS.name && s.tick === k.index) && s.from < to && s.to > k.sample).map((s) => s.cue), ...laidKeys.filter((q) => q.sample < to && q.sample + q.samples > k.sample).map((q) => q.cue)])]
+        const limited = done.limiterGain ? done.limiterGain.subarray(k.sample, to).some((g) => g !== 1) : false
+        return { frame: k.frame, at: round(k.sample / rate, 4), sample: k.sample, file: k.file, truePeakDb: round(tpOf(ownStep(k), k), 3), alone: others.length === 0, ...(others.length ? { with: others, togetherTruePeakDb: round(tpAround(k), 3) } : {}), limited }
       })
   const buildSteps = {
-    frames: STEPS.name,
+    frames: STEPS.frames,
     steps: stepFrames.length,
     laid: stepSound.placed.length,
     gainDb: round(stepGainDb, 3),

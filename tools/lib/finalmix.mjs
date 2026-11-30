@@ -3,7 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { readJson, rel, writeJson } from './paths.mjs'
 import { engineHash, fileSha, sha256 } from './hashes.mjs'
-import { AUDIO, KEPT, LEDGER, PRESSES, RATE, STEPS, TYPING, cfg, encodeWav, ffmpegLoudness, mixFilm, peak, setNames } from './audio.mjs'
+import { AUDIO, KEPT, LEDGER, PRESSES, RATE, STEPS, TYPING, cfg, encodeWav, ffmpegLoudness, mixFilm, peak, setNames, stepDoneFrames } from './audio.mjs'
 
 // The mix of one film as `npm run mix` makes it, and the gate of the final mix (order 352, M3).
 //
@@ -18,8 +18,9 @@ import { AUDIO, KEPT, LEDGER, PRESSES, RATE, STEPS, TYPING, cfg, encodeWav, ffmp
 //      of the opening are inside their limits. The limits are the meters' own (TYPING and PRESSES in audio.mjs): the
 //      gate reads the answer each meter gave (`inside`) and the limits it gave it against (`wanted`), and holds no
 //      number of its own;
-//   3. decision 435, in the finished film A: one tick of a build step on each frame of `opening.steps` of the cut and
-//      on no other frame, from the file of STEPS, each from the first sample of its frame, and all inside their limit.
+//   3. decisions 435 and 437, in the finished film A: one tick of a build step on each frame on which a step ticks off
+//      (`opening.steps` of the cut from the second on, then `opening.lastDone`) and on no other frame, from the file of
+//      STEPS, each from the first sample of its frame, and each inside its limit by its own true peak.
 // A check that fails throws a Refusal with one plain line; the files written beside are taken away, and the old final
 // files, their records and the ledger are as they were. A blockout or a candidate mix is a diagnostic and is not gated.
 //
@@ -114,7 +115,7 @@ export function mixOne({ cut, cutFile, name, which, candidate, musicFile = null,
   const lc = r.report.levelChange
   if (lc && lc.presses) lines.push(`  level change: ${lc.laid} ticks for ${lc.presses} presses at ${lc.gainDb} dB before the master${lc.ticks.length ? `; in the finished film ${lc.ticks.map((t) => `frame ${t.frame} (${t.at} s) true peak ${t.truePeakDb} dB`).join(', ')} (wanted ${lc.wanted.truePeakDb} within ${lc.wanted.withinDb})` : ''}${lc.inside && lc.laid === lc.presses ? '' : ' · OUTSIDE WHAT IS ASKED'}`)
   const bs = r.report.buildSteps
-  if (bs && bs.steps) lines.push(`  build steps: ${bs.laid} ticks for ${bs.steps} steps at ${bs.gainDb} dB before the master${bs.ticks.length ? `; in the finished film ${bs.ticks.map((t) => `frame ${t.frame} (${t.at} s) true peak ${t.truePeakDb} dB${t.alone ? '' : ` with ${t.with.join(' and ')}`}`).join(', ')} (wanted ${bs.wanted.truePeakDb} within ${bs.wanted.withinDb})` : ''}${bs.inside && bs.laid === bs.steps ? '' : ' · OUTSIDE WHAT IS ASKED'}`)
+  if (bs && bs.steps) lines.push(`  build steps: ${bs.laid} ticks for ${bs.steps} steps ticked off, at ${bs.gainDb} dB before the master${bs.ticks.length ? `; in the finished film ${bs.ticks.map((t) => `frame ${t.frame} (${t.at} s) own true peak ${t.truePeakDb} dB${t.alone ? '' : `, ${t.togetherTruePeakDb} dB together with ${t.with.join(' and ')}`}`).join(', ')} (the own true peak wanted ${bs.wanted.truePeakDb} within ${bs.wanted.withinDb})` : ''}${bs.inside && bs.laid === bs.steps ? '' : ' · OUTSIDE WHAT IS ASKED'}`)
   const sn = r.report.send
   if (sn && sn.presses) lines.push(`  Send: ${sn.laid} of the set for ${sn.presses} ${sn.presses === 1 ? 'press' : 'presses'} at ${sn.gainDb} dB before the master, the film's own take laid ${sn.ownTakeLaid} times${sn.sends.length ? `; in the finished film ${sn.sends.map((s) => `${s.file} on frame ${s.frame} (${s.at} s)${s.alone ? ', where nothing else sounds' : ''}: the loudest ${sn.wanted.windowSeconds} s ${s.loudestLufs} LUFS (wanted ${sn.wanted.lufs} within ${sn.wanted.withinLu}), true peak ${s.truePeakDb} dB (under ${sn.wanted.maxTruePeakDb})`).join(', ')}` : ''}${sn.inside && sn.laid === sn.presses ? '' : ' · OUTSIDE WHAT IS ASKED'}`)
   if (m.silent) lines.push('  the mix is silent: nothing was placed')
@@ -163,15 +164,20 @@ const LAID = () => [
 ]
 
 /**
- * Decision 435. The ticks of the build steps in film A's report against the frames of `opening.steps` of the cut: null,
- * or one line. One tick on each frame the cut names and none on another, each the file of STEPS from the first sample
- * of its frame, as many frames as the config has build steps, and the meter's own answer for their level.
+ * Decisions 435 and 437. The ticks of the build steps in film A's report against the frames on which a step ticks off in
+ * the cut (stepDoneFrames: `opening.steps` from the second on, then `opening.lastDone`): null, or one line. As many
+ * steps as the config has and a frame on which the last is done; one tick on each of those frames and none on another,
+ * the first frame of `opening.steps` too; each the file of STEPS from the first sample of its frame; each tick's own
+ * true peak inside the limit, by the meter's answer and by the readings themselves; and, where another sound lies in a
+ * tick's samples, its name and the reading of all together in the report.
  */
 export function stepsProblem(report, cut, rate = RATE) {
-  const frames = cut.opening?.steps ?? []
+  const named = cut.opening?.steps ?? []
   const count = (cfg.intro.steps ?? []).length
   const many = 'ticks of the build steps'
-  if (frames.length !== count) return `the cut names ${frames.length} build steps in the opening, and the opening has ${count}`
+  if (named.length !== count) return `the cut names ${named.length} build steps in the opening, and the opening has ${count}`
+  if (!Number.isInteger(cut.opening?.lastDone)) return `the cut names ${count} build steps in the opening and no frame on which the last of them is done (opening.lastDone), so the last check mark has no tick`
+  const frames = stepDoneFrames(cut.opening)
   const bs = report.buildSteps
   if (!bs) return 'the report of film A names no ticks of the build steps'
   const ticks = bs.ticks ?? []
@@ -184,9 +190,12 @@ export function stepsProblem(report, cut, rate = RATE) {
     if (on[0].sample !== Math.round((frame * rate) / cut.fps)) return `${what} begins on sample ${on[0].sample}, not on the first sample of its frame (${Math.round((frame * rate) / cut.fps)})`
   }
   const off = ticks.find((t) => !frames.includes(t.frame))
-  if (off) return `a tick of a build step is placed on frame ${off.frame}, which is no frame of the build steps in the cut (${frames.join(', ')})`
+  if (off) return `a tick of a build step is placed on frame ${off.frame}, which is no frame on which a step ticks off in the cut (${frames.join(', ')})`
   if (ticks.length !== count || bs.laid !== count || bs.steps !== count) return `${ticks.length} ${many} are placed (the report counts ${bs.laid} for ${bs.steps} steps), and the cut names ${count}`
-  if (bs.inside !== true) return `the ticks of the build steps read ${ticks.map((t) => t.truePeakDb).join(', ')} dB true peak, outside their limits (${bs.wanted?.truePeakDb} dB within ${bs.wanted?.withinDb})`
+  const within = (t) => Number.isFinite(t.truePeakDb) && Math.abs(t.truePeakDb - STEPS.truePeakDb) <= STEPS.withinDb
+  if (bs.inside !== true || !ticks.every(within)) return `the ticks of the build steps read ${ticks.map((t) => t.truePeakDb).join(', ')} dB true peak of their own, outside their limits (${bs.wanted?.truePeakDb} dB within ${bs.wanted?.withinDb})`
+  const bare = ticks.find((t) => t.alone !== true && !(Array.isArray(t.with) && t.with.length && Number.isFinite(t.togetherTruePeakDb)))
+  if (bare) return `the tick of a build step on frame ${bare.frame} does not sound alone, and the report names no other sound there or no true peak of all together`
   return null
 }
 
