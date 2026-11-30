@@ -1,0 +1,8 @@
+film-hd-13, frame_helper_3, written 2026-11-30 02:01:44 UTC
+commit drawn on: 87841641053f204eea0cb5459dd1c730038162db
+engine hash: edec10f0bc22222c (READ from dist/build.json)
+calibration pixelsSha256: b787bfddbdcb884b3aec15586ae903a16d802c3c99d24e5b98b8aa78d3ed049b (READ from out/work/master/calibration.json), equal to b787bfddbdcb884b3aec15586ae903a16d802c3c99d24e5b98b8aa78d3ed049b
+pieces: 3 (piece 3240 to 3311 dropped by /root's change of 00:25 UTC, not drawn here)
+chunk-3024-3094.mp4 | sha256 in its record a65e862e0a18f2dba928f0287c7cd18ea10ec3cc7dd33bd91082f8f90a4f497a | rendered 36 frames at 77.04 s a frame | wall time 46 min 36 s (23:35:58 to 00:22:34 UTC, MEASURED), exit 0, one try
+chunk-3096-3166.mp4 | sha256 in its record aac9def08bf1e6ac7fd5b1e9985b170235d520e5c7b2161630f062fad06f448e | rendered 36 frames at 76.07 s a frame | wall time 46 min 02 s (00:23:02 to 01:09:04 UTC, MEASURED), exit 0, one try
+chunk-3168-3238.mp4 | sha256 in its record 5d87cb90579ae182b6777bb1f9a9ee566205c95b1b0d22075b4f3f12433b6031 | rendered 36 frames at 86.46 s a frame | wall time 52 min 17 s (01:09:08 to 02:01:25 UTC, MEASURED), exit 0, one try
