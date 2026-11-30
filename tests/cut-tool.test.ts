@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { lockWaitLine } from '../tools/lib/page.mjs'
 import { parseArgs, rel } from '../tools/lib/paths.mjs'
 import { ANIMATIC_PLAN_SWITCHES, ANIMATIC_STILLS_SWITCHES, CUT_SWITCHES, animaticNotKnown, given, notKnown } from '../tools/lib/switches.mjs'
 
@@ -31,6 +32,14 @@ describe('npm run cut -- --plan ends a plan it cannot cut in plain words (order 
   }
   const cut = (...plan: string[]): { status: number | null; stdout: string; stderr: string } =>
     spawnSync(process.execPath, [rel('tools', 'cut.mjs'), '--plan', ...plan, '--out', path.join(dir, 'out')], { encoding: 'utf8', timeout: 60000, env: { ...process.env, SHOWCASE_RENDERER: 'none' } })
+  const NO_PAGE = /^(dist\/ does not match the source\. Run npm run build\.|SHOWCASE_RENDERER is none\. It is swiftshader or lavapipe\.)\n$/
+  const holder = { pid: 4321, what: 'film.mjs --what film-b', since: '2026-11-30T16:00:00.000Z' }
+  const waitWords = `${lockWaitLine(holder, 0).split(': ')[0]}: `
+  const ownWords = (stderr: string): string =>
+    stderr
+      .split('\n')
+      .filter((line) => !line.startsWith(waitWords))
+      .join('\n')
   const refused = (run: { status: number | null; stdout: string; stderr: string }): string => {
     expect([run.status, run.stdout]).toEqual([1, ''])
     expect(run.stderr).not.toMatch(/^\s+at /m)
@@ -72,9 +81,23 @@ describe('npm run cut -- --plan ends a plan it cannot cut in plain words (order 
   it('ends in one line as well where the plan is cut and the page cannot be opened', () => {
     const run = cut(file('valid.json', JSON.stringify(valid)))
     expect([run.status, run.stdout]).toEqual([1, ''])
-    expect(run.stderr).toMatch(/^(dist\/ does not match the source\. Run npm run build\.|SHOWCASE_RENDERER is none\. It is swiftshader or lavapipe\.)\n$/)
+    expect(ownWords(run.stderr)).toMatch(NO_PAGE)
     expect(fs.existsSync(path.join(dir, 'out'))).toBe(false)
   }, 90000)
+
+  it("holds that one line also where the tool waited for the clone's lock first, as it does where tests or a render share the tree: the lines of the wait are the lock's and not the tool's end (order 476, should 5)", () => {
+    expect(waitWords).toBe("waiting for the render that holds this clone's lock: ")
+    const end = 'SHOWCASE_RENDERER is none. It is swiftshader or lavapipe.\n'
+    const waited = `${lockWaitLine(holder, 0)}\n${lockWaitLine(holder, 60)}\n${lockWaitLine(holder, 120)}\n${end}`
+    expect(waited.split('\n').length).toBe(5)
+    expect(ownWords(waited)).toBe(end)
+    expect(ownWords(waited)).toMatch(NO_PAGE)
+    expect(ownWords(end)).toBe(end)
+    expect(ownWords(`${lockWaitLine(holder, 0)}\n`)).toBe('')
+    const two = `the plan is not valid:\n- it speaks of waiting for the render that holds this clone's lock: no\n`
+    expect(ownWords(two)).toBe(two)
+    expect(ownWords(`${end}${end}`)).not.toMatch(NO_PAGE)
+  })
 
   it('says of --plan without a file, and of a file that holds no plan, what is wanted', () => {
     expect(refused(cut())).toBe('--plan needs the file of a plan, as cut/FORM.md describes it\n')
