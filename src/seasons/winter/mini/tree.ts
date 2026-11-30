@@ -48,8 +48,9 @@ const NEEDLE_LIT = 'vec3(1.4, 1.0, 0.72)'
 const LAMP_ON_NEEDLES = { power: 9, reachMm: 12, wrap: 0.1 }
 const FILL_ON_NEEDLES = { power: 1.45, reachMm: 1000, wrap: 0.25, color: GOLD }
 const FILL_ON_NEEDLES_FROM: Vec3 = [30, 80, 60]
-const HALO = { radiusMm: 0.58, strength: 1.0, hot: 12, pullMm: 0.6, flicker: FLICKER, cycles: CYCLES }
-const POOL = { radiusMm: 1.15, strength: 0.04, hot: 0, pullMm: 0.9, flicker: FLICKER, cycles: CYCLES }
+// A bulb's glow and its pool take their depth from the bulb, not from the shell they are drawn on: the shell reaches a millimetre and more in front of its bulb, and a bulb behind a bough showed the shell's near corner through the wood as a bare square.
+const HALO = { radiusMm: 0.58, strength: 1.0, hot: 12, pullMm: 0.6, flicker: FLICKER, cycles: CYCLES, depthOf: 'light' as const }
+const POOL = { radiusMm: 1.15, strength: 0.04, hot: 0, pullMm: 0.9, flicker: FLICKER, cycles: CYCLES, depthOf: 'light' as const }
 const POOL_EDGE: [number, number, number] = [0.7, 0.3, 0.06]
 const POOL_CORE: [number, number, number] = [0.95, 0.56, 0.2]
 const CLUMP = { coarse: 1.2, fine: 6.5, dark: 0.42, bright: 1.6, from: 0.38, to: 0.62, height: 1.2 }
