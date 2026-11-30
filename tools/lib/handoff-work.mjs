@@ -3017,6 +3017,8 @@ export function clean(ctx, recordsZip = null) {
       const z = recordsZip(ctx, modeOf(ctx, loadCfg()))
       kept = `${short(z.file)} (${z.entries} files, ${mb(z.bytes)})`
     } catch (e) {
+      // order 422, point 2: a place that is in the way is said by its path, in the sentence of such a place
+      if (Place.isInTheWay(e)) throw e
       return { pass: false, why: `the records of the render could not be kept as a zip (${e.message}), so the work files stay` }
     }
   }

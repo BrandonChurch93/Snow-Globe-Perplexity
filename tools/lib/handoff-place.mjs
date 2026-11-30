@@ -268,6 +268,35 @@ export function putCopy(from, f) {
   }
 }
 
+/**
+ * Order 422, point 5 (the reader's line 67): reads a plain file whole, through one opening. A link is not
+ * followed, and a file that has a second name is not read: the opened file itself is asked whether it is a plain
+ * file with one name, so that what is read is what was looked at. Where it is not, `data` is null and `why` holds
+ * the words that say what lies there.
+ * `mtime` is the time of change of the file that was read.
+ * @returns {{ data: Buffer, mtime: Date, why: '' } | { data: null, why: string }}
+ */
+export function readPlain(f) {
+  const kind = whatLies(f)
+  if (kind !== 'file') return { data: null, why: kind === 'nothing' ? 'no file lies at that path' : IN_THE_WAY[kind] }
+  let fd
+  try {
+    fd = fs.openSync(f, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0))
+  } catch (e) {
+    return { data: null, why: e?.code === 'ELOOP' ? IN_THE_WAY.link : `it could not be opened (${e?.code ?? 'no code'})` }
+  }
+  try {
+    const s = fs.fstatSync(fd)
+    if (!s.isFile()) return { data: null, why: IN_THE_WAY.other }
+    if (s.nlink > 1) return { data: null, why: SECOND_NAME }
+    return { data: fs.readFileSync(fd), mtime: s.mtime, why: '' }
+  } finally {
+    fs.closeSync(fd)
+  }
+}
+/** The words for a plain file that has a second name (a hard link): the tool makes none, so it is not the tool's alone. */
+export const SECOND_NAME = 'the file at that path has a second name'
+
 /** Puts a record of the tool at its place, whole, by the road of putFile. This is the handoff's own writer of records. */
 export function putJson(f, value) {
   putFile(f, `${JSON.stringify(value, null, 2)}\n`)

@@ -5347,6 +5347,40 @@ function yes410(H: string, time: string) {
   fs.writeFileSync(path.join(H, A.APPROVAL_FILES.render), JSON.stringify({ what: 'render', test: { time, report: { path: report, sha256: L.sha256File(report) } } }))
 }
 
+// The upload, by function: Brandon's yes is taken as given, and GitHub is never asked. `gh` is not found (the
+// refusal) or is a stand-in script of this test that answers three questions and names no address to send to.
+const uploadFixture = async () => {
+  // the folder lies in this clone, as the records of a render do: a record is named in the zip by its place in the clone
+  const t = fs.mkdtempSync(path.join(process.cwd(), '.handoff-records-test-410-'))
+  const H = path.join(t, 'handoff')
+  const sharp = (await import('sharp')).default
+  const still = path.join(t, 'made', 'still.png')
+  fs.mkdirSync(path.dirname(still), { recursive: true })
+  await sharp({ create: { width: 8, height: 8, channels: 3, background: '#ffffff' } }).png().toFile(still)
+  const made = L.KINDS.map((kind: string) => fileOf410(kind, kind === 'still' ? still : write410(path.join(t, 'made', `${kind}.mp4`), `the ${kind} that was checked`)))
+  write410(path.join(H, 'check.json'), JSON.stringify({ pass: true, small: true, pack: HERE410, time: '2026-11-29T05:00:00.000Z', files: Object.fromEntries(made.map((f) => [f.kind, f])) }))
+  write410(path.join(H, 'render-state.json'), JSON.stringify({ sessions: [] }))
+  write410(path.join(H, 'report-render.txt'), 'the report of the render\n')
+  // the zip and the sums of an upload that ran to its end
+  const zip = path.join(H, 'upload', L.recordsName())
+  fs.mkdirSync(path.dirname(zip), { recursive: true })
+  zipWrite(zip, [{ name: 'out/work/handoff/report-render.txt', data: 'the records of the upload that ran to its end\n' }])
+  const sums = write410(path.join(H, 'upload', L.sumsName()), 'the sums of the upload that ran to its end\n')
+  const Encode = await import('../tools/lib/encode.mjs')
+  const spies = [
+    vi.spyOn(Work, 'uploadGate').mockReturnValue(''),
+    vi.spyOn(Machine, 'readTools').mockReturnValue({} as ReturnType<typeof Machine.readTools>),
+    vi.spyOn(Machine, 'keepAwake').mockResolvedValue({ how: 'not asked in this test', pid: 0, stop: () => {} } as unknown as Awaited<ReturnType<typeof Machine.keepAwake>>),
+    vi.spyOn(Encode, 'probeStreams').mockReturnValue({ video: [{ nb_frames: '2', width: 8, height: 8 }], audio: [], format: { duration: '1' } } as unknown as ReturnType<typeof Encode.probeStreams>),
+  ]
+  const ctx = { cmd: 'upload', T: { small: true }, H, lines: [] as string[], tables: [], say: () => {}, note: () => {}, heartbeat: null, heartbeatLine: null, args: [] as string[] }
+  const end = () => {
+    for (const s of spies) s.mockRestore()
+    fs.rmSync(t, { recursive: true, force: true })
+  }
+  return { t, H, zip, sums, ctx, end }
+}
+
 describe('order 410, MUST 7: a line that is refused before any work leaves the records, the report and the printed lines of the run before it as they were', () => {
   const NO_PACKAGES = 'the packages are not installed yet. Run this line first: node tools/handoff.mjs setup'
   const passed = { setup: at410('PASS', 1), doctor: at410('PASS', 2), test: at410('PASS', 3, { pack: HERE410 }), render: at410('PASS', 4, { pack: HERE410 }), check: at410('PASS', 5, { pack: HERE410 }) }
@@ -5542,40 +5576,6 @@ describe('order 410, MUST 7: a line that is refused before any work leaves the r
     const other = { deliver: { ...at410('FAIL', 8), refused: true } }
     expect(L.lastSaid(rows, other).deliver).toMatchObject({ state: 'FAIL', refused: true })
   })
-
-  // The upload, by function: Brandon's yes is taken as given, and GitHub is never asked. `gh` is not found (the
-  // refusal) or is a stand-in script of this test that answers three questions and names no address to send to.
-  const uploadFixture = async () => {
-    // the folder lies in this clone, as the records of a render do: a record is named in the zip by its place in the clone
-    const t = fs.mkdtempSync(path.join(process.cwd(), '.handoff-records-test-410-'))
-    const H = path.join(t, 'handoff')
-    const sharp = (await import('sharp')).default
-    const still = path.join(t, 'made', 'still.png')
-    fs.mkdirSync(path.dirname(still), { recursive: true })
-    await sharp({ create: { width: 8, height: 8, channels: 3, background: '#ffffff' } }).png().toFile(still)
-    const made = L.KINDS.map((kind: string) => fileOf410(kind, kind === 'still' ? still : write410(path.join(t, 'made', `${kind}.mp4`), `the ${kind} that was checked`)))
-    write410(path.join(H, 'check.json'), JSON.stringify({ pass: true, small: true, pack: HERE410, time: '2026-11-29T05:00:00.000Z', files: Object.fromEntries(made.map((f) => [f.kind, f])) }))
-    write410(path.join(H, 'render-state.json'), JSON.stringify({ sessions: [] }))
-    write410(path.join(H, 'report-render.txt'), 'the report of the render\n')
-    // the zip and the sums of an upload that ran to its end
-    const zip = path.join(H, 'upload', L.recordsName())
-    fs.mkdirSync(path.dirname(zip), { recursive: true })
-    zipWrite(zip, [{ name: 'out/work/handoff/report-render.txt', data: 'the records of the upload that ran to its end\n' }])
-    const sums = write410(path.join(H, 'upload', L.sumsName()), 'the sums of the upload that ran to its end\n')
-    const Encode = await import('../tools/lib/encode.mjs')
-    const spies = [
-      vi.spyOn(Work, 'uploadGate').mockReturnValue(''),
-      vi.spyOn(Machine, 'readTools').mockReturnValue({} as ReturnType<typeof Machine.readTools>),
-      vi.spyOn(Machine, 'keepAwake').mockResolvedValue({ how: 'not asked in this test', pid: 0, stop: () => {} } as unknown as Awaited<ReturnType<typeof Machine.keepAwake>>),
-      vi.spyOn(Encode, 'probeStreams').mockReturnValue({ video: [{ nb_frames: '2', width: 8, height: 8 }], audio: [], format: { duration: '1' } } as unknown as ReturnType<typeof Encode.probeStreams>),
-    ]
-    const ctx = { cmd: 'upload', T: { small: true }, H, lines: [] as string[], tables: [], say: () => {}, note: () => {}, heartbeat: null, heartbeatLine: null, args: [] as string[] }
-    const end = () => {
-      for (const s of spies) s.mockRestore()
-      fs.rmSync(t, { recursive: true, force: true })
-    }
-    return { t, H, zip, sums, ctx, end }
-  }
 
   it('7 g: an upload that is refused after its zip and its sums were made (gh is not found) leaves the zip and the sums of the upload before it as they were, and nothing lies beside them', async () => {
     const f = await uploadFixture()
@@ -9283,6 +9283,344 @@ describe('order 422, point 2, a copy or a bundle on the Desktop: a preview of th
     } finally {
       sweep410(root)
     }
+  })
+})
+
+describe('order 422, point 2, a zip and the scratch of the upload: a zip is made whole and put at its place by its name, the zip of the records takes plain files with one name from the tool\'s own folders, and the upload makes its two files in a folder of its own and puts at their places only what it wrote', () => {
+  const FAR = 'the bytes of a file that is not the tool\'s\n'
+  const HIS = 'a file of Brandon\'s\n'
+  const NO_RECORD = 'a folder lies at that path that this tool has no record of having made'
+  const DONE = { setup: at410('PASS', 1), doctor: at410('PASS', 2), test: at410('PASS', 3, { pack: HERE410 }), render: at410('PASS', 4, { pack: HERE410 }), check: at410('PASS', 5, { pack: HERE410 }), deliver: at410('PASS', 6, { pack: HERE410 }) }
+  /** A stand-in for gh, as in test 7 h, that also writes down every call: the repo is private and may be written, there is no draft yet, and the draft that is made names no address to send to. */
+  const standIn = (t: string) => {
+    const log = path.join(t, 'what gh was asked.txt')
+    const fake = write410(
+      path.join(t, 'gh'),
+      [
+        '#!/usr/bin/env node',
+        'const a = process.argv.slice(2), last = a.at(-1)',
+        "import('node:fs').then((fs) => {",
+        `  fs.appendFileSync(${JSON.stringify(log)}, a.join(' ') + '\\n')`,
+        "  if (a[0] !== 'api') return",
+        "  if (a.includes('POST')) console.log(JSON.stringify({ id: 7, draft: true, html_url: 'https://example.invalid/draft', upload_url: '' }))",
+        "  else if (/\\/releases\\?/.test(last)) console.log('[]')",
+        '  else console.log(JSON.stringify({ private: true, permissions: { push: true } }))',
+        '})',
+        '',
+      ].join('\n'),
+    )
+    fs.chmodSync(fake, 0o755)
+    return { fake, asked: () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim().split('\n') : []) }
+  }
+
+  it('422 f 8 a, by the function that writes a zip: a link at the name that a zip was written under before is not written through, so that the far file keeps its bytes; a second name of the zip that lay there keeps its bytes; and a link at the place of the zip is in the way, is not removed and is named', (ctx) => {
+    const t = fs.mkdtempSync(path.join(os.tmpdir(), 'order-422-zip-'))
+    try {
+      const far = write410(path.join(t, 'far', 'a file that is not the tool\'s.txt'), FAR)
+      const before = lies419(far)
+      const out = path.join(t, 'upload', 'records.zip')
+      fs.mkdirSync(path.dirname(out))
+      // the name that the zip was written under before it went to its place: known before, by the number of the process
+      const known = `${out}.${process.pid}.tmp`
+      link419(ctx, far, known)
+      const made = zipWrite(out, [{ name: 'a.txt', data: 'a record\n' }])
+      // MEASURED first: the far file is as it was, and the link is as it was
+      expect(lies419(far)).toBe(before)
+      expect(lies419(known)).toBe(`a link to ${far}`)
+      expect(zipRead(out).map((e: { name: string, data: Buffer }) => [e.name, e.data.toString('utf8')])).toEqual([['a.txt', 'a record\n']])
+      expect(fs.readdirSync(path.dirname(out)).sort()).toEqual([path.basename(known), 'records.zip'].sort())
+      // the sum it names is of the bytes that lie there
+      expect(made).toEqual({ file: out, entries: 1, bytes: fs.statSync(out).size, sha256: L.sha256File(out) })
+      // the next zip at the same place is a new file: a second name of the first keeps its bytes
+      const keptName = path.join(t, 'the zip I kept.zip')
+      link419(ctx, out, keptName, 'second name')
+      const kept = lies419(keptName)
+      zipWrite(out, [{ name: 'b.txt', data: 'another record\n' }])
+      expect(lies419(keptName)).toBe(kept)
+      expect(zipRead(out).map((e: { name: string }) => e.name)).toEqual(['b.txt'])
+      // a link at the place itself
+      const linked = path.join(t, 'upload', 'linked.zip')
+      link419(ctx, far, linked)
+      let thrown: unknown = null
+      try {
+        zipWrite(linked, [{ name: 'a.txt', data: 'a record\n' }])
+      } catch (e) {
+        thrown = e
+      }
+      expect(lies419(linked)).toBe(`a link to ${far}`)
+      expect(lies419(far)).toBe(before)
+      expect(thrown).toMatchObject({ code: 'EINTHEWAY', path: linked, message: 'a link lies at that path' })
+      expect(fs.readdirSync(path.dirname(out)).sort()).toEqual([path.basename(known), 'linked.zip', 'records.zip'].sort())
+    } finally {
+      fs.rmSync(t, { recursive: true, force: true })
+    }
+  })
+
+  it('422 f 8 b, command line, the clean line with a link at the place of the zip of the records: the line ends before it writes anything, with the path named; the link is not removed, the far file keeps its bytes and no work file is deleted; after Brandon has taken the link away the same line passes, and the zip is a plain file that holds the records', (ctx) => {
+    const { root, H } = scratch410({ ended: DONE })
+    try {
+      const desk = path.join(root, 'desk')
+      const files = L.KINDS.map((kind: string) => fileOf410(kind, write410(path.join(desk, `${kind}.bin`), `the ${kind} that was delivered`)))
+      const report = write410(path.join(desk, 'report.txt'), 'the report on the Desktop')
+      write410(path.join(H, 'deliver.json'), JSON.stringify({ pass: true, pack: HERE410, files, report, reportSha256: L.sha256File(report) }))
+      // a render that ran: its state and its report lie beside the records, and the tool's own trees are named
+      write410(path.join(H, 'render-state.json'), JSON.stringify({ sessions: [] }))
+      write410(path.join(H, 'report-render.txt'), 'the report of the render\n')
+      own422(H, ['test'], ['out/master', 'out/work'])
+      const own = [write410(path.join(root, 'out', 'master', 'film-b', 'a-chunk.mp4'), 'a chunk'), write410(path.join(H, 'test', 'the-test-film.mp4'), 'the test film'), path.join(H, 'render-state.json')]
+      const far = write410(path.join(root, 'far', 'a file that is not the tool\'s.txt'), FAR)
+      const before = lies419(far)
+      const place = path.join(H, 'upload', L.recordsName())
+      fs.mkdirSync(path.dirname(place))
+      link419(ctx, far, place)
+      const said = line410(root, 'clean')
+      // MEASURED first: the link is not removed, the far file is as it was, and nothing is deleted
+      expect(lies419(place)).toBe(`a link to ${far}`)
+      expect(lies419(far)).toBe(before)
+      for (const f of own) expect(fs.existsSync(f), f).toBe(true)
+      expect(said.code, said.out).toBe(1)
+      expect(said.last).toBe(inTheWay422(place))
+      // Brandon takes the link away, and the same line passes
+      fs.rmSync(place)
+      const next = line410(root, 'clean')
+      expect(next.code, next.out).toBe(0)
+      expect(next.last).toMatch(/^PASS: the work files are deleted and /)
+      expect(lies419(place)).toMatch(/^a file /)
+      expect(zipRead(place).map((e: { name: string }) => e.name)).toContain('out/work/handoff/report-render.txt')
+      for (const f of own) expect(fs.existsSync(f), f).toBe(false)
+      expect(lies419(far)).toBe(before)
+    } finally {
+      sweep410(root)
+    }
+  }, 240000)
+
+  it('422 f 8 c, by the function of the upload, refused because gh is not found: a link at the name that the sums were written under before is not written through and not removed, so that the far file keeps its bytes; the zip and the sums of the upload before stay as they were, and nothing of the tool lies beside them', async (ctx) => {
+    const f = await uploadFixture()
+    const gh = vi.spyOn(Machine, 'locate').mockReturnValue({ file: '', from: '' })
+    try {
+      const Up = await import('../tools/lib/handoff-upload.mjs')
+      const far = write410(path.join(f.t, 'far', 'a file that is not the tool\'s.txt'), FAR)
+      const farBefore = lies419(far)
+      const known = `${f.sums}.new`
+      link419(ctx, far, known)
+      const kept = [path.basename(f.zip), path.basename(f.sums)]
+      const before = facts410(path.dirname(f.zip), kept)
+      const r = await Up.upload(f.ctx)
+      // MEASURED first: the far file is as it was, and the link is as it was
+      expect(lies419(far)).toBe(farBefore)
+      expect(lies419(known)).toBe(`a link to ${far}`)
+      expect(r).toMatchObject({ pass: false, refused: true, why: L.ghMissing(process.platform) })
+      expect(facts410(path.dirname(f.zip), kept)).toEqual(before)
+      expect(fs.readdirSync(path.dirname(f.zip)).sort()).toEqual([...kept, path.basename(known)].sort())
+      // the folder that the line made for its two files is gone, and the record of the tool's trees names none
+      expect(Place.ownTrees(f.H).inHandoff).toEqual([])
+    } finally {
+      gh.mockRestore()
+      f.end()
+    }
+  })
+
+  it.skipIf(process.platform === 'win32')('422 f 8 d, by the function of the upload, with a stand-in for gh: a link at the place of the sums ends the line before gh is asked anything, so that no draft is made, and the link is not removed; and where a file in the folder of the line is not the file the line wrote any more, nothing goes to the two places: the zip and the sums of the upload before stay as they were, and the folder stays as it lies and is the tool\'s no more', async (ctx) => {
+    const f = await uploadFixture()
+    const gh = standIn(f.t)
+    const located = vi.spyOn(Machine, 'locate').mockReturnValue({ file: gh.fake, from: 'this test' })
+    try {
+      const Up = await import('../tools/lib/handoff-upload.mjs')
+      const dir = path.dirname(f.zip)
+      const far = write410(path.join(f.t, 'far', 'a file that is not the tool\'s.txt'), FAR)
+      const farBefore = lies419(far)
+      const kept = [path.basename(f.zip), path.basename(f.sums)]
+      // 1. a link at the place of the sums
+      const sumsBefore = fs.readFileSync(f.sums)
+      fs.rmSync(f.sums)
+      link419(ctx, far, f.sums)
+      const zipBefore = lies419(f.zip)
+      let thrown: unknown = null
+      try {
+        await Up.upload(f.ctx)
+      } catch (e) {
+        thrown = e
+      }
+      // MEASURED first: the link is not removed, and gh was asked nothing, so no draft was made
+      expect(lies419(f.sums)).toBe(`a link to ${far}`)
+      expect(gh.asked()).toEqual([])
+      expect(lies419(far)).toBe(farBefore)
+      expect(lies419(f.zip)).toBe(zipBefore)
+      expect(thrown).toMatchObject({ code: 'EINTHEWAY', path: f.sums, message: 'a link lies at that path' })
+      expect(fs.readdirSync(dir).sort()).toEqual([...kept].sort())
+      // 2. Brandon takes the link away and the sums of the upload before lie there again. While the line asks GitHub,
+      // another file comes to lie where the line made its sums: the line says what it is to send, and then the file is swapped
+      fs.rmSync(f.sums)
+      fs.writeFileSync(f.sums, sumsBefore)
+      const before = facts410(dir, kept)
+      const STRANGER = 'sums that this line did not write\n'
+      let swapped = ''
+      const say = (line: string) => {
+        if (!line.startsWith('to send') || swapped) return
+        // the file of the sums that the line made: in a folder of the line's own, or beside the place under the old name
+        const beside = fs.readdirSync(dir).filter((n) => !kept.includes(n))
+        const made = beside.map((n) => (fs.statSync(path.join(dir, n)).isDirectory() ? path.join(dir, n, path.basename(f.sums)) : path.join(dir, n))).find((p) => path.basename(p).startsWith(path.basename(f.sums)))
+        if (!made) return
+        fs.rmSync(made)
+        fs.writeFileSync(made, STRANGER)
+        swapped = made
+      }
+      thrown = null
+      try {
+        await Up.upload({ ...f.ctx, say })
+      } catch (e) {
+        thrown = e
+      }
+      expect(swapped).not.toBe('')
+      // MEASURED first: the sums and the zip of the upload before are as they were
+      expect(facts410(dir, kept)).toEqual(before)
+      expect(thrown).toMatchObject({ code: 'EINTHEWAY', path: swapped, message: 'the file that this line made there is not the file it wrote any more' })
+      // what lies there is not removed, and the record of the tool's trees names the folder no more
+      expect(fs.readFileSync(swapped, 'utf8')).toBe(STRANGER)
+      expect(path.dirname(path.dirname(swapped))).toBe(dir)
+      expect(path.basename(path.dirname(swapped))).toMatch(/^[0-9a-f]{12}\.new$/)
+      expect(Place.ownTrees(f.H).inHandoff).toEqual([])
+      // the sentence of the line names the path
+      expect(L.placeStopSays(thrown as Error)).toBe(`the work ended at a place of this tool that is in the way: ${swapped}: the file that this line made there is not the file it wrote any more. The tool did not follow what lies there, and did not write to it, empty it or remove it. Brandon moves or renames what lies at ${swapped}, then the same line is run again`)
+      // the same line once more is not held up by the folder that stayed: it gets past its last refusal as test 7 h has it
+      const again = await Up.upload(f.ctx)
+      expect(again.why).toContain('GitHub named no address to send the files of this release to')
+      expect(fs.readdirSync(dir).sort()).toEqual([...kept, path.basename(path.dirname(swapped))].sort())
+      expect(fs.readFileSync(f.sums, 'utf8')).not.toContain('the sums of the upload that ran to its end')
+    } finally {
+      located.mockRestore()
+      f.end()
+    }
+  })
+
+  it('422 f 8 e, by the function that makes the zip of the records: it takes a plain file with one name, beside the records where its name is a name of the tool\'s and from a folder that the record of the tool\'s trees names; a file beside the records under a name that is none of the tool\'s, a record with a second name, a folder that the record does not name, and a report on the Desktop that is a link or is not the report the delivery recorded are left out, and each is said by name', async (ctx) => {
+    // the folder lies in this clone, as the records of a render do: a record is named in the zip by its place in the clone
+    const t = fs.mkdtempSync(path.join(process.cwd(), '.handoff-records-test-422-'))
+    try {
+      const { recordsZip } = await import('../tools/lib/handoff-upload.mjs')
+      const H = path.join(t, 'handoff')
+      const at = (name: string) => `${path.basename(t)}/handoff/${name}`
+      const REPORT = 'the report of the delivery\n'
+      const PRIVATE = '{"what": "bytes that are not a record of the render"}\n'
+      const far = write410(path.join(t, 'far', 'private.json'), PRIVATE)
+      const report = path.join(t, 'desk', 'Render Report.txt')
+      fs.mkdirSync(path.dirname(report))
+      write410(path.join(H, 'report-render.txt'), 'the report of the render\n')
+      write410(path.join(H, 'deliver.json'), JSON.stringify({ pass: true, report, reportSha256: sha256(REPORT) }))
+      own422(H, ['test'], [])
+      write410(path.join(H, 'test', 'compare.json'), '{"what": "a record of the short test"}\n')
+      // what is not the tool's: a file beside the records under a name of Brandon's, a folder that the record does
+      // not name, a second name of a far file at the name of a record, and a link at the report
+      write410(path.join(H, 'a note of Brandon\'s.json'), PRIVATE)
+      write410(path.join(H, 'unnamed', 'note.json'), PRIVATE)
+      link419(ctx, far, path.join(H, 'test.json'), 'second name')
+      link419(ctx, far, report)
+      const notes: string[] = []
+      const call = { H, note: (l: string) => notes.push(l.trim()), say: () => {} }
+      const mine = (n: string) => n.includes(path.basename(t)) || n.includes('Desktop/')
+      const taken = () => {
+        notes.length = 0
+        const made = recordsZip(call, { small: true })
+        const held = zipRead(made.file).map((e: { name: string, data: Buffer }) => [e.name, e.data.toString('utf8')] as [string, string])
+        return { made, held, own: held.map(([n]) => n).filter(mine), said: notes.filter(mine) }
+      }
+      const first = taken()
+      // MEASURED first: no byte of the far file is in the zip
+      expect(first.held.filter(([, text]) => text.includes('bytes that are not a record of the render')).map(([n]) => n)).toEqual([])
+      expect(first.own).toEqual([at('deliver.json'), at('report-render.txt'), at('test/compare.json'), at('trees.json')])
+      expect([...first.said].sort()).toEqual(
+        [
+          'not in the zip of the records: Desktop/Render Report.txt: a link lies at that path',
+          `not in the zip of the records: ${at('a note of Brandon\'s.json')}: no file of this tool has that name`,
+          `not in the zip of the records: ${at('test.json')}: the file at that path has a second name`,
+          `not in the zip of the records: ${at('unnamed')}: ${NO_RECORD}`,
+        ].sort(),
+      )
+      // the sum it names is of the zip as it lies there
+      expect(first.made.sha256).toBe(L.sha256File(first.made.file))
+      // a plain file at the report that is not the report the delivery recorded
+      fs.rmSync(report)
+      fs.writeFileSync(report, 'another report\n')
+      const second = taken()
+      expect(second.own).toEqual(first.own)
+      expect(second.said).toContain('not in the zip of the records: Desktop/Render Report.txt: it is not the report that the record of the delivery names by its sha256')
+      // the report that the delivery recorded
+      fs.writeFileSync(report, REPORT)
+      const third = taken()
+      expect([...third.own].sort()).toEqual(['Desktop/Render Report.txt', ...first.own].sort())
+      expect(third.said.filter((n) => n.includes('Desktop/'))).toEqual([])
+    } finally {
+      fs.rmSync(t, { recursive: true, force: true })
+    }
+  })
+
+  it.skipIf(process.platform === 'win32')('422 f 8 f, the upload\'s own test: a folder at the place of its stand-ins that the tool has no record of having made is in the way. On the command line the line ends before it writes anything, with the path named. By the function with a stand-in for gh it is not removed and no draft is made; after Brandon has moved it away the test makes its stand-ins in a tree of its own and takes the tree away at its end', async () => {
+    // the command line
+    const { root, H } = scratch410()
+    try {
+      const dir = path.join(H, 'upload-test')
+      const his = write410(path.join(dir, 'notes.txt'), HIS)
+      const said = line410(root, L.UPLOAD_TEST_WORD)
+      expect(fs.readFileSync(his, 'utf8')).toBe(HIS)
+      expect(said.code, said.out).toBe(1)
+      expect(said.last).toBe(inTheWay422(dir, NO_RECORD))
+    } finally {
+      sweep410(root)
+    }
+    // the function
+    const t = fs.mkdtempSync(path.join(os.tmpdir(), 'order-422-upload-test-'))
+    const gh = standIn(t)
+    const spies = [vi.spyOn(Machine, 'locate').mockReturnValue({ file: gh.fake, from: 'this test' }), vi.spyOn(Machine, 'readTools').mockReturnValue({} as ReturnType<typeof Machine.readTools>)]
+    try {
+      const Up = await import('../tools/lib/handoff-upload.mjs')
+      const H2 = path.join(t, 'handoff')
+      const dir = path.join(H2, 'upload-test')
+      const his = write410(path.join(dir, 'notes.txt'), HIS)
+      const call = { cmd: L.UPLOAD_TEST_WORD, T: { small: true }, H: H2, lines: [] as string[], tables: [], say: () => {}, note: () => {}, heartbeat: null, heartbeatLine: null, args: [] as string[] }
+      let thrown: unknown = null
+      let result: { pass: boolean } | null = null
+      try {
+        result = await Up.uploadTest(call)
+      } catch (e) {
+        thrown = e
+      }
+      // MEASURED first: his file is there, and no draft was made
+      expect(fs.readFileSync(his, 'utf8')).toBe(HIS)
+      expect(gh.asked().filter((l) => l.includes('POST'))).toEqual([])
+      expect(result).toBe(null)
+      expect(thrown).toMatchObject({ code: 'EINTHEWAY', path: dir, message: NO_RECORD })
+      // Brandon moves the folder away
+      fs.renameSync(dir, path.join(t, 'moved'))
+      const next = await Up.uploadTest(call)
+      // the stand-in names no address, so the test does not pass; its draft was asked for, and its tree is gone
+      expect(next.pass).toBe(false)
+      expect(gh.asked().filter((l) => l.includes('POST')).length).toBe(1)
+      expect(lies419(dir)).toBe('nothing')
+      expect(Place.ownTrees(H2).inHandoff).toEqual([])
+      expect(fs.readFileSync(path.join(t, 'moved', 'notes.txt'), 'utf8')).toBe(HIS)
+    } finally {
+      for (const s of spies) s.mockRestore()
+      fs.rmSync(t, { recursive: true, force: true })
+    }
+  }, 240000)
+
+  it('422 f 8 g, the names of the tool\'s own files beside its records: every name with the ending of a record that the code of the handoff holds is a name that the zip of the records knows as the tool\'s, or is listed here as a name that lies elsewhere; a name of Brandon\'s and a name that the tool does not write are none of the tool\'s', async () => {
+    const { ownName } = await import('../tools/lib/handoff-upload.mjs')
+    // names that the code holds and that do not lie beside the records: in a folder below them, in the clone, in a zip
+    const ELSEWHERE = ['manifest.json', 'STAMP.json', 'PLAN.json', 'build.json', 'showcase.json', 'package.json', 'stderr.txt', 'stdout.txt', 'calibration.json', 'calibration.png.json', 'calibration-second.json', 'made-from.json', 'stand-in.txt']
+    const WORDS = [...L.COMMANDS, L.UPLOAD_TEST_WORD, L.STILL_TEST_WORD]
+    const held = new Set<string>()
+    const files = [rel('tools', 'handoff.mjs'), ...fs.readdirSync(rel('tools', 'lib')).filter((n) => /^handoff.*\.mjs$/.test(n)).map((n) => rel('tools', 'lib', n))]
+    for (const f of files) for (const m of fs.readFileSync(f, 'utf8').matchAll(/['`]([A-Za-z0-9${}._-]+\.(?:json|txt|log|out))['`]/g)) held.add(m[1])
+    // a name that begins with a path of the code (`${stem}.json` and the like) is the name of a file beside another file, not beside the records
+    const plain = [...held].filter((n) => !n.startsWith('${'))
+    const names = plain.flatMap((n) => (n.includes('${cmd}') ? WORDS.map((w) => n.replace('${cmd}', w)) : [n]))
+    expect(names.filter((n) => n.includes('${'))).toEqual([])
+    expect(names.filter((n) => !ELSEWHERE.includes(n) && !ownName(n)).sort()).toEqual([])
+    expect(ELSEWHERE.filter((n) => !held.has(n) || ownName(n))).toEqual([])
+    expect(names.length).toBeGreaterThan(60)
+    for (const n of ['job.json', 'trees.json', 'report-test.txt', 'report-upload-test-refused.txt', 'job-render.log', 'job-render-now.out', 'job-still-test-earlier.out']) expect(ownName(n), n).toBe(true)
+    for (const n of ['a note of Brandon\'s.json', 'note.json', 'report-mine.txt', 'job-test.log.1', 'job-.out', 'report-.txt', 'job-test-before.txt']) expect(ownName(n), n).toBe(false)
   })
 })
 

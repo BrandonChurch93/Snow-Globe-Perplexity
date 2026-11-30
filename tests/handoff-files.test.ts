@@ -339,7 +339,9 @@ describe('release and records privacy', () => {
     roots.push(H)
     const home = os.homedir()
     const report = path.join(home, 'Desktop', 'render report.txt')
-    write(path.join(H, 'render.json'), JSON.stringify({ report }))
+    // order 422, point 5 (the reader's line 67): the zip takes a file beside the records only under a name of the
+    // tool's own, so the record of this test has the name of one (check.json; no file of the tool is named render.json)
+    write(path.join(H, 'check.json'), JSON.stringify({ report }))
     for (const file of ['approval-render.json', 'approval-upload.json', 'approval-asked.json', 'job-approve.json', 'report-approve.txt']) write(path.join(H, file), 'do not include')
     for (const name of ['browser-profiles', 'browser-processes', 'failed-test-ownership']) {
       fs.mkdirSync(path.join(H, name))
@@ -347,9 +349,9 @@ describe('release and records privacy', () => {
     }
     const zip = zipRead(recordsZip(ctx(H), mode).file)
     const own = zip.filter(({ name }) => name.startsWith(path.basename(H) + '/'))
-    expect(own.map(({ name }) => path.basename(name))).toEqual(['render.json'])
+    expect(own.map(({ name }) => path.basename(name))).toEqual(['check.json'])
     expect(JSON.parse(own[0].data.toString('utf8'))).toEqual({ report: `~${path.sep}Desktop${path.sep}render report.txt` })
-    expect(fs.readFileSync(path.join(H, 'render.json'), 'utf8')).toBe(JSON.stringify({ report }))
+    expect(fs.readFileSync(path.join(H, 'check.json'), 'utf8')).toBe(JSON.stringify({ report }))
   })
 
   it('removes private entries and redacts an older cached zip before it can be reused', () => {

@@ -7,12 +7,14 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import crypto from 'node:crypto'
 import { spawn, spawnSync } from 'node:child_process'
 import { rel } from './paths.mjs'
 import * as L from './handoff.mjs'
 import * as X from './handoff-machine.mjs'
 import * as W from './handoff-work.mjs'
 import * as Place from './handoff-place.mjs'
+import { APPROVAL_FILES } from './handoff-approve.mjs'
 import { zipWrite, zipRead } from './handoff-zip.mjs'
 import { privateRecord, redactRecordText, releaseBody, releaseMachine, safeDraftIdentity } from './handoff-record-privacy.mjs'
 import { readAssetStream, sha256Hex } from './handoff-release-assets.mjs'
@@ -208,7 +210,13 @@ const RECORD = /\.(json|txt|log|out|stderr|stdout)$/i
 // what the upload itself writes while it runs is no record of the render, and would make the zip another each time
 const LIVE = /^(job|report)-upload(-test)?\.|^(upload|upload-release|job|job-seen|heartbeat|children)\.json$/
 
-function walk(dir, skip, out = []) {
+/**
+ * Order 422, point 5 (the reader's line 67): the files under a folder that are the tool's to send. The walk goes
+ * into real folders only, asked without following a link, and into a folder below the first only where it is the
+ * tool's own by the record of its trees (out/work/handoff/trees.json), as a tree is that the tool removes. What is
+ * not walked or not taken is named in `left`, each with the words that say why.
+ */
+function walk(dir, skip, own, left, out = []) {
   let names = []
   try {
     names = fs.readdirSync(dir, { withFileTypes: true })
@@ -218,54 +226,126 @@ function walk(dir, skip, out = []) {
   for (const n of names) {
     const f = path.join(dir, n.name)
     if (n.isDirectory()) {
-      if (!skip(f)) walk(f, skip, out)
+      if (skip(f)) continue
+      if (own(f)) walk(f, skip, own, left, out)
+      else left.push(`${W.short(f)}: ${NO_RECORD}`)
     } else if (n.isFile()) out.push(f)
+    else if (RECORD.test(f) && !skip(f)) left.push(`${W.short(f)}: ${Place.IN_THE_WAY[Place.whatLies(f)] ?? Place.IN_THE_WAY.other}`)
   }
   return out
 }
+/**
+ * Order 422, point 5 (the reader's line 67): the names of the tool's own files beside its records (in
+ * out/work/handoff itself, not in a folder below it): its records, the report and the printed lines of each word,
+ * and the messages of the shaders. A file there under another name is not the tool's and does not go into the zip.
+ * A file of the tool that gets a new name is named here too: tests/handoff.test.ts reads the code for such names.
+ */
+const OWN_RECORDS = [
+  'job.json', 'job-seen.json', 'heartbeat.json', 'ended.json', 'refused.json', 'children.json', Place.TREES,
+  'doctor.json', 'test.json', 'check.json', 'deliver.json', W.DELIVER_BEFORE, 'upload.json', 'upload-release.json',
+  ...Object.values(APPROVAL_FILES), 'render-state.json', 'browser-moved.json', W.APPROVED, W.PREVIEWS,
+  ...Object.values(L.SHADER_MESSAGES),
+]
+const OWN_WORDS = [...L.COMMANDS, L.UPLOAD_TEST_WORD, L.STILL_TEST_WORD]
+const OWN_LINES = /^(?:report-(.+?)(?:-refused)?\.txt|job-(.+?)(?:\.log|(?:-refused|-now|-earlier)?\.out))$/
+/** Whether a name beside the records is the name of a file of this tool. */
+export function ownName(name) {
+  if (OWN_RECORDS.includes(name)) return true
+  const m = OWN_LINES.exec(name)
+  return !!m && OWN_WORDS.includes(m[1] ?? m[2])
+}
+/** The words for a file beside the records whose name is no name of the tool's: it does not go into the zip. */
+export const NOT_OWN = 'no file of this tool has that name'
+/** The words for a folder that the record of the tool's trees does not name: no file in it goes into the zip. */
+export const NO_RECORD = 'a folder lies at that path that this tool has no record of having made'
+/** The words for a report on the Desktop that is not the file the record of the delivery names. */
+export const NOT_DELIVERED = 'it is not the report that the record of the delivery names by its sha256'
 
-/** The files that are the records of this render: reports, logs and the record of every chunk and every film. No picture, no film, no sound. */
-export function recordFiles(ctx, mode) {
+/**
+ * The files that are the records of this render: reports, logs and the record of every chunk and every film. No picture, no film, no sound.
+ * Order 422, point 5 (the reader's line 67): a file is taken where it is a plain file with one name, in the tool's
+ * own folder beside its records or in a folder that the record of the tool's trees names, and where every folder
+ * between the clone and it is a real folder. The report on the Desktop is taken where the record of the delivery
+ * names it by its sha256. `left` gains what was not taken, each with the words that say why.
+ * @param {string[]} [left]
+ */
+export function recordFiles(ctx, mode, left = []) {
   const names = new Map()
-  const add = (file, name) => {
-    if (privateRecord(name)) return
-    try {
-      const st = fs.statSync(file)
-      if (st.isFile() && st.size <= 64e6 && !names.has(name)) names.set(name, file)
-    } catch {}
+  const add = (file, name, sha256 = '') => {
+    if (privateRecord(name) || names.has(name)) return
+    const s = fs.lstatSync(file, { throwIfNoEntry: false })
+    if (!s) return
+    const why = Place.chainWhy(file)?.words ?? (!s.isFile() ? (Place.IN_THE_WAY[Place.whatLies(file)] ?? Place.IN_THE_WAY.other) : s.nlink > 1 ? Place.SECOND_NAME : '')
+    if (why) left.push(`${name}: ${why}`)
+    else if (s.size <= 64e6) names.set(name, { file, sha256 })
   }
   const skip = (d) => privateRecord(W.short(d)) || (path.dirname(d) === ctx.H && ['upload', 'upload-test'].includes(path.basename(d)))
+  const own = (d) => Place.isOwnTree(ctx.H, d)
   for (const root of [ctx.H, W.chunksDir(mode), W.finalsDir(mode), rel('out', 'work', 'master')]) {
-    for (const f of walk(root, skip)) if (RECORD.test(f) && !(path.dirname(f) === ctx.H && LIVE.test(path.basename(f)))) add(f, W.short(f))
+    const kind = Place.whatLies(root)
+    if (kind === 'nothing') continue
+    // the folder itself: a real folder at the end of real folders, and the tool's own (its home, or a tree of its record)
+    const chain = Place.chainWhy(path.join(root, 'a file'))
+    const why = chain ? chain.words : kind !== 'folder' ? (Place.IN_THE_WAY[kind] ?? Place.IN_THE_WAY.other) : root !== ctx.H && !own(root) ? NO_RECORD : ''
+    if (why) {
+      left.push(`${W.short(root)}: ${why}`)
+      continue
+    }
+    for (const f of walk(root, skip, own, left)) {
+      if (!RECORD.test(f)) continue
+      const beside = path.dirname(f) === ctx.H
+      if (beside && LIVE.test(path.basename(f))) continue
+      // beside the records a file is the tool's by its name, in a folder below by the record of the tool's trees
+      if (beside && !ownName(path.basename(f))) left.push(`${W.short(f)}: ${NOT_OWN}`)
+      else add(f, W.short(f))
+    }
   }
   add(W.STAMP_FILE, 'render/STAMP.json')
   add(W.PLAN_FILE, 'render/PLAN.json')
   const delivered = W.readOr(path.join(ctx.H, 'deliver.json'))
-  if (delivered?.report) add(delivered.report, `Desktop/${path.basename(delivered.report)}`)
-  return [...names].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([name, file]) => ({ name, file }))
+  if (delivered?.report) add(delivered.report, `Desktop/${path.basename(delivered.report)}`, typeof delivered.reportSha256 === 'string' ? delivered.reportSha256 : '')
+  return [...names].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([name, e]) => ({ name, ...e }))
 }
 
-/** Writes the records zip into out/work/handoff/upload and reads it back whole. `into` is another place to write it to, for the upload (order 410, MUST 7). */
+const sha256Of = (data) => crypto.createHash('sha256').update(data).digest('hex')
+
+/**
+ * Writes the records zip into out/work/handoff/upload and reads it back whole. `into` is another place to write it to, for the upload (order 410, MUST 7).
+ * Order 422, point 5 (the reader's line 67): each file is opened once, as a plain file with one name, and what was
+ * read then is what the zip holds: no path is opened a second time. What was not taken is said by name in a line
+ * of the report, and `left` holds it. `sha256` is of the zip as it was written.
+ * @returns {{ file: string, entries: number, bytes: number, sha256: string, left: string[] }}
+ */
 export function recordsZip(ctx, mode, into = '') {
-  const entries = recordFiles(ctx, mode).map((e) => ({ ...e, data: redactRecordText(fs.readFileSync(e.file, 'utf8')) }))
+  /** @type {string[]} */
+  const left = []
+  const entries = []
+  for (const e of recordFiles(ctx, mode, left)) {
+    const read = Place.readPlain(e.file)
+    if (!read.data) left.push(`${e.name}: ${read.why}`)
+    else if (e.sha256 && sha256Of(read.data) !== e.sha256) left.push(`${e.name}: ${NOT_DELIVERED}`)
+    else entries.push({ name: e.name, data: redactRecordText(read.data.toString('utf8')), time: read.mtime })
+  }
   const file = into || path.join(ctx.H, 'upload', L.recordsName())
-  fs.mkdirSync(path.dirname(file), { recursive: true })
   const made = zipWrite(file, entries)
   const back = zipRead(file)
   if (back.length !== entries.length) throw new Error(`the records zip holds MEASURED ${back.length} files where MEASURED ${entries.length} were put in`)
-  return { file, entries: made.entries, bytes: made.bytes }
+  for (const l of left) ctx.note?.(`           not in the zip of the records: ${l}`)
+  return { file, entries: made.entries, bytes: made.bytes, sha256: made.sha256, left }
 }
 
 /**
  * The records zip of this render: made now while the work files are there, or the one that "clean" made before it deleted them.
  * Order 410, MUST 7: a zip that is made or changed here is written to `into`, beside its place, and the zip that
  * lies in its place stays as it is until the upload puts the new one there, after its last refusal.
- * @returns {{ file: string, entries: number, bytes: number }} `file` is where the zip to send lies now
+ * @returns {{ file: string, entries: number, bytes: number, sha256?: string }} `file` is where the zip to send lies now
  */
 export function recordsFor(ctx, mode, into = '') {
   const file = path.join(ctx.H, 'upload', L.recordsName())
+  // order 422, point 2: what lies at the place of the zip and is not a plain file is in the way, and is not read
+  Place.lookAt(file)
   const cleaned = !fs.existsSync(path.join(ctx.H, 'render-state.json'))
-  if (cleaned && fs.existsSync(file)) {
+  if (cleaned && Place.whatLies(file) === 'file') {
     ctx.say('records    the work files are cleaned already; the earlier zip is read and redacted before it can be sent')
     const kept = zipRead(file)
     const redacted = kept.filter((e) => !privateRecord(e.name)).map((e) => ({ name: e.name, data: Buffer.from(redactRecordText(e.data.toString('utf8'))) }))
@@ -275,8 +355,21 @@ export function recordsFor(ctx, mode, into = '') {
   return recordsZip(ctx, mode, into)
 }
 
-/** Order 410, MUST 7: the end of the name under which the upload makes its zip and its sums beside their places. */
+/**
+ * Order 410, MUST 7: the end of the name under which the upload makes its zip and its sums beside their places.
+ * Order 422, point 3 (the reader's line 61): the name is of a folder that the line makes new and exclusively, under
+ * twelve signs that nothing has yet, and that the record of the tool's trees names before it is made. The zip and
+ * the sums are made in it under their own names. What a line that was ended from outside left under such a name is
+ * the tool's by that record, and the next upload line takes it away; a folder of that shape that the record does
+ * not name is left as it lies.
+ */
 export const BESIDE = '.new'
+const SCRATCH = /^[0-9a-f]{12}\.new$/
+/** The error of a file of this line's own making that is not what the line wrote any more: nothing of it goes to its place. */
+const notWhatWasWritten = (f) => {
+  const words = 'the file that this line made there is not the file it wrote any more'
+  return Object.assign(new Error(words), { code: 'EINTHEWAY', path: f, place: f, inTheWay: words })
+}
 
 // ---------------------------------------------------------------------------------------------------------------------
 // The word "upload".
@@ -311,8 +404,25 @@ export async function upload(ctx) {
   // so the zip and the sums of an upload that ran to its end stay as they were, byte for byte
   const zipFile = path.join(ctx.H, 'upload', L.recordsName())
   const sumsFile = path.join(ctx.H, 'upload', L.sumsName())
+  // Order 422, point 3 (the reader's line 61): what lies at the two places and is not a plain file is in the way,
+  // and is found here, before anything is made and before GitHub is asked anything, so that no draft is made over
+  // a blocked place. The two are made in a folder of this line's own (BESIDE)
+  for (const f of [zipFile, sumsFile]) Place.lookAt(f)
+  const scratch = path.join(ctx.H, 'upload', `${crypto.randomBytes(6).toString('hex')}${BESIDE}`)
+  const dropTree = (dir) => {
+    try {
+      Place.removeTree(ctx.H, dir)
+    } catch {}
+  }
+  // where a file in the folder is found not to be what this line wrote, the folder stays as it lies (`stays`)
+  let stays = false
   const dropBeside = () => {
-    for (const f of [zipFile, sumsFile]) fs.rmSync(`${f}${BESIDE}`, { force: true })
+    if (!stays) dropTree(scratch)
+  }
+  // what an upload line that was ended from outside left: the tool's own by the record of its trees
+  for (const n of fs.existsSync(path.dirname(scratch)) ? fs.readdirSync(path.dirname(scratch)) : []) {
+    const old = path.join(path.dirname(scratch), n)
+    if (SCRATCH.test(n) && Place.whatLies(old) === 'folder' && Place.isOwnTree(ctx.H, old)) dropTree(old)
   }
   const refuse = (why) => {
     dropBeside()
@@ -363,13 +473,17 @@ export async function upload(ctx) {
   const unsafeDraft = 'the earlier draft has an old or changed name or description. It is left alone and nothing is sent. Ask the remote team to review that draft'
   if (state?.id && (state.safeName !== true || state.tag !== names.tag)) return refuse(unsafeDraft)
   // the records and the sums, and no file of 2,000 MB or more: all of it before the first byte is sent
-  const zip = recordsFor(ctx, mode, `${zipFile}${BESIDE}`)
-  const records = { kind: 'records', file: zip.file, bytes: zip.bytes, sha256: L.sha256File(zip.file), label: L.recordsName(), name: L.assetName(L.recordsName()) }
+  // the folder of this line's own: named in the record of the tool's trees, then made new and exclusively
+  Place.claimTree(ctx.H, scratch)
+  Place.newFolder(scratch)
+  const zip = recordsFor(ctx, mode, path.join(scratch, L.recordsName()))
+  // the sum of a zip that was made now is of the bytes that were written; of a zip that was kept, of the file read
+  const records = { kind: 'records', file: zip.file, bytes: zip.bytes, sha256: zip.sha256 ?? L.sha256File(zip.file), label: L.recordsName(), name: L.assetName(L.recordsName()) }
   const commit = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: rel(), encoding: 'utf8', windowsHide: true })
   const body = releaseBody({ machine, engineHash: stamp?.engineHash ?? 'unknown', commit: commit.status === 0 ? commit.stdout.trim() : 'not read', renderTime: date })
-  fs.mkdirSync(path.dirname(sumsFile), { recursive: true })
-  fs.writeFileSync(`${sumsFile}${BESIDE}`, L.sumsText({ title: names.title, tag: names.tag, made, engineHash: stamp?.engineHash ?? 'unknown', commit: commit.status === 0 ? commit.stdout.trim() : 'not read', machine, files: [...files, records] }))
-  const sums = { kind: 'sums', file: `${sumsFile}${BESIDE}`, bytes: fs.statSync(`${sumsFile}${BESIDE}`).size, sha256: L.sha256File(`${sumsFile}${BESIDE}`), label: L.sumsName(), name: L.assetName(L.sumsName()) }
+  const sumsBytes = Buffer.from(L.sumsText({ title: names.title, tag: names.tag, made, engineHash: stamp?.engineHash ?? 'unknown', commit: commit.status === 0 ? commit.stdout.trim() : 'not read', machine, files: [...files, records] }))
+  Place.putFile(path.join(scratch, L.sumsName()), sumsBytes)
+  const sums = { kind: 'sums', file: path.join(scratch, L.sumsName()), bytes: sumsBytes.length, sha256: sha256Of(sumsBytes), label: L.sumsName(), name: L.assetName(L.sumsName()) }
   const wanted = [...files, sums, records]
   ctx.say(`records    ${zip.entries} files of reports, logs and records in one zip, ${mb(zip.bytes)}`)
   const large = L.tooLarge(wanted)
@@ -409,11 +523,25 @@ export async function upload(ctx) {
       release = r.json
       ctx.say(`a draft release is made: "${names.title}"`)
     }
-    // the last refusal is behind: the zip and the sums go into their places, and they are sent from there
-    for (const w of [sums, records]) {
-      if (!w.file.endsWith(BESIDE)) continue
-      const place = w.file.slice(0, -BESIDE.length)
-      fs.renameSync(w.file, place)
+    // the last refusal is behind: the zip and the sums go into their places, and they are sent from there.
+    // Order 422, point 3 (the reader's line 61): only a file that this line made, and that still reads back as
+    // what it wrote. Both are read before either is moved, so that no pair of an old and a new file is left
+    const mine = [sums, records].filter((w) => path.dirname(w.file) === scratch)
+    for (const w of mine) {
+      const now = Place.readPlain(w.file)
+      if (now.data && sha256Of(now.data) === w.sha256) continue
+      // what lies there now is not this line's own: the folder stays as it lies, and the record of the tool's
+      // trees names it no more, so that no later line takes it away either
+      stays = true
+      try {
+        Place.forgetTree(ctx.H, scratch)
+      } catch {}
+      throw notWhatWasWritten(w.file)
+    }
+    for (const f of [zipFile, sumsFile]) Place.lookAt(f)
+    for (const w of mine) {
+      const place = path.join(path.dirname(scratch), path.basename(w.file))
+      Place.moveOnto(w.file, place)
       w.file = place
     }
     writeJson(stateFile, { id: release.id, tag: names.tag, title: names.title, url: release.html_url, slug: E.slug, engineHash: stamp?.engineHash, small: mode.small, date, machine, made, safeName: true })
@@ -452,9 +580,10 @@ export async function uploadTest(ctx) {
   const rows = []
   const row = (check, found, wanted, pass) => rows.push({ check, found, wanted, pass })
   // the stand-ins: made here, a few bytes each
+  // order 422, point 2 (the reader's line 37): the folder of the stand-ins is a tree of the tool by the record of
+  // its trees. A folder at its place that the record does not name is in the way: it is not emptied and not removed
   const dir = path.join(ctx.H, 'upload-test')
-  fs.rmSync(dir, { recursive: true, force: true })
-  fs.mkdirSync(dir, { recursive: true })
+  Place.resetTree(ctx.H, dir)
   const made = new Date().toISOString()
   const machine = releaseMachine({ platform: process.platform })
   const names = L.testReleaseNames({ time: made, machine })
@@ -462,11 +591,11 @@ export async function uploadTest(ctx) {
     const file = path.join(dir, label)
     return { kind, file, bytes: fs.statSync(file).size, sha256: L.sha256File(file), label, name: L.assetName(label) }
   }
-  for (const s of L.STAND_INS) fs.writeFileSync(path.join(dir, s.label), s.text)
+  for (const s of L.STAND_INS) Place.putFile(path.join(dir, s.label), s.text)
   const files = L.STAND_INS.map((s) => item(s.label, 'stand-in'))
   zipWrite(path.join(dir, L.STAND_IN_RECORDS), [{ name: 'stand-in.txt', data: 'upload test: a stand-in for the records of a render\n' }])
   const records = item(L.STAND_IN_RECORDS, 'records')
-  fs.writeFileSync(path.join(dir, L.STAND_IN_SUMS), L.sumsText({ title: names.title, tag: names.tag, made, engineHash: 'none: a test', commit: 'none: a test', machine, files: [...files, records] }))
+  Place.putFile(path.join(dir, L.STAND_IN_SUMS), L.sumsText({ title: names.title, tag: names.tag, made, engineHash: 'none: a test', commit: 'none: a test', machine, files: [...files, records] }))
   const sums = item(L.STAND_IN_SUMS, 'sums')
   const wanted = [...files, sums, records]
   const total = wanted.reduce((n, w) => n + w.bytes, 0)
@@ -486,7 +615,7 @@ export async function uploadTest(ctx) {
     ctx.say(`the draft is made: id ${id}, ${release.html_url}`)
     // a dropped connection, played: two files whole, one short under its own name, three not at all
     const short = { ...wanted[2], file: path.join(dir, 'cut-short.bin') }
-    fs.writeFileSync(short.file, fs.readFileSync(wanted[2].file).subarray(0, Math.floor(wanted[2].bytes / 2)))
+    Place.putFile(short.file, fs.readFileSync(wanted[2].file).subarray(0, Math.floor(wanted[2].bytes / 2)))
     short.bytes = fs.statSync(short.file).size
     const first = await sendMissing(ctx, E, release, [wanted[0], wanted[1], short], { rounds: 1 })
     row('a dropped connection, played', first.ok ? `2 files sent whole, ${wanted[2].label} sent with ${short.bytes} of its ${wanted[2].bytes} bytes, 3 files not sent` : `it could not be played: ${first.why}`, '2 whole, 1 short, 3 missing', first.ok)
@@ -521,7 +650,10 @@ export async function uploadTest(ctx) {
     } else all = await listReleases(ctx, E)
     const left = all.all.filter((r) => String(r.tag_name).startsWith(L.UPLOAD_TEST_MARK))
     row("no release with the test's mark is left", !all.ok ? `the releases could not be listed (${all.said})` : left.length ? `left: ${left.map((r) => `id ${r.id} (${r.tag_name})`).join(', ')}` : `${all.all.length} releases and drafts listed, none of them with the mark ${L.UPLOAD_TEST_MARK}`, 'none', all.ok && left.length === 0)
-    fs.rmSync(dir, { recursive: true, force: true })
+    // the tree of the stand-ins is the tool's own by its record, and goes as such
+    try {
+      Place.removeTree(ctx.H, dir)
+    } catch {}
   }
   const pass = rows.every((r) => r.pass !== false)
   return {

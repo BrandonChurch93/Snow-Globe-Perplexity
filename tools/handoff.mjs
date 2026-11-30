@@ -1150,12 +1150,17 @@ function placesOf(cmd) {
  * Order 422, point 2: the places of a line that another program writes and that the tool itself moves, takes away
  * or reads again later: the kept calibration picture with its record and its note, and the names the three stand
  * aside under while the short test draws a second one (out/work/master), and the made up sounds of the tool's own
- * small run. They are looked at with the other places before the line writes anything.
+ * small run. And the zip of the records and the sums at their places under out/work/handoff/upload (the reader's
+ * lines 34, 35 and 61): the upload puts both there after its last refusal, and the clean puts the zip there before
+ * it deletes anything. They are looked at with the other places before the line writes anything, and so before
+ * GitHub is asked anything.
  */
 function placesBeside(cmd, T = null) {
   const kept = ['calibration.json', 'calibration.png', 'calibration.png.json'].map((n) => rel('out', 'work', 'master', n)).flatMap((f) => [f, `${f}.kept`])
   const tones = T?.small ? ['film-a', 'film-b'].map((which) => file(path.join('tones', `${which}.wav`))) : []
-  return { test: kept, approve: kept, render: [...kept, ...tones] }[cmd] ?? []
+  const zip = file(path.join('upload', L.recordsName()))
+  const sums = file(path.join('upload', L.sumsName()))
+  return { test: kept, approve: kept, render: [...kept, ...tones], upload: [zip, sums], clean: [zip] }[cmd] ?? []
 }
 
 /**
@@ -1180,7 +1185,8 @@ function inTheWayOf(cmd, T = null) {
  * Order 422, point 2 (the reader's line 65): the trees that a word resets, moves or removes, each by its whole
  * path: the folders of the shaders (the doctor, which the test, the approve line and the render run too, and the
  * short test), the small pack of the opening (the short test and the tool's own small render make it), the
- * short test's own folders, and the folders of the render. A tree is the tool's by the record of its trees
+ * short test's own folders, the folders of the render, and the folder of the stand-ins of the upload's own test
+ * (the reader's line 37). A tree is the tool's by the record of its trees
  * (out/work/handoff/trees.json). What lies at one of these places and is not a folder that this record names is in
  * the way: the line ends before it writes anything.
  */
@@ -1192,7 +1198,7 @@ function treesOf(cmd, T = null) {
   // the render: the folder of its chunks and the folder of its frames in work (those of the tool's own small run
   // are the short test's two), and the folders the handoff makes for it beside its records
   const render = [...(T?.small ? small : [rel('out', 'master'), rel('out', 'work', 'master')]), file('rejected'), file('collect'), file('tones')]
-  return { doctor, test: [...doctor, ...pack, ...test], approve: doctor, render: [...doctor, ...pack, ...render] }[cmd] ?? []
+  return { doctor, test: [...doctor, ...pack, ...test], approve: doctor, render: [...doctor, ...pack, ...render], [L.UPLOAD_TEST_WORD]: [file('upload-test')] }[cmd] ?? []
 }
 
 async function main() {
