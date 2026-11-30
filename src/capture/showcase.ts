@@ -22,6 +22,7 @@ import { cameraKeys, cameraNumbers, filmPose, loopCamera, loopPose, MOVES, shotN
 import { cardSeason, loopGlobe, type LoopParticles, type SourceSwitch } from '../film/loop'
 import { cardMoment, timelineMoment } from '../film/moments'
 import { heldUniforms, type Held } from './handed'
+import { placedShots, type PlacedShots } from './globes'
 import { flaggedStandIns } from '../core/standins'
 import { VIEWS } from '../diagnostics/views'
 import { levelById, stageQuality, topLevel } from '../core/quality'
@@ -107,6 +108,8 @@ export interface Dev {
   appScript(name: string, ask?: AppFrameAsk): ScriptPlan
   renderAppFrame(name: string, frameIndex: number, level: string, ask?: AppFrameAsk): Promise<ScriptFrame & { camera: number[]; globe: { heightMm: number; tiltDeg: number[] }; level: string; controlsPx: number | null; under: number; framing: Framing }>
   interfaceState(state: string, ask?: InterfaceAsk): Promise<InterfaceRecord>
+  /** One globe of a picture that holds several, drawn by itself at its place on the table (src/capture/globes.ts). */
+  placed: PlacedShots
 }
 
 export type ShakeMoment = 'swap' | 'landing' | 'landed' | 'settle'
@@ -622,6 +625,7 @@ export function createShowcase(deps: Deps, ready: Promise<void>): Showcase {
         const f = filmShot(t, i, hero)
         await picture(along(getFilm()), frameTime(i), shutter, hero, f.samples, i + 1, f.travel)
       },
+      placed: placedShots({ ready, along, picture: (at, timeSec, shutterSec, pose, samples, salt, travel) => picture(at, timeSec, shutterSec, pose, samples, salt, travel as Travel | undefined), shot, shutter, setTier: (t) => void (tier = t) }),
       async simulate(fromSeconds, seconds) {
         replay = null
         const tl = stillTl(config.defaultSeason)

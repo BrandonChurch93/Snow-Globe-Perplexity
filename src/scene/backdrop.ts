@@ -8,6 +8,7 @@ import { FAR_GLSL, ROOM_RADIUS_MM, farApertureMm, farFromMm, lensUniforms, poseB
 import type { StageFrame } from './frame'
 import { centreHeightMm } from './layout'
 import { ROOM_RIG, cardOf } from './lighting'
+import { PLACE_GLSL, placeUniforms, roomAt } from './place'
 import { ROOM_GLSL, ROOM_LIGHTS, ROOM_SEEN, roomUniforms } from './room'
 import { SLAB_EDGE_GLSL, SLAB_SHAPE_GLSL } from './surface'
 
@@ -166,6 +167,7 @@ const f4 = (v: number) => v.toFixed(4)
 const DOME = `${ROOM_GLSL}
 ${FAR_GLSL}
 ${SLAB_EDGE_GLSL}
+${PLACE_GLSL}
 uniform vec3 uWallBase;
 uniform vec3 uWallColumn;
 float wallHash(vec2 p) {
@@ -181,7 +183,7 @@ float wallNoise(vec2 p) {
   return mix(mix(wallHash(i), wallHash(i + vec2(1.0, 0.0)), u.x), mix(wallHash(i + vec2(0.0, 1.0)), wallHash(i + vec2(1.0, 1.0)), u.x), u.y);
 }
 void main() {
-  vec3 d = normalize(vStageWorld - vec3(0.0, ${centreHeightMm.toFixed(1)}, 0.0));
+  vec3 d = normalize(vStageWorld - vec3(uRoomAt.x, ${centreHeightMm.toFixed(1)}, uRoomAt.y));
   float blur = lensBlurMm(vStageAux.y) / max(vStageAux.z, 1.0);
   float keep = 1.0 / (1.0 + 40.0 * blur);
   float az = dot(d.xz, d.xz) > 0.0 ? atan(d.x, -d.z) : 0.0;
@@ -198,7 +200,7 @@ void main() {
   if (ray.y < -0.002 && cameraPosition.y > 0.0) {
     float reach = -cameraPosition.y / ray.y;
     vec2 g = cameraPosition.xz + ray.xz * reach;
-    col += uRoomWall * slabEdgeGlow(g, 1.2 * lensBlurMm(reach)) * max(marks, 0.2);
+    col += uRoomWall * slabEdgeGlow(g - uRoomAt, 1.2 * lensBlurMm(reach)) * max(marks, 0.2);
   }
   gl_FragColor = vec4(col, 1.0);
   if (uDiag != 0) gl_FragColor = stageDiag(col, -d, 0.0, stageChange(), 0.0);
@@ -261,6 +263,7 @@ const DISC_VERT = `
   vColor *= uBackHold * pow(max(sqrt(max(lampA * lampB, 0.0)) / max(mix(lampA, lampB, lampShare), 1e-9), 1e-4), uBackEven);`
 
 const DISC = `${SLAB_SHAPE_GLSL}
+${PLACE_GLSL}
 uniform vec3 uHazeTint;
 varying vec3 vColor;
 varying vec2 vDisc;
@@ -298,7 +301,7 @@ void main() {
     float s = vLensAt.y / (vLensAt.y - vEmitter.y);
     vec2 hit = mix(vLensAt.xz, vEmitter.xz, s);
     float w = max(vEmitter.w * s, 0.6);
-    seen = 1.0 - smoothstep(-w, w, slabInside(hit));
+    seen = 1.0 - smoothstep(-w, w, slabInside(hit - uRoomAt));
   }
   float haze = 0.0;
   if (vCat.w < 0.5) {
@@ -410,7 +413,7 @@ export class Backdrop {
 
     const dome = (this.dome = new THREE.Mesh(
       new THREE.SphereGeometry(ROOM_RADIUS_MM, 48, 24),
-      stageShader({ part: 'backdrop', standIn: false, uniforms: { ...roomUniforms, ...lensUniforms, ...wallUniforms }, fragment: DOME, params: { side: THREE.BackSide, depthWrite: false } }),
+      stageShader({ part: 'backdrop', standIn: false, uniforms: { ...roomUniforms, ...lensUniforms, ...wallUniforms, ...placeUniforms }, fragment: DOME, params: { side: THREE.BackSide, depthWrite: false } }),
     ))
     dome.frustumCulled = false
     dome.renderOrder = -2
@@ -420,7 +423,7 @@ export class Backdrop {
       part: 'backdrop',
       standIn: false,
       change: 'backdrop',
-      uniforms: { ...lensUniforms, uBackMix: { value: 0 }, uBackHold: { value: 1 }, uBackEven: { value: 0 }, uHazeTint: { value: new THREE.Vector3(1, 1, 1) } },
+      uniforms: { ...lensUniforms, ...placeUniforms, uBackMix: { value: 0 }, uBackHold: { value: 1 }, uBackEven: { value: 0 }, uHazeTint: { value: new THREE.Vector3(1, 1, 1) } },
       vertexPars: DISC_VERT_PARS,
       vertexMain: DISC_VERT,
       fragment: DISC,
@@ -478,6 +481,8 @@ export class Backdrop {
 
   update(f: StageFrame): void {
     setLens(f.pose, f.sample, f.focalPx, f.lensOn)
+    // The wall and the lamps are the room's (place.ts): they stand where the room stands.
+    this.group.position.set(roomAt().x, 0, roomAt().y)
     roomUniforms.uRoomKey.value.copy(f.keyDir)
     roomUniforms.uRoomKeyCol.value.copy(f.keyCol)
     roomUniforms.uRoomRim.value.copy(f.rimDir)
