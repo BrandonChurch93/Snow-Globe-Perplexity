@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 362 · 2026-11-30 15:53 UTC
+Status 363 · 2026-11-30 16:34 UTC
 
-- `out/stills/status/status-362-1.jpg`: Still 628. The picture the new cut opens on, at 1920x1080 at the final quality: close on winter's cottage with its wreath and lit windows, the lamp in the middle and the tree at the right, its trunk widening into the remade foot behind a hump of snow. Drawn for the scouts' order on the cut tool's branch with the remade foot merged in.
-- `out/stills/status/status-362-2.jpg`: Still 629. The foot of winter's tree cut out of Still 628 at its own size. The bark runs down into the foot in one piece. Still off and to be mended: the snow meets the bark in a knife sharp line, the foot's lower edge runs level, and its right side is dark.
-- `out/stills/status/status-362-3.jpg`: Still 630. Five pictures along summer's first take, the whole globe after its landing and the camera going round to its left side, each drawn at 1920x1080 at the final quality and shown small. The first four hold and the fourth is the best. In the fifth the room is black at the right, so the take will end earlier.
-- `out/stills/status/status-362-4.jpg`: Still 631. Five pictures along fall's first take, from the whole globe after its landing in through the leaves to the cottage door, each drawn at 1920x1080 at the final quality and shown small, with the scout's words under each. The scout says all five hold.
+- `out/stills/status/status-363-1.jpg`: Still 632. Winter's tree in three takes of five pictures each, drawn at 1920x1080 at the final quality and shown small with the scout's words under each: the rise as planned in the first row, its alternate in the second, the corrected take in the third. The third row is the one the plan now uses: from the foot beside the cottage's door, the lamp and the wreath, up the trunk and the fork with the string of lights, through the lit limbs with their pads of snow to the gold star.
+- `out/stills/status/status-363-2.jpg`: Still 633. Winter's door at its own size, two cuts side by side. Left as planned, soft. Right with the corrected camera: the planks' grain, the green wreath with its red bow, the ring knocker, the black hinges and the stones are crisp, with soft snowflakes in front.
+- `out/stills/status/status-363-3.jpg`: Still 634. Summer's pond before and with its mend beside the approved picture, at rest and just after a landing, with the whole globe below. Before, large flat cream plates lie on the water between hard dark bars. With the mend the water is dark with soft warm glows standing in it. The approved pond is brighter and mirrors the yard. The mender scores its own result 6 of 10. Not on the main branch yet.
+- `out/stills/status/status-363-4.jpg`: Still 635. Spring's pond seen close in two takes of three pictures each, drawn at 1920x1080 at the final quality and shown small with the scout's words under each: ringed water with pink petals lying on it and a golden path of light across it, mossy stones at the left, the cottage's door and a lit window soft behind. In the second row, the take the film uses, the cottage's front turns into view.
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-11-30 15:53 UTC
-clock: phase 6, tick of 45.5 minutes
-phase 6: 109.06 h used of its 12.00 h box
-allowance (after the review): 109.06 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 109.06 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-11-30 16:34 UTC
+clock: phase 6, tick of 41.3 minutes
+phase 6: 109.75 h used of its 12.00 h box
+allowance (after the review): 109.75 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 109.75 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
