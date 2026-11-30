@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 360 · 2026-11-30 14:31 UTC
+Status 361 · 2026-11-30 15:08 UTC
 
-- `out/stills/status/status-360-1.jpg`: Still 621. The foot of the tree from the close camera in winter, spring, summer and fall at rest, cut at the pictures' own size, the main branch left and the remade foot right, the reviewer's sheet. Winter was drawn at 3840x2160 for another sheet; these eight are 1920x1080 at the final quality. Not on the main branch yet; the merge follows this status.
-- `out/stills/status/status-360-2.jpg`: Still 622. The first plan of the new cut above and the revised take list below on one time line, without the prompt opening. Each box is one take and each number is named in the columns below with its seconds. A draft: its cameras are not drawn and the cut tool has not checked it.
-- `out/stills/status/status-360-3.jpg`: Still 623. The cut tool joining a film from part of its frames, its builder's test on flat blue test pictures: a dark strip names the take, bar, beat, frame and time, an amber strip also says which frame stands in for a missing one. Not on the main branch yet.
-- `out/stills/status/status-360-4.jpg`: Still: spring rest hero, hd, draft
+- `out/stills/status/status-361-1.jpg`: Still 624. The first picture of the shot of four globes that ends the new cut, frame 0 of its 576, at 1920x1080 at the final quality: the camera low and near at fall, summer and spring behind it. Winter is still outside the left of the picture and comes in as the camera goes round. Its builder's picture, not on the main branch yet.
+- `out/stills/status/status-361-2.jpg`: Still 625. The four globes on their arc in one picture before they are shaken, winter, spring, summer and fall from the left, in winter's room, at 1920x1080 at the final quality. By their builder's measure the four fill 84 % of the width. Not on the main branch yet.
+- `out/stills/status/status-361-3.jpg`: Still 626. The last picture of the new cut: the same four places after the shake, each globe landed in its next season, spring, summer, fall and winter from the left, at 1920x1080 at the final quality. Not on the main branch yet.
+- `out/stills/status/status-361-4.jpg`: Still 627. The smaller moment after summer, a sheet of two: winter, spring and summer in a line into the depth in summer's room, at the first camera left and at the last camera right. Nobody is shaken. Its builder's sheet, not on the main branch yet.
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-11-30 14:31 UTC
-clock: phase 6, tick of 40.8 minutes
-phase 6: 107.70 h used of its 12.00 h box
-allowance (after the review): 107.70 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 107.70 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-11-30 15:08 UTC
+clock: phase 6, tick of 36.7 minutes
+phase 6: 108.31 h used of its 12.00 h box
+allowance (after the review): 108.31 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 108.31 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
