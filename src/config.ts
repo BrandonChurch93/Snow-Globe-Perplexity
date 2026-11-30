@@ -8,6 +8,36 @@ export interface CameraSpec {
   yawDeg: number
   pitchDeg: number
   aimHeightMm: number
+  /** The point the camera turns round and looks at, off the globe's axis, in mm; left out it is on the axis. */
+  aimXMm?: number
+  aimZMm?: number
+}
+/** A camera of a shot list in full: a camera with its lens. */
+export interface RigGiven extends CameraSpec {
+  apertureMm: number
+  focusShiftMm: number
+}
+/** A camera as a shot list gives it: the name of a camera, a rig in full, or a name with the fields that differ (cut/FORM.md). */
+export type CameraGiven = string | RigGiven | ({ camera: string } & Partial<RigGiven>)
+/** The cameras of a take: one that stands still, or the first and the last, with a middle one for an arc. */
+export interface TakeCameras {
+  camera?: CameraGiven
+  from?: CameraGiven
+  via?: CameraGiven
+  to?: CameraGiven
+  ease?: string
+}
+export interface TakeGiven extends TakeCameras {
+  id: string
+  beats: number
+  shows: string
+}
+export interface GlobeGiven {
+  id: string
+  season: string
+  xMm: number
+  zMm: number
+  shake?: { beat: number; to?: string }
 }
 export interface FormatSpec {
   id: string
@@ -19,6 +49,7 @@ export interface HoldShot {
   kind: 'hold'
   season: string
   bars: number
+  takes?: TakeGiven[]
 }
 export interface ShakeShot {
   id: string
@@ -26,8 +57,16 @@ export interface ShakeShot {
   from: string
   to: string
   bars: number
+  camera?: CameraGiven
 }
-export type Shot = HoldShot | ShakeShot
+export interface GlobesShot extends TakeCameras {
+  id: string
+  kind: 'globes'
+  bars: number
+  shows: string
+  globes: GlobeGiven[]
+}
+export type Shot = HoldShot | ShakeShot | GlobesShot
 export interface ParticleKind {
   kind: string
   count: number

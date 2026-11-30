@@ -17,8 +17,9 @@ import { sampleSdf } from '../core/sdf'
 import { INNER_R } from '../particles/engine/sdf'
 import { openingPlan } from '../film/opening'
 import { renderOpening } from '../film/openingPack'
-import { cutList, filmCut, type Cut } from '../film/cut'
-import { cameraKeys, cameraNumbers, filmPose, loopCamera, loopPose, MOVES, shotNotes, type ShotNote } from '../film/moves'
+import { cutList, filmCut, usePlan, type Cut, type Plan } from '../film/cut'
+import { cameraKeys, cameraNumbers, cutProblems, framePose, loopCamera, loopPose, MOVES, shotNotes, takeCameras, type ShotNote } from '../film/moves'
+import { planProblems } from '../film/shots'
 import { cardSeason, loopGlobe, type LoopParticles, type SourceSwitch } from '../film/loop'
 import { cardMoment, timelineMoment } from '../film/moments'
 import { heldUniforms, type Held } from './handed'
@@ -38,7 +39,8 @@ export interface StillSpec {
   change?: { shot: string; at: 'swap' | 'landing' }
   interface?: boolean
   live?: string
-  rig?: { fovDeg: number; distanceMm: number; yawDeg: number; pitchDeg: number; aimHeightMm: number }
+  /** A rig in the place of the camera's own. aimXMm and aimZMm put its aim off the globe's axis; apertureMm and focusShiftMm, left out, are those of the camera named. */
+  rig?: { fovDeg: number; distanceMm: number; yawDeg: number; pitchDeg: number; aimHeightMm: number; aimXMm?: number; aimZMm?: number; apertureMm?: number; focusShiftMm?: number }
   /** A measuring aid: the same still with the air left out (no particle, no veil, bank or storm haze, no mist or fog of a season). Never a judged picture. */
   noAir?: boolean
 }
@@ -100,7 +102,9 @@ export interface Dev {
   inside(): { inside: number; outside: number; total: number }
   simcache(what: 'film' | 'stills' | 'loop', budgetSeconds?: number, fromSeconds?: number): Promise<{ checkpoints: number; simulatedSeconds: number; ms: number; done: boolean; totalSeconds: number }>
   flagged(): string[]
-  cut(): { list: Record<string, unknown>; shots: ShotNote[] }
+  cut(): { list: Record<string, unknown>; shots: ShotNote[]; problems: string[] }
+  /** Puts a plan (cut/FORM.md) in the place of the config's shots, on a page that has drawn no frame of the film yet; null gives the config's shots back. It is read and checked first. */
+  usePlan(plan: unknown): { plan: string; frameCount: number; takes: number }
   renderTestShakeFrame(frameIndex: number, tier: string): Promise<void>
   frameSamples(kind: 'film' | 'loop', frameIndex: number, tier: string): { samples: number; travelPx: number; even: boolean }
   renderShakeMoment(shot: string, at: ShakeMoment, tier: string): Promise<void>
@@ -185,6 +189,7 @@ export function createShowcase(deps: Deps, ready: Promise<void>): Showcase {
   let handedMoment: Moment | null = null
   let drawn: Framing | null = null
   let filmTl: Timeline | null = null
+  let filmDrawn = false
   const stills = new Map<string, Timeline>()
   const timing = { simMs: 0, drawMs: 0, samples: 0, steps: 0 }
   const counts = { triangles: 0, drawCalls: 0, particles: 0 }
@@ -309,7 +314,12 @@ export function createShowcase(deps: Deps, ready: Promise<void>): Showcase {
     const c = Math.max(0, Math.min(g.frameCount - 1, i))
     return g.spans.find((s) => c >= s.first && c <= s.last)!
   }
-  const filmCamera = (t: number) => filmPose(getGrid(), t - prerollSeconds)
+  /** The camera of one frame of the film, at the frame's time and beside it: the frame's own take, carried on, so that nothing a frame is drawn with reaches across a cut (film/moves.ts, `framePose`). */
+  const frameCamera = (i: number) => {
+    const g = getGrid()
+    const frame = Math.max(0, Math.min(g.frameCount - 1, i))
+    return (t: number) => framePose(g, frame, t - prerollSeconds)
+  }
   const hero = () => poseById('hero')
   type Globe = (sec: number) => GlobePose
   /** The count of a frame whose shutter opens at `from`, and, where the tier draws a travelling frame with even times, the pace of the ball's centre. */
@@ -430,13 +440,17 @@ export function createShowcase(deps: Deps, ready: Promise<void>): Showcase {
       }
     },
     filmState(i) {
-      return stateOf(getFilm(), frameTime(i), spanAt(i).shot.id, filmCamera(frameTime(i)))
+      return stateOf(getFilm(), frameTime(i), spanAt(i).shot.id, frameCamera(i)(frameTime(i)))
     },
     async renderFilmFrame(i, t) {
       await ready
       tier = t
-      const f = filmShot(t, i, filmCamera)
-      await picture(along(getFilm()), frameTime(i), shutter, filmCamera, f.samples, i + 1, f.travel)
+      const span = spanAt(i)
+      if (span.shot.kind === 'globes') throw new Error(`frame ${i} lies in the globes shot ${span.shot.id}: a picture of several globes cannot be drawn yet`)
+      const camera = frameCamera(i)
+      const f = filmShot(t, i, camera)
+      filmDrawn = true
+      await picture(along(getFilm()), frameTime(i), shutter, camera, f.samples, i + 1, f.travel)
     },
     opening() {
       return { frameCount: openingPlan().frameCount }
@@ -488,7 +502,23 @@ export function createShowcase(deps: Deps, ready: Promise<void>): Showcase {
       stillFraming: () => drawn ?? framingOf(MOVES.wide, format.width, format.height),
       pose: (camera) => cameraNumbers(poseById(camera)),
       flagged: () => flaggedStandIns(),
-      cut: () => ({ list: cutList(getGrid(), cameraKeys(getGrid()), loopCamera()), shots: shotNotes(getGrid()) }),
+      cut: () => ({ list: cutList(getGrid(), cameraKeys(getGrid()), loopCamera(), takeCameras(getGrid())), shots: shotNotes(getGrid()), problems: cutProblems(getGrid()) }),
+      usePlan(plan) {
+        if (filmDrawn) throw new Error('a frame of the film is drawn already: a plan is set on a page that has drawn none')
+        if (plan !== null) {
+          const words = planProblems(plan, { seasons: config.seasons, cameras: Object.keys(config.cameras), beatsPerBar: config.film.beatsPerBar, globeMm: Math.max(config.globe.sphereDiameterMm, config.globe.baseDiameterMm) })
+          if (words.length) throw new Error(`the plan is not valid:\n- ${words.join('\n- ')}`)
+        }
+        usePlan(plan as Plan | null)
+        filmTl = null
+        const g = getGrid()
+        const problems = cutProblems(g)
+        if (problems.length) {
+          usePlan(null)
+          throw new Error(`the plan's cut is not valid:\n- ${problems.join('\n- ')}`)
+        }
+        return { plan: g.plan, frameCount: g.frameCount, takes: g.takes.length }
+      },
       judged: () => judgedList(getGrid(), openingPlan()),
       testShake: () => ({
         frameCount: Math.round((barSeconds + config.states.restSeconds) * fpsFilm),
@@ -595,7 +625,7 @@ export function createShowcase(deps: Deps, ready: Promise<void>): Showcase {
       frameSamples(kind, i, t) {
         const travelPx =
           kind === 'film'
-            ? shutterTravelPx(frameTime(i), shutter, filmGlobe, filmCamera, format.width, format.height)
+            ? shutterTravelPx(frameTime(i), shutter, filmGlobe, frameCamera(i), format.width, format.height)
             : shutterTravelPx(wrapFrame(i) / fpsFilm, shutter, loopGlobe, loopPose, format.width, format.height)
         const even = tierEvenFromPx(t)
         return { samples: framesamples(tierSamples(t), tierMotion(t), () => travelPx), travelPx, even: even !== undefined && travelPx >= even }

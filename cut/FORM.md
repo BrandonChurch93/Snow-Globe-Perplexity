@@ -1,0 +1,148 @@
+# The form of a cut: a camera, a take and a `globes` shot as data
+
+Order 451. This file says what a shot list looks like as data, so that a plan can be written by hand and so that whatever reads the cut list knows its new fields.
+
+A shot list is `film.shots` of config/showcase.json, or the `shots` of a plan in a file of its own. `src/film/shots.ts` reads the words and says what is wrong with them, `src/film/cut.ts` turns them into frames, `src/film/moves.ts` turns the cameras into the camera of every frame.
+
+## A camera
+
+A camera is nine numbers.
+
+| field | unit | what it is |
+| --- | --- | --- |
+| `fovDeg` | degrees | the field of view, top to bottom |
+| `distanceMm` | mm | from the aim point to the lens |
+| `yawDeg` | degrees | where the camera stands round the aim point: 0 is the front, a larger number is further to the right as the hero camera sees it |
+| `pitchDeg` | degrees | above 0 the camera stands higher than its aim point and looks down |
+| `aimHeightMm` | mm | how high the aim point is above the table |
+| `aimXMm` | mm | the aim point off the globe's axis, to the right as the hero camera sees it; left out it is 0 |
+| `aimZMm` | mm | the aim point off the globe's axis, toward the hero camera; left out it is 0 |
+| `apertureMm` | mm | the lens opening for the depth of field; 0 is sharp everywhere |
+| `focusShiftMm` | mm | where the focus lies: behind the aim point above 0, in front of it under 0 |
+
+The aim point is the point the camera turns round and looks at: (`aimXMm`, `aimHeightMm`, `aimZMm`). The lens stands at the aim point plus `distanceMm` times (sin yaw cos pitch, sin pitch, cos yaw cos pitch).
+
+A camera is given in one of three ways.
+
+1. A name: `"hero"`. It is a camera of `cameras` in the config (hero, macro, interior, base, surface, low) or of the plan's own `cameras`. The aperture and the focus shift are the ones that camera has.
+2. A name and the fields that differ: `{ "camera": "macro", "distanceMm": 170, "aimXMm": -12, "aimZMm": 18 }`. Every field that is left out is the named camera's, the aperture and the focus shift too.
+3. A rig in full, without a name: `fovDeg`, `distanceMm`, `yawDeg`, `pitchDeg`, `aimHeightMm`, `apertureMm` and `focusShiftMm` are all there; `aimXMm` and `aimZMm` may be left out.
+
+The still tool draws the same numbers: `npm run still -- --season spring --camera macro --rig '{"fovDeg":16,"distanceMm":170,"yawDeg":-20,"pitchDeg":6,"aimHeightMm":60,"aimXMm":-12,"aimZMm":18}'`. Its `--rig` carries the five fields of a camera of the config and may carry `aimXMm`, `aimZMm`, `apertureMm` and `focusShiftMm`; the last two, left out, are those of the camera named by `--camera`. So the rig of a scout's still and the camera of a take are the same numbers: `--camera macro --rig R` is the camera `{ "camera": "macro", ...R }`.
+
+A field with a name that is not in the table is an error, so a slip of the hand is found.
+
+## A take
+
+A hold may carry `takes`, an ordered list. Each take is a run of frames with a camera of its own.
+
+```json
+{
+  "id": "winter-door",
+  "beats": 4,
+  "shows": "the cottage's door, the camera moving round it",
+  "from": { "camera": "macro", "yawDeg": -26, "aimXMm": -12, "aimZMm": 18 },
+  "to": { "camera": "macro", "yawDeg": 2, "aimXMm": -12, "aimZMm": 18 },
+  "ease": "linear"
+}
+```
+
+| field | what it is |
+| --- | --- |
+| `id` | a name of its own: no other shot or take of the film has it |
+| `beats` | its length: a whole number of beats, 1 or more. The takes of a hold add up to the hold's `bars` times `film.beatsPerBar` |
+| `shows` | words: what the take shows |
+| `from`, `to` | the camera at its first frame and the camera at its last frame |
+| `via` | a middle camera, if the way is an arc and not a straight blend: the camera is there at half its way |
+| `camera` | in the place of `from` and `to`: one camera, for a take that stands still |
+| `ease` | `linear` (also when left out), `in`, `out`, `inOut` or `pull` |
+
+How a take moves:
+
+- The camera is exactly `from` on the take's first frame and exactly `to` on its last frame.
+- Between them the distance goes by ratio and every other number evenly. `yawDeg` is a plain number: from 350 to 370 is 20 degrees on, from 350 to 10 is the long way back.
+- `linear` moves at one speed from the first frame to the last, so the camera is moving on both sides of a cut. `in` starts from rest, `out` comes to rest, `inOut` does both. `pull` is the film's pull back: fast at first and easing to nothing.
+- With `via` the way is the curve through the three cameras, the middle one at half the way after the easing.
+- The takes of a hold start on beat lines. Where the camera of one take does not go on into the next, the picture jumps from one frame to the next: a hard cut on that beat line. There is no cut where a take begins on the camera the take before ends on.
+- No frame is drawn across a cut. Every frame is drawn with the camera of its own take, and the take's way is carried on past its first and its last frame at the speed it has there, for the shutter of that frame and for whatever is asked beside it.
+- A take has no breath and no lowered aim added: its cameras are what the plan gives.
+
+## A hold and a shake
+
+```json
+{ "id": "spring", "kind": "hold", "season": "spring", "bars": 5, "takes": [ ... ] }
+{ "id": "shake-2", "kind": "shake", "from": "spring", "to": "summer", "bars": 1, "camera": "hero" }
+```
+
+- A hold is a whole number of bars, 1 or more. A hold without `takes` moves as the film always moved it, and with today's shots the film is frame for frame what it was.
+- A shake is one bar and lands on a bar line. Its camera is locked: `camera` is one camera, given in any of the three ways; left out it is the hero camera.
+- The take before a shake may end on the shake's camera, or on another one: then the picture cuts onto the shake's first frame.
+- The frame after the landing is drawn from the shake's camera. The take that begins there may move away from it, or stand and be cut away from on a later beat.
+- The first shot is a hold. Frame 0 is the macro camera, already pulling back, and the edge of the glass is in the picture by `film.revealBySeconds`: a first take from `"macro"` with `"ease": "pull"` does it.
+- A hold is in the season the film is in. Only a shake changes the season. The film may end on any shot and may hold any number of shakes.
+
+## A `globes` shot
+
+Several globes stand in one picture, with one camera.
+
+```json
+{
+  "id": "four",
+  "kind": "globes",
+  "bars": 4,
+  "shows": "the four seasons side by side on the table",
+  "from": { "camera": "hero", "distanceMm": 1500, "aimHeightMm": 60 },
+  "to": { "camera": "hero", "distanceMm": 1350, "aimHeightMm": 60 },
+  "ease": "out",
+  "globes": [
+    { "id": "one", "season": "winter", "xMm": -270, "zMm": 0 },
+    { "id": "two", "season": "spring", "xMm": -90, "zMm": 0, "shake": { "beat": 4, "to": "summer" } },
+    { "id": "three", "season": "summer", "xMm": 90, "zMm": 0 },
+    { "id": "four", "season": "fall", "xMm": 270, "zMm": 0 }
+  ]
+}
+```
+
+| field | what it is |
+| --- | --- |
+| `bars`, `shows` | as a hold and a take have them |
+| `camera`, or `from`, `to`, `via`, `ease` | the one camera of the shot, as a take has it. Its aim is counted from the middle of the table, where the one globe of the other shots stands |
+| `globes` | two or more globes |
+| a globe's `id` | a name of its own inside the shot |
+| a globe's `season` | the season it shows on the shot's first frame |
+| a globe's `xMm`, `zMm` | where its axis stands on the table, counted as `aimXMm` and `aimZMm` are. Two globes stand at least one globe's width apart |
+| a globe's `shake` | left out, the globe is at rest. `{ "beat": 4 }` shakes it for one bar from beat 4 of the shot, counted from 0 at the shot's first frame; `to` is the season it lands in, and left out it is the next one in the order of the seasons. The shake lands inside the shot |
+
+A shot list with a `globes` shot is valid and is cut into frames. It cannot be drawn yet: the film tool says so and draws nothing of that shot.
+
+## A plan
+
+A plan is a shot list in a file of its own, for a trial or for a film before it is the config's.
+
+```json
+{
+  "id": "trial-451",
+  "about": "words for whoever reads the file",
+  "cameras": {
+    "door-left": { "camera": "macro", "yawDeg": -26, "aimXMm": -12, "aimZMm": 18 }
+  },
+  "shots": [ ... ]
+}
+```
+
+- `id`: small letters, digits and hyphens.
+- `cameras`: cameras by a name of the plan's own, each given in one of the three ways. A name of the config's cameras is not used again, and a camera names only cameras above it.
+- `shots`: the list, as `film.shots` has it.
+
+## The cut list, version 2
+
+`cut/CUTLIST.json` holds what version 1 held, with these differences.
+
+- `version` is 2.
+- `takes` is new: every take of the film in order. A hold without takes, a shake and a `globes` shot are one take each. Each entry has `id`, `shot`, `kind` (`move` for a hold without takes, `take`, `shake`, `globes`), `first`, `last`, `frames`, `bar`, `beat` (the bar and the beat in it that it starts on, counted from 0), `beats`, `startSeconds`, `seconds`, `cut` (true where the camera jumps onto its first frame), `shows`, `ease`, `cameras` (`from`, `via`, `to` in full, for a take that was given cameras) and `keys` (its camera keys: `frame`, `shot`, `take`, `what`, `camera`, `focusMm`, `apertureMm`).
+- `cuts` is new: one entry for each hard cut, with `frame` (the first frame after the cut), `at` in seconds, `bar`, `beat`, `from` and `to` (the takes on its two sides).
+- `globes` is new: for each `globes` shot its `shot`, `first`, `last` and its globes with `id`, `season`, `xMm`, `zMm` and `shake` (null, or `to`, `first`, `liftEnd`, `strokesEnd`, `landing`, `swap` in frames of the film).
+- `plan` is there only in the cut list of a plan: its id.
+- `cameraKeys` stays: the keys of all takes in one list.
+- `cues` no longer holds the `music-box` cue on the last bar line. The one at frame 0 stays. A cue of a globe's own shake carries `globe`, the globe's id.
+- A section of a `globes` shot has the season `globes` and carries `shot`.

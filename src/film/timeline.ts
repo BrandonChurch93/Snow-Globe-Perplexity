@@ -96,8 +96,8 @@ export function defaultGrid(fps: number = config.film.fps): Grid {
 }
 
 export function filmTimeline(grid: Grid = defaultGrid()): Timeline {
-  const first = shots[0]!
-  const startSeason = first.kind === 'hold' ? first.season : first.from
+  const first = grid.spans[0]?.shot ?? shots[0]!
+  const startSeason = first.kind === 'hold' ? first.season : first.kind === 'shake' ? first.from : config.defaultSeason
   const events: ShakeEvent[] = [{ id: 'preroll', startSec: 0, from: startSeason, to: startSeason, path: makeShake('preroll') }]
   for (const s of grid.spans) {
     if (s.shot.kind === 'shake') events.push({ id: s.shot.id, startSec: prerollSeconds + s.startSec, from: s.shot.from, to: s.shot.to, path: makeShake(s.shot.id), ...(grid.id ? { seconds: s.seconds } : {}) })
