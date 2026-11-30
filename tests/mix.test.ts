@@ -2336,8 +2336,8 @@ describe('the keys of the opening (decision 330)', () => {
     // publication stopped, for the next run to find.
     describe('a saved cut held in full, one final mix at a time, and a publication that says where it stopped (order 365)', () => {
       type More = FinalArgs & { moved?: (file: string) => void; say?: (line: string) => void }
-      type Fresh = { fps: number; plan: { fps: number; frameCount: number; seconds: number }; cues: (KeyCue & Record<string, unknown>)[] }
-      type SavedCut = { fps: number; opening: { fps: number; frameCount: number; seconds: number; cues: (KeyCue & Record<string, unknown>)[] } }
+      type Fresh = { fps: number; plan: { fps: number; frameCount: number; seconds: number; steps: number[]; lastDone: number }; cues: (KeyCue & Record<string, unknown>)[] }
+      type SavedCut = { fps: number; opening: { fps: number; frameCount: number; seconds: number; steps?: number[]; lastDone?: number; cues: (KeyCue & Record<string, unknown>)[] } }
       type Marker = { time: string; pid: number; files: { staged: string; final: string; sha256: string }[]; drops: string[] }
       const G = finalmixLib as unknown as { finalMix(o: More): Film[]; LOCK_NAME: string; MARKER_NAME: string; leftByADeadRun(lock: unknown): boolean }
       const K = cutcheckLib as unknown as { freshOpening(): Promise<Fresh>; timingDifference(fresh: Fresh, saved: SavedCut): string | null }
@@ -2431,6 +2431,109 @@ describe('the keys of the opening (decision 330)', () => {
         expect(changed((c) => void (c.opening.cues.filter((e) => e.cue === 'key-tap')[83]!.at += 0.05))).toMatch(/^key 84 of the opening \(frame \d+\) is at /)
         // A frame that differs is still named first, in the words of order 352.
         expect(changed((c) => void (c.opening.cues.find((e) => e.cue === 'riser')!.frame += 2))).toMatch(/^the riser of the opening is on frame \d+ in the saved cut, and on frame \d+ in the cut the config gives$/)
+      }, SLOW)
+
+      // Order 446, on decision 437. The mix lays a tick on each frame on which a build step ticks off, and it reads
+      // those frames from the saved cut: `opening.steps` from the second on, then `opening.lastDone`. They are no cues,
+      // so the hold compares them with the plan the source draws now, as it compares the cues: `steps` count for count
+      // and frame for frame, `lastDone` as the one frame it is. The frames are read from the cut and the plan and are
+      // typed nowhere, but for the case the reviewer of order 444 measured: the saved `lastDone` alone, 714 made 720.
+      it('holds the frames of the build steps and the frame on which the last of them is done, each alone (order 446)', async () => {
+        const fresh = await K.freshOpening()
+        const steps = fresh.plan.steps
+        const last = fresh.plan.lastDone
+        expect(steps.length).toBe((loadConfig() as { intro: { steps: string[] } }).intro.steps.length)
+        expect(steps.length).toBeGreaterThan(1)
+        expect(Number.isInteger(last)).toBe(true)
+        // The saved cut as it is committed has the plan's frames, and the hold passes it.
+        expect(savedCut().opening.steps).toEqual(steps)
+        expect(savedCut().opening.lastDone).toBe(last)
+        expect(K.timingDifference(fresh, savedCut())).toBeNull()
+        // The frames the mix lays its ticks on. Whenever a change of the saved cut moves one of them, the hold has a line.
+        const ticksOf = (c: SavedCut): string => JSON.stringify(A.stepDoneFrames(c.opening))
+        const changed = (f: (c: SavedCut) => void): string | null => {
+          const c = savedCut()
+          f(c)
+          const line = K.timingDifference(fresh, c)
+          if (ticksOf(c) !== ticksOf(savedCut())) expect(line, `the ticks would lie on ${ticksOf(c)}`).not.toBeNull()
+          return line
+        }
+        const LAST = 'the last check mark of the build steps (opening.lastDone) is'
+        // The reviewer's case, with its own frames.
+        expect(last).toBe(714)
+        expect(changed((c) => void (c.opening.lastDone = 720))).toBe(`${LAST} on frame 720 in the saved cut, and on frame 714 in the cut the config gives`)
+        // The same by one frame, later and earlier.
+        for (const by of [1, -1]) expect(changed((c) => void (c.opening.lastDone = last + by))).toBe(`${LAST} on frame ${last + by} in the saved cut, and on frame ${last} in the cut the config gives`)
+        // One frame of the steps alone, each in turn, later and earlier: the first too, on which no tick lies.
+        for (const [i, frame] of steps.entries()) {
+          for (const by of [1, -1]) expect(changed((c) => void (c.opening.steps![i] = frame + by)), `step ${i + 1}`).toBe(`build step ${i + 1} of the opening is on frame ${frame + by} in the saved cut, and on frame ${frame} in the cut the config gives`)
+        }
+        // One step fewer, one step more, and the first one gone.
+        const counts = (has: number): string => `the saved cut holds ${has} build steps in the opening and the config gives ${steps.length}`
+        expect(changed((c) => void c.opening.steps!.pop())).toBe(`${counts(steps.length - 1)}: build step ${steps.length} on frame ${steps.at(-1)} is not in it`)
+        expect(changed((c) => void c.opening.steps!.push(last))).toBe(`${counts(steps.length + 1)}: build step ${steps.length + 1} on frame ${last} is not in the config's cut`)
+        expect(changed((c) => void c.opening.steps!.shift())).toBe(`build step 1 of the opening is on frame ${steps[1]} in the saved cut, and on frame ${steps[0]} in the cut the config gives`)
+        expect(changed((c) => void (c.opening.steps = []))).toBe(`${counts(0)}: build step 1 on frame ${steps[0]} is not in it`)
+        // The steps absent, the frame of the last check mark absent, and both.
+        const none = `the saved cut holds no list of build steps in the opening (opening.steps), and the config gives ${steps.length}, on frames ${steps.join(', ')}`
+        expect(changed((c) => void delete c.opening.steps)).toBe(none)
+        expect(changed((c) => void delete c.opening.lastDone)).toBe(`${LAST} on no frame in the saved cut, and on frame ${last} in the cut the config gives`)
+        expect(
+          changed((c) => {
+            delete c.opening.steps
+            delete c.opening.lastDone
+          }),
+        ).toBe(none)
+        // What is no list and what is no number is not the plan's either, and the line says what the saved cut has.
+        expect(changed((c) => void ((c.opening as { steps?: unknown }).steps = steps.length))).toBe(none)
+        expect(changed((c) => void ((c.opening as { steps?: unknown }).steps = steps.map((f, i) => (i === 1 ? null : f))))).toBe(`build step 2 of the opening is on no frame in the saved cut, and on frame ${steps[1]} in the cut the config gives`)
+        expect(changed((c) => void ((c.opening as { lastDone?: unknown }).lastDone = String(last)))).toBe(`${LAST} on frame "${last}" in the saved cut, and on frame ${last} in the cut the config gives`)
+        expect(changed((c) => void ((c.opening as { lastDone?: unknown }).lastDone = null))).toBe(`${LAST} on no frame in the saved cut, and on frame ${last} in the cut the config gives`)
+        // The first difference is the one named: what the hold compared before comes before the steps, and the steps
+        // come before the frame of the last check mark.
+        expect(
+          changed((c) => {
+            c.opening.lastDone = last + 6
+            c.opening.cues.find((e) => e.cue === 'riser')!.at += 0.05
+          }),
+        ).toMatch(/^the riser of the opening \(frame \d+\) is at /)
+        expect(
+          changed((c) => {
+            c.opening.lastDone = last + 6
+            c.opening.steps![1]! += 1
+          }),
+        ).toBe(`build step 2 of the opening is on frame ${steps[1]! + 1} in the saved cut, and on frame ${steps[1]} in the cut the config gives`)
+      }, SLOW)
+
+      // The reviewer's case of order 444 through the tool as it is run. The stand-in is one whose final mix passes its
+      // gate: the gains its sounds need are typed after --gain, and with the cut the source gives the command publishes
+      // both films. With the saved `lastDone` alone moved from 714 to 720 the same command stops at the hold with its
+      // one line, before a sound is read, and every final file and the ledger keep their bytes and their times. Before
+      // order 446 that command exited 0 and published a fourth tick six frames after its check mark.
+      it("the tool refuses a saved cut whose last check mark is six frames late with nothing else changed, where the same command with the source's cut passes the gate and publishes (order 446)", () => {
+        const typed = Object.keys(gains).length ? ['--gain', Object.entries(gains).map(([cue, db]) => `${cue}=${db}`).join(',')] : []
+        const s = standIn()
+        const saved = JSON.parse(fs.readFileSync(s.cutFile, 'utf8')) as SavedCut
+        expect(saved.opening.lastDone).toBe(714)
+        saved.opening.lastDone = 720
+        fs.writeFileSync(s.cutFile, JSON.stringify(saved))
+        const before = listing(s.root)
+        const r = toolWith(s.root, typed)
+        expect(r.err).toEqual(['cut/CUTLIST.json is not the cut of this config: the last check mark of the build steps (opening.lastDone) is on frame 720 in the saved cut, and on frame 714 in the cut the config gives. Run npm run cut, then mix again. Nothing was read, drawn or written.'])
+        expect(r.out).toEqual([])
+        expect(r.status).toBe(1)
+        expect(listing(s.root)).toEqual(before)
+        untouched(s)
+        // The same stand-in and the same command with the cut the source gives: the hold passes, the gate passes and
+        // the films are published, the ticks of the build steps on the plan's frames. So the refusal is the hold's.
+        fs.writeFileSync(s.cutFile, JSON.stringify(gateCut()))
+        const ok = toolWith(s.root, typed)
+        expect(ok.err).toEqual([])
+        expect(ok.status).toBe(0)
+        expect(ok.out.at(-1)).toMatch(/^ {2}the gate of the final mix passed: /)
+        const film = JSON.parse(fs.readFileSync(path.join(s.dir, 'film-a.json'), 'utf8')) as Mixed['report'] & { sha256: string }
+        expect(film.buildSteps.ticks.map((t) => t.frame)).toEqual(A.stepDoneFrames(realCut.opening))
+        expect(shaOf(path.join(s.dir, 'film-a.wav'))).toBe(film.sha256)
       }, SLOW)
 
       it('the hold of the saved cut comes before the final mix and its gate on every path of the tools', () => {
