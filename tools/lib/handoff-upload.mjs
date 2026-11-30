@@ -243,7 +243,7 @@ function walk(dir, skip, own, left, out = []) {
 const OWN_RECORDS = [
   'job.json', 'job-seen.json', 'heartbeat.json', 'ended.json', 'refused.json', 'children.json', Place.TREES,
   'doctor.json', 'test.json', 'check.json', 'deliver.json', W.DELIVER_BEFORE, W.DESKTOP_REPORT, 'upload.json', 'upload-release.json',
-  ...Object.values(APPROVAL_FILES), 'render-state.json', 'browser-moved.json', W.APPROVED, W.PREVIEWS,
+  ...Object.values(APPROVAL_FILES), 'render-state.json', 'browser-moved.json', W.APPROVED, W.PREVIEWS, W.CLEAN_LIST,
   ...Object.values(L.SHADER_MESSAGES),
 ]
 const OWN_WORDS = [...L.COMMANDS, L.UPLOAD_TEST_WORD, L.STILL_TEST_WORD]

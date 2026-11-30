@@ -175,7 +175,9 @@ function reportText(cmd, ctx, result, state) {
   const look = (result.look ?? []).length ? [bar, `TO LOOK AT, ${result.look.length}. It stops nothing here, and the remote team must read it:`, ...result.look.map((l) => `  LOOK  ${l}`)] : []
   const send = L.toSendLines(result.toSend)
   const where = L.whereLines(result.where)
-  return [...head, bar, ...ctx.lines, ...tables, ...look, ...(send.length ? [bar, ...send] : []), ...(where.length ? [bar, 'WHERE THE FILES ARE, each by its whole path:', ...where.map((l) => `  ${l}`)] : []), bar, L.verdictLine(state, result.why), ''].join('\n')
+  // order 422, point 3 (the reader's line 62): the report of the clean holds the list of what was removed, whole
+  const listed = result.listed?.lines?.length ? [bar, result.listed.title, ...result.listed.lines] : []
+  return [...head, bar, ...ctx.lines, ...tables, ...look, ...listed, ...(send.length ? [bar, ...send] : []), ...(where.length ? [bar, 'WHERE THE FILES ARE, each by its whole path:', ...where.map((l) => `  ${l}`)] : []), bar, L.verdictLine(state, result.why), ''].join('\n')
 }
 
 /** The report of the whole render, which goes to the Desktop with the files. */
@@ -281,6 +283,9 @@ const outName = (cmd) => `job-${cmd}.out`
 export const earlierOut = (cmd) => `job-${cmd}-earlier.out`
 export const outNow = (cmd) => `job-${cmd}-now.out`
 
+/** How many lines of a list of the report are printed on the screen; the report itself holds them all. */
+const LISTED_ON_SCREEN = 40
+
 /** Runs a command to its end and writes its report and its record. The folder of the records is the tool's own, or the one a test of the tool hands in. */
 export async function carryOut(cmd, ctx) {
   const file = (name) => path.join(ctx.H ?? H, name)
@@ -329,6 +334,13 @@ export async function carryOut(cmd, ctx) {
   const text = reportText(cmd, ctx, result, state)
   // order 422, point 2: a report is put at its place whole, as a new file, and never through a link or in its place
   Place.putFile(reportFile, text)
+  // a long list stands whole in the report. On the screen its first lines stand, and a line that says where the rest is
+  let shown = text
+  if (result.listed?.lines?.length > LISTED_ON_SCREEN) {
+    const whole = result.listed.lines.join('\n')
+    const head = [...result.listed.lines.slice(0, LISTED_ON_SCREEN), `  and ${result.listed.lines.length - LISTED_ON_SCREEN} more lines of this list, which stand in the report: ${reportFile}`].join('\n')
+    if (text.split(whole).length === 2) shown = text.replace(whole, () => head)
+  }
   if (result.toSend) {
     try {
       if (ctx.work?.writeFailedTestReport) ctx.work.writeFailedTestReport(ctx, result.toSend.folder, text)
@@ -348,7 +360,7 @@ export async function carryOut(cmd, ctx) {
   // order 422 (the reader's line 65, three): the record of the delivery that passed before, kept aside, is taken
   // away only here, after the PASS of this delivery is recorded
   if (cmd === 'deliver' && result.pass) ctx.work?.dropPassedBefore?.(ctx)
-  return { state, why: result.why, text, where, report: reportFile, refused }
+  return { state, why: result.why, text, shown, where, report: reportFile, refused }
 }
 
 function printReport(cmd, text, report = file(`report-${cmd}.txt`)) {
@@ -1142,7 +1154,7 @@ async function status() {
 function placesOf(cmd) {
   if (cmd === 'status') return [file('report-status.txt')]
   const messages = { doctor: [L.SHADER_MESSAGES.doctor], test: [L.SHADER_MESSAGES.doctor, L.SHADER_MESSAGES.test], approve: [L.SHADER_MESSAGES.doctor], render: [L.SHADER_MESSAGES.doctor] }
-  const more = { test: [A.APPROVAL_FILES.render, A.APPROVAL_FILES.asked, 'desktop-previews.json'], approve: [A.APPROVAL_FILES.render, A.APPROVAL_FILES.upload, A.APPROVAL_FILES.asked], render: ['render-state.json', 'browser-moved.json', A.APPROVAL_FILES.ledger, 'approved-chunks.json'], deliver: ['desktop-report.json'], upload: ['upload-release.json'] }
+  const more = { test: [A.APPROVAL_FILES.render, A.APPROVAL_FILES.asked, 'desktop-previews.json'], approve: [A.APPROVAL_FILES.render, A.APPROVAL_FILES.upload, A.APPROVAL_FILES.asked], render: ['render-state.json', 'browser-moved.json', A.APPROVAL_FILES.ledger, 'approved-chunks.json'], deliver: ['desktop-report.json'], upload: ['upload-release.json'], clean: ['clean-list.json'] }
   return ['job.json', 'job-seen.json', 'heartbeat.json', 'ended.json', REFUSED, 'children.json', Place.TREES, ...(KEPT[cmd] ? [KEPT[cmd]] : []), ...(more[cmd] ?? []), `report-${cmd}.txt`, refusedReport(cmd), ...(messages[cmd] ?? []), `job-${cmd}.log`].map(file)
 }
 
@@ -1254,7 +1266,7 @@ async function main() {
     }, limit * 1000).unref()
   }
   const done = await carryOut(cmd, ctx)
-  printReport(cmd, done.text, done.report)
+  printReport(cmd, done.shown ?? done.text, done.report)
   end(done.state, done.why, done.where)
 }
 

@@ -8271,6 +8271,178 @@ describe('order 419, c: a file that this run did not put into the folder on the 
   }, 240000)
 })
 
+describe('order 419, c, with order 422 point 3 (the reader\'s lines 62 and 39), the clean: it takes the real paths of its roots, of the folder on the Desktop and of the report when it checks that none lies in another, writes the list of what it removes before it removes anything, and removes what stands on that list and nothing that came later', () => {
+  const DONE = { setup: at410('PASS', 1), doctor: at410('PASS', 2), test: at410('PASS', 3, { pack: HERE410 }), render: at410('PASS', 4, { pack: HERE410 }), check: at410('PASS', 5, { pack: HERE410 }), deliver: at410('PASS', 6, { pack: HERE410 }) }
+  const LATER = 'a file that came later'
+  const FAR = 'the bytes of a file that is not the tool\'s\n'
+  /**
+   * A clone where the delivery passed, with trees of the tool as it leaves them, and a file that node loads before
+   * the tool. It stands in for what happens on the machine between the tool's look at what it removes and its
+   * first removal: the first time the clean asks how much disk is free, which it does once before it deletes, the
+   * file notes what lies there (`seen`), puts the files of `later` into the folders, and where `swap` names a
+   * folder, moves it out of the work folders and puts a link to another folder at its path. The tool itself has no switch for it.
+   */
+  const cleaned = (deliver: (desk: string, root: string) => Record<string, unknown> = () => ({})) => {
+    const { root, H } = scratch410({ ended: DONE })
+    const desk = path.join(root, 'desk')
+    const files = L.KINDS.map((kind: string) => fileOf410(kind, write410(path.join(desk, `${kind}.bin`), `the ${kind} that was delivered`)))
+    const report = write410(path.join(desk, 'report.txt'), 'the report on the Desktop')
+    const record = { pass: true, pack: HERE410, files, report, reportSha256: L.sha256File(report) }
+    write410(path.join(H, 'deliver.json'), JSON.stringify({ ...record, ...deliver(desk, root) }))
+    own422(H, ['small-pack', 'test'], ['out/master', 'out/work'])
+    const own = [
+      write410(path.join(root, 'out', 'master', 'film-b', 'a-chunk.mp4'), 'a chunk'),
+      write410(path.join(root, 'out', 'work', 'master', 'film-b', 'frames-000000-000005', '000000.png'), 'a frame'),
+      write410(path.join(root, 'out', 'work', 'master', 'film-b', 'frames-000000-000005', '000001.png'), 'a frame'),
+      write410(path.join(H, 'test', 'the-test-film.mp4'), 'the test film'),
+      write410(path.join(H, 'small-pack', 'opening.bin'), 'the small pack'),
+      write410(path.join(H, 'heartbeat.json'), '{}'),
+    ]
+    const list = path.join(H, 'clean-list.json')
+    const seen = path.join(root, 'seen-before-the-first-removal.json')
+    const preload = write410(
+      path.join(root, 'before-the-tool.cjs'),
+      [
+        "const fs = require('node:fs')",
+        "const path = require('node:path')",
+        'const real = fs.statfsSync',
+        'let done = false',
+        'fs.statfsSync = function (...args) {',
+        "  if (!done && /\\bat (?:[\\w$]+\\.)?clean \\(/.test(String(new Error('where').stack))) {",
+        '    done = true',
+        "    const own = process.env.TEST_OWN.split('|')",
+        "    fs.writeFileSync(process.env.TEST_SEEN, JSON.stringify({ list: fs.existsSync(process.env.TEST_LIST) ? fs.readFileSync(process.env.TEST_LIST, 'utf8') : null, there: own.filter((f) => fs.existsSync(f)).length, of: own.length }))",
+        "    for (const f of (process.env.TEST_LATER || '').split('|').filter(Boolean)) {",
+        '      fs.mkdirSync(path.dirname(f), { recursive: true })',
+        `      fs.writeFileSync(f, '${LATER}')`,
+        '    }',
+        '    if (process.env.TEST_SWAP) {',
+        "      const [at, to, away] = process.env.TEST_SWAP.split('|')",
+        '      fs.renameSync(at, away)',
+        "      fs.symlinkSync(to, at, 'junction')",
+        '    }',
+        '  }',
+        '  return real.apply(fs, args)',
+        '}',
+      ].join('\n') + '\n',
+    )
+    const line = ({ later = [] as string[], swap = null as null | { at: string; to: string; away: string } } = {}) =>
+      line410(root, 'clean', [], 'fast-watch', { NODE_OPTIONS: `--require ${preload.split(path.sep).join('/')}`, TEST_OWN: own.join('|'), TEST_SEEN: seen, TEST_LIST: list, TEST_LATER: later.join('|'), TEST_SWAP: swap ? `${swap.at}|${swap.to}|${swap.away}` : '' })
+    return { root, H, desk, files, report, own, list, seen, line }
+  }
+  const short = (root: string, f: string) => path.relative(root, f).split(path.sep).join('/')
+  const noNumbers = (said: string) => said.replace(/and [\d.]+ GB of disk is regained \([\d.]+ GB free now\)/, 'and N GB of disk is regained (N GB free now)')
+
+  it('419 c 9, command line, the clean line removes what stands on its list and nothing that came later: two files and a folder that come into the work folders after the tool has looked, and before its first removal, lie there after the line with their bytes, and the sentence names each. The list lies in clean-list.json before anything is removed, it names every entry that goes and none that came later, and the report holds it line by line', () => {
+    const c = cleaned()
+    try {
+      const later = [path.join(c.root, 'out', 'work', 'master', 'film-b', 'came-later.txt'), path.join(c.root, 'out', 'work', 'master', 'a folder that came later', 'notes.txt'), path.join(c.root, 'out', 'master', 'later.txt')]
+      const said = c.line({ later })
+      // MEASURED first: what came later lies there, with its bytes
+      for (const f of later) expect(fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : 'removed', `${f}: ${said.out}`).toBe(LATER)
+      expect(said.code, said.out).toBe(0)
+      // what stood on the list is gone
+      for (const f of c.own) expect(fs.existsSync(f), f).toBe(false)
+      for (const d of [path.join(c.root, 'out', 'work', 'master', 'film-b', 'frames-000000-000005'), path.join(c.root, 'out', 'master', 'film-b'), path.join(c.H, 'test'), path.join(c.H, 'small-pack')]) expect(lies419(d), d).toBe('nothing')
+      const listName = short(c.root, c.list)
+      const left = [later[0], path.dirname(later[1]), later[2]].map((f) => `${short(c.root, f)} (it came after the list was written)`)
+      expect(noNumbers(said.last)).toBe(`PASS: the work files are deleted and N GB of disk is regained (N GB free now). The delivered files on the Desktop, the reports and the clone itself stay. Not deleted, because what lies there was not on the list that the tool wrote before it deleted anything (${listName}): ${left.join(', ')}`)
+      // the list was written before anything was removed: when the tool asked for the free disk before its first
+      // removal, the list lay there and every file of the tool lay there still
+      const seen = readJson(c.seen)
+      expect({ there: seen.there, of: seen.of }).toEqual({ there: c.own.length, of: c.own.length })
+      expect(seen.list).toBe(fs.readFileSync(c.list, 'utf8'))
+      const entries = readJson(c.list).entries as { path: string; is: string }[]
+      const paths = entries.map((e) => e.path)
+      for (const f of c.own) expect(entries).toContainEqual({ path: short(c.root, f), is: 'file' })
+      for (const d of ['out/master', 'out/master/film-b', 'out/work/master', 'out/work/master/film-b', 'out/work/master/film-b/frames-000000-000005', `${short(c.root, c.H)}/test`, `${short(c.root, c.H)}/small-pack`]) expect(entries).toContainEqual({ path: d, is: 'folder' })
+      for (const f of [...later, path.dirname(later[1])]) expect(paths).not.toContain(short(c.root, f))
+      // a folder stands before what lies in it, and nothing that is kept stands on the list
+      for (const p of paths) if (p.includes('/') && paths.includes(path.posix.dirname(p))) expect(paths.indexOf(path.posix.dirname(p)), p).toBeLessThan(paths.indexOf(p))
+      for (const kept of ['deliver.json', 'trees.json', 'clean-list.json']) expect(paths).not.toContain(`${short(c.root, c.H)}/${kept}`)
+      expect(paths.filter((p) => /\/report-[^/]*\.txt$/.test(p))).toEqual([])
+      // the report holds the list, line by line, and names what was not deleted
+      const report = fs.readFileSync(path.join(c.H, 'report-clean.txt'), 'utf8').split('\n')
+      const at = report.findIndex((l) => l.startsWith(`THE LIST of what this line deleted, written to ${listName} before anything was deleted. ${entries.length} entries, a folder before what lay in it:`))
+      expect(at).toBeGreaterThan(0)
+      expect(report.slice(at + 1, at + 1 + entries.length)).toEqual(entries.map((e) => `  ${e.is.padEnd(6)} ${e.path}`))
+      for (const l of left) expect(report).toContain(`  LOOK  not deleted, because what lies there was not on the list: ${l}`)
+      expect(lastLineOf(path.join(c.H, 'report-clean.txt'))).toBe(said.last)
+      // the delivered files and the report on the Desktop are as they were
+      for (const f of c.files) expect(L.sha256File(f.file)).toBe(f.sha256)
+      // MEASURED, and a limit that the file says: the folders are the tool's own, so the next clean line takes
+      // what lies in them then. The file tells the agent not to run the line again before Brandon has read the sentence
+      const next = c.line()
+      expect(next.code, next.out).toBe(0)
+      expect(noNumbers(next.last)).toBe('PASS: the work files are deleted and N GB of disk is regained (N GB free now). The delivered files on the Desktop, the reports and the clone itself stay')
+      for (const f of later) expect(fs.existsSync(f), f).toBe(false)
+    } finally {
+      sweep410(c.root)
+    }
+  }, 240000)
+
+  it('419 c 10, command line, the clean line and the paths it checks: a report of the delivery that lies inside a work folder, and work folders that lie inside the folder of the delivery, each end the line with a refusal that names the path, and nothing is deleted: not the report, and no work file', () => {
+    // one: the record names a report inside a work folder
+    const inside = cleaned((_desk, root) => {
+      const report = write410(path.join(root, 'out', 'work', 'master', 'the report.txt'), 'the report of the delivery')
+      return { report, reportSha256: L.sha256File(report) }
+    })
+    try {
+      const report = path.join(inside.root, 'out', 'work', 'master', 'the report.txt')
+      const said = inside.line()
+      expect(fs.existsSync(report) ? fs.readFileSync(report, 'utf8') : 'removed', said.out).toBe('the report of the delivery')
+      for (const f of inside.own) expect(fs.existsSync(f), f).toBe(true)
+      expect(said.code, said.out).toBe(1)
+      expect(said.last).toBe(`FAIL: the report on the Desktop (${report}) is inside the render work folders, so the work files stay`)
+      expect(readJson(path.join(inside.H, 'refused.json')).clean).toMatchObject({ state: 'FAIL', refused: true })
+      expect(fs.existsSync(inside.list)).toBe(false)
+    } finally {
+      sweep410(inside.root)
+    }
+    // two: the folder of the delivery is the clone itself, so the work folders lie inside it
+    const around = cleaned((_desk, root) => {
+      const files = L.KINDS.map((kind: string) => fileOf410(kind, write410(path.join(root, `${kind}.bin`), `the ${kind} that was delivered`)))
+      const report = write410(path.join(root, 'report.txt'), 'the report on the Desktop')
+      return { folder: root, files, report, reportSha256: L.sha256File(report) }
+    })
+    try {
+      const said = around.line()
+      for (const f of around.own) expect(fs.existsSync(f), `${f}: ${said.out}`).toBe(true)
+      expect(said.code, said.out).toBe(1)
+      expect(said.last).toBe(`FAIL: the render work folders are inside the folder of the delivery (${fs.realpathSync(around.root)}), so the work files stay`)
+      expect(readJson(path.join(around.H, 'refused.json')).clean).toMatchObject({ state: 'FAIL', refused: true })
+      expect(fs.existsSync(around.list)).toBe(false)
+    } finally {
+      sweep410(around.root)
+    }
+  }, 240000)
+
+  it('419 c 11, command line, the clean line never follows a link: a link that lies in a work folder is taken away as a link, and a folder of the list that is moved away after the tool has looked, with a link to another folder at its path, is not gone through. What the links lead to is as it was, file by file, and the sentence names the path where the folder of the list does not lie any more', (ctx) => {
+    const c = cleaned()
+    try {
+      // a folder that is not the tool's, with the same names in it as the folder of the list
+      const far = path.join(c.root, 'far')
+      const theirs = [write410(path.join(far, 'frames-000000-000005', '000000.png'), FAR), write410(path.join(far, 'frames-000000-000005', '000001.png'), FAR), write410(path.join(far, 'notes.txt'), FAR)]
+      // a link in a work folder: where this machine does not let a test make one, the test says so and is skipped
+      const link = path.join(c.root, 'out', 'master', 'film-b', 'a-link')
+      link419(ctx, theirs[2], link)
+      const at = path.join(c.root, 'out', 'work', 'master', 'film-b')
+      const away = path.join(c.root, 'the folder that was moved away')
+      const said = c.line({ swap: { at, to: far, away } })
+      for (const f of theirs) expect(fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : 'removed', `${f}: ${said.out}`).toBe(FAR)
+      expect(said.code, said.out).toBe(0)
+      expect(lies419(link)).toBe('nothing')
+      expect(fs.lstatSync(at).isSymbolicLink()).toBe(true)
+      // the folder that was moved away holds what it held: the tool did not go after it
+      expect(fs.readdirSync(path.join(away, 'frames-000000-000005')).sort()).toEqual(['000000.png', '000001.png'])
+      expect(noNumbers(said.last)).toBe(`PASS: the work files are deleted and N GB of disk is regained (N GB free now). The delivered files on the Desktop, the reports and the clone itself stay. Not deleted, because what lies there was not on the list that the tool wrote before it deleted anything (${short(c.root, c.list)}): ${short(c.root, at)} (a link lies there now, and a folder lay there when the list was written)`)
+      expect(readJson(c.list).entries).toContainEqual({ path: short(c.root, link), is: 'link' })
+    } finally {
+      sweep410(c.root)
+    }
+  }, 240000)
+})
+
 /** Order 422: a clone of a test that holds the tools alone, for the word of the tool's own tests that starts a stand-in and draws nothing. */
 const standInClone422 = () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'order-422-'))

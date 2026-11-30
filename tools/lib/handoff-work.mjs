@@ -3133,6 +3133,49 @@ export function dropPassedBefore(ctx) {
   }
 }
 
+/** Order 422, point 3 (the reader's line 62): the list of what the clean removes, written before anything is removed. */
+export const CLEAN_LIST = 'clean-list.json'
+const CLEAN_KINDS = { file: 'a plain file', link: 'a link', folder: 'a folder', other: 'something that is no file, no link and no folder' }
+
+/**
+ * What lies at a path, by a look that follows no link: its kind, and for a folder the numbers that say which
+ * folder it is, so that the clean sees whether the folder of its list lies there still. Null where nothing lies.
+ * @returns {{ kind: 'file' | 'link' | 'folder' | 'other', id?: string } | null}
+ */
+function whatIs(p) {
+  let st
+  try {
+    st = fs.lstatSync(p, { bigint: true })
+  } catch (e) {
+    if (e?.code === 'ENOENT' || e?.code === 'ENOTDIR') return null
+    throw e
+  }
+  if (st.isSymbolicLink()) return { kind: 'link' }
+  if (st.isDirectory()) return { kind: 'folder', id: `${st.dev}:${st.ino}` }
+  return { kind: st.isFile() ? 'file' : 'other' }
+}
+
+/**
+ * Removes a folder only where it is empty, and never what lies in it.
+ * @returns {string[]} the names that lie in it still, where it could not go; none where it is gone
+ */
+function removeEmpty(dir) {
+  for (let tries = 0; ; tries++) {
+    try {
+      fs.rmdirSync(dir)
+      return []
+    } catch (e) {
+      if (e?.code === 'ENOENT') return []
+      if (!['ENOTEMPTY', 'EEXIST', 'EBUSY', 'EPERM'].includes(e?.code)) throw e
+      const names = fs.readdirSync(dir)
+      if (names.length) return names
+      // on Windows a folder can count as not empty for a moment after its last file went: it is tried again
+      if (tries >= 20) throw e
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100)
+    }
+  }
+}
+
 /** @param {((ctx: any, mode: any) => {file: string, entries: number, bytes: number}) | null} recordsZip */
 export function clean(ctx, recordsZip = null) {
   const delivered = readOr(path.join(ctx.H, 'deliver.json'))
@@ -3152,12 +3195,20 @@ export function clean(ctx, recordsZip = null) {
   if (bad || files.length !== L.KINDS.length) return { pass: false, refused: true, why: 'the last delivery does not name all the checked files, so the work files stay. Run the delivery again' }
   for (const f of files) if (!fileMatches(f.file, f.sha256, f.bytes)) return { pass: false, refused: true, why: `${f.file} does not match the last delivery by SHA-256, so the work files stay. Run the delivery again` }
   if (delivered.report && !fileMatches(delivered.report, delivered.reportSha256)) return { pass: false, refused: true, why: `${delivered.report} does not match the last delivery by SHA-256, so the work files stay. Run the delivery again` }
-  const dirs = [['master'], ['deliver'], ['work']].map((parts) => rel('out', ...parts))
-  const inWork = (file) => dirs.some((dir) => {
-    const part = path.relative(dir, fs.realpathSync(file))
+  // Order 422, point 3 (the reader's lines 62 and 39): the roots of the clean, the folder on the Desktop, each
+  // delivered file and the report are taken by their real paths, with every parent resolved, and none may lie in
+  // another: nothing that was delivered in a root, and no root in the folder of the delivery
+  const roots = [['master'], ['deliver'], ['work']].map((parts) => Place.realFolder(rel('out', ...parts)))
+  const liesIn = (inner, outer) => {
+    const part = path.relative(outer, inner)
     return !path.isAbsolute(part) && part !== '..' && !part.startsWith(`..${path.sep}`)
-  })
+  }
+  const inWork = (f) => roots.some((dir) => liesIn(Place.realFolder(f), dir))
   if (files.some((f) => inWork(f.file))) return { pass: false, refused: true, why: 'the Desktop copies are inside the render work folders, so the work files stay' }
+  if (delivered.report && inWork(delivered.report)) return { pass: false, refused: true, why: `the report on the Desktop (${delivered.report}) is inside the render work folders, so the work files stay` }
+  const desk = [...new Set([...(typeof delivered.folder === 'string' && delivered.folder ? [delivered.folder] : []), ...files.map((f) => path.dirname(f.file)), ...(delivered.report ? [path.dirname(delivered.report)] : [])].map((d) => Place.realFolder(d)))]
+  const around = desk.find((d) => roots.some((dir) => liesIn(dir, d)))
+  if (around) return { pass: false, refused: true, why: `the render work folders are inside the folder of the delivery (${around}), so the work files stay` }
   // Order 422, point 2 (the reader's lines 39 and 65): what the clean will remove is looked at first, with a look
   // that follows no link, before the zip of the records is written and before anything is deleted. Between the
   // clone and each of these places every folder is a real folder. A folder goes only where it is the tool's own by
@@ -3176,16 +3227,35 @@ export function clean(ctx, recordsZip = null) {
     }
   }
   // the reports stay, and so does what the doctor, the short test and the delivery found; the state of the render goes
-  const keep = (n) => /^report-.*\.txt$/.test(n) || ['doctor.json', 'test.json', 'check.json', 'deliver.json', DESKTOP_REPORT, 'upload.json', 'upload-release.json', 'upload', 'job.json', 'job-seen.json', Place.TREES, BUNDLE_RECORDS, PREVIEWS].includes(n)
+  const keep = (n) => /^report-.*\.txt$/.test(n) || ['doctor.json', 'test.json', 'check.json', 'deliver.json', DESKTOP_REPORT, 'upload.json', 'upload-release.json', 'upload', 'job.json', 'job-seen.json', Place.TREES, BUNDLE_RECORDS, PREVIEWS, CLEAN_LIST].includes(n)
   const wanted = [rel('out', 'master'), rel('out', 'deliver'), ...namesIn(rel('out', 'work')).filter((n) => n !== 'handoff').map((n) => rel('out', 'work', n)), ...namesIn(ctx.H).filter((n) => !keep(n)).map((n) => path.join(ctx.H, n))]
   /** @type {{ p: string, kind: string }[]} */
-  const list = []
+  const tops = []
   for (const p of wanted) {
     const kind = Place.whatLies(p)
     if (kind === 'nothing') continue
     if (kind === 'other' || (kind === 'folder' && !Place.isOwnTree(ctx.H, p))) return { pass: false, refused: true, why: L.placeCleanSays(p, Place.treeWhy(ctx.H, p) ?? { path: p, words: 'what lies at that path is not a folder' }) }
-    list.push({ p, kind })
+    tops.push({ p, kind })
   }
+  // Order 422, point 3 (the reader's lines 62 and 39): the list of what the clean removes, entry by entry, by a look
+  // that follows no link, a folder before what lies in it. It is written to a file before anything is removed, and
+  // only what stands on it is removed
+  /** @type {{ p: string, kind: string, id?: string }[]} */
+  const list = []
+  const listAll = (p) => {
+    const is = whatIs(p)
+    if (!is) return
+    list.push({ p, ...is })
+    if (is.kind === 'folder') for (const n of fs.readdirSync(p).sort()) listAll(path.join(p, n))
+  }
+  for (const { p } of tops) listAll(p)
+  const listFile = path.join(ctx.H, CLEAN_LIST)
+  Place.putJson(listFile, {
+    what: 'what the clean line removes, written before anything is removed. Each entry is named by its path in the clone, a folder before what lies in it. A link is taken away as a link, and what it points at is not touched. What is not on this list is not removed',
+    time: new Date().toISOString(),
+    clone: rel(),
+    entries: list.map((e) => ({ path: short(e.p), is: e.kind })),
+  })
   // the records of the render are kept as one zip before anything goes, so that an upload after this still has them
   let kept = ''
   if (recordsZip && fs.existsSync(path.join(ctx.H, 'render-state.json'))) {
@@ -3199,15 +3269,48 @@ export function clean(ctx, recordsZip = null) {
     }
   }
   const before = X.freeBytes(rel())
+  const folders = new Map(list.filter((e) => e.kind === 'folder').map((e) => [e.p, e.id]))
+  const onList = new Set(list.map((e) => e.p))
+  /** @type {string[]} */
+  const left = []
+  // from the end of the list, so that what lies in a folder goes before the folder
+  for (const e of [...list].reverse()) {
+    // the folder that holds the entry is the folder of the list still: where it is not, the entry is not touched
+    const up = path.dirname(e.p)
+    if (folders.has(up) && whatIs(up)?.id !== folders.get(up)) continue
+    const now = whatIs(e.p)
+    if (!now) continue
+    if (now.kind !== e.kind || now.id !== e.id) {
+      left.push(`${short(e.p)} (${CLEAN_KINDS[now.kind]} lies there now, and ${CLEAN_KINDS[e.kind]} lay there when the list was written)`)
+      continue
+    }
+    if (e.kind !== 'folder') {
+      // a plain file by its name; a link as a link, and what it points at is not touched
+      fs.rmSync(e.p, { force: true })
+      continue
+    }
+    const later = removeEmpty(e.p)
+    for (const n of later) if (!onList.has(path.join(e.p, n))) left.push(`${short(path.join(e.p, n))} (it came after the list was written)`)
+  }
   const gone = []
-  for (const { p, kind } of list) {
-    if (kind === 'folder') Place.removeTree(ctx.H, p)
-    // a plain file, or a link, which goes as a link: what stands there now and is a folder was not on the list
-    else fs.rmSync(p, { force: true })
+  for (const { p, kind } of tops) {
+    if (Place.whatLies(p) !== 'nothing') continue
+    if (kind === 'folder') Place.forgetTree(ctx.H, p)
     gone.push(short(p))
   }
   const after = X.freeBytes(rel())
-  return { pass: true, why: `the work files are deleted and ${L.gb(Math.max(0, after - before)).toFixed(1)} GB of disk is regained (${L.gb(after).toFixed(1)} GB free now). The delivered files on the Desktop, the reports${kept ? `, the records of the render as one zip (${kept})` : ''} and the clone itself stay`, gone, regainedBytes: Math.max(0, after - before), rows: gone.map((g) => ({ check: g, found: 'deleted', wanted: 'a work folder of the render, which git does not track', pass: true })) }
+  const leftSays = left.length ? `. Not deleted, because what lies there was not on the list that the tool wrote before it deleted anything (${short(listFile)}): ${left.slice(0, 5).join(', ')}${left.length > 5 ? `, and ${left.length - 5} more, which the report names` : ''}` : ''
+  return {
+    pass: true,
+    why: `the work files are deleted and ${L.gb(Math.max(0, after - before)).toFixed(1)} GB of disk is regained (${L.gb(after).toFixed(1)} GB free now). The delivered files on the Desktop, the reports${kept ? `, the records of the render as one zip (${kept})` : ''} and the clone itself stay${leftSays}`,
+    gone,
+    left,
+    regainedBytes: Math.max(0, after - before),
+    rows: gone.map((g) => ({ check: g, found: 'deleted', wanted: 'a work folder of the render, which git does not track', pass: true })),
+    look: left.map((l) => `not deleted, because what lies there was not on the list: ${l}`),
+    where: [{ label: 'THE LIST OF WHAT WAS DELETED', path: listFile }],
+    listed: { title: `THE LIST of what this line deleted, written to ${short(listFile)} before anything was deleted. ${list.length} ${list.length === 1 ? 'entry' : 'entries'}, a folder before what lay in it:`, lines: list.map((e) => `  ${e.kind.padEnd(6)} ${short(e.p)}`) },
+  }
 }
 
 export { short, mb, round, sum, readOr, loadCfg, rgbOfFile }

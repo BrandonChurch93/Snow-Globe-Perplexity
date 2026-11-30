@@ -302,6 +302,8 @@ export const FAILS = [
     'the last delivery does not name all the checked files, so the work files stay. Run the delivery again',
     '… does not match the last delivery by SHA-256, so the work files stay. Run the delivery again',
     'the Desktop copies are inside the render work folders, so the work files stay',
+    'the report on the Desktop (…) is inside the render work folders, so the work files stay',
+    'the render work folders are inside the folder of the delivery (…), so the work files stay',
     'the records of the render could not be kept as a zip (…), so the work files stay',
   ]),
 ].filter((f) => f.says)

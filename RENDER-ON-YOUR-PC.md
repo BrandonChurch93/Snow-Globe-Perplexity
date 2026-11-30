@@ -1023,6 +1023,14 @@ asks for it in the chat.
 Before it deletes render work, the tool reads the copies on the Desktop again and checks their SHA-256. If a
 copy does not match the delivery, the work stays.
 
+Then the tool writes the list of what it will delete to `out/work/handoff/clean-list.json`, before it deletes
+anything, and its report holds the same list. It deletes what stands on that list and nothing else, and it
+follows no link: a link is taken away as a link, and what it leads to is not touched. Where the `PASS:` goes on
+with `Not deleted, because what lies there was not on the list ...`, something came into the work folders while
+the line ran, or a folder of the list was moved. Give Brandon that part word for word and delete nothing by
+hand. Do not run the clean line again before he says so: those folders are the tool's own (rule 9), and a
+second clean line takes what lies in them then.
+
 Bad, each with the one thing to do:
 
 | the FAIL says | do this |
