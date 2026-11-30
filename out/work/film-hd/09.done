@@ -1,0 +1,31 @@
+film-hd-09 done. Written 2026-11-30T01:05:59Z (READ from date -u).
+drawn on commit: 87841641053f204eea0cb5459dd1c730038162db
+engine hash: edec10f0bc22222c (READ from dist/build.json)
+calibration pixelsSha256: b787bfddbdcb884b3aec15586ae903a16d802c3c99d24e5b98b8aa78d3ed049b (READ from out/work/master/calibration.json)
+machine: space-sandbox · 4 x Intel(R) Xeon(R) Processor @ 2.90GHz · 7957 MB, lavapipe, Google Chrome for Testing 147.0.7727.15
+
+piece 1, the opening of film A, grid frames 0 to 736, 369 drawn frames
+  chunk: out/work/film/a-hd-final/chunk-0-736.mp4
+  sha256 in its record: 3b0400b3acc5767526866705842c9fb3aef4464c4fc1661261b17a80d387d4f0
+  the tool's line: rendered 369 frames at 0.09 s a frame
+  wall time: 57 s, 2026-11-29T23:32:25Z to 2026-11-29T23:33:22Z
+
+piece 2, film B, grid frames 0 to 71, 36 drawn frames
+  chunk: out/work/film/b-hd-final/chunk-0-70.mp4
+  sha256 in its record: df86a7791560685f9af35552e8d57d15f608aff787145355d55859f2fdaf309a
+  the tool's line: rendered 36 frames at 60.65 s a frame
+  wall time: 36 min 49 s, 2026-11-29T23:33:49Z to 2026-11-30T00:10:38Z
+
+piece 3, film B, grid frames 72 to 143, 36 drawn frames
+  chunk: out/work/film/b-hd-final/chunk-72-142.mp4
+  sha256 in its record: c7dddbc262ff9f62c21cdca611866e498839b7fd3e1a3dc9b3cb38a7a29f7280
+  the tool's line: rendered 36 frames at 46.48 s a frame
+  wall time: 28 min 19 s, 2026-11-30T00:10:54Z to 2026-11-30T00:39:13Z
+
+piece 4, film B, grid frames 144 to 215, 36 drawn frames
+  chunk: out/work/film/b-hd-final/chunk-144-214.mp4
+  sha256 in its record: fc78dac597c7000ad56074379caf4e15eda20b266cd7f3c1ef2532eaf110ec7f
+  the tool's line: rendered 36 frames at 42.13 s a frame
+  wall time: 25 min 42 s, 2026-11-30T00:39:36Z to 2026-11-30T01:05:18Z
+
+Each chunk's sha256 in its record equals the sha256 of the file (MEASURED by sha256sum). Each chunk reads 1920x1080 at 30 frames a second with the frame count above (MEASURED by ffprobe). Values that are no number: total 0 in each of the three chunks of film B (READ from the records); the opening's record holds no such count. No run died, none was run twice. Not run: --join.
