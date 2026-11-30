@@ -422,6 +422,8 @@ const IRON_AFTER = `
 // many times brighter it is (`cut`: the rind's wall over the skin, `wall`: the hollow over the wall), so that what the
 // screen shows climbs evenly. `out` moves the ramp of the cut outward by that share of its half width: its middle then lies
 // where the step lay, and an opening keeps its size.
+// The power is written as exp2 of the exponent times log2 of the base: the shader's rule for pow (tests/glsl-safe.test.ts)
+// reads no base set in from a constant.
 const FACE_EDGE = { wide: 1.2, out: 0.4, cut: 16, wall: 4 }
 const PUMPKIN_PAINT = `
 int faceId = int(vBasePaint.y * 8.0);
@@ -438,8 +440,8 @@ float faceInside = step(0.02, faceUv.x) * step(faceUv.x, 0.98) * step(0.02, face
 float faceD = (texture2D(uFaceMap, vec2((faceOrigin.x + faceUv.x) * 0.5, 1.0 - (faceOrigin.y + 1.0 - faceUv.y) * 0.5)).r - 0.5) * 2.0 * uFaceRange;
 float faceD2 = (texture2D(uFaceMap, vec2((faceOrigin.x + clamp(faceIn.x, 0.02, 0.98)) * 0.5, 1.0 - (faceOrigin.y + 1.0 - clamp(faceIn.y, 0.02, 0.98)) * 0.5)).r - 0.5) * 2.0 * uFaceRange;
 float faceAa = max(${FACE_EDGE.wide.toFixed(2)} * fwidth(faceD), 0.002);
-float faceOpen = (pow(${FACE_EDGE.cut.toFixed(1)}, smoothstep(-faceAa, faceAa, faceD + ${FACE_EDGE.out.toFixed(2)} * faceAa)) - 1.0) / ${(FACE_EDGE.cut - 1).toFixed(1)} * faceInside;
-float faceThrough = (pow(${FACE_EDGE.wall.toFixed(1)}, smoothstep(-faceAa, faceAa, min(faceD, faceD2) - 0.008)) - 1.0) / ${(FACE_EDGE.wall - 1).toFixed(1)} * faceInside;
+float faceOpen = (exp2(${Math.log2(FACE_EDGE.cut).toFixed(4)} * smoothstep(-faceAa, faceAa, faceD + ${FACE_EDGE.out.toFixed(2)} * faceAa)) - 1.0) / ${(FACE_EDGE.cut - 1).toFixed(1)} * faceInside;
+float faceThrough = (exp2(${Math.log2(FACE_EDGE.wall).toFixed(4)} * smoothstep(-faceAa, faceAa, min(faceD, faceD2) - 0.008)) - 1.0) / ${(FACE_EDGE.wall - 1).toFixed(1)} * faceInside;
 float faceGlowing = uFaceGlow[faceId];
 float baseAo = vBasePaint.x;
 float faceRib = baseNoise(vBasePos * 1.7) * 0.6 + baseNoise(vBasePos * 5.0) * 0.4;
