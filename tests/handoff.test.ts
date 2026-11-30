@@ -3264,6 +3264,26 @@ describe('order 340: the three things the third reader asked for, and the openin
   })
 })
 
+// The film's tool makes the clone's own test folders where they do not lie. The tests below run it in the clone and
+// took away the files they wrote, and left the folders. MEASURED Nov 30 after a whole run of the tests in a clone
+// where a clean had passed: out/master/test/opening, out/master/test/film-b and out/work/master/test/opening lay
+// there, empty, and the next render line of the tool's own small run was refused, since a folder at out/master/test
+// that its record does not name is in its way (order 422, point 2). The folder of the encoder's lists, out/work/tmp,
+// lay there empty too. So these tests take away the folders too that were not there before the tests of this file
+// ran, where they hold nothing. A folder that holds anything stays
+const CLONE_TEST_FOLDERS = [['out', 'master', 'test', 'opening'], ['out', 'master', 'test', 'film-b'], ['out', 'master', 'test'], ['out', 'master'], ['out', 'work', 'master', 'test', 'opening'], ['out', 'work', 'master', 'test', 'film-b'], ['out', 'work', 'master', 'test'], ['out', 'work', 'master'], ['out', 'work', 'tmp']].map((parts) => rel(...parts))
+const THERE_BEFORE = CLONE_TEST_FOLDERS.filter((d) => fs.existsSync(d))
+const leaveAsFound = () => {
+  for (const d of CLONE_TEST_FOLDERS) {
+    if (THERE_BEFORE.includes(d)) continue
+    try {
+      fs.rmdirSync(d)
+    } catch {
+      // it holds something, or it is not there: it is left as it is
+    }
+  }
+}
+
 describe('order 340, addition 2: a pack is asked before it is used, and what is taken again was made from it', () => {
   const reader = { readManifest, plan: openingPlan() }
   const real = rel('render', 'opening-pack')
@@ -3426,6 +3446,7 @@ describe('order 340, addition 2: a pack is asked before it is used, and what is 
 
   const haveFfmpeg = !spawnSync('ffmpeg', ['-version']).error
   describe('c, the master of the opening on real runs', () => {
+    afterAll(leaveAsFound)
     const tool = rel('tools', 'master.mjs')
     const out = rel('out', 'master', 'test', 'opening')
     const work = rel('out', 'work', 'master', 'test', 'opening')
@@ -3775,6 +3796,7 @@ describe('order 373: what is joined into a film is what passed, and every record
       for (const n of top()) if (!fs.existsSync(path.join(kept, n)) || L.sha256File(path.join(kept, n)) !== L.sha256File(path.join(films, n))) fs.rmSync(path.join(films, n), { force: true })
       for (const n of fs.readdirSync(kept)) if (!fs.existsSync(path.join(films, n))) fs.copyFileSync(path.join(kept, n), path.join(films, n))
       fs.rmSync(t, { recursive: true, force: true })
+      leaveAsFound()
     }
   }, 300_000)
 
@@ -3824,8 +3846,13 @@ describe('order 373: what is joined into a film is what passed, and every record
       expect(() => approvedChunks(list([good]))).toThrow(`names the build ffffffffffffffff, and the chunk that was approved was made by ${E}`)
     } finally {
       fs.rmSync(root, { recursive: true, force: true })
+      leaveAsFound()
       fs.rmSync(t, { recursive: true, force: true })
     }
+  })
+
+  it('the tests above that work in the clone\'s own test folders leave no folder of theirs behind: no test folder of the clone that was not there before the tests of this file lies there empty after them', () => {
+    expect(CLONE_TEST_FOLDERS.filter((d) => !THERE_BEFORE.includes(d) && fs.existsSync(d) && fs.readdirSync(d).length === 0).map((d) => path.relative(rel(), d).split(path.sep).join('/'))).toEqual([])
   })
 
   it('a, the handoff: the render lists what its gate approved, hands the list to the check before the encode and to every encode, and holds each film to it', () => {
