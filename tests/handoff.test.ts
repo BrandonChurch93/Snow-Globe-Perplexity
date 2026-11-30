@@ -6,7 +6,7 @@ import { afterAll, describe, expect, it, vi } from 'vitest'
 import * as L from '../tools/lib/handoff.mjs'
 import * as A from '../tools/lib/handoff-approve.mjs'
 import * as S from '../tools/lib/handoff-shaders.mjs'
-import { planPack, planProblems, stamp as makeStamp } from '../tools/lib/handoff-stamp.mjs'
+import { keepPlaces, planPack, planProblems, putBack, stamp as makeStamp } from '../tools/lib/handoff-stamp.mjs'
 import * as Pack from '../tools/lib/handoff-pack.mjs'
 import { openPack } from '../tools/lib/openingpack.mjs'
 import { engineHash, sha256 } from '../tools/lib/hashes.mjs'
@@ -10330,7 +10330,7 @@ describe('order 422, point 2, a zip and the scratch of the upload: a zip is made
   it('422 f 8 g, the names of the tool\'s own files beside its records: every name with the ending of a record that the code of the handoff holds is a name that the zip of the records knows as the tool\'s, or is listed here as a name that lies elsewhere; a name of Brandon\'s and a name that the tool does not write are none of the tool\'s', async () => {
     const { ownName } = await import('../tools/lib/handoff-upload.mjs')
     // names that the code holds and that do not lie beside the records: in a folder below them, in the clone, in a zip
-    const ELSEWHERE = ['manifest.json', 'STAMP.json', 'PLAN.json', 'build.json', 'showcase.json', 'package.json', 'stderr.txt', 'stdout.txt', 'calibration.json', 'calibration.png.json', 'calibration-second.json', 'made-from.json', 'stand-in.txt']
+    const ELSEWHERE = ['manifest.json', 'STAMP.json', 'PLAN.json', 'build.json', 'showcase.json', 'package.json', 'stderr.txt', 'stdout.txt', 'calibration.json', 'calibration.png.json', 'calibration-second.json', 'made-from.json', 'stand-in.txt', 'kept.json']
     const WORDS = [...L.COMMANDS, L.UPLOAD_TEST_WORD, L.STILL_TEST_WORD]
     const held = new Set<string>()
     const files = [rel('tools', 'handoff.mjs'), ...fs.readdirSync(rel('tools', 'lib')).filter((n) => /^handoff.*\.mjs$/.test(n)).map((n) => rel('tools', 'lib', n))]
@@ -13557,5 +13557,203 @@ describe('order 410, MUST 8, with order 414 h and order 418 f: a line that answe
     expect(table).toContain('write the whole sentence to Brandon in the chat, word for word, and run the same line again without waiting for his answer. Do that once for each part of the work that says so, not at every answer. End no process yourself. If Brandon tells you to stop following, stop and wait for him |')
     expect(flat).toContain('Work that is not watched is never ended so: the table of `RUNNING:` above names it, and says what you do when it is silent for as long.')
     expect(guideCommands(guide).size).toBe(27)
+  })
+})
+
+describe('order 410, MUST 6: a stamp puts the pack, the references and the stamp in their places in one go, and an error on the way leaves every one of them as it was', () => {
+  const reader = { readManifest, plan: openingPlan() }
+  const real = rel('render', 'opening-pack')
+  const E = engineHash()
+  /** Every file of a folder by its sha256. */
+  const tree = (dir: string) => Object.fromEntries((fs.existsSync(dir) ? fs.readdirSync(dir).sort() : []).map((n) => [n, L.sha256File(path.join(dir, n))]))
+  /**
+   * The places of a stamp as they lie before it, in a folder of this test: an older pack of two other files, the
+   * references of this clone (those of film B and of the loop leave the folder with a plan of the opening alone,
+   * and the opening's are made again), and an older stamp.
+   */
+  const places = () => {
+    const t = fs.mkdtempSync(path.join(os.tmpdir(), 'order-410-stamp-'))
+    const into = path.join(t, 'opening-pack')
+    write410(path.join(into, 'opening.bin'), 'the opening.bin of the pack before')
+    write410(path.join(into, 'manifest.json'), 'the manifest.json of the pack before')
+    const refs = path.join(t, 'refs')
+    fs.cpSync(rel('render', 'refs'), refs, { recursive: true })
+    const stampFile = write410(path.join(t, 'STAMP.json'), 'the stamp before\n')
+    const p = { t, into, refs, stampFile, aside: path.join(t, 'stamp-aside'), kept: path.join(t, 'stamp-kept') }
+    const now = () => ({ pack: tree(into), refs: tree(refs), stamp: fs.existsSync(stampFile) ? L.sha256File(stampFile) : 'no stamp', beside: fs.readdirSync(t).sort() })
+    return { ...p, now, before: now() }
+  }
+  type Places = ReturnType<typeof places>
+  /** The stamp as the command line runs it, with the places of this test, a plan of the opening alone and the pack of this clone. */
+  const stampOf = async (p: Places, seams: Record<string, unknown> = {}) => {
+    const plan = readJson(rel('render', 'PLAN.json'))
+    const said: string[] = []
+    let r: { pass: boolean; why: string }
+    try {
+      r = await makeStamp(['--released', 'false'], (l: string) => said.push(l), {
+        plan: { ...plan, frames: plan.frames.filter((f: { what: string }) => f.what === 'opening') },
+        show: (name: string) => fs.readFileSync(path.join(real, name)),
+        into: p.into,
+        work: path.join(p.t, 'stamp-pack'),
+        reader,
+        built: { engineHash: E },
+        refs: p.refs,
+        stampFile: p.stampFile,
+        aside: p.aside,
+        kept: p.kept,
+        frames: path.join(p.t, 'frames'),
+        samples: async () => ({ 'film-b': [[8, 100]], loop: [[8, 10]] }),
+        ...seams,
+      })
+    } catch (e) {
+      // the code before this order let the error of a step out of the stamp
+      r = { pass: false, why: `thrown: ${(e as Error).message}` }
+    }
+    return { r, said }
+  }
+  type Step = 'renameSync' | 'rmSync' | 'copyFileSync' | 'writeFileSync'
+  /** Makes one call of `fs` fail: the `nth` one that `hits`, once (or, with `always`, every one that hits from then on). */
+  const fault = (name: Step, hits: (args: unknown[]) => boolean, nth: number, message: string, always = false) => {
+    const all = fs as unknown as Record<string, (...args: unknown[]) => unknown>
+    const was = all[name]!.bind(fs)
+    let seen = 0
+    let thrown = 0
+    const spy = vi.spyOn(all, name).mockImplementation((...args: unknown[]) => {
+      if (hits(args) && (thrown ? always : ++seen === nth)) {
+        thrown++
+        throw Object.assign(new Error(message), { code: 'EIO' })
+      }
+      return was(...args)
+    })
+    return { restore: () => spy.mockRestore(), thrown: () => thrown }
+  }
+  const inside = (dir: string, file: unknown) => path.dirname(String(file)) === dir
+  const STEPS: [string, string, (p: Places) => ReturnType<typeof fault>][] = [
+    ['a', 'the second rename of the pack', (p) => fault('renameSync', (a) => inside(p.into, a[1]), 2, 'EIO: the second rename of this test')],
+    ['b', 'the delete of a reference', (p) => fault('rmSync', (a) => inside(p.refs, a[0]), 3, 'EIO: the delete of this test')],
+    ['c', 'the copy of a reference', (p) => fault('copyFileSync', (a) => inside(p.refs, a[1]), 2, 'EIO: the copy of this test')],
+    ['d', 'the write of the stamp', (p) => fault('writeFileSync', (a) => String(a[0]) === p.stampFile, 1, 'EIO: the write of this test')],
+  ]
+  for (const [letter, step, make] of STEPS) {
+    it(`410 MUST 6 1 ${letter}, by the stamp: an error at ${step} leaves the pack, the references and the stamp byte for byte as they were, the stamp ends as a refusal that says so, and no folder of it is left`, async () => {
+      const p = places()
+      const f = make(p)
+      try {
+        const { r } = await stampOf(p)
+        f.restore()
+        // the error of this test did come, at that step
+        expect(f.thrown(), r.why).toBe(1)
+        // red on the commit before: a new file of the pack lay beside the old stamp
+        expect(p.now(), r.why).toEqual(p.before)
+        expect(r.pass).toBe(false)
+        expect(r.why).toMatch(/^the stamp could not be put in its places in one go: EIO: the [a-z ]+ of this test\. What lay there before was put back, each file checked by its sha256\. The opening pack in \S+, the references in \S+ and \S+ are as they were before this stamp\. Run the stamp again$/)
+        // and the same stamp, run again with no error, passes from there
+        const again = await stampOf(p)
+        expect(again.r.pass, again.r.why).toBe(true)
+        expect(Pack.packIdentity(p.into)).toEqual(Pack.packIdentity(real))
+        expect(readJson(p.stampFile).opening.files).toEqual(Pack.packIdentity(real))
+        expect(fs.readdirSync(p.t).sort()).toEqual(['STAMP.json', 'opening-pack', 'refs'])
+      } finally {
+        f.restore()
+        fs.rmSync(p.t, { recursive: true, force: true })
+      }
+    }, 240_000)
+  }
+
+  it('410 MUST 6 2, by the stamp: a stamp that was cut off in the middle, so that nothing could be put back, leaves what lay there in its kept folder and says where; the next start of the stamp puts all of it back before it does anything else, says so, and is refused for its own reason with every place as it was', async () => {
+    const p = places()
+    // the stamp fails at its last write, and from then on no file can be copied to one of its places
+    const write = fault('writeFileSync', (a) => String(a[0]) === p.stampFile, 1, 'EIO: the write of this test')
+    const copy = fault('copyFileSync', (a) => write.thrown() > 0 && (inside(p.into, a[1]) || inside(p.refs, a[1]) || inside(p.t, a[1])), 1, 'EIO: no copy after the cut of this test', true)
+    try {
+      const cut = await stampOf(p)
+      write.restore()
+      copy.restore()
+      expect(write.thrown(), cut.r.why).toBe(1)
+      // the next start: a build of another engine, so that this stamp is refused before it draws or writes anything
+      const next = await stampOf(p, { built: null })
+      // red on the commit before: the new pack and the references of the cut stamp lay beside the old stamp
+      expect(p.now(), next.r.why).toEqual(p.before)
+      expect(next.r).toEqual({ pass: false, why: `the build is not made for engine ${E}. Run npm run build first` })
+      expect(next.said).toEqual([expect.stringMatching(/^an earlier stamp was cut off while it put its files in their places: what lay there before it was put back from \S+, each file checked by its sha256, and this stamp begins from that$/)])
+      // what the cut stamp itself said: what could not be put back, and where it is kept
+      expect(copy.thrown()).toBeGreaterThan(0)
+      expect(cut.r.pass).toBe(false)
+      expect(cut.r.why).toMatch(/^the stamp could not be put in its places in one go: EIO: the write of this test\. What lay there before could not all be put back: .*\(EIO: no copy after the cut of this test\).* It is kept in \S+stamp-kept, and the next run of the stamp puts it back before it does anything else\. Until then the opening pack, the references and the stamp do not belong together: use none of them$/)
+      // a start that finds no kept folder says nothing of one
+      const plain = await stampOf(p, { built: null })
+      expect(plain.said).toEqual([])
+      expect(p.now()).toEqual(p.before)
+    } finally {
+      write.restore()
+      copy.restore()
+      fs.rmSync(p.t, { recursive: true, force: true })
+    }
+  }, 240_000)
+
+  it('410 MUST 6 3, by the stamp: the good road is as before. The pack, the references the plan names and no other, and the stamp are written, and neither the kept folder nor the folder aside is left', async () => {
+    const p = places()
+    try {
+      const { r, said } = await stampOf(p)
+      expect(r.pass, r.why).toBe(true)
+      expect(said.join('\n')).not.toContain('cut off')
+      expect(Pack.packIdentity(p.into)).toEqual(Pack.packIdentity(real))
+      const made = readJson(p.stampFile)
+      expect(made).toMatchObject({ releasedForFinalRender: false, engineHash: E, stillToDraw: [], opening: { files: Pack.packIdentity(real) } })
+      const named = made.references.flatMap((x: { what: string; frame: number; half: { file: string }; cuts: { file: string }[] }) => [`${x.what}-${String(x.frame).padStart(6, '0')}.json`, x.half.file, ...x.cuts.map((c) => c.file)]).sort()
+      expect(fs.readdirSync(p.refs).sort()).toEqual(named)
+      expect(named.length).toBeGreaterThan(0)
+      expect(Object.keys(p.before.refs).length).toBeGreaterThan(named.length)
+      for (const x of made.references) for (const f of [x.half, ...x.cuts]) expect(L.sha256File(path.join(p.refs, f.file)), f.file).toBe(f.sha256)
+      expect(fs.readdirSync(p.t).sort()).toEqual(['STAMP.json', 'opening-pack', 'refs'])
+    } finally {
+      fs.rmSync(p.t, { recursive: true, force: true })
+    }
+  }, 240_000)
+
+  it('410 MUST 6 4, by the function: what is kept and put back. A place that held nothing is empty again and a folder that was not there is gone; a place that holds a folder is refused before anything is written; a kept folder with no whole record is removed and touches nothing; a kept copy that is not the file is named and the kept folder stays', () => {
+    const t = fs.mkdtempSync(path.join(os.tmpdir(), 'order-410-kept-'))
+    try {
+      const kept = path.join(t, 'kept')
+      const a = write410(path.join(t, 'there', 'a.txt'), 'a as it was')
+      const b = write410(path.join(t, 'there', 'b.txt'), 'b as it was')
+      const c = path.join(t, 'there', 'c.txt')
+      const d = path.join(t, 'new folder', 'd.txt')
+      keepPlaces(kept, [a, b, c, d, a], [path.join(t, 'there'), path.join(t, 'new folder')])
+      const record = readJson(path.join(kept, 'kept.json'))
+      expect(record.whole).toBe(true)
+      expect(record.places.map((x: { was: { sha256: string } | null }) => x.was?.sha256 ?? null)).toEqual([L.sha256File(a), L.sha256File(b), null, null])
+      expect(record.folders.map((x: { was: boolean }) => x.was)).toEqual([true, false])
+      // what a stamp then does at its places: one file replaced, one deleted, two new, one of them in a new folder
+      fs.writeFileSync(a, 'a, new')
+      fs.rmSync(b)
+      write410(c, 'c, new')
+      write410(d, 'd, new')
+      expect(putBack(kept)).toBe('')
+      expect([fs.readFileSync(a, 'utf8'), fs.readFileSync(b, 'utf8'), fs.existsSync(c), fs.existsSync(path.join(t, 'new folder')), fs.existsSync(kept)]).toEqual(['a as it was', 'b as it was', false, false, false])
+      expect(fs.readdirSync(path.join(t, 'there')).sort()).toEqual(['a.txt', 'b.txt'])
+      // a place that holds a folder: refused before anything is written
+      fs.mkdirSync(c)
+      expect(() => keepPlaces(kept, [a, c], [])).toThrow(/c\.txt is no file$/)
+      expect(fs.existsSync(path.join(kept, 'kept.json'))).toBe(false)
+      fs.rmSync(c, { recursive: true })
+      // a kept folder that was left before its record was whole: removed, and no place is touched
+      write410(path.join(kept, 'files', '0'), 'a copy that was cut off')
+      write410(path.join(kept, 'kept.json'), '{ "places": [')
+      fs.writeFileSync(a, 'a, later')
+      expect(putBack(kept)).toBe('')
+      expect([fs.readFileSync(a, 'utf8'), fs.existsSync(kept)]).toEqual(['a, later', false])
+      // a kept copy that is not the file that lay there: named, nothing is put in the place, the kept folder stays
+      keepPlaces(kept, [a, b], [])
+      fs.writeFileSync(path.join(kept, 'files', '0'), 'not the file that was kept')
+      fs.writeFileSync(a, 'a, new again')
+      fs.writeFileSync(b, 'b, new again')
+      const off = putBack(kept)
+      expect(off).toMatch(/^What lay there before could not all be put back: \S+a\.txt \(the copy kept aside is not the file that lay there\)\. It is kept in \S+kept, and the next run of the stamp puts it back before it does anything else\. Until then the opening pack, the references and the stamp do not belong together: use none of them$/)
+      expect([fs.readFileSync(a, 'utf8'), fs.readFileSync(b, 'utf8'), fs.existsSync(path.join(kept, 'kept.json'))]).toEqual(['a, new again', 'b as it was', true])
+      expect(fs.readdirSync(path.join(t, 'there')).sort()).toEqual(['a.txt', 'b.txt'])
+    } finally {
+      fs.rmSync(t, { recursive: true, force: true })
+    }
   })
 })

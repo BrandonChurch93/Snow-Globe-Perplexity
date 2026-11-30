@@ -28,6 +28,12 @@ deletes its PNGs). It reads the opening's frame from the pack. It copies the pac
 in `PLAN.json`. It writes `STAMP.json` with `"releasedForFinalRender": false`. It prints what it wrote and ends with
 PASS or FAIL.
 
+The pack, the references and `STAMP.json` take their places last, and in one go. Before the first of them is
+written, what lies at those places is kept in `out/work/handoff/stamp-kept`. An error on the way puts all of it
+back, each file checked by its sha256, and the line ends with FAIL and says so: nothing of the stamp that failed is
+left in a place. A stamp that was cut off in the middle is put back by the next `stamp`, before it does anything
+else, and that line says so too.
+
 On a cloud helper of four cores a frame of 24 samples took two to four minutes, a frame of 96 samples six to
 eleven, and the frame of the change with its 81 samples twelve (measured). The command was run whole once as a
 trial, for the engine `fc272474aa83fe51`: the ten frames it draws took 60 minutes in all (three of them were there

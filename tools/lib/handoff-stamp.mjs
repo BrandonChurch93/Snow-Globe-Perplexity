@@ -129,6 +129,8 @@ export async function openPlanPack(plan, { say = /** @type {(line: string) => vo
  * it writes its references and itself. Each file is written beside its place under another name and held by its
  * sha256 against what was opened; only then does it take its place. Where a copy is not the file that was checked,
  * the copies are taken away again, a folder this made is removed, and the files that were there are as they were.
+ * An error at the second of the two renames leaves the first file new: the stamp keeps what lay there before it
+ * calls this, and puts it back (order 410, MUST 6).
  * Returns '' or why. `write` is for the tests.
  * @param {Record<string, Buffer>} bytes the two files as they were opened
  * @param {Record<string, string>} id their sha256
@@ -162,6 +164,106 @@ export function putPack(bytes, id, into = PACK_DIR, write = /** @type {any} */ (
   return ''
 }
 
+// ---------------------------------------------------------------------------------------------------------------------
+// Order 410, MUST 6: the stamp in one go. What a stamp writes last (the pack, the references, the stamp) is many
+// files, and an error between two of them left a new pack beside an old stamp. So what lies at those places is kept
+// aside first, and any error on the way puts all of it back.
+
+const KEPT_RECORD = 'kept.json'
+/** A place as the record of the kept folder names it (from the root of the clone), and back. */
+const keptName = (file) => path.relative(rel(), path.resolve(file)).split(path.sep).join('/')
+const keptPlace = (name) => path.resolve(rel(), name)
+
+/**
+ * Keeps what lies at `files`, the places a stamp is about to write, replace or delete: each file is copied into
+ * the folder `kept` and held by its sha256, and a record names every place with what lay there (a file, or
+ * nothing) and every folder of `folders` with whether it was there. The record is written last, and only a folder
+ * with a whole record is put back: one without it was left before anything was written to a place. A place that
+ * holds something other than a file (a folder, a link) throws here, before anything is written.
+ * @param {string} kept
+ * @param {string[]} files
+ * @param {string[]} folders
+ */
+export function keepPlaces(kept, files, folders) {
+  fs.rmSync(kept, { recursive: true, force: true })
+  fs.mkdirSync(path.join(kept, 'files'), { recursive: true })
+  const places = [...new Set(files.map((f) => path.resolve(f)))].map((file, i) => {
+    let st = null
+    try {
+      st = fs.lstatSync(file)
+    } catch {}
+    if (!st) return { file: keptName(file), was: null }
+    if (!st.isFile()) throw new Error(`${short(file)} is no file`)
+    const copy = path.join(kept, 'files', String(i))
+    fs.copyFileSync(file, copy)
+    const sha256 = L.sha256File(file)
+    if (L.sha256File(copy) !== sha256) throw new Error(`the copy of ${short(file)} that is kept aside is not that file`)
+    return { file: keptName(file), was: { copy: `files/${i}`, sha256, bytes: st.size } }
+  })
+  writeJson(path.join(kept, KEPT_RECORD), {
+    about: 'What lay at the places of the stamp before a stamp began to write them (node tools/handoff.mjs stamp). The next stamp puts it back first. Do not edit by hand.',
+    made: new Date().toISOString(),
+    places,
+    folders: folders.map((dir) => ({ dir: keptName(dir), was: fs.existsSync(dir) })),
+    whole: true,
+  })
+}
+
+/**
+ * Puts back what `keepPlaces` kept: every place holds again the file that lay there, by its sha256, or nothing
+ * where nothing lay, and a folder that was not there is removed where it is empty. A file is never written in its
+ * place: the kept copy is copied beside it under another name, held by its sha256, and then takes the place. Then
+ * the kept folder is removed and '' is returned. Where a place could not be put back, the kept folder stays for the
+ * next stamp and the answer names the places. A kept folder with no whole record was left before anything was
+ * written to a place: it is removed.
+ * @param {string} kept
+ */
+export function putBack(kept) {
+  const record = readOr(path.join(kept, KEPT_RECORD))
+  if (record?.whole !== true || !Array.isArray(record.places)) {
+    fs.rmSync(kept, { recursive: true, force: true })
+    return ''
+  }
+  const off = []
+  for (const p of record.places) {
+    const file = keptPlace(p.file)
+    try {
+      const st = fs.lstatSync(file, { throwIfNoEntry: false })
+      if (!p.was) {
+        if (st) fs.rmSync(file, { force: true })
+        continue
+      }
+      if (st?.isFile() && L.sha256File(file) === p.was.sha256) continue
+      const copy = path.join(kept, p.was.copy)
+      if (L.sha256File(copy) !== p.was.sha256) {
+        off.push(`${short(file)} (the copy kept aside is not the file that lay there)`)
+        continue
+      }
+      fs.mkdirSync(path.dirname(file), { recursive: true })
+      const beside = `${file}.back-${process.pid}`
+      try {
+        fs.rmSync(beside, { force: true })
+        fs.copyFileSync(copy, beside, fs.constants.COPYFILE_EXCL)
+        if (L.sha256File(beside) !== p.was.sha256) throw new Error('what was copied back is not the file that lay there')
+        fs.renameSync(beside, file)
+      } finally {
+        fs.rmSync(beside, { force: true })
+      }
+    } catch (e) {
+      off.push(`${short(file)} (${e.message})`)
+    }
+  }
+  if (off.length) return `What lay there before could not all be put back: ${off.join('; ')}. It is kept in ${short(kept)}, and the next run of the stamp puts it back before it does anything else. Until then the opening pack, the references and the stamp do not belong together: use none of them`
+  for (const f of [...(record.folders ?? [])].reverse()) {
+    if (f.was) continue
+    try {
+      fs.rmdirSync(keptPlace(f.dir))
+    } catch {}
+  }
+  fs.rmSync(kept, { recursive: true, force: true })
+  return ''
+}
+
 /**
  * The pack the plan names, opened and then copied to `into` (openPlanPack, putPack). A refusal has written nothing,
  * neither there nor in `work`, the folder of the stamp's earlier form, which is removed once the pack is taken.
@@ -181,8 +283,17 @@ export async function stamp(argv, say = console.log, seams = /** @type {any} */ 
   // the folder aside, where the references of this stamp lie until it passes: a refusal takes it away, and so does
   // an error of the tool itself
   const aside = seams.aside ?? rel('out', 'work', 'handoff', 'stamp-aside')
+  // order 410, MUST 6: the folder in which what lies at the places of the stamp is kept while they are written. One
+  // that an earlier stamp left is put back first, before this stamp reads anything
+  const kept = seams.kept ?? path.join(path.dirname(aside), 'stamp-kept')
+  if (fs.existsSync(kept)) {
+    const whole = readOr(path.join(kept, KEPT_RECORD))?.whole === true
+    const notBack = putBack(kept)
+    if (notBack) return { pass: false, why: `an earlier stamp was cut off while it put its files in their places. ${notBack}` }
+    if (whole) say(`an earlier stamp was cut off while it put its files in their places: what lay there before it was put back from ${short(kept)}, each file checked by its sha256, and this stamp begins from that`)
+  }
   try {
-    return await stampOnce(argv, say, seams, aside)
+    return await stampOnce(argv, say, { ...seams, kept }, aside)
   } catch (e) {
     fs.rmSync(aside, { recursive: true, force: true })
     throw e
@@ -242,18 +353,46 @@ async function stampOnce(argv, say, seams, aside) {
    * `out` is the stamp, or null for a stamp that made a part of the references only. Returns '' or why.
    */
   const put = (out, wanted = null) => {
-    const why = putPack(taken.bytes, packFiles, packDir, seams.write ?? fs.writeFileSync)
-    if (why) return why
-    fs.mkdirSync(refsDir, { recursive: true })
-    // a reference that was made again takes the place of every file of the earlier one
-    for (const r of made) {
-      const s = stem(r.what, r.frame)
-      for (const n of fs.readdirSync(refsDir)) if (n.startsWith(`${s}-`) || n === `${s}.json`) fs.rmSync(path.join(refsDir, n))
+    // Order 410, MUST 6, in one go: what lies at every place this is about to write, replace or delete is kept
+    // aside first (the two files of the pack, the references, the stamp). An error at any step after that puts all
+    // of it back, each file by its sha256, and the stamp ends as a refusal: nothing of it is left in a place
+    const kept = seams.kept
+    const there = fs.existsSync(refsDir) ? fs.readdirSync(refsDir) : []
+    const fresh = fs.existsSync(aside) ? fs.readdirSync(aside) : []
+    const again = made.map((r) => stem(r.what, r.frame))
+    const touched = [...there.filter((n) => again.some((s) => n.startsWith(`${s}-`) || n === `${s}.json`) || (wanted && !wanted.has(n))), ...fresh]
+    const asThey = `The opening pack in ${short(packDir)}, the references in ${short(refsDir)} and ${short(stampFile)} are as they were before this stamp`
+    try {
+      keepPlaces(kept, [...PACK_NAMES.map((n) => path.join(packDir, n)), ...touched.map((n) => path.join(refsDir, n)), ...(out ? [stampFile] : [])], [packDir, refsDir])
+    } catch (e) {
+      fs.rmSync(kept, { recursive: true, force: true })
+      return `nothing was put in its place, since what lies at the places of the stamp could not be kept aside first: ${e.message}. ${asThey}. Run the stamp again`
     }
-    for (const n of fs.existsSync(aside) ? fs.readdirSync(aside) : []) fs.copyFileSync(path.join(aside, n), path.join(refsDir, n))
-    // references no plan names any more leave the folder
-    if (wanted) for (const n of fs.readdirSync(refsDir)) if (!wanted.has(n)) fs.rmSync(path.join(refsDir, n))
-    if (out) writeJson(stampFile, out)
+    let why = ''
+    let error = ''
+    try {
+      why = putPack(taken.bytes, packFiles, packDir, seams.write ?? fs.writeFileSync)
+      if (!why) {
+        fs.mkdirSync(refsDir, { recursive: true })
+        // a reference that was made again takes the place of every file of the earlier one
+        for (const r of made) {
+          const s = stem(r.what, r.frame)
+          for (const n of fs.readdirSync(refsDir)) if (n.startsWith(`${s}-`) || n === `${s}.json`) fs.rmSync(path.join(refsDir, n))
+        }
+        for (const n of fresh) fs.copyFileSync(path.join(aside, n), path.join(refsDir, n))
+        // references no plan names any more leave the folder
+        if (wanted) for (const n of fs.readdirSync(refsDir)) if (!wanted.has(n)) fs.rmSync(path.join(refsDir, n))
+        if (out) writeJson(stampFile, out)
+      }
+    } catch (e) {
+      error = e.message
+    }
+    if (why || error) {
+      const notBack = putBack(kept)
+      if (why) return notBack ? `${why}. ${notBack}` : why
+      return `the stamp could not be put in its places in one go: ${error}. ${notBack || `What lay there before was put back, each file checked by its sha256. ${asThey}. Run the stamp again`}`
+    }
+    fs.rmSync(kept, { recursive: true, force: true })
     fs.rmSync(aside, { recursive: true, force: true })
     // what an earlier stamp left in its folder of work goes now that this pack is taken: nothing of a pack lies there
     fs.rmSync(packWork, { recursive: true, force: true })
