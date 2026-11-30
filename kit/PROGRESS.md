@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 342 · 2026-11-30 02:40 UTC
+Status 343 · 2026-11-30 03:06 UTC
 
-- `out/stills/status/status-342-1.jpg`: Still 566. The whole Without Prompt film as joined at 1920x1080 at the final quality: 60 pictures, one a second, each with its time, taken from my own pass through the joined file. Winter to 10 s, spring from 12 s, summer from 24 s, fall from 36 s and winter again from 48 s, with a storm between each two.
-- `out/stills/status/status-342-2.jpg`: Still 567. Seven of the 49 joins between pieces in the Without Prompt film, at 18.0, 19.2, 20.4, 21.6, 22.8, 24.0 and 25.2 s: left the last picture of one piece, in the middle the first picture of the next, right their difference enlarged eight times. Each difference shows the motion of that moment and no step in the whole picture.
-- `out/stills/status/status-342-3.jpg`: Still 568. The With Prompt film at 11.5 s at its own size of 1920x1080, frame 345: the generation screen with the prompt above, three build steps ticked and the fourth at work. Each of the four steps carries a tick sound since decision 435; saved as a JPEG.
-- `out/stills/status/status-342-4.jpg`: Still: spring landed hero, hd, draft
+- `out/stills/status/status-343-1.jpg`: Still 569. The reviewer's own sheet of the With Prompt opening's sounds against its pictures. For each of eight events it shows three pictures of the film with their frame numbers and times and, below them, the sound's peak envelope over the same time with a line at its peak: the level menu opening, High selected, Send pressed, the first build row appearing and the four check marks. Its notes read that the picture at 8.400 s is still empty and that the fourth check at 11.900 s has no matched click.
+- `out/stills/status/status-343-2.jpg`: Still 570. The reviewer's own audit of all 84 typed characters. Each cell shows the prompt field on the picture that first shows the character, that picture's number and time, the number and time of the picture that holds the sound's strongest peak, and their distance in milliseconds. Teal marks a peak on the same picture and amber a peak on the picture before; by its count 34 are teal and 50 amber, which are the keys on even and on odd frames of the 60 a second schedule.
+- `out/stills/status/status-343-3.jpg`: Still 571. The reviewer's own sheet for its two points on the cut: 28 pictures of the film's first 11.3 seconds, each with its number and time in both films. The film opens close on the winter miniature, shows glass and base by 2.4 s, holds winter, and the first clear shake comes at 10.17 s.
+- `out/stills/status/status-343-4.jpg`: Still: spring rest hero, hd, draft
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-11-30 02:40 UTC
-clock: phase 6, tick of 25.8 minutes
-phase 6: 95.85 h used of its 12.00 h box
-allowance (after the review): 95.85 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 95.85 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-11-30 03:06 UTC
+clock: phase 6, tick of 26.4 minutes
+phase 6: 96.29 h used of its 12.00 h box
+allowance (after the review): 96.29 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 96.29 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
