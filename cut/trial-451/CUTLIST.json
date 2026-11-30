@@ -258,7 +258,7 @@
           "aimXMm": 0,
           "aimZMm": 0,
           "apertureMm": 2.5,
-          "focusShiftMm": 1.6999999999999886
+          "focusShiftMm": 1.7
         },
         "to": {
           "fovDeg": 16,
@@ -334,7 +334,7 @@
           "aimXMm": -7.5,
           "aimZMm": -2,
           "apertureMm": 2.5,
-          "focusShiftMm": 1.6999999999999886
+          "focusShiftMm": 1.7
         },
         "to": {
           "fovDeg": 16,
@@ -345,7 +345,7 @@
           "aimXMm": -7.5,
           "aimZMm": -2,
           "apertureMm": 2.5,
-          "focusShiftMm": 1.6999999999999886
+          "focusShiftMm": 1.7
         }
       },
       "keys": [
@@ -410,7 +410,7 @@
           "aimXMm": 12.5,
           "aimZMm": -5,
           "apertureMm": 2.5,
-          "focusShiftMm": 1.6999999999999886
+          "focusShiftMm": 1.7
         },
         "to": {
           "fovDeg": 16,
@@ -421,7 +421,7 @@
           "aimXMm": 12.5,
           "aimZMm": -5,
           "apertureMm": 2.5,
-          "focusShiftMm": 1.6999999999999886
+          "focusShiftMm": 1.7
         }
       },
       "keys": [
@@ -634,7 +634,7 @@
           "aimXMm": 5.6,
           "aimZMm": 22,
           "apertureMm": 2.5,
-          "focusShiftMm": 1.6999999999999886
+          "focusShiftMm": 1.7
         },
         "to": {
           "fovDeg": 16,
@@ -645,7 +645,7 @@
           "aimXMm": 5.6,
           "aimZMm": 22,
           "apertureMm": 2.5,
-          "focusShiftMm": 1.6999999999999886
+          "focusShiftMm": 1.7
         }
       },
       "keys": [
@@ -710,7 +710,7 @@
           "aimXMm": 12.5,
           "aimZMm": -5,
           "apertureMm": 2.5,
-          "focusShiftMm": 1.6999999999999886
+          "focusShiftMm": 1.7
         },
         "to": {
           "fovDeg": 16,
@@ -721,7 +721,7 @@
           "aimXMm": 12.5,
           "aimZMm": -5,
           "apertureMm": 2.5,
-          "focusShiftMm": 1.6999999999999886
+          "focusShiftMm": 1.7
         }
       },
       "keys": [
@@ -786,7 +786,7 @@
           "aimXMm": -14.3,
           "aimZMm": 1.4,
           "apertureMm": 2.5,
-          "focusShiftMm": 1.6999999999999886
+          "focusShiftMm": 1.7
         },
         "via": {
           "fovDeg": 16,
@@ -797,7 +797,7 @@
           "aimXMm": -14.3,
           "aimZMm": 1.4,
           "apertureMm": 2.5,
-          "focusShiftMm": 1.6999999999999886
+          "focusShiftMm": 1.7
         },
         "to": {
           "fovDeg": 16,
@@ -808,7 +808,7 @@
           "aimXMm": -14.3,
           "aimZMm": 1.4,
           "apertureMm": 2.5,
-          "focusShiftMm": 1.6999999999999886
+          "focusShiftMm": 1.7
         }
       },
       "keys": [

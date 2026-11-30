@@ -1,5 +1,5 @@
 import { cameraById, config, type CameraGiven } from '../config'
-import { poseById, poseOf, type Pose } from '../scene/cameras'
+import { lensById, poseById, poseOf, type Pose } from '../scene/cameras'
 import { globeTopMm, sphereCentreHeightMm, sphereRadiusMm } from '../scene/framing'
 import { centreHeightMm, groundY, innerRadiusMm, shapePoints, shapes } from '../scene/layout'
 import { REST_POSE, makeShake, type GlobePose } from '../shake/table'
@@ -59,15 +59,15 @@ export const pullCurve = (v: number, power: number): number => 1 - Math.pow(1 - 
 
 export function rigOf(id: string): Rig {
   const c = cameraById(id)
-  const p = poseById(id)
+  const lens = lensById(id)
   return {
     fovDeg: c.fovDeg,
     distanceMm: c.distanceMm,
     yawDeg: c.yawDeg,
     pitchDeg: c.pitchDeg,
     aimHeightMm: c.aimHeightMm,
-    apertureMm: p.apertureMm,
-    focusShiftMm: p.focusMm - c.distanceMm,
+    apertureMm: lens.apertureMm,
+    focusShiftMm: lens.focusShiftMm,
     ...(c.aimXMm !== undefined ? { aimXMm: c.aimXMm } : {}),
     ...(c.aimZMm !== undefined ? { aimZMm: c.aimZMm } : {}),
   }

@@ -50,7 +50,9 @@ export function setLens(pose: Pose, sample: Sample | null, focalPx: number, on: 
   lensUniforms.uFocal.value = focalPx
 }
 
-export function poseOf(spec: CameraSpec, lens = { apertureMm: 8, focusShiftMm: 0 }): Pose {
+const PLAIN_LENS = { apertureMm: 8, focusShiftMm: 0 }
+
+export function poseOf(spec: CameraSpec, lens = PLAIN_LENS): Pose {
   const yaw = spec.yawDeg * RAD
   const pitch = spec.pitchDeg * RAD
   const aim = new THREE.Vector3(spec.aimXMm ?? 0, spec.aimHeightMm, spec.aimZMm ?? 0)
@@ -65,6 +67,9 @@ export function poseOf(spec: CameraSpec, lens = { apertureMm: 8, focusShiftMm: 0
 }
 
 const lensOf = (id: string) => (Object.hasOwn(LENS, id) ? LENS[id] : undefined)
+
+/** The aperture and the focus shift a camera is named with: the numbers themselves, not read back from a pose. */
+export const lensById = (id: string): { apertureMm: number; focusShiftMm: number } => ({ ...(lensOf(id) ?? PLAIN_LENS) })
 
 export const poseById = (id: string): Pose => poseOf(cameraById(id), lensOf(id))
 export function poseWith(id: string, rig: CameraSpec & { apertureMm?: number; focusShiftMm?: number }): Pose {

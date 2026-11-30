@@ -3,9 +3,9 @@ import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { config } from '../src/config'
 import { buildCut, cutList, type Plan } from '../src/film/cut'
-import { cameraKeys, cutProblems, framePose, loopCamera, poseGap, takeCameras } from '../src/film/moves'
+import { cameraKeys, cutProblems, framePose, loopCamera, poseGap, poseOfRig, rigOf, takeCameras } from '../src/film/moves'
 import { planProblems, type ShotRules } from '../src/film/shots'
-import { poseById } from '../src/scene/cameras'
+import { lensById, poseById } from '../src/scene/cameras'
 import { passes, pictureOf, stepProblems } from '../tools/lib/drawn.mjs'
 
 const rules: ShotRules = { seasons: config.seasons, cameras: Object.keys(config.cameras), beatsPerBar: config.film.beatsPerBar, globeMm: Math.max(config.globe.sphereDiameterMm, config.globe.baseDiameterMm) }
@@ -83,6 +83,22 @@ describe('the trial cut of order 451', () => {
     expect(told.takes.map((t) => [t.id, t.shot, t.kind, t.first, t.last, t.bar, t.beat, t.beats, t.cut, t.ease])).toEqual(list.takes.map((t) => [t.id, t.shot, t.kind, t.first, t.last, t.bar, t.beat, t.beats, t.cut, t.ease]))
     expect(told.cuts.map((c) => [c.frame, c.from, c.to])).toEqual(list.cuts.map((c) => [c.frame, c.from, c.to]))
     expect(told.cues).toEqual(list.cues)
+  })
+
+  it('carries the lens of a camera a take names as the numbers that camera is named with, not as numbers read back from its pose (order 458)', () => {
+    const tail = /-?\d+\.\d{9,}/g
+    expect(JSON.stringify(list).match(tail)).toBeNull()
+    expect(fs.readFileSync(path.resolve(__dirname, '..', 'cut', 'trial-451', 'CUTLIST.json'), 'utf8').match(tail)).toBeNull()
+    for (const id of Object.keys(config.cameras)) {
+      const rig = rigOf(id)
+      expect([id, rig.apertureMm, rig.focusShiftMm]).toEqual([id, lensById(id).apertureMm, lensById(id).focusShiftMm])
+      expect(poseOfRig(rig).focusMm, id).toBe(poseById(id).focusMm)
+      expect(poseOfRig(rig).apertureMm, id).toBe(poseById(id).apertureMm)
+    }
+    const pull = takeCameras(cut).find((t) => t.id === 'winter-pull')!.cameras!
+    expect([pull.from.apertureMm, pull.from.focusShiftMm]).toEqual([lensById('macro').apertureMm, lensById('macro').focusShiftMm])
+    expect([pull.to.apertureMm, pull.to.focusShiftMm]).toEqual([lensById('hero').apertureMm, lensById('hero').focusShiftMm])
+    expect(read('trial-451', 'CUTLIST.json').takes[0].cameras).toEqual(pull)
   })
 })
 
