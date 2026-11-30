@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 364 · 2026-11-30 17:12 UTC
+Status 365 · 2026-11-30 17:44 UTC
 
-- `out/stills/status/status-364-1.jpg`: Still 636. The chosen way of the last shot in eight pictures at their own size, with their times: three globes near at 0.0 s with fall the nearest, all four on their arc at 3.0 s, the left glass white with its storm at 4.2 s, then one globe after another glowing at 4.8, 5.4, 6.0 and 6.6 s, and the four standing clear in spring, summer, fall and winter at 9.6 s. The room keeps its dark blue. Lowest quality, trees before the remade foot.
-- `out/stills/status/status-364-2.jpg`: Still 637. The alternate in eight pictures at their own size, with their times: the same first two pictures, all four glasses full of their storms at 5.4 and 6.0 s, all four glowing at once at 6.4 s while the room behind them turns to a warm near black, the room blue again at 6.8 s, and the four standing in spring, summer, fall and winter at 7.2 and 9.6 s. Lowest quality, trees before the remade foot.
-- `out/stills/status/status-364-3.jpg`: Still 638. The three globes after summer, four cuts at their own size out of one picture drawn at 4K at the lowest quality: winter soft in the distance, spring sharp with its pink tree and flying petals, summer near with its lanterns, seed heads and a star of light on the glass, and spring's mossy base with petals mirrored on the dark table and grains of sand at the right edge.
-- `out/stills/status/status-364-4.jpg`: Still 639. The join reader's sheet: winter's cottage door at both joins, four rows of four small pictures, before the commit and with it, with the steps between pictures in pixels above each row. In the first row the picture stands across the join, 1.04, 0.03 and 1.02. In the second the steps are even, 1.02, 1.03 and 1.01.
+- `out/stills/status/status-365-1.jpg`: Still 640. The foot of winter's tree. Above, the approved picture at three times: the stem flares into roots that go under the snow at different places, a clump of snow lies between two roots, the left side is lit warm and the shaded right side is a cool grey in which the grain reads. Below, two cuts of the build at own size from the film's camera at the foot, as given and corrected: the stem stands on the snow like a cone with a hump of snow in front of it and no root running out, and its right side is near black. This is the target of the mend ordered now.
+- `out/stills/status/status-365-2.jpg`: Still 641. The bulb drawn as a bare square, two cuts at own size from winter's tree take, each with its box written under it: a bare cream square with hard edges on a limb, and at the upper left another bulb as a soft glowing disc.
+- `out/stills/status/status-365-3.jpg`: Still 642. The scout's sheet of fall's second take, two rows of five small pictures with its notes under each. Above, the planned take: the first picture with the lamp's head cut by the top edge, the second and third with the lit lamp whole between the cottage and the tree, the fourth the crown full of orange lights, the fifth the top of the dome with two bats. Below, the corrected first, second and fourth pictures with the lamp whole in the first, and two dark panels for the points that do not change.
+- `out/stills/status/status-365-4.jpg`: Still 643. The scout's sheet of fall's base take, four rows of three small pictures with its notes under each: the planned take, the corrected take, a second try for the start that was not taken, and the dropped alternate. Carved pumpkin faces lit orange among dark vines with gold drips. A blurred green band lies along the top in the first and the last row. In the second and third rows it is gone and orange reflections lie on the table below. The vines at the left of the first pictures are speckled with gold.
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-11-30 17:12 UTC
-clock: phase 6, tick of 37.3 minutes
-phase 6: 110.37 h used of its 12.00 h box
-allowance (after the review): 110.37 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 110.37 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-11-30 17:44 UTC
+clock: phase 6, tick of 32.8 minutes
+phase 6: 110.92 h used of its 12.00 h box
+allowance (after the review): 110.92 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 110.92 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
