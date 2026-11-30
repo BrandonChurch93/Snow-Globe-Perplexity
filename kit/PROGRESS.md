@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 359 · 2026-11-30 13:50 UTC
+Status 360 · 2026-11-30 14:31 UTC
 
-- `out/stills/status/status-359-1.jpg`: Still 619. Six pictures out of the storyboard of the first plan at places the two critics named, each with its second and its take's name: spring's blossom and summer's seeds as the same half empty picture, fall's lamp with the sawn looking outline on the trunk, the line with winter in front, the row with winter cut by the frame's edge, and the small dark end. All six are being changed or dropped.
-- `out/stills/status/status-359-2.jpg`: Still 620. The table from straight above with the four globes in three stagings, a drawing from the numbers and not a render: the row of the first plan, its builder's arc and one critic's arc. Green numbers are distances of 240 mm or more between neighbours, red ones are less; globes shaken together need 240 mm.
-- `out/stills/status/status-359-3.jpg`: Still: summer rest hero, hd, draft
-- `out/stills/status/status-359-4.jpg`: Still: spring landed hero, hd, draft
+- `out/stills/status/status-360-1.jpg`: Still 621. The foot of the tree from the close camera in winter, spring, summer and fall at rest, cut at the pictures' own size, the main branch left and the remade foot right, the reviewer's sheet. Winter was drawn at 3840x2160 for another sheet; these eight are 1920x1080 at the final quality. Not on the main branch yet; the merge follows this status.
+- `out/stills/status/status-360-2.jpg`: Still 622. The first plan of the new cut above and the revised take list below on one time line, without the prompt opening. Each box is one take and each number is named in the columns below with its seconds. A draft: its cameras are not drawn and the cut tool has not checked it.
+- `out/stills/status/status-360-3.jpg`: Still 623. The cut tool joining a film from part of its frames, its builder's test on flat blue test pictures: a dark strip names the take, bar, beat, frame and time, an amber strip also says which frame stands in for a missing one. Not on the main branch yet.
+- `out/stills/status/status-360-4.jpg`: Still: spring rest hero, hd, draft
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-11-30 13:50 UTC
-clock: phase 6, tick of 45.2 minutes
-phase 6: 107.02 h used of its 12.00 h box
-allowance (after the review): 107.02 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 107.02 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-11-30 14:31 UTC
+clock: phase 6, tick of 40.8 minutes
+phase 6: 107.70 h used of its 12.00 h box
+allowance (after the review): 107.70 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 107.70 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
