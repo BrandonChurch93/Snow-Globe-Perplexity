@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
-import { describe, expect, it, vi } from 'vitest'
+import { afterAll, describe, expect, it, vi } from 'vitest'
 import * as L from '../tools/lib/handoff.mjs'
 import * as A from '../tools/lib/handoff-approve.mjs'
 import * as S from '../tools/lib/handoff-shaders.mjs'
@@ -12182,5 +12182,136 @@ describe('order 423, f: the file says that the doctor draws one frame of the fil
     expect(changed.endsWith(`and the test passed on another driver. ${SAYS}`), changed).toBe(true)
     // the one place of the tool that holds the sentence
     expect(A.NOT_STARTED).toBe(SAYS)
+  }, 900000)
+})
+
+/**
+ * Order 418 c: the stop of a render, on the tool's own road. The clone of these tests holds the build of this
+ * engine, a short test on record that passed here on a kept calibration picture, and a yes of Brandon that fits
+ * it, so that `node tools/handoff.mjs render` of the tool's own small run comes to its frames. At the place of the
+ * film's tool lies a stand-in (tests/handoff-film-stand-in.mjs, copied onto tools/master.mjs of the clone alone):
+ * it writes whole PNGs of the run's size, the record of each frame, the frame lines by the film tool's own
+ * function, and finished chunks with their records, and it waits before a frame that the plan of the test names.
+ * Everything else is the tool as it is: the line, the work in the background, its watch, its heartbeat, the stop.
+ * No real render of minutes runs here; the real road is measured in the small renders of the proof.
+ */
+describe('order 418, the stop of a render counts what lies on disk: the render line and the same line again, on the command line, with a stand-in at the place of the film\'s tool that writes real PNGs, their records and the frame lines of the film\'s tool', () => {
+  const LINUX = process.platform === 'linux'
+  const BUILT = fs.existsSync(rel('dist', 'build.json')) && readJson(rel('dist', 'build.json')).engineHash === E410 && fs.existsSync(rel('dist', 'index.html'))
+  // the seconds after which work that has not moved is ended by the tool itself, in these tests
+  const STILL = 45
+  const SWITCHES = `${SMALL410},still=${STILL}`
+  const FORMAT = Work.modeOf({ T: L.testSwitches(SMALL410) }, readJson(rel('config', 'showcase.json'))).format
+  type Job = { id: string; cmd: string; state: string; pid: number; processStart: string | null; stops?: number; doneBefore?: number | null; final?: boolean }
+  type Clone = { root: string; H: string; plan: (hold: number[]) => void; pngOk: (file: string, format: unknown) => boolean }
+
+  /** The clone, up to the render line. */
+  const clone = async (): Promise<Clone> => {
+    const { root, H } = scratch410({ ended: PASSED419 })
+    fs.rmSync(path.join(root, 'dist'), { recursive: true })
+    for (const n of ['dist', 'assets-full', 'public']) fs.symlinkSync(rel(n), path.join(root, n), 'junction')
+    const { machineId, rendererName } = await import('../tools/lib/browser.mjs')
+    const { pngOk } = await import('../tools/lib/frames.mjs')
+    // the calibration picture of this build that is kept on this machine, as the film's tool records it
+    const calibration = sha256('the calibration picture of the tests of order 418')
+    write410(path.join(root, 'out', 'work', 'master', 'calibration.json'), JSON.stringify({ sha256: calibration, engineHash: engineHash(), renderer: rendererName(false), machine: machineId() }))
+    // a short test that passed here on that picture, and a yes of Brandon that fits this machine, this build and that test
+    const testFilm = write410(path.join(H, 'test', 'the-test-film.mp4'), 'the test film of this test')
+    const report = write410(path.join(H, 'report-test.txt'), 'the report of the short test that passed here\n')
+    await passedTest410(root, H, { testFilm: { file: testFilm, sha256: L.sha256File(testFilm) }, longRun: [] }, { yes: false })
+    const test = readJson(path.join(H, 'test.json'))
+    test.identity = { ...test.identity, calibration }
+    fs.writeFileSync(path.join(H, 'test.json'), JSON.stringify(test))
+    const covered = ['hours', 'disk', 'power', 'restart', 'cloud', 'driver', 'awake'].map((kind) => ({ kind, text: 'covered by this yes' }))
+    const yes = A.renderApproval({ words: 'yes the full render may start', time: new Date(Date.parse(test.time) + 60000).toISOString(), machine: machineId(), identity: test.identity, test: { time: test.time, report: { path: report, sha256: L.sha256File(report) }, film: { path: testFilm, sha256: L.sha256File(testFilm) }, sheet: { path: 'none was made by this test', sha256: 'none' } }, projection: null, disk: { needBytes: 1, freeBytes: 2 }, longRun: covered, look: [], small: true })
+    fs.writeFileSync(path.join(H, A.APPROVAL_FILES.render), JSON.stringify(yes.record))
+    own422(H)
+    // the stand-in at the place of the film's tool, in this clone alone, and what its chunks name: the card and the browser the test passed on
+    fs.copyFileSync(rel('tests', 'handoff-film-stand-in.mjs'), path.join(root, 'tools', 'master.mjs'))
+    const plan = (hold: number[]) => void fs.writeFileSync(path.join(root, 'stand-in-film.json'), JSON.stringify({ graphics: test.identity.renderer, browser: `Chrome ${test.identity.chrome}`, calibration, hold }))
+    return { root, H, plan, pngOk }
+  }
+  /** The render line, and the same line again for as long as it answers RUNNING. */
+  const follow = (root: string) => {
+    let said = line410(root, 'render', [], SWITCHES)
+    for (let n = 0; n < 60 && said.code === 3; n++) said = line410(root, 'render', [], SWITCHES)
+    return said
+  }
+  /**
+   * What lies on disk of film B in the clone, read by this test itself: the finished chunks by their records, and
+   * the PNGs in work that are whole by the film tool's own check (pngOk of tools/lib/frames.mjs) and have their
+   * record beside them; and every file of both folders by its sha256, its size and its time of change.
+   */
+  const onDisk = (c: Clone) => {
+    const chunks = path.join(c.root, 'out', 'master', 'test', 'film-b')
+    const work = path.join(c.root, 'out', 'work', 'master', 'test', 'film-b')
+    const names = (dir: string) => (fs.existsSync(dir) ? fs.readdirSync(dir).sort() : [])
+    const finished = names(chunks).filter((n) => n.endsWith('.json') && fs.existsSync(path.join(chunks, n.replace(/\.json$/, '.mp4')))).map((n) => readJson(path.join(chunks, n)) as { first: number; last: number; frames: number })
+    const pngs: number[] = []
+    const files: Record<string, string> = {}
+    const fact = (f: string) => void (files[path.relative(c.root, f)] = `${L.sha256File(f)} ${fs.statSync(f).size} ${fs.statSync(f).mtimeMs}`)
+    for (const n of names(chunks)) fact(path.join(chunks, n))
+    for (const dir of names(work).filter((n) => n.startsWith('frames-'))) {
+      for (const n of names(path.join(work, dir))) {
+        const f = path.join(work, dir, n)
+        fact(f)
+        if (/^\d{6}\.png$/.test(n) && c.pngOk(f, FORMAT) && readJson(f.replace(/\.png$/, '.json')).index === Number(n.slice(0, 6))) pngs.push(Number(n.slice(0, 6)))
+      }
+    }
+    return { chunks: finished.map((r) => `${r.first}-${r.last}`), pngs, frames: finished.reduce((n, r) => n + r.frames, 0) + pngs.length, files }
+  }
+  /** A stop: the line and the same line again until it ends, and then the record of the work, the heartbeat and the disk. */
+  const stop = (c: Clone) => {
+    const said = follow(c.root)
+    return { said, job: readJson(path.join(c.H, 'job.json')) as Job, beat: readJson(path.join(c.H, 'heartbeat.json')) as { id: string; framesDone?: number }, disk: onDisk(c) }
+  }
+  type Pair = Clone & { one: ReturnType<typeof stop>; two: ReturnType<typeof stop> }
+  /**
+   * The watched pair, run once for the tests of this part: the render line with the stand-in held before frame 9
+   * until the tool ends it for standing still, and the same line again with the stand-in held before frame 10.
+   */
+  let ran: Promise<Pair> | null = null
+  const roots: string[] = []
+  const watchedPair = () =>
+    (ran ??= (async () => {
+      const c = await clone()
+      roots.push(c.root)
+      c.plan([9])
+      const one = stop(c)
+      c.plan([10])
+      const two = stop(c)
+      return { ...c, one, two }
+    })())
+  afterAll(() => {
+    for (const root of roots) sweep410(root)
+  })
+
+  /** The first words of the line the film's tool writes for a frame of the chunk that is not finished. */
+  const FRAME_LINE = (frame: number) => `[1] ${filmToolLine({ chunk: { first: 6, last: 11 }, frame, seconds: 0, left: 0, average: 0, samples: 2 }).split(' · ').slice(0, 3).join(' · ')} · `
+  const STOOD = new RegExp(`^FAIL: "render" was stopped before it ended: it stood still: nothing moved for \\d+ s \\(no line of the tool it had started, no new frame, no file of the work that grew\\), so the tool ended it and the browsers it had recorded\\. The last line that tool wrote: "(.+)"\\. Nothing finished is lost\\. `)
+
+  it.skipIf(!LINUX || !BUILT)('418 c, command line, the watched pair: node tools/handoff.mjs render and the same line again, with the stand-in of the film\'s tool held before frame 9 and after the restart before frame 10. The first stop is recorded with the 15 frames that lie on disk (two finished chunks and three PNGs in work). The restart keeps the three PNGs and draws one more. The second stop is recorded with the 16 frames that lie on disk and not with fewer, the last heartbeat of that work says 16 too, and the stop is not final: its sentence names the render line and does not say that no more frames were done', async () => {
+    const p = await watchedPair()
+    // the first stop: the tool ended the work for standing still, and counted what lay on disk
+    expect(p.one.said.code, p.one.said.out).toBe(1)
+    expect(p.one.said.last).toMatch(STOOD)
+    expect(STOOD.exec(p.one.said.last)![1]).toContain(FRAME_LINE(8))
+    expect({ chunks: p.one.disk.chunks, pngs: p.one.disk.pngs, frames: p.one.disk.frames }).toEqual({ chunks: ['0-5', '12-17'], pngs: [6, 7, 8], frames: 15 })
+    expect({ state: p.one.job.state, stops: p.one.job.stops, doneBefore: p.one.job.doneBefore, final: p.one.job.final }).toEqual({ state: 'stopped', stops: 1, doneBefore: 15, final: false })
+    // the second stop: one more frame lies there, and what lay there at the first stop is the same by sha256, size and time of change
+    expect(p.two.said.code, p.two.said.out).toBe(1)
+    expect(p.two.said.last).toMatch(STOOD)
+    expect(STOOD.exec(p.two.said.last)![1]).toContain(FRAME_LINE(9))
+    expect({ chunks: p.two.disk.chunks, pngs: p.two.disk.pngs, frames: p.two.disk.frames }).toEqual({ chunks: ['0-5', '12-17'], pngs: [6, 7, 8, 9], frames: 16 })
+    expect(Object.fromEntries(Object.keys(p.one.disk.files).map((f) => [f, p.two.disk.files[f]]))).toEqual(p.one.disk.files)
+    // it is another start of the work than the first, and its last heartbeat holds what lies on disk
+    expect(p.two.job.id).not.toBe(p.one.job.id)
+    expect(p.two.beat).toMatchObject({ id: p.two.job.id, framesDone: 16 })
+    // the count stored at the second stop is not smaller than what lies on disk, and the stop is not final
+    expect(p.two.job.doneBefore).toBeGreaterThanOrEqual(p.two.disk.frames)
+    expect({ state: p.two.job.state, stops: p.two.job.stops, doneBefore: p.two.job.doneBefore, final: p.two.job.final }).toEqual({ state: 'stopped', stops: 2, doneBefore: 16, final: false })
+    expect(p.two.said.last.endsWith(`Nothing finished is lost. ${A.RENDER_ASKS_AGAIN}`), p.two.said.last).toBe(true)
+    expect(p.two.said.out).not.toContain('no more frames were done')
+    expect(p.two.said.out).not.toContain('Do not run the line again')
   }, 900000)
 })
