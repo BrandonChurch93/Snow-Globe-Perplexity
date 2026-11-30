@@ -1,0 +1,28 @@
+film-hd-04 (frame_helper_2), marker
+commit drawn on: 87841641053f204eea0cb5459dd1c730038162db
+engine hash (READ from dist/build.json): edec10f0bc22222c
+calibration pixelsSha256 (READ from out/work/master/calibration.json): b787bfddbdcb884b3aec15586ae903a16d802c3c99d24e5b98b8aa78d3ed049b
+
+piece frames 1368 to 1439
+chunk: out/work/film/b-hd-final/chunk-1368-1438.mp4
+sha256 in its record: 3e826a1e9504c165da75070551c6aecc63fbeeaf5e09e3b9259dc68a7292e90b
+tool line: rendered 36 frames at 96.08 s a frame
+wall time: 3486 s (23:31:57 Nov 29 to 00:30:03 Nov 30 UTC), one run, exit 0
+
+piece frames 1440 to 1511
+chunk: out/work/film/b-hd-final/chunk-1440-1510.mp4
+sha256 in its record: 7deaf19d5141fd133bdcc2dabb66c223027388c3e20b527b58811f31b2a58d92
+tool line: rendered 36 frames at 68.15 s a frame
+wall time: 2479 s (00:30:20 to 01:11:39 UTC Nov 30), one run, exit 0
+
+piece frames 1512 to 1583
+chunk: out/work/film/b-hd-final/chunk-1512-1582.mp4
+sha256 in its record: 8e64550e8c5fd347d256f1c45a403b4718e008c7e2746a26c90b3d4e4d53f12b
+tool line: rendered 36 frames at 69.35 s a frame
+wall time: 2521 s (01:11:55 to 01:53:56 UTC Nov 30), one run, exit 0
+
+each file's own sha256 was computed and equals the value in its record.
+check before the marker: git diff --name-only 87841641053f204eea0cb5459dd1c730038162db HEAD | grep -vc '^out/work/' printed 0
+first frame of chunk-1368-1438.mp4 opened at full size (1920 x 1080): a glass globe filled with a pink swirl of petals and a warm light inside, on a mossy stone base with roots, pink petals lying on a dark table, out of focus pink and warm lights behind; no blockout shapes, no black frame, no error text seen.
+no line about values that are no number was printed. --join was never added. not run: nothing of the list.
+Mon Nov 30 01:54:33 UTC 2026
