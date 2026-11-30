@@ -31,6 +31,10 @@ const TEST_WORD_LINE = 'node tools/handoff.mjs upload-test'
 // One test of the tool's own tests is run by its name at the end of a small flow, in the clone, after every line of
 // the file. It is no line of the file, and it is taken only as this one line, word for word.
 const OWN_TEST = { name: 'own-test-status-guard', line: 'node .github/handoff-proof/own-test.mjs "SHOULD 5, a, 414 g"' }
+// Order 410, MUST 1: one more, run just before it. A tool with a real tree of processes under it is ended on this
+// machine, each process by its number and its start. It is taken only as this one line too, word for word.
+const OWN_TREE = { name: 'own-test-tree', line: 'node .github/handoff-proof/own-test.mjs "410 MUST 1 a 2"' }
+const OWN_TESTS = [OWN_TREE, OWN_TEST]
 const lines = []
 const say = (t = '') => lines.push(t)
 say(`===== VERDICT of ${job} =====`)
@@ -41,7 +45,7 @@ function provenance(r) {
   const e = r.evidence
   if (mode === 'shaders' && shaderRows.has(r.name) && !e) return { label: 'the shader job ran its own line, not a guide command' }
   if (mode === 'upload' && r.name === 'upload-test' && r.line === TEST_WORD_LINE && !e) return { label: "the upload's own test, by design not a guide command" }
-  if (mode === 'small' && r.name === OWN_TEST.name && r.line === OWN_TEST.line && !e) return { label: "one of the tool's own tests, by its name, by design not a guide command" }
+  if (mode === 'small' && OWN_TESTS.some((t) => r.name === t.name && r.line === t.line) && !e) return { label: "one of the tool's own tests, by its name, by design not a guide command" }
   if (e?.source !== 'bootstrap' && e?.source !== 'clone') return { problem: 'no recorded guide source for the command that ran' }
   try {
     const checked = planGuideLine(written[e.source], e.selector, e.source, { branch: process.env.PROOF_BRANCH ?? e.branch })
@@ -86,8 +90,8 @@ if (['small', 'uhd', 'installs'].includes(mode)) {
 if (mode === 'small') {
   // step 2 is begun in the outer folder: the status line there, the cd line, the status line again (2.1)
   expect.add('status-step2-outside').add('cd-step2').add('status-step2')
-  // the one test of the tool's own tests that every small flow runs last: a job that did not reach it says so
-  expect.add(OWN_TEST.name)
+  // the tests of the tool's own tests that every small flow runs last: a job that did not reach one says so
+  for (const t of OWN_TESTS) expect.add(t.name)
   try {
     if (chooseGuideLine(written.clone, 'approve-render', true)) {
       expect.add('render-refuses-unapproved').add('approve-render-before-first').add('approve-render-after-mid-test')

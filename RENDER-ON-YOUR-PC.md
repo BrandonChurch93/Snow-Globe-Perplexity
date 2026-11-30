@@ -117,9 +117,9 @@ silence: the line that finds the work gone says so with this `FAIL:`. The table 
 of each word the sentence names no line.
 
 When a line finds stopped work, it first ends what that work left behind, and says so in a line that begins
-`MEASURED: ended` and ends `left by the handoff`. When the tool clears stopped work, it only ends a tool it
-started itself and a browser it recorded with this clone's own profile, each known by its process number and
-the time it was started. Do not close another Chrome window or process yourself.
+`MEASURED: ended` and holds the words `left by the handoff`. When the tool clears stopped work, it only ends a
+tool it started itself, what that tool had started, and a browser it recorded with this clone's own profile,
+each known by its number and the time it was started. Do not close another Chrome window or process yourself.
 
 Every start of the tool ends with one last line, `RUNNING:`, `PASS:` or `FAIL:`, inside ten minutes. Work that
 died without a last word of its own leaves a `FAIL:` too, and the line `THE REPORT` beside it names a report that
@@ -162,16 +162,19 @@ row here:
 
 One stop the tool makes itself. Work in the background that stands still is ended by the tool: when a tool it
 started has written no line, finished no new frame and written no file of the work for 45 minutes (longer on a
-machine whose short test measured slow frames), the work ends that tool and the browsers it recorded, and the
-last line says `FAIL: "<word>" was stopped before it ended: it stood still`, with how long nothing moved and the
-last line that tool wrote. It is a stop like every other: it is counted, nothing finished is lost, and the rule
-above holds for it.
+machine whose short test measured slow frames), the work ends that tool, all that the tool had started and the
+browsers it recorded, and the last line says `FAIL: "<word>" was stopped before it ended: it stood still`, with
+how long nothing moved and the last line that tool wrote. It is a stop like every other: it is counted, nothing
+finished is lost, and the rule above holds for it.
 
-The tool says an end only after it has looked and found the process gone. Where a process on its records still
-lives and the tool cannot show that it is the tool's own, the tool leaves it: the last line gives the number of
-that process and why it was left, its record stays, the status names it again for as long as it lives, and no
-work is started beside it. Stop and report then. Where the process under a number is shown to be another one
-than the record means, the tool says so with the number, leaves that process alone and takes the record away.
+The tool says an end only after it has looked and found the process gone. Each process is ended by its own
+number and the time it was started, and so is each one that a tool on the records had started: the tool reads
+what hangs under that tool before it ends it. Where a process on its records, or one that such a tool had
+started, still lives and the tool cannot show that it is the tool's own, the tool leaves it: the last line gives
+the number of that process and why it was left, its record stays, the status names it again for as long as it
+lives, and no work is started beside it. Stop and report then. Where the process under a number is shown to be
+another one than the record means, the tool says so with the number, leaves that process alone and takes the
+record away.
 
 A Chrome that the tool opened and that does not close when the tool asks it to is ended by the tool itself.
 The tool ends the one process it started itself directly, and each process which that Chrome started by its

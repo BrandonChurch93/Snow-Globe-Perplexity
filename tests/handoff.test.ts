@@ -2621,12 +2621,15 @@ describe('order 312, the join: the two parts on one head, and a run that nobody 
     expect(tool).not.toMatch(/killTree\(/)
     expect(tool).not.toMatch(/stopVerifiedProcess\(/)
     const calls = [...tool.matchAll(/endRecorded\(([^)]*)\)/g)].map((m) => m[1])
-    expect(calls.sort()).toEqual(['child', '{ pid: job.pid, started: job.processStart ?? null }'])
+    expect(calls.sort()).toEqual(['{ pid: job.pid, started: job.processStart ?? null }'])
+    // order 410, MUST 1: the sweep ends the tool of a record with all that it had started, by the one road of trees
+    expect([...tool.matchAll(/endRecordedTree\(([^)]*)\)/g)].map((m) => m[1])).toEqual(['child, { spare }'])
     const watchdog = tool.slice(tool.indexOf('if (!LONG.includes(cmd)) {'), tool.indexOf('}, limit * 1000).unref()'))
     expect(watchdog).toContain('left = sweepLeftovers(ctx)')
     const swept = tool.slice(tool.indexOf('function sweepLeftovers(ctx) {'), tool.indexOf('const jobWho = '))
     expect(swept).toContain("const kids = readOr(file('children.json'), [])")
-    expect(swept).toContain('const r = endRecorded(child)')
+    expect(swept).toContain('const tree = endRecordedTree(child, { spare })')
+    expect(swept).toContain('const r = tree.root')
     expect(swept).toContain('const browsers = sweepBrowsers(ctx.H, ')
     // a live process of this test: a bare number and a wrong start token end nothing; its own token ends it
     const child = spawnSync(process.execPath, ['-e', 'const c = require("child_process").spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { detached: true, stdio: "ignore" }); c.unref(); console.log(c.pid)'], { encoding: 'utf8' })
@@ -5005,7 +5008,7 @@ describe('order 396: work in the background that has stood still for a stated ti
     // the file names the new FAIL once, where it lists the stops, with the number; no command is added
     const flat = guide.replace(/\s+/g, ' ')
     expect(flat.split('it stood still').length - 1).toBe(1)
-    expect(flat).toContain(`One stop the tool makes itself. Work in the background that stands still is ended by the tool: when a tool it started has written no line, finished no new frame and written no file of the work for ${L.STILL_MINUTES} minutes (longer on a machine whose short test measured slow frames), the work ends that tool and the browsers it recorded, and the last line says \`FAIL: "<word>" was stopped before it ended: it stood still\`, with how long nothing moved and the last line that tool wrote. It is a stop like every other: it is counted, nothing finished is lost, and the rule above holds for it.`)
+    expect(flat).toContain(`One stop the tool makes itself. Work in the background that stands still is ended by the tool: when a tool it started has written no line, finished no new frame and written no file of the work for ${L.STILL_MINUTES} minutes (longer on a machine whose short test measured slow frames), the work ends that tool, all that the tool had started and the browsers it recorded, and the last line says \`FAIL: "<word>" was stopped before it ended: it stood still\`, with how long nothing moved and the last line that tool wrote. It is a stop like every other: it is counted, nothing finished is lost, and the rule above holds for it.`)
     // (order 423, d: the row says what the tool knows when it answers, and no more)
     // (order 422, point 4: rule 9 of the file gained a line, so the two lines lie one line further down)
     expect(guide.split('\n')[74]).toContain('| `RUNNING:` | 3 | the work was alive in the background when the line answered | run the very same line again, as often as it takes. Start nothing else in between |')
@@ -12546,4 +12549,217 @@ describe('order 418, d: a plain file in the folder of the delivery under a name 
       f.end()
     }
   }, 120000)
+})
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Order 410, the watch (MUST 1, 5, 2, 3, 8, with order 414 h and order 418 f). The road is the command line, with
+// the word of the tool's own tests and its stand-in tool, in a copy of the tools in a folder of its own.
+const scratchWatch = () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'order-410-watch-'))
+  fs.cpSync(rel('tools'), path.join(root, 'tools'), { recursive: true })
+  return { root, H: path.join(root, 'out', 'work', 'handoff') }
+}
+/** What the stand-ins of a clone wrote of their starts: the numbers of each one and of what it started. */
+const startsWatch = (H: string): { tool: number; browser: number | null; child?: number; grandchild?: number }[] => {
+  try {
+    return readJson(path.join(H, 'still-test', 'starts.json'))
+  } catch {
+    return []
+  }
+}
+/** One call of the line of the word of the tool's own tests, as an agent makes it. */
+const lineWatch = (root: string, how: string, still = 3) => line410(root, 'still-test', [], `fast-watch,still=${still},stand-in=${how}`)
+/** The line run again while it answers RUNNING, `most` times at most: this is the test's own limit. */
+const toItsEndWatch = (root: string, how: string, still = 3, most = 4) => {
+  let r = lineWatch(root, how, still)
+  for (let n = 1; n < most && r.code === 3; n++) r = lineWatch(root, how, still)
+  return r
+}
+const waitWatch = (ms: number) => new Promise((r) => setTimeout(r, ms))
+/** True once no process lives under this number, looked at for five seconds. */
+const goneWatch = async (pid: number) => {
+  for (let n = 0; n < 50; n++) {
+    if (Machine.processStart(pid) === null) return true
+    await waitWatch(100)
+  }
+  return false
+}
+/** What a test started is ended with it, and its folder is taken away. */
+const sweepWatch = (root: string, more: (number | null | undefined)[] = []) => {
+  const H = path.join(root, 'out', 'work', 'handoff')
+  for (const pid of [...more, ...startsWatch(H).flatMap((s) => [s.tool, s.browser, s.child, s.grandchild])]) {
+    try {
+      if (typeof pid === 'number' && pid > 1) process.kill(pid, 'SIGKILL')
+    } catch {}
+  }
+  sweep410(root)
+}
+
+describe('order 410, MUST 1: a tool that the work started is ended with all that it had started, each one by its number and its start', () => {
+  const LINUX = process.platform === 'linux'
+  const NO_START_READ = 'its start could not be read, so the tool cannot show that it is the process that was looked at'
+
+  it.skipIf(!LINUX)('410 MUST 1 a 1, command line: a started tool hangs, with a process of its own under it that has started one more (the reader\'s case of the worker that lived on under process 1). The stop of the watch ends the three, each looked at until it is gone, and the line of the count says how many hung under the tool', async () => {
+    const { root, H } = scratchWatch()
+    try {
+      const r = toItsEndWatch(root, 'tree')
+      expect(r.code, r.out).toBe(1)
+      const [start] = startsWatch(H)
+      expect(start.child).toBeGreaterThan(1)
+      expect(start.grandchild).toBeGreaterThan(1)
+      // red on the commit before: the two that hung under the tool live on, handed on to another process
+      expect(await goneWatch(start.tool), 'the tool').toBe(true)
+      expect(await goneWatch(start.child as number), 'what the tool had started').toBe(true)
+      expect(await goneWatch(start.grandchild as number), 'what that one had started').toBe(true)
+      expect(r.out).toContain('MEASURED: ended 1 recorded tool and 0 recorded browsers left by the handoff, and 2 processes that a recorded tool had started')
+      // the sentence of the stop is the one of every stop of the watch, and no record of a tool is left
+      expect(r.last).toContain('so the tool ended it and the browsers it had recorded. The last line that tool wrote: "stand-in: a tree is started".')
+      expect(r.last.endsWith('Nothing finished is lost. Run the same line again and it carries on: node tools/handoff.mjs still-test')).toBe(true)
+      expect(fs.existsSync(path.join(H, 'children.json'))).toBe(false)
+      // the same line again carries on and ends well: nothing was left that stands in its way
+      const again = toItsEndWatch(root, 'tree')
+      expect(again.code, again.out).toBe(0)
+    } finally {
+      sweepWatch(root)
+    }
+  }, 240000)
+
+  it('410 MUST 1 a 2, by the function, with a real tree on this system: a tool that has started a process which has started one more. What hangs under it is read first, from the top down, and nothing is sent for that; then the three are ended, each by its number and its start, and each is gone when the function says so', async () => {
+    const Processes: any = await import('../tools/lib/handoff-processes.mjs')
+    const { spawn } = await import('node:child_process')
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'order-410-tree-'))
+    const tool = spawn(process.execPath, [rel('tools', 'handoff-stand-in.mjs'), 'tree', dir, '5'], { stdio: 'ignore', windowsHide: true })
+    let start: { tool: number; child?: number; grandchild?: number } | undefined
+    try {
+      for (let n = 0; n < 300 && !start?.grandchild; n++) {
+        await waitWatch(100)
+        try {
+          start = readJson(path.join(dir, 'starts.json'))[0]
+        } catch {}
+      }
+      expect(start?.tool).toBe(tool.pid)
+      const child = start?.child as number
+      const grandchild = start?.grandchild as number
+      expect(child).toBeGreaterThan(1)
+      expect(grandchild).toBeGreaterThan(1)
+      const started = Machine.processStart(tool.pid as number) as string
+      expect(started).toBeTruthy()
+      const record = { pid: tool.pid as number, started }
+      // read, and nothing is sent: the three live after it
+      const under = Processes.startedUnder(record)
+      expect(under.unshown).toEqual([])
+      const numbers = under.own.map((r: { pid: number }) => r.pid)
+      expect(numbers).toContain(child)
+      expect(numbers).toContain(grandchild)
+      expect(numbers.indexOf(child)).toBeLessThan(numbers.indexOf(grandchild))
+      // each of the two is read with the start it has (on Windows a process of the system may hang under a program
+      // with no window of its own, so the list may hold more than the two)
+      for (const pid of [child, grandchild]) expect(under.own.find((r: { pid: number }) => r.pid === pid).started, `process ${pid}`).toBe(Machine.processStart(pid))
+      expect(Machine.processStart(tool.pid as number)).toBe(started)
+      // ended: the tool and all under it, and each is gone by the time it is said
+      const said = Processes.endRecordedTree(record)
+      expect(said.root).toEqual({ is: 'ended', pid: tool.pid, why: '' })
+      expect(said.left).toEqual([])
+      expect(said.ended).toContain(child)
+      expect(said.ended).toContain(grandchild)
+      for (const pid of [tool.pid as number, child, grandchild]) expect(await goneWatch(pid), `process ${pid}`).toBe(true)
+      // a second call finds no process under the number and sends nothing
+      expect(Processes.endRecordedTree(record)).toEqual({ root: { is: 'gone', pid: tool.pid, why: '' }, ended: [], left: [] })
+    } finally {
+      for (const pid of [tool.pid, start?.child, start?.grandchild]) {
+        try {
+          if (typeof pid === 'number' && pid > 1) process.kill(pid, 'SIGKILL')
+        } catch {}
+      }
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  }, 240000)
+
+  it('410 MUST 1 a 3, by the function\'s own seam, as on Windows, where the number of a parent stays with a process for good: a process that is older than the one under the number of its parent gets no end and is not named, with all under it; one whose start cannot be read is left and named, with all under it; a browser that the sweep left before is not taken; and where the processes cannot be read nothing is ended at all', async () => {
+    const Processes: any = await import('../tools/lib/handoff-processes.mjs')
+    const row = (pid: number, parent: number, ms: number | null) => ({ pid, parent, started: ms === null ? null : `t${ms}`, startedMs: ms, program: null, command: '' })
+    // this process is 77 and comes from 70; the tool is 500
+    const rows = [row(1, 0, 1), row(70, 1, 50), row(77, 70, 60), row(20, 1, 100), row(500, 77, 1000), row(600, 500, 2000), row(610, 600, 2500), row(700, 500, 400), row(710, 700, 3000), row(900, 500, null), row(950, 900, 4000), row(800, 500, 2200), row(810, 800, 2300)]
+    const facts = (pids: number[], all: { pid: number }[]) => all.filter((r) => pids.includes(r.pid))
+    const signals: number[][] = []
+    let ended: number[] = []
+    const seam = {
+      who: (r: { pid: number }) => ({ is: ended.includes(r.pid) ? 'gone' : 'same', pid: r.pid, why: '' }),
+      signal: (list: { pid: number }[]) => {
+        signals.push(list.map((r) => r.pid))
+        ended = list.map((r) => r.pid)
+        return new Map(list.map((r) => [r.pid, 'ended']))
+      },
+      table: () => rows.filter((r) => !ended.includes(r.pid)),
+      facts,
+      self: 77,
+      system: 'win32',
+    }
+    const record = { pid: 500, started: 't1000' }
+    const above = (pid: number) => `the process above it (${pid}) could not be shown to be the tool's, so nothing shows who started this one`
+    expect(Processes.startedUnder(record, { ...seam, spare: [800] })).toEqual({ own: [{ pid: 600, started: 't2000' }, { pid: 610, started: 't2500' }], unshown: [{ pid: 900, why: NO_START_READ }, { pid: 950, why: above(900) }] })
+    expect(signals).toEqual([])
+    const said = Processes.endRecordedTree(record, { wait: 200, spare: [800], seam })
+    expect(signals).toEqual([[500, 600, 610]])
+    expect(said).toEqual({ root: { is: 'ended', pid: 500, why: '' }, ended: [600, 610], left: [{ pid: 900, started: null, why: NO_START_READ }, { pid: 950, started: null, why: above(900) }] })
+    // the tool of the record is this process, or one this process comes from: nothing under it is taken
+    expect(Processes.startedUnder({ pid: 70, started: 't50' }, seam)).toEqual({ own: [], unshown: [] })
+    // the processes of the machine cannot be read: no end goes out, the tool is left, and the reason is said
+    ended = []
+    signals.length = 0
+    const dark = Processes.endRecordedTree(record, { wait: 200, seam: { ...seam, table: () => null } })
+    expect(signals).toEqual([])
+    expect(dark).toEqual({ root: { is: 'left', pid: 500, why: 'the processes of this machine could not be read, so the tool does not know what this one started, and it ends no process whose tree it cannot read' }, ended: [], left: [] })
+  })
+
+  it('410 MUST 1 a 4, the hosted proof: both flows run the test of the real tree by its name in a small flow, just before the test they ran last already, as no line of the file; the verdict wants its row in a small job only and takes no other line under its name; the test is skipped on no system; the file names what is ended and gains no command', () => {
+    const src = (...p: string[]) => fs.readFileSync(rel(...p), 'utf8').replace(/\r\n/g, '\n')
+    const NAME = '410 MUST 1 a 2'
+    const LINE = `node .github/handoff-proof/own-test.mjs "${NAME}"`
+    const SAYS = 'MEASURED: 1 test of the tool ran and passed'
+    const tests = src('tests', 'handoff.test.ts')
+    // one test has the name the flows ask for, and it is skipped by no condition that is known before it starts
+    expect(tests.split(`('${NAME}, by the function, with a real tree on this system: `).length - 1).toBe(1)
+    expect(tests).toContain(`  it('${NAME}, by the function, with a real tree on this system: `)
+    const sh = src('.github', 'handoff-proof', 'flow.sh')
+    const ps = src('.github', 'handoff-proof', 'flow.ps1')
+    const shLine = `  PROOF_GUIDE= line own-test-tree 0 '${LINE}' '${SAYS}'\n`
+    expect(sh.split(shLine).length - 1).toBe(1)
+    expect(sh.indexOf(shLine)).toBeGreaterThan(sh.lastIndexOf('line upload-after-clean 1 upload'))
+    expect(sh.indexOf(shLine)).toBeLessThan(sh.indexOf('line own-test-status-guard '))
+    const psLines = `  $GuideOfFlow = $script:ProofGuide\n  $script:ProofGuide = ''\n  Line 'own-test-tree' '0' '${LINE}' '${SAYS}'\n  $script:ProofGuide = $GuideOfFlow\n`
+    expect(ps.split(psLines).length - 1).toBe(1)
+    expect(ps.indexOf(psLines)).toBeGreaterThan(ps.lastIndexOf("Line 'upload-after-clean' '1' 'upload'"))
+    expect(ps.indexOf(psLines)).toBeLessThan(ps.indexOf("Line 'own-test-status-guard' "))
+    // the verdict: wanted in a small job and in no other; a row of that name with another line is no test of the tool
+    const out = fs.mkdtempSync(path.join(os.tmpdir(), 'order-410-tree-row-'))
+    try {
+      const verdict = (mode: string) => spawnSync(process.execPath, [rel('.github', 'handoff-proof', 'verdict.mjs'), out, 'job-x', ''], { encoding: 'utf8', env: { ...process.env, PROOF_MODE: mode, PROOF_BRANCH: '', GITHUB_STEP_SUMMARY: '' } }).stdout
+      expect(verdict('small')).toContain('  - own-test-tree: never ran (the job stopped before it)')
+      for (const mode of ['uhd', 'installs', 'shaders', 'upload']) expect(verdict(mode), mode).not.toContain('own-test-tree')
+      fs.writeFileSync(path.join(out, 'clone-path.txt'), rel())
+      const row = (line: string, code: string, ok: string, says: string) => fs.writeFileSync(path.join(out, 'results.tsv'), `${['own-test-tree', line, code, '0', ok, '1', says].join('\t')}\n`)
+      row(LINE, '0', 'yes', `${SAYS} in 900 ms on win32, node v20.0.0: the test`)
+      const good = verdict('small')
+      expect(good).toContain(`ok     own-test-tree\n       line   ${LINE}   (one of the tool's own tests, by its name, by design not a guide command)`)
+      expect(good).not.toContain('  - own-test-tree:')
+      row('node tools/handoff.mjs status', '0', 'yes', SAYS)
+      expect(verdict('small')).toContain('  - own-test-tree: no recorded guide source for the command that ran')
+      // the line of the other test under this name is not taken either
+      row('node .github/handoff-proof/own-test.mjs "SHOULD 5, a, 414 g"', '0', 'yes', SAYS)
+      expect(verdict('small')).toContain('  - own-test-tree: no recorded guide source for the command that ran')
+      row(LINE, '1', 'no', 'NOT RUN: the test was skipped on win32')
+      expect(verdict('small')).toContain('  - own-test-tree: MEASURED exit 1, STATED wanted 0 (NOT RUN: the test was skipped on win32)')
+    } finally {
+      fs.rmSync(out, { recursive: true, force: true })
+    }
+    // the file: what the tool ends, in its part of the stops, and no command more
+    const guide = src('RENDER-ON-YOUR-PC.md')
+    const flat = guide.replace(/\s+/g, ' ')
+    expect(flat).toContain('the work ends that tool, all that the tool had started and the browsers it recorded, and the last line says')
+    expect(flat).toContain('says so in a line that begins `MEASURED: ended` and holds the words `left by the handoff`. When the tool clears stopped work, it only ends a tool it started itself, what that tool had started, and a browser it recorded with this clone\'s own profile, each known by its number and the time it was started.')
+    expect(flat).toContain('Each process is ended by its own number and the time it was started, and so is each one that a tool on the records had started: the tool reads what hangs under that tool before it ends it. Where a process on its records, or one that such a tool had started, still lives and the tool cannot show that it is the tool\'s own, the tool leaves it:')
+    expect(guide).not.toContain('own-test')
+    expect(guideCommands(guide).size).toBe(27)
+  })
 })

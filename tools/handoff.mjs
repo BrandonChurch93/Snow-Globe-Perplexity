@@ -14,7 +14,7 @@ import * as L from './lib/handoff.mjs'
 import * as X from './lib/handoff-machine.mjs'
 import * as A from './lib/handoff-approve.mjs'
 import { rel } from './lib/paths.mjs'
-import { A_BROWSER, A_TOOL, endRecorded, leftAlive, leftSays, otherSays, sweepBrowsers, whoLives } from './lib/handoff-processes.mjs'
+import { A_BROWSER, A_STARTED, A_TOOL, endRecorded, endRecordedTree, leftAlive, leftSays, otherSays, sweepBrowsers, whoLives } from './lib/handoff-processes.mjs'
 import * as Place from './lib/handoff-place.mjs'
 // on Windows: a rename that waits for a file another program holds, here and in every node process started from here
 import './lib/handoff-win-fs.mjs'
@@ -384,6 +384,10 @@ const beatFile = () => file('heartbeat.json')
  * gone is said as ended. A record goes when its process is gone. A process that lives and is left keeps its
  * record, and its number is said with why; a process under the number of a record that is shown not to be the
  * record's is said with its number before the record goes.
+ * Order 410, MUST 1 (ruling 2 g): a tool on record is ended with all that it started: what hangs under it is read
+ * while it lives, and each of them is ended by its number and its start as the tool itself is. One of them that
+ * cannot be shown to be the tool's, or that lives on after the end, is left, named with its number and why, and
+ * put on the record of the started tools with the number of the tool it hung under.
  * @returns {string[]} what was left: each process with its number and why
  */
 function sweepLeftovers(ctx) {
@@ -391,17 +395,30 @@ function sweepLeftovers(ctx) {
   const left = []
   const browsers = sweepBrowsers(ctx.H, { say: (sentence) => ctx.say(sentence) })
   for (const r of browsers.left) left.push(leftSays(A_BROWSER, r))
+  // order 410, MUST 1 (ruling 2 g): the tool of a record is ended with all that it started, each one by its number
+  // and its start. A browser on record that the sweep above left alone is not ended as a process under a tool
+  const spare = browsers.left.map((r) => r.pid)
   let ended = 0
+  let under = 0
   const keep = []
   if (Array.isArray(kids)) {
     for (const child of kids) {
-      const r = endRecorded(child)
-      if (r.is === 'ended') ended++
-      else if (r.is === 'other') ctx.say(otherSays(A_TOOL, r))
+      // a record that names the tool it hung under (`of`) is of a process that was left at a sweep before
+      const what = child?.of ? A_STARTED : A_TOOL
+      const tree = endRecordedTree(child, { spare })
+      const r = tree.root
+      if (r.is === 'ended') child?.of ? under++ : ended++
+      else if (r.is === 'other') ctx.say(otherSays(what, r))
       else if (r.is === 'left') {
-        keep.push({ pid: child.pid, started: child.started ?? null, left: { why: r.why, time: new Date().toISOString() } })
-        left.push(leftSays(A_TOOL, r))
-        ctx.say(leftSays(A_TOOL, r))
+        keep.push({ pid: child.pid, started: child.started ?? null, ...(child.of ? { of: child.of } : {}), left: { why: r.why, time: new Date().toISOString() } })
+        left.push(leftSays(what, r))
+        ctx.say(leftSays(what, r))
+      }
+      under += tree.ended.length
+      for (const u of tree.left) {
+        keep.push({ pid: u.pid, started: u.started, of: child.of ?? child.pid, left: { why: u.why, time: new Date().toISOString() } })
+        left.push(leftSays(A_STARTED, u))
+        ctx.say(leftSays(A_STARTED, u))
       }
     }
   }
@@ -413,7 +430,8 @@ function sweepLeftovers(ctx) {
   } catch (e) {
     ctx.note(`the record of the started tools could not be ${keep.length ? 'written' : 'taken away'} at ${file('children.json')}: ${L.whyNotAt(file('children.json'), e)}`)
   }
-  if (ended || browsers.ended.length) ctx.say(`MEASURED: ended ${ended} recorded ${ended === 1 ? 'tool' : 'tools'} and ${browsers.ended.length} recorded ${browsers.ended.length === 1 ? 'browser' : 'browsers'} left by the handoff`)
+  // the sentence of the count stays as it was, and names what hung under the tools only where some of it was ended
+  if (ended || under || browsers.ended.length) ctx.say(`MEASURED: ended ${ended} recorded ${ended === 1 ? 'tool' : 'tools'} and ${browsers.ended.length} recorded ${browsers.ended.length === 1 ? 'browser' : 'browsers'} left by the handoff${under ? `, and ${under} ${under === 1 ? 'process' : 'processes'} that a recorded tool had started` : ''}`)
   return left
 }
 

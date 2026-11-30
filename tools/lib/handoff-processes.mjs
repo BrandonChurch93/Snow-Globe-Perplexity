@@ -316,6 +316,155 @@ export function endRecorded(record, { profile = null, wait = END_LOOK_MS } = {})
   }
 }
 
+/** What the sweep calls a process that a tool on record had started, and that it found under that tool. */
+export const A_STARTED = 'a process that a tool of this tool had started'
+
+/**
+ * Order 410, MUST 1 (ruling 2 g): what hangs under the process of a record that is shown to be the record's own:
+ * every process that carries its number as the number of its parent, what those started, and so on down. Each is
+ * read with its start. A process is the tool's to end (`own`) where its start was read and is not before the start
+ * of the process above it: a number is given out again, so a process that is older than the one under the number
+ * of its parent was started by another, and is neither the tool's nor named, with all that hangs under it. A
+ * process is `unshown`, with why, where its start could not be read; what hangs under an unshown process is
+ * unshown too, for nothing then shows who started it. This process and the ones it comes from are never among
+ * them, and nothing is taken where the record names one of those. `spare` are numbers that were looked at before
+ * and left alone (the browsers on record that the sweep left): they are not taken, with all that hangs under them.
+ * It is read and nothing is sent.
+ * What is not found: a process that a tool started and that is no longer under it. Linux and macOS hand a process
+ * whose parent is gone on to another one, so what a tool started is found only while that tool, and every process
+ * between the two, lives.
+ * @param {{ pid: number, started: string }} record the tool, shown to live under its number with this start
+ * @param {{ table?: typeof processTable, facts?: typeof processFacts, self?: number, system?: string, spare?: Iterable<number> }} [seam]
+ *   the list, the facts, this process and the system from outside, for the tool's own tests
+ * @returns {{ own: { pid: number, started: string }[], unshown: { pid: number, why: string }[] } | null} `own`
+ *   from the top down, each after the one above it. Null where the system could not be asked for its processes
+ */
+export function startedUnder(record, { table = processTable, facts = processFacts, self = process.pid, system = process.platform, spare = [] } = {}) {
+  const all = table()
+  if (!all) return null
+  const above = aboveOf(all, self)
+  if (record.pid === self || above.has(record.pid)) return { own: [], unshown: [] }
+  const spared = new Set(spare)
+  const picked = new Set([record.pid])
+  /** @type {number[]} */
+  const order = []
+  for (let grew = true; grew; ) {
+    grew = false
+    for (const r of all) {
+      if (picked.has(r.pid) || !picked.has(r.parent) || r.pid === self || above.has(r.pid) || spared.has(r.pid) || !validPid(r.pid)) continue
+      picked.add(r.pid)
+      order.push(r.pid)
+      grew = true
+    }
+  }
+  if (!order.length) return { own: [], unshown: [] }
+  const rows = facts([record.pid, ...order], all)
+  if (!rows) return null
+  const by = new Map(rows.map((r) => [r.pid, r]))
+  const grain = startGrain(system)
+  const top = by.get(record.pid)
+  /** @type {Map<number, number | null>} the processes that are shown, each with its start in milliseconds */
+  const shown = new Map([[record.pid, top && top.started === record.started ? top.startedMs : startedAt(record.started)]])
+  const dark = new Set()
+  const own = []
+  const unshown = []
+  for (const pid of order) {
+    const r = by.get(pid)
+    if (!r) {
+      // no row: it is gone by now, or the system does not let this user read it. One that still lives is named
+      const listed = all.find((x) => x.pid === pid)
+      if (listed && numberLives(pid) && (shown.has(listed.parent) || dark.has(listed.parent))) {
+        dark.add(pid)
+        unshown.push({ pid, why: NO_START_READ })
+      }
+      continue
+    }
+    if (dark.has(r.parent)) {
+      dark.add(pid)
+      unshown.push({ pid, why: `the process above it (${r.parent}) could not be shown to be the tool's, so nothing shows who started this one` })
+      continue
+    }
+    // the process under the number of its parent is none of this tree by now
+    if (!shown.has(r.parent)) continue
+    const from = shown.get(r.parent)
+    if (r.startedMs === null || !r.started || from === null || from === undefined) {
+      dark.add(pid)
+      unshown.push({ pid, why: r.startedMs === null || !r.started ? NO_START_READ : `the start of the process above it (${r.parent}) could not be read as a time, so the tool cannot show that that process started this one` })
+      continue
+    }
+    // older than the process under the number of its parent: another process had that number when this one began
+    if (r.startedMs + grain < from) continue
+    shown.set(pid, r.startedMs)
+    own.push({ pid, started: r.started })
+  }
+  return { own, unshown }
+}
+const NO_START_READ = 'its start could not be read, so the tool cannot show that it is the process that was looked at'
+
+/**
+ * Order 410, MUST 1 (ruling 2 g): ends the tool of a record and all that it started, each one only as the very
+ * process that was looked at, by its number and its start, and looks until each is gone. What the tool started
+ * is read while the tool still lives, from the top down, and the ends go out in that order, the tool first, so
+ * that nothing that is ended can start another one for the loss of a process under it.
+ * - `root` is what became of the tool itself, as `endRecorded` says it: `gone`, `other`, `ended` or `left`.
+ * - `ended`: the numbers of what it had started that got the end and were found gone.
+ * - `left`: what it had started that lives and is left: it could not be shown to be the tool's, or it lives on
+ *   after the end. Each with its number, its start where one was read, and why.
+ * Where the processes of this machine cannot be read, nothing is ended: the tool of the record is left alive with
+ * whatever it started, and `root` says so. A process that cannot be verified is never ended.
+ * @param {{ pid?: number, started?: string | null } | null | undefined} record
+ * @param {{ wait?: number, spare?: Iterable<number>, seam?: { table?: typeof processTable, facts?: typeof processFacts, self?: number, system?: string, who?: typeof whoLives, signal?: typeof endSameProcesses } }} [o]
+ *   `seam`: the list, the facts, the look at one number and the signal from outside, for the tool's own tests
+ * @returns {{ root: { is: 'gone' | 'other' | 'ended' | 'left', pid: number, why: string }, ended: number[], left: { pid: number, started: string | null, why: string }[] }}
+ */
+export function endRecordedTree(record, { wait = END_LOOK_MS, spare = [], seam = {} } = {}) {
+  const { who = whoLives, signal = endSameProcesses, table = processTable, facts = processFacts, ...rest } = seam
+  const first = who(record)
+  if (first.is === 'gone' || first.is === 'other') return { root: first, ended: [], left: [] }
+  if (first.is === 'unshown') return { root: { is: 'left', pid: first.pid, why: first.why }, ended: [], left: [] }
+  const top = { pid: first.pid, started: /** @type {string} */ (record?.started) }
+  const under = startedUnder(top, { table, facts, spare, ...rest })
+  if (!under) return { root: { is: 'left', pid: first.pid, why: 'the processes of this machine could not be read, so the tool does not know what this one started, and it ends no process whose tree it cannot read' }, ended: [], left: [] }
+  const all = [top, ...under.own]
+  const sent = signal(all)
+  // one look at all of them: the list of the machine and the facts of these numbers, or each number by itself
+  // where the list cannot be read
+  const look = () => {
+    const list = table()
+    const rows = list ? facts(all.map((r) => r.pid), list) : null
+    if (!rows) return new Map(all.map((r) => [r.pid, who(r)]))
+    const by = new Map(rows.map((r) => [r.pid, r]))
+    return new Map(all.map((r) => {
+      const row = by.get(r.pid)
+      if (!row) return [r.pid, { is: 'gone', pid: r.pid, why: '' }]
+      if (!row.started) return [r.pid, { is: 'unshown', pid: r.pid, why: NO_START_READ }]
+      return [r.pid, row.started === r.started ? { is: 'same', pid: r.pid, why: '' } : { is: 'other', pid: r.pid, why: otherStart(row.started, r) }]
+    }))
+  }
+  const until = Date.now() + wait
+  let now = look()
+  while ([...now.values()].some((w) => w.is === 'same' || w.is === 'unshown') && Date.now() < until) {
+    sleepNow(process.platform === 'win32' ? 250 : 50)
+    now = look()
+  }
+  const after = (r) => {
+    const w = /** @type {{ is: string, pid: number, why: string }} */ (now.get(r.pid))
+    const how = sent.get(r.pid)
+    if (w.is === 'gone' || w.is === 'other') return how === 'ended' ? { is: 'ended', pid: r.pid, why: '' } : { is: w.is, pid: r.pid, why: w.why }
+    if (w.is === 'unshown') return { is: 'left', pid: r.pid, why: w.why }
+    return { is: 'left', pid: r.pid, why: how === 'ended' ? `the tool sent it the end and it still lives after ${Math.round(wait / 1000)} s` : 'the end could not be sent to it' }
+  }
+  const root = /** @type {{ is: 'gone' | 'other' | 'ended' | 'left', pid: number, why: string }} */ (after(top))
+  const ended = []
+  const left = under.unshown.map((u) => ({ pid: u.pid, started: /** @type {string | null} */ (null), why: u.why }))
+  for (const r of under.own) {
+    const a = after(r)
+    if (a.is === 'ended') ended.push(r.pid)
+    else if (a.is === 'left') left.push({ pid: r.pid, started: r.started, why: a.why })
+  }
+  return { root, ended, left }
+}
+
 /** What the tool says of a process that lives under the number of a record and is shown not to be the record's. */
 export const otherSays = (what, r, then = 'the record is taken away') => `the record of ${what} names process ${r.pid}, and the process that lives under that number now is not the one of the record: ${r.why}. It is not this tool's and it is left alone; ${then}`
 /** What the tool says of a process on record that lives and is left. */
@@ -395,7 +544,8 @@ export function leftAlive(work, tools = []) {
   for (const child of Array.isArray(tools) ? tools : []) {
     if (!child?.left) continue
     const who = whoLives(child)
-    if (lives(who)) out.push(leftSays(A_TOOL, { pid: who.pid, why: String(child.left.why ?? who.why) }))
+    // order 410, MUST 1: a record that names the tool it hung under (`of`) is of a process that a tool had started
+    if (lives(who)) out.push(leftSays(child.of ? A_STARTED : A_TOOL, { pid: who.pid, why: String(child.left.why ?? who.why) }))
   }
   for (const { record } of browserRecordsOf(work)) {
     if (!record.left) continue

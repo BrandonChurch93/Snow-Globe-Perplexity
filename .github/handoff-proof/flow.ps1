@@ -225,6 +225,13 @@ if ($env:PROOF_MODE -eq 'small') {
   } else {
     Line 'upload-after-clean' '1' 'upload' 'the work files are cleaned already'
   }
+  # Order 410, MUST 1: one test of the tool's own tests, by its name, in this clone, after every line of the file: a
+  # tool that has started a process which has started one more is ended on this machine with all it had started,
+  # each by its number and its start. It is no line of the file, and it is run as the test below it is.
+  $GuideOfFlow = $script:ProofGuide
+  $script:ProofGuide = ''
+  Line 'own-test-tree' '0' 'node .github/handoff-proof/own-test.mjs "410 MUST 1 a 2"' 'MEASURED: 1 test of the tool ran and passed'
+  $script:ProofGuide = $GuideOfFlow
   # One test of the tool's own tests, by its name, in this clone, after every line of the file: the status after a
   # stop of a render asks the render's own guard, with no stand-in for it, and names the render line. It is no
   # line of the file. It is run here so that the log of this machine shows that it ran and passed (own-test.mjs
