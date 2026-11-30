@@ -3268,10 +3268,13 @@ describe('order 340: the three things the third reader asked for, and the openin
 // took away the files they wrote, and left the folders. MEASURED Nov 30 after a whole run of the tests in a clone
 // where a clean had passed: out/master/test/opening, out/master/test/film-b and out/work/master/test/opening lay
 // there, empty, and the next render line of the tool's own small run was refused, since a folder at out/master/test
-// that its record does not name is in its way (order 422, point 2). The folder of the encoder's lists, out/work/tmp,
-// lay there empty too. So these tests take away the folders too that were not there before the tests of this file
-// ran, where they hold nothing. A folder that holds anything stays
-const CLONE_TEST_FOLDERS = [['out', 'master', 'test', 'opening'], ['out', 'master', 'test', 'film-b'], ['out', 'master', 'test'], ['out', 'master'], ['out', 'work', 'master', 'test', 'opening'], ['out', 'work', 'master', 'test', 'film-b'], ['out', 'work', 'master', 'test'], ['out', 'work', 'master'], ['out', 'work', 'tmp']].map((parts) => rel(...parts))
+// that its record does not name is in its way (order 422, point 2). So these tests take away the folders too that
+// were not there before the tests of this file ran, where they hold nothing. A folder that holds anything stays.
+// The folder of the encoder's lists, out/work/tmp, lies there empty too after these tests, and it is NOT in the list:
+// every test that encodes makes it (tools/lib/encode.mjs, tmpDir), the test files run side by side, and the encoder
+// writes its first file there only after it has started. A folder taken away in between would fail a test of another
+// file. It lies under out/work, which the record of the tool names where the tool ran first, so it is not in the way
+const CLONE_TEST_FOLDERS = [['out', 'master', 'test', 'opening'], ['out', 'master', 'test', 'film-b'], ['out', 'master', 'test'], ['out', 'master'], ['out', 'work', 'master', 'test', 'opening'], ['out', 'work', 'master', 'test', 'film-b'], ['out', 'work', 'master', 'test'], ['out', 'work', 'master']].map((parts) => rel(...parts))
 const THERE_BEFORE = CLONE_TEST_FOLDERS.filter((d) => fs.existsSync(d))
 const leaveAsFound = () => {
   for (const d of CLONE_TEST_FOLDERS) {
@@ -3853,6 +3856,12 @@ describe('order 373: what is joined into a film is what passed, and every record
 
   it('the tests above that work in the clone\'s own test folders leave no folder of theirs behind: no test folder of the clone that was not there before the tests of this file lies there empty after them', () => {
     expect(CLONE_TEST_FOLDERS.filter((d) => !THERE_BEFORE.includes(d) && fs.existsSync(d) && fs.readdirSync(d).length === 0).map((d) => path.relative(rel(), d).split(path.sep).join('/'))).toEqual([])
+  })
+
+  it('the tests of this file take no folder away that the tests of other files work in at the same time: the folder of the encoder\'s lists, out/work/tmp, is not in their list, and every folder of the list lies under the two test folders that this file alone works in', () => {
+    const named = CLONE_TEST_FOLDERS.map((d) => path.relative(rel(), d).split(path.sep).join('/'))
+    expect(named).not.toContain('out/work/tmp')
+    expect(named.filter((d) => !/^out\/(work\/)?master(\/|$)/.test(d))).toEqual([])
   })
 
   it('a, the handoff: the render lists what its gate approved, hands the list to the check before the encode and to every encode, and holds each film to it', () => {
