@@ -37,9 +37,12 @@ const under = (mm, limit) => {
 /**
  * What a `globes` shot is drawn with beside what it says itself. It names its room, the season whose table, wall and
  * light all its globes stand in. Where a take moves, every globe takes the room's lamps. Where a globe is shaken, the
- * room's wide light is made one and the joins are the wider ones. A globe far out of focus is softened. Two globes whose
- * shakes share a frame stand `SHAKEN_APART_MM` apart, axis to axis. `globes`: each with its `id`, its place `at` and,
- * where it is shaken, `shake` with the frame or beat it begins on (`first`) and the one it lands on (`landing`).
+ * room's wide light is made one and the joins are the wider ones. A globe far out of focus is softened. Two globes that
+ * move in one frame stand `SHAKEN_APART_MM` apart, axis to axis: a globe moves from the first frame of its shake, over
+ * its landing and until it has settled, less than a beat later, and a shake begins on a whole beat, so two move in one
+ * frame where the shake of the one begins on or before the landing of the other. `globes`: each with its `id`, its
+ * place `at` and, where it is shaken, `shake` with the frame or beat it begins on (`first`) and the one it lands on
+ * (`landing`).
  */
 export function shotRules({ id, room, moves, globes }) {
   if (typeof room !== 'string' || !cfg.seasons.includes(room)) throw new Error(`${id}: a globes shot names its room, the season whose table, wall and light all its globes stand in, and this one names ${room === undefined ? 'none' : String(room)}`)
@@ -48,8 +51,8 @@ export function shotRules({ id, room, moves, globes }) {
     for (let b = a + 1; b < shaken.length; b++) {
       const [p, q] = [shaken[a], shaken[b]]
       const mm = Math.hypot(p.at[0] - q.at[0], p.at[1] - q.at[1])
-      if (p.shake.first < q.shake.landing && q.shake.first < p.shake.landing && mm < SHAKEN_APART_MM)
-        throw new Error(`${id}: globes ${p.id} and ${q.id} are shaken in the same frames and stand ${under(mm, SHAKEN_APART_MM)} mm apart from axis to axis, nearer than the ${SHAKEN_APART_MM} mm that two globes shaken at once keep`)
+      if (p.shake.first <= q.shake.landing && q.shake.first <= p.shake.landing && mm < SHAKEN_APART_MM)
+        throw new Error(`${id}: globes ${p.id} and ${q.id} move in the same frames and stand ${under(mm, SHAKEN_APART_MM)} mm apart from axis to axis, nearer than the ${SHAKEN_APART_MM} mm that two globes moving at once keep`)
     }
   }
   return { room, lamps: moves ? 'room' : 'own', softness: shaken.length ? JOINS.shaken : JOINS.atRest, soften: 1, even: shaken.length ? 'yes' : 'no' }

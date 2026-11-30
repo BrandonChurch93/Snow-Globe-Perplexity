@@ -62,7 +62,7 @@ A shot read from the form is drawn by these rules. They are the tool's own (`sho
 - Where a take of the shot moves, every globe takes the room's lamps. Where every take is locked, each globe keeps the lamps of its own season.
 - Where a globe of the shot is shaken, the joins are the wider ones, 0.6 of a ball's radius, and the room's wide light is made one. Where none is shaken, the joins are 0.25.
 - A globe far out of focus is softened.
-- Two globes whose shakes share a frame stand 240 mm apart, axis to axis, each on its own path. Nearer is refused, in words that name both globes and the distance. A shake's frames run from its first to its landing, the landing not among them, so two shakes share a frame where their beats differ by less than a bar.
+- Two globes that move in one frame stand 240 mm apart, axis to axis, each on its own path. Nearer is refused, in words that name both globes and the distance. A globe moves from the first frame of its shake until it has settled: over its one bar, over the landing frame, and for less than a beat after it, in which it rocks on its foot. So two globes move in one frame where their beats differ by a bar or less, the shake of the one beginning on the landing of the other among them, as `cut/FORM.md` holds a plan to it since order 476.
 
 A shot has no field for the lamps, the joins, the softening or the wide light: one that carries `lamps`, `softness`, `soften` or `even` is refused. The switches of the command line (`--room`, `--lamps`, `--soft`, `--soften`, `--even`) stay for trials and go before the rules. `--room` changes a shot's room and does not stand in for a missing one, and no switch lets shaken globes stand nearer. A shot drawn for the film takes none of them.
 

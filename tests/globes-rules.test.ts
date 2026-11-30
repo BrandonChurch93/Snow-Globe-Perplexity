@@ -48,9 +48,9 @@ describe('the rules of a globes shot', () => {
     for (const moves of [false, true]) for (const beat of [null, 0]) expect(rules({ moves, globes: pair(240, beat, beat) }).soften).toBe(1)
   })
 
-  it('refuses two globes shaken in the same frames that stand nearer than 240 mm, and names both and the distance', () => {
+  it('refuses two globes that move in the same frames and stand nearer than 240 mm, and names both and the distance', () => {
     expect(SHAKEN_APART_MM).toBe(240)
-    expect(() => rules({ globes: pair(239.9, 0, 0) })).toThrow('row: globes one and two are shaken in the same frames and stand 239.9 mm apart from axis to axis, nearer than the 240 mm that two globes shaken at once keep')
+    expect(() => rules({ globes: pair(239.9, 0, 0) })).toThrow('row: globes one and two move in the same frames and stand 239.9 mm apart from axis to axis, nearer than the 240 mm that two globes moving at once keep')
     expect(() => rules({ globes: pair(200, 0, 0) })).toThrow(/stand 200 mm apart/)
     expect(() => rules({ globes: pair(239.99996, 0, 0) })).toThrow(/stand 239\.99996 mm apart/)
     expect(rules({ globes: pair(240, 0, 0) }).softness).toBe(0.6)
@@ -62,17 +62,20 @@ describe('the rules of a globes shot', () => {
     expect(() => rules({ globes: pair(143, 0, 0, 192) })).toThrow(/stand 239\.4 mm apart/)
   })
 
-  it('counts two shakes as at once where they share a frame, the landing not among them', () => {
-    for (const second of [1, 2, 3]) expect(() => rules({ globes: pair(200, 0, second) })).toThrow(/shaken in the same frames/)
-    expect(() => rules({ globes: pair(200, 3, 0) })).toThrow(/shaken in the same frames/)
-    expect(rules({ globes: pair(200, 0, BAR) }).softness).toBe(0.6)
-    expect(rules({ globes: pair(200, BAR, 0) }).softness).toBe(0.6)
+  it('counts two globes as moving at once where the shake of the one begins on or before the landing of the other, in whose frame the landed globe rocks on', () => {
+    for (const second of [1, 2, 3, BAR]) expect(() => rules({ globes: pair(200, 0, second) })).toThrow(/move in the same frames/)
+    expect(() => rules({ globes: pair(200, 3, 0) })).toThrow(/move in the same frames/)
+    expect(() => rules({ globes: pair(200, BAR, 0) })).toThrow(/move in the same frames/)
+    expect(rules({ globes: pair(200, 0, BAR + 1) }).softness).toBe(0.6)
+    expect(rules({ globes: pair(200, BAR + 1, 0) }).softness).toBe(0.6)
     const frames = [
       { id: 'one', at: [0, 0], shake: { first: 4032, landing: 4176 } },
       { id: 'two', at: [200, 0], shake: { first: 4175, landing: 4319 } },
     ]
-    expect(() => rules({ globes: frames })).toThrow(/shaken in the same frames/)
+    expect(() => rules({ globes: frames })).toThrow(/move in the same frames/)
     frames[1]!.shake = { first: 4176, landing: 4320 }
+    expect(() => rules({ globes: frames })).toThrow(/move in the same frames/)
+    frames[1]!.shake = { first: 4212, landing: 4356 }
     expect(rules({ globes: frames }).even).toBe('yes')
   })
 
@@ -128,10 +131,11 @@ describe('a globes shot read from the form', () => {
       expect(() => shotLayout(locked({ [field]: value }), '')).toThrow(`row: a globes shot has no field ${field}: the lamps, the wide light, the joins and the softening follow from the shot`)
   })
 
-  it('is refused where globes shaken at once stand nearer than 240 mm', () => {
-    expect(() => shotLayout(locked({ globes: row(200, [0, 0, 0, 0]) }), '')).toThrow(/globes one and two are shaken in the same frames and stand 200 mm apart/)
+  it('is refused where globes that move at once stand nearer than 240 mm', () => {
+    expect(() => shotLayout(locked({ globes: row(200, [0, 0, 0, 0]) }), '')).toThrow(/globes one and two move in the same frames and stand 200 mm apart/)
     expect(() => shotLayout(locked({ globes: row(239, [null, 2, 4, null]) }), '')).toThrow(/globes two and three .* stand 239 mm apart/)
-    expect(shotLayout(locked({ globes: row(200, [0, 4, 0, 4]) }), '').layout.softness).toBe(0.6)
+    expect(() => shotLayout(locked({ globes: row(200, [0, 4, 0, 4]) }), '')).toThrow(/globes one and two move in the same frames and stand 200 mm apart/)
+    expect(shotLayout(locked({ bars: 3, globes: row(200, [0, 5, 0, 5]) }), '').layout.softness).toBe(0.6)
     expect(shotLayout(locked({ globes: row(200, [null, 0, null, 1]) }), '').layout.softness).toBe(0.6)
     expect(shotLayout(locked({ globes: row(240, [0, 0, 0, 0]) }), '').layout.softness).toBe(0.6)
   })
@@ -180,7 +184,7 @@ describe('the switches of the command line', () => {
       expect(noRoom.stderr).toContain('row: a globes shot names its room')
       const near = run(locked({ globes: row(200, [0, 0, 0, 0]) }), ['--soft', '0.6', '--even', 'yes', '--room', 'winter'])
       expect(near.status).not.toBe(0)
-      expect(near.stderr).toContain('nearer than the 240 mm that two globes shaken at once keep')
+      expect(near.stderr).toContain('nearer than the 240 mm that two globes moving at once keep')
       const field = run(locked({ lamps: 'room' }), ['--lamps', 'room'])
       expect(field.status).not.toBe(0)
       expect(field.stderr).toContain('a globes shot has no field lamps')
@@ -232,7 +236,7 @@ describe('the shots of the trial', () => {
   })
 
   it('the row at 200 mm, shaken at once, is refused', () => {
-    expect(() => shotLayout(readJson(rel('cut', 'globes', 'trial-450.json')), 'four-shaken')).toThrow('four-shaken: globes one and two are shaken in the same frames and stand 200 mm apart from axis to axis, nearer than the 240 mm that two globes shaken at once keep')
+    expect(() => shotLayout(readJson(rel('cut', 'globes', 'trial-450.json')), 'four-shaken')).toThrow('four-shaken: globes one and two move in the same frames and stand 200 mm apart from axis to axis, nearer than the 240 mm that two globes moving at once keep')
   })
 
   it('every shot the README runs is one the reader takes, and it runs none with a switch of the rules', () => {

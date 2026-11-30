@@ -121,8 +121,37 @@ describe("a globes shot of the film: each globe's own time", () => {
     expect(shotTimeline(m, m.globes[0], m.globes[0].globes[1])).toBe(shotTimeline(cut, cut.globes[0], cut.globes[0].globes[1]))
   })
 
-  it('keeps one distance for two globes shaken at once, in the cut and in the tool', () => {
+  it('keeps one distance for two globes that move at once, in the cut and in the tool', () => {
     expect(SHAKEN_APART_MM).toBe(CUT_APART_MM)
+  })
+
+  it('counts the same two globes as moving at once, in the cut and in the tool: where their shakes begin one bar or less apart, the one on the landing of the other among them', () => {
+    const cameras: Record<string, CameraGiven> = { door: rigGiven('door', readJson(rel('cut', 'TRIAL-451.json')).cameras) }
+    const shaken = (mm: number, left: number, right: number): GlobesShot => ({
+      id: 'pair',
+      kind: 'globes',
+      bars: 3,
+      shows: 'two globes side by side, both shaken',
+      room: 'winter',
+      music: 'winter',
+      takes: [{ id: 'pair-held', beats: 12, shows: 'the two from the door', camera: 'door' }],
+      globes: [
+        { id: 'left', season: 'winter', xMm: -150, zMm: 300, shake: { beat: left } },
+        { id: 'right', season: 'spring', xMm: -150 + mm, zMm: 300, shake: { beat: right } },
+      ],
+    })
+    const bar = config.film.beatsPerBar
+    for (const [left, right] of [[0, 0], [0, bar - 1], [0, bar], [bar, 0], [0, bar + 1], [bar + 1, 0], [2, 2 * bar]] as const) {
+      for (const mm of [CUT_APART_MM - 1, CUT_APART_MM]) {
+        const shot = shaken(mm, left, right)
+        const atOnce = Math.abs(left - right) <= bar && mm < CUT_APART_MM
+        const said = planProblems({ id: 'test-globes-at-once', cameras, shots: [open, shot] }, rules)
+        const tool = (): unknown => shotLayout({ cameras, shots: [shot] }, '')
+        expect(said, `${left} ${right} ${mm}`).toEqual(atOnce ? [expect.stringMatching(/^globes shot pair: globes left and right move in the same frames, .* and stand 239 mm apart from axis to axis, nearer than the 240 mm that two globes moving at once keep$/)] : [])
+        if (atOnce) expect(tool, `${left} ${right} ${mm}`).toThrow('pair: globes left and right move in the same frames and stand 239 mm apart from axis to axis, nearer than the 240 mm that two globes moving at once keep')
+        else expect(tool, `${left} ${right} ${mm}`).not.toThrow()
+      }
+    }
   })
 
   it('takes the shot four of order 469 as its file holds it, as the last shot of a film: three takes joined without a cut, and each globe lifted and landed on the beats the file names', () => {
@@ -605,7 +634,7 @@ describe('a frame of the film: which frames are laid together', () => {
     near.globes[0].shake = { to: 'spring', first: FIRST, landing: FIRST + bar }
     near.globes[1].at = [SHAKEN_APART_MM - 150 - 1, 0]
     const f = await fake(shotsOf(cut), near)
-    await expect(globesFrame({ session: f.session, page: f.page, index: FRAME, tier: TIER, format: FORMAT })).rejects.toThrow(/^pair: globes left and right are shaken in the same frames and stand 239 mm apart/)
+    await expect(globesFrame({ session: f.session, page: f.page, index: FRAME, tier: TIER, format: FORMAT })).rejects.toThrow(/^pair: globes left and right move in the same frames and stand 239 mm apart/)
     expect(f.calls).toEqual([`placed.shot ${FRAME}`])
   })
 
