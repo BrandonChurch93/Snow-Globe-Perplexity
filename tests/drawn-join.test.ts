@@ -9,7 +9,7 @@ import { config } from '../src/config'
 import { buildCut, cutList, type Plan } from '../src/film/cut'
 import { cameraKeys, cutProblems, loopCamera, takeCameras } from '../src/film/moves'
 import { planProblems } from '../src/film/shots'
-import { cutDifference, drawnAnimatic, gatherFrames, headOf, joinDrawn, joinedFile, planCut, platesIn, readPlan, wantedFrames } from '../tools/lib/drawn.mjs'
+import { cutDifference, drawnAnimatic, gatherFrames, headOf, joinDrawn, joinedFile, planCut, platesIn, readPlan, standsInFor, stripWords, wantedFrames } from '../tools/lib/drawn.mjs'
 import { engineHash } from '../tools/lib/hashes.mjs'
 
 type Any = Record<string, any>
@@ -401,7 +401,7 @@ describe('a whole film has every picture that was asked for (order 466, b)', () 
     expect(await refusal(joinDrawn({ list, step: 12, dir, out: at('b-two', 'film.mp4'), plates: at('plates'), say: () => {} }))).toBe(
       `the join writes no film: ${dir} ${head(24, 28, 12)}\n` +
         `The first 20, take by take: pull: ${lack.filter((i) => i <= 215).join(', ')}; low: 216, 228, 240.\n` +
-        `All of them are named in ${path.join(dir, 'missing.json')}. Draw them, or gather the folders that hold them. A film at another step is asked with --step.`,
+        `All of them are named in ${path.join(dir, 'missing.json')}. Draw them, or gather the folders that hold them. A film at another step is asked with --step, and a film of what is there with --partial.`,
     )
     expect(lack.filter((i) => i <= 215).length).toBe(17)
     expect(JSON.parse(fs.readFileSync(path.join(dir, 'missing.json'), 'utf8'))).toEqual({ plan: 'test-join', planSha256: sha, engineHash: ENGINE, tier: 'draft', format: 'preview', step: 12, wanted: 28, missing: 24, frames: lack, plates: [] })
@@ -496,6 +496,117 @@ describe('a whole film has every picture that was asked for (order 466, b)', () 
     gatherFrames({ plan, sha, list, tier: 'draft', format: 'preview', engine: ENGINE, from: [at('b-gather', 'rest')], dir: at('b-gather', 'into'), step: 12, say })
     expect(said.at(-1)).toBe('all 26 drawn pictures that a film at a step of 12 frames is made of are there')
   })
+})
+
+describe('a part of a film is asked for in words (order 466, c)', () => {
+  const repo = path.resolve(__dirname, '..')
+  const made = (dir: string): string[] => fs.readdirSync(dir).filter((f) => !['frames', 'plates', 'good', 'other', 'two'].includes(f)).sort()
+  const tool = (...args: string[]): { status: number | null; stdout: string; stderr: string } => spawnSync(process.execPath, ['tools/animatic.mjs', '--plan', planFile, ...args], { cwd: repo, encoding: 'utf8' })
+  const over = (ground: number[], a: number, under: number[]): number[] => ground.map((v, i) => v * a + under[i]! * (1 - a))
+  const STRIP = [10, 12, 17]
+  const STAND_IN = [138, 61, 0]
+  const CARD = [20, 22, 27]
+  const lack = ALL.filter((i) => i > 12)
+
+  it('works out which wanted picture a frame of the film stands in for, and what the strip says of it', () => {
+    const wanted = [0, 12, 24, 36]
+    expect(standsInFor({ frame: 22, shown: 12, wanted, have: [0, 12] })).toBe(null)
+    expect(standsInFor({ frame: 24, shown: 12, wanted, have: [0, 12] })).toBe(24)
+    expect(standsInFor({ frame: 34, shown: 12, wanted, have: [0, 12] })).toBe(24)
+    expect(standsInFor({ frame: 36, shown: 12, wanted, have: [0, 12] })).toBe(36)
+    expect(standsInFor({ frame: 28, shown: 12, wanted, have: [0, 12, 30] })).toBe(24)
+    expect(standsInFor({ frame: 30, shown: 30, wanted, have: [0, 12, 30] }), 'a later frame of its own, at or before its time, is no stand-in').toBe(null)
+    expect(standsInFor({ frame: 4, shown: 12, wanted, have: [12] }), 'a later frame before its time is one').toBe(0)
+    expect(standsInFor({ frame: 216, shown: null, wanted: [216, 228], have: [] })).toBe(216)
+    expect(stripWords({ frame: 24, shown: 12, missing: 24 })).toBe('12 stands in for 24')
+    expect(stripWords({ frame: 290, shown: 324, plate: true, missing: 288 })).toBe('324 stands in for 288')
+    expect(stripWords({ frame: 216, shown: null, missing: 216 })).toBe('card stands in for 216')
+    expect(stripWords({ frame: 14, shown: 12 })).toBe('picture of frame 12')
+    expect(stripWords({ frame: 12, shown: 12 })).toBe('')
+    expect(stripWords({ frame: 290, shown: 288, plate: true })).toBe('plate of frame 288')
+  })
+
+  it('writes nothing partial without the switch, and with it a film of what is there: the count is printed, and the count and the missing frames are in the record of the film', async () => {
+    const dir = at('c-part', 'frames')
+    await machine(dir, [0, 12])
+    await expect(joinDrawn({ list, step: 12, dir, out: at('c-part', 'film.mp4'), plates: at('plates'), say: () => {} })).rejects.toThrow('A film at another step is asked with --step, and a film of what is there with --partial.')
+    expect(made(at('c-part'))).toEqual([])
+    const { say, said } = quiet()
+    const joined = (await joinDrawn({ list, step: 12, partial: true, dir, out: at('c-part', 'film.mp4'), plates: at('plates'), say })) as Any
+    expect(made(at('c-part'))).toEqual(['film-takes-1.jpg', 'film.json', 'film.mp4'])
+    expect(said[0]).toBe(
+      `a part of a film, as --partial asks: ${dir} is short of 24 of the 28 pictures that a film of this plan at a step of 12 frames is made of: the frames from 0 on in steps of 12, the first and the last frame of every take, and a plate for the first frame of every take that is shown from plates.\n` +
+        `The first 20, take by take: pull: ${lack.filter((i) => i <= 215).join(', ')}; low: 216, 228, 240.\n` +
+        `All of them are named in ${path.join(dir, 'missing.json')} and in the film's record.`,
+    )
+    expect(said.join('\n')).toContain('2 drawn frames, 4 of the 28 pictures of a film at a step of 12 frames, 24 missing, 132 frames of the joined film stand in for a missing one')
+    const record = JSON.parse(fs.readFileSync(at('c-part', 'film.json'), 'utf8'))
+    expect([record.partial, record.missing]).toEqual([true, { count: 24, frames: lack, plates: [], joinedFrames: 132 }])
+    expect(joined.missing).toEqual(record.missing)
+    expect([joined.frames, joined.probe.frames, joined.faults]).toEqual([216, 216, []])
+    expect(JSON.parse(fs.readFileSync(path.join(dir, 'missing.json'), 'utf8')).frames).toEqual(lack)
+  }, 60_000)
+
+  it('says on the strip of each frame that stands in for a missing one that it does, on a ground of its own, and on no other frame', async () => {
+    const dir = at('c-strip', 'frames')
+    await machine(dir, [0, 12])
+    const film = at('c-strip', 'film.mp4')
+    await joinDrawn({ list, step: 12, partial: true, dir, out: film, plates: at('plates'), say: () => {} })
+    expect(far(colourIn(film, 11, 'middle'), colourOf(12))).toBeLessThan(TOLERANCE)
+    expect(far(colourIn(film, 12, 'middle'), colourOf(12)), 'frame 24 is shown by frame 12').toBeLessThan(TOLERANCE)
+    expect(far(colourIn(film, 11, 'strip'), over(STRIP, 0.62, colourOf(12))), 'frame 22 is shown by frame 12 as a whole film shows it').toBeLessThan(TOLERANCE)
+    expect(far(colourIn(film, 12, 'strip'), over(STAND_IN, 0.92, colourOf(12))), 'frame 24: frame 12 stands in').toBeLessThan(TOLERANCE)
+    expect(far(colourIn(film, 107, 'strip'), over(STAND_IN, 0.92, colourOf(12))), 'frame 214: frame 12 stands in').toBeLessThan(TOLERANCE)
+    expect(far(colourIn(film, 108, 'middle'), CARD), 'the take low holds no frame, and a card is shown').toBeLessThan(60)
+    expect(far(colourIn(film, 108, 'strip'), over(STAND_IN, 0.92, CARD))).toBeLessThan(TOLERANCE)
+    expect(far(colourIn(film, 144, 'strip'), over(STRIP, 0.62, PLATES[288]!)), 'a plate that is there stands in for nothing').toBeLessThan(TOLERANCE)
+    const bare = at('c-strip', 'bare.mp4')
+    await joinDrawn({ list, step: 12, partial: true, strip: false, dir, out: bare, plates: at('plates'), say: () => {} })
+    expect(far(colourIn(bare, 12, 'strip'), colourOf(12)), 'without the strip the foot of the picture is the picture').toBeLessThan(TOLERANCE)
+    expect(JSON.parse(fs.readFileSync(at('c-strip', 'bare.json'), 'utf8')).missing).toEqual({ count: 24, frames: lack, plates: [], joinedFrames: 132 })
+  }, 90_000)
+
+  it('shows a later plate of the take, or a card, where the plate of its first frame is not there, and names that plate in the record', async () => {
+    const dir = at('c-plates', 'frames')
+    await machine(dir, ALL)
+    const late = await platesFolder(at('c-plates', 'plates'), { '324.png': PLATES[324]!, '360.png': PLATES[360]! })
+    const film = at('c-plates', 'film.mp4')
+    const joined = (await joinDrawn({ list, step: 12, partial: true, dir, out: film, plates: late, say: () => {} })) as Any
+    expect([joined.partial, joined.missing]).toEqual([true, { count: 1, frames: [], plates: [288], joinedFrames: 18 }])
+    expect(far(colourIn(film, 144, 'middle'), PLATES[324]!), 'frame 288 is shown by the plate of 324').toBeLessThan(TOLERANCE)
+    expect(far(colourIn(film, 144, 'strip'), over(STAND_IN, 0.92, PLATES[324]!))).toBeLessThan(TOLERANCE)
+    expect(far(colourIn(film, 162, 'strip'), over(STRIP, 0.62, PLATES[324]!)), 'frame 324 is its own plate').toBeLessThan(TOLERANCE)
+    const none = (await joinDrawn({ list, step: 12, partial: true, dir, out: at('c-plates', 'none.mp4'), say: () => {} })) as Any
+    expect([none.missing, none.plates]).toEqual([{ count: 2, frames: [], plates: [288, 360], joinedFrames: 72 }, null])
+    expect(far(colourIn(at('c-plates', 'none.mp4'), 144, 'middle'), CARD)).toBeLessThan(60)
+    expect((await joinDrawn({ list, step: 12, partial: true, dir, out: at('c-plates', 'whole.mp4'), plates: at('plates'), say: () => {} })) as Any).toMatchObject({ partial: false, missing: { count: 0, frames: [], plates: [], joinedFrames: 0 } })
+  }, 90_000)
+
+  it('is --partial of the command, which stands alone, and a gather that refused a folder goes on to join on the same line only with it', async () => {
+    const good = at('c-command', 'good')
+    const other = at('c-command', 'other')
+    await machine(good, ALL)
+    await machine(other, [0], { engineHash: 'bbbbbbbbbbbbbbbb' })
+    const line = ['--gather', good, other, '--frames', at('c-command', 'frames'), '--engine', ENGINE, '--join', '--step', '12', '--plates', at('plates'), '--out', at('c-command', 'film.mp4')]
+    const stopped = tool(...line)
+    expect(stopped.status).toBe(1)
+    expect(stopped.stderr).toContain(`the join is not begun: the gather refused the folder ${other}. Join what is gathered with --join by itself, or ask for a film of what is there with --partial.`)
+    expect(stopped.stderr).not.toMatch(/\n\s+at /)
+    expect(made(at('c-command'))).toEqual([])
+    const went = tool(...line, '--partial')
+    expect(went.status, 'the fault of the gather stays').toBe(1)
+    expect(went.stdout).toContain('all 28 pictures of a film at a step of 12 frames')
+    expect(made(at('c-command'))).toEqual(['film-takes-1.jpg', 'film.json', 'film.mp4'])
+    const two = at('c-command', 'two')
+    await machine(two, [0, 12])
+    const part = tool('--join', '--step', '12', '--partial', '--frames', two, '--plates', at('plates'), '--out', at('c-command', 'part.mp4'))
+    expect(part.status, part.stderr).toBe(0)
+    expect(part.stdout).toContain(`a part of a film, as --partial asks: ${two} is short of 24 of the 28 pictures`)
+    expect(JSON.parse(fs.readFileSync(at('c-command', 'part.json'), 'utf8'))).toMatchObject({ partial: true, missing: { count: 24, joinedFrames: 132 } })
+    const word = tool('--join', '--partial', 'yes', '--frames', two)
+    expect(word.status).toBe(1)
+    expect(word.stderr).toContain('--partial stands alone and asks for a film of what is there: yes')
+  }, 180_000)
 })
 
 describe('the frames of a globes shot come from plates (order 458, 3d)', () => {
