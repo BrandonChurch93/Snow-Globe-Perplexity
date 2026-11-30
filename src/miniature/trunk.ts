@@ -325,6 +325,155 @@ function grow(): Limb[] {
 
 export const limbs: readonly Limb[] = grow()
 
+const ROOT_TOP = 6.8
+const ROOT_BLEND = 0.5
+const ROOT_FLANK = 2.4
+const ROOT_FLUTE = 0.45
+const ROOT_STEP = 0.1
+const ROOT_KNEE = 6
+const ROOT_LEAD = 6.4
+const ROOT_SINK = 0.65
+const ROOT_BROAD = 1.9
+const BALL = 6
+const ROOT_KNOT = { knot: 1, full: 1.4, none: 2.2, fade: 0.5 }
+const FLANK_S1 = Math.sqrt(1 + ROOT_FLANK * ROOT_FLANK)
+const FLANK_Q0 = ROOT_FLANK / FLANK_S1
+
+const trunkRelief = (phi: number, h: number): number => trunkGirth(h) * RIDGE_DEEP * (trunkRidge(phi, h) - 0.6)
+
+const rootBalls: readonly Float64Array[] = limbs
+  .filter((l) => l.kind === 'root')
+  .map((l) => {
+    const out: number[] = []
+    for (let k = ROOT_KNEE; k < l.local.length - 1; k++) {
+      const a = l.local[k]!
+      const b = l.local[k + 1]!
+      const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) / ROOT_STEP))
+      for (let i = k === ROOT_KNEE ? 0 : 1; i <= n; i++) {
+        const t = i / n
+        out.push(lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t), lerp(l.radii[k]!, l.radii[k + 1]!, t))
+      }
+    }
+    const turnOf = (p: Vec3): number => {
+      const [ax, az] = trunkAxis(p[1])
+      return Math.atan2(p[2] - az, p[0] - ax) + trunkTwist(p[1])
+    }
+    const awayOf = (p: Vec3): number => {
+      const [ax, az] = trunkAxis(p[1])
+      return Math.hypot(p[0] - ax, p[2] - az)
+    }
+    const knee = l.local[ROOT_KNEE]!
+    const under = l.local[ROOT_KNEE + 1]!
+    const s0 = knee[1]
+    const c0 = awayOf(knee)
+    const r0 = l.radii[ROOT_KNEE]!
+    const run = (awayOf(under) - c0) / (s0 - under[1])
+    const widen = (r0 - l.radii[ROOT_KNEE + 1]!) / (s0 - under[1])
+    const psi0 = Math.atan(run) - Math.asin(widen / Math.hypot(1, run))
+    const rate = widen / (ROOT_BROAD - r0)
+    const radius = (s: number): number => ROOT_BROAD - (ROOT_BROAD - r0) * Math.exp(-rate * (s - s0))
+    const grow = (s: number): number => widen * Math.exp(-rate * (s - s0))
+    const turn = (s: number): number => {
+      let k = ROOT_KNEE
+      while (k > 0 && l.local[k - 1]![1] < s) k--
+      if (k === 0) return turnOf(l.local[0]!)
+      const a = l.local[k - 1]!
+      const b = l.local[k]!
+      const t = (s - b[1]) / (a[1] - b[1])
+      const ta = turnOf(a)
+      return turnOf(b) + wrap(ta - turnOf(b)) * t
+    }
+    const lead = (psi1: number): { top: number; reach: number; at: (s: number) => number } => {
+      let top = ROOT_LEAD
+      for (let i = 0; i < 30; i++) top = ROOT_LEAD - radius(top) * Math.sin(psi1)
+      const psi = (s: number): number => psi0 + ((psi1 - psi0) * (s - s0)) / (top - s0)
+      const slope = (s: number): number => Math.tan(psi(s)) + grow(s) / Math.cos(psi(s))
+      const at = (s: number): number => {
+        const n = Math.max(2, 2 * Math.ceil((s - s0) / 0.04))
+        const d = (s - s0) / n
+        let sum = slope(s0) + slope(s)
+        for (let i = 1; i < n; i++) sum += (i % 2 === 1 ? 4 : 2) * slope(s0 + i * d)
+        return c0 - (sum * d) / 3
+      }
+      return { top, reach: at(top) + radius(top) * Math.cos(psi1), at }
+    }
+    const sunk = (psi1: number): number => {
+      const g = lead(psi1)
+      return g.reach - (trunkRadius(turn(g.top) - trunkTwist(ROOT_LEAD), ROOT_LEAD) - trunkRelief(turn(g.top) - trunkTwist(ROOT_LEAD), ROOT_LEAD) - ROOT_SINK)
+    }
+    let lo = 0.12
+    let hi = 1.2
+    for (let i = 0; i < 50; i++) {
+      const mid = 0.5 * (lo + hi)
+      if (sunk(mid) > 0) lo = mid
+      else hi = mid
+    }
+    const g = lead(hi)
+    const n = Math.max(1, Math.ceil((g.top - s0) / ROOT_STEP))
+    for (let i = 1; i <= n; i++) {
+      const s = s0 + ((g.top - s0) * i) / n
+      const c = g.at(s)
+      const phi = turn(s) - trunkTwist(s)
+      const [ax, az] = trunkAxis(s)
+      out.push(ax + Math.cos(phi) * c, s, az + Math.sin(phi) * c, radius(s))
+    }
+    const balls = new Float64Array((out.length / 4) * BALL)
+    for (let i = 0, o = 0; i < out.length; i += 4, o += BALL) {
+      const [ax, az] = trunkAxis(out[i + 1]!)
+      balls.set([out[i]!, out[i + 1]!, out[i + 2]!, out[i + 3]!, out[i]! - ax, out[i + 2]! - az], o)
+    }
+    return balls
+  })
+
+function rootExit(phi: number, h: number): number {
+  const [ax, az] = trunkAxis(h)
+  const cx = Math.cos(phi)
+  const cz = Math.sin(phi)
+  let best = -Infinity
+  for (const b of rootBalls) {
+    for (let o = 0; o < b.length; o += BALL) {
+      const dv = h - b[o + 1]!
+      const R2 = dv > 0 ? b[o + 3]! * b[o + 3]! - dv * dv : b[o + 3]! * b[o + 3]!
+      if (R2 <= 0) continue
+      const rx = dv > 0 ? b[o]! - ax : b[o + 4]!
+      const rz = dv > 0 ? b[o + 2]! - az : b[o + 5]!
+      const side = Math.abs(rx * cz - rz * cx)
+      const R = Math.sqrt(R2)
+      const exit = rx * cx + rz * cz + (side < R * FLANK_Q0 ? Math.sqrt(R2 - side * side) : R * FLANK_S1 - ROOT_FLANK * side)
+      if (exit > best) best = exit
+    }
+  }
+  return best
+}
+
+function knotCover(phi: number, h: number): number {
+  const k = KNOTS[ROOT_KNOT.knot]!
+  const rho = Math.hypot(wrap(phi - k.phi) * 3.3, (h - k.h) * 0.8) / k.r
+  const near = 1 - clamp01((rho - ROOT_KNOT.full) / (ROOT_KNOT.none - ROOT_KNOT.full))
+  const under = clamp01((ROOT_TOP - h) / ROOT_KNOT.fade)
+  return near * near * (3 - 2 * near) * under * under * (3 - 2 * under)
+}
+
+function skin(phi: number, h: number, bark: number): number {
+  const base = trunkRadius(phi, h)
+  const relief = trunkRelief(phi, h)
+  const plain = base - relief
+  const old = bark > 0 ? base : plain
+  if (h >= ROOT_TOP) return old
+  const cover = knotCover(phi, h)
+  const d = rootExit(phi, h) - plain
+  if (d <= -ROOT_BLEND && cover <= 0) return old
+  const t = clamp01((d + ROOT_BLEND) / (2 * ROOT_BLEND))
+  const fillet = Math.max(ROOT_BLEND - Math.abs(d), 0) / ROOT_BLEND
+  const flute = 1 - (1 - ROOT_FLUTE) * t * t * (3 - 2 * t)
+  const crest = trunkGirth(h) * RIDGE_DEEP * 0.4
+  return Math.max(old, plain + Math.max(d, 0) + 0.25 * ROOT_BLEND * fillet * fillet + bark * (cover * crest + relief * flute * (1 - cover)))
+}
+
+export const trunkSkin = (phi: number, h: number): number => skin(phi, h, 1)
+
+export const trunkForm = (phi: number, h: number): number => skin(phi, h, 0)
+
 export const foot: Vec3 = [FOOT_X, footGround(), FOOT_Z]
 
 export const localPads: readonly Pad[] = PADS.map((p) => ({ at: p.at, size: p.size, dir: padFrame(p.lean, p.tip).up }))
@@ -486,7 +635,7 @@ export const padAxes = (pad: Pad): { up: Vec3; side: Vec3; depth: Vec3 } => {
   return { up, side, depth: [side[1] * up[2] - side[2] * up[1], side[2] * up[0] - side[0] * up[2], side[0] * up[1] - side[1] * up[0]] }
 }
 
-export const trunkShape = { deep: DEEP_H, flare: FLARE_H, fork: FORK_H, top: TOP_H, barkMm: BARK_MM, barkAround: BARK_AROUND, footX: FOOT_X, footZ: FOOT_Z }
+export const trunkShape = { deep: DEEP_H, flare: FLARE_H, fork: FORK_H, top: TOP_H, rise: ROOT_RISE, barkMm: BARK_MM, barkAround: BARK_AROUND, footX: FOOT_X, footZ: FOOT_Z }
 
 interface Chain {
   box: Float64Array
@@ -544,7 +693,7 @@ export function chainSolid(chains: readonly { points: readonly Vec3[]; radii: re
   }
 }
 
-const tubeSolid = chainSolid(limbs.filter((l) => l.kind !== 'stem').map((l) => ({ points: l.points, radii: l.radii })), 2)
+const tubeSolid = chainSolid(limbs.filter((l) => l.kind !== 'stem').map((l) => (l.kind === 'root' ? { points: l.points.slice(ROOT_KNEE), radii: l.radii.slice(ROOT_KNEE) } : { points: l.points, radii: l.radii })), 2)
 const COLUMN_REACH = 13
 const COLUMN_SLOPE = 0.8
 
@@ -570,7 +719,7 @@ function columnSolid(x: number, y: number, z: number): number {
   const rho = Math.hypot(dx, dz)
   const past = Math.max(h - TOP_H, DEEP_H - h, 0)
   if (rho > COLUMN_REACH) return Math.hypot(rho - COLUMN_REACH + 1, past)
-  const side = (rho - trunkRadius(Math.atan2(dz, dx), hc)) * COLUMN_SLOPE
+  const side = (rho - trunkSkin(Math.atan2(dz, dx), hc)) * COLUMN_SLOPE
   return past > 0 ? Math.hypot(Math.max(side, 0), past) : side
 }
 
