@@ -5698,7 +5698,8 @@ describe('order 410, SHOULD 1: the refusal for the Desktop folder says whose fil
     // order 413 d: the row says of the pack only what the sentence says of it
     expect(row).toContain('Where the sentence goes on with `These are the files of your delivery of ...`, the tool found in the folder exactly the files its record of that delivery names, each by its name and SHA-256. Where it then names the opening pack they were made with, that is another pack than this clone names now.')
     expect(row).not.toContain('and they were made with another opening pack')
-    expect(row).toContain('Where it goes on with `The record of your delivery of ...`, the tool did not find exactly those files there and does not say whose files these are: give Brandon that part word for word too, and stop |')
+    // order 422, point 3 (the reader's line 58): the row goes on with what else was so when the line stopped
+    expect(row).toContain('Where it goes on with `The record of your delivery of ...`, the tool did not find exactly those files there and does not say whose files these are: give Brandon that part word for word too, and stop. Where the sentence ends with `What else was so when the line stopped, and is not recorded either: ...`, the delivery had stopped for another reason too when the tool found that file: give Brandon that part word for word as well')
     expect(row).not.toContain('the folder holds an earlier delivery')
     const work = fs.readFileSync(rel('tools', 'lib', 'handoff-work.mjs'), 'utf8')
     expect(work).toContain('`. These are the files of your delivery${of}, made with ${packWas}')
