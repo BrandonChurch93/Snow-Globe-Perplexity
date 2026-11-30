@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 369 · 2026-11-30 20:18 UTC
+Status 370 · 2026-11-30 21:00 UTC
 
-- `out/stills/status/status-369-1.jpg`: Still 656. Summer's pond at 1920x1080 at the final quality: the approved picture's pond at the top left, then the main branch with its pale flat panel and the mend with dark water and soft orange glows, at rest, half a second after the landing and from the close camera. Its reviewer's sheet, not on main yet.
-- `out/stills/status/status-369-2.jpg`: Still 657. The new cut's take across summer's yard: its first, middle and last camera above, the cottage, the string of lanterns, the lamp and the pond as dark water with warm glows; twelve frames in a row from its middle below, alike from frame to frame. Its reviewer's sheet, not on main yet.
-- `out/stills/status/status-369-3.jpg`: Still 658. The whole summer globe with the mended pond from nine cameras, two of them from above: the pond a small dark water, with warm glows where it turns to the camera, in none a pale panel. Its reviewer's sheet, not on main yet.
-- `out/stills/status/status-369-4.jpg`: Still 659. The built page with the mend at low, medium and high quality above; below, four close cuts of what is left in close views, among them the three pale flat stair slabs with their hard corners, its reviewer's top point. Its reviewer's sheet, not on main yet.
+- `out/stills/status/status-370-1.jpg`: Still 660. The upper part of the second of the four globes in the middle of its change, frame 612 of the shot at the lowest quality, at own size above and at four times below: at the left before the mend, with a faint pale box standing at the ball's upper left; at the right with the mend, the glow round and no box. Its builder's cut, not on main yet.
+- `out/stills/status/status-370-2.jpg`: Still 661. The same frame whole at 1920x1080 at the final quality with the mend: spring landed at the left, the second globe a cream ball of light in the middle of its change with no box beside it, the third pale in its storm with a heap of sand at its foot, fall at the right with its leaves whirling. Its builder's picture, not on main yet.
+- `out/stills/status/status-370-3.jpg`: Still 662. The two takes at winter's cottage door that the cut tool joins without a cut, with the tool's own words above each row: the first goes on over the join into the second, the second is joined to the take before it. Three frames drawn at draft, so each row's middle picture repeats its first. Its reviewer's sheet.
+- `out/stills/status/status-370-4.jpg`: Still 663. The sound's trial mix as a picture: the film's wave and the music alone over winter, spring, summer, fall and the four globes above, the four globes' shot alone with its four lifts and four landings below. A measuring aid; by its own last line neither the mix nor the cut list is committed, and it says nothing about how the film sounds.
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-11-30 20:18 UTC
-clock: phase 6, tick of 34.6 minutes
-phase 6: 113.48 h used of its 12.00 h box
-allowance (after the review): 113.48 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 113.48 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-11-30 21:00 UTC
+clock: phase 6, tick of 41.8 minutes
+phase 6: 114.18 h used of its 12.00 h box
+allowance (after the review): 114.18 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 114.18 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
