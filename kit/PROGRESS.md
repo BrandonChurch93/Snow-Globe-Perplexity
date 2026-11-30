@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 343 · 2026-11-30 03:06 UTC
+Status 344 · 2026-11-30 03:47 UTC
 
-- `out/stills/status/status-343-1.jpg`: Still 569. The reviewer's own sheet of the With Prompt opening's sounds against its pictures. For each of eight events it shows three pictures of the film with their frame numbers and times and, below them, the sound's peak envelope over the same time with a line at its peak: the level menu opening, High selected, Send pressed, the first build row appearing and the four check marks. Its notes read that the picture at 8.400 s is still empty and that the fourth check at 11.900 s has no matched click.
-- `out/stills/status/status-343-2.jpg`: Still 570. The reviewer's own audit of all 84 typed characters. Each cell shows the prompt field on the picture that first shows the character, that picture's number and time, the number and time of the picture that holds the sound's strongest peak, and their distance in milliseconds. Teal marks a peak on the same picture and amber a peak on the picture before; by its count 34 are teal and 50 amber, which are the keys on even and on odd frames of the 60 a second schedule.
-- `out/stills/status/status-343-3.jpg`: Still 571. The reviewer's own sheet for its two points on the cut: 28 pictures of the film's first 11.3 seconds, each with its number and time in both films. The film opens close on the winter miniature, shows glass and base by 2.4 s, holds winter, and the first clear shake comes at 10.17 s.
-- `out/stills/status/status-343-4.jpg`: Still: spring rest hero, hd, draft
+- `out/stills/status/status-344-1.jpg`: Still 572. A diagram drawn from the build's schedule at 60 frames a second, no sound was measured for it. Top: the picture of the generation screen, with the frames on which its four lines begin to show and the frames on which its four steps are done and get their check marks. Middle: the four ticks as the With Prompt film of Status 343 carries them, the first at 8.40 s where line one only begins to show and none on the fourth check mark. Bottom: the four ticks as decision 437 rules them, one on each check mark at 9.30, 10.20, 11.10 and 11.90 s. One tick moves, from frame 504 to frame 714; the new mix is in the making.
+- `out/stills/status/status-344-2.jpg`: Still 573. The reviewer's own sheet of the end of the With Prompt opening: frames 367 and 368 of the 1080p film at 12.233 and 12.267 s, the generation screen with all four steps checked, then frames 369 and 370 at 12.300 and 12.333 s, the first two pictures of the globe, close on winter's cottage.
+- `out/stills/status/status-344-3.jpg`: Still 574. The reviewer's own sheet of the first 14 joins between pieces of the two films. Each row holds four pictures in a row around one join, with the frame numbers and times in the Without Prompt and the With Prompt film; the first picture of a piece is marked in amber. Winter at left, the shake into spring and spring at right.
+- `out/stills/status/status-344-4.jpg`: Still 575. The reviewer's own sheet of the last 7 joins between pieces, winter's close from 51.5 to 58.8 s of the Without Prompt film, four pictures in a row around each join.
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-11-30 03:06 UTC
-clock: phase 6, tick of 26.4 minutes
-phase 6: 96.29 h used of its 12.00 h box
-allowance (after the review): 96.29 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 96.29 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-11-30 03:47 UTC
+clock: phase 6, tick of 40.2 minutes
+phase 6: 96.96 h used of its 12.00 h box
+allowance (after the review): 96.96 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 96.96 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
