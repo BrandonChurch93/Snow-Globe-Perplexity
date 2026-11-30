@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 338 · 2026-11-29 23:48 UTC
+Status 339 · 2026-11-30 00:27 UTC
 
-- `out/stills/status/status-338-1.jpg`: Still 555. The prompt opening as drawn today at 1920x1080 at the final quality, six frames of the 1080p film's first 12 seconds: the level menu opening, the level chosen, the typing, the press of Send and the generation screen with its steps. Fetched from its helper machine, checksum equal to its record.
-- `out/stills/status/status-338-2.jpg`: Still 556. The prompt opening's sound in the present final mix as a picture, a measuring aid: two ticks on the level change, the typing, Send, the silent generation screen with its four build steps dashed where the new ticks come, and the riser into the music. It shows where sounds sit, not how they sound.
-- `out/stills/status/status-338-3.jpg`: Still: winter rest hero, hd, draft
-- `out/stills/status/status-338-4.jpg`: Still: fall landed hero, hd, draft
+- `out/stills/status/status-339-1.jpg`: Still 557. The first frames of the film at 1920x1080 at the final quality: one frame from the middle of each of the twelve pieces that are here, drawn on ten helper machines, each with its film frame and its time. Each piece's checksum was measured here and equals its record's.
+- `out/stills/status/status-339-2.jpg`: Still 558. Film frame 2796 at its own size of 1920x1080, fall's storm in the shake at 46.6 s, out of one helper machine's piece, saved as a JPEG: leaves and two bats in the dome, three lit faces on the base.
+- `out/stills/status/status-339-3.jpg`: Still: fall rest hero, hd, draft
+- `out/stills/status/status-339-4.jpg`: Still: summer landed hero, hd, draft
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-11-29 23:48 UTC
-clock: phase 6, tick of 93.4 minutes
-phase 6: 92.98 h used of its 12.00 h box
-allowance (after the review): 92.98 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 92.98 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-11-30 00:27 UTC
+clock: phase 6, tick of 38.8 minutes
+phase 6: 93.62 h used of its 12.00 h box
+allowance (after the review): 93.62 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 93.62 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
