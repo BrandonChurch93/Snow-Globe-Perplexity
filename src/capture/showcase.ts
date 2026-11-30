@@ -18,7 +18,7 @@ import { INNER_R } from '../particles/engine/sdf'
 import { openingPlan } from '../film/opening'
 import { renderOpening } from '../film/openingPack'
 import { cutList, filmCut, usePlan, type Cut, type Plan } from '../film/cut'
-import { cameraKeys, cameraNumbers, cutProblems, framePose, loopCamera, loopPose, MOVES, shotNotes, takeCameras, type ShotNote } from '../film/moves'
+import { cameraKeys, cameraNumbers, cutProblems, framePose, joinsNext, loopCamera, loopPose, MOVES, shotNotes, takeAt, takeCameras, type ShotNote } from '../film/moves'
 import { planProblems } from '../film/shots'
 import { cardSeason, loopGlobe, type LoopParticles, type SourceSwitch } from '../film/loop'
 import { cardMoment, timelineMoment } from '../film/moments'
@@ -174,6 +174,12 @@ export interface Deps {
 
 type At = (t: number, seed: number) => Promise<Moment>
 
+/** For the pace and the spread alone, which ask a little before their frame: up to the first frame of a take that the take before goes on into, the camera that moved is the take before's, on its longer way. */
+export function probePose(cut: Cut, frame: number, sec: number): Pose {
+  const take = takeAt(cut, frame)
+  return framePose(cut, sec * cut.fps + 1e-6 < take.first && joinsNext(cut, cut.takes.indexOf(take) - 1) ? take.first - 1 : frame, sec)
+}
+
 export function createShowcase(deps: Deps, ready: Promise<void>): Showcase {
   const { gfx, stage, driver, assets, particles, loop, overlay } = deps
   const post = new Post(gfx)
@@ -248,11 +254,12 @@ export function createShowcase(deps: Deps, ready: Promise<void>): Showcase {
     counts.particles = stage.particleCount()
   }
 
-  /** A frame in which the ball travels: where the ball is at a moment, the pace of its centre on the picture in pixels a shutter, and the share of the spread's full reach. */
+  /** A frame in which the ball travels: where the ball is at a moment, the pace of its centre on the picture in pixels a shutter, the share of the spread's full reach, and the camera the spread is measured with. */
   interface Travel {
     globe: (sec: number) => GlobePose
     pace: (sec: number) => [number, number]
     reach: number
+    probe: (sec: number) => Pose
   }
 
   async function picture(at: At, timeSec: number, shutterSec: number, pose: (t: number) => Pose, samples: number, salt: number, travel?: Travel): Promise<void> {
@@ -278,7 +285,7 @@ export function createShowcase(deps: Deps, ready: Promise<void>): Showcase {
       const t1 = now()
       timing.simMs += t1 - t0
       stage.drawSample(acc.sample, pose(t), s, moment, done === 0 || shutterSec > 0)
-      acc.add(travel && s && shutterSec > 0 ? spreadAt(t, shutterSec / set.length, travel.globe, pose, format.width, format.height, travel.reach) : null)
+      acc.add(travel && s && shutterSec > 0 ? spreadAt(t, shutterSec / set.length, travel.globe, travel.probe, format.width, format.height, travel.reach) : null)
       done++
       finish(gfx)
       timing.drawMs += now() - t1
@@ -323,18 +330,23 @@ export function createShowcase(deps: Deps, ready: Promise<void>): Showcase {
     const frame = Math.max(0, Math.min(g.frameCount - 1, i))
     return (t: number) => framePose(g, frame, t - prerollSeconds)
   }
+  const probeCamera = (i: number) => {
+    const g = getGrid()
+    const frame = Math.max(0, Math.min(g.frameCount - 1, i))
+    return (t: number) => probePose(g, frame, t - prerollSeconds)
+  }
   const hero = () => poseById('hero')
   type Globe = (sec: number) => GlobePose
   /** The count of a frame whose shutter opens at `from`, and, where the tier draws a travelling frame with even times, the pace of the ball's centre. */
-  const shot = (t: string, from: number, globe: Globe, pose: (sec: number) => Pose): { samples: number; travelPx: number; travel?: Travel } => {
+  const shot = (t: string, from: number, globe: Globe, pose: (sec: number) => Pose, probe = pose): { samples: number; travelPx: number; travel?: Travel } => {
     const motion = tierMotion(t)
     const even = tierEvenFromPx(t)
     const travelPx = motion || even !== undefined ? shutterTravelPx(from, shutter, globe, pose, format.width, format.height) : 0
     const samples = framesamples(tierSamples(t), motion, () => travelPx)
-    return even !== undefined && travelPx >= even ? { samples, travelPx, travel: { globe, pace: (sec) => centrePacePx(sec, shutter, globe, pose, format.width, format.height), reach: spreadReach(travelPx, tierTravelRule(t)?.spreadFromPx ?? even, tierTravelRule(t)?.spreadFullPx ?? even) } } : { samples, travelPx }
+    return even !== undefined && travelPx >= even ? { samples, travelPx, travel: { globe, pace: (sec) => centrePacePx(sec, shutter, globe, probe, format.width, format.height), reach: spreadReach(travelPx, tierTravelRule(t)?.spreadFromPx ?? even, tierTravelRule(t)?.spreadFullPx ?? even), probe } } : { samples, travelPx }
   }
   const filmGlobe: Globe = (sec) => globePoseAt(getFilm(), sec)
-  const filmShot = (t: string, i: number, pose: (sec: number) => Pose) => shot(t, frameTime(i), filmGlobe, pose)
+  const filmShot = (t: string, i: number, pose: (sec: number) => Pose, probe = pose) => shot(t, frameTime(i), filmGlobe, pose, probe)
   const loopFrames = () => loopPlan().frameCount
   const wrapFrame = (i: number) => ((i % loopFrames()) + loopFrames()) % loopFrames()
 
@@ -451,7 +463,7 @@ export function createShowcase(deps: Deps, ready: Promise<void>): Showcase {
       const span = spanAt(i)
       if (span.shot.kind === 'globes') throw new Error(`frame ${i} lies in the globes shot ${span.shot.id}: a picture of several globes cannot be drawn yet`)
       const camera = frameCamera(i)
-      const f = filmShot(t, i, camera)
+      const f = filmShot(t, i, camera, probeCamera(i))
       await picture(along(getFilm()), frameTime(i), shutter, camera, f.samples, i + 1, f.travel)
     },
     opening() {

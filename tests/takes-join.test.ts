@@ -4,6 +4,7 @@ import { config, type CameraGiven, type Shot, type TakeGiven } from '../src/conf
 import { buildCut, cutList, type Cut, type Plan } from '../src/film/cut'
 import { JOIN_GAP, byFrame, cameraKeys, cutProblems, cutsIn, easeAt, framePose, frameRig, joinsNext, loopCamera, poseGap, poseOfRig, rigGiven, rigOf, shotNotes, takeCameras } from '../src/film/moves'
 import { planProblems, type ShotRules } from '../src/film/shots'
+import { probePose } from '../src/capture/showcase'
 
 const rules: ShotRules = { seasons: config.seasons, cameras: Object.keys(config.cameras), beatsPerBar: config.film.beatsPerBar, globeMm: Math.max(config.globe.sphereDiameterMm, config.globe.baseDiameterMm) }
 const fps = config.film.fps
@@ -329,5 +330,77 @@ describe('a join: the shutter and what speaks about a take (ruling 474)', () => 
     const note = shotNotes(cut).find((s) => s.shot === 'open')!
     expect(note.keys.filter((k) => k.what.startsWith('take a:')).map((k) => [k.what, k.frame])).toEqual([['take a: first frame', a.first], ['take a: last frame', a.last]])
     expect(note.move).toContain('a, 4 beats, moves, linear')
+  })
+})
+
+describe('the pace and the spread before a join are measured on the take that goes on into it (order 478, should 1)', () => {
+  const back = [0.5, 0.25, 1 / 16, 1e-3]
+  const on = [0, 0.25, 0.5, 1, 7.5]
+
+  it('reads a time before the first frame of a joined take from the take before, on its longer way, and every time from that frame on from the take itself', () => {
+    for (const ease of ['linear', 'in'] as const) {
+      const cut = filmOf([move('a', 0, 36), move('b', 36, 72, { ease })])
+      const a = take(cut, 'a')
+      const b = take(cut, 'b')
+      expect(joinsNext(cut, at(cut, 'a'))).toBe(true)
+      for (const k of back) {
+        const t = (b.first - k) / fps
+        expect(probePose(cut, b.first, t), `${ease}, ${k} of a frame before`).toEqual(framePose(cut, a.last, t))
+        expect(frameRig(cut, a.last, t).yawDeg).toBeCloseTo(36 - (36 / n) * k, 9)
+        expect(probePose(cut, b.first + 3, t)).toEqual(framePose(cut, a.last, t))
+      }
+      for (const k of on) {
+        const t = (b.first + k) / fps
+        expect(probePose(cut, b.first, t), `${ease}, ${k} of a frame on`).toEqual(framePose(cut, b.first, t))
+      }
+      for (const k of [...back.map((v) => -v), ...on]) {
+        expect(probePose(cut, a.last, (a.last + k) / fps)).toEqual(framePose(cut, a.last, (a.last + k) / fps))
+        expect(probePose(cut, a.first, (a.first + k) / fps)).toEqual(framePose(cut, a.first, (a.first + k) / fps))
+      }
+    }
+    const rest = filmOf([move('a', 0, 36), move('b', 36, 72, { ease: 'in' })])
+    const b = take(rest, 'b')
+    const half = (b.first - 0.5) / fps
+    expect(frameRig(rest, b.first, half).yawDeg).toBe(36)
+    expect(poseGap(probePose(rest, b.first, half), framePose(rest, b.first, half))).toBeGreaterThan(0.1)
+  })
+
+  it('is the camera of the frame\'s own take, as it was, wherever no take goes on over a join: after a cut, after a take written the older way, between two holds, in the trial plan and in the film of the config', () => {
+    const pace = 36 / (n - 1)
+    const second = { id: 'second', kind: 'hold', season: 'winter', bars: 1, takes: [move('c', 36, 72)] } as Shot
+    const trial = JSON.parse(fs.readFileSync(new URL('../cut/TRIAL-451.json', import.meta.url), 'utf8')) as Plan
+    const cuts: [string, Cut][] = [
+      ['a cut', filmOf([move('a', 0, 36), move('b', 90, 126)])],
+      ['the older way', filmOf([move('a', 0, 36), move('b', 36 + pace, 36 + pace * n)])],
+      ['the older way inside the gap', filmOf([move('a', 0, 36, { via: door(26.933949826388645) }), { id: 'b', beats: 4, shows: 'the door, one frame further', camera: door(36.0001) }])],
+      ['two holds', filmOf([move('a', 0, 36)], [second])],
+      ['the trial plan', buildCut(null, fps, trial)],
+      ['the film of the config', buildCut(null)],
+    ]
+    for (const [name, cut] of cuts) {
+      expect(cut.takes.filter((_, i) => joinsNext(cut, i)).map((t) => t.id), name).toEqual([])
+      let asked = 0
+      for (const t of cut.takes) {
+        for (const f of [t.first, t.first + 1, t.last]) {
+          for (const k of [...back.map((v) => -v), ...on]) {
+            const sec = (f + k) / fps
+            expect(probePose(cut, f, sec), `${name}, frame ${f}, ${k} of a frame beside it`).toEqual(framePose(cut, f, sec))
+            asked++
+          }
+        }
+      }
+      expect(asked).toBe(cut.takes.length * 27)
+    }
+  })
+
+  it('hands that camera to the pace and to the spread alone: every sample is drawn with the camera of the frame\'s own take, and so is the travel that counts the samples', () => {
+    const page = fs.readFileSync(new URL('../src/capture/showcase.ts', import.meta.url), 'utf8')
+    expect(page).toContain('stage.drawSample(acc.sample, pose(t), s, moment, done === 0 || shutterSec > 0)')
+    expect(page).toContain('spreadAt(t, shutterSec / set.length, travel.globe, travel.probe, format.width, format.height, travel.reach)')
+    expect(page).toContain('pace: (sec) => centrePacePx(sec, shutter, globe, probe, format.width, format.height)')
+    expect(page).toContain('shutterTravelPx(from, shutter, globe, pose, format.width, format.height)')
+    expect(page).toContain('const camera = frameCamera(i)\n      const f = filmShot(t, i, camera, probeCamera(i))\n      await picture(along(getFilm()), frameTime(i), shutter, camera, f.samples, i + 1, f.travel)')
+    expect(page.match(/probePose\(/g)!.length).toBe(2)
+    expect(page.match(/probeCamera\(/g)!.length).toBe(1)
   })
 })
