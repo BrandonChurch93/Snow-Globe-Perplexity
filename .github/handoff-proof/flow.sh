@@ -135,6 +135,11 @@ line doctor 0 doctor
 # The clone of this flow lies in a folder with a space in its path.
 note "$(node "$HELP/other-browser.mjs" . "$PROOF_OUT/other-browser.txt")"
 
+# A Chrome of the tool that does not close is ended by the tool itself, and the forced path of the library that
+# starts Chrome (taskkill with the tree, or a signal to the group) is never reached (chrome-stays.mjs says how it
+# is proven). It is no line of the handoff file.
+note "$(node "$HELP/chrome-stays.mjs" . "$PROOF_OUT/chrome-stays.txt")"
+
 if [ "$PROOF_MODE" = small ]; then
   # A short test that fails comes first, its failure made up by a switch of the tool's own tests: the row of step
   # 1.5 for a FAIL. One folder on the Desktop holds what the build thread needs, and the report names it.

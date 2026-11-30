@@ -132,6 +132,9 @@ if (notes.length) {
 for (const n of notes) if (/^PROBLEM: /.test(n)) problems.push(n.slice(9))
 // the flows of a small run and of the 3840 frames start a browser that is not the handoff's own and sweep beside it
 if (['small', 'uhd'].includes(mode) && !notes.some((n) => /^the other browser: PASS /.test(n))) problems.push("the other browser: no note says that a browser that is not the handoff's own outlived the sweep")
+// and one of the tool's own that does not close when it is asked: the tool ends it itself, and the forced path of the
+// library that starts Chrome is never reached (chrome-stays.mjs)
+if (['small', 'uhd'].includes(mode) && !notes.some((n) => /^the Chrome that does not close: PASS /.test(n))) problems.push("the Chrome that does not close: no note says that the tool ended it itself and that the library's forced path was never reached")
 say(problems.length ? `VERDICT: FAIL, MEASURED ${problems.length} ${problems.length === 1 ? 'problem' : 'problems'}:` : `VERDICT: PASS, MEASURED ${rows.length} lines ran as wanted${pictureOnly ? ' (picture only; render not ready)' : ''}`)
 for (const p of problems) say(`  - ${p}`)
 say(`===== END OF VERDICT of ${job} =====`)

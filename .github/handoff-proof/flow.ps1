@@ -95,6 +95,11 @@ Line 'doctor' '0' 'doctor'
 # The clone of this flow lies in a folder with a space in its path.
 Note ((node (Join-Path $Help 'other-browser.mjs') . (Join-Path $env:PROOF_OUT 'other-browser.txt')) -join ' ')
 
+# A Chrome of the tool that does not close is ended by the tool itself, and the forced path of the library that
+# starts Chrome (taskkill with the tree, or a signal to the group) is never reached (chrome-stays.mjs says how it
+# is proven). It is no line of the handoff file.
+Note ((node (Join-Path $Help 'chrome-stays.mjs') . (Join-Path $env:PROOF_OUT 'chrome-stays.txt')) -join ' ')
+
 function Read-GuideGuard([string]$Selector) {
   $found = node (Join-Path $Help 'guide-lines.mjs') has $script:ProofGuide $Selector
   if ($LASTEXITCODE -ne 0) {

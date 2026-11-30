@@ -2525,6 +2525,59 @@ describe('order 312, the join: the two parts on one head, and a run that nobody 
     expect(check).toContain('PROBLEM: the other browser: ')
   })
 
+  it('433 3, the verdict of a small job and of a 3840 job wants the note of the Chrome that does not close: no note is a problem, the note of a pass takes it away, a note of a problem is a problem of its own, and the note of the other browser does not stand for it', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'handoff verdict '))
+    try {
+      const run = (mode: string, notes = '') => {
+        const out = fs.mkdtempSync(path.join(dir, 'job '))
+        if (notes) fs.writeFileSync(path.join(out, 'notes.txt'), notes)
+        spawnSync(process.execPath, [help('verdict.mjs'), out, 'job-x', ''], { encoding: 'utf8', env: { ...process.env, PROOF_MODE: mode, GITHUB_STEP_SUMMARY: path.join(out, 'summary.md') } })
+        return fs.readFileSync(path.join(out, 'verdict.txt'), 'utf8')
+      }
+      const want = "  - the Chrome that does not close: no note says that the tool ended it itself and that the library's forced path was never reached"
+      for (const mode of ['small', 'uhd']) expect(run(mode), mode).toContain(want)
+      expect(run('small', 'the Chrome that does not close: PASS on win32. MEASURED: made up for this test\n')).not.toContain(want)
+      const reached = "the Chrome that does not close: through the seam: the library's forced path was reached (the stand-in wrote down: taskkill /pid 4242 /T /F)"
+      const bad = run('small', `PROBLEM: ${reached}\n`)
+      expect(bad).toContain(`  - ${reached}`)
+      expect(bad).toContain(want)
+      expect(run('small', 'the other browser: PASS on win32. MEASURED: made up for this test\n')).toContain(want)
+      // the installs, the shader list and the upload's own test do not reach the place where the flows run it
+      for (const mode of ['installs', 'shaders', 'upload']) expect(run(mode), mode).not.toContain('the Chrome that does not close')
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('433 3, both flows run the check of the Chrome that does not close after the check of the other browser and before the first short test, as a note and as no line of the handoff file; the check has a control with the library alone, and the lines of the flows that end a process of the proof by its number are as they were', () => {
+    const sh = src('.github', 'handoff-proof', 'flow.sh')
+    const ps = src('.github', 'handoff-proof', 'flow.ps1').replace(/\r\n/g, '\n')
+    expect(sh).toContain('\nnote "$(node "$HELP/chrome-stays.mjs" . "$PROOF_OUT/chrome-stays.txt")"\n')
+    expect(ps).toContain("\nNote ((node (Join-Path $Help 'chrome-stays.mjs') . (Join-Path $env:PROOF_OUT 'chrome-stays.txt')) -join ' ')\n")
+    for (const f of [sh, ps]) {
+      expect(f.indexOf("other-browser.mjs")).toBeGreaterThan(0)
+      expect(f.indexOf('other-browser.txt')).toBeLessThan(f.indexOf('chrome-stays.mjs'))
+      expect(f.indexOf('chrome-stays.txt')).toBeLessThan(f.indexOf('test-fails'))
+    }
+    // the lines of the proof's own scripts that end a process by its number (order 430, point 5) are as they were
+    expect(ps).toContain('\n  taskkill /PID $Job.pid /T /F\n')
+    expect(sh).toContain('\n    [ -n "$WINPID" ] && MSYS_NO_PATHCONV=1 taskkill /PID "$WINPID" /F > /dev/null 2>&1\n')
+    expect(sh).toContain('\n    MSYS_NO_PATHCONV=1 taskkill /PID "$PID" /F\n')
+    const check = src('.github', 'handoff-proof', 'chrome-stays.mjs')
+    // the stand-in stands in front of both calls of the forced path, and the control wants the one call written down
+    expect(check).toContain("\"  if (typeof pid === 'number' && pid < 0) fs.appendFileSync(rec, 'group ' + pid + ' ' + sig + '\\\\n')\",")
+    expect(check).toContain("\"  if (/^taskkill /i.test(String(file))) fs.appendFileSync(rec, file + '\\\\n')\",")
+    expect(check).toContain('const wanted = WIN ? `taskkill /pid ${c.pid} /T /F` : `group -${c.pid} SIGKILL`')
+    expect(check.indexOf("run('control', { deaf: true, how: 'close', seam: false })")).toBeGreaterThan(0)
+    expect(check.indexOf("run('control', { deaf: true, how: 'close', seam: false })")).toBeLessThan(check.indexOf("run('close', { deaf: true, how: 'close', seam: true })"))
+    // through the seam: the variable the handoff sets, and the tool's own launch
+    expect(check).toContain('if (seam) env[P.PROFILE_ENV] = root')
+    expect(check).toContain("\"const { launch } = await import(pathToFileURL(path.join(clone, 'tools', 'lib', 'browser.mjs')).href)\",")
+    expect(check).toContain('PROBLEM: the Chrome that does not close: ')
+    expect(src('.github', 'handoff-proof', 'README.md')).toContain('| `chrome-stays.mjs` | opens a Chrome as every tool under the handoff does')
+    expect(src('RENDER-ON-YOUR-PC.md')).not.toContain('chrome-stays')
+  })
+
   it('follows a word that answers RUNNING, as the file says: no row of the proof asks long work for its refusal in one call', () => {
     // run 46161915190, job windows-gitbash-small: the render line without a yes answered RUNNING first, because it
     // reads the machine and opens the page before it can refuse, and the row had asked for the refusal in one call
@@ -9838,6 +9891,45 @@ describe('order 430, b: no Chrome of the tool is ended by tree or by group behin
       sweep410(root)
     }
   }, 240000)
+
+  it.skipIf(!LINUX)('433 3, the check that the hosted proof runs on Windows and macOS (.github/handoff-proof/chrome-stays.mjs), run here on Linux: against a clone with the tool as it is, its control hears the library\'s forced path, through the seam the tool ends a Chrome that does not close and one that is open when the program ends by an error, and its one line says PASS; against a clone whose tool waits longer for a close than the library does, its one line says PROBLEM and names the forced path that was reached', async () => {
+    const { root } = scratch410()
+    const late = scratch410()
+    try {
+      const check = (clone: string) => {
+        const file = path.join(clone, 'chrome-stays.txt')
+        const r = spawnSync(process.execPath, [rel('.github', 'handoff-proof', 'chrome-stays.mjs'), clone, file], { encoding: 'utf8', timeout: 300000, env: { ...process.env, HANDOFF_TEST: '' } })
+        return { code: r.status, said: (r.stdout ?? '').trim().split('\n'), lines: fs.readFileSync(file, 'utf8').trim().split('\n') }
+      }
+      const good = check(root)
+      expect(good.code).toBe(0)
+      expect(good.said).toHaveLength(1)
+      expect(good.said[0]).toMatch(/^the Chrome that does not close: PASS on linux\. MEASURED: in the control the library ended its Chrome by its forced path after 3\d\.\d s and the stand-in wrote down "group -\d+ SIGKILL"; through the seam the tool ended a Chrome that did not close after 2\d\.\d s \(\d+ processes\) and a Chrome that was open when the program ended by an error; both times the stand-in wrote nothing down, and no process, no profile and no record of that Chrome was left$/)
+      expect(good.lines.at(-1)).toBe(good.said[0])
+      expect(good.lines.filter((l) => l.startsWith('PROBLEM'))).toEqual([])
+      expect(good.lines.filter((l) => l.startsWith('ok     ')).length).toBe(20)
+      expect(await leftOf(path.join(root, 'out', 'work', 'handoff'))).toEqual(NOTHING)
+      // The tool of the second clone waits 45 s for a close, longer than the library's 30 s, so the library comes
+      // first there and ends that Chrome by its forced path: the check must say so, by the stand-in and by the log
+      const f = path.join(late.root, 'tools', 'lib', 'handoff-processes.mjs')
+      const text = fs.readFileSync(f, 'utf8')
+      expect(text.split('export const CHROME_CLOSE_MS = 20000\n')).toHaveLength(2)
+      fs.writeFileSync(f, text.replace('export const CHROME_CLOSE_MS = 20000\n', 'export const CHROME_CLOSE_MS = 45000\n'))
+      const bad = check(late.root)
+      expect(bad.code).toBe(0)
+      expect(bad.said).toHaveLength(1)
+      expect(bad.said[0].startsWith('PROBLEM: the Chrome that does not close: ')).toBe(true)
+      expect(bad.said[0]).toMatch(/through the seam: the library's forced path was reached \(the stand-in wrote down: group -\d+ SIGKILL\)/)
+      expect(bad.said[0]).toContain("through the seam: the library's own log says <will force kill>")
+      expect(bad.said[0]).toContain('did not close within 20 s and that the tool ended it itself (it said of a Chrome: nothing)')
+      // the control heard in that clone too, and the end by an error is as it is with the tool as it is
+      expect(bad.lines.some((l) => l.startsWith("ok       the control: the stand-in wrote the library's forced path down, once"))).toBe(true)
+      expect(bad.lines).toContain("ok       through the seam, the end by an error: the library's forced path was never reached (the stand-in wrote nothing down)")
+    } finally {
+      sweep410(root)
+      sweep410(late.root)
+    }
+  }, 400000)
 })
 
 // ----- order 430 d: the sentences the handoff says after FAIL, found by a walk of its sources ------------------------
