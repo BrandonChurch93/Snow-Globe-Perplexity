@@ -5,7 +5,7 @@ import { stageShader } from '../../core/materials'
 import { leanGlsl, loadLean } from '../../core/chunks/veil'
 import { ROLL_AXIS } from '../../globe/liquid'
 import { setGlass, shellUniforms } from '../../globe/shell'
-import { lensUniforms } from '../../scene/cameras'
+import { FAR_GLSL, lensUniforms } from '../../scene/cameras'
 import { ROOM_GLSL, roomUniforms } from '../../scene/room'
 import { moundAt } from '../../scene/layout'
 import { surfaceUniforms } from '../../scene/surface'
@@ -185,7 +185,7 @@ export const look = {
     bigMm: 96,
     fineMm: 37,
   },
-  crack: { widthMm: 0.09, edgeMm: 0.055, shade: 0.3, bright: 1.5, sky: 0.3, key: 1.6, rim: 3.0, room: 2.4, jitterMm: 0.14, bowMm: 1.5, stepMm: 1.6, glintPerMm: 0.3, catchPerMm: 0.1, faint: 0.22, spreadPx: 1.25, warm: [0.95, 0.95, 0.95] },
+  crack: { widthMm: 0.09, edgeMm: 0.055, shade: 0.3, bright: 1.5, sky: 0.3, key: 1.6, rim: 3.0, room: 2.4, jitterMm: 0.14, bowMm: 1.5, stepMm: 1.6, glintPerMm: 0.3, catchPerMm: 0.1, faint: 0.22, spreadPx: 1.25, softPx: [2, 4], softReach: 1.3, warm: [0.95, 0.95, 0.95] },
 }
 
 // The crack's path in the pixels of `references/approved/fall-rest.png` (glass circle centre (1417.1, 662.2), radius 564.3 px,
@@ -592,6 +592,7 @@ const list = (get: (s: Piece) => number[]): string => PIECES.map((s) => `vec4(${
 
 const CRACK = `
 ${ROOM_GLSL}
+${FAR_GLSL}
 uniform vec4 uCrack;
 uniform vec3 uKeyDir;
 uniform vec3 uKeyCol;
@@ -601,6 +602,7 @@ uniform vec3 uSky;
 varying vec3 vAxisX;
 varying vec3 vAxisY;
 varying vec3 vAxisZ;
+varying float vCrackSoft;
 const int CRACK_N = ${PIECES.length};
 const vec4 CRACK_A[CRACK_N] = vec4[CRACK_N](
   ${list((s) => [...s.a, s.ta])}
@@ -614,6 +616,11 @@ float crackGlint(float x) {
   t = t * t * (3.0 - 2.0 * t);
   return mix(stageHash(vec3(i + 64.0, 7.0, 0.31)), stageHash(vec3(i + 65.0, 7.0, 0.31)), t);
 }
+// It catches the light in stretches and is a faint hair between them, fainter still toward its tips.
+float crackCaught(float tau, vec2 fromStart) {
+  float stretch = crackGlint(tau * ${f(CRACK_LENGTH_MM * C.catchPerMm)} + 9.0 * floor(4.0 * (dot(fromStart, fromStart) > 0.0 ? atan(fromStart.y, fromStart.x) : 0.0) / 6.2831853 + 0.5) + 40.0);
+  return mix(${f(C.faint)}, 1.0, smoothstep(0.38, 0.72, stretch)) * mix(1.0, 0.35, smoothstep(0.6, 1.0, tau));
+}
 void main() {
   // The crack goes and comes by its cover, evenly, and not as a stipple: the app draws one sample a frame, and a hair of a
   // pixel's width that drops pixels stands as a row of dots. Its colour holds its cover already, so the picture times the
@@ -625,6 +632,7 @@ void main() {
   if (dot(d, ${vec(CAP.axis.toArray())}) < ${f(CAP.cos)}) discard;
   float best = 1e9;
   float tau = 0.0;
+  float share = 0.5;
   vec3 at = d;
   vec3 along = vec3(1.0, 0.0, 0.0);
   for (int i = 0; i < CRACK_N; i++) {
@@ -636,6 +644,7 @@ void main() {
     if (far < best) {
       best = far;
       tau = mix(CRACK_A[i].w, CRACK_B[i].w, t);
+      share = t;
       at = q;
       along = normalize(ab);
     }
@@ -658,6 +667,35 @@ void main() {
   float lit = dot(acrossW, uKeyDir) > 0.0 ? 1.0 : -1.0;
   float we = ${f(C.edgeMm)} * (0.4 + 0.6 * taper);
   float edge = clamp((0.5 * (we + px) - abs(side * lit - 0.5 * (w + we))) / px, 0.0, min(1.0, we / px));
+  // Far out of focus the hair is one soft band as wide as its blur disc, and no row of hairs, one from each point of
+  // the lens: the vertices have drawn it from the middle of the lens by the share vCrackSoft. Across the line of sight
+  // the band has the light of the hair, 15 / (16 h) (1 - x x / h h)^2 at x from its middle: it thins to nothing at its
+  // rim, where the bare disc of the lens would end it with an edge.
+  float blur = vCrackSoft * lensBlurMm(vStageAux.y);
+  float band = 0.0;
+  float reach = 0.0;
+  if (blur > 0.0) {
+    float h = ${f(C.softReach)} * max(blur, 0.75 * px);
+    reach = h;
+    vec3 alongP = vAxisX * along.x + vAxisY * along.y + vAxisZ * along.z;
+    alongP -= v * dot(alongP, v);
+    alongP /= max(length(alongP), 1e-4);
+    vec3 acrossP = acrossW - v * dot(acrossW, v);
+    float lean = length(acrossP - alongP * dot(acrossP, alongP));
+    vec3 off = d - at;
+    vec3 offP = (vAxisX * off.x + vAxisY * off.y + vAxisZ * off.z) * ${f(RS)};
+    offP -= v * dot(offP, v);
+    float on = dot(offP, alongP);
+    float past = share <= 0.0 ? max(-on, 0.0) : share >= 1.0 ? max(on, 0.0) : 0.0;
+    float x = length(vec2(length(offP - alongP * on), past)) * (side < 0.0 ? -1.0 : 1.0);
+    float xe = x * lit - 0.5 * (w + we) * lean;
+    band = smoothstep(0.0, 1.0, blur / px);
+    float k = 0.9375 * lean / h;
+    float kc = max(1.0 - x * x / (h * h), 0.0);
+    float ke = max(1.0 - xe * xe / (h * h), 0.0);
+    core = mix(core, min(w * k * kc * kc, 1.0), band);
+    edge = mix(edge, min(we * k * ke * ke, 1.0), band);
+  }
   float arc = tau * ${f(CRACK_LENGTH_MM * C.glintPerMm)};
   float g = crackGlint(arc);
   float g2 = crackGlint(arc * 3.7 + 19.0);
@@ -665,10 +703,16 @@ void main() {
   vec3 r = reflect(v, face);
   vec3 light = uSky * ${f(C.sky)} + uKeyCol * (0.2 + ${f(C.key)} * pow(max(dot(r, uKeyDir), 0.0), 6.0)) + uRimCol * (0.15 + ${f(C.rim)} * pow(max(dot(r, uRimDir), 0.0), 4.0)) + stageRoomLights(r, 0.08) * ${f(C.room)};
   float flash = 0.22 + 3.2 * g * g * g + 1.5 * (1.0 - smoothstep(0.0, 0.05, run)) * step(uCrack.x, 0.999);
-  // It catches the light in stretches and is a faint hair between them, fainter still toward its tips.
-  vec2 fromStart = d.xy - CRACK_A[0].xy;
-  float stretch = crackGlint(tau * ${f(CRACK_LENGTH_MM * C.catchPerMm)} + 9.0 * floor(4.0 * (dot(fromStart, fromStart) > 0.0 ? atan(fromStart.y, fromStart.x) : 0.0) / 6.2831853 + 0.5) + 40.0);
-  float caught = mix(${f(C.faint)}, 1.0, smoothstep(0.38, 0.72, stretch)) * mix(1.0, 0.35, smoothstep(0.6, 1.0, tau));
+  float caught = crackCaught(tau, d.xy - CRACK_A[0].xy);
+  // The blur disc lies over a length of the crack too: where a stretch ends, the band fades and is not cut.
+  if (band > 0.0) {
+    float melt = 6.0 * caught;
+    for (int i = 1; i <= 2; i++) {
+      float by = float(i) * 0.5 * reach;
+      melt += (i == 1 ? 4.0 : 1.0) * (crackCaught(tau + by / ${f(CRACK_LENGTH_MM)}, (d + along * (by / ${f(RS)})).xy - CRACK_A[0].xy) + crackCaught(tau - by / ${f(CRACK_LENGTH_MM)}, (d - along * (by / ${f(RS)})).xy - CRACK_A[0].xy));
+    }
+    caught = mix(caught, melt / 16.0, band);
+  }
   vec3 col = light * ${vec(C.warm)} * (${f(C.bright)} * flash) * edge * caught + uSky * (0.3 * ${f(C.shade)} * core);
   float alpha = max(${f(C.shade)} * core, 0.85 * edge * caught);
   if (alpha < 0.004) discard;
@@ -854,9 +898,17 @@ function makeCrack(): THREE.Mesh {
     part: PART,
     standIn: false,
     change: 'glass-dressing',
-    uniforms: { ...roomUniforms, ...lightUniforms, uCrack: uniforms.uCrack },
-    vertexPars: 'varying vec3 vAxisX;\nvarying vec3 vAxisY;\nvarying vec3 vAxisZ;',
-    vertexMain: 'vAxisX = normalize(modelMatrix[0].xyz);\nvAxisY = normalize(modelMatrix[1].xyz);\nvAxisZ = normalize(modelMatrix[2].xyz);',
+    uniforms: { ...roomUniforms, ...lightUniforms, ...lensUniforms, uCrack: uniforms.uCrack },
+    vertexPars: `${FAR_GLSL}\nvarying vec3 vAxisX;\nvarying vec3 vAxisY;\nvarying vec3 vAxisZ;\nvarying float vCrackSoft;`,
+    // Where the lens blurs the hair by more than a few pixels, each of its samples would draw the hair again beside the
+    // last one. There the crack is drawn from the middle of the lens, and its fragments spread it over the blur disc.
+    vertexMain: `vAxisX = normalize(modelMatrix[0].xyz);
+vAxisY = normalize(modelMatrix[1].xyz);
+vAxisZ = normalize(modelMatrix[2].xyz);
+float crackDepth = max(-mvPosition.z, 1.0);
+vCrackSoft = smoothstep(${f(C.softPx[0])}, ${f(C.softPx[1])}, lensBlurMm(crackDepth) * uFocal / crackDepth);
+mvPosition.xy -= uShift * ((crackDepth * uFar.w - 1.0) * vCrackSoft);
+gl_Position = projectionMatrix * mvPosition;`,
     fragment: CRACK,
     params: { ...blend, side: THREE.FrontSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 },
   })
