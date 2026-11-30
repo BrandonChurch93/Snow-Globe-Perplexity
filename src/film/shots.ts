@@ -3,6 +3,7 @@ export const EASES = ['linear', 'in', 'out', 'inOut', 'pull'] as const
 export type Ease = (typeof EASES)[number]
 export const RIG_FIELDS = ['fovDeg', 'distanceMm', 'yawDeg', 'pitchDeg', 'aimHeightMm', 'apertureMm', 'focusShiftMm'] as const
 export const AIM_FIELDS = ['aimXMm', 'aimZMm'] as const
+export const SHAKEN_APART_MM = 240
 
 export interface ShotRules {
   seasons: readonly string[]
@@ -15,13 +16,17 @@ const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
 const isText = (v: unknown): v is string => typeof v === 'string' && v !== ''
 const isNumber = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
 const isWhole = (v: unknown): v is number => isNumber(v) && Math.abs(v - Math.round(v)) < 1e-9
+const under = (mm: number, limit: number): number => {
+  for (let k = 10; k <= 1e6; k *= 10) if (Math.round(mm * k) / k < limit) return Math.round(mm * k) / k
+  return mm
+}
 
 const CAMERA_KEYS = new Set<string>(['camera', ...RIG_FIELDS, ...AIM_FIELDS])
 const PATH_KEYS = ['camera', 'from', 'via', 'to'] as const
 const TAKE_KEYS = new Set<string>(['id', 'beats', 'shows', 'ease', ...PATH_KEYS])
 const HOLD_KEYS = new Set<string>(['id', 'kind', 'season', 'bars', 'takes'])
 const SHAKE_KEYS = new Set<string>(['id', 'kind', 'from', 'to', 'bars', 'camera'])
-const GLOBES_KEYS = new Set<string>(['id', 'kind', 'bars', 'shows', 'music', 'ambience', 'takes', 'globes', 'ease', ...PATH_KEYS])
+const GLOBES_KEYS = new Set<string>(['id', 'kind', 'bars', 'shows', 'room', 'music', 'ambience', 'takes', 'globes', 'ease', ...PATH_KEYS])
 const GLOBE_KEYS = new Set<string>(['id', 'season', 'xMm', 'zMm', 'shake'])
 const PLAN_KEYS = new Set<string>(['id', 'about', 'cameras', 'shots'])
 
@@ -131,6 +136,7 @@ export function shotProblems(input: unknown, rules: ShotRules): string[] {
       const at = `globes shot ${id}`
       out.push(...strays(shot, GLOBES_KEYS, at, "a globes shot's"))
       if (!isText(shot.shows)) out.push(`${at} does not say what it shows`)
+      if (!isSeason(shot.room)) out.push(`${at} does not name its room, the season whose table, wall and light all its globes stand in: ${String(shot.room)}`)
       if (!isSeason(shot.music)) out.push(`${at} does not name its music, the season whose track plays under it: ${String(shot.music)}`)
       if ('ambience' in shot && !isSeason(shot.ambience)) out.push(`${at} names an ambience that is not a season's: ${String(shot.ambience)}; left out, the shot has none`)
       if ('takes' in shot) {
@@ -141,7 +147,7 @@ export function shotProblems(input: unknown, rules: ShotRules): string[] {
       if (!Array.isArray(globes) || globes.length < 2) out.push(`${at} holds fewer than two globes`)
       else {
         const seen = new Set<string>()
-        const placed: { id: string; x: number; z: number }[] = []
+        const placed: { id: string; x: number; z: number; beat: number | null }[] = []
         globes.forEach((g: unknown, n) => {
           if (!isObject(g) || !isText(g.id)) {
             out.push(`${at}: globe ${n} has no id`)
@@ -152,12 +158,14 @@ export function shotProblems(input: unknown, rules: ShotRules): string[] {
           seen.add(g.id)
           out.push(...strays(g, GLOBE_KEYS, globe, "a globe's"))
           if (!isSeason(g.season)) out.push(`${globe} names a season that does not exist: ${String(g.season)}`)
-          if (!isNumber(g.xMm) || !isNumber(g.zMm)) out.push(`${globe} has no place on the table: xMm and zMm, in mm`)
-          else placed.push({ id: g.id, x: g.xMm, z: g.zMm })
+          const spot = isNumber(g.xMm) && isNumber(g.zMm) ? { id: g.id, x: g.xMm, z: g.zMm, beat: null as number | null } : null
+          if (spot) placed.push(spot)
+          else out.push(`${globe} has no place on the table: xMm and zMm, in mm`)
           if ('shake' in g) {
             const s = g.shake
             if (!isObject(s) || !isWhole(s.beat) || s.beat < 0) out.push(`${globe}: its shake does not begin on a whole beat of the shot, 0 or later`)
             else {
+              if (spot) spot.beat = s.beat
               for (const k of Object.keys(s)) if (k !== 'beat' && k !== 'to') out.push(`${globe}: its shake has a field that is not a shake's: ${k}`)
               if (isWhole(shot.bars) && s.beat + beats > shot.bars * beats + 1e-9) out.push(`${globe}: its shake begins on beat ${s.beat} and is one bar long, so it does not land inside the ${shot.bars} bars of the shot`)
               if ('to' in s && !isSeason(s.to)) out.push(`${globe}: its shake goes to a season that does not exist: ${String(s.to)}`)
@@ -166,8 +174,11 @@ export function shotProblems(input: unknown, rules: ShotRules): string[] {
         })
         for (let a = 0; a < placed.length; a++) {
           for (let b = a + 1; b < placed.length; b++) {
-            const d = Math.hypot(placed[a]!.x - placed[b]!.x, placed[a]!.z - placed[b]!.z)
-            if (d < rules.globeMm) out.push(`${at}: globes ${placed[a]!.id} and ${placed[b]!.id} stand ${Math.round(d * 10) / 10} mm apart, nearer than the ${rules.globeMm} mm one globe is wide`)
+            const [p, q] = [placed[a]!, placed[b]!]
+            const d = Math.hypot(p.x - q.x, p.z - q.z)
+            if (d < rules.globeMm) out.push(`${at}: globes ${p.id} and ${q.id} stand ${under(d, rules.globeMm)} mm apart, nearer than the ${rules.globeMm} mm one globe is wide`)
+            else if (p.beat !== null && q.beat !== null && Math.abs(p.beat - q.beat) < beats && d < SHAKEN_APART_MM)
+              out.push(`${at}: globes ${p.id} and ${q.id} are shaken in the same frames, from beat ${p.beat} and from beat ${q.beat} for one bar each, and stand ${under(d, SHAKEN_APART_MM)} mm apart from axis to axis, nearer than the ${SHAKEN_APART_MM} mm that two globes shaken at once keep`)
           }
         }
       }

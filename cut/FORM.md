@@ -91,18 +91,19 @@ Several globes stand in one picture.
   "kind": "globes",
   "bars": 4,
   "shows": "the four seasons side by side on the table",
+  "room": "winter",
   "music": "spring",
   "ambience": "spring",
   "takes": [
-    { "id": "four-wide", "beats": 8, "shows": "the row from the front, wide", "from": { "camera": "hero", "distanceMm": 1500, "aimHeightMm": 60 }, "to": { "camera": "hero", "distanceMm": 1350, "aimHeightMm": 60 }, "ease": "out" },
-    { "id": "four-end", "beats": 4, "shows": "along the row from its end, the focus shallow", "camera": { "camera": "hero", "distanceMm": 700, "yawDeg": 80, "aimXMm": -270, "aimHeightMm": 60, "apertureMm": 6 } },
-    { "id": "four-two", "beats": 4, "shows": "close on two of them", "camera": { "camera": "hero", "distanceMm": 520, "aimXMm": 180, "aimHeightMm": 60 } }
+    { "id": "four-wide", "beats": 8, "shows": "the row from the front, wide", "from": { "camera": "hero", "distanceMm": 2400, "aimHeightMm": 100, "aimXMm": 19, "aimZMm": 550, "apertureMm": 3 }, "to": { "camera": "hero", "distanceMm": 2280, "aimHeightMm": 100, "aimXMm": 19, "aimZMm": 550, "apertureMm": 3 }, "ease": "out" },
+    { "id": "four-end", "beats": 4, "shows": "along the row from its end, the focus shallow", "camera": { "camera": "hero", "distanceMm": 900, "yawDeg": 80, "aimHeightMm": 60, "aimXMm": -341, "aimZMm": 550, "apertureMm": 6 } },
+    { "id": "four-two", "beats": 4, "shows": "close on two of them", "camera": { "camera": "hero", "distanceMm": 800, "aimHeightMm": 60, "aimXMm": 259, "aimZMm": 550 } }
   ],
   "globes": [
-    { "id": "one", "season": "winter", "xMm": -270, "zMm": 0 },
-    { "id": "two", "season": "spring", "xMm": -90, "zMm": 0, "shake": { "beat": 4, "to": "summer" } },
-    { "id": "three", "season": "summer", "xMm": 90, "zMm": 0, "shake": { "beat": 6 } },
-    { "id": "four", "season": "fall", "xMm": 270, "zMm": 0 }
+    { "id": "one", "season": "winter", "xMm": -341, "zMm": 550 },
+    { "id": "two", "season": "spring", "xMm": -101, "zMm": 550, "shake": { "beat": 4, "to": "summer" } },
+    { "id": "three", "season": "summer", "xMm": 139, "zMm": 550, "shake": { "beat": 6 } },
+    { "id": "four", "season": "fall", "xMm": 379, "zMm": 550 }
   ]
 }
 ```
@@ -110,6 +111,7 @@ Several globes stand in one picture.
 | field | what it is |
 | --- | --- |
 | `bars`, `shows` | as a hold and a take have them |
+| `room` | a season's name: the one table, wall and light that all globes of the shot stand in, whatever season each globe shows. It has to be there, as `music` has: a `globes` shot without `room`, or with a name that is not one of the seasons, is an error that names the shot |
 | `music` | the season whose track plays under the shot. It has to be there: a `globes` shot without `music` is an error |
 | `ambience` | a season's name: the bed of that season lies under the shot. Left out, the cut list holds no ambience for the shot |
 | `takes` | as a hold has them: cameras of their own in whole beats that add up to the shot's `bars`, a hard cut where two do not join |
@@ -117,9 +119,12 @@ Several globes stand in one picture.
 | `globes` | two or more globes |
 | a globe's `id` | a name of its own inside the shot |
 | a globe's `season` | the season it shows on the shot's first frame |
-| a globe's `xMm`, `zMm` | where its axis stands on the table, counted as `aimXMm` and `aimZMm` are. Two globes stand at least one globe's width apart |
+| a globe's `xMm`, `zMm` | where its axis stands on the table, counted as `aimXMm` and `aimZMm` are. Two globes stand at least one globe's width apart, and two that are shaken at once at least 240 mm, as said below |
 | a globe's `shake` | left out, the globe is at rest. `{ "beat": 4 }` shakes it for one bar from beat 4 of the shot, counted from 0 at the shot's first frame and on across its takes; `to` is the season it lands in, and left out it is the next one in the order of the seasons. The shake lands inside the shot |
 
+- Shaken globes stand apart. Two globes of one shot whose shakes share a frame stand at least 240 mm apart from axis to axis, measured in `xMm` and `zMm` together. Nearer is an error that names both globes and the distance. A shake's frames are counted from its first frame to its landing: the frames of its one bar, without the landing frame itself, on which the globe stands again as it stood before. So two shakes share a frame where their beats differ by less than a bar, and a shake that begins on the frame another lands on shares none with it. A globe that is not shaken, and two whose shakes share no frame, are held only to one globe's width.
+- The example stands at that limit: `two` and `three` are shaken from beat 4 and from beat 6, share two beats, and stand 240 mm apart. Its row is the one that has room on the table: four globes at 240 mm stand on it whole only near `zMm` 550 with the middle of the row at `xMm` 19, where every axis is 231 mm or more from an edge of the table. At `zMm` 0 the outer axes of such a row would be within 10 mm of an edge. No check looks at the table's edge: where the globes stand on it is the plan's to choose.
+- The lamps, the wide light and the softening of far globes get no field: the tool that draws the globes decides them by rules of its own.
 - A camera's aim is counted from the middle of the table, where the one globe of the other shots stands.
 - The globes' time runs through the whole shot: a cut between two of its takes changes the camera and nothing else, so a row of shakes can run under one wide take or across several.
 - The picture always cuts onto a `globes` shot and out of it: between the one globe and several there is no join, whatever the cameras are.
@@ -197,8 +202,9 @@ So a plan becomes the film by copying its `shots` to `film.shots` and its `camer
 - `version` is 2.
 - `takes` is new: every take of the film in order. A hold without takes and a shake are one take each, and so is a `globes` shot without takes. Each entry has `id`, `shot`, `kind` (`move` for a hold without takes, `take`, `shake`, `globes`), `first`, `last`, `frames`, `bar`, `beat` (the bar and the beat in it that it starts on, counted from 0), `beats`, `startSeconds`, `seconds`, `cut` (true where the camera jumps onto its first frame), `shows`, `ease`, `cameras` (`from`, `via`, `to` in full, for a take that was given cameras) and `keys` (its camera keys: `frame`, `shot`, `take`, `what`, `camera`, `focusMm`, `apertureMm`).
 - `cuts` is new: one entry for each hard cut, with `frame` (the first frame after the cut), `at` in seconds, `bar`, `beat`, `from` and `to` (the takes on its two sides).
-- `globes` is new: for each `globes` shot its `shot`, `first`, `last`, `music`, `ambience` (a season, or null), `takes` (the ids of its takes) and its globes with `id`, `season`, `xMm`, `zMm` and `shake` (null, or `to`, `first`, `liftEnd`, `strokesEnd`, `landing`, `swap` in frames of the film).
-- `sections`: every section carries `music`. A section of a `globes` shot has the season `globes` and carries `shot`.
+- `globes` is new: for each `globes` shot its `shot`, `first`, `last`, `room`, `music`, `ambience` (a season, or null), `takes` (the ids of its takes) and its globes with `id`, `season`, `xMm`, `zMm` and `shake` (null, or `to`, `first`, `liftEnd`, `strokesEnd`, `landing`, `swap` in frames of the film).
+- `sections`: every section carries `music`. A section of a `globes` shot has the season `globes` and carries `shot` and `room`.
+- The room of a `globes` shot is named in three places with the same word: `shots[n].room`, where the shot stands with every field it was given, `sections[n].room` of its section, and `globes[n].room`. No other shot and no section of a season carries `room`, so the cut list of a film without a `globes` shot does not hold the word.
 - `plan` is there only in the cut list of a plan: its id.
 - `cameraKeys` stays: the keys of all takes in one list.
 - `cues` no longer holds the `music-box` cue on the last bar line. The one at frame 0 stays. A cue of a globe's own shake carries `globe`, the globe's id.
@@ -212,29 +218,34 @@ With the shots of today, which give no takes, the differences are these and no o
 
 `npm run animatic -- --plan cut/TRIAL-451.json` draws the plan's frames with the page, from the cameras of its takes, at the `draft` tier in the `preview` format, and joins them into `out/animatic-<the plan's id>.mp4` at `film.previewFps`. Without `--plan` the tool makes the rough cut from the approved stills, as before.
 
-- `--step 6` draws every 6th frame of the film, and `--coarse 12` draws every 12th first: the film at a lower rate, then the last frame of every take, then the frames between. A run that is stopped leaves what it drew, and the next run goes on from there.
+- `--step 6` draws every 6th frame of the film, and `--coarse 12` draws every 12th first: the film at a lower rate, then the last frame of every take, then the frames between. A run that is stopped leaves what it drew, and the next run goes on from there. The record is written beside itself and renamed after every frame, so a run that is stopped in the middle of a write leaves the record that was there. Before the next run skips a picture, it holds the picture's bytes against the sha256 that the record names: a picture with other bytes, and one that the record names and that is gone, is taken out of the record, said, and drawn again where it is asked.
 - `--first 1440 --last 2880` draws only the frames from the one to the other, both counted in. `--frames <dir>` names the folder they are drawn into; without it that is `out/work/animatic/<id>-<format>-<tier>`. `--tier` and `--format` name another tier and another format.
-- `--join` joins what is drawn and draws nothing. `--join no` draws and does not join.
+- `--join` joins what is drawn and draws nothing. `--join no` draws and does not join. The join works the cut out of the plan it is given and holds the cut list of the folder's record against it: a folder whose record carries another cut is not joined, and the tool names the first place that differs.
+- A whole film has every picture that was asked for. The join works out the pictures that the film it is asked for is made of: the frames from 0 on in steps of `--step`, which is every frame of the joined film where no step is named, the first and the last frame of every take, and a plate for the first frame of every take that is shown from plates. Where one of them is not in the folder the join says how many, names the first 20 take by take, names all of them in `missing.json` in the folder, beside `frames.json`, writes no film and ends with exit code 1. So a folder drawn with `--step 6` is joined with `--step 6`. A join that finds every picture takes an older `missing.json` away.
+- A part of a film is asked for in words: `--partial` lets the join write a film from what is there. The join then prints how many pictures are missing and names the first 20, names all of them in `missing.json`, and writes into the film's record `partial` and, under `missing`, their count, the missing frames, the missing plates and `joinedFrames`, the count of the frames of the joined film that stand in for a missing one. Such a frame is shown by an earlier picture of its take, by a later one where the take has no earlier one, or by a card with the take's name where the take has none. With the strip on, its strip stands on an amber ground and says that it stands in: `12 stands in for 24`, or `card stands in for 216`. The last frame of a take is shown by the sheet and by no frame of the joined film, so where it is missing the sheet says so and no strip does. Without `--partial` nothing partial is written.
 - A frame of the joined film is the frame of the film at the same time. Where that frame is not drawn it is shown by the latest drawn frame of its own take, never by a frame of another take: a cut stays on its beat line whatever the step is. The step has to draw the first frame of every take.
 - Every frame carries a strip with the plan, its take, the bar and the beat counted from 0 as the cut list counts them, its frame of the film and its time. `--strip no` joins the film without the strip, for a film that is shown to the owner, into `out/animatic-<id>-nostrip.mp4`. With the strip is the default. `--out <file>` names another file.
 - `--sound <wav>` lays the wav under the joined film as it is. The tool makes no mix: the wav comes from the sound's builder. The film's length rules: a longer wav is cut at the film's end, a shorter one is followed by silence to the film's end. The tool says both lengths, and the record holds them under `sound` with the wav's sha256. The picture is the same bytes with the sound as without it.
-- The frames of a `globes` shot cannot be drawn yet, and a drawing run leaves them out. `--plates <dir>` gives the join their pictures: files named by the film's frame number, `frame-000960.png` or `960.png`, png or jpg, the same size as the format. The first frame of every take of a `globes` shot has to have a plate. A later frame without one is shown by the latest plate of its take at or before it. The record names under `plates` each plate with its sha256 and the frames of the film it stands for. Without `--plates` the join stops at the first frame of a `globes` shot, names it and writes no film. A plate whose number is not a frame of a `globes` shot is not shown, and the tool counts it as a fault.
+- A take of a `globes` shot is shown from its drawn frames where the folder holds one, and is then held as any take is. Where the folder holds no drawn frame of it, as after a drawing run that left the frames of a `globes` shot out, the take is shown from plates. `--plates <dir>` gives the join their pictures: files named by the film's frame number, `frame-000960.png` or `960.png`, png or jpg, the same size as the format. The first frame of such a take has to have a plate. A later frame without one is shown by the latest plate of its take at or before it. The record names under `plates` each plate with its sha256 and the frames of the film it stands for. Where the first frame of such a take has no plate the join stops, names the frame and writes no film. A plate whose number is not a frame of a `globes` shot, and a plate of a take that is shown from its drawn frames, is not shown, and the tool counts it as a fault.
 - Beside the film the tool writes its record, the film's name with `.json` (`out/animatic-<id>.json`), with how far the picture changes at every cut as it is read back from the film, and sheets of the takes: the first frame, a middle one and the last of each take.
 - `planSha256` in that record and in `frames.json` of the drawn frames is the sha256 of the plan as data, the file read and written again without its spaces and line breaks. It is not the sha256 of the file: a plan that is only laid out anew keeps its frames.
 
 ### A plan drawn on several machines
 
-Each machine draws a range of the plan's frames into a folder and sends two things of that folder, and nothing else: its `frame-*.png` files and its `frames.json`. No film, no sheet and no log is needed. `frames.json` is the folder's record: the plan's id and `planSha256`, the engine hash, the tier, the format, the cut list, and the sha256 of every frame.
+Each machine draws a range of the plan's frames into a folder and sends two things of that folder, and nothing else: its `frame-*.png` files and its `frames.json`. No film, no sheet and no log is needed. `frames.json` is the folder's record: the plan's id and `planSha256`, the engine hash, the tier, the format, the renderer and the browser that drew it, the assets it drew from, the cut list, and the sha256 of every frame. `assets` is a hash of what the page says it read: its asset set and the season hashes of its `assets/index.json`.
 
 `npm run animatic -- --plan <file> --gather <dir> <dir> ... --frames <dir>` gathers the folders of the machines into the one that `--frames` names. `--join` takes that folder, and it can be drawn into further.
 
 - A folder of another engine, plan, tier or format is refused whole: the tool names it and says which of the four differs, and none of its frames is taken. A folder without `frames.json` is refused too. The other folders are gathered.
+- The renderer, the browser and the assets are held equal among the folders. The first folder that is taken says what is asked, and a folder whose record names another renderer, browser or set of assets is refused whole, by name, with the one that differs. A record that names none of them, as the tool wrote it before, is taken, and the tool says in one line that they are not held for it. A folder is not drawn into further where one of them, or the engine, the plan, the tier or the format, is another than the drawing machine's, or where its record names none of them.
+- The cut list is the plan's own. The gather works the cut out of the plan that `--plan` names, with the film's own code and without a page, and holds the cut list of every folder's record against it. A folder whose record carries another cut is refused by name with the first place that differs, also where it is the folder given first, the only one, or the folder gathered into. No record's cut list is taken on trust, and the record of the gathered folder carries the plan's. Two numbers that are not both whole and lie less than a millionth apart count as one number: two machines may write the last digit of such a number differently.
 - The engine that is asked is the one of the checkout that gathers. `--engine <hash>` asks for another.
 - Every frame's bytes are held against the sha256 its record names. A frame with other bytes, and one that the record names and that was not sent, is left out and said.
-- A frame that two folders hold with the same bytes is counted. A frame that two folders hold with other bytes is kept from the folder given first: the tool says the frame, both folders and both hashes, and writes them into `frames.json` under `gathered.twice`. Two machines whose ranges share one frame show in this way whether they draw the same bytes.
+- A frame that two folders hold with the same bytes is counted. A frame that two folders hold with other bytes is kept from the folder given first: the tool says the frame, both folders and both hashes, for the first 20 on the screen and for all of them in `twice.json` in the gathered folder, beside `frames.json`, and in `frames.json` under `gathered.twice`. Such a frame is a fault of the gather that finds it. Two machines whose ranges share one frame show in this way whether they draw the same bytes.
+- With `--step` the gather says how many of the drawn pictures of a film at that step are not there yet. The join names them.
 - Without `--frames` the folders are gathered into `out/work/animatic/<id>-<format>-<tier>`. A folder that holds frames already keeps them and counts as the first folder, so a machine gathers the others into what it drew itself, and gathering again adds to what is there.
-- The tool ends with exit code 1 where a folder was refused or a frame was left out. What it took is whole all the same.
-- With `--join` on the same line the film is joined as soon as the folders are gathered.
+- The tool ends with exit code 1 where a folder was refused, a frame was left out, or two folders hold a frame with other bytes. What it took is whole all the same.
+- With `--join` on the same line the film is joined as soon as the folders are gathered. A gather that ended with a fault, a folder refused, a frame left out or a frame there twice with other bytes, does not go on to join on the same line: it says so and ends with exit code 1. With `--partial` on the same line it goes on.
 
 Three machines and a plan of 4320 frames. Frames 1440 and 2880 are drawn twice, once by each neighbour:
 
