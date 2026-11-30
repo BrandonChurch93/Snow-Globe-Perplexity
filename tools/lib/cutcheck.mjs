@@ -13,6 +13,11 @@ import { withSource } from './source.mjs'
 // Order 365, ruling A: the source is loaded without the page's config (tools/lib/source.mjs), so the hold writes
 // nothing, whether it passes or refuses. Ruling B: the hold also compares the rate of the saved cut, the length of its
 // opening and the time of every opening cue (see `timingDifference`).
+//
+// Order 446, on decision 437: the mix of film A lays a tick on each frame on which a build step ticks off, and it reads
+// those frames from the saved cut as well: `opening.steps` from the second on, then `opening.lastDone`. They are no
+// cues, so none of the comparisons above held them, and the gate of the final mix reads the same saved frames. So the
+// hold also compares `opening.steps` and `opening.lastDone` with the plan the source draws now (see `timingDifference`).
 
 const NAMES = { 'key-tap': 'key', 'ui-level': 'tick of the level change', 'ui-send': 'Send', riser: 'the riser' }
 
@@ -63,9 +68,40 @@ export function openingDifference(fresh, saved) {
 // through, to be rounded to some sample by the mix.
 const saved4 = (seconds) => Math.round(seconds * 1e4) / 1e4 // as `round` of src/film/cut.ts rounds what cutList saves
 
+// Order 446, on decision 437. The mix takes two more things from the opening of the saved cut: `steps`, the frame on
+// which each step of the build screen comes on, and `lastDone`, the frame on which the last of them is done. A step
+// ticks off on the frame on which the next one comes on, and the last one on `lastDone` (src/film/openingPack.ts), and
+// on each of those frames the mix lays a tick (stepDoneFrames in tools/lib/audio.mjs). The picture draws its check
+// marks from the config, so a saved frame that is not the source's puts a tick beside its check mark: a saved
+// `lastDone` of 720 where the source gives 714 passed the hold and the gate, and the final mix published a fourth tick
+// six frames late. So the hold compares both with the plan the source draws now: `steps` count for count and frame for
+// frame, the first step too, on which no tick lies, and `lastDone` as the one frame it is. They are whole frames and
+// are compared exactly, as the times above are. A saved cut that lacks one of them where the plan has it differs.
+const onFrame = (f) => (f === undefined || f === null ? 'on no frame' : `on frame ${typeof f === 'number' ? f : JSON.stringify(f)}`)
+const onFrames = (list) => `on frame${list.length === 1 ? '' : 's'} ${list.map((f) => (typeof f === 'number' ? f : JSON.stringify(f))).join(', ')}`
+
+/** Null where the saved opening has the plan's `steps` and `lastDone`, or one line that names the first that differs. */
+function stepsDifference(plan, has) {
+  const want = Array.isArray(plan.steps) ? plan.steps : null
+  const saw = Array.isArray(has.steps) ? has.steps : null
+  if (want && !saw) return `the saved cut holds no list of build steps in the opening (opening.steps), and the config gives ${want.length}${want.length ? `, ${onFrames(want)}` : ''}`
+  if (saw && !want) return `the saved cut holds ${saw.length} build steps in the opening (opening.steps)${saw.length ? `, ${onFrames(saw)}` : ''}, and the config gives no list of them`
+  const counts = `the saved cut holds ${saw?.length} build steps in the opening and the config gives ${want?.length}`
+  for (let i = 0; i < Math.max(want?.length ?? 0, saw?.length ?? 0); i++) {
+    if (i >= saw.length) return `${counts}: build step ${i + 1} ${onFrame(want[i])} is not in it`
+    if (i >= want.length) return `${counts}: build step ${i + 1} ${onFrame(saw[i])} is not in the config's cut`
+    if (saw[i] !== want[i]) return `build step ${i + 1} of the opening is ${onFrame(saw[i])} in the saved cut, and ${onFrame(want[i])} in the cut the config gives`
+  }
+  const last = has.lastDone ?? null
+  const wantLast = plan.lastDone ?? null
+  if (last !== wantLast) return `the last check mark of the build steps (opening.lastDone) is ${onFrame(last)} in the saved cut, and ${onFrame(wantLast)} in the cut the config gives`
+  return null
+}
+
 /**
- * Null where the saved cut has the rate, the opening's length, the opening's events and the time of every opening cue
- * that the config gives now, or one line that names the first thing that differs. `fresh` is what `freshOpening` gives.
+ * Null where the saved cut has the rate, the opening's length, the opening's events, the time of every opening cue,
+ * the frames of the build steps and the frame on which the last of them is done that the config gives now, or one line
+ * that names the first thing that differs. `fresh` is what `freshOpening` gives.
  */
 export function timingDifference(fresh, saved) {
   const has = saved.opening ?? {}
@@ -79,7 +115,7 @@ export function timingDifference(fresh, saved) {
     const at = has.cues[i].at
     if (at !== want.at) return `${nth(fresh.cues, i)} of the opening (frame ${want.frame}) is at ${at} s in the saved cut, and at ${want.at} s in the cut the config gives`
   }
-  return null
+  return stepsDifference(fresh.plan, has)
 }
 
 /**

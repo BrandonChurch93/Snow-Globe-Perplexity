@@ -388,7 +388,7 @@ function sleeve(from, to, step, around, v0) {
     for (let j = 0; j <= around; j++) {
       const phi = (j / around) * TAU
       const b = barkAt(phi, h)
-      const r = T.trunkRadius(phi, h) * stout + SLEEVE.out + deep * b * (0.35 + 0.65 * end)
+      const r = T.trunkSkin(phi, h) * stout + SLEEVE.out + deep * b * (0.35 + 0.65 * end)
       pos.push(ax + Math.cos(phi) * r, h, az + Math.sin(phi) * r)
       uv.push(((phi + T.trunkTwist(h)) / TAU) * S.barkAround, v / S.barkMm)
       const shade = (0.07 + 0.93 * Math.pow(smoothstep(0.08, 0.85, b), 1.5)) * (0.8 + 0.2 * smoothstep(-1, 5, h))

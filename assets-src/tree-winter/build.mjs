@@ -17,7 +17,7 @@ const CORE_R = 0.13
 const WIRE_R = 0.075
 const SNOW_KEY = [-0.45, 0.8, 0.35]
 const BULBS = { stem: [1.9, 2.9], limb: [1.5, 2.4], lead: 0.16, pad: 0.5, clear: 0.3, rim: 0.25, face: 0.5 }
-const ARRIVAL = { root: 0, limb: 0.045, shade: [0.42, 0.14] }
+const ARRIVAL = { limb: 0.045, shade: [0.42, 0.14] }
 const SPRIGS = { band: 0.25, share: 0.75, size: [1.0, 1.8], rise: 0.8 }
 
 const [T, R] = await loadSource(['/src/miniature/trunk.ts', '/src/core/rng.ts'])
@@ -541,6 +541,7 @@ function arrival() {
   for (const limb of T.limbs) {
     if (limb.kind !== 'limb' && limb.kind !== 'root') continue
     n++
+    if (limb.kind === 'root') continue
     const f = frames(limb.local)
     const total = f[f.length - 1].along
     const pos = []
@@ -549,14 +550,14 @@ function arrival() {
     const col = []
     const index = []
     const across = 7
-    const most = limb.kind === 'root' ? ARRIVAL.root : ARRIVAL.limb
+    const most = ARRIVAL.limb
     for (let i = 0; i < f.length; i++) {
       const tan = f[i].tan
       const u = up.clone().sub(tan.clone().multiplyScalar(up.dot(tan)))
       const flat = u.length()
       u.normalize()
       const side = new THREE.Vector3().crossVectors(tan, u)
-      const ends = smooth(limb.kind === 'root' ? 0.52 : 0.42, limb.kind === 'root' ? 0.74 : 0.6, f[i].along / total) * smooth(0, 0.1, 1 - f[i].along / total)
+      const ends = smooth(0.42, 0.6, f[i].along / total) * smooth(0, 0.1, 1 - f[i].along / total)
       const lump = 0.55 + 0.45 * Math.sin(f[i].along * 1.5 + n * 1.7) * Math.sin(f[i].along * 0.6 + n)
       const thick = most * smooth(0.45, 0.9, flat) * ends * smooth(0.05, 0.8, lump) * (0.8 + 0.2 * Math.sin(f[i].along * 3.7 + n * 0.9))
       const seed = clamp01(0.5 + 0.5 * Math.sin(f[i].along * 1.4 + n * 2.1))
