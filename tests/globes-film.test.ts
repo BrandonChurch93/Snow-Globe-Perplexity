@@ -62,6 +62,11 @@ const plan: Plan = {
   ],
 }
 const plain: Plan = { id: 'test-globes-film-plain', shots: [open] }
+/** A piece of a plan out of cut/globes (order 469, ruling 473) set into a film as it is: the file's cameras, and its shot after a hold. */
+const piecePlan = (name: string): Plan => {
+  const file = readJson(rel('cut', 'globes', `${name}.json`))
+  return { id: `test-${name}`, cameras: file.cameras, shots: [open, ...file.shots] }
+}
 const cut = buildCut(null, fps, plan)
 const FIRST = 2 * bar
 const FRAME = FIRST + 2 * beat
@@ -118,6 +123,66 @@ describe("a globes shot of the film: each globe's own time", () => {
 
   it('keeps one distance for two globes shaken at once, in the cut and in the tool', () => {
     expect(SHAKEN_APART_MM).toBe(CUT_APART_MM)
+  })
+
+  it('takes the shot four of order 469 as its file holds it, as the last shot of a film: three takes joined without a cut, and each globe lifted and landed on the beats the file names', () => {
+    const lifts: Record<string, number[]> = { v1: [8, 8, 8, 8], v2: [5, 6, 7, 8] }
+    const seasons = ['winter', 'spring', 'summer', 'fall']
+    for (const way of ['v1', 'v2'] as const) {
+      const p = piecePlan(`four-${way}`)
+      expect(planProblems(p, rules), way).toEqual([])
+      const c = buildCut(null, fps, p)
+      expect(cutProblems(c), way).toEqual([])
+      const shot = c.globes[0]
+      expect([shot.shot, shot.first, shot.last, shot.room], way).toEqual([`four-${way}`, FIRST, FIRST + 4 * bar - 1, 'winter'])
+      expect(c.frameCount, way).toBe(shot.last + 1)
+      expect(
+        shot.globes.map((g) => [g.season, g.shake!.to, (g.shake!.first - shot.first) / beat, (g.shake!.landing - shot.first) / beat]),
+        way,
+      ).toEqual(seasons.map((season, k) => [season, seasons[(k + 1) % 4], lifts[way][k], lifts[way][k] + 4]))
+      expect(Math.max(...shot.globes.map((g) => g.shake!.landing)), way).toBe(shot.last + 1 - 4 * beat)
+      for (let k = 1; k < 4; k++) expect(Math.hypot(shot.globes[k].xMm - shot.globes[k - 1].xMm, shot.globes[k].zMm - shot.globes[k - 1].zMm), way).toBeGreaterThanOrEqual(SHAKEN_APART_MM)
+      const takes = c.takes.filter((t) => t.shot === shot.shot)
+      expect(takes.map((t) => [t.id, (t.first - shot.first) / beat, t.beats]), way).toEqual([
+        ['four-gather', 0, 6],
+        ['four-lock', 6, 6],
+        ['four-end', 12, 4],
+      ])
+      for (const t of takes.slice(1)) expect(framePose(c, t.first).position.distanceTo(framePose(c, t.first - 1).position), `${way} ${t.id}`).toBeLessThan(1e-6)
+      expect(framePose(c, shot.last).position.distanceTo(framePose(c, shot.last - 1).position), way).toBeLessThan(0.01)
+      for (const g of shot.globes) {
+        const tl = shotTimeline(c, shot, g)
+        expect(tl.events[1].startSec, `${way} ${g.id}`).toBeCloseTo(prerollSeconds + (g.shake!.first - shot.first) / fps, 12)
+        expect([tl.events[1].from, tl.events[1].to, tl.events[1].seconds], `${way} ${g.id}`).toEqual([g.season, g.shake!.to, bar / fps])
+      }
+    }
+  })
+
+  it('takes the three seen so far as their file holds them: 2 bars in the room of summer on its music, nobody shaken, one take at one speed between the cameras of the two stills', () => {
+    const p = piecePlan('three-seen')
+    expect(planProblems(p, rules)).toEqual([])
+    const c = buildCut(null, fps, p)
+    expect(cutProblems(c)).toEqual([])
+    const shot = c.globes[0]
+    expect([shot.shot, shot.first, shot.last, shot.room, shot.music]).toEqual(['three-seen', FIRST, FIRST + 2 * bar - 1, 'summer', 'summer'])
+    expect(shot.globes.map((g) => [g.season, g.xMm, g.zMm, g.shake])).toEqual([
+      ['winter', -232, 330, null],
+      ['spring', -30, 430, null],
+      ['summer', 144, 526, null],
+    ])
+    expect(c.takes.filter((t) => t.shot === shot.shot).map((t) => [t.id, t.first, t.beats])).toEqual([['three-past', FIRST, 8]])
+    const file = readJson(rel('cut', 'globes', 'three-seen.json'))
+    for (const name of ['three-first', 'three-last']) {
+      const given = file.cameras[name]
+      const still = readJson(rel('cut', 'globes', `${name}.json`)).camera
+      expect([given.aimXMm, given.aimHeightMm, given.aimZMm, given.yawDeg, given.pitchDeg, given.distanceMm, given.fovDeg, given.distanceMm + given.focusShiftMm, given.apertureMm], name).toEqual([...still.aim, still.yawDeg, still.pitchDeg, still.distanceMm, still.fovDeg, still.focus, still.apertureMm])
+    }
+    const step = (f: number): number => framePose(c, f).position.distanceTo(framePose(c, f - 1).position)
+    const [begins, middle, ends] = [step(shot.first + 1), step(shot.first + bar), step(shot.last)]
+    expect(begins).toBeGreaterThan(0.5)
+    expect(middle / begins).toBeGreaterThan(0.85)
+    expect(ends / begins).toBeGreaterThan(0.85)
+    expect(Math.max(middle, ends) / begins).toBeLessThan(1.15)
   })
 })
 
@@ -463,6 +528,23 @@ describe.skipIf(!built || renderBusy() !== null)('a globes shot drawn by the pag
     async () => {
       const again = await animatic(plan, FRAME, 'second')
       expect(sha256(again.png)).toBe(sha256(drawn.first))
+    },
+    LONG,
+  )
+
+  it(
+    'draws the last picture of the shot four of order 469 through the animatic: four globes shaken one after another, each landed in its next season',
+    async () => {
+      const last = FIRST + 4 * bar - 1
+      const got = await animatic(piecePlan('four-v2'), last, 'four')
+      expect(got.files).toEqual([frameName(last)])
+      const meta = await sharp(got.png).metadata()
+      expect([meta.width, meta.height]).toEqual([W, H])
+      const stats = await sharp(got.png).stats()
+      expect(Math.min(...stats.channels.map((c) => c.stdev))).toBeGreaterThan(4)
+      const entry = got.record.frames[last]
+      expect(entry.sha256).toBe(sha256(got.png))
+      expect([entry.shot, entry.season]).toEqual(['four-v2', 'spring, summer, fall, winter'])
     },
     LONG,
   )

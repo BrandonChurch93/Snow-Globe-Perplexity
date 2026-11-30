@@ -89,7 +89,11 @@ What this way cannot give: a globe mirrored in another's glass or seen through i
 
 The staging: the axes stand at (-322, 478), (-188, 277), (42, 202) and (269, 286) on one circle, the outer two 150 mm nearer the front edge than the inner two. Neighbours stand 241.6, 241.9 and 242.0 mm apart; the least way from an axis to an edge of the table is 221 mm (winter, the left edge). The table's front edge is turned 18 degrees, so the cameras of the lock look along yaw 18 and see it square. The pitch is the lowest that leaves 40 mm of table below the frame's bottom row: 12 degrees at the lock, 10 degrees at rest. No frame of the shot shows the front edge.
 
-`four-plan.json` looks straight down at the staging. `four-b-entry.json`, `four-b-lock.json` and `four-b-end.json` show the same staging through three higher cameras that a review proposed, fitted to it. `pair-first.json` and `pair-last.json` (spring and summer) and `three-first.json` and `three-last.json` (winter, spring and summer on a line into the depth) hold two candidates for a smaller moment of several globes earlier in the film, each at the first and the last camera of a slow move. Nobody is shaken in them, so they may stand nearer than 240 mm.
+`four-plan.json` looks straight down at the staging. `four-b-entry.json`, `four-b-lock.json` and `four-b-end.json` show the same staging through three higher cameras that a review proposed, fitted to it. They were not taken (ruling 473): they show the globes more from above and the table's far corner higher in the frame.
+
+`three-seen.json` holds the smaller moment of several globes earlier in the film as ruling 473 chose it: the three seasons seen so far, winter, spring and summer from the left on a line into the depth, summer nearest and sharp, as one `globes` shot of 2 bars in summer's room on summer's music, for the place after summer's last take and before the shake into fall. Nobody is shaken in it, so the three stand nearer than 240 mm: 225 and 199 mm apart. Its one take, `three-past`, goes slowly round toward summer and a little nearer, at one speed from its first frame to its last, since the shot begins and ends on a cut. `three-first.json` and `three-last.json` are the stills of its first and its last camera. `pair-first.json` and `pair-last.json` (spring and summer) hold the other candidate, which left the film.
+
+`four-v1.json`, `four-v2.json` and `three-seen.json` are each a piece of a plan as `cut/FORM.md` writes one: the cameras under `cameras`, and under `shots` the one shot with its `id`, `bars`, `room`, `music`, globes and takes, every take with its `shows`. Set into a plan, the cameras among the plan's cameras and the shot among its shots, a piece is taken as it is: `tests/globes-film.test.ts` sets each after a hold and finds no fault in the plan or in its cut. `tools/globes.mjs` reads the same files by `--shot`.
 
 ```
 npm run build
@@ -98,3 +102,11 @@ node tools/globes.mjs --shot cut/globes/four-v2.json --room winter --lamps room 
 ```
 
 Frames count from 0, and the shot has 576 of them at 60 a second. The shot is named `four-v1` in the one file and `four-v2` in the other, so the frames of the two lie in folders of their own under `out/work/globes/`.
+
+One frame of a plan that holds such a shot, at the draft tier in the preview format:
+
+```
+npm run animatic -- --plan <the plan's file> --tier draft --format preview --first 612 --last 612 --join no --frames out/work/animatic/one
+```
+
+The number is the frame's in the whole film at 60 a second, from 0. The animatic draws every second frame and the last frame of every take, so the number is an even one or a take's last. The picture is `frame-000612.png` in the folder named, beside `frames.json`, which says the shot and the seasons of its globes at that frame. Without `--frames` the folder is `out/work/animatic/<the plan's id>-preview-draft`.

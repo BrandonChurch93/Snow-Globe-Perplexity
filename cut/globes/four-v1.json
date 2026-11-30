@@ -47,6 +47,7 @@
         {
           "id": "four-gather",
           "beats": 6,
+          "shows": "round from fall's end, low and near, to the four in their arc",
           "from": "four-start",
           "to": "four-lock",
           "ease": "inOut"
@@ -54,6 +55,7 @@
         {
           "id": "four-lock",
           "beats": 6,
+          "shows": "the four in their arc while they are shaken, the camera pushing in too slowly to notice",
           "from": "four-lock",
           "to": "four-near",
           "ease": "in"
@@ -61,6 +63,7 @@
         {
           "id": "four-end",
           "beats": 4,
+          "shows": "a little nearer, coming to rest on the four landed in their next seasons",
           "from": "four-near",
           "to": "four-rest",
           "ease": "out"
