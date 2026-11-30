@@ -1,0 +1,227 @@
+import fs from 'node:fs'
+import { describe, expect, it } from 'vitest'
+import { config, type CameraGiven, type Shot, type TakeGiven } from '../src/config'
+import { buildCut, cutList, type Cut, type Plan } from '../src/film/cut'
+import { JOIN_GAP, byFrame, cameraKeys, cutProblems, cutsIn, easeAt, framePose, frameRig, joinsNext, loopCamera, poseGap, poseOfRig, rigGiven, rigOf, shotNotes, takeCameras } from '../src/film/moves'
+import { planProblems, type ShotRules } from '../src/film/shots'
+
+const rules: ShotRules = { seasons: config.seasons, cameras: Object.keys(config.cameras), beatsPerBar: config.film.beatsPerBar, globeMm: Math.max(config.globe.sphereDiameterMm, config.globe.baseDiameterMm) }
+const fps = config.film.fps
+const beat = Math.round((60 / config.film.defaultBpm) * fps)
+const n = 4 * beat
+const shutter = config.film.shutterDegrees / 360 / fps
+const cameras: Record<string, CameraGiven> = { door: { camera: 'macro', yawDeg: -26, aimXMm: -12, aimZMm: 18 } }
+const door = (yawDeg: number, more: Record<string, number> = {}): CameraGiven => ({ camera: 'door', yawDeg, ...more })
+const rig = (c: CameraGiven) => rigGiven(c, cameras)
+const pull: TakeGiven = { id: 'pull', beats: 8, shows: 'the pull back from the macro camera', from: 'macro', to: 'hero', ease: 'pull' }
+const move = (id: string, from: number, to: number, more: Partial<TakeGiven> = {}): TakeGiven => ({ id, beats: 4, shows: `the door from ${from} to ${to} degrees`, from: door(from), to: door(to), ...more })
+
+function filmOf(takes: TakeGiven[], after: Shot[] = []): Cut {
+  const all = [pull, ...takes]
+  const plan: Plan = { id: 'test-join', cameras, shots: [{ id: 'open', kind: 'hold', season: 'winter', bars: all.reduce((sum, t) => sum + t.beats, 0) / config.film.beatsPerBar, takes: all }, ...after] }
+  expect(planProblems(plan, rules)).toEqual([])
+  const cut = buildCut(null, fps, plan)
+  expect(cutProblems(cut)).toEqual([])
+  return cut
+}
+
+const at = (cut: Cut, id: string) => cut.takes.findIndex((t) => t.id === id)
+const take = (cut: Cut, id: string) => cut.takes[at(cut, id)]!
+const yaw = (cut: Cut, f: number): number => frameRig(cut, f).yawDeg
+const step = (cut: Cut, f: number): number => {
+  const p = framePose(cut, f).position
+  const q = framePose(cut, f + 1).position
+  return Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z)
+}
+const steps = (cut: Cut, first: number, last: number): number[] => Array.from({ length: last - first }, (_, i) => step(cut, first + i))
+const unevenness = (list: number[]): number => Math.max(...list.slice(1).map((v, i) => Math.abs(v - list[i]!)))
+
+describe('a join: the move goes on over it and no frame stands (ruling 474)', () => {
+  it('lays a moving take that the next take is joined to over one frame more, so two linear takes of one pace move evenly over the join', () => {
+    const cut = filmOf([move('a', 0, 36), move('b', 36, 36 + (36 / n) * (n - 1))])
+    const a = take(cut, 'a')
+    const b = take(cut, 'b')
+    expect(a.last - a.first + 1).toBe(n)
+    expect(joinsNext(cut, at(cut, 'a'))).toBe(true)
+    expect(joinsNext(cut, at(cut, 'b'))).toBe(false)
+    expect(cutsIn(cut, at(cut, 'b'))).toBe(false)
+    expect(frameRig(cut, a.first)).toEqual(rig(door(0)))
+    expect(frameRig(cut, b.first)).toEqual(rig(door(36)))
+    expect(frameRig(cut, b.last)).toEqual(rig(door(36 + (36 / n) * (n - 1))))
+    expect(yaw(cut, a.last)).toBeCloseTo((36 / n) * (n - 1), 9)
+    for (let f = a.first; f <= b.last; f++) expect(yaw(cut, f)).toBeCloseTo((36 / n) * (f - a.first), 9)
+    const three = [step(cut, a.last - 1), step(cut, a.last), step(cut, b.first)]
+    expect(three[1]).toBeGreaterThan(0.1)
+    expect(Math.abs(three[1]! - three[0]!)).toBeLessThan(1e-9)
+    expect(Math.abs(three[2]! - three[1]!)).toBeLessThan(1e-9)
+    expect(unevenness(steps(cut, a.first, b.last))).toBeLessThan(1e-9)
+  })
+
+  it('leaves the pace of each take to the plan: two equal takes written plainly meet at the join with paces of n and n - 1 steps', () => {
+    const cut = filmOf([move('a', 0, 36), move('b', 36, 72)])
+    const a = take(cut, 'a')
+    const b = take(cut, 'b')
+    expect(Math.abs(step(cut, a.last) - step(cut, a.last - 1))).toBeLessThan(1e-9)
+    expect(step(cut, a.last)).toBeGreaterThan(0.1)
+    expect(step(cut, b.first) / step(cut, a.last)).toBeCloseTo(n / (n - 1), 6)
+    expect(frameRig(cut, b.last)).toEqual(rig(door(72)))
+  })
+
+  it('brings a take with ease out to rest on its last camera on the first frame of the next take, which moves on from there', () => {
+    const cut = filmOf([move('a', 0, 36, { ease: 'out' }), move('b', 36, 72)])
+    const a = take(cut, 'a')
+    const b = take(cut, 'b')
+    expect(joinsNext(cut, at(cut, 'a'))).toBe(true)
+    expect(cutsIn(cut, at(cut, 'b'))).toBe(false)
+    expect(frameRig(cut, b.first)).toEqual(rig(door(36)))
+    expect(yaw(cut, a.last)).toBeCloseTo(36 * (1 - 1 / (n * n)), 9)
+    const turn = Array.from({ length: b.last - a.first }, (_, i) => yaw(cut, a.first + i + 1) - yaw(cut, a.first + i))
+    for (const d of turn) expect(d).toBeGreaterThan(0)
+    for (let i = 1; i < n; i++) expect(turn[i]!).toBeLessThan(turn[i - 1]!)
+    expect(turn[n - 1]!).toBeCloseTo(36 / (n * n), 9)
+    expect(turn[n]!).toBeCloseTo(36 / (n - 1), 9)
+  })
+
+  it('does the same for ease inOut: from rest, to rest on the first frame of the next take, and no frame stands', () => {
+    const cut = filmOf([move('a', 0, 36, { ease: 'inOut' }), move('b', 36, 72)])
+    const a = take(cut, 'a')
+    const b = take(cut, 'b')
+    expect(joinsNext(cut, at(cut, 'a'))).toBe(true)
+    expect(frameRig(cut, b.first)).toEqual(rig(door(36)))
+    expect(yaw(cut, a.last)).toBeCloseTo(36 * easeAt('inOut', (n - 1) / n), 9)
+    expect(yaw(cut, a.first + n / 2)).toBeCloseTo(18, 9)
+    for (let f = a.first; f < b.last; f++) expect(yaw(cut, f + 1) - yaw(cut, f)).toBeGreaterThan(0)
+  })
+
+  it('goes through the middle camera of a joined take at half its longer way, which is a frame of the film', () => {
+    const via = door(10, { distanceMm: 60 })
+    const cut = filmOf([move('a', 0, 36, { via }), move('b', 36, 72)])
+    const a = take(cut, 'a')
+    const b = take(cut, 'b')
+    expect(joinsNext(cut, at(cut, 'a'))).toBe(true)
+    expect(cutsIn(cut, at(cut, 'b'))).toBe(false)
+    expect(poseGap(framePose(cut, a.first + n / 2), poseOfRig(rig(via)))).toBeLessThan(1e-9)
+    expect(frameRig(cut, a.first)).toEqual(rig(door(0)))
+    expect(frameRig(cut, b.first)).toEqual(rig(door(36)))
+    expect(poseGap(framePose(cut, a.last), poseOfRig(rig(door(36))))).toBeGreaterThan(JOIN_GAP)
+    for (let f = a.first; f < b.last; f++) expect(step(cut, f)).toBeGreaterThan(0)
+    expect(cameraKeys(cut).filter((k) => k.take === 'a').map((k) => [k.what, k.frame])).toEqual([['first frame', a.first], ['the middle camera', a.first + n / 2], ['last frame', a.last]])
+  })
+
+  it('arrives on a take that stands still on its last camera on that take\'s first frame, and stands from there', () => {
+    const cut = filmOf([move('a', 0, 36), { id: 'still', beats: 4, shows: 'the door, standing', camera: door(36) }])
+    const a = take(cut, 'a')
+    const still = take(cut, 'still')
+    expect(joinsNext(cut, at(cut, 'a'))).toBe(true)
+    expect(joinsNext(cut, at(cut, 'still'))).toBe(false)
+    expect(cutsIn(cut, at(cut, 'still'))).toBe(false)
+    expect(yaw(cut, a.last)).toBeCloseTo((36 / n) * (n - 1), 9)
+    expect(unevenness(steps(cut, a.first, still.first))).toBeLessThan(1e-9)
+    expect(step(cut, a.last)).toBeGreaterThan(0.1)
+    for (let f = still.first; f <= still.last; f++) expect(frameRig(cut, f)).toEqual(rig(door(36)))
+  })
+
+  it('carries three takes joined in a row at one pace without a frame that stands or jumps', () => {
+    const cut = filmOf([move('a', 0, 36), move('b', 36, 72), move('c', 72, 72 + (36 / n) * (n - 1))])
+    const [a, b, c] = [take(cut, 'a'), take(cut, 'b'), take(cut, 'c')]
+    expect(['a', 'b', 'c'].map((id) => joinsNext(cut, at(cut, id)))).toEqual([true, true, false])
+    expect(['b', 'c'].map((id) => cutsIn(cut, at(cut, id)))).toEqual([false, false])
+    expect(frameRig(cut, b.first)).toEqual(rig(door(36)))
+    expect(frameRig(cut, c.first)).toEqual(rig(door(72)))
+    expect(frameRig(cut, c.last)).toEqual(rig(door(72 + (36 / n) * (n - 1))))
+    for (let f = a.first; f <= c.last; f++) expect(yaw(cut, f)).toBeCloseTo((36 / n) * (f - a.first), 9)
+    const all = steps(cut, a.first, c.last)
+    expect(Math.min(...all)).toBeGreaterThan(0.1)
+    expect(unevenness(all)).toBeLessThan(1e-9)
+  })
+})
+
+describe('a join: every other take is drawn as before (ruling 474)', () => {
+  it('ends a take that a cut follows exactly on its last camera on its own last frame', () => {
+    const cut = filmOf([move('a', 0, 36), move('b', 100, 120)])
+    const a = take(cut, 'a')
+    expect(joinsNext(cut, at(cut, 'a'))).toBe(false)
+    expect(cutsIn(cut, at(cut, 'b'))).toBe(true)
+    expect(frameRig(cut, a.last)).toEqual(rig(door(36)))
+    expect(yaw(cut, a.last - 1)).toBeCloseTo((36 / (n - 1)) * (n - 2), 9)
+  })
+
+  it('ends the last take of a hold on its last camera on its own last frame, before a shake and before another hold', () => {
+    const home: TakeGiven = { id: 'home', beats: 4, shows: 'back to the hero camera', from: door(0), to: 'hero' }
+    const shaken = filmOf([home], [{ id: 'shake-1', kind: 'shake', from: 'winter', to: 'spring', bars: 1 }])
+    expect(joinsNext(shaken, at(shaken, 'home'))).toBe(false)
+    expect(frameRig(shaken, take(shaken, 'home').last)).toEqual(rigOf('hero'))
+    expect(frameRig(shaken, take(shaken, 'shake-1').first)).toEqual(rigOf('hero'))
+    const held = filmOf([home], [{ id: 'more', kind: 'hold', season: 'winter', bars: 1, takes: [{ id: 'on', beats: 4, shows: 'on from the hero camera', from: 'hero', to: door(50) }] }])
+    expect(joinsNext(held, at(held, 'home'))).toBe(false)
+    expect(cutsIn(held, at(held, 'on'))).toBe(false)
+    expect(frameRig(held, take(held, 'home').last)).toEqual(rigOf('hero'))
+    expect(frameRig(held, take(held, 'on').first)).toEqual(rigOf('hero'))
+  })
+
+  it('takes the older way of writing a join as joined and does not move it a second time: a next take that begins one frame further on the way', () => {
+    const pace = 36 / (n - 1)
+    const cut = filmOf([move('a', 0, 36), move('b', 36 + pace, 36 + pace * n)])
+    const a = take(cut, 'a')
+    const b = take(cut, 'b')
+    expect(joinsNext(cut, at(cut, 'a'))).toBe(false)
+    expect(cutsIn(cut, at(cut, 'b'))).toBe(false)
+    expect(frameRig(cut, a.last)).toEqual(rig(door(36)))
+    for (let f = a.first; f <= b.last; f++) expect(yaw(cut, f)).toBeCloseTo(pace * (f - a.first), 9)
+    expect(unevenness(steps(cut, a.first, b.last))).toBeLessThan(1e-9)
+  })
+
+  it('joins no take of the film of the config and none of the trial, so both are drawn as they were', () => {
+    const film = buildCut(null)
+    expect(byFrame(film)).toBe(false)
+    expect(film.takes.some((_, i) => joinsNext(film, i))).toBe(false)
+    const trial = buildCut(null, fps, JSON.parse(fs.readFileSync(new URL('../cut/TRIAL-451.json', import.meta.url), 'utf8')) as Plan)
+    expect(byFrame(trial)).toBe(true)
+    expect(trial.takes.filter((t) => t.given !== null).length).toBeGreaterThan(5)
+    expect(trial.takes.some((_, i) => joinsNext(trial, i))).toBe(false)
+  })
+})
+
+describe('a join: the shutter and what speaks about a take (ruling 474)', () => {
+  const cut = filmOf([move('a', 0, 36), move('b', 36, 36 + (36 / n) * (n - 1))])
+  const a = take(cut, 'a')
+  const b = take(cut, 'b')
+
+  it('keeps every sample of the open shutter of the last frame before a join inside the take\'s own way, short of its last camera', () => {
+    for (const share of [0, 0.25, 0.5, 0.999]) {
+      const r = frameRig(cut, a.last, a.last / fps + share * shutter)
+      expect(r.yawDeg).toBeCloseTo((36 / n) * (n - 1 + share * shutter * fps), 9)
+      expect(r.yawDeg).toBeLessThan(36)
+    }
+    expect(poseGap(framePose(cut, a.last, b.first / fps), poseOfRig(rig(door(36))))).toBeLessThan(1e-9)
+  })
+
+  it('draws the samples of the first frame after a join on from the camera the take before arrives on', () => {
+    for (const share of [0, 0.25, 0.5, 0.999]) expect(frameRig(cut, b.first, b.first / fps + share * shutter).yawDeg).toBeCloseTo(36 + (36 / n) * share * shutter * fps, 9)
+  })
+
+  it('names the last frame of a joined take with the camera of that frame, and its last camera as the plan gives it', () => {
+    const list = takeCameras(cut)
+    const mine = list.find((t) => t.id === 'a')!
+    const next = list.find((t) => t.id === 'b')!
+    expect([mine.cut, next.cut]).toEqual([true, false])
+    expect(mine.cameras!.to.yawDeg).toBe(36)
+    expect(mine.keys.map((k) => [k.what, k.frame])).toEqual([['first frame', a.first], ['last frame', a.last]])
+    const lastKey = mine.keys[1]!
+    const lastPose = framePose(cut, a.last)
+    expect(lastKey.camera[0]).toBeCloseTo(lastPose.position.x, 3)
+    expect(lastKey.camera[2]).toBeCloseTo(lastPose.position.z, 3)
+    const firstKey = next.keys[0]!
+    const arrived = poseOfRig(rig(door(36)))
+    expect([firstKey.what, firstKey.frame]).toEqual(['first frame', b.first])
+    expect(firstKey.camera[0]).toBeCloseTo(arrived.position.x, 3)
+    expect(firstKey.camera[2]).toBeCloseTo(arrived.position.z, 3)
+    expect(Math.hypot(lastKey.camera[0]! - firstKey.camera[0]!, lastKey.camera[2]! - firstKey.camera[2]!)).toBeGreaterThan(0.1)
+    const sheet = cutList(cut, cameraKeys(cut), loopCamera(), list) as { cuts: { frame: number }[]; takes: { id: string; cut: boolean }[] }
+    expect(sheet.cuts.map((c) => c.frame)).toEqual([a.first])
+    expect(sheet.takes.find((t) => t.id === 'b')!.cut).toBe(false)
+    const note = shotNotes(cut).find((s) => s.shot === 'open')!
+    expect(note.keys.filter((k) => k.what.startsWith('take a:')).map((k) => [k.what, k.frame])).toEqual([['take a: first frame', a.first], ['take a: last frame', a.last]])
+    expect(note.move).toContain('a, 4 beats, moves, linear')
+  })
+})
