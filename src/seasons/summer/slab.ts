@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { MODE, setPresence } from '../../core/materials'
+import { EDGE_GLSL, edgeUniforms, sheetEdge } from '../../scene/edge'
 import { ROOM_RIG } from '../../scene/lighting'
 import { inSteps, stepsOf, whole } from '../../scene/steps'
 import { LEAVE_OUT, leaveOut } from '../../shake/change'
@@ -565,6 +566,7 @@ uniform vec4 uSlabOut;
 uniform float uSandDown;
 uniform vec2 uSandFoot;
 ${SAND_GLSL}
+${EDGE_GLSL}
 vec4 slabCell(vec2 p) {
   uvec2 q = uvec2(ivec2(floor(p)) + 32768);
   q = q * 1664525u + 1013904223u;
@@ -597,6 +599,7 @@ vec3 slabGrit(vec2 at, float keep, vec3 lean) {
 `
 
 const SLAB_LIGHT = `
+${sheetEdge('vStageWorld.xz')}
 float slabAlpha = 1.0;
 #ifdef STAGE_LIGHT_DONE
 {
@@ -723,6 +726,7 @@ function slabSand(): THREE.Material {
     shader.uniforms.uSandGrow = arrivalPart.sandGrow
     shader.uniforms.uSandLift = arrivalPart.sandLift
     shader.uniforms.uSandFoot = arrivalPart.sandFoot
+    shader.uniforms.uRoomAt = edgeUniforms.uRoomAt
     shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\nattribute vec3 aSlab;\nvarying vec3 vSlab;\nuniform float uSandGrow;\nuniform float uSandLift;${SAND_BORN}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${SLAB_RISE}`)
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${SLAB_PARS}`)

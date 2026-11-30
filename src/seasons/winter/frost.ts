@@ -5,6 +5,7 @@ import { resolveBehind } from '../../core/accumulator'
 import { geometry, prepareModel } from '../../core/models'
 import { texture } from '../../core/textures'
 import { setGlass, shellUniforms } from '../../globe/shell'
+import { EDGE_GLSL, edgeUniforms, sheetEdge } from '../../scene/edge'
 import { ROOM_GLSL, roomUniforms } from '../../scene/room'
 import { LUMPS_LEAVE, SLAB_LIGHT_GLSL, slabLightUniforms, surfaceUniforms } from '../../scene/surface'
 import { LEAVE_OUT, leaveOut, piledLeft } from '../../shake/change'
@@ -342,6 +343,7 @@ uniform vec4 uField;
 uniform vec4 uSlabLook;
 ${LEAVE_GLSL}
 ${SLAB_LIGHT_GLSL}
+${EDGE_GLSL}
 vec3 frostSlabLight(vec3 n, vec3 P, vec3 albedo, float open, float piled) {
   vec3 keyDir;
   vec3 rimDir;
@@ -410,6 +412,7 @@ void main() {
   float c = stageChange();
   if (stageGone(c)) discard;
   if (frostHidden(uGrow.w)) discard;
+  ${sheetEdge('vStageWorld.xz')}
   vec2 xz = vStageWorld.xz;
   // The leaving (LEAVE, above): the frost drawn here lay nearer the axis, and rush is how much coarser its grain is read.
   vec2 way = vec2(0.0);
@@ -534,6 +537,7 @@ void main() {
   float c = stageChange();
   if (stageGone(c)) discard;
   if (frostHidden(uGrow.w)) discard;
+  ${sheetEdge('vStageWorld.xz')}
   if (vFrostOn.x < 0.03) discard;
   vec2 xz = vStageWorld.xz;
   // The leaving (LEAVE, above): where this piece lay, and how much coarser its grain is read.
@@ -671,7 +675,7 @@ function makeGlass(): THREE.Mesh {
 }
 
 function makeSurface(): THREE.Group {
-  const shared = { ...roomUniforms, ...lightUniforms, uSlabMap: frostUniforms.uSlabMap, uGrain: frostUniforms.uGrain, uGrow: frostUniforms.uGrow, uTouch: frostUniforms.uTouch, uField: frostUniforms.uField, uSlabLook: frostUniforms.uSlabLook, uGlint: frostUniforms.uGlint, uGone: frostUniforms.uGone, uGoneAt: frostUniforms.uGoneAt, uGonePile: frostUniforms.uGonePile, ...slabLightUniforms }
+  const shared = { ...roomUniforms, ...lightUniforms, uSlabMap: frostUniforms.uSlabMap, uGrain: frostUniforms.uGrain, uGrow: frostUniforms.uGrow, uTouch: frostUniforms.uTouch, uField: frostUniforms.uField, uSlabLook: frostUniforms.uSlabLook, uGlint: frostUniforms.uGlint, uGone: frostUniforms.uGone, uGoneAt: frostUniforms.uGoneAt, uGonePile: frostUniforms.uGonePile, ...slabLightUniforms, ...edgeUniforms }
   const sheet = new THREE.Mesh(
     geometry(MODEL, 'sheet'),
     stageShader({ part: SLAB_PART, standIn: false, change: 'surface-dressing', textured: true, texels: 1 / frostUniforms.uField.value.y, uniforms: shared, fragment: SHEET, params: { ...veil } }),
