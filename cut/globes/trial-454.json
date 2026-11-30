@@ -1,0 +1,126 @@
+{
+  "id": "trial-454",
+  "about": "Order 454. The row of four with 240 mm between axes, at the depth where the outer globes stand as far from the table's side edges as the nearest of them from its front edge, shaken at once: a globes shot in the form of cut/FORM.md, drawn by tools/globes.mjs --shot. Beside the form the shot names the season whose room the globes stand in (room). The camera is given in full, as in trial-450.json.",
+  "cameras": {
+    "row-240": {
+      "fovDeg": 16,
+      "distanceMm": 2280,
+      "yawDeg": 0,
+      "pitchDeg": 4.5,
+      "aimHeightMm": 100,
+      "aimXMm": 19,
+      "aimZMm": 550,
+      "apertureMm": 3,
+      "focusShiftMm": 0
+    },
+    "plan": {
+      "fovDeg": 16,
+      "distanceMm": 4000,
+      "yawDeg": 0,
+      "pitchDeg": 89,
+      "aimHeightMm": 0,
+      "aimXMm": 19,
+      "aimZMm": 420,
+      "apertureMm": 0,
+      "focusShiftMm": 0
+    }
+  },
+  "shots": [
+    {
+      "id": "four-shaken-240",
+      "kind": "globes",
+      "bars": 2,
+      "shows": "the four seasons in a row with 240 mm between axes, shaken at once, each landing in its next season; the camera locked",
+      "music": "winter",
+      "camera": "row-240",
+      "room": "winter",
+      "globes": [
+        {
+          "id": "one",
+          "season": "winter",
+          "xMm": -341,
+          "zMm": 550,
+          "shake": {
+            "beat": 0
+          }
+        },
+        {
+          "id": "two",
+          "season": "spring",
+          "xMm": -101,
+          "zMm": 550,
+          "shake": {
+            "beat": 0
+          }
+        },
+        {
+          "id": "three",
+          "season": "summer",
+          "xMm": 139,
+          "zMm": 550,
+          "shake": {
+            "beat": 0
+          }
+        },
+        {
+          "id": "four",
+          "season": "fall",
+          "xMm": 379,
+          "zMm": 550,
+          "shake": {
+            "beat": 0,
+            "to": "winter"
+          }
+        }
+      ]
+    },
+    {
+      "id": "four-shaken-240-plan",
+      "kind": "globes",
+      "bars": 2,
+      "shows": "the same four from straight above, to see where each season lays its scatter against the slab's edges",
+      "music": "winter",
+      "camera": "plan",
+      "room": "winter",
+      "globes": [
+        {
+          "id": "one",
+          "season": "winter",
+          "xMm": -341,
+          "zMm": 550,
+          "shake": {
+            "beat": 0
+          }
+        },
+        {
+          "id": "two",
+          "season": "spring",
+          "xMm": -101,
+          "zMm": 550,
+          "shake": {
+            "beat": 0
+          }
+        },
+        {
+          "id": "three",
+          "season": "summer",
+          "xMm": 139,
+          "zMm": 550,
+          "shake": {
+            "beat": 0
+          }
+        },
+        {
+          "id": "four",
+          "season": "fall",
+          "xMm": 379,
+          "zMm": 550,
+          "shake": {
+            "beat": 0,
+            "to": "winter"
+          }
+        }
+      ]
+    }
+  ]
+}

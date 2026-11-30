@@ -1,6 +1,6 @@
-# Several globes in one picture: a trial (order 450)
+# Several globes in one picture: a trial (orders 450 and 454)
 
-Decision 441 allows several globes in one picture, drawn by the page's own scene. This folder holds the trial of it: the layouts, a plan of two `globes` shots in the cut's form, and what was found. Nothing here is reached by a still, a film frame or a loop frame of one globe.
+Decision 441 allows several globes in one picture, drawn by the page's own scene. This folder holds the trial of it: the layouts, a plan of two `globes` shots in the cut's form, and what was found. Nothing here is reached by a still, a film frame or a loop frame of one globe, and what the scene asks for a placed globe it does not ask for a globe at 0 0.
 
 ## How a picture is drawn
 
@@ -10,6 +10,7 @@ The stage holds one globe on its own axis, one simulation and one set of lens an
 2. A picture may name one season as its room (`room`): every globe then stands before that season's wall, on that season's table tint, under that season's mirrored lights. Each globe keeps the lamps of its own season on that wall, or with `lamps: "room"` the room's lamps.
 3. The tool (`tools/globes.mjs`, `tools/lib/globes.mjs`) gives each globe a share of every pixel by the distance from its figure (ball, base and both mirrored in the table). In the dark between two figures the shares pass into one another. Then every body is laid over what is there, the farthest first, by a picture of the parts that the page draws for it.
 4. A globe that moves has a small timeline of its own (`PlacedTake`: the season it rests in, the seconds until its shake, the season it lands in). The page holds one simulation, so a globe's frames are drawn in a row before the next globe's, and the frames are laid together after.
+5. A placed globe's scatter ends at the table's edge (`src/scene/edge.ts`, order 454). The scatter stays with the globe while the slab is moved, so the scene asks where a piece lies on the moved slab. A leaf, a petal or a grain is asked once, at its middle, where it is at that moment: it is drawn whole or not at all, so it may stand over the edge by less than half of itself and is never cut along the line. What is no piece ends at the edge's line: winter's frost and its lumps of snow, summer's heap of sand, spring's pool and its painted far petals, fall's light at the rim. The same holds at the front edge, at both side edges and toward the wall, at rest and through a change of season (the flying petals, the leaving mound, the flown leaves, the arriving ones). A globe at 0 0 is not asked.
 
 ## How to run it
 
@@ -17,6 +18,8 @@ The stage holds one globe on its own axis, one simulation and one set of lens an
 npm run build
 npm run globes -- --layout cut/globes/row-front.json --tier review --format hd
 npm run globes -- --layout cut/globes/line-near.json --tier review --format hd --soften 1
+npm run globes -- --layout cut/globes/row-240-front.json --tier review --format hd
+npm run globes -- --shot cut/globes/trial-454.json --pick four-shaken-240 --tier review --format hd --fps 12 --frames 41-41 --even yes --soft 0.6
 npm run globes -- --shot cut/globes/trial-450.json --pick four-shaken --tier draft --format preview --fps 12 --soft 0.6
 npm run globes -- --shot cut/globes/trial-450.json --pick row-along --tier draft --format preview --fps 15 --bodies no
 node tools/globes-sheet.mjs --joins out/work/globes/row-front-hd-review.png --out out/work/globes/joins.jpg --times 3
@@ -34,6 +37,16 @@ node tools/globes-sheet.mjs --joins out/work/globes/row-front-hd-review.png --ou
 
 A camera named from the config has no lens that a tool can read on this branch, so a camera here gives `apertureMm` and `focusShiftMm` in full. In the film the page knows a frame's whole camera and should hand it over.
 
+## The rules of a globes shot (order 454)
+
+- One room is named on the shot.
+- Where the camera moves, every globe takes the room's lamps.
+- Where a globe of the shot is shaken, the wide light is made one and the joins are the wider ones (`--even yes`, `--soft 0.6`).
+- A globe far out of focus is softened (`--soften 1`).
+- Globes shaken in the same bar stand 240 mm apart, axis to axis, each on its own path.
+
+`row-240-front.json` and `row-240-low.json` hold the row at that distance at the depth that leaves the most table round it: the least way from a globe's axis to an edge is largest near z 556 (234 mm), and the layouts stand at z 550 (231 mm to the left edge, 232 mm to the right, 240 mm to the front). `trial-454.json` holds the same row with all four shaken in one bar. `row-240-plan.json`, `arc-plan.json` and `two-two-plan.json` look straight down at the table, to see the scatter against the edges.
+
 ## What was found
 
 It holds: at rest, from every camera tried, the pictures read as one photograph of one table in one room. Row, arc, a line into the depth, two in front and two behind, two and three closer; cameras in front, lower and from the side. The joins on the table, the wall behind and a nearer globe over a farther one were looked at enlarged.
@@ -44,7 +57,7 @@ It does not hold by itself, and what mends it:
 - A globe far out of focus: the page's lens stands at a few places (8 at the review tier, 24 at the final), and the globe shows them as copies of itself. `--soften 1` softens such a globe by half the gap between two copies. More places of the lens for such a globe would mend it at the root.
 - A moving camera: the same lamps stand at the same places in every season, coloured by the season. With each globe's own lamps a lamp would change colour where it crosses from one part to the next, so a shot whose camera moves takes `lamps: "room"`.
 - A change of season: under the cover of its change a globe's glow lies on the whole of its own picture, and the parts stand as bands with straight edges. `--even yes` (the rule where a globe of the layout is shaken) makes the room's wide light one for all pictures, and wider joins (`--soft 0.6`) take the rest. This is the tool's work on the pictures, not the scene's. The root would be a page that lays the cover's light round the globe alone when it draws a placed globe.
-- A season's scatter is not cut at the table's edge. Pieces lie up to about 510 mm from their globe's axis, and a globe placed nearer than that to an edge of the slab lays pieces past it, in the air: fall's leaves past the front edge in the row and the arc, spring's petals in the two in front and two behind. Found at the last look and not mended. The page should not draw a placed globe's scatter past the moved slab's edge, or a shot keeps its globes that far inside.
-- Globes shaken at once at 200 mm between their axes nearly touch: each ball swings about 30 mm to each side and neighbours swing against one another. They want about 240 mm, or one path for all.
+- A season's scatter was not cut at the table's edge. Pieces lie up to about 510 mm from their globe's axis, and a globe placed nearer than that to an edge of the slab laid pieces past it, in the air: fall's leaves past the front edge in the row and the arc and past the right edge in the arc, spring's petals past the front edge in the two in front and two behind. Mended in order 454 at the page (point 5 above). What the mend leaves: the frost, the lumps, the heap, the pool, the far petals and the rim's light end at the edge's line without the softness the slab's own edge is painted with; summer's pool of light on the table (`src/seasons/summer/glass.ts`) is not cut and wants a globe at least its own reach inside; a piece in flight is gone at the moment its middle crosses the line.
+- Globes shaken at once at 200 mm between their axes nearly touch: each ball swings about 30 mm to each side and neighbours swing against one another. The rule is 240 mm between their axes, each on its own path.
 
 What this way cannot give: a globe mirrored in another's glass or seen through it (a nearer globe hides a farther one wholly), a globe's light and shade on its neighbour, a mirror image in the table beyond its own figure, and one set of lights for all (each globe is lit as its season is).
