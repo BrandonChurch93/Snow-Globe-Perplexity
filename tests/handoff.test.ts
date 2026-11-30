@@ -21,6 +21,8 @@ import { rel, readJson } from '../tools/lib/paths.mjs'
 import * as Place from '../tools/lib/handoff-place.mjs'
 import { openingPlaces, openingTruth, writeOpeningPlaces } from '../tools/lib/handoff-opening.mjs'
 import { chooseGuideLine, guideCommands, planGuideLine } from '../.github/handoff-proof/guide-lines.mjs'
+import { runningAnswers, runningRows } from '../.github/handoff-proof/running-says.mjs'
+import { silenceOfTest } from '../.github/handoff-proof/silence.mjs'
 import { FAILS } from '../tools/lib/handoff-fails.mjs'
 import { parseAst } from 'vite'
 
@@ -13755,5 +13757,370 @@ describe('order 410, MUST 6: a stamp puts the pack, the references and the stamp
     } finally {
       fs.rmSync(t, { recursive: true, force: true })
     }
+  })
+})
+
+describe('order 410, point 5, with order 396, point 4: what the one hosted proof carries beside the lines of the file: a stand-in that stands still is ended and said and the same line carries on, the answers RUNNING are held against the table of the file, and the silence of healthy work is read from the short test of the machine', () => {
+  const WIN = process.platform === 'win32'
+  const src = (...p: string[]) => fs.readFileSync(rel(...p), 'utf8').replace(/\r\n/g, '\n')
+  const help = (f: string) => rel('.github', 'handoff-proof', f)
+  const plainEnv = () => Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^VITEST/.test(k) && k !== 'NODE_ENV' && k !== 'TEST'))
+  const STILL_LINE = 'node tools/handoff.mjs still-test'
+  const ROWS = ['stand-in-stands-still', 'stand-in-carries-on']
+  const NOTES = ['work that stood still, the stop', 'work that stood still, the same line again']
+  const LABEL = "(the word of the tool's own tests for work that stands still, by design not a guide command)"
+  const now = Date.parse('2026-11-30T12:00:00.000Z')
+  const iso = (seconds: number) => new Date(now - seconds * 1000).toISOString()
+  /** The eight answers the tool can give, by its own function, for one word. */
+  const answersOf = (cmd: string) => {
+    const sameLine = `node tools/handoff.mjs ${cmd}`
+    const beats: { beat: any; lastLook: number }[] = [
+      { beat: { time: iso(12), tool: 'tools/master.mjs --what film-b --frames 0-23', watched: true, quietSince: iso(40), limitSeconds: 2700, line: 'heartbeat: film B, 120 of 3600 frames done, 3480 left, 14.20 s a frame, expected end about 03:10 (13 h 40 min from now)' }, lastLook: now - 510e3 },
+      { beat: { time: iso(200), tool: 'tools/master.mjs --what film-b', watched: true, quietSince: iso(240), limitSeconds: 2700 }, lastLook: now - 510e3 },
+      { beat: { time: iso(12), tool: 'tools/master.mjs --what film-b', watched: true, quietSince: iso(700), limitSeconds: 2700, line: 'heartbeat: x' }, lastLook: now - 510e3 },
+      { beat: { time: iso(5), tool: 'tools/master.mjs --encode film-a', watched: false, quietSince: iso(300), limitSeconds: 2700 }, lastLook: now - 510e3 },
+      { beat: { time: iso(5), tool: 'tools/master.mjs --encode film-a', watched: false, quietSince: iso(2800), limitSeconds: 2700 }, lastLook: now - 510e3 },
+      { beat: { time: iso(5), tool: '', watched: false, quietSince: iso(30), limitSeconds: 2700, line: 'film: sending x (1,200 MB), file 2 of 4, for 3 min now' }, lastLook: now - 510e3 },
+      { beat: { time: iso(5), tool: '', watched: false, quietSince: iso(3000), limitSeconds: 2700 }, lastLook: now - 510e3 },
+      { beat: null, lastLook: now - 510e3 },
+    ]
+    return beats.map((c) => `RUNNING: ${L.runningSays({ cmd, ...c, now, sameLine })}`)
+  }
+  /** The sentence a line said before order 410, MUST 8. */
+  const OLD = (cmd: string) => `RUNNING: "${cmd}" is still at work in the background and nothing is wrong (heartbeat: x). Run the same line again to go on following it: node tools/handoff.mjs ${cmd}`
+  /** The report of a short test, as the tool writes its table and its LOOK lines. */
+  const reportOf = (s: ReturnType<typeof L.silenceReport>) => ['the checks of "test":', L.tableText(s.rows), '-'.repeat(100), 'TO LOOK AT:', ...s.look.map((l) => `  LOOK  ${l}`), ''].join('\n')
+
+  it('the hosted proof 1, by the function: each of the answers RUNNING that the tool gives is one row of the table of the file and ends with the line that was run; the sentence of before order 410, another line to run again, the words that nothing is wrong of a tool that has not moved, the sentence for Brandon after watched work, and a file with no such table are each said as a problem', () => {
+    const guide = src('RENDER-ON-YOUR-PC.md')
+    const line = 'node tools/handoff.mjs render'
+    const answers = answersOf('render')
+    expect(runningRows(guide).map((r) => r.added)).toEqual([false, false, false, false, false, true, false])
+    const all = runningAnswers(guide, [{ name: 'render-first-call', text: `the render is started\n${answers.join('\n')}\nPASS: x\n`, line }, { name: 'check', text: 'PASS: no answer RUNNING here', line: 'node tools/handoff.mjs check' }])
+    expect(all.problems).toEqual([])
+    expect([all.answers, all.files, all.wrong, all.counts]).toEqual([8, 1, 1, [1, 1, 1, 1, 1, 2, 1]])
+    expect(all.line).toBe('the answers RUNNING: MEASURED 8 in 1 line of this flow, each one a row of the table of RENDER-ON-YOUR-PC.md and with the line that was run as the line to run again (1 "and nothing is wrong", 1 "has moved since the last look", 1 "has not moved since the last look", 1 "is not watched", 1 "no tool that it started is at work", 2 "That is as long as watched work may stand still on this machine", 1 "its process lives"); "nothing is wrong" was said 1 time, each time of a watched tool that had moved since the last look')
+    // every one of them alone, and with the line endings of Windows
+    for (const a of answers) expect(runningAnswers(guide, [{ name: 'x', text: `${a}\r\n`, line }]).problems, a).toEqual([])
+    // the sentence of before order 410 fits no row
+    const old = runningAnswers(guide, [{ name: 'render-first-call', text: OLD('render'), line }])
+    expect(old.problems).toEqual([`the answers RUNNING: one fits no row of the table of RENDER-ON-YOUR-PC.md (render-first-call: "${OLD('render')}")`])
+    expect(old.line).toContain('MEASURED 1 in 1 line of this flow, 1 of the checks against the table of RENDER-ON-YOUR-PC.md did not hold (no row)')
+    // the line to run again is not the line that was run
+    expect(runningAnswers(guide, [{ name: 'test', text: answers[0], line: 'node tools/handoff.mjs test' }]).problems).toEqual([`the answers RUNNING: one names "${line}" as the line to run again, and the line that was run is "node tools/handoff.mjs test" (test: "${answers[0].slice(0, 300)}")`])
+    // no line to run again at all, and no word at work
+    expect(runningAnswers(guide, [{ name: 'x', text: answers[0].replace(/ Run the same line again.*$/, ''), line }]).problems.map((p) => p.split(' (')[0])).toEqual(['the answers RUNNING: one does not end with the line to run again'])
+    expect(runningAnswers(guide, [{ name: 'x', text: answers[0].replace('"render" is still at work', 'the render is still at work'), line }]).problems.map((p) => p.split(' (')[0])).toEqual(['the answers RUNNING: one does not begin with the word that is at work'])
+    // the words that nothing is wrong of a tool that has not moved since the last look
+    expect(answers[2]).toContain('has not moved since the last look')
+    const calm = runningAnswers(guide, [{ name: 'x', text: answers[2].replace('in the background. By its heartbeat', 'in the background and nothing is wrong. By its heartbeat'), line }])
+    expect(calm.problems.map((p) => p.split(' (')[0])).toEqual(['the answers RUNNING: one says that nothing is wrong where the tool at work had not moved since the last look'])
+    // the sentence for Brandon after a watched tool
+    const brandon = / That is as long as watched work may stand still on this machine \(.+?\)\. Give Brandon this sentence, once, and go on\./.exec(answers[4])?.[0] ?? ''
+    expect(brandon).not.toBe('')
+    const given = runningAnswers(guide, [{ name: 'x', text: answers[2].replace(' Run the same line again', `${brandon} Run the same line again`), line }])
+    expect(given.problems.map((p) => p.split(' (')[0])).toEqual(['the answers RUNNING: one holds the sentence for Brandon after a row that is not one of the two before it'])
+    // a file without the table, and a flow that got no answer
+    expect(runningAnswers('# no table here', [{ name: 'x', text: answers[0], line }]).problems).toEqual(['the answers RUNNING: the table of what a RUNNING says was not found in RENDER-ON-YOUR-PC.md'])
+    expect(runningAnswers(guide, [{ name: 'x', text: 'PASS: x', line }])).toEqual({ answers: 0, files: 0, counts: [0, 0, 0, 0, 0, 0, 0], wrong: 0, problems: [], line: 'the answers RUNNING: MEASURED 0, no line of this flow answered RUNNING' })
+  })
+
+  it('the hosted proof 2, by the function: what the short test wrote about the silence of healthy work, in its record and in its report as the tool writes them, is taken where the two say the same and the time is the largest of the one number, four fitted frames and four times the longest silence; a time under the one number, a row that is missing or says another number, a LOOK line that is missing or too many, a test that counted no tool and a record without it are each said as a problem; the numbers of the helper are the tool\'s own', () => {
+    const helper = src('.github', 'handoff-proof', 'silence.mjs')
+    expect(helper).toContain(`const ONE_NUMBER = ${L.STILL_MINUTES} * 60\n`)
+    expect(helper).toContain(`const FRAMES = ${L.STILL_FRAMES}\n`)
+    expect(helper).toContain(`const SILENCES = ${L.STILL_SILENCES}\n`)
+    const parts = ['the drawing of the loop', 'film B outside frames 708 to 731']
+    const cases: { name: string; p: Parameters<typeof L.silenceReport>[0]; limit: number; says: string }[] = [
+      { name: 'a small run: no fitted frame, the one number rules', p: { tools: [{ tool: 'tools/master.mjs --calibrate', seconds: 30.6, starts: 2 }, { tool: 'tools/simcache.mjs', seconds: 39.84, starts: 1 }, { tool: 'tools/master.mjs --what film-b', seconds: 23.8, starts: 2 }], notReached: parts }, limit: 2700, says: '39.8 s at the longest (tools/simcache.mjs), of 3 kinds of watched tool; watched work is ended after 2700 s without a move (the largest of 45 min and 4 times the longest silence above (4 x 39.8 s)); UNKNOWN for 2 parts the test did not run, said in a LOOK line of its report' },
+      { name: 'frames at full size: four fitted frames rule', p: { tools: [{ tool: 'tools/master.mjs --what film-b', seconds: 412.3, starts: 2 }], frameSeconds: 931.27, notReached: parts }, limit: 3726, says: 'watched work is ended after 3726 s without a move (the largest of 45 min, 4 frames by the time estimate (4 x 931.3 s) and 4 times the longest silence above (4 x 412.3 s)); UNKNOWN for 2 parts' },
+      { name: 'a fitted frame that is on record a tenth of a second shorter than it was', p: { tools: [{ tool: 'tools/simcache.mjs', seconds: 5, starts: 1 }], frameSeconds: 675.02, notReached: parts }, limit: 2701, says: 'watched work is ended after 2701 s without a move' },
+      { name: 'a long silence rules', p: { tools: [{ tool: 'tools/simcache.mjs', seconds: 1000, starts: 1 }], frameSeconds: 300, notReached: [] }, limit: 4000, says: '1000.0 s at the longest (tools/simcache.mjs), of 1 kind of watched tool; watched work is ended after 4000 s without a move (the largest of 45 min, 4 frames by the time estimate (4 x 300.0 s) and 4 times the longest silence above (4 x 1000.0 s)); UNKNOWN for 0 parts the test did not run' },
+    ]
+    for (const c of cases) {
+      const s = L.silenceReport(c.p)
+      expect(s.record.limitSeconds, c.name).toBe(c.limit)
+      const got = silenceOfTest({ silence: s.record }, reportOf(s))
+      expect(got.problems, c.name).toEqual([])
+      expect(got.line, c.name).toContain(`the silence of healthy work: MEASURED on this machine, in its short test: `)
+      expect(got.line, c.name).toContain(c.says)
+    }
+    // the switch of the tool's own tests: taken only where the caller names it
+    const short = L.silenceReport({ tools: [{ tool: 'tools/handoff-stand-in.mjs close', seconds: 0.1, starts: 1 }], short: 3 })
+    expect(silenceOfTest({ silence: short.record }, reportOf(short), { short: 3 }).problems).toEqual([])
+    expect(silenceOfTest({ silence: short.record }, reportOf(short)).problems).toEqual(['the silence of healthy work: the time after which watched work is ended is 3 s, under 2700 s'])
+    // what does not hold
+    const s = L.silenceReport(cases[0].p)
+    const report = reportOf(s)
+    const bad = (record: any, text = report) => silenceOfTest({ silence: record }, text).problems
+    expect(bad({ ...s.record, limitSeconds: 900 })).toEqual(['the silence of healthy work: the time after which watched work is ended is 900 s, under 2700 s', 'the silence of healthy work: the row "work that stands still in the full render" does not say the 15 min of the record'])
+    expect(bad({ ...s.record, limitSeconds: 5400 })).toEqual(['the silence of healthy work: the time after which watched work is ended is 5400 s, and the largest of 2700 s, 4 fitted frames of 0 s and 4 times the longest silence of 39.8 s is 2700 s', 'the silence of healthy work: the row "work that stands still in the full render" does not say the 90 min of the record'])
+    expect(bad({ ...s.record, longestSeconds: 30.6 })).toEqual(['the silence of healthy work: the record names 30.6 s as the longest silence, and the longest of its tools is 39.8 s'])
+    expect(bad(s.record, report.replace(/^silence of healthy work: tools\/simcache\.mjs .*\n/m, ''))).toEqual(['the silence of healthy work: the report of the short test has no row for tools/simcache.mjs'])
+    expect(bad(s.record, report.replace('39.8 s at the longest with no line', '12.0 s at the longest with no line'))).toEqual(['the silence of healthy work: the row of tools/simcache.mjs in the report does not say its 39.8 s'])
+    expect(bad(s.record, report.replace(/^work that stands still in the full render .*\n/m, ''))).toEqual(['the silence of healthy work: the report of the short test has no row "work that stands still in the full render"'])
+    expect(bad(s.record, report.replace(/^  LOOK  .*\n/m, ''))).toEqual(['the silence of healthy work: the record names 2 parts the test did not run, and the report has no LOOK line that says UNKNOWN for them'])
+    expect(bad({ ...s.record, notReached: [] })).toEqual(['the silence of healthy work: the report says UNKNOWN in a LOOK line, and the record names nothing the test did not run'])
+    const none = L.silenceReport({ tools: [], notReached: [] })
+    expect(silenceOfTest({ silence: none.record }, reportOf(none)).problems).toEqual(['the silence of healthy work: the short test counted the silence of no watched tool, so nothing was measured on this machine'])
+    expect(silenceOfTest({ pass: true }, report)).toEqual({ problems: ['the silence of healthy work: the record of the short test holds none'], line: '' })
+    expect(silenceOfTest(null, '')).toEqual({ problems: ['the silence of healthy work: the record of the short test holds none'], line: '' })
+  })
+
+  it.skipIf(WIN)('the hosted proof 3, command line: the lines of the flow for work that stands still, as flow.sh has them but for 3 s in the place of its 45 s, through the Bash runner in a copy of the tools: the first line ends as a stop that names the tool that stood still, the same line again ends in PASS, the helper notes PASS after each with the numbers of the processes that are gone, and the verdict takes both rows as the word of the tool\'s own tests; a stand-in process that lives on, a frame that was written again, the note of the stop asked for after the line carried on, and a last line that does not name the tool are each a PROBLEM', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'order-396-proof-'))
+    const out = fs.mkdtempSync(path.join(os.tmpdir(), 'order-396-proof-out-'))
+    const stillDir = path.join(root, 'out', 'work', 'handoff', 'still-test')
+    const startsFile = path.join(stillDir, 'starts.json')
+    const note = (which: string, seconds = 3) => spawnSync(process.execPath, [help('stood-still.mjs'), root, which, out, String(seconds)], { encoding: 'utf8', timeout: 60000 }).stdout.trim()
+    try {
+      fs.cpSync(rel('tools'), path.join(root, 'tools'), { recursive: true })
+      const sh = src('.github', 'handoff-proof', 'flow.sh')
+      const FIRST = '  export HANDOFF_TEST="$PROOF_SWITCHES,still=45,stand-in=close"\n'
+      const LAST = '  export HANDOFF_TEST="$PROOF_SWITCHES"\n'
+      const block = sh.slice(sh.indexOf(FIRST), sh.indexOf(LAST, sh.indexOf(FIRST)) + LAST.length)
+      const lines = block.trimEnd().split('\n').map((l) => l.trim())
+      expect(lines).toEqual([
+        'export HANDOFF_TEST="$PROOF_SWITCHES,still=45,stand-in=close"',
+        `PROOF_GUIDE= line ${ROWS[0]} 1 '${STILL_LINE}' 'it stood still: nothing moved for'`,
+        'note "$(node "$HELP/stood-still.mjs" . stopped "$PROOF_OUT" 45)"',
+        `PROOF_GUIDE= line ${ROWS[1]} 0 '${STILL_LINE}' 'the stand-in tool ended well'`,
+        'note "$(node "$HELP/stood-still.mjs" . carried "$PROOF_OUT" 45)"',
+        'export HANDOFF_TEST="$PROOF_SWITCHES"',
+      ])
+      // the first line with its note, then what the helper says where what it looks at is not so
+      const first = ['HELP="$1"', '. "$HELP/proof.sh"', lines[0].replace('still=45', 'still=3'), lines[1], lines[2].replace(' 45)"', ' 3)"')].join('\n')
+      const env = { ...plainEnv(), PROOF_GUIDE: rel('RENDER-ON-YOUR-PC.md'), PROOF_GUIDE_SOURCE: 'clone', PROOF_OUT: out, PROOF_BRANCH: '', PROOF_SWITCHES: 'fast-watch', HANDOFF_TEST: 'fast-watch' }
+      const stop = spawnSync('bash', ['-c', first, 'proof', rel('.github', 'handoff-proof')], { cwd: root, encoding: 'utf8', timeout: 120000, env })
+      expect(stop.status, stop.stdout + stop.stderr).toBe(0)
+      const starts = readJson(startsFile)
+      expect(starts.length).toBe(1)
+      const STOP_NOTE = `${NOTES[0]}: PASS MEASURED nothing moved for 3 s (STATED 3 s by the switch); the stand-in tool (process ${starts[0].tool}) and the process it recorded as its browser (process ${starts[0].browser}) are gone; the record counts 1 stop; its 3 finished frames are on disk`
+      expect(fs.readFileSync(path.join(out, 'notes.txt'), 'utf8').trim().split('\n')).toEqual([STOP_NOTE])
+      expect(note('stopped')).toBe(STOP_NOTE)
+      // the switch of the flow is longer than the time the tool was started with
+      expect(note('stopped', 45)).toBe(`PROBLEM: ${NOTES[0]}: the tool was started with 3 s, and the switch of this flow is 45 s; the work was ended after 3 s without a move, before the 45 s of the switch`)
+      // a last line that does not name the tool that stood still (the sentence of before order 410, MUST 5)
+      const said = path.join(out, `${ROWS[0]}.out.txt`)
+      const whole = fs.readFileSync(said, 'utf8')
+      fs.writeFileSync(said, whole.replace(/ The tool that stood still: .*? The last line that tool wrote: "stand-in: closing the browser"\./, ''))
+      expect(note('stopped')).toMatch(/^PROBLEM: work that stood still, the stop: the last line is not the sentence of work that stood still, with the tool that stood still and its last line \("FAIL: "still-test" was stopped before it ended: it stood still: nothing moved for 3 s /)
+      fs.writeFileSync(said, whole)
+      // a process of the stand-in that lives on: a stand-in for a browser that this test starts, and ends
+      const { spawn } = await import('node:child_process')
+      const alive = spawn(process.execPath, [path.join(root, 'tools', 'handoff-stand-in.mjs'), 'browser'], { stdio: 'ignore' })
+      try {
+        fs.writeFileSync(startsFile, JSON.stringify([{ ...starts[0], browser: alive.pid }]))
+        expect(note('stopped')).toBe(`PROBLEM: ${NOTES[0]}: the process the stand-in recorded as its browser lives on as process ${alive.pid}`)
+      } finally {
+        alive.kill('SIGKILL')
+      }
+      // a number that the system gave to another process since is no problem, and is said: this process stands in
+      // for that other process, since its command does not name the stand-in
+      fs.writeFileSync(startsFile, JSON.stringify([{ ...starts[0], browser: process.pid }]))
+      expect(note('stopped')).toBe(STOP_NOTE.replace(`(process ${starts[0].browser}) are gone`, `(process ${process.pid}) are gone; the system gave the number ${process.pid} to another process since, which is not the stand-in`))
+      fs.writeFileSync(startsFile, JSON.stringify(starts))
+      expect(note('stopped')).toBe(STOP_NOTE)
+      // the same line again, as the flow has it, with its note
+      const second = ['HELP="$1"', '. "$HELP/proof.sh"', lines[0].replace('still=45', 'still=3'), lines[3], lines[4].replace(' 45)"', ' 3)"'), lines[5], 'echo "after: $LAST_OK $LAST_CODE guide=$PROOF_GUIDE switches=$HANDOFF_TEST"'].join('\n')
+      const carried = spawnSync('bash', ['-c', second, 'proof', rel('.github', 'handoff-proof')], { cwd: root, encoding: 'utf8', timeout: 120000, env })
+      expect(carried.status, carried.stdout + carried.stderr).toBe(0)
+      // the guide and the switches are the flow's again after the lines
+      expect(carried.stdout.trim().split('\n').at(-1)).toBe(`after: yes 0 guide=${rel('RENDER-ON-YOUR-PC.md')} switches=fast-watch`)
+      const PASS_NOTE = `${NOTES[1]}: PASS MEASURED the same line started the stand-in a second time, which ended well, and no process of either start lives; the record says PASS after 1 stop; the 3 frames finished before the stop are the same by sha256 and by time of writing`
+      expect(fs.readFileSync(path.join(out, 'notes.txt'), 'utf8').trim().split('\n')).toEqual([STOP_NOTE, PASS_NOTE])
+      const rows = fs.readFileSync(path.join(out, 'results.tsv'), 'utf8').trim().split('\n').map((l) => l.split('\t'))
+      expect(rows.map((r) => r.slice(0, 6))).toEqual([[ROWS[0], STILL_LINE, '1', '1', 'yes', '1'], [ROWS[1], STILL_LINE, '0', '0', 'yes', '1']])
+      expect(rows[0][6]).toMatch(/^FAIL: "still-test" was stopped before it ended: it stood still: nothing moved for 3 s /)
+      expect(rows[1][6]).toBe('PASS: the stand-in tool ended well, and its 3 frames are in out/work/handoff/still-test')
+      // the note of the stop, asked for now, and a frame that was written again
+      expect(note('stopped')).toMatch(/^PROBLEM: work that stood still, the stop: the stand-in recorded 2 starts, not 1; /)
+      const frame = path.join(stillDir, 'frame-000001.png')
+      const later = new Date(fs.statSync(frame).mtimeMs + 5000)
+      fs.utimesSync(frame, later, later)
+      expect(note('carried')).toBe(`PROBLEM: ${NOTES[1]}: the frames that were finished before the stop are not the same bytes with the same time of writing after the line carried on`)
+      // the verdict takes both rows as the word of the tool's own tests, and both notes
+      fs.writeFileSync(path.join(out, 'clone-path.txt'), rel())
+      const verdict = spawnSync(process.execPath, [help('verdict.mjs'), out, 'job-x', ''], { encoding: 'utf8', env: { ...process.env, PROOF_MODE: 'small', PROOF_BRANCH: '', GITHUB_STEP_SUMMARY: '' } }).stdout
+      for (const [i, name] of ROWS.entries()) {
+        expect(verdict).toContain(`ok     ${name}\n       line   ${STILL_LINE}   ${LABEL}\n       exit   MEASURED ${1 - i}, STATED wanted ${1 - i}, MEASURED 1 call\n`)
+        expect(verdict).not.toContain(`  - ${name}:`)
+      }
+      expect(verdict).not.toContain('  - work that stood still')
+    } finally {
+      // what a failed test left behind is ended with it
+      try {
+        for (const s of readJson(startsFile)) for (const pid of [s?.tool, s?.browser]) if (typeof pid === 'number' && pid > 1 && pid !== process.pid) try { process.kill(pid, 'SIGKILL') } catch {}
+      } catch {}
+      try {
+        const job = readJson(path.join(root, 'out', 'work', 'handoff', 'job.json'))
+        if (typeof job?.pid === 'number' && job.pid > 1 && job.state !== 'done' && job.state !== 'stopped') process.kill(job.pid, 'SIGKILL')
+      } catch {}
+      fs.rmSync(root, { recursive: true, force: true })
+      fs.rmSync(out, { recursive: true, force: true })
+    }
+  }, 300000)
+
+  it('the hosted proof 4, by the verdict: a small job wants the two rows of work that stands still and the two notes of the helper, and no other job does; a row of that name with another line is no word of the tool; the answers RUNNING of the lines of the tool are held against the table of the file, and a small job with none is a problem; the silence is read where the last short test ended in PASS, and said as not read where it did not; a file that names the word is a problem', () => {
+    const out = fs.mkdtempSync(path.join(os.tmpdir(), 'order-410-proof-'))
+    const clone = fs.mkdtempSync(path.join(os.tmpdir(), 'order-410-proof-clone-'))
+    try {
+      const verdict = (mode: string) => spawnSync(process.execPath, [help('verdict.mjs'), out, 'job-x', ''], { encoding: 'utf8', env: { ...process.env, PROOF_MODE: mode, PROOF_BRANCH: '', GITHUB_STEP_SUMMARY: '' } }).stdout
+      const put = (name: string, text: string) => fs.writeFileSync(path.join(out, name), text)
+      // nothing ran: a small job says what it did not reach, and no other job wants it
+      const empty = verdict('small')
+      for (const name of ROWS) expect(empty).toContain(`  - ${name}: never ran (the job stopped before it)`)
+      for (const what of NOTES) expect(empty).toContain(`  - ${what}: no note says that it was found so on this machine`)
+      for (const mode of ['uhd', 'installs', 'shaders', 'upload', '']) {
+        const other = verdict(mode)
+        expect(other, mode).not.toContain('stand-in-')
+        expect(other, mode).not.toContain('work that stood still')
+      }
+      put('clone-path.txt', rel())
+      const guide = src('RENDER-ON-YOUR-PC.md')
+      expect(guide).not.toContain('still-test')
+      const plan = planGuideLine(guideCommands(guide), 'test', 'clone')
+      const testRow = (code = '0', want = '0', ok = 'yes', last = 'PASS: the short test passed on a card: 4 reference frames and 24 frames of film B') => ['test', plan.actual, code, want, ok, '3', last, JSON.stringify(plan)].join('\t')
+      const stillRows = (line = STILL_LINE) => [[ROWS[0], line, '1', '1', 'yes', '3', 'FAIL: "still-test" was stopped before it ended: it stood still'].join('\t'), [ROWS[1], line, '0', '0', 'yes', '1', 'PASS: the stand-in tool ended well'].join('\t')]
+      const results = (...rows: string[]) => put('results.tsv', rows.join('\n') + '\n')
+      // the rows and the notes of a flow that went well
+      results(...stillRows())
+      put('notes.txt', NOTES.map((n) => `${n}: PASS MEASURED what was found`).join('\n') + '\n')
+      const good = verdict('small')
+      for (const name of ROWS) {
+        expect(good).toContain(`ok     ${name}\n       line   ${STILL_LINE}   ${LABEL}\n`)
+        expect(good).not.toContain(`  - ${name}:`)
+      }
+      expect(good).not.toContain('  - work that stood still')
+      // in a job that is not small the rows are no word of the tool's own tests
+      for (const name of ROWS) expect(verdict('uhd')).toContain(`  - ${name}: no recorded guide source for the command that ran`)
+      // another line under those names is not taken, and what the helper found wrong is a problem of the verdict
+      results(...stillRows('node tools/handoff.mjs status'))
+      put('notes.txt', `PROBLEM: ${NOTES[0]}: the stand-in tool lives on as process 4242\n${NOTES[1]}: PASS MEASURED what was found\n`)
+      const off = verdict('small')
+      for (const name of ROWS) expect(off).toContain(`  - ${name}: no recorded guide source for the command that ran`)
+      expect(off).toContain(`  - ${NOTES[0]}: the stand-in tool lives on as process 4242`)
+      expect(off).toContain(`  - ${NOTES[0]}: no note says that it was found so on this machine`)
+      expect(off).not.toContain(`  - ${NOTES[1]}:`)
+
+      // the answers RUNNING: of the lines of the tool, each with the line that was run
+      const answers = answersOf('test')
+      results(testRow(), ...stillRows())
+      put('test.out.txt', `the short test is started\n${answers[0]}\n${answers[2]}\nPASS: the short test passed\n`)
+      put(`${ROWS[0]}.out.txt`, `${answersOf('still-test')[2]}\nFAIL: "still-test" was stopped before it ended\n`)
+      const ran = verdict('small')
+      expect(ran).toContain('\nthe answers RUNNING: MEASURED 3 in 2 lines of this flow, each one a row of the table of RENDER-ON-YOUR-PC.md and with the line that was run as the line to run again (1 "and nothing is wrong", 2 "has not moved since the last look"); "nothing is wrong" was said 1 time, each time of a watched tool that had moved since the last look\n')
+      expect(ran).not.toContain('  - the answers RUNNING')
+      expect(verdict('uhd')).toContain('\nthe answers RUNNING: MEASURED 3 in 2 lines of this flow, ')
+      // the sentence of before order 410 is a problem in every job
+      put('test.out.txt', `${OLD('test')}\nPASS: the short test passed\n`)
+      for (const mode of ['small', 'uhd', 'installs']) expect(verdict(mode), mode).toContain(`  - the answers RUNNING: one fits no row of the table of RENDER-ON-YOUR-PC.md (test: "${OLD('test')}")`)
+      // a line that is no line of the tool is not read for them
+      put('own-test-tree.out.txt', `${OLD('test')}\n`)
+      results(testRow(), ...stillRows(), ['own-test-tree', 'node .github/handoff-proof/own-test.mjs "410 MUST 1 a 2"', '0', '0', 'yes', '1', 'MEASURED: 1 test of the tool ran and passed'].join('\t'))
+      put('test.out.txt', `${answers[0]}\nPASS: the short test passed\n`)
+      expect(verdict('small')).toContain('\nthe answers RUNNING: MEASURED 2 in 2 lines of this flow, each one a row')
+      // no answer at all: a problem of a small job, whose watch is shortened, and of no other
+      put('test.out.txt', 'PASS: the short test passed\n')
+      put(`${ROWS[0]}.out.txt`, 'FAIL: "still-test" was stopped before it ended\n')
+      const silent = verdict('small')
+      expect(silent).toContain('\nthe answers RUNNING: MEASURED 0, no line of this flow answered RUNNING\n')
+      expect(silent).toContain('  - the answers RUNNING: no line of this flow answered RUNNING, so none was held against the table of RENDER-ON-YOUR-PC.md')
+      expect(verdict('uhd')).not.toContain('the answers RUNNING')
+
+      // the silence of healthy work: read where the last short test of the flow ended in PASS
+      const s = L.silenceReport({ tools: [{ tool: 'tools/simcache.mjs', seconds: 39.84, starts: 1 }, { tool: 'tools/master.mjs --what film-b', seconds: 23.8, starts: 2 }], notReached: ['the drawing of the loop'] })
+      const LINE = '\nthe silence of healthy work: MEASURED on this machine, in its short test: 39.8 s at the longest (tools/simcache.mjs), of 2 kinds of watched tool; watched work is ended after 2700 s without a move (the largest of 45 min and 4 times the longest silence above (4 x 39.8 s)); UNKNOWN for 1 part the test did not run, said in a LOOK line of its report\n'
+      expect(verdict('small')).toContain('  - the silence of healthy work: the record of the short test holds none')
+      put('handoff - test.json', JSON.stringify({ pass: true, silence: s.record }))
+      put('handoff - report-test.txt', reportOf(s))
+      for (const mode of ['small', 'uhd']) {
+        const read = verdict(mode)
+        expect(read, mode).toContain(LINE)
+        expect(read, mode).not.toContain('  - the silence of healthy work')
+      }
+      expect(verdict('installs')).not.toContain('the silence of healthy work')
+      put('handoff - test.json', JSON.stringify({ pass: true, silence: { ...s.record, limitSeconds: 900 } }))
+      expect(verdict('small')).toContain('  - the silence of healthy work: the time after which watched work is ended is 900 s, under 2700 s')
+      // a short test that was made to fail writes none, and the verdict says that it read none
+      results(testRow('1', '1', 'yes', 'FAIL: the short test failed'), ...stillRows())
+      const failed = verdict('uhd')
+      expect(failed).toContain('\nthe silence of healthy work: not read, since the last short test of this flow did not end in PASS\n')
+      expect(failed).not.toContain('  - the silence of healthy work')
+      // and it is the last short test that counts: one that passed before one that did not is not read either
+      results(testRow(), testRow('1', '0', 'no', 'FAIL: the short test failed'), ...stillRows())
+      expect(verdict('small')).toContain('\nthe silence of healthy work: not read, since the last short test of this flow did not end in PASS\n')
+
+      // a file that names the word of the tool's own tests
+      fs.writeFileSync(path.join(clone, 'RENDER-ON-YOUR-PC.md'), `${guide}\nRun this too: node tools/handoff.mjs still-test\n`)
+      put('clone-path.txt', clone)
+      expect(verdict('small')).toContain("  - RENDER-ON-YOUR-PC.md names the word of the tool's own tests for work that stands still, which it must never do")
+    } finally {
+      fs.rmSync(out, { recursive: true, force: true })
+      fs.rmSync(clone, { recursive: true, force: true })
+    }
+  })
+
+  it('the hosted proof 5, the flows and the list of the helpers: both flows run the word twice in a small flow, after the last line of the file and before the tests of the tool that they run last, with the guide set aside and the switches set for these two lines only; the workflow starts by hand only and names no row of them; the list of the helpers names the three new ones; the file gains no command', () => {
+    const sh = src('.github', 'handoff-proof', 'flow.sh')
+    const ps = src('.github', 'handoff-proof', 'flow.ps1')
+    const shBlock = [
+      '  export HANDOFF_TEST="$PROOF_SWITCHES,still=45,stand-in=close"',
+      `  PROOF_GUIDE= line ${ROWS[0]} 1 '${STILL_LINE}' 'it stood still: nothing moved for'`,
+      '  note "$(node "$HELP/stood-still.mjs" . stopped "$PROOF_OUT" 45)"',
+      `  PROOF_GUIDE= line ${ROWS[1]} 0 '${STILL_LINE}' 'the stand-in tool ended well'`,
+      '  note "$(node "$HELP/stood-still.mjs" . carried "$PROOF_OUT" 45)"',
+      '  export HANDOFF_TEST="$PROOF_SWITCHES"',
+      '  # Order 410, MUST 1: one test of the tool\'s own tests, by its name, in this clone, after every line of the file: a',
+      '',
+    ].join('\n')
+    expect(sh.split(shBlock).length - 1).toBe(1)
+    expect(sh.indexOf(shBlock)).toBeGreaterThan(sh.lastIndexOf('line upload-after-clean 1 upload'))
+    expect(sh.indexOf(shBlock)).toBeLessThan(sh.indexOf('line own-test-tree '))
+    expect(sh.split('still-test').length - 1).toBe(2)
+    const psBlock = [
+      '  $GuideOfStill = $script:ProofGuide',
+      "  $script:ProofGuide = ''",
+      '  $env:HANDOFF_TEST = "$($env:PROOF_SWITCHES),still=45,stand-in=close"',
+      `  Line '${ROWS[0]}' '1' '${STILL_LINE}' 'it stood still: nothing moved for'`,
+      "  Note (node (Join-Path $Help 'stood-still.mjs') . stopped $env:PROOF_OUT 45)",
+      `  Line '${ROWS[1]}' '0' '${STILL_LINE}' 'the stand-in tool ended well'`,
+      "  Note (node (Join-Path $Help 'stood-still.mjs') . carried $env:PROOF_OUT 45)",
+      '  $env:HANDOFF_TEST = $env:PROOF_SWITCHES',
+      '  $script:ProofGuide = $GuideOfStill',
+      '  # Order 410, MUST 1: one test of the tool\'s own tests, by its name, in this clone, after every line of the file: a',
+      '',
+    ].join('\n')
+    expect(ps.split(psBlock).length - 1).toBe(1)
+    expect(ps.indexOf(psBlock)).toBeGreaterThan(ps.lastIndexOf("Line 'upload-after-clean' '1' 'upload'"))
+    expect(ps.indexOf(psBlock)).toBeLessThan(ps.indexOf("Line 'own-test-tree' "))
+    expect(ps.split('still-test').length - 1).toBe(2)
+    // the shortened time is longer than the shortened watch of a small flow, so that the first line answers RUNNING
+    // before the stop, of a tool that has not moved since the last look
+    const watch = Number(/\nconst FAST_WATCH_SECONDS = (\d+)\n/.exec(src('tools', 'handoff.mjs'))?.[1])
+    expect(watch).toBeGreaterThan(0)
+    expect(watch).toBeLessThan(45 / 2)
+    // the verdict wants the rows by itself: the workflow names none of them, and starts by hand only
+    const yml = src('.github', 'workflows', 'handoff-proof.yml')
+    expect(yml).not.toContain('stand-in-')
+    expect(yml).toContain('\non:\n  workflow_dispatch:\n\n')
+    const verdict = src('.github', 'handoff-proof', 'verdict.mjs')
+    expect(verdict).toContain(`const STILL_LINE = '${STILL_LINE}'\n`)
+    expect(verdict).toContain(`const STILL_ROWS = ['${ROWS[0]}', '${ROWS[1]}']\n`)
+    expect(verdict).toContain(`const STILL_NOTES = ['${NOTES[0]}', '${NOTES[1]}']\n`)
+    const helper = src('.github', 'handoff-proof', 'stood-still.mjs')
+    for (const name of ROWS) expect(helper).toContain(`'${name}.out.txt'`)
+    for (const what of NOTES) expect(helper).toContain(`'${what}'`)
+    // the list of the helpers
+    const readme = src('.github', 'handoff-proof', 'README.md')
+    for (const f of ['stood-still.mjs', 'running-says.mjs', 'silence.mjs']) {
+      expect(fs.existsSync(help(f)), f).toBe(true)
+      expect(readme.split(`\n| \`${f}\` | `).length - 1, f).toBe(1)
+    }
+    for (const name of ROWS) expect(readme).toContain(`\`${name}\``)
+    expect(readme.includes('\u2014') || readme.includes('\u2013') || /!(?!\[)/.test(readme)).toBe(false)
+    // the file
+    expect(guideCommands(src('RENDER-ON-YOUR-PC.md')).size).toBe(27)
+    expect(src('RENDER-ON-YOUR-PC.md')).not.toContain('still-test')
   })
 })

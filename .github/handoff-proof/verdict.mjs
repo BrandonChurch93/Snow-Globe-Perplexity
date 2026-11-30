@@ -3,6 +3,8 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { bootstrapGuide, chooseGuideLine, guideCommands, planGuideLine } from './guide-lines.mjs'
+import { runningAnswers } from './running-says.mjs'
+import { silenceOfTest } from './silence.mjs'
 
 const out = path.resolve(process.argv[2])
 const job = process.argv[3] ?? 'job'
@@ -35,6 +37,12 @@ const OWN_TEST = { name: 'own-test-status-guard', line: 'node .github/handoff-pr
 // machine, each process by its number and its start. It is taken only as this one line too, word for word.
 const OWN_TREE = { name: 'own-test-tree', line: 'node .github/handoff-proof/own-test.mjs "410 MUST 1 a 2"' }
 const OWN_TESTS = [OWN_TREE, OWN_TEST]
+// Order 396, point 4: the word of the tool's own tests for work that stands still, run twice by every small flow
+// before those tests: to its stop, and the same line again to its PASS. It is no line of the file either, and each
+// of its two rows is taken only as this one line, word for word. stood-still.mjs notes what it found after each.
+const STILL_LINE = 'node tools/handoff.mjs still-test'
+const STILL_ROWS = ['stand-in-stands-still', 'stand-in-carries-on']
+const STILL_NOTES = ['work that stood still, the stop', 'work that stood still, the same line again']
 const lines = []
 const say = (t = '') => lines.push(t)
 say(`===== VERDICT of ${job} =====`)
@@ -46,6 +54,7 @@ function provenance(r) {
   if (mode === 'shaders' && shaderRows.has(r.name) && !e) return { label: 'the shader job ran its own line, not a guide command' }
   if (mode === 'upload' && r.name === 'upload-test' && r.line === TEST_WORD_LINE && !e) return { label: "the upload's own test, by design not a guide command" }
   if (mode === 'small' && OWN_TESTS.some((t) => r.name === t.name && r.line === t.line) && !e) return { label: "one of the tool's own tests, by its name, by design not a guide command" }
+  if (mode === 'small' && STILL_ROWS.includes(r.name) && r.line === STILL_LINE && !e) return { label: "the word of the tool's own tests for work that stands still, by design not a guide command" }
   if (e?.source !== 'bootstrap' && e?.source !== 'clone') return { problem: 'no recorded guide source for the command that ran' }
   try {
     const checked = planGuideLine(written[e.source], e.selector, e.source, { branch: process.env.PROOF_BRANCH ?? e.branch })
@@ -92,6 +101,8 @@ if (mode === 'small') {
   expect.add('status-step2-outside').add('cd-step2').add('status-step2')
   // the tests of the tool's own tests that every small flow runs last: a job that did not reach one says so
   for (const t of OWN_TESTS) expect.add(t.name)
+  // and the two rows of work that stands still, which every small flow runs before them
+  for (const name of STILL_ROWS) expect.add(name)
   try {
     if (chooseGuideLine(written.clone, 'approve-render', true)) {
       expect.add('render-refuses-unapproved').add('approve-render-before-first').add('approve-render-after-mid-test')
@@ -126,6 +137,7 @@ for (const name of expect) {
 if (!rows.length) problems.push('no command results were recorded')
 if (!md && mode !== 'shaders') problems.push('RENDER-ON-YOUR-PC.md was not found in the clone')
 if (md.includes('upload-test')) problems.push("RENDER-ON-YOUR-PC.md names the word of the upload's own test, which it must never do")
+if (md.includes('still-test')) problems.push("RENDER-ON-YOUR-PC.md names the word of the tool's own tests for work that stands still, which it must never do")
 say('')
 const notes = read('notes.txt').split(/\r?\n/).filter(Boolean)
 if (notes.length) {
@@ -139,6 +151,33 @@ if (['small', 'uhd'].includes(mode) && !notes.some((n) => /^the other browser: P
 // and one of the tool's own that does not close when it is asked: the tool ends it itself, and the forced path of the
 // library that starts Chrome is never reached (chrome-stays.mjs)
 if (['small', 'uhd'].includes(mode) && !notes.some((n) => /^the Chrome that does not close: PASS /.test(n))) problems.push("the Chrome that does not close: no note says that the tool ended it itself and that the library's forced path was never reached")
+// Order 396, point 4: in a small flow a stand-in that stood still was ended and said, and the same line carried on
+if (mode === 'small') {
+  for (const what of STILL_NOTES) if (!notes.some((n) => n.startsWith(`${what}: PASS `))) problems.push(`${what}: no note says that it was found so on this machine`)
+}
+// Order 410, MUST 8: every answer RUNNING that a line of the tool gave in this flow is held against the table of the
+// file in the clone (running-says.mjs). A small flow, whose watch is shortened, must have got such answers
+const said = rows.filter((r) => /^node +tools\/handoff\.mjs[ \t]/.test(r.line)).map((r) => ({ name: r.name, line: r.line, text: read(`${r.name}.out.txt`) }))
+if (md && (mode === 'small' || said.some((f) => /^RUNNING: /m.test(f.text)))) {
+  const running = runningAnswers(md, said)
+  if (running.line) say(running.line)
+  problems.push(...running.problems)
+  if (mode === 'small' && !running.answers && !running.problems.length) problems.push('the answers RUNNING: no line of this flow answered RUNNING, so none was held against the table of RENDER-ON-YOUR-PC.md')
+}
+// Order 410, MUST 3: what the last short test of this flow wrote about the silence of healthy work on this machine,
+// in its record and in its report as after.mjs gathered them (silence.mjs). Only where that test ended in PASS: a
+// test that was made to fail ends before it writes it
+if (['small', 'uhd'].includes(mode)) {
+  const lastTest = rows.filter((r) => r.evidence?.selector === 'test').at(-1)
+  if (lastTest && lastTest.ok && lastTest.want === '0' && lastTest.code === '0') {
+    let record = null
+    try { record = JSON.parse(read('handoff - test.json')) } catch {}
+    const silence = silenceOfTest(record, read('handoff - report-test.txt'))
+    if (silence.line) say(silence.line)
+    problems.push(...silence.problems)
+  } else say('the silence of healthy work: not read, since the last short test of this flow did not end in PASS')
+}
+if (lines.at(-1) !== '') say('')
 say(problems.length ? `VERDICT: FAIL, MEASURED ${problems.length} ${problems.length === 1 ? 'problem' : 'problems'}:` : `VERDICT: PASS, MEASURED ${rows.length} lines ran as wanted${pictureOnly ? ' (picture only; render not ready)' : ''}`)
 for (const p of problems) say(`  - ${p}`)
 say(`===== END OF VERDICT of ${job} =====`)

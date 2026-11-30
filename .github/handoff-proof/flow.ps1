@@ -225,6 +225,21 @@ if ($env:PROOF_MODE -eq 'small') {
   } else {
     Line 'upload-after-clean' '1' 'upload' 'the work files are cleaned already'
   }
+  # Order 396, point 4: work that stands still is ended by the tool itself and said, and the same line then carries
+  # on. The word of the tool's own tests for it starts a stand-in tool that writes three frames, records a process
+  # as its browser and then stands still, under a time shortened to 45 s by a switch. It is no line of the file,
+  # and no line of the file can give its switches. The first line is followed to its stop, through its answers
+  # RUNNING; the same line again ends in PASS. After each, stood-still.mjs looks at this machine: the processes by
+  # their numbers, the records, the report, and the frames that were finished before the stop.
+  $GuideOfStill = $script:ProofGuide
+  $script:ProofGuide = ''
+  $env:HANDOFF_TEST = "$($env:PROOF_SWITCHES),still=45,stand-in=close"
+  Line 'stand-in-stands-still' '1' 'node tools/handoff.mjs still-test' 'it stood still: nothing moved for'
+  Note (node (Join-Path $Help 'stood-still.mjs') . stopped $env:PROOF_OUT 45)
+  Line 'stand-in-carries-on' '0' 'node tools/handoff.mjs still-test' 'the stand-in tool ended well'
+  Note (node (Join-Path $Help 'stood-still.mjs') . carried $env:PROOF_OUT 45)
+  $env:HANDOFF_TEST = $env:PROOF_SWITCHES
+  $script:ProofGuide = $GuideOfStill
   # Order 410, MUST 1: one test of the tool's own tests, by its name, in this clone, after every line of the file: a
   # tool that has started a process which has started one more is ended on this machine with all it had started,
   # each by its number and its start. It is no line of the file, and it is run as the test below it is.
