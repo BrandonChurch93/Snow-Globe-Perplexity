@@ -3043,19 +3043,39 @@ describe('the keys of the opening (decision 330)', () => {
           expect(listing(s.root)).toEqual(then)
         }, SLOW)
 
-        it("the name of a plan is what the cut's tool takes as the id of a plan, small letters, digits and hyphens, the first no hyphen, and at most 64 of them", () => {
-          // The rule of tools/cut.mjs, read from its text, so that every plan the cut's tool cuts can be mixed.
-          const rule = /typeof plan\.id !== 'string' \|\| !\/(\^[^/]+\$)\/\.test\(plan\.id\)/.exec(fs.readFileSync(path.join(process.cwd(), 'tools', 'cut.mjs'), 'utf8'))
-          expect(rule?.[1]).toBe('^[a-z0-9][a-z0-9-]*$')
+        it("the name of a plan is what the cut's tool takes as the id of a plan, small letters, digits and hyphens, the first no hyphen, and at most 64 of them", async () => {
+          // The rule of the cut's tool, so that every plan it cuts can be mixed. tools/cut.mjs reads the file of a plan
+          // with readPlan of tools/lib/drawn.mjs, and that reader refuses an id that is not small letters, digits and
+          // hyphens, the first no hyphen. The reader itself is asked which ids it takes, with the file of a plan that
+          // holds an id and no shot. No text of the cut's tool is read: the place of the rule's words moved once (the
+          // cut's order 461, point 5-4, out of tools/cut.mjs), and what the tool takes did not.
+          const { readPlan } = (await import('../tools/lib/drawn.mjs')) as unknown as { readPlan: (file: string) => { plan: { id: unknown } } }
+          expect(typeof readPlan).toBe('function')
+          const planOfOneId = path.join(dir, 'plan-of-one-id.json')
+          const taken = (id: unknown): boolean => {
+            fs.writeFileSync(planOfOneId, JSON.stringify({ id, shots: [] }))
+            try {
+              return readPlan(planOfOneId).plan.id === id
+            } catch {
+              return false
+            }
+          }
           for (const good of ['cine-1', 'trial-451', 'a', '7', 'a-b-c', 'a--b', 'a-', 'x'.repeat(64)]) {
-            expect(new RegExp(rule![1]!).test(good), good).toBe(true)
+            expect(taken(good), good).toBe(true)
             expect(P.planName({ plan: good }), good).toBe(good)
           }
-          for (const bad of ['', '../x', 'a/b', 'a\\b', '.', '..', 'A', 'cine_1', '-a', '-', 'a b', 'a.b', 'a\n', 'x'.repeat(65), null, 7, true, ['cine-1'], { id: 'cine-1' }]) expect(P.planName({ plan: bad }), JSON.stringify(bad)).toBeNull()
+          // What the cut's tool refuses is no name of a plan here either. One bound is the mix's own: a name is a
+          // folder's, so it has at most 64 characters, and a longer id, which the cut's tool takes, is refused here
+          // in a plain line.
+          const long = 'x'.repeat(65)
+          for (const bad of ['', '../x', 'a/b', 'a\\b', '.', '..', 'A', 'cine_1', '-a', '-', 'a b', 'a.b', 'a\n', long, null, 7, true, ['cine-1'], { id: 'cine-1' }]) {
+            expect(P.planName({ plan: bad }), JSON.stringify(bad)).toBeNull()
+            expect(taken(bad), JSON.stringify(bad)).toBe(bad === long)
+          }
           expect(P.planName({})).toBeNull()
           expect(P.planName(null)).toBeNull()
           expect(P.planName(gateCut())).toBeNull()
-        })
+        }, SLOW)
 
         it("a plan's publication that was interrupted stops the film's final mix, the plan's own, another plan's and a candidate's, and changes nothing", () => {
           const s = withPlan()
