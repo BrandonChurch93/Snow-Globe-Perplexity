@@ -50,6 +50,8 @@ export function cameraProblems(given: unknown, at: string, cameras: readonly str
   if (pitch !== undefined && !(Math.abs(pitch) < 90)) out.push(`${at}.pitchDeg (${pitch}) is not between -90 and 90`)
   const aperture = n('apertureMm')
   if (aperture !== undefined && aperture < 0) out.push(`${at}.apertureMm (${aperture}) is under zero`)
+  const shift = n('focusShiftMm')
+  if (distance !== undefined && distance > 0 && shift !== undefined && !(distance + shift > 0)) out.push(`${at} puts the focus at or behind the lens: distanceMm (${distance}) plus focusShiftMm (${shift}) is not above zero`)
   return out
 }
 

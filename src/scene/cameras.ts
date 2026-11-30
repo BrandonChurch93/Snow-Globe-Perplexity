@@ -74,6 +74,8 @@ export const lensById = (id: string): { apertureMm: number; focusShiftMm: number
 export const poseById = (id: string): Pose => poseOf(cameraById(id), lensOf(id))
 export function poseWith(id: string, rig: CameraSpec & { apertureMm?: number; focusShiftMm?: number }): Pose {
   const lens = lensOf(id)
+  const shift = rig.focusShiftMm ?? lens?.focusShiftMm ?? PLAIN_LENS.focusShiftMm
+  if (!(rig.distanceMm + shift > 0)) throw new Error(`a rig over the camera ${id} puts the focus at or behind the lens: distanceMm (${rig.distanceMm}) plus the focus shift (${shift}) is not above zero`)
   if (rig.apertureMm === undefined && rig.focusShiftMm === undefined) return poseOf(rig, lens)
   return poseOf(rig, { apertureMm: rig.apertureMm ?? lens?.apertureMm ?? 8, focusShiftMm: rig.focusShiftMm ?? lens?.focusShiftMm ?? 0 })
 }

@@ -364,3 +364,107 @@ describe('the aim off the axis', () => {
     expect(half.focusMm).toBe(211)
   })
 })
+
+describe('a take through a middle camera may pass beyond its ends, as cut/FORM.md says (order 461 point 5-5, report 456 point 3)', () => {
+  const yawThrough = (via: number): number[] => {
+    const through: Plan = {
+      id: 'test-via',
+      shots: [
+        {
+          id: 'open',
+          kind: 'hold',
+          season: 'winter',
+          bars: 3,
+          takes: [
+            { id: 'pull', beats: 8, shows: 'the pull back', from: 'macro', to: 'hero', ease: 'pull' },
+            { id: 'arc', beats: 4, shows: 'an arc', from: { camera: 'hero', yawDeg: 0 }, via: { camera: 'hero', yawDeg: via }, to: { camera: 'hero', yawDeg: 10 } },
+          ],
+        },
+      ],
+    }
+    expect(planProblems(through, rules)).toEqual([])
+    const made = buildCut(null, fps, through)
+    expect(cutProblems(made)).toEqual([])
+    const arc = made.takes.find((t) => t.id === 'arc')!
+    return Array.from({ length: arc.last - arc.first + 1 }, (_, k) => frameRig(made, arc.first + k).yawDeg)
+  }
+
+  it('goes one way only where the middle value lies between a quarter and three quarters of the way from the one end to the other', () => {
+    for (const via of [2.5, 5, 7.5]) {
+      const yaw = yawThrough(via)
+      expect([yaw[0], yaw.at(-1)], `via ${via}`).toEqual([0, 10])
+      for (let k = 1; k < yaw.length; k++) expect(yaw[k]! - yaw[k - 1]!, `via ${via}, frame ${k}`).toBeGreaterThan(-1e-9)
+    }
+  })
+
+  it('passes beyond the end that the middle value lies nearer to, and turns back: a yaw of 0, 9 and 10 reaches 10.56, and one of 0, 1 and 10 goes back to -0.56 first', () => {
+    const late = yawThrough(9)
+    expect([late[0], late.at(-1)]).toEqual([0, 10])
+    expect(Math.max(...late)).toBeCloseTo(10.5625, 2)
+    expect(late.indexOf(Math.max(...late)) / (late.length - 1)).toBeCloseTo(0.8125, 1)
+    expect(late.filter((v) => v > 10).length).toBeGreaterThan(late.length / 4)
+    const early = yawThrough(1)
+    expect(Math.min(...early)).toBeCloseTo(-0.5625, 2)
+    expect(early.indexOf(Math.min(...early)) / (early.length - 1)).toBeCloseTo(0.1875, 1)
+  })
+})
+
+describe('the focus lies in front of the lens (order 461 point 5-3, report 456 point 3)', () => {
+  const full = { fovDeg: 16, distanceMm: 120, yawDeg: 0, pitchDeg: 5, aimHeightMm: 60, apertureMm: 1, focusShiftMm: -200 }
+  const five = { fovDeg: 16, distanceMm: 120, yawDeg: 0, pitchDeg: 5, aimHeightMm: 60 }
+  const planWith = (near: Record<string, unknown>, cameras?: Record<string, CameraGiven>): Plan =>
+    ({
+      id: 'test-focus',
+      ...(cameras ? { cameras } : {}),
+      shots: [
+        {
+          id: 'open',
+          kind: 'hold',
+          season: 'winter',
+          bars: 3,
+          takes: [
+            { id: 'pull', beats: 8, shows: 'the pull back', from: 'macro', to: 'hero', ease: 'pull' },
+            { id: 'near', beats: 4, shows: 'a near look', ...near },
+          ],
+        },
+      ],
+    }) as Plan
+
+  it('refuses a camera whose distance and focus shift are both given and are not above zero together, by its name', () => {
+    expect(planProblems(planWith({ camera: full }), rules)).toEqual(['take near: camera puts the focus at or behind the lens: distanceMm (120) plus focusShiftMm (-200) is not above zero'])
+    expect(planProblems(planWith({ camera: { camera: 'hero', distanceMm: 120, focusShiftMm: -120 } }), rules)).toEqual(['take near: camera puts the focus at or behind the lens: distanceMm (120) plus focusShiftMm (-120) is not above zero'])
+    expect(planProblems(planWith({ camera: 'close' }, { close: full }), rules)).toEqual(["the plan's camera close puts the focus at or behind the lens: distanceMm (120) plus focusShiftMm (-200) is not above zero"])
+    expect(planProblems(planWith({ camera: { ...full, focusShiftMm: -119 } }), rules)).toEqual([])
+    expect(cutProblems(buildCut(null, fps, planWith({ camera: { ...full, focusShiftMm: -119 } })))).toEqual([])
+  })
+
+  it("refuses a take whose camera gives one of the two numbers, once the named camera's other number is put in", () => {
+    const given = planWith({ camera: { camera: 'surface', distanceMm: 40 } })
+    expect(planProblems(given, rules)).toEqual([])
+    const made = buildCut(null, fps, given)
+    const near = made.takes.find((t) => t.id === 'near')!
+    expect(cutProblems(made)).toEqual([`take near puts the focus at or behind the lens at frame ${near.first}: the distance (40 mm) plus the focus shift (-52 mm) is not above zero`])
+  })
+
+  it('refuses a take whose first and last camera are in focus and whose way between them is not', () => {
+    const given = planWith({ from: { ...full, distanceMm: 100, focusShiftMm: -90 }, to: { ...full, distanceMm: 1000, focusShiftMm: -900 } })
+    expect(planProblems(given, rules)).toEqual([])
+    const made = buildCut(null, fps, given)
+    const near = made.takes.find((t) => t.id === 'near')!
+    const focus = (f: number): number => frameRig(made, f).distanceMm + frameRig(made, f).focusShiftMm
+    expect([focus(near.first), focus(near.last)]).toEqual([10, 100])
+    const words = cutProblems(made)
+    expect(words.length).toBe(1)
+    const frame = Number(/^take near puts the focus at or behind the lens at frame (\d+): /.exec(words[0]!)?.[1])
+    expect(frame).toBeGreaterThan(near.first)
+    expect(frame).toBeLessThan(near.last)
+    expect(focus(frame)).toBeLessThanOrEqual(0)
+    expect(focus(frame - 1)).toBeGreaterThan(0)
+  })
+
+  it('refuses the rig of a still in the same way, with the lens of the camera it is laid over', () => {
+    expect(() => poseWith('surface', { ...five, distanceMm: 40 })).toThrow('a rig over the camera surface puts the focus at or behind the lens: distanceMm (40) plus the focus shift (-52) is not above zero')
+    expect(() => poseWith('macro', { ...five, focusShiftMm: -200 })).toThrow('a rig over the camera macro puts the focus at or behind the lens: distanceMm (120) plus the focus shift (-200) is not above zero')
+    expect(poseWith('surface', { ...five, distanceMm: 53 }).focusMm).toBe(1)
+  })
+})

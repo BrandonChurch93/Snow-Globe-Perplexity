@@ -1,14 +1,22 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { loadConfig, parseArgs, rel, writeJson } from './lib/paths.mjs'
-import { Session } from './lib/page.mjs'
+import { Session, plainWords } from './lib/page.mjs'
+import { planCut, readPlan } from './lib/drawn.mjs'
 
 const args = parseArgs(process.argv.slice(2))
 // Order 451: `--plan <file>` cuts a shot list that is in a file of its own (cut/FORM.md) and not the config's. Its cut list
 // goes to cut/<the plan's id>/ unless --out names another place, so that cut/CUTLIST.json stays the film's own.
-const plan = args.plan && args.plan !== true ? JSON.parse(fs.readFileSync(path.resolve(String(args.plan)), 'utf8')) : null
-if (args.plan === true) throw new Error('--plan needs the file of a plan, as cut/FORM.md describes it')
-if (plan && (typeof plan.id !== 'string' || !/^[a-z0-9][a-z0-9-]*$/.test(plan.id))) throw new Error(`the plan in ${args.plan} has no id of small letters, digits and hyphens`)
+let plan = null
+try {
+  if (args.plan !== undefined) {
+    plan = readPlan(args.plan).plan
+    await planCut(plan)
+  }
+} catch (err) {
+  console.error(plainWords(err))
+  process.exit(1)
+}
 const dir = args.out && args.out !== true ? path.resolve(String(args.out)) : plan ? rel('cut', plan.id) : rel('cut')
 
 const n3 = (v) => String(Math.round(v * 1000) / 1000)
@@ -169,7 +177,10 @@ function judgedText(judged) {
   return out.join('\n')
 }
 
-const session = await Session.open({ local: args.local === true })
+const session = await Session.open({ local: args.local === true }).catch((err) => {
+  console.error(plainWords(err))
+  process.exit(1)
+})
 try {
   const page = await session.page({ simcache: false })
   if (plan) await page.evaluate((p) => window.showcase.dev.usePlan(p), plan)
@@ -187,6 +198,9 @@ try {
   if (list.seconds < limits.min) console.log(`note: ${n3(list.seconds)} s is under film.minSeconds (${limits.min} s)${list.plan ? ', as a trial may be; a film of this plan would not pass the check of the length' : ''}`)
   if (list.seconds > limits.max) console.log(`note: ${n3(list.seconds)} s is over film.maxSeconds (${limits.max} s): the check of the length fails until that number is changed, which is the owner's word`)
   if (page.errors.length) console.log(`page messages:\n${page.errors.join('\n')}`)
+} catch (err) {
+  console.error(plainWords(err))
+  process.exitCode = 1
 } finally {
   await session.close()
 }

@@ -781,6 +781,12 @@ export function cutProblems(cut: Cut): string[] {
         break
       }
     }
+    for (let f = t.first; f <= t.last; f++) {
+      const r = frameRig(cut, f)
+      if (r.distanceMm + r.focusShiftMm > 0) continue
+      out.push(`take ${t.id} puts the focus at or behind the lens at frame ${f}: the distance (${n1(r.distanceMm)} mm) plus the focus shift (${n1(r.focusShiftMm)} mm) is not above zero`)
+      break
+    }
   }
   cut.takes.forEach((t, i) => {
     const before = cut.takes[i - 1]
