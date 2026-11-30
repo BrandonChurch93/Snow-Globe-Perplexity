@@ -1251,6 +1251,65 @@ describe("of a ripple's landings only the last is matched with the film's other 
   }, SLOW)
 })
 
+// Order 482, R3. Level, time and place of a ripple stay as the code has them (globeCues): each globe of a ripple is
+// alone on its frames, so the level rule takes nothing off it, no step in time lies on it, and it lies where it stands
+// in its row by `xMm`. Read in the film of clicks with the row shaken as a ripple (RIPPLE above), in its record and in
+// its samples: each lift of the four against the lift of frame 144 and each clink against the clink of frame 288, which
+// are one of their kind alone, in the middle.
+describe('each globe of a ripple is alone on its frames and keeps its level, its frame and its place (order 482, R3)', () => {
+  let m: Mixed
+  const PLACES = [-0.5, -0.1667, 0.1667, 0.5]
+  const LEFT_OVER_RIGHT = [7.656, 2.3, -2.3, -7.656]
+  // Globes that are shaken at once sound within 36 ms of their frame, one after another (D4). A globe alone has no step.
+  const SPREAD = Math.round(0.036 * rate)
+  const NOTHING = Math.round(0.1 * rate)
+  const clickAt = (from: number): { level: number; leftOverRightDb: number } => {
+    const l = peakOf(m.audio.L, from, CLICK)
+    const r = peakOf(m.audio.R, from, CLICK)
+    return { level: Math.sqrt((l * l + r * r) / 2), leftOverRightDb: A.db(l / r) }
+  }
+  beforeAll(() => {
+    const clicks = folder('ripple-alone', ['lift', 'glass-clink', 'amb-winter'])
+    m = A.mixFilm({ cut: rippleCut({ ambience: [{ cue: 'amb-winter', from: 0, to: 2, fadeIn: 0, fadeOut: 0.2 }] }), candidate: 'blockout', keptDir: clicks, mapsDir: maps })
+  }, SLOW)
+
+  it('the record names each lift and each clink of a ripple as one of one on its own frame, with no step and nothing taken off, at the place of its globe in the row', () => {
+    const told = (cue: string): unknown[][] => m.report.placed.filter((p) => p.cue === cue && p.globe !== undefined).map((p) => [p.at, p.globe, p.shot, p.globes, p.index, p.stepMs, p.groupDb, p.place, p.sounds, p.leftOverRightDb])
+    expect(told('lift')).toEqual(IDS.map((id, k) => [at(RIPPLE[k]!.first), id, 'row', 1, 0, 0, 0, PLACES[k]!, at(RIPPLE[k]!.first), LEFT_OVER_RIGHT[k]!]))
+    expect(told('glass-clink')).toEqual(IDS.map((id, k) => [at(RIPPLE[k]!.landing), id, 'row', 1, 0, 0, 0, PLACES[k]!, at(RIPPLE[k]!.landing), LEFT_OVER_RIGHT[k]!]))
+  })
+
+  it('in the samples of the film each has the level of one of its kind alone, begins on the first sample of its own frame with nothing before it and no second click after it, and lies left or right as its globe stands', () => {
+    // Of the film's landings three are matched and carry a trim on their first 50 ms: the seasons' two and the
+    // ripple's last (R2). So a clink is read against the clink of frame 288 with the difference of the trims.
+    expect(m.report.landings.at).toEqual([at(2 * FB), at(4 * FB), at(RIPPLE[3]!.landing)])
+    const trims = m.report.landings.trimsDb
+    const kinds = [
+      { cue: 'lift', alone: FB, frames: RIPPLE.map((r) => r.first), overDb: [0, 0, 0, 0], digits: 2 },
+      { cue: 'clink', alone: 2 * FB, frames: RIPPLE.map((r) => r.landing), overDb: [-trims[0]!, -trims[0]!, -trims[0]!, trims[2]! - trims[0]!], digits: 1 },
+    ]
+    for (const kind of kinds) {
+      const alone = clickAt(sampleOf(kind.alone))
+      expect(alone.level, `one ${kind.cue} alone`).toBeGreaterThan(0.001)
+      expect(alone.leftOverRightDb, `one ${kind.cue} alone, left over right`).toBeCloseTo(0, 6)
+      for (const [k, frame] of kind.frames.entries()) {
+        const s0 = sampleOf(frame)
+        const read = clickAt(s0)
+        // Level: that of one alone. Nothing is taken off a globe that is alone on its frame.
+        expect(A.db(read.level / alone.level), `the ${kind.cue} of ${IDS[k]!}, over one alone`).toBeCloseTo(kind.overDb[k]!, kind.digits)
+        // Place: left over right as the globe stands in the row, the leftmost to the left.
+        expect(read.leftOverRightDb, `the ${kind.cue} of ${IDS[k]!}, left over right`).toBeCloseTo(LEFT_OVER_RIGHT[k]!, 2)
+        // Time: the first sample of its own frame, nothing in the 100 ms before it, and no second click after it.
+        expect(m.audio.L[s0], `the ${kind.cue} of ${IDS[k]!}, the first sample of frame ${frame}`).not.toBe(0)
+        for (const ch of [m.audio.L, m.audio.R]) {
+          expect(peakOf(ch, s0 - NOTHING, NOTHING), `before the ${kind.cue} of ${IDS[k]!}`).toBe(0)
+          expect(peakOf(ch, s0 + CLICK, SPREAD), `after the ${kind.cue} of ${IDS[k]!}`).toBe(0)
+        }
+      }
+    }
+  })
+})
+
 // Order 482, the beds. A plan gives each globes shot the bed of the season before it, and the cut's rule is that a bed
 // which two shots that follow each other share runs on through the cut without a fade: the cut tool writes one entry
 // for it. Here fall's bed comes up under spring's last bar, as the tool lays it, and lies to the film's end: under fall,
