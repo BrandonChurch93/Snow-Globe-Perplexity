@@ -14132,3 +14132,122 @@ describe('order 410, point 5, with order 396, point 4: what the one hosted proof
     expect(src('RENDER-ON-YOUR-PC.md')).not.toContain('still-test')
   })
 })
+
+// Found on the real road after order 410: three small renders, one after the other, in one clone. The clean line asked
+// whether a delivery had passed and whether the copies on the Desktop still matched it. It did not ask whether that
+// delivery was of the render that lay in the work folders. A render that was started after the last delivery (ended
+// or stopped, checked or not) was deleted by it with no delivery of its own.
+describe('the clean line and a render that was started after the last delivery passed (found on the real road after order 410)', () => {
+  const T = (minute: number) => new Date(Date.UTC(2026, 10, 29, 6, minute)).toISOString()
+  const ROWS = { setup: at410('PASS', 1), doctor: at410('PASS', 2), test: at410('PASS', 3, { pack: HERE410 }), render: at410('PASS', 4, { pack: HERE410 }), check: at410('PASS', 5, { pack: HERE410 }), deliver: at410('PASS', 6, { pack: HERE410 }) }
+  const noNumbers = (said: string) => said.replace(/and [\d.]+ GB of disk is regained \([\d.]+ GB free now\)/, 'and N GB of disk is regained (N GB free now)').replace(/\(\d+ files, [\d.]+ MB\)/, '(N files, N MB)')
+  // the record of the render lies there in each of these clones, so the clean that passes keeps the records as one zip
+  const PASSED = 'PASS: the work files are deleted and N GB of disk is regained (N GB free now). The delivered files on the Desktop, the reports, the records of the render as one zip (out/work/handoff/upload/Snow Globe Seasons - Render Records.zip (N files, N MB)) and the clone itself stay'
+  /**
+   * A clone where the delivery passed at minute 6 and its copies on the Desktop match it, with work of the render in
+   * the trees of the tool, and the record of the render with the starts that `starts` names (minutes of that hour).
+   * `more` goes into the record of the delivery.
+   */
+  const delivered = (starts: number[], more: Record<string, unknown> = {}) => {
+    const { root, H } = scratch410({ ended: ROWS })
+    const desk = path.join(root, 'desk')
+    const files = L.KINDS.map((kind: string) => fileOf410(kind, write410(path.join(desk, `${kind}.bin`), `the ${kind} that was delivered`)))
+    const report = write410(path.join(desk, 'report.txt'), 'the report on the Desktop')
+    write410(path.join(H, 'deliver.json'), JSON.stringify({ pass: true, pack: HERE410, files, report, reportSha256: L.sha256File(report), ...more }))
+    own422(H, ['test'], ['out/master', 'out/work'])
+    const sessions = starts.map((m, i) => ({ start: T(m), last: T(m), end: T(m), how: i < starts.length - 1 ? 'stopped before it ended' : 'finished', framesAtStart: 6 * i, browser: null }))
+    const state = write410(path.join(H, 'render-state.json'), JSON.stringify({ sessions }))
+    const work = [
+      write410(path.join(root, 'out', 'master', 'film-b', 'a-chunk-of-the-later-render.mp4'), 'a chunk that no delivery holds'),
+      write410(path.join(root, 'out', 'work', 'master', 'film-b', 'frames-000006-000011', '000006.png'), 'a frame that no delivery holds'),
+      write410(path.join(H, 'test', 'the-test-film.mp4'), 'the test film'),
+    ]
+    return { root, H, state, work, files }
+  }
+
+  it('command line: a delivery passed at minute 6 and its copies match it, and the record of the render holds a start at minute 9. The clean line ends with exit 1 and a refusal that names both times and the status line; no work file is deleted, the record of the render, the rows and the delivery are as they were. Once a delivery has passed after that start, the same line deletes the work', () => {
+    const c = delivered([4, 9])
+    try {
+      const kept = ['render-state.json', 'ended.json', 'deliver.json']
+      const before = facts410(c.H, kept)
+      const said = line410(c.root, 'clean')
+      // MEASURED first: the work lies there, each file with its bytes
+      for (const f of c.work) expect(fs.existsSync(f), `${f}: ${said.out}`).toBe(true)
+      expect(fs.readFileSync(c.work[0], 'utf8')).toBe('a chunk that no delivery holds')
+      const why = `nothing is deleted, and the work files stay: by the record of the render (out/work/handoff/render-state.json) a render was started here at ${T(9)}, and the last delivery passed before that, at ${T(6)}, so it is no delivery of that render. ${Work.OTHER_PACK}`
+      expect(said.last).toBe(`FAIL: ${why}`)
+      expect(said.code, said.out).toBe(1)
+      expect(facts410(c.H, kept)).toEqual(before)
+      expect(fs.existsSync(path.join(c.H, 'clean-list.json'))).toBe(false)
+      expect(readJson(path.join(c.H, 'refused.json')).clean).toMatchObject({ state: 'FAIL', refused: true, why })
+      expect(lastLineOf(path.join(c.H, 'report-clean-refused.txt'))).toBe(said.last)
+      // the same line again says the same and deletes nothing
+      const again = line410(c.root, 'clean')
+      expect({ code: again.code, last: again.last }).toEqual({ code: 1, last: said.last })
+      for (const f of c.work) expect(fs.existsSync(f), f).toBe(true)
+      // the delivery passes after that start (its record and its row name minute 12): the same line deletes the work
+      write410(path.join(c.H, 'ended.json'), JSON.stringify({ ...ROWS, render: at410('PASS', 10, { pack: HERE410 }), check: at410('PASS', 11, { pack: HERE410 }), deliver: at410('PASS', 12, { pack: HERE410 }) }))
+      const then = line410(c.root, 'clean')
+      expect(noNumbers(then.last)).toBe(PASSED)
+      expect(then.code, then.out).toBe(0)
+      for (const f of c.work) expect(fs.existsSync(f), f).toBe(false)
+      expect(fs.existsSync(c.state)).toBe(false)
+      for (const f of c.files) expect(L.sha256File(f.file)).toBe(f.sha256)
+    } finally {
+      sweep410(c.root)
+    }
+  }, 240000)
+
+  it('command line: the time of the delivery is read from its own record first. The row says minute 6, the record of the delivery says minute 12 and the record of the render holds a start at minute 9: the clean line passes. With the record saying minute 8 it is refused, and the sentence names minute 8', () => {
+    const late = delivered([4, 9], { time: T(12) })
+    const early = delivered([4, 9], { time: T(8) })
+    try {
+      const passed = line410(late.root, 'clean')
+      expect(noNumbers(passed.last)).toBe(PASSED)
+      expect(passed.code, passed.out).toBe(0)
+      for (const f of late.work) expect(fs.existsSync(f), f).toBe(false)
+      const refused = line410(early.root, 'clean')
+      expect(refused.last).toBe(`FAIL: nothing is deleted, and the work files stay: by the record of the render (out/work/handoff/render-state.json) a render was started here at ${T(9)}, and the last delivery passed before that, at ${T(8)}, so it is no delivery of that render. ${Work.OTHER_PACK}`)
+      expect(refused.code, refused.out).toBe(1)
+      for (const f of early.work) expect(fs.existsSync(f), f).toBe(true)
+    } finally {
+      sweep410(late.root)
+      sweep410(early.root)
+    }
+  }, 240000)
+
+  it('command line: the clean line is not refused where no start of the render is later than the delivery: two starts before it, a record of the render with no start in it, a start with no time, and a delivery with no time on record. Each passes and deletes the work', () => {
+    const cases: [string, ReturnType<typeof delivered>][] = [['two starts before the delivery', delivered([4, 5])], ['a start in the same instant as the delivery', delivered([6])], ['no start in the record', delivered([])], ['a start with no time', delivered([])], ['a delivery with no time on record', delivered([4, 9])]]
+    try {
+      write410(cases[3][1].state, JSON.stringify({ sessions: [{ started: 'once' }] }))
+      write410(path.join(cases[4][1].H, 'ended.json'), JSON.stringify({ ...ROWS, deliver: { ...ROWS.deliver, time: undefined } }))
+      for (const [name, c] of cases) {
+        const said = line410(c.root, 'clean')
+        expect(noNumbers(said.last), name).toBe(PASSED)
+        expect(said.code, name).toBe(0)
+        for (const f of c.work) expect(fs.existsSync(f), `${name}: ${f}`).toBe(false)
+      }
+    } finally {
+      for (const [, c] of cases) sweep410(c.root)
+    }
+  }, 240000)
+
+  it('renderSinceDelivery: the words name the latest start of the render and the time of the delivery; where no start is later, or a time is not on record, it says nothing', () => {
+    const c = delivered([4, 9, 7])
+    try {
+      const ctx = { H: c.H }
+      expect(Work.renderSinceDelivery(ctx, { time: T(6) })).toBe(`by the record of the render (${path.relative(rel(), c.state).split(path.sep).join('/')}) a render was started here at ${T(9)}, and the last delivery passed before that, at ${T(6)}, so it is no delivery of that render`)
+      // no time in the record of the delivery: the row of the deliver word in ended.json (minute 6)
+      expect(Work.renderSinceDelivery(ctx, {})).toContain(`at ${T(6)}, so it is no delivery`)
+      expect(Work.renderSinceDelivery(ctx, { time: T(9) })).toBe('')
+      expect(Work.renderSinceDelivery(ctx, { time: T(30) })).toBe('')
+      expect(Work.renderSinceDelivery(ctx, { time: 'no time' })).toBe('')
+      fs.rmSync(c.state)
+      expect(Work.renderSinceDelivery(ctx, { time: T(6) })).toBe('')
+      write410(c.state, 'not a record')
+      expect(Work.renderSinceDelivery(ctx, { time: T(6) })).toBe('')
+    } finally {
+      sweep410(c.root)
+    }
+  })
+})

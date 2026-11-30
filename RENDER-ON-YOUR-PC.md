@@ -1062,7 +1062,9 @@ delivered and cleaned here already, as a `LOOK` line for Brandon. Do not render 
 asks for it in the chat.
 
 Before it deletes render work, the tool reads the copies on the Desktop again and checks their SHA-256. If a
-copy does not match the delivery, the work stays.
+copy does not match the delivery, the work stays. It stays too where the record of the render holds a start of
+the render that is later than the last delivery that passed: that delivery is of an earlier render, not of the
+one in the work folders. The tool then names both times and the status line.
 
 Then the tool writes the list of what it will delete to `out/work/handoff/clean-list.json`, before it deletes
 anything, and its report holds the same list. It deletes what stands on that list and nothing else, and it
@@ -1078,7 +1080,7 @@ Bad, each with the one thing to do:
 | --- | --- |
 | a file `does not match the last delivery by SHA-256, so the work files stay. Run the delivery again`, or `the last delivery does not name all the checked files` | run the delivery line once more (`node tools/handoff.mjs deliver`), then the clean line. If the tool leaves the folder alone or the delivery still fails, stop and give Brandon the report. Do not remove or replace files yourself |
 | `nothing is deleted before the delivery has passed` | run the line of 2.4, then the clean line |
-| `... so the work files stay. ... Run the status line (node tools/handoff.mjs status) ...`, or `nothing is deleted, and the work files stay: ... Run the status line (node tools/handoff.mjs status) ...` (the films here were made with another opening pack than the stamp of this clone names now, or their record names none) | run the status line, then the line it names beside `NEXT LINE:`, by the rules of its step. Where it names none, do what its sentence beside `WHERE THE WORK STANDS:` says |
+| `... so the work files stay. ... Run the status line (node tools/handoff.mjs status) ...`, or `nothing is deleted, and the work files stay: ... Run the status line (node tools/handoff.mjs status) ...` (the films here were made with another opening pack than the stamp of this clone names now, or their record names none, or a render was started here after the last delivery passed) | run the status line, then the line it names beside `NEXT LINE:`, by the rules of its step. Where it names none, do what its sentence beside `WHERE THE WORK STANDS:` says |
 | your command was cut off before a last line came | "Stop and recovery, one rule" says what holds for a line that was cut off, and its table has the row of this word |
 | any other `FAIL:` | stop and report. Delete nothing by hand |
 

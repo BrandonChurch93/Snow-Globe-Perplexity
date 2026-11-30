@@ -3354,6 +3354,23 @@ function removeEmpty(dir) {
   }
 }
 
+/**
+ * Whether the record of the render (render-state.json) holds a start of the render that is later than the delivery
+ * on record: the words for it, or '' where it holds none or where a time is not on record. The time of the delivery
+ * is the one in its own record, else the one in the record of how each word ended.
+ * @param {{ H: string }} ctx
+ * @param {any} delivered the record of the deliver word
+ */
+export function renderSinceDelivery(ctx, delivered) {
+  const stateFile = path.join(ctx.H, 'render-state.json')
+  const at = Date.parse(delivered?.time ?? readOr(path.join(ctx.H, 'ended.json'))?.deliver?.time ?? '')
+  const sessions = readOr(stateFile)?.sessions
+  if (!Number.isFinite(at) || !Array.isArray(sessions)) return ''
+  const starts = sessions.map((s) => Date.parse(s?.start ?? '')).filter((t) => Number.isFinite(t) && t > at)
+  if (!starts.length) return ''
+  return `by the record of the render (${short(stateFile)}) a render was started here at ${new Date(Math.max(...starts)).toISOString()}, and the last delivery passed before that, at ${new Date(at).toISOString()}, so it is no delivery of that render`
+}
+
 /** @param {((ctx: any, mode: any) => {file: string, entries: number, bytes: number}) | null} recordsZip */
 export function clean(ctx, recordsZip = null) {
   const delivered = readOr(path.join(ctx.H, 'deliver.json'))
@@ -3366,6 +3383,12 @@ export function clean(ctx, recordsZip = null) {
   if (!delivered?.pass) return { pass: false, refused: true, why: 'nothing is deleted before the delivery has passed. Run: node tools/handoff.mjs deliver' }
   // order 373, MUST 2: a delivery of films made with another opening pack than this clone holds now does not count
   if (!P.samePack(delivered.pack, packHere)) return { pass: false, refused: true, why: `the last delivery was of films made with ${delivered.pack ? `another opening pack (${P.packShort(delivered.pack)})` : 'an opening pack its record does not name'}, and the stamp of this clone names ${P.packShort(packHere)}, so the work files stay. ${OTHER_PACK}` }
+  // Found on the real road after order 410 (three small renders, one after the other, in one clone): a delivery that
+  // passed before a later render was started is no delivery of that render, and it let this line delete what the
+  // later render had drawn and nobody had delivered. The record of the render holds each start of it and goes with
+  // the clean that passes; a start in it that is later than the delivery on record ends the line here, as a refusal
+  const later = renderSinceDelivery(ctx, delivered)
+  if (later) return { pass: false, refused: true, why: `nothing is deleted, and the work files stay: ${later}. ${OTHER_PACK}` }
   const files = Array.isArray(delivered.files) ? delivered.files : []
   const bad = L.KINDS.find((kind) => files.filter((f) => f?.kind === kind).length !== 1)
   // order 410, MUST 7: the next four come before anything is deleted too, so they are refusals as well: the report

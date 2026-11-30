@@ -308,6 +308,7 @@ export const FAILS = [
     `nothing is deleted, and the work files stay: no delivery has passed, and …. ${A.OTHER_PACK}`,
     'nothing is deleted before the delivery has passed. Run: node tools/handoff.mjs deliver',
     `the last delivery was of films made with …, and the stamp of this clone names …, so the work files stay. ${A.OTHER_PACK}`,
+    `nothing is deleted, and the work files stay: by the record of the render (…) a render was started here at …, and the last delivery passed before that, at …, so it is no delivery of that render. ${A.OTHER_PACK}`,
     'the last delivery does not name all the checked files, so the work files stay. Run the delivery again',
     '… does not match the last delivery by SHA-256, so the work files stay. Run the delivery again',
     'the Desktop copies are inside the render work folders, so the work files stay',
