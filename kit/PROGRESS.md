@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 345 · 2026-11-30 04:24 UTC
+Status 346 · 2026-11-30 04:57 UTC
 
-- `out/stills/status/status-345-1.jpg`: Still 576. The four check marks of the generation screen as the With Prompt film at 1920x1080 that you have shows them, cut at the film's own size. Each row holds the picture before the check mark, the picture on it in amber and the picture after it, with the picture's number and time in the film; the number in brackets is the schedule's frame at 60 a second. The check marks come at 9.3, 10.2, 11.1 and 11.9 s. Before each, the step is still at work with its open ring; after each, the row differs by 2 levels of 255 at most, measured. These four pictures are where decision 437 puts the four ticks.
-- `out/stills/status/status-345-2.jpg`: Still 577. The reviewer's own sheet of eight joins between pieces at the films' own size. Each row holds four pictures in a row around one join, with the frame numbers and times in the Without Prompt and the With Prompt film; the first picture of a piece is marked in amber. From the top: spring's mushrooms twice, summer's lanterns twice, summer's seeds and lights, fall's cottage twice, and the storm of leaves in the shake out of fall.
-- `out/stills/status/status-345-3.jpg`: Still: winter landed hero, hd, draft
-- `out/stills/status/status-345-4.jpg`: Still: winter rest hero, hd, draft
+- `out/stills/status/status-346-1.jpg`: Still 578. The builder's picture of the first 13 seconds of the new With Prompt sound, a measuring aid. Above, the whole opening: the two ticks of the level change, the 84 keys, Send at 7.15 s, then the four ticks of the build steps in red at 9.3, 10.2, 11.1 and 11.9 s, the riser under the last two and the cut to the globe at 12.3 s. Below, the build screen drawn wider. At 8.4 s, where the first step line comes, it is marked as without a tick. The numbers on it are the builder's own readings; the mix made here has the same bytes.
+- `out/stills/status/status-346-2.jpg`: Still 579. My own measure of the two mixes from 7.0 to 12.4 s, a measuring aid. Above, the mix your With Prompt film was made from, with ticks on 8.4, 9.3, 10.2 and 11.1 s. In the middle, the new mix, with ticks on 9.3, 10.2, 11.1 and 11.9 s. Below in red, what changed between the two: one tick gone at 8.4 s and one come at 11.9 s, and nothing else that reaches the bottom of the scale. The amber lines are the four check marks, the dashed line is 8.4 s, the dotted line is the cut to the globe at 12.3 s; the first sound at the left is Send at 7.15 s.
+- `out/stills/status/status-346-3.jpg`: Still: fall landed hero, hd, draft
+- `out/stills/status/status-346-4.jpg`: Still: fall rest hero, hd, draft
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-11-30 04:24 UTC
-clock: phase 6, tick of 37.0 minutes
-phase 6: 97.57 h used of its 12.00 h box
-allowance (after the review): 97.57 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 97.57 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-11-30 04:57 UTC
+clock: phase 6, tick of 33.2 minutes
+phase 6: 98.13 h used of its 12.00 h box
+allowance (after the review): 98.13 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 98.13 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
