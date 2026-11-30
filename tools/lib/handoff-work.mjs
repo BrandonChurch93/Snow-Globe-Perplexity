@@ -134,6 +134,17 @@ export const runTool = (ctx, tool, args, onLine = null) => {
   return runFile(ctx, process.execPath, [rel('tools', tool), ...args], onLine, watchedTool(tool, args))
 }
 
+const stillTestDir = (H) => path.join(H, 'still-test')
+/** The frames of the stand-in of the tool's own tests that lie on disk: its files, by their names. None where its folder is not there. */
+function stillTestFrames(H) {
+  try {
+    return fs.readdirSync(stillTestDir(H)).filter((f) => /^frame-\d+\.png$/.test(f)).length
+  } catch (e) {
+    if (e?.code === 'ENOENT') return 0
+    throw e
+  }
+}
+
 /**
  * Order 396: the word of the tool's own tests. It starts the stand-in tool on the road of every started tool, and
  * passes when the stand-in ended well. It runs only with the two switches of the tests, and draws nothing.
@@ -141,9 +152,9 @@ export const runTool = (ctx, tool, args, onLine = null) => {
 export async function stillTest(ctx) {
   const how = ctx.T.standIn
   if (!(ctx.T.still > 0) || !how) return { pass: false, refused: true, why: `"${L.STILL_TEST_WORD}" is a word of the tool's own tests and does nothing without their switches` }
-  const dir = path.join(ctx.H, 'still-test')
+  const dir = stillTestDir(ctx.H)
   Place.makeTree(ctx.H, dir)
-  const framesNow = () => fs.readdirSync(dir).filter((f) => /^frame-\d+\.png$/.test(f)).length
+  const framesNow = () => stillTestFrames(ctx.H)
   // the frames on disk, as the render counts its own: a stop is held against the frames done at the stop before
   ctx.heartbeat = () => ({ framesDone: framesNow() })
   ctx.say(`the stand-in tool is started (${how}); work that has not moved for ${ctx.T.still} s is ended`)
@@ -2128,6 +2139,68 @@ export async function lookBeforeRender(ctx, mode) {
 const RENDER_REFUSED = 'the full render is refused: '
 
 /**
+ * Which finished chunks count for the render of this clone: the judge of the chunks, held to the build the short
+ * test on record passed on, to the tool's ledger and to the pack this render reads. The guard of the render makes
+ * it so, and the count of a stop makes it so (order 418 a).
+ */
+function renderJudge(ctx, mode, stamp, hash, test, ledger) {
+  const packNow = () => renderPack(mode, stamp, path.join(ctx.H, 'small-pack'), hash)
+  const judge = chunkJudge(mode, () => ({ identity: test?.identity ?? {}, calibration: test?.identity?.calibration ?? '', ledger, pack: packNow }))
+  return { packNow, judge }
+}
+
+/**
+ * Order 418 a: the frames of a render that lie on disk, counted from the disk alone: `finished()` gives the frames
+ * of the finished chunks that count, `kept()` the PNGs in work of the chunks that are not finished which the
+ * film's tool keeps at its next start, as a list of "part/frame". The render counts so after a restart (order 410,
+ * MUST 4), and a stop counts so (framesOnDisk).
+ */
+function framesLying({ parts, mode, done, pngOk }) {
+  const plan = () => L.resumePlan({ parts, chunkFrames: mode.chunk, batchChunks: BATCH_CHUNKS, done })
+  return {
+    finished: () => sum(plan().map((p) => p.framesDone)),
+    kept: () => {
+      const out = []
+      for (const p of plan()) {
+        for (const b2 of p.batches) {
+          for (const c of L.chunkLines(b2.first, b2.last, mode.chunk)) {
+            if (done(p.what, c)) continue
+            for (const i of keptPngs({ folder: framesFolder(mode, p.what, c), chunk: c, engine: p.what !== 'opening', format: mode.format, pngOk })) out.push(`${p.what}/${i}`)
+          }
+        }
+      }
+      return out
+    },
+  }
+}
+
+const lyingCount = (lying) => lying.finished() + lying.kept().length
+
+/**
+ * Order 418 a: the frames of the work of a word that lie on disk now. A stop asks this, and takes this count and
+ * not the last heartbeat of the work alone: a frame that was written after the last heartbeat lies on disk, and
+ * the next start keeps it. For the render it is the count the render itself makes after a restart: the frames of
+ * the finished chunks that count for the build the short test passed on, and the PNGs in work of the other chunks
+ * that are whole by the film tool's own check and have their record beside them. Every finished chunk is read for
+ * it once, as the start of a render reads it; work that stops itself asks its own count instead (ctx.framesLying
+ * of the render), which has read them. For the word of the tool's own tests it is the frames of its
+ * stand-in. Nothing is written. Where the count cannot be made the exception goes to the one who asked.
+ * @param {{ H: string, T: any }} ctx the folder of the records and the switches of the tool's own tests
+ * @param {string} cmd the word
+ * @returns {Promise<number | null>} null for a word whose stops are not held to frames
+ */
+export async function framesOnDisk(ctx, cmd) {
+  if (cmd === L.STILL_TEST_WORD) return stillTestFrames(ctx.H)
+  if (cmd !== 'render') return null
+  const stamp = readStamp()
+  const mode = modeOf(ctx, loadCfg())
+  const { judge } = renderJudge(ctx, mode, stamp, engineHash(), readOr(path.join(ctx.H, 'test.json')), readLedger(ctx))
+  const { pngOk } = await import('./frames.mjs')
+  const lying = framesLying({ parts: renderParts(stamp, mode), mode, done: (what, c) => judge(what, c).why === '', pngOk })
+  return lyingCount(lying)
+}
+
+/**
  * Order 410, MUST 9: the one place that holds every reason for which the render line is refused before a frame of
  * the render is drawn, in the order the line asks them: the stamp and its release, what the machine says, the record of the short
  * test, the sound, the room on the disk, the opening pack on disk, and the build the test passed on (the engine,
@@ -2181,8 +2254,7 @@ export async function renderGuard(ctx, { see, look = false }) {
   const ledger = readLedger(ctx)
   // a chunk of the opening counts only when it was made from the pack this render reads: the pack the stamp names,
   // or in the tool's own small run the small pack that was made from it (order 340, addition 2, c)
-  const packNow = () => renderPack(mode, stamp, path.join(ctx.H, 'small-pack'), hash)
-  const judge = chunkJudge(mode, () => ({ identity: test?.identity ?? {}, calibration: test?.identity?.calibration ?? '', ledger, pack: packNow }))
+  const { packNow, judge } = renderJudge(ctx, mode, stamp, hash, test, ledger)
   const done = (what, c) => judge(what, c).why === ''
   const planNow = L.resumePlan({ parts, chunkFrames: mode.chunk, batchChunks: BATCH_CHUNKS, done })
   // what is drawn, encoded or delivered already needs no room again: the room is asked for the work that remains
@@ -2324,23 +2396,14 @@ export async function fullRender(ctx) {
   const gain = procs === 2 ? Math.max(1, test?.gainMeasured ?? 1) : 1
   const drawn = { session: 0, t0: Date.now() }
   let phase = 'starting'
-  const framesDone = () => sum(L.resumePlan({ parts, chunkFrames: mode.chunk, batchChunks: BATCH_CHUNKS, done }).map((p) => p.framesDone))
   // order 410, MUST 4: a PNG that lies in work from an earlier start is kept by the film's tool with no frame line.
-  // It counts as done from the start, so that a stop is held against the true count of the stop before
+  // It counts as done from the start, so that a stop is held against the true count of the stop before.
+  // Order 418 a: what lies on disk is counted by the one function that the stop of a render asks too
   const { pngOk } = await import('./frames.mjs')
-  const keptInWork = () => {
-    const out = []
-    for (const p of L.resumePlan({ parts, chunkFrames: mode.chunk, batchChunks: BATCH_CHUNKS, done })) {
-      for (const b2 of p.batches) {
-        for (const c of L.chunkLines(b2.first, b2.last, mode.chunk)) {
-          if (done(p.what, c)) continue
-          for (const i of keptPngs({ folder: framesFolder(mode, p.what, c), chunk: c, engine: p.what !== 'opening', format: mode.format, pngOk })) out.push(`${p.what}/${i}`)
-        }
-      }
-    }
-    return out
-  }
-  const count = framesCounter({ finished: framesDone, kept: keptInWork })
+  const count = framesCounter(framesLying({ parts, mode, done, pngOk }))
+  // a stop of this work itself (work that stood still) counts by the judge of this work, which has read the bytes
+  // of the finished chunks already
+  ctx.framesLying = () => lyingCount(framesLying({ parts, mode, done, pngOk }))
   const beat = () => {
     const doneNow = Math.min(total, count.done())
     const pace = drawn.session > 0 ? (Date.now() - drawn.t0) / 1000 / drawn.session : 0

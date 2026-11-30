@@ -513,7 +513,7 @@ async function worker(cmd, T) {
     // clone's own profile, each by its number and its start, and nothing else on the machine. Order 430 c: the
     // stop says that they were ended only after each was looked at and found gone, and names what was left
     const left = sweepLeftovers(ctx)
-    const stop = await stopRecord(cmd, job, 'still', { seconds, last: still.last, tail: still.tail, reportFirst: true, left, said: ctx.lines })
+    const stop = await stopRecord(cmd, job, 'still', { seconds, last: still.last, tail: still.tail, reportFirst: true, left, said: ctx.lines, lying: ctx.framesLying ?? null })
     ctx.note(`===== ${cmd} ended: stopped by the tool itself (${stop.why}) =====`)
     process.exit(0)
   }
@@ -916,9 +916,11 @@ async function stopEnd(cmd, job, how, minutes = 0) {
  * gone goes this road, and so does work that ended itself because it stood still (order 396). That work writes the
  * report first and the record last, and marks the stop as not yet said: a line that follows it reads the record.
  */
-async function stopRecord(cmd, job, how, { minutes = 0, seconds = 0, last = '', tail = [], reportFirst = false, left = [], said = null } = {}) {
-  const beat = readOr(beatFile())
-  const done = beat?.id === job.id && typeof beat.framesDone === 'number' ? beat.framesDone : null
+async function stopRecord(cmd, job, how, { minutes = 0, seconds = 0, last = '', tail = [], reportFirst = false, left = [], said = null, lying = null } = {}) {
+  // order 418 a: what lies on disk at this stop, where the stops of the word are held to its frames. The last
+  // heartbeat of the work alone is not taken: a frame that was written after it lies on disk, and the next start
+  // keeps it
+  const done = await framesAtStop(cmd, lying)
   const stops = (job.stops ?? 0) + 1
   // order 413 b: the lines of the stopped work take the place of job-<word>.out, and the record names no other file
   const linesIn = stoppedLines(cmd, job)
@@ -927,12 +929,32 @@ async function stopRecord(cmd, job, how, { minutes = 0, seconds = 0, last = '', 
   job = { ...stopped, ...(linesIn === outName(cmd) ? {} : linesIn ? { out: linesIn } : { lines: NO_FILE }) }
   // and the report of the stop holds the last lines that the work itself still has, where it is the work that stops
   const lastSaid = linesIn ? tailOf(linesIn, 28) : (said ?? []).slice(-28)
-  const v = A.stopVerdict({ cmd, stops, how, minutes, seconds, last, left: left.join('. '), line: SAME_LINE(cmd), made: (done ?? 0) > (job.doneBefore ?? 0), next: await renderStopNext(cmd) })
+  // a stop is final only where the count on disk did not grow since the stop before: both were counted, and the
+  // one of now is not greater. Where a count could not be made, that was not measured, and the stop is not final
+  const noMore = typeof done === 'number' && typeof job.doneBefore === 'number' && done <= job.doneBefore
+  const v = A.stopVerdict({ cmd, stops, how, minutes, seconds, last, left: left.join('. '), line: SAME_LINE(cmd), made: !noMore, next: await renderStopNext(cmd) })
   const record = { ...job, state: 'stopped', stops, doneBefore: done ?? job.doneBefore ?? null, final: !v.again, why: v.why, ended: new Date().toISOString() }
   if (!reportFirst) writeJson(jobFile(), record)
   const where = await deathReport(cmd, v.why, how === 'still' ? { still: true, lines: [...lastSaid, `the last lines of the tool that was started (${tail.length}):`, ...tail.map((l) => `| ${l}`)] } : {})
   if (reportFirst) writeJson(jobFile(), { ...record, said: false })
   return { why: v.why, where }
+}
+
+/**
+ * Order 418 a: the frames of the work of this word that lie on disk at a stop, counted as the work itself counts
+ * them after a restart (Work.framesOnDisk), or null: for a word whose stops are not held to frames, and where the
+ * count could not be made. A stop without a count is not final and says nothing of frames. `lying` is the count of
+ * work that stops itself, where that work has one (the render: the same count, by the judge that has read the
+ * finished chunks already).
+ */
+async function framesAtStop(cmd, lying = null) {
+  if (!A.stopsByFrames(cmd)) return null
+  try {
+    const n = lying ? lying() : await (await import('./lib/handoff-work.mjs')).framesOnDisk({ H, T: L.testSwitches(process.env[L.TEST_VARIABLE]) }, cmd)
+    return Number.isInteger(n) && n >= 0 ? n : null
+  } catch {
+    return null
+  }
 }
 
 /**

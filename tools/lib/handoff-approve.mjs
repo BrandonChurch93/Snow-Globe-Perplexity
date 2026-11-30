@@ -414,12 +414,19 @@ export function stopSaidNow(why, { line, next = '' }) {
 }
 
 /**
+ * The words whose stops are held to their frames. The word of the tool's own tests for work that stands still
+ * (L.STILL_TEST_WORD) is held to the render's row, so that the row is walked on the command line by a stand-in.
+ */
+export const stopsByFrames = (cmd) => cmd === 'render' || cmd === 'still-test'
+
+/**
  * What the line says of a word whose work was found gone, or was ended here because it gave no sign of life. Every
  * such stop is a FAIL with a report of its own, and the next line carries on. The tool counts the stops in a row
  * itself: a word that may be run once more is not run a third time, a render is not run again after two stops with
  * no more frames done in between, and an upload not after its third stop in a row.
  * @param {{ cmd: string, stops: number, how: 'gone' | 'silent' | 'still', minutes?: number, line: string, made?: boolean, seconds?: number, last?: string, next?: string, left?: string }} p
- *   `stops` counts this stop too; `made` says that more frames were done than at the stop before (a render only);
+ *   `stops` counts this stop too; `made: false` says that the frames on disk were counted at this stop and at the
+ *   stop before, and are no more now than then (a render only, order 418 a);
  *   `next` (order 405) is said in place of the line that carries on, where that line would be refused now
  * @returns {{ again: boolean, why: string }}
  */
@@ -433,9 +440,7 @@ export function stopVerdict({ cmd, stops, how, minutes = 0, line, made = true, s
   const what = how === 'still' ? still : how === 'silent' ? `it gave no sign of life for ${minutes} min and was ended here` : 'its process is gone (the machine slept or restarted, or the process was ended)'
   const head = `"${cmd}" was stopped before it ended: ${what}`
   const upload = cmd === 'upload' || cmd === 'upload-test'
-  // the word of the tool's own tests for work that stands still (L.STILL_TEST_WORD) is held to the render's row,
-  // so that the row is walked on the command line by a stand-in
-  const byFrames = cmd === 'render' || cmd === 'still-test'
+  const byFrames = stopsByFrames(cmd)
   const last = byFrames ? stops >= 2 && !made : upload ? stops >= 3 : stops >= 2
   // order 405: `next` is what the stop says in place of the line that carries on, where that line would be refused
   if (!last) return { again: true, why: `${head}${NOTHING_LOST}${next || carriesOn(line)}` }

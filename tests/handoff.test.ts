@@ -2294,11 +2294,12 @@ describe("order 312, the guards: Brandon's yes, the build of the test, and the c
     const silent = A.stopVerdict({ cmd: 'check', stops: 1, how: 'silent', minutes: 16, line })
     expect(silent.why).toContain('"check" was stopped before it ended: it gave no sign of life for 16 min and was ended here')
     // the line counts: the count is carried into the next start, two lines that follow one work count one stop,
-    // and frames done are read from the heartbeat of the work that stopped
+    // and frames done are counted on disk at the stop (order 418 a), not read from the last heartbeat of the work
     const stopEnd = tool.slice(tool.indexOf('async function stopEnd('), tool.indexOf('async function foreground('))
     expect(stopEnd).toContain('const stops = (job.stops ?? 0) + 1')
     expect(stopEnd).toContain("onRecord?.id === job.id && onRecord.state === 'stopped'")
-    expect(stopEnd).toContain('beat.framesDone')
+    expect(stopEnd).toContain('const done = await framesAtStop(cmd, lying)')
+    expect(stopEnd).not.toContain('beat.framesDone')
     expect(stopEnd).toContain('final: !v.again')
     expect(tool).toContain("const carried = job?.cmd === cmd && job.state === 'stopped' && job.stops ? { stops: job.stops, doneBefore: job.doneBefore ?? null } : {}")
     expect(tool).toContain('startWorker(cmd, carried)')
@@ -4911,7 +4912,7 @@ describe('order 396: work in the background that has stood still for a stated ti
       for (const s of startsOf(never)) expect(gone(s.tool)).toBe(true)
       // the row of the render in the file is the row this is held to (order 410, MUST 10: it names the one case too)
       const guide = fs.readFileSync(rel('RENDER-ON-YOUR-PC.md'), 'utf8')
-      expect(guide).toContain('| `render` | `node tools/handoff.mjs render` | a second stop in a row with no more frames done since the stop before | a row of 2.2 says stop |')
+      expect(guide).toContain('| `render` | `node tools/handoff.mjs render` | a second stop in a row with no more frames done since the stop before. The tool measures that itself at every stop: it counts what lies on disk for this render, the frames of the finished chunks and the whole frames in work that the next start keeps. A frame that was written just before the work was ended is counted too. Where the tool cannot count at a stop, that stop is not the last one | a row of 2.2 says stop |')
       // a word that did more frames between its two stops is not told to stop
       expect(toItsEnd(more, 'more', 3).last.endsWith(AGAIN)).toBe(true)
       const again = toItsEnd(more, 'more', 3)
@@ -5255,7 +5256,7 @@ describe('order 405: the stop of a render names the status line where the render
     expect(flat.split('`Its line is not the next one`').length - 1).toBe(1)
     expect(NOT_NEXT.startsWith('Its line is not the next one')).toBe(true)
     // (order 410, MUST 10 and ruling 2 b: the two rows name the one case now; the test of order 410 holds them)
-    expect(guide).toContain('| `render` | `node tools/handoff.mjs render` | a second stop in a row with no more frames done since the stop before | a row of 2.2 says stop |')
+    expect(guide).toContain('| `render` | `node tools/handoff.mjs render` | a second stop in a row with no more frames done since the stop before. The tool measures that itself at every stop: it counts what lies on disk for this render, the frames of the finished chunks and the whole frames in work that the next start keeps. A frame that was written just before the work was ended is counted too. Where the tool cannot count at a stop, that stop is not the last one | a row of 2.2 says stop |')
     expect(guide).toContain('| `"render" was stopped before it ended` (sleep, a restart, a closed window) | a stop: "Stop and recovery, one rule" is the whole rule for it |')
     // (order 423, d: the row says what the tool knows when it answers, and no more)
     // (order 422, point 4: rule 9 of the file gained a line, so the two lines lie one line further down)
@@ -6027,7 +6028,7 @@ describe('order 410, MUST 10 with SHOULD 2: the file gives one instruction for a
   it('M10, the file, as order 414 b rules it: the row of the render in the table of stops and the row of the stopped render in 2.2 hold no instruction of their own for a stop: the one rule above the table names the three ways a stop of the render ends; no row tells a stopped render to run the same line again and no more', () => {
     const word = lines.filter((l) => l.startsWith('| `render` | '))
     expect(word).toHaveLength(1)
-    expect(word[0]).toBe('| `render` | `node tools/handoff.mjs render` | a second stop in a row with no more frames done since the stop before | a row of 2.2 says stop |')
+    expect(word[0]).toBe('| `render` | `node tools/handoff.mjs render` | a second stop in a row with no more frames done since the stop before. The tool measures that itself at every stop: it counts what lies on disk for this render, the frames of the finished chunks and the whole frames in work that the next start keeps. A frame that was written just before the work was ended is counted too. Where the tool cannot count at a stop, that stop is not the last one | a row of 2.2 says stop |')
     const row = lines.filter((l) => l.startsWith('| `"render" was stopped before it ended`'))
     expect(row).toHaveLength(1)
     expect(row[0]).toBe('| `"render" was stopped before it ended` (sleep, a restart, a closed window) | a stop: "Stop and recovery, one rule" is the whole rule for it |')
@@ -6169,13 +6170,16 @@ describe('order 410, MUST 4: the frames a render has done count the PNGs kept in
     }
   })
 
-  it('4 c, the source: the render counts by that one counter, reads it again after the frames of another card are deleted and before the film\'s tool starts, and the stop compares its number with the one of the stop before', () => {
+  it('4 c, the source: the render counts by that one counter, reads it again after the frames of another card are deleted and before the film\'s tool starts, and the stop counts what lies on disk by the function the render counts by (order 418 a) and compares its number with the one of the stop before', () => {
     const work = fs.readFileSync(rel('tools', 'lib', 'handoff-work.mjs'), 'utf8')
     const render = work.slice(work.indexOf('export async function fullRender('))
     expect(render.length).toBeGreaterThan(1000)
     expect(render).toContain("const { pngOk } = await import('./frames.mjs')")
-    expect(render).toContain('const count = framesCounter({ finished: framesDone, kept: keptInWork })')
-    expect(render).toContain("for (const i of keptPngs({ folder: framesFolder(mode, p.what, c), chunk: c, engine: p.what !== 'opening', format: mode.format, pngOk })) out.push(`${p.what}/${i}`)")
+    expect(render).toContain('const count = framesCounter(framesLying({ parts, mode, done, pngOk }))')
+    expect(render).toContain('ctx.framesLying = () => lyingCount(framesLying({ parts, mode, done, pngOk }))')
+    const lying = work.slice(work.indexOf('function framesLying('), work.indexOf('export async function renderGuard('))
+    expect(lying).toContain("for (const i of keptPngs({ folder: framesFolder(mode, p.what, c), chunk: c, engine: p.what !== 'opening', format: mode.format, pngOk })) out.push(`${p.what}/${i}`)")
+    expect(lying).toContain('const lying = framesLying({ parts: renderParts(stamp, mode), mode, done: (what, c) => judge(what, c).why === \'\', pngOk })')
     expect(render).toContain('const doneNow = Math.min(total, count.done())')
     expect(render).toContain('if (count.line(part.what, l)) drawn.session++')
     expect(render).not.toContain('inBatch')
@@ -6188,9 +6192,12 @@ describe('order 410, MUST 4: the frames a render has done count the PNGs kept in
     // and once more when the batch has ended, where its frames lie in finished chunks
     expect(render.indexOf('count.read()', started)).toBeGreaterThan(started)
     const tool = fs.readFileSync(rel('tools', 'handoff.mjs'), 'utf8')
-    expect(tool).toContain("const done = beat?.id === job.id && typeof beat.framesDone === 'number' ? beat.framesDone : null")
-    expect(tool).toContain('made: (done ?? 0) > (job.doneBefore ?? 0)')
+    expect(tool).toContain('const done = await framesAtStop(cmd, lying)')
+    expect(tool).toContain("const n = lying ? lying() : await (await import('./lib/handoff-work.mjs')).framesOnDisk({ H, T: L.testSwitches(process.env[L.TEST_VARIABLE]) }, cmd)")
+    expect(tool).toContain("const noMore = typeof done === 'number' && typeof job.doneBefore === 'number' && done <= job.doneBefore")
+    expect(tool).toContain('made: !noMore')
     expect(tool).toContain('doneBefore: done ?? job.doneBefore ?? null')
+    expect(tool).not.toContain('beat.framesDone')
   })
 })
 
@@ -7269,7 +7276,7 @@ describe('order 414, b: the file says the rule of a stop once, at one place, and
     }
     expect(column.upload.startsWith('the third in a row. ')).toBe(true)
     expect([1, 2, 3].map((n) => byTheFile(verdict('upload', n).why))).toEqual(['same', 'same', 'none'])
-    expect(column.render).toBe('a second stop in a row with no more frames done since the stop before')
+    expect(column.render).toBe('a second stop in a row with no more frames done since the stop before. The tool measures that itself at every stop: it counts what lies on disk for this render, the frames of the finished chunks and the whole frames in work that the next start keeps. A frame that was written just before the work was ended is counted too. Where the tool cannot count at a stop, that stop is not the last one')
     expect([byTheFile(verdict('render', 1).why), byTheFile(verdict('render', 2, true).why), byTheFile(verdict('render', 3, true).why), byTheFile(verdict('render', 2, false).why)]).toEqual(['same', 'same', 'same', 'none'])
     // a word that works inside its line has no stop sentence, and the file says so in its row
     for (const w of ['doctor', 'approve', 'deliver', 'clean']) expect(column[w] ?? cells(part.split('\n').find((l) => l.startsWith(`| \`${w}\` | `)) ?? '')[2], w).toContain('it works inside the line and has no stop sentence')
@@ -7366,9 +7373,10 @@ describe('order 414, b: the file says the rule of a stop once, at one place, and
       expect(first.stop.last.endsWith(': node tools/handoff.mjs render')).toBe(true)
       // the same work once more, gone again at the same count of frames
       const before = readJson(path.join(H, 'job.json'))
-      expect(before).toMatchObject({ state: 'stopped', stops: 1, doneBefore: 18, final: false })
+      // (order 418 a) the stop counted what lies on disk, and no frame lies in this clone: the 18 of the heartbeat are not taken
+      expect(before).toMatchObject({ state: 'stopped', stops: 1, doneBefore: 0, final: false })
       killed410(H)
-      fs.writeFileSync(path.join(H, 'job.json'), JSON.stringify({ ...readJson(path.join(H, 'job.json')), stops: 1, doneBefore: 18 }))
+      fs.writeFileSync(path.join(H, 'job.json'), JSON.stringify({ ...readJson(path.join(H, 'job.json')), stops: 1, doneBefore: 0 }))
       const second = stopThenStatus(root, H, SMALL410)
       expect([second.kind, second.next, second.stops]).toEqual(['none', 'none', 2])
       expect(second.stop.last.endsWith('Do not run the line again: stop and give Brandon the report')).toBe(true)
@@ -12313,5 +12321,77 @@ describe('order 418, the stop of a render counts what lies on disk: the render l
     expect(p.two.said.last.endsWith(`Nothing finished is lost. ${A.RENDER_ASKS_AGAIN}`), p.two.said.last).toBe(true)
     expect(p.two.said.out).not.toContain('no more frames were done')
     expect(p.two.said.out).not.toContain('Do not run the line again')
+  }, 900000)
+
+  /** Looks every 20 ms until `ready` gives something, and gives it back; fails with `what` after `ms`. */
+  const until = async <T>(ready: () => T | null | false | undefined, ms: number, what: string): Promise<T> => {
+    const end = Date.now() + ms
+    for (;;) {
+      const got = ready()
+      if (got) return got
+      if (Date.now() > end) throw new Error(what)
+      await new Promise((r) => setTimeout(r, 20))
+    }
+  }
+
+  it.skipIf(!LINUX || !BUILT)('418 a, command line, an exit between a new whole PNG and the next heartbeat: after the watched pair the render line is run a third time, with the stand-in held before frame 10 until a heartbeat of this work says the 16 frames that lie on disk. Frame 10 is then written whole with its record, and only the work of the handoff is ended, by its number, before its next heartbeat. The same line again finds that work gone and counts what lies on disk: 17 frames, one more than at the stop before, while the last heartbeat still says 16. The stop is recorded with 17 and is not final: its sentence names the render line, it does not say that no more frames were done, and the status names the render line as the next', async () => {
+    const p = await watchedPair()
+    p.plan([10, 11])
+    const mark = (frame: number) => path.join(p.root, 'stand-in-film-holds', String(frame))
+    const beatFile = path.join(p.H, 'heartbeat.json')
+    const jobFile = path.join(p.H, 'job.json')
+    try {
+      // the third start: the line answers that the work runs
+      const started = line410(p.root, 'render', [], SWITCHES)
+      expect(started.code, started.out).toBe(3)
+      const job = readJson(jobFile) as Job
+      expect(job).toMatchObject({ cmd: 'render', state: 'running', stops: 2, doneBefore: 16 })
+      expect(job.id).not.toBe(p.two.job.id)
+      // the stand-in waits before frame 10, until a heartbeat of this work, written just now, says 16
+      await until(() => fs.existsSync(mark(10)), 300000, 'the stand-in of the film\'s tool did not come to frame 10')
+      const beat = await until(() => {
+        try {
+          const b = readJson(beatFile) as { id: string; time: string; framesDone?: number }
+          return b.id === job.id && b.framesDone === 16 && Date.now() - Date.parse(b.time) < 1000 ? b : null
+        } catch {
+          return null
+        }
+      }, 30000, 'no heartbeat of this work said 16 frames while the stand-in waited before frame 10')
+      // frame 10 is written whole with its record, and the stand-in waits before frame 11
+      write410(path.join(p.root, 'stand-in-film-go', '10'), '')
+      const png = path.join(p.root, 'out', 'work', 'master', 'test', 'film-b', 'frames-000006-000011', '000010.png')
+      await until(() => fs.existsSync(mark(11)), 10000, 'the stand-in of the film\'s tool did not come to frame 11')
+      // only the work of the handoff is ended, by its number, and it is gone before its next heartbeat
+      process.kill(job.pid, 'SIGKILL')
+      await until(() => Machine.processStart(job.pid) === null, 10000, 'the work of the handoff was not gone')
+      expect(readJson(beatFile)).toEqual(beat)
+      // the new PNG is whole by the film tool's own check, and its record beside it names the pixels it holds
+      expect(p.pngOk(png, FORMAT)).toBe(true)
+      const sharp = (await import('sharp')).default
+      const side = readJson(png.replace(/\.png$/, '.json')) as { index: number; sha256: string }
+      expect(side.index).toBe(10)
+      expect(sha256(await sharp(png).removeAlpha().raw().toBuffer())).toBe(side.sha256)
+      const lies = onDisk(p)
+      expect({ chunks: lies.chunks, pngs: lies.pngs, frames: lies.frames }).toEqual({ chunks: ['0-5', '12-17'], pngs: [6, 7, 8, 9, 10], frames: 17 })
+      // the same line again finds the work gone: the stop holds what lies on disk, and is not final
+      const said = follow(p.root)
+      expect(said.code, said.out).toBe(1)
+      const stopped = readJson(jobFile) as Job
+      expect({ id: stopped.id, state: stopped.state, stops: stopped.stops, doneBefore: stopped.doneBefore, final: stopped.final }).toEqual({ id: job.id, state: 'stopped', stops: 3, doneBefore: 17, final: false })
+      expect(said.last).toBe(`FAIL: "render" was stopped before it ended: its process is gone (the machine slept or restarted, or the process was ended). Nothing finished is lost. ${A.RENDER_ASKS_AGAIN}`)
+      expect(said.out).not.toContain('no more frames were done')
+      expect(said.out).not.toContain('Do not run the line again')
+      // the last heartbeat of that work is the one from before frame 10, and what lay on disk is the same
+      expect(readJson(beatFile)).toEqual(beat)
+      expect(onDisk(p).files).toEqual(lies.files)
+      const status = line410(p.root, 'status', [], SWITCHES)
+      expect(status.out).toContain('NEXT LINE: node tools/handoff.mjs render')
+    } finally {
+      // the stand-in that still waits before frame 11 is ended by the number it wrote
+      try {
+        const pid = Number(fs.readFileSync(mark(11), 'utf8'))
+        if (pid > 1) process.kill(pid, 'SIGKILL')
+      } catch {}
+    }
   }, 900000)
 })
