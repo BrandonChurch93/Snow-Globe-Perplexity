@@ -3,7 +3,14 @@ import path from 'node:path'
 import { loadConfig, parseArgs, rel, writeJson } from './lib/paths.mjs'
 import { Session, plainWords } from './lib/page.mjs'
 import { planCut, readPlan } from './lib/drawn.mjs'
+import { CUT_SWITCHES, notKnown } from './lib/switches.mjs'
+import { clock, table, takesSection } from './lib/takewords.mjs'
 
+const stray = notKnown(process.argv.slice(2), CUT_SWITCHES, 'npm run cut')
+if (stray) {
+  console.error(stray)
+  process.exit(1)
+}
 const args = parseArgs(process.argv.slice(2))
 // Order 451: `--plan <file>` cuts a shot list that is in a file of its own (cut/FORM.md) and not the config's. Its cut list
 // goes to cut/<the plan's id>/ unless --out names another place, so that cut/CUTLIST.json stays the film's own.
@@ -20,11 +27,6 @@ try {
 const dir = args.out && args.out !== true ? path.resolve(String(args.out)) : plan ? rel('cut', plan.id) : rel('cut')
 
 const n3 = (v) => String(Math.round(v * 1000) / 1000)
-const clock = (s) => {
-  const m = Math.floor(s / 60)
-  return `${m}:${(s - m * 60).toFixed(2).padStart(5, '0')}`
-}
-const table = (head, rows) => [`| ${head.join(' | ')} |`, `| ${head.map(() => '---').join(' | ')} |`, ...rows.map((r) => `| ${r.join(' | ')} |`)].join('\n')
 
 function cuesText(c) {
   const at = (frame) => clock(frame / c.fps)
@@ -54,21 +56,7 @@ function cuesText(c) {
     ),
   )
   out.push('')
-  if (c.takes.some((t) => t.kind === 'take' || t.kind === 'globes') || c.cuts.length) {
-    out.push('## Takes and cuts')
-    out.push('')
-    out.push('A take is a run of frames with a camera of its own. Where the camera of one take does not go on into the next, the picture jumps from one frame to the next: a hard cut on a beat line.')
-    out.push('')
-    out.push(
-      table(
-        ['Take', 'Shot', 'Kind', 'Starts', 'Bar and beat', 'Beats', 'Frames', 'Cut onto', 'Camera', 'Shows'],
-        c.takes.map((t) => [`\`${t.id}\``, `\`${t.shot}\``, t.kind, at(t.first), `${t.bar + 1}.${t.beat + 1}`, String(t.beats), `${t.first} to ${t.last}`, t.cut ? 'yes' : '', t.cameras ? (t.ease ? `moves${t.cameras.via ? ' through a middle camera' : ''}, ${t.ease}` : 'stands still') : t.kind === 'shake' ? 'locked' : 'as the film moves it', t.shows ?? '']),
-      ),
-    )
-    out.push('')
-    out.push(c.cuts.length ? `${c.cuts.length} hard ${c.cuts.length === 1 ? 'cut' : 'cuts'}, each on a beat line: ${c.cuts.map((x) => `frame ${x.frame} (${at(x.frame)}, bar ${x.bar + 1} beat ${x.beat + 1}) from \`${x.from}\` to \`${x.to}\``).join('; ')}.` : 'No hard cut: every take begins on the camera the take before ends on.')
-    out.push('')
-  }
+  out.push(...takesSection(c))
   if (c.globes.length) {
     out.push('## Globes')
     out.push('')

@@ -520,6 +520,7 @@ export interface RigNumbers {
 export interface TakeCamera {
   id: string
   cut: boolean
+  goesOnOverJoin?: true
   ease: string | null
   cameras: { from: RigNumbers; via?: RigNumbers; to: RigNumbers } | null
   keys: CameraKey[]
@@ -573,6 +574,7 @@ export function cutList(cut: Cut, cameraKeys: CameraKey[], loopCamera?: LoopCame
       startSeconds: round(t.startSec),
       seconds: round(t.endSec - t.startSec),
       cut: k.cut,
+      ...(k.goesOnOverJoin ? { goesOnOverJoin: true } : {}),
       ...(t.shows ? { shows: t.shows } : {}),
       ...(k.ease ? { ease: k.ease } : {}),
       ...(k.cameras ? { cameras: k.cameras } : {}),

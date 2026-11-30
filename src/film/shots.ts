@@ -179,8 +179,8 @@ export function shotProblems(input: unknown, rules: ShotRules): string[] {
             const [p, q] = [placed[a]!, placed[b]!]
             const d = Math.hypot(p.x - q.x, p.z - q.z)
             if (d < rules.globeMm) out.push(`${at}: globes ${p.id} and ${q.id} stand ${under(d, rules.globeMm)} mm apart, nearer than the ${rules.globeMm} mm one globe is wide`)
-            else if (p.beat !== null && q.beat !== null && Math.abs(p.beat - q.beat) < beats && d < SHAKEN_APART_MM)
-              out.push(`${at}: globes ${p.id} and ${q.id} are shaken in the same frames, from beat ${p.beat} and from beat ${q.beat} for one bar each, and stand ${under(d, SHAKEN_APART_MM)} mm apart from axis to axis, nearer than the ${SHAKEN_APART_MM} mm that two globes shaken at once keep`)
+            else if (p.beat !== null && q.beat !== null && Math.abs(p.beat - q.beat) <= beats && d < SHAKEN_APART_MM)
+              out.push(`${at}: globes ${p.id} and ${q.id} move in the same frames, shaken from beat ${p.beat} and from beat ${q.beat} for one bar each and rocking for less than a beat after the landing, and stand ${under(d, SHAKEN_APART_MM)} mm apart from axis to axis, nearer than the ${SHAKEN_APART_MM} mm that two globes moving at once keep`)
           }
         }
       }

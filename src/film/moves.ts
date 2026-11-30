@@ -393,6 +393,7 @@ function legRig(leg: Leg, w: number): Rig {
   }
 }
 
+/** A cut is never changed once it is built, and its takes' ids are checked to be unique before this map and `ways` are asked. */
 const legs = new WeakMap<Cut, Map<string, Leg | null>>()
 
 function legOf(cut: Cut, take: TakeSpan): Leg | null {
@@ -425,7 +426,7 @@ export function takeAt(cut: Cut, frame: number): TakeSpan {
   return cut.takes.at(-1)!
 }
 
-/** A moving take whose `to` is the camera that the next take of its shot is given to begin on goes on over the join. Read from the two cameras as the plan gives them, never from a frame. */
+/** Decided from the cameras as given and the declared way, never from a frame, so the longer way cannot change its own decision. */
 export function joinsNext(cut: Cut, index: number): boolean {
   const take = cut.takes[index]
   const next = cut.takes[index + 1]
@@ -433,12 +434,18 @@ export function joinsNext(cut: Cut, index: number): boolean {
   const leg = legOf(cut, take)
   if (!leg || leg.still) return false
   const on = legOf(cut, next)
-  return !!on && poseGap(poseOfRig(leg.to), poseOfRig(on.from)) <= JOIN_GAP
+  if (!on) return false
+  const begins = poseOfRig(on.from)
+  const gap = poseGap(poseOfRig(leg.to), begins)
+  if (gap === 0) return true
+  if (gap > JOIN_GAP) return false
+  const span = take.last - take.first
+  const onward = poseOfRig(legRig(leg, span > 0 ? easeAt(leg.ease, (span + 1) / span) : 0))
+  return poseGap(onward, begins) >= gap
 }
 
 const ways = new WeakMap<Cut, Map<string, number>>()
 
-/** The frames a take's way is laid over: to its last frame, and one frame more where it joins the next take, on whose first frame it is on its `to`. */
 function wayOf(cut: Cut, take: TakeSpan): number {
   let all = ways.get(cut)
   if (!all) ways.set(cut, (all = new Map()))
@@ -758,6 +765,7 @@ export function takeCameras(cut: Cut): TakeCamera[] {
     return {
       id: t.id,
       cut: cutsIn(cut, i),
+      ...(joinsNext(cut, i) ? { goesOnOverJoin: true as const } : {}),
       ease: leg && !leg.still ? leg.ease : null,
       cameras: leg && t.given ? { from: numbersOf(leg.from), ...(leg.via ? { via: numbersOf(leg.via) } : {}), to: numbersOf(leg.to) } : null,
       keys: keys.filter((k) => k.frame >= t.first && k.frame <= t.last),
