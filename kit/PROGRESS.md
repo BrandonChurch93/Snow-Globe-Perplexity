@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 346 · 2026-11-30 04:57 UTC
+Status 347 · 2026-11-30 05:39 UTC
 
-- `out/stills/status/status-346-1.jpg`: Still 578. The builder's picture of the first 13 seconds of the new With Prompt sound, a measuring aid. Above, the whole opening: the two ticks of the level change, the 84 keys, Send at 7.15 s, then the four ticks of the build steps in red at 9.3, 10.2, 11.1 and 11.9 s, the riser under the last two and the cut to the globe at 12.3 s. Below, the build screen drawn wider. At 8.4 s, where the first step line comes, it is marked as without a tick. The numbers on it are the builder's own readings; the mix made here has the same bytes.
-- `out/stills/status/status-346-2.jpg`: Still 579. My own measure of the two mixes from 7.0 to 12.4 s, a measuring aid. Above, the mix your With Prompt film was made from, with ticks on 8.4, 9.3, 10.2 and 11.1 s. In the middle, the new mix, with ticks on 9.3, 10.2, 11.1 and 11.9 s. Below in red, what changed between the two: one tick gone at 8.4 s and one come at 11.9 s, and nothing else that reaches the bottom of the scale. The amber lines are the four check marks, the dashed line is 8.4 s, the dotted line is the cut to the globe at 12.3 s; the first sound at the left is Send at 7.15 s.
-- `out/stills/status/status-346-3.jpg`: Still: fall landed hero, hd, draft
-- `out/stills/status/status-346-4.jpg`: Still: fall rest hero, hd, draft
+- `out/stills/status/status-347-1.jpg`: Still 580. A diagram of the reviewer's must fix, made from the build's schedule, my measure of the new mix and the reviewer's report. Above, the four check marks of the generation screen at 9.3, 10.2, 11.1 and 11.9 s. In the middle, the new mix as it stands, with one tick on each check mark. Below, the reviewer's test of the mix tool: with one saved number of the cut list changed by hand from 714 to 720, the tool made a mix with the fourth tick at 12.0 s, 0.1 s late, and passed it. The dotted line is the cut to the globe at 12.3 s. The mend makes the tool compare the saved numbers with the picture's plan first; it is ordered and not on main yet.
+- `out/stills/status/status-347-2.jpg`: Still 581. Preview 17 measured from its own file. Each row is one check mark: the picture before it, the picture on it and the picture after it, cut from the 960x540 preview and shown at two times. In red under each picture is the sound that plays while that picture shows, a thirtieth of a second, decoded from the preview itself. In all four rows the tick begins with the check mark. Under the fourth check mark the slow wave is the riser that leads into the globe; the tick rides on it.
+- `out/stills/status/status-347-3.jpg`: Still: summer landed hero, hd, draft
+- `out/stills/status/status-347-4.jpg`: Still: summer rest hero, hd, draft
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-11-30 04:57 UTC
-clock: phase 6, tick of 33.2 minutes
-phase 6: 98.13 h used of its 12.00 h box
-allowance (after the review): 98.13 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 98.13 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-11-30 05:39 UTC
+clock: phase 6, tick of 42.7 minutes
+phase 6: 98.84 h used of its 12.00 h box
+allowance (after the review): 98.84 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 98.84 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
