@@ -82,9 +82,9 @@ export const PRESSES = {
 // withinDb, the band of the level change's ticks. The own true peak is that of the tick's own samples at this rule's
 // gain through every gain the finish lays on those samples: the master's gain, the limiter's where it is at work, and
 // the others that `carried` in mixFilm names. Decision 435 asked for the film's true peak over each tick's samples.
-// The last check mark lies 0.8 s into the riser, which is low and loud there, so over that tick's samples the film's
-// true peak is the riser's wave with the tick on it and does not say how loud the tick is. Where another sound lies in
-// a tick's samples the report keeps that reading of all together beside the own one and names the other sound.
+// The last check mark lies 0.8 s into the riser, whose sample peak over that tick's samples is -10.21 dBFS (read in
+// the film of decision 435, which had no tick there), so the film's true peak there is no reading of the tick. Where
+// another sound lies in a tick's samples the report keeps that reading of all together beside the own one and names it.
 // How the gain was found, as decision 435 wrote it: it is the gain ruling 335 found for the two ticks of the level
 // change, -11.13 dB, since the file is the same and the band is the same. Read in the finished film A with the four
 // ticks of decision 435 in (the master's gain read 2.064 dB with them and without them): the three that sounded alone
