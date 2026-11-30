@@ -65,9 +65,12 @@ describe('the record of the carried files (order 352, M4)', () => {
 
   // Decision 435: step-0 is laid in two places, and its use names both: "laid: " and then the places. It is counted
   // as laid, as the eleven that say the one word are, so the ledger still says twelve laid and none carried.
-  it('counts a file whose use names its places as laid, and no other use (decision 435)', () => {
+  // Decision 437: the second place is the frames on which the build steps tick off, opening.steps from the second on
+  // and then opening.lastDone, and the use says so.
+  it('counts a file whose use names its places as laid, and no other use (decisions 435 and 437)', () => {
     const step = set.files.find((f) => f.name === 'step-0.wav')!
-    expect(step.use).toMatch(/^laid: .*level change.*ruling 335.*build steps.*opening\.steps.*decision 435/)
+    expect(step.use).toMatch(/^laid: .*level change.*ruling 335.*build steps.*step ticks off.*opening\.steps.*from the second on.*opening\.lastDone.*decisions 435 and 437/)
+    expect(set.state).toMatch(/decision 330.*ruling 335.*decision 435.*step ticks off since decision 437$/)
     expect(set.files.filter((f) => f.use !== 'laid').map((f) => f.name)).toEqual(['step-0.wav'])
     expect(set.files.every((f) => T.isLaid(f))).toBe(true)
     expect([T.isLaid({ use: 'laid' }), T.isLaid({ use: 'laid: here and there' }), T.isLaid({ use: 'carried' }), T.isLaid({ use: 'laidback' }), T.isLaid({ use: 'not laid: x' }), T.isLaid({}), T.isLaid(null)]).toEqual([true, true, false, false, false, false, false])

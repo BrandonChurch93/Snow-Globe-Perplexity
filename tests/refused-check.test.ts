@@ -97,6 +97,43 @@ describe('a refused check writes nothing (order 365, A)', () => {
     expect(before.length).toBeGreaterThan(300)
   }, 120_000)
 
+  // Order 446, on decision 437. The hold is one function for its three callers: the mix, the film and the master. The
+  // mix lays a tick on each frame on which a build step ticks off, and reads those frames from the saved cut:
+  // `opening.steps` from the second on, then `opening.lastDone`. The case the reviewer of order 444 measured, the saved
+  // `opening.lastDone` alone moved from 714 to 720, goes here through the command line of each caller in one tree with
+  // no index: an exit code of 1, the hold's one line, and every path of the tree as it was, its time and the time of
+  // every folder too. The mix and the film say nothing else; the master says its limits on the way in, as it does
+  // before the pack check's line, and the refusal is its one last line.
+  it("the mix's, the film's and the master's command lines with a saved cut whose last check mark is six frames late exit 1 with the hold's one line, and no path of the tree changed", () => {
+    const root = tree('last-done')
+    const file = path.join(root, 'cut', 'CUTLIST.json')
+    const saved = JSON.parse(fs.readFileSync(file, 'utf8')) as { opening: { lastDone: number } }
+    expect(saved.opening.lastDone).toBe(714)
+    saved.opening.lastDone = 720
+    fs.writeFileSync(file, JSON.stringify(saved))
+    const LINE = 'cut/CUTLIST.json is not the cut of this config: the last check mark of the build steps (opening.lastDone) is on frame 720 in the saved cut, and on frame 714 in the cut the config gives. Run npm run cut, then mix again. Nothing was read, drawn or written.'
+    expect(fs.existsSync(path.join(root, INDEX))).toBe(false)
+    const before = listing(root, true)
+    expect(before.length).toBeGreaterThan(300)
+    for (const tool of [
+      [path.join('tools', 'mix.mjs'), '--final', '--candidate', 'blockout'],
+      [path.join('tools', 'film.mjs'), '--which', 'a'],
+    ]) {
+      const r = run(root, tool)
+      expect(r.err, tool[0]).toEqual([LINE])
+      expect(r.out, tool[0]).toEqual([])
+      expect(r.status, tool[0]).toBe(1)
+      expect(listing(root, true), tool[0]).toEqual(before)
+    }
+    const r = run(root, [path.join('tools', 'master.mjs'), '--what', 'opening', '--format', 'hd'], { GIT_CEILING_DIRECTORIES: base })
+    const said = [...r.out, ...r.err]
+    expect(said.filter((l) => l.startsWith('master: '))).toEqual([`master: ${LINE}`])
+    expect(said.at(-1)).toBe(`master: ${LINE}`)
+    expect(r.status).toBe(1)
+    expect(fs.existsSync(path.join(root, INDEX))).toBe(false)
+    expect(listing(root, true)).toEqual(before)
+  }, 120_000)
+
   it("the master's command line with a pack of another timing and no index exits 1 with the pack check's one line, and no path of the tree changed", () => {
     const root = tree('pack')
     // The committed pack with key 12 one frame late: the count and the rate are the film's, so only the timing tells.

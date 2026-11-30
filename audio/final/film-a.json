@@ -870,7 +870,7 @@
       "from": 1.9667,
       "to": 6.4233,
       "alone": true,
-      "shortTermLufs": -30.002,
+      "shortTermLufs": -30.003,
       "windowFrom": 2.0667,
       "truePeakDb": -14.887,
       "peakAt": 2.9196,
@@ -920,26 +920,19 @@
     "inside": true
   },
   "buildSteps": {
-    "frames": "opening.steps",
+    "frames": "the frames on which a build step ticks off: opening.steps of the cut list from the second on, then opening.lastDone",
     "steps": 4,
     "laid": 4,
     "gainDb": -11.13,
     "ticks": [
-      {
-        "frame": 504,
-        "at": 8.4,
-        "sample": 403200,
-        "file": "step-0",
-        "truePeakDb": -11.998,
-        "alone": true
-      },
       {
         "frame": 558,
         "at": 9.3,
         "sample": 446400,
         "file": "step-0",
         "truePeakDb": -11.998,
-        "alone": true
+        "alone": true,
+        "limited": false
       },
       {
         "frame": 612,
@@ -947,18 +940,34 @@
         "sample": 489600,
         "file": "step-0",
         "truePeakDb": -11.998,
-        "alone": true
+        "alone": true,
+        "limited": false
       },
       {
         "frame": 666,
         "at": 11.1,
         "sample": 532800,
         "file": "step-0",
-        "truePeakDb": -11.983,
+        "truePeakDb": -11.998,
         "alone": false,
         "with": [
           "riser"
-        ]
+        ],
+        "togetherTruePeakDb": -11.983,
+        "limited": false
+      },
+      {
+        "frame": 714,
+        "at": 11.9,
+        "sample": 571200,
+        "file": "step-0",
+        "truePeakDb": -11.998,
+        "alone": false,
+        "with": [
+          "riser"
+        ],
+        "togetherTruePeakDb": -6.635,
+        "limited": false
       }
     ],
     "wanted": {
@@ -1111,14 +1120,9 @@
     "encoded": {
       "codec": "aac",
       "kbps": 256,
-      "truePeakDb": -1.35,
+      "truePeakDb": -1.27,
       "roomDb": 0,
-      "gaveWay": [
-        {
-          "at": 31.275,
-          "db": 0.13
-        }
-      ]
+      "gaveWay": []
     }
   },
   "inputs": {
@@ -1153,11 +1157,11 @@
   },
   "measuredByFfmpeg": {
     "lufs": -14,
-    "lra": 10.9,
+    "lra": 10,
     "truePeakDb": -1.1
   },
-  "sha256": "d70c956380a7d0f7d2b8f8a97a66c43361f6ebe3169f2a7aa451b4ba1890efa9",
+  "sha256": "49b241a4a78d9773d19c2cfb8d8b4dbbaf195d04e0fe7877de9a1eb321bdb447",
   "musicStem": null,
   "engineHash": "edec10f0bc22222c",
-  "time": "2026-11-30T00:31:33.813Z"
+  "time": "2026-11-30T08:56:48.573Z"
 }

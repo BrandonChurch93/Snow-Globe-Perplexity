@@ -7,6 +7,8 @@ import * as lib from '../tools/lib/audio.mjs'
 import * as cutcheckLib from '../tools/lib/cutcheck.mjs'
 import * as finalmixLib from '../tools/lib/finalmix.mjs'
 import { loadConfig } from '../tools/lib/paths.mjs'
+import { openingPlan } from '../src/film/opening'
+import { timingDifference as pictureDifference, type PackState } from '../src/film/openingPack'
 
 type Sound = { rate: number; L: Float64Array; R: Float64Array }
 type Measured = { seconds: number; lufs: number; lufsMeasure: string; soundLufs: number | null; offsetDb: number | null; soundSeconds: number; truePeakDb: number; silenceFrontSeconds: number; events: number; spectrum: { centroidHz: number } }
@@ -23,7 +25,7 @@ type Span = { cue: string; from: number; to: number }
 type Tick = { frame: number; at: number; sample: number; file: string; truePeakDb: number }
 type SendRead = { frame: number; at: number; sample: number; file: string; loudestLufs: number; windowFrom: number | null; truePeakDb: number; alone: boolean }
 type LevelChange = { cue: string; presses: number; laid: number; gainDb: number; ticks: Tick[]; wanted: { truePeakDb: number; withinDb: number }; inside: boolean }
-type StepTick = Tick & { alone: boolean; with?: string[] }
+type StepTick = Tick & { alone: boolean; with?: string[]; togetherTruePeakDb?: number; limited: boolean }
 type BuildSteps = { frames: string; steps: number; laid: number; gainDb: number; ticks: StepTick[]; wanted: { truePeakDb: number; withinDb: number }; inside: boolean }
 type SendReport = { cue: string; presses: number; laid: number; ownTakeLaid: number; gainDb: number; sends: SendRead[]; wanted: { lufs: number; withinLu: number; maxTruePeakDb: number; windowSeconds: number; hopSeconds: number }; inside: boolean }
 type TypingLevel = {
@@ -63,7 +65,9 @@ type Lib = {
   RATE: number
   TYPING: { cue: string; send: string; dir: string; gainDb: number; shortTermLufs: number; withinLu: number; maxTruePeakDb: number; windowSeconds: number; hopSeconds: number }
   PRESSES: { level: { cue: string; gainDb: number; truePeakDb: number; withinDb: number }; send: { cue: string; gainDb: number; lufs: number; withinLu: number; maxTruePeakDb: number; windowSeconds: number; hopSeconds: number } }
-  STEPS: { name: string; class: string; file: string; gainDb: number; truePeakDb: number; withinDb: number }
+  STEPS: { name: string; frames: string; class: string; file: string; gainDb: number; truePeakDb: number; withinDb: number }
+  stepDoneFrames(opening: unknown): number[]
+  round(x: number, n?: number): number | null
   keyNames(): string[]
   setNames(): string[]
   cueFiles(cue: string): string[]
@@ -1448,25 +1452,32 @@ describe('the keys of the opening (decision 330)', () => {
     expect(Object.keys(old.report.inputs)).toContain('ui-send')
   })
 
-  // Decision 435. The build screen of the opening was silent. The step-0 of the set lies on each frame of
-  // `opening.steps` of the cut, in film A alone, as the ticks of the level change lie: the file as it is, mono, from the
-  // exact sample of its frame, one gain for all of them. The cut names frames there and no cue. Here three ticks sound
-  // alone and the fourth begins on the riser's frame, as in the film. This test is red if a tick is missing, if one is
+  // Decisions 435 and 437. The build screen of the opening was silent. The step-0 of the set lies on each frame on
+  // which a step ticks off, in film A alone, as the ticks of the level change lie: the file as it is, mono, from the
+  // exact sample of its frame, one gain for all of them. Those frames are the frames of `opening.steps` of the cut from
+  // the second on, then `opening.lastDone`: the cut names frames there and no cue. Nothing lies on the first frame of
+  // `opening.steps`, on which the first line comes and no step is done. Here two ticks sound alone and two lie in the
+  // riser, which begins on the frame of the third, as in the film. This test is red if a tick is missing, if one is
   // laid twice, or if one lies on another frame: the opening is held, sample by sample, against the same opening
   // without the ticks plus the file once from the sample of each frame.
-  it('lays a tick on each frame of opening.steps, once, on its exact sample and on no other frame, and none in film B (decision 435)', () => {
+  // The level (decision 437): `truePeakDb` of each tick is its own true peak in the finished film, here one number for
+  // the four, in the riser or out of it. A tick in the riser names it and keeps the film's reading of all together
+  // beside its own. `inside` judges the own reading and no other.
+  it('lays a tick on each frame on which a step ticks off, once, on its exact sample and on no other frame, reads each by its own true peak, and lays none in film B (decisions 435 and 437)', () => {
     const pressFrames = [3, 8]
-    const stepFrames = [70, 76, 82, 88]
-    const riserFrame = 88
-    const lastDone = 93
+    const steps = [68, 70, 76, 82]
+    const lastDone = 88
+    const riserFrame = 82
     const frameCount = 96
-    const cutSteps = (steps: number[] | null = stepFrames): Cut => ({
+    // The frames on which a step ticks off, by the form the picture reads them by (src/film/openingPack.ts).
+    const stepFrames = [...steps.slice(1), lastDone]
+    const cutSteps = (named: number[] | null = steps, done: number | null = lastDone): Cut => ({
       ...cutOf(),
       opening: {
         frameCount,
         seconds: frameCount / fps,
-        ...(steps ? { steps } : {}),
-        lastDone,
+        ...(named ? { steps: named } : {}),
+        ...(done === null ? {} : { lastDone: done }),
         cues: [
           ...pressFrames.map((frame) => ({ cue: 'ui-level', frame, at: Math.round((frame / fps) * 1e4) / 1e4, class: 'step', file: 'step-0' })),
           ...keyCues(),
@@ -1475,26 +1486,32 @@ describe('the keys of the opening (decision 330)', () => {
         ],
       },
     })
-    // The sounds of this file hold no riser. One is kept here, so that the fourth tick begins under a sound, as in the film.
+    // The sounds of this file hold no riser. One is kept here, long enough that the last two ticks lie in it, as in the film.
     const stepsKept = copyOf('steps-kept')
-    fs.writeFileSync(path.join(stepsKept, 'riser.wav'), A.encodeWav(A.keepChain(tone(300, 0.1, 0.3), A.classOf('riser')).audio))
+    fs.writeFileSync(path.join(stepsKept, 'riser.wav'), A.encodeWav(A.keepChain(tone(300, 0.3, 0.3), A.classOf('riser')).audio))
     const mix = (o: { cut?: Cut; which?: string; skip?: string[]; gains?: Record<string, number> } = {}): Mixed =>
       A.mixFilm({ cut: o.cut ?? cutSteps(), which: o.which ?? 'a', candidate: 'blockout', keptDir: stepsKept, mapsDir: maps, ...(o.skip ? { skip: o.skip } : {}), ...(o.gains ? { gains: o.gains } : {}) })
+    // The name is the handle of --skip and --gain and stays; `frames` says which frames they are.
     expect(A.STEPS).toMatchObject({ name: 'opening.steps', class: 'step', file: 'step-0', truePeakDb: -12, withinDb: 0.5 })
+    expect(A.STEPS.frames).toBe('the frames on which a build step ticks off: opening.steps of the cut list from the second on, then opening.lastDone')
     expect(A.cueFiles(A.STEPS.name)).toEqual(['step-0'])
+    expect(A.stepDoneFrames((cutSteps() as { opening: unknown }).opening)).toEqual(stepFrames)
+    expect(stepFrames).toEqual([70, 76, 82, 88])
     expect(Number.isInteger((frameCount * rate) / fps)).toBe(true)
     const m = mix()
     const without = mix({ skip: [A.STEPS.name] })
-    // The record: as many ticks as the cut names frames, one on each, in their order, each on the first sample of its
-    // frame, each the one file. None is on the frame of `opening.lastDone`, and none is a cue of the cut list.
+    // The record: as many ticks as steps tick off, one on each of those frames, in their order, each on the first
+    // sample of its frame, each the one file. One is on the frame of `opening.lastDone`, none is on the first frame of
+    // `opening.steps`, and none is a cue of the cut list.
     const bs = m.report.buildSteps
-    expect(bs).toMatchObject({ frames: 'opening.steps', steps: stepFrames.length, laid: stepFrames.length, gainDb: A.STEPS.gainDb, wanted: { truePeakDb: -12, withinDb: 0.5 } })
+    expect(bs).toMatchObject({ frames: A.STEPS.frames, steps: stepFrames.length, laid: stepFrames.length, gainDb: A.STEPS.gainDb, wanted: { truePeakDb: -12, withinDb: 0.5 } })
     expect(bs.ticks.length).toBe(stepFrames.length)
     expect(bs.ticks.map((k) => [k.frame, k.sample, k.file])).toEqual(stepFrames.map((f) => [f, sampleOf(f), 'step-0']))
     expect(stepFrames.every((f) => Number.isInteger(sampleOf(f)))).toBe(true)
-    expect(bs.ticks.some((k) => k.frame === lastDone)).toBe(false)
-    expect(bs.ticks.map((k) => k.alone)).toEqual([true, true, true, false])
-    expect(bs.ticks[3]!.with).toEqual(['riser'])
+    expect(bs.ticks.filter((k) => k.frame === lastDone).length).toBe(1)
+    expect(bs.ticks.some((k) => k.frame === steps[0])).toBe(false)
+    expect(bs.ticks.map((k) => k.alone)).toEqual([true, true, false, false])
+    expect(bs.ticks.map((k) => k.with)).toEqual([undefined, undefined, ['riser'], ['riser']])
     expect(m.report.placed.some((p) => p.cue === 'riser')).toBe(true)
     expect(m.report.placed.some((p) => p.cue === A.STEPS.name)).toBe(false)
     expect(m.report.placed.map((p) => [p.cue, p.frame, p.sample, p.file])).toEqual(without.report.placed.map((p) => [p.cue, p.frame, p.sample, p.file]))
@@ -1527,19 +1544,23 @@ describe('the keys of the opening (decision 330)', () => {
     }
     const loud = stepOverLevel * Math.abs(tick[0]!)
     expect(farFrom(m, stepFrames)).toBeLessThan(1e-9)
-    // The same film is far from one with a tick missing, with one laid twice, with one on another frame, with none.
+    // The same film is far from one with a tick missing, with one laid twice, with one on another frame, with none,
+    // with one more on the first frame of `opening.steps`, and from the film of decision 435, whose ticks lay on the
+    // frames of `opening.steps` themselves: one on the first of them and none on `opening.lastDone`.
     for (const missing of [0, 1, 2, 3]) expect(farFrom(m, stepFrames.filter((_, i) => i !== missing)), `without tick ${missing + 1}`).toBeGreaterThan(0.99 * loud)
     for (const twice of [0, 1, 2, 3]) expect(farFrom(m, [...stepFrames, stepFrames[twice]!]), `with tick ${twice + 1} twice`).toBeGreaterThan(0.99 * loud)
-    expect(farFrom(m, [...stepFrames, lastDone])).toBeGreaterThan(0.99 * loud)
+    expect(farFrom(m, [steps[0]!, ...stepFrames])).toBeGreaterThan(0.99 * loud)
+    expect(farFrom(m, steps)).toBeGreaterThan(0.99 * loud)
     expect(farFrom(m, stepFrames.map((f, i) => (i === 1 ? f + 1 : f)))).toBeGreaterThan(0.99 * loud)
     expect(farFrom(m, [])).toBeGreaterThan(0.99 * loud)
     expect(farFrom(without, [])).toBe(0)
     // Each tick that sounds alone is its file from the first sample of its frame times one number, the same for all,
     // in both channels: the gain of the build steps and of the master. One sample late it is another sound. Between
-    // Send and the first tick, and between two ticks, nothing sounds.
+    // Send and the first tick, and between two ticks that sound alone, nothing sounds: so nothing lies on the first
+    // frame of `opening.steps`, which lies after the end of Send and a tick's length or more before the first tick.
     const g = own(m) * stepOverLevel
     expect(Math.abs(A.db(g) - (A.STEPS.gainDb + m.report.master.gainDb))).toBeLessThan(0.002)
-    for (const f of stepFrames.slice(0, 3)) {
+    for (const f of stepFrames.slice(0, 2)) {
       const from = sampleOf(f)
       let worst = 0
       let late = 0
@@ -1551,13 +1572,60 @@ describe('the keys of the opening (decision 330)', () => {
       expect(worst, `the tick on frame ${f}`).toBeLessThan(1e-12)
       expect(late, `the tick on frame ${f}, one sample late`).toBeGreaterThan(0.1 * g * Math.abs(tick[0]!))
     }
+    expect(sampleOf(steps[0]!)).toBeGreaterThanOrEqual(sampleOf(60) + sent.length)
+    expect(sampleOf(steps[0]!) + tick.length).toBeLessThanOrEqual(sampleOf(stepFrames[0]!))
     expect(A.peak(A.slice(m.audio, sampleOf(60) + sent.length, sampleOf(stepFrames[0]!)))).toBe(0)
-    for (let k = 0; k < 3; k++) expect(A.peak(A.slice(m.audio, sampleOf(stepFrames[k]!) + tick.length, sampleOf(stepFrames[k + 1]!)))).toBe(0)
-    // The count is the count of `opening.steps`: three frames, three ticks; a cut that names none, as cut lists were
-    // before the decision, carries none and is the film without them.
-    const three = mix({ cut: cutSteps(stepFrames.slice(0, 3)) })
+    expect(A.peak(A.slice(m.audio, sampleOf(stepFrames[0]!) + tick.length, sampleOf(stepFrames[1]!)))).toBe(0)
+    expect(A.peak(A.slice(m.audio, sampleOf(stepFrames[1]!) + tick.length, sampleOf(stepFrames[2]!)))).toBe(0)
+    // The level (decision 437). The limiter is not at work on a tick here, so each tick's own samples in the finished
+    // film are the film less the film without the ticks, each at its own gain. `truePeakDb` is the true peak of those
+    // samples: one number for the four, in the riser or out of it. Where a tick sounds alone the film itself reads
+    // that number over the tick's samples and the record keeps no second reading. In the riser the film reads another,
+    // and the record keeps it beside the own one, with the riser's name.
+    const pad = 64
+    const tpOver = (a: Sound, from: number): number => A.db(A.truePeak(A.slice(a, from - pad, from + tick.length + pad)))
+    const ownOnly = A.make(opening, rate)
+    for (let i = 0; i < opening; i++) {
+      ownOnly.L[i] = m.audio.L[i]! - (without.audio.L[i]! * own(m)) / own(without)
+      ownOnly.R[i] = m.audio.R[i]! - (without.audio.R[i]! * own(m)) / own(without)
+    }
+    expect(bs.ticks.map((k) => k.limited)).toEqual([false, false, false, false])
+    expect(new Set(bs.ticks.map((k) => k.truePeakDb)).size).toBe(1)
+    for (const k of bs.ticks) {
+      expect(Math.abs(k.truePeakDb - tpOver(ownOnly, k.sample)), `the own true peak of the tick on frame ${k.frame}`).toBeLessThan(0.001)
+      const together = tpOver(m.audio, k.sample)
+      if (k.alone) {
+        expect(Math.abs(k.truePeakDb - together), `the tick on frame ${k.frame}, alone`).toBeLessThan(0.001)
+        expect('togetherTruePeakDb' in k || 'with' in k, `the tick on frame ${k.frame}, alone`).toBe(false)
+      } else {
+        expect(Math.abs(k.togetherTruePeakDb! - together), `the tick on frame ${k.frame}, in the riser`).toBeLessThan(0.001)
+        expect(Math.abs(k.togetherTruePeakDb! - k.truePeakDb), `the tick on frame ${k.frame}, in the riser`).toBeGreaterThan(A.STEPS.withinDb)
+      }
+    }
+    // `inside` judges the own reading and no other. With the gain moved so that the own true peak is the -12 dB of the
+    // rule, the four are inside, though the film reads outside the band over the two that lie in the riser. A decibel
+    // further the own reading is outside the band, and so are they.
+    expect(bs.inside).toBe(bs.ticks.every((k) => Math.abs(k.truePeakDb - A.STEPS.truePeakDb) <= A.STEPS.withinDb))
+    const toTheRule = A.STEPS.truePeakDb - bs.ticks[0]!.truePeakDb
+    const fit = mix({ gains: { [A.STEPS.name]: toTheRule } }).report.buildSteps
+    for (const k of fit.ticks) expect(Math.abs(k.truePeakDb - A.STEPS.truePeakDb), `the tick on frame ${k.frame}`).toBeLessThan(0.1)
+    expect(fit.ticks.filter((k) => !k.alone).length).toBe(2)
+    for (const k of fit.ticks.filter((x) => !x.alone)) expect(Math.abs(k.togetherTruePeakDb! - A.STEPS.truePeakDb), `the tick on frame ${k.frame}, all together`).toBeGreaterThan(A.STEPS.withinDb)
+    expect(fit.inside).toBe(true)
+    const off = mix({ gains: { [A.STEPS.name]: toTheRule + 1 } }).report.buildSteps
+    for (const k of off.ticks) expect(Math.abs(k.truePeakDb - A.STEPS.truePeakDb), `the tick on frame ${k.frame}`).toBeGreaterThan(A.STEPS.withinDb)
+    expect(off.inside).toBe(false)
+    // The count follows the cut. Three steps: two frames from the second on and the frame the last is done on, three
+    // ticks. Steps and no `opening.lastDone`: the mix lays what the cut can name, the frames from the second on, and
+    // the gate of the final mix refuses that film (held below, with the gate). A cut that names no step, as cut lists
+    // were before decision 435, carries no tick, though it names `opening.lastDone`, and is the film without them.
+    const three = mix({ cut: cutSteps(steps.slice(0, 3)) })
     expect(three.report.buildSteps).toMatchObject({ steps: 3, laid: 3 })
-    expect(three.report.buildSteps.ticks.map((k) => [k.frame, k.sample])).toEqual(stepFrames.slice(0, 3).map((f) => [f, sampleOf(f)]))
+    expect(three.report.buildSteps.ticks.map((k) => [k.frame, k.sample])).toEqual([steps[1]!, steps[2]!, lastDone].map((f) => [f, sampleOf(f)]))
+    const noLast = mix({ cut: cutSteps(steps, null) })
+    expect(noLast.report.buildSteps).toMatchObject({ steps: 3, laid: 3 })
+    expect(noLast.report.buildSteps.ticks.map((k) => [k.frame, k.sample])).toEqual(steps.slice(1).map((f) => [f, sampleOf(f)]))
+    expect([A.stepDoneFrames({ steps, lastDone }), A.stepDoneFrames({ steps }), A.stepDoneFrames({ lastDone }), A.stepDoneFrames({ steps: [], lastDone }), A.stepDoneFrames(undefined)]).toEqual([stepFrames, steps.slice(1), [], [], []])
     const old = mix({ cut: cutSteps(null) })
     expect(old.report.buildSteps).toMatchObject({ steps: 0, laid: 0, ticks: [], inside: true })
     expect(A.encodeWav(old.audio).equals(A.encodeWav(without.audio))).toBe(true)
@@ -1577,6 +1645,84 @@ describe('the keys of the opening (decision 330)', () => {
     expect(A.encodeWav(b.audio).equals(A.encodeWav(mix({ which: 'b', cut: cutSteps(null) }).audio))).toBe(true)
     // Under the name of the build steps only the file of their rule may be asked for.
     expect(() => A.layKeys([{ cue: A.STEPS.name, frame: 3, at: 0.05, class: 'key', file: 'key-0' }], { fps, length: 4800, dir: typing })).toThrow('the build steps ask for the sound key-0 of class key')
+  }, SLOW)
+
+  // Order 446. A tick's own true peak is read from that tick laid by itself. Before, the ticks of the build steps were
+  // read from one sound of them all, so of two ticks whose samples meet each would have read the two together as its
+  // own, and neither named the other. Here one cut names two ticks one frame apart, the second beginning before the
+  // first has ended, and another names two on one frame; the other ticks of each film have no tick near them. The
+  // limiter is not at work on any of them, so a tick alone as the finished film carries it is its file times the gain
+  // of the build steps and of the master, and each tick reads the true peak of that: one number for the four of a
+  // film. A tick that lies in another names the build steps in `with` and keeps the film's reading of all together.
+  it('reads each tick of the build steps by itself where two of them lie in the same samples, and names the other tick (order 446)', () => {
+    const frameCount = 96
+    const pressFrames = [3, 8]
+    const cutWith = (steps: number[], lastDone: number): Cut => ({
+      ...cutOf(),
+      opening: {
+        frameCount,
+        seconds: frameCount / fps,
+        steps,
+        lastDone,
+        cues: [...pressFrames.map((frame) => ({ cue: 'ui-level', frame, at: Math.round((frame / fps) * 1e4) / 1e4, class: 'step', file: 'step-0' })), ...keyCues(), { cue: 'ui-send', frame: 60, at: 1, class: 'send', file: 'send-0' }],
+      },
+    })
+    const mix = (steps: number[], lastDone: number): Mixed => A.mixFilm({ cut: cutWith(steps, lastDone), which: 'a', candidate: 'blockout', keptDir: keysKept, mapsDir: maps })
+    const tick = fileOf('step-0')
+    const opening = sampleOf(frameCount)
+    const pad = 64
+    const tpOver = (a: Sound, from: number): number => A.db(A.truePeak(A.slice(a, from - pad, from + tick.length + pad)))
+    // The film's gain on a tick of a build step, read on the first tick of the level change as the test above reads it,
+    // and ticks at that gain from the first sample of each frame named, with nothing else.
+    const gainOf = (x: Mixed): number => (x.audio.L[sampleOf(pressFrames[0]!)]! / tick[0]!) * A.lin(A.STEPS.gainDb - A.PRESSES.level.gainDb)
+    const ticksOn = (x: Mixed, on: number[]): Sound => {
+      const o = A.make(opening, rate)
+      const g = gainOf(x)
+      for (const f of on) {
+        for (let j = 0; j < tick.length; j++) {
+          o.L[sampleOf(f) + j]! += g * tick[j]!
+          o.R[sampleOf(f) + j]! += g * tick[j]!
+        }
+      }
+      return o
+    }
+    // A tick is longer than a frame, so ticks one frame apart meet; eight frames apart they are out of the meter's reach.
+    expect(tick.length).toBeGreaterThan(sampleOf(1))
+    expect(tick.length + 2 * pad).toBeLessThan(sampleOf(8))
+    const held = (x: Mixed, frames: number[], meet: number[]): void => {
+      const bs = x.report.buildSteps
+      expect(bs.ticks.map((k) => k.frame)).toEqual(frames)
+      expect(bs.ticks.map((k) => k.limited)).toEqual(frames.map(() => false))
+      // Its own: the one tick at the film's gain, and one number for the four.
+      for (const k of bs.ticks) expect(Math.abs(k.truePeakDb - tpOver(ticksOn(x, [k.frame]), k.sample)), `the own true peak of the tick on frame ${k.frame}`).toBeLessThan(0.001)
+      expect(new Set(bs.ticks.map((k) => k.truePeakDb)).size).toBe(1)
+      expect(bs.inside).toBe(Math.abs(bs.ticks[0]!.truePeakDb - A.STEPS.truePeakDb) <= A.STEPS.withinDb)
+      for (const k of bs.ticks) {
+        const film = tpOver(x.audio, k.sample)
+        if (meet.includes(k.frame)) {
+          // The other tick is named, and the reading of all together is the film's, which is the two ticks' there.
+          expect(k.alone, `frame ${k.frame}`).toBe(false)
+          expect(k.with, `frame ${k.frame}`).toEqual([A.STEPS.name])
+          expect(Math.abs(k.togetherTruePeakDb! - film), `frame ${k.frame}`).toBeLessThan(0.001)
+          expect(Math.abs(k.togetherTruePeakDb! - tpOver(ticksOn(x, frames.filter((f) => meet.includes(f))), k.sample)), `frame ${k.frame}`).toBeLessThan(0.001)
+        } else {
+          expect(k.alone, `frame ${k.frame}`).toBe(true)
+          expect('togetherTruePeakDb' in k || 'with' in k, `frame ${k.frame}`).toBe(false)
+          expect(Math.abs(k.truePeakDb - film), `frame ${k.frame}`).toBeLessThan(0.001)
+        }
+      }
+    }
+    // One frame apart: the second begins in the last samples of the first. Each names the other and reads its own.
+    // Over the samples of the second the two together read another number than the tick alone, by more than the
+    // record's last digit: that number was the second tick's "own" while the ticks were read from one sound of them all.
+    const near = mix([64, 70, 71, 80], 88)
+    held(near, [70, 71, 80, 88], [70, 71])
+    const second = near.report.buildSteps.ticks[1]!
+    expect(Math.abs(second.togetherTruePeakDb! - second.truePeakDb)).toBeGreaterThan(0.01)
+    // On one frame: the two together read twice the one, 6.02 dB over it, and each still reads the one.
+    const same = mix([64, 70, 80, 80], 88)
+    held(same, [70, 80, 80, 88], [80])
+    for (const k of same.report.buildSteps.ticks.slice(1, 3)) expect(Math.abs(k.togetherTruePeakDb! - k.truePeakDb - A.db(2)), `frame ${k.frame}`).toBeLessThan(0.001)
   }, SLOW)
 
   it('refuses a key the set does not hold, a file of another class, a key with no frame and a file at another rate', () => {
@@ -1651,8 +1797,9 @@ describe('the keys of the opening (decision 330)', () => {
     expect(set.files.map((f) => f.name)).toEqual([...names, 'send-0', 'step-0'].map((n) => `${n}.wav`))
     // Ruling 335: all twelve are laid (ten were, with two carried), each on its cue: the keys, Send, the level change.
     // Decision 435: step-0 is laid in two places and its use names both, so its use is that sentence where it was the
-    // one word; the other eleven say the word as they did. Each of the twelve is held to its exact text.
-    const stepUse = 'laid: on each of the two presses of the level change (cue ui-level, ruling 335) and on each of the four build steps (the frames of opening.steps in cut/CUTLIST.json, decision 435)'
+    // one word; the other eleven say the word as they did. Each of the twelve is held to its exact text. Decision 437:
+    // the sentence names the frames on which the steps tick off, where it named the frames of opening.steps.
+    const stepUse = 'laid: on each of the two presses of the level change (cue ui-level, ruling 335) and for each of the four build steps on the frame on which the step ticks off (the frames of opening.steps in cut/CUTLIST.json from the second on, then opening.lastDone; decisions 435 and 437)'
     expect(set.files.map((f) => [f.name, f.use])).toEqual(set.files.map((f) => [f.name, f.name === 'step-0.wav' ? stepUse : 'laid']))
     expect(set.files.map((f) => f.cue)).toEqual([...names.map(() => 'key-tap'), 'ui-send', 'ui-level'])
     expect(set.files.map((f) => f.name.replace(/\.wav$/, '')).sort()).toEqual(A.setNames().sort())
@@ -1824,13 +1971,18 @@ describe('the keys of the opening (decision 330)', () => {
     expect(record.typing.level!.peakKey).toEqual(level.peakKey)
   }, SLOW)
 
-  // Decision 435, read in the file itself. A tick on each frame of `opening.steps` of the cut and on no other: each
-  // peaks at -12.0 dBTP within 0.5, the band of the level change's ticks. From the end of Send to the riser nothing
-  // sounds but the ticks that lie there. Where the file of the set is in the workspace, each tick that sounds alone is
-  // that file from the first sample of its frame times the one gain of the build steps and the master's, and the film
-  // under the tick on the riser's frame, less the file at that same gain, is what the riser leaves there, far under
-  // the tick: so that tick too lies once, at the gain of the others. Film B's record names none.
-  it.skipIf(!finalIsHere)('holds a tick on each build step in audio/final/film-a.wav itself, each inside its band, and none in film B (decision 435)', () => {
+  // Decisions 435 and 437, read in the file itself. A tick on each frame on which a step ticks off in the cut and on no
+  // other: the frames of `opening.steps` from the second on, then `opening.lastDone`. From the end of Send to the
+  // riser nothing sounds but the ticks that lie there, so nothing lies on the first frame of `opening.steps`. Each
+  // tick is held by its own true peak, -12.0 dBTP within 0.5, the band of the level change's ticks; over a tick that
+  // sounds alone the film itself reads that number, and over one that lies in the riser the film reads what the record
+  // keeps as the reading of all together. Where the file of the set is in the workspace: each tick that sounds alone
+  // is that file from the first sample of its frame times the one gain of the build steps and the master's; the own
+  // true peak the record names for every tick is the true peak of the file at that gain; and each tick that lies in
+  // the riser is found there by its sample to sample steps, which the low riser hardly has: they fit the file at the
+  // gain of the others, and with the file taken away at that gain hardly a step is left. So that tick too lies once,
+  // at the gain of the others. Film B's record names none.
+  it.skipIf(!finalIsHere)('holds a tick on each frame on which a step ticks off in audio/final/film-a.wav itself, each inside its band by its own true peak, and none in film B (decisions 435 and 437)', () => {
     const cut = A.readJson('cut/CUTLIST.json') as { fps: number; opening: { steps: number[]; lastDone: number; cues: KeyCue[] } }
     const record = A.readJson(finalRecord) as { buildSteps: BuildSteps; levelChange: LevelChange; master: { gainDb: number } }
     const set = A.readJson(path.join(A.KEPT, A.TYPING.dir, 'set.json')) as { files: { name: string; samples: number }[] }
@@ -1838,33 +1990,49 @@ describe('the keys of the opening (decision 330)', () => {
     const steps = cut.opening.steps
     expect(steps.length).toBe((loadConfig() as { intro: { steps: string[] } }).intro.steps.length)
     expect(steps.length).toBeGreaterThan(0)
-    expect(steps).not.toContain(cut.opening.lastDone)
+    // The frames on which a step ticks off, by the form the picture reads them by (src/film/openingPack.ts).
+    const done = [...steps.slice(1), cut.opening.lastDone]
+    expect(done).not.toContain(steps[0])
     const n = set.files.find((f) => f.name === `${A.STEPS.file}.wav`)!.samples
     const riser = cut.opening.cues.find((c) => c.cue === 'riser')!
     const send = cut.opening.cues.find((c) => c.cue === 'ui-send')!
     const riserAt = Math.round(riser.at * rate)
     const bs = record.buildSteps
-    expect(bs).toMatchObject({ frames: A.STEPS.name, steps: steps.length, laid: steps.length, gainDb: A.STEPS.gainDb, wanted: { truePeakDb: A.STEPS.truePeakDb, withinDb: A.STEPS.withinDb }, inside: true })
-    expect(bs.ticks.length).toBe(steps.length)
-    expect(bs.ticks.map((t) => [t.frame, t.sample, t.file])).toEqual(steps.map((f) => [f, (f * rate) / cut.fps, A.STEPS.file]))
+    expect(bs).toMatchObject({ frames: A.STEPS.frames, steps: done.length, laid: done.length, gainDb: A.STEPS.gainDb, wanted: { truePeakDb: A.STEPS.truePeakDb, withinDb: A.STEPS.withinDb }, inside: true })
+    expect(bs.ticks.length).toBe(done.length)
+    expect(bs.ticks.map((t) => [t.frame, t.sample, t.file])).toEqual(done.map((f) => [f, (f * rate) / cut.fps, A.STEPS.file]))
+    expect(bs.ticks.filter((t) => t.frame === cut.opening.lastDone).length).toBe(1)
+    expect(bs.ticks.some((t) => t.frame === steps[0])).toBe(false)
     // The gain is the one of the level change's ticks, which are the same file: the two read alike in the film.
     expect(bs.gainDb).toBe(record.levelChange.gainDb)
     const pad = 64
-    const peaks: number[] = []
-    for (const [i, f] of steps.entries()) {
+    for (const [i, f] of done.entries()) {
       const from = (f * rate) / cut.fps
       expect(Number.isInteger(from)).toBe(true)
-      const tp = A.db(A.truePeak(A.slice(film, from - pad, from + n + pad)))
-      peaks.push(tp)
-      expect(Math.abs(tp - A.STEPS.truePeakDb), `the tick on frame ${f}`).toBeLessThanOrEqual(A.STEPS.withinDb)
-      expect(Math.abs(bs.ticks[i]!.truePeakDb - tp), `the record of the tick on frame ${f}`).toBeLessThan(0.01)
+      const t = bs.ticks[i]!
+      // The own true peak is inside the band, for every tick.
+      expect(Math.abs(t.truePeakDb - A.STEPS.truePeakDb), `the tick on frame ${f}`).toBeLessThanOrEqual(A.STEPS.withinDb)
       // A tick is named alone where no other sound lies in its samples: every one that ends before the riser begins.
-      expect(bs.ticks[i]!.alone, `the tick on frame ${f}`).toBe(from + n <= riserAt)
-      if (!bs.ticks[i]!.alone) expect(bs.ticks[i]!.with).toEqual(['riser'])
+      expect(t.alone, `the tick on frame ${f}`).toBe(from + n <= riserAt)
+      // What the film itself reads over the tick's samples: the own true peak where the tick sounds alone, and what
+      // the record keeps as the reading of all together where it lies in the riser.
+      const tp = A.db(A.truePeak(A.slice(film, from - pad, from + n + pad)))
+      if (t.alone) {
+        expect(Math.abs(t.truePeakDb - tp), `the record of the tick on frame ${f}`).toBeLessThan(0.01)
+        expect('with' in t || 'togetherTruePeakDb' in t, `the record of the tick on frame ${f}`).toBe(false)
+      } else {
+        expect(t.with, `the record of the tick on frame ${f}`).toEqual(['riser'])
+        expect(Math.abs(t.togetherTruePeakDb! - tp), `the record of the tick on frame ${f}, all together`).toBeLessThan(0.01)
+      }
     }
     expect(bs.ticks.filter((t) => t.alone).length).toBeGreaterThan(0)
-    // From the end of Send to the riser nothing sounds but the ticks: no tick lies on another frame there.
+    expect(bs.ticks.filter((t) => !t.alone).length).toBeGreaterThan(0)
+    expect(bs.ticks.find((t) => t.frame === cut.opening.lastDone)!.alone).toBe(false)
+    // From the end of Send to the riser nothing sounds but the ticks: no tick lies on another frame there, and none
+    // on the first frame of `opening.steps`, which lies in that stretch before the first tick.
     let last = (send.frame * rate) / cut.fps + set.files.find((f) => f.name === `${send.file}.wav`)!.samples
+    expect((steps[0]! * rate) / cut.fps).toBeGreaterThanOrEqual(last)
+    expect((steps[0]! * rate) / cut.fps + n).toBeLessThanOrEqual(bs.ticks[0]!.sample)
     for (const t of bs.ticks.filter((k) => k.alone)) {
       expect(t.sample).toBeGreaterThanOrEqual(last)
       expect(A.peak(A.slice(film, last, t.sample)), `before the tick on frame ${t.frame}`).toBe(0)
@@ -1897,13 +2065,40 @@ describe('the keys of the opening (decision 330)', () => {
         expect(worst, `the tick on frame ${t.frame}`).toBeLessThan(2 / 8388608)
         expect(late, `the tick on frame ${t.frame}, one sample late`).toBeGreaterThan(1e-5)
       }
-      // The tick that lies with the riser: the film there less the file at the gain of the others is the riser's
-      // part, 20 dB or more under the tick. With the tick missing or laid twice, what is left is as loud as a tick.
-      for (const [i, t] of bs.ticks.entries()) {
-        if (t.alone) continue
-        let left = 0
-        for (let j = 0; j < n; j++) left = Math.max(left, Math.abs(film.L[t.sample + j]! - one * x[j]!), Math.abs(film.R[t.sample + j]! - one * x[j]!))
-        expect(A.db(left), `under the tick on frame ${t.frame}`).toBeLessThan(peaks[i]! - 20)
+      // The own true peak of the record, for every tick: the true peak of the file at the gain the ticks that sound
+      // alone are laid at.
+      const alone = A.make(n + 2 * pad, rate)
+      for (let j = 0; j < n; j++) alone.L[pad + j] = alone.R[pad + j] = one * x[j]!
+      const ownPeak = A.db(A.truePeak(alone))
+      expect(Math.abs(ownPeak - A.STEPS.truePeakDb)).toBeLessThanOrEqual(A.STEPS.withinDb)
+      for (const t of bs.ticks) expect(Math.abs(t.truePeakDb - ownPeak), `the own true peak of the tick on frame ${t.frame}`).toBeLessThan(0.002)
+      // A tick that lies in the riser, by the steps from one sample to the next, which a tick has and the low riser
+      // hardly has. The film's steps over the tick's samples fit the file's at the gain of the others, within 0.01 dB.
+      // With the file taken away at that gain the largest step left is 30 dB or more under the file's own largest. With
+      // the tick missing or laid twice the fit is off by the whole tick, and a step as large as the file's is left.
+      const step = (a: Float64Array, j: number): number => a[j + 1]! - a[j]!
+      let fileStep = 0
+      for (let j = 0; j < n - 1; j++) fileStep = Math.max(fileStep, Math.abs(one * step(x, j)))
+      for (const t of bs.ticks.filter((k) => !k.alone)) {
+        for (const side of [film.L, film.R]) {
+          const at = side.subarray(t.sample, t.sample + n)
+          let fit = 0
+          let power = 0
+          let left = 0
+          let leftWithout = 0
+          let leftTwice = 0
+          for (let j = 0; j < n - 1; j++) {
+            fit += step(at, j) * step(x, j)
+            power += step(x, j) * step(x, j)
+            left = Math.max(left, Math.abs(step(at, j) - one * step(x, j)))
+            leftWithout = Math.max(leftWithout, Math.abs(step(at, j)))
+            leftTwice = Math.max(leftTwice, Math.abs(step(at, j) - 2 * one * step(x, j)))
+          }
+          expect(Math.abs(A.db(fit / power) - A.db(one)), `the gain of the tick on frame ${t.frame}`).toBeLessThan(0.01)
+          expect(A.db(left), `under the tick on frame ${t.frame}`).toBeLessThan(A.db(fileStep) - 30)
+          expect(A.db(leftWithout), `the tick on frame ${t.frame} left in`).toBeGreaterThan(A.db(fileStep) - 1)
+          expect(A.db(leftTwice), `the tick on frame ${t.frame} taken away twice`).toBeGreaterThan(A.db(fileStep) - 1)
+        }
       }
     }
     // Film B has no opening, and its record names no tick.
@@ -1917,8 +2112,9 @@ describe('the keys of the opening (decision 330)', () => {
   // A are inside the meters' own limits. A refusal leaves the old final files, their records and the ledger byte for
   // byte. The stand-in: the sounds of this file with a record of the set, the opening of the tracked cut (its frames
   // and its file names) over the short body of this file, and old final files planted in the folder.
-  // Decision 435 adds one thing the gate holds: a tick of a build step on each frame of `opening.steps` of the cut and
-  // on no other, once each, from the file of the build steps, and all four inside their limit.
+  // Decisions 435 and 437 add one thing the gate holds: a tick of a build step on each frame on which a step ticks off
+  // in the cut (`opening.steps` from the second on, then `opening.lastDone`) and on no other, once each, from the file
+  // of the build steps, and each inside its limit by its own true peak.
   describe('the gate of the final mix (order 352)', () => {
     type Film = { record: Mixed['report'] & { sha256: string; file: string }; lines: string[]; drops: string[]; ledger: [string, { sha256: string }] }
     type FinalArgs = { cut: Cut; cutFile: string; candidate: string; dir: string; keptDir: string; mapsDir: string; ledgerFile: string; gains?: Record<string, number>; skip?: string[]; measure: (file: string) => { lufs: number; lra: number; truePeakDb: number } }
@@ -2005,10 +2201,12 @@ describe('the keys of the opening (decision 330)', () => {
       expect(a.placed.filter((p) => p.cue === 'ui-level').length).toBe(2)
       expect(a.placed.filter((p) => p.cue === 'ui-send' && p.file === 'send-0').length).toBe(1)
       expect([a.typing.level!.inside, a.levelChange.inside, a.send.inside, a.send.ownTakeLaid]).toEqual([true, true, true, 0])
-      // Decision 435: a tick of a build step on each frame of `opening.steps` of the cut, and all inside their limit.
+      // Decisions 435 and 437: a tick of a build step on each frame on which a step ticks off in the cut, and each
+      // inside its limit.
+      const doneFrames = [...realCut.opening.steps.slice(1), realCut.opening.lastDone]
       expect(F.stepsProblem(a, s.cut)).toBeNull()
-      expect(a.buildSteps).toMatchObject({ steps: realCut.opening.steps.length, laid: realCut.opening.steps.length, inside: true })
-      expect(a.buildSteps.ticks.map((t) => [t.frame, t.file])).toEqual(realCut.opening.steps.map((f) => [f, A.STEPS.file]))
+      expect(a.buildSteps).toMatchObject({ frames: A.STEPS.frames, steps: doneFrames.length, laid: doneFrames.length, inside: true })
+      expect(a.buildSteps.ticks.map((t) => [t.frame, t.file])).toEqual(doneFrames.map((f) => [f, A.STEPS.file]))
       expect(films[0]!.record.buildSteps).toMatchObject({ steps: 0, laid: 0, ticks: [], inside: true })
       // The new files are in place, each the bytes its record names; the blockout has no music, so the old stem went.
       for (const f of films) expect(A.sha256(fs.readFileSync(path.join(s.dir, f.record.file)))).toBe(f.record.sha256)
@@ -2061,8 +2259,9 @@ describe('the keys of the opening (decision 330)', () => {
         ['ui-level', 3, /^the ticks of the level change read -[\d.]+ and -[\d.]+ dB true peak, outside their limits \(-12 dB within 0\.5\)$/],
         ['key-tap', 4, /^the typing's loudest 3 seconds read -[\d.]+ LUFS short term with a true peak of -[\d.]+ dB, outside its limits \(-30 LUFS within 1\.5, no peak over -14 dB\)$/],
         ['ui-send', -3, /^Send reads -[\d.]+ LUFS over its loudest 0\.4 s with a true peak of -[\d.]+ dB, outside its limits \(-32 LUFS within 1, the peak under -6 dB\)$/],
-        // Decision 435: the ticks of the build steps, by the same band as the ticks of the level change.
-        [A.STEPS.name, 3, /^the ticks of the build steps read -[\d.]+, -[\d.]+, -[\d.]+, -[\d.]+ dB true peak, outside their limits \(-12 dB within 0\.5\)$/],
+        // Decisions 435 and 437: the ticks of the build steps, each by its own true peak, by the same band as the ticks
+        // of the level change.
+        [A.STEPS.name, 3, /^the ticks of the build steps read -[\d.]+, -[\d.]+, -[\d.]+, -[\d.]+ dB true peak of their own, outside their limits \(-12 dB within 0\.5\)$/],
       ]
       for (const [cue, by, said] of out) {
         const s = standIn()
@@ -2100,32 +2299,66 @@ describe('the keys of the opening (decision 330)', () => {
       expect(F.gateProblem({ ...report, typing: { ...report.typing, level: { ...report.typing.level!, inside: false } } }, s.cut)).toMatch(/^the typing's loudest 3 seconds read /)
       expect(F.gateProblem({ ...report, send: { ...report.send, inside: false } }, s.cut)).toMatch(/^Send reads /)
       expect(F.gateProblem({ ...report, typing: { ...report.typing, level: null } }, s.cut)).toBe('the typing could not be read in the finished film A (the mix is silent)')
-      // Decision 435. A tick of a build step on each frame of `opening.steps` of the cut and on no other, once each:
-      // the film with them left out is refused, and so is the report with one missing, one twice, one on another
-      // frame, one a sample off, one of another file, a cut with a step moved or a step less, and a level outside.
+      // Decisions 435 and 437. A tick of a build step on each frame on which a step ticks off in the cut and on no
+      // other, once each: the film with them left out is refused, and so is the report with one missing, one twice,
+      // one on another frame (the first frame of `opening.steps` is one), one a sample off, one of another file, a
+      // cut with a step moved, a step less or no frame on which the last step is done, and a level outside.
       const steps = realCut.opening.steps
-      const many = `${steps.length} ticks of the build steps are placed on the frames the cut names`
+      const done = [...steps.slice(1), realCut.opening.lastDone]
+      const many = `${done.length} ticks of the build steps are placed on the frames the cut names`
       expect(steps.length).toBe(4)
+      expect(done.length).toBe(4)
       const left = standIn()
-      expect(refused({ ...left, skip: [A.STEPS.name] })).toBe(`tick of a build step 1 (step-0 on frame ${steps[0]}) is not placed: 0 of ${many}`)
+      expect(refused({ ...left, skip: [A.STEPS.name] })).toBe(`tick of a build step 1 (step-0 on frame ${done[0]}) is not placed: 0 of ${many}`)
       untouched(left)
       const ticks = report.buildSteps.ticks
-      expect(ticks.map((t) => t.frame)).toEqual(steps)
+      expect(ticks.map((t) => t.frame)).toEqual(done)
       const withTicks = (t: StepTick[]): Mixed['report'] => ({ ...report, buildSteps: { ...report.buildSteps, ticks: t, laid: t.length } })
       expect(F.stepsProblem(report, s.cut)).toBeNull()
-      expect(F.gateProblem(withTicks(ticks.filter((_, i) => i !== 2)), s.cut)).toBe(`tick of a build step 3 (step-0 on frame ${steps[2]}) is not placed: 3 of ${many}`)
-      expect(F.gateProblem(withTicks([...ticks, ticks[1]!]), s.cut)).toBe(`tick of a build step 2 (step-0 on frame ${steps[1]}) is placed 2 times`)
-      expect(F.gateProblem(withTicks([...ticks, { ...ticks[3]!, frame: realCut.opening.lastDone }]), s.cut)).toBe(`a tick of a build step is placed on frame ${realCut.opening.lastDone}, which is no frame of the build steps in the cut (${steps.join(', ')})`)
-      expect(F.gateProblem(withTicks(ticks.map((t, i) => (i === 0 ? { ...t, sample: t.sample + 1 } : t))), s.cut)).toBe(`tick of a build step 1 (step-0 on frame ${steps[0]}) begins on sample ${ticks[0]!.sample + 1}, not on the first sample of its frame (${ticks[0]!.sample})`)
-      expect(F.gateProblem(withTicks(ticks.map((t, i) => (i === 3 ? { ...t, file: 'key-0' } : t))), s.cut)).toBe(`tick of a build step 4 (step-0 on frame ${steps[3]}) is placed as key-0, not as the file of the build steps`)
+      expect(F.gateProblem(withTicks(ticks.filter((_, i) => i !== 2)), s.cut)).toBe(`tick of a build step 3 (step-0 on frame ${done[2]}) is not placed: 3 of ${many}`)
+      expect(F.gateProblem(withTicks([...ticks, ticks[1]!]), s.cut)).toBe(`tick of a build step 2 (step-0 on frame ${done[1]}) is placed 2 times`)
+      // The first frame of `opening.steps`, on which the first line comes and no step is done, is no frame of the rule:
+      // a fifth tick there is refused, and so are the four as decision 435 laid them, one there and none on
+      // `opening.lastDone`.
+      expect(F.gateProblem(withTicks([...ticks, { ...ticks[3]!, frame: steps[0]! }]), s.cut)).toBe(`a tick of a build step is placed on frame ${steps[0]}, which is no frame on which a step ticks off in the cut (${done.join(', ')})`)
+      expect(F.gateProblem(withTicks([{ ...ticks[0]!, frame: steps[0]! }, ...ticks.slice(0, 3)]), s.cut)).toBe(`tick of a build step 4 (step-0 on frame ${done[3]}) is not placed: 3 of ${many}`)
+      expect(F.gateProblem(withTicks(ticks.map((t, i) => (i === 0 ? { ...t, sample: t.sample + 1 } : t))), s.cut)).toBe(`tick of a build step 1 (step-0 on frame ${done[0]}) begins on sample ${ticks[0]!.sample + 1}, not on the first sample of its frame (${ticks[0]!.sample})`)
+      expect(F.gateProblem(withTicks(ticks.map((t, i) => (i === 3 ? { ...t, file: 'key-0' } : t))), s.cut)).toBe(`tick of a build step 4 (step-0 on frame ${done[3]}) is placed as key-0, not as the file of the build steps`)
       expect(F.gateProblem({ ...report, buildSteps: { ...report.buildSteps, laid: 3 } }, s.cut)).toBe('4 ticks of the build steps are placed (the report counts 3 for 4 steps), and the cut names 4')
       const stepMoved = gateCut() as { opening: { steps: number[] } }
       stepMoved.opening.steps[1]! += 1
-      expect(F.gateProblem(report, stepMoved)).toBe(`tick of a build step 2 (step-0 on frame ${steps[1]! + 1}) is not placed: 3 of ${many}`)
+      expect(F.gateProblem(report, stepMoved)).toBe(`tick of a build step 1 (step-0 on frame ${steps[1]! + 1}) is not placed: 3 of ${many}`)
+      const lastMoved = gateCut() as { opening: { lastDone: number } }
+      lastMoved.opening.lastDone += 1
+      expect(F.gateProblem(report, lastMoved)).toBe(`tick of a build step 4 (step-0 on frame ${done[3]! + 1}) is not placed: 3 of ${many}`)
+      // Nothing is laid on the first frame of `opening.steps`, so the gate holds nothing to it.
+      const firstMoved = gateCut() as { opening: { steps: number[] } }
+      firstMoved.opening.steps[0]! += 1
+      expect(F.gateProblem(report, firstMoved)).toBeNull()
       const stepLess = gateCut() as { opening: { steps: number[] } }
       stepLess.opening.steps.pop()
       expect(F.gateProblem(report, stepLess)).toBe('the cut names 3 build steps in the opening, and the opening has 4')
-      expect(F.gateProblem({ ...report, buildSteps: { ...report.buildSteps, inside: false } }, s.cut)).toMatch(/^the ticks of the build steps read -[\d.]+, -[\d.]+, -[\d.]+, -[\d.]+ dB true peak, outside their limits \(-12 dB within 0\.5\)$/)
+      // A cut that names the steps and no frame on which the last is done: the mix lays the three ticks it can name,
+      // and the gate refuses the film, here in the final mix itself, which leaves every old file as it was.
+      const lastLess = gateCut() as { opening: { lastDone?: number } }
+      delete lastLess.opening.lastDone
+      const noLast = 'the cut names 4 build steps in the opening and no frame on which the last of them is done (opening.lastDone), so the last check mark has no tick'
+      expect(F.gateProblem(report, lastLess)).toBe(noLast)
+      const lastLeft = standIn()
+      expect(refused({ ...lastLeft, cut: lastLess })).toBe(noLast)
+      untouched(lastLeft)
+      expect(F.gateProblem({ ...report, buildSteps: { ...report.buildSteps, inside: false } }, s.cut)).toMatch(/^the ticks of the build steps read -[\d.]+, -[\d.]+, -[\d.]+, -[\d.]+ dB true peak of their own, outside their limits \(-12 dB within 0\.5\)$/)
+      // Decision 437: the gate judges each tick's own true peak. A tick that lies in another sound passes with a
+      // reading of all together far outside the band, as long as its own is inside and the other sound is named. With
+      // its own reading outside the band it is refused, though the record says inside. One that does not sound alone
+      // and names no other sound, or keeps no reading of all together, is refused.
+      const inRiser = (more: Partial<StepTick>): Mixed['report'] => withTicks(ticks.map((t, i) => (i === 3 ? { ...t, alone: false, with: ['riser'], togetherTruePeakDb: -6.6, ...more } : t)))
+      expect(F.gateProblem(inRiser({}), s.cut)).toBeNull()
+      expect(F.gateProblem(inRiser({ truePeakDb: -11.49 }), s.cut)).toMatch(/^the ticks of the build steps read -[\d.]+, -[\d.]+, -[\d.]+, -11\.49 dB true peak of their own, outside their limits \(-12 dB within 0\.5\)$/)
+      expect(F.gateProblem(inRiser({ truePeakDb: -12.51 }), s.cut)).toMatch(/^the ticks of the build steps read -[\d.]+, -[\d.]+, -[\d.]+, -12\.51 dB true peak of their own, outside their limits \(-12 dB within 0\.5\)$/)
+      const unnamed = `the tick of a build step on frame ${done[3]} does not sound alone, and the report names no other sound there or no true peak of all together`
+      expect(F.gateProblem(inRiser({ togetherTruePeakDb: undefined }), s.cut)).toBe(unnamed)
+      expect(F.gateProblem(inRiser({ with: [] }), s.cut)).toBe(unnamed)
       const bare = Object.fromEntries(Object.entries(report).filter(([k]) => k !== 'buildSteps')) as unknown as Mixed['report']
       expect(F.gateProblem(bare, s.cut)).toBe('the report of film A names no ticks of the build steps')
     }, SLOW)
@@ -2181,8 +2414,8 @@ describe('the keys of the opening (decision 330)', () => {
     // publication stopped, for the next run to find.
     describe('a saved cut held in full, one final mix at a time, and a publication that says where it stopped (order 365)', () => {
       type More = FinalArgs & { moved?: (file: string) => void; say?: (line: string) => void }
-      type Fresh = { fps: number; plan: { fps: number; frameCount: number; seconds: number }; cues: (KeyCue & Record<string, unknown>)[] }
-      type SavedCut = { fps: number; opening: { fps: number; frameCount: number; seconds: number; cues: (KeyCue & Record<string, unknown>)[] } }
+      type Fresh = { fps: number; plan: { fps: number; frameCount: number; seconds: number; steps: number[]; lastDone: number }; cues: (KeyCue & Record<string, unknown>)[] }
+      type SavedCut = { fps: number; opening: { fps: number; frameCount: number; seconds: number; steps?: number[]; lastDone?: number; cues: (KeyCue & Record<string, unknown>)[] } }
       type Marker = { time: string; pid: number; files: { staged: string; final: string; sha256: string }[]; drops: string[] }
       const G = finalmixLib as unknown as { finalMix(o: More): Film[]; LOCK_NAME: string; MARKER_NAME: string; leftByADeadRun(lock: unknown): boolean }
       const K = cutcheckLib as unknown as { freshOpening(): Promise<Fresh>; timingDifference(fresh: Fresh, saved: SavedCut): string | null }
@@ -2278,21 +2511,219 @@ describe('the keys of the opening (decision 330)', () => {
         expect(changed((c) => void (c.opening.cues.find((e) => e.cue === 'riser')!.frame += 2))).toMatch(/^the riser of the opening is on frame \d+ in the saved cut, and on frame \d+ in the cut the config gives$/)
       }, SLOW)
 
+      // Order 446, on decision 437. The mix lays a tick on each frame on which a build step ticks off, and it reads
+      // those frames from the saved cut: `opening.steps` from the second on, then `opening.lastDone`. They are no cues,
+      // so the hold compares them with the plan the source draws now, as it compares the cues: `steps` count for count
+      // and frame for frame, `lastDone` as the one frame it is. The frames are read from the cut and the plan and are
+      // typed nowhere, but for the case the reviewer of order 444 measured: the saved `lastDone` alone, 714 made 720.
+      it('holds the frames of the build steps and the frame on which the last of them is done, each alone (order 446)', async () => {
+        const fresh = await K.freshOpening()
+        const steps = fresh.plan.steps
+        const last = fresh.plan.lastDone
+        expect(steps.length).toBe((loadConfig() as { intro: { steps: string[] } }).intro.steps.length)
+        expect(steps.length).toBeGreaterThan(1)
+        expect(Number.isInteger(last)).toBe(true)
+        // The saved cut as it is committed has the plan's frames, and the hold passes it.
+        expect(savedCut().opening.steps).toEqual(steps)
+        expect(savedCut().opening.lastDone).toBe(last)
+        expect(K.timingDifference(fresh, savedCut())).toBeNull()
+        // The frames the mix lays its ticks on. Whenever a change of the saved cut moves one of them, the hold has a line.
+        const ticksOf = (c: SavedCut): string => JSON.stringify(A.stepDoneFrames(c.opening))
+        const changed = (f: (c: SavedCut) => void): string | null => {
+          const c = savedCut()
+          f(c)
+          const line = K.timingDifference(fresh, c)
+          if (ticksOf(c) !== ticksOf(savedCut())) expect(line, `the ticks would lie on ${ticksOf(c)}`).not.toBeNull()
+          return line
+        }
+        const LAST = 'the last check mark of the build steps (opening.lastDone) is'
+        // The reviewer's case, with its own frames.
+        expect(last).toBe(714)
+        expect(changed((c) => void (c.opening.lastDone = 720))).toBe(`${LAST} on frame 720 in the saved cut, and on frame 714 in the cut the config gives`)
+        // The same by one frame, later and earlier.
+        for (const by of [1, -1]) expect(changed((c) => void (c.opening.lastDone = last + by))).toBe(`${LAST} on frame ${last + by} in the saved cut, and on frame ${last} in the cut the config gives`)
+        // One frame of the steps alone, each in turn, later and earlier: the first too, on which no tick lies.
+        for (const [i, frame] of steps.entries()) {
+          for (const by of [1, -1]) expect(changed((c) => void (c.opening.steps![i] = frame + by)), `step ${i + 1}`).toBe(`build step ${i + 1} of the opening is on frame ${frame + by} in the saved cut, and on frame ${frame} in the cut the config gives`)
+        }
+        // One step fewer, one step more, and the first one gone.
+        const counts = (has: number): string => `the saved cut holds ${has} build steps in the opening and the config gives ${steps.length}`
+        expect(changed((c) => void c.opening.steps!.pop())).toBe(`${counts(steps.length - 1)}: build step ${steps.length} on frame ${steps.at(-1)} is not in it`)
+        expect(changed((c) => void c.opening.steps!.push(last))).toBe(`${counts(steps.length + 1)}: build step ${steps.length + 1} on frame ${last} is not in the config's cut`)
+        expect(changed((c) => void c.opening.steps!.shift())).toBe(`build step 1 of the opening is on frame ${steps[1]} in the saved cut, and on frame ${steps[0]} in the cut the config gives`)
+        expect(changed((c) => void (c.opening.steps = []))).toBe(`${counts(0)}: build step 1 on frame ${steps[0]} is not in it`)
+        // The steps absent, the frame of the last check mark absent, and both.
+        const none = `the saved cut holds no list of build steps in the opening (opening.steps), and the config gives ${steps.length}, on frames ${steps.join(', ')}`
+        expect(changed((c) => void delete c.opening.steps)).toBe(none)
+        expect(changed((c) => void delete c.opening.lastDone)).toBe(`${LAST} on no frame in the saved cut, and on frame ${last} in the cut the config gives`)
+        expect(
+          changed((c) => {
+            delete c.opening.steps
+            delete c.opening.lastDone
+          }),
+        ).toBe(none)
+        // What is no list and what is no number is not the plan's either, and the line says what the saved cut has.
+        expect(changed((c) => void ((c.opening as { steps?: unknown }).steps = steps.length))).toBe(none)
+        expect(changed((c) => void ((c.opening as { steps?: unknown }).steps = steps.map((f, i) => (i === 1 ? null : f))))).toBe(`build step 2 of the opening is on no frame in the saved cut, and on frame ${steps[1]} in the cut the config gives`)
+        expect(changed((c) => void ((c.opening as { lastDone?: unknown }).lastDone = String(last)))).toBe(`${LAST} on frame "${last}" in the saved cut, and on frame ${last} in the cut the config gives`)
+        expect(changed((c) => void ((c.opening as { lastDone?: unknown }).lastDone = null))).toBe(`${LAST} on no frame in the saved cut, and on frame ${last} in the cut the config gives`)
+        // The first difference is the one named: what the hold compared before comes before the steps, and the steps
+        // come before the frame of the last check mark.
+        expect(
+          changed((c) => {
+            c.opening.lastDone = last + 6
+            c.opening.cues.find((e) => e.cue === 'riser')!.at += 0.05
+          }),
+        ).toMatch(/^the riser of the opening \(frame \d+\) is at /)
+        expect(
+          changed((c) => {
+            c.opening.lastDone = last + 6
+            c.opening.steps![1]! += 1
+          }),
+        ).toBe(`build step 2 of the opening is on frame ${steps[1]! + 1} in the saved cut, and on frame ${steps[1]} in the cut the config gives`)
+      }, SLOW)
+
+      // The reviewer's case of order 444 through the tool as it is run. The stand-in is one whose final mix passes its
+      // gate: the gains its sounds need are typed after --gain, and with the cut the source gives the command publishes
+      // both films. With the saved `lastDone` alone moved from 714 to 720 the same command stops at the hold with its
+      // one line, before a sound is read, and every final file and the ledger keep their bytes and their times. Before
+      // order 446 that command exited 0 and published a fourth tick six frames after its check mark.
+      it("the tool refuses a saved cut whose last check mark is six frames late with nothing else changed, where the same command with the source's cut passes the gate and publishes (order 446)", () => {
+        const typed = Object.keys(gains).length ? ['--gain', Object.entries(gains).map(([cue, db]) => `${cue}=${db}`).join(',')] : []
+        const s = standIn()
+        const saved = JSON.parse(fs.readFileSync(s.cutFile, 'utf8')) as SavedCut
+        expect(saved.opening.lastDone).toBe(714)
+        saved.opening.lastDone = 720
+        fs.writeFileSync(s.cutFile, JSON.stringify(saved))
+        const before = listing(s.root)
+        const r = toolWith(s.root, typed)
+        expect(r.err).toEqual(['cut/CUTLIST.json is not the cut of this config: the last check mark of the build steps (opening.lastDone) is on frame 720 in the saved cut, and on frame 714 in the cut the config gives. Run npm run cut, then mix again. Nothing was read, drawn or written.'])
+        expect(r.out).toEqual([])
+        expect(r.status).toBe(1)
+        expect(listing(s.root)).toEqual(before)
+        untouched(s)
+        // The same stand-in and the same command with the cut the source gives: the hold passes, the gate passes and
+        // the films are published, the ticks of the build steps on the plan's frames. So the refusal is the hold's.
+        fs.writeFileSync(s.cutFile, JSON.stringify(gateCut()))
+        const ok = toolWith(s.root, typed)
+        expect(ok.err).toEqual([])
+        expect(ok.status).toBe(0)
+        expect(ok.out.at(-1)).toMatch(/^ {2}the gate of the final mix passed: /)
+        const film = JSON.parse(fs.readFileSync(path.join(s.dir, 'film-a.json'), 'utf8')) as Mixed['report'] & { sha256: string }
+        expect(film.buildSteps.ticks.map((t) => t.frame)).toEqual(A.stepDoneFrames(realCut.opening))
+        expect(shaOf(path.join(s.dir, 'film-a.wav'))).toBe(film.sha256)
+      }, SLOW)
+
+      // Order 446. What is typed after --skip and --gain reaches the final mix, held here by what the tool does and not
+      // by how its text is spelled. The stand-in's sounds need the gains found above to read inside their bands: with
+      // none typed the gate refuses the film and nothing is replaced, and with them typed the same command publishes.
+      // The published records then name the skip and the gains as they were typed, the mix has left the skipped cue
+      // out for that reason, and each gain of the set is the rule's gain plus the one typed.
+      it('the skips and the gains typed on the command line reach the final mix and both published records (order 446)', () => {
+        const names = Object.keys(gains)
+        expect(names).toEqual(expect.arrayContaining(['key-tap', 'ui-level', 'ui-send', A.STEPS.name]))
+        const skipped = 'glass-clink'
+        expect((gateCut() as { cues: { cue: string }[] }).cues.some((c) => c.cue === skipped)).toBe(true)
+        const gainText = Object.entries(gains).map(([cue, db]) => `${cue}=${db}`).join(',')
+        const s = standIn()
+        const bare = toolWith(s.root, ['--skip', skipped])
+        expect(bare.status).toBe(1)
+        expect(bare.out).toEqual([])
+        expect(bare.err.length).toBe(1)
+        expect(bare.err[0]).toMatch(/^the final mix is refused: the typing's loudest 3 seconds read .* outside its limits \(.*\)\. Nothing in audio\/final\/ and no record was replaced\.$/)
+        untouched(s)
+        const r = toolWith(s.root, ['--skip', skipped, '--gain', gainText])
+        expect(r.err).toEqual([])
+        expect(r.status).toBe(0)
+        type Published = Mixed['report'] & { args: { skip: string[]; gains: Record<string, number>; music: string | null }; sha256: string }
+        const read = (name: string): Published => JSON.parse(fs.readFileSync(path.join(s.dir, name), 'utf8')) as Published
+        for (const name of ['film-a.json', 'film-b.json']) {
+          const film = read(name)
+          expect(film.args, name).toEqual({ skip: [skipped], gains, music: null })
+          expect(film.skipped.filter((x) => x.cue === skipped).map((x) => x.why), name).toEqual(['left out by --skip'])
+          expect(film.placed.some((x) => x.cue === skipped), name).toBe(false)
+          expect(shaOf(path.join(s.dir, name.replace('.json', '.wav'))), name).toBe(film.sha256)
+        }
+        const a = read('film-a.json')
+        expect(a.typing.gainDb).toBeCloseTo(A.TYPING.gainDb + gains['key-tap']!, 3)
+        expect(a.levelChange.gainDb).toBeCloseTo(A.PRESSES.level.gainDb + gains['ui-level']!, 3)
+        expect(a.send.gainDb).toBeCloseTo(A.PRESSES.send.gainDb + gains['ui-send']!, 3)
+        expect(a.buildSteps.gainDb).toBeCloseTo(A.STEPS.gainDb + gains[A.STEPS.name]!, 3)
+        // The same film through the library with the same skip and the same gains: the published record is its record.
+        const lib = A.mixFilm({ cut: gateCut(), which: 'a', candidate: 'blockout', keptDir: s.keptDir, mapsDir: maps, skip: [skipped], gains }).report
+        expect(a.placed.map((x) => [x.cue, x.sample])).toEqual(lib.placed.map((x) => [x.cue, x.sample]))
+        expect(a.buildSteps.ticks.map((t) => [t.frame, t.truePeakDb])).toEqual(lib.buildSteps.ticks.map((t) => [t.frame, t.truePeakDb]))
+      }, SLOW)
+
       it('the hold of the saved cut comes before the final mix and its gate on every path of the tools', () => {
         const mix = fs.readFileSync(path.join('tools', 'mix.mjs'), 'utf8')
-        const hold = mix.indexOf('const cut = await holdSavedCut(cutFile)')
-        const final = mix.indexOf('films = finalMix({ cut, cutFile,')
+        // Order 446: the tool's text is read with any spacing between its words (`\s*` where a space or a line end may
+        // stand), so a reformatted tool is the same tool to this test.
+        const count = (text: string, re: RegExp): number => [...text.matchAll(re)].length
+        const hold = mix.search(/\bconst\s+cut\s*=\s*await\s+holdSavedCut\(\s*cutFile\s*\)/)
+        const final = mix.search(/\bfilms\s*=\s*finalMix\(/)
         expect(hold).toBeGreaterThan(-1)
         expect(final).toBeGreaterThan(hold)
         // One call of the final mix in the tool, with the cut the hold gave back, and no other use of the gate's file.
-        expect(mix.split('finalMix(').length - 1).toBe(1)
+        expect(count(mix, /\bfinalMix\s*\(/g)).toBe(1)
         expect(mix.slice(0, hold)).not.toMatch(/process\.argv\.slice\(2\)[\s\S]*mixOne\(/)
         const others = [...fs.readdirSync('tools').map((n) => path.join('tools', n)), ...fs.readdirSync(path.join('tools', 'lib')).map((n) => path.join('tools', 'lib', n))].filter((f) => f.endsWith('.mjs') && f !== path.join('tools', 'mix.mjs') && f !== path.join('tools', 'lib', 'finalmix.mjs'))
         expect(others.length).toBeGreaterThan(20)
         for (const f of others) expect(fs.readFileSync(f, 'utf8'), f).not.toContain('finalmix.mjs')
+        // The tool hands the final mix the skips and the gains of the command line as they are: each is made once, from
+        // the arguments, is changed nowhere after, and is given to the final mix by its own name; the stand-in's part
+        // of the call names its three places and nothing else, and without a stand-in that part is empty. So the `args`
+        // of the film's record, which the tests of decision 436 hold to no skip and no gain, are what the film was
+        // mixed with. Read from the tool's text, with no sound file.
+        // Order 446: what the tool does with them is held by the test above, through the command line. These lines
+        // keep what a run cannot show, that neither is changed on any path, and they no longer rest on the tool's
+        // spacing: `forwards` gives the statements a text fails, and it is itself held below, against the tool's text
+        // spaced another way (none failed) and against the tool's text with one change put in (one failed, each time).
+        const forwards = (text: string): string[] => {
+          const failed: string[] = []
+          const calls = [...text.matchAll(/\bfilms\s*=\s*finalMix\(\s*\{\s*cut\s*,\s*cutFile\s*,\s*candidate\s*,\s*musicFile\s*,\s*skip\s*,\s*gains\s*,\s*\.\.\.\(\s*standIn\s*\?\s*\{([^{}]*)\}\s*:\s*\{\s*\}\s*\)\s*,?\s*\}\s*\)(?=[ \t]*\r?\n)/g)]
+          if (calls.length !== 1 || count(text, /\bfinalMix\s*\(/g) !== 1) failed.push('one call of the final mix, with skip and gains by their own names')
+          else if ([...calls[0]![1]!.matchAll(/(\w+)\s*:/g)].map((m) => m[1]).join(', ') !== 'dir, keptDir, ledgerFile') failed.push("the stand-in's part names its three places and nothing else")
+          if (count(text, /\bconst\s+skip\s*=\s*\(\s*text\(\s*'skip'\s*\)\s*\?\?\s*''\s*\)\s*\.split\(\s*','\s*\)\s*\.filter\(\s*Boolean\s*\)/g) !== 1) failed.push('skip is made once, from --skip')
+          if (count(text, /\bconst\s+gains\s*=\s*Object\.fromEntries\(/g) !== 1) failed.push('gains is made once, from --gain')
+          if (count(text, /\b(?:const|let|var)\s+(?:skip|gains)\b/g) !== 2) failed.push('each is declared once')
+          if (/(?<!\bconst\s+)\b(?:skip|gains)\s*(?:=[^=>]|\[[^\]]*\]\s*=[^=]|\.\w+\s*=[^=>]|\.(?:push|splice|pop|shift|unshift|sort|reverse|fill)\()/.test(text)) failed.push('neither is changed after it is made')
+          if (/Object\.assign\(\s*(?:skip|gains)\b|delete\s+(?:skip|gains)\b|\b(?:let|var)\s+(?:skip|gains)\b/.test(text)) failed.push('neither can be changed after it is made')
+          return failed
+        }
+        expect(forwards(mix)).toEqual([])
+        // The same tool spaced another way: three spaces for one, and a line end after every opening bracket, before
+        // every closing one and after every comma that no quote follows. The spelling the test read before is gone
+        // from that text, and no statement fails.
+        const respaced = mix
+          .replace(/ /g, '   ')
+          .replace(/([{(])/g, '$1\n')
+          .replace(/([})])/g, '\n$1')
+          .replace(/,(?!')/g, ',\n')
+        expect(respaced).not.toContain('films = finalMix({ cut, cutFile,')
+        expect(respaced).not.toContain("const skip = (text('skip') ?? '').split(',').filter(Boolean)")
+        expect(forwards(respaced)).toEqual([])
+        // One change put in before the call, or in the call itself: each fails a statement.
+        const before = (line: string): string => mix.replace(/\n([ \t]*)films\s*=\s*finalMix\(/, (whole: string, pad: string) => `\n${pad}${line}${whole}`)
+        for (const line of ["skip.push('ui-send')", 'skip.length = 0', "skip[0] = 'riser'", 'skip.splice(0)', 'gains.music = -3', "gains['key-tap'] = 0", 'skip = []', 'gains = {}', 'Object.assign(gains, { music: -3 })', 'delete gains.music', 'let skip = []']) {
+          const changed = before(line)
+          expect(changed, line).toContain(line)
+          expect(forwards(changed), line).not.toEqual([])
+        }
+        const inCall = (from: RegExp, to: string): string[] => {
+          const changed = mix.replace(from, to)
+          expect(changed, to).not.toBe(mix)
+          return forwards(changed)
+        }
+        expect(inCall(/musicFile,\s*skip,\s*gains,/, 'musicFile, skip: [], gains,')).toEqual(['one call of the final mix, with skip and gains by their own names'])
+        expect(inCall(/musicFile,\s*skip,\s*gains,/, 'musicFile, skip, gains: {},')).toEqual(['one call of the final mix, with skip and gains by their own names'])
+        expect(inCall(/musicFile,\s*skip,\s*gains,/, 'musicFile, gains,')).toEqual(['one call of the final mix, with skip and gains by their own names'])
+        expect(inCall(/\(standIn\s*\?\s*\{\s*dir:/, '(standIn ? { skip: [], dir:')).toEqual(["the stand-in's part names its three places and nothing else"])
+        // The call is the whole of its statement: nothing follows its closing bracket on the line.
+        expect(inCall(/(\{\s*\}\s*\)\s*\}\s*\))([ \t]*\r?\n)/, '$1.slice(0)$2')).toEqual(['one call of the final mix, with skip and gains by their own names'])
         // The gate takes its rate from the cut it is given, the one the hold passed.
         const gate = fs.readFileSync(path.join('tools', 'lib', 'finalmix.mjs'), 'utf8')
-        expect(gate).toContain('const problem = gateProblem(films[1].record, cut)')
+        expect(gate).toMatch(/\bconst\s+problem\s*=\s*gateProblem\(\s*films\[1\]\.record\s*,\s*cut\s*\)/)
       })
 
       // C: two runs on one destination at the same time, in both orders. The second run is the tool as it is run, in a
@@ -3252,9 +3683,10 @@ describe('the keys of the opening (decision 330)', () => {
 // Decision 436 of kit/PROGRESS.md. The sound files are not in git. Where they are missing, the two tests above that read
 // audio/final/film-a.wav are skipped, and the tests on made-up sounds take each gain from its own rule, so a gain
 // changed in tools/lib/audio.mjs with no new final mix passed every test that ran there. These tests read no sound
-// file. They hold each rule of the opening against two tracked files: the record of the shipped mix,
-// audio/final/film-a.json, which names the gain each sound was laid at and what the finished film read there, and the
-// cut list. The gain of the rule is the gain of the record. The record names one sound on each frame the cut names,
+// file. They hold each rule of the opening against three tracked files: the record of the shipped mix,
+// audio/final/film-a.json, which names the gain each sound was laid at and what the finished film read there, the cut
+// list, and the record of the carried set, audio/kept/typing/set.json, which names the sha256 of each file the mix may
+// lay. The gain of the rule is the gain of the record. The record names one sound on each frame the cut names,
 // from the first sample of that frame, and none on another frame. What the record read lies inside the limit the rule
 // asks. The mix was made with no gain given by hand and nothing left out, from the files the set's record names. So a
 // changed gain is red here until the film is mixed again and its record is committed.
@@ -3285,6 +3717,16 @@ describe('the gains of the opening held against the record of the shipped mix, w
   const shippedCut = (): ShippedCut => A.readJson('cut/CUTLIST.json') as ShippedCut
   const ofSet = (name: string): string | undefined => (A.readJson(path.join(A.KEPT, A.TYPING.dir, 'set.json')) as { files: { name: string; sha256: string }[] }).files.find((f) => f.name === `${name}.wav`)?.sha256
   const how = (rule: string, entry: string): string => `${rule} of tools/lib/audio.mjs against ${entry} of audio/final/film-a.json: after a change of the gain the film is mixed again (npm run mix -- --final) and its record committed`
+  // The record holds a gain as the mix writes it, rounded to three decimals (`round(gainDb, 3)` in
+  // tools/lib/audio.mjs), and a sample as the mix and its gate find it from a frame (`Math.round((frame * rate) / fps)`).
+  // These tests take both by the same forms. A rule's gain with more than three decimals is red by itself, since the
+  // record could not tell it from its neighbours: so the rounding lets no changed gain through.
+  const recorded = (gainDb: number, rule: string): number | null => {
+    const held = A.round(gainDb, 3)
+    expect(held, `${rule} of tools/lib/audio.mjs has more decimals than the three its record holds`).toBe(gainDb)
+    return held
+  }
+  const firstSample = (frame: number, cut: ShippedCut): number => Math.round((frame * rate) / cut.fps)
   // The mix as it was run: nothing left out and no gain given by hand, so each gain the record names is the gain of
   // its rule on that day. And each file it laid is the file the set's record names.
   const madeByTheRules = (record: Shipped, files: string[]): void => {
@@ -3297,20 +3739,74 @@ describe('the gains of the opening held against the record of the shipped mix, w
     }
   }
 
-  it('holds the gain of the build steps: the gain of the rule is the gain the record names, with one tick on each frame of opening.steps and each read inside its band', () => {
+  it('holds the gain of the build steps: the gain of the rule is the gain the record names, with one tick on each frame on which a step ticks off and each inside its band by its own true peak', () => {
     const cut = shippedCut()
     const record = shipped()
     const steps = cut.opening.steps
+    // The frames on which a step ticks off (decision 437), by the form the picture reads them by.
+    const done = [...steps.slice(1), cut.opening.lastDone]
     const bs = record.buildSteps
     expect(steps.length).toBeGreaterThan(0)
-    expect(steps).not.toContain(cut.opening.lastDone)
-    expect(A.STEPS.gainDb, how('STEPS.gainDb', 'buildSteps.gainDb')).toBe(bs.gainDb)
+    expect(Number.isInteger(cut.opening.lastDone)).toBe(true)
+    expect(done).not.toContain(steps[0])
+    expect(recorded(A.STEPS.gainDb, 'STEPS.gainDb'), how('STEPS.gainDb', 'buildSteps.gainDb')).toBe(bs.gainDb)
     madeByTheRules(record, [A.STEPS.file])
-    // One tick on each frame of the cut's build steps and on no other, from the first sample of its frame.
-    expect(bs).toMatchObject({ frames: A.STEPS.name, steps: steps.length, laid: steps.length, wanted: { truePeakDb: A.STEPS.truePeakDb, withinDb: A.STEPS.withinDb }, inside: true })
-    expect(bs.ticks.map((t) => [t.frame, t.sample, t.file])).toEqual(steps.map((f) => [f, (f * rate) / cut.fps, A.STEPS.file]))
-    // What the finished film read on each tick lies inside the band of the rule.
-    for (const t of bs.ticks) expect(Math.abs(t.truePeakDb - A.STEPS.truePeakDb), `the tick on frame ${t.frame}`).toBeLessThanOrEqual(A.STEPS.withinDb)
+    // One tick on each frame on which a step ticks off and on no other, from the first sample of its frame: so one on
+    // `opening.lastDone` and none on the first frame of `opening.steps`.
+    expect(bs).toMatchObject({ frames: A.STEPS.frames, steps: done.length, laid: done.length, wanted: { truePeakDb: A.STEPS.truePeakDb, withinDb: A.STEPS.withinDb }, inside: true })
+    expect(bs.ticks.map((t) => [t.frame, t.sample, t.file])).toEqual(done.map((f) => [f, firstSample(f, cut), A.STEPS.file]))
+    // What the finished film carries of each tick, its own true peak, lies inside the band of the rule. A tick that
+    // does not sound alone names the other sound and keeps the film's reading of all together, which the band does not
+    // hold; one that sounds alone keeps neither. Each says whether the limiter was at work in its samples.
+    for (const t of bs.ticks) {
+      expect(Math.abs(t.truePeakDb - A.STEPS.truePeakDb), `the tick on frame ${t.frame}`).toBeLessThanOrEqual(A.STEPS.withinDb)
+      expect(typeof t.limited, `the tick on frame ${t.frame}`).toBe('boolean')
+      if (t.alone) expect('with' in t || 'togetherTruePeakDb' in t, `the tick on frame ${t.frame}`).toBe(false)
+      else {
+        expect(t.with?.length, `the tick on frame ${t.frame}`).toBeGreaterThan(0)
+        expect(Number.isFinite(t.togetherTruePeakDb), `the tick on frame ${t.frame}`).toBe(true)
+      }
+    }
+    // A tick that begins on the riser's frame or after it lies in the riser and names it.
+    const riser = cut.opening.cues.find((c) => c.cue === 'riser')!
+    for (const t of bs.ticks.filter((k) => k.frame >= riser.frame)) expect(t.with, `the tick on frame ${t.frame}`).toEqual(['riser'])
+  })
+
+  // Decision 437. The picture gives a step its check mark on a frame, and the mix lays the tick on that frame. Both
+  // read the frames from the opening of the same cut list by one form: `opening.steps` from the second on, then
+  // `opening.lastDone`. Here the frames the mix lays (stepDoneFrames) are handed to the picture's own judge
+  // (timingDifference of src/film/openingPack.ts, which holds what each drawn frame of the opening shows against the
+  // plan). Frames that show a step done from each frame the mix lays a tick on are the film's opening. Frames that
+  // show it from the frames of `opening.steps`, on which decision 435 laid the ticks, are not, and neither are frames
+  // without the last. So a change of the picture's form without the mix's, or of the mix's without the picture's, is
+  // red here. No sound file is read.
+  it('lays the ticks of the build steps on the frames on which the picture gives a step its check mark: one on opening.lastDone, none on the first frame of opening.steps (decision 437)', () => {
+    const cut = shippedCut()
+    const plan = openingPlan()
+    const intro = (loadConfig() as { intro: { reasoning: string; reasoningFrom: string } }).intro
+    // The cut list names the frames the picture's plan names.
+    expect(cut.fps).toBe(plan.fps)
+    expect(cut.opening.steps).toEqual(plan.steps)
+    expect(cut.opening.lastDone).toBe(plan.lastDone)
+    const laid = A.stepDoneFrames(cut.opening)
+    expect(laid).toEqual([...cut.opening.steps.slice(1), cut.opening.lastDone])
+    expect(laid.length).toBe(cut.opening.steps.length)
+    expect(laid.filter((f) => f === cut.opening.lastDone).length).toBe(1)
+    expect(laid).not.toContain(cut.opening.steps[0])
+    expect(laid.every((f, i) => Number.isInteger(f) && (i === 0 || f > laid[i - 1]!))).toBe(true)
+    // What each frame of the opening shows, as the pack of the drawn frames says it, with one more step done from each
+    // of the frames `doneFrom` on. The menu's opacity is not compared by the judge.
+    const upTo = (marks: number[], frame: number): number => marks.filter((f) => f <= frame).length
+    const states = (doneFrom: number[]): PackState[] =>
+      Array.from({ length: plan.frameCount }, (_, i) => {
+        const build = i >= plan.build.first
+        return { screen: build ? 'build' : 'prompt', typed: upTo(plan.keyTaps, i), level: build ? null : i < plan.reasoning.choose ? intro.reasoningFrom : intro.reasoning, menu: 0, sent: i >= plan.send, pressed: i === plan.send, lines: upTo(plan.steps, i), done: upTo(doneFrom, i) }
+      })
+    expect(pictureDifference(states(laid), plan)).toBeNull()
+    expect(pictureDifference(states(cut.opening.steps), plan)).toBe(`on frame ${cut.opening.steps[0]} the pack shows steps done 1, and the film's opening has steps done 0 there`)
+    expect(pictureDifference(states(laid.slice(0, -1)), plan)).toBe(`on frame ${cut.opening.lastDone} the pack shows steps done ${laid.length - 1}, and the film's opening has steps done ${laid.length} there`)
+    // The record of the shipped mix names a tick on each of those frames and on no other.
+    expect(shipped().buildSteps.ticks.map((t) => t.frame)).toEqual(laid)
   })
 
   it("holds the gain of the level change's ticks in the same manner: one tick on each press the cut names, each read inside its band", () => {
@@ -3319,10 +3815,10 @@ describe('the gains of the opening held against the record of the shipped mix, w
     const presses = cut.opening.cues.filter((c) => c.cue === A.PRESSES.level.cue)
     const lc = record.levelChange
     expect(presses.length).toBeGreaterThan(0)
-    expect(A.PRESSES.level.gainDb, how('PRESSES.level.gainDb', 'levelChange.gainDb')).toBe(lc.gainDb)
+    expect(recorded(A.PRESSES.level.gainDb, 'PRESSES.level.gainDb'), how('PRESSES.level.gainDb', 'levelChange.gainDb')).toBe(lc.gainDb)
     madeByTheRules(record, presses.map((c) => c.file))
     expect(lc).toMatchObject({ cue: A.PRESSES.level.cue, presses: presses.length, laid: presses.length, wanted: { truePeakDb: A.PRESSES.level.truePeakDb, withinDb: A.PRESSES.level.withinDb }, inside: true })
-    expect(lc.ticks.map((t) => [t.frame, t.sample, t.file])).toEqual(presses.map((c) => [c.frame, (c.frame * rate) / cut.fps, c.file]))
+    expect(lc.ticks.map((t) => [t.frame, t.sample, t.file])).toEqual(presses.map((c) => [c.frame, firstSample(c.frame, cut), c.file]))
     for (const t of lc.ticks) expect(Math.abs(t.truePeakDb - A.PRESSES.level.truePeakDb), `the tick on frame ${t.frame}`).toBeLessThanOrEqual(A.PRESSES.level.withinDb)
   })
 
@@ -3333,10 +3829,10 @@ describe('the gains of the opening held against the record of the shipped mix, w
     const sn = record.send
     const rule = A.PRESSES.send
     expect(presses.length).toBe(1)
-    expect(rule.gainDb, how('PRESSES.send.gainDb', 'send.gainDb')).toBe(sn.gainDb)
+    expect(recorded(rule.gainDb, 'PRESSES.send.gainDb'), how('PRESSES.send.gainDb', 'send.gainDb')).toBe(sn.gainDb)
     madeByTheRules(record, presses.map((c) => c.file))
     expect(sn).toMatchObject({ cue: rule.cue, presses: 1, laid: 1, ownTakeLaid: 0, wanted: { lufs: rule.lufs, withinLu: rule.withinLu, maxTruePeakDb: rule.maxTruePeakDb, windowSeconds: rule.windowSeconds, hopSeconds: rule.hopSeconds }, inside: true })
-    expect(sn.sends.map((s) => [s.frame, s.sample, s.file])).toEqual(presses.map((c) => [c.frame, (c.frame * rate) / cut.fps, c.file]))
+    expect(sn.sends.map((s) => [s.frame, s.sample, s.file])).toEqual(presses.map((c) => [c.frame, firstSample(c.frame, cut), c.file]))
     for (const s of sn.sends) {
       expect(Math.abs(s.loudestLufs - rule.lufs), `Send on frame ${s.frame}`).toBeLessThanOrEqual(rule.withinLu)
       expect(s.truePeakDb, `Send on frame ${s.frame}`).toBeLessThan(rule.maxTruePeakDb)
@@ -3349,13 +3845,13 @@ describe('the gains of the opening held against the record of the shipped mix, w
     const keys = cut.opening.cues.filter((c) => c.cue === A.TYPING.cue)
     const ty = record.typing
     expect(keys.length).toBeGreaterThan(0)
-    expect(A.TYPING.gainDb, how('TYPING.gainDb', 'typing.gainDb')).toBe(ty.gainDb)
+    expect(recorded(A.TYPING.gainDb, 'TYPING.gainDb'), how('TYPING.gainDb', 'typing.gainDb')).toBe(ty.gainDb)
     const times: Record<string, number> = {}
     for (const k of keys) times[k.file] = (times[k.file] ?? 0) + 1
     madeByTheRules(record, Object.keys(times))
     expect(ty).toMatchObject({ keys: keys.length, taps: keys.length, withoutKey: 0, keysWithoutTap: 0, largestOffsetSamples: 0, sameFileTwice: 0, files: times })
     expect(Object.keys(ty.files).sort()).toEqual(Object.keys(times).sort())
-    expect(record.placed.filter((p) => p.cue === A.TYPING.cue).map((p) => [p.frame, p.sample, p.file])).toEqual(keys.map((k) => [k.frame, (k.frame * rate) / cut.fps, k.file]))
+    expect(record.placed.filter((p) => p.cue === A.TYPING.cue).map((p) => [p.frame, p.sample, p.file])).toEqual(keys.map((k) => [k.frame, firstSample(k.frame, cut), k.file]))
     expect(ty.level).toMatchObject({ wanted: { shortTermLufs: A.TYPING.shortTermLufs, withinLu: A.TYPING.withinLu, maxTruePeakDb: A.TYPING.maxTruePeakDb }, inside: true })
     expect(Math.abs(ty.level.shortTermLufs - A.TYPING.shortTermLufs)).toBeLessThanOrEqual(A.TYPING.withinLu)
     expect(ty.level.truePeakDb).toBeLessThanOrEqual(A.TYPING.maxTruePeakDb)

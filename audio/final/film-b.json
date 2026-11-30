@@ -169,7 +169,7 @@
     "inside": true
   },
   "buildSteps": {
-    "frames": "opening.steps",
+    "frames": "the frames on which a build step ticks off: opening.steps of the cut list from the second on, then opening.lastDone",
     "steps": 0,
     "laid": 0,
     "gainDb": -11.13,
@@ -350,5 +350,5 @@
     "sha256": "6bda4fcffd7a9ca47d361e6e1f09127941cb19cf07bf13791577ca9282c1f3e6"
   },
   "engineHash": "edec10f0bc22222c",
-  "time": "2026-11-30T00:31:19.396Z"
+  "time": "2026-11-30T08:56:34.197Z"
 }

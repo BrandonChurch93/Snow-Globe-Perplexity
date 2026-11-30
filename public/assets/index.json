@@ -50,8 +50,8 @@
         },
         {
           "path": "shared/trunk-wood.glb",
-          "bytes": 762908,
-          "sha": "7952d2ff0703abe5"
+          "bytes": 751876,
+          "sha": "b4fc0f969d923e7b"
         },
         {
           "path": "shared/village-grain.lin.tile.first.webp",
@@ -157,8 +157,8 @@
         },
         {
           "path": "winter/tree-crown.glb",
-          "bytes": 1558580,
-          "sha": "aa037cf4b30bd356"
+          "bytes": 1534132,
+          "sha": "e37741249d2944a0"
         },
         {
           "path": "winter/tree-needles.srgb.tile.w1024.first.webp",
@@ -413,8 +413,8 @@
         },
         {
           "path": "fall/tree-fall.glb",
-          "bytes": 642104,
-          "sha": "8a7cd185bb8e7e24"
+          "bytes": 642128,
+          "sha": "c284d62cb06faf0e"
         },
         {
           "path": "fall/village-earth.srgb.tile.w1024.webp",
@@ -462,8 +462,8 @@
         },
         {
           "path": "shared/trunk-wood.glb",
-          "bytes": 1510848,
-          "sha": "2dbb169c18305545"
+          "bytes": 1499888,
+          "sha": "3ac548f4c1995cab"
         },
         {
           "path": "shared/village-grain.lin.tile.png",
@@ -539,8 +539,8 @@
         },
         {
           "path": "winter/tree-crown.glb",
-          "bytes": 3861760,
-          "sha": "37e51ed7d0b47223"
+          "bytes": 3819040,
+          "sha": "0c49f2e68b229fa5"
         },
         {
           "path": "winter/tree-needles.srgb.tile.w1024.png",
@@ -735,8 +735,8 @@
         },
         {
           "path": "fall/tree-fall.glb",
-          "bytes": 1768488,
-          "sha": "793f05fd5d794853"
+          "bytes": 1768224,
+          "sha": "1070032c32fffbe2"
         },
         {
           "path": "fall/village-earth.srgb.tile.w1024.png",
@@ -757,9 +757,9 @@
     }
   },
   "seasonHashes": {
-    "winter": "5c39d16f98d3d0be",
-    "spring": "c5bc5c38fdabce09",
-    "summer": "e54346370f9c451d",
-    "fall": "762ec02dc7ee1a90"
+    "winter": "74c41d99dbd779e5",
+    "spring": "167b8d50a2da4cd2",
+    "summer": "a1007438db5ab383",
+    "fall": "2df44b67cc62672d"
   }
 }
