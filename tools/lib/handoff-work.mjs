@@ -2778,6 +2778,32 @@ function keepPassedBefore(ctx, previous) {
   return { sha256: '', fresh: false, why: '' }
 }
 
+/**
+ * Order 419 e: what the delivery line gives back, written down. The ways a delivery ends are told apart by these
+ * fields, and its callers and its tests read them by these names. A field that is not named here is not given.
+ * @typedef {object} Delivery
+ * @property {boolean} pass whether the four files and the report are in the folder on the Desktop
+ * @property {string} why the sentence of the line
+ * @property {boolean} [refused] the line was refused: it is recorded as a refusal, and no record of a delivery changes
+ * @property {{ check: string, found: string, wanted: string, pass: boolean }[]} [rows] one row for each copy read back
+ * @property {string} [folder] the folder of the delivery on the Desktop
+ * @property {{ kind: string, file: string, bytes: number, sha256: string }[]} [files] the copies as they were read back
+ * @property {string} [report] the report in that folder
+ * @property {string} [reportSha256] its sha256
+ * @property {boolean} [small] a small run of the tool's own tests
+ * @property {unknown} [pack] the files of the opening pack that the stamp names here
+ * @property {unknown} [sources] what the check recorded of the sources of the films
+ * @property {string} [time] when the delivery passed
+ * @property {{ file: string, sha256: string }} [passedBefore] a FAIL after a PASS: where the record of that PASS is kept
+ * @property {string} [error] an error of the tool itself, whole
+ */
+
+/**
+ * The delivery line: the four checked files and the report go into one folder on the Desktop.
+ * @param {any} ctx what the word works with (makeCtx of tools/handoff.mjs)
+ * @param {(facts: any) => string} reportText makes the text of the report from what was delivered
+ * @returns {Promise<Delivery>}
+ */
 export async function deliver(ctx, reportText) {
   const cfg = loadCfg()
   const mode = modeOf(ctx, cfg)
@@ -3071,8 +3097,8 @@ export async function deliver(ctx, reportText) {
   const aside = path.join(ctx.H, DELIVER_BEFORE)
   const before = keepPassedBefore(ctx, previous)
   if (before.why) return { pass: false, refused: true, why: before.why }
-  // the ways a delivery ends are told apart by their fields, as before: no one shape is laid down for all of them
-  /** @type {any} */
+  // the ways a delivery ends are told apart by their fields, as before, and the fields are the ones of Delivery
+  /** @type {Delivery} */
   let done
   try {
     done = await copies()

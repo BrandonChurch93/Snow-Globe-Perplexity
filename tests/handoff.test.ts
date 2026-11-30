@@ -8091,6 +8091,25 @@ describe('order 419, d: a file is named as the place of the printed lines, in th
   }, 300000)
 })
 
+describe('order 419, e: the delivery line gives back a written type', () => {
+  it('419 e, the type: deliver names the fields that its callers and its tests read, passedBefore among them, and tsc refuses this file where deliver gives back any again', () => {
+    type Given = Awaited<ReturnType<typeof Work.deliver>>
+    // the fields that are read: the type names each of them
+    const read = (d: Given) => [d.pass, d.why, d.refused, d.rows, d.folder, d.files, d.report, d.reportSha256, d.small, d.pack, d.sources, d.time, d.passedBefore?.file, d.passedBefore?.sha256, d.error]
+    // the probe: a field that the type does not name. Where deliver gives back any, the line below the comment is
+    // no error, and tsc refuses the comment as one that expects an error where there is none (TS2578)
+    // @ts-expect-error the type of a delivery names no such field
+    const probe = (d: Given) => d.aFieldThatNoDeliveryGives
+    expect(typeof read).toBe('function')
+    expect(typeof probe).toBe('function')
+    // the source says the same: the type is written at the function, and what it gives back is not laid down as any
+    const work = fs.readFileSync(rel('tools', 'lib', 'handoff-work.mjs'), 'utf8')
+    expect(work).toContain(' * @returns {Promise<Delivery>}\n */\nexport async function deliver(ctx, reportText) {')
+    expect(work).toContain('  /** @type {Delivery} */\n  let done\n')
+    expect(work).toContain(' * @property {{ file: string, sha256: string }} [passedBefore]')
+  })
+})
+
 describe('order 419, b: the record kept aside is made by the rule of a place of the tool: a link at its path is in the way, and nothing is written there or at its far end', () => {
   const passedBefore = (folder: string) => JSON.stringify({ pass: true, why: `the four files and the report are in ${folder}`, folder, files: [], small: true, pack: HERE410, time: '2026-11-29T05:00:00.000Z', command: 'deliver' }, null, 2) + '\n'
   const KEPT = ['deliver.json', 'report-deliver.txt', 'ended.json', 'deliver-passed-before.json']
