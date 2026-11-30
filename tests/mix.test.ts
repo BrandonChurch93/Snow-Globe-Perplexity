@@ -1647,6 +1647,84 @@ describe('the keys of the opening (decision 330)', () => {
     expect(() => A.layKeys([{ cue: A.STEPS.name, frame: 3, at: 0.05, class: 'key', file: 'key-0' }], { fps, length: 4800, dir: typing })).toThrow('the build steps ask for the sound key-0 of class key')
   }, SLOW)
 
+  // Order 446. A tick's own true peak is read from that tick laid by itself. Before, the ticks of the build steps were
+  // read from one sound of them all, so of two ticks whose samples meet each would have read the two together as its
+  // own, and neither named the other. Here one cut names two ticks one frame apart, the second beginning before the
+  // first has ended, and another names two on one frame; the other ticks of each film have no tick near them. The
+  // limiter is not at work on any of them, so a tick alone as the finished film carries it is its file times the gain
+  // of the build steps and of the master, and each tick reads the true peak of that: one number for the four of a
+  // film. A tick that lies in another names the build steps in `with` and keeps the film's reading of all together.
+  it('reads each tick of the build steps by itself where two of them lie in the same samples, and names the other tick (order 446)', () => {
+    const frameCount = 96
+    const pressFrames = [3, 8]
+    const cutWith = (steps: number[], lastDone: number): Cut => ({
+      ...cutOf(),
+      opening: {
+        frameCount,
+        seconds: frameCount / fps,
+        steps,
+        lastDone,
+        cues: [...pressFrames.map((frame) => ({ cue: 'ui-level', frame, at: Math.round((frame / fps) * 1e4) / 1e4, class: 'step', file: 'step-0' })), ...keyCues(), { cue: 'ui-send', frame: 60, at: 1, class: 'send', file: 'send-0' }],
+      },
+    })
+    const mix = (steps: number[], lastDone: number): Mixed => A.mixFilm({ cut: cutWith(steps, lastDone), which: 'a', candidate: 'blockout', keptDir: keysKept, mapsDir: maps })
+    const tick = fileOf('step-0')
+    const opening = sampleOf(frameCount)
+    const pad = 64
+    const tpOver = (a: Sound, from: number): number => A.db(A.truePeak(A.slice(a, from - pad, from + tick.length + pad)))
+    // The film's gain on a tick of a build step, read on the first tick of the level change as the test above reads it,
+    // and ticks at that gain from the first sample of each frame named, with nothing else.
+    const gainOf = (x: Mixed): number => (x.audio.L[sampleOf(pressFrames[0]!)]! / tick[0]!) * A.lin(A.STEPS.gainDb - A.PRESSES.level.gainDb)
+    const ticksOn = (x: Mixed, on: number[]): Sound => {
+      const o = A.make(opening, rate)
+      const g = gainOf(x)
+      for (const f of on) {
+        for (let j = 0; j < tick.length; j++) {
+          o.L[sampleOf(f) + j]! += g * tick[j]!
+          o.R[sampleOf(f) + j]! += g * tick[j]!
+        }
+      }
+      return o
+    }
+    // A tick is longer than a frame, so ticks one frame apart meet; eight frames apart they are out of the meter's reach.
+    expect(tick.length).toBeGreaterThan(sampleOf(1))
+    expect(tick.length + 2 * pad).toBeLessThan(sampleOf(8))
+    const held = (x: Mixed, frames: number[], meet: number[]): void => {
+      const bs = x.report.buildSteps
+      expect(bs.ticks.map((k) => k.frame)).toEqual(frames)
+      expect(bs.ticks.map((k) => k.limited)).toEqual(frames.map(() => false))
+      // Its own: the one tick at the film's gain, and one number for the four.
+      for (const k of bs.ticks) expect(Math.abs(k.truePeakDb - tpOver(ticksOn(x, [k.frame]), k.sample)), `the own true peak of the tick on frame ${k.frame}`).toBeLessThan(0.001)
+      expect(new Set(bs.ticks.map((k) => k.truePeakDb)).size).toBe(1)
+      expect(bs.inside).toBe(Math.abs(bs.ticks[0]!.truePeakDb - A.STEPS.truePeakDb) <= A.STEPS.withinDb)
+      for (const k of bs.ticks) {
+        const film = tpOver(x.audio, k.sample)
+        if (meet.includes(k.frame)) {
+          // The other tick is named, and the reading of all together is the film's, which is the two ticks' there.
+          expect(k.alone, `frame ${k.frame}`).toBe(false)
+          expect(k.with, `frame ${k.frame}`).toEqual([A.STEPS.name])
+          expect(Math.abs(k.togetherTruePeakDb! - film), `frame ${k.frame}`).toBeLessThan(0.001)
+          expect(Math.abs(k.togetherTruePeakDb! - tpOver(ticksOn(x, frames.filter((f) => meet.includes(f))), k.sample)), `frame ${k.frame}`).toBeLessThan(0.001)
+        } else {
+          expect(k.alone, `frame ${k.frame}`).toBe(true)
+          expect('togetherTruePeakDb' in k || 'with' in k, `frame ${k.frame}`).toBe(false)
+          expect(Math.abs(k.truePeakDb - film), `frame ${k.frame}`).toBeLessThan(0.001)
+        }
+      }
+    }
+    // One frame apart: the second begins in the last samples of the first. Each names the other and reads its own.
+    // Over the samples of the second the two together read another number than the tick alone, by more than the
+    // record's last digit: that number was the second tick's "own" while the ticks were read from one sound of them all.
+    const near = mix([64, 70, 71, 80], 88)
+    held(near, [70, 71, 80, 88], [70, 71])
+    const second = near.report.buildSteps.ticks[1]!
+    expect(Math.abs(second.togetherTruePeakDb! - second.truePeakDb)).toBeGreaterThan(0.01)
+    // On one frame: the two together read twice the one, 6.02 dB over it, and each still reads the one.
+    const same = mix([64, 70, 80, 80], 88)
+    held(same, [70, 80, 80, 88], [80])
+    for (const k of same.report.buildSteps.ticks.slice(1, 3)) expect(Math.abs(k.togetherTruePeakDb! - k.truePeakDb - A.db(2)), `frame ${k.frame}`).toBeLessThan(0.001)
+  }, SLOW)
+
   it('refuses a key the set does not hold, a file of another class, a key with no frame and a file at another rate', () => {
     const length = Math.round(1.5 * rate)
     const [first] = keyCues()
@@ -2536,14 +2614,58 @@ describe('the keys of the opening (decision 330)', () => {
         expect(shaOf(path.join(s.dir, 'film-a.wav'))).toBe(film.sha256)
       }, SLOW)
 
+      // Order 446. What is typed after --skip and --gain reaches the final mix, held here by what the tool does and not
+      // by how its text is spelled. The stand-in's sounds need the gains found above to read inside their bands: with
+      // none typed the gate refuses the film and nothing is replaced, and with them typed the same command publishes.
+      // The published records then name the skip and the gains as they were typed, the mix has left the skipped cue
+      // out for that reason, and each gain of the set is the rule's gain plus the one typed.
+      it('the skips and the gains typed on the command line reach the final mix and both published records (order 446)', () => {
+        const names = Object.keys(gains)
+        expect(names).toEqual(expect.arrayContaining(['key-tap', 'ui-level', 'ui-send', A.STEPS.name]))
+        const skipped = 'glass-clink'
+        expect((gateCut() as { cues: { cue: string }[] }).cues.some((c) => c.cue === skipped)).toBe(true)
+        const gainText = Object.entries(gains).map(([cue, db]) => `${cue}=${db}`).join(',')
+        const s = standIn()
+        const bare = toolWith(s.root, ['--skip', skipped])
+        expect(bare.status).toBe(1)
+        expect(bare.out).toEqual([])
+        expect(bare.err.length).toBe(1)
+        expect(bare.err[0]).toMatch(/^the final mix is refused: the typing's loudest 3 seconds read .* outside its limits \(.*\)\. Nothing in audio\/final\/ and no record was replaced\.$/)
+        untouched(s)
+        const r = toolWith(s.root, ['--skip', skipped, '--gain', gainText])
+        expect(r.err).toEqual([])
+        expect(r.status).toBe(0)
+        type Published = Mixed['report'] & { args: { skip: string[]; gains: Record<string, number>; music: string | null }; sha256: string }
+        const read = (name: string): Published => JSON.parse(fs.readFileSync(path.join(s.dir, name), 'utf8')) as Published
+        for (const name of ['film-a.json', 'film-b.json']) {
+          const film = read(name)
+          expect(film.args, name).toEqual({ skip: [skipped], gains, music: null })
+          expect(film.skipped.filter((x) => x.cue === skipped).map((x) => x.why), name).toEqual(['left out by --skip'])
+          expect(film.placed.some((x) => x.cue === skipped), name).toBe(false)
+          expect(shaOf(path.join(s.dir, name.replace('.json', '.wav'))), name).toBe(film.sha256)
+        }
+        const a = read('film-a.json')
+        expect(a.typing.gainDb).toBeCloseTo(A.TYPING.gainDb + gains['key-tap']!, 3)
+        expect(a.levelChange.gainDb).toBeCloseTo(A.PRESSES.level.gainDb + gains['ui-level']!, 3)
+        expect(a.send.gainDb).toBeCloseTo(A.PRESSES.send.gainDb + gains['ui-send']!, 3)
+        expect(a.buildSteps.gainDb).toBeCloseTo(A.STEPS.gainDb + gains[A.STEPS.name]!, 3)
+        // The same film through the library with the same skip and the same gains: the published record is its record.
+        const lib = A.mixFilm({ cut: gateCut(), which: 'a', candidate: 'blockout', keptDir: s.keptDir, mapsDir: maps, skip: [skipped], gains }).report
+        expect(a.placed.map((x) => [x.cue, x.sample])).toEqual(lib.placed.map((x) => [x.cue, x.sample]))
+        expect(a.buildSteps.ticks.map((t) => [t.frame, t.truePeakDb])).toEqual(lib.buildSteps.ticks.map((t) => [t.frame, t.truePeakDb]))
+      }, SLOW)
+
       it('the hold of the saved cut comes before the final mix and its gate on every path of the tools', () => {
         const mix = fs.readFileSync(path.join('tools', 'mix.mjs'), 'utf8')
-        const hold = mix.indexOf('const cut = await holdSavedCut(cutFile)')
-        const final = mix.indexOf('films = finalMix({ cut, cutFile,')
+        // Order 446: the tool's text is read with any spacing between its words (`\s*` where a space or a line end may
+        // stand), so a reformatted tool is the same tool to this test.
+        const count = (text: string, re: RegExp): number => [...text.matchAll(re)].length
+        const hold = mix.search(/\bconst\s+cut\s*=\s*await\s+holdSavedCut\(\s*cutFile\s*\)/)
+        const final = mix.search(/\bfilms\s*=\s*finalMix\(/)
         expect(hold).toBeGreaterThan(-1)
         expect(final).toBeGreaterThan(hold)
         // One call of the final mix in the tool, with the cut the hold gave back, and no other use of the gate's file.
-        expect(mix.split('finalMix(').length - 1).toBe(1)
+        expect(count(mix, /\bfinalMix\s*\(/g)).toBe(1)
         expect(mix.slice(0, hold)).not.toMatch(/process\.argv\.slice\(2\)[\s\S]*mixOne\(/)
         const others = [...fs.readdirSync('tools').map((n) => path.join('tools', n)), ...fs.readdirSync(path.join('tools', 'lib')).map((n) => path.join('tools', 'lib', n))].filter((f) => f.endsWith('.mjs') && f !== path.join('tools', 'mix.mjs') && f !== path.join('tools', 'lib', 'finalmix.mjs'))
         expect(others.length).toBeGreaterThan(20)
@@ -2553,18 +2675,55 @@ describe('the keys of the opening (decision 330)', () => {
         // of the call names its three places and nothing else, and without a stand-in that part is empty. So the `args`
         // of the film's record, which the tests of decision 436 hold to no skip and no gain, are what the film was
         // mixed with. Read from the tool's text, with no sound file.
-        const call = mix.slice(final, mix.indexOf('\n', final))
-        expect(call).toMatch(/^films = finalMix\(\{ cut, cutFile, candidate, musicFile, skip, gains, \.\.\.\(standIn \? \{ [^{}]* \} : \{\}\) \}\)$/)
-        const standInPart = /\.\.\.\(standIn \? \{ ([^{}]*) \} : \{\}\)/.exec(call)?.[1] ?? ''
-        expect([...standInPart.matchAll(/(\w+): /g)].map((m) => m[1])).toEqual(['dir', 'keptDir', 'ledgerFile'])
-        expect(mix.split("const skip = (text('skip') ?? '').split(',').filter(Boolean)").length - 1).toBe(1)
-        expect(mix.split('const gains = Object.fromEntries(').length - 1).toBe(1)
-        expect(mix.split(/\bconst (?:skip|gains)\b/).length - 1).toBe(2)
-        expect(mix).not.toMatch(/(?<!const )\b(?:skip|gains)\s*(?:=[^=>]|\[[^\]]*\]\s*=[^=]|\.\w+\s*=[^=>]|\.(?:push|splice|pop|shift|unshift|sort|reverse|fill)\()/)
-        expect(mix).not.toMatch(/Object\.assign\(\s*(?:skip|gains)\b|delete\s+(?:skip|gains)\b|\b(?:let|var)\s+(?:skip|gains)\b/)
+        // Order 446: what the tool does with them is held by the test above, through the command line. These lines
+        // keep what a run cannot show, that neither is changed on any path, and they no longer rest on the tool's
+        // spacing: `forwards` gives the statements a text fails, and it is itself held below, against the tool's text
+        // spaced another way (none failed) and against the tool's text with one change put in (one failed, each time).
+        const forwards = (text: string): string[] => {
+          const failed: string[] = []
+          const calls = [...text.matchAll(/\bfilms\s*=\s*finalMix\(\s*\{\s*cut\s*,\s*cutFile\s*,\s*candidate\s*,\s*musicFile\s*,\s*skip\s*,\s*gains\s*,\s*\.\.\.\(\s*standIn\s*\?\s*\{([^{}]*)\}\s*:\s*\{\s*\}\s*\)\s*,?\s*\}\s*\)(?=[ \t]*\r?\n)/g)]
+          if (calls.length !== 1 || count(text, /\bfinalMix\s*\(/g) !== 1) failed.push('one call of the final mix, with skip and gains by their own names')
+          else if ([...calls[0]![1]!.matchAll(/(\w+)\s*:/g)].map((m) => m[1]).join(', ') !== 'dir, keptDir, ledgerFile') failed.push("the stand-in's part names its three places and nothing else")
+          if (count(text, /\bconst\s+skip\s*=\s*\(\s*text\(\s*'skip'\s*\)\s*\?\?\s*''\s*\)\s*\.split\(\s*','\s*\)\s*\.filter\(\s*Boolean\s*\)/g) !== 1) failed.push('skip is made once, from --skip')
+          if (count(text, /\bconst\s+gains\s*=\s*Object\.fromEntries\(/g) !== 1) failed.push('gains is made once, from --gain')
+          if (count(text, /\b(?:const|let|var)\s+(?:skip|gains)\b/g) !== 2) failed.push('each is declared once')
+          if (/(?<!\bconst\s+)\b(?:skip|gains)\s*(?:=[^=>]|\[[^\]]*\]\s*=[^=]|\.\w+\s*=[^=>]|\.(?:push|splice|pop|shift|unshift|sort|reverse|fill)\()/.test(text)) failed.push('neither is changed after it is made')
+          if (/Object\.assign\(\s*(?:skip|gains)\b|delete\s+(?:skip|gains)\b|\b(?:let|var)\s+(?:skip|gains)\b/.test(text)) failed.push('neither can be changed after it is made')
+          return failed
+        }
+        expect(forwards(mix)).toEqual([])
+        // The same tool spaced another way: three spaces for one, and a line end after every opening bracket, before
+        // every closing one and after every comma that no quote follows. The spelling the test read before is gone
+        // from that text, and no statement fails.
+        const respaced = mix
+          .replace(/ /g, '   ')
+          .replace(/([{(])/g, '$1\n')
+          .replace(/([})])/g, '\n$1')
+          .replace(/,(?!')/g, ',\n')
+        expect(respaced).not.toContain('films = finalMix({ cut, cutFile,')
+        expect(respaced).not.toContain("const skip = (text('skip') ?? '').split(',').filter(Boolean)")
+        expect(forwards(respaced)).toEqual([])
+        // One change put in before the call, or in the call itself: each fails a statement.
+        const before = (line: string): string => mix.replace(/\n([ \t]*)films\s*=\s*finalMix\(/, (whole: string, pad: string) => `\n${pad}${line}${whole}`)
+        for (const line of ["skip.push('ui-send')", 'skip.length = 0', "skip[0] = 'riser'", 'skip.splice(0)', 'gains.music = -3', "gains['key-tap'] = 0", 'skip = []', 'gains = {}', 'Object.assign(gains, { music: -3 })', 'delete gains.music', 'let skip = []']) {
+          const changed = before(line)
+          expect(changed, line).toContain(line)
+          expect(forwards(changed), line).not.toEqual([])
+        }
+        const inCall = (from: RegExp, to: string): string[] => {
+          const changed = mix.replace(from, to)
+          expect(changed, to).not.toBe(mix)
+          return forwards(changed)
+        }
+        expect(inCall(/musicFile,\s*skip,\s*gains,/, 'musicFile, skip: [], gains,')).toEqual(['one call of the final mix, with skip and gains by their own names'])
+        expect(inCall(/musicFile,\s*skip,\s*gains,/, 'musicFile, skip, gains: {},')).toEqual(['one call of the final mix, with skip and gains by their own names'])
+        expect(inCall(/musicFile,\s*skip,\s*gains,/, 'musicFile, gains,')).toEqual(['one call of the final mix, with skip and gains by their own names'])
+        expect(inCall(/\(standIn\s*\?\s*\{\s*dir:/, '(standIn ? { skip: [], dir:')).toEqual(["the stand-in's part names its three places and nothing else"])
+        // The call is the whole of its statement: nothing follows its closing bracket on the line.
+        expect(inCall(/(\{\s*\}\s*\)\s*\}\s*\))([ \t]*\r?\n)/, '$1.slice(0)$2')).toEqual(['one call of the final mix, with skip and gains by their own names'])
         // The gate takes its rate from the cut it is given, the one the hold passed.
         const gate = fs.readFileSync(path.join('tools', 'lib', 'finalmix.mjs'), 'utf8')
-        expect(gate).toContain('const problem = gateProblem(films[1].record, cut)')
+        expect(gate).toMatch(/\bconst\s+problem\s*=\s*gateProblem\(\s*films\[1\]\.record\s*,\s*cut\s*\)/)
       })
 
       // C: two runs on one destination at the same time, in both orders. The second run is the tool as it is run, in a

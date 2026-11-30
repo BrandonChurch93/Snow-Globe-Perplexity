@@ -1286,7 +1286,7 @@ export function mixFilm({ cut, which = 'b', candidate = 'blockout', keptDir = KE
       bus.R[i] += v
     }
   }
-  for (const k of stepSound.placed) spans.push({ cue: STEPS.name, from: k.sample, to: Math.min(total, k.sample + k.samples) })
+  for (const k of stepSound.placed) spans.push({ cue: STEPS.name, tick: k.index, from: k.sample, to: Math.min(total, k.sample + k.samples) })
   if (stepFrames.length && skip.includes(STEPS.name)) miss(STEPS.name, 'left out by --skip')
   else if (stepSound.missing.length) miss(STEPS.name, 'no kept file')
   const keyCues = setLaid[TYPING.cue].asked
@@ -1520,19 +1520,24 @@ export function mixFilm({ cut, which = 'b', candidate = 'blockout', keptDir = KE
     inside: sends.every((s) => Math.abs(s.loudestLufs - PS.lufs) <= PS.withinLu && s.truePeakDb < PS.maxTruePeakDb),
   }
   // The ticks of the build steps, read in the finished film (decision 437). `truePeakDb` is each tick's own true peak:
-  // the ticks of the build steps alone, at the gain of their rule, as the finished film carries them (`carried`), read
-  // over the tick's samples. It means that for every tick, and it is what `inside` and the gate of the final mix judge.
-  // Where another sound lies in a tick's samples too, the entry names it in `with` and keeps in `togetherTruePeakDb`
-  // the true peak of the film itself over those samples, all sounds together: the one reading there was before decision
-  // 437. `limited` says whether the limiter's gain is other than 1 on any sample of the tick.
-  const ownSteps = done.silent || !stepSound.placed.length ? null : carried(stepSound.mono, lin(stepGainDb))
+  // that one tick alone, at the gain of the rule, as the finished film carries it (`carried`), read over the tick's
+  // samples. It means that for every tick, and it is what `inside` and the gate of the final mix judge.
+  // Order 446: each tick is laid by itself for that reading, as layKeys lays its one entry. Before, the ticks of the
+  // build steps were read from one sound of them all, so two ticks whose samples met, or lay within the meter's reach
+  // of each other, would each have read the two together as its own. Where no tick is near another, as in the film,
+  // the one sound of them all was the tick alone over those samples, and the reading is the number it was.
+  // Where another sound lies in a tick's samples too, another tick of the build steps among them, the entry names it
+  // in `with` and keeps in `togetherTruePeakDb` the true peak of the film itself over those samples, all sounds
+  // together: the one reading there was before decision 437. `limited` says whether the limiter's gain is other than 1
+  // on any sample of the tick. No sample of the film is made from any of this.
+  const ownStep = (k) => carried(layKeys([stepsAsked[k.index]], { fps: cut.fps, length: total, rate, dir: path.join(keptDir, TYPING.dir) }).mono, lin(stepGainDb))
   const stepTicks = done.silent
     ? []
     : stepSound.placed.map((k) => {
         const to = Math.min(total, k.sample + k.samples)
-        const others = [...new Set([...spans.filter((s) => s.cue !== STEPS.name && s.from < to && s.to > k.sample).map((s) => s.cue), ...laidKeys.filter((q) => q.sample < to && q.sample + q.samples > k.sample).map((q) => q.cue)])]
+        const others = [...new Set([...spans.filter((s) => !(s.cue === STEPS.name && s.tick === k.index) && s.from < to && s.to > k.sample).map((s) => s.cue), ...laidKeys.filter((q) => q.sample < to && q.sample + q.samples > k.sample).map((q) => q.cue)])]
         const limited = done.limiterGain ? done.limiterGain.subarray(k.sample, to).some((g) => g !== 1) : false
-        return { frame: k.frame, at: round(k.sample / rate, 4), sample: k.sample, file: k.file, truePeakDb: round(tpOf(ownSteps, k), 3), alone: others.length === 0, ...(others.length ? { with: others, togetherTruePeakDb: round(tpAround(k), 3) } : {}), limited }
+        return { frame: k.frame, at: round(k.sample / rate, 4), sample: k.sample, file: k.file, truePeakDb: round(tpOf(ownStep(k), k), 3), alone: others.length === 0, ...(others.length ? { with: others, togetherTruePeakDb: round(tpAround(k), 3) } : {}), limited }
       })
   const buildSteps = {
     frames: STEPS.frames,
