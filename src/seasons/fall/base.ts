@@ -312,7 +312,14 @@ float barkHere = baseNoise(vec3(barkAt, 61.0)) * 0.65 + baseNoise(vec3(barkAt * 
 float barkNext = baseNoise(vec3(barkAt + vec2(0.0, 0.2), 61.0)) * 0.65 + baseNoise(vec3((barkAt + vec2(0.0, 0.2)) * vec2(1.3, 2.1), 83.0)) * 0.35;
 float barkCut = smoothstep(0.36, 0.58, barkHere);
 float barkHold = smoothstep(-28.0, -50.0, vBasePos.x);
-float barkBead = smoothstep(0.52, 0.72, baseNoise(vBasePos * 4.6 + 19.0));
+// The bark breaks the warm light of a vine into dashes that lie along it, and from close each dash is combed by the
+// bark's fibres. Both are laid out in the vine's own lengths (mm along it, mm round it), never in the room's, so no
+// grain of the noise shows as a shape; a fibre that falls below a pixel fades to its mean, so nothing flickers.
+vec2 barkMm = vec2(vBaseUv1.x * 16.0, vBaseUv1.y * 8.0);
+float barkNear = 1.0 - smoothstep(0.03, 0.09, fwidth(barkMm.y));
+float barkDash = smoothstep(mix(0.44, 0.30, barkNear), mix(0.66, 0.78, barkNear), 0.6 * baseNoise(vec3(barkMm.x * 1.5, barkMm.y * 3.4 + barkMm.x * 0.5, 19.0)) + 0.4 * baseNoise(vec3(barkMm.x * 3.6, barkMm.y * 6.3 - barkMm.x * 1.1, 47.0)));
+float barkComb = smoothstep(0.50, 0.64, 0.6 * baseNoise(vec3(barkMm.x * 1.2, barkMm.y * 15.0 + barkMm.x * 0.6, 71.0)) + 0.4 * baseNoise(vec3(barkMm.x * 3.0, barkMm.y * 26.0 - barkMm.x * 1.0, 5.0))) / 0.3378;
+float barkBead = mix(0.7161, 0.6595, barkNear) * barkDash * mix(1.0, barkComb, barkNear);
 float barkLine = (0.3 + 0.9 * smoothstep(0.36, 0.62, barkHere)) * (0.12 + 2.3 * barkBead) * mix(0.55, 1.0, smoothstep(3.0, 12.0, vBasePos.y)) * (1.0 - baseFibre);
 diffuseColor.rgb *= mix(1.0, (0.8 + 0.4 * fibreHere) * (0.7 + 0.6 * knobHere) * mix(1.0, 0.5 + 0.8 * barkCut, barkHold), baseStrand);
 // The candles spill on the wood that stands beside a face.
