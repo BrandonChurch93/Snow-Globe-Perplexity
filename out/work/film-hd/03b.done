@@ -1,0 +1,8 @@
+Film hd 03, addition, frame_helper_1
+commit drawn on: 87841641053f204eea0cb5459dd1c730038162db
+engine: edec10f0bc22222c
+calibration pixelsSha256: b787bfddbdcb884b3aec15586ae903a16d802c3c99d24e5b98b8aa78d3ed049b
+piece, frames 792 to 863: chunk-792-862.mp4
+  sha256 in its record: 696b103c8d7fc427235244e2f166ebdc3b4a0702e4f0efb1f236929ee651330f
+  tool line: rendered 36 frames at 81.23 s a frame
+  wall time: 01:21:02 to 02:10:11 Nov 30 UTC, 2949 s, one run
