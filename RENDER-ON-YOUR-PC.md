@@ -163,7 +163,8 @@ row here:
 
 One stop the tool makes itself. Work in the background that stands still is ended by the tool: when a tool it
 started has written no line, finished no new frame and written no file of the work for 45 minutes (longer on a
-machine whose short test measured slow frames), the work ends that tool, all that the tool had started and the
+machine whose short test showed that a frame of the film takes long there or that healthy work is silent for
+long; the report of that test names the time), the work ends that tool, all that the tool had started and the
 browsers it recorded, and the last line says `FAIL: "<word>" was stopped before it ended: it stood still`, with
 how long nothing moved, which tool stood still and the last line that tool wrote, if it wrote one. A line in
 which a tool says that it waits for another render of this clone, or that a frame is overdue, does not count as
@@ -547,6 +548,14 @@ How the frames are compared, and why so:
 - While the frames are drawn the test asks the NVIDIA card every two seconds how busy it is (with `nvidia-smi`,
   which comes with the driver) and prints the busiest reading and the most memory in use. A card that stayed idle
   while the page says it draws there is written as a `LOOK` line.
+- The report says how long healthy work was silent in this test. For each kind of tool that the test started and
+  watched, a row `silence of healthy work: ...` holds the longest time in which that tool wrote no line and no
+  file of the work and then ended well. The row `work that stands still in the full render` holds the time after
+  which the full render ends work that has not moved on this machine: the largest of 45 minutes, 4 frames by the
+  test's time estimate and 4 times the longest of those silences. These rows are marked `noted` and fail nothing.
+  What the full render does and this test did not run is named in a `LOOK` line that begins
+  `how long healthy work can be silent is UNKNOWN for what this test did not run`. Brandon reads it with the
+  report before he gives his word.
 - After the two seconds of film are drawn, the test reads from each chunk's own record what drew it. It must be the
   card the doctor named. So a test that drew nothing, or drew elsewhere, cannot pass as proof of the card.
 - The calibration picture. Before the test draws anything else it looks for one still picture that this machine

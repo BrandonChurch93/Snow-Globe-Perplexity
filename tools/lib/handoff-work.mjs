@@ -103,6 +103,20 @@ export function startedName(file, args) {
   const name = words.join(' ').replace(/\s+/g, ' ').trim()
   return name.length > 120 ? `${name.slice(0, 120)} ...` : name
 }
+/**
+ * Order 410, MUST 3: the kind of a started tool, under which the watch keeps the longest silence of healthy work:
+ * its file and the word that says what it does (tools/master.mjs --what film-b, tools/master.mjs --calibrate,
+ * tools/shutter-frame.mjs --what loop, tools/simcache.mjs), without the frames and the switches of one start.
+ */
+export function toolKind(file, args) {
+  const words = startedName(file, args).split(' ')
+  if (words.includes('--calibrate')) return `${words[0]} --calibrate`
+  const what = words.indexOf('--what')
+  if (what > 0 && words[what + 1]) return `${words[0]} --what ${words[what + 1]}`
+  // the stand-in of the tool's own tests is told what it does by its first word
+  if (/handoff-stand-in\.mjs$/.test(words[0]) && words[1]) return `${words[0]} ${words[1]}`
+  return words[0]
+}
 
 export function runFile(ctx, file, args, onLine = null, watched = false) {
   return new Promise((resolve) => {
@@ -118,7 +132,7 @@ export function runFile(ctx, file, args, onLine = null, watched = false) {
     // the work in the background knows from here when this tool last moved (tools/handoff.mjs, the watch)
     // (order 410, MUST 5: by its number and its name, so that the lines it writes are kept as its own)
     const watch = watched ? ctx.watch : null
-    watch?.started(child.pid, startedName(file, args))
+    watch?.started(child.pid, startedName(file, args), toolKind(file, args))
     const tail = []
     let rest = ''
     const line = (l) => {
@@ -142,7 +156,8 @@ export function runFile(ctx, file, args, onLine = null, watched = false) {
       if (ctx.stood) return
       line(rest)
       trackChild(ctx, child.pid, false)
-      watch?.ended(child.pid)
+      // order 410, MUST 3: with how it ended, since only a tool that ended well gives a measure of healthy work
+      watch?.ended(child.pid, code)
       resolve({ code, tail, seconds: (Date.now() - t0) / 1000 })
     })
   })
@@ -183,7 +198,9 @@ export async function stillTest(ctx) {
     const r = one === 'unwatched' ? await runFile(ctx, process.execPath, [rel('tools', 'handoff-stand-in.mjs'), ...args]) : await runTool(ctx, 'handoff-stand-in.mjs', args)
     if (r.code !== 0) return { pass: false, why: `the stand-in tool ended with code ${r.code}: ${r.tail[r.tail.length - 1] ?? 'it wrote nothing'}` }
   }
-  return { pass: true, why: `the stand-in tool ended well, and its ${framesNow()} frames are in ${short(dir)}` }
+  // order 410, MUST 3: what the watch counted for the stand-ins that ended well, in the rows the short test writes
+  const silence = L.silenceReport({ tools: ctx.watch?.silences?.() ?? [], short: ctx.T.still })
+  return { pass: true, why: `the stand-in tool ended well, and its ${framesNow()} frames are in ${short(dir)}`, rows: silence.rows, silence: silence.record }
 }
 const lastLines = (r, n = 12) => r.tail.slice(-n).join('\n')
 /** The sentence a failed tool ended with: its own last line that starts with its name, or its last line. */
@@ -1536,6 +1553,19 @@ async function shortTestOnce(ctx) {
   const cleanTime = cleanedSince(ctx)
   result.longRun = [...A.longRunLines({ projectionSeconds: proj?.seconds ?? null, tooLongHours: L.TOO_LONG_HOURS, freeBytes: free, needBytes: left.total, awakeFailed: awake.pid ? '' : awake.how, again: cleanTime ? A.againText(cleanTime) : '' }), ...(doc.longRun ?? [])]
   for (const l of result.longRun) if (!look.includes(l.text)) look.push(l.text)
+  // Order 410, MUST 3: the longest silence of each watched tool of this test that ended well goes into the record
+  // and the report, and with it the time after which the full render ends work that stands still here. What the
+  // full render does and this test did not is named, each by its name, as UNKNOWN in a LOOK line of the report
+  const notReached = [
+    `the drawing of the loop (tools/master.mjs --what loop), of which this test draws no frame through the film's tool`,
+    `film B outside frames ${stretch.first} to ${stretch.last} (tools/master.mjs --what film-b), which are the ${frames} of its ${stamp.frames['film-b']} frames that this test drew`,
+    mode.small ? `the opening (tools/master.mjs --what opening), of which a small run of the tool's own tests makes no chunk` : `the opening after frame ${size - 1} (tools/master.mjs --what opening), of which this test made the first ${size === 1 ? 'frame' : `${size} frames`} of ${stamp.frames.opening} into a chunk`,
+    `the encode of a whole film and the collecting of its chunks (tools/master.mjs --encode and --collect), which are not watched: no time ends them, and how long they are silent is not measured`,
+  ]
+  const silence = L.silenceReport({ tools: ctx.watch?.silences?.() ?? [], frameSeconds: mode.small ? 0 : L.fittedFrameSeconds(result.cost, counts), short: ctx.T.still, notReached })
+  result.silence = silence.record
+  for (const r of silence.rows) row(r.check, r.found, r.wanted, r.pass)
+  for (const l of silence.look) if (!look.includes(l)) look.push(l)
   ctx.say(`test film: ${result.testFilm.file} (${mb(fs.statSync(made).size)}, ${frames} frames)`)
 
   // the test's chunks leave the folder a later encode reads
@@ -2345,6 +2375,9 @@ export async function fullRender(ctx) {
   if (guarded.why) return fail(guarded.why, guarded.more)
   const { stamp, mode, hash, doc, machineId, test, sound, tones, procs, need, parts, ledger, packNow, judge, done, planNow, heldPack, identity } = guarded.seen
   let cal = guarded.seen.cal
+  // order 410, MUST 3: the longest silence of healthy work that the short test of this machine wrote into its
+  // record lengthens the time after which work that stands still is ended, for every tool this render starts
+  ctx.silenceSeconds = test?.silence?.longestSeconds > 0 ? test.silence.longestSeconds : 0
   // Brandon's yes for this render: on this machine, for this build, after this test, and covering every line that
   // bears on a run of hours as the machine is now. The stamp's own lock was held above, beside this one
   const awake = await X.keepAwake(process.pid)
@@ -2413,9 +2446,12 @@ export async function fullRender(ctx) {
   const total = sum(parts.map((p) => p.last - p.first + 1))
   const counts = { 'film-b': L.countsOf(stamp.samples?.['film-b']), loop: L.countsOf(stamp.samples?.loop) }
   const cost = test?.cost?.perSample > 0 ? test.cost : null
-  // order 396: the slowest frame the short test measured on this machine. Work that stands still is ended after
-  // the one number of tools/lib/handoff.mjs, or later by this measure, never sooner
-  if (cost && !mode.small) ctx.frameSeconds = cost.each + cost.perSample * Math.max(0, ...(counts['film-b'] ?? []), ...(counts.loop ?? []))
+  // Order 396, and order 410, MUST 3: work that stands still is ended after the one number of tools/lib/handoff.mjs,
+  // or later, never sooner. Later by a frame of the film on this machine: no frame that was timed, but one fitted
+  // from the short test's time estimate at the largest count of samples of film B and the loop. And later by the
+  // longest silence of healthy work that the short test of this machine wrote into its record
+  // (ctx.silenceSeconds, set where this render read the record of the test)
+  if (!mode.small) ctx.frameSeconds = L.fittedFrameSeconds(cost, counts)
   const gain = procs === 2 ? Math.max(1, test?.gainMeasured ?? 1) : 1
   const drawn = { session: 0, t0: Date.now() }
   let phase = 'starting'

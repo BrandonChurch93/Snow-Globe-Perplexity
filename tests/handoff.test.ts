@@ -4941,7 +4941,7 @@ describe('order 396: work in the background that has stood still for a stated ti
     expect(L.STILL_MINUTES).toBeGreaterThanOrEqual(30)
     expect(L.STILL_MINUTES).toBeGreaterThanOrEqual(2 * 15)
     expect(L.stillSeconds()).toBe(45 * 60)
-    // longer by the slowest frame the short test measured on this machine, never shorter
+    // longer by four frames of the short test's time estimate on this machine, never shorter
     expect(L.stillSeconds({ frameSeconds: 15 * 60 })).toBe(60 * 60)
     expect(L.stillSeconds({ frameSeconds: 30 })).toBe(45 * 60)
     expect(L.stillSeconds({ frameSeconds: 0 })).toBe(45 * 60)
@@ -5013,7 +5013,7 @@ describe('order 396: work in the background that has stood still for a stated ti
     // the file names the new FAIL once, where it lists the stops, with the number; no command is added
     const flat = guide.replace(/\s+/g, ' ')
     expect(flat.split('it stood still').length - 1).toBe(1)
-    expect(flat).toContain(`One stop the tool makes itself. Work in the background that stands still is ended by the tool: when a tool it started has written no line, finished no new frame and written no file of the work for ${L.STILL_MINUTES} minutes (longer on a machine whose short test measured slow frames), the work ends that tool, all that the tool had started and the browsers it recorded, and the last line says \`FAIL: "<word>" was stopped before it ended: it stood still\`, with how long nothing moved, which tool stood still and the last line that tool wrote, if it wrote one. A line in which a tool says that it waits for another render of this clone, or that a frame is overdue, does not count as a line here, and a file that another program writes does not count as a file of the work. It is a stop like every other: it is counted, nothing finished is lost, and the rule above holds for it.`)
+    expect(flat).toContain(`One stop the tool makes itself. Work in the background that stands still is ended by the tool: when a tool it started has written no line, finished no new frame and written no file of the work for ${L.STILL_MINUTES} minutes (longer on a machine whose short test showed that a frame of the film takes long there or that healthy work is silent for long; the report of that test names the time), the work ends that tool, all that the tool had started and the browsers it recorded, and the last line says \`FAIL: "<word>" was stopped before it ended: it stood still\`, with how long nothing moved, which tool stood still and the last line that tool wrote, if it wrote one. A line in which a tool says that it waits for another render of this clone, or that a frame is overdue, does not count as a line here, and a file that another program writes does not count as a file of the work. It is a stop like every other: it is counted, nothing finished is lost, and the rule above holds for it.`)
     // (order 423, d: the row says what the tool knows when it answers, and no more)
     // (order 422, point 4: rule 9 of the file gained a line, so the two lines lie one line further down)
     expect(guide.split('\n')[74]).toContain('| `RUNNING:` | 3 | the work was alive in the background when the line answered | run the very same line again, as often as it takes. Start nothing else in between |')
@@ -12243,8 +12243,8 @@ describe('order 418, the stop of a render counts what lies on disk: the render l
   type Job = { id: string; cmd: string; state: string; pid: number; processStart: string | null; stops?: number; doneBefore?: number | null; final?: boolean }
   type Clone = { root: string; H: string; plan: (hold: number[]) => void; pngOk: (file: string, format: unknown) => boolean }
 
-  /** The clone, up to the render line. */
-  const clone = async (): Promise<Clone> => {
+  /** The clone, up to the render line. `silence` is the longest silence of healthy work that its short test wrote down (order 410, MUST 3). */
+  const clone = async (silence = 0): Promise<Clone> => {
     const { root, H } = scratch410({ ended: PASSED419 })
     fs.rmSync(path.join(root, 'dist'), { recursive: true })
     for (const n of ['dist', 'assets-full', 'public']) fs.symlinkSync(rel(n), path.join(root, n), 'junction')
@@ -12259,6 +12259,7 @@ describe('order 418, the stop of a render counts what lies on disk: the render l
     await passedTest410(root, H, { testFilm: { file: testFilm, sha256: L.sha256File(testFilm) }, longRun: [] }, { yes: false })
     const test = readJson(path.join(H, 'test.json'))
     test.identity = { ...test.identity, calibration }
+    if (silence > 0) test.silence = { longestSeconds: silence, tools: [{ tool: 'tools/master.mjs --what film-b', seconds: silence, starts: 2 }] }
     fs.writeFileSync(path.join(H, 'test.json'), JSON.stringify(test))
     const covered = ['hours', 'disk', 'power', 'restart', 'cloud', 'driver', 'awake'].map((kind) => ({ kind, text: 'covered by this yes' }))
     const yes = A.renderApproval({ words: 'yes the full render may start', time: new Date(Date.parse(test.time) + 60000).toISOString(), machine: machineId(), identity: test.identity, test: { time: test.time, report: { path: report, sha256: L.sha256File(report) }, film: { path: testFilm, sha256: L.sha256File(testFilm) }, sheet: { path: 'none was made by this test', sha256: 'none' } }, projection: null, disk: { needBytes: 1, freeBytes: 2 }, longRun: covered, look: [], small: true })
@@ -12422,6 +12423,48 @@ describe('order 418, the stop of a render counts what lies on disk: the render l
         const pid = Number(fs.readFileSync(mark(11), 'utf8'))
         if (pid > 1) process.kill(pid, 'SIGKILL')
       } catch {}
+    }
+  }, 900000)
+
+  it.skipIf(!LINUX || !BUILT)('410 MUST 3 3, command line, the render line in a clone whose short test wrote down 30 s as the longest silence of healthy work, with the stand-in of the film\'s tool held before frame 9: the work is not ended after the 45 s of the tests\' switch, as it is in the watched pair above. It is given 4 times 30 s. After 80 s without a move the work lives, its record says running and counts no stop; let go, the stand-in writes frames 9 and 10 and the work goes on', async () => {
+    const c = await clone(30)
+    roots.push(c.root)
+    expect(readJson(path.join(c.H, 'test.json')).silence.longestSeconds).toBe(30)
+    c.plan([9, 11])
+    const mark = (frame: number) => path.join(c.root, 'stand-in-film-holds', String(frame))
+    const jobFile = path.join(c.H, 'job.json')
+    let work = 0
+    try {
+      const started = line410(c.root, 'render', [], SWITCHES)
+      expect(started.code, started.out).toBe(3)
+      const job = readJson(jobFile) as Job
+      work = job.pid
+      expect(job).toMatchObject({ cmd: 'render', state: 'running' })
+      await until(() => fs.existsSync(mark(9)), 300000, 'the stand-in of the film\'s tool did not come to frame 9')
+      const held = Date.now()
+      // 80 s: the 45 s of the switch and what the watch needs to see them twice over, and well under 4 times 30 s
+      await new Promise((r) => setTimeout(r, 80000))
+      // red on the commit before: the work was ended after the 45 s, and its record said stopped with one stop
+      expect(Machine.processStart(job.pid), 'the work of the handoff lives').not.toBeNull()
+      const now = readJson(jobFile) as Job
+      expect({ id: now.id, state: now.state, stops: now.stops ?? 0 }).toEqual({ id: job.id, state: 'running', stops: 0 })
+      expect(fs.existsSync(mark(9))).toBe(true)
+      expect(onDisk(c).pngs).toEqual([6, 7, 8])
+      // let go: frames 9 and 10 are written whole with their records, and the stand-in waits before frame 11
+      write410(path.join(c.root, 'stand-in-film-go', '9'), '')
+      await until(() => fs.existsSync(mark(11)), 20000, 'the stand-in of the film\'s tool did not come to frame 11')
+      expect(onDisk(c).pngs).toEqual([6, 7, 8, 9, 10])
+      expect(Date.now() - held).toBeLessThan(115000)
+      const after = readJson(jobFile) as Job
+      expect({ id: after.id, state: after.state, stops: after.stops ?? 0 }).toEqual({ id: job.id, state: 'running', stops: 0 })
+      expect(Machine.processStart(job.pid)).not.toBeNull()
+    } finally {
+      // the work, and the stand-in that waits before frame 9 or 11, are ended by their numbers
+      for (const pid of [work, ...[9, 11].map((f) => { try { return Number(fs.readFileSync(mark(f), 'utf8')) } catch { return 0 } })]) {
+        try {
+          if (pid > 1) process.kill(pid, 'SIGKILL')
+        } catch {}
+      }
     }
   }, 900000)
 })
@@ -13205,5 +13248,87 @@ describe('order 410, MUST 2: what counts as a move of watched work is a line tha
     // a tool whose last line told of work, and a tool that wrote none: the words of before
     expect(stop([{ name: 'tools/master.mjs --calibrate', last: 'frame 12 of 600', noMove: false }])).toContain('(no line of the tool it had started, no new frame, no file of the work that grew)')
     expect(stop([{ name: 'tools/master.mjs --calibrate', last: '', noMove: true }])).toContain('(no line of the tool it had started, no new frame, no file of the work that grew)')
+  })
+})
+
+describe('order 410, MUST 3: the longest silence of each watched tool that then ended well is counted by the watch, written by the short test into its record and its report, and lengthens the time after which the full render ends work that stands still; what the short test does not reach is named as UNKNOWN', () => {
+  const WIN = process.platform === 'win32'
+
+  it('410 MUST 3 1, by the function: the time after which work is ended is the largest of 45 min, 4 fitted frames and 4 times the longest silence of healthy work that the short test wrote down; it is never shorter than 45 min; and under the switch of the tool\'s own tests the silence lengthens the switch\'s seconds as well', () => {
+    // red on the commit before: 2700, the silence was not read
+    expect(L.stillSeconds({ silenceSeconds: 1000 })).toBe(4000)
+    expect(L.stillSeconds({ frameSeconds: 900, silenceSeconds: 1000 })).toBe(4000)
+    expect(L.stillSeconds({ frameSeconds: 1200, silenceSeconds: 100 })).toBe(4800)
+    expect(L.stillSeconds({ frameSeconds: 30, silenceSeconds: 700.2 })).toBe(2801)
+    // never shorter than the one number
+    expect(L.stillSeconds({ silenceSeconds: 600 })).toBe(45 * 60)
+    expect(L.stillSeconds({ silenceSeconds: 0 })).toBe(45 * 60)
+    expect(L.stillSeconds({ silenceSeconds: -5 })).toBe(45 * 60)
+    // red on the commit before: 45
+    expect(L.stillSeconds({ short: 45, silenceSeconds: 30 })).toBe(120)
+    expect(L.stillSeconds({ short: 45, silenceSeconds: 5 })).toBe(45)
+    // the switch still stands for the one number and the frames
+    expect(L.stillSeconds({ short: 3, frameSeconds: 900 })).toBe(3)
+  })
+
+  it.skipIf(WIN)('410 MUST 3 2, command line: the word of the tool\'s own tests with the stand-in of healthy slow work, which moves every 3 s for 30 s and ends well, under a time of 5 s. The report of the word holds a row with the longest silence that the watch counted for that tool, between 2.9 and 5 s, and a row with the time after which work that stands still would be ended: 4 times that silence', () => {
+    const { root, H } = scratchWatch()
+    try {
+      const r = toItsEndWatch(root, 'slow', 5, 6)
+      expect(r.code, r.out).toBe(0)
+      expect(r.last).toBe('PASS: the stand-in tool ended well, and its 3 frames are in out/work/handoff/still-test')
+      const report = fs.readFileSync(path.join(H, 'report-still-test.txt'), 'utf8')
+      // red on the commit before: the report holds no such row
+      const row = /^silence of healthy work: tools\/handoff-stand-in\.mjs slow +(\d+\.\d) s at the longest with no line and no file of the work, in 1 start that ended well +noted only: the longest of these lengthens the time below +noted$/m.exec(report)
+      expect(row, report).not.toBeNull()
+      const seconds = Number(row![1])
+      expect(seconds).toBeGreaterThanOrEqual(2.9)
+      expect(seconds).toBeLessThan(5)
+      const limit = Math.max(5, Math.ceil(4 * seconds))
+      expect(report).toMatch(new RegExp(`^work that stands still in the full render +ended after ${limit} s without a move, on this machine +noted only: the largest of 5 s \\(the switch of the tool's own tests\\) and 4 times the longest silence above \\(4 x ${seconds.toFixed(1).replace('.', '\\.')} s\\) +noted$`, 'm'))
+    } finally {
+      sweepWatch(root)
+    }
+  }, 240000)
+
+  it('410 MUST 3 4, by the function: the record and the rows the short test writes, with each tool\'s longest silence, the time of the full render and what that time is made of; the LOOK line that names as UNKNOWN, each by its name, what the test did not run; a move that comes after a late look of the watch is no measure; the kind of a started tool; and the frame of the time estimate', () => {
+    const tools = [{ tool: 'tools/simcache.mjs', seconds: 12.34, starts: 1 }, { tool: 'tools/master.mjs --what film-b', seconds: 771.26, starts: 2 }]
+    const said = L.silenceReport({ tools, frameSeconds: 13.21, notReached: ['the drawing of the loop (tools/master.mjs --what loop)', 'the opening after frame 5 (tools/master.mjs --what opening)'] })
+    expect(said.record).toEqual({ longestSeconds: 771.3, limitSeconds: 3086, frameSeconds: 13.2, tools: [{ tool: 'tools/simcache.mjs', seconds: 12.3, starts: 1 }, { tool: 'tools/master.mjs --what film-b', seconds: 771.3, starts: 2 }], notReached: ['the drawing of the loop (tools/master.mjs --what loop)', 'the opening after frame 5 (tools/master.mjs --what opening)'] })
+    expect(said.record.limitSeconds).toBe(L.stillSeconds({ frameSeconds: 13.21, silenceSeconds: said.record.longestSeconds }))
+    expect(said.rows).toEqual([
+      { check: 'silence of healthy work: tools/simcache.mjs', found: '12.3 s at the longest with no line and no file of the work, in 1 start that ended well', wanted: 'noted only: the longest of these lengthens the time below', pass: null },
+      { check: 'silence of healthy work: tools/master.mjs --what film-b', found: '771.3 s at the longest with no line and no file of the work, in 2 starts that ended well', wanted: 'noted only: the longest of these lengthens the time below', pass: null },
+      { check: 'work that stands still in the full render', found: 'ended after 51 min without a move, on this machine', wanted: 'noted only: the largest of 45 min, 4 frames by the time estimate (4 x 13.2 s) and 4 times the longest silence above (4 x 771.3 s)', pass: null },
+    ])
+    expect(said.look).toEqual(['how long healthy work can be silent is UNKNOWN for what this test did not run: (1) the drawing of the loop (tools/master.mjs --what loop); (2) the opening after frame 5 (tools/master.mjs --what opening). The full render ends a tool it watches that has not moved for 51 min on this machine, and the table of this report says what that time is made of'])
+    // a test whose watch counted nothing: the one number stands, and the row says so
+    const none = L.silenceReport({})
+    expect(none.record).toEqual({ longestSeconds: 0, limitSeconds: 2700, frameSeconds: 0, tools: [], notReached: [] })
+    expect(none.rows).toEqual([{ check: 'work that stands still in the full render', found: 'ended after 45 min without a move, on this machine', wanted: 'noted only: 45 min, since this test holds no time estimate and counted no silence of a watched tool', pass: null }])
+    // a small run of the tool's own tests holds no time estimate: the frames are left out of the sentence
+    expect(L.silenceReport({ tools: [{ tool: 'tools/simcache.mjs', seconds: 2, starts: 1 }] }).rows[1].wanted).toBe('noted only: the largest of 45 min and 4 times the longest silence above (4 x 2.0 s)')
+    expect(none.look).toEqual([])
+    // a move ends a silence, counted from the later of the last move and the tool's start, and the longest is kept
+    const at = { looked: 99000, every: 20000 }
+    expect(L.silenceAtMove({ ...at, now: 100000, moved: 40000, since: 10000, quiet: 0 })).toBe(60000)
+    expect(L.silenceAtMove({ ...at, now: 100000, moved: 40000, since: 70000, quiet: 0 })).toBe(30000)
+    expect(L.silenceAtMove({ ...at, now: 100000, moved: 90000, since: 10000, quiet: 45000 })).toBe(45000)
+    // the watch did not look for more than three of its looks: the machine slept, and that time is no silence of the tool
+    expect(L.lookedLate({ now: 7300000, looked: 100000, every: 20000 })).toBe(true)
+    expect(L.silenceAtMove({ now: 7300000, looked: 100000, every: 20000, moved: 90000, since: 10000, quiet: 45000 })).toBe(45000)
+    expect(L.stillStep({ now: 7300000, looked: 100000, moved: 90000, every: 20000, limitSeconds: 2700 })).toEqual({ moved: 7300000, still: 0, slept: true })
+    // the kind of a started tool: its file and what it does, without the frames and the switches of one start
+    const node = process.execPath
+    expect(Work.toolKind(node, [rel('tools', 'master.mjs'), '--what', 'film-b', '--first', '120', '--last', '143', '--chunk', '6'])).toBe('tools/master.mjs --what film-b')
+    expect(Work.toolKind(node, [rel('tools', 'master.mjs'), '--what', 'opening', '--first', '0', '--last', '5', '--pack', rel('public', 'opening')])).toBe('tools/master.mjs --what opening')
+    expect(Work.toolKind(node, [rel('tools', 'master.mjs'), '--calibrate', '--local'])).toBe('tools/master.mjs --calibrate')
+    expect(Work.toolKind(node, [rel('tools', 'simcache.mjs'), 'film', 'loop'])).toBe('tools/simcache.mjs')
+    expect(Work.toolKind(node, [rel('tools', 'shutter-frame.mjs'), '--what', 'loop', '--frames', '0,12', '--out', 'out/work/handoff/test/frames'])).toBe('tools/shutter-frame.mjs --what loop')
+    expect(Work.toolKind(node, [rel('tools', 'handoff-stand-in.mjs'), 'slow', rel('out', 'work', 'handoff', 'still-test'), '5'])).toBe('tools/handoff-stand-in.mjs slow')
+    // the frame of the time estimate: fitted at the largest count of samples of film B and the loop, and no frame that was timed
+    expect(L.fittedFrameSeconds({ each: 1.5, perSample: 0.25 }, { 'film-b': [24, 96, 24], loop: [48] })).toBe(25.5)
+    expect(L.fittedFrameSeconds({ each: 1.5, perSample: 0 }, { 'film-b': [96] })).toBe(0)
+    expect(L.fittedFrameSeconds(null, { 'film-b': [96] })).toBe(0)
   })
 })

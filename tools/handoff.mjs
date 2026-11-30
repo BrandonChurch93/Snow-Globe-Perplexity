@@ -517,15 +517,24 @@ async function worker(cmd, T) {
   // and the stop is said like every other stop. What counts as moving is written in tools/lib/handoff.mjs.
   // Order 410, MUST 5: the lines are kept by tool. A start opens an empty list under the tool's number, an end drops
   // it: the stop names the tool that stood still and its own last line, and never the line of a tool that had ended
-  /** @type {{ tools: Map<number, { name: string, last: string, noMove: boolean, tail: string[] }>, moved: number, looked: number, printed: number, print: string, over: boolean }} */
-  const still = { tools: new Map(), moved: Date.now(), looked: Date.now(), printed: 0, print: '', over: false }
+  // Order 410, MUST 3: for each tool at work the longest time in which nothing moved is kept (`quiet`, from `since`
+  // on), and where the tool ends well it is kept under the tool's kind: the longest silence of healthy work
+  /** @type {{ tools: Map<number, { name: string, kind: string, last: string, noMove: boolean, tail: string[], since: number, quiet: number }>, silences: Map<string, { tool: string, seconds: number, starts: number }>, moved: number, looked: number, printed: number, print: string, over: boolean }} */
+  const still = { tools: new Map(), silences: new Map(), moved: Date.now(), looked: Date.now(), printed: 0, print: '', over: false }
   // order 410, MUST 2: the print is taken of the folders in which the watched tools write, and of nothing else
   const workFolders = L.workFolders(rel(), H)
   const every = Math.min(20000, Math.max(200, Math.round((L.stillSeconds({ short: T.still }) * 1000) / 20)))
+  // a move: the silence it ends is counted for every tool at work, as the watch saw it (a file that appeared is
+  // seen at the next look at the folders, so the silence is never counted shorter than the watch would hold it)
+  const move = (now = Date.now()) => {
+    for (const t of still.tools.values()) t.quiet = L.silenceAtMove({ now, moved: still.moved, looked: still.looked, every, since: t.since, quiet: t.quiet })
+    still.moved = now
+  }
   ctx.watch = {
-    started: (pid, name = '') => {
-      still.tools.set(pid, { name, last: '', noMove: false, tail: [] })
-      still.moved = Date.now()
+    started: (pid, name = '', kind = '') => {
+      const now = Date.now()
+      move(now)
+      still.tools.set(pid, { name, kind: kind || name, last: '', noMove: false, tail: [], since: now, quiet: 0 })
     },
     said: (line, pid) => {
       const tool = still.tools.get(pid)
@@ -537,12 +546,20 @@ async function worker(cmd, T) {
         tool.tail.push(line)
         if (tool.tail.length > 11) tool.tail.shift()
       }
-      if (moves) still.moved = Date.now()
+      if (moves) move()
     },
-    ended: (pid) => {
+    ended: (pid, code = null) => {
+      move()
+      const tool = still.tools.get(pid)
+      // only a tool that ended well gives a measure: a tool that failed or was ended says nothing of healthy work
+      if (tool && code === 0) {
+        const kept = still.silences.get(tool.kind) ?? { tool: tool.kind, seconds: 0, starts: 0 }
+        still.silences.set(tool.kind, { tool: tool.kind, seconds: Math.max(kept.seconds, tool.quiet / 1000), starts: kept.starts + 1 })
+      }
       still.tools.delete(pid)
-      still.moved = Date.now()
     },
+    // order 410, MUST 3: what the short test writes into its record and its report
+    silences: () => [...still.silences.values()].map((s) => ({ ...s })),
   }
   const stoodStill = async (quiet) => {
     still.over = true
@@ -579,10 +596,10 @@ async function worker(cmd, T) {
       const print = X.workPrint(workFolders)
       if (print !== still.print) {
         still.print = print
-        still.moved = now
+        move(now)
       }
     }
-    const step = L.stillStep({ now, looked: still.looked, moved: still.moved, every, limitSeconds: L.stillSeconds({ short: T.still, frameSeconds: ctx.frameSeconds ?? 0 }) })
+    const step = L.stillStep({ now, looked: still.looked, moved: still.moved, every, limitSeconds: L.stillSeconds({ short: T.still, frameSeconds: ctx.frameSeconds ?? 0, silenceSeconds: ctx.silenceSeconds ?? 0 }) })
     still.looked = now
     still.moved = step.moved
     if (step.slept) ctx.note(`the watch for work that stands still looked later than it was due (the machine slept or was held): the silence is counted from now`)

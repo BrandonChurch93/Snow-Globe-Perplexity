@@ -1202,16 +1202,66 @@ export function jobStep({ job, cmd, alive, age }) {
  * the hosted Windows machines of the proofs, 12 to 15 minutes on the cloud's helpers. 45 is three times the longest.
  */
 export const STILL_MINUTES = 45
-/** A machine whose short test measured slower frames than that is given this many of its slowest frame. */
+/**
+ * A machine on which a frame of the film takes long is given this many frames. Order 410, MUST 3: that frame is no
+ * frame that was timed. It is fitted from the times of the frames the short test drew with one process, at the
+ * largest count of samples the stamp names for film B and the loop (fittedFrameSeconds).
+ */
 export const STILL_FRAMES = 4
 /**
- * The seconds without a move after which the work is ended on this machine: the one number, or longer by the
- * slowest frame the short test measured here, never shorter. `short` is the switch of the tool's own tests.
- * @param {{ short?: number, frameSeconds?: number }} [p]
+ * Order 410, MUST 3: and this many times the longest silence of healthy work that the short test saw on this
+ * machine: the longest time in which a watched tool that then ended well did not move, as the watch counted it.
  */
-export function stillSeconds({ short = 0, frameSeconds = 0 } = {}) {
-  if (short > 0) return short
-  return Math.max(STILL_MINUTES * 60, Math.ceil(STILL_FRAMES * (frameSeconds > 0 ? frameSeconds : 0)))
+export const STILL_SILENCES = 4
+/**
+ * The seconds without a move after which the work is ended on this machine: the largest of the one number, of
+ * STILL_FRAMES fitted frames and of STILL_SILENCES times the longest silence of healthy work in the short test.
+ * Never shorter than the one number. `short` is the switch of the tool's own tests: it stands for the one number
+ * and for the fitted frames, and a silence that was measured lengthens it as it lengthens the one number.
+ * @param {{ short?: number, frameSeconds?: number, silenceSeconds?: number }} [p]
+ */
+export function stillSeconds({ short = 0, frameSeconds = 0, silenceSeconds = 0 } = {}) {
+  const bySilence = Math.ceil(STILL_SILENCES * (silenceSeconds > 0 ? silenceSeconds : 0))
+  if (short > 0) return Math.max(short, bySilence)
+  return Math.max(STILL_MINUTES * 60, Math.ceil(STILL_FRAMES * (frameSeconds > 0 ? frameSeconds : 0)), bySilence)
+}
+/**
+ * The seconds of one frame at the largest count of samples of film B and the loop, by the time estimate of the
+ * short test (its cost of a frame and of a sample). It is fitted and not timed: the short test may have drawn no
+ * frame of that count. 0 where the test holds no estimate.
+ * @param {{ each?: number, perSample?: number } | null | undefined} cost
+ * @param {{ 'film-b'?: number[], loop?: number[] } | null | undefined} counts
+ */
+export function fittedFrameSeconds(cost, counts) {
+  if (!(cost?.perSample > 0)) return 0
+  return (cost.each ?? 0) + cost.perSample * Math.max(0, ...(counts?.['film-b'] ?? []), ...(counts?.loop ?? []))
+}
+/** A time in a sentence of the watch: minutes from two minutes on, seconds below. */
+const spanWords = (seconds) => (seconds >= 120 ? `${Math.round(seconds / 60)} min` : `${Math.round(seconds)} s`)
+/**
+ * Order 410, MUST 3: what the short test writes about work that stands still. `tools` is what its watch counted:
+ * for each kind of watched tool that ended well, the longest time in which nothing moved while it was at work.
+ * `notReached` names, each by its name, what the full render does and this test did not. How long healthy work
+ * is silent there is UNKNOWN: the report says so in a LOOK line, which Brandon reads before he gives his word.
+ * @param {{ tools?: { tool: string, seconds: number, starts?: number }[], frameSeconds?: number, short?: number, notReached?: string[] }} [p]
+ * @returns {{ record: { longestSeconds: number, limitSeconds: number, frameSeconds: number, tools: { tool: string, seconds: number, starts: number }[], notReached: string[] }, rows: { check: string, found: string, wanted: string, pass: null }[], look: string[] }}
+ */
+export function silenceReport({ tools = [], frameSeconds = 0, short = 0, notReached = [] } = {}) {
+  const tenth = (n) => Math.round(n * 10) / 10
+  const list = tools.filter((t) => t?.tool && t.seconds >= 0).map((t) => ({ tool: String(t.tool), seconds: tenth(t.seconds), starts: t.starts ?? 1 }))
+  const longest = Math.max(0, ...list.map((t) => t.seconds))
+  const frame = tenth(frameSeconds > 0 ? frameSeconds : 0)
+  const limit = stillSeconds({ short, frameSeconds, silenceSeconds: longest })
+  const rows = list.map((t) => ({ check: `silence of healthy work: ${t.tool}`, found: `${t.seconds.toFixed(1)} s at the longest with no line and no file of the work, in ${t.starts} ${t.starts === 1 ? 'start' : 'starts'} that ended well`, wanted: 'noted only: the longest of these lengthens the time below', pass: null }))
+  // what the time is made of: the one number (or the switch of the tests), the fitted frames where the test holds
+  // a time estimate, and the silence where the watch counted one
+  const parts = [short > 0 ? `${short} s (the switch of the tool's own tests)` : `${STILL_MINUTES} min`]
+  if (!(short > 0) && frame > 0) parts.push(`${STILL_FRAMES} frames by the time estimate (${STILL_FRAMES} x ${frame.toFixed(1)} s)`)
+  if (list.length) parts.push(`${STILL_SILENCES} times the longest silence above (${STILL_SILENCES} x ${longest.toFixed(1)} s)`)
+  const madeOf = parts.length > 1 ? `the largest of ${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : `${parts[0]}, since this test holds no time estimate and counted no silence of a watched tool`
+  rows.push({ check: 'work that stands still in the full render', found: `ended after ${spanWords(limit)} without a move, on this machine`, wanted: `noted only: ${madeOf}`, pass: null })
+  const look = notReached.length ? [`how long healthy work can be silent is UNKNOWN for what this test did not run: ${notReached.map((n, i) => `(${i + 1}) ${n}`).join('; ')}. The full render ends a tool it watches that has not moved for ${spanWords(limit)} on this machine, and the table of this report says what that time is made of`] : []
+  return { record: { longestSeconds: longest, limitSeconds: limit, frameSeconds: frame, tools: list, notReached: [...notReached] }, rows, look }
 }
 /**
  * Order 410, MUST 2 (ruling 2 f): the folders in which the watched tools write while they work, read in each tool.
@@ -1240,6 +1290,20 @@ export const workFolders = (root, H) => [path.join(root, 'out', 'master'), path.
  * (lockWaitLine of tools/lib/page.mjs).
  */
 export const movingLine = (line) => !/^(\[\d+\] )?(OVERDUE: |waiting for the render that holds this clone's lock: )/.test(String(line))
+/** A look of the watch that comes far later than it was due: the machine slept or the process was held. */
+export const lookedLate = ({ now, looked, every }) => now - looked > Math.max(3 * every, 120000)
+/**
+ * Order 410, MUST 3: a move of the work, for one tool that is at work. The silence that this move ends is counted
+ * from the later of the last move and the tool's start, and is kept where it is the tool's longest. A move that
+ * comes when the watch has not looked in due time is no measure: the machine slept or the work was held, and the
+ * tool was not silent for that long by its own doing. No processor time is read (order 405, point 3).
+ * @param {{ now: number, moved: number, looked: number, every: number, since: number, quiet: number }} p
+ * @returns {number} the tool's longest silence so far, in ms
+ */
+export function silenceAtMove({ now, moved, looked, every, since, quiet }) {
+  if (lookedLate({ now, looked, every })) return quiet
+  return Math.max(quiet, now - Math.max(moved, since))
+}
 /**
  * One look of the watch. `moved` is when the work last moved, `looked` when the watch last looked, `every` how often
  * it looks. A look that comes far later than it was due shows that the machine slept or the process was held: the
@@ -1247,7 +1311,7 @@ export const movingLine = (line) => !/^(\[\d+\] )?(OVERDUE: |waiting for the ren
  * @returns {{ moved: number, still: number, slept: boolean }} `still` is the silence in ms when the time is over, else 0
  */
 export function stillStep({ now, looked, moved, every, limitSeconds }) {
-  if (now - looked > Math.max(3 * every, 120000)) return { moved: now, still: 0, slept: true }
+  if (lookedLate({ now, looked, every })) return { moved: now, still: 0, slept: true }
   const quiet = now - moved
   return { moved, still: quiet >= limitSeconds * 1000 ? quiet : 0, slept: false }
 }
