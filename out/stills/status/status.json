@@ -1,53 +1,49 @@
 {
-  "number": 344,
-  "time": "2026-11-30 03:47 UTC",
+  "number": 345,
+  "time": "2026-11-30 04:24 UTC",
   "phase": "6",
   "unit": "",
   "lines": [
-    "Status 344 · 2026-11-30 03:47 UTC · Phase 6",
-    "Status 344, 8:46 PM MT Nov 29. Nothing waits on you.",
-    "Phases 0 to 5 are complete. Phase 6, the films, in four steps. One: both films at 1920x1080 at the final quality are with you since Status 343; the With Prompt film comes once more as a file of its own with one tick moved, as below; after it come a fresh review of both films, the record round, then the portfolio loop and its screenshot. Two: the render handoff, one file to follow on your PC, after a fresh reading and a second hosted proof. Three: the 4K render runs on your PC when you start it. Four: you receive With Prompt, Without Prompt, Portfolio Looping Video and Portfolio Screenshot.",
-    "The ruling on the reviewer's must fix is in the log since 8:38 PM as decision 437. It has two parts.",
-    "Part one: the keys and the two ticks of the level change stay where they are. The sound is laid for the 4K film at 60 pictures a second, and there each key begins on the frame that shows its character: the mix's record names 84 keys, 84 taps and a largest offset of 0 samples. The 1080p copy shows every second picture. 50 of the 84 keys and the tick of the level menu's opening lie on odd frames, so in this copy their picture comes one sixtieth of a second after their sound begins; the kit's film chapter states that as at most 16.7 ms, and the reviewer measured 14.79 ms at most. For scale, the broadcast recommendation ITU-R BT.1359-1 puts the point where sound ahead of its picture begins to be detected at about 45 ms. Moving these sounds to fit the 1080p copy would put them late in the 4K film, so I do not move them.",
-    "Part two: the four ticks of the generation screen move onto its four check marks, and this corrects a mistake of mine. In decision 435 I laid them on the frames where the four lines begin to show, and I never read where Halation lays its own. Halation's cue sheet says: \"Each step of the build has a soft tick as it ticks off.\" Here the steps are done, with their check marks, at 9.3, 10.2, 11.1 and 11.9 s. Three ticks lie there already. The first tick, at 8.4 s where line one only begins to show, goes, and the fourth check mark at 11.9 s gets it. It is the same sound file at the same level; nothing is generated, no credit is spent, no picture is drawn again, and the keys' level and tone are not touched.",
-    "What it costs, measured on the present mix. With the first tick gone the opening is silent for 1.9 s, from the end of the sound of Send at 7.40 s to the first check mark at 9.30 s. In Halation the first tick comes 0.48 s after Send, since its steps are shorter; here the length of a step is the build's, and the build is frozen. And the fourth tick lies under the riser, which is low and loud there: with the tick laid in, its first 5 ms rise by 47.8 dB between 1 and 4 kHz and by 60.7 dB between 4 and 16 kHz over what stands there now, while over all frequencies the level moves only from minus 17.1 to minus 16.1 dB. So the tick has an attack of its own that can be measured. Whether it is heard under the riser is not verified.",
-    "What this means for the files you have. The With Prompt film of Status 343 carries the first tick at 8.4 s and none on the fourth check mark. The new copy follows as its own file once the mix is made and the film is joined again from the same pictures. The Without Prompt film does not change.",
-    "The order for it went to the typing builder at 8:41 PM, due by 10:11 PM: the mix tool's rule, its gate, its tests, the words of the kit that name the frames, the record and the mix. Then come a fresh reviewer, the merge, the whole test suite here, the mix made here and held against the builder's by checksum, and the join.",
-    "The reviewer's three should fixes. The whole globe before the close view and an earlier shake are not taken. The kit's film chapter sets the first frame from the close camera with the pull back reaching the whole globe by the end of the second bar, and every shake starts on a bar line of the music. Said plainly: the rule of this Project that a film shows the whole thing before its close views is met 2.4 s in and not on the first frame. The reviewer wrote that it would not block the picture you approved on this choice, and the cut changes only on your word. The third, the faint step in fine grain where pieces meet, is open item 350. It stays in the 1080p copies: in my own look it showed at three joins and only with the dark stretched ten times, and the reviewer saw no meaningful break at feed size. The 4K masters do not take that road: by the handoff's code each film is encoded once, whole, from pieces kept near lossless, and I look at every boundary of pieces when the masters come back.",
-    "Other work. The test that guards the opening's four sound levels is merged; its fresh reviewer said yes with no must fix, 9 of 10. The whole test suite ran here on the merged tree from 8:09 PM to 8:33 PM: 98 test files passed and 1 skipped, 1,727 tests passed and 5 skipped. The mend of the joined film's record, which made the small 960x540 copies refuse, is built and with a fresh reviewer, due by 9:04 PM; it is open item 351. The handoff's builder wrote at 8:35 PM that the checksums of the present sound are pinned in its plan, its stamp and its test, pushed as a commit of their own, that seven frames of its stamp are still to draw, so nothing is released for the final render yet, and that its report stays due about 12:28 AM on Dec 1. I have told it that the sound of the With Prompt film changes once more.",
-    "Pictures with this status. Still 572: my diagram of the four ticks against the lines and check marks of the generation screen, as in the film you have and as ruled, drawn from the build's schedule. Still 573: the reviewer's sheet of the end of the opening, the generation screen with its four check marks at 12.23 and 12.27 s and the first two pictures of the globe. Still 574: the reviewer's sheet of the first 14 joins between pieces, four pictures in a row around each join. Still 575: its sheet of the last 7 joins, winter's close.",
-    "Sound credits stand at 7,420 of 10,000 and stay there: music 4,851, sound effects 2,569, summed again from the ledger's 52 lines for this status. Nothing was generated. Free disk stands at 3,224 MiB against the floor of 3,072, measured for this status.",
+    "Status 345 · 2026-11-30 04:24 UTC · Phase 6",
+    "Status 345, 9:23 PM MT Nov 29. Nothing waits on you.",
+    "Phases 0 to 5 are complete. Phase 6, the films, in four steps. One: both films at 1920x1080 at the final quality are with you since Status 343; the With Prompt film comes once more as a file of its own with one tick moved; after it come a fresh review of both films, the record round, then the portfolio loop and its screenshot. Two: the render handoff, one file to follow on your PC, after a fresh reading and a second hosted proof. Three: the 4K render runs on your PC when you start it. Four: you receive With Prompt, Without Prompt, Portfolio Looping Video and Portfolio Screenshot.",
+    "What landed since Status 344. The mend of the joined film's record is merged and is in the log since 9:16 PM as decision 438. What it mends: the record that the join writes beside a film did not name the renderer that drew its pieces, so the tool that makes the small 960x540 copies refused both films; that was open item 351. Its fresh reviewer answered yes with no must fix and 9 of 10. The whole test suite ran here on the merged tree from 8:50 PM to 9:15 PM: 99 test files passed and 1 skipped, 1,732 tests passed and 5 skipped.",
+    "The Without Prompt film at 1920x1080 is joined again with the mended tool, from the same 50 pieces and the same sound, between 9:17 PM and 9:18 PM. Its bytes are the same as the file you have, the checksums are equal, so there is no new file for you. Its record now names the renderer. Its small 960x540 copy, which step 11 of the build order asks for and which the tool refused before the mend, is made from it: 1,800 pictures, 60 seconds. The With Prompt film is joined again after the ticks' mix, since its sound changes.",
+    "The reviewer left three should fixes on that mend and all three are taken, as a small order of their own after the ticks: one corner of the record that has no test and cannot be reached today, a refusal that should name what is wrong, and a test's cleanup that could turn a green run red. None of them touches a film.",
+    "The four ticks. The order that moves them onto the four check marks is with the typing builder since 8:41 PM, due by 10:11 PM. No word has come from it yet. After its report come a fresh reviewer, the merge, the whole test suite here, the mix made here and held against the builder's by checksum, the join, and the new With Prompt file to you under a name of its own.",
+    "Pictures with this status. Still 576: the four check marks as the With Prompt film you have shows them, cut at the film's own size, the picture before each, the picture on it and the picture after it, at 9.3, 10.2, 11.1 and 11.9 s. In each row the picture before shows the step still at work, with its open ring and its tinted bar; the picture on the frame shows the check mark; the picture after differs from it in that row by 2 levels of 255 at most, measured. So each check mark comes on its scheduled picture, and that is where the four ticks are being moved to. Still 577: the reviewer's sheet of eight joins between pieces at the films' own size, four pictures in a row around each, from spring's mushrooms to fall's storm.",
+    "Sound credits stand at 7,420 of 10,000 and stay there: music 4,851, sound effects 2,569, summed again from the ledger's 52 lines for this status. Nothing was generated. Free disk stands at 3,198 MiB against the floor of 3,072, measured for this status.",
     "Still open with you, unchanged: the two what-ifs of Preview 12 (the sand mound leaving, fall's faces going out) stay off the film until you say yes.",
-    "Not verified: how any of the sound is heard, since a model cannot hear. That each key begins on its own frame in the 4K film: that is read from the schedule and the mix's record and not measured on a drawn 4K film. The films as an eye sees them in motion. A real graphics card, a phone in the hand, Safari and Firefox.",
-    "phase 6: 96.96 h used of its 12.00 h box",
-    "allowance (after the review): 96.96 h used of 12.00 h allowed",
+    "Not verified: how any of the sound is heard, since a model cannot hear. The films as an eye sees them in motion. A real graphics card, a phone in the hand, Safari and Firefox.",
+    "phase 6: 97.57 h used of its 12.00 h box",
+    "allowance (after the review): 97.57 h used of 12.00 h allowed",
     "App: https://snow-globe-seasons.pplx.app",
     "Review page: https://snow-globe-seasons.pplx.app/review.html"
   ],
   "pictures": [
     {
-      "file": "out/stills/status/status-344-1.jpg",
-      "caption": "Still 572. A diagram drawn from the build's schedule at 60 frames a second, no sound was measured for it. Top: the picture of the generation screen, with the frames on which its four lines begin to show and the frames on which its four steps are done and get their check marks. Middle: the four ticks as the With Prompt film of Status 343 carries them, the first at 8.40 s where line one only begins to show and none on the fourth check mark. Bottom: the four ticks as decision 437 rules them, one on each check mark at 9.30, 10.20, 11.10 and 11.90 s. One tick moves, from frame 504 to frame 714; the new mix is in the making.",
+      "file": "out/stills/status/status-345-1.jpg",
+      "caption": "Still 576. The four check marks of the generation screen as the With Prompt film at 1920x1080 that you have shows them, cut at the film's own size. Each row holds the picture before the check mark, the picture on it in amber and the picture after it, with the picture's number and time in the film; the number in brackets is the schedule's frame at 60 a second. The check marks come at 9.3, 10.2, 11.1 and 11.9 s. Before each, the step is still at work with its open ring; after each, the row differs by 2 levels of 255 at most, measured. These four pictures are where decision 437 puts the four ticks.",
+      "w": 1200,
+      "h": 484
+    },
+    {
+      "file": "out/stills/status/status-345-2.jpg",
+      "caption": "Still 577. The reviewer's own sheet of eight joins between pieces at the films' own size. Each row holds four pictures in a row around one join, with the frame numbers and times in the Without Prompt and the With Prompt film; the first picture of a piece is marked in amber. From the top: spring's mushrooms twice, summer's lanterns twice, summer's seeds and lights, fall's cottage twice, and the storm of leaves in the shake out of fall.",
+      "w": 1183,
+      "h": 1200
+    },
+    {
+      "file": "out/stills/status/status-345-3.jpg",
+      "caption": "Still: winter landed hero, hd, draft",
       "w": 1200,
       "h": 675
     },
     {
-      "file": "out/stills/status/status-344-2.jpg",
-      "caption": "Still 573. The reviewer's own sheet of the end of the With Prompt opening: frames 367 and 368 of the 1080p film at 12.233 and 12.267 s, the generation screen with all four steps checked, then frames 369 and 370 at 12.300 and 12.333 s, the first two pictures of the globe, close on winter's cottage.",
+      "file": "out/stills/status/status-345-4.jpg",
+      "caption": "Still: winter rest hero, hd, draft",
       "w": 1200,
-      "h": 194
-    },
-    {
-      "file": "out/stills/status/status-344-3.jpg",
-      "caption": "Still 574. The reviewer's own sheet of the first 14 joins between pieces of the two films. Each row holds four pictures in a row around one join, with the frame numbers and times in the Without Prompt and the With Prompt film; the first picture of a piece is marked in amber. Winter at left, the shake into spring and spring at right.",
-      "w": 1200,
-      "h": 692
-    },
-    {
-      "file": "out/stills/status/status-344-4.jpg",
-      "caption": "Still 575. The reviewer's own sheet of the last 7 joins between pieces, winter's close from 51.5 to 58.8 s of the Without Prompt film, four pictures in a row around each join.",
-      "w": 1038,
-      "h": 1200
+      "h": 675
     }
   ]
 }

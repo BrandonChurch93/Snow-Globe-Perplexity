@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 344 · 2026-11-30 03:47 UTC
+Status 345 · 2026-11-30 04:24 UTC
 
-- `out/stills/status/status-344-1.jpg`: Still 572. A diagram drawn from the build's schedule at 60 frames a second, no sound was measured for it. Top: the picture of the generation screen, with the frames on which its four lines begin to show and the frames on which its four steps are done and get their check marks. Middle: the four ticks as the With Prompt film of Status 343 carries them, the first at 8.40 s where line one only begins to show and none on the fourth check mark. Bottom: the four ticks as decision 437 rules them, one on each check mark at 9.30, 10.20, 11.10 and 11.90 s. One tick moves, from frame 504 to frame 714; the new mix is in the making.
-- `out/stills/status/status-344-2.jpg`: Still 573. The reviewer's own sheet of the end of the With Prompt opening: frames 367 and 368 of the 1080p film at 12.233 and 12.267 s, the generation screen with all four steps checked, then frames 369 and 370 at 12.300 and 12.333 s, the first two pictures of the globe, close on winter's cottage.
-- `out/stills/status/status-344-3.jpg`: Still 574. The reviewer's own sheet of the first 14 joins between pieces of the two films. Each row holds four pictures in a row around one join, with the frame numbers and times in the Without Prompt and the With Prompt film; the first picture of a piece is marked in amber. Winter at left, the shake into spring and spring at right.
-- `out/stills/status/status-344-4.jpg`: Still 575. The reviewer's own sheet of the last 7 joins between pieces, winter's close from 51.5 to 58.8 s of the Without Prompt film, four pictures in a row around each join.
+- `out/stills/status/status-345-1.jpg`: Still 576. The four check marks of the generation screen as the With Prompt film at 1920x1080 that you have shows them, cut at the film's own size. Each row holds the picture before the check mark, the picture on it in amber and the picture after it, with the picture's number and time in the film; the number in brackets is the schedule's frame at 60 a second. The check marks come at 9.3, 10.2, 11.1 and 11.9 s. Before each, the step is still at work with its open ring; after each, the row differs by 2 levels of 255 at most, measured. These four pictures are where decision 437 puts the four ticks.
+- `out/stills/status/status-345-2.jpg`: Still 577. The reviewer's own sheet of eight joins between pieces at the films' own size. Each row holds four pictures in a row around one join, with the frame numbers and times in the Without Prompt and the With Prompt film; the first picture of a piece is marked in amber. From the top: spring's mushrooms twice, summer's lanterns twice, summer's seeds and lights, fall's cottage twice, and the storm of leaves in the shake out of fall.
+- `out/stills/status/status-345-3.jpg`: Still: winter landed hero, hd, draft
+- `out/stills/status/status-345-4.jpg`: Still: winter rest hero, hd, draft
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-11-30 03:47 UTC
-clock: phase 6, tick of 40.2 minutes
-phase 6: 96.96 h used of its 12.00 h box
-allowance (after the review): 96.96 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 96.96 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-11-30 04:24 UTC
+clock: phase 6, tick of 37.0 minutes
+phase 6: 97.57 h used of its 12.00 h box
+allowance (after the review): 97.57 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 97.57 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
