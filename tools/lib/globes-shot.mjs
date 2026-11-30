@@ -1,9 +1,10 @@
 import { loadConfig } from './paths.mjs'
 
-// A `globes` shot as the cut's form writes it (cut/FORM.md of order 451), read as a layout of tools/globes.mjs: the one
-// camera by its nine numbers, given as that form gives a camera, and each globe's season, place and own shake. The
-// camera of a frame is worked out as src/film/moves.ts of that order works it out for a take (the distance by ratio, the
-// rest evenly, through a middle camera at half the way, eased, and carried on past both ends at the speed it has there).
+// A `globes` shot as the cut's form writes it (cut/FORM.md of order 451), read as a layout of tools/globes.mjs: its
+// camera by its nine numbers, given as that form gives a camera, on the shot itself or in its `takes`, and each globe's
+// season, place and own shake. The camera of a frame is worked out as src/film/moves.ts of that order works it out for a
+// take (the distance by ratio, the rest evenly, through a middle camera at half the way, eased, and carried on past both
+// ends at the speed it has there); a frame is drawn with the camera of its own take, also at a time beside it.
 
 const cfg = loadConfig()
 const RAD = Math.PI / 180
@@ -84,7 +85,7 @@ export function cameraOfRig(r) {
  * The shot as a layout that moves. `doc` is a plan (its `cameras` and `shots`) or one shot by itself; `pick` names the
  * shot where a plan holds more than one `globes` shot. The answer's `cameraAt` takes a frame of the film at `film.fps`,
  * counted from the shot's first frame, whole or not. `room` and `lamps` are not of the form: a shot that carries them
- * names the season whose room the globes stand in (tools/globes.mjs).
+ * names the season whose room the globes stand in (tools/globes.mjs). `music` and `ambience` are not the picture's.
  */
 export function shotLayout(doc, pick) {
   const shots = Array.isArray(doc.shots) ? doc.shots : [doc]
@@ -95,12 +96,26 @@ export function shotLayout(doc, pick) {
   if (!Array.isArray(shot.globes) || shot.globes.length < 2) throw new Error(`${shot.id}: a globes shot has two or more globes`)
   const seconds = shot.bars * barSeconds
   const filmFrames = Math.round(seconds * cfg.film.fps)
-  const leg =
-    shot.camera !== undefined
-      ? { still: true, from: rigGiven(shot.camera, table), to: null, via: null, ease: 'linear' }
-      : { still: false, from: rigGiven(shot.from, table), to: rigGiven(shot.to, table), via: shot.via !== undefined ? rigGiven(shot.via, table) : null, ease: shot.ease ?? 'linear' }
   const next = (season) => cfg.seasons[(cfg.seasons.indexOf(season) + 1) % cfg.seasons.length]
   const beats = shot.bars * cfg.film.beatsPerBar
+  const own = shot.camera !== undefined || shot.from !== undefined
+  if (Array.isArray(shot.takes) === own) throw new Error(`${shot.id}: a globes shot gives takes or a camera of its own, one of the two`)
+  const given = own ? [{ ...shot, beats }] : shot.takes
+  if (given.some((t) => !Number.isInteger(t.beats) || t.beats < 1) || given.reduce((n, t) => n + t.beats, 0) !== beats) throw new Error(`${shot.id}: its takes are whole beats that add up to its bars`)
+  let first = 0
+  const legs = given.map((t) => {
+    const frames = Math.round(t.beats * beatSeconds * cfg.film.fps)
+    const leg =
+      t.camera !== undefined
+        ? { still: true, from: rigGiven(t.camera, table), to: null, via: null, ease: 'linear' }
+        : { still: false, from: rigGiven(t.from, table), to: rigGiven(t.to, table), via: t.via !== undefined ? rigGiven(t.via, table) : null, ease: t.ease ?? 'linear' }
+    first += frames
+    return { ...leg, first: first - frames, last: first - 1 }
+  })
+  const rigOf = (filmFrame) => {
+    const leg = legs.find((l) => Math.floor(filmFrame + 1e-6) <= l.last) ?? legs.at(-1)
+    return rigAt(leg, leg.still || leg.last === leg.first ? 0 : easeAt(leg.ease, (filmFrame - leg.first) / (leg.last - leg.first)))
+  }
   const globes = shot.globes.map((g) => {
     if (!cfg.seasons.includes(g.season)) throw new Error(`${shot.id}, globe ${g.id}: no such season: ${g.season}`)
     const take = { from: g.season, holdSeconds: 1e6 }
@@ -113,9 +128,9 @@ export function shotLayout(doc, pick) {
   })
   return {
     layout: { id: shot.id, ...(shot.room ? { room: shot.room } : {}), ...(shot.lamps ? { lamps: shot.lamps } : {}), globes, motion: { seconds } },
-    rigAt: (filmFrame) => rigAt(leg, leg.still ? 0 : easeAt(leg.ease, filmFrame / (filmFrames - 1))),
-    cameraAt: (filmFrame) => cameraOfRig(rigAt(leg, leg.still ? 0 : easeAt(leg.ease, filmFrame / (filmFrames - 1)))),
-    moves: !leg.still,
+    rigAt: rigOf,
+    cameraAt: (filmFrame) => cameraOfRig(rigOf(filmFrame)),
+    moves: legs.some((l) => !l.still),
     filmFrames,
   }
 }

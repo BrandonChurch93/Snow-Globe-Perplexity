@@ -1,0 +1,49 @@
+# Several globes in one picture: a trial (order 450)
+
+Decision 441 allows several globes in one picture, drawn by the page's own scene. This folder holds the trial of it: the layouts, a plan of two `globes` shots in the cut's form, and what was found. Nothing here is reached by a still, a film frame or a loop frame of one globe.
+
+## How a picture is drawn
+
+The stage holds one globe on its own axis, one simulation and one set of lens and light numbers. So every globe of a picture is drawn by itself, by the scene as it is, and the pictures are laid together by a tool.
+
+1. The page (`src/capture/globes.ts`, `window.showcase.dev.placed.still` and `.frame`) takes the one camera of the whole picture and a globe's place on the table. It moves the camera against the place without turning it, and it moves the room the other way (`src/scene/place.ts`: the slab's shape and stone, the wall and the lamps), so the table's edges, the wall and the lamps stand where they stand for every globe. What lies round a globe's foot (its scatter, its pool of light, its shade, its mirror image) stays with the globe.
+2. A picture may name one season as its room (`room`): every globe then stands before that season's wall, on that season's table tint, under that season's mirrored lights. Each globe keeps the lamps of its own season on that wall, or with `lamps: "room"` the room's lamps.
+3. The tool (`tools/globes.mjs`, `tools/lib/globes.mjs`) gives each globe a share of every pixel by the distance from its figure (ball, base and both mirrored in the table). In the dark between two figures the shares pass into one another. Then every body is laid over what is there, the farthest first, by a picture of the parts that the page draws for it.
+4. A globe that moves has a small timeline of its own (`PlacedTake`: the season it rests in, the seconds until its shake, the season it lands in). The page holds one simulation, so a globe's frames are drawn in a row before the next globe's, and the frames are laid together after.
+
+## How to run it
+
+```
+npm run build
+npm run globes -- --layout cut/globes/row-front.json --tier review --format hd
+npm run globes -- --layout cut/globes/line-near.json --tier review --format hd --soften 1
+npm run globes -- --shot cut/globes/trial-450.json --pick four-shaken --tier draft --format preview --fps 12 --soft 0.6
+npm run globes -- --shot cut/globes/trial-450.json --pick row-along --tier draft --format preview --fps 15 --bodies no
+node tools/globes-sheet.mjs --joins out/work/globes/row-front-hd-review.png --out out/work/globes/joins.jpg --times 3
+```
+
+`--room <season|own>`, `--lamps room|own`, `--soft <ball radii>`, `--bodies no`, `--soften 1`, `--even yes|no`, `--frames a-b`, `--fps n`, `--force` are described at the head of `tools/globes.mjs`. Pictures and their records are written under `out/work/globes/`; every globe's picture is kept there by the engine's hash and its call, so a layout drawn again with other shares or another softening is laid together without the page and without the render's lock.
+
+## A layout
+
+`camera`: `position` and `aim` in the room's millimetres, or `aim` with `yawDeg`, `pitchDeg`, `distanceMm`; `fovDeg`; `apertureMm`; `focus` as a depth, as `{ "globe": n }` or left out for the aim. `globes`: each with `season` and `at` (`[x, z]` in mm from the middle of the table: across, and toward the hero camera), and `state` for a still. `room`, `lamps`, `softness`, `soften`, `even` as the flags.
+
+## A `globes` shot in the cut's form
+
+`tools/lib/globes-shot.mjs` reads a `globes` shot as `cut/FORM.md` of order 451 writes it: `bars`, either `takes` (each with `id`, `beats` and `camera` or `from`, `to`, `via`, `ease`; a hard cut where two do not join) or one camera on the shot, and each globe's `id`, `season`, `xMm`, `zMm` and `shake` (`beat`, `to`). The camera of a frame is worked out as that order's `src/film/moves.ts` works it out. The globes' time runs through the whole shot. `music` and `ambience` are not the picture's and are passed over. `trial-450.json` holds two such shots. Beside the form each carries `room`, and the one whose camera moves `lamps`.
+
+A camera named from the config has no lens that a tool can read on this branch, so a camera here gives `apertureMm` and `focusShiftMm` in full. In the film the page knows a frame's whole camera and should hand it over.
+
+## What was found
+
+It holds: at rest, from every camera tried, the pictures read as one photograph of one table in one room. Row, arc, a line into the depth, two in front and two behind, two and three closer; cameras in front, lower and from the side. The joins on the table, the wall behind and a nearer globe over a farther one were looked at enlarged.
+
+It does not hold by itself, and what mends it:
+
+- Each globe in its own season's room: the wall changes in a band between the parts. A picture names one room.
+- A globe far out of focus: the page's lens stands at a few places (8 at the review tier, 24 at the final), and the globe shows them as copies of itself. `--soften 1` softens such a globe by half the gap between two copies. More places of the lens for such a globe would mend it at the root.
+- A moving camera: the same lamps stand at the same places in every season, coloured by the season. With each globe's own lamps a lamp would change colour where it crosses from one part to the next, so a shot whose camera moves takes `lamps: "room"`.
+- A change of season: under the cover of its change a globe's glow lies on the whole of its own picture, and the parts stand as bands with straight edges. `--even yes` (the rule where a globe of the layout is shaken) makes the room's wide light one for all pictures, and wider joins (`--soft 0.6`) take the rest. This is the tool's work on the pictures, not the scene's. The root would be a page that lays the cover's light round the globe alone when it draws a placed globe.
+- Globes shaken at once at 200 mm between their axes nearly touch: each ball swings about 30 mm to each side and neighbours swing against one another. They want about 240 mm, or one path for all.
+
+What this way cannot give: a globe mirrored in another's glass or seen through it (a nearer globe hides a farther one wholly), a globe's light and shade on its neighbour, a mirror image in the table beyond its own figure, and one set of lights for all (each globe is lit as its season is).

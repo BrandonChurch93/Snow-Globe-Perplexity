@@ -3,11 +3,11 @@
   "room": "winter",
   "camera": {
     "aim": [
-      30,
+      90,
       70,
-      400
+      380
     ],
-    "yawDeg": 24,
+    "yawDeg": 40,
     "pitchDeg": 2,
     "distanceMm": 980,
     "fovDeg": 22,

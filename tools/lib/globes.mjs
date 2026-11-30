@@ -270,23 +270,107 @@ export function plateOf(picture, cover, width, height) {
 }
 
 /**
+ * The room's wide light, made one for all the pictures. Under the cover of a change a globe's glow lies on the whole of
+ * its own picture, and laid together by the shares the parts would stand as bands. So the wide light of each picture is
+ * taken off it (the picture without its own globe's neighbourhood, blurred over two ball's radii), and the wide light of
+ * all pictures is put in its place, each the more the nearer its globe stands. What is small, and what lies near a globe,
+ * stays that picture's own. Where the pictures show one room in one light, as at rest, next to nothing changes.
+ */
+export function evened(plates, figures, width, height) {
+  const n = plates.length
+  const q = Math.max(2, Math.round(Math.min(...figures.map((f) => f.radius)) / 15))
+  const w = Math.ceil(width / q)
+  const h = Math.ceil(height / q)
+  const wide = figures.map(() => new Float32Array(w * h * 3))
+  const near = figures.map(() => new Float32Array(w * h))
+  for (let k = 0; k < n; k++) {
+    const f = figures[k]
+    const count = new Float32Array(w * h)
+    const open = new Float32Array(w * h)
+    const sums = [new Float32Array(w * h), new Float32Array(w * h), new Float32Array(w * h)]
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const j = Math.floor(y / q) * w + Math.floor(x / q)
+        const d = Math.max(0, f.distance(x + 0.5, y + 0.5)) / f.radius
+        count[j] += 1
+        near[k][j] += 1 / ((1 + d) * (1 + d))
+        if (d < 1.5) continue
+        open[j] += 1
+        for (let c = 0; c < 3; c++) sums[c][j] += plates[k][(y * width + x) * 3 + c]
+      }
+    }
+    for (let j = 0; j < w * h; j++) {
+      near[k][j] /= count[j]
+      open[j] /= count[j]
+      for (let c = 0; c < 3; c++) sums[c][j] /= count[j]
+    }
+    const radius = (2 * f.radius) / q
+    const weight = blur1(open, w, h, radius)
+    for (let c = 0; c < 3; c++) {
+      const soft = blur1(sums[c], w, h, radius)
+      let all = 0
+      let of = 0
+      for (let j = 0; j < w * h; j++) {
+        all += sums[c][j]
+        of += open[j]
+      }
+      for (let j = 0; j < w * h; j++) wide[k][j * 3 + c] = weight[j] > 1e-3 ? soft[j] / weight[j] : all / Math.max(1, of)
+    }
+  }
+  const change = figures.map(() => new Float32Array(w * h * 3))
+  for (let j = 0; j < w * h; j++) {
+    let sum = 0
+    for (let k = 0; k < n; k++) sum += near[k][j]
+    for (let c = 0; c < 3; c++) {
+      let one = 0
+      for (let k = 0; k < n; k++) one += (near[k][j] / sum) * wide[k][j * 3 + c]
+      for (let k = 0; k < n; k++) change[k][j * 3 + c] = one - wide[k][j * 3 + c]
+    }
+  }
+  return plates.map((plate, k) => {
+    const out = new Float32Array(plate.length)
+    for (let y = 0; y < height; y++) {
+      const fy = Math.min(h - 1, Math.max(0, (y + 0.5) / q - 0.5))
+      const y0 = Math.floor(fy)
+      const y1 = Math.min(h - 1, y0 + 1)
+      const ty = fy - y0
+      for (let x = 0; x < width; x++) {
+        const fx = Math.min(w - 1, Math.max(0, (x + 0.5) / q - 0.5))
+        const x0 = Math.floor(fx)
+        const x1 = Math.min(w - 1, x0 + 1)
+        const tx = fx - x0
+        const i = (y * width + x) * 3
+        for (let c = 0; c < 3; c++) {
+          const a = change[k][(y0 * w + x0) * 3 + c] * (1 - tx) + change[k][(y0 * w + x1) * 3 + c] * tx
+          const b = change[k][(y1 * w + x0) * 3 + c] * (1 - tx) + change[k][(y1 * w + x1) * 3 + c] * tx
+          out[i + c] = Math.max(0, plate[i + c] + a * (1 - ty) + b * ty)
+        }
+      }
+    }
+    return out
+  })
+}
+
+/**
  * The pictures laid together. `pictures` are floats, three to a pixel; `share` is each globe's share of every pixel;
  * `covers` is, for each globe, how much of every pixel its body covers (or null where no other globe stands behind it on
  * the picture), and `order` runs from the farthest globe to the nearest.
  * First the ground: every picture with its globe taken out, by the shares. Then each body from the farthest to the
  * nearest over what is there: a pixel takes the globe's own picture, and where its body leaves a part of the pixel open,
  * that part takes what stands behind in place of the globe's own ground. Where a globe stands alone in its part the
- * result is its own picture to the bit, whatever the cover and the plate are.
+ * result is its own picture to the bit, whatever the cover and the plate are. With `figures` the room's wide light is
+ * made one for all the pictures first (`evened`).
  */
-export function layTogether({ pictures, share, covers, order, width, height }) {
+export function layTogether({ pictures, share, covers, order, width, height, figures = null }) {
   const n = pictures.length
   const out = new Float32Array(width * height * 3)
   const plates = pictures.map((p, k) => (covers[k] ? plateOf(p, covers[k], width, height) : p))
+  const ground = figures ? evened(plates, figures, width, height) : plates
   for (let i = 0; i < width * height; i++) {
     for (let k = 0; k < n; k++) {
       const s = share[k][i]
       if (s === 0) continue
-      for (let c = 0; c < 3; c++) out[i * 3 + c] += s * plates[k][i * 3 + c]
+      for (let c = 0; c < 3; c++) out[i * 3 + c] += s * ground[k][i * 3 + c]
     }
   }
   for (const k of order) {

@@ -1,6 +1,6 @@
 {
   "id": "trial-450",
-  "about": "Order 450. Two globes shots written in the form of cut/FORM.md (order 451), drawn by tools/globes.mjs --shot. Beside the form each shot names the season whose room the globes stand in (room), which the form does not carry yet. The cameras are given in full, because on this branch a tool cannot read the lens of a camera of the config.",
+  "about": "Order 450. Two globes shots written in the form of cut/FORM.md (order 451), drawn by tools/globes.mjs --shot. Beside the form each shot names the season whose room the globes stand in (room), which the form does not carry yet; the shot whose camera moves names that room's lamps too (lamps), so that no lamp changes its colour where it passes from one globe's part into the next. The cameras are given in full, because on this branch a tool cannot read the lens of a camera of the config.",
   "cameras": {
     "row": { "fovDeg": 16, "distanceMm": 1900, "yawDeg": 0, "pitchDeg": 4.5, "aimHeightMm": 100, "aimXMm": 18, "aimZMm": 400, "apertureMm": 3, "focusShiftMm": 0 },
     "along": { "fovDeg": 16, "distanceMm": 1300, "yawDeg": -9, "pitchDeg": 4, "aimHeightMm": 84, "aimXMm": -120, "aimZMm": 400, "apertureMm": 3, "focusShiftMm": 0 }
@@ -29,6 +29,7 @@
       "to": { "camera": "along", "yawDeg": 9, "aimXMm": 156 },
       "ease": "linear",
       "room": "winter",
+      "lamps": "room",
       "globes": [
         { "id": "one", "season": "winter", "xMm": -282, "zMm": 400 },
         { "id": "two", "season": "spring", "xMm": -82, "zMm": 400 },

@@ -5,6 +5,7 @@ import { spawnSync } from 'node:child_process'
 import sharp from 'sharp'
 import { parseArgs, readJson, rel, writeJson } from './lib/paths.mjs'
 import { Session, cfg, formatById, refuseFlat } from './lib/page.mjs'
+import { engineHash } from './lib/hashes.mjs'
 import { blur1, cameraOf, figureOf, layTogether, mixCamera, shares, toBytes, toFloat } from './lib/globes.mjs'
 import { shotLayout } from './lib/globes-shot.mjs'
 
@@ -12,10 +13,14 @@ import { shotLayout } from './lib/globes-shot.mjs'
 // or, for a `globes` shot written in the cut's form (cut/FORM.md of order 451): --shot <plan or shot>.json [--pick <shot id>]
 // A layout names the one camera, and each globe's season, place on the table and state or take. The page draws every globe
 // by itself from that camera (window.showcase.dev.placed), and the pictures are laid together here (tools/lib/globes.mjs).
-// --tier, --format: as the stills. --frames a-b: of a layout that moves, these frames only. --soft: how wide two globes'
+// --tier, --format: as the stills. --frames a-b: of a layout that moves, these frames only. --fps: its pictures a second
+// (a whole part of film.fps; the preview's without it). --soft: how wide two globes'
 // parts pass into one another, in ball radii. --bodies no: lay the parts together by their shares alone. --room <season>:
 // every globe stands in that season's room (wall, table tint, mirrored lights), with its own season's lamps, or with
-// --lamps room the room's lamps too; --room own: each in its own season's room.
+// --lamps room the room's lamps too; --room own: each in its own season's room. --soften 1: a globe far out of focus is
+// softened by half the gap between the copies the lens's few places leave of it. --even yes|no: the room's wide light is
+// made one for all the pictures (tools/lib/globes.mjs); without the flag it is where a globe of the layout is shaken,
+// because under the cover of its change a globe's glow lies on the whole of its own picture.
 
 const args = parseArgs(process.argv.slice(2))
 const shot = args.shot && args.shot !== true ? shotLayout(readJson(path.resolve(String(args.shot))), args.pick && args.pick !== true ? String(args.pick) : '') : null
@@ -26,17 +31,19 @@ const tier = String(args.tier ?? layout.tier ?? 'review')
 const format = formatById(String(args.format ?? layout.format ?? cfg.formats.hd.id))
 const softness = Number(args.soft ?? layout.softness ?? 0.25)
 const withBodies = args.bodies !== 'no'
+const soften = Number(args.soften ?? layout.soften ?? 0)
+const even = String(args.even ?? layout.even ?? (layout.globes.some((g) => g.take?.to) ? 'yes' : 'no')) === 'yes'
 const roomArg = args.room && args.room !== true ? String(args.room) : (layout.room ?? 'own')
 const room = roomArg === 'own' ? null : roomArg
 const lamps = room && String(args.lamps ?? layout.lamps ?? 'own') === 'room' ? 'room' : 'own'
 const inRoom = room ? { room, lamps } : {}
-const name = `${id}${args.room && args.room !== true ? (room ? `-room-${room}` : '-room-own') : ''}${args.lamps && args.lamps !== true ? `-lamps-${lamps}` : ''}`
+const name = `${id}${args.room && args.room !== true ? (room ? `-room-${room}` : '-room-own') : ''}${args.lamps && args.lamps !== true ? `-lamps-${lamps}` : ''}${args.soften !== undefined && soften > 0 ? '-soften' : ''}${args.even !== undefined ? (even ? '-even' : '-uneven') : ''}${layout.motion && args.fps !== undefined ? `-${Number(args.fps)}fps` : ''}`
 const work = rel('out', 'work', 'globes')
 const cache = path.join(work, 'cache')
 fs.mkdirSync(cache, { recursive: true })
 const { width, height } = format
 const motion = layout.motion ?? null
-const fps = motion ? (motion.fps ?? cfg.film.previewFps) : 0
+const fps = motion ? Number(args.fps ?? motion.fps ?? cfg.film.previewFps) : 0
 const every = motion ? Math.round(cfg.film.fps / fps) : 1
 const frameCount = motion ? Math.round(motion.seconds * fps) : 1
 const ease = (t) => (motion?.ease === 'none' ? t : t * t * (3 - 2 * t))
@@ -48,7 +55,9 @@ const cameraAt = (f) => (shot ? shot.cameraAt(f * every) : cameraTo ? mixCamera(
 const rgbOf = async (png) => new Uint8Array((await sharp(png).removeAlpha().raw().toBuffer()).buffer)
 const keyOf = (o) => crypto.createHash('sha1').update(JSON.stringify(o)).digest('hex').slice(0, 20)
 
-const session = await Session.open()
+// The render's lock is taken when a picture has to be drawn, not to lay kept pictures together.
+const hash = engineHash()
+let session = null
 const times = []
 let page = null
 let info = null
@@ -57,9 +66,10 @@ let body = null
 const BODY = /^(glass|liquid|lens|base-|miniature-|glass-dressing-|particle-(?!engine)|light-(?!engine)|veil-|arrival-)/
 
 async function drawn(call, kind, diag) {
-  const key = keyOf({ engine: session.hash, format: format.id, call, kind, diag })
+  const key = keyOf({ engine: hash, format: format.id, call, kind, diag })
   const file = path.join(cache, `${key}.png`)
   if (args.force !== true && fs.existsSync(file) && fs.existsSync(`${file}.json`)) return { png: fs.readFileSync(file), record: readJson(`${file}.json`), reused: true }
+  session ??= await Session.open()
   page ??= await session.page({ format: format.id, assets: 'full' })
   const t0 = Date.now()
   const r = await page.evaluate(
@@ -89,6 +99,18 @@ async function drawn(call, kind, diag) {
   return { png, record, reused: false }
 }
 
+function softened(picture, radius) {
+  const n = width * height
+  const out = new Float32Array(n * 3)
+  for (let c = 0; c < 3; c++) {
+    const plane = new Float32Array(n)
+    for (let i = 0; i < n; i++) plane[i] = picture[i * 3 + c]
+    const soft = blur1(plane, width, height, radius)
+    for (let i = 0; i < n; i++) out[i * 3 + c] = soft[i]
+  }
+  return out
+}
+
 /** How much of every pixel a globe's body covers, from the picture of the parts: the parts of the body by their colours there. */
 function coverOf(ids, bodyColours, blurPx) {
   const cover = new Float32Array(width * height)
@@ -114,7 +136,12 @@ async function frame(f) {
       : { season: g.season, state: g.state ?? 'rest', at: g.at, camera, tier, salt, ...inRoom }
     const kind = motion ? 'frame' : 'still'
     const p = await drawn(call, kind, '')
-    pictures.push(toFloat(await rgbOf(p.png)))
+    let picture = toFloat(await rgbOf(p.png))
+    // The page's lens stands at a few places, and a globe far out of focus shows them as copies of itself. Softened by half
+    // the gap between two copies, they run into one another.
+    const gapPx = figures[k].blurPx * Math.sqrt(Math.PI / Math.max(1, p.record.timings?.samples ?? 1))
+    if (soften > 0 && gapPx > 1.5) picture = softened(picture, (soften * gapPx) / 2)
+    pictures.push(picture)
     let seconds = p.reused ? 0 : p.record.seconds
     if (withBodies) {
       const m = await drawn({ ...call, tier: 'draft' }, kind, 'ids')
@@ -124,7 +151,7 @@ async function frame(f) {
     perGlobe.push({ globe: k, season: g.season ?? g.take?.from, reused: p.reused, seconds: p.record.seconds, timings: p.record.timings, state: p.record.state })
     if (!p.reused) times.push(seconds)
   }
-  const out = layTogether({ pictures, share, covers, order, width, height })
+  const out = layTogether({ pictures, share, covers, order, width, height, figures: even ? figures : null })
   return { png: await sharp(toBytes(out), { raw: { width, height, channels: 3 } }).png({ compressionLevel: 6 }).toBuffer(), perGlobe, camera, figures, share }
 }
 
@@ -167,11 +194,13 @@ try {
       softness,
       room: room ?? 'own',
       lamps,
+      soften,
+      even,
       bodies: withBodies,
       figures: r.figures.map((f) => ({ centre: f.centre, foot: f.foot, radiusPx: f.radius, depthMm: f.depth, blurPx: f.blurPx })),
       globes: r.perGlobe,
       seconds: (Date.now() - t0) / 1000,
-      engineHash: info?.engineHash ?? session.hash,
+      engineHash: info?.engineHash ?? hash,
       renderer: process.env.SHOWCASE_RENDERER ?? 'pinned',
       time: new Date().toISOString(),
     })
@@ -190,9 +219,11 @@ try {
         const camera = cameraAt(f)
         const cameraEnd = cameraTo ? cameraAt(f + shutterShare) : null
         const call = { take: g.take ?? { from: g.season, holdSeconds: 1e6 }, frame: f * every, at: g.at, camera, ...(cameraEnd ? { cameraEnd } : {}), tier, salt: layout.salt ?? f * every + 1, ...inRoom }
+        // The parts first: their picture is of the moment the shutter opens, and drawn after the frame it would take the
+        // simulation back and forward again.
+        if (withBodies) await drawn({ ...call, tier: 'draft' }, 'frame', 'ids')
         const p = await drawn(call, 'frame', '')
         if (!p.reused) fresh++
-        if (withBodies) await drawn({ ...call, tier: 'draft' }, 'frame', 'ids')
       }
       console.log(`globe ${k} (${g.season ?? g.take?.from}): ${fresh} frames drawn in ${((Date.now() - tk) / 1000).toFixed(1)} s`)
     }
@@ -203,14 +234,15 @@ try {
       fs.writeFileSync(path.join(dir, `frame-${String(f).padStart(4, '0')}.png`), r.png)
       states.push({ frame: f, globes: r.perGlobe.map((g) => ({ season: g.state?.season, beat: g.state?.beat, sinceLanding: g.state?.sinceLanding, seconds: g.seconds, timings: g.timings })) })
     }
-    writeJson(path.join(dir, 'record.json'), { id, layout, tier, format: format.id, fps, frames: range, softness, room: room ?? 'own', lamps, bodies: withBodies, drawSeconds, seconds: (Date.now() - t0) / 1000, states, engineHash: info?.engineHash ?? session.hash, time: new Date().toISOString() })
-    if (range[0] === 0 && range[1] === frameCount - 1) {
-      const out = path.join(work, `${name}-${format.id}-${tier}.mp4`)
-      const r = spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(fps), '-i', path.join(dir, 'frame-%04d.png'), '-an', '-c:v', 'libx264', '-preset', 'slow', '-crf', '14', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', out], { stdio: 'inherit' })
+    writeJson(path.join(dir, 'record.json'), { id, layout, tier, format: format.id, fps, frames: range, softness, even, room: room ?? 'own', lamps, bodies: withBodies, drawSeconds, seconds: (Date.now() - t0) / 1000, states, engineHash: info?.engineHash ?? hash, time: new Date().toISOString() })
+    if (range[1] > range[0]) {
+      const whole = range[0] === 0 && range[1] === frameCount - 1
+      const out = path.join(work, `${name}-${format.id}-${tier}${whole ? '' : `-${range[0]}-${range[1]}`}.mp4`)
+      const r = spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(fps), '-start_number', String(range[0]), '-i', path.join(dir, 'frame-%04d.png'), '-frames:v', String(range[1] - range[0] + 1), '-an', '-c:v', 'libx264', '-preset', 'slow', '-crf', '14', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', out], { stdio: 'inherit' })
       if (r.status !== 0) throw new Error('ffmpeg did not write the film')
-      console.log(`${path.relative(rel(), out)}: ${frameCount} frames at ${fps} a second, drawn in ${drawSeconds.toFixed(1)} s`)
+      console.log(`${path.relative(rel(), out)}: frames ${range[0]} to ${range[1]} of ${frameCount} at ${fps} a second, drawn in ${drawSeconds.toFixed(1)} s`)
     }
   }
 } finally {
-  await session.close()
+  await session?.close()
 }
