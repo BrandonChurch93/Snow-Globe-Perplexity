@@ -29,7 +29,7 @@ type Report = {
   inputs: Record<string, string>
   skipped: { cue: string; why: string }[]
   music: { source: string; parts: Part[]; without?: { section: number; from: number; to: number; names: string | null; why: string }[]; short?: { id: string; at: number; asked: number; has: number; noMusicFrom: number; noMusicTo: number }[] }
-  landings: { at: number[]; beforeDb: number[]; trimsDb: number[]; afterDb: number[]; spreadDb: number }
+  landings: { at: number[]; beforeDb: number[]; trimsDb: number[]; afterDb: number[]; spreadDb: number; ripples?: { shot: string | null; landings: number[]; matched: number[]; byLevelAlone: number[]; firstMomentDb: (number | null)[] }[] }
   master: { gainDb: number; limiterReductionDb: number; lufs: number; truePeakDb: number; silent: boolean; encoded: { truePeakDb: number } | null }
 }
 type Mixed = { audio: Sound; music: Sound; report: Report }
@@ -56,7 +56,9 @@ type Lib = {
   shakeWindows(cut: Cut): (Span & { first?: number; landing?: number })[]
   thinnedSpans(cut: Cut): (Span & { first?: number; landing?: number; shot?: string; shakes?: { first: number; landing: number }[]; landings?: number[] })[]
   globeLandings(cut: Cut): number[]
-  mixFilm(o: { cut: Cut; which?: string; candidate?: string; keptDir?: string; mapsDir?: string; target?: number }): Mixed
+  RIPPLE: { matched: string }
+  matchedGlobeLandings(cut: Cut, which?: string): number[]
+  mixFilm(o: { cut: Cut; which?: string; candidate?: string; keptDir?: string; mapsDir?: string; target?: number; rippleMatch?: string }): Mixed
   centre(a: Sound): { audio: Sound; movedDb: number }
   parseWav(b: Buffer): Sound
   sha256(b: Buffer): string
@@ -1120,4 +1122,131 @@ describe('the music under a ripple of globes is thinned once (order 482, R1)', (
     expect(part(atOnce, 'music-fall').thinnedOver).toEqual([{ from: at(FOUR.first), to: at(FOUR.landing) }])
     expect(apart(atOnce.music, track, A.lin(atOnce.report.master.gainDb), begin, src, begin + RISE, sampleOf(FOUR.first))).toBeLessThan(EXACT)
   })
+})
+
+// Order 482, R2. One landing for the matching. The plan with the row shaken as a ripple (RIPPLE above): its globes land
+// on frames 1188, 1224, 1260 and 1296, each alone on its frame. Only the last is matched with the film's other
+// landings over its first 50 ms. The three before it are laid by the level rule alone and take no trim.
+describe("of a ripple's landings only the last is matched with the film's other landings (order 482, R2)", () => {
+  const DOWN = 5
+  const LANDS = RIPPLE.map((r) => r.landing)
+  const last = LANDS[3]!
+  const OPEN = Math.round(0.05 * rate)
+  let clicks = ''
+  // The film of clicks with the seasons' two clinks laid DOWN dB lower, so that the matching has work to do: as laid,
+  // each clink of the ripple begins DOWN dB over the seasons'. `ruled` is the mix as ruled, `all` the other way.
+  let ruled: Mixed
+  let all: Mixed
+  const clickAt = (x: Mixed, from: number): number => {
+    const l = peakOf(x.audio.L, from, CLICK)
+    const r = peakOf(x.audio.R, from, CLICK)
+    return Math.sqrt((l * l + r * r) / 2)
+  }
+  const open = (x: Mixed, frame: number): number => A.levelDb(x.audio, sampleOf(frame), sampleOf(frame) + OPEN)
+  const spread = (v: number[]): number => Math.max(...v) - Math.min(...v)
+  // What a clink of the film holds over its level as laid, read against the lift of frame 144, which lies at no
+  // landing and takes no trim (the made lift and the made clink have one peak): the trim of its landing.
+  const trimOf = (x: Mixed, frame: number, laidDb: number): number => A.db(clickAt(x, sampleOf(frame)) / clickAt(x, sampleOf(FB))) - laidDb
+  const quietCut = (): Cut => {
+    const cut = rippleCut({ ambience: [{ cue: 'amb-winter', from: 0, to: 2, fadeIn: 0, fadeOut: 0.2 }] })
+    return { ...cut, cues: (cut.cues as { cue: string; globe?: string }[]).map((c) => (c.cue === 'glass-clink' && c.globe === undefined ? { ...c, gainDb: -DOWN } : c)) }
+  }
+  beforeAll(() => {
+    clicks = folder('ripple-clicks', ['lift', 'glass-clink', 'amb-winter'])
+    ruled = A.mixFilm({ cut: quietCut(), candidate: 'blockout', keptDir: clicks, mapsDir: maps })
+    all = A.mixFilm({ cut: quietCut(), candidate: 'blockout', keptDir: clicks, mapsDir: maps, rippleMatch: 'all' })
+  }, SLOW)
+
+  it("the landings of a ripple before its last are not among the matched landings; a shake's own landing and the landing of globes shaken at once are", () => {
+    expect(A.RIPPLE.matched).toBe('last')
+    expect(LANDS).toEqual([1188, 1224, 1260, 1296])
+    expect(A.matchedGlobeLandings(rippleCut())).toEqual([last])
+    expect(A.matchedGlobeLandings(rippleCut(), 'all')).toEqual(LANDS)
+    // The landings themselves are told as they were.
+    expect(A.globeLandings(rippleCut())).toEqual(LANDS)
+    // Globes shaken at once land on one frame, and it is matched (D4).
+    expect(A.matchedGlobeLandings(planCut())).toEqual([FOUR.landing])
+    expect(A.matchedGlobeLandings(planCut())).toEqual(A.globeLandings(planCut()))
+    // A shake alone and then a ripple of two in one shot: the landing of the one alone and the ripple's last.
+    const shot = row(7 * FB, 10 * FB - 1, null)
+    const steps = [{ first: 7 * FB, landing: 7 * FB + 72 }, { first: 7 * FB + 72, landing: 7 * FB + 144 }, { first: 7 * FB + 143, landing: 7 * FB + 215 }]
+    const stepped = planCut({ globes: [{ ...shot, globes: shot.globes.slice(0, 3).map((g, k) => ({ ...g, shake: { to: SEASONS[k + 1]!, ...steps[k]! } })) }], cues: [] })
+    expect(A.globeLandings(stepped)).toEqual([7 * FB + 72, 7 * FB + 144, 7 * FB + 215])
+    expect(A.matchedGlobeLandings(stepped)).toEqual([7 * FB + 72, 7 * FB + 215])
+    // A season's landing is matched whatever lands with it: where a ripple's early landing falls on a frame of the
+    // cut list's `landings`, the mix still matches that frame.
+    const onSeason = { ...rippleCut(), landings: [2 * FB, 4 * FB, LANDS[1]!] }
+    const m = A.mixFilm({ cut: onSeason, candidate: 'blockout', keptDir: clicks, mapsDir: maps })
+    expect(m.report.landings.at).toEqual([at(2 * FB), at(4 * FB), at(LANDS[1]!), at(last)])
+  }, SLOW)
+
+  it("the last landing takes its trim with the seasons' landings, and the three before it stand as the level rule lays them: one clink alone, with no trim", () => {
+    // Read from the samples first. The first three: the level of one clink alone, to 0.01 dB. No trim lies on them.
+    for (const f of LANDS.slice(0, 3)) expect(trimOf(ruled, f, 0), `the clink of frame ${f}, over one clink alone`).toBeCloseTo(0, 2)
+    // The last and the seasons' two take trims, and the three matched landings begin alike: at most 1 dB apart.
+    const trims = [trimOf(ruled, 2 * FB, -DOWN), trimOf(ruled, 4 * FB, -DOWN), trimOf(ruled, last, 0)]
+    expect(trims[0]!).toBeGreaterThan(1)
+    expect(trims[1]!).toBeGreaterThan(1)
+    expect(trims[2]!).toBeLessThan(-1)
+    expect(spread([2 * FB, 4 * FB, last].map((f) => open(ruled, f)))).toBeLessThanOrEqual(1)
+    // So the three before the last begin over it by its trim, here more than 1 dB: they are not matched.
+    for (const f of LANDS.slice(0, 3)) expect(open(ruled, f) - open(ruled, last), `frame ${f} over the last landing`).toBeCloseTo(-trims[2]!, 1)
+    // The record says the same: the three matched landings and their trims, and each globe of the ripple alone on its
+    // frame, so that the level rule takes nothing off it.
+    expect(ruled.report.landings.at).toEqual([at(2 * FB), at(4 * FB), at(last)])
+    for (const [k, t] of trims.entries()) expect(ruled.report.landings.trimsDb[k]).toBeCloseTo(t, 1)
+    expect(ruled.report.landings.spreadDb).toBeLessThanOrEqual(1)
+    const clinks = ruled.report.placed.filter((p) => p.cue === 'glass-clink' && p.globe !== undefined)
+    expect(clinks.map((p) => [p.at, p.globe, p.globes, p.stepMs, p.groupDb])).toEqual(IDS.map((id, k) => [at(LANDS[k]!), id, 1, 0, 0]))
+    expect(Math.abs(A.loudness(ruled.audio) - config.audio.filmLoudnessLufs)).toBeLessThan(0.5)
+    expect(A.db(A.truePeak(ruled.audio))).toBeLessThanOrEqual(config.audio.truePeakDb)
+  })
+
+  it('the record names the ripple: its landings, the one that is matched, the three laid by the level rule alone, and the first 50 ms of all four as the film holds them', () => {
+    const r = ruled.report.landings.ripples!
+    expect(r.length).toBe(1)
+    expect(r[0]!.shot).toBe('row')
+    expect(r[0]!.landings).toEqual(LANDS.map(at))
+    expect(r[0]!.matched).toEqual([at(last)])
+    expect(r[0]!.byLevelAlone).toEqual(LANDS.slice(0, 3).map(at))
+    expect(r[0]!.firstMomentDb).toEqual(LANDS.map((f) => Math.round(open(ruled, f) * 100) / 100))
+    // The other way says so too: every landing matched, none by the level rule alone.
+    const o = all.report.landings.ripples!
+    expect(o.length).toBe(1)
+    expect(o[0]!.matched).toEqual(LANDS.map(at))
+    expect(o[0]!.byLevelAlone).toEqual([])
+    expect(o[0]!.firstMomentDb).toEqual(LANDS.map((f) => Math.round(open(all, f) * 100) / 100))
+  })
+
+  it('the other way, for the measuring: with every landing of the ripple matched, the first three take the trim of the last', () => {
+    expect(all.report.landings.at).toEqual([at(2 * FB), at(4 * FB), ...LANDS.map(at)])
+    const four = LANDS.map((f) => trimOf(all, f, 0))
+    for (const [k, t] of four.entries()) expect(t, `the clink of frame ${LANDS[k]!}`).toBeLessThan(-1)
+    for (const [k, t] of four.entries()) expect(all.report.landings.trimsDb[2 + k], `the clink of frame ${LANDS[k]!}`).toBeCloseTo(t, 1)
+    expect(spread([2 * FB, 4 * FB, ...LANDS].map((f) => open(all, f)))).toBeLessThanOrEqual(1)
+  })
+
+  it('a film without a ripple is the same film both ways, and its record says nothing of a ripple', () => {
+    const cut = planCut({ ambience: [{ cue: 'amb-winter', from: 0, to: 2, fadeIn: 0, fadeOut: 0.2 }] })
+    const a = A.mixFilm({ cut, candidate: 'blockout', keptDir: clicks, mapsDir: maps })
+    const b = A.mixFilm({ cut, candidate: 'blockout', keptDir: clicks, mapsDir: maps, rippleMatch: 'all' })
+    expect(a.report.landings.at).toEqual([at(2 * FB), at(4 * FB), at(FOUR.landing)])
+    expect('ripples' in a.report.landings).toBe(false)
+    expect('ripples' in b.report.landings).toBe(false)
+    expect(A.sha256(A.encodeWav(b.audio))).toBe(A.sha256(A.encodeWav(a.audio)))
+    expect(b.report.landings).toEqual(a.report.landings)
+  }, SLOW)
+
+  it("in the film of the made tracks the ripple's last landing begins as the seasons' landings do, and the film holds its loudness and its peak", () => {
+    const m = A.mixFilm({ cut: rippleCut(), candidate: 'four-tracks', keptDir: kept, mapsDir: maps })
+    expect(m.report.skipped).toEqual([])
+    expect(m.report.landings.at).toEqual([at(2 * FB), at(4 * FB), at(last)])
+    expect(m.report.landings.spreadDb).toBeLessThanOrEqual(1)
+    expect(spread([2 * FB, 4 * FB, last].map((f) => open(m, f)))).toBeLessThanOrEqual(1)
+    expect(m.report.landings.ripples!.map((r) => [r.shot, r.matched, r.byLevelAlone])).toEqual([['row', [at(last)], LANDS.slice(0, 3).map(at)]])
+    expect(m.report.landings.ripples![0]!.firstMomentDb).toEqual(LANDS.map((f) => Math.round(open(m, f) * 100) / 100))
+    expect(Math.abs(A.loudness(m.audio) - config.audio.filmLoudnessLufs)).toBeLessThan(0.5)
+    expect(A.db(A.truePeak(m.audio))).toBeLessThanOrEqual(config.audio.truePeakDb)
+    expect(m.report.master.encoded!.truePeakDb).toBeLessThanOrEqual(config.audio.truePeakDb)
+  }, SLOW)
 })

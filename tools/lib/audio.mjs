@@ -1416,7 +1416,25 @@ export function globeLandings(cut) {
   return [...new Set(frames)].sort((a, b) => a - b)
 }
 
-export function mixFilm({ cut, which = 'b', candidate = 'blockout', keptDir = KEPT, laidDir = laidDirOf(keptDir), mapsDir = rel('out', 'work', 'audio', 'maps'), musicFile = null, skip = [], gains = {}, rate = RATE, target = cfg.audio.filmLoudnessLufs, ceilingDb = cfg.audio.truePeakDb }) {
+// Order 482, R2. Of a ripple's landings only the last is matched with the film's other landings over its first 50 ms.
+// The ones before it are laid by the level rule alone (GLOBES above: a globe alone on its frame keeps its level) and
+// take no trim. `matched` is the ruling: 'last'. With 'all' every landing of a ripple is matched and takes a trim, as
+// the mix did before the ruling; `mixFilm` takes the word as `rippleMatch`, so that both can be mixed and measured
+// and the ruling turned by this one word.
+export const RIPPLE = { matched: 'last' }
+/**
+ * The landings of the globes of a cut list's `globes` shots that are matched with the film's other landings, in
+ * frames, each once: every one of them but the landings of a ripple before its last (thinnedSpans). The landing of a
+ * globe shaken alone and the one landing of globes shaken at once are matched, as before the ruling.
+ */
+export function matchedGlobeLandings(cut, which = RIPPLE.matched) {
+  const all = globeLandings(cut)
+  if (which === 'all') return all
+  const early = new Set(thinnedSpans(cut).flatMap((w) => (w.landings ?? []).slice(0, -1)))
+  return all.filter((f) => !early.has(f))
+}
+
+export function mixFilm({ cut, which = 'b', candidate = 'blockout', keptDir = KEPT, laidDir = laidDirOf(keptDir), mapsDir = rel('out', 'work', 'audio', 'maps'), musicFile = null, skip = [], gains = {}, rate = RATE, target = cfg.audio.filmLoudnessLufs, ceilingDb = cfg.audio.truePeakDb, rippleMatch = RIPPLE.matched }) {
   const offset = which === 'a' ? Number(cut.opening?.seconds ?? 0) : 0
   const total = Math.round((offset + cut.seconds) * rate)
   const bus = make(total, rate)
@@ -1660,8 +1678,9 @@ export function mixFilm({ cut, which = 'b', candidate = 'blockout', keptDir = KE
 
   // The landings whose first moment is matched: the seasons' (`landings`), and with them the landings of the globes of
   // a `globes` shot (order 453, point e), each frame once, so that several globes set down at once begin as one
-  // landing does. A cut list without such a shot gives the list it always gave.
-  const landingFrames = Array.isArray(cut.landings) && cut.fps > 0 ? [...cut.landings.map(Number), ...globeLandings(cut).filter((f) => !cut.landings.map(Number).includes(f))] : null
+  // landing does. A cut list without such a shot gives the list it always gave. Of a ripple only the last landing is
+  // among them (order 482, R2; RIPPLE and matchedGlobeLandings above): the ones before it take no trim.
+  const landingFrames = Array.isArray(cut.landings) && cut.fps > 0 ? [...cut.landings.map(Number), ...matchedGlobeLandings(cut, rippleMatch).filter((f) => !cut.landings.map(Number).includes(f))] : null
   const landingTimes = (landingFrames ? landingFrames.map((f) => f / cut.fps) : (cut.sections ?? []).slice(1).map((sec) => Number(sec.from))).map((t) => t + offset).filter((t) => t >= 0 && Math.round((t + OPEN_SECONDS) * rate) <= total)
   const firstMoment = (a) => landingTimes.map((t) => levelDb(a, Math.round(t * rate), Math.round((t + OPEN_SECONDS) * rate)))
   const spreadOf = (v) => {
@@ -1701,6 +1720,19 @@ export function mixFilm({ cut, which = 'b', candidate = 'blockout', keptDir = KE
   }
   const encodedDb = done.encodedDb ?? null
   const stem = done.silent ? music : scale(music, lin(done.gainDb))
+  // The ripples of the film for its record (order 482, R2): each one's landings, which of them were matched, which
+  // were laid by the level rule alone, and the first moment of each in the finished film, matched or not.
+  const ripples = (landingFrames ? thinnedSpans(cut).filter((w) => w.landings) : []).map((w) => {
+    const times = w.landings.map((f) => f / cut.fps + offset)
+    const isMatched = (t) => landingTimes.some((x) => Math.abs(x - t) < 0.5 / rate)
+    return {
+      shot: w.shot ?? null,
+      landings: times.map((t) => round(t, 4)),
+      matched: times.filter(isMatched).map((t) => round(t, 4)),
+      byLevelAlone: times.filter((t) => !isMatched(t)).map((t) => round(t, 4)),
+      firstMomentDb: times.map((t) => (done.silent || Math.round((t + OPEN_SECONDS) * rate) > total ? null : round(levelDb(done.audio, Math.round(t * rate), Math.round((t + OPEN_SECONDS) * rate))))),
+    }
+  })
   // The keys against the cut list (decisions 144 and 330): one sound for each key and none without a key, each from the
   // sample of its own frame, and what the typing reads in the finished film.
   const asked = cues.filter(isKey)
@@ -1822,7 +1854,7 @@ export function mixFilm({ cut, which = 'b', candidate = 'blockout', keptDir = KE
       buildSteps,
       send,
       music: musicNote,
-      landings: { at: landingTimes.map((t) => round(t, 4)), firstMomentSeconds: OPEN_SECONDS, beforeDb: before.map((v) => round(v)), trimsDb: trims.map((v) => round(v)), afterDb: heard.map((v) => round(v)), spreadDb: round(spreadOf(heard)), rounds },
+      landings: { at: landingTimes.map((t) => round(t, 4)), firstMomentSeconds: OPEN_SECONDS, beforeDb: before.map((v) => round(v)), trimsDb: trims.map((v) => round(v)), afterDb: heard.map((v) => round(v)), spreadDb: round(spreadOf(heard)), rounds, ...(ripples.length ? { ripples } : {}) },
       channels: { leftOverRightDb: done.silent ? 0 : round(channelsDb(done.audio)), busMovedDb: centred.movedDb },
       master: { targetLufs: target, ceilingDb, gainDb: done.gainDb, limiterReductionDb: done.reductionDb, lufs: done.lufs, truePeakDb: done.truePeakDb, passes: done.passes, silent: done.silent, encoded: encodedDb === null ? null : { codec: cfg.export.audioCodec, kbps: cfg.export.audioKbps, truePeakDb: round(encodedDb), roomDb: round(room), gaveWay: done.places } },
       inputs,
