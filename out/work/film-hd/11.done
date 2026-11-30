@@ -1,0 +1,23 @@
+film-hd-11, machine 11 (draft_renderer_1), written 01:40 UTC Nov 30.
+Drawn on commit 87841641053f204eea0cb5459dd1c730038162db.
+Engine hash (dist/build.json): edec10f0bc22222c
+Calibration, pixelsSha256 (out/work/master/calibration.json): b787bfddbdcb884b3aec15586ae903a16d802c3c99d24e5b98b8aa78d3ed049b
+Film B, hd, final tier, 30 frames a second, three pieces (pieces 1656 to 1727 and 1728 to 1799 were dropped by /root's change of 00:19 UTC Nov 30 and were not drawn here).
+
+piece 1, frames 1008 to 1079 of the 60 grid
+  chunk: out/work/film/b-hd-final/chunk-1008-1078.mp4
+  sha256 in its record: 0ff8b8784b72d25a0b8acba2e4c9ce16887caff9a43867fb69c167da6689f21b
+  the tool's line: rendered 36 frames at 63.49 s a frame
+  wall time: 2,319 s (23:36:34 Nov 29 to 00:15:13 Nov 30 UTC), exit 0
+
+piece 2, frames 1080 to 1151 of the 60 grid
+  chunk: out/work/film/b-hd-final/chunk-1080-1150.mp4
+  sha256 in its record: 2ef5f197f00d65b8f2550a6d7b772a0d73644e990d8c10e25528b3687e6a2194
+  the tool's line: rendered 36 frames at 61.96 s a frame
+  wall time: 2,260 s (00:15:43 to 00:53:23 UTC Nov 30), exit 0
+
+piece 3, frames 1584 to 1655 of the 60 grid
+  chunk: out/work/film/b-hd-final/chunk-1584-1654.mp4
+  sha256 in its record: 7fb2fbe2da467865f63440d51a48026f2393d0449d2e443a0c728044163990a8
+  the tool's line: rendered 36 frames at 75.84 s a frame
+  wall time: 2,757 s (00:53:46 to 01:39:43 UTC Nov 30), exit 0
