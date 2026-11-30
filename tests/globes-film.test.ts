@@ -4,8 +4,9 @@ import path from 'node:path'
 import sharp from 'sharp'
 import { afterAll, describe, expect, it } from 'vitest'
 import { placedShots, shotTimeline, type PlacedDeps } from '../src/capture/globes'
+import { probePose } from '../src/capture/showcase'
 import { config, tierEvenFromPx, tierMotion, tierSamples, type CameraGiven, type GlobesShot, type RigGiven } from '../src/config'
-import { buildCut, type Plan } from '../src/film/cut'
+import { buildCut, type Cut, type Plan } from '../src/film/cut'
 import { framesamples, shutterTravelPx } from '../src/film/motion'
 import { JOIN_GAP as CUT_JOIN_GAP, cutProblems, cutsIn, framePose, frameRig, joinsNext, poseGap, poseOfRig, rigGiven } from '../src/film/moves'
 import { planProblems, SHAKEN_APART_MM as CUT_APART_MM, type ShotRules } from '../src/film/shots'
@@ -380,6 +381,7 @@ describe('a frame of several globes has one count of samples, the largest of its
         const even = tierEvenFromPx(tier)
         return { samples: framesamples(tierSamples(tier), tierMotion(tier), () => px), travelPx: px, ...(even !== undefined && px >= even ? { travel: {} } : {}) }
       },
+      probe: probePose,
       travelPx,
       shutter,
       setTier: () => undefined,
@@ -464,6 +466,162 @@ describe('a frame of several globes has one count of samples, the largest of its
     await expect(placed.film({ frame: FIRST - 1, globe: 0, tier: 'draft' })).rejects.toThrow(`frame ${FIRST - 1} lies in no globes shot`)
     await expect(placed.film({ frame: FIRST, globe: 2, tier: 'draft' })).rejects.toThrow('the globes shot pair holds 2 globes, and globe 2 is asked')
     expect(drawn).toEqual([])
+  })
+})
+
+describe('the pace and the spread of a globe before a join are measured on the take that goes on into it, as in a frame of one globe (order 478)', () => {
+  const shutter = config.film.shutterDegrees / 360 / fps
+  type Camera = (sec: number) => Pose
+  const back = [0.5, 0.25, 1 / 16, 1e-3]
+  const on = [0, 0.25, 0.5, 1]
+  const nine = (p: Pose): number[] => [p.position.x, p.position.y, p.position.z, p.aim.x, p.aim.y, p.aim.z, p.fovDeg, p.focusMm, p.apertureMm]
+  const apart = (a: Pose, b: Pose): number => Math.max(...nine(a).map((v, i) => Math.abs(v - nine(b)[i])))
+  const SAME = 1e-9
+  /** The page's own parts, with a shot, a picture and a travel that only write down the camera they were handed. */
+  const stand = (of: Cut) => {
+    const handed: { pose: Camera; probe: Camera | undefined }[] = []
+    const drawn: Camera[] = []
+    const counted: Camera[] = []
+    const placed = placedShots({
+      ready: Promise.resolve(),
+      along: () => async () => ({ season: 'winter', beat: null, sinceLanding: 0 }) as never,
+      picture: async (_at, _time, _shutter, pose) => void drawn.push(pose),
+      shot: (_tier, _from, _globe, pose, probe) => (handed.push({ pose, probe }), { samples: 1, travelPx: 0 }),
+      probe: probePose,
+      travelPx: (_from, _globe, pose) => (counted.push(pose), 0),
+      shutter,
+      setTier: () => undefined,
+      cut: () => of,
+    })
+    return { placed, handed, drawn, counted }
+  }
+  /** The camera of a frame of the film at a time of the film, moved against a globe's place, worked out here. */
+  const against = (of: Cut, k: number, frame: number, filmSec: number): Pose => {
+    const g = of.globes[0].globes[k]
+    const p = framePose(of, frame, filmSec)
+    p.position.x -= g.xMm
+    p.aim.x -= g.xMm
+    p.position.z -= g.zMm
+    p.aim.z -= g.zMm
+    return p
+  }
+  /** One globe of one frame, asked of the page's parts: the cameras the shot and the count were handed, and the globe's own time of the frame. Every sample is drawn with the camera the shot was handed first. */
+  const ask = async (of: Cut, k: number, frame: number) => {
+    const s = stand(of)
+    await s.placed.film({ frame, globe: k, tier: 'final', room: 'winter', lamps: 'room' })
+    expect([s.handed.length, s.drawn.length, s.counted.length]).toEqual([1, 1, of.globes[0].globes.length])
+    expect(s.drawn[0]).toBe(s.handed[0].pose)
+    expect(s.handed[0].probe).not.toBe(s.handed[0].pose)
+    return { pose: s.handed[0].pose, probe: s.handed[0].probe!, counted: s.counted[k], t: prerollSeconds + (frame - of.globes[0].first) / fps }
+  }
+  const first = (of: Cut, id: string): number => of.takes.find((t) => t.id === id)!.first
+
+  const cameras: Record<string, CameraGiven> = { door: rigGiven('door', readJson(rel('cut', 'TRIAL-451.json')).cameras) }
+  const door = (yawDeg: number): CameraGiven => ({ camera: 'door', yawDeg })
+  const made: Plan = {
+    id: 'test-globes-probe',
+    cameras,
+    shots: [
+      open,
+      {
+        id: 'turn',
+        kind: 'globes',
+        bars: 4,
+        shows: 'two globes, the camera round them in takes that meet in three ways',
+        room: 'winter',
+        music: 'winter',
+        takes: [
+          { id: 'even', beats: 4, shows: 'round at one pace', from: door(0), to: door(36) },
+          { id: 'from-rest', beats: 4, shows: 'on from there, slow at first', from: door(36), to: door(72), ease: 'in' },
+          { id: 'older', beats: 4, shows: 'after a cut, a take that the next one stands one frame further on from', from: door(90), via: door(90 + 26.933949826388645), to: door(126) },
+          { id: 'older-on', beats: 4, shows: 'the camera stands there', camera: door(126.0001) },
+        ],
+        globes: [
+          { id: 'left', season: 'winter', xMm: -150, zMm: 300 },
+          { id: 'right', season: 'spring', xMm: 150, zMm: 300, shake: { beat: 3 } },
+        ],
+      },
+    ],
+  }
+  const turn = buildCut(null, fps, made)
+
+  it('hands the pace and the spread of each globe, before the first frame of a take that the take before goes on into, the camera of the take before on its longer way, moved against the globe', async () => {
+    expect(planProblems(made, rules)).toEqual([])
+    expect(cutProblems(turn)).toEqual([])
+    expect(['even', 'from-rest', 'older', 'older-on'].map((id) => joinsNext(turn, turn.takes.findIndex((t) => t.id === id)))).toEqual([true, false, false, false])
+    expect(['even', 'from-rest', 'older', 'older-on'].map((id) => cutsIn(turn, turn.takes.findIndex((t) => t.id === id)))).toEqual([true, false, true, false])
+    const frame = first(turn, 'from-rest')
+    expect(frameRig(turn, frame, (frame - 0.5) / fps).yawDeg).toBe(36)
+    expect(frameRig(turn, frame - 1, (frame - 0.5) / fps).yawDeg).toBeCloseTo(36 - 18 / (4 * beat), 9)
+    for (const k of [0, 1]) {
+      const { pose, probe, t } = await ask(turn, k, frame)
+      for (const b of back) {
+        expect(apart(probe(t - b / fps), against(turn, k, frame - 1, (frame - b) / fps)), `globe ${k}, ${b} of a frame before`).toBeLessThan(SAME)
+        expect(apart(pose(t - b / fps), against(turn, k, frame, (frame - b) / fps)), `globe ${k}, ${b} of a frame before`).toBeLessThan(SAME)
+      }
+      for (const a of on) expect(probe(t + a / fps), `globe ${k}, ${a} of a frame on`).toEqual(pose(t + a / fps))
+      expect(apart(probe(t - 0.5 / fps), pose(t - 0.5 / fps))).toBeGreaterThan(0.1)
+    }
+    const [left, right] = [await ask(turn, 0, frame), await ask(turn, 1, frame)]
+    const [a, b] = [left.probe(left.t - 0.5 / fps), right.probe(right.t - 0.5 / fps)]
+    expect([b.position.x - a.position.x, b.position.z - a.position.z, b.aim.x - a.aim.x, b.aim.z - a.aim.z].map((v) => Math.round(v * 1e6) / 1e6)).toEqual([-300, 0, -300, 0])
+  })
+
+  it('hands them the camera of the frame\'s own take wherever no take goes on over a join: on the first frame of the shot, on a later frame of a joined take, before and after a cut, after a take written the older way, and in a shot of one take', async () => {
+    const three = buildCut(null, fps, piecePlan('three-seen'))
+    const asked: [string, Cut, number][] = [
+      ['the first frame of the shot', turn, first(turn, 'even')],
+      ['the second frame of a joined take', turn, first(turn, 'from-rest') + 1],
+      ['the last frame before a cut', turn, first(turn, 'older') - 1],
+      ['the first frame after a cut', turn, first(turn, 'older')],
+      ['the first frame after the older way', turn, first(turn, 'older-on')],
+      ['the first frame of three-seen', three, three.globes[0].first],
+      ['the second frame of three-seen', three, three.globes[0].first + 1],
+    ]
+    for (const [name, of, frame] of asked) {
+      for (let k = 0; k < of.globes[0].globes.length; k++) {
+        const { pose, probe, t } = await ask(of, k, frame)
+        for (const b of [...back.map((v) => -v), ...on]) expect(probe(t + b / fps), `${name}, globe ${k}, ${b} of a frame beside it`).toEqual(pose(t + b / fps))
+      }
+    }
+  })
+
+  it('at both joins of the shot four as its two files hold it, and on no other frame of it; every sample is drawn, and the samples are counted, with the camera of the frame\'s own take', async () => {
+    for (const name of ['four-v1', 'four-v2']) {
+      const c = buildCut(null, fps, piecePlan(name))
+      const shot = c.globes[0]
+      expect(shot.takes.map((id) => joinsNext(c, c.takes.findIndex((t) => t.id === id))), name).toEqual([true, true, false])
+      const joins = [first(c, 'four-lock'), first(c, 'four-end')]
+      expect(joins).toEqual([shot.first + 6 * beat, shot.first + 12 * beat])
+      let asked = 0
+      for (let frame = shot.first; frame <= shot.last; frame++) {
+        for (let k = 0; k < shot.globes.length; k++) {
+          const { pose, probe, counted, t } = await ask(c, k, frame)
+          for (const b of back) {
+            const sec = t - b / fps
+            const own = against(c, k, frame, (frame - b) / fps)
+            expect(apart(pose(sec), own), `${name}, frame ${frame}, globe ${k}`).toBeLessThan(SAME)
+            expect(counted(sec), `${name}, frame ${frame}, globe ${k}`).toEqual(pose(sec))
+            if (joins.includes(frame)) expect(apart(probe(sec), against(c, k, frame - 1, (frame - b) / fps)), `${name}, frame ${frame}, globe ${k}, ${b} of a frame before`).toBeLessThan(SAME)
+            else expect(probe(sec), `${name}, frame ${frame}, globe ${k}, ${b} of a frame before`).toEqual(pose(sec))
+          }
+          for (const a of on) expect(probe(t + a / fps), `${name}, frame ${frame}, globe ${k}, ${a} of a frame on`).toEqual(pose(t + a / fps))
+          if (joins.includes(frame)) expect(apart(probe(t - 0.5 / fps), pose(t - 0.5 / fps)), `${name}, frame ${frame}, globe ${k}`).toBeGreaterThan(1e-4)
+          asked++
+        }
+      }
+      expect(asked).toBe(4 * 4 * bar)
+    }
+  })
+
+  it('by the page itself: the globes of a shot are handed the camera that a frame of one globe is handed', () => {
+    const page = fs.readFileSync(rel('src', 'capture', 'showcase.ts'), 'utf8')
+    expect(page).toContain('    shot,\n    probe: probePose,\n')
+    const globes = fs.readFileSync(rel('src', 'capture', 'globes.ts'), 'utf8')
+    expect(globes).toContain('const probe = (sec: number): Pose => moved(deps.probe(cut, frame, filmTime(sec)))')
+    expect(globes).toContain('const f = deps.shot(spec.tier, t, globe, pose, probe)')
+    expect(globes).toContain('deps.picture(at, t, deps.shutter, pose, count(cut, shot, spec.frame, spec.tier).samples, spec.frame + 1, f.travel)')
+    expect(globes).toContain('deps.travelPx(o.t, o.globe, o.pose)')
   })
 })
 

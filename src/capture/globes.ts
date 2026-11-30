@@ -120,7 +120,8 @@ export interface PlacedDeps {
   ready: Promise<void>
   along(tl: Timeline): At
   picture(at: At, timeSec: number, shutterSec: number, pose: (t: number) => Pose, samples: number, salt: number, travel?: unknown): Promise<void>
-  shot(tier: string, from: number, globe: (sec: number) => GlobePose, pose: (sec: number) => Pose): { samples: number; travelPx: number; travel?: unknown }
+  shot(tier: string, from: number, globe: (sec: number) => GlobePose, pose: (sec: number) => Pose, probe?: (sec: number) => Pose): { samples: number; travelPx: number; travel?: unknown }
+  probe(cut: Cut, frame: number, sec: number): Pose
   travelPx(from: number, globe: (sec: number) => GlobePose, pose: (sec: number) => Pose): number
   shutter: number
   setTier(tier: string): void
@@ -204,20 +205,25 @@ export function placedShots(deps: PlacedDeps): PlacedShots {
       setRoomKit(null)
     }
   }
-  /** One globe of a frame of the film: its own timeline, the time of the frame in it, and the frame's own take at any time of its shutter, as a frame of one globe has it (film/moves.ts, `framePose`), moved against the globe's place. */
+  /**
+   * One globe of a frame of the film: its own timeline, the time of the frame in it, and the frame's own take at any time of its shutter, as a frame of one globe has it (film/moves.ts, `framePose`), moved against the globe's place.
+   * `probe` is the camera for the pace and the spread alone, which ask a little before their frame, as a frame of one globe has it (showcase.ts, `probePose`): before the first frame of a take that the take before goes on into, the camera of the take before.
+   */
   const own = (cut: Cut, shot: CutGlobes, g: CutGlobe, frame: number) => {
     const tl = shotTimeline(cut, shot, g)
     const t = prerollSeconds + (frame - shot.first) / cut.fps
     const place: [number, number] = [g.xMm, g.zMm]
-    const pose = (sec: number): Pose => {
-      const p = framePose(cut, frame, frame / cut.fps + (sec - t))
+    const moved = (p: Pose): Pose => {
       p.position.x -= place[0]
       p.position.z -= place[1]
       p.aim.x -= place[0]
       p.aim.z -= place[1]
       return p
     }
-    return { tl, t, place, pose, globe: (sec: number): GlobePose => globePoseAt(tl, sec) }
+    const filmTime = (sec: number): number => frame / cut.fps + (sec - t)
+    const pose = (sec: number): Pose => moved(framePose(cut, frame, filmTime(sec)))
+    const probe = (sec: number): Pose => moved(deps.probe(cut, frame, filmTime(sec)))
+    return { tl, t, place, pose, probe, globe: (sec: number): GlobePose => globePoseAt(tl, sec) }
   }
   const count = (cut: Cut, shot: CutGlobes, frame: number, tier: string) => {
     const travelPx = Math.max(...shot.globes.map((g) => ((o) => deps.travelPx(o.t, o.globe, o.pose))(own(cut, shot, g, frame))))
@@ -287,8 +293,8 @@ export function placedShots(deps: PlacedDeps): PlacedShots {
       const g = shot.globes[spec.globe]
       if (!g) throw new Error(`the globes shot ${shot.shot} holds ${shot.globes.length} globes, and globe ${spec.globe} is asked`)
       deps.setTier(spec.tier)
-      const { tl, t, place, pose, globe } = own(cut, shot, g, spec.frame)
-      const f = deps.shot(spec.tier, t, globe, pose)
+      const { tl, t, place, pose, probe, globe } = own(cut, shot, g, spec.frame)
+      const f = deps.shot(spec.tier, t, globe, pose, probe)
       let seen: Moment | null = null
       const along = deps.along(tl)
       const at: At = async (sec, seed) => {

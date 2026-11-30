@@ -355,6 +355,7 @@ export function createShowcase(deps: Deps, ready: Promise<void>): Showcase {
     along,
     picture: (at, timeSec, shutterSec, pose, samples, salt, travel) => picture(at, timeSec, shutterSec, pose, samples, salt, travel as Travel | undefined),
     shot,
+    probe: probePose,
     travelPx: (from, globe, pose) => shutterTravelPx(from, shutter, globe, pose, format.width, format.height),
     shutter,
     setTier: (t) => void (tier = t),
