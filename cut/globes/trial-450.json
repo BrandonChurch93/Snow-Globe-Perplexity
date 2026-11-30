@@ -11,6 +11,7 @@
       "kind": "globes",
       "bars": 2,
       "shows": "the four seasons in a row, shaken at once, each landing in its next season; the camera locked",
+      "music": "winter",
       "camera": "row",
       "room": "winter",
       "globes": [
@@ -25,6 +26,7 @@
       "kind": "globes",
       "bars": 2,
       "shows": "the four seasons at rest, the camera moving slowly along the row",
+      "music": "winter",
       "from": "along",
       "to": { "camera": "along", "yawDeg": 9, "aimXMm": 156 },
       "ease": "linear",
