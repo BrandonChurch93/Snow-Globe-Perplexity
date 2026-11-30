@@ -7,6 +7,12 @@
 //   never   one frame on the first start, and no start ever ends
 //   more    one more frame at every start, and no start ever ends
 //   slow    healthy slow work that ends well: lines, then frames, then a growing file, each just inside the time
+//   tree    one frame, then a process of its own that starts another one, and it never ends; a later start ends well
+//   line    one line, and it ends well
+//   silent  no line and no file at all, and it never ends
+//   lock    the line with which the film's tool waits for the lock, again and again, and nothing else; it never ends
+//   unwatched  one frame and one line, and it never ends: the word starts it as a tool that it does not watch
+// The word takes more than one of them, joined by -then- (line-then-silent), and starts them one after the other.
 import fs from 'node:fs'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
@@ -38,9 +44,12 @@ function browser() {
   return child.pid
 }
 
+/** The line with which the film's tool waits for the lock of the clone (tools/lib/page.mjs, lockWaitLine), with made-up numbers. */
+const lockLine = (minutes) => `waiting for the render that holds this clone's lock: stand-in (pid 1), ${minutes === 0 ? 'from now' : `${minutes} min so far`}. Nothing is drawn here meanwhile and no time ends the wait. If pid 1 is not a render of this clone, stop this and remove out/work/render.lock.`
+
 async function main() {
-  if (!['close', 'frame', 'never', 'more', 'slow'].includes(how) || !dir || !(still > 0)) {
-    console.log('stand-in: it takes what it does (close, frame, never, more, slow), its folder and the seconds of the watch')
+  if (!['close', 'frame', 'never', 'more', 'slow', 'tree', 'line', 'silent', 'lock', 'unwatched'].includes(how) || !dir || !(still > 0)) {
+    console.log('stand-in: it takes what it does (close, frame, never, more, slow, tree, line, silent, lock, unwatched), its folder and the seconds of the watch')
     process.exit(2)
   }
   fs.mkdirSync(dir, { recursive: true })
@@ -59,7 +68,41 @@ async function main() {
     fs.writeFileSync(startsFile, JSON.stringify(list))
   }
   record()
+  // a tool that writes nothing: no line, no frame, no file but the record of its start above
+  if (how === 'silent') await forever()
+  if (how === 'line') {
+    console.log('stand-in: the one line of a tool that ends well')
+    return
+  }
+  if (how === 'lock') {
+    // a tenth of the time apart, so that many of them fall inside the time, and nothing else is written
+    for (let n = 0; ; n++) {
+      console.log(lockLine(n))
+      await wait(still / 10)
+    }
+  }
   console.log(`stand-in: start ${starts + 1}, ${how}`)
+  if (how === 'unwatched') {
+    draw(starts)
+    await forever()
+  }
+  if (how === 'tree') {
+    if (starts > 0) {
+      console.log('stand-in: no tree this time')
+      return
+    }
+    draw(0)
+    // a process of this tool's own that starts another one: neither is recorded anywhere but in the test's own list
+    const list = path.join(dir, 'tree.json')
+    spawn(process.execPath, [SELF, 'under', dir], { stdio: 'ignore', windowsHide: true })
+    for (let n = 0; n < 400 && !fs.existsSync(list); n++) await wait(0.05)
+    const under = JSON.parse(fs.readFileSync(list, 'utf8'))
+    mine.child = under.child
+    mine.grandchild = under.grandchild
+    record()
+    console.log('stand-in: a tree is started')
+    await forever()
+  }
   if (how === 'slow') {
     // each step comes inside the time, several times in a row: a line alone, then a frame alone, then a file alone.
     // The watch looks at the files a tenth of the time apart, so a step of 0.6 is seen after 0.75 of the time at most
@@ -108,9 +151,15 @@ async function main() {
   console.log('stand-in: every frame is drawn')
 }
 
-// the stand-in for a browser does nothing and never ends by itself
-if (how === 'browser') setInterval(() => {}, 1000)
-else main().then(() => process.exit(0), (e) => {
+// the stand-in for a browser does nothing and never ends by itself, and neither does the last process of a tree
+if (how === 'browser' || how === 'idle') setInterval(() => {}, 1000)
+else if (how === 'under') {
+  // the process under the tool: it starts one more, writes the two numbers where the tool reads them, and stays
+  const leaf = spawn(process.execPath, [SELF, 'idle'], { stdio: 'ignore', windowsHide: true })
+  fs.writeFileSync(path.join(dir, 'tree.json.tmp'), JSON.stringify({ child: process.pid, grandchild: leaf.pid }))
+  fs.renameSync(path.join(dir, 'tree.json.tmp'), path.join(dir, 'tree.json'))
+  setInterval(() => {}, 1000)
+} else main().then(() => process.exit(0), (e) => {
   console.log(`stand-in: ${e?.message ?? e}`)
   process.exit(1)
 })

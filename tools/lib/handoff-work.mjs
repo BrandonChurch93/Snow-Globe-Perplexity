@@ -158,8 +158,13 @@ export async function stillTest(ctx) {
   // the frames on disk, as the render counts its own: a stop is held against the frames done at the stop before
   ctx.heartbeat = () => ({ framesDone: framesNow() })
   ctx.say(`the stand-in tool is started (${how}); work that has not moved for ${ctx.T.still} s is ended`)
-  const r = await runTool(ctx, 'handoff-stand-in.mjs', [how, dir, String(ctx.T.still)])
-  if (r.code !== 0) return { pass: false, why: `the stand-in tool ended with code ${r.code}: ${r.tail[r.tail.length - 1] ?? 'it wrote nothing'}` }
+  // one stand-in, or several one after the other (joined by -then-), each on the road of every started tool. The
+  // one that is called unwatched is started as the tools are that the work does not watch
+  for (const one of how.split('-then-')) {
+    const args = [one, dir, String(ctx.T.still)]
+    const r = one === 'unwatched' ? await runFile(ctx, process.execPath, [rel('tools', 'handoff-stand-in.mjs'), ...args]) : await runTool(ctx, 'handoff-stand-in.mjs', args)
+    if (r.code !== 0) return { pass: false, why: `the stand-in tool ended with code ${r.code}: ${r.tail[r.tail.length - 1] ?? 'it wrote nothing'}` }
+  }
   return { pass: true, why: `the stand-in tool ended well, and its ${framesNow()} frames are in ${short(dir)}` }
 }
 const lastLines = (r, n = 12) => r.tail.slice(-n).join('\n')
