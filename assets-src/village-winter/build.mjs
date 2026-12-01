@@ -8,7 +8,6 @@ import { Bag, KIND, STACK_LIFT, STOUT, TILE_MM, add3, basis, boxMatrix, clamp, f
 import { loadSource } from '../trunk/source.mjs'
 
 const L = await loadLayout()
-// Where the snow meets the tree's foot is read from the trunk's own skin, by the source the collider reads too.
 const [FS] = await loadSource(['/src/seasons/winter/mini/footsnow.ts'])
 const RF = await loadRoof()
 const C = L.cottage
@@ -375,10 +374,7 @@ function contact(x, z, y) {
       bankOf.push(bank)
     }
   }
-  // Beside the tree's wood the cells of this net (0.4 by 1 mm there) are too wide for a root 2 mm across: the snow could not
-  // sink along it nor bank up in the hollow beside it. The cells within FOOT_NET's band of the wood are drawn finer, each
-  // into `across` by `along`, on the same rays and rows, and every cell beside a finer one is drawn as a fan to the finer
-  // cell's points on the edge they share, so the net stays one skin without a seam.
+  // The cells of this net beside the tree's wood (0.4 by 1 mm there) are too wide for a root 2 mm across: the snow could not sink along it nor bank up in the hollow beside it.
   const fine = new Set()
   const beside = new Set()
   const firstRow = shore.length

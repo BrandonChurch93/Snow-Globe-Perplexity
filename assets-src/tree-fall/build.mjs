@@ -30,9 +30,7 @@ const TIP = { length: [5, 9], lift: 0.25, spread: 0.45, tries: 300, radius: 0.97
 const TWIG = { length: [4.2, 9.5], high: { above: 30, length: [5.5, 9.5], up: 0.6 }, fan: [0.6, 1.25], deep: 0.35, droop: -0.25, radius: [1.5, 0.3, 0.56], apart: 1.3, reach: 1, tries: 400, beside: 4.5, same: 0.7, alike: 4, short: [2.8, 4.6], fall: [1, 0.72, 0.52, 0.38], least: 2.2 }
 const THICK = { limb: 1.3, stem: 1.05 }
 const SLEEVE = { from: -3.2, to: 36.5, split: 15.2, step: [0.6, 0.6], around: [192, 48], out: 0.05, deep: [1.15, 0.4], stem: 0.12, twist: 2.4 }
-// The sleeve's ridges wind round the stem and cross every direction, so the ridged surface always falls back on the way
-// down. What must not fall back is the surface the ridges stand on, which is the trunk's foot: from the join down to the
-// ground it may turn back toward the axis by no more than `most`, measured on the sleeve's own corners as they are written.
+// The sleeve's ridges wind round the stem, so the ridged surface always falls back on the way down: what must not fall back is the trunk's foot that the ridges stand on.
 const FOOT = { to: 0, most: 0.44 }
 // The approved bark takes the lamp as thin lines: the two finer ridge families are narrow crests over wide dark grooves.
 const RIDGE = { fine: 2, hair: 2.5, mix: [0.4, 0.3, 0.3] }
