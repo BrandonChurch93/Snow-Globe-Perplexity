@@ -50,7 +50,8 @@
     "lostcontext": "node tools/lostcontext.mjs",
     "shadercheck": "node tools/shadercheck.mjs",
     "poster": "node tools/poster.mjs",
-    "fit": "node tools/fit.mjs"
+    "fit": "node tools/fit.mjs",
+    "globes": "node tools/globes.mjs"
   },
   "dependencies": {
     "gsap": "3.15.1",

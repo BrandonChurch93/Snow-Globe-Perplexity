@@ -3,6 +3,7 @@ import { lightUniforms } from '../../core/chunks/light'
 import { GUST, STAGE_GUST_FRAG_GLSL, STAGE_GUST_GLSL, gustStreaks, gustTwin, stageShader } from '../../core/materials'
 import { geometry, prepareModel } from '../../core/models'
 import { texture } from '../../core/textures'
+import { EDGE_GLSL, edgeUniforms, pieceEdge, sheetEdge } from '../../scene/edge'
 import { ROOM_GLSL, roomUniforms } from '../../scene/room'
 import { SLAB_LIGHT_GLSL, slabLightUniforms, surfaceUniforms } from '../../scene/surface'
 import type { KitMoment } from '../kit'
@@ -48,6 +49,7 @@ float leafHash(float n) {
   return fract(sin(n * 127.1) * 43758.5453);
 }
 ${STAGE_GUST_GLSL}
+${EDGE_GLSL}
 `
 const LEAF_VERT_MAIN = `
 vec2 leafRest = (color.xy - 0.5) * uLeafSpan.x;
@@ -70,11 +72,13 @@ float leafHop = abs(sin(leafEase * 3.14159265 * leafHops)) * leafLive * uLeafTur
 float leafYaw = (leafHash(leafId * 6.7) - 0.5) * 2.0 * uLeafTurn.y * leafLeft * leafStir;
 float leafOver = step(leafHash(leafId * 8.3), uLeafTurn.z) * leafStir;
 float leafRoll = leafOver * leafLeft * 6.2831853 * (leafHash(leafId * 1.7) < 0.5 ? 1.0 : 2.0) + (1.0 - leafOver) * 0.5 * sin(leafEase * 9.0 + leafId * 40.0) * leafLive * leafStir;
+vec2 leafOn = leafRest;
 // Inside a change the leaves are carried: blown out ahead of the front of light when fall leaves, flown out behind it when fall comes.
 if (uState.w > 0.5) {
   float gustSeed = leafHash(leafId * 11.3);
   vec3 leafGust = stageGust(leafRest, gustSeed, leafHash(leafId * 12.7));
   leafAt += (dot(leafRest, leafRest) > 0.0 ? normalize(leafRest) : vec2(1.0, 0.0)) * leafGust.x;
+  leafOn += (dot(leafRest, leafRest) > 0.0 ? normalize(leafRest) : vec2(1.0, 0.0)) * leafGust.x;
   leafHop += ${GUST.heightMm.toFixed(1)} * (0.4 + 0.6 * leafHash(leafId * 12.7)) * leafGust.y;
   float gustTurns = uState.w < 1.5 ? 1.0 + 0.4 * gustSeed : 1.0 + floor(gustSeed * 2.99);
   leafRoll += 3.14159265 * gustTurns * leafGust.z;
@@ -99,6 +103,7 @@ gl_Position = projectionMatrix * leafV;
 #ifdef STAGE_STREAK
 gl_Position = stageGustSeen(gl_Position);
 #endif
+${pieceEdge('leafOn')}
 vStageWorld = leafW.xyz;
 vStageLocal = (uGlobeInv * leafW).xyz;
 vStageAux = vec3(0.0, -leafV.z, length(leafV.xyz));
@@ -214,6 +219,7 @@ uniform vec4 uRimLook;
 varying vec3 vRimAt;
 ${SLAB_LIGHT_GLSL}
 ${CANDLE_GLSL}
+${EDGE_GLSL}
 float rimHash(vec2 p) {
   return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
 }
@@ -226,6 +232,7 @@ float rimNoise(vec2 p) {
 void main() {
   float c = stageChange();
   if (stageGone(c)) discard;
+  ${sheetEdge('vRimAt.xz')}
   vec3 P = vRimAt;
   float lift = uFoot.w;
   vec2 out2 = P.xz - uFoot.xy - uLean.xy;
@@ -262,7 +269,7 @@ function makeSurface(): THREE.Group {
   const mesh = geometry(MODEL, 'leaves')
   const extras = mesh.userData.extras as LeafExtras
   leafUniforms.uLeafSpan.value.set(extras.centreSpanMm, extras.sizeSpanMm, extras.footMm, 0)
-  const shared = { ...roomUniforms, ...lightUniforms, ...slabLightUniforms, ...faceUniforms, uKeyCol: surfaceUniforms.uKeyCol, uRimCol: surfaceUniforms.uRimCol, uSky: surfaceUniforms.uSky }
+  const shared = { ...roomUniforms, ...lightUniforms, ...slabLightUniforms, ...faceUniforms, ...edgeUniforms, uKeyCol: surfaceUniforms.uKeyCol, uRimCol: surfaceUniforms.uRimCol, uSky: surfaceUniforms.uSky }
   const leaves = new THREE.Mesh(
     mesh,
     stageShader({

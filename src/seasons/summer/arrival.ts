@@ -4,6 +4,7 @@ import { stageShader } from '../../core/materials'
 import { meshLevel } from '../../core/models'
 import { stream } from '../../core/rng'
 import { grade } from '../../post/grade'
+import { EDGE_GLSL, edgeUniforms, pieceEdge } from '../../scene/edge'
 import { readRows, rowsAddress, type Rows } from '../../scene/rowsfile'
 import { ROW, inSteps } from '../../scene/steps'
 import { rimGapMm } from '../../shake/table'
@@ -112,6 +113,7 @@ varying float vGrainSun;
 varying vec4 vGrainLine;
 varying float vGrainRun;
 ${SAND_GLSL}
+${EDGE_GLSL}
 ${SAND_BORN}
 vec3 fallRoll() {
   float G = ${LOOK.fall.gravity.toFixed(1)};
@@ -323,6 +325,7 @@ if (falls < 0.5) {
   gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
 }
 vec4 grainW = modelMatrix * vec4(endAt, 1.0);
+${pieceEdge('grainW.xz')}
 vStageWorld = grainW.xyz;
 vStageLocal = (uGlobeInv * grainW).xyz;
 vStageAux = vec3(0.0, -grainV.z, length(grainV.xyz));
@@ -950,7 +953,7 @@ export async function prepare(): Promise<void> {
 // The grains lie on the slab and fall past the foot, outside the glass, so they are drawn with the surface dressing (slab.ts
 // adds them to its group); nothing of this arrival is inside the globe.
 export const grains = inSteps(function* (): Generator<void, THREE.Mesh> {
-  const m = stageShader({ part: PART, standIn: false, change: 'surface-dressing', vertexPars: VERT_PARS, vertexMain: VERT_MAIN, fragment: fragment(), uniforms: grainUniforms, params: { side: THREE.DoubleSide, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor } })
+  const m = stageShader({ part: PART, standIn: false, change: 'surface-dressing', vertexPars: VERT_PARS, vertexMain: VERT_MAIN, fragment: fragment(), uniforms: { ...grainUniforms, ...edgeUniforms }, params: { side: THREE.DoubleSide, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor } })
   const mesh = new THREE.Mesh(yield* grainGeometry(), m)
   mesh.frustumCulled = false
   const whole = mesh.geometry.index!.count / 6

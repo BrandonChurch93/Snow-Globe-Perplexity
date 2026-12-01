@@ -1,0 +1,113 @@
+{
+  "id": "four-v1",
+  "about": "Order 469. The shot four, the last of the film: the four seasons in a shallow arc open to the camera, winter, spring, summer and fall from the left, each shaken into its next season, so that the last picture reads spring, summer, fall, winter. Three takes joined without a cut: the camera comes round from fall's side of the arc, pushes in slowly through the shake and comes to rest. All four lift at beat 8 and land at beat 12. The cameras are given in full, as in trial-450.json.",
+  "cameras": {
+    "four-start": {
+      "fovDeg": 16,
+      "distanceMm": 1150,
+      "yawDeg": 34,
+      "pitchDeg": 7,
+      "aimHeightMm": 52,
+      "aimXMm": 60,
+      "aimZMm": 250,
+      "apertureMm": 1.2,
+      "focusShiftMm": 0
+    },
+    "four-lock": {
+      "fovDeg": 16,
+      "distanceMm": 1850,
+      "yawDeg": 18,
+      "pitchDeg": 12,
+      "aimHeightMm": 72,
+      "aimXMm": -50,
+      "aimZMm": 311,
+      "apertureMm": 1.2,
+      "focusShiftMm": 0
+    },
+    "four-near": {
+      "camera": "four-lock",
+      "distanceMm": 1775,
+      "pitchDeg": 10.8
+    },
+    "four-rest": {
+      "camera": "four-lock",
+      "distanceMm": 1727,
+      "pitchDeg": 10
+    }
+  },
+  "shots": [
+    {
+      "id": "four-v1",
+      "kind": "globes",
+      "bars": 4,
+      "shows": "the four seasons in an arc, the camera coming round from fall; all four shaken at once, each landing in its next season on the bar line; the camera at rest on the four landed",
+      "music": "fall",
+      "room": "winter",
+      "takes": [
+        {
+          "id": "four-gather",
+          "beats": 6,
+          "shows": "from low and near at fall's side of the arc, round to the four in their arc",
+          "from": "four-start",
+          "to": "four-lock",
+          "ease": "inOut"
+        },
+        {
+          "id": "four-lock",
+          "beats": 6,
+          "shows": "the four in their arc while they are shaken, the camera pushing in too slowly to notice",
+          "from": "four-lock",
+          "to": "four-near",
+          "ease": "in"
+        },
+        {
+          "id": "four-end",
+          "beats": 4,
+          "shows": "a little nearer, coming to rest on the four landed in their next seasons",
+          "from": "four-near",
+          "to": "four-rest",
+          "ease": "out"
+        }
+      ],
+      "globes": [
+        {
+          "id": "first",
+          "season": "winter",
+          "xMm": -322,
+          "zMm": 478,
+          "shake": {
+            "beat": 8
+          }
+        },
+        {
+          "id": "second",
+          "season": "spring",
+          "xMm": -188,
+          "zMm": 277,
+          "shake": {
+            "beat": 8
+          }
+        },
+        {
+          "id": "third",
+          "season": "summer",
+          "xMm": 42,
+          "zMm": 202,
+          "shake": {
+            "beat": 8
+          }
+        },
+        {
+          "id": "fourth",
+          "season": "fall",
+          "xMm": 269,
+          "zMm": 286,
+          "shake": {
+            "beat": 8,
+            "to": "winter"
+          }
+        }
+      ]
+    }
+  ]
+}

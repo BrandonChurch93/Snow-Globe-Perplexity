@@ -8,6 +8,7 @@ import { addLook } from './looks.mjs'
 import { encodeFrames, join, probe, timing, tmpDir, videoSettings } from './encode.mjs'
 import { packLine, packServed } from './openingpack.mjs'
 import { NOT_A_NUMBER, notNumberRecord } from './master.mjs'
+import { globesFrame, globesShotAt } from './globes-film.mjs'
 
 const CALLS = { film: 'renderFilmFrame', opening: 'renderOpeningFrame', loop: 'renderLoopFrame' }
 const FRAMES_ROOT = rel('out', 'work', 'frames')
@@ -63,28 +64,6 @@ export function planChunks(track, spans, { first = null, last = null } = {}) {
   }
   return out
 }
-
-// Order 451. The page cannot draw a `globes` shot yet: the spans come back without its frames, and the shots left out are named.
-export function withoutGlobes(spans, shots) {
-  const globes = shots.filter((s) => s.kind === 'globes')
-  const left = new Set()
-  const out = []
-  for (const s of spans) {
-    let parts = [{ ...s }]
-    for (const g of globes) {
-      parts = parts.flatMap((p) => {
-        if (g.last < p.first || g.first > p.last) return [p]
-        left.add(g.id)
-        return [g.first > p.first ? { ...p, last: g.first - 1 } : null, g.last < p.last ? { ...p, first: g.last + 1 } : null].filter(Boolean)
-      })
-    }
-    out.push(...parts)
-  }
-  return { spans: out, left: globes.filter((g) => left.has(g.id)).map((g) => g.id) }
-}
-
-export const globesLine = (ids) =>
-  `${ids.length === 1 ? `the shot ${ids[0]} holds` : `the shots ${ids.join(', ')} hold`} several globes in one picture, and a picture of several globes cannot be drawn yet: ${ids.length === 1 ? 'its' : 'their'} frames are left out and the film that is joined is not the whole film`
 
 export const keptFrame = (track, index) => path.join(track.dir, `frame-${index}.png`)
 export const chunkFile = (track, c) => path.join(track.dir, `chunk-${c.first}-${c.last}.${track.settings.container}`)
@@ -226,6 +205,8 @@ export class Run {
     this.looks = looks
     this.say = say
     this.pages = new Map()
+    this.shots = new WeakMap()
+    this.laid = new WeakMap()
     this.started = Date.now()
     this.lastLook = Date.now()
     this.lookCount = 0
@@ -270,10 +251,25 @@ export class Run {
     this.lookCount++
   }
 
+  /** A frame of the film that lies in a `globes` shot holds several globes: each is drawn by itself and they are laid together (tools/lib/globes-film.mjs). */
+  async several(track, page, index) {
+    if (track.kind !== 'film') return false
+    if (!this.shots.has(page)) this.shots.set(page, await page.evaluate(() => window.showcase.film().shots))
+    return globesShotAt(this.shots.get(page), index) !== null
+  }
+
+  /** What the page counted in the last frame drawn on it: the values that are no number. Of a frame laid together it is the sum over its globes' own pictures. */
+  async sanity(page) {
+    return this.laid.get(page) ?? (await page.evaluate(() => window.showcase.dev?.sanity?.() ?? null))
+  }
+
   async frame(track, page, index) {
     const call = CALLS[track.kind]
-    await page.evaluate(([c, i, t]) => window.showcase[c](i, t), [call, index, track.tier])
-    const png = track.kind === 'opening' ? await this.session.grabStage(page) : await this.session.grab(page)
+    const laid = (await this.several(track, page, index)) ? await globesFrame({ session: this.session, page, index, tier: track.tier, format: track.format.id, count: true }) : null
+    if (laid) this.laid.set(page, laid.sanity)
+    else this.laid.delete(page)
+    if (!laid) await page.evaluate(([c, i, t]) => window.showcase[c](i, t), [call, index, track.tier])
+    const png = laid ? laid.png : track.kind === 'opening' ? await this.session.grabStage(page) : await this.session.grab(page)
     checkPng(png, track.format, `${track.name} frame ${index}`)
     const flatOk = FLAT_FRAMES[track.kind]
     if (flatOk && !flatOk.includes(index)) await refuseFlat(png, `${track.name} frame ${index}`)
@@ -324,7 +320,7 @@ export class Run {
       const png = await this.frame(track, page, index)
       if (track.kind !== 'opening') {
         const s0 = Date.now()
-        const count = await page.evaluate(() => window.showcase.dev?.sanity?.().invalid ?? null)
+        const count = (await this.sanity(page))?.invalid ?? null
         if (typeof count === 'number') {
           counts[index] = { notNumber: count, sanityMs: Date.now() - s0 }
           writeJson(countFile, counts)

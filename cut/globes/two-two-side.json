@@ -1,0 +1,49 @@
+{
+  "id": "two-two-side",
+  "room": "winter",
+  "camera": {
+    "aim": [
+      0,
+      76,
+      480
+    ],
+    "yawDeg": 34,
+    "pitchDeg": 3,
+    "distanceMm": 1250,
+    "fovDeg": 24,
+    "focus": {
+      "globe": 2
+    },
+    "apertureMm": 5.4
+  },
+  "globes": [
+    {
+      "season": "winter",
+      "at": [
+        -215,
+        330
+      ]
+    },
+    {
+      "season": "spring",
+      "at": [
+        -100,
+        600
+      ]
+    },
+    {
+      "season": "summer",
+      "at": [
+        100,
+        600
+      ]
+    },
+    {
+      "season": "fall",
+      "at": [
+        215,
+        330
+      ]
+    }
+  ]
+}

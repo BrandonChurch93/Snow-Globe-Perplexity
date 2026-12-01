@@ -1,0 +1,40 @@
+{
+  "id": "three-first",
+  "room": "summer",
+  "camera": {
+    "aim": [
+      -25,
+      62,
+      430
+    ],
+    "yawDeg": 0,
+    "pitchDeg": 7,
+    "distanceMm": 1150,
+    "fovDeg": 16,
+    "focus": 1055,
+    "apertureMm": 3
+  },
+  "globes": [
+    {
+      "season": "winter",
+      "at": [
+        -232,
+        330
+      ]
+    },
+    {
+      "season": "spring",
+      "at": [
+        -30,
+        430
+      ]
+    },
+    {
+      "season": "summer",
+      "at": [
+        144,
+        526
+      ]
+    }
+  ]
+}

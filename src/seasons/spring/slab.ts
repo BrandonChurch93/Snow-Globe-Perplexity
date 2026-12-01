@@ -3,6 +3,7 @@ import { config } from '../../config'
 import { GUST, STAGE_GUST_FRAG_GLSL, STAGE_GUST_GLSL, gustStreaks, gustTwin, stageShader } from '../../core/materials'
 import { stream } from '../../core/rng'
 import { texture } from '../../core/textures'
+import { EDGE_GLSL, edgeUniforms, pieceEdge, sheetEdge } from '../../scene/edge'
 import { ROOM_GLSL, roomUniforms } from '../../scene/room'
 import { SLAB_LIGHT_GLSL, slabLightUniforms, surfaceUniforms } from '../../scene/surface'
 import type { KitMoment } from '../kit'
@@ -102,6 +103,7 @@ varying float vPetalSoft;
 varying float vPetalBlur;
 ${BLUR}
 ${STAGE_GUST_GLSL}
+${EDGE_GLSL}
 mat3 petalTurn(vec3 axis, float a) {
   float s = sin(a);
   float c = cos(a);
@@ -136,10 +138,12 @@ float petalSlide = ${JUMP.shiftMm.toFixed(1)} * petalKick * (0.4 + 0.6 * aKind.z
 // The ink in each atlas tile fits this radius, so a petal's edge clears the planted rim too.
 float petalRim = max(${JUMP.footClearMm.toFixed(1)}, ${PETALS.inkRadiusShare.toFixed(2)} * petalSize);
 vec2 petalAt = aRest.xy + (petalOut / max(petalFar, 1.0)) * max(-petalSlide, petalRim - petalGap);
+vec2 petalOn = aRest.xy;
 // Inside a change the petals are carried: blown out ahead of the front of light when spring leaves, flown out behind it when spring comes.
 if (uState.w > 0.5) {
   vec3 petalGust = stageGust(aRest.xy, aKind.z, aKind.w);
   petalAt += (dot(aRest.xy, aRest.xy) > 0.0 ? normalize(aRest.xy) : vec2(1.0, 0.0)) * petalGust.x;
+  petalOn += (dot(aRest.xy, aRest.xy) > 0.0 ? normalize(aRest.xy) : vec2(1.0, 0.0)) * petalGust.x;
   petalUp += ${GUST.heightMm.toFixed(1)} * (0.4 + 0.6 * aKind.w) * petalGust.y;
   // The short incoming gust cannot spend as much time turning as the outgoing one.
   float gustTurns = uState.w < 1.5 ? mix(${PETALS.incomingHalfTurns[0].toFixed(1)}, ${PETALS.incomingHalfTurns[1].toFixed(1)}, aKind.z) : 1.0 + floor(aKind.z * 2.99);
@@ -162,6 +166,7 @@ gl_Position = projectionMatrix * petalV;
 #ifdef STAGE_STREAK
 gl_Position = stageGustSeen(gl_Position);
 #endif
+${pieceEdge('petalOn')}
 vStageWorld = petalW.xyz;
 vStageLocal = (uGlobeInv * petalW).xyz;
 vStageAux = vec3(0.0, -petalV.z, length(petalV.xyz));
@@ -243,9 +248,11 @@ ${ROOM_GLSL}
 uniform sampler2D uFar;
 ${LIGHT}
 ${BLUR}
+${EDGE_GLSL}
 void main() {
   float c = stageChange();
   if (stageGone(c)) discard;
+  ${sheetEdge('vStageWorld.xz')}
   vec2 uv = vStageWorld.xz / ${(2 * FAR_HALF_MM).toFixed(1)} + 0.5;
   float soft = petalBlur(vStageWorld);
   vec4 tex = texture2D(uFar, uv, 0.6 * soft);
@@ -278,6 +285,7 @@ uniform vec4 uPoolAt;
 uniform vec4 uPoolIn;
 uniform vec4 uWater;
 ${LIGHT}
+${EDGE_GLSL}
 float poolHash(vec2 p) {
   vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
   q += dot(q, q.yzx + 33.33);
@@ -292,6 +300,7 @@ float poolNoise(vec2 p) {
 void main() {
   float c = stageChange();
   if (stageGone(c)) discard;
+  ${sheetEdge('vStageWorld.xz')}
   float fill = uPoolAt.w;
   if (fill <= 0.0) discard;
   vec2 p = vStageWorld.xz - uPoolAt.xy;
@@ -409,7 +418,7 @@ function petalGeometry(): THREE.InstancedBufferGeometry {
 function makeSurface(): THREE.Group {
   uniforms.uPetals.value = texture(ATLAS)
   uniforms.uFar.value = texture(FAR)
-  const shared = { ...roomUniforms, ...uniforms, uWater: waterUniforms.uWater }
+  const shared = { ...roomUniforms, ...uniforms, ...edgeUniforms, uWater: waterUniforms.uWater }
   const lit = { part: PART, standIn: false, change: 'surface-dressing' }
   const petalShape = petalGeometry()
   const petalLook = (mode: number): THREE.Material =>

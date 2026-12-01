@@ -19,6 +19,7 @@ import { BEHAVIOUR } from '../engine/kinds'
 import { CENTRE_Y } from '../engine/sdf'
 import { FRAG, VERT_MAIN, VERT_PARS } from './shader'
 import { downAtlas } from './down'
+import { outlineUniforms } from './outline'
 
 export { MAX_KINDS } from './looks'
 export const SIZE_TO_RADIUS = 0.5
@@ -202,6 +203,7 @@ export class ParticleDraw {
   constructor(radiusMm: number) {
     this.uniforms = {
       ...coverUniforms,
+      ...outlineUniforms,
       uPoint: { value: new THREE.Vector4(1, 1, 0, 1) },
       uStorm: { value: new THREE.Vector4() },
       uStormLanding: { value: 0 },
