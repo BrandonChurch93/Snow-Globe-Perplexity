@@ -28,15 +28,8 @@ const LAMP_ON_WOOD = { power: 160, reachMm: 14, wrap: -0.35 }
 const LAMP_ON_SNOW = { power: 1.5, reachMm: 14, wrap: 0.6 }
 const LAMP_SHIFT: Vec3 = [-3, 0, -5]
 const FILL_ON_WOOD = { power: 1.3, reachMm: 1000, wrap: 0.4 }
-/**
- * What the snow round the foot throws back onto the wood. The side of the stem turned from the lamp had the one far fill
- * and nothing else, on a bark that gives back a tenth of what falls on it, and stood black over white snow. Snow under an
- * open sky throws that sky's light up onto what stands in it: cool, strongest at the foot and gone by the boughs. Five
- * lights lie on the snow in an arc round the side turned from the lamp, `outMm` from the stem's axis and `upMm` over the
- * ground, each with its share of the power; their short reach makes the fall up the stem. On the lamp's side the wood
- * that faces the lamp has the lamp, beside which this is next to nothing; a groove there that faces away gets it too.
- */
-const SNOW_ON_WOOD = { power: 32, reachMm: 7, wrap: 0.1, outMm: 9.5, upMm: 0.5, arcDeg: [-60, -30, 0, 35, 85], share: [0.65, 1, 1, 1, 1.2] }
+// The snow at the arc's last light lies in the lamp's light and not in the stem's shadow: it throws back the lamp's warm beside less of the sky's cool.
+const SNOW_ON_WOOD = { power: 32, reachMm: 7, wrap: 0.1, outMm: 9.5, upMm: 0.5, arcDeg: [-60, -30, 0, 35, 85], share: [0.65, 1, 1, 1, 0.28], lamp: [0, 0, 0, 0, 0.9] }
 const SNOW_LIGHT: [number, number, number] = [0.18, 0.36, 1]
 const SKY_ON_SNOW = { power: 1.7, reachMm: 14, wrap: 0.15 }
 const SKY_FROM: Vec3 = [20, 42, 7]
@@ -71,7 +64,6 @@ const STEM_LIGHTS: readonly Vec3[] = [[1.2, 12.5, 4.4], [-0.4, 19.5, 3.6], [0.2,
 
 /** A lamp is its glow alone. The bead of the model is left out of the picture: drawn at the bulb's full gain it showed through the thin rim of a small glow as a flat pale tile with straight edges. The diagnostic views keep it. */
 const BEAD_MM = 0.165
-/** The share of the bead's light that the picture held: the bead stood at many times white and the picture holds no more than white. At this share the summed light of a small lamp in the picture is what it was, measured at 3840 wide at the three quarters camera. */
 const BEAD_SHOWN = 0.36
 /** The bead's light that came through a glow of this size and showed, given to the glow's hot centre instead, so that a lamp stays as bright as it was. The hot centre is the 12th power of the glow's falloff, which sums to a 13th of the glow's disc. */
 function beadLight(size: number, hot: number): number {
@@ -279,7 +271,9 @@ function snowOnWood(): GlowLight[] {
   const away = Math.atan2(foot[2] - lamp[2], foot[0] - lamp[0])
   return SNOW_ON_WOOD.arcDeg.map((deg, i) => {
     const a = away + (deg * Math.PI) / 180
-    return { at: placePoint([SNOW_ON_WOOD.outMm * Math.cos(a), SNOW_ON_WOOD.upMm, SNOW_ON_WOOD.outMm * Math.sin(a)]), color: SNOW_LIGHT, power: SNOW_ON_WOOD.power * SNOW_ON_WOOD.share[i]!, reachMm: SNOW_ON_WOOD.reachMm, wrap: SNOW_ON_WOOD.wrap, phase: 0.6 }
+    const lit = SNOW_ON_WOOD.lamp[i]!
+    const color: [number, number, number] = [SNOW_LIGHT[0] + lit * tones.lampLight[0], SNOW_LIGHT[1] + lit * tones.lampLight[1], SNOW_LIGHT[2] + lit * tones.lampLight[2]]
+    return { at: placePoint([SNOW_ON_WOOD.outMm * Math.cos(a), SNOW_ON_WOOD.upMm, SNOW_ON_WOOD.outMm * Math.sin(a)]), color, power: SNOW_ON_WOOD.power * SNOW_ON_WOOD.share[i]!, reachMm: SNOW_ON_WOOD.reachMm, wrap: SNOW_ON_WOOD.wrap, phase: 0.6 }
   })
 }
 

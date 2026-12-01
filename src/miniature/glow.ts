@@ -48,7 +48,6 @@ export interface HaloLook {
   wide?: number
   bloom?: number
   glare?: readonly [number, number, number]
-  /** What the glow takes its depth from: its own shell, as it always has, or the light it is drawn round, so that what hides the light hides its glow. */
   depthOf?: 'shell' | 'light'
 }
 
