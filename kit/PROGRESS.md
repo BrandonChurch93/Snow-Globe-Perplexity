@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 396 · 2026-12-01 15:01 UTC
+Status 397 · 2026-12-01 15:27 UTC
 
-- `out/stills/status/status-396-1.jpg`: Still 763. The winter scout's sheet of the arc round the cottage door and the lamp, nine pictures from 24 degrees left of the front to 36 degrees right at 140 millimetres. The stone cottage turns from its side wall to its door face on, with the wreath on the door, the lit lamp post, the trunk at the right and falling snow. By the scout's pack all nine hold. Drawn at the review quality before the foot of the tree was remade.
-- `out/stills/status/status-396-2.jpg`: Still 764. The winter scout's sheet of the crane up the tree, nine pictures from the foot of the trunk beside the frozen pond, up the trunk and the boughs strung with lights, through the snowy pads of the crown to the gold star. By the scout's pack all nine hold. Drawn at the review quality before the foot of the tree was remade, so the foot here is the old one.
-- `out/stills/status/status-396-3.jpg`: Still 765. The spring scout's sheet of the rise from the base to the village, nine pictures. First the mossy base with roots, mushrooms and small flowers, then the lawn, the fence, the tulips and the cottage rising over the collar, last the village with the lamp post and the tree in pink blossom over the pond. By the scout's pack all nine hold. Drawn at draft quality.
-- `out/stills/status/status-396-4.jpg`: Still 766. The summer scout's sheet of the close orbit round the village, nine pictures from 40 degrees left of the front to 40 degrees right at 150 millimetres. The cottage, the string of orange lanterns, the lamp post, the tree and the lit grass in a warm haze. By the scout's pack all nine hold, and its note under the last two says to end the move there. Drawn at draft quality.
+- `out/stills/status/status-397-1.jpg`: Still 767. The lamp builder's sheet of one lamp of winter's string, enlarged, at the page's low, medium and high quality, before above and with the mend below. Before, a hard knot of white, dark blue, red and black pixels where the boughs end over a limb. With the mend, a soft round cream glow at that place in all three. The mend stands on its own branch, not on main yet, and no fresh reviewer has read it.
+- `out/stills/status/status-397-2.jpg`: Still 768. The same lamp at the final quality at 960x540, 1920x1080 and 3840x2160, each enlarged, before above and with the mend below. Before, a thin bright sliver with a dark blue edge. With the mend, a round cream glow with a bright middle. The builder's own sheet, not on main yet.
+- `out/stills/status/status-397-3.jpg`: Still 769. The crown of winter's tree at the page's low quality at own size, the main branch left and the lamp's mend right. The star, the snow on the boughs and the string of lights read alike at this size, the right one with a few more glowing lights. By the builder's count 116 of 168 lamps changed. The builder's own pair, not on main yet.
+- `out/stills/status/status-397-4.jpg`: Still 770. The lamp builder's sheet of eight enlarged panels. Six show the knot with single parts switched off, which is how the builder found its cause, the lamp's own glow cut off by needles and coloured by the lens fringe. The last two show the small place that is left, before and after. A measuring aid.
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-12-01 15:01 UTC
-clock: phase 6, tick of 27.6 minutes
-phase 6: 132.20 h used of its 12.00 h box
-allowance (after the review): 132.20 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 132.20 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-12-01 15:27 UTC
+clock: phase 6, tick of 25.7 minutes
+phase 6: 132.63 h used of its 12.00 h box
+allowance (after the review): 132.63 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 132.63 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
