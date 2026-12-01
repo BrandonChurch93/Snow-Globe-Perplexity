@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 387 · 2026-12-01 10:20 UTC
+Status 388 · 2026-12-01 10:52 UTC
 
-- `out/stills/status/status-387-1.jpg`: Still 727. The foot's fresh reviewer's first sheet, the foot of winter's tree at the camera of the close take's first frame, cut at own size out of stills of 3840 by 2160 at the final quality. Above, the main branch, the leftmost root ending as a sharp wedge on flat snow. Below, the branch's head, the root's end under a low rounded bank of snow and the side turned from the lamp a dark brown. At the right the approved picture's foot and the left tip enlarged.
-- `out/stills/status/status-387-2.jpg`: Still 728. The reviewer's second sheet, the close take up the tree on the branch's head, every even frame from 432 to 454 at the final quality. The roots stand in the snow with a rounded mound between two of them, the snow is out of the picture in the last frame, and a knot in the bark comes in at the top.
-- `out/stills/status/status-387-3.jpg`: Still 729. The reviewer's third sheet. Top row, the whole winter globe on the main branch and on the head, alike at this size, and two maps of where they differ, the trunk glowing red in both. Second row, the foot enlarged out of them. Bottom row, the film's opening picture on the main branch and on the head, and the approved picture's foot enlarged.
-- `out/stills/status/status-387-4.jpg`: Still 730. The reviewer's fourth sheet. Top, the foot as the page draws it at low and at medium quality on the head. Middle, the visitor's page at rest and after a shake that keeps winter, at 1920 by 1080 and at phone size, at low, medium and high quality, the phone at high quality after the shake not sampled. Bottom, the film's two landings at draft, a pink storm into spring and a white storm into winter.
+- `out/stills/status/status-388-1.jpg`: Still 731. Fall's fresh reviewer's sheet of the take along the lit faces on the branch's head, a cut of the first frame left and of the last right, drawn by it at 1920 by 1080 at the review quality. Left, vines with broken warm glints, straw coloured twigs, a slice of a lit face, leaves on the table and one pool of wax as a low pale gold dome half behind a leaf. Right, one carved face lit from inside above dark vines and an orange glow mirrored in the table.
+- `out/stills/status/status-388-2.jpg`: Still 732. The reviewer's sheet of the pond in the first frame of the rise from the lamp to the bats, the main branch above and the branch's head below. Teal rippled water with pale gold glitter, blurred orange leaves and a blurred orange post. Above, a cluster of hard small dots in white, blue and magenta in the middle of the water. Below, the cluster is gone.
+- `out/stills/status/status-388-3.jpg`: Still 733. The reviewer's sheet of the crack in the glass far out of focus, three quarters through the rise, the main branch left and the head right, before warm blurred lights. Left, ribbons of thin pale parallel lines. Right, faint soft pale bands in their place and no thin line.
+- `out/stills/status/status-388-4.jpg`: Still 734. The reviewer's sheet of the door pumpkin in the last frame of the move in to the cottage door, enlarged. Top left, the main branch, eyes, nose and mouth ragged in coarse steps. Top right, the head, eyes and nose clean, a few small square steps left on the mouth. Bottom left, a cut of the pond with a fine pale speckle. Bottom right, an enlarged purple window in a stone wall where the report names the pond on the head.
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-12-01 10:20 UTC
-clock: phase 6, tick of 30.1 minutes
-phase 6: 127.51 h used of its 12.00 h box
-allowance (after the review): 127.51 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 127.51 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-12-01 10:52 UTC
+clock: phase 6, tick of 32.1 minutes
+phase 6: 128.05 h used of its 12.00 h box
+allowance (after the review): 128.05 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 128.05 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
