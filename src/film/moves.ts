@@ -3,6 +3,7 @@ import { lensById, poseById, poseOf, type Pose } from '../scene/cameras'
 import { globeTopMm, sphereCentreHeightMm, sphereRadiusMm } from '../scene/framing'
 import { centreHeightMm, groundY, innerRadiusMm, shapePoints, shapes } from '../scene/layout'
 import { REST_POSE, makeShake, type GlobePose } from '../shake/table'
+import { cutApart } from './apart'
 import type { CameraKey, Cut, RigNumbers, TakeCamera, TakeSpan } from './cut'
 import { cutNear } from './near'
 import { EASES, type Ease } from './shots'
@@ -827,5 +828,6 @@ export function cutProblems(cut: Cut): string[] {
     if (off.length) out.push(`take ${t.id} begins on another camera than the one shake ${before.id} is locked on (${off.join(', ')}): the frame after a landing is drawn from the shake's camera, and a cut away comes on a later beat`)
   })
   out.push(...cutNear(cut, (f, sec) => framePose(cut, f, sec)))
+  out.push(...cutApart(cut))
   return out
 }

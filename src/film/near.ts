@@ -4,8 +4,7 @@ import { NEAR_MM } from '../scene/cameras'
 import { sphereCentreHeightMm, sphereRadiusMm } from '../scene/framing'
 import type { GlobePose } from '../shake/table'
 import type { Cut } from './cut'
-import { shotTimeline } from './globetime'
-import { globePoseAt, prerollSeconds } from './timeline'
+import { SHUTTER_READ, shotPoses } from './globetime'
 
 type V3 = readonly [number, number, number]
 
@@ -13,8 +12,6 @@ type V3 = readonly [number, number, number]
 // With 60 mm of room a ball's outline on the camera's axis is a tenth wider than the disc it is laid by, under half the narrowest join.
 export const NEAR_ROOM_MM = 60
 export const NEAREST_MM = NEAR_MM + NEAR_ROOM_MM
-
-const SHUTTER = [0, 0.5, 1] as const
 
 const BASE_RADIUS_MM = config.globe.baseDiameterMm / 2
 const euler = new THREE.Euler()
@@ -57,7 +54,7 @@ export function nearProblems(shot: string, frames: NearFrames, globes: readonly 
   const name = frames.name ?? ((f: number) => `frame ${f}`)
   const worst = globes.map(() => ({ depth: Infinity, frame: frames.first, from: -1 }))
   for (let f = frames.first; f <= frames.last; f++) {
-    for (const u of SHUTTER) {
+    for (const u of SHUTTER_READ) {
       const c = camera(f, u)
       globes.forEach((g, k) => {
         const w = worst[k]!
@@ -80,14 +77,10 @@ export function nearProblems(shot: string, frames: NearFrames, globes: readonly 
 
 export function cutNear(cut: Cut, cameraAt: (frame: number, sec: number) => { position: THREE.Vector3; aim: THREE.Vector3 }): string[] {
   const shutter = config.film.shutterDegrees / 360 / config.film.fps
-  return cut.globes.flatMap((shot) => {
-    const globes = shot.globes.map((g) => {
-      const tl = shotTimeline(cut, shot, g)
-      return { id: g.id, at: [g.xMm, g.zMm] as const, pose: (f: number, u: number): GlobePose => globePoseAt(tl, prerollSeconds + (f - shot.first) / cut.fps + u * shutter) }
-    })
-    return nearProblems(shot.shot, shot, globes, (f, u) => {
+  return cut.globes.flatMap((shot) =>
+    nearProblems(shot.shot, shot, shotPoses(cut, shot), (f, u) => {
       const p = cameraAt(f, f / cut.fps + u * shutter)
       return { position: [p.position.x, p.position.y, p.position.z], aim: [p.aim.x, p.aim.y, p.aim.z] }
-    })
-  })
+    }),
+  )
 }
