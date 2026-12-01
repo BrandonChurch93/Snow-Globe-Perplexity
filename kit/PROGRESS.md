@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 386 · 2026-12-01 09:50 UTC
+Status 387 · 2026-12-01 10:20 UTC
 
-- `out/stills/status/status-386-1.jpg`: Still 723. The fresh reader's first sheet, four frames of several globes in one picture, each drawn at the final quality at 960 by 540 on its own machine. Above, two frames of the builder's test row, the first globe a pink glowing ball in the middle of its change at the left, and all four landed in spring, summer, fall and winter at the right. Below, two frames of the second plan, its three globes after summer and its four at the end. Joined on this machine, not on main yet.
-- `out/stills/status/status-386-2.jpg`: Still 724. The reader's second sheet, every glass enlarged to look along its outline, twelve cuts in three rows. It reports no petal, leaf, flake or seed standing past a glass. Two lights do, both of their own look by its word, the soft glow round a ball in its change and summer's glint at the upper right.
-- `out/stills/status/status-386-3.jpg`: Still 725. The reader's third sheet, small domes out of pictures of several globes beside stills of one globe made as small, in rows of fall, spring and summer. This is where it holds its score at 8, the smallest balls go a little soft inside, and summer's glint is a soft glow there and a star in the one globe still.
-- `out/stills/status/status-386-4.jpg`: Still 726. The reader's fourth sheet. Above, the same moments in a picture of several globes and in the film of one globe, a ball in the middle of its shake and fall after its landing. Below, the branch's head against the joined tree for summer and for winter, which I cannot tell apart at this size.
+- `out/stills/status/status-387-1.jpg`: Still 727. The foot's fresh reviewer's first sheet, the foot of winter's tree at the camera of the close take's first frame, cut at own size out of stills of 3840 by 2160 at the final quality. Above, the main branch, the leftmost root ending as a sharp wedge on flat snow. Below, the branch's head, the root's end under a low rounded bank of snow and the side turned from the lamp a dark brown. At the right the approved picture's foot and the left tip enlarged.
+- `out/stills/status/status-387-2.jpg`: Still 728. The reviewer's second sheet, the close take up the tree on the branch's head, every even frame from 432 to 454 at the final quality. The roots stand in the snow with a rounded mound between two of them, the snow is out of the picture in the last frame, and a knot in the bark comes in at the top.
+- `out/stills/status/status-387-3.jpg`: Still 729. The reviewer's third sheet. Top row, the whole winter globe on the main branch and on the head, alike at this size, and two maps of where they differ, the trunk glowing red in both. Second row, the foot enlarged out of them. Bottom row, the film's opening picture on the main branch and on the head, and the approved picture's foot enlarged.
+- `out/stills/status/status-387-4.jpg`: Still 730. The reviewer's fourth sheet. Top, the foot as the page draws it at low and at medium quality on the head. Middle, the visitor's page at rest and after a shake that keeps winter, at 1920 by 1080 and at phone size, at low, medium and high quality, the phone at high quality after the shake not sampled. Bottom, the film's two landings at draft, a pink storm into spring and a white storm into winter.
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-12-01 09:50 UTC
-clock: phase 6, tick of 26.3 minutes
-phase 6: 127.01 h used of its 12.00 h box
-allowance (after the review): 127.01 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 127.01 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-12-01 10:20 UTC
+clock: phase 6, tick of 30.1 minutes
+phase 6: 127.51 h used of its 12.00 h box
+allowance (after the review): 127.51 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 127.51 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
