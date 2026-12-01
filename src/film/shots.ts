@@ -15,7 +15,7 @@ export interface ShotRules {
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 const isText = (v: unknown): v is string => typeof v === 'string' && v !== ''
 const isNumber = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
-const isWhole = (v: unknown): v is number => isNumber(v) && Math.abs(v - Math.round(v)) < 1e-9
+const isWhole = (v: unknown): v is number => Number.isInteger(v)
 const under = (mm: number, limit: number): number => {
   for (let k = 10; k <= 1e6; k *= 10) if (Math.round(mm * k) / k < limit) return Math.round(mm * k) / k
   return mm
@@ -165,11 +165,11 @@ export function shotProblems(input: unknown, rules: ShotRules): string[] {
           else out.push(`${globe} has no place on the table: xMm and zMm, in mm`)
           if ('shake' in g) {
             const s = g.shake
-            if (!isObject(s) || !isWhole(s.beat) || s.beat < 0) out.push(`${globe}: its shake does not begin on a whole beat of the shot, 0 or later`)
+            if (!isObject(s) || !isWhole(s.beat) || s.beat < 0) out.push(`${globe}: its shake does not begin on a whole beat of the shot, 0 or later: ${String(isObject(s) ? s.beat : s)}`)
             else {
               if (spot) spot.beat = s.beat
               for (const k of Object.keys(s)) if (k !== 'beat' && k !== 'to') out.push(`${globe}: its shake has a field that is not a shake's: ${k}`)
-              if (isWhole(shot.bars) && s.beat + beats > shot.bars * beats + 1e-9) out.push(`${globe}: its shake begins on beat ${s.beat} and is one bar long, so it does not land inside the ${shot.bars} bars of the shot`)
+              if (isWhole(shot.bars) && s.beat + beats > shot.bars * beats) out.push(`${globe}: its shake begins on beat ${s.beat} and is one bar long, so it does not land inside the ${shot.bars} bars of the shot`)
               if ('to' in s && !isSeason(s.to)) out.push(`${globe}: its shake goes to a season that does not exist: ${String(s.to)}`)
             }
           }
