@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 391 · 2026-12-01 12:57 UTC
+Status 392 · 2026-12-01 13:25 UTC
 
-- `out/stills/status/status-391-1.jpg`: Still 743. A cut at own size out of the third helper machine's 4K picture of film frame 3743, the last frame of the take along fall's base. The middle carved face, a dark ribbed pumpkin with triangle eyes and a zigzag mouth lit cream with orange blotches. At the lower right the mouth runs past the outline and an orange slab stands outside it. The left outline is ragged. Behind it the grey wall with a shine in small square blocks. Faults, not mended yet.
-- `out/stills/status/status-391-2.jpg`: Still 744. A cut at own size out of the second helper machine's 4K picture of film frame 3312, the first frame of fall's rise. The teal pond with the lamp's broad pale gleam, blurred orange leaves on the water, stones and grass at the far bank. Left of the middle one small patch of hard dark dots, and a fine grain over the gleam. Faults, not mended yet.
-- `out/stills/status/status-391-3.jpg`: Still 745. A cut at own size out of the third helper machine's 4K picture of film frame 3600, the first frame of the take along fall's base. The left carved face, a dark ribbed pumpkin with slanted triangle eyes and a zigzag grin lit cream with orange blotches. An orange crescent stands outside the body at its left and under its chin. Vines with gold dashes at both sides, a dark plank wall behind. A fault, not mended yet.
-- `out/stills/status/status-391-4.jpg`: Still 746. The second helper machine's picture of film frame 3456, the middle of fall's rise from the lamp to the bats, drawn at 3840x2160 at the final quality and made smaller. The cottage with green windows and a purple one, the door pumpkin, the lit lamppost, the trunk with warm light on its bark, a second pumpkin at the right, gold sparks and leaves as soft discs in front, a teal sky.
+- `out/stills/status/status-392-1.jpg`: Still 747. My own drawing from the cut's numbers, nothing here is drawn by the film's engine. Above, the close glide along the four globes at film frames 3744, 3816, 3888, 3960 and 4031, the camera turning from 10 to 12 degrees, no globe across a neighbour at any frame. Below, the last picture at frames 4032, 4055, 4104, 4248 and 4463, all four globes whole, a slow push in that comes to rest. Each ball is an outline with its globe number.
+- `out/stills/status/status-392-2.jpg`: Still 748. My own chart of the new end's 720 frames. Above, the dark between neighbouring balls while both are in the picture, never under the red zero line, least 29.7 pixels in the glide and 15.7 in the last picture. Below, the fourth globe's room to the right edge and the room at the left edge after the cut onto the last picture. A measuring aid.
+- `out/stills/status/status-392-3.jpg`: Still 749. A helper machine's picture of film frame 3168, the middle of fall's first take, drawn at 3840x2160 at the final quality and made smaller. The fall globe close in its storm of orange leaves and gold sparks, the cottage with a purple and a green window, the lit lantern, a carved pumpkin at the door, the bare tree, one bat, the thorned base with gold drips. On the main branch's code.
+- `out/stills/status/status-392-4.jpg`: Still 750. The publish helper's sheet of enlarged pixels. Above, one lamp of winter's string on the page built for the nineteenth publish at low, medium and plain quality, a tight knot of dark blue, white, red and black pixels. Below, the same place in the eighteenth publish's check with a pale soft glow, in the nineteenth's check with the knot, and in winter's stored first picture. A fault, not mended yet, not live.
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-12-01 12:57 UTC
-clock: phase 6, tick of 24.4 minutes
-phase 6: 130.13 h used of its 12.00 h box
-allowance (after the review): 130.13 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 130.13 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-12-01 13:25 UTC
+clock: phase 6, tick of 28.4 minutes
+phase 6: 130.60 h used of its 12.00 h box
+allowance (after the review): 130.60 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 130.60 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
