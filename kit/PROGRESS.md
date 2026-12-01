@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 401 · 2026-12-01 17:47 UTC
+Status 402 · 2026-12-01 18:10 UTC
 
-- `out/stills/status/status-401-1.jpg`: Still 783. Six pictures out of spring's tulip take in the second moving draft, from 27.7 to 29.9 s, with the time and the take's name under each. A row of orange, pink and yellow tulips stands before the tree's trunk in every one, soft pink petals drift across, the cottage's stone wall comes in at the left in the lower three, and its lamp and door in the last. My own sheet, lowest quality, not the film for review.
-- `out/stills/status/status-401-2.jpg`: Still 784. Six pictures out of the rise up winter's tree in the second moving draft, from 12.07 to 16.67 s. The first three hold the foot of the trunk in banked snow beside the lamp, with the pond and its frost ferns in the first two. Then the boughs with the string of lights, green boughs under pads of snow, and the gold star at the top. My own sheet, lowest quality, not the film for review.
-- `out/stills/status/status-401-3.jpg`: Still 785. Six pictures out of the close glide along the four globes in the second moving draft, from 65 to 69.4 s. Fall's globe at the back left and winter's nearer at the right, fall's dome turning to a pale green cloud, then two white domes, then domes cut by the left and the right edge of the picture and glowing white, pink and cream. All three critics say this take must change. My own sheet, lowest quality.
-- `out/stills/status/status-401-4.jpg`: Still 786. Two rows out of the second moving draft. Above, the end of the take over winter's pond, from 8.8 to 9.57 s, the frozen pond with the lamp's light on it, ending on the plain front of the snow ground and a gold band. Below, the three globes, winter, spring and summer, from 48.1 to 50.3 s, three pictures that differ little. My own sheet, lowest quality, not the film for review.
+- `out/stills/status/status-402-1.jpg`: Still 787. The lamp reviewer's sheet of winter on the page at 1920 wide, the main branch left and the lamp's branch right, small places enlarged eight times. At low, medium and high quality two hard knots of blue, red and white pixels on the left are soft round glows on the right. A fourth pair shows a small blue speck that stands on both sides. At the foot the crown of the tree at its drawn size, both sides alike at this size. Merged on this machine, not on the repository yet.
+- `out/stills/status/status-402-2.jpg`: Still 788. The lamp reviewer's sheet of the crown of winter's tree at rest at the final quality, the approved picture left, the main branch in the middle and the lamp's branch right, at 1920 wide at its drawn size above and out of a 3840 wide picture at half its size below. Middle and right are alike at this size. A third row is cut off by the sheet's own lower edge after a narrow strip.
+- `out/stills/status/status-402-3.jpg`: Still 789. The lamp reviewer's sheet of the new cut's opening at 960x540 at the final quality, frame 24, the main branch left and the lamp's branch right, winter close through the glass, alike at this size. Under them two bands of small cuts enlarged twice over frames 18 to 27, the main branch above the lamp's branch in each.
+- `out/stills/status/status-402-4.jpg`: Still 790. The lamp reviewer's sheet of two close stretches of the rise up winter's tree at 1920x1080 at the final quality, cuts at own size, the main branch above the lamp's branch. Frames 858 to 862 above and 936 to 940 below. One small white shape with a ragged edge stands at the lower left of the lower cuts on both sides. The sheet's own line says the pairs differ by at most 1 of 255 in a channel.
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-12-01 17:47 UTC
-clock: phase 6, tick of 39.4 minutes
-phase 6: 134.97 h used of its 12.00 h box
-allowance (after the review): 134.97 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 134.97 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-12-01 18:10 UTC
+clock: phase 6, tick of 22.1 minutes
+phase 6: 135.34 h used of its 12.00 h box
+allowance (after the review): 135.34 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 135.34 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
