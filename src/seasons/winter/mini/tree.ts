@@ -28,7 +28,8 @@ const LAMP_ON_WOOD = { power: 160, reachMm: 14, wrap: -0.35 }
 const LAMP_ON_SNOW = { power: 1.5, reachMm: 14, wrap: 0.6 }
 const LAMP_SHIFT: Vec3 = [-3, 0, -5]
 const FILL_ON_WOOD = { power: 1.3, reachMm: 1000, wrap: 0.4 }
-const SNOW_ON_WOOD = { power: 32, reachMm: 7, wrap: 0.1, outMm: 9.5, upMm: 0.5, arcDeg: [-60, -30, 0, 35, 85], share: [0.65, 1, 1, 1, 1.2] }
+// The snow at the arc's last light lies in the lamp's light and not in the stem's shadow: it throws back the lamp's warm beside less of the sky's cool.
+const SNOW_ON_WOOD = { power: 32, reachMm: 7, wrap: 0.1, outMm: 9.5, upMm: 0.5, arcDeg: [-60, -30, 0, 35, 85], share: [0.65, 1, 1, 1, 0.28], lamp: [0, 0, 0, 0, 0.9] }
 const SNOW_LIGHT: [number, number, number] = [0.18, 0.36, 1]
 const SKY_ON_SNOW = { power: 1.7, reachMm: 14, wrap: 0.15 }
 const SKY_FROM: Vec3 = [20, 42, 7]
@@ -270,7 +271,9 @@ function snowOnWood(): GlowLight[] {
   const away = Math.atan2(foot[2] - lamp[2], foot[0] - lamp[0])
   return SNOW_ON_WOOD.arcDeg.map((deg, i) => {
     const a = away + (deg * Math.PI) / 180
-    return { at: placePoint([SNOW_ON_WOOD.outMm * Math.cos(a), SNOW_ON_WOOD.upMm, SNOW_ON_WOOD.outMm * Math.sin(a)]), color: SNOW_LIGHT, power: SNOW_ON_WOOD.power * SNOW_ON_WOOD.share[i]!, reachMm: SNOW_ON_WOOD.reachMm, wrap: SNOW_ON_WOOD.wrap, phase: 0.6 }
+    const lit = SNOW_ON_WOOD.lamp[i]!
+    const color: [number, number, number] = [SNOW_LIGHT[0] + lit * tones.lampLight[0], SNOW_LIGHT[1] + lit * tones.lampLight[1], SNOW_LIGHT[2] + lit * tones.lampLight[2]]
+    return { at: placePoint([SNOW_ON_WOOD.outMm * Math.cos(a), SNOW_ON_WOOD.upMm, SNOW_ON_WOOD.outMm * Math.sin(a)]), color, power: SNOW_ON_WOOD.power * SNOW_ON_WOOD.share[i]!, reachMm: SNOW_ON_WOOD.reachMm, wrap: SNOW_ON_WOOD.wrap, phase: 0.6 }
   })
 }
 
