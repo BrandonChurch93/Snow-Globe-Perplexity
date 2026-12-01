@@ -36,6 +36,8 @@ export const FOOT_SNOW = {
     { deg: 18, highMm: 0.61, alongDeg: 14.7 },
     { deg: 2, highMm: 0.4, alongDeg: 3 }
   ],
+  /** A bank over the end of the root that runs out toward the lamp. No creep on it: no wood stands in the snow there. */
+  end: { deg: 172, highMm: 1.6, alongDeg: 10, wideMm: 1.8 },
   /** The snow creeps up the wood in places, right at the line where they meet: how high, the size of a place, and the distance from the wood over which that is gone to 1/e. */
   creep: { highMm: 0.5, placeMm: 1.5, wideMm: 0.34 },
   /** Where the ground's own heap (src/scene/layout.ts, `heapAt`) already fills a hollow, the bank on top of it is this much lower at the heap's full height. */
@@ -67,6 +69,7 @@ interface Plan {
   edge: Float64Array
   rise: Float64Array
   wide: Float64Array
+  cap: Float64Array
 }
 
 /** A table round the turn, evened with a bell of the given width in steps. */
@@ -111,19 +114,23 @@ function read(): Plan {
   const soft = (F.softDeg / 360) * n
   const risen = evened(rise, soft)
   const widened = evened(wide, soft)
+  const bell = (i: number, by: { deg: number; alongDeg: number }): number => {
+    const off = ((((i / n) * 360 - by.deg) % 360) + 540) % 360 - 180
+    return Math.exp(-(off * off) / (by.alongDeg * by.alongDeg))
+  }
+  const cap = new Float64Array(n)
   for (let i = 0; i < n; i++) {
     for (const fold of F.folds) {
-      const off = ((((i / n) * 360 - fold.deg) % 360) + 540) % 360 - 180
-      const bell = Math.exp(-(off * off) / (fold.alongDeg * fold.alongDeg))
-      risen[i] = risen[i]! + fold.highMm * bell
-      widened[i] = widened[i]! + (F.bank.wideMm - widened[i]!) * bell
+      risen[i] = risen[i]! + fold.highMm * bell(i, fold)
+      widened[i] = widened[i]! + (F.bank.wideMm - widened[i]!) * bell(i, fold)
     }
+    cap[i] = F.end.highMm * bell(i, F.end)
   }
-  return { x: tree.x + ax, z: tree.z + az, edge, rise: risen, wide: widened }
+  return { x: tree.x + ax, z: tree.z + az, edge, rise: risen, wide: widened, cap }
 }
 
 /** How far a point of the ground is from the wood at the level the snow meets it, and what the snow does at that turn. */
-function at(x: number, z: number): { gap: number; rise: number; wide: number } {
+function at(x: number, z: number): { gap: number; rise: number; wide: number; cap: number } {
   const p = (plan ??= read())
   const dx = x - p.x
   const dz = z - p.z
@@ -133,7 +140,7 @@ function at(x: number, z: number): { gap: number; rise: number; wide: number } {
   const j = (i + 1) % n
   const t = turn - Math.floor(turn)
   const mix = (table: Float64Array): number => table[i]! + (table[j]! - table[i]!) * t
-  return { gap: Math.hypot(dx, dz) - mix(p.edge), rise: mix(p.rise), wide: mix(p.wide) }
+  return { gap: Math.hypot(dx, dz) - mix(p.edge), rise: mix(p.rise), wide: mix(p.wide), cap: mix(p.cap) }
 }
 
 /** How far a point of the ground is from the wood at the plan's level, mm; under zero inside the wood. */
@@ -152,9 +159,10 @@ export function footLift(x: number, z: number): number {
   const ripple = F.ripple.mm * Math.sin(2.3 * x + 1.7 * Math.sin(1.1 * z)) * Math.sin(2.9 * z + 1.3 * Math.sin(0.9 * x)) * Math.exp(-out / F.ripple.wideMm)
   const k = TAU / (2 * F.creep.placeMm)
   const lick = Math.sin(k * x + 1.9 * Math.sin(0.61 * k * z + 0.4)) * Math.sin(1.13 * k * z + 1.6 * Math.sin(0.53 * k * x + 2.1))
-  const creep = F.creep.highMm * Math.max(0, lick) * Math.exp(-out / F.creep.wideMm)
+  const creep = F.creep.highMm * Math.max(0, lick) * Math.exp(-out / F.creep.wideMm) * (1 - a.cap / F.end.highMm)
+  const cap = a.cap * Math.exp(-(out * out) / (F.end.wideMm * F.end.wideMm))
   const bank = a.rise > 0 ? a.rise * (1 - F.heap.less * smooth(F.heap.fromMm, F.heap.fullMm, heapAt(x, z))) : a.rise
-  return (bank * Math.exp(-out / a.wide) + creep - well + ripple) * (1 - smooth(F.reachMm - F.fadeMm, F.reachMm, a.gap))
+  return (bank * Math.exp(-out / a.wide) + cap + creep - well + ripple) * (1 - smooth(F.reachMm - F.fadeMm, F.reachMm, a.gap))
 }
 
 /** How steep the foot can make the top at a point, for a distance that does not overshoot. */
