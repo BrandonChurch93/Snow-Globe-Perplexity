@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 395 · 2026-12-01 14:34 UTC
+Status 396 · 2026-12-01 15:01 UTC
 
-- `out/stills/status/status-395-1.jpg`: Still 759. The spring scout's sheet of 36 small pictures, four camera moves in nine pictures each, with the camera's numbers and the scout's word under every picture. The push in from the whole globe to the village, the rise from the mossy base to the village, the arc round the front and the crane up from the table. By the scout's pack 33 hold and 3 are limited, the last three of the crane. Drawn at draft quality.
-- `out/stills/status/status-395-2.jpg`: Still 760. The arc round the front of spring's village shown larger, nine pictures from 22 degrees left to 46 degrees right at 150 millimetres from the axis. The stone cottage turns from its long side to its door, with the lamp post, the blossoming tree and the tulips in pink mist. By the scout's pack all nine hold. Drawn at draft quality.
-- `out/stills/status/status-395-3.jpg`: Still 761. The spring scout's sheet of 11 camera heights, the whole globe from the front, from level, from above up to straight down, from the table's level and from under it. By the scout's pack 5 hold, 5 are limited and 1 fails, the one from under the table. Drawn at draft quality.
-- `out/stills/status/status-395-4.jpg`: Still 762. The summer scout's sheet of 45 small pictures of the things one at a time, each from 30 degrees left, from the front and from 30 degrees right, from the door and the lanterns to the pond, the sand and the fireflies. By the scout's pack 20 hold, 17 are limited and 8 fail. The pond and the sand fail here as pale flat panels; the sheet was drawn before the pond's mend. Drawn at draft quality.
+- `out/stills/status/status-396-1.jpg`: Still 763. The winter scout's sheet of the arc round the cottage door and the lamp, nine pictures from 24 degrees left of the front to 36 degrees right at 140 millimetres. The stone cottage turns from its side wall to its door face on, with the wreath on the door, the lit lamp post, the trunk at the right and falling snow. By the scout's pack all nine hold. Drawn at the review quality before the foot of the tree was remade.
+- `out/stills/status/status-396-2.jpg`: Still 764. The winter scout's sheet of the crane up the tree, nine pictures from the foot of the trunk beside the frozen pond, up the trunk and the boughs strung with lights, through the snowy pads of the crown to the gold star. By the scout's pack all nine hold. Drawn at the review quality before the foot of the tree was remade, so the foot here is the old one.
+- `out/stills/status/status-396-3.jpg`: Still 765. The spring scout's sheet of the rise from the base to the village, nine pictures. First the mossy base with roots, mushrooms and small flowers, then the lawn, the fence, the tulips and the cottage rising over the collar, last the village with the lamp post and the tree in pink blossom over the pond. By the scout's pack all nine hold. Drawn at draft quality.
+- `out/stills/status/status-396-4.jpg`: Still 766. The summer scout's sheet of the close orbit round the village, nine pictures from 40 degrees left of the front to 40 degrees right at 150 millimetres. The cottage, the string of orange lanterns, the lamp post, the tree and the lit grass in a warm haze. By the scout's pack all nine hold, and its note under the last two says to end the move there. Drawn at draft quality.
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-12-01 14:34 UTC
-clock: phase 6, tick of 20.4 minutes
-phase 6: 131.74 h used of its 12.00 h box
-allowance (after the review): 131.74 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 131.74 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-12-01 15:01 UTC
+clock: phase 6, tick of 27.6 minutes
+phase 6: 132.20 h used of its 12.00 h box
+allowance (after the review): 132.20 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 132.20 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
