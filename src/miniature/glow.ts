@@ -49,6 +49,8 @@ export interface HaloLook {
   bloom?: number
   glare?: readonly [number, number, number]
   depthOf?: 'shell' | 'light'
+  /** With depthOf 'light' and a geometry of two parts: the soft glow stands pullMm in front of its bulb while a millimetre at the bulb is at most fullTo of the picture's height, and is back at the hot centre's pull from noneFrom on; the hot centre keeps the look's pullMm. */
+  soft?: { pullMm: number; fullTo: number; noneFrom: number }
 }
 
 export interface HaloPoint {
@@ -60,31 +62,44 @@ export interface HaloPoint {
 
 const HALO_REACH = Math.sqrt(3)
 
-export function haloGeometry(points: readonly (readonly [number, number, number])[], radiusMm: number, kinds?: readonly HaloPoint[], wide = 1): THREE.BufferGeometry {
+/** One eight-sided shell a light; with `parts` 2, two a light, the soft glow first and the hot centre after it (aHaloPart 0 and 1), for a look with `soft`. */
+export function haloGeometry(points: readonly (readonly [number, number, number])[], radiusMm: number, kinds?: readonly HaloPoint[], wide = 1, parts: 1 | 2 = 1): THREE.BufferGeometry {
   const ball = new THREE.OctahedronGeometry(radiusMm * HALO_REACH * wide, 0)
   const src = ball.getAttribute('position')
   const n = src.count
-  const pos = new Float32Array(points.length * n * 3)
-  const at = new Float32Array(points.length * n * 4)
-  const size = new Float32Array(points.length * n * 4)
+  const pos = new Float32Array(points.length * parts * n * 3)
+  const at = new Float32Array(points.length * parts * n * 4)
+  const size = new Float32Array(points.length * parts * n * 4)
+  const which = new Float32Array(points.length * parts * n)
   points.forEach((p, k) => {
     const kind = kinds?.[k] ?? { size: 1, rest: 1, hot: 1, bloom: 1 }
     const s = kind.size
-    for (let i = 0; i < n; i++) {
-      const o = k * n + i
-      pos.set([p[0] + s * src.getX(i), p[1] + s * src.getY(i), p[2] + s * src.getZ(i)], o * 3)
-      at.set([p[0], p[1], p[2], (k * 0.381966) % 1], o * 4)
-      size.set([s, kind.rest, kind.hot, kind.bloom], o * 4)
+    for (let part = 0; part < parts; part++) {
+      for (let i = 0; i < n; i++) {
+        const o = (k * parts + part) * n + i
+        pos.set([p[0] + s * src.getX(i), p[1] + s * src.getY(i), p[2] + s * src.getZ(i)], o * 3)
+        at.set([p[0], p[1], p[2], (k * 0.381966) % 1], o * 4)
+        size.set([s, kind.rest, kind.hot, kind.bloom], o * 4)
+        which[o] = part
+      }
     }
   })
   const g = new THREE.BufferGeometry()
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3))
   g.setAttribute('aHalo', new THREE.BufferAttribute(at, 4))
   g.setAttribute('aHaloSize', new THREE.BufferAttribute(size, 4))
+  if (parts === 2) g.setAttribute('aHaloPart', new THREE.BufferAttribute(which, 1))
   return g
 }
 
 export function haloMaterial(part: string, edge: readonly [number, number, number], core: readonly [number, number, number], look: HaloLook, clock: THREE.IUniform<number>, storm: THREE.IUniform<number> = { value: 0 }): THREE.ShaderMaterial {
+  // Two parts: a yes or no by the bulb's depth cut the whole glow, burnt middle and all, along whatever stood just in front of the bulb, and a few burnt pixels in a gap between needles read as a hard knot.
+  // The soft glow now stands soft.pullMm in front of its bulb, whole over what is nearer the bulb than that, and only the hot centre is cut at the bulb; where both show the two add up to the one glow of before.
+  // That holds from afar, where a needle is thinner than a picture element. Close up the needles are drawn in full and cut the glow rightly, so the soft glow goes back to the hot centre's depth and the picture is the one of before.
+  const soft = look.depthOf === 'light' ? look.soft : undefined
+  const split = soft !== undefined
+  const own = `${look.pullMm.toFixed(2)} * aHaloSize.x`
+  const pull = soft ? `mix(mix(${soft.pullMm.toFixed(2)}, ${own}, smoothstep(${soft.fullTo.toFixed(4)}, ${soft.noneFrom.toFixed(4)}, projectionMatrix[1][1] / (2.0 * length(haloAt)))), ${own}, aHaloPart)` : own
   return stageShader({
     part,
     standIn: false,
@@ -97,16 +112,16 @@ attribute vec4 aHalo;
 attribute vec4 aHaloSize;
 varying vec4 vHalo;
 varying vec4 vHaloSize;
-`,
+${split ? 'attribute float aHaloPart;\nvarying float vHaloPart;\n' : ''}`,
     vertexMain: `
 vHalo = vec4((modelMatrix * vec4(aHalo.xyz, 1.0)).xyz, aHalo.w);
 vHaloSize = aHaloSize;
-#ifdef STAGE_INSIDE
+${split ? 'vHaloPart = aHaloPart;\n' : ''}#ifdef STAGE_INSIDE
 ${
   look.depthOf === 'light'
     ? `float haloSeen;
 vec3 haloAt = (viewMatrix * vec4(lensPlace(vHalo.xyz, cameraPosition, haloSeen).xyz, 1.0)).xyz;
-vec4 haloNear = projectionMatrix * vec4(haloAt * (1.0 - ${look.pullMm.toFixed(2)} * aHaloSize.x / length(haloAt)), 1.0);`
+vec4 haloNear = projectionMatrix * vec4(haloAt * (1.0 - ${pull} / length(haloAt)), 1.0);`
     : `vec4 haloNear = projectionMatrix * vec4(stageView.xyz * (1.0 - ${look.pullMm.toFixed(2)} * aHaloSize.x / length(stageView.xyz)), 1.0);`
 }
 gl_Position.z = haloNear.z / haloNear.w * gl_Position.w;
@@ -117,7 +132,7 @@ uniform float uClock;
 uniform float uHaloStorm;
 varying vec4 vHalo;
 varying vec4 vHaloSize;
-void main() {
+${split ? 'varying float vHaloPart;\n' : ''}void main() {
   if (uDiag != 0) discard;
   float c = stageChange();
   if (stageGone(c)) discard;
@@ -143,7 +158,20 @@ void main() {
   vec3 warm = mix(${v3(edge)}, ${v3(core)}, glow) * (1.0 + ${look.hot.toFixed(2)} * hot);
   float a = clamp(body + spread, 0.0, 1.0);
   gl_FragColor = vec4((warm * body + ${v3(look.glare ?? core)} * (1.0 + 3.0 * pow(abs(far), 8.0)) * spread) / max(body + spread, 1e-4), a);
-}
+${
+  split
+    ? `  float soft = g * g * g * ${look.strength.toFixed(3)} * vHaloSize.y * beat * seen;
+  float aSoft = clamp(soft + spread, 0.0, 1.0);
+  vec4 softGlow = vec4((mix(${v3(edge)}, ${v3(core)}, glow) * soft + ${v3(look.glare ?? core)} * (1.0 + 3.0 * pow(abs(far), 8.0)) * spread) / max(soft + spread, 1e-4), aSoft);
+  if (vHaloPart < 0.5) gl_FragColor = softGlow;
+  else {
+    float aHot = aSoft < 1.0 ? (a - aSoft) / (1.0 - aSoft) : 1.0;
+    if (aHot < 1e-5) discard;
+    gl_FragColor = vec4((gl_FragColor.rgb * a - softGlow.rgb * aSoft * (1.0 - aHot)) / aHot, aHot);
+  }
+`
+    : ''
+}}
 `,
   })
 }
