@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 373 · 2026-11-30 23:53 UTC
+Status 374 · 2026-12-01 01:33 UTC
 
-- `out/stills/status/status-373-1.jpg`: Still 672. The lower part of the foot of winter's tree from the close camera, cut at own size out of 3840x2160 pictures at the final quality, in three rows. Above, the head before, with pale clumps of snow against the wood between the roots; in the middle, the clumps taken out; below, the snow banked up along the far right root on the dark side. Its builder's sheet, not on main yet.
-- `out/stills/status/status-373-2.jpg`: Still 673. The picture the new cut opens on, at 1920x1080 at the final quality, the head before above and the last head below: winter's cottage, the street lamp and the tree under falling snow. In the lower picture the roots run into the snow with no pale tab at the wood. Its builder's pair, not on main yet.
-- `out/stills/status/status-373-3.jpg`: Still 674. Three frames of the four globes' shot at 1920x1080 at the final quality. Above, winter, spring, summer and fall before the first shake; in the middle, the first globe landed in spring while the second and the third are plain white balls at once; below, the held ending in spring, summer, fall and winter. Its reviewer's sheet; a trial with the shakes two beats apart is ordered.
-- `out/stills/status/status-373-4.jpg`: Still 675. Fall's base enlarged, the approved picture above and the build at the mender's new head below. The approved picture has short drips at the collar and three short thick runs low on the base; the build has three thin pale gold runs from the collar to the table. Not taken as built; short runs are ordered.
+- `out/stills/status/status-374-1.jpg`: Still 676. The new cut's second plan on one time line, drawn for this status from the cut list that the cut tool wrote: 23 takes in 74.4 s as numbered blocks over a scale of seconds, teal for the whole globe, amber for a close take, split for a move between the two, pale grey for a shake and violet for several globes in one picture, with one row for each take and what it shows. A plan, not the film; its draft is being drawn.
+- `out/stills/status/status-374-2.jpg`: Still 677. The trial for the last shot at the lowest quality, in pairs of rows at the same moments. Upper row of each pair: the four globes lifted one beat apart, three or all four plain glowing balls at once through the middle. Lower row: lifted two beats apart, the glow passing along the row from left to right while the others still show their seasons. Under each picture its builder's count of the miniatures that cannot be made out. Its builder's sheet; the lower way is in the plan.
+- `out/stills/status/status-374-3.jpg`: Still 678. The trial for the three globes' shot at the lowest quality at own size, the first, the middle and the last frame. Upper row, the cameras as they were: summer's sand runs out of the picture at the right edge. Lower row, the trial pair: winter, spring and summer whole, the sand ending inside the right edge. Its builder's sheet with its measures in pixels; the lower pair is in the plan.
+- `out/stills/status/status-374-4.jpg`: Still 679. The take along fall's base at 1920x1080 at the final quality, its first camera above and its last below. Left, the head before: thin pale gold runs of wax from the collar down to the table. Right, the new commit: short bent runs with rounded tops low over their pools. Its mender's sheet, not ruled yet and not on main.
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-11-30 23:53 UTC
-clock: phase 6, tick of 81.3 minutes
-phase 6: 117.07 h used of its 12.00 h box
-allowance (after the review): 117.07 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 117.07 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-12-01 01:33 UTC
+clock: phase 6, tick of 100.2 minutes
+phase 6: 118.74 h used of its 12.00 h box
+allowance (after the review): 118.74 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 118.74 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
