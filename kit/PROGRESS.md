@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 380 · 2026-12-01 05:27 UTC
+Status 381 · 2026-12-01 06:00 UTC
 
-- `out/stills/status/status-380-1.jpg`: Still 700. The last shot three ways, worked out from each plan's numbers: as the draft has it now, Trial A and Trial B, the first picture of the shot above and the last below. A globe is drawn as its ball on a plain foot, the table blue, the dark past its far edge black. At the end the balls are 13.3 to 14.5 percent of the picture's width as the draft has it, 16.0 to 26.3 in Trial A and 15.7 to 24.4 in Trial B. My own drawing, a measuring aid, not a frame of the film.
-- `out/stills/status/status-380-2.jpg`: Still 701. Trial A of the last shot: the table from straight above with the four globes on a diagonal and the lenses' ways, and eight pictures of the shot worked out from the plan's numbers. In the close glide two or three big balls fill the picture and the nearer covers part of the one behind it; after the cut all four stand whole on a diagonal, the nearest the biggest. My own drawing, a measuring aid, not a frame of the film.
-- `out/stills/status/status-380-3.jpg`: Still 702. Trial B of the last shot: the table from straight above with the four globes on a line into the depth and the lens coming in from the front, and eight pictures worked out from the plan's numbers. All four globes are whole in every one; a white ball, a globe in the middle of its change, moves from the far right to the near left. My own drawing, a measuring aid, not a frame of the film.
-- `out/stills/status/status-380-4.jpg`: Still 703. The last shot as the draft has it now, drawn the same way: the table from straight above and eight pictures. The first shows three globes, the other seven four small ones in a loose row across the middle of the picture. My own drawing, a measuring aid, not a frame of the film.
+- `out/stills/status/status-381-1.jpg`: Still 704. Trial A of the new end as its helper drew it, 22 pictures of the last shot at the lowest quality, one a beat. First the camera glides close along the globes while each changes its season, then it cuts onto all four on a diagonal, landed in winter, spring, summer and fall from the left to the right. Two pink balls run into each other in one picture of the glide, which the next plan mends. Drawn on the drawing branch, not on main.
+- `out/stills/status/status-381-2.jpg`: Still 705. Trial A at the final quality, frame 3888 at 64.8 s of the new cut, at its own size. Three globes seen close in the glide: winter cut by the left edge, a white ball in the middle of its change on winter's base, and spring sharp with petals on the table. Drawn on the drawing branch, not on main.
+- `out/stills/status/status-381-3.jpg`: Still 706. The last frame of Trial A at the final quality at its own size. The four globes on a diagonal: winter far at the left, its ball touching spring's at the rim, which the next plan mends, then spring and summer, and fall nearest at the right, big and sharp. The thin pale stroke at the right end of fall's base is its cobweb. This is the staging chosen for the film's end. Drawn on the drawing branch, not on main.
+- `out/stills/status/status-381-4.jpg`: Still 707. The last frame of Trial B at the final quality at its own size. The four globes whole in a row, the tops of their balls nearly level: summer nearest at the left, then spring, winter and fall. The staging not chosen. Drawn on the drawing branch, not on main.
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-12-01 05:27 UTC
-clock: phase 6, tick of 35.7 minutes
-phase 6: 122.63 h used of its 12.00 h box
-allowance (after the review): 122.63 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 122.63 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-12-01 06:00 UTC
+clock: phase 6, tick of 32.4 minutes
+phase 6: 123.17 h used of its 12.00 h box
+allowance (after the review): 123.17 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 123.17 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
