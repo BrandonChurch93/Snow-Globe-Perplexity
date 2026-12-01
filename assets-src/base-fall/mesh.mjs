@@ -530,7 +530,13 @@ function weaveOut(az, h, halfDeg) {
   return best
 }
 
-// The wax: a lumpy ring where the glass meets the iron, the runs that hang from it, and the runs that reached the slab.
+// A pool of wax on the slab is a low dome. From its shoulder out its top falls to the slab; within the shoulder it
+// rises a little to the pool's middle. Where the shoulder lies, as a share of the way from the middle to the rim, and
+// how far the middle stands over it (mm).
+const POOL_SHOULDER = 0.58
+const POOL_CROWN = 0.16
+
+// The wax: a lumpy ring where the glass meets the iron, the runs that hang from it, and the pools on the slab.
 export function buildWax() {
   const soup = new Soup('wax')
   const cols = columns(1.8, 6)
@@ -609,17 +615,17 @@ export function buildWax() {
     tube(soup, pts, radii, L.front(d.az) <= 125 ? 12 : 4, (j, a, p, nrm) => [0.6 + 0.4 * (0.5 + 0.5 * dot3(nrm, norm3([p[0], 0, p[2]]))), clamp(radii[j] * 0.55, 0, 1), j / n], 0.72)
     count++
   }
+  // The wax that fell to the slab lies there in three pools. Above a pool the wall and the vines are bare up to the
+  // collar's drips. A pool lies at the foot of the weave, under the outermost vine that passes above its place.
   for (const run of L.RUNS) {
     const start = L.onCylinder(run.x, run.y0, 55)
-    const w = (run.w / 9.3) * 0.78
     weaveOut(start.az, 5, 2)
-    // A run at the foot fell on the outermost vine that passes above it, and lies over it and down to the slab.
     let over = null
     for (const q of WEAVE) if (Math.abs(L.wrapDeg(q[0] - start.az)) < 1.6 && q[1] > 7.5 && q[1] < 17 && (over === null || q[2] + q[3] > over[2] + over[3])) over = q
     const top = over && over[2] > drumR(over[1]) ? over[1] + over[3] * 0.8 : Math.min(start.h, 12)
     const n = Math.max(6, Math.ceil(top / 0.7))
     const outs = []
-    for (let i = 0; i <= n; i++) outs.push(weaveOut(start.az, mix(top, run.pool > 0 ? 0.5 : 2.2, i / n), 2.0))
+    for (let i = 0; i <= n; i++) outs.push(weaveOut(start.az, mix(top, 0.5, i / n), 2.0))
     let last = outs.find((o) => o !== null) ?? 59.4
     for (let i = 0; i <= n; i++) {
       if (outs[i] === null) outs[i] = last - 0.25
@@ -630,21 +636,6 @@ export function buildWax() {
       for (let i = 0; i <= n; i++) outs[i] = Math.max(0.25 * prev[Math.max(i - 1, 0)] + 0.5 * prev[i] + 0.25 * prev[Math.min(i + 1, n)], prev[i] - 0.35)
     }
     const foot = outs[n] - 0.6
-    const pts = []
-    const radii = []
-    for (let i = 0; i <= n; i++) {
-      const t = i / n
-      const h = mix(top, run.pool > 0 ? 0.5 : 2.2, t)
-      const sway = Math.sin(run.x) * 0.35
-      const cap = Math.sqrt(Math.max(1 - Math.max((0.1 - t) / 0.1, 0) ** 2, 0.0004))
-      const tail = run.pool > 0 ? 1 + 0.9 * smooth(0.72, 1, t) ** 2 : Math.sqrt(Math.max(1 - Math.max((t - 0.9) / 0.1, 0) ** 2, 0.0004)) * (1 + 0.4 * Math.exp(-(((t - 0.86) / 0.1) ** 2)))
-      const rad = w * (run.pool > 0 ? 0.58 + 0.26 * Math.exp(-((t / 0.14) ** 2)) + 0.04 * Math.sin(t * 5 + run.x) : 0.3 + 0.8 * smooth(0, 0.55, t) + 0.1 * Math.sin(t * 9 + run.x)) * cap * tail
-      pts.push(place(outs[i] + rad * 0.3, h, start.az + sway * 0.9 * Math.sin(2 * Math.PI * t) * (1 - t) + 0.9 * (fbm(t * 2.5 + run.x, 0.4, 64, 4, 23, 2) - 0.5) * (1 - t)))
-      radii.push(rad)
-    }
-    tube(soup, pts, radii, 8, (j, a, p, nrm) => [(0.55 + 0.45 * (0.5 + 0.5 * dot3(nrm, norm3([p[0], 0, p[2]])))) * (0.5 + 0.5 * smooth(0, 16, p[1])), clamp(radii[j] * 0.55, 0, 1), j / n], 0.85)
-    count++
-    if (run.pool <= 0) continue
     const centre = place(foot + run.pool * 0.12, 0, start.az + (run.x < 1400 ? -1 : 1))
     const seg = 20
     const rings = 7
@@ -653,7 +644,9 @@ export function buildWax() {
       const q = j / (rings - 1)
       const lobes = run.pool * 1.45 * (0.5 + 0.8 * fbm((i % seg) / seg * 5, 0.5, 5, 4, Math.round(run.x), 3)) * (1 + 0.45 * Math.cos(a - 1.2))
       const rho = Math.sin((q * Math.PI) / 2)
-      const y = 0.06 + 1.6 * Math.cos((q * Math.PI) / 2) ** 0.55 * (0.6 + 0.4 * rho)
+      // From its shoulder out the top falls to the slab; within the shoulder it is a low dome, highest in the middle.
+      const fall = (r, cos) => 0.06 + 1.6 * cos ** 0.55 * (0.6 + 0.4 * r)
+      const y = rho < POOL_SHOULDER ? fall(POOL_SHOULDER, Math.sqrt(1 - POOL_SHOULDER ** 2)) + POOL_CROWN * (1 - (rho / POOL_SHOULDER) ** 2) ** 2 : fall(rho, Math.cos((q * Math.PI) / 2))
       const dirx = Math.cos(a)
       const dirz = Math.sin(a) * 0.62
       const p = [centre[0] + dirx * lobes * rho, q >= 1 ? 0.04 : y * (1 - q ** 5), centre[2] + dirz * lobes * rho]
