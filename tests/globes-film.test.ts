@@ -137,8 +137,8 @@ describe("a globes shot of the film: each globe's own time", () => {
       music: 'winter',
       takes: [{ id: 'pair-held', beats: 12, shows: 'the two from the door', camera: 'door' }],
       globes: [
-        { id: 'left', season: 'winter', xMm: -150, zMm: 300, shake: { beat: left } },
-        { id: 'right', season: 'spring', xMm: -150 + mm, zMm: 300, shake: { beat: right } },
+        { id: 'left', season: 'winter', xMm: -650, zMm: -200, shake: { beat: left } },
+        { id: 'right', season: 'spring', xMm: -650 + mm, zMm: -200, shake: { beat: right } },
       ],
     })
     const bar = config.film.beatsPerBar
@@ -325,8 +325,8 @@ describe("the trial tool's camera is the cut's", () => {
         { id: 'plain-on', beats: 4, shows: 'the camera stands a little nearer to its last camera than to the way carried one frame on', camera: door(PLAIN) },
       ],
       globes: [
-        { id: 'left', season: 'winter', xMm: -150, zMm: 300 },
-        { id: 'right', season: 'spring', xMm: 150, zMm: 300 },
+        { id: 'left', season: 'winter', xMm: -650, zMm: -200 },
+        { id: 'right', season: 'spring', xMm: -350, zMm: -200 },
       ],
     }
     const p: Plan = { id: 'test-globes-curved', cameras, shots: [open, shot] }
@@ -537,8 +537,8 @@ describe('the pace and the spread of a globe before a join are measured on the t
           { id: 'older-on', beats: 4, shows: 'the camera stands there', camera: door(126.0001) },
         ],
         globes: [
-          { id: 'left', season: 'winter', xMm: -150, zMm: 300 },
-          { id: 'right', season: 'spring', xMm: 150, zMm: 300, shake: { beat: 3 } },
+          { id: 'left', season: 'winter', xMm: -650, zMm: -200 },
+          { id: 'right', season: 'spring', xMm: -350, zMm: -200, shake: { beat: 3 } },
         ],
       },
     ],

@@ -2,14 +2,15 @@ import * as THREE from 'three'
 import { config, tierEvenFromPx, tierMotion, tierSamples } from '../config'
 import type { Moment } from '../core/stage'
 import type { Cut, CutGlobe, CutGlobes } from '../film/cut'
+import { shotTimeline, takeTimeline } from '../film/globetime'
 import { framePose } from '../film/moves'
 import { framesamples } from '../film/motion'
-import { globePoseAt, prerollSeconds, stateSeconds, stillTimeline, type ShakeEvent, type Timeline } from '../film/timeline'
+import { globePoseAt, prerollSeconds, stateSeconds, stillTimeline, type Timeline } from '../film/timeline'
 import type { Pose } from '../scene/cameras'
 import { setGlobePlace, setRoomKit } from '../scene/place'
 import { setOutline } from '../particles/draw/outline'
 import { kitOf } from '../seasons'
-import { makeShake, type GlobePose } from '../shake/table'
+import type { GlobePose } from '../shake/table'
 
 /**
  * One globe of a picture that holds several (order 450, a trial). The stage draws one globe on its own axis, so each
@@ -151,36 +152,7 @@ function mix(a: Pose, b: Pose, t: number): Pose {
   }
 }
 
-const takes = new Map<string, Timeline>()
-
-export function takeTimeline(take: PlacedTake): Timeline {
-  const id = `globes-${take.from}-${take.to ?? 'rest'}-${Math.round(take.holdSeconds * 1000)}-${take.shake ?? 'own'}`
-  let tl = takes.get(id)
-  if (!tl) {
-    const events: ShakeEvent[] = [{ id: 'preroll', startSec: 0, from: take.from, to: take.from, path: makeShake('preroll') }]
-    if (take.to) events.push({ id, startSec: prerollSeconds + take.holdSeconds, from: take.from, to: take.to, path: makeShake(take.shake ?? `globes-${take.from}-${take.to}`) })
-    takes.set(id, (tl = { id, startSeason: take.from, events }))
-  }
-  return tl
-}
-
-/**
- * A globe's own timeline in a `globes` shot of the film: at the shot's first frame it rests in its season as a film
- * begins, and where it is shaken it is lifted on the frame the cut names and lands on the one it names. Its name says all
- * of it, because the moments of a simulation are kept by the name.
- */
-export function shotTimeline(cut: Cut, shot: CutGlobes, g: CutGlobe): Timeline {
-  const hold = g.shake ? g.shake.first - shot.first : 0
-  const frames = g.shake ? g.shake.landing - g.shake.first : 0
-  const id = g.shake ? `globes-shot-${g.season}-${g.shake.to}-${hold}-${frames}-at-${cut.fps}` : `globes-shot-${g.season}-rest`
-  let tl = takes.get(id)
-  if (!tl) {
-    const events: ShakeEvent[] = [{ id: 'preroll', startSec: 0, from: g.season, to: g.season, path: makeShake('preroll') }]
-    if (g.shake) events.push({ id, startSec: prerollSeconds + hold / cut.fps, from: g.season, to: g.shake.to, path: makeShake(`globes-${g.season}-${g.shake.to}`), seconds: frames / cut.fps })
-    takes.set(id, (tl = { id, startSeason: g.season, events }))
-  }
-  return tl
-}
+export { shotTimeline, takeTimeline }
 
 const shotAt = (cut: Cut, frame: number): CutGlobes | null => cut.globes.find((g) => frame >= g.first && frame <= g.last) ?? null
 

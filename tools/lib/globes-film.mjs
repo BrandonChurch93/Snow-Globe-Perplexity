@@ -66,6 +66,6 @@ export async function globesFrame({ session, page, index, tier, format, count = 
     drawn.push({ png: own.png, samples: own.samples, parts: parts.png, body })
     globes.push({ id: shot.globes[k].id, season: own.state.season, seconds: (Date.now() - t0) / 1000 })
   }
-  const out = await laid({ globes: shot.globes, camera: shot.camera, width, height, softness: rules.softness, soften: rules.soften, even: rules.even === 'yes', drawn })
+  const out = await laid({ globes: shot.globes, camera: shot.camera, width, height, softness: rules.softness, soften: rules.soften, even: rules.even === 'yes', drawn, what: `frame ${index}, in the globes shot ${shot.shot}` })
   return { png: out.png, sanity, shot: shot.shot, room: rules.room, seasons: globes.map((g) => g.season).join(', '), globes }
 }

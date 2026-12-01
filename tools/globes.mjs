@@ -7,6 +7,7 @@ import { parseArgs, readJson, rel, writeJson } from './lib/paths.mjs'
 import { Session, cfg, formatById, refuseFlat } from './lib/page.mjs'
 import { engineHash } from './lib/hashes.mjs'
 import { bodyColours, cameraOf, laid, mixCamera } from './lib/globes.mjs'
+import { trialNear } from './lib/globes-near.mjs'
 import { drawnWith, shotLayout } from './lib/globes-shot.mjs'
 
 // Several globes in one picture (order 450, a trial): npm run globes -- --layout cut/globes/<name>.json
@@ -48,6 +49,8 @@ const cameraFrom = shot ? shot.cameraAt(0) : cameraOf(layout.camera, layout.glob
 const cameraTo = shot ? (shot.moves ? shot.cameraAt(shot.filmFrames - 1) : null) : layout.cameraTo ? cameraOf(layout.cameraTo, layout.globes) : null
 const shutterShare = cfg.film.shutterDegrees / 360 / every
 const cameraAt = (f) => (shot ? shot.cameraAt(f * every) : cameraTo ? mixCamera(cameraFrom, cameraTo, ease(Math.min(1, Math.max(0, f / Math.max(1, frameCount - 1))))) : cameraFrom)
+const near = await trialNear({ id, globes: layout.globes, frames: motion ? Math.round(motion.seconds * cfg.film.fps) : null, cameraAt: (filmFrame) => cameraAt(filmFrame / every) })
+if (near.length) throw new Error(near.join('\n'))
 
 const keyOf = (o) => crypto.createHash('sha1').update(JSON.stringify(o)).digest('hex').slice(0, 20)
 
@@ -113,7 +116,7 @@ async function frame(f) {
     pictures.push({ png: p.png, samples: p.record.timings?.samples ?? 1, ...parts })
     perGlobe.push({ globe: k, season: g.season ?? g.take?.from, reused: p.reused, seconds: p.record.seconds, timings: p.record.timings, state: p.record.state })
   }
-  const out = await laid({ globes: layout.globes, camera, width, height, softness, soften, even, drawn: pictures })
+  const out = await laid({ globes: layout.globes, camera, width, height, softness, soften, even, drawn: pictures, what: motion ? `frame ${f} of ${id}` : `the picture of ${id}` })
   return { png: out.png, perGlobe, camera, figures: out.figures, share: out.share }
 }
 

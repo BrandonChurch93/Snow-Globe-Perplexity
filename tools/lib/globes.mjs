@@ -101,6 +101,7 @@ export function figureOf(globe, camera, width, height) {
     radius,
     scale,
     depth: centre[2],
+    before: Math.min(centre[2], foot[2], lip[2], mirror[2], under[2]),
     blurPx: lensBlurPx(camera, focal, centre[2]),
     distance: (px, py) => Math.min(parts[0](px, py), parts[1](px, py), parts[2](px, py), parts[3](px, py)),
   }
@@ -148,8 +149,9 @@ export function toBytes(f) {
 
 /** Three passes of a running mean, across and down: close to a round soft blur of this radius, and quick. */
 export function blur1(src, width, height, radius) {
+  if (!Number.isFinite(radius)) throw new Error(`a blur's radius is a finite number of px, and this one is ${radius}`)
   if (radius < 0.5) return src
-  const r = Math.max(1, Math.round(radius / 1.7))
+  const r = Math.min(Math.max(width, height), Math.max(1, Math.round(radius / 1.7)))
   let a = Float32Array.from(src)
   let b = new Float32Array(src.length)
   const pass = (from, to, count, step, lines, lineStep) => {
@@ -416,6 +418,24 @@ function coverOf(ids, body, blurPx, width, height) {
   return blur1(cover, width, height, Math.max(0.9, blurPx))
 }
 
+const nameOf = (g, k) => g.id ?? `${k} (${g.season ?? g.take?.from})`
+
+/** As bytes a value that is no number would be written as black, and nothing would say so. */
+export function refuseNoNumber(picture, share, globes, width, what) {
+  let none = 0
+  let first = -1
+  for (let i = 0; i < picture.length; i++) {
+    if (Number.isFinite(picture[i])) continue
+    if (first < 0) first = i
+    none++
+  }
+  if (!none) return
+  const pixel = Math.floor(first / 3)
+  let k = 0
+  for (let j = 1; j < share.length; j++) if (!(share[j][pixel] <= share[k][pixel])) k = j
+  throw new Error(`${what}: ${none} of the ${picture.length} values of the picture laid together are no numbers, the first at pixel ${pixel % width}, ${Math.floor(pixel / width)}, in the part of globe ${nameOf(globes[k], k)}. Nothing is written.`)
+}
+
 /**
  * One picture of several globes out of each globe's own, as a png. `globes` gives each globe's place (`at`), `camera` is
  * the one camera of the whole picture as its shutter opens, and `drawn` holds for each globe its picture (`png`), the
@@ -423,9 +443,16 @@ function coverOf(ids, body, blurPx, width, height) {
  * (`parts`) with the colours of the body's parts in it (`body`). The page's lens stands at a few places, and a globe far
  * out of focus shows them as copies of itself: softened by `soften` times half the gap between two copies, they run
  * into one another. `softness` is the joins' width in ball radii, and with `even` the room's wide light is made one.
+ * `what` names the frame in a refusal.
  */
-export async function laid({ globes, camera, width, height, softness, soften, even, drawn }) {
+export async function laid({ globes, camera, width, height, softness, soften, even, drawn, what = 'a picture of several globes' }) {
   const figures = globes.map((g) => figureOf(g, camera, width, height))
+  figures.forEach((f, k) => {
+    const numbers = [...f.centre, ...f.foot, f.radius, f.scale, f.blurPx, f.before].every(Number.isFinite)
+    if (numbers && f.before > 0) return
+    const why = !Number.isFinite(f.before) || f.before > 0 ? 'its figure holds a value that is no number' : f.before < 0 ? `a point of its figure stands ${Number((-f.before).toFixed(1))} mm behind the lens's plane` : "a point of its figure stands on the lens's plane"
+    throw new Error(`${what}: globe ${nameOf(globes[k], k)} has no place on the picture, ${why}. Nothing is laid together and nothing is written.`)
+  })
   const share = shares(figures, width, height, softness)
   const order = figures.map((_, k) => k).sort((a, b) => figures[b].depth - figures[a].depth)
   const pictures = []
@@ -439,5 +466,6 @@ export async function laid({ globes, camera, width, height, softness, soften, ev
     covers.push(d.parts ? coverOf(await rgbOf(d.parts), d.body, figures[k].blurPx, width, height) : null)
   }
   const out = layTogether({ pictures, share, covers, order, width, height, figures: even ? figures : null })
+  refuseNoNumber(out, share, globes, width, what)
   return { png: await sharp(toBytes(out), { raw: { width, height, channels: 3 } }).png({ compressionLevel: 6 }).toBuffer(), figures, share }
 }
