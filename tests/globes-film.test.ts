@@ -16,6 +16,7 @@ import type { GlobePose } from '../src/shake/table'
 import { drawnAnimatic } from '../tools/lib/drawn.mjs'
 import { Run } from '../tools/lib/frames.mjs'
 import { globesFrame, globesShotAt } from '../tools/lib/globes-film.mjs'
+import { bodyColours, rgbOf } from '../tools/lib/globes.mjs'
 import { JOINS, JOIN_GAP, SHAKEN_APART_MM, shotLayout } from '../tools/lib/globes-shot.mjs'
 import { engineHash } from '../tools/lib/hashes.mjs'
 import { Session, formatById, renderBusy } from '../tools/lib/page.mjs'
@@ -802,6 +803,22 @@ describe('a frame of the film: which frames are laid together', () => {
   })
 })
 
+/** A mask of w by h grown by r px, or with r px taken off its edge. */
+function spread(mask: Uint8Array, w: number, h: number, r: number, grow: boolean): Uint8Array {
+  const pass = (from: Uint8Array, step: number, count: number, lines: number, lineStep: number): Uint8Array => {
+    const to = new Uint8Array(from.length)
+    for (let l = 0; l < lines; l++) {
+      for (let i = 0; i < count; i++) {
+        let found = false
+        for (let d = -r; d <= r && !found; d++) found = (i + d >= 0 && i + d < count && from[l * lineStep + (i + d) * step] === 1) === grow
+        to[l * lineStep + i * step] = found === grow ? 1 : 0
+      }
+    }
+    return to
+  }
+  return pass(pass(mask, 1, w, h, w), w, h, w, 1)
+}
+
 const built = fs.existsSync(rel('dist', 'build.json')) && readJson(rel('dist', 'build.json')).engineHash === engineHash()
 const ROOT = rel('out', 'work', 'tests', `globes-film-${process.pid}`)
 const LONG = 20 * 60 * 1000
@@ -895,6 +912,51 @@ describe.skipIf(!built || renderBusy() !== null)('a globes shot drawn by the pag
       const entry = got.record.frames[last]
       expect(entry.sha256).toBe(sha256(got.png))
       expect([entry.shot, entry.season]).toEqual(['four-v2', 'spring, summer, fall, winter'])
+    },
+    LONG,
+  )
+
+  it(
+    "shows every one of the four landed globes of the shot four: inside each body, as the picture of its parts gives it, the frame holds that globe's own pixels",
+    async () => {
+      const last = FIRST + 4 * bar - 1
+      const names = (piecePlan('four-v2').shots[1] as Any).globes.map((g: Any) => g.id) as string[]
+      expect(names.length).toBe(4)
+      await withSession(async (session) => {
+        const page = await pageOf(session, piecePlan('four-v2'))
+        const grabbed: Buffer[] = []
+        const grab = session.grab.bind(session)
+        session.grab = async (p: Any): Promise<Buffer> => {
+          const png = await grab(p)
+          grabbed.push(png)
+          return png
+        }
+        const run = new Run(session, { looks: false, say: () => {} })
+        const frame = await rgbOf(await run.frame(track('film'), page, last))
+        const body = new Set(bodyColours(await page.evaluate(() => (window as Any).showcase.dev.parts())).map((c: number[]) => (c[0]! << 16) | (c[1]! << 8) | c[2]!))
+        await close(session, page)
+        expect(grabbed.length, 'two pictures of each globe: its parts, then its own').toBe(2 * names.length)
+        const bodies: Uint8Array[] = []
+        const owns: Uint8Array[] = []
+        for (let k = 0; k < names.length; k++) {
+          const parts = await rgbOf(grabbed[2 * k]!)
+          bodies.push(Uint8Array.from({ length: W * H }, (_, i) => (body.has((parts[i * 3]! << 16) | (parts[i * 3 + 1]! << 8) | parts[i * 3 + 2]!) ? 1 : 0)))
+          owns.push(await rgbOf(grabbed[2 * k + 1]!))
+        }
+        for (let k = 0; k < names.length; k++) {
+          const inner = spread(bodies[k]!, W, H, 3, false)
+          const others = bodies.filter((_, j) => j !== k).map((m) => spread(m, W, H, 3, true))
+          let inside = 0
+          let off = 0
+          for (let i = 0; i < W * H; i++) {
+            if (!inner[i] || others.some((o) => o[i])) continue
+            inside++
+            if (frame[i * 3] !== owns[k]![i * 3] || frame[i * 3 + 1] !== owns[k]![i * 3 + 1] || frame[i * 3 + 2] !== owns[k]![i * 3 + 2]) off++
+          }
+          expect(inside, `pixels well inside the body of ${names[k]}`).toBeGreaterThan(10000)
+          expect(off, `of the ${inside} pixels well inside the body of ${names[k]}, those that are not its own`).toBe(0)
+        }
+      })
     },
     LONG,
   )
