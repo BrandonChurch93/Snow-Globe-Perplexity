@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 393 · 2026-12-01 13:41 UTC
+Status 394 · 2026-12-01 14:13 UTC
 
-- `out/stills/status/status-393-1.jpg`: Still 751. The publish helper's sheet of four cuts at their own size from the page built for the nineteenth publish, at the plain address in a window of 1920x1080. Winter, spring, summer and fall, each with its cottage, its lamp post, its pond and the foot of its tree. In each the trunk spreads into its roots as one piece of wood. Not live yet.
-- `out/stills/status/status-393-2.jpg`: Still 752. The publish helper's sheet of five panels from the same page. Winter's crown with the string's lamps, summer's pond with warm glows, fall's glass with thin vines, fall's base with three lit faces, wax hanging from the collar and small pools at the foot, and one place of winter's tree enlarged eight times with the knot of white, dark blue, red and black pixels. The knot is a fault, with its builder now.
-- `out/stills/status/status-393-3.jpg`: Still 753. The publish helper's sheet of twelve small pictures of the built page at rest, four seasons across and low, medium and plain quality down. Each shows the whole globe on the dark table with the room's soft lights behind and the page's controls at the bottom. The rows read alike at this size. Not live yet.
-- `out/stills/status/status-393-4.jpg`: Still 754. The publish helper's sheet of the four stored first pictures, the files the page shows before its live picture is ready. Winter, spring, summer and fall, each globe whole and at rest on the table. By the report winter's file carries the lamp's mark, too small to see here. Not live yet.
+- `out/stills/status/status-394-1.jpg`: Still 755. The spring scout's sheet of 18 small pictures taken close through the glass, each with its camera's numbers and the scout's word. The cottage, the lamp post, the blossoming tree and the tulips in pink mist. The close camera turned from 60 degrees left to 60 degrees right, then nearer in six steps, then five long lenses. By the scout's pack 11 hold, 2 are limited and 5 fail. Drawn at draft quality.
+- `out/stills/status/status-394-2.jpg`: Still 756. The spring scout's sheet of 39 small pictures of the things one at a time, the door, the windows, the lantern, the lamp post, the crown of blossom, the foot of the tree, the pond, the tulips, the chimney, the stepping stones, the gable and the cottage from front and back. By the scout's pack 18 hold, 14 are limited and 7 fail. The crown, the pond and the tulips beside the tree hold from all three directions. Drawn at draft quality.
+- `out/stills/status/status-394-3.jpg`: Still 757. The fall scout's sheet of 25 small pictures taken close through the glass, the cottage with its green and purple windows, the lamp post, the twisted tree and the carved pumpkins among orange discs of light. Three proofs of the aim, the close camera round the front, nearer in seven steps, two long lenses and a focus trial at the lamp in six steps. By the scout's pack 12 hold, 7 are limited and 6 fail. Drawn at draft quality, a few at the review quality.
+- `out/stills/status/status-394-4.jpg`: Still 758. The winter scout's sheet of 20 small pictures taken close through the glass, the snowed cottage with its wreath and eave lights, the lamp post and the lit tree under falling snow. The close camera turned from 60 degrees left to 60 degrees right in eleven steps, then nearer in seven steps, then two long lenses. Frost ferns on the glass veil the view at both ends. By the scout's pack 10 hold, 8 are limited and 2 fail. Drawn at draft quality, a few at the review quality.
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-12-01 13:41 UTC
-clock: phase 6, tick of 15.5 minutes
-phase 6: 130.86 h used of its 12.00 h box
-allowance (after the review): 130.86 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 130.86 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-12-01 14:13 UTC
+clock: phase 6, tick of 32.5 minutes
+phase 6: 131.40 h used of its 12.00 h box
+allowance (after the review): 131.40 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 131.40 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
