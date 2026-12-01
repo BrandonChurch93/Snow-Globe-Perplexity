@@ -5,6 +5,7 @@ import { fromThree, writeGlb } from '../../tools/lib/glb.mjs'
 import { addLevels } from '../../tools/lib/glblevels.mjs'
 import { rel, writeJson } from '../../tools/lib/paths.mjs'
 import { loadSource } from '../trunk/source.mjs'
+import { turnBack } from '../trunk/turn.mjs'
 import { loadLayout } from '../village/layout.mjs'
 
 const TAU = Math.PI * 2
@@ -29,6 +30,10 @@ const TIP = { length: [5, 9], lift: 0.25, spread: 0.45, tries: 300, radius: 0.97
 const TWIG = { length: [4.2, 9.5], high: { above: 30, length: [5.5, 9.5], up: 0.6 }, fan: [0.6, 1.25], deep: 0.35, droop: -0.25, radius: [1.5, 0.3, 0.56], apart: 1.3, reach: 1, tries: 400, beside: 4.5, same: 0.7, alike: 4, short: [2.8, 4.6], fall: [1, 0.72, 0.52, 0.38], least: 2.2 }
 const THICK = { limb: 1.3, stem: 1.05 }
 const SLEEVE = { from: -3.2, to: 36.5, split: 15.2, step: [0.6, 0.6], around: [192, 48], out: 0.05, deep: [1.15, 0.4], stem: 0.12, twist: 2.4 }
+// The sleeve's ridges wind round the stem and cross every direction, so the ridged surface always falls back on the way
+// down. What must not fall back is the surface the ridges stand on, which is the trunk's foot: from the join down to the
+// ground it may turn back toward the axis by no more than `most`, measured on the sleeve's own corners as they are written.
+const FOOT = { to: 0, most: 0.44 }
 // The approved bark takes the lamp as thin lines: the two finer ridge families are narrow crests over wide dark grooves.
 const RIDGE = { fine: 2, hair: 2.5, mix: [0.4, 0.3, 0.3] }
 const EMBER = { count: 26, apart: 4.4, r: [0.15, 0.26], drop: [0.02, 0.22], stalk: 0.045, cap: 0.6, under: 1.3 }
@@ -373,6 +378,7 @@ function sleeve(from, to, step, around, v0) {
   const uv = []
   const col = []
   const index = []
+  const ridge = []
   let v = v0
   let last = null
   for (let k = 0; k < hs.length; k++) {
@@ -388,7 +394,9 @@ function sleeve(from, to, step, around, v0) {
     for (let j = 0; j <= around; j++) {
       const phi = (j / around) * TAU
       const b = barkAt(phi, h)
-      const r = T.trunkSkin(phi, h) * stout + SLEEVE.out + deep * b * (0.35 + 0.65 * end)
+      const lift = deep * b * (0.35 + 0.65 * end)
+      const r = T.trunkSkin(phi, h) * stout + SLEEVE.out + lift
+      ridge.push(lift)
       pos.push(ax + Math.cos(phi) * r, h, az + Math.sin(phi) * r)
       uv.push(((phi + T.trunkTwist(h)) / TAU) * S.barkAround, v / S.barkMm)
       const shade = (0.07 + 0.93 * Math.pow(smoothstep(0.08, 0.85, b), 1.5)) * (0.8 + 0.2 * smoothstep(-1, 5, h))
@@ -416,10 +424,26 @@ function sleeve(from, to, step, around, v0) {
     N.setXYZ(a, n.x, n.y, n.z)
     N.setXYZ(b, n.x, n.y, n.z)
   }
-  return g
+  return { geometry: g, heights: hs, around, ridge }
 }
 
-const bark = [sleeve(SLEEVE.from, SLEEVE.split, SLEEVE.step[0], SLEEVE.around[0], 0), sleeve(SLEEVE.split - 0.3, SLEEVE.to, SLEEVE.step[1], SLEEVE.around[1], SLEEVE.split - 0.3 - SLEEVE.from)]
+function sleeveTurn(s) {
+  const at = s.geometry.getAttribute('position')
+  const rows = s.heights.map((h, k) => ({ h, k })).filter((r) => r.h <= S.rise + 1e-6).reverse()
+  const ground = rows.findIndex((r) => r.h <= FOOT.to + 1e-6)
+  const down = ground < 0 ? rows : rows.slice(0, ground + 1)
+  const under = (phi, h, j, n) => {
+    const i = down[n].k * (s.around + 1) + j
+    const [ax, az] = T.trunkAxis(h)
+    return Math.hypot(at.getX(i) - ax, at.getZ(i) - az) - s.ridge[i]
+  }
+  return { ...turnBack(under, down.map((r) => r.h), s.around), rows: down.length }
+}
+
+const sleeves = [sleeve(SLEEVE.from, SLEEVE.split, SLEEVE.step[0], SLEEVE.around[0], 0), sleeve(SLEEVE.split - 0.3, SLEEVE.to, SLEEVE.step[1], SLEEVE.around[1], SLEEVE.split - 0.3 - SLEEVE.from)]
+const turn = sleeveTurn(sleeves[0])
+if (turn.back > FOOT.most) throw new Error(`under its ridges the sleeve turns back toward the axis by ${turn.back.toFixed(3)} mm at ${turn.deg.toFixed(1)} degrees on the way down from ${S.rise} mm, more than ${FOOT.most} mm`)
+const bark = sleeves.map((s) => s.geometry)
 const twigs = mergeGeometries([...bark, ...chains.map((c, i) => tube(c, i + 1))])
 
 function colourOf(g, r, gr, b, a) {
@@ -500,4 +524,4 @@ out.bytes = levelled.glb.length
 const lighter = Object.fromEntries(Object.keys(LEVELS).map((l) => [l, levelled.meshes.reduce((n, m) => n + (m[l] ?? m.triangles), 0)]))
 const kinds = ['limb', 'tip', 'twig', 'spur'].map((k) => chains.filter((c) => c.kind === k).length)
 writeJson(rel('out', 'work', 'tree-fall', 'build.json'), { made: 'assets-src/tree-fall/build.mjs', file: 'assets-full/fall/tree-fall.glb', bytes: out.bytes, triangles: out.triangles, limbs: kinds[0], tips: kinds[1], twigs: kinds[2], spurs: kinds[3], forks: forks.length, embers: embers.length })
-console.log(`tree-fall: ${out.triangles} triangles (medium ${lighter.medium}, low ${lighter.low}; twigs ${tri(twigs)}, lights ${tri(lights)}), ${(out.bytes / 1e6).toFixed(2)} MB; ${kinds[0]} limbs, ${kinds[1]} tips, ${kinds[2]} twigs of ${forks.length} fork places, ${kinds[3]} spurs; ${embers.length} embers`)
+console.log(`tree-fall: ${out.triangles} triangles (medium ${lighter.medium}, low ${lighter.low}; twigs ${tri(twigs)}, lights ${tri(lights)}), ${(out.bytes / 1e6).toFixed(2)} MB; ${kinds[0]} limbs, ${kinds[1]} tips, ${kinds[2]} twigs of ${forks.length} fork places, ${kinds[3]} spurs; ${embers.length} embers; under its ridges the sleeve turns back toward the axis by no more than ${turn.back.toFixed(3)} mm (at ${turn.deg.toFixed(1)} degrees, ${FOOT.most} mm let) on the way down from ${S.rise} mm to the ground, in ${turn.rows} rows of ${SLEEVE.around[0]} corners`)
