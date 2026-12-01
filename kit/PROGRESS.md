@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 402 · 2026-12-01 18:10 UTC
+Status 403 · 2026-12-01 18:43 UTC
 
-- `out/stills/status/status-402-1.jpg`: Still 787. The lamp reviewer's sheet of winter on the page at 1920 wide, the main branch left and the lamp's branch right, small places enlarged eight times. At low, medium and high quality two hard knots of blue, red and white pixels on the left are soft round glows on the right. A fourth pair shows a small blue speck that stands on both sides. At the foot the crown of the tree at its drawn size, both sides alike at this size. Merged on this machine, not on the repository yet.
-- `out/stills/status/status-402-2.jpg`: Still 788. The lamp reviewer's sheet of the crown of winter's tree at rest at the final quality, the approved picture left, the main branch in the middle and the lamp's branch right, at 1920 wide at its drawn size above and out of a 3840 wide picture at half its size below. Middle and right are alike at this size. A third row is cut off by the sheet's own lower edge after a narrow strip.
-- `out/stills/status/status-402-3.jpg`: Still 789. The lamp reviewer's sheet of the new cut's opening at 960x540 at the final quality, frame 24, the main branch left and the lamp's branch right, winter close through the glass, alike at this size. Under them two bands of small cuts enlarged twice over frames 18 to 27, the main branch above the lamp's branch in each.
-- `out/stills/status/status-402-4.jpg`: Still 790. The lamp reviewer's sheet of two close stretches of the rise up winter's tree at 1920x1080 at the final quality, cuts at own size, the main branch above the lamp's branch. Frames 858 to 862 above and 936 to 940 below. One small white shape with a ragged edge stands at the lower left of the lower cuts on both sides. The sheet's own line says the pairs differ by at most 1 of 255 in a channel.
+- `out/stills/status/status-403-1.jpg`: Still 791. The second draft's last take in six small pictures from 69.60 to 76.77 s, lowest quality. Four globes on a diagonal before a dark blue room, winter, spring, summer and the nearest one changing from a white ball to fall, all four domes whole in all six. The fourth plan holds a picture of this kind for its whole end. My own sheet out of Preview 26.
+- `out/stills/status/status-403-2.jpg`: Still 792. Summer's first take in the second draft in six small pictures from 36.00 to 39.57 s, lowest quality. The whole globe on its shell base before warm soft lights, the storm in the dome thinning to single sparks, a heap of sand at the right foot of the base. A take the fourth plan keeps. My own sheet out of Preview 26.
+- `out/stills/status/status-403-3.jpg`: Still 793. Winter's door take in the second draft in six small pictures from 3.60 to 7.17 s, lowest quality. The stone cottage with its lit window and its wreathed door, the lamp post and the trunk under falling snow, the cottage turning from its corner toward its front. A take the fourth plan keeps. My own sheet out of Preview 26.
+- `out/stills/status/status-403-4.jpg`: Still 794. Spring's crown take in the second draft in six small pictures from 24.00 to 27.57 s, lowest quality. The crown in pink blossom from below with petals in the air, the cottage's gable moving in from the lower left and a stone chimney coming into view. A take the fourth plan keeps. My own sheet out of Preview 26.
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-12-01 18:10 UTC
-clock: phase 6, tick of 22.1 minutes
-phase 6: 135.34 h used of its 12.00 h box
-allowance (after the review): 135.34 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 135.34 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-12-01 18:43 UTC
+clock: phase 6, tick of 33.7 minutes
+phase 6: 135.90 h used of its 12.00 h box
+allowance (after the review): 135.90 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 135.90 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
