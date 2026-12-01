@@ -42,7 +42,9 @@ const LAMP_ON_NEEDLES = { power: 9, reachMm: 12, wrap: 0.1 }
 const FILL_ON_NEEDLES = { power: 1.45, reachMm: 1000, wrap: 0.25, color: GOLD }
 const FILL_ON_NEEDLES_FROM: Vec3 = [30, 80, 60]
 // A bulb's glow and its pool take their depth from the bulb, not from the shell they are drawn on: the shell reaches a millimetre and more in front of its bulb, and a bulb behind a bough showed the shell's near corner through the wood as a bare square.
-const HALO = { radiusMm: 0.58, strength: 1.0, hot: 12, pullMm: 0.6, flicker: FLICKER, cycles: CYCLES, depthOf: 'light' as const }
+// A bulb sits among its own bough's needles, and cut whole at the bulb's depth its glow showed as a few burnt pixels in a gap between them: the soft glow stands 2.4 mm in front of its bulb, so needles nearer than that are glowed over, and only the hot centre is cut at the bulb.
+// From the hero's distance a millimetre at a bulb is 0.005 to 0.006 of the picture's height and the soft glow stands in front in full; from 0.018 on (the film's close view of the crown stands at 0.028 to 0.030) the glow is cut at the bulb as before.
+const HALO = { radiusMm: 0.58, strength: 1.0, hot: 12, pullMm: 0.6, soft: { pullMm: 2.4, fullTo: 0.009, noneFrom: 0.018 }, flicker: FLICKER, cycles: CYCLES, depthOf: 'light' as const }
 const POOL = { radiusMm: 1.15, strength: 0.04, hot: 0, pullMm: 0.9, flicker: FLICKER, cycles: CYCLES, depthOf: 'light' as const }
 const POOL_EDGE: [number, number, number] = [0.7, 0.3, 0.06]
 const POOL_CORE: [number, number, number] = [0.95, 0.56, 0.2]
@@ -326,7 +328,7 @@ export function lights(): THREE.Object3D {
     const hot = 0.45 + 0.55 * part01(i * 0.7548 + 0.4)
     return { size, rest: 1, hot: hot + beadLight(size, hot), bloom: 1 }
   })
-  const halos = new THREE.Mesh(haloGeometry(at, HALO.radiusMm, lamps), haloMaterial(part, HALO_EDGE, HALO_CORE, HALO, clock))
+  const halos = new THREE.Mesh(haloGeometry(at, HALO.radiusMm, lamps, 1, 2), haloMaterial(part, HALO_EDGE, HALO_CORE, HALO, clock))
   halos.renderOrder = 3
   const aura = new THREE.Mesh(haloGeometry([star], AURA.radiusMm), auraMaterial(part))
   aura.renderOrder = 3
