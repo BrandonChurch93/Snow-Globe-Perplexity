@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 392 · 2026-12-01 13:25 UTC
+Status 393 · 2026-12-01 13:41 UTC
 
-- `out/stills/status/status-392-1.jpg`: Still 747. My own drawing from the cut's numbers, nothing here is drawn by the film's engine. Above, the close glide along the four globes at film frames 3744, 3816, 3888, 3960 and 4031, the camera turning from 10 to 12 degrees, no globe across a neighbour at any frame. Below, the last picture at frames 4032, 4055, 4104, 4248 and 4463, all four globes whole, a slow push in that comes to rest. Each ball is an outline with its globe number.
-- `out/stills/status/status-392-2.jpg`: Still 748. My own chart of the new end's 720 frames. Above, the dark between neighbouring balls while both are in the picture, never under the red zero line, least 29.7 pixels in the glide and 15.7 in the last picture. Below, the fourth globe's room to the right edge and the room at the left edge after the cut onto the last picture. A measuring aid.
-- `out/stills/status/status-392-3.jpg`: Still 749. A helper machine's picture of film frame 3168, the middle of fall's first take, drawn at 3840x2160 at the final quality and made smaller. The fall globe close in its storm of orange leaves and gold sparks, the cottage with a purple and a green window, the lit lantern, a carved pumpkin at the door, the bare tree, one bat, the thorned base with gold drips. On the main branch's code.
-- `out/stills/status/status-392-4.jpg`: Still 750. The publish helper's sheet of enlarged pixels. Above, one lamp of winter's string on the page built for the nineteenth publish at low, medium and plain quality, a tight knot of dark blue, white, red and black pixels. Below, the same place in the eighteenth publish's check with a pale soft glow, in the nineteenth's check with the knot, and in winter's stored first picture. A fault, not mended yet, not live.
+- `out/stills/status/status-393-1.jpg`: Still 751. The publish helper's sheet of four cuts at their own size from the page built for the nineteenth publish, at the plain address in a window of 1920x1080. Winter, spring, summer and fall, each with its cottage, its lamp post, its pond and the foot of its tree. In each the trunk spreads into its roots as one piece of wood. Not live yet.
+- `out/stills/status/status-393-2.jpg`: Still 752. The publish helper's sheet of five panels from the same page. Winter's crown with the string's lamps, summer's pond with warm glows, fall's glass with thin vines, fall's base with three lit faces, wax hanging from the collar and small pools at the foot, and one place of winter's tree enlarged eight times with the knot of white, dark blue, red and black pixels. The knot is a fault, with its builder now.
+- `out/stills/status/status-393-3.jpg`: Still 753. The publish helper's sheet of twelve small pictures of the built page at rest, four seasons across and low, medium and plain quality down. Each shows the whole globe on the dark table with the room's soft lights behind and the page's controls at the bottom. The rows read alike at this size. Not live yet.
+- `out/stills/status/status-393-4.jpg`: Still 754. The publish helper's sheet of the four stored first pictures, the files the page shows before its live picture is ready. Winter, spring, summer and fall, each globe whole and at rest on the table. By the report winter's file carries the lamp's mark, too small to see here. Not live yet.
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-12-01 13:25 UTC
-clock: phase 6, tick of 28.4 minutes
-phase 6: 130.60 h used of its 12.00 h box
-allowance (after the review): 130.60 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 130.60 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-12-01 13:41 UTC
+clock: phase 6, tick of 15.5 minutes
+phase 6: 130.86 h used of its 12.00 h box
+allowance (after the review): 130.86 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 130.86 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
