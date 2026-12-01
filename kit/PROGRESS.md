@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 388 · 2026-12-01 10:52 UTC
+Status 389 · 2026-12-01 11:21 UTC
 
-- `out/stills/status/status-388-1.jpg`: Still 731. Fall's fresh reviewer's sheet of the take along the lit faces on the branch's head, a cut of the first frame left and of the last right, drawn by it at 1920 by 1080 at the review quality. Left, vines with broken warm glints, straw coloured twigs, a slice of a lit face, leaves on the table and one pool of wax as a low pale gold dome half behind a leaf. Right, one carved face lit from inside above dark vines and an orange glow mirrored in the table.
-- `out/stills/status/status-388-2.jpg`: Still 732. The reviewer's sheet of the pond in the first frame of the rise from the lamp to the bats, the main branch above and the branch's head below. Teal rippled water with pale gold glitter, blurred orange leaves and a blurred orange post. Above, a cluster of hard small dots in white, blue and magenta in the middle of the water. Below, the cluster is gone.
-- `out/stills/status/status-388-3.jpg`: Still 733. The reviewer's sheet of the crack in the glass far out of focus, three quarters through the rise, the main branch left and the head right, before warm blurred lights. Left, ribbons of thin pale parallel lines. Right, faint soft pale bands in their place and no thin line.
-- `out/stills/status/status-388-4.jpg`: Still 734. The reviewer's sheet of the door pumpkin in the last frame of the move in to the cottage door, enlarged. Top left, the main branch, eyes, nose and mouth ragged in coarse steps. Top right, the head, eyes and nose clean, a few small square steps left on the mouth. Bottom left, a cut of the pond with a fine pale speckle. Bottom right, an enlarged purple window in a stone wall where the report names the pond on the head.
+- `out/stills/status/status-389-1.jpg`: Still 735. The foot builder's pair of the picture the new cut opens on, at the final quality, the head its reviewer read above and its newest head below, which is on the main branch now. Close on winter's stone cottage with warm lights along the eaves, two lit windows, a wreath on the door, a lit lamppost and the trunk of the tree spreading into the snow. The two are alike at this size. Its builder did not check the camera against the plan.
+- `out/stills/status/status-389-2.jpg`: Still 736. The foot builder's picture of winter whole at rest from the hero camera, three times one under the other, the head its reviewer read, the newest head, and the newest head as the page draws it at its low quality. The dome with frost at its rim, the cottage, the tree with its star, the lamppost, the fence and the pond on the carved base with icicles. The three are alike at this size, the third with fewer flakes in the air.
+- `out/stills/status/status-389-3.jpg`: Still 737. A drawing of my own from arithmetic, not from the film's engine. The close glide along the four globes at five frames, each ball an outline with its number over a plain box for its base. Upper row, as Trial A was planned, balls 2 and 3 overlap in the last three frames. Lower row, a camera that turns as it glides, no two balls overlap, and at the third frame ball 1 is cut by the left edge.
+- `out/stills/status/status-389-4.jpg`: Still 738. A drawing of my own from the same arithmetic. The film's last frame twice, four balls numbered 1 to 4 on a diagonal growing toward the lower right. Left, as Trial A was planned, balls 1 and 2 overlap by a sliver. Right, the camera turned to 20 degrees and fitted anew, dark stands between all four. Lines of numbers stand under both.
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-12-01 10:52 UTC
-clock: phase 6, tick of 32.1 minutes
-phase 6: 128.05 h used of its 12.00 h box
-allowance (after the review): 128.05 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 128.05 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-12-01 11:21 UTC
+clock: phase 6, tick of 28.9 minutes
+phase 6: 128.53 h used of its 12.00 h box
+allowance (after the review): 128.53 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 128.53 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
