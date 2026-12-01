@@ -1,7 +1,7 @@
 {
   "version": 1,
   "bootId": "ff5d1bae-befd-4c1b-b74f-d269fb040d4b",
-  "last": 1796098556075,
+  "last": 1796100724501,
   "sinceStatus": 0,
   "segment": {
     "kind": "afterReview",
@@ -9,15 +9,15 @@
     "boxes": {
       "6": 12
     },
-    "used": 437175.507,
+    "used": 439343.93299999996,
     "phaseUsed": {
-      "6": 437175.507
+      "6": 439343.93299999996
     },
     "continuation": 0
   },
   "totals": {
     "run": 166605.567,
-    "afterReview": 437175.507,
+    "afterReview": 439343.93299999996,
     "reviewRounds": 0,
     "extensions": 0
   },
@@ -28,19 +28,19 @@
     "3": 56414.852,
     "4": 42127.68700000002,
     "5": 44253.327000000005,
-    "6": 437175.507
+    "6": 439343.93299999996
   },
   "reviewApproved": true,
   "continuations": 1,
   "reviewRounds": {},
   "extensions": {},
-  "ticks": 698,
+  "ticks": 699,
   "lastReport": [
-    "2026-12-01 04:15 UTC",
-    "clock: phase 6, tick of 38.7 minutes",
-    "phase 6: 121.44 h used of its 12.00 h box",
-    "allowance (after the review): 121.44 h used of 12.00 h allowed",
-    "all time before the review: 46.28 h, after it: 121.44 h, in review rounds: 0.00 h, in extensions: 0.00 h",
+    "2026-12-01 04:52 UTC",
+    "clock: phase 6, tick of 36.1 minutes",
+    "phase 6: 122.04 h used of its 12.00 h box",
+    "allowance (after the review): 122.04 h used of 12.00 h allowed",
+    "all time before the review: 46.28 h, after it: 122.04 h, in review rounds: 0.00 h, in extensions: 0.00 h",
     "extra rounds: no",
     "half point: reached",
     "box end: reached",

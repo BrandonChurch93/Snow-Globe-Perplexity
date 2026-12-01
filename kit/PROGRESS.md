@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 378 · 2026-12-01 04:15 UTC
+Status 379 · 2026-12-01 04:52 UTC
 
-- `out/stills/status/status-378-1.jpg`: Still 692. Five lamps of winter's string, each tile a small square out of a picture of 1920x1080 at the final quality, enlarged three to six times. Top row, the branch before my order on the lamps. Middle row, that order's commit, where the two big lamps are flattened or cut near a bough. Bottom row, the new head, where they are round and soft again and the small lamps against a bough end hard at the wood as before. Its builder's sheet, with a fresh reviewer, not on main yet.
-- `out/stills/status/status-378-2.jpg`: Still 693. The crown of winter's tree from the three quarters camera at 3840x2160 at the final quality on the new head. The string's lamps are soft round glows of many sizes between the snow caps and the orange brown boughs, and I see no bare square. Enlarged five times, a few single reddish pixels stand where one lamp's glow meets the foliage, cause not known. Its builder's picture, with a fresh reviewer, not on main yet.
-- `out/stills/status/status-378-3.jpg`: Still 694. Fall's three pools of wax at own size out of 4K pictures at the final quality, a row each for the left, the middle and the right pool. Before, left, a bent gold stalk with a thick head stands on each pool like a hook. After, right, the stalks are gone and each pool lies alone as a low gold dome with a white sheen, the vines and the wall above it bare. Its mender's cut. Taken by my ruling, a fresh reviewer follows, not on main yet.
-- `out/stills/status/status-378-4.jpg`: Still 695. The take along fall's lit faces, whole pictures of 1920x1080 at the final quality, its first camera above and its last below, before left and after right. Before, gold hooks stand on their pools at the foot of the black thorny base. After, the pools lie alone at the table's edge. The faces burn and the gold drips hang from the top on both sides. Its mender's sheet. Taken by my ruling, not on main yet.
+- `out/stills/status/status-379-1.jpg`: Still 696. The fourth globe, fall, in the last shot of the new cut at 66.5, 67.0, 67.8 and 68.4 s, cut out of pictures of 960x540 at the lowest quality and enlarged four times. Left, before the mend, an orange patch stands outside the glass at the dome's upper right in every row. Right, after it, the room beside the dome is clean. Soft orange clouds inside the dome remain on both sides. Its builder's sheet, not on main yet.
+- `out/stills/status/status-379-2.jpg`: Still 697. The third globe, in fall by then, at 72.6, 73.2 and 73.8 s, built the same way. Left, before the mend, an orange cloud stands over the top of the dome outside the glass, largest in the middle row. Right, after it, nothing stands outside. Inside the dome an orange cloud still covers part of the picture on both sides, which its builder names as not mended and I rule on next. Its builder's sheet, not on main yet.
+- `out/stills/status/status-379-3.jpg`: Still 698. The four globes at 67.8 s of the new cut, whole, at the final quality at 960x540 with the mend. The first globe is in the middle of its change and glows pale pink with a ring round its dome, the second shows spring, the third summer, the fourth fall with its three lit faces. I see no orange patch outside fall's dome. Its builder's picture, not on main yet.
+- `out/stills/status/status-379-4.jpg`: Still 699. The eight places of Still 693 that hold the most pixels my rule calls magenta or red, each a cut of 80 by 70 pixels enlarged five times with its place written above it. Single red, magenta, blue and green pixels pepper the edges between a lamp's pale glow and a darker ground, and the fourth cut has a short level red line on a glow's upper edge. Whether the drawing or only the JPEG file carries them is not known. My own sheet, a measuring aid.
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-12-01 04:15 UTC
-clock: phase 6, tick of 38.7 minutes
-phase 6: 121.44 h used of its 12.00 h box
-allowance (after the review): 121.44 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 121.44 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-12-01 04:52 UTC
+clock: phase 6, tick of 36.1 minutes
+phase 6: 122.04 h used of its 12.00 h box
+allowance (after the review): 122.04 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 122.04 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
