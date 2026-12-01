@@ -1,11 +1,13 @@
-import { CARD, SHAPE } from './looks'
+import { framingOf } from '../../scene/framing'
+import { CARD, LENS_LOOK, SHAPE } from './looks'
 
 const n = (v: number) => (Number.isInteger(v) ? v.toFixed(1) : String(v))
 
 /**
  * A card's width is in pixels of the picture. In a ball that is small on it, as in a picture of several globes, a
  * storm's sheet and an ember near the eye are wider than the ball and stood past its outline. Where `uOutline` is 1
- * (capture/globes.ts) they end at the outline. At 0 nothing of this is read and every picture has the bytes it had.
+ * (capture/globes.ts) they end at the outline, and what is wide by standing near the lens is as much narrower as the
+ * ball is smaller. At 0 nothing of this is read and every picture has the bytes it had.
  */
 export const outlineUniforms = {
   uOutline: { value: 0 },
@@ -18,13 +20,30 @@ uniform float uOutline;
 /**
  * `held`: a sheet is whole as far as the first and gone at the second, in radii of the ball's outline on the picture.
  * `ends`: a sheet's glow is whole as far as this share of its card's half sides and gone where the card ends.
+ * `heroPx`: the radius of the ball's outline in a frame of one globe from the hero camera, in pixels of a picture 1080 high.
  */
-export const OUTLINE = { held: [0.9, CARD.hair.inside] as const, ends: 0.55 }
+export const OUTLINE = { held: [0.9, CARD.hair.inside] as const, ends: 0.55, heroPx: framingOf('hero', 1920, LENS_LOOK.referenceHeightPx).globe.r }
 
 /** The balls of a picture of several globes are small on it: the sheets of each one's storm and its embers end at its outline. */
 export function setOutline(on: boolean): void {
   outlineUniforms.uOutline.value = on ? 1 : 0
 }
+
+/**
+ * Before anything is made wide by standing near the lens. Such a width is given in pixels of the picture: a flake's
+ * disc by the glass (LENS_LOOK.glassDiscPx), and a near ember, light, seed, petal, leaf or fleck out of focus
+ * (CARD.spark.nearPx, CARD.glow.nearPx, CARD.hair.lensPx, CARD.near.px, CARD.leafNearPx). In a ball that is small on the
+ * picture it stood as a cloud over much of the dome. `sizeO` is the ball's radius on the picture as a share of
+ * `heroPx` at the picture's height, and never more than 1: by it the width takes the share of the dome that it takes
+ * in a frame of one globe from the hero camera, and no card is made wider.
+ */
+export const OUTLINE_SIZE = `
+  float sizeO = 1.0;
+  if (uOutline > 0.5) {
+    vec3 awayO = cameraPosition - uLensCentre;
+    sizeO = min(1.0, uPoint.y * uLens.x / (sqrt(max(dot(awayO, awayO) - uLens.x * uLens.x, 1.0)) * ${n(OUTLINE.heroPx)} * uPoint.w));
+  }
+`
 
 /**
  * After the card's middle is placed: a stroke's card says the ray through its middle and its half sides. An ember's
