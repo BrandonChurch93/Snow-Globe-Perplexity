@@ -14,7 +14,7 @@ const box = vi.hoisted(() => ({ session: null as unknown }))
 
 vi.mock('../tools/lib/page.mjs', async (original) => ({ ...(await original<Record<string, unknown>>()), Session: { open: async () => box.session } }))
 
-const { assetsOf, drawFrames, drawnAnimatic, frameName } = await import('../tools/lib/drawn.mjs')
+const { assetsOf, drawFrames, drawnAnimatic, frameName, passes, stepProblems } = await import('../tools/lib/drawn.mjs')
 
 type Any = Record<string, any>
 const plan: Plan = { id: 'test-draw', shots: [{ id: 'open', kind: 'hold', season: 'winter', bars: 1, takes: [{ id: 'low', beats: 4, shows: 'the globe from below', camera: 'low' }] }] }
@@ -30,11 +30,11 @@ const picture = (i: number, tint = 0): Promise<Buffer> => sharp({ create: { widt
 let root = ''
 const at = (...parts: string[]): string => path.join(root, ...parts)
 
-function standIn(change: { info?: Any; record?: Any; tint?: number } = {}): { drawn: number[] } {
+function standIn(change: { info?: Any; record?: Any; tint?: number; list?: Any } = {}): { drawn: number[] } {
   const drawn: number[] = []
   let now = -1
   const showcase = {
-    dev: { usePlan: () => undefined, cut: () => ({ list, problems: [] }) },
+    dev: { usePlan: () => undefined, cut: () => ({ list: change.list ?? list, problems: [] }) },
     info: () => ({ ...INFO, ...change.info }),
     renderFilmFrame: (i: number) => {
       now = i
@@ -254,5 +254,165 @@ describe('the passes of a draw are said as they are (order 461 point 5-5, report
     const left = await run(undefined, at('coarse-left-out'))
     expect(left.drawn).toEqual(ASKED)
     expect(left.said.some((line) => line.includes('--coarse'))).toBe(false)
+  })
+})
+
+describe('a step of one frame: the frames between are drawn into the folder that holds the even ones (order 531, mend three)', () => {
+  const three: Plan = {
+    id: 'test-step',
+    shots: [
+      {
+        id: 'open',
+        kind: 'hold',
+        season: 'winter',
+        bars: 1,
+        takes: [
+          { id: 'a', beats: 1, shows: 'the globe from below', camera: 'low' },
+          { id: 'b', beats: 2, shows: 'the globe from the front', camera: 'hero' },
+          { id: 'c', beats: 1, shows: 'the globe from near', camera: 'macro' },
+        ],
+      },
+    ],
+  }
+  const cut3 = buildCut(null, config.film.fps, three)
+  const list3 = cutList(cut3, cameraKeys(cut3), loopCamera(), takeCameras(cut3)) as Any
+  const N: number = list3.frameCount
+  const ALL = Array.from({ length: N }, (_, i) => i)
+  const FIRSTS: number[] = list3.takes.map((t: Any) => t.first)
+  const ENDS: number[] = list3.takes.map((t: Any) => t.last)
+  const up = (a: number, b: number): number => a - b
+  const file = (): string => {
+    fs.writeFileSync(at('plan-step.json'), `${JSON.stringify(three, null, 2)}\n`)
+    return at('plan-step.json')
+  }
+  const run = async (args: Any): Promise<{ drawn: number[]; said: string[] }> => {
+    const { drawn } = standIn({ list: list3 })
+    const said: string[] = []
+    await drawnAnimatic({ plan: file(), join: 'no', ...args }, (line: string) => void said.push(line))
+    return { drawn, said }
+  }
+  const pictures = (dir: string): Record<string, { sha256: string; mtimeMs: number; ino: number }> =>
+    Object.fromEntries(
+      fs
+        .readdirSync(dir)
+        .filter((f) => f.endsWith('.png'))
+        .sort()
+        .map((f) => [f, { sha256: sha256(fs.readFileSync(path.join(dir, f))), mtimeMs: fs.statSync(path.join(dir, f)).mtimeMs, ino: fs.statSync(path.join(dir, f)).ino }]),
+    )
+  const lines = (dir: string): Any => JSON.parse(fs.readFileSync(path.join(dir, 'frames.json'), 'utf8')).frames
+  const later = (): Promise<void> => new Promise((done) => setTimeout(done, 25))
+  const second = async (dir: string, range: Any, had: number[], between: number[]): Promise<void> => {
+    const even = await run({ step: '2', coarse: '72', frames: dir, ...range })
+    expect([...even.drawn].sort(up)).toEqual(had)
+    const before = pictures(dir)
+    const linesBefore = lines(dir)
+    expect(Object.keys(before)).toEqual(had.map((i) => frameName(i)))
+    await later()
+    const odd = await run({ step: '1', coarse: '72', frames: dir, ...range })
+    expect(odd.drawn).toEqual(between)
+    const after = pictures(dir)
+    expect(Object.keys(after)).toEqual([...had, ...between].sort(up).map((i) => frameName(i)))
+    for (const f of Object.keys(before)) expect(after[f], f).toEqual(before[f])
+    const linesAfter = lines(dir)
+    for (const k of Object.keys(linesBefore)) expect(linesAfter[k], `the line of frame ${k}`).toEqual(linesBefore[k])
+    expect(Object.keys(linesAfter).map(Number).sort(up)).toEqual([...had, ...between].sort(up))
+    for (const i of between) expect(linesAfter[i].sha256).toBe(sha256(await picture(i)))
+    for (const i of between) expect(after[frameName(i)]!.sha256).toBe(sha256(await picture(i)))
+    expect((await run({ step: '1', coarse: '72', frames: dir, ...range })).drawn).toEqual([])
+    expect((await run({ step: '1', frames: dir, ...range })).drawn).toEqual([])
+    expect(pictures(dir)).toEqual(after)
+  }
+
+  it('has a plan of three takes for it, which begin on frames 0, 36 and 108 and end on 35, 107 and 143', () => {
+    expect([N, FIRSTS, ENDS]).toEqual([144, [0, 36, 108], [35, 107, 143]])
+  })
+
+  it('draws exactly the frames that are not there into a folder that holds the even ones, and touches no picture that was there, nor its line in the record', async () => {
+    const had = [...ALL.filter((i) => i % 2 === 0), ...ENDS].sort(up)
+    await second(at('step-1-into-even'), {}, had, ALL.filter((i) => !had.includes(i)))
+    expect(ALL.filter((i) => !had.includes(i))).toEqual(ALL.filter((i) => i % 2 === 1 && !ENDS.includes(i)))
+  })
+
+  it('does the same in the range of one machine, --first and --last with the step of 2 and then with the step of 1', async () => {
+    const range = ALL.filter((i) => i >= 36 && i <= 107)
+    const had = range.filter((i) => i % 2 === 0 || i === 107)
+    await second(at('step-1-into-a-range'), { first: '36', last: '107' }, had, range.filter((i) => !had.includes(i)))
+  })
+
+  it('draws every frame into an empty folder: the coarse grid first, then the others in their order', async () => {
+    const asked = await run({ step: '1', coarse: '72', frames: at('step-1-empty') })
+    expect(asked.drawn).toEqual([0, 72, ...ALL.filter((i) => i % 72 !== 0)])
+    expect(asked.said.some((line) => line.includes('--coarse'))).toBe(false)
+    expect(Object.keys(pictures(at('step-1-empty')))).toEqual(ALL.map((i) => frameName(i)))
+    expect(Object.keys(lines(at('step-1-empty'))).map(Number).sort(up)).toEqual(ALL)
+    const left = await run({ step: '1', frames: at('step-1-empty-no-coarse') })
+    expect(left.drawn).toEqual([...ALL.filter((i) => i % 6 === 0), ...ALL.filter((i) => i % 6 !== 0)])
+  })
+
+  it('has three passes at a step of 1 with a coarse grid of 72 where the film has a shake: every 72nd frame, the others outside the shake, the others in it, each frame once and no pass of take ends', () => {
+    const film = { frameCount: 288, takes: [{ id: 'hold', kind: 'hold', first: 0, last: 143 }, { id: 'shake', kind: 'shake', first: 144, last: 287 }] }
+    const between = (a: number, b: number): number[] => Array.from({ length: b - a + 1 }, (_, i) => a + i).filter((i) => i % 72 !== 0)
+    expect(passes(film, 1, 72)).toEqual([[0, 72, 144, 216], between(0, 143), between(144, 287)])
+    expect(passes(film, 1, 6).map((p: number[]) => p.length)).toEqual([48, 120, 120])
+    expect(passes(film, 2, 72).map((p: number[]) => p.length)).toEqual([4, 2, 70, 70])
+  })
+
+  it('still refuses a step that is no whole number or less than 1, in a draw, in a gather and in a join, before anything is drawn or written', async () => {
+    let n = 0
+    for (const step of ['0', '-2', '1.5', 'two', '', true]) {
+      for (const more of [{ join: 'no' }, {}, { join: true }, { gather: at('no-such-folder') }, { gather: at('no-such-folder'), join: true }]) {
+        const dir = at(`step-refused-${n++}`)
+        const { drawn } = standIn({ list: list3 })
+        expect(await refusal(drawnAnimatic({ plan: file(), step, frames: dir, ...more }, () => {})), `--step ${step}`).toBe(`the step is not a whole number of frames, one or more: ${step === true ? 'it is given without a number' : step}`)
+        expect(drawn).toEqual([])
+        expect(fs.existsSync(dir)).toBe(false)
+      }
+    }
+    expect(stepProblems(list3, 1.5)).toEqual(['the step is not a whole number of frames, one or more: 1.5'])
+    expect(stepProblems(list3, -1)).toEqual(['the step is not a whole number of frames, one or more: -1'])
+  })
+
+  it('joins no film at a step that is no whole multiple of the 2 frames of film.previewFps: a line that joins is refused before it draws, and the same step draws with --join no', async () => {
+    let n = 0
+    for (const step of ['1', '3']) {
+      for (const more of [{}, { join: true }, { gather: at('no-such-folder'), join: true }]) {
+        const dir = at(`join-refused-${n++}`)
+        const { drawn } = standIn({ list: list3 })
+        expect(await refusal(drawnAnimatic({ plan: file(), step, frames: dir, ...more }, () => {}))).toBe(
+          `a step of ${step} frames is not a whole number of the 2 frames between two frames of film.previewFps, at which a film is joined: with such a step the tool draws with --join no and gathers with --gather, and joins no film`,
+        )
+        expect(drawn).toEqual([])
+        expect(fs.existsSync(dir)).toBe(false)
+      }
+    }
+    expect((await run({ step: '3', frames: at('step-3') })).drawn.sort(up)).toEqual([...ALL.filter((i) => i % 3 === 0), 35, 107, 143].sort(up))
+  })
+
+  it('draws the first frame of every take at every step that is taken, and refuses every other step by the takes it would not draw', async () => {
+    const taken: number[] = []
+    for (let step = 1; step <= N; step++) {
+      const wrong: string[] = stepProblems(list3, step)
+      if (wrong.length) {
+        for (const line of wrong) expect(line).toMatch(new RegExp(`^take [bc] begins on frame (36|108), which a step of ${step} frames does not draw: its cut would not be on its beat line$`))
+        continue
+      }
+      taken.push(step)
+      for (const coarse of [undefined, 72, step * 6]) {
+        const frames: number[] = passes(list3, step, coarse).flat()
+        expect(new Set(frames).size, `a step of ${step}: each frame once`).toBe(frames.length)
+        expect(FIRSTS.filter((f) => !frames.includes(f)), `a step of ${step}: the first frames`).toEqual([])
+        expect(ENDS.filter((f) => !frames.includes(f)), `a step of ${step}: the last frames`).toEqual([])
+      }
+    }
+    expect(taken).toEqual([1, 2, 3, 4, 6, 9, 12, 18, 36])
+    for (const step of [1, 9, 36]) {
+      const { drawn } = await run({ step: String(step), frames: at(`firsts-${step}`) })
+      expect(FIRSTS.filter((f) => !drawn.includes(f)), `a step of ${step}`).toEqual([])
+    }
+    const { drawn } = standIn({ list: list3 })
+    expect(await refusal(drawnAnimatic({ plan: file(), step: '5', join: 'no', frames: at('firsts-5') }, () => {}))).toBe(
+      'take b begins on frame 36, which a step of 5 frames does not draw: its cut would not be on its beat line\ntake c begins on frame 108, which a step of 5 frames does not draw: its cut would not be on its beat line',
+    )
+    expect(drawn).toEqual([])
   })
 })

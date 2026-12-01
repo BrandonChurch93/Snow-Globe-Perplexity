@@ -752,10 +752,12 @@ export async function drawnAnimatic(args, say = console.log) {
   const per = cfg.film.fps / cfg.film.previewFps
   const step = args.step !== undefined ? Number(args.step) : per
   const coarse = args.coarse !== undefined ? Number(args.coarse) : step * 6
-  if (!Number.isInteger(step / per)) throw new Error(`a step of ${step} frames is not a whole number of the ${per} frames between two frames of film.previewFps`)
+  if (args.step === true || !Number.isInteger(step) || step < 1) throw new Error(`the step is not a whole number of frames, one or more: ${args.step === true ? 'it is given without a number' : args.step}`)
   const dir = typeof args.frames === 'string' ? path.resolve(args.frames) : framesDir(plan, format, tier)
   const num = (v) => (v === undefined ? null : Number(v))
   if (args.join !== undefined && args.join !== true && args.join !== 'no') throw new Error(`--join stands alone, to join what is drawn, or is --join no, to draw and not join: ${args.join}`)
+  const joins = args.gather !== undefined ? args.join === true : args.join !== 'no'
+  if (joins && !Number.isInteger(step / per)) throw new Error(`a step of ${step} frames is not a whole number of the ${per} frames between two frames of film.previewFps, at which a film is joined: with such a step the tool draws with --join no and gathers with --gather, and joins no film`)
   if (args.partial !== undefined && args.partial !== true) throw new Error(`--partial stands alone and asks for a film of what is there: ${args.partial}`)
   if (args.strip !== undefined && args.strip !== 'no' && args.strip !== 'yes') throw new Error(`--strip is yes or no: ${args.strip === true ? 'it is given without a word' : args.strip}`)
   for (const k of ['sound', 'plates', 'out', 'engine']) if (args[k] === true) throw new Error(`--${k} is given without ${k === 'sound' ? 'the wav' : k === 'plates' ? 'the folder' : k === 'out' ? 'the file' : 'the hash'}`)

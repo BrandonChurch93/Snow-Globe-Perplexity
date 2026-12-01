@@ -1006,3 +1006,67 @@ describe("the film's name and its record: a part of a film has a name of its own
     expect(fs.readdirSync(at('n3')).sort()).toEqual(['LOUD-takes-1.jpg', 'LOUD.MP4', 'LOUD.json', 'bare', 'bare-takes-1.jpg', 'bare.json'])
   }, 120_000)
 })
+
+describe('a folder that holds every frame: the gather counts at a step of 1, and the film at film.previewFps is what it was (order 531, mend three)', () => {
+  const EVERY = Array.from({ length: list.frameCount }, (_, i) => i)
+  const EVEN = wantedFrames(list, per)
+  const BETWEEN = EVERY.filter((i) => !EVEN.includes(i))
+  const record = (file: string): Any => JSON.parse(fs.readFileSync(file, 'utf8'))
+
+  async function filled(dir: string): Promise<void> {
+    const made = await machine(dir, EVEN)
+    for (const i of BETWEEN) {
+      const bytes = await picture(colourOf(i).map((v) => 255 - v))
+      fs.writeFileSync(path.join(dir, frameName(i)), bytes)
+      const several = list.shots.some((t: Any) => t.kind === 'globes' && i >= t.first && i <= t.last)
+      made.frames[i] = { sha256: sha256(bytes), seconds: 1, camera: [0, 0, 0, 0, 0, 0, 16], shot: 'open', season: 'winter', ...(several ? { compositor: compositorHash() } : {}) }
+    }
+    fs.writeFileSync(path.join(dir, 'frames.json'), `${JSON.stringify(made, null, 2)}\n`)
+  }
+
+  it('has a plan of 432 frames for it: 220 pictures at the step of 2, the even frames and the four last frames of takes, and 212 between them', () => {
+    expect([list.frameCount, EVEN.length, BETWEEN.length, EVEN.filter((i) => i % 2 === 1)]).toEqual([432, 220, 212, list.takes.map((t: Any) => t.last)])
+  })
+
+  it('gathers with --step 1 and says how many of all the frames are not there yet, then that all are there', async () => {
+    await machine(at('s1-even'), EVEN)
+    await machine(at('s1-between'), BETWEEN)
+    const code = process.exitCode
+    try {
+      process.exitCode = 0
+      const first = quiet()
+      await drawnAnimatic({ plan: planFile, gather: at('s1-even'), frames: at('s1-into'), engine: ENGINE, step: '1' }, first.say)
+      expect(first.said).toContain('of the 432 drawn pictures that a film at a step of 1 frames is made of, 212 are not there yet: --join names them')
+      const second = quiet()
+      const got = (await drawnAnimatic({ plan: planFile, gather: at('s1-between'), frames: at('s1-into'), engine: ENGINE, step: '1', join: 'no' }, second.say)) as Any
+      expect(second.said).toContain('all 432 drawn pictures that a film at a step of 1 frames is made of are there')
+      expect(Object.keys(got.record.frames).length).toBe(432)
+      expect(process.exitCode).toBe(0)
+    } finally {
+      process.exitCode = code
+    }
+  })
+
+  it('joins the folder with every frame into the film that the folder with the even frames gives, to the byte, with the cuts on their beat lines: the record counts more drawn pictures, and the sheet shows the drawn picture nearest the middle of a take, which is now a frame between', async () => {
+    await machine(at('s1-join', 'even'), EVEN)
+    await filled(at('s1-join', 'every'))
+    const even = (await joinDrawn({ list, dir: at('s1-join', 'even'), out: at('s1-join', 'even.mp4'), say: () => {} })) as Any
+    const every = (await joinDrawn({ list, dir: at('s1-join', 'every'), out: at('s1-join', 'every.mp4'), say: () => {} })) as Any
+    expect([even.faults, every.faults]).toEqual([[], []])
+    expect([every.step, every.wanted, every.frames]).toEqual([per, 220, 216])
+    expect([even.step, even.wanted, even.frames]).toEqual([per, 220, 216])
+    expect(sha256(fs.readFileSync(at('s1-join', 'every.mp4')))).toBe(sha256(fs.readFileSync(at('s1-join', 'even.mp4'))))
+    const a = record(at('s1-join', 'even.json'))
+    const b = record(at('s1-join', 'every.json'))
+    expect(b.cuts.length).toBe(list.cuts.length)
+    expect(b.cuts.every((c: Any) => c.onBeatLine)).toBe(true)
+    expect(b.cuts).toEqual(a.cuts)
+    expect(Object.keys(b).filter((k) => JSON.stringify(b[k]) !== JSON.stringify(a[k]))).toEqual(['file', 'drawnFrames', 'takes'])
+    expect([a.drawnFrames, b.drawnFrames]).toEqual([220, 432])
+    expect(b.takes.map((t: Any) => ({ ...t, drawn: 0 }))).toEqual(a.takes.map((t: Any) => ({ ...t, drawn: 0 })))
+    expect([a.takes.map((t: Any) => t.drawn), b.takes.map((t: Any) => t.drawn)]).toEqual([[109, 37, 37, 37], [216, 72, 72, 72]])
+    expect(fs.readdirSync(at('s1-join')).filter((f) => f.startsWith('every')).sort()).toEqual(['every', 'every-takes-1.jpg', 'every.json', 'every.mp4'])
+    expect(sha256(fs.readFileSync(at('s1-join', 'every-takes-1.jpg')))).not.toBe(sha256(fs.readFileSync(at('s1-join', 'even-takes-1.jpg'))))
+    expect(far(colourIn(at('s1-join', 'every.mp4'), 6, 'middle'), colourOf(12))).toBeLessThan(TOLERANCE)
+  }, 120_000)
+})
