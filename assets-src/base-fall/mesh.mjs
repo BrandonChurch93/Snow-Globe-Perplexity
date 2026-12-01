@@ -530,35 +530,13 @@ function weaveOut(az, h, halfDeg) {
   return best
 }
 
-// A run at the foot is short. A drop that fell from the collar's drip above it landed on a vine in the lower third of
-// the base: there the wax lies as a round dollop over the vine's crest, and from it a stream runs down over the wood
-// below and widens into its pool. The stream's thickness over its width, as a drip of the collar has it, the dollop's,
-// and how much of that thickness stands over the wood it lies on; the stream's half width and the dollop's over the
-// run's width in the approved image; how far behind the top of its vine the dollop begins and how far down the vine's
-// front it hangs (radians round the vine), and the share of the dollop's length under which the stream begins; the
-// height no wax of a run reaches (mm: under a third of the 38.3 from the slab to the collar); the tallest bare stretch
-// of wall between two vines of the stack the run lies on (mm); the thinnest vine a dollop lies on (mm); the tallest
-// crease between two vines the wax fills (mm); how fast it comes back to the wood under a vine (mm inward for each mm
-// it falls), the same for its fall from the lowest vine into its pool, and the height under which that holds (mm); and
-// how far it is lifted off a vine, whose knots are not in the weave's own measure (mm).
-const RUN_ROUND = 0.72
-const RUN_LANDED = 0.45
-const RUN_OVER = 0.45
-const RUN_STREAM = 0.3
-const RUN_DOLLOP = 0.62
-const RUN_BACK = 0.35
-const RUN_LIP = 1.75
-const RUN_UNDER = 0.5
-const RUN_TOP = 12
-const RUN_GAP = 0.8
-const RUN_VINE = 0.6
-const RUN_SPAN = 1.5
-const RUN_HANG = 2.0
-const RUN_FALL = 0.3
-const RUN_FALL_UNDER = 2.5
-const RUN_LIFT = 0.2
+// A pool of wax on the slab is a low dome. From its shoulder out its top falls to the slab; within the shoulder it
+// rises a little to the pool's middle. Where the shoulder lies, as a share of the way from the middle to the rim, and
+// how far the middle stands over it (mm).
+const POOL_SHOULDER = 0.58
+const POOL_CROWN = 0.16
 
-// The wax: a lumpy ring where the glass meets the iron, the runs that hang from it, and the runs that reached the slab.
+// The wax: a lumpy ring where the glass meets the iron, the runs that hang from it, and the pools on the slab.
 export function buildWax() {
   const soup = new Soup('wax')
   const cols = columns(1.8, 6)
@@ -637,17 +615,17 @@ export function buildWax() {
     tube(soup, pts, radii, L.front(d.az) <= 125 ? 12 : 4, (j, a, p, nrm) => [0.6 + 0.4 * (0.5 + 0.5 * dot3(nrm, norm3([p[0], 0, p[2]]))), clamp(radii[j] * 0.55, 0, 1), j / n], 0.72)
     count++
   }
+  // The wax that fell to the slab lies there in three pools. Above a pool the wall and the vines are bare up to the
+  // collar's drips. A pool lies at the foot of the weave, under the outermost vine that passes above its place.
   for (const run of L.RUNS) {
     const start = L.onCylinder(run.x, run.y0, 55)
-    const w = (run.w / 9.3) * 0.78
     weaveOut(start.az, 5, 2)
-    // A run at the foot fell on the outermost vine that passes above it, and lies over it and down to the slab.
     let over = null
     for (const q of WEAVE) if (Math.abs(L.wrapDeg(q[0] - start.az)) < 1.6 && q[1] > 7.5 && q[1] < 17 && (over === null || q[2] + q[3] > over[2] + over[3])) over = q
     const top = over && over[2] > drumR(over[1]) ? over[1] + over[3] * 0.8 : Math.min(start.h, 12)
     const n = Math.max(6, Math.ceil(top / 0.7))
     const outs = []
-    for (let i = 0; i <= n; i++) outs.push(weaveOut(start.az, mix(top, run.pool > 0 ? 0.5 : 2.2, i / n), 2.0))
+    for (let i = 0; i <= n; i++) outs.push(weaveOut(start.az, mix(top, 0.5, i / n), 2.0))
     let last = outs.find((o) => o !== null) ?? 59.4
     for (let i = 0; i <= n; i++) {
       if (outs[i] === null) outs[i] = last - 0.25
@@ -658,137 +636,6 @@ export function buildWax() {
       for (let i = 0; i <= n; i++) outs[i] = Math.max(0.25 * prev[Math.max(i - 1, 0)] + 0.5 * prev[i] + 0.25 * prev[Math.min(i + 1, n)], prev[i] - 0.35)
     }
     const foot = outs[n] - 0.6
-    // The wax never stands free, and it does not begin in the air. Above the dollop nothing is added: the wall and the
-    // vines are bare up to the collar's drips.
-    const wall = (h) => drumR(clamp(h, 0, 38.3)) + 0.05
-    const stream = w * RUN_STREAM
-    const dollop = w * RUN_DOLLOP
-    const proud = (rad, round = RUN_ROUND) => rad * round * RUN_OVER
-    const dh = 0.1
-    // The vines that stand on the slab under the run, one on the other: the stack ends where the wall is bare for more
-    // than the wax runs across.
-    let stack = null
-    for (let h = 0.5, bare = 0; h <= RUN_TOP; h += dh) {
-      if (weaveOut(start.az, h, 2.0) === null) {
-        bare += dh
-        if (stack !== null && bare > RUN_GAP) break
-        continue
-      }
-      stack = h
-      bare = 0
-    }
-    // The vines that pass under the run, each where it crosses the run's place on the ring.
-    const cross = []
-    for (let i = 1; i < WEAVE.length; i++) {
-      const a = WEAVE[i - 1]
-      const b = WEAVE[i]
-      const da = L.wrapDeg(a[0] - start.az)
-      const db = L.wrapDeg(b[0] - start.az)
-      if (da * db > 0 || Math.abs(da - db) > 3 || Math.abs(a[1] - b[1]) > 3 || Math.abs(a[2] - b[2]) > 3) continue
-      const t = da === db ? 0 : da / (da - db)
-      cross.push([mix(a[1], b[1], t), mix(a[2], b[2], t), mix(a[3], b[3], t)])
-    }
-    // The vine it landed on: of the highest crests of that stack on which a dollop stays under a third of the height,
-    // the one that stands furthest out.
-    const fits = cross.filter((q) => q[2] >= RUN_VINE && q[0] <= stack + 0.5 && q[0] + q[2] + RUN_LIFT + proud(dollop, RUN_LANDED) + dollop * RUN_LANDED <= RUN_TOP)
-    const highest = Math.max(...fits.map((q) => q[0] + q[2]))
-    const vine = fits.filter((q) => q[0] + q[2] >= highest - 1).sort((a, b) => b[1] + b[2] - (a[1] + a[2]))[0]
-    const crest = vine[0] + vine[2]
-    // What is under the run at a height: the wall, the weave's hull, and the front of its own vine.
-    const under = (h) => {
-      const hull = weaveOut(start.az, h, 2.0)
-      const own = Math.abs(h - vine[0]) < vine[2] ? vine[1] + Math.sqrt(vine[2] * vine[2] - (h - vine[0]) ** 2) : null
-      const wood = Math.max(hull ?? -Infinity, own ?? -Infinity)
-      return Math.max(wall(h), wood + RUN_LIFT)
-    }
-    const rows = Math.round((crest - 0.5) / dh)
-    const heights = Array.from({ length: rows + 1 }, (_, i) => crest - i * dh)
-    const wood = heights.map(under)
-    const onVine = wood.map((out, i) => out > wall(heights[i]))
-    // A crease between two vines it fills, as thick wax does; under a vine with no other so near below it comes back
-    // to the wood, and under the lowest it falls into its pool.
-    const lie = wood.slice()
-    const span = Math.round(RUN_SPAN / dh)
-    for (let j = 0; j <= rows; j++) {
-      if (!onVine[j]) continue
-      for (let k = j + 2; k <= Math.min(rows, j + span); k++) {
-        if (!onVine[k]) continue
-        for (let i = j + 1; i < k; i++) lie[i] = Math.max(lie[i], mix(wood[j], wood[k], (i - j) / (k - j)))
-      }
-    }
-    for (let i = 1; i <= rows; i++) lie[i] = Math.max(lie[i], lie[i - 1] - (heights[i] > RUN_FALL_UNDER ? RUN_HANG : RUN_FALL) * dh)
-    // The wax begins just behind the top of its vine. From there the path is stepped evenly along the wood, over the
-    // crest and down, and its corners are rounded a little.
-    const back = RUN_BACK
-    const fine = []
-    for (let a = back; a > 0.5 * (0.1 / (vine[2] + RUN_LIFT)); a -= 0.1 / (vine[2] + RUN_LIFT)) fine.push([vine[1] - (vine[2] + RUN_LIFT) * Math.sin(a), vine[0] + (vine[2] + RUN_LIFT) * Math.cos(a)])
-    for (let i = 0; i <= rows; i++) {
-      const at = [lie[i], heights[i] + (i === 0 ? RUN_LIFT : 0)]
-      if (fine.length > 0) {
-        const was = fine[fine.length - 1]
-        const cuts = Math.max(1, Math.ceil(Math.hypot(at[0] - was[0], at[1] - was[1]) / 0.1))
-        for (let k = 1; k < cuts; k++) fine.push([mix(was[0], at[0], k / cuts), mix(was[1], at[1], k / cuts)])
-      }
-      fine.push(at)
-    }
-    const along = [0]
-    for (let i = 1; i < fine.length; i++) along.push(along[i - 1] + Math.hypot(fine[i][0] - fine[i - 1][0], fine[i][1] - fine[i - 1][1]))
-    const length = along[along.length - 1]
-    const m = Math.max(12, Math.ceil(length / 0.25))
-    let path = []
-    for (let i = 0, k = 0; i <= m; i++) {
-      const want = (length * i) / m
-      while (k < fine.length - 2 && along[k + 1] < want) k++
-      const t = clamp((want - along[k]) / Math.max(along[k + 1] - along[k], 1e-6), 0, 1)
-      path.push([mix(fine[k][0], fine[k + 1][0], t), mix(fine[k][1], fine[k + 1][1], t)])
-    }
-    for (let pass = 0; pass < 3; pass++) {
-      const prev = path
-      path = prev.map((q, i) => (i === 0 || i === m ? q : q.map((v, c) => 0.25 * prev[i - 1][c] + 0.5 * v + 0.25 * prev[i + 1][c])))
-    }
-    // The dollop reaches from behind the top of its vine down the vine's front, and the stream begins under it.
-    const reach = (back + RUN_LIP) * (vine[2] + RUN_LIFT)
-    const from = reach * RUN_UNDER
-    const pts = []
-    const radii = []
-    for (let i = 0; i <= m; i++) {
-      const t = i / m
-      const done = length * t
-      const left = length - done
-      if (done < from) continue
-      // The stream: round at its top, which lies under the dollop, and wider into its pool.
-      const cap = Math.sqrt(Math.max(1 - Math.max(1 - (done - from) / stream, 0) ** 2, 0.0004))
-      const rad = cap * stream * (1 + 0.8 * smooth(2.5, 0, left) ** 2) * (0.92 + 0.16 * fbm(t * 3.1 + run.x, 0.3, 64, 4, 29, 2))
-      const a = path[Math.max(i - 1, 0)]
-      const b = path[Math.min(i + 1, m)]
-      const dr = b[0] - a[0]
-      const dy = b[1] - a[1]
-      const step = Math.max(Math.hypot(dr, dy), 1e-6)
-      // It sways a little on its way down, and stands in its pool where it did.
-      const sway = 0.9 * (fbm(t * 2.5 + run.x, 0.4, 64, 4, 23, 2) - 0.5) * smooth(0, 0.3, t) * smooth(1, 0.7, t)
-      pts.push(place(path[i][0] - (dy / step) * proud(rad), path[i][1] + (dr / step) * proud(rad), start.az + sway))
-      radii.push(rad)
-    }
-    const steps = pts.length - 1
-    // Pale, as the wax of a run is in the approved image.
-    const pale = (j, a, p, nrm) => [0.8 + 0.2 * (0.5 + 0.5 * dot3(nrm, norm3([p[0], 0, p[2]]))), 0.1, (0.3 * j) / steps]
-    tube(soup, pts, radii, 12, pale, RUN_ROUND)
-    // The dollop: the drop that landed lies over the crest of its vine and hangs down its front as a lip, wide along
-    // the vine, round at both ends and flatter than the stream that runs out from under it.
-    const landed = []
-    const halves = []
-    for (let i = 0; i <= m && (length * i) / m <= reach; i++) {
-      const u = (length * i) / m / reach
-      const half = dollop * Math.sqrt(Math.max(1 - (2 * u - 1) ** 2, 0.0004)) ** 0.6 * (0.94 + 0.12 * fbm(u * 2.3 + run.x, 0.7, 64, 4, 31, 2))
-      const a = path[Math.max(i - 1, 0)]
-      const b = path[Math.min(i + 1, m)]
-      const step = Math.max(Math.hypot(b[0] - a[0], b[1] - a[1]), 1e-6)
-      landed.push(place(path[i][0] - ((b[1] - a[1]) / step) * proud(half, RUN_LANDED), path[i][1] + ((b[0] - a[0]) / step) * proud(half, RUN_LANDED), start.az))
-      halves.push(half)
-    }
-    tube(soup, landed, halves, 12, pale, RUN_LANDED)
-    count++
-    if (run.pool <= 0) continue
     const centre = place(foot + run.pool * 0.12, 0, start.az + (run.x < 1400 ? -1 : 1))
     const seg = 20
     const rings = 7
@@ -797,7 +644,9 @@ export function buildWax() {
       const q = j / (rings - 1)
       const lobes = run.pool * 1.45 * (0.5 + 0.8 * fbm((i % seg) / seg * 5, 0.5, 5, 4, Math.round(run.x), 3)) * (1 + 0.45 * Math.cos(a - 1.2))
       const rho = Math.sin((q * Math.PI) / 2)
-      const y = 0.06 + 1.6 * Math.cos((q * Math.PI) / 2) ** 0.55 * (0.6 + 0.4 * rho)
+      // From its shoulder out the top falls to the slab; within the shoulder it is a low dome, highest in the middle.
+      const fall = (r, cos) => 0.06 + 1.6 * cos ** 0.55 * (0.6 + 0.4 * r)
+      const y = rho < POOL_SHOULDER ? fall(POOL_SHOULDER, Math.sqrt(1 - POOL_SHOULDER ** 2)) + POOL_CROWN * (1 - (rho / POOL_SHOULDER) ** 2) ** 2 : fall(rho, Math.cos((q * Math.PI) / 2))
       const dirx = Math.cos(a)
       const dirz = Math.sin(a) * 0.62
       const p = [centre[0] + dirx * lobes * rho, q >= 1 ? 0.04 : y * (1 - q ** 5), centre[2] + dirz * lobes * rho]
