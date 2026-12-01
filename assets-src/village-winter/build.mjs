@@ -5,8 +5,11 @@ import { fromThree, writeGlb } from '../../tools/lib/glb.mjs'
 import { rel, writeJson } from '../../tools/lib/paths.mjs'
 import { loadLayout, loadRoof } from '../village/layout.mjs'
 import { Bag, KIND, STACK_LIFT, STOUT, TILE_MM, add3, basis, boxMatrix, clamp, fbm, frame, lin, mul3, netGeometry, noise, norm3, rng, shade, smin, smooth, sub3, surf, writePng } from '../village/kit.mjs'
+import { loadSource } from '../trunk/source.mjs'
 
 const L = await loadLayout()
+// Where the snow meets the tree's foot is read from the trunk's own skin, by the source the collider reads too.
+const [FS] = await loadSource(['/src/seasons/winter/mini/footsnow.ts'])
 const RF = await loadRoof()
 const C = L.cottage
 const F = L.cottageFrame()
@@ -263,27 +266,26 @@ function snowAt(x, z) {
   extra += 0.28 * Math.exp(-Math.hypot(x - lampAt[0], z - lampAt[1]) / 1.1)
   for (const f of fposts) extra += 0.26 * Math.exp(-Math.hypot(x - f[0], z - f[1]) / 0.9)
   for (const sh of shrubList) extra += 0.3 * Math.exp(-Math.max(0, Math.hypot(x - sh.centre[0], z - sh.centre[2]) - 1.6) / 1.1)
-  const td = Math.hypot(x - L.tree.x, z - L.tree.z)
-  extra += 0.36 * Math.exp(-((td - 5) ** 2) / 8)
   for (const s of pathShapes) {
     const dd = Math.hypot(x - s.centre[0], z - s.centre[2])
     extra -= 0.2 * Math.exp(-(dd * dd) / 5)
   }
   extra = clamp(extra, -0.42, 0.48)
-  return m - (L.pond.level + 0.3) * (1 - lip) + extra * lip
+  return m - (L.pond.level + 0.3) * (1 - lip) + extra * lip + FS.footLift(x, z)
 }
 const BANK_TOP = 0.3
 const BANK_BLEND_MM = 5
 const BILLOW = { cycles: 6.5, deepMm: 2.2, clumps: 12, clumpMm: 0.75, crestMm: 0.75, crestFine: 0.3 }
 const UNDERCUT = { dark: 0.88, from: 0.985, to: 1.022, arc: [-135, -115, -5, 25] }
-function contact(x, z) {
+const FOOT_NET = { across: 2, along: 4, fromMm: -0.6, toMm: 1.9 }
+function contact(x, z, y) {
   let k = 1
   k *= 1 - 0.34 * Math.exp(-Math.max(wallGap(x, z), 0) / 1.3)
   k *= 1 - 0.3 * Math.exp(-Math.hypot(x - lampAt[0], z - lampAt[1]) / 0.9)
   for (const f of fposts) k *= 1 - 0.28 * Math.exp(-Math.hypot(x - f[0], z - f[1]) / 0.8)
   for (const sh of shrubList) k *= 1 - 0.3 * Math.exp(-Math.max(0, Math.hypot(x - sh.centre[0], z - sh.centre[2]) - 1.7) / 0.9)
   for (const s of pathShapes) k *= 1 - 0.16 * Math.exp(-((x - s.centre[0]) ** 2 + (z - s.centre[2]) ** 2) / 4.5)
-  k *= 1 - 0.3 * Math.exp(-Math.max(0, Math.hypot(x - L.tree.x, z - L.tree.z) - 3.4) / 1.6)
+  k *= FS.footShade(x, y, z)
   return k
 }
 
@@ -373,12 +375,112 @@ function contact(x, z) {
       bankOf.push(bank)
     }
   }
+  // Beside the tree's wood the cells of this net (0.4 by 1 mm there) are too wide for a root 2 mm across: the snow could not
+  // sink along it nor bank up in the hollow beside it. The cells within FOOT_NET's band of the wood are drawn finer, each
+  // into `across` by `along`, on the same rays and rows, and every cell beside a finer one is drawn as a fan to the finer
+  // cell's points on the edge they share, so the net stays one skin without a seam.
+  const fine = new Set()
+  const beside = new Set()
+  const firstRow = shore.length
+  const lastRow = shore.length + outer - 2
+  for (let j = 0; j < around; j++)
+    for (let k = firstRow; k < lastRow; k++) {
+      let lo = Infinity
+      let hi = -Infinity
+      for (const v of [j * rows + k, j * rows + k + 1, (j + 1) * rows + k, (j + 1) * rows + k + 1]) {
+        const gap = FS.footGap(pos[3 * v], pos[3 * v + 2])
+        lo = Math.min(lo, gap)
+        hi = Math.max(hi, gap)
+      }
+      if (lo < FOOT_NET.toMm && hi > FOOT_NET.fromMm) fine.add(j * rows + k)
+    }
+  for (const c of fine) {
+    const j = Math.floor(c / rows)
+    if (j < 1 || j > around - 2) throw new Error('the finer cells at the foot of the tree reach the seam of the net')
+    for (const n of [c - 1, c + 1, c - rows, c + rows]) if (!fine.has(n)) beside.add(n)
+  }
   for (let j = 0; j < around; j++)
     for (let k = 0; k < rows - 1; k++) {
+      if (fine.has(j * rows + k) || beside.has(j * rows + k)) continue
       const a = j * rows + k
       const b = a + rows
       idx.push(a, a + 1, b + 1, a, b + 1, b)
     }
+  {
+    const nu = FOOT_NET.across
+    const nv = FOOT_NET.along
+    const rays = new Map()
+    const rayOf = (J) => {
+      let ray = rays.get(J)
+      if (ray) return ray
+      const a = (J / nu / around) * Math.PI * 2
+      const dx = Math.cos(a) * pc + Math.sin(a) * ps
+      const dz = -Math.cos(a) * ps + Math.sin(a) * pc
+      const unit = L.pondField(L.pond.x + dx, L.pond.z + dz)
+      let lo = 0
+      let hi = 140
+      for (let k = 0; k < 48; k++) {
+        const mid = (lo + hi) / 2
+        const x = L.pond.x + dx * mid
+        const z = L.pond.z + dz * mid
+        const y = topAt(x, z)
+        if (x * x + y * y + z * z < r * r) lo = mid
+        else hi = mid
+      }
+      ray = { dx, dz, edge: lo, t1: Math.min(shore[shore.length - 1] / unit, lo * 0.97) }
+      rays.set(J, ray)
+      return ray
+    }
+    const points = new Map()
+    const pointAt = (J, K) => {
+      if (J % nu === 0 && K % nv === 0) return (J / nu) * rows + K / nv
+      const key = J * 100000 + K
+      let v = points.get(key)
+      if (v !== undefined) return v
+      const ray = rayOf(J)
+      const q = (K / nv - shore.length + 1) / outer
+      const t = ray.t1 + (ray.edge - ray.t1) * Math.pow(q, 1.25)
+      const x = L.pond.x + ray.dx * t
+      const z = L.pond.z + ray.dz * t
+      v = pos.length / 3
+      pos.push(x, snowAt(x, z) + (1 - smooth(0, 2.6, ray.edge - t)) * crestAt(x, z), z)
+      bankOf.push(BANK_TOP * (1 - smooth(0, BANK_BLEND_MM, ray.edge - t)))
+      points.set(key, v)
+      return v
+    }
+    for (const c of fine) {
+      const j = Math.floor(c / rows)
+      const k = c - j * rows
+      for (let u = 0; u < nu; u++)
+        for (let w = 0; w < nv; w++) {
+          const a = pointAt(j * nu + u, k * nv + w)
+          const a1 = pointAt(j * nu + u, k * nv + w + 1)
+          const b = pointAt(j * nu + u + 1, k * nv + w)
+          const b1 = pointAt(j * nu + u + 1, k * nv + w + 1)
+          idx.push(a, a1, b1, a, b1, b)
+        }
+    }
+    for (const c of beside) {
+      const j = Math.floor(c / rows)
+      const k = c - j * rows
+      const loop = []
+      const run = (J0, K0, J1, K1, finer) => {
+        const n = finer ? (J0 === J1 ? nv : nu) : 1
+        for (let i = 0; i < n; i++) loop.push(pointAt(J0 + ((J1 - J0) * i) / n, K0 + ((K1 - K0) * i) / n))
+      }
+      run(j * nu, k * nv, j * nu, (k + 1) * nv, fine.has(c - rows))
+      run(j * nu, (k + 1) * nv, (j + 1) * nu, (k + 1) * nv, fine.has(c + 1))
+      run((j + 1) * nu, (k + 1) * nv, (j + 1) * nu, k * nv, fine.has(c + rows))
+      run((j + 1) * nu, k * nv, j * nu, k * nv, fine.has(c - 1))
+      if (loop.length === 4) {
+        idx.push(loop[0], loop[1], loop[2], loop[0], loop[2], loop[3])
+        continue
+      }
+      const hub = pointAt(j * nu + nu / 2, k * nv + nv / 2 + (nv % 2 === 0 ? 0 : 0.5))
+      for (let i = 0; i < loop.length; i++) idx.push(hub, loop[i], loop[(i + 1) % loop.length])
+    }
+    tally.foot = 2 * fine.size * nu * nv
+  }
   const g = new THREE.BufferGeometry()
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
   g.setIndex(idx)
@@ -417,7 +519,7 @@ function contact(x, z) {
     const arc = smooth(UNDERCUT.arc[0], UNDERCUT.arc[1], deg) * (1 - smooth(UNDERCUT.arc[2], UNDERCUT.arc[3], deg))
     return 1 - UNDERCUT.dark * arc * (1 - smooth(UNDERCUT.from, UNDERCUT.to, pf))
   }
-  snow.add(g, { color: (p) => mul3(SNOW, (0.9 + 0.08 * noise(p[0] * 0.5, p[2] * 0.5, 3)) * contact(p[0], p[2]) * undercut(p[0], p[2])), surf: puff })
+  snow.add(g, { color: (p) => mul3(SNOW, (0.9 + 0.08 * noise(p[0] * 0.5, p[2] * 0.5, 3)) * contact(p[0], p[2], p[1]) * undercut(p[0], p[2])), surf: puff })
 }
 
 {

@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { fromThree, writeGlb } from '../../tools/lib/glb.mjs'
 import { rel } from '../../tools/lib/paths.mjs'
 import { blurWrap, loadSource, luma, normalsOf, readPicture, seamless, toBytes, writePng } from './source.mjs'
+import { KNOT, turnBack, underKnot } from './turn.mjs'
 
 const TAU = Math.PI * 2
 const AROUND = 144
@@ -309,6 +310,16 @@ const stem = column()
 const parts = [stem.geometry, ...tubes.map((t) => tube(t.limb, t.n))]
 const merged = mergeGeometries(parts)
 const triangles = merged.index.count / 3
+const TURN = { from: 12, to: 0, step: 0.02, around: 1440, most: 0.05 }
+const BARKED = { from: S.rise, most: 0.44, knot: 0.54 }
+const down = (from) => Array.from({ length: Math.round((from - TURN.to) / TURN.step) + 1 }, (_, k) => from - k * TURN.step)
+const form = turnBack(T.trunkForm, down(TURN.from), TURN.around)
+const back = form.back
+if (back > TURN.most) throw new Error(`the foot turns back toward the axis by ${back.toFixed(3)} mm on the way down, more than ${TURN.most} mm`)
+if (T.trunkRidge(KNOT.phi, KNOT.h) > 0.1) throw new Error(`${KNOT.name} is let pass at ${KNOT.h} mm, and the stem has no knot there`)
+const barked = turnBack(T.trunkSkin, down(BARKED.from), TURN.around, underKnot)
+if (barked.back > BARKED.most) throw new Error(`with its bark the foot turns back toward the axis by ${barked.back.toFixed(3)} mm at ${barked.deg.toFixed(1)} degrees on the way down from ${BARKED.from} mm, more than ${BARKED.most} mm, and not under ${KNOT.name}`)
+if (barked.passed > BARKED.knot) throw new Error(`under ${KNOT.name} the foot turns back toward the axis by ${barked.passed.toFixed(3)} mm, more than the ${BARKED.knot} mm that knot is let pass with`)
 writeGlb(rel('assets-full', 'shared', 'trunk-wood.glb'), [fromThree('trunk', merged, { triangles })])
 await barkMaps()
 const at = merged.getAttribute('position')
@@ -320,16 +331,4 @@ for (let i = 0; i < at.count; i++) {
   out = Math.max(out, d)
   if (d > -0.5) close++
 }
-const TURN = { from: 12, to: 0, step: 0.02, around: 1440, most: 0.05 }
-let back = 0
-for (let i = 0; i < TURN.around; i++) {
-  const phi = (i / TURN.around) * TAU
-  let far = -Infinity
-  for (let k = 0; k <= Math.round((TURN.from - TURN.to) / TURN.step); k++) {
-    const r = T.trunkForm(phi, TURN.from - k * TURN.step)
-    if (r > far) far = r
-    else back = Math.max(back, far - r)
-  }
-}
-if (back > TURN.most) throw new Error(`the foot turns back toward the axis by ${back.toFixed(3)} mm on the way down, more than ${TURN.most} mm`)
-console.log(`trunk: ${triangles} triangles in ${parts.length} pieces (${T.limbs.length} chains), the stem ${stem.triangles} in ${stem.rows} rows, ${stem.dense} of them ${FOOT.around} round at the foot set up to ${(1 + stem.crowd).toFixed(2)} times as close on the roots as between them, bark maps ${MAP_PX} px; no vertex lies more than ${out.toFixed(2)} mm outside the solid, ${((100 * close) / at.count).toFixed(1)}% lie on it or less than 0.5 mm under it; without its bark the skin turns back toward the axis by no more than ${back.toFixed(3)} mm on the way down from ${TURN.from} mm to the ground, in ${TURN.around} directions round the stem`)
+console.log(`trunk: ${triangles} triangles in ${parts.length} pieces (${T.limbs.length} chains), the stem ${stem.triangles} in ${stem.rows} rows, ${stem.dense} of them ${FOOT.around} round at the foot set up to ${(1 + stem.crowd).toFixed(2)} times as close on the roots as between them, bark maps ${MAP_PX} px; no vertex lies more than ${out.toFixed(2)} mm outside the solid, ${((100 * close) / at.count).toFixed(1)}% lie on it or less than 0.5 mm under it; without its bark the skin turns back toward the axis by no more than ${back.toFixed(3)} mm on the way down from ${TURN.from} mm to the ground, in ${TURN.around} directions round the stem; with its bark, from ${BARKED.from} mm down, by no more than ${barked.back.toFixed(3)} mm (at ${barked.deg.toFixed(1)} degrees, ${BARKED.most} mm let), and by ${barked.passed.toFixed(3)} mm under ${KNOT.name}, which alone is let pass, up to ${BARKED.knot} mm`)

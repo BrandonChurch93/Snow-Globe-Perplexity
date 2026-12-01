@@ -48,6 +48,8 @@ export interface HaloLook {
   wide?: number
   bloom?: number
   glare?: readonly [number, number, number]
+  /** What the glow takes its depth from: its own shell, as it always has, or the light it is drawn round, so that what hides the light hides its glow. */
+  depthOf?: 'shell' | 'light'
 }
 
 export interface HaloPoint {
@@ -101,7 +103,13 @@ varying vec4 vHaloSize;
 vHalo = vec4((modelMatrix * vec4(aHalo.xyz, 1.0)).xyz, aHalo.w);
 vHaloSize = aHaloSize;
 #ifdef STAGE_INSIDE
-vec4 haloNear = projectionMatrix * vec4(stageView.xyz * (1.0 - ${look.pullMm.toFixed(2)} * aHaloSize.x / length(stageView.xyz)), 1.0);
+${
+  look.depthOf === 'light'
+    ? `float haloSeen;
+vec3 haloAt = (viewMatrix * vec4(lensPlace(vHalo.xyz, cameraPosition, haloSeen).xyz, 1.0)).xyz;
+vec4 haloNear = projectionMatrix * vec4(haloAt * (1.0 - ${look.pullMm.toFixed(2)} * aHaloSize.x / length(haloAt)), 1.0);`
+    : `vec4 haloNear = projectionMatrix * vec4(stageView.xyz * (1.0 - ${look.pullMm.toFixed(2)} * aHaloSize.x / length(stageView.xyz)), 1.0);`
+}
 gl_Position.z = haloNear.z / haloNear.w * gl_Position.w;
 #endif
 `,
