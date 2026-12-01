@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 397 · 2026-12-01 15:27 UTC
+Status 398 · 2026-12-01 16:12 UTC
 
-- `out/stills/status/status-397-1.jpg`: Still 767. The lamp builder's sheet of one lamp of winter's string, enlarged, at the page's low, medium and high quality, before above and with the mend below. Before, a hard knot of white, dark blue, red and black pixels where the boughs end over a limb. With the mend, a soft round cream glow at that place in all three. The mend stands on its own branch, not on main yet, and no fresh reviewer has read it.
-- `out/stills/status/status-397-2.jpg`: Still 768. The same lamp at the final quality at 960x540, 1920x1080 and 3840x2160, each enlarged, before above and with the mend below. Before, a thin bright sliver with a dark blue edge. With the mend, a round cream glow with a bright middle. The builder's own sheet, not on main yet.
-- `out/stills/status/status-397-3.jpg`: Still 769. The crown of winter's tree at the page's low quality at own size, the main branch left and the lamp's mend right. The star, the snow on the boughs and the string of lights read alike at this size, the right one with a few more glowing lights. By the builder's count 116 of 168 lamps changed. The builder's own pair, not on main yet.
-- `out/stills/status/status-397-4.jpg`: Still 770. The lamp builder's sheet of eight enlarged panels. Six show the knot with single parts switched off, which is how the builder found its cause, the lamp's own glow cut off by needles and coloured by the lens fringe. The last two show the small place that is left, before and after. A measuring aid.
+- `out/stills/status/status-398-1.jpg`: Still 771. My own drawing of the new cut's third plan on one time line. Without the prompt opening it runs 32 bars at 100 beats a minute, 76.8 s, in 22 takes with 18 cuts. Six sections stand above a bar of 22 numbered blocks, winter, spring, summer, the three globes, fall and the four globes, and 22 rows below give each take's start, name, length and the plan's own words. Orange is close, teal the whole globe, grey a shake, purple several globes. A plan, not the film.
+- `out/stills/status/status-398-2.jpg`: Still 772. The winter scout's sheet of a push in from the whole globe to the cottage door, nine pictures, all nine marked HOLDS by the scout. It ends on the stone cottage with its lit window, the wreath on the door, the lamp post, the trunk and the frozen pond. Drawn before the foot of the tree was remade. Not a take of the third plan as it stands, whose opening goes the other way, from close on the cottage back to the whole globe.
+- `out/stills/status/status-398-3.jpg`: Still 773. The summer scout's sheet of the travel along the string of lanterns from the gable to the trunk, nine pictures, all nine marked HOLDS by the scout. Orange and yellow paper lanterns hang before a warm gold dome, and the camera slides from the stone gable past the lamp post to the dark trunk. The first and the last camera on the sheet are those of the third plan's lantern take, number for number.
+- `out/stills/status/status-398-4.jpg`: Still 774. The spring scout's sheet of a push in from the whole globe to the village, nine pictures at draft, all nine marked HOLDS by the scout. It begins on the whole globe in blossom on its mossy base and ends on the stone cottage, the lamp post, the trunk and tulips at the right edge. Not the third plan's take as it stands, which goes in through the petals and round the cottage to the right.
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-12-01 15:27 UTC
-clock: phase 6, tick of 25.7 minutes
-phase 6: 132.63 h used of its 12.00 h box
-allowance (after the review): 132.63 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 132.63 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-12-01 16:12 UTC
+clock: phase 6, tick of 45.0 minutes
+phase 6: 133.38 h used of its 12.00 h box
+allowance (after the review): 133.38 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 133.38 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
