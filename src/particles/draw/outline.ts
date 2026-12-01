@@ -1,4 +1,4 @@
-import { CARD } from './looks'
+import { CARD, SHAPE } from './looks'
 
 const n = (v: number) => (Number.isInteger(v) ? v.toFixed(1) : String(v))
 
@@ -19,6 +19,10 @@ const n = (v: number) => (Number.isInteger(v) ? v.toFixed(1) : String(v))
  * sheet's glow ends with its card, round and soft whatever the card is cut to, and nothing of a sheet stands past the
  * ball's outline. A stroke that is no sheet is as long and as wide as its thing in the globe and keeps what it had.
  * At 0 nothing is read of all this and every picture has the bytes it had.
+ *
+ * An ember near the eye (order 496) is a disc out of focus, as wide in pixels of the picture as in a frame of one globe
+ * (looks.ts, CARD.spark.nearPx), and its middle alone is held inside the ball (shader.ts, `rim`). In a small ball the
+ * disc is wider than the room about its middle, so nothing of an ember stands past the ball's outline either.
  */
 export const outlineUniforms = {
   uOutline: { value: 0 },
@@ -35,7 +39,7 @@ uniform float uOutline;
  */
 export const OUTLINE = { held: [0.9, CARD.hair.inside] as const, ends: 0.55 }
 
-/** The balls of a picture of several globes are small on it: the sheets of each one's storm end at its outline. */
+/** The balls of a picture of several globes are small on it: the sheets of each one's storm and its embers end at its outline. */
 export function setOutline(on: boolean): void {
   outlineUniforms.uOutline.value = on ? 1 : 0
 }
@@ -43,13 +47,15 @@ export function setOutline(on: boolean): void {
 /**
  * The vertex stage, after the card's middle is where it is drawn: a stroke's card says the ray through its middle and
  * its half sides. A stroke reads nothing else there (cardStreak), and without `uOutline` the card says what it said.
+ * An ember's card says the ray alone: its glow reads the fourth number there (cardGlow), which it keeps.
  */
 export const OUTLINE_VERT = `
     if (uOutline > 0.5 && lineC > 0.5) vL2 = vec4((clip.xy / clip.w + vec2(projectionMatrix[2][0], projectionMatrix[2][1])) / vec2(projectionMatrix[0][0], projectionMatrix[1][1]), extC);
+    if (uOutline > 0.5 && lineC < 0.5 && shape > ${n(SHAPE.spark - 0.5)} && shape < ${n(SHAPE.spark + 0.5)}) vL2.xy = (clip.xy / clip.w + vec2(projectionMatrix[2][0], projectionMatrix[2][1])) / vec2(projectionMatrix[0][0], projectionMatrix[1][1]);
 `
 
 export const OUTLINE_FRAG = `
-/** How much of a sheet stands at a pixel \`p\` of its card (outline.ts): all of it well inside the ball's outline, none of it past the outline. The ray is the pixel's own, from the ray through the card's middle. */
+/** How much of a sheet or of an ember stands at a pixel \`p\` of its card (outline.ts): all of it well inside the ball's outline, none of it past the outline. The ray is the pixel's own, from the ray through the card's middle. */
 float outlineHeld(vec2 p) {
   vec3 rayO = normalize(vec3(vL2.xy + p / uPoint.y, -1.0));
   vec3 midO = (viewMatrix * vec4(uLensCentre, 1.0)).xyz;
@@ -69,5 +75,15 @@ export const OUTLINE_STREAK = `
     float heldO = outlineHeld(p);
     cover *= heldO;
     glowM *= heldO * outlineEnds(p);
+  }
+`
+
+/** The fragment stage of an ember, once its light and its cover are known. */
+export const OUTLINE_GLOW = `
+  // a ball that is small on the picture (outline.ts): nothing of an ember stands past the ball's outline
+  if (uOutline > 0.5 && spark) {
+    float heldO = outlineHeld(p);
+    lum *= heldO;
+    cover *= heldO;
   }
 `

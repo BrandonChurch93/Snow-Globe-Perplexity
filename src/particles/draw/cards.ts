@@ -1,7 +1,7 @@
 import { viewCode } from '../../diagnostics/views'
 import { BATS, CARD, LENS_LOOK, LIGHT_LOOK, LIT_MOST, MAX_KINDS, PIXEL_SIGMA2, SEED_RESTS, SHAPE, STORM_FLOOD, STORM_BLOOM, STORM_OWN_PATH_FROM, STORM_WINDOW, STREAK_ARC, SEED_NEAR, STORM_LANDING } from './looks'
 import { ROLL_CENTRE } from '../../globe/liquid'
-import { OUTLINE_FRAG, OUTLINE_GLSL, OUTLINE_STREAK, OUTLINE_VERT } from './outline'
+import { OUTLINE_FRAG, OUTLINE_GLOW, OUTLINE_GLSL, OUTLINE_STREAK, OUTLINE_VERT } from './outline'
 
 const n = (v: number) => (Number.isInteger(v) ? v.toFixed(1) : String(v))
 const at = (shape: number) => `(shape > ${n(shape - 0.5)} && shape < ${n(shape + 0.5)})`
@@ -713,7 +713,7 @@ export const CARD_VERT = `
     }
     // the low glow is light in the liquid, so it is drawn no nearer than the glass: the fragment stage finds the glass on each pixel's own ray, from the ray through the card's middle
     if (glowB && aData.w < -1.5) vL4.xy = (clip.xy / clip.w + vec2(projectionMatrix[2][0], projectionMatrix[2][1])) / vec2(projectionMatrix[0][0], projectionMatrix[1][1]);
-    // a stroke in a ball that is small on the picture says where its card stands, and how large it is (outline.ts)${OUTLINE_VERT}    // the third number is read by a light alone (cardGlow): the softness of its glow at rest
+    // a stroke in a ball that is small on the picture says where its card stands, and how large it is, and an ember where (outline.ts)${OUTLINE_VERT}    // the third number is read by a light alone (cardGlow): the softness of its glow at rest
     #ifdef POINT_SPRITES
     float sideC = 2.0 * max(extC.x, extC.y);
     gl_PointSize = sideC;
@@ -1241,7 +1241,7 @@ void cardSeed(vec2 p, int kind, vec4 k, vec4 look) {
   col = mix(col, uVeil.rgb * vFog.rgb, vFog.a * uTone.z * mix(1.0, ${n(CARD.hair.stormFog)}, vL2.w));
   gl_FragColor = vec4(col * cover, cover + (1.0 - cover) * shade);
 }
-/** A light (a firefly) or a spark (an ember): a hot core in a glow, drawn along its path through the shutter. Its light is added, and its core hides a little of what is behind. */
+${OUTLINE_FRAG}/** A light (a firefly) or a spark (an ember): a hot core in a glow, drawn along its path through the shutter. Its light is added, and its core hides a little of what is behind. */
 void cardGlow(vec2 p, int kind, vec4 k, vec4 look) {
   bool spark = look.x > ${n(SHAPE.spark - 0.5)};
   float r = max(vL4.w, 1e-3);
@@ -1354,7 +1354,7 @@ void cardGlow(vec2 p, int kind, vec4 k, vec4 look) {
     float speckR = clamp((${n(CARD.glow.restOut)} - fract(vL3.x * 113.0)) / ${n(CARD.glow.restSpeck[0])}, 0.0, 1.0);
     lum = mix(lum, vCore.w * (heartR + glowR) * ${n(CARD.glow.restTop)} * mix(${n(CARD.glow.restDim[0])}, 1.0, fineR) * mix(1.0, exp(mix(${n(Math.log(CARD.glow.restSpeck[2]))}, ${n(Math.log(CARD.glow.restSpeck[1]))}, speckR)), smoothstep(0.0, 0.02, speckR)), restL);
   }
-  if (uDiag == ${viewCode('cover')}) {
+${OUTLINE_GLOW}  if (uDiag == ${viewCode('cover')}) {
     gl_FragColor = vec4(cover, 0.0, cover, cover);
     return;
   }
@@ -1390,7 +1390,7 @@ void cardGlow(vec2 p, int kind, vec4 k, vec4 look) {
   vec3 col = tint * (k.a * lum) * (1.0 - vFog.a * uTone.z);
   gl_FragColor = vec4(col, cover);
 }
-${OUTLINE_FRAG}/** One of the storm's fine streaks: a petal or a leaf seen through the whole shutter as a thin bowed line, bright at its head and fading down its trail. */
+/** One of the storm's fine streaks: a petal or a leaf seen through the whole shutter as a thin bowed line, bright at its head and fading down its trail. */
 void cardStreak(vec2 p, int kind, vec4 k, vec4 look) {
   float lg = max(vStreak.z, 1.0);
   float s = dot(p, vStreak.xy) / lg;
