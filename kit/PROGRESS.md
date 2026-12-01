@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 381 · 2026-12-01 06:00 UTC
+Status 382 · 2026-12-01 06:34 UTC
 
-- `out/stills/status/status-381-1.jpg`: Still 704. Trial A of the new end as its helper drew it, 22 pictures of the last shot at the lowest quality, one a beat. First the camera glides close along the globes while each changes its season, then it cuts onto all four on a diagonal, landed in winter, spring, summer and fall from the left to the right. Two pink balls run into each other in one picture of the glide, which the next plan mends. Drawn on the drawing branch, not on main.
-- `out/stills/status/status-381-2.jpg`: Still 705. Trial A at the final quality, frame 3888 at 64.8 s of the new cut, at its own size. Three globes seen close in the glide: winter cut by the left edge, a white ball in the middle of its change on winter's base, and spring sharp with petals on the table. Drawn on the drawing branch, not on main.
-- `out/stills/status/status-381-3.jpg`: Still 706. The last frame of Trial A at the final quality at its own size. The four globes on a diagonal: winter far at the left, its ball touching spring's at the rim, which the next plan mends, then spring and summer, and fall nearest at the right, big and sharp. The thin pale stroke at the right end of fall's base is its cobweb. This is the staging chosen for the film's end. Drawn on the drawing branch, not on main.
-- `out/stills/status/status-381-4.jpg`: Still 707. The last frame of Trial B at the final quality at its own size. The four globes whole in a row, the tops of their balls nearly level: summer nearest at the left, then spring, winter and fall. The staging not chosen. Drawn on the drawing branch, not on main.
+- `out/stills/status/status-382-1.jpg`: Still 708. The reviewer's first sheet. The foot of winter's tree at own size at the final quality, the main branch at the left and the builder's head at the right at film frames 0, 432, 438 and 444, and two stills at 3840 wide below, the main branch above the head. On the head the stem flares into its roots as one piece of bark and each root goes under a bank of snow. The leftmost root still ends as a small point on the snow, ordered to go under. Merged on this machine, not on main yet.
+- `out/stills/status/status-382-2.jpg`: Still 709. The reviewer's second sheet. The new foot in the twelve even frames 432 to 454 of the close take at the final quality at own size. The foot keeps one shape and the snow stays with the roots as the camera rises. Merged on this machine, not on main yet.
+- `out/stills/status/status-382-3.jpg`: Still 710. The reviewer's third sheet. The lamps of winter's string, the main branch at the left and the builder's head at the right. A lamp that is a hard edged pale shape on the main branch is a soft glow on the head. The last row shows two places at 3840 wide, with single coloured pixels along a small glow's edge on both sides, noted for the list. Merged on this machine, not on main yet.
+- `out/stills/status/status-382-4.jpg`: Still 711. The reviewer's fourth sheet. The change of season from fall to winter and from winter to spring drawn as a draft from the hero camera, the foot from a close camera after each landing, the foot on the page at low, medium and high quality, and the page at 1920 wide and at phone size. Merged on this machine, not on main yet.
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-12-01 06:00 UTC
-clock: phase 6, tick of 32.4 minutes
-phase 6: 123.17 h used of its 12.00 h box
-allowance (after the review): 123.17 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 123.17 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-12-01 06:34 UTC
+clock: phase 6, tick of 34.2 minutes
+phase 6: 123.74 h used of its 12.00 h box
+allowance (after the review): 123.74 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 123.74 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
