@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 389 · 2026-12-01 11:21 UTC
+Status 390 · 2026-12-01 12:33 UTC
 
-- `out/stills/status/status-389-1.jpg`: Still 735. The foot builder's pair of the picture the new cut opens on, at the final quality, the head its reviewer read above and its newest head below, which is on the main branch now. Close on winter's stone cottage with warm lights along the eaves, two lit windows, a wreath on the door, a lit lamppost and the trunk of the tree spreading into the snow. The two are alike at this size. Its builder did not check the camera against the plan.
-- `out/stills/status/status-389-2.jpg`: Still 736. The foot builder's picture of winter whole at rest from the hero camera, three times one under the other, the head its reviewer read, the newest head, and the newest head as the page draws it at its low quality. The dome with frost at its rim, the cottage, the tree with its star, the lamppost, the fence and the pond on the carved base with icicles. The three are alike at this size, the third with fewer flakes in the air.
-- `out/stills/status/status-389-3.jpg`: Still 737. A drawing of my own from arithmetic, not from the film's engine. The close glide along the four globes at five frames, each ball an outline with its number over a plain box for its base. Upper row, as Trial A was planned, balls 2 and 3 overlap in the last three frames. Lower row, a camera that turns as it glides, no two balls overlap, and at the third frame ball 1 is cut by the left edge.
-- `out/stills/status/status-389-4.jpg`: Still 738. A drawing of my own from the same arithmetic. The film's last frame twice, four balls numbered 1 to 4 on a diagonal growing toward the lower right. Left, as Trial A was planned, balls 1 and 2 overlap by a sliver. Right, the camera turned to 20 degrees and fitted anew, dark stands between all four. Lines of numbers stand under both.
+- `out/stills/status/status-390-1.jpg`: Still 739. The first helper machine's picture of film frame 3311, the last frame of the move in to fall's cottage door, drawn at 3840x2160 at the final quality and made smaller. Close on the cottage's front, the arched plank door, a purple window, green windows, the lit lamppost, the door pumpkin with its lit face beside the stepping stones, the trunk at the right, the pond blurred in the foreground, gold round lights out of focus. Drawn at the code on the main branch now.
+- `out/stills/status/status-390-2.jpg`: Still 740. The second helper machine's picture of film frame 3599, the last frame of the rise from the lamp to the bats, drawn at 3840x2160 at the final quality and made smaller. The dark upper dome full of gold sparks as short bright bars and round discs, the crack in the glass as soft grey bands at the upper left, two flat black bats at the right, bare twig tips at the lower right. Drawn at the code on the main branch now.
+- `out/stills/status/status-390-3.jpg`: Still 741. The third helper machine's picture of film frame 3672, the middle frame of the take along fall's base, drawn at 3840x2160 at the final quality and made smaller. Three carved faces lit from within among dark thorny vines, gold speckled light on the vines at the left, cream runs of wax at the top edge, three pale pools of wax on the table, the faces' glow mirrored in the blurred table.
+- `out/stills/status/status-390-4.jpg`: Still 742. The third helper machine's cut at own size out of film frame 3743, the last frame of the take along fall's base. Dark vines before the grey stone wall, the white shine on the vines broken into small square blocks and the wall in the same blocks, below them the middle pool of wax as a lumpy shape with flat white patches. Faults that stand at 4K, not mended yet.
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-12-01 11:21 UTC
-clock: phase 6, tick of 28.9 minutes
-phase 6: 128.53 h used of its 12.00 h box
-allowance (after the review): 128.53 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 128.53 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-12-01 12:33 UTC
+clock: phase 6, tick of 71.6 minutes
+phase 6: 129.72 h used of its 12.00 h box
+allowance (after the review): 129.72 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 129.72 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
