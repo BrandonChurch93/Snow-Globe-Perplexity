@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 375 · 2026-12-01 02:18 UTC
+Status 376 · 2026-12-01 03:02 UTC
 
-- `out/stills/status/status-375-1.jpg`: Still 680. The draft of the new cut from 0 to 24 s, one picture a second with its second and section over it, lowest quality. Winter opens close on the cottage, lamp and tree and pulls back to the whole globe, then the door and lamp, the tree up to its star, a frost fern on the glass and the icicled base, the shake in white and pink, and spring from the whole globe in to the cottage, the pond and the mossy base. A draft, not the film for review.
-- `out/stills/status/status-375-2.jpg`: Still 681. The draft of the new cut from 25 to 49 s, one picture a second, lowest quality. Spring's mossy base and back out to the whole globe, the glowing shake, summer's whole globe turning from second to second, its yard, the string of lanterns and the shells on the base, then three globes in one picture, winter, spring and summer on a line into the depth, and summer alone in its shake. A draft, not the film for review.
-- `out/stills/status/status-375-3.jpg`: Still 682. The draft of the new cut from 50 to 73 s, one picture a second, lowest quality. Fall's whole globe, in to the cottage with its lit windows, leaves and two bats in the dome and the base's three lit faces, then four globes in one picture with the change passing from left to right until they stand as spring, summer, fall and winter. In the last picture an orange haze lies over the third globe, a fault that goes to its builder. The four stand small, a point for the critics.
-- `out/stills/status/status-375-4.jpg`: Still 683. One frame of the new cut drawn at the final quality at 960x540, the quality of the film for review, out of the three globes' shot after summer. Winter at the left and furthest, spring in the middle with petals on the table, summer at the right and nearest with its lights and lanterns, on the dark mirroring table with warm round lights out of focus behind. Drawn on the drawing branch by a helper machine, not on main.
+- `out/stills/status/status-376-1.jpg`: Still 684. Two bulbs of winter's string of lights, cut at their own size out of 4K pictures at the final quality, before the mend's commit left and after it right. Bulb 24 above was a small white kite with hard edges on the bough and is a soft pale glow. Bulb 139 below was a pale block with hard corners and is a rounder soft lamp whose left side the needles still cut ragged. The builder's sheet. On its branch, not on main, with one more commit ordered.
+- `out/stills/status/status-376-2.jpg`: Still 685. The crown of winter's tree from the three quarters camera at the final quality, before the bulbs' commit above and after it below. Needles under heaps of snow, the string's warm lamps and the orange trunk. The two read alike at this size but for one big lamp low in the picture right of the trunk, round before and flat along its top after. That part of the commit is not taken and is being changed. The builder's pair, not on main.
+- `out/stills/status/status-376-3.jpg`: Still 686. Four frames of the new cut drawn at the final quality at 960x540 each, the sheet every critic got with the draft. Winter close on the cottage door, lamp and the foot of the tree. Winter's globe in its shake, milky white on its icicled base. Winter, spring and summer in one picture on the dark mirroring table. The four globes small in a row with the first glowing pink white. Drawn on the drawing branch by a helper machine, not on main.
+- `out/stills/status/status-376-4.jpg`: Still 687. The fourth globe out of the new cut's frame at 67.8 s at the final quality, enlarged three times. Fall's dome with its leaves, bare tree, cottage and a bat on the black base with three lit faces. Outside the glass, behind its upper right, stands a soft orange smudge, and a fainter one above its top. A fault in the pictures with several globes, with their builder since this hour. Fall alone does not show it.
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-12-01 02:18 UTC
-clock: phase 6, tick of 45.0 minutes
-phase 6: 119.49 h used of its 12.00 h box
-allowance (after the review): 119.49 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 119.49 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-12-01 03:02 UTC
+clock: phase 6, tick of 44.0 minutes
+phase 6: 120.22 h used of its 12.00 h box
+allowance (after the review): 120.22 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 120.22 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
