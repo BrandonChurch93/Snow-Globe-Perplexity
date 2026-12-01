@@ -388,8 +388,8 @@
         },
         {
           "path": "fall/base-fall.glb",
-          "bytes": 1361188,
-          "sha": "46f0bc97d6996048"
+          "bytes": 1320828,
+          "sha": "4f1d72ca492befa8"
         },
         {
           "path": "fall/base-iron-detail.lin.tile.w1024.first.webp",
@@ -715,8 +715,8 @@
         },
         {
           "path": "fall/base-fall.glb",
-          "bytes": 3043468,
-          "sha": "fb8b786c7c3a7e6a"
+          "bytes": 2947836,
+          "sha": "393506636a499efa"
         },
         {
           "path": "fall/base-iron-detail.lin.tile.w1024.png",
@@ -760,6 +760,6 @@
     "winter": "74c41d99dbd779e5",
     "spring": "167b8d50a2da4cd2",
     "summer": "a1007438db5ab383",
-    "fall": "d1789e27fba45e3c"
+    "fall": "b3397fbdfd9f0125"
   }
 }
