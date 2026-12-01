@@ -13,11 +13,9 @@ import { kitOf } from '../seasons'
 import type { GlobePose } from '../shake/table'
 
 /**
- * One globe of a picture that holds several (order 450, a trial). The stage draws one globe on its own axis, so each
- * globe of such a picture is drawn by itself: the camera of the whole picture is moved against the globe's place on the
- * table without being turned, and the room is moved with it (src/scene/place.ts). The pictures are laid together by the
- * tools (tools/globes.mjs for a trial, tools/lib/globes-film.mjs for a frame of the film that lies in a `globes` shot).
- * Nothing here is reached by a still, a film frame or a loop frame of one globe.
+ * One globe of a picture that holds several. The stage draws one globe on its own axis, so each is drawn by itself: the
+ * picture's camera is moved against the globe's place without being turned, and the room with it (scene/place.ts). The
+ * tools lay the pictures together (tools/globes.mjs for a trial, tools/lib/globes-film.mjs for a frame of the film).
  */
 
 /** The one camera of the whole picture, in the room's millimetres: where it stands, where it looks, its lens. */
@@ -45,9 +43,8 @@ export interface PlacedStill {
 }
 
 /**
- * A globe's own small timeline: it rests in `from` (shaken into it and left `states.restSeconds`, as a film begins), and
- * `holdSeconds` later it is shaken into `to` over one bar. With no `to` it rests on. `shake` names the path, as a film's
- * shot does; a globe that names none has the path of its own change.
+ * A globe's own small timeline: it rests in `from` as a film begins, and `holdSeconds` later it is shaken into `to` over
+ * one bar, by the path `shake` names or by its change's own. With no `to` it rests on.
  */
 export interface PlacedTake {
   from: string
@@ -181,8 +178,8 @@ export function placedShots(deps: PlacedDeps): PlacedShots {
     }
   }
   /**
-   * One globe of a frame of the film: its own timeline, the time of the frame in it, and the frame's own take at any time of its shutter, as a frame of one globe has it (film/moves.ts, `framePose`), moved against the globe's place.
-   * `probe` is the camera for the pace and the spread alone, which ask a little before their frame, as a frame of one globe has it (showcase.ts, `probePose`): before the first frame of a take that the take before goes on into, the camera of the take before.
+   * One globe of a frame of the film, with the frame's own take moved against the globe's place. `probe` is the camera
+   * for the pace and the spread alone, as a frame of one globe has it (showcase.ts, `probePose`).
    */
   const own = (cut: Cut, shot: CutGlobes, g: CutGlobe, frame: number) => {
     const tl = shotTimeline(cut, shot, g)

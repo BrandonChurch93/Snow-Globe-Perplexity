@@ -119,10 +119,10 @@ Several globes stand in one picture.
 | field | what it is |
 | --- | --- |
 | `bars`, `shows` | as a hold and a take have them |
-| `room` | a season's name: the one table, wall and light that all globes of the shot stand in, whatever season each globe shows. It has to be there, as `music` has: a `globes` shot without `room`, or with a name that is not one of the seasons, is an error that names the shot |
+| `room` | a season's name: the one wall, table tint and mirrored lights that all globes of the shot stand in, whatever season each globe shows. Each globe is lit as its own season is, and keeps its own season's lamps unless a take of the shot moves. It has to be there, as `music` has: a `globes` shot without `room`, or with a name that is not one of the seasons, is an error that names the shot |
 | `music` | the season whose track plays under the shot. It has to be there: a `globes` shot without `music` is an error |
 | `ambience` | a season's name: the bed of that season lies under the shot. Left out, the cut list holds no ambience for the shot |
-| `takes` | as a hold has them: cameras of their own in whole beats that add up to the shot's `bars`, a hard cut where two do not join |
+| `takes` | as a hold has them: cameras of their own in whole beats that add up to the shot's `bars` times `film.beatsPerBar`, a hard cut where two do not join |
 | `camera`, or `from`, `to`, `via`, `ease` | on the shot itself, for a shot of one take: the one camera of the shot, as a take has it. A shot gives `takes` or a camera of its own, not both |
 | `globes` | two or more globes |
 | a globe's `id` | a name of its own inside the shot |
@@ -139,9 +139,9 @@ Several globes stand in one picture.
 - The globes' time runs through the whole shot: a cut between two of its takes changes the camera and nothing else, so a row of shakes can run under one wide take or across several.
 - The picture always cuts onto a `globes` shot and out of it: between the one globe and several there is no join, whatever the cameras are.
 - A `globes` shot does not change the season of the one globe. A hold after it is in the season the film was in before it, and a shake after it starts from that season.
-- A shake may stand before a `globes` shot and after one. The frame after a landing is the first frame of the `globes` shot then, and its camera is free.
+- A shake may stand before a `globes` shot and after one. The landing of a shake before it is the first frame of the `globes` shot, and that frame's camera is free.
 
-A shot list with a `globes` shot is valid and is cut into frames. One call of the page draws one globe: the film tool and the animatic draw each globe of such a frame by itself and lay them together into the one picture. No judged frame lies inside a `globes` shot. The record of a chunk of the film that holds such a frame names `compositor` too, and a chunk whose record names another is rendered again.
+A shot list with a `globes` shot is valid and is cut into frames. One call of the page draws one globe: the animatic draws each globe of such a frame by itself and lays them together into the one picture, and the film's own drawing (`Run.frame`) does the same. The film tool takes no plan: it draws the film of `config/showcase.json`, which holds no `globes` shot today. No judged frame lies inside a `globes` shot. The record of a chunk of the film that holds such a frame names `compositor` too, and a chunk whose record names another is rendered again.
 
 ## The music and the ambience at a `globes` shot
 
@@ -150,8 +150,8 @@ Every section of the cut list carries `music`, the season whose track plays unde
 The ambience is a list of beds, each with `from`, `to`, `fadeIn` and `fadeOut` in seconds.
 
 - Over a shake the beds of its two seasons blend, as before: the one before fades out over the shake's bar and ends on the landing, the one after begins on the shake's first frame and fades in over the bar.
-- A `globes` shot is cut onto, so its ambience is cut too, with a fade of one beat on each side so that nothing clicks. The bed before the shot fades out over the last beat before the shot and ends on the shot's first frame. The shot's own bed begins on the shot's first frame and fades in over its first beat.
-- The shot's bed ends in the same way: it fades out over the shot's last beat and ends on the first frame of the hold after it, and the bed of that hold begins there and fades in over one beat.
+- A `globes` shot is cut onto, so its ambience is cut too, with a fade of one beat on each side so that nothing clicks. The bed before the shot fades out over the last beat before the shot and ends on the shot's first frame. The shot's own bed begins on the shot's first frame and fades in over its first beat. Where a shake stands before the shot, the bed of the season shaken into is not begun, unless it is the shot's own.
+- The shot's bed ends in the same way where a hold or another `globes` shot follows: it fades out over the shot's last beat and ends on that shot's first frame, and that shot's bed, where it has one, begins there and fades in over one beat. Where a shake follows, the bed ends on the shake's landing, as the first line says, or runs on where it is the bed of the season shaken into. Where the film ends with the shot, the bed runs to the film's end and its `fadeOut` is 0.
 - A shot without `ambience` has no bed: between the end of the bed before it and the beginning of the next one the list holds nothing.
 - Where two shots that follow each other have the same ambience, the bed runs on through the cut without a fade.
 - A shake after a `globes` shot blends as every shake does: the shot's bed fades out over the shake's bar, the bed of the season it lands in fades in. Where the shot's bed is that season's already, it runs on.

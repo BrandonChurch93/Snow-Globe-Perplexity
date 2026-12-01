@@ -30,11 +30,7 @@ export function axes(camera) {
 
 export const depthOf = (camera, point) => dot(sub(point, camera.position), axes(camera).forward)
 
-/**
- * The camera of a picture, as the page takes it. A layout gives where it stands and looks, or an aim with a turn, a tilt
- * and a distance, as the page's own cameras are written. Its focus is a depth in mm, a globe of the layout by its number
- * (the middle of its ball), or the aim.
- */
+/** The camera of a picture, as the page takes it. Its focus: a depth in mm, a globe by its number, or the aim. */
 export function cameraOf(spec, globes = []) {
   let position = spec.position
   if (!position) {
@@ -73,10 +69,7 @@ export function projector(camera, width, height) {
 /** How far the lens spreads a point at a depth, in pixels: the lens the page's samples stand on, not the far field it paints. */
 export const lensBlurPx = (camera, focal, depth) => (camera.apertureMm * Math.abs(depth / camera.focusMm - 1) * focal) / depth
 
-/**
- * A globe's figure on the picture: its ball and its base, and the same again mirrored in the table under its foot.
- * Given as a function that answers the distance of a pixel from the figure, under 0 inside it.
- */
+/** A globe's figure on the picture: ball, base and their image in the table. It answers a pixel's distance, under 0 inside. */
 export function figureOf(globe, camera, width, height) {
   const { focal, project } = projector(camera, width, height)
   const [x, z] = globe.at
@@ -108,10 +101,8 @@ export function figureOf(globe, camera, width, height) {
 }
 
 /**
- * Each globe's share of every pixel: the nearer a pixel is to a globe's figure, the more of it is that globe's picture,
- * and in the dark between two figures the two pass into one another over `softness` of a ball's radius. The shares of a
- * pixel sum to 1. Every picture shows the same room from the same camera, so what passes there is only a season's light
- * on the table and the wall and what a globe lays round its foot.
+ * Each globe's share of every pixel, by the distance from its figure. Between two figures the two pass into one
+ * another over `softness` of a ball's radius: every picture shows the same room there, so little differs.
  */
 export function shares(figures, width, height, softness = 0.4) {
   const n = figures.length
@@ -173,10 +164,8 @@ export function blur1(src, width, height, radius) {
 }
 
 /**
- * A picture with its globe taken out: what stands behind the globe's body, read from round it. Outside the body it is
- * the picture itself. Inside, the colours round the body are drawn inward and evened, which is right where the ground
- * behind a body is the soft dark of the room and no more than a guess where it is not; it weighs only in the thin band
- * where a body's edge is soft (`layer`).
+ * A picture with its globe taken out: inside the body the colours round it are drawn inward and evened. That is a
+ * guess where the ground behind is not the room's soft dark, and weighs only in the thin band of a body's soft edge.
  */
 export function plateOf(picture, cover, width, height) {
   const q = 4
@@ -273,11 +262,9 @@ export function plateOf(picture, cover, width, height) {
 }
 
 /**
- * The room's wide light, made one for all the pictures. Under the cover of a change a globe's glow lies on the whole of
- * its own picture, and laid together by the shares the parts would stand as bands. So the wide light of each picture is
- * taken off it (the picture without its own globe's neighbourhood, blurred over two ball's radii), and the wide light of
- * all pictures is put in its place, each the more the nearer its globe stands. What is small, and what lies near a globe,
- * stays that picture's own. Where the pictures show one room in one light, as at rest, next to nothing changes.
+ * The room's wide light, made one for all the pictures: under the cover of a change a globe's glow lies on the whole of
+ * its own picture, and the parts would stand as bands. Each picture's wide light is taken off it and that of all put
+ * in its place, each the more the nearer its globe stands. What is small or near a globe stays that picture's own.
  */
 export function evened(plates, figures, width, height) {
   const n = plates.length
@@ -355,14 +342,9 @@ export function evened(plates, figures, width, height) {
 }
 
 /**
- * The pictures laid together. `pictures` are floats, three to a pixel; `share` is each globe's share of every pixel;
- * `covers` is, for each globe, how much of every pixel its body covers (or null where no other globe stands behind it on
- * the picture), and `order` runs from the farthest globe to the nearest.
- * First the ground: every picture with its globe taken out, by the shares. Then each body from the farthest to the
- * nearest over what is there: a pixel takes the globe's own picture, and where its body leaves a part of the pixel open,
- * that part takes what stands behind in place of the globe's own ground. Where a globe stands alone in its part the
- * result is its own picture to the bit, whatever the cover and the plate are. With `figures` the room's wide light is
- * made one for all the pictures first (`evened`).
+ * The pictures laid together. First the ground: every picture with its globe taken out, by the shares. Then each body
+ * from the farthest to the nearest (`order`) over what is there; `covers` says how much of a pixel a body covers. Where
+ * a globe stands alone in its part the result is its own picture to the bit.
  */
 export function layTogether({ pictures, share, covers, order, width, height, figures = null }) {
   const n = pictures.length
@@ -437,13 +419,9 @@ export function refuseNoNumber(picture, share, globes, width, what) {
 }
 
 /**
- * One picture of several globes out of each globe's own, as a png. `globes` gives each globe's place (`at`), `camera` is
- * the one camera of the whole picture as its shutter opens, and `drawn` holds for each globe its picture (`png`), the
- * count of the lens's places it was drawn from (`samples`) and, where the bodies are laid over, the picture of its parts
- * (`parts`) with the colours of the body's parts in it (`body`). The page's lens stands at a few places, and a globe far
- * out of focus shows them as copies of itself: softened by `soften` times half the gap between two copies, they run
- * into one another. `softness` is the joins' width in ball radii, and with `even` the room's wide light is made one.
- * `what` names the frame in a refusal.
+ * One picture of several globes out of each globe's own, as a png. `drawn` holds each globe's picture, its count of
+ * samples and, where the bodies are laid over, the picture of its parts. A globe far out of focus shows the lens's
+ * places as copies of itself: where they stand more than 1.5 px apart it is softened by `soften` times half the gap.
  */
 export async function laid({ globes, camera, width, height, softness, soften, even, drawn, what = 'a picture of several globes' }) {
   const figures = globes.map((g) => figureOf(g, camera, width, height))

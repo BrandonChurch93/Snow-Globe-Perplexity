@@ -3,10 +3,8 @@ import { formatById, refuseFlat } from './page.mjs'
 import { bodyColours, laid } from './globes.mjs'
 import { shotRules } from './globes-shot.mjs'
 
-// A frame of the film that lies in a `globes` shot (order 462). One call of the page draws one globe
-// (window.showcase.dev.placed.film, src/capture/globes.ts): each globe of the frame is drawn by itself from the frame's
-// own camera, and the pictures are laid together here as tools/globes.mjs lays a trial's. What the shot does not say
-// follows from it by the rules of tools/lib/globes-shot.mjs. Nothing of it is a switch.
+// A frame of the film that lies in a `globes` shot. One call of the page draws one globe, so each is drawn by itself
+// and the pictures are laid together as a trial's are. What the shot does not say follows from globes-shot.mjs.
 
 /** The `globes` shot that a frame lies in, out of a cut list's shots or the page's `film().shots`, or null. */
 export const globesShotAt = (shots, i) => shots.find((s) => s.kind === 'globes' && i >= s.first && i <= s.last) ?? null
@@ -33,11 +31,8 @@ async function globe(session, page, call, parts, count) {
 }
 
 /**
- * The picture of one frame of the film that lies in a `globes` shot, as a png, at the page's format and the asked tier.
- * With `count` the answer's `sanity` is what the page counted, summed over the globes' own pictures: the values that are
- * no number, the values looked at, and the first place of one (null where the page cannot count). `globes` names each
- * globe with the season it shows as the shutter opens and the seconds it took, and `seasons` is those seasons in the
- * shot's order, as one line.
+ * One frame of the film that lies in a `globes` shot, as a png. With `count`, `sanity` is what the page counted, summed
+ * over the globes' own pictures, or null where the page cannot count.
  */
 export async function globesFrame({ session, page, index, tier, format, count = false }) {
   const { width, height } = formatById(format)

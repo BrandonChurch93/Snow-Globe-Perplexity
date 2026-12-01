@@ -11,20 +11,13 @@ import { trialNear } from './lib/globes-near.mjs'
 import { drawnWith, shotLayout } from './lib/globes-shot.mjs'
 import { compositorHash } from './lib/globes-hash.mjs'
 
-// Several globes in one picture (order 450, a trial): npm run globes -- --layout cut/globes/<name>.json
-// or, for a `globes` shot written in the cut's form (cut/FORM.md of order 451): --shot <plan or shot>.json [--pick <shot id>]
-// A layout names the one camera, and each globe's season, place on the table and state or take. The page draws every globe
-// by itself from that camera (window.showcase.dev.placed), and the pictures are laid together here (tools/lib/globes.mjs).
-// --tier, --format: as the stills. --frames a-b: of a layout that moves, these frames only. --fps: its pictures a second
-// (a whole part of film.fps; the preview's without it). --soft: how wide two globes'
-// parts pass into one another, in ball radii. --bodies no: lay the parts together by their shares alone. --room <season>:
-// every globe stands in that season's room (wall, table tint, mirrored lights), with its own season's lamps, or with
-// --lamps room the room's lamps too; --room own: each in its own season's room. --soften 1: a globe far out of focus is
-// softened by half the gap between the copies the lens's few places leave of it. --even yes|no: the room's wide light is
-// made one for all the pictures (tools/lib/globes.mjs); without the flag it is where a globe of the layout is shaken,
-// because under the cover of its change a globe's glow lies on the whole of its own picture.
-// A shot is drawn by its rules (shotRules of tools/lib/globes-shot.mjs: its room, and from it the lamps, the joins, the
-// softening and the wide light); on a shot these flags are for a trial.
+// Several globes in one picture, a trial: npm run globes -- --layout cut/globes/<name>.json
+// or, for a `globes` shot in the cut's form (cut/FORM.md): --shot <plan or shot>.json [--pick <shot id>]
+// The page draws every globe by itself from the one camera, and the pictures are laid together (tools/lib/globes.mjs).
+// --tier, --format: as the stills. --frames a-b, --fps: of a layout that moves. --soft: the joins' width in ball radii.
+// --bodies no: by the shares alone. --room <season|own>, --lamps room|own: whose room and whose lamps. --soften 1: a
+// globe far out of focus is softened. --even yes|no: the room's wide light made one. A shot is drawn by its rules
+// (tools/lib/globes-shot.mjs), and on a shot these flags are for a trial.
 
 const args = parseArgs(process.argv.slice(2))
 const shot = args.shot && args.shot !== true ? shotLayout(readJson(path.resolve(String(args.shot))), args.pick && args.pick !== true ? String(args.pick) : '') : null

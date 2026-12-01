@@ -19,9 +19,8 @@ export function takeTimeline(take: PlacedTake): Timeline {
 }
 
 /**
- * A globe's own timeline in a `globes` shot of the film: at the shot's first frame it rests in its season as a film
- * begins, and where it is shaken it is lifted on the frame the cut names and lands on the one it names. Its name says all
- * of it, because the moments of a simulation are kept by the name.
+ * A globe's own timeline in a `globes` shot: it rests in its season from the shot's first frame and is shaken on the
+ * frames the cut names. Its name says all of it, because the moments of a simulation are kept by the name.
  */
 export function shotTimeline(cut: Cut, shot: CutGlobes, g: CutGlobe): Timeline {
   const hold = g.shake ? g.shake.first - shot.first : 0

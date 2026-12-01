@@ -1,13 +1,8 @@
 import { loadConfig } from './paths.mjs'
 
-// A `globes` shot as the cut's form writes it (cut/FORM.md of order 451), read as a layout of tools/globes.mjs: its
-// camera by its nine numbers, given as that form gives a camera, on the shot itself or in its `takes`, and each globe's
-// season, place and own shake. The camera of a frame is worked out as src/film/moves.ts of that order works it out for a
-// take (the distance by ratio, the rest evenly, through a middle camera at half the way, eased, and carried on past both
-// ends at the speed it has there); a frame is drawn with the camera of its own take, also at a time beside it. A moving
-// take whose last camera the next take begins on is laid over one frame more, as that file lays it since ruling 474,
-// and a take that the next one begins one frame further on from keeps its own frames (order 478): `framesOfWay`.
-// What the shot does not say follows from it by the rules below (order 462): `shotRules`.
+// A `globes` shot as the cut's form writes it (cut/FORM.md), read as a layout of tools/globes.mjs. The camera of a
+// frame is worked out as src/film/moves.ts works it out for a take (`framesOfWay` for the joins), and what the shot
+// does not say follows from it by `shotRules`.
 
 const cfg = loadConfig()
 const RAD = Math.PI / 180
@@ -35,14 +30,9 @@ const under = (mm, limit) => {
 }
 
 /**
- * What a `globes` shot is drawn with beside what it says itself. It names its room, the season whose table, wall and
- * light all its globes stand in. Where a take moves, every globe takes the room's lamps. Where a globe is shaken, the
- * room's wide light is made one and the joins are the wider ones. A globe far out of focus is softened. Two globes that
- * move in one frame stand `SHAKEN_APART_MM` apart, axis to axis: a globe moves from the first frame of its shake, over
- * its landing and until it has settled, less than a beat later, and a shake begins on a whole beat, so two move in one
- * frame where the shake of the one begins on or before the landing of the other. `globes`: each with its `id`, its
- * place `at` and, where it is shaken, `shake` with the frame or beat it begins on (`first`) and the one it lands on
- * (`landing`).
+ * What a `globes` shot is drawn with beside what it says. Two globes move in one frame where the shake of the one
+ * begins on or before the landing of the other: a globe moves until it has settled, less than a beat after its
+ * landing, and a shake begins on a whole beat. `globes`: each with `id`, `at` and its `shake` (`first`, `landing`).
  */
 export function shotRules({ id, room, moves, globes }) {
   if (typeof room !== 'string' || !cfg.seasons.includes(room)) throw new Error(`${id}: a globes shot names its room, the season whose table, wall and light all its globes stand in, and this one names ${room === undefined ? 'none' : String(room)}`)
@@ -138,11 +128,9 @@ function rigsApart(a, b) {
 }
 
 /**
- * The frames a take's way is laid over. A take that stands, the last take and a take that a cut follows keep their own:
- * from the first frame to the last. Where the next take begins exactly on this take's `to`, in the place of the lens,
- * the aim point and the field of view, the way is one frame longer and the take is on its `to` on that next take's
- * first frame. Within `JOIN_GAP` of it the same holds, unless the next take begins nearer to where this take's way,
- * laid over its own frames, is one frame past its last: that take is written the older way and keeps its own frames.
+ * The frames a take's way is laid over: its own, or one more where the next take begins on its `to` (within
+ * `JOIN_GAP`), so that it is on its `to` on that take's first frame. A take that the next one begins one frame further
+ * on from, the older way, keeps its own.
  */
 function framesOfWay(leg, next) {
   const own = leg.last - leg.first
@@ -155,11 +143,8 @@ function framesOfWay(leg, next) {
 }
 
 /**
- * The shot as a layout that moves. `doc` is a plan (its `cameras` and `shots`) or one shot by itself; `pick` names the
- * shot where a plan holds more than one `globes` shot. The answer's `cameraAt` takes a frame of the film at `film.fps`,
- * counted from the shot's first frame, whole or not. The shot names its `room`; a shot without one is refused, and so
- * is one that names its lamps, its joins, its softening or its wide light, which follow from it (`shotRules`). `music`
- * and `ambience` are not the picture's.
+ * The shot as a layout that moves. `doc` is a plan or one shot by itself; `pick` names the shot where a plan holds
+ * several. `cameraAt` takes a frame of the film counted from the shot's first frame, whole or not.
  */
 export function shotLayout(doc, pick) {
   const shots = Array.isArray(doc.shots) ? doc.shots : [doc]
