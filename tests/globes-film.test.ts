@@ -807,44 +807,58 @@ const ROOT = rel('out', 'work', 'tests', `globes-film-${process.pid}`)
 const LONG = 20 * 60 * 1000
 
 describe.skipIf(!built || renderBusy() !== null)('a globes shot drawn by the page, where the workspace holds a build of this source and no render runs', () => {
-  const drawn: Record<string, Buffer> = {}
-  let session: Any | null = null
   const planFile = (p: Plan): string => {
     fs.mkdirSync(ROOT, { recursive: true })
     const file = path.join(ROOT, `${p.id}.json`)
     fs.writeFileSync(file, JSON.stringify(p, null, 2))
     return file
   }
-  const animatic = async (p: Plan, frame: number, into: string): Promise<{ png: Buffer; record: Any; files: string[] }> => {
+  type Drawn = { png: Buffer; record: Any; files: string[] }
+  /** The animatic opens a session of its own, so it is asked only where this file holds none. */
+  const animatic = async (p: Plan, frame: number, into: string): Promise<Drawn> => {
     const dir = path.join(ROOT, into)
     await drawnAnimatic({ plan: planFile(p), tier: TIER, format: FORMAT, first: frame, last: frame, join: 'no', frames: dir }, () => {})
     return { png: fs.readFileSync(path.join(dir, frameName(frame))), record: readJson(path.join(dir, 'frames.json')), files: fs.readdirSync(dir).filter((f) => f.endsWith('.png')) }
   }
-  const pageOf = async (p: Plan): Promise<Any> => {
-    session ??= await Session.open({ what: 'tests/globes-film.test.ts', say: () => {} })
-    const page = await session!.page({ format: FORMAT })
+  let asked = 0
+  let reference: Promise<Drawn> | null = null
+  /** The frame of the small plan through the animatic: drawn by the first case that asks for it, in whatever order the cases run. */
+  const first = (): Promise<Drawn> =>
+    (reference ??= animatic(plan, FRAME, `first-${++asked}`).catch((err: unknown) => {
+      reference = null
+      throw err
+    }))
+  /** A session of one case: opened in it and closed in it, whatever the case finds, so that no lock is left behind. */
+  const withSession = async (work: (session: Any) => Promise<void>): Promise<void> => {
+    const session = await Session.open({ what: 'tests/globes-film.test.ts', say: () => {} })
+    try {
+      await work(session)
+    } finally {
+      await session.close()
+    }
+  }
+  const pageOf = async (session: Any, p: Plan): Promise<Any> => {
+    const page = await session.page({ format: FORMAT })
     await page.evaluate((q: unknown) => (window as Any).showcase.dev.usePlan(q), p)
     return page
   }
-  const own = async (page: Any, frame: number): Promise<Buffer> => {
+  const own = async (session: Any, page: Any, frame: number): Promise<Buffer> => {
     await page.evaluate(([i, t]: [number, string]) => (window as Any).showcase.renderFilmFrame(i, t), [frame, TIER])
-    return session!.grab(page)
+    return session.grab(page)
   }
-  const close = async (page: Any): Promise<void> => {
+  const close = async (session: Any, page: Any): Promise<void> => {
     await page.context().close()
-    session!.pages.delete(page)
+    session.pages.delete(page)
   }
 
-  afterAll(async () => {
-    if (session) await session.close()
+  afterAll(() => {
     fs.rmSync(ROOT, { recursive: true, force: true })
   })
 
   it(
     'draws a frame of a globes shot of a small plan through the animatic: one picture of the format, written down under its shot with the seasons of its globes',
     async () => {
-      const got = await animatic(plan, FRAME, 'first')
-      drawn.first = got.png
+      const got = await first()
       expect(got.files).toEqual([frameName(FRAME)])
       const meta = await sharp(got.png).metadata()
       expect([meta.width, meta.height]).toEqual([W, H])
@@ -861,8 +875,9 @@ describe.skipIf(!built || renderBusy() !== null)('a globes shot drawn by the pag
   it(
     'draws the same bytes on a second run into another folder',
     async () => {
+      const once = await first()
       const again = await animatic(plan, FRAME, 'second')
-      expect(sha256(again.png)).toBe(sha256(drawn.first))
+      expect(sha256(again.png)).toBe(sha256(once.png))
     },
     LONG,
   )
@@ -887,26 +902,28 @@ describe.skipIf(!built || renderBusy() !== null)('a globes shot drawn by the pag
   it(
     "gives the same bytes by the film's own drawing, from the camera the cut gives the frame, with the count summed over both globes",
     async () => {
-      const page = await pageOf(plan)
-      const seen = await page.evaluate((i: number) => (window as Any).showcase.dev.placed.shot(i), FRAME)
-      const pose = framePose(cut, FRAME)
-      expect([seen.shot, seen.first, seen.last, seen.room, seen.moves]).toEqual(['pair', FIRST, FIRST + bar - 1, 'winter', true])
-      expect(seen.globes).toEqual([
-        { id: 'left', season: 'winter', at: [-150, 0], shake: null },
-        { id: 'right', season: 'spring', at: [150, 0], shake: { to: 'summer', first: FIRST, landing: FIRST + bar } },
-      ])
-      const numbers = [...seen.camera.position, ...seen.camera.aim, seen.camera.fovDeg, seen.camera.focusMm, seen.camera.apertureMm]
-      const wanted = [pose.position.x, pose.position.y, pose.position.z, pose.aim.x, pose.aim.y, pose.aim.z, pose.fovDeg, pose.focusMm, pose.apertureMm]
-      numbers.forEach((v: number, k: number) => expect(v, `number ${k} of the camera`).toBeCloseTo(wanted[k], 9))
-      expect(await page.evaluate((i: number) => (window as Any).showcase.dev.placed.shot(i), FIRST - 1)).toBe(null)
-      const run = new Run(session, { looks: false, say: () => {} })
-      const png = await run.frame(track('film'), page, FRAME)
-      expect(sha256(png)).toBe(sha256(drawn.first))
-      const sane = await run.sanity(page)
-      expect([sane.invalid, sane.pixels, sane.first]).toEqual([0, 2 * (await page.evaluate(() => (window as Any).showcase.dev.sanity().pixels)), null])
-      drawn.after = await run.frame(track('film'), page, FIRST - 1)
-      await expect(page.evaluate(([i, t]: [number, string]) => (window as Any).showcase.renderFilmFrame(i, t), [FRAME, TIER])).rejects.toThrow(`frame ${FRAME} lies in the globes shot pair: one call of the page draws one globe`)
-      await close(page)
+      const through = await first()
+      await withSession(async (session) => {
+        const page = await pageOf(session, plan)
+        const seen = await page.evaluate((i: number) => (window as Any).showcase.dev.placed.shot(i), FRAME)
+        const pose = framePose(cut, FRAME)
+        expect([seen.shot, seen.first, seen.last, seen.room, seen.moves]).toEqual(['pair', FIRST, FIRST + bar - 1, 'winter', true])
+        expect(seen.globes).toEqual([
+          { id: 'left', season: 'winter', at: [-150, 0], shake: null },
+          { id: 'right', season: 'spring', at: [150, 0], shake: { to: 'summer', first: FIRST, landing: FIRST + bar } },
+        ])
+        const numbers = [...seen.camera.position, ...seen.camera.aim, seen.camera.fovDeg, seen.camera.focusMm, seen.camera.apertureMm]
+        const wanted = [pose.position.x, pose.position.y, pose.position.z, pose.aim.x, pose.aim.y, pose.aim.z, pose.fovDeg, pose.focusMm, pose.apertureMm]
+        numbers.forEach((v: number, k: number) => expect(v, `number ${k} of the camera`).toBeCloseTo(wanted[k], 9))
+        expect(await page.evaluate((i: number) => (window as Any).showcase.dev.placed.shot(i), FIRST - 1)).toBe(null)
+        const run = new Run(session, { looks: false, say: () => {} })
+        const png = await run.frame(track('film'), page, FRAME)
+        expect(sha256(png)).toBe(sha256(through.png))
+        const sane = await run.sanity(page)
+        expect([sane.invalid, sane.pixels, sane.first]).toEqual([0, 2 * (await page.evaluate(() => (window as Any).showcase.dev.sanity().pixels)), null])
+        await expect(page.evaluate(([i, t]: [number, string]) => (window as Any).showcase.renderFilmFrame(i, t), [FRAME, TIER])).rejects.toThrow(`frame ${FRAME} lies in the globes shot pair: one call of the page draws one globe`)
+        await close(session, page)
+      })
     },
     LONG,
   )
@@ -914,10 +931,19 @@ describe.skipIf(!built || renderBusy() !== null)('a globes shot drawn by the pag
   it(
     "draws a frame of one globe after a frame of several as the page's own call draws it on a page that has drawn nothing",
     async () => {
-      const page = await pageOf(plan)
-      const fresh = await own(page, FIRST - 1)
-      await close(page)
-      expect(sha256(drawn.after)).toBe(sha256(fresh))
+      await withSession(async (session) => {
+        const page = await pageOf(session, plan)
+        expect((await page.evaluate((i: number) => (window as Any).showcase.dev.placed.shot(i), FRAME)).shot).toBe('pair')
+        const run = new Run(session, { looks: false, say: () => {} })
+        const several = await run.frame(track('film'), page, FRAME)
+        const after = await run.frame(track('film'), page, FIRST - 1)
+        await close(session, page)
+        const blank = await pageOf(session, plan)
+        const fresh = await own(session, blank, FIRST - 1)
+        await close(session, blank)
+        expect(sha256(after)).toBe(sha256(fresh))
+        expect(sha256(several)).not.toBe(sha256(after))
+      })
     },
     LONG,
   )
@@ -925,16 +951,16 @@ describe.skipIf(!built || renderBusy() !== null)('a globes shot drawn by the pag
   it(
     "draws a film without a globes shot as the page's own call draws it: through the animatic and by the film's own drawing, the same bytes",
     async () => {
-      await session!.close()
-      session = null
       const got = await animatic(plain, 0, 'plain')
       expect([got.record.frames[0].shot, got.record.frames[0].season]).toEqual(['open', 'winter'])
-      const page = await pageOf(plain)
-      const fresh = await own(page, 0)
-      expect(sha256(got.png)).toBe(sha256(fresh))
-      const run = new Run(session, { looks: false, say: () => {} })
-      expect(sha256(await run.frame(track('film'), page, 0))).toBe(sha256(fresh))
-      await close(page)
+      await withSession(async (session) => {
+        const page = await pageOf(session, plain)
+        const fresh = await own(session, page, 0)
+        expect(sha256(got.png)).toBe(sha256(fresh))
+        const run = new Run(session, { looks: false, say: () => {} })
+        expect(sha256(await run.frame(track('film'), page, 0))).toBe(sha256(fresh))
+        await close(session, page)
+      })
     },
     LONG,
   )
