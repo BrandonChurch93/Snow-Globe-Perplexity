@@ -388,8 +388,8 @@
         },
         {
           "path": "fall/base-fall.glb",
-          "bytes": 1270792,
-          "sha": "a313155045763c3a"
+          "bytes": 1320828,
+          "sha": "4f1d72ca492befa8"
         },
         {
           "path": "fall/base-iron-detail.lin.tile.w1024.first.webp",
@@ -423,8 +423,8 @@
         },
         {
           "path": "fall/village-fall.glb",
-          "bytes": 7994536,
-          "sha": "f650750ce7939d89"
+          "bytes": 8010348,
+          "sha": "af9d57b2c7984c74"
         },
         {
           "path": "fall/village-litter.srgb.tile.w1024.png",
@@ -715,8 +715,8 @@
         },
         {
           "path": "fall/base-fall.glb",
-          "bytes": 2864688,
-          "sha": "cffb093dba66b97b"
+          "bytes": 2947836,
+          "sha": "393506636a499efa"
         },
         {
           "path": "fall/base-iron-detail.lin.tile.w1024.png",
@@ -745,8 +745,8 @@
         },
         {
           "path": "fall/village-fall.glb",
-          "bytes": 23235996,
-          "sha": "56369b193eb9f398"
+          "bytes": 23285532,
+          "sha": "9b7d3ef10698dc0b"
         },
         {
           "path": "fall/village-litter.srgb.tile.w1024.png",
@@ -760,6 +760,6 @@
     "winter": "729ac9d97b54e2a8",
     "spring": "167b8d50a2da4cd2",
     "summer": "a1007438db5ab383",
-    "fall": "2df44b67cc62672d"
+    "fall": "b3397fbdfd9f0125"
   }
 }

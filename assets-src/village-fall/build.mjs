@@ -242,47 +242,77 @@ function pumpkin(o) {
   const inner = []
   const tone = lin('#e2681a')
   const deep = lin('#4a1604')
-  for (let j = 0; j <= nv; j++)
-    for (let i = 0; i <= nu; i++) {
-      const th = (i / nu) * TAU - Math.PI
-      const ph = 0.0015 + (j / nv) * (Math.PI - 0.003)
-      const p = shell(th, ph, 1)
-      const q = shell(th, ph, 0.84)
-      pos.push(p[0], p[1], p[2])
-      inner.push(q[0], q[1], q[2])
-      const low = smooth(-0.9, 0.2, p[1] / H)
-      const c = mul3(mix3(deep, tone, 0.04 + 0.96 * smooth(0.16, 0.86, p[3])), (0.5 + 0.5 * low) * (0.78 + 0.3 * noise(th * 5, ph * 7, 3 + o.r) + 0.24 * noise(th * 19, ph * 23, 7 + o.r)))
-      col.push(c[0], c[1], c[2])
-      cut.push(Math.abs(th) < 1.2 && face(th, p[1] / H))
-    }
+  const thAt = (i) => (i / nu) * TAU - Math.PI
+  const phAt = (j) => 0.0015 + (j / nv) * (Math.PI - 0.003)
+  // One point of the gourd: its place on the skin and on the inside of the rind, its colour, and whether the face is cut there.
+  const point = (th, ph) => {
+    const p = shell(th, ph, 1)
+    const q = shell(th, ph, 0.84)
+    pos.push(p[0], p[1], p[2])
+    inner.push(q[0], q[1], q[2])
+    const low = smooth(-0.9, 0.2, p[1] / H)
+    const c = mul3(mix3(deep, tone, 0.04 + 0.96 * smooth(0.16, 0.86, p[3])), (0.5 + 0.5 * low) * (0.78 + 0.3 * noise(th * 5, ph * 7, 3 + o.r) + 0.24 * noise(th * 19, ph * 23, 7 + o.r)))
+    col.push(c[0], c[1], c[2])
+    return Math.abs(th) < 1.2 && face(th, p[1] / H)
+  }
+  for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) cut.push(point(thAt(i), phAt(j)))
   const row = nu + 1
+  const grid = row * (nv + 1)
   const body = []
-  const hole = []
   const rim = []
-  const gone = (a, b, c) => cut[a] && cut[b] && cut[c]
-  const quadGone = new Uint8Array(nu * nv)
-  for (let j = 0; j < nv; j++)
-    for (let i = 0; i < nu; i++) {
-      const a = j * row + i
-      const b = a + 1
-      const c = a + row
-      const d = c + 1
-      const g = gone(a, c, b) && gone(b, c, d)
-      quadGone[j * nu + i] = g ? 1 : 0
-      ;(g ? hole : body).push(a, c, b, b, c, d)
+  // A carved pumpkin's face is cut along the outline of the carving, not along the squares of the grid: the film sees
+  // the door's and the tree's alike from near. Where the outline crosses a side of a square a point is set on it (found
+  // by halving), each square keeps the part of itself that is skin, and the wall of the rind runs from one such point
+  // to the next.
+  const isCut = (th, ph) => Math.abs(th) < 1.2 && face(th, shell(th, ph, 1)[1] / H)
+  const crossings = new Map()
+  const crossing = (i0, j0, i1, j1) => {
+    const key = i0 < i1 || j0 < j1 ? `${i0},${j0},${i1},${j1}` : `${i1},${j1},${i0},${j0}`
+    if (crossings.has(key)) return crossings.get(key)
+    // from the cut end (0) to the kept end (1)
+    const from = cut[j0 * row + i0] ? [i0, j0] : [i1, j1]
+    const to = cut[j0 * row + i0] ? [i1, j1] : [i0, j0]
+    let lo = 0
+    let hi = 1
+    for (let k = 0; k < 24; k++) {
+      const t = (lo + hi) / 2
+      if (isCut(thAt(from[0] + (to[0] - from[0]) * t), phAt(from[1] + (to[1] - from[1]) * t))) lo = t
+      else hi = t
     }
-  const open = (i, j) => i >= 0 && j >= 0 && i < nu && j < nv && quadGone[j * nu + i]
+    const t = clamp((lo + hi) / 2, 0.02, 0.98)
+    const index = pos.length / 3
+    point(thAt(from[0] + (to[0] - from[0]) * t), phAt(from[1] + (to[1] - from[1]) * t))
+    crossings.set(key, index)
+    return index
+  }
   for (let j = 0; j < nv; j++)
     for (let i = 0; i < nu; i++) {
-      if (!open(i, j)) continue
-      const a = j * row + i
-      const b = a + 1
-      const c = a + row
-      const d = c + 1
-      if (!open(i - 1, j)) rim.push([a, c])
-      if (!open(i + 1, j)) rim.push([d, b])
-      if (!open(i, j - 1)) rim.push([b, a])
-      if (!open(i, j + 1)) rim.push([c, d])
+      // the corners of the square, the way its two triangles turn
+      const corner = [[i, j], [i, j + 1], [i + 1, j + 1], [i + 1, j]]
+      const at = corner.map(([ci, cj]) => cj * row + ci)
+      const gone = at.map((v) => cut[v])
+      const count = gone.filter(Boolean).length
+      if (count === 0) {
+        body.push(at[0], at[1], at[3], at[3], at[1], at[2])
+        continue
+      }
+      if (count === 4) continue
+      // The skin of the square as one outline, or as two corners when the cut runs through its middle.
+      const loop = []
+      for (let k = 0; k < 4; k++) {
+        const n = (k + 1) % 4
+        if (!gone[k]) loop.push({ v: at[k], set: false })
+        if (gone[k] !== gone[n]) loop.push({ v: crossing(corner[k][0], corner[k][1], corner[n][0], corner[n][1]), set: true })
+      }
+      const through = count === 2 && gone[0] === gone[2] && isCut(thAt(i + 0.5), phAt(j + 0.5))
+      const parts = through ? (loop[0].set ? [loop.slice(0, 3), loop.slice(3)] : [[loop[5], loop[0], loop[1]], loop.slice(2, 5)]) : [loop]
+      for (const part of parts) {
+        for (let k = 1; k + 1 < part.length; k++) body.push(part[0].v, part[k].v, part[k + 1].v)
+        for (let k = 0; k < part.length; k++) {
+          const n = part[(k + 1) % part.length]
+          if (part[k].set && n.set) rim.push([n.v, part[k].v])
+        }
+      }
     }
   const g = new THREE.BufferGeometry()
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
@@ -311,13 +341,13 @@ function pumpkin(o) {
   glow.add(rg, { matrix: M, surf: [0, pumpkinList.length / 6], uv: () => [0, 0] })
 
   const ic = []
-  for (let k = 0; k < inner.length; k += 3) {
+  for (let k = 0; k < grid * 3; k += 3) {
     const up = inner[k + 1] / (H * 0.84)
     const c = mul3(hot, 0.75 + 0.5 * (1 - smooth(-0.9, 0.5, up)))
     ic.push(c[0], c[1], c[2])
   }
   const ig = new THREE.BufferGeometry()
-  ig.setAttribute('position', new THREE.Float32BufferAttribute(inner.map((v) => v * 0.99), 3))
+  ig.setAttribute('position', new THREE.Float32BufferAttribute(inner.slice(0, grid * 3).map((v) => v * 0.99), 3))
   ig.setAttribute('color', new THREE.Float32BufferAttribute(ic, 3))
   const all = []
   for (let j = 0; j < nv; j += 4)
