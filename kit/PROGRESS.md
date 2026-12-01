@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 399 · 2026-12-01 16:39 UTC
+Status 400 · 2026-12-01 17:08 UTC
 
-- `out/stills/status/status-399-1.jpg`: Still 775. My own sheet of the second moving draft, seconds 0 to 24, one picture a second taken at each half second, each with its time and its take's name. It opens with winter's dome filling the picture and is back at the whole globe by 1.5 s. Then it goes close, the cottage door with wreath and lamp, the steps and the frozen pond, the carved base with icicles, the foot of the tree, the crown and the star. Then the first shake and spring going in. Lowest quality, not the film for review.
-- `out/stills/status/status-399-2.jpg`: Still 776. My own sheet of the draft's seconds 25 to 49. Spring's crown in blossom, the tulips close through soft petals, the mossy base and the rise over its rim to the village, the second shake. Then summer whole as the camera goes round it, the yard with sunflowers and lanterns, the shells and sea glass on the base, the lanterns close, and three globes in one picture at 48.5 and 49.5 s. Lowest quality, not the film for review.
-- `out/stills/status/status-399-3.jpg`: Still 777. My own sheet of the draft's seconds 50 to 76. The third shake into fall, in through gold flecks to the cottage with its purple and green windows, the carved faces burning on the base, the rise into the tree. From 65.5 s the close glide along the globes in their changes, and from 70.5 s four globes in one picture on a diagonal, the fourth still a green ball in its change at 70.5 s. Lowest quality, not the film for review.
-- `out/stills/status/status-399-4.jpg`: Still 778. Four pictures of the draft at its own size with their times. Winter's door at 5.5 s, spring's tulips behind soft petals at 29.5 s, three globes at 49.5 s with summer nearest, and the film's last second at 76.5 s with winter, spring, summer and fall on a diagonal, fall nearest. Drawn at the lowest quality at 960x540, so grain and soft edges here are the draft's.
+- `out/stills/status/status-400-1.jpg`: Still 779. The joiner's sheet of the second moving draft, five takes in rows of three pictures, the first, middle and last frame of each. The first shake from winter into spring, spring's way in from the whole globe to the cottage, the crown of blossom, the tulips close behind soft petals, and the rise from the mossy base over its rim to the village. Lowest quality, every second frame, not the film for review.
+- `out/stills/status/status-400-2.jpg`: Still 780. The joiner's sheet of the next five takes. The second shake from spring into summer, the whole summer globe as the camera goes round to its left side, the yard with the cottage, the lanterns, the sunflowers and the pond's shore, the shells and sea glass on the base seen close, and the lanterns close from the gable to the trunk. Lowest quality, not the film for review.
+- `out/stills/status/status-400-3.jpg`: Still 781. The joiner's sheet of the next five takes. Three globes in one picture with summer nearest, the third shake from summer into fall, fall's way in from the whole globe to the cottage with its purple and green windows, the carved faces burning on the base, and the rise from the yard past the lamp back to the whole tree among gold sparks. Lowest quality, not the film for review.
+- `out/stills/status/status-400-4.jpg`: Still 782. The joiner's sheet of the last two takes, both with several globes. The close glide along the globes while they are shaken one after another, with clouded white domes in their changes, and the last picture, four globes on a diagonal, the fourth still a white ball at its first frame and fall with its lit faces at the middle and the last frame. Lowest quality, not the film for review.
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-12-01 16:39 UTC
-clock: phase 6, tick of 26.8 minutes
-phase 6: 133.83 h used of its 12.00 h box
-allowance (after the review): 133.83 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 133.83 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-12-01 17:08 UTC
+clock: phase 6, tick of 29.1 minutes
+phase 6: 134.31 h used of its 12.00 h box
+allowance (after the review): 134.31 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 134.31 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
