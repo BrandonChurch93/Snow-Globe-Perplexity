@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 390 · 2026-12-01 12:33 UTC
+Status 391 · 2026-12-01 12:57 UTC
 
-- `out/stills/status/status-390-1.jpg`: Still 739. The first helper machine's picture of film frame 3311, the last frame of the move in to fall's cottage door, drawn at 3840x2160 at the final quality and made smaller. Close on the cottage's front, the arched plank door, a purple window, green windows, the lit lamppost, the door pumpkin with its lit face beside the stepping stones, the trunk at the right, the pond blurred in the foreground, gold round lights out of focus. Drawn at the code on the main branch now.
-- `out/stills/status/status-390-2.jpg`: Still 740. The second helper machine's picture of film frame 3599, the last frame of the rise from the lamp to the bats, drawn at 3840x2160 at the final quality and made smaller. The dark upper dome full of gold sparks as short bright bars and round discs, the crack in the glass as soft grey bands at the upper left, two flat black bats at the right, bare twig tips at the lower right. Drawn at the code on the main branch now.
-- `out/stills/status/status-390-3.jpg`: Still 741. The third helper machine's picture of film frame 3672, the middle frame of the take along fall's base, drawn at 3840x2160 at the final quality and made smaller. Three carved faces lit from within among dark thorny vines, gold speckled light on the vines at the left, cream runs of wax at the top edge, three pale pools of wax on the table, the faces' glow mirrored in the blurred table.
-- `out/stills/status/status-390-4.jpg`: Still 742. The third helper machine's cut at own size out of film frame 3743, the last frame of the take along fall's base. Dark vines before the grey stone wall, the white shine on the vines broken into small square blocks and the wall in the same blocks, below them the middle pool of wax as a lumpy shape with flat white patches. Faults that stand at 4K, not mended yet.
+- `out/stills/status/status-391-1.jpg`: Still 743. A cut at own size out of the third helper machine's 4K picture of film frame 3743, the last frame of the take along fall's base. The middle carved face, a dark ribbed pumpkin with triangle eyes and a zigzag mouth lit cream with orange blotches. At the lower right the mouth runs past the outline and an orange slab stands outside it. The left outline is ragged. Behind it the grey wall with a shine in small square blocks. Faults, not mended yet.
+- `out/stills/status/status-391-2.jpg`: Still 744. A cut at own size out of the second helper machine's 4K picture of film frame 3312, the first frame of fall's rise. The teal pond with the lamp's broad pale gleam, blurred orange leaves on the water, stones and grass at the far bank. Left of the middle one small patch of hard dark dots, and a fine grain over the gleam. Faults, not mended yet.
+- `out/stills/status/status-391-3.jpg`: Still 745. A cut at own size out of the third helper machine's 4K picture of film frame 3600, the first frame of the take along fall's base. The left carved face, a dark ribbed pumpkin with slanted triangle eyes and a zigzag grin lit cream with orange blotches. An orange crescent stands outside the body at its left and under its chin. Vines with gold dashes at both sides, a dark plank wall behind. A fault, not mended yet.
+- `out/stills/status/status-391-4.jpg`: Still 746. The second helper machine's picture of film frame 3456, the middle of fall's rise from the lamp to the bats, drawn at 3840x2160 at the final quality and made smaller. The cottage with green windows and a purple one, the door pumpkin, the lit lamppost, the trunk with warm light on its bark, a second pumpkin at the right, gold sparks and leaves as soft discs in front, a teal sky.
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-12-01 12:33 UTC
-clock: phase 6, tick of 71.6 minutes
-phase 6: 129.72 h used of its 12.00 h box
-allowance (after the review): 129.72 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 129.72 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-12-01 12:57 UTC
+clock: phase 6, tick of 24.4 minutes
+phase 6: 130.13 h used of its 12.00 h box
+allowance (after the review): 130.13 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 130.13 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
