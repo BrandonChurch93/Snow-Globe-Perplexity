@@ -143,19 +143,19 @@ export function coverOf(track) {
   return { parts, gaps, stale, unused, total, frames, first, last, lastWanted, complete, contiguous: parts.length > 0 && gaps.length === 0 }
 }
 
-function framesOnDisk() {
+function framesOnDisk(root) {
   const dirs = []
-  if (!fs.existsSync(FRAMES_ROOT)) return dirs
-  for (const name of fs.readdirSync(FRAMES_ROOT)) {
-    const dir = path.join(FRAMES_ROOT, name)
+  if (!fs.existsSync(root)) return dirs
+  for (const name of fs.readdirSync(root)) {
+    const dir = path.join(root, name)
     if (!fs.statSync(dir).isDirectory()) continue
     dirs.push({ dir, count: fs.readdirSync(dir).filter((f) => f.endsWith('.png')).length, at: fs.statSync(dir).mtimeMs })
   }
   return dirs
 }
 
-function makeRoom(mine, wanted) {
-  const others = framesOnDisk().filter((d) => d.dir !== mine).sort((a, b) => a.at - b.at)
+function makeRoom(mine, wanted, root) {
+  const others = framesOnDisk(root).filter((d) => d.dir !== mine).sort((a, b) => a.at - b.at)
   let held = others.reduce((n, d) => n + d.count, 0)
   const dropped = []
   while (others.length && (held + wanted > cfg.sandbox.maxFramesOnDisk || freeDiskGb() < cfg.sandbox.minFreeDiskGb)) {
@@ -201,11 +201,13 @@ function checkPng(buffer, format, what) {
 export const FLAT_FRAMES = { film: [], loop: [], opening: null }
 
 export class Run {
-  constructor(session, { by = 'builder', looks = true, say = console.log } = {}) {
+  // `frames` is where the frames of a chunk lie while it is drawn: the checkout's, or a test's own folder.
+  constructor(session, { by = 'builder', looks = true, say = console.log, frames = FRAMES_ROOT } = {}) {
     this.session = session
     this.by = by
     this.looks = looks
     this.say = say
+    this.framesRoot = frames
     this.pages = new Map()
     this.shots = new WeakMap()
     this.laid = new WeakMap()
@@ -278,8 +280,29 @@ export class Run {
     return png
   }
 
+  /**
+   * A chunk's record names the compositor where the chunk holds a frame of several globes (`renderChunk`). One that names
+   * none and holds such a frame is of an earlier tool, and counts as another's, as the entry of such a frame in a drawn
+   * folder's record does (tools/lib/globes-hash.mjs). The page says which frames those are, so it is asked here, where the
+   * chunks are drawn, and of a film only.
+   */
+  async unnamed(track, c, record) {
+    if (track.kind !== 'film' || record.compositor !== undefined) return false
+    const page = await this.page(track)
+    for (const index of c.frames) if (await this.several(track, page, index)) return true
+    return false
+  }
+
   async renderChunks(track, chunks, total, each = null) {
-    const todo = chunks.filter((c) => !chunkRecord(chunkFile(track, c), track))
+    const todo = []
+    for (const c of chunks) {
+      const record = chunkRecord(chunkFile(track, c), track)
+      if (!record) todo.push(c)
+      else if (await this.unnamed(track, c, record)) {
+        todo.push(c)
+        this.say(`chunk ${c.first}-${c.last} (${c.id}): it holds frames of several globes and its record names no compositor, so it is drawn again`)
+      }
+    }
     for (const c of chunks) if (!todo.includes(c)) this.say(`chunk ${c.first}-${c.last} (${c.id}): reused ${short(chunkFile(track, c))}`)
     this.pending += todo.reduce((n, c) => n + c.frames.length, 0)
     const made = []
@@ -292,7 +315,7 @@ export class Run {
 
   async renderChunk(track, c, total) {
     const file = chunkFile(track, c)
-    const dir = path.join(FRAMES_ROOT, `${track.name}-${track.format.id}-${track.tier}-${c.first}-${c.last}`)
+    const dir = path.join(this.framesRoot, `${track.name}-${track.format.id}-${track.tier}-${c.first}-${c.last}`)
     const page = await this.page(track)
     const info0 = await page.evaluate(() => window.showcase.info())
     const pack = track.kind === 'opening' ? packNow(track) : null
@@ -303,7 +326,7 @@ export class Run {
     const key = { engineHash: info0.engineHash, seasonHashes: info0.seasonHashes, format: track.format.id, tier: track.tier, assets: info0.assets, kind: track.kind, card: !!track.graphics, browser: this.session.browserVersion, ...from, ...by }
     const keyFile = path.join(dir, 'frames.json')
     if (fs.existsSync(dir) && !(fs.existsSync(keyFile) && JSON.stringify(readJson(keyFile)) === JSON.stringify(key))) fs.rmSync(dir, { recursive: true, force: true })
-    const dropped = makeRoom(dir, c.frames.length)
+    const dropped = makeRoom(dir, c.frames.length, this.framesRoot)
     if (dropped.length) this.say(`dropped frames left by other chunks to stay under sandbox.maxFramesOnDisk: ${dropped.join(', ')}`)
     fs.mkdirSync(dir, { recursive: true })
     writeJson(keyFile, key)

@@ -13,10 +13,12 @@ import { cameraKeys, loopCamera, takeCameras } from '../src/film/moves'
 const box = vi.hoisted(() => ({ session: null as unknown, lay: null as unknown as (i: number) => Promise<Buffer> }))
 
 vi.mock('../tools/lib/page.mjs', async (original) => ({ ...(await original<Record<string, unknown>>()), Session: { open: async () => box.session } }))
+// A chunk's drawing makes room on the disk where it is short (tools/lib/frames.mjs): a test has its own folder and asks nothing of the machine's.
+vi.mock('../tools/lib/browser.mjs', async (original) => ({ ...(await original<Record<string, unknown>>()), freeDiskGb: () => 1024 }))
 vi.mock('../tools/lib/globes-film.mjs', async (original) => ({ ...(await original<Record<string, unknown>>()), globesFrame: async ({ index }: { index: number }) => ({ png: await box.lay(index), seasons: 'winter, spring' }) }))
 
 const { drawFrames, frameName, gatherFrames, joinDrawn } = await import('../tools/lib/drawn.mjs')
-const { chunkRecord, makeTrack } = await import('../tools/lib/frames.mjs')
+const { Run, chunkFile, chunkRecord, makeTrack, planChunks, short } = await import('../tools/lib/frames.mjs')
 const { compositorFiles, compositorHash } = await import('../tools/lib/globes-hash.mjs')
 const { engineFiles, engineHash, hashList } = await import('../tools/lib/hashes.mjs')
 const { currentSeasonHashes } = await import('../tools/lib/page.mjs')
@@ -275,4 +277,100 @@ describe('a chunk of the film: its record is held against the compositor where i
     write(`${file}.json`, { ...record, engineHash: OTHER })
     expect(chunkRecord(file, track)).toBe(null)
   })
+
+  /** A picture of the film's own size that is not one flat value: a chunk's drawing refuses any other. */
+  const wide = (i: number, tint = 0): Promise<Buffer> =>
+    sharp({ create: { width: config.formats.preview.width, height: config.formats.preview.height, channels: 3, background: { r: i % 256, g: 80 + tint, b: 120 } } })
+      .composite([{ input: { create: { width: 64, height: 64, channels: 3, background: { r: 250, g: 250, b: 250 } } }, left: 32 + (i % 200), top: 32 }])
+      .png()
+      .toBuffer()
+
+  /** A run on a page that draws nothing, as `standIn` gives it, of this source's build: what it draws is written down, a one-globe frame as its number, a frame of several globes as `laid` and its number. */
+  function chunkRun(name: string): { run: Any; track: Any; drawn: string[]; said: string[] } {
+    const drawn: string[] = []
+    const said: string[] = []
+    let now = -1
+    const info = { engineHash: engineHash(), seasonHashes: currentSeasonHashes(), format: 'preview', tier: 'draft', assets: 'full', standIns: [], counts: {} }
+    const showcase = {
+      info: () => info,
+      film: () => ({ shots: cut.spans.map((s) => ({ id: s.shot.id, kind: s.shot.kind, first: s.first, last: s.last })) }),
+      renderFilmFrame: (i: number) => {
+        now = i
+        drawn.push(String(i))
+      },
+      dev: { sanity: () => ({ invalid: 0 }) },
+    }
+    const page = {
+      errors: [] as string[],
+      evaluate: async (fn: (arg: unknown) => unknown, arg: unknown) => {
+        ;(globalThis as Any).window = { showcase }
+        return fn(arg)
+      },
+    }
+    const session = {
+      browserVersion: MADE.browser,
+      page: async () => page,
+      grab: async () => wide(now),
+      record: (i: Any, extra: Any) => ({ engineHash: i.engineHash, seasonHashes: i.seasonHashes, format: i.format, tier: i.tier, assets: i.assets, diagnostic: '', ...MADE, ...extra }),
+    }
+    box.lay = (i) => {
+      drawn.push(`laid ${i}`)
+      return wide(i, 40)
+    }
+    const dir = at(name)
+    fs.mkdirSync(dir, { recursive: true })
+    // one frame is kept from each chunk; the tool's own list is empty where none is named, which gives its numbers no kind
+    const track = makeTrack({ kind: 'film', name: 'film-b', dir, format: 'preview', tier: 'draft', fps: config.film.previewFps, keep: [142, 144] as never[] })
+    return { run: new Run(session, { looks: false, say: (line: string) => said.push(line), frames: at(`${name}-frames`) }), track, drawn, said }
+  }
+
+  // The last two frames of the shot of one globe and the first two of the shot of two, at the film's preview rate.
+  const chunksOf = (track: Any): Any[] => planChunks(track, [{ id: 'open', first: 140, last: 143 }, { id: 'row', first: 144, last: 147 }])
+
+  it(
+    "writes this compositor into the record of a chunk that holds frames of several globes and into the record of a frame kept from it, by the chunk's own drawing, and none into those of a chunk of one-globe frames",
+    async () => {
+      const { run, track, drawn } = chunkRun('written')
+      const [one, several] = chunksOf(track)
+      expect([one.frames, several.frames]).toEqual([[140, 142], [144, 146]])
+      const made = await run.renderChunks(track, [one, several], list.frameCount)
+      expect(drawn).toEqual(['140', '142', 'laid 144', 'laid 146'])
+      expect(made.map((m: Any) => m.record.compositor)).toEqual([undefined, compositorHash()])
+      expect('compositor' in read(`${chunkFile(track, one)}.json`)).toBe(false)
+      expect(read(`${chunkFile(track, several)}.json`).compositor).toBe(compositorHash())
+      expect('compositor' in read(path.join(track.dir, 'frame-142.png.json'))).toBe(false)
+      expect(read(path.join(track.dir, 'frame-144.png.json')).compositor).toBe(compositorHash())
+      expect(chunkRecord(chunkFile(track, one), track)).toMatchObject({ first: 140, last: 142, frames: 2 })
+      expect(chunkRecord(chunkFile(track, several), track)).toMatchObject({ first: 144, last: 146, frames: 2, compositor: compositorHash() })
+    },
+    120000,
+  )
+
+  it(
+    'draws again a chunk that holds frames of several globes and whose record names no compositor, which is of an earlier tool, and takes as they are a chunk of one-globe frames that names none and a chunk of this compositor',
+    async () => {
+      const { run, track, drawn, said } = chunkRun('earlier')
+      const [one, several] = chunksOf(track)
+      await run.renderChunks(track, [one, several], list.frameCount)
+      const file = chunkFile(track, several)
+      const { compositor, ...earlier } = read(`${file}.json`)
+      expect(compositor).toBe(compositorHash())
+      drawn.length = 0
+      said.length = 0
+      await run.renderChunks(track, [one, several], list.frameCount)
+      expect(drawn, 'both chunks are of this checkout').toEqual([])
+      write(`${file}.json`, earlier)
+      expect(chunkRecord(file, track), 'the record by itself does not say which frames it holds').toEqual(earlier)
+      said.length = 0
+      const made = await run.renderChunks(track, [one, several], list.frameCount)
+      expect(drawn).toEqual(['laid 144', 'laid 146'])
+      expect(made.length).toBe(1)
+      expect(read(`${file}.json`).compositor).toBe(compositorHash())
+      expect(said.slice(0, 2)).toEqual([
+        'chunk 144-146 (row): it holds frames of several globes and its record names no compositor, so it is drawn again',
+        `chunk 140-142 (open): reused ${short(chunkFile(track, one))}`,
+      ])
+    },
+    120000,
+  )
 })

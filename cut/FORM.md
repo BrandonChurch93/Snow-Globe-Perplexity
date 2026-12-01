@@ -141,7 +141,7 @@ Several globes stand in one picture.
 - A `globes` shot does not change the season of the one globe. A hold after it is in the season the film was in before it, and a shake after it starts from that season.
 - A shake may stand before a `globes` shot and after one. The landing of a shake before it is the first frame of the `globes` shot, and that frame's camera is free.
 
-A shot list with a `globes` shot is valid and is cut into frames. One call of the page draws one globe: the animatic draws each globe of such a frame by itself and lays them together into the one picture, and the film's own drawing (`Run.frame`) does the same. The film tool takes no plan: it draws the film of `config/showcase.json`, which holds no `globes` shot today. No judged frame lies inside a `globes` shot. The record of a chunk of the film that holds such a frame names `compositor` too, and a chunk whose record names another is rendered again.
+A shot list with a `globes` shot is valid and is cut into frames. One call of the page draws one globe: the animatic draws each globe of such a frame by itself and lays them together into the one picture, and the film's own drawing (`Run.frame`) does the same. The film tool takes no plan: it draws the film of `config/showcase.json`, which holds no `globes` shot today. No judged frame lies inside a `globes` shot. The record of a chunk of the film that holds such a frame names `compositor` too, and a chunk whose record names another is rendered again. So is a chunk that holds such a frame and whose record names none, where the chunks are drawn (`Run.renderChunks`): the page says which frames those are, so a join that draws nothing takes such a chunk as it lies.
 
 ## The music and the ambience at a `globes` shot
 
