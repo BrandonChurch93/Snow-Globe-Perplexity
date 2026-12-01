@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 406 · 2026-12-01 21:32 UTC
+Status 407 · 2026-12-01 22:58 UTC
 
-- `out/stills/status/status-406-1.jpg`: Still 803. Winter, six look pictures at the final quality made smaller. Top row, the opening take at 0.00, 1.20 and 3.58 s, close on the stone cottage with lamps along its snowy eaves, a lit lamp post and the trunk, then the whole globe near with frost ferns on its glass, then the whole globe at rest further back. Bottom row, the base take at 9.60, 10.80 and 11.98 s, the dark carved base with icicles under a snowy rim, carved leaves, a gold rope band and pine cones.
-- `out/stills/status/status-406-2.jpg`: Still 804. Spring, six look pictures at the final quality made smaller. Top row, the landing take at 19.20, 21.60 and 23.98 s, the globe clouded pale pink on its mossy base with petals on the table, then nearer with the tree in blossom through drifting petals, then close on the stone cottage, a lit lamp post and the trunk under blossom. Bottom row, the rise at 30.00, 31.20 and 33.58 s, the mossy base with roots and small mushrooms twice, then cottage, lamp and tree above the pond's rings.
-- `out/stills/status/status-406-3.jpg`: Still 805. Summer, six look pictures at the final quality made smaller. Top row, the landing take at 36.00, 37.20 and 39.58 s, the whole globe on its pale shell base, the dome full of pale streaks, sand on the table beside the base in the second and third. Bottom row, the yard take at 39.60, 40.80 and 43.18 s, close on the dark roofed cottage, a string of paper lanterns, most orange and two pale yellow, the tree, a lamp post, a fence, sunflowers and the pond.
-- `out/stills/status/status-406-4.jpg`: Still 806. Fall, six look pictures at the final quality made smaller. Top row, the take along the base at 57.60, 58.80 and 59.98 s, three carved faces lit orange among dark vines, their light mirrored on the table. Bottom row, the rise at 60.00, 62.40 and 64.78 s, the dark stone cottage with green and purple windows, a lit lamp post, two carved pumpkins and the pond, then cottage, lamp and the twisted trunk in orange flecks, then the bare tree in a cloud of orange sparks.
+- `out/stills/status/status-407-1.jpg`: Still 807. The film for review, first half, 12 small pictures. Top row from 1.60 s, the winter globe whole, the stone cottage with lamp post and trunk, stepping stones to the frozen pond, the carved base with icicles. Middle row from 14.40 s, the tree's boughs with small lights, the dome white in the first shake, the globe full of pink petals, the blossom from close. Bottom row from 27.20 s, the blossom again, the mossy base, the spring globe whole, the summer globe on its pale base.
+- `out/stills/status/status-407-2.jpg`: Still 808. The film for review, second half, 12 small pictures. Top row from 40.00 s, summer's yard with paper lanterns, the base with shells and sea glass, the lanterns close, three globes. Middle row from 52.80 s, one globe full of orange leaves, the dark cottage with green and purple windows, three carved faces lit orange, the cottage with two carved pumpkins. Bottom row from 65.60 s, four globes in a row, changing one after another until the row is winter, spring, summer and fall.
+- `out/stills/status/status-407-3.jpg`: Still 809. One picture of the finals at 1920x1080 at the final quality, frame 288 of the film at 4.8 s, winter's door take. The stone cottage with a lit window, the arched plank door with a green wreath and a red bow, a string of round lamps under the snowy roof, a lit lamp post with a warm halo, a snow capped shrub right of the door, snowy stone steps, the trunk at the right with its foot in banked snow, snow in the air, the near ground out of focus.
+- `out/stills/status/status-407-4.jpg`: Still 810. My drawing of the finals' first part. A bar of the film's 21 numbered takes, five of them hatched because they are held back, with brackets for winter, spring, summer, 3 globes, fall and four globes. Thirteen rows, one for each helper machine, with its frames and pictures. Ten rows are gold with seconds a picture and the machine's own time. Three rows are teal, machines 7, 12 and 13, whose pace had not reached me when this was drawn.
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-12-01 21:32 UTC
-clock: phase 6, tick of 30.9 minutes
-phase 6: 138.71 h used of its 12.00 h box
-allowance (after the review): 138.71 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 138.71 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-12-01 22:58 UTC
+clock: phase 6, tick of 86.4 minutes
+phase 6: 140.15 h used of its 12.00 h box
+allowance (after the review): 140.15 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 140.15 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
