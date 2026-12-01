@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 374 · 2026-12-01 01:33 UTC
+Status 375 · 2026-12-01 02:18 UTC
 
-- `out/stills/status/status-374-1.jpg`: Still 676. The new cut's second plan on one time line, drawn for this status from the cut list that the cut tool wrote: 23 takes in 74.4 s as numbered blocks over a scale of seconds, teal for the whole globe, amber for a close take, split for a move between the two, pale grey for a shake and violet for several globes in one picture, with one row for each take and what it shows. A plan, not the film; its draft is being drawn.
-- `out/stills/status/status-374-2.jpg`: Still 677. The trial for the last shot at the lowest quality, in pairs of rows at the same moments. Upper row of each pair: the four globes lifted one beat apart, three or all four plain glowing balls at once through the middle. Lower row: lifted two beats apart, the glow passing along the row from left to right while the others still show their seasons. Under each picture its builder's count of the miniatures that cannot be made out. Its builder's sheet; the lower way is in the plan.
-- `out/stills/status/status-374-3.jpg`: Still 678. The trial for the three globes' shot at the lowest quality at own size, the first, the middle and the last frame. Upper row, the cameras as they were: summer's sand runs out of the picture at the right edge. Lower row, the trial pair: winter, spring and summer whole, the sand ending inside the right edge. Its builder's sheet with its measures in pixels; the lower pair is in the plan.
-- `out/stills/status/status-374-4.jpg`: Still 679. The take along fall's base at 1920x1080 at the final quality, its first camera above and its last below. Left, the head before: thin pale gold runs of wax from the collar down to the table. Right, the new commit: short bent runs with rounded tops low over their pools. Its mender's sheet, not ruled yet and not on main.
+- `out/stills/status/status-375-1.jpg`: Still 680. The draft of the new cut from 0 to 24 s, one picture a second with its second and section over it, lowest quality. Winter opens close on the cottage, lamp and tree and pulls back to the whole globe, then the door and lamp, the tree up to its star, a frost fern on the glass and the icicled base, the shake in white and pink, and spring from the whole globe in to the cottage, the pond and the mossy base. A draft, not the film for review.
+- `out/stills/status/status-375-2.jpg`: Still 681. The draft of the new cut from 25 to 49 s, one picture a second, lowest quality. Spring's mossy base and back out to the whole globe, the glowing shake, summer's whole globe turning from second to second, its yard, the string of lanterns and the shells on the base, then three globes in one picture, winter, spring and summer on a line into the depth, and summer alone in its shake. A draft, not the film for review.
+- `out/stills/status/status-375-3.jpg`: Still 682. The draft of the new cut from 50 to 73 s, one picture a second, lowest quality. Fall's whole globe, in to the cottage with its lit windows, leaves and two bats in the dome and the base's three lit faces, then four globes in one picture with the change passing from left to right until they stand as spring, summer, fall and winter. In the last picture an orange haze lies over the third globe, a fault that goes to its builder. The four stand small, a point for the critics.
+- `out/stills/status/status-375-4.jpg`: Still 683. One frame of the new cut drawn at the final quality at 960x540, the quality of the film for review, out of the three globes' shot after summer. Winter at the left and furthest, spring in the middle with petals on the table, summer at the right and nearest with its lights and lanterns, on the dark mirroring table with warm round lights out of focus behind. Drawn on the drawing branch by a helper machine, not on main.
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-12-01 01:33 UTC
-clock: phase 6, tick of 100.2 minutes
-phase 6: 118.74 h used of its 12.00 h box
-allowance (after the review): 118.74 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 118.74 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-12-01 02:18 UTC
+clock: phase 6, tick of 45.0 minutes
+phase 6: 119.49 h used of its 12.00 h box
+allowance (after the review): 119.49 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 119.49 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
