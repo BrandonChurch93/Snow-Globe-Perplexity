@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 405 · 2026-12-01 21:01 UTC
+Status 406 · 2026-12-01 21:32 UTC
 
-- `out/stills/status/status-405-1.jpg`: Still 799. The fourth plan's last take in six pictures out of the look film, 64.80 to 76.78 s, final quality made smaller. Four globes stand whole in a row on a dark shining table with points of light behind. First fall, winter, spring and summer at rest. Then the change travels along the row, a globe showing as a pale cloud or a plain ball while it changes. In the last two winter, spring, summer and fall stand whole. Four pictures carry a strip of small words at their foot.
-- `out/stills/status/status-405-2.jpg`: Still 800. Winter in the fourth plan, six pictures out of the look film. Top row, the path take at 7.20, 8.40 and 9.58 s, the cottage's corner with stepping stones in the snow and a black lamp post, then the frozen pond with the lamp's light in its ice, last the pond closer and soft behind a rim of snow. Bottom row, the rise up the tree at 12.00, 14.40 and 16.78 s, the remade foot as one twisted piece of wood beside a lit lamp, boughs with warm lights and snow, the gold star on top.
-- `out/stills/status/status-405-3.jpg`: Still 801. Six pictures out of the look film. Top row, spring's tulip take at 27.60, 28.80 and 29.98 s, orange, pink and yellow tulips in grass before the trunk with pink petals drifting through, in the last a blurred stone wall at the left. Bottom row, the three globes after summer at 48.00, 49.20 and 50.38 s, winter, spring and summer whole on a dark table with warm points of light behind, larger from picture to picture, summer's sand inside the picture.
-- `out/stills/status/status-405-4.jpg`: Still 802. One picture each of four takes kept from Preview 26, final quality at own size. Winter's door at 7.18 s, the stone cottage with small lamps along its snowy eaves, a lit window, the door with a wreath, a lit lamp. Spring's crown at 25.20 s, pink blossom from below, petals in the air. Summer's lanterns at 46.80 s, orange paper lanterns on a string and one big pale yellow one. Fall at 57.58 s, the dark cottage with a purple and two green windows and a carved pumpkin with a lit face.
+- `out/stills/status/status-406-1.jpg`: Still 803. Winter, six look pictures at the final quality made smaller. Top row, the opening take at 0.00, 1.20 and 3.58 s, close on the stone cottage with lamps along its snowy eaves, a lit lamp post and the trunk, then the whole globe near with frost ferns on its glass, then the whole globe at rest further back. Bottom row, the base take at 9.60, 10.80 and 11.98 s, the dark carved base with icicles under a snowy rim, carved leaves, a gold rope band and pine cones.
+- `out/stills/status/status-406-2.jpg`: Still 804. Spring, six look pictures at the final quality made smaller. Top row, the landing take at 19.20, 21.60 and 23.98 s, the globe clouded pale pink on its mossy base with petals on the table, then nearer with the tree in blossom through drifting petals, then close on the stone cottage, a lit lamp post and the trunk under blossom. Bottom row, the rise at 30.00, 31.20 and 33.58 s, the mossy base with roots and small mushrooms twice, then cottage, lamp and tree above the pond's rings.
+- `out/stills/status/status-406-3.jpg`: Still 805. Summer, six look pictures at the final quality made smaller. Top row, the landing take at 36.00, 37.20 and 39.58 s, the whole globe on its pale shell base, the dome full of pale streaks, sand on the table beside the base in the second and third. Bottom row, the yard take at 39.60, 40.80 and 43.18 s, close on the dark roofed cottage, a string of paper lanterns, most orange and two pale yellow, the tree, a lamp post, a fence, sunflowers and the pond.
+- `out/stills/status/status-406-4.jpg`: Still 806. Fall, six look pictures at the final quality made smaller. Top row, the take along the base at 57.60, 58.80 and 59.98 s, three carved faces lit orange among dark vines, their light mirrored on the table. Bottom row, the rise at 60.00, 62.40 and 64.78 s, the dark stone cottage with green and purple windows, a lit lamp post, two carved pumpkins and the pond, then cottage, lamp and the twisted trunk in orange flecks, then the bare tree in a cloud of orange sparks.
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-12-01 21:01 UTC
-clock: phase 6, tick of 61.1 minutes
-phase 6: 138.19 h used of its 12.00 h box
-allowance (after the review): 138.19 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 138.19 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-12-01 21:32 UTC
+clock: phase 6, tick of 30.9 minutes
+phase 6: 138.71 h used of its 12.00 h box
+allowance (after the review): 138.71 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 138.71 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
