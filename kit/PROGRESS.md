@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 404 · 2026-12-01 20:00 UTC
+Status 405 · 2026-12-01 21:01 UTC
 
-- `out/stills/status/status-404-1.jpg`: Still 795. The new cut's fourth plan on one time line, a drawing of my own from the plan's numbers. A bar of 21 numbered takes under six brackets, winter, spring, summer, three globes, fall and four globes. Most takes are gold for close, one is teal for the whole globe, three are split teal and gold, three are pale for the shakes, two are purple for several globes, the last by far the longest. Under it a row for every take with its start, name, length and the plan's words. A plan, not the film.
-- `out/stills/status/status-404-2.jpg`: Still 796. The new end at ten moments, worked out from the cut's numbers, nothing here drawn by the film's engine. Ten small panels in two rows, each with four numbered balls on brown feet in a row from the upper left to the lower right. A ball is dark blue at rest, white while lifted and shaken, teal once landed. The white travels from ball 1 to ball 4, and from the seventh panel on all four are teal. In no panel does a ball touch another ball or the frame's edge. A measuring aid.
-- `out/stills/status/status-404-3.jpg`: Still 797. Two charts over the last take's 720 frames, worked out from the cut's numbers. Above, three curves for the dark between neighbouring balls, level at first, swinging hard under four brackets that mark each globe's shake, level again after. None reaches the red line at zero, the deepest dip is about 21 pixels. Below, three curves for the room to the right, left and bottom edge, all above the red line, the lowest about 23 pixels. A measuring aid.
-- `out/stills/status/status-404-4.jpg`: Still 798. The film for review being drawn, a drawing of my own from the order's numbers. The film's 21 takes as a numbered strip, and under it thirteen rows, one for each helper machine, each with a bar on the same time line and its frames, pictures and estimated minutes beside it. The first bar is gold, the others teal. The bars are long at the film's start and short at its end, six machines lie wholly in the last take. The minutes are my estimate and proved too low for some ranges.
+- `out/stills/status/status-405-1.jpg`: Still 799. The fourth plan's last take in six pictures out of the look film, 64.80 to 76.78 s, final quality made smaller. Four globes stand whole in a row on a dark shining table with points of light behind. First fall, winter, spring and summer at rest. Then the change travels along the row, a globe showing as a pale cloud or a plain ball while it changes. In the last two winter, spring, summer and fall stand whole. Four pictures carry a strip of small words at their foot.
+- `out/stills/status/status-405-2.jpg`: Still 800. Winter in the fourth plan, six pictures out of the look film. Top row, the path take at 7.20, 8.40 and 9.58 s, the cottage's corner with stepping stones in the snow and a black lamp post, then the frozen pond with the lamp's light in its ice, last the pond closer and soft behind a rim of snow. Bottom row, the rise up the tree at 12.00, 14.40 and 16.78 s, the remade foot as one twisted piece of wood beside a lit lamp, boughs with warm lights and snow, the gold star on top.
+- `out/stills/status/status-405-3.jpg`: Still 801. Six pictures out of the look film. Top row, spring's tulip take at 27.60, 28.80 and 29.98 s, orange, pink and yellow tulips in grass before the trunk with pink petals drifting through, in the last a blurred stone wall at the left. Bottom row, the three globes after summer at 48.00, 49.20 and 50.38 s, winter, spring and summer whole on a dark table with warm points of light behind, larger from picture to picture, summer's sand inside the picture.
+- `out/stills/status/status-405-4.jpg`: Still 802. One picture each of four takes kept from Preview 26, final quality at own size. Winter's door at 7.18 s, the stone cottage with small lamps along its snowy eaves, a lit window, the door with a wreath, a lit lamp. Spring's crown at 25.20 s, pink blossom from below, petals in the air. Summer's lanterns at 46.80 s, orange paper lanterns on a string and one big pale yellow one. Fall at 57.58 s, the dark cottage with a purple and two green windows and a carved pumpkin with a lit face.
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-12-01 20:00 UTC
-clock: phase 6, tick of 76.6 minutes
-phase 6: 137.18 h used of its 12.00 h box
-allowance (after the review): 137.18 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 137.18 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-12-01 21:01 UTC
+clock: phase 6, tick of 61.1 minutes
+phase 6: 138.19 h used of its 12.00 h box
+allowance (after the review): 138.19 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 138.19 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
