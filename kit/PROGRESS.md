@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 383 · 2026-12-01 07:01 UTC
+Status 384 · 2026-12-01 08:06 UTC
 
-- `out/stills/status/status-383-1.jpg`: Still 712. Fall from the hero camera at rest at the page's low quality above and its medium quality below, each cut enlarged three times, before the mend of the tree pumpkin's face at the left and with it at the right. Cottage, lamp, tree, fence, both pumpkins and the pond stand whole in all four. At the medium quality one dark pixel stands on the tree pumpkin's rim at the right, asked of the reviewer. Its mender's sheet, not on main yet.
-- `out/stills/status/status-383-2.jpg`: Still 713. Fall's pond in focus from the hero camera enlarged three times, at rest above and just after a landing below, before the pond's mend at the left and with it at the right. Left and right look alike, and by the mender's count nothing below the cut's top seven rows changes by more than one level of 255. Its mender's sheet, not on main yet.
-- `out/stills/status/status-383-3.jpg`: Still 714. The last picture of fall's first take, a cut enlarged three times where the pond lies in the blurred foreground, before the pond's mend above and with it below. The fine pale speckle on the water is gone and the water is a shade darker. Two small discs of dots are fainter and still there, asked of the reviewer. Its mender's sheet, not on main yet.
-- `out/stills/status/status-383-4.jpg`: Still: winter landed hero, hd, draft
+- `out/stills/status/status-384-1.jpg`: Still 715. The foot of winter's tree at its own size out of a picture 3840 wide at the final quality, from the camera of the close take's frame 432, the head its reviewer read above and the new head below. Above, the leftmost root ends as a long pointed tip lying on the snow and the wood beside the lit ridges is blue grey. Below, the root's end is short and rounded with a bank of snow against it, and the furrows are a dark warm brown. Its builder's cut, with a fresh reviewer, not on main yet.
+- `out/stills/status/status-384-2.jpg`: Still 716. Two more cameras of winter's close take on the new head, one above the other, each with the place of the leftmost root's end enlarged three times beside it. In both enlarged cuts the root's end is rounded and the snow closes on the wood, with no gap and no pale tab that I can see. The cameras are the builder's own numbers, not the plan's. Its builder's picture, with a fresh reviewer, not on main yet.
+- `out/stills/status/status-384-3.jpg`: Still 717. A small dome in fall enlarged four times out of pictures of several globes at the final quality, before the four globes' first commit at the left and with it at the right, the fourth globe at the fixture's frame 612 above and the third at frame 936 below. The soft orange haze over the top of the dome is gone above and is a smaller patch of round discs below. Whether that patch is a fault is asked of the fresh reader. Its builder's sheet, not on main yet.
+- `out/stills/status/status-384-4.jpg`: Still 718. The whole frame 612 of the four globes' fixture at the final quality, drawn at the branch's head. Four globes on a dark mirroring table, the first glowing pale pink in the middle of its change, the second full of pink petals, the third summer with its lights and sand beside its base, the fourth fall with its three lit faces. The staging is the second plan's end, which is being staged anew. Its builder's picture, with a fresh reader, not on main yet.
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-12-01 07:01 UTC
-clock: phase 6, tick of 26.9 minutes
-phase 6: 124.19 h used of its 12.00 h box
-allowance (after the review): 124.19 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 124.19 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-12-01 08:06 UTC
+clock: phase 6, tick of 65.2 minutes
+phase 6: 125.28 h used of its 12.00 h box
+allowance (after the review): 125.28 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 125.28 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
