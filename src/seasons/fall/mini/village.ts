@@ -173,6 +173,11 @@ const DRY: readonly Rgb[] = [[0.42, 0.16, 0.05], [0.5, 0.26, 0.07], [0.3, 0.12, 
 // The shared shrubs are one soft mass. Dry leaves stand apart: each takes its own tone and its own depth of shade.
 const BUSH = { gain: 5.2, cap: 2, low: 0.35 }
 const GROUND = { soil: 0.16, tint: [0.8, 0.58, 0.55] as Rgb, mossTone: [0.02, 0.038, 0.034] as Rgb, leaf: 0.68, grey: 0.85, mould: [0.83, 0.8, 0.72] as Rgb, cover: 1.0, moss: 0.12, leafScale: 1.0, soilMm: 0.26, wideMm: 0.5, leafMm: 0.34 }
+// The stage's light on a ripple of the pond is a highlight far over white on one pixel. Where the lens blurs the water
+// each of its samples leaves that pixel as a hard dot of its own, so there a sample carries less of the highlight: all
+// of it while the blur circle is under `sharpPx` pixels across, which the samples cover, and from `blurPx` on no more
+// than `ceiling`, in linear light.
+const POND_DOT = { ceiling: 0.06, sharpPx: 6, blurPx: 24 }
 const WATER = { rough: 0.07, rippleMm: 0.18, lamp: 4.5, pane: 1.6, pumpkin: 4.5, tight: 0.003, wide: 0.012, wideShare: 0.012, calm: 0.3, lowMm: 3.4, fog: 0.2, trunkMm: 3.4, dim: 0.85, shore: [0.9, 0.99] as [number, number] }
 
 const TALL_LAMP = { reachMm: 2.6, neckMm: 9.5, post: [1.6, 1.2] as [number, number], head: [1.5, 1.5] as [number, number] }
@@ -711,7 +716,31 @@ function waterMaterial(): THREE.MeshStandardMaterial {
     key: 'village-water-fall',
     hook: (shader) => {
       Object.assign(shader.uniforms, { uGlowGain: gain, uClock: clock }, mirrorUniforms(lit))
-      shader.vertexShader = shader.vertexShader.replace('#include <uv_pars_vertex>', `#include <uv_pars_vertex>\n${SURFACE_VERT_PARS}`).replace('#include <uv_vertex>', `#include <uv_vertex>\n${SURFACE_VERT_MAIN}`)
+      // vPondImage: one over the depth of the image of this point behind the glass, which is what the lens blurs by. It is
+      // taken as the stage's texels view takes it, from the parallax of an eye moved 4 mm across and 4 mm up; the depth a
+      // point is placed at is right only near the middle of the globe, and the pond lies at its rim.
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <uv_pars_vertex>', `#include <uv_pars_vertex>\n${SURFACE_VERT_PARS}\nvarying float vPondImage;`)
+        .replace('#include <uv_vertex>', `#include <uv_vertex>\n${SURFACE_VERT_MAIN}`)
+        .replace(
+          '#include <fog_vertex>',
+          `#include <fog_vertex>
+vPondImage = 1.0 / max(-mvPosition.z, 1.0);
+#ifdef STAGE_INSIDE
+{
+  vec3 pondRight = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
+  vec3 pondUp = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
+  float pondSeenA;
+  float pondSeenB;
+  vec3 pondA = (viewMatrix * vec4(lensPlace(stageWorld.xyz, cameraPosition + 4.0 * pondRight, pondSeenA).xyz, 1.0)).xyz;
+  vec3 pondB = (viewMatrix * vec4(lensPlace(stageWorld.xyz, cameraPosition + 4.0 * pondUp, pondSeenB).xyz, 1.0)).xyz;
+  float pondAcross = ((pondA.x - 4.0) / pondA.z - stageView.x / stageView.z) / 4.0;
+  float pondDown = ((pondB.y - 4.0) / pondB.z - stageView.y / stageView.z) / 4.0;
+  if (vStageSeen + pondSeenA + pondSeenB > 2.5) vPondImage = abs(pondAcross - uCoc.y) > abs(pondDown - uCoc.y) ? pondAcross : pondDown;
+}
+#endif
+`,
+        )
       shader.fragmentShader = shader.fragmentShader
         .replace(
           '#include <map_pars_fragment>',
@@ -719,6 +748,7 @@ function waterMaterial(): THREE.MeshStandardMaterial {
 ${BUMP_GLSL}
 ${MIRROR_GLSL}
 uniform float uClock;
+varying float vPondImage;
 vec3 pondFlat = vec3(0.0, 0.0, 1.0);
 float pondHeight(vec2 uv) {
   vec2 drift = vec2(cos(6.2831853 * uClock), sin(6.2831853 * uClock)) * 0.02;
@@ -760,7 +790,15 @@ diffuseColor.rgb = mix(${glsl(tones.water)}, ${glsl(tones.moss)} * 0.5, pondShor
 }
 `,
         )
-      afterLight(shader, `reflectedLight.indirectDiffuse += vGlow * (uGlowGain * 0.3) * material.diffuseContribution;`)
+      afterLight(
+        shader,
+        `reflectedLight.indirectDiffuse += vGlow * (uGlowGain * 0.3) * material.diffuseContribution;
+{
+  float pondHold = smoothstep(${POND_DOT.sharpPx.toFixed(1)}, ${POND_DOT.blurPx.toFixed(1)}, uCoc.x * abs(clamp(vPondImage, 1e-5, 1.0) - uCoc.y));
+  float pondPeak = max(reflectedLight.directSpecular.r, max(reflectedLight.directSpecular.g, reflectedLight.directSpecular.b));
+  reflectedLight.directSpecular *= min(1.0, ${POND_DOT.ceiling.toFixed(3)} / max(pondPeak * pondHold * pondHold, 1e-6));
+}`,
+      )
     },
   })
 }
