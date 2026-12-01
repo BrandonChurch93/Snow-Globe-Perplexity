@@ -6,7 +6,7 @@ import { geometry, prepareModel } from '../../../core/models'
 import { texture } from '../../../core/textures'
 import { haloGeometry, haloMaterial } from '../../../miniature/glow'
 import { lampFlame } from '../../../miniature/roof'
-import { crownCap, crownField, crownOffset, glowHook, glowing, pads, placeGeometry, placePoint, placing, prepareTrunk, treeTwinkle, trunkMaking, trunkSolid, type GlowLight } from '../../../miniature/trunk'
+import { crownCap, crownField, crownOffset, glowHook, glowing, limbs, pads, placeGeometry, placePoint, placing, prepareTrunk, treeTwinkle, trunkMaking, trunkSolid, type GlowLight } from '../../../miniature/trunk'
 import { whole } from '../../../scene/steps'
 import type { InnerLight, KitMoment, Vec3 } from '../../kit'
 import { season, tones } from './palette'
@@ -69,6 +69,113 @@ const PORE_SHADE = 0.72
 const LUMP = { coarse: 0.42, fine: 1.2, height: 3.5, pit: 'vec3(0.76, 0.83, 0.93)', from: 0.25, to: 0.6 }
 const STEM_LIGHTS: readonly Vec3[] = [[1.2, 12.5, 4.4], [-0.4, 19.5, 3.6], [0.2, 27, 3]]
 
+/** A lamp is its glow alone. The bead of the model is left out of the picture: drawn at the bulb's full gain it showed through the thin rim of a small glow as a flat pale tile with straight edges. The diagnostic views keep it. */
+const BEAD_MM = 0.165
+/** The share of the bead's light that the picture held: the bead stood at many times white and the picture holds no more than white. At this share the summed light of a small lamp in the picture is what it was, measured at 3840 wide at the three quarters camera. */
+const BEAD_SHOWN = 0.36
+/** The bead's light that came through a glow of this size and showed, given to the glow's hot centre instead, so that a lamp stays as bright as it was. The hot centre is the 12th power of the glow's falloff, which sums to a 13th of the glow's disc. */
+function beadLight(size: number, hot: number): number {
+  const r2 = (HALO.radiusMm * size) ** 2
+  let through = 0
+  for (let k = 0; k < 32; k++) {
+    const r = (BEAD_MM * (k + 0.5)) / 32
+    const g = Math.max(0, 1 - (r * r) / r2)
+    through += (1 - Math.min(1, g ** 3 * HALO.strength + g ** 12 * hot)) * r
+  }
+  return (BEAD_SHOWN * BULB_GAIN * 13 * 2 * through * (BEAD_MM / 32)) / (HALO.hot * r2)
+}
+/** Where a bough stands in front of a lamp, the lamp's glow ends softly at the wood: it fades out over `softMm` of clear air between the line of sight and the bough, each bough taken as a round bar `marginMm` thicker than it is and `reachMm` long to either side of the lamp. */
+const NEAR_WOOD = { reachMm: 3, marginMm: 0.02, softMm: 0.1 }
+const span = (a: Vec3, b: Vec3): number => Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2])
+/** The two boughs nearest a place: each as the bar's two ends and its radius. */
+function nearWood(p: Vec3): { from: number[]; to: number[] }[] {
+  const found: { gap: number; from: number[]; to: number[] }[] = []
+  for (const l of limbs) {
+    let best: { gap: number; i: number; t: number; r: number } | null = null
+    for (let i = 0; i + 1 < l.points.length; i++) {
+      const a = l.points[i]!
+      const b = l.points[i + 1]!
+      const t = Math.min(1, Math.max(0, ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1]) + (p[2] - a[2]) * (b[2] - a[2])) / Math.max(span(a, b) ** 2, 1e-9)))
+      const r = l.radii[i]! + (l.radii[i + 1]! - l.radii[i]!) * t
+      const gap = span(p, [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]) - r
+      if (!best || gap < best.gap) best = { gap, i, t, r }
+    }
+    if (!best) continue
+    const a = l.points[best.i]!
+    const b = l.points[best.i + 1]!
+    const len = Math.max(span(a, b), 1e-6)
+    const along = [(b[0] - a[0]) / len, (b[1] - a[1]) / len, (b[2] - a[2]) / len] as const
+    const at = [a[0] + along[0] * len * best.t, a[1] + along[1] * len * best.t, a[2] + along[2] * len * best.t] as const
+    let back = len * best.t
+    for (let i = best.i; i > 0 && back < NEAR_WOOD.reachMm; i--) back += span(l.points[i - 1]!, l.points[i]!)
+    let on = len * (1 - best.t)
+    for (let i = best.i + 1; i + 1 < l.points.length && on < NEAR_WOOD.reachMm; i++) on += span(l.points[i]!, l.points[i + 1]!)
+    back = Math.min(back, NEAR_WOOD.reachMm)
+    on = Math.min(on, NEAR_WOOD.reachMm)
+    found.push({ gap: best.gap, from: [at[0] - along[0] * back, at[1] - along[1] * back, at[2] - along[2] * back, best.r + NEAR_WOOD.marginMm], to: [at[0] + along[0] * on, at[1] + along[1] * on, at[2] + along[2] * on] })
+  }
+  return found.sort((x, y) => x.gap - y.gap).slice(0, 2)
+}
+function graft(src: string, at: string, add: string): string {
+  if (!src.includes(at)) throw new Error(`winter's lamps: the glow's shader has no "${at}"`)
+  return src.replace(at, at + add)
+}
+/** Winter's lamps alone: the glow's own material, with the soft end at the wood added to it here, so that no other season's glow is touched. */
+function endAtWood(lamps: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>, at: readonly Vec3[]): void {
+  const each = lamps.geometry.getAttribute('position').count / at.length
+  const from = [new Float32Array(at.length * each * 4), new Float32Array(at.length * each * 4)]
+  const to = [new Float32Array(at.length * each * 3), new Float32Array(at.length * each * 3)]
+  at.forEach((p, k) => {
+    const wood = nearWood(p)
+    for (let j = 0; j < 2; j++) {
+      for (let i = 0; i < each; i++) {
+        from[j]!.set(wood[j]?.from ?? [0, 0, 0, -1e3], (k * each + i) * 4)
+        to[j]!.set(wood[j]?.to ?? [0, 1, 0], (k * each + i) * 3)
+      }
+    }
+  })
+  lamps.geometry.setAttribute('aWoodA', new THREE.BufferAttribute(from[0]!, 4))
+  lamps.geometry.setAttribute('aWoodB', new THREE.BufferAttribute(to[0]!, 3))
+  lamps.geometry.setAttribute('aWoodC', new THREE.BufferAttribute(from[1]!, 4))
+  lamps.geometry.setAttribute('aWoodD', new THREE.BufferAttribute(to[1]!, 3))
+  const m = lamps.material
+  m.vertexShader = graft(m.vertexShader, 'varying vec4 vHaloSize;', '\nattribute vec4 aWoodA;\nattribute vec3 aWoodB;\nattribute vec4 aWoodC;\nattribute vec3 aWoodD;\nvarying vec4 vWoodA;\nvarying vec3 vWoodB;\nvarying vec4 vWoodC;\nvarying vec3 vWoodD;\nvarying float vWoodDepth;')
+  m.vertexShader = graft(
+    m.vertexShader,
+    'gl_Position.z = haloNear.z / haloNear.w * gl_Position.w;',
+    `\nvWoodA = vec4((modelMatrix * vec4(aWoodA.xyz, 1.0)).xyz, aWoodA.w);\nvWoodB = (modelMatrix * vec4(aWoodB, 1.0)).xyz;\nvWoodC = vec4((modelMatrix * vec4(aWoodC.xyz, 1.0)).xyz, aWoodC.w);\nvWoodD = (modelMatrix * vec4(aWoodD, 1.0)).xyz;\nvWoodDepth = -haloAt.z * (1.0 - ${HALO.pullMm.toFixed(2)} * aHaloSize.x / length(haloAt));`,
+  )
+  m.fragmentShader = graft(
+    m.fragmentShader,
+    'varying vec4 vHaloSize;',
+    `
+varying vec4 vWoodA;
+varying vec3 vWoodB;
+varying vec4 vWoodC;
+varying vec3 vWoodD;
+varying float vWoodDepth;
+float woodClear(vec4 from, vec3 to, vec3 p, vec3 sight, float near) {
+  vec3 along = to - from.xyz;
+  float len = max(length(along), 1e-4);
+  along /= len;
+  vec3 w = p - from.xyz;
+  vec3 wp = w - along * dot(w, along);
+  vec3 sp = sight - along * dot(sight, along);
+  float t = max(near, -dot(wp, sp) / max(dot(sp, sp), 1e-5));
+  vec3 pc = w - along * clamp(dot(w + t * sight, along), 0.0, len);
+  return length(pc + max(near, -dot(pc, sight)) * sight) - from.w;
+}`,
+  )
+  m.fragmentShader = graft(
+    m.fragmentShader,
+    'float a = clamp(body + spread, 0.0, 1.0);',
+    `
+  vec3 woodFore = -vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]);
+  float woodScale = uLens.z < 0.5 || length(oc) < uLens.x * 1.0001 ? 1.0 : uLens.y;
+  float woodNear = (dot(vStagePlaced - cameraPosition, woodFore) - vWoodDepth) / (max(dot(d, woodFore), 0.2) * woodScale);
+  a *= smoothstep(0.0, ${NEAR_WOOD.softMm.toFixed(3)}, min(woodClear(vWoodA, vWoodB, vStageWorld, sight, woodNear), woodClear(vWoodC, vWoodD, vStageWorld, sight, woodNear)));`,
+  )
+}
 const offset = crownOffset()
 const star = placePoint(STAR_LOCAL)
 const arrive = { value: 1 }
@@ -196,7 +303,7 @@ function lightHook(shader: Shader): void {
     .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBulb = uv;')
   shader.fragmentShader = shader.fragmentShader
     .replace('#include <common>', '#include <common>\nuniform vec4 uTwinkle;\nuniform float uBulb;\nvarying vec2 vBulb;')
-    .replace('#include <color_fragment>', '#include <color_fragment>\nfloat treeLit = vColor.a;\nvec3 treeTint = diffuseColor.rgb;\ndiffuseColor.rgb *= 1.0 - 0.8 * treeLit;')
+    .replace('#include <color_fragment>', '#include <color_fragment>\nfloat treeLit = vColor.a;\nif (uDiag == 0 && treeLit > 0.5) discard;\nvec3 treeTint = diffuseColor.rgb;\ndiffuseColor.rgb *= 1.0 - 0.8 * treeLit;')
     .replace(
       '#include <emissivemap_fragment>',
       '#include <emissivemap_fragment>\ntotalEmissiveRadiance = treeTint * treeLit * uBulb * uTwinkle.z * (1.0 + uTwinkle.y * sin(6.2831853 * (uTwinkle.x + vBulb.x)));',
@@ -312,8 +419,14 @@ export function lights(): THREE.Object3D {
   const part01 = (v: number): number => v - Math.floor(v)
   const pools = new THREE.Mesh(haloGeometry(at, POOL.radiusMm, at.map((_, i) => ({ size: 0.8 + 0.4 * part01(i * 0.7548 + 0.4), rest: 1, hot: 0, bloom: 1 }))), haloMaterial(part, POOL_EDGE, POOL_CORE, POOL, clock))
   pools.renderOrder = 3
-  const halos = new THREE.Mesh(haloGeometry(at, HALO.radiusMm, at.map((_, i) => ({ size: 0.6 + 0.9 * part01(i * 0.618 + 0.17) ** 4, rest: 1, hot: 0.45 + 0.55 * part01(i * 0.7548 + 0.4), bloom: 1 }))), haloMaterial(part, HALO_EDGE, HALO_CORE, HALO, clock))
+  const lamps = at.map((_, i) => {
+    const size = 0.6 + 0.9 * part01(i * 0.618 + 0.17) ** 4
+    const hot = 0.45 + 0.55 * part01(i * 0.7548 + 0.4)
+    return { size, rest: 1, hot: hot + beadLight(size, hot), bloom: 1 }
+  })
+  const halos = new THREE.Mesh(haloGeometry(at, HALO.radiusMm, lamps), haloMaterial(part, HALO_EDGE, HALO_CORE, HALO, clock))
   halos.renderOrder = 3
+  endAtWood(halos, at)
   const aura = new THREE.Mesh(haloGeometry([star], AURA.radiusMm), auraMaterial(part))
   aura.renderOrder = 3
   return new THREE.Group().add(mesh, pools, halos, aura)
