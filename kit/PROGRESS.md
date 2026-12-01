@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 384 · 2026-12-01 08:06 UTC
+Status 385 · 2026-12-01 09:24 UTC
 
-- `out/stills/status/status-384-1.jpg`: Still 715. The foot of winter's tree at its own size out of a picture 3840 wide at the final quality, from the camera of the close take's frame 432, the head its reviewer read above and the new head below. Above, the leftmost root ends as a long pointed tip lying on the snow and the wood beside the lit ridges is blue grey. Below, the root's end is short and rounded with a bank of snow against it, and the furrows are a dark warm brown. Its builder's cut, with a fresh reviewer, not on main yet.
-- `out/stills/status/status-384-2.jpg`: Still 716. Two more cameras of winter's close take on the new head, one above the other, each with the place of the leftmost root's end enlarged three times beside it. In both enlarged cuts the root's end is rounded and the snow closes on the wood, with no gap and no pale tab that I can see. The cameras are the builder's own numbers, not the plan's. Its builder's picture, with a fresh reviewer, not on main yet.
-- `out/stills/status/status-384-3.jpg`: Still 717. A small dome in fall enlarged four times out of pictures of several globes at the final quality, before the four globes' first commit at the left and with it at the right, the fourth globe at the fixture's frame 612 above and the third at frame 936 below. The soft orange haze over the top of the dome is gone above and is a smaller patch of round discs below. Whether that patch is a fault is asked of the fresh reader. Its builder's sheet, not on main yet.
-- `out/stills/status/status-384-4.jpg`: Still 718. The whole frame 612 of the four globes' fixture at the final quality, drawn at the branch's head. Four globes on a dark mirroring table, the first glowing pale pink in the middle of its change, the second full of pink petals, the third summer with its lights and sand beside its base, the fourth fall with its three lit faces. The staging is the second plan's end, which is being staged anew. Its builder's picture, with a fresh reader, not on main yet.
+- `out/stills/status/status-385-1.jpg`: Still 719. The last frame of Trial A of the film's end as a helper machine drew it at the final quality, 960 by 540 shown at twice its size, with my arithmetic laid over it. Teal lines mark where the arithmetic puts each glass ball, orange boxes each base, and the numbers give the dark between two balls in pixels. Winter and spring meet with no dark between them, the first fault being cured. My own measuring aid, not a new drawing.
+- `out/stills/status/status-385-2.jpg`: Still 720. The first frame of the last picture in Trial A, the same way. Winter, spring and summer have landed, and the fourth globe at the right, a pale ball in the middle of its change, touches the right edge of the picture, the second fault being cured. My own measuring aid, not a new drawing.
+- `out/stills/status/status-385-3.jpg`: Still 721. A frame of the close glide in Trial A, the same way. The first globe is cut by the left edge, and the white ball in the middle meets the spring ball at the right with no dark between them. My own measuring aid, not a new drawing.
+- `out/stills/status/status-385-4.jpg`: Still 722. My chart of Trial A's 720 frames, worked out from the cut's own numbers. Above, the dark between each pair of neighbouring balls, with shaded spans where two neighbours wear the same season; under the red line two balls stand across each other. Below, the room between the globes and the picture's edges. A measuring aid.
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-12-01 08:06 UTC
-clock: phase 6, tick of 65.2 minutes
-phase 6: 125.28 h used of its 12.00 h box
-allowance (after the review): 125.28 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 125.28 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-12-01 09:24 UTC
+clock: phase 6, tick of 77.6 minutes
+phase 6: 126.57 h used of its 12.00 h box
+allowance (after the review): 126.57 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 126.57 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
