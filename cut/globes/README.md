@@ -24,7 +24,7 @@ npm run globes -- --shot cut/globes/trial-450.json --pick row-along --tier draft
 node tools/globes-sheet.mjs --joins out/work/globes/row-front-hd-review.png --out out/work/globes/joins.jpg --times 3
 ```
 
-`--room <season|own>`, `--lamps room|own`, `--soft <ball radii>`, `--bodies no`, `--soften 1`, `--even yes|no`, `--frames a-b`, `--fps n`, `--force` are described at the head of `tools/globes.mjs`. A layout is drawn as it says and by these flags; a shot is drawn by its rules (below), and on a shot the flags are for a trial. Pictures and their records are written under `out/work/globes/`; every globe's picture is kept there by the engine's hash and its call, so a layout drawn again with other shares or another softening is laid together without the page and without the render's lock.
+`--room <season|own>`, `--lamps room|own`, `--soft <ball radii>`, `--bodies no`, `--soften 1`, `--even yes|no`, `--frames a-b`, `--fps n`, `--force` are described at the head of `tools/globes.mjs`. A layout is drawn as it says and by these flags; a shot is drawn by its rules (below), and on a shot the flags are for a trial. Pictures and their records are written under `out/work/globes/`; every globe's picture is kept there by the engine's hash and its call, so a layout drawn again with other shares or another softening is laid together without the page and without the render's lock. A trial's record names `compositor` beside `engineHash`: the fingerprint of the three files that lay the pictures together. A kept picture of a globe's parts names it too, and under another it is drawn again.
 
 ## A layout
 

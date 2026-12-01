@@ -9,6 +9,7 @@ import { engineHash } from './lib/hashes.mjs'
 import { bodyColours, cameraOf, laid, mixCamera } from './lib/globes.mjs'
 import { trialNear } from './lib/globes-near.mjs'
 import { drawnWith, shotLayout } from './lib/globes-shot.mjs'
+import { compositorHash } from './lib/globes-hash.mjs'
 
 // Several globes in one picture (order 450, a trial): npm run globes -- --layout cut/globes/<name>.json
 // or, for a `globes` shot written in the cut's form (cut/FORM.md of order 451): --shot <plan or shot>.json [--pick <shot id>]
@@ -64,7 +65,9 @@ let body = null
 async function drawn(call, kind, diag) {
   const key = keyOf({ engine: hash, format: format.id, call, kind, diag })
   const file = path.join(cache, `${key}.png`)
-  if (args.force !== true && fs.existsSync(file) && fs.existsSync(`${file}.json`)) return { png: fs.readFileSync(file), record: readJson(`${file}.json`), reused: true }
+  const kept = args.force !== true && fs.existsSync(file) && fs.existsSync(`${file}.json`) ? readJson(`${file}.json`) : null
+  // A kept picture of the parts carries the body's colours as the compositor read them: with another compositor it is drawn again.
+  if (kept && (!diag || kept.compositor === compositorHash())) return { png: fs.readFileSync(file), record: kept, reused: true }
   session ??= await Session.open()
   page ??= await session.page({ format: format.id, assets: 'full' })
   const t0 = Date.now()
@@ -89,7 +92,7 @@ async function drawn(call, kind, diag) {
   if (!diag) await refuseFlat(png, `a globe of ${id}`)
   info = r.info
   body ??= bodyColours(r.parts)
-  const record = { seconds: (Date.now() - t0) / 1000, timings: r.timings, state: r.state, body, engineHash: r.info.engineHash, tier: r.info.tier, format: r.info.format, call }
+  const record = { seconds: (Date.now() - t0) / 1000, timings: r.timings, state: r.state, body, engineHash: r.info.engineHash, tier: r.info.tier, format: r.info.format, call, ...(diag ? { compositor: compositorHash() } : {}) }
   fs.writeFileSync(file, png)
   writeJson(`${file}.json`, record)
   return { png, record, reused: false }
@@ -111,22 +114,13 @@ async function frame(f) {
     let parts = null
     if (withBodies) {
       const m = await drawn({ ...call, tier: 'draft' }, kind, 'ids')
-      parts = { parts: m.png, body: m.record.body ?? body ?? bodyFromCache() }
+      parts = { parts: m.png, body: m.record.body }
     }
     pictures.push({ png: p.png, samples: p.record.timings?.samples ?? 1, ...parts })
     perGlobe.push({ globe: k, season: g.season ?? g.take?.from, reused: p.reused, seconds: p.record.seconds, timings: p.record.timings, state: p.record.state })
   }
   const out = await laid({ globes: layout.globes, camera, width, height, softness, soften, even, drawn: pictures, what: motion ? `frame ${f} of ${id}` : `the picture of ${id}` })
   return { png: out.png, perGlobe, camera, figures: out.figures, share: out.share }
-}
-
-function bodyFromCache() {
-  for (const f of fs.readdirSync(cache)) {
-    if (!f.endsWith('.json')) continue
-    const r = readJson(path.join(cache, f))
-    if (r.body) return (body = r.body)
-  }
-  throw new Error('no record names the parts of a body: draw one globe anew with --force')
 }
 
 const range = (() => {
@@ -166,6 +160,7 @@ try {
       globes: r.perGlobe,
       seconds: (Date.now() - t0) / 1000,
       engineHash: info?.engineHash ?? hash,
+      compositor: compositorHash(),
       renderer: process.env.SHOWCASE_RENDERER ?? 'pinned',
       time: new Date().toISOString(),
     })
@@ -199,7 +194,7 @@ try {
       fs.writeFileSync(path.join(dir, `frame-${String(f).padStart(4, '0')}.png`), r.png)
       states.push({ frame: f, globes: r.perGlobe.map((g) => ({ season: g.state?.season, beat: g.state?.beat, sinceLanding: g.state?.sinceLanding, seconds: g.seconds, timings: g.timings })) })
     }
-    writeJson(path.join(dir, 'record.json'), { id, layout, tier, format: format.id, fps, frames: range, softness, even, room: room ?? 'own', lamps, bodies: withBodies, drawSeconds, seconds: (Date.now() - t0) / 1000, states, engineHash: info?.engineHash ?? hash, time: new Date().toISOString() })
+    writeJson(path.join(dir, 'record.json'), { id, layout, tier, format: format.id, fps, frames: range, softness, even, room: room ?? 'own', lamps, bodies: withBodies, drawSeconds, seconds: (Date.now() - t0) / 1000, states, engineHash: info?.engineHash ?? hash, compositor: compositorHash(), time: new Date().toISOString() })
     if (range[1] > range[0]) {
       const whole = range[0] === 0 && range[1] === frameCount - 1
       const out = path.join(work, `${name}-${format.id}-${tier}${whole ? '' : `-${range[0]}-${range[1]}`}.mp4`)

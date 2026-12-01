@@ -9,6 +9,7 @@ import { encodeFrames, join, probe, timing, tmpDir, videoSettings } from './enco
 import { packLine, packServed } from './openingpack.mjs'
 import { NOT_A_NUMBER, notNumberRecord } from './master.mjs'
 import { globesFrame, globesShotAt } from './globes-film.mjs'
+import { compositorHash } from './globes-hash.mjs'
 
 const CALLS = { film: 'renderFilmFrame', opening: 'renderOpeningFrame', loop: 'renderLoopFrame' }
 const FRAMES_ROOT = rel('out', 'work', 'frames')
@@ -79,6 +80,7 @@ const packNow = (track) => {
 function recordOk(r, track) {
   const now = hashesNow()
   if (!r || r.engineHash !== now.engine) return false
+  if (r.compositor !== undefined && r.compositor !== compositorHash()) return false
   for (const s of cfg.seasons) if (r.seasonHashes?.[s] !== now.seasons[s]) return false
   if (r.format !== track.format.id || r.tier !== track.tier || r.assets !== track.assets || (r.diagnostic ?? '') !== '') return false
   if (track.kind === 'opening') {
@@ -295,7 +297,10 @@ export class Run {
     const info0 = await page.evaluate(() => window.showcase.info())
     const pack = track.kind === 'opening' ? packNow(track) : null
     const from = pack ? { pack: pack.name, packSha256: pack.sha256 } : {}
-    const key = { engineHash: info0.engineHash, seasonHashes: info0.seasonHashes, format: track.format.id, tier: track.tier, assets: info0.assets, kind: track.kind, card: !!track.graphics, browser: this.session.browserVersion, ...from }
+    const laid = []
+    for (const index of c.frames) if (await this.several(track, page, index)) laid.push(index)
+    const by = laid.length ? { compositor: compositorHash() } : {}
+    const key = { engineHash: info0.engineHash, seasonHashes: info0.seasonHashes, format: track.format.id, tier: track.tier, assets: info0.assets, kind: track.kind, card: !!track.graphics, browser: this.session.browserVersion, ...from, ...by }
     const keyFile = path.join(dir, 'frames.json')
     if (fs.existsSync(dir) && !(fs.existsSync(keyFile) && JSON.stringify(readJson(keyFile)) === JSON.stringify(key))) fs.rmSync(dir, { recursive: true, force: true })
     const dropped = makeRoom(dir, c.frames.length)
@@ -391,8 +396,9 @@ export class Run {
       if (!track.keep.includes(index)) continue
       const to = keptFrame(track, index)
       fs.copyFileSync(path.join(dir, `${pad(index)}.png`), to)
-      writeJson(`${to}.json`, { ...record, index, chunk: short(file), sha256: fileSha(to), bytes: fs.statSync(to).size })
+      writeJson(`${to}.json`, { ...record, index, chunk: short(file), sha256: fileSha(to), bytes: fs.statSync(to).size, ...(laid.includes(index) ? by : {}) })
     }
+    Object.assign(record, by)
     fs.renameSync(`${file}.new`, file)
     writeJson(`${file}.json`, record)
     fs.rmSync(dir, { recursive: true, force: true })
