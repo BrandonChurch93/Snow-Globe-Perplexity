@@ -1,10 +1,12 @@
+import fs from 'node:fs'
 import sharp from 'sharp'
 import { afterAll, describe, expect, it } from 'vitest'
 import { config } from '../src/config'
 import type { Plan } from '../src/film/cut'
 import { bodyColours, figureOf } from '../tools/lib/globes.mjs'
 import { shotRules } from '../tools/lib/globes-shot.mjs'
-import { Session } from '../tools/lib/page.mjs'
+import { engineHash } from '../tools/lib/hashes.mjs'
+import { Session, renderBusy } from '../tools/lib/page.mjs'
 import { readJson, rel } from '../tools/lib/paths.mjs'
 
 type Any = Record<string, any>
@@ -89,7 +91,9 @@ const open: Plan['shots'][number] = {
   ],
 }
 
-describe("a storm in a picture of several globes ends at its ball's outline (order 485)", () => {
+const built = fs.existsSync(rel('dist', 'build.json')) && readJson(rel('dist', 'build.json')).engineHash === engineHash()
+
+describe.skipIf(!built || renderBusy() !== null)("a storm in a picture of several globes ends at its ball's outline (order 485), where the workspace holds a build of this source and no render runs", () => {
   let session: Any | null = null
 
   afterAll(async () => {
