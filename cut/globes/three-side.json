@@ -1,0 +1,42 @@
+{
+  "id": "three-side",
+  "room": "winter",
+  "camera": {
+    "aim": [
+      90,
+      70,
+      380
+    ],
+    "yawDeg": 40,
+    "pitchDeg": 2,
+    "distanceMm": 980,
+    "fovDeg": 22,
+    "focus": {
+      "globe": 1
+    },
+    "apertureMm": 5.4
+  },
+  "globes": [
+    {
+      "season": "spring",
+      "at": [
+        -165,
+        250
+      ]
+    },
+    {
+      "season": "summer",
+      "at": [
+        20,
+        560
+      ]
+    },
+    {
+      "season": "fall",
+      "at": [
+        195,
+        215
+      ]
+    }
+  ]
+}

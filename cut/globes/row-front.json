@@ -1,0 +1,49 @@
+{
+  "id": "row-front",
+  "room": "winter",
+  "camera": {
+    "aim": [
+      18,
+      100,
+      400
+    ],
+    "yawDeg": 0,
+    "pitchDeg": 4.5,
+    "distanceMm": 1900,
+    "fovDeg": 16,
+    "focus": {
+      "globe": 1
+    },
+    "apertureMm": 3
+  },
+  "globes": [
+    {
+      "season": "winter",
+      "at": [
+        -282,
+        400
+      ]
+    },
+    {
+      "season": "spring",
+      "at": [
+        -82,
+        400
+      ]
+    },
+    {
+      "season": "summer",
+      "at": [
+        118,
+        400
+      ]
+    },
+    {
+      "season": "fall",
+      "at": [
+        318,
+        400
+      ]
+    }
+  ]
+}

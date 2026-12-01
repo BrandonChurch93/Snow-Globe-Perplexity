@@ -19,10 +19,11 @@ const sha256 = (text: string): string => crypto.createHash('sha256').update(text
 /**
  * The sha256 of the two shader strings the pool's material is handed, taken on a5d71829 while the number 8.5 still stood in
  * the shader's text. If the pool's shader is changed on purpose, take the two values again here, in the same commit.
+ * The fragment's was taken again with order 454: under a placed globe the pool ends at the table's edge (src/scene/edge.ts).
  */
 const HELD = {
   vertex: '25e344dd1bd40493a250ee41b2a2e4a29df7d70885cfb4389cbcdda3139e1c40',
-  fragment: '49875285162a38a716b2373a1c17c7e885bbe3a9b4022788e751779177a3818e',
+  fragment: '296e3cb48233a05a842887856dab51631d9d12d9dfb9b273476faa2336de030b',
 }
 
 describe("the rate of the rings of spring's pool (order 355, S8 a)", () => {
@@ -63,7 +64,7 @@ describe("the rate of the rings of spring's pool (order 355, S8 a)", () => {
       expect(pools).toHaveLength(1)
       const pool = pools[0]!
       expect(Buffer.byteLength(pool.vertexShader, 'utf8')).toBe(4775)
-      expect(Buffer.byteLength(pool.fragmentShader, 'utf8')).toBe(39724)
+      expect(Buffer.byteLength(pool.fragmentShader, 'utf8')).toBe(40323)
       expect(sha256(pool.vertexShader)).toBe(HELD.vertex)
       expect(sha256(pool.fragmentShader)).toBe(HELD.fragment)
     } finally {

@@ -1,0 +1,51 @@
+{
+  "id": "line-low",
+  "room": "winter",
+  "camera": {
+    "position": [
+      -420,
+      96,
+      1380
+    ],
+    "aim": [
+      -60,
+      74,
+      400
+    ],
+    "fovDeg": 18,
+    "focus": {
+      "globe": 1
+    },
+    "apertureMm": 5.4
+  },
+  "globes": [
+    {
+      "season": "winter",
+      "at": [
+        -240,
+        700
+      ]
+    },
+    {
+      "season": "spring",
+      "at": [
+        -80,
+        480
+      ]
+    },
+    {
+      "season": "summer",
+      "at": [
+        80,
+        260
+      ]
+    },
+    {
+      "season": "fall",
+      "at": [
+        240,
+        40
+      ]
+    }
+  ]
+}

@@ -1,0 +1,35 @@
+{
+  "id": "two-low",
+  "room": "winter",
+  "camera": {
+    "aim": [
+      -10,
+      66,
+      400
+    ],
+    "yawDeg": -34,
+    "pitchDeg": 1.5,
+    "distanceMm": 800,
+    "fovDeg": 20,
+    "focus": {
+      "globe": 0
+    },
+    "apertureMm": 5.4
+  },
+  "globes": [
+    {
+      "season": "spring",
+      "at": [
+        -70,
+        520
+      ]
+    },
+    {
+      "season": "summer",
+      "at": [
+        70,
+        170
+      ]
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "id": "globe-beside-a-shaken-one",
+  "shots": [
+    {
+      "id": "open",
+      "kind": "hold",
+      "season": "winter",
+      "bars": 2,
+      "takes": [
+        { "id": "pull", "beats": 6, "shows": "the pull back from the macro camera", "from": "macro", "to": "hero", "ease": "pull" },
+        { "id": "wide", "beats": 2, "shows": "the whole globe", "camera": "hero" }
+      ]
+    },
+    {
+      "id": "two",
+      "kind": "globes",
+      "bars": 2,
+      "shows": "two globes side by side along the shake's strokes, their axes 120.01 mm apart: one at rest, and one shaken from the shot's first beat",
+      "room": "winter",
+      "music": "winter",
+      "camera": { "fovDeg": 16, "distanceMm": 600, "yawDeg": 0, "pitchDeg": 0, "aimHeightMm": 70, "aimXMm": 0, "aimZMm": -600, "apertureMm": 3, "focusShiftMm": 0 },
+      "globes": [
+        { "id": "still", "season": "winter", "xMm": -60.005, "zMm": -600 },
+        { "id": "shaken", "season": "spring", "xMm": 60.005, "zMm": -600, "shake": { "beat": 0 } }
+      ]
+    }
+  ]
+}

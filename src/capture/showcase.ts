@@ -23,6 +23,7 @@ import { planProblems } from '../film/shots'
 import { cardSeason, loopGlobe, type LoopParticles, type SourceSwitch } from '../film/loop'
 import { cardMoment, timelineMoment } from '../film/moments'
 import { heldUniforms, type Held } from './handed'
+import { placedShots, type PlacedShots } from './globes'
 import { flaggedStandIns } from '../core/standins'
 import { VIEWS } from '../diagnostics/views'
 import { levelById, stageQuality, topLevel } from '../core/quality'
@@ -111,6 +112,8 @@ export interface Dev {
   appScript(name: string, ask?: AppFrameAsk): ScriptPlan
   renderAppFrame(name: string, frameIndex: number, level: string, ask?: AppFrameAsk): Promise<ScriptFrame & { camera: number[]; globe: { heightMm: number; tiltDeg: number[] }; level: string; controlsPx: number | null; under: number; framing: Framing }>
   interfaceState(state: string, ask?: InterfaceAsk): Promise<InterfaceRecord>
+  /** One globe of a picture that holds several, drawn by itself at its place on the table (src/capture/globes.ts). */
+  placed: PlacedShots
 }
 
 export type ShakeMoment = 'swap' | 'landing' | 'landed' | 'settle'
@@ -347,6 +350,17 @@ export function createShowcase(deps: Deps, ready: Promise<void>): Showcase {
   }
   const filmGlobe: Globe = (sec) => globePoseAt(getFilm(), sec)
   const filmShot = (t: string, i: number, pose: (sec: number) => Pose, probe = pose) => shot(t, frameTime(i), filmGlobe, pose, probe)
+  const placed = placedShots({
+    ready,
+    along,
+    picture: (at, timeSec, shutterSec, pose, samples, salt, travel) => picture(at, timeSec, shutterSec, pose, samples, salt, travel as Travel | undefined),
+    shot,
+    probe: probePose,
+    travelPx: (from, globe, pose) => shutterTravelPx(from, shutter, globe, pose, format.width, format.height),
+    shutter,
+    setTier: (t) => void (tier = t),
+    cut: getGrid,
+  })
   const loopFrames = () => loopPlan().frameCount
   const wrapFrame = (i: number) => ((i % loopFrames()) + loopFrames()) % loopFrames()
 
@@ -461,7 +475,7 @@ export function createShowcase(deps: Deps, ready: Promise<void>): Showcase {
       await ready
       tier = t
       const span = spanAt(i)
-      if (span.shot.kind === 'globes') throw new Error(`frame ${i} lies in the globes shot ${span.shot.id}: a picture of several globes cannot be drawn yet`)
+      if (span.shot.kind === 'globes') throw new Error(`frame ${i} lies in the globes shot ${span.shot.id}: one call of the page draws one globe, and the tool that draws the film lays the globes of such a frame together`)
       const camera = frameCamera(i)
       const f = filmShot(t, i, camera, probeCamera(i))
       await picture(along(getFilm()), frameTime(i), shutter, camera, f.samples, i + 1, f.travel)
@@ -637,6 +651,8 @@ export function createShowcase(deps: Deps, ready: Promise<void>): Showcase {
         return { checkpoints, simulatedSeconds: totalSeconds, ms: now() - t0, done: true, totalSeconds }
       },
       frameSamples(kind, i, t) {
+        const several = kind === 'film' ? placed.samples(i, t) : null
+        if (several) return several
         const travelPx =
           kind === 'film'
             ? shutterTravelPx(frameTime(i), shutter, filmGlobe, frameCamera(i), format.width, format.height)
@@ -666,6 +682,7 @@ export function createShowcase(deps: Deps, ready: Promise<void>): Showcase {
         const f = filmShot(t, i, hero)
         await picture(along(getFilm()), frameTime(i), shutter, hero, f.samples, i + 1, f.travel)
       },
+      placed,
       async simulate(fromSeconds, seconds) {
         replay = null
         const tl = stillTl(config.defaultSeason)

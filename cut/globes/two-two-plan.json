@@ -1,0 +1,49 @@
+{
+  "id": "two-two-plan",
+  "room": "winter",
+  "camera": {
+    "aim": [
+      19,
+      0,
+      420
+    ],
+    "yawDeg": 0,
+    "pitchDeg": 89,
+    "distanceMm": 4000,
+    "fovDeg": 16,
+    "focus": {
+      "globe": 1
+    },
+    "apertureMm": 0
+  },
+  "globes": [
+    {
+      "season": "winter",
+      "at": [
+        -215,
+        330
+      ]
+    },
+    {
+      "season": "spring",
+      "at": [
+        -100,
+        600
+      ]
+    },
+    {
+      "season": "summer",
+      "at": [
+        100,
+        600
+      ]
+    },
+    {
+      "season": "fall",
+      "at": [
+        215,
+        330
+      ]
+    }
+  ]
+}

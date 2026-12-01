@@ -1,0 +1,51 @@
+{
+  "id": "line-near",
+  "room": "winter",
+  "camera": {
+    "position": [
+      -300,
+      185,
+      1500
+    ],
+    "aim": [
+      -85,
+      55,
+      400
+    ],
+    "fovDeg": 18,
+    "apertureMm": 5.4,
+    "focus": {
+      "globe": 0
+    }
+  },
+  "globes": [
+    {
+      "season": "winter",
+      "at": [
+        -240,
+        700
+      ]
+    },
+    {
+      "season": "spring",
+      "at": [
+        -80,
+        480
+      ]
+    },
+    {
+      "season": "summer",
+      "at": [
+        80,
+        260
+      ]
+    },
+    {
+      "season": "fall",
+      "at": [
+        240,
+        40
+      ]
+    }
+  ]
+}

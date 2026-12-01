@@ -1,0 +1,28 @@
+{
+  "id": "globe-on-the-lens-plane",
+  "shots": [
+    {
+      "id": "open",
+      "kind": "hold",
+      "season": "winter",
+      "bars": 2,
+      "takes": [
+        { "id": "pull", "beats": 6, "shows": "the pull back from the macro camera", "from": "macro", "to": "hero", "ease": "pull" },
+        { "id": "wide", "beats": 2, "shows": "the whole globe", "camera": "hero" }
+      ]
+    },
+    {
+      "id": "two",
+      "kind": "globes",
+      "bars": 2,
+      "shows": "two globes from a camera at 0, 70, 0 that looks down -Z: one before it, and one beside it with the middle of its ball on the lens's plane",
+      "room": "winter",
+      "music": "winter",
+      "camera": { "fovDeg": 16, "distanceMm": 600, "yawDeg": 0, "pitchDeg": 0, "aimHeightMm": 70, "aimXMm": 0, "aimZMm": -600, "apertureMm": 3, "focusShiftMm": 0 },
+      "globes": [
+        { "id": "far", "season": "winter", "xMm": 0, "zMm": -600 },
+        { "id": "beside", "season": "spring", "xMm": 200, "zMm": 0, "shake": { "beat": 0 } }
+      ]
+    }
+  ]
+}

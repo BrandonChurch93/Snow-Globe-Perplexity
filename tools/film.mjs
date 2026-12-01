@@ -4,7 +4,7 @@ import { parseArgs, rel, readJson, writeJson } from './lib/paths.mjs'
 import { Session, cfg, checkDisk, formatById, recordMatches } from './lib/page.mjs'
 import { fileSha } from './lib/hashes.mjs'
 import { machineId } from './lib/browser.mjs'
-import { Run, argFrame, argText, coverNotes, coverOf, globesLine, joinCovers, makeTrack, pickSound, planChunks, short, soundStart, withoutGlobes } from './lib/frames.mjs'
+import { Run, argFrame, argText, coverNotes, coverOf, joinCovers, makeTrack, pickSound, planChunks, short, soundStart } from './lib/frames.mjs'
 import { haveFfmpeg, probe, probeLine, scaleCopy, videoSettings } from './lib/encode.mjs'
 import { holdSavedCut } from './lib/cutcheck.mjs'
 
@@ -90,13 +90,7 @@ async function render() {
       } else if (which === 'b' && (first !== null || last !== null)) {
         spans = [{ id: 'range', first: first ?? 0, last: Math.min(last ?? plan.film.frameCount - 1, plan.film.frameCount - 1) }]
       }
-      // Order 451: a `globes` shot cannot be drawn yet. It is said plainly, its frames are left out, and the rest is drawn.
-      const drawable = withoutGlobes(spans, plan.film.shots)
-      if (drawable.left.length) {
-        if (shot !== '' && !drawable.spans.length) throw new Error(`${globesLine(drawable.left)}. Nothing was drawn.`)
-        say(`film ${which}: ${globesLine(drawable.left)}`)
-      }
-      jobs.push([body, planChunks(body, drawable.spans, range), plan.film.frameCount])
+      jobs.push([body, planChunks(body, spans, range), plan.film.frameCount])
     }
     const count = jobs.reduce((n, j) => n + j[1].length, 0)
     if (!count) throw new Error('that range holds no frame to render')

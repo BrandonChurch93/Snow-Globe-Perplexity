@@ -1,6 +1,7 @@
 import { viewCode } from '../../diagnostics/views'
 import { BATS, CARD, LENS_LOOK, LIGHT_LOOK, LIT_MOST, MAX_KINDS, PIXEL_SIGMA2, SEED_RESTS, SHAPE, STORM_FLOOD, STORM_BLOOM, STORM_OWN_PATH_FROM, STORM_WINDOW, STREAK_ARC, SEED_NEAR, STORM_LANDING } from './looks'
 import { ROLL_CENTRE } from '../../globe/liquid'
+import { OUTLINE_CARD, OUTLINE_FRAG, OUTLINE_GLOW, OUTLINE_GLSL, OUTLINE_STREAK, OUTLINE_VERT } from './outline'
 
 const n = (v: number) => (Number.isInteger(v) ? v.toFixed(1) : String(v))
 const at = (shape: number) => `(shape > ${n(shape - 0.5)} && shape < ${n(shape + 0.5)})`
@@ -43,7 +44,7 @@ vec3 cardHairHash(uint id) {
 }
 `
 
-export const CARD_VERT_PARS = `${REST_LIGHT}
+export const CARD_VERT_PARS = `${REST_LIGHT}${OUTLINE_GLSL}
 ${CLOCK_HASH}uniform vec4 uKindWay[${MAX_KINDS}];
 /** Where the bats are in the globe's own frame, and each one's radius in millimetres (0: no bat). */
 uniform vec4 uBat[${BATS}];
@@ -523,7 +524,8 @@ export const CARD_VERT = `
     if (${at(SHAPE.spark)}) sgC *= mix(${n(CARD.spark.soft)}, 1.0, gustC);
     if (${at(SHAPE.seed)}) sgC *= mix(${n(CARD.hair.soft)}, lineC > 0.5 ? (storming ? ${n(CARD.line.stormSoft)} : 1.0) : ${n(CARD.hair.stormSoft)}, gustC);
     if (${at(SHAPE.light)}) sgC *= ${n(CARD.glow.soft)};
-    sgC += uPoint.w * (nearC * (${at(SHAPE.spark)} ? mix(${n(CARD.spark.nearPx[0])}, ${n(CARD.spark.nearPx[1])}, pow(fract(h2.w * 173.0), ${n(CARD.spark.nearSkew)})) : (${at(SHAPE.light)} ? mix(${n(CARD.glow.nearPx[0])}, ${n(CARD.glow.nearPx[1])}, fract(h.y * 173.0)) : (${at(SHAPE.seed)} ? mix(${n(CARD.hair.lensPx[0])}, ${n(CARD.hair.lensPx[1])}, fract(h.y * 173.0)) : mix(${at(SHAPE.leaf)} ? mix(${n(CARD.leafNearPx[0])}, ${n(CARD.near.px[0])}, gustC) : ${n(CARD.near.px[0])}, ${at(SHAPE.leaf)} ? mix(${n(CARD.leafNearPx[1])}, ${n(CARD.near.px[1])}, gustC) : ${n(CARD.near.px[1])}, fract(h.y * 173.0))))) + farC * (${at(SHAPE.seed)} ? ${n(CARD.hair.farSoft)} : (${at(SHAPE.light)} ? ${n(CARD.glow.farSoft)} : 1.0)) * mix(${n(CARD.far.px[0])}, ${n(CARD.far.px[1])}, fract(h.y * 173.0)) + seedSoft);
+    // a thing near the lens is so many pixels wider out of focus on a picture 1080 high, and in a ball that is small on the picture as much less as the ball is smaller (outline.ts)
+    sgC += uPoint.w * (nearC * sizeO * (${at(SHAPE.spark)} ? mix(${n(CARD.spark.nearPx[0])}, ${n(CARD.spark.nearPx[1])}, pow(fract(h2.w * 173.0), ${n(CARD.spark.nearSkew)})) : (${at(SHAPE.light)} ? mix(${n(CARD.glow.nearPx[0])}, ${n(CARD.glow.nearPx[1])}, fract(h.y * 173.0)) : (${at(SHAPE.seed)} ? mix(${n(CARD.hair.lensPx[0])}, ${n(CARD.hair.lensPx[1])}, fract(h.y * 173.0)) : mix(${at(SHAPE.leaf)} ? mix(${n(CARD.leafNearPx[0])}, ${n(CARD.near.px[0])}, gustC) : ${n(CARD.near.px[0])}, ${at(SHAPE.leaf)} ? mix(${n(CARD.leafNearPx[1])}, ${n(CARD.near.px[1])}, gustC) : ${n(CARD.near.px[1])}, fract(h.y * 173.0))))) + farC * (${at(SHAPE.seed)} ? ${n(CARD.hair.farSoft)} : (${at(SHAPE.light)} ? ${n(CARD.glow.farSoft)} : 1.0)) * mix(${n(CARD.far.px[0])}, ${n(CARD.far.px[1])}, fract(h.y * 173.0)) + seedSoft);
     if (shape > ${n(SHAPE.bat - 0.5)}) sgC *= ${n(CARD.batSoft)};
     float s2C = sgC * sgC + ${n(PIXEL_SIGMA2)} * uPoint.w * uPoint.w;
     if (shape > ${n(SHAPE.bat - 0.5)}) s2C *= ${n(CARD.batEdge)};
@@ -712,7 +714,7 @@ export const CARD_VERT = `
     }
     // the low glow is light in the liquid, so it is drawn no nearer than the glass: the fragment stage finds the glass on each pixel's own ray, from the ray through the card's middle
     if (glowB && aData.w < -1.5) vL4.xy = (clip.xy / clip.w + vec2(projectionMatrix[2][0], projectionMatrix[2][1])) / vec2(projectionMatrix[0][0], projectionMatrix[1][1]);
-    // the third number is read by a light alone (cardGlow): the softness of its glow at rest
+    // a stroke in a ball that is small on the picture says where its card stands, and how large it is, and an ember, a petal, a fleck and a leaf where (outline.ts)${OUTLINE_VERT}    // the third number is read by a light alone (cardGlow): the softness of its glow at rest
     #ifdef POINT_SPRITES
     float sideC = 2.0 * max(extC.x, extC.y);
     gl_PointSize = sideC;
@@ -733,7 +735,7 @@ export const CARD_VERT = `
 `
 
 /** The outline of each card in its own two axes (x along, y across, both from -1 to 1): the distance to the edge, under 0 inside, and how it grows along each axis. */
-export const CARD_FRAG_PARS = `${REST_LIGHT}
+export const CARD_FRAG_PARS = `${REST_LIGHT}${OUTLINE_GLSL}
 /** The down of the seeds' heads: every form at every lean, drawn once at start (down.ts). */
 uniform sampler2D uDown;
 uniform vec4 uPoint;
@@ -1240,7 +1242,7 @@ void cardSeed(vec2 p, int kind, vec4 k, vec4 look) {
   col = mix(col, uVeil.rgb * vFog.rgb, vFog.a * uTone.z * mix(1.0, ${n(CARD.hair.stormFog)}, vL2.w));
   gl_FragColor = vec4(col * cover, cover + (1.0 - cover) * shade);
 }
-/** A light (a firefly) or a spark (an ember): a hot core in a glow, drawn along its path through the shutter. Its light is added, and its core hides a little of what is behind. */
+${OUTLINE_FRAG}/** A light (a firefly) or a spark (an ember): a hot core in a glow, drawn along its path through the shutter. Its light is added, and its core hides a little of what is behind. */
 void cardGlow(vec2 p, int kind, vec4 k, vec4 look) {
   bool spark = look.x > ${n(SHAPE.spark - 0.5)};
   float r = max(vL4.w, 1e-3);
@@ -1353,7 +1355,7 @@ void cardGlow(vec2 p, int kind, vec4 k, vec4 look) {
     float speckR = clamp((${n(CARD.glow.restOut)} - fract(vL3.x * 113.0)) / ${n(CARD.glow.restSpeck[0])}, 0.0, 1.0);
     lum = mix(lum, vCore.w * (heartR + glowR) * ${n(CARD.glow.restTop)} * mix(${n(CARD.glow.restDim[0])}, 1.0, fineR) * mix(1.0, exp(mix(${n(Math.log(CARD.glow.restSpeck[2]))}, ${n(Math.log(CARD.glow.restSpeck[1]))}, speckR)), smoothstep(0.0, 0.02, speckR)), restL);
   }
-  if (uDiag == ${viewCode('cover')}) {
+${OUTLINE_GLOW}  if (uDiag == ${viewCode('cover')}) {
     gl_FragColor = vec4(cover, 0.0, cover, cover);
     return;
   }
@@ -1520,7 +1522,7 @@ void cardStreak(vec2 p, int kind, vec4 k, vec4 look) {
       cover = max(cover * (1.0 - headW), headW);
     }
   }
-  if (uDiag == ${viewCode('cover')}) {
+${OUTLINE_STREAK}  if (uDiag == ${viewCode('cover')}) {
     gl_FragColor = vec4(cover, 0.0, cover, cover);
     return;
   }
@@ -1602,7 +1604,7 @@ void cardMain(vec2 p, int kind, vec4 k, vec4 look, float lying) {
   }
   vec2 q;
   float cover = min(cardCover(shape, p, q) * vCore.w * look.z, 1.0);
-  if (uDiag == ${viewCode('cover')}) {
+${OUTLINE_CARD}  if (uDiag == ${viewCode('cover')}) {
     gl_FragColor = vec4(cover, 0.0, cover, cover);
     return;
   }

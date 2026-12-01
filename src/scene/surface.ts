@@ -3,6 +3,7 @@ import { config } from '../config'
 import { stageShader } from '../core/materials'
 import { hasTexture, texture } from '../core/textures'
 import { FAR_GLSL, lensUniforms } from './cameras'
+import { PLACE_GLSL, placeUniforms } from './place'
 import type { StageFrame } from './frame'
 import { ROOM_GLSL, roomUniforms } from './room'
 import { leaveOut, LEAVE_OUT, partChange } from '../shake/change'
@@ -376,6 +377,7 @@ export const slabLightUniforms = {
 
 const SLAB_FRAG = `${ROOM_GLSL}
 ${FAR_GLSL}
+${PLACE_GLSL}
 ${SLAB_SHAPE_GLSL}
 ${SLAB_EDGE_GLSL}
 uniform vec3 uSlab;
@@ -465,19 +467,21 @@ void main() {
   float grazing = max(-v.y, 0.004);
   float blurPx = lensBlurMm(depth) * uFocal / depth;
 
-  float inside = slabInside(P.xz);
+  // The slab's shape and its stone are the room's (place.ts): a globe that stands off the room's middle has them moved against it.
+  vec2 R = P.xz - uRoomAt;
+  float inside = slabInside(R);
   float perPx = max(length(vec2(dFdx(inside), dFdy(inside))), 1e-4);
   float cover = discShare(inside / (max(blurPx, 0.75) * perPx));
   if (uDiag == 0 && cover < 0.002) discard;
 
   float spread = max(1.0, 1.7 * blurPx);
-  vec2 uvA = P.xz / ${f(SLAB.fineMm)} + vec2(0.37, 0.11);
-  vec2 uvC = vec2(P.x * ${f(Math.cos(crumbTurn))} + P.z * ${f(Math.sin(crumbTurn))}, P.z * ${f(Math.cos(crumbTurn))} - P.x * ${f(Math.sin(crumbTurn))}) / ${f(SLAB.crumbMm)} + vec2(0.13, 0.71);
-  vec2 uvB = vec2(P.x * ${f(Math.cos(broadTurn))} + P.z * ${f(Math.sin(broadTurn))}, P.z * ${f(Math.cos(broadTurn))} - P.x * ${f(Math.sin(broadTurn))}) / ${f(SLAB.broadMm)};
+  vec2 uvA = R / ${f(SLAB.fineMm)} + vec2(0.37, 0.11);
+  vec2 uvC = vec2(R.x * ${f(Math.cos(crumbTurn))} + R.y * ${f(Math.sin(crumbTurn))}, R.y * ${f(Math.cos(crumbTurn))} - R.x * ${f(Math.sin(crumbTurn))}) / ${f(SLAB.crumbMm)} + vec2(0.13, 0.71);
+  vec2 uvB = vec2(R.x * ${f(Math.cos(broadTurn))} + R.y * ${f(Math.sin(broadTurn))}, R.y * ${f(Math.cos(broadTurn))} - R.x * ${f(Math.sin(broadTurn))}) / ${f(SLAB.broadMm)};
   vec4 fine = textureGrad(uDetail, uvA, dFdx(uvA) * spread, dFdy(uvA) * spread);
   vec4 crumb = textureGrad(uDetail, uvC, dFdx(uvC) * spread, dFdy(uvC) * spread);
-  vec2 uvS = vec2(P.x * ${f(Math.cos(streakTurn))} + P.z * ${f(Math.sin(streakTurn))}, P.z * ${f(Math.cos(streakTurn))} - P.x * ${f(Math.sin(streakTurn))}) / vec2(${f(SLAB.streakMm)}, ${f(SLAB.streakMm * SLAB.streakLong)}) + vec2(0.29, 0.53);
-  vec2 uvW = vec2(P.x * ${f(Math.cos(washTurn))} + P.z * ${f(Math.sin(washTurn))}, P.z * ${f(Math.cos(washTurn))} - P.x * ${f(Math.sin(washTurn))}) / vec2(${f(SLAB.washMm)}, ${f(SLAB.washMm * SLAB.washLong)}) + vec2(0.61, 0.17);
+  vec2 uvS = vec2(R.x * ${f(Math.cos(streakTurn))} + R.y * ${f(Math.sin(streakTurn))}, R.y * ${f(Math.cos(streakTurn))} - R.x * ${f(Math.sin(streakTurn))}) / vec2(${f(SLAB.streakMm)}, ${f(SLAB.streakMm * SLAB.streakLong)}) + vec2(0.29, 0.53);
+  vec2 uvW = vec2(R.x * ${f(Math.cos(washTurn))} + R.y * ${f(Math.sin(washTurn))}, R.y * ${f(Math.cos(washTurn))} - R.x * ${f(Math.sin(washTurn))}) / vec2(${f(SLAB.washMm)}, ${f(SLAB.washMm * SLAB.washLong)}) + vec2(0.61, 0.17);
   vec4 stone = textureGrad(uStone, uvB, dFdx(uvB) * spread, dFdy(uvB) * spread);
   vec4 fleck = textureGrad(uStone, uvS, dFdx(uvS) * spread, dFdy(uvS) * spread);
   vec4 wash = textureGrad(uStone, uvW, dFdx(uvW) * spread, dFdy(uvW) * spread);
@@ -590,7 +594,7 @@ void main() {
   float farGloss = fres * mark * ${f(SLAB.gloss)} * mix(1.0, ${f(SLAB.farGain)}, smoothstep(${f(SLAB.farFrom)}, ${f(SLAB.farTo)}, grazing));
   float nearGloss = max(fres, ${f(SLAB.mirrorShare)}) * fade * mix(1.0, mark, ${f(SLAB.mirrorMark)});
   col += (image * vec3(${SLAB.mirrorTint.map(f).join(', ')}) * nearGloss + (seen + room * (1.0 - held * ${f(1 - SLAB.sheenUnder)} * mix(1.0, ${f(SLAB.heldFar)}, smoothstep(0.0, ${f(SLAB.fadeHeightMm)}, above)))) * farGloss) * (1.0 - 0.6 * dust);
-  col += uRoomWall * slabEdgeGlow(P.xz, 1.2 * lensBlurMm(depth));
+  col += uRoomWall * slabEdgeGlow(R, 1.2 * lensBlurMm(depth));
 
   gl_FragColor = vec4(col * cover, 1.0 - cover);
   if (uDiag != 0) {
@@ -606,7 +610,7 @@ export function makeSlab(): THREE.Mesh {
     standIn: false,
     textured: true,
     texels: SLAB_DETAIL_PX,
-    uniforms: { ...surfaceUniforms, ...roomUniforms, ...lensUniforms },
+    uniforms: { ...surfaceUniforms, ...roomUniforms, ...lensUniforms, ...placeUniforms },
     fragment: SLAB_FRAG,
     params: {
       blending: THREE.CustomBlending,

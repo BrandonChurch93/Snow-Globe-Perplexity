@@ -96,7 +96,7 @@ const up = new THREE.Vector3()
 const back = new THREE.Vector3()
 
 export const ROOM_RADIUS_MM = 5000
-const NEAR_MM = 20
+export const NEAR_MM = 20
 const FAR_MM = 2.4 * ROOM_RADIUS_MM
 
 export function applyPose(camera: THREE.PerspectiveCamera, pose: Pose, width: number, height: number, sample: Sample | null): void {

@@ -336,7 +336,7 @@ async function source(ctx, lock) {
         const [samples] = await counts([index])
         const png = await run.frame({ ...track, tier: tierOf(samples, ctx.rule) }, page, index)
         const s0 = Date.now()
-        const sane = await page.evaluate(() => window.showcase.dev.sanity())
+        const sane = await run.sanity(page)
         const sanityMs = Date.now() - s0
         if (!Number.isInteger(sane?.invalid)) throw new Error(`the page gave no count of values that are no number for frame ${index}`)
         return { png, rgb: await rgbOf(png), samples, notNumber: sane.invalid, sanityMs, first: firstPlace(sane.first) }

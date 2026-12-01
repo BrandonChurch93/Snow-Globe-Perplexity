@@ -10,6 +10,7 @@ import { buildCut, cutList, type Plan } from '../src/film/cut'
 import { cameraKeys, cutProblems, loopCamera, takeCameras } from '../src/film/moves'
 import { planProblems } from '../src/film/shots'
 import { cutDifference, drawnAnimatic, gatherFrames, headOf, joinDrawn, joinedFile, planCut, platesIn, readPlan, standsInFor, stripWords, wantedFrames } from '../tools/lib/drawn.mjs'
+import { compositorHash } from '../tools/lib/globes-hash.mjs'
 import { engineHash } from '../tools/lib/hashes.mjs'
 
 type Any = Record<string, any>
@@ -79,7 +80,8 @@ async function machine(dir: string, frames: number[], change: Any = {}, tint = 0
   for (const i of frames) {
     const bytes = await picture(colourOf(i).map((v) => v + tint))
     fs.writeFileSync(path.join(dir, frameName(i)), bytes)
-    record.frames[i] = { sha256: sha256(bytes), seconds: 1, camera: [0, 0, 0, 0, 0, 0, 16], shot: 'open', season: 'winter' }
+    const several = list.shots.some((t: Any) => t.kind === 'globes' && i >= t.first && i <= t.last)
+    record.frames[i] = { sha256: sha256(bytes), seconds: 1, camera: [0, 0, 0, 0, 0, 0, 16], shot: 'open', season: 'winter', ...(several ? { compositor: compositorHash() } : {}) }
   }
   fs.writeFileSync(path.join(dir, 'frames.json'), `${JSON.stringify(record, null, 2)}\n`)
   return record

@@ -1,0 +1,68 @@
+{
+  "id": "three-seen",
+  "about": "Order 469 and ruling 473. The smaller moment of several globes before the shake into fall: the three seasons seen so far, winter, spring and summer from the left on a line into the depth with summer nearest, in summer's room, 2 bars on summer's music. Nobody is shaken, so the three may stand nearer than 240 mm: 225 and 199 mm. One take, a slow turn toward summer with a small push, linear from the first frame to the last: the shot begins and ends on a cut, and the camera neither starts nor stops in it. The cameras are those of three-first.json and three-last.json, given in full.",
+  "cameras": {
+    "three-first": {
+      "fovDeg": 16,
+      "distanceMm": 1150,
+      "yawDeg": 0,
+      "pitchDeg": 7,
+      "aimHeightMm": 62,
+      "aimXMm": -25,
+      "aimZMm": 430,
+      "apertureMm": 3,
+      "focusShiftMm": -95
+    },
+    "three-last": {
+      "fovDeg": 16,
+      "distanceMm": 1060,
+      "yawDeg": 12,
+      "pitchDeg": 7,
+      "aimHeightMm": 62,
+      "aimXMm": -12,
+      "aimZMm": 440,
+      "apertureMm": 3,
+      "focusShiftMm": -95
+    }
+  },
+  "shots": [
+    {
+      "id": "three-seen",
+      "kind": "globes",
+      "bars": 2,
+      "shows": "winter, spring and summer on a line into the depth, summer nearest and sharp; the camera goes slowly round toward summer and a little nearer; nobody is shaken",
+      "music": "summer",
+      "room": "summer",
+      "takes": [
+        {
+          "id": "three-past",
+          "beats": 8,
+          "shows": "slowly round the three toward summer, a little nearer",
+          "from": "three-first",
+          "to": "three-last",
+          "ease": "linear"
+        }
+      ],
+      "globes": [
+        {
+          "id": "first",
+          "season": "winter",
+          "xMm": -232,
+          "zMm": 330
+        },
+        {
+          "id": "second",
+          "season": "spring",
+          "xMm": -30,
+          "zMm": 430
+        },
+        {
+          "id": "third",
+          "season": "summer",
+          "xMm": 144,
+          "zMm": 526
+        }
+      ]
+    }
+  ]
+}
