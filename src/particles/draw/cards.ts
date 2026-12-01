@@ -1,7 +1,7 @@
 import { viewCode } from '../../diagnostics/views'
 import { BATS, CARD, LENS_LOOK, LIGHT_LOOK, LIT_MOST, MAX_KINDS, PIXEL_SIGMA2, SEED_RESTS, SHAPE, STORM_FLOOD, STORM_BLOOM, STORM_OWN_PATH_FROM, STORM_WINDOW, STREAK_ARC, SEED_NEAR, STORM_LANDING } from './looks'
 import { ROLL_CENTRE } from '../../globe/liquid'
-import { OUTLINE_FRAG, OUTLINE_GLOW, OUTLINE_GLSL, OUTLINE_STREAK, OUTLINE_VERT } from './outline'
+import { OUTLINE_CARD, OUTLINE_FRAG, OUTLINE_GLOW, OUTLINE_GLSL, OUTLINE_STREAK, OUTLINE_VERT } from './outline'
 
 const n = (v: number) => (Number.isInteger(v) ? v.toFixed(1) : String(v))
 const at = (shape: number) => `(shape > ${n(shape - 0.5)} && shape < ${n(shape + 0.5)})`
@@ -714,7 +714,7 @@ export const CARD_VERT = `
     }
     // the low glow is light in the liquid, so it is drawn no nearer than the glass: the fragment stage finds the glass on each pixel's own ray, from the ray through the card's middle
     if (glowB && aData.w < -1.5) vL4.xy = (clip.xy / clip.w + vec2(projectionMatrix[2][0], projectionMatrix[2][1])) / vec2(projectionMatrix[0][0], projectionMatrix[1][1]);
-    // a stroke in a ball that is small on the picture says where its card stands, and how large it is, and an ember where (outline.ts)${OUTLINE_VERT}    // the third number is read by a light alone (cardGlow): the softness of its glow at rest
+    // a stroke in a ball that is small on the picture says where its card stands, and how large it is, and an ember, a petal, a fleck and a leaf where (outline.ts)${OUTLINE_VERT}    // the third number is read by a light alone (cardGlow): the softness of its glow at rest
     #ifdef POINT_SPRITES
     float sideC = 2.0 * max(extC.x, extC.y);
     gl_PointSize = sideC;
@@ -1604,7 +1604,7 @@ void cardMain(vec2 p, int kind, vec4 k, vec4 look, float lying) {
   }
   vec2 q;
   float cover = min(cardCover(shape, p, q) * vCore.w * look.z, 1.0);
-  if (uDiag == ${viewCode('cover')}) {
+${OUTLINE_CARD}  if (uDiag == ${viewCode('cover')}) {
     gl_FragColor = vec4(cover, 0.0, cover, cover);
     return;
   }
