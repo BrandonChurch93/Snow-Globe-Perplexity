@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 398 · 2026-12-01 16:12 UTC
+Status 399 · 2026-12-01 16:39 UTC
 
-- `out/stills/status/status-398-1.jpg`: Still 771. My own drawing of the new cut's third plan on one time line. Without the prompt opening it runs 32 bars at 100 beats a minute, 76.8 s, in 22 takes with 18 cuts. Six sections stand above a bar of 22 numbered blocks, winter, spring, summer, the three globes, fall and the four globes, and 22 rows below give each take's start, name, length and the plan's own words. Orange is close, teal the whole globe, grey a shake, purple several globes. A plan, not the film.
-- `out/stills/status/status-398-2.jpg`: Still 772. The winter scout's sheet of a push in from the whole globe to the cottage door, nine pictures, all nine marked HOLDS by the scout. It ends on the stone cottage with its lit window, the wreath on the door, the lamp post, the trunk and the frozen pond. Drawn before the foot of the tree was remade. Not a take of the third plan as it stands, whose opening goes the other way, from close on the cottage back to the whole globe.
-- `out/stills/status/status-398-3.jpg`: Still 773. The summer scout's sheet of the travel along the string of lanterns from the gable to the trunk, nine pictures, all nine marked HOLDS by the scout. Orange and yellow paper lanterns hang before a warm gold dome, and the camera slides from the stone gable past the lamp post to the dark trunk. The first and the last camera on the sheet are those of the third plan's lantern take, number for number.
-- `out/stills/status/status-398-4.jpg`: Still 774. The spring scout's sheet of a push in from the whole globe to the village, nine pictures at draft, all nine marked HOLDS by the scout. It begins on the whole globe in blossom on its mossy base and ends on the stone cottage, the lamp post, the trunk and tulips at the right edge. Not the third plan's take as it stands, which goes in through the petals and round the cottage to the right.
+- `out/stills/status/status-399-1.jpg`: Still 775. My own sheet of the second moving draft, seconds 0 to 24, one picture a second taken at each half second, each with its time and its take's name. It opens with winter's dome filling the picture and is back at the whole globe by 1.5 s. Then it goes close, the cottage door with wreath and lamp, the steps and the frozen pond, the carved base with icicles, the foot of the tree, the crown and the star. Then the first shake and spring going in. Lowest quality, not the film for review.
+- `out/stills/status/status-399-2.jpg`: Still 776. My own sheet of the draft's seconds 25 to 49. Spring's crown in blossom, the tulips close through soft petals, the mossy base and the rise over its rim to the village, the second shake. Then summer whole as the camera goes round it, the yard with sunflowers and lanterns, the shells and sea glass on the base, the lanterns close, and three globes in one picture at 48.5 and 49.5 s. Lowest quality, not the film for review.
+- `out/stills/status/status-399-3.jpg`: Still 777. My own sheet of the draft's seconds 50 to 76. The third shake into fall, in through gold flecks to the cottage with its purple and green windows, the carved faces burning on the base, the rise into the tree. From 65.5 s the close glide along the globes in their changes, and from 70.5 s four globes in one picture on a diagonal, the fourth still a green ball in its change at 70.5 s. Lowest quality, not the film for review.
+- `out/stills/status/status-399-4.jpg`: Still 778. Four pictures of the draft at its own size with their times. Winter's door at 5.5 s, spring's tulips behind soft petals at 29.5 s, three globes at 49.5 s with summer nearest, and the film's last second at 76.5 s with winter, spring, summer and fall on a diagonal, fall nearest. Drawn at the lowest quality at 960x540, so grain and soft edges here are the draft's.
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-12-01 16:12 UTC
-clock: phase 6, tick of 45.0 minutes
-phase 6: 133.38 h used of its 12.00 h box
-allowance (after the review): 133.38 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 133.38 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-12-01 16:39 UTC
+clock: phase 6, tick of 26.8 minutes
+phase 6: 133.83 h used of its 12.00 h box
+allowance (after the review): 133.83 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 133.83 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
