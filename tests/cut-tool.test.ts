@@ -30,8 +30,10 @@ describe('npm run cut -- --plan ends a plan it cannot cut in plain words (order 
     fs.writeFileSync(at, text)
     return at
   }
-  const cut = (...plan: string[]): { status: number | null; stdout: string; stderr: string } =>
-    spawnSync(process.execPath, [rel('tools', 'cut.mjs'), '--plan', ...plan, '--out', path.join(dir, 'out')], { encoding: 'utf8', timeout: 60000, env: { ...process.env, SHOWCASE_RENDERER: 'none' } })
+  const tool = (timeout: number, plan: string[]): { status: number | null; stdout: string; stderr: string } =>
+    spawnSync(process.execPath, [rel('tools', 'cut.mjs'), '--plan', ...plan, '--out', path.join(dir, 'out')], { encoding: 'utf8', timeout, env: { ...process.env, SHOWCASE_RENDERER: 'none' } })
+  const cut = (...plan: string[]): { status: number | null; stdout: string; stderr: string } => tool(60000, plan)
+  const LOCK_WAIT = 20 * 60 * 1000
   const NO_PAGE = /^(dist\/ does not match the source\. Run npm run build\.|SHOWCASE_RENDERER is none\. It is swiftshader or lavapipe\.)\n$/
   const holder = { pid: 4321, what: 'film.mjs --what film-b', since: '2026-11-30T16:00:00.000Z' }
   const waitWords = `${lockWaitLine(holder, 0).split(': ')[0]}: `
@@ -78,12 +80,13 @@ describe('npm run cut -- --plan ends a plan it cannot cut in plain words (order 
     expect(refused(cut(file('focus.json', JSON.stringify(plan))))).toMatch(/^the plan's cut is not valid: take near puts the focus at or behind the lens at frame \d+: the distance \(40 mm\) plus the focus shift \(-52 mm\) is not above zero\n$/)
   }, 90000)
 
+  // the tool waits for the clone's lock with no limit, and another file of the suite can hold it for minutes
   it('ends in one line as well where the plan is cut and the page cannot be opened', () => {
-    const run = cut(file('valid.json', JSON.stringify(valid)))
+    const run = tool(LOCK_WAIT, [file('valid.json', JSON.stringify(valid))])
     expect([run.status, run.stdout]).toEqual([1, ''])
     expect(ownWords(run.stderr)).toMatch(NO_PAGE)
     expect(fs.existsSync(path.join(dir, 'out'))).toBe(false)
-  }, 90000)
+  }, LOCK_WAIT + 30000)
 
   it("holds that one line also where the tool waited for the clone's lock first, as it does where tests or a render share the tree: the lines of the wait are the lock's and not the tool's end (order 476, should 5)", () => {
     expect(waitWords).toBe("waiting for the render that holds this clone's lock: ")
