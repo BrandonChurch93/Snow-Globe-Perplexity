@@ -17,5 +17,3 @@
 
 - `out/stills/status/status-418-1.jpg`: Still 851. Frame 3888 of the new end, the first frame of the last take, drawn at 1920x1080 at the final quality on a helper machine, at its own size. Four whole globes stand in a row on the dark table before the first shake: fall with its lit carved faces at the left, then winter, spring with petals on the table, and summer at the right with sand at its base. Not a frame out of the joined film.
 - `out/stills/status/status-418-2.jpg`: Still 852. Frame 4176 of the new end, drawn at 1920x1080 at the final quality on a helper machine, at its own size. From the left: the first globe landed in winter, the second still in winter, the third just landed in summer with its lights swirling in the dome, the fourth in summer. Not a frame out of the joined film.
-- `out/stills/status/status-418-3.jpg`: Still: winter rest hero, hd, draft
-- `out/stills/status/status-418-4.jpg`: Still: fall landed hero, hd, draft
