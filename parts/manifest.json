@@ -1,0 +1,45 @@
+{
+ "format": "film-parts/1",
+ "tool": {
+  "name": "film-parts",
+  "version": "1.0.0",
+  "commit": "6b37a53ab41740d2617e3227066fe6a533bb8ad8"
+ },
+ "pin": "96f4dff6a1b9d9f5d5c6f820fdefb8a594c25be9",
+ "engine": "62116dac6f36b935",
+ "planSha256": "f2af03666bd6ac307fce62e618dae395e2b28eab2a642dec1e8edd7ffdc1e5d8",
+ "partBytes": 47185920,
+ "bytes": 120000000,
+ "parts": 3,
+ "files": [
+  {
+   "name": "Rehearsal 581 - Made Up Film.mp4",
+   "dir": "01-rehearsal-581-made-up-film-mp4",
+   "bytes": 120000000,
+   "sha256": "6656c4c37e8a5172436a60082c421bfc0b70698bdc949215d6bf200240e8afdd",
+   "parts": [
+    {
+     "n": 1,
+     "name": "00001.part",
+     "bytes": 47185920,
+     "sha256": "721c214dac134a7016e8a799f9f6dd84f244e82e957af02e637b3829deea4c5e",
+     "blob": "39627028938047c68e20aa0a3383a9efbb2c02f3"
+    },
+    {
+     "n": 2,
+     "name": "00002.part",
+     "bytes": 47185920,
+     "sha256": "9fa22c9c2c5e48cf9c6c27fb9da1aad3429f69d3884a49bc59288f449e6ff821",
+     "blob": "896feaba320b7f51793eb45e51138b1c6b9f5d94"
+    },
+    {
+     "n": 3,
+     "name": "00003.part",
+     "bytes": 25628160,
+     "sha256": "6834072cf7aad4b9874cd26e46a7400b352806c72f171fb942510a06d9e0939f",
+     "blob": "8c49d963b6881b6f0f96422e4de7a8d6247c2856"
+    }
+   ]
+  }
+ ]
+}
