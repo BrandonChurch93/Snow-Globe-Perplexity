@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 425 · 2026-12-02 15:27 UTC
+Status 426 · 2026-12-02 15:56 UTC
 
-- `out/stills/status/status-425-1.jpg`: Still 865. My own sheet of the prompt opening of the film with the prompt at phone feed size, read out of the delivered file: 15 small pictures from 0.00 s to 12.28 s and, as the sixteenth, the first picture of the globe at 12.30 s. The empty field under the line What should we work on, the pointer at the level label, the level menu open with the pointer on High, the prompt being typed in five pictures, the whole prompt on two lines with the pointer on Send, then the build screen with the prompt above the line Building a four season snow globe and its four steps becoming active one after another until all four carry check marks. The last picture is close on winter's cottage with its lit windows, the lamp and the tree.
-- `out/stills/status/status-425-2.jpg`: Still 866. My own sheet of the last take of the film without the prompt, read out of the delivered file: 12 small pictures from frame 3888 at 64.80 s to the last frame 4607 at 76.78 s, four globes in a row on the dark table with soft blue white and warm lights behind. At 64.80 s they stand as fall, winter, spring and summer. Then they are shaken one after another: the first is a clouded green ball and then winter, the third a pink ball and then summer under a cream swirl that clears, the second a white ball and then spring, the fourth a cream ball and then fall. The last three pictures show winter, spring, summer and fall side by side, each whole, small orange lights on fall's base.
-- `out/stills/status/status-425-3.jpg`: Still: spring rest hero, hd, draft
-- `out/stills/status/status-425-4.jpg`: Still: winter landed hero, hd, draft
+- `out/stills/status/status-426-1.jpg`: Still 867. My own drawing with the title Snow Globe Seasons: what is left to BUILD COMPLETE, a plan and not a measure of how far a step has come. Eight rows from top to bottom, each with what you receive and a label at its right. Green, done: the four final files, attached with Status 425. Teal: 1 the film's public review page, at work with the page's builder; 2 six must-fixes in the film tools' code, at work with the cut's builder. Grey: 3 the live globe with the remade foot, next; 4 the four files handed to your portfolio; 5 the record round; 6 the render handoff file for your PC, open after 2; 7 BUILD COMPLETE. Under them an amber box, Waits on you, and holds none of the steps above: a listen by ear to the film's end before you post; your word on opening the live globe to visitors who are not signed in; the 4K 60 fps render on your PC, on your word only.
+- `out/stills/status/status-426-2.jpg`: Still 868. My own drawing with the title The film's public review page, as ordered; a plan and not the page, which is being built. Left, a page as one column: 1 the film without the prompt, 1:17, with its sound, drawn as a dark picture with a play mark and under it a play button, a position line, the time and three buttons, sound, 720p and Save; then five boxes, 2 the process, 3 the iterations, 4 the reasoning behind the main decisions, 5 the design system, 6 what else the review page holds. Right, in teal, Ruled in the order: a page of its own with no link to the live globe; the film as a plain video file with a poster; it loads the film whole once and plays from that copy with its own controls, no fullscreen; two copies, 1920x1080 and 1280x720, phones get the smaller first; no request to another host; checked at 1920x1080, 1280x720 and 390x844. Under it, in amber, Then, before you get the address: a fresh reviewer scores it, 9 of 10 or more and no must-fix; it is made public; it is opened once in a browser signed in to nothing; you get the address and what that browser showed.
+- `out/stills/status/status-426-3.jpg`: Still: winter rest hero, hd, draft
+- `out/stills/status/status-426-4.jpg`: Still: fall landed hero, hd, draft
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-12-02 15:27 UTC
-clock: phase 6, tick of 21.7 minutes
-phase 6: 156.63 h used of its 12.00 h box
-allowance (after the review): 156.63 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 156.63 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-12-02 15:56 UTC
+clock: phase 6, tick of 29.3 minutes
+phase 6: 157.12 h used of its 12.00 h box
+allowance (after the review): 157.12 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 157.12 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
