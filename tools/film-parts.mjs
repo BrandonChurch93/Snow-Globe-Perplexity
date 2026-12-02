@@ -1,0 +1,123 @@
+#!/usr/bin/env node
+// FILM PARTS: the finished films go from the PC to the Builder through a branch of the repository, in parts under
+// 50 MB, so that no size blocks. Node's built ins and git, nothing else; the same on Windows, macOS and Linux.
+// GitHub's numbers and their addresses stand at the head of tools/lib/film-parts.mjs.
+//
+// On the PC, after the films passed their check (the same line again after any break, and while it answers RUNNING):
+//   node tools/film-parts.mjs send --film C:\render\snow-globe-4k\film --clone C:\render\snow-globe-4k\parts --repo https://github.com/BrandonChurch93/Snow-Globe-Perplexity --branch film/4k-parts
+// At the Builder's end, on Linux:
+//   node tools/film-parts.mjs sums --repo https://github.com/BrandonChurch93/Snow-Globe-Perplexity --branch film/4k-parts
+//   node tools/film-parts.mjs join --repo https://github.com/BrandonChurch93/Snow-Globe-Perplexity --branch film/4k-parts --name "Snow Globe Seasons - With Prompt - 3840x2160.mp4" --out /data/with-prompt.mp4
+// The pushes for a size alone, no file made:
+//   node tools/film-parts.mjs plan --bytes 8589934592
+//
+// Every word ends with one line of JSON on its output. A failure says why in one line on the error output and ends
+// with a code of its own (the list: CODE in tools/lib/film-parts.mjs). Nothing here waits for a key or a window.
+import * as P from './lib/film-parts.mjs'
+
+const USAGE = `film-parts ${P.VERSION}: films through a branch, in parts under 50 MB
+
+  send  --film <render checkout> --clone <parts folder> --branch <name> [--repo <address>]
+        [--part-bytes <n>] [--push-bytes <n>] [--tries <n>] [--wait <seconds>] [--gap <seconds>] [--minutes <n>]
+        [--author "Name <mail>"] [--trailer "<line>"]
+        The PC's word. Wants the PASS of "node tools/handoff.mjs pin --expect <pin>" in --film and the sums of
+        out/work/handoff/check.json there. Makes --clone with git init and cuts every film of that record into
+        parts of ${P.PART_BYTES} bytes. One push carries at most ${P.PUSH_BYTES} bytes of parts and is tried ${P.TRIES} times
+        (waits of ${P.WAIT_SECONDS}, ${P.WAIT_SECONDS * 3}, ${P.WAIT_SECONDS * 9} s), then with half as many parts, down to one. Pushes start at least ${P.GAP_SECONDS} s
+        apart (GitHub: at most 6 pushes a minute). Every call goes on from what origin holds. After about
+        ${P.MINUTES} minutes a call ends by itself with RUNNING (code 3): call the same line again. --minutes 0 lets one
+        call run to the end. Without --repo the origin of --film is taken. The parts folder needs room for the
+        parts of one push (${P.PUSH_BYTES} bytes) and ${P.ROOM_MARGIN} bytes beside; it is checked before anything is cut.
+  join  --repo <address or folder> --branch <name> --name "<file name>" --out <path>
+        [--scratch <folder>] [--unfinished] [--keep-scratch]
+        Fetches the parts one at a time, proves each against the manifest, writes it onto the end of
+        <path>.unfinished and gives the file its name when size and SHA-256 are proven from the disk.
+  sums  --repo <address or folder> --branch <name> [--scratch <folder>] [--unfinished] [--keep-scratch]
+        The same proofs with nothing joined and nothing kept.
+  plan  --bytes <size>[,<size>...] [--part-bytes <n>] [--push-bytes <n>]
+        The parts and the pushes for sizes alone.
+
+Codes: 0 done, 2 a switch is wrong, 3 RUNNING, 10 pin check not passed, 11 check.json missing or of another shape,
+12 a film differs from check.json, 13 too little room, 14 a film changed while it was read, 20 no access,
+21 a push kept failing, 22 origin refused by a rule, 23 the branch moved, 24 the branch holds other work,
+30 manifest wrong, 31 no finished mark yet, 32 part missing, 33 part too many, 34 part wrong, 35 whole file wrong,
+36 the target is there already, 37 no file of that name, 38 no such branch, 40 git missing or failed, 41 fetch failed.`
+
+const WORDS = {
+  send: { film: 'text', clone: 'text', repo: 'text', branch: 'text', 'part-bytes': 'count', 'push-bytes': 'count', tries: 'count', wait: 'count', gap: 'count', minutes: 'count', author: 'text', trailer: 'text' },
+  join: { repo: 'text', branch: 'text', name: 'text', out: 'text', scratch: 'text', unfinished: 'flag', 'keep-scratch': 'flag' },
+  sums: { repo: 'text', branch: 'text', scratch: 'text', unfinished: 'flag', 'keep-scratch': 'flag' },
+  plan: { bytes: 'list', 'part-bytes': 'count', 'push-bytes': 'count' },
+}
+const WANTED = { send: ['film', 'clone', 'branch'], join: ['repo', 'branch', 'name', 'out'], sums: ['repo', 'branch'], plan: ['bytes'] }
+
+/** The switches of a word. A switch the word does not know ends the call: nothing is guessed. */
+function read(word, args) {
+  const known = WORDS[word]
+  const o = {}
+  const usage = (line) => {
+    throw new P.PartsError(P.CODE.USAGE, `${line}. The words and their switches: node tools/film-parts.mjs help`)
+  }
+  const count = (key, text) => {
+    if (!/^[0-9]{1,15}$/.test(text ?? '')) usage(`--${key} wants a whole number, not "${text}"`)
+    return Number(text)
+  }
+  for (let i = 0; i < args.length; i++) {
+    const key = args[i].startsWith('--') ? args[i].slice(2) : null
+    if (!key || !known[key]) usage(`${word} does not know "${args[i]}"`)
+    if (key in o) usage(`--${key} stands twice`)
+    if (known[key] === 'flag') {
+      o[key] = true
+      continue
+    }
+    const value = args[++i]
+    if (value === undefined) usage(`--${key} wants a value`)
+    o[key] = known[key] === 'count' ? count(key, value) : known[key] === 'list' ? value.split(',').map((v) => count(key, v.trim())) : value
+  }
+  for (const key of WANTED[word]) if (o[key] === undefined) usage(`${word} wants --${key}`)
+  return o
+}
+
+const say = (line) => process.stdout.write(`${line}\n`)
+
+async function main() {
+  const [word, ...args] = process.argv.slice(2)
+  if (!word || word === 'help' || word === '--help' || word === '-h') {
+    say(USAGE)
+    return word ? P.CODE.DONE : P.CODE.USAGE
+  }
+  if (word === '--version') {
+    say(P.VERSION)
+    return P.CODE.DONE
+  }
+  try {
+    if (!WORDS[word]) throw new P.PartsError(P.CODE.USAGE, `film-parts has no word "${word}"; its words are send, join, sums, plan and help`)
+    const o = read(word, args)
+    let r
+    if (word === 'send') r = await P.send({ film: o.film, clone: o.clone, repo: o.repo, branch: o.branch, partBytes: o['part-bytes'], pushBytes: o['push-bytes'], tries: o.tries, wait: o.wait, gap: o.gap, minutes: o.minutes, author: o.author, trailer: o.trailer, log: say })
+    if (word === 'join') r = await P.join({ repo: o.repo, branch: o.branch, name: o.name, out: o.out, scratch: o.scratch, unfinished: o.unfinished, keepScratch: o['keep-scratch'] })
+    if (word === 'sums') r = await P.sums({ repo: o.repo, branch: o.branch, scratch: o.scratch, unfinished: o.unfinished, keepScratch: o['keep-scratch'] })
+    if (word === 'plan') {
+      r = P.plan({ bytes: o.bytes, partBytes: o['part-bytes'], pushBytes: o['push-bytes'] })
+      for (const f of r.files) say(`file ${f.file}: ${f.bytes} bytes, ${f.parts} parts of ${f.partBytes}, the last of ${f.lastBytes}`)
+      for (const p of r.pushes) say(`push ${p.push}: ${p.what}, ${p.parts} parts, ${p.bytes} bytes`)
+    }
+    say(JSON.stringify(r))
+    if (r.state === 'RUNNING') return P.CODE.RUNNING
+    if (r.state === 'UNDER WAY') {
+      process.stderr.write(`film-parts: the sending is under way: ${r.partsProven} of ${r.parts} parts are there and proven\n`)
+      return P.CODE.UNFINISHED
+    }
+    return P.CODE.DONE
+  } catch (e) {
+    const known = e instanceof P.PartsError
+    const line = known ? e.message : P.redact(String(e?.stack ?? e))
+    process.stderr.write(`film-parts: ${line}\n`)
+    say(JSON.stringify({ tool: P.NAME, version: P.VERSION, word, ...(known ? e.more : {}), ok: false, code: known ? e.code : P.CODE.ERROR, error: known ? e.message : P.redact(String(e?.message ?? e)) }))
+    return known ? e.code : P.CODE.ERROR
+  }
+}
+
+main().then((code) => {
+  process.exitCode = code
+})
