@@ -3,14 +3,14 @@
  "tool": {
   "name": "film-parts",
   "version": "1.0.0",
-  "commit": "6b37a53ab41740d2617e3227066fe6a533bb8ad8"
+  "commit": "88267d97678a13510d1d07a1a9c902991bbd1e77"
  },
  "pin": "96f4dff6a1b9d9f5d5c6f820fdefb8a594c25be9",
  "engine": "62116dac6f36b935",
  "planSha256": "f2af03666bd6ac307fce62e618dae395e2b28eab2a642dec1e8edd7ffdc1e5d8",
  "partBytes": 47185920,
- "bytes": 120000000,
- "parts": 3,
+ "bytes": 150000000,
+ "parts": 4,
  "files": [
   {
    "name": "Rehearsal 581 - Made Up Film.mp4",
@@ -38,6 +38,21 @@
      "bytes": 25628160,
      "sha256": "6834072cf7aad4b9874cd26e46a7400b352806c72f171fb942510a06d9e0939f",
      "blob": "8c49d963b6881b6f0f96422e4de7a8d6247c2856"
+    }
+   ]
+  },
+  {
+   "name": "Rehearsal 581 - Second Break.mp4",
+   "dir": "02-rehearsal-581-second-break-mp4",
+   "bytes": 30000000,
+   "sha256": "6191cd154529b3087333a92bf667e45c9ca8ff5b262cdf1e6ba4ca0e0afdbcd0",
+   "parts": [
+    {
+     "n": 1,
+     "name": "00001.part",
+     "bytes": 30000000,
+     "sha256": "6191cd154529b3087333a92bf667e45c9ca8ff5b262cdf1e6ba4ca0e0afdbcd0",
+     "blob": "2bbed0dbc2263be6ad42cb1d695d9cc65539c009"
     }
    ]
   }
