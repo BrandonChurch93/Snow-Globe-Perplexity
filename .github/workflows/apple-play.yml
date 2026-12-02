@@ -1,0 +1,48 @@
+# Reads the finished films on a hosted Mac with AVFoundation's reader, the library QuickTime Player and Safari decode
+# with, and compares every picture with the usual decode made on the cloud machine. It starts on a push to this
+# branch alone, uses no secret, and reads the films at the commit named in apple/films-head.txt.
+name: apple play of the films
+
+on:
+  push:
+    branches:
+      - agent/p6-apple-568
+
+permissions:
+  contents: read
+
+jobs:
+  play:
+    name: AVFoundation reads the films
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - id: pin
+        run: echo "sha=$(tr -d '[:space:]' < apple/films-head.txt)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.pin.outputs.sha }}
+          path: films
+          sparse-checkout: |
+            out/work/films-565
+            out/work/films-568-mended
+      - name: the machine
+        run: |
+          sw_vers
+          uname -m
+          sysctl -n machdep.cpu.brand_string
+          swiftc --version
+      - name: build the reader
+        run: swiftc -O apple/read.swift -o read
+      - name: read the films
+        run: python3 apple/run.py
+      - name: the verdicts
+        if: always()
+        run: cat result/verdict.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: apple-play
+          path: result
+          retention-days: 14
