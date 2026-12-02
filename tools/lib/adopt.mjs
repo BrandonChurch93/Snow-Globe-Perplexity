@@ -228,7 +228,7 @@ export async function adoptFrames({ from, to, dir, into, link = false, engine = 
   next ??= { ...head, list: newList, frames: {} }
   fs.mkdirSync(out, { recursive: true })
 
-  const st = { listed: 0, taken: 0, thereAlready: 0, changed: [], notInTheFolder: [], otherBytesThanRecorded: [], otherRecord: [], otherCompositor: [], otherBytesThere: [] }
+  const st = { listed: 0, taken: 0, linked: 0, thereAlready: 0, changed: [], notInTheFolder: [], otherBytesThanRecorded: [], otherRecord: [], otherCompositor: [], otherBytesThere: [] }
   const keys = Object.keys(record.frames).sort((x, y) => Number(x) - Number(y))
   for (const key of keys) {
     const entry = record.frames[key]
@@ -262,13 +262,13 @@ export async function adoptFrames({ from, to, dir, into, link = false, engine = 
       if (there.sha256 === bytes && fs.existsSync(dst) && fileSha(dst) === bytes) st.thereAlready++
       else if (there.sha256 === bytes) {
         fs.rmSync(dst, { force: true })
-        lay(png, dst, link)
+        if (lay(png, dst, link)) st.linked++
         st.taken++
       } else st.otherBytesThere.push(i)
       continue
     }
     fs.rmSync(dst, { force: true })
-    lay(png, dst, link)
+    if (lay(png, dst, link)) st.linked++
     next.frames[i] = { ...entry, adopted: { plan: record.plan, planSha256: record.planSha256 } }
     st.taken++
     if (st.taken % 500 === 0) writeRecord(target, next)
@@ -287,7 +287,8 @@ export async function adoptFrames({ from, to, dir, into, link = false, engine = 
     st.otherCompositor.length ? `${st.otherCompositor.length} of several globes whose record names another compositor than this checkout's, or none, left out (${few(st.otherCompositor)})` : '',
     st.otherBytesThere.length ? `${st.otherBytesThere.length} that ${place(out)} holds already with other bytes, kept as they were (${few(st.otherBytesThere)})` : '',
   ].filter(Boolean)
-  say(`${place(src)}: ${st.listed} frames in its record of the plan ${record.plan}, ${st.taken} taken over into ${place(out)} for the plan ${to.plan.id}${link ? ' as links' : ''}${more.length ? `, ${more.join(', ')}` : ''}`)
+  const how = !link ? '' : st.linked === st.taken ? ' as links' : `, ${st.linked} as links and ${st.taken - st.linked} as copies, since a link could not be laid there`
+  say(`${place(src)}: ${st.listed} frames in its record of the plan ${record.plan}, ${st.taken} taken over into ${place(out)} for the plan ${to.plan.id}${how}${more.length ? `, ${more.join(', ')}` : ''}`)
   say(
     other.length
       ? `the plan ${to.plan.id} changes the picture of ${other.length} of its ${newList.frameCount} frames against the plan ${from.plan.id}: ${rangeWords(other).join(', ')}. No frame of these is taken over from any folder: they are drawn. ${
@@ -305,7 +306,7 @@ function lay(from, to, link) {
   if (link) {
     try {
       fs.linkSync(from, to)
-      return
+      return true
     } catch (err) {
       if (!['EXDEV', 'EPERM', 'ENOTSUP', 'EMLINK'].includes(err.code)) throw err
     }
@@ -313,6 +314,7 @@ function lay(from, to, link) {
   const part = `${to}.part`
   fs.copyFileSync(from, part)
   fs.renameSync(part, to)
+  return false
 }
 
 /** `node tools/adopt.mjs`, as cut/FORM.md says it. */

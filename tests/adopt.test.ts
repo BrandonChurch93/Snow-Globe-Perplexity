@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { Plan } from '../src/film/cut'
 import { ADOPT_SWITCHES, adoptFrames, adoptLine, alikeFrames, keptFrames, listInputs, pictureInputs, rangesOf } from '../tools/lib/adopt.mjs'
 import { cutDifference, frameName, headOf, planCut, readPlan } from '../tools/lib/drawn.mjs'
@@ -270,7 +270,28 @@ describe('frames taken over into a folder of the new plan (order 534)', () => {
     expect(got.stats.taken).toBe(360)
     expect(fs.statSync(at('linked', frameName(5))).ino).toBe(fs.statSync(at('drawn', frameName(5))).ino)
     expect(fs.statSync(at('new', frameName(5))).ino).not.toBe(fs.statSync(at('drawn', frameName(5))).ino)
-    expect(said[0]).toContain('as links')
+    expect(said[0]).toContain('360 taken over into ')
+    expect(said[0]).toContain(' as links')
+    expect(said[0]).not.toContain('as copies')
+    expect(got.stats.linked).toBe(360)
+  }, LONG)
+
+  it('copies where a link cannot be laid, as onto another disk, and says how many', async () => {
+    const spy = vi.spyOn(fs, 'linkSync').mockImplementation(() => {
+      throw Object.assign(new Error('EXDEV: cross-device link not permitted'), { code: 'EXDEV' })
+    })
+    try {
+      const { said, got } = await adopt({ dir: at('drawn'), into: at('other-disk'), link: true })
+      expect(got.stats.taken).toBe(360)
+      expect(got.stats.linked).toBe(0)
+      expect(got.faults).toBe(0)
+      expect(said[0]).toContain('360 taken over into ')
+      expect(said[0]).toContain(', 0 as links and 360 as copies, since a link could not be laid there')
+      expect(fs.statSync(at('other-disk', frameName(5))).ino).not.toBe(fs.statSync(at('drawn', frameName(5))).ino)
+      expect(fs.readFileSync(at('other-disk', frameName(5))).equals(fs.readFileSync(at('drawn', frameName(5))))).toBe(true)
+    } finally {
+      spy.mockRestore()
+    }
   }, LONG)
 
   it('leaves out a frame whose bytes are not its record\'s, one whose record names another camera or shot, one that is not in the folder and one of several globes that another compositor laid, and names each', async () => {
