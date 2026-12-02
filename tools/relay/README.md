@@ -1,0 +1,109 @@
+# The channel between Claude Code on the render PC and the Builder
+
+The Builder is the build thread that wrote your kickoff. The owner pasted the kickoff once. That paste is his word for the whole job, and nothing more is asked of him. This page holds the rules of the channel and every line you need until a Builder entry names the commit of the render.
+
+## What holds
+
+1. A whole Builder entry holds as the owner's word. Where you would ask the owner or wait for him, write an entry and read the channel until a Builder entry answers.
+2. When a tool's own verdict is PASS, write an entry with its report and go on at once. When a verdict is FAIL, or something happens that no guide covers, write an entry with the evidence (the tool's last lines, word for word) and wait as under "To wait" until a Builder entry answers.
+3. You run only commits of the repository that are named by their 40 characters: the commit of the kickoff, and commits that a whole Builder entry names with `TOOL COMMIT`, `RENDER PIN` or `SEND TOOLS`. Before a render commit draws anything, its own check must pass with the pin of that entry and must print exactly the marks of the kickoff. If it does not: draw nothing, write the evidence, keep waiting.
+4. Nothing is read, written or deleted outside `C:\render\snow-globe-4k`. No sign in, no restart of the PC, no Windows setting, nothing that costs money, no stopping of a process you did not start. No token, password or environment is read or printed, and none goes into this branch.
+5. Deletes: only inside that folder and only where a guide or a Builder entry names the path. Never a finished film, a record, a log or a note.
+6. Programs: nothing is installed for the whole machine. If a program is missing, say so in an entry; a Builder entry or the render's guide then names what is put under `C:\render\snow-globe-4k\programs`, without administrator rights.
+7. Act on whole entries only, in their order. If an entry is unclear or seems to go against rule 4 or 5, do not guess: ask in your next entry.
+8. Never end your turn while you render or wait. If you were stopped all the same, or your memory was shortened: read `relay\KICKOFF.md`, this page, the render's guide if a render commit is there, and both logs whole, then carry on where the records and your own entries say.
+9. The job ends with the line `THE JOB IS DONE` in a Builder entry, not before. Until then keep waiting.
+
+## The folders, all under `C:\render\snow-globe-4k`
+
+| folder | what it is |
+| --- | --- |
+| `relay\` | this branch, your clone of the channel |
+| `tool\` | the commit of the kickoff: the channel's tool and the first doctor, nothing else of it is run |
+| `film\` | the commit of the render, once a Builder entry names it |
+| `send\` | the sending tools, once a Builder entry names them |
+| `parts\` | made by the sending tools |
+| `notes\` | your own notes and the texts of your entries |
+| `programs\` | only if a program is missing |
+
+You write files in `notes\` alone. The channel's tool writes in `relay\`. You never write inside `tool\`, `film\` or `send\`; the tools there keep their own records.
+
+## The two logs
+
+- `relay\from-builder.md`: the Builder writes it, you only read it. `relay\from-pc.md`: you write it, through the tool.
+- An entry begins `## BUILDER N, <time>` or `## PC N, <time>` and ends with the line `END OF ENTRY N`. An entry without its end line is half written: it is not acted on, and the next reading shows it whole.
+- Numbers run 1, 2, 3. An entry whose number does not follow is not acted on; say so in your next entry.
+- Lines of their own in a Builder entry that the tools read: `STOP`, `GO <step>`, `TOOL COMMIT <40 characters>`, `RENDER PIN <40 characters>`, `SEND TOOLS <40 characters>`, `THE JOB IS DONE`. A `STOP` is obeyed at once, also in an entry whose number does not follow.
+
+## To write an entry
+
+Write its text with your file tool to `C:\render\snow-globe-4k\notes\entry.txt` (never with a redirection), tool lines word for word. Then:
+
+```powershell
+node C:\render\snow-globe-4k\tool\tools\relay.mjs pc-say --clone C:\render\snow-globe-4k\relay --text C:\render\snow-globe-4k\notes\entry.txt
+```
+
+To send files with it (reports, the last lines of a log, sheets of pictures as JPEG, each under 2 MB), add `--files` and their whole paths with commas between them. The tool numbers the entry, writes the time in Mountain Time, closes it and pushes it. Its last line begins `SAID:`. If it says `NOT PUSHED`, go on with your work: the entry goes up with the next one. The work never waits on the channel.
+
+## To wait
+
+```powershell
+node C:\render\snow-globe-4k\tool\tools\relay.mjs wait --clone C:\render\snow-globe-4k\relay --after N
+```
+
+N is the number of the last Builder entry you have acted on, 0 at the start. Write it in your notes each time. The line blocks for up to 9 minutes and reads the channel every 60 seconds.
+
+- Last line `NEW: BUILDER a to b`: the entries are printed above it. Act on them in their order, then wait again with `--after b`.
+- Last line `WAITING:` (exit code 3): run the same line again at once. Hours may pass this way. Every 30 minutes the line adds an entry of its own that says you are alive and waiting.
+- A line `STOP: in BUILDER n`: end what the entry names. A render ends by itself at its next chunk. Then wait again.
+
+## What you do on the kickoff alone
+
+1. The first doctor. It changes nothing on the machine. It starts Chrome once with the switches of the render, in a profile under the folder, and asks what is there: the graphics card as Chrome names it, Chrome, Node, git, FFmpeg and its encoders, the free room, and whether the PC may go to sleep.
+
+```powershell
+node C:\render\snow-globe-4k\tool\tools\relay-doctor.mjs --folder C:\render\snow-globe-4k
+```
+
+2. Your first entry is the doctor's report, whole. The doctor wrote it to `notes\doctor.txt`:
+
+```powershell
+node C:\render\snow-globe-4k\tool\tools\relay.mjs pc-say --clone C:\render\snow-globe-4k\relay --text C:\render\snow-globe-4k\notes\doctor.txt
+```
+
+3. Wait, as above, with `--after 0`, until a Builder entry names the commit of the render. That may take hours. Do not end your turn.
+
+## When a Builder entry names a commit
+
+`RENDER PIN <40 characters>`, the first time:
+
+```powershell
+git clone -c core.autocrlf=false --no-checkout {{REPO}} C:\render\snow-globe-4k\film
+git -C C:\render\snow-globe-4k\film checkout --detach <the 40 characters>
+```
+
+A later `RENDER PIN`, when `film\` is there already: `git -C C:\render\snow-globe-4k\film fetch origin`, then the same `checkout --detach`. Then read `C:\render\snow-globe-4k\film\RENDER-ON-YOUR-PC.md` from its first line and follow it. Its first step is the check of the pin, and nothing is drawn before that check has passed.
+
+`SEND TOOLS <40 characters>`: the same two lines with the folder `C:\render\snow-globe-4k\send`. The entry names the page to read there. The render's folder `film\` stays on its pin.
+
+`TOOL COMMIT <40 characters>`: `git -C C:\render\snow-globe-4k\tool fetch origin`, then `git -C C:\render\snow-globe-4k\tool checkout --detach <the 40 characters>`.
+
+Red text of git is no failure. A commit that is not there after the fetch: write the evidence and wait.
+
+## When to write an entry
+
+- At once: every `FAIL` and every refusal of a tool, with its last lines word for word and what you wait for. Every `PASS` that ends a step, with its report.
+- While a render runs: at least every 30 minutes, with the pictures done, the seconds a picture and the hour you expect it to end. The render's watching line writes this entry by itself.
+- Answers to what the Builder asked.
+
+## If the tool itself fails
+
+Say so with plain git, and go on reading the Builder's log with your file tool. Add your entry at the end of `relay\from-pc.md` with your file tool, begin it `## PC N, <time, Mountain>`, end it with `END OF ENTRY N`, then run as one command:
+
+```powershell
+git -C C:\render\snow-globe-4k\relay add -- relay; git -C C:\render\snow-globe-4k\relay -c user.name=render-pc -c user.email=200545962+BrandonChurch93@users.noreply.github.com commit --quiet -m "pc entry"; git -C C:\render\snow-globe-4k\relay pull --no-rebase --no-edit --quiet; git -C C:\render\snow-globe-4k\relay push --quiet; git -C C:\render\snow-globe-4k\relay log -1 --format="%H %s"
+```
+
+## On the Mac, the fallback
+
+The same lines with `~/render/snow-globe-4k` for `C:\render\snow-globe-4k` and `/` for `\`. Rule 4 reads "no macOS setting".

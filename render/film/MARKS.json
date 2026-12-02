@@ -1,0 +1,49 @@
+{
+  "about": "The marks of the film as delivered at 1920 x 1080, read from the records of its two finals, and what the render at 3840 x 2160 carries. The check of the render holds the checkout against this file, and the kickoff of the channel names the same marks.",
+  "film": "Snow Globe Seasons",
+  "plan": "cine-8a",
+  "planFile": "render/film/plan-cine-8a.json",
+  "planSha256": "f2af03666bd6ac307fce62e618dae395e2b28eab2a642dec1e8edd7ffdc1e5d8",
+  "cutSha256": "a1817a433f4ac99d16747a63a91fc2bb3368c437fbdf3353416b47ee2dc623ff",
+  "engine": "62116dac6f36b935",
+  "tier": "final",
+  "fps": 60,
+  "format": "uhd",
+  "width": 3840,
+  "height": 2160,
+  "cut": {
+    "pictures": 4608,
+    "seconds": 76.8
+  },
+  "opening": {
+    "pictures": 738,
+    "seconds": 12.3
+  },
+  "films": {
+    "with-prompt": {
+      "name": "Snow Globe Seasons - With Prompt - 3840x2160.mp4",
+      "pictures": 5346,
+      "seconds": 89.1,
+      "sound": "render/film/film-a.wav",
+      "soundSha256": "08671ebef51de90ac77bd903e2ce70e32e4494fae22fb3761ca41c1a4f307f82"
+    },
+    "without-prompt": {
+      "name": "Snow Globe Seasons - Without Prompt - 3840x2160.mp4",
+      "pictures": 4608,
+      "seconds": 76.8,
+      "sound": "render/film/film-b.wav",
+      "soundSha256": "e9540d455efb9ab3eaa4478339ffcb598552198e4fbaf66799a956510bd171ab"
+    }
+  },
+  "delivered": {
+    "format": "hd",
+    "with-prompt": {
+      "sha256": "bc2b0bf6d65207193f76f67df4d4f1646df78557b43bc6714711a8471adddebd",
+      "bytes": 197476234
+    },
+    "without-prompt": {
+      "sha256": "5a831f416c0aff1bc6061841d2174bf4d5647cf1f9f55a7b5ee8cf39f147096c",
+      "bytes": 195052741
+    }
+  }
+}
