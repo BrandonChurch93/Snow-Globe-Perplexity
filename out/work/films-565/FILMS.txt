@@ -1,0 +1,65 @@
+FILMS of order 565: plan cine-8a, hd, final tier, 60 pictures a second. Every number below is taken from a command: bytes from stat, sha256 from the bytes, the ffprobe rows from ffprobe, the quoted lines from the tool.
+The films lie here in parts of at most 80 MB. A film is put together with: cat NAME.part-* > NAME    Then sha256sum -c SHA256SUMS holds for every row.
+
+snow-globe.mp4
+  what: the film without prompt, sound of film B
+  bytes: 195050952
+  sha256: 5ff805867a981c73be28db67fbd263edde2d865c3fba701596c22d3769493fb6
+  parts: snow-globe.mp4.part-00 (83886080 bytes), snow-globe.mp4.part-01 (83886080 bytes), snow-globe.mp4.part-02 (27278792 bytes)
+  ffprobe reads, picture: 1920 x 1080, codec h264 (High, avc1), yuv420p, rate 60/1 (average 60/1), 4608 frames (4608 packets counted), 76.800000 s of picture
+  ffprobe reads, sound: codec aac (LC), 48000 Hz, 2 channels, 76.800000 s of sound
+  ffprobe reads, file: 76.800000 s, 20317807 bits a second
+  the join said: joined 47 pieces into out/work/final/film-cine-8a-hd-final-60/snow-globe.mp4: 4608 pictures of the cut
+  the join said: ffprobe: 1920 x 1080, 60 fps, 4608 frames, 76.800 s, h264 yuv420p, 20.32 Mbps, 195.05 MB, sound aac 48000 Hz 2 ch
+  the join said: sound: out/work/sound-566/cine-7-film-b.wav, 76.8000 s, sha256 e9540d455efb9ab3eaa4478339ffcb598552198e4fbaf66799a956510bd171ab
+  the proof's closing line: the proof holds for out/work/final/film-cine-8a-hd-final-60/snow-globe.mp4
+
+snow-globe-with-prompt.mp4
+  what: the film with prompt (the opening and then the cut), sound of film A
+  bytes: 197473682
+  sha256: 4de1e6b9239a8a09ff26621f011b1416893815eaeb44c1d0b2652b0b0e6e0a9f
+  parts: snow-globe-with-prompt.mp4.part-00 (83886080 bytes), snow-globe-with-prompt.mp4.part-01 (83886080 bytes), snow-globe-with-prompt.mp4.part-02 (29701522 bytes)
+  ffprobe reads, picture: 1920 x 1080, codec h264 (High, avc1), yuv420p, rate 60/1 (average 60/1), 5346 frames (5346 packets counted), 89.100000 s of picture
+  ffprobe reads, sound: codec aac (LC), 48000 Hz, 2 channels, 89.100000 s of sound
+  ffprobe reads, file: 89.100000 s, 17730521 bits a second
+  the join said: joined 49 pieces into out/work/final/film-cine-8a-hd-final-60/snow-globe-with-prompt.mp4: 738 pictures of the opening and then 4608 pictures of the cut
+  the join said: ffprobe: 1920 x 1080, 60 fps, 5346 frames, 89.100 s, h264 yuv420p, 17.73 Mbps, 197.47 MB, sound aac 48000 Hz 2 ch
+  the join said: sound: out/work/sound-566/cine-7-film-a.wav, 89.1000 s, sha256 08671ebef51de90ac77bd903e2ce70e32e4494fae22fb3761ca41c1a4f307f82
+  the proof's closing line: the proof holds for out/work/final/film-cine-8a-hd-final-60/snow-globe-with-prompt.mp4
+
+card-loop.mp4
+  what: the portfolio loop, 240 pictures, joined from eight chunks of 30 pictures
+  bytes: 19358264
+  sha256: 69b2c0bbb0b750cd35103c4956c0d49ce488a5ac312f427a7af7170d0e1eb427
+  ffprobe reads, picture: 1920 x 1080, codec h264 (High, avc1), yuv420p, rate 30/1 (average 30/1), 240 frames (240 packets counted), 8.000000 s of picture
+  ffprobe reads, sound: no sound stream
+  ffprobe reads, file: 8.000000 s, 19358264 bits a second
+  the join said: joined 8 chunks into out/work/loop/card-loop.mp4
+  the join said: ffprobe: 1920 x 1080, 30 fps, 240 frames, 8.000 s, h264 yuv420p, 19.36 Mbps, 19.36 MB, no sound stream
+  the join said: web copy out/work/loop/card-loop-web.mp4
+  the join said: ffprobe: 1280 x 720, 30 fps, 240 frames, 8.000 s, h264 yuv420p, 2.99 Mbps, 2.99 MB, no sound stream
+  the join said: card still out/work/loop/card-still.jpg: frame 0, 1920 x 1080, from the frame as it was rendered
+  the proof's closing line: none, the proof tool reads films only; the loop's lines above are the join's own
+
+card-loop-web.mp4
+  what: the web copy of the loop, encoded from the joined loop
+  bytes: 2989816
+  sha256: 309871fa24700f524a4ad9b545d8a4573eb59c39b5c0c2d986ff9675f656c2ee
+  ffprobe reads, picture: 1280 x 720, codec h264 (High, avc1), yuv420p, rate 30/1 (average 30/1), 240 frames (240 packets counted), 8.000000 s of picture
+  ffprobe reads, sound: no sound stream
+  ffprobe reads, file: 8.000000 s, 2989816 bits a second
+
+card-still.jpg
+  what: the still of the loop, frame 0
+  bytes: 600979
+  sha256: 83297add979fb9d7d1b31c40b6d9c9a4fdc301b6144321fef3c69891261cbf9d
+  ffprobe reads, picture: 1920 x 1080, codec mjpeg, yuvj444p
+
+NOT HELD BY THE PROOF, found at the join and MEASURED on the machine that joined:
+  The pieces and the loop chunks were encoded one by one and carry header sets that differ. The join copies them as they are, so a joined file carries several sets in its stream and its file header names only the first.
+  snow-globe.mp4: 2 distinct sequence sets and 13 distinct picture sets at its 64 key frames; 58 of 64 places use a picture set that is not the header's.
+  snow-globe-with-prompt.mp4: 2 distinct sequence sets and 15 distinct picture sets at its 71 key frames; 65 of 71 places.
+  card-loop.mp4: 1 sequence set and 3 distinct picture sets at its 8 key frames; 2 of 8 places. card-loop-web.mp4: 1 and 1, it is one encode.
+  A decoder that reads the sets in the stream, as ffmpeg does and with it the proof, gives every picture right and says nothing.
+  A decoder that reads the file header alone was emulated by taking every later set out of the stream. By md5 of each picture, 4260 of 4608 pictures of snow-globe.mp4, 4627 of 5346 of snow-globe-with-prompt.mp4 and 60 of 240 of card-loop.mp4 are then not their own or do not come at all.
+  Which players read the file header alone was not measured here.
