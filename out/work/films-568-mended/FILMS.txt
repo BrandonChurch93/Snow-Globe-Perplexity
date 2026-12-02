@@ -1,0 +1,81 @@
+FILMS of orders 568 and 569, the mended ones: plan cine-8a, hd, final tier, 60 pictures a second. The films and the loop of order 565 were joined again from the same pieces and the same sound. The join now leaves one sequence set and one picture set in the whole file (order 568) and names the primaries, the transfer and the matrix of the colours bt709 (order 569), and the web copy of the loop has its index before its pictures (order 569). No piece was encoded again; the web copy is an encode of the joined loop, as at every join of the loop. Every number below is taken from a command: bytes from stat, sha256 from the bytes, the ffprobe rows from ffprobe, the sets, the colours and the boxes from the tool that proves the film, the quoted lines from the tool.
+The films lie here in parts of at most 80 MB. A film is put together with: cat NAME.part-* > NAME    Then sha256sum -c SHA256SUMS holds for every row.
+The folder out/work/films-565 beside this one holds the films as they were joined before the mend. Its files have the same names and other bytes, and they stay where they are: take the films from this folder.
+
+snow-globe.mp4
+  what: the film without prompt, sound of film B, mended
+  bytes: 195052741
+  sha256: 5a831f416c0aff1bc6061841d2174bf4d5647cf1f9f55a7b5ee8cf39f147096c
+  parts: snow-globe.mp4.part-00 (83886080 bytes), snow-globe.mp4.part-01 (83886080 bytes), snow-globe.mp4.part-02 (27280581 bytes)
+  ffprobe reads, picture: 1920 x 1080, codec h264 (High, avc1), yuv420p, rate 60/1 (average 60/1), 4608 frames (4608 packets counted), 76.800000 s of picture
+  ffprobe reads, sound: codec aac (LC), 48000 Hz, 2 channels, 76.800000 s of sound
+  ffprobe reads, file: 76.800000 s, 20317993 bits a second
+  sets: 1 sequence set and 1 picture set in the whole file, 1 and 1 of them in the header; 64 key frames, 64 of them carry sets among their pictures, 0 of them a set that is not the header's
+  colours (matrix / primaries / transfer / range): the stream names bt709 / bt709 / bt709 / tv, the first decoded picture bt709 / bt709 / bt709 / tv
+  top boxes of the file, in their order: ftyp, moov, free, mdat
+  the join said: joined 47 pieces into out/work/final/film-cine-8a-hd-final-60/snow-globe.mp4: 4608 pictures of the cut
+  the join said: ffprobe: 1920 x 1080, 60 fps, 4608 frames, 76.800 s, h264 yuv420p, 20.32 Mbps, 195.05 MB, sound aac 48000 Hz 2 ch
+  the join said: sound: out/work/sound-566/cine-7-film-b.wav, 76.8000 s, sha256 e9540d455efb9ab3eaa4478339ffcb598552198e4fbaf66799a956510bd171ab
+  the proof's line on the sets: holds: the file carries one sequence set and one picture set, the header's own, and the same at every key frame: 1 and 1 in the header, and the same two at 64 of the film's 64 key frames
+  the proof's line on the colours: holds: the file names its colours bt709 / bt709 / bt709 / tv (matrix, primaries, transfer, range) on its stream and on its first decoded picture: both name them so
+  the proof's line on the index: holds: the index of the file stands before its pictures: the top boxes of the file are ftyp, moov, free, mdat
+  the proof's closing line: the proof holds for out/work/final/film-cine-8a-hd-final-60/snow-globe.mp4
+
+snow-globe-with-prompt.mp4
+  what: the film with prompt (the opening and then the cut), sound of film A, mended
+  bytes: 197476234
+  sha256: bc2b0bf6d65207193f76f67df4d4f1646df78557b43bc6714711a8471adddebd
+  parts: snow-globe-with-prompt.mp4.part-00 (83886080 bytes), snow-globe-with-prompt.mp4.part-01 (83886080 bytes), snow-globe-with-prompt.mp4.part-02 (29704074 bytes)
+  ffprobe reads, picture: 1920 x 1080, codec h264 (High, avc1), yuv420p, rate 60/1 (average 60/1), 5346 frames (5346 packets counted), 89.100000 s of picture
+  ffprobe reads, sound: codec aac (LC), 48000 Hz, 2 channels, 89.100000 s of sound
+  ffprobe reads, file: 89.100000 s, 17730750 bits a second
+  sets: 1 sequence set and 1 picture set in the whole file, 1 and 1 of them in the header; 71 key frames, 71 of them carry sets among their pictures, 0 of them a set that is not the header's
+  colours (matrix / primaries / transfer / range): the stream names bt709 / bt709 / bt709 / tv, the first decoded picture bt709 / bt709 / bt709 / tv
+  top boxes of the file, in their order: ftyp, moov, free, mdat
+  the join said: joined 49 pieces into out/work/final/film-cine-8a-hd-final-60/snow-globe-with-prompt.mp4: 738 pictures of the opening and then 4608 pictures of the cut
+  the join said: ffprobe: 1920 x 1080, 60 fps, 5346 frames, 89.100 s, h264 yuv420p, 17.73 Mbps, 197.48 MB, sound aac 48000 Hz 2 ch
+  the join said: sound: out/work/sound-566/cine-7-film-a.wav, 89.1000 s, sha256 08671ebef51de90ac77bd903e2ce70e32e4494fae22fb3761ca41c1a4f307f82
+  the proof's line on the sets: holds: the file carries one sequence set and one picture set, the header's own, and the same at every key frame: 1 and 1 in the header, and the same two at 71 of the film's 71 key frames
+  the proof's line on the colours: holds: the file names its colours bt709 / bt709 / bt709 / tv (matrix, primaries, transfer, range) on its stream and on its first decoded picture: both name them so
+  the proof's line on the index: holds: the index of the file stands before its pictures: the top boxes of the file are ftyp, moov, free, mdat
+  the proof's closing line: the proof holds for out/work/final/film-cine-8a-hd-final-60/snow-globe-with-prompt.mp4
+
+card-loop.mp4
+  what: the portfolio loop, 240 pictures, joined from eight chunks of 30 pictures, mended
+  bytes: 19358420
+  sha256: ca1fad7a401952f8b5bc7a753824658627b15bdd5e4ddbdac2dd1e0fbede1cdf
+  ffprobe reads, picture: 1920 x 1080, codec h264 (High, avc1), yuv420p, rate 30/1 (average 30/1), 240 frames (240 packets counted), 8.000000 s of picture
+  ffprobe reads, sound: no sound stream
+  ffprobe reads, file: 8.000000 s, 19358420 bits a second
+  sets: 1 sequence set and 1 picture set in the whole file, 1 and 1 of them in the header; 8 key frames, 8 of them carry sets among their pictures, 0 of them a set that is not the header's
+  colours (matrix / primaries / transfer / range): the stream names bt709 / bt709 / bt709 / tv, the first decoded picture bt709 / bt709 / bt709 / tv
+  top boxes of the file, in their order: ftyp, moov, free, mdat
+  the join said: joined 8 chunks into out/work/loop/card-loop.mp4
+  the join said: ffprobe: 1920 x 1080, 30 fps, 240 frames, 8.000 s, h264 yuv420p, 19.36 Mbps, 19.36 MB, no sound stream
+  the join said: web copy out/work/loop/card-loop-web.mp4
+  the join said: ffprobe: 1280 x 720, 30 fps, 240 frames, 8.000 s, h264 yuv420p, 2.99 Mbps, 2.99 MB, no sound stream
+  the join said: card still out/work/loop/card-still.jpg: frame 0, 1920 x 1080, from the frame as it was rendered
+  the proof's line on the colours: holds: card-loop.mp4: the file names its colours bt709 / bt709 / bt709 / tv (matrix, primaries, transfer, range) on its stream and on its first decoded picture: both name them so
+  the proof's line on the index: holds: card-loop.mp4: the index of the file stands before its pictures: the top boxes of the file are ftyp, moov, free, mdat
+  the proof's closing line: the proof holds for card-loop.mp4
+
+card-loop-web.mp4
+  what: the web copy of the loop, one encode of the joined loop, its index at the front
+  bytes: 2989944
+  sha256: e7902c1ed51c91e0912a24bf2e784ce41ad03fd21e9fb28bafc9a6f4bd56f81d
+  ffprobe reads, picture: 1280 x 720, codec h264 (High, avc1), yuv420p, rate 30/1 (average 30/1), 240 frames (240 packets counted), 8.000000 s of picture
+  ffprobe reads, sound: no sound stream
+  ffprobe reads, file: 8.000000 s, 2989944 bits a second
+  sets: 1 sequence set and 1 picture set in the whole file, 1 and 1 of them in the header; 4 key frames, 0 of them carry sets among their pictures, 0 of them a set that is not the header's
+  colours (matrix / primaries / transfer / range): the stream names bt709 / bt709 / bt709 / tv, the first decoded picture bt709 / bt709 / bt709 / tv
+  top boxes of the file, in their order: ftyp, moov, free, mdat
+  the proof's line on the colours: holds: card-loop-web.mp4: the file names its colours bt709 / bt709 / bt709 / tv (matrix, primaries, transfer, range) on its stream and on its first decoded picture: both name them so
+  the proof's line on the index: holds: card-loop-web.mp4: the index of the file stands before its pictures: the top boxes of the file are ftyp, moov, free, mdat
+  the proof's closing line: the proof holds for card-loop-web.mp4
+
+card-still.jpg
+  what: the still of the loop, frame 0
+  bytes: 600979
+  sha256: 83297add979fb9d7d1b31c40b6d9c9a4fdc301b6144321fef3c69891261cbf9d
+  ffprobe reads, picture: 1920 x 1080, codec mjpeg, yuvj444p
+  sets: none, a still picture carries no such sets
