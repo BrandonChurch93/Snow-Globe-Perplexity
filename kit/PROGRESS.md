@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 415 · 2026-12-02 07:59 UTC
+Status 416 · 2026-12-02 09:04 UTC
 
-- `out/stills/status/status-415-1.jpg`: Still 839. Winter's path to the pond at its last frame, 575, made smaller on my own sheet. Above, the camera before. Snowy stones lead down to the frozen pond, a black lamp shaft is cut by the top edge with no lamp on it, and a light lies on the ice without its source. Below, the new camera. The stone cottage with two lit windows, the door with its wreath, bulbs along the eaves, the lamp whole and lit, the trunk's foot in banked snow, the fence, the stones and the lamp's light on the ice.
-- `out/stills/status/status-415-2.jpg`: Still 840. Spring's tulips at the take's last frame, 1799, at the final quality, made smaller on my own sheet. Above, the camera before. The tulips stand large and sharp before the trunk, the cottage is soft at the left with its lamp, lit window and door, petals drift through the picture. Below, the new camera, further back. The gable shows both slopes, a soap bubble floats over the lamp, the tulips are smaller and a mossy mound lies at the lower right. The critic holds this take below the bar.
-- `out/stills/status/status-415-3.jpg`: Still 841. The middle frames of the two close takes with the new camera, at the final quality, made smaller on my own sheet. Above, winter's path at frame 504. The cottage front with its lit windows and wreathed door, the lamp lit with its cap at the picture's top edge, the fence, the stones and the pond. Below, spring's tulips at frame 1728. The tulips before the trunk, the cottage soft at the left with its lamp and door, petals and soap bubbles in the pink air.
-- `out/stills/status/status-415-4.jpg`: Still 842. The rise up winter's tree at two frames at the final quality, made smaller on my own sheet. Above, frame 936. The gold star's top point touches the picture's top edge over the snowy crown with its small lights. Below, frame 1007, the take's last. The star stands whole with clear room above it over three caps of snow, with snowflakes in the dark blue air.
+- `out/stills/status/status-416-1.jpg`: Still 843. Spring's tulip take three ways at draft, the cut builder's sheet of nine frames, the take's first, middle and last frame in each row. Top row, the camera before, the tulips sharp before the trunk and the cottage soft at the left. Middle row, variant A, the cottage front with its lit lamp, lit window and door in the middle, the tulips soft and low, many pale discs over the picture. Bottom row, variant B, opening as the camera before and like A from the middle frame on.
+- `out/stills/status/status-416-2.jpg`: Still 844. Who draws which of the film's last 720 frames, the end with four globes, my own drawing from the orders' numbers and the cut list. Above, the ten shares of 72 frames as first ordered. Below, the shares since the handover, the three slowest machines having passed 18, 18 and 36 of their upper frames to two machines that had finished their own takes. Under it the frames at which the four globes are lifted and land. It shows who holds which frames, not how far each has come.
+- `out/stills/status/status-416-3.jpg`: Still 845. The sound ordered for the final cut, my own drawing from the cut list as sent to the sound's builder. The whole film of 76.8 s with winter, spring, summer, three globes, fall and four globes, the music box marked once at the first frame, three single shakes, and below the end with four globes shaken in two pairs, each landing with its clink. No crank at the end. A plan of cues, not a measurement of the mix, and nobody has heard it.
+- `out/stills/status/status-416-4.jpg`: Still 846. Spring's tulips at the final quality, four frames drawn at 1920x1080 on helper machines and made half as large on my own sheet. Left, the camera before at the take's middle frame, 1728, and last frame, 1799, the tulips sharp before the trunk and the cottage soft. Right, variant A, the cottage front crisp with its lit lamp, window and door, the tulips as soft coloured shapes under pale discs. The critic scores A 8.3 of 10 and the camera before 7.8, the bar being 9.
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-12-02 07:59 UTC
-clock: phase 6, tick of 37.3 minutes
-phase 6: 149.17 h used of its 12.00 h box
-allowance (after the review): 149.17 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 149.17 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-12-02 09:04 UTC
+clock: phase 6, tick of 65.1 minutes
+phase 6: 150.25 h used of its 12.00 h box
+allowance (after the review): 150.25 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 150.25 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
