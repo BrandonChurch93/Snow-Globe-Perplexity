@@ -1,0 +1,336 @@
+{
+  "pass": true,
+  "failed": [],
+  "pack": "master",
+  "renderer": "swiftshader",
+  "graphics": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+  "width": 3840,
+  "height": 2160,
+  "fps": 60,
+  "frameCount": 738,
+  "pictures": 486,
+  "images": 488,
+  "bytes": 3833828,
+  "sha256": {
+    "manifest": "b63aaf26c913c3c5b07ced28c3d99bc2a15f963352492a1e7da37a4f84ff3efc",
+    "bin": "949f420cb28d184d063571a5f3e023406dce41749b51d8613145e5cfec2c5f05",
+    "pack": "32129211e0f76dbb2b60eaf5e348e9c81246bb727e6a3c941dea03fd14b3c2e5"
+  },
+  "skill": {
+    "name": "synthetic-ui",
+    "version": "2.1.0"
+  },
+  "levelChange": {
+    "name": "synthetic-query-typing",
+    "version": "2.1.0"
+  },
+  "plan": {
+    "fps": 60,
+    "frameCount": 738,
+    "seconds": 12.3,
+    "typing": {
+      "first": 118,
+      "last": 380
+    },
+    "reasoning": {
+      "first": 12,
+      "open": 53,
+      "choose": 100,
+      "last": 122
+    },
+    "send": 429,
+    "build": {
+      "first": 468,
+      "last": 737
+    },
+    "steps": [
+      504,
+      558,
+      612,
+      666
+    ],
+    "keyTaps": [
+      118,
+      121,
+      124,
+      127,
+      129,
+      131,
+      137,
+      139,
+      144,
+      147,
+      150,
+      153,
+      156,
+      158,
+      160,
+      162,
+      164,
+      167,
+      169,
+      171,
+      173,
+      175,
+      177,
+      180,
+      186,
+      189,
+      192,
+      195,
+      197,
+      204,
+      207,
+      209,
+      211,
+      214,
+      216,
+      223,
+      226,
+      228,
+      235,
+      238,
+      241,
+      243,
+      245,
+      247,
+      249,
+      251,
+      254,
+      257,
+      268,
+      271,
+      273,
+      276,
+      279,
+      284,
+      286,
+      291,
+      294,
+      297,
+      300,
+      302,
+      305,
+      312,
+      315,
+      317,
+      319,
+      324,
+      327,
+      329,
+      332,
+      337,
+      340,
+      343,
+      345,
+      347,
+      349,
+      352,
+      357,
+      360,
+      363,
+      365,
+      368,
+      371,
+      374,
+      377
+    ],
+    "pointer": {
+      "enter": 12,
+      "atControl": 45,
+      "toLevel": 72,
+      "atLevel": 93,
+      "gone": 123,
+      "toSend": 381,
+      "atSend": 416
+    },
+    "menu": {
+      "full": 65,
+      "fade": 112,
+      "gone": 122
+    },
+    "lastDone": 714,
+    "pacing": {
+      "toControl": 0.55,
+      "rest": 0.12,
+      "menuIn": 0.2,
+      "read": 0.12,
+      "toLevel": 0.35,
+      "settle": 0.2,
+      "menuOut": 0.16,
+      "pointerOut": 0.18,
+      "beat": 0.1
+    }
+  },
+  "measures": {
+    "from": "Standard",
+    "to": "High",
+    "levels": [
+      "Standard",
+      "High",
+      "Max"
+    ],
+    "pacing": {
+      "travel": 0.55,
+      "dwell": 0.12,
+      "menuFade": 0.2,
+      "read": 0.12,
+      "rowTravel": 0.35,
+      "settle": 0.2,
+      "menuOut": 0.16,
+      "pointerOut": 0.18,
+      "beat": 0.25
+    },
+    "times": {
+      "effort": "Standard",
+      "effortTo": "High",
+      "final": "High",
+      "effortMoveStart": 0.2,
+      "effortArrive": 0.75,
+      "effortOpen": 0.87,
+      "effortMenuOpen": 1.07,
+      "effortRowMove": 1.19,
+      "effortRowArrive": 1.54,
+      "effortSelect": 1.66,
+      "effortClose": 1.86,
+      "effortMenuGone": 2.02,
+      "effortEnd": 2.04,
+      "resume": 2.29,
+      "added": 0.323333
+    },
+    "menu": {
+      "x": 787,
+      "y": 458,
+      "w": 200,
+      "h": 136,
+      "r": 14,
+      "rowX": 795,
+      "rowY": 466,
+      "rowW": 184,
+      "rowH": 40,
+      "rowR": 9,
+      "labelX": 809,
+      "checkX": 959,
+      "pointerX": 897,
+      "pointerDY": 16,
+      "rows": [
+        {
+          "label": "Standard",
+          "x": 795,
+          "y": 466,
+          "w": 184,
+          "h": 40
+        },
+        {
+          "label": "High",
+          "x": 795,
+          "y": 506,
+          "w": 184,
+          "h": 40
+        },
+        {
+          "label": "Max",
+          "x": 795,
+          "y": 546,
+          "w": 184,
+          "h": 40
+        }
+      ]
+    },
+    "chip": {
+      "x": 681.2249908447266,
+      "y": 417,
+      "w": 305.77500915527344,
+      "h": 38
+    },
+    "chipAfter": {
+      "x": 721.8214569091797,
+      "y": 417,
+      "w": 265.1785430908203,
+      "h": 38
+    },
+    "controls": {
+      "modes": {
+        "x": 247,
+        "y": 410,
+        "w": 301,
+        "h": 52
+      },
+      "microphone": {
+        "x": 1004.75,
+        "y": 425.75,
+        "w": 20.5,
+        "h": 20.5
+      },
+      "send": {
+        "x": 1044.5,
+        "y": 412.5,
+        "w": 47,
+        "h": 47
+      },
+      "chin": {
+        "x": 201,
+        "y": 501.75,
+        "w": 284.63218688964844,
+        "h": 18.5
+      },
+      "input": {
+        "x": 201,
+        "y": 327,
+        "w": 885,
+        "h": 85
+      }
+    }
+  },
+  "checks": {
+    "skill": {
+      "fontLoaded": true,
+      "noRuntimeErrors": true,
+      "fixedFraming": true,
+      "sequenceLayout": true,
+      "oneActiveStep": true,
+      "activeHighlightConsistent": true,
+      "sameTimeSamePicture": true,
+      "noRealSubmit": true
+    },
+    "film": {
+      "levelNames": true,
+      "levelPacing": true,
+      "levelTimes": true,
+      "typingAfterSettle": true,
+      "firstPressInTime": true,
+      "firstKeyInTime": true,
+      "menuInsideFrame": true,
+      "menuClearOfControls": true,
+      "controlClearOfMicrophone": true,
+      "menuUnderControl": true,
+      "composerLength": true,
+      "buildLength": true,
+      "levelBeforeChoice": true,
+      "levelFromChoice": true,
+      "menuOpenOnlyInItsFrames": true,
+      "menuFullyOpen": true,
+      "menuFullyOpenSeconds": 0.7833333333333333,
+      "menuHoverOnChoice": true,
+      "typedText": true,
+      "wholePromptFromLastKey": true,
+      "promptInsideInput": true,
+      "sendPressedOnSend": true,
+      "linesOnScreen": true,
+      "linesDone": true,
+      "everyLineDoneBeforeLastFrame": true,
+      "lastFrameShowsNoWorkingLine": true,
+      "promptOnBuildScreen": true
+    },
+    "pack": {
+      "rebuiltEqualsDrawn": true,
+      "underLimit": true,
+      "oneGroundColour": true,
+      "everyPixelPainted": true,
+      "textInGreyLevels": true,
+      "warmestPixel": 0
+    }
+  },
+  "errors": [],
+  "refused": []
+}
