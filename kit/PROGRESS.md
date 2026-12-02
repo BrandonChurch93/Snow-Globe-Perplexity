@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 424 · 2026-12-02 15:05 UTC
+Status 425 · 2026-12-02 15:27 UTC
 
-- `out/stills/status/status-424-1.jpg`: Still 863. My own sheet of the 17 cuts of the film without the prompt, read out of the delivered file: for each cut the last picture before it and the first picture after it, 34 small pictures with the take's name under each, from the cut at 3.6 s, the whole winter globe and then the cottage with its lamp and the trunk, to the cut at 64.8 s, the tree in fall's dome and then the four globes in a row. Each pair shows two whole and different pictures.
-- `out/stills/status/status-424-2.jpg`: Still 864. My own sheet of the join of the portfolio looping video at the mossy base at its own size: loop pictures 238, 239, 0 and 1 in the upper row, the base with its trickle of water, mushrooms and small white flowers, alike in all four; in the lower row the change from each picture to the next at eight times, nearly dark with the trickle bright before and after the join, and a fine grain over the whole base across the join, from picture 239 to picture 0.
-- `out/stills/status/status-424-3.jpg`: Still: summer rest hero, hd, draft
-- `out/stills/status/status-424-4.jpg`: Still: spring landed hero, hd, draft
+- `out/stills/status/status-425-1.jpg`: Still 865. My own sheet of the prompt opening of the film with the prompt at phone feed size, read out of the delivered file: 15 small pictures from 0.00 s to 12.28 s and, as the sixteenth, the first picture of the globe at 12.30 s. The empty field under the line What should we work on, the pointer at the level label, the level menu open with the pointer on High, the prompt being typed in five pictures, the whole prompt on two lines with the pointer on Send, then the build screen with the prompt above the line Building a four season snow globe and its four steps becoming active one after another until all four carry check marks. The last picture is close on winter's cottage with its lit windows, the lamp and the tree.
+- `out/stills/status/status-425-2.jpg`: Still 866. My own sheet of the last take of the film without the prompt, read out of the delivered file: 12 small pictures from frame 3888 at 64.80 s to the last frame 4607 at 76.78 s, four globes in a row on the dark table with soft blue white and warm lights behind. At 64.80 s they stand as fall, winter, spring and summer. Then they are shaken one after another: the first is a clouded green ball and then winter, the third a pink ball and then summer under a cream swirl that clears, the second a white ball and then spring, the fourth a cream ball and then fall. The last three pictures show winter, spring, summer and fall side by side, each whole, small orange lights on fall's base.
+- `out/stills/status/status-425-3.jpg`: Still: spring rest hero, hd, draft
+- `out/stills/status/status-425-4.jpg`: Still: winter landed hero, hd, draft
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-12-02 15:05 UTC
-clock: phase 6, tick of 66.3 minutes
-phase 6: 156.27 h used of its 12.00 h box
-allowance (after the review): 156.27 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 156.27 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-12-02 15:27 UTC
+clock: phase 6, tick of 21.7 minutes
+phase 6: 156.63 h used of its 12.00 h box
+allowance (after the review): 156.63 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 156.63 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
