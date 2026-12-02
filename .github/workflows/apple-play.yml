@@ -1,6 +1,8 @@
 # Reads the finished films on a hosted Mac with AVFoundation's reader, the library QuickTime Player and Safari decode
 # with, and compares every picture with the usual decode made on the cloud machine. It starts on a push to this
 # branch alone, uses no secret, and reads the films at the commit named in apple/films-head.txt.
+# This commit reads the portfolio looping video instead, out of the portfolio folder at the commit named in
+# apple/main-head.txt; the films were read by the two commits before it.
 name: apple play of the films
 
 on:
@@ -19,14 +21,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - id: pin
-        run: echo "sha=$(tr -d '[:space:]' < apple/films-head.txt)" >> "$GITHUB_OUTPUT"
+        run: echo "sha=$(tr -d '[:space:]' < apple/main-head.txt)" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         with:
           ref: ${{ steps.pin.outputs.sha }}
-          path: films
+          path: main
           sparse-checkout: |
-            out/work/films-565
-            out/work/films-568-mended
+            portfolio
       - name: the machine
         run: |
           sw_vers

@@ -1,13 +1,13 @@
 # run.py   Joins the films of each folder that is there, reads each with ./read, compares the pictures with the
 # reference lists (md5 of nv12 from ffmpeg's usual decode on the cloud machine) and writes the verdicts.
 import json, os, subprocess, glob
-sets = [('films-565', 'as first joined'), ('films-568-mended', 'mended')]
-files = ['snow-globe.mp4', 'snow-globe-with-prompt.mp4', 'card-loop.mp4', 'card-loop-web.mp4']
+sets = [('portfolio', 'the portfolio folder on the main branch')]
+files = ['Snow Globe Seasons - Portfolio Looping Video - 1600x800.mp4']
 save = {'snow-globe.mp4': '0,300,1700,3000,4176,4607', 'snow-globe-with-prompt.mp4': '0,400,738,2438,5345', 'card-loop.mp4': '0,100,239', 'card-loop-web.mp4': '0'}
 os.makedirs('result', exist_ok=True)
 rows = []; summary = {}
 for folder, label in sets:
-    d = os.path.join('films', 'out', 'work', folder)
+    d = os.path.join('main', folder)
     if not os.path.isdir(d): rows.append('%s (%s): NOT THERE' % (folder, label)); continue
     for f in files:
         p = os.path.join(d, f)
@@ -19,9 +19,9 @@ for folder, label in sets:
         sha = subprocess.run(['shasum', '-a', '256', p], capture_output=True, text=True).stdout.split()[0]
         pics = os.path.join('result', folder, f + '.pictures'); os.makedirs(pics, exist_ok=True)
         lst = os.path.join('result', folder, f + '.apple.md5')
-        r = subprocess.run(['./read', p, lst, pics, save[f]], capture_output=True, text=True)
+        r = subprocess.run(['./read', p, lst, pics, save.get(f, '0,1,120,238,239')], capture_output=True, text=True)
         got = [l.split()[1] for l in open(lst)] if os.path.exists(lst) else []
-        ref = [l.split(',')[-1].strip() for l in open(os.path.join('apple', 'ref', f + '.nv12.md5')) if l.strip() and not l.startswith('#')]
+        ref = [l.split(',')[-1].strip() for l in open(os.path.join('apple', 'ref-' + folder, f + '.nv12.md5')) if l.strip() and not l.startswith('#')]
         wrong = [k for k in range(len(ref)) if k >= len(got) or got[k] != ref[k]]
         s = {'bytes': os.path.getsize(p), 'sha256': sha, 'reference pictures': len(ref), 'pictures read': len(got), 'not equal or missing': len(wrong), 'first not equal': wrong[0] if wrong else None, 'last not equal': wrong[-1] if wrong else None, 'reader said': (r.stdout.strip() + ' ' + r.stderr.strip())[:400], 'exit': r.returncode}
         summary[folder + '/' + f] = s
