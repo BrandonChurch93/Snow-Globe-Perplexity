@@ -363,3 +363,29 @@ git restore --source FETCH_HEAD --worktree -- out/work/final
 node tools/final.mjs --join --plan cut/PLAN.json --fps 60 --sound in/film.wav
 node tools/final.mjs --proof --plan cut/PLAN.json --film out/work/final/film-<id>-hd-final-60/snow-globe.mp4
 ```
+
+### The film with the prompt
+
+The film with the prompt is the opening and then the cut: the opening's 738 frames (12.3 s at 60 pictures a second), then every frame of the cut, with a sound of its own that is as long as both. The film without it is the cut alone. Both are joined from the same pieces of the cut: the cut is not drawn and not encoded a second time.
+
+The opening is the pack in `public/opening/`, which the build lays into `dist/opening/`. The page shows it, a frame at a time, and it is the same picture at every tier. One line draws the frames that are not in the folder yet, as the film tool's opening track draws them, and makes the opening's pieces from them:
+
+```
+node tools/final.mjs --opening --tier final --format hd --fps 60
+node tools/final.mjs --opening --tier final --format hd --fps 30
+```
+
+Both lines read and fill `out/work/final/opening-frames-hd-final/` (`--frames` names another folder), with a `frames.json` that names the engine, the tier, the format, the count, the pack with its hash, the renderer and the browser. At 30 the even frames are asked, so the second line draws nothing after the first. The pieces are `opening-FFFFFF-LLLLLL.mp4` in `out/work/final/opening-hd-final-60/` and `out/work/final/opening-hd-final-30/` (`--out` names another folder), with the records and the two source pictures that every piece has. `--plan` is not needed. Where it is given, the opening that the page draws is held against the opening of the plan's cut list.
+
+Where the pack is shown one to one (the `hd` pack at 1920 x 1080, the master pack at its own size), a frame is kept only when it is the pack's own picture to the pixel. A frame that is not is drawn a second time, and where it is another picture again it is named and not kept, the piece over it is refused, and the exit code is 1. Where the pack is shown smaller or larger there is nothing to hold the frame against, and the folder's record says so with `"packExact": false`.
+
+The join takes `--opening`, alone for the folder above or with the folders of the opening's pieces:
+
+```
+node tools/final.mjs --join --plan cut/PLAN.json --fps 60 --opening --sound in/film-with-prompt.wav
+node tools/final.mjs --proof --plan cut/PLAN.json --film out/work/final/film-<id>-hd-final-60/snow-globe-with-prompt.mp4
+```
+
+It lays the opening's pieces and then the cut's, and what holds for the cut's pieces holds for the opening's: no gap, no frame twice, one rate, one engine, tier and format, and one pack. The film is `snow-globe-with-prompt.mp4` beside `snow-globe.mp4`, the two names of `export.files`. Its record names both tracks, the pack, and the place of every take in the film. The proof's ten lines are the same, and the cut from the opening's last frame to frame 0 is one of the cuts of its last line.
+
+The opening hands over to the cut in a cut: after its last frame comes frame 0, and frame 0 is the macro camera on the one globe. A plan whose frame 0 is not the macro camera is refused wherever it is read, as a cut that is not valid. The join with `--opening` holds it once more: it refuses a cut list that carries no opening, whose first shot is not a hold, or whose first take does not begin on the macro camera of the config, and it names the number that differs. A sound that is as long as the cut alone is refused under the film with the prompt, as every sound of another length is.

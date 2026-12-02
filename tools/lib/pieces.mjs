@@ -1,8 +1,10 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import sharp from 'sharp'
 import { rel, readJson } from './paths.mjs'
 import { engineHash, fileSha, sha256 } from './hashes.mjs'
-import { cfg, formatById } from './page.mjs'
+import { Session, cfg, formatById } from './page.mjs'
+import { PACK_DIRS, openPack, packLine, packServed } from './openingpack.mjs'
 import { machineId } from './browser.mjs'
 import { cutDifference, frameName, planCut, readPlan, stepProblems } from './drawn.mjs'
 import { otherCompositor } from './globes-hash.mjs'
@@ -24,8 +26,11 @@ export const CUT_MARGIN_DB = 1
 
 const STEM = { cut: 'piece', opening: 'opening' }
 const PIECE_FILE = /^(piece|opening)-(\d{6})-(\d{6})\.[a-z0-9]+$/
-const SAME = ['track', 'plan', 'planSha256', 'cutSha256', 'engineHash', 'tier', 'format', 'fps', 'filmFps', 'frameCount']
-const FOLDER = { cut: ['plan', 'planSha256', 'engineHash', 'tier', 'format', 'frameCount'], opening: ['track', 'engineHash', 'tier', 'format', 'frameCount'] }
+const SAME = ['track', 'plan', 'planSha256', 'cutSha256', 'packSha256', 'engineHash', 'tier', 'format', 'fps', 'filmFps', 'frameCount']
+const FOLDER = { cut: ['plan', 'planSha256', 'engineHash', 'tier', 'format', 'frameCount'], opening: ['track', 'packSha256', 'engineHash', 'tier', 'format', 'frameCount'] }
+const OPENING_HEAD = ['track', 'engineHash', 'tier', 'format', 'fps', 'frameCount', 'pack', 'packSha256', 'renderer', 'browser']
+const MACRO = ['fovDeg', 'distanceMm', 'yawDeg', 'pitchDeg', 'aimHeightMm', 'aimXMm', 'aimZMm']
+const PNG_HEAD = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
 const pad = (i) => String(i).padStart(6, '0')
 const few = (list, n = 12) => `${list.slice(0, n).join(', ')}${list.length > n ? ` and ${list.length - n} more` : ''}`
 const round2 = (v) => Math.round(v * 100) / 100
@@ -60,7 +65,26 @@ export const filmFile = (id, format, tier, fps, withOpening) => rel('out', 'work
 
 /** What a piece is a piece of. Two pieces that say the same here are of one film at one rate. */
 export const cutOf = ({ plan, sha, list, engine = engineHash(), tier, format, fps }) => ({ track: 'cut', plan: plan.id, planSha256: sha, cutSha256: cutSha(list), engineHash: engine, tier, format, fps, filmFps: list.fps, frameCount: list.frameCount })
-export const openingOf = ({ frameCount, filmFps = cfg.film.fps, engine = engineHash(), tier, format, fps }) => ({ track: 'opening', engineHash: engine, tier, format, fps, filmFps, frameCount })
+export const openingOf = ({ frameCount, filmFps = cfg.film.fps, engine = engineHash(), tier, format, fps, pack = null }) => ({ track: 'opening', ...(pack ? { pack: pack.name, packSha256: pack.sha256 } : {}), engineHash: engine, tier, format, fps, filmFps, frameCount })
+export const openingFramesDir = (format, tier) => rel('out', 'work', 'final', `opening-frames-${format}-${tier}`)
+
+/**
+ * Why the opening does not hand over to a cut. The film with the prompt cuts from the opening's last frame to frame 0 of the cut,
+ * and frame 0 is the macro camera on the one globe: the first shot is a hold, and its first take begins on that camera (cut/FORM.md, "A hold and a shake"). A plan that breaks it is refused sooner, as a cut that is not valid, and the join holds it once more of the cut list that it is given.
+ */
+export function handoverProblems(list) {
+  const out = []
+  const opening = list.opening
+  if (!(opening?.frameCount > 0)) out.push("the plan's cut carries no opening")
+  else if (opening.fps !== list.fps) out.push(`the opening of the plan's cut is at ${opening.fps} frames a second and the cut at ${list.fps}`)
+  const take = list.takes?.[0]
+  if (list.shots?.[0]?.kind !== 'hold' || !take || take.first !== 0) out.push('the cut does not begin with a take of a hold on frame 0')
+  const from = take?.cameras?.from
+  const macro = cfg.cameras.macro
+  const off = from ? MACRO.filter((k) => (from[k] ?? 0) !== (macro[k] ?? 0)) : []
+  if (off.length) out.push(`the first take, ${take.id}, does not begin on the macro camera: ${off.map((k) => `its ${k} is ${from[k] ?? 0}, and the macro camera's is ${macro[k] ?? 0}`).join(', ')}`)
+  return out
+}
 
 export function stepOf(of) {
   const step = of.filmFps / of.fps
@@ -103,7 +127,7 @@ export function folderRecord(dir, of, list = null) {
   if (typeof record !== 'object' || record === null || typeof record.frames !== 'object' || record.frames === null) throw new Error(`the frames.json of ${place(dir)} is not the record of a folder of frames: no piece is made of it`)
   const has = { ...record, track: record.track ?? 'cut' }
   if (has.track !== of.track) throw new Error(`${place(dir)} holds the frames of the ${has.track}, where the ${of.track} is asked: no piece is made of it`)
-  const off = FOLDER[of.track].filter((k) => has[k] !== of[k]).map((k) => `another ${k === 'engineHash' ? 'engine' : k === 'planSha256' ? 'plan by its hash' : k === 'frameCount' ? 'count of frames' : k} (${String(has[k]).slice(0, 24)}, where ${String(of[k]).slice(0, 24)} is asked)`)
+  const off = FOLDER[of.track].filter((k) => of[k] !== undefined && has[k] !== of[k]).map((k) => `another ${k === 'engineHash' ? 'engine' : k === 'planSha256' ? 'plan by its hash' : k === 'packSha256' ? "pack of the opening's pictures" : k === 'frameCount' ? 'count of frames' : k} (${String(has[k]).slice(0, 24)}, where ${String(of[k]).slice(0, 24)} is asked)`)
   if (off.length) throw new Error(`${place(dir)} is of ${off.join(' and ')}: no piece is made of it`)
   const cut = of.track === 'cut' && list ? cutDifference(record.list, list) : null
   if (cut) throw new Error(`${place(dir)} is of another cut: its record's cut list is not the plan's own: ${cut}. No piece is made of it`)
@@ -138,6 +162,75 @@ function stretchOf(dir, record, of, shots, frames) {
     laid.length ? `${laid.length} of several globes ${laid.length === 1 ? 'was' : 'were'} laid together by another compositor than this checkout's, or by none that is named (${few(laid)})` : '',
   ].filter(Boolean)
   return why.length ? { why: why.join(', ') } : { files, framesSha256: sha256(lines.join('\n')), firstSha256: lines[0].split(' ')[1], lastSha256: lines.at(-1).split(' ')[1] }
+}
+
+/**
+ * Draws the frames of the opening that are asked and not in the folder yet, as the film tool's opening track draws them: the page shows the opening's pack and its stage is taken.
+ * The opening is the same picture at every tier. Where the pack is shown one to one, a frame is kept only when it is the pack's own picture to the pixel.
+ * @param {{ tier: string, format: string, dir?: string, step?: number, first?: number | null, last?: number | null, packs?: { hosted?: string, master?: string }, say?: (line: string) => void }} options
+ */
+export async function drawOpening({ tier, format, dir = openingFramesDir(format, tier), step = 1, first = null, last = null, packs = {}, say = console.log }) {
+  const f = formatById(format)
+  if (!(tier in cfg.tiers)) throw new Error(`no such tier: ${tier}`)
+  const hosted = packs.hosted ?? PACK_DIRS.hosted()
+  const master = packs.master ?? PACK_DIRS.master()
+  const pack = packServed(f.width, { hosted, master })
+  if (!pack) throw new Error(`there is no pack of the opening in ${place(hosted)}: npm run build lays the committed pack there`)
+  const reel = await openPack(pack.name === 'master' ? master : hosted)
+  const exact = reel.width === f.width && reel.height === f.height
+  const recordFile = path.join(dir, 'frames.json')
+  const session = await Session.open({ what: 'the opening of the film with the prompt' })
+  try {
+    const page = await session.page({ format })
+    const info = await page.evaluate(() => window.showcase.info())
+    const frameCount = await page.evaluate(() => window.showcase.opening().frameCount)
+    if (!(frameCount > 0)) throw new Error('the page has no opening: opening().frameCount is 0')
+    if (reel.frameCount !== frameCount) throw new Error(`the pack of the opening holds ${reel.frameCount} frames and the page's opening has ${frameCount}`)
+    const drew = session.record(info)
+    const head = { track: 'opening', engineHash: info.engineHash, tier, format, fps: cfg.film.fps, frameCount, pack: pack.name, packSha256: pack.sha256, renderer: drew.renderer, browser: drew.browser }
+    let record = fs.existsSync(recordFile) ? readJson(recordFile) : null
+    const off = record ? OPENING_HEAD.filter((k) => record[k] !== head[k]) : []
+    if (off.length) throw new Error(`${place(dir)} is not drawn into: its frames are of another opening, by ${off.map((k) => `${k} (${record[k] === undefined ? 'not named' : record[k]} in its record, ${head[k]} now)`).join(', ')}. Remove it, or name another folder with --frames.`)
+    record ??= { ...head, packExact: exact, frames: {} }
+    const wanted = []
+    for (let i = Math.ceil(Math.max(0, first ?? 0) / step) * step; i <= Math.min(last ?? frameCount - 1, frameCount - 1); i += step) wanted.push(i)
+    const there = (i) => Boolean(record.frames[i]) && fs.existsSync(path.join(dir, frameName(i))) && fileSha(path.join(dir, frameName(i))) === record.frames[i].sha256
+    const todo = wanted.filter((i) => !there(i))
+    const notPack = []
+    const t0 = Date.now()
+    let checked = false
+    for (const i of todo) {
+      let png = null
+      for (let tries = 0; tries < 2 && !png; tries++) {
+        await page.evaluate((n) => window.showcase.renderOpeningFrame(n), i)
+        const got = await session.grabStage(page)
+        if (!got.subarray(0, 8).equals(PNG_HEAD) || got.readUInt32BE(16) !== f.width || got.readUInt32BE(20) !== f.height) throw new Error(`frame ${i} of the opening did not come back as a picture of ${f.width} x ${f.height}`)
+        if (!checked) {
+          const shown = await page.evaluate(() => document.getElementById('opening')?.dataset.pack ?? '')
+          if (shown && shown !== pack.name) throw new Error(`the page drew the opening from the ${shown} pack, and the tools expected the ${pack.name} pack`)
+          checked = true
+        }
+        if (!exact || (await sharp(got).removeAlpha().raw().toBuffer()).equals(await reel.frame(i, { copy: false }))) png = got
+      }
+      fs.mkdirSync(dir, { recursive: true })
+      if (png) {
+        fs.writeFileSync(path.join(dir, frameName(i)), png)
+        record.frames[i] = { sha256: sha256(png) }
+      } else {
+        notPack.push(i)
+        delete record.frames[i]
+        fs.rmSync(path.join(dir, frameName(i)), { force: true })
+      }
+      writeRecord(recordFile, record)
+    }
+    say(packLine(pack.name, f))
+    say(`${todo.length - notPack.length} ${todo.length - notPack.length === 1 ? 'frame' : 'frames'} of the opening drawn in ${Math.round((Date.now() - t0) / 1000)} s into ${place(dir)}, and ${wanted.length - todo.length} of the ${wanted.length} asked were there already${exact ? ": each is the pack's own picture to the pixel" : ''}`)
+    if (notPack.length) say(`${notPack.length} ${notPack.length === 1 ? 'frame' : 'frames'} came back twice as another picture than the pack's and ${notPack.length === 1 ? 'is' : 'are'} not kept: ${few(notPack)}`)
+    if (page.errors?.length) say(`page messages:\n${page.errors.slice(0, 10).join('\n')}`)
+    return { dir, record, notPack, drawn: todo.length - notPack.length }
+  } finally {
+    await session.close()
+  }
 }
 
 /**
@@ -197,7 +290,7 @@ export async function makePieces({ dir, out, of, list = null, first = null, last
       firstSha256: got.firstSha256,
       lastSha256: got.lastSha256,
       witness: { first: path.basename(witnessOf(file).first), last: path.basename(witnessOf(file).last) },
-      source: { folder: place(dir), renderer: record.renderer ?? null, browser: record.browser ?? null, assets: record.assets ?? null },
+      source: { folder: place(dir), renderer: record.renderer ?? null, browser: record.browser ?? null, assets: record.assets ?? null, ...(record.packExact === undefined ? {} : { packExact: record.packExact }) },
       encoder: chunkVideoArgs(settings),
       tools,
       keyFrames: keys,
@@ -311,6 +404,9 @@ export async function joinFilm({ cut, opening = null, sound = null, silent = fal
     problems.push(...read.problems, ...others.map((p) => `${place(p.file)} is a piece of the ${p.record.track}, in a folder given for the ${t.of.track}`), ...got.problems)
     if (!own.length && !read.problems.length) problems.push(`no piece of the ${t.of.track} lies in ${t.dirs.map(place).join(', ')}`)
     for (const s of got.same) say(`${s} is there twice with the same bytes, and is laid once`)
+    const packs = [...new Set(got.laid.map((p) => p.record.packSha256))]
+    if (packs.length > 1) problems.push(`the pieces of the ${t.of.track} were drawn from ${packs.length} packs of the opening's pictures: ${packs.map((h) => String(h).slice(0, 16)).join(', ')}`)
+    t.pack = t.of.track === 'opening' && got.laid.length ? { name: got.laid[0].record.pack ?? null, sha256: got.laid[0].record.packSha256 ?? null } : null
     t.step = stepOf(t.of)
     t.at = at
     t.laid = got.laid.map((p) => ({ ...p, at: t.at + p.record.first / t.step }))
@@ -350,6 +446,7 @@ export async function joinFilm({ cut, opening = null, sound = null, silent = fal
     kind: 'film',
     name: path.basename(out),
     withOpening: Boolean(opening),
+    ...(opening ? { openingPack: tracks[0].pack } : {}),
     plan: of.plan,
     planSha256: of.planSha256,
     cutSha256: of.cutSha256,
@@ -510,16 +607,19 @@ export async function proveFilm({ film, list = null, pieces = null, folders = []
 
 const folders = (v) => String(v).split(',').filter(Boolean).map((d) => path.resolve(d))
 
-/** `node tools/final.mjs`, as cut/FORM.md says it: --piece, --join or --proof. */
-export async function finalFilm(args, say = console.log) {
+/** `node tools/final.mjs`, as cut/FORM.md says it: --piece, --join, --proof or --opening. `packs` names other folders of the opening's pack than the checkout's, for a test. */
+export async function finalFilm(args, say = console.log, { packs = {} } = {}) {
   const modes = ['piece', 'join', 'proof'].filter((k) => args[k] !== undefined)
-  if (modes.length !== 1) throw new Error('one of --piece, --join and --proof says what is done')
+  if (!modes.length && args.opening !== undefined) modes.push('opening')
+  if (modes.length !== 1) throw new Error('one of --piece, --join, --proof and --opening says what is done')
   if (args[modes[0]] !== true) throw new Error(`--${modes[0]} stands alone: ${args[modes[0]]}`)
+  if (args.opening !== undefined && (modes[0] === 'piece' || modes[0] === 'proof')) throw new Error(`--opening goes with --join, or stands by itself and draws the opening and makes its pieces: --${modes[0]} takes none`)
   for (const k of ['plan', 'tier', 'format', 'fps', 'frames', 'first', 'last', 'pieces', 'sound', 'out', 'film', 'engine', 'floor']) if (args[k] === true) throw new Error(`--${k} is given without its value`)
   const floor = args.floor === undefined ? FLOOR_DB : Number(args.floor)
   if (!(floor >= 20 && floor <= 100)) throw new Error(`--floor takes the floor in dB for the luma of a picture against its source, from 20 to 100: ${args.floor}`)
-  const { plan, sha } = readPlan(args.plan)
-  const list = await planCut(plan)
+  const planned = modes[0] !== 'opening' || typeof args.plan === 'string'
+  const { plan, sha } = planned ? readPlan(args.plan) : { plan: null, sha: '' }
+  const list = planned ? await planCut(plan) : { fps: cfg.film.fps }
   if (modes[0] === 'proof') {
     if (typeof args.film !== 'string') throw new Error('--film names the joined film that is proved')
     const got = await proveFilm({ film: path.resolve(args.film), list, pieces: args.pieces ? folders(args.pieces) : null, folders: args.frames ? folders(args.frames) : [], floor, say })
@@ -537,6 +637,16 @@ export async function finalFilm(args, say = console.log) {
     return n
   }
   const engine = typeof args.engine === 'string' ? args.engine : engineHash()
+  if (modes[0] === 'opening') {
+    const dir = typeof args.frames === 'string' ? path.resolve(args.frames) : openingFramesDir(format, tier)
+    const step = stepOf({ filmFps: list.fps, fps })
+    const drawn = await drawOpening({ tier, format, dir, step, first: frame('first'), last: frame('last'), packs, say })
+    if (planned && list.opening?.frameCount !== drawn.record.frameCount) throw new Error(`the opening that the page draws has ${drawn.record.frameCount} frames, and the plan's cut carries one of ${list.opening?.frameCount ?? 0}: no piece is made of it`)
+    const of = openingOf({ frameCount: drawn.record.frameCount, filmFps: list.fps, engine, tier, format, fps, pack: { name: drawn.record.pack, sha256: drawn.record.packSha256 } })
+    const got = await makePieces({ dir, out: typeof args.out === 'string' ? path.resolve(args.out) : piecesDir('opening', format, tier, fps), of, first: frame('first'), last: frame('last'), floor, say })
+    if (drawn.notPack.length || got.refused.length || got.under) process.exitCode = 1
+    return { ...got, drawn }
+  }
   const of = cutOf({ plan, sha, list, engine, tier, format, fps })
   stepOf(of)
   const cutDir = piecesDir(plan.id, format, tier, fps)
@@ -546,9 +656,13 @@ export async function finalFilm(args, say = console.log) {
     if (got.refused.length || got.under) process.exitCode = 1
     return got
   }
-  const out = typeof args.out === 'string' ? path.resolve(args.out) : filmFile(plan.id, format, tier, fps, false)
+  const withOpening = args.opening !== undefined
+  const wrong = withOpening ? handoverProblems(list) : []
+  if (wrong.length) throw new Error(`the film with the prompt is not joined: the opening does not hand over to this cut:\n- ${wrong.join('\n- ')}`)
+  const opening = withOpening ? { of: openingOf({ frameCount: list.opening.frameCount, filmFps: list.fps, engine, tier, format, fps }), dirs: args.opening === true ? [piecesDir('opening', format, tier, fps)] : folders(args.opening) } : null
+  const out = typeof args.out === 'string' ? path.resolve(args.out) : filmFile(plan.id, format, tier, fps, withOpening)
   if (args.silent !== undefined && args.silent !== true) throw new Error(`--silent stands alone: ${args.silent}`)
-  return joinFilm({ cut: { of, dirs: args.pieces ? folders(args.pieces) : [cutDir], takes: list.takes }, sound: typeof args.sound === 'string' ? path.resolve(args.sound) : null, silent: args.silent === true, out, say })
+  return joinFilm({ cut: { of, dirs: args.pieces ? folders(args.pieces) : [cutDir], takes: list.takes }, opening, sound: typeof args.sound === 'string' ? path.resolve(args.sound) : null, silent: args.silent === true, out, say })
 }
 
-export const FINAL_SWITCHES = ['piece', 'join', 'proof', 'plan', 'tier', 'format', 'fps', 'frames', 'first', 'last', 'pieces', 'sound', 'silent', 'out', 'film', 'engine', 'floor']
+export const FINAL_SWITCHES = ['piece', 'join', 'proof', 'opening', 'plan', 'tier', 'format', 'fps', 'frames', 'first', 'last', 'pieces', 'sound', 'silent', 'out', 'film', 'engine', 'floor']

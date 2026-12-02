@@ -324,8 +324,32 @@ export function filterPath(file, platform = process.platform) {
   return `'${forFilter.replace(/'/g, "'\\''")}'`
 }
 
+const pngKind = (file) => {
+  const fd = fs.openSync(file, 'r')
+  try {
+    const head = Buffer.alloc(13)
+    fs.readSync(fd, head, 0, 13, 16)
+    return head.toString('hex')
+  } finally {
+    fs.closeSync(fd)
+  }
+}
+
 /** The luma PSNR of every frame of a file, in dB, against PNGs (made into video as the encoder is fed) or against other files decoded in order. With `places` it is the frames of the file at those places, in their order, against as many PNGs. */
 export async function framePsnr({ file, files = null, parts = null, fps, pixFmt = 'yuv420p', frames = null, places = null }) {
+  if (files && places) {
+    // PNGs of two kinds in one pipe (the opening's are RGB, the cut's RGBA) make ffmpeg build its filters anew, and it then pairs the wrong pictures.
+    const kinds = files.map(pngKind)
+    if (new Set(kinds).size > 1) {
+      const out = Array(files.length)
+      for (const kind of new Set(kinds)) {
+        const at = kinds.flatMap((k, i) => (k === kind ? [i] : []))
+        const got = await framePsnr({ file, files: at.map((i) => files[i]), fps, pixFmt, places: at.map((i) => places[i]) })
+        at.forEach((i, k) => (out[i] = got[k]))
+      }
+      return out
+    }
+  }
   const stats = path.join(tmpDir(), `psnr-${process.pid}-${path.basename(file)}.txt`)
   const place = `settb=1/${fps},setpts=N`
   const list = parts ? concatList(parts, fps, 'psnr') : null

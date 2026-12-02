@@ -277,8 +277,8 @@ describe('a piece of the final film from a folder of drawn frames (order 531, me
     expect(await refusal({ piece: true, fps: '25', frames: at('a') })).toBe("a film at 25 pictures a second is not made of every frame, or of every second or third one, of the film's 60 frames a second")
     expect(await refusal({ piece: true, frames: at('a') })).toBe('--fps says the pictures a second of the film, 60 or 30: it is not given')
     expect(await refusal({ piece: true, fps: '60', frames: at('a'), first: '1.5' })).toBe('--first takes a frame of the film, a whole number from 0 on: 1.5')
-    expect(await refusal({ fps: '60' })).toBe('one of --piece, --join and --proof says what is done')
-    expect(await refusal({ piece: true, join: true, fps: '60' })).toBe('one of --piece, --join and --proof says what is done')
+    expect(await refusal({ fps: '60' })).toBe('one of --piece, --join, --proof and --opening says what is done')
+    expect(await refusal({ piece: true, join: true, fps: '60' })).toBe('one of --piece, --join, --proof and --opening says what is done')
     expect(await refusal({ piece: true, fps: '60' })).toBe('--frames names the folder of drawn frames that the pieces are made of')
   })
 
