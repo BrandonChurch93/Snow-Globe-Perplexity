@@ -117,5 +117,7 @@ if ($Other) {
   if ($Other.HasExited) { Note 'PROBLEM: the other browser: it is gone after the second doctor' }
   & taskkill.exe /PID $Other.Id /T /F 2>&1 | Out-Null
 }
+
+if ($env:PROOF_RELAY) { . (Join-Path $Help 'stage-zero-channel.ps1') }
 Note 'the flow ran to its end'
 exit 0

@@ -342,6 +342,7 @@ jobs:
       PROOF_MODE: stage-zero
       PROOF_RELAY: ${{ inputs.relay }}
       PROOF_EXPECT: kickoff-1,kickoff-3,kickoff-4,kickoff-5,kickoff-6,kickoff-7,doctor,node-folder,node-download,node-sum,node-unpack,node-version,doctor-by-the-node-of-the-folder
+      PROOF_EXPECT_RELAY: kickoff-2,say-without-access,say-entry,wait-nothing-new,builder-say-1,wait-new,tool-commit-fetch,tool-commit-checkout,wait-blocks,wait-alive,pc-read,plain-read,plain-write,pc-read-plain
     steps:
       - name: the helpers of the proof
         continue-on-error: true
@@ -364,7 +365,7 @@ jobs:
         if: always()
         continue-on-error: true
         shell: bash
-        run: node "$GITHUB_WORKSPACE/_proof/.github/handoff-proof/stage-zero-verdict.mjs" "$RUNNER_TEMP/proof-out" windows-stage-zero "$PROOF_EXPECT"
+        run: node "$GITHUB_WORKSPACE/_proof/.github/handoff-proof/stage-zero-verdict.mjs" "$RUNNER_TEMP/proof-out" windows-stage-zero "$PROOF_EXPECT${PROOF_RELAY:+,$PROOF_EXPECT_RELAY}"
 
       - name: the reports
         if: always()

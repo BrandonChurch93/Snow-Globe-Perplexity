@@ -13,6 +13,7 @@ const kickoff = fs.readFileSync(rel('tools', 'relay', 'KICKOFF.md'), 'utf8')
 const readme = fs.readFileSync(rel('tools', 'relay', 'README.md'), 'utf8')
 const yml = fs.readFileSync(rel('.github', 'workflows', 'handoff-proof.yml'), 'utf8')
 const flow = fs.readFileSync(rel('.github', 'handoff-proof', 'stage-zero.ps1'), 'utf8')
+const channelFlow = fs.readFileSync(rel('.github', 'handoff-proof', 'stage-zero-channel.ps1'), 'utf8')
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'stage zero '))
 afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }))
 
@@ -124,5 +125,29 @@ describe('the stage zero job in the workflow', () => {
     const names = [...ran.filter((n) => n !== 'kickoff-$i'), ...[1, 3, 4, 5, 6, 7].map((n) => `kickoff-${n}`)].sort()
     expect([...wanted].sort()).toEqual(names)
     expect(flow.trimEnd().split('\n').slice(-2)).toEqual(["Note 'the flow ran to its end'", 'exit 0'])
+  })
+
+  it('runs the channel only when the run names a channel branch, and then wants its lines too', () => {
+    expect(flow).toContain("if ($env:PROOF_RELAY) { . (Join-Path $Help 'stage-zero-channel.ps1') }")
+    expect(job).toContain('"$PROOF_EXPECT${PROOF_RELAY:+,$PROOF_EXPECT_RELAY}"')
+    const wanted = (/\n      PROOF_EXPECT_RELAY: (.*)/.exec(job)?.[1] ?? '').split(',')
+    const ran = [...channelFlow.matchAll(/\bLine ['"]([a-z0-9-]+)['"]/g)].map((m) => m[1])
+    expect(new Set(ran).size).toBe(ran.length)
+    expect([...wanted].sort()).toEqual(['kickoff-2', ...ran].sort())
+    expect(channelFlow).not.toMatch(/\\\\/)
+  })
+
+  it('takes every line of Claude Code out of the page, under headings the page has, with the count the flow expects', () => {
+    const asked = [...channelFlow.matchAll(/Page-Line '([^']+)' (\d+) (\S+) (\d+)/g)].map((m) => ({ heading: m[1], block: Number(m[2]), count: Number(m[4]) }))
+    expect(asked.map((a) => a.heading)).toEqual(['What you do on the kickoff alone', 'To write an entry', 'To wait', 'When a Builder entry names a commit', 'If the tool itself fails', 'If the tool itself fails'])
+    for (const a of asked) expect(pick(readme, a.heading, a.block), a.heading).toHaveLength(a.count)
+    expect(pick(readme, 'To wait', 1)[0]).toMatch(/ --after N$/)
+    const commit = pick(readme, 'When a Builder entry names a commit', 1)
+    expect(commit[3]).toContain('C:\\render\\snow-globe-4k\\film fetch --depth 1 origin <the 40 characters>')
+    expect(commit[4]).toContain('C:\\render\\snow-globe-4k\\film checkout --detach <the 40 characters>')
+    // the lines the flow writes itself are the Builder's, and they use switches the page of rules names
+    const own = [...channelFlow.matchAll(/--[a-z][a-z-]*/g)].map((m) => m[0])
+    const spec = fs.readFileSync(rel('tools', 'relay', 'SPEC.md'), 'utf8')
+    for (const sw of new Set(own)) if (!['--quiet', '--bare', '--branch', '--porcelain', '--format'].includes(sw)) expect(spec, sw).toContain(sw)
   })
 })
