@@ -1,0 +1,626 @@
+{
+ "id": "cine-8b",
+ "about": "The new cut, eighth plan, variant B: the seventh plan with the camera of one take changed, after the critic asked that the bed of tulips and the cottage share the eye, with a clear tie of lamp to door at the size of a phone. spring-tulips opens on the bed of tulips as the seventh plan opens it, then swings round to the tulips' side of the cottage, fast at first and easing to rest, while its focus travels from the bed to the cottage's front and the opening of the lens widens. By the middle of the take the focus lies on the cottage's front, where it stays: the lit lamp, the window and the door are sharp or nearly so, the lamp post stands before the stone between window and door, and the bed of tulips lies soft in the foreground. Every other take, every cut and every bar are those of the seventh plan.",
+ "cameras": {
+  "three-first": {
+   "fovDeg": 16,
+   "distanceMm": 1240,
+   "yawDeg": 3,
+   "pitchDeg": 7,
+   "aimHeightMm": 62,
+   "aimXMm": 6,
+   "aimZMm": 420,
+   "apertureMm": 3,
+   "focusShiftMm": -95
+  },
+  "three-last": {
+   "fovDeg": 16,
+   "distanceMm": 1060,
+   "yawDeg": 19,
+   "pitchDeg": 7,
+   "aimHeightMm": 62,
+   "aimXMm": 14,
+   "aimZMm": 440,
+   "apertureMm": 3,
+   "focusShiftMm": -95
+  },
+  "four-all-start": {
+   "camera": "hero",
+   "fovDeg": 16,
+   "distanceMm": 1694,
+   "yawDeg": 20,
+   "pitchDeg": 10.8,
+   "aimHeightMm": 102.7,
+   "aimXMm": 130.7,
+   "aimZMm": 381.5,
+   "apertureMm": 1.4,
+   "focusShiftMm": -40
+  },
+  "four-all-end": {
+   "camera": "hero",
+   "fovDeg": 16,
+   "distanceMm": 1435,
+   "yawDeg": 25,
+   "pitchDeg": 7,
+   "aimHeightMm": 85,
+   "aimXMm": 163.2,
+   "aimZMm": 380.6,
+   "apertureMm": 1.4,
+   "focusShiftMm": -40
+  }
+ },
+ "shots": [
+  {
+   "id": "winter",
+   "kind": "hold",
+   "season": "winter",
+   "bars": 7,
+   "takes": [
+    {
+     "id": "winter-open",
+     "beats": 6,
+     "shows": "the film opens close on the cottage, the lamp and the tree and pulls back to the whole globe at rest on its table",
+     "from": "macro",
+     "to": "hero",
+     "ease": "pull"
+    },
+    {
+     "id": "winter-door",
+     "beats": 6,
+     "shows": "round the door, the wreath and the lamp, from the side wall to the door face on",
+     "from": {
+      "fovDeg": 11,
+      "distanceMm": 140,
+      "yawDeg": -24,
+      "pitchDeg": 5,
+      "aimHeightMm": 59.83,
+      "aimXMm": -4.63,
+      "aimZMm": 1.32,
+      "apertureMm": 3,
+      "focusShiftMm": 0
+     },
+     "to": {
+      "fovDeg": 11,
+      "distanceMm": 140,
+      "yawDeg": 28.5,
+      "pitchDeg": 5,
+      "aimHeightMm": 59.49,
+      "aimXMm": -4.71,
+      "aimZMm": 1.35,
+      "apertureMm": 3,
+      "focusShiftMm": 0
+     },
+     "ease": "linear"
+    },
+    {
+     "id": "winter-path",
+     "beats": 4,
+     "shows": "from the snow capped steps along the stepping stones to the edge of the frozen pond, drawing back and up as it eases to rest, until the lit lamp, the door and the windows of the cottage, the steps, the line of the stones and the lamp light in the ice stand in one picture",
+     "from": {
+      "fovDeg": 8,
+      "distanceMm": 150,
+      "yawDeg": 0,
+      "pitchDeg": 16,
+      "aimHeightMm": 49.69,
+      "aimXMm": -10.66,
+      "aimZMm": 7.99,
+      "apertureMm": 3,
+      "focusShiftMm": 0
+     },
+     "to": {
+      "fovDeg": 12,
+      "distanceMm": 165,
+      "yawDeg": 0,
+      "pitchDeg": 15.2,
+      "aimHeightMm": 54,
+      "aimXMm": -4,
+      "aimZMm": 14.1,
+      "apertureMm": 1.5,
+      "focusShiftMm": 0
+     },
+     "ease": "out"
+    },
+    {
+     "id": "winter-base",
+     "beats": 4,
+     "shows": "round the carved base and up to the icicles under the glass",
+     "from": {
+      "fovDeg": 16,
+      "distanceMm": 262,
+      "yawDeg": -17.5,
+      "pitchDeg": 3,
+      "aimHeightMm": 16,
+      "apertureMm": 1.2,
+      "focusShiftMm": -52
+     },
+     "to": {
+      "fovDeg": 11,
+      "distanceMm": 262,
+      "yawDeg": 5,
+      "pitchDeg": 3,
+      "aimHeightMm": 27,
+      "apertureMm": 1.2,
+      "focusShiftMm": -52
+     },
+     "ease": "inOut"
+    },
+    {
+     "id": "winter-tree",
+     "beats": 8,
+     "shows": "from the lowest boughs and the lantern, above the foot of the tree, up along its lights to the star",
+     "from": {
+      "fovDeg": 9,
+      "distanceMm": 150,
+      "yawDeg": 8,
+      "pitchDeg": 5,
+      "aimHeightMm": 73,
+      "aimXMm": 17.08,
+      "aimZMm": -6.83,
+      "apertureMm": 3,
+      "focusShiftMm": 0
+     },
+     "to": {
+      "fovDeg": 9,
+      "distanceMm": 150,
+      "yawDeg": 8,
+      "pitchDeg": 1,
+      "aimHeightMm": 109.4,
+      "aimXMm": 16.89,
+      "aimZMm": -6.75,
+      "apertureMm": 3,
+      "focusShiftMm": 0
+     },
+     "ease": "inOut"
+    }
+   ]
+  },
+  {
+   "id": "shake-1",
+   "kind": "shake",
+   "from": "winter",
+   "to": "spring",
+   "bars": 1,
+   "camera": "hero"
+  },
+  {
+   "id": "spring",
+   "kind": "hold",
+   "season": "spring",
+   "bars": 6,
+   "takes": [
+    {
+     "id": "spring-in",
+     "beats": 8,
+     "shows": "the whole globe after the landing, then in through the petals to the cottage and round it to the right",
+     "from": "hero",
+     "via": {
+      "fovDeg": 17,
+      "distanceMm": 420,
+      "yawDeg": 7,
+      "pitchDeg": 5.4,
+      "aimHeightMm": 69,
+      "apertureMm": 2.3,
+      "focusShiftMm": -3
+     },
+     "to": {
+      "fovDeg": 18,
+      "distanceMm": 150,
+      "yawDeg": 20.5,
+      "pitchDeg": 6,
+      "aimHeightMm": 71,
+      "apertureMm": 2.5,
+      "focusShiftMm": 1.7
+     },
+     "ease": "inOut"
+    },
+    {
+     "id": "spring-crown",
+     "beats": 6,
+     "shows": "round the crown of blossom, from its left over its front to its right, petals falling",
+     "from": {
+      "fovDeg": 22.85,
+      "distanceMm": 94,
+      "yawDeg": -30,
+      "pitchDeg": 0,
+      "aimHeightMm": 88,
+      "aimXMm": 12.5,
+      "aimZMm": -5,
+      "apertureMm": 2.82,
+      "focusShiftMm": 0
+     },
+     "via": {
+      "fovDeg": 24.37,
+      "distanceMm": 88,
+      "yawDeg": 0,
+      "pitchDeg": 0,
+      "aimHeightMm": 88,
+      "aimXMm": 12.5,
+      "aimZMm": -5,
+      "apertureMm": 2.64,
+      "focusShiftMm": 0
+     },
+     "to": {
+      "fovDeg": 26.4,
+      "distanceMm": 81,
+      "yawDeg": 30,
+      "pitchDeg": 0,
+      "aimHeightMm": 88,
+      "aimXMm": 12.5,
+      "aimZMm": -5,
+      "apertureMm": 2.43,
+      "focusShiftMm": 0
+     },
+     "ease": "linear"
+    },
+    {
+     "id": "spring-tulips",
+     "beats": 4,
+     "shows": "opens on the bed of tulips by the tree, then swings round, fast at first and easing to rest, while the focus travels to the cottage's front by the middle of the take: the lit window, the lamp post and the door stand free of each other and the bed of tulips lies soft in the foreground",
+     "from": {
+      "fovDeg": 12.88,
+      "distanceMm": 100,
+      "yawDeg": 20,
+      "pitchDeg": 4,
+      "aimHeightMm": 60,
+      "aimXMm": 29,
+      "aimZMm": 8,
+      "apertureMm": 0.6,
+      "focusShiftMm": 0
+     },
+     "via": {
+      "fovDeg": 13.2025,
+      "distanceMm": 96.23,
+      "yawDeg": 56,
+      "pitchDeg": 4,
+      "aimHeightMm": 61.875,
+      "aimXMm": 23,
+      "aimZMm": 6.5,
+      "apertureMm": 1.2,
+      "focusShiftMm": 19.125
+     },
+     "to": {
+      "fovDeg": 13.31,
+      "distanceMm": 95,
+      "yawDeg": 68,
+      "pitchDeg": 4,
+      "aimHeightMm": 62.5,
+      "aimXMm": 21,
+      "aimZMm": 6,
+      "apertureMm": 1.4,
+      "focusShiftMm": 25.5
+     },
+     "ease": "out"
+    },
+    {
+     "id": "spring-rise",
+     "beats": 6,
+     "shows": "from the mossy base up over the collar to the cottage and the tree in blossom",
+     "from": {
+      "fovDeg": 16,
+      "distanceMm": 262,
+      "yawDeg": 10,
+      "pitchDeg": 5,
+      "aimHeightMm": 12.5,
+      "apertureMm": 0.5,
+      "focusShiftMm": -31
+     },
+     "to": {
+      "fovDeg": 16,
+      "distanceMm": 200,
+      "yawDeg": 0,
+      "pitchDeg": 6,
+      "aimHeightMm": 68,
+      "apertureMm": 2.5,
+      "focusShiftMm": 0
+     },
+     "ease": "inOut"
+    }
+   ]
+  },
+  {
+   "id": "shake-2",
+   "kind": "shake",
+   "from": "spring",
+   "to": "summer",
+   "bars": 1,
+   "camera": "hero"
+  },
+  {
+   "id": "summer",
+   "kind": "hold",
+   "season": "summer",
+   "bars": 5,
+   "takes": [
+    {
+     "id": "summer-land",
+     "beats": 6,
+     "shows": "the whole globe after the landing, the camera going round it to its left side",
+     "from": "hero",
+     "to": {
+      "fovDeg": 16,
+      "distanceMm": 600,
+      "yawDeg": -37,
+      "pitchDeg": 5.7,
+      "aimHeightMm": 67.4,
+      "apertureMm": 2,
+      "focusShiftMm": -12
+     },
+     "ease": "inOut"
+    },
+    {
+     "id": "summer-yard",
+     "beats": 6,
+     "shows": "low past the fence, the flowers and the shore of the pond",
+     "from": {
+      "fovDeg": 16.5,
+      "distanceMm": 165,
+      "yawDeg": -34,
+      "pitchDeg": 7,
+      "aimHeightMm": 63.5,
+      "aimXMm": -1,
+      "aimZMm": 3,
+      "apertureMm": 2.5,
+      "focusShiftMm": 1.7
+     },
+     "to": {
+      "fovDeg": 16,
+      "distanceMm": 155,
+      "yawDeg": -12,
+      "pitchDeg": 6,
+      "aimHeightMm": 65.5,
+      "aimZMm": 3,
+      "apertureMm": 2.5,
+      "focusShiftMm": 1.7
+     },
+     "ease": "linear"
+    },
+    {
+     "id": "summer-shells",
+     "beats": 4,
+     "shows": "the shells of the base, the camera sliding past them",
+     "from": {
+      "fovDeg": 13,
+      "distanceMm": 262,
+      "yawDeg": -10,
+      "pitchDeg": 5,
+      "aimHeightMm": 13.5,
+      "aimXMm": -3,
+      "apertureMm": 0.5,
+      "focusShiftMm": -31
+     },
+     "to": {
+      "fovDeg": 13,
+      "distanceMm": 262,
+      "yawDeg": 12,
+      "pitchDeg": 5,
+      "aimHeightMm": 13.5,
+      "aimXMm": -3,
+      "apertureMm": 0.5,
+      "focusShiftMm": -31
+     },
+     "ease": "inOut"
+    },
+    {
+     "id": "summer-lanterns",
+     "beats": 4,
+     "shows": "along the string of lanterns from the gable to the trunk",
+     "from": {
+      "fovDeg": 11,
+      "distanceMm": 100,
+      "yawDeg": -12,
+      "pitchDeg": 3,
+      "aimHeightMm": 68,
+      "aimXMm": -12,
+      "apertureMm": 2.5,
+      "focusShiftMm": 0
+     },
+     "to": {
+      "fovDeg": 11,
+      "distanceMm": 100,
+      "yawDeg": 12,
+      "pitchDeg": 3,
+      "aimHeightMm": 68,
+      "aimXMm": 18,
+      "apertureMm": 2.5,
+      "focusShiftMm": 0
+     },
+     "ease": "linear"
+    }
+   ]
+  },
+  {
+   "id": "three-seen",
+   "kind": "globes",
+   "bars": 1,
+   "shows": "winter, spring and summer on a line into the depth, summer nearest and sharp; the camera goes round toward summer and nearer; nobody is shaken",
+   "room": "summer",
+   "music": "summer",
+   "ambience": "summer",
+   "takes": [
+    {
+     "id": "three-past",
+     "beats": 4,
+     "shows": "round the three toward summer and nearer",
+     "from": "three-first",
+     "to": "three-last",
+     "ease": "linear"
+    }
+   ],
+   "globes": [
+    {
+     "id": "first",
+     "season": "winter",
+     "xMm": -232,
+     "zMm": 330
+    },
+    {
+     "id": "second",
+     "season": "spring",
+     "xMm": -30,
+     "zMm": 430
+    },
+    {
+     "id": "third",
+     "season": "summer",
+     "xMm": 144,
+     "zMm": 526
+    }
+   ]
+  },
+  {
+   "id": "shake-3",
+   "kind": "shake",
+   "from": "summer",
+   "to": "fall",
+   "bars": 1,
+   "camera": "hero"
+  },
+  {
+   "id": "fall",
+   "kind": "hold",
+   "season": "fall",
+   "bars": 5,
+   "takes": [
+    {
+     "id": "fall-in",
+     "beats": 8,
+     "shows": "the whole globe after the landing, then in one line through the leaves to the door, the purple window and the lamp",
+     "from": "hero",
+     "to": {
+      "fovDeg": 16,
+      "distanceMm": 135,
+      "yawDeg": 12,
+      "pitchDeg": 5,
+      "aimHeightMm": 59.62,
+      "aimXMm": -7.93,
+      "aimZMm": 1.85,
+      "apertureMm": 3,
+      "focusShiftMm": 0
+     },
+     "ease": "inOut"
+    },
+    {
+     "id": "fall-faces",
+     "beats": 4,
+     "shows": "along the base to its three lit faces",
+     "from": {
+      "fovDeg": 16,
+      "distanceMm": 235,
+      "yawDeg": -24,
+      "pitchDeg": 4,
+      "aimHeightMm": 8,
+      "apertureMm": 1.5,
+      "focusShiftMm": -55
+     },
+     "to": {
+      "fovDeg": 16,
+      "distanceMm": 235,
+      "yawDeg": 2,
+      "pitchDeg": 4,
+      "aimHeightMm": 8,
+      "apertureMm": 1.5,
+      "focusShiftMm": -55
+     },
+     "ease": "inOut"
+    },
+    {
+     "id": "fall-rise",
+     "beats": 8,
+     "shows": "round the lamp and up and back to the whole tree with its crown, the cottage and the embers",
+     "from": {
+      "fovDeg": 15,
+      "distanceMm": 150,
+      "yawDeg": -24,
+      "pitchDeg": 8,
+      "aimHeightMm": 58,
+      "aimXMm": -6,
+      "aimZMm": 13,
+      "apertureMm": 2.2,
+      "focusShiftMm": 8
+     },
+     "via": {
+      "fovDeg": 13,
+      "distanceMm": 165,
+      "yawDeg": -14,
+      "pitchDeg": 5,
+      "aimHeightMm": 68,
+      "aimXMm": 1,
+      "aimZMm": 6,
+      "apertureMm": 2.2,
+      "focusShiftMm": 0
+     },
+     "to": {
+      "fovDeg": 16,
+      "distanceMm": 205,
+      "yawDeg": 0,
+      "pitchDeg": 4,
+      "aimHeightMm": 79.13,
+      "aimXMm": 17.11,
+      "aimZMm": -5.01,
+      "apertureMm": 3,
+      "focusShiftMm": 0
+     },
+     "ease": "inOut"
+    }
+   ]
+  },
+  {
+   "id": "four",
+   "kind": "globes",
+   "bars": 5,
+   "shows": "the four seasons in a diagonal from the back left to the front right, all four whole in one picture from its first frame to its last; the first and the third are lifted two beats apart and land in winter and in summer, a bar passes in which all four stand, then the second and the fourth are lifted two beats apart and land in spring and in fall, each beside globes whose season reads; the row ends winter, spring, summer, fall, while the camera comes nearer and is at rest by the last landing",
+   "room": "winter",
+   "music": "fall",
+   "ambience": "fall",
+   "takes": [
+    {
+     "id": "four-all",
+     "beats": 20,
+     "shows": "all four whole in their diagonal from the first frame to the last; the first and the third globe are shaken two beats apart with the second at rest between them, then a bar of rest, then the second and the fourth with the third at rest between them, so that no globe is lifted or lands beside one that is still clouded; the camera comes nearer fast at first and is at its end by the last landing",
+     "from": "four-all-start",
+     "to": "four-all-end",
+     "ease": "pull"
+    }
+   ],
+   "globes": [
+    {
+     "id": "first",
+     "season": "fall",
+     "xMm": -247,
+     "zMm": 286,
+     "shake": {
+      "beat": 0,
+      "to": "winter"
+     }
+    },
+    {
+     "id": "second",
+     "season": "winter",
+     "xMm": -9,
+     "zMm": 326,
+     "shake": {
+      "beat": 10
+     }
+    },
+    {
+     "id": "third",
+     "season": "spring",
+     "xMm": 215,
+     "zMm": 415,
+     "shake": {
+      "beat": 2
+     }
+    },
+    {
+     "id": "fourth",
+     "season": "summer",
+     "xMm": 430,
+     "zMm": 523,
+     "shake": {
+      "beat": 12
+     }
+    }
+   ]
+  }
+ ]
+}
