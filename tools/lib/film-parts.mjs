@@ -47,7 +47,7 @@ import { createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 
 export const NAME = 'film-parts'
-export const VERSION = '1.0.0'
+export const VERSION = '1.1.0'
 export const FORMAT = 'film-parts/1'
 export const MIB = 1024 * 1024
 /** A part: 45 MiB. Under 50,000,000 bytes (the order) and under GitHub's warning at 50 MiB. */
@@ -100,6 +100,7 @@ export const CODE = {
   EXISTS: 36,
   NAME: 37,
   BRANCH: 38,
+  BUSY: 39,
   GIT: 40,
   FETCH: 41,
 }
@@ -1027,10 +1028,136 @@ export async function send(o) {
 // ---------------------------------------------------------------------------------------------------------------
 // The receiving end.
 
-function makeScratch(named) {
+/** This machine's name in small letters and digits: it tells a scratch folder or a mark of this machine from another's. */
+export const HOST = (() => {
+  let name = ''
+  try {
+    name = os.hostname()
+  } catch {
+    name = ''
+  }
+  return name.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 64) || 'host'
+})()
+/** Whether a process of this machine is there. One that may not be asked (EPERM: another user's) is there. */
+export function alive(pid) {
+  if (!Number.isSafeInteger(pid) || pid <= 0) return false
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (e) {
+    return e?.code === 'EPERM'
+  }
+}
+const SCRATCH_NAME = new RegExp(`^${NAME}-([a-z0-9]+)-([0-9]{1,15})-[A-Za-z0-9]{6,}$`)
+/**
+ * The scratch folder of one call, under the place that is named or the machine's own. Its name holds this machine
+ * and the process (film-parts-<machine>-<process>-xxxxxx). A call that is ended hard cannot remove its folder, and
+ * one part may lie in it: the next call in the same place knows that folder by its name as nobody's and takes it
+ * away. Never touched: the folder of a process that is there (also of this one), of another machine, of another
+ * shape of name, and one that was kept with --keep-scratch (film-parts-kept-xxxxxx).
+ * A limit: two machines of one name that share a scratch place cannot see each other's processes. Then a living
+ * call can lose its folder; it ends with a line and a code, and the same line goes on behind the last proven part.
+ */
+function makeScratch(named, keep, isAlive = alive) {
   const parent = named ? path.resolve(named) : os.tmpdir()
   fs.mkdirSync(parent, { recursive: true })
-  return fs.mkdtempSync(path.join(parent, `${NAME}-`))
+  let removed = 0
+  let entries = []
+  try {
+    entries = fs.readdirSync(parent, { withFileTypes: true })
+  } catch {
+    entries = []
+  }
+  for (const e of entries) {
+    const m = e.isDirectory() ? SCRATCH_NAME.exec(e.name) : null
+    if (!m || m[1] !== HOST) continue
+    const pid = Number(m[2])
+    if (pid === process.pid || isAlive(pid)) continue
+    try {
+      remove(path.join(parent, e.name))
+      removed++
+    } catch {
+      // it stays where it is: that costs room and nothing else
+    }
+  }
+  return { dir: fs.mkdtempSync(path.join(parent, keep ? `${NAME}-kept-` : `${NAME}-${HOST}-${process.pid}-`)), removed }
+}
+
+/** The marks this process holds: two joins of one process are told apart by it, since both have its number. */
+const HELD = new Set()
+/**
+ * THE MARK OF A JOIN AT WORK: <out>.unfinished.lock, one line with this machine, the process and the time. Two joins
+ * never write one file: the second ends with one line and code 39 and has touched nothing. The mark of a process
+ * that is gone (a join that was ended hard) is taken over by the next call, which goes on behind the last proven
+ * part. The mark of another machine is never taken over: this machine cannot see whether that join still runs, and
+ * the line says what to do. Answers the call that gives the mark back.
+ * @param {string} mark @param {string} out @param {(pid: number) => boolean} [isAlive]
+ * @returns {() => void}
+ */
+function takeMark(mark, out, isAlive = alive) {
+  const mine = `${HOST} ${process.pid} ${new Date().toISOString()}\n`
+  for (let round = 0; round < 8; round++) {
+    try {
+      fs.writeFileSync(mark, mine, { flag: 'wx' })
+      HELD.add(mark)
+      return () => {
+        HELD.delete(mark)
+        try {
+          if (fs.readFileSync(mark, 'utf8') === mine) fs.unlinkSync(mark)
+        } catch {
+          // it is gone already
+        }
+      }
+    } catch (e) {
+      if (e?.code !== 'EEXIST') throw e
+    }
+    let text
+    try {
+      text = fs.readFileSync(mark, 'utf8')
+    } catch (e) {
+      if (e?.code === 'ENOENT') continue
+      throw e
+    }
+    const m = /^([a-z0-9]+) ([0-9]{1,15}) (\S+)\n$/.exec(text)
+    if (!m) {
+      // a mark that names nothing: one that is being written this moment, or the torn rest of a hard end
+      let age = Infinity
+      try {
+        age = Date.now() - fs.statSync(mark).mtimeMs
+      } catch {
+        age = Infinity
+      }
+      if (age < 10_000) fail(CODE.BUSY, `another join is taking ${out} this moment; two joins never write one file. Call the same line again when it has ended. Its mark: ${mark}`, { mark })
+    } else {
+      const atWork = { machine: m[1], process: Number(m[2]), since: m[3] }
+      if (atWork.machine !== HOST) fail(CODE.BUSY, `the mark ${mark} names a join on another machine (${atWork.machine}, process ${atWork.process}, since ${atWork.since}); from here nobody can see whether it still runs, and two joins never write one file. If it has ended, remove that mark and call the same line again`, { mark, atWork })
+      if (atWork.process === process.pid ? HELD.has(mark) : isAlive(atWork.process)) fail(CODE.BUSY, `another join is at work on ${out} (process ${atWork.process} of this machine, since ${atWork.since}); two joins never write one file. Call the same line again when it has ended. Its mark: ${mark}`, { mark, atWork })
+    }
+    // The mark of a call that is gone. It is taken away only if it is still the one that was read: it is moved
+    // aside under a name of this call's own and read again there. A mark that another call took meanwhile goes back.
+    const aside = `${mark}.${process.pid}-${round}.gone`
+    try {
+      fs.renameSync(mark, aside)
+    } catch (e) {
+      if (e?.code === 'ENOENT') continue
+      throw e
+    }
+    let same = false
+    try {
+      same = fs.readFileSync(aside, 'utf8') === text
+    } catch {
+      same = false
+    }
+    if (!same) {
+      try {
+        fs.linkSync(aside, mark)
+      } catch (e) {
+        if (e?.code !== 'EEXIST' && !fs.existsSync(mark)) fs.renameSync(aside, mark)
+      }
+    }
+    fs.rmSync(aside, { force: true })
+  }
+  return fail(CODE.BUSY, `the mark ${mark} changed hands again and again; other joins are at work on ${out}. Call the same line again when they have ended`, { mark })
 }
 
 /**
@@ -1152,7 +1279,7 @@ const about = (s) => ({ repo: s.shown, head: s.head, finished: s.finished, verce
  */
 export async function sums(o) {
   const started = Date.now()
-  const scratch = makeScratch(o.scratch)
+  const { dir: scratch, removed: leftoversRemoved } = makeScratch(o.scratch, o.keepScratch, o.alive)
   let peak = 0
   try {
     const s = await openSending(o, scratch)
@@ -1195,7 +1322,7 @@ export async function sums(o) {
       files.push({ name: f.name, bytes: f.bytes, sha256: f.sha256, parts: f.parts.length, partsProven: proven, wholeProven: all })
     }
     const all = files.every((f) => f.wholeProven)
-    return { tool: NAME, version: VERSION, word: 'sums', ok: all && s.finished, state: all && s.finished ? 'DONE' : 'UNDER WAY', branch: o.branch, ...about(s), files, parts: s.manifest.parts, partsProven: files.reduce((a, f) => a + f.partsProven, 0), bytes: s.manifest.bytes, partsFetched, peakScratchBytes: peak, filter: s.filter, kept: o.keepScratch ? scratch : null, seconds: Math.round((Date.now() - started) / 100) / 10 }
+    return { tool: NAME, version: VERSION, word: 'sums', ok: all && s.finished, state: all && s.finished ? 'DONE' : 'UNDER WAY', branch: o.branch, ...about(s), files, parts: s.manifest.parts, partsProven: files.reduce((a, f) => a + f.partsProven, 0), bytes: s.manifest.bytes, partsFetched, peakScratchBytes: peak, filter: s.filter, kept: o.keepScratch ? scratch : null, leftoversRemoved, seconds: Math.round((Date.now() - started) / 100) / 10 }
   } finally {
     if (!o.keepScratch) remove(scratch)
   }
@@ -1204,15 +1331,17 @@ export async function sums(o) {
 /**
  * JOIN: one file of the sending, part by part onto the end of a file under the path that is named. The unfinished
  * file is called <out>.unfinished until its size and SHA-256 are proven from the disk; a file that is there is never
- * written over; a call after a break proves what stands in the unfinished file and goes on behind it.
- * @param {any} o repo, branch, name, out; scratch, unfinished, keepScratch; git, sleep, tries, wait
+ * written over; a call after a break proves what stands in the unfinished file and goes on behind it. While it
+ * works, <out>.unfinished.lock names it: a second join of the same target ends with code 39 and touches nothing.
+ * @param {any} o repo, branch, name, out; scratch, unfinished, keepScratch; git, sleep, tries, wait, alive
  * @returns {Promise<any>}
  */
 export async function join(o) {
   const started = Date.now()
   if (!o.name) fail(CODE.USAGE, 'join wants --name "<file name>"')
   if (!o.out) fail(CODE.USAGE, 'join wants --out <path>')
-  const scratch = makeScratch(o.scratch)
+  const { dir: scratch, removed: leftoversRemoved } = makeScratch(o.scratch, o.keepScratch, o.alive)
+  let giveBack = () => {}
   try {
     const s = await openSending(o, scratch)
     const f = s.manifest.files.find((x) => x.name === o.name)
@@ -1220,13 +1349,39 @@ export async function join(o) {
     let out = path.resolve(o.out)
     if (fs.existsSync(out) && fs.statSync(out).isDirectory()) out = path.join(out, f.name)
     const unfinished = `${out}.unfinished`
-    const answer = (more) => ({ tool: NAME, version: VERSION, word: 'join', ...more, branch: o.branch, ...about(s), name: f.name, out, bytes: f.bytes, sha256: f.sha256, parts: f.parts.length, filter: s.filter, kept: o.keepScratch ? scratch : null, seconds: Math.round((Date.now() - started) / 100) / 10 })
-    if (fs.existsSync(out)) {
+    const answer = (more) => ({ tool: NAME, version: VERSION, word: 'join', ...more, branch: o.branch, ...about(s), name: f.name, out, bytes: f.bytes, sha256: f.sha256, parts: f.parts.length, filter: s.filter, kept: o.keepScratch ? scratch : null, leftoversRemoved, seconds: Math.round((Date.now() - started) / 100) / 10 })
+    /** The target, if it is there: this very file (nothing is left to do) or another (never written over). */
+    const thereAlready = () => {
+      if (!fs.existsSync(out)) return null
       const there = fs.statSync(out).isFile() ? sumOfFile(out) : null
       if (there && there.bytes === f.bytes && there.sha256 === f.sha256) return answer({ ok: true, state: 'DONE', already: true, partsResumed: 0, partsFetched: 0 })
-      fail(CODE.EXISTS, `${out} is there already and is not this file (${there ? `${there.bytes} bytes, SHA-256 ${there.sha256}` : 'no plain file'}); a file that is there is never written over. Name another --out`)
+      return fail(CODE.EXISTS, `${out} is there already and is not this file (${there ? `${there.bytes} bytes, SHA-256 ${there.sha256}` : 'no plain file'}); a file that is there is never written over. Name another --out`)
+    }
+    const mark = `${unfinished}.lock`
+    const before = thereAlready()
+    if (before) {
+      // What a hard end between the naming of the file and the tidying leaves beside it: the unfinished name (a
+      // second name of the same file) and the mark. They go, unless a join that is there still holds the mark.
+      try {
+        if (fs.existsSync(unfinished) || fs.existsSync(mark)) {
+          const back = takeMark(mark, out, o.alive)
+          try {
+            if (fs.existsSync(unfinished) && fs.statSync(unfinished).isFile()) fs.unlinkSync(unfinished)
+          } finally {
+            back()
+          }
+        }
+      } catch {
+        // the mark is held, or the rest cannot be taken away: the file is whole all the same
+      }
+      return before
     }
     fs.mkdirSync(path.dirname(out), { recursive: true })
+    // from here to the end this call alone reads and writes the unfinished file
+    giveBack = takeMark(mark, out, o.alive)
+    // a join that ended between that look and the mark has given the file its name
+    const meanwhile = thereAlready()
+    if (meanwhile) return meanwhile
     // what already stands proven in the unfinished file, read from the file itself
     let proven = 0
     let offset = 0
@@ -1317,6 +1472,7 @@ export async function join(o) {
     }
     return answer({ ok: true, state: 'DONE', already: false, partsResumed: resumed, partsFetched: proven - resumed, ...room })
   } finally {
+    giveBack()
     if (!o.keepScratch) remove(scratch)
   }
 }

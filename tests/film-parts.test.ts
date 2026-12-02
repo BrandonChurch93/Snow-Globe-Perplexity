@@ -1090,6 +1090,171 @@ describe.concurrent('film-parts: what the receiving end refuses', () => {
     expect(j.out).toBe(path.join(dir, name))
     expect(fs.readFileSync(path.join(dir, name)).equals(f.files.get(name)!)).toBe(true)
   })
+
+  it('two joins of one target at once: the second ends with a code of its own and touches nothing, the first ends whole', async () => {
+    const { root, origin, f } = await ownOrigin()
+    const name = 'Snow Globe - With Prompt - 3840x2160.mp4'
+    const bytes = f.files.get(name)!
+    const out = path.join(root, 'out', 'with.mp4')
+    const mark = `${out}.unfinished.lock`
+    const scratch = path.join(root, 'scratch')
+    // the first join is held where it fetches its second part (fetches: the head, the manifest, the mark, vercel.json, then parts)
+    let go!: () => void
+    const held = new Promise<void>((r) => (go = r))
+    let there!: () => void
+    const reached = new Promise<void>((r) => (there = r))
+    let fetches = 0
+    const slow: Git = async (args, o) => {
+      if (word(args) === 'fetch' && ++fetches === 4 + 2) {
+        there()
+        await held
+      }
+      return P.runGit(args, o)
+    }
+    const first = P.join({ repo: origin, branch: BRANCH, name, out, scratch, git: slow })
+    await reached
+    expect(fs.readFileSync(mark, 'utf8')).toMatch(new RegExp(`^${P.HOST} ${process.pid} \\S+\\n$`))
+    expect(fs.readFileSync(`${out}.unfinished`).equals(bytes.subarray(0, PART))).toBe(true)
+    // the second, from this process: refused, with the process and the mark in its line
+    const e = await refused(P.join({ repo: origin, branch: BRANCH, name, out, scratch }))
+    expect(e.code).toBe(P.CODE.BUSY)
+    expect(e.code).toBe(39)
+    expect(e.message).toContain(`another join is at work on ${out} (process ${process.pid} of this machine, since `)
+    expect(e.message).toContain(`Its mark: ${mark}`)
+    // the second, as the command in a process of its own: one line, the code, and the JSON names who is at work
+    const other = cli(['join', '--repo', origin, '--branch', BRANCH, '--name', name, '--out', out, '--scratch', scratch])
+    expect(other.code).toBe(39)
+    expect(other.err.trim().split('\n').length).toBe(1)
+    expect(other.err).toMatch(/^film-parts: another join is at work on /)
+    expect(other.lines.length).toBe(1)
+    expect(other.last).toMatchObject({ word: 'join', ok: false, code: 39, mark, atWork: { machine: P.HOST, process: process.pid } })
+    // nothing of the first was touched: its file, its mark, its scratch folder
+    expect(fs.readFileSync(`${out}.unfinished`).equals(bytes.subarray(0, PART))).toBe(true)
+    expect(fs.readFileSync(mark, 'utf8')).toMatch(new RegExp(`^${P.HOST} ${process.pid} `))
+    expect(fs.readdirSync(scratch).length).toBe(1)
+    expect(fs.readdirSync(scratch)[0]).toMatch(new RegExp(`^film-parts-${P.HOST}-${process.pid}-`))
+    go()
+    const j = await first
+    expect(j).toMatchObject({ ok: true, state: 'DONE', partsResumed: 0, partsFetched: 4, sha256: sha256(bytes) })
+    expect(fs.readFileSync(out).equals(bytes)).toBe(true)
+    expect(fs.readdirSync(path.join(root, 'out'))).toEqual(['with.mp4'])
+    expect(fs.readdirSync(scratch)).toEqual([])
+    // and the same line after it finds the proven file
+    expect(await P.join({ repo: origin, branch: BRANCH, name, out, scratch })).toMatchObject({ ok: true, state: 'DONE', already: true })
+    expect(fs.readdirSync(path.join(root, 'out'))).toEqual(['with.mp4'])
+  })
+
+  it('the mark that a hard end left is taken over by the next call; the mark of a living process or of another machine never', async () => {
+    const { root, origin, f } = await ownOrigin()
+    const name = 'Snow Globe - With Prompt - 3840x2160.mp4'
+    const bytes = f.files.get(name)!
+    const out = path.join(root, 'with.mp4')
+    const mark = `${out}.unfinished.lock`
+    // two processes of this machine by their numbers: one that is there and one that has ended
+    const LIVING = 2147480001
+    const GONE = 2147480002
+    const o = { repo: origin, branch: BRANCH, name, out, scratch: path.join(root, 'scratch'), alive: (pid: number) => pid === LIVING }
+    // what a hard end leaves: two proven parts, a torn third, and the mark
+    const left = bytes.subarray(0, 2 * PART + 400)
+    fs.writeFileSync(`${out}.unfinished`, left)
+    fs.writeFileSync(mark, `${P.HOST} ${LIVING} 2026-12-02T22:54:00.000Z\n`)
+    const e = await refused(P.join(o))
+    expect(e.code).toBe(39)
+    expect(e.message).toContain(`(process ${LIVING} of this machine, since 2026-12-02T22:54:00.000Z)`)
+    // a join on another machine cannot be seen from here: its mark stands until a hand removes it
+    const far = `x${P.HOST} ${GONE} 2026-12-02T22:54:00.000Z\n`
+    fs.writeFileSync(mark, far)
+    const e2 = await refused(P.join(o))
+    expect(e2.code).toBe(39)
+    expect(e2.message).toContain(`names a join on another machine (x${P.HOST}, process ${GONE}, since 2026-12-02T22:54:00.000Z)`)
+    expect(e2.message).toContain('If it has ended, remove that mark and call the same line again')
+    expect(fs.readFileSync(mark, 'utf8')).toBe(far)
+    // a mark that names nothing and is of this moment: a join that is just taking the target
+    fs.writeFileSync(mark, '')
+    const e3 = await refused(P.join(o))
+    expect(e3.code).toBe(39)
+    expect(e3.message).toContain('is taking')
+    // not one refusal touched the unfinished file
+    expect(fs.readFileSync(`${out}.unfinished`).equals(left)).toBe(true)
+    // the same torn mark, a minute old: the rest of a hard end, taken over
+    const old = new Date(Date.now() - 60_000)
+    fs.utimesSync(mark, old, old)
+    const out2 = path.join(root, 'without.mp4')
+    fs.renameSync(mark, `${out2}.unfinished.lock`)
+    expect(await P.join({ ...o, name: 'Snow Globe - Without Prompt - 3840x2160.mp4', out: out2 })).toMatchObject({ ok: true, state: 'DONE', partsFetched: 1 })
+    // the mark of the process that has ended: taken over, and the join goes on behind the second proven part
+    fs.writeFileSync(mark, `${P.HOST} ${GONE} 2026-12-02T22:54:00.000Z\n`)
+    const j = await P.join(o)
+    expect(j).toMatchObject({ ok: true, state: 'DONE', partsResumed: 2, partsFetched: 2, sha256: sha256(bytes) })
+    expect(fs.readFileSync(out).equals(bytes)).toBe(true)
+    // a hard end between the naming of the file and the tidying leaves its unfinished name and the mark beside the
+    // whole file: the next call answers that it is done and takes both away
+    fs.linkSync(out, `${out}.unfinished`)
+    fs.writeFileSync(mark, `${P.HOST} ${GONE} 2026-12-02T22:54:00.000Z\n`)
+    expect(await P.join(o)).toMatchObject({ ok: true, state: 'DONE', already: true, partsFetched: 0 })
+    expect(fs.existsSync(`${out}.unfinished`)).toBe(false)
+    expect(fs.existsSync(mark)).toBe(false)
+    expect(fs.readFileSync(out).equals(bytes)).toBe(true)
+    // but not while a join that is there holds the mark: it is in its last step and tidies by itself
+    fs.linkSync(out, `${out}.unfinished`)
+    fs.writeFileSync(mark, `${P.HOST} ${LIVING} 2026-12-02T22:54:00.000Z\n`)
+    expect(await P.join(o)).toMatchObject({ ok: true, state: 'DONE', already: true, partsFetched: 0 })
+    expect(fs.existsSync(`${out}.unfinished`)).toBe(true)
+    expect(fs.existsSync(mark)).toBe(true)
+    fs.rmSync(`${out}.unfinished`)
+    fs.rmSync(mark)
+    // a mark with this process's own number that this process does not hold is nobody's: such a number comes again
+    const out3 = path.join(root, 'three.mp4')
+    fs.writeFileSync(`${out3}.unfinished.lock`, `${P.HOST} ${process.pid} 2026-12-02T22:54:00.000Z\n`)
+    expect(await P.join({ ...o, name: 'Exactly Three Parts.mp4', out: out3 })).toMatchObject({ ok: true, state: 'DONE', partsFetched: 3 })
+    // nothing stays beside the three files
+    expect(fs.readdirSync(root).filter((n) => n.endsWith('.mp4') || n.includes('.mp4.')).sort()).toEqual(['three.mp4', 'with.mp4', 'without.mp4'])
+    // the look at a process itself: this one and its parent are there, no number below 1 names one
+    expect(P.alive(process.pid)).toBe(true)
+    expect(P.alive(process.ppid)).toBe(true)
+    expect(P.alive(0)).toBe(false)
+    expect(P.alive(-1)).toBe(false)
+    expect(P.alive(Number.NaN)).toBe(false)
+    // a process that has ended is not there (three tries: a number can come again at once)
+    expect([1, 2, 3].some(() => !P.alive(spawnSync(process.execPath, ['-e', '']).pid))).toBe(true)
+  })
+
+  it('takes away the scratch folder that a hard end left, and no other: not a living call\'s, not another machine\'s, not a kept one', async () => {
+    const { root, origin } = await ownOrigin()
+    const scratch = path.join(root, 'scratch')
+    const LIVING = 2147480001
+    const GONE = 2147480002
+    const alive = (pid: number) => pid === LIVING
+    const names = {
+      left: `film-parts-${P.HOST}-${GONE}-AbCdEf`,
+      living: `film-parts-${P.HOST}-${LIVING}-AbCdEf`,
+      own: `film-parts-${P.HOST}-${process.pid}-AbCdEf`,
+      far: `film-parts-x${P.HOST}-${GONE}-AbCdEf`,
+      kept: 'film-parts-kept-AbCdEf',
+      before: 'film-parts-AbCdEf',
+      other: `not-ours-${P.HOST}-${GONE}-AbCdEf`,
+    }
+    for (const n of Object.values(names)) {
+      fs.mkdirSync(path.join(scratch, n, 'part-3'), { recursive: true })
+      fs.writeFileSync(path.join(scratch, n, 'part-3', 'pack'), randomBytes(PART))
+    }
+    // a file of such a name is no folder of a call
+    const file = `film-parts-${P.HOST}-${GONE}-GhIjKl`
+    fs.writeFileSync(path.join(scratch, file), 'a file')
+    const stay = [names.living, names.own, names.far, names.kept, names.before, names.other, file].sort()
+    const r = await P.sums({ repo: origin, branch: BRANCH, scratch, alive })
+    expect(r).toMatchObject({ ok: true, state: 'DONE', leftoversRemoved: 1 })
+    expect(fs.readdirSync(scratch).sort()).toEqual(stay)
+    // a folder that is kept gets a name that no later call takes away
+    const k = await P.sums({ repo: origin, branch: BRANCH, scratch, alive, keepScratch: true })
+    expect(k.leftoversRemoved).toBe(0)
+    expect(path.dirname(k.kept)).toBe(scratch)
+    expect(path.basename(k.kept)).toMatch(/^film-parts-kept-[A-Za-z0-9]{6,}$/)
+    const j = await P.join({ repo: origin, branch: BRANCH, name: 'Exactly Three Parts.mp4', out: path.join(root, 'three.mp4'), scratch, alive: () => false })
+    // with no process there at all: the folder of the one that was living goes too; this process's own and the kept ones stay
+    expect(j).toMatchObject({ ok: true, state: 'DONE', leftoversRemoved: 1 })
+    expect(fs.readdirSync(scratch).sort()).toEqual([...stay.filter((n) => n !== names.living), path.basename(k.kept)].sort())
+  })
 })
 
 describe.concurrent('film-parts: nothing is cloned, and no other branch arrives', () => {

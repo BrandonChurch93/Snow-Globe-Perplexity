@@ -34,6 +34,9 @@ const USAGE = `film-parts ${P.VERSION}: films through a branch, in parts under 5
         [--scratch <folder>] [--unfinished] [--keep-scratch]
         Fetches the parts one at a time, proves each against the manifest, writes it onto the end of
         <path>.unfinished and gives the file its name when size and SHA-256 are proven from the disk.
+        While it works, <path>.unfinished.lock names it: a second join of the same target ends with code 39 and
+        touches nothing. After a hard end the same line goes on behind the last proven part, and the scratch
+        folder that the ended call left is taken away.
   sums  --repo <address or folder> --branch <name> [--scratch <folder>] [--unfinished] [--keep-scratch]
         The same proofs with nothing joined and nothing kept.
   plan  --bytes <size>[,<size>...] [--part-bytes <n>] [--push-bytes <n>]
@@ -43,7 +46,8 @@ Codes: 0 done, 2 a switch is wrong, 3 RUNNING, 10 pin check not passed, 11 check
 12 a film differs from check.json, 13 too little room, 14 a film changed while it was read, 20 no access,
 21 a push kept failing, 22 origin refused by a rule, 23 the branch moved, 24 the branch holds other work,
 30 manifest wrong, 31 no finished mark yet, 32 part missing, 33 part too many, 34 part wrong, 35 whole file wrong,
-36 the target is there already, 37 no file of that name, 38 no such branch, 40 git missing or failed, 41 fetch failed.`
+36 the target is there already, 37 no file of that name, 38 no such branch, 39 another join is at work on the target,
+40 git missing or failed, 41 fetch failed.`
 
 const WORDS = {
   send: { film: 'text', clone: 'text', repo: 'text', branch: 'text', 'part-bytes': 'count', 'push-bytes': 'count', tries: 'count', wait: 'count', gap: 'count', minutes: 'count', author: 'text', trailer: 'text' },
