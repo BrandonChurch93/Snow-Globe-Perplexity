@@ -155,3 +155,127 @@ export function fill(template, values) {
   if (left) throw new Error(`the placeholder ${left[0]} is left in the text`)
   return out
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// With files and git. Git is never started through a shell: its arguments are a list.
+
+const ADDRESS = '200545962+BrandonChurch93@users.noreply.github.com'
+const TRAILER = 'Co-authored-by: Perplexity <noreply@perplexity.ai>'
+/** Who commits, given to git for the one line; no configuration is written. */
+const ident = (who) => ['-c', `user.name=${who === 'builder' ? 'Brandon Church' : 'render-pc'}`, '-c', `user.email=${ADDRESS}`]
+const logOf = (clone, who) => path.join(clone, 'relay', `from-${who}.md`)
+
+export function git(cwd, args, { timeout = 120000 } = {}) {
+  const r = spawnSync('git', args, { cwd, encoding: 'utf8', windowsHide: true, timeout })
+  const err = `${r.stderr ?? ''}${r.error ? `${r.error.message}\n` : ''}`
+  return { code: typeof r.status === 'number' ? r.status : 1, out: r.stdout ?? '', err }
+}
+
+/** Git's own word for a failure as one line of ASCII, with no sign in of an address in it. */
+function why(r) {
+  const lines = `${r.err}\n${r.out}`.split(/\r?\n/).map((l) => l.trim()).filter(Boolean)
+  const line = lines.find((l) => /^(fatal|error|remote: error|! )/i.test(l)) ?? lines[0] ?? `git ended with code ${r.code}`
+  return line.replace(/([a-z][a-z0-9+.-]*:\/\/)[^\s/@]+@/gi, '$1').replace(/[^\x20-\x7e]/g, '?').slice(0, 300)
+}
+
+/** The branch the clone stands on, or '' when it stands on none. */
+export function branchOf(clone) {
+  const r = git(clone, ['symbolic-ref', '--quiet', '--short', 'HEAD'])
+  return r.code === 0 ? r.out.trim() : ''
+}
+
+/**
+ * `git pull --no-rebase --no-edit --quiet origin <branch>`: a merge, never a rebase. With `as`, a merge commit it has to make is that side's.
+ * @param {string} clone
+ * @param {'builder' | 'pc' | null} [as]
+ */
+export function pull(clone, as = null) {
+  const branch = branchOf(clone)
+  if (!branch) return { ok: false, err: `${clone} stands on no branch` }
+  // pull.ff=true is git's own default, said aloud: a clone whose owner set "only" would refuse the merge and never push again.
+  const r = git(clone, [...(as ? ident(as) : []), '-c', 'pull.ff=true', 'pull', '--no-rebase', '--no-edit', '--quiet', 'origin', branch])
+  // A merge that stopped half way is taken back, so that no later commit closes it with what it left in the files.
+  if (r.code !== 0 && git(clone, ['rev-parse', '--quiet', '--verify', 'MERGE_HEAD']).code === 0) git(clone, ['merge', '--abort'])
+  return { ok: r.code === 0, err: r.code === 0 ? '' : why(r) }
+}
+
+/** One sentence when a file cannot go with an entry: not there, over the limit, or its name is taken by other bytes. */
+function filesProblem(clone, files) {
+  const dir = path.join(clone, 'relay', 'files')
+  const seen = new Map()
+  for (const file of files) {
+    if (!fs.existsSync(file) || !fs.statSync(file).isFile()) return `The file ${file} is not there.`
+    const size = fs.statSync(file).size
+    if (size > MAX_FILE_BYTES) return `The file ${file} has ${size} bytes, over the limit of ${MAX_FILE_BYTES}.`
+    const name = path.basename(file)
+    const bytes = fs.readFileSync(file)
+    const there = seen.get(name) ?? (fs.existsSync(path.join(dir, name)) ? fs.readFileSync(path.join(dir, name)) : null)
+    if (there && !there.equals(bytes)) return `A file named ${name} is in relay/files already with other bytes.`
+    seen.set(name, bytes)
+  }
+  return null
+}
+
+/**
+ * Adds one entry to a side's log, with its files, commits it and pushes it. The commit is made although the push fails.
+ * @param {{ clone: string, who: 'builder' | 'pc', text: string, files?: string[], now?: Date, tries?: number }} options
+ */
+export function say({ clone, who, text, files = [], now = new Date(), tries = 5 }) {
+  const none = (error) => ({ n: null, head: null, pushed: false, tries: 0, error })
+  const branch = branchOf(clone)
+  const log = logOf(clone, who)
+  if (!branch || !fs.existsSync(log)) return none(`${clone} is no clone of the channel: ${branch ? `${log} is not there` : 'it stands on no branch'}.`)
+  pull(clone, who)
+  const problem = bodyProblem(text) ?? filesProblem(clone, files)
+  if (problem) return none(problem)
+  const had = fs.readFileSync(log, 'utf8')
+  // The entry is written with the line ends the log has in this clone, so that it reads whole whatever core.autocrlf is set here.
+  const eol = had.includes('\r\n') ? '\r\n' : '\n'
+  const n = nextNumber(had, who)
+  const added = formatEntry({ who, n, time: mountainTime(now), body: text })
+  fs.writeFileSync(log, `${had}${had === '' || had.endsWith('\n') ? '' : eol}${added.replace(/\n/g, eol)}`)
+  for (const file of files) {
+    const to = path.join(clone, 'relay', 'files', path.basename(file))
+    fs.mkdirSync(path.dirname(to), { recursive: true })
+    if (!fs.existsSync(to)) fs.copyFileSync(file, to)
+  }
+  const head = () => git(clone, ['rev-parse', 'HEAD']).out.trim()
+  git(clone, ['add', '--', 'relay'])
+  const made = git(clone, [...ident(who), 'commit', '--quiet', '-m', `${who} entry ${n}`, ...(who === 'builder' ? ['-m', TRAILER] : [])])
+  if (made.code !== 0) return { n, head: head(), pushed: false, tries: 0, error: `the entry is in the log but git did not commit it: ${why(made)}` }
+  let error = 'no push was tried'
+  let tried = 0
+  while (tried < tries) {
+    tried++
+    const pushed = git(clone, ['push', '--quiet', 'origin', `HEAD:${branch}`])
+    if (pushed.code === 0) return { n, head: head(), pushed: true, tries: tried, error: null }
+    error = why(pushed)
+    // A refused push: the other side was first. Its commit is merged in, never a rebase and never a force, and the push is tried again.
+    if (tried < tries) pull(clone, who)
+  }
+  return { n, head: head(), pushed: false, tries: tried, error }
+}
+
+/** What stands in a side's log after its entry `after`: the new entries in order, the entries that hold STOP, the half written one, the faults. */
+function look(clone, who, after) {
+  const file = logOf(clone, who)
+  if (!fs.existsSync(file)) return { missing: `${file} is not there`, entries: [], stops: [], open: null, faults: [] }
+  const parsed = parseLog(fs.readFileSync(file, 'utf8'), who)
+  // "After entry N" is by the place in the file: below the end line of the newest entry in order that is numbered N or lower.
+  const from = parsed.entries.reduce((line, e) => (e.inOrder && e.n <= after ? ENDS.get(e) : line), 0)
+  const later = parsed.entries.filter((e) => e.line > from)
+  const stops = later.filter((e) => e.controls.some((c) => c.kind === 'stop'))
+  return { missing: null, entries: later.filter((e) => e.inOrder && e.n > after), stops, open: parsed.open, faults: parsed.faults.filter((f) => f.line > from) }
+}
+
+/**
+ * Pulls and reads a side's log: the whole entries in order numbered above `after`, the half written entry, the faults after that entry.
+ * `pulled` says whether the pull went through; `error` holds its words when it did not (a name beyond the page's four: pc-read prints it).
+ * @param {{ clone: string, who: 'builder' | 'pc', after: number }} options
+ */
+export function readAfter({ clone, who, after }) {
+  // The reader is the other side, so a merge commit that the pull has to make is the reader's.
+  const pulled = pull(clone, who === 'builder' ? 'pc' : 'builder')
+  const seen = look(clone, who, after)
+  return { entries: seen.entries, open: seen.open, faults: seen.faults, pulled: pulled.ok && !seen.missing, error: pulled.ok ? seen.missing : pulled.err }
+}
