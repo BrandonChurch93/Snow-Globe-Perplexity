@@ -702,22 +702,62 @@ async function ownCommit(git) {
   return r.code === 0 && same && hex(40).test(oid) ? oid : null
 }
 
-/** The parts folder: made with git init when it is not there. It is a folder of this tool alone, never another checkout. */
+/**
+ * THE MARK OF THE PARTS FOLDER: the file film-parts.json in it, laid there by this tool before git init. Only a
+ * folder that carries this mark and holds nothing but the mark and its git folder is the tool's own. Every other
+ * folder that is named as --clone (a checkout, a bare git folder, a folder with files) is refused and not touched.
+ */
+export const PARTS_FOLDER_MARK = `${JSON.stringify({ format: FORMAT, partsFolder: true })}\n`
+const PARTS_FOLDER_MARK_NAME = `${NAME}.json`
+
+/** Where a path really lies: its links followed as far as it is there, the rest as it is named. */
+function realOf(p) {
+  let at = path.resolve(p)
+  const rest = []
+  for (;;) {
+    try {
+      return path.join(fs.realpathSync.native(at), ...rest)
+    } catch {
+      const up = path.dirname(at)
+      if (up === at) return path.resolve(p)
+      rest.unshift(path.basename(at))
+      at = up
+    }
+  }
+}
+
+/** The parts folder: made by this tool, with its mark, when it is not there; never a folder that another made. */
 async function partsFolder(git, clone, film, branch) {
   const inside = (parent, child) => {
     const r = path.relative(parent, child)
     return r === '' || (!r.startsWith('..') && !path.isAbsolute(r))
   }
-  if (inside(film, clone) || inside(clone, film)) fail(CODE.USAGE, `--clone ${clone} lies in the render checkout or holds it; the parts folder is a folder of its own`)
-  const dotGit = path.join(clone, '.git')
-  const bare = fs.existsSync(path.join(clone, 'HEAD')) && fs.existsSync(path.join(clone, 'objects'))
-  let gitDir = fs.existsSync(dotGit) ? dotGit : bare ? clone : null
-  if (!gitDir) {
-    if (fs.existsSync(clone) && fs.readdirSync(clone).length) fail(CODE.USAGE, `--clone ${clone} holds other files and is no git folder; name a folder of its own`)
-    fs.mkdirSync(clone, { recursive: true })
-    await must(git(['init', '--quiet', '--template=', clone]), 'git init of the parts folder')
-    gitDir = dotGit
+  // by where the two really lie, not by how they are named: a link may point from one into the other
+  const [realFilm, realClone] = [realOf(film), realOf(clone)]
+  if (inside(realFilm, realClone) || inside(realClone, realFilm)) fail(CODE.USAGE, `--clone ${clone} lies in the render checkout or holds it; the parts folder is a folder of its own`)
+  let there = null
+  try {
+    there = fs.statSync(clone)
+  } catch (e) {
+    if (e?.code !== 'ENOENT' && e?.code !== 'ENOTDIR') throw e
+    if (look(clone)) fail(CODE.USAGE, `--clone ${clone} is a link that points nowhere; name a folder of its own for the parts`)
   }
+  if (there && !there.isDirectory()) fail(CODE.USAGE, `--clone ${clone} is no folder; name a folder of its own for the parts`)
+  const names = there ? fs.readdirSync(clone) : []
+  const markFile = path.join(clone, PARTS_FOLDER_MARK_NAME)
+  const markSt = look(markFile)
+  const marked = !!markSt && markSt.isFile() && markSt.size <= 200n && fs.readFileSync(markFile, 'utf8') === PARTS_FOLDER_MARK
+  if (names.length && !marked) fail(CODE.USAGE, `--clone ${clone} is no parts folder that this tool made (its mark ${PARTS_FOLDER_MARK_NAME} is not there). It is not touched. Name a folder that is not there yet, or an empty one`)
+  const dotGit = path.join(clone, '.git')
+  const gitSt = look(dotGit)
+  const others = names.filter((n) => n !== PARTS_FOLDER_MARK_NAME && n !== '.git')
+  if (gitSt && !gitSt.isDirectory()) others.unshift('.git')
+  if (others.length) fail(CODE.USAGE, `--clone ${clone} holds other things than the tool's mark and its git folder (${others[0]}); the parts folder is the tool's alone. It is not touched. Name a folder that is not there yet, or an empty one`)
+  fs.mkdirSync(clone, { recursive: true })
+  if (!marked) fs.writeFileSync(markFile, PARTS_FOLDER_MARK, { flag: 'wx' })
+  // git init, also after a hard end in the middle of it: it leaves what is there as it is
+  if (!gitSt || !look(path.join(dotGit, 'HEAD')) || !look(path.join(dotGit, 'objects'))) await must(git(['init', '--quiet', '--template=', clone]), 'git init of the parts folder')
+  const gitDir = dotGit
   const refs = (await must(git(['for-each-ref', '--format=%(refname)'], { gitDir }), 'reading the parts folder')).split('\n').filter(Boolean)
   const own = (r) => r === `refs/heads/${branch}` || r.startsWith('refs/film-parts/')
   const other = refs.filter((r) => !own(r))

@@ -21,8 +21,10 @@ const USAGE = `film-parts ${P.VERSION}: films through a branch, in parts under 5
         [--part-bytes <n>] [--push-bytes <n>] [--tries <n>] [--wait <seconds>] [--gap <seconds>] [--minutes <n>]
         [--author "Name <mail>"] [--trailer "<line>"]
         The PC's word. Wants the PASS of "node tools/handoff.mjs pin --expect <pin>" in --film and the sums of
-        out/work/handoff/check.json there. Makes --clone with git init and cuts every film of that record into
-        parts of ${P.PART_BYTES} bytes. One push carries at most ${P.PUSH_BYTES} bytes of parts and is tried ${P.TRIES} times
+        out/work/handoff/check.json there. Makes --clone itself (its mark ${P.NAME}.json, then git init) and goes
+        on only in a folder that carries that mark and holds nothing else: any other folder that is there (a
+        checkout, a bare git folder, a folder with files) is refused with code 2 and not touched. Cuts every film
+        of that record into parts of ${P.PART_BYTES} bytes. One push carries at most ${P.PUSH_BYTES} bytes of parts and is tried ${P.TRIES} times
         (waits of ${P.WAIT_SECONDS}, ${P.WAIT_SECONDS * 3}, ${P.WAIT_SECONDS * 9} s), then with half as many parts, down to one. Pushes start at least ${P.GAP_SECONDS} s
         apart (GitHub: at most 6 pushes a minute). Every call goes on from what origin holds. After about
         ${P.MINUTES} minutes a call ends by itself with RUNNING (code 3): call the same line again. --minutes 0 lets one
