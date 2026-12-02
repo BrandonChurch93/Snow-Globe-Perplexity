@@ -34,6 +34,9 @@ const USAGE = `film-parts ${P.VERSION}: films through a branch, in parts under 5
         [--scratch <folder>] [--unfinished] [--keep-scratch]
         Fetches the parts one at a time, proves each against the manifest, writes it onto the end of
         <path>.unfinished and gives the file its name when size and SHA-256 are proven from the disk.
+        <path>.unfinished.json beside it says which film that unfinished file is. A file at one of these names
+        that this tool did not make for this film, a link there, or a file with a second name is never cut,
+        written or removed: the call ends with code 36.
         While it works, <path>.unfinished.lock names it: a second join of the same target ends with code 39 and
         touches nothing. After a hard end the same line goes on behind the last proven part, and the scratch
         folder that the ended call left is taken away.

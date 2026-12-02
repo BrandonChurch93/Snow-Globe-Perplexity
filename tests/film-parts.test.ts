@@ -1057,9 +1057,10 @@ describe.concurrent('film-parts: what the receiving end refuses', () => {
     expect(again.of('fetch').length).toBe(4 + 2)
     expect(fs.readFileSync(out).equals(bytes)).toBe(true)
     expect(fs.existsSync(`${out}.unfinished`)).toBe(false)
-    // an unfinished file whose first part is not this film's is not built upon
+    // the tool's own unfinished file whose first part is not this film's (a disk that lied) is not built upon
     const out2 = path.join(root, 'out', 'again.mp4')
     fs.writeFileSync(`${out2}.unfinished`, randomBytes(2 * PART))
+    fs.writeFileSync(`${out2}.unfinished.json`, P.unfinishedRecord({ name, bytes: bytes.length, sha256: sha256(bytes) }))
     const j2 = await P.join({ repo: origin, branch: BRANCH, name, out: out2, scratch })
     expect(j2).toMatchObject({ ok: true, partsResumed: 0, partsFetched: 4 })
     expect(fs.readFileSync(out2).equals(bytes)).toBe(true)
@@ -1154,9 +1155,11 @@ describe.concurrent('film-parts: what the receiving end refuses', () => {
     const LIVING = 2147480001
     const GONE = 2147480002
     const o = { repo: origin, branch: BRANCH, name, out, scratch: path.join(root, 'scratch'), alive: (pid: number) => pid === LIVING }
-    // what a hard end leaves: two proven parts, a torn third, and the mark
+    // what a hard end leaves: two proven parts, a torn third, the record of the unfinished file, and the mark
     const left = bytes.subarray(0, 2 * PART + 400)
+    const record = P.unfinishedRecord({ name, bytes: bytes.length, sha256: sha256(bytes) })
     fs.writeFileSync(`${out}.unfinished`, left)
+    fs.writeFileSync(`${out}.unfinished.json`, record)
     fs.writeFileSync(mark, `${P.HOST} ${LIVING} 2026-12-02T22:54:00.000Z\n`)
     const e = await refused(P.join(o))
     expect(e.code).toBe(39)
@@ -1187,22 +1190,32 @@ describe.concurrent('film-parts: what the receiving end refuses', () => {
     const j = await P.join(o)
     expect(j).toMatchObject({ ok: true, state: 'DONE', partsResumed: 2, partsFetched: 2, sha256: sha256(bytes) })
     expect(fs.readFileSync(out).equals(bytes)).toBe(true)
-    // a hard end between the naming of the file and the tidying leaves its unfinished name and the mark beside the
-    // whole file: the next call answers that it is done and takes both away
+    // a hard end between the naming of the file and the tidying leaves its unfinished name, the record and the mark
+    // beside the whole file: the next call answers that it is done and takes the three away
     fs.linkSync(out, `${out}.unfinished`)
+    fs.writeFileSync(`${out}.unfinished.json`, record)
     fs.writeFileSync(mark, `${P.HOST} ${GONE} 2026-12-02T22:54:00.000Z\n`)
     expect(await P.join(o)).toMatchObject({ ok: true, state: 'DONE', already: true, partsFetched: 0 })
     expect(fs.existsSync(`${out}.unfinished`)).toBe(false)
+    expect(fs.existsSync(`${out}.unfinished.json`)).toBe(false)
     expect(fs.existsSync(mark)).toBe(false)
     expect(fs.readFileSync(out).equals(bytes)).toBe(true)
     // but not while a join that is there holds the mark: it is in its last step and tidies by itself
     fs.linkSync(out, `${out}.unfinished`)
+    fs.writeFileSync(`${out}.unfinished.json`, record)
     fs.writeFileSync(mark, `${P.HOST} ${LIVING} 2026-12-02T22:54:00.000Z\n`)
     expect(await P.join(o)).toMatchObject({ ok: true, state: 'DONE', already: true, partsFetched: 0 })
     expect(fs.existsSync(`${out}.unfinished`)).toBe(true)
+    expect(fs.existsSync(`${out}.unfinished.json`)).toBe(true)
     expect(fs.existsSync(mark)).toBe(true)
     fs.rmSync(`${out}.unfinished`)
+    fs.rmSync(`${out}.unfinished.json`)
     fs.rmSync(mark)
+    // and never a file at the unfinished name that is not that second name of the whole file: it is another's
+    fs.writeFileSync(`${out}.unfinished`, 'the owner\'s own file')
+    expect(await P.join(o)).toMatchObject({ ok: true, state: 'DONE', already: true, partsFetched: 0 })
+    expect(fs.readFileSync(`${out}.unfinished`, 'utf8')).toBe('the owner\'s own file')
+    fs.rmSync(`${out}.unfinished`)
     // a mark with this process's own number that this process does not hold is nobody's: such a number comes again
     const out3 = path.join(root, 'three.mp4')
     fs.writeFileSync(`${out3}.unfinished.lock`, `${P.HOST} ${process.pid} 2026-12-02T22:54:00.000Z\n`)
@@ -1428,5 +1441,117 @@ describe.concurrent('film-parts: the command', () => {
     expect(r.lines.at(-2)).toBe('room: 444596224 bytes in the parts folder of the sending end, 8704229376 bytes at the joining end (the largest file, one part, 67108864 beside)')
     expect(r.last).toMatchObject({ word: 'plan', ok: true, bytes: 8589934592, parts: 183, largestPushBytes: 377487360 })
     expect(r.last.pushes.length).toBe(25)
+  })
+})
+
+// ---------------------------------------------------------------------------------------------------------------
+// What a fresh reader found at d959037 (Ruling 599): one test for one defect, in the order of the ruling.
+
+/** The record that the tool lays beside an unfinished file, byte for byte: its own mark on that file. */
+const recordOf = (name: string, bytes: Buffer) => `${JSON.stringify({ format: 'film-parts/1', unfinished: true, name, bytes: bytes.length, sha256: sha256(bytes) })}\n`
+/** A link, where this machine lets one be made (Windows wants a right for it that a test may not have). */
+function linkTo(target: string, at: string): boolean {
+  try {
+    fs.symlinkSync(target, at)
+    return true
+  } catch {
+    return false
+  }
+}
+
+describe('film-parts: nothing that is not the tool\'s own is changed or removed', () => {
+  it('a file at <out>.unfinished that is not this join\'s own is never cut, written or removed, and no link is followed', async () => {
+    const { root, origin, f } = await ownOrigin()
+    const name = 'Snow Globe - With Prompt - 3840x2160.mp4'
+    const bytes = f.files.get(name)!
+    const other = 'Exactly Three Parts.mp4'
+    const dir = path.join(root, 'out')
+    fs.mkdirSync(dir)
+    const call = (out: string, more: Record<string, unknown> = {}) => P.join({ repo: origin, branch: BRANCH, name, out, scratch: path.join(root, 'scratch'), ...more })
+    const beside = (out: string) => fs.readdirSync(dir).filter((n) => n.startsWith(path.basename(out))).sort()
+    const foreign = randomBytes(2 * PART)
+
+    // 1. another's file at that name, with no record beside it: refused, not one byte of it changed
+    const a = path.join(dir, 'a.mp4')
+    fs.writeFileSync(`${a}.unfinished`, foreign)
+    const e1 = await refused(call(a))
+    expect(e1.code).toBe(P.CODE.EXISTS)
+    expect(e1.message).toMatch(/a\.mp4\.unfinished is there and no record beside it says that it is this join's/)
+    expect(e1.message).toMatch(/It is not touched/)
+    expect(fs.readFileSync(`${a}.unfinished`).equals(foreign)).toBe(true)
+    expect(beside(a)).toEqual(['a.mp4.unfinished'])
+
+    // 2. a link at that name, even with a record that names this film: the file it points at keeps its bytes
+    const b = path.join(dir, 'b.mp4')
+    const victim = path.join(root, 'the-owners-own.bin')
+    fs.writeFileSync(victim, foreign)
+    if (linkTo(victim, `${b}.unfinished`)) {
+      fs.writeFileSync(`${b}.unfinished.json`, recordOf(name, bytes))
+      const e2 = await refused(call(b))
+      expect(e2.code).toBe(P.CODE.EXISTS)
+      expect(e2.message).toMatch(/b\.mp4\.unfinished is a link/)
+      expect(fs.readFileSync(victim).equals(foreign)).toBe(true)
+      expect(fs.lstatSync(`${b}.unfinished`).isSymbolicLink()).toBe(true)
+      expect(fs.existsSync(b)).toBe(false)
+      // and a link at the target's own name is no file that is there already: nothing is joined through it
+      const b2 = path.join(dir, 'b2.mp4')
+      fs.symlinkSync(victim, b2)
+      const e3 = await refused(call(b2))
+      expect(e3.code).toBe(P.CODE.EXISTS)
+      expect(fs.readFileSync(victim).equals(foreign)).toBe(true)
+      expect(beside(b2)).toEqual(['b2.mp4'])
+    }
+
+    // 3. a file that carries a second name, with such a record: what would be written into it would stand there too
+    const c = path.join(dir, 'c.mp4')
+    const second = path.join(root, 'a-second-name.bin')
+    fs.writeFileSync(second, foreign)
+    fs.linkSync(second, `${c}.unfinished`)
+    fs.writeFileSync(`${c}.unfinished.json`, recordOf(name, bytes))
+    const e4 = await refused(call(c))
+    expect(e4.code).toBe(P.CODE.EXISTS)
+    expect(e4.message).toMatch(/c\.mp4\.unfinished is a file with a second name/)
+    expect(fs.readFileSync(second).equals(foreign)).toBe(true)
+    expect(fs.existsSync(c)).toBe(false)
+
+    // 4. the unfinished file of another film of the tool, and a file at the record's name that is no record
+    const d = path.join(dir, 'd.mp4')
+    fs.writeFileSync(`${d}.unfinished`, f.files.get(other)!.subarray(0, PART))
+    fs.writeFileSync(`${d}.unfinished.json`, recordOf(other, f.files.get(other)!))
+    const e5 = await refused(call(d))
+    expect(e5.code).toBe(P.CODE.EXISTS)
+    expect(e5.message).toMatch(/belongs to a join of another file \("Exactly Three Parts\.mp4"/)
+    expect(fs.statSync(`${d}.unfinished`).size).toBe(PART)
+    const g2 = path.join(dir, 'g.mp4')
+    fs.writeFileSync(`${g2}.unfinished.json`, 'the owner\'s own notes')
+    const e6 = await refused(call(g2))
+    expect(e6.code).toBe(P.CODE.EXISTS)
+    expect(e6.message).toMatch(/g\.mp4\.unfinished\.json is there and is no record of this tool/)
+    expect(fs.readFileSync(`${g2}.unfinished.json`, 'utf8')).toBe('the owner\'s own notes')
+    expect(beside(g2)).toEqual(['g.mp4.unfinished.json'])
+
+    // 5. the tool's own unfinished file carries its record from the first byte on, and is gone on with
+    const h = path.join(dir, 'h.mp4')
+    const w = watched((word_, _args, n) => {
+      if (word_ === 'fetch' && n === 4 + 3) throw new Error('the machine went down')
+      return undefined
+    })
+    await expect(call(h, { git: w.git })).rejects.toThrow('the machine went down')
+    expect(beside(h)).toEqual(['h.mp4.unfinished', 'h.mp4.unfinished.json'])
+    expect(fs.readFileSync(`${h}.unfinished.json`, 'utf8')).toBe(recordOf(name, bytes))
+    expect(fs.statSync(`${h}.unfinished`).size).toBe(2 * PART)
+    const j = await call(h)
+    expect(j).toMatchObject({ ok: true, state: 'DONE', partsResumed: 2, partsFetched: 2 })
+    expect(fs.readFileSync(h).equals(bytes)).toBe(true)
+    expect(beside(h)).toEqual(['h.mp4'])
+
+    // 6. its own file with bytes that are not this film's (a disk that lied): cut back to nothing and built again
+    const k = path.join(dir, 'k.mp4')
+    fs.writeFileSync(`${k}.unfinished`, foreign)
+    fs.writeFileSync(`${k}.unfinished.json`, recordOf(name, bytes))
+    const j2 = await call(k)
+    expect(j2).toMatchObject({ ok: true, state: 'DONE', partsResumed: 0, partsFetched: 4 })
+    expect(fs.readFileSync(k).equals(bytes)).toBe(true)
+    expect(beside(k)).toEqual(['k.mp4'])
   })
 })

@@ -1083,6 +1083,80 @@ function makeScratch(named, keep, isAlive = alive) {
   return { dir: fs.mkdtempSync(path.join(parent, keep ? `${NAME}-kept-` : `${NAME}-${HOST}-${process.pid}-`)), removed }
 }
 
+/** What stands at a path, read without following a link; null when nothing stands there. */
+function look(p) {
+  try {
+    return fs.lstatSync(p, { bigint: true })
+  } catch (e) {
+    if (e?.code === 'ENOENT' || e?.code === 'ENOTDIR') return null
+    throw e
+  }
+}
+/**
+ * A file opened for reading and writing only when it is a plain file of its own. No link is followed, and a file
+ * that carries a second name is not taken: what is written into it would stand under that name too. Answers the
+ * handle and the size, or says in a few words what stands there.
+ * @param {string} file
+ * @returns {{ fd: number, size: number } | { why: string }}
+ */
+function openPlain(file) {
+  const before = look(file)
+  if (!before) return { why: 'not there' }
+  if (before.isSymbolicLink()) return { why: 'a link' }
+  if (!before.isFile()) return { why: 'no plain file' }
+  let fd
+  try {
+    fd = fs.openSync(file, fs.constants.O_RDWR | (fs.constants.O_NOFOLLOW ?? 0))
+  } catch (e) {
+    if (e?.code === 'ELOOP') return { why: 'a link' }
+    throw e
+  }
+  const st = fs.fstatSync(fd, { bigint: true })
+  const why = !st.isFile() || st.ino !== before.ino || st.dev !== before.dev ? 'not the file that stood there a moment ago' : st.nlink > 1n ? 'a file with a second name' : null
+  if (why) {
+    fs.closeSync(fd)
+    return { why }
+  }
+  return { fd, size: Number(st.size) }
+}
+/**
+ * THE RECORD OF AN UNFINISHED FILE: <out>.unfinished.json, one line that says which film the file <out>.unfinished
+ * is. It is the tool's own mark on that file, written before the file's first byte and taken away with it. A file
+ * at that name with no such record beside it is another's: it is never cut, written or removed.
+ */
+export const unfinishedRecord = (f) => `${JSON.stringify({ format: FORMAT, unfinished: true, name: f.name, bytes: f.bytes, sha256: f.sha256 })}\n`
+/**
+ * Whose the record at a path is: 'none' (nothing there), 'own' (this film's), the film it names (the tool's record
+ * of another film) or 'foreign' (no record of this tool). No link is followed.
+ * @param {string} record @param {string} mine
+ * @returns {'none' | 'own' | 'foreign' | { name: string, sha256: string }}
+ */
+function readRecord(record, mine) {
+  const st = look(record)
+  if (!st) return 'none'
+  if (!st.isFile() || st.size > 4096n) return 'foreign'
+  let text
+  try {
+    const fd = fs.openSync(record, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0))
+    try {
+      text = fs.readFileSync(fd, 'utf8')
+    } finally {
+      fs.closeSync(fd)
+    }
+  } catch (e) {
+    if (e?.code === 'ELOOP' || e?.code === 'ENOENT') return 'foreign'
+    throw e
+  }
+  if (text === mine) return 'own'
+  try {
+    const r = JSON.parse(text)
+    if (r && r.format === FORMAT && r.unfinished === true && typeof r.name === 'string' && typeof r.sha256 === 'string') return { name: r.name, sha256: r.sha256 }
+  } catch {
+    // no record
+  }
+  return 'foreign'
+}
+
 /** The marks this process holds: two joins of one process are told apart by it, since both have its number. */
 const HELD = new Set()
 /**
@@ -1333,6 +1407,8 @@ export async function sums(o) {
  * file is called <out>.unfinished until its size and SHA-256 are proven from the disk; a file that is there is never
  * written over; a call after a break proves what stands in the unfinished file and goes on behind it. While it
  * works, <out>.unfinished.lock names it: a second join of the same target ends with code 39 and touches nothing.
+ * The unfinished file is the tool's own only with its record <out>.unfinished.json beside it; a file there without
+ * that record, a link, or a file with a second name is another's: code 36, and not one byte of it is changed.
  * @param {any} o repo, branch, name, out; scratch, unfinished, keepScratch; git, sleep, tries, wait, alive
  * @returns {Promise<any>}
  */
@@ -1349,11 +1425,15 @@ export async function join(o) {
     let out = path.resolve(o.out)
     if (fs.existsSync(out) && fs.statSync(out).isDirectory()) out = path.join(out, f.name)
     const unfinished = `${out}.unfinished`
+    const record = `${unfinished}.json`
+    const mine = unfinishedRecord(f)
     const answer = (more) => ({ tool: NAME, version: VERSION, word: 'join', ...more, branch: o.branch, ...about(s), name: f.name, out, bytes: f.bytes, sha256: f.sha256, parts: f.parts.length, filter: s.filter, kept: o.keepScratch ? scratch : null, leftoversRemoved, seconds: Math.round((Date.now() - started) / 100) / 10 })
     /** The target, if it is there: this very file (nothing is left to do) or another (never written over). */
     const thereAlready = () => {
-      if (!fs.existsSync(out)) return null
-      const there = fs.statSync(out).isFile() ? sumOfFile(out) : null
+      const st = look(out)
+      if (!st) return null
+      // a link is not followed: what it points at is another's, and a link is no film
+      const there = st.isFile() ? sumOfFile(out) : null
       if (there && there.bytes === f.bytes && there.sha256 === f.sha256) return answer({ ok: true, state: 'DONE', already: true, partsResumed: 0, partsFetched: 0 })
       return fail(CODE.EXISTS, `${out} is there already and is not this file (${there ? `${there.bytes} bytes, SHA-256 ${there.sha256}` : 'no plain file'}); a file that is there is never written over. Name another --out`)
     }
@@ -1361,12 +1441,17 @@ export async function join(o) {
     const before = thereAlready()
     if (before) {
       // What a hard end between the naming of the file and the tidying leaves beside it: the unfinished name (a
-      // second name of the same file) and the mark. They go, unless a join that is there still holds the mark.
+      // second name of the very file that stands at the target), its record and the mark. They go, unless a join
+      // that is there still holds the mark. Nothing else is taken away: a file at the unfinished name that is not
+      // that second name stays where it is.
       try {
-        if (fs.existsSync(unfinished) || fs.existsSync(mark)) {
+        if (look(unfinished) || look(record) || look(mark)) {
           const back = takeMark(mark, out, o.alive)
           try {
-            if (fs.existsSync(unfinished) && fs.statSync(unfinished).isFile()) fs.unlinkSync(unfinished)
+            const a = look(unfinished)
+            const b = look(out)
+            if (a && b && a.isFile() && b.isFile() && a.ino === b.ino && a.dev === b.dev) fs.unlinkSync(unfinished)
+            if (!look(unfinished) && readRecord(record, mine) === 'own') fs.unlinkSync(record)
           } finally {
             back()
           }
@@ -1382,41 +1467,60 @@ export async function join(o) {
     // a join that ended between that look and the mark has given the file its name
     const meanwhile = thereAlready()
     if (meanwhile) return meanwhile
-    // what already stands proven in the unfinished file, read from the file itself
+    // WHOSE THE UNFINISHED FILE IS. Only a file that this tool made for this very film is gone on with: the record
+    // beside it says so. Anything else at that name or at the record's name is another's and is not touched.
+    const notMine = (what) => fail(CODE.EXISTS, `${what}. It is not touched. Take it away by hand if nobody needs it, or name another --out`, { unfinished, record })
+    const whose = readRecord(record, mine)
+    if (whose === 'foreign') notMine(`${record} is there and is no record of this tool`)
+    if (typeof whose === 'object') notMine(`${unfinished} belongs to a join of another file ("${whose.name}", SHA-256 ${whose.sha256}), as ${record} says`)
+    const stands = look(unfinished)
+    if (stands && whose !== 'own') notMine(`${unfinished} is there and no record beside it says that it is this join's unfinished file`)
+    if (whose === 'none') fs.writeFileSync(record, mine, { flag: 'wx' })
+    let fd
+    let size = 0
+    if (stands) {
+      const opened = openPlain(unfinished)
+      if (!('fd' in opened)) notMine(`${unfinished} is ${opened.why}, not a plain file of its own`)
+      fd = opened.fd
+      size = opened.size
+    } else {
+      try {
+        // made new, and never where something stands
+        fd = fs.openSync(unfinished, 'wx+')
+      } catch (e) {
+        if (e?.code === 'EEXIST') notMine(`${unfinished} appeared this moment`)
+        throw e
+      }
+    }
+    // from here on the file is read, cut and written through this one handle, never again by its name
     let proven = 0
     let offset = 0
-    if (fs.existsSync(unfinished)) {
-      const fd = fs.openSync(unfinished, 'r')
-      let size
-      try {
-        size = fs.fstatSync(fd).size
-        for (const p of f.parts) {
-          if (offset + p.bytes > size || sumOfRange(fd, offset, p.bytes) !== p.sha256) break
-          proven++
-          offset += p.bytes
-        }
-      } finally {
-        fs.closeSync(fd)
-      }
-      if (size !== offset) fs.truncateSync(unfinished, offset)
-    } else fs.closeSync(fs.openSync(unfinished, 'wx'))
-    const resumed = proven
-    // the room, before a part is fetched: what is left of the file, and one part in the scratch place
-    const leftBytes = f.bytes - offset
-    if (leftBytes > 0) {
-      const free = o.free ?? freeBytes
-      const outDir = path.dirname(out)
-      const oneDisk = fs.statSync(outDir).dev === fs.statSync(scratch).dev
-      const needOut = leftBytes + (oneDisk ? s.manifest.partBytes : 0) + ROOM_MARGIN
-      const freeOut = free(outDir)
-      if (freeOut !== null && freeOut < needOut) fail(CODE.ROOM, `${outDir} has ${freeOut} bytes free; the join needs ${needOut} (the ${leftBytes} bytes of the file that are not there yet${oneDisk ? ', one part in the scratch place' : ''} and ${ROOM_MARGIN} beside). Make room and call the same line again`)
-      const needScratch = s.manifest.partBytes + ROOM_MARGIN
-      const freeScratch = oneDisk ? null : free(scratch)
-      if (freeScratch !== null && freeScratch < needScratch) fail(CODE.ROOM, `the scratch place ${scratch} has ${freeScratch} bytes free; the join needs ${needScratch} there (one part and ${ROOM_MARGIN} beside). Name another with --scratch`)
-    }
+    let resumed = 0
     let peak = { scratchBytes: 0, targetBytes: 0, togetherBytes: 0 }
-    const fd = fs.openSync(unfinished, 'r+')
+    /** @type {any} */
+    let back = null
     try {
+      // what already stands proven in the unfinished file, read from the file itself
+      for (const p of f.parts) {
+        if (offset + p.bytes > size || sumOfRange(fd, offset, p.bytes) !== p.sha256) break
+        proven++
+        offset += p.bytes
+      }
+      if (size !== offset) fs.ftruncateSync(fd, offset)
+      resumed = proven
+      // the room, before a part is fetched: what is left of the file, and one part in the scratch place
+      const leftBytes = f.bytes - offset
+      if (leftBytes > 0) {
+        const free = o.free ?? freeBytes
+        const outDir = path.dirname(out)
+        const oneDisk = fs.statSync(outDir).dev === fs.statSync(scratch).dev
+        const needOut = leftBytes + (oneDisk ? s.manifest.partBytes : 0) + ROOM_MARGIN
+        const freeOut = free(outDir)
+        if (freeOut !== null && freeOut < needOut) fail(CODE.ROOM, `${outDir} has ${freeOut} bytes free; the join needs ${needOut} (the ${leftBytes} bytes of the file that are not there yet${oneDisk ? ', one part in the scratch place' : ''} and ${ROOM_MARGIN} beside). Make room and call the same line again`)
+        const needScratch = s.manifest.partBytes + ROOM_MARGIN
+        const freeScratch = oneDisk ? null : free(scratch)
+        if (freeScratch !== null && freeScratch < needScratch) fail(CODE.ROOM, `the scratch place ${scratch} has ${freeScratch} bytes free; the join needs ${needScratch} there (one part and ${ROOM_MARGIN} beside). Name another with --scratch`)
+      }
       for (const p of f.parts.slice(proven)) {
         const at = partPath(f, p)
         if (!s.tree.has(at)) break
@@ -1449,14 +1553,21 @@ export async function join(o) {
         o.onPart?.(proven, f.parts.length)
       }
       fs.fsyncSync(fd)
+      // the whole file, read back from the disk through the same handle, before it gets its name
+      if (proven === f.parts.length) {
+        const st = fs.fstatSync(fd, { bigint: true })
+        back = { bytes: Number(st.size), sha256: sumOfRange(fd, 0, Number(st.size)), ino: st.ino, dev: st.dev }
+      }
     } finally {
       fs.closeSync(fd)
     }
     const room = { peakScratchBytes: peak.scratchBytes, peakTargetBytes: peak.targetBytes, peakTogetherBytes: peak.togetherBytes, peakOverFileBytes: Math.max(0, peak.togetherBytes - f.bytes) }
     if (proven < f.parts.length) fail(CODE.UNFINISHED, `"${f.name}" is under way: ${proven} of ${f.parts.length} parts are joined and proven in ${unfinished}; the next is not on the branch yet. Call the same line again later`, answer({ ok: false, state: 'UNDER WAY', partsProven: proven, partsResumed: resumed, partsFetched: proven - resumed, ...room }))
-    // the whole file, read back from the disk, before it gets its name
-    const back = sumOfFile(unfinished)
     if (back.bytes !== f.bytes || back.sha256 !== f.sha256) fail(CODE.WHOLE, `the joined file has ${back.bytes} bytes and the SHA-256 ${back.sha256}, the manifest says ${f.bytes} and ${f.sha256}; it stays as ${unfinished}`)
+    // the name is given to the very file this call wrote and proved, and to no other that took its place meanwhile
+    const moved = () => fail(CODE.WHOLE, `${unfinished} is no longer the file this call wrote and proved: another hand changed it while the join ran. No final name is given; nothing more is touched`)
+    const still = look(unfinished)
+    if (!still || still.ino !== back.ino || still.dev !== back.dev) moved()
     let linked = false
     try {
       fs.linkSync(unfinished, out)
@@ -1464,12 +1575,29 @@ export async function join(o) {
     } catch (e) {
       if (e.code === 'EEXIST') fail(CODE.EXISTS, `${out} appeared meanwhile; it is not written over. The proven file stays as ${unfinished}`)
     }
-    if (linked) fs.unlinkSync(unfinished)
-    else {
+    if (linked) {
+      const named = look(out)
+      if (!named || named.ino !== back.ino || named.dev !== back.dev) {
+        // the name went to a file that took the unfinished one's place in that very moment: the name is taken
+        // back while that file still has its own, so that nothing is lost and nothing unproven carries the name
+        const other = look(unfinished)
+        if (named && other && named.ino === other.ino && named.dev === other.dev) {
+          try {
+            fs.unlinkSync(out)
+          } catch {
+            // it stays; the line says what it is
+          }
+        }
+        moved()
+      }
+      fs.unlinkSync(unfinished)
+    } else {
       // a file system without hard links: the name is given by renaming, when nothing stands there
       if (fs.existsSync(out)) fail(CODE.EXISTS, `${out} appeared meanwhile; it is not written over. The proven file stays as ${unfinished}`)
       fs.renameSync(unfinished, out)
     }
+    // the record goes with the unfinished name it spoke of
+    if (readRecord(record, mine) === 'own') fs.unlinkSync(record)
     return answer({ ok: true, state: 'DONE', already: false, partsResumed: resumed, partsFetched: proven - resumed, ...room })
   } finally {
     giveBack()
