@@ -124,3 +124,93 @@ describe('the control lines', () => {
     expect(R.stoppedFor(state, 'constructor')).toBeNull()
   })
 })
+
+describe('a STOP is obeyed', () => {
+  const b = (n: number, body: string) => entry('builder', n, body)
+
+  it('in order, and it is lifted by a GO in a later entry in order, for that step alone', () => {
+    const stopped = R.builderState(logOf('builder', b(1, 'GO render'), b(2, 'Wait.\nSTOP')))
+    expect(stopped.stop).toEqual({ n: 2, index: 1 })
+    expect([R.stoppedFor(stopped, 'render'), R.stoppedFor(stopped, 'send')]).toEqual([{ n: 2 }, { n: 2 }])
+    expect(R.answered(stopped, 'render', 0)).toBeNull()
+
+    const lifted = R.builderState(logOf('builder', b(1, 'GO render'), b(2, 'STOP'), b(3, 'GO render')))
+    expect([R.stoppedFor(lifted, 'render'), R.stoppedFor(lifted, 'send')]).toEqual([null, { n: 2 }])
+    expect([R.answered(lifted, 'render', 2), R.answered(lifted, 'render', 3), R.answered(lifted, 'send', 0)]).toEqual([3, null, null])
+
+    const again = R.builderState(logOf('builder', b(1, 'STOP'), b(2, 'GO render'), b(3, 'STOP')))
+    expect(R.stoppedFor(again, 'render')).toEqual({ n: 3 })
+    expect(R.answered(again, 'render', 0)).toBeNull()
+  })
+
+  it('a GO in the entry that holds the STOP does not lift it and does not answer', () => {
+    const same = R.builderState(logOf('builder', b(1, 'STOP\nGO render')))
+    expect(R.stoppedFor(same, 'render')).toEqual({ n: 1 })
+    expect(R.answered(same, 'render', 0)).toBeNull()
+  })
+
+  it('out of order too, and a GO out of order lifts nothing', () => {
+    const state = R.builderState(logOf('builder', b(1, 'GO render'), b(7, 'STOP\nGO render'), b(9, 'GO render')))
+    expect([state.last, state.stop]).toEqual([1, { n: 7, index: 1 }])
+    expect(R.stoppedFor(state, 'render')).toEqual({ n: 7 })
+    expect(state.faults).toHaveLength(2)
+    const lifted = R.builderState(logOf('builder', b(1, 'a'), b(7, 'STOP'), b(2, 'GO render')))
+    expect([R.stoppedFor(lifted, 'render'), R.answered(lifted, 'render', 1)]).toEqual([null, 2])
+  })
+
+  it('not in a half written entry and not in a broken one', () => {
+    const half = R.builderState(logOf('builder', b(1, 'a'), `\n## BUILDER 2, ${TIME}\n\nSTOP\n`))
+    expect([half.stop, R.stoppedFor(half, 'render')]).toEqual([null, null])
+    const broken = R.builderState(logOf('builder', b(1, 'a'), `\n## BUILDER 2, ${TIME}\n\nSTOP\n`, b(2, 'b')))
+    expect([broken.stop, broken.last]).toEqual([null, 2])
+  })
+})
+
+describe('the text of an entry', () => {
+  it('formatEntry: an empty line, the head, an empty line, the body, an empty line, the end line, a line feed', () => {
+    expect(R.formatEntry({ who: 'builder', n: 3, time: TIME, body: '\n\n  \nfirst\r\n\r\nlast\n\n' })).toBe(`\n## BUILDER 3, ${TIME}\n\nfirst\n\nlast\n\nEND OF ENTRY 3\n`)
+    expect(R.formatEntry({ who: 'pc', n: 12, time: TIME, body: 'one' })).toBe(`\n## PC 12, ${TIME}\n\none\n\nEND OF ENTRY 12\n`)
+    const back = R.parseLog(logOf('pc', entry('pc', 1, '  kept as it is\n\n  and this')), 'pc').entries[0]
+    expect([back.body, back.time]).toEqual(['  kept as it is\n\n  and this', TIME])
+  })
+
+  it('nextNumber is one more than the last whole entry in order', () => {
+    expect(R.nextNumber(logOf('pc'), 'pc')).toBe(1)
+    expect(R.nextNumber('', 'builder')).toBe(1)
+    expect(R.nextNumber(logOf('pc', entry('pc', 1, 'a'), entry('pc', 2, 'b'), entry('pc', 9, 'c')), 'pc')).toBe(3)
+  })
+
+  it('refuses a body that is empty or holds a head or an end line', () => {
+    expect(R.bodyProblem('')).toBe('The body is empty.')
+    expect(R.bodyProblem(' \n\t\r\n')).toBe('The body is empty.')
+    expect(R.bodyProblem('a\n## PC 4, now\nb')).toBe('Line 2 of the body reads as a head or an end of an entry: "## PC 4, now".')
+    expect(R.bodyProblem('a\r\n## BUILDER 1  \r\n')).toContain('Line 2 of the body')
+    expect(R.bodyProblem('a\nEND OF ENTRY 7')).toContain('Line 2 of the body')
+    for (const fine of ['STOP', '### BUILDER 1', ' ## PC 1', '## PC 0', '## PC one', 'END OF ENTRY', 'the END OF ENTRY 2', '## BUILDER 1x']) expect(R.bodyProblem(fine)).toBeNull()
+  })
+
+  it('writes the time of a head in Mountain Time, in winter and in summer', () => {
+    expect(R.mountainTime(new Date('2026-12-02T20:34:00Z'))).toBe('1:34 PM Mountain, December 2')
+    expect(R.mountainTime(new Date('2026-07-04T18:05:00Z'))).toBe('12:05 PM Mountain, July 4')
+    expect(R.mountainTime(new Date('2026-12-03T07:00:59Z'))).toBe('12:00 AM Mountain, December 3')
+    expect(R.mountainTime()).toMatch(/^([1-9]|1[0-2]):[0-5][0-9] (AM|PM) Mountain, [A-Z][a-z]+ ([1-9]|[12][0-9]|3[01])$/)
+  })
+
+  it('fill puts every value, and throws when a placeholder is left or a value is missing', () => {
+    const values = { REPO: 'https://example.invalid/r.git', RELAY_BRANCH: 'relay/4k', RENDER_BRANCH: 'render/4k', PARTS_BRANCH: 'parts/4k', TOOL_COMMIT: SHA }
+    expect(R.PLACEHOLDERS).toEqual(['REPO', 'RELAY_BRANCH', 'RENDER_BRANCH', 'PARTS_BRANCH', 'TOOL_COMMIT'])
+    expect(R.fill('a {{REPO}} b {{TOOL_COMMIT}} {{REPO}} { c }', values)).toBe(`a https://example.invalid/r.git b ${SHA} https://example.invalid/r.git { c }`)
+    expect(() => R.fill('a {{OTHER}}', values)).toThrow('{{OTHER}} is left in the text')
+    expect(() => R.fill('a {{ REPO }}', values)).toThrow('is left in the text')
+    expect(() => R.fill('a', { ...values, PARTS_BRANCH: undefined })).toThrow('the value of PARTS_BRANCH is missing')
+  })
+
+  it('reads a CRLF log as the LF log, and a log whose last line has no line feed', () => {
+    const text = logOf('builder', entry('builder', 1, `STOP\nRENDER PIN ${SHA}`), entry('builder', 3, 'x'), `\n## BUILDER 2, ${TIME}\n\nhalf`)
+    expect(R.parseLog(text.replace(/\n/g, '\r\n'), 'builder')).toEqual(R.parseLog(text, 'builder'))
+    expect(R.builderState(text.replace(/\n/g, '\r\n'))).toEqual(R.builderState(text))
+    const cut = logOf('pc', entry('pc', 1, 'a')).replace(/\n$/, '')
+    expect(numbers(R.parseLog(cut, 'pc').entries)).toEqual([1])
+    expect(numbers(R.parseLog(cut.replace(/\n/g, '\r\n'), 'pc').entries)).toEqual([1])
+  })
+})
