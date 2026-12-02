@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 416 · 2026-12-02 09:04 UTC
+Status 417 · 2026-12-02 11:13 UTC
 
-- `out/stills/status/status-416-1.jpg`: Still 843. Spring's tulip take three ways at draft, the cut builder's sheet of nine frames, the take's first, middle and last frame in each row. Top row, the camera before, the tulips sharp before the trunk and the cottage soft at the left. Middle row, variant A, the cottage front with its lit lamp, lit window and door in the middle, the tulips soft and low, many pale discs over the picture. Bottom row, variant B, opening as the camera before and like A from the middle frame on.
-- `out/stills/status/status-416-2.jpg`: Still 844. Who draws which of the film's last 720 frames, the end with four globes, my own drawing from the orders' numbers and the cut list. Above, the ten shares of 72 frames as first ordered. Below, the shares since the handover, the three slowest machines having passed 18, 18 and 36 of their upper frames to two machines that had finished their own takes. Under it the frames at which the four globes are lifted and land. It shows who holds which frames, not how far each has come.
-- `out/stills/status/status-416-3.jpg`: Still 845. The sound ordered for the final cut, my own drawing from the cut list as sent to the sound's builder. The whole film of 76.8 s with winter, spring, summer, three globes, fall and four globes, the music box marked once at the first frame, three single shakes, and below the end with four globes shaken in two pairs, each landing with its clink. No crank at the end. A plan of cues, not a measurement of the mix, and nobody has heard it.
-- `out/stills/status/status-416-4.jpg`: Still 846. Spring's tulips at the final quality, four frames drawn at 1920x1080 on helper machines and made half as large on my own sheet. Left, the camera before at the take's middle frame, 1728, and last frame, 1799, the tulips sharp before the trunk and the cottage soft. Right, variant A, the cottage front crisp with its lit lamp, window and door, the tulips as soft coloured shapes under pale discs. The critic scores A 8.3 of 10 and the camera before 7.8, the bar being 9.
+- `out/stills/status/status-417-1.jpg`: Still 847. My own drawing of the film's last 720 frames, the end with four globes, as things stood when I made it. Teal shares were reported whole by their machines, amber and orange ones were being drawn, the two warm tones only tell neighbours apart. It counts 378 of 720 whole. Every amber and orange share has been reported whole since, 720 of 720 by this status, and so have the tulips named in its lines. Below the bar, the frames at which the globes are lifted and land. Not a measurement.
+- `out/stills/status/status-417-2.jpg`: Still 848. Spring's tulip take with variant A at its first frame, 1656, drawn at 1920x1080 at the final quality on a helper machine, at its own size. The stone cottage front with its lit lamp post, lit window and arched door stands left of the middle, the trunk at the right and blossom above. The tulips are soft red, orange and yellow shapes before the trunk, and the falling petals lie as many soft pale pink discs over the picture. The critic held this camera at 8.3 of 10, the bar being 9.
+- `out/stills/status/status-417-3.jpg`: Still 849. Frame 4320 of the new end, drawn at 1920x1080 at the final quality on a helper machine, at its own size. Four globes on the dark mirroring table with soft lights behind. From the left, winter under its snow, the second globe white in the middle of its change on its icicle base with frost on the table, the third and the fourth in summer on their shell bases with sand. Shown at half size in Still 837 before.
+- `out/stills/status/status-417-4.jpg`: Still 850. Frame 4464 of the new end, drawn at 1920x1080 at the final quality on a helper machine, at its own size. From the left, winter, spring in pink on its moss base with petals on the table, summer on its shell base with sand, and fall just landed, orange leaves whirling in greenish glass on its dark thorny base with leaves on the table. All four seasons in one picture. Shown at half size in Still 837 before.
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-12-02 09:04 UTC
-clock: phase 6, tick of 65.1 minutes
-phase 6: 150.25 h used of its 12.00 h box
-allowance (after the review): 150.25 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 150.25 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-12-02 11:13 UTC
+clock: phase 6, tick of 128.5 minutes
+phase 6: 152.40 h used of its 12.00 h box
+allowance (after the review): 152.40 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 152.40 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
