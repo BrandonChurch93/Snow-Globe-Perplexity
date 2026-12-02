@@ -8,12 +8,17 @@
 //     https://docs.github.com/en/repositories/working-with-files/managing-large-files/about-large-files-on-github
 //   "Push size: This limit is enforced at 2GB."  "On-disk size: 10 GB" (recommended most).  "Push rate: The recommended
 //   maximum limit is 6 pushes per minute per repository."  "Directory width: 3,000" entries (recommended most).
+//   "Single object size: The recommended maximum limit is 1MB. This is enforced at 100 MB."
 //     https://docs.github.com/en/repositories/creating-and-managing-repositories/repository-limits
 //   "GitHub has a maximum 2 GiB limit for a single push."
 //     https://docs.github.com/en/get-started/using-git/troubleshooting-the-2-gb-push-limit
 // What follows from them here: a part is 45 MiB (47,185,920 bytes: under 50,000,000 and under the warning at 50 MiB);
 // one push carries at most 400,000,000 bytes of parts (8 parts, a fifth of the limit); pushes start at least ten
 // seconds apart. Git LFS is not used: it is billed.
+// What is NOT kept, said plainly: the recommendation of 1 MB for one object. A part here has 45 MiB. Parts of
+// 1 MB would make 8,192 files and 8,192 fetches for 8 GiB; the number that blocks is 100 MB, and the order names parts
+// under 50 MB. The same page recommends at most 10 GB on the disk for a repository: films of several GB on a branch
+// count against that. Neither number blocks a push; both are the owner's to weigh.
 //
 // THE BRANCH (an orphan branch that holds nothing else):
 //   .gitattributes          no path is ever changed by git (no line ends, no filter)

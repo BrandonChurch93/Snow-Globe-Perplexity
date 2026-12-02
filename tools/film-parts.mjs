@@ -28,6 +28,8 @@ const USAGE = `film-parts ${P.VERSION}: films through a branch, in parts under 5
         ${P.MINUTES} minutes a call ends by itself with RUNNING (code 3): call the same line again. --minutes 0 lets one
         call run to the end. Without --repo the origin of --film is taken. The parts folder needs room for the
         parts of one push (${P.PUSH_BYTES} bytes) and ${P.ROOM_MARGIN} bytes beside; it is checked before anything is cut.
+        The commits are by --author and end with --trailer. Without --author they are by the git name of the
+        parts folder (the machine's own), and where there is none by "${P.NAME} <${P.NAME}@users.noreply.github.com>".
   join  --repo <address or folder> --branch <name> --name "<file name>" --out <path>
         [--scratch <folder>] [--unfinished] [--keep-scratch]
         Fetches the parts one at a time, proves each against the manifest, writes it onto the end of
