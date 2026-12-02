@@ -3,15 +3,17 @@ import { writeJson } from './paths.mjs'
 import { fileSha } from './hashes.mjs'
 import { machineId } from './browser.mjs'
 import { COLOUR_TAGS } from './master.mjs'
-import { colourTags, topBoxes } from './encode.mjs'
+import { colourNamed, colourTags, topBoxes } from './encode.mjs'
 
 export function colourRow(file) {
   const seen = colourTags(file)
-  const ok = seen.stream === COLOUR_TAGS && seen.picture === COLOUR_TAGS
+  const named = colourNamed(file)
+  const ok = named.box === COLOUR_TAGS && named.header === COLOUR_TAGS && seen.picture === COLOUR_TAGS
+  const box = named.box ? `the colour box names ${named.box}` : named.boxKind ? `the colour box is of the kind ${named.boxKind} and names no values` : 'the file has no colour box'
   return {
-    what: `the file names its colours ${COLOUR_TAGS} (matrix, primaries, transfer, range) on its stream and on its first decoded picture`,
+    what: `the file names its colours ${COLOUR_TAGS} (matrix, primaries, transfer, range) in the colour box of its container and in its H.264 sequence header, each read by itself, and on its first decoded picture`,
     ok,
-    said: ok ? 'both name them so' : `the stream names ${seen.stream} and the first decoded picture ${seen.picture}`,
+    said: ok ? 'the colour box, the sequence header and the first decoded picture name them so' : `${box}, the sequence header names ${named.header ?? 'no colours that could be read'} and the first decoded picture ${seen.picture}`,
   }
 }
 

@@ -343,7 +343,7 @@ The second line joins the film with the strip and without sound, to read the cut
 11. The file carries one sequence set and one picture set, the header's own, and the same at every key frame.
 12. Its picture track is the only one, starts with the file at 0, holds the film's count of pictures, lasts as the file names it as long as that many pictures at the rate, steps a picture apart in decode time, and its last picture stands and ends where the last of that many stands and ends. Each is held to 0.02 of a picture.
 13. Its sound track is there and is the only one, starts with the picture at 0 as the file names it and by its first packet of sound, lasts as long as the picture, and its last packet of sound ends with the picture or within one packet after it. Each is held to 1 ms. Where the record names no sound, the line holds that the file has no sound track.
-14. The file names its colours bt709 / bt709 / bt709 / tv (matrix, primaries, transfer, range) on its stream and on its first decoded picture.
+14. The file names its colours bt709 / bt709 / bt709 / tv (matrix, primaries, transfer, range) in the colour box of its container and in its H.264 sequence header, each read by itself, and on its first decoded picture. A file with no colour box, or with one that names other values, fails the line though its sequence header names them, and so the other way round.
 15. The index of the file stands before its pictures.
 
 - The source pictures are the ones that lie beside the pieces, each held against the sha256 that its piece's record names, and the ones of a folder of drawn frames that `--frames a,b` names. A place is measured once, against the picture that its piece names where that is at hand.

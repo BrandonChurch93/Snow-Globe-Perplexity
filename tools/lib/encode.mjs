@@ -262,8 +262,10 @@ function headerSets(file) {
     const stsd = first(trak, 'mdia', 'minf', 'stbl', 'stsd')
     const entry = stsd ? stsd.from + 8 : 0
     if (!stsd || entry + ENTRY_HEAD > stsd.to || !['avc1', 'avc3'].includes(moov.toString('latin1', entry + 4, entry + 8))) continue
-    const c = boxesIn(moov, entry + ENTRY_HEAD, Math.min(stsd.to, entry + moov.readUInt32BE(entry))).find((b) => b.kind === 'avcC')
+    const inner = boxesIn(moov, entry + ENTRY_HEAD, Math.min(stsd.to, entry + moov.readUInt32BE(entry)))
+    const c = inner.find((b) => b.kind === 'avcC')
     if (!c) continue
+    const colours = inner.filter((b) => b.kind === 'colr').map((b) => moov.subarray(b.from, b.to))
     const sets = (at, count) => {
       const list = []
       for (let k = 0; k < count; k++) {
@@ -275,9 +277,113 @@ function headerSets(file) {
     }
     const sequence = sets(c.from + 6, moov[c.from + 5] & 31)
     const picture = sets(sequence.at + 1, moov[sequence.at])
-    return { lengthSize: (moov[c.from + 4] & 3) + 1, sequence: sequence.list, picture: picture.list }
+    return { lengthSize: (moov[c.from + 4] & 3) + 1, sequence: sequence.list, picture: picture.list, colour: colours.find((b) => NAMING_BOXES.includes(b.toString('latin1', 0, 4))) ?? colours[0] ?? null }
   }
   return null
+}
+
+const NAMING_BOXES = ['nclx', 'nclc']
+const COLOUR_NAMES = {
+  matrix: { 0: 'gbr', 1: 'bt709', 2: 'unknown', 4: 'fcc', 5: 'bt470bg', 6: 'smpte170m', 7: 'smpte240m', 9: 'bt2020nc' },
+  primaries: { 1: 'bt709', 2: 'unknown', 4: 'bt470m', 5: 'bt470bg', 6: 'smpte170m', 7: 'smpte240m', 9: 'bt2020', 12: 'smpte432' },
+  transfer: { 1: 'bt709', 2: 'unknown', 4: 'gamma22', 5: 'gamma28', 6: 'smpte170m', 7: 'smpte240m', 8: 'linear', 13: 'iec61966-2-1', 16: 'smpte2084', 18: 'arib-std-b67' },
+}
+const colourLine = (c) => [...['matrix', 'primaries', 'transfer'].map((k) => (c[k] === null ? 'unknown' : (COLOUR_NAMES[k][c[k]] ?? `code ${c[k]}`))), c.full === null ? 'unknown' : c.full ? 'pc' : 'tv'].join(' / ')
+
+/** The colour values that an H.264 sequence set names in its own bits, each null where the set does not name it. Null where the set cannot be read. */
+function sequenceColours(nal) {
+  const raw = []
+  for (let i = 1; i < nal.length; i++) if (!(nal[i] === 3 && i >= 3 && nal[i - 1] === 0 && nal[i - 2] === 0)) raw.push(nal[i])
+  let at = 0
+  const bit = () => {
+    if (at >> 3 >= raw.length) throw new Error('the set ends early')
+    const v = (raw[at >> 3] >> (7 - (at & 7))) & 1
+    at++
+    return v
+  }
+  const bits = (n) => {
+    let v = 0
+    for (let k = 0; k < n; k++) v = v * 2 + bit()
+    return v
+  }
+  const ue = () => {
+    let zeros = 0
+    while (bit() === 0) if (++zeros > 31) throw new Error('a count is too long')
+    return 2 ** zeros - 1 + bits(zeros)
+  }
+  const none = { matrix: null, primaries: null, transfer: null, full: null }
+  try {
+    const profile = bits(8)
+    bits(16)
+    ue()
+    if ([100, 110, 122, 244, 44, 83, 86, 118, 128, 138, 139, 134, 135].includes(profile)) {
+      const chroma = ue()
+      if (chroma === 3) bit()
+      ue()
+      ue()
+      bit()
+      if (bit()) {
+        for (let i = 0; i < (chroma === 3 ? 12 : 8); i++) {
+          if (!bit()) continue
+          let last = 8
+          let next = 8
+          for (let j = 0; j < (i < 6 ? 16 : 64); j++) {
+            if (next !== 0) {
+              const k = ue()
+              next = (last + (k & 1 ? (k + 1) / 2 : -k / 2) + 256) % 256
+            }
+            last = next === 0 ? last : next
+          }
+        }
+      }
+    }
+    ue()
+    const order = ue()
+    if (order === 0) ue()
+    else if (order === 1) {
+      bit()
+      ue()
+      ue()
+      for (let k = ue(); k > 0; k--) ue()
+    }
+    ue()
+    bit()
+    ue()
+    ue()
+    if (!bit()) bit()
+    bit()
+    if (bit()) for (let k = 0; k < 4; k++) ue()
+    if (!bit()) return none
+    if (bit() && bits(8) === 255) bits(32)
+    if (bit()) bit()
+    if (!bit()) return none
+    bits(3)
+    const full = bit()
+    if (!bit()) return { ...none, full }
+    return { primaries: bits(8), transfer: bits(8), matrix: bits(8), full }
+  } catch {
+    return null
+  }
+}
+
+/**
+ * The colours of an mp4 as two places of it name them, each read by itself and neither through a decoder: the colour box
+ * of its container and the sequence header of its H.264 pictures. A line of matrix / primaries / transfer / range, or null
+ * where the place is not there or names no values.
+ */
+export function colourNamed(file) {
+  let head = null
+  try {
+    head = headerSets(file)
+  } catch {
+    head = null
+  }
+  if (!head) return { box: null, boxKind: null, header: null }
+  const kind = head.colour ? head.colour.toString('latin1', 0, 4) : null
+  const names = kind && NAMING_BOXES.includes(kind) && head.colour.length >= 10
+  const box = names ? colourLine({ primaries: head.colour.readUInt16BE(4), transfer: head.colour.readUInt16BE(6), matrix: head.colour.readUInt16BE(8), full: kind === 'nclx' && head.colour.length >= 11 ? head.colour[10] >> 7 : null }) : null
+  const lines = [...new Set(head.sequence.map((nal) => sequenceColours(nal)).map((c) => (c ? colourLine(c) : 'a set that could not be read')))]
+  return { box, boxKind: kind, header: lines.length ? lines.join(' and ') : null }
 }
 
 function sampleUnits(file, size, each) {

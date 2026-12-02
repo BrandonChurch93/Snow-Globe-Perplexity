@@ -411,7 +411,7 @@ describe('the proof of a joined film (order 531, mend one)', () => {
     "the file carries one sequence set and one picture set, the header's own, and the same at every key frame",
     'its picture track starts with the file, steps evenly in decode time and ends with its last picture on the length of its pictures',
     'its sound track is there, starts with the picture and ends with it',
-    'the file names its colours bt709 / bt709 / bt709 / tv (matrix, primaries, transfer, range) on its stream and on its first decoded picture',
+    'the file names its colours bt709 / bt709 / bt709 / tv (matrix, primaries, transfer, range) in the colour box of its container and in its H.264 sequence header, each read by itself, and on its first decoded picture',
     'the index of the file stands before its pictures',
   ]
   const EXACT = ['-movflags', '+faststart', '-map_metadata', '-1', '-fflags', '+bitexact']
@@ -528,7 +528,7 @@ describe('the proof of a joined film (order 531, mend one)', () => {
     fs.writeFileSync(`${film}.json`, JSON.stringify({ ...record(at('film-60.mp4')), sha256: sha256(fs.readFileSync(film)) }))
     const { said, got, code } = await run({ proof: true, film, pieces: `${at('p60')},${at('p60b')}` })
     expect(failed(got)).toEqual([ROWS[13]])
-    expect(got.rows[13].said).toBe('the stream names bt709 / unknown / unknown / tv and the first decoded picture bt709 / unknown / unknown / tv')
+    expect(got.rows[13].said).toBe('the file has no colour box, the sequence header names bt709 / unknown / unknown / tv and the first decoded picture bt709 / unknown / unknown / tv')
     expect(said.at(-1)).toMatch(/^the proof FAILS for .*film-not-named\.mp4$/)
     expect(code).toBe(1)
   }, 120_000)
@@ -668,5 +668,49 @@ describe('a piece that does not fit the others is refused before a film is writt
     const said = await refusal({ join: true, fps: '60', pieces: `${at('p60')},${dir}`, sound: at('film.wav'), out: at('no-film.mp4') })
     expect(said).toMatch(/^the join is not written: its parts do not come to one set of parameters\. Joined, the file carries 2 sequence sets and \d picture sets?, 1 and 1 of them in its header, and a player that takes the header's alone shows other pictures\. Sets that are not the header's stand in piece-000288-000359\.mp4\. /)
     expect(fs.readdirSync(root).filter((n) => n.startsWith('no-film'))).toEqual([])
+  }, 120_000)
+})
+
+describe('the colours of a film, read in its colour box and in its sequence header, each by itself (order 574, must 5)', () => {
+  const COLOURS = 'the file names its colours bt709 / bt709 / bt709 / tv (matrix, primaries, transfer, range) in the colour box of its container and in its H.264 sequence header, each read by itself, and on its first decoded picture'
+  const NAMED = 'bt709 / bt709 / bt709 / tv'
+  const box = Buffer.from('colrnclx', 'latin1')
+  const pieces = (): string => `${at('p60')},${at('p60b')}`
+  const failed = (got: Any): string[] => got.rows.filter((x: Any) => !x.ok).map((x: Any) => x.what)
+  const said = (got: Any): string => got.rows.find((x: Any) => x.what === COLOURS)?.said ?? 'no such line'
+  const changed = (name: string, change: (bytes: Buffer, where: number) => void): string => {
+    const bytes = fs.readFileSync(at('film-575.mp4'))
+    const where = bytes.indexOf(box)
+    expect([where > 0, bytes.indexOf(box, where + 1)]).toEqual([true, -1])
+    change(bytes, where)
+    fs.writeFileSync(at(name), bytes)
+    fs.writeFileSync(`${at(name)}.json`, JSON.stringify({ ...record(at('film-575.mp4')), sha256: sha256(bytes) }))
+    return at(name)
+  }
+
+  beforeAll(async () => {
+    await run({ join: true, fps: '60', pieces: pieces(), sound: at('film.wav'), out: at('film-575.mp4') })
+  }, 120_000)
+
+  it('holds for the film as it was joined, and names the three places it read', async () => {
+    const { got } = await run({ proof: true, film: at('film-575.mp4'), pieces: pieces() })
+    expect(failed(got)).toEqual([])
+    expect(said(got)).toBe('the colour box, the sequence header and the first decoded picture name them so')
+  }, 120_000)
+
+  it('fails, on the line of the colours alone, on a film whose colour box is gone, though its sequence header and a decoder still name the colours', async () => {
+    const film = changed('film-no-box.mp4', (bytes, where) => void bytes.write('free', where, 'latin1'))
+    const { got, code } = await run({ proof: true, film, pieces: pieces() })
+    expect(failed(got)).toEqual([COLOURS])
+    expect(said(got)).toBe(`the file has no colour box, the sequence header names ${NAMED} and the first decoded picture ${NAMED}`)
+    expect(code).toBe(1)
+  }, 120_000)
+
+  it('fails, on the line of the colours alone, on a film whose colour box names other primaries, though its sequence header and a decoder still name the colours', async () => {
+    const film = changed('film-other-box.mp4', (bytes, where) => void bytes.writeUInt16BE(6, where + 8))
+    const { got, code } = await run({ proof: true, film, pieces: pieces() })
+    expect(failed(got)).toEqual([COLOURS])
+    expect(said(got)).toBe(`the colour box names bt709 / smpte170m / bt709 / tv, the sequence header names ${NAMED} and the first decoded picture ${NAMED}`)
+    expect(code).toBe(1)
   }, 120_000)
 })

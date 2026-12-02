@@ -4,8 +4,8 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { joinCovers } from '../tools/lib/frames.mjs'
-import { colourTags, decodedHashes, haveFfmpeg, join, parameterSets, scaleCopy, startsFast, topBoxes, videoSettings } from '../tools/lib/encode.mjs'
-import { indexRow, proveFile } from '../tools/lib/file-rows.mjs'
+import { colourNamed, colourTags, decodedHashes, haveFfmpeg, join, parameterSets, scaleCopy, startsFast, topBoxes, videoSettings } from '../tools/lib/encode.mjs'
+import { colourRow, indexRow, proveFile } from '../tools/lib/file-rows.mjs'
 import { COLOUR_TAGS } from '../tools/lib/master.mjs'
 import { currentSeasonHashes } from '../tools/lib/page.mjs'
 import { engineHash, fileSha } from '../tools/lib/hashes.mjs'
@@ -117,16 +117,16 @@ describe.skipIf(!haveFfmpeg())('one set of parameters for a film joined from sev
 
   it('proves a file by itself: the line on its colours holds for the mended join and fails for the join as it was, the line on its index holds for both, and the proof is kept beside the file', () => {
     const index = (name: string): string => `${name}: the index of the file stands before its pictures: the top boxes of the file are ${topBoxes(at(name)).join(', ')}`
-    const colours = `the file names its colours ${COLOUR_TAGS} (matrix, primaries, transfer, range) on its stream and on its first decoded picture`
+    const colours = `the file names its colours ${COLOUR_TAGS} (matrix, primaries, transfer, range) in the colour box of its container and in its H.264 sequence header, each read by itself, and on its first decoded picture`
     const said: string[] = []
     const good = proveFile(at('mended.mp4'), (line: string) => said.push(line))
-    expect(said).toEqual([`holds: mended.mp4: ${colours}: both name them so`, `holds: ${index('mended.mp4')}`, 'the proof holds for mended.mp4'])
+    expect(said).toEqual([`holds: mended.mp4: ${colours}: the colour box, the sequence header and the first decoded picture name them so`, `holds: ${index('mended.mp4')}`, 'the proof holds for mended.mp4'])
     expect(good.ok).toBe(true)
     expect(readJson(at('mended.mp4.proof.json'))).toMatchObject({ file: 'mended.mp4', sha256: fileSha(at('mended.mp4')), ok: true, rows: good.rows })
     const heard: string[] = []
     const bad = proveFile(at('plain.mp4'), (line: string) => heard.push(line))
     const seen = colourTags(at('plain.mp4'))
-    expect(heard).toEqual([`FAILS: plain.mp4: ${colours}: the stream names ${seen.stream} and the first decoded picture ${seen.picture}`, `holds: ${index('plain.mp4')}`, 'the proof FAILS for plain.mp4'])
+    expect(heard).toEqual([`FAILS: plain.mp4: ${colours}: the file has no colour box, the sequence header names ${seen.stream} and the first decoded picture ${seen.picture}`, `holds: ${index('plain.mp4')}`, 'the proof FAILS for plain.mp4'])
     expect(bad.ok).toBe(false)
     expect(readJson(at('plain.mp4.proof.json')).ok).toBe(false)
   }, 60_000)
@@ -176,4 +176,31 @@ describe.skipIf(!haveFfmpeg())('one set of parameters for a film joined from sev
     expect(await parameterSets(at('not-asked.mp4'))).toMatchObject({ header: { sequence: 1, picture: 1 }, sequence: 3, picture: 2 })
     expect(left('not-asked')).toEqual(['not-asked.mp4'])
   }, 240_000)
+
+  it('reads the colours of a file in its colour box and in its sequence header, each by itself: the line fails where the box is gone, where the box names other primaries and where the header names other colours, though a decoder still names the colours of the first two as the standard does (order 574, must 5)', () => {
+    const box = Buffer.from('colrnclx', 'latin1')
+    const changed = (name: string, change: (bytes: Buffer, at: number) => void): string => {
+      const bytes = fs.readFileSync(at('mended.mp4'))
+      const where = bytes.indexOf(box)
+      expect([where > 0, bytes.indexOf(box, where + 1)]).toEqual([true, -1])
+      expect([8, 10, 12].map((k) => bytes.readUInt16BE(where + k))).toEqual([1, 1, 1])
+      change(bytes, where)
+      fs.writeFileSync(at(name), bytes)
+      return at(name)
+    }
+    const gone = changed('no-box.mp4', (bytes, where) => void bytes.write('free', where, 'latin1'))
+    const other = changed('other-box.mp4', (bytes, where) => void bytes.writeUInt16BE(6, where + 8))
+    for (const file of [gone, other]) expect(colourTags(file)).toEqual({ stream: COLOUR_TAGS, picture: COLOUR_TAGS })
+    expect([at('mended.mp4'), gone, other].map((file) => proveFile(file, () => {}).ok)).toEqual([true, false, false])
+    expect(colourNamed(at('mended.mp4'))).toEqual({ box: COLOUR_TAGS, boxKind: 'nclx', header: COLOUR_TAGS })
+    expect(colourNamed(gone)).toEqual({ box: null, boxKind: null, header: COLOUR_TAGS })
+    expect(colourRow(gone)).toMatchObject({ ok: false, said: `the file has no colour box, the sequence header names ${COLOUR_TAGS} and the first decoded picture ${COLOUR_TAGS}` })
+    expect(colourNamed(other)).toEqual({ box: 'bt709 / smpte170m / bt709 / tv', boxKind: 'nclx', header: COLOUR_TAGS })
+    expect(colourRow(other)).toMatchObject({ ok: false, said: `the colour box names bt709 / smpte170m / bt709 / tv, the sequence header names ${COLOUR_TAGS} and the first decoded picture ${COLOUR_TAGS}` })
+    const header = at('other-header.mp4')
+    const made = spawnSync('ffmpeg', ['-v', 'error', '-y', '-i', at('mended.mp4'), '-map', '0', '-c', 'copy', '-bsf:v', 'h264_metadata=colour_primaries=6:transfer_characteristics=13:matrix_coefficients=5:video_full_range_flag=1', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv', '-movflags', '+faststart', header], { encoding: 'utf8' })
+    expect(made.status, made.stderr).toBe(0)
+    expect(colourNamed(header)).toEqual({ box: COLOUR_TAGS, boxKind: 'nclx', header: 'bt470bg / smpte170m / iec61966-2-1 / pc' })
+    expect(colourRow(header)).toMatchObject({ ok: false, said: `the colour box names ${COLOUR_TAGS}, the sequence header names bt470bg / smpte170m / iec61966-2-1 / pc and the first decoded picture ${colourTags(header).picture}` })
+  }, 120_000)
 })
