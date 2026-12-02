@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 423 · 2026-12-02 13:59 UTC
+Status 424 · 2026-12-02 15:05 UTC
 
-- `out/stills/status/status-423-1.jpg`: Still 861. My own sheet of six places out of the mended film without the prompt, places the critic for the picture named in its points: spring just after its landing at 19.50 s, the dome still milky pink on the dark table with petals around the base; spring's tulip take at 28.80 s, the cottage and its lamp behind drifting petals and soft tulips; summer's yard at 40.85 s, the cottage, the string of lanterns and the tree with its foot in the grass; summer's lanterns seen close at 45.65 s, a white seed head at the left edge; fall's three carved faces lit orange in the twigs of the base at 58.80 s; and the four globes small in a row as the last take opens at 64.80 s.
-- `out/stills/status/status-423-2.jpg`: Still 862. My own sheet of the shake in the portfolio looping video, eight of its 240 pictures with their times: spring at rest at 0.73 s, lifted at 1.33 s, the dome filling with pink at 1.50 s, filled at 1.57 s, the storm at 2.00 s, the landing at 2.60 s, settling at 3.20 s with the cottage and the tree coming through, and at rest again at 5.00 s.
-- `out/stills/status/status-423-3.jpg`: Still: fall rest hero, hd, draft
-- `out/stills/status/status-423-4.jpg`: Still: summer landed hero, hd, draft
+- `out/stills/status/status-424-1.jpg`: Still 863. My own sheet of the 17 cuts of the film without the prompt, read out of the delivered file: for each cut the last picture before it and the first picture after it, 34 small pictures with the take's name under each, from the cut at 3.6 s, the whole winter globe and then the cottage with its lamp and the trunk, to the cut at 64.8 s, the tree in fall's dome and then the four globes in a row. Each pair shows two whole and different pictures.
+- `out/stills/status/status-424-2.jpg`: Still 864. My own sheet of the join of the portfolio looping video at the mossy base at its own size: loop pictures 238, 239, 0 and 1 in the upper row, the base with its trickle of water, mushrooms and small white flowers, alike in all four; in the lower row the change from each picture to the next at eight times, nearly dark with the trickle bright before and after the join, and a fine grain over the whole base across the join, from picture 239 to picture 0.
+- `out/stills/status/status-424-3.jpg`: Still: summer rest hero, hd, draft
+- `out/stills/status/status-424-4.jpg`: Still: spring landed hero, hd, draft
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-12-02 13:59 UTC
-clock: phase 6, tick of 22.3 minutes
-phase 6: 155.17 h used of its 12.00 h box
-allowance (after the review): 155.17 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 155.17 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-12-02 15:05 UTC
+clock: phase 6, tick of 66.3 minutes
+phase 6: 156.27 h used of its 12.00 h box
+allowance (after the review): 156.27 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 156.27 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
