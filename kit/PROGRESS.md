@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 422 · 2026-12-02 13:37 UTC
+Status 423 · 2026-12-02 13:59 UTC
 
-- `out/stills/status/status-422-1.jpg`: Still 859. My own chart of the seven landing sounds, measured out of the film without the prompt: one panel for each landing with its frame and time, the level in the left and the right channel around the landing frame. In every panel the level jumps on the dashed line at the landing frame, where the kept clink sound is found. In the panels of frames 4032 and 4392 a short burst stands in a red band some hundredths of a second before the line, louder on the right: the shake sound of the neighbouring globe, lifted at frames 3960 and 4320.
-- `out/stills/status/status-422-2.jpg`: Still 860. The portfolio's poster and five stills on one sheet, out of the mended film without the prompt: the four globes in a row on the dark table, winter's cottage door with its wreath beside the lit lamp, spring's stone cottage under the tree in blossom with the pond before it, summer's yard with the string of paper lanterns, fall's three carved faces lit orange in the base, and three globes in one picture.
-- `out/stills/status/status-422-3.jpg`: Still: winter rest hero, hd, draft
-- `out/stills/status/status-422-4.jpg`: Still: fall landed hero, hd, draft
+- `out/stills/status/status-423-1.jpg`: Still 861. My own sheet of six places out of the mended film without the prompt, places the critic for the picture named in its points: spring just after its landing at 19.50 s, the dome still milky pink on the dark table with petals around the base; spring's tulip take at 28.80 s, the cottage and its lamp behind drifting petals and soft tulips; summer's yard at 40.85 s, the cottage, the string of lanterns and the tree with its foot in the grass; summer's lanterns seen close at 45.65 s, a white seed head at the left edge; fall's three carved faces lit orange in the twigs of the base at 58.80 s; and the four globes small in a row as the last take opens at 64.80 s.
+- `out/stills/status/status-423-2.jpg`: Still 862. My own sheet of the shake in the portfolio looping video, eight of its 240 pictures with their times: spring at rest at 0.73 s, lifted at 1.33 s, the dome filling with pink at 1.50 s, filled at 1.57 s, the storm at 2.00 s, the landing at 2.60 s, settling at 3.20 s with the cottage and the tree coming through, and at rest again at 5.00 s.
+- `out/stills/status/status-423-3.jpg`: Still: fall rest hero, hd, draft
+- `out/stills/status/status-423-4.jpg`: Still: summer landed hero, hd, draft
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-12-02 13:37 UTC
-clock: phase 6, tick of 20.8 minutes
-phase 6: 154.79 h used of its 12.00 h box
-allowance (after the review): 154.79 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 154.79 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-12-02 13:59 UTC
+clock: phase 6, tick of 22.3 minutes
+phase 6: 155.17 h used of its 12.00 h box
+allowance (after the review): 155.17 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 155.17 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
