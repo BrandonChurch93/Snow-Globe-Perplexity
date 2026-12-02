@@ -446,12 +446,12 @@ export class Run {
   }
 }
 
-export async function joinCovers({ covers, out, container, fps, sound = null, extra = {} }) {
+export async function joinCovers({ covers, out, container, fps, sound = null, extra = {}, oneSet = false }) {
   const parts = covers.flatMap((c) => c.parts)
   if (!parts.length) throw new Error('no chunk matches the current build, so there is nothing to join')
   const frames = parts.reduce((n, c) => n + c.frames, 0)
   const seconds = frames / fps
-  await join({ parts: parts.map((c) => ({ file: c.file, frames: c.frames })), out: `${out}.new`, container, fps, sound })
+  await join({ parts: parts.map((c) => ({ file: c.file, frames: c.frames })), out: `${out}.new`, container, fps, sound, oneSet })
   const seen = probe(`${out}.new`)
   const timed = timing(`${out}.new`, fps)
   if (seen.frames !== frames || !timed.even) {

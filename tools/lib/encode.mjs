@@ -23,6 +23,10 @@ const TAGS = ['-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc',
 const X264_COLOUR = 'colorprim=bt709:transfer=bt709:colormatrix=bt709'
 const SET_TAGS = 'setparams=range=tv:color_primaries=bt709:color_trc=bt709:colorspace=bt709'
 const EXACT = ['-map_metadata', '-1', '-fflags', '+bitexact']
+// The pieces of a film come from several encodes, and each wrote parameter sets of its own: joined as they are, the header
+// holds the first piece's and every later piece carries its own among its pictures. These two rewrite them into one set
+// for the whole file without touching a picture, so a player that takes the header's alone shows the same film.
+const ONE_SET = 'h264_redundant_pps,h264_metadata=sample_aspect_ratio=1/1'
 const TIMING_SLACK_FRAMES = 0.02
 const STILL_JPEG = { quality: 95, chromaSubsampling: '4:4:4' }
 
@@ -142,7 +146,7 @@ export async function scaleEvery({ src, every, settings, out }) {
   })
 }
 
-export async function join({ parts, out, container, fps, sound = null, audioKbps = cfg.export.audioKbps, channels = null }) {
+export async function join({ parts, out, container, fps, sound = null, audioKbps = cfg.export.audioKbps, channels = null, oneSet = false }) {
   if (!parts.length) throw new Error('nothing to join')
   const list = path.join(tmpDir(), `join-${process.pid}-${path.basename(out)}.txt`)
   const seconds = parts.reduce((n, p) => n + p.frames, 0) / fps
@@ -158,13 +162,173 @@ export async function join({ parts, out, container, fps, sound = null, audioKbps
     if (sound.offsetSeconds > 0) args.push('-ss', sound.offsetSeconds.toFixed(6))
     args.push('-i', sound.file, '-map', '0:v:0', '-map', '1:a:0', '-c:v', 'copy', '-af', `apad=whole_dur=${d},atrim=duration=${d}`, '-c:a', encoder, '-b:a', `${audioKbps}k`, '-ar', String(cfg.audio.sampleRate), ...(channels ? ['-ac', String(channels)] : []))
   } else args.push('-map', '0:v:0', '-c:v', 'copy', '-an')
-  if (container === 'mp4' || container === 'mov') args.push('-movflags', '+faststart')
+  const wrap = [...(container === 'mp4' || container === 'mov' ? ['-movflags', '+faststart'] : []), ...EXACT, '-f', container]
   try {
-    await ffmpeg([...args, ...EXACT, '-f', container, tmp])
+    await ffmpeg([...args, ...wrap, tmp])
+    if (oneSet) {
+      await ffmpeg(['-i', tmp, '-map', '0', '-c', 'copy', '-bsf:v', ONE_SET, ...wrap, `${tmp}.one`])
+      fs.renameSync(`${tmp}.one`, tmp)
+    }
   } finally {
     fs.rmSync(list, { force: true })
+    fs.rmSync(`${tmp}.one`, { force: true })
   }
   fs.renameSync(tmp, out)
+}
+
+function movieBox(file) {
+  const fd = fs.openSync(file, 'r')
+  try {
+    const size = fs.fstatSync(fd).size
+    const head = Buffer.alloc(16)
+    let at = 0
+    while (at + 8 <= size) {
+      fs.readSync(fd, head, 0, 16, at)
+      let len = head.readUInt32BE(0)
+      let skip = 8
+      if (len === 1) {
+        len = Number(head.readBigUInt64BE(8))
+        skip = 16
+      } else if (len === 0) len = size - at
+      if (len < skip || at + len > size) return null
+      if (head.toString('latin1', 4, 8) === 'moov') {
+        const box = Buffer.alloc(len - skip)
+        fs.readSync(fd, box, 0, box.length, at + skip)
+        return box
+      }
+      at += len
+    }
+    return null
+  } finally {
+    fs.closeSync(fd)
+  }
+}
+
+function boxesIn(buf, from, to) {
+  const found = []
+  let at = from
+  while (at + 8 <= to) {
+    let len = buf.readUInt32BE(at)
+    let skip = 8
+    if (len === 1 && at + 16 <= to) {
+      len = Number(buf.readBigUInt64BE(at + 8))
+      skip = 16
+    } else if (len === 0) len = to - at
+    if (len < skip || at + len > to) break
+    found.push({ kind: buf.toString('latin1', at + 4, at + 8), from: at + skip, to: at + len })
+    at += len
+  }
+  return found
+}
+
+const ENTRY_HEAD = 86
+
+function headerSets(file) {
+  const moov = movieBox(file)
+  if (!moov) return null
+  const first = (box, ...kinds) => kinds.reduce((b, kind) => b && boxesIn(moov, b.from, b.to).find((x) => x.kind === kind), box)
+  for (const trak of boxesIn(moov, 0, moov.length).filter((b) => b.kind === 'trak')) {
+    const stsd = first(trak, 'mdia', 'minf', 'stbl', 'stsd')
+    const entry = stsd ? stsd.from + 8 : 0
+    if (!stsd || entry + ENTRY_HEAD > stsd.to || !['avc1', 'avc3'].includes(moov.toString('latin1', entry + 4, entry + 8))) continue
+    const c = boxesIn(moov, entry + ENTRY_HEAD, Math.min(stsd.to, entry + moov.readUInt32BE(entry))).find((b) => b.kind === 'avcC')
+    if (!c) continue
+    const sets = (at, count) => {
+      const list = []
+      for (let k = 0; k < count; k++) {
+        const n = moov.readUInt16BE(at)
+        list.push(moov.subarray(at + 2, at + 2 + n))
+        at += 2 + n
+      }
+      return { list, at }
+    }
+    const sequence = sets(c.from + 6, moov[c.from + 5] & 31)
+    const picture = sets(sequence.at + 1, moov[sequence.at])
+    return { lengthSize: (moov[c.from + 4] & 3) + 1, sequence: sequence.list, picture: picture.list }
+  }
+  return null
+}
+
+function sampleUnits(file, size, each) {
+  return new Promise((resolve, reject) => {
+    const ff = spawn('ffmpeg', ['-v', 'error', '-nostdin', '-i', file, '-map', '0:v:0', '-c', 'copy', '-f', 'data', '-'], { stdio: ['ignore', 'pipe', 'pipe'] })
+    const len = Buffer.alloc(size)
+    let err = ''
+    let lenHave = 0
+    let left = 0
+    let have = 0
+    let type = 0
+    let second = 0
+    let keep = null
+    ff.stderr.on('data', (d) => (err = (err + d).slice(-4000)))
+    ff.stdout.on('data', (chunk) => {
+      let at = 0
+      while (at < chunk.length) {
+        if (!left) {
+          const n = Math.min(size - lenHave, chunk.length - at)
+          chunk.copy(len, lenHave, at, at + n)
+          lenHave += n
+          at += n
+          if (lenHave < size) break
+          left = len.readUIntBE(0, size)
+          lenHave = 0
+          have = 0
+          continue
+        }
+        const n = Math.min(left, chunk.length - at)
+        if (!have) {
+          type = chunk[at] & 31
+          second = 0
+          keep = type === 7 || type === 8 ? [] : null
+        }
+        if (have < 2 && have + n >= 2) second = chunk[at + 1 - have]
+        if (keep) keep.push(Buffer.from(chunk.subarray(at, at + n)))
+        have += n
+        left -= n
+        at += n
+        if (!left) each(type, second, keep ? Buffer.concat(keep) : null)
+      }
+    })
+    ff.on('error', (e) => reject(new Error(e.code === 'ENOENT' ? 'ffmpeg was not found on this machine' : e.message)))
+    ff.on('close', (code) => (code === 0 && !left && !lenHave ? resolve() : reject(new Error(code === 0 ? `the pictures of ${file} do not end on the end of a unit` : `ffmpeg ended with code ${code}: ${err.trim()}`))))
+  })
+}
+
+/**
+ * The parameter sets of the h264 pictures of an mp4: those its header holds and those that stand among its pictures.
+ * A player may take the header's alone, so the pictures are the same for every player only where both are one and the same.
+ * Null where the file has no such header.
+ */
+export async function parameterSets(file) {
+  let head = null
+  try {
+    head = headerSets(file)
+  } catch {
+    head = null
+  }
+  if (!head) return null
+  const hex = (b) => b.toString('hex')
+  const own = { 7: new Set(head.sequence.map(hex)), 8: new Set(head.picture.map(hex)) }
+  const all = { 7: new Set(own[7]), 8: new Set(own[8]) }
+  const count = { keyFrames: 0, withSets: 0, other: 0 }
+  let carried = false
+  let foreign = false
+  await sampleUnits(file, head.lengthSize, (type, second, bytes) => {
+    if (bytes) {
+      all[type].add(hex(bytes))
+      carried = true
+      if (!own[type].has(hex(bytes))) foreign = true
+    } else if ((type === 1 || type === 5) && (second & 0x80) !== 0) {
+      if (type === 5) {
+        count.keyFrames++
+        if (carried) count.withSets++
+        if (foreign) count.other++
+      }
+      carried = false
+      foreign = false
+    }
+  })
+  return { header: { sequence: head.sequence.length, picture: head.picture.length }, sequence: all[7].size, picture: all[8].size, ...count }
 }
 
 export function timing(file, fps) {

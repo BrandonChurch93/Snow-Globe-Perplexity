@@ -8,7 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { config } from '../src/config'
 import type { Plan } from '../src/film/cut'
 import { planCut, readPlan } from '../tools/lib/drawn.mjs'
-import { decodedHashes, encodeFrames, keyFrames, probe, videoSettings } from '../tools/lib/encode.mjs'
+import { decodedHashes, encodeFrames, join, keyFrames, probe, videoSettings } from '../tools/lib/encode.mjs'
 import { compositorHash } from '../tools/lib/globes-hash.mjs'
 import { CUT_MARGIN_DB, FLOOR_DB, PIECE_SECONDS, cutSha, finalFilm, layPieces, pieceSpans, readPieces } from '../tools/lib/pieces.mjs'
 
@@ -408,6 +408,7 @@ describe('the proof of a joined film (order 531, mend one)', () => {
     'a source picture is at hand for the first and the last picture of every take and of every piece',
     `the film's decoded pictures on those places are their source pictures, ${FLOOR_DB} dB or more`,
     'at every cut the picture after it is nearer to the first source picture of its take than to the last one before the cut, and the picture before it the other way round',
+    "the file carries one sequence set and one picture set, the header's own, and the same at every key frame",
   ]
   const failed = (got: Any): string[] => got.rows.filter((x: Any) => !x.ok).map((x: Any) => x.what)
 
@@ -427,7 +428,8 @@ describe('the proof of a joined film (order 531, mend one)', () => {
     expect(got.rows[9].said).toBe(`3 of the film's 3 cuts by ${CUT_MARGIN_DB} dB or more`)
     expect(got.cuts.map((c: Any) => [c.take, c.frame, c.picture])).toEqual([['low', 216, 216], ['row-wide', 288, 288], ['row-near', 360, 360]])
     for (const c of got.cuts) expect([c.afterDb - c.afterOtherDb > 10, c.beforeDb - c.beforeOtherDb > 10]).toEqual([true, true])
-    expect([kept.ok, kept.floorDb, kept.cutMarginDb, kept.rows.length, kept.measured.length, kept.cuts.length]).toEqual([true, FLOOR_DB, CUT_MARGIN_DB, 10, 8, 3])
+    expect([kept.ok, kept.floorDb, kept.cutMarginDb, kept.rows.length, kept.measured.length, kept.cuts.length]).toEqual([true, FLOOR_DB, CUT_MARGIN_DB, 11, 8, 3])
+    expect(got.rows[10].said).toMatch(/^1 and 1 in the header, and the same two at (\d+) of the film's \1 key frames$/)
   }, 120_000)
 
   it('holds by the folders of drawn frames where the pieces are not at hand, and measures a frame that two folders hold once', async () => {
@@ -491,6 +493,23 @@ describe('the proof of a joined film (order 531, mend one)', () => {
     expect(got.rows[5].said).toBe('not so for piece-000216-000287.mp4')
     expect(got.rows[9].said).toBe(`2 of the film's 3 cuts by ${CUT_MARGIN_DB} dB or more, and 1 is not told apart by it (low at frame 216)`)
   }, 180_000)
+
+  it('fails on a film that was joined without the mend of order 568 where a piece has a sequence set of its own, and on that line alone', async () => {
+    const files = [at('p60', 'piece-000000-000215.mp4'), ...names(at('p60b')).map((n) => at('p60b', n))]
+    const other = at('piece-of-another-level.mp4')
+    const made = spawnSync('ffmpeg', ['-v', 'error', '-y', '-i', files[1]!, '-map', '0', '-c', 'copy', '-bsf:v', 'h264_metadata=level=5.1', other], { encoding: 'utf8' })
+    expect(made.status, made.stderr).toBe(0)
+    expect(decodedHashes(other).frames.map((f: Any) => f.hash)).toEqual(decodedHashes(files[1]!).frames.map((f: Any) => f.hash))
+    const mended = record(at('film-60.mp4'))
+    const film = at('film-not-mended.mp4')
+    await join({ parts: files.map((file, k) => ({ file: k === 1 ? other : file, frames: mended.pieces[k].frames })), out: film, container: 'mp4', fps: 60, sound: { file: at('film.wav'), offsetSeconds: 0 } as never })
+    fs.writeFileSync(`${film}.json`, JSON.stringify({ ...mended, sha256: sha256(fs.readFileSync(film)) }))
+    const { said, got, code } = await run({ proof: true, film, pieces: `${at('p60')},${at('p60b')}` })
+    expect(failed(got)).toEqual([ROWS[10]])
+    expect(got.rows[10].said).toMatch(/^2 sequence sets and \d+ picture sets? in the file, 1 and 1 of them in the header, and [1-9]\d* of \d+ key frames carry a set that is not the header's$/)
+    expect(said.at(-1)).toMatch(/^the proof FAILS for .*film-not-mended\.mp4$/)
+    expect(code).toBe(1)
+  }, 120_000)
 
   it('fails on a film whose bytes were changed after it was joined, and on a plan that is not the film\'s', async () => {
     const film = at('film-touched.mp4')

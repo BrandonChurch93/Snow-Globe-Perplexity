@@ -71,7 +71,7 @@ async function joinLoop() {
   coverNotes(cover, track, say)
   const whole = cover.complete
   const out = named(cfg.export.files.cardLoop, whole)
-  const loop = await joinCovers({ covers: [cover], out, container: cfg.export.container, fps, extra: { loop: true, complete: whole } })
+  const loop = await joinCovers({ covers: [cover], out, container: cfg.export.container, fps, extra: { loop: true, complete: whole }, oneSet: true })
   say(`joined ${loop.record.chunks.length} ${loop.record.chunks.length === 1 ? 'chunk' : 'chunks'} into ${short(out)}${whole ? '' : ', which is not the whole loop'}`)
   say(`ffprobe: ${probeLine(loop.probe)}`)
 
