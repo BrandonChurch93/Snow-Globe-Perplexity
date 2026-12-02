@@ -1054,6 +1054,13 @@ async function openSending(o, scratch) {
   await must(git(['init', '--quiet', '--template=', '--bare', tip]), 'git init in the scratch place')
   await must(git(['config', 'remote.origin.url', address], { gitDir: tip }), 'naming origin in the scratch place')
   await fetch(() => git(['fetch', '--quiet', '--depth', '1', '--filter=blob:none', '--no-tags', 'origin', `+refs/heads/${o.branch}:refs/film-parts/head`], { gitDir: tip, stallMs }), `the head of ${o.branch}`)
+  // The filter leaves a promise in this folder: any call of git that asks there for a file that is missing may fetch
+  // it from origin by itself, and more with it. The promise and origin's address are taken out again, so that no call
+  // of git in this folder fetches anything: on any version of git, and also by a hand that looks into a scratch place
+  // that was kept.
+  for (const key of ['remote.origin.promisor', 'remote.origin.partialclonefilter', 'remote.origin.url', 'extensions.partialclone']) await git(['config', '--unset-all', key], { gitDir: tip })
+  const left = await git(['config', '--get-regexp', '^(remote\\..*|extensions\\..*)$'], { gitDir: tip })
+  if (left.code !== 1) fail(CODE.GIT, 'git kept a way to fetch by itself in the scratch place; nothing is read from there')
   const head = (await must(git(['rev-parse', '--verify', 'refs/film-parts/head^{commit}'], { gitDir: tip }), 'reading the head')).trim()
   const tree = await treeOf(git, tip, head)
   // a server that does not know the filter sends the files with the commit: then they are read from there

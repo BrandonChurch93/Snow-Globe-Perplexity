@@ -1138,6 +1138,16 @@ describe.concurrent('film-parts: nothing is cloned, and no other branch arrives'
           expect(headTree.has(oid)).toBe(true)
         }
       }
+      // the folder of the head keeps no way to fetch by itself: no origin and no promise of a missing file stand in
+      // it. git as it comes, without the tool's own environment, gets there neither another branch nor a part
+      const asItComes = { ...process.env }
+      delete asItComes.GIT_NO_LAZY_FETCH
+      const plain = (args: string[]) => spawnSync('git', ['--git-dir', tip.dir, ...args], { env: asItComes }).status
+      expect(plain(['config', '--get-regexp', '^(remote\\..*|extensions\\..*)$'])).toBe(1)
+      expect(plain(['cat-file', '-e', g(origin, ['rev-parse', 'refs/heads/main']).trim()])).not.toBe(0)
+      expect(plain(['cat-file', '-e', fetches[1][4]])).not.toBe(0)
+      expect(plain(['fetch', '--quiet', 'origin'])).not.toBe(0)
+      expect(gitFolders(scratch).find((x) => path.basename(x.dir) === 'tip')!.objects).toEqual(tip.objects)
     }
     expect(fs.readFileSync(path.join(root, 'three.mp4')).equals(f.files.get('Exactly Three Parts.mp4')!)).toBe(true)
   })
