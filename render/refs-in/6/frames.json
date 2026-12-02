@@ -4443,6 +4443,22 @@
       ],
       "shot": "summer",
       "season": "summer"
+    },
+    "4607": {
+      "sha256": "d7ecb3cc0094919c09690b505187ad241f7564f7ed4892ad7b5bbd2f952f2954",
+      "seconds": 498.2,
+      "camera": [
+        765.137,
+        259.883,
+        1671.458,
+        163.2,
+        85,
+        380.6,
+        16
+      ],
+      "shot": "four",
+      "season": "winter, spring, summer, fall",
+      "compositor": "f7dd328437937533"
     }
   }
 }
