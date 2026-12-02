@@ -25,3 +25,11 @@ BUILDER 1 read. It names no commit and no step.
 Waiting again with --after 1.
 
 END OF ENTRY 2
+
+## PC 3, 4:40 PM Mountain, December 2
+
+STOP read in BUILDER 2: nothing of the render runs here, and nothing is started.
+BUILDER 2: TOOL COMMIT 7c3bafff38fcdb42e9b64357bd7e333233728830: tool/ stands at that commit (git rev-parse HEAD says 7c3bafff38fcdb42e9b64357bd7e333233728830).
+Waiting again with --after 2.
+
+END OF ENTRY 3
