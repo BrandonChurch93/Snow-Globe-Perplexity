@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 435 · 2026-12-02 20:12 UTC
+Status 436 · 2026-12-02 21:49 UTC
 
-- `out/stills/status/status-435-1.jpg`: Still 885. My own drawing with the title Snow Globe Seasons: the 4K 60 fps render on your PC, as ordered; a plan and not a measurement, nothing of it built yet. Three panels side by side, each with a teal bar on top and five points, joined by small amber double arrows. Left, Your PC, Claude Code: you paste one short text, the kickoff; it checks the pinned commit first; a short test, then both films in 4K; a log entry at least every 30 minutes; it sends the masters in parts, unasked. Middle, GitHub, three branches: render/4k with the frozen film and the tools, relay/4k with the channel and a log per side, film/4k-parts with parts under 50 MB, a SHA-256 for every part and film, none of them starts a Vercel build. Right, This chat, the Builder, me: I read the channel every 20 minutes, a failed check gets my entry in answer, I can stop the render by an entry, I join the parts and prove the sums, you watch the two masters here. Under them an amber framed band headed Never blocked with the three places where the earlier guide stopped for you and what happens now, and two lines on failed checks and on stopping the render. At the foot a panel with the two films at 3840x2160 and 60 pictures a second, With Prompt 5,346 pictures and Without Prompt 4,608, and in amber the times: first part due by 2:46 PM MT, the whole by 4:41 PM MT, the prompt by 6:00 PM MT, nothing renders before your word.
-- `out/stills/status/status-435-2.jpg`: Still 886. My own drawing with the title Snow Globe Seasons: Vercel Pro and this build; what is measured, what is stated and what I plan, nothing of the plan pushed yet. Three bands, each with a coloured mark at its left and a pill at its right. Green, measured on GitHub at 12:56 PM MT: Vercel has built this repository 5 times in all on the 3 newest commits of the main branch; two of your Vercel projects, snow-globe and snow-globe-perplexity, each built the two newest commits; no limit of the free plan held this build back and no deploy of mine was refused. Amber, stated by Vercel's pages as Partner's note has it: on Pro a build is billed by the minute, paid first from 20 dollars of monthly credit; every branch that is pushed is built unless its own settings file switches that off. Teal, planned, what I do in the repository alone: a push that changes only the log and the status pictures starts no build; the work branches and the three branches of the 4K render do not deploy; every push that changes the page is built as before and one line taken out undoes it; after the first pushes I read the result on GitHub and tell Partner at once if a needed build was skipped. Under them an amber framed band, not touched because they are your spend: seats, add-ons, domains, budgets and plan settings; if you would rather have every push built, say so in either chat.
-- `out/stills/status/status-435-3.jpg`: Still: summer landed hero, hd, draft
-- `out/stills/status/status-435-4.jpg`: Still: summer rest hero, hd, draft
+- `out/stills/status/status-436-1.jpg`: Still 887. Film frame 2268 of the new cut, 37.8 s into the Without Prompt film, as one helper machine drew it at 3840x2160 at the final quality in software, made smaller here to 1920x1080 and otherwise untouched. Summer's whole globe stands on its base of sand set with shells and sea glass, just after its landing: the dome is full of the storm's white streaks, the tree stands in the middle with lit paper lanterns strung over to the cottage at its left, sunflowers stand at the cottage and at the right, sand lies spilled on the dark table at the right of the base, and soft round lights hang out of focus in the dark behind. It is one of the twelve reference pictures that the pictures of your PC are held against before they count; nothing in it is from your PC.
+- `out/stills/status/status-436-2.jpg`: Still 888. My own chart with the title Snow Globe Seasons: why the live page stands still at its start; the numbers the pre-loader's builder measured at 1:20 PM MT on its machine, which draws in software. On top one bar for one load of the page as it is on the main branch, in seconds: a short grey piece, loading, up to a white mark at 42.5 s, the first picture, where the visitor is let in; then a long amber piece to 309.2 s, all four seasons made, with the words the visitor is in, and seasons two to four are still being made: 266.7 s in 86 long tasks. Under it five bars for where the time goes while the page stands, by the builder's profile: 78.2 % waiting for the graphics programs to compile and link, amber; 17.0 % uploading pictures to the graphics card, teal; 2.9 % buffers, 1.1 % making the miniatures in script and 0.8 % everything else, grey. At the foot an amber framed band headed What these numbers say and what they do not, with four lines: they are from a machine that draws in software, so they compare before and after on that machine only; your 10 to 15 seconds on a real graphics card stays as you stated it and I have not measured it; the order of the work is the same everywhere, the visitor is let in before seasons two to four are made; the mend at work, the same work behind a loader, and the page shown when all four seasons are ready.
+- `out/stills/status/status-436-3.jpg`: Still: spring landed hero, hd, draft
+- `out/stills/status/status-436-4.jpg`: Still: spring rest hero, hd, draft
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-12-02 20:12 UTC
-clock: phase 6, tick of 22.6 minutes
-phase 6: 161.38 h used of its 12.00 h box
-allowance (after the review): 161.38 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 161.38 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-12-02 21:49 UTC
+clock: phase 6, tick of 96.4 minutes
+phase 6: 162.99 h used of its 12.00 h box
+allowance (after the review): 162.99 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 162.99 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
