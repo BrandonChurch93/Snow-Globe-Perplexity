@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 433 · 2026-12-02 19:24 UTC
+Status 434 · 2026-12-02 19:50 UTC
 
-- `out/stills/status/status-433-1.jpg`: Still 881. My own shot of https://snow-globe-perplexity.vercel.app as it opens in a fresh browser signed in to nothing, after the sound files went into the repository, on this machine without a graphics card; live now. Winter's globe stands on a dark table that mirrors it, with soft round lights in blue and warm white out of focus behind it. Inside the glass, with frost ferns along its edge: the stone cottage with snow on its roof, lit windows, a wreath on its door and smoke from its chimney, the lit lamp post, the frozen pond and the tree with snow on its boughs, strings of small lights and a gold star. The carved base carries icicles and a pine cone; frost ferns lie on the table round it. At the bottom: the snowflake lit with a small dot under it, the flower, the sun, the leaf, the pill shaped Shake button and, right of it, a round speaker button.
-- `out/stills/status/status-433-2.jpg`: Still 882. My own cut of the controls row, enlarged three times, in two rows with their labels. Upper row, labelled Before, the shot of Still 879, built from the repository without the sound files: the snowflake lit with a small dot under it, the flower, the sun, the leaf and the pill shaped Shake button with its small globe mark; nothing right of it. Lower row, labelled On Vercel now, built from the repository with the sound files: the same marks and Shake, and right of Shake a round button with a speaker mark.
-- `out/stills/status/status-433-3.jpg`: Still: spring rest hero, hd, draft
-- `out/stills/status/status-433-4.jpg`: Still: winter landed hero, hd, draft
+- `out/stills/status/status-434-1.jpg`: Still 883. My own drawing with the title Snow Globe Seasons: the two changes to the live page, as ordered; a plan and not a measurement. Two panels side by side, each with a teal bar on top and a teal pill reading at work. Left, 1 The pre-loader: ordered 12:40 PM MT, report due by 5:40 PM MT, a fresh builder on its own branch agent/p6-preloader-579, and six points: first it measures where the first seconds go; everything loaded and made ready up front; a loading screen with true progress and your line; a soft reveal into a whole first live frame; the aim, no stall over 50 ms in the 30 s after it; checked at 1920x1080, 1280x720 and phone size. Right, 2 The mouse wheel zoom: ordered 12:42 PM MT, report due by 4:42 PM MT, a fresh builder on its own branch agent/p6-wheel-580, and six points: an eased zoom on the mouse wheel; never into the glass, never losing the globe; the nearest stop where the picture holds at every quality; the farthest stop the framing as it is today; pinch and the plus and minus keys if they come cheaply; joined after the pre-loader, then checked again. Below both, an amber frame headed One rule in both orders: the film stays frozen, with four lines: only what a visitor's page runs may change, and the recorder, the film and the portfolio loop keep their code; each builder proves it byte for byte with film frames, loop frames and the judged stills drawn at its start commit and at its head with the same SHA-256, and the determinism run, and I repeat the proof after each merge; the 4K 60 fps render uses the frozen picture, not the live site; nothing renders before your word.
+- `out/stills/status/status-434-2.jpg`: Still 884. My own drawing with the title Snow Globe Seasons: what is left to BUILD COMPLETE; a plan and not a measure of how far a step has come. Eight rows from top to bottom, each with a coloured mark at its left, one line saying what you receive, and a pill at its right. Green and done: the four final files, and the sound on your Vercel site. Teal and at work: 1 the pre-loader and 2 the mouse wheel zoom, each at work with its builder, and 3 the Claude Code prompt for the 4K 60 fps render, being written, by 6:00 PM MT. Grey and open: 4 the film's public review page, 5 the live globe on pplx.app, nineteenth publish, open after 1 and 2, 6 the four files handed to your portfolio, and 7 BUILD COMPLETE. At the bottom an amber frame headed Waits on you, and holds none of the steps above, with three lines: your word render, nothing renders here or on your PC before it; a listen by ear, the sound on your Vercel site and the film's end; your word on opening the pplx.app globe to visitors who are not signed in.
+- `out/stills/status/status-434-3.jpg`: Still: winter rest hero, hd, draft
+- `out/stills/status/status-434-4.jpg`: Still: fall rest hero, hd, draft
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-12-02 19:24 UTC
-clock: phase 6, tick of 35.5 minutes
-phase 6: 160.57 h used of its 12.00 h box
-allowance (after the review): 160.57 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 160.57 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-12-02 19:50 UTC
+clock: phase 6, tick of 25.9 minutes
+phase 6: 161.01 h used of its 12.00 h box
+allowance (after the review): 161.01 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 161.01 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
