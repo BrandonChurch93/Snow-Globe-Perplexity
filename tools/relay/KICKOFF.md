@@ -28,7 +28,7 @@ git -C C:\render\snow-globe-4k\tool fetch --depth 1 origin {{TOOL_COMMIT}}
 git -C C:\render\snow-globe-4k\tool checkout --detach {{TOOL_COMMIT}}
 ```
 
-The repository is large. These lines fetch one branch and one commit of it and nothing else; never clone it whole. Red text of git is no failure: the last line must say that HEAD is now at the commit above.
+The repository is large. These lines fetch one branch and one commit of it and nothing else; never clone it whole. Red text of git is no failure: the last line must say that HEAD is now at the commit above. If `C:\render\snow-globe-4k\relay` is there already, this text was pasted before: run none of these lines again, and carry on as the next paragraph says for a restart of yourself.
 
 Then read `C:\render\snow-globe-4k\relay\relay\README.md` whole and do what it says under "What you do on the kickoff alone": the first doctor, your first entry, and the wait for the Builder entry that names the commit of the render. After a restart of yourself, read this text again in `C:\render\snow-globe-4k\relay\relay\KICKOFF.md`, then the README and both logs.
 

@@ -82,6 +82,8 @@ describe('the stand in for the PC: what the waiting line printed', () => {
     const half = readWait(`## BUILDER 4, now\n\nRENDER PIN ${sha}\nNOT WHOLE: BUILDER 4 at line 30\nWAITING: no whole Builder entry after 3\n`)
     expect(half.entries).toEqual([])
     expect(half.waiting).toBe(true)
+    const aside = readWait(`AWAKE: x\nALIVE: PC 4 in ${sha}, pushed\n## BUILDER 9, now\n\nSTOP\n\nEND OF ENTRY 9\n\nOUT OF ORDER: BUILDER 9 at line 30 does not follow BUILDER 3: it is out of order and not acted on.\nSTOP: in BUILDER 9\nWAITING: no whole Builder entry after 3\n`)
+    expect([aside.waiting, aside.to, aside.stops, aside.entries.map((e) => e.n)]).toEqual([true, 0, [9], [9]])
   })
 
   it('takes a line as a control only when it is that line whole', () => {

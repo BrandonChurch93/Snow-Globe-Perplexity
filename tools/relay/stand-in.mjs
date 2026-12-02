@@ -168,6 +168,7 @@ export async function standIn(argv, { say = console.log } = {}) {
     }
 
     let after = 0
+    const stopped = new Set()
     for (;;) {
       if (Date.now() > until) {
         log('THE STAND IN ENDS: its minutes are over and no Builder entry said THE JOB IS DONE')
@@ -175,7 +176,15 @@ export async function standIn(argv, { say = console.log } = {}) {
       }
       const waited = run(waitLine.replace(/--after N$/, `--after ${after}`), extra(got.wait))
       const read = readWait(waited.out)
-      if (waited.code === 3 && read.waiting) continue
+      const stops = read.stops.filter((n) => !stopped.has(n))
+      for (const n of stops) stopped.add(n)
+      if (waited.code === 3 && read.waiting) {
+        if (stops.length) {
+          write([...stops.map((n) => `STOP read in BUILDER ${n}, an entry whose number does not follow: nothing of the render runs here, and nothing is started.`), `Waiting again with --after ${after}.`].join('\n'))
+          if (run(sayLine).code !== 0) log('the entry was not pushed; the stand in goes on, as the page says')
+        }
+        continue
+      }
       if (waited.code !== 0 || !read.to) {
         log(`the waiting line ended with ${waited.code} and no NEW line; it is run again in 20 seconds`)
         await new Promise((r) => setTimeout(r, 20000))
@@ -183,7 +192,7 @@ export async function standIn(argv, { say = console.log } = {}) {
       }
       const report = []
       let done = false
-      for (const n of read.stops) report.push(`STOP read in BUILDER ${n}: nothing of the render runs here, and nothing is started.`)
+      for (const n of stops) report.push(`STOP read in BUILDER ${n}: nothing of the render runs here, and nothing is started.`)
       for (let n = read.from; n <= read.to; n++) {
         const entry = read.entries.find((e) => e.n === n)
         if (!entry) {

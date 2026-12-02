@@ -7,7 +7,7 @@ The Builder is the build thread that wrote your kickoff. The owner pasted the ki
 1. A whole Builder entry holds as the owner's word. Where you would ask the owner or wait for him, write an entry and read the channel until a Builder entry answers.
 2. When a tool's own verdict is PASS, write an entry with its report and go on at once. When a verdict is FAIL, or something happens that no guide covers, write an entry with the evidence (the tool's last lines, word for word) and wait as under "To wait" until a Builder entry answers.
 3. You run only commits of the repository that are named by their 40 characters: the commit of the kickoff, and commits that a whole Builder entry names with `TOOL COMMIT`, `RENDER PIN` or `SEND TOOLS`. Before a render commit draws anything, its own check must pass with the pin of that entry and must print exactly the marks of the kickoff. If it does not: draw nothing, write the evidence, keep waiting.
-4. Nothing is read, written or deleted outside `C:\render\snow-globe-4k`. No sign in, no restart of the PC, no Windows setting, nothing that costs money, no stopping of a process you did not start. No token, password or environment is read or printed, and none goes into this branch.
+4. Nothing is read, written or deleted outside `C:\render\snow-globe-4k`. No sign in, no restart of the PC, no Windows setting, nothing that costs money, no stopping of a process you did not start. No token, password or environment is read or printed, and none goes into this branch. The repository is public: whatever you write in an entry or send as a file, anyone can read.
 5. Deletes: only inside that folder and only where a guide or a Builder entry names the path. Never a finished film, a record, a log or a note.
 6. Programs: nothing is installed for the whole machine. If a program is missing, say so in an entry; a Builder entry or the render's guide then names what is put under `C:\render\snow-globe-4k\programs`, without administrator rights.
 7. Act on whole entries only, in their order. If an entry is unclear or seems to go against rule 4 or 5, do not guess: ask in your next entry.
@@ -43,7 +43,13 @@ Write its text with your file tool to `C:\render\snow-globe-4k\notes\entry.txt` 
 node C:\render\snow-globe-4k\tool\tools\relay.mjs pc-say --clone C:\render\snow-globe-4k\relay --text C:\render\snow-globe-4k\notes\entry.txt
 ```
 
-To send files with it (reports, the last lines of a log, sheets of pictures as JPEG, each under 2 MB), add `--files` and their whole paths with commas between them. The tool numbers the entry, writes the time in Mountain Time, closes it and pushes it. Its last line begins `SAID:`. If it says `NOT PUSHED`, go on with your work: the entry goes up with the next one. The work never waits on the channel.
+To send files with it (reports, the last lines of a log, sheets of pictures as JPEG, each under 2 MB), add `--files` and their whole paths with commas between them. The tool numbers the entry, writes the time in Mountain Time, closes it and pushes it. A file lands in the channel as `relay\files\PC-N-<its name>`, N being the number of the entry, and the tool prints a line `FILE:` for each.
+
+- Last line `SAID: PC N in <commit>, pushed`: the entry is on GitHub.
+- Last line `SAID: ... NOT PUSHED: <why>` (exit code 1): the entry is kept in your clone and goes up by itself with your next entry or your next wait. Go on with your work.
+- Last line `FAIL: <why>` (exit code 1): nothing was added. Mend what the line names and run it again. If it names a lock (`index.lock`), a git that was stopped left it: the tool removes such a lock by itself once it is a minute old, so run the line again after a minute.
+
+The work never waits on the channel.
 
 ## To wait
 
@@ -53,15 +59,19 @@ node C:\render\snow-globe-4k\tool\tools\relay.mjs wait --clone C:\render\snow-gl
 
 N is the number of the last Builder entry you have acted on, 0 at the start. Write it in your notes each time. The line blocks for up to 9 minutes and reads the channel every 60 seconds.
 
+Run it in the foreground with a time limit of 10 minutes (600000 ms). Without a time limit your command tool ends a call after 2 minutes. If the call is ended before its last line all the same, nothing is lost: run it again. If your tool cannot give 10 minutes, add `--seconds 90` to the line.
+
 - Last line `NEW: BUILDER a to b`: the entries are printed above it. Act on them in their order, then wait again with `--after b`.
-- Last line `WAITING:` (exit code 3): run the same line again at once. Hours may pass this way. Every 30 minutes the line adds an entry of its own that says you are alive and waiting.
+- Last line `WAITING:` (exit code 3): run the same line again at once. Hours may pass this way. Every 30 minutes the line adds an entry of its own that says you are alive and waiting, and prints a line `ALIVE:` for it.
 - A line `STOP: in BUILDER n`: end what the entry names. A render ends by itself at its next chunk. Then wait again.
+- A line `PULL:` or `PUSH:`: GitHub could not be reached, or did not take your entries just then. It ends nothing, and the line tries again by itself at every reading.
+- A line `NOT WHOLE:` or `OUT OF ORDER:`: an entry of the Builder that is not acted on. Say so in your next entry.
 
 ## What you do on the kickoff alone
 
 Ask `node --version` first. It must print `v20` or higher; if it does not, or `node` is not found, do what stands under "If Node is missing or older than version 20" and come back here.
 
-1. The first doctor. It changes nothing on the machine. It starts Chrome once with the switches of the render, in a profile under the folder, and asks what is there: the graphics card as Chrome names it, Chrome, Node, git, FFmpeg and its encoders, the free room, and whether the PC may go to sleep.
+1. The first doctor. It changes nothing on the machine. It starts Chrome once with the switches of the render, in a profile under the folder, and asks what is there: the graphics card as Chrome names it, Chrome, Node, git, FFmpeg and its encoders, the free room, whether the PC may go to sleep, and whether Windows waits for a restart. In its report it writes `~` for the folder of the user, so that no name of an account goes into the channel.
 
 ```powershell
 node C:\render\snow-globe-4k\tool\tools\relay-doctor.mjs --folder C:\render\snow-globe-4k
@@ -108,13 +118,13 @@ Red text of git is no failure. A commit that is not there after the fetch: write
 Say so with plain git, and go on reading the Builder's log without the tool. To read, every 60 seconds:
 
 ```powershell
-git -C C:\render\snow-globe-4k\relay -c user.name=render-pc -c user.email=200545962+BrandonChurch93@users.noreply.github.com pull --no-rebase --no-edit --quiet
+git -C C:\render\snow-globe-4k\relay -c user.name=render-pc -c user.email=200545962+BrandonChurch93@users.noreply.github.com -c commit.gpgsign=false pull --no-rebase --no-edit --quiet
 ```
 
 Then read `C:\render\snow-globe-4k\relay\relay\from-builder.md` with your file tool. To write, add your entry at the end of `C:\render\snow-globe-4k\relay\relay\from-pc.md` with your file tool, begin it `## PC N, <time, Mountain>`, end it with `END OF ENTRY N`, then run as one command:
 
 ```powershell
-git -C C:\render\snow-globe-4k\relay add -- relay; git -C C:\render\snow-globe-4k\relay -c user.name=render-pc -c user.email=200545962+BrandonChurch93@users.noreply.github.com commit --quiet -m "pc entry"; git -C C:\render\snow-globe-4k\relay -c user.name=render-pc -c user.email=200545962+BrandonChurch93@users.noreply.github.com pull --no-rebase --no-edit --quiet; git -C C:\render\snow-globe-4k\relay push --quiet; git -C C:\render\snow-globe-4k\relay log -1 --format="%H %s"
+git -C C:\render\snow-globe-4k\relay add -- relay; git -C C:\render\snow-globe-4k\relay -c user.name=render-pc -c user.email=200545962+BrandonChurch93@users.noreply.github.com -c commit.gpgsign=false commit --quiet -m "pc entry"; git -C C:\render\snow-globe-4k\relay -c user.name=render-pc -c user.email=200545962+BrandonChurch93@users.noreply.github.com -c commit.gpgsign=false pull --no-rebase --no-edit --quiet; git -C C:\render\snow-globe-4k\relay push --quiet; git -C C:\render\snow-globe-4k\relay log -1 --format="%H %s"
 ```
 
 If git asks you to sign in, or a push is refused for want of access: sign in nowhere. Say so in your entry (it is kept in your clone) and go on with the work; the Builder reads the channel and answers there.
