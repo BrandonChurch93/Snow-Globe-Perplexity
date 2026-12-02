@@ -410,6 +410,7 @@ describe('the proof of a joined film (order 531, mend one)', () => {
     'at every cut the picture after it is nearer to the first source picture of its take than to the last one before the cut, and the picture before it the other way round',
     "the file carries one sequence set and one picture set, the header's own, and the same at every key frame",
     'the file names its colours bt709 / bt709 / bt709 / tv (matrix, primaries, transfer, range) on its stream and on its first decoded picture',
+    'the index of the file stands before its pictures',
   ]
   const EXACT = ['-movflags', '+faststart', '-map_metadata', '-1', '-fflags', '+bitexact']
   const failed = (got: Any): string[] => got.rows.filter((x: Any) => !x.ok).map((x: Any) => x.what)
@@ -430,7 +431,7 @@ describe('the proof of a joined film (order 531, mend one)', () => {
     expect(got.rows[9].said).toBe(`3 of the film's 3 cuts by ${CUT_MARGIN_DB} dB or more`)
     expect(got.cuts.map((c: Any) => [c.take, c.frame, c.picture])).toEqual([['low', 216, 216], ['row-wide', 288, 288], ['row-near', 360, 360]])
     for (const c of got.cuts) expect([c.afterDb - c.afterOtherDb > 10, c.beforeDb - c.beforeOtherDb > 10]).toEqual([true, true])
-    expect([kept.ok, kept.floorDb, kept.cutMarginDb, kept.rows.length, kept.measured.length, kept.cuts.length]).toEqual([true, FLOOR_DB, CUT_MARGIN_DB, 12, 8, 3])
+    expect([kept.ok, kept.floorDb, kept.cutMarginDb, kept.rows.length, kept.measured.length, kept.cuts.length]).toEqual([true, FLOOR_DB, CUT_MARGIN_DB, 13, 8, 3])
     expect(got.rows[10].said).toMatch(/^1 and 1 in the header, and the same two at (\d+) of the film's \1 key frames$/)
   }, 120_000)
 
@@ -525,6 +526,18 @@ describe('the proof of a joined film (order 531, mend one)', () => {
     expect(failed(got)).toEqual([ROWS[11]])
     expect(got.rows[11].said).toBe('the stream names bt709 / unknown / unknown / tv and the first decoded picture bt709 / unknown / unknown / tv')
     expect(said.at(-1)).toMatch(/^the proof FAILS for .*film-not-named\.mp4$/)
+    expect(code).toBe(1)
+  }, 120_000)
+
+  it('fails on a film whose index stands behind its pictures, and on that line alone', async () => {
+    const film = at('film-index-last.mp4')
+    const made = spawnSync('ffmpeg', ['-v', 'error', '-y', '-i', at('film-60.mp4'), '-map', '0', '-c', 'copy', ...EXACT.slice(2), film], { encoding: 'utf8' })
+    expect(made.status, made.stderr).toBe(0)
+    fs.writeFileSync(`${film}.json`, JSON.stringify({ ...record(at('film-60.mp4')), sha256: sha256(fs.readFileSync(film)) }))
+    const { said, got, code } = await run({ proof: true, film, pieces: `${at('p60')},${at('p60b')}` })
+    expect(failed(got)).toEqual([ROWS[12]])
+    expect(got.rows[12].said).toMatch(/^the top boxes of the file are ftyp, .*mdat, moov$/)
+    expect(said.at(-1)).toMatch(/^the proof FAILS for .*film-index-last\.mp4$/)
     expect(code).toBe(1)
   }, 120_000)
 
