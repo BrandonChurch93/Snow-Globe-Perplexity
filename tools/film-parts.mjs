@@ -30,6 +30,10 @@ const USAGE = `film-parts ${P.VERSION}: films through a branch, in parts under 5
         ${P.MINUTES} minutes a call ends by itself with RUNNING (code 3): call the same line again. --minutes 0 lets one
         call run to the end. Without --repo the origin of --film is taken. The parts folder needs room for the
         parts of one push (${P.PUSH_BYTES} bytes) and ${P.ROOM_MARGIN} bytes beside; it is checked before anything is cut.
+        It writes only on a branch that it made itself: the branch must hold its two base files with its own
+        bytes, a manifest of its format, and nothing but parts that this manifest names. Anything else there (a
+        file under parts/ that it did not put there, another vercel.json, a link, another repository hung in)
+        ends the call with code 24, and nothing on origin is rewritten or removed.
         The commits are by --author and end with --trailer. Without --author they are by the git name of the
         parts folder (the machine's own), and where there is none by "${P.NAME} <${P.NAME}@users.noreply.github.com>".
   join  --repo <address or folder> --branch <name> --name "<file name>" --out <path>
@@ -49,7 +53,7 @@ const USAGE = `film-parts ${P.VERSION}: films through a branch, in parts under 5
 
 Codes: 0 done, 2 a switch is wrong, 3 RUNNING, 10 pin check not passed, 11 check.json missing or of another shape,
 12 a film differs from check.json, 13 too little room, 14 a film changed while it was read, 20 no access,
-21 a push kept failing, 22 origin refused by a rule, 23 the branch moved, 24 the branch holds other work,
+21 a push kept failing, 22 origin refused by a rule, 23 the branch moved, 24 the branch holds what the tool did not put there,
 30 manifest wrong, 31 no finished mark yet, 32 part missing, 33 part too many, 34 part wrong, 35 whole file wrong,
 36 the target is there already, 37 no file of that name, 38 no such branch, 39 another join is at work on the target,
 40 git missing or failed, 41 fetch failed.`

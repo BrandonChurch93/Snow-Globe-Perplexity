@@ -1337,7 +1337,13 @@ describe.concurrent('film-parts: nothing is cloned, and no other branch arrives'
     const clone2 = path.join(root, 'parts-b')
     await sendIt(f2, origin, clone2, { git: w.git }).run
     expect(w.words().has('clone')).toBe(false)
-    expect(w.of('init')).toEqual([['init', '--quiet', '--template=', clone2]])
+    // git init twice: the parts folder, and a small folder in its git folder for the manifest that stood on the branch
+    // before (it is read to see that the branch is the tool's own), which is gone again
+    const read = path.join(clone2, '.git', 'film-parts-read')
+    expect(w.of('init')).toEqual([['init', '--quiet', '--template=', clone2], ['init', '--quiet', '--template=', '--bare', read]])
+    expect(w.of('fetch').filter((a) => a.includes('--filter=blob:none')).length).toBe(1)
+    expect(w.of('fetch').length).toBe(2)
+    expect(fs.existsSync(read)).toBe(false)
     const others = new Set([...allOf(origin, 'refs/heads/main'), ...allOf(origin, 'refs/heads/other/work'), ...allOf(origin, 'refs/tags/v1')])
     for (const dir of [clone, clone2]) {
       const folder = gitFolders(dir)[0]
@@ -1665,5 +1671,69 @@ describe('film-parts: nothing that is not the tool\'s own is changed or removed'
     expect(e6.code).toBe(P.CODE.USAGE)
     expect(e6.message).toMatch(/holds other things than the tool's mark and its git folder \(notes\.txt\)/)
     expect(fs.readFileSync(path.join(own, 'notes.txt'), 'utf8')).toBe('the owner\'s own notes')
+  })
+  it('a branch on origin that holds what this tool did not put there is refused, and nothing on it is rewritten or removed', async () => {
+    const base = await theSending()
+    const root = room()
+    const other = makeFilm(root, { 'Second Take.mp4': randomBytes(2 * PART + 1) }, 'film-2')
+    const aPart = [...readBranch(base.origin).keys()].find((p) => p.endsWith('.part'))!
+    let n = 0
+    /** That sending on an origin of its own, changed by a test's hand; then a send of the same films and one of others. */
+    const against = async (change: (origin: string) => void, says: RegExp) => {
+      const origin = path.join(root, `origin-${++n}.git`)
+      copyFolder(base.origin, origin)
+      change(origin)
+      const head = headOf(origin)
+      const tree = [...treeAt(origin, head!)].join('\n')
+      // a send of the very films that stand there (in the folder that sent them, and in a new one) and a send of others
+      for (const [f, clone] of [[base.f, path.join(root, `parts-${n}-same`)], [other, path.join(root, `parts-${n}-other`)]] as const) {
+        const e = await refused(sendIt(f, origin, clone).run)
+        expect(`${e.code} ${e.message}`).toMatch(/^24 /)
+        expect(e.code).toBe(P.CODE.FOREIGN)
+        expect(e.message).toMatch(says)
+        expect(e.message).toMatch(/Nothing on it is changed/)
+        expect(headOf(origin)).toBe(head)
+        expect([...treeAt(origin, head!)].join('\n')).toBe(tree)
+      }
+    }
+    const put = (p: string, bytes: string | Buffer) => (origin: string) => {
+      const files = readBranch(origin)
+      files.set(p, Buffer.from(bytes))
+      writeBranch(origin, files)
+    }
+    const drop = (...paths: string[]) => (origin: string) => {
+      const files = readBranch(origin)
+      for (const p of paths) files.delete(p)
+      writeBranch(origin, files)
+    }
+    /** One more entry of any kind at the top of the head's tree. */
+    const entry = (line: string) => (origin: string) => {
+      const head = headOf(origin)!
+      const tree = g(origin, ['mktree'], g(origin, ['ls-tree', head]) + line + '\n').trim()
+      g(origin, ['update-ref', `refs/heads/${BRANCH}`, g(origin, ['commit-tree', tree, '-p', head, '-m', 'changed by a test']).trim()])
+    }
+    // the owner's own file under parts/: a successful send took it away
+    await against(put('parts/private.txt', 'the owner\'s own'), /holds parts\/private\.txt, which this tool did not put there/)
+    await against(put('parts/01-snow-globe-with-prompt-3840x2160-mp4/notes.txt', 'x'), /holds parts\/01-[a-z0-9-]+\/notes\.txt, which this tool did not put there/)
+    // the two files of the branch base with other bytes: they were written over
+    await against(put('vercel.json', '{"git":{"deploymentEnabled":true}}\n'), /holds a vercel\.json that this tool did not write/)
+    await against(put('.gitattributes', '*.part filter=lfs\n'), /holds a \.gitattributes that this tool did not write/)
+    // no manifest, a manifest that is none, a finished mark that the tool did not write, a part with other bytes
+    await against(drop(P.MANIFEST_PATH, P.DONE_PATH), /holds no parts\/manifest\.json/)
+    await against(put(P.MANIFEST_PATH, '{"format":"another/1"}'), /holds a parts\/manifest\.json that is no manifest of this tool/)
+    await against(put(P.DONE_PATH, '{"done":true}'), /holds a parts\/done\.json that this tool did not write/)
+    await against(put(aPart, randomBytes(PART)), /\.part, which is not the part its manifest names/)
+    // what is no plain file at all: another repository hung in, a link, a file that may be run
+    await against(entry(`160000 commit ${PIN}\thung-in`), /holds hung-in, which is no plain file \(160000 commit\)/)
+    const blob = g(base.origin, ['hash-object', '-w', '--stdin'], 'somewhere').trim()
+    await against((origin) => entry(`120000 blob ${g(origin, ['hash-object', '-w', '--stdin'], 'somewhere').trim()}\ta-link`)(origin), /holds a-link, which is no plain file \(120000 blob\)/)
+    expect(blob).toMatch(/^[0-9a-f]{40}$/)
+    // and the receiving end takes none of it for a sending either
+    const origin = path.join(root, 'origin-far.git')
+    copyFolder(base.origin, origin)
+    entry(`160000 commit ${PIN}\thung-in`)(origin)
+    const e = await refused(P.sums({ repo: origin, branch: BRANCH, scratch: path.join(root, 'scratch') }))
+    expect(e.code).toBe(P.CODE.EXTRA)
+    expect(e.message).toMatch(/holds hung-in, which is no plain file \(160000 commit\)/)
   })
 })

@@ -559,16 +559,22 @@ async function lsRemote(git, address, branch) {
   }
   return { ok: true, head: null }
 }
-/** Every file of a commit: path to git name. Reads trees only. */
+/** What a tree holds that is no plain file (another repository hung in, a link, a file that may be run), by its map. */
+const ODD = new WeakMap()
+const oddOf = (map) => ODD.get(map) ?? []
+/** Every plain file of a commit: path to git name. Reads trees only. What is no plain file is kept beside (oddOf). */
 async function treeOf(git, gitDir, commit) {
   const text = await must(git(['ls-tree', '-r', '-z', commit], { gitDir }), `reading the tree of ${commit}`)
   const map = new Map()
+  const odd = []
   for (const entry of text.split('\0')) {
     if (!entry) continue
     const tab = entry.indexOf('\t')
-    const [, type, oid] = entry.slice(0, tab).split(' ')
-    if (type === 'blob') map.set(entry.slice(tab + 1), oid)
+    const [mode, type, oid] = entry.slice(0, tab).split(' ')
+    if (mode === '100644' && type === 'blob') map.set(entry.slice(tab + 1), oid)
+    else odd.push({ path: entry.slice(tab + 1), mode, type })
   }
+  ODD.set(map, odd)
   return map
 }
 /** The files (blobs) that stand in this git folder itself. It lists the folder's own store and asks no remote for anything. */
@@ -765,8 +771,6 @@ async function partsFolder(git, clone, film, branch) {
   return gitDir
 }
 
-/** Is this tree nothing but a parts branch? Only such a branch is ever written on. */
-const onlyParts = (have) => [...have.keys()].every((p) => p === '.gitattributes' || p === 'vercel.json' || p.startsWith('parts/'))
 const sameMap = (a, b) => a.size === b.size && [...a].every(([k, v]) => b.get(k) === v)
 
 /**
@@ -894,6 +898,66 @@ export async function send(o) {
     }
     return r.head
   }
+  /**
+   * WHOSE THE BRANCH IS. This tool writes only on a branch that it made itself, and it knows such a branch by what
+   * it alone puts there: the two files of its base with its own bytes, a manifest of its format, the finished mark
+   * as it writes it for that manifest, and parts that this manifest names, each with the git name it holds for it.
+   * Anything else on the branch is another's. Then the call ends with code 24 and nothing on origin is rewritten or
+   * removed: not a file under parts/, not a vercel.json, not what another repository hung in.
+   */
+  const ownBranch = async (have) => {
+    const foreign = (what) => fail(CODE.FOREIGN, `the branch ${branch} of ${shown} ${what}. Nothing on it is changed. Name another branch for the parts, or take that away from the branch by hand`)
+    const odd = oddOf(have)
+    if (odd.length) foreign(`holds ${odd[0].path}, which is no plain file (${odd[0].mode} ${odd[0].type})`)
+    const outside = [...have.keys()].find((p) => p !== '.gitattributes' && p !== 'vercel.json' && !p.startsWith('parts/'))
+    if (outside !== undefined) foreign(`holds other work than film parts (${outside}); this tool never writes on such a branch`)
+    for (const [p, oid] of [['.gitattributes', attrOid], ['vercel.json', vercelOid]]) {
+      if (!have.has(p)) foreign(`holds no ${p}: it is no branch that this tool made`)
+      if (have.get(p) !== oid) foreign(`holds a ${p} that this tool did not write`)
+    }
+    const theirs = have.get(MANIFEST_PATH)
+    if (!theirs) foreign(`holds no ${MANIFEST_PATH}: it is no branch that this tool made`)
+    let there = manifest
+    let thereBytes = mBytes
+    if (theirs !== manifestOid) {
+      // a sending that stood there before: its manifest is read, from this folder or, by its git name, from origin
+      // into a small folder of its own inside the parts folder's git folder, which is taken away again
+      const aside = path.join(gitDir, `${NAME}-read`)
+      let from = gitDir
+      try {
+        if ((await git(['cat-file', '-e', theirs], { gitDir })).code !== 0) {
+          remove(aside)
+          await must(git(['init', '--quiet', '--template=', '--bare', aside]), 'git init for the manifest that stands on the branch')
+          const r = await git(['fetch', '--quiet', '--no-tags', address, theirs], { gitDir: aside, stallMs: STALL_SECONDS * 1000 })
+          if (r.code !== 0) fail(AUTH.test(r.stderr) ? CODE.ACCESS : CODE.FETCH, `the manifest that stands on ${branch} could not be read from ${shown}: ${said(r)}. Call the same line again`)
+          from = aside
+        }
+        const size = Number((await must(git(['cat-file', '-s', theirs], { gitDir: from }), 'reading the size of the manifest on the branch')).trim())
+        if (!(size <= 16 * MIB)) foreign(`holds a ${MANIFEST_PATH} of ${size} bytes, which is no manifest of this tool`)
+        const r = await git(['cat-file', 'blob', theirs], { gitDir: from })
+        if (r.code !== 0) fail(CODE.GIT, `git could not hand out the manifest that stands on ${branch}: ${said(r)}`)
+        thereBytes = r.stdout
+      } finally {
+        remove(aside)
+      }
+      try {
+        there = readManifest(thereBytes)
+      } catch (e) {
+        if (!(e instanceof PartsError)) throw e
+        foreign(`holds a ${MANIFEST_PATH} that is no manifest of this tool`)
+      }
+    }
+    const named = new Map()
+    for (const f of there.files) for (const p of f.parts) named.set(partPath(f, p), p.blob)
+    const doneThere = blobId(doneBytes(there, sha256(thereBytes)))
+    for (const [p, oid] of have) {
+      if (p === '.gitattributes' || p === 'vercel.json' || p === MANIFEST_PATH) continue
+      if (p === DONE_PATH) {
+        if (oid !== doneThere) foreign(`holds a ${DONE_PATH} that this tool did not write`)
+      } else if (!named.has(p)) foreign(`holds ${p}, which this tool did not put there`)
+      else if (named.get(p) !== oid) foreign(`holds ${p}, which is not the part its manifest names`)
+    }
+  }
   /** One push of one commit, tried again by itself. true when origin holds the commit. */
   const push = async (commit, parent, what, parts, bytes) => {
     // held before every push: the commit carries the vercel.json that switches deployments off
@@ -942,7 +1006,7 @@ export async function send(o) {
         if ((await git(['cat-file', '-e', `${head}^{commit}`], { gitDir })).code !== 0) continue
       }
       have = await treeOf(git, gitDir, head)
-      if (!onlyParts(have)) fail(CODE.FOREIGN, `the branch ${branch} of ${shown} holds other work than film parts; this tool never writes on such a branch. Name the parts branch`)
+      await ownBranch(have)
     }
     if (sameMap(have, whole)) {
       for (const p of order) dropBlob(gitDir, whole.get(p))
@@ -1316,6 +1380,8 @@ async function openSending(o, scratch) {
   if (left.code !== 1) fail(CODE.GIT, 'git kept a way to fetch by itself in the scratch place; nothing is read from there')
   const head = (await must(git(['rev-parse', '--verify', 'refs/film-parts/head^{commit}'], { gitDir: tip }), 'reading the head')).trim()
   const tree = await treeOf(git, tip, head)
+  const odd = oddOf(tree)
+  if (odd.length) fail(CODE.EXTRA, `the branch ${o.branch} of ${shown} holds ${odd[0].path}, which is no plain file (${odd[0].mode} ${odd[0].type}); a sending of this tool holds plain files alone`)
   // a server that does not know the filter sends the files with the commit: then they are read from there
   const here = await blobsHere(git, tip)
   const local = new Set([...tree.values()].filter((oid) => here.has(oid)))
