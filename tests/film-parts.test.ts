@@ -357,6 +357,26 @@ describe('film-parts: the tool itself', () => {
   })
 })
 
+describe('film-parts: what it says beside its own lines', () => {
+  it('feeds git a long stream in many pieces and node warns of nothing', async () => {
+    const dir = path.join(room(), 'store.git')
+    spawnSync('git', ['init', '--quiet', '--bare', dir])
+    const warnings: string[] = []
+    const on = (w: Error) => void warnings.push(`${w.name}: ${w.message}`)
+    process.on('warning', on)
+    const piece = randomBytes(65536)
+    async function* pieces() {
+      for (let i = 0; i < 96; i++) yield piece
+    }
+    const r = await P.runGit(['hash-object', '-w', '--no-filters', '--stdin'], { gitDir: dir, input: pieces() })
+    await new Promise((done) => setTimeout(done, 50))
+    process.off('warning', on)
+    expect(r.code).toBe(0)
+    expect(r.stdout.toString('utf8').trim()).toBe(P.blobId(Buffer.concat(Array.from({ length: 96 }, () => piece))))
+    expect(warnings).toEqual([])
+  })
+})
+
 describe.concurrent('film-parts: send, sums and join', () => {
   it('sends three films in parts and joins each to the same sum', async () => {
     const { root, origin, f, clone, result, lines } = await theSending()

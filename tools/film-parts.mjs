@@ -79,6 +79,8 @@ function read(word, args) {
 }
 
 const say = (line) => process.stdout.write(`${line}\n`)
+// a reader that stops reading early ends nothing here
+process.stdout.on('error', () => {})
 
 async function main() {
   const [word, ...args] = process.argv.slice(2)

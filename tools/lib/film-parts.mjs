@@ -311,8 +311,14 @@ export function runGit(args, o = {}) {
           sign()
           if (!child.stdin.write(chunk))
             await new Promise((r) => {
-              child.stdin.once('drain', r)
-              child.once('close', r)
+              // one wait, two ways out; the one that was not taken is taken off again, so that none piles up
+              const on = () => {
+                child.stdin.off('drain', on)
+                child.off('close', on)
+                r(undefined)
+              }
+              child.stdin.once('drain', on)
+              child.once('close', on)
             })
         }
         child.stdin.end()
@@ -1222,12 +1228,6 @@ export async function join(o) {
       if (size !== offset) fs.truncateSync(unfinished, offset)
     } else fs.closeSync(fs.openSync(unfinished, 'wx'))
     const resumed = proven
-    let peak = { scratchBytes: 0, targetBytes: 0, togetherBytes: 0 }
-    const fd = fs.openSync(unfinished, 'r+')
-    try {
-      for (const p of f.parts.slice(proven)) {
-        const at = partPath(f, p)
-        if (!s.tree.has(at)) break
     // the room, before a part is fetched: what is left of the file, and one part in the scratch place
     const leftBytes = f.bytes - offset
     if (leftBytes > 0) {
@@ -1241,6 +1241,12 @@ export async function join(o) {
       const freeScratch = oneDisk ? null : free(scratch)
       if (freeScratch !== null && freeScratch < needScratch) fail(CODE.ROOM, `the scratch place ${scratch} has ${freeScratch} bytes free; the join needs ${needScratch} there (one part and ${ROOM_MARGIN} beside). Name another with --scratch`)
     }
+    let peak = { scratchBytes: 0, targetBytes: 0, togetherBytes: 0 }
+    const fd = fs.openSync(unfinished, 'r+')
+    try {
+      for (const p of f.parts.slice(proven)) {
+        const at = partPath(f, p)
+        if (!s.tree.has(at)) break
         const h = createHash('sha256')
         let n = 0
         try {
