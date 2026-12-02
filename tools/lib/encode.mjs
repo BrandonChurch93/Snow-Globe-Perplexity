@@ -27,6 +27,8 @@ const EXACT = ['-map_metadata', '-1', '-fflags', '+bitexact']
 // holds the first piece's and every later piece carries its own among its pictures. These two rewrite them into one set
 // for the whole file without touching a picture, so a player that takes the header's alone shows the same film.
 const ONE_SET = 'h264_redundant_pps,h264_metadata=sample_aspect_ratio=1/1'
+// The pieces name the matrix and the range of their colours and leave the primaries and the transfer open: the same copy names all three.
+const COPY_TAGS = 'colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1'
 const TIMING_SLACK_FRAMES = 0.02
 const STILL_JPEG = { quality: 95, chromaSubsampling: '4:4:4' }
 
@@ -166,7 +168,7 @@ export async function join({ parts, out, container, fps, sound = null, audioKbps
   try {
     await ffmpeg([...args, ...wrap, tmp])
     if (oneSet) {
-      await ffmpeg(['-i', tmp, '-map', '0', '-c', 'copy', '-bsf:v', ONE_SET, ...wrap, `${tmp}.one`])
+      await ffmpeg(['-i', tmp, '-map', '0', '-c', 'copy', '-bsf:v', `${ONE_SET}:${COPY_TAGS}`, ...TAGS, ...wrap, `${tmp}.one`])
       fs.renameSync(`${tmp}.one`, tmp)
     }
   } finally {
@@ -607,6 +609,16 @@ export function probeStreams(file) {
   if (r.status !== 0) throw new Error(`ffprobe failed on ${file}: ${r.stderr}`)
   const j = JSON.parse(r.stdout)
   return { video: j.streams.filter((s) => s.codec_type === 'video'), audio: j.streams.filter((s) => s.codec_type === 'audio'), format: j.format }
+}
+
+/** The four colour values of a file, matrix / primaries / transfer / range, as its stream names them and as its first decoded picture carries them. */
+export function colourTags(file) {
+  const r = spawnSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-read_intervals', '%+#1', '-show_entries', 'stream=color_space,color_primaries,color_transfer,color_range:frame=color_space,color_primaries,color_transfer,color_range', '-of', 'json', file], { encoding: 'utf8' })
+  if (r.error) throw new Error(r.error.code === 'ENOENT' ? 'ffprobe was not found on this machine' : r.error.message)
+  if (r.status !== 0) throw new Error(`ffprobe failed on ${file}: ${r.stderr}`)
+  const j = JSON.parse(r.stdout)
+  const line = (v) => (v ? [v.color_space, v.color_primaries, v.color_transfer, v.color_range].map((x) => x ?? 'unknown').join(' / ') : 'none')
+  return { stream: line(j.streams?.[0]), picture: line(j.frames?.[0]) }
 }
 
 /** True when the index of an mp4 comes before its pictures, so it can start playing before it has all arrived. */
