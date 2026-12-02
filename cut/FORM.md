@@ -339,7 +339,7 @@ The second line joins the film with the strip and without sound, to read the cut
 7. Every picture of every piece was at or over the floor against its source when its machine encoded it.
 8. A source picture is at hand for the first and the last picture of every take and of every piece.
 9. The film's decoded pictures on those places are their source pictures, at or over the floor.
-10. At every cut the picture after it is nearer to the first source picture of its take than to the last source picture before the cut, and the picture before it the other way round.
+10. At every cut the picture after it is nearer to the first source picture of its take than to the last source picture before the cut, and the picture before it the other way round. A film of one take with no opening before it has no cut: the line holds for it and says so.
 11. The file carries one sequence set and one picture set, the header's own, and the same at every key frame.
 12. Its picture track is the only one, starts with the file at 0, holds the film's count of pictures, lasts as the file names it as long as that many pictures at the rate, steps a picture apart in decode time, and its last picture stands and ends where the last of that many stands and ends. Each is held to 0.02 of a picture.
 13. Its sound track is there and is the only one, starts with the picture at 0 as the file names it and by its first packet of sound, lasts as long as the picture, and its last packet of sound ends with the picture or within one packet after it. Each is held to 1 ms. Where the record names no sound, the line holds that the file has no sound track.

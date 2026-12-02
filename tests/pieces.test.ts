@@ -63,11 +63,11 @@ let planFile = ''
 let sha = ''
 let list: Any = {}
 const at = (...parts: string[]): string => path.join(root, ...parts)
-const takeAt = (i: number): number => list.takes.findIndex((t: Any) => i >= t.first && i <= t.last)
+const takeAt = (i: number, of: Any = list): number => of.takes.findIndex((t: Any) => i >= t.first && i <= t.last)
 
 /** A picture that is its frame's own: the ground of its take, a shade that follows the frame, and a bar that moves with it. */
-async function picture(i: number): Promise<Buffer> {
-  const [r, g, b] = BASE[takeAt(i) % BASE.length]!.map((v) => v + (i % 24) * 2)
+async function picture(i: number, of: Any = list): Promise<Buffer> {
+  const [r, g, b] = BASE[takeAt(i, of) % BASE.length]!.map((v) => v + (i % 24) * 2)
   const bar = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><rect x="${(i * 7) % (W - 120)}" y="${(i * 3) % (H - 80)}" width="120" height="80" fill="#f0f0f0"/></svg>`)
   return sharp({ create: { width: W, height: H, channels: 3, background: { r: r!, g: g!, b: b! } } }).composite([{ input: bar }]).png().toBuffer()
 }
@@ -76,9 +76,9 @@ async function machine(dir: string, frames: number[], change: Any = {}): Promise
   fs.mkdirSync(dir, { recursive: true })
   const record: Any = { plan: plan.id, planSha256: sha, engineHash: ENGINE, tier: 'draft', format: 'preview', fps: list.fps, frameCount: list.frameCount, renderer: 'a renderer of this test', browser: 'A Browser 1.2', assets: 'cccccccccccccccc', list, ...change, frames: {} }
   for (const i of frames) {
-    const bytes = await picture(i)
+    const bytes = await picture(i, record.list)
     fs.writeFileSync(path.join(dir, frameName(i)), bytes)
-    const several = list.shots.some((t: Any) => t.kind === 'globes' && i >= t.first && i <= t.last)
+    const several = record.list.shots.some((t: Any) => t.kind === 'globes' && i >= t.first && i <= t.last)
     record.frames[i] = { sha256: sha256(bytes), seconds: 1, camera: [0, 0, 0, 0, 0, 0, 16], shot: 'open', season: 'winter', ...(several ? { compositor: compositorHash() } : {}) }
   }
   fs.writeFileSync(path.join(dir, 'frames.json'), `${JSON.stringify(record, null, 2)}\n`)
@@ -711,6 +711,41 @@ describe('the colours of a film, read in its colour box and in its sequence head
     const { got, code } = await run({ proof: true, film, pieces: pieces() })
     expect(failed(got)).toEqual([COLOURS])
     expect(said(got)).toBe(`the colour box names bt709 / smpte170m / bt709 / tv, the sequence header names ${NAMED} and the first decoded picture ${NAMED}`)
+    expect(code).toBe(1)
+  }, 120_000)
+})
+
+describe('a film of one take with no opening before it has no cut, and the proof asks none of it (order 574, a should of the tools review)', () => {
+  const CUTS = 'at every cut the picture after it is nearer to the first source picture of its take than to the last one before the cut, and the picture before it the other way round'
+  const one: Plan = { id: 'test-one-take', shots: [{ id: 'open', kind: 'hold', season: 'winter', bars: 2, takes: [{ id: 'pull', beats: 8, shows: 'the pull back from the macro camera', from: 'macro', to: 'hero', ease: 'pull' }] }] }
+  const mine = (...parts: string[]): string => at('one-take', ...parts)
+  const failed = (got: Any): string[] => got.rows.filter((x: Any) => !x.ok).map((x: Any) => x.what)
+  const said = (got: Any): string => got.rows.find((x: Any) => x.what === CUTS)?.said ?? 'no such line'
+  let cut: Any = {}
+
+  beforeAll(async () => {
+    fs.mkdirSync(mine(), { recursive: true })
+    fs.writeFileSync(mine('plan.json'), JSON.stringify(one))
+    cut = await planCut(one)
+    await machine(mine('frames'), range(0, cut.frameCount - 1), { plan: one.id, planSha256: readPlan(mine('plan.json')).sha, fps: cut.fps, frameCount: cut.frameCount, list: cut })
+    wavFile(mine('film.wav'), cut.frameCount / cut.fps)
+    await run({ plan: mine('plan.json'), piece: true, fps: '60', frames: mine('frames'), first: '0', last: String(cut.frameCount - 1), out: mine('pieces') })
+    await run({ plan: mine('plan.json'), join: true, fps: '60', pieces: mine('pieces'), sound: mine('film.wav'), out: mine('film.mp4') })
+  }, 120_000)
+
+  it('holds on every line for such a film, and the line of the cuts says that it has none', async () => {
+    const { got, code } = await run({ plan: mine('plan.json'), proof: true, film: mine('film.mp4'), pieces: mine('pieces') })
+    expect([cut.takes.length, record(mine('film.mp4')).takes.length, record(mine('film.mp4')).withOpening, names(mine('pieces')).length]).toEqual([1, 1, false, 1])
+    expect(failed(got)).toEqual([])
+    expect(said(got)).toBe('the film is one take with no opening before it, so it has no cut and none is asked of it')
+    expect(got.cuts).toEqual([])
+    expect(got.ok).toBe(true)
+    expect(code).toBeUndefined()
+  }, 120_000)
+
+  it('still fails on the lines of the source pictures where none is at hand, and on those alone', async () => {
+    const { got, code } = await run({ plan: mine('plan.json'), proof: true, film: mine('film.mp4') })
+    expect(failed(got)).toEqual(['a source picture is at hand for the first and the last picture of every take and of every piece', `the film's decoded pictures on those places are their source pictures, ${FLOOR_DB} dB or more`])
     expect(code).toBe(1)
   }, 120_000)
 })

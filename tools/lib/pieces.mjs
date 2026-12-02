@@ -596,12 +596,14 @@ export async function proveFilm({ film, list = null, pieces = null, folders = []
   const cutCount = record.takes.length - 1 + (record.withOpening ? 1 : 0)
   row(
     'at every cut the picture after it is nearer to the first source picture of its take than to the last one before the cut, and the picture before it the other way round',
-    wrong.length === 0 && told.length > 0,
-    !told.length
-      ? 'no cut could be measured'
-      : wrong.length
-        ? `not so at ${few(wrong.map((c) => `the cut to ${c.take} at frame ${c.frame} (after it ${c.afterDb} dB from its own and ${c.afterOtherDb} dB from the other side, before it ${c.beforeDb} and ${c.beforeOtherDb})`), 4)}`
-        : `${told.length - alike.length} of the film's ${cutCount} cuts by ${CUT_MARGIN_DB} dB or more${alike.length ? `, and ${alike.length} ${alike.length === 1 ? 'is' : 'are'} not told apart by it (${few(alike.map((c) => `${c.take} at frame ${c.frame}`), 6)})` : ''}${told.length < cutCount ? `, and ${cutCount - told.length} could not be measured` : ''}`,
+    wrong.length === 0 && (told.length > 0 || cutCount === 0),
+    cutCount === 0 && !told.length
+      ? 'the film is one take with no opening before it, so it has no cut and none is asked of it'
+      : !told.length
+        ? 'no cut could be measured'
+        : wrong.length
+          ? `not so at ${few(wrong.map((c) => `the cut to ${c.take} at frame ${c.frame} (after it ${c.afterDb} dB from its own and ${c.afterOtherDb} dB from the other side, before it ${c.beforeDb} and ${c.beforeOtherDb})`), 4)}`
+          : `${told.length - alike.length} of the film's ${cutCount} cuts by ${CUT_MARGIN_DB} dB or more${alike.length ? `, and ${alike.length} ${alike.length === 1 ? 'is' : 'are'} not told apart by it (${few(alike.map((c) => `${c.take} at frame ${c.frame}`), 6)})` : ''}${told.length < cutCount ? `, and ${cutCount - told.length} could not be measured` : ''}`,
   )
   const sets = await parameterSets(film)
   const oneSet = !!sets && sets.header.sequence === 1 && sets.header.picture === 1 && sets.sequence === 1 && sets.picture === 1
