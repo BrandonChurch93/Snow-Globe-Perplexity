@@ -4443,6 +4443,22 @@
       ],
       "shot": "winter",
       "season": "winter"
+    },
+    "2952": {
+      "sha256": "4a6d0d0c52bdebbd7966e9204ca2308e3cd61f3083fb1d95f07c4219f79318db",
+      "seconds": 360.7,
+      "camera": [
+        228.126,
+        201.643,
+        1546.265,
+        10.028,
+        62,
+        430.07,
+        16
+      ],
+      "shot": "three-seen",
+      "season": "winter, spring, summer",
+      "compositor": "f7dd328437937533"
     }
   }
 }
