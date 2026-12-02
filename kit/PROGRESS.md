@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 429 · 2026-12-02 17:00 UTC
+Status 430 · 2026-12-02 17:31 UTC
 
-- `out/stills/status/status-429-1.jpg`: Still 873. Winter's first picture for the nineteenth publish at 1920x1080, the picture a visitor sees first while the globe loads, shown as its commit holds it; not live yet. The whole globe stands on the dark table before soft blue and gold lights out of focus. Under the glass, from left to right: a small fence, the cottage with lit windows, a string of lights along its roof and smoke rising from the chimney, the lamp burning between cottage and tree, and the tree with snow on its boughs, strings of small warm lights and a gold star at its top. Its foot is one piece of wood with roots running into the snow. Before them lies the frozen pond with the lamp's gleam on it. Frost ferns run up the left of the glass, icicles hang from the snowy collar of the dark carved base with its gold rims, and a white frost fern lies on the table under the base.
-- `out/stills/status/status-429-2.jpg`: Still 874. My own sheet of three shots of the film's review page at phone size, side by side on a dark ground, as its builder's first drop stands on this machine; not reviewed and not public yet. Left, the page's top: the film's poster with four globes in a row and a play disc on it, under it the position line and one row of controls with play, the time 0:00, the sound, HD, FULL HD and SAVE, then the title Snow Globe Seasons and the line One cottage under glass, four seasons, and a shake that turns each into the next, then the first small pictures in two columns. In the middle: eight small pictures of globes in two columns, the line Eight pictures set the bar before anything was built: each season at rest, and each in its storm, and under it a dark picture of the first build in plain shapes. Right: the heading One scene, four seasons with two short paragraphs, four close pictures of the same corner in winter, spring, summer and fall, and the heading The storm is the transition with its paragraph.
-- `out/stills/status/status-429-3.jpg`: Still: spring rest hero, hd, draft
-- `out/stills/status/status-429-4.jpg`: Still: winter landed hero, hd, draft
+- `out/stills/status/status-430-1.jpg`: Still 875. The film's review page at 1920x1080 in its builder's own shot of the final state, served on this machine; not uploaded, not reviewed and not public yet. Two parts of the page's reasoning stand on a near black ground, the words at the left and the pictures at the right. Above, Cut on the beat: two short paragraphs that say all 17 cuts fall on beats of the score at 100 beats a minute, and that each of the film's 4,608 frames is drawn on its own at 60 pictures a second. Beside them the whole film as one time line from left to right: each take a block in the colour of its season, blue for winter, rose for spring, sand for summer and orange for fall, the last take one block that runs through the seasons' colours, fine lines for the bars of the score and seven bright marks for the shakes, three single ones and two pairs near the end. Below, End on the whole year: two paragraphs on why the film no longer closes on winter, and beside them the last take's first and last picture, four globes in a row on the dark table. At the lower edge the first soft colour dots of the next part are cut by the picture's edge.
+- `out/stills/status/status-430-2.jpg`: Still 876. My own sheet of three of the review page builder's phone size shots of the final state, side by side on a dark ground; not uploaded, not reviewed and not public yet. Left, the top of the page with the film playing at 0:01: winter's globe in the player, under it the position line, the pause sign and the clock, the sound sign, the two copies HD and FULL HD with HD chosen, and SAVE; then the title Snow Globe Seasons with its line and the approved pictures in two columns. Middle: fall's approved picture beside the globe as built, the foot of winter's tree before and after with its words, and two rows of small frames, the first cut above the final cut, which run on past the right edge. Right: the last take's first and last picture with four globes, and under them the palette, rows of soft colour dots with their names for winter, spring and summer and the first dots of fall at the lower edge.
+- `out/stills/status/status-430-3.jpg`: Still: winter rest hero, hd, draft
+- `out/stills/status/status-430-4.jpg`: Still: fall landed hero, hd, draft
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-12-02 17:00 UTC
-clock: phase 6, tick of 22.6 minutes
-phase 6: 158.17 h used of its 12.00 h box
-allowance (after the review): 158.17 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 158.17 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-12-02 17:31 UTC
+clock: phase 6, tick of 31.4 minutes
+phase 6: 158.70 h used of its 12.00 h box
+allowance (after the review): 158.70 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 158.70 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
