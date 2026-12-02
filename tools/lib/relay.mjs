@@ -279,3 +279,96 @@ export function readAfter({ clone, who, after }) {
   const seen = look(clone, who, after)
   return { entries: seen.entries, open: seen.open, faults: seen.faults, pulled: pulled.ok && !seen.missing, error: pulled.ok ? seen.missing : pulled.err }
 }
+
+/**
+ * The word `wait`: blocks until a whole Builder entry in order numbered above `after` is there (NEW) or `seconds` have passed
+ * (WAITING). The clock and the sleep are handed in, so a test waits for nothing. Returns what the word prints:
+ * `{ state, entries, shown, stops, open, faults, pull, alive, error }`. `entries` are the new ones in order, `shown` those and
+ * every whole entry after `after` that holds STOP, `stops` the numbers of these, `pull` the words of the first pull that failed,
+ * `alive` what `say` returned for the entry the word added itself.
+ */
+export async function waitForBuilder({ clone, after, seconds = 540, every = 60, aliveMinutes = 30, now = () => Date.now(), sleep = (ms) => new Promise((done) => setTimeout(done, ms)) }) {
+  const start = now()
+  const out = { state: 'WAITING', entries: [], shown: [], stops: [], open: null, faults: [], pull: null, alive: null, error: null }
+  // The page names no last line for a folder that is no clone of the channel: FAIL, as the other words say it.
+  if (!branchOf(clone) || !fs.existsSync(logOf(clone, 'builder'))) return { ...out, state: 'FAIL', error: `${clone} is no clone of the channel.` }
+  let known = null
+  let aliveAt = 0
+  for (;;) {
+    if (aliveMinutes > 0) {
+      const last = Number(git(clone, ['log', '-1', '--format=%ct', '--', 'relay/from-pc.md']).out.trim()) * 1000
+      if (now() - Math.max(last || 0, aliveAt) > aliveMinutes * 60000) {
+        // One try in every stretch of aliveMinutes: a failed push ends nothing, the commit goes up with the next push.
+        aliveAt = now()
+        out.alive = say({ clone, who: 'pc', text: `ALIVE: waiting for a Builder entry after BUILDER ${after}.`, now: new Date(now()) })
+      }
+    }
+    const pulled = pull(clone, 'pc')
+    if (!pulled.ok) out.pull ??= pulled.err
+    const seen = look(clone, 'builder', after)
+    // A STOP is obeyed at once: an entry out of order that holds one and came while the word blocked ends the wait, as WAITING.
+    const came = known ? seen.stops.filter((e) => !known.has(e.line)) : []
+    known ??= new Set(seen.stops.map((e) => e.line))
+    const left = seconds * 1000 - (now() - start)
+    if (seen.entries.length || came.length || left <= 0) {
+      const shown = [...new Set([...seen.entries, ...seen.stops])].sort((a, b) => a.line - b.line)
+      return { ...out, state: seen.entries.length ? 'NEW' : 'WAITING', entries: seen.entries, shown, stops: seen.stops.map((e) => e.n), open: seen.open, faults: seen.faults }
+    }
+    await sleep(Math.min(every * 1000, left))
+  }
+}
+
+/**
+ * The word `init`: makes in `dir` a repository with one commit on the orphan branch, holding the two texts as they stand in the
+ * commit `tool` with their placeholders filled, the two logs with their first line, and vercel.json. `origin` is `repo`.
+ * Returns `{ ok, branch, sha, dir, pushed, error }`.
+ */
+export function makeChannel({ repoDir, tool, repo, branch, renderBranch, partsBranch, dir, push = false }) {
+  const fail = (error, sha = null) => ({ ok: false, branch, sha, dir, pushed: false, error })
+  if (!/^[0-9a-f]{40}$/.test(String(tool))) return fail('The commit of the tool is named by its 40 characters, lower case.')
+  for (const [name, value] of Object.entries({ repo, branch, renderBranch, partsBranch, dir })) {
+    if (typeof value !== 'string' || !value.trim()) return fail(`No value for ${name}.`)
+  }
+  if (fs.existsSync(dir) && (!fs.statSync(dir).isDirectory() || fs.readdirSync(dir).length)) return fail(`The folder ${dir} is there already and is not empty.`)
+  const values = { REPO: repo, RELAY_BRANCH: branch, RENDER_BRANCH: renderBranch, PARTS_BRANCH: partsBranch, TOOL_COMMIT: tool }
+  const texts = {}
+  for (const name of ['README.md', 'KICKOFF.md']) {
+    const shown = git(repoDir, ['show', `${tool}:tools/relay/${name}`])
+    if (shown.code !== 0) return fail(`tools/relay/${name} cannot be read in the commit ${tool}: ${why(shown)}`)
+    try {
+      texts[name] = fill(shown.out, values)
+    } catch (e) {
+      return fail(`tools/relay/${name}: ${e instanceof Error ? e.message : e}.`)
+    }
+  }
+  if (git(repoDir, ['check-ref-format', `refs/heads/${branch}`]).code !== 0) return fail(`${branch} is no name a branch can have.`)
+  if (push) {
+    // Asked before anything is made: a channel that is on origin already is never made a second time.
+    const there = git(repoDir, ['ls-remote', '--heads', repo, `refs/heads/${branch}`])
+    if (there.code !== 0) return fail(`origin cannot be asked for the branch: ${why(there)}`)
+    if (there.out.split(/\r?\n/).some((l) => l.split('\t')[1] === `refs/heads/${branch}`)) return fail(`The branch ${branch} is on origin already.`)
+  }
+  fs.mkdirSync(path.join(dir, 'relay'), { recursive: true })
+  fs.writeFileSync(path.join(dir, 'relay', 'README.md'), texts['README.md'])
+  fs.writeFileSync(path.join(dir, 'relay', 'KICKOFF.md'), texts['KICKOFF.md'])
+  fs.writeFileSync(path.join(dir, 'relay', 'from-builder.md'), `${HEADS.builder}\n`)
+  fs.writeFileSync(path.join(dir, 'relay', 'from-pc.md'), `${HEADS.pc}\n`)
+  fs.writeFileSync(path.join(dir, 'vercel.json'), VERCEL_JSON)
+  const steps = [
+    ['init', ['init', '--quiet']],
+    ['symbolic-ref', ['symbolic-ref', 'HEAD', `refs/heads/${branch}`]],
+    ['remote add', ['remote', 'add', 'origin', repo]],
+    // The bytes go in as they were written, whatever core.autocrlf is on this machine.
+    ['add', ['-c', 'core.autocrlf=false', 'add', '--', 'relay', 'vercel.json']],
+    ['commit', [...ident('builder'), 'commit', '--quiet', '-m', `channel ${branch}: the two texts, the two logs, vercel.json`, '-m', TRAILER]],
+  ]
+  for (const [name, args] of steps) {
+    const r = git(dir, args)
+    if (r.code !== 0) return fail(`git ${name} failed in ${dir}: ${why(r)}`)
+  }
+  const sha = git(dir, ['rev-parse', 'HEAD']).out.trim()
+  if (!push) return { ok: true, branch, sha, dir, pushed: false, error: null }
+  const pushed = git(dir, ['push', 'origin', branch])
+  if (pushed.code !== 0) return fail(`The channel is made in ${dir} at ${sha}, but the push failed: ${why(pushed)}`, sha)
+  return { ok: true, branch, sha, dir, pushed: true, error: null }
+}
