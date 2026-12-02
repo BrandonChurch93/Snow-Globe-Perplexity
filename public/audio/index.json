@@ -1,0 +1,160 @@
+{
+  "version": 1,
+  "bytes": 4378752,
+  "files": [
+    {
+      "file": "sprite.mp3",
+      "bytes": 407232
+    },
+    {
+      "file": "amb-winter.mp3",
+      "bytes": 490752
+    },
+    {
+      "file": "amb-spring.mp3",
+      "bytes": 455040
+    },
+    {
+      "file": "amb-summer.mp3",
+      "bytes": 455040
+    },
+    {
+      "file": "amb-fall.mp3",
+      "bytes": 453312
+    },
+    {
+      "file": "music-fall.mp3",
+      "bytes": 529344
+    },
+    {
+      "file": "music-spring.mp3",
+      "bytes": 529344
+    },
+    {
+      "file": "music-summer.mp3",
+      "bytes": 529344
+    },
+    {
+      "file": "music-winter.mp3",
+      "bytes": 529344
+    }
+  ],
+  "sprites": {
+    "lift": {
+      "file": "sprite.mp3",
+      "start": 0.1,
+      "seconds": 0.5,
+      "gain": 0.16674
+    },
+    "shake-spring": {
+      "file": "sprite.mp3",
+      "start": 0.9,
+      "seconds": 2.177,
+      "gain": 0.32923
+    },
+    "glass-clink": {
+      "file": "sprite.mp3",
+      "start": 3.377,
+      "seconds": 0.3,
+      "gain": 0.07391
+    },
+    "music-box": {
+      "file": "sprite.mp3",
+      "start": 3.977,
+      "seconds": 1.95,
+      "gain": 0.4764
+    },
+    "ui-tick": {
+      "file": "sprite.mp3",
+      "start": 6.227,
+      "seconds": 0.08,
+      "gain": 0.3034
+    },
+    "ui-sound-on": {
+      "file": "sprite.mp3",
+      "start": 6.607,
+      "seconds": 0.4,
+      "gain": 0.2346
+    },
+    "ui-send": {
+      "file": "sprite.mp3",
+      "start": 7.307,
+      "seconds": 0.3,
+      "gain": 0.41906
+    },
+    "riser": {
+      "file": "sprite.mp3",
+      "start": 7.907,
+      "seconds": 1.2,
+      "gain": 0.18047
+    },
+    "shake-winter": {
+      "file": "sprite.mp3",
+      "start": 9.407,
+      "seconds": 2.177,
+      "gain": 0.32923
+    },
+    "shake-summer": {
+      "file": "sprite.mp3",
+      "start": 11.884,
+      "seconds": 2.24077,
+      "gain": 0.32862
+    },
+    "shake-fall": {
+      "file": "sprite.mp3",
+      "start": 14.42477,
+      "seconds": 2.177,
+      "gain": 0.23308
+    }
+  },
+  "loops": {
+    "amb-winter": {
+      "file": "amb-winter.mp3",
+      "loopStart": 0.2,
+      "loopSeconds": 20,
+      "gain": 0.06392
+    },
+    "amb-spring": {
+      "file": "amb-spring.mp3",
+      "loopStart": 0.2,
+      "loopSeconds": 18.5,
+      "gain": 0.23136
+    },
+    "amb-summer": {
+      "file": "amb-summer.mp3",
+      "loopStart": 0.2,
+      "loopSeconds": 18.5,
+      "gain": 0.06816
+    },
+    "amb-fall": {
+      "file": "amb-fall.mp3",
+      "loopStart": 0.2,
+      "loopSeconds": 18.435,
+      "gain": 0.08879
+    },
+    "music-fall": {
+      "file": "music-fall.mp3",
+      "loopStart": 0.2,
+      "loopSeconds": 21.5999,
+      "gain": 0.32271
+    },
+    "music-spring": {
+      "file": "music-spring.mp3",
+      "loopStart": 0.2,
+      "loopSeconds": 21.6021,
+      "gain": 0.385
+    },
+    "music-summer": {
+      "file": "music-summer.mp3",
+      "loopStart": 0.2,
+      "loopSeconds": 21.5996,
+      "gain": 0.45505
+    },
+    "music-winter": {
+      "file": "music-winter.mp3",
+      "loopStart": 0.2,
+      "loopSeconds": 21.6006,
+      "gain": 0.30501
+    }
+  }
+}
