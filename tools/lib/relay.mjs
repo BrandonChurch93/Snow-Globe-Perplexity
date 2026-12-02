@@ -309,3 +309,51 @@ function filesProblem(clone, files) {
   }
   return null
 }
+
+/**
+ * Adds an entry to a side's log, commits it and pushes it. A refused push is pulled (a merge) and pushed again.
+ * The commit is made although the push fails: it goes up with the next push.
+ * @returns {{ n: number, head: string | null, pushed: boolean, tries: number, error: string | null }}
+ */
+export function say({ clone, who, text, files = [], now = new Date(), tries = 5 }) {
+  mustBeSide(who)
+  const nothing = (error) => ({ n: 0, head: null, pushed: false, tries: 0, error })
+  const noClone = cloneProblem(clone)
+  if (noClone) return nothing(noClone)
+  const first = pull(clone, who)
+  const problem = bodyProblem(text) ?? filesProblem(clone, files)
+  if (problem) return nothing(problem)
+
+  const log = logPath(clone, who)
+  const before = fs.readFileSync(log, 'utf8')
+  const n = nextNumber(before, who)
+  // The entry takes the line ends the log has in this clone, so that the file stays of one kind whatever core.autocrlf is.
+  const eol = before.includes('\r\n') ? '\r\n' : '\n'
+  const joint = before === '' || before.endsWith('\n') ? '' : '\n'
+  fs.appendFileSync(log, (joint + formatEntry({ who, n, time: mountainTime(now), body: text })).replace(/\n/g, eol))
+  for (const file of files) {
+    const target = path.join(clone, 'relay', 'files', path.basename(String(file)))
+    fs.mkdirSync(path.dirname(target), { recursive: true })
+    if (!fs.existsSync(target)) fs.copyFileSync(file, target)
+  }
+
+  const side = asSide(who)
+  const kept = (pushed, count, error) => ({ n, head: headOf(clone), pushed, tries: count, error })
+  const added = git(clone, ['add', '--', 'relay'])
+  if (added.code !== 0) return kept(false, 0, `The entry is in the log and not committed: ${oneLine(added.err)}`)
+  const committed = git(clone, [...side.c, 'commit', '--quiet', ...messageOf(who, `${SIDES[who].word} entry ${n}`)], { env: side.env })
+  if (committed.code !== 0) return kept(false, 0, `The entry is in the log and not committed: ${oneLine(committed.err || committed.out)}`)
+  if (!first.ok) return kept(false, 0, `the pull before it failed (${first.err})`)
+
+  const branch = branchOf(clone)
+  let error = null
+  for (let count = 1; count <= tries; count++) {
+    const pushed = git(clone, ['push', '--quiet', 'origin', `HEAD:${branch}`])
+    if (pushed.code === 0) return kept(true, count, null)
+    error = oneLine(pushed.err) || `git push ended with code ${pushed.code}`
+    if (count === tries) break
+    const again = pull(clone, who)
+    if (!again.ok) return kept(false, count, `${error} | and the pull after it failed (${again.err})`)
+  }
+  return kept(false, tries, error)
+}
