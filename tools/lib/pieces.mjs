@@ -8,7 +8,7 @@ import { PACK_DIRS, openPack, packLine, packServed } from './openingpack.mjs'
 import { machineId } from './browser.mjs'
 import { cutDifference, frameName, planCut, readPlan, stepProblems } from './drawn.mjs'
 import { otherCompositor } from './globes-hash.mjs'
-import { chunkVideoArgs, decodedHashes, encodeFrames, framePsnr, join, keyFrames, probe, probeLine, soundSeconds, timing, toolVersions, videoSettings } from './encode.mjs'
+import { chunkVideoArgs, decodedHashes, encodeFrames, framePsnr, join, keyFrames, parameterSets, probe, probeLine, soundSeconds, timing, toolVersions, videoSettings } from './encode.mjs'
 
 // Order 531. The final film of a plan from the frames that several machines drew: each machine encodes stretches of its
 // own folder into pieces, the pieces travel, and one machine joins them without encoding the picture again. cut/FORM.md,
@@ -432,7 +432,7 @@ export async function joinFilm({ cut, opening = null, sound = null, silent = fal
     fs.rmSync(part, { force: true })
     return new Error(`the film is not written: ${why}`)
   }
-  await join({ parts: pieces.map((p) => ({ file: p.file, frames: p.record.frames })), out: part, container: cfg.export.container, fps: of.fps, sound: sound ? { file: sound, offsetSeconds: 0 } : null })
+  await join({ parts: pieces.map((p) => ({ file: p.file, frames: p.record.frames })), out: part, container: cfg.export.container, fps: of.fps, sound: sound ? { file: sound, offsetSeconds: 0 } : null, oneSet: true })
   const seen = probe(part)
   const format = formatById(of.format)
   if (seen.frames !== frames) throw fail(`it holds ${seen.frames} pictures, and its pieces hold ${frames}`)
@@ -596,6 +596,17 @@ export async function proveFilm({ film, list = null, pieces = null, folders = []
       : wrong.length
         ? `not so at ${few(wrong.map((c) => `the cut to ${c.take} at frame ${c.frame} (after it ${c.afterDb} dB from its own and ${c.afterOtherDb} dB from the other side, before it ${c.beforeDb} and ${c.beforeOtherDb})`), 4)}`
         : `${told.length - alike.length} of the film's ${cutCount} cuts by ${CUT_MARGIN_DB} dB or more${alike.length ? `, and ${alike.length} ${alike.length === 1 ? 'is' : 'are'} not told apart by it (${few(alike.map((c) => `${c.take} at frame ${c.frame}`), 6)})` : ''}${told.length < cutCount ? `, and ${cutCount - told.length} could not be measured` : ''}`,
+  )
+  const sets = await parameterSets(film)
+  const oneSet = !!sets && sets.header.sequence === 1 && sets.header.picture === 1 && sets.sequence === 1 && sets.picture === 1
+  row(
+    "the file carries one sequence set and one picture set, the header's own, and the same at every key frame",
+    oneSet,
+    !sets
+      ? 'no header with the sets of h264 pictures was found in the file'
+      : oneSet
+        ? `1 and 1 in the header, and the same two at ${sets.withSets} of the film's ${sets.keyFrames} key frames${sets.withSets < sets.keyFrames ? ', the others carry none' : ''}`
+        : `${sets.sequence} sequence ${sets.sequence === 1 ? 'set' : 'sets'} and ${sets.picture} picture ${sets.picture === 1 ? 'set' : 'sets'} in the file, ${sets.header.sequence} and ${sets.header.picture} of them in the header, and ${sets.other} of ${sets.keyFrames} key frames carry a set that is not the header's`,
   )
   const ok = rows.every((r) => r.ok)
   const firsts = record.takes.filter((t) => measured.some((m) => m.track === 'cut' && m.frame === t.first)).length

@@ -1,0 +1,120 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { spawnSync } from 'node:child_process'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { joinCovers } from '../tools/lib/frames.mjs'
+import { decodedHashes, haveFfmpeg, join, parameterSets, startsFast } from '../tools/lib/encode.mjs'
+import { currentSeasonHashes } from '../tools/lib/page.mjs'
+import { engineHash, fileSha } from '../tools/lib/hashes.mjs'
+import { readJson } from '../tools/lib/paths.mjs'
+
+// Order 568. The pieces of a film come from several encodes, and each encode writes parameter sets of its own. Joined as
+// they are, the film's header holds the first piece's sets and every later piece carries its own among its pictures: a
+// player that takes the header's alone shows other pictures. The join of the films and of the loop now rewrites them
+// into one set for the whole file. Nothing is drawn here: the pieces are stand-ins of twelve pictures made by ffmpeg,
+// the second to another quality (its picture set differs) and the third without an aspect ratio (its sequence set differs).
+const FPS = 30
+const FRAMES = 12
+const ENCODES: [string, number][] = [
+  ['setsar=1/1', 18],
+  ['setsar=1/1', 30],
+  ['setsar=0', 18],
+]
+
+describe.skipIf(!haveFfmpeg())('one set of parameters for a film joined from several encodes (order 568)', () => {
+  let dir = ''
+  let files: string[] = []
+  let wav = ''
+  const at = (name: string): string => path.join(dir, name)
+  const parts = () => files.map((file) => ({ file, frames: FRAMES }))
+  const sound = (): never => ({ file: wav, offsetSeconds: 0 }) as never
+  const pictures = (file: string): string[] => decodedHashes(file).frames.map((f: { hash: string }) => f.hash)
+  const soundMd5 = (file: string): string => spawnSync('ffmpeg', ['-v', 'error', '-nostdin', '-i', file, '-map', '0:a:0', '-c', 'copy', '-f', 'md5', '-'], { encoding: 'utf8' }).stdout.trim()
+
+  /** What a player shows that takes the sets of the header alone: every set after the first of its kind is taken out. */
+  function headerAlone(file: string): { hashes: string[]; said: string } {
+    const stream = spawnSync('ffmpeg', ['-v', 'error', '-nostdin', '-i', file, '-map', '0:v:0', '-c', 'copy', '-bsf:v', 'h264_mp4toannexb', '-f', 'h264', '-'], { maxBuffer: 1 << 26 }).stdout
+    const code = Buffer.from([0, 0, 1])
+    const starts: number[] = []
+    for (let i = stream.indexOf(code); i >= 0; i = stream.indexOf(code, i + 3)) starts.push(i)
+    const seen = new Set<number>()
+    const kept: Buffer[] = []
+    starts.forEach((s, k) => {
+      const type = stream[s + 3]! & 31
+      const first = !seen.has(type)
+      seen.add(type)
+      if ((type === 7 || type === 8) && !first) return
+      kept.push(stream.subarray(s, starts[k + 1] ?? stream.length))
+    })
+    const raw = `${file}.header-alone.h264`
+    fs.writeFileSync(raw, Buffer.concat(kept))
+    const shown = spawnSync('ffmpeg', ['-v', 'error', '-nostdin', '-framerate', String(FPS), '-i', raw, '-f', 'framehash', '-hash', 'sha256', '-'], { encoding: 'utf8', maxBuffer: 1 << 26 })
+    const hashes = shown.stdout.split('\n').filter((l) => l && !l.startsWith('#')).map((l) => l.split(',').pop()!.trim())
+    return { hashes, said: shown.stderr.trim() }
+  }
+
+  beforeAll(async () => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'one-set-'))
+    files = ENCODES.map(([filter, crf], i) => {
+      const file = at(`piece-${i}.mp4`)
+      const made = spawnSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', `testsrc2=size=128x72:rate=${FPS}:duration=${FRAMES / FPS}`, '-frames:v', String(FRAMES), '-vf', filter, '-pix_fmt', 'yuv420p', '-c:v', 'libx264', '-bf', '2', '-crf', String(crf), file], { encoding: 'utf8' })
+      expect(made.status, `ffmpeg could not make the stand-in piece: ${made.stderr}`).toBe(0)
+      return file
+    })
+    wav = at('sound.wav')
+    const toned = spawnSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', `sine=frequency=330:sample_rate=48000:duration=${(FRAMES * ENCODES.length) / FPS}`, '-ac', '2', '-c:a', 'pcm_s16le', wav], { encoding: 'utf8' })
+    expect(toned.status, `ffmpeg could not make the stand-in sound: ${toned.stderr}`).toBe(0)
+    await join({ parts: parts(), out: at('plain.mp4'), container: 'mp4', fps: FPS, sound: sound() })
+    await join({ parts: parts(), out: at('mended.mp4'), container: 'mp4', fps: FPS, sound: sound(), oneSet: true })
+  }, 120_000)
+
+  afterAll(() => {
+    if (dir) fs.rmSync(dir, { recursive: true, force: true })
+  })
+
+  it('finds one sequence set and one picture set in each piece, and those in its header alone', async () => {
+    for (const file of files) expect(await parameterSets(file)).toEqual({ header: { sequence: 1, picture: 1 }, sequence: 1, picture: 1, keyFrames: 1, withSets: 0, other: 0 })
+  }, 60_000)
+
+  it('finds two of each in a join as it was, and two of its three key frames with a set that is not the header\'s', async () => {
+    expect(await parameterSets(at('plain.mp4'))).toEqual({ header: { sequence: 1, picture: 1 }, sequence: 2, picture: 2, keyFrames: 3, withSets: 3, other: 2 })
+  }, 60_000)
+
+  it('finds one of each in the mended join: the header\'s own at each of its three key frames', async () => {
+    expect(await parameterSets(at('mended.mp4'))).toEqual({ header: { sequence: 1, picture: 1 }, sequence: 1, picture: 1, keyFrames: 3, withSets: 3, other: 0 })
+  }, 60_000)
+
+  it('changes no picture and no sound: the mended join decodes to the pictures of its pieces, its sound is the same packets, and its index stands at the front', () => {
+    const own = files.flatMap((f) => pictures(f))
+    expect(own.length).toBe(FRAMES * ENCODES.length)
+    expect(pictures(at('plain.mp4'))).toEqual(own)
+    expect(pictures(at('mended.mp4'))).toEqual(own)
+    expect(decodedHashes(at('mended.mp4')).ok).toBe(true)
+    expect(soundMd5(at('mended.mp4'))).toMatch(/^MD5=[0-9a-f]{32}$/)
+    expect(soundMd5(at('mended.mp4'))).toBe(soundMd5(at('plain.mp4')))
+    expect([startsFast(at('plain.mp4')), startsFast(at('mended.mp4'))]).toEqual([true, true])
+  }, 60_000)
+
+  it('shows a player that takes the header\'s sets alone the pictures of the film where the join is mended, and other pictures of the second piece where it is not', () => {
+    const own = pictures(at('mended.mp4'))
+    const mended = headerAlone(at('mended.mp4'))
+    expect(mended.said).toBe('')
+    expect(mended.hashes).toEqual(own)
+    const plain = headerAlone(at('plain.mp4'))
+    expect(plain.hashes.slice(0, FRAMES)).toEqual(own.slice(0, FRAMES))
+    expect(plain.hashes.slice(FRAMES, 2 * FRAMES).filter((h, k) => h !== own[FRAMES + k]).length).toBe(FRAMES)
+  }, 60_000)
+
+  it('joins a loop into one set where the join is asked for it, with a record that names the bytes of the mended file, and leaves every other join as it was', async () => {
+    const seasons = currentSeasonHashes()
+    const covers = [{ parts: files.map((file, i) => ({ file, first: i * FRAMES, last: i * FRAMES + FRAMES - 1, frames: FRAMES, record: { engineHash: engineHash(), seasonHashes: seasons, format: 'hd', tier: 'final', assets: 'full', diagnostic: '', browser: 'a stand-in browser', graphics: 'software', machine: `stand-in ${i}`, kind: 'loop', shot: 'stand-in', sha256: fileSha(file) } })) }]
+    const loop = await joinCovers({ covers, out: at('loop.mp4'), container: 'mp4', fps: FPS, extra: { loop: true }, oneSet: true })
+    expect(await parameterSets(at('loop.mp4'))).toEqual({ header: { sequence: 1, picture: 1 }, sequence: 1, picture: 1, keyFrames: 3, withSets: 3, other: 0 })
+    expect(loop.record.sha256).toBe(fileSha(at('loop.mp4')))
+    expect(readJson(at('loop.mp4.json')).sha256).toBe(fileSha(at('loop.mp4')))
+    expect(pictures(at('loop.mp4'))).toEqual(files.flatMap((f) => pictures(f)))
+    await joinCovers({ covers, out: at('as-it-was.mp4'), container: 'mp4', fps: FPS })
+    expect(await parameterSets(at('as-it-was.mp4'))).toMatchObject({ sequence: 2, picture: 2, other: 2 })
+  }, 240_000)
+})
