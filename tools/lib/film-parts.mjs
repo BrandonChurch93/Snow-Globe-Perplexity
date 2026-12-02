@@ -29,8 +29,9 @@
 // HOW THE OTHER END NEEDS NO MORE ROOM THAN THE FILE AND ONE PART: it fetches the branch's last commit without its
 // files (--depth 1 --filter=blob:none), then each part alone by its git name into a folder that is removed after it.
 // Exactly: what is joined so far, the part in hand, and about 12,000 bytes that git writes beside a part (MEASURED
-// against GitHub: 145,636,263 bytes at the most for a file of 120,000,000). A file whose last part is a whole one
-// therefore stands about 12,000 bytes above "the file and one part"; the room is asked for with 64 MiB beside.
+// against GitHub: 145,636,286 bytes at the most for a file of 120,000,000 whose last part has 25,628,160). A file
+// whose last part is a whole one therefore stands about 12,000 bytes above "the file and one part"; the room is
+// asked for with 64 MiB beside.
 // No word here clones a repository, and nothing is fetched into the repository the command is called from. The
 // folder of the branch's head keeps neither origin's address nor git's promise to fetch a missing file by itself.
 import fs from 'node:fs'
