@@ -1,0 +1,93 @@
+{
+  "kind": "piece",
+  "track": "cut",
+  "plan": "cine-8a",
+  "planSha256": "f2af03666bd6ac307fce62e618dae395e2b28eab2a642dec1e8edd7ffdc1e5d8",
+  "cutSha256": "a1817a433f4ac99d16747a63a91fc2bb3368c437fbdf3353416b47ee2dc623ff",
+  "engineHash": "62116dac6f36b935",
+  "tier": "final",
+  "format": "hd",
+  "fps": 60,
+  "filmFps": 60,
+  "frameCount": 4608,
+  "step": 1,
+  "first": 2736,
+  "last": 2879,
+  "frames": 144,
+  "framesSha256": "52e89630401dc3065694ac494fc60792c109ea4ac08dafe94458f306b543ab48",
+  "settings": {
+    "codec": "h264",
+    "container": "mp4",
+    "fps": 60,
+    "width": 1920,
+    "height": 1080,
+    "mbps": 20,
+    "gopSeconds": 2
+  },
+  "firstSha256": "d960357b281944da11035237d7a033b73d3c41a456948ce5275b59752d1a1c6d",
+  "lastSha256": "81468d7ce204792c21ca190d96fde4ae0283f2aaaef87b9c642e516cfaf69529",
+  "witness": {
+    "first": "piece-002736-002879.first.png",
+    "last": "piece-002736-002879.last.png"
+  },
+  "source": {
+    "folder": "out/work/all-564",
+    "renderer": "lavapipe",
+    "browser": "Google Chrome for Testing 147.0.7727.15",
+    "assets": "28a83975fcfd9ac1"
+  },
+  "encoder": [
+    "-c:v",
+    "libx264",
+    "-preset",
+    "slow",
+    "-profile:v",
+    "high",
+    "-pix_fmt",
+    "yuv420p",
+    "-b:v",
+    "20000k",
+    "-maxrate",
+    "30000k",
+    "-bufsize",
+    "40000k",
+    "-g",
+    "120",
+    "-keyint_min",
+    "120",
+    "-sc_threshold",
+    "0",
+    "-bf",
+    "2",
+    "-x264-params",
+    "aq-mode=3",
+    "-threads",
+    "1",
+    "-flags:v",
+    "+cgop+bitexact"
+  ],
+  "tools": {
+    "ffmpeg": "8.0.1-3ubuntu2",
+    "x264": "core 165",
+    "node": "v20.20.2"
+  },
+  "keyFrames": [
+    0,
+    120
+  ],
+  "decodedSha256": "0bc9e48d88a729d47db0fa00c6be735835d1d2fb7af48e16e04a3925f8c0336e",
+  "psnr": {
+    "floorDb": 36,
+    "leastDb": 47.07,
+    "leastFrame": 2777,
+    "meanDb": 47.96,
+    "firstDb": 50.84,
+    "lastDb": 47.12,
+    "under": []
+  },
+  "encodeSeconds": 46.33,
+  "madeOn": "space-sandbox · 4 x Intel(R) Xeon(R) Processor @ 2.90GHz · 7957 MB",
+  "time": "2026-12-02T10:46:01.941Z",
+  "bytes": 5979889,
+  "sha256": "7094623db476edb5f430abdb1486d98152c5d5db6c5661c9d1fa03702efb5b65"
+}

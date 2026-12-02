@@ -1,0 +1,92 @@
+{
+  "kind": "piece",
+  "track": "cut",
+  "plan": "cine-8a",
+  "planSha256": "f2af03666bd6ac307fce62e618dae395e2b28eab2a642dec1e8edd7ffdc1e5d8",
+  "cutSha256": "a1817a433f4ac99d16747a63a91fc2bb3368c437fbdf3353416b47ee2dc623ff",
+  "engineHash": "62116dac6f36b935",
+  "tier": "final",
+  "format": "hd",
+  "fps": 60,
+  "filmFps": 60,
+  "frameCount": 4608,
+  "step": 1,
+  "first": 3024,
+  "last": 3087,
+  "frames": 64,
+  "framesSha256": "81332b0f980674299ab6db78fa7273d699a907de19cc275c3dbc872bda9683df",
+  "settings": {
+    "codec": "h264",
+    "container": "mp4",
+    "fps": 60,
+    "width": 1920,
+    "height": 1080,
+    "mbps": 20,
+    "gopSeconds": 2
+  },
+  "firstSha256": "a63835340ccdbb85340dba2d13ae46e3627668831421b80ed8bc0eb7f21dd839",
+  "lastSha256": "c37d8b2bf6bf4e13f43c204568d697cc983bfcb032cf6ea2a4b2a6cd3e931a05",
+  "witness": {
+    "first": "piece-003024-003087.first.png",
+    "last": "piece-003024-003087.last.png"
+  },
+  "source": {
+    "folder": "out/work/all-564",
+    "renderer": "lavapipe",
+    "browser": "Google Chrome for Testing 147.0.7727.15",
+    "assets": "28a83975fcfd9ac1"
+  },
+  "encoder": [
+    "-c:v",
+    "libx264",
+    "-preset",
+    "slow",
+    "-profile:v",
+    "high",
+    "-pix_fmt",
+    "yuv420p",
+    "-b:v",
+    "20000k",
+    "-maxrate",
+    "30000k",
+    "-bufsize",
+    "40000k",
+    "-g",
+    "120",
+    "-keyint_min",
+    "120",
+    "-sc_threshold",
+    "0",
+    "-bf",
+    "2",
+    "-x264-params",
+    "aq-mode=3",
+    "-threads",
+    "1",
+    "-flags:v",
+    "+cgop+bitexact"
+  ],
+  "tools": {
+    "ffmpeg": "8.0.1-3ubuntu2",
+    "x264": "core 165",
+    "node": "v20.20.2"
+  },
+  "keyFrames": [
+    0
+  ],
+  "decodedSha256": "35c3c581acef19dafa4e804e20d6bb96d0855371fdd6a2ee9975483bbef5744f",
+  "psnr": {
+    "floorDb": 36,
+    "leastDb": 41.38,
+    "leastFrame": 3029,
+    "meanDb": 44.46,
+    "firstDb": 45.78,
+    "lastDb": 46.26,
+    "under": []
+  },
+  "encodeSeconds": 16.39,
+  "madeOn": "space-sandbox · 4 x Intel(R) Xeon(R) Processor @ 2.90GHz · 7957 MB",
+  "time": "2026-12-02T10:46:20.138Z",
+  "bytes": 2622688,
+  "sha256": "aa11ec4d211c6e01abbbb9f00ba8110b9c9a432a073e9908ade2e9799e61ed43"
+}
