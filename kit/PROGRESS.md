@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 426 · 2026-12-02 15:56 UTC
+Status 427 · 2026-12-02 16:17 UTC
 
-- `out/stills/status/status-426-1.jpg`: Still 867. My own drawing with the title Snow Globe Seasons: what is left to BUILD COMPLETE, a plan and not a measure of how far a step has come. Eight rows from top to bottom, each with what you receive and a label at its right. Green, done: the four final files, attached with Status 425. Teal: 1 the film's public review page, at work with the page's builder; 2 six must-fixes in the film tools' code, at work with the cut's builder. Grey: 3 the live globe with the remade foot, next; 4 the four files handed to your portfolio; 5 the record round; 6 the render handoff file for your PC, open after 2; 7 BUILD COMPLETE. Under them an amber box, Waits on you, and holds none of the steps above: a listen by ear to the film's end before you post; your word on opening the live globe to visitors who are not signed in; the 4K 60 fps render on your PC, on your word only.
-- `out/stills/status/status-426-2.jpg`: Still 868. My own drawing with the title The film's public review page, as ordered; a plan and not the page, which is being built. Left, a page as one column: 1 the film without the prompt, 1:17, with its sound, drawn as a dark picture with a play mark and under it a play button, a position line, the time and three buttons, sound, 720p and Save; then five boxes, 2 the process, 3 the iterations, 4 the reasoning behind the main decisions, 5 the design system, 6 what else the review page holds. Right, in teal, Ruled in the order: a page of its own with no link to the live globe; the film as a plain video file with a poster; it loads the film whole once and plays from that copy with its own controls, no fullscreen; two copies, 1920x1080 and 1280x720, phones get the smaller first; no request to another host; checked at 1920x1080, 1280x720 and 390x844. Under it, in amber, Then, before you get the address: a fresh reviewer scores it, 9 of 10 or more and no must-fix; it is made public; it is opened once in a browser signed in to nothing; you get the address and what that browser showed.
-- `out/stills/status/status-426-3.jpg`: Still: winter rest hero, hd, draft
-- `out/stills/status/status-426-4.jpg`: Still: fall landed hero, hd, draft
+- `out/stills/status/status-427-1.jpg`: Still 869. One sheet with the title The review page's smaller copy of the film, 1280x720: four pictures out of its builder's file, each made smaller here; the page is not reviewed and not public yet. Top left at 4.8 s: winter's stone cottage with a wreath on its door and lit windows, a lit street lamp, and the foot of the tree at the right, in snow. Top right at 25.2 s: spring's tree in pink blossom seen from below, petals in the air, a corner of the cottage roof at the lower left. Bottom left at 58.8 s: fall's three carved faces lit orange on the dark base among roots, their light mirrored on the table below. Bottom right at 76.5 s: four whole globes in a row on the dark table, winter, spring, summer and fall from left to right.
+- `out/stills/status/status-427-2.jpg`: Still 870. My own chart with the title The stand at a visitor's first press: the live build and the next read alike. Five runs of each build on one helper machine with no graphics card and no sound device, taking turns; the measuring builder's numbers of Dec 1; a measuring aid. Two groups of five level bars over a scale from 0 to 5,000 ms. The eighteenth publish, live now: 5,188, 2,018, 1,594, 1,353 and 280 ms, middle of the five 1,594. The build of the nineteenth publish: 2,580, 2,156, 1,664, 757 and 240 ms, middle of the five 1,664. The teal part of each bar is the time inside the browser's making of the page's first sound context, the grey part the rest of the stand, and each bar carries both numbers. A dashed amber line stands at 2,000 ms, the line the check had; 4 of the ten bars reach past it. In an amber box at the foot: ruled today, the stand is not new with the next build and does not hold its publish, nothing is mended for it in this build; the line of 2,000 ms stays on presses 2 to 4; on a machine with a sound device the stand is not known.
+- `out/stills/status/status-427-3.jpg`: Still: fall rest hero, hd, draft
+- `out/stills/status/status-427-4.jpg`: Still: summer landed hero, hd, draft
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-12-02 15:56 UTC
-clock: phase 6, tick of 29.3 minutes
-phase 6: 157.12 h used of its 12.00 h box
-allowance (after the review): 157.12 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 157.12 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-12-02 16:17 UTC
+clock: phase 6, tick of 20.1 minutes
+phase 6: 157.46 h used of its 12.00 h box
+allowance (after the review): 157.46 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 157.46 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
