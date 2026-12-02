@@ -13,7 +13,7 @@ Orders 581, 582 and 583. What Claude Code does from the paste to `THE JOB IS DON
 ## The commits, and how nothing but the pin draws
 
 1. STAGE ZERO. The kickoff carries one commit, that of the channel's tool, and the film's marks. It carries no render pin. Of that commit Claude Code runs `tools/relay.mjs` and `tools/relay-doctor.mjs` and nothing else.
-2. Every later commit comes by a control line of a whole Builder entry: `RENDER PIN <40 hex>` into `film\`, `SEND TOOLS <40 hex>` into `send\`, `TOOL COMMIT <40 hex>` into `tool\`. Always `git checkout --detach <40 hex>`.
+2. Every later commit comes by a control line of a whole Builder entry: `RENDER PIN <40 hex>` into `film\`, `SEND TOOLS <40 hex>` into `send\`, `TOOL COMMIT <40 hex>` into `tool\`. Each folder fetches its one commit and nothing else, `git fetch --depth 1 origin <40 hex>`, then `git checkout --detach <40 hex>`; the lines stand in the kickoff and the README. No line clones the repository whole: on GitHub it holds 525 refs and about 6.8 GiB (READ from GitHub, December 2), one commit is 729 MiB in 22 to 25 s on the builder's line and 896 MiB as a work tree (MEASURED, for a commit that is no branch's tip; the tree was clean after the checkout). A later pin in the same folder costs the same again (MEASURED: the next commit brought another 729 MiB, with a depth and without one).
 3. The check, first step of the render's guide and first act of every word that draws: `node tools/handoff.mjs pin --expect <40 hex>`. PASS only if the head is that commit, `git status --porcelain` is empty, the engine mark worked out from the source is that of `MARKS.json` and the plan hash worked out from the plan file is that of `MARKS.json`. On FAIL its one last line says what differs. On PASS the line prints both marks, and Claude Code holds them against the kickoff's. The word writes a record; `test` and `render` draw nothing without a record of a PASS for the very head they stand on, and run the same check again themselves.
 4. A mend of the handoff is a new commit on `render/4k` and a new `RENDER PIN` entry. Pieces drawn before stay if their records carry the same engine mark and plan hash; each record names the head that drew it.
 5. STAGE TWO reaches Claude Code by `SEND TOOLS <40 hex>` in a Builder entry. That commit is taken into `send\`; `film\` never moves from its pin. Why no picture can come from it: the sending tool is one file of node built ins with no drawing code (a test holds its imports to `node:` modules); before it cuts anything it runs the pin's own check in `film\` and wants PASS, reads the pin's record of the files' check, and works out the SHA-256 of each film again and wants the sums of that record. The manifest carries the pin, both marks, the sums and the sending commit. After sending, the pin check is run once more and its line goes into the entry.
@@ -22,7 +22,7 @@ Orders 581, 582 and 583. What Claude Code does from the paste to `THE JOB IS DON
 
 | step | what Claude Code does | then |
 | --- | --- | --- |
-| 0 | The owner pastes the kickoff. Four lines: folder, channel clone, tool clone, `checkout --detach` of the tool commit. Reads the README. | ALONE |
+| 0 | The owner pastes the kickoff. Seven lines: the folder, the clone of the channel's branch alone, the tool's folder with its one commit. Reads the README. | ALONE |
 | 1 | First doctor `node tool\tools\relay-doctor.mjs --folder C:\render\snow-globe-4k`: graphics card as Chrome names it with the render's switches, Chrome, Node, git, FFmpeg with libx264 and aac, free room, sleep. Report to `notes\doctor.txt`. | ALONE |
 | 2 | First entry: the doctor's report (`relay.mjs pc-say`). PASS or FAIL, it is sent. | ALONE |
 | 3 | `relay.mjs wait --after N`, again and again, 9 minutes a call, an `ALIVE` entry every 30 minutes by the tool. | WAITS for `RENDER PIN` |
@@ -70,5 +70,6 @@ The same commands under `~/render/snow-globe-4k`. What does not hold there: Wind
 
 - Tier `final`, not the earlier masters' count of 96 samples for slow pictures: that rule lives in the earlier master tool and was not in the delivered finals. The frozen picture is the finals' picture.
 - The rate of 50 Mbit/s for all pieces. If the test's 120 pictures fall under 37 dB, the test takes 65 and then 80 Mbit/s and the render uses the rate the test recorded.
+- Three folders of one commit each, not three clones and not one clone with three work trees: a folder then holds nothing that another commit brought, and what else lies on GitHub (the parts, the rehearsals) is never fetched.
 - The plan and the sound lie under `render/film/`: `cut/` is frozen and they were tracked on no branch.
 - UNKNOWN until his card draws: seconds a picture, the distance of his card's pictures from the references, the floor at 50 Mbit/s for pictures of this size.

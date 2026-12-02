@@ -78,15 +78,20 @@ node C:\render\snow-globe-4k\tool\tools\relay.mjs pc-say --clone C:\render\snow-
 `RENDER PIN <40 characters>`, the first time:
 
 ```powershell
-git clone -c core.autocrlf=false --no-checkout {{REPO}} C:\render\snow-globe-4k\film
+git init C:\render\snow-globe-4k\film
+git -C C:\render\snow-globe-4k\film config core.autocrlf false
+git -C C:\render\snow-globe-4k\film remote add origin {{REPO}}
+git -C C:\render\snow-globe-4k\film fetch --depth 1 origin <the 40 characters>
 git -C C:\render\snow-globe-4k\film checkout --detach <the 40 characters>
 ```
 
-A later `RENDER PIN`, when `film\` is there already: `git -C C:\render\snow-globe-4k\film fetch origin`, then the same `checkout --detach`. Then read `C:\render\snow-globe-4k\film\RENDER-ON-YOUR-PC.md` from its first line and follow it. Its first step is the check of the pin, and nothing is drawn before that check has passed.
+A later `RENDER PIN`, when `film\` is there already: the last two lines alone. Then read `C:\render\snow-globe-4k\film\RENDER-ON-YOUR-PC.md` from its first line and follow it. Its first step is the check of the pin, and nothing is drawn before that check has passed.
 
-`SEND TOOLS <40 characters>`: the same two lines with the folder `C:\render\snow-globe-4k\send`. The entry names the page to read there. The render's folder `film\` stays on its pin.
+`SEND TOOLS <40 characters>`: the same five lines with the folder `C:\render\snow-globe-4k\send`. The entry names the page to read there. The render's folder `film\` stays on its pin.
 
-`TOOL COMMIT <40 characters>`: `git -C C:\render\snow-globe-4k\tool fetch origin`, then `git -C C:\render\snow-globe-4k\tool checkout --detach <the 40 characters>`.
+`TOOL COMMIT <40 characters>`: the last two lines with the folder `C:\render\snow-globe-4k\tool`.
+
+The repository is large: each folder fetches its one commit and nothing else. Never clone the repository whole, and never fetch without `--depth 1` and the commit's 40 characters.
 
 Red text of git is no failure. A commit that is not there after the fetch: write the evidence and wait.
 

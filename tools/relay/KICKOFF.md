@@ -21,9 +21,14 @@ DO THIS NOW, in Windows PowerShell, each line as it stands:
 ```powershell
 New-Item -ItemType Directory -Force C:\render\snow-globe-4k\notes
 git clone -c core.autocrlf=false --branch {{RELAY_BRANCH}} --single-branch {{REPO}} C:\render\snow-globe-4k\relay
-git clone -c core.autocrlf=false --no-checkout {{REPO}} C:\render\snow-globe-4k\tool
+git init C:\render\snow-globe-4k\tool
+git -C C:\render\snow-globe-4k\tool config core.autocrlf false
+git -C C:\render\snow-globe-4k\tool remote add origin {{REPO}}
+git -C C:\render\snow-globe-4k\tool fetch --depth 1 origin {{TOOL_COMMIT}}
 git -C C:\render\snow-globe-4k\tool checkout --detach {{TOOL_COMMIT}}
 ```
+
+The repository is large. These lines fetch one branch and one commit of it and nothing else; never clone it whole. Red text of git is no failure: the last line must say that HEAD is now at the commit above.
 
 Then read `C:\render\snow-globe-4k\relay\relay\README.md` whole and do what it says under "What you do on the kickoff alone": the first doctor, your first entry, and the wait for the Builder entry that names the commit of the render. After a restart of yourself, read this text again in `C:\render\snow-globe-4k\relay\relay\KICKOFF.md`, then the README and both logs.
 
