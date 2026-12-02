@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 407 · 2026-12-01 22:58 UTC
+Status 408 · 2026-12-02 00:16 UTC
 
-- `out/stills/status/status-407-1.jpg`: Still 807. The film for review, first half, 12 small pictures. Top row from 1.60 s, the winter globe whole, the stone cottage with lamp post and trunk, stepping stones to the frozen pond, the carved base with icicles. Middle row from 14.40 s, the tree's boughs with small lights, the dome white in the first shake, the globe full of pink petals, the blossom from close. Bottom row from 27.20 s, the blossom again, the mossy base, the spring globe whole, the summer globe on its pale base.
-- `out/stills/status/status-407-2.jpg`: Still 808. The film for review, second half, 12 small pictures. Top row from 40.00 s, summer's yard with paper lanterns, the base with shells and sea glass, the lanterns close, three globes. Middle row from 52.80 s, one globe full of orange leaves, the dark cottage with green and purple windows, three carved faces lit orange, the cottage with two carved pumpkins. Bottom row from 65.60 s, four globes in a row, changing one after another until the row is winter, spring, summer and fall.
-- `out/stills/status/status-407-3.jpg`: Still 809. One picture of the finals at 1920x1080 at the final quality, frame 288 of the film at 4.8 s, winter's door take. The stone cottage with a lit window, the arched plank door with a green wreath and a red bow, a string of round lamps under the snowy roof, a lit lamp post with a warm halo, a snow capped shrub right of the door, snowy stone steps, the trunk at the right with its foot in banked snow, snow in the air, the near ground out of focus.
-- `out/stills/status/status-407-4.jpg`: Still 810. My drawing of the finals' first part. A bar of the film's 21 numbered takes, five of them hatched because they are held back, with brackets for winter, spring, summer, 3 globes, fall and four globes. Thirteen rows, one for each helper machine, with its frames and pictures. Ten rows are gold with seconds a picture and the machine's own time. Three rows are teal, machines 7, 12 and 13, whose pace had not reached me when this was drawn.
+- `out/stills/status/status-408-1.jpg`: Still 811. One picture of the finals at 1920x1080 at the final quality, frame 1512 of the film at 25.2 s, spring's crown take. The tree from below, a dark trunk with its boughs, pink blossom in thick clusters, petals in the air and soft ones near the lens, the cottage's mossy roof corner with its pale stone gable at the lower left, a dark sky behind.
+- `out/stills/status/status-408-2.jpg`: Still 812. One picture of the finals at 1920x1080 at the final quality, frame 2808 of the film at 46.8 s, summer's lantern take. Orange paper lanterns on a dark string from the stone cottage at the left toward the trunk at the right, a larger yellow lantern near the lens at the upper right, a lit black lamp post in the middle, the arched plank door at the lower left with flowers beside it, grass with small pink flowers, a warm pale sky.
+- `out/stills/status/status-408-3.jpg`: Still 813. One picture of the finals at 1920x1080 at the final quality, frame 3528 of the film at 58.8 s, fall's take along the lit faces. Three carved faces lit orange from inside among dark thorny vines on the base, cream wax running down from above, a sheaf of straw at the left, pale pools at the foot, the faces' light as orange streaks on the dark table.
+- `out/stills/status/status-408-4.jpg`: Still 814. My own sheet of the first shake in the film for review, a measuring aid. Two rows of four small pictures of the winter globe at film frames 1038, 1040, 1042, 1044, 1052, 1054, 1066 and 1068, from 17.30 to 17.80 s, each with its mean brightness. The inside is clear in the first two and milky from the third. Below them a chart of the mean brightness over film frames 1008 to 1150 with marks at 1042, 1054, 1068 and at 1104, the glow of the change of season.
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-12-01 22:58 UTC
-clock: phase 6, tick of 86.4 minutes
-phase 6: 140.15 h used of its 12.00 h box
-allowance (after the review): 140.15 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 140.15 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-12-02 00:16 UTC
+clock: phase 6, tick of 78.2 minutes
+phase 6: 141.45 h used of its 12.00 h box
+allowance (after the review): 141.45 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 141.45 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
