@@ -3,6 +3,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { spawnSync } from 'node:child_process'
 import { afterAll, describe, expect, it } from 'vitest'
 import * as R from '../tools/lib/relay.mjs'
@@ -212,5 +213,91 @@ describe('the text of an entry', () => {
     const cut = logOf('pc', entry('pc', 1, 'a')).replace(/\n$/, '')
     expect(numbers(R.parseLog(cut, 'pc').entries)).toEqual([1])
     expect(numbers(R.parseLog(cut.replace(/\n/g, '\r\n'), 'pc').entries)).toEqual([1])
+  })
+})
+
+// ---------------------------------------------------------------------------------------------------------------------
+// With files and git: bare repositories in a temporary folder whose name holds a space.
+
+const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'relay test '))
+const ENV0 = { ...process.env }
+const BRANCH = 'relay/test'
+const BUILDER = 'Brandon Church <200545962+BrandonChurch93@users.noreply.github.com>'
+const PC = 'render-pc <200545962+BrandonChurch93@users.noreply.github.com>'
+const CO = 'Co-authored-by: Perplexity <noreply@perplexity.ai>'
+afterAll(() => fs.rmSync(ROOT, { recursive: true, force: true }))
+
+/** A git line of the test itself, with the environment the test began with. */
+const sh = (cwd: string, ...args: string[]) => {
+  const r = spawnSync('git', ['-c', 'user.name=test', '-c', 'user.email=test@example.invalid', ...args], { cwd, encoding: 'utf8', env: ENV0 })
+  if (r.status !== 0) throw new Error(`git ${args.join(' ')} failed: ${r.stderr}`)
+  return r.stdout.replace(/\r?\n$/, '')
+}
+const read = (...parts: string[]) => fs.readFileSync(path.join(...parts), 'utf8')
+
+/** A small repository whose one commit holds the two texts as they stand in this checkout: the commit of the tool. */
+const SOURCE = (() => {
+  const dir = path.join(ROOT, 'source')
+  fs.mkdirSync(path.join(dir, 'tools', 'relay'), { recursive: true })
+  for (const name of ['README.md', 'KICKOFF.md']) fs.copyFileSync(path.join(REPO, 'tools', 'relay', name), path.join(dir, 'tools', 'relay', name))
+  sh(dir, 'init', '--quiet')
+  sh(dir, '-c', 'core.autocrlf=false', 'add', '--', 'tools')
+  sh(dir, 'commit', '--quiet', '-m', 'the texts')
+  return { dir, sha: sh(dir, 'rev-parse', 'HEAD') }
+})()
+
+let made = 0
+/** A bare origin, the Builder's clone made by init with its push, and the PC's clone as the kickoff makes it. */
+function channel(pcClone: string[] = ['-c', 'core.autocrlf=false']) {
+  const base = path.join(ROOT, `channel ${++made}`)
+  const origin = path.join(base, 'origin.git')
+  fs.mkdirSync(base)
+  sh(base, 'init', '--quiet', '--bare', origin)
+  const init = R.makeChannel({ repoDir: SOURCE.dir, tool: SOURCE.sha, repo: origin, branch: BRANCH, renderBranch: 'render/4k', partsBranch: 'parts/4k', dir: path.join(base, 'builder'), push: true })
+  if (!init.ok) throw new Error(String(init.error))
+  const pc = path.join(base, 'pc')
+  sh(base, 'clone', '--quiet', ...pcClone, '--branch', BRANCH, '--single-branch', origin, pc)
+  return { base, origin, builder: path.join(base, 'builder'), pc, init }
+}
+const textFile = (base: string, name: string, text: string | Buffer) => {
+  const file = path.join(base, name)
+  fs.writeFileSync(file, text)
+  return file
+}
+
+describe('init', () => {
+  it('makes one commit on the orphan branch: the five files and no other', () => {
+    const c = channel()
+    expect(c.init).toEqual({ ok: true, branch: BRANCH, sha: sh(c.builder, 'rev-parse', 'HEAD'), dir: c.builder, pushed: true, error: null })
+    expect(sh(c.builder, 'ls-tree', '-r', '--name-only', 'HEAD').split('\n')).toEqual(['relay/KICKOFF.md', 'relay/README.md', 'relay/from-builder.md', 'relay/from-pc.md', 'vercel.json'])
+    expect(sh(c.builder, 'rev-list', '--count', 'HEAD')).toBe('1')
+    expect(sh(c.builder, 'rev-list', '--max-parents=0', 'HEAD')).toBe(c.init.sha)
+    expect(R.branchOf(c.builder)).toBe(BRANCH)
+    expect(sh(c.builder, 'remote', 'get-url', 'origin')).toBe(c.origin)
+    expect(sh(c.origin, 'rev-parse', `refs/heads/${BRANCH}`)).toBe(c.init.sha)
+    expect(sh(c.builder, 'status', '--porcelain')).toBe('')
+    const show = (file: string) => spawnSync('git', ['show', `HEAD:${file}`], { cwd: c.builder, env: ENV0 }).stdout
+    expect(show('vercel.json').equals(Buffer.from('{"git":{"deploymentEnabled":false}}\n'))).toBe(true)
+    expect(show('relay/from-builder.md').toString()).toBe('# From the Builder to Claude Code on the render PC\n')
+    expect(show('relay/from-pc.md').toString()).toBe('# From Claude Code on the render PC to the Builder\n')
+    expect(sh(c.builder, 'log', '-1', '--format=%an <%ae>|%cn <%ce>')).toBe(`${BUILDER}|${BUILDER}`)
+    expect(sh(c.builder, 'log', '-1', '--format=%B').trimEnd().split('\n').at(-1)).toBe(CO)
+  })
+
+  it('fills the two texts from the commit of the tool and leaves no placeholder', () => {
+    const c = channel()
+    const values = { REPO: c.origin, RELAY_BRANCH: BRANCH, RENDER_BRANCH: 'render/4k', PARTS_BRANCH: 'parts/4k', TOOL_COMMIT: SOURCE.sha }
+    for (const name of ['README.md', 'KICKOFF.md']) {
+      const laid = read(c.builder, 'relay', name)
+      expect(laid).toBe(R.fill(read(REPO, 'tools', 'relay', name), values))
+      expect(laid).not.toMatch(/\{\{|\}\}/)
+      expect(laid).not.toContain('\r')
+    }
+    const kickoff = read(c.builder, 'relay', 'KICKOFF.md')
+    expect(kickoff).toContain(`THE REPOSITORY: ${c.origin}\n`)
+    expect(kickoff).toContain('THE BRANCHES: the channel `relay/test`, the render `render/4k`, the parts of the finished films `parts/4k`.')
+    expect(kickoff).toContain(`THE COMMIT OF THE CHANNEL'S TOOL: ${SOURCE.sha}\n`)
+    expect(read(c.pc, 'relay', 'KICKOFF.md')).toBe(kickoff)
   })
 })
