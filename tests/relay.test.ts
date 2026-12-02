@@ -300,4 +300,48 @@ describe('init', () => {
     expect(kickoff).toContain(`THE COMMIT OF THE CHANNEL'S TOOL: ${SOURCE.sha}\n`)
     expect(read(c.pc, 'relay', 'KICKOFF.md')).toBe(kickoff)
   })
+
+  it('refuses a branch that is on origin already, a folder that is not empty, and a commit it cannot read', () => {
+    const c = channel()
+    const ask = (more: object) => R.makeChannel({ repoDir: SOURCE.dir, tool: SOURCE.sha, repo: c.origin, branch: BRANCH, renderBranch: 'render/4k', partsBranch: 'parts/4k', dir: path.join(c.base, 'second'), push: true, ...more })
+    const taken = ask({})
+    expect([taken.ok, taken.pushed, taken.error]).toEqual([false, false, 'The branch relay/test is on origin already.'])
+    expect(fs.existsSync(path.join(c.base, 'second'))).toBe(false)
+
+    const full = path.join(c.base, 'full')
+    fs.mkdirSync(full)
+    fs.writeFileSync(path.join(full, 'note.txt'), 'mine')
+    const refused = ask({ dir: full, branch: 'relay/other' })
+    expect([refused.ok, refused.error]).toEqual([false, `The folder ${full} is there already and is not empty.`])
+    expect(fs.readdirSync(full)).toEqual(['note.txt'])
+
+    const unknown = ask({ tool: 'f'.repeat(40), branch: 'relay/other' })
+    expect(unknown.ok).toBe(false)
+    expect(unknown.error).toContain(`tools/relay/README.md cannot be read from the commit ${'f'.repeat(40)}`)
+    expect(ask({ tool: 'abc', branch: 'relay/other' }).error).toBe('The tool commit is not named by its 40 characters.')
+    expect(ask({ branch: 'no..good' }).error).toBe('no..good cannot be the name of a branch.')
+    expect(fs.existsSync(path.join(c.base, 'second'))).toBe(false)
+    expect(sh(c.origin, 'for-each-ref', '--format=%(refname)')).toBe(`refs/heads/${BRANCH}`)
+  })
+
+  it('takes an empty folder, and without --push leaves origin as it is', () => {
+    const c = channel()
+    const dir = path.join(c.base, 'empty one')
+    fs.mkdirSync(dir)
+    const quiet = R.makeChannel({ repoDir: SOURCE.dir, tool: SOURCE.sha, repo: c.origin, branch: 'relay/quiet', renderBranch: 'r', partsBranch: 'p', dir })
+    expect([quiet.ok, quiet.pushed, quiet.error]).toEqual([true, false, null])
+    expect(sh(dir, 'rev-parse', 'HEAD')).toBe(quiet.sha)
+    expect(sh(c.origin, 'for-each-ref', '--format=%(refname)')).toBe(`refs/heads/${BRANCH}`)
+  })
+
+  it('says FAIL when its push fails', () => {
+    const base = path.join(ROOT, `channel ${++made}`)
+    fs.mkdirSync(base)
+    sh(base, 'init', '--quiet', '--bare', path.join(base, 'origin.git'))
+    fs.writeFileSync(path.join(base, 'origin.git', 'hooks', 'pre-receive'), '#!/bin/sh\necho "no push here" >&2\nexit 1\n', { mode: 0o755 })
+    const failed = R.makeChannel({ repoDir: SOURCE.dir, tool: SOURCE.sha, repo: path.join(base, 'origin.git'), branch: BRANCH, renderBranch: 'r', partsBranch: 'p', dir: path.join(base, 'builder'), push: true })
+    expect([failed.ok, failed.pushed]).toEqual([false, false])
+    expect(failed.error).toContain('The push of relay/test failed:')
+    expect(failed.sha).toMatch(/^[0-9a-f]{40}$/)
+  })
 })
