@@ -321,6 +321,7 @@ function filesProblem(clone, files) {
 /**
  * Adds an entry to a side's log, commits it and pushes it. A refused push is pulled (a merge) and pushed again.
  * The commit is made although the push fails: it goes up with the next push.
+ * @param {{ clone: string, who: string, text: string, files?: string[], now?: Date, tries?: number }} entry
  * @returns {{ n: number, head: string | null, pushed: boolean, tries: number, error: string | null }}
  */
 export function say({ clone, who, text, files = [], now = new Date(), tries = 5 }) {
