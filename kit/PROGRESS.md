@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 431 · 2026-12-02 18:02 UTC
+Status 432 · 2026-12-02 18:48 UTC
 
-- `out/stills/status/status-431-1.jpg`: Still 877. The publish helper's sheet of four cuts at their own size from the page built for the nineteenth publish, opened at its plain address on a helper machine; not live yet. Each cut carries its label: winter, spring, summer and fall. Winter: the snowy stone cottage with its string of lights, the lamp post, the trunk with its roots spreading into the snow, the frozen pond and icicles under the base. Spring: the tree in pink blossom, tulips, rings on the pond and the mossy base. Summer: paper lanterns on a string from the cottage to the tree, sunflowers, warm glows on the dark pond and the sand coloured base. Fall: the bare tree, two lit pumpkins, a green and a purple window, the teal pond and the black thorned base with pale drips of wax. In all four the foot of the tree reads as one piece of wood.
-- `out/stills/status/status-431-2.jpg`: Still 878. The publish helper's sheet of one lamp of winter's string enlarged twelve times, six panels with their labels; not live yet. Upper row, live check 19b, the page built for the nineteenth publish with the lamp's mend, at low, medium and the plain address: soft round cream glows among the dark green of the boughs, the trunk's orange wood at the lower right. Lower row, live check 19, the build before the mend, at the same three: at the lamp's place a hard knot of blue, white, red and black pixels, and a smaller red and white one at the lower left.
-- `out/stills/status/status-431-3.jpg`: Still: fall rest hero, hd, draft
-- `out/stills/status/status-431-4.jpg`: Still: summer landed hero, hd, draft
+- `out/stills/status/status-432-1.jpg`: Still 879. My own shot of https://snow-globe-perplexity.vercel.app as it opens in a fresh browser signed in to nothing, on this machine without a graphics card; live now. Winter's globe stands on a dark table that mirrors it, with soft round lights in blue and warm white out of focus behind it. Inside the glass, with frost ferns along its edge: the stone cottage with snow on its roof, lit windows, a wreath on its red door, a string of lights under the eaves and smoke from the chimney; a lamp post with a warm light; the tree with snow on its boughs, small lights and a gold star at its top; a frozen pond in front. Icicles hang from the snowy rim of the dark carved base with its leaves, a pine cone and a gold rope band, and frost ferns lie on the table beside it. At the bottom in the middle: the four season marks, the snowflake lit, and the Shake button. There is no speaker button, because the public repository holds no sound files.
+- `out/stills/status/status-432-2.jpg`: Still 880. My own cut of the controls row, enlarged three times, in two rows with their labels. Upper row, labelled On Vercel now, built from the public repository, which holds no sound files: the snowflake lit with a small dot under it, the flower, the sun, the leaf and the pill shaped Shake button with its small globe mark; nothing right of it. Lower row, labelled The same commit built with the sound files, the speaker button appears: the same marks and the same Shake button, and right of it a round button with a speaker and two sound waves. Behind both rows the blurred dark table.
+- `out/stills/status/status-432-3.jpg`: Still: summer rest hero, hd, draft
+- `out/stills/status/status-432-4.jpg`: Still: spring landed hero, hd, draft
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-12-02 18:02 UTC
-clock: phase 6, tick of 31.4 minutes
-phase 6: 159.22 h used of its 12.00 h box
-allowance (after the review): 159.22 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 159.22 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-12-02 18:48 UTC
+clock: phase 6, tick of 45.7 minutes
+phase 6: 159.98 h used of its 12.00 h box
+allowance (after the review): 159.98 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 159.98 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
