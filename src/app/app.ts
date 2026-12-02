@@ -12,7 +12,7 @@ import { barSeconds } from '../film/timeline'
 import type { Pose } from '../scene/cameras'
 import { seasonShown } from '../shake/change'
 import { showCannot } from '../ui/cannot'
-import { FRAME, controlsPx, framingOfRig, livePose, liveRig, roomUnder } from './framing'
+import { FRAME, controlsPx, framingOfRig, liveRig, roomUnder } from './framing'
 import { Drag, Look, MotionShake, stirAxis, type Stir } from './gestures'
 import type { ContextWatch } from './lost'
 import { audioBase, audioIndex, audioShips, loadAudio, loadInterface, loadProbe } from './mounts'
@@ -20,6 +20,7 @@ import { Painter } from './painter'
 import { Autopilot, LoopPlayer } from './players'
 import { createProbe } from './probe'
 import { LiveSession, SeasonLoader, type LiveSim } from './session'
+import { Zoom, hearZoom } from './zoom'
 
 export interface AppDeps {
   gfx: Gfx
@@ -95,6 +96,7 @@ export function startApp(d: AppDeps): AppBridge {
   const governor = new Governor(params.quality)
   const look = new Look()
   const drag = new Drag(look)
+  const zoom = new Zoom()
   const motion = new MotionShake()
   const reduce = window.matchMedia('(prefers-reduced-motion: reduce)')
   const screen = formatById(params.format)
@@ -321,6 +323,7 @@ export function startApp(d: AppDeps): AppBridge {
     openingFrame = -1
     look.yaw = 0
     look.pitch = 0
+    zoom.reset()
     box = ''
     room = -1
     if (what === 'live') {
@@ -498,7 +501,10 @@ export function startApp(d: AppDeps): AppBridge {
         if (told !== session.season) engine?.setSeason((told = session.season))
       }
       moment = session.moment(mix, seed)
-      pose = livePose(painter.width / Math.max(1, painter.height), look.yaw, look.pitch, under(dt), moment)
+      // The wheel's share of the way to the nearest stop (src/app/zoom.ts). At none the camera is the one below, as it was.
+      const aspect = painter.width / Math.max(1, painter.height)
+      zoom.tick(dt, session.reduced)
+      pose = zoom.pose(liveRig(aspect, look.yaw, look.pitch, under(dt), moment), aspect, app.clientHeight || window.innerHeight, moment)
     }
     painter.paint(pose, moment)
     // A frame that is run after the context went, before the page is told, drew nothing. It is not the picture on show, and
@@ -542,6 +548,13 @@ export function startApp(d: AppDeps): AppBridge {
   canvas.addEventListener('pointerup', release)
   canvas.addEventListener('pointercancel', release)
   canvas.addEventListener('lostpointercapture', release)
+  hearZoom(zoom, canvas, window, {
+    open: () => !gone && playing === 'live' && ready,
+    twoFingers: () => {
+      pointer = -1
+      drag.up()
+    },
+  })
 
   window.addEventListener('keydown', (e) => {
     if (gone) return
@@ -617,6 +630,11 @@ export function startApp(d: AppDeps): AppBridge {
         window.addEventListener('resize', placeStill)
         placeStill()
       }
+      // The still lies at the farthest stop. A view that was nearer comes back to it in one move (src/app/zoom.ts): the
+      // glass of the still is where `placeStill` has just laid it. A film or the loop was never nearer and nothing moves.
+      const w = app.clientWidth || window.innerWidth
+      const h = app.clientHeight || window.innerHeight
+      zoom.home(document.getElementById('first'), () => framingOfRig(liveRig(painter.width / Math.max(1, painter.height), 0, 0, roomUnder(h, bar, w)), w, h).globe, w, h, reduce.matches)
       delete canvas.dataset.live
       tell()
       return season
