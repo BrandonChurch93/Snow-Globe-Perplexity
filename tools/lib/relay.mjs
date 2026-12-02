@@ -305,6 +305,7 @@ export function readAfter({ clone, who, after }) {
  */
 export async function waitForBuilder({ clone, after, seconds = 540, every = 60, aliveMinutes = 30, now = () => Date.now(), sleep = (ms) => new Promise((done) => setTimeout(done, ms)) }) {
   const start = now()
+  /** @type {{ state: 'NEW' | 'WAITING' | 'FAIL', entries: any[], shown: any[], stops: number[], open: { n: number, line: number } | null, faults: any[], pull: string | null, alive: ReturnType<typeof say> | null, error: string | null }} */
   const out = { state: 'WAITING', entries: [], shown: [], stops: [], open: null, faults: [], pull: null, alive: null, error: null }
   // The page names no last line for a folder that is no clone of the channel: FAIL, as the other words say it.
   if (!branchOf(clone) || !fs.existsSync(logOf(clone, 'builder'))) return { ...out, state: 'FAIL', error: `${clone} is no clone of the channel.` }

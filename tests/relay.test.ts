@@ -11,13 +11,12 @@ import * as R from '../tools/lib/relay.mjs'
 import { keepAwake as machineAwake } from '../tools/lib/handoff-machine.mjs'
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const TOOL = path.join(REPO, 'tools', 'relay.mjs')
 const ADDRESS = '200545962+BrandonChurch93@users.noreply.github.com'
 const TRAILER = 'Co-authored-by: Perplexity <noreply@perplexity.ai>'
 const BRANCH = 'relay/4k'
 const A = 'a'.repeat(40)
 // What git takes from the environment before it takes "-c user.name": cleared here, so that the tool's own word is what is tested.
-const CLEARED = ['GIT_AUTHOR_NAME', 'GIT_AUTHOR_EMAIL', 'GIT_AUTHOR_DATE', 'GIT_COMMITTER_NAME', 'GIT_COMMITTER_EMAIL', 'GIT_COMMITTER_DATE', 'GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE']
+const CLEARED = ['GIT_TERMINAL_PROMPT', 'GCM_INTERACTIVE', 'GIT_AUTHOR_NAME', 'GIT_AUTHOR_EMAIL', 'GIT_AUTHOR_DATE', 'GIT_COMMITTER_NAME', 'GIT_COMMITTER_EMAIL', 'GIT_COMMITTER_DATE', 'GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE']
 const SET = ['GIT_CONFIG_GLOBAL', 'GIT_CONFIG_SYSTEM']
 const before: Record<string, string | undefined> = {}
 
@@ -31,13 +30,6 @@ function g(cwd: string, ...args: string[]): string {
   const r = spawnSync('git', ['-c', 'user.name=test', '-c', `user.email=${ADDRESS}`, ...args], { cwd, encoding: 'utf8', windowsHide: true })
   if (r.status !== 0) throw new Error(`git ${args.join(' ')} in ${cwd}: ${r.stderr}`)
   return r.stdout.trim()
-}
-
-/** The command itself, started as the owner's machines start it. */
-function run(...args: string[]) {
-  const r = spawnSync(process.execPath, [TOOL, ...args], { cwd: toolRepo, encoding: 'utf8', windowsHide: true })
-  const lines = r.stdout.split(/\r?\n/).filter((l) => l !== '')
-  return { code: r.status, out: r.stdout, err: r.stderr, lines, last: lines[lines.length - 1] ?? '' }
 }
 
 beforeAll(() => {
@@ -397,17 +389,17 @@ describe('say and read between two clones of one bare origin', () => {
   })
 })
 
-describe('both sides at once', () => {
-  /** Runs `step` while the clone cannot reach origin: what it commits stays in the clone. */
-  function cutOff<T>(clone: string, origin: string, step: () => T): T {
-    g(clone, 'remote', 'set-url', 'origin', path.join(origin, 'not there'))
-    try {
-      return step()
-    } finally {
-      g(clone, 'remote', 'set-url', 'origin', origin)
-    }
+/** Runs `step` while the clone cannot reach origin: what it commits stays in the clone. */
+function cutOff<T>(clone: string, origin: string, step: () => T): T {
+  g(clone, 'remote', 'set-url', 'origin', path.join(origin, 'not there'))
+  try {
+    return step()
+  } finally {
+    g(clone, 'remote', 'set-url', 'origin', origin)
   }
+}
 
+describe('both sides at once', () => {
   it('keeps the commit when the push fails, sends it with the next one, and merges by the side that pulled', () => {
     // Git knows no name here (its settings are an empty file), and the environment names somebody else: the tool's word must hold.
     const other = { GIT_AUTHOR_NAME: 'Somebody Else', GIT_AUTHOR_EMAIL: 'else@example.invalid', GIT_COMMITTER_NAME: 'Somebody Else', GIT_COMMITTER_EMAIL: 'else@example.invalid' }
@@ -446,5 +438,195 @@ describe('both sides at once', () => {
     } finally {
       for (const name of Object.keys(other)) delete process.env[name]
     }
+  })
+
+  // Not on Windows, by the platform: the other side's push is brought in by a pre-push hook, a shell script, at the one
+  // moment between this side's pull and its push. The test above shows the same merge on every platform without a hook.
+  it.skipIf(process.platform === 'win32')('pulls as a merge and pushes again when its push is refused, never a rebase, never a force', () => {
+    for (const who of ['builder', 'pc'] as const) {
+      const w = world()
+      const [mine, theirs, them]: [string, string, Who] = who === 'builder' ? [w.builder, w.pc, 'pc'] : [w.pc, w.builder, 'builder']
+      // The other side holds an entry that is committed and not yet pushed; the hook pushes it once, in the middle of this side's push.
+      const first = cutOff(theirs, w.origin, () => R.say({ clone: theirs, who: them, text: 'From the other side, at the same moment.', tries: 1 }))
+      const mark = path.join(w.dir, 'the hook ran')
+      const hook = path.join(mine, '.git', 'hooks', 'pre-push')
+      fs.writeFileSync(hook, ['#!/bin/sh', `[ -e '${mark}' ] && exit 0`, `: > '${mark}'`, 'unset $(git rev-parse --local-env-vars)', `exec git -C '${theirs}' push --quiet origin HEAD:${BRANCH}`, ''].join('\n'))
+      fs.chmodSync(hook, 0o755)
+      const said = R.say({ clone: mine, who, text: 'From this side.' })
+      expect([said.n, said.pushed, said.tries, said.error, fs.existsSync(mark)]).toEqual([1, true, 2, null, true])
+      // Origin holds a merge by this side: its first parent is this side's entry, its second the other side's commit as it was pushed.
+      const [head, parents, by, subject] = g(w.origin, 'log', '-1', '--format=%H|%P|%an <%ae>|%s', BRANCH).split('|')
+      expect([head, parents.split(' ')[1], by, subject]).toEqual([said.head, first.head, who === 'builder' ? BUILDER : PC, 'Merge the other side of the channel'])
+      expect(g(w.origin, 'log', '-1', '--format=%s', parents.split(' ')[0])).toBe(`${who} entry 1`)
+      expect(message(w.origin, head)).toBe(who === 'builder' ? `Merge the other side of the channel\n\n${TRAILER}` : 'Merge the other side of the channel')
+      expect(g(w.origin, 'rev-list', '--count', BRANCH)).toBe('4')
+      // Both entries are whole, in the clone and on origin.
+      for (const [side, body] of [[who, 'From this side.'], [them, 'From the other side, at the same moment.']] as Array<[Who, string]>) {
+        expect(R.parseLog(read(logOf(mine, side)), side).entries.map((e) => [e.n, e.inOrder, e.body])).toEqual([[1, true, body]])
+        expect(R.parseLog(g(w.origin, 'show', `${BRANCH}:relay/from-${side}.md`), side).entries.map((e) => e.body)).toEqual([body])
+      }
+    }
+  })
+})
+
+describe('wait', () => {
+  /** A clock and a sleep that pass no real time. `then` holds what the other side does while the word sleeps, one step a sleep. */
+  function fake(then: Array<() => void> = [], ahead = 0) {
+    let t = Date.now() + ahead
+    const slept: number[] = []
+    const sleep = async (ms: number) => {
+      slept.push(ms)
+      t += ms
+      then.shift()?.()
+    }
+    return { clock: { now: () => t, sleep }, slept }
+  }
+  const ALIVE = 'ALIVE: waiting for a Builder entry after BUILDER 0.'
+
+  it('ends NEW at a new whole entry in order and WAITING when its seconds have passed', async () => {
+    const w = world()
+    R.say({ clone: w.builder, who: 'builder', text: 'One.' })
+    const a = fake()
+    const first = await R.waitForBuilder({ clone: w.pc, after: 0, aliveMinutes: 0, ...a.clock })
+    expect([first.state, first.entries.map((e) => e.n), first.shown.map((e) => e.n), first.stops, first.open, first.faults, first.pull, a.slept]).toEqual(['NEW', [1], [1], [], null, [], null, []])
+    // Nothing after 1: it reads every 60 seconds until 540 have passed, and no real time passes here.
+    const b = fake()
+    const second = await R.waitForBuilder({ clone: w.pc, after: 1, aliveMinutes: 0, ...b.clock })
+    expect([second.state, second.entries, second.shown, b.slept]).toEqual(['WAITING', [], [], Array(9).fill(60000)])
+    // The Builder writes while the word sleeps: the next reading ends it, with both entries and the STOP of the second.
+    const c = fake([() => {}, () => [R.say({ clone: w.builder, who: 'builder', text: 'Two.' }), R.say({ clone: w.builder, who: 'builder', text: 'Three.\nSTOP' })]])
+    const third = await R.waitForBuilder({ clone: w.pc, after: 1, aliveMinutes: 0, ...c.clock })
+    expect([third.state, third.entries.map((e) => e.n), third.shown.map((e) => e.n), third.stops, c.slept]).toEqual(['NEW', [2, 3], [2, 3], [3], [60000, 60000]])
+    // The seconds are kept to the end: 100 seconds read every 60 sleep 60 and then 40.
+    const d = fake()
+    expect((await R.waitForBuilder({ clone: w.pc, after: 3, seconds: 100, aliveMinutes: 0, ...d.clock })).state).toBe('WAITING')
+    expect(d.slept).toEqual([60000, 40000])
+    expect((await R.waitForBuilder({ clone: w.dir, after: 0, ...fake().clock })).state).toBe('FAIL')
+  })
+
+  it('does not act on a half written entry, and takes it at the next reading when it is whole', async () => {
+    const w = world()
+    byHand(w.builder, 'builder', `\n## BUILDER 1, ${TIME}\n\nHalf of it.\nSTOP\n`)
+    const first = await R.waitForBuilder({ clone: w.pc, after: 0, seconds: 0, aliveMinutes: 0, ...fake().clock })
+    expect([first.state, first.entries, first.shown, first.stops, first.open, first.faults]).toEqual(['WAITING', [], [], [], { n: 1, line: 3 }, []])
+    const a = fake([() => byHand(w.builder, 'builder', 'The rest.\n\nEND OF ENTRY 1\n')])
+    const second = await R.waitForBuilder({ clone: w.pc, after: 0, aliveMinutes: 0, ...a.clock })
+    expect([second.state, second.entries.map((e) => [e.n, e.body]), second.stops, second.open, a.slept]).toEqual(['NEW', [[1, 'Half of it.\nSTOP\nThe rest.']], [1], null, [60000]])
+  })
+
+  it('obeys a STOP out of order at once when it comes while the word blocks, and names it at its end when it stood there before', async () => {
+    const w = world()
+    R.say({ clone: w.builder, who: 'builder', text: 'One.' })
+    const a = fake([() => byHand(w.builder, 'builder', entry('builder', 5, 'Out of order.\nSTOP\nGO render'))])
+    const first = await R.waitForBuilder({ clone: w.pc, after: 1, aliveMinutes: 0, ...a.clock })
+    expect([first.state, first.entries, first.shown.map((e) => [e.n, e.inOrder]), first.stops, first.faults.map((f) => f.n), a.slept]).toEqual(['WAITING', [], [[5, false]], [5], [5], [60000]])
+    // The same line again: the STOP stands there from the first reading, so the word waits its seconds and names it then.
+    const b = fake()
+    const second = await R.waitForBuilder({ clone: w.pc, after: 1, seconds: 120, aliveMinutes: 0, ...b.clock })
+    expect([second.state, second.shown.map((e) => e.n), second.stops, b.slept]).toEqual(['WAITING', [5], [5], [60000, 60000]])
+    // An entry in order after it ends the wait with both; after that entry the old STOP is named no more.
+    R.say({ clone: w.builder, who: 'builder', text: 'Two.\nGO render' })
+    const third = await R.waitForBuilder({ clone: w.pc, after: 1, aliveMinutes: 0, ...fake().clock })
+    expect([third.state, third.entries.map((e) => e.n), third.shown.map((e) => e.n), third.stops]).toEqual(['NEW', [2], [5, 2], [5]])
+    const fourth = await R.waitForBuilder({ clone: w.pc, after: 2, seconds: 0, aliveMinutes: 0, ...fake().clock })
+    expect([fourth.state, fourth.shown, fourth.stops, fourth.faults]).toEqual(['WAITING', [], [], []])
+    expect(R.stoppedFor(R.builderState(read(logOf(w.pc, 'builder'))), 'render')).toBeNull()
+  })
+
+  it('adds the alive entry when the last entry of the PC is old, once in each stretch, and a pull or a push that fails ends nothing', async () => {
+    const w = world()
+    // The PC's log was last changed a moment ago: in two minutes of waiting nothing is added.
+    const first = await R.waitForBuilder({ clone: w.pc, after: 0, seconds: 120, ...fake().clock })
+    expect([first.state, first.alive, read(logOf(w.pc, 'pc'))]).toEqual(['WAITING', null, `${R.HEADS.pc}\n`])
+    // 31 minutes later by the clock that is handed in: one entry, although the word reads three times.
+    const a = fake([], 31 * 60000)
+    const second = await R.waitForBuilder({ clone: w.pc, after: 0, seconds: 120, ...a.clock })
+    expect([second.state, second.alive?.n, second.alive?.pushed, a.slept]).toEqual(['WAITING', 1, true, [60000, 60000]])
+    expect(R.readAfter({ clone: w.builder, who: 'pc', after: 0 }).entries.map((e) => [e.n, e.body])).toEqual([[1, ALIVE]])
+    expect(g(w.origin, 'log', '-1', '--format=%an|%s', BRANCH)).toBe('render-pc|pc entry 1')
+    // Switched off by 0, however old the entry is.
+    const off = await R.waitForBuilder({ clone: w.pc, after: 0, seconds: 0, aliveMinutes: 0, ...fake([], 86400000).clock })
+    expect(off.alive).toBeNull()
+    // Origin cannot be reached: the pull is named once, the entry is committed and not pushed, and the wait goes to its end.
+    g(w.pc, 'remote', 'set-url', 'origin', path.join(w.origin, 'not there'))
+    const b = fake([], 2 * 3600000)
+    const third = await R.waitForBuilder({ clone: w.pc, after: 0, seconds: 120, aliveMinutes: 45, ...b.clock })
+    expect([third.state, third.alive?.n, third.alive?.pushed, b.slept]).toEqual(['WAITING', 2, false, [60000, 60000]])
+    expect(third.pull).toMatch(/^[\x20-\x7e]+$/)
+    // It goes up with the next push.
+    g(w.pc, 'remote', 'set-url', 'origin', w.origin)
+    expect(R.say({ clone: w.pc, who: 'pc', text: 'Back.' }).pushed).toBe(true)
+    expect(R.readAfter({ clone: w.builder, who: 'pc', after: 1 }).entries.map((e) => e.body)).toEqual([ALIVE, 'Back.'])
+  })
+})
+
+describe('line ends in a clone', () => {
+  it('adds an entry that reads whole whatever core.autocrlf is, to a log with CR LF and to a log with no final line feed', () => {
+    const w = world()
+    R.say({ clone: w.builder, who: 'builder', text: 'One.' })
+    // A clone as Git for Windows makes it when nothing is said: the logs stand in the folder with CR LF.
+    const win = path.join(w.dir, 'windows clone')
+    g(w.dir, 'clone', '--quiet', '-c', 'core.autocrlf=true', '--branch', BRANCH, w.origin, win)
+    expect(read(logOf(win, 'pc'))).toBe(`${R.HEADS.pc}\r\n`)
+    const p1 = R.say({ clone: win, who: 'pc', text: 'From a clone with CR LF.\r\nIts second line.' })
+    expect([p1.n, p1.pushed]).toEqual([1, true])
+    // In that folder every line of the log ends with CR LF, the added ones too; in the commit the log holds LF alone.
+    expect(read(logOf(win, 'pc')).replace(/\r\n/g, '')).not.toMatch(/[\r\n]/)
+    expect(g(win, 'status', '--porcelain')).toBe('')
+    const seen = R.readAfter({ clone: w.builder, who: 'pc', after: 0 })
+    expect(seen.entries.map((e) => [e.n, e.body])).toEqual([[1, 'From a clone with CR LF.\nIts second line.']])
+    expect(read(logOf(w.builder, 'pc'))).not.toContain('\r')
+    // The other way: an entry of the Builder reads whole in the clone with CR LF, with its control.
+    R.say({ clone: w.builder, who: 'builder', text: 'Two.\nGO render' })
+    expect(R.readAfter({ clone: win, who: 'builder', after: 1 }).entries.map((e) => [e.n, e.body, e.controls])).toEqual([[2, 'Two.\nGO render', [{ kind: 'go', step: 'render' }]]])
+    // A log that holds CR LF in the commit itself and has no final line feed, as a hand may leave it: the next entry
+    // begins on a line of its own, in the log's own line ends, and both entries read whole.
+    R.readAfter({ clone: w.pc, who: 'pc', after: 0 })
+    fs.writeFileSync(logOf(w.pc, 'pc'), read(logOf(w.pc, 'pc')).replace(/\n$/, '').replace(/\n/g, '\r\n'))
+    byHand(w.pc, 'pc', '')
+    const p2 = R.say({ clone: w.pc, who: 'pc', text: 'After a log with no final line feed.' })
+    expect([p2.n, p2.pushed]).toEqual([2, true])
+    const text = read(logOf(w.pc, 'pc'))
+    expect(text).toContain('END OF ENTRY 1\r\n\r\n## PC 2, ')
+    expect(text.replace(/\r\n/g, '')).not.toMatch(/[\r\n]/)
+    expect(R.parseLog(text, 'pc').entries.map((e) => [e.n, e.inOrder])).toEqual([[1, true], [2, true]])
+    expect(R.parseLog(text, 'pc').faults).toEqual([])
+  })
+})
+
+describe('the machine', () => {
+  const LIB = path.join(REPO, 'tools', 'lib', 'relay.mjs')
+
+  it('takes keepAwake from handoff-machine.mjs by import and carries no script of its own', () => {
+    expect(R.keepAwake).toBe(machineAwake)
+    expect(read(LIB)).toContain("import { keepAwake } from './handoff-machine.mjs'\nexport { keepAwake }\n")
+    expect(read(LIB)).not.toMatch(/powershell|EncodedCommand|SetThreadExecutionState|caffeinate|base64/i)
+    // The tool's own lines hold nothing outside ASCII and no colour code.
+    expect(read(LIB)).toMatch(/^[\n\x20-\x7e]*$/)
+  })
+
+  it('starts no git line without the two variables that forbid a sign in', () => {
+    // One place starts git, with the two variables in the environment it hands on, and nothing else is started there.
+    const lib = read(LIB)
+    expect(lib.match(/spawnSync\(/g)).toHaveLength(1)
+    expect(lib).toContain("const env = { ...process.env, GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'Never', ...(as ? identEnv(as) : {}) }")
+    expect(lib).toContain("spawnSync('git', args, { cwd, encoding: 'utf8', windowsHide: true, timeout, env })")
+    expect(lib.match(/.*child_process.*/g)).toEqual(["import { spawnSync } from 'node:child_process'"])
+    expect(lib).not.toMatch(/shell\s*:\s*(true|['"`])/)
+  })
+
+  // Not on Windows, by the platform: git itself says what it was started with through hooks, which are shell scripts.
+  it.skipIf(process.platform === 'win32')('hands the two variables to git on the lines of a word, as git itself hears them', () => {
+    const w = world()
+    const heard = path.join(w.dir, 'heard.txt')
+    for (const name of ['reference-transaction', 'pre-commit', 'post-merge', 'pre-push']) {
+      fs.writeFileSync(path.join(w.pc, '.git', 'hooks', name), `#!/bin/sh\necho "${name} $GIT_TERMINAL_PROMPT $GCM_INTERACTIVE" >> '${heard}'\n`)
+      fs.chmodSync(path.join(w.pc, '.git', 'hooks', name), 0o755)
+    }
+    R.say({ clone: w.builder, who: 'builder', text: 'One.' })
+    expect(R.say({ clone: w.pc, who: 'pc', text: 'One.' }).pushed).toBe(true)
+    const lines = read(heard).trim().split('\n')
+    expect(new Set(lines.map((l) => l.split(' ')[0]))).toEqual(new Set(['reference-transaction', 'pre-commit', 'post-merge', 'pre-push']))
+    expect(lines.filter((l) => !l.endsWith(' 0 Never'))).toEqual([])
   })
 })
