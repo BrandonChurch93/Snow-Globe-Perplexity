@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 412 · 2026-12-02 04:30 UTC
+Status 413 · 2026-12-02 06:18 UTC
 
-- `out/stills/status/status-412-1.jpg`: Still 827. Winter's path to the pond in the fifth plan, out of the builder's sheet of draft pictures, not judged yet. Three pictures in a row labelled winter-path 432 first, 504 middle and 575 last. In each the cottage's stone wall and wooden door at the top, a bush under caps of snow at the left, steps with caps of snow and stepping stones leading down to the frozen pond with the lamp's warm light in the ice. The dark lamp post is cut by the top edge in all three.
-- `out/stills/status/status-412-2.jpg`: Still 828. The rise up winter's tree in the fifth plan, out of the builder's sheet of draft pictures, not judged yet. Three pictures in a row labelled winter-tree 720 first, 864 middle and 1007 last. First the brown trunk with curved boughs, the lowest ones green with warm lights and pads of snow, and at the lower left edge a corner of the cottage's snowy roof and a lit lantern, both cut by the edge. Last the top of the tree with its gold star against dark blue.
-- `out/stills/status/status-412-3.jpg`: Still 829. Spring's tulips in the fifth plan, out of the builder's sheet of draft pictures, not judged yet. Three pictures in a row labelled spring-tulips 1656 first, 1728 middle and 1799 last. First a bed of orange, red, pink and yellow tulips in grass strewn with petals, the brown trunk behind them, petals in the air. Last the lit window, the lamp post standing before the left part of the door, a soap bubble beside the trunk.
-- `out/stills/status/status-412-4.jpg`: Still 830. The end with four globes in the fifth plan, out of the builder's sheet of draft pictures, not judged yet. Five of the six were drawn from the builder's trial plan. Four globes in a row from the back left to the front right on a dark mirroring table with blue points of light behind, the balls larger in the last picture than in the first. At 4068 the first two are both milky white. At 4212 the second and third are both pink. At 4356 the third and fourth are both a pale yellow green.
+- `out/stills/status/status-413-1.jpg`: Still 831. The first globe after its landing in the fifth plan, the end the sixth plan replaces, my own sheet of twelve cuts at the final quality. Two rows of six, labelled from landing, frame 4032, to +132 frames, frame 4164, in steps of 12. At the landing the dome is a white swirl with a warm glow at the cottage. From about 72 frames on the cottage with its lit window and the tree's lights can be read, from about 108 it stands clear in falling snow.
+- `out/stills/status/status-413-2.jpg`: Still 832. The first and the second globe after their landings in the fifth plan, my own sheet at the final quality. Above, the first globe 60, 72, 84 and 96 frames after its landing, winter behind thinning white streaks. Below, the second globe 72, 84, 96 and 108 frames after its landing, spring's dome full of pink petals with the lit cottage readable, on its mossy base with petals on the table. A pale bright arc stands at the right edge of the third lower picture.
+- `out/stills/status/status-413-3.jpg`: Still 833. The third globe after its landing in the fifth plan, my own sheet at the final quality. Above frame 4392, 72 frames after its landing, below frame 4416, 96 frames after. Summer's dome with yellow green streaks and dots around the tree and the string of lanterns, on its shell base with the heap of sand. At the right edge the fourth globe, lifted, a cream ball above and a glowing ball with an orange halo below.
+- `out/stills/status/status-413-4.jpg`: Still 834. The sixth plan's last frame, frame 4607, at 1920x1080 at the final quality, as one helper machine pushed it, not judged yet. Four whole globes well apart in a row on the dark mirroring table with points of light behind, winter, spring, summer and fall from left to right. Winter stands clear. Spring's cottage is only faint behind a dome full of petals. Summer's dome still carries white tufts and light dots. Fall shows its bare tree and three lit faces on its base.
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-12-02 04:30 UTC
-clock: phase 6, tick of 74.9 minutes
-phase 6: 145.69 h used of its 12.00 h box
-allowance (after the review): 145.69 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 145.69 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-12-02 06:18 UTC
+clock: phase 6, tick of 107.7 minutes
+phase 6: 147.48 h used of its 12.00 h box
+allowance (after the review): 147.48 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 147.48 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
