@@ -4443,6 +4443,21 @@
       ],
       "shot": "spring",
       "season": "spring"
+    },
+    "3744": {
+      "sha256": "e0a14a3f32a05a259af3d9218a1d384cb5e3f52631e06bfaaaae9758f958ccfa",
+      "seconds": 429,
+      "camera": [
+        -38.512,
+        82.427,
+        165.651,
+        1.076,
+        68.069,
+        5.941,
+        13.003
+      ],
+      "shot": "fall",
+      "season": "fall"
     }
   }
 }
