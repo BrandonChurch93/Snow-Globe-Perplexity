@@ -4443,6 +4443,21 @@
       ],
       "shot": "shake-1",
       "season": "winter"
+    },
+    "3300": {
+      "sha256": "2e2efef093f69f94d769c5e6e65e22f764fdeedf2d4905746c483ba73c7dabad",
+      "seconds": 401.5,
+      "camera": [
+        25.243,
+        90.616,
+        321.263,
+        -3.372,
+        64.092,
+        0.787,
+        16
+      ],
+      "shot": "fall",
+      "season": "fall"
     }
   }
 }
