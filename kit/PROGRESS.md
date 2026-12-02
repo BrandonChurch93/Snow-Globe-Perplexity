@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 430 · 2026-12-02 17:31 UTC
+Status 431 · 2026-12-02 18:02 UTC
 
-- `out/stills/status/status-430-1.jpg`: Still 875. The film's review page at 1920x1080 in its builder's own shot of the final state, served on this machine; not uploaded, not reviewed and not public yet. Two parts of the page's reasoning stand on a near black ground, the words at the left and the pictures at the right. Above, Cut on the beat: two short paragraphs that say all 17 cuts fall on beats of the score at 100 beats a minute, and that each of the film's 4,608 frames is drawn on its own at 60 pictures a second. Beside them the whole film as one time line from left to right: each take a block in the colour of its season, blue for winter, rose for spring, sand for summer and orange for fall, the last take one block that runs through the seasons' colours, fine lines for the bars of the score and seven bright marks for the shakes, three single ones and two pairs near the end. Below, End on the whole year: two paragraphs on why the film no longer closes on winter, and beside them the last take's first and last picture, four globes in a row on the dark table. At the lower edge the first soft colour dots of the next part are cut by the picture's edge.
-- `out/stills/status/status-430-2.jpg`: Still 876. My own sheet of three of the review page builder's phone size shots of the final state, side by side on a dark ground; not uploaded, not reviewed and not public yet. Left, the top of the page with the film playing at 0:01: winter's globe in the player, under it the position line, the pause sign and the clock, the sound sign, the two copies HD and FULL HD with HD chosen, and SAVE; then the title Snow Globe Seasons with its line and the approved pictures in two columns. Middle: fall's approved picture beside the globe as built, the foot of winter's tree before and after with its words, and two rows of small frames, the first cut above the final cut, which run on past the right edge. Right: the last take's first and last picture with four globes, and under them the palette, rows of soft colour dots with their names for winter, spring and summer and the first dots of fall at the lower edge.
-- `out/stills/status/status-430-3.jpg`: Still: winter rest hero, hd, draft
-- `out/stills/status/status-430-4.jpg`: Still: fall landed hero, hd, draft
+- `out/stills/status/status-431-1.jpg`: Still 877. The publish helper's sheet of four cuts at their own size from the page built for the nineteenth publish, opened at its plain address on a helper machine; not live yet. Each cut carries its label: winter, spring, summer and fall. Winter: the snowy stone cottage with its string of lights, the lamp post, the trunk with its roots spreading into the snow, the frozen pond and icicles under the base. Spring: the tree in pink blossom, tulips, rings on the pond and the mossy base. Summer: paper lanterns on a string from the cottage to the tree, sunflowers, warm glows on the dark pond and the sand coloured base. Fall: the bare tree, two lit pumpkins, a green and a purple window, the teal pond and the black thorned base with pale drips of wax. In all four the foot of the tree reads as one piece of wood.
+- `out/stills/status/status-431-2.jpg`: Still 878. The publish helper's sheet of one lamp of winter's string enlarged twelve times, six panels with their labels; not live yet. Upper row, live check 19b, the page built for the nineteenth publish with the lamp's mend, at low, medium and the plain address: soft round cream glows among the dark green of the boughs, the trunk's orange wood at the lower right. Lower row, live check 19, the build before the mend, at the same three: at the lamp's place a hard knot of blue, white, red and black pixels, and a smaller red and white one at the lower left.
+- `out/stills/status/status-431-3.jpg`: Still: fall rest hero, hd, draft
+- `out/stills/status/status-431-4.jpg`: Still: summer landed hero, hd, draft
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-12-02 17:31 UTC
+2026-12-02 18:02 UTC
 clock: phase 6, tick of 31.4 minutes
-phase 6: 158.70 h used of its 12.00 h box
-allowance (after the review): 158.70 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 158.70 h, in review rounds: 0.00 h, in extensions: 0.00 h
+phase 6: 159.22 h used of its 12.00 h box
+allowance (after the review): 159.22 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 159.22 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
