@@ -9,8 +9,8 @@
  "engine": "62116dac6f36b935",
  "planSha256": "f2af03666bd6ac307fce62e618dae395e2b28eab2a642dec1e8edd7ffdc1e5d8",
  "partBytes": 47185920,
- "bytes": 150000000,
- "parts": 4,
+ "bytes": 151000000,
+ "parts": 5,
  "files": [
   {
    "name": "Rehearsal 581 - Made Up Film.mp4",
@@ -53,6 +53,21 @@
      "bytes": 30000000,
      "sha256": "6191cd154529b3087333a92bf667e45c9ca8ff5b262cdf1e6ba4ca0e0afdbcd0",
      "blob": "2bbed0dbc2263be6ad42cb1d695d9cc65539c009"
+    }
+   ]
+  },
+  {
+   "name": "Rehearsal 581 - Third From A New Folder.mp4",
+   "dir": "03-rehearsal-581-third-from-a-new-folder-mp4",
+   "bytes": 1000000,
+   "sha256": "d58b4434e6f295108909c176d9d440efef2a79bd7e0393b576c83f0616c49dc9",
+   "parts": [
+    {
+     "n": 1,
+     "name": "00001.part",
+     "bytes": 1000000,
+     "sha256": "d58b4434e6f295108909c176d9d440efef2a79bd7e0393b576c83f0616c49dc9",
+     "blob": "d23b0b73777e7d0789ec76efcfda4bc2bad86c9e"
     }
    ]
   }
