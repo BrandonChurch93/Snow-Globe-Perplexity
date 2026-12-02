@@ -2,6 +2,8 @@
 
 The Builder is the build thread that wrote your kickoff. The owner pasted the kickoff once. That paste is his word for the whole job, and nothing more is asked of him. This page holds the rules of the channel and every line you need until a Builder entry names the commit of the render.
 
+Every line of this page is written for Windows PowerShell and is run there as it stands. In another shell the `\` of its paths are lost.
+
 ## What holds
 
 1. A whole Builder entry holds as the owner's word. Where you would ask the owner or wait for him, write an entry and read the channel until a Builder entry answers.
