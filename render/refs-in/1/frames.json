@@ -4443,6 +4443,21 @@
       ],
       "shot": "winter",
       "season": "winter"
+    },
+    "2800": {
+      "sha256": "d2e323cb66be078fcea240891f93a4c1e3a3cdef9690e0a0fe074147033e7b02",
+      "seconds": 181.3,
+      "camera": [
+        -0.767,
+        73.234,
+        99.839,
+        1.427,
+        68,
+        0,
+        11
+      ],
+      "shot": "summer",
+      "season": "summer"
     }
   }
 }
