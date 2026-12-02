@@ -287,3 +287,79 @@ npm run animatic -- --plan cut/PLAN.json --join --frames out/work/all --sound in
 ```
 
 The second line joins the film with the strip and without sound, to read the cut by. The third joins the same frames without the strip and with the sound, to show. Where the folders hold no drawn frame of a `globes` shot, both of these lines take its plates with `--plates in/plates`.
+
+## The final film of a plan
+
+`node tools/final.mjs` makes the final film from the frames that the machines drew, and draws nothing of the cut. It does one of three things on a line: `--piece` encodes stretches of a folder of drawn frames into pieces, `--join` joins the pieces of a whole film and lays the sound under it, and `--proof` proves a joined film. It takes `--plan`, `--tier` (left out: `final`), `--format` (left out: `hd`), `--fps`, `--frames`, `--first`, `--last`, `--pieces`, `--sound`, `--silent`, `--out`, `--film`, `--engine` and `--floor`. Any other switch, `--help` among them, ends it with exit code 1 and one line, before anything is written.
+
+### A piece
+
+`node tools/final.mjs --piece --plan <file> --fps 60 --frames <folder> --first 0 --last 1151` reads the folder's `frame-*.png` and its `frames.json` and writes pieces into `out/work/final/<id>-<format>-<tier>-<fps>`, or into the folder that `--out` names.
+
+- A piece is the format's own size with the format's final video settings, the ones of `export` that the chunks of the film tool have: h264 in two passes at `export.bitrateMbps`, a key frame every two seconds, every group of pictures closed. There is no strip of words, no plate and no picture that stands in for a frame.
+- `--fps 60` lays every frame of the stretch, `--fps 30` the even frames. The rate has to divide `film.fps`, and the step that it gives has to lay the first frame of every take.
+- The folder is held as the gather holds one. A folder whose record names another plan, engine, tier, format or count of frames, or carries another cut list than the plan's own, gives no piece, and the tool says which of them differs. `--engine <hash>` asks for another engine than the checkout's.
+- A piece is refused by name where a frame of its stretch is not in the folder, is not the bytes that the record names, or is a frame of a `globes` shot that another compositor laid together. Nothing is encoded for it, the other pieces of the line are made, and the tool ends with exit code 1.
+- A piece that lies there already, of the same frames and settings and with the bytes its record names, is not encoded again.
+- Beside `piece-000216-000431.mp4` lie its record, `piece-000216-000431.mp4.json`, and its first and its last source picture, `piece-000216-000431.first.png` and `piece-000216-000431.last.png`: the pictures that the proof holds the film against on the machine that joins.
+- The record names the plan with `planSha256`, the cut list with `cutSha256`, the engine, the tier, the format, the rate, the first and the last frame, the step, the count of pictures, `framesSha256`, the encode's settings and the encoder's arguments, the versions of ffmpeg, x264 and node, the key frames, the piece's bytes and its sha256. `cutSha256` is the hash of the cut list with every number that is not whole written to its sixth place. `framesSha256` is one hash over the lines `<frame> <sha256 of its picture>` of the stretch, joined by line feeds; `firstSha256` and `lastSha256` name the two pictures that lie beside it.
+- When a piece is encoded the tool decodes it by itself and measures the luma of every picture against its source picture. The record holds the least, the mean, the first and the last value under `psnr`, and `decodedSha256`, one hash over the hashes of its decoded pictures. A piece with a picture under the floor is written, is said, names its frames under `psnr.under`, and sets exit code 1.
+
+### Borders
+
+- A border lies on the first frame of every take, so a cut is always the first picture of a piece.
+- A border lies on the frame that `--first` names. A machine that drew a range of the film names its range, and its pieces begin there.
+- A piece holds 12 seconds of film at the most: 720 pictures at 60 a second and 360 at 30. A longer take is cut into pieces of that length from its first frame on. At `export.bitrateMbps` that is 30 MB a piece.
+- Every piece begins with a key frame and is closed in itself, so pieces are joined without the picture being encoded again.
+- A frame that two machines drew, the last of one range and the first of the next, is laid by the piece that begins on it. The machine whose range ends on it names `--last` one frame less. The join lays no frame twice: where two pieces hold a frame it names the frame and both pieces and writes no film.
+
+### The join
+
+`node tools/final.mjs --join --plan <file> --fps 60 --sound <wav>` reads the pieces of `out/work/final/<id>-<format>-<tier>-<fps>`, or of the folders that `--pieces a,b` names, and writes `out/work/final/film-<id>-<format>-<tier>-<fps>/<export.files.filmB>.mp4` with its record beside it, or the file that `--out` names.
+
+- The picture is copied packet for packet. The sound is encoded as `export` says, `export.audioCodec` at `export.audioKbps` and `audio.sampleRate`.
+- The join is refused, with every reason on a line of its own, where a piece is not the bytes its record names, is of another plan, cut list, engine, tier, format, rate or settings, where no piece holds a stretch of the film, where a frame would be laid twice, and where a take begins inside a piece. A piece that two folders hold with the same bytes is laid once and said. One that they hold with other bytes is refused.
+- The film has a sound or is asked without one: `--sound <wav>` or `--silent`. A line with neither is refused.
+- The sound's length has to be the film's within half a frame of `film.fps`, 8.3 ms at 60 a second. A wav that was made for a film of another count of frames is a whole frame off or more, and it is refused with both lengths. Within the half frame the sound is cut at the film's end or followed by silence to it.
+- After it is written the film is read back: its count of pictures, its rate, its size, the even spacing of its pictures and a key frame on the first picture of every piece. The record holds every piece with its place in the film and its sha256, every take with the place of its first and its last picture, the sound with its sha256 and its length, the count of pictures, the seconds, the line of ffprobe and the film's sha256.
+
+### The proof
+
+`node tools/final.mjs --proof --plan <file> --film <the film>` proves a joined film and writes `<the film>.proof.json`. It reads the pieces where the join read them, or in the folders that `--pieces` names. It ends with exit code 1 where one of its lines fails.
+
+1. The film is the bytes its record names.
+2. It decodes whole, and the decoder says nothing.
+3. Its count of pictures and its rate are the plan's, its pictures are evenly spaced, and its cut list is the cut list of the plan that `--plan` names.
+4. A key frame stands on the first picture of every piece.
+5. The first frame of every take is the first picture of a piece, on the place that the frame has in the film.
+6. The film's decoded pictures are the decoded pictures of its pieces, each on its place, by the hash that every piece's record names, and by the piece decoded again where the piece is at hand.
+7. Every picture of every piece was at or over the floor against its source when its machine encoded it.
+8. A source picture is at hand for the first and the last picture of every take and of every piece.
+9. The film's decoded pictures on those places are their source pictures, at or over the floor.
+10. At every cut the picture after it is nearer to the first source picture of its take than to the last source picture before the cut, and the picture before it the other way round.
+
+- The source pictures are the ones that lie beside the pieces, each held against the sha256 that its piece's record names, and the ones of a folder of drawn frames that `--frames a,b` names. A place is measured once, against the picture that its piece names where that is at hand.
+- The floor is `deliver.master.final.minPsnr`, 36 dB for the luma of a picture against its source: the floor that the owner's master holds its own final encode to. `--floor <dB>`, from 20 to 100, names another on a line that makes pieces or proves, and the piece's record and the proof's record name the floor they were held to. The format's bitrate decides how near a picture comes to its source: frames of the `draft` tier in the `preview` format stay under 36 dB, so a trial on such frames names its own floor.
+- A cut stays on its frame in three ways that the proof shows. A piece begins on the first frame of every take, and its place in the film is that frame's place, counted in pictures (line 5). The pictures of the film on a piece's place are the pictures of that piece to the bit, so no picture was lost or laid twice before it (line 6). And the two pictures at the cut are each measured against both source pictures at the cut (line 10): a cut that lay one picture off would show the picture of the wrong side. A cut counts as shown where each of the two is nearer to its own source picture by 1 dB or more. Where a picture is not nearer to its own side by that much, as at a cut between two takes of one camera, the line names the cut and does not fail for it. It fails where a picture is nearer to the other side by more than 1 dB.
+
+### How pieces travel
+
+A machine makes its pieces at both rates, commits the two folders on a branch of its own and pushes it. `out/` is not tracked, so the folders are added with `-f`:
+
+```
+node tools/final.mjs --piece --plan cut/PLAN.json --fps 60 --frames out/work/part-2 --first 1440 --last 2879
+node tools/final.mjs --piece --plan cut/PLAN.json --fps 30 --frames out/work/part-2 --first 1440 --last 2879
+git checkout -b pieces-2
+git add -f out/work/final/<id>-hd-final-60 out/work/final/<id>-hd-final-30
+git commit -m "Pieces of frames 1440 to 2879"
+git push origin pieces-2
+```
+
+The one who joins takes the folders of every branch into the working tree, joins and proves:
+
+```
+git fetch origin pieces-2
+git restore --source FETCH_HEAD --worktree -- out/work/final
+node tools/final.mjs --join --plan cut/PLAN.json --fps 60 --sound in/film.wav
+node tools/final.mjs --proof --plan cut/PLAN.json --film out/work/final/film-<id>-hd-final-60/snow-globe.mp4
+```

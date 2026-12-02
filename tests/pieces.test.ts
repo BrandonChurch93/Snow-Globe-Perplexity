@@ -1,0 +1,508 @@
+import crypto from 'node:crypto'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { spawnSync } from 'node:child_process'
+import sharp from 'sharp'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { config } from '../src/config'
+import type { Plan } from '../src/film/cut'
+import { planCut, readPlan } from '../tools/lib/drawn.mjs'
+import { decodedHashes, encodeFrames, keyFrames, probe, videoSettings } from '../tools/lib/encode.mjs'
+import { compositorHash } from '../tools/lib/globes-hash.mjs'
+import { CUT_MARGIN_DB, FLOOR_DB, PIECE_SECONDS, cutSha, finalFilm, layPieces, pieceSpans, readPieces } from '../tools/lib/pieces.mjs'
+
+type Any = Record<string, any>
+const W = config.formats.preview.width
+const H = config.formats.preview.height
+const rate = config.audio.sampleRate
+const sha256 = (data: Buffer | string): string => crypto.createHash('sha256').update(data).digest('hex')
+const frameName = (i: number): string => `frame-${String(i).padStart(6, '0')}.png`
+const ENGINE = 'aaaaaaaaaaaaaaaa'
+const BASE = [
+  [150, 50, 50],
+  [40, 140, 60],
+  [50, 60, 160],
+  [150, 130, 40],
+]
+
+const plan: Plan = {
+  id: 'test-pieces',
+  shots: [
+    {
+      id: 'open',
+      kind: 'hold',
+      season: 'winter',
+      bars: 2,
+      takes: [
+        { id: 'pull', beats: 6, shows: 'the pull back from the macro camera', from: 'macro', to: 'hero', ease: 'pull' },
+        { id: 'low', beats: 2, shows: 'the globe from below', camera: 'low' },
+      ],
+    },
+    {
+      id: 'row',
+      kind: 'globes',
+      bars: 1,
+      shows: 'two globes side by side',
+      room: 'winter',
+      music: 'winter',
+      takes: [
+        { id: 'row-wide', beats: 2, shows: 'the two from the front', camera: { camera: 'hero', distanceMm: 900, aimHeightMm: 60 } },
+        { id: 'row-near', beats: 2, shows: 'closer on the two', camera: { camera: 'hero', distanceMm: 600, aimHeightMm: 60 } },
+      ],
+      globes: [
+        { id: 'one', season: 'winter', xMm: -150, zMm: 0 },
+        { id: 'two', season: 'spring', xMm: 150, zMm: 0 },
+      ],
+    },
+  ],
+}
+
+let root = ''
+let planFile = ''
+let sha = ''
+let list: Any = {}
+const at = (...parts: string[]): string => path.join(root, ...parts)
+const takeAt = (i: number): number => list.takes.findIndex((t: Any) => i >= t.first && i <= t.last)
+
+/** A picture that is its frame's own: the ground of its take, a shade that follows the frame, and a bar that moves with it. */
+async function picture(i: number): Promise<Buffer> {
+  const [r, g, b] = BASE[takeAt(i) % BASE.length]!.map((v) => v + (i % 24) * 2)
+  const bar = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><rect x="${(i * 7) % (W - 120)}" y="${(i * 3) % (H - 80)}" width="120" height="80" fill="#f0f0f0"/></svg>`)
+  return sharp({ create: { width: W, height: H, channels: 3, background: { r: r!, g: g!, b: b! } } }).composite([{ input: bar }]).png().toBuffer()
+}
+
+async function machine(dir: string, frames: number[], change: Any = {}): Promise<void> {
+  fs.mkdirSync(dir, { recursive: true })
+  const record: Any = { plan: plan.id, planSha256: sha, engineHash: ENGINE, tier: 'draft', format: 'preview', fps: list.fps, frameCount: list.frameCount, renderer: 'a renderer of this test', browser: 'A Browser 1.2', assets: 'cccccccccccccccc', list, ...change, frames: {} }
+  for (const i of frames) {
+    const bytes = await picture(i)
+    fs.writeFileSync(path.join(dir, frameName(i)), bytes)
+    const several = list.shots.some((t: Any) => t.kind === 'globes' && i >= t.first && i <= t.last)
+    record.frames[i] = { sha256: sha256(bytes), seconds: 1, camera: [0, 0, 0, 0, 0, 0, 16], shot: 'open', season: 'winter', ...(several ? { compositor: compositorHash() } : {}) }
+  }
+  fs.writeFileSync(path.join(dir, 'frames.json'), `${JSON.stringify(record, null, 2)}\n`)
+}
+
+function wavFile(file: string, seconds: number): string {
+  const n = Math.round(seconds * rate)
+  const data = Buffer.alloc(n * 2)
+  for (let i = 0; i < n; i++) data.writeInt16LE(Math.round(6000 * Math.sin((2 * Math.PI * 330 * i) / rate)), i * 2)
+  const head = Buffer.alloc(44)
+  head.write('RIFF', 0)
+  head.writeUInt32LE(36 + data.length, 4)
+  head.write('WAVEfmt ', 8)
+  head.writeUInt32LE(16, 16)
+  head.writeUInt16LE(1, 20)
+  head.writeUInt16LE(1, 22)
+  head.writeUInt32LE(rate, 24)
+  head.writeUInt32LE(rate * 2, 28)
+  head.writeUInt16LE(2, 32)
+  head.writeUInt16LE(16, 34)
+  head.write('data', 36)
+  head.writeUInt32LE(data.length, 40)
+  fs.writeFileSync(file, Buffer.concat([head, data]))
+  return file
+}
+
+const range = (a: number, b: number): number[] => Array.from({ length: b - a + 1 }, (_, k) => a + k)
+const copy = (from: string, to: string): string => {
+  fs.cpSync(from, to, { recursive: true })
+  return to
+}
+const names = (dir: string): string[] => fs.readdirSync(dir).filter((f) => f.endsWith('.mp4')).sort()
+const record = (file: string): Any => JSON.parse(fs.readFileSync(`${file}.json`, 'utf8'))
+
+async function run(args: Any): Promise<{ said: string[]; got: Any; code: number | undefined }> {
+  const said: string[] = []
+  const before = process.exitCode
+  process.exitCode = undefined
+  try {
+    const got = await finalFilm({ plan: planFile, tier: 'draft', format: 'preview', engine: ENGINE, ...args }, (line: string) => said.push(line))
+    return { said, got, code: process.exitCode as number | undefined }
+  } finally {
+    process.exitCode = before
+  }
+}
+const refusal = async (args: Any): Promise<string> => {
+  const before = process.exitCode
+  try {
+    await finalFilm({ plan: planFile, tier: 'draft', format: 'preview', engine: ENGINE, ...args }, () => {})
+  } catch (err) {
+    return String((err as Error).message)
+  } finally {
+    process.exitCode = before
+  }
+  return 'it was not refused'
+}
+
+beforeAll(async () => {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'pieces-'))
+  planFile = at('plan.json')
+  fs.writeFileSync(planFile, JSON.stringify(plan))
+  sha = readPlan(planFile).sha
+  list = await planCut(plan)
+  await machine(at('a'), range(0, 216))
+  await machine(at('b'), range(216, 431))
+  wavFile(at('film.wav'), list.frameCount / list.fps)
+  await run({ piece: true, fps: '60', frames: at('a'), first: '0', last: '215', out: at('p60') })
+  await run({ piece: true, fps: '60', frames: at('b'), first: '216', last: '431', out: at('p60b') })
+  await run({ piece: true, fps: '30', frames: at('a'), first: '0', last: '215', out: at('p30') })
+  await run({ piece: true, fps: '30', frames: at('b'), first: '216', last: '431', out: at('p30') })
+}, 300_000)
+
+afterAll(() => {
+  fs.rmSync(root, { recursive: true, force: true })
+})
+
+describe('the stretches that pieces are made of (order 531, mend one)', () => {
+  it('has a plan of 432 frames in four takes that begin on 0, 216, 288 and 360', () => {
+    expect([list.fps, list.frameCount, list.takes.map((t: Any) => [t.first, t.last])]).toEqual([60, 432, [[0, 215], [216, 287], [288, 359], [360, 431]]])
+  })
+
+  it('lays a border on the first frame of every take, at every frame and at every second one', () => {
+    const spans = (step: number, first: number | null = null, last: number | null = null): number[][] => pieceSpans({ takes: list.takes, frameCount: 432, step, fps: 60 / step, first, last }).map((s: Any) => [s.first, s.last, s.frames.length])
+    expect(spans(1)).toEqual([[0, 215, 216], [216, 287, 72], [288, 359, 72], [360, 431, 72]])
+    expect(spans(2)).toEqual([[0, 214, 108], [216, 286, 36], [288, 358, 36], [360, 430, 36]])
+    expect(spans(1, 100, 300)).toEqual([[100, 215, 116], [216, 287, 72], [288, 300, 13]])
+    expect(spans(2, 101, 216)).toEqual([[102, 214, 57], [216, 216, 1]])
+  })
+
+  it(`cuts a stretch without a cut into pieces of ${PIECE_SECONDS} seconds at the most`, () => {
+    const spans = (fps: number): number[][] => pieceSpans({ takes: [], frameCount: 2000, step: 60 / fps, fps }).map((s: Any) => [s.first, s.last, s.frames.length])
+    expect(spans(60)).toEqual([[0, 719, 720], [720, 1439, 720], [1440, 1999, 560]])
+    expect(spans(30)).toEqual([[0, 718, 360], [720, 1438, 360], [1440, 1998, 280]])
+  })
+})
+
+describe('a piece of the final film from a folder of drawn frames (order 531, mend one)', () => {
+  it('makes the pieces of two folders at 60 pictures a second from every frame, each beginning with a key frame and closed in itself', () => {
+    expect(names(at('p60'))).toEqual(['piece-000000-000215.mp4'])
+    expect(names(at('p60b'))).toEqual(['piece-000216-000287.mp4', 'piece-000288-000359.mp4', 'piece-000360-000431.mp4'])
+    for (const [dir, name, frames] of [[at('p60'), 'piece-000000-000215.mp4', 216], [at('p60b'), 'piece-000216-000287.mp4', 72]] as [string, string, number][]) {
+      const file = path.join(dir, name)
+      const seen = probe(file)
+      expect([seen.width, seen.height, seen.fps, seen.frames, seen.audio]).toEqual([W, H, 60, frames, null])
+      expect(keyFrames(file)[0]).toBe(0)
+      const d = decodedHashes(file)
+      expect([d.ok, d.frames.length]).toEqual([true, frames])
+    }
+  })
+
+  it('makes the pieces at 30 pictures a second from the even frames alone', () => {
+    expect(names(at('p30'))).toEqual(['piece-000000-000214.mp4', 'piece-000216-000286.mp4', 'piece-000288-000358.mp4', 'piece-000360-000430.mp4'])
+    const seen = probe(at('p30', 'piece-000216-000286.mp4'))
+    expect([seen.fps, seen.frames]).toEqual([30, 36])
+    expect(record(at('p30', 'piece-000216-000286.mp4')).step).toBe(2)
+  })
+
+  it('writes a record that names the plan, the cut list, the engine, the tier, the format, the frames, one hash over them, the settings, the tools and the hash of the piece', () => {
+    const file = at('p60b', 'piece-000216-000287.mp4')
+    const r = record(file)
+    const folder = JSON.parse(fs.readFileSync(at('b', 'frames.json'), 'utf8'))
+    expect({ kind: r.kind, track: r.track, plan: r.plan, planSha256: r.planSha256, cutSha256: r.cutSha256, engineHash: r.engineHash, tier: r.tier, format: r.format, fps: r.fps, filmFps: r.filmFps, frameCount: r.frameCount, step: r.step, first: r.first, last: r.last, frames: r.frames }).toEqual({
+      kind: 'piece', track: 'cut', plan: 'test-pieces', planSha256: sha, cutSha256: cutSha(list), engineHash: ENGINE, tier: 'draft', format: 'preview', fps: 60, filmFps: 60, frameCount: 432, step: 1, first: 216, last: 287, frames: 72,
+    })
+    expect(r.framesSha256).toBe(sha256(range(216, 287).map((i) => `${i} ${folder.frames[i].sha256}`).join('\n')))
+    expect([r.firstSha256, r.lastSha256]).toEqual([folder.frames[216].sha256, folder.frames[287].sha256])
+    expect(r.settings).toEqual(videoSettings({ format: config.formats.preview, fps: 60 }))
+    expect(r.encoder).toContain('libx264')
+    expect(Object.keys(r.tools).sort()).toEqual(['ffmpeg', 'node', 'x264'])
+    expect(r.sha256).toBe(sha256(fs.readFileSync(file)))
+    expect(r.keyFrames[0]).toBe(0)
+    expect(r.decodedSha256).toBe(sha256(decodedHashes(file).frames.map((f: Any) => f.hash).join('\n')))
+    expect(r.psnr.floorDb).toBe(FLOOR_DB)
+    expect(r.psnr.leastDb).toBeGreaterThanOrEqual(FLOOR_DB)
+    expect(r.psnr.under).toEqual([])
+    expect(r.witness).toEqual({ first: 'piece-000216-000287.first.png', last: 'piece-000216-000287.last.png' })
+  })
+
+  it('lays the first and the last source picture of a piece beside it, the pictures the one who joins holds the film against', () => {
+    const same = (a: string, b: string): boolean => fs.readFileSync(a).equals(fs.readFileSync(b))
+    expect(same(at('p60b', 'piece-000216-000287.first.png'), at('b', frameName(216)))).toBe(true)
+    expect(same(at('p60b', 'piece-000216-000287.last.png'), at('b', frameName(287)))).toBe(true)
+    expect(same(at('p30', 'piece-000216-000286.first.png'), at('b', frameName(216)))).toBe(true)
+    expect(same(at('p30', 'piece-000216-000286.last.png'), at('b', frameName(286)))).toBe(true)
+    expect(fs.readdirSync(at('p60')).sort()).toEqual(['piece-000000-000215.first.png', 'piece-000000-000215.last.png', 'piece-000000-000215.mp4', 'piece-000000-000215.mp4.json'])
+  })
+
+  it('does not encode a piece again that is there of the same frames and settings', async () => {
+    const before = fs.statSync(at('p60', 'piece-000000-000215.mp4')).mtimeMs
+    const { said, got } = await run({ piece: true, fps: '60', frames: at('a'), first: '0', last: '215', out: at('p60') })
+    expect(said[0]).toBe('piece-000000-000215.mp4 is there already, of the same frames and settings: not encoded again')
+    expect(got.made.map((m: Any) => m.reused)).toEqual([true])
+    expect(fs.statSync(at('p60', 'piece-000000-000215.mp4')).mtimeMs).toBe(before)
+  })
+
+  it('refuses a piece by name where a frame of its stretch is missing or is not the bytes its record names, and makes the others', async () => {
+    const dir = copy(at('b'), at('b-holes'))
+    fs.rmSync(path.join(dir, frameName(230)))
+    fs.writeFileSync(path.join(dir, frameName(300)), await picture(0))
+    const { said, got, code } = await run({ piece: true, fps: '60', frames: dir, first: '216', last: '431', out: at('p-holes') })
+    expect(said[0]).toBe('refused piece-000216-000287.mp4, frames 216 to 287: 1 of its 72 frames is not in the folder (230). Nothing was encoded for it.')
+    expect(said[1]).toBe('refused piece-000288-000359.mp4, frames 288 to 359: 1 is not the bytes the record names (300). Nothing was encoded for it.')
+    expect(names(at('p-holes'))).toEqual(['piece-000360-000431.mp4'])
+    expect(got.refused.map((r: Any) => [r.first, r.last])).toEqual([[216, 287], [288, 359]])
+    expect(code).toBe(1)
+  }, 120_000)
+
+  it('refuses a piece at 60 from a folder that holds the even frames alone, and names how many are not there', async () => {
+    await machine(at('even'), range(0, 215).filter((i) => i % 2 === 0))
+    const { said, code } = await run({ piece: true, fps: '60', frames: at('even'), first: '0', last: '215', out: at('p-even') })
+    expect(said[0]).toMatch(/^refused piece-000000-000215\.mp4, frames 0 to 215: 108 of its 216 frames are not in the folder \(1, 3, 5, /)
+    expect(code).toBe(1)
+    expect(fs.existsSync(at('p-even'))).toBe(false)
+  })
+
+  it('refuses a folder of another plan, engine, tier or format, and one of another cut, before anything is encoded', async () => {
+    const head = JSON.parse(fs.readFileSync(at('a', 'frames.json'), 'utf8'))
+    const folder = (name: string, change: Any): string => {
+      fs.mkdirSync(at(name), { recursive: true })
+      fs.writeFileSync(at(name, 'frames.json'), JSON.stringify({ ...head, ...change }))
+      return at(name)
+    }
+    const ask = (dir: string, more: Any = {}): Promise<string> => refusal({ piece: true, fps: '60', frames: dir, out: at('p-none'), ...more })
+    expect(await ask(folder('other-engine', { engineHash: 'bbbbbbbbbbbbbbbb' }))).toMatch(/other-engine is of another engine \(bbbbbbbbbbbbbbbb, where aaaaaaaaaaaaaaaa is asked\): no piece is made of it$/)
+    expect(await ask(folder('other-plan', { planSha256: 'f'.repeat(64) }))).toMatch(/other-plan is of another plan by its hash \(f{24}, where .{24} is asked\): no piece is made of it$/)
+    expect(await ask(at('a'), { tier: 'final' })).toMatch(/a is of another tier \(draft, where final is asked\): no piece is made of it$/)
+    expect(await ask(at('a'), { format: 'hd' })).toMatch(/a is of another format \(preview, where hd is asked\): no piece is made of it$/)
+    const moved = JSON.parse(JSON.stringify(head.list))
+    moved.takes[1].first = 214
+    expect(await ask(folder('other-cut', { list: moved }))).toMatch(/other-cut is of another cut: its record's cut list is not the plan's own: takes\[1\]\.first is 214 in the record and 216 in the plan's cut\. No piece is made of it$/)
+    expect(await ask(at('nowhere'))).toMatch(/nowhere holds no frames\.json, the record of its frames: no piece is made of it$/)
+    expect(fs.existsSync(at('p-none'))).toBe(false)
+  })
+
+  it('refuses a rate that the frames of the film do not give, a frame that is no whole number, and a line that says no one thing to do', async () => {
+    expect(await refusal({ piece: true, fps: '25', frames: at('a') })).toBe("a film at 25 pictures a second is not made of every frame, or of every second or third one, of the film's 60 frames a second")
+    expect(await refusal({ piece: true, frames: at('a') })).toBe('--fps says the pictures a second of the film, 60 or 30: it is not given')
+    expect(await refusal({ piece: true, fps: '60', frames: at('a'), first: '1.5' })).toBe('--first takes a frame of the film, a whole number from 0 on: 1.5')
+    expect(await refusal({ fps: '60' })).toBe('one of --piece, --join and --proof says what is done')
+    expect(await refusal({ piece: true, join: true, fps: '60' })).toBe('one of --piece, --join and --proof says what is done')
+    expect(await refusal({ piece: true, fps: '60' })).toBe('--frames names the folder of drawn frames that the pieces are made of')
+  })
+
+  it('takes another floor on the line, marks a piece that is under it and sets the exit code', async () => {
+    const { said, got, code } = await run({ piece: true, fps: '60', frames: at('b'), first: '360', last: '431', floor: '99', out: at('p-floor') })
+    expect(said[0]).toMatch(/^piece-000360-000431\.mp4: frames 360 to 431, 72 pictures at 60 a second, \d+\.\d\d MB, least \d+(\.\d+)? dB from its source at frame \d+, and \d+ pictures? (is|are) under the floor of 99 dB \(.*\): the proof does not pass a film with this piece$/)
+    expect(got.under).toBe(1)
+    expect(code).toBe(1)
+    expect(record(at('p-floor', 'piece-000360-000431.mp4')).psnr.floorDb).toBe(99)
+    expect(await refusal({ piece: true, fps: '60', frames: at('b'), floor: '12' })).toBe('--floor takes the floor in dB for the luma of a picture against its source, from 20 to 100: 12')
+  }, 120_000)
+
+  it('does not know --help or any other switch, and says so in one line without doing anything', () => {
+    const r = spawnSync('node', ['tools/final.mjs', '--help'], { encoding: 'utf8' })
+    expect(r.status).toBe(1)
+    expect(r.stderr).toMatch(/^--help is not known to node tools\/final\.mjs: it takes --piece, --join, --proof, .*Nothing was written or drawn\.\n$/)
+  })
+})
+
+describe('the join of the pieces into the final film (order 531, mend one)', () => {
+  it('joins the pieces of two folders in their order without encoding the picture again, lays the sound under it and writes the record', async () => {
+    const { said, got } = await run({ join: true, fps: '60', pieces: `${at('p60b')},${at('p60')}`, sound: at('film.wav'), out: at('film-60.mp4') })
+    const r = got.record
+    expect(r).toEqual(record(at('film-60.mp4')))
+    expect([r.kind, r.frames, r.seconds, r.fps, r.withOpening]).toEqual(['film', 432, 7.2, 60, false])
+    expect(r.pieces.map((p: Any) => [p.file, p.first, p.last, p.frames, p.at])).toEqual([
+      ['piece-000000-000215.mp4', 0, 215, 216, 0],
+      ['piece-000216-000287.mp4', 216, 287, 72, 216],
+      ['piece-000288-000359.mp4', 288, 359, 72, 288],
+      ['piece-000360-000431.mp4', 360, 431, 72, 360],
+    ])
+    expect(r.pieces.map((p: Any) => p.sha256)).toEqual([sha256(fs.readFileSync(at('p60', 'piece-000000-000215.mp4'))), ...names(at('p60b')).map((n) => sha256(fs.readFileSync(at('p60b', n))))])
+    expect(r.sound.sha256).toBe(sha256(fs.readFileSync(at('film.wav'))))
+    expect(r.sha256).toBe(sha256(fs.readFileSync(at('film-60.mp4'))))
+    const seen = probe(at('film-60.mp4'))
+    expect([seen.frames, seen.fps, seen.width, seen.height, seen.audio?.codec, seen.audio?.sampleRate]).toEqual([432, 60, W, H, 'aac', rate])
+    expect(r.probeLine).toMatch(/^960 x 540, 60 fps, 432 frames, 7\.2\d\d s, h264 yuv420p, /)
+    expect(r.audio).toEqual({ codec: config.export.audioCodec, kbps: config.export.audioKbps, sampleRate: rate })
+    const whole = decodedHashes(at('film-60.mp4')).frames.map((f: Any) => f.hash)
+    const parts = [at('p60', 'piece-000000-000215.mp4'), ...names(at('p60b')).map((n) => at('p60b', n))].flatMap((f) => decodedHashes(f).frames.map((x: Any) => x.hash))
+    expect(whole).toEqual(parts)
+    expect(keyFrames(at('film-60.mp4'))).toEqual(expect.arrayContaining([0, 216, 288, 360]))
+    expect(said[0]).toMatch(/^joined 4 pieces into .*film-60\.mp4: 432 pictures of the cut$/)
+  }, 120_000)
+
+  it('joins the pieces at 30 pictures a second into a film of the same length', async () => {
+    const { got } = await run({ join: true, fps: '30', pieces: at('p30'), sound: at('film.wav'), out: at('film-30.mp4') })
+    expect([got.record.frames, got.record.seconds, got.record.fps]).toEqual([216, 7.2, 30])
+    expect(got.record.takes.map((t: Any) => [t.id, t.at, t.lastAt])).toEqual([['pull', 0, 107], ['low', 108, 143], ['row-wide', 144, 179], ['row-near', 180, 215]])
+    expect(probe(at('film-30.mp4')).frames).toBe(216)
+  }, 120_000)
+
+  it('refuses a missing piece and names the frames that no piece holds', async () => {
+    const dir = copy(at('p60b'), at('p60b-gap'))
+    for (const f of ['piece-000288-000359.mp4', 'piece-000288-000359.mp4.json']) fs.rmSync(path.join(dir, f))
+    expect(await refusal({ join: true, fps: '60', pieces: `${at('p60')},${dir}`, sound: at('film.wav'), out: at('no-film.mp4') })).toBe('the film is not joined:\n- no piece holds the frames 288 to 359')
+    expect(await refusal({ join: true, fps: '60', pieces: at('p60b'), sound: at('film.wav'), out: at('no-film.mp4') })).toBe('the film is not joined:\n- no piece holds the frames 0 to 215')
+    expect(await refusal({ join: true, fps: '60', pieces: at('p60'), sound: at('film.wav'), out: at('no-film.mp4') })).toBe('the film is not joined:\n- no piece holds the frames 216 to 431')
+    expect(fs.existsSync(at('no-film.mp4'))).toBe(false)
+  })
+
+  it('refuses a border frame that two machines laid: the piece that ends on it and the piece that begins on it are named, and it is not laid twice', async () => {
+    const { got } = await run({ piece: true, fps: '60', frames: at('a'), first: '0', last: '216', out: at('p60-over') })
+    expect(got.made.map((m: Any) => path.basename(m.file))).toEqual(['piece-000000-000215.mp4', 'piece-000216-000216.mp4'])
+    const said = await refusal({ join: true, fps: '60', pieces: `${at('p60-over')},${at('p60b')}`, sound: at('film.wav'), out: at('no-film.mp4') })
+    expect(said).toMatch(/^the film is not joined:\n- frame 216 would be laid twice: .*p60-over\/piece-000216-000216\.mp4 holds 216 to 216 and .*p60b\/piece-000216-000287\.mp4 holds 216 to 287$/)
+    expect(fs.existsSync(at('no-film.mp4'))).toBe(false)
+  }, 120_000)
+
+  it('lays a piece once that two folders hold with the same bytes, and refuses one that they hold with other bytes', async () => {
+    const twin = copy(at('p60'), at('p60-twin'))
+    const { said } = await run({ join: true, fps: '60', pieces: `${at('p60')},${twin},${at('p60b')}`, silent: true, out: at('film-twin.mp4') })
+    expect(said[0]).toMatch(/p60-twin\/piece-000000-000215\.mp4 is there twice with the same bytes, and is laid once$/)
+    expect(probe(at('film-twin.mp4')).frames).toBe(432)
+    const r = record(path.join(twin, 'piece-000000-000215.mp4'))
+    fs.appendFileSync(path.join(twin, 'piece-000000-000215.mp4'), Buffer.from([0]))
+    fs.writeFileSync(path.join(twin, 'piece-000000-000215.mp4.json'), JSON.stringify({ ...r, sha256: sha256(fs.readFileSync(path.join(twin, 'piece-000000-000215.mp4'))) }))
+    expect(await refusal({ join: true, fps: '60', pieces: `${at('p60')},${twin},${at('p60b')}`, silent: true, out: at('no-film.mp4') })).toMatch(/^the film is not joined:\n- frames 0 to 215 are there in two pieces with other bytes, .*p60\/piece-000000-000215\.mp4 and .*p60-twin\/piece-000000-000215\.mp4: one of them is taken away before the film is joined$/)
+  }, 120_000)
+
+  it('refuses pieces of two rates and of two films, and a piece that is not the bytes its record names', async () => {
+    const mixed = copy(at('p60b'), at('p-mixed'))
+    for (const f of ['piece-000000-000214.mp4', 'piece-000000-000214.mp4.json']) fs.copyFileSync(at('p30', f), path.join(mixed, f))
+    expect(await refusal({ join: true, fps: '60', pieces: mixed, silent: true, out: at('no-film.mp4') })).toMatch(/^the film is not joined:\n- .*p-mixed\/piece-000000-000214\.mp4 is a piece of another film or rate: fps is 30, where 60 is asked\n- no piece holds the frames 0 to 215$/)
+    const other = copy(at('p60'), at('p-other'))
+    const r = record(path.join(other, 'piece-000000-000215.mp4'))
+    fs.writeFileSync(path.join(other, 'piece-000000-000215.mp4.json'), JSON.stringify({ ...r, engineHash: 'bbbbbbbbbbbbbbbb' }))
+    expect(await refusal({ join: true, fps: '60', pieces: `${other},${at('p60b')}`, silent: true, out: at('no-film.mp4') })).toMatch(/p-other\/piece-000000-000215\.mp4 is a piece of another film or rate: engineHash is bbbbbbbbbbbbbbbb, where aaaaaaaaaaaaaaaa is asked\n- no piece holds the frames 0 to 215$/)
+    fs.writeFileSync(path.join(other, 'piece-000000-000215.mp4.json'), JSON.stringify({ ...r, planSha256: 'e'.repeat(64) }))
+    expect(await refusal({ join: true, fps: '60', pieces: `${other},${at('p60b')}`, silent: true, out: at('no-film.mp4') })).toMatch(/piece-000000-000215\.mp4 is a piece of another film or rate: planSha256 is e{24}, where .{24} is asked/)
+    fs.writeFileSync(path.join(other, 'piece-000000-000215.mp4.json'), JSON.stringify(r))
+    fs.appendFileSync(path.join(other, 'piece-000000-000215.mp4'), Buffer.from([0]))
+    expect(await refusal({ join: true, fps: '60', pieces: `${other},${at('p60b')}`, silent: true, out: at('no-film.mp4') })).toMatch(/^the film is not joined:\n- .*p-other\/piece-000000-000215\.mp4 is not the bytes its record names\n- no piece holds the frames 0 to 215$/)
+    expect(fs.existsSync(at('no-film.mp4'))).toBe(false)
+  })
+
+  it('refuses a take that begins inside a piece', () => {
+    const { pieces } = readPieces([at('p60'), at('p60b')])
+    const of = { ...pieces[0]!.record }
+    const takes = [...list.takes.slice(0, 2), { id: 'late', first: 250, last: 287 }]
+    expect(layPieces(pieces, of, takes).problems).toEqual(['take late begins on frame 250 inside a piece: a border lies on the first frame of every take'])
+    expect(layPieces(pieces, of, list.takes).problems).toEqual([])
+  })
+
+  it('refuses a sound whose length is not the film\'s, lets half a frame of the film pass, and refuses a film without a word on its sound', async () => {
+    const ask = (wav: string): Promise<string> => refusal({ join: true, fps: '60', pieces: `${at('p60')},${at('p60b')}`, sound: wav, out: at('no-film.mp4') })
+    expect(await ask(wavFile(at('long.wav'), 7.2 + 1 / 60))).toMatch(/^the film is not joined: the sound .*long\.wav is 7\.2167 s long and the film 7\.2000 s, 16\.7 ms apart, where half a frame of the film's 60 a second is let pass \(8\.3 ms\): it is the sound of another film$/)
+    expect(await ask(wavFile(at('short.wav'), 7.2 - 0.6))).toMatch(/is 6\.6000 s long and the film 7\.2000 s, 600\.0 ms apart/)
+    expect(await ask(at('none.wav'))).toMatch(/^the film is not joined: the sound is not there: .*none\.wav$/)
+    expect(await refusal({ join: true, fps: '60', pieces: `${at('p60')},${at('p60b')}`, out: at('no-film.mp4') })).toBe('the film is not joined: it has no sound. --sound <wav> names it, and --silent asks for a film without sound')
+    expect(fs.existsSync(at('no-film.mp4'))).toBe(false)
+    const { got } = await run({ join: true, fps: '60', pieces: `${at('p60')},${at('p60b')}`, sound: wavFile(at('near.wav'), 7.2 + 0.005), out: at('film-near.mp4') })
+    expect(got.record.sound.seconds).toBeCloseTo(7.205, 3)
+    expect(Math.abs(probe(at('film-near.mp4')).seconds - 7.2)).toBeLessThan(0.05)
+  }, 120_000)
+})
+
+describe('the proof of a joined film (order 531, mend one)', () => {
+  const ROWS = [
+    'the film is the bytes its record names',
+    'it decodes whole',
+    "its frame count and rate are the plan's",
+    "a key frame stands on every piece's first picture",
+    "every take's first frame is the first picture of a piece, on its own place",
+    "the film's decoded pictures are its pieces' decoded pictures, each on its place",
+    `every picture of every piece was ${FLOOR_DB} dB or more from its source when its machine encoded it`,
+    'a source picture is at hand for the first and the last picture of every take and of every piece',
+    `the film's decoded pictures on those places are their source pictures, ${FLOOR_DB} dB or more`,
+    'at every cut the picture after it is nearer to the first source picture of its take than to the last one before the cut, and the picture before it the other way round',
+  ]
+  const failed = (got: Any): string[] => got.rows.filter((x: Any) => !x.ok).map((x: Any) => x.what)
+
+  it('holds for the film of the two folders by the pictures that lie beside its pieces: it decodes whole, its count and rate are the plan\'s, a key frame stands on every piece, and the first and the last picture of every take is its source picture', async () => {
+    const { said, got, code } = await run({ proof: true, film: at('film-60.mp4'), pieces: `${at('p60')},${at('p60b')}` })
+    expect(got.rows.map((r: Any) => [r.ok, r.what])).toEqual(ROWS.map((what) => [true, what]))
+    expect(got.ok).toBe(true)
+    expect(code).toBeUndefined()
+    expect(got.measured.map((m: Any) => [m.frame, m.picture, m.named])).toEqual([0, 215, 216, 287, 288, 359, 360, 431].map((i) => [i, i, true]))
+    expect(got.measured.map((m: Any) => m.of).slice(0, 3)).toEqual(['the first frame of take pull', 'the last picture of take pull', 'the first frame of take low'])
+    expect(Math.min(...got.measured.map((m: Any) => m.db))).toBeGreaterThanOrEqual(FLOOR_DB)
+    expect(got.rows[5].said).toBe('4 pieces by the hash their records name, 4 of them decoded here as well')
+    expect(got.rows[7].said).toBe('8 of 8 places')
+    expect(said.at(-1)).toMatch(/^the proof holds for .*film-60\.mp4$/)
+    expect(said.at(-2)).toBe('8 decoded pictures were measured against their source pictures, the first frames of 4 of the 4 takes among them')
+    const kept = record(at('film-60.mp4.proof'))
+    expect(got.rows[9].said).toBe(`3 of the film's 3 cuts by ${CUT_MARGIN_DB} dB or more`)
+    expect(got.cuts.map((c: Any) => [c.take, c.frame, c.picture])).toEqual([['low', 216, 216], ['row-wide', 288, 288], ['row-near', 360, 360]])
+    for (const c of got.cuts) expect([c.afterDb - c.afterOtherDb > 10, c.beforeDb - c.beforeOtherDb > 10]).toEqual([true, true])
+    expect([kept.ok, kept.floorDb, kept.cutMarginDb, kept.rows.length, kept.measured.length, kept.cuts.length]).toEqual([true, FLOOR_DB, CUT_MARGIN_DB, 10, 8, 3])
+  }, 120_000)
+
+  it('holds by the folders of drawn frames where the pieces are not at hand, and measures a frame that two folders hold once', async () => {
+    const { got } = await run({ proof: true, film: at('film-60.mp4'), pieces: at('no-pieces'), frames: `${at('a')},${at('b')}` })
+    expect(got.ok).toBe(true)
+    expect(got.rows[5].said).toBe('4 pieces by the hash their records name, 0 of them decoded here as well')
+    expect(got.measured.map((m: Any) => m.frame)).toEqual([0, 215, 216, 287, 288, 359, 360, 431])
+  }, 120_000)
+
+  it('holds for the film at 30 pictures a second, whose takes end on their last even frame', async () => {
+    const { got } = await run({ proof: true, film: at('film-30.mp4'), pieces: at('p30') })
+    expect(got.ok).toBe(true)
+    expect(got.measured.map((m: Any) => [m.frame, m.picture])).toEqual([[0, 0], [214, 107], [216, 108], [286, 143], [288, 144], [358, 179], [360, 180], [430, 215]])
+  }, 120_000)
+
+  it('does not hold where no source picture is at hand, and names the places that were not measured', async () => {
+    const { said, got, code } = await run({ proof: true, film: at('film-60.mp4') })
+    expect(failed(got)).toEqual([ROWS[7], ROWS[8], ROWS[9]])
+    expect(got.rows[9].said).toBe('no cut could be measured')
+    expect(got.rows[7].said).toBe('for 0 of 8 places, and none for the first frame of take pull (frame 0), the last picture of take pull (frame 215), the first frame of take low (frame 216), the last picture of take low (frame 287), the first frame of take row-wide (frame 288), the last picture of take row-wide (frame 359) and 2 more: the pictures lie beside the pieces, or in a folder of drawn frames named with --frames')
+    expect(got.rows[8].said).toBe('no picture could be measured')
+    expect(code).toBe(1)
+    expect(said.at(-1)).toMatch(/^the proof FAILS for .*film-60\.mp4$/)
+    const half = await run({ proof: true, film: at('film-60.mp4'), pieces: at('p60') })
+    expect(failed(half.got)).toEqual([ROWS[7], ROWS[9]])
+    expect(half.got.rows[7].said).toMatch(/^for 2 of 8 places, and none for the first frame of take low \(frame 216\), /)
+  }, 120_000)
+
+  it('fails on a piece whose first frame was swapped for the last frame before the cut, though its record was made to fit: the first frame of its take is not its source picture, and the cut lies a picture late', async () => {
+    const dir = copy(at('p60b'), at('p60b-swapped'))
+    const file = path.join(dir, 'piece-000216-000287.mp4')
+    const files = range(216, 287).map((i) => at('b', frameName(i)))
+    files[0] = at('a', frameName(215))
+    await encodeFrames({ files, settings: videoSettings({ format: config.formats.preview, fps: 60 }), out: file })
+    const r = record(file)
+    fs.writeFileSync(`${file}.json`, JSON.stringify({ ...r, sha256: sha256(fs.readFileSync(file)), decodedSha256: sha256(decodedHashes(file).frames.map((f: Any) => f.hash).join('\n')) }))
+    await run({ join: true, fps: '60', pieces: `${at('p60')},${dir}`, sound: at('film.wav'), out: at('film-swapped.mp4') })
+    const { said, got, code } = await run({ proof: true, film: at('film-swapped.mp4'), pieces: `${at('p60')},${dir}` })
+    expect(got.ok).toBe(false)
+    expect(code).toBe(1)
+    expect(failed(got)).toEqual([ROWS[8], ROWS[9]])
+    expect(got.rows[8].said).toMatch(/^under the floor: the first frame of take low, frame 216, \d+(\.\d+)? dB$/)
+    expect(got.rows[9].said).toMatch(/^not so at the cut to low at frame 216 \(after it \d+(\.\d+)? dB from its own and \d+(\.\d+)? dB from the other side, before it \d+(\.\d+)? and \d+(\.\d+)?\)$/)
+    expect(got.measured.find((m: Any) => m.frame === 216).db).toBeLessThan(FLOOR_DB)
+    expect(got.measured.find((m: Any) => m.frame === 287).db).toBeGreaterThanOrEqual(FLOOR_DB)
+    expect(said.at(-1)).toMatch(/^the proof FAILS for .*film-swapped\.mp4$/)
+    const drawn = await run({ proof: true, film: at('film-swapped.mp4'), pieces: at('no-pieces'), frames: `${at('a')},${at('b')}` })
+    expect(failed(drawn.got)).toEqual([ROWS[8], ROWS[9]])
+  }, 180_000)
+
+  it('fails on a piece that was put in place of another after its machine measured it', async () => {
+    const dir = copy(at('p60b'), at('p60b-put'))
+    const file = path.join(dir, 'piece-000216-000287.mp4')
+    const files = range(216, 287).map((i) => at('b', frameName(i)))
+    files[0] = at('a', frameName(0))
+    await encodeFrames({ files, settings: videoSettings({ format: config.formats.preview, fps: 60 }), out: file })
+    fs.writeFileSync(`${file}.json`, JSON.stringify({ ...record(file), sha256: sha256(fs.readFileSync(file)) }))
+    await run({ join: true, fps: '60', pieces: `${at('p60')},${dir}`, silent: true, out: at('film-put.mp4') })
+    const { got } = await run({ proof: true, film: at('film-put.mp4'), pieces: `${at('p60')},${dir}` })
+    expect(failed(got)).toEqual([ROWS[5], ROWS[8]])
+    expect(got.rows[5].said).toBe('not so for piece-000216-000287.mp4')
+    expect(got.rows[9].said).toBe(`2 of the film's 3 cuts by ${CUT_MARGIN_DB} dB or more, and 1 is not told apart by it (low at frame 216)`)
+  }, 180_000)
+
+  it('fails on a film whose bytes were changed after it was joined, and on a plan that is not the film\'s', async () => {
+    const film = at('film-touched.mp4')
+    fs.copyFileSync(at('film-60.mp4'), film)
+    fs.copyFileSync(at('film-60.mp4.json'), `${film}.json`)
+    fs.appendFileSync(film, Buffer.from([0]))
+    const { got } = await run({ proof: true, film, pieces: `${at('p60')},${at('p60b')}` })
+    expect(failed(got)).toEqual([ROWS[0]])
+    const otherPlan = at('other-plan.json')
+    fs.writeFileSync(otherPlan, JSON.stringify({ ...plan, id: 'test-other', shots: [plan.shots[0]] }))
+    const other = await run({ proof: true, plan: otherPlan, film: at('film-60.mp4'), pieces: `${at('p60')},${at('p60b')}` })
+    expect(failed(other.got)).toEqual([ROWS[2]])
+    expect(await refusal({ proof: true, film: at('nowhere.mp4') })).toMatch(/^there is no film with its record at .*nowhere\.mp4$/)
+  }, 120_000)
+})

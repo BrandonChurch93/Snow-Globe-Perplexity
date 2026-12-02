@@ -324,15 +324,16 @@ export function filterPath(file, platform = process.platform) {
   return `'${forFilter.replace(/'/g, "'\\''")}'`
 }
 
-/** The luma PSNR of every frame of a file, in dB, against PNGs (made into video as the encoder is fed) or against other files decoded in order. */
-export async function framePsnr({ file, files = null, parts = null, fps, pixFmt = 'yuv420p', frames = null }) {
+/** The luma PSNR of every frame of a file, in dB, against PNGs (made into video as the encoder is fed) or against other files decoded in order. With `places` it is the frames of the file at those places, in their order, against as many PNGs. */
+export async function framePsnr({ file, files = null, parts = null, fps, pixFmt = 'yuv420p', frames = null, places = null }) {
   const stats = path.join(tmpDir(), `psnr-${process.pid}-${path.basename(file)}.txt`)
   const place = `settb=1/${fps},setpts=N`
   const list = parts ? concatList(parts, fps, 'psnr') : null
   const other = files ? ['-f', 'image2pipe', '-framerate', String(fps), '-c:v', 'png', '-i', 'pipe:0'] : ['-f', 'concat', '-safe', '0', '-i', list]
   const made = files ? `${TO_VIDEO},format=${pixFmt},${SET_TAGS},${place}` : `${SET_TAGS},${place}`
   try {
-    await ffmpeg(['-i', file, ...other, '-lavfi', `[0:v]${SET_TAGS},${place}[a];[1:v]${made}[b];[a][b]psnr=stats_file=${filterPath(stats)}:shortest=1`, ...(frames ? ['-frames:v', String(frames)] : []), '-an', '-f', 'null', '-'], files ? feedFiles(files) : null)
+    const pick = places ? `select=${places.map((n) => `eq(n\\,${n})`).join('+')},` : ''
+    await ffmpeg(['-i', file, ...other, '-lavfi', `[0:v]${pick}${SET_TAGS},${place}[a];[1:v]${made}[b];[a][b]psnr=stats_file=${filterPath(stats)}:shortest=1`, ...(frames ? ['-frames:v', String(frames)] : []), '-an', '-f', 'null', '-'], files ? feedFiles(files) : null)
     return readPsnr(stats)
   } finally {
     fs.rmSync(stats, { force: true })
