@@ -458,3 +458,65 @@ export async function waitForBuilder({ clone, after, seconds = 540, every = 60, 
     await sleep(Math.min(every * 1000, left))
   }
 }
+
+/**
+ * The word init: makes in `dir` a repository with one commit on the orphan branch of the channel.
+ * The two texts are read from the commit `tool` of the checkout `repoDir`, as they stand there.
+ * @returns {{ ok: boolean, branch: string, sha: string | null, dir: string, pushed: boolean, error: string | null }}
+ */
+export function makeChannel({ repoDir, tool, repo, branch, renderBranch, partsBranch, dir, push = false }) {
+  const fail = (error, sha = null) => ({ ok: false, branch, sha, dir, pushed: false, error })
+  for (const [name, value] of Object.entries({ repoDir, tool, repo, branch, renderBranch, partsBranch, dir })) {
+    if (typeof value !== 'string' || !value) return fail(`${name} is missing.`)
+  }
+  if (!/^[0-9a-f]{40}$/.test(tool)) return fail('The tool commit is not named by its 40 characters.')
+  if (git(repoDir, ['check-ref-format', `refs/heads/${branch}`]).code !== 0) return fail(`${branch} cannot be the name of a branch.`)
+  if (fs.existsSync(dir) && (!fs.statSync(dir).isDirectory() || fs.readdirSync(dir).length > 0)) {
+    return fail(`The folder ${dir} is there already and is not empty.`)
+  }
+  const values = { REPO: repo, RELAY_BRANCH: branch, RENDER_BRANCH: renderBranch, PARTS_BRANCH: partsBranch, TOOL_COMMIT: tool }
+  const texts = {}
+  for (const name of ['README.md', 'KICKOFF.md']) {
+    const shown = git(repoDir, ['show', `${tool}:tools/relay/${name}`])
+    if (shown.code !== 0) return fail(`tools/relay/${name} cannot be read from the commit ${tool}: ${oneLine(shown.err)}`)
+    try {
+      texts[name] = fill(shown.out, values)
+    } catch (e) {
+      return fail(`tools/relay/${name} of the commit ${tool} cannot be filled: ${e.message}.`)
+    }
+  }
+  if (push) {
+    const asked = git(repoDir, ['ls-remote', '--heads', repo, `refs/heads/${branch}`])
+    if (asked.code !== 0) return fail(`Origin cannot be asked for the branch: ${oneLine(asked.err)}`)
+    if (asked.out.trim()) return fail(`The branch ${branch} is on origin already.`)
+  }
+
+  fs.mkdirSync(path.join(dir, 'relay'), { recursive: true })
+  fs.writeFileSync(path.join(dir, 'relay', 'README.md'), texts['README.md'])
+  fs.writeFileSync(path.join(dir, 'relay', 'KICKOFF.md'), texts['KICKOFF.md'])
+  fs.writeFileSync(logPath(dir, 'builder'), `${HEADS.builder}\n`)
+  fs.writeFileSync(logPath(dir, 'pc'), `${HEADS.pc}\n`)
+  fs.writeFileSync(path.join(dir, 'vercel.json'), VERCEL_JSON)
+
+  const side = asSide('builder')
+  const subject = 'The channel between Claude Code on the render PC and the Builder'
+  const steps = [
+    { what: 'git init', args: ['init', '--quiet'] },
+    { what: 'the orphan branch', args: ['symbolic-ref', 'HEAD', `refs/heads/${branch}`] },
+    { what: 'git remote add', args: ['remote', 'add', 'origin', repo] },
+    // The bytes go into the commit as they were written, whatever core.autocrlf is on this machine.
+    { what: 'git add', args: ['-c', 'core.autocrlf=false', 'add', '--', 'relay', 'vercel.json'] },
+    { what: 'git commit', args: [...side.c, 'commit', '--quiet', ...messageOf('builder', subject)], env: side.env },
+  ]
+  for (const step of steps) {
+    const r = git(dir, step.args, { env: step.env })
+    if (r.code !== 0) return fail(`${step.what} failed in ${dir}: ${oneLine(r.err || r.out)}`)
+  }
+  const sha = headOf(dir)
+  if (!sha) return fail(`The commit of the channel is not there in ${dir}.`)
+  if (push) {
+    const pushed = git(dir, ['push', 'origin', branch])
+    if (pushed.code !== 0) return fail(`The push of ${branch} failed: ${oneLine(pushed.err)}`, sha)
+  }
+  return { ok: true, branch, sha, dir, pushed: push, error: null }
+}
