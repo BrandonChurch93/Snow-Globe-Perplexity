@@ -1,0 +1,1147 @@
+// FILM PARTS, proven without a network: a bare repository on the disk stands in for GitHub, and a small film folder
+// with a stand in for `node tools/handoff.mjs pin` and a check.json of the design's shape stands in for the render
+// checkout. The real handoff tool is not on this branch; what of it is taken as STATED stands in the stand in below.
+import { afterAll, describe, expect, it, vi } from 'vitest'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { createHash, randomBytes } from 'node:crypto'
+import { spawnSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
+import * as P from '../tools/lib/film-parts.mjs'
+
+const TOOL = fileURLToPath(new URL('../tools/film-parts.mjs', import.meta.url))
+const LIB = fileURLToPath(new URL('../tools/lib/film-parts.mjs', import.meta.url))
+const BRANCH = 'film/4k-parts'
+const PIN = '0123456789abcdef0123456789abcdef01234567'
+const ENGINE = '62116dac6f36b935'
+const PLAN = 'f2af03666bd6ac307fce62e618dae395e2b28eab2a642dec1e8edd7ffdc1e5d8'
+const PART = 1000
+
+// every test here starts git many times over; on a slow disk that takes its time
+vi.setConfig({ testTimeout: 240_000 })
+
+const sha256 = (data: Buffer | string) => createHash('sha256').update(data).digest('hex')
+const roots: string[] = []
+const room = () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'film-parts-test-'))
+  roots.push(dir)
+  return dir
+}
+afterAll(() => {
+  for (const dir of roots) fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
+})
+
+/** git by a list of arguments, in a git folder, for the tests' own preparations and readings. */
+function g(gitDir: string, args: string[], input?: Buffer | string): string {
+  const who = { GIT_AUTHOR_NAME: 'test', GIT_AUTHOR_EMAIL: 'test@example.invalid', GIT_COMMITTER_NAME: 'test', GIT_COMMITTER_EMAIL: 'test@example.invalid' }
+  const r = spawnSync('git', ['--git-dir', gitDir, ...args], { input, env: { ...process.env, ...who, GIT_NO_LAZY_FETCH: '1' }, maxBuffer: 64 * 1024 * 1024 })
+  if (r.status !== 0) throw new Error(`git ${args.join(' ')}: ${r.stderr}`)
+  return r.stdout.toString('utf8')
+}
+const gBytes = (gitDir: string, args: string[]): Buffer => {
+  const r = spawnSync('git', ['--git-dir', gitDir, ...args], { maxBuffer: 64 * 1024 * 1024 })
+  if (r.status !== 0) throw new Error(`git ${args.join(' ')}: ${r.stderr}`)
+  return r.stdout
+}
+
+/** The stand in for GitHub: a bare repository that knows the filter, with other branches and a tag that are not ours. */
+function makeOrigin(root: string, name = 'origin.git'): string {
+  const dir = path.join(root, name)
+  spawnSync('git', ['init', '--quiet', '--bare', dir])
+  g(dir, ['config', 'uploadpack.allowFilter', 'true'])
+  for (const [ref, text] of [
+    ['refs/heads/main', 'the page itself\n'],
+    ['refs/heads/other/work', 'work of another builder\n'],
+    ['refs/tags/v1', 'a tag\n'],
+  ]) {
+    const blob = g(dir, ['hash-object', '-w', '--stdin'], text).trim()
+    const tree = g(dir, ['mktree'], `100644 blob ${blob}\tREADME.md\n`).trim()
+    g(dir, ['update-ref', ref, g(dir, ['commit-tree', tree, '-m', ref]).trim()])
+  }
+  return dir
+}
+const headOf = (origin: string, branch = BRANCH): string | null => {
+  const r = spawnSync('git', ['--git-dir', origin, 'rev-parse', '--verify', '--quiet', `refs/heads/${branch}`])
+  return r.status === 0 ? r.stdout.toString('utf8').trim() : null
+}
+const commitsOf = (origin: string, branch = BRANCH) => g(origin, ['rev-list', '--reverse', `refs/heads/${branch}`]).split('\n').filter(Boolean)
+/** path -> git name, for one commit. */
+function treeAt(origin: string, commit: string): Map<string, string> {
+  const map = new Map<string, string>()
+  for (const entry of g(origin, ['ls-tree', '-r', '-z', commit]).split('\0')) {
+    if (!entry) continue
+    const tab = entry.indexOf('\t')
+    map.set(entry.slice(tab + 1), entry.slice(0, tab).split(' ')[2])
+  }
+  return map
+}
+/** path -> bytes of the branch's head. */
+function readBranch(origin: string, branch = BRANCH): Map<string, Buffer> {
+  const files = new Map<string, Buffer>()
+  for (const [p, oid] of treeAt(origin, `refs/heads/${branch}`)) files.set(p, gBytes(origin, ['cat-file', 'blob', oid]))
+  return files
+}
+function writeTree(origin: string, files: Map<string, string>): string {
+  const lines: string[] = []
+  const dirs = new Map<string, Map<string, string>>()
+  for (const [p, oid] of files) {
+    const i = p.indexOf('/')
+    if (i < 0) lines.push(`100644 blob ${oid}\t${p}`)
+    else {
+      const d = p.slice(0, i)
+      if (!dirs.has(d)) dirs.set(d, new Map())
+      dirs.get(d)!.set(p.slice(i + 1), oid)
+    }
+  }
+  for (const [d, sub] of dirs) lines.push(`040000 tree ${writeTree(origin, sub)}\t${d}`)
+  return g(origin, ['mktree'], lines.join('\n') + '\n').trim()
+}
+/** A new head of the branch with these files: how a test puts a wrong sending on origin. */
+function writeBranch(origin: string, files: Map<string, Buffer>, branch = BRANCH): string {
+  const oids = new Map<string, string>()
+  for (const [p, bytes] of files) oids.set(p, g(origin, ['hash-object', '-w', '--stdin'], bytes).trim())
+  const parent = headOf(origin, branch)
+  const commit = g(origin, ['commit-tree', writeTree(origin, oids), ...(parent ? ['-p', parent] : []), '-m', 'changed by a test']).trim()
+  g(origin, ['update-ref', `refs/heads/${branch}`, commit])
+  return commit
+}
+/** The manifest of the branch, changed by a test, written back with a finished mark that names it. */
+function changeManifest(files: Map<string, Buffer>, change: (m: any) => void) {
+  const m = JSON.parse(files.get(P.MANIFEST_PATH)!.toString('utf8'))
+  change(m)
+  const bytes = P.manifestBytes(m)
+  files.set(P.MANIFEST_PATH, bytes)
+  if (files.has(P.DONE_PATH)) files.set(P.DONE_PATH, P.doneBytes(m, sha256(bytes)))
+}
+
+const STAND_IN = `// the stand in for tools/handoff.mjs: the word pin alone, as the design states it
+import fs from 'node:fs'
+const args = process.argv.slice(2)
+const answer = JSON.parse(fs.readFileSync(new URL('../pin-answer.json', import.meta.url), 'utf8'))
+fs.appendFileSync(new URL('../pin-calls.log', import.meta.url), args.join(' ') + '\\n')
+const expect = args[args.indexOf('--expect') + 1]
+if (args[0] === 'pin' && answer.pass && expect === answer.pin) {
+  console.log('some line before the verdict')
+  console.log('PASS: the head is the pin ' + expect + ', engine ' + answer.engine)
+  process.exit(0)
+}
+console.log('FAIL: ' + (answer.why ?? 'the head is not the pin'))
+process.exit(1)
+`
+type Film = { film: string; files: Map<string, Buffer>; check: any; checkFile: string }
+/** The stand in for the render checkout: the films, check.json of the design's shape, and the pin word. */
+function makeFilm(root: string, films: Record<string, Buffer>, name = 'film'): Film {
+  const film = path.join(root, name)
+  fs.mkdirSync(path.join(film, 'tools'), { recursive: true })
+  fs.mkdirSync(path.join(film, 'out', 'deliver'), { recursive: true })
+  fs.mkdirSync(path.join(film, 'out', 'work', 'handoff'), { recursive: true })
+  fs.writeFileSync(path.join(film, 'tools', 'handoff.mjs'), STAND_IN)
+  fs.writeFileSync(path.join(film, 'pin-answer.json'), JSON.stringify({ pass: true, pin: PIN, engine: ENGINE }))
+  const files = new Map<string, Buffer>()
+  const list = []
+  for (const [n, bytes] of Object.entries(films)) {
+    fs.writeFileSync(path.join(film, 'out', 'deliver', n), bytes)
+    files.set(n, bytes)
+    // one path relative to the checkout and one absolute: both are read
+    list.push({ name: n, path: list.length % 2 ? path.join(film, 'out', 'deliver', n) : `out/deliver/${n}`, bytes: bytes.length, sha256: sha256(bytes) })
+  }
+  const check = { pin: PIN, engine: ENGINE, planSha256: PLAN, verdict: 'PASS', files: list }
+  const checkFile = path.join(film, 'out', 'work', 'handoff', 'check.json')
+  fs.writeFileSync(checkFile, JSON.stringify(check, null, 1))
+  return { film, files, check, checkFile }
+}
+const pinCalls = (film: string) => (fs.existsSync(path.join(film, 'pin-calls.log')) ? fs.readFileSync(path.join(film, 'pin-calls.log'), 'utf8').split('\n').filter(Boolean) : [])
+
+type Git = (args: string[], o?: any) => Promise<{ code: number; stdout: Buffer; stderr: string; stalled: boolean; missing: boolean }>
+/** The word of git in a list of arguments (after -c x and -C x). */
+function word(args: string[]): string {
+  let i = 0
+  while (i < args.length && (args[i] === '-c' || args[i] === '-C')) i += 2
+  return args[i]
+}
+const gitFails = (stderr: string) => Promise.resolve({ code: 128, stdout: Buffer.alloc(0), stderr, stalled: false, missing: false })
+/** git as it is, with every call written down; `on` may answer in its place (a push that fails, a call that dies). */
+function watched(on?: (w: string, args: string[], n: number) => ReturnType<Git> | undefined) {
+  const calls: string[][] = []
+  const count = new Map<string, number>()
+  const git: Git = (args, o) => {
+    const w = word(args)
+    calls.push(args)
+    count.set(w, (count.get(w) ?? 0) + 1)
+    return on?.(w, args, count.get(w)!) ?? P.runGit(args, o)
+  }
+  return { git, calls, words: () => new Set(calls.map(word)), of: (w: string) => calls.filter((a) => word(a) === w) }
+}
+/** send as the tests call it: small parts, two to a push, no waiting. */
+function sendIt(f: Film, origin: string, clone: string, more: Record<string, unknown> = {}) {
+  const lines: string[] = []
+  const sleeps: number[] = []
+  const run = P.send({ film: f.film, clone, repo: origin, branch: BRANCH, partBytes: PART, pushBytes: 2 * PART, gap: 0, wait: 1, minutes: 0, sleep: async (ms: number) => void sleeps.push(ms), log: (l: string) => lines.push(l), ...more })
+  return { run, lines, sleeps }
+}
+async function refused(run: Promise<unknown>): Promise<InstanceType<typeof P.PartsError>> {
+  try {
+    await run
+  } catch (e) {
+    if (e instanceof P.PartsError) return e
+    throw e
+  }
+  throw new Error('nothing was refused')
+}
+/** Every git folder under a folder, with its refs and the names of all it holds. */
+function gitFolders(dir: string): { dir: string; refs: string[]; objects: string[] }[] {
+  const found: { dir: string; refs: string[]; objects: string[] }[] = []
+  const walk = (d: string) => {
+    if (fs.existsSync(path.join(d, 'HEAD')) && fs.existsSync(path.join(d, 'objects'))) {
+      const list = (args: string[]) => g(d, args).split('\n').filter(Boolean)
+      found.push({ dir: d, refs: list(['for-each-ref', '--format=%(refname)']), objects: list(['cat-file', '--batch-all-objects', '--batch-check']).map((l) => l.split(' ')[0]) })
+      return
+    }
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) if (e.isDirectory()) walk(path.join(d, e.name))
+  }
+  walk(dir)
+  return found
+}
+const allOf = (origin: string, ref: string) => new Set(g(origin, ['rev-list', '--objects', ref]).split('\n').filter(Boolean).map((l) => l.split(' ')[0]))
+/** Every file under a folder with its size and sum: to see that nothing in it changed. */
+function picture(dir: string): string {
+  const out: string[] = []
+  const walk = (d: string) => {
+    for (const e of fs.readdirSync(d, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
+      const p = path.join(d, e.name)
+      if (e.isDirectory()) walk(p)
+      else out.push(`${path.relative(dir, p)} ${fs.statSync(p).size} ${sha256(fs.readFileSync(p))}`)
+    }
+  }
+  walk(dir)
+  return out.join('\n')
+}
+function cli(args: string[], cwd?: string) {
+  const r = spawnSync(process.execPath, [TOOL, ...args], { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
+  const lines = r.stdout.split('\n').filter(Boolean)
+  let last: any = null
+  try {
+    last = JSON.parse(lines.at(-1) ?? '')
+  } catch {
+    last = null
+  }
+  return { code: r.status, out: r.stdout, err: r.stderr, lines, last }
+}
+
+// the three shapes a film can have against the part size: some parts and a rest, less than one part, whole parts alone
+const THREE = () => ({
+  'Snow Globe - With Prompt - 3840x2160.mp4': randomBytes(3 * PART + 500),
+  'Snow Globe - Without Prompt - 3840x2160.mp4': randomBytes(300),
+  'Exactly Three Parts.mp4': randomBytes(3 * PART),
+})
+/** A finished sending of the three films on a fresh origin. */
+async function sentThree() {
+  const root = room()
+  const origin = makeOrigin(root)
+  const f = makeFilm(root, THREE())
+  const clone = path.join(root, 'parts')
+  const s = sendIt(f, origin, clone)
+  const result = await s.run
+  return { root, origin, f, clone, result, lines: s.lines }
+}
+let shared: ReturnType<typeof sentThree> | null = null
+/** One finished sending, made once for the tests that only read it. */
+const theSending = () => (shared ??= sentThree())
+function copyFolder(from: string, to: string) {
+  fs.mkdirSync(to, { recursive: true })
+  for (const e of fs.readdirSync(from, { withFileTypes: true })) {
+    if (e.isDirectory()) copyFolder(path.join(from, e.name), path.join(to, e.name))
+    else fs.copyFileSync(path.join(from, e.name), path.join(to, e.name))
+  }
+}
+/** That sending on an origin of the test's own, which it may change, in a folder of its own. */
+async function ownOrigin() {
+  const base = await theSending()
+  const root = room()
+  const origin = path.join(root, 'origin.git')
+  copyFolder(base.origin, origin)
+  return { root, origin, f: base.f, clone: base.clone, result: base.result }
+}
+
+describe('film-parts: the tool itself', () => {
+  it('imports nothing but node built ins, calls no shell and no POSIX tool', () => {
+    const lib = fs.readFileSync(LIB, 'utf8')
+    const tool = fs.readFileSync(TOOL, 'utf8')
+    const imports = (text: string) => [...text.matchAll(/^\s*import\s[^'"]*['"]([^'"]+)['"]/gm), ...text.matchAll(/\bimport\(\s*['"]([^'"]+)['"]/g), ...text.matchAll(/\brequire\(\s*['"]([^'"]+)['"]/g)].map((m) => m[1])
+    expect(imports(lib).length).toBeGreaterThan(3)
+    for (const name of imports(lib)) expect(name).toMatch(/^node:/)
+    // the command imports its own library and nothing else
+    expect(imports(tool)).toEqual(['./lib/film-parts.mjs'])
+    for (const text of [lib, tool]) {
+      expect(text).not.toMatch(/shell\s*:\s*true/)
+      expect(text).not.toMatch(/\b(execSync|execFileSync|execFile|fork)\b/)
+      expect(text).not.toMatch(/symlink/i)
+      expect(text).not.toMatch(/['"`](split|cat|dd|sha256sum|shasum|certutil)['"`]/)
+      expect(text).not.toMatch(/\blfs\b(?! is not used)/i)
+    }
+    // of node:child_process it takes spawn alone, and the only programs it starts are git and this node (the pin's own check)
+    expect(lib).toMatch(/^import \{ spawn \} from 'node:child_process'$/m)
+    expect(tool).not.toMatch(/child_process/)
+    expect([...lib.matchAll(/spawn\(([^,]+),/g)].map((m) => m[1].trim()).sort()).toEqual(["'git'", 'process.execPath'])
+  })
+
+  it('never clones: no word of git called clone stands in it', () => {
+    // (the command's switch --clone names the parts folder, as the design calls it; the library hands git its words)
+    expect(fs.readFileSync(LIB, 'utf8')).not.toMatch(/['"`]clone['"`]/)
+    expect(fs.readFileSync(TOOL, 'utf8')).not.toMatch(/git\(|spawn|runGit/)
+  })
+
+  it('sets the part and the push under GitHub\'s numbers, and names that sort as numbers', () => {
+    expect(P.PART_BYTES).toBe(45 * 1024 * 1024)
+    expect(P.PART_BYTES).toBeLessThan(50_000_000)
+    expect(P.PUSH_BYTES).toBeLessThanOrEqual(400_000_000)
+    expect(Math.floor(P.PUSH_BYTES / P.PART_BYTES)).toBe(8)
+    const names = [1, 2, 9, 10, 11, 99, 100, 1000, 99999].map(P.partName)
+    expect([...names].sort()).toEqual(names)
+    expect(P.partName(7)).toBe('00007.part')
+    expect(P.dirName(1, 'Snow Globe Seasons - With Prompt - 3840x2160.mp4')).toBe('01-snow-globe-seasons-with-prompt-3840x2160-mp4')
+    expect(P.dirName(12, 'Übergröße ⛄.mp4')).toMatch(/^12-[a-z0-9-]+$/)
+    expect(P.dirName(3, '⛄')).toBe('03-file')
+    expect(P.VERCEL_JSON.trim()).toBe('{"git":{"deploymentEnabled":false}}')
+    expect(JSON.parse(P.VERCEL_JSON)).toEqual({ git: { deploymentEnabled: false } })
+  })
+
+  it('plans 8 GiB by its size alone: no file is made, no number is held in 32 bits', () => {
+    const size = 8 * 1024 ** 3
+    const r = P.plan({ bytes: [size] })
+    expect(r.files[0]).toMatchObject({ bytes: size, parts: 183, partBytes: P.PART_BYTES, lastBytes: size - 182 * P.PART_BYTES })
+    expect(r.parts).toBe(183)
+    expect(r.pushes.reduce((a: number, p: any) => a + p.bytes, 0)).toBe(size)
+    expect(r.pushes.reduce((a: number, p: any) => a + p.parts, 0)).toBe(183)
+    expect(r.largestPushBytes).toBe(8 * P.PART_BYTES)
+    for (const p of r.pushes) expect(p.bytes).toBeLessThanOrEqual(400_000_000)
+    // the base, 23 pushes of parts, the finished mark
+    expect(r.pushes.length).toBe(25)
+    expect(r.pushes[0].parts).toBe(0)
+    expect(r.pushes.at(-1)!.what).toBe('the finished mark')
+    // two films of sizes that are not round, and a size far over 32 bits
+    const two = P.plan({ bytes: [523_456_789, 498_000_001] })
+    expect(two.parts).toBe(12 + 11)
+    expect(P.plan({ bytes: [64 * 1024 ** 3] }).parts).toBe(1457)
+    expect(P.cutPlan(P.PART_BYTES)).toMatchObject({ parts: 1, lastBytes: P.PART_BYTES })
+    expect(P.cutPlan(P.PART_BYTES + 1)).toMatchObject({ parts: 2, lastBytes: 1 })
+    expect(() => P.cutPlan(0)).toThrow(/above 0/)
+    expect(P.cutPlan(99999 * 10, 10).parts).toBe(99999)
+    expect(() => P.cutPlan(99999 * 10 + 1, 10)).toThrow(/five digits/)
+    expect(() => P.plan({ bytes: [1], partBytes: 50_000_000 })).toThrow(/not under 50000000/)
+  })
+
+  it('takes a name and a password out of every address it prints', () => {
+    expect(P.redact('https://name:secret@github.com/a/b.git')).toBe('https://github.com/a/b.git')
+    expect(P.redact("fatal: unable to access 'https://x-access-token:ghp_abc@github.com/a/b/': The requested URL returned error: 403")).not.toMatch(/ghp_abc|x-access-token/)
+    expect(P.redact('https://github.com/a/b')).toBe('https://github.com/a/b')
+  })
+
+  it('reads a film in one pass and gives each part the name git will give it', async () => {
+    const root = room()
+    const bytes = randomBytes(2500)
+    const file = path.join(root, 'a.bin')
+    fs.writeFileSync(file, bytes)
+    const scan = await P.scanFile(file, 1000)
+    expect(scan.bytes).toBe(2500)
+    expect(scan.sha256).toBe(sha256(bytes))
+    expect(scan.parts.map((p: any) => p.bytes)).toEqual([1000, 1000, 500])
+    scan.parts.forEach((p: any, i: number) => {
+      const piece = bytes.subarray(i * 1000, i * 1000 + p.bytes)
+      expect(p.sha256).toBe(sha256(piece))
+      expect(p.blob).toBe(P.blobId(piece))
+    })
+    const origin = makeOrigin(root)
+    expect(g(origin, ['hash-object', '--stdin'], bytes.subarray(0, 1000)).trim()).toBe(scan.parts[0].blob)
+  })
+})
+
+describe.concurrent('film-parts: send, sums and join', () => {
+  it('sends three films in parts and joins each to the same sum', async () => {
+    const { root, origin, f, clone, result, lines } = await theSending()
+    expect(result).toMatchObject({ ok: true, state: 'DONE', whole: true, branch: BRANCH, pin: PIN, engine: ENGINE, planSha256: PLAN, partBytes: PART, parts: 8, bytes: 3500 + 300 + 3000, pinAfterPass: true })
+    expect(result.head).toBe(headOf(origin))
+    expect(result.pinAfter).toMatch(/^PASS: the head is the pin/)
+    // the pin's own check ran before anything was cut and once more after the sending
+    expect(pinCalls(f.film)).toEqual([`pin --expect ${PIN}`, `pin --expect ${PIN}`])
+    // one line for each push: its number, parts, bytes, seconds
+    expect(lines.length).toBe(result.pushes.length)
+    lines.forEach((l, i) => expect(l).toMatch(new RegExp(`^push ${i + 1}: .+, \\d+ parts?, \\d+ bytes, [0-9.]+ s$`)))
+    expect(result.pushes.map((p: any) => p.parts)).toEqual([0, 2, 2, 2, 2, 0])
+    for (const p of result.pushes) expect(p.bytes).toBeLessThanOrEqual(2 * PART)
+    expect(result.sent).toMatchObject({ pushes: 6, parts: 8, bytes: 6800, cutParts: 8 })
+    for (const file of result.files) expect(file.sha256).toBe(sha256(f.files.get(file.name)!))
+
+    // the branch: the first commit holds the two base files alone, every commit holds deployments off
+    const commits = commitsOf(origin)
+    expect(commits.length).toBe(7)
+    expect([...treeAt(origin, commits[0]).keys()].sort()).toEqual(['.gitattributes', 'vercel.json'])
+    for (const c of commits) expect(gBytes(origin, ['cat-file', 'blob', `${c}:vercel.json`]).toString('utf8')).toBe('{"git":{"deploymentEnabled":false}}\n')
+    expect(gBytes(origin, ['cat-file', 'blob', `${commits[0]}:.gitattributes`]).toString('utf8')).toMatch(/^\* -text -eol -filter /)
+    expect(treeAt(origin, commits[1]).has(P.MANIFEST_PATH)).toBe(true)
+    for (const c of commits.slice(0, -1)) expect(treeAt(origin, c).has(P.DONE_PATH)).toBe(false)
+    const head = readBranch(origin)
+    for (const p of head.keys()) expect(p).toMatch(/^[\x21-\x7e]+$/)
+    expect([...head.keys()].filter((p) => p.endsWith('.part')).length).toBe(8)
+
+    // the manifest: every part with name, number, size and sum; each file with name, size and sum; part size; version
+    const mBytes = head.get(P.MANIFEST_PATH)!
+    const m = JSON.parse(mBytes.toString('utf8'))
+    expect(m).toMatchObject({ format: 'film-parts/1', tool: { name: 'film-parts', version: P.VERSION }, pin: PIN, engine: ENGINE, planSha256: PLAN, partBytes: PART, parts: 8, bytes: 6800 })
+    expect(m.tool.commit).toMatch(/^[0-9a-f]{40}$/)
+    expect(result.sendingCommit).toBe(m.tool.commit)
+    expect(result.manifestSha256).toBe(sha256(mBytes))
+    for (const file of m.files) {
+      const bytes = f.files.get(file.name)!
+      expect(file).toMatchObject({ bytes: bytes.length, sha256: sha256(bytes) })
+      file.parts.forEach((p: any, i: number) => {
+        const piece = bytes.subarray(i * PART, (i + 1) * PART)
+        expect(p).toEqual({ n: i + 1, name: P.partName(i + 1), bytes: piece.length, sha256: sha256(piece), blob: P.blobId(piece) })
+        expect(head.get(`parts/${file.dir}/${p.name}`)!.equals(piece)).toBe(true)
+      })
+    }
+    expect(m.files.map((x: any) => x.parts.length).sort()).toEqual([1, 3, 4])
+    // the finished mark names the manifest's sum
+    expect(JSON.parse(head.get(P.DONE_PATH)!.toString('utf8'))).toMatchObject({ done: true, manifestSha256: sha256(mBytes), parts: 8 })
+    // the parts folder was made by git init, holds the one branch, and no part stays in it
+    expect(gitFolders(clone)[0].refs).toEqual([`refs/heads/${BRANCH}`])
+    expect(P.dirBytes(clone)).toBeLessThan(40_000)
+
+    // sums: every part and every whole file, nothing kept
+    const scratch = path.join(root, 'scratch')
+    const sums = await P.sums({ repo: origin, branch: BRANCH, scratch })
+    expect(sums).toMatchObject({ ok: true, state: 'DONE', finished: true, vercelOff: true, parts: 8, partsProven: 8, head: result.head, manifestSha256: result.manifestSha256, pin: PIN, filter: 'held' })
+    expect(sums.files.every((x: any) => x.wholeProven)).toBe(true)
+    expect(fs.readdirSync(scratch)).toEqual([])
+    // join: each film, to a path that is named
+    for (const [name, bytes] of f.files) {
+      const out = path.join(root, 'joined', `${sha256(name).slice(0, 8)}.mp4`)
+      const j = await P.join({ repo: origin, branch: BRANCH, name, out, scratch })
+      expect(j).toMatchObject({ ok: true, state: 'DONE', already: false, bytes: bytes.length, sha256: sha256(bytes), partsResumed: 0, out })
+      expect(fs.readFileSync(out).equals(bytes)).toBe(true)
+      expect(fs.existsSync(`${out}.unfinished`)).toBe(false)
+      // never more beside the file than one part and what a git folder weighs
+      expect(j.peakOverFileBytes).toBeLessThan(PART + 5000)
+    }
+    expect(fs.readdirSync(scratch)).toEqual([])
+  })
+
+  it('sends nothing twice: the same call again pushes nothing', async () => {
+    const { origin, f, clone, result } = await sentThree()
+    const w = watched()
+    const again = await sendIt(f, origin, clone, { git: w.git }).run
+    expect(again).toMatchObject({ ok: true, state: 'DONE', whole: true, head: result.head })
+    expect(again.sent).toEqual({ pushes: 0, parts: 0, bytes: 0, cutParts: 0 })
+    expect(w.of('push')).toEqual([])
+    expect(w.of('hash-object').length).toBe(4)
+    expect(commitsOf(origin).length).toBe(7)
+    // and from a parts folder that was never used: origin itself says what stands
+    const fresh = watched()
+    const third = await sendIt(f, origin, path.join(path.dirname(clone), 'parts-new'), { git: fresh.git }).run
+    expect(third.sent).toEqual({ pushes: 0, parts: 0, bytes: 0, cutParts: 0 })
+    expect(fresh.of('push')).toEqual([])
+    expect(headOf(origin)).toBe(result.head)
+  })
+
+  it('a push that fails twice and then passes: tried again by itself, with waits that grow', async () => {
+    const root = room()
+    const origin = makeOrigin(root)
+    const f = makeFilm(root, THREE())
+    // the second push (the first of parts) fails at its first two tries
+    const w = watched((word_, _args, n) => (word_ === 'push' && (n === 2 || n === 3) ? gitFails('fatal: unable to access: Failed sending data to the peer\nerror: failed to push some refs') : undefined))
+    const s = sendIt(f, origin, path.join(root, 'parts'), { git: w.git, wait: 10 })
+    const r = await s.run
+    expect(r.state).toBe('DONE')
+    expect(r.pushes[1]).toMatchObject({ push: 2, parts: 2, tries: 3 })
+    expect(s.sleeps).toEqual([10_000, 30_000])
+    expect(s.lines.filter((l) => /^push 2: try [12] of 4 failed/.test(l)).length).toBe(2)
+    expect(s.lines.find((l) => /^push 2: .*at try 3$/.test(l))).toBeTruthy()
+    // from the second try on the push speaks HTTP/1.1
+    expect(w.of('push')[1].slice(0, 2)).toEqual(['push', '--no-thin'])
+    expect(w.of('push')[2].slice(0, 3)).toEqual(['-c', 'http.version=HTTP/1.1', 'push'])
+    expect((await P.sums({ repo: origin, branch: BRANCH })).ok).toBe(true)
+    expect(commitsOf(origin).length).toBe(7)
+  })
+
+  it('a push that never passes: half as many parts, down to one, then a clear line and a code; the next call goes on', async () => {
+    const root = room()
+    const origin = makeOrigin(root)
+    const f = makeFilm(root, THREE())
+    const clone = path.join(root, 'parts')
+    // origin takes the base and the first push of parts, then nothing more
+    const w = watched((word_, _args, n) => (word_ === 'push' && n > 2 ? gitFails('fatal: the remote end hung up unexpectedly') : undefined))
+    const s = sendIt(f, origin, clone, { git: w.git, pushBytes: 4 * PART, tries: 2 })
+    const e = await refused(s.run)
+    expect(e.code).toBe(P.CODE.PUSH)
+    expect(e.code).toBe(21)
+    expect(e.message).toMatch(/kept failing after 2 tries, down to one part; nothing is lost\. Call the same line again/)
+    expect(e.more).toMatchObject({ ok: false, state: 'FAILED', sent: { pushes: 2, parts: 4 } })
+    expect(s.lines.filter((l) => /it is tried with half as many parts/.test(l)).map((l) => Number(l.split(' ').at(-1)))).toEqual([2, 1])
+    // 4 parts twice, 2 parts twice, 1 part twice
+    expect(w.of('push').length).toBe(2 + 6)
+    const before = headOf(origin)!
+    expect([...treeAt(origin, before).keys()].filter((p) => p.endsWith('.part')).length).toBe(4)
+    expect((await refused(P.sums({ repo: origin, branch: BRANCH }))).code).toBe(P.CODE.UNFINISHED)
+
+    // the next call, with origin answering again, sends the four parts that are missing and nothing else
+    const next = watched()
+    const r = await sendIt(f, origin, clone, { git: next.git, pushBytes: 4 * PART }).run
+    expect(r).toMatchObject({ ok: true, state: 'DONE' })
+    expect(r.sent).toMatchObject({ pushes: 2, parts: 4 })
+    expect(g(origin, ['merge-base', '--is-ancestor', before, r.head])).toBe('')
+    expect((await P.sums({ repo: origin, branch: BRANCH })).ok).toBe(true)
+  })
+
+  it('a break in the middle of the sending: the call after it goes on from what origin holds', async () => {
+    const root = room()
+    const origin = makeOrigin(root)
+    const f = makeFilm(root, THREE())
+    const clone = path.join(root, 'parts')
+    // the command dies during its third push, as if the machine went down
+    const w = watched((word_, _args, n) => {
+      if (word_ === 'push' && n === 3) throw new Error('the machine went down')
+      return undefined
+    })
+    await expect(sendIt(f, origin, clone, { git: w.git }).run).rejects.toThrow('the machine went down')
+    const before = headOf(origin)!
+    const had = [...treeAt(origin, before).keys()].filter((p) => p.endsWith('.part'))
+    expect(had.length).toBe(2)
+    for (const where of [clone, path.join(root, 'parts-of-another-day')]) {
+      const again = watched()
+      const r = await sendIt(f, origin, where, { git: again.git }).run
+      expect(r.state).toBe('DONE')
+      if (where === clone) {
+        expect(r.sent).toMatchObject({ parts: 6, bytes: 6800 - 2 * PART, pushes: 4 })
+        // the two parts the broken push had cut were still there and are not cut again
+        expect(r.sent.cutParts).toBe(4)
+      } else expect(r.sent).toMatchObject({ parts: 0, pushes: 0 })
+      expect(again.words().has('clone')).toBe(false)
+    }
+    expect(g(origin, ['merge-base', '--is-ancestor', before, headOf(origin)!])).toBe('')
+    // every part came to origin in one commit alone
+    const commits = commitsOf(origin)
+    const born = new Map<string, number>()
+    commits.forEach((c, i) => {
+      const before_ = i ? treeAt(origin, commits[i - 1]) : new Map<string, string>()
+      for (const p of treeAt(origin, c).keys()) if (!before_.has(p)) born.set(p, (born.get(p) ?? 0) + 1)
+    })
+    expect([...born.values()].every((n) => n === 1)).toBe(true)
+    expect((await P.sums({ repo: origin, branch: BRANCH })).ok).toBe(true)
+  })
+
+  it('goes on in a parts folder that never saw the sending, without fetching one part back', async () => {
+    const root = room()
+    const origin = makeOrigin(root)
+    const f = makeFilm(root, THREE())
+    const w = watched((word_, _args, n) => (word_ === 'push' && n > 3 ? gitFails('fatal: the remote end hung up unexpectedly') : undefined))
+    expect((await refused(sendIt(f, origin, path.join(root, 'parts-1'), { git: w.git, tries: 1 }).run)).code).toBe(P.CODE.PUSH)
+    const sentBefore = new Set([...treeAt(origin, headOf(origin)!)].filter(([p]) => p.endsWith('.part')).map(([, oid]) => oid))
+    expect(sentBefore.size).toBe(4)
+    const clone = path.join(root, 'parts-2')
+    const fresh = watched()
+    // even where git may fetch what it misses by itself, it has no reason to
+    const r = await sendIt(f, origin, clone, { git: (args: string[], o: any) => fresh.git(args, { ...o, env: { ...o?.env, GIT_NO_LAZY_FETCH: '0' } }) }).run
+    expect(r).toMatchObject({ ok: true, state: 'DONE' })
+    expect(r.sent).toMatchObject({ parts: 4, cutParts: 4, pushes: 3 })
+    // the head was fetched once, alone, without its files
+    const fetches = fresh.of('fetch')
+    expect(fetches.length).toBe(1)
+    expect(fetches[0]).toEqual(['fetch', '--quiet', '--depth', '1', '--filter=blob:none', '--no-tags', 'origin', `+refs/heads/${BRANCH}:refs/film-parts/origin`])
+    const folder = gitFolders(clone)[0]
+    expect(folder.refs.sort()).toEqual([`refs/film-parts/origin`, `refs/heads/${BRANCH}`])
+    for (const oid of sentBefore) expect(folder.objects).not.toContain(oid)
+    const ours = allOf(origin, `refs/heads/${BRANCH}`)
+    for (const oid of folder.objects) expect(ours.has(oid)).toBe(true)
+    expect((await P.sums({ repo: origin, branch: BRANCH })).ok).toBe(true)
+  })
+
+  it('ends by itself when its minutes are over and answers RUNNING; the same line goes on to the end', async () => {
+    const root = room()
+    const origin = makeOrigin(root)
+    const f = makeFilm(root, THREE())
+    const clone = path.join(root, 'parts')
+    const states: string[] = []
+    let sent = 0
+    for (let call = 1; call <= 12; call++) {
+      const s = sendIt(f, origin, clone, { minutes: 1e-9 })
+      const r = await s.run
+      states.push(r.state)
+      sent += r.sent.parts
+      if (r.state === 'DONE') break
+      expect(r).toMatchObject({ ok: true, state: 'RUNNING', whole: false })
+      // a call always sends at least one part
+      expect(r.sent.parts).toBe(1)
+      expect(s.lines.at(-1)).toMatch(/^RUNNING: \d+ of 8 parts are still to send/)
+    }
+    expect(states.at(-1)).toBe('DONE')
+    expect(states.slice(0, -1).every((x) => x === 'RUNNING')).toBe(true)
+    expect(sent).toBe(8)
+    expect((await P.sums({ repo: origin, branch: BRANCH })).ok).toBe(true)
+  })
+
+  it('a new sending on the same branch takes the place of the one before', async () => {
+    const { root, origin, clone, result } = await sentThree()
+    const other = makeFilm(root, { 'Second Take.mp4': randomBytes(2 * PART + 1) }, 'film-2')
+    const r = await sendIt(other, origin, clone).run
+    expect(r).toMatchObject({ ok: true, state: 'DONE', parts: 3 })
+    expect(g(origin, ['merge-base', '--is-ancestor', result.head, r.head])).toBe('')
+    const head = [...treeAt(origin, r.head).keys()]
+    expect(head.filter((p) => p.endsWith('.part')).length).toBe(3)
+    const sums = await P.sums({ repo: origin, branch: BRANCH })
+    expect(sums).toMatchObject({ ok: true, parts: 3 })
+    expect((await refused(P.join({ repo: origin, branch: BRANCH, name: 'Exactly Three Parts.mp4', out: path.join(root, 'x.mp4') }))).code).toBe(P.CODE.NAME)
+  })
+
+  it('never writes on a branch that holds other work, and never where the name is no branch name', async () => {
+    const root = room()
+    const origin = makeOrigin(root)
+    const f = makeFilm(root, THREE())
+    const main = headOf(origin, 'main')
+    const e = await refused(P.send({ film: f.film, clone: path.join(root, 'parts'), repo: origin, branch: 'main', partBytes: PART, gap: 0, minutes: 0 }))
+    expect(e.code).toBe(P.CODE.FOREIGN)
+    expect(e.message).toMatch(/holds other work than film parts/)
+    expect(headOf(origin, 'main')).toBe(main)
+    expect((await refused(P.send({ film: f.film, clone: path.join(root, 'parts'), repo: origin, branch: 'film 4k', partBytes: PART }))).code).toBe(P.CODE.USAGE)
+    // the parts folder is a folder of its own: not the render checkout, not a folder inside it
+    expect((await refused(P.send({ film: f.film, clone: path.join(f.film, 'parts'), repo: origin, branch: BRANCH, partBytes: PART }))).code).toBe(P.CODE.USAGE)
+    expect((await refused(P.send({ film: f.film, clone: f.film, repo: origin, branch: BRANCH, partBytes: PART }))).code).toBe(P.CODE.USAGE)
+    expect(headOf(origin)).toBe(null)
+  })
+
+  it('says in one line when the access is missing, with a code of its own, and prints no name or password', async () => {
+    const root = room()
+    const origin = makeOrigin(root)
+    const f = makeFilm(root, THREE())
+    const address = 'https://someone:s3cret-token@example.invalid/a/b.git'
+    const noAccess = watched((word_) => (word_ === 'ls-remote' ? gitFails(`fatal: could not read Username for '${address}': terminal prompts disabled`) : undefined))
+    const e = await refused(sendIt(f, address, path.join(root, 'parts'), { git: noAccess.git }).run)
+    expect(e.code).toBe(P.CODE.ACCESS)
+    expect(e.code).toBe(20)
+    expect(e.message).toMatch(/^no access to https:\/\/example\.invalid\/a\/b\.git: .*This tool never asks for a name or a password/)
+    expect(e.message + JSON.stringify(e.more)).not.toMatch(/s3cret|someone/)
+    // and when the push is what the machine may not do
+    const noPush = watched((word_) => (word_ === 'push' ? gitFails("remote: Permission to a/b.git denied to someone.\nfatal: unable to access 'https://github.com/a/b.git/': The requested URL returned error: 403") : undefined))
+    const e2 = await refused(sendIt(f, origin, path.join(root, 'parts-2'), { git: noPush.git }).run)
+    expect(e2.code).toBe(P.CODE.ACCESS)
+    expect(noPush.of('push').length).toBe(1)
+    // a rule of origin (a file too big, a protected branch) is not tried again either
+    const rule = watched((word_) => (word_ === 'push' ? gitFails('remote: error: GH001: Large files detected.\n ! [remote rejected] x -> y (pre-receive hook declined)') : undefined))
+    const e3 = await refused(sendIt(f, origin, path.join(root, 'parts-3'), { git: rule.git }).run)
+    expect(e3.code).toBe(P.CODE.REFUSED)
+    expect(rule.of('push').length).toBe(1)
+    // git itself missing
+    const none: Git = () => Promise.resolve({ code: -1, stdout: Buffer.alloc(0), stderr: 'spawn git ENOENT', stalled: false, missing: true })
+    expect((await refused(sendIt(f, origin, path.join(root, 'parts-4'), { git: none }).run)).code).toBe(P.CODE.GIT)
+    expect(headOf(origin)).toBe(null)
+  })
+})
+
+describe.concurrent('film-parts: send refuses unless the pin check passed and the sums are those of check.json', () => {
+  const start = () => {
+    const root = room()
+    const origin = makeOrigin(root)
+    const f = makeFilm(root, THREE())
+    const w = watched()
+    const run = () => sendIt(f, origin, path.join(root, 'parts'), { git: w.git }).run
+    /** nothing was sent, cut or even set up */
+    const untouched = () => {
+      expect(headOf(origin)).toBe(null)
+      expect(w.calls).toEqual([])
+      expect(fs.existsSync(path.join(root, 'parts'))).toBe(false)
+    }
+    return { root, origin, f, run, untouched }
+  }
+
+  it('the pin check does not pass', async () => {
+    const t = start()
+    fs.writeFileSync(path.join(t.f.film, 'pin-answer.json'), JSON.stringify({ pass: false, pin: PIN, why: 'git status is not empty: M src/main.ts' }))
+    const e = await refused(t.run())
+    expect(e.code).toBe(P.CODE.PIN)
+    expect(e.code).toBe(10)
+    expect(e.message).toMatch(/^the pin check does not pass in .*\(FAIL: git status is not empty: M src\/main\.ts\); nothing is sent\. Run there: node tools\/handoff\.mjs pin --expect 0123456789abcdef0123456789abcdef01234567$/)
+    expect(e.message).not.toMatch(/\n/)
+    t.untouched()
+  })
+
+  it('the pin check passes with its code but its last line is no PASS, or it cannot be run at all', async () => {
+    const t = start()
+    fs.writeFileSync(path.join(t.f.film, 'tools', 'handoff.mjs'), "console.log('PASS: looks fine')\nconsole.log('RUNNING: still at work')\n")
+    expect((await refused(t.run())).code).toBe(P.CODE.PIN)
+    fs.writeFileSync(path.join(t.f.film, 'tools', 'handoff.mjs'), "console.log('PASS: but the code says otherwise')\nprocess.exit(3)\n")
+    expect((await refused(t.run())).code).toBe(P.CODE.PIN)
+    fs.rmSync(path.join(t.f.film, 'tools', 'handoff.mjs'))
+    const e = await refused(t.run())
+    expect(e.code).toBe(P.CODE.PIN)
+    expect(e.message).toMatch(/nothing is sent\. Run there: node tools\/handoff\.mjs pin --expect/)
+    t.untouched()
+  })
+
+  it('there is no check.json, or it is no record of a PASS', async () => {
+    const t = start()
+    const write = (c: any) => fs.writeFileSync(t.f.checkFile, typeof c === 'string' ? c : JSON.stringify(c))
+    fs.rmSync(t.f.checkFile)
+    const e = await refused(t.run())
+    expect(e.code).toBe(P.CODE.CHECK)
+    expect(e.code).toBe(11)
+    expect(e.message).toMatch(/^there is no record of the files' check at .*check\.json; nothing is sent\. Run in .*: node tools\/handoff\.mjs check$/)
+    for (const [c, why] of [
+      ['{ not json', /cannot be read as JSON/],
+      [{ ...t.f.check, verdict: 'FAIL' }, /has the verdict "FAIL", not PASS/],
+      [{ ...t.f.check, verdict: 'RUNNING' }, /not PASS/],
+      [{ ...t.f.check, verdict: undefined }, /not PASS/],
+      [{ ...t.f.check, pin: 'abc' }, /names no pin of 40 hex/],
+      [{ ...t.f.check, engine: '' }, /names no engine mark/],
+      [{ ...t.f.check, planSha256: PIN }, /names no plan hash of 64 hex/],
+      [{ ...t.f.check, files: [] }, /names no file/],
+      [{ ...t.f.check, files: [{ ...t.f.check.files[0], sha256: 'x' }] }, /gives no SHA-256 of 64 hex/],
+      [{ ...t.f.check, files: [t.f.check.files[0], t.f.check.files[0]] }, /twice/],
+      [{ ...t.f.check, files: [{ ...t.f.check.files[0], name: 'a/b.mp4' }] }, /without a plain name/],
+    ] as [any, RegExp][]) {
+      write(c)
+      const e2 = await refused(t.run())
+      expect(e2.code).toBe(P.CODE.CHECK)
+      expect(e2.message).toMatch(why)
+      expect(e2.message).toMatch(/nothing is sent\. Run in .*: node tools\/handoff\.mjs check$/)
+    }
+    // the pin check is not even asked when there is no record to hold the films against
+    expect(pinCalls(t.f.film)).toEqual([])
+    t.untouched()
+  })
+
+  it('an empty film is refused', async () => {
+    const t = start()
+    const name = t.f.check.files[0].name
+    fs.writeFileSync(path.join(t.f.film, 'out', 'deliver', name), '')
+    fs.writeFileSync(t.f.checkFile, JSON.stringify({ ...t.f.check, files: [{ ...t.f.check.files[0], bytes: 0, sha256: sha256('') }] }))
+    const e = await refused(t.run())
+    expect(e.code).toBe(P.CODE.CHECK)
+    expect(e.message).toMatch(/gives no size above 0 for/)
+    t.untouched()
+    // and a film that became empty after its check
+    fs.writeFileSync(t.f.checkFile, JSON.stringify(t.f.check))
+    const e2 = await refused(t.run())
+    expect(e2.code).toBe(P.CODE.SUMS)
+    expect(e2.message).toMatch(/has 0 bytes, the files' check proved 3500/)
+    t.untouched()
+  })
+
+  it('a film has another size than check.json holds', async () => {
+    const t = start()
+    const name = t.f.check.files[0].name
+    fs.appendFileSync(path.join(t.f.film, 'out', 'deliver', name), 'x')
+    const e = await refused(t.run())
+    expect(e.code).toBe(P.CODE.SUMS)
+    expect(e.code).toBe(12)
+    expect(e.message).toMatch(/has 3501 bytes, the files' check proved 3500; nothing is sent\. Run in .*: node tools\/handoff\.mjs check$/)
+    t.untouched()
+  })
+
+  it('a film has one wrong byte against check.json', async () => {
+    const t = start()
+    const name = t.f.check.files[2].name
+    const bytes = Buffer.from(t.f.files.get(name)!)
+    bytes[1234] ^= 1
+    fs.writeFileSync(path.join(t.f.film, 'out', 'deliver', name), bytes)
+    const e = await refused(t.run())
+    expect(e.code).toBe(P.CODE.SUMS)
+    expect(e.message).toContain(`has the SHA-256 ${sha256(bytes)}, the files' check proved ${sha256(t.f.files.get(name)!)}; nothing is sent.`)
+    t.untouched()
+  })
+
+  it('a film is not where check.json found it', async () => {
+    const t = start()
+    fs.rmSync(path.join(t.f.film, 'out', 'deliver', t.f.check.files[1].name))
+    const e = await refused(t.run())
+    expect(e.code).toBe(P.CODE.SUMS)
+    expect(e.message).toMatch(/is not at .*, where the files' check found it; nothing is sent\./)
+    t.untouched()
+  })
+
+  it('sends the films of check.json and no other file that lies beside them', async () => {
+    const t = start()
+    fs.writeFileSync(path.join(t.f.film, 'out', 'deliver', 'A Stray File.mp4'), randomBytes(700))
+    const r = await t.run()
+    expect(r.files.map((x: any) => x.name).sort()).toEqual([...t.f.files.keys()].sort())
+  })
+})
+
+describe.concurrent('film-parts: what the receiving end refuses', () => {
+  it('a wrong byte in a part', async () => {
+    const { root, origin } = await ownOrigin()
+    const files = readBranch(origin)
+    const at = [...files.keys()].filter((p) => p.endsWith('.part'))[2]
+    const bad = Buffer.from(files.get(at)!)
+    bad[17] ^= 0x40
+    files.set(at, bad)
+    writeBranch(origin, files)
+    // the tree no longer holds the part the manifest names
+    const e = await refused(P.sums({ repo: origin, branch: BRANCH }))
+    expect(e.code).toBe(P.CODE.PART)
+    expect(e.code).toBe(34)
+    expect(e.message).toMatch(/is not the part of the manifest/)
+    // and when the manifest is bent to name the wrong part, its bytes still give another sum
+    changeManifest(files, (m) => {
+      for (const f of m.files) for (const p of f.parts) if (`parts/${f.dir}/${p.name}` === at) p.blob = P.blobId(bad)
+    })
+    writeBranch(origin, files)
+    const e2 = await refused(P.sums({ repo: origin, branch: BRANCH }))
+    expect(e2.code).toBe(P.CODE.PART)
+    expect(e2.message).toMatch(/has the SHA-256 [0-9a-f]{64}, the manifest says [0-9a-f]{64}/)
+    const name = JSON.parse(files.get(P.MANIFEST_PATH)!.toString('utf8')).files.find((f: any) => at.includes(f.dir)).name
+    const out = path.join(root, 'bad.mp4')
+    const e3 = await refused(P.join({ repo: origin, branch: BRANCH, name, out }))
+    expect(e3.code).toBe(P.CODE.PART)
+    // the file never got its name, and the unfinished file holds the proven parts alone
+    expect(fs.existsSync(out)).toBe(false)
+    expect(fs.statSync(`${out}.unfinished`).size % PART).toBe(0)
+    // and when even the part's own sum is bent, the whole file's sum is not
+    changeManifest(files, (m) => {
+      for (const f of m.files) for (const p of f.parts) if (`parts/${f.dir}/${p.name}` === at) p.sha256 = sha256(bad)
+    })
+    writeBranch(origin, files)
+    const e4 = await refused(P.sums({ repo: origin, branch: BRANCH }))
+    expect(e4.code).toBe(P.CODE.WHOLE)
+    expect(e4.code).toBe(35)
+    const e5 = await refused(P.join({ repo: origin, branch: BRANCH, name, out: path.join(root, 'bad-2.mp4') }))
+    expect(e5.code).toBe(P.CODE.WHOLE)
+    expect(fs.existsSync(path.join(root, 'bad-2.mp4'))).toBe(false)
+    expect(fs.existsSync(path.join(root, 'bad-2.mp4.unfinished'))).toBe(true)
+  })
+
+  it('a missing part', async () => {
+    const { root, origin } = await ownOrigin()
+    const files = readBranch(origin)
+    const at = [...files.keys()].filter((p) => p.endsWith('.part'))[1]
+    files.delete(at)
+    writeBranch(origin, files)
+    const e = await refused(P.sums({ repo: origin, branch: BRANCH }))
+    expect(e.code).toBe(P.CODE.MISSING)
+    expect(e.code).toBe(32)
+    expect(e.message).toContain(`1 of 8 parts are missing, the first ${at}`)
+    const e2 = await refused(P.join({ repo: origin, branch: BRANCH, name: 'Exactly Three Parts.mp4', out: path.join(root, 'x.mp4') }))
+    expect(e2.code).toBe(P.CODE.MISSING)
+    expect(fs.readdirSync(root).filter((n) => n.startsWith('x.mp4'))).toEqual([])
+  })
+
+  it('a part too many', async () => {
+    const { root, origin } = await ownOrigin()
+    const files = readBranch(origin)
+    const first = [...files.keys()].filter((p) => p.endsWith('.part'))[0]
+    files.set(first.replace('00001.part', '00009.part'), randomBytes(PART))
+    writeBranch(origin, files)
+    const e = await refused(P.sums({ repo: origin, branch: BRANCH }))
+    expect(e.code).toBe(P.CODE.EXTRA)
+    expect(e.code).toBe(33)
+    expect(e.message).toMatch(/00009\.part, which the manifest does not know: a part too many/)
+    expect((await refused(P.join({ repo: origin, branch: BRANCH, name: 'Exactly Three Parts.mp4', out: path.join(root, 'x.mp4') }))).code).toBe(P.CODE.EXTRA)
+    // any other file on the branch counts the same
+    files.delete(first.replace('00001.part', '00009.part'))
+    files.set('README.md', Buffer.from('hello\n'))
+    writeBranch(origin, files)
+    expect((await refused(P.sums({ repo: origin, branch: BRANCH }))).code).toBe(P.CODE.EXTRA)
+  })
+
+  it('a part of another size', async () => {
+    const { origin } = await ownOrigin()
+    const files = readBranch(origin)
+    const at = [...files.keys()].filter((p) => p.endsWith('00002.part'))[0]
+    const short = files.get(at)!.subarray(0, PART - 1)
+    files.set(at, Buffer.from(short))
+    // the manifest is bent to name the short part by its git name: its size is still held
+    changeManifest(files, (m) => {
+      for (const f of m.files) for (const p of f.parts) if (`parts/${f.dir}/${p.name}` === at) p.blob = P.blobId(short)
+    })
+    writeBranch(origin, files)
+    const e = await refused(P.sums({ repo: origin, branch: BRANCH }))
+    expect(e.code).toBe(P.CODE.PART)
+    expect(e.message).toMatch(/part 2 of ".*" has 999 bytes, the manifest says 1000/)
+    // a manifest that itself names a part of another size is no manifest
+    changeManifest(files, (m) => {
+      for (const f of m.files) for (const p of f.parts) if (`parts/${f.dir}/${p.name}` === at) p.bytes = PART - 1
+    })
+    writeBranch(origin, files)
+    const e2 = await refused(P.sums({ repo: origin, branch: BRANCH }))
+    expect(e2.code).toBe(P.CODE.MANIFEST)
+    expect(e2.code).toBe(30)
+    expect(e2.message).toMatch(/part 2 has 999 bytes where 1000 belong/)
+  })
+
+  it('a manifest that names another file', async () => {
+    const { root, origin } = await ownOrigin()
+    const out = path.join(root, 'x.mp4')
+    const e = await refused(P.join({ repo: origin, branch: BRANCH, name: 'Some Other Film.mp4', out }))
+    expect(e.code).toBe(P.CODE.NAME)
+    expect(e.code).toBe(37)
+    expect(e.message).toMatch(/^the manifest names no file "Some Other Film\.mp4"; it names: "Exactly Three Parts\.mp4", /)
+    expect(fs.readdirSync(root).filter((n) => n.startsWith('x.mp4'))).toEqual([])
+    // a manifest put in the place of the one the finished mark names
+    const files = readBranch(origin)
+    const m = JSON.parse(files.get(P.MANIFEST_PATH)!.toString('utf8'))
+    m.files[0].name = 'Renamed.mp4'
+    files.set(P.MANIFEST_PATH, P.manifestBytes(m))
+    writeBranch(origin, files)
+    const e2 = await refused(P.sums({ repo: origin, branch: BRANCH }))
+    expect(e2.code).toBe(P.CODE.MANIFEST)
+    expect(e2.message).toMatch(/^the finished mark names the manifest [0-9a-f]{64}, the branch holds the manifest [0-9a-f]{64}$/)
+    // no manifest at all, and a file that is none
+    files.set(P.MANIFEST_PATH, Buffer.from('{"format":"something/9"}'))
+    writeBranch(origin, files)
+    expect((await refused(P.sums({ repo: origin, branch: BRANCH }))).code).toBe(P.CODE.MANIFEST)
+    files.delete(P.MANIFEST_PATH)
+    writeBranch(origin, files)
+    expect((await refused(P.sums({ repo: origin, branch: BRANCH }))).code).toBe(P.CODE.MANIFEST)
+    expect((await refused(P.sums({ repo: origin, branch: 'main' }))).code).toBe(P.CODE.MANIFEST)
+    expect((await refused(P.sums({ repo: origin, branch: 'no/such-branch', tries: 1 }))).code).toBe(P.CODE.BRANCH)
+  })
+
+  it('the finished mark missing: refused, unless a switch says to look at a sending under way', async () => {
+    const root = room()
+    const origin = makeOrigin(root)
+    const f = makeFilm(root, THREE())
+    const clone = path.join(root, 'parts')
+    // the sending stops after the base and two pushes of parts
+    const w = watched((word_, _args, n) => (word_ === 'push' && n > 3 ? gitFails('fatal: the remote end hung up unexpectedly') : undefined))
+    await refused(sendIt(f, origin, clone, { git: w.git, tries: 1 }).run)
+    const e = await refused(P.sums({ repo: origin, branch: BRANCH }))
+    expect(e.code).toBe(P.CODE.UNFINISHED)
+    expect(e.code).toBe(31)
+    expect(e.message).toMatch(/has no finished mark yet \(4 of 8 parts are there\)\. Wait for it, or look at it as it is with --unfinished/)
+    const name = 'Snow Globe - With Prompt - 3840x2160.mp4'
+    const out = path.join(root, 'with.mp4')
+    expect((await refused(P.join({ repo: origin, branch: BRANCH, name, out }))).code).toBe(P.CODE.UNFINISHED)
+    expect(fs.readdirSync(root).filter((n) => n.startsWith('with.mp4'))).toEqual([])
+    // with the switch: what is there is proven, and it is said that the sending is under way
+    const look = await P.sums({ repo: origin, branch: BRANCH, unfinished: true })
+    expect(look).toMatchObject({ ok: false, state: 'UNDER WAY', finished: false, parts: 8, partsProven: 4 })
+    const e2 = await refused(P.join({ repo: origin, branch: BRANCH, name, out, unfinished: true }))
+    expect(e2.code).toBe(P.CODE.UNFINISHED)
+    expect(e2.more).toMatchObject({ ok: false, state: 'UNDER WAY', partsProven: 1 })
+    expect(fs.existsSync(out)).toBe(false)
+    expect(fs.statSync(`${out}.unfinished`).size).toBe(PART)
+    // a finished mark alone, with parts still missing, does not pass either (see: a missing part).
+    // the sending goes on to its end; the join goes on behind the part it had
+    expect((await sendIt(f, origin, clone).run).state).toBe('DONE')
+    const j = await P.join({ repo: origin, branch: BRANCH, name, out })
+    expect(j).toMatchObject({ ok: true, state: 'DONE', partsResumed: 1, partsFetched: 3 })
+    expect(fs.readFileSync(out).equals(f.files.get(name)!)).toBe(true)
+    expect(fs.existsSync(`${out}.unfinished`)).toBe(false)
+  })
+
+  it('a break in the middle of the join: the call after it goes on behind the last proven part', async () => {
+    const { root, origin, f } = await ownOrigin()
+    const name = 'Snow Globe - With Prompt - 3840x2160.mp4'
+    const bytes = f.files.get(name)!
+    const out = path.join(root, 'out', 'with.mp4')
+    const scratch = path.join(root, 'scratch')
+    // the command dies while it takes its third part (fetches: the head, the manifest, the mark, vercel.json, then parts)
+    const w = watched((word_, _args, n) => {
+      if (word_ === 'fetch' && n === 4 + 3) throw new Error('the machine went down')
+      return undefined
+    })
+    await expect(P.join({ repo: origin, branch: BRANCH, name, out, scratch, git: w.git })).rejects.toThrow('the machine went down')
+    expect(fs.existsSync(out)).toBe(false)
+    expect(fs.readFileSync(`${out}.unfinished`).equals(bytes.subarray(0, 2 * PART))).toBe(true)
+    // a torn piece of a part at its end, as a break in the middle of a write leaves it
+    fs.appendFileSync(`${out}.unfinished`, bytes.subarray(2 * PART, 2 * PART + 400))
+    const again = watched()
+    const j = await P.join({ repo: origin, branch: BRANCH, name, out, scratch, git: again.git })
+    expect(j).toMatchObject({ ok: true, state: 'DONE', partsResumed: 2, partsFetched: 2, bytes: bytes.length, sha256: sha256(bytes) })
+    expect(again.of('fetch').length).toBe(4 + 2)
+    expect(fs.readFileSync(out).equals(bytes)).toBe(true)
+    expect(fs.existsSync(`${out}.unfinished`)).toBe(false)
+    // an unfinished file whose first part is not this film's is not built upon
+    const out2 = path.join(root, 'out', 'again.mp4')
+    fs.writeFileSync(`${out2}.unfinished`, randomBytes(2 * PART))
+    const j2 = await P.join({ repo: origin, branch: BRANCH, name, out: out2, scratch })
+    expect(j2).toMatchObject({ ok: true, partsResumed: 0, partsFetched: 4 })
+    expect(fs.readFileSync(out2).equals(bytes)).toBe(true)
+  })
+
+  it('never writes over a file that is there', async () => {
+    const { root, origin, f } = await ownOrigin()
+    const name = 'Exactly Three Parts.mp4'
+    const out = path.join(root, 'there.mp4')
+    fs.writeFileSync(out, 'the owner\'s own file')
+    const e = await refused(P.join({ repo: origin, branch: BRANCH, name, out }))
+    expect(e.code).toBe(P.CODE.EXISTS)
+    expect(e.code).toBe(36)
+    expect(fs.readFileSync(out, 'utf8')).toBe('the owner\'s own file')
+    expect(fs.existsSync(`${out}.unfinished`)).toBe(false)
+    // the same join twice: the second finds the proven file and fetches no part
+    const good = path.join(root, 'good.mp4')
+    await P.join({ repo: origin, branch: BRANCH, name, out: good })
+    const w = watched()
+    const second = await P.join({ repo: origin, branch: BRANCH, name, out: good, git: w.git })
+    expect(second).toMatchObject({ ok: true, state: 'DONE', already: true, partsFetched: 0 })
+    expect(w.of('fetch').length).toBe(4)
+    expect(fs.readFileSync(good).equals(f.files.get(name)!)).toBe(true)
+    // a folder named as the target takes the file under its own name
+    const dir = path.join(root, 'a-folder')
+    fs.mkdirSync(dir)
+    const j = await P.join({ repo: origin, branch: BRANCH, name, out: dir })
+    expect(j.out).toBe(path.join(dir, name))
+    expect(fs.readFileSync(path.join(dir, name)).equals(f.files.get(name)!)).toBe(true)
+  })
+})
+
+describe.concurrent('film-parts: nothing is cloned, and no other branch arrives', () => {
+  it('join and sums fetch the one branch alone, at depth 1 and without its files, then each part by its name', async () => {
+    const { root, origin, f } = await ownOrigin()
+    const ours = allOf(origin, `refs/heads/${BRANCH}`)
+    const others = new Set([...allOf(origin, 'refs/heads/main'), ...allOf(origin, 'refs/heads/other/work'), ...allOf(origin, 'refs/tags/v1')])
+    expect(others.size).toBe(9)
+    const headTree = new Set(g(origin, ['rev-list', '--objects', '--no-walk', `refs/heads/${BRANCH}`]).split('\n').filter(Boolean).map((l) => l.split(' ')[0]))
+    for (const run of ['sums', 'join'] as const) {
+      const scratch = path.join(root, `scratch-${run}`)
+      const w = watched()
+      const o = { repo: origin, branch: BRANCH, scratch, keepScratch: true, git: w.git }
+      const r = run === 'sums' ? await P.sums(o) : await P.join({ ...o, name: 'Exactly Three Parts.mp4', out: path.join(root, 'three.mp4') })
+      expect(r.ok).toBe(true)
+      expect(r.kept).toContain(scratch)
+      // the words of git that were used: no clone, no pull, no remote update
+      expect([...w.words()].sort()).toEqual(['cat-file', 'config', 'fetch', 'init', 'ls-tree', 'rev-parse'])
+      const fetches = w.of('fetch')
+      expect(fetches[0]).toEqual(['fetch', '--quiet', '--depth', '1', '--filter=blob:none', '--no-tags', 'origin', `+refs/heads/${BRANCH}:refs/film-parts/head`])
+      // every other fetch takes one file by its 40 characters
+      for (const a of fetches.slice(1)) {
+        expect(a.slice(0, 4)).toEqual(['fetch', '--no-tags', '--progress', origin])
+        expect(a.length).toBe(5)
+        expect(a[4]).toMatch(/^[0-9a-f]{40}$/)
+        expect(headTree.has(a[4])).toBe(true)
+      }
+      expect(fetches.length).toBe(1 + 3 + (run === 'sums' ? 8 : 3))
+      const folders = gitFolders(scratch)
+      expect(folders.length).toBe(fetches.length)
+      const tip = folders.find((x) => path.basename(x.dir) === 'tip')!
+      expect(tip.refs).toEqual(['refs/film-parts/head'])
+      // the head came without one file: a commit and its trees
+      for (const oid of tip.objects) expect(g(origin, ['cat-file', '-t', oid]).trim()).not.toBe('blob')
+      for (const x of folders) {
+        if (x !== tip) {
+          expect(x.refs).toEqual([])
+          expect(x.objects.length).toBe(1)
+        }
+        for (const oid of x.objects) {
+          expect(others.has(oid)).toBe(false)
+          expect(ours.has(oid)).toBe(true)
+          // and nothing of the branch's own past: the last commit alone
+          expect(headTree.has(oid)).toBe(true)
+        }
+      }
+    }
+    expect(fs.readFileSync(path.join(root, 'three.mp4')).equals(f.files.get('Exactly Three Parts.mp4')!)).toBe(true)
+  })
+
+  it('send makes the parts folder with git init and takes no other branch into it', async () => {
+    const { root, origin, clone } = await ownOrigin()
+    const w = watched()
+    const f2 = makeFilm(root, { 'Another.mp4': randomBytes(1500) }, 'film-b')
+    const clone2 = path.join(root, 'parts-b')
+    await sendIt(f2, origin, clone2, { git: w.git }).run
+    expect(w.words().has('clone')).toBe(false)
+    expect(w.of('init')).toEqual([['init', '--quiet', '--template=', clone2]])
+    const others = new Set([...allOf(origin, 'refs/heads/main'), ...allOf(origin, 'refs/heads/other/work'), ...allOf(origin, 'refs/tags/v1')])
+    for (const dir of [clone, clone2]) {
+      const folder = gitFolders(dir)[0]
+      for (const ref of folder.refs) expect(ref === `refs/heads/${BRANCH}` || ref === 'refs/film-parts/origin').toBe(true)
+      for (const oid of folder.objects) expect(others.has(oid)).toBe(false)
+    }
+    // a folder that is another checkout, or holds other files, is not taken for the parts
+    const other = path.join(root, 'someone-elses')
+    spawnSync('git', ['init', '--quiet', other])
+    const blob = g(path.join(other, '.git'), ['hash-object', '-w', '--stdin'], 'x').trim()
+    const tree = g(path.join(other, '.git'), ['mktree'], `100644 blob ${blob}\tx\n`).trim()
+    g(path.join(other, '.git'), ['update-ref', 'refs/heads/work', g(path.join(other, '.git'), ['commit-tree', tree, '-m', 'work']).trim()])
+    expect((await refused(sendIt(f2, origin, other).run)).message).toMatch(/is a git folder with work of its own \(refs\/heads\/work\)/)
+    const plain = path.join(root, 'plain')
+    fs.mkdirSync(plain)
+    fs.writeFileSync(path.join(plain, 'notes.txt'), 'x')
+    expect((await refused(sendIt(f2, origin, plain).run)).message).toMatch(/holds other files and is no git folder/)
+  })
+})
+
+describe.concurrent('film-parts: the command', () => {
+  it('runs the three words from another repository without touching its .git, and ends each with one line of JSON', async () => {
+    const root = room()
+    const origin = makeOrigin(root)
+    const f = makeFilm(root, THREE())
+    const calling = path.join(root, 'calling')
+    spawnSync('git', ['init', '--quiet', calling])
+    const dotGit = path.join(calling, '.git')
+    const blob = g(dotGit, ['hash-object', '-w', '--stdin'], 'the repository the command is called from\n').trim()
+    g(dotGit, ['update-ref', 'refs/heads/main', g(dotGit, ['commit-tree', g(dotGit, ['mktree'], `100644 blob ${blob}\tREADME.md\n`).trim(), '-m', 'first']).trim()])
+    const before = picture(dotGit)
+
+    const sent = cli(['send', '--film', f.film, '--clone', path.join(root, 'parts'), '--repo', origin, '--branch', BRANCH, '--part-bytes', String(PART), '--push-bytes', String(3 * PART), '--minutes', '0', '--gap', '0', '--author', 'Some One <some.one@example.invalid>', '--trailer', 'Co-authored-by: Another <another@example.invalid>'], calling)
+    expect(sent.err).toBe('')
+    expect(sent.code).toBe(0)
+    expect(sent.last).toMatchObject({ tool: 'film-parts', word: 'send', ok: true, state: 'DONE', branch: BRANCH, head: headOf(origin), parts: 8 })
+    expect(sent.lines.slice(0, -1).every((l) => /^push \d+: /.test(l))).toBe(true)
+    expect(sent.lines.length).toBe(sent.last.pushes.length + 1)
+    expect(g(origin, ['log', '-1', '--format=%an <%ae>%n%B', `refs/heads/${BRANCH}`]).trim()).toMatch(/^Some One <some\.one@example\.invalid>\nfilm-parts: the sending is whole, manifest [0-9a-f]{16}\n\nCo-authored-by: Another <another@example\.invalid>$/)
+
+    const sums = cli(['sums', '--repo', origin, '--branch', BRANCH, '--scratch', path.join(root, 'scratch')], calling)
+    expect(sums.code).toBe(0)
+    expect(sums.lines.length).toBe(1)
+    expect(sums.last).toMatchObject({ word: 'sums', ok: true, state: 'DONE', partsProven: 8 })
+
+    const name = 'Snow Globe - With Prompt - 3840x2160.mp4'
+    const out = path.join(root, 'with prompt.mp4')
+    const joined = cli(['join', '--repo', origin, '--branch', BRANCH, '--name', name, '--out', out, '--scratch', path.join(root, 'scratch')], calling)
+    expect(joined.code).toBe(0)
+    expect(joined.lines.length).toBe(1)
+    expect(joined.last).toMatchObject({ word: 'join', ok: true, state: 'DONE', name, out, sha256: sha256(f.files.get(name)!) })
+    expect(fs.readFileSync(out).equals(f.files.get(name)!)).toBe(true)
+
+    // the repository it was called from: not one file of its .git is new or changed
+    expect(picture(dotGit)).toBe(before)
+    expect(fs.readdirSync(calling)).toEqual(['.git'])
+    expect(fs.readdirSync(path.join(root, 'scratch'))).toEqual([])
+  })
+
+  it('ends a refusal with one line on the error output, a code of its own and a last line of JSON', async () => {
+    const root = room()
+    const origin = makeOrigin(root)
+    const f = makeFilm(root, THREE())
+    const args = ['send', '--film', f.film, '--clone', path.join(root, 'parts'), '--repo', origin, '--branch', BRANCH, '--part-bytes', String(PART)]
+    fs.writeFileSync(path.join(f.film, 'pin-answer.json'), JSON.stringify({ pass: false, pin: PIN, why: 'the head is another commit' }))
+    const pin = cli(args)
+    expect(pin.code).toBe(10)
+    expect(pin.err.trim().split('\n').length).toBe(1)
+    expect(pin.err).toMatch(/^film-parts: the pin check does not pass in .* nothing is sent\. Run there: node tools\/handoff\.mjs pin --expect [0-9a-f]{40}\n$/)
+    expect(pin.lines.length).toBe(1)
+    expect(pin.last).toMatchObject({ tool: 'film-parts', word: 'send', ok: false, code: 10 })
+    expect(headOf(origin)).toBe(null)
+
+    const unknown = cli([...args, '--force'])
+    expect(unknown.code).toBe(2)
+    expect(unknown.err).toMatch(/^film-parts: send does not know "--force"\./)
+    expect(unknown.last).toMatchObject({ ok: false, code: 2 })
+    expect(cli(['send', '--film', f.film]).code).toBe(2)
+    expect(cli(['fetch-everything']).code).toBe(2)
+    expect(cli(['join', '--repo', origin, '--branch', BRANCH, '--name', 'x', '--out']).code).toBe(2)
+    expect(cli(['plan', '--bytes', '12x']).code).toBe(2)
+    expect(cli(['plan', '--bytes', '0']).code).toBe(2)
+
+    const none = cli(['sums', '--repo', origin, '--branch', BRANCH])
+    expect(none.code).toBe(38)
+    expect(none.err).toMatch(/has no branch film\/4k-parts\n$/)
+    expect(none.last).toMatchObject({ word: 'sums', ok: false, code: 38 })
+
+    const help = cli(['help'])
+    expect(help.code).toBe(0)
+    for (const w of ['send', 'join', 'sums', 'plan']) expect(help.out).toContain(`\n  ${w}  --`)
+  })
+
+  it('prints the plan of pushes for 8 GiB from the size alone', () => {
+    const r = cli(['plan', '--bytes', String(8 * 1024 ** 3)])
+    expect(r.code).toBe(0)
+    expect(r.lines[0]).toBe('file 1: 8589934592 bytes, 183 parts of 47185920, the last of 2097152')
+    expect(r.lines[1]).toBe('push 1: the branch base and the manifest, 0 parts, 0 bytes')
+    expect(r.lines[2]).toBe('push 2: file 1 part 1 to file 1 part 8, 8 parts, 377487360 bytes')
+    expect(r.lines.at(-2)).toBe('push 25: the finished mark, 0 parts, 0 bytes')
+    expect(r.last).toMatchObject({ word: 'plan', ok: true, bytes: 8589934592, parts: 183, largestPushBytes: 377487360 })
+    expect(r.last.pushes.length).toBe(25)
+  })
+})
