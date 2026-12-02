@@ -100,7 +100,8 @@ async function main() {
     if (word === 'plan') {
       r = P.plan({ bytes: o.bytes, partBytes: o['part-bytes'], pushBytes: o['push-bytes'] })
       for (const f of r.files) say(`file ${f.file}: ${f.bytes} bytes, ${f.parts} parts of ${f.partBytes}, the last of ${f.lastBytes}`)
-      for (const p of r.pushes) say(`push ${p.push}: ${p.what}, ${p.parts} parts, ${p.bytes} bytes`)
+      for (const p of r.pushes) say(`push ${p.push}: ${p.what}, ${p.parts} ${p.parts === 1 ? 'part' : 'parts'}, ${p.bytes} bytes`)
+      say(`room: ${r.roomSendBytes} bytes in the parts folder of the sending end, ${r.roomJoinBytes} bytes at the joining end (the largest file, one part, ${P.ROOM_MARGIN} beside)`)
     }
     say(JSON.stringify(r))
     if (r.state === 'RUNNING') return P.CODE.RUNNING

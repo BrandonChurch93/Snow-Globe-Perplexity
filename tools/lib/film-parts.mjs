@@ -186,9 +186,10 @@ export function plan(o) {
   const total = sizes.reduce((a, b) => a + b, 0)
   const pushes = [
     { push: 1, what: 'the branch base and the manifest', parts: 0, bytes: 0 },
-    ...groups.map((g, i) => ({ push: i + 2, what: `file ${g[0].file} part ${g[0].n} to file ${g.at(-1).file} part ${g.at(-1).n}`, parts: g.length, bytes: g.reduce((a, p) => a + p.bytes, 0) })),
+    ...groups.map((g, i) => ({ push: i + 2, what: g.length === 1 ? `file ${g[0].file} part ${g[0].n}` : `file ${g[0].file} part ${g[0].n} to file ${g.at(-1).file} part ${g.at(-1).n}`, parts: g.length, bytes: g.reduce((a, p) => a + p.bytes, 0) })),
     { push: groups.length + 2, what: 'the finished mark', parts: 0, bytes: 0 },
   ]
+  const largest = Math.max(...pushes.map((p) => p.bytes))
   return {
     tool: NAME,
     version: VERSION,
@@ -200,8 +201,9 @@ export function plan(o) {
     files,
     parts: all.length,
     pushes,
-    largestPushBytes: Math.max(...pushes.map((p) => p.bytes)),
-    roomSendBytes: total + ROOM_MARGIN,
+    largestPushBytes: largest,
+    // the sending end holds the parts of one push at a time; the joining end the file and one part
+    roomSendBytes: largest + ROOM_MARGIN,
     roomJoinBytes: Math.max(...sizes) + partBytes + ROOM_MARGIN,
     github: { fileWarningBytes: 50 * MIB, fileBlockedBytes: 100 * MIB, pushLimitBytes: 2048 * MIB },
   }
@@ -902,7 +904,7 @@ export async function send(o) {
       const here = await blobsHere(git, gitDir)
       const toCut = list.filter((p) => !here.has(whole.get(p)))
       const need = bytesOf(toCut) + ROOM_MARGIN
-      const free = freeBytes(clone)
+      const free = (o.free ?? freeBytes)(clone)
       if (toCut.length && free !== null && free < need) fail(CODE.ROOM, `the parts folder ${clone} has ${free} bytes free; ${when} needs ${need} (the parts of one push, ${bytesOf(toCut)} bytes, and ${ROOM_MARGIN} beside). Make room and call the same line again: it goes on from what origin holds`, result({ ok: false, state: 'FAILED', head }))
       return toCut
     }
@@ -1226,6 +1228,19 @@ export async function join(o) {
       for (const p of f.parts.slice(proven)) {
         const at = partPath(f, p)
         if (!s.tree.has(at)) break
+    // the room, before a part is fetched: what is left of the file, and one part in the scratch place
+    const leftBytes = f.bytes - offset
+    if (leftBytes > 0) {
+      const free = o.free ?? freeBytes
+      const outDir = path.dirname(out)
+      const oneDisk = fs.statSync(outDir).dev === fs.statSync(scratch).dev
+      const needOut = leftBytes + (oneDisk ? s.manifest.partBytes : 0) + ROOM_MARGIN
+      const freeOut = free(outDir)
+      if (freeOut !== null && freeOut < needOut) fail(CODE.ROOM, `${outDir} has ${freeOut} bytes free; the join needs ${needOut} (the ${leftBytes} bytes of the file that are not there yet${oneDisk ? ', one part in the scratch place' : ''} and ${ROOM_MARGIN} beside). Make room and call the same line again`)
+      const needScratch = s.manifest.partBytes + ROOM_MARGIN
+      const freeScratch = oneDisk ? null : free(scratch)
+      if (freeScratch !== null && freeScratch < needScratch) fail(CODE.ROOM, `the scratch place ${scratch} has ${freeScratch} bytes free; the join needs ${needScratch} there (one part and ${ROOM_MARGIN} beside). Name another with --scratch`)
+    }
         const h = createHash('sha256')
         let n = 0
         try {

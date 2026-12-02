@@ -662,6 +662,33 @@ describe.concurrent('film-parts: send refuses unless the pin check passed and th
     expect(e.message).toMatch(/^the pin check does not pass in .*\(FAIL: git status is not empty: M src\/main\.ts\); nothing is sent\. Run there: node tools\/handoff\.mjs pin --expect 0123456789abcdef0123456789abcdef01234567$/)
     expect(e.message).not.toMatch(/\n/)
     t.untouched()
+  it('checks the room before it cuts or joins anything, and says how much it needs', async () => {
+    const root = room()
+    const origin = makeOrigin(root)
+    const f = makeFilm(root, THREE())
+    const clone = path.join(root, 'parts')
+    const w = watched()
+    // the parts of one push and 64 MiB beside: not the films once more
+    const e = await refused(sendIt(f, origin, clone, { git: w.git, free: () => 64 * 1024 * 1024 + 2 * PART - 1 }).run)
+    expect(e.code).toBe(P.CODE.ROOM)
+    expect(e.code).toBe(13)
+    expect(e.message).toMatch(/has 67110863 bytes free; the largest push to come needs 67110864 \(the parts of one push, 2000 bytes, and 67108864 beside\)\. Make room and call the same line again/)
+    expect(w.of('push')).toEqual([])
+    expect(w.of('hash-object').length).toBe(4)
+    expect(headOf(origin)).toBe(null)
+    const r = await sendIt(f, origin, clone, { free: () => 64 * 1024 * 1024 + 2 * PART }).run
+    expect(r.state).toBe('DONE')
+    const name = 'Exactly Three Parts.mp4'
+    const out = path.join(root, 'three.mp4')
+    const e2 = await refused(P.join({ repo: origin, branch: BRANCH, name, out, scratch: path.join(root, 'scratch'), free: () => 64 * 1024 * 1024 + 4 * PART - 1 }))
+    expect(e2.code).toBe(P.CODE.ROOM)
+    expect(e2.message).toMatch(/has 67112863 bytes free; the join needs 67112864 \(the 3000 bytes of the file that are not there yet, one part in the scratch place and 67108864 beside\)/)
+    expect(fs.statSync(`${out}.unfinished`).size).toBe(0)
+    expect(fs.existsSync(out)).toBe(false)
+    expect((await P.join({ repo: origin, branch: BRANCH, name, out, scratch: path.join(root, 'scratch'), free: () => 64 * 1024 * 1024 + 4 * PART })).ok).toBe(true)
+    expect(fs.readFileSync(out).equals(f.files.get(name)!)).toBe(true)
+  })
+
   })
 
   it('the pin check passes with its code but its last line is no PASS, or it cannot be run at all', async () => {
@@ -1140,7 +1167,8 @@ describe.concurrent('film-parts: the command', () => {
     expect(r.lines[0]).toBe('file 1: 8589934592 bytes, 183 parts of 47185920, the last of 2097152')
     expect(r.lines[1]).toBe('push 1: the branch base and the manifest, 0 parts, 0 bytes')
     expect(r.lines[2]).toBe('push 2: file 1 part 1 to file 1 part 8, 8 parts, 377487360 bytes')
-    expect(r.lines.at(-2)).toBe('push 25: the finished mark, 0 parts, 0 bytes')
+    expect(r.lines.at(-3)).toBe('push 25: the finished mark, 0 parts, 0 bytes')
+    expect(r.lines.at(-2)).toBe('room: 444596224 bytes in the parts folder of the sending end, 8704229376 bytes at the joining end (the largest file, one part, 67108864 beside)')
     expect(r.last).toMatchObject({ word: 'plan', ok: true, bytes: 8589934592, parts: 183, largestPushBytes: 377487360 })
     expect(r.last.pushes.length).toBe(25)
   })
