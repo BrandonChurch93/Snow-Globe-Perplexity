@@ -59,6 +59,8 @@ N is the number of the last Builder entry you have acted on, 0 at the start. Wri
 
 ## What you do on the kickoff alone
 
+Ask `node --version` first. It must print `v20` or higher; if it does not, or `node` is not found, do what stands under "If Node is missing or older than version 20" and come back here.
+
 1. The first doctor. It changes nothing on the machine. It starts Chrome once with the switches of the render, in a profile under the folder, and asks what is there: the graphics card as Chrome names it, Chrome, Node, git, FFmpeg and its encoders, the free room, and whether the PC may go to sleep.
 
 ```powershell
@@ -103,12 +105,44 @@ Red text of git is no failure. A commit that is not there after the fetch: write
 
 ## If the tool itself fails
 
-Say so with plain git, and go on reading the Builder's log with your file tool. Add your entry at the end of `relay\from-pc.md` with your file tool, begin it `## PC N, <time, Mountain>`, end it with `END OF ENTRY N`, then run as one command:
+Say so with plain git, and go on reading the Builder's log without the tool. To read, every 60 seconds:
 
 ```powershell
-git -C C:\render\snow-globe-4k\relay add -- relay; git -C C:\render\snow-globe-4k\relay -c user.name=render-pc -c user.email=200545962+BrandonChurch93@users.noreply.github.com commit --quiet -m "pc entry"; git -C C:\render\snow-globe-4k\relay pull --no-rebase --no-edit --quiet; git -C C:\render\snow-globe-4k\relay push --quiet; git -C C:\render\snow-globe-4k\relay log -1 --format="%H %s"
+git -C C:\render\snow-globe-4k\relay -c user.name=render-pc -c user.email=200545962+BrandonChurch93@users.noreply.github.com pull --no-rebase --no-edit --quiet
 ```
+
+Then read `C:\render\snow-globe-4k\relay\relay\from-builder.md` with your file tool. To write, add your entry at the end of `C:\render\snow-globe-4k\relay\relay\from-pc.md` with your file tool, begin it `## PC N, <time, Mountain>`, end it with `END OF ENTRY N`, then run as one command:
+
+```powershell
+git -C C:\render\snow-globe-4k\relay add -- relay; git -C C:\render\snow-globe-4k\relay -c user.name=render-pc -c user.email=200545962+BrandonChurch93@users.noreply.github.com commit --quiet -m "pc entry"; git -C C:\render\snow-globe-4k\relay -c user.name=render-pc -c user.email=200545962+BrandonChurch93@users.noreply.github.com pull --no-rebase --no-edit --quiet; git -C C:\render\snow-globe-4k\relay push --quiet; git -C C:\render\snow-globe-4k\relay log -1 --format="%H %s"
+```
+
+If git asks you to sign in, or a push is refused for want of access: sign in nowhere. Say so in your entry (it is kept in your clone) and go on with the work; the Builder reads the channel and answers there.
+
+## If Node is missing or older than version 20
+
+Nothing is installed for the machine. Node is put into the folder, in Windows PowerShell, each line as it stands:
+
+```powershell
+New-Item -ItemType Directory -Force C:\render\snow-globe-4k\programs
+curl.exe -fsSL --retry 3 -o C:\render\snow-globe-4k\programs\node.zip https://nodejs.org/dist/v22.23.5/node-v22.23.5-win-x64.zip
+if ((Get-FileHash -Algorithm SHA256 C:\render\snow-globe-4k\programs\node.zip).Hash -eq '4a191082e9706866830379d577d2cc8a50c776fcd9436a8d061b063ed0d9a0e3') { 'PASS: the file is the one named here' } else { 'FAIL: the file is not the one named here' }
+Expand-Archive -Force -LiteralPath C:\render\snow-globe-4k\programs\node.zip -DestinationPath C:\render\snow-globe-4k\programs
+C:\render\snow-globe-4k\programs\node-v22.23.5-win-x64\node.exe --version
+```
+
+Go on after the third line only when it says `PASS`. After a `FAIL` unpack nothing, write the evidence as under "If the tool itself fails" and keep reading. The last line must print `v22.23.5`. From then on, wherever a line of this page or of a guide begins with `node`, write `C:\render\snow-globe-4k\programs\node-v22.23.5-win-x64\node.exe` in its place.
 
 ## On the Mac, the fallback
 
-The same lines with `~/render/snow-globe-4k` for `C:\render\snow-globe-4k` and `/` for `\`. Rule 4 reads "no macOS setting".
+The same lines with `~/render/snow-globe-4k` for `C:\render\snow-globe-4k` and `/` for `\`. Rule 4 reads "no macOS setting". Node, if it is missing there:
+
+```bash
+mkdir -p ~/render/snow-globe-4k/programs
+curl -fsSL --retry 3 -o ~/render/snow-globe-4k/programs/node.tar.gz https://nodejs.org/dist/v22.23.5/node-v22.23.5-darwin-arm64.tar.gz
+shasum -a 256 ~/render/snow-globe-4k/programs/node.tar.gz
+tar -xzf ~/render/snow-globe-4k/programs/node.tar.gz -C ~/render/snow-globe-4k/programs
+~/render/snow-globe-4k/programs/node-v22.23.5-darwin-arm64/bin/node --version
+```
+
+The third line must print `e7131995759b61a0170b646010d2ad35a5d37b4cb0d471f3e8317eac6f742f3d` before the fourth is run.
