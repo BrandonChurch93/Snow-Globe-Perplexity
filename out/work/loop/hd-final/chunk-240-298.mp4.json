@@ -1,0 +1,51 @@
+{
+  "engineHash": "62116dac6f36b935",
+  "seasonHashes": {
+    "winter": "01fc47febd6d1860",
+    "spring": "167b8d50a2da4cd2",
+    "summer": "a1007438db5ab383",
+    "fall": "47bce7d027c55b4b"
+  },
+  "format": "hd",
+  "tier": "final",
+  "assets": "full",
+  "diagnostic": "",
+  "browser": "Google Chrome for Testing 147.0.7727.15",
+  "graphics": "software",
+  "renderer": "lavapipe",
+  "machine": "space-sandbox · 4 x Intel(R) Xeon(R) Processor @ 2.90GHz · 7957 MB",
+  "time": "2026-12-02T10:30:39.897Z",
+  "kind": "loop",
+  "name": "loop",
+  "shot": "range",
+  "first": 240,
+  "last": 298,
+  "step": 2,
+  "fps": 30,
+  "frames": 30,
+  "total": 480,
+  "codec": "h264",
+  "mbps": 20,
+  "gopSeconds": 2,
+  "card": false,
+  "framesReused": 0,
+  "renderSeconds": 2444.026,
+  "encodeSeconds": 12.155,
+  "secondsPerFrame": 81.46753333333332,
+  "bytes": 2436403,
+  "sha256": "f9a43c78f9f1a885d496b9d016afe760c0031e36076a28ce95f6a3a5914f663c",
+  "standIns": 0,
+  "counts": {
+    "triangles": 1488786,
+    "drawCalls": 58,
+    "particles": 102000
+  },
+  "errors": [],
+  "notNumber": {
+    "total": 0,
+    "frames": [],
+    "unread": [],
+    "measure": "window.showcase.dev.sanity(): the values in the picture's mean that are no number, counted before the lens and the grade",
+    "msAFrame": 61
+  }
+}
