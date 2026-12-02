@@ -217,3 +217,95 @@ function spanOf(text, entry) {
 
 /** A whole entry as the file has it, from its head to its end line. */
 export const entryText = (text, entry) => spanOf(text, entry).lines.join('\n')
+
+// ---------------------------------------------------------------------------------------------------------------------
+// With files and git.
+
+/** A reason as one line of plain ASCII, with no sign in data of an address in it. */
+export const oneLine = (text) =>
+  String(text ?? '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean).join(' | ')
+    .replace(/:\/\/[^/\s@]+@/g, '://').replace(/[^\x20-\x7e]/g, '?')
+
+/** One git line, never through a shell. It never asks for a sign in, on a terminal or in a window. */
+export function git(cwd, args, { timeout = 120000, env = {} } = {}) {
+  const r = spawnSync('git', args, {
+    cwd,
+    encoding: 'utf8',
+    windowsHide: true,
+    timeout,
+    maxBuffer: 1 << 26,
+    env: { ...process.env, ...env, GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'Never' },
+  })
+  const err = [r.stderr, r.error ? r.error.message : ''].filter(Boolean).join('\n').trim()
+  return { code: typeof r.status === 'number' ? r.status : -1, out: r.stdout ?? '', err }
+}
+
+/** The two -c and the four variables of a side, for every git line that can make a commit. */
+function asSide(who) {
+  const name = SIDES[who].name
+  return {
+    c: ['-c', `user.name=${name}`, '-c', `user.email=${ADDRESS}`],
+    env: { GIT_AUTHOR_NAME: name, GIT_AUTHOR_EMAIL: ADDRESS, GIT_COMMITTER_NAME: name, GIT_COMMITTER_EMAIL: ADDRESS },
+  }
+}
+const messageOf = (who, subject) => (SIDES[who].coAuthor ? ['-m', subject, '-m', CO_AUTHOR] : ['-m', subject])
+
+/** The branch the clone stands on, '' when it stands on none. */
+export function branchOf(clone) {
+  const r = git(clone, ['symbolic-ref', '--quiet', '--short', 'HEAD'])
+  return r.code === 0 ? r.out.trim() : ''
+}
+
+const headOf = (clone) => {
+  const r = git(clone, ['rev-parse', '--verify', '--quiet', 'HEAD'])
+  return r.code === 0 ? r.out.trim() : null
+}
+
+/** The file of a side's log in a clone of the channel. */
+export const logPath = (clone, who) => path.join(clone, 'relay', SIDES[who].log)
+
+/** One sentence when a folder is no clone of the channel, else null. */
+function cloneProblem(clone) {
+  if (typeof clone !== 'string' || !clone || !fs.existsSync(clone)) return `The folder ${clone} is not there.`
+  if (git(clone, ['rev-parse', '--git-dir']).code !== 0) return `The folder ${clone} is no git clone.`
+  for (const who of ['builder', 'pc']) {
+    if (!fs.existsSync(logPath(clone, who))) return `The folder ${clone} is no clone of the channel: relay/${SIDES[who].log} is not there.`
+  }
+  if (!branchOf(clone)) return `The clone ${clone} stands on no branch.`
+  return null
+}
+
+/**
+ * Takes in what origin has: a fetch, then a merge by the side `who`. Never git pull, never a rebase.
+ * A fast forward makes no commit. A merge that fails half way is taken back.
+ * @returns {{ ok: boolean, err: string }}
+ */
+export function pull(clone, who) {
+  mustBeSide(who)
+  const branch = branchOf(clone)
+  if (!branch) return { ok: false, err: `The clone ${clone} stands on no branch.` }
+  const fetched = git(clone, ['fetch', '--quiet', 'origin', branch])
+  if (fetched.code !== 0) return { ok: false, err: oneLine(fetched.err) || `git fetch ended with code ${fetched.code}` }
+  const side = asSide(who)
+  const merged = git(clone, [...side.c, 'merge', '--quiet', '--no-edit', ...messageOf(who, MERGE_SUBJECT), 'FETCH_HEAD'], { env: side.env })
+  if (merged.code === 0) return { ok: true, err: '' }
+  git(clone, ['merge', '--abort'])
+  return { ok: false, err: oneLine(merged.err || merged.out) || `git merge ended with code ${merged.code}` }
+}
+
+/** One sentence when a file cannot go with an entry, else null. */
+function filesProblem(clone, files) {
+  const seen = new Map()
+  for (const file of files) {
+    const name = path.basename(String(file))
+    if (!name || !fs.existsSync(file) || !fs.statSync(file).isFile()) return `The file ${file} is not there.`
+    const size = fs.statSync(file).size
+    if (size > MAX_FILE_BYTES) return `The file ${name} has ${size} bytes, more than the ${MAX_FILE_BYTES} a file may have.`
+    const bytes = fs.readFileSync(file)
+    const target = path.join(clone, 'relay', 'files', name)
+    const there = seen.has(name) ? seen.get(name) : fs.existsSync(target) ? fs.readFileSync(target) : null
+    if (there && !there.equals(bytes)) return `A file named ${name} is in relay/files already with other bytes.`
+    seen.set(name, bytes)
+  }
+  return null
+}
