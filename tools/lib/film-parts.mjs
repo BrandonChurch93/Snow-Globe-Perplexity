@@ -1,0 +1,1283 @@
+// FILM PARTS: a finished film goes from one machine to another through a branch of the repository, cut into parts
+// small enough that no size blocks. The command is tools/film-parts.mjs; this file is all of its work.
+// Node's built ins only and no import from the repository, so that the two files also run from a bare copy.
+//
+// GitHub's own numbers, read on December 2, 2026:
+//   "If you attempt to add or update a file that is larger than 50 MiB, you will receive a warning from Git."
+//   "GitHub blocks files larger than 100 MiB."  Repositories: "ideally less than 1 GB, and less than 5 GB is strongly recommended."
+//     https://docs.github.com/en/repositories/working-with-files/managing-large-files/about-large-files-on-github
+//   "Push size: This limit is enforced at 2GB."  "On-disk size: 10 GB" (recommended most).  "Push rate: The recommended
+//   maximum limit is 6 pushes per minute per repository."  "Directory width: 3,000" entries (recommended most).
+//     https://docs.github.com/en/repositories/creating-and-managing-repositories/repository-limits
+//   "GitHub has a maximum 2 GiB limit for a single push."
+//     https://docs.github.com/en/get-started/using-git/troubleshooting-the-2-gb-push-limit
+// What follows from them here: a part is 45 MiB (47,185,920 bytes: under 50,000,000 and under the warning at 50 MiB);
+// one push carries at most 400,000,000 bytes of parts (8 parts, a fifth of the limit); pushes start at least ten
+// seconds apart. Git LFS is not used: it is billed.
+//
+// THE BRANCH (an orphan branch that holds nothing else):
+//   .gitattributes          no path is ever changed by git (no line ends, no filter)
+//   vercel.json             {"git":{"deploymentEnabled":false}}
+//   parts/manifest.json     the files, their sizes and SHA-256, and every part: number, name, size, SHA-256
+//   parts/<nn>-<name>/<nnnnn>.part
+//   parts/done.json         the finished mark, pushed last; it names the manifest's SHA-256
+// The first commit holds the first two files alone. Every later commit is one push.
+//
+// HOW NOTHING IS SENT TWICE: every call asks origin where the branch stands and reads the tree of that commit. What
+// stands there under the same manifest is kept; only what is missing is cut and pushed. No local note decides it.
+//
+// HOW THE OTHER END NEVER NEEDS MORE ROOM THAN THE FILE AND ONE PART: it fetches the branch's last commit without its
+// files (--depth 1 --filter=blob:none), then each part alone by its git name into a folder that is removed after it.
+// No word here clones a repository, and nothing is fetched into the repository the command is called from.
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { spawn } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { fileURLToPath } from 'node:url'
+
+export const NAME = 'film-parts'
+export const VERSION = '1.0.0'
+export const FORMAT = 'film-parts/1'
+export const MIB = 1024 * 1024
+/** A part: 45 MiB. Under 50,000,000 bytes (the order) and under GitHub's warning at 50 MiB. */
+export const PART_BYTES = 45 * MIB
+/** No part may be this big: "under 50 MB", read as the smaller of the two meanings. */
+export const PART_LIMIT = 50_000_000
+/** The parts of one push: at most 400,000,000 bytes. GitHub ends a push at 2 GiB. */
+export const PUSH_BYTES = 400_000_000
+/** A push of more than this is refused by this tool, well under GitHub's 2 GiB. */
+export const PUSH_LIMIT = 1_500_000_000
+/** A push is tried this often by itself, with waits of WAIT_SECONDS, three times that, nine times that. */
+export const TRIES = 4
+export const WAIT_SECONDS = 10
+/** Pushes start at least this far apart: GitHub recommends at most 6 pushes a minute for a repository. */
+export const GAP_SECONDS = 10
+/** A push or a fetch that gives no sign for this long is ended and counts as failed. */
+export const STALL_SECONDS = 600
+/** The room that must stay free beside what is written. */
+export const ROOM_MARGIN = 64 * MIB
+/** A call of send ends by itself after about this many minutes and answers RUNNING; the same line goes on. 0: no end. */
+export const MINUTES = 8
+
+export const VERCEL_JSON = '{"git":{"deploymentEnabled":false}}\n'
+export const GITATTRIBUTES = '* -text -eol -filter -ident -working-tree-encoding -diff -merge -delta\n'
+export const MANIFEST_PATH = 'parts/manifest.json'
+export const DONE_PATH = 'parts/done.json'
+
+/** The exit codes. Each failure has a code of its own. */
+export const CODE = {
+  DONE: 0,
+  ERROR: 1,
+  USAGE: 2,
+  RUNNING: 3,
+  PIN: 10,
+  CHECK: 11,
+  SUMS: 12,
+  ROOM: 13,
+  CHANGED: 14,
+  ACCESS: 20,
+  PUSH: 21,
+  REFUSED: 22,
+  MOVED: 23,
+  FOREIGN: 24,
+  MANIFEST: 30,
+  UNFINISHED: 31,
+  MISSING: 32,
+  EXTRA: 33,
+  PART: 34,
+  WHOLE: 35,
+  EXISTS: 36,
+  NAME: 37,
+  BRANCH: 38,
+  GIT: 40,
+  FETCH: 41,
+}
+
+export class PartsError extends Error {
+  /** @param {number} code @param {string} line @param {any} [more] */
+  constructor(code, line, more = {}) {
+    super(oneLine(redact(line)))
+    this.name = 'PartsError'
+    this.code = code
+    this.more = more
+  }
+}
+/** @returns {never} */
+const fail = (code, line, more) => {
+  throw new PartsError(code, line, more)
+}
+
+/** An address or a line of git without the name and password that may stand in it. */
+export function redact(text) {
+  return String(text).replace(/([a-z][a-z0-9+.-]*:\/\/)[^/@\s]*@/gi, '$1')
+}
+const oneLine = (text) => String(text).replace(/\s+/g, ' ').trim()
+const hex = (n) => new RegExp(`^[0-9a-f]{${n}}$`)
+const isCount = (n) => Number.isSafeInteger(n) && n >= 0
+const sha256 = (data) => createHash('sha256').update(data).digest('hex')
+/** The name git gives to a blob of these bytes. */
+export const blobId = (data) => createHash('sha1').update(`blob ${data.length}\0`).update(data).digest('hex')
+const two = (n) => String(n).padStart(2, '0')
+
+/** The name of part n: five digits, so that names sort as numbers. */
+export const partName = (n) => `${String(n).padStart(5, '0')}.part`
+/** The folder of file number i (from 1) on the branch: plain ASCII, lower case, no space. */
+export function dirName(i, name) {
+  const slug = String(name)
+    .normalize('NFKD')
+    .replace(/[^\x20-\x7e]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 60)
+    .replace(/-+$/, '')
+  return `${two(i)}-${slug || 'file'}`
+}
+export const partPath = (file, part) => `parts/${file.dir}/${part.name}`
+
+function checkSizes(partBytes, pushBytes) {
+  if (!Number.isSafeInteger(partBytes) || partBytes < 1) fail(CODE.USAGE, `--part-bytes wants a whole number above 0, not ${partBytes}`)
+  if (partBytes >= PART_LIMIT) fail(CODE.USAGE, `--part-bytes ${partBytes} is not under ${PART_LIMIT} bytes (50 MB)`)
+  if (!Number.isSafeInteger(pushBytes) || pushBytes < 1) fail(CODE.USAGE, `--push-bytes wants a whole number above 0, not ${pushBytes}`)
+  if (pushBytes > PUSH_LIMIT) fail(CODE.USAGE, `--push-bytes ${pushBytes} is over ${PUSH_LIMIT} bytes; GitHub ends a push at 2 GiB`)
+}
+function checkBranch(branch) {
+  const ok = typeof branch === 'string' && /^[A-Za-z0-9][A-Za-z0-9._-]*(\/[A-Za-z0-9][A-Za-z0-9._-]*)*$/.test(branch) && !branch.includes('..') && !/\.lock(\/|$)/.test(branch) && !branch.endsWith('.')
+  if (!ok) fail(CODE.USAGE, `--branch wants a branch name in plain ASCII without spaces, not "${branch}"`)
+}
+
+/** How a file of this size is cut: the count of parts and the size of the last one. */
+export function cutPlan(bytes, partBytes = PART_BYTES) {
+  if (!isCount(bytes) || bytes < 1) fail(CODE.USAGE, `a size wants a whole number of bytes above 0, not ${bytes}`)
+  const parts = Math.ceil(bytes / partBytes)
+  if (parts > 99999) fail(CODE.USAGE, `${bytes} bytes are ${parts} parts of ${partBytes}; the names hold five digits`)
+  return { bytes, partBytes, parts, lastBytes: bytes - (parts - 1) * partBytes }
+}
+
+/** The pushes for a list of parts ({ bytes }): each as many parts in a row as fit into pushBytes, never fewer than one. */
+export function pushPlan(parts, pushBytes = PUSH_BYTES, mostParts = Infinity) {
+  const pushes = []
+  let now = []
+  let sum = 0
+  for (const p of parts) {
+    if (now.length && (sum + p.bytes > pushBytes || now.length >= mostParts)) {
+      pushes.push(now)
+      now = []
+      sum = 0
+    }
+    now.push(p)
+    sum += p.bytes
+  }
+  if (now.length) pushes.push(now)
+  return pushes
+}
+
+/** The plan for sizes alone: no file is read or made. */
+export function plan(o) {
+  const partBytes = o.partBytes ?? PART_BYTES
+  const pushBytes = o.pushBytes ?? PUSH_BYTES
+  checkSizes(partBytes, pushBytes)
+  const sizes = o.bytes
+  if (!Array.isArray(sizes) || !sizes.length) fail(CODE.USAGE, 'plan wants --bytes <size>, or several sizes with commas between them')
+  const files = sizes.map((bytes, i) => ({ file: i + 1, ...cutPlan(bytes, partBytes) }))
+  const all = files.flatMap((f) => Array.from({ length: f.parts }, (_, k) => ({ file: f.file, n: k + 1, bytes: k + 1 === f.parts ? f.lastBytes : partBytes })))
+  const groups = pushPlan(all, pushBytes)
+  const total = sizes.reduce((a, b) => a + b, 0)
+  const pushes = [
+    { push: 1, what: 'the branch base and the manifest', parts: 0, bytes: 0 },
+    ...groups.map((g, i) => ({ push: i + 2, what: `file ${g[0].file} part ${g[0].n} to file ${g.at(-1).file} part ${g.at(-1).n}`, parts: g.length, bytes: g.reduce((a, p) => a + p.bytes, 0) })),
+    { push: groups.length + 2, what: 'the finished mark', parts: 0, bytes: 0 },
+  ]
+  return {
+    tool: NAME,
+    version: VERSION,
+    word: 'plan',
+    ok: true,
+    bytes: total,
+    partBytes,
+    pushBytes,
+    files,
+    parts: all.length,
+    pushes,
+    largestPushBytes: Math.max(...pushes.map((p) => p.bytes)),
+    roomSendBytes: total + ROOM_MARGIN,
+    roomJoinBytes: Math.max(...sizes) + partBytes + ROOM_MARGIN,
+    github: { fileWarningBytes: 50 * MIB, fileBlockedBytes: 100 * MIB, pushLimitBytes: 2048 * MIB },
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// git, called so that it can never ask: no terminal, no window, no helper that asks.
+
+const GIT_FIXED = [
+  ['core.autocrlf', 'false'],
+  ['core.safecrlf', 'false'],
+  ['core.compression', '0'],
+  ['pack.compression', '0'],
+  ['core.bigFileThreshold', '1m'],
+  ['pack.window', '0'],
+  ['pack.depth', '0'],
+  ['gc.auto', '0'],
+  ['maintenance.auto', 'false'],
+  ['protocol.version', '2'],
+  ['fetch.unpackLimit', '1'],
+  ['core.askPass', ''],
+  ['credential.interactive', 'false'],
+  ['commit.gpgSign', 'false'],
+  ['push.gpgSign', 'false'],
+  ['core.hooksPath', '.film-parts-no-hooks'],
+  ['core.longpaths', 'true'],
+].flatMap(([k, v]) => ['-c', `${k}=${v}`])
+
+function gitEnv(extra = {}) {
+  const env = { ...process.env }
+  // the command may be called from inside another repository: nothing of that one is handed on
+  for (const k of Object.keys(env)) if (/^GIT_(DIR|WORK_TREE|INDEX_FILE|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|COMMON_DIR|NAMESPACE|PREFIX)$/i.test(k)) delete env[k]
+  env.GIT_TERMINAL_PROMPT = '0'
+  env.GCM_INTERACTIVE = 'never'
+  env.GIT_ASKPASS = ''
+  env.SSH_ASKPASS = ''
+  if (!env.GIT_SSH && !env.GIT_SSH_COMMAND) env.GIT_SSH_COMMAND = 'ssh -oBatchMode=yes'
+  // a file that is not here is said to be missing; it is never fetched behind the tool's back
+  env.GIT_NO_LAZY_FETCH = '1'
+  env.LC_ALL = 'C'
+  return { ...env, ...extra }
+}
+
+/**
+ * One call of git by a list of arguments, never through a shell. It cannot wait for a key: its input is closed
+ * unless bytes are handed in. It never throws: the answer holds the code, what it printed and whether it was ended
+ * because it gave no sign.
+ * @param {string[]} args
+ * @param {{ gitDir?: string, input?: any, onData?: (chunk: Buffer) => void, stallMs?: number, env?: Record<string, string> }} [o]
+ * @returns {Promise<{ code: number, stdout: Buffer, stderr: string, stalled: boolean, missing: boolean }>}
+ */
+export function runGit(args, o = {}) {
+  return new Promise((resolve) => {
+    const full = [...(o.gitDir ? ['--git-dir', o.gitDir] : []), ...GIT_FIXED, ...args]
+    const child = spawn('git', full, { env: gitEnv(o.env), stdio: [o.input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'], windowsHide: true })
+    const out = []
+    let err = ''
+    let stalled = false
+    let done = false
+    let timer = null
+    const sign = () => {
+      if (!o.stallMs) return
+      clearTimeout(timer)
+      timer = setTimeout(() => {
+        stalled = true
+        child.kill()
+      }, o.stallMs)
+    }
+    const end = (answer) => {
+      if (done) return
+      done = true
+      clearTimeout(timer)
+      resolve(answer)
+    }
+    child.on('error', (e) => end({ code: -1, stdout: Buffer.alloc(0), stderr: String(e.message), stalled, missing: e.code === 'ENOENT' }))
+    child.stdout.on('data', (chunk) => {
+      sign()
+      if (o.onData) {
+        try {
+          o.onData(chunk)
+        } catch (e) {
+          err += `\n${e.message}`
+          child.kill()
+        }
+      } else out.push(chunk)
+    })
+    child.stderr.on('data', (chunk) => {
+      sign()
+      err = (err + chunk.toString('utf8')).slice(-20000)
+    })
+    child.on('close', (code) => end({ code: code ?? -1, stdout: Buffer.concat(out), stderr: err, stalled, missing: false }))
+    sign()
+    if (o.input !== undefined) {
+      let closed = false
+      child.stdin.on('error', () => {
+        closed = true
+      })
+      child.on('close', () => {
+        closed = true
+      })
+      const feed = async () => {
+        if (Buffer.isBuffer(o.input) || typeof o.input === 'string') return void child.stdin.end(o.input)
+        for await (const chunk of o.input) {
+          if (closed) return
+          sign()
+          if (!child.stdin.write(chunk))
+            await new Promise((r) => {
+              child.stdin.once('drain', r)
+              child.once('close', r)
+            })
+        }
+        child.stdin.end()
+      }
+      feed().catch((e) => {
+        err += `\n${e.message}`
+        child.kill()
+      })
+    }
+  })
+}
+
+const AUTH = /Authentication failed|could not read Username|could not read Password|terminal prompts disabled|Permission to \S+ denied|Permission denied \(publickey\)|returned error: 40[13]|Invalid username or (password|token)|Repository not found|Write access to repository not granted|not authorized|access denied/i
+const RULES = /GH0\d\d|protected branch|pre-receive hook declined|push declined|file size limit|Large files detected|pack exceeds maximum allowed size/i
+const MOVED = /\(fetch first\)|\(non-fast-forward\)|\[rejected\]|stale info|failed to update ref|cannot lock ref/i
+const NO_BRANCH = /couldn't find remote ref|could not find remote ref|no such ref/i
+
+/** The last line of what git said, without any name or password. */
+function said(r) {
+  if (r.missing) return 'git is not on the PATH'
+  if (r.stalled) return 'it gave no sign and was ended'
+  const lines = redact(r.stderr)
+    .split(/[\r\n]+/)
+    .map((l) => l.trim())
+    .filter((l) => l && !/^(Enumerating|Counting|Compressing|Writing|Total|remote: (Enumerating|Counting|Compressing|Total|Resolving))/.test(l))
+  const fatal = lines.filter((l) => /fatal|error|rejected|denied|declined/i.test(l))
+  return oneLine((fatal.at(-1) ?? lines.at(-1) ?? `git ended with code ${r.code}`).slice(0, 300))
+}
+/** A call that must pass; what it printed, as text. */
+async function must(promise, what) {
+  const r = await promise
+  if (r.missing) fail(CODE.GIT, 'git is not on the PATH; this tool needs git and nothing else')
+  if (r.code !== 0) fail(CODE.GIT, `${what}: ${said(r)}`)
+  return r.stdout.toString('utf8')
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Reading a film: one pass, nothing held in memory but one chunk.
+
+/**
+ * Size, SHA-256 of the whole file, and for every part its size, its SHA-256 and the name git will give to it.
+ * @returns {Promise<{ bytes: number, sha256: string, parts: { n: number, bytes: number, sha256: string, blob: string }[] }>}
+ */
+export async function scanFile(file, partBytes = PART_BYTES) {
+  const size = fs.statSync(file).size
+  const whole = createHash('sha256')
+  const parts = []
+  let n = 0
+  let want = 0
+  let got = 0
+  let read = 0
+  let sum = createHash('sha256')
+  let blob = createHash('sha1')
+  const open = () => {
+    n++
+    want = Math.min(partBytes, size - (n - 1) * partBytes)
+    got = 0
+    sum = createHash('sha256')
+    blob = createHash('sha1').update(`blob ${want}\0`)
+  }
+  const close = () => parts.push({ n, bytes: want, sha256: sum.digest('hex'), blob: blob.digest('hex') })
+  if (size > 0) {
+    open()
+    for await (const chunk of fs.createReadStream(file, { highWaterMark: 4 * MIB })) {
+      read += chunk.length
+      if (read > size) fail(CODE.CHANGED, `${file} grew while it was read; nothing is sent`)
+      whole.update(chunk)
+      let at = 0
+      while (at < chunk.length) {
+        if (got === want) {
+          close()
+          open()
+        }
+        const take = Math.min(chunk.length - at, want - got)
+        const piece = chunk.subarray(at, at + take)
+        sum.update(piece)
+        blob.update(piece)
+        got += take
+        at += take
+      }
+    }
+    if (read !== size || got !== want) fail(CODE.CHANGED, `${file} shrank while it was read; nothing is sent`)
+    close()
+  }
+  return { bytes: size, sha256: whole.digest('hex'), parts }
+}
+
+/** SHA-256 of a stretch of a file, read by an open handle. */
+function sumOfRange(fd, start, length) {
+  const h = createHash('sha256')
+  const buffer = Buffer.allocUnsafe(Math.min(4 * MIB, Math.max(1, length)))
+  let left = length
+  let at = start
+  while (left > 0) {
+    const n = fs.readSync(fd, buffer, 0, Math.min(buffer.length, left), at)
+    if (n <= 0) break
+    h.update(buffer.subarray(0, n))
+    left -= n
+    at += n
+  }
+  return left === 0 ? h.digest('hex') : null
+}
+function sumOfFile(file) {
+  const fd = fs.openSync(file, 'r')
+  try {
+    const size = fs.fstatSync(fd).size
+    return { bytes: size, sha256: sumOfRange(fd, 0, size) }
+  } finally {
+    fs.closeSync(fd)
+  }
+}
+function writeAll(fd, chunk, at) {
+  let done = 0
+  while (done < chunk.length) done += fs.writeSync(fd, chunk, done, chunk.length - done, at + done)
+}
+/** The bytes that stand under a folder. */
+export function dirBytes(dir) {
+  let sum = 0
+  let entries = []
+  try {
+    entries = fs.readdirSync(dir, { withFileTypes: true })
+  } catch {
+    return 0
+  }
+  for (const e of entries) {
+    const p = path.join(dir, e.name)
+    if (e.isDirectory()) sum += dirBytes(p)
+    else
+      try {
+        sum += fs.lstatSync(p).size
+      } catch {
+        // a file git took away meanwhile
+      }
+  }
+  return sum
+}
+function freeBytes(dir) {
+  try {
+    const s = fs.statfsSync(dir)
+    return Number(s.bavail) * Number(s.bsize)
+  } catch {
+    return null
+  }
+}
+const remove = (dir) => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
+
+// ---------------------------------------------------------------------------------------------------------------
+// The manifest.
+
+/** The manifest of a sending. The same files give the same bytes, call after call. */
+export function buildManifest({ files, partBytes, pin = null, engine = null, planSha256 = null, commit = null }) {
+  const sorted = [...files].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+  if (sorted.length > 99) fail(CODE.USAGE, `${sorted.length} files are more than the 99 this tool names`)
+  const list = sorted.map((f, i) => ({
+    name: f.name,
+    dir: dirName(i + 1, f.name),
+    bytes: f.bytes,
+    sha256: f.sha256,
+    parts: f.parts.map((p) => ({ n: p.n, name: partName(p.n), bytes: p.bytes, sha256: p.sha256, blob: p.blob })),
+  }))
+  return {
+    format: FORMAT,
+    tool: { name: NAME, version: VERSION, commit },
+    pin,
+    engine,
+    planSha256,
+    partBytes,
+    bytes: list.reduce((a, f) => a + f.bytes, 0),
+    parts: list.reduce((a, f) => a + f.parts.length, 0),
+    files: list,
+  }
+}
+export const manifestBytes = (manifest) => Buffer.from(JSON.stringify(manifest, null, 1) + '\n', 'utf8')
+export const doneBytes = (manifest, manifestSha256) => Buffer.from(JSON.stringify({ format: FORMAT, done: true, manifestSha256, files: manifest.files.length, parts: manifest.parts, bytes: manifest.bytes }, null, 1) + '\n', 'utf8')
+
+/** A manifest as it was read from a branch: every field is held to its rule, and the first thing wrong is said. */
+export function readManifest(bytes) {
+  let m
+  try {
+    m = JSON.parse(Buffer.from(bytes).toString('utf8'))
+  } catch {
+    fail(CODE.MANIFEST, `${MANIFEST_PATH} is not JSON`)
+  }
+  const bad = (why) => fail(CODE.MANIFEST, `${MANIFEST_PATH} is not a manifest of ${FORMAT}: ${why}`)
+  if (!m || typeof m !== 'object' || m.format !== FORMAT) bad(`its format is ${JSON.stringify(m?.format)}`)
+  if (!Number.isSafeInteger(m.partBytes) || m.partBytes < 1) bad('partBytes is no whole number above 0')
+  if (!Array.isArray(m.files) || !m.files.length) bad('it names no file')
+  const names = new Set()
+  const dirs = new Set()
+  let bytes_ = 0
+  let parts_ = 0
+  m.files.forEach((f, i) => {
+    const at = `file ${i + 1}`
+    if (!f || typeof f.name !== 'string' || !f.name || /[\\/]/.test(f.name)) bad(`${at} has no plain name`)
+    if (names.has(f.name)) bad(`the name "${f.name}" stands twice`)
+    names.add(f.name)
+    if (typeof f.dir !== 'string' || !/^[0-9]{2}-[a-z0-9-]{1,60}$/.test(f.dir) || dirs.has(f.dir)) bad(`${at}: the folder ${JSON.stringify(f.dir)} is not a name of this tool or stands twice`)
+    dirs.add(f.dir)
+    if (!isCount(f.bytes) || f.bytes < 1) bad(`${at}: its size is no whole number above 0`)
+    if (typeof f.sha256 !== 'string' || !hex(64).test(f.sha256)) bad(`${at}: its SHA-256 is not 64 hex`)
+    const want = Math.ceil(f.bytes / m.partBytes)
+    if (!Array.isArray(f.parts) || f.parts.length !== want) bad(`${at}: ${f.bytes} bytes are ${want} parts of ${m.partBytes}, the manifest lists ${f.parts?.length}`)
+    f.parts.forEach((p, k) => {
+      const size = k + 1 === want ? f.bytes - (want - 1) * m.partBytes : m.partBytes
+      if (!p || p.n !== k + 1 || p.name !== partName(k + 1)) bad(`${at}: part ${k + 1} is numbered or named otherwise`)
+      if (p.bytes !== size) bad(`${at}: part ${k + 1} has ${p.bytes} bytes where ${size} belong`)
+      if (typeof p.sha256 !== 'string' || !hex(64).test(p.sha256)) bad(`${at}: part ${k + 1} has no SHA-256 of 64 hex`)
+      if (typeof p.blob !== 'string' || !hex(40).test(p.blob)) bad(`${at}: part ${k + 1} has no git name of 40 hex`)
+    })
+    bytes_ += f.bytes
+    parts_ += f.parts.length
+  })
+  if (m.bytes !== bytes_ || m.parts !== parts_) bad('its totals are not the sums of its files')
+  return m
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Small steps in a git folder: no index and no work tree, objects written and trees built by name.
+
+async function lsRemote(git, address, branch) {
+  const ref = `refs/heads/${branch}`
+  const r = await git(['ls-remote', '--quiet', address, ref], { stallMs: STALL_SECONDS * 1000 })
+  if (r.code !== 0) return { ok: false, r }
+  for (const line of r.stdout.toString('utf8').split('\n')) {
+    const [oid, name] = line.split('\t')
+    if (name === ref && hex(40).test(oid)) return { ok: true, head: oid }
+  }
+  return { ok: true, head: null }
+}
+/** Every file of a commit: path to git name. Reads trees only. */
+async function treeOf(git, gitDir, commit) {
+  const text = await must(git(['ls-tree', '-r', '-z', commit], { gitDir }), `reading the tree of ${commit}`)
+  const map = new Map()
+  for (const entry of text.split('\0')) {
+    if (!entry) continue
+    const tab = entry.indexOf('\t')
+    const [, type, oid] = entry.slice(0, tab).split(' ')
+    if (type === 'blob') map.set(entry.slice(tab + 1), oid)
+  }
+  return map
+}
+/** The files (blobs) that stand in this git folder itself. It lists the folder's own store and asks no remote for anything. */
+async function blobsHere(git, gitDir) {
+  const have = new Set()
+  const text = await must(git(['cat-file', '--batch-all-objects', '--batch-check'], { gitDir }), 'listing what the git folder holds')
+  for (const line of text.split('\n')) {
+    const [oid, type] = line.split(' ')
+    if (type === 'blob') have.add(oid)
+  }
+  return have
+}
+/** A part that origin holds is taken out of the parts folder again: git wrote it as one file of its own there. */
+function dropBlob(gitDir, oid) {
+  const file = path.join(gitDir, 'objects', oid.slice(0, 2), oid.slice(2))
+  try {
+    fs.chmodSync(file, 0o666)
+    fs.rmSync(file, { force: true })
+  } catch {
+    // not there, or held by another program: it costs room and nothing else
+  }
+}
+async function writeBlob(git, gitDir, data) {
+  const oid = (await must(git(['hash-object', '-w', '--no-filters', '--stdin'], { gitDir, input: data }), 'writing a file into git')).trim()
+  if (oid !== blobId(data)) fail(CODE.CHANGED, 'git did not keep a small file byte for byte')
+  return oid
+}
+async function makeTree(git, gitDir, entries, made) {
+  const input = entries.map((e) => `${e.tree ? '040000 tree' : '100644 blob'} ${e.oid}\t${e.name}\0`).join('')
+  // a folder that did not change since the last commit of this call is not built again
+  if (!made.has(input)) made.set(input, (await must(git(['mktree', '--missing', '-z'], { gitDir, input }), 'building a tree')).trim())
+  return made.get(input)
+}
+/** The tree of the branch for a map of path to git name. `made` holds the trees this call built already. */
+async function rootTree(git, gitDir, files, made) {
+  const dirs = new Map()
+  const top = []
+  const inParts = []
+  for (const [p, oid] of files) {
+    const seg = p.split('/')
+    if (seg.length === 1) top.push({ name: p, oid })
+    else if (seg.length === 2 && seg[0] === 'parts') inParts.push({ name: seg[1], oid })
+    else if (seg.length === 3 && seg[0] === 'parts') dirs.set(seg[1], [...(dirs.get(seg[1]) ?? []), { name: seg[2], oid }])
+    else fail(CODE.ERROR, `${p} is no path of this tool`)
+  }
+  for (const [dir, list] of dirs) inParts.push({ name: dir, oid: await makeTree(git, gitDir, list, made), tree: true })
+  if (inParts.length) top.push({ name: 'parts', oid: await makeTree(git, gitDir, inParts, made), tree: true })
+  return makeTree(git, gitDir, top, made)
+}
+async function commitTree(git, gitDir, tree, parent, message, who) {
+  const env = { GIT_AUTHOR_NAME: who.name, GIT_AUTHOR_EMAIL: who.email, GIT_COMMITTER_NAME: who.name, GIT_COMMITTER_EMAIL: who.email }
+  const text = who.trailer ? `${message}\n\n${who.trailer}\n` : `${message}\n`
+  return (await must(git(['commit-tree', tree, ...(parent ? ['-p', parent] : [])], { gitDir, input: text, env }), 'making a commit')).trim()
+}
+
+/** "Name <mail>" as two fields. */
+export function parseAuthor(text) {
+  const m = /^\s*([^<>]+?)\s*<([^<>\s]+)>\s*$/.exec(String(text ?? ''))
+  return m ? { name: m[1], email: m[2] } : null
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The sending end.
+
+/** The record of the files' check in the render checkout: its shape is held, and what is wrong is said in one line. */
+export function readCheck(film) {
+  const file = path.join(film, 'out', 'work', 'handoff', 'check.json')
+  const run = `Run in ${film}: node tools/handoff.mjs check`
+  let c
+  try {
+    c = JSON.parse(fs.readFileSync(file, 'utf8'))
+  } catch (e) {
+    fail(CODE.CHECK, e.code === 'ENOENT' ? `there is no record of the files' check at ${file}; nothing is sent. ${run}` : `the record of the files' check at ${file} cannot be read as JSON; nothing is sent. ${run}`)
+  }
+  const bad = (why) => fail(CODE.CHECK, `the record of the files' check at ${file} ${why}; nothing is sent. ${run}`)
+  if (!c || typeof c !== 'object') bad('is no record')
+  if (c.verdict !== 'PASS') bad(`has the verdict ${JSON.stringify(c.verdict)}, not PASS`)
+  if (typeof c.pin !== 'string' || !hex(40).test(c.pin)) bad('names no pin of 40 hex')
+  if (typeof c.engine !== 'string' || !c.engine) bad('names no engine mark')
+  if (typeof c.planSha256 !== 'string' || !hex(64).test(c.planSha256)) bad('names no plan hash of 64 hex')
+  if (!Array.isArray(c.files) || !c.files.length) bad('names no file')
+  const names = new Set()
+  for (const f of c.files) {
+    if (!f || typeof f.name !== 'string' || !f.name || /[\\/]/.test(f.name)) bad('names a file without a plain name')
+    if (names.has(f.name)) bad(`names "${f.name}" twice`)
+    names.add(f.name)
+    if (typeof f.path !== 'string' || !f.path) bad(`gives no path for "${f.name}"`)
+    if (!isCount(f.bytes) || f.bytes < 1) bad(`gives no size above 0 for "${f.name}"`)
+    if (typeof f.sha256 !== 'string' || !hex(64).test(f.sha256)) bad(`gives no SHA-256 of 64 hex for "${f.name}"`)
+  }
+  return { file, pin: c.pin, engine: c.engine, planSha256: c.planSha256, files: c.files.map((f) => ({ name: f.name, path: path.resolve(film, f.path), bytes: f.bytes, sha256: f.sha256 })) }
+}
+
+/** The pin's own check, run in the render checkout by this node: its code and its last line. */
+export function pinCheck(film, pin) {
+  return new Promise((resolve) => {
+    const child = spawn(process.execPath, [path.join('tools', 'handoff.mjs'), 'pin', '--expect', pin], { cwd: film, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true })
+    let out = ''
+    let err = ''
+    const timer = setTimeout(() => child.kill(), STALL_SECONDS * 1000)
+    child.stdout.on('data', (c) => (out = (out + c).slice(-20000)))
+    child.stderr.on('data', (c) => (err = (err + c).slice(-20000)))
+    child.on('error', (e) => {
+      clearTimeout(timer)
+      resolve({ pass: false, code: -1, line: oneLine(e.message) })
+    })
+    child.on('close', (code) => {
+      clearTimeout(timer)
+      const last = (text) => text.split(/[\r\n]+/).map((l) => l.trim()).filter(Boolean).at(-1) ?? ''
+      const line = oneLine(redact(last(out) || last(err))).slice(0, 400)
+      resolve({ pass: code === 0 && /^PASS\b/.test(last(out)), code: code ?? -1, line })
+    })
+  })
+}
+
+/** The commit of the checkout this tool lies in: the sending commit. null in a bare copy. */
+async function ownCommit(git) {
+  const here = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
+  const r = await git(['-C', here, 'rev-parse', '--verify', '--quiet', 'HEAD^{commit}'])
+  const top = await git(['-C', here, 'rev-parse', '--show-toplevel'])
+  const oid = r.stdout.toString('utf8').trim()
+  // only when this file lies in tools/lib of that very checkout, not in a folder that some other repository holds
+  const real = (p) => {
+    try {
+      return fs.realpathSync(path.resolve(p))
+    } catch {
+      return path.resolve(p)
+    }
+  }
+  const same = top.code === 0 && real(top.stdout.toString('utf8').trim()) === real(path.join(here, '..'))
+  return r.code === 0 && same && hex(40).test(oid) ? oid : null
+}
+
+/** The parts folder: made with git init when it is not there. It is a folder of this tool alone, never another checkout. */
+async function partsFolder(git, clone, film, branch) {
+  const inside = (parent, child) => {
+    const r = path.relative(parent, child)
+    return r === '' || (!r.startsWith('..') && !path.isAbsolute(r))
+  }
+  if (inside(film, clone) || inside(clone, film)) fail(CODE.USAGE, `--clone ${clone} lies in the render checkout or holds it; the parts folder is a folder of its own`)
+  const dotGit = path.join(clone, '.git')
+  const bare = fs.existsSync(path.join(clone, 'HEAD')) && fs.existsSync(path.join(clone, 'objects'))
+  let gitDir = fs.existsSync(dotGit) ? dotGit : bare ? clone : null
+  if (!gitDir) {
+    if (fs.existsSync(clone) && fs.readdirSync(clone).length) fail(CODE.USAGE, `--clone ${clone} holds other files and is no git folder; name a folder of its own`)
+    fs.mkdirSync(clone, { recursive: true })
+    await must(git(['init', '--quiet', '--template=', clone]), 'git init of the parts folder')
+    gitDir = dotGit
+  }
+  const refs = (await must(git(['for-each-ref', '--format=%(refname)'], { gitDir }), 'reading the parts folder')).split('\n').filter(Boolean)
+  const own = (r) => r === `refs/heads/${branch}` || r.startsWith('refs/film-parts/')
+  const other = refs.filter((r) => !own(r))
+  if (other.length) fail(CODE.USAGE, `--clone ${clone} is a git folder with work of its own (${other[0]}); name a folder of its own for the parts`)
+  return gitDir
+}
+
+/** Is this tree nothing but a parts branch? Only such a branch is ever written on. */
+const onlyParts = (have) => [...have.keys()].every((p) => p === '.gitattributes' || p === 'vercel.json' || p.startsWith('parts/'))
+const sameMap = (a, b) => a.size === b.size && [...a].every(([k, v]) => b.get(k) === v)
+
+/**
+ * SEND: the PC's word. Cuts the films of the pin's own check into parts and pushes them, and goes on where origin stands.
+ * @param {any} o film, clone, repo, branch; partBytes, pushBytes, tries, wait, gap, minutes; author, trailer; log, git, sleep
+ * @returns {Promise<any>} the last line, as an object
+ */
+export async function send(o) {
+  const started = Date.now()
+  const log = o.log ?? (() => {})
+  const git = o.git ?? runGit
+  const sleep = o.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)))
+  const partBytes = o.partBytes ?? PART_BYTES
+  const pushBytes = o.pushBytes ?? PUSH_BYTES
+  const tries = o.tries ?? TRIES
+  const wait = o.wait ?? WAIT_SECONDS
+  const gap = o.gap ?? GAP_SECONDS
+  const minutes = o.minutes ?? MINUTES
+  checkSizes(partBytes, pushBytes)
+  checkBranch(o.branch)
+  if (!Number.isSafeInteger(tries) || tries < 1) fail(CODE.USAGE, `--tries wants a whole number above 0, not ${tries}`)
+  if (!o.film) fail(CODE.USAGE, 'send wants --film <render checkout>')
+  if (!o.clone) fail(CODE.USAGE, 'send wants --clone <parts folder>')
+  const film = path.resolve(o.film)
+  const clone = path.resolve(o.clone)
+  const branch = o.branch
+  if (!fs.existsSync(film)) fail(CODE.USAGE, `--film ${film} is not there`)
+
+  // 1. the pin's own check must pass in the render checkout, and the films must be the files it proved
+  const check = readCheck(film)
+  const pinLine = `node tools/handoff.mjs pin --expect ${check.pin}`
+  const pin = await pinCheck(film, check.pin)
+  if (!pin.pass) fail(CODE.PIN, `the pin check does not pass in ${film} (${pin.line || `it ended with code ${pin.code} and no line`}); nothing is sent. Run there: ${pinLine}`)
+  const again = `Run in ${film}: node tools/handoff.mjs check`
+  const files = []
+  for (const f of check.files) {
+    let size
+    try {
+      size = fs.statSync(f.path).size
+    } catch {
+      fail(CODE.SUMS, `${f.name} is not at ${f.path}, where the files' check found it; nothing is sent. ${again}`)
+    }
+    if (size !== f.bytes) fail(CODE.SUMS, `${f.name} has ${size} bytes, the files' check proved ${f.bytes}; nothing is sent. ${again}`)
+    const scan = await scanFile(f.path, partBytes)
+    if (scan.sha256 !== f.sha256) fail(CODE.SUMS, `${f.name} has the SHA-256 ${scan.sha256}, the files' check proved ${f.sha256}; nothing is sent. ${again}`)
+    cutPlan(scan.bytes, partBytes)
+    files.push({ name: f.name, path: f.path, ...scan })
+  }
+  const manifest = buildManifest({ files, partBytes, pin: check.pin, engine: check.engine, planSha256: check.planSha256, commit: o.commit === undefined ? await ownCommit(git) : o.commit })
+  const mBytes = manifestBytes(manifest)
+  const manifestSha256 = sha256(mBytes)
+  const source = new Map()
+  for (const f of manifest.files) {
+    const from = files.find((x) => x.name === f.name)
+    f.parts.forEach((p, k) => source.set(partPath(f, p), { file: from.path, start: k * partBytes, part: p, name: f.name }))
+  }
+  const order = [...source.keys()]
+  const bytesOf = (list) => list.reduce((a, p) => a + source.get(p).part.bytes, 0)
+
+  // 2. the parts folder and where origin stands
+  const gitDir = await partsFolder(git, clone, film, branch)
+  let address = o.repo
+  if (!address) {
+    const r = await git(['-C', film, 'config', '--get', 'remote.origin.url'])
+    address = r.stdout.toString('utf8').trim()
+    if (r.code !== 0 || !address) fail(CODE.USAGE, 'send wants --repo <address>; the render checkout names no origin')
+  }
+  if (fs.existsSync(address)) address = path.resolve(address)
+  await must(git(['config', 'remote.origin.url', address], { gitDir }), 'naming origin in the parts folder')
+  const shown = redact(address)
+  let who = parseAuthor(o.author)
+  if (o.author && !who) fail(CODE.USAGE, '--author wants "Name <mail>"')
+  if (!who) {
+    const name = (await git(['config', '--get', 'user.name'], { gitDir })).stdout.toString('utf8').trim()
+    const email = (await git(['config', '--get', 'user.email'], { gitDir })).stdout.toString('utf8').trim()
+    who = name && email ? { name, email } : { name: NAME, email: `${NAME}@users.noreply.github.com` }
+  }
+  who = { ...who, trailer: o.trailer ? oneLine(o.trailer) : '' }
+
+  const attrOid = await writeBlob(git, gitDir, Buffer.from(GITATTRIBUTES))
+  const vercelOid = await writeBlob(git, gitDir, Buffer.from(VERCEL_JSON))
+  const manifestOid = await writeBlob(git, gitDir, mBytes)
+  const doneOid = await writeBlob(git, gitDir, doneBytes(manifest, manifestSha256))
+  const base = new Map([
+    ['.gitattributes', attrOid],
+    ['vercel.json', vercelOid],
+  ])
+  const whole = new Map([...base, [MANIFEST_PATH, manifestOid], ...order.map((p) => [p, source.get(p).part.blob]), [DONE_PATH, doneOid]])
+
+  const pushes = []
+  const made = new Map()
+  let sentParts = 0
+  let sentBytes = 0
+  let lastPushAt = 0
+  let most = Infinity
+  let rate = null
+  let cut = 0
+  const result = (more) => ({
+    tool: NAME,
+    version: VERSION,
+    word: 'send',
+    ...more,
+    repo: shown,
+    branch,
+    manifestSha256,
+    pin: check.pin,
+    engine: check.engine,
+    planSha256: check.planSha256,
+    sendingCommit: manifest.tool.commit,
+    partBytes,
+    files: manifest.files.map((f) => ({ name: f.name, bytes: f.bytes, sha256: f.sha256, parts: f.parts.length })),
+    parts: manifest.parts,
+    bytes: manifest.bytes,
+    sent: { pushes: pushes.length, parts: sentParts, bytes: sentBytes, cutParts: cut },
+    pushes,
+    seconds: Math.round((Date.now() - started) / 100) / 10,
+  })
+
+  const readOrigin = async () => {
+    const r = await lsRemote(git, address, branch)
+    if (!r.ok) {
+      if (r.r.missing) fail(CODE.GIT, 'git is not on the PATH; this tool needs git and nothing else')
+      if (AUTH.test(r.r.stderr)) fail(CODE.ACCESS, `no access to ${shown}: ${said(r.r)}. Nothing was sent by this call. This tool never asks for a name or a password; give this machine its access to the repository and call the same line again`)
+      fail(CODE.FETCH, `origin ${shown} did not answer: ${said(r.r)}. Call the same line again`)
+    }
+    return r.head
+  }
+  /** One push of one commit, tried again by itself. true when origin holds the commit. */
+  const push = async (commit, parent, what, parts, bytes) => {
+    // held before every push: the commit carries the vercel.json that switches deployments off
+    if ((await treeOf(git, gitDir, commit)).get('vercel.json') !== vercelOid) fail(CODE.ERROR, 'a commit without the vercel.json that switches deployments off is never pushed')
+    const number = pushes.length + 1
+    for (let t = 1; t <= tries; t++) {
+      const since = Date.now() - lastPushAt
+      if (since < gap * 1000) await sleep(gap * 1000 - since)
+      lastPushAt = Date.now()
+      const t0 = Date.now()
+      const args = [...(t > 1 ? ['-c', 'http.version=HTTP/1.1'] : []), 'push', '--no-thin', '--porcelain', '--progress', 'origin', `${commit}:refs/heads/${branch}`]
+      const r = await git(args, { gitDir, stallMs: (o.stall ?? STALL_SECONDS) * 1000 })
+      const seconds = Math.round((Date.now() - t0) / 100) / 10
+      let ok = r.code === 0
+      if (!ok) {
+        if (r.missing) fail(CODE.GIT, 'git is not on the PATH; this tool needs git and nothing else')
+        if (AUTH.test(r.stderr)) fail(CODE.ACCESS, `no access to push to ${shown}: ${said(r)}. This tool never asks for a name or a password; give this machine its access to the repository and call the same line again`)
+        if (RULES.test(r.stderr)) fail(CODE.REFUSED, `origin refused push ${number} by a rule of its own: ${said(r)}`)
+        // the answer may have been lost on the way although origin took the push
+        const now = await lsRemote(git, address, branch)
+        if (now.ok && now.head === commit) ok = true
+        else if ((now.ok && now.head !== parent) || MOVED.test(r.stderr + r.stdout.toString('utf8'))) return 'moved'
+      }
+      if (ok) {
+        await must(git(['update-ref', `refs/heads/${branch}`, commit], { gitDir }), 'noting the head in the parts folder')
+        pushes.push({ push: number, what, parts, bytes, seconds, tries: t })
+        log(`push ${number}: ${what}, ${parts} ${parts === 1 ? 'part' : 'parts'}, ${bytes} bytes, ${seconds} s${t > 1 ? `, at try ${t}` : ''}`)
+        return 'done'
+      }
+      const pause = wait * 3 ** (t - 1)
+      log(`push ${number}: try ${t} of ${tries} failed (${said(r)})${t < tries ? `; the next try in ${pause} s` : ''}`)
+      if (t < tries) await sleep(pause * 1000)
+    }
+    return 'failed'
+  }
+
+  for (let round = 1; round <= 4; round++) {
+    let head = await readOrigin()
+    let have = new Map()
+    if (head) {
+      const known = await git(['cat-file', '-e', `${head}^{commit}`], { gitDir })
+      if (known.code !== 0) {
+        // the commit origin stands at is not in this folder (a new folder, or another sender): its tree alone is fetched
+        const r = await git(['fetch', '--quiet', '--depth', '1', '--filter=blob:none', '--no-tags', 'origin', `+refs/heads/${branch}:refs/film-parts/origin`], { gitDir, stallMs: STALL_SECONDS * 1000 })
+        if (r.code !== 0) fail(AUTH.test(r.stderr) ? CODE.ACCESS : CODE.FETCH, `the head of ${branch} could not be read from ${shown}: ${said(r)}. Call the same line again`)
+        if ((await git(['cat-file', '-e', `${head}^{commit}`], { gitDir })).code !== 0) continue
+      }
+      have = await treeOf(git, gitDir, head)
+      if (!onlyParts(have)) fail(CODE.FOREIGN, `the branch ${branch} of ${shown} holds other work than film parts; this tool never writes on such a branch. Name the parts branch`)
+    }
+    if (sameMap(have, whole)) {
+      for (const p of order) dropBlob(gitDir, whole.get(p))
+      const after = await pinCheck(film, check.pin)
+      return result({ ok: true, state: 'DONE', head, whole: true, pinAfter: after.line, pinAfterPass: after.pass })
+    }
+    // what origin holds of this very sending
+    const kept = new Map([...base, [MANIFEST_PATH, manifestOid]])
+    for (const p of order) if (have.get(p) === whole.get(p)) kept.set(p, whole.get(p))
+    const missing = order.filter((p) => !kept.has(p))
+    // a part that origin holds needs no room here any more (a call that broke may have left some)
+    const needed = new Set(missing.map((p) => whole.get(p)))
+    for (const p of order) if (kept.has(p) && !needed.has(whole.get(p))) dropBlob(gitDir, whole.get(p))
+    // 3. the room, before anything is cut or pushed: the parts of one push at a time stand in the parts folder
+    const roomFor = async (list, when) => {
+      const here = await blobsHere(git, gitDir)
+      const toCut = list.filter((p) => !here.has(whole.get(p)))
+      const need = bytesOf(toCut) + ROOM_MARGIN
+      const free = freeBytes(clone)
+      if (toCut.length && free !== null && free < need) fail(CODE.ROOM, `the parts folder ${clone} has ${free} bytes free; ${when} needs ${need} (the parts of one push, ${bytesOf(toCut)} bytes, and ${ROOM_MARGIN} beside). Make room and call the same line again: it goes on from what origin holds`, result({ ok: false, state: 'FAILED', head }))
+      return toCut
+    }
+    if (missing.length) {
+      const largest = pushPlan(missing.map((p) => ({ p, bytes: source.get(p).part.bytes })), pushBytes, most).reduce((a, g) => (bytesOf(g.map((x) => x.p)) > bytesOf(a) ? g.map((x) => x.p) : a), [])
+      await roomFor(largest, 'the largest push to come')
+    }
+    let moved = false
+    if (!sameMap(have, kept)) {
+      let parent = head
+      if (!head) parent = await commitTree(git, gitDir, await rootTree(git, gitDir, base, made), null, `${NAME}: the branch base, deployments off and no byte changed by git`, who)
+      const replaced = head && have.has(MANIFEST_PATH) && have.get(MANIFEST_PATH) !== manifestOid
+      const message = head ? (replaced ? `${NAME}: a new sending, manifest ${manifestSha256.slice(0, 16)}, in place of the one before` : `${NAME}: the branch set right for manifest ${manifestSha256.slice(0, 16)}`) : `${NAME}: manifest ${manifestSha256.slice(0, 16)}, ${manifest.files.length} files in ${manifest.parts} parts`
+      const commit = await commitTree(git, gitDir, await rootTree(git, gitDir, kept, made), parent, message, who)
+      const r = await push(commit, head, head ? 'the manifest in place of what stood there' : 'the branch base and the manifest', 0, 0)
+      if (r === 'moved') continue
+      if (r === 'failed') fail(CODE.PUSH, `push ${pushes.length + 1} to ${shown} kept failing after ${tries} tries; nothing is lost. Call the same line again: it goes on from what origin holds`, result({ ok: false, state: 'FAILED', head }))
+      head = commit
+    }
+    // 4. the pushes: as many parts as fit, half as many when a push keeps failing, down to one. The parts of a push
+    //    are cut into git's own store in the parts folder (no part file is ever written beside it) and taken out of
+    //    it again when origin holds them.
+    const cutParts = async (group) => {
+      for (const p of await roomFor(group, 'cutting the next push')) {
+        const s = source.get(p)
+        const sum = createHash('sha256')
+        let n = 0
+        const bytes = (async function* () {
+          for await (const chunk of fs.createReadStream(s.file, { start: s.start, end: s.start + s.part.bytes - 1, highWaterMark: MIB })) {
+            sum.update(chunk)
+            n += chunk.length
+            yield chunk
+          }
+        })()
+        const oid = (await must(git(['hash-object', '-w', '--no-filters', '--stdin'], { gitDir, input: bytes }), `cutting ${p}`)).trim()
+        if (n !== s.part.bytes || sum.digest('hex') !== s.part.sha256) fail(CODE.CHANGED, `${s.name} changed while it was cut (part ${s.part.n}); nothing of it is pushed. ${again}`)
+        if (oid !== s.part.blob) fail(CODE.CHANGED, `git did not keep part ${s.part.n} of ${s.name} byte for byte (it names it ${oid}, the bytes read give ${s.part.blob}); nothing of it is pushed`)
+        cut++
+      }
+    }
+    const now = new Map(kept)
+    let left = missing
+    while (left.length) {
+      let group = pushPlan(left.map((p) => ({ p, bytes: source.get(p).part.bytes })), pushBytes, most)[0].map((x) => x.p)
+      if (minutes > 0) {
+        // a call ends by itself before its minutes are over, so that no push is cut off by the caller's clock:
+        // the first push of a call is one part, and from its seconds follows how many parts the time left can hold
+        const leftMs = minutes * 60000 - (Date.now() - started)
+        if (rate === null) group = group.slice(0, 1)
+        else {
+          const fit = Math.floor((rate * leftMs * 0.8) / 1000 / partBytes)
+          if (fit < 1) {
+            log(`RUNNING: ${left.length} of ${manifest.parts} parts are still to send and this call's ${minutes} minutes are nearly over. Call the same line again: it goes on from what origin holds`)
+            return result({ ok: true, state: 'RUNNING', head, whole: false, left: left.length, note: 'call the same line again: it goes on from what origin holds' })
+          }
+          group = group.slice(0, fit)
+        }
+      }
+      let outcome = 'failed'
+      let commit = null
+      let bytes = 0
+      for (;;) {
+        await cutParts(group)
+        const next = new Map(now)
+        for (const p of group) next.set(p, whole.get(p))
+        bytes = bytesOf(group)
+        const first = source.get(group[0])
+        const last = source.get(group.at(-1))
+        const what = group.length === 1 ? `part ${first.part.n} of ${first.name}` : `${group.length} parts, part ${first.part.n} of ${first.name} to part ${last.part.n} of ${last.name}`
+        commit = await commitTree(git, gitDir, await rootTree(git, gitDir, next, made), head, `${NAME}: ${what}`, who)
+        const t0 = Date.now()
+        outcome = await push(commit, head, group.length === 1 ? group[0].slice(6) : `${group[0].slice(6)} to ${group.at(-1).slice(6)}`, group.length, bytes)
+        if (outcome === 'done') rate = bytes / Math.max(0.5, (Date.now() - t0) / 1000)
+        if (outcome !== 'failed' || group.length === 1) break
+        group = group.slice(0, Math.ceil(group.length / 2))
+        most = group.length
+        log(`the push kept failing: it is tried with half as many parts, ${group.length}`)
+      }
+      if (outcome === 'moved') {
+        moved = true
+        break
+      }
+      if (outcome === 'failed') fail(CODE.PUSH, `push ${pushes.length + 1} to ${shown} kept failing after ${tries} tries, down to one part; nothing is lost. Call the same line again: it goes on from what origin holds`, result({ ok: false, state: 'FAILED', head }))
+      for (const p of group) now.set(p, whole.get(p))
+      head = commit
+      sentParts += group.length
+      sentBytes += bytes
+      left = left.slice(group.length)
+      const still = new Set(left.map((p) => whole.get(p)))
+      for (const p of group) if (!still.has(whole.get(p))) dropBlob(gitDir, whole.get(p))
+    }
+    if (moved) continue
+    // 5. the finished mark, last
+    const commit = await commitTree(git, gitDir, await rootTree(git, gitDir, whole, made), head, `${NAME}: the sending is whole, manifest ${manifestSha256.slice(0, 16)}`, who)
+    const r = await push(commit, head, 'the finished mark', 0, 0)
+    if (r === 'moved') continue
+    if (r === 'failed') fail(CODE.PUSH, `the push of the finished mark to ${shown} kept failing after ${tries} tries; every part is on origin. Call the same line again`, result({ ok: false, state: 'FAILED', head }))
+    const after = await pinCheck(film, check.pin)
+    return result({ ok: true, state: 'DONE', head: commit, whole: true, pinAfter: after.line, pinAfterPass: after.pass })
+  }
+  fail(CODE.MOVED, `the branch ${branch} of ${shown} moved under this call four times; is another sender at work? Call the same line again when it is alone`)
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The receiving end.
+
+function makeScratch(named) {
+  const parent = named ? path.resolve(named) : os.tmpdir()
+  fs.mkdirSync(parent, { recursive: true })
+  return fs.mkdtempSync(path.join(parent, `${NAME}-`))
+}
+
+/**
+ * The last commit of the branch without its files, the manifest, the finished mark, and what the tree holds against
+ * the manifest. Parts are then taken one at a time by `blob`.
+ */
+async function openSending(o, scratch) {
+  const git = o.git ?? runGit
+  const sleep = o.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)))
+  const tries = o.tries ?? TRIES
+  const wait = o.wait ?? WAIT_SECONDS
+  checkBranch(o.branch)
+  if (!o.repo) fail(CODE.USAGE, 'this word wants --repo <address or folder>')
+  const address = fs.existsSync(o.repo) ? path.resolve(o.repo) : o.repo
+  const shown = redact(address)
+  const stallMs = (o.stall ?? STALL_SECONDS) * 1000
+  /** A fetch, tried again by itself. */
+  const fetch = async (make, what) => {
+    let r
+    for (let t = 1; t <= tries; t++) {
+      r = await make()
+      if (r.code === 0) return
+      if (r.missing) fail(CODE.GIT, 'git is not on the PATH; this tool needs git and nothing else')
+      if (NO_BRANCH.test(r.stderr)) fail(CODE.BRANCH, `${shown} has no branch ${o.branch}`)
+      if (AUTH.test(r.stderr)) fail(CODE.ACCESS, `no access to ${shown}: ${said(r)}`)
+      if (t < tries) await sleep(wait * 3 ** (t - 1) * 1000)
+    }
+    fail(CODE.FETCH, `${what} could not be fetched from ${shown} in ${tries} tries: ${said(r)}. Call the same line again`)
+  }
+  const tip = path.join(scratch, 'tip')
+  await must(git(['init', '--quiet', '--template=', '--bare', tip]), 'git init in the scratch place')
+  await must(git(['config', 'remote.origin.url', address], { gitDir: tip }), 'naming origin in the scratch place')
+  await fetch(() => git(['fetch', '--quiet', '--depth', '1', '--filter=blob:none', '--no-tags', 'origin', `+refs/heads/${o.branch}:refs/film-parts/head`], { gitDir: tip, stallMs }), `the head of ${o.branch}`)
+  const head = (await must(git(['rev-parse', '--verify', 'refs/film-parts/head^{commit}'], { gitDir: tip }), 'reading the head')).trim()
+  const tree = await treeOf(git, tip, head)
+  // a server that does not know the filter sends the files with the commit: then they are read from there
+  const here = await blobsHere(git, tip)
+  const local = new Set([...tree.values()].filter((oid) => here.has(oid)))
+  let seq = 0
+  let fetched = 0
+  /**
+   * The bytes of one file of the branch, by its git name, handed on chunk by chunk. It is fetched alone into a
+   * folder of its own, and that folder is removed when the bytes are through.
+   */
+  const blob = async (oid, onData, beforeRemove) => {
+    let dir = tip
+    if (!local.has(oid)) {
+      dir = path.join(scratch, `part-${++seq}`)
+      await fetch(async () => {
+        remove(dir)
+        const made = await git(['init', '--quiet', '--template=', '--bare', dir])
+        if (made.code !== 0) return made
+        return git(['fetch', '--no-tags', '--progress', address, oid], { gitDir: dir, stallMs })
+      }, `${oid}`)
+      fetched++
+    }
+    try {
+      const r = await git(['cat-file', 'blob', oid], { gitDir: dir, onData })
+      if (r.code !== 0) fail(CODE.FETCH, `git could not hand out ${oid}: ${said(r)}`)
+      beforeRemove?.()
+    } finally {
+      if (dir !== tip && !o.keepScratch) remove(dir)
+    }
+  }
+  const small = async (oid) => {
+    const chunks = []
+    await blob(oid, (c) => chunks.push(c))
+    return Buffer.concat(chunks)
+  }
+  if (!tree.has(MANIFEST_PATH)) fail(CODE.MANIFEST, `the branch ${o.branch} of ${shown} holds no ${MANIFEST_PATH}; it is no sending of this tool`)
+  const mBytes = await small(tree.get(MANIFEST_PATH))
+  const manifestSha256 = sha256(mBytes)
+  const manifest = readManifest(mBytes)
+  let finished = false
+  if (tree.has(DONE_PATH)) {
+    let done
+    try {
+      done = JSON.parse((await small(tree.get(DONE_PATH))).toString('utf8'))
+    } catch {
+      fail(CODE.MANIFEST, `${DONE_PATH} is not JSON`)
+    }
+    if (done?.done !== true || done.manifestSha256 !== manifestSha256) fail(CODE.MANIFEST, `the finished mark names the manifest ${done?.manifestSha256}, the branch holds the manifest ${manifestSha256}`)
+    finished = true
+  }
+  let vercelOff = false
+  if (tree.has('vercel.json')) {
+    try {
+      vercelOff = JSON.parse((await small(tree.get('vercel.json'))).toString('utf8'))?.git?.deploymentEnabled === false
+    } catch {
+      vercelOff = false
+    }
+  }
+  // the tree against the manifest: nothing too many, nothing of another name, and when finished nothing missing
+  const known = new Map()
+  for (const f of manifest.files) for (const p of f.parts) known.set(partPath(f, p), { f, p })
+  const allowed = new Set(['.gitattributes', 'vercel.json', MANIFEST_PATH, DONE_PATH])
+  for (const p of tree.keys()) if (!allowed.has(p) && !known.has(p)) fail(CODE.EXTRA, `the branch holds ${p}, which the manifest does not know: a part too many`)
+  const missing = [...known.keys()].filter((p) => !tree.has(p))
+  for (const [p, { f, p: part }] of known) {
+    if (tree.has(p) && tree.get(p) !== part.blob) fail(CODE.PART, `part ${part.n} of "${f.name}" on the branch (${tree.get(p)}) is not the part of the manifest (${part.blob})`)
+  }
+  if (finished && missing.length) fail(CODE.MISSING, `the sending is marked finished, but ${missing.length} of ${known.size} parts are missing, the first ${missing[0]}`)
+  if (!finished && !o.unfinished) fail(CODE.UNFINISHED, `the sending on ${o.branch} has no finished mark yet (${known.size - missing.length} of ${known.size} parts are there). Wait for it, or look at it as it is with --unfinished`)
+  return { address, shown, head, tree, manifest, manifestSha256, finished, vercelOff, missing, blob, fetchedParts: () => fetched, filter: local.size ? 'the server sent the files with the head' : 'held' }
+}
+
+const about = (s) => ({ repo: s.shown, head: s.head, finished: s.finished, vercelOff: s.vercelOff, manifestSha256: s.manifestSha256, pin: s.manifest.pin, engine: s.manifest.engine, planSha256: s.manifest.planSha256, sendingCommit: s.manifest.tool?.commit ?? null, partBytes: s.manifest.partBytes })
+
+/**
+ * SUMS: every part against the manifest and every whole file against its SHA-256, with nothing joined and nothing kept.
+ * @param {any} o repo, branch; scratch, unfinished, keepScratch; git, sleep, tries, wait
+ * @returns {Promise<any>}
+ */
+export async function sums(o) {
+  const started = Date.now()
+  const scratch = makeScratch(o.scratch)
+  let peak = 0
+  try {
+    const s = await openSending(o, scratch)
+    const files = []
+    for (const f of s.manifest.files) {
+      const whole = createHash('sha256')
+      let inOrder = true
+      let bytes = 0
+      let proven = 0
+      for (const p of f.parts) {
+        const at = partPath(f, p)
+        if (!s.tree.has(at)) {
+          inOrder = false
+          continue
+        }
+        const h = createHash('sha256')
+        let n = 0
+        await s.blob(
+          s.tree.get(at),
+          (chunk) => {
+            h.update(chunk)
+            if (inOrder) whole.update(chunk)
+            n += chunk.length
+          },
+          () => (peak = Math.max(peak, dirBytes(scratch))),
+        )
+        if (n !== p.bytes) fail(CODE.PART, `part ${p.n} of "${f.name}" has ${n} bytes, the manifest says ${p.bytes}`)
+        const got = h.digest('hex')
+        if (got !== p.sha256) fail(CODE.PART, `part ${p.n} of "${f.name}" has the SHA-256 ${got}, the manifest says ${p.sha256}`)
+        proven++
+        bytes += n
+      }
+      const all = proven === f.parts.length
+      if (all) {
+        const got = whole.digest('hex')
+        if (bytes !== f.bytes || got !== f.sha256) fail(CODE.WHOLE, `the parts of "${f.name}" give ${bytes} bytes and the SHA-256 ${got}, the manifest says ${f.bytes} and ${f.sha256}`)
+      }
+      files.push({ name: f.name, bytes: f.bytes, sha256: f.sha256, parts: f.parts.length, partsProven: proven, wholeProven: all })
+    }
+    const all = files.every((f) => f.wholeProven)
+    return { tool: NAME, version: VERSION, word: 'sums', ok: all && s.finished, state: all && s.finished ? 'DONE' : 'UNDER WAY', branch: o.branch, ...about(s), files, parts: s.manifest.parts, partsProven: files.reduce((a, f) => a + f.partsProven, 0), bytes: s.manifest.bytes, fetchedParts: s.fetchedParts(), peakScratchBytes: peak, filter: s.filter, kept: o.keepScratch ? scratch : null, seconds: Math.round((Date.now() - started) / 100) / 10 }
+  } finally {
+    if (!o.keepScratch) remove(scratch)
+  }
+}
+
+/**
+ * JOIN: one file of the sending, part by part onto the end of a file under the path that is named. The unfinished
+ * file is called <out>.unfinished until its size and SHA-256 are proven from the disk; a file that is there is never
+ * written over; a call after a break proves what stands in the unfinished file and goes on behind it.
+ * @param {any} o repo, branch, name, out; scratch, unfinished, keepScratch; git, sleep, tries, wait
+ * @returns {Promise<any>}
+ */
+export async function join(o) {
+  const started = Date.now()
+  if (!o.name) fail(CODE.USAGE, 'join wants --name "<file name>"')
+  if (!o.out) fail(CODE.USAGE, 'join wants --out <path>')
+  const scratch = makeScratch(o.scratch)
+  try {
+    const s = await openSending(o, scratch)
+    const f = s.manifest.files.find((x) => x.name === o.name)
+    if (!f) fail(CODE.NAME, `the manifest names no file "${o.name}"; it names: ${s.manifest.files.map((x) => `"${x.name}"`).join(', ')}`)
+    let out = path.resolve(o.out)
+    if (fs.existsSync(out) && fs.statSync(out).isDirectory()) out = path.join(out, f.name)
+    const unfinished = `${out}.unfinished`
+    const answer = (more) => ({ tool: NAME, version: VERSION, word: 'join', ...more, branch: o.branch, ...about(s), name: f.name, out, bytes: f.bytes, sha256: f.sha256, parts: f.parts.length, filter: s.filter, kept: o.keepScratch ? scratch : null, seconds: Math.round((Date.now() - started) / 100) / 10 })
+    if (fs.existsSync(out)) {
+      const there = fs.statSync(out).isFile() ? sumOfFile(out) : null
+      if (there && there.bytes === f.bytes && there.sha256 === f.sha256) return answer({ ok: true, state: 'DONE', already: true, partsResumed: 0, partsFetched: 0 })
+      fail(CODE.EXISTS, `${out} is there already and is not this file (${there ? `${there.bytes} bytes, SHA-256 ${there.sha256}` : 'no plain file'}); a file that is there is never written over. Name another --out`)
+    }
+    fs.mkdirSync(path.dirname(out), { recursive: true })
+    // what already stands proven in the unfinished file, read from the file itself
+    let proven = 0
+    let offset = 0
+    if (fs.existsSync(unfinished)) {
+      const fd = fs.openSync(unfinished, 'r')
+      let size
+      try {
+        size = fs.fstatSync(fd).size
+        for (const p of f.parts) {
+          if (offset + p.bytes > size || sumOfRange(fd, offset, p.bytes) !== p.sha256) break
+          proven++
+          offset += p.bytes
+        }
+      } finally {
+        fs.closeSync(fd)
+      }
+      if (size !== offset) fs.truncateSync(unfinished, offset)
+    } else fs.closeSync(fs.openSync(unfinished, 'wx'))
+    const resumed = proven
+    let peak = { scratchBytes: 0, targetBytes: 0, togetherBytes: 0 }
+    const fd = fs.openSync(unfinished, 'r+')
+    try {
+      for (const p of f.parts.slice(proven)) {
+        const at = partPath(f, p)
+        if (!s.tree.has(at)) break
+        const h = createHash('sha256')
+        let n = 0
+        try {
+          await s.blob(
+            s.tree.get(at),
+            (chunk) => {
+              h.update(chunk)
+              writeAll(fd, chunk, offset + n)
+              n += chunk.length
+            },
+            () => {
+              const scratchBytes = dirBytes(scratch)
+              const targetBytes = fs.fstatSync(fd).size
+              if (scratchBytes + targetBytes > peak.togetherBytes) peak = { scratchBytes, targetBytes, togetherBytes: scratchBytes + targetBytes }
+            },
+          )
+          if (n !== p.bytes) fail(CODE.PART, `part ${p.n} of "${f.name}" has ${n} bytes, the manifest says ${p.bytes}`)
+          const got = h.digest('hex')
+          if (got !== p.sha256) fail(CODE.PART, `part ${p.n} of "${f.name}" has the SHA-256 ${got}, the manifest says ${p.sha256}`)
+        } catch (e) {
+          // nothing that is not proven stays in the file
+          fs.ftruncateSync(fd, offset)
+          throw e
+        }
+        offset += n
+        proven++
+        o.onPart?.(proven, f.parts.length)
+      }
+      fs.fsyncSync(fd)
+    } finally {
+      fs.closeSync(fd)
+    }
+    const room = { peakScratchBytes: peak.scratchBytes, peakTargetBytes: peak.targetBytes, peakTogetherBytes: peak.togetherBytes, peakOverFileBytes: Math.max(0, peak.togetherBytes - f.bytes) }
+    if (proven < f.parts.length) fail(CODE.UNFINISHED, `"${f.name}" is under way: ${proven} of ${f.parts.length} parts are joined and proven in ${unfinished}; the next is not on the branch yet. Call the same line again later`, answer({ ok: false, state: 'UNDER WAY', partsProven: proven, partsResumed: resumed, partsFetched: proven - resumed, ...room }))
+    // the whole file, read back from the disk, before it gets its name
+    const back = sumOfFile(unfinished)
+    if (back.bytes !== f.bytes || back.sha256 !== f.sha256) fail(CODE.WHOLE, `the joined file has ${back.bytes} bytes and the SHA-256 ${back.sha256}, the manifest says ${f.bytes} and ${f.sha256}; it stays as ${unfinished}`)
+    let linked = false
+    try {
+      fs.linkSync(unfinished, out)
+      linked = true
+    } catch (e) {
+      if (e.code === 'EEXIST') fail(CODE.EXISTS, `${out} appeared meanwhile; it is not written over. The proven file stays as ${unfinished}`)
+    }
+    if (linked) fs.unlinkSync(unfinished)
+    else {
+      // a file system without hard links: the name is given by renaming, when nothing stands there
+      if (fs.existsSync(out)) fail(CODE.EXISTS, `${out} appeared meanwhile; it is not written over. The proven file stays as ${unfinished}`)
+      fs.renameSync(unfinished, out)
+    }
+    return answer({ ok: true, state: 'DONE', already: false, partsResumed: resumed, partsFetched: proven - resumed, ...room })
+  } finally {
+    if (!o.keepScratch) remove(scratch)
+  }
+}
