@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 411 · 2026-12-02 03:15 UTC
+Status 412 · 2026-12-02 04:30 UTC
 
-- `out/stills/status/status-411-1.jpg`: Still 823. The fifth plan on one time line, my own drawing from the cut list's numbers and my rulings, nothing of it drawn yet. One time line of 21 blocks coloured by season. Four gold frames, round the third and the fifth blue block, the third pink block and the long grey block at the end. Under it a teal band with four gold hatched gaps. Four gold bordered cards with the takes in plain words, their seconds, frames and beats and what I ruled.
-- `out/stills/status/status-411-2.jpg`: Still 824. The last take's four shakes, my own drawing, a measuring aid. Two panels of four rows and a camera row over a beat grid from 64.8 to 76.8 s. Above, as the film for review has it, the four shakes overlap like stairs, landings marked 68.4, 69.6, 70.8 and 72.0 s. Below, as I proposed it, the four shakes stand one after another without overlap, landings marked 67.2, 69.6, 72.0 and 74.4 s, the camera band teal until 74.4 s and an empty box at rest after it.
-- `out/stills/status/status-411-3.jpg`: Still 825. Winter's path take out of the film for review at 7.20, 7.67, 8.13, 8.63, 9.10 and 9.57 s. First the cottage steps with caps of snow, a snow covered bush, the dark lamp post and stepping stones leading to a frozen pond with the lamp's warm light in the ice. The camera travels down along the stones. In the last two the picture is mostly the grey ice with the warm reflection, a blurred rim of snow in front, and only a short dark stub of the lamp post left at the top edge.
-- `out/stills/status/status-411-4.jpg`: Still 826. The finals' second part being drawn, my own drawing from the order's numbers. It shows who draws what, not how far each machine is. Fourteen rows machine 1 to machine 14 with teal bars stepping down from left to right. Machine 2 in three pieces and machine 8 in two, a grey bar with 144 on row 14 near 48 s, four dark gold bands across all rows, the widest at the right end.
+- `out/stills/status/status-412-1.jpg`: Still 827. Winter's path to the pond in the fifth plan, out of the builder's sheet of draft pictures, not judged yet. Three pictures in a row labelled winter-path 432 first, 504 middle and 575 last. In each the cottage's stone wall and wooden door at the top, a bush under caps of snow at the left, steps with caps of snow and stepping stones leading down to the frozen pond with the lamp's warm light in the ice. The dark lamp post is cut by the top edge in all three.
+- `out/stills/status/status-412-2.jpg`: Still 828. The rise up winter's tree in the fifth plan, out of the builder's sheet of draft pictures, not judged yet. Three pictures in a row labelled winter-tree 720 first, 864 middle and 1007 last. First the brown trunk with curved boughs, the lowest ones green with warm lights and pads of snow, and at the lower left edge a corner of the cottage's snowy roof and a lit lantern, both cut by the edge. Last the top of the tree with its gold star against dark blue.
+- `out/stills/status/status-412-3.jpg`: Still 829. Spring's tulips in the fifth plan, out of the builder's sheet of draft pictures, not judged yet. Three pictures in a row labelled spring-tulips 1656 first, 1728 middle and 1799 last. First a bed of orange, red, pink and yellow tulips in grass strewn with petals, the brown trunk behind them, petals in the air. Last the lit window, the lamp post standing before the left part of the door, a soap bubble beside the trunk.
+- `out/stills/status/status-412-4.jpg`: Still 830. The end with four globes in the fifth plan, out of the builder's sheet of draft pictures, not judged yet. Five of the six were drawn from the builder's trial plan. Four globes in a row from the back left to the front right on a dark mirroring table with blue points of light behind, the balls larger in the last picture than in the first. At 4068 the first two are both milky white. At 4212 the second and third are both pink. At 4356 the third and fourth are both a pale yellow green.
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-12-02 03:15 UTC
-clock: phase 6, tick of 35.9 minutes
-phase 6: 144.44 h used of its 12.00 h box
-allowance (after the review): 144.44 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 144.44 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-12-02 04:30 UTC
+clock: phase 6, tick of 74.9 minutes
+phase 6: 145.69 h used of its 12.00 h box
+allowance (after the review): 145.69 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 145.69 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
