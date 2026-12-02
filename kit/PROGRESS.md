@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 421 · 2026-12-02 13:16 UTC
+Status 422 · 2026-12-02 13:37 UTC
 
-- `out/stills/status/status-421-1.jpg`: Still 857. The portfolio loop's first picture at 1600x800, read out of the new loop file itself: spring's globe on its mossy base, the tree in blossom over the stone cottage and the lamp, petals drifting in the dome and lying on the dark table, small lights out of focus behind. The Portfolio Screenshot will be this picture.
-- `out/stills/status/status-421-2.jpg`: Still 858. Nine pictures out of the mended film without the prompt opening, each with its frame and its time: spring's cottage and tree at 33.17 s, summer's globe at 38.33 s, summer's yard at 41.33 s, the string of lanterns at 46.80 s, three globes in one picture at 49.20 s, fall's cottage at 56.67 s, fall's three lit faces at 58.80 s, fall's tree in its sparks at 64.33 s and the last picture with four globes at 76.78 s.
-- `out/stills/status/status-421-3.jpg`: Still: spring rest hero, hd, draft
-- `out/stills/status/status-421-4.jpg`: Still: winter landed hero, hd, draft
+- `out/stills/status/status-422-1.jpg`: Still 859. My own chart of the seven landing sounds, measured out of the film without the prompt: one panel for each landing with its frame and time, the level in the left and the right channel around the landing frame. In every panel the level jumps on the dashed line at the landing frame, where the kept clink sound is found. In the panels of frames 4032 and 4392 a short burst stands in a red band some hundredths of a second before the line, louder on the right: the shake sound of the neighbouring globe, lifted at frames 3960 and 4320.
+- `out/stills/status/status-422-2.jpg`: Still 860. The portfolio's poster and five stills on one sheet, out of the mended film without the prompt: the four globes in a row on the dark table, winter's cottage door with its wreath beside the lit lamp, spring's stone cottage under the tree in blossom with the pond before it, summer's yard with the string of paper lanterns, fall's three carved faces lit orange in the base, and three globes in one picture.
+- `out/stills/status/status-422-3.jpg`: Still: winter rest hero, hd, draft
+- `out/stills/status/status-422-4.jpg`: Still: fall landed hero, hd, draft
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-12-02 13:16 UTC
-clock: phase 6, tick of 32.4 minutes
-phase 6: 154.45 h used of its 12.00 h box
-allowance (after the review): 154.45 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 154.45 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-12-02 13:37 UTC
+clock: phase 6, tick of 20.8 minutes
+phase 6: 154.79 h used of its 12.00 h box
+allowance (after the review): 154.79 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 154.79 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
