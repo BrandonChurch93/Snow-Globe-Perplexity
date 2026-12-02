@@ -431,13 +431,13 @@ describe.each([['git knows no name on this machine', {}], ['the environment name
 })
 
 describe('the channel held against its page: what a line may not do', () => {
-  it.skipIf(process.platform === 'win32')('starts no git line without the two variables that forbid a sign in', () => {
+  it.skipIf(process.platform === 'win32')('starts no git line without the variables that forbid a sign in and end a line that stalls', () => {
     const real = (process.env.PATH ?? '').split(path.delimiter).map((d) => path.join(d, 'git')).find((f) => fs.existsSync(f)) ?? ''
     expect(real).not.toBe('')
     const bin = path.join(ROOT, 'bin')
     const log = path.join(ROOT, 'git-lines.txt')
     fs.mkdirSync(bin, { recursive: true })
-    fs.writeFileSync(path.join(bin, 'git'), `#!/bin/sh\nprintf '%s|%s|%s\\n' "\${GIT_TERMINAL_PROMPT-unset}" "\${GCM_INTERACTIVE-unset}" "$*" >> '${log}'\nexec '${real}' "$@"\n`, { mode: 0o755 })
+    fs.writeFileSync(path.join(bin, 'git'), `#!/bin/sh\nprintf '%s|%s|%s|%s|%s\\n' "\${GIT_TERMINAL_PROMPT-unset}" "\${GCM_INTERACTIVE-unset}" "\${GIT_HTTP_LOW_SPEED_LIMIT-unset}" "\${GIT_HTTP_LOW_SPEED_TIME-unset}" "$*" >> '${log}'\nexec '${real}' "$@"\n`, { mode: 0o755 })
     const c = channel({ PATH: `${bin}${path.delimiter}${process.env.PATH}` })
     expect(c.first.code, c.first.out).toBe(0)
     expect(c.sayAs('builder', 'One.').code).toBe(0)
@@ -448,9 +448,9 @@ describe('the channel held against its page: what a line may not do', () => {
     expect(c.tool(['wait', '--clone', c.at('pc'), '--after', '0', '--seconds', '0.6', '--every', '0.3', '--alive-minutes', '0']).code).toBe(0)
     const started = fs.readFileSync(log, 'utf8').trim().split('\n')
     expect(started.length).toBeGreaterThan(30)
-    expect(started.filter((l) => !l.startsWith('0|Never|'))).toEqual([])
-    for (const word of ['init', 'fetch', 'merge', 'commit', 'push', 'add']) expect(started.some((l) => l.split('|')[2].split(' ').includes(word)), word).toBe(true)
-    expect(started.some((l) => /(^|\s)pull(\s|$)/.test(l.split('|')[2]) || /rebase|--force|(^|\s)-f(\s|$)|--amend/.test(l.split('|')[2]))).toBe(false)
+    expect(started.filter((l) => !l.startsWith('0|Never|1000|30|'))).toEqual([])
+    for (const word of ['init', 'fetch', 'merge', 'commit', 'push', 'add']) expect(started.some((l) => l.split('|')[4].split(' ').includes(word)), word).toBe(true)
+    expect(started.some((l) => /(^|\s)pull(\s|$)/.test(l.split('|')[4]) || /rebase|--force|(^|\s)-f(\s|$)|--amend/.test(l.split('|')[4]))).toBe(false)
   })
 
   it('sends files with an entry, each under 2,000,000 bytes, and refuses what would break the log', () => {

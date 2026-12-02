@@ -30,8 +30,9 @@ $Held = @(git -C $Relay ls-files) -join ','
 if ($Held -ne 'relay/KICKOFF.md,relay/README.md,relay/from-builder.md,relay/from-pc.md,vercel.json') { Note "the channel holds more than its five first files, which a rehearsal may: $Held" }
 $Vercel = [System.IO.File]::ReadAllBytes("$Relay\vercel.json")
 if ([System.Text.Encoding]::ASCII.GetString($Vercel) -ne "{`"git`":{`"deploymentEnabled`":false}}`n") { Note 'PROBLEM: vercel.json of the channel is not the 36 bytes that switch deployments off' } else { Note 'MEASURED: vercel.json of the channel is the 36 bytes that switch deployments off, as cloned on Windows' }
-$Mine = ((Get-Content -Raw -LiteralPath (Join-Path $Texts 'README.md')) -replace "`r", '').Replace('{{REPO}}', $env:STAGE_ZERO_REPO)
-if ($Mine -ne ((Get-Content -Raw -LiteralPath $Page) -replace "`r", '')) { Note 'the page in the channel is not the page of this commit; the lines below are those of the channel' } else { Note 'MEASURED: the page in the channel is the page of this commit with the repository filled in' }
+$Mine = (Get-Content -Raw -LiteralPath (Join-Path $Texts 'README.md')) -replace "`r", ''
+$Theirs = (Get-Content -Raw -LiteralPath $Page) -replace "`r", ''
+if ($Theirs -ne $Mine.Replace('{{REPO}}', $env:STAGE_ZERO_REPO) -and $Theirs -ne $Mine.Replace('{{REPO}}', ($env:STAGE_ZERO_REPO -replace '\.git$', ''))) { Note 'the page in the channel is not the page of this commit; the lines below are those of the channel' } else { Note 'MEASURED: the page in the channel is the page of this commit with the repository filled in' }
 
 $FirstSay = Page-Line 'What you do on the kickoff alone' 2 1 1
 $SayLine = Page-Line 'To write an entry' 1 1 1

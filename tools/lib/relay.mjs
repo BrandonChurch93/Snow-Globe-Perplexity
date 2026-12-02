@@ -158,13 +158,14 @@ export function fill(template, values) {
   return out
 }
 
+const QUIET = { GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'Never', GIT_HTTP_LOW_SPEED_LIMIT: '1000', GIT_HTTP_LOW_SPEED_TIME: '30' }
 const nap = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
 const oneLine = (s) => String(s ?? '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean).join(' | ').replace(/:\/\/[^/@\s]+@/g, '://').slice(0, 400)
 const why = (r) => oneLine(r.err) || oneLine(r.out) || `git ended with the code ${r.code}`
 
 function start(cwd, args, timeout, more = {}) {
   for (let i = 0; ; i++) {
-    const r = spawnSync('git', args, { cwd, encoding: 'utf8', windowsHide: true, timeout, maxBuffer: 1 << 28, env: { ...process.env, ...more, GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'Never' } })
+    const r = spawnSync('git', args, { cwd, encoding: 'utf8', windowsHide: true, timeout, maxBuffer: 1 << 28, env: { ...process.env, ...more, ...QUIET } })
     const late = r.error && r.error.code === 'ETIMEDOUT'
     const res = { code: r.error ? (late ? 124 : 127) : (r.status ?? 1), out: r.stdout ?? '', err: late ? `git ${args.find((a) => !a.startsWith('-') && !a.includes('=')) ?? ''} gave no answer in ${Math.round(timeout / 1000)} s` : r.error ? `git could not be started: ${r.error.message}` : (r.stderr ?? '') }
     if (res.code === 0 || i >= 5 || !/\.lock'?: File exists/.test(res.err)) return res
