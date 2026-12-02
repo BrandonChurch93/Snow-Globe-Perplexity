@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 436 · 2026-12-02 21:49 UTC
+Status 437 · 2026-12-02 22:09 UTC
 
-- `out/stills/status/status-436-1.jpg`: Still 887. Film frame 2268 of the new cut, 37.8 s into the Without Prompt film, as one helper machine drew it at 3840x2160 at the final quality in software, made smaller here to 1920x1080 and otherwise untouched. Summer's whole globe stands on its base of sand set with shells and sea glass, just after its landing: the dome is full of the storm's white streaks, the tree stands in the middle with lit paper lanterns strung over to the cottage at its left, sunflowers stand at the cottage and at the right, sand lies spilled on the dark table at the right of the base, and soft round lights hang out of focus in the dark behind. It is one of the twelve reference pictures that the pictures of your PC are held against before they count; nothing in it is from your PC.
-- `out/stills/status/status-436-2.jpg`: Still 888. My own chart with the title Snow Globe Seasons: why the live page stands still at its start; the numbers the pre-loader's builder measured at 1:20 PM MT on its machine, which draws in software. On top one bar for one load of the page as it is on the main branch, in seconds: a short grey piece, loading, up to a white mark at 42.5 s, the first picture, where the visitor is let in; then a long amber piece to 309.2 s, all four seasons made, with the words the visitor is in, and seasons two to four are still being made: 266.7 s in 86 long tasks. Under it five bars for where the time goes while the page stands, by the builder's profile: 78.2 % waiting for the graphics programs to compile and link, amber; 17.0 % uploading pictures to the graphics card, teal; 2.9 % buffers, 1.1 % making the miniatures in script and 0.8 % everything else, grey. At the foot an amber framed band headed What these numbers say and what they do not, with four lines: they are from a machine that draws in software, so they compare before and after on that machine only; your 10 to 15 seconds on a real graphics card stays as you stated it and I have not measured it; the order of the work is the same everywhere, the visitor is let in before seasons two to four are made; the mend at work, the same work behind a loader, and the page shown when all four seasons are ready.
-- `out/stills/status/status-436-3.jpg`: Still: spring landed hero, hd, draft
-- `out/stills/status/status-436-4.jpg`: Still: spring rest hero, hd, draft
+- `out/stills/status/status-437-1.jpg`: Still 889. Film frame 3300 of the new cut, 55.0 s into the Without Prompt film, as one helper machine drew it at 3840x2160 at the final quality in software, made smaller here to 1920x1080 and otherwise untouched. Fall's globe fills the picture, seen close: the dome is full of orange and red leaves and of small glowing sparks; the stone cottage stands left of the middle with a window lit green in its gable, another green one at its side and a purple one beside its arched door; a lit street lamp stands before it; the dark tree with its last orange leaves stands at the right; one carved pumpkin burns at the door and another at the foot of the tree; a fence runs at the left, and a stone path leads down to the dark pond in front. Under the glass the base is wound with black thorny vines and pale gold drips. The glass has a green cast, and soft round lights hang out of focus in the dark behind. It is one of the twelve reference pictures that the pictures of your PC are held against before they count; nothing in it is from your PC.
+- `out/stills/status/status-437-2.jpg`: Still 890. My own drawing with the title Snow Globe Seasons: the film stays frozen while the page changes; under it the day and the words my own drawing of what I ordered at 2:56 PM, a plan and not a measurement. The first part is headed The 29 judged pictures of the build, shared out to six helper machines, with the line 8 key pictures and 21 stills; 13,915 s of drawing for one commit by their kept records, so about 38 to 39 minutes on each machine. Under it stand six framed boxes in two rows of three, Helper machine 1 to 6 in teal, each with its minutes at the right and the names of its four or five pictures. The second part is headed Every machine draws its share at each of these commits, by the same command: three amber framed boxes joined by two amber arrows. Box 1, Before both changes: the main branch as it stands, being drawn now, the first tables due by 4:26 PM. Box 2, Each change by itself: the head of the pre-loader and the head of the wheel zoom, as soon as each builder pushes it. Box 3, Both joined: the joined head, before the main branch is pushed and before anything goes live. At the foot an amber framed band headed The rule: every picture must come out with the same SHA-256 at every commit on its own machine, byte for byte, and one picture that differs holds the change back until its cause is found and mended in the visitor's path alone; with the two page builders stay the film's and the loop's frames, the determinism run, the engine's mark, their tests, and the four pictures that are drawn through the page itself.
+- `out/stills/status/status-437-3.jpg`: Still: winter landed hero, hd, draft
+- `out/stills/status/status-437-4.jpg`: Still: winter rest hero, hd, draft
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-12-02 21:49 UTC
-clock: phase 6, tick of 96.4 minutes
-phase 6: 162.99 h used of its 12.00 h box
-allowance (after the review): 162.99 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 162.99 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-12-02 22:09 UTC
+clock: phase 6, tick of 20.5 minutes
+phase 6: 163.33 h used of its 12.00 h box
+allowance (after the review): 163.33 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 163.33 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
