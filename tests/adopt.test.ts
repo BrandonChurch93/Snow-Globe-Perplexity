@@ -276,6 +276,29 @@ describe('frames taken over into a folder of the new plan (order 534)', () => {
     expect(got.stats.linked).toBe(360)
   }, LONG)
 
+  it('keeps for a frame the plan it was drawn under through a second change of plan, and drops the word where the frame comes back to that plan', async () => {
+    const source = recordOf(at('drawn'))
+    const drawnUnder = { plan: 'test-adopt-before', planSha256: before.sha }
+    await adopt({ dir: at('drawn'), into: at('mid') })
+    const third = await film(planOf('test-adopt-third', { camera: 'low', yawDeg: 14 }, 500))
+    const { got } = await adopt({ from: after, to: third, dir: at('mid'), into: at('third') })
+    expect(got.faults).toBe(0)
+    expect(got.stats.taken).toBe(288)
+    expect(rangesOf(got.stats.changed)).toEqual([[360, 431]])
+    const record = recordOf(at('third'))
+    expect([record.plan, record.planSha256]).toEqual(['test-adopt-third', third.sha])
+    for (const i of [0, 300]) expect(record.frames[i]).toEqual({ ...source.frames[i], adopted: drawnUnder })
+    expect(record.adoptedFrom).toEqual([drawnUnder])
+    const back = await adopt({ from: after, to: before, dir: at('mid'), into: at('back') })
+    expect(back.got.faults).toBe(0)
+    expect(back.got.stats.taken).toBe(360)
+    const again = recordOf(at('back'))
+    expect(Object.keys(again.frames)).toHaveLength(360)
+    for (const i of [0, 300, 431]) expect(again.frames[i]).toEqual(source.frames[i])
+    expect(again.adoptedFrom).toBeUndefined()
+    expect(cutDifference(again.list, before.list)).toBeNull()
+  }, LONG)
+
   it('copies where a link cannot be laid, as onto another disk, and says how many', async () => {
     const spy = vi.spyOn(fs, 'linkSync').mockImplementation(() => {
       throw Object.assign(new Error('EXDEV: cross-device link not permitted'), { code: 'EXDEV' })

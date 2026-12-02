@@ -269,12 +269,16 @@ export async function adoptFrames({ from, to, dir, into, link = false, engine = 
     }
     fs.rmSync(dst, { force: true })
     if (lay(png, dst, link)) st.linked++
-    next.frames[i] = { ...entry, adopted: { plan: record.plan, planSha256: record.planSha256 } }
+    const { adopted, ...own } = entry
+    const drawnUnder = adopted ?? { plan: record.plan, planSha256: record.planSha256 }
+    next.frames[i] = drawnUnder.planSha256 === to.sha ? own : { ...own, adopted: drawnUnder }
     st.taken++
     if (st.taken % 500 === 0) writeRecord(target, next)
   }
-  const sources = [...(next.adoptedFrom ?? []).filter((s) => s.planSha256 !== record.planSha256), { plan: record.plan, planSha256: record.planSha256 }]
-  next.adoptedFrom = sources
+  const sources = new Map()
+  for (const entry of Object.values(next.frames)) if (entry?.adopted) sources.set(entry.adopted.planSha256, entry.adopted)
+  if (sources.size) next.adoptedFrom = [...sources.values()]
+  else delete next.adoptedFrom
   writeRecord(target, next)
 
   const faults = st.notInTheFolder.length + st.otherBytesThanRecorded.length + st.otherRecord.length + st.otherCompositor.length + st.otherBytesThere.length
