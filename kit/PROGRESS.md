@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 409 · 2026-12-02 00:56 UTC
+Status 410 · 2026-12-02 02:39 UTC
 
-- `out/stills/status/status-409-1.jpg`: Still 815. My own sheet, a judging aid. The foot of winter's tree cut out of the film for review and enlarged two times, at 0.00 s in the take winter-open, at 5.00 s in winter-door and at 12.00 s in winter-tree. Warm brown wood with dark grooves on pale snow, a left root that ends blunt, notches of snow between the root ends, the right side dark. At 12.00 s the picture's lower edge cuts the collar.
-- `out/stills/status/status-409-2.jpg`: Still 816. My own sheet. Six pictures of the take spring-tulips in the film for review, from 27.60 to 29.93 s. A row of orange, pink and yellow tulips before the trunk, petals drifting, some large soft petals in front of the flowers, in the lower row a stone wall and a bush at the left edge. All three critics fault this take.
-- `out/stills/status/status-409-3.jpg`: Still 817. My own sheet. Eight pictures of the take four-all at the end of the film for review, from 66.00 to 76.77 s. Four whole globes in a row on a dark table, shaken one after another. At 69.60 s the second and the third are both clouded. At the end they stand in winter, spring, summer and fall, fall with lit faces in its base.
-- `out/stills/status/status-409-4.jpg`: Still 818. My own drawing. The film for review judged by three fresh critics, 7, 7.8 and 8 of 10 where the bar is 9. The film's time line of 21 takes with the five takes held back hatched, under it the finals' first part with 10 of 13 ranges whole, and a table of what each critic said of each held take, draw it as it is or mend it first. Nothing in it is ruled yet.
+- `out/stills/status/status-410-1.jpg`: Still 819. The foot of winter's tree in the film's first picture, out of focus, a cut at own size from a still that a helper machine drew at 3840x2160. Warm orange brown ridges and near black furrows run from the trunk down into the foot without a seam, one piece of wood. The left end a blunt rounded corner over the snow, a pointed snow peak before the wood a little right of the middle, at the right a flat dark wedge with a straight outer edge running to a point.
+- `out/stills/status/status-410-2.jpg`: Still 820. The foot of winter's tree at film frame 300, in the take at the cottage door, a cut at own size from a still that a helper machine drew at 3840x2160. The foot nearer, leaning to the right, the grain in orange and dark stripes. The leftmost root blunt and rounded over the snow. Right of the middle a straight sided pointed snow peak with a narrow upright notch between snow and wood.
+- `out/stills/status/status-410-3.jpg`: Still 821. The left root of winter's tree at film frame 720, where the take up the tree begins, a cut at own size from a still that a helper machine drew at 3840x2160. The left root a thick limb ending in a blunt rounded stub over the snow, no taper, very soft. A low snow mound at the lower left.
+- `out/stills/status/status-410-4.jpg`: Still 822. The film's first picture whole, drawn by a helper machine at 3840x2160 at the final quality and made smaller. The cottage with snowy roof and chimney, lamps along the eaves, two lit windows, a wreath with a red bow on the door, steps, a snowy bush, the lit lamp post, the tree with its knot and lit snowy boughs, the pond's rim below, a soft fence at the lower left, snow falling. The tree reads as one tree, its foot dark at the right.
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-12-02 00:56 UTC
-clock: phase 6, tick of 40.2 minutes
-phase 6: 142.12 h used of its 12.00 h box
-allowance (after the review): 142.12 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 142.12 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-12-02 02:39 UTC
+clock: phase 6, tick of 103.1 minutes
+phase 6: 143.84 h used of its 12.00 h box
+allowance (after the review): 143.84 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 143.84 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
