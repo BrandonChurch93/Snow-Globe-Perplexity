@@ -550,6 +550,39 @@ describe.concurrent('film-parts: send, sums and join', () => {
     expect((await P.sums({ repo: origin, branch: BRANCH })).ok).toBe(true)
   })
 
+  it('a push that arrived although the command died during it: its parts go no second time, and what was kept of them is taken away', async () => {
+    const root = room()
+    const origin = makeOrigin(root)
+    const f = makeFilm(root, THREE())
+    const clone = path.join(root, 'parts')
+    // the third push leaves the machine whole and origin takes it; the command is dead before it hears of that
+    const w = watched((word_, args, n) => {
+      if (word_ !== 'push' || n !== 3) return undefined
+      return P.runGit(args, { gitDir: path.join(clone, '.git') }).then((r) => {
+        expect(r.code).toBe(0)
+        throw new Error('the machine went down')
+      })
+    })
+    await expect(sendIt(f, origin, clone, { git: w.git }).run).rejects.toThrow('the machine went down')
+    const before = headOf(origin)!
+    const arrived = [...treeAt(origin, before)].filter(([p]) => p.endsWith('.part'))
+    expect(arrived.length).toBe(4)
+    // the two parts of that push are still in the parts folder, as the dead command left them
+    const kept = gitFolders(clone)[0].objects
+    expect(arrived.filter(([, oid]) => kept.includes(oid)).length).toBe(2)
+    const again = watched()
+    const r = await sendIt(f, origin, clone, { git: again.git }).run
+    expect(r.state).toBe('DONE')
+    const arrivedBytes = arrived.reduce((sum, [, oid]) => sum + Number(g(origin, ['cat-file', '-s', oid])), 0)
+    expect(r.sent).toMatchObject({ parts: 4, bytes: 6800 - arrivedBytes, pushes: 3, cutParts: 4 })
+    expect(again.of('push').length).toBe(3)
+    const after = gitFolders(clone)[0].objects
+    for (const [p, oid] of treeAt(origin, headOf(origin)!)) if (p.endsWith('.part')) expect(after).not.toContain(oid)
+    expect(g(origin, ['merge-base', '--is-ancestor', before, r.head])).toBe('')
+    expect(commitsOf(origin).length).toBe(7)
+    expect((await P.sums({ repo: origin, branch: BRANCH })).ok).toBe(true)
+  })
+
   it('goes on in a parts folder that never saw the sending, without fetching one part back', async () => {
     const root = room()
     const origin = makeOrigin(root)
@@ -629,6 +662,33 @@ describe.concurrent('film-parts: send, sums and join', () => {
     expect(headOf(origin)).toBe(null)
   })
 
+  it('checks the room before it cuts or joins anything, and says how much it needs', async () => {
+    const root = room()
+    const origin = makeOrigin(root)
+    const f = makeFilm(root, THREE())
+    const clone = path.join(root, 'parts')
+    const w = watched()
+    // the parts of one push and 64 MiB beside: not the films once more
+    const e = await refused(sendIt(f, origin, clone, { git: w.git, free: () => 64 * 1024 * 1024 + 2 * PART - 1 }).run)
+    expect(e.code).toBe(P.CODE.ROOM)
+    expect(e.code).toBe(13)
+    expect(e.message).toMatch(/has 67110863 bytes free; the largest push to come needs 67110864 \(the parts of one push, 2000 bytes, and 67108864 beside\)\. Make room and call the same line again/)
+    expect(w.of('push')).toEqual([])
+    expect(w.of('hash-object').length).toBe(4)
+    expect(headOf(origin)).toBe(null)
+    const r = await sendIt(f, origin, clone, { free: () => 64 * 1024 * 1024 + 2 * PART }).run
+    expect(r.state).toBe('DONE')
+    const name = 'Exactly Three Parts.mp4'
+    const out = path.join(root, 'three.mp4')
+    const e2 = await refused(P.join({ repo: origin, branch: BRANCH, name, out, scratch: path.join(root, 'scratch'), free: () => 64 * 1024 * 1024 + 4 * PART - 1 }))
+    expect(e2.code).toBe(P.CODE.ROOM)
+    expect(e2.message).toMatch(/has 67112863 bytes free; the join needs 67112864 \(the 3000 bytes of the file that are not there yet, one part in the scratch place and 67108864 beside\)/)
+    expect(fs.statSync(`${out}.unfinished`).size).toBe(0)
+    expect(fs.existsSync(out)).toBe(false)
+    expect((await P.join({ repo: origin, branch: BRANCH, name, out, scratch: path.join(root, 'scratch'), free: () => 64 * 1024 * 1024 + 4 * PART })).ok).toBe(true)
+    expect(fs.readFileSync(out).equals(f.files.get(name)!)).toBe(true)
+  })
+
   it('says in one line when the access is missing, with a code of its own, and prints no name or password', async () => {
     const root = room()
     const origin = makeOrigin(root)
@@ -682,33 +742,6 @@ describe.concurrent('film-parts: send refuses unless the pin check passed and th
     expect(e.message).toMatch(/^the pin check does not pass in .*\(FAIL: git status is not empty: M src\/main\.ts\); nothing is sent\. Run there: node tools\/handoff\.mjs pin --expect 0123456789abcdef0123456789abcdef01234567$/)
     expect(e.message).not.toMatch(/\n/)
     t.untouched()
-  it('checks the room before it cuts or joins anything, and says how much it needs', async () => {
-    const root = room()
-    const origin = makeOrigin(root)
-    const f = makeFilm(root, THREE())
-    const clone = path.join(root, 'parts')
-    const w = watched()
-    // the parts of one push and 64 MiB beside: not the films once more
-    const e = await refused(sendIt(f, origin, clone, { git: w.git, free: () => 64 * 1024 * 1024 + 2 * PART - 1 }).run)
-    expect(e.code).toBe(P.CODE.ROOM)
-    expect(e.code).toBe(13)
-    expect(e.message).toMatch(/has 67110863 bytes free; the largest push to come needs 67110864 \(the parts of one push, 2000 bytes, and 67108864 beside\)\. Make room and call the same line again/)
-    expect(w.of('push')).toEqual([])
-    expect(w.of('hash-object').length).toBe(4)
-    expect(headOf(origin)).toBe(null)
-    const r = await sendIt(f, origin, clone, { free: () => 64 * 1024 * 1024 + 2 * PART }).run
-    expect(r.state).toBe('DONE')
-    const name = 'Exactly Three Parts.mp4'
-    const out = path.join(root, 'three.mp4')
-    const e2 = await refused(P.join({ repo: origin, branch: BRANCH, name, out, scratch: path.join(root, 'scratch'), free: () => 64 * 1024 * 1024 + 4 * PART - 1 }))
-    expect(e2.code).toBe(P.CODE.ROOM)
-    expect(e2.message).toMatch(/has 67112863 bytes free; the join needs 67112864 \(the 3000 bytes of the file that are not there yet, one part in the scratch place and 67108864 beside\)/)
-    expect(fs.statSync(`${out}.unfinished`).size).toBe(0)
-    expect(fs.existsSync(out)).toBe(false)
-    expect((await P.join({ repo: origin, branch: BRANCH, name, out, scratch: path.join(root, 'scratch'), free: () => 64 * 1024 * 1024 + 4 * PART })).ok).toBe(true)
-    expect(fs.readFileSync(out).equals(f.files.get(name)!)).toBe(true)
-  })
-
   })
 
   it('the pin check passes with its code but its last line is no PASS, or it cannot be run at all', async () => {
