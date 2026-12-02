@@ -3,7 +3,7 @@ import { writeJson } from './paths.mjs'
 import { fileSha } from './hashes.mjs'
 import { machineId } from './browser.mjs'
 import { COLOUR_TAGS } from './master.mjs'
-import { colourTags } from './encode.mjs'
+import { colourTags, topBoxes } from './encode.mjs'
 
 export function colourRow(file) {
   const seen = colourTags(file)
@@ -15,8 +15,18 @@ export function colourRow(file) {
   }
 }
 
+export function indexRow(file) {
+  const boxes = topBoxes(file)
+  const index = boxes.indexOf('moov')
+  return {
+    what: 'the index of the file stands before its pictures',
+    ok: index >= 0 && boxes.indexOf('mdat') > index,
+    said: `the top boxes of the file are ${boxes.join(', ') || 'none'}`,
+  }
+}
+
 /** The lines of a proof that are read from the finished file alone: they hold for a film, for the loop and for the loop's web copy. */
-export const fileRows = (file) => [colourRow(file)]
+export const fileRows = (file) => [colourRow(file), indexRow(file)]
 
 /** The proof of a file that has no pieces to be held against: its file rows, said one a line and kept beside it. */
 export function proveFile(file, say = console.log) {

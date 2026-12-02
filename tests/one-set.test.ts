@@ -4,8 +4,8 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { joinCovers } from '../tools/lib/frames.mjs'
-import { colourTags, decodedHashes, haveFfmpeg, join, parameterSets, startsFast } from '../tools/lib/encode.mjs'
-import { proveFile } from '../tools/lib/file-rows.mjs'
+import { colourTags, decodedHashes, haveFfmpeg, join, parameterSets, scaleCopy, startsFast, topBoxes, videoSettings } from '../tools/lib/encode.mjs'
+import { indexRow, proveFile } from '../tools/lib/file-rows.mjs'
 import { COLOUR_TAGS } from '../tools/lib/master.mjs'
 import { currentSeasonHashes } from '../tools/lib/page.mjs'
 import { engineHash, fileSha } from '../tools/lib/hashes.mjs'
@@ -115,20 +115,35 @@ describe.skipIf(!haveFfmpeg())('one set of parameters for a film joined from sev
     expect([plain.stream === COLOUR_TAGS, plain.picture === COLOUR_TAGS]).toEqual([false, false])
   }, 60_000)
 
-  it('proves a file by itself: the line on its colours holds for the mended join and fails for the join as it was, and the proof is kept beside the file', () => {
+  it('proves a file by itself: the line on its colours holds for the mended join and fails for the join as it was, the line on its index holds for both, and the proof is kept beside the file', () => {
+    const index = (name: string): string => `${name}: the index of the file stands before its pictures: the top boxes of the file are ${topBoxes(at(name)).join(', ')}`
     const colours = `the file names its colours ${COLOUR_TAGS} (matrix, primaries, transfer, range) on its stream and on its first decoded picture`
     const said: string[] = []
     const good = proveFile(at('mended.mp4'), (line: string) => said.push(line))
-    expect(said).toEqual([`holds: mended.mp4: ${colours}: both name them so`, 'the proof holds for mended.mp4'])
+    expect(said).toEqual([`holds: mended.mp4: ${colours}: both name them so`, `holds: ${index('mended.mp4')}`, 'the proof holds for mended.mp4'])
     expect(good.ok).toBe(true)
     expect(readJson(at('mended.mp4.proof.json'))).toMatchObject({ file: 'mended.mp4', sha256: fileSha(at('mended.mp4')), ok: true, rows: good.rows })
     const heard: string[] = []
     const bad = proveFile(at('plain.mp4'), (line: string) => heard.push(line))
     const seen = colourTags(at('plain.mp4'))
-    expect(heard).toEqual([`FAILS: plain.mp4: ${colours}: the stream names ${seen.stream} and the first decoded picture ${seen.picture}`, 'the proof FAILS for plain.mp4'])
+    expect(heard).toEqual([`FAILS: plain.mp4: ${colours}: the stream names ${seen.stream} and the first decoded picture ${seen.picture}`, `holds: ${index('plain.mp4')}`, 'the proof FAILS for plain.mp4'])
     expect(bad.ok).toBe(false)
     expect(readJson(at('plain.mp4.proof.json')).ok).toBe(false)
   }, 60_000)
+
+  it('puts the index of a copy for the web before its pictures where it is asked to, and the copy of a mended join names the colours as the join does', async () => {
+    const settings = videoSettings({ format: { id: 'web', width: 64, height: 36 }, fps: FPS, mbps: 0.2 as never })
+    await scaleCopy({ src: at('mended.mp4'), settings, out: at('web.mp4'), front: true })
+    await scaleCopy({ src: at('mended.mp4'), settings, out: at('web-as-it-was.mp4') })
+    expect(topBoxes(at('web.mp4')).filter((kind: string) => kind === 'moov' || kind === 'mdat')).toEqual(['moov', 'mdat'])
+    expect(topBoxes(at('web-as-it-was.mp4')).filter((kind: string) => kind === 'moov' || kind === 'mdat')).toEqual(['mdat', 'moov'])
+    expect([indexRow(at('web.mp4')).ok, indexRow(at('web-as-it-was.mp4')).ok]).toEqual([true, false])
+    expect(indexRow(at('web-as-it-was.mp4')).said).toMatch(/^the top boxes of the file are ftyp, .*mdat, moov$/)
+    expect(pictures(at('web.mp4'))).toEqual(pictures(at('web-as-it-was.mp4')))
+    expect(pictures(at('web.mp4')).length).toBe(FRAMES * ENCODES.length)
+    expect(colourTags(at('web.mp4'))).toEqual({ stream: COLOUR_TAGS, picture: COLOUR_TAGS })
+    expect(proveFile(at('web.mp4'), () => {}).ok).toBe(true)
+  }, 120_000)
 
   it('joins a loop into one set where the join is asked for it, with a record that names the bytes of the mended file, and leaves every other join as it was', async () => {
     const seasons = currentSeasonHashes()

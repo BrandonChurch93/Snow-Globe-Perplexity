@@ -99,7 +99,7 @@ const feedFiles = (files) => async (stdin) => {
   }
 }
 
-async function encode({ input, feed, filter, settings, out, audio = [] }) {
+async function encode({ input, feed, filter, settings, out, audio = [], front = false }) {
   const codec = VIDEO[settings.codec]
   const video = [...codec.args(settings), ...TAGS]
   const tmp = `${out}.part`
@@ -108,7 +108,8 @@ async function encode({ input, feed, filter, settings, out, audio = [] }) {
   try {
     if (codec.passes > 1) await ffmpeg([...input, '-an', '-vf', filter, ...video, '-pass', '1', '-passlogfile', log, '-f', 'null', '-'], feed)
     const pass = codec.passes > 1 ? ['-pass', '2', '-passlogfile', log] : []
-    await ffmpeg([...input, ...(audio.length ? audio : ['-an']), '-vf', filter, ...video, ...pass, ...EXACT, '-f', settings.container, tmp], feed)
+    const index = front && (settings.container === 'mp4' || settings.container === 'mov') ? ['-movflags', '+faststart'] : []
+    await ffmpeg([...input, ...(audio.length ? audio : ['-an']), '-vf', filter, ...video, ...pass, ...index, ...EXACT, '-f', settings.container, tmp], feed)
   } finally {
     for (const f of fs.readdirSync(path.dirname(log))) if (f.startsWith(path.basename(log))) fs.rmSync(path.join(path.dirname(log), f), { force: true })
   }
@@ -126,7 +127,7 @@ export async function encodeFrames({ files, settings, out }) {
   })
 }
 
-export async function scaleCopy({ src, settings, out }) {
+export async function scaleCopy({ src, settings, out, front = false }) {
   const codec = VIDEO[settings.codec]
   await encode({
     input: ['-i', src],
@@ -134,6 +135,7 @@ export async function scaleCopy({ src, settings, out }) {
     settings,
     out,
     audio: ['-c:a', 'copy'],
+    front,
   })
 }
 
@@ -619,6 +621,29 @@ export function colourTags(file) {
   const j = JSON.parse(r.stdout)
   const line = (v) => (v ? [v.color_space, v.color_primaries, v.color_transfer, v.color_range].map((x) => x ?? 'unknown').join(' / ') : 'none')
   return { stream: line(j.streams?.[0]), picture: line(j.frames?.[0]) }
+}
+
+/** The kinds of the top boxes of an mp4 or a mov, in the order they stand in the file. */
+export function topBoxes(file) {
+  const fd = fs.openSync(file, 'r')
+  try {
+    const size = fs.fstatSync(fd).size
+    const head = Buffer.alloc(16)
+    const kinds = []
+    let at = 0
+    while (at + 8 <= size) {
+      fs.readSync(fd, head, 0, 16, at)
+      let len = head.readUInt32BE(0)
+      if (len === 1) len = Number(head.readBigUInt64BE(8))
+      kinds.push(head.toString('latin1', 4, 8))
+      if (len === 0) break
+      if (len < 8) break
+      at += len
+    }
+    return kinds
+  } finally {
+    fs.closeSync(fd)
+  }
 }
 
 /** True when the index of an mp4 comes before its pictures, so it can start playing before it has all arrived. */

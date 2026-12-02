@@ -81,7 +81,7 @@ async function joinLoop() {
   const web = { id: 'web', width, height: Math.round((width * f.height) / f.width / 2) * 2 }
   const settings = videoSettings({ format: web, fps, mbps: card.webBitrateMbps })
   const webOut = named(cfg.export.files.cardLoopWeb, whole)
-  await scaleCopy({ src: out, settings, out: `${webOut}.new` })
+  await scaleCopy({ src: out, settings, out: `${webOut}.new`, front: true })
   const seen = probe(`${webOut}.new`)
   if (seen.frames !== loop.record.frames) {
     fs.rmSync(`${webOut}.new`, { force: true })
