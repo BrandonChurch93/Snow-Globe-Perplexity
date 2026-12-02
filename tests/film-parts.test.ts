@@ -1118,6 +1118,8 @@ describe.concurrent('film-parts: nothing is cloned, and no other branch arrives'
     const w = watched()
     const f2 = makeFilm(root, { 'Another.mp4': randomBytes(1500) }, 'film-b')
     const clone2 = path.join(root, 'parts-b')
+      // the count of the answer is of parts alone: the manifest and the two marks are not among it
+      expect(r.partsFetched).toBe(run === 'sums' ? 8 : 3)
     await sendIt(f2, origin, clone2, { git: w.git }).run
     expect(w.words().has('clone')).toBe(false)
     expect(w.of('init')).toEqual([['init', '--quiet', '--template=', clone2]])

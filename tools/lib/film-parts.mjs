@@ -1060,10 +1060,9 @@ async function openSending(o, scratch) {
   const here = await blobsHere(git, tip)
   const local = new Set([...tree.values()].filter((oid) => here.has(oid)))
   let seq = 0
-  let fetched = 0
   /**
    * The bytes of one file of the branch, by its git name, handed on chunk by chunk. It is fetched alone into a
-   * folder of its own, and that folder is removed when the bytes are through.
+   * folder of its own, and that folder is removed when the bytes are through. Answers whether it was fetched.
    */
   const blob = async (oid, onData, beforeRemove) => {
     let dir = tip
@@ -1075,7 +1074,6 @@ async function openSending(o, scratch) {
         if (made.code !== 0) return made
         return git(['fetch', '--no-tags', '--progress', address, oid], { gitDir: dir, stallMs })
       }, `${oid}`)
-      fetched++
     }
     try {
       const r = await git(['cat-file', 'blob', oid], { gitDir: dir, onData })
@@ -1084,6 +1082,7 @@ async function openSending(o, scratch) {
     } finally {
       if (dir !== tip && !o.keepScratch) remove(dir)
     }
+    return dir !== tip
   }
   const small = async (oid) => {
     const chunks = []
@@ -1124,7 +1123,7 @@ async function openSending(o, scratch) {
   }
   if (finished && missing.length) fail(CODE.MISSING, `the sending is marked finished, but ${missing.length} of ${known.size} parts are missing, the first ${missing[0]}`)
   if (!finished && !o.unfinished) fail(CODE.UNFINISHED, `the sending on ${o.branch} has no finished mark yet (${known.size - missing.length} of ${known.size} parts are there). Wait for it, or look at it as it is with --unfinished`)
-  return { address, shown, head, tree, manifest, manifestSha256, finished, vercelOff, missing, blob, fetchedParts: () => fetched, filter: local.size ? 'the server sent the files with the head' : 'held' }
+  return { address, shown, head, tree, manifest, manifestSha256, finished, vercelOff, missing, blob, filter: local.size ? 'the server sent the files with the head' : 'held' }
 }
 
 const about = (s) => ({ repo: s.shown, head: s.head, finished: s.finished, vercelOff: s.vercelOff, manifestSha256: s.manifestSha256, pin: s.manifest.pin, engine: s.manifest.engine, planSha256: s.manifest.planSha256, sendingCommit: s.manifest.tool?.commit ?? null, partBytes: s.manifest.partBytes })
@@ -1141,6 +1140,7 @@ export async function sums(o) {
   try {
     const s = await openSending(o, scratch)
     const files = []
+    let partsFetched = 0
     for (const f of s.manifest.files) {
       const whole = createHash('sha256')
       let inOrder = true
@@ -1154,7 +1154,7 @@ export async function sums(o) {
         }
         const h = createHash('sha256')
         let n = 0
-        await s.blob(
+        const fetched = await s.blob(
           s.tree.get(at),
           (chunk) => {
             h.update(chunk)
@@ -1163,6 +1163,7 @@ export async function sums(o) {
           },
           () => (peak = Math.max(peak, dirBytes(scratch))),
         )
+        if (fetched) partsFetched++
         if (n !== p.bytes) fail(CODE.PART, `part ${p.n} of "${f.name}" has ${n} bytes, the manifest says ${p.bytes}`)
         const got = h.digest('hex')
         if (got !== p.sha256) fail(CODE.PART, `part ${p.n} of "${f.name}" has the SHA-256 ${got}, the manifest says ${p.sha256}`)
@@ -1177,7 +1178,7 @@ export async function sums(o) {
       files.push({ name: f.name, bytes: f.bytes, sha256: f.sha256, parts: f.parts.length, partsProven: proven, wholeProven: all })
     }
     const all = files.every((f) => f.wholeProven)
-    return { tool: NAME, version: VERSION, word: 'sums', ok: all && s.finished, state: all && s.finished ? 'DONE' : 'UNDER WAY', branch: o.branch, ...about(s), files, parts: s.manifest.parts, partsProven: files.reduce((a, f) => a + f.partsProven, 0), bytes: s.manifest.bytes, fetchedParts: s.fetchedParts(), peakScratchBytes: peak, filter: s.filter, kept: o.keepScratch ? scratch : null, seconds: Math.round((Date.now() - started) / 100) / 10 }
+    return { tool: NAME, version: VERSION, word: 'sums', ok: all && s.finished, state: all && s.finished ? 'DONE' : 'UNDER WAY', branch: o.branch, ...about(s), files, parts: s.manifest.parts, partsProven: files.reduce((a, f) => a + f.partsProven, 0), bytes: s.manifest.bytes, partsFetched, peakScratchBytes: peak, filter: s.filter, kept: o.keepScratch ? scratch : null, seconds: Math.round((Date.now() - started) / 100) / 10 }
   } finally {
     if (!o.keepScratch) remove(scratch)
   }
