@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 414 · 2026-12-02 07:22 UTC
+Status 415 · 2026-12-02 07:59 UTC
 
-- `out/stills/status/status-414-1.jpg`: Still 835. The new end's first four key frames, 3888, 3960, 3996 and 4032, drawn at 1920x1080 at the final quality on helper machines, each made half as large on my own sheet. Four globes in a row on the dark mirroring table with points of light behind. At 3888 all four rest, fall, winter, spring and summer from the left. At 3960 the first is clouded green. At 3996 it is a glowing white ball. At 4032 it has landed as a white swirl of winter and the third is a plain pink ball.
-- `out/stills/status/status-414-2.jpg`: Still 836. The next four key frames, 4104, 4176, 4248 and 4291, made half as large on my own sheet. The row now reads winter, winter and two globes of summer. At 4104 the third globe has just landed in summer, a dome of pale yellow streaks on its shell base. At 4176 its tree shows through the streaks and sand lies at its foot. At 4248 it reads as summer, a pale veil still in its dome. At 4291 the second globe is lifted and clouded white, a narrow dark gap open between it and the third.
-- `out/stills/status/status-414-3.jpg`: Still 837. The last four key frames, 4320, 4392, 4464 and 4607, made half as large on my own sheet. At 4320 the second globe is a white ball with a warm glow. At 4392 it has landed as a pink dome on spring's mossy base and the fourth is a cream ball. At 4464 the fourth has landed in fall, a dome of orange leaves on its dark base, the faces not lit yet. At 4607, the film's last frame, winter, spring, summer and fall rest side by side, fall's three faces lit.
-- `out/stills/status/status-414-4.jpg`: Still 838. The third globe at its own size at frames 4104, 4176 and 4248, cut out of three key frames at the final quality, my own sheet. Left, the landing in summer, the dome full of pale and yellow green streaks, lanterns faint behind them, the shell base still without sand. Middle, 72 frames later, the tree shows and a heap of sand has come to the foot. Right, 144 frames after the landing, tree and lanterns read among small yellow green lights, white swirls still at the left.
+- `out/stills/status/status-415-1.jpg`: Still 839. Winter's path to the pond at its last frame, 575, made smaller on my own sheet. Above, the camera before. Snowy stones lead down to the frozen pond, a black lamp shaft is cut by the top edge with no lamp on it, and a light lies on the ice without its source. Below, the new camera. The stone cottage with two lit windows, the door with its wreath, bulbs along the eaves, the lamp whole and lit, the trunk's foot in banked snow, the fence, the stones and the lamp's light on the ice.
+- `out/stills/status/status-415-2.jpg`: Still 840. Spring's tulips at the take's last frame, 1799, at the final quality, made smaller on my own sheet. Above, the camera before. The tulips stand large and sharp before the trunk, the cottage is soft at the left with its lamp, lit window and door, petals drift through the picture. Below, the new camera, further back. The gable shows both slopes, a soap bubble floats over the lamp, the tulips are smaller and a mossy mound lies at the lower right. The critic holds this take below the bar.
+- `out/stills/status/status-415-3.jpg`: Still 841. The middle frames of the two close takes with the new camera, at the final quality, made smaller on my own sheet. Above, winter's path at frame 504. The cottage front with its lit windows and wreathed door, the lamp lit with its cap at the picture's top edge, the fence, the stones and the pond. Below, spring's tulips at frame 1728. The tulips before the trunk, the cottage soft at the left with its lamp and door, petals and soap bubbles in the pink air.
+- `out/stills/status/status-415-4.jpg`: Still 842. The rise up winter's tree at two frames at the final quality, made smaller on my own sheet. Above, frame 936. The gold star's top point touches the picture's top edge over the snowy crown with its small lights. Below, frame 1007, the take's last. The star stands whole with clear room above it over three caps of snow, with snowflakes in the dark blue air.
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-12-02 07:22 UTC
-clock: phase 6, tick of 64.0 minutes
-phase 6: 148.55 h used of its 12.00 h box
-allowance (after the review): 148.55 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 148.55 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-12-02 07:59 UTC
+clock: phase 6, tick of 37.3 minutes
+phase 6: 149.17 h used of its 12.00 h box
+allowance (after the review): 149.17 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 149.17 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
