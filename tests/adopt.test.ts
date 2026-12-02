@@ -6,10 +6,14 @@ import { spawnSync } from 'node:child_process'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { Plan } from '../src/film/cut'
 import { ADOPT_SWITCHES, adoptFrames, adoptLine, alikeFrames, keptFrames, listInputs, pictureInputs, rangesOf } from '../tools/lib/adopt.mjs'
-import { cutDifference, frameName, headOf, planCut, readPlan } from '../tools/lib/drawn.mjs'
+import { assetsOf, cutDifference, drawFrames, frameName, gatherFrames, headOf, planCut, readPlan } from '../tools/lib/drawn.mjs'
 import { compositorHash } from '../tools/lib/globes-hash.mjs'
 import { engineHash } from '../tools/lib/hashes.mjs'
 import { cutOf, folderRecord } from '../tools/lib/pieces.mjs'
+
+const box = vi.hoisted(() => ({ session: null as unknown }))
+
+vi.mock('../tools/lib/page.mjs', async (original) => ({ ...(await original<Record<string, unknown>>()), Session: { open: async () => box.session } }))
 
 type Any = Record<string, any>
 const sha256 = (data: Buffer | string): string => crypto.createHash('sha256').update(data).digest('hex')
@@ -509,5 +513,85 @@ describe('the folder that is taken over into is read before anything is laid int
     ])
     expect(said.at(-1)).toMatch(/counted holds 429 of the 432 frames of the plan test-adopt-after; not there yet: 7, 250, 260; 1 of these is named in its record and not in the folder \(250\); 2 of these lie there with other bytes than its record names, kept as they were \(7, 260\)$/)
     expect(fs.readFileSync(at('drawn', frameName(7))).equals(picture(7))).toBe(true)
+  }, LONG)
+})
+
+describe('a picture that is drawn or gathered into a folder of linked pictures is a file of its own (order 574, must 2)', () => {
+  const INFO = { engineHash: ENGINE, assets: 'web', seasonHashes: { winter: '1111111111111111', spring: '2222222222222222' } }
+  const anew = (i: number): Buffer => Buffer.from(`frame ${i}, drawn again under the new plan`)
+
+  /** A page in place of the browser's, which draws the frames it is asked for under the new plan, and says which they were. */
+  function standIn(inputs: Any): { drawn: number[] } {
+    const drawn: number[] = []
+    let now = -1
+    const showcase = {
+      dev: { usePlan: () => undefined, cut: () => ({ list: after.list, problems: [] }) },
+      info: () => INFO,
+      renderFilmFrame: (i: number) => {
+        now = i
+        drawn.push(i)
+      },
+      filmState: (i: number) => ({ camera: inputs.cameras[i], shot: inputs.shots[i], season: 'winter' }),
+    }
+    const page = {
+      errors: [] as string[],
+      evaluate: async (fn: (arg: unknown) => unknown, arg: unknown) => {
+        ;(globalThis as Any).window = { showcase }
+        return fn(arg)
+      },
+    }
+    box.session = { page: async () => page, grab: async () => anew(now), record: () => ({ renderer: 'a renderer of this test', browser: 'A Browser 1.2' }), close: async () => undefined }
+    return { drawn }
+  }
+
+  /** The folder that is read, as it lies on the disk: every file's name with its bytes. */
+  const lies = (dir: string): Record<string, string> => Object.fromEntries(fs.readdirSync(dir).sort().map((f) => [f, sha256(fs.readFileSync(path.join(dir, f)))]))
+
+  /** A folder of the old plan with frames 4 to 9, and a folder of the new plan that shares them as links and whose record has lost the line of frame 7. */
+  async function linked(tag: string): Promise<{ src: string; dir: string; was: Record<string, string> }> {
+    const src = await machine(at(`${tag}-drawn`), before, range(4, 9), { assets: assetsOf(INFO) })
+    const dir = at(`${tag}-new`)
+    const { got } = await adopt({ dir: src, into: dir, link: true })
+    expect([got.stats.taken, got.stats.linked, got.faults]).toEqual([6, 6, 0])
+    expect(fs.statSync(path.join(dir, frameName(7))).ino).toBe(fs.statSync(path.join(src, frameName(7))).ino)
+    const record = recordOf(dir)
+    delete record.frames[7]
+    fs.writeFileSync(path.join(dir, 'frames.json'), JSON.stringify(record))
+    return { src, dir, was: lies(src) }
+  }
+
+  afterAll(() => {
+    delete (globalThis as Any).window
+  })
+
+  it('draws a frame again into the new folder and leaves the picture and the record of the folder it was taken over from as they were', async () => {
+    const { src, dir, was } = await linked('redraw')
+    const { drawn } = standIn(await pictureInputs(after.plan))
+    await drawFrames({ plan: after.plan, sha: after.sha, tier: 'draft', format: 'preview', step: 1, coarse: 72, first: 4, last: 9, dir, say: () => {} })
+    expect(drawn).toEqual([7])
+    expect(fs.readFileSync(path.join(dir, frameName(7))).equals(anew(7))).toBe(true)
+    expect(recordOf(dir).frames[7].sha256).toBe(sha256(anew(7)))
+    expect(fs.readFileSync(path.join(src, frameName(7))).equals(picture(7))).toBe(true)
+    expect(lies(src)).toEqual(was)
+    expect(fs.statSync(path.join(dir, frameName(7))).ino).not.toBe(fs.statSync(path.join(src, frameName(7))).ino)
+    expect(fs.statSync(path.join(dir, frameName(8))).ino).toBe(fs.statSync(path.join(src, frameName(8))).ino)
+    expect(fs.readdirSync(dir).filter((f) => !f.endsWith('.png')).sort()).toEqual(['frames.json'])
+  }, LONG)
+
+  it('gathers a frame that another machine drew into the new folder and leaves the picture and the record of the folder it was taken over from as they were', async () => {
+    const { src, dir, was } = await linked('gather')
+    const other = await machine(at('gather-machine'), after, [7], { assets: assetsOf(INFO) })
+    fs.writeFileSync(path.join(other, frameName(7)), anew(7))
+    const theirs = recordOf(other)
+    theirs.frames[7].sha256 = sha256(anew(7))
+    fs.writeFileSync(path.join(other, 'frames.json'), JSON.stringify(theirs))
+    const got = gatherFrames({ plan: after.plan, sha: after.sha, list: after.list, tier: 'draft', format: 'preview', engine: ENGINE, from: [other], dir, say: () => {} })
+    expect(got.faults).toBe(false)
+    expect(Object.keys(got.record.frames).map(Number)).toEqual(range(4, 9))
+    expect(fs.readFileSync(path.join(dir, frameName(7))).equals(anew(7))).toBe(true)
+    expect(fs.readFileSync(path.join(src, frameName(7))).equals(picture(7))).toBe(true)
+    expect(lies(src)).toEqual(was)
+    expect(fs.statSync(path.join(dir, frameName(7))).ino).not.toBe(fs.statSync(path.join(src, frameName(7))).ino)
+    expect(fs.readdirSync(dir).filter((f) => !f.endsWith('.png')).sort()).toEqual(['frames.json'])
   }, LONG)
 })

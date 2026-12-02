@@ -31,6 +31,13 @@ function writeRecord(file, value) {
 }
 
 /** Takes out of a folder's record every picture that is not in the folder with the bytes the record names, so that a resumed draw draws it again. */
+/** Lays a picture at its place as a file of its own: it is made beside the place and renamed onto it. What lay there under that name stays as it was under every other name it has, so a picture that an adoption with --link shares with the folder it was read from is not written into. */
+function layPicture(file, make) {
+  const part = `${file}.part`
+  make(part)
+  fs.renameSync(part, file)
+}
+
 function holdPictures(dir, recordFile, record, say) {
   const gone = Object.keys(record.frames).filter((key) => !fs.existsSync(path.join(dir, name(Number(key)))) || fileSha(path.join(dir, name(Number(key)))) !== record.frames[key]?.sha256)
   if (!gone.length) return
@@ -183,7 +190,7 @@ export async function drawFrames({ plan, sha, tier, format, step, coarse, first 
         if (!several) await page.evaluate(([i, tier]) => window.showcase.renderFilmFrame(i, tier), [i, tier])
         const png = several ? several.png : await session.grab(page)
         const state = { ...(await page.evaluate((i) => window.showcase.filmState(i), i)), ...(several ? { season: several.seasons } : {}) }
-        fs.writeFileSync(path.join(dir, name(i)), png)
+        layPicture(path.join(dir, name(i)), (part) => fs.writeFileSync(part, png))
         record.frames[i] = { sha256: sha256(png), seconds: Math.round((Date.now() - t) / 100) / 10, camera: state.camera.map((v) => Math.round(v * 1000) / 1000), shot: state.shot, season: state.season, ...(several ? { compositor: compositorHash() } : {}) }
         writeRecord(recordFile, record)
         drawn++
@@ -275,7 +282,7 @@ export function gatherFrames({ plan, sha, list, tier, format, engine = engineHas
       }
       merged.set(i, { entry, from: st.dir })
       st.taken++
-      if (into) fs.copyFileSync(file, path.join(dir, name(i)))
+      if (into) layPicture(path.join(dir, name(i)), (part) => fs.copyFileSync(file, part))
     }
     stats.push(st)
     const more = [

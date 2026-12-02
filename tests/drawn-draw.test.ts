@@ -157,10 +157,13 @@ describe('a resumed draw and its record (order 466 should 2, with order 461 poin
     try {
       expect(await refusal(draw(dir))).toBe('the disk is full')
       expect(write.mock.calls.filter(([to]) => to === file), 'the record is not written in its place').toEqual([])
-      expect(rename.mock.calls.map(([from, to]) => [from, to])).toEqual([
+      expect(rename.mock.calls.filter(([, to]) => to === file).map(([from, to]) => [from, to])).toEqual([
         [`${file}.part`, file],
         [`${file}.part`, file],
       ])
+      const drawnSoFar = [0, 72, 143].map((i) => path.join(dir, frameName(i)))
+      expect(write.mock.calls.filter(([to]) => String(to).endsWith('.png')), 'no picture is written in its place (order 574, must 2)').toEqual([])
+      expect(rename.mock.calls.filter(([, to]) => to !== file).map(([from, to]) => [from, to])).toEqual(drawnSoFar.map((to) => [`${to}.part`, to]))
     } finally {
       stop.mockRestore()
       write.mockRestore()
