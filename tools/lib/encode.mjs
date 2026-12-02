@@ -30,6 +30,8 @@ const ONE_SET = 'h264_redundant_pps,h264_metadata=sample_aspect_ratio=1/1'
 // The pieces name the matrix and the range of their colours and leave the primaries and the transfer open: the same copy names all three.
 const COPY_TAGS = 'colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1'
 const TIMING_SLACK_FRAMES = 0.02
+// A sound track's start and its length are held against the picture's to a millisecond: a sample is far less, and a picture or a packet of sound far more.
+export const SOUND_TRACK_SLACK_SECONDS = 0.001
 const STILL_JPEG = { quality: 95, chromaSubsampling: '4:4:4' }
 
 const VIDEO = {
@@ -159,13 +161,16 @@ export async function join({ parts, out, container, fps, sound = null, audioKbps
   const tmp = `${out}.part`
   fs.mkdirSync(path.dirname(out), { recursive: true })
   const args = ['-f', 'concat', '-safe', '0', '-i', list]
+  // A part of one or two pictures names decode times that begin on its first picture, not before it as a longer part's do.
+  // Copied as they are, the muxer lays the pictures after it a tick apart and the picture track ends that many pictures early.
+  const evenDecode = ['-bsf:v', `setts=pts=PTS:dts=(N-${Math.max(0, ...parts.map((p) => heldBack(p.file)))})/(${fps}*TB)`]
   if (sound) {
     const encoder = AUDIO[cfg.export.audioCodec]
     if (!encoder) throw new Error(`no encoder for ${cfg.export.audioCodec}`)
     const d = seconds.toFixed(6)
     if (sound.offsetSeconds > 0) args.push('-ss', sound.offsetSeconds.toFixed(6))
-    args.push('-i', sound.file, '-map', '0:v:0', '-map', '1:a:0', '-c:v', 'copy', '-af', `apad=whole_dur=${d},atrim=duration=${d}`, '-c:a', encoder, '-b:a', `${audioKbps}k`, '-ar', String(cfg.audio.sampleRate), ...(channels ? ['-ac', String(channels)] : []))
-  } else args.push('-map', '0:v:0', '-c:v', 'copy', '-an')
+    args.push('-i', sound.file, '-map', '0:v:0', '-map', '1:a:0', '-c:v', 'copy', ...evenDecode, '-af', `apad=whole_dur=${d},atrim=duration=${d}`, '-c:a', encoder, '-b:a', `${audioKbps}k`, '-ar', String(cfg.audio.sampleRate), ...(channels ? ['-ac', String(channels)] : []))
+  } else args.push('-map', '0:v:0', '-c:v', 'copy', ...evenDecode, '-an')
   const wrap = [...(container === 'mp4' || container === 'mov' ? ['-movflags', '+faststart'] : []), ...EXACT, '-f', container]
   try {
     await ffmpeg([...args, ...wrap, tmp])
@@ -342,6 +347,107 @@ export function timing(file, fps) {
   let worst = 0
   for (let i = 0; i < pts.length; i++) worst = Math.max(worst, Math.abs(pts[i] - pts[0] - i / fps))
   return { packets: pts.length, start: pts[0] ?? 0, worstMs: worst * 1000, even: worst * fps < TIMING_SLACK_FRAMES }
+}
+
+/** How many pictures the first picture stream of a file may hold back before it shows one, as its header names it. */
+function heldBack(file) {
+  const r = spawnSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=has_b_frames', '-of', 'csv=p=0', file], { encoding: 'utf8' })
+  if (r.error) throw new Error(r.error.code === 'ENOENT' ? 'ffprobe was not found on this machine' : r.error.message)
+  if (r.status !== 0) throw new Error(`ffprobe failed on ${file}: ${r.stderr}`)
+  const n = Number(r.stdout.trim().split(/[\s,]/)[0])
+  return Number.isInteger(n) && n > 0 ? n : 0
+}
+
+/**
+ * The tracks of a file: what its container names for each, its start and its length, and how its samples stand in it,
+ * the first and the last by their time of showing, where the last one ends, and the steps of their decode times.
+ */
+export function trackTimes(file) {
+  const r = spawnSync('ffprobe', ['-v', 'error', '-show_entries', 'stream=index,codec_type,codec_name,start_time,duration,sample_rate,channels:packet=stream_index,pts_time,dts_time,duration_time', '-of', 'json', file], { encoding: 'utf8', maxBuffer: 1 << 29 })
+  if (r.error) throw new Error(r.error.code === 'ENOENT' ? 'ffprobe was not found on this machine' : r.error.message)
+  if (r.status !== 0) throw new Error(`ffprobe failed on ${file}: ${r.stderr}`)
+  const j = JSON.parse(r.stdout)
+  const num = (v) => (v === undefined || v === null || v === 'N/A' || !Number.isFinite(Number(v)) ? null : Number(v))
+  const all = new Map((j.streams ?? []).map((t) => [t.index, { kind: t.codec_type, codec: t.codec_name ?? '', start: num(t.start_time), seconds: num(t.duration), sampleRate: num(t.sample_rate), channels: num(t.channels), samples: 0, first: null, last: null, end: null, sampleSeconds: 0, stepMin: null, stepMax: null }]))
+  const before = new Map()
+  for (const p of j.packets ?? []) {
+    const t = all.get(p.stream_index)
+    if (!t) continue
+    const pts = num(p.pts_time)
+    const dts = num(p.dts_time)
+    const lasts = num(p.duration_time) ?? 0
+    t.samples++
+    t.sampleSeconds = Math.max(t.sampleSeconds, lasts)
+    if (pts !== null) {
+      if (t.first === null || pts < t.first) t.first = pts
+      if (t.last === null || pts > t.last) t.last = pts
+      if (t.end === null || pts + lasts > t.end) t.end = pts + lasts
+    }
+    if (dts !== null) {
+      const step = before.has(p.stream_index) ? dts - before.get(p.stream_index) : null
+      if (step !== null && (t.stepMin === null || step < t.stepMin)) t.stepMin = step
+      if (step !== null && (t.stepMax === null || step > t.stepMax)) t.stepMax = step
+      before.set(p.stream_index, dts)
+    }
+  }
+  const of = (kind) => [...all.values()].filter((t) => t.kind === kind)
+  return { picture: of('video'), sound: of('audio'), other: all.size - of('video').length - of('audio').length }
+}
+
+const s6 = (v) => (v === null || v === undefined ? 'no time' : `${v.toFixed(6)} s`)
+
+/**
+ * What is not as it has to be in the tracks of a joined film, in words, apart for the picture and for the sound: one
+ * picture track that starts with the file, steps evenly in decode time and ends with its last picture on the length of
+ * its pictures, and one sound track that starts with the picture and ends with it, or none where the film is silent.
+ */
+export function trackFaults(seen, { frames, fps, sound }) {
+  const picture = []
+  const noise = []
+  const seconds = frames / fps
+  const slack = TIMING_SLACK_FRAMES / fps
+  const off = (has, want, by) => has === null || Math.abs(has - want) > by + 1e-9
+  const v = seen.picture[0]
+  if (seen.picture.length !== 1) picture.push(`it holds ${seen.picture.length} picture tracks, where a film has one`)
+  if (seen.other) picture.push(`it holds ${seen.other} ${seen.other === 1 ? 'track that is' : 'tracks that are'} neither picture nor sound`)
+  if (v) {
+    if (v.samples !== frames) picture.push(`its picture track holds ${v.samples} pictures, where the film has ${frames}`)
+    if (off(v.start, 0, slack) || off(v.first, 0, slack)) picture.push(`its picture track starts at ${s6(v.start)} as the file names it and its first picture stands at ${s6(v.first)}, where a film starts at 0`)
+    if (off(v.seconds, seconds, slack)) picture.push(`its picture track lasts ${s6(v.seconds)} as the file names it, where ${frames} pictures at ${fps} a second last ${s6(seconds)}`)
+    if (off(v.last, (frames - 1) / fps, slack) || off(v.end, seconds, slack)) picture.push(`its last picture stands at ${s6(v.last)} and ends at ${s6(v.end)}, where the last of ${frames} pictures at ${fps} a second stands at ${s6((frames - 1) / fps)} and ends at ${s6(seconds)}`)
+    if (frames > 1 && (off(v.stepMin, 1 / fps, slack) || off(v.stepMax, 1 / fps, slack))) picture.push(`its decode times step by ${v.stepMin === null ? 'no time' : `${(v.stepMin * 1000).toFixed(3)} ms`} at the least and ${v.stepMax === null ? 'no time' : `${(v.stepMax * 1000).toFixed(3)} ms`} at the most, where a picture lasts ${(1000 / fps).toFixed(3)} ms`)
+  }
+  const a = seen.sound[0]
+  if (!sound) {
+    if (seen.sound.length) noise.push(`it holds ${seen.sound.length} sound ${seen.sound.length === 1 ? 'track' : 'tracks'}, where the film is silent`)
+    return { picture, sound: noise }
+  }
+  if (seen.sound.length !== 1) noise.push(seen.sound.length ? `it holds ${seen.sound.length} sound tracks, where a film has one` : 'it holds no sound track')
+  if (a) {
+    const by = SOUND_TRACK_SLACK_SECONDS
+    if (off(a.start, 0, by) || a.first === null || a.first > by) noise.push(`its sound track starts at ${s6(a.start)} as the file names it and its first packet of sound stands at ${s6(a.first)}, where the sound starts with the picture at 0`)
+    if (off(a.seconds, seconds, by)) noise.push(`its sound track lasts ${s6(a.seconds)} as the file names it, where the picture lasts ${s6(seconds)}`)
+    if (a.end === null || a.end < seconds - by || a.end > seconds + a.sampleSeconds + by) noise.push(`its last packet of sound ends at ${s6(a.end)}, where the picture ends at ${s6(seconds)}`)
+  }
+  return { picture, sound: noise }
+}
+
+/** The tracks of a joined film in one line each, as they were measured. */
+export function trackWords(seen, fps) {
+  const v = seen.picture[0]
+  const a = seen.sound[0]
+  return {
+    picture: v ? `${v.samples} pictures from ${s6(v.first)} to ${s6(v.end)}, ${s6(v.seconds)} as the file names it from ${s6(v.start)}, the last picture at ${s6(v.last)}, decode times ${v.stepMin === null ? 'of one picture' : `${(v.stepMin * 1000).toFixed(3)} ms to ${(v.stepMax * 1000).toFixed(3)} ms apart`}, where a picture lasts ${(1000 / fps).toFixed(3)} ms` : 'no picture track',
+    sound: a ? `one track, ${a.codec} ${a.sampleRate} Hz ${a.channels} ch, ${s6(a.seconds)} as the file names it from ${s6(a.start)}, its ${a.samples} packets from ${s6(a.first)} to ${s6(a.end)}` : 'no sound track',
+  }
+}
+
+/** The first sound track of a file that is laid under a film: null where it holds none, else its start and its length by its own samples. */
+export function soundTrack(file) {
+  const a = trackTimes(file).sound[0]
+  if (!a) return null
+  const start = a.first ?? a.start ?? 0
+  return { start, seconds: a.end === null ? (a.seconds ?? 0) : a.end - start, named: a.seconds }
 }
 
 export async function framePicture({ file, n, out }) {

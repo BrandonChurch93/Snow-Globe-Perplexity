@@ -9,7 +9,7 @@ import { machineId } from './browser.mjs'
 import { cutDifference, frameName, planCut, readPlan, stepProblems } from './drawn.mjs'
 import { otherCompositor } from './globes-hash.mjs'
 import { fileRows } from './file-rows.mjs'
-import { chunkVideoArgs, decodedHashes, encodeFrames, framePsnr, join, keyFrames, parameterSets, probe, probeLine, soundSeconds, timing, toolVersions, videoSettings } from './encode.mjs'
+import { SOUND_TRACK_SLACK_SECONDS, chunkVideoArgs, decodedHashes, encodeFrames, framePsnr, join, keyFrames, parameterSets, probe, probeLine, soundTrack, timing, toolVersions, trackFaults, trackTimes, trackWords, videoSettings } from './encode.mjs'
 
 // Order 531. The final film of a plan from the frames that several machines drew: each machine encodes stretches of its
 // own folder into pieces, the pieces travel, and one machine joins them without encoding the picture again. cut/FORM.md,
@@ -423,7 +423,10 @@ export async function joinFilm({ cut, opening = null, sound = null, silent = fal
   let laidSound = null
   if (sound) {
     if (!fs.existsSync(sound)) throw new Error(`the film is not joined: the sound is not there: ${sound}`)
-    const has = soundSeconds(sound)
+    const track = soundTrack(sound)
+    if (!track) throw new Error(`the film is not joined: ${place(sound)} holds no sound track`)
+    if (!(Math.abs(track.start) <= SOUND_TRACK_SLACK_SECONDS)) throw new Error(`the film is not joined: the sound track of ${place(sound)} starts ${track.start.toFixed(4)} s after the start of its file, and the sound of a film starts with its first picture: it would lie that much behind the picture`)
+    const has = track.seconds
     if (!(Math.abs(has - seconds) <= slack + 1e-9)) throw new Error(`the film is not joined: the sound ${place(sound)} is ${has.toFixed(4)} s long and the film ${seconds.toFixed(4)} s, ${(Math.abs(has - seconds) * 1000).toFixed(1)} ms apart, where half a frame of the film's ${of.filmFps} a second is let pass (${(slack * 1000).toFixed(1)} ms): it is the sound of another film`)
     laidSound = { file: place(sound), sha256: fileSha(sound), seconds: has, slackSeconds: slack }
   }
@@ -440,6 +443,8 @@ export async function joinFilm({ cut, opening = null, sound = null, silent = fal
   if (seen.fps !== of.fps || seen.width !== format.width || seen.height !== format.height) throw fail(`it is ${seen.width} x ${seen.height} at ${seen.fps} pictures a second, not ${format.width} x ${format.height} at ${of.fps}`)
   const timed = timing(part, of.fps)
   if (!timed.even) throw fail(`its pictures are not evenly spaced: one is ${timed.worstMs.toFixed(2)} ms off its place`)
+  const laid = trackFaults(trackTimes(part), { frames, fps: of.fps, sound: Boolean(sound) })
+  if (laid.picture.length || laid.sound.length) throw fail([...laid.picture, ...laid.sound].join('; '))
   const keys = new Set(keyFrames(part))
   const noKey = pieces.filter((p) => !keys.has(p.at))
   if (noKey.length) throw fail(`no key frame stands on the first picture of ${few(noKey.map((p) => path.basename(p.file)))}`)
@@ -609,6 +614,11 @@ export async function proveFilm({ film, list = null, pieces = null, folders = []
         ? `1 and 1 in the header, and the same two at ${sets.withSets} of the film's ${sets.keyFrames} key frames${sets.withSets < sets.keyFrames ? ', the others carry none' : ''}`
         : `${sets.sequence} sequence ${sets.sequence === 1 ? 'set' : 'sets'} and ${sets.picture} picture ${sets.picture === 1 ? 'set' : 'sets'} in the file, ${sets.header.sequence} and ${sets.header.picture} of them in the header, and ${sets.other} of ${sets.keyFrames} key frames carry a set that is not the header's`,
   )
+  const laid = trackTimes(film)
+  const laidFaults = trackFaults(laid, { frames: record.frames, fps: record.fps, sound: Boolean(record.sound) })
+  const laidWords = trackWords(laid, record.fps)
+  row('its picture track starts with the file, steps evenly in decode time and ends with its last picture on the length of its pictures', laidFaults.picture.length === 0, laidFaults.picture.length ? laidFaults.picture.join('; ') : laidWords.picture)
+  row(record.sound ? 'its sound track is there, starts with the picture and ends with it' : 'it holds no sound track, as its record names no sound', laidFaults.sound.length === 0, laidFaults.sound.length ? `${laidFaults.sound.join('; ')}${record.sound ? `; its record names the sound ${record.sound.file}` : ''}` : record.sound ? laidWords.sound : 'none')
   for (const r of fileRows(film)) row(r.what, r.ok, r.said)
   const ok = rows.every((r) => r.ok)
   const firsts = record.takes.filter((t) => measured.some((m) => m.track === 'cut' && m.frame === t.first)).length
