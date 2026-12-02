@@ -55,6 +55,14 @@ function controlOf(line) {
   return null
 }
 
+/** The line a control is written as. */
+export function controlLine(control) {
+  if (control.kind === 'stop') return 'STOP'
+  if (control.kind === 'done') return 'THE JOB IS DONE'
+  if (control.kind === 'go') return `GO ${control.step}`
+  return `${Object.keys(COMMIT_ROLES).find((words) => COMMIT_ROLES[words] === control.role)} ${control.sha}`
+}
+
 /** True for a line that begins with a control's own words and is not that control whole. */
 const almostControl = (line) => controlOf(line) === null && ALMOST_RE.test(String(line).trim())
 
@@ -406,7 +414,7 @@ function lastChange(clone, who) {
  * The clock and the sleep are handed in. Every line goes to `print` as it comes and into `lines`.
  * @returns {Promise<{ state: 'NEW' | 'WAITING' | 'FAIL', code: number, last: string, lines: string[], from: number, to: number, stops: number[] }>}
  */
-export async function waitForBuilder({ clone, after, seconds = 540, every = 60, aliveMinutes = 30, now = () => Date.now(), sleep = (ms) => new Promise((r) => setTimeout(r, ms)), print = () => {} }) {
+export async function waitForBuilder({ clone, after, seconds = 540, every = 60, aliveMinutes = 30, now = () => Date.now(), sleep = (ms) => new Promise((r) => setTimeout(r, ms)), print = () => {}, begin = async () => {} }) {
   const lines = []
   const out = (line) => {
     lines.push(line)
@@ -421,6 +429,7 @@ export async function waitForBuilder({ clone, after, seconds = 540, every = 60, 
   if (!Number.isInteger(after) || after < 0 || !(seconds >= 0) || !(every > 0) || !(aliveMinutes >= 0)) {
     return end('FAIL', 1, 'FAIL: after is a whole number from 0, seconds and aliveMinutes are 0 or more, every is more than 0.')
   }
+  await begin() // the word asks the machine to stay awake here, once it is sure that it will block
   const started = now()
   let pullNamed = false
   let aliveAt = null // when this run last tried the alive entry
