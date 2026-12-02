@@ -646,6 +646,33 @@ describe.concurrent('film-parts: send, sums and join', () => {
     expect((await refused(P.join({ repo: origin, branch: BRANCH, name: 'Exactly Three Parts.mp4', out: path.join(root, 'x.mp4') }))).code).toBe(P.CODE.NAME)
   })
 
+  it('a sending that gains a film sends that film alone: what origin holds of the others stays where it is', async () => {
+    const root = room()
+    const origin = makeOrigin(root)
+    const films = THREE()
+    const clone = path.join(root, 'parts')
+    const first = await sendIt(makeFilm(root, films), origin, clone).run
+    expect(first.state).toBe('DONE')
+    const before = treeAt(origin, first.head)
+    // the same three films and one more, in a check of its own
+    const one = randomBytes(PART + 200)
+    const w = watched()
+    const r = await sendIt(makeFilm(root, { ...films, 'Zeta - One More.mp4': one }, 'film-more'), origin, clone, { git: w.git }).run
+    expect(r).toMatchObject({ ok: true, state: 'DONE', parts: 10 })
+    expect(r.sent).toMatchObject({ parts: 2, bytes: PART + 200, pushes: 3, cutParts: 2 })
+    expect(r.pushes.map((x: any) => x.what)).toEqual(['the manifest in place of what stood there', '04-zeta-one-more-mp4/00001.part to 04-zeta-one-more-mp4/00002.part', 'the finished mark'])
+    expect(g(origin, ['merge-base', '--is-ancestor', first.head, r.head])).toBe('')
+    const after = treeAt(origin, r.head)
+    for (const [p, oid] of before) if (p.endsWith('.part')) expect(after.get(p)).toBe(oid)
+    expect([...after.keys()].filter((p) => p.endsWith('.part')).length).toBe(10)
+    expect((await P.sums({ repo: origin, branch: BRANCH })).ok).toBe(true)
+    for (const [name, bytes] of [['Exactly Three Parts.mp4', films['Exactly Three Parts.mp4']], ['Zeta - One More.mp4', one]] as const) {
+      const out = path.join(root, `joined ${name}`)
+      expect((await P.join({ repo: origin, branch: BRANCH, name, out })).sha256).toBe(sha256(bytes))
+      expect(fs.readFileSync(out).equals(bytes)).toBe(true)
+    }
+  })
+
   it('never writes on a branch that holds other work, and never where the name is no branch name', async () => {
     const root = room()
     const origin = makeOrigin(root)
@@ -1091,6 +1118,8 @@ describe.concurrent('film-parts: nothing is cloned, and no other branch arrives'
         expect(headTree.has(a[4])).toBe(true)
       }
       expect(fetches.length).toBe(1 + 3 + (run === 'sums' ? 8 : 3))
+      // the count of the answer is of parts alone: the manifest and the two marks are not among it
+      expect(r.partsFetched).toBe(run === 'sums' ? 8 : 3)
       const folders = gitFolders(scratch)
       expect(folders.length).toBe(fetches.length)
       const tip = folders.find((x) => path.basename(x.dir) === 'tip')!
@@ -1118,8 +1147,6 @@ describe.concurrent('film-parts: nothing is cloned, and no other branch arrives'
     const w = watched()
     const f2 = makeFilm(root, { 'Another.mp4': randomBytes(1500) }, 'film-b')
     const clone2 = path.join(root, 'parts-b')
-      // the count of the answer is of parts alone: the manifest and the two marks are not among it
-      expect(r.partsFetched).toBe(run === 'sums' ? 8 : 3)
     await sendIt(f2, origin, clone2, { git: w.git }).run
     expect(w.words().has('clone')).toBe(false)
     expect(w.of('init')).toEqual([['init', '--quiet', '--template=', clone2]])
