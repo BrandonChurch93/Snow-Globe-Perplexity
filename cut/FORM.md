@@ -364,6 +364,34 @@ node tools/final.mjs --join --plan cut/PLAN.json --fps 60 --sound in/film.wav
 node tools/final.mjs --proof --plan cut/PLAN.json --film out/work/final/film-<id>-hd-final-60/snow-globe.mp4
 ```
 
+### Frames that a changed plan keeps
+
+A plan that changes some takes of another changes the picture of their frames and of no other. `node tools/adopt.mjs` takes the frames that a machine drew under the plan before over into a folder of the new plan, so that they are not drawn again. It draws nothing:
+
+```
+node tools/adopt.mjs --plan <the new plan> --from <the plan the frames were drawn under> --frames <their folder> --into <the new plan's folder>
+```
+
+It takes `--plan`, `--from`, `--frames`, `--into` and `--link`. Any other switch, `--help` among them, ends it with exit code 1 and one line, before anything is written.
+
+- A frame is taken over only where it is proved, of the frame by itself, that both plans decide its picture alike, and it is proved twice. From the two cut lists: the frame's take with its cameras and its ease, the take before where no cut lies between them, its shot and the plan's words for the take, the globes of a `globes` shot with their places and their shakes, and the camera keys, the cues and the cuts that fall on the take are the same in both, and so is all of the list that holds for the whole film: the grid, the bars, the shakes, the landings, the sections, the opening and the loop. And from the film's own code, asked under either plan: the camera through the shutter and a little before and after it, the season, the globe's pose, the shake and the last landing, and in a `globes` shot every globe's timeline and pose. A frame that either of the two names as changed is not taken over. The plan's name is no part of a picture.
+- No frame is taken over on the word of a range. The tool says the frames that the new plan changes, as stretches, says whether the cut lists and the code name the same ones, and takes none of them from any folder: they are drawn.
+- The folder that is read has to be of the plan that `--from` names, by its id and its hash, of the checkout's engine, since the code that is asked has to be the code that drew, and of that plan's cut list. Otherwise nothing is taken over, and the tool says which of them differs.
+- A frame that the plans decide alike is still left out, and named, where its picture is not in the folder or is not the bytes its record names, where its record names another shot or camera than the new plan gives the frame, or where it is a frame of a `globes` shot that another compositor laid together. The tool ends with exit code 1 then, and the frames it left out are drawn with the changed ones. A record's camera is written to a thousandth, and one and a half thousandths are let pass for its last place.
+- The new folder gets the `frames.json` that a draw of the new plan writes: the new plan's id and hash, its own cut list, and the engine, tier, format, renderer, browser and assets of the folder that was read. A frame's entry is the one of that folder with `adopted`, which names the plan it was drawn under by id and hash, and `adoptedFrom` at the top lists those plans. So a draw of the new plan goes on into the folder and draws what is not there, on a machine of the same renderer, browser and assets, and pieces are made of it as of any folder.
+- The folder that is read is not written to, and it is not the folder that is written. A picture is copied, or with `--link` laid as a hard link, which takes no room on the same disk. A frame that the new folder holds already with the same bytes is left as it is; one that it holds with other bytes is kept, is said, and sets exit code 1. A run can be made again. A folder of another film, by any word of its record's head or by its cut list, is not written into.
+
+The machine then draws its range into the new folder, where only the frames that are not there are drawn, and makes its pieces of it:
+
+```
+node tools/adopt.mjs --plan cut/PLAN-2.json --from cut/PLAN.json --frames out/work/part-2 --into out/work/part-2-new --link
+node tools/animatic.mjs --plan cut/PLAN-2.json --tier final --format hd --first 1440 --last 2879 --step 1 --frames out/work/part-2-new --join no
+node tools/final.mjs --piece --plan cut/PLAN-2.json --fps 60 --frames out/work/part-2-new --first 1440 --last 2879
+node tools/final.mjs --piece --plan cut/PLAN-2.json --fps 30 --frames out/work/part-2-new --first 1440 --last 2879
+```
+
+A piece that was encoded under the plan before does not join a film of the new plan: its record names the plan and the cut list, and the join refuses it as a piece of another film. The pieces are encoded again from the new folder, which draws nothing, and the join and the proof are the ones of any film.
+
 ### The film with the prompt
 
 The film with the prompt is the opening and then the cut: the opening's 738 frames (12.3 s at 60 pictures a second), then every frame of the cut, with a sound of its own that is as long as both. The film without it is the cut alone. Both are joined from the same pieces of the cut: the cut is not drawn and not encoded a second time.
