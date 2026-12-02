@@ -476,3 +476,48 @@ describe('both sides push at the same moment', () => {
     expect(withEnv(other, () => held('builder')).merge).toBe(builderMerge)
   })
 })
+
+describe('the files of an entry and what say refuses', () => {
+  /** What a clone holds: its head, its state and both logs. Nothing was added when it is the same afterwards. */
+  const stateOf = (clone: string) => [sh(clone, 'rev-parse', 'HEAD'), sh(clone, 'status', '--porcelain'), read(clone, 'relay', 'from-builder.md'), read(clone, 'relay', 'from-pc.md')]
+  const refused = { n: 0, head: null, pushed: false, tries: 0 }
+
+  it('takes a file of 2,000,000 bytes and refuses one byte more, a file that is not there, and a body it cannot take', () => {
+    const c = channel()
+    const before = stateOf(c.pc)
+    const big = textFile(c.base, 'big.bin', Buffer.alloc(R.MAX_FILE_BYTES + 1, 7))
+    expect(R.say({ clone: c.pc, who: 'pc', text: 'with a file', files: [big] })).toEqual({ ...refused, error: 'The file big.bin has 2000001 bytes, more than the 2000000 a file may have.' })
+    const missing = path.join(c.base, 'not there.txt')
+    expect(R.say({ clone: c.pc, who: 'pc', text: 'with a file', files: [missing] })).toEqual({ ...refused, error: `The file ${missing} is not there.` })
+    expect(R.say({ clone: c.pc, who: 'pc', text: 'with a folder', files: [c.base] }).error).toBe(`The file ${c.base} is not there.`)
+    expect(R.say({ clone: c.pc, who: 'pc', text: ' \n' })).toEqual({ ...refused, error: 'The body is empty.' })
+    expect(R.say({ clone: c.pc, who: 'pc', text: 'a\nEND OF ENTRY 1\n' }).error).toContain('reads as a head or an end of an entry')
+    expect(R.say({ clone: c.pc, who: 'pc', text: `a\n## PC 1, ${TIME}` }).n).toBe(0)
+    expect(stateOf(c.pc)).toEqual(before)
+    expect(fs.existsSync(path.join(c.pc, 'relay', 'files'))).toBe(false)
+
+    const full = textFile(c.base, 'full.bin', Buffer.alloc(R.MAX_FILE_BYTES, 7))
+    const said = R.say({ clone: c.pc, who: 'pc', text: 'with a file', files: [full] })
+    expect([said.n, said.pushed, said.error]).toEqual([1, true, null])
+    R.pull(c.builder, 'builder')
+    expect(fs.statSync(path.join(c.builder, 'relay', 'files', 'full.bin')).size).toBe(2000000)
+  })
+
+  it('refuses a name that is there already with other bytes, and takes it with the same bytes', () => {
+    const c = channel()
+    const first = textFile(c.base, 'sheet.jpg', Buffer.from([0xff, 0xd8, 0x0d, 0x0a, 0x00, 0x0a]))
+    expect(R.say({ clone: c.pc, who: 'pc', text: 'a sheet', files: [first] }).pushed).toBe(true)
+    fs.mkdirSync(path.join(c.base, 'other'))
+    const otherBytes = textFile(path.join(c.base, 'other'), 'sheet.jpg', Buffer.from([0xff, 0xd8, 0x01]))
+    R.pull(c.builder, 'builder')
+    const before = stateOf(c.builder)
+    const no = R.say({ clone: c.builder, who: 'builder', text: 'my sheet', files: [otherBytes] })
+    expect(no).toEqual({ ...refused, error: 'A file named sheet.jpg is in relay/files already with other bytes.' })
+    expect(stateOf(c.builder)).toEqual(before)
+    expect(R.say({ clone: c.pc, who: 'pc', text: 'two of one name', files: [first, otherBytes] }).error).toBe('A file named sheet.jpg is in relay/files already with other bytes.')
+    const same = R.say({ clone: c.builder, who: 'builder', text: 'the same sheet', files: [first] })
+    expect([same.n, same.pushed]).toEqual([1, true])
+    expect(fs.readFileSync(path.join(c.builder, 'relay', 'files', 'sheet.jpg')).equals(fs.readFileSync(first))).toBe(true)
+    expect(spawnSync('git', ['show', 'HEAD:relay/files/sheet.jpg'], { cwd: c.builder, env: ENV0 }).stdout.equals(fs.readFileSync(first))).toBe(true)
+  })
+})
