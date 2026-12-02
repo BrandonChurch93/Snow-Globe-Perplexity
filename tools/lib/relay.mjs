@@ -1,5 +1,5 @@
 // The channel's tool: the rules of the two logs and the git lines. Held to tools/relay/SPEC.md, which fixes every name here.
-// Node built ins only, and one import from the repository that the page's owner allows: the helper that keeps the machine awake.
+// Node built ins only, and the one import the page allows: the helper that keeps the machine awake (see the word wait).
 import fs from 'node:fs'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
@@ -161,12 +161,24 @@ export function fill(template, values) {
 
 const ADDRESS = '200545962+BrandonChurch93@users.noreply.github.com'
 const TRAILER = 'Co-authored-by: Perplexity <noreply@perplexity.ai>'
-/** Who commits, given to git for the one line; no configuration is written. */
-const ident = (who) => ['-c', `user.name=${who === 'builder' ? 'Brandon Church' : 'render-pc'}`, '-c', `user.email=${ADDRESS}`]
+const NAMES = { builder: 'Brandon Church', pc: 'render-pc' }
+/** Who commits: the two -c of a side, given on every git line that can make a commit. No configuration is written. */
+const ident = (who) => ['-c', `user.name=${NAMES[who]}`, '-c', `user.email=${ADDRESS}`]
+// Ruled by the page's owner: beside the two -c the same name and address go into the child's environment on those lines,
+// because git hears GIT_AUTHOR_NAME and its like before any -c; so a commit is by its side whatever the machine's environment holds.
+const identEnv = (who) => ({ GIT_AUTHOR_NAME: NAMES[who], GIT_AUTHOR_EMAIL: ADDRESS, GIT_COMMITTER_NAME: NAMES[who], GIT_COMMITTER_EMAIL: ADDRESS })
 const logOf = (clone, who) => path.join(clone, 'relay', `from-${who}.md`)
 
-export function git(cwd, args, { timeout = 120000 } = {}) {
-  const r = spawnSync('git', args, { cwd, encoding: 'utf8', windowsHide: true, timeout })
+/**
+ * The one place where git is started. It never asks for a sign in, on a terminal or in a window: a push that has no access
+ * fails within its time and is named. `as` names the side on a line that can make a commit.
+ * @param {string} cwd
+ * @param {string[]} args
+ * @param {{ timeout?: number, as?: 'builder' | 'pc' | null }} [options]
+ */
+export function git(cwd, args, { timeout = 120000, as = null } = {}) {
+  const env = { ...process.env, GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'Never', ...(as ? identEnv(as) : {}) }
+  const r = spawnSync('git', args, { cwd, encoding: 'utf8', windowsHide: true, timeout, env })
   const err = `${r.stderr ?? ''}${r.error ? `${r.error.message}\n` : ''}`
   return { code: typeof r.status === 'number' ? r.status : 1, out: r.stdout ?? '', err }
 }
@@ -185,18 +197,22 @@ export function branchOf(clone) {
 }
 
 /**
- * `git pull --no-rebase --no-edit --quiet origin <branch>`: a merge, never a rebase. With `as`, a merge commit it has to make is that side's.
+ * `git fetch --quiet origin <branch>`, then a merge of FETCH_HEAD by the side whose word runs. Never `git pull`, never a rebase.
+ * A fast forward makes no commit; a merge that is none makes a merge commit of that side, the Builder's with the co-author line.
  * @param {string} clone
- * @param {'builder' | 'pc' | null} [as]
+ * @param {'builder' | 'pc'} who
  */
-export function pull(clone, as = null) {
+export function pull(clone, who) {
+  if (!Object.hasOwn(NAMES, who)) return { ok: false, err: 'pull is told the side whose word runs, builder or pc' }
   const branch = branchOf(clone)
   if (!branch) return { ok: false, err: `${clone} stands on no branch` }
-  // pull.ff=true is git's own default, said aloud: a clone whose owner set "only" would refuse the merge and never push again.
-  const r = git(clone, [...(as ? ident(as) : []), '-c', 'pull.ff=true', 'pull', '--no-rebase', '--no-edit', '--quiet', 'origin', branch])
+  const fetched = git(clone, ['fetch', '--quiet', 'origin', branch])
+  if (fetched.code !== 0) return { ok: false, err: why(fetched) }
+  const words = ['-m', 'Merge the other side of the channel', ...(who === 'builder' ? ['-m', TRAILER] : [])]
+  const merged = git(clone, [...ident(who), 'merge', '--quiet', '--no-edit', ...words, 'FETCH_HEAD'], { as: who })
   // A merge that stopped half way is taken back, so that no later commit closes it with what it left in the files.
-  if (r.code !== 0 && git(clone, ['rev-parse', '--quiet', '--verify', 'MERGE_HEAD']).code === 0) git(clone, ['merge', '--abort'])
-  return { ok: r.code === 0, err: r.code === 0 ? '' : why(r) }
+  if (merged.code !== 0 && git(clone, ['rev-parse', '--quiet', '--verify', 'MERGE_HEAD']).code === 0) git(clone, ['merge', '--abort'])
+  return { ok: merged.code === 0, err: merged.code === 0 ? '' : why(merged) }
 }
 
 /** One sentence when a file cannot go with an entry: not there, over the limit, or its name is taken by other bytes. */
@@ -241,7 +257,7 @@ export function say({ clone, who, text, files = [], now = new Date(), tries = 5 
   }
   const head = () => git(clone, ['rev-parse', 'HEAD']).out.trim()
   git(clone, ['add', '--', 'relay'])
-  const made = git(clone, [...ident(who), 'commit', '--quiet', '-m', `${who} entry ${n}`, ...(who === 'builder' ? ['-m', TRAILER] : [])])
+  const made = git(clone, [...ident(who), 'commit', '--quiet', '-m', `${who} entry ${n}`, ...(who === 'builder' ? ['-m', TRAILER] : [])], { as: who })
   if (made.code !== 0) return { n, head: head(), pushed: false, tries: 0, error: `the entry is in the log but git did not commit it: ${why(made)}` }
   let error = 'no push was tried'
   let tried = 0
@@ -363,7 +379,7 @@ export function makeChannel({ repoDir, tool, repo, branch, renderBranch, partsBr
     ['commit', [...ident('builder'), 'commit', '--quiet', '-m', `channel ${branch}: the two texts, the two logs, vercel.json`, '-m', TRAILER]],
   ]
   for (const [name, args] of steps) {
-    const r = git(dir, args)
+    const r = git(dir, args, { as: name === 'commit' ? 'builder' : null })
     if (r.code !== 0) return fail(`git ${name} failed in ${dir}: ${why(r)}`)
   }
   const sha = git(dir, ['rev-parse', 'HEAD']).out.trim()
