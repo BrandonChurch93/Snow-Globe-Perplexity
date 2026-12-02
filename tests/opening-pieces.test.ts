@@ -350,11 +350,11 @@ describe('the film with the prompt and the film without it, from the same pieces
     expect(got.got.record.tracks.map((t: Any) => [t.track, t.at, t.pictures, t.step])).toEqual([['opening', 0, 369, 2], ['cut', 369, 144, 2]])
   })
 
-  it('proves the film with the prompt, whose source pictures are PNGs of two kinds as the real ones are (the opening\'s RGB, the cut\'s RGBA): the eleven lines hold, the first frame of the cut stands on picture 738, and the cut from the opening to it is among the cuts that are told apart', async () => {
+  it('proves the film with the prompt, whose source pictures are PNGs of two kinds as the real ones are (the opening\'s RGB, the cut\'s RGBA): the twelve lines hold, the first frame of the cut stands on picture 738, and the cut from the opening to it is among the cuts that are told apart', async () => {
     const colourType = (file: string): number => fs.readFileSync(file)[25]!
     expect([colourType(at('opening', frameName(0))), colourType(at('cut', frameName(0)))]).toEqual([2, 6])
     const got = await run({ proof: true, film: at('films', 'snow-globe-with-prompt.mp4'), pieces: `${at('o60')},${at('p60')}` })
-    expect(got.got.rows.map((r: Any) => r.ok)).toEqual(Array(11).fill(true))
+    expect(got.got.rows.map((r: Any) => r.ok)).toEqual(Array(12).fill(true))
     expect(got.got.measured.every((m: Any) => m.db >= 36)).toBe(true)
     expect(got.code).toBeUndefined()
     expect(got.got.cuts.map((c: Any) => [c.take, c.frame, c.picture])).toEqual([['pull', 0, COUNT], ['low', 216, COUNT + 216]])

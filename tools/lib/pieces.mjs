@@ -8,6 +8,7 @@ import { PACK_DIRS, openPack, packLine, packServed } from './openingpack.mjs'
 import { machineId } from './browser.mjs'
 import { cutDifference, frameName, planCut, readPlan, stepProblems } from './drawn.mjs'
 import { otherCompositor } from './globes-hash.mjs'
+import { fileRows } from './file-rows.mjs'
 import { chunkVideoArgs, decodedHashes, encodeFrames, framePsnr, join, keyFrames, parameterSets, probe, probeLine, soundSeconds, timing, toolVersions, videoSettings } from './encode.mjs'
 
 // Order 531. The final film of a plan from the frames that several machines drew: each machine encodes stretches of its
@@ -608,6 +609,7 @@ export async function proveFilm({ film, list = null, pieces = null, folders = []
         ? `1 and 1 in the header, and the same two at ${sets.withSets} of the film's ${sets.keyFrames} key frames${sets.withSets < sets.keyFrames ? ', the others carry none' : ''}`
         : `${sets.sequence} sequence ${sets.sequence === 1 ? 'set' : 'sets'} and ${sets.picture} picture ${sets.picture === 1 ? 'set' : 'sets'} in the file, ${sets.header.sequence} and ${sets.header.picture} of them in the header, and ${sets.other} of ${sets.keyFrames} key frames carry a set that is not the header's`,
   )
+  for (const r of fileRows(film)) row(r.what, r.ok, r.said)
   const ok = rows.every((r) => r.ok)
   const firsts = record.takes.filter((t) => measured.some((m) => m.track === 'cut' && m.frame === t.first)).length
   say(`${measured.length} decoded pictures were measured against their source pictures, the first frames of ${firsts} of the ${record.takes.length} takes among them`)

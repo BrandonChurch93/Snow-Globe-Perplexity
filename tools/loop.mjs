@@ -7,6 +7,7 @@ import { fileSha } from './lib/hashes.mjs'
 import { machineId } from './lib/browser.mjs'
 import { Run, argFrame, argText, chunkRecord, coverNotes, coverOf, joinCovers, keptFrame, makeTrack, planChunks, short } from './lib/frames.mjs'
 import { framePicture, haveFfmpeg, probe, probeLine, scaleCopy, stillJpeg, videoSettings } from './lib/encode.mjs'
+import { proveFile } from './lib/file-rows.mjs'
 
 const args = parseArgs(process.argv.slice(2))
 const card = cfg.deliver.cardLoop
@@ -92,6 +93,7 @@ async function joinLoop() {
   say(`web copy ${short(webOut)}`)
   say(`ffprobe: ${probeLine(seen)}`)
   await writeStill(cover, loop, whole)
+  if (![out, webOut].map((file) => proveFile(file, say).ok).every(Boolean)) process.exitCode = 1
 }
 
 if (ranged || args.join !== true) await render()
