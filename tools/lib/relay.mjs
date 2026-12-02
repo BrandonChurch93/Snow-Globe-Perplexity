@@ -357,3 +357,104 @@ export function say({ clone, who, text, files = [], now = new Date(), tries = 5 
   }
   return kept(false, tries, error)
 }
+
+/** What a log holds after its entry N: the whole entries in order above N, the open head, the faults after N. */
+function afterOf(text, who, after) {
+  const { entries: whole, open, faults } = parseLog(text, who)
+  const inOrder = whole.filter((e) => e.inOrder)
+  const base = inOrder.filter((e) => e.n <= after).at(-1) ?? null
+  const edge = base ? spanOf(text, base).endLine : 0
+  const holdsStop = (e) => e.controls.some((c) => c.kind === 'stop')
+  return {
+    entries: inOrder.filter((e) => e.n > after),
+    open,
+    faults: faults.filter((f) => f.line > edge),
+    // The whole entries out of order that hold STOP and stand after entry N: they are obeyed all the same.
+    stops: whole.filter((e) => !e.inOrder && holdsStop(e) && e.index > (base ? base.index : -1)),
+  }
+}
+
+/** The lines that name what is not acted on, in the order of the file. */
+export function notActed({ open, faults }, who) {
+  const named = faults.map((f) => ({ line: f.line, text: `OUT OF ORDER: ${f.why}` }))
+  if (open) named.push({ line: open.line, text: `NOT WHOLE: ${SIDES[who].word} ${open.n} at line ${open.line}` })
+  return named.sort((a, b) => a.line - b.line).map((x) => x.text)
+}
+
+/**
+ * Pulls and reads the log of the side `who`, as the other side does it.
+ * @returns {{ entries: any[], open: any, faults: any[], pulled: boolean, error: string | null }}
+ */
+export function readAfter({ clone, who, after = 0 }) {
+  mustBeSide(who)
+  const noClone = cloneProblem(clone)
+  if (noClone) return { entries: [], open: null, faults: [], pulled: false, error: noClone }
+  const pulled = pull(clone, otherSide(who))
+  const { entries, open, faults } = afterOf(fs.readFileSync(logPath(clone, who), 'utf8'), who, after)
+  return { entries, open, faults, pulled: pulled.ok, error: pulled.ok ? null : pulled.err }
+}
+
+/** When the last commit changed a side's log, in milliseconds, or null. */
+function lastChange(clone, who) {
+  const r = git(clone, ['log', '-1', '--format=%ct', '--', `relay/${SIDES[who].log}`])
+  const seconds = Number(r.out.trim())
+  return r.code === 0 && r.out.trim() && Number.isFinite(seconds) ? seconds * 1000 : null
+}
+
+/**
+ * The word wait: blocks until a whole Builder entry in order above `after` is there, or `seconds` have passed.
+ * The clock and the sleep are handed in. Every line goes to `print` as it comes and into `lines`.
+ * @returns {Promise<{ state: 'NEW' | 'WAITING' | 'FAIL', code: number, last: string, lines: string[], from: number, to: number, stops: number[] }>}
+ */
+export async function waitForBuilder({ clone, after, seconds = 540, every = 60, aliveMinutes = 30, now = () => Date.now(), sleep = (ms) => new Promise((r) => setTimeout(r, ms)), print = () => {} }) {
+  const lines = []
+  const out = (line) => {
+    lines.push(line)
+    print(line)
+  }
+  const end = (state, code, last, more = {}) => {
+    out(last)
+    return { state, code, last, lines, from: 0, to: 0, stops: [], ...more }
+  }
+  const noClone = cloneProblem(clone)
+  if (noClone) return end('FAIL', 1, `FAIL: ${noClone}`)
+  if (!Number.isInteger(after) || after < 0 || !(seconds >= 0) || !(every > 0) || !(aliveMinutes >= 0)) {
+    return end('FAIL', 1, 'FAIL: after is a whole number from 0, seconds and aliveMinutes are 0 or more, every is more than 0.')
+  }
+  const started = now()
+  let pullNamed = false
+  let aliveAt = null // when this run last tried the alive entry
+  let known = null // the STOP entries out of order that the first reading found, by their line
+
+  for (;;) {
+    if (aliveMinutes > 0 && (aliveAt === null || now() - aliveAt >= aliveMinutes * 60000)) {
+      const changed = lastChange(clone, 'pc')
+      if (changed !== null && now() - changed > aliveMinutes * 60000) {
+        aliveAt = now()
+        const said = say({ clone, who: 'pc', text: `ALIVE: waiting for a Builder entry after BUILDER ${after}.`, now: new Date(now()) })
+        if (!said.n) out(`ALIVE: no entry was added: ${said.error}`)
+        else out(`ALIVE: PC ${said.n} in ${said.head}, ${said.pushed ? 'pushed' : `NOT PUSHED: ${said.error}`}`)
+      }
+    }
+    const pulled = pull(clone, 'pc')
+    if (!pulled.ok && !pullNamed) {
+      pullNamed = true
+      out(`PULL: ${pulled.err}`)
+    }
+    const text = fs.readFileSync(logPath(clone, 'builder'), 'utf8')
+    const seen = afterOf(text, 'builder', after)
+    if (known === null) known = new Set(seen.stops.map((e) => e.line))
+    const arrived = seen.stops.filter((e) => !known.has(e.line))
+    const left = seconds * 1000 - (now() - started)
+    if (seen.entries.length || arrived.length || left <= 0) {
+      const shown = [...seen.entries, ...seen.stops].sort((a, b) => a.index - b.index)
+      for (const e of shown) out(`${entryText(text, e)}\n`)
+      for (const line of notActed(seen, 'builder')) out(line)
+      const stops = shown.filter((e) => e.controls.some((c) => c.kind === 'stop')).map((e) => e.n)
+      for (const n of stops) out(`STOP: in BUILDER ${n}`)
+      if (seen.entries.length) return end('NEW', 0, `NEW: BUILDER ${seen.entries[0].n} to ${seen.entries.at(-1).n}`, { from: seen.entries[0].n, to: seen.entries.at(-1).n, stops })
+      return end('WAITING', 3, `WAITING: no whole Builder entry after ${after}`, { stops })
+    }
+    await sleep(Math.min(every * 1000, left))
+  }
+}
