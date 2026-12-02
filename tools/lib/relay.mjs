@@ -119,3 +119,101 @@ export function parseLog(text, who) {
   faults.sort((a, b) => a.line - b.line)
   return { entries, open, faults }
 }
+
+/** What the Builder's log says now. */
+export function builderState(text) {
+  const { entries: whole, open, faults } = parseLog(text, 'builder')
+  const entries = whole.filter((e) => e.inOrder)
+  let stop = null
+  let done = null
+  const go = {}
+  const commits = { tool: null, render: null, send: null }
+  for (const e of whole) {
+    for (const c of e.controls) {
+      if (c.kind === 'stop') stop = { n: e.n, index: e.index }
+      else if (c.kind === 'go') go[c.step] = { n: e.n, index: e.index }
+      else if (c.kind === 'commit') commits[c.role] = { sha: c.sha, n: e.n }
+      else if (c.kind === 'done' && done === null) done = e.n
+    }
+  }
+  return { last: entries.length ? entries.at(-1).n : 0, entries, stop, go, commits, done, open, faults }
+}
+
+const goOf = (state, step) => (Object.hasOwn(state.go, step) ? state.go[step] : null)
+
+/** { n } when a STOP stands that no GO for this step in a later entry lifts, else null. */
+export function stoppedFor(state, step) {
+  if (!state.stop) return null
+  const go = goOf(state, step)
+  return go && go.index > state.stop.index ? null : { n: state.stop.n }
+}
+
+/** The N of the newest entry in order above afterN that holds GO for this step and has no STOP in or after it. */
+export function answered(state, step, afterN) {
+  const go = goOf(state, step)
+  if (!go || go.n <= afterN) return null
+  if (state.stop && state.stop.index >= go.index) return null
+  return go.n
+}
+
+const MOUNTAIN = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Boise', hour: 'numeric', minute: '2-digit', hour12: true, month: 'long', day: 'numeric' })
+
+/** The time as a head holds it: 1:34 PM Mountain, December 2. */
+export function mountainTime(date = new Date()) {
+  const p = Object.fromEntries(MOUNTAIN.formatToParts(date).map((x) => [x.type, x.value]))
+  return `${p.hour}:${p.minute} ${p.dayPeriod} Mountain, ${p.month} ${p.day}`
+}
+
+/** The text that is added for an entry: it begins with an empty line and ends with a line feed. */
+export function formatEntry({ who, n, time, body }) {
+  mustBeSide(who)
+  const lines = String(body ?? '').split(/\r?\n/)
+  while (lines.length && lines[0].trim() === '') lines.shift()
+  while (lines.length && lines.at(-1).trim() === '') lines.pop()
+  return `\n## ${SIDES[who].word} ${n}, ${time}\n\n${lines.join('\n')}\n\nEND OF ENTRY ${n}\n`
+}
+
+/** The number of the next entry of this log: one more than its last whole entry in order. */
+export function nextNumber(text, who) {
+  const inOrder = parseLog(text, who).entries.filter((e) => e.inOrder)
+  return (inOrder.length ? inOrder.at(-1).n : 0) + 1
+}
+
+/** One sentence when a body cannot be an entry's body, else null. */
+export function bodyProblem(body) {
+  const lines = linesOf(body)
+  if (!lines.some((l) => l !== '')) return 'The body is empty.'
+  const at = lines.findIndex((l) => HEAD_RE.test(l) || END_RE.test(l))
+  if (at >= 0) return `Line ${at + 1} of the body reads as a head or an end of an entry: "${lines[at]}".`
+  return null
+}
+
+/** Puts values[NAME] for every {{NAME}}. Throws when a {{...}} is left or a value of PLACEHOLDERS is missing. */
+export function fill(template, values = {}) {
+  for (const name of PLACEHOLDERS) {
+    if (typeof values[name] !== 'string' || values[name] === '') throw new Error(`the value of ${name} is missing`)
+  }
+  const left = []
+  const out = String(template).replace(/\{\{([^{}]*)\}\}/g, (all, name) => {
+    if (Object.hasOwn(values, name) && typeof values[name] === 'string') return values[name]
+    left.push(all)
+    return all
+  })
+  if (left.length) throw new Error(`${left[0]} is left in the text`)
+  return out
+}
+
+/** Where a whole entry stands in its file: its lines as the file has them, and the line of its end. */
+function spanOf(text, entry) {
+  const raw = String(text ?? '').split(/\r?\n/)
+  const lines = []
+  for (let i = entry.line - 1; i < raw.length; i++) {
+    lines.push(raw[i])
+    const end = END_RE.exec(raw[i].replace(/\s+$/, ''))
+    if (end && Number(end[1]) === entry.n) break
+  }
+  return { lines, endLine: entry.line + lines.length - 1 }
+}
+
+/** A whole entry as the file has it, from its head to its end line. */
+export const entryText = (text, entry) => spanOf(text, entry).lines.join('\n')
