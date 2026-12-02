@@ -1185,6 +1185,12 @@ function takeMark(mark, out, isAlive = alive) {
     } catch (e) {
       if (e?.code !== 'EEXIST') throw e
     }
+    // What stands at the mark's name. The tool's own mark is a small plain file: its one line, or nothing at all
+    // (made and not yet written). Anything else there is another's and is neither read through, moved nor removed.
+    const foreign = () => fail(CODE.EXISTS, `${mark} is there and is no mark of this tool. It is not touched. Take it away by hand if nobody needs it, or name another --out`, { mark })
+    const st = look(mark)
+    if (!st) continue
+    if (!st.isFile() || st.size > 200n) foreign()
     let text
     try {
       text = fs.readFileSync(mark, 'utf8')
@@ -1194,13 +1200,9 @@ function takeMark(mark, out, isAlive = alive) {
     }
     const m = /^([a-z0-9]+) ([0-9]{1,15}) (\S+)\n$/.exec(text)
     if (!m) {
-      // a mark that names nothing: one that is being written this moment, or the torn rest of a hard end
-      let age = Infinity
-      try {
-        age = Date.now() - fs.statSync(mark).mtimeMs
-      } catch {
-        age = Infinity
-      }
+      if (text !== '') foreign()
+      // an empty mark: one that is being written this moment, or the rest of a hard end between the two steps
+      const age = Date.now() - Number(st.mtimeMs)
       if (age < 10_000) fail(CODE.BUSY, `another join is taking ${out} this moment; two joins never write one file. Call the same line again when it has ended. Its mark: ${mark}`, { mark })
     } else {
       const atWork = { machine: m[1], process: Number(m[2]), since: m[3] }

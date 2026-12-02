@@ -1554,4 +1554,40 @@ describe('film-parts: nothing that is not the tool\'s own is changed or removed'
     expect(fs.readFileSync(k).equals(bytes)).toBe(true)
     expect(beside(k)).toEqual(['k.mp4'])
   })
+
+  it('a file at <out>.unfinished.lock that is no mark of the tool is never taken over or removed, however old it is', async () => {
+    const { root, origin, f } = await ownOrigin()
+    const name = 'Exactly Three Parts.mp4'
+    const old = new Date(Date.now() - 3_600_000)
+    const call = (out: string) => P.join({ repo: origin, branch: BRANCH, name, out, scratch: path.join(root, 'scratch') })
+    // the owner's own file at the mark's name, an hour old
+    const a = path.join(root, 'a.mp4')
+    fs.writeFileSync(`${a}.unfinished.lock`, 'the owner\'s own notes\n')
+    fs.utimesSync(`${a}.unfinished.lock`, old, old)
+    const e1 = await refused(call(a))
+    expect(e1.code).toBe(P.CODE.EXISTS)
+    expect(e1.message).toMatch(/a\.mp4\.unfinished\.lock is there and is no mark of this tool\. It is not touched/)
+    expect(fs.readFileSync(`${a}.unfinished.lock`, 'utf8')).toBe('the owner\'s own notes\n')
+    expect(fs.readdirSync(root).filter((n) => n.startsWith('a.mp4')).sort()).toEqual(['a.mp4.unfinished.lock'])
+    // a link at the mark's name: not read through, not moved, not removed
+    const b = path.join(root, 'b.mp4')
+    const victim = path.join(root, 'the-owners-own.txt')
+    fs.writeFileSync(victim, '')
+    fs.utimesSync(victim, old, old)
+    if (linkTo(victim, `${b}.unfinished.lock`)) {
+      const e2 = await refused(call(b))
+      expect(e2.code).toBe(P.CODE.EXISTS)
+      expect(e2.message).toMatch(/b\.mp4\.unfinished\.lock is there and is no mark of this tool/)
+      expect(fs.lstatSync(`${b}.unfinished.lock`).isSymbolicLink()).toBe(true)
+      expect(fs.existsSync(victim)).toBe(true)
+      expect(fs.existsSync(b)).toBe(false)
+    }
+    // the tool's own torn mark (made and not yet written when the machine went down) is still taken over
+    const c = path.join(root, 'c.mp4')
+    fs.writeFileSync(`${c}.unfinished.lock`, '')
+    fs.utimesSync(`${c}.unfinished.lock`, old, old)
+    expect(await call(c)).toMatchObject({ ok: true, state: 'DONE', partsFetched: 3 })
+    expect(fs.readFileSync(c).equals(f.files.get(name)!)).toBe(true)
+    expect(fs.readdirSync(root).filter((n) => n.startsWith('c.mp4')).sort()).toEqual(['c.mp4'])
+  })
 })
