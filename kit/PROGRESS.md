@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 418 · 2026-12-02 11:39 UTC
+Status 419 · 2026-12-02 12:16 UTC
 
-- `out/stills/status/status-418-1.jpg`: Still 851. Frame 3888 of the new end, the first frame of the last take, drawn at 1920x1080 at the final quality on a helper machine, at its own size. Four whole globes stand in a row on the dark table before the first shake: fall with its lit carved faces at the left, then winter, spring with petals on the table, and summer at the right with sand at its base. Not a frame out of the joined film.
-- `out/stills/status/status-418-2.jpg`: Still 852. Frame 4176 of the new end, drawn at 1920x1080 at the final quality on a helper machine, at its own size. From the left: the first globe landed in winter, the second still in winter, the third just landed in summer with its lights swirling in the dome, the fourth in summer. Not a frame out of the joined film.
-- `out/stills/status/status-418-3.jpg`: Still: winter rest hero, hd, draft
-- `out/stills/status/status-418-4.jpg`: Still: fall landed hero, hd, draft
+- `out/stills/status/status-419-1.jpg`: Still 853. The whole film without the prompt opening as first joined at 1920x1080 at the final quality, read out of the joined file itself: 76 pictures, one a second, in rows of 11. In order: winter whole, then close at the cottage door, the path to the pond, the base with its icicles and the rise up the tree to the star; the first shake; spring whole, its cottage in blossom, the crown, the tulips and the mossy base; the second shake; summer whole, its yard, the shells on the base and the lanterns; three globes in one picture; the third shake; fall whole, its cottage, the three lit faces and the rise; and the end with four globes in one picture. This is the file before its mends; the mends are ordered so that no picture changes, and I check that on the handover.
+- `out/stills/status/status-419-2.jpg`: Still 854. The first frame of the portfolio loop, read out of the joined loop file at 1920x1080: spring, the globe on its mossy base with petals in the dome and on the table. The two thin pale lines mark the 2 to 1 cut for the portfolio pair at 1600x800. The globe and its base lie inside the cut; the table's reflection under the base is cut short.
+- `out/stills/status/status-419-3.jpg`: Still: fall rest hero, hd, draft
+- `out/stills/status/status-419-4.jpg`: Still: summer landed hero, hd, draft
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-12-02 11:39 UTC
-clock: phase 6, tick of 25.9 minutes
-phase 6: 152.83 h used of its 12.00 h box
-allowance (after the review): 152.83 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 152.83 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-12-02 12:16 UTC
+clock: phase 6, tick of 37.1 minutes
+phase 6: 153.44 h used of its 12.00 h box
+allowance (after the review): 153.44 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 153.44 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
