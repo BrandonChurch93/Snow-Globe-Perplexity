@@ -56,7 +56,7 @@ Set with `setDiagnostic(view)` before a render call, `none` to clear. A diagnost
 | `out/work/film-<which>-<format>-<tier>.mp4` | A joined film |
 | `out/work/review-<candidate>.mp4` | A review cut |
 | `out/work/local/proof.json` | The local render proof: the engine hash, and for each result its file and what `ffprobe` reports |
-| `out/work/loop/` | The card loop's ranges, the loop, its web copy and the card still |
+| `out/work/loop/` | The card loop's ranges, the loop, its web copy and the card still. While a range is drawn its frames lie in `<format>-<tier>/frames/`, a root of the loop's own |
 | `out/work/sheets/` | Contact sheets |
 | `out/work/audio/takes/` | Every take as the sound tool returned it |
 | `audio/kept/<id>.wav` and `<id>.json` | A kept sound and its record |

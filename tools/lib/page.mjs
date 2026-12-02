@@ -21,13 +21,15 @@ export function requireBuild() {
   return hash
 }
 
-export function checkDisk() {
+/**
+ * Refuses a run on a disk under the floor with one line that names the folder it would write into and the free space.
+ * It clears nothing for room: the frames, the temporary files and the checkpoints under out/work may be the hours of
+ * another run, and what is spared is for the one at the machine to say.
+ */
+export function checkDisk(folder = rel('out', 'work')) {
   const free = freeDiskGb()
-  if (free >= cfg.sandbox.minFreeDiskGb) return free
-  for (const d of ['simcache', 'frames', 'tmp']) fs.rmSync(rel('out', 'work', d), { recursive: true, force: true })
-  const after = freeDiskGb()
-  if (after < cfg.sandbox.minFreeDiskGb) throw new Error(`only ${after.toFixed(1)} GB of disk is free, under sandbox.minFreeDiskGb`)
-  return after
+  if (free < cfg.sandbox.minFreeDiskGb) throw new Error(`only ${free.toFixed(1)} GB of disk is free for ${folder}, under the ${cfg.sandbox.minFreeDiskGb} GB of sandbox.minFreeDiskGb. This run is refused and nothing was cleared to make room: clear by hand what can be spared, and start it again.`)
+  return free
 }
 
 const LOCK = rel('out', 'work', 'render.lock')

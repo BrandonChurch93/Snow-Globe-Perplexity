@@ -1,11 +1,11 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { cfg, formatById, currentSeasonHashes, refuseFlat } from './page.mjs'
+import { cfg, checkDisk, formatById, currentSeasonHashes, refuseFlat } from './page.mjs'
 import { rel, readJson, writeJson } from './paths.mjs'
-import { freeDiskGb, machineId, rendererOf } from './browser.mjs'
+import { machineId, rendererOf } from './browser.mjs'
 import { engineHash, fileSha } from './hashes.mjs'
 import { addLook } from './looks.mjs'
-import { encodeFrames, join, probe, timing, tmpDir, videoSettings } from './encode.mjs'
+import { encodeFrames, join, probe, timing, videoSettings } from './encode.mjs'
 import { packLine, packServed } from './openingpack.mjs'
 import { NOT_A_NUMBER, notNumberRecord } from './master.mjs'
 import { globesFrame, globesShotAt } from './globes-film.mjs'
@@ -13,6 +13,7 @@ import { compositorHash } from './globes-hash.mjs'
 
 const CALLS = { film: 'renderFilmFrame', opening: 'renderOpeningFrame', loop: 'renderLoopFrame' }
 const FRAMES_ROOT = rel('out', 'work', 'frames')
+const LOOP_FRAMES = 'frames'
 const PNG_HEAD = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
 const PNG_TAIL = Buffer.from([0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82])
 const LOCAL_CHUNK_SECONDS = 2
@@ -154,21 +155,21 @@ function framesOnDisk(root) {
   return dirs
 }
 
+/**
+ * Holds a root of chunk frames to sandbox.maxFramesOnDisk by dropping the frames that other chunks left in that root,
+ * the oldest first. A short disk is no reason to drop anything: the run is refused (`checkDisk`), before a folder goes.
+ */
 function makeRoom(mine, wanted, root) {
+  if (wanted > cfg.sandbox.maxFramesOnDisk) throw new Error(`a chunk of ${wanted} frames is over sandbox.maxFramesOnDisk`)
+  checkDisk(root)
   const others = framesOnDisk(root).filter((d) => d.dir !== mine).sort((a, b) => a.at - b.at)
   let held = others.reduce((n, d) => n + d.count, 0)
   const dropped = []
-  while (others.length && (held + wanted > cfg.sandbox.maxFramesOnDisk || freeDiskGb() < cfg.sandbox.minFreeDiskGb)) {
+  while (others.length && held + wanted > cfg.sandbox.maxFramesOnDisk) {
     const d = others.shift()
     fs.rmSync(d.dir, { recursive: true, force: true })
     held -= d.count
     dropped.push(short(d.dir))
-  }
-  if (wanted > cfg.sandbox.maxFramesOnDisk) throw new Error(`a chunk of ${wanted} frames is over sandbox.maxFramesOnDisk`)
-  if (freeDiskGb() < cfg.sandbox.minFreeDiskGb) {
-    fs.rmSync(tmpDir(), { recursive: true, force: true })
-    fs.rmSync(rel('out', 'work', 'simcache'), { recursive: true, force: true })
-    if (freeDiskGb() < cfg.sandbox.minFreeDiskGb) throw new Error(`only ${freeDiskGb().toFixed(1)} GB of disk is free, under sandbox.minFreeDiskGb`)
   }
   return dropped
 }
@@ -313,9 +314,18 @@ export class Run {
     return made
   }
 
+  /**
+   * Where the frames of a chunk lie while it is drawn. The card loop's lie in a folder of its own beside its chunks, so
+   * a loop chunk counts and drops frames of its own track alone and never what lies under the root that the films share.
+   */
+  scratch(track) {
+    return track.kind === 'loop' ? path.join(track.dir, LOOP_FRAMES) : this.framesRoot
+  }
+
   async renderChunk(track, c, total) {
     const file = chunkFile(track, c)
-    const dir = path.join(this.framesRoot, `${track.name}-${track.format.id}-${track.tier}-${c.first}-${c.last}`)
+    const root = this.scratch(track)
+    const dir = path.join(root, `${track.name}-${track.format.id}-${track.tier}-${c.first}-${c.last}`)
     const page = await this.page(track)
     const info0 = await page.evaluate(() => window.showcase.info())
     const pack = track.kind === 'opening' ? packNow(track) : null
@@ -326,7 +336,7 @@ export class Run {
     const key = { engineHash: info0.engineHash, seasonHashes: info0.seasonHashes, format: track.format.id, tier: track.tier, assets: info0.assets, kind: track.kind, card: !!track.graphics, browser: this.session.browserVersion, ...from, ...by }
     const keyFile = path.join(dir, 'frames.json')
     if (fs.existsSync(dir) && !(fs.existsSync(keyFile) && JSON.stringify(readJson(keyFile)) === JSON.stringify(key))) fs.rmSync(dir, { recursive: true, force: true })
-    const dropped = makeRoom(dir, c.frames.length, this.framesRoot)
+    const dropped = makeRoom(dir, c.frames.length, root)
     if (dropped.length) this.say(`dropped frames left by other chunks to stay under sandbox.maxFramesOnDisk: ${dropped.join(', ')}`)
     fs.mkdirSync(dir, { recursive: true })
     writeJson(keyFile, key)
