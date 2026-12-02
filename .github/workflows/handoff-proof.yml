@@ -15,11 +15,20 @@ name: handoff proof
 
 on:
   workflow_dispatch:
+    inputs:
+      only:
+        description: 'empty for the whole proof; stage-zero for the kickoff, the first doctor and the channel alone'
+        required: false
+        default: ''
+      relay:
+        description: 'with stage-zero: the channel branch to rehearse on; empty leaves the channel out'
+        required: false
+        default: ''
 
 # A newer push ends the run of an older one. A push that asks only for the list of shader messages has a group of
 # its own, so that it does not end a whole proof that is still running.
 concurrency:
-  group: handoff-proof-${{ github.ref }}-${{ contains(github.event.head_commit.message, '[proof shaders]') && 'shaders' || 'whole' }}
+  group: handoff-proof-${{ github.ref }}-${{ inputs.only || (contains(github.event.head_commit.message, '[proof shaders]') && 'shaders' || 'whole') }}
   cancel-in-progress: true
 
 permissions:
@@ -28,6 +37,7 @@ permissions:
 jobs:
   proof:
     name: ${{ matrix.id }}
+    if: ${{ !inputs.only }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 350
     strategy:
@@ -215,7 +225,7 @@ jobs:
   # left), in no file and in no log. No checkout action runs here: the helpers come with the plain clone.
   upload-test:
     name: windows-upload-test
-    if: ${{ !contains(github.event.head_commit.message, '[proof small]') && !contains(github.event.head_commit.message, '[proof 3840]') && !contains(github.event.head_commit.message, '[proof shaders]') }}
+    if: ${{ !inputs.only && !contains(github.event.head_commit.message, '[proof small]') && !contains(github.event.head_commit.message, '[proof 3840]') && !contains(github.event.head_commit.message, '[proof shaders]') }}
     runs-on: windows-latest
     timeout-minutes: 30
     permissions:
@@ -318,17 +328,76 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  # Stage zero of the 4K render: what Claude Code does on the kickoff alone, before a commit of the render is there.
+  # It runs only when the workflow is started with only = stage-zero, and then no other job runs. The lines of
+  # tools/relay/KICKOFF.md and tools/relay/README.md are run as they stand, in Windows PowerShell, in the folder
+  # they name: the fetch of one commit, the first doctor (this machine has no graphics card, so its wanted answer
+  # here is FAIL), and Node put into the folder. It is given no token and writes to no branch.
+  stage-zero:
+    name: windows-stage-zero
+    if: ${{ inputs.only == 'stage-zero' }}
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      PROOF_MODE: stage-zero
+      PROOF_RELAY: ${{ inputs.relay }}
+      PROOF_EXPECT: kickoff-1,kickoff-3,kickoff-4,kickoff-5,kickoff-6,kickoff-7,doctor,node-folder,node-download,node-sum,node-unpack,node-version,doctor-by-the-node-of-the-folder
+    steps:
+      - name: the helpers of the proof
+        continue-on-error: true
+        uses: actions/checkout@v4
+        with:
+          path: _proof
+          persist-credentials: false
+          sparse-checkout: |
+            .github
+            tools/relay
+
+      - name: the lines of the kickoff and of the channel's page, in Windows PowerShell
+        continue-on-error: true
+        timeout-minutes: 50
+        shell: powershell
+        run: '& "$env:GITHUB_WORKSPACE\_proof\.github\handoff-proof\stage-zero.ps1"'
+
+      # always runs; writes the verdict to the log, to verdict.txt and to the summary of the job; cannot end the job red
+      - name: the verdict
+        if: always()
+        continue-on-error: true
+        shell: bash
+        run: node "$GITHUB_WORKSPACE/_proof/.github/handoff-proof/stage-zero-verdict.mjs" "$RUNNER_TEMP/proof-out" windows-stage-zero "$PROOF_EXPECT"
+
+      - name: the reports
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-stage-zero
+          path: ${{ runner.temp }}/proof-out
+          if-no-files-found: warn
+          retention-days: 14
+
+      # the verdict alone, small, for the table of the last job
+      - name: the verdict for the table
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: verdict-windows-stage-zero
+          path: ${{ runner.temp }}/proof-out/verdict.txt
+          if-no-files-found: ignore
+          retention-days: 14
+
   # The last job. It needs every other job and runs whatever came of them. It reads the verdict each job wrote and
   # puts one table into the summary of the run: one row a job, PASS, FAIL or NOT RUN. A job that wrote no verdict
   # is a row NOT RUN, never a PASS. It ends green too: a green run means only that the machines ran.
   verdicts:
     name: the verdicts
-    needs: [proof, upload-test]
+    needs: [proof, upload-test, stage-zero]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
-      PROOF_JOBS: windows-powershell-small,windows-gitbash-small,windows-newest-lts-small,windows-winget-lines,windows-3840,windows-3840-direct3d11,macos-small,macos-3840,windows-shaders,windows-upload-test
+      PROOF_JOBS: windows-powershell-small,windows-gitbash-small,windows-newest-lts-small,windows-winget-lines,windows-3840,windows-3840-direct3d11,macos-small,macos-3840,windows-shaders,windows-upload-test,windows-stage-zero
     steps:
       - name: the helpers of the proof
         continue-on-error: true
