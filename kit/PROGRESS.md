@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 417 · 2026-12-02 11:13 UTC
+Status 418 · 2026-12-02 11:39 UTC
 
-- `out/stills/status/status-417-1.jpg`: Still 847. My own drawing of the film's last 720 frames, the end with four globes, as things stood when I made it. Teal shares were reported whole by their machines, amber and orange ones were being drawn, the two warm tones only tell neighbours apart. It counts 378 of 720 whole. Every amber and orange share has been reported whole since, 720 of 720 by this status, and so have the tulips named in its lines. Below the bar, the frames at which the globes are lifted and land. Not a measurement.
-- `out/stills/status/status-417-2.jpg`: Still 848. Spring's tulip take with variant A at its first frame, 1656, drawn at 1920x1080 at the final quality on a helper machine, at its own size. The stone cottage front with its lit lamp post, lit window and arched door stands left of the middle, the trunk at the right and blossom above. The tulips are soft red, orange and yellow shapes before the trunk, and the falling petals lie as many soft pale pink discs over the picture. The critic held this camera at 8.3 of 10, the bar being 9.
-- `out/stills/status/status-417-3.jpg`: Still 849. Frame 4320 of the new end, drawn at 1920x1080 at the final quality on a helper machine, at its own size. Four globes on the dark mirroring table with soft lights behind. From the left, winter under its snow, the second globe white in the middle of its change on its icicle base with frost on the table, the third and the fourth in summer on their shell bases with sand. Shown at half size in Still 837 before.
-- `out/stills/status/status-417-4.jpg`: Still 850. Frame 4464 of the new end, drawn at 1920x1080 at the final quality on a helper machine, at its own size. From the left, winter, spring in pink on its moss base with petals on the table, summer on its shell base with sand, and fall just landed, orange leaves whirling in greenish glass on its dark thorny base with leaves on the table. All four seasons in one picture. Shown at half size in Still 837 before.
+- `out/stills/status/status-418-1.jpg`: Still 851. Frame 3888 of the new end, the first frame of the last take, drawn at 1920x1080 at the final quality on a helper machine, at its own size. Four whole globes stand in a row on the dark table before the first shake: fall with its lit carved faces at the left, then winter, spring with petals on the table, and summer at the right with sand at its base. Not a frame out of the joined film.
+- `out/stills/status/status-418-2.jpg`: Still 852. Frame 4176 of the new end, drawn at 1920x1080 at the final quality on a helper machine, at its own size. From the left: the first globe landed in winter, the second still in winter, the third just landed in summer with its lights swirling in the dome, the fourth in summer. Not a frame out of the joined film.
+- `out/stills/status/status-418-3.jpg`: Still: winter rest hero, hd, draft
+- `out/stills/status/status-418-4.jpg`: Still: fall landed hero, hd, draft
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-12-02 11:13 UTC
-clock: phase 6, tick of 128.5 minutes
-phase 6: 152.40 h used of its 12.00 h box
-allowance (after the review): 152.40 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 152.40 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-12-02 11:39 UTC
+clock: phase 6, tick of 25.9 minutes
+phase 6: 152.83 h used of its 12.00 h box
+allowance (after the review): 152.83 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 152.83 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
