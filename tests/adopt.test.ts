@@ -425,3 +425,89 @@ describe('frames taken over into a folder of the new plan (order 534)', () => {
     expect(fs.existsSync(at('no-6'))).toBe(false)
   }, LONG)
 })
+
+describe('the folder that is taken over into is read before anything is laid into it (order 574, must 1)', () => {
+  it('refuses a link that leads to the folder the frames lie in, and leaves that folder and its record as they were', async () => {
+    const held = fs.readFileSync(at('drawn', 'frames.json'))
+    const ino = fs.statSync(at('drawn', 'frames.json')).ino
+    fs.symlinkSync(at('drawn'), at('drawn-by-link'))
+    expect(await refusal({ from: before, to: before, dir: at('drawn'), into: at('drawn-by-link') })).toMatch(/drawn-by-link leads to .*drawn, the folder that the frames lie in: --into names another folder, and the one that is read stays as it is$/)
+    expect(fs.readFileSync(at('drawn', 'frames.json')).equals(held)).toBe(true)
+    expect(fs.statSync(at('drawn', 'frames.json')).ino).toBe(ino)
+    expect(pictures(at('drawn'))).toHaveLength(432)
+  }, LONG)
+
+  it('keeps a picture that lies there with other bytes and without a record, names it and ends with a fault, and names one that lies there with the same bytes without laying it again', async () => {
+    const dir = at('held')
+    fs.mkdirSync(dir)
+    const other = Buffer.from('another picture of frame 1, which no record names')
+    fs.writeFileSync(path.join(dir, frameName(1)), other)
+    fs.writeFileSync(path.join(dir, frameName(2)), picture(2))
+    const ino = fs.statSync(path.join(dir, frameName(2))).ino
+    const { said, got } = await adopt({ dir: at('drawn'), into: dir, link: true })
+    expect(fs.readFileSync(path.join(dir, frameName(1))).equals(other)).toBe(true)
+    expect(recordOf(dir).frames[1]).toBeUndefined()
+    expect(got.faults).toBe(1)
+    expect(got.stats.notNamedThere).toEqual([1])
+    expect(got.stats.namedThere).toBe(1)
+    expect(fs.statSync(path.join(dir, frameName(2))).ino).toBe(ino)
+    expect(recordOf(dir).frames[2]).toEqual({ ...recordOf(at('drawn')).frames[2], adopted: { plan: 'test-adopt-before', planSha256: before.sha } })
+    expect([got.stats.taken, got.stats.linked, got.stats.held]).toEqual([358, 358, 359])
+    expect(got.lack).toEqual([
+      [1, 1],
+      [216, 287],
+    ])
+    expect(said[0]).toMatch(/1 that .*held holds with other bytes and without a line in its record, kept as they were and not taken over \(1\)/)
+    expect(said[0]).toContain('1 that lay there with the same bytes and without a line in its record, left as they lay and named in it now')
+    expect(said.at(-1)).toContain('holds 359 of the 432 frames of the plan test-adopt-after; not there yet: 1, 216 to 287')
+    const src = await machine(at('line-drawn'), before, [1, 2, 3], { engineHash: engineHash() })
+    fs.mkdirSync(at('line-held'))
+    fs.writeFileSync(at('line-held', frameName(3)), other)
+    const was = process.exitCode
+    process.exitCode = undefined
+    try {
+      const line = await adoptLine({ plan: after.file, from: before.file, frames: src, into: at('line-held') }, () => {})
+      expect(process.exitCode).toBe(1)
+      expect(line.stats.notNamedThere).toEqual([3])
+      expect(line.stats.taken).toBe(2)
+    } finally {
+      process.exitCode = was
+    }
+    expect(fs.readFileSync(at('line-held', frameName(3))).equals(other)).toBe(true)
+  }, LONG)
+
+  it('counts in its last line the frames whose picture lies there with the bytes its record names: one that is gone and one with other bytes are not counted, are named, and the one with other bytes is kept', async () => {
+    const dir = at('counted')
+    await adopt({ dir: at('drawn'), into: dir })
+    const record = recordOf(dir)
+    for (const i of range(216, 287)) {
+      const drawn = Buffer.from(`frame ${i} as the machine drew it under the new plan`)
+      fs.writeFileSync(path.join(dir, frameName(i)), drawn)
+      record.frames[i] = { sha256: sha256(drawn), seconds: 2, camera: [0, 0, 0, 0, 0, 0, 16], shot: 'open', season: 'winter' }
+    }
+    fs.writeFileSync(path.join(dir, 'frames.json'), JSON.stringify(record))
+    const whole = await adopt({ dir: at('drawn'), into: dir })
+    expect(whole.said.at(-1)).toMatch(/counted holds all 432 frames of the plan test-adopt-after$/)
+    expect(whole.got.faults).toBe(0)
+    const marred = Buffer.from('other bytes than the record of the new folder names')
+    fs.writeFileSync(path.join(dir, frameName(7)), marred)
+    fs.rmSync(path.join(dir, frameName(250)))
+    fs.writeFileSync(path.join(dir, frameName(260)), marred)
+    const { said, got } = await adopt({ dir: at('drawn'), into: dir })
+    expect(said.at(-1)).not.toContain('holds all 432 frames')
+    for (const i of [7, 260]) expect(fs.readFileSync(path.join(dir, frameName(i))).equals(marred)).toBe(true)
+    expect(got.stats.held).toBe(429)
+    expect(whole.got.stats.held).toBe(432)
+    expect(got.stats.taken).toBe(0)
+    expect(got.stats.notInTheNewFolder).toEqual([250])
+    expect(got.stats.otherBytesThanRecordedThere).toEqual([7, 260])
+    expect(got.faults).toBe(2)
+    expect(got.lack).toEqual([
+      [7, 7],
+      [250, 250],
+      [260, 260],
+    ])
+    expect(said.at(-1)).toMatch(/counted holds 429 of the 432 frames of the plan test-adopt-after; not there yet: 7, 250, 260; 1 of these is named in its record and not in the folder \(250\); 2 of these lie there with other bytes than its record names, kept as they were \(7, 260\)$/)
+    expect(fs.readFileSync(at('drawn', frameName(7))).equals(picture(7))).toBe(true)
+  }, LONG)
+})

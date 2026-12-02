@@ -188,6 +188,7 @@ export async function adoptFrames({ from, to, dir, into, link = false, engine = 
   const src = path.resolve(dir)
   const out = path.resolve(into)
   if (src === out) throw new Error(`${place(out)} is the folder that the frames lie in: --into names another folder, and the one that is read stays as it is`)
+  if (sameFolder(src, out)) throw new Error(`${place(out)} leads to ${place(src)}, the folder that the frames lie in: --into names another folder, and the one that is read stays as it is`)
   const file = path.join(src, 'frames.json')
   if (!fs.existsSync(file)) throw new Error(`${place(src)} holds no frames.json, the record of its frames: none of its frames is taken over`)
   let record
@@ -228,7 +229,8 @@ export async function adoptFrames({ from, to, dir, into, link = false, engine = 
   next ??= { ...head, list: newList, frames: {} }
   fs.mkdirSync(out, { recursive: true })
 
-  const st = { listed: 0, taken: 0, linked: 0, thereAlready: 0, changed: [], notInTheFolder: [], otherBytesThanRecorded: [], otherRecord: [], otherCompositor: [], otherBytesThere: [] }
+  const st = { listed: 0, taken: 0, linked: 0, thereAlready: 0, namedThere: 0, changed: [], notInTheFolder: [], otherBytesThanRecorded: [], otherRecord: [], otherCompositor: [], otherBytesThere: [], notNamedThere: [] }
+  const seen = new Map()
   const keys = Object.keys(record.frames).sort((x, y) => Number(x) - Number(y))
   for (const key of keys) {
     const entry = record.frames[key]
@@ -258,22 +260,30 @@ export async function adoptFrames({ from, to, dir, into, link = false, engine = 
     }
     const dst = path.join(out, frameName(i))
     const there = next.frames[i]
-    if (there) {
-      if (there.sha256 === bytes && fs.existsSync(dst) && fileSha(dst) === bytes) st.thereAlready++
-      else if (there.sha256 === bytes) {
-        fs.rmSync(dst, { force: true })
-        if (lay(png, dst, link)) st.linked++
-        st.taken++
-      } else st.otherBytesThere.push(i)
+    const has = bytesAt(dst)
+    seen.set(i, has)
+    if (there && there.sha256 !== bytes) {
+      st.otherBytesThere.push(i)
       continue
     }
-    fs.rmSync(dst, { force: true })
-    if (lay(png, dst, link)) st.linked++
+    if (has !== null && has !== bytes) {
+      if (!there) st.notNamedThere.push(i)
+      continue
+    }
+    if (there && has === bytes) {
+      st.thereAlready++
+      continue
+    }
+    if (has === null) {
+      if (lay(png, dst, link, bytes)) st.linked++
+      seen.set(i, bytes)
+      st.taken++
+    } else st.namedThere++
+    if (there) continue
     const { adopted, ...own } = entry
     const drawnUnder = adopted ?? { plan: record.plan, planSha256: record.planSha256 }
     next.frames[i] = drawnUnder.planSha256 === to.sha ? own : { ...own, adopted: drawnUnder }
-    st.taken++
-    if (st.taken % 500 === 0) writeRecord(target, next)
+    if ((st.taken + st.namedThere) % 500 === 0) writeRecord(target, next)
   }
   const sources = new Map()
   for (const entry of Object.values(next.frames)) if (entry?.adopted) sources.set(entry.adopted.planSha256, entry.adopted)
@@ -281,15 +291,29 @@ export async function adoptFrames({ from, to, dir, into, link = false, engine = 
   else delete next.adoptedFrom
   writeRecord(target, next)
 
-  const faults = st.notInTheFolder.length + st.otherBytesThanRecorded.length + st.otherRecord.length + st.otherCompositor.length + st.otherBytesThere.length
+  const held = new Set()
+  st.notInTheNewFolder = []
+  st.otherBytesThanRecordedThere = []
+  for (let i = 0; i < newList.frameCount; i++) {
+    const entry = next.frames[i]
+    if (!entry) continue
+    const has = seen.has(i) ? seen.get(i) : bytesAt(path.join(out, frameName(i)))
+    if (has === entry.sha256) held.add(i)
+    else (has === null ? st.notInTheNewFolder : st.otherBytesThanRecordedThere).push(i)
+  }
+  st.held = held.size
+
+  const faults = st.notInTheFolder.length + st.otherBytesThanRecorded.length + st.otherRecord.length + st.otherCompositor.length + st.otherBytesThere.length + st.notNamedThere.length + st.otherBytesThanRecordedThere.length
   const more = [
     st.thereAlready ? `${st.thereAlready} there already with the same bytes` : '',
+    st.namedThere ? `${st.namedThere} that lay there with the same bytes and without a line in its record, left as they lay and named in it now` : '',
     st.changed.length ? `${st.changed.length} not taken over, because the plan ${to.plan.id} changes their picture (${rangeWords(st.changed).join(', ')})` : '',
     st.notInTheFolder.length ? `${st.notInTheFolder.length} named in its record and not in the folder (${few(st.notInTheFolder)})` : '',
     st.otherBytesThanRecorded.length ? `${st.otherBytesThanRecorded.length} whose bytes are not the ones its record names, left out (${few(st.otherBytesThanRecorded)})` : '',
     st.otherRecord.length ? `${st.otherRecord.length} whose record names another shot or camera than the plan ${to.plan.id} gives the frame, left out (${few(st.otherRecord)})` : '',
     st.otherCompositor.length ? `${st.otherCompositor.length} of several globes whose record names another compositor than this checkout's, or none, left out (${few(st.otherCompositor)})` : '',
     st.otherBytesThere.length ? `${st.otherBytesThere.length} that ${place(out)} holds already with other bytes, kept as they were (${few(st.otherBytesThere)})` : '',
+    st.notNamedThere.length ? `${st.notNamedThere.length} that ${place(out)} holds with other bytes and without a line in its record, kept as they were and not taken over (${few(st.notNamedThere)})` : '',
   ].filter(Boolean)
   const how = !link ? '' : st.linked === st.taken ? ' as links' : `, ${st.linked} as links and ${st.taken - st.linked} as copies, since a link could not be laid there`
   say(`${place(src)}: ${st.listed} frames in its record of the plan ${record.plan}, ${st.taken} taken over into ${place(out)} for the plan ${to.plan.id}${how}${more.length ? `, ${more.join(', ')}` : ''}`)
@@ -301,12 +325,16 @@ export async function adoptFrames({ from, to, dir, into, link = false, engine = 
       : `the plan ${to.plan.id} changes no picture against the plan ${from.plan.id}, by the two cut lists and by the code of the film`,
   )
   const lack = []
-  for (let i = 0; i < newList.frameCount; i++) if (!next.frames[i]) lack.push(i)
-  say(lack.length ? `${place(out)} holds ${Object.keys(next.frames).length} of the ${newList.frameCount} frames of the plan ${to.plan.id}; not there yet: ${rangeWords(lack).slice(0, 24).join(', ')}${rangesOf(lack).length > 24 ? ' and more' : ''}` : `${place(out)} holds all ${newList.frameCount} frames of the plan ${to.plan.id}`)
+  for (let i = 0; i < newList.frameCount; i++) if (!held.has(i)) lack.push(i)
+  const away = [
+    st.notInTheNewFolder.length ? `; ${st.notInTheNewFolder.length} of these ${st.notInTheNewFolder.length === 1 ? 'is' : 'are'} named in its record and not in the folder (${few(st.notInTheNewFolder)})` : '',
+    st.otherBytesThanRecordedThere.length ? `; ${st.otherBytesThanRecordedThere.length} of these ${st.otherBytesThanRecordedThere.length === 1 ? 'lies' : 'lie'} there with other bytes than its record names, kept as ${st.otherBytesThanRecordedThere.length === 1 ? 'it was' : 'they were'} (${few(st.otherBytesThanRecordedThere)})` : '',
+  ].join('')
+  say(lack.length ? `${place(out)} holds ${held.size} of the ${newList.frameCount} frames of the plan ${to.plan.id}; not there yet: ${rangeWords(lack).slice(0, 24).join(', ')}${rangesOf(lack).length > 24 ? ' and more' : ''}${away}` : `${place(out)} holds all ${newList.frameCount} frames of the plan ${to.plan.id}`)
   return { dir: out, record: next, stats: st, changed: rangesOf(other), byLists: rangesOf(byLists), byCode: rangesOf(byCode), lack: rangesOf(lack), faults }
 }
 
-function lay(from, to, link) {
+function lay(from, to, link, bytes) {
   if (link) {
     try {
       fs.linkSync(from, to)
@@ -317,8 +345,26 @@ function lay(from, to, link) {
   }
   const part = `${to}.part`
   fs.copyFileSync(from, part)
+  if (fileSha(part) !== bytes) {
+    fs.rmSync(part, { force: true })
+    throw new Error(`the copy of ${place(from)} beside ${place(to)} does not hold the bytes of the picture: it is taken away, and nothing was laid in its place`)
+  }
   fs.renameSync(part, to)
   return false
+}
+
+/** The sha256 of the file at a place, null where nothing lies there, and no hash where what lies there is no file of its own. */
+function bytesAt(file) {
+  const st = fs.lstatSync(file, { throwIfNoEntry: false })
+  if (!st) return null
+  return st.isFile() ? fileSha(file) : ''
+}
+
+/** Whether two paths lead to one folder: by the paths without their links, and by the folder itself. */
+function sameFolder(a, b) {
+  const [x, y] = [a, b].map((d) => fs.statSync(d, { throwIfNoEntry: false }))
+  if (!x || !y) return false
+  return fs.realpathSync(a) === fs.realpathSync(b) || (x.dev === y.dev && x.ino === y.ino)
 }
 
 /** `node tools/adopt.mjs`, as cut/FORM.md says it. */
