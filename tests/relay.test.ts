@@ -5,7 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { spawnSync } from 'node:child_process'
-import { afterAll, describe, expect, it } from 'vitest'
+import { afterAll, describe, expect, it, vi } from 'vitest'
 import * as R from '../tools/lib/relay.mjs'
 
 type Who = 'builder' | 'pc'
@@ -227,6 +227,7 @@ const BUILDER = 'Brandon Church <200545962+BrandonChurch93@users.noreply.github.
 const PC = 'render-pc <200545962+BrandonChurch93@users.noreply.github.com>'
 const CO = 'Co-authored-by: Perplexity <noreply@perplexity.ai>'
 afterAll(() => fs.rmSync(ROOT, { recursive: true, force: true }))
+vi.setConfig({ testTimeout: 60000 })
 
 /** A git line of the test itself, with the environment the test began with. */
 const sh = (cwd: string, ...args: string[]) => {
@@ -343,5 +344,135 @@ describe('init', () => {
     expect([failed.ok, failed.pushed]).toEqual([false, false])
     expect(failed.error).toContain('The push of relay/test failed:')
     expect(failed.sha).toMatch(/^[0-9a-f]{40}$/)
+  })
+})
+
+describe('say and read between two clones of one bare origin', () => {
+  it('carries an entry with a file from the Builder to the PC and an answer back', () => {
+    const c = channel()
+    const report = textFile(c.base, 'report one.txt', 'the report\n')
+    const said = R.say({ clone: c.builder, who: 'builder', text: `Read this.\nRENDER PIN ${SHA}\n`, files: [report], now: new Date('2026-12-02T20:34:00Z') })
+    expect(said).toEqual({ n: 1, head: sh(c.builder, 'rev-parse', 'HEAD'), pushed: true, tries: 1, error: null })
+    expect(sh(c.origin, 'rev-parse', `refs/heads/${BRANCH}`)).toBe(said.head)
+    expect(read(c.builder, 'relay', 'from-builder.md')).toBe(`${R.HEADS.builder}\n\n## BUILDER 1, 1:34 PM Mountain, December 2\n\nRead this.\nRENDER PIN ${SHA}\n\nEND OF ENTRY 1\n`)
+    expect(sh(c.builder, 'log', '-1', '--format=%an <%ae>|%cn <%ce>|%s')).toBe(`${BUILDER}|${BUILDER}|BUILDER entry 1`)
+    expect(sh(c.builder, 'log', '-1', '--format=%B').trimEnd().split('\n').at(-1)).toBe(CO)
+
+    const got = R.readAfter({ clone: c.pc, who: 'builder', after: 0 })
+    expect([got.pulled, got.error, got.open, got.faults]).toEqual([true, null, null, []])
+    expect(got.entries.map((e) => [e.n, e.body, e.controls])).toEqual([[1, `Read this.\nRENDER PIN ${SHA}`, [{ kind: 'commit', role: 'render', sha: SHA }]]])
+    expect(read(c.pc, 'relay', 'files', 'report one.txt')).toBe('the report\n')
+    expect(R.readAfter({ clone: c.pc, who: 'builder', after: 1 }).entries).toEqual([])
+
+    const answer = R.say({ clone: c.pc, who: 'pc', text: 'PASS: the pin is checked.' })
+    expect([answer.n, answer.pushed, answer.tries, answer.error]).toEqual([1, true, 1, null])
+    expect(sh(c.pc, 'log', '-1', '--format=%an <%ae>|%cn <%ce>|%B').trimEnd()).toBe(`${PC}|${PC}|PC entry 1`)
+    const back = R.readAfter({ clone: c.builder, who: 'pc', after: 0 })
+    expect(back.entries.map((e) => [e.who, e.n, e.body])).toEqual([['pc', 1, 'PASS: the pin is checked.']])
+    expect(sh(c.builder, 'rev-list', '--merges', '--count', 'HEAD')).toBe('0')
+    expect(sh(c.builder, 'ls-tree', '-r', '--name-only', 'HEAD').split('\n')).toContain('relay/files/report one.txt')
+  })
+
+  it('numbers the entries of each side by its own log', () => {
+    const c = channel()
+    for (const n of [1, 2, 3]) expect(R.say({ clone: c.pc, who: 'pc', text: `entry ${n}` }).n).toBe(n)
+    expect(R.say({ clone: c.builder, who: 'builder', text: 'first' }).n).toBe(1)
+    expect(numbers(R.readAfter({ clone: c.builder, who: 'pc', after: 1 }).entries)).toEqual([2, 3])
+    expect(numbers(R.readAfter({ clone: c.pc, who: 'builder', after: 0 }).entries)).toEqual([1])
+  })
+})
+
+// Two sides at the same moment. A hook of the test stands in for the other side: it blocks a push, or lets the
+// other clone push its waiting commit just before this clone's push is sent, so that origin refuses it.
+const slash = (p: string) => p.replace(/\\/g, '/')
+const hookOf = (clone: string) => path.join(clone, '.git', 'hooks', 'pre-push')
+const blockPush = (clone: string) => fs.writeFileSync(hookOf(clone), '#!/bin/sh\necho "the test blocks this push" >&2\nexit 1\n', { mode: 0o755 })
+const freePush = (clone: string) => fs.rmSync(hookOf(clone), { force: true })
+const raceOnce = (clone: string, other: string) => {
+  const mark = slash(path.join(clone, '.git', 'raced'))
+  const lines = ['#!/bin/sh', 'unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX', `if [ ! -f "${mark}" ]; then`, `  : > "${mark}"`, `  git -C "${slash(other)}" push --quiet origin HEAD:${BRANCH} || exit 1`, 'fi', 'exit 0', '']
+  fs.writeFileSync(hookOf(clone), lines.join('\n'), { mode: 0o755 })
+}
+
+/** Runs a piece of a test with other variables in the environment, and puts the old ones back. */
+function withEnv<T>(change: Record<string, string | undefined>, run: () => T): T {
+  const old: Record<string, string | undefined> = {}
+  for (const [name, value] of Object.entries(change)) {
+    old[name] = process.env[name]
+    if (value === undefined) delete process.env[name]
+    else process.env[name] = value
+  }
+  try {
+    return run()
+  } finally {
+    for (const [name, value] of Object.entries(old)) {
+      if (value === undefined) delete process.env[name]
+      else process.env[name] = value
+    }
+  }
+}
+
+/** The side `late` says its entry while the other side pushes one at the same moment. */
+function sameMoment(late: Who) {
+  const early: Who = late === 'pc' ? 'builder' : 'pc'
+  const c = channel()
+  blockPush(c[early])
+  const waiting = R.say({ clone: c[early], who: early, text: `the entry of the ${early} side`, tries: 1 })
+  freePush(c[early])
+  raceOnce(c[late], c[early])
+  const said = R.say({ clone: c[late], who: late, text: `the entry of the ${late} side` })
+  const parents = sh(c[late], 'rev-list', '--parents', '-1', 'HEAD').split(' ')
+  const fresh = path.join(c.base, 'fresh')
+  sh(c.base, 'clone', '--quiet', '--branch', BRANCH, c.origin, fresh)
+  return { c, early, waiting, said, parents, fresh, merge: sh(c[late], 'log', '-1', '--format=%an <%ae>|%cn <%ce>|%B').trimEnd() }
+}
+
+describe('both sides push at the same moment', () => {
+  const held = (late: Who) => {
+    const r = sameMoment(late)
+    // The early side's push was blocked: its commit is made all the same and stays as it is.
+    expect([r.waiting.n, r.waiting.pushed, r.waiting.tries]).toEqual([1, false, 1])
+    expect(r.waiting.error).toContain('the test blocks this push')
+    // The late side's first push is refused, it pulls as a merge and pushes again.
+    expect([r.said.n, r.said.pushed, r.said.tries, r.said.error]).toEqual([1, true, 2, null])
+    expect(sh(r.c.origin, 'rev-parse', `refs/heads/${BRANCH}`)).toBe(r.said.head)
+    expect(r.parents).toHaveLength(3)
+    expect(r.parents[0]).toBe(r.said.head)
+    expect(r.parents[2]).toBe(r.waiting.head)
+    expect(sh(r.fresh, 'log', '-1', '--format=%s', r.parents[1])).toBe(`${late === 'pc' ? 'PC' : 'BUILDER'} entry 1`)
+    // No rewritten commit: the four commits are the channel's first, one of each side, and the merge.
+    expect(sh(r.fresh, 'rev-list', '--count', 'HEAD')).toBe('4')
+    expect(sh(r.fresh, 'rev-list', '--merges', '--count', 'HEAD')).toBe('1')
+    // Both entries are whole afterwards.
+    for (const who of ['builder', 'pc'] as Who[]) {
+      const log = R.parseLog(read(r.fresh, 'relay', who === 'builder' ? 'from-builder.md' : 'from-pc.md'), who)
+      expect([log.entries.map((e) => [e.n, e.inOrder, e.body]), log.open, log.faults]).toEqual([[[1, true, `the entry of the ${who} side`]], null, []])
+    }
+    return r
+  }
+  const pcMerge = `${PC}|${PC}|Merge the other side of the channel`
+  const builderMerge = `${BUILDER}|${BUILDER}|Merge the other side of the channel\n\n${CO}`
+
+  it('the refused push of the PC is pulled as a merge by render-pc and pushed again', () => {
+    expect(held('pc').merge).toBe(pcMerge)
+  })
+
+  it('the refused push of the Builder is pulled as a merge that ends with the co-author line', () => {
+    expect(held('builder').merge).toBe(builderMerge)
+  })
+
+  it('the same on a machine whose git knows no name', () => {
+    const empty = textFile(ROOT, 'empty gitconfig', '')
+    const none = { GIT_CONFIG_GLOBAL: empty, GIT_CONFIG_SYSTEM: empty, GIT_AUTHOR_NAME: undefined, GIT_AUTHOR_EMAIL: undefined, GIT_COMMITTER_NAME: undefined, GIT_COMMITTER_EMAIL: undefined, EMAIL: undefined }
+    expect(withEnv(none, () => held('pc')).merge).toBe(pcMerge)
+    expect(withEnv(none, () => held('builder')).merge).toBe(builderMerge)
+  })
+
+  it('the same when the environment names somebody else as author and committer', () => {
+    const other = { GIT_AUTHOR_NAME: 'Somebody Else', GIT_AUTHOR_EMAIL: 'else@example.invalid', GIT_COMMITTER_NAME: 'Somebody Else', GIT_COMMITTER_EMAIL: 'else@example.invalid' }
+    const pc = withEnv(other, () => held('pc'))
+    expect(pc.merge).toBe(pcMerge)
+    expect(sh(pc.fresh, 'log', '--format=%an|%cn', 'HEAD').split('\n').sort()).toEqual(['Brandon Church|Brandon Church', 'Brandon Church|Brandon Church', 'render-pc|render-pc', 'render-pc|render-pc'])
+    expect(withEnv(other, () => held('builder')).merge).toBe(builderMerge)
   })
 })
