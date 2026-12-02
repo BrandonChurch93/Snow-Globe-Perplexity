@@ -6,6 +6,7 @@
   "framework": null,
   "cleanUrls": false,
   "trailingSlash": false,
+  "git": { "deploymentEnabled": { "agent/**": false, "rehearsal/**": false, "relay/**": false, "film/**": false, "render/**": false } },
   "headers": [
     {
       "source": "/assets/(.*)",
