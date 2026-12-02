@@ -156,4 +156,24 @@ describe.skipIf(!haveFfmpeg())('one set of parameters for a film joined from sev
     await joinCovers({ covers, out: at('as-it-was.mp4'), container: 'mp4', fps: FPS })
     expect(await parameterSets(at('as-it-was.mp4'))).toMatchObject({ sequence: 2, picture: 2, other: 2 })
   }, 240_000)
+
+  it('writes no join that does not come to one set: a valid piece of another level with two reference pictures does not fit, the join says so and names the piece before it lays a file, and nothing of it is left (order 574, must 4)', async () => {
+    const other = at('piece-other.mp4')
+    const made = spawnSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', `testsrc2=size=128x72:rate=${FPS}:duration=${FRAMES / FPS}`, '-frames:v', String(FRAMES), '-vf', 'setsar=1/1', '-pix_fmt', 'yuv420p', '-c:v', 'libx264', '-bf', '2', '-crf', '18', '-level', '4.2', '-refs', '2', other], { encoding: 'utf8' })
+    expect(made.status, `ffmpeg could not make the piece that does not fit: ${made.stderr}`).toBe(0)
+    expect(await parameterSets(other)).toEqual({ header: { sequence: 1, picture: 1 }, sequence: 1, picture: 1, keyFrames: 1, withSets: 0, other: 0 })
+    expect(decodedHashes(other).ok).toBe(true)
+    const mixed = [files[0]!, other, files[2]!].map((file) => ({ file, frames: FRAMES }))
+    const left = (name: string): string[] => fs.readdirSync(dir).filter((n) => n.startsWith(name))
+    const refused = /^the join is not written: its parts do not come to one set of parameters\. Joined, the file carries 2 sequence sets and 2 picture sets, 1 and 1 of them in its header, and a player that takes the header's alone shows other pictures\. Sets that are not the header's stand in piece-other\.mp4\. /
+    await expect(join({ parts: mixed, out: at('no-join.mp4'), container: 'mp4', fps: FPS, sound: sound(), oneSet: true })).rejects.toThrow(refused)
+    expect(left('no-join')).toEqual([])
+    const seasons = currentSeasonHashes()
+    const covers = [{ parts: mixed.map(({ file }, i) => ({ file, first: i * FRAMES, last: i * FRAMES + FRAMES - 1, frames: FRAMES, record: { engineHash: engineHash(), seasonHashes: seasons, format: 'hd', tier: 'final', assets: 'full', diagnostic: '', browser: 'a stand-in browser', graphics: 'software', machine: `stand-in ${i}`, kind: 'loop', shot: 'stand-in', sha256: fileSha(file) } })) }]
+    await expect(joinCovers({ covers, out: at('no-loop.mp4'), container: 'mp4', fps: FPS, extra: { loop: true }, oneSet: true })).rejects.toThrow(refused)
+    expect(left('no-loop')).toEqual([])
+    await join({ parts: mixed, out: at('not-asked.mp4'), container: 'mp4', fps: FPS, sound: sound() })
+    expect(await parameterSets(at('not-asked.mp4'))).toMatchObject({ header: { sequence: 1, picture: 1 }, sequence: 3, picture: 2 })
+    expect(left('not-asked')).toEqual(['not-asked.mp4'])
+  }, 240_000)
 })

@@ -656,3 +656,17 @@ describe('the tracks of a joined film: where the picture and the sound start, ho
     expect(said(other.got, SILENT)).toBe('it holds 1 sound track, where the film is silent')
   }, 240_000)
 })
+
+describe('a piece that does not fit the others is refused before a film is written (order 574, must 4)', () => {
+  it('refuses the join of a film one of whose pieces was encoded again to another level with two reference pictures, names the piece, and leaves no file', async () => {
+    const dir = copy(at('p60b'), at('p60b-level'))
+    const file = path.join(dir, 'piece-000288-000359.mp4')
+    const made = spawnSync('ffmpeg', ['-v', 'error', '-y', '-i', at('p60b', 'piece-000288-000359.mp4'), '-an', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-bf', '2', '-crf', '18', '-level', '4.2', '-refs', '2', file], { encoding: 'utf8' })
+    expect(made.status, made.stderr).toBe(0)
+    expect(probe(file).frames).toBe(72)
+    fs.writeFileSync(`${file}.json`, JSON.stringify({ ...record(file), sha256: sha256(fs.readFileSync(file)) }))
+    const said = await refusal({ join: true, fps: '60', pieces: `${at('p60')},${dir}`, sound: at('film.wav'), out: at('no-film.mp4') })
+    expect(said).toMatch(/^the join is not written: its parts do not come to one set of parameters\. Joined, the file carries 2 sequence sets and \d picture sets?, 1 and 1 of them in its header, and a player that takes the header's alone shows other pictures\. Sets that are not the header's stand in piece-000288-000359\.mp4\. /)
+    expect(fs.readdirSync(root).filter((n) => n.startsWith('no-film'))).toEqual([])
+  }, 120_000)
+})

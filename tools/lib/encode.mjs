@@ -176,13 +176,35 @@ export async function join({ parts, out, container, fps, sound = null, audioKbps
     await ffmpeg([...args, ...wrap, tmp])
     if (oneSet) {
       await ffmpeg(['-i', tmp, '-map', '0', '-c', 'copy', '-bsf:v', `${ONE_SET}:${COPY_TAGS}`, ...TAGS, ...wrap, `${tmp}.one`])
+      const why = await notOneSet(`${tmp}.one`, parts)
+      if (why) throw new Error(`the join is not written: ${why}`)
       fs.renameSync(`${tmp}.one`, tmp)
     }
+    fs.renameSync(tmp, out)
+  } catch (err) {
+    fs.rmSync(tmp, { force: true })
+    throw err
   } finally {
     fs.rmSync(list, { force: true })
     fs.rmSync(`${tmp}.one`, { force: true })
   }
-  fs.renameSync(tmp, out)
+}
+
+/** Why a joined file is not of one set of parameters, in words that name the parts whose sets are not the header's, or null where it is. */
+async function notOneSet(file, parts) {
+  const foreign = []
+  const sets = await parameterSets(file, foreign)
+  if (!sets) return 'the header of the joined file holds no parameter sets that could be read'
+  if (sets.header.sequence === 1 && sets.header.picture === 1 && sets.sequence === 1 && sets.picture === 1) return null
+  const many = (n, what) => `${n} ${what} ${n === 1 ? 'set' : 'sets'}`
+  const odd = []
+  let from = 0
+  for (const p of parts) {
+    if (foreign.some((at) => at >= from && at < from + p.frames)) odd.push(path.basename(p.file))
+    from += p.frames
+  }
+  const names = odd.length ? `Sets that are not the header's stand in ${odd.slice(0, 4).join(', ')}${odd.length > 4 ? ` and ${odd.length - 4} more` : ''}. ` : ''
+  return `its parts do not come to one set of parameters. Joined, the file carries ${many(sets.sequence, 'sequence')} and ${many(sets.picture, 'picture')}, ${sets.header.sequence} and ${sets.header.picture} of them in its header, and a player that takes the header's alone shows other pictures. ${names}A part that was encoded to other settings than the rest (its level, its reference pictures, its profile) does not fit: it has to be encoded again as the others were`
 }
 
 function movieBox(file) {
@@ -306,9 +328,9 @@ function sampleUnits(file, size, each) {
 /**
  * The parameter sets of the h264 pictures of an mp4: those its header holds and those that stand among its pictures.
  * A player may take the header's alone, so the pictures are the same for every player only where both are one and the same.
- * Null where the file has no such header.
+ * Null where the file has no such header. A list that is given takes the place, counted in pictures, of every key frame with a set that is not the header's.
  */
-export async function parameterSets(file) {
+export async function parameterSets(file, foreignAt = null) {
   let head = null
   try {
     head = headerSets(file)
@@ -322,6 +344,7 @@ export async function parameterSets(file) {
   const count = { keyFrames: 0, withSets: 0, other: 0 }
   let carried = false
   let foreign = false
+  let pictures = 0
   await sampleUnits(file, head.lengthSize, (type, second, bytes) => {
     if (bytes) {
       all[type].add(hex(bytes))
@@ -332,7 +355,9 @@ export async function parameterSets(file) {
         count.keyFrames++
         if (carried) count.withSets++
         if (foreign) count.other++
+        if (foreign) foreignAt?.push(pictures)
       }
+      pictures++
       carried = false
       foreign = false
     }
