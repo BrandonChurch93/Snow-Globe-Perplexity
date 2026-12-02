@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 427 · 2026-12-02 16:17 UTC
+Status 428 · 2026-12-02 16:37 UTC
 
-- `out/stills/status/status-427-1.jpg`: Still 869. One sheet with the title The review page's smaller copy of the film, 1280x720: four pictures out of its builder's file, each made smaller here; the page is not reviewed and not public yet. Top left at 4.8 s: winter's stone cottage with a wreath on its door and lit windows, a lit street lamp, and the foot of the tree at the right, in snow. Top right at 25.2 s: spring's tree in pink blossom seen from below, petals in the air, a corner of the cottage roof at the lower left. Bottom left at 58.8 s: fall's three carved faces lit orange on the dark base among roots, their light mirrored on the table below. Bottom right at 76.5 s: four whole globes in a row on the dark table, winter, spring, summer and fall from left to right.
-- `out/stills/status/status-427-2.jpg`: Still 870. My own chart with the title The stand at a visitor's first press: the live build and the next read alike. Five runs of each build on one helper machine with no graphics card and no sound device, taking turns; the measuring builder's numbers of Dec 1; a measuring aid. Two groups of five level bars over a scale from 0 to 5,000 ms. The eighteenth publish, live now: 5,188, 2,018, 1,594, 1,353 and 280 ms, middle of the five 1,594. The build of the nineteenth publish: 2,580, 2,156, 1,664, 757 and 240 ms, middle of the five 1,664. The teal part of each bar is the time inside the browser's making of the page's first sound context, the grey part the rest of the stand, and each bar carries both numbers. A dashed amber line stands at 2,000 ms, the line the check had; 4 of the ten bars reach past it. In an amber box at the foot: ruled today, the stand is not new with the next build and does not hold its publish, nothing is mended for it in this build; the line of 2,000 ms stays on presses 2 to 4; on a machine with a sound device the stand is not known.
-- `out/stills/status/status-427-3.jpg`: Still: fall rest hero, hd, draft
-- `out/stills/status/status-427-4.jpg`: Still: summer landed hero, hd, draft
+- `out/stills/status/status-428-1.jpg`: Still 871. My own shot of the film's review page at 1920x1080, as its builder's first drop stands on this machine; not reviewed and not public yet. The film's poster fills the screen: four whole globes in a row on the dark table, winter, spring, summer and fall from left to right, with soft blue and gold lights out of focus behind them. At the upper left the title Snow Globe Seasons in two lines, and under it the line One cottage under glass, four seasons, and a shake that turns each into the next. A round play disc with a gold ring stands in the dark gap between the second and the third globe. Along the foot runs one bar of controls: play, the time 0:00 of 1:16, the position line, the sound and its level, the two copies HD and Full HD with Full HD chosen, and Save.
+- `out/stills/status/status-428-2.jpg`: Still 872. My own shot of the same page at 1920x1080, scrolled down to its part with earlier and later states; not reviewed and not public yet. Four pairs of small pictures on a near black page, each pair the approved picture at the left and the globe as built at the right: winter and spring in the upper row, summer and fall in the lower row. Under each pair stands one line, for winter: Winter. The approved picture, then the globe as built. At the foot the tops of two larger pictures begin, a blurred brown trunk in each, cut off by the screen's edge.
+- `out/stills/status/status-428-3.jpg`: Still: summer rest hero, hd, draft
+- `out/stills/status/status-428-4.jpg`: Still: spring landed hero, hd, draft
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-12-02 16:17 UTC
-clock: phase 6, tick of 20.1 minutes
-phase 6: 157.46 h used of its 12.00 h box
-allowance (after the review): 157.46 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 157.46 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-12-02 16:37 UTC
+clock: phase 6, tick of 20.5 minutes
+phase 6: 157.80 h used of its 12.00 h box
+allowance (after the review): 157.80 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 157.80 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
