@@ -1,0 +1,92 @@
+{
+  "kind": "piece",
+  "track": "cut",
+  "plan": "cine-8a",
+  "planSha256": "f2af03666bd6ac307fce62e618dae395e2b28eab2a642dec1e8edd7ffdc1e5d8",
+  "cutSha256": "a1817a433f4ac99d16747a63a91fc2bb3368c437fbdf3353416b47ee2dc623ff",
+  "engineHash": "62116dac6f36b935",
+  "tier": "final",
+  "format": "hd",
+  "fps": 60,
+  "filmFps": 60,
+  "frameCount": 4608,
+  "step": 1,
+  "first": 4522,
+  "last": 4535,
+  "frames": 14,
+  "framesSha256": "90752ddea1904947e183b3866122b7bc638572c985c014cd7eb34ca1394f5507",
+  "settings": {
+    "codec": "h264",
+    "container": "mp4",
+    "fps": 60,
+    "width": 1920,
+    "height": 1080,
+    "mbps": 20,
+    "gopSeconds": 2
+  },
+  "firstSha256": "f0bdf5db75ee0bcf2278535f7406a6e621d131736e8850f3e25079249ff4c83a",
+  "lastSha256": "ca636fa0d18221859697ca5f4defb58572f634b6a522696b51db0a9027da311d",
+  "witness": {
+    "first": "piece-004522-004535.first.png",
+    "last": "piece-004522-004535.last.png"
+  },
+  "source": {
+    "folder": "out/work/all-564",
+    "renderer": "lavapipe",
+    "browser": "Google Chrome for Testing 147.0.7727.15",
+    "assets": "28a83975fcfd9ac1"
+  },
+  "encoder": [
+    "-c:v",
+    "libx264",
+    "-preset",
+    "slow",
+    "-profile:v",
+    "high",
+    "-pix_fmt",
+    "yuv420p",
+    "-b:v",
+    "20000k",
+    "-maxrate",
+    "30000k",
+    "-bufsize",
+    "40000k",
+    "-g",
+    "120",
+    "-keyint_min",
+    "120",
+    "-sc_threshold",
+    "0",
+    "-bf",
+    "2",
+    "-x264-params",
+    "aq-mode=3",
+    "-threads",
+    "1",
+    "-flags:v",
+    "+cgop+bitexact"
+  ],
+  "tools": {
+    "ffmpeg": "7.1.5-0+deb13u1",
+    "x264": "core 164",
+    "node": "v20.20.2"
+  },
+  "keyFrames": [
+    0
+  ],
+  "decodedSha256": "dde99c30a80a3601cc41c866cf2ab13d66e4f5e8eb2ee1e3839fcead9cb712ad",
+  "psnr": {
+    "floorDb": 36,
+    "leastDb": 43.35,
+    "leastFrame": 4535,
+    "meanDb": 44.99,
+    "firstDb": 47.76,
+    "lastDb": 43.35,
+    "under": []
+  },
+  "encodeSeconds": 3.17,
+  "madeOn": "runtime-29b737bcfd865fbe-0 · 64 x Intel(R) Xeon(R) Platinum 8488C · 253660 MB",
+  "time": "2026-12-02T10:46:21.237Z",
+  "bytes": 623016,
+  "sha256": "12aedb334eb6933825056352320a1373e91585e84644622096ed5b81408d6699"
+}
