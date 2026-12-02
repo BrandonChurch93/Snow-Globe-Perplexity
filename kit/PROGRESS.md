@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 413 · 2026-12-02 06:18 UTC
+Status 414 · 2026-12-02 07:22 UTC
 
-- `out/stills/status/status-413-1.jpg`: Still 831. The first globe after its landing in the fifth plan, the end the sixth plan replaces, my own sheet of twelve cuts at the final quality. Two rows of six, labelled from landing, frame 4032, to +132 frames, frame 4164, in steps of 12. At the landing the dome is a white swirl with a warm glow at the cottage. From about 72 frames on the cottage with its lit window and the tree's lights can be read, from about 108 it stands clear in falling snow.
-- `out/stills/status/status-413-2.jpg`: Still 832. The first and the second globe after their landings in the fifth plan, my own sheet at the final quality. Above, the first globe 60, 72, 84 and 96 frames after its landing, winter behind thinning white streaks. Below, the second globe 72, 84, 96 and 108 frames after its landing, spring's dome full of pink petals with the lit cottage readable, on its mossy base with petals on the table. A pale bright arc stands at the right edge of the third lower picture.
-- `out/stills/status/status-413-3.jpg`: Still 833. The third globe after its landing in the fifth plan, my own sheet at the final quality. Above frame 4392, 72 frames after its landing, below frame 4416, 96 frames after. Summer's dome with yellow green streaks and dots around the tree and the string of lanterns, on its shell base with the heap of sand. At the right edge the fourth globe, lifted, a cream ball above and a glowing ball with an orange halo below.
-- `out/stills/status/status-413-4.jpg`: Still 834. The sixth plan's last frame, frame 4607, at 1920x1080 at the final quality, as one helper machine pushed it, not judged yet. Four whole globes well apart in a row on the dark mirroring table with points of light behind, winter, spring, summer and fall from left to right. Winter stands clear. Spring's cottage is only faint behind a dome full of petals. Summer's dome still carries white tufts and light dots. Fall shows its bare tree and three lit faces on its base.
+- `out/stills/status/status-414-1.jpg`: Still 835. The new end's first four key frames, 3888, 3960, 3996 and 4032, drawn at 1920x1080 at the final quality on helper machines, each made half as large on my own sheet. Four globes in a row on the dark mirroring table with points of light behind. At 3888 all four rest, fall, winter, spring and summer from the left. At 3960 the first is clouded green. At 3996 it is a glowing white ball. At 4032 it has landed as a white swirl of winter and the third is a plain pink ball.
+- `out/stills/status/status-414-2.jpg`: Still 836. The next four key frames, 4104, 4176, 4248 and 4291, made half as large on my own sheet. The row now reads winter, winter and two globes of summer. At 4104 the third globe has just landed in summer, a dome of pale yellow streaks on its shell base. At 4176 its tree shows through the streaks and sand lies at its foot. At 4248 it reads as summer, a pale veil still in its dome. At 4291 the second globe is lifted and clouded white, a narrow dark gap open between it and the third.
+- `out/stills/status/status-414-3.jpg`: Still 837. The last four key frames, 4320, 4392, 4464 and 4607, made half as large on my own sheet. At 4320 the second globe is a white ball with a warm glow. At 4392 it has landed as a pink dome on spring's mossy base and the fourth is a cream ball. At 4464 the fourth has landed in fall, a dome of orange leaves on its dark base, the faces not lit yet. At 4607, the film's last frame, winter, spring, summer and fall rest side by side, fall's three faces lit.
+- `out/stills/status/status-414-4.jpg`: Still 838. The third globe at its own size at frames 4104, 4176 and 4248, cut out of three key frames at the final quality, my own sheet. Left, the landing in summer, the dome full of pale and yellow green streaks, lanterns faint behind them, the shell base still without sand. Middle, 72 frames later, the tree shows and a heap of sand has come to the foot. Right, 144 frames after the landing, tree and lanterns read among small yellow green lights, white swirls still at the left.
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-12-02 06:18 UTC
-clock: phase 6, tick of 107.7 minutes
-phase 6: 147.48 h used of its 12.00 h box
-allowance (after the review): 147.48 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 147.48 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-12-02 07:22 UTC
+clock: phase 6, tick of 64.0 minutes
+phase 6: 148.55 h used of its 12.00 h box
+allowance (after the review): 148.55 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 148.55 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
