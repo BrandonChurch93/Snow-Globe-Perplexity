@@ -187,6 +187,85 @@ function hooks() {
   note(`MEASURED git itself, asked under the switch while a setting names another folder: core.hooksPath is "${short(said.stdout)}"; it would look for hooks in "${short(where.stdout)}" (the empty folder is ${empty}; it holds ${fs.readdirSync(empty).length} names)`)
 }
 
+// THREE (asked after the first answers). git from 2.54 on starts a hook that a setting defines by itself
+// (hook.<name>.command), whatever folder of hooks it is told: MEASURED above. Its own switch for that is
+// hook.<event>.enabled=false, one for every event. Is the whole list taken without a word, and does no hook
+// run under both switches together: at a name that is written, at a push and at a fetch, on both sides?
+const EVENTS = ['applypatch-msg', 'pre-applypatch', 'post-applypatch', 'pre-commit', 'pre-merge-commit', 'prepare-commit-msg', 'commit-msg', 'post-commit', 'pre-rebase', 'post-checkout', 'post-merge', 'pre-push', 'pre-receive', 'update', 'proc-receive', 'post-receive', 'post-update', 'reference-transaction', 'push-to-checkout', 'pre-auto-gc', 'post-rewrite', 'sendemail-validate', 'fsmonitor-watchman', 'p4-changelist', 'p4-prepare-changelist', 'p4-post-changelist', 'p4-pre-submit', 'post-index-change']
+function events() {
+  const git = (args, o = {}) => spawnSync('git', args, { encoding: 'utf8', windowsHide: true, timeout: 120000, input: o.input, env: { ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0', ...o.env } })
+  const must = (args, o) => {
+    const r = git(args, o)
+    if (r.status !== 0) throw new Error(`git ${args.slice(0, 5).join(' ')}: code ${r.status}: ${r.stderr || r.error?.message}`)
+    return r.stdout.trim()
+  }
+  const slash = (p) => p.replace(/\\/g, '/')
+  const base = path.join(BASE, 'events')
+  const near = path.join(base, 'near.git')
+  const far = path.join(base, 'far.git')
+  fs.mkdirSync(base, { recursive: true })
+  must(['init', '--quiet', '--bare', '--template=', near])
+  must(['init', '--quiet', '--bare', '--template=', far])
+  const who = { GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.invalid', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.invalid' }
+  const commits = []
+  for (let i = 0; i < 4; i++) {
+    const blob = must(['--git-dir', near, 'hash-object', '-w', '--stdin'], { input: `file ${i}\n` })
+    const tree = must(['--git-dir', near, 'mktree'], { input: `100644 blob ${blob}\tREADME.md\n` })
+    commits.push(must(['--git-dir', near, 'commit-tree', tree, '-m', `c${i}`], { env: who }))
+  }
+  const marks = path.join(base, 'marks')
+  fs.mkdirSync(marks)
+  // a hook of every name: in the hooks folders of both git folders, in a folder that a setting names, and
+  // defined by a setting; each writes down its own name and where it lay
+  const lay = (dir, where) => {
+    fs.mkdirSync(dir, { recursive: true })
+    for (const e of EVENTS) fs.writeFileSync(path.join(dir, e), `#!/bin/sh\necho "$GIT_DIR $(pwd)" >> "${slash(path.join(marks, `${e}.${where}`))}"\nexit 0\n`, { mode: 0o755 })
+  }
+  lay(path.join(near, 'hooks'), 'near-folder')
+  lay(path.join(far, 'hooks'), 'far-folder')
+  const named = path.join(base, 'named')
+  lay(named, 'named-folder')
+  const defined = EVENTS.map((e) => `[hook "probe-${e}"]\n\tevent = ${e}\n\tcommand = echo \\"$GIT_DIR $(pwd)\\" >> \\"${slash(path.join(marks, `${e}.defined`))}\\"\n`).join('')
+  const settingsA = path.join(base, 'settings-defined')
+  fs.writeFileSync(settingsA, defined)
+  const settingsB = path.join(base, 'settings-both')
+  fs.writeFileSync(settingsB, `[core]\n\thooksPath = ${slash(named)}\n${defined}`)
+  const empty = path.join(base, 'empty-of-the-tool')
+  fs.mkdirSync(empty)
+  const folder = ['-c', `core.hooksPath=${empty}`]
+  const off = EVENTS.flatMap((e) => ['-c', `hook.${e}.enabled=false`])
+  let n = 0
+  const round = (what, sw, env) => {
+    for (const f of fs.readdirSync(marks)) fs.rmSync(path.join(marks, f))
+    n += 1
+    const said = []
+    const one = (args) => {
+      const r = git(['--git-dir', near, ...sw, ...args], { env })
+      said.push(`${args[0]} code ${r.status}${short(r.stderr) ? ` "${short(r.stderr)}"` : ''}`)
+    }
+    one(['update-ref', `refs/probe/n${n}`, commits[n % 4]])
+    one(['push', '--quiet', far, `${commits[n % 4]}:refs/heads/n${n}`])
+    one(['fetch', '--quiet', far, `+refs/heads/n${n}:refs/fetched/n${n}`])
+    // every hook wrote down the git folder it ran for: this side's (near.git), or the far end's (far.git)
+    const ranIn = { near: [], far: [], other: [] }
+    for (const f of fs.readdirSync(marks).sort()) for (const line of fs.readFileSync(path.join(marks, f), 'utf8').split(/\r?\n/).filter(Boolean)) ranIn[/near\.git/.test(line) ? 'near' : /far\.git/.test(line) ? 'far' : 'other'].push(f)
+    const list = (a) => (a.length ? `${a.length} (${[...new Set(a)].join(', ')})` : 'none')
+    note(`${what.startsWith('BOTH') && ranIn.near.length + ranIn.other.length ? 'PROBLEM' : 'MEASURED'} hooks of every name, ${what}: ${said.join('; ')}. Hooks that ran in this side's git folder: ${list(ranIn.near)}; at the far end, a folder of this machine, which the switches do not reach and are not meant to: ${list(ranIn.far)}${ranIn.other.length ? `; elsewhere: ${list(ranIn.other)}` : ''}`)
+  }
+  note(`MEASURED the list of events that is switched off holds ${EVENTS.length} names; with the folder that is ${folder.length + off.length} more words on a call of git`)
+  round('no switch, settings define hooks', [], { GIT_CONFIG_GLOBAL: settingsA })
+  round('no switch, settings name a folder and define hooks', [], { GIT_CONFIG_GLOBAL: settingsB })
+  round('the folder alone, settings name a folder and define hooks', folder, { GIT_CONFIG_GLOBAL: settingsB })
+  round('the list alone, settings name a folder and define hooks', off, { GIT_CONFIG_GLOBAL: settingsB })
+  round('BOTH switches, settings name a folder and define hooks', [...folder, ...off], { GIT_CONFIG_GLOBAL: settingsB })
+  round('BOTH switches, no setting', [...folder, ...off], {})
+}
+
+try {
+  if (process.argv.includes('events')) events()
+} catch (e) {
+  note(`PROBLEM events: ${short(e?.stack ?? e)}`)
+}
 try {
   if (!process.argv.includes('no-hour')) await theHour()
 } catch (e) {

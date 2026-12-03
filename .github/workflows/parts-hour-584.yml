@@ -44,8 +44,8 @@ jobs:
           OUT="$(cygpath -u "$RUNNER_TEMP")/parts-hour-584"
           mkdir -p "$OUT"
           command -v git
-          node .github/parts-proof-584/hour.mjs clock 2>&1 | tee "$OUT/hour.txt"
-          { echo '```'; cut -c1-900 "$OUT/hour.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          node .github/parts-proof-584/hour.mjs no-hour no-hooks events 2>&1 | tee "$OUT/hour.txt"
+          { echo '```'; cut -c1-1500 "$OUT/hour.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           exit 0
       - name: what was found, as files
         if: always()
@@ -79,7 +79,7 @@ jobs:
         run: |
           if not exist "%RUNNER_TEMP%\parts-hour-584" mkdir "%RUNNER_TEMP%\parts-hour-584"
           where git
-          node .github/parts-proof-584/hour.mjs > "%RUNNER_TEMP%\parts-hour-584\hour.txt" 2>&1
+          node .github/parts-proof-584/hour.mjs no-hour no-hooks events > "%RUNNER_TEMP%\parts-hour-584\hour.txt" 2>&1
           type "%RUNNER_TEMP%\parts-hour-584\hour.txt"
           exit /b 0
       - name: what was found, in the summary
@@ -87,7 +87,7 @@ jobs:
         continue-on-error: true
         shell: bash
         run: |
-          { echo '```'; cut -c1-900 "$(cygpath -u "$RUNNER_TEMP")/parts-hour-584/hour.txt" 2> /dev/null; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          { echo '```'; cut -c1-1500 "$(cygpath -u "$RUNNER_TEMP")/parts-hour-584/hour.txt" 2> /dev/null; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           exit 0
       - name: what was found, as files
         if: always()
