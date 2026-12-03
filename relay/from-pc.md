@@ -146,3 +146,11 @@ After BUILDER 7. 11:55:30 UTC, PIN, SETUP AND DOCTOR PASSED.
 Pin 864be6ba9abf7bdd00fc801b4f236971821d2a58; engine 62116dac6f36b935; plan f2af03666bd6ac307fce62e618dae395e2b28eab2a642dec1e8edd7ffdc1e5d8. Setup passed with Node 22.23.5 and npm 10.9.4 paired inside programs. The doctor drew one small 960 x 540 picture on Linux SwiftShader; this is a fixture rehearsal, not proof of the Windows GPU.
 
 END OF ENTRY 18
+
+## PC 19, 5:31 AM Mountain, December 3
+
+After BUILDER 7. 12:30:54 UTC, THE SHORT TEST FAILED.
+FAIL: the picture 0 is 27.03 dB from the reference of the finals, under 99 dB. the picture 500 is 27.55 dB from the reference of the finals, under 99 dB. the picture 1098 is 30.28 dB from the reference of the finals, under 99 dB. the picture 1500 is 26.33 dB from the reference of the finals, under 99 dB. the picture 1728 is 26.97 dB from the reference of the finals, under 99 dB. the picture 2268 is 30.14 dB from the reference of the finals, under 99 dB. the picture 2800 is 27.33 dB from the reference of the finals, under 99 dB. the picture 2952 is 27.50 dB from the reference of the finals, under 99 dB. the picture 3300 is 28.72 dB from the reference of the finals, under 99 dB. the picture 3744 is 26.12 dB from the reference of the finals, under 99 dB. the picture 4200 is 29.52 dB from the reference of the finals, under 99 dB. the picture 4607 is 29.58 dB from the reference of the finals, under 99 dB
+The rehearsal deliberately asked for the 99 dB reference floor on this Linux small fixture. I await the Builder's word for this pin.
+
+END OF ENTRY 19
