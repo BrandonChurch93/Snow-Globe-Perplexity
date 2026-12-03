@@ -2610,3 +2610,76 @@ describe('film-parts: the room on the disk', () => {
     expect(await P.sums({ repo: s.origin, branch: BRANCH, scratch, free: () => need })).toMatchObject({ ok: true, state: 'DONE' })
   })
 })
+
+describe('film-parts: where the films lie', () => {
+  it('only a film that really lies in the render checkout is sent: a record that leads out of it, by a path or by a link, is refused with code 11 before a byte is read', async () => {
+    const root = room()
+    const origin = makeOrigin(root)
+    const bytes = randomBytes(2 * PART + 3)
+    const f = makeFilm(root, { 'One.mp4': bytes })
+    const clone = path.join(root, 'parts')
+    // the same bytes outside the checkout: every sum of the record holds for them
+    const outside = path.join(root, 'elsewhere')
+    fs.mkdirSync(outside)
+    fs.writeFileSync(path.join(outside, 'One.mp4'), bytes)
+    const record = (p: string) => fs.writeFileSync(f.checkFile, JSON.stringify({ ...f.check, files: [{ ...f.check.files[0], path: p }] }, null, 1))
+    const cases: [string, string][] = [
+      ['a path that leads out', '../elsewhere/One.mp4'],
+      ['a full path elsewhere', path.join(outside, 'One.mp4')],
+    ]
+    // a link inside the checkout that leads out (a junction on Windows, which needs no right of its own)
+    fs.symlinkSync(outside, path.join(f.film, 'out', 'linked'), 'junction')
+    cases.push(['a link that leads out', 'out/linked/One.mp4'])
+    for (const [what, p] of cases) {
+      record(p)
+      const w = watched()
+      const e = await refused(sendIt(f, origin, clone, { git: w.git }).run)
+      expect([what, e.code]).toEqual([what, P.CODE.CHECK])
+      expect([what, e.code]).toEqual([what, 11])
+      expect(e.message).toContain('does not lie in the render checkout')
+      expect(e.message).toContain('nothing is sent')
+      // the pin check was not begun, no part was cut, nothing was pushed, and no parts folder was made
+      expect(pinCalls(f.film)).toEqual([])
+      expect(w.of('hash-object')).toEqual([])
+      expect(w.of('push')).toEqual([])
+      expect(fs.existsSync(clone)).toBe(false)
+      expect(headOf(origin)).toBe(null)
+    }
+    // a folder in the film's place is no film
+    fs.mkdirSync(path.join(f.film, 'out', 'deliver', 'Folder.mp4'))
+    record('out/deliver/Folder.mp4')
+    const e = await refused(sendIt(f, origin, clone).run)
+    expect(e.code).toBe(P.CODE.CHECK)
+    expect(e.message).toContain('is no plain file')
+    // with the film named where it lies, by a path that goes out and comes back in as well, the same line sends
+    record(`../${path.basename(f.film)}/out/deliver/One.mp4`)
+    expect(await sendIt(f, origin, clone).run).toMatchObject({ ok: true, state: 'DONE' })
+    const out = path.join(root, 'one.mp4')
+    expect((await P.join({ repo: origin, branch: BRANCH, name: 'One.mp4', out, scratch: path.join(root, 'scratch') })).ok).toBe(true)
+    expect(fs.readFileSync(out).equals(bytes)).toBe(true)
+  })
+
+  it('the record itself lies in the render checkout: one that a link leads to from elsewhere is not read (code 11)', async () => {
+    const root = room()
+    const origin = makeOrigin(root)
+    const f = makeFilm(root, { 'One.mp4': randomBytes(PART + 3) })
+    const clone = path.join(root, 'parts')
+    // the folder of the record is moved out of the checkout, and a link stands in its place
+    const handoff = path.dirname(f.checkFile)
+    const outside = path.join(root, 'elsewhere')
+    fs.renameSync(handoff, outside)
+    fs.symlinkSync(outside, handoff, 'junction')
+    expect(JSON.parse(fs.readFileSync(f.checkFile, 'utf8')).verdict).toBe('PASS')
+    const w = watched()
+    const e = await refused(sendIt(f, origin, clone, { git: w.git }).run)
+    expect(e.code).toBe(P.CODE.CHECK)
+    expect(e.message).toContain('does not lie in the render checkout')
+    expect(pinCalls(f.film)).toEqual([])
+    expect(w.of('push')).toEqual([])
+    expect(headOf(origin)).toBe(null)
+    // back in its place, the same line sends
+    fs.rmSync(handoff, { recursive: true, force: true })
+    fs.renameSync(outside, handoff)
+    expect(await sendIt(f, origin, clone).run).toMatchObject({ ok: true, state: 'DONE' })
+  })
+})

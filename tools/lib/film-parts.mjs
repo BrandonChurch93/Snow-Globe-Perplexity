@@ -1068,6 +1068,16 @@ export function parseAuthor(text) {
 export function readCheck(film) {
   const file = path.join(film, 'out', 'work', 'handoff', 'check.json')
   const run = `Run in ${film}: node tools/handoff.mjs check`
+  // WHERE THE RECORD AND THE FILMS REALLY LIE. A record names its films by path. Only what really lies in the render
+  // checkout is read and sent: a path that leads out of it, by its name or by a link on the way, would send a file
+  // of this machine that the render never made. The record itself is held to the same.
+  const home = realOf(film)
+  const inHome = (p) => {
+    const rel = path.relative(home, p)
+    return rel !== '' && rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel)
+  }
+  const outOfHome = (what, real) => fail(CODE.CHECK, `${what} does not lie in the render checkout ${home}: it leads to ${real}. Only what lies in the checkout itself is read; nothing is sent. ${run}`)
+  if (fs.existsSync(file) && !inHome(realOf(file))) outOfHome(`the record of the files' check at ${file}`, realOf(file))
   let c
   try {
     c = JSON.parse(fs.readFileSync(file, 'utf8'))
@@ -1090,7 +1100,15 @@ export function readCheck(film) {
     if (!isCount(f.bytes) || f.bytes < 1) bad(`gives no size above 0 for "${f.name}"`)
     if (typeof f.sha256 !== 'string' || !hex(64).test(f.sha256)) bad(`gives no SHA-256 of 64 hex for "${f.name}"`)
   }
-  return { file, pin: c.pin, engine: c.engine, planSha256: c.planSha256, files: c.files.map((f) => ({ name: f.name, path: path.resolve(film, f.path), bytes: f.bytes, sha256: f.sha256 })) }
+  const files = c.files.map((f) => {
+    // the place the bytes are read from is the real one that was looked at here, not the named one once more
+    const real = realOf(path.resolve(film, f.path))
+    if (!inHome(real)) outOfHome(`"${f.name}", which the record of the files' check at ${file} names at ${f.path},`, real)
+    const there = look(real)
+    if (there && !there.isFile()) bad(`names "${f.name}" at ${real}, which is no plain file`)
+    return { name: f.name, path: real, bytes: f.bytes, sha256: f.sha256 }
+  })
+  return { file, pin: c.pin, engine: c.engine, planSha256: c.planSha256, files }
 }
 
 /**
