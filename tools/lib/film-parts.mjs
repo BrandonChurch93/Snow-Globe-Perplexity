@@ -3095,10 +3095,26 @@ function takeMark(mark, w, isAlive = alive, hourOf = beganOf) {
           }
           try {
             let claimed = false
+            /** The empty file that this call lays at the mark's name, as the system shows that very file right after. */
+            let own = null
             try {
               // one step that only one call can win, also against a call of a version before 1.4.1
-              fs.closeSync(fs.openSync(p, 'wx'))
+              const fd = fs.openSync(p, 'wx')
               claimed = true
+              let made = null
+              try {
+                made = fs.fstatSync(fd, { bigint: true })
+              } catch {
+                // the system does not say which file this is: then it is never taken away below
+              } finally {
+                fs.closeSync(fd)
+              }
+              try {
+                const at = made ? look(p) : null
+                if (at && at.isFile() && at.nlink === 1n && at.size === 0n && at.ino === made.ino && at.dev === made.dev) own = at
+              } catch {
+                // as above
+              }
             } catch (e) {
               if (e?.code !== 'EEXIST') throw e
             }
@@ -3107,10 +3123,12 @@ function takeMark(mark, w, isAlive = alive, hourOf = beganOf) {
                 sweep(p)
                 put(beside())
               } catch (e) {
-                // the name is given back as it was found: under the right no other call has put anything there
+                // THE NAME IS GIVEN BACK AS IT WAS FOUND, IF THE VERY FILE THAT THIS CALL LAID THERE STILL STANDS THERE
+                // (from version 1.4.2 on): the same file by what the system says of it, with one name, empty and
+                // untouched since. A file is never taken away for being empty at that name: another's stays.
                 try {
-                  const st = look(p)
-                  if (st && st.isFile() && st.size === 0n) fs.unlinkSync(p)
+                  const st = own ? look(p) : null
+                  if (st && st.isFile() && st.nlink === 1n && st.size === 0n && st.ino === own.ino && st.dev === own.dev && st.mtimeNs === own.mtimeNs) fs.unlinkSync(p)
                 } catch {
                   // an empty mark stays: the next call takes it over
                 }

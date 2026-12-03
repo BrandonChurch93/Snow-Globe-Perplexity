@@ -5433,6 +5433,85 @@ describe("film-parts: the tool's marks are written through to the disk before th
     expect(fs.readdirSync(clone)).toEqual(['film-parts.json'])
   })
 
+  it("when the making of the mark of a send at work fails after its empty file was laid at the mark's name, the call takes away only the very file that it laid there: another's empty file that came to that name meanwhile stays", async () => {
+    const root = room()
+    const origin = makeOrigin(root)
+    const f = makeFilm(root, THREE())
+    const refusal = (code: string, syscall: string) => Object.assign(new Error(`${code}: the system refused, ${syscall}`), { code, syscall, errno: -1 })
+    /** A parts folder with its mark, and a send in it whose line cannot be written through under its other name; `meanwhile` runs right before the system says so. */
+    const failing = async (folder: string, meanwhile: (mark: string) => void) => {
+      const clone = path.join(root, folder)
+      fs.mkdirSync(clone)
+      fs.writeFileSync(path.join(clone, 'film-parts.json'), P.PARTS_FOLDER_MARK)
+      const real = { open: fs.openSync, close: fs.closeSync, fsync: fs.fsyncSync }
+      const open = new Map<number, string>()
+      vi.spyOn(fs, 'openSync').mockImplementation(((p2: fs.PathLike, ...more: unknown[]) => {
+        const fd = (real.open as (...a: unknown[]) => number)(p2, ...more)
+        open.set(fd, String(p2))
+        return fd
+      }) as typeof fs.openSync)
+      vi.spyOn(fs, 'closeSync').mockImplementation((fd) => {
+        open.delete(fd)
+        return real.close(fd)
+      })
+      let failed = 0
+      vi.spyOn(fs, 'fsyncSync').mockImplementation((fd) => {
+        if (!/film-parts\.at-work\.[0-9]+-[0-9a-f]{8}\.new$/.test(open.get(fd) ?? '')) return real.fsync(fd)
+        failed++
+        meanwhile(path.join(clone, 'film-parts.at-work'))
+        throw refusal('EIO', 'fsync')
+      })
+      let e
+      try {
+        e = await refused(sendIt(f, origin, clone).run)
+      } finally {
+        vi.restoreAllMocks()
+      }
+      expect(failed).toBe(1)
+      expect(e.code).toBe(P.CODE.DISK)
+      expect(e.code).toBe(42)
+      expect(e.message).toMatch(/the system refused a step of the work \(EIO at fsync\)/)
+      return clone
+    }
+    const head = headOf(origin)
+
+    // 1. nobody touched the name meanwhile: the empty file at the mark's name is this call's own, and it goes, with
+    //    the line under its other name and the right. The same line goes on at once
+    let laid: { size: bigint; nlink: bigint } | null = null
+    const one = await failing('one', (mark) => {
+      const st = fs.lstatSync(mark, { bigint: true })
+      laid = { size: st.size, nlink: st.nlink }
+    })
+    expect(laid).toEqual({ size: 0n, nlink: 1n })
+    expect(fs.readdirSync(one)).toEqual(['film-parts.json'])
+    expect(headOf(origin)).toBe(head)
+
+    // 2. another's empty file came to the mark's name meanwhile (it was laid outside and given that name by one
+    //    step, so it is another file than the one this call laid there): it stays, the very file, and empty
+    const another = path.join(root, 'another')
+    let its: bigint | null = null
+    const two = await failing('two', (mark) => {
+      fs.writeFileSync(another, '')
+      its = fs.lstatSync(another, { bigint: true }).ino
+      expect(fs.lstatSync(mark, { bigint: true }).ino).not.toBe(its)
+      fs.renameSync(another, mark)
+    })
+    expect(its).not.toBe(null)
+    expect(fs.readdirSync(two).sort()).toEqual(['film-parts.at-work', 'film-parts.json'])
+    const stands = fs.lstatSync(path.join(two, 'film-parts.at-work'), { bigint: true })
+    expect({ ino: stands.ino, size: stands.size, nlink: stands.nlink, file: stands.isFile() }).toEqual({ ino: its, size: 0n, nlink: 1n, file: true })
+
+    // 3. bytes that another wrote into the file at the mark's name meanwhile stay too
+    const three = await failing('three', (mark) => fs.writeFileSync(mark, 'a note\n'))
+    expect(fs.readdirSync(three).sort()).toEqual(['film-parts.at-work', 'film-parts.json'])
+    expect(fs.readFileSync(path.join(three, 'film-parts.at-work'), 'utf8')).toBe('a note\n')
+    expect(headOf(origin)).toBe(head)
+
+    // and where nothing was in the way (1), the same line goes on to the end
+    expect(await sendIt(f, origin, one).run).toMatchObject({ ok: true, state: 'DONE', whole: true, sent: { parts: 8 } })
+    expect(fs.readdirSync(one)).toEqual(['film-parts.json'])
+  })
+
   it('a folder is written through in the way the system allows: opened for reading, and where the system refuses that, opened for reading and writing; where it refuses both, the answer is no, nothing is thrown and nothing is left open', () => {
     const dir = room()
     fs.writeFileSync(path.join(dir, 'stand-in'), '')
