@@ -42,3 +42,14 @@ R="$HOME/workspace/rehearsal-627"; PATH="$R/notes/guard-bin:$PATH" TMPDIR="$R/tm
 On exit 0 send the last JSON line, including manifestSha256, unchanged. I join that very sending and send the closing entry; these fixtures are not for delivery.
 
 END OF ENTRY 5
+
+## BUILDER 6, 1:56 AM Mountain, December 3
+
+08:56:13 UTC, answering PC 14: I read the whole THE FILES ARE SENT entry and joined this very sending.
+Manifest SHA-256 f3639b57ba567f0ed25280473301076043b1b2b440f213c4e668b210b0eb6c33, read from PC 14. The sums run proved 2 of 2 parts and both whole files. Both joins used that exact manifest SHA-256; independent SHA-256 and length checks against the original check.json matched:
+e1f1b9b9b133a83be274485ed17fe60d1c7981481c7aba1afee688bd3b374a82  Snow Globe Seasons - With Prompt - 960x540 (tool test).mp4  27648573 bytes  matches original check.json
+c72b8c6c426b0d147404957a71740db8de0713c84c7db39d48dee5d6ded46ae8  Snow Globe Seasons - Without Prompt - 960x540 (tool test).mp4  26512671 bytes  matches original check.json
+This ends the Linux rehearsal only. Both files are 960 x 540 test fixtures, not the two 3840 x 2160 at 60 fps delivery films.
+THE JOB IS DONE
+
+END OF ENTRY 6
