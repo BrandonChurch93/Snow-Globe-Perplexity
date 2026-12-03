@@ -31,6 +31,25 @@ export interface AppDeps {
   params: Params
   ready: Promise<void>
   context?: ContextWatch | null
+  /** A page that keeps its visitor out until all of it is ready (src/loader). Every other page has none. */
+  gate?: Gate | null
+}
+
+/**
+ * What the pre-loader holds the page by (src/loader/index.ts). The app loads and makes as it always did, behind the first
+ * still: the canvas comes in, the controls arrive and a press is answered only once `opened` is over.
+ */
+export interface Gate {
+  /** Over when all the page can ever need is fetched, made and warmed. */
+  opened: Promise<void>
+  /** Whether the frame that begins draws nothing, because work is done aside in its place. */
+  idle(): boolean
+  /** A frame that was drawn and counted, by its length in seconds: the same frames the governor hears. */
+  frame(seconds: number): void
+  /** Over when every file of the picture is in: the sound's files are asked for after it. */
+  pictures: Promise<void>
+  /** The sound as the app made it, or none where the page has none. */
+  sound(engine: SoundEngine | null): void
 }
 
 type Playing = AppState['playing']
@@ -66,7 +85,7 @@ const CONTROL = 'button, a[href], input, select, textarea, summary, [role="butto
  * frames are few the wait is over on a canvas that has hardly begun to show, so the fade is cut short as the still goes.
  * What it gives back keeps the still where it is: for a canvas that lost its picture while it came in.
  */
-export function reveal(canvas: HTMLCanvasElement, page: Pick<Window, 'firstStill' | 'setTimeout'>, gone: () => void): () => void {
+export function reveal(canvas: HTMLCanvasElement, page: Pick<Window, 'firstStill' | 'setTimeout'>, gone: () => void, when?: Promise<void>): () => void {
   let over = false
   const done = (): void => {
     if (over) return
@@ -75,11 +94,17 @@ export function reveal(canvas: HTMLCanvasElement, page: Pick<Window, 'firstStill
     gone()
     page.firstStill?.end()
   }
-  if (page.firstStill) {
-    canvas.addEventListener('transitionend', done, { once: true })
-    page.setTimeout(done, REVEAL_MS)
-  } else done()
-  canvas.dataset.live = ''
+  const show = (): void => {
+    if (page.firstStill) {
+      canvas.addEventListener('transitionend', done, { once: true })
+      page.setTimeout(done, REVEAL_MS)
+    } else done()
+    canvas.dataset.live = ''
+  }
+  // Behind a pre-loader (`when`) the canvas comes in when the whole page is ready, not at its first picture, and never
+  // once the picture is gone: the still is kept then, and the canvas stays out of sight.
+  if (when) void when.then(() => over || show())
+  else show()
   return () => void (over = true)
 }
 
@@ -131,6 +156,8 @@ export function startApp(d: AppDeps): AppBridge {
   let autopilot: Autopilot | null = null
   let looping: LoopPlayer | null = null
   let ready = false
+  // Behind a pre-loader the page is not the visitor's yet: no controls, and no press is answered, until its gate opens.
+  let open = !d.gate
   let diagnostic = ''
   let engine: SoundEngine | null = null
   let soundAvailable = audioShips
@@ -145,7 +172,7 @@ export function startApp(d: AppDeps): AppBridge {
   let box = ''
   let pointer = -1
   let asked = false
-  let onFrame: ((seconds: number) => void) | null = null
+  let onFrame: ((seconds: number) => void) | null = d.gate?.frame ?? null
   let told = params.season
   let stepMs = 0
   let budget = STEP_BUDGET_MS
@@ -165,7 +192,7 @@ export function startApp(d: AppDeps): AppBridge {
 
   // A page whose picture is gone names the season of its still and no change under way: nothing moves on it any more.
   const state = (): AppState => ({
-    ready,
+    ready: ready && open,
     season: laid ?? session.season,
     target: gone ? null : session.target,
     busy: !gone && playing === 'live' && session.busy,
@@ -338,6 +365,8 @@ export function startApp(d: AppDeps): AppBridge {
 
   const shake = (to: string | null): boolean => {
     if (gone || playing !== 'live' || !ready) return false
+    // Behind a pre-loader no press is answered before its gate opens.
+    if (!open) return false
     const season = to === null ? session.shake() : session.goTo(to)
     if (!season) return false
     loader.hold(season, d.stage.expect?.(season))
@@ -457,6 +486,8 @@ export function startApp(d: AppDeps): AppBridge {
     next = requestAnimationFrame(frame)
     const dt = last === null ? 0 : Math.max(0, (ms - last) / 1000)
     last = ms
+    // Behind a pre-loader a frame nobody sees is not drawn while the seasons are made: the making takes its time instead.
+    if (d.gate?.idle()) return
     fit()
     const seed = 1 + (count++ % 600) * 0.618
     let pose: Pose
@@ -511,7 +542,7 @@ export function startApp(d: AppDeps): AppBridge {
       if (drawn === 2) {
         ready = true
         doc.dataset.firstPicture = '1'
-        keepStill = reveal(canvas, window, () => window.removeEventListener('resize', placeStill))
+        keepStill = reveal(canvas, window, () => window.removeEventListener('resize', placeStill), d.gate?.opened)
         markFirst()
         governor.rest()
       } else if (ready && dt > 0) {
@@ -653,6 +684,12 @@ export function startApp(d: AppDeps): AppBridge {
       face = controls.mountInterface(ui, bridge)
       mounted = true
     }
+    // Behind a pre-loader the sound is last: its script and its files are asked for when every file of the picture is in.
+    // A page that will have no sound says so to its gate, which else would wait for one.
+    if (d.gate) {
+      if (audioShips && !probing && !gone) await d.gate.pictures
+      if (!audioShips || probing || gone) d.gate.sound(null)
+    }
     if (!audioShips || probing || gone) return
     const audio = await loadAudio()
     // The sound that arrives after the picture is gone is not made: a page on its still plays nothing.
@@ -660,12 +697,21 @@ export function startApp(d: AppDeps): AppBridge {
     if (!audio) {
       soundAvailable = false
       tell()
-      return
+      return void d.gate?.sound(null)
     }
     engine = audio.createSoundEngine({ index: audioIndex, baseUrl: audioBase(), afterFirstPicture, seasons: [...config.seasons] })
     soundAvailable = engine.available()
     engine.setSeason((told = session.target ?? session.season), true)
     engine.setMuted(muted())
+    tell()
+    d.gate?.sound(engine)
+  })
+
+  // The gate opens: the page is the visitor's from here on. The interface is told, and its controls arrive as the canvas
+  // comes in (`reveal`). The loader hears no more frames.
+  void d.gate?.opened.then(() => {
+    open = true
+    onFrame = null
     tell()
   })
 
