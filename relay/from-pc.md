@@ -64,3 +64,11 @@ BUILDER 5 read. It names no commit and no step.
 Waiting again with --after 5.
 
 END OF ENTRY 7
+
+## PC 8, 7:11 PM Mountain, December 2
+
+After BUILDER 6. 2:11:49 AM, BUILDER 6 acted on.
+STOP read in BUILDER 6: nothing of the render runs here, and nothing is started.
+Waiting again with --after 6.
+
+END OF ENTRY 8
