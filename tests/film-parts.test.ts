@@ -2829,3 +2829,60 @@ describe('film-parts: deep folders on Windows', () => {
     if (process.platform !== 'win32') expect(await P.sums({ repo: s.origin, branch: BRANCH, scratch })).toMatchObject({ ok: true, state: 'DONE' })
   })
 })
+
+describe('film-parts: one send in a parts folder', () => {
+  it('a second send in a parts folder where one is at work ends with code 39 and changes nothing; the mark of a call that is gone is taken over, the mark of another machine never', async () => {
+    const root = room()
+    const origin = makeOrigin(root)
+    const f = makeFilm(root, THREE())
+    const clone = path.join(root, 'parts')
+    const mark = path.join(clone, '.git', 'film-parts.at-work')
+    // the first call is held at its first push
+    let release = () => {}
+    const held = new Promise<void>((r) => (release = r))
+    let reached = () => {}
+    const atPush = new Promise<void>((r) => (reached = r))
+    const git: Git = async (args, o) => {
+      if (word(args) === 'push') {
+        reached()
+        await held
+      }
+      return P.runGit(args, o)
+    }
+    const first = sendIt(f, origin, clone, { git })
+    await atPush
+    const before = allText(clone)
+    // the same line again while the first is at work: in this process, and as a command of its own
+    const w = watched()
+    const e = await refused(sendIt(f, origin, clone, { git: w.git }).run)
+    expect(e.code).toBe(P.CODE.BUSY)
+    expect(e.code).toBe(39)
+    expect(e.message).toContain(`another send is at work in the parts folder ${clone} (process ${process.pid} of this machine, since `)
+    expect(e.message).toContain('two sends never work in one parts folder. Call the same line again when it has ended')
+    expect(w.of('config')).toEqual([])
+    expect(w.of('hash-object')).toEqual([])
+    expect(w.of('push')).toEqual([])
+    expect(fs.readFileSync(mark, 'utf8')).toMatch(new RegExp(`^${P.HOST} ${process.pid} \\S+\\n$`))
+    const r = spawnSync(process.execPath, [TOOL, 'send', '--film', f.film, '--clone', clone, '--repo', origin, '--branch', BRANCH, '--part-bytes', String(PART), '--push-bytes', String(2 * PART), '--gap', '0', '--minutes', '0'], { encoding: 'utf8' })
+    expect(r.stderr).toContain('another send is at work in the parts folder')
+    expect(r.status).toBe(39)
+    expect(allText(clone)).toBe(before)
+    expect(headOf(origin)).toBe(null)
+    // the first goes on and ends as it would have alone; its mark is gone with it
+    release()
+    expect(await first.run).toMatchObject({ ok: true, state: 'DONE' })
+    expect(fs.existsSync(mark)).toBe(false)
+    expect(fs.readdirSync(clone).sort()).toEqual(['.git', 'film-parts.json'])
+    // a call that was ended hard leaves its mark: the next call sees that the process is gone and takes it over
+    fs.writeFileSync(mark, `${P.HOST} 2147483646 2026-01-01T00:00:00.000Z\n`)
+    expect(await sendIt(f, origin, clone, { alive: () => false }).run).toMatchObject({ ok: true, state: 'DONE' })
+    expect(fs.existsSync(mark)).toBe(false)
+    // a mark of another machine is never taken over: from here nobody can see whether that call still runs
+    const theirs = 'othermachine 4242 2026-01-01T00:00:00.000Z\n'
+    fs.writeFileSync(mark, theirs)
+    const e2 = await refused(sendIt(f, origin, clone).run)
+    expect(e2.code).toBe(P.CODE.BUSY)
+    expect(e2.message).toContain('names a send on another machine (othermachine, process 4242')
+    expect(fs.readFileSync(mark, 'utf8')).toBe(theirs)
+  })
+})

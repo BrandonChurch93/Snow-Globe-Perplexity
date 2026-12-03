@@ -1218,11 +1218,11 @@ const sameMap = (a, b) => a.size === b.size && [...a].every(([k, v]) => b.get(k)
 
 /**
  * SEND: the PC's word. Cuts the films of the pin's own check into parts and pushes them, and goes on where origin stands.
- * @param {any} o film, clone, repo, branch; partBytes, pushBytes, tries, wait, gap, minutes; author, trailer; pin, names; log, git, sleep
+ * @param {any} o film, clone, repo, branch; partBytes, pushBytes, tries, wait, gap, minutes; author, trailer; pin, names; log, git, sleep, alive
  * @returns {Promise<any>} the last line, as an object
  */
 export async function send(o) {
-  const ctx = { minutes: o.minutes ?? MINUTES, at: 'before its first step', result: null, sent: () => 0, head: null, left: null, parts: null, log: o.log ?? (() => {}) }
+  const ctx = { minutes: o.minutes ?? MINUTES, at: 'before its first step', result: null, sent: () => 0, head: null, left: null, parts: null, log: o.log ?? (() => {}), giveBack: null }
   try {
     return await sending(o, ctx)
   } catch (e) {
@@ -1234,6 +1234,8 @@ export async function send(o) {
       return ctx.result({ ok: true, state: 'RUNNING', head: ctx.head, whole: false, left: ctx.left, note })
     }
     fail(CODE.TIME, `${over}. No push of this call reached its end. Call the same line again: it goes on from what origin holds. If it ends here again, give it more --minutes`, ctx.result ? ctx.result({ ok: false, state: 'TIME', head: ctx.head }) : {})
+  } finally {
+    ctx.giveBack?.()
   }
 }
 /** The time of a call of send is over. Thrown and caught inside send; it is never seen outside. */
@@ -1352,6 +1354,8 @@ async function sending(o, ctx) {
   if (fs.existsSync(address)) address = path.resolve(address)
   else allowedWay(plainAddress(address, o.repo ? '--repo' : `the origin of the render checkout ${film}`), o.repo ? '--repo' : `the origin of the render checkout ${film}`, o.ways)
   const gitDir = await partsFolder(git, clone, film, branch)
+  // one send in a parts folder at a time: from here to the end of the call the folder is this call's
+  ctx.giveBack = takeMark(path.join(gitDir, AT_WORK_NAME), sendAtWork(clone), o.alive)
   await signIn(git, address)
   await must(git(['config', 'remote.origin.url', address], { gitDir }), 'naming origin in the parts folder')
   const shown = redact(address)
@@ -1830,10 +1834,10 @@ const HELD = new Set()
  * that is gone (a join that was ended hard) is taken over by the next call, which goes on behind the last proven
  * part. The mark of another machine is never taken over: this machine cannot see whether that join still runs, and
  * the line says what to do. Answers the call that gives the mark back.
- * @param {string} mark @param {string} out @param {(pid: number) => boolean} [isAlive]
+ * @param {string} mark @param {any} w the words of the work that holds it @param {(pid: number) => boolean} [isAlive]
  * @returns {() => void}
  */
-function takeMark(mark, out, isAlive = alive) {
+function takeMark(mark, w, isAlive = alive) {
   const mine = `${HOST} ${process.pid} ${new Date().toISOString()}\n`
   for (let round = 0; round < 8; round++) {
     try {
@@ -1852,7 +1856,7 @@ function takeMark(mark, out, isAlive = alive) {
     }
     // What stands at the mark's name. The tool's own mark is a small plain file: its one line, or nothing at all
     // (made and not yet written). Anything else there is another's and is neither read through, moved nor removed.
-    const foreign = () => fail(CODE.EXISTS, `${mark} is there and is no mark of this tool. It is not touched. Take it away by hand if nobody needs it, or name another --out`, { mark })
+    const foreign = () => fail(w.foreign, `${mark} is there and is no mark of this tool. It is not touched. Take it away by hand if nobody needs it, or name another ${w.other}`, { mark })
     const st = look(mark)
     if (!st) continue
     if (!st.isFile() || st.size > 200n) foreign()
@@ -1868,11 +1872,11 @@ function takeMark(mark, out, isAlive = alive) {
       if (text !== '') foreign()
       // an empty mark: one that is being written this moment, or the rest of a hard end between the two steps
       const age = Date.now() - Number(st.mtimeMs)
-      if (age < 10_000) fail(CODE.BUSY, `another join is taking ${out} this moment; two joins never write one file. Call the same line again when it has ended. Its mark: ${mark}`, { mark })
+      if (age < 10_000) fail(CODE.BUSY, `another ${w.one} is taking ${w.taking} this moment; ${w.never}. Call the same line again when it has ended. Its mark: ${mark}`, { mark })
     } else {
       const atWork = { machine: m[1], process: Number(m[2]), since: m[3] }
-      if (atWork.machine !== HOST) fail(CODE.BUSY, `the mark ${mark} names a join on another machine (${atWork.machine}, process ${atWork.process}, since ${atWork.since}); from here nobody can see whether it still runs, and two joins never write one file. If it has ended, remove that mark and call the same line again`, { mark, atWork })
-      if (atWork.process === process.pid ? HELD.has(mark) : isAlive(atWork.process)) fail(CODE.BUSY, `another join is at work on ${out} (process ${atWork.process} of this machine, since ${atWork.since}); two joins never write one file. Call the same line again when it has ended. Its mark: ${mark}`, { mark, atWork })
+      if (atWork.machine !== HOST) fail(CODE.BUSY, `the mark ${mark} names a ${w.one} on another machine (${atWork.machine}, process ${atWork.process}, since ${atWork.since}); from here nobody can see whether it still runs, and ${w.never}. If it has ended, remove that mark and call the same line again`, { mark, atWork })
+      if (atWork.process === process.pid ? HELD.has(mark) : isAlive(atWork.process)) fail(CODE.BUSY, `another ${w.one} is at work ${w.at} (process ${atWork.process} of this machine, since ${atWork.since}); ${w.never}. Call the same line again when it has ended. Its mark: ${mark}`, { mark, atWork })
     }
     // The mark of a call that is gone. It is taken away only if it is still the one that was read: it is moved
     // aside under a name of this call's own and read again there. A mark that another call took meanwhile goes back.
@@ -1898,8 +1902,17 @@ function takeMark(mark, out, isAlive = alive) {
     }
     fs.rmSync(aside, { force: true, maxRetries: 10, retryDelay: 100 })
   }
-  return fail(CODE.BUSY, `the mark ${mark} changed hands again and again; other joins are at work on ${out}. Call the same line again when they have ended`, { mark })
+  return fail(CODE.BUSY, `the mark ${mark} changed hands again and again; other ${w.many} are at work ${w.at}. Call the same line again when they have ended`, { mark })
 }
+/** The words of the mark of a join at work, and of a send at work (see takeMark). */
+const joinAtWork = (out) => ({ one: 'join', many: 'joins', never: 'two joins never write one file', taking: out, at: `on ${out}`, other: '--out', foreign: CODE.EXISTS })
+const sendAtWork = (clone) => ({ one: 'send', many: 'sends', never: 'two sends never work in one parts folder', taking: `the parts folder ${clone}`, at: `in the parts folder ${clone}`, other: '--clone', foreign: CODE.USAGE })
+/**
+ * THE MARK OF A SEND AT WORK: film-parts.at-work in the git folder of the parts folder, made and read as the mark
+ * of a join is. The line is called again and again on the PC; a call that still runs when the next one comes is
+ * left alone: the second ends with code 39 before it changes anything in the parts folder.
+ */
+const AT_WORK_NAME = `${NAME}.at-work`
 
 /**
  * The last commit of the branch without its files, the manifest, the finished mark, and what the tree holds against
@@ -2165,7 +2178,7 @@ export async function join(o) {
     }
     fs.mkdirSync(path.dirname(out), { recursive: true })
     // from here to the end this call alone reads and writes the unfinished file
-    giveBack = takeMark(mark, out, o.alive)
+    giveBack = takeMark(mark, joinAtWork(out), o.alive)
     // a join that ended between that look and the mark has given the file its name
     const meanwhile = thereAlready()
     if (meanwhile) return meanwhile

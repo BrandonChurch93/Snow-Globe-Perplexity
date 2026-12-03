@@ -43,6 +43,9 @@ const USAGE = `film-parts ${P.VERSION}: films through a branch, in parts under 5
         The address is https or ssh, or a folder of this machine. Another way (http, git, a helper named in
         the address) and an address with a name or a word of access inside it end every word with code 2
         before git is called with it; git itself is told to take no other way either.
+        While it works, the file ${P.NAME}.at-work in the git folder of the parts folder names the call: a second
+        send in the same parts folder ends with code 39 before it changes anything there. The mark of a call
+        that was ended hard is taken over by the next call.
         On Windows git works only so deep: a parts folder or a scratch place whose git folder would pass
         ${P.WIN_GIT_MOST} characters, and a render checkout deeper than ${P.WIN_START_MOST}, end the call with code 2 before git is called.
         The record and every film it names must really lie in --film, with every link followed (code 11).
@@ -75,7 +78,8 @@ Codes: 0 done, 2 a switch is wrong, 3 RUNNING, 10 pin check not passed, 11 check
 15 the minutes were over before a push reached its end, 20 no access,
 21 a push kept failing, 22 origin refused by a rule, 23 the branch moved, 24 the branch holds what the tool did not put there,
 30 manifest wrong, 31 no finished mark yet, 32 part missing, 33 part too many, 34 part wrong, 35 whole file wrong,
-36 the target is there already, 37 no file of that name, 38 no such branch, 39 another join is at work on the target,
+36 the target is there already, 37 no file of that name, 38 no such branch,
+39 another join is at work on the target, or another send in the parts folder,
 40 git missing or failed, 41 fetch failed, 42 the system refused a step on the disk,
 43 origin hands out no branch without its files, or no part by itself (no part was fetched).`
 
