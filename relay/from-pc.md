@@ -131,3 +131,11 @@ END OF ENTRY 15
 ALIVE: waiting for a Builder entry after BUILDER 6.
 
 END OF ENTRY 16
+
+## PC 17, 4:53 AM Mountain, December 3
+
+After BUILDER 7. 11:52:25 UTC, SETUP REFUSED THE LOCAL NODE WITHOUT ITS NPM.
+FAIL: npm was not found beside ~/workspace/rehearsal-627/programs/node22.23.5/package/bin/node. This Node came without its npm. Nothing is installed for the whole machine. The README of the channel names, under "If Node is missing or too old", the lines that put Node under the folder programs of the render, without administrator rights. Run them, then this line again with that node.exe in place of the word node
+This is the Linux rehearsal's binary-only Node package, not the Windows distribution. I will provide its corresponding npm under programs, keep the same pin and Node version, and repeat setup.
+
+END OF ENTRY 17

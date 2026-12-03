@@ -1,0 +1,12 @@
+Snow Globe Seasons: the render handoff, "setup"
+written    2026-12-03T11:52:24.896Z
+clone      ~/workspace/rehearsal-627/f643
+commit     864be6ba9abf7bdd00fc801b4f236971821d2a58
+tool       tools/handoff.mjs, the word setup, Node v22.23.5 on linux x64
+NOTE       this was a run of the tool's own tests (software, small, linux). It is no run of the film
+----------------------------------------------------------------------------------------------------
+----------------------------------------------------------------------------------------------------
+WHERE THE FILES ARE, each by its whole path:
+  THE REPORT   ~/workspace/rehearsal-627/f643/out/work/handoff/report-setup.txt
+----------------------------------------------------------------------------------------------------
+FAIL: npm was not found beside ~/workspace/rehearsal-627/programs/node22.23.5/package/bin/node. This Node came without its npm. Nothing is installed for the whole machine. The README of the channel names, under "If Node is missing or too old", the lines that put Node under the folder programs of the render, without administrator rights. Run them, then this line again with that node.exe in place of the word node
