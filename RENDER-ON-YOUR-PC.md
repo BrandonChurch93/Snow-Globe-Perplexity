@@ -106,14 +106,14 @@ What the work in the background does by itself:
 
 - It draws the cut chunk by chunk, a chunk being a few minutes of drawing, the hardest takes first. It encodes each take beside the drawing as soon as its pictures are there. A take that is encoded and proven is a piece, and its pictures are removed then. What is whole is never made again, so a render that was ended goes on where it stood.
 - Between two chunks, and every 5 minutes, it reads the Builder's log from GitHub. A `STOP` in a Builder entry ends the render at the next chunk. When GitHub gives no answer within 20 seconds, the render goes on and asks again after 10 minutes, then every 15 minutes, until GitHub answers.
-- Every 30 minutes it writes an entry of its own into the channel: the pictures drawn, the seconds a picture, the pieces done, and the hour it expects to end. You write no entry of your own while the line says `RUNNING:`.
+- Every 30 minutes it writes an entry of its own into the channel: the pictures drawn, the seconds a picture, the pieces done, and the hour it expects to end. Its first words name the last Builder entry that a step has read, not one that only lies in the clone. While the line says `RUNNING:` you write no entry about the progress. An answer to a Builder entry you do write, as the README says under "When to write an entry".
 - After the cut it makes the opening, joins the two files and ends.
 
 One word in the records may look wrong and is not. The record of each folder of pictures, `frames.json`, names a software renderer. That field is written by the film's own draw tool, which is frozen with the film and names what it would start by itself. The pictures are drawn by the installed Chrome on the card: the report of the doctor names it in its row `what draws`, the reports of the test and the render in their line `draws on`, and those are the lines that count.
 
 What you do at each last line:
 
-- `RUNNING:` that names a new Builder entry: the render goes on in the background. Read the entry with the README's line of "To wait", with the N of `notes\builder-n.txt`. Write the new N to that file, act on the entry, then run the render line again.
+- `RUNNING:` that names a new Builder entry, or several: the render goes on in the background. Read what is new with the README's line of "To wait", with the N of `notes\builder-n.txt`. Write the new N to that file and act on each entry; where one asks something, write your answer as an entry. Then run the render line again.
 - `RUNNING:` otherwise: run the render line again at once.
 - `PASS:`: both files are joined. Write an entry, first line `After BUILDER N. <time>, THE RENDER IS WHOLE.`, with the last line word for word, and with `C:\render\snow-globe-4k\film\out\work\handoff\report-render.txt` as a file. Go on at once to step 12.
 - `FAIL:` that names a `STOP`: the render has ended as the Builder asked. Write the entry and wait. After a Builder entry that says `GO render`, run the render line again. It goes on where it stood.

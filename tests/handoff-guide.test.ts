@@ -89,8 +89,22 @@ describe('the guide of the render', () => {
     expect(headings).toContain(F.SEND_SECTION)
     expect(headings).toContain(L.PROGRAMS_SECTION)
     expect(readme).toContain(`## ${L.NODE_SECTION}`)
-    for (const name of ['To wait', 'After a restart of yourself', L.NODE_SECTION]) expect(guide).toContain(`"${name}"`)
-    for (const name of ['To wait', 'After a restart of yourself']) expect(readme).toContain(`## ${name}`)
+    for (const name of ['To wait', 'After a restart of yourself', 'When to write an entry', L.NODE_SECTION]) expect(guide).toContain(`"${name}"`)
+    for (const name of ['To wait', 'After a restart of yourself', 'When to write an entry']) expect(readme).toContain(`## ${name}`)
+  })
+
+  it('says of the entries while the render runs what the page of the channel says', () => {
+    // the render writes the entry of the half hour by itself, and an answer to the Builder is written all the same
+    const when = readme.slice(readme.indexOf('## When to write an entry'))
+    expect(when).toContain("- While a render runs: at least every 30 minutes, with the pictures done, the seconds a picture and the hour you expect it to end. The render's watching line writes this entry by itself.")
+    expect(when).toContain('- Answers to what the Builder asked.')
+    expect(guide).toContain('While the line says `RUNNING:` you write no entry about the progress. An answer to a Builder entry you do write, as the README says under "When to write an entry".')
+    expect(guide).toContain('where one asks something, write your answer as an entry. Then run the render line again.')
+    expect(guide).not.toContain('You write no entry of your own')
+    // the entry of the render names what was read, as the tool has it
+    expect(guide).toContain('Its first words name the last Builder entry that a step has read, not one that only lies in the clone.')
+    expect(F.newBuilderWords(1, 3)).toBe('BUILDER 2 to 3 are new in the channel')
+    expect(guide).toContain('- `RUNNING:` that names a new Builder entry, or several: the render goes on in the background.')
   })
 
   it('names the numbers of the short test and the render as the tool has them', () => {
