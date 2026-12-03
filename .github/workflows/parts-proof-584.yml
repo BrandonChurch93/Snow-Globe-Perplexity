@@ -1,32 +1,25 @@
 # Order 584, Ruling 598 point 6: film-parts on a hosted Windows machine, to turn UNKNOWN into MEASURED where a
 # hosted machine can. This flow and .github/parts-proof-584 live on this rehearsal branch alone and never reach
 # main. It starts on a push to this one branch, has no timer, and uses no secret: one job is given the token of
-# the run itself with leave to write, for one small real sending to a rehearsal branch of its own. Sixteen real
-# sendings stand on origin from the runs before this one (rehearsal/584-windows-parts with 59,000,000 bytes in
-# parts of 45 MiB, and -2 to -16 with 6,000,000 bytes in two parts each, every one with a hard break). This run
-# (19) is for Order 652: the tool is 1.4.4. No mark gets its name by a step that writes over what stands there:
-# each gets it by a second name for its written file, which the system refuses where anything stands. Outside
-# a parts folder that carries the tool's mark, what a hard end left is never taken over: the call ends with
-# code 39 and the way on as one line. A disk that gives a file no second name can hold no parts folder (code
-# 42 before anything is sent). The last line of JSON carries the field way, one word out of a closed list.
-# NOTHING IS MEASURED ANEW ABOUT POWERSHELL IN THIS RUN: what run 17 measured stands. order644.mjs runs
-# without its second and its fourth step (the hour of a process, the home folder of the user).
-# The run makes one more of the small sendings, the seventeenth. It runs all tests (150), among them the two of
-# a whole sending beside hooks that write a mark when they run, and the tests of the marks. In the two jobs of
-# the tests, order644.mjs asks git itself what it sees of hooks in a git folder of the tool during a whole
-# sending (once for the machine as it is, once under a settings file of the proof's own), and asks the system
-# whether a folder can be written through. The repeat
-# jobs run the test of a hard end in the middle of the shallow fetch twenty times each, and the two of a hard
-# end while git writes a name or its settings ten times each, as run 15 did: they must stay green under 1.4.4.
-# It also runs the plan, the calls without access and the long paths, and reads the first sending again.
-# GIT AS A PC FINDS IT. A PC finds git as cmd\git.exe, a small starter that starts the real git. The hosted
-# machine by itself finds the real git first, and so does every step under bash. The steps that are to find git
-# as a PC does (the jobs windows-tests-starter, windows-repeat-starter and windows-sending) run under cmd with
-# the starter's folder first on the path.
-# WHAT THE RUNS BEFORE ASKED AGAIN AND AGAIN (a head that is large by itself, 80 times in run 14 with no
-# failure, and the test of run 6) is not asked again here: the time of the repeat jobs goes to the hard ends.
-# Every step goes on after a failure and every job ends green: a red run sends a mail. What was found stands in
-# the log, in the summary of the job and in its artifact, as lines that begin with MEASURED or PROBLEM.
+# the run itself with leave to write, for one small real sending to a rehearsal branch of its own. Seventeen
+# real sendings stand on origin from the runs before this one (rehearsal/584-windows-parts with 59,000,000
+# bytes in parts of 45 MiB, and -2 to -17 with 6,000,000 bytes in two parts each, every one with a hard break).
+# THIS RUN (20) IS SMALL, as Order 656 ruling 7 grants it, on the tool of Orders 656 and 657: version 1.4.5.
+# What it asks: the changed places; the line of the way on, run as it stands in the shell it is written for
+# (PowerShell: Windows PowerShell 5.1 and PowerShell 7); a call without a word; a signal that the tool takes
+# while a join holds its mark (on Windows the tool's own ending for Ctrl+C is set off from inside, since no
+# program can send another such a signal there: a stand-in, and no key was pressed); a disk that gives a file
+# no second name, made for this run as a disk in a file with exFAT, where the machine lets it be made; and one
+# more real sending, the eighteenth. The repeats of hard ends do not run again: ruling 6 changes no mark.
+# TWO JOBS RUN TESTS. windows-changed runs the tests of the changed places with git as a PC finds it (the small
+# starter cmd\git.exe first on the path, every step under cmd). windows-tests runs the whole file of the tool's
+# tests with git as the hosted machine finds it.
+# THE GATE IS THE CODE WITH WHICH VITEST ENDED, which stands in tests.txt and in the summary as the line
+# "vitest ended with code N". Every step goes on after a failure, so that all that was found is gathered and
+# handed over. THE LAST STEP OF A JOB IS ITS GATE: a job of tests is red unless vitest ended with code 0, and
+# the job of the sending is red where a line begins with PROBLEM. (In the runs before this one every job ended
+# green whatever was found, and the colour of a job said nothing about the tests: run 19 was green with 2
+# failed tests in each of its two jobs of tests.)
 # A hosted machine is not the owner's PC: what is measured here is measured on this machine.
 name: parts proof 584
 
@@ -76,6 +69,46 @@ jobs:
         run: |
           node .github/parts-proof-584/order644.mjs machine hooks through
           exit 0
+      # Order 657, ruling 13: the case made for real where the machine lets it be made. It stops nothing if it fails:
+      # the test on a real disk is skipped then, and its stand-in alone runs
+      - name: a disk that gives a file no second name (exFAT, in a file of this run)
+        continue-on-error: true
+        timeout-minutes: 5
+        shell: pwsh
+        run: |
+          $vhd = Join-Path $env:RUNNER_TEMP 'no-second-name.vhdx'
+          $lines = @(
+            "create vdisk file=`"$vhd`" maximum=300 type=expandable",
+            "select vdisk file=`"$vhd`"",
+            'attach vdisk',
+            'create partition primary',
+            'format fs=exfat quick label=NOLINK',
+            'assign letter=X'
+          )
+          $lines | Set-Content -Encoding ascii (Join-Path $env:RUNNER_TEMP 'disk.txt')
+          diskpart /s (Join-Path $env:RUNNER_TEMP 'disk.txt')
+          if (-not (Test-Path 'X:\')) {
+            'the first way did not make the disk; the second way'
+            try {
+              $d = Get-Disk | Where-Object { $_.Location -eq $vhd }
+              if ($d) {
+                if ($d.PartitionStyle -eq 'RAW') { Initialize-Disk -Number $d.Number -PartitionStyle MBR }
+                if (-not (Get-Partition -DiskNumber $d.Number -ErrorAction SilentlyContinue | Where-Object DriveLetter -eq 'X')) { New-Partition -DiskNumber $d.Number -UseMaximumSize -DriveLetter X | Out-Null }
+                Format-Volume -DriveLetter X -FileSystem exFAT -NewFileSystemLabel NOLINK -Confirm:$false | Out-Null
+              }
+            } catch { "the second way: $_" }
+          }
+          New-Item -ItemType Directory -Force -Path (Join-Path $env:RUNNER_TEMP 'parts-proof-584') | Out-Null
+          $found = Join-Path $env:RUNNER_TEMP 'parts-proof-584\disk.txt'
+          if (Test-Path 'X:\') {
+            New-Item -ItemType Directory -Force -Path 'X:\films' | Out-Null
+            $fs = (Get-Volume -DriveLetter X).FileSystem
+            "FILM_PARTS_NO_LINK_DIR=X:\films" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+            "MEASURED a disk in a file of this run stands at X: with the file system $fs; the test on a real disk runs in X:\films" | Tee-Object -FilePath $found
+          } else {
+            'PROBLEM the disk that gives a file no second name could not be made on this machine: the test on a real disk is skipped, and its stand-in alone runs' | Tee-Object -FilePath $found
+          }
+          exit 0
       - name: npm ci
         continue-on-error: true
         timeout-minutes: 15
@@ -99,7 +132,7 @@ jobs:
         shell: bash
         run: |
           OUT="$(cygpath -u "$RUNNER_TEMP")/parts-proof-584"
-          { echo '```'; cat "$OUT/proof.txt" "$OUT/exit.txt" "$OUT/order644.txt" 2> /dev/null | cut -c1-1500; sed -E 's/\x1b\[[0-9;]*m//g' "$OUT/tests.txt" 2> /dev/null | grep -E '✓|×|FAIL|Tests |Test Files|Duration|vitest ended|MEASURED' | cut -c1-300 | tail -190; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          { echo '```'; cat "$OUT/proof.txt" "$OUT/disk.txt" "$OUT/exit.txt" "$OUT/order644.txt" 2> /dev/null | cut -c1-1500; sed -E 's/\x1b\[[0-9;]*m//g' "$OUT/tests.txt" 2> /dev/null | grep -E '✓|×|FAIL|Tests |Test Files|Duration|vitest ended|MEASURED|STAND-IN' | cut -c1-300 | tail -190; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           exit 0
       - name: what was found, as files
         if: always()
@@ -109,14 +142,21 @@ jobs:
           name: windows-tests
           path: ${{ runner.temp }}/parts-proof-584/*.txt
           if-no-files-found: warn
+      - name: the gate, this job is red unless vitest ended with code 0
+        if: always()
+        shell: bash
+        run: |
+          OUT="$(cygpath -u "$RUNNER_TEMP")/parts-proof-584"
+          line="$(tr -d '\r' < "$OUT/tests.txt" | grep -a '^vitest ended with code ' | tail -n 1)"
+          echo "${line:-no line of the end of vitest was found}"
+          [ "$line" = 'vitest ended with code 0' ]
 
-  # the same tests where the name git gives the small starter of Git for Windows (cmd\git.exe), which starts the
-  # real git: so a PC finds git when Git for Windows was installed as it installs itself. The hosted machine by
-  # itself finds the real git first, and so does every step that runs under bash: these steps run under cmd
-  tests-starter:
-    name: windows-tests-starter
+  # THE CHANGED PLACES, with git as a PC finds it: the small starter of Git for Windows (cmd\git.exe) first on the
+  # path, and every step that calls the tool under cmd
+  changed:
+    name: windows-changed
     runs-on: windows-latest
-    timeout-minutes: 80
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with:
@@ -127,45 +167,67 @@ jobs:
       - name: the starter of Git for Windows first
         shell: bash
         run: echo 'C:\Program Files\Git\cmd' >> "$GITHUB_PATH"
-      - name: the machine, and how git and all it started are ended on it
+      - name: the machine
         continue-on-error: true
         timeout-minutes: 10
         shell: cmd
         run: |
           where git
-          node .github/parts-proof-584/proof.mjs machine tree
+          node .github/parts-proof-584/proof.mjs machine
           exit /b 0
-      - name: what is left when a tool that started git ends by itself
+      # Order 657, ruling 13: the case made for real where the machine lets it be made. It stops nothing if it fails:
+      # the test on a real disk is skipped then, and its stand-in alone runs
+      - name: a disk that gives a file no second name (exFAT, in a file of this run)
         continue-on-error: true
         timeout-minutes: 5
-        shell: cmd
+        shell: pwsh
         run: |
-          if not exist "%RUNNER_TEMP%\parts-proof-584" mkdir "%RUNNER_TEMP%\parts-proof-584"
-          node .github/parts-proof-584/exit.mjs library > "%RUNNER_TEMP%\parts-proof-584\exit.txt" 2>&1
-          type "%RUNNER_TEMP%\parts-proof-584\exit.txt"
-          exit /b 0
-      # Order 644, with git as a PC finds it: it writes order644.txt beside the other files by itself
-      - name: what git itself says of hooks in a git folder of the tool, and whether a folder can be written through
-        continue-on-error: true
-        timeout-minutes: 15
-        shell: cmd
-        run: |
-          where git
-          node .github/parts-proof-584/order644.mjs machine hooks through
-          exit /b 0
+          $vhd = Join-Path $env:RUNNER_TEMP 'no-second-name.vhdx'
+          $lines = @(
+            "create vdisk file=`"$vhd`" maximum=300 type=expandable",
+            "select vdisk file=`"$vhd`"",
+            'attach vdisk',
+            'create partition primary',
+            'format fs=exfat quick label=NOLINK',
+            'assign letter=X'
+          )
+          $lines | Set-Content -Encoding ascii (Join-Path $env:RUNNER_TEMP 'disk.txt')
+          diskpart /s (Join-Path $env:RUNNER_TEMP 'disk.txt')
+          if (-not (Test-Path 'X:\')) {
+            'the first way did not make the disk; the second way'
+            try {
+              $d = Get-Disk | Where-Object { $_.Location -eq $vhd }
+              if ($d) {
+                if ($d.PartitionStyle -eq 'RAW') { Initialize-Disk -Number $d.Number -PartitionStyle MBR }
+                if (-not (Get-Partition -DiskNumber $d.Number -ErrorAction SilentlyContinue | Where-Object DriveLetter -eq 'X')) { New-Partition -DiskNumber $d.Number -UseMaximumSize -DriveLetter X | Out-Null }
+                Format-Volume -DriveLetter X -FileSystem exFAT -NewFileSystemLabel NOLINK -Confirm:$false | Out-Null
+              }
+            } catch { "the second way: $_" }
+          }
+          New-Item -ItemType Directory -Force -Path (Join-Path $env:RUNNER_TEMP 'parts-proof-584') | Out-Null
+          $found = Join-Path $env:RUNNER_TEMP 'parts-proof-584\disk.txt'
+          if (Test-Path 'X:\') {
+            New-Item -ItemType Directory -Force -Path 'X:\films' | Out-Null
+            $fs = (Get-Volume -DriveLetter X).FileSystem
+            "FILM_PARTS_NO_LINK_DIR=X:\films" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+            "MEASURED a disk in a file of this run stands at X: with the file system $fs; the test on a real disk runs in X:\films" | Tee-Object -FilePath $found
+          } else {
+            'PROBLEM the disk that gives a file no second name could not be made on this machine: the test on a real disk is skipped, and its stand-in alone runs' | Tee-Object -FilePath $found
+          }
+          exit 0
       - name: npm ci
         continue-on-error: true
         timeout-minutes: 15
         shell: bash
         run: npm ci --no-audit --no-fund 2>&1 | tail -5
-      - name: the tests of film-parts
+      - name: the tests of the changed places
         continue-on-error: true
-        timeout-minutes: 60
+        timeout-minutes: 40
         shell: cmd
         run: |
           if not exist "%RUNNER_TEMP%\parts-proof-584" mkdir "%RUNNER_TEMP%\parts-proof-584"
           where git
-          call npx vitest run tests/film-parts.test.ts --reporter=verbose > "%RUNNER_TEMP%\parts-proof-584\tests.txt" 2>&1
+          node node_modules\vitest\vitest.mjs run tests/film-parts.test.ts --reporter=verbose -t "the way on of version 1.4.5|the mark that a hard end left beside a target|takes away the scratch folder that a hard end left|own folder in a scratch place|final name is given only|says in its help|carries the field way|ends a refusal with one line|changes no hands|empty file at a mark|names a number that lives and no hour|gives a file no second name|minutes of a call are a true end|scratch place that cannot be made|word of access|never clones" > "%RUNNER_TEMP%\parts-proof-584\tests.txt" 2>&1
           >> "%RUNNER_TEMP%\parts-proof-584\tests.txt" echo vitest ended with code %ERRORLEVEL%
           type "%RUNNER_TEMP%\parts-proof-584\tests.txt"
           exit /b 0
@@ -175,119 +237,24 @@ jobs:
         shell: bash
         run: |
           OUT="$(cygpath -u "$RUNNER_TEMP")/parts-proof-584"
-          { echo '```'; cat "$OUT/proof.txt" "$OUT/exit.txt" "$OUT/order644.txt" 2> /dev/null | cut -c1-1500; sed -E 's/\x1b\[[0-9;]*m//g' "$OUT/tests.txt" 2> /dev/null | grep -E '✓|×|FAIL|Tests |Test Files|Duration|vitest ended|MEASURED' | cut -c1-300 | tail -190; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          { echo '```'; cat "$OUT/proof.txt" "$OUT/disk.txt" 2> /dev/null | cut -c1-1500; sed -E 's/\x1b\[[0-9;]*m//g' "$OUT/tests.txt" 2> /dev/null | grep -E '✓|×|FAIL|Tests |Test Files|Duration|vitest ended|MEASURED|STAND-IN' | cut -c1-600 | tail -n 120; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           exit 0
       - name: what was found, as files
         if: always()
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
-          name: windows-tests-starter
+          name: windows-changed
           path: ${{ runner.temp }}/parts-proof-584/*.txt
           if-no-files-found: warn
-
-  # tests on a machine of their own, again and again, with git as the hosted machine finds it (the real git): a
-  # send that is ended hard in the middle of its shallow fetch, and then the same line again (Order 638), and a
-  # send that is ended hard while git writes a name or its settings (Order 639)
-  repeat:
-    name: windows-repeat
-    runs-on: windows-latest
-    timeout-minutes: 75
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-      - name: npm ci
-        continue-on-error: true
-        timeout-minutes: 15
-        shell: bash
-        run: npm ci --no-audit --no-fund 2>&1 | tail -5
-      - name: a hard end in the middle of the shallow fetch and the same line again, twenty times
-        continue-on-error: true
-        timeout-minutes: 40
-        shell: bash
-        run: |
-          node .github/parts-proof-584/repeat.mjs 20 "ended hard in the middle of its shallow fetch" "repeat with the real git, a hard end in the middle of the shallow fetch"
-          exit 0
-      - name: a hard end while git writes a name or its settings and the same line again, ten times
-        continue-on-error: true
-        timeout-minutes: 30
-        shell: bash
-        run: |
-          node .github/parts-proof-584/repeat.mjs 10 "ended hard while git" "repeat with the real git, a hard end while a name or the settings are written"
-          exit 0
-      - name: what was found, in the summary
+      - name: the gate, this job is red unless vitest ended with code 0
         if: always()
-        continue-on-error: true
         shell: bash
         run: |
           OUT="$(cygpath -u "$RUNNER_TEMP")/parts-proof-584"
-          { echo '```'; cat "$OUT/repeat.txt" 2> /dev/null | cut -c1-400; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-          exit 0
-      - name: what was found, as files
-        if: always()
-        continue-on-error: true
-        uses: actions/upload-artifact@v4
-        with:
-          name: windows-repeat
-          path: ${{ runner.temp }}/parts-proof-584/*.txt
-          if-no-files-found: warn
-
-  # the same tests of a hard end, again and again, where the name git gives the small starter of Git for Windows,
-  # as a PC finds git
-  repeat-starter:
-    name: windows-repeat-starter
-    runs-on: windows-latest
-    timeout-minutes: 75
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-      - name: the starter of Git for Windows first
-        shell: bash
-        run: echo 'C:\Program Files\Git\cmd' >> "$GITHUB_PATH"
-      - name: npm ci
-        continue-on-error: true
-        timeout-minutes: 15
-        shell: bash
-        run: npm ci --no-audit --no-fund 2>&1 | tail -5
-      - name: a hard end in the middle of the shallow fetch and the same line again, twenty times
-        continue-on-error: true
-        timeout-minutes: 40
-        shell: cmd
-        run: |
-          where git
-          node .github/parts-proof-584/repeat.mjs 20 "ended hard in the middle of its shallow fetch" "repeat with the starter, a hard end in the middle of the shallow fetch"
-          exit /b 0
-      - name: a hard end while git writes a name or its settings and the same line again, ten times
-        continue-on-error: true
-        timeout-minutes: 30
-        shell: cmd
-        run: |
-          node .github/parts-proof-584/repeat.mjs 10 "ended hard while git" "repeat with the starter, a hard end while a name or the settings are written"
-          exit /b 0
-      - name: what was found, in the summary
-        if: always()
-        continue-on-error: true
-        shell: bash
-        run: |
-          OUT="$(cygpath -u "$RUNNER_TEMP")/parts-proof-584"
-          { echo '```'; cat "$OUT/repeat.txt" 2> /dev/null | cut -c1-400; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-          exit 0
-      - name: what was found, as files
-        if: always()
-        continue-on-error: true
-        uses: actions/upload-artifact@v4
-        with:
-          name: windows-repeat-starter
-          path: ${{ runner.temp }}/parts-proof-584/*.txt
-          if-no-files-found: warn
+          line="$(tr -d '\r' < "$OUT/tests.txt" | grep -a '^vitest ended with code ' | tail -n 1)"
+          echo "${line:-no line of the end of vitest was found}"
+          [ "$line" = 'vitest ended with code 0' ]
 
   sending:
     name: windows-sending
@@ -331,14 +298,14 @@ jobs:
         run: |
           node .github/parts-proof-584/proof.mjs again
           exit /b 0
-      # the seventeenth real sending, by the tool as it is delivered
+      # the eighteenth real sending, by the tool as it is delivered
       - name: a real sending in two parts with one hard break, with the leave of this run alone
         continue-on-error: true
         timeout-minutes: 30
         shell: cmd
         env:
           GH_TOKEN: ${{ github.token }}
-          PROOF_BRANCH: rehearsal/584-windows-parts-17
+          PROOF_BRANCH: rehearsal/584-windows-parts-18
           PROOF_BREAK_MS: '300'
           PROOF_BYTES: '6000000'
           PROOF_PART: '4194304'
@@ -362,3 +329,12 @@ jobs:
           name: windows-sending
           path: ${{ runner.temp }}/parts-proof-584/*.txt
           if-no-files-found: warn
+      - name: the gate, this job is red where a line begins with PROBLEM, or where nothing was measured
+        if: always()
+        shell: bash
+        run: |
+          OUT="$(cygpath -u "$RUNNER_TEMP")/parts-proof-584"
+          problems="$(tr -d '\r' < "$OUT/proof.txt" | grep -ac '^PROBLEM' || true)"
+          measured="$(tr -d '\r' < "$OUT/proof.txt" | grep -ac '^MEASURED' || true)"
+          echo "$problems lines begin with PROBLEM, $measured with MEASURED"
+          [ "$problems" = '0' ] && [ "$measured" != '0' ] && [ -n "$measured" ]
