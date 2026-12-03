@@ -84,6 +84,8 @@ const USAGE = `film-parts ${P.VERSION}: films through a branch, in parts under 5
         what a hard end left, and the call takes it over, in one place only: inside a parts folder that
         carries the mark. Everywhere else a name, no bytes and an age prove no owner: the file stays as it
         is and the call ends with a code and the way on (join: see there).
+        Where the same line cannot go on by itself, its last words say what the caller does then by itself:
+        a new folder with --clone, from where the sending goes on from what the branch holds.
         Every call works in a git folder of its own, in ${P.SCRATCH_HOME} in the parts folder, with a record
         beside it. It goes when the call ends. After a hard end (the window closed, the power gone, the whole
         tree ended) it stays, with whatever git left half done in it: a lock, a half pack, the parts of one

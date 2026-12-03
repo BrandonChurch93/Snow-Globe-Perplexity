@@ -2999,6 +2999,10 @@ const RIGHT_WAIT_MS = 25
  * hand: another file for --out, another place for --scratch. Versions before 1.4.3 took such a file over
  * wherever it lay.
  *
+ * THE WAY ON NEEDS NO HAND (from version 1.4.3 on; `w.wayOn`, `w.orElse`). Where the same line cannot go on by
+ * itself, the line of the refusal says what the caller does then by itself: another folder for a send, another
+ * file for a join. Before, three of these lines named a hand that removes a mark.
+ *
  * UNDER A MARK'S OTHER NAME NOTHING IS TAKEN AWAY BY ITS NAME (from version 1.4.2 on). A file <mark>.<process>-<8
  * hex>.new is this tool's only when it holds this tool's whole line: this machine, the number that the name
  * says, a time as this tool writes it. Only such a file, of a process that is gone, is taken away (see sweep).
@@ -3070,7 +3074,7 @@ function takeMark(mark, w, isAlive = alive, hourOf = beganOf) {
       NOBODYS.add(e)
       throw e
     }
-    if (state.is === 'far') fail(CODE.BUSY, `the mark ${p} names a ${w.one} on another machine (${a.machine}, process ${a.process}, since ${a.since}); from here nobody can see whether it still runs, and ${w.never}. If it has ended, remove that mark and call the same line again`, { mark: p, atWork: a })
+    if (state.is === 'far') fail(CODE.BUSY, `the mark ${p} names a ${w.one} on another machine (${a.machine}, process ${a.process}, since ${a.since}); from here nobody can see whether it still runs, and ${w.never}. The mark is not touched. Call the same line again when it has ended there. If its mark stays (a hard end there leaves it, and this machine never takes it over), ${w.wayOn}`, { mark: p, atWork: a })
     if (state.is === 'young') fail(CODE.BUSY, `another ${w.one} is taking ${w.taking} this moment; ${w.never}. Call the same line again when it has ended. Its mark: ${p}`, { mark: p })
     // NUMBER AND HOUR ARE THOSE OF THE MARK (or this very process holds it): that call is at work, and the way on is to wait for it
     if (state.sure) fail(CODE.BUSY, `another ${w.one} is at work ${w.at} (process ${a.process} of this machine, since ${a.since}); ${w.never}. Call the same line again when it has ended.${a.began ? ` It is the very process that wrote the mark: it began at the hour the mark names (${a.began}).` : ''} Its mark: ${p}`, { mark: p, atWork: a, certain: true })
@@ -3233,7 +3237,7 @@ function takeMark(mark, w, isAlive = alive, hourOf = beganOf) {
         refuse(p, state, deep)
       }
       // What a hard end left. It changes hands under the right to it, and under nothing else.
-      if (deep >= TAKING_DEEP) fail(CODE.BUSY, `the mark ${mark} was left by a call that was ended hard, and so were ${TAKING_DEEP} calls in a row while they took it over: ${p} stands. Nothing is touched. If no ${w.one} is at work ${w.at}, remove the files beside ${mark} whose names end with .taking, and call the same line again`, { mark: p })
+      if (deep >= TAKING_DEEP) fail(CODE.BUSY, `the mark ${mark} was left by a call that was ended hard, and so were ${TAKING_DEEP} calls in a row while they took it over: ${p} stands. Nothing is touched, and the same line would end here again. To go on, ${w.wayOn}`, { mark: p })
       const back = take(`${p}.taking`, deep + 1)
       try {
         const now = read(p)
@@ -3265,6 +3269,7 @@ const joinAtWork = (out) => ({
   // THE WAY ON WHERE THE SAME LINE CANNOT GO ON BY ITSELF. It needs no hand: a join writes nothing but its target
   // and the names beside it, so another file for --out is a join of its own, from the first part on.
   wayOn: 'name another file with --out (the join begins there with the first part)',
+  orElse: ' If that process is no join (the system can give the number of a call that was ended hard to another program), name another file with --out: the join begins there with the first part.',
 })
 const sendAtWork = (clone) => ({
   one: 'send',

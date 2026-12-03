@@ -1399,13 +1399,14 @@ describe('film-parts: what the receiving end refuses', () => {
     const e = await refused(P.join(o))
     expect(e.code).toBe(39)
     expect(e.message).toContain(`(process ${LIVING} of this machine, since 2026-12-02T22:54:00.000Z)`)
-    // a join on another machine cannot be seen from here: its mark stands until a hand removes it
+    // a join on another machine cannot be seen from here: its mark is never taken over, and the line names the way on that needs no hand
     const far = `x${P.HOST} ${GONE} 2026-12-02T22:54:00.000Z\n`
     fs.writeFileSync(mark, far)
     const e2 = await refused(P.join(o))
     expect(e2.code).toBe(39)
     expect(e2.message).toContain(`names a join on another machine (x${P.HOST}, process ${GONE}, since 2026-12-02T22:54:00.000Z)`)
-    expect(e2.message).toContain('If it has ended, remove that mark and call the same line again')
+    expect(e2.message).toContain('The mark is not touched. Call the same line again when it has ended there. If its mark stays (a hard end there leaves it, and this machine never takes it over), name another file with --out (the join begins there with the first part)')
+    expect(e2.message).not.toMatch(/remove|by hand/)
     expect(fs.readFileSync(mark, 'utf8')).toBe(far)
     // a mark that names nothing and is of this moment: a join that is just taking the target
     fs.writeFileSync(mark, '')
@@ -1875,6 +1876,7 @@ describe('film-parts: the command', () => {
     expect(text).toContain('What a hard end leaves under that other name (<name>.<process>-<8 hex>.new) is taken away by a later call only when it holds what the tool writes there, whole: the mark of the parts folder, or the line of a call with the number that the name says.')
     expect(text).toContain('Any other file under such a name is never taken away, also one without a byte. In a parts folder that carries the mark it stops nothing. A folder without the mark that holds one is refused with code 2: name a new folder then.')
     expect(text).toContain('An empty file at the name of a mark of a call at work, or of the right beside it (.taking), is a mark in the making. For 10 s a call that finds it ends with code 39. After that it is taken for what a hard end left, and the call takes it over, in one place only: inside a parts folder that carries the mark. Everywhere else a name, no bytes and an age prove no owner: the file stays as it is and the call ends with a code and the way on (join: see there).')
+    expect(text).toContain('Where the same line cannot go on by itself, its last words say what the caller does then by itself: a new folder with --clone, from where the sending goes on from what the branch holds.')
     expect(text).toContain('An empty file at the name of that mark or of the right beside it (.taking) is a mark in the making for 10 s (code 39). After that nobody can tell whose it is: it is never taken over and stays as it is. The call ends with code 36, and another file for --out is joined from the first part. Such a file at the mark of the tool\'s folder in the scratch place (sweep.lock) ends join and sums with code 42: another place for --scratch goes on.')
     // no hook of the machine runs, and no setting is changed for that
     expect(text).toContain("No hook runs in a git folder of this tool, whatever the machine or the user has set, in any word: every call of git there is given an empty folder of the call's own as its folder of hooks, by its whole path, and every hook that a setting defines by itself is switched off on every call of git. No setting of the user or of the machine is changed for it.")
@@ -4131,6 +4133,9 @@ describe('film-parts: one send in a parts folder', () => {
     const e2 = await refused(sendIt(f, origin, clone).run)
     expect(e2.code).toBe(P.CODE.BUSY)
     expect(e2.message).toContain('names a send on another machine (othermachine, process 4242')
+    // the way on needs no hand: the same line when that call has ended, or a new folder
+    expect(e2.message).toContain('The mark is not touched. Call the same line again when it has ended there. If its mark stays (a hard end there leaves it, and this machine never takes it over), name a new folder with --clone (the sending goes on there from what the branch holds, and no part is sent twice)')
+    expect(e2.message).not.toMatch(/remove|by hand/)
     expect(fs.readFileSync(mark, 'utf8')).toBe(theirs)
   })
 })
@@ -5076,7 +5081,8 @@ describe('film-parts: a mark changes hands under the right to it, and is never a
       },
       (e, mark) => {
         expect(e.code).toBe(39)
-        expect(e.message).toContain(`the mark ${mark} was left by a call that was ended hard, and so were 3 calls in a row while they took it over: ${mark}.taking.taking.taking stands. Nothing is touched`)
+        expect(e.message).toContain(`the mark ${mark} was left by a call that was ended hard, and so were 3 calls in a row while they took it over: ${mark}.taking.taking.taking stands. Nothing is touched, and the same line would end here again. To go on, name another file with --out (the join begins there with the first part)`)
+        expect(e.message).not.toMatch(/remove|by hand/)
       },
     )
   })
@@ -5210,6 +5216,31 @@ describe('film-parts: a mark changes hands under the right to it, and is never a
     expect(headOf(origin2)).toBe(null)
     // the way on, taken by the caller itself: a folder that is not there yet
     expect(await sendIt(f, origin2, path.join(root, 'parts-2'), { alive }).run).toMatchObject({ ok: true, state: 'DONE', whole: true })
+  })
+
+  it("a join's mark that names a number that lives and no hour at which its process began cannot be told from a join at work: code 39, nothing touched, and the line names the way on that needs no hand, another file for --out", async () => {
+    const { origin } = await theSending()
+    const root = room()
+    const t = target(root, 'a')
+    fs.writeFileSync(t.mark, line(LIVING))
+    const asLaid = seen(t.mark)
+    const o = { repo: origin, branch: BRANCH, name: 'Exactly Three Parts.mp4', scratch: path.join(root, 'scratch'), alive }
+    for (const round of [1, 2]) {
+      const e = await refused(P.join({ ...o, out: t.out }))
+      expect({ round, code: e.code }).toEqual({ round, code: 39 })
+      expect(e.code).toBe(P.CODE.BUSY)
+      expect(e.message).toBe(
+        `another join is at work on ${t.out} (process ${LIVING} of this machine, since 2026-12-02T22:54:00.000Z); two joins never write one file. Call the same line again when it has ended. What is not certain stays closed: the mark names no hour at which its process began (a version before 1.4.1 wrote it, or a call that could not read its own), so process ${LIVING} cannot be told from the call that wrote the mark. If that process is no join (the system can give the number of a call that was ended hard to another program), name another file with --out: the join begins there with the first part. Its mark: ${t.mark}`,
+      )
+      expect(e.message).not.toMatch(/by hand|remove/)
+      expect(e.more).toEqual({ mark: t.mark, atWork: { machine: P.HOST, process: LIVING, since: '2026-12-02T22:54:00.000Z' }, certain: false })
+      expect(seen(t.mark)).toEqual(asLaid)
+      expect(t.beside()).toEqual(['with.mp4.unfinished.lock'])
+    }
+    // the way on that the line names, taken by the caller itself: another file for --out, joined from the first part
+    expect(await P.join({ ...o, out: path.join(root, 'a', 'with-2.mp4') })).toMatchObject({ ok: true, state: 'DONE', partsResumed: 0, partsFetched: 3 })
+    expect(seen(t.mark)).toEqual(asLaid)
+    expect(t.beside()).toEqual(['with-2.mp4', 'with.mp4.unfinished.lock'])
   })
 })
 
