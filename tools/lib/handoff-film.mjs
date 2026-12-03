@@ -166,3 +166,41 @@ export function statusPlan({ head, pin, ended = {}, test = null, check = null, a
   if (!next) return { step: 14, word: 'send', line: 'the sending tool of the SEND TOOLS entry, by the lines of the channel README', lines: [...lines, 'NEXT  step 14  send'] }
   return { step: next.step, word: next.word, line: next.line, lines }
 }
+
+export const WORDS = ['pin', 'setup', 'doctor', 'test', 'approve', 'render', 'check', 'status']
+export const USAGE = 'The lines of this tool: pin --expect <the 40 characters of the pin> | setup | doctor | test [--relay <channel clone>] | approve render --relay <channel clone> | render --relay <channel clone> | check [--relay <channel clone>] | approve send --relay <channel clone> | status'
+const SWITCHES = { pin: ['--expect'], test: ['--relay'], approve: ['--relay'], render: ['--relay'], check: ['--relay'] }
+
+/**
+ * The words after `node tools/handoff.mjs`. A word or a switch the tool does not know is refused by name.
+ * @param {string[]} argv
+ * @returns {{ word: string, what: string | null, relay: string | null, expect: string | null, worker: boolean } | { problem: string }}
+ */
+export function filmArgs(argv) {
+  const fail = (why) => ({ problem: `${why}. ${USAGE}. It was given "${argv.join(' ')}"` })
+  const word = argv[0]
+  if (!word) return fail('no word was given')
+  if (!WORDS.includes(word)) return fail(`${word} is no word of this tool`)
+  const rest = argv.slice(1).filter((a) => a !== '--worker')
+  const worker = rest.length !== argv.length - 1
+  const out = { word, what: /** @type {string | null} */ (null), relay: /** @type {string | null} */ (null), expect: /** @type {string | null} */ (null), worker }
+  let i = 0
+  if (word === 'approve') {
+    if (rest[0] !== 'render' && rest[0] !== 'send') return fail('approve is followed by render or send')
+    out.what = rest[0]
+    i = 1
+  }
+  const known = SWITCHES[word] ?? []
+  for (; i < rest.length; i += 2) {
+    const name = rest[i]
+    const value = rest[i + 1]
+    if (!known.includes(name)) return fail(`${word} does not know ${name}`)
+    if (value === undefined || value.startsWith('--')) return fail(`${name} is followed by its value`)
+    if ((name === '--expect' ? out.expect : out.relay) !== null) return fail(`${name} was given twice`)
+    if (name === '--expect') out.expect = value
+    else out.relay = value
+  }
+  if (word === 'pin' && !out.expect) return fail('pin is followed by --expect and the 40 characters of the pin')
+  if ((word === 'approve' || word === 'render') && !out.relay && !worker) return fail(`${word} is followed by --relay and the folder of the channel clone`)
+  return out
+}

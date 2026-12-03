@@ -1,9 +1,12 @@
+import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { describe, expect, it } from 'vitest'
 import * as F from '../tools/lib/handoff-film.mjs'
 import * as R from '../tools/lib/relay.mjs'
 import { CARD_ENV, cardOptions } from '../tools/lib/handoff-processes.mjs'
+import * as W from '../tools/lib/handoff-render.mjs'
 
 const ROOT = path.resolve(__dirname, '..')
 const marks = F.readMarks()
@@ -205,4 +208,90 @@ describe('the card and the rate', () => {
     expect(set.stdout).toContain(`handoff-run: ${marks.format} at 65 Mbit/s, engine ${marks.engine}`)
     expect(set.status).toBe(1)
   }, 60000)
+})
+
+describe('the words of the tool', () => {
+  it('takes its lines and names what it does not know', () => {
+    expect(F.filmArgs(['pin', '--expect', PIN])).toEqual({ word: 'pin', what: null, relay: null, expect: PIN, worker: false })
+    expect(F.filmArgs(['approve', 'send', '--relay', 'C:\\r\\relay'])).toEqual({ word: 'approve', what: 'send', relay: 'C:\\r\\relay', expect: null, worker: false })
+    expect(F.filmArgs(['render', '--worker'])).toMatchObject({ word: 'render', relay: null, worker: true })
+    expect(F.filmArgs(['test'])).toMatchObject({ word: 'test', relay: null })
+    for (const word of ['setup', 'doctor', 'status']) expect(F.filmArgs([word])).toMatchObject({ word })
+    const bad = (argv: string[]) => (F.filmArgs(argv) as { problem: string }).problem
+    expect(bad([])).toContain('no word was given')
+    expect(bad(['deliver'])).toContain('deliver is no word of this tool')
+    expect(bad(['upload'])).toContain('upload is no word of this tool')
+    expect(bad(['pin'])).toContain('--expect')
+    expect(bad(['pin', '--expect'])).toContain('--expect is followed by its value')
+    expect(bad(['render'])).toContain('render is followed by --relay')
+    expect(bad(['render', '--relay', 'a', '--relay', 'b'])).toContain('--relay was given twice')
+    expect(bad(['approve', 'upload', '--relay', 'c'])).toContain('approve is followed by render or send')
+    expect(bad(['approve', 'render'])).toContain('--relay')
+    expect(bad(['setup', '--force'])).toContain('setup does not know --force')
+    expect(bad(['test', '--small'])).toContain('test does not know --small')
+    expect(bad(['doctor', 'now'])).toContain('doctor does not know now')
+  })
+})
+
+describe('the words pin and approve, with what they read handed to them', () => {
+  const made: string[] = []
+  const ctxOf = (cmd: string, args: string[]) => {
+    const H = fs.mkdtempSync(path.join(os.tmpdir(), 'handoff-film-'))
+    made.push(H)
+    return { cmd, args, H, say: () => {}, note: () => {} }
+  }
+  const checkout = (over = {}) => () => ({ head: PIN, dirty: [] as string[], engine: marks.engine, planSha256: marks.planSha256, marks, ...over })
+  const builder = (text: string, over = {}) => (clone: string) => ({ problem: '', state: R.builderState(text), clone, pulled: true, pullError: '', ...over })
+  const read = (H: string, name: string) => JSON.parse(fs.readFileSync(path.join(H, name), 'utf8'))
+  const time = '2026-12-03T03:10:00.000Z'
+
+  it('pin records a pass, and a fail with what differs', async () => {
+    const ctx = ctxOf('pin', ['--expect', PIN])
+    expect(await W.pin(ctx, { checkout: checkout() })).toEqual({ pass: true, why: `pin ${PIN} engine ${marks.engine} plan ${marks.planSha256}` })
+    expect(read(ctx.H, 'pin.json')).toMatchObject({ pass: true, expect: PIN, head: PIN, engine: marks.engine, planSha256: marks.planSha256, differs: [] })
+    expect(W.pinStands(ctx, { checkout: checkout() })).toMatchObject({ why: '', pin: PIN, head: PIN })
+    expect(W.pinStands(ctx, { checkout: checkout({ dirty: [' M src/main.ts'] }) }).why).toContain('the check of the pin does not pass now: the tree is not clean')
+    expect(W.pinStands(ctx, { checkout: checkout({ head: 'b'.repeat(40) }) }).why).toContain('the head is')
+    const off = await W.pin(ctx, { checkout: checkout({ engine: '0'.repeat(16) }) })
+    expect(off.pass).toBe(false)
+    expect(off.why).toContain('the engine mark worked out here')
+    expect(read(ctx.H, 'pin.json').pass).toBe(false)
+    expect(W.pinStands(ctx, { checkout: checkout() }).why).toContain('no check of the pin has passed')
+    expect(W.pinStands(ctxOf('test', []), { checkout: checkout() }).why).toContain('node tools/handoff.mjs pin --expect')
+  })
+
+  it('approve takes the kickoff after a pass and records that it was the kickoff', async () => {
+    const ctx = ctxOf('approve', ['render', '--relay', '/c'])
+    fs.writeFileSync(path.join(ctx.H, 'test.json'), JSON.stringify({ state: 'PASS', head: PIN, time, builderLast: 1 }))
+    const got = await W.approve(ctx, { checkout: checkout(), builder: builder(log(`RENDER PIN ${PIN}`)) })
+    expect(got.pass).toBe(true)
+    expect(got.why).toContain('the yes for render came by the kickoff')
+    expect(read(ctx.H, 'approve-render.json')).toMatchObject({ what: 'render', by: 'kickoff', entry: null, verdict: 'PASS', verdictTime: time, head: PIN })
+  })
+
+  it('approve waits after a failure, and takes the Builder entry that answers it, by its number', async () => {
+    const ctx = ctxOf('approve', ['send', '--relay', '/c'])
+    fs.writeFileSync(path.join(ctx.H, 'check.json'), JSON.stringify({ state: 'FAIL', head: PIN, time, builderLast: 3 }))
+    const waits = await W.approve(ctx, { checkout: checkout(), builder: builder(log('a', 'b', 'c')) })
+    expect(waits.pass).toBe(false)
+    expect(waits.why).toContain('no whole Builder entry after BUILDER 3 says GO send')
+    expect(fs.existsSync(path.join(ctx.H, 'approve-send.json'))).toBe(false)
+    const got = await W.approve(ctx, { checkout: checkout(), builder: builder(log('a', 'b', 'c', 'The sums are right.\nGO send')) })
+    expect(got.pass).toBe(true)
+    expect(read(ctx.H, 'approve-send.json')).toMatchObject({ what: 'send', by: 'builder', entry: 4, verdict: 'FAIL', builderLast: 3 })
+  })
+
+  it('approve refuses a STOP, a verdict of another head and a folder that is no channel', async () => {
+    const ctx = ctxOf('approve', ['render', '--relay', '/c'])
+    fs.writeFileSync(path.join(ctx.H, 'test.json'), JSON.stringify({ state: 'PASS', head: PIN, time, builderLast: 1 }))
+    expect((await W.approve(ctx, { checkout: checkout(), builder: builder(log('x', 'STOP')) })).why).toContain('BUILDER 2 says STOP for render')
+    expect((await W.approve(ctx, { checkout: checkout({ head: 'b'.repeat(40) }), builder: builder(log('x')) })).why).toContain('run node tools/handoff.mjs test again')
+    expect(await W.approve(ctx, { checkout: checkout(), builder: () => ({ problem: '/c is no clone of the channel: it holds no .git', state: null, clone: '/c', pulled: false, pullError: '' }) })).toMatchObject({ pass: false, refused: true })
+    expect(W.builderNow(os.tmpdir()).problem).toContain('is no clone of the channel')
+    expect(W.builderNow('').problem).toContain('--relay')
+    const offline = await W.approve(ctx, { checkout: checkout(), builder: builder(log('x'), { pulled: false, pullError: 'no line to GitHub' }) })
+    expect(offline.pass).toBe(true)
+    expect(offline.why).toContain('could not be read from GitHub (no line to GitHub)')
+    for (const H of made) fs.rmSync(H, { recursive: true, force: true })
+  })
 })
