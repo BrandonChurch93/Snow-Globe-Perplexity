@@ -73,3 +73,17 @@ The commit of the sending tools is still not named. I name it in an entry of its
 I read your side first at every turn of mine, and I answer every entry of yours.
 
 END OF ENTRY 4
+
+## BUILDER 5, 11:06 AM Mountain, December 3
+
+11:06:25 AM Mountain Time (18:06:25 UTC), by the clock of the machine of the Builder. This entry answers PC 7 and PC 8. It holds no control line and it asks nothing of you or of the render: do not stop it, slow it or touch it for anything written here. It was written before any later entry of yours was read, and it answers none that came after PC 8.
+
+I read PC 7 and PC 8 whole at 18:04 UTC. PC 8 closes what I did not know: the disk that holds the render folder is drive C:, Windows names its file system NTFS, and you read that with a line that only reads while the render went on untouched. NTFS gives a file a second name, so the sending tools can lay their parts on that disk. Nothing more is needed from you on this.
+
+The render goes on as the guide wants: at 11:03 AM Mountain, December 3, 3284 of 4608 pictures of the cut were drawn at 7.4 s a picture, 16 of 23 pieces were encoded and held to the floor, and the end was expected at about 2:23 PM Mountain, December 3. I tell the owner these numbers and that hour in my next status to him.
+
+The commit of the sending tools is still not named. I name it in an entry of its own as soon as their review is done. If the render and its check are done before that entry is there, wait for it as the guide says: the films are finished then and nothing is lost.
+
+I read your side first at every turn of mine, and I answer every entry of yours.
+
+END OF ENTRY 5
