@@ -4100,6 +4100,72 @@ describe('film-parts: a program is ended by its number only while that number is
     }
     expect(await goneWithin(inner, 5000)).toBe(true)
   })
+
+  it('a group that was found empty after its leader has ended is not signalled by its number again; of a leader that runs, that word is not believed', async () => {
+    const nothing = () => Object.assign(new Error('kill ESRCH'), { code: 'ESRCH' })
+    // (the numbers are such as no system hands out: nothing real can be meant by them, whoever is asked)
+    const [A, B, C] = [2147485555, 2147486666, 2147487777]
+    const note = (answer: 'nothing' | 'there') => {
+      const sent: [number, string | number][] = []
+      const send = (pid: number, name: string | number) => {
+        sent.push([pid, name])
+        if (answer === 'nothing') throw nothing()
+      }
+      return { sent, send }
+    }
+    // the leader has ended and the system says that nothing of its group is left: that question was the last
+    const empty = note('nothing')
+    const ended = standIn({ pid: A, exitCode: 0 })
+    await new Promise<void>((r) => P.endTree(ended, r, 'linux', undefined, empty.send))
+    expect(empty.sent).toEqual([[-A, 'SIGTERM']])
+    await new Promise<void>((r) => P.endTree(ended, r, 'linux', undefined, empty.send))
+    expect(empty.sent).toEqual([[-A, 'SIGTERM']])
+    // the leader has ended and something of its group is left: it is told to end and then ended, as before, each time
+    const held = note('there')
+    const gone2 = standIn({ pid: B, signalCode: 'SIGTERM' })
+    await new Promise<void>((r) => P.endTree(gone2, r, 'linux', undefined, held.send))
+    await new Promise<void>((r) => P.endTree(gone2, r, 'linux', undefined, held.send))
+    expect(held.sent).toEqual([[-B, 'SIGTERM'], [-B, 'SIGKILL'], [-B, 'SIGTERM'], [-B, 'SIGKILL']])
+    // a leader that still runs holds its number. If the system says of it that nothing is there, that is not
+    // taken for the end of its group: the signal that follows its end is sent
+    const early = note('nothing')
+    const runs = standIn({ pid: C })
+    const through = new Promise<void>((r) => P.endTree(runs, r, 'linux', undefined, early.send))
+    expect(early.sent).toEqual([[-C, 'SIGTERM']])
+    runs.exitCode = 0
+    runs.emit('exit', 0, null)
+    await through
+    expect(early.sent).toEqual([[-C, 'SIGTERM'], [-C, 'SIGKILL']])
+    // and that one, after its end, was the last
+    await new Promise<void>((r) => P.endTree(runs, r, 'linux', undefined, early.send))
+    expect(early.sent).toEqual([[-C, 'SIGTERM'], [-C, 'SIGKILL']])
+  })
+
+  it.runIf(process.platform !== 'win32')('git that has ended by itself with nothing of its group left: the look at its end is the last use of its number', async () => {
+    const root = room()
+    const s = stage(root, 'left')
+    const spy = vi.spyOn(process, 'kill')
+    let inner = 0
+    try {
+      const r: any = await P.runGit(s.args, { stallMs: 30000 })
+      // every signal this process sent to a group, in its order, and whether the system said that nothing is there
+      const byNumber = spy.mock.calls.map(([pid, name], i) => ({ pid: Number(pid), name, nothing: spy.mock.results[i].type === 'throw' })).filter((c) => c.pid < 0)
+      inner = s.pid('inner')
+      expect(r).toMatchObject({ code: 0, stalled: false, endSeen: false })
+      expect(gone(inner)).toBe(false)
+      // one look when git's end was seen: its group was empty. END_MS later, with its pipes still held by the
+      // program that stands apart, nothing is ended by that number and nothing is looked for by it
+      expect(byNumber.map((c) => [c.name, c.nothing])).toEqual([[0, true]])
+    } finally {
+      spy.mockRestore()
+      try {
+        if (inner) process.kill(inner, 'SIGKILL')
+      } catch {
+        // gone already
+      }
+    }
+    expect(await goneWithin(inner, 5000)).toBe(true)
+  })
 })
 
 describe('film-parts: a mark changes hands under the right to it, and is never away from its name', () => {

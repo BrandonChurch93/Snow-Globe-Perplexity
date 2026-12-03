@@ -494,15 +494,32 @@ const LIVE = new Set()
 let endsWithUs = false
 const TASKKILL = path.join(process.env.SystemRoot || process.env.windir || 'C:\\Windows', 'System32', 'taskkill.exe')
 
-/** A signal for a child and all that it started. Never throws: what is gone is gone. */
-function signal(child, name, platform = process.platform) {
+/**
+ * Children (POSIX) whose group was found empty after their own end. A group is signalled by its number, and that is
+ * the number of the child that led it. While the child runs, or anything of its group does, the system gives the
+ * number to nobody else. Once the group is empty the number is free, and a later signal by it could reach a group
+ * that another program has made since. So the group is looked at in the moment node sees the child's end (see run),
+ * and from the system's first word after that end that nothing of the group is left, no signal is sent by its
+ * number again.
+ * What stays open: a group that still had something in it at that look, and that emptied later, is signalled by
+ * its number for END_MS more at the most (twice that where the call is ended meanwhile). All the system's numbers
+ * would have to be handed out once round in that time.
+ */
+const EMPTY = new WeakSet()
+/**
+ * A signal for a child and all that it started. Never throws: what is gone is gone.
+ * @param {any} child @param {string | number} name @param {string} [platform] @param {(pid: number, name: string | number) => any} [send]
+ */
+function signal(child, name, platform = process.platform, send = (pid, sig) => process.kill(pid, sig)) {
   try {
     // POSIX: the child leads a process group of its own (it was started so), and the group is signalled.
     // Windows: node ends the child through its own hold on it, never by its number, and does nothing once it has ended
     if (platform === 'win32') child.kill()
-    else process.kill(-child.pid, name)
-  } catch {
-    // nothing of it is left
+    else if (!EMPTY.has(child)) send(-child.pid, name)
+  } catch (e) {
+    // nothing of it is left. Where the child itself has ended as well, the number is no longer its group's (see
+    // EMPTY). The same word about a child that still runs is not taken for that: it holds its number
+    if (platform !== 'win32' && e?.code === 'ESRCH' && !stillRuns(child)) EMPTY.add(child)
   }
 }
 /**
@@ -558,20 +575,21 @@ export function groupEnded(pid) {
  * What stays open: a child that ends by itself in the moment between the start of taskkill and taskkill's look.
  * node cannot hold a number longer than the program runs.
  * @param {any} child @param {() => void} then @param {string} [platform] @param {(pid: number) => any} [kill]
+ * @param {(pid: number, name: string | number) => any} [send] what sends a signal by a number (POSIX; see signal)
  */
-export function endTree(child, then, platform = process.platform, kill = taskkill) {
+export function endTree(child, then, platform = process.platform, kill = taskkill, send = undefined) {
   let over = false
   const done = () => {
     if (over) return
     over = true
     clearTimeout(timer)
-    signal(child, 'SIGKILL', platform)
+    signal(child, 'SIGKILL', platform, send)
     then()
   }
   const timer = setTimeout(done, END_MS)
   if (child.pid === undefined) return void done()
   if (platform !== 'win32') {
-    signal(child, 'SIGTERM', platform)
+    signal(child, 'SIGTERM', platform, send)
     if (child.exitCode !== null || child.signalCode !== null) done()
     else child.once('exit', done)
     return
@@ -680,7 +698,7 @@ function run(file, args, o = {}) {
     /** After the telling: the answer when the end is seen, or at `until` without it (see the head of run). */
     const seen = (code, until) => {
       if (done) return
-      if (closed && (process.platform === 'win32' || groupEnded(child.pid))) return void end({ code, stdout: Buffer.concat(out), stderr: err, endSeen: true })
+      if (closed && (process.platform === 'win32' || EMPTY.has(child) || groupEnded(child.pid))) return void end({ code, stdout: Buffer.concat(out), stderr: err, endSeen: true })
       if (Date.now() >= until) return void leave(code)
       look = setTimeout(() => seen(code, until), LOOK_MS)
     }
@@ -729,6 +747,9 @@ function run(file, args, o = {}) {
       if (!ending) end({ code: code ?? -1, stdout: Buffer.concat(out), stderr: err })
     })
     child.on('exit', (code) => {
+      // (POSIX) the look at its group in the moment its end is seen: an empty group is not signalled by its number
+      // again (see EMPTY). This stands before all else that happens at its end
+      if (process.platform !== 'win32') signal(child, 0)
       // it has ended by itself; a pipe that something it started holds open is waited for END_MS and no longer.
       // Then what is left of its group is ended, and that end is looked for as any other. (Windows has no group
       // to end: what holds the pipe there stays, and the answer says that no end was seen.)
