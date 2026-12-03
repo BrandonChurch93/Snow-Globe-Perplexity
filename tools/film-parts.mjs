@@ -23,7 +23,7 @@ const USAGE = `film-parts ${P.VERSION}: films through a branch, in parts under 5
 
   send  --film <render checkout> --clone <parts folder> --branch <name> [--repo <address>]
         [--part-bytes <n>] [--push-bytes <n>] [--tries <n>] [--wait <seconds>] [--gap <seconds>] [--minutes <n>]
-        [--author "Name <mail>"] [--trailer "<line>"]
+        [--author "Name <mail>"] [--trailer "<line>"] [--pin <40 hex>] [--names "<file name>/<file name>"]
         The PC's word. Wants the PASS of "node tools/handoff.mjs pin --expect <pin>" in --film and the sums of
         out/work/handoff/check.json there. Makes --clone itself (its mark ${P.NAME}.json, then git init) and goes
         on only in a folder that carries that mark and holds nothing else: any other folder that is there (a
@@ -43,6 +43,9 @@ const USAGE = `film-parts ${P.VERSION}: films through a branch, in parts under 5
         The address is https or ssh, or a folder of this machine. Another way (http, git, a helper named in
         the address) and an address with a name or a word of access inside it end every word with code 2
         before git is called with it; git itself is told to take no other way either.
+        The record and every film it names must really lie in --film, with every link followed (code 11).
+        --pin names the render commit and --names the films that were asked for (more than one divided by /):
+        a record of another pin or of other films ends the call with code 11 before the pin check is begun.
         The commits are by --author and end with --trailer. Without --author they are by the git name of the
         parts folder (the machine's own), and where there is none by "${P.NAME} <${P.NAME}@users.noreply.github.com>".
         The PC's line gives both, so that a PC with no git name stops nothing (one line):
@@ -75,7 +78,7 @@ Codes: 0 done, 2 a switch is wrong, 3 RUNNING, 10 pin check not passed, 11 check
 43 origin hands out no branch without its files, or no part by itself (no part was fetched).`
 
 const WORDS = {
-  send: { film: 'text', clone: 'text', repo: 'text', branch: 'text', 'part-bytes': 'count', 'push-bytes': 'count', tries: 'count', wait: 'count', gap: 'count', minutes: 'count', author: 'text', trailer: 'text' },
+  send: { film: 'text', clone: 'text', repo: 'text', branch: 'text', 'part-bytes': 'count', 'push-bytes': 'count', tries: 'count', wait: 'count', gap: 'count', minutes: 'count', author: 'text', trailer: 'text', pin: 'text', names: 'text' },
   join: { repo: 'text', branch: 'text', name: 'text', out: 'text', 'manifest-sha256': 'text', scratch: 'text', unfinished: 'flag', 'keep-scratch': 'flag' },
   sums: { repo: 'text', branch: 'text', 'manifest-sha256': 'text', scratch: 'text', unfinished: 'flag', 'keep-scratch': 'flag' },
   plan: { bytes: 'list', 'part-bytes': 'count', 'push-bytes': 'count' },
@@ -134,7 +137,7 @@ async function main() {
     if (!WORDS[word]) throw new P.PartsError(P.CODE.USAGE, `film-parts has no word "${word}"; its words are send, join, sums, plan and help`)
     const o = read(word, args)
     let r
-    if (word === 'send') r = await P.send({ film: o.film, clone: o.clone, repo: o.repo, branch: o.branch, partBytes: o['part-bytes'], pushBytes: o['push-bytes'], tries: o.tries, wait: o.wait, gap: o.gap, minutes: o.minutes, author: o.author, trailer: o.trailer, log: say })
+    if (word === 'send') r = await P.send({ film: o.film, clone: o.clone, repo: o.repo, branch: o.branch, partBytes: o['part-bytes'], pushBytes: o['push-bytes'], tries: o.tries, wait: o.wait, gap: o.gap, minutes: o.minutes, author: o.author, trailer: o.trailer, pin: o.pin, names: o.names === undefined ? undefined : o.names.split('/'), log: say })
     if (word === 'join') r = await P.join({ repo: o.repo, branch: o.branch, name: o.name, out: o.out, manifestSha256: o['manifest-sha256'], scratch: o.scratch, unfinished: o.unfinished, keepScratch: o['keep-scratch'] })
     if (word === 'sums') r = await P.sums({ repo: o.repo, branch: o.branch, manifestSha256: o['manifest-sha256'], scratch: o.scratch, unfinished: o.unfinished, keepScratch: o['keep-scratch'] })
     if (word === 'plan') {

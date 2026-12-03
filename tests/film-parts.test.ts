@@ -2683,3 +2683,60 @@ describe('film-parts: where the films lie', () => {
     expect(await sendIt(f, origin, clone).run).toMatchObject({ ok: true, state: 'DONE' })
   })
 })
+
+describe('film-parts: the record is the one that was asked for', () => {
+  const line = (f: Film, origin: string, clone: string, more: string[]) =>
+    spawnSync(process.execPath, [TOOL, 'send', '--film', f.film, '--clone', clone, '--repo', origin, '--branch', BRANCH, '--part-bytes', String(PART), '--push-bytes', String(3 * PART), '--gap', '0', '--minutes', '0', ...more], { encoding: 'utf8' })
+
+  it('--pin names the render that was asked for: a record of another pin is refused with code 11 before the pin check is begun', async () => {
+    const root = room()
+    const origin = makeOrigin(root)
+    const f = makeFilm(root, { 'One.mp4': randomBytes(PART + 3) })
+    const clone = path.join(root, 'parts')
+    const other = 'b'.repeat(40)
+    const e = await refused(sendIt(f, origin, clone, { pin: other }).run)
+    expect(e.code).toBe(P.CODE.CHECK)
+    expect(e.message).toContain(`names the pin ${PIN}, and this line wants ${other} (--pin); nothing is sent`)
+    expect(pinCalls(f.film)).toEqual([])
+    expect(fs.existsSync(clone)).toBe(false)
+    // a pin of another shape is a wrong switch, said before anything is read
+    for (const pin of ['abc', PIN.toUpperCase(), `${PIN}0`]) expect((await refused(sendIt(f, origin, clone, { pin }).run)).code).toBe(P.CODE.USAGE)
+    // the command takes the switch: another pin ends with 11, the record's own pin sends
+    const no = line(f, origin, clone, ['--pin', other])
+    expect(no.status).toBe(11)
+    expect(no.stderr).toContain(`this line wants ${other}`)
+    expect(headOf(origin)).toBe(null)
+    const yes = line(f, origin, clone, ['--pin', PIN])
+    expect(yes.stderr).toBe('')
+    expect(yes.status).toBe(0)
+    expect(JSON.parse(yes.stdout.trim().split('\n').at(-1)!)).toMatchObject({ ok: true, state: 'DONE', pin: PIN })
+  })
+
+  it('--names names the films that were asked for: a record with a film more, a film less or another film is refused with code 11', async () => {
+    const root = room()
+    const origin = makeOrigin(root)
+    const f = makeFilm(root, { 'One Film.mp4': randomBytes(PART + 3), 'Two.mp4': randomBytes(PART + 5) })
+    const clone = path.join(root, 'parts')
+    for (const names of [['One Film.mp4'], ['One Film.mp4', 'Two.mp4', 'Three.mp4'], ['One Film.mp4', 'Other.mp4'], ['one film.mp4', 'Two.mp4']]) {
+      const e = await refused(sendIt(f, origin, clone, { names }).run)
+      expect([names, e.code]).toEqual([names, P.CODE.CHECK])
+      expect(e.message).toContain('names the films "One Film.mp4", "Two.mp4", and this line wants')
+      expect(e.message).toContain('nothing is sent')
+      expect(pinCalls(f.film)).toEqual([])
+      expect(fs.existsSync(clone)).toBe(false)
+    }
+    // names of another shape are a wrong switch
+    for (const names of [[], [''], ['a/b.mp4'], ['a\\b.mp4'], ['Two.mp4', 'Two.mp4'], 'Two.mp4']) expect([names, (await refused(sendIt(f, origin, clone, { names }).run)).code]).toEqual([names, P.CODE.USAGE])
+    // the command takes the names in one switch, divided by a sign no file name holds; their order says nothing
+    const no = line(f, origin, clone, ['--names', 'Two.mp4'])
+    expect(no.status).toBe(11)
+    expect(no.stderr).toContain('this line wants "Two.mp4" (--names)')
+    expect(headOf(origin)).toBe(null)
+    const yes = line(f, origin, clone, ['--names', 'Two.mp4/One Film.mp4'])
+    expect(yes.stderr).toBe('')
+    expect(yes.status).toBe(0)
+    const last = JSON.parse(yes.stdout.trim().split('\n').at(-1)!)
+    expect(last).toMatchObject({ ok: true, state: 'DONE' })
+    expect(last.files.map((x: { name: string }) => x.name)).toEqual(['One Film.mp4', 'Two.mp4'])
+  })
+})

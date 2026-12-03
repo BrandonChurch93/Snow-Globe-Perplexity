@@ -1208,7 +1208,7 @@ const sameMap = (a, b) => a.size === b.size && [...a].every(([k, v]) => b.get(k)
 
 /**
  * SEND: the PC's word. Cuts the films of the pin's own check into parts and pushes them, and goes on where origin stands.
- * @param {any} o film, clone, repo, branch; partBytes, pushBytes, tries, wait, gap, minutes; author, trailer; log, git, sleep
+ * @param {any} o film, clone, repo, branch; partBytes, pushBytes, tries, wait, gap, minutes; author, trailer; pin, names; log, git, sleep
  * @returns {Promise<any>} the last line, as an object
  */
 export async function send(o) {
@@ -1279,9 +1279,22 @@ async function sending(o, ctx) {
   const clone = path.resolve(o.clone)
   const branch = o.branch
   if (!fs.existsSync(film)) fail(CODE.USAGE, `--film ${film} is not there`)
+  if (o.pin !== undefined && (typeof o.pin !== 'string' || !hex(40).test(o.pin))) fail(CODE.USAGE, '--pin wants the 40 hex of the render commit, in small letters')
+  if (o.names !== undefined && (!Array.isArray(o.names) || !o.names.length || o.names.some((n) => typeof n !== 'string' || !n || /[\\/]/.test(n)) || new Set(o.names).size !== o.names.length))
+    fail(CODE.USAGE, '--names wants the names of the films, each once and without a folder; more than one divided by /')
 
   // 1. the pin's own check must pass in the render checkout, and the films must be the files it proved
   const check = readCheck(film)
+  // THE RECORD IS THE ONE THAT WAS ASKED FOR. The line can name the render (--pin) and the films (--names) it
+  // wants. A record of another render or of other films is not sent, however whole it is in itself.
+  const notAsked = (line) => fail(CODE.CHECK, `the record of the files' check at ${check.file} ${line}; nothing is sent. If the record is the wrong one, run in ${film}: node tools/handoff.mjs check; if the line is, set it right`)
+  if (o.pin !== undefined && check.pin !== o.pin) notAsked(`names the pin ${check.pin}, and this line wants ${o.pin} (--pin)`)
+  if (o.names !== undefined) {
+    const quoted = (list) => list.map((n) => `"${n}"`).join(', ')
+    const has = check.files.map((f) => f.name).sort()
+    const wants = [...o.names].sort()
+    if (has.length !== wants.length || has.some((n, i) => n !== wants[i])) notAsked(`names the films ${quoted(has)}, and this line wants ${quoted(wants)} (--names)`)
+  }
   const pinLine = `node tools/handoff.mjs pin --expect ${check.pin}`
   const pin = await pinNow('while the pin was checked')
   if (!pin.pass) fail(CODE.PIN, `the pin check does not pass in ${film} (${pin.line || `it ended with code ${pin.code} and no line`}); nothing is sent. Run there: ${pinLine}`)
