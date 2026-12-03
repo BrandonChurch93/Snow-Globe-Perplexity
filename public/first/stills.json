@@ -11,19 +11,19 @@
         35806,
         31293
       ],
-      "from": "b535f535a7481f0d",
+      "from": "0d44beb68ca53b9e",
       "coder": 3,
       "avif": {
-        "bytes": 58558,
+        "bytes": 57802,
         "quality": 46,
         "scale": 1,
-        "sha": "58ad54e63515a7cf2c45939d362de3d6abe97e61e917841ee6cce8f105680cf7"
+        "sha": "fba838cc6a0d58240d4f05e52bd64205f42e4c9594787911e002b3260c44c76c"
       },
       "webp": {
-        "bytes": 89978,
-        "quality": 57,
+        "bytes": 89466,
+        "quality": 58,
         "scale": 1,
-        "sha": "e0d41c256364b9ff8c41674a098fa577c12ee65b1d05984f881d5f2b619fc963"
+        "sha": "7f36073a6488360f5b14b5d87890671a548b54ead1fca57636c51db1bcd768be"
       }
     },
     "fall-low": {
@@ -37,19 +37,19 @@
         28121,
         24320
       ],
-      "from": "b535f535a7481f0d",
+      "from": "0d44beb68ca53b9e",
       "coder": 3,
       "avif": {
-        "bytes": 57890,
+        "bytes": 57509,
         "quality": 59,
         "scale": 1,
-        "sha": "f8e110a550d85d52a7fd35bc2648d20ce63afef9f183e8cbca00cd91014316eb"
+        "sha": "92bc43c9c99561e632ae592f71a9d20d6b7fa7c730a70f6c2f2d5599dd6e34d1"
       },
       "webp": {
-        "bytes": 87908,
+        "bytes": 87292,
         "quality": 81,
         "scale": 1,
-        "sha": "0e1624d91da292d9e263e1ee4623f03f54bb114fade7420fdf713a269ffb1b8d"
+        "sha": "5c963612d5c5ddad1eb210bd3aa076c3ca2ae5112b43ef5ae4b6dab87ad96596"
       }
     },
     "fall-mid": {
@@ -63,19 +63,19 @@
         28996,
         25112
       ],
-      "from": "b535f535a7481f0d",
+      "from": "0d44beb68ca53b9e",
       "coder": 3,
       "avif": {
-        "bytes": 56681,
-        "quality": 51,
+        "bytes": 59327,
+        "quality": 53,
         "scale": 1,
-        "sha": "321f4aaa4398cbe39e8cdd331d76472af9c0489ae5db7bad9f0a3da1bd866f41"
+        "sha": "6a496e7f7e7ce928bacf3b2fc60ab90202db29ae12c351e3c0bf86e7d74d7fb7"
       },
       "webp": {
-        "bytes": 89742,
-        "quality": 73,
+        "bytes": 89390,
+        "quality": 74,
         "scale": 1,
-        "sha": "e47819ec158e2b926e06aa2e59c47e7447f138ea8f68c93705093bdbd696e70c"
+        "sha": "9e0d7e29cf5ab4eb4fd6ac429d66aa22dd08c67b9cbb6c68602f710086aa94aa"
       }
     },
     "fall-phone": {
@@ -89,19 +89,19 @@
         37903,
         18430
       ],
-      "from": "b535f535a7481f0d",
+      "from": "0d44beb68ca53b9e",
       "coder": 3,
       "avif": {
-        "bytes": 58509,
+        "bytes": 58050,
         "quality": 54,
         "scale": 1,
-        "sha": "677976aa1be9dd545de42d142258049d8fbd67e11879ee8f9963706f14499315"
+        "sha": "04c554b1c635318bf62121030979d6fc5a198103d67f88bc2eebb7c1b842771e"
       },
       "webp": {
-        "bytes": 88190,
+        "bytes": 87384,
         "quality": 76,
         "scale": 1,
-        "sha": "a9c2944bb7b5a0d09d1c7829827be84fd2da0ec06fad1be898beced1ae5f1907"
+        "sha": "74580d11ded8a4e92cd511920a4a03c67531cb3bd734fbc2662f5a53e8035be6"
       }
     },
     "fall-phone590": {
@@ -115,19 +115,19 @@
         28834,
         24965
       ],
-      "from": "b535f535a7481f0d",
+      "from": "0d44beb68ca53b9e",
       "coder": 3,
       "avif": {
-        "bytes": 57739,
+        "bytes": 57490,
         "quality": 55,
         "scale": 1,
-        "sha": "012d20bb6e8a3b0e0289f644ee19f3f8e5248f6c9d48120e157a33022c8d48a6"
+        "sha": "7239d424e4b5e92df7ae6d3891f182745c45452d2145eb183e3b1437b00d6102"
       },
       "webp": {
-        "bytes": 86898,
-        "quality": 77,
+        "bytes": 89062,
+        "quality": 78,
         "scale": 1,
-        "sha": "17cdee18b7fccba7c52e1d5a23cd7ab9f8263a392282dc6358f3150512d6a065"
+        "sha": "63a66b64d340af75d74ef97e5993bc62b472c4803a8b424848047e6893956654"
       }
     },
     "fall-phone667": {
@@ -141,19 +141,19 @@
         33987,
         23348
       ],
-      "from": "b535f535a7481f0d",
+      "from": "0d44beb68ca53b9e",
       "coder": 3,
       "avif": {
-        "bytes": 59146,
+        "bytes": 58387,
         "quality": 54,
         "scale": 1,
-        "sha": "c8a688063b4951f673c1e1a1463f3aa6541f815fee9864dcead786c5a07bd9fd"
+        "sha": "574f63301b91f198347c26f652d55cd8d107db75f750eea63ccc609a4a962481"
       },
       "webp": {
-        "bytes": 89580,
+        "bytes": 88622,
         "quality": 76,
         "scale": 1,
-        "sha": "6cbb10ce5d02819fa7c085e1cb86a0d4352ad98005d23b1902db9c6057313b10"
+        "sha": "82f785144f407dc65790393aff20c1dcb903afc593df3ddc99363d71006e1e0c"
       }
     },
     "fall-phone750": {
@@ -167,19 +167,19 @@
         36056,
         20751
       ],
-      "from": "b535f535a7481f0d",
+      "from": "0d44beb68ca53b9e",
       "coder": 3,
       "avif": {
-        "bytes": 59049,
+        "bytes": 58585,
         "quality": 54,
         "scale": 1,
-        "sha": "348584d598f6576457d83461bb834999331ff25b1b542c09599c5a04ce5104e7"
+        "sha": "edb767e6a39935be316a645f268f317a89cf4498dbd18fe655855b107a3ef4c3"
       },
       "webp": {
-        "bytes": 89090,
+        "bytes": 87974,
         "quality": 76,
         "scale": 1,
-        "sha": "7be343c36d84c6a2f996524c7fad9c8a0fb6a9b5fc5f1a13f92f761edc545678"
+        "sha": "3c4837116d418410257851cca73373a2bb426c4d6f90aa1c5371b54118d0e967"
       }
     },
     "fall-square": {
@@ -193,19 +193,19 @@
         30583,
         26550
       ],
-      "from": "b535f535a7481f0d",
+      "from": "0d44beb68ca53b9e",
       "coder": 3,
       "avif": {
-        "bytes": 58062,
+        "bytes": 57137,
         "quality": 44,
         "scale": 1,
-        "sha": "9fc9558eca4f258e21bdbf41c51896b5af7f94705e79dea135ed2efb4474d0c2"
+        "sha": "6389be85a5819bc06c3cff7f4db369b9c96e18206d0fad7fef73c40bf1607b7a"
       },
       "webp": {
-        "bytes": 89022,
-        "quality": 50,
+        "bytes": 89984,
+        "quality": 52,
         "scale": 1,
-        "sha": "3785c9ebaf58408b94250fb5a1db1b6b8536ca7e123e1a000b17e1abc898ae5f"
+        "sha": "9adfddae603441dfb9539ca9140b7fa0da77442d929822bfdf614763451d1820"
       }
     },
     "fall-tablet": {
@@ -219,19 +219,19 @@
         38325,
         30024
       ],
-      "from": "b535f535a7481f0d",
+      "from": "0d44beb68ca53b9e",
       "coder": 3,
       "avif": {
-        "bytes": 58982,
+        "bytes": 58152,
         "quality": 38,
         "scale": 0.8,
-        "sha": "119a01b413608ec0a2daac0567a0898940d379a956de905efc1ac214561ea8d0"
+        "sha": "c6793efb6ef91d799c00d5c77a766937785316773be78a94769fd3d426ea0cff"
       },
       "webp": {
-        "bytes": 88984,
-        "quality": 54,
+        "bytes": 89570,
+        "quality": 56,
         "scale": 0.64,
-        "sha": "a53ab3224f5cb82034d77a03d090225b90d225b62e46dafe1fb65c521442fb3d"
+        "sha": "bfa95d842b54067de905210e767f26e8740185b1c62fbb3750fedff5484cb2f4"
       }
     },
     "fall-wide": {
@@ -245,19 +245,19 @@
         35806,
         31293
       ],
-      "from": "b535f535a7481f0d",
+      "from": "0d44beb68ca53b9e",
       "coder": 3,
       "avif": {
-        "bytes": 56272,
+        "bytes": 55461,
         "quality": 44,
         "scale": 1,
-        "sha": "ad5e659102215305b7f0ba689d43dfe6e0187eb139b63fde251f8cb4d6356313"
+        "sha": "ad23452781c53fa5f3f583e9e15706005e9ebf2529641dd55ce3b56368e1216f"
       },
       "webp": {
-        "bytes": 89894,
-        "quality": 53,
+        "bytes": 89778,
+        "quality": 54,
         "scale": 1,
-        "sha": "829b14a2508b891443ce10c8e5f6054ef3b366a3b123c78117753ac35a25ae7c"
+        "sha": "60dc932fc14874dea00c2fb9c0dfc3a90f23069b6fc089ce06aa47252fbab89a"
       }
     },
     "spring-hd": {
@@ -271,19 +271,19 @@
         35806,
         31293
       ],
-      "from": "a8a8bb0cc04b0bf6",
+      "from": "a23350f697b25cf0",
       "coder": 3,
       "avif": {
-        "bytes": 56097,
+        "bytes": 56276,
         "quality": 44,
         "scale": 1,
-        "sha": "f86681c9179e3992fd141f3fc8c81433b426e865b24c9d6255c7b63b71afbcd1"
+        "sha": "30225519589ca995aea809064ae63327963e1901c2e1ab2ef55bd342b61e3a5c"
       },
       "webp": {
-        "bytes": 89622,
+        "bytes": 89628,
         "quality": 56,
         "scale": 1,
-        "sha": "06a6ade5033ef273a67c825cf3cfa7cc3a2bfc948bb98f61d2bec13bedeecf37"
+        "sha": "90df8b17d0657a30082b4a0af19e5272e84caae9fddb99191fc1f5541a18f820"
       }
     },
     "spring-low": {
@@ -297,19 +297,19 @@
         28121,
         24320
       ],
-      "from": "a8a8bb0cc04b0bf6",
+      "from": "a23350f697b25cf0",
       "coder": 3,
       "avif": {
-        "bytes": 57487,
-        "quality": 58,
+        "bytes": 59968,
+        "quality": 59,
         "scale": 1,
-        "sha": "a6f11616e65297e7cd65384b766a31b377602701bd22e849388e829b60bf1a67"
+        "sha": "7b0ed600980ce111184a09c2f465195562c54c9951ef4f97507edd72de6d694e"
       },
       "webp": {
-        "bytes": 88750,
+        "bytes": 88460,
         "quality": 81,
         "scale": 1,
-        "sha": "c1d3f71e82fe57c9175cc8ef8018a758858b621ca01517e99dbf68ae367d4d27"
+        "sha": "8c2af35fd09e39bd462bb70e31e2dccbd96c665be68b5d6031df7504ca66d8ca"
       }
     },
     "spring-mid": {
@@ -323,19 +323,19 @@
         28996,
         25112
       ],
-      "from": "a8a8bb0cc04b0bf6",
+      "from": "a23350f697b25cf0",
       "coder": 3,
       "avif": {
-        "bytes": 57385,
+        "bytes": 57458,
         "quality": 51,
         "scale": 1,
-        "sha": "b6bb8588c0b7fd3df758ebd4c5784c1b5b3cbb5bfd0dce5b54a4c89dfd64df34"
+        "sha": "ef482004a69b0be874a76197b6bd8a9eca5b7dda25621f2e096ef423332d1c76"
       },
       "webp": {
-        "bytes": 89444,
+        "bytes": 89570,
         "quality": 74,
         "scale": 1,
-        "sha": "5878066e1edc05495f5a3f39274d50cc851ba2546b41ff5a85e39799e017522e"
+        "sha": "8cf05de92e37386c9dce81384d67713aa932fdfad6612222e6ce5b54380c0728"
       }
     },
     "spring-phone": {
@@ -349,19 +349,19 @@
         37903,
         18430
       ],
-      "from": "a8a8bb0cc04b0bf6",
+      "from": "a23350f697b25cf0",
       "coder": 3,
       "avif": {
-        "bytes": 57322,
+        "bytes": 57473,
         "quality": 54,
         "scale": 1,
-        "sha": "54970f0366baddcc95329de6b6a33d6b55c693bd149230807b41f141e2602019"
+        "sha": "f7080e20ff1fd7c1a4c656eddd90d05005fc634c2a82e6cc4b9860034a295e3a"
       },
       "webp": {
-        "bytes": 86542,
+        "bytes": 86538,
         "quality": 77,
         "scale": 1,
-        "sha": "338363825d831ac25b82fa815747ef2b78e4878f3273da37ae9ed533f97a638d"
+        "sha": "88f550f6c2b4cd98e1f19014fedd761540cff318f00eb00c0b1d3378e99e41d3"
       }
     },
     "spring-phone590": {
@@ -375,19 +375,19 @@
         28834,
         24965
       ],
-      "from": "a8a8bb0cc04b0bf6",
+      "from": "a23350f697b25cf0",
       "coder": 3,
       "avif": {
-        "bytes": 58760,
+        "bytes": 58752,
         "quality": 57,
         "scale": 1,
-        "sha": "565363ae36ae36660dd756d318037ef1b8b7b2c874649ecf0e03bd655134e88f"
+        "sha": "4554fa0a5d01a8bb09e81696102ff6e99e7fe1962b8e9471879f518f61189e5b"
       },
       "webp": {
-        "bytes": 87628,
+        "bytes": 87482,
         "quality": 79,
         "scale": 1,
-        "sha": "2c58c4b2b3197b45fed60965f71c1ac204701168e725b306699f7eeae5ec3990"
+        "sha": "2b8e22ab108c8cb52e5507a7866a0b6cd410215090632e48fa1c1d999a468b58"
       }
     },
     "spring-phone667": {
@@ -401,19 +401,19 @@
         33987,
         23348
       ],
-      "from": "a8a8bb0cc04b0bf6",
+      "from": "a23350f697b25cf0",
       "coder": 3,
       "avif": {
-        "bytes": 57817,
+        "bytes": 57822,
         "quality": 54,
         "scale": 1,
-        "sha": "ad48c0ba05a6506c4597f571ad7f156a013b863b2587bb5f5bd20ab38c299b8d"
+        "sha": "7036de3b0e176e1b0db2bbeabb5fc0b5593f837e7644d37237db9545db977113"
       },
       "webp": {
-        "bytes": 87520,
+        "bytes": 87436,
         "quality": 77,
         "scale": 1,
-        "sha": "41d3a7dce843fb36bccc6500dbd3b3ba05fbb575633be773f87696868c0ba6a8"
+        "sha": "5c7ee4af5774984bc7e5a5b166e2f34d7ae6e6ece02dd33007b823dee391b973"
       }
     },
     "spring-phone750": {
@@ -427,19 +427,19 @@
         36056,
         20751
       ],
-      "from": "a8a8bb0cc04b0bf6",
+      "from": "a23350f697b25cf0",
       "coder": 3,
       "avif": {
-        "bytes": 57727,
+        "bytes": 57504,
         "quality": 54,
         "scale": 1,
-        "sha": "64ec777996a86bcdcbf167b40b0d69311d0b3102b44ec92dce180ca5bd9effe0"
+        "sha": "b184dff58f6b8206c77aeb427a1eec748ba912bacf6bdd3dbd557eda718f6e88"
       },
       "webp": {
-        "bytes": 87664,
+        "bytes": 87760,
         "quality": 77,
         "scale": 1,
-        "sha": "0a63e52beb5154077ab986fbd476f66903cfe0f8eb7e20a7ad46ae025d2b8417"
+        "sha": "e21b382bc1d6c0ba8a035945dea8607701ebba581cfb076817d5ede7fbd98cb4"
       }
     },
     "spring-square": {
@@ -453,19 +453,19 @@
         30583,
         26550
       ],
-      "from": "a8a8bb0cc04b0bf6",
+      "from": "a23350f697b25cf0",
       "coder": 3,
       "avif": {
-        "bytes": 58841,
+        "bytes": 58675,
         "quality": 44,
         "scale": 1,
-        "sha": "a601b476a68dbcf97659717bbe15ea9c17579f38374596142d3bbaeafce27bb2"
+        "sha": "669d68898f0b15a1b7cd1290a3b327f5e6ca7b6982b5d451845fda789f06b569"
       },
       "webp": {
-        "bytes": 89352,
+        "bytes": 89428,
         "quality": 51,
         "scale": 1,
-        "sha": "169a101954d7f8621ef8aa85623064d48156bf12b7ce014af86b6dcd26ce5d64"
+        "sha": "f48c45b799d981b288d5d4cc812cd083cba06de7b7a5076e0bb5b27645bc1097"
       }
     },
     "spring-tablet": {
@@ -479,19 +479,19 @@
         38325,
         30024
       ],
-      "from": "a8a8bb0cc04b0bf6",
+      "from": "a23350f697b25cf0",
       "coder": 3,
       "avif": {
-        "bytes": 59657,
+        "bytes": 59370,
         "quality": 38,
         "scale": 0.8,
-        "sha": "51d6217f3eb599f5459f18dea2fe05468d37f6ca454e0348c18be4964b2d0b80"
+        "sha": "dcc99c14253cd51d4845725a80eb076bdeefc56a27a7af55cd410f9e519edf4b"
       },
       "webp": {
-        "bytes": 89172,
+        "bytes": 88734,
         "quality": 55,
         "scale": 0.64,
-        "sha": "f0493f4ddf4ca672869019d5ff36263ab5c3204e68fa1a69a81b7ed55d63116a"
+        "sha": "80a763cd2c6873a4688436d29b77d5425f1057dc4381e9a1099078b4de3e1306"
       }
     },
     "spring-wide": {
@@ -505,19 +505,19 @@
         35806,
         31293
       ],
-      "from": "a8a8bb0cc04b0bf6",
+      "from": "a23350f697b25cf0",
       "coder": 3,
       "avif": {
-        "bytes": 57292,
+        "bytes": 57279,
         "quality": 43,
         "scale": 1,
-        "sha": "fa0931f8b54afdbd7d1a51283556631e18944c8c413e37aa51022c53e1b40628"
+        "sha": "a7acc7da10fb744f508a4ad38d466bf736dbddc2250ef1ae4b77006b57a8f120"
       },
       "webp": {
-        "bytes": 89030,
+        "bytes": 88926,
         "quality": 48,
         "scale": 1,
-        "sha": "4a6582212e41b47991909cd8471f41d349ce17f2d166ed0073f90e3d16aff321"
+        "sha": "c74c699358ac865ea6cd9094e9b5fd673c9e411bd0d6b179aa94add6d5daf481"
       }
     },
     "summer-hd": {
@@ -531,19 +531,19 @@
         35806,
         31293
       ],
-      "from": "6fe86847ed06adeb",
+      "from": "e46f933ba683f20e",
       "coder": 3,
       "avif": {
-        "bytes": 56297,
+        "bytes": 56442,
         "quality": 46,
         "scale": 1,
-        "sha": "f9b8447357eef2ffd2eac9a69c8b6399e5032c50dc5af67e26af8a2d3b9c1a54"
+        "sha": "dfdefad4279f57acbc00a8067788d7178c9186c0a33229589aa40d574fbd8bc4"
       },
       "webp": {
-        "bytes": 89330,
+        "bytes": 89700,
         "quality": 54,
         "scale": 1,
-        "sha": "b4b1cf4ae59cd0096bd93ba4ea68bf5063818e169ba9463223c8de02d60f27b6"
+        "sha": "6ac86eb8c0a6fae4fa6f69afdcf13faa7dbf328c0e2c63552bf0035ab571d323"
       }
     },
     "summer-low": {
@@ -557,19 +557,19 @@
         28121,
         24320
       ],
-      "from": "6fe86847ed06adeb",
+      "from": "e46f933ba683f20e",
       "coder": 3,
       "avif": {
-        "bytes": 58447,
+        "bytes": 58489,
         "quality": 61,
         "scale": 1,
-        "sha": "23e18026a75a0956074d34909d0eb09ef005cabdd2d01aa7685840a25dd31596"
+        "sha": "8bde75b1e32433a9894b3a510f85651ab6f5150d3dcace69459e9d86b44a5b17"
       },
       "webp": {
-        "bytes": 88118,
+        "bytes": 88182,
         "quality": 81,
         "scale": 1,
-        "sha": "dee1cf317f1be53c97c3dc2556dc156c741f5f956705a05fc55faa54cecbca1f"
+        "sha": "186c6295c4a960eeead7301d4ff2b0c1d62f9ed56749f33d8446723e11315ca7"
       }
     },
     "summer-mid": {
@@ -583,19 +583,19 @@
         28996,
         25112
       ],
-      "from": "6fe86847ed06adeb",
+      "from": "e46f933ba683f20e",
       "coder": 3,
       "avif": {
-        "bytes": 57622,
+        "bytes": 57686,
         "quality": 53,
         "scale": 1,
-        "sha": "f4b084767d1d9ba3786db4367dce7fae68a6083cfc409b698a47986df45d07e7"
+        "sha": "3b8c9326c738afbbe9556432467365fc53a2a9cd3bd916e784a5b4803c3d7759"
       },
       "webp": {
-        "bytes": 88420,
+        "bytes": 88392,
         "quality": 71,
         "scale": 1,
-        "sha": "623b65c2ad57caf1c1801b54d3c6eee2dc6aee5e6ddb285b33faea8b86e2bfbe"
+        "sha": "454253aa02879405c53133f36ad20991f3d4d5068deb9de0b687f738f3f3e9c9"
       }
     },
     "summer-phone": {
@@ -609,19 +609,19 @@
         37903,
         18430
       ],
-      "from": "6fe86847ed06adeb",
+      "from": "e46f933ba683f20e",
       "coder": 3,
       "avif": {
-        "bytes": 57470,
+        "bytes": 57535,
         "quality": 55,
         "scale": 1,
-        "sha": "c580a914062c259e3a5dfad1072ab29ece36569d318de4a50377d6d02536aa90"
+        "sha": "3866ce047c97362a1b2e8bf7a59facdf4e7e279d789e41fa21b928bb432cfe3a"
       },
       "webp": {
-        "bytes": 89254,
+        "bytes": 89148,
         "quality": 77,
         "scale": 1,
-        "sha": "d62ba845c30463f7ae0c93f8e1011d5c6ef1b78650bbda167e421a6abc6fe352"
+        "sha": "1229db89a463722e5e17b083ac7640f44971b2426c4ba6c71e3dcac5f91f4194"
       }
     },
     "summer-phone590": {
@@ -635,19 +635,19 @@
         28834,
         24965
       ],
-      "from": "6fe86847ed06adeb",
+      "from": "e46f933ba683f20e",
       "coder": 3,
       "avif": {
-        "bytes": 57894,
+        "bytes": 57885,
         "quality": 57,
         "scale": 1,
-        "sha": "23fba96f07cdc134bcee3a602730189c2ad1b1e04f7f116dcabe1058b9603d48"
+        "sha": "f65d4b2c1bbc3e48666888086a3cc87c5a83feeba11665a146b015d64e59cf8c"
       },
       "webp": {
-        "bytes": 86648,
+        "bytes": 86734,
         "quality": 77,
         "scale": 1,
-        "sha": "649d8b28e353edf2cf44c5b939358bac802979ca74b4bd76ef764f6e763a85fc"
+        "sha": "0570356f4997a84592a3f72b039a8b7d37b3956bbbebe2a17d45ea942513f91d"
       }
     },
     "summer-phone667": {
@@ -661,19 +661,19 @@
         33987,
         23348
       ],
-      "from": "6fe86847ed06adeb",
+      "from": "e46f933ba683f20e",
       "coder": 3,
       "avif": {
-        "bytes": 58793,
+        "bytes": 58803,
         "quality": 55,
         "scale": 1,
-        "sha": "85f020ebb74b1aebec76473a4fa27e18903af096dcb75575f8ba718a0d0d9125"
+        "sha": "49d668f5c821b0ca2885779734bcba15bf340bc75965412e668cee1f7d69340d"
       },
       "webp": {
-        "bytes": 89390,
+        "bytes": 89190,
         "quality": 76,
         "scale": 1,
-        "sha": "30d3178e2c82213ba96de09db7e512923eecb074464e72def52f39464989c358"
+        "sha": "79f972c7af6b52728c056902ca1af728aaa79fa9d810e0576408370656dd924b"
       }
     },
     "summer-phone750": {
@@ -687,19 +687,19 @@
         36056,
         20751
       ],
-      "from": "6fe86847ed06adeb",
+      "from": "e46f933ba683f20e",
       "coder": 3,
       "avif": {
-        "bytes": 58358,
+        "bytes": 58342,
         "quality": 55,
         "scale": 1,
-        "sha": "9f7f2165de827d5d1bf5c5e7adcc6ce83da04cc513990be55e4d501474566ca7"
+        "sha": "516554f8c0cf26bff9aa725b1f9e549559fe4b756911c16e05b887471d95dafb"
       },
       "webp": {
-        "bytes": 87316,
+        "bytes": 87270,
         "quality": 76,
         "scale": 1,
-        "sha": "2d7052fde8f8bca12b58ce4476e0a255d86224b2a41926bee136bb5f486cc706"
+        "sha": "96f578b0a3c853d6a3f3ad9ccdf1a2a964700930111ca3f01510c5516b016821"
       }
     },
     "summer-square": {
@@ -713,19 +713,19 @@
         30583,
         26550
       ],
-      "from": "6fe86847ed06adeb",
+      "from": "e46f933ba683f20e",
       "coder": 3,
       "avif": {
-        "bytes": 55039,
+        "bytes": 54780,
         "quality": 44,
         "scale": 1,
-        "sha": "3b9afc88b60a2db29ef5c73152939cf5411c73dd1299416c9116ae3e7bfa3ae5"
+        "sha": "54f9d1a403f49967b7b84846ad73b44d8dd221aabe6d3ce500d4d6ea8a66ab03"
       },
       "webp": {
-        "bytes": 89108,
+        "bytes": 89088,
         "quality": 47,
         "scale": 1,
-        "sha": "cc4ff708581803bd85594120e5c3fa2e62e33ee6efb70c5a53ba5cd1de9a93d4"
+        "sha": "d5737a33aa121300e453bc7ecec6879dec89df555283ac6c6a43022b0df39be0"
       }
     },
     "summer-tablet": {
@@ -739,19 +739,19 @@
         38325,
         30024
       ],
-      "from": "6fe86847ed06adeb",
+      "from": "e46f933ba683f20e",
       "coder": 3,
       "avif": {
-        "bytes": 59883,
+        "bytes": 59875,
         "quality": 39,
         "scale": 0.8,
-        "sha": "05ac2d08f65c1556ffdf574722e4264af5f89b0c4a25ed86882e8ea694bb6c7d"
+        "sha": "5e1ee48e704be75539c650f9f84b173b2513827c1e78a8d7adfeb85d1d3d290f"
       },
       "webp": {
-        "bytes": 88564,
+        "bytes": 88458,
         "quality": 53,
         "scale": 0.64,
-        "sha": "098ffde9f74898ece1add6e02e3c3406d56e42db0d2e3a5be653e64f91ec6d64"
+        "sha": "b7390b1684081861ee222cb13f7e3e8c15c4e86c4b507f47d8d152e213bb9efe"
       }
     },
     "summer-wide": {
@@ -765,19 +765,19 @@
         35806,
         31293
       ],
-      "from": "6fe86847ed06adeb",
+      "from": "e46f933ba683f20e",
       "coder": 3,
       "avif": {
-        "bytes": 58349,
+        "bytes": 58507,
         "quality": 46,
         "scale": 1,
-        "sha": "eb67afa5c0352ab124d1578944aade9c3e028c17fb48b55207a88d2a08939972"
+        "sha": "07ad4b9108c1a783ff34e571047e126fd200b4f57b6bc157e929a01e3c17a031"
       },
       "webp": {
-        "bytes": 88070,
+        "bytes": 88982,
         "quality": 50,
         "scale": 1,
-        "sha": "066395ad444b95dc03f1d95438b2df8cda9a9b947f96bd1335208144f6e35017"
+        "sha": "23a21751944ea2c0a2984a4e685205f88a02a7211f059b018f25a96fd2ec81e9"
       }
     },
     "winter-hd": {
@@ -791,19 +791,19 @@
         35806,
         31293
       ],
-      "from": "008080e745cb5ee5",
+      "from": "aa561c5bbfc628a1",
       "coder": 3,
       "avif": {
-        "bytes": 59093,
+        "bytes": 59051,
         "quality": 48,
         "scale": 1,
-        "sha": "2c6e613698e91b411ce6595d6017460c0f48c3958cd0c44861a2a8b799d1c146"
+        "sha": "5bab8ca01a8362ee657959f931ee2e8f9c479c3425389f58e09996e31071ab6c"
       },
       "webp": {
-        "bytes": 88860,
+        "bytes": 89054,
         "quality": 57,
         "scale": 1,
-        "sha": "739eddcd919710c60a8a9dde60cae16f1b87a396d342d69fd74bc091036e6997"
+        "sha": "4c7c62150699524fabcf793c91ad220756818ba51ff2340aa8a557e556d21bd9"
       }
     },
     "winter-low": {
@@ -817,19 +817,19 @@
         28121,
         24320
       ],
-      "from": "008080e745cb5ee5",
+      "from": "aa561c5bbfc628a1",
       "coder": 3,
       "avif": {
-        "bytes": 58924,
+        "bytes": 58798,
         "quality": 63,
         "scale": 1,
-        "sha": "32df12742468da506ae8a5b19a5427e8d5f8d8fcc9f0f93c9f198d82101e9e35"
+        "sha": "03384ae424ae9dbe5518c6f57ee7f8e20b67d091667ede6f9a492659feaccc99"
       },
       "webp": {
-        "bytes": 87020,
+        "bytes": 87552,
         "quality": 82,
         "scale": 1,
-        "sha": "6aa610b3a936a5089672e86867dd648cd6906eed4ba1de311050e8368355d1be"
+        "sha": "c8d66f7db28cd128511e0fff4026b30d447b859d7d626429ebb014d2f4b9ebdc"
       }
     },
     "winter-mid": {
@@ -843,19 +843,19 @@
         28996,
         25112
       ],
-      "from": "008080e745cb5ee5",
+      "from": "aa561c5bbfc628a1",
       "coder": 3,
       "avif": {
-        "bytes": 58403,
+        "bytes": 58540,
         "quality": 54,
         "scale": 1,
-        "sha": "a1b05e2e4b67ddd16cb7053fa559ca7f7a8ec5e420a9f7d8eb18ae294e07e16b"
+        "sha": "24b77c9a055f87831bab5fa5bb1b6a10bc93fe8d6f312d2760caed9d2c826a92"
       },
       "webp": {
-        "bytes": 88896,
+        "bytes": 88990,
         "quality": 75,
         "scale": 1,
-        "sha": "d066202e024e171b39161d1b28a3886faa6a44784cdc2b0c9ee1c62c9bd31bfd"
+        "sha": "d3111ea75b83feedb8469e708fc09291f6310e2cc328cbca6c8d15c9d49e1cd8"
       }
     },
     "winter-phone": {
@@ -869,19 +869,19 @@
         37903,
         18430
       ],
-      "from": "008080e745cb5ee5",
+      "from": "aa561c5bbfc628a1",
       "coder": 3,
       "avif": {
-        "bytes": 57193,
+        "bytes": 57334,
         "quality": 55,
         "scale": 1,
-        "sha": "aff7297cf4ef7e13531f17424b093184bd67ab6cc3ce261e6e4161c24e34df22"
+        "sha": "f7a77c6b293614dab8ad265622793080bb12194766af814d31a51dd0c07a9493"
       },
       "webp": {
-        "bytes": 88634,
+        "bytes": 88820,
         "quality": 77,
         "scale": 1,
-        "sha": "c359b4a50d91a7334e4e619610000aaa7dc24e6ae7115b55d247fef1a69d4353"
+        "sha": "66a9f4d0c8d583430d0cb7b1958ff96d9969df419354b8389b5f0d256ba2abb7"
       }
     },
     "winter-phone590": {
@@ -895,19 +895,19 @@
         28834,
         24965
       ],
-      "from": "008080e745cb5ee5",
+      "from": "aa561c5bbfc628a1",
       "coder": 3,
       "avif": {
-        "bytes": 57557,
+        "bytes": 57700,
         "quality": 58,
         "scale": 1,
-        "sha": "6b810dbc28125bc5c3460bd5bcfe2edb2c084714c613f549dcf3bc2313bb42a6"
+        "sha": "91747091e69926468d648c194ccb98c67904b9be3b725e231f84862bcdb2711e"
       },
       "webp": {
-        "bytes": 89072,
+        "bytes": 89390,
         "quality": 79,
         "scale": 1,
-        "sha": "0138692ebc7409a2f0f14a75a15315a4222ab1238887e3f4ed82059af4e7c8a7"
+        "sha": "5be0ea27a348657d4c897aeed4cda588124a8631a460d0a65760ddd343402087"
       }
     },
     "winter-phone667": {
@@ -921,19 +921,19 @@
         33987,
         23348
       ],
-      "from": "008080e745cb5ee5",
+      "from": "aa561c5bbfc628a1",
       "coder": 3,
       "avif": {
-        "bytes": 57594,
+        "bytes": 57443,
         "quality": 55,
         "scale": 1,
-        "sha": "4a5789397fc2088806678d87c48cfef499021341aad63873e103721a6743bd0a"
+        "sha": "0b14e76ff680a7393918e9fbe503e0181c161669bf570f79a0deea5ca000ff35"
       },
       "webp": {
-        "bytes": 89326,
+        "bytes": 89274,
         "quality": 77,
         "scale": 1,
-        "sha": "c5069d32ca71c21c9eddf63f3f3ed2b62b673e683f7a8303faabebbd38acf255"
+        "sha": "16d4e9ee9683308b2fe4f0ab7227d7ab5ee5127e7ce03ae51915f2fcc9e5a2c7"
       }
     },
     "winter-phone750": {
@@ -947,19 +947,19 @@
         36056,
         20751
       ],
-      "from": "008080e745cb5ee5",
+      "from": "aa561c5bbfc628a1",
       "coder": 3,
       "avif": {
-        "bytes": 59472,
+        "bytes": 59354,
         "quality": 57,
         "scale": 1,
-        "sha": "e7866da4d1b5d3c46ea0995294ec76d3cd84f8b84fecf7a5bb87815db6800d59"
+        "sha": "6149461554d7b81a4856edb37853c69ce86294fa95b85d7668c185e8db48f366"
       },
       "webp": {
-        "bytes": 88806,
+        "bytes": 88702,
         "quality": 77,
         "scale": 1,
-        "sha": "d7547b83fa36429e93be2515030dcb6c0d1349407ebd979bf38f70c098824fb9"
+        "sha": "61f28ffecb7753d4547f1970eddc7d1511ed041c6c0bd9bb6ab4aa32055affa4"
       }
     },
     "winter-square": {
@@ -973,19 +973,19 @@
         30583,
         26550
       ],
-      "from": "008080e745cb5ee5",
+      "from": "aa561c5bbfc628a1",
       "coder": 3,
       "avif": {
-        "bytes": 54765,
+        "bytes": 54638,
         "quality": 44,
         "scale": 1,
-        "sha": "771355a5242ba883312bfcaf59b551ed2695638ccdddbb8e0bab6ef01a881cea"
+        "sha": "9d37f6b50021f449dad72ff4d4b63b2b00732177cce1ffca4bf2d454d6e0e1af"
       },
       "webp": {
-        "bytes": 89906,
+        "bytes": 89792,
         "quality": 50,
         "scale": 1,
-        "sha": "5b3bb3a6da4b441677e71c44a9fc0024993027f8bb5a20f11431edb26824a1f2"
+        "sha": "41b2d5e6714e5bb32f2371b6d8dc7a8ea13bde539b9032828f7d7f0dfe8f7fd1"
       }
     },
     "winter-tablet": {
@@ -999,19 +999,19 @@
         38325,
         30024
       ],
-      "from": "008080e745cb5ee5",
+      "from": "aa561c5bbfc628a1",
       "coder": 3,
       "avif": {
-        "bytes": 59270,
+        "bytes": 59203,
         "quality": 39,
         "scale": 0.8,
-        "sha": "821634c3dc9469051ece34217cacae803fb8366668b6267ac01abc1eab64e6f2"
+        "sha": "0afe33955dffa3c941dff5d20934d163cb2be1aa7c597a1436f6445639f7094b"
       },
       "webp": {
-        "bytes": 89044,
+        "bytes": 89768,
         "quality": 56,
         "scale": 0.64,
-        "sha": "7fe22ca0feb816af936a3ff831bbba4fba1142dc380472302137c6676b701ca3"
+        "sha": "304ed20768bd88451b12fec9a9e1d1e4e8c3031bc7715bfde405f60cc9722afb"
       }
     },
     "winter-wide": {
@@ -1025,19 +1025,19 @@
         35806,
         31293
       ],
-      "from": "008080e745cb5ee5",
+      "from": "aa561c5bbfc628a1",
       "coder": 3,
       "avif": {
-        "bytes": 57800,
+        "bytes": 57931,
         "quality": 46,
         "scale": 1,
-        "sha": "8193f0019abd5c1d7ad016f15f1ff11c6d17e558fa1d238cd180bcfc77083136"
+        "sha": "3c1c420e98245573dc365187a5171d31197af7773507a1503aefe1f7f3df3dd1"
       },
       "webp": {
-        "bytes": 89718,
+        "bytes": 89664,
         "quality": 54,
         "scale": 1,
-        "sha": "05c576f004791b77ccf179add0d9ce61386a57e31ba169362fc99d80b6333089"
+        "sha": "e95b045ffae14822a3cfb9ea6d11414145c8dd74f930d5358ad14e43e103fde4"
       }
     }
   },
@@ -1105,6 +1105,6 @@
       "low": 154,
       "mid": 154
     },
-    "from": "edec10f0bc22222c"
+    "from": "62116dac6f36b935"
   }
 }
