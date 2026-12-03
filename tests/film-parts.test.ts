@@ -2554,3 +2554,40 @@ describe('film-parts: what git writes down about its own calls', () => {
     expect(records.filter(([, file]) => fs.existsSync(file)).map(([k]) => k)).toEqual([])
   })
 })
+
+describe('film-parts: the room on the disk', () => {
+  it('where the free room cannot be read nothing is begun: code 13 before a part is cut, pushed or fetched', async () => {
+    const root = room()
+    const origin = makeOrigin(root)
+    const f = makeFilm(root, { 'One.mp4': randomBytes(3 * PART + 9) })
+    const clone = path.join(root, 'parts')
+    const unread = () => null
+    const w = watched()
+    const e = await refused(sendIt(f, origin, clone, { git: w.git, free: unread }).run)
+    expect(e.code).toBe(P.CODE.ROOM)
+    expect(e.message).toContain(`the free room of ${clone} cannot be read`)
+    expect(w.of('push')).toEqual([])
+    // the four small files of the branch are written, and no part
+    expect(w.of('hash-object').length).toBe(4)
+    expect(headOf(origin)).toBe(null)
+    // with the room read, the same line sends
+    expect((await sendIt(f, origin, clone).run)).toMatchObject({ ok: true, state: 'DONE' })
+    const out = path.join(root, 'one.mp4')
+    const scratch = path.join(root, 'scratch')
+    const w2 = watched()
+    const e2 = await refused(P.join({ repo: origin, branch: BRANCH, name: 'One.mp4', out, scratch, git: w2.git, free: unread }))
+    expect(e2.code).toBe(P.CODE.ROOM)
+    expect(e2.message).toContain(`the free room of ${root} cannot be read`)
+    // the head and the four small files were fetched, and no part
+    expect(w2.of('fetch').length).toBe(4)
+    expect(fs.statSync(`${out}.unfinished`).size).toBe(0)
+    expect(fs.existsSync(out)).toBe(false)
+    // the scratch place on another disk than the target: its room must be read as well
+    const otherDisk = (dir: string) => (path.resolve(dir).startsWith(scratch) ? null : 1e12)
+    const e3 = await refused(P.join({ repo: origin, branch: BRANCH, name: 'One.mp4', out, scratch, free: otherDisk, oneDisk: false }))
+    expect(e3.code).toBe(P.CODE.ROOM)
+    expect(e3.message).toMatch(/the free room of .*scratch.* cannot be read/)
+    expect((await P.join({ repo: origin, branch: BRANCH, name: 'One.mp4', out, scratch })).ok).toBe(true)
+    expect(fs.readFileSync(out).equals(f.files.get('One.mp4')!)).toBe(true)
+  })
+})

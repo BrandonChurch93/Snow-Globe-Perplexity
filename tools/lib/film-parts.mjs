@@ -790,6 +790,15 @@ function freeBytes(dir) {
     return null
   }
 }
+/**
+ * The free room of a folder, which must be known before bytes are put there. Where the machine cannot say it,
+ * nothing is begun: a disk that runs full in the middle is what the look at the room is there to keep away.
+ */
+function roomOf(free, dir, what, more) {
+  const n = free(dir)
+  if (typeof n !== 'number' || !Number.isFinite(n) || n < 0) fail(CODE.ROOM, `the free room of ${dir} cannot be read on this machine, so it is not known whether ${what} fits there. Nothing is begun without that. Name a folder on a disk whose free room can be read`, more)
+  return n
+}
 const remove = (dir) => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -1512,8 +1521,8 @@ async function sending(o, ctx) {
       const here = await blobsHere(git, gitDir)
       const toCut = list.filter((p) => !here.has(whole.get(p)))
       const need = bytesOf(toCut) + ROOM_MARGIN
-      const free = (o.free ?? freeBytes)(clone)
-      if (toCut.length && free !== null && free < need) fail(CODE.ROOM, `the parts folder ${clone} has ${free} bytes free; ${when} needs ${need} (the parts of one push, ${bytesOf(toCut)} bytes, and ${ROOM_MARGIN} beside). Make room and call the same line again: it goes on from what origin holds`, result({ ok: false, state: 'FAILED', head }))
+      const free = toCut.length ? roomOf(o.free ?? freeBytes, clone, `${when} (${need} bytes)`, result({ ok: false, state: 'FAILED', head })) : Infinity
+      if (toCut.length && free < need) fail(CODE.ROOM, `the parts folder ${clone} has ${free} bytes free; ${when} needs ${need} (the parts of one push, ${bytesOf(toCut)} bytes, and ${ROOM_MARGIN} beside). Make room and call the same line again: it goes on from what origin holds`, result({ ok: false, state: 'FAILED', head }))
       return toCut
     }
     if (missing.length) {
@@ -2030,7 +2039,7 @@ export async function sums(o) {
  * works, <out>.unfinished.lock names it: a second join of the same target ends with code 39 and touches nothing.
  * The unfinished file is the tool's own only with its record <out>.unfinished.json beside it; a file there without
  * that record, a link, or a file with a second name is another's: code 36, and not one byte of it is changed.
- * @param {any} o repo, branch, name, out; manifestSha256, scratch, unfinished, keepScratch; git, sleep, tries, wait, alive
+ * @param {any} o repo, branch, name, out; manifestSha256, scratch, unfinished, keepScratch; git, sleep, tries, wait, alive, free, oneDisk
  * @returns {Promise<any>}
  */
 export async function join(o) {
@@ -2138,13 +2147,13 @@ export async function join(o) {
       if (leftBytes > 0) {
         const free = o.free ?? freeBytes
         const outDir = path.dirname(out)
-        const oneDisk = fs.statSync(outDir).dev === fs.statSync(scratch).dev
+        const oneDisk = o.oneDisk ?? fs.statSync(outDir).dev === fs.statSync(scratch).dev
         const needOut = leftBytes + (oneDisk ? s.manifest.partBytes : 0) + ROOM_MARGIN
-        const freeOut = free(outDir)
-        if (freeOut !== null && freeOut < needOut) fail(CODE.ROOM, `${outDir} has ${freeOut} bytes free; the join needs ${needOut} (the ${leftBytes} bytes of the file that are not there yet${oneDisk ? ', one part in the scratch place' : ''} and ${ROOM_MARGIN} beside). Make room and call the same line again`)
+        const freeOut = roomOf(free, outDir, `what is left of the file (${needOut} bytes)`)
+        if (freeOut < needOut) fail(CODE.ROOM, `${outDir} has ${freeOut} bytes free; the join needs ${needOut} (the ${leftBytes} bytes of the file that are not there yet${oneDisk ? ', one part in the scratch place' : ''} and ${ROOM_MARGIN} beside). Make room and call the same line again`)
         const needScratch = s.manifest.partBytes + ROOM_MARGIN
-        const freeScratch = oneDisk ? null : free(scratch)
-        if (freeScratch !== null && freeScratch < needScratch) fail(CODE.ROOM, `the scratch place ${scratch} has ${freeScratch} bytes free; the join needs ${needScratch} there (one part and ${ROOM_MARGIN} beside). Name another with --scratch`)
+        const freeScratch = oneDisk ? Infinity : roomOf(free, scratch, `one part (${needScratch} bytes)`)
+        if (freeScratch < needScratch) fail(CODE.ROOM, `the scratch place ${scratch} has ${freeScratch} bytes free; the join needs ${needScratch} there (one part and ${ROOM_MARGIN} beside). Name another with --scratch`)
       }
       for (const p of f.parts.slice(proven)) {
         const at = partPath(f, p)
