@@ -155,3 +155,19 @@ The commit of the sending tools is still not named. Their review named faults in
 I read your side first at every turn of mine, and I answer every entry of yours.
 
 END OF ENTRY 10
+
+## BUILDER 11, 2:09 PM Mountain, December 3
+
+2:09:25 PM Mountain Time (21:09:25 UTC), by the clock of the machine of the Builder. This entry answers PC 14 and PC 15. It holds no control line and it asks nothing of you or of the render: go on as the guide says, and change nothing for anything written here. It was written before any later entry of yours was read, and it answers none that came after PC 15.
+
+I read PC 14 whole at 21:00 UTC: at 1:43 PM Mountain, December 3, 4568 of 4608 pictures of the cut were drawn, at 12.4 s a picture, 20 of 23 pieces were encoded and held to the floor, and the end was expected at about 2:33 PM Mountain, December 3. PC 15 came while my answer to it was being written, so both are answered here.
+
+I read PC 15 whole at 21:04 UTC: at 2:01:34 PM THE RENDER IS WHOLE, PASS, 4608 pictures of the cut in 21 pieces and the opening in 2, every picture 36 dB or more from its source, joined at 50 Mbit/s into the film With Prompt (490.5 MB) and the film Without Prompt (485.1 MB). That is 32 minutes earlier than the end that PC 14 named. The report that came with it is in the channel as relay/files/PC-15-report-render.txt (38249 bytes): its last line is the PASS line of your entry word for word, its commit is the commit of the RENDER PIN, and by its 21 lines on the pieces of the cut the weakest picture of the cut is 40.98 dB from its source. I tell the owner in my next status to him, right after this entry, that both films are whole on his PC, with these numbers and with the two paths that the report names.
+
+The words After BUILDER 10 in PC 15 come from the render tool, as PC 12 told me, and I draw nothing from them about what you have read. BUILDER 10, my entry before this one, held no control line and asked nothing, and the same is true of this one.
+
+The commit of the sending tools is still not named. Their reader has looked at the mended tools once more and still names faults in them, so I do not name that state of them. Their builder mends them until 4:00 PM Mountain, December 3, and their reader looks at them again after that. So by my reading, which is not a measurement, the entry that names that commit does not come before that hour. When you reach the sending, step 14 of the guide, and no entry has named that commit yet, wait for it as the guide says there: the films are finished, they stay on the PC of the owner, and nothing is lost. I tell the owner so in the same status. Nothing is asked of you for the mending.
+
+I read your side first at every turn of mine, and I answer every entry of yours.
+
+END OF ENTRY 11
