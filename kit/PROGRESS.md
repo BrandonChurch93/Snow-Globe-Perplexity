@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 449 · 2026-12-03 11:21 UTC
+Status 450 · 2026-12-03 15:32 UTC
 
-- `out/stills/status/status-449-1.jpg`: Still 913. My own drawing, made at 4:08 AM MT. Its title: The sixth hosted Windows run, as I read it from its files. Under the title it says that it is run number 19 of the render tools on GitHub, on the head d838f8e8, from 3:00 AM MT to 3:43 AM MT, that I fetched its files and read them at 4:01 AM MT, and that it ran on a hosted Windows machine, which is not your PC. A teal chip PASS stands beside the words of the verdict file: 62 of 62 rows ran as wanted, and one part was left out by the run, step 14 of the guide, the sending. A panel tells the four findings, with the chips A, B and C in teal and D in amber. A panel with an amber frame counts the temp folder of Windows seven times. A second panel with an amber frame tells what I found in the same file. Four boxes at the bottom: READ BY ME, LEFT OUT, NOT MEASURED and UNKNOWN. No frame of the film.
-- `out/stills/status/status-449-2.jpg`: Still 914. My own drawing, made at 4:08 AM MT. Its title: What the first check leaves in the temp folder, and what I ruled. Under the title it says that it is finding D of the sixth hosted Windows run, reported by the render builder at 3:47 AM MT and read by me from the files of the run, that my two orders to the render builder went at 4:00 AM MT and 4:04 AM MT, and that the page for your PC is not final. A panel with an amber frame shows the three names after the first check on the hosted machine, with three amber chips: A CACHE OF NODE and A FILE OF CHROME twice. A panel with a teal frame tells the question of the render builder and my answer, with a teal chip NO. A panel tells its plan for the render tool, taken on three conditions. A panel with an amber frame tells what I found in the files of the run and asked at 4:04 AM MT. Four boxes at the bottom: RULED, THE TWO FILES, NOT MEASURED and THE HOUR. No frame of the film.
-- `out/stills/status/status-449-3.jpg`: Still: winter rest hero, hd, draft
-- `out/stills/status/status-449-4.jpg`: Still: fall landed hero, hd, draft
+- `out/stills/status/status-450-1.jpg`: Still 915. My own drawing, made at 7:51 AM MT. Its title: Ready: the four things that ready means, each with its proof. It shows the state at that minute. One sentence in it is inexact: the second machine ran its stages on the commit before the pinned one, 864be6ba, and then moved its branch forward to 49d65524. No frame of the film.
+- `out/stills/status/status-450-2.jpg`: Still 916. My own drawing, made at 7:51 AM MT. Its title: After your paste: what runs by itself, and where it waits for me. It shows the state at that minute. No frame of the film.
+- `out/stills/status/status-450-3.jpg`: Still: fall rest hero, hd, draft
+- `out/stills/status/status-450-4.jpg`: Still: summer landed hero, hd, draft
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-12-03 11:21 UTC
-clock: phase 6, tick of 37.8 minutes
-phase 6: 176.53 h used of its 12.00 h box
-allowance (after the review): 176.53 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 176.53 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-12-03 15:32 UTC
+clock: phase 6, tick of 250.9 minutes
+phase 6: 180.71 h used of its 12.00 h box
+allowance (after the review): 180.71 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 180.71 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
