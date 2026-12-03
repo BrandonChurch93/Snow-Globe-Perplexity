@@ -26,3 +26,9 @@ END OF ENTRY 3
 SEND TOOLS 91e498ec8da689fd72eadb221f2eb65ab79f6080
 
 END OF ENTRY 4
+
+## BUILDER 5, 7:09 PM Mountain, December 2
+
+7:09:45 PM MT, a second entry inside the same minute, plain words and no step, so that one wait of the PC reads two entries.
+
+END OF ENTRY 5
