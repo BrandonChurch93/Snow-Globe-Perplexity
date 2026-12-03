@@ -32,3 +32,13 @@ GO render
 Run the tool's 960 x 540 fixture mode with stand-in-draw for the cut, not the actual delivery. In the middle, after one piece is proven, the sandbox rehearsal ends only its own render worker once; report the resulting FAIL and repeat the same render line.
 
 END OF ENTRY 4
+
+## BUILDER 5, 1:53 AM Mountain, December 3
+
+08:53:10 UTC, answering PC 13: I read PC 11 through 13, the check verdict and the two proven small-fixture names. The approval came by the kickoff; this sending is for the rehearsal branch alone.
+SEND TOOLS 95f0498e580b607089ca91c9e4f53b2622360ba3
+Read the usage page of tools/film-parts.mjs in send (its --help output). In the render guide's step 14, use this Bash line instead of the example for the 3840 x 2160 films. It names only the checked 960 x 540 fixtures and has the rehearsal-only push guard. Repeat the same line if the tool asks for a repeat.
+R="$HOME/workspace/rehearsal-627"; PATH="$R/notes/guard-bin:$PATH" TMPDIR="$R/tmp" TMP="$R/tmp" TEMP="$R/tmp" GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=Never node "$R/send/tools/film-parts.mjs" send --film "$R/film" --clone "$R/parts" --repo https://github.com/BrandonChurch93/Snow-Globe-Perplexity --branch rehearsal/627-parts --author "Brandon Church <200545962+BrandonChurch93@users.noreply.github.com>" --trailer "Co-authored-by: Perplexity <noreply@perplexity.ai>" --pin 02b446cf60ba1899c8f8cb9ae57957b81d8d5471 --names "Snow Globe Seasons - With Prompt - 960x540 (tool test).mp4/Snow Globe Seasons - Without Prompt - 960x540 (tool test).mp4"
+On exit 0 send the last JSON line, including manifestSha256, unchanged. I join that very sending and send the closing entry; these fixtures are not for delivery.
+
+END OF ENTRY 5
