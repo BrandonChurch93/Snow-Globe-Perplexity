@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { createHash, randomBytes } from 'node:crypto'
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import * as P from '../tools/lib/film-parts.mjs'
 
@@ -229,6 +229,38 @@ function cli(args: string[], cwd?: string) {
   return { code: r.status, out: r.stdout, err: r.stderr, lines, last }
 }
 
+/**
+ * A hook of the stand in for GitHub that holds every push: it writes down its process number and waits. It is a
+ * line of sh that starts this node, so that it runs alike where git brings its own sh (Windows).
+ */
+function holdPushes(origin: string, seconds: number, code = 0) {
+  fs.mkdirSync(path.join(origin, 'hooks'), { recursive: true })
+  fs.writeFileSync(path.join(origin, 'hooks', 'hold.mjs'), `import fs from 'node:fs'\nfs.writeFileSync('hook.pid', String(process.pid))\nsetTimeout(() => process.exit(${code}), ${seconds * 1000})\n`)
+  fs.writeFileSync(path.join(origin, 'hooks', 'pre-receive'), `#!/bin/sh\nexec "${process.execPath.replace(/\\/g, '/')}" hooks/hold.mjs\n`, { mode: 0o755 })
+}
+const hookPid = (origin: string) => (fs.existsSync(path.join(origin, 'hook.pid')) ? Number(fs.readFileSync(path.join(origin, 'hook.pid'), 'utf8')) : null)
+/** Whether a process is gone: not there, or ended and only not yet taken off the list by its parent (Linux says Z). */
+function gone(pid: number): boolean {
+  try {
+    process.kill(pid, 0)
+  } catch (e: any) {
+    return e.code === 'ESRCH'
+  }
+  try {
+    const stat = fs.readFileSync(`/proc/${pid}/stat`, 'utf8')
+    return stat.slice(stat.lastIndexOf(')') + 2, stat.lastIndexOf(')') + 3) === 'Z'
+  } catch {
+    return false
+  }
+}
+async function goneWithin(pid: number, ms: number): Promise<boolean> {
+  for (const end = Date.now() + ms; Date.now() < end; ) {
+    if (gone(pid)) return true
+    await new Promise((r) => setTimeout(r, 50))
+  }
+  return gone(pid)
+}
+
 // the three shapes a film can have against the part size: some parts and a rest, less than one part, whole parts alone
 const THREE = () => ({
   'Snow Globe - With Prompt - 3840x2160.mp4': randomBytes(3 * PART + 500),
@@ -280,10 +312,14 @@ describe('film-parts: the tool itself', () => {
       expect(text).not.toMatch(/['"`](split|cat|dd|sha256sum|shasum|certutil)['"`]/)
       expect(text).not.toMatch(/\blfs\b(?! is not used)/i)
     }
-    // of node:child_process it takes spawn alone, and the only programs it starts are git and this node (the pin's own check)
+    // of node:child_process it takes spawn alone. One place starts programs for the work (run), and it is handed two:
+    // git, and this node for the pin's own check
     expect(lib).toMatch(/^import \{ spawn \} from 'node:child_process'$/m)
     expect(tool).not.toMatch(/child_process/)
-    expect([...lib.matchAll(/spawn\(([^,]+),/g)].map((m) => m[1].trim()).sort()).toEqual(["'git'", 'process.execPath'])
+    expect([...lib.matchAll(/(?<!function )\brun\(([^,]+),/g)].map((m) => m[1].trim()).sort()).toEqual(["'git'", 'process.execPath'])
+    // beside them only Windows' own taskkill, by its whole path, which ends a program with all that it started
+    expect([...lib.matchAll(/\bspawn\(([^,]+),/g)].map((m) => m[1].trim()).sort()).toEqual(['TASKKILL', 'TASKKILL', 'file'])
+    expect(lib).toMatch(/^const TASKKILL = path\.join\(process\.env\.SystemRoot \|\| process\.env\.windir \|\| 'C:\\\\Windows', 'System32', 'taskkill\.exe'\)$/m)
   })
 
   it('never clones: no word of git called clone stands in it', () => {
@@ -609,7 +645,7 @@ describe.concurrent('film-parts: send, sums and join', () => {
     expect((await P.sums({ repo: origin, branch: BRANCH })).ok).toBe(true)
   })
 
-  it('ends by itself when its minutes are over and answers RUNNING; the same line goes on to the end', async () => {
+  it('ends by itself before its minutes are over and answers RUNNING; the same line goes on to the end', async () => {
     const root = room()
     const origin = makeOrigin(root)
     const f = makeFilm(root, THREE())
@@ -617,7 +653,16 @@ describe.concurrent('film-parts: send, sums and join', () => {
     const states: string[] = []
     let sent = 0
     for (let call = 1; call <= 12; call++) {
-      const s = sendIt(f, origin, clone, { minutes: 1e-9 })
+      // the call's clock is in the test's hand: when the first part of a call is on origin, 300 ms of its ten minutes
+      // are left, and by the speed of that push no further part fits into them
+      const t0 = Date.now()
+      let skew = 0
+      const lines: string[] = []
+      const log = (l: string) => {
+        lines.push(l)
+        if (/^push \d+: .*, 1 part, /.test(l)) skew = t0 + 600_000 - 300 - Date.now()
+      }
+      const s = { run: sendIt(f, origin, clone, { minutes: 10, now: () => Date.now() + skew, log }).run, lines }
       const r = await s.run
       states.push(r.state)
       sent += r.sent.parts
@@ -1850,5 +1895,84 @@ describe('film-parts: nothing that is not the tool\'s own is changed or removed'
     expect(r.err.trim().split('\n').length).toBe(1)
     expect(r.err).toMatch(/^film-parts: the system refused a step of the work \(E[A-Z]+ at mkdir/)
     expect(r.last).toMatchObject({ ok: false, code: 42 })
+  })
+})
+
+describe('film-parts: nothing holds a call', () => {
+  it('the minutes of a call are a true end: it ends by them wherever it stands, with all it started, and waits for no pipe', async () => {
+    const root = room()
+    const f = makeFilm(root, THREE())
+    const real = { sleep: undefined }
+
+    // 1. origin holds a push for 40 s (a hook that waits): the call ends when its 10 s are over, not when the hook lets go
+    const origin = makeOrigin(root)
+    holdPushes(origin, 40)
+    const t1 = Date.now()
+    const e1 = await refused(sendIt(f, origin, path.join(root, 'parts'), { ...real, minutes: 10 / 60 }).run)
+    const took1 = Date.now() - t1
+    expect(hookPid(origin)).not.toBe(null) // the push was under way
+    expect(e1.code).toBe(P.CODE.TIME)
+    expect(e1.message).toMatch(/minutes were over/)
+    expect(e1.message).toMatch(/push 1/)
+    expect(took1).toBeGreaterThanOrEqual(10_000)
+    expect(took1).toBeLessThan(10_000 + 5_000)
+    // what the push had started is ended with it: the hook is gone, and origin took nothing
+    expect(await goneWithin(hookPid(origin)!, 3000)).toBe(true)
+    expect(headOf(origin)).toBe(null)
+
+    // 2. minutes that are over before the films are read: nothing is started after them, not one call of git
+    const origin2 = makeOrigin(root, 'origin2.git')
+    const w = watched()
+    const e2 = await refused(sendIt(f, origin2, path.join(root, 'parts2'), { ...real, minutes: 1e-6, git: w.git }).run)
+    expect(e2.code).toBe(P.CODE.TIME)
+    expect(w.calls).toEqual([])
+    expect(headOf(origin2)).toBe(null)
+    expect(fs.existsSync(path.join(root, 'parts2'))).toBe(false)
+
+    // 3. a call that had sent something when its minutes were over says RUNNING, and the next call goes on from there
+    const origin3 = makeOrigin(root, 'origin3.git')
+    let held = false
+    const w3 = watched((word) => {
+      // the hook is laid when the first part is on origin: the push after it is held
+      if (word === 'push' && !held && headOf(origin3) && treeAt(origin3, headOf(origin3)!).size >= 4) {
+        holdPushes(origin3, 40)
+        held = true
+      }
+      return undefined
+    })
+    const t3 = Date.now()
+    const r3: any = await sendIt(f, origin3, path.join(root, 'parts3'), { ...real, minutes: 12 / 60, git: w3.git }).run
+    expect(r3.state).toBe('RUNNING')
+    expect(r3.ok).toBe(true)
+    expect(r3.sent.pushes).toBeGreaterThanOrEqual(2)
+    expect(r3.note).toMatch(/minutes were over/)
+    expect(Date.now() - t3).toBeLessThan(12_000 + 5_000)
+    expect(await goneWithin(hookPid(origin3)!, 3000)).toBe(true)
+    fs.rmSync(path.join(origin3, 'hooks', 'pre-receive'))
+    const r3b: any = await sendIt(f, origin3, path.join(root, 'parts3')).run
+    expect(r3b.state).toBe('DONE')
+
+    // 4. a push that gives no sign is ended after its stall time with all it started; the call does not wait for the hook
+    const origin4 = makeOrigin(root, 'origin4.git')
+    holdPushes(origin4, 40)
+    const t4 = Date.now()
+    const e4 = await refused(sendIt(f, origin4, path.join(root, 'parts4'), { stall: 2, tries: 1 }).run)
+    expect(e4.code).toBe(P.CODE.PUSH)
+    expect(hookPid(origin4)).not.toBe(null)
+    expect(Date.now() - t4).toBeLessThan(20_000)
+    expect(await goneWithin(hookPid(origin4)!, 3000)).toBe(true)
+
+    // 5. a call that is ended from outside takes with it what it started (Windows has no such signal to hand on)
+    if (process.platform !== 'win32') {
+      const origin5 = makeOrigin(root, 'origin5.git')
+      holdPushes(origin5, 40)
+      const child = spawn(process.execPath, [TOOL, 'send', '--film', f.film, '--clone', path.join(root, 'parts5'), '--repo', origin5, '--branch', BRANCH, '--part-bytes', String(PART), '--gap', '0', '--minutes', '0'], { stdio: 'ignore' })
+      const ended = new Promise((r) => child.once('exit', (code) => r(code)))
+      for (const end = Date.now() + 30_000; Date.now() < end && hookPid(origin5) === null; ) await new Promise((r) => setTimeout(r, 50))
+      expect(hookPid(origin5)).not.toBe(null)
+      child.kill('SIGTERM')
+      expect(await ended).toBe(143)
+      expect(await goneWithin(hookPid(origin5)!, 3000)).toBe(true)
+    }
   })
 })

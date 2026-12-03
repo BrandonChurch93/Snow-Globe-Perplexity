@@ -86,6 +86,7 @@ export const CODE = {
   SUMS: 12,
   ROOM: 13,
   CHANGED: 14,
+  TIME: 15,
   ACCESS: 20,
   PUSH: 21,
   REFUSED: 22,
@@ -292,46 +293,140 @@ function gitEnv(extra = {}) {
   return { ...env, ...extra }
 }
 
+/** How long a program that was told to end is given to go by itself before the end that cannot be refused, in ms. */
+export const END_MS = 2000
+/** The programs this tool started that run now: a call that is ended from outside ends them with it. */
+const LIVE = new Set()
+let endsWithUs = false
+const TASKKILL = path.join(process.env.SystemRoot || process.env.windir || 'C:\\Windows', 'System32', 'taskkill.exe')
+
+/** A signal for a child and all that it started. Never throws: what is gone is gone. */
+function signal(child, name) {
+  try {
+    // POSIX: the child leads a process group of its own (it was started so), and the group is signalled
+    if (process.platform === 'win32') child.kill()
+    else process.kill(-child.pid, name)
+  } catch {
+    // nothing of it is left
+  }
+}
 /**
- * One call of git by a list of arguments, never through a shell. It cannot wait for a key: its input is closed
- * unless bytes are handed in. It never throws: the answer holds the code, what it printed and whether it was ended
- * because it gave no sign.
- * @param {string[]} args
- * @param {{ gitDir?: string, input?: any, onData?: (chunk: Buffer) => void, stallMs?: number, env?: Record<string, string> }} [o]
- * @returns {Promise<{ code: number, stdout: Buffer, stderr: string, stalled: boolean, missing: boolean }>}
+ * Ends a child with everything it started and calls `then` when that is done or END_MS have passed, whichever
+ * comes first. POSIX: the group is told to end, so that git takes its lock files away, and what is left of it gets
+ * the end that cannot be refused. Windows knows no such group: its own taskkill ends the tree (/T) at once (/F).
  */
-export function runGit(args, o = {}) {
+function endTree(child, then) {
+  let over = false
+  const done = () => {
+    if (over) return
+    over = true
+    clearTimeout(timer)
+    signal(child, 'SIGKILL')
+    then()
+  }
+  const timer = setTimeout(done, END_MS)
+  if (child.pid === undefined) return void done()
+  if (process.platform !== 'win32') {
+    signal(child, 'SIGTERM')
+    if (child.exitCode !== null || child.signalCode !== null) done()
+    else child.once('exit', done)
+    return
+  }
+  try {
+    const killer = spawn(TASKKILL, ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true })
+    killer.once('error', done)
+    killer.once('exit', done)
+  } catch {
+    done()
+  }
+}
+/** Ends at once, and without waiting, every program this tool started that still runs. For a call that is ended from outside. */
+export function endAll() {
+  for (const child of LIVE) {
+    if (process.platform === 'win32') {
+      try {
+        const killer = spawn(TASKKILL, ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true })
+        killer.once('error', () => {})
+        killer.unref()
+      } catch {
+        signal(child, 'SIGKILL')
+      }
+    } else signal(child, 'SIGKILL')
+  }
+  LIVE.clear()
+}
+
+/**
+ * One program, started by a list of arguments, never through a shell. It cannot wait for a key: its input is closed
+ * unless bytes are handed in. It never throws: the answer holds the code, what it printed, and whether it was ended
+ * because it gave no sign (stalled) or because the call's time was over (timeUp).
+ *
+ * NOTHING HOLDS THE CALL. When the program gives no sign for stallMs, or the clock reaches `deadline`, it is ended
+ * with everything it started, and the answer comes without waiting for it: not for its end beyond END_MS, and not
+ * for a pipe that something it started may still hold open. The same when the program itself has ended and such a
+ * pipe stays open: after END_MS what is left of its group is ended and the answer is given.
+ * @param {string} file @param {string[]} args
+ * @param {{ cwd?: string, env?: Record<string, string>, input?: any, onData?: (chunk: Buffer) => void, stallMs?: number, deadline?: number }} [o]
+ * @returns {Promise<{ code: number, stdout: Buffer, stderr: string, stalled: boolean, timeUp: boolean, missing: boolean, thrown?: any }>}
+ */
+function run(file, args, o = {}) {
   return new Promise((resolve) => {
-    const full = [...(o.gitDir ? ['--git-dir', o.gitDir] : []), ...GIT_FIXED, ...args]
-    const child = spawn('git', full, { env: gitEnv(o.env), stdio: [o.input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'], windowsHide: true })
+    if (o.deadline !== undefined && Date.now() >= o.deadline) return void resolve({ code: -1, stdout: Buffer.alloc(0), stderr: '', stalled: false, timeUp: true, missing: false })
+    // POSIX: a group of its own, so that the whole of it can be ended, and no terminal that it could ask at
+    const child = spawn(file, args, { cwd: o.cwd, env: o.env, stdio: [o.input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'], windowsHide: true, detached: process.platform !== 'win32' })
+    LIVE.add(child)
+    if (!endsWithUs) {
+      endsWithUs = true
+      process.once('exit', endAll)
+    }
     const out = []
     let err = ''
     let stalled = false
+    let timeUp = false
+    let thrown
     let done = false
+    let ending = false
     let timer = null
-    const sign = () => {
-      if (!o.stallMs) return
-      clearTimeout(timer)
-      timer = setTimeout(() => {
-        stalled = true
-        child.kill()
-      }, o.stallMs)
-    }
+    let clock = null
+    let after = null
     const end = (answer) => {
       if (done) return
       done = true
       clearTimeout(timer)
-      resolve(answer)
+      clearTimeout(clock)
+      clearTimeout(after)
+      LIVE.delete(child)
+      resolve({ stalled, timeUp, missing: false, thrown, ...answer })
     }
-    child.on('error', (e) => end({ code: -1, stdout: Buffer.alloc(0), stderr: String(e.message), stalled, missing: e.code === 'ENOENT' }))
+    /** The answer without the child: its pipes are let go and the event loop does not wait for it. */
+    const leave = (code) => {
+      for (const pipe of [child.stdin, child.stdout, child.stderr]) pipe?.destroy()
+      child.unref()
+      end({ code, stdout: Buffer.concat(out), stderr: err })
+    }
+    const stop = (why) => {
+      if (done || ending) return
+      ending = true
+      if (why === 'time') timeUp = true
+      else if (why === 'stall') stalled = true
+      endTree(child, () => leave(-1))
+    }
+    const sign = () => {
+      if (!o.stallMs || ending) return
+      clearTimeout(timer)
+      timer = setTimeout(() => stop('stall'), o.stallMs)
+    }
+    child.on('error', (e) => end({ code: -1, stdout: Buffer.alloc(0), stderr: String(e.message), missing: e.code === 'ENOENT' }))
     child.stdout.on('data', (chunk) => {
       sign()
       if (o.onData) {
+        if (thrown !== undefined) return
         try {
           o.onData(chunk)
         } catch (e) {
+          thrown = e
           err += `\n${e.message}`
-          child.kill()
+          stop('thrown')
         }
       } else out.push(chunk)
     })
@@ -339,8 +434,23 @@ export function runGit(args, o = {}) {
       sign()
       err = (err + chunk.toString('utf8')).slice(-20000)
     })
-    child.on('close', (code) => end({ code: code ?? -1, stdout: Buffer.concat(out), stderr: err, stalled, missing: false }))
+    child.on('close', (code) => end({ code: code ?? -1, stdout: Buffer.concat(out), stderr: err }))
+    child.on('exit', (code) => {
+      // it has ended; a pipe that something it started holds open is waited for END_MS and no longer
+      if (!ending)
+        after = setTimeout(() => {
+          signal(child, 'SIGKILL')
+          leave(code ?? -1)
+        }, END_MS)
+    })
     sign()
+    // a wait that is longer than a timer can hold is cut into pieces
+    const watch = () => {
+      const left = o.deadline - Date.now()
+      if (left <= 0) stop('time')
+      else clock = setTimeout(watch, Math.min(left, 2 ** 31 - 1))
+    }
+    if (o.deadline !== undefined) watch()
     if (o.input !== undefined) {
       let closed = false
       child.stdin.on('error', () => {
@@ -352,7 +462,7 @@ export function runGit(args, o = {}) {
       const feed = async () => {
         if (Buffer.isBuffer(o.input) || typeof o.input === 'string') return void child.stdin.end(o.input)
         for await (const chunk of o.input) {
-          if (closed) return
+          if (closed || done || ending) return
           sign()
           if (!child.stdin.write(chunk))
             await new Promise((r) => {
@@ -360,20 +470,33 @@ export function runGit(args, o = {}) {
               const on = () => {
                 child.stdin.off('drain', on)
                 child.off('close', on)
+                child.off('exit', on)
                 r(undefined)
               }
               child.stdin.once('drain', on)
               child.once('close', on)
+              child.once('exit', on)
             })
         }
         child.stdin.end()
       }
       feed().catch((e) => {
+        if (thrown === undefined) thrown = e
         err += `\n${e.message}`
-        child.kill()
+        stop('thrown')
       })
     }
   })
+}
+
+/**
+ * One call of git by a list of arguments: see `run`. git is called so that it can never ask.
+ * @param {string[]} args
+ * @param {{ gitDir?: string, input?: any, onData?: (chunk: Buffer) => void, stallMs?: number, deadline?: number, env?: Record<string, string> }} [o]
+ * @returns {Promise<{ code: number, stdout: Buffer, stderr: string, stalled: boolean, timeUp: boolean, missing: boolean, thrown?: any }>}
+ */
+export function runGit(args, o = {}) {
+  return run('git', [...(o.gitDir ? ['--git-dir', o.gitDir] : []), ...GIT_FIXED, ...args], { env: gitEnv(o.env), input: o.input, onData: o.onData, stallMs: o.stallMs, deadline: o.deadline })
 }
 
 const AUTH = /Authentication failed|could not read Username|could not read Password|terminal prompts disabled|Permission to \S+ denied|Permission denied \(publickey\)|returned error: 40[13]|Invalid username or (password|token)|Repository not found|Write access to repository not granted|not authorized|access denied/i
@@ -385,6 +508,7 @@ const NO_BRANCH = /couldn't find remote ref|could not find remote ref|no such re
 function said(r) {
   if (r.missing) return 'git is not on the PATH'
   if (r.stalled) return 'it gave no sign and was ended'
+  if (r.timeUp) return 'the time of the call was over and it was ended'
   const lines = redact(r.stderr)
     .split(/[\r\n]+/)
     .map((l) => l.trim())
@@ -396,6 +520,7 @@ function said(r) {
 async function must(promise, what) {
   const r = await promise
   if (r.missing) fail(CODE.GIT, 'git is not on the PATH; this tool needs git and nothing else')
+  if (r.thrown !== undefined) throw r.thrown
   if (r.code !== 0) fail(CODE.GIT, `${what}: ${said(r)}`)
   return r.stdout.toString('utf8')
 }
@@ -405,9 +530,10 @@ async function must(promise, what) {
 
 /**
  * Size, SHA-256 of the whole file, and for every part its size, its SHA-256 and the name git will give to it.
+ * `tick` is called before every chunk: a caller with a clock ends the reading there by throwing.
  * @returns {Promise<{ bytes: number, sha256: string, parts: { n: number, bytes: number, sha256: string, blob: string }[] }>}
  */
-export async function scanFile(file, partBytes = PART_BYTES) {
+export async function scanFile(file, partBytes = PART_BYTES, tick = () => {}) {
   const size = fs.statSync(file).size
   const whole = createHash('sha256')
   const parts = []
@@ -428,6 +554,7 @@ export async function scanFile(file, partBytes = PART_BYTES) {
   if (size > 0) {
     open()
     for await (const chunk of fs.createReadStream(file, { highWaterMark: 4 * MIB })) {
+      tick()
       read += chunk.length
       if (read > size) fail(CODE.CHANGED, `${file} grew while it was read; nothing is sent`)
       whole.update(chunk)
@@ -702,26 +829,16 @@ export function readCheck(film) {
   return { file, pin: c.pin, engine: c.engine, planSha256: c.planSha256, files: c.files.map((f) => ({ name: f.name, path: path.resolve(film, f.path), bytes: f.bytes, sha256: f.sha256 })) }
 }
 
-/** The pin's own check, run in the render checkout by this node: its code and its last line. */
-export function pinCheck(film, pin) {
-  return new Promise((resolve) => {
-    const child = spawn(process.execPath, [path.join('tools', 'handoff.mjs'), 'pin', '--expect', pin], { cwd: film, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true })
-    let out = ''
-    let err = ''
-    const timer = setTimeout(() => child.kill(), STALL_SECONDS * 1000)
-    child.stdout.on('data', (c) => (out = (out + c).slice(-20000)))
-    child.stderr.on('data', (c) => (err = (err + c).slice(-20000)))
-    child.on('error', (e) => {
-      clearTimeout(timer)
-      resolve({ pass: false, code: -1, line: oneLine(e.message) })
-    })
-    child.on('close', (code) => {
-      clearTimeout(timer)
-      const last = (text) => text.split(/[\r\n]+/).map((l) => l.trim()).filter(Boolean).at(-1) ?? ''
-      const line = oneLine(redact(last(out) || last(err))).slice(0, 400)
-      resolve({ pass: code === 0 && /^PASS\b/.test(last(out)), code: code ?? -1, line })
-    })
-  })
+/**
+ * The pin's own check, run in the render checkout by this node: its code and its last line. It is started and ended
+ * as git is (see `run`): with the call's clock, and with everything it started.
+ */
+export async function pinCheck(film, pin, o = {}) {
+  let out = ''
+  const r = await run(process.execPath, [path.join('tools', 'handoff.mjs'), 'pin', '--expect', pin], { cwd: film, stallMs: (o.stall ?? STALL_SECONDS) * 1000, deadline: o.deadline, onData: (c) => (out = (out + c).slice(-20000)) })
+  const last = (text) => text.split(/[\r\n]+/).map((l) => l.trim()).filter(Boolean).at(-1) ?? ''
+  const line = r.stalled ? 'it gave no sign and was ended' : oneLine(redact(last(out) || last(r.stderr))).slice(0, 400)
+  return { pass: r.code === 0 && /^PASS\b/.test(last(out)), code: r.code, line, timeUp: r.timeUp }
 }
 
 /** The commit of the checkout this tool lies in: the sending commit. null in a bare copy. */
@@ -813,16 +930,64 @@ const sameMap = (a, b) => a.size === b.size && [...a].every(([k, v]) => b.get(k)
  * @returns {Promise<any>} the last line, as an object
  */
 export async function send(o) {
-  const started = Date.now()
+  const ctx = { minutes: o.minutes ?? MINUTES, at: 'before its first step', result: null, sent: () => 0, head: null, left: null, parts: null, log: o.log ?? (() => {}) }
+  try {
+    return await sending(o, ctx)
+  } catch (e) {
+    if (!(e instanceof TimeUp)) throw asRefusal(e)
+    const over = `this call's ${ctx.minutes} minutes were over ${ctx.at}, and it was ended there with all it had started`
+    if (ctx.result && ctx.sent() > 0) {
+      const note = `${over}. What it sent before that stands on origin. Call the same line again: it goes on from what origin holds`
+      ctx.log(`RUNNING: ${ctx.left} of ${ctx.parts} parts are still to send; ${note}`)
+      return ctx.result({ ok: true, state: 'RUNNING', head: ctx.head, whole: false, left: ctx.left, note })
+    }
+    fail(CODE.TIME, `${over}. No push of this call reached its end. Call the same line again: it goes on from what origin holds. If it ends here again, give it more --minutes`, ctx.result ? ctx.result({ ok: false, state: 'TIME', head: ctx.head }) : {})
+  }
+}
+/** The time of a call of send is over. Thrown and caught inside send; it is never seen outside. */
+class TimeUp extends Error {}
+
+async function sending(o, ctx) {
+  const clock = o.now ?? Date.now
+  const started = clock()
   const log = o.log ?? (() => {})
-  const git = o.git ?? runGit
-  const sleep = o.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)))
   const partBytes = o.partBytes ?? PART_BYTES
   const pushBytes = o.pushBytes ?? PUSH_BYTES
   const tries = o.tries ?? TRIES
   const wait = o.wait ?? WAIT_SECONDS
   const gap = o.gap ?? GAP_SECONDS
   const minutes = o.minutes ?? MINUTES
+  if (typeof minutes !== 'number' || !(minutes >= 0 && minutes <= 10080)) fail(CODE.USAGE, `--minutes wants a number from 0 to 10080 (a week), not ${minutes}`)
+  // THE END BY TIME. With minutes above 0 the call has an end that holds wherever it stands: no step is begun after
+  // it, a program that runs at it is ended with everything it started, and a wait that would pass it is not begun.
+  const deadline = minutes > 0 ? started + minutes * 60000 : undefined
+  const realEnd = () => (deadline === undefined ? undefined : Date.now() + (deadline - clock()))
+  const timeUp = () => {
+    throw new TimeUp()
+  }
+  /** Names the step that begins, and ends the call when its time is over. */
+  const inTime = (step) => {
+    if (step) ctx.at = step
+    if (deadline !== undefined && clock() >= deadline) timeUp()
+  }
+  const rawGit = o.git ?? runGit
+  const git = async (args, opt = {}) => {
+    inTime()
+    const r = await rawGit(args, deadline === undefined ? opt : { ...opt, deadline: realEnd() })
+    if (r.timeUp) timeUp()
+    return r
+  }
+  const rawSleep = o.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)))
+  const sleep = async (ms) => {
+    if (deadline !== undefined && clock() + ms >= deadline) timeUp()
+    await rawSleep(ms)
+  }
+  const pinNow = async (step) => {
+    inTime(step)
+    const r = await pinCheck(film, check.pin, { deadline: realEnd() })
+    if (r.timeUp) timeUp()
+    return r
+  }
   checkSizes(partBytes, pushBytes)
   checkBranch(o.branch)
   if (!Number.isSafeInteger(tries) || tries < 1) fail(CODE.USAGE, `--tries wants a whole number above 0, not ${tries}`)
@@ -836,7 +1001,7 @@ export async function send(o) {
   // 1. the pin's own check must pass in the render checkout, and the films must be the files it proved
   const check = readCheck(film)
   const pinLine = `node tools/handoff.mjs pin --expect ${check.pin}`
-  const pin = await pinCheck(film, check.pin)
+  const pin = await pinNow('while the pin was checked')
   if (!pin.pass) fail(CODE.PIN, `the pin check does not pass in ${film} (${pin.line || `it ended with code ${pin.code} and no line`}); nothing is sent. Run there: ${pinLine}`)
   const again = `Run in ${film}: node tools/handoff.mjs check`
   const files = []
@@ -848,7 +1013,8 @@ export async function send(o) {
       fail(CODE.SUMS, `${f.name} is not at ${f.path}, where the files' check found it; nothing is sent. ${again}`)
     }
     if (size !== f.bytes) fail(CODE.SUMS, `${f.name} has ${size} bytes, the files' check proved ${f.bytes}; nothing is sent. ${again}`)
-    const scan = await scanFile(f.path, partBytes)
+    inTime(`while ${f.name} was read`)
+    const scan = await scanFile(f.path, partBytes, inTime)
     if (scan.sha256 !== f.sha256) fail(CODE.SUMS, `${f.name} has the SHA-256 ${scan.sha256}, the files' check proved ${f.sha256}; nothing is sent. ${again}`)
     cutPlan(scan.bytes, partBytes)
     files.push({ name: f.name, path: f.path, ...scan })
@@ -865,6 +1031,7 @@ export async function send(o) {
   const bytesOf = (list) => list.reduce((a, p) => a + source.get(p).part.bytes, 0)
 
   // 2. the parts folder and where origin stands
+  inTime('while the parts folder was made ready')
   const gitDir = await partsFolder(git, clone, film, branch)
   let address = o.repo
   if (!address) {
@@ -920,10 +1087,14 @@ export async function send(o) {
     bytes: manifest.bytes,
     sent: { pushes: pushes.length, parts: sentParts, bytes: sentBytes, cutParts: cut },
     pushes,
-    seconds: Math.round((Date.now() - started) / 100) / 10,
+    seconds: Math.round((clock() - started) / 100) / 10,
   })
+  ctx.result = result
+  ctx.sent = () => pushes.length
+  ctx.parts = manifest.parts
 
   const readOrigin = async () => {
+    inTime('while origin was read')
     const r = await lsRemote(git, address, branch)
     if (!r.ok) {
       if (r.r.missing) fail(CODE.GIT, 'git is not on the PATH; this tool needs git and nothing else')
@@ -998,12 +1169,15 @@ export async function send(o) {
     if ((await treeOf(git, gitDir, commit)).get('vercel.json') !== vercelOid) fail(CODE.ERROR, 'a commit without the vercel.json that switches deployments off is never pushed')
     const number = pushes.length + 1
     for (let t = 1; t <= tries; t++) {
+      inTime(`before push ${number}`)
       const since = Date.now() - lastPushAt
       if (since < gap * 1000) await sleep(gap * 1000 - since)
       lastPushAt = Date.now()
       const t0 = Date.now()
       const args = [...(t > 1 ? ['-c', 'http.version=HTTP/1.1'] : []), 'push', '--no-thin', '--porcelain', '--progress', 'origin', `${commit}:refs/heads/${branch}`]
+      ctx.at = `during push ${number} (${what})`
       const r = await git(args, { gitDir, stallMs: (o.stall ?? STALL_SECONDS) * 1000 })
+      ctx.at = `after push ${number}`
       const seconds = Math.round((Date.now() - t0) / 100) / 10
       let ok = r.code === 0
       if (!ok) {
@@ -1016,13 +1190,17 @@ export async function send(o) {
         else if ((now.ok && now.head !== parent) || MOVED.test(r.stderr + r.stdout.toString('utf8'))) return 'moved'
       }
       if (ok) {
-        await must(git(['update-ref', `refs/heads/${branch}`, commit], { gitDir }), 'noting the head in the parts folder')
+        // counted at once: what origin holds is held, whatever ends this call after it
         pushes.push({ push: number, what, parts, bytes, seconds, tries: t })
+        ctx.head = commit
+        if (ctx.left !== null) ctx.left -= parts
+        await must(git(['update-ref', `refs/heads/${branch}`, commit], { gitDir }), 'noting the head in the parts folder')
         log(`push ${number}: ${what}, ${parts} ${parts === 1 ? 'part' : 'parts'}, ${bytes} bytes, ${seconds} s${t > 1 ? `, at try ${t}` : ''}`)
         return 'done'
       }
       const pause = wait * 3 ** (t - 1)
       log(`push ${number}: try ${t} of ${tries} failed (${said(r)})${t < tries ? `; the next try in ${pause} s` : ''}`)
+      ctx.at = `in the wait before try ${t + 1} of push ${number}`
       if (t < tries) await sleep(pause * 1000)
     }
     return 'failed'
@@ -1030,6 +1208,7 @@ export async function send(o) {
 
   for (let round = 1; round <= 4; round++) {
     let head = await readOrigin()
+    ctx.head = head
     let have = new Map()
     if (head) {
       const known = await git(['cat-file', '-e', `${head}^{commit}`], { gitDir })
@@ -1044,13 +1223,14 @@ export async function send(o) {
     }
     if (sameMap(have, whole)) {
       for (const p of order) dropBlob(gitDir, whole.get(p))
-      const after = await pinCheck(film, check.pin)
+      const after = await pinNow('while the pin was checked again')
       return result({ ok: true, state: 'DONE', head, whole: true, pinAfter: after.line, pinAfterPass: after.pass })
     }
     // what origin holds of this very sending
     const kept = new Map([...base, [MANIFEST_PATH, manifestOid]])
     for (const p of order) if (have.get(p) === whole.get(p)) kept.set(p, whole.get(p))
     const missing = order.filter((p) => !kept.has(p))
+    ctx.left = missing.length
     // a part that origin holds needs no room here any more (a call that broke may have left some)
     const needed = new Set(missing.map((p) => whole.get(p)))
     for (const p of order) if (kept.has(p) && !needed.has(whole.get(p))) dropBlob(gitDir, whole.get(p))
@@ -1085,6 +1265,7 @@ export async function send(o) {
     const cutParts = async (group) => {
       for (const p of await roomFor(group, 'cutting the next push')) {
         const s = source.get(p)
+        inTime(`while part ${s.part.n} of ${s.name} was cut`)
         const sum = createHash('sha256')
         let n = 0
         const bytes = (async function* () {
@@ -1107,7 +1288,7 @@ export async function send(o) {
       if (minutes > 0) {
         // a call ends by itself before its minutes are over, so that no push is cut off by the caller's clock:
         // the first push of a call is one part, and from its seconds follows how many parts the time left can hold
-        const leftMs = minutes * 60000 - (Date.now() - started)
+        const leftMs = deadline - clock()
         if (rate === null) group = group.slice(0, 1)
         else {
           const fit = Math.floor((rate * leftMs * 0.8) / 1000 / partBytes)
@@ -1157,7 +1338,7 @@ export async function send(o) {
     const r = await push(commit, head, 'the finished mark', 0, 0)
     if (r === 'moved') continue
     if (r === 'failed') fail(CODE.PUSH, `the push of the finished mark to ${shown} kept failing after ${tries} tries; every part is on origin. Call the same line again`, result({ ok: false, state: 'FAILED', head }))
-    const after = await pinCheck(film, check.pin)
+    const after = await pinNow('while the pin was checked again')
     return result({ ok: true, state: 'DONE', head: commit, whole: true, pinAfter: after.line, pinAfterPass: after.pass })
   }
   fail(CODE.MOVED, `the branch ${branch} of ${shown} moved under this call four times; is another sender at work? Call the same line again when it is alone`)
@@ -1437,6 +1618,7 @@ async function openSending(o, scratch) {
     }
     try {
       const r = await git(['cat-file', 'blob', oid], { gitDir: dir, onData })
+      if (r.thrown !== undefined) throw r.thrown
       if (r.code !== 0) fail(CODE.FETCH, `git could not hand out ${oid}: ${said(r)}`)
       beforeRemove?.()
     } finally {

@@ -26,9 +26,11 @@ const USAGE = `film-parts ${P.VERSION}: films through a branch, in parts under 5
         checkout, a bare git folder, a folder with files) is refused with code 2 and not touched. Cuts every film
         of that record into parts of ${P.PART_BYTES} bytes. One push carries at most ${P.PUSH_BYTES} bytes of parts and is tried ${P.TRIES} times
         (waits of ${P.WAIT_SECONDS}, ${P.WAIT_SECONDS * 3}, ${P.WAIT_SECONDS * 9} s), then with half as many parts, down to one. Pushes start at least ${P.GAP_SECONDS} s
-        apart (GitHub: at most 6 pushes a minute). Every call goes on from what origin holds. After about
-        ${P.MINUTES} minutes a call ends by itself with RUNNING (code 3): call the same line again. --minutes 0 lets one
-        call run to the end. Without --repo the origin of --film is taken. The parts folder needs room for the
+        apart (GitHub: at most 6 pushes a minute). Every call goes on from what origin holds. A call has ${P.MINUTES}
+        minutes (--minutes): it ends by itself with RUNNING (code 3) when no further part fits into them, and at
+        their end it is ended wherever it stands, with every program it started, and waits for none of them:
+        RUNNING if it had sent something, else code 15. Call the same line again. --minutes 0 lets one call run
+        to the end. Without --repo the origin of --film is taken. The parts folder needs room for the
         parts of one push (${P.PUSH_BYTES} bytes) and ${P.ROOM_MARGIN} bytes beside; it is checked before anything is cut.
         It writes only on a branch that it made itself: the branch must hold its two base files with its own
         bytes, a manifest of its format, and nothing but parts that this manifest names. Anything else there (a
@@ -52,7 +54,8 @@ const USAGE = `film-parts ${P.VERSION}: films through a branch, in parts under 5
         The parts and the pushes for sizes alone.
 
 Codes: 0 done, 2 a switch is wrong, 3 RUNNING, 10 pin check not passed, 11 check.json missing or of another shape,
-12 a film differs from check.json, 13 too little room, 14 a film changed while it was read, 20 no access,
+12 a film differs from check.json, 13 too little room, 14 a film changed while it was read,
+15 the minutes were over before a push reached its end, 20 no access,
 21 a push kept failing, 22 origin refused by a rule, 23 the branch moved, 24 the branch holds what the tool did not put there,
 30 manifest wrong, 31 no finished mark yet, 32 part missing, 33 part too many, 34 part wrong, 35 whole file wrong,
 36 the target is there already, 37 no file of that name, 38 no such branch, 39 another join is at work on the target,
@@ -94,6 +97,13 @@ function read(word, args) {
 }
 
 const say = (line) => process.stdout.write(`${line}\n`)
+// A call that is ended from outside takes with it what it started: git runs in a group of its own (run, in the
+// library), which a key press at the terminal does not reach by itself.
+for (const [name, n] of [['SIGINT', 2], ['SIGTERM', 15], ['SIGHUP', 1]])
+  process.on(name, () => {
+    P.endAll()
+    process.exit(128 + n)
+  })
 // a reader that stops reading early ends nothing here
 process.stdout.on('error', () => {})
 
