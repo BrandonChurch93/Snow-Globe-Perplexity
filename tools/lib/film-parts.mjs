@@ -1325,8 +1325,10 @@ async function sending(o, ctx) {
     }
     if (sameMap(have, whole)) {
       for (const p of order) dropBlob(gitDir, whole.get(p))
+      // DONE is said with the pin alone: it is asked again here, where the call has read what origin holds
       const after = await pinNow('while the pin was checked again')
-      return result({ ok: true, state: 'DONE', head, whole: true, pinAfter: after.line, pinAfterPass: after.pass })
+      if (!after.pass) fail(CODE.PIN, `the sending stands whole on origin, but the pin check does not pass in ${film} any more (${after.line || `it ended with code ${after.code} and no line`}); no DONE is said for it. Run there: ${pinLine}`, result({ ok: false, state: 'FAILED', head, whole: true, pinAfter: after.line, pinAfterPass: false }))
+      return result({ ok: true, state: 'DONE', head, whole: true, pinAfter: after.line, pinAfterPass: true })
     }
     // what origin holds of this very sending
     const kept = new Map([...base, [MANIFEST_PATH, manifestOid]])
@@ -1435,13 +1437,15 @@ async function sending(o, ctx) {
       for (const p of group) if (!still.has(whole.get(p))) dropBlob(gitDir, whole.get(p))
     }
     if (moved) continue
-    // 5. the finished mark, last
+    // 5. the finished mark, last, and only with the pin: when every part is on origin the pin is asked again, and the
+    //    mark is written only if it passes. A sending without the mark is taken by no receiving end.
+    const after = await pinNow('while the pin was checked again')
+    if (!after.pass) fail(CODE.PIN, `every part is on origin, but the pin check does not pass in ${film} any more (${after.line || `it ended with code ${after.code} and no line`}); the finished mark is not written, and without it the receiving end takes nothing. Set the checkout right (run there: ${pinLine}) and call the same line again: it writes the mark alone`, result({ ok: false, state: 'FAILED', head, whole: false, pinAfter: after.line, pinAfterPass: false }))
     const commit = await commitTree(git, gitDir, await rootTree(git, gitDir, whole, made), head, `${NAME}: the sending is whole, manifest ${manifestSha256.slice(0, 16)}`, who)
     const r = await push(commit, head, 'the finished mark', 0, 0)
     if (r === 'moved') continue
     if (r === 'failed') fail(CODE.PUSH, `the push of the finished mark to ${shown} kept failing after ${tries} tries; every part is on origin. Call the same line again`, result({ ok: false, state: 'FAILED', head }))
-    const after = await pinNow('while the pin was checked again')
-    return result({ ok: true, state: 'DONE', head: commit, whole: true, pinAfter: after.line, pinAfterPass: after.pass })
+    return result({ ok: true, state: 'DONE', head: commit, whole: true, pinAfter: after.line, pinAfterPass: true })
   }
   fail(CODE.MOVED, `the branch ${branch} of ${shown} moved under this call four times; is another sender at work? Call the same line again when it is alone`)
 }

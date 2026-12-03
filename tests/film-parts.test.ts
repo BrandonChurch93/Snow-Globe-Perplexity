@@ -2119,3 +2119,55 @@ describe('film-parts: nothing holds a call', () => {
     expect(headOf(origin)).toBe(null)
   })
 })
+
+describe('film-parts: the states', () => {
+  it('DONE is said only with the pin passed before the finished mark is written: a pin that fails after the parts were sent leaves no mark', async () => {
+    const root = room()
+    const origin = makeOrigin(root)
+    const f = makeFilm(root, THREE())
+    const clone = path.join(root, 'parts')
+    const answer = path.join(f.film, 'pin-answer.json')
+    const pass = (yes: boolean) => fs.writeFileSync(answer, JSON.stringify(yes ? { pass: true, pin: PIN, engine: ENGINE } : { pass: false, pin: PIN, engine: ENGINE, why: 'the head moved off the pin' }))
+    // the checkout leaves the pin while the parts are on their way: at the second push of the call
+    const w = watched((word_, _args, n) => {
+      if (word_ === 'push' && n === 2) pass(false)
+      return undefined
+    })
+    const e = await refused(sendIt(f, origin, clone, { git: w.git }).run)
+    expect(e.code).toBe(P.CODE.PIN)
+    expect(e.message).toMatch(/the finished mark is not written/)
+    expect(e.message).toMatch(/the head moved off the pin/)
+    expect(e.more).toMatchObject({ ok: false, state: 'FAILED', whole: false, pinAfterPass: false })
+    // every part is on origin and no mark: the receiving end does not take it for a whole sending
+    const tree = treeAt(origin, headOf(origin)!)
+    expect(tree.has(P.DONE_PATH)).toBe(false)
+    expect([...tree.keys()].filter((p) => p.endsWith('.part')).length).toBe(8)
+    expect((await refused(P.sums({ repo: origin, branch: BRANCH }))).code).toBe(P.CODE.UNFINISHED)
+    // while the pin does not pass, the same line changes nothing on origin
+    const head = headOf(origin)
+    expect((await refused(sendIt(f, origin, clone).run)).code).toBe(P.CODE.PIN)
+    expect(headOf(origin)).toBe(head)
+    // the pin passes again: the same line writes the mark alone, and DONE carries the pin's line from before the mark
+    pass(true)
+    const before = pinCalls(f.film).length
+    const w2 = watched()
+    const r: any = await sendIt(f, origin, clone, { git: w2.git }).run
+    expect(r).toMatchObject({ ok: true, state: 'DONE', whole: true, pinAfterPass: true })
+    expect(r.pinAfter).toMatch(/^PASS/)
+    expect(r.sent).toMatchObject({ pushes: 1, parts: 0 })
+    expect(w2.of('push').length).toBe(1)
+    // the pin was asked twice by that call: at its start, and before the mark
+    expect(pinCalls(f.film).length - before).toBe(2)
+    expect(treeAt(origin, headOf(origin)!).has(P.DONE_PATH)).toBe(true)
+
+    // a sending that stands whole on origin, and a pin that does not pass when the call looks again: no DONE either
+    const w3 = watched((word_, _args, n) => {
+      if (word_ === 'ls-remote' && n === 1) pass(false)
+      return undefined
+    })
+    const e3 = await refused(sendIt(f, origin, clone, { git: w3.git }).run)
+    expect(e3.code).toBe(P.CODE.PIN)
+    expect(e3.more).toMatchObject({ ok: false, whole: true, pinAfterPass: false })
+    expect(w3.of('push').length).toBe(0)
+  })
+})
