@@ -1,0 +1,19 @@
+Snow Globe Seasons: the render handoff, "setup"
+written    2026-12-03T07:23:11.568Z
+clone      ~/workspace/rehearsal-627/film
+commit     8130422205c9f5906df3d45005e1beee99f0850e
+tool       tools/handoff.mjs, the word setup, Node v20.20.2 on linux x64
+NOTE       this was a run of the tool's own tests (software, small, linux). It is no run of the film
+----------------------------------------------------------------------------------------------------
+installing the packages the lock file names (npm ci, with /usr/local/lib/node_modules/npm/bin/npm-cli.js)
+packages installed in 3 s
+building: node tools/assetindex.mjs
+building: tsc --noEmit
+building: vite build
+engine mark here            62116dac6f36b935
+engine mark of the finals   62116dac6f36b935
+----------------------------------------------------------------------------------------------------
+WHERE THE FILES ARE, each by its whole path:
+  THE REPORT   ~/workspace/rehearsal-627/film/out/work/handoff/report-setup.txt
+----------------------------------------------------------------------------------------------------
+PASS: the packages are installed and the build is made, engine 62116dac6f36b935, the mark of the delivered finals

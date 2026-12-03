@@ -35,3 +35,10 @@ git status --porcelain printed nothing.
 Fetch 20.587 seconds; npm ci 2.989 seconds; build 48.839 seconds end to end.
 
 END OF ENTRY 3
+
+## PC 4, 12:24 AM Mountain, December 3
+
+After BUILDER 1. 07:24:08 UTC, PIN, SETUP AND DOCTOR PASSED.
+The doctor read back one picture at 960 x 540 in the Linux/SwiftShader test mode; no actual 4K run is authorized.
+
+END OF ENTRY 4
