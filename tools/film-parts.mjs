@@ -76,7 +76,10 @@ const USAGE = `film-parts ${P.VERSION}: films through a branch, in parts under 5
         ${P.ROOM_MARGIN} bytes must be free there before anything is fetched, and room for one part beside them
         after that (code 13). What a branch brings before its manifest is known has bounds of its own
         (${P.TIP_MOST} bytes for its head, ${P.SMALL_MOST} for a small file such as the manifest): a branch past them
-        is no sending of this tool (code 30), and the fetch is ended there.
+        is no sending of this tool (code 30), and the fetch is ended there. A bound is where a fetch is ended,
+        not the last byte that arrives: what the far end sends until the end has taken hold comes on top and
+        is removed with the rest. That is little where one signal ends git with all it started, and more on
+        Windows, where taskkill has to be started first.
         git is asked where it would really fetch from, as send asks it (code 40). A setting of the machine
         that lets git fetch missing files by itself in every folder (remote.<name>.promisor) ends the call
         with code 40 too, before anything is fetched.

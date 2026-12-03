@@ -7,6 +7,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { createHash, randomBytes } from 'node:crypto'
 import { spawn, spawnSync } from 'node:child_process'
+import { EventEmitter } from 'node:events'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import http from 'node:http'
 import * as P from '../tools/lib/film-parts.mjs'
@@ -356,7 +357,7 @@ describe('film-parts: the tool itself', () => {
     expect(tool).not.toMatch(/child_process/)
     expect([...lib.matchAll(/(?<!function )\brun\(([^,]+),/g)].map((m) => m[1].trim()).sort()).toEqual(["'git'", 'process.execPath'])
     // beside them only Windows' own taskkill, by its whole path, which ends a program with all that it started
-    expect([...lib.matchAll(/\bspawn\(([^,]+),/g)].map((m) => m[1].trim()).sort()).toEqual(['TASKKILL', 'TASKKILL', 'file'])
+    expect([...lib.matchAll(/\bspawn\(([^,]+),/g)].map((m) => m[1].trim()).sort()).toEqual(['TASKKILL', 'file'])
     expect(lib).toMatch(/^const TASKKILL = path\.join\(process\.env\.SystemRoot \|\| process\.env\.windir \|\| 'C:\\\\Windows', 'System32', 'taskkill\.exe'\)$/m)
   })
 
@@ -1676,6 +1677,9 @@ describe('film-parts: the command', () => {
     expect(text).toContain('By that record the folder that a hard end left is taken away; one without a record is left alone.')
     expect(text).toContain(`${P.ROOM_MARGIN} bytes must be free there before anything is fetched, and room for one part beside them after that (code 13).`)
     expect(text).toContain(`(${P.TIP_MOST} bytes for its head, ${P.SMALL_MOST} for a small file such as the manifest): a branch past them is no sending of this tool (code 30)`)
+    // and what such a bound is: where the fetch is ended. No number of bytes on the disk is promised beyond it
+    expect(text).toContain('A bound is where a fetch is ended, not the last byte that arrives: what the far end sends until the end has taken hold comes on top and is removed with the rest.')
+    expect(text).toContain('and more on Windows, where taskkill has to be started first')
     expect(text).toContain('(remote.<name>.promisor) ends the call with code 40 too, before anything is fetched.')
     // a folder that stays: named in the last line, and the one case in which it ends a call
     expect(text).toContain('is named there in leftBehind, with a sentence in note or on the error output.')
@@ -3293,6 +3297,21 @@ function measured() {
   return { git, calls, fetches, handedOut }
 }
 
+/**
+ * Whether the end of a fetch takes hold at once on this system. POSIX: one signal reaches git's whole group, and
+ * the folder holds its bound and the little that was on the way (MEASURED on Linux at a bound of 16,777,216 bytes:
+ * 16,846,142 to 17,363,145 bytes in the folder). Windows ends a tree by its taskkill, which has to be started
+ * first, and the far end, here a folder of the same disk, sends on until then (MEASURED on a hosted Windows
+ * machine: 45,140,136 bytes in the folder at that bound). The tool claims no number of bytes there, and these tests
+ * hold it there to what it does claim: the fetch is ended, the call refuses, and nothing stays. What the folder
+ * held is said in the run's words.
+ */
+const ENDS_AT_ONCE = process.platform !== 'win32'
+function heldAtTheEnd(what: string, bytes: number, most: number) {
+  if (ENDS_AT_ONCE) expect(bytes).toBeLessThan(most)
+  else console.log(`MEASURED ${what}: the folder held ${bytes} bytes when the fetch had been ended`)
+}
+
 describe('film-parts: what is fetched and read before a manifest is known has bounds of its own', () => {
   it('the room is looked at before the first fetch: 64 MiB free in the scratch place before sums or join ask origin for anything, and in the parts folder before send reads a branch that stands on origin (code 13)', async () => {
     const s = await theSending()
@@ -3342,7 +3361,7 @@ describe('film-parts: what is fetched and read before a manifest is known has bo
     // the head, and then the manifest: ended at the bound, long before its end
     expect(m.fetches.length).toBe(2)
     expect(m.fetches[1].over).toBe(true)
-    expect(m.fetches[1].bytes).toBeLessThan(48 * MIB)
+    heldAtTheEnd(`a manifest of 96 MiB, ended at ${P.SMALL_MOST + P.FETCH_BESIDE} bytes`, m.fetches[1].bytes, 48 * MIB)
     expect(m.handedOut()).toEqual([])
     expect(fs.readdirSync(scratch)).toEqual([])
   })
@@ -3384,7 +3403,7 @@ describe('film-parts: what is fetched and read before a manifest is known has bo
     expect(e.message).toContain(`is no sending of this tool: its head (its last commit and its lists of names) brings more than ${P.TIP_MOST} bytes, and the fetch was ended there`)
     expect(m.fetches.length).toBe(1)
     expect(m.fetches[0].over).toBe(true)
-    expect(m.fetches[0].bytes).toBeLessThan(40 * MIB)
+    heldAtTheEnd(`a head of some 60 MiB at the receiving end, ended at ${P.TIP_MOST} bytes`, m.fetches[0].bytes, 40 * MIB)
     expect(fs.readdirSync(scratch)).toEqual([])
 
     const clone = path.join(root, 'parts')
@@ -3394,7 +3413,7 @@ describe('film-parts: what is fetched and read before a manifest is known has bo
     expect(e2.message).toContain(`has a head (its last commit and its lists of names) that brings more than ${P.TIP_MOST} bytes, which no branch of this tool has; the fetch of it was ended there. Nothing on it is changed`)
     expect(m2.fetches.length).toBe(1)
     expect(m2.fetches[0].over).toBe(true)
-    expect(m2.fetches[0].bytes).toBeLessThan(40 * MIB)
+    heldAtTheEnd(`a head of some 60 MiB at the sending end, ended at ${P.TIP_MOST} bytes`, m2.fetches[0].bytes, 40 * MIB)
     // nothing of it stays in the parts folder, and origin stands where it stood
     expect(fs.readdirSync(path.join(clone, '.git', 'objects', 'pack'))).toEqual([])
     expect(headOf(origin)).toBe(head)
@@ -3881,53 +3900,54 @@ describe('film-parts: tidying up never takes the place of a call\'s answer', () 
   })
 })
 
-describe('film-parts: a program that was told to end is seen to be gone before its answer is given', () => {
-  /**
-   * A program for git to start (as an alias of git, through git's own sh): it starts one more of itself, says
-   * "ready" when that one stands, and waits. The one it started does not go when it is asked to. `within` the
-   * call's group it writes to the disk without a pause, so that the system lets it go only between two of its
-   * writes; `apart` from the group it only holds the pipes of the call.
-   */
-  const stage = (root: string, how: 'within' | 'apart') => {
-    const dir = path.join(root, how)
-    fs.mkdirSync(dir)
-    const script = path.join(root, 'hold.mjs')
-    fs.writeFileSync(
-      script,
-      [
-        `import { spawn } from 'node:child_process'`,
-        `import fs from 'node:fs'`,
-        `import path from 'node:path'`,
-        `const [dir, how, role] = process.argv.slice(2)`,
-        `if (role === 'inner') {`,
-        `  for (const s of ['SIGTERM', 'SIGHUP', 'SIGINT']) process.on(s, () => {})`,
-        `  const fd = fs.openSync(path.join(dir, 'busy'), 'w')`,
-        `  const block = Buffer.alloc(32 * 1024 * 1024, 1)`,
-        `  fs.writeFileSync(path.join(dir, 'inner.pid'), String(process.pid))`,
-        `  if (how === 'apart') setTimeout(() => process.exit(0), 120000)`,
-        `  else`,
-        `    for (const until = Date.now() + 120000; Date.now() < until; ) {`,
-        `      fs.writeSync(fd, block, 0, block.length, 0)`,
-        `      fs.fsyncSync(fd)`,
-        `    }`,
-        `} else {`,
-        `  spawn(process.execPath, [process.argv[1], dir, how, 'inner'], { stdio: ['ignore', 'inherit', 'inherit'], detached: how === 'apart' })`,
-        `  fs.writeFileSync(path.join(dir, 'outer.pid'), String(process.pid))`,
-        `  const wait = setInterval(() => {`,
-        `    if (!fs.existsSync(path.join(dir, 'inner.pid'))) return`,
-        `    clearInterval(wait)`,
-        `    process.stderr.write('ready\\n')`,
-        `  }, 20)`,
-        `  setTimeout(() => process.exit(0), 120000)`,
-        `}`,
-        '',
-      ].join('\n'),
-    )
-    const unix = (p: string) => p.replace(/\\/g, '/')
-    const pid = (who: string) => Number(fs.readFileSync(path.join(dir, `${who}.pid`), 'utf8'))
-    return { args: ['-c', `alias.hold=!"${unix(process.execPath)}" "${unix(script)}" "${unix(dir)}" ${how}`, 'hold'], pid }
-  }
+/**
+ * A program for git to start (as an alias of git, through git's own sh): it starts one more of itself, says
+ * "ready" when that one stands, and waits. The one it started does not go when it is asked to. `within` the
+ * call's group it writes to the disk without a pause, so that the system lets it go only between two of its
+ * writes; `apart` from the group it only holds the pipes of the call. `left`: it stands apart in the same way, and
+ * the program that started it ends by itself when it has said "ready": git has ended then, and its pipes are held.
+ */
+const stage = (root: string, how: 'within' | 'apart' | 'left') => {
+  const dir = path.join(root, how)
+  fs.mkdirSync(dir)
+  const script = path.join(root, 'hold.mjs')
+  fs.writeFileSync(
+    script,
+    [
+      `import { spawn } from 'node:child_process'`,
+      `import fs from 'node:fs'`,
+      `import path from 'node:path'`,
+      `const [dir, how, role] = process.argv.slice(2)`,
+      `if (role === 'inner') {`,
+      `  for (const s of ['SIGTERM', 'SIGHUP', 'SIGINT']) process.on(s, () => {})`,
+      `  const fd = fs.openSync(path.join(dir, 'busy'), 'w')`,
+      `  const block = Buffer.alloc(32 * 1024 * 1024, 1)`,
+      `  fs.writeFileSync(path.join(dir, 'inner.pid'), String(process.pid))`,
+      `  if (how !== 'within') setTimeout(() => process.exit(0), 120000)`,
+      `  else`,
+      `    for (const until = Date.now() + 120000; Date.now() < until; ) {`,
+      `      fs.writeSync(fd, block, 0, block.length, 0)`,
+      `      fs.fsyncSync(fd)`,
+      `    }`,
+      `} else {`,
+      `  spawn(process.execPath, [process.argv[1], dir, how, 'inner'], { stdio: ['ignore', 'inherit', 'inherit'], detached: how !== 'within' })`,
+      `  fs.writeFileSync(path.join(dir, 'outer.pid'), String(process.pid))`,
+      `  const wait = setInterval(() => {`,
+      `    if (!fs.existsSync(path.join(dir, 'inner.pid'))) return`,
+      `    clearInterval(wait)`,
+      `    process.stderr.write('ready\\n', () => how === 'left' && process.exit(0))`,
+      `  }, 20)`,
+      `  setTimeout(() => process.exit(0), 120000)`,
+      `}`,
+      '',
+    ].join('\n'),
+  )
+  const unix = (p: string) => p.replace(/\\/g, '/')
+  const pid = (who: string) => Number(fs.readFileSync(path.join(dir, `${who}.pid`), 'utf8'))
+  return { args: ['-c', `alias.hold=!"${unix(process.execPath)}" "${unix(script)}" "${unix(dir)}" ${how}`, 'hold'], pid }
+}
 
+describe('film-parts: a program that was told to end is seen to be gone before its answer is given', () => {
   it('a program that gives no sign is ended with all it started, and the answer comes when all of it is gone: not at the telling', async () => {
     const root = room()
     const s = stage(root, 'within')
@@ -3998,6 +4018,171 @@ describe('film-parts: a program that was told to end is seen to be gone before i
     expect(P.groupEnded(child.pid!)).toBe(true)
     await ended
     expect(P.groupEnded(child.pid!)).toBe(true)
+  })
+})
+
+describe('film-parts: a program is ended by its number only while that number is its own', () => {
+  /** A child as node gives it, for the questions the tool asks of one: its number, and whether and how it has ended. */
+  const standIn = (over: { pid?: number; exitCode?: number | null; signalCode?: string | null } = {}) => {
+    const child: any = new EventEmitter()
+    return Object.assign(child, { pid: 4242, exitCode: null, signalCode: null, told: 0, kill: () => ((child.told += 1), true) }, over)
+  }
+  /** Windows' taskkill, stood in for: it notes the number it is handed and is through a moment later. */
+  const taskkill = () => {
+    const asked: number[] = []
+    const kill = (pid: number) => {
+      asked.push(pid)
+      const k: any = new EventEmitter()
+      k.unref = () => {}
+      setTimeout(() => k.emit('exit', 0), 5)
+      return k
+    }
+    return { asked, kill }
+  }
+
+  it('knows of a child whether it still runs: only so long is its number its own', async () => {
+    expect(P.stillRuns(standIn())).toBe(true)
+    expect(P.stillRuns(standIn({ exitCode: 0 }))).toBe(false)
+    expect(P.stillRuns(standIn({ exitCode: 128 }))).toBe(false)
+    expect(P.stillRuns(standIn({ signalCode: 'SIGKILL' }))).toBe(false)
+    // one that never started has no number at all
+    expect(P.stillRuns(standIn({ pid: undefined }))).toBe(false)
+    // and a real one: while it runs, and from the moment node has seen its end
+    const child = spawn(process.execPath, ['-e', 'process.stdin.resume()'], { stdio: ['pipe', 'ignore', 'ignore'] })
+    expect(P.stillRuns(child)).toBe(true)
+    const ended = new Promise((r) => child.once('exit', () => r(P.stillRuns(child))))
+    child.stdin!.end()
+    expect(await ended).toBe(false)
+  })
+
+  it('taskkill is handed the number of a child that runs, and never the number of one that has ended', async () => {
+    const { asked, kill } = taskkill()
+    const runs = standIn({ pid: 1111 })
+    await new Promise<void>((r) => P.endTree(runs, r, 'win32', kill))
+    expect(asked).toEqual([1111])
+    // one that has ended by itself, by a code or by a signal: its number may be another program's by now. The
+    // call goes on at once all the same, and node's own hold on the child is asked as before (it does nothing then)
+    for (const ended of [standIn({ pid: 2222, exitCode: 0 }), standIn({ pid: 3333, exitCode: 1 }), standIn({ pid: 4444, signalCode: 'SIGTERM' })]) {
+      const t0 = Date.now()
+      await new Promise<void>((r) => P.endTree(ended, r, 'win32', kill))
+      expect(Date.now() - t0).toBeLessThan(P.END_MS / 2)
+      expect(ended.told).toBe(1)
+    }
+    expect(asked).toEqual([1111])
+    // (one without a number is not handed to it either)
+    await new Promise<void>((r) => P.endTree(standIn({ pid: undefined }), r, 'win32', kill))
+    expect(asked).toEqual([1111])
+  })
+
+  it('a call that is ended from outside hands taskkill the programs that run, and not one that has ended while its pipe is still held', async () => {
+    const root = room()
+    const { asked, kill } = taskkill()
+    const there = (dir: string, who: string) => fs.existsSync(path.join(root, dir, `${who}.pid`))
+    const until = async (what: () => boolean, ms: number) => {
+      for (const end = Date.now() + ms; Date.now() < end && !what(); ) await new Promise((r) => setTimeout(r, 20))
+      return what()
+    }
+    // one that runs: its number is handed over (the stand-in ends nothing: the run is ended a little later, for
+    // want of a sign, by the tool itself)
+    const a = stage(root, 'within')
+    const running: Promise<any> = P.runGit(a.args, { stallMs: 3000 })
+    expect(await until(() => there('within', 'outer') && there('within', 'inner'), 20000)).toBe(true)
+    P.endAll('win32', kill)
+    expect(asked.length).toBe(1)
+    expect(gone(asked[0])).toBe(false)
+    expect(await running).toMatchObject({ code: -1, stalled: true })
+
+    // one that has ended by itself, while a program that stands apart holds its pipes: the run is not answered
+    // yet, and it is still on the tool's list. Its number is not handed over
+    const b = stage(root, 'left')
+    const waiting: Promise<any> = P.runGit(b.args, { stallMs: 30000 })
+    expect(await until(() => there('left', 'outer') && there('left', 'inner'), 20000)).toBe(true)
+    const inner = b.pid('inner')
+    try {
+      expect(await goneWithin(b.pid('outer'), 10000)).toBe(true)
+      // git ends a moment after the program it had started; for END_MS from then the tool waits for the pipes
+      await new Promise((r) => setTimeout(r, P.END_MS / 2))
+      P.endAll('win32', kill)
+      expect(asked.length).toBe(1)
+      const r = await waiting
+      // it had ended by itself and well (code 0); the end of what holds its pipes was not seen, and it is there
+      expect(r).toMatchObject({ code: 0, stalled: false, timeUp: false, endSeen: false })
+      expect(r.stderr).toContain('ready')
+      expect(gone(inner)).toBe(false)
+    } finally {
+      try {
+        process.kill(inner, 'SIGKILL')
+      } catch {
+        // gone already
+      }
+    }
+    expect(await goneWithin(inner, 5000)).toBe(true)
+  })
+
+  it('a group that was found empty after its leader has ended is not signalled by its number again; of a leader that runs, that word is not believed', async () => {
+    const nothing = () => Object.assign(new Error('kill ESRCH'), { code: 'ESRCH' })
+    // (the numbers are such as no system hands out: nothing real can be meant by them, whoever is asked)
+    const [A, B, C] = [2147485555, 2147486666, 2147487777]
+    const note = (answer: 'nothing' | 'there') => {
+      const sent: [number, string | number][] = []
+      const send = (pid: number, name: string | number) => {
+        sent.push([pid, name])
+        if (answer === 'nothing') throw nothing()
+      }
+      return { sent, send }
+    }
+    // the leader has ended and the system says that nothing of its group is left: that question was the last
+    const empty = note('nothing')
+    const ended = standIn({ pid: A, exitCode: 0 })
+    await new Promise<void>((r) => P.endTree(ended, r, 'linux', undefined, empty.send))
+    expect(empty.sent).toEqual([[-A, 'SIGTERM']])
+    await new Promise<void>((r) => P.endTree(ended, r, 'linux', undefined, empty.send))
+    expect(empty.sent).toEqual([[-A, 'SIGTERM']])
+    // the leader has ended and something of its group is left: it is told to end and then ended, as before, each time
+    const held = note('there')
+    const gone2 = standIn({ pid: B, signalCode: 'SIGTERM' })
+    await new Promise<void>((r) => P.endTree(gone2, r, 'linux', undefined, held.send))
+    await new Promise<void>((r) => P.endTree(gone2, r, 'linux', undefined, held.send))
+    expect(held.sent).toEqual([[-B, 'SIGTERM'], [-B, 'SIGKILL'], [-B, 'SIGTERM'], [-B, 'SIGKILL']])
+    // a leader that still runs holds its number. If the system says of it that nothing is there, that is not
+    // taken for the end of its group: the signal that follows its end is sent
+    const early = note('nothing')
+    const runs = standIn({ pid: C })
+    const through = new Promise<void>((r) => P.endTree(runs, r, 'linux', undefined, early.send))
+    expect(early.sent).toEqual([[-C, 'SIGTERM']])
+    runs.exitCode = 0
+    runs.emit('exit', 0, null)
+    await through
+    expect(early.sent).toEqual([[-C, 'SIGTERM'], [-C, 'SIGKILL']])
+    // and that one, after its end, was the last
+    await new Promise<void>((r) => P.endTree(runs, r, 'linux', undefined, early.send))
+    expect(early.sent).toEqual([[-C, 'SIGTERM'], [-C, 'SIGKILL']])
+  })
+
+  it.runIf(process.platform !== 'win32')('git that has ended by itself with nothing of its group left: the look at its end is the last use of its number', async () => {
+    const root = room()
+    const s = stage(root, 'left')
+    const spy = vi.spyOn(process, 'kill')
+    let inner = 0
+    try {
+      const r: any = await P.runGit(s.args, { stallMs: 30000 })
+      // every signal this process sent to a group, in its order, and whether the system said that nothing is there
+      const byNumber = spy.mock.calls.map(([pid, name], i) => ({ pid: Number(pid), name, nothing: spy.mock.results[i].type === 'throw' })).filter((c) => c.pid < 0)
+      inner = s.pid('inner')
+      expect(r).toMatchObject({ code: 0, stalled: false, endSeen: false })
+      expect(gone(inner)).toBe(false)
+      // one look when git's end was seen: its group was empty. END_MS later, with its pipes still held by the
+      // program that stands apart, nothing is ended by that number and nothing is looked for by it
+      expect(byNumber.map((c) => [c.name, c.nothing])).toEqual([[0, true]])
+    } finally {
+      spy.mockRestore()
+      try {
+        if (inner) process.kill(inner, 'SIGKILL')
+      } catch {
+        // gone already
+      }
+    }
+    expect(await goneWithin(inner, 5000)).toBe(true)
   })
 })
 

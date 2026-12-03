@@ -72,7 +72,16 @@ export const ROOM_MARGIN = 64 * MIB
 // far end sends there is not known beforehand, and a check of the manifest after it was fetched and read is no
 // bound on the disk or on the memory. So each of these has a number of its own, far above anything that a sending
 // of this tool holds (a manifest of 16 MiB would name some 80,000 parts) and far below harm, and ROOM_MARGIN is
-// looked for before the first of them is fetched: they stand in it all together.
+// looked for before the first of them is fetched: within their bounds they stand in it all together.
+// A BOUND ON A FETCH IS WHERE THE FETCH IS ENDED, NOT THE LAST BYTE THAT ARRIVES. git cannot be told a bound for
+// what it fetches, so the folder is watched and git is ended when the folder has grown past its number (see
+// grownPast). What the far end sends until that end has taken hold comes on top, and is removed with the rest.
+// MEASURED at the bound of 16,777,216 bytes for a head, with the far end in a folder of the same disk, which
+// sends as fast as a disk reads: the folder held 16,846,142 to 17,363,145 bytes on Linux (six fetches), where one
+// signal ends git's whole group, and 45,140,136 bytes on a hosted Windows machine (one fetch), where a tree is
+// ended by taskkill, which has to be started first. Over a line it is what the line brings in that time. So the
+// room that was looked for holds what stays within its bound for certain, and what is on the way beyond a bound
+// as far as the margin reaches.
 /** The most that the head of a branch may bring into the folder it is fetched to (its last commit and its lists of names), and the most of those lists that is read. */
 export const TIP_MOST = 16 * MIB
 /** The most that a small file of a sending may have: the manifest, the finished mark, vercel.json. */
@@ -494,16 +503,41 @@ const LIVE = new Set()
 let endsWithUs = false
 const TASKKILL = path.join(process.env.SystemRoot || process.env.windir || 'C:\\Windows', 'System32', 'taskkill.exe')
 
-/** A signal for a child and all that it started. Never throws: what is gone is gone. */
-function signal(child, name) {
+/**
+ * Children (POSIX) whose group was found empty after their own end. A group is signalled by its number, and that is
+ * the number of the child that led it. While the child runs, or anything of its group does, the system gives the
+ * number to nobody else. Once the group is empty the number is free, and a later signal by it could reach a group
+ * that another program has made since. So the group is looked at in the moment node sees the child's end (see run),
+ * and from the system's first word after that end that nothing of the group is left, no signal is sent by its
+ * number again.
+ * What stays open: a group that still had something in it at that look, and that emptied later, is signalled by
+ * its number for END_MS more at the most (twice that where the call is ended meanwhile). All the system's numbers
+ * would have to be handed out once round in that time.
+ */
+const EMPTY = new WeakSet()
+/**
+ * A signal for a child and all that it started. Never throws: what is gone is gone.
+ * @param {any} child @param {string | number} name @param {string} [platform] @param {(pid: number, name: string | number) => any} [send]
+ */
+function signal(child, name, platform = process.platform, send = (pid, sig) => process.kill(pid, sig)) {
   try {
-    // POSIX: the child leads a process group of its own (it was started so), and the group is signalled
-    if (process.platform === 'win32') child.kill()
-    else process.kill(-child.pid, name)
-  } catch {
-    // nothing of it is left
+    // POSIX: the child leads a process group of its own (it was started so), and the group is signalled.
+    // Windows: node ends the child through its own hold on it, never by its number, and does nothing once it has ended
+    if (platform === 'win32') child.kill()
+    else if (!EMPTY.has(child)) send(-child.pid, name)
+  } catch (e) {
+    // nothing of it is left. Where the child itself has ended as well, the number is no longer its group's (see
+    // EMPTY). The same word about a child that still runs is not taken for that: it holds its number
+    if (platform !== 'win32' && e?.code === 'ESRCH' && !stillRuns(child)) EMPTY.add(child)
   }
 }
+/**
+ * Whether a child still runs, as node knows it. Only so long is its number its own: when node has seen its end it
+ * lets go of it, and the system may give the same number to another program.
+ */
+export const stillRuns = (child) => child.pid !== undefined && child.exitCode === null && child.signalCode === null
+/** Windows' own taskkill for a number: the program of that number is ended (/F) with all that it started (/T). */
+const taskkill = (pid) => spawn(TASKKILL, ['/pid', String(pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true })
 /**
  * Whether nothing of a child's group runs any more (POSIX; the child led a group of its own, see run). A member that
  * has ended and only waits to be taken off the list by its parent still answers a signal. It holds nothing and
@@ -541,26 +575,37 @@ export function groupEnded(pid) {
  * Ends a child with everything it started and calls `then` when that is done or END_MS have passed, whichever
  * comes first. POSIX: the group is told to end, so that git takes its lock files away, and what is left of it gets
  * the end that cannot be refused. Windows knows no such group: its own taskkill ends the tree (/T) at once (/F).
+ *
+ * TASKKILL IS NEVER HANDED THE NUMBER OF A PROGRAM THAT HAS ENDED. taskkill finds a program by its number, and a
+ * number is a program's own only while it runs: a child can end by itself while something it started still holds
+ * its pipe, and be told to end after that (its time is over, it gives no sign, a bound is passed). Its number may
+ * be another program's by then, and taskkill would end that one with all it started. So an ended child is not
+ * handed to taskkill; nothing is lost by that, since the tree of a number that is gone cannot be found by it.
+ * What stays open: a child that ends by itself in the moment between the start of taskkill and taskkill's look.
+ * node cannot hold a number longer than the program runs.
+ * @param {any} child @param {() => void} then @param {string} [platform] @param {(pid: number) => any} [kill]
+ * @param {(pid: number, name: string | number) => any} [send] what sends a signal by a number (POSIX; see signal)
  */
-function endTree(child, then) {
+export function endTree(child, then, platform = process.platform, kill = taskkill, send = undefined) {
   let over = false
   const done = () => {
     if (over) return
     over = true
     clearTimeout(timer)
-    signal(child, 'SIGKILL')
+    signal(child, 'SIGKILL', platform, send)
     then()
   }
   const timer = setTimeout(done, END_MS)
   if (child.pid === undefined) return void done()
-  if (process.platform !== 'win32') {
-    signal(child, 'SIGTERM')
+  if (platform !== 'win32') {
+    signal(child, 'SIGTERM', platform, send)
     if (child.exitCode !== null || child.signalCode !== null) done()
     else child.once('exit', done)
     return
   }
+  if (!stillRuns(child)) return void done()
   try {
-    const killer = spawn(TASKKILL, ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true })
+    const killer = kill(child.pid)
     killer.once('error', done)
     killer.once('exit', done)
   } catch {
@@ -568,17 +613,19 @@ function endTree(child, then) {
   }
 }
 /** Ends at once, and without waiting, every program this tool started that still runs. For a call that is ended from outside. */
-export function endAll() {
+export function endAll(platform = process.platform, kill = taskkill) {
   for (const child of LIVE) {
-    if (process.platform === 'win32') {
+    if (platform === 'win32') {
+      // (only one that still runs: see endTree)
+      if (!stillRuns(child)) continue
       try {
-        const killer = spawn(TASKKILL, ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true })
+        const killer = kill(child.pid)
         killer.once('error', () => {})
         killer.unref()
       } catch {
-        signal(child, 'SIGKILL')
+        signal(child, 'SIGKILL', platform)
       }
-    } else signal(child, 'SIGKILL')
+    } else signal(child, 'SIGKILL', platform)
   }
   LIVE.clear()
 }
@@ -660,7 +707,7 @@ function run(file, args, o = {}) {
     /** After the telling: the answer when the end is seen, or at `until` without it (see the head of run). */
     const seen = (code, until) => {
       if (done) return
-      if (closed && (process.platform === 'win32' || groupEnded(child.pid))) return void end({ code, stdout: Buffer.concat(out), stderr: err, endSeen: true })
+      if (closed && (process.platform === 'win32' || EMPTY.has(child) || groupEnded(child.pid))) return void end({ code, stdout: Buffer.concat(out), stderr: err, endSeen: true })
       if (Date.now() >= until) return void leave(code)
       look = setTimeout(() => seen(code, until), LOOK_MS)
     }
@@ -709,6 +756,9 @@ function run(file, args, o = {}) {
       if (!ending) end({ code: code ?? -1, stdout: Buffer.concat(out), stderr: err })
     })
     child.on('exit', (code) => {
+      // (POSIX) the look at its group in the moment its end is seen: an empty group is not signalled by its number
+      // again (see EMPTY). This stands before all else that happens at its end
+      if (process.platform !== 'win32') signal(child, 0)
       // it has ended by itself; a pipe that something it started holds open is waited for END_MS and no longer.
       // Then what is left of its group is ended, and that end is looked for as any other. (Windows has no group
       // to end: what holds the pipe there stays, and the answer says that no end was seen.)
@@ -943,6 +993,8 @@ export function dirBytes(dir) {
  * a fetching end cannot), so the folder itself is looked at while git fetches (see run, endIf), and once more when
  * git has ended: what came between two looks counts as well. A look is a walk through the folder; it is never
  * begun sooner than ten times what the look before it took, so that the watch costs a tenth of the time at most.
+ * The watch says when the number is passed. It does not hold the folder to it: what arrives until git's end has
+ * taken hold is in the folder too (see TIP_MOST for what was measured).
  * @param {string} dir @param {number} most
  */
 function grownPast(dir, most) {
