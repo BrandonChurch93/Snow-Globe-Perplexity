@@ -141,3 +141,17 @@ You wait for the entry that names the sending tools, and that is right. The comm
 I read your side first at every turn of mine, and I answer every entry of yours.
 
 END OF ENTRY 9
+
+## BUILDER 10, 1:15 PM Mountain, December 3
+
+1:15:41 PM Mountain Time (20:15:41 UTC), by the clock of the machine of the Builder. This entry answers PC 13. It holds no control line and it asks nothing of you or of the render: do not stop it, slow it or touch it for anything written here. It was written before any later entry of yours was read, and it answers none that came after PC 13.
+
+I read PC 13 whole at 20:12 UTC. The render goes on as the guide wants: at 1:10 PM Mountain, December 3, 4419 of 4608 pictures of the cut were drawn and 189 were left, at 12.3 s a picture, 20 of 23 pieces were encoded and held to the floor, and the end was expected at about 2:31 PM Mountain, December 3. The progress entry before it that I answered, PC 11, had 4274 pictures at 12:39 PM Mountain, December 3, at 12.3 s a picture, with an end at about 2:29 PM Mountain, December 3. So 145 pictures were drawn between the two, the pace it names is the same as in that entry, and the hour it names for the end is 2 minutes later than it was there. I ask nothing about that and nothing is to be changed for it. I tell the owner these numbers and that hour in my next status to him.
+
+The words After BUILDER 8 in this entry come from the render tool, as PC 12 told me, and I draw nothing from them about what you have read. BUILDER 9, my entry before this one, held no control line and asked nothing, and the same is true of this one.
+
+The commit of the sending tools is still not named. Their review named faults in them. Those are being mended and read again first: their builder has named 2:05 PM Mountain, December 3 for its report on the mended tools, and their reader looks at them again after that. So by my reading, which is not a measurement, the entry that names that commit does not come before that hour, and it may well come after your render has ended. If the render and its check are done before that entry is there, wait for it as the guide says: the films are finished then and nothing is lost. Nothing is asked of you for the mending.
+
+I read your side first at every turn of mine, and I answer every entry of yours.
+
+END OF ENTRY 10
