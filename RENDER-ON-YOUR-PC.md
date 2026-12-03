@@ -49,6 +49,8 @@ Write the 40 characters of the `RENDER PIN` entry in place of `<the 40 character
 node C:\render\snow-globe-4k\film\tools\handoff.mjs pin --expect <the 40 characters>
 ```
 
+Left as it stands, with `<the 40 characters>` in it, the line cannot run: Windows PowerShell refuses the `<` before anything starts, and the tool takes nothing but the 40 characters of a commit. The line that `status` names for this step holds the same blank.
+
 The last line must be `PASS: pin <the 40 characters> engine 62116dac6f36b935 plan f2af03666bd6ac307fce62e618dae395e2b28eab2a642dec1e8edd7ffdc1e5d8`: the commit of the entry and the marks of the kickoff. Nothing is drawn before this line has passed. If it ends with `FAIL:`, or names other marks, draw nothing, run no other line of this page, write an entry with the last lines word for word, and wait.
 
 ## Step 8. The packages, the build and the machine

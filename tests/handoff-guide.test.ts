@@ -93,6 +93,21 @@ describe('the guide of the render', () => {
     for (const name of ['To wait', 'After a restart of yourself', 'When to write an entry']) expect(readme).toContain(`## ${name}`)
   })
 
+  it('says that the line of the pin cannot run with its blank still in it', () => {
+    expect(guide).toContain('Left as it stands, with `<the 40 characters>` in it, the line cannot run: Windows PowerShell refuses the `<` before anything starts, and the tool takes nothing but the 40 characters of a commit. The line that `status` names for this step holds the same blank.')
+    // the tool: nothing but 40 characters of a commit passes, and the line of status holds a blank of the same kind
+    const given = F.pinVerdict({ expect: '<the 40 characters>', head: PIN, engine: marks.engine, planSha256: marks.planSha256, marks })
+    expect(given.pass).toBe(false)
+    expect(given.differs.join(' ')).toContain('the pin given with --expect is not the 40 characters of a commit: <the 40 characters>')
+    const next = F.statusPlan({ head: PIN, pin: null, line: (w: string) => w })
+    expect(JSON.stringify(next)).toContain('pin --expect <the 40 characters of the RENDER PIN entry>')
+    // two lines of the guide carry the blank: the check of the pin, and the sending
+    const blank = lines.filter((l) => l.includes('<the 40 characters>'))
+    expect(blank).toHaveLength(2)
+    expect(blank[0]).toBe(`${TOOL}pin --expect <the 40 characters>`)
+    expect(blank[1]).toContain(' --pin <the 40 characters> ')
+  })
+
   it('says of the entries while the render runs what the page of the channel says', () => {
     // the render writes the entry of the half hour by itself, and an answer to the Builder is written all the same
     const when = readme.slice(readme.indexOf('## When to write an entry'))
