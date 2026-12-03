@@ -612,7 +612,11 @@ export function endTree(child, then, platform = process.platform, kill = taskkil
     done()
   }
 }
-/** Ends at once, and without waiting, every program this tool started that still runs. For a call that is ended from outside. */
+/**
+ * Ends at once, and without waiting, every program this tool started that still runs. For a call that is ended from
+ * outside, and for a tool that ends by itself while something it started still runs.
+ * @param {string} [platform] @param {(pid: number) => any} [kill]
+ */
 export function endAll(platform = process.platform, kill = taskkill) {
   for (const child of LIVE) {
     if (platform === 'win32') {
@@ -668,7 +672,8 @@ function run(file, args, o = {}) {
     LIVE.add(child)
     if (!endsWithUs) {
       endsWithUs = true
-      process.once('exit', endAll)
+      // (called without a word: node hands a listener the code of the exit, which is nothing endAll asks for)
+      process.once('exit', () => endAll())
     }
     const out = []
     const most = o.most ?? OUT_MOST

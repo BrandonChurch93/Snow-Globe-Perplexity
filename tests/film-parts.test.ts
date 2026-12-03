@@ -358,6 +358,10 @@ describe('film-parts: the tool itself', () => {
     expect([...lib.matchAll(/(?<!function )\brun\(([^,]+),/g)].map((m) => m[1].trim()).sort()).toEqual(["'git'", 'process.execPath'])
     // beside them only Windows' own taskkill, by its whole path, which ends a program with all that it started
     expect([...lib.matchAll(/\bspawn\(([^,]+),/g)].map((m) => m[1].trim()).sort()).toEqual(['TASKKILL', 'file'])
+    // what ends the tool's programs at the tool's own end is called without a word: node hands a listener the code
+    // of the exit, and a code is no system to end programs by
+    expect(lib).toMatch(/^\s*process\.once\('exit', \(\) => endAll\(\)\)$/m)
+    expect(lib).not.toMatch(/process\.(once|on)\('exit', endAll\)/)
     expect(lib).toMatch(/^const TASKKILL = path\.join\(process\.env\.SystemRoot \|\| process\.env\.windir \|\| 'C:\\\\Windows', 'System32', 'taskkill\.exe'\)$/m)
   })
 
@@ -4117,6 +4121,94 @@ describe('film-parts: a program is ended by its number only while that number is
       }
     }
     expect(await goneWithin(inner, 5000)).toBe(true)
+  })
+
+  /**
+   * A program of its own that uses the library as the tool does: it starts git through it, and when git and what
+   * git started stand, it ends by itself with code 7 and tells nothing to end (code 9 where they never stand).
+   * `as-on-windows`: in the moment before its end it takes the system's name to be Windows', so that what the
+   * library does at the end of a tool there is done where no Windows is.
+   */
+  const endsByItself = (root: string) => {
+    const script = path.join(root, 'ends.mjs')
+    fs.writeFileSync(
+      script,
+      [
+        `import fs from 'node:fs'`,
+        `import path from 'node:path'`,
+        `import * as P from ${JSON.stringify(pathToFileURL(LIB).href)}`,
+        `const [args, dir, how] = process.argv.slice(2)`,
+        `const stands = (who) => {`,
+        `  try {`,
+        `    return /^[1-9][0-9]*$/.test(fs.readFileSync(path.join(dir, who + '.pid'), 'utf8'))`,
+        `  } catch {`,
+        `    return false`,
+        `  }`,
+        `}`,
+        `P.runGit(JSON.parse(args), { stallMs: 100000 })`,
+        `const wait = setInterval(() => {`,
+        `  if (!stands('outer') || !stands('inner')) return`,
+        `  clearInterval(wait)`,
+        `  if (how === 'as-on-windows') Object.defineProperty(process, 'platform', { value: 'win32' })`,
+        `  process.exit(7)`,
+        `}, 20)`,
+        `setTimeout(() => process.exit(9), 60000)`,
+        '',
+      ].join('\n'),
+    )
+    return script
+  }
+  /** Ends a program of a test by its number, where that is a number of a program. */
+  const endNow = (pid: number) => {
+    if (!Number.isInteger(pid) || pid <= 1) return
+    try {
+      process.kill(pid, 'SIGKILL')
+    } catch {
+      // gone already
+    }
+  }
+  /** The group a program stands in, where the system says it in a file (Linux); null elsewhere. */
+  const groupOf = (pid: number): number | null => {
+    try {
+      const stat = fs.readFileSync(`/proc/${pid}/stat`, 'latin1')
+      return Number(stat.slice(stat.lastIndexOf(')') + 2).split(' ')[2])
+    } catch {
+      return null
+    }
+  }
+
+  it.runIf(process.platform !== 'win32')('at its own end the tool ends what still runs in the way of the system it runs on: the code of the exit is not taken for the name of a system', async () => {
+    const root = room()
+    const s = stage(root, 'apart')
+    // Windows' taskkill, stood in for where the library looks for it: it notes the words it is handed and ends nothing
+    const said = path.join(root, 'taskkill-said')
+    fs.mkdirSync(path.join(root, 'System32'))
+    fs.writeFileSync(path.join(root, 'System32', 'taskkill.exe'), `#!/bin/sh\nprintf '%s\\n' "$@" > "$TASKKILL_SAID.part" && mv "$TASKKILL_SAID.part" "$TASKKILL_SAID"\n`, { mode: 0o755 })
+    const child = spawn(process.execPath, [endsByItself(root), JSON.stringify(s.args), path.join(root, 'apart'), 'as-on-windows'], { stdio: 'ignore', env: { ...process.env, SystemRoot: root, TASKKILL_SAID: said } })
+    const pids: number[] = []
+    try {
+      expect(await new Promise((r) => child.once('exit', (code) => r(code)))).toBe(7)
+      pids.push(s.pid('outer'), s.pid('inner'))
+      for (const end = Date.now() + 10_000; Date.now() < end && !fs.existsSync(said); ) await new Promise((r) => setTimeout(r, 20))
+      expect(fs.existsSync(said)).toBe(true)
+      // one number, with all that the program of that number started (/T), and the end that cannot be refused (/F)
+      const words = fs.readFileSync(said, 'utf8').split('\n')
+      expect([words[0], ...words.slice(2)]).toEqual(['/pid', '/T', '/F', ''])
+      expect(words[1]).toMatch(/^[1-9][0-9]*$/)
+      const git = Number(words[1])
+      pids.push(git)
+      // the number is git's: its program runs, and where the system says so, it leads the group of what git started
+      expect(gone(git)).toBe(false)
+      const group = groupOf(pids[0])
+      if (group !== null) expect(group).toBe(git)
+      // and no signal was sent, as it is on the systems that have them: the stand-in ends nothing, and all still runs
+      expect(gone(pids[0])).toBe(false)
+      expect(gone(pids[1])).toBe(false)
+    } finally {
+      child.kill('SIGKILL')
+      for (const pid of pids) endNow(pid)
+    }
+    for (const pid of pids) expect(await goneWithin(pid, 5000)).toBe(true)
   })
 
   it('a group that was found empty after its leader has ended is not signalled by its number again; of a leader that runs, that word is not believed', async () => {
