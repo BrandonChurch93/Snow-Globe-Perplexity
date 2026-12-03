@@ -137,12 +137,41 @@ describe("Node's cache of compiled code", () => {
     const env: Record<string, string> = {}
     expect(X.keepNoCompileCache(env)).toBe('NODE_DISABLE_COMPILE_CACHE')
     expect(env).toEqual({ NODE_DISABLE_COMPILE_CACHE: '1' })
+    // the switch is added and replaces nothing: what the environment held it holds still
+    const held = { Path: 'C:\\a;C:\\b', TEMP: 'C:\\t', NODE_OPTIONS: '--import=x', HANDOFF_TEST: 'small' }
+    const mine: Record<string, string> = { ...held }
+    X.keepNoCompileCache(mine)
+    expect(mine).toEqual({ ...held, NODE_DISABLE_COMPILE_CACHE: '1' })
     const tool = fs.readFileSync(path.resolve('tools', 'handoff.mjs'), 'utf8')
     expect(tool).toContain("import './lib/handoff-win-fs.mjs'\n\n// npm, tsc and vite, started from here, lay no cache of compiled code into the temp folder of the user\nX.keepNoCompileCache()\n")
     expect(tool.indexOf('X.keepNoCompileCache()')).toBeLessThan(tool.indexOf('spawn('))
     // the tools start their children with the environment of the tool, or with one made from it
     const work = fs.readFileSync(path.resolve('tools', 'lib', 'handoff-work.mjs'), 'utf8')
     expect(work).toContain("child = spawn(file, args, { cwd: rel(), stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, env: env ?? process.env, detached: !WIN })")
+  })
+
+  it('reaches a child of the tool with the rest of its environment as it was', async () => {
+    // a process that turns the cache off as the tool does and then starts a child as the tool starts one
+    const script = `const X = await import(${JSON.stringify(machine)})
+const { spawnSync } = await import('node:child_process')
+const before = { ...process.env }
+X.keepNoCompileCache()
+const r = spawnSync(process.execPath, ['-e', 'console.log(JSON.stringify(process.env))'], { encoding: 'utf8', env: process.env })
+console.log(JSON.stringify({ before, child: JSON.parse(r.stdout) }))`
+    const env: Record<string, string | undefined> = { ...process.env, HANDOFF_MARK_OF_THE_TEST: 'kept as it was' }
+    delete env.NODE_DISABLE_COMPILE_CACHE
+    const child = spawn(process.execPath, ['--input-type=module', '-e', script], { env, stdio: ['ignore', 'pipe', 'pipe'] })
+    let out = ''
+    child.stdout.on('data', (d) => (out += d))
+    const [code] = await once(child, 'exit')
+    expect(code).toBe(0)
+    const { before, child: got } = JSON.parse(out.trim().split('\n').at(-1) as string)
+    expect(before.NODE_DISABLE_COMPILE_CACHE).toBeUndefined()
+    expect(got.NODE_DISABLE_COMPILE_CACHE).toBe('1')
+    expect(got.HANDOFF_MARK_OF_THE_TEST).toBe('kept as it was')
+    // every name the tool's own environment held, the child holds with the same value, and one name more
+    for (const [name, value] of Object.entries(before)) expect(got[name], name).toBe(value)
+    expect(Object.keys(got).filter((k) => !(k in before))).toEqual(['NODE_DISABLE_COMPILE_CACHE'])
   })
 
   it.skipIf(major < 22)('lays nothing into the temp folder when npm is asked for its version, where the Node at hand keeps such a cache', async () => {
