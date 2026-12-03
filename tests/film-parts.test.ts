@@ -2285,6 +2285,21 @@ describe('film-parts: an origin that hands out no branch without its files', () 
     expect(headOf(origin)).toBe(head)
   })
 
+  it('an origin that hands out no file by its name says so once: code 43 at the first file, and no second try is waited for', async () => {
+    const { origin } = await sentThree()
+    // git's older way of speaking (protocol 0) hands out a file by its name only where the server is set so
+    const calls: string[][] = []
+    const older: Git = (args, o) => (calls.push(args), P.runGit(['-c', 'protocol.version=0', ...args], o))
+    const sleeps: number[] = []
+    const e = await refused(P.sums({ repo: origin, branch: BRANCH, git: older, sleep: async (ms: number) => void sleeps.push(ms) }))
+    expect(e.code).toBe(43)
+    expect(e.message).toMatch(/does not hand out a file by its name/)
+    expect(e.message).toMatch(/No part was fetched/)
+    expect(sleeps).toEqual([])
+    // two fetches: the head, which is names alone, and one try for the first file
+    expect(calls.filter((a) => word(a) === 'fetch').length).toBe(2)
+  })
+
   it('what origin says it can do is read from both of git\'s ways of speaking, and "not seen" is not taken for yes', () => {
     const line = (text: string, who = '          git<') => `23:59:59.000000 pkt-line.c:85           packet: ${who} ${text}`
     // protocol 2: a line of its own for what a fetch can do
@@ -2303,5 +2318,54 @@ describe('film-parts: an origin that hands out no branch without its files', () 
     // nothing seen: not yes
     expect(P.filterIn('')).toBe(null)
     expect(P.filterIn(line('version 2'))).toBe(null)
+  })
+})
+
+describe('film-parts: the PC\'s line', () => {
+  it('gives author and trailer by itself: on a machine with no git name at all every commit carries them', () => {
+    const root = room()
+    const origin = makeOrigin(root)
+    const f = makeFilm(root, THREE())
+    const clone = path.join(root, 'parts')
+    // the help names the PC's line, and that line gives both
+    const help = spawnSync(process.execPath, [TOOL, 'help'], { encoding: 'utf8' }).stdout
+    const line = /node tools\/film-parts\.mjs send --film \S+ --clone \S+ --repo \S+ --branch \S+ --author "([^"]+)" --trailer "([^"]+)"/.exec(help)
+    expect(line).not.toBe(null)
+    const [, author, trailer] = line!
+    expect(author).toBe('Brandon Church <200545962+BrandonChurch93@users.noreply.github.com>')
+    expect(trailer).toBe('Co-authored-by: Perplexity <noreply@perplexity.ai>')
+    // the same line stands at the head of the tool's file, for a reader of the file
+    expect(fs.readFileSync(TOOL, 'utf8')).toContain(`--branch film/4k-parts --author "${author}" --trailer "${trailer}"`)
+
+    // a machine with no git name anywhere: an empty home folder, no file of settings for the user or the machine,
+    // and no name in the environment
+    const home = path.join(root, 'an empty home')
+    fs.mkdirSync(home)
+    const env: Record<string, string> = {}
+    for (const [k, v] of Object.entries(process.env)) if (v !== undefined && !/^(GIT_.*|EMAIL|XDG_CONFIG_HOME|HOME|USERPROFILE|HOMEDRIVE|HOMEPATH)$/i.test(k)) env[k] = v
+    Object.assign(env, { HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: path.join(home, 'none'), GIT_CONFIG_NOSYSTEM: '1' })
+    const r = spawnSync(process.execPath, [TOOL, 'send', '--film', f.film, '--clone', clone, '--repo', origin, '--branch', BRANCH, '--part-bytes', String(PART), '--push-bytes', String(3 * PART), '--gap', '0', '--minutes', '0', '--author', author, '--trailer', trailer], { encoding: 'utf8', env })
+    expect(r.stderr).toBe('')
+    expect(r.status).toBe(0)
+    expect(JSON.parse(r.stdout.split('\n').filter(Boolean).at(-1)!)).toMatchObject({ ok: true, state: 'DONE', whole: true })
+    // git on that machine knows no name indeed, in the parts folder as anywhere
+    for (const key of ['user.name', 'user.email']) expect(spawnSync('git', ['-C', clone, 'config', '--get', key], { env }).status).toBe(1)
+    expect(fs.readdirSync(home)).toEqual([])
+    // every commit of the branch is by the given author, as author and as committer, and ends once with the trailer
+    const commits = g(origin, ['log', '--format=%an <%ae>%x00%cn <%ce>%x00%B%x01', `refs/heads/${BRANCH}`]).split('\x01').map((c) => c.replace(/^\n/, '')).filter((c) => c.trim())
+    expect(commits.length).toBeGreaterThanOrEqual(4)
+    for (const c of commits) {
+      const [by, committed, body] = c.split('\0')
+      expect(by).toBe(author)
+      expect(committed).toBe(author)
+      expect(body.trimEnd().split('\n').at(-1)).toBe(trailer)
+      expect(body.split(trailer).length - 1).toBe(1)
+      expect(body.trimEnd().split('\n').at(-2)).toBe('')
+    }
+    // without the two switches the same machine still commits: by the tool's own name, and no call is stopped
+    const origin2 = makeOrigin(root, 'origin2.git')
+    const r2 = spawnSync(process.execPath, [TOOL, 'send', '--film', f.film, '--clone', path.join(root, 'parts2'), '--repo', origin2, '--branch', BRANCH, '--part-bytes', String(PART), '--push-bytes', String(3 * PART), '--gap', '0', '--minutes', '0'], { encoding: 'utf8', env })
+    expect(r2.status).toBe(0)
+    expect(g(origin2, ['log', '-1', '--format=%an <%ae>|%cn <%ce>', `refs/heads/${BRANCH}`]).trim()).toBe('film-parts <film-parts@users.noreply.github.com>|film-parts <film-parts@users.noreply.github.com>')
   })
 })

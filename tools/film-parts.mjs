@@ -3,8 +3,9 @@
 // 50 MB, so that no size blocks. Node's built ins and git, nothing else; the same on Windows, macOS and Linux.
 // GitHub's numbers and their addresses stand at the head of tools/lib/film-parts.mjs.
 //
-// On the PC, after the films passed their check (the same line again after any break, and while it answers RUNNING):
-//   node tools/film-parts.mjs send --film C:\render\snow-globe-4k\film --clone C:\render\snow-globe-4k\parts --repo https://github.com/BrandonChurch93/Snow-Globe-Perplexity --branch film/4k-parts
+// On the PC, after the films passed their check (the same line again after any break, and while it answers RUNNING).
+// The line gives the author and the last line of every commit itself, so that a PC with no git name stops nothing:
+//   node tools/film-parts.mjs send --film C:\render\snow-globe-4k\film --clone C:\render\snow-globe-4k\parts --repo https://github.com/BrandonChurch93/Snow-Globe-Perplexity --branch film/4k-parts --author "Brandon Church <200545962+BrandonChurch93@users.noreply.github.com>" --trailer "Co-authored-by: Perplexity <noreply@perplexity.ai>"
 // At the Builder's end, on Linux:
 //   node tools/film-parts.mjs sums --repo https://github.com/BrandonChurch93/Snow-Globe-Perplexity --branch film/4k-parts
 //   node tools/film-parts.mjs join --repo https://github.com/BrandonChurch93/Snow-Globe-Perplexity --branch film/4k-parts --name "Snow Globe Seasons - With Prompt - 3840x2160.mp4" --out /data/with-prompt.mp4
@@ -14,6 +15,9 @@
 // Every word ends with one line of JSON on its output. A failure says why in one line on the error output and ends
 // with a code of its own (the list: CODE in tools/lib/film-parts.mjs). Nothing here waits for a key or a window.
 import * as P from './lib/film-parts.mjs'
+
+// The PC's line, as the help prints it. It names the author and the last line of the commits itself.
+const PC_LINE = String.raw`node tools/film-parts.mjs send --film C:\render\snow-globe-4k\film --clone C:\render\snow-globe-4k\parts --repo https://github.com/BrandonChurch93/Snow-Globe-Perplexity --branch film/4k-parts --author "Brandon Church <200545962+BrandonChurch93@users.noreply.github.com>" --trailer "Co-authored-by: Perplexity <noreply@perplexity.ai>"`
 
 const USAGE = `film-parts ${P.VERSION}: films through a branch, in parts under 50 MB
 
@@ -38,6 +42,8 @@ const USAGE = `film-parts ${P.VERSION}: films through a branch, in parts under 5
         ends the call with code 24, and nothing on origin is rewritten or removed.
         The commits are by --author and end with --trailer. Without --author they are by the git name of the
         parts folder (the machine's own), and where there is none by "${P.NAME} <${P.NAME}@users.noreply.github.com>".
+        The PC's line gives both, so that a PC with no git name stops nothing (one line):
+          ${PC_LINE}
   join  --repo <address or folder> --branch <name> --name "<file name>" --out <path>
         [--scratch <folder>] [--unfinished] [--keep-scratch]
         Fetches the parts one at a time, proves each against the manifest, writes it onto the end of
@@ -60,7 +66,7 @@ Codes: 0 done, 2 a switch is wrong, 3 RUNNING, 10 pin check not passed, 11 check
 30 manifest wrong, 31 no finished mark yet, 32 part missing, 33 part too many, 34 part wrong, 35 whole file wrong,
 36 the target is there already, 37 no file of that name, 38 no such branch, 39 another join is at work on the target,
 40 git missing or failed, 41 fetch failed, 42 the system refused a step on the disk,
-43 origin hands out no branch without its files (nothing was fetched).`
+43 origin hands out no branch without its files, or no part by itself (no part was fetched).`
 
 const WORDS = {
   send: { film: 'text', clone: 'text', repo: 'text', branch: 'text', 'part-bytes': 'count', 'push-bytes': 'count', tries: 'count', wait: 'count', gap: 'count', minutes: 'count', author: 'text', trailer: 'text' },
