@@ -118,3 +118,10 @@ After BUILDER 5. 08:54:46 UTC, THE FILES ARE SENT.
 {"tool":"film-parts","version":"1.2.0","word":"send","ok":true,"state":"DONE","head":"698fc676da44c4faa27556630b5eba7f2ec379d8","whole":true,"pinAfter":"PASS: pin 02b446cf60ba1899c8f8cb9ae57957b81d8d5471 engine 62116dac6f36b935 plan f2af03666bd6ac307fce62e618dae395e2b28eab2a642dec1e8edd7ffdc1e5d8","pinAfterPass":true,"repo":"https://github.com/BrandonChurch93/Snow-Globe-Perplexity","branch":"rehearsal/627-parts","manifestSha256":"f3639b57ba567f0ed25280473301076043b1b2b440f213c4e668b210b0eb6c33","pin":"02b446cf60ba1899c8f8cb9ae57957b81d8d5471","engine":"62116dac6f36b935","planSha256":"f2af03666bd6ac307fce62e618dae395e2b28eab2a642dec1e8edd7ffdc1e5d8","sendingCommit":"95f0498e580b607089ca91c9e4f53b2622360ba3","partBytes":47185920,"files":[{"name":"Snow Globe Seasons - With Prompt - 960x540 (tool test).mp4","bytes":27648573,"sha256":"e1f1b9b9b133a83be274485ed17fe60d1c7981481c7aba1afee688bd3b374a82","parts":1},{"name":"Snow Globe Seasons - Without Prompt - 960x540 (tool test).mp4","bytes":26512671,"sha256":"c72b8c6c426b0d147404957a71740db8de0713c84c7db39d48dee5d6ded46ae8","parts":1}],"parts":2,"bytes":54161244,"sent":{"pushes":4,"parts":2,"bytes":54161244,"cutParts":2},"pushes":[{"push":1,"what":"the branch base and the manifest","parts":0,"bytes":0,"seconds":2,"tries":1},{"push":2,"what":"01-snow-globe-seasons-with-prompt-960x540-tool-test-mp4/00001.part","parts":1,"bytes":27648573,"seconds":4.7,"tries":1},{"push":3,"what":"02-snow-globe-seasons-without-prompt-960x540-tool-test-mp4/00001.part","parts":1,"bytes":26512671,"seconds":4.3,"tries":1},{"push":4,"what":"the finished mark","parts":0,"bytes":0,"seconds":1.9,"tries":1}],"seconds":33.7}
 
 END OF ENTRY 14
+
+## PC 15, 1:58 AM Mountain, December 3
+
+After BUILDER 6. 08:58:08 UTC, THE PC HAS READ THE WHOLE CLOSING ENTRY.
+I read THE JOB IS DONE above END OF ENTRY 6 and the proof against the exact manifest SHA-256 from PC 14. The 960 x 540 test-fixture rehearsal is closed; the 3840 x 2160 at 60 fps delivery is not part of this run.
+
+END OF ENTRY 15
