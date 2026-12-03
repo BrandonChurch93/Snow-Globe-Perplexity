@@ -7,6 +7,7 @@ import * as F from '../tools/lib/handoff-film.mjs'
 import * as R from '../tools/lib/relay.mjs'
 import { CARD_ENV, cardOptions } from '../tools/lib/handoff-processes.mjs'
 import * as W from '../tools/lib/handoff-render.mjs'
+import * as X from '../tools/lib/handoff-machine.mjs'
 
 const ROOT = path.resolve(__dirname, '..')
 const marks = F.readMarks()
@@ -14,9 +15,10 @@ const PIN = 'a'.repeat(40)
 const at = R.mountainTime(new Date('2026-12-03T03:00:00Z'))
 const entry = (n: number, body: string) => R.formatEntry({ who: 'builder', n, time: at, body })
 const log = (...bodies: string[]) => [R.HEADS.builder, '', ...bodies.map((body, i) => entry(i + 1, body))].join('\n')
+const LINE = (words: string) => `node /film/tools/handoff.mjs ${words}`
 const decide = (what: string, verdict: any, text: string) => {
   const state = R.builderState(text)
-  return F.approval({ what, verdict, stop: R.stoppedFor(state, what), answer: verdict?.builderLast == null ? null : R.answered(state, what, verdict.builderLast) })
+  return F.approval({ what, verdict, stop: R.stoppedFor(state, what), answer: verdict?.builderLast == null ? null : R.answered(state, what, verdict.builderLast), line: LINE })
 }
 
 describe('the marks of the film', () => {
@@ -124,9 +126,9 @@ describe('the three former stops: who says yes', () => {
     expect(decide('render', failed, log(`RENDER PIN ${PIN}`, 'GO render', 'STOP')).ok).toBe(false)
   })
   it('refuses without a verdict, without --relay after a failure, and for another word', () => {
-    expect(decide('render', null, log()).why).toContain('run node tools/handoff.mjs test first')
-    expect(decide('send', null, log()).why).toContain('run node tools/handoff.mjs check first')
-    expect(decide('render', { state: 'FAIL', builderLast: null }, log('GO render')).why).toContain('again with --relay')
+    expect(decide('render', null, log()).why).toBe('there is no record of the short test (test.json). Run this line first: node /film/tools/handoff.mjs test')
+    expect(decide('send', null, log()).why).toBe('there is no record of the check of the files (check.json). Run this line first: node /film/tools/handoff.mjs check')
+    expect(decide('render', { state: 'FAIL', builderLast: null }, log('GO render')).why).toContain('was run without --relay, so no Builder entry can be held against it. Run this line: node /film/tools/handoff.mjs test')
     expect(decide('film', passed, log()).ok).toBe(false)
   })
   it('a yes holds for its own verdict on its own head alone', () => {
@@ -178,25 +180,52 @@ describe('the records of the render', () => {
     expect(F.paceOf(shake, { single: 3, byKind: { shake: 5 }, byTake: { s: 7 } })).toBe(7)
     expect(F.roomNeed({ pngBytes: 13e6, pieceMost: 720, rate: 50, marks }).all).toBeGreaterThan(3 * 720 * 13e6)
   })
-  it('status names the step the records stand at and the next line', () => {
+  it('status names the step the records stand at and the next line, whole', () => {
     const time = '2026-12-03T03:10:00.000Z'
-    expect(F.statusPlan({ head: PIN, pin: null })).toMatchObject({ step: 7, word: 'pin' })
+    const plan = (r: Record<string, any>) => F.statusPlan({ head: PIN, line: LINE, ...r } as any)
+    expect(plan({ pin: null })).toMatchObject({ step: 7, word: 'pin', line: 'node /film/tools/handoff.mjs pin --expect <the 40 characters of the RENDER PIN entry>' })
     const pin = { pass: true, head: PIN }
-    expect(F.statusPlan({ head: PIN, pin: { pass: true, head: 'b'.repeat(40) } }).word).toBe('pin')
-    expect(F.statusPlan({ head: PIN, pin, ended: { setup: { state: 'PASS' } } }).word).toBe('doctor')
+    expect(plan({ pin: { pass: true, head: 'b'.repeat(40) } }).word).toBe('pin')
+    expect(plan({ pin, ended: { setup: { state: 'PASS' } } })).toMatchObject({ word: 'doctor', line: 'node /film/tools/handoff.mjs doctor' })
     const ended: Record<string, any> = { setup: { state: 'PASS' }, doctor: { state: 'PASS' } }
-    expect(F.statusPlan({ head: PIN, pin, ended, relay: 'C:\\r' })).toMatchObject({ step: 9, line: 'node tools/handoff.mjs test --relay C:\\r' })
+    expect(plan({ pin, ended, relay: 'C:\\r' })).toMatchObject({ step: 9, line: 'node /film/tools/handoff.mjs test --relay C:\\r' })
+    expect(plan({ pin, ended }).line).toBe('node /film/tools/handoff.mjs test --relay <the channel clone>')
     const test = { state: 'FAIL', time, head: PIN }
-    expect(F.statusPlan({ head: PIN, pin, ended, test }).word).toBe('approve render')
+    expect(plan({ pin, ended, test }).word).toBe('approve render')
     const render = { what: 'render', head: PIN, verdictTime: time }
-    expect(F.statusPlan({ head: PIN, pin, ended, test, approvals: { render } })).toMatchObject({ step: 11, word: 'render' })
-    expect(F.statusPlan({ head: PIN, pin, ended, test: { ...test, time: 'later' }, approvals: { render } }).word).toBe('approve render')
+    expect(plan({ pin, ended, test, approvals: { render } })).toMatchObject({ step: 11, word: 'render' })
+    expect(plan({ pin, ended, test: { ...test, time: 'later' }, approvals: { render } }).word).toBe('approve render')
     const done = { ...ended, render: { state: 'PASS' } }
     const check = { state: 'PASS', time, head: PIN }
-    expect(F.statusPlan({ head: PIN, pin, ended: done, test, approvals: { render } }).word).toBe('check')
-    expect(F.statusPlan({ head: PIN, pin, ended: done, test, check, approvals: { render } }).word).toBe('approve send')
+    expect(plan({ pin, ended: done, test, approvals: { render } }).word).toBe('check')
+    expect(plan({ pin, ended: done, test, check, approvals: { render } }).word).toBe('approve send')
     const send = { what: 'send', head: PIN, verdictTime: time }
-    expect(F.statusPlan({ head: PIN, pin, ended: done, test, check, approvals: { render, send } })).toMatchObject({ step: 14, word: 'send' })
+    const last = plan({ pin, ended: done, test, check, approvals: { render, send } })
+    expect(last).toMatchObject({ step: 14, word: 'send' })
+    expect(last.line).toContain(`under "${F.SEND_SECTION}" of RENDER-ON-YOUR-PC.md, with the 40 characters of the pin in it`)
+    expect(last.line).toContain("a line for the sending in the Builder's own entry rules over it")
+  })
+  it('the folder after --relay is made whole, and nothing else of a call is touched', () => {
+    const whole = (folder: string) => `/w/${folder}`
+    expect(F.wholeArgs(['--relay', 'relay'], whole)).toEqual(['--relay', '/w/relay'])
+    expect(F.wholeArgs(['render', '--relay', '..\\relay'], whole)).toEqual(['render', '--relay', '/w/..\\relay'])
+    expect(F.wholeArgs(['--relay', '--expect', 'x'], whole)).toEqual(['--relay', '--expect', 'x'])
+    expect(F.wholeArgs(['--expect', PIN], whole)).toEqual(['--expect', PIN])
+    expect(F.wholeArgs([], whole)).toEqual([])
+  })
+  it('what the short test said of the pace is brought to the pace the render measures itself', () => {
+    const takes = [{ id: 'a', kind: 'shake', first: 0, last: 9 }, { id: 'b', kind: 'take', first: 10, last: 19 }, { id: 'c', kind: 'take', first: 20, last: 29 }]
+    const said = { single: 10, byKind: { shake: 4, take: 8 } }
+    expect(F.paceScale(takes, { ...said, byTake: {} })).toBe(1)
+    expect(F.paceScale(takes, { ...said, byTake: { a: 6 } })).toBe(1.5)
+    expect(F.paceScale(takes, { ...said, byTake: { a: 6, b: 12 } })).toBe(1.5)
+    expect(F.paceScale(takes, { ...said, byTake: { a: 2, b: 4 }, scale: 9 })).toBe(0.5)
+    const pace = { ...said, byTake: { a: 6 }, scale: 1.5 }
+    expect(F.paceOf(takes[0], pace)).toBe(6)
+    expect(F.paceOf(takes[1], pace)).toBe(12)
+    expect(F.paceOf({ id: 'd', kind: 'other', first: 30, last: 39 }, pace)).toBe(15)
+    expect(F.forecast({ takes, drawn: (i: number) => i < 10, pace, now: 0 })).toMatchObject({ left: 20, drawSeconds: 240 })
+    expect(F.forecast({ takes, drawn: (i: number) => i < 10, pace: { ...said, byTake: { a: 6 } }, now: 0 })).toMatchObject({ left: 20, drawSeconds: 160 })
   })
 })
 
@@ -217,7 +246,7 @@ describe('the card and the rate', () => {
     expect(run('--piece', '--rate', '50').status).toBe(2)
     expect(run('--rate', '500').status).toBe(2)
     const set = run('--rate', '65')
-    expect(set.stdout).toContain(`handoff-run: ${marks.format} at 65 Mbit/s, engine ${marks.engine}`)
+    expect(set.stdout).toContain(`handoff-run: the encoder's rate for ${marks.format} is 65 Mbit/s in this process, engine ${marks.engine}`)
     expect(set.status).toBe(1)
   }, 60000)
 })
@@ -269,7 +298,9 @@ describe('the words pin and approve, with what they read handed to them', () => 
     expect(off.why).toContain('the engine mark worked out here')
     expect(read(ctx.H, 'pin.json').pass).toBe(false)
     expect(W.pinStands(ctx, { checkout: checkout() }).why).toContain('no check of the pin has passed')
-    expect(W.pinStands(ctxOf('test', []), { checkout: checkout() }).why).toContain('node tools/handoff.mjs pin --expect')
+    expect(W.pinStands(ctxOf('test', []), { checkout: checkout() }).why).toContain(`Run this line first: ${X.toolLine('pin --expect <the 40 characters of the RENDER PIN entry>')}`)
+    expect(X.toolLine('doctor')).toContain(path.join(ROOT, 'tools', 'handoff.mjs'))
+    expect(X.toolLine('doctor')).toMatch(/ doctor$/)
   })
 
   it('approve takes the kickoff after a pass and records that it was the kickoff', async () => {
@@ -297,7 +328,7 @@ describe('the words pin and approve, with what they read handed to them', () => 
     const ctx = ctxOf('approve', ['render', '--relay', '/c'])
     fs.writeFileSync(path.join(ctx.H, 'test.json'), JSON.stringify({ state: 'PASS', head: PIN, time, builderLast: 1 }))
     expect((await W.approve(ctx, { checkout: checkout(), builder: builder(log('x', 'STOP')) })).why).toContain('BUILDER 2 says STOP for render')
-    expect((await W.approve(ctx, { checkout: checkout({ head: 'b'.repeat(40) }), builder: builder(log('x')) })).why).toContain('run node tools/handoff.mjs test again')
+    expect((await W.approve(ctx, { checkout: checkout({ head: 'b'.repeat(40) }), builder: builder(log('x')) })).why).toContain(`Run this line again: ${X.toolLine('test --relay /c')}`)
     expect(await W.approve(ctx, { checkout: checkout(), builder: () => ({ problem: '/c is no clone of the channel: it holds no .git', state: null, clone: '/c', pulled: false, pullError: '' }) })).toMatchObject({ pass: false, refused: true })
     expect(W.builderNow(os.tmpdir()).problem).toContain('is no clone of the channel')
     expect(W.builderNow('').problem).toContain('--relay')

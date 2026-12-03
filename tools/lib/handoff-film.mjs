@@ -22,7 +22,10 @@ export const REF_FRAMES = [0, 500, 1098, 1500, 1728, 2268, 2800, 2952, 3300, 374
 export const TEST_STRETCHES = [{ first: 1092, last: 1211 }, { first: 3288, last: 3347 }]
 export const TEST_STRETCHES_SMALL = [{ first: 1146, last: 1157 }, { first: 3312, last: 3323 }]
 export const REF_FLOOR_DB = 30
-export const REF_FLOOR_SMALL_DB = 18
+export const REF_FLOOR_SMALL_DB = 22
+/** The sheets of the short test: their count and their names are the same at every run. */
+export const TEST_SHEETS = 3
+export const testSheetName = (n) => `test-sheet-${n}.jpg`
 export const GLOBES_MORE = 5
 export const DRAW_SILENT_SECONDS = 1800
 export const ENCODE_SILENT_SECONDS = 5400
@@ -118,16 +121,17 @@ const NAMES = { render: ['short test', 'test', 'test.json'], send: ['check of th
 /**
  * Who says yes to the render or to the sending. The kickoff is the owner's word for the whole job where the tool's own
  * verdict passed; after a failed verdict a whole Builder entry with GO for the step, written after it, holds as his word.
- * @param {{ what: string, verdict: { state?: string, builderLast?: number | null, time?: string } | null, stop: { n: number } | null, answer: number | null }} given
+ * `line` gives the whole line of a word of the tool, as the caller's machine runs it.
+ * @param {{ what: string, verdict: { state?: string, builderLast?: number | null, time?: string } | null, stop: { n: number } | null, answer: number | null, line: (word: string) => string }} given
  */
-export function approval({ what, verdict, stop, answer }) {
+export function approval({ what, verdict, stop, answer, line }) {
   const n = NAMES[what]
   if (!n) return { ok: false, by: null, entry: null, why: `approve takes render or send, not ${what}` }
-  if (!verdict?.state) return { ok: false, by: null, entry: null, why: `there is no record of the ${n[0]} (${n[2]}): run node tools/handoff.mjs ${n[1]} first` }
+  if (!verdict?.state) return { ok: false, by: null, entry: null, why: `there is no record of the ${n[0]} (${n[2]}). Run this line first: ${line(n[1])}` }
   if (stop) return { ok: false, by: null, entry: stop.n, why: `BUILDER ${stop.n} says STOP for ${what}, and no later Builder entry says GO ${what}: write an entry and wait` }
   if (verdict.state === 'PASS') return { ok: true, by: 'kickoff', entry: null, why: `the ${n[0]} passed, and the kickoff is the owner's word for the whole job` }
   if (answer !== null && answer !== undefined) return { ok: true, by: 'builder', entry: answer, why: `the ${n[0]} did not pass, and BUILDER ${answer} says GO ${what} after it` }
-  if (verdict.builderLast === null || verdict.builderLast === undefined) return { ok: false, by: null, entry: null, why: `the ${n[0]} did not pass and was run without --relay, so no Builder entry can be held against it: run node tools/handoff.mjs ${n[1]} again with --relay` }
+  if (verdict.builderLast === null || verdict.builderLast === undefined) return { ok: false, by: null, entry: null, why: `the ${n[0]} did not pass and was run without --relay, so no Builder entry can be held against it. Run this line: ${line(n[1])}` }
   return { ok: false, by: null, entry: null, why: `the ${n[0]} did not pass, and no whole Builder entry after BUILDER ${verdict.builderLast} says GO ${what}: write an entry with the evidence and wait` }
 }
 
@@ -144,13 +148,32 @@ export function approvalStands(record, verdict, head) {
 export const ENCODE_LANES = 2
 export const SPANS_ON_DRIVE = ENCODE_LANES + 1
 
-/** The seconds a picture of a take costs: the take's own measure where there is one, else the measure of its kind, else the single picture's. */
+/**
+ * The seconds a picture of a take costs: the take's own measure where the render has one, else the short test's measure
+ * of its kind, else the single picture's. What the short test said is brought to this render's pace by `scale`.
+ */
 export function paceOf(take, pace) {
   const own = pace.byTake?.[take.id]
   if (own > 0) return own
-  if (take.kind === 'globes' && pace.globes?.[take.id] > 0) return pace.globes[take.id]
-  if (pace.byKind?.[take.kind] > 0) return pace.byKind[take.kind]
-  return Number(pace.single) || 0
+  const scale = pace.scale > 0 ? pace.scale : 1
+  if (take.kind === 'globes' && pace.globes?.[take.id] > 0) return pace.globes[take.id] * scale
+  if (pace.byKind?.[take.kind] > 0) return pace.byKind[take.kind] * scale
+  return (Number(pace.single) || 0) * scale
+}
+
+/** This render's pace against the short test's, over the takes the render has measured itself: 1 where the two agree. */
+export function paceScale(takes, pace) {
+  let own = 0
+  let said = 0
+  for (const t of takes) {
+    const o = pace.byTake?.[t.id]
+    const s = paceOf(t, { single: pace.single, byKind: pace.byKind, globes: pace.globes })
+    if (o > 0 && s > 0) {
+      own += o
+      said += s
+    }
+  }
+  return said > 0 ? own / said : 1
 }
 
 /**
@@ -199,35 +222,39 @@ export function checkRecord({ pass, pin, engine, planSha256, files, rows = [], t
   return { verdict, state: verdict, pin, engine, planSha256, rate, files: files.map(({ name, path, bytes, sha256 }) => ({ name, path, bytes, sha256 })), rows, builderLast, time }
 }
 
+export const SEND_SECTION = 'Step 14. The sending'
 /**
  * The step the records stand at, and the line that is next.
- * @param {{ head: string, pin: any, ended?: Record<string, any>, test?: any, check?: any, approvals?: { render?: any, send?: any }, relay?: string }} r
+ * `line` gives the whole line of the words it is handed, as the caller's machine runs it.
+ * @param {{ head: string, pin: any, ended?: Record<string, any>, test?: any, check?: any, approvals?: { render?: any, send?: any }, relay?: string, line: (words: string) => string }} r
  */
-export function statusPlan({ head, pin, ended = {}, test = null, check = null, approvals = {}, relay = '<the channel clone>' }) {
+export function statusPlan({ head, pin, ended = {}, test = null, check = null, approvals = {}, relay = '<the channel clone>', line }) {
   const here = (r) => r && (!r.head || r.head === head)
   const passed = (word) => here(ended[word]) && ended[word].state === 'PASS'
   const steps = [
-    { step: 7, word: 'pin', done: Boolean(pin?.pass && pin.head === head), line: 'node tools/handoff.mjs pin --expect <the 40 characters of the RENDER PIN entry>' },
-    { step: 8, word: 'setup', done: passed('setup'), line: 'node tools/handoff.mjs setup' },
-    { step: 8, word: 'doctor', done: passed('doctor'), line: 'node tools/handoff.mjs doctor' },
-    { step: 9, word: 'test', done: Boolean(here(test) && test.state), line: `node tools/handoff.mjs test --relay ${relay}` },
-    { step: 10, word: 'approve render', done: !approvalStands(approvals.render, test, head), line: `node tools/handoff.mjs approve render --relay ${relay}` },
-    { step: 11, word: 'render', done: passed('render'), line: `node tools/handoff.mjs render --relay ${relay}` },
-    { step: 12, word: 'check', done: Boolean(here(check) && check.state), line: `node tools/handoff.mjs check --relay ${relay}` },
-    { step: 13, word: 'approve send', done: !approvalStands(approvals.send, check, head), line: `node tools/handoff.mjs approve send --relay ${relay}` },
+    { step: 7, word: 'pin', done: Boolean(pin?.pass && pin.head === head), line: line('pin --expect <the 40 characters of the RENDER PIN entry>') },
+    { step: 8, word: 'setup', done: passed('setup'), line: line('setup') },
+    { step: 8, word: 'doctor', done: passed('doctor'), line: line('doctor') },
+    { step: 9, word: 'test', done: Boolean(here(test) && test.state), line: line(`test --relay ${relay}`) },
+    { step: 10, word: 'approve render', done: !approvalStands(approvals.render, test, head), line: line(`approve render --relay ${relay}`) },
+    { step: 11, word: 'render', done: passed('render'), line: line(`render --relay ${relay}`) },
+    { step: 12, word: 'check', done: Boolean(here(check) && check.state), line: line(`check --relay ${relay}`) },
+    { step: 13, word: 'approve send', done: !approvalStands(approvals.send, check, head), line: line(`approve send --relay ${relay}`) },
   ]
   const next = steps.find((s) => !s.done)
   const lines = steps.map((s) => `${s.done ? 'done' : s === next ? 'NEXT' : '    '}  step ${String(s.step).padStart(2)}  ${s.word}`)
-  if (!next) return { step: 14, word: 'send', line: 'the sending tool of the SEND TOOLS entry, by the lines of the channel README', lines: [...lines, 'NEXT  step 14  send'] }
+  if (!next) return { step: 14, word: 'send', line: `the line of the sending under "${SEND_SECTION}" of RENDER-ON-YOUR-PC.md, with the 40 characters of the pin in it; a line for the sending in the Builder's own entry rules over it`, lines: [...lines, 'NEXT  step 14  send'] }
   return { step: next.step, word: next.word, line: next.line, lines }
 }
 
 export const WORDS = ['pin', 'setup', 'doctor', 'test', 'approve', 'render', 'check', 'status']
+/** The words of a call with the folder after --relay made whole: the work in the background and every line the tool names stand in other folders. */
+export const wholeArgs = (args, whole) => args.map((a, i) => (args[i - 1] === '--relay' && !a.startsWith('--') ? whole(a) : a))
 export const USAGE = 'The lines of this tool: pin --expect <the 40 characters of the pin> | setup | doctor | test [--relay <channel clone>] | approve render --relay <channel clone> | render --relay <channel clone> | check [--relay <channel clone>] | approve send --relay <channel clone> | status'
 const SWITCHES = { pin: ['--expect'], test: ['--relay'], approve: ['--relay'], render: ['--relay'], check: ['--relay'] }
 
 /**
- * The words after `node tools/handoff.mjs`. A word or a switch the tool does not know is refused by name.
+ * The words after the file of the tool. A word or a switch the tool does not know is refused by name.
  * @param {string[]} argv
  * @returns {{ word: string, what: string | null, relay: string | null, expect: string | null, worker: boolean } | { problem: string }}
  */

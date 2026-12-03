@@ -142,12 +142,18 @@ describe('the verdict of the stage zero job', () => {
 
 describe('the stage zero job in the workflow', () => {
   const code = yml.split('\n').filter((l) => !/^\s*#/.test(l)).join('\n')
-  const job = code.slice(code.indexOf('\n  stage-zero:\n'), code.indexOf('\n  verdicts:\n'))
+  const jobNames = [...code.matchAll(/\n  ([a-z-]+):\n    name: /g)].map((m) => m[1])
+  const jobOf = (name: string) => {
+    const next = jobNames[jobNames.indexOf(name) + 1]
+    return code.slice(code.indexOf(`\n  ${name}:\n`), next ? code.indexOf(`\n  ${next}:\n`) : undefined)
+  }
+  const job = jobOf('stage-zero')
 
   it('runs only when it is asked for by name, and then no other job of the proof runs', () => {
-    expect(job).toMatch(/\n    if: \$\{\{ inputs\.only == 'stage-zero' \}\}\n/)
-    expect(code.slice(code.indexOf('\n  proof:\n'), code.indexOf('\n  upload-test:\n'))).toMatch(/\n    if: \$\{\{ !inputs\.only \}\}\n/)
-    expect(code.slice(code.indexOf('\n  upload-test:\n'), code.indexOf('\n  stage-zero:\n'))).toMatch(/\n    if: \$\{\{ !inputs\.only && /)
+    expect(jobNames).toContain('stage-zero')
+    expect(jobNames.at(-1)).toBe('verdicts')
+    for (const name of jobNames.slice(0, -1)) expect(jobOf(name), name).toContain(`\n    if: \${{ inputs.only == '${name}' }}\n`)
+    expect(code.slice(0, code.indexOf('\njobs:\n'))).not.toMatch(/\n  (push|schedule|pull_request)/)
   })
 
   it('is given no token and no leave to write, and wants every line the flow runs', () => {

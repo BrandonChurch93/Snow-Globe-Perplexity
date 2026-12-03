@@ -4,7 +4,6 @@
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
-import { pathToFileURL } from 'node:url'
 
 /**
  * Runs in the page before any script of the build. It notes the source of every shader and which shaders a program
@@ -442,84 +441,6 @@ export async function mathsProbe(page, distDir) {
 export const mathsAnswer = (lines, question) => {
   const l = (lines ?? []).find((x) => x.startsWith(`${question} `))
   return l === undefined ? null : l.slice(question.length + 1)
-}
-
-/** The frames that are drawn so that every program of the film and of the loop is compiled once. */
-export const WALK = { 'film-b': [0, 120, 675, 720, 1000, 1440, 1720, 2160, 2440, 2880, 3599], loop: [0, 240] }
-
-/**
- * Opens the film's own page as the render opens it, draws the frames of WALK small and in one sample, and gathers
- * what the shader compiler wrote about every program, with the answers of the maths probe. `lib` is the folder
- * tools/lib of the clone whose page is opened. It draws nothing that is kept, unless `keep` is given: that is
- * called with every picture as it is drawn (what, frame, the PNG).
- */
-export async function walkShaders({ lib, dist, local = true, say = () => {}, frames = WALK, formatId = 'preview', keep = null }) {
-  const from = (name) => import(pathToFileURL(path.join(lib, name)).href)
-  const { Session, cfg, formatById } = await from('page.mjs')
-  const { Run } = await from('frames.mjs')
-  const format = formatById(formatId)
-  const session = await Session.open({ local, what: 'shader list', say })
-  const seen = { linked: 0, logs: [] }
-  // one page may serve film B and the loop: what a page holds is read after each and counted once
-  const pages = new Map()
-  const out = { renderer: '', browser: session.browserVersion, format: { width: format.width, height: format.height }, frames, maths: null, drawn: [], notDrawn: [], errors: [], seen }
-  try {
-    watchShaders(session.browser)
-    const run = new Run(session, { by: 'shader list', looks: false, say })
-    for (const what of Object.keys(frames)) {
-      const track = { kind: what === 'loop' ? 'loop' : 'film', name: what, format, tier: 'samples-1', assets: 'full', fps: cfg.film.fps, step: 1 }
-      const page = await run.page(track)
-      out.renderer ||= await page.evaluate(() => {
-        const gl = document.createElement('canvas').getContext('webgl2')
-        const ext = gl && gl.getExtension('WEBGL_debug_renderer_info')
-        return gl ? String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER)) : 'no WebGL'
-      })
-      for (const frame of frames[what]) {
-        const t0 = Date.now()
-        try {
-          const png = await run.frame(track, page, frame)
-          // the proof may keep a picture of the walk to look at; the tool itself keeps none
-          keep?.(what, frame, png)
-          out.drawn.push(`${what} frame ${frame}: drawn in ${((Date.now() - t0) / 1000).toFixed(1)} s, ${png.length} bytes`)
-        } catch (e) {
-          out.notDrawn.push(`${what} frame ${frame}: ${String(e.message).split('\n')[0]}`)
-          out.drawn.push(`${what} frame ${frame}: NOT DRAWN: ${String(e.message).split('\n')[0]}`)
-        }
-        say(out.drawn.at(-1))
-      }
-      out.maths ??= await mathsProbe(page, dist)
-      const got = await collectShaders(page)
-      if (got) pages.set(page, { got, errors: [...(page.errors ?? [])] })
-      else out.drawn.push(`${what}: the watch did not run on its page`)
-    }
-  } finally {
-    await session.close().catch(() => {})
-  }
-  for (const { got, errors } of pages.values()) {
-    seen.linked += got.linked
-    seen.logs.push(...got.logs)
-    for (const e of errors) if (!/Program Info Log/.test(e)) out.errors.push(e)
-  }
-  out.errors = [...new Set(out.errors)]
-  return out
-}
-
-/** The head of the list a walk writes: where it was drawn, the maths probe's answers, the frames. */
-export function walkHead(w, first = []) {
-  return [
-    ...first,
-    `drawn by  ${w.renderer}`,
-    `browser   Chrome ${w.browser}${process.env.SHOWCASE_LOCAL_ARGS ? `, started with ${process.env.SHOWCASE_LOCAL_ARGS}` : ''}`,
-    `pages     the build's own film page, ${w.format.width} x ${w.format.height}, one sample a frame; ${Object.entries(w.frames).map(([what, list]) => `${what} frames ${list.join(', ')}`).join('; ')}`,
-    '',
-    'the maths probe (src/core/maths.ts), each question with what this card and its shader compiler answer:',
-    ...(w.maths?.lines ? w.maths.lines.map((l) => `  ${l}`) : [`  ${w.maths?.problem ?? 'not asked'}`]),
-    '',
-    'the frames:',
-    ...w.drawn.map((l) => `  ${l}`),
-    '',
-    ...(w.errors.length ? ['what else the pages wrote (not from a program log):', ...w.errors.map((l) => `  ${l}`), ''] : ['the pages wrote nothing else: no error and no other warning', '']),
-  ]
 }
 
 /** The entries of a list without the shaders' text: what a json file keeps. */

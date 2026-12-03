@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import * as L from '../tools/lib/handoff.mjs'
 import * as S from '../tools/lib/handoff-shaders.mjs'
 import * as WinFs from '../tools/lib/handoff-win-fs.mjs'
-import { rel, readJson } from '../tools/lib/paths.mjs'
+import { rel } from '../tools/lib/paths.mjs'
 
 // The render handoff: the parts that need no browser. What is drawn is proven on real machines by
 // .github/workflows/handoff-proof.yml; here are the rules those runs follow.
@@ -23,6 +23,9 @@ describe('the command line', () => {
     expect(L.testSwitches('small,stand-in-draw')).toMatchObject({ small: true, standInDraw: true })
     expect(L.anyTestSwitch(L.testSwitches('stand-in-draw'))).toBe(true)
     expect(() => L.testSwitches('stand-in-draw=1')).toThrow(/no switch/)
+    expect(L.testSwitches('small,entry-seconds=90')).toMatchObject({ small: true, entry: 90 })
+    expect(L.anyTestSwitch(L.testSwitches('entry-seconds=90'))).toBe(true)
+    expect(() => L.testSwitches('entry-seconds=0')).toThrow(/no switch/)
     expect(L.anyTestSwitch(L.testSwitches('fast-watch,inline'))).toBe(false)
     for (const gone of ['tones', 'refs=film-b:120', 'stretch=720-721/1']) expect(() => L.testSwitches(gone), gone).toThrow(/no switch/)
     expect(L.anyTestSwitch(L.testSwitches(''))).toBe(false)
@@ -428,14 +431,8 @@ describe('what the shader compiler wrote', () => {
     expect(S.mathsAnswer(lines, 'sqrt(-1)')).toBeNull()
     expect(S.mathsAnswer(undefined, 'isnan(nan)')).toBeNull()
   })
-  it('draws the frames of every season and of the loop, so that every program is compiled', () => {
-    const cfg = readJson(rel('config', 'showcase.json'))
-    expect(Object.keys(S.WALK)).toEqual(['film-b', 'loop'])
-    expect(Math.max(...S.WALK['film-b'])).toBe(3599)
-    expect(Math.max(...S.WALK.loop)).toBeLessThan(480)
-    expect(cfg.formats.preview.id).toBe('preview')
+  it('the watch is one expression that a page can run before its own scripts', () => {
     expect(S.SHADER_WATCH).toContain('WEBGL_debug_shaders')
-    // the watch is one expression that a page can run before its own scripts
     expect(() => new Function(S.SHADER_WATCH)).not.toThrow()
   })
 })
@@ -449,9 +446,10 @@ describe('the work in the background', () => {
     expect(L.jobStep({ job: { ...job, state: 'done', shown: true }, cmd: 'render', alive: false, age: 5 })).toEqual({ do: 'start' })
   })
   it('does not start a second long command beside a running one', () => {
-    const s = L.jobStep({ job, cmd: 'check', alive: true, age: 5 })
+    const s = L.jobStep({ job, cmd: 'check', alive: true, age: 5, follow: 'node /film/tools/handoff.mjs render --relay /c' })
     expect(s.do).toBe('busy')
-    expect(s.why).toContain('node tools/handoff.mjs render')
+    expect(s.why).toBe('"render" is still at work in the background. Follow it to its end first: node /film/tools/handoff.mjs render --relay /c')
+    expect(L.jobStep({ job, cmd: 'check', alive: true, age: 5 }).why).toBe('"render" is still at work in the background. Follow it to its end first')
   })
   it('carries on after a stop: a job whose process is gone, or that gave no sign for too long, is started again', () => {
     expect(L.jobStep({ job, cmd: 'render', alive: false, age: 30 })).toMatchObject({ do: 'start', stopped: true })
@@ -516,6 +514,41 @@ describe('Windows: a file that another program holds', () => {
     expect(WinFs.install('darwin', env)).toMatch(/^not Windows/)
     expect(env).toEqual({})
     if (process.platform !== 'win32') expect(process.env.NODE_OPTIONS ?? '').not.toContain('handoff-win-fs')
+  })
+})
+
+describe('the lines the tool names', () => {
+  const FILM = 'C:\\render\\snow-globe-4k\\film\\tools\\handoff.mjs'
+  const PROGRAMS = 'C:\\render\\snow-globe-4k\\programs'
+  it('begin with the word node and the whole path of the tool, so that a line runs from any folder', () => {
+    expect(L.linePrefix({ node: 'C:\\Program Files\\nodejs\\node.exe', tool: FILM, programs: PROGRAMS, win: true })).toBe(`node ${FILM}`)
+    expect(L.linePrefix({ node: 'D:\\node\\node.exe', tool: FILM, programs: PROGRAMS, win: true })).toBe(`node ${FILM}`)
+    expect(L.linePrefix({ node: '/usr/bin/node', tool: '/r/film/tools/handoff.mjs' })).toBe('node /r/film/tools/handoff.mjs')
+    expect(L.linePrefix({ node: '/r/programs2/node', tool: '/r/film/tools/handoff.mjs', programs: '/r/programs' })).toBe('node /r/film/tools/handoff.mjs')
+  })
+  it('begin with the node that runs the tool where that node lies under the folder programs of the render', () => {
+    expect(L.linePrefix({ node: `${PROGRAMS}\\node\\node.exe`, tool: FILM, programs: PROGRAMS, win: true })).toBe(`${PROGRAMS}\\node\\node.exe ${FILM}`)
+    expect(L.linePrefix({ node: '/r/programs/node/bin/node', tool: '/r/film/tools/handoff.mjs', programs: '/r/programs' })).toBe('/r/programs/node/bin/node /r/film/tools/handoff.mjs')
+  })
+  it('put a path with a blank in quotes, and on Windows the call sign before a quoted program', () => {
+    expect(L.lineWord('C:\\a b\\c')).toBe('"C:\\a b\\c"')
+    expect(L.lineWord('C:\\ab\\c')).toBe('C:\\ab\\c')
+    expect(L.linePrefix({ node: 'C:\\my render\\programs\\node\\node.exe', tool: 'C:\\my render\\film\\tools\\handoff.mjs', programs: 'C:\\my render\\programs', win: true })).toBe('& "C:\\my render\\programs\\node\\node.exe" "C:\\my render\\film\\tools\\handoff.mjs"')
+    expect(L.linePrefix({ node: '/usr/bin/node', tool: '/my render/film/tools/handoff.mjs', programs: '/my render/programs' })).toBe('node "/my render/film/tools/handoff.mjs"')
+  })
+  it('no sentence of the tool names a line that leans on the folder the terminal stands in', () => {
+    for (const f of fs.readdirSync(rel('tools', 'lib')).filter((n) => /^handoff.*\.mjs$/.test(n)).map((n) => `tools/lib/${n}`).concat('tools/handoff.mjs')) {
+      const code = fs.readFileSync(rel(f), 'utf8').split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l))
+      for (const l of code) expect(l, f).not.toContain('node tools/handoff.mjs')
+    }
+  })
+  it('a missing program is never installed for the whole machine, by the tool or by a line it names', () => {
+    for (const tool of ['chrome', 'git', 'node', 'ffmpeg', 'ffprobe']) expect(L.missingProgram(tool), tool).not.toMatch(/winget|choco|brew |apt |sudo|setup\.exe/i)
+    expect(L.missingProgram('chrome')).toContain('Write an entry that Chrome is missing and wait for a Builder entry')
+    expect(L.missingProgram('git')).toContain('Write an entry with this report and wait for a Builder entry')
+    expect(L.missingProgram('node')).toContain(`under "${L.NODE_SECTION}"`)
+    expect(L.missingProgram('ffmpeg')).toContain(`RENDER-ON-YOUR-PC.md names, under "${L.PROGRAMS_SECTION}"`)
+    for (const tool of ['node', 'ffmpeg']) expect(L.missingProgram(tool)).toContain('without administrator rights')
   })
 })
 

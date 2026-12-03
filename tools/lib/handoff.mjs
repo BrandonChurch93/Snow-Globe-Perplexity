@@ -3,12 +3,8 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
-import { approveArgs, BUILD_CHANGED } from './handoff-approve.mjs'
 
 export const TITLE = 'Snow Globe Seasons'
-
-/** The folder a short test that failed leaves on the Desktop, for Brandon to bring into the build thread. */
-export const failedTestName = () => `${TITLE} - Test - Failed`
 
 // ---------------------------------------------------------------------------------------------------------------------
 // The switches of the tool's own tests. They come in one variable of the environment that RENDER-ON-YOUR-PC.md never
@@ -16,7 +12,7 @@ export const failedTestName = () => `${TITLE} - Test - Failed`
 export const TEST_VARIABLE = 'HANDOFF_TEST'
 const TEST_WORDS = ['software', 'small', 'linux', 'inline', 'fast-watch', 'browser-moved', 'floors-high']
 export function testSwitches(text = '') {
-  const out = { software: false, small: false, linux: false, inline: false, fastWatch: false, browserMoved: false, floorsHigh: false, standInDraw: false, angle: '', stop: 0 }
+  const out = { software: false, small: false, linux: false, inline: false, fastWatch: false, browserMoved: false, floorsHigh: false, standInDraw: false, angle: '', stop: 0, entry: 0 }
   for (const word of String(text).split(',').map((w) => w.trim()).filter(Boolean)) {
     const [key, value = ''] = word.split('=')
     if (key === 'angle' && /^[a-z0-9]+$/.test(value)) out.angle = value
@@ -27,12 +23,14 @@ export function testSwitches(text = '') {
     else if (key === 'stand-in-draw' && !value) out.standInDraw = true
     // the seconds after which a word in the foreground is ended with a last line of its own: 540 without this switch
     else if (key === 'short-limit' && /^[1-9]\d*$/.test(value)) out.stop = Number(value)
+    // the seconds between two entries the render writes by itself: 30 minutes without this switch
+    else if (key === 'entry-seconds' && /^[1-9]\d*$/.test(value)) out.entry = Number(value)
     else if (TEST_WORDS.includes(key) && !value) out[key] = true
     else throw new Error(`${TEST_VARIABLE} holds ${word}, which is no switch of the tool's tests`)
   }
   return out
 }
-export const anyTestSwitch = (t) => t.software || t.small || t.linux || t.floorsHigh || t.browserMoved || t.standInDraw || !!t.angle
+export const anyTestSwitch = (t) => t.software || t.small || t.linux || t.floorsHigh || t.browserMoved || t.standInDraw || !!t.angle || !!t.entry
 
 // ---------------------------------------------------------------------------------------------------------------------
 // What draws.
@@ -182,10 +180,28 @@ export function ffmpegVersion(firstLine) {
 }
 
 export const PROGRAMS_SECTION = 'If a program is missing'
+export const NODE_SECTION = 'If Node is missing or too old'
 /** What is said where a program is missing: nothing is installed for the whole machine, by the tool or by a line of it. */
 export function missingProgram(tool) {
   if (tool === 'chrome') return "Google Chrome cannot be put under the folder programs of the render: the film's own browser file starts the installed Chrome alone, and that file is frozen with the film. This tool installs nothing. Write an entry that Chrome is missing and wait for a Builder entry"
+  if (tool === 'git') return 'Nothing is installed for the whole machine, and a git under the folder programs of the render would not reach the lines of the channel or the sending tools, which take the git of the machine. Write an entry with this report and wait for a Builder entry'
+  if (tool === 'node') return `Nothing is installed for the whole machine. The README of the channel names, under "${NODE_SECTION}", the lines that put Node under the folder programs of the render, without administrator rights. Run them, then this line again with that node.exe in place of the word node`
   return `Nothing is installed for the whole machine. RENDER-ON-YOUR-PC.md names, under "${PROGRAMS_SECTION}", the lines that put ${tool} under the folder programs of the render, without administrator rights. Run them, then this line again`
+}
+
+/** A word of a line as a terminal takes it: in quotes when it holds a blank. */
+export const lineWord = (text) => (/\s/.test(String(text)) ? `"${text}"` : String(text))
+/**
+ * The head of every line the tool names, so that the line runs from any folder: the node that runs the tool where it
+ * lies in the folder programs of the render, else the word node, then the tool's file by its whole path.
+ * @param {{ node: string, tool: string, programs?: string, win?: boolean }} o
+ */
+export function linePrefix({ node, tool, programs = '', win = false }) {
+  const P = win ? path.win32 : path.posix
+  const inside = programs ? P.relative(programs, node) : ''
+  const own = Boolean(inside) && !inside.startsWith('..') && !P.isAbsolute(inside)
+  const head = own ? lineWord(node) : 'node'
+  return `${win && head.startsWith('"') ? '& ' : ''}${head} ${lineWord(tool)}`
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -195,21 +211,18 @@ export function missingProgram(tool) {
 export function placeProblem({ platform, release = '', env = {}, procVersion = '', allowLinux = false }) {
   if (platform === 'win32' || platform === 'darwin') return ''
   const wsl = /microsoft|wsl/i.test(`${release} ${procVersion}`) || !!env.WSL_DISTRO_NAME || !!env.WSL_INTEROP
-  if (wsl) return 'this terminal is a Linux layer inside Windows (WSL), and from there the film would be drawn without the graphics card. Close it, open Windows PowerShell or Git Bash, and run the same line there'
+  if (wsl) return 'this terminal is a Linux layer inside Windows (WSL), and from there the film would be drawn without the graphics card. Run the same line in Windows PowerShell'
   if (allowLinux) return ''
   return `this machine runs ${platform}. The film is drawn on Windows or macOS with their own Google Chrome, and this handoff has no path for ${platform}`
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// The stamp.
+// The pin.
 
 export const hashCause = () => 'either the checkout is not at the pin (a file was edited, or another commit was taken), or git changed the line endings on the way in (the repository carries a .gitattributes against that). On this machine nothing is pulled, reset or edited for it: write an entry with this report and wait for a Builder entry'
 
 // ---------------------------------------------------------------------------------------------------------------------
-// The plan of the full render and of what a second run still has to do.
-
-// ---------------------------------------------------------------------------------------------------------------------
-// Time, processes and disk, from what the short test measured.
+// Sizes and times, as text.
 
 export const gb = (bytes) => bytes / 1024 ** 3
 export const hoursText = (seconds) => (seconds < 90 ? `${Math.round(seconds)} s` : seconds < 5400 ? `${(seconds / 60).toFixed(1)} min` : `${(seconds / 3600).toFixed(1)} h`)
@@ -301,53 +314,6 @@ export function pictureProblem(rgb, width, height) {
   return ''
 }
 
-/**
- * One reference frame against what this machine drew. `here` is the frame at full size, `ref` the reference's
- * decoded pictures. Returns the numbers and one row for each check, each with its floor.
- */
-/**
- * How far two pictures stand apart, pixel by pixel. A pixel's difference is the largest of its three channels'
- * differences, in levels of 255. The floors above hold the test; this says where the difference lies.
- */
-export const APART = { levels: 8, columns: 8, rows: 4 }
-export function apart(a, b, width, height, { levels = APART.levels, columns = APART.columns, rows = APART.rows } = {}) {
-  const px = width * height
-  const cells = new Array(columns * rows).fill(0)
-  let largest = 0
-  let sum = 0
-  let over = 0
-  let x0 = width, y0 = height, x1 = -1, y1 = -1
-  let at = null
-  for (let y = 0; y < height; y++) {
-    const cy = Math.min(rows - 1, Math.floor((y * rows) / height))
-    for (let x = 0; x < width; x++) {
-      const i = (y * width + x) * 3
-      const d0 = Math.abs(a[i] - b[i])
-      const d1 = Math.abs(a[i + 1] - b[i + 1])
-      const d2 = Math.abs(a[i + 2] - b[i + 2])
-      sum += d0 + d1 + d2
-      const d = d0 > d1 ? (d0 > d2 ? d0 : d2) : d1 > d2 ? d1 : d2
-      if (d > largest) {
-        largest = d
-        at = { x, y }
-      }
-      if (d > levels) {
-        over++
-        cells[cy * columns + Math.min(columns - 1, Math.floor((x * columns) / width))]++
-        if (x < x0) x0 = x
-        if (x > x1) x1 = x
-        if (y < y0) y0 = y
-        if (y > y1) y1 = y
-      }
-    }
-  }
-  const most = cells
-    .map((n, k) => ({ column: (k % columns) + 1, row: Math.floor(k / columns) + 1, pixels: n }))
-    .filter((c) => c.pixels > 0)
-    .sort((p, q) => q.pixels - p.pixels || p.row - q.row || p.column - q.column)
-  return { largest, largestAt: at, mean: px ? sum / (px * 3) : 0, over, share: px ? over / px : 0, levels, box: over ? { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 } : null, cells: most }
-}
-
 // ---------------------------------------------------------------------------------------------------------------------
 // Reports.
 
@@ -395,24 +361,18 @@ export function pathDirs(env, platform) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// Sample counts of every frame, kept short: [count, run] pairs.
-
-// ---------------------------------------------------------------------------------------------------------------------
-// The upload: the finished files go to a draft release of the private repo, so that the remote team can fetch them.
-
-// ---------------------------------------------------------------------------------------------------------------------
 // The work that goes on behind a command.
 
 export const STALE_SECONDS = 900
 /**
  * What a call of a long command does with the job file it finds: follow the work that runs, show a result nobody has
  * seen, or start. `job` is the file's content or null, `alive` whether its process lives, `age` the seconds since its
- * last sign of life.
+ * last sign of life, `follow` the whole line that follows the work of the job.
  */
-export function jobStep({ job, cmd, alive, age }) {
+export function jobStep({ job, cmd, alive, age, follow = '' }) {
   if (!job) return { do: 'start' }
   const running = job.state === 'running' && alive && age < STALE_SECONDS
-  if (running) return job.cmd === cmd ? { do: 'follow' } : { do: 'busy', why: `"${job.cmd}" is still at work in the background. Run "node tools/handoff.mjs ${job.cmd}" to follow it, and this line after it has ended` }
+  if (running) return job.cmd === cmd ? { do: 'follow' } : { do: 'busy', why: `"${job.cmd}" is still at work in the background. Follow it to its end first${follow ? `: ${follow}` : ''}` }
   if (job.state === 'running') return { do: 'start', stopped: job.cmd === cmd, why: `the last "${job.cmd}" was stopped before it ended (its process is gone)` }
   if (job.cmd === cmd && job.state === 'done' && job.shown !== true) return { do: 'show' }
   return { do: 'start' }
@@ -427,65 +387,7 @@ export function heartbeatLine({ done, total, secondsAFrame, leftSeconds, now = D
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// Where the work stands, and the one line that carries on.
-
-const LINE = (word) => `node tools/handoff.mjs ${word}`
-/** The words in the order the handoff file runs them. */
-export const STAGES = ['setup', 'doctor', 'test', 'render', 'check', 'deliver', 'clean']
-
-/**
- * Where the work stands in this clone, read from the records alone, and the one line that carries on.
- * `ended` holds how each word last ended here ({ state, why, time, engineHash }), `job` the work in the background
- * ({ cmd, state, alive }), `renderBegun` whether a full render was ever started for this engine. Nothing is started
- * by this: it never names the render or the setup unless the records say that this is the stage that was reached.
- * @param {{ packages: boolean, engineHere: string, engineBuilt: string, ended?: Record<string, any>, job?: { cmd: string, state: string, alive: boolean, stops?: number, final?: boolean } | null, renderBegun?: boolean }} o
- */
-export function statusPlan({ packages, engineHere, engineBuilt, ended = {}, job = null, renderBegun = false }) {
-  const last = (w) => ended[w] ?? null
-  const ok = (w) => last(w)?.state === 'PASS' && last(w).engineHash === engineHere
-  // a word whose work died (its process went away before it could say how it ended) did not fail: it was interrupted
-  const died = (w) => last(w)?.state === 'FAIL' && last(w).died === true
-  const failed = (w) => last(w)?.state === 'FAIL' && last(w).engineHash === engineHere && !died(w)
-  const none = (stage, why) => ({ stage, next: '', why })
-  const run = (stage, word, why) => ({ stage, next: LINE(word), why })
-  const again = (w) => run(w, w, `"${w}" was stopped before it ended (sleep, a restart, a closed window). Run its line once more: it carries on and nothing finished is lost. If it stops a second time at the same place, stop and report`)
-  if (job?.state === 'running' && job.alive) return run(job.cmd, job.cmd, `"${job.cmd}" is at work in the background now. The line follows it and starts nothing new`)
-  if (job?.state === 'starting') return run(job.cmd, job.cmd, `"${job.cmd}" is being started in the background now. The line follows it`)
-  // a word that was stopped as often as it may be: its line is not named again, whatever else is on record
-  if (job?.state === 'stopped' && job.final === true) {
-    return none(job.cmd, `"${job.cmd}" was stopped ${job.stops ?? 2} times in a row${job.cmd === 'render' ? ', with no more frames done in between' : ''}. Its line is not run again from here. Stop and give Brandon the report`)
-  }
-  const stopped = job && (job.state === 'stopped' || (job.state === 'running' && !job.alive)) ? job.cmd : ''
-  if (stopped && STAGES.concat('upload').includes(stopped) && !ok(stopped)) {
-    return run(stopped, stopped, `"${stopped}" was stopped before it ended (sleep, a restart, a closed window). Run its line once more: it carries on and nothing finished is lost. If it stops a second time at the same place, stop and report`)
-  }
-  if (!packages || engineBuilt !== engineHere) {
-    if (failed('setup')) return none('setup', `the setup ended in FAIL on this build: ${last('setup').why}. Stop and give Brandon the report`)
-    return run('setup', 'setup', !packages ? 'the packages are not installed in this clone yet' : `the build in this clone ${engineBuilt ? `was made for engine ${engineBuilt}` : 'is not made'}, and the source is engine ${engineHere}`)
-  }
-  if (failed('setup')) return none('setup', `the setup ended in FAIL on this build: ${last('setup').why}. Stop and give Brandon the report`)
-  for (const w of ['doctor', 'test']) {
-    if (ok(w)) continue
-    if (died(w)) return again(w)
-    if (failed(w)) return none(w, w === 'test' ? `the short test ended in FAIL on this build: ${last(w).why}. It is not run a second time to see whether it passes. Stop and give Brandon the report` : `the doctor ended in FAIL on this build: ${last(w).why}. Do the one thing the table of 1.4 names for that sentence. If it names none, stop and give Brandon the report`)
-    return run(w, w, last(w) ? `"${w}" last passed for another build (engine ${last(w).engineHash}), and this clone is engine ${engineHere}` : `"${w}" has not been run in this clone yet`)
-  }
-  if (!ok('render')) {
-    if (!renderBegun && !last('render')) return none('step 1 is done', 'the short test passed on this build. Step 1 ends here: give Brandon its report and stop (1.6). The full render is never started from here: step 2 begins at 2.1, and only on his word')
-    if (failed('render') && last('render').refused) return none('render', `the render line was refused and drew nothing: ${last('render').why}. Do the one thing the table of 2.2 names for that sentence. If it names none, stop and give Brandon the report`)
-    if (died('render')) return again('render')
-    if (failed('render')) return none('render', `the render ended in FAIL: ${last('render').why}. Do the one thing the table of 2.2 names for that sentence. If it names none, stop and give Brandon the report`)
-    return run('render', 'render', 'the full render was begun here and has not ended. Its line carries on from the last finished frames')
-  }
-  for (const w of ['check', 'deliver']) {
-    if (ok(w) && Date.parse(last(w).time) >= Date.parse(last('render').time)) continue
-    if (died(w) && Date.parse(last(w).time) >= Date.parse(last('render').time)) return again(w)
-    if (failed(w) && Date.parse(last(w).time) >= Date.parse(last('render').time)) return none(w, `"${w}" ended in FAIL: ${last(w).why}. Stop and give Brandon the report`)
-    return run(w, w, `the step before it passed, and "${w}" has not passed since`)
-  }
-  if (ok('clean') && Date.parse(last('clean').time) >= Date.parse(last('deliver').time)) return none('all is done', 'the four files are on the Desktop and the work files are deleted. What is left is the report of 2.7')
-  return run('clean', 'clean', 'the four files are delivered to the Desktop. The upload of 2.5 comes before this line, and only if Brandon said yes to it')
-}
+// Where the files are.
 
 /**
  * The lines a word prints last, above its verdict: the whole path of every file the reader is to open or to send.

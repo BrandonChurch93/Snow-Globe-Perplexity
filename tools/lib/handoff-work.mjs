@@ -4,9 +4,8 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import crypto from 'node:crypto'
 import { spawn, spawnSync } from 'node:child_process'
-import { rel, readJson, writeJson } from './paths.mjs'
+import { rel, readJson } from './paths.mjs'
 import { engineHash } from './hashes.mjs'
 import * as L from './handoff.mjs'
 import * as A from './handoff-approve.mjs'
@@ -17,8 +16,6 @@ import { CARD_ENV, PROFILE_ENV, profileRoot, stopVerifiedTree } from './handoff-
 const WIN = process.platform === 'win32'
 const short = (p) => path.relative(rel(), p).split(path.sep).join('/') || '.'
 const mb = (bytes) => `${(bytes / 1e6).toFixed(1)} MB`
-const round = (x, d = 2) => Math.round(x * 10 ** d) / 10 ** d
-const sum = (list) => list.reduce((a, b) => a + b, 0)
 
 const readOr = (file, fallback = null) => {
   try {
@@ -390,7 +387,7 @@ export async function doctor(ctx, { draw = true } = {}) {
   }
   const built = readOr(rel('dist', 'build.json'))
   const hasModules = fs.existsSync(rel('node_modules', 'playwright-core')) && fs.existsSync(rel('node_modules', 'sharp'))
-  if (!hasModules || built?.engineHash !== hash) fail('the build', !hasModules ? 'the packages are not installed' : built ? `made for engine ${built.engineHash}` : 'not made', 'made by setup for this engine', 'the build is not made for this engine yet. Run this line first, then the doctor again: node tools/handoff.mjs setup')
+  if (!hasModules || built?.engineHash !== hash) fail('the build', !hasModules ? 'the packages are not installed' : built ? `made for engine ${built.engineHash}` : 'not made', 'made by setup for this engine', `the build is not made for this engine yet. Run this line first, then the doctor again: ${X.toolLine('setup')}`)
 
   // the disk
   const mode = bad.length ? null : modeOf(ctx, marks)
@@ -404,7 +401,7 @@ export async function doctor(ctx, { draw = true } = {}) {
     const text = `${L.gb(free).toFixed(1)} GB free on the drive of the clone`
     const want = `${L.gb(room.left + room.spare).toFixed(1)} GB: the render at its fullest ${L.gb(room.need).toFixed(1)} GB, ${L.gb(room.there).toFixed(1)} GB of it on the drive already, and ${L.gb(room.spare).toFixed(1)} GB to spare`
     if (free >= room.left + room.spare) row('free disk', text, want, true)
-    else fail('free disk', text, want, `${text}, and what is still to do of the render needs ${L.gb(room.left + room.spare).toFixed(1)} GB at its fullest. Make room on that drive`)
+    else fail('free disk', text, want, `${text}, and what is still to do of the render needs ${L.gb(room.left + room.spare).toFixed(1)} GB at its fullest. Nothing is deleted from here to make room: write an entry with this report and wait for a Builder entry`)
     out.longRun.push(...A.longRunLines({ freeBytes: free, needBytes: room.left + room.spare }))
     for (const l of out.longRun.filter((l) => l.kind === 'disk')) look.push(l.text)
   }
@@ -432,7 +429,7 @@ export async function doctor(ctx, { draw = true } = {}) {
   out.software = verdict.software
   const wanted = L.wantedCard(machine.cards)
   if (verdict.ok) row('what draws', gl?.renderer ?? '', wanted ? `the ${wanted.vendor} card (${wanted.name})` : 'a graphics card, not software', verdict.software ? null : true)
-  else fail('what draws', gl?.renderer ?? 'nothing', wanted ? `the ${wanted.vendor} card (${wanted.name})` : 'a graphics card, not software', `${verdict.why}${verdict.software ? '' : `. Chrome was started with ${switches.join(' ')} and still drew on the other card. What is left is a setting of the system that this tool does not touch: on Windows, Settings > System > Display > Graphics, add Google Chrome and choose High performance; then run the doctor again`}`)
+  else fail('what draws', gl?.renderer ?? 'nothing', wanted ? `the ${wanted.vendor} card (${wanted.name})` : 'a graphics card, not software', `${verdict.why}${verdict.software ? '' : `. Chrome was started with ${switches.join(' ')} and still drew on the other card. What is left is a setting of the system (on Windows: Settings > System > Display > Graphics, Google Chrome set to High performance), and no setting of the system is changed from here: write an entry with this report and wait for a Builder entry`}`)
   if (verdict.ok && verdict.software) ctx.say(`NOTE       ${verdict.why}`)
   if (verdict.ok && verdict.look) look.push(verdict.look)
   // the one reader of a card's load this tool has comes with the NVIDIA driver
@@ -498,7 +495,7 @@ export async function setup(ctx) {
   const npm = X.npmCli()
   if (!npm) return { pass: false, why: `npm was not found beside ${process.execPath}. This Node came without its npm. ${L.missingProgram('node')}` }
   ctx.say(`installing the packages the lock file names (npm ci, with ${short(npm) === npm ? npm : npm})`)
-  const cache = X.programsDir() ? ['--cache', path.join(X.programsDir(), 'npm-cache')] : []
+  const cache = X.npmCacheDir() ? ['--cache', X.npmCacheDir()] : []
   const ci = await runFile(ctx, process.execPath, [npm, 'ci', '--no-audit', '--no-fund', ...cache])
   if (ci.code !== 0) return { pass: false, why: `the packages could not be installed (npm ci ended with code ${ci.code}). Its last lines:\n${lastLines(ci)}` }
   ctx.say(`packages installed in ${L.hoursText(ci.seconds)}`)
@@ -530,4 +527,4 @@ export async function setup(ctx) {
   return { pass: true, why: `the packages are installed and the build is made, engine ${hash}, the mark of the delivered finals` }
 }
 
-export { short, mb, round, sum, readOr, loadCfg, lastLines, whyOf }
+export { short, mb, readOr, loadCfg, lastLines, whyOf }

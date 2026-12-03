@@ -8,6 +8,7 @@ import * as L from '../tools/lib/handoff.mjs'
 import * as F from '../tools/lib/handoff-film.mjs'
 import * as Work from '../tools/lib/handoff-work.mjs'
 import * as Film from '../tools/lib/handoff-render.mjs'
+import * as X from '../tools/lib/handoff-machine.mjs'
 import { CARD_ENV, PROFILE_ENV, processStart, profileRoot, stopVerifiedTree } from '../tools/lib/handoff-processes.mjs'
 import { compositorHash } from '../tools/lib/globes-hash.mjs'
 
@@ -148,7 +149,7 @@ describe('the words test, render and check start nothing before the pin stands',
       const ctx = ctxOf(cmd, ['--relay', '/no/such/clone'])
       const got = await word(ctx, { checkout })
       expect(got, cmd).toMatchObject({ pass: false, refused: true })
-      expect(got.why, cmd).toContain('node tools/handoff.mjs pin --expect')
+      expect(got.why, cmd).toContain(`Run this line first: ${X.toolLine('pin --expect <the 40 characters of the RENDER PIN entry>')}`)
       expect(fs.readdirSync(ctx.H), cmd).toEqual([])
     }
   })
@@ -239,5 +240,52 @@ describe('what the checkout carries for the render', () => {
       expect(L.sha256File(path.join(F.PACK_DIR, f.name)), f.name).toBe(f.sha256)
     }
     expect(fs.readdirSync(F.PACK_DIR).sort()).toEqual(['manifest.json', 'opening.bin', 'pack.json'])
+  })
+})
+
+describe('the sheets of the short test', () => {
+  const noise = (w: number, h: number, seed: number) => {
+    const b = Buffer.alloc(w * h * 3)
+    let x = seed
+    for (let i = 0; i < b.length; i++) {
+      x = (x * 1103515245 + 12345) & 0x7fffffff
+      b[i] = (x >> 16) & 255
+    }
+    return b
+  }
+  const item = (i: number) => ({ label: `frame ${i}`, pairs: [{ ref: noise(480, 270, i + 1), here: noise(480, 270, i + 50), w: 480, h: 270, label: 'the whole picture' }] })
+
+  it('are three files with the same names at every run, each with its share of the pictures, each made to fit a file of the channel', async () => {
+    const dir = temporary()
+    const items = [0, 1, 2, 3, 4].map(item)
+    const full = await Film.testSheets(items, dir, 'a test of the sheets', 1e9)
+    expect(full.map((s: any) => path.basename(s.file))).toEqual([1, 2, 3].map(F.testSheetName))
+    expect(F.TEST_SHEETS).toBe(3)
+    expect(full.map((s: any) => [s.pictures, s.quality, s.scale])).toEqual([[2, 82, 1], [2, 82, 1], [1, 82, 1]])
+    const most = Math.floor(Math.min(full[0].bytes, full[1].bytes) * 0.6)
+    const fitted = await Film.testSheets(items, dir, 'a test of the sheets', most)
+    for (const s of fitted) {
+      expect(s.bytes).toBeLessThanOrEqual(most)
+      expect(fs.statSync(s.file).size).toBe(s.bytes)
+    }
+    for (const s of fitted.slice(0, 2)) expect(s.quality * s.scale).toBeLessThan(82)
+  }, 120000)
+
+  it('a sheet without a picture is still made, and one that cannot fit is given at its smallest with its size', async () => {
+    const dir = temporary()
+    const sheets = await Film.testSheets([item(0)], dir, 'a test of the sheets', 1)
+    expect(sheets.map((s: any) => s.pictures)).toEqual([1, 0, 0])
+    expect(sheets.map((s: any) => [s.quality, s.scale])).toEqual([[34, 0.5], [34, 0.5], [34, 0.5]])
+    for (const s of sheets) expect(s.bytes).toBeGreaterThan(1)
+    expect(fs.readdirSync(dir).sort()).toEqual([1, 2, 3].map(F.testSheetName))
+  }, 120000)
+})
+
+describe("npm's cache", () => {
+  it('lies under programs beside the checkout, always so when the checkout is the folder film of the render', () => {
+    expect(X.npmCacheDir(path.join('r', 'film'), '')).toBe(path.join('r', 'programs', 'npm-cache'))
+    expect(X.npmCacheDir(path.join('r', 'FILM'), '')).toBe(path.join('r', 'programs', 'npm-cache'))
+    expect(X.npmCacheDir(path.join('r', 'clone'), '')).toBe('')
+    expect(X.npmCacheDir(path.join('r', 'clone'), path.join('r', 'programs'))).toBe(path.join('r', 'programs', 'npm-cache'))
   })
 })

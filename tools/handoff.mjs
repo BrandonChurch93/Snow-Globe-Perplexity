@@ -55,7 +55,9 @@ const writeJson = (f, v) => {
   }
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
-const OWN_ARGS = process.argv.slice(3).filter((a) => a !== '--worker')
+const GIVEN_ARGS = process.argv.slice(3).filter((a) => a !== '--worker')
+// the folder after --relay is made whole here: the work in the background stands in the checkout, and no line the tool names leans on a folder
+const OWN_ARGS = F.wholeArgs(GIVEN_ARGS, (folder) => path.resolve(folder))
 const IS_WORKER = process.argv.slice(3).includes('--worker')
 const argsFile = () => file('args.json')
 /** What stood after a word on its line. The work in the background reads what the line that started it wrote down. */
@@ -119,7 +121,7 @@ function reportText(cmd, ctx, result, state) {
     `written    ${new Date().toISOString()}`,
     `clone      ${rel()}`,
     `commit     ${gitLine(['rev-parse', 'HEAD']) || 'not read'}`,
-    `tool       node tools/handoff.mjs ${cmd}, Node ${process.version} on ${process.platform} ${process.arch}`,
+    `tool       tools/handoff.mjs, the word ${cmd}, Node ${process.version} on ${process.platform} ${process.arch}`,
     ...(L.anyTestSwitch(ctx.T) ? [`NOTE       this was a run of the tool's own tests (${Object.entries(ctx.T).filter(([, v]) => v).map(([k, v]) => (v === true ? k : `${k}=${v}`)).join(', ')}). It is no run of the film`] : []),
   ]
   const tables = ctx.tables.filter((t) => t.rows.length).flatMap((t) => [bar, `${t.title}:`, L.tableText(t.rows), ...(t.after?.length ? ['', ...t.after] : [])])
@@ -137,7 +139,7 @@ async function runCommand(cmd, ctx) {
   if (cmd === 'approve') return Film.approve(ctx)
   const Work = await import('./lib/handoff-work.mjs')
   if (cmd === 'setup') return Work.setup(ctx)
-  if (!fs.existsSync(rel('node_modules', 'playwright-core')) && cmd !== 'doctor') return { pass: false, refused: true, why: 'the packages are not installed yet. Run this line first: node tools/handoff.mjs setup' }
+  if (!fs.existsSync(rel('node_modules', 'playwright-core')) && cmd !== 'doctor') return { pass: false, refused: true, why: `the packages are not installed yet. Run this line first: ${X.toolLine('setup')}` }
   if (cmd === 'doctor') return Work.doctor(ctx)
   if (cmd === 'test') return Film.shortTest(ctx)
   if (cmd === 'render') return Film.fullRender(ctx)
@@ -306,7 +308,8 @@ function builderInClone(clone) {
   }
 }
 
-const SAME_LINE = (cmd) => ['node tools/handoff.mjs', cmd, ...argsOf(cmd).map((a) => (/\s/.test(a) ? `"${a}"` : a))].join(' ')
+/** The line that is run again, whole: it runs as written from any folder. */
+const SAME_LINE = (cmd) => X.toolLine([cmd, ...argsOf(cmd).map(L.lineWord)].join(' '))
 
 /** The last lines of a file of the tool, for a report. */
 function tailOf(name, most) {
@@ -333,7 +336,7 @@ async function deathReport(cmd, why, { died = true, lines = null } = {}) {
     `written    ${new Date().toISOString()}`,
     `clone      ${rel()}`,
     `commit     ${gitLine(['rev-parse', 'HEAD']) || 'not read'}`,
-    `tool       node tools/handoff.mjs ${cmd}, Node ${process.version} on ${process.platform} ${process.arch}`,
+    `tool       tools/handoff.mjs, the word ${cmd}, Node ${process.version} on ${process.platform} ${process.arch}`,
     bar,
     `THE WORK OF "${cmd}" ENDED WITHOUT A REPORT OF ITS OWN. This report is written by the line that found it so.`,
     bar,
@@ -384,7 +387,7 @@ async function foreground(cmd, T) {
   const last = job ? Date.parse(beat?.id === job.id ? beat.time : job.started) : 0
   const age = job ? (Date.now() - last) / 1000 : 0
   const live = !!job?.pid && X.alive(job.pid)
-  const step = L.jobStep({ job, cmd, alive: live || job?.state === 'starting', age })
+  const step = L.jobStep({ job, cmd, alive: live || job?.state === 'starting', age, follow: job ? SAME_LINE(job.cmd) : '' })
   let from = 0
   if (step.do === 'busy') end('FAIL', step.why)
   if (step.do === 'show') {
@@ -400,7 +403,7 @@ async function foreground(cmd, T) {
       // A live process that cannot be told for sure is a stop, and nothing is started beside it.
       const gone = killTree({ pid: job.pid, started: job.processStart ?? null })
       if (gone === false) {
-        const why = `the last "${job.cmd}" gave no sign of life for ${Math.round(age / 60)} min, and the process under its number could not be told for sure to be the tool's own, so it is not ended and nothing is started beside it. Stop and report`
+        const why = `the last "${job.cmd}" gave no sign of life for ${Math.round(age / 60)} min, and the process under its number could not be told for sure to be the tool's own, so it is not ended and nothing is started beside it. Write an entry with this report and wait for a Builder entry`
         end('FAIL', why, await deathReport(cmd, why, { died: false }))
       }
       // The work of this same word, ended here for its silence, is a stop like any other: the line says it as a
@@ -418,7 +421,7 @@ async function foreground(cmd, T) {
       if (cmd === 'render') writeJson(file('builder-seen.json'), { n: builderInClone(relayOf(OWN_ARGS)) })
       startWorker(cmd, carried)
     } catch (e) {
-      const why = `the work could not be started in the background: ${e.message}. Run the same line once more: ${SAME_LINE(cmd)}. If it says this again, stop and report`
+      const why = `the work could not be started in the background: ${e.message}. Run the same line once more: ${SAME_LINE(cmd)}. If it says this again, write an entry with this report and wait for a Builder entry`
       end('FAIL', why, await deathReport(cmd, why))
     }
     console.log(`"${cmd}" is started in the background; this line follows it. Its full log is ${file(`job-${cmd}.log`)}`)
@@ -454,7 +457,7 @@ async function foreground(cmd, T) {
         said = fs.readFileSync(file(`job-${cmd}.stderr`), 'utf8').trim().split(/\r?\n/).slice(-6).join(' / ')
       } catch {}
       writeJson(jobFile(), { ...job, state: 'stopped', ended: new Date().toISOString() })
-      const why = `the work did not start in the background within 90 s${said ? `. It wrote: ${said}` : ''}. Run the same line once more: ${SAME_LINE(cmd)}. If it says this again, stop and report`
+      const why = `the work did not start in the background within 90 s${said ? `. It wrote: ${said}` : ''}. Run the same line once more: ${SAME_LINE(cmd)}. If it says this again, write an entry with this report and wait for a Builder entry`
       end('FAIL', why, await deathReport(cmd, why))
     }
     // a new Builder entry ends the watching at once, so that it is read; the work goes on
@@ -490,7 +493,7 @@ async function status() {
   const working = job?.state === 'running' && !!job.pid && X.alive(job.pid)
   const args = readOr(argsFile(), {})
   const relay = ['render', 'approve', 'check', 'test'].map((w) => relayOf(args[w] ?? [])).find(Boolean)
-  const plan = F.statusPlan({ head: now.head, pin: readOr(file('pin.json')), ended: readOr(file('ended.json'), {}), test: readOr(file('test.json')), check: readOr(file('check.json')), approvals: { render: readOr(file('approve-render.json')), send: readOr(file('approve-send.json')) }, ...(relay ? { relay } : {}) })
+  const plan = F.statusPlan({ head: now.head, pin: readOr(file('pin.json')), ended: readOr(file('ended.json'), {}), test: readOr(file('test.json')), check: readOr(file('check.json')), approvals: { render: readOr(file('approve-render.json')), send: readOr(file('approve-send.json')) }, ...(relay ? { relay: L.lineWord(relay) } : {}), line: X.toolLine })
   const drawn = readOr(file('render.json'))
   const lines = [
     `clone      ${rel()}`,

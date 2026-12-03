@@ -78,13 +78,16 @@ export async function pin(ctx, { checkout = readCheckout } = {}) {
 export function pinStands(ctx, { checkout = readCheckout } = {}) {
   const kept = readOr(record(ctx, 'pin.json'))
   const now = checkout()
-  if (!kept?.pass) return { why: 'no check of the pin has passed in this checkout. Run this line first: node tools/handoff.mjs pin --expect <the 40 characters of the RENDER PIN entry>', ...now, pin: '' }
+  if (!kept?.pass) return { why: `no check of the pin has passed in this checkout. Run this line first: ${X.toolLine('pin --expect <the 40 characters of the RENDER PIN entry>')}`, ...now, pin: '' }
   const v = F.pinVerdict({ expect: kept.expect, ...now })
   return { why: v.pass ? '' : `the check of the pin does not pass now: ${v.sentence}`, ...now, pin: kept.expect }
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// approve: what was Brandon's typed yes is the kickoff, or a Builder entry
+// approve: the yes for the render and for the sending is the kickoff, or a Builder entry
+
+/** A line of the tool that names the channel clone, whole. */
+const relayLine = (words, clone) => X.toolLine(`${words} --relay ${L.lineWord(clone)}`)
 
 export async function approve(ctx, { checkout = readCheckout, builder = builderNow } = {}) {
   const a = argsOf(ctx)
@@ -93,8 +96,8 @@ export async function approve(ctx, { checkout = readCheckout, builder = builderN
   const b = builder(a.relay)
   if (b.problem) return { pass: false, refused: true, why: b.problem }
   const kept = readOr(record(ctx, what === 'render' ? 'test.json' : 'check.json'))
-  if (kept?.state && kept.head && kept.head !== now.head) return { pass: false, refused: true, why: `the record of the ${what === 'render' ? 'short test' : 'check of the files'} was made on ${kept.head} and the head is ${now.head}: run node tools/handoff.mjs ${what === 'render' ? 'test' : 'check'} again` }
-  const got = F.approval({ what, verdict: kept, stop: R.stoppedFor(b.state, what), answer: kept?.builderLast === null || kept?.builderLast === undefined ? null : R.answered(b.state, what, kept.builderLast) })
+  if (kept?.state && kept.head && kept.head !== now.head) return { pass: false, refused: true, why: `the record of the ${what === 'render' ? 'short test' : 'check of the files'} was made on ${kept.head} and the head is ${now.head}. Run this line again: ${relayLine(what === 'render' ? 'test' : 'check', b.clone)}` }
+  const got = F.approval({ what, verdict: kept, stop: R.stoppedFor(b.state, what), answer: kept?.builderLast === null || kept?.builderLast === undefined ? null : R.answered(b.state, what, kept.builderLast), line: (word) => relayLine(word, b.clone) })
   const unread = b.pulled ? '' : ` The channel could not be read from GitHub (${b.pullError || 'no reason given'}): the log as it stands in the clone was read`
   if (!got.ok) return { pass: false, why: `${got.why}.${unread}`.replace(/\.\.$/, '.').replace(/\.$/, '') }
   const yes = F.approvalRecord({ what, got, verdict: kept, head: now.head, time: new Date().toISOString() })
@@ -107,7 +110,7 @@ export async function approve(ctx, { checkout = readCheckout, builder = builderN
 export function yesStands(ctx, what, head, b) {
   const kept = readOr(record(ctx, what === 'render' ? 'test.json' : 'check.json'))
   const not = F.approvalStands(readOr(record(ctx, `approve-${what}.json`)), kept, head)
-  if (not) return `${not}. Run this line first: node tools/handoff.mjs approve ${what} --relay ${b.clone}`
+  if (not) return `${not}. Run this line first: ${relayLine(`approve ${what}`, b.clone)}`
   const stop = R.stoppedFor(b.state, what)
   return stop ? `BUILDER ${stop.n} says STOP for ${what}, and no later Builder entry says GO ${what}: write an entry and wait` : ''
 }
@@ -167,9 +170,9 @@ function standing(ctx, { checkout = readCheckout, builder = builderNow } = {}) {
   if (stand.why) return { refuse: stand.why }
   const marks = stand.marks
   const built = readOr(rel('dist', 'build.json'))
-  if (built?.engineHash !== marks.engine) return { refuse: `the build is not made for the engine of the finals (${marks.engine}). Run this line first: node tools/handoff.mjs setup` }
+  if (built?.engineHash !== marks.engine) return { refuse: `the build is not made for the engine of the finals (${marks.engine}). Run this line first: ${X.toolLine('setup')}` }
   const doctor = readOr(record(ctx, 'ended.json'))?.doctor
-  if (!(doctor?.state === 'PASS' && (!doctor.head || doctor.head === stand.head))) return { refuse: 'the doctor has not passed on this head. Run this line first: node tools/handoff.mjs doctor' }
+  if (!(doctor?.state === 'PASS' && (!doctor.head || doctor.head === stand.head))) return { refuse: `the doctor has not passed on this head. Run this line first: ${X.toolLine('doctor')}` }
   let b = null
   if (a.relay) {
     b = builder(a.relay)
@@ -224,23 +227,22 @@ function encodeChild(ctx, { marks, mode, rate, dir, first, last, out = null, onS
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
 /**
- * The sheet of the short test: for every reference picture the reference beside what this machine drew. One JPEG that
- * fits into an entry of the channel.
+ * One sheet of the short test as raw pixels: for each of its reference pictures the reference beside what this
+ * machine drew, at `scale` of the tiles' full size of 960 x 540.
  * @param {{ label: string, pairs: { ref: Buffer, here: Buffer, w: number, h: number, label: string }[] }[]} items
  */
-async function testSheet(items, file, title) {
-  const sharp = (await import('sharp')).default
-  const TW = 960
-  const TH = 540
+async function sheetPicture(sharp, items, title, scale) {
+  const TW = Math.round(960 * scale)
+  const TH = Math.round(540 * scale)
   const PAD = 12
-  const BAR = 44
+  const BAR = Math.max(22, Math.round(44 * scale))
   const width = PAD * 3 + TW * 2
   const parts = []
   let y = PAD
-  const text = (label, top, size = 24) => parts.push({ input: Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${width - PAD * 2}" height="${BAR}"><text x="0" y="${Math.round(BAR * 0.68)}" font-family="Arial, Helvetica, sans-serif" font-size="${size}" fill="#f2f2f2">${esc(label)}</text></svg>`), left: PAD, top })
+  const text = (label, top, size = 24) => parts.push({ input: Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${width - PAD * 2}" height="${BAR}"><text x="0" y="${Math.round(BAR * 0.68)}" font-family="Arial, Helvetica, sans-serif" font-size="${Math.max(11, Math.round(size * scale))}" fill="#f2f2f2">${esc(label)}</text></svg>`), left: PAD, top })
   text(title, y, 28)
   y += BAR
-  text('left: the reference          right: what this machine drew', y, 20)
+  text(items.length ? 'left: the reference          right: what this machine drew' : 'no reference picture of this sheet was drawn and read back', y, 20)
   y += BAR
   const tile = async (rgb, w, h) => (w === TW && h === TH ? rgb : sharp(rgb, { raw: { width: w, height: h, channels: 3 } }).resize(TW, TH, { fit: 'contain', background: '#101010' }).raw().toBuffer())
   for (const it of items) {
@@ -256,20 +258,44 @@ async function testSheet(items, file, title) {
     y += PAD
   }
   const height = y + PAD
-  fs.mkdirSync(path.dirname(file), { recursive: true })
-  const whole = await sharp({ create: { width, height, channels: 3, background: '#101010' } }).composite(parts).raw().toBuffer()
-  let quality = 0
-  for (const q of [82, 74, 66, 58, 50]) {
-    quality = q
-    await sharp(whole, { raw: { width, height, channels: 3 } }).jpeg({ quality: q, chromaSubsampling: '4:2:0', mozjpeg: true }).toFile(file)
-    if (fs.statSync(file).size <= R.MAX_FILE_BYTES) break
+  return { data: await sharp({ create: { width, height, channels: 3, background: '#101010' } }).composite(parts).raw().toBuffer(), width, height }
+}
+
+const SHEET_QUALITIES = [82, 74, 66, 58, 50, 42, 34]
+const SHEET_SCALES = [1, 0.75, 0.5]
+/**
+ * The sheets of the short test: F.TEST_SHEETS files, each with an equal share of the reference pictures in the order
+ * of the film. Each is made to fit into an entry of the channel: by the quality of the JPEG first, by smaller tiles
+ * after that. The names and the count are the same at every run, so that one line of the guide sends them.
+ * @param {{ label: string, pairs: { ref: Buffer, here: Buffer, w: number, h: number, label: string }[] }[]} items
+ * @returns {Promise<{ file: string, bytes: number, width: number, height: number, quality: number, scale: number, pictures: number }[]>}
+ */
+export async function testSheets(items, dir, title, most = R.MAX_FILE_BYTES) {
+  const sharp = (await import('sharp')).default
+  fs.mkdirSync(dir, { recursive: true })
+  const share = Math.ceil(items.length / F.TEST_SHEETS)
+  const out = []
+  for (let n = 0; n < F.TEST_SHEETS; n++) {
+    const file = path.join(dir, F.testSheetName(n + 1))
+    const mine = items.slice(n * share, (n + 1) * share)
+    let made = null
+    for (const scale of SHEET_SCALES) {
+      const whole = await sheetPicture(sharp, mine, `${title}, sheet ${n + 1} of ${F.TEST_SHEETS}`, scale)
+      for (const quality of SHEET_QUALITIES) {
+        await sharp(whole.data, { raw: { width: whole.width, height: whole.height, channels: 3 } }).jpeg({ quality, chromaSubsampling: '4:2:0', mozjpeg: true }).toFile(file)
+        made = { file, bytes: fs.statSync(file).size, width: whole.width, height: whole.height, quality, scale, pictures: mine.length }
+        if (made.bytes <= most) break
+      }
+      if (made.bytes <= most) break
+    }
+    out.push(made)
   }
-  return { file, bytes: fs.statSync(file).size, width, height, quality }
+  return out
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
 // test: the reference pictures of the finals drawn here and held against the committed ones, two stretches drawn,
-// encoded and held to the floor, the pace, the forecast, the room and a sheet for the Builder's eye
+// encoded and held to the floor, the pace, the forecast, the room and the sheets for the Builder's eye
 
 async function rgbOf(sharp, file) {
   const { data, info } = await sharp(file).removeAlpha().raw().toBuffer({ resolveWithObject: true })
@@ -493,12 +519,12 @@ export async function shortTest(ctx, { checkout = readCheckout, builder = builde
     const made = piecesIn(dir)
     const pictures = made.reduce((n, p) => n + p.last - p.first + 1, 0)
     if (pictures !== wantPictures) {
-      fail('the encode', `${pictures} of ${wantPictures} pictures encoded at ${rate} Mbit/s`, 'every picture of the stretches encoded', `the encoder did not make the pieces of the test at ${rate} Mbit/s: ${W.whyOf(last)}`)
+      fail('the encode', `${pictures} of ${wantPictures} pictures encoded at ${small ? "the preview's rate" : `${rate} Mbit/s`}`, 'every picture of the stretches encoded', `the encoder did not make the pieces of the test at ${small ? "the preview's rate" : `${rate} Mbit/s`}: ${W.whyOf(last)}`)
       return done('')
     }
     weakest = made.reduce((w, p) => (!w || p.psnr.leastDb < w.db ? { db: p.psnr.leastDb, frame: p.psnr.leastFrame } : w), null)
     each = round(Math.max(seconds, made.reduce((n, p) => n + (Number(p.encodeSeconds) || 0), 0)) / pictures, 3)
-    ctx.say(`at ${rate} Mbit/s the weakest of ${pictures} pictures is ${weakest.db} dB from its source (frame ${weakest.frame}); ${each} s a picture for the encode`)
+    ctx.say(`at ${small ? "the preview's rate" : `${rate} Mbit/s`} the weakest of ${pictures} pictures is ${weakest.db} dB from its source (frame ${weakest.frame}); ${each} s a picture for the encode`)
     const next = F.rateAfter(rate, weakest.db)
     if (small || !next.again) break
     ctx.say(`that is under ${F.RATE_WANTS_DB} dB: the stretches are encoded again at ${next.rate} Mbit/s`)
@@ -524,18 +550,19 @@ export async function shortTest(ctx, { checkout = readCheckout, builder = builde
   const freeSaid = `${L.gb(free).toFixed(1)} GB free on the drive of the clone`
   const roomSaid = `${L.gb(room.left + room.spare).toFixed(1)} GB: the render at its fullest ${L.gb(room.need).toFixed(1)} GB, ${L.gb(room.there).toFixed(1)} GB of it on the drive already, and ${L.gb(room.spare).toFixed(1)} GB to spare`
   if (free >= room.left + room.spare) row('free disk', freeSaid, roomSaid, true)
-  else fail('free disk', freeSaid, roomSaid, `${freeSaid}, and the render needs ${L.gb(room.left + room.spare).toFixed(1)} GB at its fullest. Make room on that drive`)
+  else fail('free disk', freeSaid, roomSaid, `${freeSaid}, and the render needs ${L.gb(room.left + room.spare).toFixed(1)} GB at its fullest. Nothing is deleted from here to make room: write an entry with this report and wait for a Builder entry`)
 
-  // 5. the sheet: every reference beside what was drawn here, and of the three weakest the quarter that differs most
+  // 5. the sheets: every reference beside what was drawn here, and of the three weakest the quarter that differs most
   const weak = [...items].sort((a, c) => a.db - c.db).slice(0, 3).map((it) => it.frame)
   for (const it of items) if (!weak.includes(it.frame)) it.pairs.length = 1
   try {
-    const sheet = await testSheet(items, path.join(T, 'test-sheet.jpg'), `Snow Globe Seasons, the short test at ${size} on ${ready.renderer}`.slice(0, 150))
-    out.where = [{ label: 'THE SHEET', path: sheet.file }]
-    ctx.say(`the sheet: ${W.short(sheet.file)}, ${sheet.width} x ${sheet.height}, ${(sheet.bytes / 1e6).toFixed(2)} MB at quality ${sheet.quality}`)
-    if (sheet.bytes > R.MAX_FILE_BYTES) look.push(`the sheet has ${sheet.bytes} bytes and a file of the channel has at most ${R.MAX_FILE_BYTES}: it cannot go into an entry as it is`)
+    const sheets = await testSheets(items, T, `Snow Globe Seasons, the short test at ${size} on ${ready.renderer}`.slice(0, 120))
+    out.sheets = sheets.map((s) => ({ name: path.basename(s.file), bytes: s.bytes, width: s.width, height: s.height, quality: s.quality, scale: s.scale, pictures: s.pictures }))
+    out.where = sheets.map((s, i) => ({ label: `SHEET ${i + 1} OF ${sheets.length}`, path: s.file }))
+    for (const s of sheets) ctx.say(`a sheet: ${W.short(s.file)}, ${s.pictures} reference pictures, ${s.width} x ${s.height}, ${(s.bytes / 1e6).toFixed(2)} MB at quality ${s.quality}${s.scale < 1 ? `, its tiles at ${s.scale} of their size` : ''}`)
+    for (const s of sheets.filter((x) => x.bytes > R.MAX_FILE_BYTES)) look.push(`the sheet ${path.basename(s.file)} has ${s.bytes} bytes at its smallest and a file of the channel has at most ${R.MAX_FILE_BYTES}: it cannot go into an entry`)
   } catch (e) {
-    look.push(`the sheet could not be made: ${firstLine(e)}`)
+    look.push(`the sheets could not be made: ${firstLine(e)}`)
   }
   const refLeast = out.refs.reduce((w, r) => (!w || r.db < w.db ? r : w), null)
   return done(`the short test passed: ${out.refs.length} reference pictures at ${refFloor} dB or more (the weakest ${refLeast?.db} dB, frame ${refLeast?.frame}), ${all.length + stretches.length} pictures drawn at ${pace.single} s a picture and encoded at ${small ? "the preview's rate" : `${rate} Mbit/s`} with the weakest at ${weakest.db} dB, about ${L.hoursText(fc.seconds)} for the whole render, ${L.gb(free).toFixed(0)} GB free`)
@@ -643,23 +670,32 @@ export async function fullRender(ctx, { checkout = readCheckout, builder = build
   /** The channel read as it stands now: a STOP is seen here, and every 30 minutes an entry says where the render stands. */
   const readChannel = () => {
     lastRead = Date.now()
-    const now = builder(a.relay)
-    if (now.problem) ctx.note(`the channel could not be read this time: ${now.problem}`)
-    else b = now
-    const fc = progress()
-    const stop = R.stoppedFor(b.state, 'render')
-    if (stop && !stopSeen) {
-      stopSeen = stop
-      raiseStop(stop)
-    }
-    if (!stop && Date.now() - entryAt >= F.ENTRY_MINUTES * 60000) {
-      const said = R.say({ clone: b.clone, who: 'pc', text: F.progressEntry({ builderN: b.state.last, time: R.mountainTime(), done: count(), total, piecesDone: piecesDone(), pieces: PIECES, secondsPerPicture: paceNow(), ends: fc.seconds > 0 ? R.mountainTime(fc.endsAt) : '' }), tries: 2, patience: 20000 })
-      if (said.error || !said.pushed) ctx.note(`the entry of the half hour could not be written this time (${said.error || 'not pushed'}): it is tried again at the next reading of the channel`)
-      else {
-        entryAt = Date.now()
-        entryTime = new Date().toISOString()
-        ctx.say(`PC ${said.n} is in the channel: where the render stands`)
+    try {
+      const now = builder(a.relay)
+      if (now.problem) ctx.note(`the channel could not be read this time: ${now.problem}`)
+      else b = now
+      const fc = progress()
+      const stop = R.stoppedFor(b.state, 'render')
+      if (stop && !stopSeen) {
+        stopSeen = stop
+        raiseStop(stop)
       }
+      if (!stop && Date.now() - entryAt >= (ctx.T.entry ? ctx.T.entry * 1000 : F.ENTRY_MINUTES * 60000)) {
+        let said
+        try {
+          said = R.say({ clone: b.clone, who: 'pc', text: F.progressEntry({ builderN: b.state.last, time: R.mountainTime(), done: count(), total, piecesDone: piecesDone(), pieces: PIECES, secondsPerPicture: paceNow(), ends: fc.seconds > 0 ? R.mountainTime(fc.endsAt) : '' }), tries: 2, patience: 20000 })
+        } catch (e) {
+          said = { error: firstLine(e), pushed: false, n: 0 }
+        }
+        if (said.error || !said.pushed) ctx.note(`the entry of the half hour could not be written this time (${said.error || 'not pushed'}): it is tried again at the next reading of the channel`)
+        else {
+          entryAt = Date.now()
+          entryTime = new Date().toISOString()
+          ctx.say(`PC ${said.n} is in the channel: where the render stands`)
+        }
+      }
+    } catch (e) {
+      ctx.note(`the channel could not be read this time: ${firstLine(e)}`)
     }
     return stopSeen
   }
@@ -685,7 +721,7 @@ export async function fullRender(ctx, { checkout = readCheckout, builder = build
     ctx.heartbeatLine = null
     return { pass, why, ...base(), ...more }
   }
-  const stopped = () => end(false, `BUILDER ${stopSeen.n} says STOP: the render ended here, with ${count()} of ${total} pictures of the cut drawn and ${piecesDone()} of ${PIECES} pieces whole. Nothing finished is lost. Write an entry with this report and wait for a Builder entry; after one says GO render, run approve render and then this line`)
+  const stopped = () => end(false, `BUILDER ${stopSeen.n} says STOP: the render ended here, with ${count()} of ${total} pictures of the cut drawn and ${piecesDone()} of ${PIECES} pieces whole. Nothing finished is lost. Write an entry with this report and wait for a Builder entry. After one says GO render, run this line again: ${relayLine('render', s.b.clone)}`)
   const lane = (p) => Promise.race([p, stopSignal])
 
   /** One piece encoded from its drawn pictures; a crash of the encoder is tried once more. Its pictures go when it holds the floor. */
@@ -758,7 +794,10 @@ export async function fullRender(ctx, { checkout = readCheckout, builder = build
       }
       chunksDrawn++
       const seconds = [...framesThere(dir, sp.first, sp.last).values()].filter((v) => v > 0)
-      if (seconds.length) pace.byTake[take.id] = round(mean(seconds))
+      if (seconds.length) {
+        pace.byTake[take.id] = round(mean(seconds))
+        pace.scale = F.paceScale(list.takes, pace)
+      }
       if (ctx.T.browserMoved && chunksDrawn === 1) {
         fault = movedWhy("another version (said by a switch of the tool's own tests)")
         return 'fail'
@@ -774,7 +813,7 @@ export async function fullRender(ctx, { checkout = readCheckout, builder = build
   }
   const room = W.roomPlan(ctx, mode, marks)
   const free = X.freeBytes(rel())
-  if (free < room.left + room.spare) return end(false, `${L.gb(free).toFixed(1)} GB are free on the drive of the clone, and what is still to do of the render needs ${L.gb(room.left + room.spare).toFixed(1)} GB at its fullest. Make room on that drive`)
+  if (free < room.left + room.spare) return end(false, `${L.gb(free).toFixed(1)} GB are free on the drive of the clone, and what is still to do of the render needs ${L.gb(room.left + room.spare).toFixed(1)} GB at its fullest. Nothing is deleted from here to make room: write an entry with this report and wait for a Builder entry`)
 
   for (const sp of spans) {
     if (!proven(sp)) continue
@@ -844,7 +883,7 @@ export async function fullRender(ctx, { checkout = readCheckout, builder = build
     return end(false, `${why}. A film has one rate for all its pieces${next ? `: after a Builder entry says GO render, this line makes every piece again at ${next} Mbit/s, and the pictures of the pieces that were whole are drawn again` : ', and this is the highest rate of the render'}. Write an entry with this report and wait for a Builder entry`)
   }
   const missing = spans.filter((sp) => !whole.has(sp.first))
-  if (missing.length) return end(false, `${missing.length} pieces of the cut are not whole after their encode, the first ${missing[0].first} to ${missing[0].last}: a fault of the tool. Stop and report`)
+  if (missing.length) return end(false, `${missing.length} pieces of the cut are not whole after their encode, the first ${missing[0].first} to ${missing[0].last}: a fault of the tool. Write an entry with this report and wait for a Builder entry`)
 
   // 3. the opening: its pictures are held against the pack to the pixel by the film's own tool
   phase = 'the opening'
@@ -891,7 +930,7 @@ export async function fullRender(ctx, { checkout = readCheckout, builder = build
     films.push({ key, name, path: file, bytes: fs.statSync(file).size })
     ctx.say(`joined: ${name}, ${(films[films.length - 1].bytes / 1e6).toFixed(1)} MB`)
   }
-  return end(true, `the render is whole: ${total} pictures of the cut in ${spans.length} pieces and the opening in ${PIECES - spans.length}, every picture ${floor} dB or more from its source, joined at ${small ? "the preview's rate" : `${rate} Mbit/s`} into "${films[0].name}" (${(films[0].bytes / 1e6).toFixed(1)} MB) and "${films[1].name}" (${(films[1].bytes / 1e6).toFixed(1)} MB). The next line is the check of the files${ctx.T.standInDraw ? ". The pictures of the cut came from the stand in of the tool's own tests: these two files are no film" : ''}`, { films, where: films.map((f) => ({ label: f.key === 'with-prompt' ? 'THE FILM WITH THE PROMPT' : 'THE FILM WITHOUT THE PROMPT', path: f.path })) })
+  return end(true, `the render is whole: ${total} pictures of the cut in ${spans.length} pieces and the opening in ${PIECES - spans.length}, every picture ${floor} dB or more from its source, joined at ${small ? "the preview's rate" : `${rate} Mbit/s`} into "${films[0].name}" (${(films[0].bytes / 1e6).toFixed(1)} MB) and "${films[1].name}" (${(films[1].bytes / 1e6).toFixed(1)} MB). The next line is the check of the files: ${relayLine('check', s.b.clone)}${ctx.T.standInDraw ? ". The pictures of the cut came from the stand in of the tool's own tests: these two files are no film" : ''}`, { films, where: films.map((f) => ({ label: f.key === 'with-prompt' ? 'THE FILM WITH THE PROMPT' : 'THE FILM WITHOUT THE PROMPT', path: f.path })) })
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

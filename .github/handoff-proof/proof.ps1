@@ -1,7 +1,6 @@
-# Helpers of the proof workflow, for Windows PowerShell. Dot sourced by flow.ps1.
-# Line NAME WANT SELECTOR [what its output must say] [-Once]
-#   runs the selected guide command while it answers RUNNING, and records the command and its source.
-#   The upload's own test has no guide source and passes its own command instead.
+# Helpers of the proof workflow, for Windows PowerShell. Dot sourced by the script of each job.
+# Line NAME WANT COMMAND [what its output must say] [-Once]
+#   runs the command while it answers RUNNING, and records it with its exit code and its last line.
 #   WANT is the exit code that is wanted, or the word any.
 $ErrorActionPreference = 'Continue'
 if (-not $env:PROOF_OUT) { $env:PROOF_OUT = Join-Path $env:RUNNER_TEMP 'proof-out' }
@@ -18,17 +17,8 @@ function Note([string]$text) {
 }
 
 function Line {
-  param([string]$Name, [string]$Want, [string]$Cmd, [string]$Must = '', [switch]$Once, [string]$AlsoOk = '')
+  param([string]$Name, [string]$Want, [string]$Cmd, [string]$Must = '', [switch]$Once)
   $evidence = ''
-  if ($script:ProofGuide) {
-    $selected = @(node (Join-Path $Help 'guide-lines.mjs') select $script:ProofGuide $Cmd $script:ProofGuideSource)
-    if ($LASTEXITCODE -ne 0 -or $selected.Count -ne 2) {
-      Note "PROBLEM: cannot select the guide command for $Name"
-      exit 1
-    }
-    $Cmd = $selected[0]
-    $evidence = $selected[1]
-  }
   $n = 0
   $code = 0
   $all = New-Object System.Collections.Generic.List[string]
@@ -59,10 +49,6 @@ function Line {
   if ($Must -and -not (($all -join "`n") -match $Must)) {
     $ok = 'no'
     $last = "(the output does not say: $Must) $last"
-  }
-  if ($AlsoOk -and $code -eq 1 -and ($all -join "`n") -match $AlsoOk) {
-    $ok = 'yes'
-    $last = "(new information since the test; the hosted approval is retried once) $said"
   }
   $tsvCmd = $Cmd.Replace("`t", ' ')
   Add-Text 'results.tsv' ("$Name`t$tsvCmd`t$code`t$Want`t$ok`t$n`t$last`t$evidence")

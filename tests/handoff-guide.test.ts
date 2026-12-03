@@ -1,0 +1,148 @@
+import fs from 'node:fs'
+import { describe, expect, it } from 'vitest'
+import * as L from '../tools/lib/handoff.mjs'
+import * as F from '../tools/lib/handoff-film.mjs'
+import { rel } from '../tools/lib/paths.mjs'
+
+// The guide of the render, RENDER-ON-YOUR-PC.md: what it tells the PC is held here against the tool and the marks of
+// the film. That its lines run on Windows as written is proven by the hosted run of .github/handoff-proof/render.ps1.
+
+const guide = fs.readFileSync(rel('RENDER-ON-YOUR-PC.md'), 'utf8')
+const readme = fs.readFileSync(rel('tools', 'relay', 'README.md'), 'utf8')
+const marks = F.readMarks()
+const ROOT = 'C:\\render\\snow-globe-4k'
+const TOOL = `node ${ROOT}\\film\\tools\\handoff.mjs `
+const SAY = `node ${ROOT}\\tool\\tools\\relay.mjs pc-say `
+const SEND = `node ${ROOT}\\send\\tools\\film-parts.mjs send `
+const PIN = 'a'.repeat(40)
+
+const blocks: { heading: string; lang: string; lines: string[] }[] = []
+{
+  let heading = ''
+  let open: { heading: string; lang: string; lines: string[] } | null = null
+  for (const line of guide.split('\n')) {
+    const fence = /^```(\w*)\s*$/.exec(line)
+    if (fence && !open) open = { heading, lang: fence[1], lines: [] }
+    else if (fence && open) {
+      blocks.push(open)
+      open = null
+    } else if (open) open.lines.push(line)
+    else if (/^#{1,2} /.test(line)) heading = line.replace(/^#+ /, '')
+  }
+}
+const lines = blocks.flatMap((b) => b.lines)
+const headings = guide.split('\n').filter((l) => l.startsWith('## ')).map((l) => l.slice(3))
+const thousands = (n: number) => n.toLocaleString('en-US')
+
+describe('the guide of the render', () => {
+  it('names the two files, their pictures and the marks as the film has them', () => {
+    const w = marks.films['with-prompt']
+    const c = marks.films['without-prompt']
+    expect(guide).toContain(`| \`${w.name}\` | ${thousands(w.pictures)} | ${(w.pictures / marks.fps).toFixed(1)} |`)
+    expect(guide).toContain(`| \`${c.name}\` | ${thousands(c.pictures)} | ${(c.pictures / marks.fps).toFixed(1)} |`)
+    expect(guide).toContain(`${marks.width} x ${marks.height} at ${marks.fps} pictures a second`)
+    expect(guide).toContain(`the opening before it, ${marks.opening.pictures} pictures`)
+    expect(guide).toContain(`plan ${marks.plan}, plan hash ${marks.planSha256}, engine mark ${marks.engine}`)
+    expect(guide).toContain(`\`PASS: pin <the 40 characters> engine ${marks.engine} plan ${marks.planSha256}\``)
+    expect(w.pictures).toBe(c.pictures + marks.opening.pictures)
+  })
+
+  it('every fenced line is one PowerShell 5.1 line that leans on no folder', () => {
+    expect(blocks.length).toBeGreaterThan(8)
+    for (const b of blocks) expect(b.lang, b.heading).toBe('powershell')
+    for (const line of lines) {
+      expect(line, line).not.toMatch(/&&|\|\||\s>\s|\s>>\s|2>&1|`\s*$/)
+      expect(line, line).not.toMatch(/^\s*(cd|Set-Location|Push-Location)\b/)
+      expect(line, line).not.toMatch(/winget|choco|msiexec|RunAs|Set-ExecutionPolicy|Remove-Item|\brm\b|\bdel\b|\$env:/i)
+      expect(line.trim(), line).toBe(line)
+      const paths = line.match(/(?<![\w/])[A-Za-z]:\\[^\s,"']*/g) ?? []
+      for (const p of paths) expect(p.startsWith(ROOT), `${p} in ${line}`).toBe(true)
+      const called = /^node (\S+)/.exec(line)
+      if (called) expect(called[1].startsWith(`${ROOT}\\`), line).toBe(true)
+    }
+  })
+
+  it("every line of the render's tool is one the tool takes, with the channel clone where the word reads the channel", () => {
+    const own = lines.filter((l) => l.includes('handoff.mjs'))
+    expect(own.length).toBeGreaterThanOrEqual(9)
+    const words: string[] = []
+    for (const line of own) {
+      expect(line.startsWith(TOOL), line).toBe(true)
+      const argv = line.slice(TOOL.length).replace('<the 40 characters>', PIN).split(' ')
+      const got = F.filmArgs(argv) as any
+      expect(got.problem, line).toBeUndefined()
+      expect(got.worker, line).toBe(false)
+      if (got.relay !== null) expect(got.relay, line).toBe(`${ROOT}\\relay`)
+      if (['test', 'approve', 'render', 'check'].includes(got.word)) expect(got.relay, line).toBe(`${ROOT}\\relay`)
+      if (got.word === 'pin') expect(got.expect, line).toBe(PIN)
+      words.push(got.what ? `${got.word} ${got.what}` : got.word)
+    }
+    expect(words).toEqual(['status', 'pin', 'setup', 'doctor', 'test', 'approve render', 'render', 'check', 'approve send'])
+  })
+
+  it('its steps are the steps the word status names', () => {
+    const plan = F.statusPlan({ head: PIN, pin: null, line: (w: string) => w })
+    const steps = plan.lines.map((l: string) => Number(/step\s+(\d+)/.exec(l)?.[1]))
+    const numbered = headings.map((h) => /^Step (\d+)\. /.exec(h)).filter(Boolean).map((m) => Number(m![1]))
+    expect(numbered).toEqual([7, 8, 9, 10, 11, 12, 13, 14, 15])
+    for (const n of steps) expect(numbered).toContain(n)
+    expect(headings).toContain(F.SEND_SECTION)
+    expect(headings).toContain(L.PROGRAMS_SECTION)
+    expect(readme).toContain(`## ${L.NODE_SECTION}`)
+    for (const name of ['To wait', 'After a restart of yourself', L.NODE_SECTION]) expect(guide).toContain(`"${name}"`)
+    for (const name of ['To wait', 'After a restart of yourself']) expect(readme).toContain(`## ${name}`)
+  })
+
+  it('names the numbers of the short test and the render as the tool has them', () => {
+    const drawn = F.TEST_STRETCHES.reduce((n: number, s: { first: number; last: number }) => n + s.last - s.first + 1, 0)
+    expect(F.REF_FRAMES).toHaveLength(12)
+    expect(guide).toContain('Twelve of them it holds against the reference pictures')
+    expect(guide).toContain(`${drawn} of them, two stretches of the cut, it encodes`)
+    expect(F.TEST_STRETCHES).toHaveLength(2)
+    expect(guide).toContain(`the first of ${F.RATES.slice(0, -1).join(', ')} and ${F.RATES.at(-1)} Mbit/s at which the weakest picture lies ${F.RATE_WANTS_DB} dB or more from its source`)
+    expect(guide).toContain(`every ${F.CHANNEL_SECONDS / 60} minutes, it reads the Builder's log`)
+    expect(guide).toContain(`Every ${F.ENTRY_MINUTES} minutes it writes an entry of its own`)
+    expect(guide).toContain('`PASS:` with exit code 0, `FAIL:` with exit code 1, `RUNNING:` with exit code 3')
+    expect([L.EXIT.PASS, L.EXIT.FAIL, L.EXIT.RUNNING]).toEqual([0, 1, 3])
+  })
+
+  it('every entry it asks for is sent by the line of the channel, with files that the tool writes under those names', () => {
+    const says = lines.filter((l) => l.includes('relay.mjs'))
+    expect(says).toHaveLength(2)
+    const H = `${ROOT}\\film\\out\\work\\handoff\\`
+    const files = says.map((line) => {
+      expect(line.startsWith(`${SAY}--clone ${ROOT}\\relay --text ${ROOT}\\notes\\entry.txt --files `), line).toBe(true)
+      return line.split(' --files ')[1].split(',')
+    })
+    expect(files[0]).toEqual(['pin', 'setup', 'doctor'].map((w) => `${H}report-${w}.txt`))
+    expect(files[1]).toEqual([`${H}report-test.txt`, ...[1, 2, 3].map((n) => `${H}test\\${F.testSheetName(n)}`)])
+    expect(F.TEST_SHEETS).toBe(3)
+    for (const word of ['render', 'check']) expect(guide).toContain(`\`${H}report-${word}.txt\``)
+    for (const first of ['PIN, SETUP AND DOCTOR PASSED.', 'THE SHORT TEST PASSED.', 'THE SHORT TEST FAILED.', 'THE RENDER IS WHOLE.', 'THE CHECK OF THE FILES PASSED.', 'THE CHECK OF THE FILES FAILED.', 'THE FILES ARE SENT.']) expect(guide).toContain(`\`After BUILDER N. <time>, ${first}\``)
+  })
+
+  it('the line of the sending binds the pin and the two names of this render', () => {
+    const send = lines.filter((l) => l.includes('film-parts.mjs'))
+    expect(send).toHaveLength(1)
+    const line = send[0]
+    expect(line.startsWith(`${SEND}--film ${ROOT}\\film --clone ${ROOT}\\parts `), line).toBe(true)
+    expect(line).toContain(' --pin <the 40 characters> ')
+    expect(line.endsWith(` --names "${marks.films['with-prompt'].name}/${marks.films['without-prompt'].name}"`), line).toBe(true)
+    expect(line).toContain(' --author "Brandon Church <200545962+BrandonChurch93@users.noreply.github.com>" ')
+    expect(line).toContain(' --trailer "Co-authored-by: Perplexity <noreply@perplexity.ai>" ')
+    expect(line).not.toContain('--manifest-sha256')
+    expect(guide).toContain('`check.json`')
+  })
+
+  it('installs nothing for the whole machine and leaves no word of the earlier film', () => {
+    const block = blocks.find((b) => b.heading === L.PROGRAMS_SECTION)
+    expect(block?.lines).toHaveLength(5)
+    expect(block!.lines[1]).toContain('https://github.com/GyanD/codexffmpeg/releases/download/8.0.1/ffmpeg-8.0.1-essentials_build.zip')
+    expect(block!.lines[2]).toMatch(/-eq '[0-9a-f]{64}'/)
+    for (const l of block!.lines) expect(l).toContain(`${ROOT}\\programs`)
+    for (const word of ['winget', 'administrator rights']) expect(guide.split(word).length - 1, word).toBe(word === 'winget' ? 0 : 1)
+    expect(guide).toContain('without administrator rights')
+    for (const old of ['1920', '1080', '3600', '3,600', 'film-b', 'upload', 'Desktop', 'OneDrive', 'his words', 'Brandon wrote', '2.2', '2.5', 'loop.mp4', 'screenshot.png']) expect(guide, old).not.toContain(old)
+    expect(guide).not.toMatch(/\u2014|!/)
+  })
+})

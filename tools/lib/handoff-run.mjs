@@ -47,7 +47,7 @@ const format = Object.values(JSON.parse(fs.readFileSync(CONFIG, 'utf8')).formats
 if (!format) stop(`the config names no format ${marks.format}`)
 const set = videoSettings({ format, fps: marks.fps }).mbps
 if (set !== rate) stop(`the encoder holds ${set} Mbit/s where ${rate} were given: nothing is encoded`)
-console.log(`handoff-run: ${marks.format} at ${rate} Mbit/s, engine ${mark}`)
+console.log(`handoff-run: the encoder's rate for ${marks.format} is ${rate} Mbit/s in this process, engine ${mark}`)
 
 const tool = path.join(root, 'tools', 'final.mjs')
 process.argv = [process.argv[0], tool, ...rest]

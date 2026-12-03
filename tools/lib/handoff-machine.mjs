@@ -1,10 +1,10 @@
-// What the render handoff reads from the machine it stands on: processor, memory, video cards, system, tools, power, Desktop.
+// What the render handoff reads from the machine it stands on: processor, memory, video cards, system, tools, power.
 // Nothing here is taken from a description of the machine: every line is read, and a line that cannot be read says so.
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { spawn, spawnSync } from 'node:child_process'
-import { findIn, pathDirs, SMI_ARGS, smiSummary } from './handoff.mjs'
+import { findIn, linePrefix, pathDirs, SMI_ARGS, smiSummary } from './handoff.mjs'
 import { rel } from './paths.mjs'
 import { endRememberedBrowsers } from './handoff-processes.mjs'
 export { processStart } from './handoff-processes.mjs'
@@ -50,7 +50,7 @@ $o = Get-CimInstance Win32_OperatingSystem | Select-Object Caption, Version, Bui
 $b = @(Get-CimInstance Win32_Battery -ErrorAction SilentlyContinue | Select-Object BatteryStatus, EstimatedChargeRemaining)
 $m = @{}
 try { Get-ItemProperty 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0*' -ErrorAction SilentlyContinue | ForEach-Object { $q = $_.'HardwareInformation.qwMemorySize'; if ($q -and $_.DriverDesc) { $m[[string]$_.DriverDesc] = [int64]$q } } } catch {}
-[pscustomobject]@{ processor = $p; system = $c; video = $v; os = $o; battery = $b; memory = $m; desktop = [Environment]::GetFolderPath('Desktop') } | ConvertTo-Json -Depth 6 -Compress
+[pscustomobject]@{ processor = $p; system = $c; video = $v; os = $o; battery = $b; memory = $m } | ConvertTo-Json -Depth 6 -Compress
 `
 
 function windowsFacts() {
@@ -68,7 +68,6 @@ function windowsFacts() {
     cards: list(j.video).map((v) => ({ name: String(v.Name ?? '').trim(), driverVersion: v.DriverVersion ?? '', driverDate: v.DriverDate ?? '', memoryBytes: Number(j.memory?.[v.Name]) || Number(v.AdapterRAM) || 0, memoryFrom: j.memory?.[v.Name] ? 'the registry' : 'AdapterRAM, which stops at 4 GB', status: v.Status ?? '' })),
     power,
     onBattery: battery.some((b) => b.BatteryStatus === 1),
-    desktop: j.desktop || path.join(os.homedir(), 'Desktop'),
     readWith: 'Get-CimInstance Win32_Processor, Win32_ComputerSystem, Win32_VideoController, Win32_OperatingSystem, Win32_Battery',
   }
 }
@@ -94,14 +93,13 @@ function macFacts() {
     ...(cardsSaid ? { cardsSaid } : {}),
     power: from ? `${from === 'AC Power' ? 'mains power' : `on battery (${from})`}${pct ? `, battery at ${pct} %` : ''}` : 'not read (pmset gave no answer)',
     onBattery: !!from && from !== 'AC Power',
-    desktop: path.join(os.homedir(), 'Desktop'),
     readWith: 'sysctl, sw_vers, system_profiler SPDisplaysDataType, pmset',
   }
 }
 
 function otherFacts() {
   const cpu = os.cpus()
-  return { os: `${os.type()} ${os.release()} (${os.arch()})`, model: '', processor: { name: cpu[0]?.model ?? 'not named', cores: 0, threads: cpu.length }, memoryBytes: os.totalmem(), cards: [], power: 'not read on this system', onBattery: false, desktop: path.join(os.homedir(), 'Desktop'), readWith: "node's os module" }
+  return { os: `${os.type()} ${os.release()} (${os.arch()})`, model: '', processor: { name: cpu[0]?.model ?? 'not named', cores: 0, threads: cpu.length }, memoryBytes: os.totalmem(), cards: [], power: 'not read on this system', onBattery: false, readWith: "node's os module" }
 }
 
 /** The machine as it is, read now. */
@@ -135,11 +133,10 @@ function winPlaces() {
     ffmpeg: [path.join(local, 'Microsoft', 'WinGet', 'Links'), path.join(pf, 'WinGet', 'Links'), ...packages, path.join(pf, 'ffmpeg', 'bin'), 'C:\\ffmpeg\\bin', 'C:\\ProgramData\\chocolatey\\bin', path.join(os.homedir(), 'scoop', 'shims')],
     git: [path.join(pf, 'Git', 'cmd'), path.join(pf86, 'Git', 'cmd'), path.join(local, 'Programs', 'Git', 'cmd')],
     chrome: [path.join(pf, 'Google', 'Chrome', 'Application'), path.join(pf86, 'Google', 'Chrome', 'Application'), path.join(local, 'Google', 'Chrome', 'Application')],
-    gh: [path.join(pf, 'GitHub CLI'), path.join(pf86, 'GitHub CLI'), path.join(local, 'Programs', 'GitHub CLI'), path.join(local, 'Microsoft', 'WinGet', 'Links'), 'C:\\ProgramData\\chocolatey\\bin', path.join(os.homedir(), 'scoop', 'shims')],
   }
 }
-const macPlaces = () => ({ ffmpeg: ['/opt/homebrew/bin', '/usr/local/bin'], gh: ['/opt/homebrew/bin', '/usr/local/bin'], git: ['/usr/bin', '/opt/homebrew/bin', '/usr/local/bin'], chrome: ['/Applications/Google Chrome.app/Contents/MacOS', path.join(os.homedir(), 'Applications', 'Google Chrome.app', 'Contents', 'MacOS')] })
-const otherPlaces = () => ({ ffmpeg: ['/usr/bin', '/usr/local/bin'], gh: ['/usr/bin', '/usr/local/bin'], git: ['/usr/bin'], chrome: ['/opt/google/chrome', '/usr/bin'] })
+const macPlaces = () => ({ ffmpeg: ['/opt/homebrew/bin', '/usr/local/bin'], git: ['/usr/bin', '/opt/homebrew/bin', '/usr/local/bin'], chrome: ['/Applications/Google Chrome.app/Contents/MacOS', path.join(os.homedir(), 'Applications', 'Google Chrome.app', 'Contents', 'MacOS')] })
+const otherPlaces = () => ({ ffmpeg: ['/usr/bin', '/usr/local/bin'], git: ['/usr/bin'], chrome: ['/opt/google/chrome', '/usr/bin'] })
 
 const exe = (name) => (WIN ? [`${name}.exe`] : [name])
 
@@ -148,6 +145,11 @@ export const programsDir = () => {
   const dir = path.resolve(rel(), '..', 'programs')
   return fs.existsSync(dir) ? dir : ''
 }
+/** npm's cache: under programs beside the checkout. A checkout that is the folder film of the render always has it there, so that npm writes nothing outside the render folder. */
+export const npmCacheDir = (checkout = rel(), programs = programsDir()) => (programs ? path.join(programs, 'npm-cache') : path.basename(checkout).toLowerCase() === 'film' ? path.join(path.dirname(checkout), 'programs', 'npm-cache') : '')
+/** A line of this tool that runs from any folder: the words after the node and the tool's file, as L.linePrefix heads them. */
+export const toolLine = (words) => `${linePrefix({ node: process.execPath, tool: rel('tools', 'handoff.mjs'), programs: programsDir(), win: WIN })} ${words}`
+
 function programPlaces(kind) {
   const root = programsDir()
   if (!root) return []
