@@ -37,8 +37,8 @@ describe('the render job in the workflow', () => {
     expect(job).not.toMatch(/token|TOKEN|permissions|contents: write|secrets/)
     expect(job).toContain('handoff-proof\\render.ps1"')
     expect(job).toContain('stage-zero-verdict.mjs" "$RUNNER_TEMP/proof-out" windows-render "$PROOF_EXPECT"')
-    expect(code).toContain('\n    needs: [stage-zero, render]\n')
-    expect(code).toContain('\n      PROOF_JOBS: windows-stage-zero,windows-render\n')
+    expect(code).toContain('\n    needs: [stage-zero, send, send-cases, render]\n')
+    expect(code).toContain('\n      PROOF_JOBS: windows-stage-zero,windows-send,windows-send-cases,windows-render\n')
     const wanted = (/\n      PROOF_EXPECT: (.*)/.exec(job)?.[1] ?? '').split(',')
     const ran = [...new Set([...flow.matchAll(/\b(?:Line|Builder-Says|Pc-Says) ['"]([a-z0-9$-]+)['"]/g)].map((m) => m[1]))]
     expect(ran.slice(0, 2)).toEqual(['chrome-folders-first', 'kickoff-$i'])

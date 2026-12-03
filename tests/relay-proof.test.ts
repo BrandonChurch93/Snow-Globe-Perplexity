@@ -152,7 +152,8 @@ describe('the stage zero job in the workflow', () => {
   it('runs only when it is asked for by name, and then no other job of the proof runs', () => {
     expect(jobNames).toContain('stage-zero')
     expect(jobNames.at(-1)).toBe('verdicts')
-    for (const name of jobNames.slice(0, -1)) expect(jobOf(name), name).toContain(`\n    if: \${{ inputs.only == '${name}' }}\n`)
+    // the cases of the sending run beside the job that sends, at its word; every other job has a word of its own
+    for (const name of jobNames.slice(0, -1)) expect(jobOf(name), name).toContain(`\n    if: \${{ inputs.only == '${name === 'send-cases' ? 'send' : name}' }}\n`)
     expect(code.slice(0, code.indexOf('\njobs:\n'))).not.toMatch(/\n  (push|schedule|pull_request)/)
   })
 

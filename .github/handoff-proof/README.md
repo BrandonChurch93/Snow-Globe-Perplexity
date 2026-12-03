@@ -1,19 +1,24 @@
 # The helpers of the proof workflow
 
 `.github/workflows/handoff-proof.yml` proves the handoff of the render at 3840 x 2160 on a hosted Windows machine,
-in Windows PowerShell 5.1. It starts by hand alone. The input `only` names which of the two proving jobs runs, and
-with no word there neither runs. The last job, `the verdicts`, runs every time.
+in Windows PowerShell 5.1. It starts by hand alone. The input `only` names which of the proving jobs run, and
+with no word there none runs. The word `send` runs two jobs, `send` and `send-cases`. The last job, `the verdicts`,
+runs every time.
 
 | job | what it proves |
 | --- | --- |
 | `stage-zero` | the lines of the kickoff and of the channel's page: the folders, the gate, the first doctor, the programs of the render, the entries and the wait. With the input `relay` it runs them on a channel branch |
 | `render` | the lines of `RENDER-ON-YOUR-PC.md`, from the check of the pin to the yes for the sending |
+| `send` | the same lines with the pin of the render in the folder of the film, and after the yes the sending by `SEND-THE-FILMS.md`, as a Builder entry `SEND TOOLS` names it with the commit of the run: both small films go to a branch of the fixture on GitHub |
+| `send-cases` | beside it, the launcher of the sending with the sender itself in the cases of its list: stop, no line of JSON, new-clone, wait, a call out of time, a hard end |
 
 | file | what it does |
 | --- | --- |
 | `proof.ps1` | runs one line exactly as written, again while it answers RUNNING, and notes what came of it |
 | `stage-zero.ps1`, `stage-zero-channel.ps1` | the flow of the job `stage-zero` |
-| `render.ps1` | the flow of the job `render` |
+| `render.ps1` | the flow of the job `render`, and of the job `send` up to the yes for the sending |
+| `send.ps1` | the flow of the job `send` from the Builder entry `SEND TOOLS` to the entry THE FILES ARE SENT |
+| `send-cases.ps1`, `send-cases.mjs` | the flow of the job `send-cases` and the program that lays its film and runs its cases |
 | `held.mjs` | a measure of the job `render` that makes no verdict: what Node does with a file that another process holds |
 | `stage-zero-lines.mjs` | takes the lines of a fenced block out of a text, by the heading it stands under |
 | `stage-zero-verdict.mjs` | reads what the lines of a job did and writes its verdict |
@@ -125,6 +130,38 @@ What it measures and makes no verdict of:
   must refuse, shows that the policy is in force there. The page's two lines for Node use the same two commands.
   MEASURED at 5036cb2 on the hosted machine, whose own shell ran `Unrestricted`: both lines passed under both
   policies.
+
+## What the jobs `send` and `send-cases` put in place of the real job
+
+The job `send` runs everything the job `render` runs, so everything above holds for it too. The folder of the film
+takes the pin of the render, which the workflow names, where the job `render` takes the commit of its run. After the
+yes for the sending its notes name what stands in for the real job:
+
+- The Builder of the proof is the flow. Its entry carries the line `SEND TOOLS` with the commit of the run, the path
+  of the page, and the 64 characters after the word `SENDER`, which the flow reads off its own checkout of that
+  commit with `node tools/send-films.mjs digest`. The flow then reads all three back out of the waiting line.
+- The four lines of the kickoff that make `send\` run after the yes for the sending; on the PC they run in step 5 of
+  the kickoff, before the render.
+- The line of the page is run as it lies in `send\`, with the 64 characters of the Builder entry and the 40
+  characters of the RENDER PIN entry. Two more words of it are other than on the page: the branch, a branch of the
+  fixture `rehearsal/654-parts-<number of the run>`, which the kickoff of the proof names under THE BRANCHES; and
+  the names, which are the two small films that the hosted machine drew, where the page has the films at
+  3840 x 2160.
+- The right to push comes from the token of the run, which `gh auth setup-git` hands to git after the render and
+  right before the sending. On the PC it is the owner's own sign in. No other job is given a token.
+- The entry THE SENDING GOES ON is due where the last entry is 20 minutes old. The two small films are sent in less,
+  so a run notes it as NOT RUN.
+
+The artifact `windows-send` holds, beside what the job `render` keeps, the record of the launcher under
+`send-films`, the line as it was run, the page as it lay in `send\`, and the two small films under `films`, so that
+the receiving end can hold what it joins against them byte for byte.
+
+The job `send-cases` lays a film of its own: two files of random bytes, a `check.json` of the shape the render's
+check writes, and a stand in for the word `pin` of the render's tool. The place of GitHub is a bare folder of the
+machine, one for each case. The launcher and the sender are those of the commit of the run. A push is held by a hook
+of that bare folder, a small program of Node that stays until the flow lets it go; Git for Windows starts it as a
+child of the receiving git, so the tree that the launcher must end reaches down to it. The whole sending is run once
+as a line of PowerShell, with the two dashes and the quoted words that the line of the page has.
 
 ## How a run is read
 

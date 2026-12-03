@@ -27,7 +27,10 @@ $Origin = 'C:\render\proof-origin.git'
 $Builder = 'C:\render\proof-builder'
 $BuilderText = 'C:\render\proof-builder-entry.txt'
 $Branch = 'relay/proof'
+# the commit of the render: the commit of the run, or, where the run names a pin of its own, that pin, so that the
+# folder of the film stands at the pin while the sending tools are those of the run's commit
 $Sha = $env:GITHUB_SHA
+if ($env:PROOF_PIN) { $Sha = $env:PROOF_PIN }
 # the commit the kickoff of the channel names for the tool and for the film, as the real channel has it: the commit
 # of the render is another one, so the two lines of the page move the folder of the film as they do on the PC
 $Kicked = '68c3083200c35731b7030f2a93f701cb40a497d1'
@@ -37,6 +40,9 @@ $env:STAGE_ZERO_TOOL_COMMIT = $Kicked
 $env:STAGE_ZERO_RELAY_BRANCH = $Branch
 $env:STAGE_ZERO_RENDER_BRANCH = 'render/4k'
 $env:STAGE_ZERO_PARTS_BRANCH = 'film/4k-parts'
+# the branch of the parts as the kickoff of this proof names it: a run that sends names a branch of the fixture
+if ($env:PROOF_PARTS_BRANCH) { $env:STAGE_ZERO_PARTS_BRANCH = $env:PROOF_PARTS_BRANCH }
+$PartsBranch = $env:STAGE_ZERO_PARTS_BRANCH
 $NodeSays = [string](node --version)
 $GitSays = ([string](git --version)) -replace '^git version ', ''
 $NoBom = New-Object System.Text.UTF8Encoding($false)
@@ -289,7 +295,7 @@ foreach ($i in 1, 3, 4, 5, 6, 7, 8) {
   if (-not $script:LastOk) { Leave 1 }
 }
 git init --quiet --bare $Origin 2>&1 | Out-Null
-Line 'channel-made' '0' "Set-Location $Root\tool; node $Root\tool\tools\relay.mjs init --tool $Kicked --repo $Origin --branch $Branch --render-branch render/4k --parts-branch film/4k-parts --dir $Builder --push" "(?m)^MADE: $Branch at [0-9a-f]{40} in .*, pushed$"
+Line 'channel-made' '0' "Set-Location $Root\tool; node $Root\tool\tools\relay.mjs init --tool $Kicked --repo $Origin --branch $Branch --render-branch render/4k --parts-branch $PartsBranch --dir $Builder --push" "(?m)^MADE: $Branch at [0-9a-f]{40} in .*, pushed$"
 Set-Location -LiteralPath $Here
 if (-not $script:LastOk) { Leave 1 }
 Note "A SUBSTITUTION OF THE PROOF: the channel is the branch $Branch of $Origin, a bare copy on this machine that stands where GitHub stands, made by the channel's own tool as the kickoff's commit $Kicked has it, with the texts of that commit. The Builder's entries come from this flow, out of a second clone, $Builder."
@@ -629,7 +635,12 @@ if ($changed) {
 } else {
   Note "MEASURED: the folders of the installed Chrome, $($ChromeDirs -join ' and '), hold the same $($ChromeBefore.Count) names after the last line of the tools as before the first doctor of the kickoff: no Chrome that the doctor of the kickoff or the render's tool started laid a name beside the binary"
 }
-Note 'NOT RUN: step 14 of the guide, the sending. The sending tools are no part of this commit; their own proof and the rehearsal of the channel run that line.'
+# the sending: by the page of the sending tools where the run asks for it, and left out everywhere else
+if ($env:PROOF_SEND) {
+  . (Join-Path $Help 'send.ps1')
+} else {
+  Note 'NOT RUN: step 14 of the guide, the sending. The job that sends runs it by the page of the sending tools; this job ends at the yes for the sending.'
+}
 
 # Two measures that make no verdict. What Node does with a file that another process holds open, with the tool's
 # patience and without it.

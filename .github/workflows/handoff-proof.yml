@@ -2,22 +2,24 @@
 # the kickoff, of the channel's page and of the guide RENDER-ON-YOUR-PC.md, exactly as written there.
 # It starts by hand alone (workflow_dispatch), and the input "only" names the job that runs: stage-zero for the
 # kickoff, the first doctor and the channel; render for the guide, from the check of the pin to the yes for the
-# sending. With no word there neither of them runs, and the last job runs all the same. It has no timer and starts
-# on no push.
+# sending; send for the same lines of the guide with the pin of the render in the folder of the film, and after the
+# yes the sending by the page of the sending tools, with the cases of the sending in a job beside it. With no word
+# there none of them runs, and the last job runs all the same. It has no timer and starts on no push.
 # Every job ends green whatever happens, the last one too: a red run sends a mail. So a green run means only that
 # the machines ran. The verdict of each job, PASS or FAIL with its first failing line, is written by a step that
 # always runs, to three places: the log, the file verdict.txt of the job's artifact, and the summary of the job.
 # The last job, the verdicts, needs every other job and gathers their verdicts into one table in the summary of the
 # run: one row a job, PASS, FAIL or NOT RUN. A job whose verdict is missing is a row NOT RUN, never a PASS.
 # A line that is made to fail (the expect list names it) and did fail is a passing line of its verdict.
-# It uses no secret.
+# It uses no secret. One job, the one that sends, is given the token of its run with the leave to write, because it
+# pushes the parts of two small films to a branch of the fixture; every other job reads only.
 name: handoff proof
 
 on:
   workflow_dispatch:
     inputs:
       only:
-        description: 'the job that runs: stage-zero for the kickoff, the first doctor and the channel; render for the lines of the guide'
+        description: 'the job that runs: stage-zero for the kickoff, the first doctor and the channel; render for the lines of the guide; send for the sending by its page, after the lines of the guide, with its cases beside it'
         required: false
         default: ''
       relay:
@@ -89,6 +91,125 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  # The sending on a hosted Windows machine: the lines of the guide as the job of the render runs them, with the pin
+  # of the render in the folder of the film, and after the yes for the sending the page of the sending tools, as a
+  # Builder entry names it with the commit of this run. The parts of the two small films go to a branch of the
+  # fixture on GitHub, so this job alone is given the token of its run with the leave to write.
+  send:
+    name: windows-send
+    if: ${{ inputs.only == 'send' }}
+    runs-on: windows-latest
+    timeout-minutes: 240
+    permissions:
+      contents: write
+    env:
+      PROOF_MODE: send
+      PROOF_SEND: '1'
+      PROOF_PIN: 49d65524465c41336350f00fb5a2e24700562e7c
+      PROOF_PARTS_BRANCH: rehearsal/654-parts-${{ github.run_number }}
+      PROOF_EXPECT: chrome-folders-first,kickoff-1,kickoff-3,kickoff-4,kickoff-5,kickoff-6,kickoff-7,kickoff-8,channel-made,kickoff-2,gate,chrome-folders-before,first-doctor,film-init,film-autocrlf,film-remote,film-fetch,film-checkout,npm-ci,build,build-mark,film-clean,builder-pin,wait-pin,pin-fetch,pin-checkout,pin-unfilled,pin,setup,doctor-first,ffmpeg-folder,ffmpeg-download,ffmpeg-sum,ffmpeg-unpack,ffmpeg-version,doctor-without-a-card,doctor,doctor-ended-at-its-limit,doctor-after-the-limit,say-machine,test,say-test,builder-word,approve-render,render-started,render-names-the-word,builder-stop,render-stopped,wait-stop,say-stopped,render-held,builder-go-render,builder-word-again,render,say-render,check,say-check,approve-send-held,builder-go-send,approve-send,status,owner-clears-temp,chrome-folders-after,send-init,send-autocrlf,send-remote,send-sparse,builder-send-tools,wait-send-tools,send-tools-fetch,send-tools-checkout,say-sending-begins,send,say-sent,send-again
+    steps:
+      - name: the helpers of the proof
+        continue-on-error: true
+        uses: actions/checkout@v4
+        with:
+          path: _proof
+          persist-credentials: false
+          sparse-checkout: |
+            .github
+            tools
+
+      - name: the lines of the guide and of the page of the sending, in Windows PowerShell
+        continue-on-error: true
+        timeout-minutes: 225
+        shell: powershell
+        env:
+          PROOF_TOKEN: ${{ github.token }}
+        run: '& "$env:GITHUB_WORKSPACE\_proof\.github\handoff-proof\render.ps1"'
+
+      # always runs; writes the verdict to the log, to verdict.txt and to the summary of the job; cannot end the job red
+      - name: the verdict
+        if: always()
+        continue-on-error: true
+        shell: bash
+        run: node "$GITHUB_WORKSPACE/_proof/.github/handoff-proof/stage-zero-verdict.mjs" "$RUNNER_TEMP/proof-out" windows-send "$PROOF_EXPECT"
+
+      - name: the reports
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-send
+          path: ${{ runner.temp }}/proof-out
+          if-no-files-found: warn
+          retention-days: 14
+
+      # the verdict alone, small, for the table of the last job
+      - name: the verdict for the table
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: verdict-windows-send
+          path: ${{ runner.temp }}/proof-out/verdict.txt
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # The cases of the sending, beside the job that sends and in the same run: the launcher with the sender itself, on
+  # a film that the job lays, with a bare folder of the machine in the place of GitHub. It is given no leave to write.
+  send-cases:
+    name: windows-send-cases
+    if: ${{ inputs.only == 'send' }}
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      PROOF_MODE: send-cases
+      PROOF_EXPECT: cases-laid,case-whole-in-powershell,case-whole-received,case-stop,case-no-json,case-new-clone-file,case-new-clone-mark,case-wait,case-out-of-time,case-hard-end,cases
+    steps:
+      - name: the helpers of the proof
+        continue-on-error: true
+        uses: actions/checkout@v4
+        with:
+          path: _proof
+          persist-credentials: false
+          sparse-checkout: |
+            .github
+            tools
+
+      - name: the cases of the sending, in Windows PowerShell
+        continue-on-error: true
+        timeout-minutes: 40
+        shell: powershell
+        run: '& "$env:GITHUB_WORKSPACE\_proof\.github\handoff-proof\send-cases.ps1"'
+
+      # always runs; writes the verdict to the log, to verdict.txt and to the summary of the job; cannot end the job red
+      - name: the verdict
+        if: always()
+        continue-on-error: true
+        shell: bash
+        run: node "$GITHUB_WORKSPACE/_proof/.github/handoff-proof/stage-zero-verdict.mjs" "$RUNNER_TEMP/proof-out" windows-send-cases "$PROOF_EXPECT"
+
+      - name: the reports
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-send-cases
+          path: ${{ runner.temp }}/proof-out
+          if-no-files-found: warn
+          retention-days: 14
+
+      # the verdict alone, small, for the table of the last job
+      - name: the verdict for the table
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: verdict-windows-send-cases
+          path: ${{ runner.temp }}/proof-out/verdict.txt
+          if-no-files-found: ignore
+          retention-days: 14
+
   # The guide on a hosted Windows machine. The channel is a bare copy on the machine, and the switches of the tool's
   # own tests let software draw at the small size: the notes of the job name each such substitution.
   render:
@@ -149,12 +270,12 @@ jobs:
   # is a row NOT RUN, never a PASS. It ends green too: a green run means only that the machines ran.
   verdicts:
     name: the verdicts
-    needs: [stage-zero, render]
+    needs: [stage-zero, send, send-cases, render]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
-      PROOF_JOBS: windows-stage-zero,windows-render
+      PROOF_JOBS: windows-stage-zero,windows-send,windows-send-cases,windows-render
     steps:
       - name: the helpers of the proof
         continue-on-error: true
