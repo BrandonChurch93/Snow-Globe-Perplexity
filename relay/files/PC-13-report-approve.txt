@@ -1,0 +1,13 @@
+Snow Globe Seasons: the render handoff, "approve"
+written    2026-12-03T08:52:10.459Z
+clone      ~/workspace/rehearsal-627/film
+commit     02b446cf60ba1899c8f8cb9ae57957b81d8d5471
+tool       tools/handoff.mjs, the word approve, Node v20.20.2 on linux x64
+NOTE       this was a run of the tool's own tests (software, small, linux). It is no run of the film
+----------------------------------------------------------------------------------------------------
+the yes for send: by the kickoff
+----------------------------------------------------------------------------------------------------
+WHERE THE FILES ARE, each by its whole path:
+  THE REPORT   ~/workspace/rehearsal-627/film/out/work/handoff/report-approve.txt
+----------------------------------------------------------------------------------------------------
+PASS: the check of the files passed, and the kickoff is the owner's word for the whole job. Recorded in approve-send.json: the yes for send came by the kickoff

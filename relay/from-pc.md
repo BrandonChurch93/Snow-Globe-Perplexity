@@ -103,3 +103,11 @@ PASS: both films are whole and proven: "Snow Globe Seasons - With Prompt - 960x5
 Nine checks passed, including every frame of the shared 4,608-frame cut. This is the 960 x 540 fixture check for rehearsal, not a 3840 x 2160 delivery check.
 
 END OF ENTRY 12
+
+## PC 13, 1:52 AM Mountain, December 3
+
+After BUILDER 4. 08:52:10 UTC, THE YES FOR SENDING IS RECORDED.
+PASS: the check of the files passed, and the kickoff is the owner's word for the whole job. Recorded in approve-send.json: the yes for send came by the kickoff
+I am waiting for the whole Builder entry that names SEND TOOLS and the line for these two fixtures.
+
+END OF ENTRY 13
