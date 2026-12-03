@@ -51,6 +51,9 @@ const USAGE = `film-parts ${P.VERSION}: films through a branch, in parts under 5
         While it works, the file ${P.NAME}.at-work in the git folder of the parts folder names the call: a second
         send in the same parts folder ends with code 39 before it changes anything there. The mark of a call
         that was ended hard is taken over by the next call.
+        git's own lock there (shallow.lock, which a fetch that is ended hard leaves behind) is another thing.
+        Where the tool ended that fetch itself and saw its end, it takes the file away. Any other is named
+        with code 39 and not touched: nobody can see from here whether a git still fetches there.
         On Windows git works only so deep: a parts folder or a scratch place whose git folder would pass
         ${P.WIN_GIT_MOST} characters, and a render checkout deeper than ${P.WIN_START_MOST}, end the call with code 2 before git is called.
         The record and every film it names must really lie in --film, with every link followed (code 11).
@@ -99,7 +102,7 @@ Codes: 0 done, 2 a switch is wrong, 3 RUNNING, 10 pin check not passed, 11 check
 21 a push kept failing, 22 origin refused by a rule, 23 the branch moved, 24 the branch holds what the tool did not put there,
 30 manifest wrong, 31 no finished mark yet, 32 part missing, 33 part too many, 34 part wrong, 35 whole file wrong,
 36 the target is there already, 37 no file of that name, 38 no such branch,
-39 another join is at work on the target, or another send in the parts folder,
+39 another join is at work on the target, or another send in the parts folder, or git's own lock stands there,
 40 git missing or failed, or a setting of the machine sends git elsewhere than the call named,
 41 fetch failed, 42 the system refused a step on the disk,
 43 origin hands out no branch without its files, or no part by itself (no part was fetched).

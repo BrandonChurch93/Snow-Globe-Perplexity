@@ -3460,6 +3460,8 @@ describe('film-parts: what is fetched and read before a manifest is known has bo
     heldAtTheEnd(`a head of some 60 MiB at the sending end, ended at ${P.TIP_MOST} bytes`, m2.fetches[0].bytes, 40 * MIB)
     // nothing of it stays in the parts folder, and origin stands where it stood
     expect(fs.readdirSync(path.join(clone, '.git', 'objects', 'pack'))).toEqual([])
+    // nor git's lock on its list of shallow commits, which that fetch held when it was ended
+    expect(fs.existsSync(path.join(clone, '.git', 'shallow.lock'))).toBe(false)
     expect(headOf(origin)).toBe(head)
     expect(head).not.toBe(before)
   })
@@ -4679,5 +4681,135 @@ describe('film-parts: a mark changes hands under the right to it, and is never a
         expect(e.message).toContain(`the mark ${mark} was left by a call that was ended hard, and so were 3 calls in a row while they took it over: ${mark}.taking.taking.taking stands. Nothing is touched`)
       },
     )
+  })
+})
+
+describe("film-parts: git's own lock in the parts folder", () => {
+  /**
+   * git as it is, but a fetch ends as one does that is ended in the way that cannot be refused, which on Windows
+   * is every end of a tree: the lock that a fetch with --depth holds while its pack arrives stays in the git
+   * folder. The answer is what the tool's own run gives for such a fetch.
+   */
+  const endedHard = (lock: string, how: Record<string, boolean>) =>
+    watched((word_) => {
+      if (word_ !== 'fetch') return undefined
+      fs.writeFileSync(lock, '')
+      return Promise.resolve({ code: -1, stdout: Buffer.alloc(0), stderr: '', stalled: false, timeUp: false, atWord: false, over: false, missing: false, ...how })
+    })
+
+  it("a fetch of the head that the tool ended and saw end leaves no lock of git's in the parts folder: the same line again goes on", async () => {
+    const { origin, f } = await ownOrigin()
+    const head = headOf(origin)
+    const root = room()
+    // a new parts folder for a branch that stands on origin: its head is not known there and is fetched
+    const clone = path.join(root, 'parts')
+    const lock = path.join(clone, '.git', 'shallow.lock')
+    // it gave no sign, was ended, and its end was seen
+    const w = endedHard(lock, { stalled: true, endSeen: true })
+    const e = await refused(sendIt(f, origin, clone, { git: w.git }).run)
+    expect(e.code).toBe(P.CODE.FETCH)
+    expect(e.message).toContain(`the head of ${BRANCH} could not be read from`)
+    expect(e.message).toContain('it gave no sign and was ended with all that it had started. Call the same line again')
+    expect(w.of('fetch').length).toBe(1)
+    expect(fs.existsSync(lock)).toBe(false)
+    // the same line again, with git as it is: nothing stands in the way of its fetch
+    const m = measured()
+    const r: any = await sendIt(f, origin, clone, { git: m.git }).run
+    expect(r.state).toBe('DONE')
+    expect(m.fetches.length).toBe(1)
+    expect(headOf(origin)).toBe(head)
+
+    // the same for a fetch that was ended past its bound: the branch is refused, and no lock stays behind
+    const clone2 = path.join(root, 'parts-2')
+    const lock2 = path.join(clone2, '.git', 'shallow.lock')
+    const w2 = endedHard(lock2, { over: true, endSeen: true })
+    const e2 = await refused(sendIt(f, origin, clone2, { git: w2.git }).run)
+    expect(e2.code).toBe(P.CODE.FOREIGN)
+    expect(fs.existsSync(lock2)).toBe(false)
+
+    // a fetch whose end could not be seen: a git may still write there, and its lock is left where it is
+    const clone3 = path.join(root, 'parts-3')
+    const lock3 = path.join(clone3, '.git', 'shallow.lock')
+    const w3 = endedHard(lock3, { stalled: true, endSeen: false })
+    const e3 = await refused(sendIt(f, origin, clone3, { git: w3.git }).run)
+    expect(e3.code).toBe(P.CODE.FETCH)
+    expect(e3.message).toContain('could not be seen')
+    expect(fs.existsSync(lock3)).toBe(true)
+  })
+
+  it("git's lock that stands in a parts folder is named before a fetch is started there: code 39, nothing is fetched, the file is not touched, and with the file gone the same line goes on", async () => {
+    const { origin, f } = await ownOrigin()
+    const head = headOf(origin)
+    const root = room()
+    const clone = path.join(root, 'parts')
+    const lock = path.join(clone, '.git', 'shallow.lock')
+    // a fetch of the head whose end could not be seen, as after a hard end in the middle of it: its lock stays
+    const w = endedHard(lock, { stalled: true, endSeen: false })
+    expect((await refused(sendIt(f, origin, clone, { git: w.git }).run)).code).toBe(P.CODE.FETCH)
+    fs.writeFileSync(lock, 'what git had written there\n')
+    // the same line again, twice, with git as it is: no fetch is started, and the file is as it was
+    for (let i = 0; i < 2; i++) {
+      const m = measured()
+      const e = await refused(sendIt(f, origin, clone, { git: m.git }).run)
+      expect(e.code).toBe(P.CODE.BUSY)
+      expect(e.code).toBe(39)
+      expect(e.message).toContain(`git's own lock ${lock} stands in the parts folder: a call was ended hard in the middle of a fetch there, or a git still fetches there; from here nobody can see which. Nothing was fetched and that file is not touched. If no git is at work in ${clone}, remove that file and call the same line again`)
+      expect(e.more.lock).toBe(lock)
+      expect(m.fetches.length).toBe(0)
+      expect(fs.readFileSync(lock, 'utf8')).toBe('what git had written there\n')
+    }
+    // the file taken away by hand: the same line goes on
+    fs.rmSync(lock)
+    const m = measured()
+    const r: any = await sendIt(f, origin, clone, { git: m.git }).run
+    expect(r.state).toBe('DONE')
+    expect(m.fetches.length).toBe(1)
+    expect(headOf(origin)).toBe(head)
+  })
+
+  it("git's lock of a fetch that the tool ended is taken away with the tool's patience: a program that holds the file for a moment does not leave it behind, and one that holds it on does", async () => {
+    const { origin, f } = await ownOrigin()
+    const root = room()
+    const real = { unlink: fs.unlinkSync, rm: fs.rmSync }
+    /** A send into a new parts folder whose fetch is ended and seen to end, while the system refuses to take the lock away `times` times. */
+    const withRefusals = async (name: string, times: number) => {
+      const clone = path.join(root, name)
+      const lock = path.join(clone, '.git', 'shallow.lock')
+      const w = endedHard(lock, { stalled: true, endSeen: true })
+      let refusals = 0
+      try {
+        // what Windows says while a scanner holds a file, by whichever of node's two ways the file is taken away
+        const held = (p2: fs.PathLike) => {
+          if (String(p2) !== lock || refusals >= times) return
+          refusals += 1
+          throw Object.assign(new Error('EBUSY: the system refused, unlink'), { code: 'EBUSY', syscall: 'unlink', errno: -1 })
+        }
+        vi.spyOn(fs, 'unlinkSync').mockImplementation((p2) => {
+          held(p2)
+          return real.unlink(p2)
+        })
+        vi.spyOn(fs, 'rmSync').mockImplementation((p2, o2) => {
+          held(p2)
+          return real.rm(p2, o2)
+        })
+        const e = await refused(sendIt(f, origin, clone, { git: w.git, patience: [1, 1, 1] }).run)
+        expect(e.code).toBe(P.CODE.FETCH)
+      } finally {
+        vi.restoreAllMocks()
+      }
+      return { clone, lock, refusals }
+    }
+    // refused twice, then let go: the file is gone, and the same line goes on
+    const a = await withRefusals('parts', 2)
+    expect(fs.existsSync(a.lock)).toBe(false)
+    expect(a.refusals).toBe(2)
+    expect(((await sendIt(f, origin, a.clone).run) as any).state).toBe('DONE')
+    // refused at every try (the first and the three that follow it): the file stays, and the next call names it
+    const b = await withRefusals('parts-2', 99)
+    expect(fs.existsSync(b.lock)).toBe(true)
+    expect(b.refusals).toBe(4)
+    const e = await refused(sendIt(f, origin, b.clone).run)
+    expect(e.code).toBe(P.CODE.BUSY)
+    expect(e.more.lock).toBe(b.lock)
   })
 })
