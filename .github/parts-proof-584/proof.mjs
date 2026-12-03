@@ -209,15 +209,16 @@ const steps = {
     note(`  the film: "${files[0].name}", ${files[0].bytes} bytes, SHA-256 ${files[0].sha256}`)
     // one part a push, so that a break can fall between the two parts
     const line = ['send', '--film', film, '--clone', parts, '--repo', REPO, '--branch', BRANCH, '--part-bytes', String(part), '--push-bytes', String(part), '--minutes', '0', '--author', AUTHOR, '--trailer', TRAILER, '--pin', PIN, '--names', files[0].name]
-    // the break falls one second into the work for the second part: pushes start at least 10 s apart, so it waits
-    // for what is left of those 10 s after the push of the first part, and one second more
+    // the break falls into the work for the second part: pushes start at least 10 s apart, so it waits for what is
+    // left of those 10 s after the push of the first part, and PROOF_BREAK_MS more (one second where none is named)
+    const extra = Number(process.env.PROOF_BREAK_MS || 1000)
     const gitBefore = gitPrograms()
-    const first = await tool(line, { breakAt: /^push \d+: [^\n]*\b1 part, [^\n]*\n/m, breakAfterMs: (out) => Math.max(0, 10 - Number(/\b1 part, \d+ bytes, ([0-9.]+) s/.exec(out)?.[1] ?? 0)) * 1000 + 1000, cap: 900 })
+    const first = await tool(line, { breakAt: /^push \d+: [^\n]*\b1 part, [^\n]*\n/m, breakAfterMs: (out) => Math.max(0, 10 - Number(/\b1 part, \d+ bytes, ([0-9.]+) s/.exec(out)?.[1] ?? 0)) * 1000 + extra, cap: 900 })
     const ended = Date.now()
     // does a program of git live on after the hard end? (the names alone are read, nothing else of a process)
     const gitAfter = gitPrograms()
     for (const l of first.lines) note(`  call 1: ${short(l, 300)}`)
-    if (first.broke) measured(`call 1 was ended hard (the tool and all it started, with no word to it) ${first.brokeAfterMs} ms after its first part was on origin, one second into the work for the second; it ended with code ${first.code} after ${first.seconds} s`)
+    if (first.broke) measured(`call 1 was ended hard (the tool and all it started, with no word to it) ${first.brokeAfterMs} ms after its first part was on origin, ${extra} ms into the work for the second; it ended with code ${first.code} after ${first.seconds} s`)
     else problem(`call 1 was not broken: code ${first.code} after ${first.seconds} s: ${first.err}`)
     if (/00002\.part/.test(first.lines.join('\n'))) problem('the break came too late for this machine: the call had already said that the push of its second part was over')
     if (gitAfter.error) note(`  the programs on the machine cannot be listed: ${gitAfter.error}`)
