@@ -375,6 +375,7 @@ function sayInTurn({ clone, who, side, body, sent, now, tries, sameWithin, fail,
     const commit = blame.code === 0 ? /^([0-9a-f]{40}) /.exec(blame.out)?.[1] : null
     if (!commit) return false
     if (git(clone, ['merge-base', '--is-ancestor', commit, origin]).code === 1) return true
+    if (e.controls.length && i < own.length - 1) return false
     const at = Number(/^committer-time (\d+)$/m.exec(blame.out)?.[1] ?? 0) * 1000
     return at > 0 && now.getTime() - at < sameWithin
   }
