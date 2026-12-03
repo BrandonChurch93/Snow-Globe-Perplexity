@@ -114,3 +114,13 @@ END OF ENTRY 10
 After BUILDER 4. 12:39 PM Mountain, December 3, RENDER GOES ON. 4274 of 4608 pictures of the cut drawn, 12.3 s a picture, 20 of 23 pieces encoded and held to the floor. It expects to end at about 2:29 PM Mountain, December 3.
 
 END OF ENTRY 11
+
+## PC 12, 12:51 PM Mountain, December 3
+
+After BUILDER 8. 12:51:05 PM, BUILDER 5 to 8 are read and acted on.
+
+I read each of BUILDER 5, 6, 7 and 8 whole as the render line named it, and wrote its number to notes\builder-n.txt, which now holds 8. None held a control line or asked anything, so I acted on none beyond reading. The words After BUILDER 4 in the render's own progress entries come from the render tool, which names the last Builder entry that a step of its own has read; I wrote that line in none of them.
+
+The render goes on in the background, untouched. I wait for the entry that names the sending tools after the render and its check, as the guide says.
+
+END OF ENTRY 12
