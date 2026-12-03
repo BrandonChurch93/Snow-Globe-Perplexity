@@ -43,6 +43,8 @@ const USAGE = `film-parts ${P.VERSION}: films through a branch, in parts under 5
         The address is https or ssh, or a folder of this machine. Another way (http, git, a helper named in
         the address) and an address with a name or a word of access inside it end every word with code 2
         before git is called with it; git itself is told to take no other way either.
+        On Windows git works only so deep: a parts folder or a scratch place whose git folder would pass
+        ${P.WIN_GIT_MOST} characters, and a render checkout deeper than ${P.WIN_START_MOST}, end the call with code 2 before git is called.
         The record and every film it names must really lie in --film, with every link followed (code 11).
         --pin names the render commit and --names the films that were asked for (more than one divided by /):
         a record of another pin or of other films ends the call with code 11 before the pin check is begun.

@@ -2767,3 +2767,65 @@ describe('film-parts: the scratch place', () => {
     expect(fs.existsSync(`${out}.unfinished`)).toBe(false)
   })
 })
+
+describe('film-parts: deep folders on Windows', () => {
+  // what was measured on a hosted Windows machine: git works with a git folder of 203 characters and fails at 237
+  // ("'$GIT_DIR' too big", "Filename too long"), and no program can be started in a folder of 305 characters
+  const deep = (root: string, name: string, length: number) => path.join(root, name, 'x'.repeat(length - root.length - name.length - 2))
+
+  it('send says in one line that a folder lies too deep, before it reads or makes anything (code 2); elsewhere depth stops nothing', async () => {
+    const root = room()
+    const origin = makeOrigin(root)
+    const clone = deep(root, 'parts', P.WIN_GIT_MOST - 4)
+    expect(clone.length).toBe(P.WIN_GIT_MOST - 4)
+    const f = makeFilm(root, { 'One.mp4': randomBytes(PART + 3) })
+    // the parts folder: its git folder (five characters more) would lie one character too deep
+    const e = await refused(sendIt(f, origin, clone, { platform: 'win32' }).run)
+    expect(e.code).toBe(P.CODE.USAGE)
+    expect(e.message).toContain(`lies too deep for git on Windows: its git folder would have ${P.WIN_GIT_MOST + 1} characters`)
+    expect(e.message).toContain('Name a shorter folder with --clone')
+    expect(pinCalls(f.film)).toEqual([])
+    expect(fs.existsSync(path.join(root, 'parts'))).toBe(false)
+    // the render checkout: the pin check is a program that must be started in it
+    const far = makeFilm(root, { 'One.mp4': randomBytes(PART + 3) }, path.join('film-deep', 'y'.repeat(P.WIN_START_MOST - root.length - 10)))
+    expect(far.film.length).toBe(P.WIN_START_MOST + 1)
+    const e2 = await refused(sendIt(far, origin, path.join(root, 'parts'), { platform: 'win32' }).run)
+    expect(e2.code).toBe(P.CODE.USAGE)
+    expect(e2.message).toContain(`lies ${P.WIN_START_MOST + 1} characters deep`)
+    expect(e2.message).toContain('Take the render into a shorter folder')
+    expect(pinCalls(far.film)).toEqual([])
+    expect(fs.existsSync(path.join(root, 'parts'))).toBe(false)
+    expect(headOf(origin)).toBe(null)
+    // one character less each, and the same lines send on that system
+    const fits = makeFilm(root, { 'One.mp4': randomBytes(PART + 3) }, path.join('film-fits', 'y'.repeat(P.WIN_START_MOST - root.length - 11)))
+    expect(fits.film.length).toBe(P.WIN_START_MOST)
+    const cloneFits = deep(root, 'parts-fit', P.WIN_GIT_MOST - 5)
+    expect(await sendIt(fits, origin, cloneFits, { platform: 'win32' }).run).toMatchObject({ ok: true, state: 'DONE' })
+    // on a system without that bound the deep folders are taken as they are
+    if (process.platform !== 'win32') expect(await sendIt(far, makeOrigin(root, 'second.git'), clone).run).toMatchObject({ ok: true, state: 'DONE' })
+  })
+
+  it('join and sums say the same of a scratch place, and leave nothing in it (code 2)', async () => {
+    const s = await theSending()
+    const root = room()
+    const first = [...s.f.files.keys()][0]
+    const out = path.join(root, 'joined.mp4')
+    // the tool's own folder in the scratch place and a part's folder in that come on top of the named place
+    const scratch = deep(root, 'scratch', P.WIN_GIT_MOST - 30)
+    const e = await refused(P.sums({ repo: s.origin, branch: BRANCH, scratch, platform: 'win32' }))
+    expect(e.code).toBe(P.CODE.USAGE)
+    expect(e.message).toMatch(/lies too deep for git on Windows: a part's folder in it would have \d+ characters/)
+    expect(e.message).toContain('Name a shorter one with --scratch')
+    const w = watched()
+    const e2 = await refused(P.join({ repo: s.origin, branch: BRANCH, name: first, out, scratch, git: w.git, platform: 'win32' }))
+    expect(e2.code).toBe(P.CODE.USAGE)
+    expect(w.calls).toEqual([])
+    expect(fs.existsSync(path.join(root, 'scratch'))).toBe(false)
+    expect(fs.existsSync(`${out}.unfinished`)).toBe(false)
+    // a place short enough for both is taken
+    const short = path.join(root, 's')
+    expect(short.length + 60).toBeLessThan(P.WIN_GIT_MOST)
+    expect(await P.sums({ repo: s.origin, branch: BRANCH, scratch: short, platform: 'win32' })).toMatchObject({ ok: true, state: 'DONE' })
+    if (process.platform !== 'win32') expect(await P.sums({ repo: s.origin, branch: BRANCH, scratch })).toMatchObject({ ok: true, state: 'DONE' })
+  })
+})

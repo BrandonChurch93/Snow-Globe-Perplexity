@@ -67,6 +67,16 @@ export const GAP_SECONDS = 10
 export const STALL_SECONDS = 600
 /** The room that must stay free beside what is written. */
 export const ROOM_MARGIN = 64 * MIB
+/**
+ * DEEP FOLDERS ON WINDOWS. Measured on a hosted Windows machine (git 2.56.1.windows.1, long paths switched on for
+ * the system, core.longpaths handed to git on every call): git works with a git folder of 203 characters and fails
+ * at 237 ("'$GIT_DIR' too big", "Filename too long"); and no program can be started in a folder of 305
+ * characters, which the pin check needs. There this tool says so in a line of its own, before it calls git or
+ * starts the check, at bounds on the safe side of what was measured. Files of any depth are read and written by
+ * node itself, which knows no such bound: --out may lie as deep as it likes.
+ */
+export const WIN_GIT_MOST = 200
+export const WIN_START_MOST = 240
 /** A call of send ends by itself after about this many minutes and answers RUNNING; the same line goes on. 0: no end. */
 export const MINUTES = 8
 
@@ -1279,6 +1289,11 @@ async function sending(o, ctx) {
   const clone = path.resolve(o.clone)
   const branch = o.branch
   if (!fs.existsSync(film)) fail(CODE.USAGE, `--film ${film} is not there`)
+  if ((o.platform ?? process.platform) === 'win32') {
+    if (film.length > WIN_START_MOST) fail(CODE.USAGE, `the render checkout ${film} lies ${film.length} characters deep. The pin check is a program that is started in it, and on Windows this tool starts none in a folder deeper than ${WIN_START_MOST} characters (measured: at 305 none can be started). Take the render into a shorter folder`)
+    const gitFolder = path.join(clone, '.git')
+    if (gitFolder.length > WIN_GIT_MOST) fail(CODE.USAGE, `the parts folder ${clone} lies too deep for git on Windows: its git folder would have ${gitFolder.length} characters, and this tool goes up to ${WIN_GIT_MOST} there (measured: git works at 203 and fails at 237). Name a shorter folder with --clone`)
+  }
   if (o.pin !== undefined && (typeof o.pin !== 'string' || !hex(40).test(o.pin))) fail(CODE.USAGE, '--pin wants the 40 hex of the render commit, in small letters')
   if (o.names !== undefined && (!Array.isArray(o.names) || !o.names.length || o.names.some((n) => typeof n !== 'string' || !n || /[\\/]/.test(n)) || new Set(o.names).size !== o.names.length))
     fail(CODE.USAGE, '--names wants the names of the films, each once and without a folder; more than one divided by /')
@@ -1692,8 +1707,14 @@ const SCRATCH_NAME = new RegExp(`^${NAME}-([a-z0-9]+)-([0-9]{1,15})-[A-Za-z0-9]{
  * A limit: two machines of one name that share a scratch place cannot see each other's processes. Then a living
  * call can lose its folder; it ends with a line and a code, and the same line goes on behind the last proven part.
  */
-function makeScratch(named, keep, isAlive = alive) {
+function makeScratch(named, keep, isAlive = alive, platform = process.platform) {
   const parent = named ? path.resolve(named) : os.tmpdir()
+  const prefix = keep ? `${NAME}-kept-` : `${NAME}-${HOST}-${process.pid}-`
+  // on Windows git works only so deep (see WIN_GIT_MOST): said here, before the place is made or git is called
+  if (platform === 'win32') {
+    const n = path.join(parent, `${prefix}000000`, 'part-000000').length
+    if (n > WIN_GIT_MOST) fail(CODE.USAGE, `the scratch place ${parent} lies too deep for git on Windows: a part's folder in it would have ${n} characters, and this tool goes up to ${WIN_GIT_MOST} there (measured: git works at 203 and fails at 237). Name a shorter one with --scratch`)
+  }
   // a place that cannot be made or written in is a refusal with its own line: nothing was fetched, nothing is lost
   const unusable = (e) => fail(CODE.DISK, `the scratch place ${parent} cannot be used: the system says ${e?.code ?? 'no'} at ${e?.syscall ?? 'its making'}. Nothing was fetched. Name another with --scratch`)
   try {
@@ -1721,7 +1742,7 @@ function makeScratch(named, keep, isAlive = alive) {
     }
   }
   try {
-    return { dir: fs.mkdtempSync(path.join(parent, keep ? `${NAME}-kept-` : `${NAME}-${HOST}-${process.pid}-`)), removed }
+    return { dir: fs.mkdtempSync(path.join(parent, prefix)), removed }
   } catch (e) {
     return unusable(e)
   }
@@ -2022,7 +2043,7 @@ const about = (s) => ({ repo: s.shown, head: s.head, finished: s.finished, verce
  */
 export async function sums(o) {
   const started = Date.now()
-  const { dir: scratch, removed: leftoversRemoved } = makeScratch(o.scratch, o.keepScratch, o.alive)
+  const { dir: scratch, removed: leftoversRemoved } = makeScratch(o.scratch, o.keepScratch, o.alive, o.platform)
   let peak = 0
   try {
     const s = await openSending(o, scratch)
@@ -2093,7 +2114,7 @@ export async function join(o) {
   const started = Date.now()
   if (!o.name) fail(CODE.USAGE, 'join wants --name "<file name>"')
   if (!o.out) fail(CODE.USAGE, 'join wants --out <path>')
-  const { dir: scratch, removed: leftoversRemoved } = makeScratch(o.scratch, o.keepScratch, o.alive)
+  const { dir: scratch, removed: leftoversRemoved } = makeScratch(o.scratch, o.keepScratch, o.alive, o.platform)
   let giveBack = () => {}
   try {
     const s = await openSending(o, scratch)
