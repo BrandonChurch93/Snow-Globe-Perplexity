@@ -241,8 +241,25 @@ function cli(args: string[], cwd?: string) {
  * So three things hold together: the number is written whole (WHOLE), it is taken only where the file holds a
  * number of a program and nothing else (numberIn), and nothing is ended by a number that is none (endNow).
  */
-/** For a program that stands in (the text of a function of its own): a file is there under its name only with all of its text. */
-const WHOLE = `const whole = (file, text) => {\n  fs.writeFileSync(file + '.part', text)\n  fs.renameSync(file + '.part', file)\n}`
+/**
+ * For a program that stands in (the text of a function of its own): a file is there under its name only with all
+ * of its text. Windows may refuse the step that gives the name for a moment, while another program (a scanner,
+ * an indexer) holds the file that was just written: EPERM, EBUSY or EACCES. The step is tried again with the
+ * tool's own patience. A refusal that lasts is thrown on: the program ends, and the test that waits for it says so.
+ */
+const WHOLE = [
+  `const whole = (file, text) => {`,
+  `  fs.writeFileSync(file + '.part', text)`,
+  `  for (const wait of ${JSON.stringify([...P.PATIENCE_MS, 0])}) {`,
+  `    try {`,
+  `      return fs.renameSync(file + '.part', file)`,
+  `    } catch (e) {`,
+  `      if (!wait || !['EPERM', 'EBUSY', 'EACCES'].includes(e?.code)) throw e`,
+  `      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, wait)`,
+  `    }`,
+  `  }`,
+  `}`,
+].join('\n')
 /** The number of a program that a file holds: digits of a whole number above 1 and nothing else. Null for anything else, and for no file. */
 function numberIn(file: string): number | null {
   let text: string
@@ -4265,10 +4282,12 @@ describe('film-parts: the tests take the number of a program from a file only wh
       expect(hookPid(origin)).toBe(hook.pid)
       expect(await outerEnded).toBe(0)
       expect(await hookEnded).toBe(3)
-      const by = (name: string) => looked().filter((r) => r.name === name)
-      expect(by('inner.pid')).toEqual([{ name: 'inner.pid', there: false, text: String(inner.pid) }])
-      expect(by('outer.pid')).toEqual([{ name: 'outer.pid', there: false, text: String(outer.pid) }])
-      expect(by('hook.pid')).toEqual([{ name: 'hook.pid', there: false, text: String(hook.pid) }])
+      for (const [name, pid] of [['inner.pid', inner.pid], ['outer.pid', outer.pid], ['hook.pid', hook.pid]] as const) {
+        // (one step where the system does not refuse it, more where it does for a moment: each found the same)
+        const steps = looked().filter((r) => r.name === name)
+        expect(steps.length).toBeGreaterThanOrEqual(1)
+        expect(steps).toEqual(steps.map(() => ({ name, there: false, text: String(pid) })))
+      }
       // nothing is left beside the names
       for (const dir of [path.join(root, 'apart'), path.join(root, 'left'), origin]) expect(fs.readdirSync(dir).filter((n) => n.endsWith('.part'))).toEqual([])
     } finally {
@@ -4279,6 +4298,46 @@ describe('film-parts: the tests take the number of a program from a file only wh
       if (l.stands('inner')) endNow(l.pid('inner'))
     }
     for (const pid of [inner.pid!, ...pids]) expect(await goneWithin(pid, 5000)).toBe(true)
+  })
+
+  it('the step that gives the name is tried again with the tool\'s patience where the system refuses it for a moment (Windows); a refusal that lasts, or one of another kind, is thrown on', () => {
+    const root = room()
+    /** The function of the programs that stand in, on a disk that refuses the step so often, with a clock that notes the waits and waits for none. */
+    const onDisk = (refusals: string[]) => {
+      const waits: number[] = []
+      let tries = 0
+      const disk = {
+        writeFileSync: fs.writeFileSync,
+        renameSync: (from: string, to: string) => {
+          tries += 1
+          const code = refusals.shift()
+          if (code) throw Object.assign(new Error(`${code}: the step that gives the name`), { code })
+          fs.renameSync(from, to)
+        },
+      }
+      const clock = { wait: (_held: Int32Array, _at: number, _is: number, ms: number) => void waits.push(ms) }
+      const whole: (file: string, text: string) => void = new Function('fs', 'Atomics', `${WHOLE}\nreturn whole`)(disk, clock)
+      return { whole, waits, tries: () => tries }
+    }
+    // not refused: one step, no wait
+    const plain = onDisk([])
+    plain.whole(path.join(root, 'plain.pid'), '4321')
+    expect([plain.tries(), plain.waits, fs.readFileSync(path.join(root, 'plain.pid'), 'utf8')]).toEqual([1, [], '4321'])
+    // refused twice, as a scanner does it, and then let go: the name is there with all of its text, after two waits
+    const twice = onDisk(['EPERM', 'EBUSY'])
+    twice.whole(path.join(root, 'twice.pid'), '4321')
+    expect([twice.tries(), twice.waits, fs.readFileSync(path.join(root, 'twice.pid'), 'utf8')]).toEqual([3, P.PATIENCE_MS.slice(0, 2), '4321'])
+    expect(fs.existsSync(path.join(root, 'twice.pid.part'))).toBe(false)
+    // refused for good: thrown on after the tool's waits, each of them once, and nothing stands under the name
+    const forGood = onDisk(Array(20).fill('EACCES'))
+    expect(() => forGood.whole(path.join(root, 'for-good.pid'), '4321')).toThrow(/EACCES/)
+    expect([forGood.tries(), forGood.waits]).toEqual([P.PATIENCE_MS.length + 1, P.PATIENCE_MS])
+    expect(fs.existsSync(path.join(root, 'for-good.pid'))).toBe(false)
+    // a refusal of another kind is not one of a moment: thrown on at once
+    const other = onDisk(['ENOSPC'])
+    expect(() => other.whole(path.join(root, 'other.pid'), '4321')).toThrow(/ENOSPC/)
+    expect([other.tries(), other.waits]).toEqual([1, []])
+    expect(fs.existsSync(path.join(root, 'other.pid'))).toBe(false)
   })
 })
 
