@@ -277,6 +277,38 @@ function encodeChild(ctx, { marks, mode, rate, dir, first, last, out = null, onS
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
 /**
+ * Raw pixels, held against their size before anything reads them: the count of bytes must be width x height x
+ * channels. What reads raw pixels takes a buffer that is longer than it was told without a word and gives a damaged
+ * picture with the right size, so every place of this file that reads or composes raw pixels asks here first.
+ * @template {{ length: number }} T
+ * @param {T} data
+ * @param {number} width
+ * @param {number} height
+ * @param {number} channels
+ * @param {string} what the name of the picture, for the one line of the error
+ * @returns {T} the same bytes
+ */
+export function rawPixels(data, width, height, channels, what) {
+  for (const [name, n] of /** @type {[string, number][]} */ ([['width', width], ['height', height], ['count of channels', channels]])) {
+    if (!Number.isInteger(n) || n < 1) throw new Error(`${what}: its ${name} is ${n}, and that is no count`)
+  }
+  const want = width * height * channels
+  const bytes = data?.length
+  if (bytes !== want) throw new Error(`${what}: ${bytes ?? 'no'} bytes of raw pixels, and ${width} x ${height} with ${channels} channels are ${want}`)
+  return data
+}
+
+/**
+ * What a pipeline of sharp gives as raw pixels of 3 channels at one size. The size and the channels are read from
+ * what came out and are not taken on trust: what composes gives 4 channels where the picture it began with had 3.
+ */
+async function rgbOut(pipeline, width, height, what) {
+  const { data, info } = await pipeline.removeAlpha().raw().toBuffer({ resolveWithObject: true })
+  if (info.width !== width || info.height !== height || info.channels !== 3) throw new Error(`${what}: it came out as ${info.width} x ${info.height} with ${info.channels} channels, and ${width} x ${height} with 3 channels were wanted`)
+  return rawPixels(data, width, height, 3, what)
+}
+
+/**
  * One sheet of the short test as raw pixels: for each of its reference pictures the reference beside what this
  * machine drew, at `scale` of the tiles' full size of 960 x 540.
  * @param {{ label: string, pairs: { ref: Buffer, here: Buffer, w: number, h: number, label: string }[] }[]} items
@@ -294,13 +326,16 @@ async function sheetPicture(sharp, items, title, scale) {
   y += BAR
   text(items.length ? 'left: the reference          right: what this machine drew' : 'no reference picture of this sheet was drawn and read back', y, 20)
   y += BAR
-  const tile = async (rgb, w, h) => (w === TW && h === TH ? rgb : sharp(rgb, { raw: { width: w, height: h, channels: 3 } }).resize(TW, TH, { fit: 'contain', background: '#101010' }).raw().toBuffer())
+  const tile = async (rgb, w, h, what) => {
+    rawPixels(rgb, w, h, 3, what)
+    return w === TW && h === TH ? rgb : rgbOut(sharp(rgb, { raw: { width: w, height: h, channels: 3 } }).resize(TW, TH, { fit: 'contain', background: '#101010' }), TW, TH, what)
+  }
   for (const it of items) {
     text(it.label, y)
     y += BAR
     for (const pair of it.pairs) {
-      parts.push({ input: await tile(pair.ref, pair.w, pair.h), raw: { width: TW, height: TH, channels: 3 }, left: PAD, top: y })
-      parts.push({ input: await tile(pair.here, pair.w, pair.h), raw: { width: TW, height: TH, channels: 3 }, left: PAD * 2 + TW, top: y })
+      parts.push({ input: await tile(pair.ref, pair.w, pair.h, `the reference of ${it.label} (${pair.label})`), raw: { width: TW, height: TH, channels: 3 }, left: PAD, top: y })
+      parts.push({ input: await tile(pair.here, pair.w, pair.h, `what was drawn here of ${it.label} (${pair.label})`), raw: { width: TW, height: TH, channels: 3 }, left: PAD * 2 + TW, top: y })
       y += TH
       text(pair.label, y, 18)
       y += Math.round(BAR * 0.8)
@@ -308,7 +343,8 @@ async function sheetPicture(sharp, items, title, scale) {
     y += PAD
   }
   const height = y + PAD
-  return { data: await sharp({ create: { width, height, channels: 3, background: '#101010' } }).composite(parts).raw().toBuffer(), width, height }
+  // what composes gives 4 channels, so the 3 of the sheet are asked for and read from what came out
+  return { data: await rgbOut(sharp({ create: { width, height, channels: 3, background: '#101010' } }).composite(parts), width, height, `the sheet ${title}`), width, height }
 }
 
 const SHEET_QUALITIES = [82, 74, 66, 58, 50, 42, 34]
@@ -332,7 +368,7 @@ export async function testSheets(items, dir, title, most = R.MAX_FILE_BYTES) {
     for (const scale of SHEET_SCALES) {
       const whole = await sheetPicture(sharp, mine, `${title}, sheet ${n + 1} of ${F.TEST_SHEETS}`, scale)
       for (const quality of SHEET_QUALITIES) {
-        await sharp(whole.data, { raw: { width: whole.width, height: whole.height, channels: 3 } }).jpeg({ quality, chromaSubsampling: '4:2:0', mozjpeg: true }).toFile(file)
+        await sharp(rawPixels(whole.data, whole.width, whole.height, 3, `the sheet ${path.basename(file)}`), { raw: { width: whole.width, height: whole.height, channels: 3 } }).jpeg({ quality, chromaSubsampling: '4:2:0', mozjpeg: true }).toFile(file)
         made = { file, bytes: fs.statSync(file).size, width: whole.width, height: whole.height, quality, scale, pictures: mine.length }
         if (made.bytes <= most) break
       }
@@ -505,14 +541,22 @@ export async function shortTest(ctx, { checkout = readCheckout, builder = builde
       }
       pairs.push({ ref: worst.c, here: worst.a, w, h, label: `the quarter that differs most (from ${worst.x}, ${worst.y} of the half size picture): ${dB(worst.q)}` })
     }
-    const tiny = async (rgb, w, h) => (w === 960 && h === 540 ? rgb : sharp(rgb, { raw: { width: w, height: h, channels: 3 } }).resize(960, 540, { fit: 'contain', background: '#101010' }).raw().toBuffer())
-    for (const pair of pairs) {
-      pair.ref = await tiny(pair.ref, pair.w, pair.h)
-      pair.here = await tiny(pair.here, pair.w, pair.h)
-      pair.w = 960
-      pair.h = 540
+    const tiny = async (rgb, w, h, what) => {
+      rawPixels(rgb, w, h, 3, what)
+      return w === 960 && h === 540 ? rgb : rgbOut(sharp(rgb, { raw: { width: w, height: h, channels: 3 } }).resize(960, 540, { fit: 'contain', background: '#101010' }), 960, 540, what)
     }
-    items.push({ frame, db, label: `frame ${frame}, take ${take.id}: ${dB(p.psnr)} from the reference at half size`, pairs })
+    // a picture that cannot be made small for the sheets is left off them with a line: the verdict is made by the numbers above
+    try {
+      for (const pair of pairs) {
+        pair.ref = await tiny(pair.ref, pair.w, pair.h, `the reference of frame ${frame} (${pair.label})`)
+        pair.here = await tiny(pair.here, pair.w, pair.h, `what was drawn here of frame ${frame} (${pair.label})`)
+        pair.w = 960
+        pair.h = 540
+      }
+      items.push({ frame, db, label: `frame ${frame}, take ${take.id}: ${dB(p.psnr)} from the reference at half size`, pairs })
+    } catch (e) {
+      look.push(`frame ${frame} is not on the sheets: ${firstLine(e)}`)
+    }
   }
 
   // 2. two stretches, each in one run of the draw tool, with the card's load read beside them
