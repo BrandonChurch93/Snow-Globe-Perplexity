@@ -40,6 +40,22 @@ function mirrorType(renderer: THREE.WebGLRenderer, main: THREE.WebGLRenderTarget
   return has('EXT_color_buffer_float') || has('EXT_color_buffer_half_float') ? THREE.HalfFloatType : THREE.UnsignedByteType
 }
 
+/**
+ * The size and kind of the picture the table's mirror is drawn into for a live frame of the kind of `main`, for one who
+ * makes before the first frame what a mesh draws there of its own (src/scene/stage.ts).
+ */
+export function mirrorLike(
+  renderer: THREE.WebGLRenderer,
+  main: THREE.WebGLRenderTarget,
+): { width: number; height: number; samples: number; texture: { type: THREE.TextureDataType } } {
+  return {
+    width: Math.max(2, Math.round(main.width * MIRROR_SCALE.live)),
+    height: Math.max(2, Math.round(main.height * MIRROR_SCALE.live)),
+    samples: 0,
+    texture: { type: mirrorType(renderer, main) },
+  }
+}
+
 function mirrorTarget(width: number, height: number, type: THREE.TextureDataType): THREE.WebGLRenderTarget {
   if (mirror && mirror.texture.type !== type) {
     mirror.dispose()

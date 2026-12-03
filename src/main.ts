@@ -10,7 +10,7 @@ import { readParams } from './core/params'
 import { isLevel, levelById, topLevel } from './core/quality'
 import type { SdfGrid, Stage } from './core/stage'
 import { SourceSwitch } from './film/loop'
-import { giveUp, pageHost } from './loader/host'
+import { dropLoader, giveUp, pageHost } from './loader/host'
 import { httpStore, SimDriver } from './particles/driver'
 import { ParticleEngine } from './particles/engine/engine'
 import { Padded } from './particles/engine/live'
@@ -71,6 +71,9 @@ const gfx = (() => {
     return createGfx(canvas, { deny: params.deny, preserve: capture, visitor, shaderCheck: window.shaderCheck === true })
   } catch (e) {
     const ui = document.getElementById('ui')
+    // The loader stands in the page from its first paint (index.html). A page that is given no context loads nothing:
+    // the loader goes before the notice is laid, and the words are not read through it.
+    dropLoader(document)
     // A tab that loaded itself after a loss drew the globe before: there the notice says that the globe stopped. On the
     // address of a film or of the loop no first still is laid (index.html): such a tab is given the still of its season,
     // a whole picture under the words, as the live page has.

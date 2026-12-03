@@ -4,6 +4,7 @@ import { livePose } from '../src/app/framing'
 import { LiveSession, type LiveSim } from '../src/app/session'
 import { config } from '../src/config'
 import { sampleSet } from '../src/core/sampler'
+import { MIRROR_SCALE } from '../src/scene/passes'
 import { GlobeStage, hiddenOf, inSight } from '../src/scene/stage'
 import { SETTLE_S } from '../src/scene/steps'
 import { kitOf } from '../src/seasons'
@@ -57,6 +58,7 @@ class StillSim implements LiveSim {
 }
 
 type Target = THREE.WebGLRenderTarget
+type Told = { width: number; height: number; samples: number }
 
 interface Call {
   what: 'link' | 'warm' | 'picture' | 'draw'
@@ -68,6 +70,8 @@ interface Call {
   into: Target | null
   /** A link: how many parts hung from the part while it was linked. */
   below?: number
+  /** What a part draws of its own before its draw: the frame it was told, by its size and its samples. */
+  told?: Told
   /** A draw: what else the draw drew, and how the part stood while it was drawn. */
   beside?: number
   culled?: boolean
@@ -89,7 +93,7 @@ function drawnBy(scene: THREE.Object3D, camera: THREE.Camera): THREE.Object3D[] 
 }
 
 /** A season's set as the stage keeps it, with a part of each kind a hand takes: some a frame of the season draws, some it hides. */
-function partsOf(season: string, warmed: (d: THREE.Object3D) => void, open = false) {
+function partsOf(season: string, warmed: (d: THREE.Object3D, frame: Told) => void, open = false) {
   const named = <T extends THREE.Object3D>(o: T, name: string, into?: THREE.Object3D): T => {
     o.name = `${season} ${name}`
     into?.add(o)
@@ -115,7 +119,7 @@ function partsOf(season: string, warmed: (d: THREE.Object3D) => void, open = fal
   const wash = mesh('wash', air, washMap)
   wash.visible = false
   wash.castShadow = true
-  wash.userData.warm = (): void => warmed(wash)
+  wash.userData.warm = (_renderer: unknown, frame: Told): void => warmed(wash, frame)
   const rim = mesh('rim', wash)
   const billows = group('billows', air)
   billows.visible = false
@@ -138,7 +142,7 @@ function partsOf(season: string, warmed: (d: THREE.Object3D) => void, open = fal
   trails.visible = false
   const own = (): void => undefined
   trails.onBeforeRender = own
-  trails.userData.warm = (): void => warmed(trails)
+  trails.userData.warm = (_renderer: unknown, frame: Told): void => warmed(trails, frame)
   const grid = new THREE.Data3DTexture(new Uint8Array(4), 1, 1, 1)
   grid.name = `${season} grid`
   if (open) for (const o of [wash, billows, threads, trails]) o.visible = true
@@ -261,7 +265,7 @@ function pageOf(start: string, { samples = 4, linksAside = false } = {}) {
    * hides nothing.
    */
   const make = (season: string, open = false): Parts => {
-    const parts = partsOf(season, (d) => note('warm', d), open)
+    const parts = partsOf(season, (d, frame) => note('warm', d, { told: { width: frame.width, height: frame.height, samples: frame.samples } }), open)
     inner.makings.set(season, {
       steps: [
         () => {
@@ -392,7 +396,14 @@ describe('a page that begins in spring: the hand of what the season and the glas
     await p.rest()
 
     expect(p.of('link')).toEqual(hidden.map((d) => d.name))
-    expect(p.of('warm')).toEqual([s.wash.name, s.trails.name])
+    // What a part draws of its own before its draw is made for each frame it is drawn in: the page's, and the table's
+    // mirror, which is drawn at half the size and without samples. Made for the page's alone, the mirror's were two
+    // pictures the GPU was asked for in the middle of the first shake into spring.
+    expect(p.of('warm')).toEqual([s.wash.name, s.wash.name, s.trails.name, s.trails.name])
+    const page: Told = { width: p.target.width, height: p.target.height, samples: p.target.samples }
+    const mirror: Told = { width: Math.round(p.target.width * MIRROR_SCALE.live), height: Math.round(p.target.height * MIRROR_SCALE.live), samples: 0 }
+    expect(mirror.width).toBeLessThan(page.width)
+    expect(p.calls.filter((c) => c.what === 'warm').map((c) => c.told)).toEqual([page, mirror, page, mirror])
     const pictures = p.of('picture')
     for (const t of [s.washMap, s.trailsMap]) expect(pictures.filter((name) => name === t.name), t.name).toHaveLength(1)
     expect(p.of('draw')).toEqual(hidden.flatMap((d) => [d.name, d.name]))
@@ -429,6 +440,17 @@ describe('a page that begins in spring: the hand of what the season and the glas
     expect(p.inner.hands.all).toBe(all)
     expect(p.calls).toHaveLength(made)
     expect(p.waits()).toBe(0)
+  })
+
+  it('where the table does not mirror, a part is told the frame of the page alone', async () => {
+    const p = pageOf('spring')
+    expect(config.live.quality.low.surfaceReflection).not.toBe('planar')
+    p.stage.setQuality({ ...config.live.quality.low })
+    const s = p.make('spring')
+    await p.rest()
+    expect(p.of('warm')).toEqual([s.wash.name, s.trails.name])
+    const page: Told = { width: p.target.width, height: p.target.height, samples: p.target.samples }
+    expect(p.calls.filter((c) => c.what === 'warm').map((c) => c.told)).toEqual([page, page])
   })
 
   it('takes nothing a frame has drawn: no part of the season that is in sight, no part of the glass that is, no picture that only they have, and nothing that has nothing to draw with', async () => {
@@ -608,7 +630,7 @@ describe('what comes into sight while the hand works: a frame has drawn it, and 
     })
     await p.rest()
     expect(p.of('link')).toContain(s.trails.name)
-    expect(p.of('warm')).toEqual([s.wash.name])
+    expect(p.of('warm')).toEqual([s.wash.name, s.wash.name])
     expect(p.of('picture')).not.toContain(s.trailsMap.name)
     expect(p.of('draw')).not.toContain(s.trails.name)
   })
@@ -620,7 +642,7 @@ describe('what comes into sight while the hand works: a frame has drawn it, and 
       if (c.what === 'warm' && c.of === (s.trails as unknown)) s.wash.visible = true
     })
     await p.rest()
-    expect(p.of('warm')).toEqual([s.wash.name, s.trails.name])
+    expect(p.of('warm')).toEqual([s.wash.name, s.wash.name, s.trails.name, s.trails.name])
     expect(p.of('picture')).not.toContain(s.washMap.name)
     expect(p.of('picture')).toContain(s.trailsMap.name)
     // The rim hangs from the wash: with the wash in sight it is in sight as well.
@@ -699,7 +721,7 @@ describe('the hands, one after the other', () => {
     await p.rest()
     expect(p.listed).toEqual(['summer'])
     expect(p.of('link', before)).toEqual(m.all.map((d) => d.name))
-    expect(p.of('warm', before)).toEqual([m.wash.name, m.trails.name])
+    expect(p.of('warm', before)).toEqual([m.wash.name, m.wash.name, m.trails.name, m.trails.name])
     expect(p.of('picture', before).slice(0, 2)).toEqual([m.grid.name, ofList.name])
     expect(p.of('picture', before)).not.toContain(noPicture.name)
     expect(p.of('draw', before)).toEqual(m.all.flatMap((d) => [d.name, d.name]))

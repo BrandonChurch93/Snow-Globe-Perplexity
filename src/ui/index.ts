@@ -28,6 +28,13 @@ function named(text: string): HTMLSpanElement {
   return e
 }
 
+/**
+ * While the view is near (`near`, src/core/bridge.ts) the controls step back, so that nothing lies over the foot of the
+ * globe. They come back when the pointer comes within `reachPx` of their row, when a key is pressed and when the wheel
+ * turns out. They stay while the pointer is with them and while a key holds one of them, and `staySeconds` after.
+ */
+export const AWAY = { reachPx: 96, staySeconds: 2.6, outSeconds: 0.6 } as const
+
 export function mountInterface(root: HTMLElement, bridge: AppBridge): InterfaceHandle {
   const seasons: readonly string[] = config.seasons
   const reduce = window.matchMedia('(prefers-reduced-motion: reduce)')
@@ -37,6 +44,7 @@ export function mountInterface(root: HTMLElement, bridge: AppBridge): InterfaceH
   ui.style.setProperty('--dim-out', `${timing.dimOutSeconds}s`)
   ui.style.setProperty('--dim-in', `${timing.dimInSeconds}s`)
   ui.style.setProperty('--hint', `${timing.hintSeconds}s`)
+  ui.style.setProperty('--away-out', `${AWAY.outSeconds}s`)
 
   const veil = make('canvas', s.veil)
   veil.hidden = true
@@ -90,6 +98,10 @@ export function mountInterface(root: HTMLElement, bridge: AppBridge): InterfaceH
   let watching = 0
   let kept = false
   let fade: Animation | null = null
+  let by = false
+  let called = false
+  let callTimer = 0
+  let reach = -1
 
   const still = (): boolean => state.reducedMotion || reduce.matches
   // The page lost its picture and stands on a still (src/app/app.ts): the controls stay, and do nothing.
@@ -211,6 +223,49 @@ export function mountInterface(root: HTMLElement, bridge: AppBridge): InterfaceH
     }, timing.idleSeconds * 1000)
   }
 
+  // The controls step back while the view is near, unless the pointer is with them or they were called (`AWAY`).
+  const settle = (): void => {
+    ui.toggleAttribute('data-away', shown && (state.near ?? 0) > 0 && !by && !called && !lost())
+  }
+
+  const call = (): void => {
+    window.clearTimeout(callTimer)
+    called = true
+    callTimer = window.setTimeout(() => {
+      called = false
+      settle()
+    }, AWAY.staySeconds * 1000)
+    settle()
+  }
+
+  // The row of controls lies along the lower edge of the page: a pointer is with them from `reachPx` over the row down.
+  const within = (y: number): boolean => {
+    if (reach < 0) {
+      const r = bar.getBoundingClientRect()
+      if (!(r.height > 0)) return false
+      reach = r.top - AWAY.reachPx
+    }
+    return y >= reach
+  }
+
+  const onPointerAt = (e: PointerEvent): void => {
+    const was = by
+    by = within(e.clientY)
+    if (was && !by) call()
+    else if (by !== was) settle()
+  }
+
+  // A finger that is lifted and a pointer that leaves the page are no longer with the controls, which stay a little.
+  const onPointerGone = (e: PointerEvent): void => {
+    if (!by || (e.type === 'pointerup' && e.pointerType === 'mouse')) return
+    by = false
+    call()
+  }
+
+  const remeasure = (): void => {
+    reach = -1
+  }
+
   const paint = (): void => {
     const show = visible && fontReady && state.ready && state.playing === 'live'
     const calm = still()
@@ -221,6 +276,7 @@ export function mountInterface(root: HTMLElement, bridge: AppBridge): InterfaceH
     if (show !== shown) {
       shown = show
       bar.hidden = !show
+      reach = -1
       if (show) {
         root.dataset.interface = 'shown'
         armHint()
@@ -252,6 +308,7 @@ export function mountInterface(root: HTMLElement, bridge: AppBridge): InterfaceH
       arriveShade()
     }
     if (soundCame) arrive(sound)
+    settle()
   }
 
   const latch = (): void => {
@@ -324,6 +381,8 @@ export function mountInterface(root: HTMLElement, bridge: AppBridge): InterfaceH
       said = next.season
       if (shown) live.textContent = copy.seasons.name(next.season)
     }
+    // The wheel turned out: the controls come back, and stay when the view is at its farthest stop again.
+    if ((next.near ?? 0) < (prev.near ?? 0)) call()
     const calm = !next.lost && next.reducedMotion && next.busy && next.playing === 'live'
     if (calm && next.season !== prev.season) dissolve()
     else if (calm && !fade) watch()
@@ -353,7 +412,10 @@ export function mountInterface(root: HTMLElement, bridge: AppBridge): InterfaceH
 
   const onKey = (e: KeyboardEvent): void => {
     if (!visible || lost()) return
-    if (!e.repeat) onInput()
+    if (!e.repeat) {
+      onInput()
+      call()
+    }
     if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return
     const t = e.target
     if (t instanceof HTMLElement && (t.isContentEditable || t.matches('input, textarea, select'))) return
@@ -460,6 +522,12 @@ export function mountInterface(root: HTMLElement, bridge: AppBridge): InterfaceH
   window.addEventListener('pointerdown', onInput, { capture: true, passive: true })
   window.addEventListener('wheel', onMove, { capture: true, passive: true })
   window.addEventListener('keydown', onKey)
+  window.addEventListener('pointermove', onPointerAt, { capture: true, passive: true })
+  window.addEventListener('pointerdown', onPointerAt, { capture: true, passive: true })
+  window.addEventListener('pointerup', onPointerGone, { capture: true, passive: true })
+  window.addEventListener('pointercancel', onPointerGone, { capture: true, passive: true })
+  document.documentElement.addEventListener('pointerleave', onPointerGone)
+  window.addEventListener('resize', remeasure)
   document.addEventListener('visibilitychange', armHint)
   const unsubscribe = bridge.subscribe(onState)
 
@@ -491,7 +559,13 @@ export function mountInterface(root: HTMLElement, bridge: AppBridge): InterfaceH
      */
     dispose(keep = false): HTMLElement | null {
       unsubscribe()
-      for (const t of [latchTimer, hintTimer, idleTimer, fontTimer, ...[...pressed.values()].map((p) => p.timer)]) window.clearTimeout(t)
+      for (const t of [latchTimer, hintTimer, idleTimer, fontTimer, callTimer, ...[...pressed.values()].map((p) => p.timer)]) window.clearTimeout(t)
+      window.removeEventListener('pointermove', onPointerAt, { capture: true })
+      window.removeEventListener('pointerdown', onPointerAt, { capture: true })
+      window.removeEventListener('pointerup', onPointerGone, { capture: true })
+      window.removeEventListener('pointercancel', onPointerGone, { capture: true })
+      document.documentElement.removeEventListener('pointerleave', onPointerGone)
+      window.removeEventListener('resize', remeasure)
       window.removeEventListener('pointerup', onRelease, { capture: true })
       window.removeEventListener('pointercancel', onRelease, { capture: true })
       root.removeEventListener('hint', onHint)

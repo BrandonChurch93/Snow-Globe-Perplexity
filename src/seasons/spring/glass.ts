@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { config } from '../../config'
 import { stageShader, stageUniforms } from '../../core/materials'
-import { resolveBehind } from '../../core/accumulator'
+import { prepareBehind, resolveBehind } from '../../core/accumulator'
 import { Pass } from '../../core/fullscreen'
 import { setGlass, shellUniforms } from '../../globe/shell'
 import { ROOM_GLSL, roomUniforms } from '../../scene/room'
@@ -688,8 +688,31 @@ function filmGeometry(): THREE.BufferGeometry {
   return g
 }
 
+/** A frame by its size and kind alone: the page's own, or one that is still to be drawn (the table's mirror). */
+type FrameLike = { width: number; height: number; samples: number; texture: { type: THREE.TextureDataType } }
+
 const copies = new Map<string, THREE.FramebufferTexture>()
 let copied = -1
+
+/** The picture a frame without samples of the size and type of `target` is copied into. */
+function copyOf(target: FrameLike): THREE.FramebufferTexture {
+  const type = target.texture.type
+  const key = `${target.width} ${target.height} ${type}`
+  let copy = copies.get(key)
+  if (!copy) {
+    if (copies.size >= 4) {
+      for (const old of copies.values()) old.dispose()
+      copies.clear()
+    }
+    copy = new THREE.FramebufferTexture(target.width, target.height)
+    copy.type = type
+    copy.magFilter = THREE.LinearFilter
+    copy.minFilter = THREE.LinearFilter
+    copy.colorSpace = THREE.NoColorSpace
+    copies.set(key, copy)
+  }
+  return copy
+}
 
 const SOFT = `uniform sampler2D uFrom;
 uniform ivec2 uFromSize;
@@ -710,8 +733,8 @@ const softUniforms = {
 const softs = new Map<string, THREE.WebGLRenderTarget>()
 let softPass: Pass | null = null
 
-// The soft copy: the frame at half its size with every value that is not a number taken out, and its levels under it.
-function soften(renderer: THREE.WebGLRenderer, target: THREE.WebGLRenderTarget, from: THREE.Texture): void {
+/** The picture the soft copy of a frame of the size and type of `target` is drawn into. */
+function softOf(target: FrameLike): THREE.WebGLRenderTarget {
   const w = Math.ceil(target.width / 2)
   const h = Math.ceil(target.height / 2)
   const type = target.texture.type === THREE.FloatType ? THREE.HalfFloatType : target.texture.type
@@ -734,6 +757,12 @@ function soften(renderer: THREE.WebGLRenderer, target: THREE.WebGLRenderTarget, 
     soft.texture.colorSpace = THREE.NoColorSpace
     softs.set(key, soft)
   }
+  return soft
+}
+
+// The soft copy: the frame at half its size with every value that is not a number taken out, and its levels under it.
+function soften(renderer: THREE.WebGLRenderer, target: THREE.WebGLRenderTarget, from: THREE.Texture): void {
+  const soft = softOf(target)
   softPass ??= new Pass(SOFT, softUniforms)
   softUniforms.uFrom.value = from
   softUniforms.uFromSize.value.set(target.width, target.height)
@@ -751,9 +780,10 @@ const warmed = new Map<THREE.TextureDataType, THREE.WebGLRenderTarget>()
  * (`userData.warm`): the picture bound is of the frame's kind. First drawn in the first shake into spring, its program
  * was linked there and held the shake.
  */
-function warmSoft(renderer: THREE.WebGLRenderer): void {
+function warmSoft(renderer: THREE.WebGLRenderer, frame?: FrameLike): void {
   const like = renderer.getRenderTarget()
   if (!like) return
+  if (frame) warmBehind(renderer, frame)
   const type = like.texture.type === THREE.FloatType ? THREE.HalfFloatType : like.texture.type
   let to = warmed.get(type)
   if (!to) warmed.set(type, (to = new THREE.WebGLRenderTarget(1, 1, { type, format: THREE.RGBAFormat, depthBuffer: false, stencilBuffer: false })))
@@ -765,6 +795,21 @@ function warmSoft(renderer: THREE.WebGLRenderer): void {
   renderer.setRenderTarget(like)
   Object.assign(renderer.info.render, drawn)
   softUniforms.uFrom.value = from
+}
+
+/**
+ * The two pictures the drops look through, made for the page's frame before the frame that needs them: the frame
+ * resolved, and its soft copy with the levels under it. The stage's hand names the frame (src/scene/stage.ts). Made in
+ * the first shake into spring, they were two pictures the GPU was asked for in the middle of it.
+ */
+function warmBehind(renderer: THREE.WebGLRenderer, frame: FrameLike): void {
+  if (typeof renderer.initRenderTarget !== 'function') return
+  // A frame with samples is resolved, one without is copied: the table's mirror at High is of the second kind, at half
+  // the page's size, and its copy and soft copy were two pictures asked for in the middle of the first shake into spring.
+  if (frame.samples > 0) prepareBehind(renderer, frame as THREE.WebGLRenderTarget, 'drops')
+  else if (typeof renderer.initTexture === 'function') renderer.initTexture(copyOf(frame))
+  const soft = softOf(frame)
+  if (!(renderer.properties.get(soft) as { __webglFramebuffer?: unknown }).__webglFramebuffer) renderer.initRenderTarget(soft)
 }
 
 // The frame as it stands when the glass has been drawn, for the drops to look through. One copy serves the beads and the
@@ -786,21 +831,7 @@ function copyBehind(renderer: THREE.WebGLRenderer, material: THREE.Material, fir
     copied = renderer.info.render.frame
     return
   }
-  const type = target.texture.type
-  const key = `${target.width} ${target.height} ${type}`
-  let copy = copies.get(key)
-  if (!copy) {
-    if (copies.size >= 4) {
-      for (const old of copies.values()) old.dispose()
-      copies.clear()
-    }
-    copy = new THREE.FramebufferTexture(target.width, target.height)
-    copy.type = type
-    copy.magFilter = THREE.LinearFilter
-    copy.minFilter = THREE.LinearFilter
-    copy.colorSpace = THREE.NoColorSpace
-    copies.set(key, copy)
-  }
+  const copy = copyOf(target)
   renderer.copyFramebufferToTexture(copy)
   soften(renderer, target, copy)
   copied = renderer.info.render.frame

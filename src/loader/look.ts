@@ -1,115 +1,242 @@
 /**
  * The look of the pre-loader: its words, its sheet and its nodes.
  *
- * The page's stored first picture stays as it is, and the globe in it is the one thing to look at. The loader stands in
- * the margins beside it on a wide screen and under it on a tall one, in the page's own face (Jost) and its warm light on
- * a dark ground. All that moves is a transform or an opacity, which a browser carries on while the page's thread works:
- * the bar grows by a scale, a light runs along it, and the whole comes and goes by its opacity. The light is cut where
- * the bar's fill ends: nothing lies on the part of the bar that is not yet filled, so that its length is the fraction and
- * no more.
+ * One picture, with the glass in its middle. The page's stored first picture stays where the app will draw the globe, a
+ * veil takes the light from everything but the glass, a fine arc of progress runs around the glass and opens downwards,
+ * and in that opening stand the number and the step at work, with the words under them in one column. The page's own
+ * face (Jost) sets all of it, in four sizes: the headline, the number, the text, and the two small spaced lines.
  *
- * The number ends where the bar ends, set to the right in a box as wide as its widest value: its figures grow to the
- * left and its sign stands still, so that nothing on the page steps aside when the number gains a figure.
+ * The loader is part of the page from its first paint: the build writes these nodes, this sheet and the face into the
+ * page (vite.config.ts), and the page's first script shows them on the visitor's page and takes them out on every other
+ * (index.html). The loader's script, which comes later, takes the nodes over as they stand (`adopt`). Where a page has
+ * none of them the same nodes are made here (`build`).
  *
- * The words are the owner's, and they are here and nowhere else: the page that captures, the film and the loop never
- * load this file.
+ * All that moves is a transform or an opacity, which a browser carries on while the page's thread works: the arc is two
+ * half rings that turn, a small light at its end breathes, and the whole goes by its opacity as the canvas comes in. The
+ * number says how much of the work is done and never how long it took.
+ *
+ * The words are the owner's, in /root's order of them, and they are here and nowhere else in the source.
  */
 
-/** The owner's line, sentence by sentence. Joined by one space it is his line, letter for letter. */
-export const WORDS: readonly [string, string, string, string] = [
-  'This is not a video.',
-  'It is Three.js pushing the limits of what code can do in a browser, with every snowflake, petal and grain of sand drawn live.',
-  'Loading all of that detail up front.',
-  'Please be patient.',
-]
+/** What the loader says. The headline and the three sentences carry the owner's four thoughts. */
+export const WORDS = {
+  name: 'Snow Globe Seasons',
+  head: 'This is not a video.',
+  body: [
+    'An ultra high-quality experience, drawn live in your browser with Three.js and pushing the limits of what a browser can do.',
+    'We load everything up front so that it runs smoothly from the first moment.',
+    'Thank you for your patience.',
+  ],
+  /** Beside the number: what it counts to. */
+  of: '/ 100',
+} as const
 
-/** How long the loader takes to come, and to go: it goes as the canvas comes in (index.html, `#view[data-live]`). */
-export const COME_MS = 350
-export const GO_MS = 500
+/**
+ * The step at work, by its real name. `%s` is what it works on: a season, the storm, or the quality level that is
+ * measured. None is longer than fits one line of the narrowest phone.
+ */
+export const STEPS = {
+  engine: 'Loading the engine',
+  files: 'Fetching files',
+  build: 'Building %s',
+  shaders: 'Compiling shaders \u00b7 %s',
+  textures: 'Uploading textures \u00b7 %s',
+  draws: 'Drawing off screen \u00b7 %s',
+  picture: 'Drawing the first frame',
+  detail: 'Loading full textures',
+  sound: 'Decoding sound',
+  last: 'Uploading full textures',
+  probe: 'Measuring this device \u00b7 %s',
+  frames: 'First frames \u00b7 %s',
+  settle: 'Uploading geometry \u00b7 %s',
+  ready: 'Ready',
+} as const
+
+export type StepName = keyof typeof STEPS
+
+/** A step's name as it is shown. */
+export function stepText(step: StepName, what = ''): string {
+  const named = what ? what.charAt(0).toUpperCase() + what.slice(1) : ''
+  return STEPS[step].replace('%s', named).replace(/ \u00b7 $/, '')
+}
+
+/** How long the loader takes to go: it goes as the canvas comes in (index.html, `#view[data-live]`). */
+export const GO_MS = 1100
+/** How long a turn of the arc takes to follow the number. */
+export const TURN_MS = 600
+/** The arc: where it begins, in degrees from the top, and how far it runs. It opens downwards, where the words stand. */
+export const ARC = { from: -120, sweep: 240 } as const
+/**
+ * The arc at `turn` of one: how far the first half ring, the second and the light at the arc's end are turned. The first
+ * half ring draws the arc's first 180 degrees and the second what is beyond them.
+ */
+export function turnsOf(turn: number): { a: string; b: string; tip: string } {
+  const deg = Math.min(1, Math.max(0, turn)) * ARC.sweep
+  const of = (v: number): string => `rotate(${v.toFixed(2)}deg)`
+  return { a: of(Math.min(180, deg)), b: of(Math.max(0, deg - 180)), tip: of(deg) }
+}
+/** The share of the arc the first half ring draws. */
+export const HALF_TURN = 180 / ARC.sweep
+/** The ids of the loader's nodes. */
+export const ID = { root: 'pre', sheet: 'pre-css', name: 'pre-name', ring: 'pre-ring', a: 'pre-a', b: 'pre-b', tip: 'pre-tip', number: 'pre-n', step: 'pre-step' } as const
+/** The face as the page carries it for the loader (vite.config.ts): the same file under a name of its own. */
+export const FACE = 'Jost Pre'
 
 const INK = '255 242 222'
 const SHADE = '7 8 10'
 const GLOW = '255 188 116'
 
 export const CSS = `
-.pre{position:absolute;inset:0;container:pre/size;overflow:hidden;pointer-events:none;-webkit-user-select:none;user-select:none;opacity:0;transition:opacity ${COME_MS}ms ease;font-family:ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;color:rgb(${INK});-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;-webkit-text-size-adjust:100%;text-size-adjust:100%}
-.pre[data-face=own]{font-family:'Jost',ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif}
-.pre[data-pre=on]{opacity:1}
-.pre[data-pre=out]{opacity:0;transition:opacity ${GO_MS}ms ease}
-.pre-in{position:absolute;inset:0;box-sizing:border-box;display:flex;flex-direction:column;justify-content:flex-end;--w:1vw;--h:1vh;--pad:max(calc(3.4*var(--w)),20px,env(safe-area-inset-left),env(safe-area-inset-right));--size:clamp(15px,min(calc(4.36*var(--w)),calc(2.3*var(--h))),23px);padding:0 var(--pad) max(calc(3.2*var(--h)),16px,env(safe-area-inset-bottom));font-size:var(--size);line-height:1.36;letter-spacing:.012em}
-@supports (width:1cqw){.pre-in{--w:1cqw;--h:1cqh}}
-.pre-in::before{content:'';position:absolute;inset:0;background:linear-gradient(to top,rgb(${SHADE}/.9) 0,rgb(${SHADE}/.84) calc(31*var(--h)),rgb(${SHADE}/0) calc(40*var(--h)))}
-.pre-a,.pre-b{position:relative}
-.pre-a{margin-bottom:.55em}
-.pre-s{margin:0;padding:0;font-weight:400;text-wrap:pretty;text-shadow:0 1px 2px rgb(${SHADE}/.9),0 0 .7em rgb(${SHADE}/.8)}
-.pre-s1{font-size:1.36em;font-weight:500;line-height:1.16;letter-spacing:.004em;margin-bottom:.22em}
-.pre-s3{font-weight:500}
-.pre-meter{display:grid;grid-template-columns:1fr auto;align-items:center;column-gap:.8em;margin:.3em 0 .34em}
-.pre-num{display:block;order:1;min-width:2.15em;text-align:right;font-size:1.9em;font-weight:300;line-height:1;letter-spacing:-.01em;font-variant-numeric:tabular-nums lining-nums;white-space:nowrap;text-shadow:0 1px 2px rgb(${SHADE}/.9)}
-.pre-num b{font-weight:inherit}
-.pre-num small{font-size:.46em;font-weight:400;margin-left:.14em;letter-spacing:0}
-.pre-bar{position:relative;height:max(2px,calc(.4*var(--h)));border-radius:99px;overflow:hidden;background:rgb(255 235 208/.22);box-shadow:0 0 0 1px rgb(${SHADE}/.35)}
-.pre-bar i{position:absolute;inset:0;overflow:hidden;border-radius:inherit;background:rgb(${GLOW});transform-origin:0 50%;transform:scaleX(0);transition:transform .32s linear;will-change:transform}
-.pre-bar i::after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,rgb(255 246 230/0) 0,rgb(255 246 230/.95) 50%,rgb(255 246 230/0) 100%);transform:translateX(-101%);animation:pre-glint 2.4s cubic-bezier(.45,0,.25,1) infinite;will-change:transform}
-@keyframes pre-glint{0%{transform:translateX(-101%)}62%,100%{transform:translateX(101%)}}
-@media (min-aspect-ratio:3/2){
-.pre-in{display:block;padding:0;--edge:calc(39*var(--h));--col:calc(50*var(--w) - var(--edge) - var(--pad));--size:min(max(calc(4.1*var(--h)),18px),calc(var(--col)*.085))}
-.pre-in::before{background:radial-gradient(ellipse calc(64*var(--h)) calc(80*var(--h)) at 50% 44%,rgb(${SHADE}/0) 51.5%,rgb(${SHADE}/.8) 61%)}
-.pre-a,.pre-b{position:absolute;top:46%;width:min(var(--col),13.5em);margin:0;transform:translateY(-50%)}
-.pre-a{right:calc(50% + var(--edge))}
-.pre-b{left:calc(50% + var(--edge))}
-.pre-s1{margin-bottom:.3em}
-.pre-meter{grid-template-columns:1fr;row-gap:.3em;margin:.5em 0 .6em}
-.pre-num{order:0;font-size:2.2em}
+.pre{position:absolute;inset:0;overflow:hidden;pointer-events:none;-webkit-user-select:none;user-select:none;--gx:50vw;--gy:36vh;--gr:31vh;--ring:calc(var(--gr)*1.06);--u:clamp(15px,calc(var(--gr)*.068),21px);font:400 var(--u)/1.48 '${FACE}','Jost',ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;color:rgb(${INK});text-align:center;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+.pre[hidden]{display:none}
+.pre-veil{position:absolute;inset:0;background:radial-gradient(circle at var(--gx) var(--gy),rgb(${SHADE}/0) calc(var(--gr)*.92),rgb(${SHADE}/.42) calc(var(--gr)*1.03),rgb(${SHADE}/.76) calc(var(--gr)*1.26),rgb(${SHADE}/.88) calc(var(--gr)*1.9),rgb(${SHADE}/.92) calc(var(--gr)*3)),linear-gradient(to bottom,rgb(${SHADE}/0) calc(var(--gy) + var(--gr)*.6),rgb(${SHADE}/.7) calc(var(--gy) + var(--gr)*.86),rgb(${SHADE}/.94) calc(var(--gy) + var(--gr)),rgb(${SHADE}/.96) 100%);transition:opacity ${GO_MS}ms cubic-bezier(.4,0,.2,1);will-change:opacity}
+.pre-ring{position:absolute;left:calc(var(--gx) - var(--ring));top:calc(var(--gy) - var(--ring));width:calc(var(--ring)*2);height:calc(var(--ring)*2);transform:rotate(${ARC.from}deg);transition:opacity 700ms ease;will-change:opacity}
+.pre-ring i{position:absolute;display:block;box-sizing:border-box}
+.pre-track{inset:0;border-radius:50%;border:1px solid rgb(${INK}/.24);-webkit-mask:conic-gradient(#000 0 ${ARC.sweep}deg,transparent ${ARC.sweep}deg);mask:conic-gradient(#000 0 ${ARC.sweep}deg,transparent ${ARC.sweep}deg)}
+.pre-half{top:0;bottom:0;width:50%;overflow:hidden}
+.pre-ha{left:50%}
+.pre-hb{left:0}
+.pre-half>i{top:0;width:200%;height:100%;border-radius:50%;border:1.5px solid rgb(${GLOW});transform:rotate(0deg);transition:transform ${TURN_MS}ms linear;will-change:transform}
+.pre-ha>i{left:-100%;clip-path:inset(0 50% 0 0)}
+.pre-hb>i{left:0;clip-path:inset(0 0 0 50%)}
+.pre-tip{inset:0;transform:rotate(0deg);transition:transform ${TURN_MS}ms linear;will-change:transform}
+.pre-tip>i{left:50%;top:0;width:.42em;height:.42em;margin:-.21em 0 0 -.21em;border-radius:50%;background:rgb(255 240 218);box-shadow:0 0 .7em .14em rgb(${GLOW}/.62);animation:pre-breathe 2600ms ease-in-out infinite;will-change:opacity}
+@keyframes pre-breathe{0%,100%{opacity:.45}50%{opacity:1}}
+.pre-col{position:absolute;left:var(--gx);top:calc(var(--gy) + var(--gr) - .55em);width:min(35em,calc(100% - 3em));transform:translateX(-50%);transition:opacity 420ms ease,transform 700ms cubic-bezier(.3,0,.2,1);will-change:opacity,transform}
+.pre-col>*{margin:0;padding:0;text-shadow:0 1px 2px rgb(${SHADE}/.7),0 0 1.2em rgb(${SHADE}/.6)}
+.pre-num{display:flex;justify-content:center;align-items:baseline;padding-right:.52em;font-size:2em;line-height:1;font-weight:200;letter-spacing:-.01em;white-space:nowrap;font-variant-numeric:tabular-nums lining-nums}
+.pre-num b{display:block;min-width:1.7em;text-align:right;font-weight:inherit}
+.pre-num span{margin-left:.8em;font-size:.36em;font-weight:400;letter-spacing:.16em;color:rgb(${INK}/.6)}
+.pre-step{margin-top:.7em;padding-left:.22em;min-height:1.3em;font-size:.72em;line-height:1.3;font-weight:500;letter-spacing:.22em;text-transform:uppercase;white-space:nowrap;color:rgb(255 214 170)}
+.pre-name{margin-top:2.3em;padding-left:.34em;font-size:.72em;line-height:1.3;font-weight:500;letter-spacing:.34em;text-transform:uppercase;color:rgb(${INK}/.58)}
+.pre-head{margin-top:.28em;font-size:2.3em;line-height:1.12;font-weight:300;letter-spacing:-.012em}
+.pre-body{margin-top:.55em;font-weight:400;color:rgb(${INK}/.8);text-wrap:balance}
+.pre[data-pre=out] .pre-veil,.pre[data-pre=out] .pre-ring,.pre[data-pre=out] .pre-col{opacity:0}
+.pre[data-pre=out] .pre-col{transform:translateX(-50%) translateY(.6em)}
+@media (max-height:540px) and (min-aspect-ratio:3/2){
+.pre{--u:clamp(13px,calc(var(--gr)*.1),17px);text-align:left}
+.pre-veil{background:radial-gradient(circle at var(--gx) var(--gy),rgb(${SHADE}/0) calc(var(--gr)*.9),rgb(${SHADE}/.4) calc(var(--gr)*1.02),rgb(${SHADE}/.78) calc(var(--gr)*1.24),rgb(${SHADE}/.9) calc(var(--gr)*1.9))}
+.pre-col{left:max(1.6em,env(safe-area-inset-left));top:50%;width:calc(var(--gx) - var(--ring) - 3.2em);transform:translateY(-50%)}
+.pre-num{justify-content:flex-start;padding-right:0}
+.pre-num b{min-width:0}
+.pre-step,.pre-name{padding-left:0}
+.pre-name{margin-top:1.4em}
+.pre-head{font-size:1.7em}
+.pre[data-pre=out] .pre-col{transform:translateY(-50%)}
 }
 @media (prefers-reduced-motion:reduce){
-.pre,.pre[data-pre=out],.pre-bar i{transition:none}
-.pre-bar i::after{animation:none;display:none}
+.pre-veil,.pre-ring,.pre-col,.pre-half>i,.pre-tip{transition:none}
+.pre-tip>i{animation:none;opacity:1}
 }
 `
 
-export interface Look {
-  root: HTMLElement
-  bar: HTMLElement
-  fill: HTMLElement
-  number: HTMLElement
+/** A node of the loader, as it is written into the page and as it is made. */
+interface Part {
+  tag: string
+  name?: string
+  id?: string
+  text?: string
+  attrs?: Record<string, string>
+  parts?: Part[]
 }
 
-/**
- * The loader's nodes: the four sentences as text, and between the third and the fourth the progress, a bar a reader is
- * told of (its name is the third sentence) and beside it the same number for the eye.
- */
-export function build(doc: Document, words: readonly string[] = WORDS): Look {
-  const el = <K extends keyof HTMLElementTagNameMap>(tag: K, name: string, text?: string): HTMLElementTagNameMap[K] => {
-    const node = doc.createElement(tag)
-    if (name) node.className = name
-    if (text !== undefined) node.textContent = text
+/** The loader's nodes: the veil, the arc a reader is told of as a bar, and the column with the number, the step and the words. */
+export function parts(words: typeof WORDS = WORDS): Part {
+  return {
+    tag: 'div',
+    name: 'pre',
+    id: ID.root,
+    attrs: { 'data-pre': 'on' },
+    parts: [
+      { tag: 'div', name: 'pre-veil' },
+      {
+        tag: 'div',
+        name: 'pre-ring',
+        id: ID.ring,
+        attrs: { role: 'progressbar', 'aria-labelledby': ID.name, 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': '0' },
+        parts: [
+          { tag: 'i', name: 'pre-track' },
+          { tag: 'i', name: 'pre-half pre-ha', parts: [{ tag: 'i', id: ID.a }] },
+          { tag: 'i', name: 'pre-half pre-hb', parts: [{ tag: 'i', id: ID.b }] },
+          { tag: 'i', name: 'pre-tip', id: ID.tip, parts: [{ tag: 'i' }] },
+        ],
+      },
+      {
+        tag: 'div',
+        name: 'pre-col',
+        parts: [
+          {
+            tag: 'p',
+            name: 'pre-num',
+            attrs: { 'aria-hidden': 'true' },
+            parts: [
+              { tag: 'b', id: ID.number, text: '0' },
+              { tag: 'span', text: words.of },
+            ],
+          },
+          { tag: 'p', name: 'pre-step', id: ID.step, text: stepText('engine') },
+          { tag: 'p', name: 'pre-name', id: ID.name, text: words.name },
+          { tag: 'p', name: 'pre-head', text: words.head },
+          { tag: 'p', name: 'pre-body', text: words.body.join(' ') },
+        ],
+      },
+    ],
+  }
+}
+
+const escaped = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+
+/** The nodes as the build writes them into the page, out of sight until the page's first script shows them. */
+export function html(part: Part = parts(), top = true): string {
+  const attrs = { ...(part.name ? { class: part.name } : {}), ...(part.id ? { id: part.id } : {}), ...part.attrs }
+  const open = Object.entries(attrs)
+    .map(([k, v]) => ` ${k}="${escaped(v)}"`)
+    .join('')
+  const inner = part.text !== undefined ? escaped(part.text) : (part.parts ?? []).map((p) => html(p, false)).join('')
+  return `<${part.tag}${open}${top ? ' hidden' : ''}>${inner}</${part.tag}>`
+}
+
+export interface Look {
+  root: HTMLElement
+  /** The arc, which a reader is told of as a bar. */
+  bar: HTMLElement
+  /** The two half rings and the light at the arc's end. */
+  a: HTMLElement
+  b: HTMLElement
+  tip: HTMLElement
+  number: HTMLElement
+  step: HTMLElement
+  /** The loader's sheet, where the page carries it. */
+  sheet: HTMLElement | null
+}
+
+/** The loader's nodes, made: for a page that was not given them. */
+export function build(doc: Document, words: typeof WORDS = WORDS): Look {
+  const by = new Map<string, HTMLElement>()
+  const make = (part: Part): HTMLElement => {
+    const node = doc.createElement(part.tag)
+    if (part.name) node.className = part.name
+    if (part.id) {
+      node.id = part.id
+      by.set(part.id, node)
+    }
+    for (const [k, v] of Object.entries(part.attrs ?? {})) {
+      if (k.startsWith('data-')) node.dataset[k.slice(5)] = v
+      else node.setAttribute(k, v)
+    }
+    if (part.text !== undefined) node.textContent = part.text
+    else if (part.parts) node.append(...part.parts.map(make))
     return node
   }
-  const root = el('div', 'pre')
-  root.dataset.pre = 'in'
-  const inner = el('div', 'pre-in')
-  const a = el('div', 'pre-a')
-  const b = el('div', 'pre-b')
-  const name = el('p', 'pre-s pre-s3', words[2])
-  name.id = 'pre-name'
-  const meter = el('div', 'pre-meter')
-  const shown = el('span', 'pre-num')
-  shown.setAttribute('aria-hidden', 'true')
-  const number = el('b', '', '0')
-  shown.append(number, el('small', '', '%'))
-  const bar = el('div', 'pre-bar')
-  bar.setAttribute('role', 'progressbar')
-  bar.setAttribute('aria-labelledby', name.id)
-  bar.setAttribute('aria-valuemin', '0')
-  bar.setAttribute('aria-valuemax', '100')
-  bar.setAttribute('aria-valuenow', '0')
-  const fill = el('i', '')
-  bar.append(fill)
-  meter.append(shown, bar)
-  a.append(el('p', 'pre-s pre-s1', words[0]), el('p', 'pre-s pre-s2', words[1]))
-  b.append(name, meter, el('p', 'pre-s pre-s4', words[3]))
-  inner.append(a, b)
-  root.append(inner)
-  return { root, bar, fill, number }
+  const root = make(parts(words))
+  return { root, bar: by.get(ID.ring)!, a: by.get(ID.a)!, b: by.get(ID.b)!, tip: by.get(ID.tip)!, number: by.get(ID.number)!, step: by.get(ID.step)!, sheet: null }
+}
+
+/** The loader's nodes as the page carries them, or nothing where it carries none or has not shown them. */
+export function adopt(doc: Document): Look | null {
+  const get = (id: string): HTMLElement | null => doc.getElementById(id)
+  const root = get(ID.root)
+  const [bar, a, b, tip, number, step] = [get(ID.ring), get(ID.a), get(ID.b), get(ID.tip), get(ID.number), get(ID.step)]
+  if (!root || root.hidden || !bar || !a || !b || !tip || !number || !step) return null
+  return { root, bar, a, b, tip, number, step, sheet: get(ID.sheet) }
 }

@@ -519,7 +519,9 @@ describe('the first paint, before the still has arrived', () => {
         expect(bytes.length).toBeLessThan(900)
       }
     }
-    expect(Buffer.byteLength(html)).toBeLessThan(40000)
+    // The page's source: the stills' table and script, and since the pre-loader stands in the page from its first paint
+    // the two places and the few lines of script that are its own (tests/loader.test.ts holds what the build adds there).
+    expect(Buffer.byteLength(html)).toBeLessThan(42000)
   })
 
   it('lays the soft picture of the season over the whole screen, out of focus, with the still unseen above it', () => {

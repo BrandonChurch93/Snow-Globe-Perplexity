@@ -23,8 +23,8 @@ import { newFrame, withVeilLeft, type StageFrame } from './frame'
 import { fetchGrid } from './gridfile'
 import { centreHeightMm, collarY, emitters as layoutEmitters, innerRadiusMm, outerRadiusMm } from './layout'
 import { bakeGrid, flickerOf, gridBytes } from './lightgrid'
-import { Lighting } from './lighting'
-import { drawPasses, type PassContext } from './passes'
+import { Lighting, shadeFor } from './lighting'
+import { drawPasses, mirrorLike, type PassContext } from './passes'
 import { FramePace, handIn, Hands, inPieces, seasonsIn, SOON_MS, take, until, Wish, workIn, type Step, type Turn } from './steps'
 import { makeSlab, ReflectMix, updateSurface } from './surface'
 
@@ -433,7 +433,14 @@ export class GlobeStage implements Stage {
         typeof d.userData.warm === 'function'
           ? [
               () => {
-                if (owed(d)) aside(like, () => (d.userData.warm as (r: THREE.WebGLRenderer) => void)(renderer))
+                if (!owed(d)) return
+                const warm = d.userData.warm as (r: THREE.WebGLRenderer, frame: ReturnType<typeof mirrorLike>) => void
+                aside(like, () => {
+                  // It is told the page's frame: what it draws there at the frame's size is made here at that size.
+                  warm(renderer, live)
+                  // And the table's mirror, where it is drawn once more, at half the size and without samples.
+                  if (this.quality.surfaceReflection === 'planar') warm(renderer, mirrorLike(renderer, live))
+                })
               },
             ]
           : [],
@@ -533,6 +540,10 @@ export class GlobeStage implements Stage {
         () => void (lights = kit.lights()),
         inPieces(() => m.steps, kit.dressing, (part) => void (own = part)),
         () => void (grid = bakeGrid(kit.innerLights, this.collider(season))),
+        // On a page that draws, the grid is shaded by its season's key light here, as the first frame that shows the season
+        // shades it (src/scene/lighting.ts): that frame then finds it shaded and writes nothing, and the season's hand
+        // sends it whole. Left to that frame, it was reckoned and sent again in the middle of the first shake into the season.
+        () => void (this.live && shadeFor(grid, kit.rig.key.from)),
         () => {
           const dressing = own.surface
           const glass = [own.glass]

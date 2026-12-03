@@ -4,9 +4,9 @@ import type { AppBridge, SoundEngine } from '../core/bridge'
 import type { Gfx } from '../core/gl'
 import type { Params } from '../core/params'
 import type { Stage } from '../core/stage'
-import { build, CSS, GO_MS, WORDS } from './look'
+import { adopt, build, CSS, GO_MS, HALF_TURN, stepText, TURN_MS, turnsOf } from './look'
 import { Bytes, expectedFiles, Frames, PROBE, Progress, shownOf } from './progress'
-import { Warm } from './warm'
+import { Warm, type Kind } from './warm'
 
 /**
  * The pre-loader of the page a visitor opens.
@@ -28,6 +28,10 @@ import { Warm } from './warm'
  *   settle    only where the level that is kept is not the one the seasons were made at: their lists of triangles for
  *             that level are sent, a step at a time and with no frame drawn, and one frame of the probe follows
  *   open      the loader dissolves as the canvas comes in and the controls arrive, and nothing of it is left
+ *
+ * The loader's nodes are in the page from its first paint (index.html, src/loader/look.ts) and are taken over here as
+ * they stand. What moves of them is a transform or an opacity, which the browser carries on while this thread works.
+ * Under the number stands the step at work, by its name (`working`).
  *
  * What it shows is a fraction of that work (src/loader/progress.ts) and never a clock. A load that cannot end, because a
  * file fails or nothing answers, gives the page up to the answer it has for a picture that is gone (src/app/lost.ts):
@@ -73,10 +77,6 @@ export interface Pre {
 
 type Phase = 'first' | 'sight' | 'picture' | 'make' | 'last' | 'probe' | 'settle' | 'open' | 'over'
 
-const FACE = 'Jost'
-const FACE_FILE = 'fonts/jost-latin-wght-normal.woff2'
-/** How long the loader waits for the page's face before it stands in the next one of its list. Once it stands it keeps its face: its lines do not move. */
-const FACE_MS = 1200
 /** A load that has asked and hears no byte for this long is not waited for. */
 const SILENT_MS = 20_000
 /** Nor one in which nothing moves for this long while the page is given its frames. */
@@ -116,12 +116,18 @@ export function begin(canvas: HTMLCanvasElement): Pre | null {
   if (!doc || !page || !app || !ui || !doc.body || typeof page.fetch !== 'function') return null
   const marks = doc.documentElement.dataset
 
-  const style = doc.createElement('style')
-  style.textContent = CSS
-  ;(doc.head ?? doc.body).append(style)
-  const look = build(doc)
+  // The page carries the loader from its first paint, with its sheet and its face (index.html): it is taken over as it
+  // stands. A page that carries none is given the same nodes and the same sheet here.
+  const own0 = adopt(doc)
+  const look = own0 ?? build(doc)
+  let style = look.sheet
+  if (!style) {
+    style = doc.createElement('style')
+    style.textContent = CSS
+    ;(doc.head ?? doc.body).append(style)
+  }
   // After the app's own node, not in it: the app is marked busy, and what tells of its load stands beside it.
-  doc.body.append(look.root)
+  if (!own0) doc.body.append(look.root)
   app.setAttribute('aria-busy', 'true')
   const wasInert = ui.inert === true
   ui.inert = true
@@ -141,7 +147,15 @@ export function begin(canvas: HTMLCanvasElement): Pre | null {
   let uploaded = 0
   let most = 0
   let shownNumber = 0
-  let shownScale = 0
+  let shownTurn = 0
+  /** When the arc's first half ring was sent to its end: the second waits for it to come there. */
+  let halfAt = 0
+  let shownStep = look.step.textContent ?? ''
+  /** The hand at work: what it gives, and which kind of step it is at. */
+  let hand: { what: string; kind: Kind } | null = null
+  /** The seasons whose sets have been given a turn, and those that are built. */
+  const turned = new Set<string>()
+  const builtSets = new Set<string>()
   let raf = 0
   let unsubscribe: (() => void) | null = null
   let admit: () => void = () => undefined
@@ -150,36 +164,6 @@ export function begin(canvas: HTMLCanvasElement): Pre | null {
   const pictures = new Promise<void>((resolve) => (inPictures = resolve))
   /** The pictures the GPU has been given, by a hand or by a frame. */
   const held = new Set<unknown>()
-
-  // The face. The loader comes in once it has the page's own, or without it after a short wait.
-  const show = (own: boolean): void => {
-    if (look.root.dataset.pre !== 'in') return
-    if (own) look.root.dataset.face = 'own'
-    // Laid out before its opacity is asked to change: it comes in, and is not simply there.
-    void look.root.offsetWidth
-    look.root.dataset.pre = 'on'
-  }
-  const face = (): Promise<boolean> => {
-    try {
-      const fonts = doc.fonts
-      const Face = page.FontFace
-      if (!fonts || typeof Face !== 'function') return Promise.resolve(false)
-      let there = false
-      for (const f of fonts) if (f.family.replace(/['"]/g, '') === FACE) there = true
-      if (!there) fonts.add(new Face(FACE, `url(${JSON.stringify(new URL(FACE_FILE, doc.baseURI).href)}) format('woff2')`, { weight: '100 900', style: 'normal', display: 'swap' }))
-      return fonts.load(`400 16px '${FACE}'`, WORDS.join(' ')).then(
-        (got) => got.length > 0,
-        () => false,
-      )
-    } catch {
-      return Promise.resolve(false)
-    }
-  }
-  const faceTimer = page.setTimeout(() => show(false), FACE_MS)
-  void face().then((own) => {
-    page.clearTimeout(faceTimer)
-    show(own)
-  })
 
   // The ways in.
   const stop = (e: Event): void => e.stopImmediatePropagation()
@@ -271,7 +255,51 @@ export function begin(canvas: HTMLCanvasElement): Pre | null {
   }
   page.fetch = counting
 
-  // What is shown: the number, the bar's value for a reader, and the bar's length, each written only when it changes.
+  /**
+   * The step at work, by its name: what holds the page's thread first, then what the page waits for. Each name is of
+   * work that is being done at that moment, and none is of a time.
+   */
+  const working = (): string => {
+    const d = deps
+    if (!d) return stepText('engine')
+    const opening = d.params.season
+    switch (at()) {
+      case 'first':
+        return air > 0 ? stepText('files') : stepText('build', opening)
+      case 'sight':
+        return hand ? stepText(hand.kind, hand.what) : stepText('shaders', opening)
+      case 'picture':
+        return stepText('picture')
+      case 'make': {
+        if (hand) return stepText(hand.kind, hand.what)
+        // The season the page opens on was built before its first picture: what is built behind it are the others.
+        const building = d.host.seasons.find((s) => s !== opening && turned.has(s) && !builtSets.has(s))
+        if (building) return stepText('build', building)
+        if (marks.detail !== 'ready') return stepText('detail')
+        if (!soundDone) return stepText('sound')
+        return air > 0 ? stepText('files') : shownStep
+      }
+      case 'last':
+        return stepText('last')
+      case 'probe':
+        return stepText(d.bridge.state().auto && under(d) > 0 ? 'probe' : 'frames', level)
+      case 'settle':
+        return stepText('settle', level)
+      default:
+        return stepText('ready')
+    }
+  }
+
+  /** A step begins: its name is left in the browser's own timeline, where a tool reads how long each took. */
+  const note = (name: string): void => {
+    try {
+      if (typeof performance.mark === 'function') performance.mark(`pre:${name}`)
+    } catch {
+      // A browser that keeps no marks keeps none.
+    }
+  }
+
+  // What is shown: the number, the arc's value for a reader, the arc itself and the step at work, each written only when it changes.
   const paint = (whole = false): void => {
     const fraction = whole ? 1 : (progress?.fraction(deps?.params.season ?? '') ?? 0)
     const n = shownOf(fraction, whole)
@@ -280,10 +308,27 @@ export function begin(canvas: HTMLCanvasElement): Pre | null {
       look.number.textContent = String(n)
       look.bar.setAttribute('aria-valuenow', String(n))
     }
-    const scale = whole ? 1 : Math.min(0.995, fraction)
-    if (scale >= shownScale + 0.0005 || (whole && shownScale < 1)) {
-      shownScale = scale
-      look.fill.style.transform = `scaleX(${scale.toFixed(4)})`
+    let turn = whole ? 1 : Math.min(0.995, fraction)
+    if (!whole && turn > HALF_TURN) {
+      // The second half ring begins where the first ends, and not before the first has come there.
+      const now = performance.now()
+      if (shownTurn < HALF_TURN) {
+        turn = HALF_TURN
+        halfAt = now
+      } else if (now - halfAt < TURN_MS) turn = shownTurn
+    }
+    if (turn >= shownTurn + 0.0005 || (whole && shownTurn < 1)) {
+      shownTurn = turn
+      const to = turnsOf(turn)
+      look.a.style.transform = to.a
+      look.b.style.transform = to.b
+      look.tip.style.transform = to.tip
+    }
+    const step = whole ? stepText('ready') : working()
+    if (step !== shownStep) {
+      shownStep = step
+      look.step.textContent = step
+      note(step)
     }
     if (look.root.dataset.at !== at()) look.root.dataset.at = at()
   }
@@ -294,7 +339,6 @@ export function begin(canvas: HTMLCanvasElement): Pre | null {
     phase = to
     page.cancelAnimationFrame(raf)
     page.clearInterval(clock)
-    page.clearTimeout(faceTimer)
     observer?.disconnect()
     page.removeEventListener('resize', resized)
     doc.removeEventListener('visibilitychange', seen)
@@ -307,7 +351,7 @@ export function begin(canvas: HTMLCanvasElement): Pre | null {
     app.removeAttribute('aria-busy')
     const gone = (): void => {
       look.root.remove()
-      style.remove()
+      style?.remove()
     }
     const calm = typeof page.matchMedia === 'function' && page.matchMedia('(prefers-reduced-motion: reduce)').matches
     if (to === 'over' || calm || look.root.dataset.pre !== 'on') return gone()
@@ -624,18 +668,24 @@ export function begin(canvas: HTMLCanvasElement): Pre | null {
       },
       pictures: () => d.host.pictures(d.assets, opening),
       lost: () => at() === 'over' || d.bridge.state().lost === true,
-      given: (name, done) => {
+      given: (name, done, kind) => {
         moved()
+        // What a hand gives that is no season is what the picture hides while it rests: the storm of a shake.
+        hand = done < 1 ? { what: d.host.seasons.includes(name) ? name : 'storm', kind } : null
         if (name === opening) progress?.set(`sight:${opening}`, done)
         else if (name === `hidden of ${opening}`) progress?.set(`hidden:${opening}`, done)
         else if (d.host.seasons.includes(name)) progress?.set(`given:${name}`, done)
       },
       built: (season, ok) => {
         moved()
+        builtSets.add(season)
         if (ok) progress?.set(`built:${season}`, 1)
         else fail()
       },
-      worked: moved,
+      worked: (name) => {
+        moved()
+        if (name !== undefined) turned.add(name)
+      },
     })
     warm = turns
     turns.watch()

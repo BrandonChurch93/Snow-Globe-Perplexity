@@ -185,6 +185,15 @@ export function cardOf(rig: SeasonKit['rig']): RigCard {
   }
 }
 
+/**
+ * A season's grid of light, shaded by the season's key light as it falls inside the glass. The frame that shows a season
+ * asks for it (`Lighting.shade`), and so does the stage where it builds a season's set on a page that draws
+ * (src/scene/stage.ts): a grid that is shaded for the same light is not written again.
+ */
+export function shadeFor(grid: THREE.Texture | null, from: Rgb): boolean {
+  return shadeGrid(grid, keyInside(from), 1 - 1 / lensIor, ROOM_RIG.keySpread * ROOM_RIG.inside.spread)
+}
+
 export class Lighting {
   readonly rig = new THREE.Group()
   readonly key = new THREE.DirectionalLight(0x000000, 0)
@@ -234,7 +243,7 @@ export class Lighting {
   }
 
   private shade(grid: THREE.Texture | null, from: Rgb): void {
-    shadeGrid(grid, keyInside(from), 1 - 1 / lensIor, ROOM_RIG.keySpread * ROOM_RIG.inside.spread)
+    shadeFor(grid, from)
   }
 
   setShadowMap(px: number): void {

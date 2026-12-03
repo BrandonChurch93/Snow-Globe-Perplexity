@@ -13,6 +13,12 @@ export interface AppState {
   playing: 'live' | 'film-b' | 'film-a' | 'loop'
   /** The browser took the picture away and the page stands on a still (src/app/lost.ts): the controls stay, and do nothing. */
   lost?: boolean
+  /**
+   * How far the visitor's wheel has asked the view toward its nearest stop, as a share above 0 (src/app/zoom.ts). Not
+   * there at the farthest stop. While it is there the controls step back, so that nothing lies over the foot of the
+   * globe, and a share that falls says the wheel turned out (src/ui/index.ts).
+   */
+  near?: number
 }
 
 export interface AppBridge {

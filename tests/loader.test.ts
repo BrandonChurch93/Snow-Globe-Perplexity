@@ -8,7 +8,7 @@ import type { AudioIndex } from '../src/core/bridge'
 import { Governor, GOVERN } from '../src/core/quality'
 import { giveUp } from '../src/loader/host'
 import { begin, type Attached, type PageHost, type Pre } from '../src/loader/index'
-import { build, CSS, GO_MS, WORDS } from '../src/loader/look'
+import { adopt, ARC, build, CSS, FACE, GO_MS, HALF_TURN, html as loaderHtml, ID, STEPS, stepText, TURN_MS, turnsOf, WORDS } from '../src/loader/look'
 import { Bytes, expectedFiles, Frames, OPENING, OPENING_SEASONS, PROBE, Progress, SEASON, shownOf, WEIGHTS } from '../src/loader/progress'
 import { Plan, STEP, Warm, type Drawn } from '../src/loader/warm'
 
@@ -369,8 +369,8 @@ const SOUND_FILES = [
   { file: 'music-winter.m4a', bytes: 60 },
 ]
 
-function world(opts: { shake?: boolean; reduced?: boolean; hooks?: boolean; sound?: boolean; auto?: boolean } = {}): World {
-  const p = page(opts)
+function world(opts: { shake?: boolean; reduced?: boolean; hooks?: boolean; sound?: boolean; auto?: boolean; page?: Page } = {}): World {
+  const p = opts.page ?? page(opts)
   vi.spyOn(performance, 'now').mockImplementation(() => p.now())
   vi.stubGlobal(
     'MessageChannel',
@@ -609,35 +609,58 @@ afterEach(() => {
 // ---------------------------------------------------------------------------------------------------------------------
 
 describe('the words', () => {
-  it('are the owner’s line, letter for letter', () => {
-    expect(WORDS.join(' ')).toBe(
-      'This is not a video. It is Three.js pushing the limits of what code can do in a browser, with every snowflake, petal and grain of sand drawn live. Loading all of that detail up front. Please be patient.',
+  it('carry the owner’s four thoughts, letter for letter: ultra high quality, live in the browser at its limit, all loaded up front, thanks', () => {
+    expect(WORDS.name).toBe('Snow Globe Seasons')
+    expect(WORDS.head).toBe('This is not a video.')
+    expect(WORDS.body.join(' ')).toBe(
+      'An ultra high-quality experience, drawn live in your browser with Three.js and pushing the limits of what a browser can do. We load everything up front so that it runs smoothly from the first moment. Thank you for your patience.',
     )
+    expect(WORDS.of).toBe('/ 100')
   })
 
-  it('are all the loader says: no title, no other word, and a percent sign only beside its number', () => {
+  it('are all the loader says beside its number and the step at work: no percent sign, and no word that a sheet writes', () => {
     const p = page()
     const look = build(p.doc as unknown as Document)
     const texts = (look.root as unknown as El).all().filter((e) => e.children.length === 0 && e.textContent !== '')
-    expect(texts.map((e) => e.textContent)).toEqual([WORDS[0], WORDS[1], WORDS[2], '0', '%', WORDS[3]])
-    // The number and its sign stand in one node, directly under the sentence that says what is loading.
+    expect(texts.map((e) => e.textContent)).toEqual(['0', WORDS.of, stepText('engine'), WORDS.name, WORDS.head, WORDS.body.join(' ')])
+    // The number and what it counts to stand in one node, over the step at work.
     const number = look.number as unknown as El
-    expect(number.parent!.children.map((c) => c.textContent)).toEqual(['0', '%'])
+    expect(number.parent!.children.map((c) => c.textContent)).toEqual(['0', '/ 100'])
+    expect(texts.map((e) => e.textContent).join(' ')).not.toContain('%')
     expect(CSS).not.toMatch(/content:\s*['"][^'"]/)
   })
 
-  it('are nowhere but in the loader', () => {
+  it('are nowhere but in the loader: the build writes them into the page it makes, and the source of the page holds none', () => {
     const elsewhere: string[] = []
     const walk = (dir: string): void => {
       for (const e of fs.readdirSync(path.join(root, dir), { withFileTypes: true })) {
         const file = `${dir}/${e.name}`
         if (e.isDirectory()) walk(file)
-        else if (!file.startsWith('src/loader/') && /Please be patient|This is not a video/.test(read(file))) elsewhere.push(file)
+        else if (!file.startsWith('src/loader/') && /Thank you for your patience|Please be patient|This is not a video/.test(read(file))) elsewhere.push(file)
       }
     }
     walk('src')
     expect(elsewhere).toEqual([])
-    expect(read('index.html')).not.toMatch(/Please be patient|This is not a video/)
+    expect(read('index.html')).not.toMatch(/Thank you for your patience|Please be patient|This is not a video/)
+    // The page's source holds the two places the build fills, once each.
+    expect(read('index.html').split('<!--pre:css-->').length).toBe(2)
+    expect(read('index.html').split('<!--pre:nodes-->').length).toBe(2)
+  })
+
+  it('name every step by the work it is, with what it works on, and none by a time', () => {
+    expect(stepText('engine')).toBe('Loading the engine')
+    expect(stepText('build', 'spring')).toBe('Building Spring')
+    expect(stepText('shaders', 'storm')).toBe('Compiling shaders \u00b7 Storm')
+    expect(stepText('textures', 'fall')).toBe('Uploading textures \u00b7 Fall')
+    expect(stepText('draws', 'summer')).toBe('Drawing off screen \u00b7 Summer')
+    expect(stepText('probe', 'high')).toBe('Measuring this device \u00b7 High')
+    // A step that is not told what it works on says its work alone.
+    expect(stepText('shaders')).toBe('Compiling shaders')
+    for (const text of Object.values(STEPS)) {
+      expect(text).not.toMatch(/second|minute|moment|wait|almost|nearly|soon/i)
+      // One line of the narrowest phone: 320 px less the column's margins, in spaced capitals of 0.72 of the text.
+      expect(text.replace('%s', 'summer').length).toBeLessThanOrEqual(30)
+    }
   })
 })
 
@@ -866,9 +889,9 @@ describe('a load behind the loader', () => {
     expect(bar.getAttribute('aria-valuemax')).toBe('100')
     expect(bar.getAttribute('aria-valuenow')).toBe('0')
     const name = p.doc.getElementById(bar.getAttribute('aria-labelledby')!)
-    expect(name?.textContent).toBe(WORDS[2])
+    expect(name?.textContent).toBe(WORDS.name)
     // What the eye reads of the number is hidden from a reader, who is told by the bar.
-    expect((bar.parent!.children[0] as El).getAttribute('aria-hidden')).toBe('true')
+    expect(p.doc.getElementById(ID.number)!.parent!.getAttribute('aria-hidden')).toBe('true')
     // Every way in is stopped while it is up.
     for (const type of ['keydown', 'pointerdown', 'click', 'touchstart', 'wheel', 'devicemotion']) expect(p.listeningTo(type), type).toBe(1)
     expect(p.stylesheets()).toBe(1)
@@ -1227,42 +1250,232 @@ describe('after the reveal', () => {
     expect(w.p.stylesheets()).toBe(0)
   })
 
-  it('has no moving part where reduced motion is asked for', () => {
+  it('has no moving part where reduced motion is asked for, and what moves at all moves by a transform or an opacity alone', () => {
     const reduced = /@media \(prefers-reduced-motion:reduce\)\{([\s\S]*?)\n\}/.exec(CSS)?.[1] ?? ''
     expect(reduced).toContain('transition:none')
     expect(reduced).toContain('animation:none')
-    // And what moves at all moves by a transform or an opacity alone.
+    // Every part that has a transition or an animation is named there.
+    for (const part of ['.pre-veil', '.pre-ring', '.pre-col', '.pre-half>i', '.pre-tip']) expect(reduced, part).toContain(part)
+    // A browser carries a transform and an opacity on while the page's thread compiles: nothing else may move.
     const moving = [...CSS.matchAll(/transition:([^;}]+)/g)].map((m) => m[1]!.trim()).filter((t) => t !== 'none')
     expect(moving.length).toBeGreaterThan(0)
-    for (const t of moving) expect(t).toMatch(/^(opacity|transform) /)
-    const keyframes = /@keyframes pre-glint\{([^\n]*)\}/.exec(CSS)?.[1] ?? ''
-    expect(keyframes.replace(/transform:translateX\([^)]*\)/g, '').replace(/[0-9%,{}\s]/g, '')).toBe('')
+    for (const t of moving) for (const one of t.split(/,(?![^(]*\))/)) expect(one.trim(), t).toMatch(/^(opacity|transform) /)
+    const frames = [...CSS.matchAll(/@keyframes ([a-z-]+)\{([^\n]*)\}/g)]
+    expect(frames.map((m) => m[1])).toEqual(['pre-breathe'])
+    for (const m of frames) expect(m[2]!.replace(/opacity:[0-9.]+/g, '').replace(/[0-9%,{}\s]/g, ''), m[1]).toBe('')
+    expect([...CSS.matchAll(/animation:([^;}]+)/g)].map((m) => m[1]!.trim()).filter((t) => t !== 'none')).toEqual(['pre-breathe 2600ms ease-in-out infinite'])
   })
 
   it('sets the number to the right in a box of one width, so that nothing steps aside when it gains a figure', () => {
-    // Set to the left, the sign after the number stepped one figure to the right at 10 and again at 100, and the
+    // Set to the left, what stands after the number stepped one figure to the right at 10 and again at 100, and the
     // browser counted each step as a jump of the layout. Its figures are of one width and grow to the left instead.
     const sheet = CSS.replace(/@media[\s\S]*$/, '')
-    const number = /\.pre-num\{([^}]*)\}/.exec(sheet)?.[1] ?? ''
+    const line = /\.pre-num\{([^}]*)\}/.exec(sheet)?.[1] ?? ''
+    expect(line).toContain('tabular-nums')
+    expect(line).toContain('white-space:nowrap')
+    const number = /\.pre-num b\{([^}]*)\}/.exec(sheet)?.[1] ?? ''
     expect(number).toContain('text-align:right')
-    expect(number).toContain('tabular-nums')
     expect(number).toMatch(/min-width:[0-9.]+em/)
-    expect(number).toContain('white-space:nowrap')
   })
 
-  it('cuts the bar’s light where its fill ends, so that the bar never reads longer than the work that is done', () => {
-    // The light is a part of the fill and runs from before its start to past its end. Uncut, it lay on the part of the
-    // bar that is not yet filled, and rested there between two runs: a bar at 7 read as one at 15.
+  it('draws the arc exactly: two half rings, each cut to its own half, turned by a transform to where the number stands', () => {
     const sheet = CSS.replace(/@media[\s\S]*$/, '')
-    const fill = /\.pre-bar i\{([^}]*)\}/.exec(sheet)?.[1] ?? ''
-    expect(fill).toContain('overflow:hidden')
-    const light = /\.pre-bar i::after\{([^}]*)\}/.exec(sheet)?.[1] ?? ''
-    expect(light).toContain('inset:0')
-    // It begins and ends outside the fill: nothing of it is seen while it rests.
-    const runs = [.../translateX\((-?[0-9.]+)%\)/g[Symbol.matchAll](/@keyframes pre-glint\{([^\n]*)\}/.exec(CSS)?.[1] ?? '')].map((m) => Number(m[1]))
-    expect(runs.length).toBeGreaterThan(1)
-    expect(Math.min(...runs)).toBeLessThanOrEqual(-100)
-    expect(Math.max(...runs)).toBeGreaterThanOrEqual(100)
+    // The arc begins at its lower left, runs over the top and ends at its lower right: it opens downwards, to the words.
+    expect(ARC).toEqual({ from: -120, sweep: 240 })
+    expect(/\.pre-ring\{([^}]*)\}/.exec(sheet)?.[1]).toContain(`transform:rotate(${ARC.from}deg)`)
+    expect(/\.pre-track\{([^}]*)\}/.exec(sheet)?.[1]).toContain(`conic-gradient(#000 0 ${ARC.sweep}deg,transparent ${ARC.sweep}deg)`)
+    // Each half ring is a whole ring, cut to the half it does not begin in, inside a box that shows the other half only.
+    expect(/\.pre-half\{([^}]*)\}/.exec(sheet)?.[1]).toContain('overflow:hidden')
+    expect(/\.pre-ha>i\{([^}]*)\}/.exec(sheet)?.[1]).toContain('clip-path:inset(0 50% 0 0)')
+    expect(/\.pre-hb>i\{([^}]*)\}/.exec(sheet)?.[1]).toContain('clip-path:inset(0 0 0 50%)')
+    expect(/\.pre-half>i\{([^}]*)\}/.exec(sheet)?.[1]).toContain(`transition:transform ${TURN_MS}ms linear`)
+    // Nothing of it at nothing done, the first half ring alone up to its 180 degrees, the second beyond them, the light at the end.
+    expect(turnsOf(0)).toEqual({ a: 'rotate(0.00deg)', b: 'rotate(0.00deg)', tip: 'rotate(0.00deg)' })
+    expect(turnsOf(0.5)).toEqual({ a: 'rotate(120.00deg)', b: 'rotate(0.00deg)', tip: 'rotate(120.00deg)' })
+    expect(turnsOf(HALF_TURN)).toEqual({ a: 'rotate(180.00deg)', b: 'rotate(0.00deg)', tip: 'rotate(180.00deg)' })
+    expect(turnsOf(1)).toEqual({ a: 'rotate(180.00deg)', b: 'rotate(60.00deg)', tip: 'rotate(240.00deg)' })
+    expect(turnsOf(-1)).toEqual(turnsOf(0))
+    expect(turnsOf(7)).toEqual(turnsOf(1))
+    expect(HALF_TURN).toBe(0.75)
+  })
+
+  it('names the page’s own face first and no system face before it, and is one composition about the glass', () => {
+    const sheet = CSS.replace(/@media[\s\S]*$/, '')
+    const base = /\.pre\{([^}]*)\}/.exec(sheet)?.[1] ?? ''
+    expect(base).toContain(`'${FACE}','Jost',`)
+    expect(FACE).toBe('Jost Pre')
+    // The arc and the column are both laid from the glass the page's first script measures (--gx, --gy, --gr).
+    expect(/\.pre-ring\{([^}]*)\}/.exec(sheet)?.[1]).toMatch(/left:calc\(var\(--gx\) - var\(--ring\)\);top:calc\(var\(--gy\) - var\(--ring\)\)/)
+    expect(/\.pre-col\{([^}]*)\}/.exec(sheet)?.[1]).toMatch(/left:var\(--gx\);top:calc\(var\(--gy\) \+ var\(--gr\)/)
+    // Four sizes, in a clear order: the headline, the number, the text, and the two small spaced lines.
+    const size = (name: string): number => Number(new RegExp(`\\.${name}\\{[^}]*font-size:([0-9.]+)em`).exec(sheet)?.[1] ?? '1')
+    expect([size('pre-head'), size('pre-num'), size('pre-body'), size('pre-step'), size('pre-name')]).toEqual([2.3, 2, 1, 0.72, 0.72])
+  })
+})
+
+describe('the loader in the page from its first paint', () => {
+  const builtPage = (): { p: Page; root: El } => {
+    const p = page()
+    const look = build(p.doc as unknown as Document)
+    const sheet = new El('style')
+    sheet.id = ID.sheet
+    p.html.children[0]!.append(sheet)
+    p.body.append(look.root as unknown as El)
+    return { p, root: look.root as unknown as El }
+  }
+
+  it('is written by the build as the same nodes the script would make, out of sight until the page’s script shows them', () => {
+    const text = loaderHtml()
+    expect(text.startsWith(`<div class="pre" id="${ID.root}" data-pre="on" hidden>`)).toBe(true)
+    for (const id of Object.values(ID).filter((id) => id !== ID.sheet)) expect(text.split(`id="${id}"`).length, id).toBe(2)
+    for (const words of [WORDS.name, WORDS.head, WORDS.body.join(' '), WORDS.of, stepText('engine')]) expect(text.split(`>${words}<`).length, words).toBe(2)
+    expect(text).toContain('role="progressbar"')
+    expect(text).toContain(`aria-labelledby="${ID.name}"`)
+    expect(text.split(' hidden').length).toBe(2)
+    // The build fills the two places of the page with it, with the sheet and with the face, which it carries itself.
+    const config = read('vite.config.ts')
+    expect(config).toMatch(/import \{ CSS as PRE_CSS, FACE as PRE_FACE, html as preNodes \} from '\.\/src\/loader\/look\.ts'/)
+    expect(config).toContain('<!--pre:css-->')
+    expect(config).toContain('<!--pre:nodes-->')
+    expect(config).toMatch(/font-display:block/)
+    expect(config).toMatch(/data:font\/woff2;base64,/)
+    // What that adds to the page a visitor is sent before its first paint: the sheet, the nodes and the face, which is
+    // by far the most of it. It is held here, so that it does not grow unseen.
+    const face = Math.ceil(fs.statSync(path.join(root, 'public/fonts/jost-latin-wght-normal.woff2')).size / 3) * 4
+    const added = Buffer.byteLength(CSS) + Buffer.byteLength(text) + face
+    expect(face).toBeLessThan(36000)
+    expect(added - face).toBeLessThan(8000)
+    expect(added).toBeLessThan(44000)
+  })
+
+  it('is taken over as it stands by the loader’s script: no second loader, no second sheet, and gone with its sheet at the end', async () => {
+    const { p, root } = builtPage()
+    expect(adopt(p.doc as unknown as Document)?.root).toBe(root)
+    const w = world({ page: p })
+    expect(p.loader()).toBe(root)
+    expect(p.html.all().filter((e) => e.className === 'pre').length).toBe(1)
+    expect(p.stylesheets()).toBe(1)
+    expect(p.body.children.indexOf(root)).toBe(p.body.children.indexOf(p.app) + 1)
+    await load(w)
+    probe(w)
+    await settle()
+    p.pass(GO_MS + 100)
+    expect(p.loader()).toBeNull()
+    expect(p.stylesheets()).toBe(0)
+    expect(p.doc.getElementById(ID.sheet)).toBeNull()
+  })
+
+  it('is not taken over where the page has not shown it, and not where a part of it is missing', () => {
+    const { p, root } = builtPage()
+    ;(root as unknown as { hidden: boolean }).hidden = true
+    expect(adopt(p.doc as unknown as Document)).toBeNull()
+    ;(root as unknown as { hidden: boolean }).hidden = false
+    p.doc.getElementById(ID.step)!.remove()
+    expect(adopt(p.doc as unknown as Document)).toBeNull()
+    expect(adopt(page().doc as unknown as Document)).toBeNull()
+  })
+
+  it('is shown by the page’s first script on a visitor’s page alone, and taken out on every other', () => {
+    const script = /<script>([\s\S]*?)<\/script>/.exec(read('index.html'))![1]!
+    // It is placed with the still, by the same numbers: the glass of the still is the glass of the loader.
+    expect(script).toContain("var pre = document.getElementById('pre')")
+    expect(script).toMatch(/pre\.style\.cssText = '--gx:' \+ /)
+    // Shown where the app will hold the page behind it (src/main.ts, `gated`), taken out everywhere else.
+    expect(script).toContain("if (window.firstStill && asked.get('mode') !== 'probe' && asked.get('detail') !== 'first') pre.hidden = false")
+    expect(script).toContain('else pre.parentNode.removeChild(pre)')
+    // Its face is asked for there and then, by the name the build gives it: the first paint does not wait to ask.
+    expect(script).toContain(`if (pre.parentNode) document.fonts.load("1em '${FACE}'")`)
+    // And where the page's script does not come at all, it goes: nothing is loading there.
+    expect(script).toContain("if (e.target && e.target.tagName === 'SCRIPT' && pre.parentNode) pre.parentNode.removeChild(pre)")
+    expect(read('src/main.ts')).toContain("\nconst gated = params.mode === 'live' && new URLSearchParams(location.search).get('detail') !== 'first' && window.firstStill !== undefined\n")
+  })
+
+  it('leaves with its sheet when the page gives up before the loader’s script has come', () => {
+    expect([ID.root, ID.sheet]).toEqual(['pre', 'pre-css'])
+    const host = read('src/loader/host.ts')
+    expect(host).toContain("for (const id of ['pre', 'pre-css']) doc?.getElementById(id)?.remove()")
+    expect(host).toMatch(/export function giveUp\(canvas: HTMLCanvasElement\): void \{\n  dropLoader\(canvas\.ownerDocument\)\n/)
+    const main = read('src/main.ts')
+    expect(main).toContain('if (gated && !pre) giveUp(canvas)')
+    // A page that is given no context has its notice, and no loader over it: the loader goes before the notice is laid.
+    expect(main.indexOf('dropLoader(document)')).toBeGreaterThan(main.indexOf('return createGfx('))
+    expect(main.indexOf('dropLoader(document)')).toBeLessThan(main.indexOf("showCannot(ui, before ? 'lost' : 'cannot')"))
+    // And it does so on a page: the nodes are gone, and a page that has none is left as it is.
+    const { p, root } = builtPage()
+    const doc = p.doc as unknown as Document
+    expect(p.doc.getElementById(ID.root)).toBe(root)
+    expect(p.stylesheets()).toBe(1)
+    giveUp({ ownerDocument: doc, getContext: () => null, dispatchEvent: () => true } as unknown as HTMLCanvasElement)
+    expect(p.doc.getElementById(ID.root)).toBeNull()
+    expect(p.doc.getElementById(ID.sheet)).toBeNull()
+    expect(() => giveUp({ ownerDocument: doc, getContext: () => null, dispatchEvent: () => true } as unknown as HTMLCanvasElement)).not.toThrow()
+  })
+})
+
+describe('the step at work', () => {
+  it('stands under the number by its name from the first frame to the reveal, and each is left in the browser’s timeline', async () => {
+    performance.clearMarks()
+    const w = world()
+    const { p } = w
+    const step = (): string => p.doc.getElementById(ID.step)!.textContent
+    const seen: string[] = []
+    const note = (): void => {
+      if (seen.at(-1) !== step()) seen.push(step())
+    }
+    note()
+    const look = w.look
+    w.look = (): number => {
+      const v = look()
+      note()
+      return v
+    }
+    // A frame of the page between two steps of a hand, as the browser gives one: the loader looks then.
+    w.stage.during = (): boolean => (w.look(), true)
+    await load(w)
+    probe(w)
+    await settle()
+    note()
+    expect(seen.at(-1)).toBe(stepText('ready'))
+    // The season the page opens on is built before its first picture, and is not named as being built after it.
+    expect(seen.indexOf(stepText('build', OPEN))).toBeLessThan(seen.indexOf(stepText('picture')))
+    expect(seen.lastIndexOf(stepText('build', OPEN))).toBeLessThan(seen.indexOf(stepText('picture')))
+    // Each name is one the loader knows, with what it works on in place of the %s.
+    const plain = (t: string): string => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    const known = Object.values(STEPS).map((t) => (t.endsWith(' \u00b7 %s') ? new RegExp(`^${plain(t.slice(0, -5))}( \u00b7 [A-Z][a-z]+)?$`) : new RegExp(`^${plain(t).replace('%s', '[A-Z][a-z]+')}$`)))
+    for (const text of seen) expect(known.some((k) => k.test(text)), text).toBe(true)
+    expect(seen.length).toBeGreaterThan(6)
+    // The other seasons are named while their sets are given to the card.
+    for (const season of SEASONS.filter((s) => s !== OPEN)) expect(seen.some((t) => t.endsWith(`\u00b7 ${season.charAt(0).toUpperCase()}${season.slice(1)}`)), `${season} in ${seen.join(' | ')}`).toBe(true)
+    // Every step that was seen is in the browser's timeline under its name, and nothing else of the loader's is.
+    const marks = performance.getEntriesByType('mark').map((m) => m.name).filter((n) => n.startsWith('pre:'))
+    for (const text of seen.slice(1)) expect(marks, text).toContain(`pre:${text}`)
+    for (const name of marks) expect(known.some((k) => k.test(name.slice(4))), name).toBe(true)
+  })
+
+  it('turns the arc with the number: the first half ring to its end before the second begins', async () => {
+    const w = world()
+    const { p } = w
+    const turn = (id: string): number => Number(/rotate\(([0-9.]+)deg\)/.exec(p.doc.getElementById(id)!.style.transform ?? '')?.[1] ?? '0')
+    let last = 0
+    const look = w.look
+    w.look = (): number => {
+      const v = look()
+      const [a, b, tip] = [turn(ID.a), turn(ID.b), turn(ID.tip)]
+      expect(a).toBeLessThanOrEqual(180)
+      if (b > 0) expect(a).toBe(180)
+      expect(tip).toBeCloseTo(a + b, 1)
+      expect(tip).toBeGreaterThanOrEqual(last)
+      last = tip
+      return v
+    }
+    await load(w)
+    expect(last).toBeGreaterThan(0)
+    expect(last).toBeLessThan(ARC.sweep)
+    probe(w)
+    await settle()
+    expect(turn(ID.tip)).toBe(ARC.sweep)
+    expect(turn(ID.a)).toBe(180)
+    expect(turn(ID.b)).toBe(ARC.sweep - 180)
   })
 })
 

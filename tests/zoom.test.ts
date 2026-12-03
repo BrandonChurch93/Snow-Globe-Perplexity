@@ -233,7 +233,8 @@ describe('the wheel: the two stops', () => {
       }
       expect(near.aimXMm, name).toBe(0)
       expect(near.aimZMm, name).toBe(0)
-      expect(near.aimHeightMm, name).toBe(ZOOM.aimHeightMm)
+      // The middle of the glass, or as near to it as the far camera sees (`heldInView`): an upright screen has less room.
+      expect(near.aimHeightMm, name).toBe(heldInView(rig, a, near.distanceMm, [0, ZOOM.aimHeightMm, 0])[1])
     }
   })
 })
@@ -521,7 +522,7 @@ describe('the wheel: the way there', () => {
     expect(zoom.share).toBe(0)
   })
 
-  it('goes toward what is under the pointer: that point stays where it is in the picture while the aim has room', () => {
+  it('goes toward what is under the pointer from side to side: that point keeps its place across the picture while the aim has room, and up and down the way ends on the middle of the glass', () => {
     const hd = config.formats.hd
     const a = hd.width / hd.height
     for (const yaw of [-20, 0, 20]) {
@@ -536,14 +537,23 @@ describe('the wheel: the way there', () => {
         if (i < 150) zoom.ask(0.05, where)
         zoom.tick(1 / 60)
         const now = pictured(zoom.rig(rig, a, hd.height), point)
-        expect(now[0], `yaw ${yaw} frame ${i}`).toBeCloseTo(where[0], 6)
-        expect(now[1], `yaw ${yaw} frame ${i}`).toBeCloseTo(where[1], 6)
+        // Across, the point stays under the pointer. The tilt of the camera lets the height of the aim move it by a
+        // thousandth of the half height and less: a third of a pixel on this page.
+        expect(now[0], `yaw ${yaw} frame ${i}`).toBeCloseTo(where[0], 3)
       }
       expect(zoom.share).toBe(1)
+      // Up and down the aim follows the pointer no further than the narrow air the glass has in the page: wherever the
+      // pointer was, the nearest view holds the glass whole.
+      const last = zoom.rig(rig, a, hd.height)
+      expect(last.aimHeightMm).toBeGreaterThanOrEqual(ZOOM.aimHeightMm - ZOOM.reachDownMm - 1e-9)
+      expect(last.aimHeightMm).toBeLessThanOrEqual(ZOOM.aimHeightMm + ZOOM.reachUpMm + 1e-9)
+      const glass = glassOn(last, hd.width, hd.height)
+      expect(glass.cy - glass.r, `yaw ${yaw}: the top of the glass`).toBeGreaterThanOrEqual(0)
+      expect(glass.cy + glass.r, `yaw ${yaw}: its lowest point`).toBeLessThanOrEqual(hd.height)
     }
   })
 
-  it('with a key, which points nowhere, goes straight to the village', () => {
+  it('with a key, which points nowhere, goes straight to the middle of the glass, which then stands whole in a page of 16 to 9', () => {
     const hd = config.formats.hd
     const zoom = new Zoom()
     const rig = far(hd.width, hd.height)
@@ -551,10 +561,23 @@ describe('the wheel: the way there', () => {
     zoom.ask(100)
     for (let i = 0; i < 300; i++) zoom.tick(1 / 60)
     const near = zoom.rig(rig, hd.width / hd.height, hd.height)
-    expect(near.aimHeightMm).toBe(CLOSE.aimHeightMm)
+    expect(ZOOM.aimHeightMm).toBe(sphereCentreHeightMm)
+    expect(near.aimHeightMm).toBe(ZOOM.aimHeightMm)
     expect(near.aimXMm).toBe(0)
     expect(near.aimZMm).toBe(0)
     expect(near.distanceMm).toBe(ZOOM.nearestMm)
+    for (const [w, h] of [[1280, 720], [1920, 1080]] as const) {
+      const key = new Zoom()
+      const from = far(w, h)
+      key.rig(from, w / h, h)
+      key.ask(100)
+      for (let i = 0; i < 300; i++) key.tick(1 / 60)
+      const glass = glassOn(key.rig(from, w / h, h), w, h)
+      // The glass is whole, with the same air over it as under its lowest point, and nearly as high as the page.
+      expect(glass.cy - glass.r, `${w} x ${h}`).toBeGreaterThan(0)
+      expect(glass.cy - glass.r, `${w} x ${h}`).toBeCloseTo(h - (glass.cy + glass.r), 6)
+      expect((2 * glass.r) / h, `${w} x ${h}`).toBeGreaterThan(0.95)
+    }
   })
 })
 
@@ -581,7 +604,7 @@ describe('the wheel: the focus', () => {
     expect(last.apertureMm).toBe(CLOSE.apertureMm)
     expect(last.focusShiftMm).toBe(CLOSE.focusShiftMm)
     expect(last.distanceMm).toBe(ZOOM.nearestMm)
-    expect(last.aimHeightMm).toBe(CLOSE.aimHeightMm)
+    expect(last.aimHeightMm).toBe(ZOOM.aimHeightMm)
   })
 })
 

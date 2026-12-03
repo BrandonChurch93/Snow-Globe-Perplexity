@@ -79,6 +79,9 @@ const LINKS_ASIDE = 'KHR_parallel_shader_compile'
  */
 export const STEP = { ask: 0.2, link: 1, draw: 1, drawLinked: 0.4, picture: 0.5 } as const
 
+/** The kinds of step a hand takes, in their order: its programs, its pictures, its draws. The loader names the step at work by them. */
+export type Kind = 'shaders' | 'textures' | 'draws'
+
 export interface WarmHost {
   /** The season the page opens on. */
   season: string
@@ -88,12 +91,12 @@ export interface WarmHost {
   pictures(): unknown[]
   /** The page has lost its picture: nothing is given a turn any more. */
   lost(): boolean
-  /** A hand has done `done` of one; `name` is the stage's name for it. */
-  given(name: string, done: number): void
+  /** A hand has done `done` of one; `name` is the stage's name for it, `kind` the kind of step it is at. */
+  given(name: string, done: number, kind: Kind): void
   /** The set of `season` is built, or its files did not come. */
   built(season: string, ok: boolean): void
-  /** A slice of work was done. */
-  worked(): void
+  /** A slice of work was done: for `name`, the stage's name for the set or the hand that asked for the turn, where it gave one. */
+  worked(name?: string): void
 }
 
 /** The steps of one hand: what it will do, and what it has done. */
@@ -101,6 +104,7 @@ export class Plan {
   private done = 0
   private sent = 0
   private ready = 0
+  private at: Kind = 'shaders'
   private readonly total: number
   private readonly links: number
   private readonly draw: number
@@ -125,8 +129,13 @@ export class Plan {
   asked(d: Drawn): void {
     const n = (this.seen.get(d) ?? 0) + 1
     this.seen.set(d, n)
+    const between = typeof d.userData.warm === 'function' ? 3 : 2
     if (n === 1) this.done += STEP.ask
-    else if (n !== (typeof d.userData.warm === 'function' ? 3 : 2)) this.done += this.draw
+    else if (n !== between) {
+      this.done += this.draw
+      // What a mesh draws of its own comes before the pictures, with the programs it links; the draws of the meshes come last.
+      if (n > between) this.at = 'draws'
+    }
   }
 
   /** The programs of a mesh came ready, linked aside. */
@@ -137,6 +146,12 @@ export class Plan {
   /** A picture went to the GPU. The hand may send more than it knew of at its start (what its meshes name): those count for nothing. */
   picture(): void {
     if (this.sent++ < this.pictures) this.done += STEP.picture
+    if (this.at === 'shaders') this.at = 'textures'
+  }
+
+  /** The kind of step the hand is at. */
+  get kind(): Kind {
+    return this.at
   }
 
   get fraction(): number {
@@ -182,13 +197,13 @@ export class Warm {
   }
 
   /** One task of the page's own, for one who waits: the next message, and one a message. */
-  turn(): Promise<Turn> {
+  turn(name?: string): Promise<Turn> {
     return new Promise((resolve) => {
       const from = performance.now()
       this.waiting.push(() => {
         // A page that lost its picture gives no turn: what waits for one waits for good, as with the stage's own.
         if (this.host.lost()) return
-        this.host.worked()
+        this.host.worked(name)
         resolve({ waited: performance.now() - from, frame: null })
       })
       if (this.waiting.length === 1) this.post()
@@ -237,7 +252,7 @@ export class Warm {
     this.own.drawSample = draw
     this.own.initTexture = init
 
-    inner.turnFor = () => this.turn()
+    inner.turnFor = (name) => this.turn(name)
 
     const aside = (): boolean => {
       try {
@@ -251,7 +266,7 @@ export class Warm {
       const steps = new Plan(meshes, first.length, this.host.kinds(), aside())
       const plan = { name, steps }
       this.plan = plan
-      const tell = (): void => this.host.given(name, steps.fraction)
+      const tell = (): void => this.host.given(name, steps.fraction, steps.kind)
       const asked = (d: Drawn): boolean => {
         steps.asked(d)
         tell()
@@ -262,7 +277,7 @@ export class Warm {
       }
       const over = (): void => {
         if (this.plan === plan) this.plan = null
-        this.host.given(name, 1)
+        this.host.given(name, 1, steps.kind)
       }
       return give.call(stage, name, meshes, first, on, asked).then(over, (e: unknown) => {
         over()
@@ -274,7 +289,7 @@ export class Warm {
       const plan = this.plan
       if (plan) {
         plan.steps.picture()
-        this.host.given(plan.name, plan.steps.fraction)
+        this.host.given(plan.name, plan.steps.fraction, plan.steps.kind)
       }
       return init.call(renderer, texture)
     }
@@ -292,7 +307,7 @@ export class Warm {
             () => {
               if (this.plan !== plan) return
               plan.steps.linked()
-              this.host.given(plan.name, plan.steps.fraction)
+              this.host.given(plan.name, plan.steps.fraction, plan.steps.kind)
             },
             () => undefined,
           )

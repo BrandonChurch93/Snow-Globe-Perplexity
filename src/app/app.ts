@@ -204,6 +204,7 @@ export function startApp(d: AppDeps): AppBridge {
     soundOn: soundAvailable && soundOn,
     reducedMotion: session.reduced,
     diagnostic,
+    near: !gone && playing === 'live' && zoom.asked > 0 ? zoom.asked : undefined,
     state: playing === 'live' ? session.stateName : '',
     playing,
     lost: gone,

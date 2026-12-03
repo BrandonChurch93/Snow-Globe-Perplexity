@@ -37,12 +37,24 @@ export const ZOOM = {
   judgedHeightPx: 1080,
   /** The least of the miniature the nearest view holds from side to side, in mm: what stops an upright screen. */
   leastAcrossMm: 64,
-  /** Where the nearest view aims when nothing points elsewhere: the village, at the height the close camera aims. */
-  aimHeightMm: rigOf(MOVES.close).aimHeightMm,
-  /** How far from there the aim follows the pointer, in mm: to a side of the globe's axis, down and up. */
+  /**
+   * Where the nearest view aims when nothing points elsewhere: the middle of the glass. At `nearestMm` a page of 16 to
+   * 9 is as high as the glass and a little more, so the glass stands whole in it, with the same narrow air over it as
+   * under its lowest point, and the page ends in the foot. That is the close view the wheel was given: the glass and
+   * what lives in it. The village's own height, where the close camera of the film aims, is 13 mm lower: aimed there the
+   * page cut 63 px off the top of the glass at 720 px of height and kept the whole foot, which read as a globe that
+   * did not fit and not as a view. The controls step back while the view is near (src/ui/index.ts), so nothing lies
+   * over the foot.
+   */
+  aimHeightMm: sphereCentreHeightMm,
+  /**
+   * How far from there the aim follows the pointer, in mm: to a side of the globe's axis, down and up. To a side the
+   * page has room for the glass and more. Up and down it has the narrow air of the line above and no more: the aim
+   * follows that far, so that no place of the pointer cuts the glass at the top or lifts the foot back under it.
+   */
   reachSideMm: 24,
-  reachDownMm: 24,
-  reachUpMm: 24,
+  reachDownMm: 2,
+  reachUpMm: 2,
   /** One notch of a wheel is `notchPx` of its travel and brings the camera this share of an octave nearer. */
   notchPx: 100,
   octavesPerNotch: 0.25,

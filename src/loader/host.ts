@@ -33,6 +33,18 @@ export const pageHost: PageHost = {
 }
 
 /**
+ * The loader's nodes and its sheet are in the page from its first paint (index.html). Where no loader takes them over,
+ * they go: a page that has no picture to draw into, and a page whose loader does not come.
+ */
+export function dropLoader(doc: Document | null | undefined): void {
+  try {
+    for (const id of ['pre', 'pre-css']) doc?.getElementById(id)?.remove()
+  } catch {
+    // A page that cannot be asked for them has none.
+  }
+}
+
+/**
  * A visitor's page that is not given its pre-loader cannot be held until all of it is ready, and it is not opened half
  * ready in its place (src/main.ts). Its picture is given up, by the browser's own means where it has them, and the page
  * answers as it answers a picture that is gone (src/app/lost.ts): with its still, one load of its own, and its words
@@ -40,6 +52,7 @@ export const pageHost: PageHost = {
  * page calls it once its app has answered the watch of its picture: no stage is made from a picture that is gone.
  */
 export function giveUp(canvas: HTMLCanvasElement): void {
+  dropLoader(canvas.ownerDocument)
   try {
     const gl = canvas.getContext('webgl2')
     if (gl?.isContextLost()) return

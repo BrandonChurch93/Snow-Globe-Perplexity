@@ -1518,4 +1518,23 @@ describe('what the glass of spring draws of its own before a draw', () => {
     expect(rest.drew).toHaveLength(0)
     expect(rest.bound()).toBeNull()
   })
+
+  // The table's mirror is such a frame at High: half the page's size and without samples. Its copy and its soft copy were
+  // two pictures the GPU was asked for in the middle of the first shake into spring.
+  it('told a frame without samples, makes its copy and its soft copy before the frame that needs them', () => {
+    const like = frameOf(THREE.HalfFloatType, 1)
+    const rest = page(like)
+    const made: string[] = []
+    const renderer = Object.assign(rest.renderer as unknown as Record<string, unknown>, {
+      properties: { get: () => ({}) },
+      initTexture: (t: THREE.Texture) => void made.push(`copy ${String((t as THREE.FramebufferTexture).isFramebufferTexture)} ${(t.image as { width: number }).width} ${(t.image as { height: number }).height} ${t.type}`),
+      initRenderTarget: (t: THREE.WebGLRenderTarget) => void made.push(`soft ${t.width} ${t.height} ${t.texture.type} ${t.samples}`),
+    }) as unknown as THREE.WebGLRenderer
+    const mirror = { width: 646, height: 362, samples: 0, texture: { type: THREE.HalfFloatType } }
+    const told = warms() as unknown as ((renderer: THREE.WebGLRenderer, frame: typeof mirror) => void)[]
+    expect(told.length).toBeGreaterThan(0)
+    for (const warm of told) warm(renderer, mirror)
+    expect([...new Set(made)]).toEqual([`copy true 646 362 ${THREE.HalfFloatType}`, `soft 323 181 ${THREE.HalfFloatType} 0`])
+    expect(rest.bound()).toBe(like)
+  })
 })
