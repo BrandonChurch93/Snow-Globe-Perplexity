@@ -9,7 +9,7 @@ import { Governor, GOVERN } from '../src/core/quality'
 import { giveUp } from '../src/loader/host'
 import { begin, type Attached, type PageHost, type Pre } from '../src/loader/index'
 import { build, CSS, GO_MS, WORDS } from '../src/loader/look'
-import { Bytes, expectedFiles, Frames, OPENING, OPENING_SEASONS, Progress, SEASON, shownOf, WEIGHTS } from '../src/loader/progress'
+import { Bytes, expectedFiles, Frames, OPENING, OPENING_SEASONS, PROBE, Progress, SEASON, shownOf, WEIGHTS } from '../src/loader/progress'
 import { Plan, STEP, Warm, type Drawn } from '../src/loader/warm'
 
 /**
@@ -271,6 +271,10 @@ class FakeStage {
   /** Asked at every step of a hand, where the test sets it: what a frame of the page would be told then. */
   during: (() => boolean) | null = null
   readonly told: boolean[] = []
+  /** Every hand the stage itself took: its name and what it was given. */
+  readonly hands: { name: string; meshes: Drawn[] }[] = []
+  /** Where the test sets it, a hand fails with it. */
+  refuse: Error | null = null
   readonly prepared = new Map<string, { resolve(): void; reject(e: Error): void }>()
   constructor(
     readonly renderer: { render(scene: Drawn, camera: unknown): void; initTexture(t: unknown): void },
@@ -289,6 +293,8 @@ class FakeStage {
   }
   /** In the order of the stage's own hand: a program for each mesh, what some draw of their own, the pictures, the draws. */
   async give(name: string, meshes: Drawn[], first: unknown[], on: () => boolean, owed: (d: Drawn) => boolean): Promise<void> {
+    this.hands.push({ name, meshes: [...meshes] })
+    if (this.refuse) throw this.refuse
     for (const d of meshes) {
       await this.turnFor(name)
       if (!on()) return
@@ -319,7 +325,8 @@ class FakeStage {
   }
 }
 
-const mesh = (warm = false): Drawn => ({ visible: true, children: [], layers: { test: () => true }, userData: warm ? { warm: () => undefined } : {}, isMesh: true })
+/** A mesh; with `list`, one that is drawn by a list of triangles, which three counts the changes of. */
+const mesh = (warm = false, list?: { version: number }): Drawn => ({ visible: true, children: [], layers: { test: () => true }, userData: warm ? { warm: () => undefined } : {}, isMesh: true, ...(list ? { geometry: { index: list } } : {}) })
 
 interface World {
   p: Page
@@ -338,6 +345,10 @@ interface World {
   frame(seconds?: number): boolean
   opened: { yes: boolean }
   pictures: { yes: boolean }
+  /** The lists of triangles of this page's meshes: what the page opens on shows two meshes that share one, and each other season has one. */
+  lists: { version: number }[]
+  /** A level is taken: every mesh that has lighter lists takes its list of that level (src/core/models.ts). */
+  take(level: string): void
 }
 
 const INDEX: Record<string, { path: string; bytes: number }[]> = {
@@ -384,7 +395,8 @@ function world(opts: { shake?: boolean; reduced?: boolean; hooks?: boolean; soun
     },
     properties: { has: (o: unknown) => props.has(o), get: (o: unknown) => props.get(o) ?? {} },
   }
-  const scene: Drawn = { visible: true, children: [mesh(), mesh(true), mesh()], layers: { test: () => false }, userData: {} }
+  const lists: { version: number }[] = [{ version: 0 }, { version: 0 }]
+  const scene: Drawn = { visible: true, children: [mesh(false, lists[0]), mesh(true, lists[1]), mesh(false, lists[0])], layers: { test: () => false }, userData: {} }
   const stage = new FakeStage(renderer, scene)
   if (opts.hooks === false) Object.defineProperty(stage, 'give', { value: undefined })
   const state = { quality: 'high', auto: opts.auto !== false, busy: false, lost: false }
@@ -446,6 +458,11 @@ function world(opts: { shake?: boolean; reduced?: boolean; hooks?: boolean; soun
     },
     opened: { yes: false },
     pictures: { yes: false },
+    lists,
+    take(level: string): void {
+      state.quality = level
+      for (const l of lists) l.version++
+    },
   }
   void pre.gate.opened.then(() => (w.opened.yes = true))
   void pre.gate.pictures.then(() => (w.pictures.yes = true))
@@ -506,7 +523,9 @@ async function load(w: World, opts: { sound?: 'none' | 'warm' } = {}): Promise<v
     await built
     await settle()
     w.look()
-    const meshes = [mesh(), mesh(true)]
+    const list = { version: 0 }
+    w.lists.push(list)
+    const meshes = [mesh(false, list), mesh(true)]
     const hand = (stage as unknown as { give: FakeStage['give'] }).give(season, meshes, [{ version: 1 }], () => true, () => true)
     for (let i = 0; i < 40; i++) {
       await settle()
@@ -549,6 +568,34 @@ function probe(w: World, most = 40, seconds = 1 / 60): number {
     if (w.p.bar()?.getAttribute('aria-valuenow') === '100') return i
   }
   return -1
+}
+
+/**
+ * The governor judges its first window too slow and takes the level under it; the frames that follow close a window at
+ * that level, and the last of them finds it kept. That frame does not open the page: the lists are sent first.
+ */
+function taken(w: World): void {
+  for (let i = 0; i < 6; i++) {
+    w.p.pass(16)
+    w.frame()
+    w.look()
+  }
+  w.take('medium')
+  // The frame that finds the level taken, six that close a window at it, and the frame that finds it kept.
+  for (let i = 0; i < 8; i++) {
+    expect(w.pre.gate.idle()).toBe(false)
+    w.p.pass(16)
+    expect(w.frame()).toBe(true)
+    w.look()
+  }
+}
+
+/** The page's tasks run until the loader gives the page its frames again. */
+async function sent(w: World): Promise<void> {
+  for (let i = 0; i < 40 && w.pre.gate.idle(); i++) {
+    await settle()
+    w.look()
+  }
 }
 
 beforeEach(() => {
@@ -599,6 +646,7 @@ describe('the progress', () => {
     expect(Object.values(WEIGHTS).reduce((a, b) => a + b, 0)).toBeCloseTo(1, 12)
     expect(SEASON.built + SEASON.given).toBeCloseTo(1, 12)
     expect(OPENING.sight + OPENING.hidden).toBeCloseTo(1, 12)
+    expect(PROBE.judged + PROBE.settled).toBeCloseTo(1, 12)
     const p = new Progress(SEASONS)
     expect(p.fraction(OPEN)).toBe(0)
     for (const part of ['files', 'detail', 'sound', 'probe']) p.set(part, 1)
@@ -944,6 +992,102 @@ describe('a load behind the loader', () => {
     expect(w.values).toEqual([...w.values].sort((a, b) => a - b))
   })
 
+  it('sends the lists of triangles again where the governor takes another level than the seasons were made at, and opens only then', async () => {
+    const w = world()
+    await load(w)
+    const hands = w.stage.hands.length
+    taken(w)
+    expect(w.p.bar()?.getAttribute('aria-valuenow')).not.toBe('100')
+    expect(w.opened.yes).toBe(false)
+    const before = w.values.at(-1)!
+    // No frame is drawn while they are sent: the page's frames are told so, at every step of the hand.
+    const drawn = w.renderer.rendered
+    const told = w.stage.told.length
+    w.stage.during = () => w.pre.gate.idle()
+    expect(w.pre.gate.idle()).toBe(true)
+    expect(w.frame()).toBe(false)
+    await sent(w)
+    expect(w.pre.gate.idle()).toBe(false)
+    expect(w.renderer.rendered).toBe(drawn)
+    expect(w.stage.told.length).toBeGreaterThan(told)
+    expect(w.stage.told.slice(told).every((idle) => idle)).toBe(true)
+    // By the stage's own hand, under the name each list was given by, and with one mesh for each list.
+    expect(w.stage.hands.slice(hands).map((h) => [h.name, h.meshes.length])).toEqual([
+      [OPEN, 2],
+      ['spring', 1],
+      ['summer', 1],
+      ['fall', 1],
+    ])
+    for (const h of w.stage.hands.slice(hands)) for (const d of h.meshes) expect(w.lists).toContain(d.geometry?.index)
+    // The number went on with that work, and is not whole before the page is.
+    expect(w.opened.yes).toBe(false)
+    expect(w.values.at(-1)).toBeGreaterThan(before)
+    expect(w.values.at(-1)).toBe(99)
+    // The frame after it is drawn whole, behind the loader still, and opens the page. Nothing is sent twice.
+    expect(probe(w)).toBe(1)
+    await settle()
+    expect(w.opened.yes).toBe(true)
+    expect(w.renderer.rendered).toBe(drawn + 1)
+    expect(w.stage.hands.length).toBe(hands + 4)
+    expect(w.values).toEqual([...w.values].sort((a, b) => a - b))
+    expect(w.values.filter((v) => v === 100).length).toBe(1)
+  })
+
+  it('sends them again for the level that is kept in the end, where the governor takes one more', async () => {
+    const w = world()
+    await load(w)
+    const hands = w.stage.hands.length
+    taken(w)
+    await sent(w)
+    expect(w.stage.hands.length).toBe(hands + 4)
+    // The governor takes the last level in the frame that would have opened the page: that frame is drawn and opens nothing.
+    w.take('low')
+    w.p.pass(16)
+    expect(w.frame()).toBe(true)
+    w.look()
+    expect(w.opened.yes).toBe(false)
+    // The frame that finds the level taken has begun again: three whole frames at the last level, then the lists of that level.
+    for (let i = 0; i < 4; i++) {
+      w.p.pass(16)
+      expect(w.frame()).toBe(true)
+      w.look()
+    }
+    expect(w.opened.yes).toBe(false)
+    expect(w.pre.gate.idle()).toBe(true)
+    await sent(w)
+    expect(w.stage.hands.length).toBe(hands + 8)
+    expect(probe(w)).toBe(1)
+    await settle()
+    expect(w.opened.yes).toBe(true)
+    expect(w.values).toEqual([...w.values].sort((a, b) => a - b))
+  })
+
+  it('sends no list again where the governor keeps the level the seasons were made at', async () => {
+    const w = world()
+    await load(w)
+    const hands = w.stage.hands.length
+    expect(probe(w)).toBe(7)
+    await settle()
+    expect(w.opened.yes).toBe(true)
+    expect(w.stage.hands.length).toBe(hands)
+  })
+
+  it('leaves a list that cannot be sent to the frame that shows it, as it was before, and opens all the same', async () => {
+    const w = world()
+    await load(w)
+    const hands = w.stage.hands.length
+    taken(w)
+    w.stage.refuse = new Error('the stage cannot take this hand')
+    await sent(w)
+    // Each hand was asked once, and none is asked again.
+    expect(w.stage.hands.length).toBe(hands + 4)
+    expect(probe(w)).toBe(1)
+    await settle()
+    expect(w.opened.yes).toBe(true)
+    expect(w.stage.hands.length).toBe(hands + 4)
+    expect(w.values).toEqual([...w.values].sort((a, b) => a - b))
+  })
+
   it('waits for no window at the last level, where the governor has nothing left to judge', async () => {
     const w = world()
     await load(w)
@@ -1268,6 +1412,24 @@ describe('a load that cannot end', () => {
     w.tell()
     gone(w)
     // The browser took the picture: the loader takes nothing more.
+    expect(w.p.lost.calls).toBe(0)
+    expect(w.p.lost.events).toBe(0)
+  })
+
+  it('a drawing context that is lost while the lists of triangles are sent again: the same', async () => {
+    const w = world()
+    await load(w)
+    const hands = w.stage.hands.length
+    taken(w)
+    expect(w.pre.gate.idle()).toBe(true)
+    w.state.lost = true
+    w.tell()
+    gone(w)
+    await settle()
+    await settle()
+    // The hand that was at work ends where it stands, and none begins after it.
+    expect(w.stage.hands.length).toBe(hands + 1)
+    expect(w.opened.yes).toBe(false)
     expect(w.p.lost.calls).toBe(0)
     expect(w.p.lost.events).toBe(0)
   })
