@@ -70,8 +70,13 @@ const USAGE = `film-parts ${P.VERSION}: films through a branch, in parts under 5
         The hour is read from the system: on Linux from /proc, on Windows by the system's own PowerShell,
         which the tool starts by its whole path and with no window, on macOS by /bin/ps. That is one start
         in a call, and at most one more for every mark or record it finds that names a number that lives.
-        At each of its starts PowerShell writes into the user's own folder AppData, as it does for every
-        program that starts it. The tool itself writes nothing there.
+        On Windows the PowerShell that the tool starts to read the hour of a process writes one small file
+        of its own anew at each start: StartupProfileData-NonInteractive in the folder
+        AppData\\Local\\Microsoft\\Windows\\PowerShell of the user's own folder, a file of PowerShell's that
+        PowerShell writes whoever starts it, and no file of this tool.
+        Measured on a hosted Windows machine, which is not the PC: that file had 64 bytes and lay there
+        before; in an empty folder that a test named as the user's own, PowerShell made two folders
+        (AppData and AppData\\Roaming) and no file.
         That mark and the mark of the parts folder are written through to the disk before the work they
         guard begins: under another name first, then given their name by one step.
         What a hard end leaves under that other name (<name>.<process>-<8 hex>.new) is taken away by a

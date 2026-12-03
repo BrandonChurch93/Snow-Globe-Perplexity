@@ -481,7 +481,7 @@ describe('film-parts: the tool itself', () => {
     expect(page).toContain("The hour is read from the system: on Linux from /proc, on Windows by the system's own PowerShell, which the tool starts by its whole path and with no window, on macOS by /bin/ps. That is one start in a call, and at most one more for every mark or record it finds that names a number that lives.")
   })
 
-  it("the reading of the hour lays nothing of the tool's into the home folder of the user: on Windows the PowerShell it starts writes into AppData there, no other name comes, and the page says so", () => {
+  it("the reading of the hour lays nothing of the tool's into the home folder of the user: on Windows the PowerShell it starts writes into AppData there, no other name comes, and the page names the file that is PowerShell's, where it lies and whose it is", () => {
     const root = room()
     const home = path.join(root, 'an empty home')
     fs.mkdirSync(home)
@@ -499,9 +499,11 @@ describe('film-parts: the tool itself', () => {
     expect(laid.notOfTheSystem).toEqual([])
     if (process.platform !== 'win32') expect(laid.all).toEqual([])
     else console.log(`MEASURED (win32) one reading of the hour by the tool's function, in a program whose home folder was empty: the reading gave ${r.stdout}; the home folder then holds: ${laid.all.join(', ') || 'nothing'}`)
-    // the page says what PowerShell does there, and that it is not the tool's
+    // the page names the file that PowerShell writes there, where it lies and whose it is, in one sentence; and
+    // it says what was measured, and on what machine
     const page = spawnSync(process.execPath, [TOOL, 'help'], { encoding: 'utf8' }).stdout.replace(/\s+/g, ' ')
-    expect(page).toContain("At each of its starts PowerShell writes into the user's own folder AppData, as it does for every program that starts it. The tool itself writes nothing there.")
+    expect(page).toContain("On Windows the PowerShell that the tool starts to read the hour of a process writes one small file of its own anew at each start: StartupProfileData-NonInteractive in the folder AppData\\Local\\Microsoft\\Windows\\PowerShell of the user's own folder, a file of PowerShell's that PowerShell writes whoever starts it, and no file of this tool.")
+    expect(page).toContain("Measured on a hosted Windows machine, which is not the PC: that file had 64 bytes and lay there before; in an empty folder that a test named as the user's own, PowerShell made two folders (AppData and AppData\\Roaming) and no file.")
   })
 
   it('never clones: no word of git called clone stands in it', () => {
