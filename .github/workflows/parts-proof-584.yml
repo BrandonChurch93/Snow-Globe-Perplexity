@@ -1,23 +1,23 @@
 # Order 584, Ruling 598 point 6: film-parts on a hosted Windows machine, to turn UNKNOWN into MEASURED where a
 # hosted machine can. This flow and .github/parts-proof-584 live on this rehearsal branch alone and never reach
 # main. It starts on a push to this one branch, has no timer, and uses no secret: one job is given the token of
-# the run itself with leave to write, for one small real sending to a rehearsal branch of its own. Fifteen real
+# the run itself with leave to write, for one small real sending to a rehearsal branch of its own. Sixteen real
 # sendings stand on origin from the runs before this one (rehearsal/584-windows-parts with 59,000,000 bytes in
-# parts of 45 MiB, and -2 to -15 with 6,000,000 bytes in two parts each, every one with a hard break). This run
-# (18) is for Order 650: the tool is 1.4.3. An empty file at the name of a mark is taken over only inside a
-# parts folder that carries the tool's mark; everywhere else it stays as it is, and the call ends with a code
-# and the way on. Under a mark's other name only the tool's whole line or whole mark is taken away (1.4.2).
-# The words of code 39 say what the caller does then by itself. The page names the file that PowerShell
-# writes, and says that the tool itself writes nothing outside its own folders.
+# parts of 45 MiB, and -2 to -16 with 6,000,000 bytes in two parts each, every one with a hard break). This run
+# (19) is for Order 652: the tool is 1.4.4. No mark gets its name by a step that writes over what stands there:
+# each gets it by a second name for its written file, which the system refuses where anything stands. Outside
+# a parts folder that carries the tool's mark, what a hard end left is never taken over: the call ends with
+# code 39 and the way on as one line. A disk that gives a file no second name can hold no parts folder (code
+# 42 before anything is sent). The last line of JSON carries the field way, one word out of a closed list.
 # NOTHING IS MEASURED ANEW ABOUT POWERSHELL IN THIS RUN: what run 17 measured stands. order644.mjs runs
 # without its second and its fourth step (the hour of a process, the home folder of the user).
-# The run makes one more of the small sendings, the sixteenth. It runs all tests (141), among them the two of
+# The run makes one more of the small sendings, the seventeenth. It runs all tests (150), among them the two of
 # a whole sending beside hooks that write a mark when they run, and the tests of the marks. In the two jobs of
 # the tests, order644.mjs asks git itself what it sees of hooks in a git folder of the tool during a whole
 # sending (once for the machine as it is, once under a settings file of the proof's own), and asks the system
 # whether a folder can be written through. The repeat
 # jobs run the test of a hard end in the middle of the shallow fetch twenty times each, and the two of a hard
-# end while git writes a name or its settings ten times each, as run 15 did: they must stay green under 1.4.3.
+# end while git writes a name or its settings ten times each, as run 15 did: they must stay green under 1.4.4.
 # It also runs the plan, the calls without access and the long paths, and reads the first sending again.
 # GIT AS A PC FINDS IT. A PC finds git as cmd\git.exe, a small starter that starts the real git. The hosted
 # machine by itself finds the real git first, and so does every step under bash. The steps that are to find git
@@ -331,14 +331,14 @@ jobs:
         run: |
           node .github/parts-proof-584/proof.mjs again
           exit /b 0
-      # the sixteenth real sending, by the tool as it is delivered
+      # the seventeenth real sending, by the tool as it is delivered
       - name: a real sending in two parts with one hard break, with the leave of this run alone
         continue-on-error: true
         timeout-minutes: 30
         shell: cmd
         env:
           GH_TOKEN: ${{ github.token }}
-          PROOF_BRANCH: rehearsal/584-windows-parts-16
+          PROOF_BRANCH: rehearsal/584-windows-parts-17
           PROOF_BREAK_MS: '300'
           PROOF_BYTES: '6000000'
           PROOF_PART: '4194304'
