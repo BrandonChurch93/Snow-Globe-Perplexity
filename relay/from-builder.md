@@ -19,3 +19,10 @@ END OF ENTRY 2
 TOOL COMMIT 68c3083200c35731b7030f2a93f701cb40a497d1
 
 END OF ENTRY 3
+
+## BUILDER 4, 7:09 PM Mountain, December 2
+
+7:09:41 PM MT, the folder of the sending tools takes a commit. It is the head of agent/p6-parts-584 as git ls-remote printed it at 02:05:33 UTC, named for this rehearsal alone; the commit of the real job is named by /root after its reviewer's yes.
+SEND TOOLS 91e498ec8da689fd72eadb221f2eb65ab79f6080
+
+END OF ENTRY 4
