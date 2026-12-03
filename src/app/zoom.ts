@@ -14,17 +14,25 @@ import { standBack, type Shaking } from './framing'
  * back on an upright screen until the view holds `leastAcrossMm` of the miniature from side to side. Between the two
  * the camera is mixed as a film mixes two cameras (`mixRig`): the distance by its ratio, the aim and the lens by the
  * share, so the focus goes from the wide camera's to the close camera's with the distance. The visitor's turn and
- * tilt are the far camera's own and stay at every distance.
+ * tilt are the far camera's own and stay at every distance. The near camera always stands inside what the far one
+ * sees (`heldInView`): the wheel shows nothing of the room that the present framing does not.
  */
 export const ZOOM = {
   /**
    * The nearest the camera stands from its aim, in mm, on a page `judgedHeightPx` high. The close camera of the judged
    * stills (the config's `macro`) stands at 150, and the harness draws it through its lens with many samples to a
-   * pixel. The page draws every frame once and sharp: at 150 its pictures showed stepped edges where the chimney
-   * meets the snow of the roof and a hatched patch of shadow on the far snow, at 190 still a little of both, at 240
-   * none. So it stops at 240: 16 px of the page to a millimetre, and on a picture of 16 to 9 the glass from side to side.
+   * pixel. The page draws every frame once and sharp, and enlarged past what the textures of the miniature hold, the
+   * shading of its snow breaks up: the page's own view of the normals shows the pattern and its view of the colours
+   * does not. The bump of that snow is the height one pixel further (`villageBump`, src/miniature/surface.ts), and
+   * spread over too many pixels the slopes of neighbours no longer belong together; where the light grazes, that
+   * flips lit and unlit. The pictures of the page, winter, all three qualities, 1080 px high, at the tilt the page
+   * opens with: at 240 a hatched patch on the far slope of the snow, at 300 still dark, at 330 faint, at 365 a
+   * sliver, at 406 none. So the camera stops at 446, with room to spare: 8.6 px of the page to a millimetre, and on a
+   * page of 16 to 9 the glass nearly as high as the page. Tilted down, the far slope of the snow lies open and
+   * carries that hatch at every distance, at the page's own framing too (from 12 degrees on at its far left turn):
+   * it is the material's, no stop of the wheel mends it, and a nearer camera shows it larger.
    */
-  nearestMm: 240,
+  nearestMm: 446,
   /** The height of the page that distance was looked at on. A higher page keeps those pixels to a millimetre: it stops further back. */
   judgedHeightPx: 1080,
   /** The least of the miniature the nearest view holds from side to side, in mm: what stops an upright screen. */
@@ -33,7 +41,7 @@ export const ZOOM = {
   aimHeightMm: rigOf(MOVES.close).aimHeightMm,
   /** How far from there the aim follows the pointer, in mm: to a side of the globe's axis, down and up. */
   reachSideMm: 24,
-  reachDownMm: 8,
+  reachDownMm: 24,
   reachUpMm: 24,
   /** One notch of a wheel is `notchPx` of its travel and brings the camera this share of an octave nearer. */
   notchPx: 100,
@@ -119,6 +127,30 @@ export function glassOn(rig: Rig, width: number, height: number): { cx: number; 
     cy: height / 2 - (f * (v[0] * up[0] + v[1] * up[1] + v[2] * up[2])) / depth,
     r: (f * sphereRadiusMm) / Math.sqrt(d * d - sphereRadiusMm * sphereRadiusMm),
   }
+}
+
+/**
+ * The aim of the nearest view, held where its camera stands inside what the far camera sees. The two look the same way
+ * through the same lens, so the near one then sees nothing the far one does not: nothing of the room that the present
+ * framing leaves out comes into the picture, however often the pointer pulled the aim and however little room a screen
+ * has between its two stops. An aim that asks for more comes back toward the far camera's own, along the line between
+ * the two. `distanceMm` is where the nearest view stands from its aim.
+ */
+export function heldInView(far: Rig, aspect: number, distanceMm: number, aim: readonly [number, number, number]): V3 {
+  const { dir, right, up } = axes(far)
+  const home: V3 = [far.aimXMm ?? 0, far.aimHeightMm, far.aimZMm ?? 0]
+  const d: V3 = [aim[0] - home[0], aim[1] - home[1], aim[2] - home[2]]
+  const t = Math.tan((far.fovDeg * RAD) / 2)
+  // How far the near camera stands before the far one, less what its aim takes of that, times the lens: the half
+  // height of the far view where the near camera stands. Its place across and up must lie within it.
+  const room = Math.max(0, far.distanceMm - distanceMm) * t
+  const back = (d[0] * dir[0] + d[1] * dir[1] + d[2] * dir[2]) * t
+  const across = Math.abs(d[0] * right[0] + d[1] * right[1] + d[2] * right[2]) / Math.max(aspect, 1e-3) + back
+  const upward = Math.abs(d[0] * up[0] + d[1] * up[1] + d[2] * up[2]) + back
+  const most = Math.max(across, upward)
+  if (!(most > room)) return [aim[0], aim[1], aim[2]]
+  const held = room / most
+  return [home[0] + d[0] * held, home[1] + d[1] * held, home[2] + d[2] * held]
 }
 
 export class Zoom {
@@ -216,7 +248,8 @@ export class Zoom {
     if (!far || !near || !to || !(this.span > 0)) return
     const k = Math.pow(near.distanceMm / far.distanceMm, this.share - from)
     const home: V3 = [far.aimXMm ?? 0, far.aimHeightMm, far.aimZMm ?? 0]
-    const aim: V3 = [this.off[0], ZOOM.aimHeightMm + this.off[1], this.off[2]]
+    // The aim the last picture had, which `heldInView` may have brought back from what was asked.
+    const aim: V3 = [near.aimXMm ?? 0, near.aimHeightMm, near.aimZMm ?? 0]
     const next: V3 = [0, 0, 0]
     for (let i = 0; i < 3; i++) {
       const was = home[i]! + (aim[i]! - home[i]!) * from
@@ -234,12 +267,14 @@ export class Zoom {
    * visitor chose is there again when the globe has landed.
    */
   rig(far: Rig, aspect: number, heightPx: number, at: Shaking | null = null): Rig {
+    const distanceMm = Math.min(far.distanceMm, nearestMm(far.fovDeg, aspect, heightPx))
+    const aim = heldInView(far, aspect, distanceMm, [this.off[0], ZOOM.aimHeightMm + this.off[1], this.off[2]])
     const near: Rig = {
       ...far,
-      distanceMm: Math.min(far.distanceMm, nearestMm(far.fovDeg, aspect, heightPx)),
-      aimHeightMm: ZOOM.aimHeightMm + this.off[1],
-      aimXMm: this.off[0],
-      aimZMm: this.off[2],
+      distanceMm,
+      aimHeightMm: aim[1],
+      aimXMm: aim[0],
+      aimZMm: aim[2],
       apertureMm: CLOSE.apertureMm,
       focusShiftMm: CLOSE.focusShiftMm,
     }
