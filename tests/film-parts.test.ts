@@ -3183,3 +3183,149 @@ describe('film-parts: a program that was told to end is seen to be gone before i
     expect(P.groupEnded(child.pid!)).toBe(true)
   })
 })
+
+describe('film-parts: a mark changes hands under the right to it, and is never away from its name', () => {
+  const name = 'Snow Globe - With Prompt - 3840x2160.mp4'
+  // processes of this machine by their numbers: one that is there, two that have ended
+  const LIVING = 2147480001
+  const GONE = 2147480002
+  const GONE2 = 2147480003
+  const line = (pid: number, host = P.HOST) => `${host} ${pid} 2026-12-02T22:54:00.000Z\n`
+  const alive = (pid: number) => pid === LIVING
+  /** What stands at a name, so that a touch of any kind shows: its bytes, the file it is, its names, and when it last changed. */
+  const seen = (p: string) => {
+    const st = fs.lstatSync(p, { bigint: true })
+    return { text: st.isFile() ? fs.readFileSync(p, 'utf8') : null, ino: st.ino, nlink: st.nlink, ctimeNs: st.ctimeNs, mtimeNs: st.mtimeNs }
+  }
+  /** A target in a folder of its own, and what stands beside it. */
+  const target = (root: string, folder: string) => {
+    fs.mkdirSync(path.join(root, folder))
+    const out = path.join(root, folder, 'with.mp4')
+    return { out, mark: `${out}.unfinished.lock`, beside: () => fs.readdirSync(path.join(root, folder)).sort() }
+  }
+
+  it('a mark that another call took over a moment before is not touched: the second call ends with code 39, and the mark was never moved', async () => {
+    const { origin } = await theSending()
+    const root = room()
+    const t = target(root, 'a')
+    fs.writeFileSync(t.mark, line(GONE))
+    // between this call's look at the mark and its taking over, another call has taken the mark over (as this tool
+    // does it: its own line, put in the place of the old one in one step)
+    let before: ReturnType<typeof seen> | null = null
+    const racing = (pid: number) => {
+      if (pid === GONE && !before) {
+        fs.writeFileSync(path.join(root, 'other'), line(LIVING))
+        fs.renameSync(path.join(root, 'other'), t.mark)
+        before = seen(t.mark)
+        // (the system's clock for a file's changes is coarse: a touch after this pause shows in it)
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 60)
+      }
+      return pid === LIVING
+    }
+    const e = await refused(P.join({ repo: origin, branch: BRANCH, name, out: t.out, scratch: path.join(root, 'scratch'), alive: racing }))
+    expect(e.code).toBe(P.CODE.BUSY)
+    expect(e.code).toBe(39)
+    expect(e.message).toContain(`another join is at work on ${t.out} (process ${LIVING} of this machine, since 2026-12-02T22:54:00.000Z)`)
+    // the living call's mark: the same file with the same bytes under its one name, not moved away and put back
+    expect(before).not.toBe(null)
+    expect(seen(t.mark)).toEqual(before)
+    expect(t.beside()).toEqual(['with.mp4.unfinished.lock'])
+  })
+
+  it('what a hard end left is taken over, with the right that the same hard end left, and nothing stays beside the film', async () => {
+    const { origin, f } = await theSending()
+    const root = room()
+    const o = { repo: origin, branch: BRANCH, name, scratch: path.join(root, 'scratch'), alive }
+    // 1. a call was ended hard while it took a mark over: the mark and the right to it stand, both of processes that are gone
+    const t1 = target(root, 'one')
+    fs.writeFileSync(t1.mark, line(GONE))
+    fs.writeFileSync(`${t1.mark}.taking`, line(GONE2))
+    expect(await P.join({ ...o, out: t1.out })).toMatchObject({ ok: true, state: 'DONE', partsFetched: 4 })
+    expect(t1.beside()).toEqual(['with.mp4'])
+    expect(fs.readFileSync(t1.out).equals(f.files.get(name)!)).toBe(true)
+    // 2. the same one level deeper, and with what a hard end leaves between the two steps of a taking over
+    const t2 = target(root, 'two')
+    fs.writeFileSync(t2.mark, line(GONE))
+    fs.writeFileSync(`${t2.mark}.taking`, line(GONE2))
+    fs.writeFileSync(`${t2.mark}.taking.taking`, line(GONE))
+    fs.writeFileSync(`${t2.mark}.${GONE}-0123abcd.new`, line(GONE))
+    // files of such a name that are not what this tool leaves stay: another process's line, a living one's, other bytes
+    const stay = [`with.mp4.unfinished.lock.${GONE}-89abcdef.new`, `with.mp4.unfinished.lock.${LIVING}-89abcdef.new`, `with.mp4.unfinished.lock.${GONE2}-00000000.new`, 'with.mp4.unfinished.lock.notes.new']
+    fs.writeFileSync(path.join(root, 'two', stay[0]), line(GONE2))
+    fs.writeFileSync(path.join(root, 'two', stay[1]), line(LIVING))
+    fs.writeFileSync(path.join(root, 'two', stay[2]), 'a note\n')
+    fs.writeFileSync(path.join(root, 'two', stay[3]), line(GONE))
+    expect(await P.join({ ...o, out: t2.out })).toMatchObject({ ok: true, state: 'DONE', partsFetched: 4 })
+    expect(t2.beside()).toEqual(['with.mp4', ...stay].sort())
+    // 3. a right alone, beside a mark that a hand took away: it is of no use to anybody and goes with the call
+    const t3 = target(root, 'three')
+    fs.writeFileSync(`${t3.mark}.taking`, line(GONE))
+    expect(await P.join({ ...o, out: t3.out })).toMatchObject({ ok: true, state: 'DONE', partsFetched: 4 })
+    expect(t3.beside()).toEqual(['with.mp4'])
+  })
+
+  it('the right in another hand stops the taking over: a living call\'s, another machine\'s, a file that is no mark, three hard ends in a row; nothing is touched', async () => {
+    const { origin } = await theSending()
+    const root = room()
+    const o = { repo: origin, branch: BRANCH, name, scratch: path.join(root, 'scratch'), alive }
+    const untouched = async (folder: string, lay: (mark: string) => void, check: (e: P.PartsError, mark: string) => void) => {
+      const t = target(root, folder)
+      fs.writeFileSync(t.mark, line(GONE))
+      lay(t.mark)
+      const names = t.beside()
+      const before = names.map((n) => seen(path.join(root, folder, n)))
+      const e = await refused(P.join({ ...o, out: t.out }))
+      check(e, t.mark)
+      expect(t.beside()).toEqual(names)
+      expect(names.map((n) => seen(path.join(root, folder, n)))).toEqual(before)
+    }
+    // a living call holds the right: it is taking the mark over this moment
+    await untouched(
+      'living',
+      (mark) => fs.writeFileSync(`${mark}.taking`, line(LIVING)),
+      (e, mark) => {
+        expect(e.code).toBe(39)
+        expect(e.message).toContain(`another join takes over the mark of a call that was ended hard, this moment (process ${LIVING} of this machine, since 2026-12-02T22:54:00.000Z); two joins never write one file`)
+        expect(e.message).toContain(`Its mark: ${mark}.taking`)
+      },
+    )
+    // the right of another machine: nobody can see from here whether that call still runs
+    await untouched(
+      'far',
+      (mark) => fs.writeFileSync(`${mark}.taking`, line(GONE, `x${P.HOST}`)),
+      (e, mark) => {
+        expect(e.code).toBe(39)
+        expect(e.message).toContain(`the mark ${mark}.taking names a join on another machine (x${P.HOST}, process ${GONE}`)
+      },
+    )
+    // what stands at the right's name and is no mark of this tool is another's: other bytes, a folder, a file with a second name
+    const foreign = (e: P.PartsError, mark: string) => {
+      expect(e.code).toBe(P.CODE.EXISTS)
+      expect(e.code).toBe(36)
+      expect(e.message).toContain(`${mark}.taking is there and is no mark of this tool. It is not touched`)
+    }
+    await untouched('bytes', (mark) => fs.writeFileSync(`${mark}.taking`, 'a note of somebody\n'), foreign)
+    await untouched('folder', (mark) => fs.mkdirSync(`${mark}.taking`), foreign)
+    await untouched(
+      'named-twice',
+      (mark) => {
+        fs.writeFileSync(`${mark}.taking`, line(GONE2))
+        fs.linkSync(`${mark}.taking`, `${mark}.taking.too`)
+      },
+      foreign,
+    )
+    // three calls in a row were ended hard while they took over: the tool goes no deeper and says what stands
+    await untouched(
+      'deep',
+      (mark) => {
+        fs.writeFileSync(`${mark}.taking`, line(GONE2))
+        fs.writeFileSync(`${mark}.taking.taking`, line(GONE))
+        fs.writeFileSync(`${mark}.taking.taking.taking`, line(GONE2))
+      },
+      (e, mark) => {
+        expect(e.code).toBe(39)
+        expect(e.message).toContain(`the mark ${mark} was left by a call that was ended hard, and so were 3 calls in a row while they took it over: ${mark}.taking.taking.taking stands. Nothing is touched`)
+      },
+    )
+  })
+})

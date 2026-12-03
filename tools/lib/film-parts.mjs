@@ -43,7 +43,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
-import { createHash } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 
 export const NAME = 'film-parts'
@@ -1989,81 +1989,157 @@ function readRecord(record, mine) {
 
 /** The marks this process holds: two joins of one process are told apart by it, since both have its number. */
 const HELD = new Set()
+/** How many rights to take over stand one on the other at most (see takeMark). */
+const TAKING_DEEP = 3
+/** How often a mark is looked at again before the call gives up, and how long it waits for a right that is held, in ms. */
+const MARK_ROUNDS = 8
+const RIGHT_WAIT_MS = 25
 /**
  * THE MARK OF A JOIN AT WORK: <out>.unfinished.lock, one line with this machine, the process and the time. Two joins
  * never write one file: the second ends with one line and code 39 and has touched nothing. The mark of a process
  * that is gone (a join that was ended hard) is taken over by the next call, which goes on behind the last proven
  * part. The mark of another machine is never taken over: this machine cannot see whether that join still runs, and
  * the line says what to do. Answers the call that gives the mark back.
+ *
+ * A MARK IS NEVER AWAY FROM ITS NAME WHILE IT CHANGES HANDS. A mark that is not there is made in one step that only
+ * one call can win. The mark that a hard end left is taken over by one call at a time: by the one that holds the
+ * right to it, <mark>.taking, a mark of the same kind with a fixed name. Under that right the mark is read once
+ * more, and only if it is still the one a hard end left is this call's line put in its place, by one step of the
+ * system that never leaves the name empty. So no call can find the name free while another holds or takes the
+ * mark, and a mark that a living call holds is never moved, rewritten or removed by another. The right is held
+ * for that moment only. A right that a hard end left is taken over in the same way, under a right of its own,
+ * TAKING_DEEP deep and no deeper: there the call ends with code 39 and names what stands. A file at one of these
+ * names that is no mark of this tool (not its one line, a link, a file with a second name, a folder) is another's:
+ * it is never read through, moved or removed, and the call ends there.
  * @param {string} mark @param {any} w the words of the work that holds it @param {(pid: number) => boolean} [isAlive]
  * @returns {() => void}
  */
 function takeMark(mark, w, isAlive = alive) {
-  const mine = `${HOST} ${process.pid} ${new Date().toISOString()}\n`
-  for (let round = 0; round < 8; round++) {
-    try {
-      fs.writeFileSync(mark, mine, { flag: 'wx' })
-      HELD.add(mark)
-      return () => {
-        HELD.delete(mark)
-        try {
-          if (fs.readFileSync(mark, 'utf8') === mine) patient(() => fs.unlinkSync(mark))
-        } catch {
-          // it is gone already, or it stays: then it names a process that has ended, and the next call takes it over
-        }
-      }
-    } catch (e) {
-      if (e?.code !== 'EEXIST') throw e
-    }
-    // What stands at the mark's name. The tool's own mark is a small plain file: its one line, or nothing at all
-    // (made and not yet written). Anything else there is another's and is neither read through, moved nor removed.
-    const foreign = () => fail(w.foreign, `${mark} is there and is no mark of this tool. It is not touched. Take it away by hand if nobody needs it, or name another ${w.other}`, { mark })
-    const st = look(mark)
-    if (!st) continue
-    if (!st.isFile() || st.size > 200n) foreign()
+  const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
+  /** What stands at a name: nothing, another's file, a mark that is held, or a mark that a hard end left. */
+  const read = (p) => {
+    const st = look(p)
+    if (!st) return { is: 'none' }
+    if (!st.isFile() || st.size > 200n || st.nlink > 1n) return { is: 'foreign' }
     let text
     try {
-      text = fs.readFileSync(mark, 'utf8')
+      const fd = fs.openSync(p, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0))
+      try {
+        text = fs.readFileSync(fd, 'utf8')
+      } finally {
+        fs.closeSync(fd)
+      }
     } catch (e) {
-      if (e?.code === 'ENOENT') continue
+      if (e?.code === 'ENOENT') return { is: 'none' }
+      if (e?.code === 'ELOOP') return { is: 'foreign' }
       throw e
     }
     const m = /^([a-z0-9]+) ([0-9]{1,15}) (\S+)\n$/.exec(text)
     if (!m) {
-      if (text !== '') foreign()
+      if (text !== '') return { is: 'foreign' }
       // an empty mark: one that is being written this moment, or the rest of a hard end between the two steps
-      const age = Date.now() - Number(st.mtimeMs)
-      if (age < 10_000) fail(CODE.BUSY, `another ${w.one} is taking ${w.taking} this moment; ${w.never}. Call the same line again when it has ended. Its mark: ${mark}`, { mark })
-    } else {
-      const atWork = { machine: m[1], process: Number(m[2]), since: m[3] }
-      if (atWork.machine !== HOST) fail(CODE.BUSY, `the mark ${mark} names a ${w.one} on another machine (${atWork.machine}, process ${atWork.process}, since ${atWork.since}); from here nobody can see whether it still runs, and ${w.never}. If it has ended, remove that mark and call the same line again`, { mark, atWork })
-      if (atWork.process === process.pid ? HELD.has(mark) : isAlive(atWork.process)) fail(CODE.BUSY, `another ${w.one} is at work ${w.at} (process ${atWork.process} of this machine, since ${atWork.since}); ${w.never}. Call the same line again when it has ended. Its mark: ${mark}`, { mark, atWork })
+      return Date.now() - Number(st.mtimeMs) < 10_000 ? { is: 'young' } : { is: 'left' }
     }
-    // The mark of a call that is gone. It is taken away only if it is still the one that was read: it is moved
-    // aside under a name of this call's own and read again there. A mark that another call took meanwhile goes back.
-    const aside = `${mark}.${process.pid}-${round}.gone`
-    try {
-      patient(() => fs.renameSync(mark, aside))
-    } catch (e) {
-      if (e?.code === 'ENOENT') continue
-      throw e
-    }
-    let same = false
-    try {
-      same = fs.readFileSync(aside, 'utf8') === text
-    } catch {
-      same = false
-    }
-    if (!same) {
+    const atWork = { machine: m[1], process: Number(m[2]), since: m[3] }
+    if (atWork.machine !== HOST) return { is: 'far', atWork }
+    if (atWork.process === process.pid ? HELD.has(p) : isAlive(atWork.process)) return { is: 'held', atWork }
+    return { is: 'left', atWork }
+  }
+  /** The end of the call at a name that cannot be taken: one line that says why, and nothing touched. */
+  const refuse = (p, state, deep) => {
+    const a = state.atWork
+    if (deep > 0 && (state.is === 'held' || state.is === 'young')) fail(CODE.BUSY, `another ${w.one} takes over the mark of a call that was ended hard, this moment${a ? ` (process ${a.process} of this machine, since ${a.since})` : ''}; ${w.never}. Call the same line again. Its mark: ${p}`, { mark: p, ...(a ? { atWork: a } : {}) })
+    if (state.is === 'foreign') fail(w.foreign, `${p} is there and is no mark of this tool. It is not touched. Take it away by hand if nobody needs it, or name another ${w.other}`, { mark: p })
+    if (state.is === 'far') fail(CODE.BUSY, `the mark ${p} names a ${w.one} on another machine (${a.machine}, process ${a.process}, since ${a.since}); from here nobody can see whether it still runs, and ${w.never}. If it has ended, remove that mark and call the same line again`, { mark: p, atWork: a })
+    if (state.is === 'young') fail(CODE.BUSY, `another ${w.one} is taking ${w.taking} this moment; ${w.never}. Call the same line again when it has ended. Its mark: ${p}`, { mark: p })
+    fail(CODE.BUSY, `another ${w.one} is at work ${w.at} (process ${a.process} of this machine, since ${a.since}); ${w.never}. Call the same line again when it has ended. Its mark: ${p}`, { mark: p, atWork: a })
+  }
+  /** What a hard end left between the two steps of a taking over: this tool's line under a name of its own, of a process that is gone. */
+  const sweep = (p) => {
+    const dir = path.dirname(p)
+    const base = `${path.basename(p)}.`
+    for (const name of fs.readdirSync(dir)) {
+      const m = name.startsWith(base) ? /^([0-9]{1,15})-[0-9a-f]{8}\.new$/.exec(name.slice(base.length)) : null
+      if (!m) continue
+      const state = read(path.join(dir, name))
+      if (state.is !== 'left' || state.atWork?.process !== Number(m[1])) continue
       try {
-        fs.linkSync(aside, mark)
-      } catch (e) {
-        if (e?.code !== 'EEXIST' && !fs.existsSync(mark)) fs.renameSync(aside, mark)
+        fs.unlinkSync(path.join(dir, name))
+      } catch {
+        // it stays: a few bytes, and the next taking over looks again
       }
     }
-    fs.rmSync(aside, { force: true, maxRetries: 10, retryDelay: 100 })
   }
-  return fail(CODE.BUSY, `the mark ${mark} changed hands again and again; other ${w.many} are at work ${w.at}. Call the same line again when they have ended`, { mark })
+  /**
+   * Takes the mark at `p`: the mark itself (deep 0) or a right to take over (deep 1 and more).
+   * @param {string} p @param {number} deep @returns {() => void} the call that gives it back
+   */
+  const take = (p, deep) => {
+    const mine = `${HOST} ${process.pid} ${new Date().toISOString()}\n`
+    const giveBack = () => {
+      HELD.delete(p)
+      try {
+        if (fs.readFileSync(p, 'utf8') === mine) patient(() => fs.unlinkSync(p))
+      } catch {
+        // it is gone already, or it stays: then it names a process that has ended, and the next call takes it over
+      }
+    }
+    for (let round = 0; round < MARK_ROUNDS; round++) {
+      try {
+        fs.writeFileSync(p, mine, { flag: 'wx' })
+        HELD.add(p)
+        // a right that a hard end left beside a mark that a hand took away is of no use to anybody: it goes
+        if (deep === 0 && read(`${p}.taking`).is === 'left') {
+          try {
+            take(`${p}.taking`, 1)()
+          } catch {
+            // it stays, and stops nothing: the next call that needs it takes it over
+          }
+        }
+        return giveBack
+      } catch (e) {
+        if (e?.code !== 'EEXIST') throw e
+      }
+      const state = read(p)
+      if (state.is === 'none') continue
+      if (state.is !== 'left') {
+        // a right is held for a moment only: it is waited for, a few times
+        if (deep > 0 && (state.is === 'held' || state.is === 'young') && round + 1 < MARK_ROUNDS) {
+          pause(RIGHT_WAIT_MS)
+          continue
+        }
+        refuse(p, state, deep)
+      }
+      // What a hard end left. It changes hands under the right to it, and under nothing else.
+      if (deep >= TAKING_DEEP) fail(CODE.BUSY, `the mark ${mark} was left by a call that was ended hard, and so were ${TAKING_DEEP} calls in a row while they took it over: ${p} stands. Nothing is touched. If no ${w.one} is at work ${w.at}, remove the files beside ${mark} whose names end with .taking, and call the same line again`, { mark: p })
+      const back = take(`${p}.taking`, deep + 1)
+      try {
+        const now = read(p)
+        if (now.is === 'none') continue
+        if (now.is !== 'left') refuse(p, now, deep)
+        sweep(p)
+        const fresh = `${p}.${process.pid}-${randomBytes(4).toString('hex')}.new`
+        fs.writeFileSync(fresh, mine, { flag: 'wx' })
+        try {
+          // one step of the system: the name is never empty, and no other call takes a mark over meanwhile
+          patient(() => fs.renameSync(fresh, p))
+        } catch (e) {
+          try {
+            fs.unlinkSync(fresh)
+          } catch {
+            // it stays for the next taking over (see sweep)
+          }
+          throw e
+        }
+        HELD.add(p)
+        return giveBack
+      } finally {
+        back()
+      }
+    }
+    return fail(CODE.BUSY, `the mark ${p} changed hands again and again; other ${w.many} are at work ${w.at}. Call the same line again when they have ended`, { mark: p })
+  }
+  return take(mark, 0)
 }
 /** The words of the mark of a join at work, and of a send at work (see takeMark). */
 const joinAtWork = (out) => ({ one: 'join', many: 'joins', never: 'two joins never write one file', taking: out, at: `on ${out}`, other: '--out', foreign: CODE.EXISTS })
@@ -2331,7 +2407,7 @@ export async function join(o) {
       // that second name stays where it is.
       try {
         if (look(unfinished) || look(record) || look(mark)) {
-          const back = takeMark(mark, out, o.alive)
+          const back = takeMark(mark, joinAtWork(out), o.alive)
           try {
             const a = look(unfinished)
             const b = look(out)
