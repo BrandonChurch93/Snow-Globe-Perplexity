@@ -42,7 +42,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 
@@ -536,8 +536,18 @@ function signal(child, name, platform = process.platform, send = (pid, sig) => p
  * lets go of it, and the system may give the same number to another program.
  */
 export const stillRuns = (child) => child.pid !== undefined && child.exitCode === null && child.signalCode === null
-/** Windows' own taskkill for a number: the program of that number is ended (/F) with all that it started (/T). */
-const taskkill = (pid) => spawn(TASKKILL, ['/pid', String(pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true })
+/** What Windows' own taskkill is told: the program of that number is ended (/F) with all that it started (/T). */
+const taskkillWords = (pid) => ['/pid', String(pid), '/T', '/F']
+/** taskkill for a number, started. The one who starts it waits for its end and lives on meanwhile (endTree). */
+const taskkill = (pid) => spawn(TASKKILL, taskkillWords(pid), { stdio: 'ignore', windowsHide: true })
+/**
+ * taskkill for a number, run to its end before anything else is done: for the tool's own end (endAll), END_MS at
+ * the most. It throws where taskkill could not be run or was not through in that time.
+ */
+const taskkillNow = (pid) => {
+  const r = spawnSync(TASKKILL, taskkillWords(pid), { stdio: 'ignore', windowsHide: true, timeout: END_MS })
+  if (r.error) throw r.error
+}
 /**
  * Whether nothing of a child's group runs any more (POSIX; the child led a group of its own, see run). A member that
  * has ended and only waits to be taken off the list by its parent still answers a signal. It holds nothing and
@@ -613,19 +623,32 @@ export function endTree(child, then, platform = process.platform, kill = taskkil
   }
 }
 /**
- * Ends at once, and without waiting, every program this tool started that still runs. For a call that is ended from
- * outside, and for a tool that ends by itself while something it started still runs.
- * @param {string} [platform] @param {(pid: number) => any} [kill]
+ * Ends at once every program this tool started that still runs. For a call that is ended from outside, and for a
+ * tool that ends by itself while something it started still runs. The tool is gone a moment later, so nothing
+ * here can be left to be done after it.
+ *
+ * ON WINDOWS TASKKILL IS WAITED FOR, END_MS at the most for each program. A taskkill that is only started at the
+ * tool's end, and left, ends nothing there.
+ * MEASURED on a hosted Windows machine (Windows_NT 10.0.26100, node v20.20.2, git 2.56.1.windows.1), 12 times
+ * each way. With nothing done at the tool's end, the program node had started for git was gone within a
+ * millisecond of the tool, and what git had started ran on. With taskkill started and left: the same, 12 of 12.
+ * With taskkill started apart from node: the same, 12 of 12. With taskkill waited for, all of it was gone when
+ * the tool was, 12 of 12. Where the name git gives the small starter of Git for Windows (cmd\git.exe), as on a
+ * PC, the git that the starter had started ran on as well (3 of 3 each way), and with taskkill waited for it was
+ * gone (3 of 3).
+ * READ as the reason, not measured: node keeps the programs it starts in a job of Windows that ends with node,
+ * so taskkill is ended with the tool or finds git's number no more, and what git starts is in no such job.
+ * The other systems: the group is signalled, which needs no waiting.
+ * @param {string} [platform] @param {(pid: number) => any} [kill] what ends a number with all it started, and
+ * is through when it returns (Windows)
  */
-export function endAll(platform = process.platform, kill = taskkill) {
+export function endAll(platform = process.platform, kill = taskkillNow) {
   for (const child of LIVE) {
     if (platform === 'win32') {
       // (only one that still runs: see endTree)
       if (!stillRuns(child)) continue
       try {
-        const killer = kill(child.pid)
-        killer.once('error', () => {})
-        killer.unref()
+        kill(child.pid)
       } catch {
         signal(child, 'SIGKILL', platform)
       }

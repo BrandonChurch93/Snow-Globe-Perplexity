@@ -351,9 +351,9 @@ describe('film-parts: the tool itself', () => {
       expect(text).not.toMatch(/['"`](split|cat|dd|sha256sum|shasum|certutil)['"`]/)
       expect(text).not.toMatch(/\blfs\b(?! is not used)/i)
     }
-    // of node:child_process it takes spawn alone. One place starts programs for the work (run), and it is handed two:
-    // git, and this node for the pin's own check
-    expect(lib).toMatch(/^import \{ spawn \} from 'node:child_process'$/m)
+    // of node:child_process it takes spawn, and spawnSync for one program (below). One place starts programs for
+    // the work (run), and it is handed two: git, and this node for the pin's own check
+    expect(lib).toMatch(/^import \{ spawn, spawnSync \} from 'node:child_process'$/m)
     expect(tool).not.toMatch(/child_process/)
     expect([...lib.matchAll(/(?<!function )\brun\(([^,]+),/g)].map((m) => m[1].trim()).sort()).toEqual(["'git'", 'process.execPath'])
     // beside them only Windows' own taskkill, by its whole path, which ends a program with all that it started
@@ -362,6 +362,8 @@ describe('film-parts: the tool itself', () => {
     // of the exit, and a code is no system to end programs by
     expect(lib).toMatch(/^\s*process\.once\('exit', \(\) => endAll\(\)\)$/m)
     expect(lib).not.toMatch(/process\.(once|on)\('exit', endAll\)/)
+    // the one program that is run to its end before anything else is done is taskkill, for the tool's own end
+    expect([...lib.matchAll(/\bspawnSync\(([^,]+),/g)].map((m) => m[1].trim())).toEqual(['TASKKILL'])
     expect(lib).toMatch(/^const TASKKILL = path\.join\(process\.env\.SystemRoot \|\| process\.env\.windir \|\| 'C:\\\\Windows', 'System32', 'taskkill\.exe'\)$/m)
   })
 
@@ -4209,6 +4211,62 @@ describe('film-parts: a program is ended by its number only while that number is
       for (const pid of pids) endNow(pid)
     }
     for (const pid of pids) expect(await goneWithin(pid, 5000)).toBe(true)
+  })
+
+  it.runIf(process.platform !== 'win32')('at its own end on Windows the tool waits for taskkill: what taskkill has to do is done when the tool is gone', async () => {
+    const root = room()
+    const s = stage(root, 'apart')
+    // Windows' taskkill, stood in for where the library looks for it. It takes its time, as the real one does
+    // (some 70 ms on a hosted machine, 300 ms here), and then notes the words it was handed. It ends nothing
+    const said = path.join(root, 'taskkill-said')
+    fs.mkdirSync(path.join(root, 'System32'))
+    fs.writeFileSync(
+      path.join(root, 'taskkill.mjs'),
+      [
+        `import fs from 'node:fs'`,
+        `setTimeout(() => {`,
+        `  fs.writeFileSync(process.env.TASKKILL_SAID + '.part', JSON.stringify(process.argv.slice(2)))`,
+        `  fs.renameSync(process.env.TASKKILL_SAID + '.part', process.env.TASKKILL_SAID)`,
+        `}, 300)`,
+        '',
+      ].join('\n'),
+    )
+    fs.writeFileSync(path.join(root, 'System32', 'taskkill.exe'), `#!/bin/sh\nexec "${process.execPath}" "${path.join(root, 'taskkill.mjs')}" "$@"\n`, { mode: 0o755 })
+    const child = spawn(process.execPath, [endsByItself(root), JSON.stringify(s.args), path.join(root, 'apart'), 'as-on-windows'], { stdio: 'ignore', env: { ...process.env, SystemRoot: root, TASKKILL_SAID: said } })
+    const pids: number[] = []
+    try {
+      // read in the moment the tool's end is seen, before anything else can pass
+      const done = await new Promise((r) => child.once('exit', () => r(fs.existsSync(said))))
+      pids.push(s.pid('outer'), s.pid('inner'))
+      expect(child.exitCode).toBe(7)
+      expect(done).toBe(true)
+      const words: string[] = JSON.parse(fs.readFileSync(said, 'utf8'))
+      expect([words[0], ...words.slice(2)]).toEqual(['/pid', '/T', '/F'])
+      expect(words[1]).toMatch(/^[1-9][0-9]*$/)
+      pids.push(Number(words[1]))
+    } finally {
+      child.kill('SIGKILL')
+      for (const pid of pids) endNow(pid)
+    }
+    for (const pid of pids) expect(await goneWithin(pid, 5000)).toBe(true)
+  })
+
+  // (on Windows this is the real thing: the tool's own end, Windows' own taskkill, and programs that do not go by
+  // themselves. Elsewhere the group is signalled)
+  it('a tool that ends by itself while git still runs takes git with it, and all that git started', async () => {
+    const root = room()
+    const s = stage(root, 'within')
+    const child = spawn(process.execPath, [endsByItself(root), JSON.stringify(s.args), path.join(root, 'within'), 'as-it-is'], { stdio: 'ignore' })
+    const pids: number[] = []
+    try {
+      expect(await new Promise((r) => child.once('exit', (code) => r(code)))).toBe(7)
+      pids.push(s.pid('outer'), s.pid('inner'))
+      // (the one that git started does not go when it is asked to, and writes to the disk without a pause: see stage)
+      for (const pid of pids) expect(await goneWithin(pid, 15_000)).toBe(true)
+    } finally {
+      child.kill('SIGKILL')
+      for (const pid of pids) endNow(pid)
+    }
   })
 
   it('a group that was found empty after its leader has ended is not signalled by its number again; of a leader that runs, that word is not believed', async () => {
