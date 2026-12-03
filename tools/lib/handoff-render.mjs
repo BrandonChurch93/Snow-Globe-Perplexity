@@ -12,7 +12,7 @@ import * as X from './handoff-machine.mjs'
 import * as W from './handoff-work.mjs'
 import * as F from './handoff-film.mjs'
 import * as R from './relay.mjs'
-import { CARD_ENV, stopVerifiedTree } from './handoff-processes.mjs'
+import { CARD_ENV, browserTemp, stopVerifiedTree } from './handoff-processes.mjs'
 
 export const readOr = (file, fallback = null) => {
   try {
@@ -234,7 +234,8 @@ function standing(ctx, { checkout = readCheckout, builder = builderNow } = {}) {
 async function machineReady(ctx, mode) {
   X.readTools()
   const switches = W.setChromeSwitches(ctx)
-  const awake = await X.keepAwake()
+  // the child that keeps the machine awake has its temp folder in the clone, beside Chrome's
+  const awake = await X.keepAwake(process.pid, { temp: path.join(browserTemp(ctx.H, 'win32'), 'awake') })
   let seen
   try {
     seen = await W.readRenderer(mode)

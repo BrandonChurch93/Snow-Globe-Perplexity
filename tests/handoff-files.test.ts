@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { once } from 'node:events'
+import { EventEmitter, once } from 'node:events'
 import { spawn } from 'node:child_process'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as X from '../tools/lib/handoff-machine.mjs'
@@ -113,6 +113,80 @@ function coldChrome(from: string, to: string, leave: string[] = []) {
     }
   }
 }
+
+describe('the child that keeps the machine awake', () => {
+  // what stands in for the PowerShell child: it answers awake, and it ends when it is told to
+  const child = () => {
+    const c: any = new EventEmitter()
+    c.stdout = new EventEmitter()
+    c.pid = 4242
+    c.exitCode = null
+    c.kill = () => {
+      c.killed = true
+      setImmediate(() => c.emit('exit', null, 'SIGTERM'))
+    }
+    return c
+  }
+
+  it('has its temp folder in the clone where the render names one, made new before it starts and gone when it has ended', async () => {
+    const temp = path.join(temporary(), 'out', 'work', 't', 'awake')
+    fs.mkdirSync(path.join(temp, 'left by a run that was ended'), { recursive: true })
+    const c = child()
+    const calls: any[] = []
+    const start: any = (file: string, args: string[], options: any) => {
+      calls.push({ file, args, options, there: fs.readdirSync(options.env.TEMP) })
+      // what .NET lays when the child compiles its two lines
+      fs.mkdirSync(path.join(options.env.TEMP, 'gj5itn5h'))
+      setImmediate(() => c.stdout.emit('data', Buffer.from('awake\r\n')))
+      return c
+    }
+    const awake = await X.keepAwake(1234, { temp, platform: 'win32', start })
+    expect(awake.how).toBe('a PowerShell child holds SetThreadExecutionState (system and display required)')
+    expect(awake.pid).toBe(4242)
+    expect(calls).toHaveLength(1)
+    expect(calls[0].file.toLowerCase().endsWith('powershell.exe')).toBe(true)
+    expect(calls[0].args.slice(0, 5)).toEqual(['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand'])
+    expect(Buffer.from(calls[0].args[5], 'base64').toString('utf16le')).toContain('Get-Process -Id 1234 ')
+    expect(calls[0].there).toEqual([])
+    expect(calls[0].options.env.TEMP).toBe(temp)
+    expect(calls[0].options.env.TMP).toBe(temp)
+    const rest = (env: any) => Object.fromEntries(Object.entries(env).filter(([k]) => !['TEMP', 'TMP'].includes(k)))
+    expect(rest(calls[0].options.env)).toEqual(rest(process.env))
+    expect(fs.readdirSync(temp)).toEqual(['gj5itn5h'])
+    awake.stop()
+    expect(c.killed).toBe(true)
+    expect(fs.existsSync(temp)).toBe(false)
+    expect(fs.existsSync(path.dirname(temp))).toBe(true)
+    // a child that ends by itself takes the folder with it as well
+    const d = child()
+    const again = await X.keepAwake(1234, { temp, platform: 'win32', start: ((_f: string, _a: string[], o: any) => (fs.mkdirSync(path.join(o.env.TEMP, 'kk2irvf3')), setImmediate(() => d.stdout.emit('data', 'awake')), d)) as any })
+    expect(again.pid).toBe(4242)
+    expect(fs.readdirSync(temp)).toEqual(['kk2irvf3'])
+    d.emit('exit', 0, null)
+    expect(fs.existsSync(temp)).toBe(false)
+  })
+
+  it('has the temp folder of the user where none is named, as the wait of the channel has it, and the render names one', async () => {
+    const c = child()
+    const calls: any[] = []
+    const start: any = (_file: string, _args: string[], options: any) => {
+      calls.push(options)
+      setImmediate(() => c.stdout.emit('data', 'awake'))
+      return c
+    }
+    const awake = await X.keepAwake(1234, { platform: 'win32', start })
+    expect(calls[0]).toEqual({ stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true })
+    awake.stop()
+    expect(c.killed).toBe(true)
+    const render = fs.readFileSync(path.resolve('tools', 'lib', 'handoff-render.mjs'), 'utf8')
+    expect(render).toContain("const awake = await X.keepAwake(process.pid, { temp: path.join(browserTemp(ctx.H, 'win32'), 'awake') })")
+    expect(render.match(/X\.keepAwake\(/g)).toHaveLength(1)
+    expect(fs.readFileSync(path.resolve('tools', 'relay.mjs'), 'utf8')).toContain('const awake = await keepAwake(process.pid)')
+    expect(browserTemp(path.join('r', 'film', 'out', 'work', 'handoff'), 'win32')).toBe(path.join('r', 'film', 'out', 'work', 't'))
+    // nothing keeps a system awake that the tool knows no way for, and no child is started there
+    expect(await X.keepAwake(1234, { temp: path.join(temporary(), 'awake'), platform: 'linux', start: (() => { throw new Error('no child here') }) as any })).toMatchObject({ pid: null, how: 'nothing keeps this system awake (the tool knows no way here)' })
+  })
+})
 
 describe('the folder of the Chrome binary', () => {
   // Chrome lays an empty folder extensions beside its binary when it is asked for its outside extensions and none

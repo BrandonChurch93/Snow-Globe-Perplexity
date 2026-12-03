@@ -234,27 +234,51 @@ while (Get-Process -Id ${pid} -ErrorAction SilentlyContinue) { Start-Sleep -Seco
 /**
  * Keeps the machine and its screen awake for as long as process `pid` lives: on Windows a small PowerShell child that
  * holds SetThreadExecutionState, on macOS caffeinate. The child ends by itself when the process is gone.
+ * On Windows the child compiles two lines of C#, and .NET lays a folder for that in the child's temp folder, which
+ * stays behind, empty, when the child is ended young. With `temp` that folder is one of the caller's own: it is made
+ * new before the child starts, it is the child's temp folder, and it is removed when the child has ended. Without
+ * `temp` the child has the temp folder of the user, as the wait of the channel's tool has it.
+ * @param {number} [pid]
+ * @param {{ temp?: string, platform?: string, start?: typeof spawn }} [o]
  * @returns {Promise<{ how: string, pid: number | null, stop: () => void }>}
  */
-export function keepAwake(pid = process.pid) {
+export function keepAwake(pid = process.pid, { temp = '', platform = process.platform, start = spawn } = {}) {
+  const win = platform === 'win32'
+  const clear = () => {
+    try {
+      if (temp) fs.rmSync(temp, { recursive: true, force: true })
+    } catch {}
+  }
   return new Promise((resolve) => {
     let child
     let how
     try {
-      if (WIN) {
+      if (win) {
         const encoded = Buffer.from(AWAKE_SCRIPT(pid), 'utf16le').toString('base64')
-        child = spawn(powershellExe(), ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encoded], { stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true })
+        const own = {}
+        if (temp) {
+          clear()
+          fs.mkdirSync(temp, { recursive: true })
+          own.env = { ...process.env, TEMP: temp, TMP: temp }
+        }
+        child = start(powershellExe(), ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encoded], { stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true, ...own })
         how = 'a PowerShell child holds SetThreadExecutionState (system and display required)'
-      } else if (MAC) {
-        child = spawn('/usr/bin/caffeinate', ['-dims', '-w', String(pid)], { stdio: 'ignore' })
+        child.on('exit', clear)
+      } else if (platform === 'darwin') {
+        child = start('/usr/bin/caffeinate', ['-dims', '-w', String(pid)], { stdio: 'ignore' })
         how = 'caffeinate -dims holds the machine awake'
       } else return resolve({ how: 'nothing keeps this system awake (the tool knows no way here)', pid: null, stop: () => {} })
     } catch (e) {
       return resolve({ how: `the machine could not be kept awake (${e.message})`, pid: null, stop: () => {} })
     }
-    const done = (ok, why = '') => resolve({ how: ok ? how : `the machine could not be kept awake (${why})`, pid: ok ? child.pid : null, stop: () => child.kill() })
+    const stop = () => {
+      child.off('exit', clear)
+      child.kill()
+      clear()
+    }
+    const done = (ok, why = '') => resolve({ how: ok ? how : `the machine could not be kept awake (${why})`, pid: ok ? child.pid : null, stop })
     child.on('error', (e) => done(false, e.message))
-    if (!WIN) return setTimeout(() => done(child.exitCode === null, 'caffeinate ended at once'), 300)
+    if (!win) return setTimeout(() => done(child.exitCode === null, 'caffeinate ended at once'), 300)
     const timer = setTimeout(() => done(false, 'PowerShell gave no answer in 60 s'), 60000)
     child.stdout.on('data', (d) => {
       if (String(d).includes('awake')) {
