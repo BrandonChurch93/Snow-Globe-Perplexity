@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 451 · 2026-12-03 16:27 UTC
+Status 452 · 2026-12-03 23:53 UTC
 
-- `out/stills/status/status-451-1.jpg`: Still 917. A sheet of the pre-loader's builder, made smaller at 9:04 AM MT. The visitor's page while it loads, three pictures with the number at 9, at 57 and at 100: winter's globe in the middle, the words on Three.js at the left, the number, a thin line and Please be patient at the right. Not on the main branch, not live and not reviewed yet. No frame of the film.
-- `out/stills/status/status-451-2.jpg`: Still 918. A sheet of the pre-loader's builder, made smaller at 9:04 AM MT. Its title: The reveal: one dissolve of half a second, frames at 0, 100, 200, 300, 400 and 500 ms. Six tiles with the opacities the browser computed and six strips of the controls; the frames were made by setting the clocks of the page's transitions on a machine that draws by software. Not on the main branch, not live and not reviewed yet. No frame of the film.
-- `out/stills/status/status-451-3.jpg`: Still: summer rest hero, hd, draft
-- `out/stills/status/status-451-4.jpg`: Still: spring landed hero, hd, draft
+- `out/stills/status/status-452-1.jpg`: Still 919. A picture of the pre-loader's builder, sent with its report of 2:44 PM MT and copied byte for byte, 1280 x 720, from its machine, where software draws the pictures. The new pre-loader in the middle of the load: winter's globe in the dark with a thin gold arc round its upper left that ends in a bright point, under it the number 48 of 100 and the step in hand, BUILDING SUMMER, then the name Snow Globe Seasons, the headline This is not a video. and three lines of words that ask for patience and thank for it. Not on the main branch, not on the try-out page, not live and not read by a fresh reader yet.
+- `out/stills/status/status-452-2.jpg`: Still 920. A picture of the pre-loader's builder, sent with the same report and copied byte for byte, 1280 x 720. The live page in winter at the nearest stop of the mouse wheel as the new head has it: the globe fills the height of the picture, the top of the glass at the upper edge and the base cut by the lower edge, cottage, lamp, tree and pond seen close, and no controls in the picture. Not on the main branch and not live yet; the try-out page holds the wheel zoom of the earlier head.
+- `out/stills/status/status-452-3.jpg`: Still: spring rest hero, hd, draft
+- `out/stills/status/status-452-4.jpg`: Still: winter landed hero, hd, draft
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-12-03 16:27 UTC
-clock: phase 6, tick of 54.7 minutes
-phase 6: 181.63 h used of its 12.00 h box
-allowance (after the review): 181.63 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 181.63 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-12-03 23:53 UTC
+clock: phase 6, tick of 445.9 minutes
+phase 6: 189.06 h used of its 12.00 h box
+allowance (after the review): 189.06 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 189.06 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
