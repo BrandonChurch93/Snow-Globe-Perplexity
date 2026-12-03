@@ -181,6 +181,16 @@ export function prependPath(dirs) {
   return add
 }
 
+/**
+ * Node keeps a cache of compiled code for a program that asks for one, and npm, tsc and vite ask: it lies in the temp
+ * folder of the user, outside the render folder. Every node process started from here is told to keep none.
+ */
+export const NO_COMPILE_CACHE = 'NODE_DISABLE_COMPILE_CACHE'
+export function keepNoCompileCache(env = process.env) {
+  env[NO_COMPILE_CACHE] = '1'
+  return NO_COMPILE_CACHE
+}
+
 /** npm's own program beside this node, started by this node: never the npm.cmd of Windows by its bare name. */
 export function npmCli() {
   const dir = path.dirname(process.execPath)

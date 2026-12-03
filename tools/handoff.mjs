@@ -20,6 +20,9 @@ import { stopVerifiedTree } from './lib/handoff-processes.mjs'
 // on Windows: a rename that waits for a file another program holds, here and in every node process started from here
 import './lib/handoff-win-fs.mjs'
 
+// npm, tsc and vite, started from here, lay no cache of compiled code into the temp folder of the user
+X.keepNoCompileCache()
+
 const WIN = process.platform === 'win32'
 const SELF = fileURLToPath(import.meta.url)
 const H = rel('out', 'work', 'handoff')

@@ -114,6 +114,49 @@ function coldChrome(from: string, to: string, leave: string[] = []) {
   }
 }
 
+describe("Node's cache of compiled code", () => {
+  const major = Number(process.versions.node.split('.')[0])
+  const machine = pathToFileURL(path.resolve('tools', 'lib', 'handoff-machine.mjs')).href
+  // what a child of this process finds in an empty temp folder after it asked npm for its version, as doctor and setup do
+  const after = async (first: string) => {
+    const temp = path.join(temporary(), 'temp')
+    fs.mkdirSync(temp)
+    const script = `const X = await import(${JSON.stringify(machine)})\n${first}\nconsole.log('npm ' + X.readTools().npm.version)`
+    const env: Record<string, string | undefined> = { ...process.env, TMPDIR: temp, TMP: temp, TEMP: temp }
+    delete env.NODE_DISABLE_COMPILE_CACHE
+    delete env.NODE_COMPILE_CACHE
+    const child = spawn(process.execPath, ['--input-type=module', '-e', script], { env, stdio: ['ignore', 'pipe', 'pipe'] })
+    let out = ''
+    child.stdout.on('data', (d) => (out += d))
+    child.stderr.on('data', (d) => (out += d))
+    const [code] = await once(child, 'exit')
+    return { code, out, names: fs.readdirSync(temp) }
+  }
+
+  it('is turned off for every node process the tool starts, before the tool starts one', () => {
+    const env: Record<string, string> = {}
+    expect(X.keepNoCompileCache(env)).toBe('NODE_DISABLE_COMPILE_CACHE')
+    expect(env).toEqual({ NODE_DISABLE_COMPILE_CACHE: '1' })
+    const tool = fs.readFileSync(path.resolve('tools', 'handoff.mjs'), 'utf8')
+    expect(tool).toContain("import './lib/handoff-win-fs.mjs'\n\n// npm, tsc and vite, started from here, lay no cache of compiled code into the temp folder of the user\nX.keepNoCompileCache()\n")
+    expect(tool.indexOf('X.keepNoCompileCache()')).toBeLessThan(tool.indexOf('spawn('))
+    // the tools start their children with the environment of the tool, or with one made from it
+    const work = fs.readFileSync(path.resolve('tools', 'lib', 'handoff-work.mjs'), 'utf8')
+    expect(work).toContain("child = spawn(file, args, { cwd: rel(), stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, env: env ?? process.env, detached: !WIN })")
+  })
+
+  it.skipIf(major < 22)('lays nothing into the temp folder when npm is asked for its version, where the Node at hand keeps such a cache', async () => {
+    const off = await after('X.keepNoCompileCache()')
+    expect(off.out).toMatch(/^npm \d+\.\d+\.\d+/m)
+    expect(off.code).toBe(0)
+    expect(off.names).toEqual([])
+    // without the switch npm lays its cache there: so this test can fail
+    const on = await after('')
+    expect(on.out).toMatch(/^npm \d+\.\d+\.\d+/m)
+    expect(on.names).toEqual(['node-compile-cache'])
+  }, 120000)
+})
+
 describe('the child that keeps the machine awake', () => {
   // what stands in for the PowerShell child: it answers awake, and it ends when it is told to
   const child = () => {
