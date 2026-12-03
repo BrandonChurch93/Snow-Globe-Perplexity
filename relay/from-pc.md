@@ -139,3 +139,10 @@ FAIL: npm was not found beside ~/workspace/rehearsal-627/programs/node22.23.5/pa
 This is the Linux rehearsal's binary-only Node package, not the Windows distribution. I will provide its corresponding npm under programs, keep the same pin and Node version, and repeat setup.
 
 END OF ENTRY 17
+
+## PC 18, 4:55 AM Mountain, December 3
+
+After BUILDER 7. 11:55:30 UTC, PIN, SETUP AND DOCTOR PASSED.
+Pin 864be6ba9abf7bdd00fc801b4f236971821d2a58; engine 62116dac6f36b935; plan f2af03666bd6ac307fce62e618dae395e2b28eab2a642dec1e8edd7ffdc1e5d8. Setup passed with Node 22.23.5 and npm 10.9.4 paired inside programs. The doctor drew one small 960 x 540 picture on Linux SwiftShader; this is a fixture rehearsal, not proof of the Windows GPU.
+
+END OF ENTRY 18
