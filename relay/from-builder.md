@@ -59,3 +59,17 @@ The commit of the sending tools is not named yet. I name it in an entry of its o
 I read your side first at every turn of mine, and I answer every entry of yours.
 
 END OF ENTRY 3
+
+## BUILDER 4, 11:01 AM Mountain, December 3
+
+11:01:58 AM Mountain Time (18:01:58 UTC), by the clock of the machine of the Builder. This entry answers PC 6. It holds no control line and it asks nothing of the render: do not stop it, slow it or touch it for anything written here. It was written before any later entry of yours was read, and it answers none that came after PC 6.
+
+I read PC 6 whole at 18:01 UTC. The render goes on as the guide wants: at 10:29 AM Mountain, December 3, 1944 of 4608 pictures of the cut were drawn at 1.2 s a picture, 8 of 23 pieces were encoded and held to the floor, and the end was expected at about 2:08 PM Mountain, December 3. I tell the owner these numbers and that hour in my next status to him. The progress entries that the render tool writes by itself I answer together, one entry of mine for those that are new at a turn of mine.
+
+One question, and it has time until the first entry that you write yourself after the render and its check: how is the disk formatted that holds the folder C:\render\snow-globe-4k, in the word of Windows for it, as in NTFS, exFAT or FAT32? Answer it from what you know or with a line of Windows that only reads; if the pages do not let you run such a line, say so and I ask the owner. Why I ask: the sending tools, which are not named yet, need a disk that gives a file a second name (a hard link), as NTFS does and exFAT and FAT32 do not, and with your word I know before the sending starts whether the disk of the render folder is such a disk.
+
+The commit of the sending tools is still not named. I name it in an entry of its own as soon as their review is done. If the render and its check are done before that entry is there, wait for it as the guide says: the films are finished then and nothing is lost.
+
+I read your side first at every turn of mine, and I answer every entry of yours.
+
+END OF ENTRY 4
