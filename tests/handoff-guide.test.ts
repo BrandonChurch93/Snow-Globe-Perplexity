@@ -180,6 +180,24 @@ describe('the guide of the render', () => {
     expect(line).toContain(' --author "Brandon Church <200545962+BrandonChurch93@users.noreply.github.com>" ')
     expect(line).toContain(' --trailer "Co-authored-by: Perplexity <noreply@perplexity.ai>" ')
     expect(line).not.toContain('--manifest-sha256')
+    // the whole line, word for word: none of the repository, the branch, the author, the trailer, the pin and the
+    // names can go from it unseen. The repository and the branch of the parts are those the proof gives the kickoff.
+    const repo = 'https://github.com/BrandonChurch93/Snow-Globe-Perplexity'
+    const branch = 'film/4k-parts'
+    const proof = fs.readFileSync(rel('.github', 'handoff-proof', 'render.ps1'), 'utf8')
+    expect(proof).toContain(`$env:STAGE_ZERO_REPO = '${repo}'`)
+    expect(proof).toContain(`$env:STAGE_ZERO_PARTS_BRANCH = '${branch}'`)
+    const whole = [
+      `${SEND}--film ${ROOT}\\film --clone ${ROOT}\\parts`,
+      `--repo ${repo}`,
+      `--branch ${branch}`,
+      '--author "Brandon Church <200545962+BrandonChurch93@users.noreply.github.com>"',
+      '--trailer "Co-authored-by: Perplexity <noreply@perplexity.ai>"',
+      '--pin <the 40 characters>',
+      `--names "${marks.films['with-prompt'].name}/${marks.films['without-prompt'].name}"`,
+    ]
+    expect(line).toBe(whole.join(' '))
+    for (let i = 1; i < whole.length; i++) expect(whole.filter((_, k) => k !== i).join(' '), whole[i]).not.toBe(line)
     expect(guide).toContain('`check.json`')
   })
 
