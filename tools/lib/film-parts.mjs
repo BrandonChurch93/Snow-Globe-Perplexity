@@ -1437,12 +1437,23 @@ function dropNewPacks(gitDir, before) {
  * of that fetch runs any more), the lock is taken away. It is that fetch's own: one send at a time works in a
  * parts folder (the mark of a send at work), a fetch that finds the lock there does not begin, and the one that
  * made it is gone. Where the end could not be seen the file is left alone: a git may still write there.
+ *
+ * IT IS TAKEN AWAY WITH THE TOOL'S PATIENCE. Windows refuses the step for a moment while another program (a
+ * scanner, an indexer) holds the file; it is tried again as every such step of this tool is (PATIENCE_MS). A
+ * refusal that lasts leaves the file, and the next call names it (see shallowLockStands).
+ *
+ * WHAT THE TOOL CANNOT SEE HERE. A call that is ended hard leaves what it started running, and a git that such a
+ * call left may take the lock in the moment in which this call's own fetch is ended before it took it. That lock
+ * is then not this fetch's. READ, not measured: Windows refuses to take away a file that a program holds open as
+ * git holds its lock, so there the file of a git that still works stays; elsewhere it goes, and that git ends its
+ * fetch without its list of shallow commits.
+ * @param {string} gitDir @param {number[]} [waits] the waits between the tries, where a test names its own
  */
-function dropShallowLock(gitDir) {
+function dropShallowLock(gitDir, waits) {
   try {
-    fs.rmSync(path.join(gitDir, 'shallow.lock'), { force: true })
+    patient(() => fs.unlinkSync(path.join(gitDir, 'shallow.lock')), waits)
   } catch {
-    // held by another program for the moment: it stays, and the next call names it (see shallowLockStands)
+    // not there (git took it away itself), or held past the tool's patience: then it stays
   }
 }
 /**
@@ -1725,7 +1736,7 @@ const sameMap = (a, b) => a.size === b.size && [...a].every(([k, v]) => b.get(k)
 
 /**
  * SEND: the PC's word. Cuts the films of the pin's own check into parts and pushes them, and goes on where origin stands.
- * @param {any} o film, clone, repo, branch; partBytes, pushBytes, tries, wait, gap, minutes; author, trailer; pin, names; log, git, sleep, alive, tidyMs
+ * @param {any} o film, clone, repo, branch; partBytes, pushBytes, tries, wait, gap, minutes; author, trailer; pin, names; log, git, sleep, alive, tidyMs, patience
  * @returns {Promise<any>} the last line, as an object
  */
 export async function send(o) {
@@ -2090,7 +2101,7 @@ async function sending(o, ctx) {
         const watch = grownPast(gitDir, TIP_MOST)
         const r = await git(['fetch', '--quiet', '--depth', '1', '--filter=blob:none', '--no-tags', UPLOAD, 'origin', `+refs/heads/${branch}:refs/film-parts/origin`], { gitDir, stallMs: STALL_SECONDS * 1000, endAt: NO_FILTER_SAID, endIf: watch.soon })
         // a fetch that this call ended, and whose end it saw, leaves no lock of git's behind (see dropShallowLock)
-        if (r.endSeen === true) dropShallowLock(gitDir)
+        if (r.endSeen === true) dropShallowLock(gitDir, o.patience)
         if (r.atWord || NO_FILTER_SAID.test(r.stderr)) {
           dropHalfPacks(gitDir)
           noFilter(shown, branch, 'ended')

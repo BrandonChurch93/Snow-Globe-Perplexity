@@ -4766,4 +4766,50 @@ describe("film-parts: git's own lock in the parts folder", () => {
     expect(m.fetches.length).toBe(1)
     expect(headOf(origin)).toBe(head)
   })
+
+  it("git's lock of a fetch that the tool ended is taken away with the tool's patience: a program that holds the file for a moment does not leave it behind, and one that holds it on does", async () => {
+    const { origin, f } = await ownOrigin()
+    const root = room()
+    const real = { unlink: fs.unlinkSync, rm: fs.rmSync }
+    /** A send into a new parts folder whose fetch is ended and seen to end, while the system refuses to take the lock away `times` times. */
+    const withRefusals = async (name: string, times: number) => {
+      const clone = path.join(root, name)
+      const lock = path.join(clone, '.git', 'shallow.lock')
+      const w = endedHard(lock, { stalled: true, endSeen: true })
+      let refusals = 0
+      try {
+        // what Windows says while a scanner holds a file, by whichever of node's two ways the file is taken away
+        const held = (p2: fs.PathLike) => {
+          if (String(p2) !== lock || refusals >= times) return
+          refusals += 1
+          throw Object.assign(new Error('EBUSY: the system refused, unlink'), { code: 'EBUSY', syscall: 'unlink', errno: -1 })
+        }
+        vi.spyOn(fs, 'unlinkSync').mockImplementation((p2) => {
+          held(p2)
+          return real.unlink(p2)
+        })
+        vi.spyOn(fs, 'rmSync').mockImplementation((p2, o2) => {
+          held(p2)
+          return real.rm(p2, o2)
+        })
+        const e = await refused(sendIt(f, origin, clone, { git: w.git, patience: [1, 1, 1] }).run)
+        expect(e.code).toBe(P.CODE.FETCH)
+      } finally {
+        vi.restoreAllMocks()
+      }
+      return { clone, lock, refusals }
+    }
+    // refused twice, then let go: the file is gone, and the same line goes on
+    const a = await withRefusals('parts', 2)
+    expect(fs.existsSync(a.lock)).toBe(false)
+    expect(a.refusals).toBe(2)
+    expect(((await sendIt(f, origin, a.clone).run) as any).state).toBe('DONE')
+    // refused at every try (the first and the three that follow it): the file stays, and the next call names it
+    const b = await withRefusals('parts-2', 99)
+    expect(fs.existsSync(b.lock)).toBe(true)
+    expect(b.refusals).toBe(4)
+    const e = await refused(sendIt(f, origin, b.clone).run)
+    expect(e.code).toBe(P.CODE.BUSY)
+    expect(e.more.lock).toBe(b.lock)
+  })
 })
