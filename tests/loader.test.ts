@@ -1092,6 +1092,17 @@ describe('after the reveal', () => {
     const keyframes = /@keyframes pre-glint\{([^\n]*)\}/.exec(CSS)?.[1] ?? ''
     expect(keyframes.replace(/transform:translateX\([^)]*\)/g, '').replace(/[0-9%,{}\s]/g, '')).toBe('')
   })
+
+  it('sets the number to the right in a box of one width, so that nothing steps aside when it gains a figure', () => {
+    // Set to the left, the sign after the number stepped one figure to the right at 10 and again at 100, and the
+    // browser counted each step as a jump of the layout. Its figures are of one width and grow to the left instead.
+    const sheet = CSS.replace(/@media[\s\S]*$/, '')
+    const number = /\.pre-num\{([^}]*)\}/.exec(sheet)?.[1] ?? ''
+    expect(number).toContain('text-align:right')
+    expect(number).toContain('tabular-nums')
+    expect(number).toMatch(/min-width:[0-9.]+em/)
+    expect(number).toContain('white-space:nowrap')
+  })
 })
 
 describe('a load that cannot end', () => {

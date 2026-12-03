@@ -6,6 +6,9 @@
  * a dark ground. All that moves is a transform or an opacity, which a browser carries on while the page's thread works:
  * the bar grows by a scale, a light runs along it, and the whole comes and goes by its opacity.
  *
+ * The number ends where the bar ends, set to the right in a box as wide as its widest value: its figures grow to the
+ * left and its sign stands still, so that nothing on the page steps aside when the number gains a figure.
+ *
  * The words are the owner's, and they are here and nowhere else: the page that captures, the film and the loop never
  * load this file.
  */
@@ -39,8 +42,8 @@ export const CSS = `
 .pre-s{margin:0;padding:0;font-weight:400;text-wrap:pretty;text-shadow:0 1px 2px rgb(${SHADE}/.9),0 0 .7em rgb(${SHADE}/.8)}
 .pre-s1{font-size:1.36em;font-weight:500;line-height:1.16;letter-spacing:.004em;margin-bottom:.22em}
 .pre-s3{font-weight:500}
-.pre-meter{display:grid;grid-template-columns:auto 1fr;align-items:center;column-gap:.8em;margin:.3em 0 .34em}
-.pre-num{display:block;min-width:2.15em;font-size:1.9em;font-weight:300;line-height:1;letter-spacing:-.01em;font-variant-numeric:tabular-nums lining-nums;white-space:nowrap;text-shadow:0 1px 2px rgb(${SHADE}/.9)}
+.pre-meter{display:grid;grid-template-columns:1fr auto;align-items:center;column-gap:.8em;margin:.3em 0 .34em}
+.pre-num{display:block;order:1;min-width:2.15em;text-align:right;font-size:1.9em;font-weight:300;line-height:1;letter-spacing:-.01em;font-variant-numeric:tabular-nums lining-nums;white-space:nowrap;text-shadow:0 1px 2px rgb(${SHADE}/.9)}
 .pre-num b{font-weight:inherit}
 .pre-num small{font-size:.46em;font-weight:400;margin-left:.14em;letter-spacing:0}
 .pre-bar{position:relative;height:max(2px,calc(.4*var(--h)));border-radius:99px;overflow:hidden;background:rgb(255 235 208/.22);box-shadow:0 0 0 1px rgb(${SHADE}/.35)}
@@ -55,7 +58,7 @@ export const CSS = `
 .pre-b{left:calc(50% + var(--edge))}
 .pre-s1{margin-bottom:.3em}
 .pre-meter{grid-template-columns:1fr;row-gap:.3em;margin:.5em 0 .6em}
-.pre-num{font-size:2.2em}
+.pre-num{order:0;font-size:2.2em}
 }
 @media (prefers-reduced-motion:reduce){
 .pre,.pre[data-pre=out],.pre-bar i{transition:none}
