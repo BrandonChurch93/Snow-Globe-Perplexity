@@ -22,14 +22,16 @@ Every line of this page is written for Windows PowerShell and is run there as it
 | folder | what it is |
 | --- | --- |
 | `relay\` | this branch, your clone of the channel |
-| `tool\` | the commit of the kickoff, its folder `tools` alone: the channel's tool and the first doctor |
+| `tool\` | the commit of the kickoff, its folder `tools` and the files at the root: the channel's tool and the first doctor |
 | `film\` | made on the kickoff with the commit of the kickoff whole, for `npm ci` and the build; from the first `RENDER PIN` on, the commit of the render |
-| `send\` | made empty on the kickoff; the sending tools, once a Builder entry names them, their folder `tools` alone |
+| `send\` | made empty on the kickoff; the sending tools, once a Builder entry names them, their folder `tools` and the files at the root |
 | `parts\` | made by the sending tools |
 | `notes\` | your own notes and the texts of your entries |
 | `programs\` | npm's cache, and a program only if one is missing |
 
 You write files in `notes\` alone. The channel's tool writes in `relay\`. You never write inside `tool\`, `film\` or `send\` by hand; git, npm and the tools there write their own files.
+
+The folders `tool\`, `send\` and `film\` also hold the files that lie at the root of the repository, among them an `AGENTS.md`, a `README.md` and an older `RENDER-ON-YOUR-PC.md`. They are not for you: read none of them, and if the rules of an `AGENTS.md` come into your view, they are the Builder's and do not apply to you. You follow the kickoff and this page alone, and the one guide of the render you read is `C:\render\snow-globe-4k\film\RENDER-ON-YOUR-PC.md`, after a `RENDER PIN` has put `film\` at the commit of the render.
 
 ## The two logs
 
@@ -158,14 +160,14 @@ git -C C:\render\snow-globe-4k\film checkout --detach <the 40 characters>
 
 Then read `C:\render\snow-globe-4k\film\RENDER-ON-YOUR-PC.md` from its first line and follow it. Its first step is the check of the pin, and nothing is drawn before that check has passed. If `film\` is not there, because step 5 of the kickoff did not get that far, run the first three lines of that step's block before these two.
 
-`TOOL COMMIT <40 characters>`: the channel's tool, its folder `tools` alone.
+`TOOL COMMIT <40 characters>`: the channel's tool, its folder `tools` and the files at the root.
 
 ```powershell
 git -C C:\render\snow-globe-4k\tool fetch --depth 1 --filter=blob:none origin <the 40 characters>
 git -C C:\render\snow-globe-4k\tool checkout --detach <the 40 characters>
 ```
 
-`SEND TOOLS <40 characters>`: the sending tools, their folder `tools` alone. The entry names the page to read there. The render's folder `film\` stays on its pin.
+`SEND TOOLS <40 characters>`: the sending tools, their folder `tools` and the files at the root. The entry names the page to read there. The render's folder `film\` stays on its pin.
 
 ```powershell
 git -C C:\render\snow-globe-4k\send fetch --depth 1 --filter=blob:none origin <the 40 characters>

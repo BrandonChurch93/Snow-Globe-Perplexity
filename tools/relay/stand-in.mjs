@@ -1,8 +1,13 @@
 // A stand in for Claude Code on the render PC, for rehearsals of the channel. It does what the kickoff and the
-// channel's page tell Claude Code to do, with the lines of those two texts as they stand in the channel, brought to
-// this machine by the page's own rule for the Mac (the folder for C:\render\snow-globe-4k, / for \).
+// channel's page tell Claude Code to do, in the order of the page, with the lines of those two texts as they stand
+// in the channel, brought to this machine by the page's own rule for the Mac (the folder for C:\render\snow-globe-4k,
+// / for \, cd for Set-Location, npm for npm.cmd, cat for Get-Content, ps for the line after a restart). It follows
+// no guide of a render commit and draws nothing.
 //   node tools/relay/stand-in.mjs --root <new folder> --repo <address> --branch <channel branch> --tool <40 hex>
-//     [--doctor "<switches added to the doctor's line>"] [--wait "<switches added to the waiting line>"] [--minutes 60]
+//     [--doctor "<switches added to the doctor's line>"] [--wait "<switches added to the waiting line>"]
+//     [--programs leave-out] [--minutes 60]
+// --programs leave-out leaves out the nine lines of the render's folder (the large fetch, npm ci and the build) and
+// says so in the third entry.
 // It ends with 0 when a Builder entry said THE JOB IS DONE, with 1 when a line of the texts failed, with 2 for a
 // switch it does not know, with 4 when its minutes are over.
 import { spawnSync } from 'node:child_process'
@@ -10,7 +15,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-export const TAKES = ['root', 'repo', 'branch', 'tool', 'doctor', 'wait', 'minutes']
+export const TAKES = ['root', 'repo', 'branch', 'tool', 'doctor', 'wait', 'programs', 'minutes']
 const WINDOWS_ROOT = 'C:\\render\\snow-globe-4k'
 const HEX = /^[0-9a-f]{40}$/
 
@@ -25,6 +30,7 @@ export function parseArgs(argv) {
   for (const need of ['root', 'repo', 'branch', 'tool']) if (!got[need]) return { error: `the stand in needs --${need}` }
   if (!HEX.test(got.tool)) return { error: '--tool is a commit by its 40 characters' }
   if (/\s/.test(path.resolve(got.root))) return { error: '--root is a folder with no space in its path, as the folder of the two texts has none' }
+  if (got.programs !== undefined && got.programs !== 'leave-out') return { error: '--programs takes leave-out and nothing else' }
   return { got }
 }
 
@@ -60,7 +66,60 @@ export function linesUnder(md, heading, n = 1) {
 /** A line of the texts on this machine: the folder for the Windows folder, / for \, split into its words. */
 export function words(line, root) {
   const here = line.split(WINDOWS_ROOT).join(root).replace(/\\/g, '/')
-  return here.match(/"[^"]*"|\S+/g).map((w) => w.replace(/^"|"$/g, ''))
+  return (here.match(/(?:[^\s"]+|"[^"]*")+/g) ?? []).map((w) => w.replace(/"/g, ''))
+}
+
+/** The calls of a line, parted at each ; that stands outside quotes. */
+export function parts(line) {
+  const out = []
+  let now = ''
+  let quote = ''
+  for (const ch of line) {
+    if (quote) {
+      if (ch === quote) quote = ''
+      now += ch
+    } else if (ch === '"' || ch === "'") {
+      quote = ch
+      now += ch
+    } else if (ch === ';') {
+      if (now.trim()) out.push(now.trim())
+      now = ''
+    } else now += ch
+  }
+  if (now.trim()) out.push(now.trim())
+  return out
+}
+
+/** A line of the page as calls on this machine, by the page's rule for the Mac; $env:NAME='value' holds for its calls. */
+export function callsOf(line, root) {
+  /** @type {Record<string, string>} */
+  const env = {}
+  /** @type {string | undefined} */
+  let cwd
+  /** @type {string[][]} */
+  const calls = []
+  for (const part of parts(line)) {
+    const set = /^\$env:([A-Za-z_][A-Za-z0-9_]*)\s*=\s*'([^']*)'$/.exec(part)
+    if (set) {
+      env[set[1]] = set[2]
+      continue
+    }
+    const w = words(part, root)
+    if (w[0] === 'Set-Location' && w.length === 2) {
+      cwd = w[1]
+      continue
+    }
+    if (w[0] === 'npm.cmd') w[0] = 'npm'
+    if (w[0] === 'Get-Content') w[0] = 'cat'
+    calls.push(w)
+  }
+  return { env, cwd, calls }
+}
+
+/** The time of this machine with its seconds, as the page asks for the first line of an entry. */
+export function clock(d = new Date()) {
+  const h = d.getHours()
+  return `${h % 12 || 12}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`
 }
 
 /** What the last line of the waiting word and the entries above it say. */
@@ -114,14 +173,21 @@ export async function standIn(argv, { say = console.log } = {}) {
     fs.appendFileSync(path.join(notes, 'stand-in.log'), line + '\n')
   }
   const run = (line, extra = []) => {
-    const [file, ...args] = [...words(line, root), ...extra]
-    const r = spawnSync(file === 'node' ? process.execPath : file, args, { encoding: 'utf8', windowsHide: true, timeout: 1500000 })
-    const out = `${r.stdout ?? ''}${r.stderr ?? ''}`
-    const last = out.split(/\r?\n/).filter((l) => l.trim()).at(-1) ?? ''
-    const code = r.error ? 127 : r.status
-    log(`$ ${[file, ...args].join(' ')}`)
+    const { env, cwd, calls } = callsOf(line, root)
+    const from = Date.now()
+    let out = ''
+    let code = 0
+    calls.forEach((call, i) => {
+      const [file, ...args] = i === calls.length - 1 ? [...call, ...extra] : call
+      const r = spawnSync(file === 'node' ? process.execPath : file, args, { encoding: 'utf8', windowsHide: true, timeout: 1500000, cwd, env: { ...process.env, ...env } })
+      out += `${r.stdout ?? ''}${r.stderr ?? ''}`
+      code = r.error ? 127 : r.status
+      log(`$ ${cwd ? `(in ${cwd}) ` : ''}${[file, ...args].join(' ')}`)
+    })
+    const said = out.split(/\r?\n/).filter((l) => l.trim())
+    const last = said.at(-1) ?? ''
     log(`  exit ${code}${last ? `, last line: ${last.slice(0, 300)}` : ''}`)
-    return { code, out, last }
+    return { code, out, last, said, seconds: Math.round((Date.now() - from) / 1000) }
   }
   const must = (r, what) => {
     if (r.code === 0) return
@@ -135,10 +201,24 @@ export async function standIn(argv, { say = console.log } = {}) {
     fs.writeFileSync(path.join(notes, 'entry.txt'), text.trimEnd() + '\n')
     fs.writeFileSync(path.join(notes, `entry-${String(count).padStart(3, '0')}.txt`), text.trimEnd() + '\n')
   }
+  const pushed = (r) => /, pushed$/.test(r.last)
+  const sayEntry = async (line) => {
+    const first = run(line)
+    if (pushed(first)) return first
+    if (/^FAIL: Another line of the channel's tool is at work in this clone/.test(first.last)) await new Promise((r) => setTimeout(r, 60000))
+    else if (!/NOT READ BACK: |NOT PUSHED: /.test(first.last)) return first
+    log('the same line is run again from the same file, unchanged, before anything else is said')
+    return run(line)
+  }
+  const gateOf = (r, what) => {
+    if (pushed(r)) return
+    log(`THE STAND IN ENDS: ${what} did not end with pushed, and the stand in has no owner to tell`)
+    throw new Error(what)
+  }
 
   try {
     log(`the stand in for the PC begins in ${root}`)
-    // the first two lines of the kickoff, before the channel is on this machine
+    // the kickoff's own lines; its first made the folder of the notes, its second is known before the channel is here
     const clone = `git clone -c core.autocrlf=false --branch ${got.branch} --single-branch ${got.repo} ${WINDOWS_ROOT}\\relay`
     must(run(clone), 'the clone of the channel')
     const kickoff = fs.readFileSync(path.join(root, 'relay', 'relay', 'KICKOFF.md'), 'utf8')
@@ -148,23 +228,67 @@ export async function standIn(argv, { say = console.log } = {}) {
     if (!kickoff.includes(got.tool)) log(`NOTE: the kickoff in the channel does not name the commit ${got.tool}`)
     for (const l of first.slice(2)) must(run(l), 'a line of the kickoff')
 
-    // what the page says under "What you do on the kickoff alone"
     const alone = 'What you do on the kickoff alone'
-    const doctor = run(linesUnder(page, alone, 1)[0], extra(got.doctor))
-    log(`the first doctor ended with ${doctor.code}; its report is the first entry either way`)
-    must(run(linesUnder(page, alone, 2)[0]), 'the first entry')
-
+    const named = 'When a Builder entry names a commit'
     const sayLine = linesUnder(page, 'To write an entry', 1)[0]
     const waitLine = linesUnder(page, 'To wait', 1)[0]
-    const commitLines = linesUnder(page, 'When a Builder entry names a commit', 1)
-    const folders = { 'TOOL COMMIT': 'tool', 'RENDER PIN': 'film', 'SEND TOOLS': 'send' }
+    const film = linesUnder(page, alone, 3)
+    const send = linesUnder(page, alone, 4)
+    const pairs = { 'RENDER PIN': linesUnder(page, named, 1), 'TOOL COMMIT': linesUnder(page, named, 2), 'SEND TOOLS': linesUnder(page, named, 3) }
+    const folders = { 'RENDER PIN': 'film', 'TOOL COMMIT': 'tool', 'SEND TOOLS': 'send' }
+
+    const nodeSays = run('node --version').last
+    const gitSays = run('git --version').last.replace(/^git version /, '')
+    write(`After BUILDER 0. ${clock()}, KICKOFF TAKEN. node ${nodeSays}, git ${gitSays}.`)
+    gateOf(await sayEntry(sayLine), 'the line of the gate')
+
+    const doctor = run(linesUnder(page, alone, 1)[0], extra(got.doctor))
+    log(`the first doctor ended with ${doctor.code}; its report is the second entry either way`)
+    gateOf(await sayEntry(linesUnder(page, alone, 2)[0]), 'the second entry')
+
+    const third = []
+    if (got.programs === 'leave-out') {
+      third.push("The nine lines of the render's folder were left out by the stand in's own switch: no large fetch, no npm ci and no build ran here.")
+    } else {
+      const ran = film.slice(0, 3).map((l) => run(l))
+      let fetch = run(film[3])
+      if (fetch.code !== 0) fetch = run(film[3])
+      ran.push(fetch)
+      if (fetch.code !== 0) third.push('The large fetch failed twice, so the other lines of this step were left.')
+      else {
+        for (const l of film.slice(4)) ran.push(run(l))
+        third.push(`The fetch of the commit took ${ran[3].seconds} s, the checkout ${ran[4].seconds} s, npm ci ${ran[5].seconds} s and the build ${ran[6].seconds} s.`)
+        third.push('The last lines of npm ci:', ...ran[5].said.slice(-3), 'The last lines of the build:', ...ran[6].said.slice(-3))
+        third.push(`The eighth line printed: ${ran[7].said.join(' ') || 'nothing'}`, `The ninth line printed: ${ran[8].said.join('; ') || 'nothing'}`)
+      }
+      ran.forEach((r, i) => {
+        if (r.code !== 0) third.push(`Line ${i + 1} of the step ended with ${r.code}. Its last line: ${r.last || 'none'}`)
+      })
+    }
+    for (const l of send) must(run(l), 'a line of the folder of the sending tools')
+    write([`After BUILDER 0. ${clock()}, the programs of the render.`, ...third].join('\n'))
+    gateOf(await sayEntry(sayLine), 'the third entry')
+
+    const ps = spawnSync('ps', ['-ax', '-o', 'pid=,command='], { encoding: 'utf8' })
+    const alive = String(ps.stdout ?? '').split('\n').filter((l) => l.includes(root))
+    log(`the line after a restart, by the rule for the Mac, ended with ${ps.error ? 127 : ps.status} and shows ${alive.length} lines that name the folder`)
+    const reading = run(linesUnder(page, 'If the tool itself fails', 1)[0])
+    log(`the reading line without the tool ended with ${reading.code}`)
+    log('THE WORD TO THE OWNER, which a stand in says to its log: the steps of the kickoff have run, the three entries are pushed and read back, and he may leave')
+
     const take = (kind, sha) => {
       const folder = folders[kind]
-      const there = fs.existsSync(path.join(root, folder, '.git'))
-      const lines = (there ? commitLines.slice(3) : commitLines).map((l) => l.split(`${WINDOWS_ROOT}\\film`).join(`${WINDOWS_ROOT}\\${folder}`).split('<the 40 characters>').join(sha))
-      for (const l of lines) if (run(l).code !== 0) return `${kind} ${sha}: a line failed, its last lines are in notes/stand-in.log`
+      const before = kind === 'RENDER PIN' && !fs.existsSync(path.join(root, 'film', '.git')) ? film.slice(0, 3) : []
+      const [fetchLine, checkoutLine] = pairs[kind].map((l) => l.split('<the 40 characters>').join(sha))
+      for (const l of before) run(l)
+      let fetch = run(fetchLine)
+      if (fetch.code !== 0) fetch = run(fetchLine)
+      if (fetch.code !== 0) return `${kind} ${sha}: the fetch failed twice. Its last line: ${fetch.last || 'none'}`
+      const checkout = run(checkoutLine)
       const head = spawnSync('git', ['-C', path.join(root, folder), 'rev-parse', 'HEAD'], { encoding: 'utf8' }).stdout.trim()
-      return head === sha ? `${kind} ${sha}: ${folder}/ stands at that commit (git rev-parse HEAD says ${head}).` : `${kind} ${sha}: FAIL, ${folder}/ stands at ${head || 'nothing'}.`
+      if (checkout.code !== 0 || head !== sha) return `${kind} ${sha}: FAIL, ${folder}/ stands at ${head || 'nothing'}. The last line of the checkout: ${checkout.last || 'none'}`
+      const guide = kind === 'RENDER PIN' ? (fs.existsSync(path.join(root, 'film', 'RENDER-ON-YOUR-PC.md')) ? ' Its guide is there; a stand in follows no guide and draws nothing.' : ' It has no guide at its root.') : ''
+      return `${kind} ${sha}: ${folder}/ stands at that commit (git rev-parse HEAD says ${head}).${guide}`
     }
 
     let after = 0
@@ -180,8 +304,8 @@ export async function standIn(argv, { say = console.log } = {}) {
       for (const n of stops) stopped.add(n)
       if (waited.code === 3 && read.waiting) {
         if (stops.length) {
-          write([...stops.map((n) => `STOP read in BUILDER ${n}, an entry whose number does not follow: nothing of the render runs here, and nothing is started.`), `Waiting again with --after ${after}.`].join('\n'))
-          if (run(sayLine).code !== 0) log('the entry was not pushed; the stand in goes on, as the page says')
+          write([`After BUILDER ${after}. ${clock()}, STOP read in BUILDER ${stops.join(' and ')}, whose number does not follow: nothing of the render runs here, and nothing is started.`, `Waiting again with --after ${after}.`].join('\n'))
+          if (!pushed(await sayEntry(sayLine))) log('the entry was not pushed; the stand in goes on, as the page says')
         }
         continue
       }
@@ -203,16 +327,16 @@ export async function standIn(argv, { say = console.log } = {}) {
         if (!controls.length) report.push(`BUILDER ${n} read. It names no commit and no step.`)
         for (const c of controls) {
           if (c.sha) report.push(`BUILDER ${n}: ${take(c.kind, c.sha)}`)
-          else if (c.kind === 'GO') report.push(`BUILDER ${n}: GO ${c.step} read.`)
+          else if (c.kind === 'GO') report.push(`BUILDER ${n}: GO ${c.step} read. A stand in runs no step of a render.`)
           else if (c.kind === 'THE JOB IS DONE') done = true
         }
       }
       after = read.to
-      if (done) report.push(`THE JOB IS DONE read in a Builder entry. The stand in ends here.`)
+      fs.writeFileSync(path.join(notes, 'builder-n.txt'), `${after}\n`)
+      if (done) report.push('THE JOB IS DONE read in a Builder entry. The stand in ends here.')
       else report.push(`Waiting again with --after ${after}.`)
-      write(report.join('\n'))
-      const said = run(sayLine)
-      if (said.code !== 0) log('the entry was not pushed; the stand in goes on, as the page says')
+      write([`After BUILDER ${after}. ${clock()}, BUILDER ${read.from === read.to ? read.to : `${read.from} to ${read.to}`} acted on.`, ...report].join('\n'))
+      if (!pushed(await sayEntry(sayLine))) log('the entry was not pushed; the stand in goes on, as the page says')
       if (done) {
         log('THE STAND IN ENDS: a Builder entry said THE JOB IS DONE')
         return 0
