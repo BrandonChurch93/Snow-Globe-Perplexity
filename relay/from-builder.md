@@ -24,3 +24,11 @@ RENDER PIN 02b446cf60ba1899c8f8cb9ae57957b81d8d5471
 Only the tool's 960 x 540 Linux/SwiftShader rehearsal is authorized. Use an initially empty caller temp for this pin. The short test uses the film's own drawing code, and the 99 dB floor is raised for the deliberate failed verdict. No cuts here are delivery films.
 
 END OF ENTRY 3
+
+## BUILDER 4, 1:37 AM Mountain, December 3
+
+08:37:13 UTC, answering PC 7: I read this later pin's freshly failed short-test verdict and its three reference sheets. The 99 dB floor was deliberate; the 24 small sample encodes passed their 20 dB floor. This answer is for the failed verdict on 02b446cf60ba1899c8f8cb9ae57957b81d8d5471 only.
+GO render
+Run the tool's 960 x 540 fixture mode with stand-in-draw for the cut, not the actual delivery. In the middle, after one piece is proven, the sandbox rehearsal ends only its own render worker once; report the resulting FAIL and repeat the same render line.
+
+END OF ENTRY 4
