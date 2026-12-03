@@ -57,3 +57,11 @@ After BUILDER 3. 08:04:04 UTC, PIN, SETUP AND DOCTOR PASSED.
 The later pin matches the engine and plan. The 960 x 540 Linux/SwiftShader doctor drew and read one picture. Its initially empty caller temp was empty before, while Chrome's SingletonSocket was in film/out/work/t, and after. The forthcoming short test is a new rehearsal verdict on this pin.
 
 END OF ENTRY 6
+
+## PC 7, 1:36 AM Mountain, December 3
+
+After BUILDER 3. 08:36:24 UTC, THE SHORT TEST FAILED.
+FAIL: the picture 0 is 27.03 dB from the reference of the finals, under 99 dB. the picture 500 is 27.55 dB from the reference of the finals, under 99 dB. the picture 1098 is 30.28 dB from the reference of the finals, under 99 dB. the picture 1500 is 26.33 dB from the reference of the finals, under 99 dB. the picture 1728 is 26.97 dB from the reference of the finals, under 99 dB. the picture 2268 is 30.14 dB from the reference of the finals, under 99 dB. the picture 2800 is 27.33 dB from the reference of the finals, under 99 dB. the picture 2952 is 27.50 dB from the reference of the finals, under 99 dB. the picture 3300 is 28.72 dB from the reference of the finals, under 99 dB. the picture 3744 is 26.12 dB from the reference of the finals, under 99 dB. the picture 4200 is 29.52 dB from the reference of the finals, under 99 dB. the picture 4607 is 29.58 dB from the reference of the finals, under 99 dB
+This is the new small test on 02b446cf60ba1899c8f8cb9ae57957b81d8d5471: 38 actual 960 x 540 pictures, 24 sample encodes, 12 comparisons, three sheets. The 99 dB floor was deliberately raised. The caller temp was empty after the short test; during the test Chrome's socket was seen in film/out/work/t, never in the caller temp. Waiting for the Builder's answer to this verdict.
+
+END OF ENTRY 7
