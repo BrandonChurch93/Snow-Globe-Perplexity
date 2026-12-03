@@ -231,6 +231,33 @@ function wayKept(r, shown) {
   const way = NO_WAY.exec(r?.stderr ?? '')?.[1]
   if (way !== undefined) fail(CODE.GIT, `git on this machine turns ${shown} into the way "${way}", which this tool does not use: a setting of git there rewrites the address (url.<base>.insteadOf). Nothing was sent or fetched that way. Take the setting away, or name the address it does not touch`)
 }
+/**
+ * An address as the place it names, for one question alone: whether two addresses name the same place. The way and
+ * the host are written small, the usual port and slashes at the end are left off. Over ssh the name before the
+ * host is part of the place and stays; elsewhere it picks a sign in and no place, so it is left out. Nothing else
+ * is worked over and nothing is guessed: a ".git" more or less, another way to the same host, a path written
+ * otherwise is another place.
+ * @param {string} address
+ */
+export function placeOf(address) {
+  const text = String(address).trim()
+  const m = /^([a-z][a-z0-9+.-]*):\/\/(?:([^/]*)@)?(\[[^\]/]*\]|[^/:@]*)(?::([0-9]*))?(\/.*)?$/is.exec(text)
+  if (m) {
+    const way = m[1].toLowerCase()
+    const name = way === 'ssh' && m[2] !== undefined ? `${m[2].replace(/:.*$/s, '')}@` : ''
+    const usual = { https: '443', http: '80', ssh: '22' }[way]
+    const port = m[4] && m[4] !== usual ? `:${m[4]}` : ''
+    return `${way}://${name}${m[3].toLowerCase()}${port}${(m[5] ?? '').replace(/\/+$/, '')}`
+  }
+  if (wayOf(text) === 'ssh') {
+    const cut = text.indexOf(':')
+    const at = text.lastIndexOf('@', cut)
+    return `${text.slice(0, at + 1)}${text.slice(at + 1, cut).toLowerCase()}:${text.slice(cut + 1).replace(/\/+$/, '')}`
+  }
+  // a folder of this machine: as it is written (the tool itself hands git the whole path, and git gives it back so)
+  const folder = text.replace(/[\\/]+$/, '')
+  return process.platform === 'win32' ? folder.replace(/\\/g, '/').toLowerCase() : folder
+}
 const oneLine = (text) => String(text).replace(/\s+/g, ' ').trim()
 const hex = (n) => new RegExp(`^[0-9a-f]{${n}}$`)
 const isCount = (n) => Number.isSafeInteger(n) && n >= 0
@@ -1100,6 +1127,60 @@ export function readManifest(bytes) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
+// THE ADDRESS GIT REALLY GOES TO. The address that was named is not yet the address git uses. Settings of the
+// machine, of its user or of a folder turn one address into another (url.<base>.insteadOf), give pushes an address
+// of their own (url.<base>.pushInsteadOf, remote.origin.pushurl) or a second one beside the first (a further
+// remote.origin.url). A master that is pushed there is published in a place nobody named, and the tool would say
+// DONE of it; a sending that is read from there is not the one that was handed over. So git itself is asked where
+// it would go, with the very settings its next call runs with. The answer must be one address, and the place that
+// was named; anything else ends the call with code 40 and a line that names both.
+//
+// NO ADDRESS IS HANDED TO A CALL THAT REACHES ORIGIN. An address on git's command line is also looked up as the
+// name of a remote, and a setting can give a remote of that very name another address (measured: git then reads
+// the other place and says nothing). So every such call names "origin", in a git folder of the tool's own in which
+// the tool wrote the address as origin's and asked this question a moment before: the parts folder at the sending
+// end (before every reading of origin's head and before every push), and at the receiving end the folder of the
+// head and the folder of each file that is fetched.
+//
+// What stays open: a setting that changes in the moment between the question and the call; what ssh's own
+// settings make of a host name; a proxy; and where a server sends a request on. git does not say these, and this
+// tool cannot ask.
+
+/**
+ * THE PROGRAMS AT THE FAR END ARE GIT'S OWN. A setting can name another program to take a push or to hand out a
+ * fetch (remote.origin.receivepack, remote.origin.uploadpack): over ssh and in a folder of this machine that
+ * program is started in place of git's, and it can put a push anywhere. git takes the name on its command line
+ * before any setting, so every call that reaches origin carries it. (Over https there is no such program, and
+ * the switch changes nothing there.)
+ */
+const UPLOAD = '--upload-pack=git-upload-pack'
+const RECEIVE = '--receive-pack=git-receive-pack'
+
+/**
+ * Refuses unless git, asked in `gitDir` (where origin is named), would read `address` and nothing else and, where
+ * `push` is set, would push to it and to nothing else.
+ * @param {any} git @param {string} gitDir @param {string} address @param {{ push?: boolean, ways?: string[], more?: any }} [o]
+ */
+async function sameAddress(git, gitDir, address, o = {}) {
+  const shown = redact(address)
+  const want = placeOf(address)
+  for (const push of o.push ? [false, true] : [false]) {
+    const r = await git(['remote', 'get-url', ...(push ? ['--push'] : []), '--all', 'origin'], { gitDir, most: MIB })
+    if (r.missing) fail(CODE.GIT, 'git is not on the PATH; this tool needs git and nothing else')
+    if (r.code !== 0) fail(CODE.GIT, `git did not say where it goes for ${shown}: ${said(r)}. Without that answer nothing is sent or fetched`, o.more)
+    const lines = r.stdout.toString('utf8').split(/\r?\n/).filter((l) => l !== '')
+    if (lines.length === 1 && (lines[0] === address || placeOf(lines[0]) === want)) continue
+    // a way this tool does not use is said as that, as before (see wayKept)
+    const way = lines.map(wayOf).find((w) => !(o.ways ?? WAYS).includes(w))
+    if (way !== undefined) fail(CODE.GIT, `git on this machine turns ${shown} into the way "${way}", which this tool does not use: a setting of git there rewrites the address (url.<base>.insteadOf). Nothing was sent or fetched that way. Take the setting away, or name the address it does not touch`, o.more)
+    // (shown without a name or a word of access, and without what may stand behind a question mark)
+    const to = lines.length ? lines.map((l) => redact(l).replace(/[?#].*$/, '').slice(0, 200)).join(' and ') : 'no address at all'
+    if (push) fail(CODE.GIT, `git on this machine would push to ${to}, not to ${shown} alone, the address that was named: a setting of git gives pushes another address (remote.origin.pushurl, url.<base>.pushInsteadOf, url.<base>.insteadOf or a second remote.origin.url; in the tool's folder, of this user or of the machine). Nothing is pushed there. Take the setting away, or name the address that is meant`, o.more)
+    fail(CODE.GIT, `git on this machine would read ${to}, not ${shown} alone, the address that was named: a setting of git turns the address into another (url.<base>.insteadOf or a second remote.origin.url; in the tool's folder, of this user or of the machine). Nothing is read from there or sent there. Take the setting away, or name the address that is meant`, o.more)
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
 // THE HEAD OF A BRANCH WITHOUT ITS FILES. A sending is read by its last commit and its lists of names alone; each
 // part is then fetched by itself. git can ask a server for that (--filter=blob:none), but a server that does not
 // take the filter is not held by it: git says one line and then fetches the commit with every file, which here is
@@ -1144,7 +1225,7 @@ export function filterIn(trace) {
  * Asks origin what it can do. Nothing is fetched by that. Answers what git answered, and `takes`: true, false, or
  * null (not seen, or the call did not pass).
  */
-async function askFilter(git, address, branch, dir, stallMs) {
+async function askFilter(git, address, branch, dir, stallMs, gitDir) {
   const record = path.join(path.resolve(dir), `${NAME}-asked-${process.pid}-${Date.now().toString(36)}.txt`)
   try {
     // the record grows with what the far end says, so it has its bound: a far end that speaks git's older way names
@@ -1156,7 +1237,7 @@ async function askFilter(git, address, branch, dir, stallMs) {
         return false // not written yet
       }
     }
-    const r = await git(['ls-remote', '--quiet', address, `refs/heads/${branch}`], { stallMs, env: { GIT_TRACE_PACKET: record }, most: ASK_MOST, endIf: grown })
+    const r = await git(['ls-remote', '--quiet', UPLOAD, 'origin', `refs/heads/${branch}`], { gitDir, stallMs, env: { GIT_TRACE_PACKET: record }, most: ASK_MOST, endIf: grown })
     if (r.over || grown()) fail(CODE.FETCH, `${redact(address)} said more than ${ASK_MOST} bytes when it was asked for the name of one branch; this tool reads no more than that of what a far end says of itself. Nothing was fetched`)
     let text = ''
     try {
@@ -1233,9 +1314,10 @@ function dropHalfPacks(gitDir) {
 // ---------------------------------------------------------------------------------------------------------------
 // Small steps in a git folder: no index and no work tree, objects written and trees built by name.
 
-async function lsRemote(git, address, branch) {
+/** The head of a branch on origin, asked in a git folder where origin is named (see sameAddress). */
+async function lsRemote(git, gitDir, branch) {
   const ref = `refs/heads/${branch}`
-  const r = await git(['ls-remote', '--quiet', address, ref], { stallMs: STALL_SECONDS * 1000 })
+  const r = await git(['ls-remote', '--quiet', UPLOAD, 'origin', ref], { gitDir, stallMs: STALL_SECONDS * 1000 })
   if (r.code !== 0) return { ok: false, r }
   for (const line of r.stdout.toString('utf8').split('\n')) {
     const [oid, name] = line.split('\t')
@@ -1618,6 +1700,8 @@ async function sending(o, ctx) {
   ctx.giveBack = takeMark(path.join(gitDir, AT_WORK_NAME), sendAtWork(clone), o.alive)
   await signIn(git, address)
   await must(git(['config', 'remote.origin.url', address], { gitDir }), 'naming origin in the parts folder')
+  // where git would really go, before origin is reached for the first time (see sameAddress)
+  await sameAddress(git, gitDir, address, { push: true, ways: o.ways })
   const shown = redact(address)
   let who = parseAuthor(o.author)
   if (o.author && !who) fail(CODE.USAGE, '--author wants "Name <mail>"')
@@ -1672,7 +1756,9 @@ async function sending(o, ctx) {
 
   const readOrigin = async () => {
     inTime('while origin was read')
-    const r = await lsRemote(git, address, branch)
+    // asked again before every reading: DONE is said by what this reading finds, and a setting can change meanwhile
+    await sameAddress(git, gitDir, address, { push: true, ways: o.ways })
+    const r = await lsRemote(git, gitDir, branch)
     if (!r.ok) {
       if (r.r.missing) fail(CODE.GIT, 'git is not on the PATH; this tool needs git and nothing else')
       wayKept(r.r, shown)
@@ -1728,9 +1814,11 @@ async function sending(o, ctx) {
           if (stuck) fail(CODE.DISK, `${stuck.line}. A call before left it, and the manifest that stands on ${branch} must be read through a fresh one: nothing is sent. Call the same line again when the system lets it go, or take that folder away by hand`, result({ ok: false, state: 'FAILED', head: ctx.head }))
           roomToRead(`the manifest that stands on ${branch}`)
           await must(git(['init', '--quiet', '--template=', '--bare', aside]), 'git init for the manifest that stands on the branch')
+          await must(git(['config', 'remote.origin.url', address], { gitDir: aside }), 'naming origin in the folder for that manifest')
+          await sameAddress(git, aside, address, { ways: o.ways, more: result({ ok: false, state: 'FAILED', head: ctx.head }) })
           // with its bound: the folder is watched while git fetches, and the fetch is ended past it
           const watch = grownPast(aside, SMALL_MOST + FETCH_BESIDE)
-          const r = await git(['fetch', '--quiet', '--no-tags', address, theirs], { gitDir: aside, stallMs: STALL_SECONDS * 1000, endIf: watch.soon })
+          const r = await git(['fetch', '--quiet', '--no-tags', UPLOAD, 'origin', theirs], { gitDir: aside, stallMs: STALL_SECONDS * 1000, endIf: watch.soon })
           if (r.over || watch.now()) foreign(`holds a ${MANIFEST_PATH} that brings more than ${SMALL_MOST + FETCH_BESIDE} bytes, which is no manifest of this tool; the fetch of it was ended there`)
           if (r.code !== 0) fail(AUTH.test(r.stderr) ? CODE.ACCESS : CODE.FETCH, `the manifest that stands on ${branch} could not be read from ${shown}: ${said(r)}. Call the same line again`)
           from = aside
@@ -1773,9 +1861,11 @@ async function sending(o, ctx) {
       inTime(`before push ${number}`)
       const since = Date.now() - lastPushAt
       if (since < gap * 1000) await sleep(gap * 1000 - since)
+      // asked again before every push: a setting can change while a sending is under way
+      await sameAddress(git, gitDir, address, { push: true, ways: o.ways, more: result({ ok: false, state: 'FAILED', head: ctx.head }) })
       lastPushAt = Date.now()
       const t0 = Date.now()
-      const args = [...(t > 1 ? ['-c', 'http.version=HTTP/1.1'] : []), 'push', '--no-thin', '--porcelain', '--progress', 'origin', `${commit}:refs/heads/${branch}`]
+      const args = [...(t > 1 ? ['-c', 'http.version=HTTP/1.1'] : []), 'push', '--no-thin', '--porcelain', '--progress', RECEIVE, 'origin', `${commit}:refs/heads/${branch}`]
       ctx.at = `during push ${number} (${what})`
       const r = await git(args, { gitDir, stallMs: (o.stall ?? STALL_SECONDS) * 1000 })
       ctx.at = `after push ${number}`
@@ -1789,8 +1879,10 @@ async function sending(o, ctx) {
         // for lines a program can read (--porcelain), and the rule's own words come as lines of the far end. A rule
         // does not change by asking again: one push, no second try.
         if (RULES.test(`${r.stderr}\n${r.stdout.toString('utf8')}`)) fail(CODE.REFUSED, `origin refused push ${number} by a rule of its own ${ruleSaid(r)}. A rule is not tried again: it must change on origin, or the push must fit it. Nothing of this push is on origin`, result({ ok: false, state: 'FAILED', head: parent }))
-        // the answer may have been lost on the way although origin took the push
-        const now = await lsRemote(git, address, branch)
+        // the answer may have been lost on the way although origin took the push. A push can take minutes: git is
+        // asked again where it goes before origin is looked at
+        await sameAddress(git, gitDir, address, { push: true, ways: o.ways, more: result({ ok: false, state: 'FAILED', head: ctx.head }) })
+        const now = await lsRemote(git, gitDir, branch)
         if (now.ok && now.head === commit) ok = true
         else if ((now.ok && now.head !== parent) || MOVED.test(r.stderr + r.stdout.toString('utf8'))) return 'moved'
       }
@@ -1821,13 +1913,13 @@ async function sending(o, ctx) {
         // the commit origin stands at is not in this folder (a new folder, or another sender): its tree alone is
         // fetched, and only from an origin that says it hands out a branch without its files (see askFilter)
         roomToRead(`the head of ${branch}`)
-        const asked = await askFilter(git, address, branch, gitDir, STALL_SECONDS * 1000)
+        const asked = await askFilter(git, address, branch, gitDir, STALL_SECONDS * 1000, gitDir)
         if (asked.code !== 0) fail(AUTH.test(asked.stderr) ? CODE.ACCESS : CODE.FETCH, `${shown} could not be asked what it can do: ${said(asked)}. Call the same line again`)
         if (asked.takes !== true) noFilter(shown, branch, asked.takes === false ? 'no' : 'unseen')
         // with its bound: the folder is watched while git fetches, and the fetch is ended past it
         const packs = new Set(packsOf(gitDir))
         const watch = grownPast(gitDir, TIP_MOST)
-        const r = await git(['fetch', '--quiet', '--depth', '1', '--filter=blob:none', '--no-tags', 'origin', `+refs/heads/${branch}:refs/film-parts/origin`], { gitDir, stallMs: STALL_SECONDS * 1000, endAt: NO_FILTER_SAID, endIf: watch.soon })
+        const r = await git(['fetch', '--quiet', '--depth', '1', '--filter=blob:none', '--no-tags', UPLOAD, 'origin', `+refs/heads/${branch}:refs/film-parts/origin`], { gitDir, stallMs: STALL_SECONDS * 1000, endAt: NO_FILTER_SAID, endIf: watch.soon })
         if (r.atWord || NO_FILTER_SAID.test(r.stderr)) {
           dropHalfPacks(gitDir)
           noFilter(shown, branch, 'ended')
@@ -2494,10 +2586,12 @@ async function openSending(o, scratch) {
   const tip = path.join(scratch, 'tip')
   await must(git(['init', '--quiet', '--template=', '--bare', tip]), 'git init in the scratch place')
   await must(git(['config', 'remote.origin.url', address], { gitDir: tip }), 'naming origin in the scratch place')
+  // where git would really go, before origin is reached for the first time (see sameAddress)
+  await sameAddress(git, tip, address, { ways: o.ways })
   // what origin can do is asked before anything is fetched (see askFilter): no filter there, no fetch
   let takes = null
   await fetch(async () => {
-    const asked = await askFilter(git, address, o.branch, scratch, stallMs)
+    const asked = await askFilter(git, address, o.branch, scratch, stallMs, tip)
     takes = asked.takes
     return asked
   }, `the list of what ${shown} can do`)
@@ -2505,7 +2599,7 @@ async function openSending(o, scratch) {
   // the head comes with its bound: the folder is watched while git fetches, and the fetch is ended past it
   const tipWatch = grownPast(tip, TIP_MOST)
   await fetch(async () => {
-    const r = await git(['fetch', '--quiet', '--depth', '1', '--filter=blob:none', '--no-tags', 'origin', `+refs/heads/${o.branch}:refs/film-parts/head`], { gitDir: tip, stallMs, endAt: NO_FILTER_SAID, endIf: tipWatch.soon })
+    const r = await git(['fetch', '--quiet', '--depth', '1', '--filter=blob:none', '--no-tags', UPLOAD, 'origin', `+refs/heads/${o.branch}:refs/film-parts/head`], { gitDir: tip, stallMs, endAt: NO_FILTER_SAID, endIf: tipWatch.soon })
     if (r.atWord || NO_FILTER_SAID.test(r.stderr)) noFilter(shown, o.branch, 'ended')
     if (r.over || tipWatch.now()) tooLarge(`its head (its last commit and its lists of names) brings more than ${TIP_MOST} bytes, and the fetch was ended there`)
     return r
@@ -2558,8 +2652,12 @@ async function openSending(o, scratch) {
         if (left) fail(CODE.DISK, `${left.line}. No further try is begun in it. Nothing that was proven is lost; call the same line again`)
         const made = await git(['init', '--quiet', '--template=', '--bare', dir])
         if (made.code !== 0) return made
+        // origin is named in this folder as well, and git is asked there where it would go (see sameAddress)
+        const named_ = await git(['config', 'remote.origin.url', address], { gitDir: dir })
+        if (named_.code !== 0) return named_
+        await sameAddress(git, dir, address, { ways: o.ways })
         const watch = grownPast(dir, want.bytes + FETCH_BESIDE)
-        const r = await git(['fetch', '--no-tags', '--progress', address, oid], { gitDir: dir, stallMs, endIf: watch.soon })
+        const r = await git(['fetch', '--no-tags', '--progress', UPLOAD, 'origin', oid], { gitDir: dir, stallMs, endIf: watch.soon })
         // more came than was asked for: no failure of the way, and a second try would bring the same
         over = r.over || watch.now()
         return over ? { ...r, code: 0 } : r

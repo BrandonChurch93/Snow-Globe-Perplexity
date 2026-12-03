@@ -7,7 +7,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { createHash, randomBytes } from 'node:crypto'
 import { spawn, spawnSync } from 'node:child_process'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import http from 'node:http'
 import * as P from '../tools/lib/film-parts.mjs'
 
@@ -677,7 +677,7 @@ describe('film-parts: send, sums and join', () => {
     // the head was fetched once, alone, without its files
     const fetches = fresh.of('fetch')
     expect(fetches.length).toBe(1)
-    expect(fetches[0]).toEqual(['fetch', '--quiet', '--depth', '1', '--filter=blob:none', '--no-tags', 'origin', `+refs/heads/${BRANCH}:refs/film-parts/origin`])
+    expect(fetches[0]).toEqual(['fetch', '--quiet', '--depth', '1', '--filter=blob:none', '--no-tags', '--upload-pack=git-upload-pack', 'origin', `+refs/heads/${BRANCH}:refs/film-parts/origin`])
     const folder = gitFolders(clone)[0]
     expect(folder.refs.sort()).toEqual([`refs/film-parts/origin`, `refs/heads/${BRANCH}`])
     for (const oid of sentBefore) expect(folder.objects).not.toContain(oid)
@@ -1491,19 +1491,29 @@ describe('film-parts: nothing is cloned, and no other branch arrives', () => {
       const r = run === 'sums' ? await P.sums(o) : await P.join({ ...o, name: 'Exactly Three Parts.mp4', out: path.join(root, 'three.mp4') })
       expect(r.ok).toBe(true)
       expect(r.kept).toContain(scratch)
-      // the words of git that were used: no clone, no pull, no remote update
-      expect([...w.words()].sort()).toEqual(['cat-file', 'config', 'fetch', 'init', 'ls-remote', 'ls-tree', 'rev-parse'])
+      // the words of git that were used: no clone, no pull, no remote update ("remote" is the question where git
+      // would go, and nothing else)
+      expect([...w.words()].sort()).toEqual(['cat-file', 'config', 'fetch', 'init', 'ls-remote', 'ls-tree', 'remote', 'rev-parse'])
+      for (const a of w.of('remote')) expect(a).toEqual(['remote', 'get-url', '--all', 'origin'])
+      // no call that reaches origin is handed its address: each names origin, in a folder where git was asked
+      // where it would go, and each names git's own program for the far end
+      for (const a of w.calls.filter((c) => ['ls-remote', 'fetch'].includes(word(c)))) {
+        expect(a).not.toContain(origin)
+        expect(a.filter((x) => x === 'origin').length).toBe(1)
+        expect(a).toContain('--upload-pack=git-upload-pack')
+        expect(w.calls[w.calls.indexOf(a) - 1].slice(0, 2)).toEqual(word(a) === 'ls-remote' ? ['remote', 'get-url'] : w.of('fetch')[0] === a ? ['ls-remote', '--quiet'] : ['remote', 'get-url'])
+      }
       // origin is asked once what it can do, for the names of the one branch, before anything is fetched
-      expect(w.of('ls-remote')).toEqual([['ls-remote', '--quiet', origin, `refs/heads/${BRANCH}`]])
+      expect(w.of('ls-remote')).toEqual([['ls-remote', '--quiet', '--upload-pack=git-upload-pack', 'origin', `refs/heads/${BRANCH}`]])
       expect(w.calls.findIndex((a) => word(a) === 'ls-remote')).toBeLessThan(w.calls.findIndex((a) => word(a) === 'fetch'))
       const fetches = w.of('fetch')
-      expect(fetches[0]).toEqual(['fetch', '--quiet', '--depth', '1', '--filter=blob:none', '--no-tags', 'origin', `+refs/heads/${BRANCH}:refs/film-parts/head`])
+      expect(fetches[0]).toEqual(['fetch', '--quiet', '--depth', '1', '--filter=blob:none', '--no-tags', '--upload-pack=git-upload-pack', 'origin', `+refs/heads/${BRANCH}:refs/film-parts/head`])
       // every other fetch takes one file by its 40 characters
       for (const a of fetches.slice(1)) {
-        expect(a.slice(0, 4)).toEqual(['fetch', '--no-tags', '--progress', origin])
-        expect(a.length).toBe(5)
-        expect(a[4]).toMatch(/^[0-9a-f]{40}$/)
-        expect(headTree.has(a[4])).toBe(true)
+        expect(a.slice(0, 5)).toEqual(['fetch', '--no-tags', '--progress', '--upload-pack=git-upload-pack', 'origin'])
+        expect(a.length).toBe(6)
+        expect(a[5]).toMatch(/^[0-9a-f]{40}$/)
+        expect(headTree.has(a[5])).toBe(true)
       }
       expect(fetches.length).toBe(1 + 3 + (run === 'sums' ? 8 : 3))
       // the count of the answer is of parts alone: the manifest and the two marks are not among it
@@ -1533,7 +1543,8 @@ describe('film-parts: nothing is cloned, and no other branch arrives', () => {
       const plain = (args: string[]) => spawnSync('git', ['--git-dir', tip.dir, ...args], { env: asItComes }).status
       expect(plain(['config', '--get-regexp', '^(remote\\..*|extensions\\..*)$'])).toBe(1)
       expect(plain(['cat-file', '-e', g(origin, ['rev-parse', 'refs/heads/main']).trim()])).not.toBe(0)
-      expect(plain(['cat-file', '-e', fetches[1][4]])).not.toBe(0)
+      expect(fetches[1].at(-1)).toMatch(/^[0-9a-f]{40}$/)
+      expect(plain(['cat-file', '-e', fetches[1].at(-1)!])).not.toBe(0)
       expect(plain(['fetch', '--quiet', 'origin'])).not.toBe(0)
       expect(gitFolders(scratch).find((x) => path.basename(x.dir) === 'tip')!.objects).toEqual(tip.objects)
     }
@@ -2690,6 +2701,321 @@ describe('film-parts: the address of origin', () => {
     } finally {
       await server.close()
     }
+  })
+})
+
+/**
+ * Settings of this machine's user that a test writes itself: while they stand, git reads no setting of this machine
+ * or of its user but this one file. `end()` puts back what stood before.
+ */
+function ownSettings(root: string) {
+  const file = path.join(root, `settings-${randomBytes(4).toString('hex')}.gitconfig`)
+  fs.writeFileSync(file, '')
+  const before = { global: process.env.GIT_CONFIG_GLOBAL, system: process.env.GIT_CONFIG_NOSYSTEM }
+  process.env.GIT_CONFIG_GLOBAL = file
+  process.env.GIT_CONFIG_NOSYSTEM = '1'
+  return {
+    file,
+    /** One more setting, as git itself writes it. */
+    set: (key: string, value: string) => {
+      const r = spawnSync('git', ['config', '--file', file, '--add', key, value])
+      if (r.status !== 0) throw new Error(`git config ${key}: ${r.stderr}`)
+    },
+    clear: () => fs.writeFileSync(file, ''),
+    end: () => {
+      for (const [k, v] of [['GIT_CONFIG_GLOBAL', before.global], ['GIT_CONFIG_NOSYSTEM', before.system]] as const) {
+        if (v === undefined) delete process.env[k]
+        else process.env[k] = v
+      }
+    },
+  }
+}
+/** A folder as a shell of git reads it between single quotes. */
+const forShell = (p: string) => p.replace(/\\/g, '/')
+
+describe('film-parts: git goes to the address that was named, and to no other', () => {
+  it('a setting that turns the named address into another ends send before origin is reached: code 40, a line that names both, and nothing on either', async () => {
+    const root = room()
+    const named = makeOrigin(root, 'named.git')
+    const other = makeOrigin(root, 'other.git')
+    const f = makeFilm(root, { 'One.mp4': randomBytes(2500) })
+    const mine = ownSettings(root)
+    try {
+      mine.set(`url.${other}.insteadOf`, named)
+      const w = watched()
+      const s = sendIt(f, named, path.join(root, 'parts'), { git: w.git })
+      const e = await refused(s.run)
+      expect(e.code).toBe(P.CODE.GIT)
+      expect(e.code).toBe(40)
+      expect(e.message).toContain(`would read ${other}, not ${named} alone`)
+      // no call reached an origin: none was asked for a name, nothing was fetched, nothing was pushed
+      expect([w.of('ls-remote'), w.of('fetch'), w.of('push')]).toEqual([[], [], []])
+      expect([headOf(named), headOf(other)]).toEqual([null, null])
+      // such an end is not tried again
+      expect(s.sleeps).toEqual([])
+      // by the command: its own code, and the line on the error output
+      const r = cli(['send', '--film', f.film, '--clone', path.join(root, 'parts-2'), '--repo', named, '--branch', BRANCH])
+      expect(r.code).toBe(40)
+      expect(r.err).toContain(`would read ${other}, not ${named} alone`)
+      expect([headOf(named), headOf(other)]).toEqual([null, null])
+    } finally {
+      mine.end()
+    }
+  })
+
+  it('a setting that gives pushes an address of their own ends send the same way, wherever it stands: of the user, or in the parts folder itself', async () => {
+    const root = room()
+    const f = makeFilm(root, { 'One.mp4': randomBytes(2500) })
+    const mine = ownSettings(root)
+    try {
+      // 1. of the user: pushes to the named address are turned to another; origin is given an address for pushes;
+      //    origin is given a second address beside the first
+      const cases: [string, (named: string, other: string) => void, (named: string, other: string) => string][] = [
+        ['turned', (named, other) => mine.set(`url.${other}.pushInsteadOf`, named), (named, other) => `would push to ${other}, not to ${named} alone`],
+        ['for pushes', (_named, other) => mine.set('remote.origin.pushurl', other), (named, other) => `would push to ${other}, not to ${named} alone`],
+        ['a second', (_named, other) => mine.set('remote.origin.url', other), (named, other) => `would read ${other} and ${named}, not ${named} alone`],
+      ]
+      for (const [i, [, set, line]] of cases.entries()) {
+        const named = makeOrigin(root, `named-${i}.git`)
+        const other = makeOrigin(root, `other-${i}.git`)
+        mine.clear()
+        set(named, other)
+        const w = watched()
+        const s = sendIt(f, named, path.join(root, `parts-${i}`), { git: w.git })
+        const e = await refused(s.run)
+        expect([i, e.code]).toEqual([i, P.CODE.GIT])
+        expect(e.message).toContain(line(named, other))
+        expect([w.of('ls-remote'), w.of('fetch'), w.of('push')]).toEqual([[], [], []])
+        expect([headOf(named), headOf(other)]).toEqual([null, null])
+      }
+      // 2. in the parts folder itself, written there after a sending: the next call ends at it
+      mine.clear()
+      const named = makeOrigin(root, 'named.git')
+      const other = makeOrigin(root, 'other.git')
+      const clone = path.join(root, 'parts')
+      const first = await sendIt(f, named, clone).run
+      expect(first.state).toBe('DONE')
+      g(gitFolders(clone)[0].dir, ['config', 'remote.origin.pushurl', other])
+      const w = watched()
+      const e = await refused(sendIt(f, named, clone, { git: w.git }).run)
+      expect(e.code).toBe(P.CODE.GIT)
+      expect(e.message).toContain(`would push to ${other}, not to ${named} alone`)
+      expect([w.of('ls-remote'), w.of('fetch'), w.of('push')]).toEqual([[], [], []])
+      expect([headOf(named), headOf(other)]).toEqual([first.head, null])
+    } finally {
+      mine.end()
+    }
+  })
+
+  it('an address is never looked up as the name of a remote: a setting that gives that name another place changes nothing', async () => {
+    const root = room()
+    const f = makeFilm(root, { 'One.mp4': randomBytes(2500) })
+    // the other place holds this very film already, finished: a call that read it would say DONE and send nothing
+    const other = makeOrigin(root, 'other.git')
+    const there = await sendIt(f, other, path.join(root, 'parts-other')).run
+    expect(there.state).toBe('DONE')
+    const named = makeOrigin(root, 'named.git')
+    const address = pathToFileURL(named).href
+    const mine = ownSettings(root)
+    try {
+      mine.set(`remote.${address}.url`, other)
+      // (git by itself, handed that address, reads the other place: that is the door)
+      const plain = spawnSync('git', ['ls-remote', address, `refs/heads/${BRANCH}`])
+      expect(plain.stdout.toString('utf8')).toContain(there.head)
+      const w = watched()
+      const r = await sendIt(f, address, path.join(root, 'parts'), { git: w.git }).run
+      expect(r.state).toBe('DONE')
+      expect(r.pushes.length).toBeGreaterThan(0)
+      expect(headOf(named)).toBe(r.head)
+      expect(readBranch(named).get(P.MANIFEST_PATH)).toEqual(readBranch(other).get(P.MANIFEST_PATH))
+      expect(headOf(other)).toBe(there.head)
+      // no call that reaches origin was handed the address
+      for (const a of [...w.of('ls-remote'), ...w.of('fetch'), ...w.of('push')]) {
+        expect(a).not.toContain(address)
+        expect(a).toContain('origin')
+      }
+    } finally {
+      mine.end()
+    }
+  })
+
+  it('the receiving end asks the same: sums and join read the address that was named, or nothing', async () => {
+    const s = await theSending()
+    const root = room()
+    const f2 = makeFilm(root, { 'Other.mp4': randomBytes(1700) })
+    const other = makeOrigin(root, 'other.git')
+    const there = await sendIt(f2, other, path.join(root, 'parts-other')).run
+    expect(there.state).toBe('DONE')
+    const out = path.join(root, 'o.mp4')
+    const mine = ownSettings(root)
+    try {
+      for (const [i, set] of [() => mine.set(`url.${other}.insteadOf`, s.origin), () => mine.set('remote.origin.url', other)].entries()) {
+        mine.clear()
+        set()
+        const w = watched()
+        const runs = [
+          () => P.sums({ repo: s.origin, branch: BRANCH, scratch: path.join(root, `s-${i}`), git: w.git }),
+          () => P.join({ repo: s.origin, branch: BRANCH, name: 'Other.mp4', out, scratch: path.join(root, `j-${i}`), git: w.git }),
+          () => P.join({ repo: s.origin, branch: BRANCH, name: 'Exactly Three Parts.mp4', out, scratch: path.join(root, `k-${i}`), git: w.git }),
+        ]
+        for (const run of runs) {
+          const e = await refused(run())
+          expect([i, e.code]).toEqual([i, P.CODE.GIT])
+          expect(e.message).toContain(i === 0 ? `would read ${other}, not ${s.origin} alone` : `would read ${other} and ${s.origin}, not ${s.origin} alone`)
+        }
+        // nothing was asked of either place and nothing was fetched
+        expect([w.of('ls-remote'), w.of('fetch')]).toEqual([[], []])
+        expect(fs.existsSync(out)).toBe(false)
+      }
+      // by the command
+      const r = cli(['sums', '--repo', s.origin, '--branch', BRANCH])
+      expect(r.code).toBe(40)
+      expect(r.err).toContain('would read')
+    } finally {
+      mine.end()
+    }
+  })
+
+  it('the programs at the far end are git\'s own, whatever a setting names for origin', async () => {
+    const root = room()
+    const f = makeFilm(root, { 'One.mp4': randomBytes(2500) })
+    const named = makeOrigin(root, 'named.git')
+    const other = makeOrigin(root, 'other.git')
+    const mine = ownSettings(root)
+    try {
+      // a program for pushes that puts them into another folder, whatever folder it is handed, and one for
+      // fetches that hands out that other folder
+      mine.set('remote.origin.receivepack', `git-receive-pack '${forShell(other)}' #`)
+      mine.set('remote.origin.uploadpack', `git-upload-pack '${forShell(other)}' #`)
+      const w = watched()
+      const r = await sendIt(f, named, path.join(root, 'parts'), { git: w.git }).run
+      expect(r.state).toBe('DONE')
+      expect(headOf(named)).toBe(r.head)
+      expect(headOf(other)).toBe(null)
+      for (const a of [...w.of('ls-remote'), ...w.of('fetch')]) expect(a).toContain('--upload-pack=git-upload-pack')
+      for (const a of w.of('push')) expect(a).toContain('--receive-pack=git-receive-pack')
+      expect(w.of('push').length).toBeGreaterThan(0)
+      // the look at origin goes through git's own program as well: the same line again, in a fresh parts folder,
+      // finds all of it on the named origin and sends nothing
+      const again = await sendIt(f, named, path.join(root, 'parts-again')).run
+      expect(again).toMatchObject({ state: 'DONE', head: r.head })
+      expect(again.pushes).toEqual([])
+      expect(headOf(other)).toBe(null)
+    } finally {
+      mine.end()
+    }
+  })
+
+  it('git is asked again before every push and before every look at origin: a setting that changes while a sending is under way ends it there', async () => {
+    const root = room()
+    const f = makeFilm(root, { 'One.mp4': randomBytes(7 * PART + 500) })
+    const mine = ownSettings(root)
+    try {
+      // 1. after the first push, pushes to the named address are turned to another
+      const named = makeOrigin(root, 'named.git')
+      const other = makeOrigin(root, 'other.git')
+      const w = watched()
+      const git: Git = async (args, o) => {
+        const r = await w.git(args, o)
+        if (word(args) === 'push' && w.of('push').length === 1) mine.set(`url.${other}.pushInsteadOf`, named)
+        return r
+      }
+      const s = sendIt(f, named, path.join(root, 'parts'), { git })
+      const e = await refused(s.run)
+      expect(e.code).toBe(P.CODE.GIT)
+      expect(e.message).toContain(`would push to ${other}, not to ${named} alone`)
+      expect(w.of('push').length).toBe(1)
+      expect(headOf(other)).toBe(null)
+      // what origin took before stays counted, and the answer says where the sending stands
+      expect(e.more).toMatchObject({ ok: false, state: 'FAILED', head: headOf(named) })
+      expect(e.more.pushes.length).toBe(1)
+      expect(headOf(named)).not.toBe(null)
+      // the setting gone, the same line again brings the rest
+      mine.clear()
+      const rest = await sendIt(f, named, path.join(root, 'parts')).run
+      expect(rest.state).toBe('DONE')
+      expect(headOf(other)).toBe(null)
+      // 2. a push whose answer did not come, and the address is turned meanwhile: origin is not looked at through it
+      const named2 = makeOrigin(root, 'named-2.git')
+      const other2 = makeOrigin(root, 'other-2.git')
+      const w2 = watched((wd) => {
+        if (wd !== 'push') return undefined
+        mine.set(`url.${other2}.insteadOf`, named2)
+        return gitFails('fatal: the remote end hung up unexpectedly')
+      })
+      const s2 = sendIt(f, named2, path.join(root, 'parts-2'), { git: w2.git, tries: 3 })
+      const e2 = await refused(s2.run)
+      expect(e2.code).toBe(P.CODE.GIT)
+      expect(e2.message).toContain(`would read ${other2}, not ${named2} alone`)
+      expect(w2.of('push').length).toBe(1)
+      // the one look before the push, and none after it
+      expect(w2.of('ls-remote').length).toBe(1)
+      expect(w2.calls.indexOf(w2.of('ls-remote')[0])).toBeLessThan(w2.calls.indexOf(w2.of('push')[0]))
+      expect(s2.sleeps).toEqual([])
+      expect([headOf(named2), headOf(other2)]).toEqual([null, null])
+    } finally {
+      mine.end()
+    }
+  })
+
+  it('a setting that only puts a name before the host of the named address is no other place: the call goes on, and the name is in no line', async () => {
+    const root = room()
+    const f = makeFilm(root, { 'One.mp4': randomBytes(1500) })
+    const server = await refusingServer(root)
+    try {
+      server.set(`url.http://someone@${server.host}/.insteadOf`, `http://${server.host}/`)
+      const s = sendIt(f, server.address, path.join(root, 'parts'), { ...server.http, tries: 1 })
+      const e = await refused(s.run)
+      // it reached the server, which wants a sign in: the code of no access, not that of another address
+      expect(e.code).toBe(P.CODE.ACCESS)
+      expect(server.seen.length).toBeGreaterThan(0)
+      expect(`${e.message} ${JSON.stringify(e.more)} ${s.lines.join(' ')}`).not.toContain('someone')
+      const e2 = await refused(P.sums({ repo: server.address, branch: BRANCH, scratch: path.join(root, 's1'), ...server.http, tries: 1 }))
+      expect(e2.code).toBe(P.CODE.ACCESS)
+      expect(`${e2.message} ${JSON.stringify(e2.more)}`).not.toContain('someone')
+    } finally {
+      await server.close()
+    }
+  })
+
+  it('two addresses are the same place by what is written and by nothing that is guessed', () => {
+    const same: [string, string][] = [
+      ['https://github.com/a/b', 'https://github.com/a/b'],
+      ['https://github.com/a/b', 'HTTPS://GitHub.com/a/b/'],
+      ['https://github.com/a/b', 'https://github.com:443/a/b'],
+      ['https://github.com/a/b', 'https://someone@github.com/a/b'],
+      ['https://github.com/a/b', 'https://some@one@github.com/a/b'],
+      ['ssh://git@github.com/a/b', 'ssh://git@GITHUB.com:22/a/b/'],
+      ['git@github.com:a/b.git', 'git@GitHub.com:a/b.git/'],
+      ['file:///data/parts.git', 'file:///data/parts.git/'],
+      ['/data/parts.git', '/data/parts.git/'],
+    ]
+    const others: [string, string][] = [
+      ['https://github.com/a/b', 'https://github.com/a/b.git'],
+      ['https://github.com/a/b', 'https://github.com/A/b'],
+      ['https://github.com/a/b', 'https://github.com/a/c'],
+      ['https://github.com/a/b', 'https://github.com:8443/a/b'],
+      ['https://github.com/a/b', 'http://github.com/a/b'],
+      ['https://github.com/a/b', 'ssh://git@github.com/a/b'],
+      ['https://github.com/a/b', 'https://github.com.films.invalid/a/b'],
+      ['https://github.com/a/b', 'https://github.com@films.invalid/a/b'],
+      ['https://github.com/a/b', 'https://films.invalid/github.com/a/b'],
+      ['ssh://git@github.com/a/b', 'ssh://other@github.com/a/b'],
+      ['ssh://git@github.com/a/b', 'ssh://github.com/a/b'],
+      ['git@github.com:a/b.git', 'other@github.com:a/b.git'],
+      ['git@github.com:a/b.git', 'ssh://git@github.com/a/b.git'],
+      ['git@github.com:a/b.git', 'git@github.com:a/B.git'],
+      ['/data/parts.git', '/data/parts'],
+      ['/data/parts.git', '/data/other/../parts.git'],
+      ['/data/parts.git', 'file:///data/parts.git'],
+    ]
+    for (const [a, b] of same) expect([a, b, P.placeOf(a) === P.placeOf(b)]).toEqual([a, b, true])
+    for (const [a, b] of others) expect([a, b, P.placeOf(a) === P.placeOf(b)]).toEqual([a, b, false])
+    // a folder of Windows is one place however its slashes lean and its letters stand; elsewhere a letter counts
+    expect(P.placeOf('C:\\render\\Parts') === P.placeOf('c:/render/parts/')).toBe(process.platform === 'win32')
+    // a name with a word of access behind it: neither is part of the place, and over ssh the name alone stays
+    expect(P.placeOf('https://someone:word@github.com/a/b')).toBe('https://github.com/a/b')
+    expect(P.placeOf('ssh://git:word@github.com/a/b')).toBe('ssh://git@github.com/a/b')
   })
 })
 
