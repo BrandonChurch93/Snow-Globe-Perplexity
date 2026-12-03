@@ -2709,31 +2709,36 @@ function makeScratch(named, keep, isAlive = alive, platform = process.platform, 
 const NO_THROUGH = new Set(['EINVAL', 'ENOTSUP', 'EOPNOTSUPP', 'ENOSYS'])
 /**
  * A FOLDER'S OWN LIST WRITTEN THROUGH TO THE DISK, so that a name given in it a moment ago is still there after a
- * power cut. Linux and macOS let a program open a folder and write it through. Where a system refuses that (the
- * opening of the folder, or the writing through of what was opened), the step is not taken and the call goes on:
- * the name was given by one step of the file system, and what a power cut leaves then is the name as it was
- * before that step or after it, never half; which of the two, the system decides. What Windows answers here is
- * not written into this file from memory: the test of the marks prints it on every machine it runs on.
+ * power cut. Linux and macOS let a program open a folder for reading and write it through. A system that refuses
+ * that may still allow it for a folder opened for reading and writing, so that way is tried second; it changes
+ * nothing in the folder. Where a system refuses both (the opening, or the writing through of what was opened),
+ * the step is not taken and the call goes on: the name was given by one step of the file system, and what a
+ * power cut leaves then is the name as it was before that step or after it, never half; which of the two, the
+ * system decides. What Windows answers is not written into this file from memory: the test of the marks prints
+ * on every machine it runs on whether a folder can be written through there.
  * Answers whether the folder was written through.
  * @param {string} dir @returns {boolean}
  */
 export function folderThrough(dir) {
-  let fd
-  try {
-    fd = fs.openSync(dir, 'r')
-    fs.fsyncSync(fd)
-    return true
-  } catch {
-    return false
-  } finally {
-    if (fd !== undefined) {
-      try {
-        fs.closeSync(fd)
-      } catch {
-        // nothing was written by this handle
+  for (const way of ['r', 'r+']) {
+    let fd
+    try {
+      fd = fs.openSync(dir, way)
+      fs.fsyncSync(fd)
+      return true
+    } catch {
+      // refused in this way: the other way is tried, and after it nothing more
+    } finally {
+      if (fd !== undefined) {
+        try {
+          fs.closeSync(fd)
+        } catch {
+          // nothing was written by this handle
+        }
       }
     }
   }
+  return false
 }
 /**
  * A FEW BYTES WRITTEN THROUGH TO THE DISK UNDER ANOTHER NAME, before they get the name they are read by: the file

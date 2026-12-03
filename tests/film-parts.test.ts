@@ -5190,6 +5190,71 @@ describe("film-parts: the tool's marks are written through to the disk before th
     expect(await sendIt(f, origin, clone, { alive }).run).toMatchObject({ ok: true, state: 'DONE', whole: true, sent: { parts: 8 } })
     expect(fs.readdirSync(clone)).toEqual(['film-parts.json'])
   })
+
+  it('a folder is written through in the way the system allows: opened for reading, and where the system refuses that, opened for reading and writing; where it refuses both, the answer is no, nothing is thrown and nothing is left open', () => {
+    const dir = room()
+    fs.writeFileSync(path.join(dir, 'stand-in'), '')
+    const real = { open: fs.openSync, close: fs.closeSync, fsync: fs.fsyncSync }
+    const no = (step: string) => Object.assign(new Error(`EPERM: operation not permitted, ${step}`), { code: 'EPERM', syscall: step })
+    /** A system that answers as it is told to: which ways of opening a folder it allows, and for which of them the writing through. */
+    const system = (opens: string[], throughs: string[]) => {
+      const tried: string[] = []
+      const ways = new Map<number, string>()
+      vi.spyOn(fs, 'openSync').mockImplementation(((_p: fs.PathLike, way: string) => {
+        tried.push(`open ${way}`)
+        if (!opens.includes(way)) throw no('open')
+        // (the handle is a real one, of a file of the test: the folder itself is asked nothing here)
+        const fd = real.open(path.join(dir, 'stand-in'), 'r')
+        ways.set(fd, way)
+        return fd
+      }) as typeof fs.openSync)
+      vi.spyOn(fs, 'fsyncSync').mockImplementation((fd) => {
+        const way = ways.get(fd) ?? '?'
+        tried.push(`through ${way}`)
+        if (!throughs.includes(way)) throw no('fsync')
+      })
+      vi.spyOn(fs, 'closeSync').mockImplementation((fd) => {
+        ways.delete(fd)
+        return real.close(fd)
+      })
+      try {
+        return { answer: P.folderThrough(dir), tried, leftOpen: ways.size }
+      } finally {
+        vi.restoreAllMocks()
+      }
+    }
+    // as Linux and macOS answer: the first way
+    expect(system(['r', 'r+'], ['r', 'r+'])).toEqual({ answer: true, tried: ['open r', 'through r'], leftOpen: 0 })
+    // a system that opens a folder for reading and refuses to write that through: the second way
+    expect(system(['r', 'r+'], ['r+'])).toEqual({ answer: true, tried: ['open r', 'through r', 'open r+', 'through r+'], leftOpen: 0 })
+    // a system that does not open a folder for reading at all
+    expect(system(['r+'], ['r+'])).toEqual({ answer: true, tried: ['open r', 'open r+', 'through r+'], leftOpen: 0 })
+    // a system that refuses both: the answer is no, nothing is thrown, and no handle is left open
+    expect(system(['r', 'r+'], [])).toEqual({ answer: false, tried: ['open r', 'through r', 'open r+', 'through r+'], leftOpen: 0 })
+    expect(system([], [])).toEqual({ answer: false, tried: ['open r', 'open r+'], leftOpen: 0 })
+    // AND THIS MACHINE, AS IT IS: what it answers to each way, and what the tool's function makes of it
+    const asked = (way: string) => {
+      let fd: number | undefined
+      try {
+        fd = fs.openSync(dir, way)
+      } catch (e: any) {
+        return `the opening is refused (${e?.code})`
+      }
+      try {
+        fs.fsyncSync(fd)
+        return 'written through'
+      } catch (e: any) {
+        return `opened, and the writing through is refused (${e?.code})`
+      } finally {
+        fs.closeSync(fd)
+      }
+    }
+    const [reading, writing] = [asked('r'), asked('r+')]
+    const here = P.folderThrough(dir)
+    expect(here).toBe(reading === 'written through' || writing === 'written through')
+    expect(fs.readdirSync(dir)).toEqual(['stand-in'])
+    console.log(`MEASURED (${process.platform}) a folder written through by node on this system. Opened for reading: ${reading}. Opened for reading and writing: ${writing}. The tool's function answers ${here}: the folder of a mark is ${here ? 'written through here' : 'NOT written through here, and the call goes on without that step'}`)
+  })
 })
 
 /** The line of a send as a command, as Claude Code calls it on the PC, with the sizes of these tests. */
