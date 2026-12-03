@@ -1791,6 +1791,8 @@ describe('film-parts: the command', () => {
     expect(text).toContain('No later call works there. The next call takes it away by its record at its start, and the same line goes on with no act by hand.')
     expect(text).toContain("The tool takes no lock of git's away to go on in a folder. A lock that stands in the git folder of a call before its fetch is named with code 39; the same line again works in a new folder.")
     expect(text).toContain('the system can give the number of that call to another program, and then the mark looks held (code 39). The same line with a new --clone goes on from what the branch holds, and no part is sent twice.')
+    // a clean parts folder for the handoff, in one sentence
+    expect(text).toContain('For the handoff of version 1.4 name a clean parts folder, one that is not there yet or an empty one, and let no sender of an older version work in the same folder.')
     expect(text).toContain("39 another join is at work on the target, or another send in the parts folder, or git's own lock stands in the git folder of a call before its fetch,")
     // THE ROOM: no fixed number of free room stands on the page. It names the plan of the two real films, says
     // that this is a planning number and no ceiling, and says what the tool does itself where there is too little

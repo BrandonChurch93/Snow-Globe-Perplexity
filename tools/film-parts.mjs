@@ -67,6 +67,8 @@ const USAGE = `film-parts ${P.VERSION}: films through a branch, in parts under 5
         same line goes on with no act by hand. One that the system does not let go stays and goes later.
         The tool takes no lock of git's away to go on in a folder. A lock that stands in the git folder of a
         call before its fetch is named with code 39; the same line again works in a new folder.
+        For the handoff of version 1.4 name a clean parts folder, one that is not there yet or an empty one,
+        and let no sender of an older version work in the same folder.
         A parts folder of a version before 1.4.0 holds one git folder for all calls (.git). It is left as it
         is and is not used any more.
         On Windows git works only so deep: a parts folder or a scratch place whose deepest git folder would pass
