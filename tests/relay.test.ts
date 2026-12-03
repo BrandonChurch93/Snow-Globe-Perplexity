@@ -969,6 +969,42 @@ describe('the channel held against its page: one line at a time, nothing twice, 
     expect(c.git(c.at('pc'), ['status', '--porcelain'])).toBe('')
   })
 
+  it('does not add a text a second time when another entry of its side came after it: every entry counts, not the last alone', () => {
+    const c = channel()
+    const SAME = (n: number) => `SAME: this text is PC ${n} already, and nothing was added a second time`
+    const report = 'After BUILDER 2. The short test passed, and the render begins.'
+    const sheet = c.text('sheet.txt', 'the sheet of the short test\n')
+    fs.renameSync(c.at('origin.git'), c.at('away.git'))
+    const cut = c.sayAs('pc', report, ['--files', sheet])
+    expect(cut.code, cut.out).toBe(1)
+    expect(cut.last).toMatch(NOT_PUSHED('PC', 1))
+    fs.renameSync(c.at('away.git'), c.at('origin.git'))
+    const between = c.sayAs('pc', 'ALIVE: waiting for a Builder entry after BUILDER 2.')
+    expect(between.code, between.out).toBe(0)
+    expect(between.last).toMatch(SAID('PC', 2))
+    const again = c.sayAs('pc', report, ['--files', sheet])
+    expect(again.code, again.out).toBe(0)
+    expect(again.lines).toEqual(['FILE: relay/files/PC-1-sheet.txt', SAME(1), `SAID: PC 1 in ${shaIn(between.last)}, pushed`])
+    expect(c.originHead()).toBe(shaIn(between.last))
+    expect(fs.readdirSync(c.at('pc', 'relay', 'files'))).toEqual(['PC-1-sheet.txt'])
+
+    const away = 'Said while origin was away, and another entry follows it.'
+    fs.renameSync(c.at('origin.git'), c.at('away.git'))
+    expect(c.sayAs('pc', away).last).toMatch(NOT_PUSHED('PC', 3))
+    expect(c.sayAs('pc', 'The entry that follows it.').last).toMatch(NOT_PUSHED('PC', 4))
+    const late = new Date(Date.now() + 601000)
+    expect(R.say({ clone: c.at('pc'), who: 'pc', text: away, now: late })).toMatchObject({ n: 3, pushed: false, same: true })
+    fs.renameSync(c.at('away.git'), c.at('origin.git'))
+    expect(R.say({ clone: c.at('pc'), who: 'pc', text: away, now: late })).toMatchObject({ n: 3, pushed: true, readBack: true, error: null, same: true })
+    expect(R.say({ clone: c.at('pc'), who: 'pc', text: away, now: late })).toMatchObject({ n: 5, pushed: true, readBack: true, error: null, same: false })
+    expect(R.say({ clone: c.at('pc'), who: 'pc', text: report, now: late })).toMatchObject({ n: 6, pushed: true, readBack: true, error: null, same: false })
+
+    const p = R.parseLog(c.git(c.at('origin.git'), ['show', `${c.originHead()}:relay/from-pc.md`]), 'pc')
+    expect(p.faults).toEqual([])
+    expect(p.entries.map((e: { n: number, body: string }) => [e.n, e.body])).toEqual([[1, report], [2, 'ALIVE: waiting for a Builder entry after BUILDER 2.'], [3, away], [4, 'The entry that follows it.'], [5, away], [6, report]])
+    expect(c.git(c.at('pc'), ['status', '--porcelain'])).toBe('')
+  })
+
   it('makes a log whole again that was cut short in the clone, before it adds to it', () => {
     const c = channel()
     expect(c.sayAs('pc', 'The first.').last).toMatch(SAID('PC', 1))

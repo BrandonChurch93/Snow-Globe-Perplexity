@@ -365,16 +365,23 @@ function sayInTurn({ clone, who, side, body, sent, now, tries, sameWithin, fail,
   if (kept.code === 0 && !plain(fs.readFileSync(logFile, 'utf8')).startsWith(plain(kept.out))) git(clone, ['checkout', 'HEAD', '--', log])
   const before = fs.readFileSync(logFile, 'utf8')
   const own = parseLog(before, who).entries.filter((e) => e.inOrder)
-  const last = own[own.length - 1]
-  let same = false
-  if (last && last.body === bodyLines(body).join('\n')) {
-    const loose = git(clone, ['diff', '--quiet', 'HEAD', '--', log]).code !== 0
-    const ahead = git(clone, ['rev-list', '--count', `${first.ok ? 'FETCH_HEAD' : `refs/remotes/origin/${branch}`}..HEAD`, '--', log])
-    const unsent = ahead.code === 0 && ahead.out.trim() !== '0'
-    const at = Number(git(clone, ['log', '-1', '--format=%ct', '--', log]).out.trim()) * 1000
-    same = loose || unsent || (at > 0 && now.getTime() - at < sameWithin)
+  const held = kept.code === 0 ? parseLog(kept.out, who).entries.filter((e) => e.inOrder).length : 0
+  const origin = first.ok ? 'FETCH_HEAD' : `refs/remotes/origin/${branch}`
+  const wanted = bodyLines(body).join('\n')
+  const stands = (e, i) => {
+    if (e.body !== wanted) return false
+    if (i >= held) return true
+    const blame = git(clone, ['blame', '--porcelain', '-L', `${e.line},${e.line}`, 'HEAD', '--', log])
+    const commit = blame.code === 0 ? /^([0-9a-f]{40}) /.exec(blame.out)?.[1] : null
+    if (!commit) return false
+    if (git(clone, ['merge-base', '--is-ancestor', commit, origin]).code === 1) return true
+    const at = Number(/^committer-time (\d+)$/m.exec(blame.out)?.[1] ?? 0) * 1000
+    return at > 0 && now.getTime() - at < sameWithin
   }
-  const n = same ? last.n : own.length + 1
+  let twin = null
+  for (let i = own.length - 1; i >= 0 && !twin; i -= 1) if (stands(own[i], i)) twin = own[i]
+  const same = Boolean(twin)
+  const n = twin ? twin.n : own.length + 1
   const dir = path.join(clone, 'relay', 'files')
   for (const s of sent) {
     s.name = `${side.kind}-${n}-${s.base}`
