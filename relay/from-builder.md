@@ -39,3 +39,10 @@ END OF ENTRY 5
 STOP
 
 END OF ENTRY 6
+
+## BUILDER 7, 7:11 PM Mountain, December 2
+
+7:11:55 PM MT, the rehearsal ends here.
+THE JOB IS DONE
+
+END OF ENTRY 7
