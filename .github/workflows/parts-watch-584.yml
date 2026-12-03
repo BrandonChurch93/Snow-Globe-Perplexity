@@ -1,0 +1,76 @@
+# Order 584, Ruling 598 point 6: one question on a hosted Windows machine, with an answer in a few minutes, so
+# that the long proof (parts proof 584, on rehearsal/584-windows) need not be run for it. Run 9 of that proof
+# failed one test where git is the starter of Git for Windows: a head of some 60 MiB came whole although its
+# bound is 16,777,216 bytes, because no look of the watch saw the folder past its bound before git had ended.
+# How long does a look take there, how long does the watch not look, and what does a wait with an upper end
+# change? .github/parts-proof-584/watch.mjs says what it does.
+# This flow lives on this rehearsal branch alone and never reaches main. It starts on a push to this one branch,
+# has no timer, uses no secret and writes nothing to origin.
+# Every step goes on after a failure and the jobs end green: a red run sends a mail. What was found stands in
+# the log and in the summary of the job, as lines that begin with MEASURED or PROBLEM.
+# A hosted machine is not the owner's PC: what is measured here is measured on this machine.
+name: parts watch 584
+
+on:
+  push:
+    branches: ['rehearsal/584-windows-watch']
+
+concurrency:
+  group: parts-watch-584
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  watch:
+    name: windows-watch
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: the watch over a fetch (git as this machine finds it)
+        continue-on-error: true
+        timeout-minutes: 20
+        shell: bash
+        run: |
+          node .github/parts-proof-584/watch.mjs 2>&1 | cut -c1-900 | tee -a "$GITHUB_STEP_SUMMARY"
+          exit 0
+
+  # the same where the name git gives the small starter of Git for Windows, as on a PC: under cmd, where the
+  # path is as it is set (bash of Git for Windows puts the folder of the real git first)
+  watch-starter:
+    name: windows-watch-starter
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: the starter of Git for Windows first
+        shell: bash
+        run: echo 'C:\Program Files\Git\cmd' >> "$GITHUB_PATH"
+      - name: the watch over a fetch (git is the starter)
+        continue-on-error: true
+        timeout-minutes: 20
+        shell: cmd
+        run: |
+          where git
+          node .github/parts-proof-584/watch.mjs > "%RUNNER_TEMP%\watch.txt" 2>&1
+          type "%RUNNER_TEMP%\watch.txt"
+          exit /b 0
+      - name: what was found, in the summary
+        if: always()
+        continue-on-error: true
+        shell: bash
+        run: |
+          cut -c1-900 "$(cygpath -u "$RUNNER_TEMP")/watch.txt" >> "$GITHUB_STEP_SUMMARY" 2> /dev/null
+          exit 0
