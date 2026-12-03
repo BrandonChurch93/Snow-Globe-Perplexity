@@ -10,6 +10,7 @@ import { pathToFileURL } from 'node:url'
 import { CARD_ENV, PROFILE_ENV, browserTemp, launchHandoffBrowser, profileRoot, rememberBrowser, stopVerifiedProcess } from '../tools/lib/handoff-processes.mjs'
 import { findBrowser } from '../tools/lib/browser.mjs'
 import { redactRecordText } from '../tools/lib/handoff-record-privacy.mjs'
+import { readChrome } from '../tools/lib/relay-doctor.mjs'
 
 const roots: string[] = []
 const temporary = () => {
@@ -93,6 +94,72 @@ await browser.close()`
   }, 120000)
 })
 
+// A folder of Chrome with every file of the browser's own and without the names in `leave`: hard links where the
+// drive allows them, copies where it does not.
+function coldChrome(from: string, to: string, leave: string[] = []) {
+  fs.mkdirSync(to, { recursive: true })
+  for (const e of fs.readdirSync(from, { withFileTypes: true })) {
+    if (leave.includes(e.name)) continue
+    const a = path.join(from, e.name)
+    const b = path.join(to, e.name)
+    if (e.isDirectory()) coldChrome(a, b)
+    else if (e.isSymbolicLink()) fs.symlinkSync(fs.readlinkSync(a), b)
+    else {
+      try {
+        fs.linkSync(a, b)
+      } catch {
+        fs.copyFileSync(a, b)
+      }
+    }
+  }
+}
+
+describe('the folder of the Chrome binary', () => {
+  // Chrome lays an empty folder extensions beside its binary when it is asked for its outside extensions and none
+  // is there, as in a Chrome unpacked from an archive. The handoff starts Chrome with the switches that keep it from asking.
+  it.skipIf(!chrome)('holds no new name after a Chrome is started and closed the way doctor, test and render start it', async () => {
+    const cold = path.join(temporary(), 'chrome')
+    coldChrome(path.dirname(chrome), cold, ['extensions', 'Extensions'])
+    const before = fs.readdirSync(cold).sort()
+    expect(before).toContain(path.basename(chrome))
+    expect(before.map((n) => n.toLowerCase())).not.toContain('extensions')
+    const work = path.resolve('out', 'work', 'handoff')
+    const script = `import { launch } from ${JSON.stringify(pathToFileURL(path.resolve('tools', 'lib', 'browser.mjs')).href)}
+const browser = await launch()
+const page = await browser.newPage()
+await page.setContent('<canvas></canvas>')
+console.log('drew ' + await page.evaluate(() => typeof document.querySelector('canvas').getContext('webgl2')))
+await browser.close()`
+    const child = spawn(process.execPath, ['--input-type=module', '-e', script], { env: { ...process.env, SHOWCASE_CHROME: path.join(cold, path.basename(chrome)), [PROFILE_ENV]: profileRoot(work), [CARD_ENV]: '' }, stdio: ['ignore', 'pipe', 'pipe'] })
+    let out = ''
+    child.stdout.on('data', (d) => (out += d))
+    child.stderr.on('data', (d) => (out += d))
+    const [code] = await once(child, 'exit')
+    expect(out).toContain('drew object')
+    expect(code).toBe(0)
+    expect(fs.readdirSync(cold).sort()).toEqual(before)
+    // the same Chrome, started the way the first doctor of the kickoff starts it, lays the folder: this test can fail
+    if (process.platform === 'linux') {
+      const folder = temporary()
+      const start = readChrome as unknown as (o: { file: string; folder: string; more: string[]; seconds: number }) => Promise<{ problem: string }>
+      const read = await start({ file: path.join(cold, path.basename(chrome)), folder, more: ['--headless=new', '--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'], seconds: 90 })
+      expect(read.problem).toBe('')
+      expect(fs.readdirSync(cold).sort()).toEqual([...before, 'extensions'].sort())
+      expect(fs.readdirSync(path.join(cold, 'extensions'))).toEqual([])
+    }
+  }, 240000)
+
+  it('is left alone by every Chrome the handoff starts: the switches of the driver are kept, and no line of the tools takes one away', () => {
+    const tools = fs.readdirSync(path.resolve('tools', 'lib')).filter((n) => n.endsWith('.mjs')).map((n) => fs.readFileSync(path.resolve('tools', 'lib', n), 'utf8')).join('\n') + fs.readFileSync(path.resolve('tools', 'handoff.mjs'), 'utf8')
+    expect(tools).not.toMatch(/ignoreDefaultArgs|ignoreAllDefaultArgs/)
+    const driver = fs.readFileSync(path.resolve('node_modules', 'playwright-core', 'lib', 'server', 'chromium', 'chromiumSwitches.js'), 'utf8')
+    for (const keeps of ['"--disable-default-apps"', '"--disable-extensions"']) expect(driver.replace(/'/g, '"'), keeps).toContain(keeps)
+    // the first doctor of the kickoff starts Chrome by itself, with the render's switches and two of its own
+    const doctor = fs.readFileSync(path.resolve('tools', 'lib', 'relay-doctor.mjs'), 'utf8')
+    expect(doctor).toContain("export const OWN_SWITCHES = ['--no-first-run', '--no-default-browser-check']")
+    expect(doctor).toContain('child = spawn(file, [...switches, `--user-data-dir=${profile}`,')
+  })
+})
 
 describe('process ownership', () => {
   it('puts only this handoff profile option in its child environment without changing its graphics switches', () => {
