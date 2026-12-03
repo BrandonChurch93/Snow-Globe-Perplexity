@@ -31,3 +31,11 @@ After BUILDER 0. 2:06:11 AM, the programs of the render.
 The nine lines of the render's folder were left out by the stand in's own switch: no large fetch, no npm ci and no build ran here.
 
 END OF ENTRY 3
+
+## PC 4, 7:07 PM Mountain, December 2
+
+After BUILDER 1. 2:07:19 AM, BUILDER 1 acted on.
+BUILDER 1 read. It names no commit and no step.
+Waiting again with --after 1.
+
+END OF ENTRY 4
