@@ -602,6 +602,18 @@ function said(r) {
   const fatal = lines.filter((l) => /fatal|error|rejected|denied|declined/i.test(l))
   return oneLine((fatal.at(-1) ?? lines.at(-1) ?? `git ended with code ${r.code}`).slice(0, 300))
 }
+/** What a rule of origin said when it refused a push: git's word for it, and the lines of the far end. */
+function ruleSaid(r) {
+  const word = /\[remote rejected\][^(\r\n]*\(([^)\r\n]*)\)/.exec(r.stdout.toString('utf8'))?.[1]
+  const far = redact(r.stderr)
+    .split(/[\r\n]+/)
+    .map((l) => l.trim())
+    .filter((l) => /^remote: \S/.test(l))
+    .map((l) => l.slice(8).trim())
+    .filter((l) => !/^(Enumerating|Counting|Compressing|Total|Resolving)/.test(l))
+    .join(' / ')
+  return oneLine(`${word ? `(${word})` : ''}: ${far || said(r)}`).slice(0, 500)
+}
 /** A call that must pass; what it printed, as text. */
 async function must(promise, what) {
   const r = await promise
@@ -1270,7 +1282,10 @@ async function sending(o, ctx) {
       if (!ok) {
         if (r.missing) fail(CODE.GIT, 'git is not on the PATH; this tool needs git and nothing else')
         if (AUTH.test(r.stderr)) fail(CODE.ACCESS, `no access to push to ${shown}: ${said(r)}. This tool never asks for a name or a password; give this machine its access to the repository and call the same line again.${leftOut()}`)
-        if (RULES.test(r.stderr)) fail(CODE.REFUSED, `origin refused push ${number} by a rule of its own: ${said(r)}`)
+        // A rule of origin: a hook, a protected branch, a size limit. git names it on its output when it is asked
+        // for lines a program can read (--porcelain), and the rule's own words come as lines of the far end. A rule
+        // does not change by asking again: one push, no second try.
+        if (RULES.test(`${r.stderr}\n${r.stdout.toString('utf8')}`)) fail(CODE.REFUSED, `origin refused push ${number} by a rule of its own ${ruleSaid(r)}. A rule is not tried again: it must change on origin, or the push must fit it. Nothing of this push is on origin`, result({ ok: false, state: 'FAILED', head: parent }))
         // the answer may have been lost on the way although origin took the push
         const now = await lsRemote(git, address, branch)
         if (now.ok && now.head === commit) ok = true

@@ -2097,4 +2097,25 @@ describe('film-parts: nothing holds a call', () => {
       await server.close()
     }
   })
+
+  it('a refusal by a rule of origin (a hook that says no) is named as that, code 22, and is not tried again', async () => {
+    const root = room()
+    const origin = makeOrigin(root)
+    fs.mkdirSync(path.join(origin, 'hooks'), { recursive: true })
+    fs.writeFileSync(path.join(origin, 'hooks', 'pre-receive'), '#!/bin/sh\necho "no films on this server: ask its keeper" >&2\nexit 1\n', { mode: 0o755 })
+    const f = makeFilm(root, THREE())
+    const w = watched()
+    const s = sendIt(f, origin, path.join(root, 'parts'), { git: w.git })
+    const e = await refused(s.run)
+    expect(e.code).toBe(P.CODE.REFUSED)
+    expect(e.code).toBe(22)
+    // one push, no wait, no second try
+    expect(w.of('push').length).toBe(1)
+    expect(s.sleeps).toEqual([])
+    expect(s.lines.filter((l) => /try \d+ of \d+ failed/.test(l))).toEqual([])
+    // the line names git's word for it and what the rule itself said
+    expect(e.message).toMatch(/^origin refused push 1 by a rule of its own \(pre-receive hook declined\): no films on this server: ask its keeper\. /)
+    expect(e.message).toMatch(/is not tried again/)
+    expect(headOf(origin)).toBe(null)
+  })
 })
