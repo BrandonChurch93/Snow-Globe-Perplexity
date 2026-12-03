@@ -6,6 +6,8 @@
   "framework": null,
   "cleanUrls": false,
   "trailingSlash": false,
+  "git": { "deploymentEnabled": { "agent/**": false, "rehearsal/**": false, "relay/**": false, "film/**": false, "render/**": false } },
+  "ignoreCommand": "[ \"$VERCEL_GIT_PREVIOUS_SHA\" != \"$(git rev-parse HEAD)\" ] && git diff --quiet \"$VERCEL_GIT_PREVIOUS_SHA\" HEAD -- . ':(exclude)kit' ':(exclude)out' && exit 0 || exit 1",
   "headers": [
     {
       "source": "/assets/(.*)",
