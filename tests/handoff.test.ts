@@ -508,6 +508,91 @@ describe('Windows: a file that another program holds', () => {
     expect(WinFs.rmOptions({ force: true })).toEqual({ force: true })
     expect(WinFs.rmOptions(undefined)).toBeUndefined()
   })
+  it('shields a copy and a removal as it shields a rename: each waits for a held file, a folder keeps its tries', () => {
+    let clock = 0
+    const naps: number[] = []
+    const left = { rename: 2, copy: 3, file: 2, folder: 2 }
+    const seen: unknown[] = []
+    const fake = {
+      renameSync(a: string, b: string) {
+        if (left.rename-- > 0) throw held('EPERM')
+        seen.push(['rename', a, b, this === fake])
+      },
+      copyFileSync(a: string, b: string, mode?: number) {
+        if (left.copy-- > 0) throw held('EBUSY')
+        seen.push(['copy', a, b, mode, this === fake])
+      },
+      rmSync(p: string, o?: { recursive?: boolean }) {
+        if (o?.recursive ? left.folder-- > 0 : left.file-- > 0) throw held(o?.recursive ? 'ENOTEMPTY' : 'EACCES')
+        seen.push(['rm', p, o, this === fake])
+      },
+    }
+    expect(WinFs.shield(fake, { nap: ((ms: number) => (naps.push(ms), (clock += ms))) as any, now: () => clock })).toBe(fake)
+    fake.renameSync('a', 'b')
+    fake.copyFileSync('c', 'd', 1)
+    fake.rmSync('e', { force: true } as any)
+    fake.rmSync('f', { recursive: true, force: true } as any)
+    fake.rmSync('g')
+    expect(seen).toEqual([
+      ['rename', 'a', 'b', true],
+      ['copy', 'c', 'd', 1, true],
+      ['rm', 'e', { force: true }, true],
+      ['rm', 'f', { maxRetries: 20, retryDelay: 250, recursive: true, force: true }, true],
+      ['rm', 'g', undefined, true],
+    ])
+    expect(naps).toEqual([10, 20, 10, 20, 40, 10, 20, 10, 20])
+  })
+  it('throws every other error of a copy and of a removal at once, and gives a held one up after its time', () => {
+    let clock = 0
+    const calls = { rename: 0, copy: 0, rm: 0 }
+    const fake = {
+      renameSync() {
+        calls.rename++
+        throw held('ENOTEMPTY')
+      },
+      copyFileSync() {
+        calls.copy++
+        throw held('ENOENT')
+      },
+      rmSync(p: string) {
+        calls.rm++
+        throw held(p === 'held' ? 'EBUSY' : 'EISDIR')
+      },
+    }
+    WinFs.shield(fake, { waitMs: 1000, nap: ((ms: number) => (clock += ms)) as any, now: () => clock })
+    expect(() => (fake as any).renameSync('a', 'b')).toThrow('ENOTEMPTY')
+    expect(() => (fake as any).copyFileSync('a', 'b')).toThrow('ENOENT')
+    expect(() => fake.rmSync('a folder')).toThrow('EISDIR')
+    expect([calls, clock]).toEqual([{ rename: 1, copy: 1, rm: 1 }, 0])
+    expect(() => fake.rmSync('held')).toThrow('EBUSY')
+    expect(clock).toBeGreaterThanOrEqual(1000)
+    expect(clock).toBeLessThan(1300)
+    expect(calls.rm).toBeGreaterThan(5)
+  })
+  it('leaves the work of the three to the system: real files are copied, renamed and removed through the shield', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'shield-'))
+    try {
+      const real = WinFs.shield({ renameSync: fs.renameSync, copyFileSync: fs.copyFileSync, rmSync: fs.rmSync })
+      const at = (name: string) => path.join(dir, name)
+      fs.writeFileSync(at('a'), 'one')
+      fs.writeFileSync(at('b'), 'two')
+      real.copyFileSync(at('a'), at('b'))
+      expect(fs.readFileSync(at('b'), 'utf8')).toBe('one')
+      expect(() => real.copyFileSync(at('a'), at('b'), fs.constants.COPYFILE_EXCL)).toThrow(/EEXIST/)
+      real.renameSync(at('b'), at('c'))
+      expect([fs.existsSync(at('b')), fs.readFileSync(at('c'), 'utf8')]).toEqual([false, 'one'])
+      real.rmSync(at('c'), { force: true })
+      real.rmSync(at('c'), { force: true })
+      expect(() => real.rmSync(at('c'))).toThrow(/ENOENT/)
+      fs.mkdirSync(at('deep/er'), { recursive: true })
+      fs.writeFileSync(at('deep/er/file'), 'x')
+      expect(() => real.rmSync(at('deep'))).toThrow()
+      real.rmSync(at('deep'), { recursive: true, force: true })
+      expect(fs.readdirSync(dir)).toEqual(['a'])
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })
   it('changes nothing and sets nothing on a machine that is not Windows', () => {
     const env: Record<string, string> = {}
     expect(WinFs.install('linux', env)).toMatch(/^not Windows/)
