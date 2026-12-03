@@ -183,3 +183,9 @@ END OF ENTRY 18
 ALIVE: waiting for a Builder entry after BUILDER 14.
 
 END OF ENTRY 19
+
+## PC 20, 4:00 PM Mountain, December 3
+
+ALIVE: waiting for a Builder entry after BUILDER 15.
+
+END OF ENTRY 20
