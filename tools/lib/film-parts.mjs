@@ -159,6 +159,22 @@ function asRefusal(e) {
 export function redact(text) {
   return String(text).replace(/([a-z][a-z0-9+.-]*:\/\/)[^/@\s]*@/gi, '$1')
 }
+/**
+ * AN ADDRESS CARRIES NO WORD OF ACCESS. A name with a password inside an address would be handed to git, written
+ * into the settings of the parts folder and could stand in a line that git prints. Such an address is refused
+ * before git sees it, and it is shown only without what it held. The sign in is the machine's own (see signIn).
+ * A folder of this machine and the short form of ssh (name@host:path) can hold none; ssh's own name is no secret.
+ */
+function plainAddress(address, from) {
+  let u = null
+  try {
+    u = /^[a-z][a-z0-9+.-]*:\/\//i.test(address) ? new URL(address) : null
+  } catch {
+    u = null
+  }
+  if (u && (u.password || (/^https?:$/.test(u.protocol) && u.username))) fail(CODE.USAGE, `${from} holds a name or a word of access inside the address (${redact(address)}, shown here without it). This tool takes none in an address and writes none down: the sign in is the machine's own. Give the address without it`)
+  return address
+}
 const oneLine = (text) => String(text).replace(/\s+/g, ' ').trim()
 const hex = (n) => new RegExp(`^[0-9a-f]{${n}}$`)
 const isCount = (n) => Number.isSafeInteger(n) && n >= 0
@@ -1233,16 +1249,18 @@ async function sending(o, ctx) {
   const order = [...source.keys()]
   const bytesOf = (list) => list.reduce((a, p) => a + source.get(p).part.bytes, 0)
 
-  // 2. the parts folder and where origin stands
+  // 2. where origin stands, and the parts folder
   inTime('while the parts folder was made ready')
-  const gitDir = await partsFolder(git, clone, film, branch)
   let address = o.repo
   if (!address) {
     const r = await git(['-C', film, 'config', '--get', 'remote.origin.url'])
     address = r.stdout.toString('utf8').trim()
     if (r.code !== 0 || !address) fail(CODE.USAGE, 'send wants --repo <address>; the render checkout names no origin')
   }
+  // before the parts folder is made, and before the address is handed to git or written anywhere
   if (fs.existsSync(address)) address = path.resolve(address)
+  else plainAddress(address, o.repo ? '--repo' : `the origin of the render checkout ${film}`)
+  const gitDir = await partsFolder(git, clone, film, branch)
   await signIn(git, address)
   await must(git(['config', 'remote.origin.url', address], { gitDir }), 'naming origin in the parts folder')
   const shown = redact(address)
@@ -1790,7 +1808,7 @@ async function openSending(o, scratch) {
   // no other; where it is given, the branch must hold that very manifest.
   const named = o.manifestSha256
   if (named !== undefined && (typeof named !== 'string' || !hex(64).test(named))) fail(CODE.USAGE, '--manifest-sha256 wants the 64 hex of the manifest, as send printed them in its last line (manifestSha256)')
-  const address = fs.existsSync(o.repo) ? path.resolve(o.repo) : o.repo
+  const address = fs.existsSync(o.repo) ? path.resolve(o.repo) : plainAddress(o.repo, '--repo')
   const shown = redact(address)
   const stallMs = (o.stall ?? STALL_SECONDS) * 1000
   await signIn(git, address)

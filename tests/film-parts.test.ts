@@ -800,8 +800,9 @@ describe.concurrent('film-parts: send, sums and join', () => {
     const root = room()
     const origin = makeOrigin(root)
     const f = makeFilm(root, THREE())
-    const address = 'https://someone:s3cret-token@example.invalid/a/b.git'
-    const noAccess = watched((word_) => (word_ === 'ls-remote' ? gitFails(`fatal: could not read Username for '${address}': terminal prompts disabled`) : undefined))
+    const address = 'https://example.invalid/a/b.git'
+    // a line of git may name the address with what a setting of the machine put into it: none of that is printed
+    const noAccess = watched((word_) => (word_ === 'ls-remote' ? gitFails("fatal: could not read Username for 'https://someone:s3cret-token@example.invalid/a/b.git': terminal prompts disabled") : undefined))
     const e = await refused(sendIt(f, address, path.join(root, 'parts'), { git: noAccess.git }).run)
     expect(e.code).toBe(P.CODE.ACCESS)
     expect(e.code).toBe(20)
@@ -2413,5 +2414,64 @@ describe('film-parts: the receiving end reads the sending that was handed over, 
     expect(yes.code).toBe(0)
     expect(yes.last).toMatchObject({ ok: true, state: 'DONE', manifestSha256: named })
     expect(sha256(fs.readFileSync(out))).toBe(sha256(s.f.files.get(first)!))
+  })
+})
+
+/** Every file under a folder, as one text. */
+function allText(dir: string): string {
+  let text = ''
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, e.name)
+    text += e.isDirectory() ? allText(p) : `${p}\n${fs.readFileSync(p, 'latin1')}\n`
+  }
+  return text
+}
+
+describe('film-parts: the address of origin', () => {
+  it('an address with a name or a word of access inside is refused before git sees it: it is never printed and never written into the parts folder', async () => {
+    const root = room()
+    const f = makeFilm(root, { 'One.mp4': randomBytes(1500) })
+    const hidden = 'Wd9-not-to-be-seen'
+    const addresses = [`https://someone:${hidden}@films.invalid/films.git`, `https://${hidden}@films.invalid/films.git`, `ssh://someone:${hidden}@films.invalid/films.git`]
+    for (const [i, address] of addresses.entries()) {
+      const clone = path.join(root, `parts-${i}`)
+      const w = watched()
+      const s = sendIt(f, address, clone, { git: w.git, tries: 1 })
+      const e = await refused(s.run)
+      // nothing of it reached git, a line, the answer, or a file of the parts folder
+      expect(w.calls.flat().join(' ')).not.toContain(hidden)
+      expect(fs.existsSync(clone) ? allText(clone) : '').not.toContain(hidden)
+      expect(`${e.message} ${JSON.stringify(e.more)} ${s.lines.join(' ')}`).not.toContain(hidden)
+      expect(e.code).toBe(P.CODE.USAGE)
+      expect(e.message).toContain('films.invalid/films.git')
+      // the receiving end: the same, and git is not called at all
+      const w2 = watched()
+      for (const run of [() => P.sums({ repo: address, branch: BRANCH, git: w2.git, tries: 1 }), () => P.join({ repo: address, branch: BRANCH, name: 'One.mp4', out: path.join(root, 'o.mp4'), git: w2.git, tries: 1 })]) {
+        const e2 = await refused(run())
+        expect(e2.code).toBe(P.CODE.USAGE)
+        expect(`${e2.message} ${JSON.stringify(e2.more)}`).not.toContain(hidden)
+      }
+      expect(w2.calls).toEqual([])
+    }
+    // the origin of the render checkout, taken when no --repo is given, is held to the same
+    expect(spawnSync('git', ['init', '--quiet', f.film]).status).toBe(0)
+    expect(spawnSync('git', ['-C', f.film, 'config', 'remote.origin.url', addresses[0]]).status).toBe(0)
+    const clone = path.join(root, 'parts-own')
+    const s = sendIt(f, undefined as any, clone, { tries: 1 })
+    const e = await refused(s.run)
+    expect(e.code).toBe(P.CODE.USAGE)
+    expect(`${e.message} ${JSON.stringify(e.more)} ${s.lines.join(' ')}`).not.toContain(hidden)
+    expect(fs.existsSync(clone) ? allText(clone) : '').not.toContain(hidden)
+    // by the command: no line of either output carries it
+    const r = cli(['sums', '--repo', addresses[0], '--branch', BRANCH])
+    expect(r.code).toBe(2)
+    expect(r.out + r.err).not.toContain(hidden)
+    // ssh with its usual name and no password is an address like any other: it goes on to git
+    for (const address of ['git@films.invalid:films.git', 'ssh://git@films.invalid/films.git']) {
+      const w3 = watched(() => gitFails('fatal: this test lets git reach nothing'))
+      const e3 = await refused(P.sums({ repo: address, branch: BRANCH, git: w3.git, tries: 1 }))
+      expect(e3.code).not.toBe(P.CODE.USAGE)
+      expect(w3.calls.length).toBeGreaterThan(0)
+    }
   })
 })
