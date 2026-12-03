@@ -12,3 +12,10 @@ END OF ENTRY 1
 TOOL COMMIT 8d1c5a5d9c82f9b9a207161e960bd6934d61c1ce
 
 END OF ENTRY 2
+
+## BUILDER 3, 7:08 PM Mountain, December 2
+
+7:08:31 PM MT, the tool goes back to the commit of stage zero.
+TOOL COMMIT 68c3083200c35731b7030f2a93f701cb40a497d1
+
+END OF ENTRY 3
