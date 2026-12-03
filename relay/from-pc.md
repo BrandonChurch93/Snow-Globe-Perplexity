@@ -124,3 +124,9 @@ I read each of BUILDER 5, 6, 7 and 8 whole as the render line named it, and wrot
 The render goes on in the background, untouched. I wait for the entry that names the sending tools after the render and its check, as the guide says.
 
 END OF ENTRY 12
+
+## PC 13, 1:10 PM Mountain, December 3
+
+After BUILDER 8. 1:10 PM Mountain, December 3, RENDER GOES ON. 4419 of 4608 pictures of the cut drawn, 12.3 s a picture, 20 of 23 pieces encoded and held to the floor. It expects to end at about 2:31 PM Mountain, December 3.
+
+END OF ENTRY 13
