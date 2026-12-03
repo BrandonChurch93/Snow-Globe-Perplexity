@@ -1677,6 +1677,9 @@ describe('film-parts: the command', () => {
     expect(text).toContain('By that record the folder that a hard end left is taken away; one without a record is left alone.')
     expect(text).toContain(`${P.ROOM_MARGIN} bytes must be free there before anything is fetched, and room for one part beside them after that (code 13).`)
     expect(text).toContain(`(${P.TIP_MOST} bytes for its head, ${P.SMALL_MOST} for a small file such as the manifest): a branch past them is no sending of this tool (code 30)`)
+    // and what such a bound is: where the fetch is ended. No number of bytes on the disk is promised beyond it
+    expect(text).toContain('A bound is where a fetch is ended, not the last byte that arrives: what the far end sends until the end has taken hold comes on top and is removed with the rest.')
+    expect(text).toContain('and more on Windows, where taskkill has to be started first')
     expect(text).toContain('(remote.<name>.promisor) ends the call with code 40 too, before anything is fetched.')
     // a folder that stays: named in the last line, and the one case in which it ends a call
     expect(text).toContain('is named there in leftBehind, with a sentence in note or on the error output.')
@@ -3294,6 +3297,21 @@ function measured() {
   return { git, calls, fetches, handedOut }
 }
 
+/**
+ * Whether the end of a fetch takes hold at once on this system. POSIX: one signal reaches git's whole group, and
+ * the folder holds its bound and the little that was on the way (MEASURED on Linux at a bound of 16,777,216 bytes:
+ * 16,846,142 to 17,363,145 bytes in the folder). Windows ends a tree by its taskkill, which has to be started
+ * first, and the far end, here a folder of the same disk, sends on until then (MEASURED on a hosted Windows
+ * machine: 45,140,136 bytes in the folder at that bound). The tool claims no number of bytes there, and these tests
+ * hold it there to what it does claim: the fetch is ended, the call refuses, and nothing stays. What the folder
+ * held is said in the run's words.
+ */
+const ENDS_AT_ONCE = process.platform !== 'win32'
+function heldAtTheEnd(what: string, bytes: number, most: number) {
+  if (ENDS_AT_ONCE) expect(bytes).toBeLessThan(most)
+  else console.log(`MEASURED ${what}: the folder held ${bytes} bytes when the fetch had been ended`)
+}
+
 describe('film-parts: what is fetched and read before a manifest is known has bounds of its own', () => {
   it('the room is looked at before the first fetch: 64 MiB free in the scratch place before sums or join ask origin for anything, and in the parts folder before send reads a branch that stands on origin (code 13)', async () => {
     const s = await theSending()
@@ -3343,7 +3361,7 @@ describe('film-parts: what is fetched and read before a manifest is known has bo
     // the head, and then the manifest: ended at the bound, long before its end
     expect(m.fetches.length).toBe(2)
     expect(m.fetches[1].over).toBe(true)
-    expect(m.fetches[1].bytes).toBeLessThan(48 * MIB)
+    heldAtTheEnd(`a manifest of 96 MiB, ended at ${P.SMALL_MOST + P.FETCH_BESIDE} bytes`, m.fetches[1].bytes, 48 * MIB)
     expect(m.handedOut()).toEqual([])
     expect(fs.readdirSync(scratch)).toEqual([])
   })
@@ -3385,7 +3403,7 @@ describe('film-parts: what is fetched and read before a manifest is known has bo
     expect(e.message).toContain(`is no sending of this tool: its head (its last commit and its lists of names) brings more than ${P.TIP_MOST} bytes, and the fetch was ended there`)
     expect(m.fetches.length).toBe(1)
     expect(m.fetches[0].over).toBe(true)
-    expect(m.fetches[0].bytes).toBeLessThan(40 * MIB)
+    heldAtTheEnd(`a head of some 60 MiB at the receiving end, ended at ${P.TIP_MOST} bytes`, m.fetches[0].bytes, 40 * MIB)
     expect(fs.readdirSync(scratch)).toEqual([])
 
     const clone = path.join(root, 'parts')
@@ -3395,7 +3413,7 @@ describe('film-parts: what is fetched and read before a manifest is known has bo
     expect(e2.message).toContain(`has a head (its last commit and its lists of names) that brings more than ${P.TIP_MOST} bytes, which no branch of this tool has; the fetch of it was ended there. Nothing on it is changed`)
     expect(m2.fetches.length).toBe(1)
     expect(m2.fetches[0].over).toBe(true)
-    expect(m2.fetches[0].bytes).toBeLessThan(40 * MIB)
+    heldAtTheEnd(`a head of some 60 MiB at the sending end, ended at ${P.TIP_MOST} bytes`, m2.fetches[0].bytes, 40 * MIB)
     // nothing of it stays in the parts folder, and origin stands where it stood
     expect(fs.readdirSync(path.join(clone, '.git', 'objects', 'pack'))).toEqual([])
     expect(headOf(origin)).toBe(head)

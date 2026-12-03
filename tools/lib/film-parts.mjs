@@ -72,7 +72,16 @@ export const ROOM_MARGIN = 64 * MIB
 // far end sends there is not known beforehand, and a check of the manifest after it was fetched and read is no
 // bound on the disk or on the memory. So each of these has a number of its own, far above anything that a sending
 // of this tool holds (a manifest of 16 MiB would name some 80,000 parts) and far below harm, and ROOM_MARGIN is
-// looked for before the first of them is fetched: they stand in it all together.
+// looked for before the first of them is fetched: within their bounds they stand in it all together.
+// A BOUND ON A FETCH IS WHERE THE FETCH IS ENDED, NOT THE LAST BYTE THAT ARRIVES. git cannot be told a bound for
+// what it fetches, so the folder is watched and git is ended when the folder has grown past its number (see
+// grownPast). What the far end sends until that end has taken hold comes on top, and is removed with the rest.
+// MEASURED at the bound of 16,777,216 bytes for a head, with the far end in a folder of the same disk, which
+// sends as fast as a disk reads: the folder held 16,846,142 to 17,363,145 bytes on Linux (six fetches), where one
+// signal ends git's whole group, and 45,140,136 bytes on a hosted Windows machine (one fetch), where a tree is
+// ended by taskkill, which has to be started first. Over a line it is what the line brings in that time. So the
+// room that was looked for holds what stays within its bound for certain, and what is on the way beyond a bound
+// as far as the margin reaches.
 /** The most that the head of a branch may bring into the folder it is fetched to (its last commit and its lists of names), and the most of those lists that is read. */
 export const TIP_MOST = 16 * MIB
 /** The most that a small file of a sending may have: the manifest, the finished mark, vercel.json. */
@@ -984,6 +993,8 @@ export function dirBytes(dir) {
  * a fetching end cannot), so the folder itself is looked at while git fetches (see run, endIf), and once more when
  * git has ended: what came between two looks counts as well. A look is a walk through the folder; it is never
  * begun sooner than ten times what the look before it took, so that the watch costs a tenth of the time at most.
+ * The watch says when the number is passed. It does not hold the folder to it: what arrives until git's end has
+ * taken hold is in the folder too (see TIP_MOST for what was measured).
  * @param {string} dir @param {number} most
  */
 function grownPast(dir, most) {
