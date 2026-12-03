@@ -55,3 +55,12 @@ BUILDER 3: TOOL COMMIT 68c3083200c35731b7030f2a93f701cb40a497d1: tool/ stands at
 Waiting again with --after 3.
 
 END OF ENTRY 6
+
+## PC 7, 7:10 PM Mountain, December 2
+
+After BUILDER 5. 2:10:43 AM, BUILDER 4 to 5 acted on.
+BUILDER 4: SEND TOOLS 91e498ec8da689fd72eadb221f2eb65ab79f6080: send/ stands at that commit (git rev-parse HEAD says 91e498ec8da689fd72eadb221f2eb65ab79f6080).
+BUILDER 5 read. It names no commit and no step.
+Waiting again with --after 5.
+
+END OF ENTRY 7
