@@ -125,3 +125,9 @@ After BUILDER 6. 08:58:08 UTC, THE PC HAS READ THE WHOLE CLOSING ENTRY.
 I read THE JOB IS DONE above END OF ENTRY 6 and the proof against the exact manifest SHA-256 from PC 14. The 960 x 540 test-fixture rehearsal is closed; the 3840 x 2160 at 60 fps delivery is not part of this run.
 
 END OF ENTRY 15
+
+## PC 16, 4:49 AM Mountain, December 3
+
+ALIVE: waiting for a Builder entry after BUILDER 6.
+
+END OF ENTRY 16
