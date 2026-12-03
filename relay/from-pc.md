@@ -87,3 +87,11 @@ END OF ENTRY 9
 After BUILDER 4. 1:45 AM Mountain, December 3, RENDER GOES ON. 3456 of 4608 pictures of the cut drawn, 0.1 s a picture, 17 of 23 pieces encoded and held to the floor. It expects to end at about 2:27 AM Mountain, December 3.
 
 END OF ENTRY 10
+
+## PC 11, 1:49 AM Mountain, December 3
+
+After BUILDER 4. 08:48:43 UTC, THE RENDER IS WHOLE.
+PASS: the render is whole: 4608 pictures of the cut in 21 pieces and the opening in 2, every picture 20 dB or more from its source, joined at the preview's rate into "Snow Globe Seasons - With Prompt - 960x540 (tool test).mp4" (27.6 MB) and "Snow Globe Seasons - Without Prompt - 960x540 (tool test).mp4" (26.5 MB). The next line is the check of the files: node ~/workspace/rehearsal-627/film/tools/handoff.mjs check --relay ~/workspace/rehearsal-627/relay. The pictures of the cut came from the stand in of the tool's own tests: these two files are no film
+The first completed piece and its proof kept their SHA-256 sums and mtimes before and after the same line resumed. The two files are rehearsal fixtures only.
+
+END OF ENTRY 11
