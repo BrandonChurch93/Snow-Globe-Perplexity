@@ -1,0 +1,81 @@
+Snow Globe Seasons: the render handoff, "test"
+written    2026-12-03T07:58:58.741Z
+clone      ~/workspace/rehearsal-627/film
+commit     8130422205c9f5906df3d45005e1beee99f0850e
+tool       tools/handoff.mjs, the word test, Node v20.20.2 on linux x64
+NOTE       this was a run of the tool's own tests (software, small, linux, floorsHigh). It is no run of the film
+----------------------------------------------------------------------------------------------------
+the short test at 960 x 540, tier draft (the small size of the tool's own tests: no film is made this way)
+browser    the pinned browser of the tool's own tests 159.0.8154.6, with --force_high_performance_gpu
+draws on   ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)
+NOTE       the page draws in software (swiftshader), let through by a switch of the tool's tests. No film is made this way
+heartbeat: the reference pictures, 0 of 38 frames done, 38 left, no pace yet, no end to name yet
+heartbeat: the reference pictures, 2 of 38 frames done, 36 left, 34.50 s a frame, expected end about 07:47 (20.7 min from now)
+heartbeat: the reference pictures, 2 of 38 frames done, 36 left, 34.50 s a frame, expected end about 07:48 (20.7 min from now)
+heartbeat: the reference pictures, 3 of 38 frames done, 35 left, 75.80 s a frame, expected end about 08:13 (44.2 min from now)
+heartbeat: the reference pictures, 4 of 38 frames done, 34 left, 52.40 s a frame, expected end about 07:59 (29.7 min from now)
+heartbeat: the reference pictures, 5 of 38 frames done, 33 left, 44.10 s a frame, expected end about 07:55 (24.3 min from now)
+heartbeat: the reference pictures, 7 of 38 frames done, 31 left, 34.90 s a frame, expected end about 07:50 (18.0 min from now)
+heartbeat: the reference pictures, 7 of 38 frames done, 31 left, 34.90 s a frame, expected end about 07:51 (18.0 min from now)
+heartbeat: the reference pictures, 8 of 38 frames done, 30 left, 117.60 s a frame, expected end about 08:33 (58.8 min from now)
+heartbeat: the reference pictures, 9 of 38 frames done, 29 left, 37.30 s a frame, expected end about 07:53 (18.0 min from now)
+heartbeat: the reference pictures, 10 of 38 frames done, 28 left, 68.20 s a frame, expected end about 08:08 (31.8 min from now)
+heartbeat: the reference pictures, 10 of 38 frames done, 28 left, 68.20 s a frame, expected end about 08:09 (31.8 min from now)
+heartbeat: the reference pictures, 11 of 38 frames done, 27 left, 72.30 s a frame, expected end about 08:10 (32.5 min from now)
+heartbeat: the reference pictures, 11 of 38 frames done, 27 left, 72.30 s a frame, expected end about 08:11 (32.5 min from now)
+heartbeat: the reference pictures, 12 of 38 frames done, 26 left, 136.80 s a frame, expected end about 08:39 (59.3 min from now)
+heartbeat: the reference pictures, 13 of 38 frames done, 25 left, 52.80 s a frame, expected end about 08:03 (22.0 min from now)
+heartbeat: the reference pictures, 13 of 38 frames done, 25 left, 52.80 s a frame, expected end about 08:04 (22.0 min from now)
+heartbeat: the reference pictures, 13 of 38 frames done, 25 left, 52.80 s a frame, expected end about 08:05 (22.0 min from now)
+heartbeat: the stretches, 15 of 38 frames done, 23 left, 43.40 s a frame, expected end about 08:00 (16.6 min from now)
+heartbeat: the stretches, 18 of 38 frames done, 20 left, 18.70 s a frame, expected end about 07:51 (6.2 min from now)
+heartbeat: the stretches, 21 of 38 frames done, 17 left, 23.80 s a frame, expected end about 07:52 (6.7 min from now)
+heartbeat: the stretches, 23 of 38 frames done, 15 left, 22.70 s a frame, expected end about 07:52 (5.7 min from now)
+heartbeat: the stretches, 26 of 38 frames done, 12 left, 22.50 s a frame, expected end about 07:52 (4.5 min from now)
+heartbeat: the stretches, 26 of 38 frames done, 12 left, 22.50 s a frame, expected end about 07:53 (4.5 min from now)
+heartbeat: the stretches, 28 of 38 frames done, 10 left, 48.40 s a frame, expected end about 07:58 (8.1 min from now)
+heartbeat: the stretches, 29 of 38 frames done, 9 left, 49.00 s a frame, expected end about 07:58 (7.3 min from now)
+heartbeat: the stretches, 30 of 38 frames done, 8 left, 49.30 s a frame, expected end about 07:58 (6.6 min from now)
+heartbeat: the stretches, 31 of 38 frames done, 7 left, 50.00 s a frame, expected end about 07:59 (5.8 min from now)
+heartbeat: the stretches, 32 of 38 frames done, 6 left, 50.70 s a frame, expected end about 07:59 (5.1 min from now)
+heartbeat: the stretches, 33 of 38 frames done, 5 left, 51.90 s a frame, expected end about 07:59 (4.3 min from now)
+heartbeat: the stretches, 35 of 38 frames done, 3 left, 52.60 s a frame, expected end about 07:58 (2.6 min from now)
+heartbeat: the stretches, 36 of 38 frames done, 2 left, 53.50 s a frame, expected end about 07:59 (1.8 min from now)
+heartbeat: the stretches, 37 of 38 frames done, 1 left, 53.30 s a frame, expected end about 07:59 (53 s from now)
+at the preview's rate the weakest of 24 pictures is 27.36 dB from its source (frame 3323); 0.231 s a picture for the encode
+a sheet: out/work/handoff/test/test-sheet-1.jpg, 4 reference pictures, 1956 x 2636, 1.34 MB at quality 82
+a sheet: out/work/handoff/test/test-sheet-2.jpg, 4 reference pictures, 1956 x 2636, 1.31 MB at quality 82
+a sheet: out/work/handoff/test/test-sheet-3.jpg, 4 reference pictures, 1956 x 2636, 1.36 MB at quality 82
+----------------------------------------------------------------------------------------------------
+the checks of "test":
+check           found                                                                                                                                                                                                                   wanted                                                                                            pass
+--------------  ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------  ------------------------------------------------------------------------------------------------  -----
+what draws      ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver), Chrome 159.0.8154.6                                                                                                       a graphics card, not software                                                                     noted
+reference 0     27.03 dB from the reference at half size (33.17 dB by blocks of 8 x 8), take winter-open                                                                                                                                99 dB or more                                                                                     FAILS
+reference 500   27.55 dB from the reference at half size (35.83 dB by blocks of 8 x 8), take winter-path                                                                                                                                99 dB or more                                                                                     FAILS
+reference 1098  30.28 dB from the reference at half size (37.61 dB by blocks of 8 x 8), take shake-1                                                                                                                                    99 dB or more                                                                                     FAILS
+reference 1500  26.33 dB from the reference at half size (33.59 dB by blocks of 8 x 8), take spring-crown                                                                                                                               99 dB or more                                                                                     FAILS
+reference 1728  26.97 dB from the reference at half size (31.62 dB by blocks of 8 x 8), take spring-tulips                                                                                                                              99 dB or more                                                                                     FAILS
+reference 2268  30.14 dB from the reference at half size (38.15 dB by blocks of 8 x 8), take summer-land                                                                                                                                99 dB or more                                                                                     FAILS
+reference 2800  27.33 dB from the reference at half size (34.15 dB by blocks of 8 x 8), take summer-lanterns                                                                                                                            99 dB or more                                                                                     FAILS
+reference 2952  27.50 dB from the reference at half size (35.42 dB by blocks of 8 x 8), take three-past                                                                                                                                 99 dB or more                                                                                     FAILS
+reference 3300  28.72 dB from the reference at half size (35.48 dB by blocks of 8 x 8), take fall-in                                                                                                                                    99 dB or more                                                                                     FAILS
+reference 3744  26.12 dB from the reference at half size (36.45 dB by blocks of 8 x 8), take fall-rise                                                                                                                                  99 dB or more                                                                                     FAILS
+reference 4200  29.52 dB from the reference at half size (38.20 dB by blocks of 8 x 8), take four-all                                                                                                                                   99 dB or more                                                                                     FAILS
+reference 4607  29.58 dB from the reference at half size (38.19 dB by blocks of 8 x 8), take four-all                                                                                                                                   99 dB or more                                                                                     FAILS
+card load       not read: this machine has no NVIDIA card, and nvidia-smi is the one reader this tool has                                                                                                                               noted: the card is busy while pictures are drawn                                                  noted
+the pace        36.14 s a picture over 22 pictures (shake 18.66 s, take 41.28 s); pictures of several globes 37.3 s in take three-past, 52.8 s in take four-all; a run of the draw tool starts in 10.3 s; a picture is 1.1 MB as a PNG  measured here                                                                                     noted
+the encode      at the preview's rate the weakest of 24 pictures is 27.36 dB from its source (frame 3323)                                                                                                                               20 dB or more for every picture                                                                   ok
+the forecast    about 54.1 h for the whole render: 53.5 h to draw 4608 pictures in 422 chunks, 8.9 min to encode them in 2 lanes beside the drawing, then the opening and the two films                                                 a forecast from what was measured here                                                            noted
+free disk       14.1 GB free on the drive of the clone                                                                                                                                                                                  2.7 GB: the render at its fullest 2.6 GB, 0.0 GB of it on the drive already, and 0.1 GB to spare  ok
+----------------------------------------------------------------------------------------------------
+TO LOOK AT, 1. It stops nothing here, and the Builder must read it:
+  LOOK  the test switch floors-high is set: the reference pictures are asked for 99 dB, which no picture reaches, so the failure below is made by the tool's own test and says nothing about this machine
+----------------------------------------------------------------------------------------------------
+WHERE THE FILES ARE, each by its whole path:
+  THE REPORT     ~/workspace/rehearsal-627/film/out/work/handoff/report-test.txt
+  SHEET 1 OF 3   ~/workspace/rehearsal-627/film/out/work/handoff/test/test-sheet-1.jpg
+  SHEET 2 OF 3   ~/workspace/rehearsal-627/film/out/work/handoff/test/test-sheet-2.jpg
+  SHEET 3 OF 3   ~/workspace/rehearsal-627/film/out/work/handoff/test/test-sheet-3.jpg
+----------------------------------------------------------------------------------------------------
+FAIL: the picture 0 is 27.03 dB from the reference of the finals, under 99 dB. the picture 500 is 27.55 dB from the reference of the finals, under 99 dB. the picture 1098 is 30.28 dB from the reference of the finals, under 99 dB. the picture 1500 is 26.33 dB from the reference of the finals, under 99 dB. the picture 1728 is 26.97 dB from the reference of the finals, under 99 dB. the picture 2268 is 30.14 dB from the reference of the finals, under 99 dB. the picture 2800 is 27.33 dB from the reference of the finals, under 99 dB. the picture 2952 is 27.50 dB from the reference of the finals, under 99 dB. the picture 3300 is 28.72 dB from the reference of the finals, under 99 dB. the picture 3744 is 26.12 dB from the reference of the finals, under 99 dB. the picture 4200 is 29.52 dB from the reference of the finals, under 99 dB. the picture 4607 is 29.58 dB from the reference of the finals, under 99 dB

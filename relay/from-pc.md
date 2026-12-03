@@ -42,3 +42,11 @@ After BUILDER 1. 07:24:08 UTC, PIN, SETUP AND DOCTOR PASSED.
 The doctor read back one picture at 960 x 540 in the Linux/SwiftShader test mode; no actual 4K run is authorized.
 
 END OF ENTRY 4
+
+## PC 5, 12:59 AM Mountain, December 3
+
+After BUILDER 1. 07:59:12 UTC, THE SHORT TEST FAILED.
+FAIL: the picture 0 is 27.03 dB from the reference of the finals, under 99 dB. the picture 500 is 27.55 dB from the reference of the finals, under 99 dB. the picture 1098 is 30.28 dB from the reference of the finals, under 99 dB. the picture 1500 is 26.33 dB from the reference of the finals, under 99 dB. the picture 1728 is 26.97 dB from the reference of the finals, under 99 dB. the picture 2268 is 30.14 dB from the reference of the finals, under 99 dB. the picture 2800 is 27.33 dB from the reference of the finals, under 99 dB. the picture 2952 is 27.50 dB from the reference of the finals, under 99 dB. the picture 3300 is 28.72 dB from the reference of the finals, under 99 dB. the picture 3744 is 26.12 dB from the reference of the finals, under 99 dB. the picture 4200 is 29.52 dB from the reference of the finals, under 99 dB. the picture 4607 is 29.58 dB from the reference of the finals, under 99 dB
+The rehearsal deliberately raised the reference floor to 99 dB. The tool drew 38 pictures at 960 x 540 using the pinned film code, then encoded 24 and named all three reference sheets. Waiting for the Builder's answer on this pin; no production render is authorized.
+
+END OF ENTRY 5
