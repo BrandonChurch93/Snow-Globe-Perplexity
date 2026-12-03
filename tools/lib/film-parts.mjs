@@ -278,6 +278,88 @@ const GIT_FIXED = [
   ['core.longpaths', 'true'],
 ].flatMap(([k, v]) => ['-c', `${k}=${v}`])
 
+// THE SIGN IN. This tool never asks, and nothing it starts may ask in its place. A sign in helper of the machine can
+// open a window and wait there for ever. So git is handed an empty list of helpers and, behind it, only those of the
+// machine's own that answer from what is stored: Git Credential Manager (told never to ask by GCM_INTERACTIVE and
+// credential.interactive), GitHub's gh, and git's own store and cache. Any other is left out for the call, counted,
+// and never named by what it is: such a setting can hold a word of access.
+const NO_SHELL = '[^"\';|&$`<>(){}\\r\\n]'
+const NO_SHELL_NO_SPACE = '[^\\s"\';|&$`<>(){}]'
+const ASKED = [
+  /^manager(-core)?$/,
+  new RegExp(`^${NO_SHELL}*[\\\\/]git-credential-manager(-core)?(\\.exe)?$`),
+  new RegExp(`^"${NO_SHELL}*[\\\\/]git-credential-manager(-core)?(\\.exe)?"$`),
+  new RegExp(`^(store|cache)(\\s+--[a-z-]+(=| +)?("${NO_SHELL}*"|${NO_SHELL_NO_SPACE}*))*$`),
+  new RegExp(`^!\\s*(gh|"${NO_SHELL}*[\\\\/]gh(\\.exe)?"|'${NO_SHELL}*[\\\\/]gh(\\.exe)?'|${NO_SHELL_NO_SPACE}*[\\\\/]gh(\\.exe)?)\\s+auth\\s+git-credential$`),
+]
+/** Whether a sign in helper, as a setting of git names it, answers from what is stored and can open no window. */
+export const asksNothing = (value) => ASKED.some((shape) => shape.test(String(value).trim()))
+/**
+ * The line for ssh: what the machine set for it, with the switch that forbids it to ask (OpenSSH: BatchMode; plink:
+ * -batch). A program that is neither is not started: OpenSSH's ssh takes its place.
+ */
+export function sshLine(set) {
+  const line = String(set ?? '').trim()
+  const program = /^(?:"([^"]+)"|'([^']+)'|(\S+))/.exec(line)
+  const name = (program?.[1] ?? program?.[2] ?? program?.[3] ?? '').replace(/\\/g, '/').split('/').at(-1).toLowerCase().replace(/\.exe$/, '')
+  if (name === 'ssh') return `${line} -oBatchMode=yes`
+  if (name === 'plink' || name === 'tortoiseplink') return `${line} -batch`
+  return 'ssh -oBatchMode=yes'
+}
+/** What git is handed about the sign in. Set once a call by `signIn`; until then no helper at all is asked. */
+let HELPERS = ['-c', 'credential.helper=']
+let LEFT_OUT = 0
+let SSH_SET = ''
+const webBase = (address) => {
+  try {
+    const u = new URL(address)
+    return /^https?:$/.test(u.protocol) ? { origin: `${u.protocol}//${u.host}`.toLowerCase(), path: u.pathname.replace(/\/+$/, '') } : null
+  } catch {
+    return null
+  }
+}
+/**
+ * Reads what this machine has set for the sign in at an address and keeps of it what cannot ask. The settings are
+ * read into memory alone; no value of them is printed or written anywhere.
+ */
+async function signIn(git, address) {
+  LEFT_OUT = 0
+  SSH_SET = ''
+  // this one call reads settings and reaches no server; it carries no list of its own, which it would read back
+  HELPERS = []
+  let r
+  try {
+    r = await git(['config', '-z', '--get-regexp', '^(credential\\..*helper|core\\.sshcommand)$'])
+  } finally {
+    HELPERS = ['-c', 'credential.helper=']
+  }
+  const web = webBase(address)
+  for (const entry of r.stdout.toString('utf8').split('\0')) {
+    if (!entry) continue
+    const cut = entry.indexOf('\n')
+    const key = cut < 0 ? entry : entry.slice(0, cut)
+    const value = cut < 0 ? '' : entry.slice(cut + 1)
+    if (key === 'core.sshcommand') {
+      SSH_SET = value
+      continue
+    }
+    if (!web) continue
+    const scope = /^credential\.(.+)\.helper$/.exec(key)?.[1]
+    if (scope !== undefined) {
+      const s = webBase(scope)
+      if (!s || s.origin !== web.origin || !(s.path === '' || web.path === s.path || web.path.startsWith(`${s.path}/`))) continue
+    }
+    if (value === '') {
+      // as in git itself: an empty value empties the list that stood before it
+      HELPERS = ['-c', 'credential.helper=']
+      LEFT_OUT = 0
+    } else if (asksNothing(value)) HELPERS.push('-c', `credential.helper=${value}`)
+    else LEFT_OUT++
+  }
+}
+/** A sentence for a line of no access: how many helpers were left out, and why. Empty when none was. */
+const leftOut = () => (LEFT_OUT ? ` ${LEFT_OUT} sign in ${LEFT_OUT === 1 ? 'helper of this machine was' : 'helpers of this machine were'} not asked, because ${LEFT_OUT === 1 ? 'it' : 'they'} could open a window: this tool asks Git Credential Manager, gh, and git's own store and cache alone.` : '')
+
 function gitEnv(extra = {}) {
   const env = { ...process.env }
   // the command may be called from inside another repository: nothing of that one is handed on
@@ -286,7 +368,9 @@ function gitEnv(extra = {}) {
   env.GCM_INTERACTIVE = 'never'
   env.GIT_ASKPASS = ''
   env.SSH_ASKPASS = ''
-  if (!env.GIT_SSH && !env.GIT_SSH_COMMAND) env.GIT_SSH_COMMAND = 'ssh -oBatchMode=yes'
+  // ssh never asks either: not at a terminal, not through a window of its own
+  env.GIT_SSH_COMMAND = sshLine(env.GIT_SSH_COMMAND || (env.GIT_SSH ? `"${env.GIT_SSH}"` : '') || SSH_SET)
+  env.SSH_ASKPASS_REQUIRE = 'never'
   // a file that is not here is said to be missing; it is never fetched behind the tool's back
   env.GIT_NO_LAZY_FETCH = '1'
   env.LC_ALL = 'C'
@@ -496,7 +580,7 @@ function run(file, args, o = {}) {
  * @returns {Promise<{ code: number, stdout: Buffer, stderr: string, stalled: boolean, timeUp: boolean, missing: boolean, thrown?: any }>}
  */
 export function runGit(args, o = {}) {
-  return run('git', [...(o.gitDir ? ['--git-dir', o.gitDir] : []), ...GIT_FIXED, ...args], { env: gitEnv(o.env), input: o.input, onData: o.onData, stallMs: o.stallMs, deadline: o.deadline })
+  return run('git', [...(o.gitDir ? ['--git-dir', o.gitDir] : []), ...GIT_FIXED, ...HELPERS, ...args], { env: gitEnv(o.env), input: o.input, onData: o.onData, stallMs: o.stallMs, deadline: o.deadline })
 }
 
 // what git says when a sign in is refused or cannot be had. "unable to get password from user" is what a git that
@@ -1042,6 +1126,7 @@ async function sending(o, ctx) {
     if (r.code !== 0 || !address) fail(CODE.USAGE, 'send wants --repo <address>; the render checkout names no origin')
   }
   if (fs.existsSync(address)) address = path.resolve(address)
+  await signIn(git, address)
   await must(git(['config', 'remote.origin.url', address], { gitDir }), 'naming origin in the parts folder')
   const shown = redact(address)
   let who = parseAuthor(o.author)
@@ -1100,7 +1185,7 @@ async function sending(o, ctx) {
     const r = await lsRemote(git, address, branch)
     if (!r.ok) {
       if (r.r.missing) fail(CODE.GIT, 'git is not on the PATH; this tool needs git and nothing else')
-      if (AUTH.test(r.r.stderr)) fail(CODE.ACCESS, `no access to ${shown}: ${said(r.r)}. Nothing was sent by this call. This tool never asks for a name or a password; give this machine its access to the repository and call the same line again`)
+      if (AUTH.test(r.r.stderr)) fail(CODE.ACCESS, `no access to ${shown}: ${said(r.r)}. Nothing was sent by this call. This tool never asks for a name or a password; give this machine its access to the repository and call the same line again.${leftOut()}`)
       fail(CODE.FETCH, `origin ${shown} did not answer: ${said(r.r)}. Call the same line again`)
     }
     return r.head
@@ -1184,7 +1269,7 @@ async function sending(o, ctx) {
       let ok = r.code === 0
       if (!ok) {
         if (r.missing) fail(CODE.GIT, 'git is not on the PATH; this tool needs git and nothing else')
-        if (AUTH.test(r.stderr)) fail(CODE.ACCESS, `no access to push to ${shown}: ${said(r)}. This tool never asks for a name or a password; give this machine its access to the repository and call the same line again`)
+        if (AUTH.test(r.stderr)) fail(CODE.ACCESS, `no access to push to ${shown}: ${said(r)}. This tool never asks for a name or a password; give this machine its access to the repository and call the same line again.${leftOut()}`)
         if (RULES.test(r.stderr)) fail(CODE.REFUSED, `origin refused push ${number} by a rule of its own: ${said(r)}`)
         // the answer may have been lost on the way although origin took the push
         const now = await lsRemote(git, address, branch)
@@ -1571,6 +1656,7 @@ async function openSending(o, scratch) {
   const address = fs.existsSync(o.repo) ? path.resolve(o.repo) : o.repo
   const shown = redact(address)
   const stallMs = (o.stall ?? STALL_SECONDS) * 1000
+  await signIn(git, address)
   /** A fetch, tried again by itself. */
   const fetch = async (make, what) => {
     let r
@@ -1579,7 +1665,7 @@ async function openSending(o, scratch) {
       if (r.code === 0) return
       if (r.missing) fail(CODE.GIT, 'git is not on the PATH; this tool needs git and nothing else')
       if (NO_BRANCH.test(r.stderr)) fail(CODE.BRANCH, `${shown} has no branch ${o.branch}`)
-      if (AUTH.test(r.stderr)) fail(CODE.ACCESS, `no access to ${shown}: ${said(r)}`)
+      if (AUTH.test(r.stderr)) fail(CODE.ACCESS, `no access to ${shown}: ${said(r)}. This tool never asks for a name or a password; give this machine its access to the repository and call the same line again.${leftOut()}`)
       if (t < tries) await sleep(wait * 3 ** (t - 1) * 1000)
     }
     fail(CODE.FETCH, `${what} could not be fetched from ${shown} in ${tries} tries: ${said(r)}. Call the same line again`)

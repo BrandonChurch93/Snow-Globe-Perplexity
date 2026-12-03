@@ -287,7 +287,13 @@ async function refusingServer(root: string, settings = '') {
     server.closeAllConnections()
     await new Promise((r) => server.close(r))
   }
-  return { address: `http://127.0.0.1:${(server.address() as any).port}/films.git`, seen, close }
+  const port = (server.address() as any).port as number
+  /** One more setting of the machine, as git itself writes it. */
+  const set = (key: string, value: string) => {
+    const r = spawnSync('git', ['config', '--file', file, '--add', key, value])
+    if (r.status !== 0) throw new Error(`git config: ${r.stderr}`)
+  }
+  return { address: `http://127.0.0.1:${port}/films.git`, host: `127.0.0.1:${port}`, seen, set, close }
 }
 
 // the three shapes a film can have against the part size: some parts and a rest, less than one part, whole parts alone
@@ -2024,6 +2030,70 @@ describe('film-parts: nothing holds a call', () => {
       // a refused sign in is not tried again: one asking a call (git asks once without a sign in, and no more)
       expect(server.seen.length - asked).toBeLessThanOrEqual(2 * asked)
     } finally {
+      await server.close()
+    }
+  })
+
+  it('asks no sign in helper that could open a window: only those that answer from what is stored; and ssh is told never to ask', async () => {
+    const root = room()
+    const f = makeFilm(root, THREE())
+    // which helpers are asked: Git Credential Manager (it is told never to ask), gh, and git's own store and cache
+    for (const yes of ['manager', 'manager-core', 'store', 'store --file /home/x/.sign-in', 'cache', 'cache --timeout=3600', '/usr/local/bin/git-credential-manager', 'C:/Program Files/Git/mingw64/bin/git-credential-manager.exe', '!gh auth git-credential', '!/usr/bin/gh auth git-credential', "!'C:\\Program Files\\GitHub CLI\\gh.exe' auth git-credential", '!"C:\\Program Files\\GitHub CLI\\gh.exe" auth git-credential']) expect([yes, P.asksNothing(yes)]).toEqual([yes, true])
+    for (const no of ['osxkeychain', 'libsecret', 'wincred', '!f() { echo username=x; }; f', '/opt/ask-me', '!gh auth login', 'manager; other', 'store; other', '!gh auth git-credential; other', '!/usr/bin/gh auth git-credential && other', '']) expect([no, P.asksNothing(no)]).toEqual([no, false])
+
+    const server = await refusingServer(root)
+    const before = { ...process.env }
+    try {
+      // this machine has a helper that would ask (it notes that it was called), once for every address and once for
+      // this one; and git's own store, which answers from a file
+      const called = path.join(root, 'helper-called.txt')
+      const asks = path.join(root, 'asks.mjs')
+      fs.writeFileSync(asks, `import fs from 'node:fs'\nfs.appendFileSync(${JSON.stringify(called)}, process.argv.slice(2).join(' ') + '\\n')\n`)
+      const node = process.execPath.replace(/\\/g, '/')
+      const line = `!"${node}" "${asks.replace(/\\/g, '/')}"`
+      const stored = path.join(root, 'stored-sign-in')
+      fs.writeFileSync(stored, `http://nobody:not-a-real-one@${server.host}\n`)
+      server.set('credential.helper', line)
+      server.set('credential.helper', `store --file "${stored.replace(/\\/g, '/')}"`)
+      server.set(`credential.http://${server.host}.helper`, `${line} for-this-address`)
+      const e1 = await refused(sendIt(f, server.address, path.join(root, 'parts')).run)
+      expect(e1.code).toBe(P.CODE.ACCESS)
+      // the helper that could ask was never started, by neither of its two settings
+      expect(fs.existsSync(called)).toBe(false)
+      // the one that answers from a file was asked, and what it gave went to the server
+      expect(server.seen.some((x) => x.auth === `Basic ${Buffer.from('nobody:not-a-real-one').toString('base64')}`)).toBe(true)
+      // the line says that two were left out, and nothing of what they are
+      expect(e1.message).toMatch(/2 sign in helpers of this machine were not asked/)
+      expect(e1.message).not.toMatch(/asks\.mjs|not-a-real-one|for-this-address/)
+      // the receiving end the same
+      const n = server.seen.length
+      const e2 = await refused(P.sums({ repo: server.address, branch: BRANCH, scratch: root, wait: 0 }))
+      expect(e2.code).toBe(P.CODE.ACCESS)
+      expect(fs.existsSync(called)).toBe(false)
+      expect(server.seen.length).toBeGreaterThan(n)
+      expect(e2.message).toMatch(/2 sign in helpers of this machine were not asked/)
+
+      // ssh: what the machine set for it is kept and told never to ask; a program that is not ssh is not started
+      expect(P.sshLine('')).toBe('ssh -oBatchMode=yes')
+      expect(P.sshLine('ssh -i /home/x/.ssh/films')).toBe('ssh -i /home/x/.ssh/films -oBatchMode=yes')
+      expect(P.sshLine('"C:/Windows/System32/OpenSSH/ssh.exe" -i key')).toBe('"C:/Windows/System32/OpenSSH/ssh.exe" -i key -oBatchMode=yes')
+      expect(P.sshLine("'C:\\Program Files\\PuTTY\\plink.exe'")).toBe("'C:\\Program Files\\PuTTY\\plink.exe' -batch")
+      expect(P.sshLine('/opt/a-wrapper --ask')).toBe('ssh -oBatchMode=yes')
+      const bin = path.join(root, 'bin')
+      fs.mkdirSync(bin)
+      const told = path.join(root, 'ssh-told.txt')
+      fs.writeFileSync(path.join(bin, 'ssh'), `#!/bin/sh\necho "$@" > "${told.replace(/\\/g, '/')}"\necho "ask: $SSH_ASKPASS_REQUIRE" >> "${told.replace(/\\/g, '/')}"\nexit 255\n`, { mode: 0o755 })
+      process.env.GIT_SSH_COMMAND = `"${path.join(bin, 'ssh').replace(/\\/g, '/')}" -i a-key-of-the-machine`
+      const e3 = await refused(sendIt(f, 'ssh://git@127.0.0.1:1/films.git', path.join(root, 'parts-ssh'), { tries: 1 }).run)
+      expect([P.CODE.FETCH, P.CODE.ACCESS]).toContain(e3.code)
+      const lines = fs.readFileSync(told, 'utf8').split('\n')
+      expect(lines[0]).toMatch(/^-i a-key-of-the-machine -oBatchMode=yes /)
+      expect(lines[1]).toBe('ask: never')
+    } finally {
+      for (const k of ['GIT_SSH_COMMAND', 'GIT_SSH']) {
+        if (before[k] === undefined) delete process.env[k]
+        else process.env[k] = before[k]
+      }
       await server.close()
     }
   })
