@@ -1862,54 +1862,197 @@ export function alive(pid) {
     return e?.code === 'EPERM'
   }
 }
-const SCRATCH_NAME = new RegExp(`^${NAME}-([a-z0-9]+)-([0-9]{1,15})-[A-Za-z0-9]{6,}$`)
+/** The folder of the tool's own in a scratch place: every call's folder and its record stand in it, and nothing else of the tool. */
+export const SCRATCH_HOME = `${NAME}-scratch${typeof process.getuid === 'function' ? `-${process.getuid()}` : ''}`
+/** The record that says whose a scratch folder is: <machine>-<process>-<8 hex>.owner beside the folder of that name. */
+const OWNER_NAME = /^(([a-z0-9]+)-([0-9]{1,15})-[0-9a-f]{8})\.owner$/
+/** The mark of the one call that takes away what hard ends left in a scratch place (see takeMark). */
+const SWEEP_MARK = 'sweep.lock'
+/** The scratch folders that calls of this process use now: a record with this process's number is nobody's only beside them. */
+const LIVE_SCRATCH = new Set()
+/** Whether a file is this tool's record of the scratch folder `id` of the process `pid` of this machine, and nothing else. */
+function ownerSays(file, id, pid) {
+  const st = look(file)
+  if (!st || !st.isFile() || st.nlink !== 1n || st.size > 1024n) return false
+  let text
+  try {
+    const fd = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0))
+    try {
+      text = fs.readFileSync(fd, 'utf8')
+    } finally {
+      fs.closeSync(fd)
+    }
+    const r = JSON.parse(text)
+    return r !== null && typeof r === 'object' && r.tool === NAME && r.scratch === id && r.machine === HOST && r.process === pid && typeof r.since === 'string'
+  } catch {
+    return false
+  }
+}
 /**
- * The scratch folder of one call, under the place that is named or the machine's own. Its name holds this machine
- * and the process (film-parts-<machine>-<process>-xxxxxx). A call that is ended hard cannot remove its folder, and
- * one part may lie in it: the next call in the same place knows that folder by its name as nobody's and takes it
- * away. Never touched: the folder of a process that is there (also of this one), of another machine, of another
- * shape of name, and one that was kept with --keep-scratch (film-parts-kept-xxxxxx).
+ * WHAT HARD ENDS LEFT IN A SCRATCH PLACE IS TAKEN AWAY BY ITS RECORD, BY ONE CALL AT A TIME. A folder goes only when
+ * the record beside it is this tool's (a small plain file with one name, whose content names that very folder,
+ * this machine and a process), the process it names is gone, and a real folder stands at the folder's name. The
+ * folder goes first and its record after it, so that a removal that was broken off is begun again by the next
+ * call. Everything else stays untouched: a folder without a record, a record that says anything else, a record
+ * or a folder of another shape, of a living process, of another machine. One call at a time does this: it holds
+ * the mark sweep.lock in the tool's folder (see takeMark, which also takes over that mark after a hard end); a
+ * call that finds the mark held takes nothing away and goes on with its own work.
+ * @returns {number} the folders that were taken away
+ */
+function sweepScratch(home, isAlive) {
+  let back
+  try {
+    back = takeMark(path.join(home, SWEEP_MARK), { one: 'call', many: 'calls', never: 'two calls never take away the same folder', taking: `what hard ends left in ${home}`, at: `in ${home}`, other: '--scratch', foreign: CODE.DISK }, isAlive)
+  } catch {
+    // another call does it this moment, or the mark cannot be had: nothing is taken away, and nothing is lost by that
+    return 0
+  }
+  let removed = 0
+  try {
+    for (const name of fs.readdirSync(home)) {
+      const m = OWNER_NAME.exec(name)
+      if (!m || m[2] !== HOST) continue
+      const id = m[1]
+      const pid = Number(m[3])
+      const dir = path.join(home, id)
+      if (pid === process.pid ? LIVE_SCRATCH.has(dir) : isAlive(pid)) continue
+      try {
+        if (!ownerSays(path.join(home, name), id, pid)) continue
+        const st = look(dir)
+        if (st && !st.isDirectory()) continue
+        if (st) {
+          removeOnce(dir)
+          removed++
+        }
+        fs.unlinkSync(path.join(home, name))
+      } catch {
+        // it stays where it is, with its record: that costs room and nothing else, and the next call looks again
+      }
+    }
+  } catch {
+    // the folder cannot be read: nothing is taken away
+  } finally {
+    back()
+  }
+  return removed
+}
+/**
+ * THE SCRATCH FOLDER OF ONE CALL. It stands in a folder of the tool's own in the place that is named or the
+ * machine's own: <place>/film-parts-scratch (with the user's number where the system has one, since the machine's
+ * own place is shared there). That folder must be a real folder of this user in which no other user may write;
+ * anything else at its name ends the call with code 42 and is not touched. In it the call first writes its
+ * record, <machine>-<process>-<8 hex>.owner (one line: the tool, that folder's name, the machine, the process,
+ * the time; written through to the disk), and then makes the folder of the same name. A call that is ended hard
+ * cannot remove its folder, and one part may lie in it: the next call takes it away by its record (sweepScratch).
+ * A folder that was kept with --keep-scratch (kept-<8 hex>) has no record and is never taken away. When the call
+ * ends, its folder goes, then its record, then the tool's folder if nothing is left in it. A folder that the
+ * system does not let go keeps its record and goes with a later call.
+ * By its name alone nothing is taken away any more: what calls of a version before left directly in the place
+ * (film-parts-<machine>-<process>-xxxxxx) stays there until a hand removes it.
  * A limit: two machines of one name that share a scratch place cannot see each other's processes. Then a living
  * call can lose its folder; it ends with a line and a code, and the same line goes on behind the last proven part.
+ * @returns {{ dir: string, removed: number, leave: (ms?: number) => Promise<{ dir: string, line: string } | null> }}
  */
 function makeScratch(named, keep, isAlive = alive, platform = process.platform) {
   const parent = named ? path.resolve(named) : os.tmpdir()
-  const prefix = keep ? `${NAME}-kept-` : `${NAME}-${HOST}-${process.pid}-`
+  const home = path.join(parent, SCRATCH_HOME)
+  const fresh = () => (keep ? `kept-${randomBytes(4).toString('hex')}` : `${HOST}-${process.pid}-${randomBytes(4).toString('hex')}`)
   // on Windows git works only so deep (see WIN_GIT_MOST): said here, before the place is made or git is called
   if (platform === 'win32') {
-    const n = path.join(parent, `${prefix}000000`, 'part-000000').length
+    const n = path.join(home, fresh(), 'part-000000').length
     if (n > WIN_GIT_MOST) fail(CODE.USAGE, `the scratch place ${parent} lies too deep for git on Windows: a part's folder in it would have ${n} characters, and this tool goes up to ${WIN_GIT_MOST} there (measured: git works at 203 and fails at 237). Name a shorter one with --scratch`)
   }
   // a place that cannot be made or written in is a refusal with its own line: nothing was fetched, nothing is lost
   const unusable = (e) => fail(CODE.DISK, `the scratch place ${parent} cannot be used: the system says ${e?.code ?? 'no'} at ${e?.syscall ?? 'its making'}. Nothing was fetched. Name another with --scratch`)
-  try {
-    fs.mkdirSync(parent, { recursive: true })
-  } catch (e) {
-    unusable(e)
+  const notOurs = (why) => fail(CODE.DISK, `the scratch place ${parent} cannot be used: ${home} ${why}. It is not touched, and nothing was fetched. Take it away by hand if nobody needs it, or name another place with --scratch`)
+  /** The tool's own folder: made, or found and looked at. */
+  const atHome = () => {
+    try {
+      fs.mkdirSync(parent, { recursive: true })
+      try {
+        fs.mkdirSync(home, { mode: 0o700 })
+      } catch (e) {
+        if (e?.code !== 'EEXIST') throw e
+      }
+    } catch (e) {
+      unusable(e)
+    }
+    let st
+    try {
+      st = look(home)
+    } catch (e) {
+      unusable(e)
+    }
+    if (!st) return false
+    if (!st.isDirectory()) notOurs('is there and is no folder')
+    if (typeof process.getuid === 'function') {
+      if (Number(st.uid) !== process.getuid()) notOurs('belongs to another user')
+      if (Number(st.mode) & 0o022) notOurs('is a folder in which other users may write')
+    }
+    return true
   }
   let removed = 0
-  let entries = []
-  try {
-    entries = fs.readdirSync(parent, { withFileTypes: true })
-  } catch {
-    entries = []
-  }
-  for (const e of entries) {
-    const m = e.isDirectory() ? SCRATCH_NAME.exec(e.name) : null
-    if (!m || m[1] !== HOST) continue
-    const pid = Number(m[2])
-    if (pid === process.pid || isAlive(pid)) continue
-    try {
-      removeOnce(path.join(parent, e.name))
-      removed++
-    } catch {
-      // it stays where it is: that costs room and nothing else
+  let swept = false
+  for (let round = 0; ; round++) {
+    // (a call that ends takes the tool's folder with it when it is empty: then it is made again)
+    if (!atHome()) {
+      if (round < 8) continue
+      unusable({ code: 'ENOENT', syscall: 'mkdir' })
     }
-  }
-  try {
-    return { dir: fs.mkdtempSync(path.join(parent, prefix)), removed }
-  } catch (e) {
-    return unusable(e)
+    if (!swept) {
+      swept = true
+      removed = sweepScratch(home, isAlive)
+    }
+    const id = fresh()
+    const dir = path.join(home, id)
+    const receipt = `${dir}.owner`
+    try {
+      if (!keep) {
+        const fd = fs.openSync(receipt, 'wx', 0o600)
+        try {
+          fs.writeSync(fd, `${JSON.stringify({ tool: NAME, scratch: id, machine: HOST, process: process.pid, since: new Date().toISOString() })}\n`)
+          fs.fsyncSync(fd)
+        } finally {
+          fs.closeSync(fd)
+        }
+      }
+      LIVE_SCRATCH.add(dir)
+      try {
+        fs.mkdirSync(dir, { mode: 0o700 })
+      } catch (e) {
+        LIVE_SCRATCH.delete(dir)
+        if (!keep) {
+          try {
+            fs.unlinkSync(receipt)
+          } catch {
+            // it names a folder that was never made: the next call takes it away
+          }
+        }
+        throw e
+      }
+    } catch (e) {
+      // the tool's folder went with a call that ended, or the name is taken: once more, under a new name
+      if ((e?.code === 'ENOENT' || e?.code === 'EEXIST') && round < 8) continue
+      return unusable(e)
+    }
+    const leave = async (ms) => {
+      if (keep) return null
+      const stayed = await tidy(dir, 'the scratch folder', ms)
+      // from here the folder is nobody's: if it stayed, a later call takes it away by its record
+      LIVE_SCRATCH.delete(dir)
+      try {
+        if (!stayed) fs.unlinkSync(receipt)
+      } catch {
+        // the record goes with a later call
+      }
+      try {
+        fs.rmdirSync(home)
+      } catch {
+        // the tool's folder stays while anything is in it
+      }
+      return stayed
+    }
+    return { dir, removed, leave }
   }
 }
 
@@ -2305,7 +2448,7 @@ const about = (s) => ({ repo: s.shown, head: s.head, finished: s.finished, verce
  */
 export async function sums(o) {
   const started = Date.now()
-  const { dir: scratch, removed: leftoversRemoved } = makeScratch(o.scratch, o.keepScratch, o.alive, o.platform)
+  const { dir: scratch, removed: leftoversRemoved, leave } = makeScratch(o.scratch, o.keepScratch, o.alive, o.platform)
   let peak = 0
   const work = async () => {
     const s = await openSending(o, scratch)
@@ -2356,7 +2499,7 @@ export async function sums(o) {
     const all = files.every((f) => f.wholeProven)
     return { tool: NAME, version: VERSION, word: 'sums', ok: all && s.finished, state: all && s.finished ? 'DONE' : 'UNDER WAY', branch: o.branch, ...about(s), files, parts: s.manifest.parts, partsProven: files.reduce((a, f) => a + f.partsProven, 0), bytes: s.manifest.bytes, partsFetched, peakScratchBytes: peak, filter: s.filter, kept: o.keepScratch ? scratch : null, leftoversRemoved, seconds: Math.round((Date.now() - started) / 100) / 10 }
   }
-  return tidied(work, async () => (o.keepScratch ? [] : [await tidy(scratch, 'the scratch folder', o.tidyMs)]))
+  return tidied(work, async () => [await leave(o.tidyMs)])
 }
 
 /**
@@ -2373,7 +2516,7 @@ export async function join(o) {
   const started = Date.now()
   if (!o.name) fail(CODE.USAGE, 'join wants --name "<file name>"')
   if (!o.out) fail(CODE.USAGE, 'join wants --out <path>')
-  const { dir: scratch, removed: leftoversRemoved } = makeScratch(o.scratch, o.keepScratch, o.alive, o.platform)
+  const { dir: scratch, removed: leftoversRemoved, leave } = makeScratch(o.scratch, o.keepScratch, o.alive, o.platform)
   let giveBack = () => {}
   const work = async () => {
     const s = await openSending(o, scratch)
@@ -2577,6 +2720,6 @@ export async function join(o) {
   }
   return tidied(work, async () => {
     giveBack()
-    return o.keepScratch ? [] : [await tidy(scratch, 'the scratch folder', o.tidyMs)]
+    return [await leave(o.tidyMs)]
   })
 }

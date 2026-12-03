@@ -1219,8 +1219,11 @@ describe('film-parts: what the receiving end refuses', () => {
     // nothing of the first was touched: its file, its mark, its scratch folder
     expect(fs.readFileSync(`${out}.unfinished`).equals(bytes.subarray(0, PART))).toBe(true)
     expect(fs.readFileSync(mark, 'utf8')).toMatch(new RegExp(`^${P.HOST} ${process.pid} `))
-    expect(fs.readdirSync(scratch).length).toBe(1)
-    expect(fs.readdirSync(scratch)[0]).toMatch(new RegExp(`^film-parts-${P.HOST}-${process.pid}-`))
+    expect(fs.readdirSync(scratch)).toEqual([P.SCRATCH_HOME])
+    const atWork = fs.readdirSync(path.join(scratch, P.SCRATCH_HOME)).sort()
+    expect(atWork.length).toBe(2)
+    expect(atWork[0]).toMatch(new RegExp(`^${P.HOST}-${process.pid}-[0-9a-f]{8}$`))
+    expect(atWork[1]).toBe(`${atWork[0]}.owner`)
     go()
     const j = await first
     expect(j).toMatchObject({ ok: true, state: 'DONE', partsResumed: 0, partsFetched: 4, sha256: sha256(bytes) })
@@ -1319,41 +1322,158 @@ describe('film-parts: what the receiving end refuses', () => {
     expect([1, 2, 3].some(() => !P.alive(spawnSync(process.execPath, ['-e', '']).pid))).toBe(true)
   })
 
-  it('takes away the scratch folder that a hard end left, and no other: not a living call\'s, not another machine\'s, not a kept one', async () => {
+  it('takes away the scratch folder that a hard end left by the record beside it, and no other: not a living call\'s, not another machine\'s, not a kept one, and none by its name alone', async () => {
     const { root, origin } = await ownOrigin()
     const scratch = path.join(root, 'scratch')
+    const home = path.join(scratch, P.SCRATCH_HOME)
     const LIVING = 2147480001
     const GONE = 2147480002
     const alive = (pid: number) => pid === LIVING
-    const names = {
-      left: `film-parts-${P.HOST}-${GONE}-AbCdEf`,
-      living: `film-parts-${P.HOST}-${LIVING}-AbCdEf`,
-      own: `film-parts-${P.HOST}-${process.pid}-AbCdEf`,
-      far: `film-parts-x${P.HOST}-${GONE}-AbCdEf`,
-      kept: 'film-parts-kept-AbCdEf',
-      before: 'film-parts-AbCdEf',
-      other: `not-ours-${P.HOST}-${GONE}-AbCdEf`,
+    fs.mkdirSync(home, { recursive: true, mode: 0o700 })
+    /** A folder with a part in it, as a hard end leaves one. */
+    const folder = (dir: string) => {
+      fs.mkdirSync(path.join(dir, 'part-3'), { recursive: true })
+      fs.writeFileSync(path.join(dir, 'part-3', 'pack'), randomBytes(PART))
     }
-    for (const n of Object.values(names)) {
-      fs.mkdirSync(path.join(scratch, n, 'part-3'), { recursive: true })
-      fs.writeFileSync(path.join(scratch, n, 'part-3', 'pack'), randomBytes(PART))
+    /** The record of a scratch folder, as the tool writes it, and the name of such a folder. */
+    const record = (id: string, pid: number, machine = P.HOST) => `${JSON.stringify({ tool: 'film-parts', scratch: id, machine, process: pid, since: '2026-12-02T22:54:00.000Z' })}\n`
+    const id = (pid: number, tail: string, machine = P.HOST) => `${machine}-${pid}-${tail}`
+    const lay = (name: string, text: string | null, what: 'folder' | 'file' | 'nothing' = 'folder') => {
+      if (what === 'folder') folder(path.join(home, name))
+      if (what === 'file') fs.writeFileSync(path.join(home, name), 'a file')
+      if (text !== null) fs.writeFileSync(path.join(home, `${name}.owner`), text)
+      return [...(what === 'nothing' ? [] : [name]), ...(text === null ? [] : [`${name}.owner`])]
     }
-    // a file of such a name is no folder of a call
-    const file = `film-parts-${P.HOST}-${GONE}-GhIjKl`
-    fs.writeFileSync(path.join(scratch, file), 'a file')
-    const stay = [names.living, names.own, names.far, names.kept, names.before, names.other, file].sort()
+    // WHAT GOES: the folder that a hard end left, with its record; and a record alone (the end came before the folder)
+    lay(id(GONE, '00000001'), record(id(GONE, '00000001'), GONE))
+    lay(id(GONE, '00000002'), record(id(GONE, '00000002'), GONE), 'nothing')
+    // WHAT STAYS
+    const stay = [
+      // a living call's, another machine's, and one that was kept
+      ...lay(id(LIVING, '00000003'), record(id(LIVING, '00000003'), LIVING)),
+      ...lay(id(GONE, '00000004', `x${P.HOST}`), record(id(GONE, '00000004', `x${P.HOST}`), GONE, `x${P.HOST}`)),
+      ...lay('kept-00000005', null),
+      // a folder of a call's name with no record beside it: by its name alone nothing is taken
+      ...lay(id(GONE, '00000006'), null),
+      // a record that says anything else: another folder, another process, other bytes
+      ...lay(id(GONE, '00000007'), record(id(GONE, '00000001'), GONE)),
+      ...lay(id(GONE, '00000008'), record(id(GONE, '00000008'), LIVING)),
+      ...lay(id(GONE, '00000009'), 'mine\n'),
+      // a record with a second name, and a record beside which no folder stands but a file
+      ...lay(id(GONE, '0000000a'), record(id(GONE, '0000000a'), GONE)),
+      'a-second-name',
+      ...lay(id(GONE, '0000000b'), record(id(GONE, '0000000b'), GONE), 'file'),
+    ].sort()
+    fs.linkSync(path.join(home, `${id(GONE, '0000000a')}.owner`), path.join(home, 'a-second-name'))
+    // what a version before left directly in the place, known by its name alone, and a folder of the user's own
+    const before = `film-parts-${P.HOST}-${GONE}-AbCdEf`
+    folder(path.join(scratch, before))
+    folder(path.join(scratch, 'not-ours'))
+    const place = [P.SCRATCH_HOME, before, 'not-ours'].sort()
+
     const r = await P.sums({ repo: origin, branch: BRANCH, scratch, alive })
     expect(r).toMatchObject({ ok: true, state: 'DONE', leftoversRemoved: 1 })
-    expect(fs.readdirSync(scratch).sort()).toEqual(stay)
-    // a folder that is kept gets a name that no later call takes away
+    expect(fs.readdirSync(home).sort()).toEqual(stay)
+    expect(fs.readdirSync(scratch).sort()).toEqual(place)
+    // a folder that is kept gets a name that no later call takes away, and no record
     const k = await P.sums({ repo: origin, branch: BRANCH, scratch, alive, keepScratch: true })
     expect(k.leftoversRemoved).toBe(0)
-    expect(path.dirname(k.kept)).toBe(scratch)
-    expect(path.basename(k.kept)).toMatch(/^film-parts-kept-[A-Za-z0-9]{6,}$/)
+    expect(path.dirname(k.kept)).toBe(home)
+    expect(path.basename(k.kept)).toMatch(/^kept-[0-9a-f]{8}$/)
     const j = await P.join({ repo: origin, branch: BRANCH, name: 'Exactly Three Parts.mp4', out: path.join(root, 'three.mp4'), scratch, alive: () => false })
-    // with no process there at all: the folder of the one that was living goes too; this process's own and the kept ones stay
+    // with no process there at all the folder of the one that was living goes too, with its record; nothing else does
     expect(j).toMatchObject({ ok: true, state: 'DONE', leftoversRemoved: 1 })
-    expect(fs.readdirSync(scratch).sort()).toEqual([...stay.filter((n) => n !== names.living), path.basename(k.kept)].sort())
+    const gone = [id(LIVING, '00000003'), `${id(LIVING, '00000003')}.owner`]
+    expect(fs.readdirSync(home).sort()).toEqual([...stay.filter((n) => !gone.includes(n)), path.basename(k.kept)].sort())
+    expect(fs.readdirSync(scratch).sort()).toEqual(place)
+
+    // ONE CALL AT A TIME TAKES AWAY. While another holds the mark for it, this call takes nothing and does its own work
+    const again = id(GONE, '0000000c')
+    lay(again, record(again, GONE))
+    fs.writeFileSync(path.join(home, 'sweep.lock'), `${P.HOST} ${LIVING} 2026-12-02T22:54:00.000Z\n`)
+    expect(await P.sums({ repo: origin, branch: BRANCH, scratch, alive })).toMatchObject({ ok: true, state: 'DONE', leftoversRemoved: 0 })
+    expect(fs.existsSync(path.join(home, again, 'part-3', 'pack'))).toBe(true)
+    expect(fs.readFileSync(path.join(home, 'sweep.lock'), 'utf8')).toBe(`${P.HOST} ${LIVING} 2026-12-02T22:54:00.000Z\n`)
+    // the mark of a call that is gone is taken over, and the folder goes with its record
+    fs.writeFileSync(path.join(home, 'sweep.lock'), `${P.HOST} ${GONE} 2026-12-02T22:54:00.000Z\n`)
+    expect(await P.sums({ repo: origin, branch: BRANCH, scratch, alive })).toMatchObject({ ok: true, state: 'DONE', leftoversRemoved: 1 })
+    expect(fs.readdirSync(home).filter((n) => n.startsWith(again) || n.startsWith('sweep'))).toEqual([])
+  })
+
+  it('the tool\'s own folder in a scratch place must be a real folder of this user: anything else at its name ends the call with code 42 and is not touched', async () => {
+    const { origin } = await theSending()
+    const root = room()
+    const refusedAt = async (scratch: string, why: string) => {
+      const e = await refused(P.sums({ repo: origin, branch: BRANCH, scratch }))
+      expect(e.code).toBe(P.CODE.DISK)
+      expect(e.code).toBe(42)
+      expect(e.message).toContain(`the scratch place ${scratch} cannot be used: ${path.join(scratch, P.SCRATCH_HOME)} ${why}. It is not touched, and nothing was fetched`)
+      expect(e.message).toContain('name another place with --scratch')
+      const e2 = await refused(P.join({ repo: origin, branch: BRANCH, name: 'One.mp4', out: path.join(root, 'one.mp4'), scratch }))
+      expect(e2.code).toBe(42)
+      expect(e2.message).toBe(e.message)
+    }
+    // a file at its name
+    const a = path.join(root, 'a')
+    fs.mkdirSync(a)
+    fs.writeFileSync(path.join(a, P.SCRATCH_HOME), 'a file')
+    await refusedAt(a, 'is there and is no folder')
+    expect(fs.readFileSync(path.join(a, P.SCRATCH_HOME), 'utf8')).toBe('a file')
+    if (process.platform !== 'win32') {
+      // a folder in which other users may write
+      const b = path.join(root, 'b')
+      fs.mkdirSync(path.join(b, P.SCRATCH_HOME), { recursive: true })
+      fs.chmodSync(path.join(b, P.SCRATCH_HOME), 0o777)
+      await refusedAt(b, 'is a folder in which other users may write')
+      expect(fs.readdirSync(path.join(b, P.SCRATCH_HOME))).toEqual([])
+      // a link that leads to a folder elsewhere
+      const c = path.join(root, 'c')
+      const elsewhere = path.join(root, 'elsewhere')
+      fs.mkdirSync(c)
+      fs.mkdirSync(elsewhere)
+      fs.symlinkSync(elsewhere, path.join(c, P.SCRATCH_HOME))
+      await refusedAt(c, 'is there and is no folder')
+      expect(fs.readdirSync(elsewhere)).toEqual([])
+    }
+    // and a place with a folder of its own from a call before is gone on with
+    const d = path.join(root, 'd')
+    fs.mkdirSync(path.join(d, P.SCRATCH_HOME), { recursive: true, mode: 0o700 })
+    expect(await P.sums({ repo: origin, branch: BRANCH, scratch: d })).toMatchObject({ ok: true, state: 'DONE' })
+    expect(fs.readdirSync(d)).toEqual([])
+  })
+
+  it.runIf(process.platform === 'win32' || process.getuid?.() !== 0)('a scratch folder that the system did not let go keeps its record, and a later call takes it away by that record', async () => {
+    const { origin } = await theSending()
+    const root = room()
+    const scratch = path.join(root, 'scratch')
+    const home = path.join(scratch, P.SCRATCH_HOME)
+    let release: (() => Promise<void>) | null = null
+    let fetches = 0
+    const holding: Git = async (args, o) => {
+      const r = await P.runGit(args, o)
+      if (word(args) === 'fetch' && ++fetches === 1) release = holdFolder(path.join(o.gitDir, 'objects'))
+      return r
+    }
+    try {
+      const r: any = await P.sums({ repo: origin, branch: BRANCH, scratch, git: holding, tidyMs: 300 })
+      expect(r).toMatchObject({ ok: true, state: 'DONE' })
+      expect(r.leftBehind.length).toBe(1)
+      const stayed = path.basename(r.leftBehind[0])
+      // the folder stands in the tool's own folder with its record, which names it, this machine and this process
+      expect(path.dirname(r.leftBehind[0])).toBe(home)
+      expect(fs.readdirSync(home).sort()).toEqual([stayed, `${stayed}.owner`])
+      expect(JSON.parse(fs.readFileSync(path.join(home, `${stayed}.owner`), 'utf8'))).toMatchObject({ tool: 'film-parts', scratch: stayed, machine: P.HOST, process: process.pid })
+      // while the system still holds it, the next call cannot take it away and does its own work beside it
+      expect(await P.sums({ repo: origin, branch: BRANCH, scratch })).toMatchObject({ ok: true, state: 'DONE', leftoversRemoved: 0 })
+      expect(fs.readdirSync(home).sort()).toEqual([stayed, `${stayed}.owner`])
+      // the system lets go: the next call takes the folder away by its record, and nothing is left in the place
+      await release!()
+      release = null
+      expect(await P.sums({ repo: origin, branch: BRANCH, scratch })).toMatchObject({ ok: true, state: 'DONE', leftoversRemoved: 1 })
+      expect(fs.readdirSync(scratch)).toEqual([])
+    } finally {
+      await (release as (() => Promise<void>) | null)?.()
+    }
   })
 })
 
