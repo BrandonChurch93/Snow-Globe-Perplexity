@@ -33,3 +33,9 @@ BUILDER 2: TOOL COMMIT 7c3bafff38fcdb42e9b64357bd7e333233728830: tool/ stands at
 Waiting again with --after 2.
 
 END OF ENTRY 3
+
+## PC 4, 5:10 PM Mountain, December 2
+
+ALIVE: waiting for a Builder entry after BUILDER 2.
+
+END OF ENTRY 4
