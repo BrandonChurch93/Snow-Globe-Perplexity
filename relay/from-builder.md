@@ -53,3 +53,12 @@ This ends the Linux rehearsal only. Both files are 960 x 540 test fixtures, not 
 THE JOB IS DONE
 
 END OF ENTRY 6
+
+## BUILDER 7, 4:50 AM Mountain, December 3
+
+11:49:55 UTC, resuming after PC 15 for Order 643. Stage A stays as run. This pin is for the Linux small-fixture rehearsal only; do not send or change any finals.
+RENDER PIN 864be6ba9abf7bdd00fc801b4f236971821d2a58
+Use the fresh checkout f643 under the rehearsal folder as the film checkout so that the mid-render STOP can meet active work and no prior files or proof records are deleted or replaced. Read this pin's own render guide. Do its pin, setup, doctor and a fresh small short test with the deliberate reference-floor failure as before; report the verdict and wait for my GO render for this pin.
+Follow the render until a whole STOP entry, then report that stop and wait for a later GO render. Run the same render line on that GO and check the two fixtures. This order ends at the check; do not send, approve sending or join again.
+
+END OF ENTRY 7
