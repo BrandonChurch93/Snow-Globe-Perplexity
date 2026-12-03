@@ -196,12 +196,19 @@ ${P.NEW_VALUE[P.WAY.NEW_SCRATCH]}, a whole path, and the words of join and sums 
 <shell>:". The line is written for PowerShell on Windows and for sh elsewhere (for bash where a value holds a
 sign that cannot be seen), and the words name the shell. The new file lies in the folder of the film (inside
 --out, where that names a folder), the new place inside --scratch: the way on never leaves the folder that the
-call chose. A new place is tried before it is offered: a file of some bytes is written there, given a second
-name, and both are taken away again (<new file>.unfinished.<process>-<8 hex>.try beside a new file). Where no
-place passes the try, as on a disk that gives a file no second name, none is offered and the way is stop.
-On Windows a value with a double quote has no line, since the versions of PowerShell do not hand it on alike;
-the field stands all the same. No word of access comes that far: an address with one in --repo, and any other
-value that reads as an address with a name inside it, ends the call with code 2 before anything else, unshown.
+call chose. A new place is tried before it is offered: in a folder of the try's own, which this call makes
+there (film-parts-try-<process>-<8 hex>), a file of some bytes is written and given a second name, and all of
+it is taken away again. Only what this call made is taken away. Where the try or the taking away does not pass,
+as on a disk that gives a file no second name, no place is offered and the way is stop; what stays is named.
+A name is free only where the disk itself finds nothing at it and at the names that a join lays beside it, and
+where no name of the folder is the same without regard to the case of its letters.
+The line is part of the offer: where it cannot be written whole, no place is offered and the way is stop. Every
+name that Windows can give a file has a line, but one with half of a two-part sign alone, which no line can
+carry; a value with a double quote or a sign below the blank has none.
+No word of access comes that far: an address with one in --repo, and any other value that reads as an address
+with a name inside it, ends the call with code 2 before anything else, unshown. What the tool does not know (a
+word, a switch, what stands where a number belongs) is never said again, in the words or in the last line: the
+field word carries one of the tool's own words, or null.
 A call that a signal ends which it can take (Ctrl+C, SIGTERM) says in a last line, with code 128 + the signal,
 what it leaves: a join that holds its mark leaves the mark and what it wrote, and the way on is another file
 (way: new-out, with ${P.NEW_VALUE[P.WAY.NEW_OUT]}); every other call leaves nothing that bars the same line (way: again).
@@ -222,7 +229,12 @@ const WORDS = {
 }
 const WANTED = { send: ['film', 'clone', 'branch'], join: ['repo', 'branch', 'name', 'out'], sums: ['repo', 'branch'], plan: ['bytes'] }
 
-/** The switches of a word. A switch the word does not know ends the call: nothing is guessed. */
+/**
+ * The switches of a word. A switch the word does not know ends the call: nothing is guessed.
+ * WHAT THE TOOL DOES NOT KNOW IS NOT SAID AGAIN (from version 1.4.6 on): the words of a refusal here name the
+ * tool's own words and switches and the place at which something else stood, and never what stood there. So
+ * nothing that was written by mistake, be it a word of access, stands in the error or in the last line of JSON.
+ */
 function read(word, args) {
   const known = WORDS[word]
   const o = {}
@@ -230,12 +242,12 @@ function read(word, args) {
     throw new P.PartsError(P.CODE.USAGE, `${line}. The words and their switches: node tools/film-parts.mjs help`)
   }
   const count = (key, text) => {
-    if (!/^[0-9]{1,15}$/.test(text ?? '')) usage(`--${key} wants a whole number, not "${text}"`)
+    if (!/^[0-9]{1,15}$/.test(text ?? '')) usage(`--${key} wants a whole number of at most 15 digits; what stood there is not shown`)
     return Number(text)
   }
   for (let i = 0; i < args.length; i++) {
     const key = args[i].startsWith('--') ? args[i].slice(2) : null
-    if (!key || !Object.hasOwn(known, key)) usage(`${word} does not know "${args[i]}"`)
+    if (!key || !Object.hasOwn(known, key)) usage(`${word} does not know what stands at place ${i + 1} after the word, which is not shown; its switches are ${Object.keys(known).map((k) => `--${k}`).join(', ')}`)
     if (key in o) usage(`--${key} stands twice`)
     if (known[key] === 'flag') {
       o[key] = true
@@ -254,11 +266,11 @@ function read(word, args) {
 
 const say = (line) => process.stdout.write(`${line}\n`)
 /**
- * The word of the call as the last line of JSON names it: one of the tool's words as it is. Anything else that was
- * written in its place is shown without the name and the word of access that may stand in it (a call that hands
- * an address where the word belongs), so that no such word stands anywhere in the last line.
+ * The word of the call as the last line of JSON names it: one of the tool's own words, or null. Anything else
+ * that was written in its place is not shown at all (from version 1.4.6 on), so that nothing the tool does not
+ * know stands anywhere in the last line.
  */
-const shown = (word) => (word === undefined ? null : Object.hasOwn(WORDS, word) ? word : P.redact(String(word)))
+const shown = (word) => (typeof word === 'string' && Object.hasOwn(WORDS, word) ? word : null)
 // A call that is ended from outside takes with it what it started: git runs in a group of its own (run, in the
 // library), which a key press at the terminal does not reach by itself. On Windows the library waits here until
 // taskkill has ended git with all that git started, and the tool goes after that (endAll, in the library).
@@ -309,7 +321,8 @@ async function main() {
   }
   try {
     // (a word of the tool is one of its own list, and nothing that every object carries by itself)
-    if (!Object.hasOwn(WORDS, word)) throw new P.PartsError(P.CODE.USAGE, `film-parts has no word "${word}"; its words are send, join, sums, plan and help`)
+    // (what stood in the place of the word is not said again: see read)
+    if (!Object.hasOwn(WORDS, word)) throw new P.PartsError(P.CODE.USAGE, 'film-parts was called with a word that is none of its own, and nothing was done; what stood there is not shown. Its words are send, join, sums, plan and help')
     const o = read(word, args)
     let r
     if (word === 'send') r = await P.send({ film: o.film, clone: o.clone, repo: o.repo, branch: o.branch, partBytes: o['part-bytes'], pushBytes: o['push-bytes'], tries: o.tries, wait: o.wait, gap: o.gap, minutes: o.minutes, author: o.author, trailer: o.trailer, pin: o.pin, names: o.names === undefined ? undefined : o.names.split('/'), log: say })
