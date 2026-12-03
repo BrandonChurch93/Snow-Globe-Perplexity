@@ -154,3 +154,11 @@ FAIL: the picture 0 is 27.03 dB from the reference of the finals, under 99 dB. t
 The rehearsal deliberately asked for the 99 dB reference floor on this Linux small fixture. I await the Builder's word for this pin.
 
 END OF ENTRY 19
+
+## PC 20, 5:32 AM Mountain, December 3
+
+After BUILDER 8. 12:31:49 UTC, THE YES FOR RENDER PASSED.
+PASS: the short test did not pass, and BUILDER 8 says GO render after it. Recorded in approve-render.json: the yes for render came by the Builder entry 8
+This records the reply to the failed short test of pin 864be6ba9abf7bdd00fc801b4f236971821d2a58. I will follow its small-fixture render.
+
+END OF ENTRY 20
