@@ -1593,16 +1593,17 @@ describe('film-parts: what the receiving end refuses', () => {
     expect(cut(e9).next).toBe(next9)
     expect(fs.readFileSync(`${inLegal}.unfinished.lock`, 'utf8')).toBe(gone)
     expect(fs.readdirSync(legal)).toEqual(['with.mp4.unfinished.lock'])
-    // WHERE THE LINE CANNOT BE WRITTEN, the words say so and why, and name the field: the way and the typed value
-    // stand all the same. Here the library lies alone, without the command beside it, in a program of its own
+    // WHERE THE LINE CANNOT BE WRITTEN WHOLE, NO PLACE IS OFFERED (from version 1.4.6 on): the way on is stop, no
+    // typed value stands, and the words say why and name what must be changed first. Here the library lies alone,
+    // without the command beside it, in a program of its own
     const lone = path.join(root, 'lone')
     fs.mkdirSync(path.join(lone, 'lib'), { recursive: true })
     fs.copyFileSync(LIB, path.join(lone, 'lib', 'film-parts.mjs'))
     fs.writeFileSync(path.join(lone, 'call.mjs'), ["import * as P from './lib/film-parts.mjs'", 'try {', '  await P.join(JSON.parse(process.argv[2]))', "  console.log('null')", '} catch (e) {', '  console.log(JSON.stringify({ code: e.code, way: e.way, message: e.message, more: e.more }))', '}'].join('\n'))
     const alone = spawnSync(process.execPath, [path.join(lone, 'call.mjs'), JSON.stringify({ repo: origin, branch: BRANCH, name, out, scratch: path.join(root, 'scratch') })], { encoding: 'utf8', windowsHide: true })
     const e10 = JSON.parse(alone.stdout.split('\n').filter(Boolean).at(-1) ?? 'null')
-    expect({ code: e10.code, way: e10.way, newOut: e10.more.newOut, next: cut(e10).next }).toEqual({ code: 39, way: 'new-out', newOut: path.join(root, 'with.2.mp4'), next: null })
-    expect(e10.message.endsWith(`. The new value stands in the field newOut: ${JSON.stringify(path.join(root, 'with.2.mp4'))}. As one line for ${SHELL_HERE} it cannot be written here (the command does not lie beside this library): call the line again with that value for --out`)).toBe(true)
+    expect({ code: e10.code, way: e10.way, newOut: e10.more.newOut, next: cut(e10).next, field: cut(e10).field }).toEqual({ code: 39, way: 'stop', newOut: undefined, next: null, field: null })
+    expect(e10.message.endsWith(`. No other file for --out is offered in ${root}, where the call chose: the next line cannot be written whole for ${SHELL_HERE}, because the command does not lie beside this library. Nothing more is called by itself. This must be changed first: lay the command film-parts.mjs into the folder above this library again, where it is looked for. Then call the line again`)).toBe(true)
     expect(e5.message).toContain('It lies in no parts folder of this tool, and there this tool takes nothing away that it finds')
     expect(e5.message).toContain('To go on, name another file with --out (the join begins there with the first part)')
     expect(e5.message).toContain(`What stands at ${out}.unfinished (${left.length} bytes) stays as it is`)
@@ -2098,7 +2099,8 @@ describe('film-parts: the command', () => {
 
     const unknown = cli([...args, '--force'])
     expect(unknown.code).toBe(2)
-    expect(unknown.err).toMatch(/^film-parts: send does not know "--force"\./)
+    expect(unknown.err).toMatch(/^film-parts: send does not know what stands at place [0-9]+ after the word, which is not shown; its switches are --film, --clone, /)
+    expect(`${unknown.out}${unknown.err}`).not.toContain('--force')
     expect(unknown.last).toMatchObject({ ok: false, code: 2, way: 'stop' })
     expect(cli(['send', '--film', f.film]).code).toBe(2)
     expect(cli(['fetch-everything']).code).toBe(2)
@@ -7923,7 +7925,19 @@ describe('film-parts: the way on of version 1.4.5 (Orders 656 and 657)', () => {
   it('a value of the line of the way on stands so that the shell hands it on as it is: PowerShell takes every value between single quotes, sh a plain value as it is and every other between single quotes, bash a value with a sign that cannot be seen; what has no line is named. The values are handed through the shell of this system and come back as they were', () => {
     // AS DATA, on every system
     expect(['plain', 'C:\\Films\\with.mp4', "it's", 'a b', '$HOME', '%PATH%', 'a&b', '-x', '’', '1e3'].map((v) => P.SHELL.PowerShell(v))).toEqual(["'plain'", "'C:\\Films\\with.mp4'", "'it''s'", "'a b'", "'$HOME'", "'%PATH%'", "'a&b'", "'-x'", "'’’'", "'1e3'"])
-    expect(['', 'a"b', 'a\tb', 'a\nb', 'C:\\My Films\\'].map((v) => P.SHELL.PowerShell(v))).toEqual([null, null, null, null, null])
+    expect(['', 'a"b', 'a\tb', 'a\nb', 'C:\\My Films\\', 'a\u0085b\\', 'half \ud83c', '\udf28 half'].map((v) => P.SHELL.PowerShell(v))).toEqual([null, null, null, null, null, null, null, null])
+    // EVERY NAME THAT WINDOWS CAN GIVE A FILE HAS A LINE (from version 1.4.6 on), but one with half of a two-part
+    // sign alone (the last two above): a sign of it that cannot be seen stands as [char] with its number, and the
+    // value as the sum of its pieces between round brackets
+    expect(['C:\\films\\a\x7fb.mp4', '\u200bat the start', 'at the end\u2028', 'two\x7f\x80together', "it's\u00ad", '\ufeff', 'whole \ud83c\udf28 sign'].map((v) => P.SHELL.PowerShell(v))).toEqual([
+      "('C:\\films\\a' + [char]0x007F + 'b.mp4')",
+      "('' + [char]0x200B + 'at the start')",
+      "('at the end' + [char]0x2028)",
+      "('two' + [char]0x007F + [char]0x0080 + 'together')",
+      "('it''s' + [char]0x00AD)",
+      "('' + [char]0xFEFF)",
+      "'whole \ud83c\udf28 sign'",
+    ])
     expect(P.SHELL.PowerShell('C:\\Films\\')).toBe("'C:\\Films\\'")
     expect(['plain', '/a/b-c_d.mp4', 'https://github.com/a/b.git', "it's", 'a b', '$HOME', '-x', '', 'a!b', '~'].map((v) => P.SHELL.sh(v))).toEqual(['plain', '/a/b-c_d.mp4', 'https://github.com/a/b.git', "'it'\\''s'", "'a b'", "'$HOME'", "'-x'", "''", "'a!b'", "'~'"])
     expect([P.SHELL.sh('a\tb'), P.SHELL.bash('a\tb'), P.SHELL.bash("a\n'b\\"), P.SHELL.bash('a\x00b'), P.SHELL.bash('plain')]).toEqual([null, "$'a\\x09b'", "$'a\\x0a\\'b\\\\'", null, 'plain'])
@@ -7932,7 +7946,9 @@ describe('film-parts: the way on of version 1.4.5 (Orders 656 and 657)', () => {
     const prints = path.join(root, "prints what it's handed.mjs")
     fs.writeFileSync(prints, "console.log(JSON.stringify(process.argv.slice(2)).replace(/[\\u0080-\\uffff]/g, (c) => '\\\\u' + c.charCodeAt(0).toString(16).padStart(4, '0')))\n")
     const values = ['plain', 'a b', 'a  b', "it's", "''", "a''b", '$HOME', '${HOME}', '$(echo no)', '`echo no`', '$env:TEMP', '$_', '$$', '@args', '@(1,2)', '%PATH%', '%USERPROFILE%', 'a&b', 'a|b', 'a;b', 'a<b>c', 'a^b', '(x)', '[x]', '{a,b}', '*', '?', '~', '#x', 'a!b', '!x', '-x', '--y', 'a=b', 'a,b', 'é', '雪の玉 4k', '’', '‘a’', '“a”', '–x', '1e3', '0x10', '1kb', '.5', 'C:\\dir\\file.mp4', 'C:\\dir\\', '\\\\server\\share', 'a\\b c', 'https://github.com/a/b.git', 'film/4k-parts', "Snow Globe - With Prompt - 3840x2160 (it's).mp4"]
-    const shells: [string, string[]][] = process.platform === 'win32' ? [['PowerShell', values]] : [['sh', values], ['bash', [...values, 'a\tb', 'a\nb', "a\r'\\b"]]]
+    // (signs that a name on Windows can hold and that cannot be seen: through PowerShell each goes by its number)
+    const unseen = ['a\x7fb', '\u200bat the start', 'at the end\u2028', 'two\x7f\x80together', "it's\u00ad", 'a\u0085b c', 'C:\\dir\\a\ufeffb\x7f.mp4', 'nbsp\u00a0x', 'whole \ud83c\udf28 sign']
+    const shells: [string, string[]][] = process.platform === 'win32' ? [['PowerShell', [...values, ...unseen]]] : [['sh', values], ['bash', [...values, 'a\tb', 'a\nb', "a\r'\\b", 'a\x7fb']]]
     for (const [shell, handed] of shells) {
       const words = handed.map((v) => P.SHELL[shell](v))
       expect(words.includes(null)).toBe(false)
@@ -7973,13 +7989,14 @@ describe('film-parts: the way on of version 1.4.5 (Orders 656 and 657)', () => {
     }
     // nothing was made: no scratch place, no parts folder, no folder by the name of the address
     expect(fs.readdirSync(root)).toEqual([])
-    // SUCH AN ADDRESS IN THE PLACE OF THE WORD, or of a switch: shown without what it held
+    // SUCH AN ADDRESS IN THE PLACE OF THE WORD, or of a switch: not shown at all (from version 1.4.6 on)
     for (const args of [[value], ['join', value], ['join', `--${value}`, 'x']]) {
       const r = cli(args, root)
       expect({ args: args.length, code: r.code, said: r.last?.code, way: r.last?.way }).toEqual({ args: args.length, code: 2, said: 2, way: 'stop' })
       for (const secret of [hidden, who]) expect({ args: args.length, shown: `${r.out}${r.err}`.includes(secret) }).toEqual({ args: args.length, shown: false })
     }
-    expect(cli([value], root).last.word).toBe('https://films.invalid/films/three.mp4')
+    expect(cli([value], root).last.word).toBe(null)
+    expect(`${cli([value], root).out}${cli([value], root).err}`).not.toContain('films.invalid')
     // the help says it in one sentence
     expect(cli(['help']).out.replace(/\s+/g, ' ')).toContain('No word of access comes that far: an address with one in --repo, and any other value that reads as an address with a name inside it, ends the call with code 2 before anything else, unshown.')
     // THE LIBRARY SAYS THE SAME to a program that calls it, for each of its three words
@@ -7995,5 +8012,363 @@ describe('film-parts: the way on of version 1.4.5 (Orders 656 and 657)', () => {
       expect({ code: r.code, way: r.last?.way, error: r.last?.error, shown: `${r.out}${r.err}`.includes(hidden) }).toEqual({ code: 2, way: 'stop', error: '--repo reads as an address with a name inside it, where a folder of this machine is wanted. The value is not shown, and nothing was done: name one that holds no such address', shown: false })
     }
     expect(fs.readdirSync(root).filter((n) => n !== 'https:')).toEqual([])
+  })
+
+  // ---- version 1.4.6: the four findings of the eighth look on 5686e8c, one test for each ----
+
+  /** A folder that the try of a new place makes for itself, by its name (from version 1.4.6 on). */
+  const TRY_HOME = /^film-parts-try-[0-9]+-[0-9a-f]{8}$/
+  /** A path of the try of a new place: its own folder or what lies in it; or a file of the try of version 1.4.5. */
+  const ofATry = (p: unknown) => typeof p === 'string' && (TRY_HOME.test(path.basename(p)) || TRY_HOME.test(path.basename(path.dirname(p))) || /\.try(-2)?$/.test(p))
+
+  it('the try of a new place works in a folder that this call made and takes away only what this call made (the eighth look, on Order 656 ruling 4 and Order 657 rulings 11 and 12): a try that passes leaves nothing and never stands at the name it offers, a file of another that comes to a name of the try stays as it is, and a try whose remains cannot be taken away offers no place and names what stays. No mark is touched', async () => {
+    const { origin } = await theSending()
+    const root = room()
+    const dir = path.join(root, 'd')
+    fs.mkdirSync(dir)
+    const out = path.join(dir, 'three.mp4')
+    const mark = `${out}.unfinished.lock`
+    fs.writeFileSync(mark, goneLine)
+    const laid = fs.statSync(mark, { bigint: true })
+    const o = { repo: origin, branch: BRANCH, name: NAME, out, scratch: path.join(root, 'scratch') }
+    const untouched = () => {
+      const now = fs.statSync(mark, { bigint: true })
+      expect([now.ino, now.mtimeNs, now.nlink, fs.readFileSync(mark, 'utf8')]).toEqual([laid.ino, laid.mtimeNs, 1n, goneLine])
+    }
+    const realMkdir = fs.mkdirSync
+    const realLink = fs.linkSync
+    const realOpen = fs.openSync
+    const realUnlink = fs.unlinkSync
+    /** Every folder that is made and every second name that is given while a call runs. */
+    const watch = () => {
+      const seen = { folders: [] as string[], links: [] as string[][] }
+      vi.spyOn(fs, 'mkdirSync').mockImplementation(((p: any, ...rest: any[]) => {
+        seen.folders.push(String(p))
+        return (realMkdir as any)(p, ...rest)
+      }) as any)
+      vi.spyOn(fs, 'linkSync').mockImplementation(((a: any, b: any) => {
+        seen.links.push([String(a), String(b)])
+        return realLink(a, b)
+      }) as any)
+      return seen
+    }
+
+    // 1. THE TRY PASSES. It worked in one folder of its own, which the call made inside the folder of the film, and
+    //    gave its second name there: nothing of it stood at the name that is offered or beside the film
+    const seen = watch()
+    let passed
+    try {
+      passed = await refused(P.join(o))
+    } finally {
+      vi.restoreAllMocks()
+    }
+    expect({ code: passed.code, way: passed.way, newOut: passed.more.newOut }).toEqual({ code: 39, way: 'new-out', newOut: path.join(dir, 'three.2.mp4') })
+    const homes = seen.folders.filter((p) => ofATry(p))
+    expect(homes.length).toBe(1)
+    expect({ in: path.dirname(homes[0]), name: new RegExp(`^film-parts-try-${process.pid}-[0-9a-f]{8}$`).test(path.basename(homes[0])) }).toEqual({ in: dir, name: true })
+    // (a step that the system refuses for a moment is tried again: the same pair may stand there more than once)
+    const pairs = (links: string[][]) => [...new Set(links.filter(([a, b]) => ofATry(a) || ofATry(b)).map((l) => l.join(' -> ')))]
+    expect(pairs(seen.links)).toEqual([`${path.join(homes[0], 'a')} -> ${path.join(homes[0], 'b')}`])
+    expect(seen.links.some(([a, b]) => a.startsWith(passed.more.newOut) || b.startsWith(passed.more.newOut))).toBe(false)
+    expect(fs.readdirSync(dir)).toEqual(['three.mp4.unfinished.lock'])
+    untouched()
+
+    // 2. A FILE OF ANOTHER COMES TO A NAME OF THE TRY in the moment before the try makes its own file there.
+    //    (STAND-IN for that moment: the test lays the file at the first step of the try that makes one.) The try made
+    //    nothing at that name, so it takes nothing away there: the file stays, with its bytes, and no place is offered
+    const foreign = 'this file is not the tool\'s: it must stay as it is\n'
+    let planted: string | null = null
+    vi.spyOn(fs, 'openSync').mockImplementation(((p: any, flags: any, ...rest: any[]) => {
+      if (planted === null && flags === 'wx' && ofATry(p)) {
+        planted = String(p)
+        const fd = (realOpen as any)(p, 'wx')
+        fs.writeSync(fd, foreign)
+        fs.closeSync(fd)
+      }
+      return (realOpen as any)(p, flags, ...rest)
+    }) as any)
+    let barred
+    try {
+      barred = await refused(P.join(o))
+    } finally {
+      vi.restoreAllMocks()
+    }
+    expect(planted).not.toBe(null)
+    expect(fs.existsSync(planted!) && fs.readFileSync(planted!, 'utf8')).toBe(foreign)
+    expect({ code: barred.code, way: barred.way, newOut: barred.more.newOut, next: cut(barred).next, field: cut(barred).field }).toEqual({ code: 39, way: 'stop', newOut: undefined, next: null, field: null })
+    const home = path.dirname(planted!)
+    expect(barred.message.endsWith(`. No other file for --out is offered in ${dir}, where the call chose: the system says EEXIST at open there. What stands at the names that the call made for its try stays as it is: ${home}. The tool has no film and no mark there. Nothing more is called by itself. This must be changed first: name an --out in a folder that this user may write, on a disk that gives a file a second name (NTFS on Windows). Then call the line again`)).toBe(true)
+    expect(fs.readdirSync(home)).toEqual(['a'])
+    untouched()
+    fs.rmSync(home, { recursive: true })
+
+    // 2b. A FILE OF ANOTHER STANDS AT A NAME OF THE TRY WHEN THE TRY COMES TO TAKE ITS OWN AWAY. (STAND-IN for that
+    //     moment: right after the try gave its file the second name, the test takes that name away and lays an empty
+    //     file there.) An empty file is what a file of the try can be, but this one is not the file that this call
+    //     made: the disk has other numbers for it. It stays, the try's own file goes, and no place is offered
+    let swapped: string | null = null
+    vi.spyOn(fs, 'linkSync').mockImplementation(((a: any, b: any) => {
+      realLink(a, b)
+      if (swapped === null && ofATry(b)) {
+        swapped = String(b)
+        realUnlink(b)
+        fs.writeFileSync(b, '')
+      }
+    }) as any)
+    let changed
+    try {
+      changed = await refused(P.join(o))
+    } finally {
+      vi.restoreAllMocks()
+    }
+    expect(swapped).not.toBe(null)
+    const home2 = path.dirname(swapped!)
+    expect(fs.readdirSync(home2)).toEqual(['b'])
+    expect(fs.readFileSync(swapped!, 'utf8')).toBe('')
+    expect({ code: changed.code, way: changed.way, newOut: changed.more.newOut, next: cut(changed).next, field: cut(changed).field }).toEqual({ code: 39, way: 'stop', newOut: undefined, next: null, field: null })
+    expect(changed.message.endsWith(`. No other file for --out is offered in ${dir}, where the call chose: what the try made there could not be taken away again (what stands at ${swapped} is no longer what the try made), and a join must take away what it makes. What stands at the names that the call made for its try stays as it is: ${swapped}, ${home2}. The tool has no film and no mark there. Nothing more is called by itself. This must be changed first: name an --out in a folder that this user may write, on a disk that gives a file a second name (NTFS on Windows). Then call the line again`)).toBe(true)
+    untouched()
+    fs.rmSync(home2, { recursive: true })
+
+    // 2c. A DISK THAT NUMBERS A FILE ANEW WHEN ITS FIRST BYTES LIE IN IT. (STAND-IN: the first look through the
+    //     handle of the try's file is answered with another number for the file than the disk has for it later.)
+    //     The try asks once more through the same handle when the bytes lie on the disk, and knows its file by
+    //     those numbers: it takes away all that it made, and the place passes
+    const realFstat = fs.fstatSync
+    let tryFd: number | null = null
+    let looks = 0
+    vi.spyOn(fs, 'openSync').mockImplementation(((p: any, flags: any, ...rest: any[]) => {
+      const fd = (realOpen as any)(p, flags, ...rest)
+      if (flags === 'wx' && ofATry(p)) tryFd = fd
+      return fd
+    }) as any)
+    vi.spyOn(fs, 'fstatSync').mockImplementation(((fd: any, ...rest: any[]) => {
+      const st = (realFstat as any)(fd, ...rest)
+      if (fd !== tryFd || looks++ > 0) return st
+      return Object.assign(Object.create(Object.getPrototypeOf(st)), st, { ino: st.ino + 1n })
+    }) as any)
+    let renumbered
+    try {
+      renumbered = P.tryPlace(dir)
+    } finally {
+      vi.restoreAllMocks()
+    }
+    expect(looks).toBe(2)
+    expect(renumbered).toEqual({ no: null, stays: [] })
+    expect(fs.readdirSync(dir)).toEqual(['three.mp4.unfinished.lock'])
+    untouched()
+
+    // 3. WHAT THE TRY MADE CANNOT BE TAKEN AWAY AGAIN. (STAND-IN: the system refuses it with EPERM, as in a folder
+    //    in which a user may make a file and may not take one away.) The place did not pass: none is offered, the
+    //    way on is stop, and the words name whole what stays
+    const kept = new Set<string>()
+    vi.spyOn(fs, 'unlinkSync').mockImplementation(((p: any) => {
+      if (ofATry(p)) {
+        kept.add(String(p))
+        throw Object.assign(new Error('EPERM: operation not permitted, unlink'), { code: 'EPERM', syscall: 'unlink', errno: -1 })
+      }
+      return realUnlink(p)
+    }) as any)
+    let stuck
+    try {
+      stuck = await refused(P.join({ ...o, patience: [1, 1] }))
+    } finally {
+      vi.restoreAllMocks()
+    }
+    expect({ code: stuck.code, way: stuck.way, newOut: stuck.more.newOut, next: cut(stuck).next, field: cut(stuck).field }).toEqual({ code: 39, way: 'stop', newOut: undefined, next: null, field: null })
+    expect(kept.size).toBe(2)
+    const home3 = path.dirname([...kept][0])
+    expect(stuck.message.endsWith(`. No other file for --out is offered in ${dir}, where the call chose: what the try made there could not be taken away again (the system says EPERM at unlink), and a join must take away what it makes. What stands at the names that the call made for its try stays as it is: ${path.join(home3, 'b')}, ${path.join(home3, 'a')}, ${home3}. The tool has no film and no mark there. Nothing more is called by itself. This must be changed first: name an --out in a folder that this user may write, on a disk that gives a file a second name (NTFS on Windows). Then call the line again`)).toBe(true)
+    expect(fs.readdirSync(home3).sort()).toEqual(['a', 'b'])
+    untouched()
+    fs.rmSync(home3, { recursive: true })
+    expect(fs.readdirSync(dir)).toEqual(['three.mp4.unfinished.lock'])
+
+    // 4. ANOTHER PLACE FOR --scratch is tried in the same way: in a folder of the try's own inside the place that
+    //    was named. The place that is offered is never made and never taken away
+    const scratch = path.join(root, 'scratch-b')
+    const tools = path.join(scratch, P.SCRATCH_HOME)
+    fs.mkdirSync(tools, { recursive: true, mode: 0o700 })
+    fs.writeFileSync(path.join(tools, 'sweep.lock'), goneLine)
+    const seen4 = watch()
+    let other
+    try {
+      other = await refused(P.sums({ repo: origin, branch: BRANCH, scratch }))
+    } finally {
+      vi.restoreAllMocks()
+    }
+    const place = path.join(scratch, 'film-parts-place-2')
+    expect({ code: other.code, way: other.way, newScratch: other.more.newScratch }).toEqual({ code: 39, way: 'new-scratch', newScratch: place })
+    expect(seen4.folders.includes(place)).toBe(false)
+    const homes4 = seen4.folders.filter((p) => ofATry(p))
+    expect(homes4.map((p) => path.dirname(p))).toEqual([scratch])
+    expect(pairs(seen4.links)).toEqual([`${path.join(homes4[0], 'a')} -> ${path.join(homes4[0], 'b')}`])
+    expect(fs.readdirSync(scratch)).toEqual([P.SCRATCH_HOME])
+    expect(fs.readFileSync(path.join(tools, 'sweep.lock'), 'utf8')).toBe(goneLine)
+
+    // 5. THE TRY BY ITSELF, as the library carries it out for its tests: it says no and names nothing where the
+    //    folder is not there, and it leaves a folder as it found it where it passes
+    expect(P.tryPlace(path.join(root, 'not there'))).toEqual({ no: 'the system says ENOENT at mkdir there', stays: [] })
+    expect(P.tryPlace(dir)).toEqual({ no: null, stays: [] })
+    expect(fs.readdirSync(dir)).toEqual(['three.mp4.unfinished.lock'])
+    untouched()
+  }, 240_000)
+
+  it('a name beside the film is free only where the disk itself finds nothing at it and at the names that a join lays beside it, and where no name of the folder is the same without regard to the case of its letters (the eighth look, on Order 656 ruling 1 and Order 657 ruling 11): a name that is taken in either way is passed over, the next one is offered, and its line joins the film there', async () => {
+    const { origin, f } = await theSending()
+    const root = room()
+    const dir = path.join(root, 'd')
+    fs.mkdirSync(dir)
+    const out = path.join(dir, 'three.mp4')
+    fs.writeFileSync(`${out}.unfinished.lock`, goneLine)
+    // (what stands in the folder under names that differ from the tool's next names by the case of letters alone: a
+    // film of another, and the mark of a join of another beside a third name)
+    const others: [string, string][] = [
+      ['THREE.2.MP4', 'a film of another\n'],
+      ['Three.3.mp4.UNFINISHED.LOCK', 'the mark of a join of another\n'],
+    ]
+    for (const [name, bytes] of others) fs.writeFileSync(path.join(dir, name), bytes)
+    const scratch = path.join(root, 'scratch')
+    const told = cli(['join', '--repo', origin, '--branch', BRANCH, '--name', NAME, '--out', out, '--scratch', scratch])
+    const offered = path.join(dir, 'three.4.mp4')
+    expect({ code: told.code, way: told.last?.way, newOut: told.last?.newOut }).toEqual({ code: 39, way: 'new-out', newOut: offered })
+    const line = cut({ message: told.last.error })
+    expect(line.shell).toBe(SHELL_HERE)
+    // THE LINE IS RUN AS IT STANDS: the film lies at the name that was free, and what others had there is as it was
+    for (const r of runLine(line.next!, line.shell!, () => fs.rmSync(offered, { force: true }))) {
+      expect({ shell: r.shell, code: r.code, err: r.code === 0 ? '' : r.err }).toEqual({ shell: r.shell, code: 0, err: '' })
+      expect(r.last).toMatchObject({ ok: true, state: 'DONE', partsFetched: 3, way: 'done' })
+    }
+    expect(fs.readFileSync(offered).equals(f.files.get(NAME)!)).toBe(true)
+    for (const [name, bytes] of others) expect(fs.readFileSync(path.join(dir, name), 'utf8')).toBe(bytes)
+    expect(fs.readdirSync(dir).sort()).toEqual(['THREE.2.MP4', 'Three.3.mp4.UNFINISHED.LOCK', 'three.4.mp4', 'three.mp4.unfinished.lock'])
+    console.log(`MEASURED (${process.platform}) beside THREE.2.MP4 and Three.3.mp4.UNFINISHED.LOCK the way on named three.4.mp4, and its line, run as it stands in ${line.shell}, joined the film there: ${line.next}`)
+
+    // STAND-IN for a name that the disk knows and the list of the folder does not show (Windows knows a file by a
+    // short name as well): the list of this folder is handed out without one name. The disk is asked at the name
+    // itself and at what a join lays beside it, so the name is passed over all the same
+    const dir2 = path.join(root, 'e')
+    fs.mkdirSync(dir2)
+    const out2 = path.join(dir2, 'three.mp4')
+    fs.writeFileSync(`${out2}.unfinished.lock`, goneLine)
+    const hidden = 'three.2.mp4.unfinished'
+    fs.writeFileSync(path.join(dir2, hidden), 'what a join of another wrote\n')
+    const realList = fs.readdirSync
+    vi.spyOn(fs, 'readdirSync').mockImplementation(((p: any, ...rest: any[]) => {
+      const names = (realList as any)(p, ...rest)
+      return path.resolve(String(p)) === dir2 && Array.isArray(names) ? names.filter((n: unknown) => n !== hidden) : names
+    }) as any)
+    let e2
+    try {
+      e2 = await refused(P.join({ repo: origin, branch: BRANCH, name: NAME, out: out2, scratch }))
+    } finally {
+      vi.restoreAllMocks()
+    }
+    expect({ code: e2.code, way: e2.way, newOut: e2.more.newOut }).toEqual({ code: 39, way: 'new-out', newOut: path.join(dir2, 'three.3.mp4') })
+    expect(fs.readFileSync(path.join(dir2, hidden), 'utf8')).toBe('what a join of another wrote\n')
+    expect(fs.readdirSync(dir2).sort()).toEqual([hidden, 'three.mp4.unfinished.lock'])
+  }, 240_000)
+
+  it('the line is part of the offer (the eighth look, on Order 656 ruling 1): a new place is offered only together with its whole line for the shell that the words name, and where no line can be written no place is offered, no typed value stands and the way on is stop. A name that Windows can give a folder has a line also where it holds a sign that cannot be seen: the sign stands in the line as [char] with its number, and the line run as it stands joins the film', async () => {
+    const { origin, f } = await theSending()
+    const root = room()
+    const scratch = path.join(root, 'scratch')
+    // 1. A FOLDER WHOSE NAME HOLDS THE SIGN 7f, which cannot be seen and which Windows takes in a name: the line of
+    //    this system holds no such sign itself, and it is run as it stands
+    const dir = path.join(root, 'with\x7fsign')
+    fs.mkdirSync(dir)
+    const out = path.join(dir, 'three.mp4')
+    fs.writeFileSync(`${out}.unfinished.lock`, goneLine)
+    const told = cli(['join', '--repo', origin, '--branch', BRANCH, '--name', NAME, '--out', out, '--scratch', scratch])
+    const offered = path.join(dir, 'three.2.mp4')
+    expect({ code: told.code, way: told.last?.way, newOut: told.last?.newOut }).toEqual({ code: 39, way: 'new-out', newOut: offered })
+    const line = cut({ message: told.last.error })
+    expect(line.shell).toBe(process.platform === 'win32' ? 'PowerShell' : 'bash')
+    expect(line.next).toContain(process.platform === 'win32' ? "with' + [char]0x007F + 'sign" : 'with\\x7fsign')
+    expect(/[\x00-\x1f\x7f-\x9f]/.test(line.next!)).toBe(false)
+    for (const r of runLine(line.next!, line.shell!, () => fs.rmSync(offered, { force: true }))) {
+      expect({ shell: r.shell, code: r.code, err: r.code === 0 ? '' : r.err }).toEqual({ shell: r.shell, code: 0, err: '' })
+      expect(r.last).toMatchObject({ ok: true, state: 'DONE', partsFetched: 3, way: 'done' })
+    }
+    expect(fs.readFileSync(offered).equals(f.files.get(NAME)!)).toBe(true)
+    console.log(`MEASURED (${process.platform}) a folder with the sign 7f in its name: the line of the way on, run as it stands in ${line.shell}, joined the film there: ${line.next}`)
+
+    // 2. THE LINE FOR PowerShell OF THE SAME FOLDER, on every system. (STAND-IN where this is not Windows: the
+    //    library is told that the system is Windows, and writes the line that it writes there.)
+    const o = { repo: origin, branch: BRANCH, name: NAME, out, scratch, platform: 'win32' }
+    const e = await refused(P.join(o))
+    const third = path.join(dir, 'three.3.mp4')
+    expect({ code: e.code, way: e.way, newOut: e.more.newOut, shell: cut(e).shell }).toEqual({ code: 39, way: 'new-out', newOut: third, shell: 'PowerShell' })
+    const ps = (v: string) => `'${v.replace(/'/g, "''")}'`
+    const [before, after] = third.split('\x7f')
+    expect(cut(e).next).toBe(['node', ps(TOOL), 'join', '--repo', ps(origin), '--branch', ps(BRANCH), '--name', ps(NAME), '--out', `(${ps(before)} + [char]0x007F + ${ps(after)})`, '--scratch', ps(scratch)].join(' '))
+    console.log(`${process.platform === 'win32' ? 'MEASURED' : 'STAND-IN'} (${process.platform}) the line for PowerShell of a folder with the sign 7f in its name, as the tool printed it: ${cut(e).next}`)
+
+    // 3. WHERE NO LINE CAN BE WRITTEN, NO PLACE IS OFFERED. (STAND-IN, on a system that is not Windows: a folder with
+    //    a double quote in its name, which no folder on Windows can have, and the library told that the system is
+    //    Windows.) No typed value stands, the place is not even tried, and the words name what must be changed
+    if (process.platform !== 'win32') {
+      const dirQ = path.join(root, 'with "a quote"')
+      fs.mkdirSync(dirQ)
+      const outQ = path.join(dirQ, 'three.mp4')
+      fs.writeFileSync(`${outQ}.unfinished.lock`, goneLine)
+      const made: string[] = []
+      const realMkdir = fs.mkdirSync
+      vi.spyOn(fs, 'mkdirSync').mockImplementation(((p: any, ...rest: any[]) => {
+        made.push(String(p))
+        return (realMkdir as any)(p, ...rest)
+      }) as any)
+      let none
+      try {
+        none = await refused(P.join({ ...o, out: outQ }))
+      } finally {
+        vi.restoreAllMocks()
+      }
+      expect({ code: none.code, way: none.way, newOut: none.more.newOut, next: cut(none).next, field: cut(none).field }).toEqual({ code: 39, way: 'stop', newOut: undefined, next: null, field: null })
+      expect(none.message.endsWith(`. No other file for --out is offered in ${dirQ}, where the call chose: the next line cannot be written whole for PowerShell, because the value of --out is empty or holds a double quote, a sign below the blank (a tab, a line end and their like) or half a sign, or a blank and a backslash at its end, which the versions of PowerShell do not hand on alike. Nothing more is called by itself. This must be changed first: write the value of --out without that (no name of a file or a folder on Windows is empty or holds a double quote or a sign below the blank). Then call the line again`)).toBe(true)
+      expect(made.filter((p) => ofATry(p))).toEqual([])
+      expect(fs.readdirSync(dirQ)).toEqual(['three.mp4.unfinished.lock'])
+      // (the same folder on this system, where sh takes a double quote between single quotes: the place is offered)
+      const here = await refused(P.join({ ...o, out: outQ, platform: undefined }))
+      expect({ way: here.way, newOut: here.more.newOut, shell: cut(here).shell }).toEqual({ way: 'new-out', newOut: path.join(dirQ, 'three.2.mp4'), shell: 'sh' })
+    }
+    // A TYPED VALUE NEVER STANDS WITHOUT ITS LINE: the help says both in one sentence each
+    const help = cli(['help']).out.replace(/\s+/g, ' ')
+    expect(help).toContain('The line is part of the offer: where it cannot be written whole, no place is offered and the way is stop.')
+    expect(help).toContain('Every name that Windows can give a file has a line, but one with half of a two-part sign alone, which no line can carry; a value with a double quote or a sign below the blank has none.')
+  }, 240_000)
+
+  it('what the tool does not know is never said again (the eighth look, on Order 656 ruling 3): the field word of the last line of JSON carries one of the tool\'s own words or null, and a word, a switch or a value that is none of the tool\'s stands neither in the words of the refusal nor in any field', () => {
+    const root = room()
+    const raw = 'Zq7-typed-by-mistake'
+    // (an origin that is never reached)
+    const origin = path.join(root, 'origin.git')
+    const noWord = /^film-parts was called with a word that is none of its own, and nothing was done; what stood there is not shown\. Its words are send, join, sums, plan and help$/
+    const calls: [string[], string | null, RegExp][] = [
+      [[raw], null, noWord],
+      [[raw, '--repo', origin], null, noWord],
+      [[`--${raw}`], null, noWord],
+      [['join', `--${raw}`, 'x'], 'join', /^join does not know what stands at place 1 after the word, which is not shown; its switches are --repo, --branch, --name, --out, /],
+      [['join', '--repo', origin, raw], 'join', /^join does not know what stands at place 3 after the word, which is not shown; its switches are --repo, /],
+      [['sums', '--repo', origin, '--branch', BRANCH, `--${raw}=1`], 'sums', /^sums does not know what stands at place 5 after the word, which is not shown; its switches are --repo, /],
+      [['send', '--film', root, '--clone', path.join(root, 'parts'), '--branch', BRANCH, '--tries', raw], 'send', /^--tries wants a whole number of at most 15 digits; what stood there is not shown\. /],
+      [['plan', '--bytes', `12,${raw}`], 'plan', /^--bytes wants a whole number of at most 15 digits; what stood there is not shown\. /],
+      [['sums', '--repo', origin, '--branch', `${raw} with a blank`], 'sums', /^--branch wants a branch name in plain ASCII without spaces; what stood there is not shown$/],
+    ]
+    for (const [args, word, says] of calls) {
+      const r = cli(args, root)
+      expect({ args, code: r.code, said: r.last?.code, word: r.last?.word, way: r.last?.way }).toEqual({ args, code: 2, said: 2, word, way: 'stop' })
+      expect(r.last.error).toMatch(says)
+      expect(Object.keys(r.last)).toEqual(['tool', 'version', 'word', 'ok', 'code', 'error', 'way'])
+      expect({ args, shown: `${r.out}${r.err}`.includes(raw) }).toEqual({ args, shown: false })
+    }
+    // THE TOOL'S OWN WORDS stand in the field as they are, and a call without a word carries null
+    for (const word of ['send', 'join', 'sums', 'plan']) expect(cli([word], root).last).toMatchObject({ word, ok: false, code: 2, way: 'stop' })
+    expect(cli([], root).last).toMatchObject({ word: null, ok: false, code: 2, way: 'stop' })
+    expect(cli(['plan', '--bytes', '100000000'], root).last).toMatchObject({ word: 'plan', ok: true, way: 'done' })
+    // nothing was made
+    expect(fs.readdirSync(root)).toEqual([])
+    // the help says it in one sentence
+    expect(cli(['help']).out.replace(/\s+/g, ' ')).toContain("What the tool does not know (a word, a switch, what stands where a number belongs) is never said again, in the words or in the last line: the field word carries one of the tool's own words, or null.")
   })
 })
