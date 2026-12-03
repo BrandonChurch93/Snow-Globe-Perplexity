@@ -164,14 +164,14 @@ function word(args: string[]): string {
 }
 const gitFails = (stderr: string) => Promise.resolve({ code: 128, stdout: Buffer.alloc(0), stderr, stalled: false, missing: false })
 /** git as it is, with every call written down; `on` may answer in its place (a push that fails, a call that dies). */
-function watched(on?: (w: string, args: string[], n: number) => ReturnType<Git> | undefined) {
+function watched(on?: (w: string, args: string[], n: number, o: any) => ReturnType<Git> | undefined) {
   const calls: string[][] = []
   const count = new Map<string, number>()
   const git: Git = (args, o) => {
     const w = word(args)
     calls.push(args)
     count.set(w, (count.get(w) ?? 0) + 1)
-    return on?.(w, args, count.get(w)!) ?? P.runGit(args, o)
+    return on?.(w, args, count.get(w)!, o) ?? P.runGit(args, o)
   }
   return { git, calls, words: () => new Set(calls.map(word)), of: (w: string) => calls.filter((a) => word(a) === w) }
 }
@@ -204,6 +204,28 @@ function gitFolders(dir: string): { dir: string; refs: string[]; objects: string
   }
   walk(dir)
   return found
+}
+/**
+ * A LOOK INTO THE GIT FOLDER OF A CALL OF SEND. Every call makes a git folder of its own and takes it away at its
+ * end, so nothing can be looked at there afterwards. This is git as it is (or as `inner` gives it), with a look
+ * into that folder after each of the call's steps: where it lies, its names, and all that it holds. What the last
+ * look saw is what stood there when the call ended.
+ */
+function lookedInto(inner: Git = P.runGit) {
+  let last: { dir: string; refs: string[]; objects: string[] } | null = null
+  const git: Git = async (args, o) => {
+    const r = await inner(args, o)
+    const dir = o?.gitDir
+    if (dir && path.basename(dir) !== 'film-parts-read' && fs.existsSync(path.join(dir, 'HEAD'))) last = gitFolders(dir).find((x) => x.dir === dir) ?? last
+    return r
+  }
+  return {
+    git,
+    atTheEnd: () => {
+      if (!last) throw new Error('the call made no git folder')
+      return last
+    },
+  }
 }
 const allOf = (origin: string, ref: string) => new Set(g(origin, ['rev-list', '--objects', ref]).split('\n').filter(Boolean).map((l) => l.split(' ')[0]))
 /** Every file under a folder with its size and sum: to see that nothing in it changed. */
@@ -557,9 +579,10 @@ describe('film-parts: send, sums and join', () => {
     expect(m.files.map((x: any) => x.parts.length).sort()).toEqual([1, 3, 4])
     // the finished mark names the manifest's sum
     expect(JSON.parse(head.get(P.DONE_PATH)!.toString('utf8'))).toMatchObject({ done: true, manifestSha256: sha256(mBytes), parts: 8 })
-    // the parts folder was made by git init, holds the one branch, and no part stays in it
-    expect(gitFolders(clone)[0].refs).toEqual([`refs/heads/${BRANCH}`])
-    expect(P.dirBytes(clone)).toBeLessThan(40_000)
+    // when the call has ended the parts folder holds its mark alone: the git folder of the call went with it, and
+    // no part stays
+    expect(fs.readdirSync(clone)).toEqual(['film-parts.json'])
+    expect(P.dirBytes(clone)).toBe(Buffer.byteLength(P.PARTS_FOLDER_MARK))
 
     // sums: every part and every whole file, nothing kept
     const scratch = path.join(root, 'scratch')
@@ -666,8 +689,8 @@ describe('film-parts: send, sums and join', () => {
       expect(r.state).toBe('DONE')
       if (where === clone) {
         expect(r.sent).toMatchObject({ parts: 6, bytes: 6800 - 2 * PART, pushes: 4 })
-        // the two parts the broken push had cut were still there and are not cut again
-        expect(r.sent.cutParts).toBe(4)
+        // the two parts that the broken push had cut went with the git folder of that call: they are cut again
+        expect(r.sent.cutParts).toBe(6)
       } else expect(r.sent).toMatchObject({ parts: 0, pushes: 0 })
       expect(again.words().has('clone')).toBe(false)
     }
@@ -683,15 +706,15 @@ describe('film-parts: send, sums and join', () => {
     expect((await P.sums({ repo: origin, branch: BRANCH })).ok).toBe(true)
   })
 
-  it('a push that arrived although the command died during it: its parts go no second time, and what was kept of them is taken away', async () => {
+  it('a push that arrived although the command died during it: its parts go no second time, and nothing of them stays in the parts folder', async () => {
     const root = room()
     const origin = makeOrigin(root)
     const f = makeFilm(root, THREE())
     const clone = path.join(root, 'parts')
     // the third push leaves the machine whole and origin takes it; the command is dead before it hears of that
-    const w = watched((word_, args, n) => {
+    const w = watched((word_, args, n, o) => {
       if (word_ !== 'push' || n !== 3) return undefined
-      return P.runGit(args, { gitDir: path.join(clone, '.git') }).then((r) => {
+      return P.runGit(args, o).then((r) => {
         expect(r.code).toBe(0)
         throw new Error('the machine went down')
       })
@@ -700,17 +723,15 @@ describe('film-parts: send, sums and join', () => {
     const before = headOf(origin)!
     const arrived = [...treeAt(origin, before)].filter(([p]) => p.endsWith('.part'))
     expect(arrived.length).toBe(4)
-    // the two parts of that push are still in the parts folder, as the dead command left them
-    const kept = gitFolders(clone)[0].objects
-    expect(arrived.filter(([, oid]) => kept.includes(oid)).length).toBe(2)
+    // nothing of that push stays in the parts folder: the git folder of the call went with the call
+    expect(fs.readdirSync(clone)).toEqual(['film-parts.json'])
     const again = watched()
     const r = await sendIt(f, origin, clone, { git: again.git }).run
     expect(r.state).toBe('DONE')
     const arrivedBytes = arrived.reduce((sum, [, oid]) => sum + Number(g(origin, ['cat-file', '-s', oid])), 0)
     expect(r.sent).toMatchObject({ parts: 4, bytes: 6800 - arrivedBytes, pushes: 3, cutParts: 4 })
     expect(again.of('push').length).toBe(3)
-    const after = gitFolders(clone)[0].objects
-    for (const [p, oid] of treeAt(origin, headOf(origin)!)) if (p.endsWith('.part')) expect(after).not.toContain(oid)
+    expect(fs.readdirSync(clone)).toEqual(['film-parts.json'])
     expect(g(origin, ['merge-base', '--is-ancestor', before, r.head])).toBe('')
     expect(commitsOf(origin).length).toBe(7)
     expect((await P.sums({ repo: origin, branch: BRANCH })).ok).toBe(true)
@@ -727,14 +748,16 @@ describe('film-parts: send, sums and join', () => {
     const clone = path.join(root, 'parts-2')
     const fresh = watched()
     // even where git may fetch what it misses by itself, it has no reason to
-    const r = await sendIt(f, origin, clone, { git: (args: string[], o: any) => fresh.git(args, { ...o, env: { ...o?.env, GIT_NO_LAZY_FETCH: '0' } }) }).run
+    const look = lookedInto((args, o) => fresh.git(args, { ...o, env: { ...o?.env, GIT_NO_LAZY_FETCH: '0' } }))
+    const r = await sendIt(f, origin, clone, { git: look.git }).run
     expect(r).toMatchObject({ ok: true, state: 'DONE' })
     expect(r.sent).toMatchObject({ parts: 4, cutParts: 4, pushes: 3 })
     // the head was fetched once, alone, without its files
     const fetches = fresh.of('fetch')
     expect(fetches.length).toBe(1)
     expect(fetches[0]).toEqual(['fetch', '--quiet', '--depth', '1', '--filter=blob:none', '--no-tags', '--upload-pack=git-upload-pack', 'origin', `+refs/heads/${BRANCH}:refs/film-parts/origin`])
-    const folder = gitFolders(clone)[0]
+    // the git folder of the call, as it stood at the call's end: the two names, and no part that origin held before
+    const folder = look.atTheEnd()
     expect(folder.refs.sort()).toEqual([`refs/film-parts/origin`, `refs/heads/${BRANCH}`])
     for (const oid of sentBefore) expect(folder.objects).not.toContain(oid)
     const ours = allOf(origin, `refs/heads/${BRANCH}`)
@@ -1607,26 +1630,30 @@ describe('film-parts: nothing is cloned, and no other branch arrives', () => {
     expect(fs.readFileSync(path.join(root, 'three.mp4')).equals(f.files.get('Exactly Three Parts.mp4')!)).toBe(true)
   })
 
-  it('send makes the parts folder with git init and takes no other branch into it', async () => {
-    const { root, origin, clone } = await ownOrigin()
+  it('send makes the git folder of a call with git init, takes no other branch into it, and takes it away with the call', async () => {
+    const { root, origin } = await ownOrigin()
     const w = watched()
+    const look = lookedInto(w.git)
     const f2 = makeFilm(root, { 'Another.mp4': randomBytes(1500) }, 'film-b')
     const clone2 = path.join(root, 'parts-b')
-    await sendIt(f2, origin, clone2, { git: w.git }).run
+    await sendIt(f2, origin, clone2, { git: look.git }).run
     expect(w.words().has('clone')).toBe(false)
-    // git init twice: the parts folder, and a small folder in its git folder for the manifest that stood on the branch
-    // before (it is read to see that the branch is the tool's own), which is gone again
-    const read = path.join(clone2, '.git', 'film-parts-read')
-    expect(w.of('init')).toEqual([['init', '--quiet', '--template=', clone2], ['init', '--quiet', '--template=', '--bare', read]])
+    // git init twice: the git folder of the call, in the tool's own folder inside the parts folder, and a small folder
+    // in it for the manifest that stood on the branch before (it is read to see that the branch is the tool's own)
+    const folder = look.atTheEnd()
+    expect(path.dirname(folder.dir)).toBe(path.join(clone2, P.SCRATCH_HOME))
+    expect(path.basename(folder.dir)).toMatch(new RegExp(`^${P.HOST}-${process.pid}-[0-9a-f]{8}$`))
+    const read = path.join(folder.dir, 'film-parts-read')
+    expect(w.of('init')).toEqual([['init', '--quiet', '--template=', '--bare', folder.dir], ['init', '--quiet', '--template=', '--bare', read]])
     expect(w.of('fetch').filter((a) => a.includes('--filter=blob:none')).length).toBe(1)
     expect(w.of('fetch').length).toBe(2)
-    expect(fs.existsSync(read)).toBe(false)
+    // what stood in it at the call's end: the two names of the tool, and nothing of another branch
     const others = new Set([...allOf(origin, 'refs/heads/main'), ...allOf(origin, 'refs/heads/other/work'), ...allOf(origin, 'refs/tags/v1')])
-    for (const dir of [clone, clone2]) {
-      const folder = gitFolders(dir)[0]
-      for (const ref of folder.refs) expect(ref === `refs/heads/${BRANCH}` || ref === 'refs/film-parts/origin').toBe(true)
-      for (const oid of folder.objects) expect(others.has(oid)).toBe(false)
-    }
+    for (const ref of folder.refs) expect(ref === `refs/heads/${BRANCH}` || ref === 'refs/film-parts/origin').toBe(true)
+    expect(folder.objects.length).toBeGreaterThan(0)
+    for (const oid of folder.objects) expect(others.has(oid)).toBe(false)
+    // and it went with the call, with the record beside it and the tool's folder around it: the mark alone stays
+    expect(fs.readdirSync(clone2)).toEqual(['film-parts.json'])
     // a folder that is another checkout, or holds other files, is not taken for the parts
     const other = path.join(root, 'someone-elses')
     spawnSync('git', ['init', '--quiet', other])
@@ -1638,10 +1665,30 @@ describe('film-parts: nothing is cloned, and no other branch arrives', () => {
     fs.mkdirSync(plain)
     fs.writeFileSync(path.join(plain, 'notes.txt'), 'x')
     expect((await refused(sendIt(f2, origin, plain).run)).message).toMatch(/is no parts folder that this tool made/)
-    // and the tool's own folder in which a branch of another name was made since is not written in either
-    const inOwn = path.join(clone2, '.git')
-    g(inOwn, ['update-ref', 'refs/heads/work', g(inOwn, ['rev-parse', `refs/heads/${BRANCH}`]).trim()])
-    expect((await refused(sendIt(f2, origin, clone2).run)).message).toMatch(/is a git folder with work of its own \(refs\/heads\/work\)/)
+    // A PARTS FOLDER OF A VERSION BEFORE 1.4.0 holds one git folder for all calls, .git. Such a folder is not read,
+    // not written and not removed, whatever stands in it: here a name of another's work, and git's lock that a
+    // hard end in the middle of a fetch left there, at which every later call of that version ended with code 39
+    const old = path.join(root, 'parts-of-before')
+    spawnSync('git', ['init', '--quiet', '--template=', old])
+    fs.writeFileSync(path.join(old, 'film-parts.json'), P.PARTS_FOLDER_MARK)
+    const inOld = path.join(old, '.git')
+    const blob2 = g(inOld, ['hash-object', '-w', '--stdin'], 'x').trim()
+    const tree2 = g(inOld, ['mktree'], `100644 blob ${blob2}\tx\n`).trim()
+    g(inOld, ['update-ref', 'refs/heads/work', g(inOld, ['commit-tree', tree2, '-m', 'work']).trim()])
+    fs.writeFileSync(path.join(inOld, 'shallow.lock'), '')
+    const asItWas = picture(old)
+    const workedIn: string[] = []
+    const w2 = watched((_word, _args, _n, o) => {
+      if (o?.gitDir) workedIn.push(o.gitDir)
+      return undefined
+    })
+    expect(await sendIt(f2, origin, old, { git: w2.git }).run).toMatchObject({ ok: true, state: 'DONE', sent: { parts: 0 } })
+    expect(picture(old)).toBe(asItWas)
+    expect(fs.readdirSync(old).sort()).toEqual(['.git', 'film-parts.json'])
+    // (no call of git was given that folder, as the folder to work in or by its name)
+    expect(workedIn.length).toBeGreaterThan(0)
+    expect(workedIn.filter((d) => d === inOld || d.startsWith(inOld + path.sep))).toEqual([])
+    expect(w2.calls.flat().filter((a) => a.includes(inOld))).toEqual([])
   })
 })
 
@@ -1738,6 +1785,14 @@ describe('film-parts: the command', () => {
     // a fetch that ran to its end between two looks: refused and removed all the same, and not said to have been ended
     expect(text).toContain('The folder is looked at many times a second for that; a fetch that has run to its end between two looks is refused and removed in the same way, and its line says that it had ended by then.')
     expect(text).toContain('(remote.<name>.promisor) ends the call with code 40 too, before anything is fetched.')
+    // a send that was ended hard: every call has a git folder of its own, what a dead call left goes by its record,
+    // no lock of git's is taken away to go on, and the one case that is left has a way on that needs no hand
+    expect(text).toContain(`Every call works in a git folder of its own, in ${P.SCRATCH_HOME} in the parts folder, with a record beside it. It goes when the call ends.`)
+    expect(text).toContain('No later call works there. The next call takes it away by its record at its start, and the same line goes on with no act by hand.')
+    expect(text).toContain("The tool takes no lock of git's away to go on in a folder. A lock that stands in the git folder of a call before its fetch is named with code 39; the same line again works in a new folder.")
+    expect(text).toContain('the system can give the number of that call to another program, and then the mark looks held (code 39). The same line with a new --clone goes on from what the branch holds, and no part is sent twice.')
+    expect(text).toContain("39 another join is at work on the target, or another send in the parts folder, or git's own lock stands in the git folder of a call before its fetch,")
+    expect(text).toContain(`and ${P.ROOM_MARGIN} bytes must be free before the head of the branch is fetched (code 13).`)
     // a folder that stays: named in the last line, and the one case in which it ends a call
     expect(text).toContain('is named there in leftBehind, with a sentence in note or on the error output.')
     expect(text).toContain('the folder of a fetched part that stays ends join and sums with code 42 before a further part is fetched beside it.')
@@ -1943,7 +1998,7 @@ describe('film-parts: nothing that is not the tool\'s own is changed or removed'
     fs.writeFileSync(path.join(pointing, '.git'), `gitdir: ${path.join(theirs, '.git')}\n`)
     const e4 = await refused(sendIt(f, origin, pointing).run)
     expect(e4.code).toBe(P.CODE.USAGE)
-    expect(e4.message).toMatch(/holds other things than the tool's mark and its git folder \(\.git\)/)
+    expect(e4.message).toMatch(/holds other things than the tool's own \(\.git\)/)
     expect(picture(theirs)).toBe(before)
     // 5. a name that is a link into the render checkout: looked at by where it really lies
     const link = path.join(root, 'a-link')
@@ -1965,13 +2020,13 @@ describe('film-parts: nothing that is not the tool\'s own is changed or removed'
     expect(fs.readdirSync(own)).toEqual(['film-parts.json'])
     expect(fs.readFileSync(path.join(own, 'film-parts.json'), 'utf8')).toBe(P.PARTS_FOLDER_MARK)
     expect(await sendIt(f, origin, own).run).toMatchObject({ ok: true, state: 'DONE', sent: { parts: 3 } })
-    expect(fs.readdirSync(own).sort()).toEqual(['.git', 'film-parts.json'])
+    expect(fs.readdirSync(own)).toEqual(['film-parts.json'])
     expect(await sendIt(f, origin, own).run).toMatchObject({ ok: true, state: 'DONE', sent: { parts: 0 } })
     // and a file of the owner's laid into it later ends the next call: the folder is the tool's alone
     fs.writeFileSync(path.join(own, 'notes.txt'), 'the owner\'s own notes')
     const e6 = await refused(sendIt(f, origin, own).run)
     expect(e6.code).toBe(P.CODE.USAGE)
-    expect(e6.message).toMatch(/holds other things than the tool's mark and its git folder \(notes\.txt\)/)
+    expect(e6.message).toMatch(/holds other things than the tool's own \(notes\.txt\)/)
     expect(fs.readFileSync(path.join(own, 'notes.txt'), 'utf8')).toBe('the owner\'s own notes')
   })
   it('a branch on origin that holds what this tool did not put there is refused, and nothing on it is rewritten or removed', async () => {
@@ -2869,16 +2924,25 @@ describe('film-parts: git goes to the address that was named, and to no other', 
         expect([w.of('ls-remote'), w.of('fetch'), w.of('push')]).toEqual([[], [], []])
         expect([headOf(named), headOf(other)]).toEqual([null, null])
       }
-      // 2. in the parts folder itself, written there after a sending: the next call ends at it
+      // 2. in the git folder of the call itself, written there by another program the moment the call has named
+      //    origin in it: the call ends at it, before origin is reached
       mine.clear()
       const named = makeOrigin(root, 'named.git')
       const other = makeOrigin(root, 'other.git')
       const clone = path.join(root, 'parts')
       const first = await sendIt(f, named, clone).run
       expect(first.state).toBe('DONE')
-      g(gitFolders(clone)[0].dir, ['config', 'remote.origin.pushurl', other])
-      const w = watched()
+      let written = 0
+      const w = watched((word_, args, _n, o) => {
+        if (word_ !== 'config' || !args.includes('remote.origin.url') || !o?.gitDir || path.basename(o.gitDir) === 'film-parts-read') return undefined
+        return P.runGit(args, o).then((r) => {
+          g(o.gitDir, ['config', 'remote.origin.pushurl', other])
+          written += 1
+          return r
+        })
+      })
       const e = await refused(sendIt(f, named, clone, { git: w.git }).run)
+      expect(written).toBe(1)
       expect(e.code).toBe(P.CODE.GIT)
       expect(e.message).toContain(`would push to ${other}, not to ${named} alone`)
       expect([w.of('ls-remote'), w.of('fetch'), w.of('push')]).toEqual([[], [], []])
@@ -3455,7 +3519,7 @@ describe('film-parts: what is fetched and read before a manifest is known has bo
     expect(m2.fetches[1].over).toBe(true)
     heldAtTheEnd(`a manifest of 96 MiB at the sending end, ended at ${P.SMALL_MOST + P.FETCH_BESIDE} bytes`, m2.fetches[1].bytes, 48 * MIB)
     expect(m2.handedOut()).toEqual([])
-    expect(fs.existsSync(path.join(clone, '.git', 'film-parts-read'))).toBe(false)
+    expect(fs.readdirSync(clone)).toEqual(['film-parts.json'])
     expect(m2.calls.filter((a) => word(a) === 'push')).toEqual([])
   })
 
@@ -3507,10 +3571,9 @@ describe('film-parts: what is fetched and read before a manifest is known has bo
     expect(m2.fetches.length).toBe(1)
     expect(m2.fetches[0].over).toBe(true)
     heldAtTheEnd(`a head of some 60 MiB at the sending end, ended at ${P.TIP_MOST} bytes`, m2.fetches[0].bytes, 40 * MIB)
-    // nothing of it stays in the parts folder, and origin stands where it stood
-    expect(fs.readdirSync(path.join(clone, '.git', 'objects', 'pack'))).toEqual([])
-    // nor git's lock on its list of shallow commits, which that fetch held when it was ended
-    expect(fs.existsSync(path.join(clone, '.git', 'shallow.lock'))).toBe(false)
+    // nothing of it stays in the parts folder: the git folder of the call went with the call, and with it git's
+    // lock on its list of shallow commits, which that fetch held when it was ended. Origin stands where it stood
+    expect(fs.readdirSync(clone)).toEqual(['film-parts.json'])
     expect(headOf(origin)).toBe(head)
     expect(head).not.toBe(before)
   })
@@ -3597,13 +3660,8 @@ describe('film-parts: what is fetched and read before a manifest is known has bo
     expect(m2.fetches.length).toBe(1)
     expect(m2.fetches[0]).toMatchObject({ over: false, code: 0 })
     expect(m2.fetches[0].bytes).toBeGreaterThan(P.TIP_MOST)
-    // nothing of it stays in the parts folder: not what it brought, not the name it was fetched to
-    expect(fs.readdirSync(path.join(clone, '.git', 'objects', 'pack'))).toEqual([])
-    // (asked of git with the word that it fetches nothing by itself: the question must not bring the commit back)
-    const inClone = (args: string[]) => spawnSync('git', ['--git-dir', path.join(clone, '.git'), ...args], { env: { ...process.env, GIT_NO_LAZY_FETCH: '1' } }).status === 0
-    expect(inClone(['cat-file', '-e', before])).toBe(false)
-    expect(inClone(['cat-file', '-e', head])).toBe(false)
-    expect(inClone(['rev-parse', '--verify', '--quiet', 'refs/film-parts/origin'])).toBe(false)
+    // nothing of it stays in the parts folder: the git folder of the call went with the call
+    expect(fs.readdirSync(clone)).toEqual(['film-parts.json'])
     expect(headOf(one.origin)).toBe(head)
     // and that folder is as good as before: when the branch stands again where this tool left it, the same line is DONE
     g(one.origin, ['update-ref', `refs/heads/${BRANCH}`, before])
@@ -3635,7 +3693,7 @@ describe('film-parts: what is fetched and read before a manifest is known has bo
     expect(m4.fetches[1]).toMatchObject({ over: false, code: 0 })
     expect(m4.fetches[1].bytes).toBeGreaterThan(P.SMALL_MOST + P.FETCH_BESIDE)
     expect(m4.handedOut()).toEqual([])
-    expect(fs.existsSync(path.join(clone2, '.git', 'film-parts-read'))).toBe(false)
+    expect(fs.readdirSync(clone2)).toEqual(['film-parts.json'])
 
     // A PART. The manifest names 1,000 bytes for it, and by its git name stands a file of 2 MiB
     const three = await ownOrigin()
@@ -3852,14 +3910,17 @@ describe('film-parts: deep folders on Windows', () => {
   it('send says in one line that a folder lies too deep, before it reads or makes anything (code 2); elsewhere depth stops nothing', async () => {
     const root = room()
     const origin = makeOrigin(root)
-    const clone = deep(root, 'parts', P.WIN_GIT_MOST - 4)
-    expect(clone.length).toBe(P.WIN_GIT_MOST - 4)
+    // the deepest git folder of a call: the tool's own folder in the parts folder, in it the folder of the call
+    // (machine, process, eight hex), and in that the small one through which another manifest is read
+    const beside = path.join('x', P.SCRATCH_HOME, `${P.HOST}-${process.pid}-00000000`, 'film-parts-read').length - 1
+    const clone = deep(root, 'parts', P.WIN_GIT_MOST + 1 - beside)
+    expect(clone.length + beside).toBe(P.WIN_GIT_MOST + 1)
     const f = makeFilm(root, { 'One.mp4': randomBytes(PART + 3) })
-    // the parts folder: its git folder (five characters more) would lie one character too deep
+    // the parts folder: that git folder would lie one character too deep
     const e = await refused(sendIt(f, origin, clone, { platform: 'win32' }).run)
     expect(e.code).toBe(P.CODE.USAGE)
-    expect(e.message).toContain(`lies too deep for git on Windows: its git folder would have ${P.WIN_GIT_MOST + 1} characters`)
-    expect(e.message).toContain('Name a shorter folder with --clone')
+    expect(e.message).toContain(`the parts folder ${clone} lies too deep for git on Windows: the deepest git folder of a call in it would have ${P.WIN_GIT_MOST + 1} characters`)
+    expect(e.message).toContain('Name a shorter one with --clone')
     expect(pinCalls(f.film)).toEqual([])
     expect(fs.existsSync(path.join(root, 'parts'))).toBe(false)
     // the render checkout: the pin check is a program that must be started in it
@@ -3875,7 +3936,8 @@ describe('film-parts: deep folders on Windows', () => {
     // one character less each, and the same lines send on that system
     const fits = makeFilm(root, { 'One.mp4': randomBytes(PART + 3) }, path.join('film-fits', 'y'.repeat(P.WIN_START_MOST - root.length - 11)))
     expect(fits.film.length).toBe(P.WIN_START_MOST)
-    const cloneFits = deep(root, 'parts-fit', P.WIN_GIT_MOST - 5)
+    const cloneFits = deep(root, 'parts-fit', P.WIN_GIT_MOST - beside)
+    expect(cloneFits.length + beside).toBe(P.WIN_GIT_MOST)
     expect(await sendIt(fits, origin, cloneFits, { platform: 'win32' }).run).toMatchObject({ ok: true, state: 'DONE' })
     // on a system without that bound the deep folders are taken as they are
     if (process.platform !== 'win32') expect(await sendIt(far, makeOrigin(root, 'second.git'), clone).run).toMatchObject({ ok: true, state: 'DONE' })
@@ -3912,7 +3974,7 @@ describe('film-parts: one send in a parts folder', () => {
     const origin = makeOrigin(root)
     const f = makeFilm(root, THREE())
     const clone = path.join(root, 'parts')
-    const mark = path.join(clone, '.git', 'film-parts.at-work')
+    const mark = path.join(clone, 'film-parts.at-work')
     // the first call is held at its first push
     let release = () => {}
     const held = new Promise<void>((r) => (release = r))
@@ -3948,7 +4010,7 @@ describe('film-parts: one send in a parts folder', () => {
     release()
     expect(await first.run).toMatchObject({ ok: true, state: 'DONE' })
     expect(fs.existsSync(mark)).toBe(false)
-    expect(fs.readdirSync(clone).sort()).toEqual(['.git', 'film-parts.json'])
+    expect(fs.readdirSync(clone)).toEqual(['film-parts.json'])
     // a call that was ended hard leaves its mark: the next call sees that the process is gone and takes it over
     fs.writeFileSync(mark, `${P.HOST} 2147483646 2026-01-01T00:00:00.000Z\n`)
     expect(await sendIt(f, origin, clone, { alive: () => false }).run).toMatchObject({ ok: true, state: 'DONE' })
@@ -4089,48 +4151,78 @@ describe('film-parts: tidying up never takes the place of a call\'s answer', () 
     }
   })
 
-  it.runIf(can)('send: the folder through which another manifest was read stays when the system holds it; the sending goes on to DONE, and a later call that needs that folder says so with code 42', async () => {
+  it.runIf(can)('send: a git folder of a call that the system does not let go stays and is named beside the answer; the sending goes on to DONE, later calls work in folders of their own, and it goes with the first call after the system lets go', async () => {
     const { root, origin, result } = await sentThree()
     const releases: (() => Promise<void>)[] = []
-    /** git as it is; the folder that the fetch of a manifest filled is held */
+    /** git as it is; the folder that the fetch of a manifest filled is held, once */
     const holding: Git = async (args, o) => {
       const r = await P.runGit(args, o)
       if (word(args) === 'fetch' && path.basename(o.gitDir) === 'film-parts-read' && !releases.length) releases.push(holdFolder(path.join(o.gitDir, 'objects')))
       return r
     }
     try {
-      // a new sending from a parts folder that never saw the one before: its manifest is read from origin
+      // a new sending from a parts folder that never saw the one before: its manifest is read from origin, through
+      // a small folder inside the git folder of the call
       const second = makeFilm(root, { 'Second Take.mp4': randomBytes(2 * PART + 1) }, 'film-2')
       const clone = path.join(root, 'parts-2')
+      const home = path.join(clone, P.SCRATCH_HOME)
       const r: any = await sendIt(second, origin, clone, { git: holding, tidyMs: 300 }).run
       expect(releases.length).toBe(1)
       expect(r).toMatchObject({ ok: true, state: 'DONE', parts: 3, whole: true })
-      expect(r.note).toMatch(/^the folder through which the manifest that stood on the branch was read, .*film-parts-read could not be taken away: the system says E[A-Z]+ at [a-z]+\./)
-      expect(r.leftBehind).toEqual([path.join(clone, '.git', 'film-parts-read')])
+      // the git folder of that call stays, with its record, and is named beside the answer
+      const left = fs.readdirSync(home).filter((n) => !n.endsWith('.owner'))
+      expect(left.length).toBe(1)
+      const stays = [left[0], `${left[0]}.owner`]
+      expect(fs.readdirSync(home).sort()).toEqual(stays)
+      expect(r.note).toMatch(/^the git folder of this call .* could not be taken away: the system says E[A-Z]+ at [a-z]+\. It stays where it is, which costs room and nothing else$/)
+      expect(r.leftBehind).toEqual([path.join(home, left[0])])
       expect(g(origin, ['merge-base', '--is-ancestor', result.head, r.head])).toBe('')
       expect(await P.sums({ repo: origin, branch: BRANCH })).toMatchObject({ ok: true, state: 'DONE', parts: 3 })
-      // the same line again needs no such folder: nothing is sent, DONE, no note
+      // the same line again works in a git folder of its own: nothing is sent, DONE, no note; the held one stays
       const again: any = await sendIt(second, origin, clone, { tidyMs: 300 }).run
-      expect(again).toMatchObject({ ok: true, state: 'DONE', sent: { pushes: 0 } })
+      expect(again).toMatchObject({ ok: true, state: 'DONE', sent: { pushes: 0 }, leftoversRemoved: 0 })
       expect(again.note).toBeUndefined()
-      // a third sending from a folder that holds the held one: it cannot read through it, says so, and sends nothing
+      expect(fs.readdirSync(home).sort()).toEqual(stays)
+      // a third sending from that parts folder reads the manifest that stands on the branch through a fresh folder
+      // in its own git folder: the held one is in nobody's way
       const third = makeFilm(root, { 'Third Take.mp4': randomBytes(PART + 7) }, 'film-3')
-      g(path.join(clone, '.git'), ['update-ref', '-d', `refs/heads/${BRANCH}`])
-      for (const oid of new Set(treeAt(origin, r.head).values())) fs.rmSync(path.join(clone, '.git', 'objects', oid.slice(0, 2), oid.slice(2)), { force: true })
+      const r3: any = await sendIt(third, origin, clone, { tidyMs: 300 }).run
+      expect(r3).toMatchObject({ ok: true, state: 'DONE', parts: 2, whole: true, leftoversRemoved: 0 })
+      expect(r3.note).toBeUndefined()
+      expect(fs.readdirSync(home).sort()).toEqual(stays)
+      // the system lets go: the next call takes that folder away by its record, and says so
+      for (const release of releases.splice(0)) await release()
+      const s4 = sendIt(third, origin, clone)
+      expect(await s4.run).toMatchObject({ ok: true, state: 'DONE', sent: { pushes: 0 }, leftoversRemoved: 1 })
+      expect(s4.lines).toContain(`1 git folder that an earlier call left in ${clone} was taken away`)
+      expect(fs.readdirSync(clone)).toEqual(['film-parts.json'])
+
+      // WITHIN ONE CALL that small folder is needed a second time when the branch moved under the call: the
+      // manifest is read again, through a fresh one. Where the first is still held the call ends with code 42 and
+      // sends nothing, and the same line again works in a git folder of its own
+      const fourth = makeFilm(root, { 'Fourth Take.mp4': randomBytes(PART + 9) }, 'film-4')
+      const clone4 = path.join(root, 'parts-4')
       const head = headOf(origin)
-      const w = watched()
-      const e = await refused(sendIt(third, origin, clone, { git: w.git, tidyMs: 300 }).run)
+      let pushes = 0
+      const moved: Git = async (args, o) => {
+        // (the first push is answered as origin answers when the branch moved meanwhile)
+        if (word(args) === 'push' && ++pushes === 1) return gitFails(' ! [rejected]        the commit -> film/4k-parts (fetch first)')
+        return holding(args, o)
+      }
+      const e = await refused(sendIt(fourth, origin, clone4, { git: moved, tidyMs: 300 }).run)
+      expect(releases.length).toBe(1)
       expect(e.code).toBe(P.CODE.DISK)
       expect(e.code).toBe(42)
-      expect(e.message).toMatch(/film-parts-read could not be taken away: the system says E[A-Z]+ at [a-z]+\. .*A call before left it, and the manifest that stands on film\/4k-parts must be read through a fresh one: nothing is sent/)
-      expect(w.of('push').length).toBe(0)
+      expect(e.message).toMatch(/film-parts-read could not be taken away: the system says E[A-Z]+ at [a-z]+\. .*An earlier look of this call left it, and the manifest that stands on film\/4k-parts must be read through a fresh one: nothing is sent\. Call the same line again: it works in a git folder of its own/)
+      expect(pushes).toBe(1)
       expect(headOf(origin)).toBe(head)
-      // the system lets go: the same line sends
+      // the same line again, while the system still holds that folder: DONE
+      const r4: any = await sendIt(fourth, origin, clone4, { tidyMs: 300 }).run
+      expect(r4).toMatchObject({ ok: true, state: 'DONE', parts: 2, whole: true })
+      expect(r4.note).toBeUndefined()
       for (const release of releases.splice(0)) await release()
-      const r3: any = await sendIt(third, origin, clone).run
-      expect(r3).toMatchObject({ ok: true, state: 'DONE', parts: 2, whole: true })
-      expect(r3.note).toBeUndefined()
-      expect(fs.existsSync(path.join(clone, '.git', 'film-parts-read'))).toBe(false)
+      expect(await sendIt(fourth, origin, clone4).run).toMatchObject({ ok: true, state: 'DONE', sent: { pushes: 0 }, leftoversRemoved: 1 })
+      expect(fs.readdirSync(clone4)).toEqual(['film-parts.json'])
     } finally {
       for (const release of releases) await release()
     }
@@ -4869,132 +4961,543 @@ describe('film-parts: a mark changes hands under the right to it, and is never a
   })
 })
 
-describe("film-parts: git's own lock in the parts folder", () => {
-  /**
-   * git as it is, but a fetch ends as one does that is ended in the way that cannot be refused, which on Windows
-   * is every end of a tree: the lock that a fetch with --depth holds while its pack arrives stays in the git
-   * folder. The answer is what the tool's own run gives for such a fetch.
-   */
-  const endedHard = (lock: string, how: Record<string, boolean>) =>
-    watched((word_) => {
-      if (word_ !== 'fetch') return undefined
-      fs.writeFileSync(lock, '')
-      return Promise.resolve({ code: -1, stdout: Buffer.alloc(0), stderr: '', stalled: false, timeUp: false, atWord: false, over: false, missing: false, ...how })
-    })
+/** The line of a send as a command, as Claude Code calls it on the PC, with the sizes of these tests. */
+const lineOf = (f: Film, origin: string, clone: string) => ['send', '--film', f.film, '--clone', clone, '--repo', origin, '--branch', BRANCH, '--part-bytes', String(PART), '--push-bytes', String(2 * PART), '--gap', '0', '--minutes', '0']
+/** The tool as a command that runs on beside the test. */
+function startCli(args: string[], o: { cwd?: string; env?: Record<string, string> } = {}) {
+  const child = spawn(process.execPath, [TOOL, ...args], { cwd: o.cwd, env: { ...process.env, ...o.env }, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true })
+  let out = ''
+  let err = ''
+  child.stdout.on('data', (c) => (out += c))
+  child.stderr.on('data', (c) => (err += c))
+  const ended = new Promise<number | string | null>((r) => child.once('exit', (code, signal) => r(code ?? signal)))
+  return { pid: child.pid!, ended, out: () => out, err: () => err }
+}
+/**
+ * THE END FROM OUTSIDE THAT NOTHING CAN ANSWER, as a power cut gives it or an end of the whole tree: the program
+ * and all that it started, at once, with no word to any of them. The program itself goes first, so that no line
+ * of its own ending can run; then every program that had it as a forebear when the list was read. On Windows the
+ * system's own taskkill ends the tree as a whole. `also` names programs that the test itself knows by number (the
+ * one that holds git): they end in the same way, whether the system still counts them to that tree or not.
+ */
+function endTreeHard(pid: number, ...also: number[]) {
+  if (process.platform === 'win32') {
+    spawnSync(path.join(process.env.SystemRoot || process.env.windir || 'C:\\Windows', 'System32', 'taskkill.exe'), ['/T', '/F', '/PID', String(pid)], { windowsHide: true })
+    for (const p of also) endNow(p)
+    return
+  }
+  const rows = spawnSync('ps', ['-A', '-o', 'pid=', '-o', 'ppid='], { encoding: 'utf8' })
+    .stdout.split('\n')
+    .map((l) => l.trim().split(/\s+/).map(Number))
+    .filter((r) => r.length === 2 && r.every((n) => Number.isSafeInteger(n) && n > 0))
+  const family = [pid]
+  for (let i = 0; i < family.length; i++) for (const [p, parent] of rows) if (parent === family[i] && !family.includes(p)) family.push(p)
+  for (const p of [...family, ...also]) endNow(p)
+}
+/** Waits for what `check` gives, and says what did not come. */
+async function until<T>(what: string, check: () => T | null | undefined | false | '', ms = 120_000): Promise<T> {
+  for (const end = Date.now() + ms; ; ) {
+    const v = check()
+    if (v) return v
+    if (Date.now() > end) throw new Error(`${what} did not come within ${ms} ms`)
+    await new Promise((r) => setTimeout(r, 20))
+  }
+}
+/** Every file under a folder, by its path from there (with /) and its bytes. */
+function filesIn(dir: string): { name: string; bytes: number }[] {
+  const out: { name: string; bytes: number }[] = []
+  const walk = (d: string, rel: string) => {
+    let names: fs.Dirent[] = []
+    try {
+      names = fs.readdirSync(d, { withFileTypes: true })
+    } catch {
+      return
+    }
+    for (const e of names) {
+      if (e.isDirectory()) walk(path.join(d, e.name), `${rel}${e.name}/`)
+      else {
+        try {
+          out.push({ name: `${rel}${e.name}`, bytes: fs.statSync(path.join(d, e.name)).size })
+        } catch {
+          // a file that went away between the two looks
+        }
+      }
+    }
+  }
+  walk(dir, '')
+  return out.sort((a, b) => (a.name < b.name ? -1 : 1))
+}
+/** git's own locks under a folder: every file whose name ends with .lock. */
+const locksIn = (dir: string) => filesIn(dir).map((x) => x.name).filter((n) => n.endsWith('.lock'))
+/** What the tool's own folder in a parts folder holds: the git folders of calls, and their records. */
+const callsIn = (clone: string) => {
+  try {
+    return fs.readdirSync(path.join(clone, P.SCRATCH_HOME)).sort()
+  } catch {
+    return []
+  }
+}
+/**
+ * A FAR END THAT STOPS IN THE MIDDLE OF HANDING OUT A BRANCH. git lets the one who serves a repository name a
+ * program that packs what is handed out (uploadpack.packObjectsHook, which git takes from the user's own settings
+ * alone). The program made here runs git's own packer, hands on the first half of what that gave, writes down its
+ * number and waits. So the git that fetches stands in the middle of its pack for as long as a test wants: with
+ * its lock on its list of shallow commits held, and its half pack on disk. While the file `hold` is not there the
+ * program hands on everything. A command gets these settings by its environment (`env`).
+ */
+function farEndHeld(root: string) {
+  const dir = path.join(root, 'far-end')
+  fs.mkdirSync(dir, { recursive: true })
+  const pidFile = path.join(dir, 'packer.pid')
+  const hold = path.join(dir, 'hold')
+  const script = path.join(dir, 'half.mjs')
+  fs.writeFileSync(
+    script,
+    [
+      `import fs from 'node:fs'`,
+      `import { spawn } from 'node:child_process'`,
+      WHOLE,
+      `const [pidFile, hold, ...packer] = process.argv.slice(2)`,
+      `const child = spawn(packer[0], packer.slice(1), { stdio: ['inherit', 'pipe', 'inherit'], windowsHide: true })`,
+      `const got = []`,
+      `child.stdout.on('data', (c) => got.push(c))`,
+      `child.on('close', (code) => {`,
+      `  const all = Buffer.concat(got)`,
+      `  if (!fs.existsSync(hold)) return process.stdout.write(all, () => process.exit(code ?? 1))`,
+      `  process.stdout.write(all.subarray(0, Math.floor(all.length / 2)), () => {`,
+      `    whole(pidFile, String(process.pid))`,
+      `    setInterval(() => {}, 1000)`,
+      `  })`,
+      `})`,
+    ].join('\n'),
+  )
+  const quoted = (p: string) => `\\"${p.replace(/\\/g, '/')}\\"`
+  const settings = path.join(dir, 'gitconfig')
+  fs.writeFileSync(settings, `[uploadpack]\n\tpackObjectsHook = "${quoted(process.execPath)} ${quoted(script)} ${quoted(pidFile)} ${quoted(hold)}"\n`)
+  return { env: { GIT_CONFIG_GLOBAL: settings }, pidFile, hold }
+}
+/**
+ * A PLACE TO CALL THE TOOL FROM IN WHICH GIT STOPS IN THE MIDDLE OF WRITING A NAME. The tool tells git to look for
+ * hooks in a folder that is not there (.film-parts-no-hooks, which git looks for where the tool is called). In
+ * the place made here a folder of that name stands, with the one hook that git runs while it holds its lock on a
+ * name it writes (reference-transaction, at "prepared"). For the name `ref`, and while the file `hold` is there,
+ * the hook writes down its number and waits: git stands there with its own lock on disk. Nothing of the tool is
+ * changed for this, and the lock is git's own.
+ */
+function namesHeld(root: string, ref: string) {
+  const dir = path.join(root, 'called-from')
+  const hooks = path.join(dir, '.film-parts-no-hooks')
+  fs.mkdirSync(hooks, { recursive: true })
+  const pidFile = path.join(dir, 'hook.pid')
+  const hold = path.join(dir, 'hold')
+  const script = path.join(dir, 'held.mjs')
+  fs.writeFileSync(
+    script,
+    [
+      `import fs from 'node:fs'`,
+      WHOLE,
+      `const [pidFile, hold, ref, state] = process.argv.slice(2)`,
+      `let text = ''`,
+      `process.stdin.on('data', (c) => (text += c))`,
+      `process.stdin.on('end', () => {`,
+      `  if (state !== 'prepared' || !fs.existsSync(hold) || !text.split('\\n').some((l) => l.split(' ')[2] === ref)) process.exit(0)`,
+      `  whole(pidFile, String(process.pid))`,
+      `  setInterval(() => {}, 1000)`,
+      `})`,
+    ].join('\n'),
+  )
+  const slash = (p: string) => p.replace(/\\/g, '/')
+  fs.writeFileSync(path.join(hooks, 'reference-transaction'), `#!/bin/sh\nexec "${slash(process.execPath)}" "${slash(script)}" "${slash(pidFile)}" "${slash(hold)}" "${ref}" "$@"\n`, { mode: 0o755 })
+  return { dir, pidFile, hold }
+}
+/** Every part on the branch came to origin in one commit alone. */
+function eachPartOnce(origin: string) {
+  const commits = commitsOf(origin)
+  const born = new Map<string, number>()
+  commits.forEach((c, i) => {
+    const before = i ? treeAt(origin, commits[i - 1]) : new Map<string, string>()
+    for (const p of treeAt(origin, c).keys()) if (p.endsWith('.part') && !before.has(p)) born.set(p, (born.get(p) ?? 0) + 1)
+  })
+  return [...born.values()].every((n) => n === 1) ? born.size : -1
+}
+/**
+ * The same line again after a hard end, as a command, until what the dead call left is gone from the parts folder
+ * (four calls at most). Every one of these calls must end DONE with code 0. Where a program that was just ended
+ * still holds a file (Windows), the first of them cannot take the folder away yet, and the next one does.
+ */
+function sameLineAgain(line: string[], clone: string, cwd?: string) {
+  const first = cli(line, cwd)
+  let calls = 1
+  let removed = first.last?.leftoversRemoved ?? 0
+  let all = first.code === 0 && first.last?.state === 'DONE'
+  const said = [...first.lines]
+  while (all && fs.readdirSync(clone).length > 1 && calls < 4) {
+    const next = cli(line, cwd)
+    calls += 1
+    removed += next.last?.leftoversRemoved ?? 0
+    all = next.code === 0 && next.last?.state === 'DONE'
+    said.push(...next.lines)
+  }
+  return { first, calls, removed, all, said }
+}
 
-  it("a fetch of the head that the tool ended and saw end leaves no lock of git's in the parts folder: the same line again goes on", async () => {
-    const { origin, f } = await ownOrigin()
-    const head = headOf(origin)
+describe('film-parts: a send that was ended hard, with none of its own ending run, and the same line again', () => {
+  it("send is ended hard in the middle of its shallow fetch, with all that it had started: git's lock and its half pack stay in the git folder of that call alone, and the same line again goes on to DONE with no act by hand", async () => {
     const root = room()
-    // a new parts folder for a branch that stands on origin: its head is not known there and is fetched
+    const origin = makeOrigin(root)
+    const f = makeFilm(root, THREE())
     const clone = path.join(root, 'parts')
-    const lock = path.join(clone, '.git', 'shallow.lock')
-    // it gave no sign, was ended, and its end was seen
-    const w = endedHard(lock, { stalled: true, endSeen: true })
-    const e = await refused(sendIt(f, origin, clone, { git: w.git }).run)
-    expect(e.code).toBe(P.CODE.FETCH)
-    expect(e.message).toContain(`the head of ${BRANCH} could not be read from`)
-    expect(e.message).toContain('it gave no sign and was ended with all that it had started. Call the same line again')
-    expect(w.of('fetch').length).toBe(1)
-    expect(fs.existsSync(lock)).toBe(false)
-    // the same line again, with git as it is: nothing stands in the way of its fetch
-    const m = measured()
-    const r: any = await sendIt(f, origin, clone, { git: m.git }).run
-    expect(r.state).toBe('DONE')
-    expect(m.fetches.length).toBe(1)
-    expect(headOf(origin)).toBe(head)
+    const line = lineOf(f, origin, clone)
+    // a sending under way: a call before sent two of its eight parts and broke. It worked in a parts folder of its
+    // own, so that the folder of this line has to fetch the head of the branch under every version of the tool
+    // (one before 1.4.0 kept what it had fetched in the parts folder, and fetched only what it did not know)
+    const w = watched((word_, _args, n) => {
+      if (word_ === 'push' && n === 3) throw new Error('the machine went down')
+      return undefined
+    })
+    await expect(sendIt(f, origin, path.join(root, 'parts-of-the-call-before'), { git: w.git }).run).rejects.toThrow('the machine went down')
+    const before = headOf(origin)!
+    expect([...treeAt(origin, before).keys()].filter((p) => p.endsWith('.part')).length).toBe(2)
+    expect(fs.existsSync(clone)).toBe(false)
+    const beside = () =>
+      fs
+        .readdirSync(root)
+        .filter((n) => n !== 'parts')
+        .sort()
+        .join(' ')
+    // (the machine's own place for scratch is shared with every other call of the tool on this machine: what is
+    // looked for there is a folder or a record that carries the number of this call)
+    const elsewhere = (pid: number) => {
+      try {
+        return fs.readdirSync(path.join(os.tmpdir(), P.SCRATCH_HOME)).filter((n) => n.startsWith(`${P.HOST}-${pid}-`))
+      } catch {
+        return []
+      }
+    }
+    const far = farEndHeld(root)
+    fs.writeFileSync(far.hold, '')
+    const besideBefore = beside()
 
-    // the same for a fetch that was ended past its bound: the branch is refused, and no lock stays behind
-    const clone2 = path.join(root, 'parts-2')
-    const lock2 = path.join(clone2, '.git', 'shallow.lock')
-    const w2 = endedHard(lock2, { over: true, endSeen: true })
-    const e2 = await refused(sendIt(f, origin, clone2, { git: w2.git }).run)
-    expect(e2.code).toBe(P.CODE.FOREIGN)
-    expect(fs.existsSync(lock2)).toBe(false)
+    // THE CALL: the same line as a command. It must fetch the head of the branch (a git folder of its own knows
+    // nothing yet), and the far end stops in the middle of handing it out
+    const call = startCli(line, { env: far.env })
+    const packer = await until('the far end in the middle of its pack', () => numberIn(far.pidFile))
+    const lock = await until("git's lock on its list of shallow commits", () => locksIn(clone).find((n) => n.endsWith('/shallow.lock')), 30_000)
+    const dead = path.dirname(path.join(clone, lock))
+    const halfPack = () => filesIn(path.join(dead, 'objects', 'pack')).filter((x) => x.name.startsWith('tmp_pack_'))
+    await until("git's half pack", () => halfPack().length > 0, 30_000)
 
-    // a fetch whose end could not be seen: a git may still write there, and its lock is left where it is
-    const clone3 = path.join(root, 'parts-3')
-    const lock3 = path.join(clone3, '.git', 'shallow.lock')
-    const w3 = endedHard(lock3, { stalled: true, endSeen: false })
-    const e3 = await refused(sendIt(f, origin, clone3, { git: w3.git }).run)
-    expect(e3.code).toBe(P.CODE.FETCH)
-    expect(e3.message).toContain('could not be seen')
-    expect(fs.existsSync(lock3)).toBe(true)
+    // THE HARD END, in the middle of that fetch
+    endTreeHard(call.pid, packer)
+    const code = await call.ended
+    expect(await goneWithin(packer, 30_000)).toBe(true)
+    expect(call.out()).not.toContain('"state"')
+    // what lies on disk now (read here, looked at below: first comes what the same line does)
+    const after = { top: fs.readdirSync(clone).sort(), calls: callsIn(clone), locks: locksIn(clone), files: filesIn(dead), half: halfPack(), bytes: P.dirBytes(clone), beside: beside(), elsewhere: elsewhere(call.pid) }
+
+    // THE SAME LINE AGAIN, with nothing done between
+    fs.rmSync(far.hold)
+    const again = sameLineAgain(line, clone)
+    expect({ code: again.first.code, said: again.first.err }).toEqual({ code: 0, said: '' })
+    expect(again.first.last).toMatchObject({ ok: true, state: 'DONE', whole: true, sent: { parts: 6 } })
+    expect(again.all).toBe(true)
+    expect(eachPartOnce(origin)).toBe(8)
+    expect(g(origin, ['merge-base', '--is-ancestor', before, headOf(origin)!])).toBe('')
+    expect(await P.sums({ repo: origin, branch: BRANCH })).toMatchObject({ ok: true, state: 'DONE', parts: 8 })
+
+    // WHAT THE HARD END LEFT: in the parts folder the mark of a send at work and the tool's own folder, in that the
+    // git folder of the call and its record, and in that git folder git's lock and its half pack. Nothing else
+    // came to the parts folder, to the room around it, or to the machine's own place for scratch
+    expect(after.top).toEqual(['film-parts.at-work', 'film-parts.json', P.SCRATCH_HOME].sort())
+    const id = path.basename(dead)
+    expect(id).toMatch(new RegExp(`^${P.HOST}-${call.pid}-[0-9a-f]{8}$`))
+    expect(after.calls).toEqual([id, `${id}.owner`])
+    expect(after.locks).toContain(`${P.SCRATCH_HOME}/${id}/shallow.lock`)
+    expect(after.half.length).toBe(1)
+    expect(after.beside).toBe(besideBefore)
+    expect(after.elsewhere).toEqual([])
+    // AND AFTER THE SAME LINE: the folder of the dead call is gone, by its record, and the call said so; the parts
+    // folder holds its mark alone
+    expect(again.removed).toBe(1)
+    expect(again.said).toContain(`1 git folder that an earlier call left in ${clone} was taken away`)
+    expect(fs.readdirSync(clone)).toEqual(['film-parts.json'])
+    if (process.platform !== 'win32') expect(again.calls).toBe(1)
+    expect(beside()).toBe(besideBefore)
+    console.log(
+      `MEASURED (${process.platform}) a send ended hard in the middle of its shallow fetch (ended with ${code}): its git folder held ${after.files.length} files, ${after.files.reduce((a, x) => a + x.bytes, 0)} bytes, with git's ${after.locks.map((n) => path.basename(n)).join(', ')} and a half pack of ${after.half[0].bytes} bytes; the parts folder held ${after.bytes} bytes in all (${after.top.join(', ')}). The same line again: code 0, DONE, 6 parts sent; the folder of the dead call was taken away by call ${again.calls} after the hard end`,
+    )
+  }, 180_000)
+
+  it("send is ended hard while git writes a name (the fetch's own, and the branch's after a push), with git's lock on that name on disk: the same line again goes on to DONE", async () => {
+    for (const [ref, parts] of [
+      [`refs/heads/${BRANCH}`, 8],
+      ['refs/film-parts/origin', 6],
+    ] as const) {
+      const root = room()
+      const origin = makeOrigin(root)
+      const f = makeFilm(root, THREE())
+      const clone = path.join(root, 'parts')
+      const line = lineOf(f, origin, clone)
+      if (ref === 'refs/film-parts/origin') {
+        // (a head stands on origin only when a call before sent something: then this call fetches it. That call
+        // worked in a parts folder of its own, so that every version of the tool has to fetch here: see above)
+        const w = watched((word_, _args, n) => {
+          if (word_ === 'push' && n === 3) throw new Error('the machine went down')
+          return undefined
+        })
+        await expect(sendIt(f, origin, path.join(root, 'parts-of-the-call-before'), { git: w.git }).run).rejects.toThrow('the machine went down')
+      }
+      const held = namesHeld(root, ref)
+      fs.writeFileSync(held.hold, '')
+      const call = startCli(line, { cwd: held.dir })
+      const hook = await until(`git in the middle of writing ${ref}`, () => numberIn(held.pidFile))
+      const locks = locksIn(clone)
+      const calls = callsIn(clone)
+      // THE HARD END, while git holds its lock on that name
+      endTreeHard(call.pid, hook)
+      await call.ended
+      expect(await goneWithin(hook, 30_000)).toBe(true)
+      const left = locksIn(clone)
+      const pushed = [...treeAt(origin, headOf(origin)!).keys()].filter((p) => p.endsWith('.part')).length
+
+      // THE SAME LINE AGAIN, called from the same place, with nothing done between
+      fs.rmSync(held.hold)
+      const again = sameLineAgain(line, clone, held.dir)
+      expect({ code: again.first.code, said: again.first.err }).toEqual({ code: 0, said: '' })
+      expect(again.first.last).toMatchObject({ ok: true, state: 'DONE', whole: true, sent: { parts } })
+      expect(again.all).toBe(true)
+      expect(eachPartOnce(origin)).toBe(8)
+
+      // git's own lock on the name stood on disk, in the git folder of that call, and was still there after the end
+      const id = calls.find((n) => !n.endsWith('.owner'))!
+      expect(id).toMatch(new RegExp(`^${P.HOST}-${call.pid}-[0-9a-f]{8}$`))
+      expect(locks).toContain(`${P.SCRATCH_HOME}/${id}/${ref}.lock`)
+      expect(left).toContain(`${P.SCRATCH_HOME}/${id}/${ref}.lock`)
+      expect(again.removed).toBe(1)
+      expect(fs.readdirSync(clone)).toEqual(['film-parts.json'])
+      console.log(`MEASURED (${process.platform}) a send ended hard while git wrote ${ref}: git's ${left.map((n) => n.split('/').slice(2).join('/')).join(', ')} stayed in the git folder of that call; origin held ${pushed} of 8 parts. The same line again: code 0, DONE, ${parts} parts sent; the folder of the dead call was taken away by call ${again.calls} after the hard end`)
+    }
+  }, 180_000)
+
+  it("send is ended hard while git's settings in its git folder are written, with git's lock on them on disk: the same line again goes on to DONE", async () => {
+    const root = room()
+    const origin = makeOrigin(root)
+    const f = makeFilm(root, THREE())
+    const clone = path.join(root, 'parts')
+    // git holds its lock on its settings for less than a moment, too short to end a call in it. So the call is a
+    // program of its own here that uses the tool's library with git as it is, except for the one step that names
+    // origin in the settings: there git's lock is laid as git lays it, and the step never comes back
+    const driver = path.join(root, 'driver.mjs')
+    const pidFile = path.join(root, 'driver.pid')
+    fs.writeFileSync(
+      driver,
+      [
+        `import fs from 'node:fs'`,
+        `import path from 'node:path'`,
+        `import { pathToFileURL } from 'node:url'`,
+        WHOLE,
+        `const [lib, pidFile, film, clone, origin, branch] = process.argv.slice(2)`,
+        `const P = await import(pathToFileURL(lib).href)`,
+        `const git = (args, o) => {`,
+        `  if (!(args[0] === 'config' && args[1] === 'remote.origin.url' && o?.gitDir)) return P.runGit(args, o)`,
+        `  fs.writeFileSync(path.join(o.gitDir, 'config.lock'), fs.readFileSync(path.join(o.gitDir, 'config')))`,
+        `  whole(pidFile, String(process.pid))`,
+        `  setInterval(() => {}, 1000)`,
+        `  return new Promise(() => {})`,
+        `}`,
+        `await P.send({ film, clone, repo: origin, branch, partBytes: ${PART}, pushBytes: ${2 * PART}, gap: 0, minutes: 0, git })`,
+      ].join('\n'),
+    )
+    const child = spawn(process.execPath, [driver, LIB, pidFile, f.film, clone, origin, BRANCH], { stdio: 'ignore', windowsHide: true })
+    const ended = new Promise((r) => child.once('exit', r))
+    const pid = await until('the call in the middle of writing the settings', () => numberIn(pidFile))
+    expect(pid).toBe(child.pid)
+    const locks = locksIn(clone)
+    const calls = callsIn(clone)
+    // THE HARD END
+    endTreeHard(pid)
+    await ended
+
+    // THE SAME LINE AGAIN, as a command, with nothing done between
+    const again = sameLineAgain(lineOf(f, origin, clone), clone)
+    expect({ code: again.first.code, said: again.first.err }).toEqual({ code: 0, said: '' })
+    expect(again.first.last).toMatchObject({ ok: true, state: 'DONE', whole: true, sent: { parts: 8 } })
+    expect(again.all).toBe(true)
+
+    const id = calls.find((n) => !n.endsWith('.owner'))!
+    expect(id).toMatch(new RegExp(`^${P.HOST}-${pid}-[0-9a-f]{8}$`))
+    expect(locks).toEqual([`${P.SCRATCH_HOME}/${id}/config.lock`])
+    expect(again.removed).toBe(1)
+    expect(fs.readdirSync(clone)).toEqual(['film-parts.json'])
+    console.log(`MEASURED (${process.platform}) a send ended hard while the settings of its git folder were written: git's config.lock (laid by the test as git lays it) stayed in the git folder of that call. The same line again: code 0, DONE, 8 parts sent; the folder of the dead call was taken away by call ${again.calls} after the hard end`)
   })
 
-  it("git's lock that stands in a parts folder is named before a fetch is started there: code 39, nothing is fetched, the file is not touched, and with the file gone the same line goes on", async () => {
+  it('what calls that were ended hard left in a parts folder is taken away at the start of the next call, each folder by its record; the folder of a call that lives stays', async () => {
+    const { origin, f } = await ownOrigin()
+    const root = room()
+    const clone = path.join(root, 'parts')
+    expect(await sendIt(f, origin, clone).run).toMatchObject({ ok: true, state: 'DONE' })
+    const home = path.join(clone, P.SCRATCH_HOME)
+    fs.mkdirSync(home, { mode: 0o700 })
+    const record = (id: string, pid: number) => `${JSON.stringify({ tool: 'film-parts', scratch: id, machine: P.HOST, process: pid, since: '2026-01-01T00:00:00.000Z' })}\n`
+    /** The git folder of a call as a hard end leaves it: git's locks, a half pack, and the parts of a push that was cut. */
+    const leftBy = (pid: number, hex: string, bytes: number) => {
+      const id = `${P.HOST}-${pid}-${hex}`
+      fs.mkdirSync(path.join(home, id, 'objects', 'pack'), { recursive: true })
+      fs.mkdirSync(path.join(home, id, 'objects', 'ab'), { recursive: true })
+      for (const lock of ['shallow.lock', 'config.lock']) fs.writeFileSync(path.join(home, id, lock), '')
+      fs.writeFileSync(path.join(home, id, 'objects', 'pack', 'tmp_pack_Ab12Cd'), randomBytes(700))
+      fs.writeFileSync(path.join(home, id, 'objects', 'ab', 'cdef'), randomBytes(bytes), { mode: 0o444 })
+      fs.writeFileSync(path.join(home, `${id}.owner`), record(id, pid))
+      return id
+    }
+    const [GONE, GONE2, LIVES] = [2147483646, 2147483645, 4242]
+    const one = leftBy(GONE, '0123abcd', 2 * PART)
+    const two = leftBy(GONE2, '89abcdef', PART)
+    const theirs = leftBy(LIVES, '00ff00ff', PART)
+    expect(P.dirBytes(clone)).toBeGreaterThan(4 * PART)
+    const s = sendIt(f, origin, clone, { alive: (pid: number) => pid === LIVES })
+    expect(await s.run).toMatchObject({ ok: true, state: 'DONE', leftoversRemoved: 2 })
+    expect(s.lines).toContain(`2 git folders that earlier calls left in ${clone} were taken away`)
+    // what stays: the mark of the parts folder, and the folder of the call that lives with its record
+    expect(fs.readdirSync(clone).sort()).toEqual(['film-parts.json', P.SCRATCH_HOME].sort())
+    expect(callsIn(clone)).toEqual([theirs, `${theirs}.owner`])
+    expect(fs.existsSync(path.join(home, one))).toBe(false)
+    expect(fs.existsSync(path.join(home, two))).toBe(false)
+    // when that call is gone too, the next call takes its folder away, and the parts folder holds its mark alone
+    const s2 = sendIt(f, origin, clone, { alive: () => false })
+    expect(await s2.run).toMatchObject({ ok: true, state: 'DONE', leftoversRemoved: 1 })
+    expect(s2.lines).toContain(`1 git folder that an earlier call left in ${clone} was taken away`)
+    expect(fs.readdirSync(clone)).toEqual(['film-parts.json'])
+    expect(P.dirBytes(clone)).toBe(Buffer.byteLength(P.PARTS_FOLDER_MARK))
+  })
+
+  it('the case that is left: the mark of a call that was ended hard names a number that another program has now. Code 39, nothing touched, and the same line with a new --clone goes on to DONE by itself and sends no part twice', async () => {
+    const root = room()
+    const origin = makeOrigin(root)
+    const f = makeFilm(root, THREE())
+    const clone = path.join(root, 'parts')
+    // a sending under way: a call before sent two of its eight parts and broke
+    const w = watched((word_, _args, n) => {
+      if (word_ === 'push' && n === 3) throw new Error('the machine went down')
+      return undefined
+    })
+    await expect(sendIt(f, origin, clone, { git: w.git }).run).rejects.toThrow('the machine went down')
+    // a program that is no send, with a number of its own, and the mark and the git folder of a call that was ended
+    // hard, as they stand when the system has given the number of that call to this program
+    const other = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 600000)'], { stdio: 'ignore', windowsHide: true })
+    const otherEnded = new Promise((r) => other.once('exit', r))
+    try {
+      const pid = other.pid!
+      const since = '2026-01-01T00:00:00.000Z'
+      const mark = path.join(clone, 'film-parts.at-work')
+      fs.writeFileSync(mark, `${P.HOST} ${pid} ${since}\n`)
+      const id = `${P.HOST}-${pid}-0123abcd`
+      const home = path.join(clone, P.SCRATCH_HOME)
+      fs.mkdirSync(path.join(home, id, 'objects', 'ab'), { recursive: true, mode: 0o700 })
+      fs.writeFileSync(path.join(home, id, 'shallow.lock'), '')
+      fs.writeFileSync(path.join(home, id, 'objects', 'ab', 'cdef'), randomBytes(2 * PART))
+      fs.writeFileSync(path.join(home, `${id}.owner`), `${JSON.stringify({ tool: 'film-parts', scratch: id, machine: P.HOST, process: pid, since })}\n`)
+      const asItWas = picture(clone)
+      const head = headOf(origin)
+
+      // the same line: the tool cannot tell that program from a send, and says what goes on from here
+      const same = cli(lineOf(f, origin, clone))
+      expect(same.code).toBe(39)
+      expect(same.err).toContain(`another send is at work in the parts folder ${clone} (process ${pid} of this machine, since ${since}); two sends never work in one parts folder. Call the same line again when it has ended.`)
+      expect(same.err).toContain('If that process is no send (the system can give the number of a call that was ended hard to another program), name a new folder with --clone: the sending goes on there from what the branch holds, and no part is sent twice.')
+      expect(same.err).toContain(`Its mark: ${mark}`)
+      expect(picture(clone)).toBe(asItWas)
+      expect(headOf(origin)).toBe(head)
+
+      // the same line with a new --clone: DONE, with the six parts that were left, each once
+      const clone2 = path.join(root, 'parts-2')
+      const there = cli(lineOf(f, origin, clone2))
+      expect(there.err).toBe('')
+      expect(there.code).toBe(0)
+      expect(there.last).toMatchObject({ ok: true, state: 'DONE', whole: true, sent: { parts: 6 }, leftoversRemoved: 0 })
+      expect(eachPartOnce(origin)).toBe(8)
+      expect(fs.readdirSync(clone2)).toEqual(['film-parts.json'])
+      // the first parts folder is as it was; what stands there is one dead call's folder, and no more
+      expect(picture(clone)).toBe(asItWas)
+
+      // and when that program has ended, a call in the first parts folder takes away what the dead call left there
+      endNow(pid)
+      await otherEnded
+      const later = cli(lineOf(f, origin, clone))
+      expect(later.code).toBe(0)
+      expect(later.last).toMatchObject({ ok: true, state: 'DONE', sent: { pushes: 0 }, leftoversRemoved: 1 })
+      expect(fs.readdirSync(clone)).toEqual(['film-parts.json'])
+    } finally {
+      endNow(other.pid!)
+    }
+  })
+})
+
+describe("film-parts: git's own lock in the git folder of a call", () => {
+  it("a fetch of the head that was ended leaves nothing of git's in the parts folder, whether its end was seen or not: its lock goes with the git folder of that call, and the same line again goes on", async () => {
+    const { origin, f } = await ownOrigin()
+    const head = headOf(origin)
+    const root = room()
+    for (const [name, how, code] of [
+      ['parts', { stalled: true, endSeen: true }, P.CODE.FETCH],
+      ['parts-2', { over: true, endSeen: true }, P.CODE.FOREIGN],
+      ['parts-3', { stalled: true, endSeen: false }, P.CODE.FETCH],
+    ] as const) {
+      const clone = path.join(root, name)
+      let lock = ''
+      // git as it is, but its fetch ends as one does that is ended in the way that cannot be refused: the lock
+      // that a fetch with --depth holds while its pack arrives stays in the git folder
+      const w = watched((word_, _args, _n, o) => {
+        if (word_ !== 'fetch') return undefined
+        lock = path.join(o.gitDir, 'shallow.lock')
+        fs.writeFileSync(lock, '')
+        return Promise.resolve({ code: -1, stdout: Buffer.alloc(0), stderr: '', stalled: false, timeUp: false, atWord: false, over: false, missing: false, ...how })
+      })
+      const e = await refused(sendIt(f, origin, clone, { git: w.git }).run)
+      expect(e.code).toBe(code)
+      expect(w.of('fetch').length).toBe(1)
+      expect(path.dirname(path.dirname(lock))).toBe(path.join(clone, P.SCRATCH_HOME))
+      expect(fs.readdirSync(clone)).toEqual(['film-parts.json'])
+      // the same line again, with git as it is: nothing stands in the way of its fetch
+      const m = measured()
+      const r: any = await sendIt(f, origin, clone, { git: m.git }).run
+      expect(r.state).toBe('DONE')
+      expect(m.fetches.length).toBe(1)
+    }
+    expect(headOf(origin)).toBe(head)
+  })
+
+  it("git's lock that stands in the git folder of a call before its fetch is named and not judged: code 39, no fetch is started there, and the same line again works in a git folder of its own", async () => {
     const { origin, f } = await ownOrigin()
     const head = headOf(origin)
     const root = room()
     const clone = path.join(root, 'parts')
-    const lock = path.join(clone, '.git', 'shallow.lock')
-    // a fetch of the head whose end could not be seen, as after a hard end in the middle of it: its lock stays
-    const w = endedHard(lock, { stalled: true, endSeen: false })
-    expect((await refused(sendIt(f, origin, clone, { git: w.git }).run)).code).toBe(P.CODE.FETCH)
-    fs.writeFileSync(lock, 'what git had written there\n')
-    // the same line again, twice, with git as it is: no fetch is started, and the file is as it was
+    // another program lays git's lock into the git folder of the call, after the call made it and before its fetch
+    let lock = ''
+    const w = watched((word_, args, _n, o) => {
+      if (word_ === 'cat-file' && args.includes('-e') && !lock && o?.gitDir) {
+        lock = path.join(o.gitDir, 'shallow.lock')
+        fs.writeFileSync(lock, 'what another program wrote there\n')
+      }
+      return undefined
+    })
+    const e = await refused(sendIt(f, origin, clone, { git: w.git }).run)
+    expect(e.code).toBe(P.CODE.BUSY)
+    expect(e.code).toBe(39)
+    expect(path.dirname(path.dirname(lock))).toBe(path.join(clone, P.SCRATCH_HOME))
+    expect(e.message).toContain(`git's own lock ${lock} stands in the git folder of this call before its fetch: another program laid it there, or a git still fetches there; from here nobody can see which. Nothing was fetched. Call the same line again: it works in a git folder of its own, and this one goes with its call`)
+    expect(e.more.lock).toBe(lock)
+    expect(w.of('fetch')).toEqual([])
+    expect(w.of('push')).toEqual([])
+    expect(headOf(origin)).toBe(head)
+    // the same line again, twice, with git as it is and nothing done between: each works in a new folder
     for (let i = 0; i < 2; i++) {
       const m = measured()
-      const e = await refused(sendIt(f, origin, clone, { git: m.git }).run)
-      expect(e.code).toBe(P.CODE.BUSY)
-      expect(e.code).toBe(39)
-      expect(e.message).toContain(`git's own lock ${lock} stands in the parts folder: a call was ended hard in the middle of a fetch there, or a git still fetches there; from here nobody can see which. Nothing was fetched and that file is not touched. If no git is at work in ${clone}, remove that file and call the same line again`)
-      expect(e.more.lock).toBe(lock)
-      expect(m.fetches.length).toBe(0)
-      expect(fs.readFileSync(lock, 'utf8')).toBe('what git had written there\n')
+      const r: any = await sendIt(f, origin, clone, { git: m.git }).run
+      expect(r).toMatchObject({ ok: true, state: 'DONE' })
+      expect(m.fetches.length).toBe(1)
+      expect(fs.readdirSync(clone)).toEqual(['film-parts.json'])
     }
-    // the file taken away by hand: the same line goes on
-    fs.rmSync(lock)
-    const m = measured()
-    const r: any = await sendIt(f, origin, clone, { git: m.git }).run
-    expect(r.state).toBe('DONE')
-    expect(m.fetches.length).toBe(1)
-    expect(headOf(origin)).toBe(head)
-  })
-
-  it("git's lock of a fetch that the tool ended is taken away with the tool's patience: a program that holds the file for a moment does not leave it behind, and one that holds it on does", async () => {
-    const { origin, f } = await ownOrigin()
-    const root = room()
-    const real = { unlink: fs.unlinkSync, rm: fs.rmSync }
-    /** A send into a new parts folder whose fetch is ended and seen to end, while the system refuses to take the lock away `times` times. */
-    const withRefusals = async (name: string, times: number) => {
-      const clone = path.join(root, name)
-      const lock = path.join(clone, '.git', 'shallow.lock')
-      const w = endedHard(lock, { stalled: true, endSeen: true })
-      let refusals = 0
-      try {
-        // what Windows says while a scanner holds a file, by whichever of node's two ways the file is taken away
-        const held = (p2: fs.PathLike) => {
-          if (String(p2) !== lock || refusals >= times) return
-          refusals += 1
-          throw Object.assign(new Error('EBUSY: the system refused, unlink'), { code: 'EBUSY', syscall: 'unlink', errno: -1 })
-        }
-        vi.spyOn(fs, 'unlinkSync').mockImplementation((p2) => {
-          held(p2)
-          return real.unlink(p2)
-        })
-        vi.spyOn(fs, 'rmSync').mockImplementation((p2, o2) => {
-          held(p2)
-          return real.rm(p2, o2)
-        })
-        const e = await refused(sendIt(f, origin, clone, { git: w.git, patience: [1, 1, 1] }).run)
-        expect(e.code).toBe(P.CODE.FETCH)
-      } finally {
-        vi.restoreAllMocks()
-      }
-      return { clone, lock, refusals }
-    }
-    // refused twice, then let go: the file is gone, and the same line goes on
-    const a = await withRefusals('parts', 2)
-    expect(fs.existsSync(a.lock)).toBe(false)
-    expect(a.refusals).toBe(2)
-    expect(((await sendIt(f, origin, a.clone).run) as any).state).toBe('DONE')
-    // refused at every try (the first and the three that follow it): the file stays, and the next call names it
-    const b = await withRefusals('parts-2', 99)
-    expect(fs.existsSync(b.lock)).toBe(true)
-    expect(b.refusals).toBe(4)
-    const e = await refused(sendIt(f, origin, b.clone).run)
-    expect(e.code).toBe(P.CODE.BUSY)
-    expect(e.more.lock).toBe(b.lock)
   })
 })

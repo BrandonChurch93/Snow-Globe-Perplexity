@@ -47,7 +47,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 
 export const NAME = 'film-parts'
-export const VERSION = '1.3.0'
+export const VERSION = '1.4.0'
 export const FORMAT = 'film-parts/1'
 export const MIB = 1024 * 1024
 /** A part: 45 MiB. Under 50,000,000 bytes (the order) and under GitHub's warning at 50 MiB. */
@@ -1425,8 +1425,8 @@ function dropNewPacks(gitDir, before) {
   }
 }
 /**
- * GIT'S LOCK OF A FETCH THAT THE TOOL ENDED DOES NOT STAY IN THE PARTS FOLDER. A fetch with --depth holds git's
- * lock shallow.lock in its git folder from the far end's answer until its pack has arrived. Told to end, git takes
+ * GIT'S LOCK OF A FETCH, AND WHY NO CALL MEETS THE LOCK OF ANOTHER. A fetch with --depth holds git's lock
+ * shallow.lock in its git folder from the far end's answer until its pack has arrived. Told to end, git takes
  * that file away itself. Ended in the way that cannot be refused it does not, and Windows knows no other way to
  * end a tree (taskkill /T /F). The file then stays, and every later fetch with --depth in that folder stops at it
  * ("Unable to create '.../shallow.lock': File exists"), whoever calls and however often. MEASURED with git 2.53.0
@@ -1434,44 +1434,34 @@ function dropNewPacks(gitDir, before) {
  * stopped at it 5 times of 5, and went through 5 times of 5 when the file was gone. MEASURED the same on a hosted
  * Windows machine (git 2.56.1.windows.1), the fetch ended by taskkill /T /F, 5 times with the real git and 5
  * times with the starter of Git for Windows: stayed 10 of 10, stopped 10 of 10, went through 10 of 10.
+ * The same holds for git's other locks: of a setting (config.lock) and of a name (refs/....lock). Each is laid
+ * before the write and taken away after it; a write that is cut off between the two leaves it.
  *
- * So where this tool has ended a fetch into the parts folder itself and has seen its end (`endSeen` true: nothing
- * of that fetch runs any more), the lock is taken away. It is that fetch's own: one send at a time works in a
- * parts folder (the mark of a send at work), a fetch that finds the lock there does not begin, and the one that
- * made it is gone. Where the end could not be seen the file is left alone: a git may still write there.
+ * Up to version 1.3.0 all calls of send worked in one git folder. The tool took the lock of a fetch away where it
+ * had ended that fetch itself and had seen its end, and named any other with code 39. But a call that is ended
+ * hard itself (the window closed, the power gone, the whole tree ended from outside) runs none of its own
+ * ending: the lock stood, and the same line ended with code 39 at every call until a hand removed the file.
  *
- * IT IS TAKEN AWAY WITH THE TOOL'S PATIENCE. Windows refuses the step for a moment while another program (a
- * scanner, an indexer) holds the file; it is tried again as every such step of this tool is (PATIENCE_MS). A
- * refusal that lasts leaves the file, and the next call names it (see shallowLockStands).
+ * NOW EVERY CALL WORKS IN A GIT FOLDER OF ITS OWN (see PARTS_FOLDER_MARK). What git left half done in a call
+ * that ended lies in a folder that no later call uses, and goes with that folder as a whole: at the end of its
+ * call, or by its record at the start of the next. THE TOOL TAKES NO LOCK OF GIT'S AWAY BY ITSELF ANY MORE, AND
+ * NEEDS NONE TAKEN AWAY BY HAND. It cannot judge a lock: a git that a hard end left running may still hold it.
+ * Such a git works for nobody any more, in a folder that nobody uses. On Windows the system keeps what it holds
+ * (MEASURED on that hosted machine: the system refused to take the lock away while the fetch that held it ran,
+ * EBUSY, 6 times of 6): the folder stays then, with its record, and the next call tries again. Elsewhere the
+ * system lets it go (MEASURED on Linux, 3 times of 3); what that git then does with its fetch is not measured.
  *
- * WHAT THE TOOL CANNOT SEE HERE. A call that is ended hard leaves what it started running, and a git that such a
- * call left may take the lock in the moment in which this call's own fetch is ended before it took it. That lock
- * is then not this fetch's. On Windows the file of a git that still works stays all the same: MEASURED on that
- * hosted machine, the system refused to take the lock away while the fetch that held it ran (EBUSY, 6 times of
- * 6). Elsewhere the system lets it go (MEASURED on Linux, 3 times of 3); what that git then does with its fetch
- * is not measured.
- * @param {string} gitDir @param {number[]} [waits] the waits between the tries, where a test names its own
+ * THE LOCK THAT STANDS IN THE CALL'S OWN FOLDER BEFORE A FETCH is the one that is left. No step of this tool
+ * leaves it there: a call whose fetch was ended ends with it. So another program laid it, or a git whose end
+ * this call could not see still fetches there; from here nobody can see which. The file is not judged: no fetch
+ * is started that could only stop at it, and the call ends with code 39 and a line that names it. The same line
+ * again works in a new folder.
+ * @param {string} gitDir the git folder of this call
  */
-function dropShallowLock(gitDir, waits) {
-  try {
-    patient(() => fs.unlinkSync(path.join(gitDir, 'shallow.lock')), waits)
-  } catch {
-    // not there (git took it away itself), or held past the tool's patience: then it stays
-  }
-}
-/**
- * GIT'S LOCK THAT STANDS IN THE PARTS FOLDER BEFORE A FETCH IS NAMED FOR WHAT IT IS, AND NOT TOUCHED. It is there
- * when a call was ended hard in the middle of its fetch (the window closed, the power gone, a fetch whose end
- * could not be seen), and it is there while a git still fetches: on Windows what a call had started can run on
- * after a hard end of that call. From here nobody can see which of the two it is. So the file is left alone, no
- * fetch is started that could only stop at it, and the call ends with code 39 and a line that names the file and
- * says what to do. Before this the call said code 41 and "Call the same line again", which led nowhere.
- * @param {string} gitDir @param {string} clone the parts folder, as the line names it
- */
-function shallowLockStands(gitDir, clone) {
+function shallowLockStands(gitDir) {
   const lock = path.join(gitDir, 'shallow.lock')
   if (!look(lock)) return
-  fail(CODE.BUSY, `git's own lock ${lock} stands in the parts folder: a call was ended hard in the middle of a fetch there, or a git still fetches there; from here nobody can see which. Nothing was fetched and that file is not touched. If no git is at work in ${clone}, remove that file and call the same line again`, { lock })
+  fail(CODE.BUSY, `git's own lock ${lock} stands in the git folder of this call before its fetch: another program laid it there, or a git still fetches there; from here nobody can see which. Nothing was fetched. Call the same line again: it works in a git folder of its own, and this one goes with its call`, { lock })
 }
 /** What an ended fetch left half written in a git folder of the tool's own: git's unfinished pack files. */
 function dropHalfPacks(gitDir) {
@@ -1673,9 +1663,21 @@ async function ownCommit(git) {
 }
 
 /**
- * THE MARK OF THE PARTS FOLDER: the file film-parts.json in it, laid there by this tool before git init. Only a
- * folder that carries this mark and holds nothing but the mark and its git folder is the tool's own. Every other
- * folder that is named as --clone (a checkout, a bare git folder, a folder with files) is refused and not touched.
+ * THE MARK OF THE PARTS FOLDER: the file film-parts.json in it, laid there by this tool before anything else. Only
+ * a folder that carries this mark and holds nothing but the tool's own is the tool's. Every other folder that is
+ * named as --clone (a checkout, a bare git folder, a folder with files) is refused and not touched.
+ *
+ * WHAT STANDS IN A PARTS FOLDER. The mark; while a call works there, the mark of a send at work
+ * (film-parts.at-work, see takeMark) and the tool's folder for the git folders of calls (SCRATCH_HOME, see
+ * makeScratch): in it the git folder of that one call with the record beside it. NO GIT FOLDER LIVES THERE FROM
+ * ONE CALL TO THE NEXT. Every call of send makes a git folder of its own, works in it alone and takes it away at
+ * its end; a call that was ended hard leaves its folder, and the next call takes that away by its record and
+ * never works in it. So nothing that git left half done in an ended call stands in a later call's way: not its
+ * lock of a fetch (shallow.lock), not its lock of a setting (config.lock), not its lock of a name
+ * (refs/....lock), not a pack or a file half written.
+ * Before version 1.4.0 the parts folder held one git folder for all calls, .git, and a hard end in the middle of
+ * a fetch or of a write there stopped every later call. Such a folder of a version before may still stand there:
+ * it is not read, not written and not removed.
  */
 export const PARTS_FOLDER_MARK = `${JSON.stringify({ format: FORMAT, partsFolder: true })}\n`
 const PARTS_FOLDER_MARK_NAME = `${NAME}.json`
@@ -1696,8 +1698,10 @@ function realOf(p) {
   }
 }
 
+/** Whether a name in a parts folder is the tool's own there (see PARTS_FOLDER_MARK). */
+const ownInPartsFolder = (name) => name === PARTS_FOLDER_MARK_NAME || name === SCRATCH_HOME || name === AT_WORK_NAME || name.startsWith(`${AT_WORK_NAME}.`)
 /** The parts folder: made by this tool, with its mark, when it is not there; never a folder that another made. */
-async function partsFolder(git, clone, film, branch) {
+function partsFolder(clone, film) {
   const inside = (parent, child) => {
     const r = path.relative(parent, child)
     return r === '' || (!r.startsWith('..') && !path.isAbsolute(r))
@@ -1718,34 +1722,40 @@ async function partsFolder(git, clone, film, branch) {
   const markSt = look(markFile)
   const marked = !!markSt && markSt.isFile() && markSt.size <= 200n && fs.readFileSync(markFile, 'utf8') === PARTS_FOLDER_MARK
   if (names.length && !marked) fail(CODE.USAGE, `--clone ${clone} is no parts folder that this tool made (its mark ${PARTS_FOLDER_MARK_NAME} is not there). It is not touched. Name a folder that is not there yet, or an empty one`)
-  const dotGit = path.join(clone, '.git')
-  const gitSt = look(dotGit)
-  const others = names.filter((n) => n !== PARTS_FOLDER_MARK_NAME && n !== '.git')
+  // (.git: the one git folder of a version before 1.4.0, which is left as it is; anything else at that name is another's)
+  const gitSt = look(path.join(clone, '.git'))
+  const others = names.filter((n) => !ownInPartsFolder(n) && n !== '.git')
   if (gitSt && !gitSt.isDirectory()) others.unshift('.git')
-  if (others.length) fail(CODE.USAGE, `--clone ${clone} holds other things than the tool's mark and its git folder (${others[0]}); the parts folder is the tool's alone. It is not touched. Name a folder that is not there yet, or an empty one`)
+  if (others.length) fail(CODE.USAGE, `--clone ${clone} holds other things than the tool's own (${others[0]}); the parts folder is the tool's alone. It is not touched. Name a folder that is not there yet, or an empty one`)
   fs.mkdirSync(clone, { recursive: true })
   if (!marked) fs.writeFileSync(markFile, PARTS_FOLDER_MARK, { flag: 'wx' })
-  // git init, also after a hard end in the middle of it: it leaves what is there as it is
-  if (!gitSt || !look(path.join(dotGit, 'HEAD')) || !look(path.join(dotGit, 'objects'))) await must(git(['init', '--quiet', '--template=', clone]), 'git init of the parts folder')
-  const gitDir = dotGit
-  const refs = (await must(git(['for-each-ref', '--format=%(refname)'], { gitDir }), 'reading the parts folder')).split('\n').filter(Boolean)
-  const own = (r) => r === `refs/heads/${branch}` || r.startsWith('refs/film-parts/')
-  const other = refs.filter((r) => !own(r))
-  if (other.length) fail(CODE.USAGE, `--clone ${clone} is a git folder with work of its own (${other[0]}); name a folder of its own for the parts`)
-  return gitDir
 }
 
 const sameMap = (a, b) => a.size === b.size && [...a].every(([k, v]) => b.get(k) === v)
 
 /**
  * SEND: the PC's word. Cuts the films of the pin's own check into parts and pushes them, and goes on where origin stands.
- * @param {any} o film, clone, repo, branch; partBytes, pushBytes, tries, wait, gap, minutes; author, trailer; pin, names; log, git, sleep, alive, tidyMs, patience
+ * @param {any} o film, clone, repo, branch; partBytes, pushBytes, tries, wait, gap, minutes; author, trailer; pin, names; log, git, sleep, alive, tidyMs
  * @returns {Promise<any>} the last line, as an object
  */
 export async function send(o) {
-  const ctx = { minutes: o.minutes ?? MINUTES, at: 'before its first step', result: null, sent: () => 0, head: null, left: null, parts: null, log: o.log ?? (() => {}), giveBack: null, stayed: [], unseen: false }
+  const ctx = { minutes: o.minutes ?? MINUTES, at: 'before its first step', result: null, sent: () => 0, head: null, left: null, parts: null, log: o.log ?? (() => {}), giveBack: null, leave: null, stayed: [], unseen: false }
   try {
-    return noted(await sending(o, ctx), ctx.stayed)
+    let answer
+    try {
+      answer = await sending(o, ctx)
+    } finally {
+      // THE GIT FOLDER OF THIS CALL GOES WITH THE CALL, whatever its answer is, and before the mark of a send at
+      // work is given back. What the system did not let go is named beside the answer (see tidy) and goes with a
+      // later call, by its record (see makeScratch).
+      try {
+        const stayed = await ctx.leave?.()
+        if (stayed) ctx.stayed.push(stayed)
+      } catch {
+        // tidying up never takes the place of a call's answer
+      }
+    }
+    return noted(answer, ctx.stayed)
   } catch (e) {
     // a folder of the tool's own that stayed behind is named beside the answer or the refusal (see tidy)
     if (!(e instanceof TimeUp)) throw noted(asRefusal(e), ctx.stayed)
@@ -1788,6 +1798,8 @@ async function sending(o, ctx) {
     if (step) ctx.at = step
     if (deadline !== undefined && clock() >= deadline) timeUp()
   }
+  /** How long a folder of this call is taken away for, in ms: never longer than this call has (see inTime). */
+  const tidyMs = () => Math.max(0, Math.min(o.tidyMs ?? REMOVE_MS, deadline === undefined ? Infinity : deadline - clock()))
   const rawGit = o.git ?? runGit
   const git = async (args, opt = {}) => {
     inTime()
@@ -1817,8 +1829,9 @@ async function sending(o, ctx) {
   if (!fs.existsSync(film)) fail(CODE.USAGE, `--film ${film} is not there`)
   if ((o.platform ?? process.platform) === 'win32') {
     if (film.length > WIN_START_MOST) fail(CODE.USAGE, `the render checkout ${film} lies ${film.length} characters deep. The pin check is a program that is started in it, and on Windows this tool starts none in a folder deeper than ${WIN_START_MOST} characters (measured: at 305 none can be started). Take the render into a shorter folder`)
-    const gitFolder = path.join(clone, '.git')
-    if (gitFolder.length > WIN_GIT_MOST) fail(CODE.USAGE, `the parts folder ${clone} lies too deep for git on Windows: its git folder would have ${gitFolder.length} characters, and this tool goes up to ${WIN_GIT_MOST} there (measured: git works at 203 and fails at 237). Name a shorter folder with --clone`)
+    // (the same number that makeScratch looks at when the folder is made: said here, before anything is read)
+    const deepest = path.join(clone, SCRATCH_HOME, `${HOST}-${process.pid}-00000000`, ...OF_A_SEND.inside).length
+    if (deepest > WIN_GIT_MOST) fail(CODE.USAGE, `the parts folder ${clone} lies too deep for git on Windows: ${OF_A_SEND.deepest} in it would have ${deepest} characters, and this tool goes up to ${WIN_GIT_MOST} there (measured: git works at 203 and fails at 237). Name a shorter one with --clone`)
   }
   if (o.pin !== undefined && (typeof o.pin !== 'string' || !hex(40).test(o.pin))) fail(CODE.USAGE, '--pin wants the 40 hex of the render commit, in small letters')
   if (o.names !== undefined && (!Array.isArray(o.names) || !o.names.length || o.names.some((n) => typeof n !== 'string' || !n || /[\\/]/.test(n)) || new Set(o.names).size !== o.names.length))
@@ -1877,11 +1890,20 @@ async function sending(o, ctx) {
   // before the parts folder is made, and before the address is handed to git or written anywhere
   if (fs.existsSync(address)) address = path.resolve(address)
   else allowedWay(plainAddress(address, o.repo ? '--repo' : `the origin of the render checkout ${film}`), o.repo ? '--repo' : `the origin of the render checkout ${film}`, o.ways)
-  const gitDir = await partsFolder(git, clone, film, branch)
+  partsFolder(clone, film)
   // one send in a parts folder at a time: from here to the end of the call the folder is this call's
-  ctx.giveBack = takeMark(path.join(gitDir, AT_WORK_NAME), sendAtWork(clone), o.alive)
+  ctx.giveBack = takeMark(path.join(clone, AT_WORK_NAME), sendAtWork(clone), o.alive)
+  // THE GIT FOLDER OF THIS CALL, made new under that mark (see PARTS_FOLDER_MARK). First what hard ends left
+  // there is taken away, each folder by the record beside it (see sweepScratch): before any room is looked at,
+  // and never a folder of a call that lives. Then this call's own is made, with its record written first. It
+  // goes when the call ends (see send).
+  const own = makeScratch(clone, false, o.alive, o.platform ?? process.platform, OF_A_SEND)
+  ctx.leave = () => own.leave(tidyMs())
+  if (own.removed) log(`${own.removed} git ${own.removed === 1 ? 'folder that an earlier call' : 'folders that earlier calls'} left in ${clone} ${own.removed === 1 ? 'was' : 'were'} taken away`)
+  const gitDir = own.dir
+  await must(git(['init', '--quiet', '--template=', '--bare', gitDir]), 'git init of the git folder of this call')
   await signIn(git, address)
-  await must(git(['config', 'remote.origin.url', address], { gitDir }), 'naming origin in the parts folder')
+  await must(git(['config', 'remote.origin.url', address], { gitDir }), 'naming origin in the git folder of this call')
   // where git would really go, before origin is reached for the first time (see sameAddress)
   await sameAddress(git, gitDir, address, { push: true, ways: o.ways })
   const shown = redact(address)
@@ -1931,6 +1953,8 @@ async function sending(o, ctx) {
     sent: { pushes: pushes.length, parts: sentParts, bytes: sentBytes, cutParts: cut },
     pushes,
     seconds: Math.round((clock() - started) / 100) / 10,
+    // the git folders that earlier calls had left in the parts folder and that this call took away at its start
+    leftoversRemoved: own.removed,
   })
   ctx.result = result
   ctx.sent = () => pushes.length
@@ -1983,17 +2007,16 @@ async function sending(o, ctx) {
     let thereBytes = mBytes
     if (theirs !== manifestOid) {
       // a sending that stood there before: its manifest is read, from this folder or, by its git name, from origin
-      // into a small folder of its own inside the parts folder's git folder, which is taken away again
+      // into a small folder of its own inside the git folder of this call, which is taken away again
       const aside = path.join(gitDir, `${NAME}-read`)
       const asideIs = 'the folder through which the manifest that stood on the branch was read,'
-      // never longer than this call has (see inTime)
-      const asideMs = () => Math.max(0, Math.min(o.tidyMs ?? REMOVE_MS, deadline === undefined ? Infinity : deadline - clock()))
       let from = gitDir
       try {
         if ((await git(['cat-file', '-e', theirs], { gitDir })).code !== 0) {
-          // what a call before left there must be gone first: nothing is read through a folder of unknown state
-          const stuck = await tidy(aside, asideIs, asideMs())
-          if (stuck) fail(CODE.DISK, `${stuck.line}. A call before left it, and the manifest that stands on ${branch} must be read through a fresh one: nothing is sent. Call the same line again when the system lets it go, or take that folder away by hand`, result({ ok: false, state: 'FAILED', head: ctx.head }))
+          // what an earlier look of this call left there must be gone first: nothing is read through a folder of
+          // unknown state
+          const stuck = await tidy(aside, asideIs, tidyMs())
+          if (stuck) fail(CODE.DISK, `${stuck.line}. An earlier look of this call left it, and the manifest that stands on ${branch} must be read through a fresh one: nothing is sent. Call the same line again: it works in a git folder of its own`, result({ ok: false, state: 'FAILED', head: ctx.head }))
           roomToRead(`the manifest that stands on ${branch}`)
           await must(git(['init', '--quiet', '--template=', '--bare', aside]), 'git init for the manifest that stands on the branch')
           await must(git(['config', 'remote.origin.url', address], { gitDir: aside }), 'naming origin in the folder for that manifest')
@@ -2012,9 +2035,10 @@ async function sending(o, ctx) {
         if (r.code !== 0) fail(CODE.GIT, `git could not hand out the manifest that stands on ${branch}: ${said(r)}`)
         thereBytes = r.stdout
       } finally {
-        // (tidy never throws: what the reading gave, or why it failed, stays what it is)
-        const stayed = await tidy(aside, asideIs, asideMs())
-        if (stayed) ctx.stayed.push(stayed)
+        // it frees its room here already. (tidy never throws: what the reading gave, or why it failed, stays what
+        // it is. Where the system does not let it go, it goes with the git folder of this call, in which it lies;
+        // what stays of that is named beside the answer, see send)
+        await tidy(aside, asideIs, tidyMs())
       }
       try {
         there = readManifest(thereBytes)
@@ -2073,7 +2097,7 @@ async function sending(o, ctx) {
         pushes.push({ push: number, what, parts, bytes, seconds, tries: t })
         ctx.head = commit
         if (ctx.left !== null) ctx.left -= parts
-        await must(git(['update-ref', `refs/heads/${branch}`, commit], { gitDir }), 'noting the head in the parts folder')
+        await must(git(['update-ref', `refs/heads/${branch}`, commit], { gitDir }), 'noting the head in the git folder of this call')
         log(`push ${number}: ${what}, ${parts} ${parts === 1 ? 'part' : 'parts'}, ${bytes} bytes, ${seconds} s${t > 1 ? `, at try ${t}` : ''}`)
         return 'done'
       }
@@ -2094,7 +2118,7 @@ async function sending(o, ctx) {
       if (known.code !== 0) {
         // the commit origin stands at is not in this folder (a new folder, or another sender): its tree alone is
         // fetched, and only from an origin that says it hands out a branch without its files (see askFilter)
-        shallowLockStands(gitDir, clone)
+        shallowLockStands(gitDir)
         roomToRead(`the head of ${branch}`)
         const asked = await askFilter(git, address, branch, gitDir, STALL_SECONDS * 1000, gitDir)
         if (asked.code !== 0) fail(AUTH.test(asked.stderr) ? CODE.ACCESS : CODE.FETCH, `${shown} could not be asked what it can do: ${said(asked)}. Call the same line again`)
@@ -2103,8 +2127,6 @@ async function sending(o, ctx) {
         const packs = new Set(packsOf(gitDir))
         const watch = grownPast(gitDir, TIP_MOST)
         const r = await git(['fetch', '--quiet', '--depth', '1', '--filter=blob:none', '--no-tags', UPLOAD, 'origin', `+refs/heads/${branch}:refs/film-parts/origin`], { gitDir, stallMs: STALL_SECONDS * 1000, endAt: NO_FILTER_SAID, endIf: watch.soon })
-        // a fetch that this call ended, and whose end it saw, leaves no lock of git's behind (see dropShallowLock)
-        if (r.endSeen === true) dropShallowLock(gitDir, o.patience)
         if (r.atWord || NO_FILTER_SAID.test(r.stderr)) {
           dropHalfPacks(gitDir)
           noFilter(shown, branch, 'ended')
@@ -2280,6 +2302,9 @@ const OWNER_NAME = /^(([a-z0-9]+)-([0-9]{1,15})-[0-9a-f]{8})\.owner$/
 const SWEEP_MARK = 'sweep.lock'
 /** The scratch folders that calls of this process use now: a record with this process's number is nobody's only beside them. */
 const LIVE_SCRATCH = new Set()
+/** The words of a scratch place (sums, join), and of a parts folder in which a send makes the git folder of one call (see makeScratch). */
+const OF_A_SCRATCH = { place: 'the scratch place', other: '--scratch', done: 'fetched', folder: 'the scratch folder', inside: ['part-000000'], deepest: "a part's folder" }
+const OF_A_SEND = { place: 'the parts folder', other: '--clone', done: 'sent', folder: 'the git folder of this call', inside: [`${NAME}-read`], deepest: 'the deepest git folder of a call' }
 /** Whether a file is this tool's record of the scratch folder `id` of the process `pid` of this machine, and nothing else. */
 function ownerSays(file, id, pid) {
   const st = look(file)
@@ -2363,22 +2388,22 @@ function sweepScratch(home, isAlive) {
  * call can lose its folder; it ends with a line and a code, and the same line goes on behind the last proven part.
  * @returns {{ dir: string, removed: number, leave: (ms?: number) => Promise<{ dir: string, line: string } | null> }}
  */
-function makeScratch(named, keep, isAlive = alive, platform = process.platform) {
+function makeScratch(named, keep, isAlive = alive, platform = process.platform, w = OF_A_SCRATCH) {
   const parent = named ? path.resolve(named) : os.tmpdir()
   const home = path.join(parent, SCRATCH_HOME)
   const fresh = () => (keep ? `kept-${randomBytes(4).toString('hex')}` : `${HOST}-${process.pid}-${randomBytes(4).toString('hex')}`)
   // on Windows git works only so deep (see WIN_GIT_MOST): said here, before the place is made or git is called
   if (platform === 'win32') {
-    const n = path.join(home, fresh(), 'part-000000').length
-    if (n > WIN_GIT_MOST) fail(CODE.USAGE, `the scratch place ${parent} lies too deep for git on Windows: a part's folder in it would have ${n} characters, and this tool goes up to ${WIN_GIT_MOST} there (measured: git works at 203 and fails at 237). Name a shorter one with --scratch`)
+    const n = path.join(home, fresh(), ...w.inside).length
+    if (n > WIN_GIT_MOST) fail(CODE.USAGE, `${w.place} ${parent} lies too deep for git on Windows: ${w.deepest} in it would have ${n} characters, and this tool goes up to ${WIN_GIT_MOST} there (measured: git works at 203 and fails at 237). Name a shorter one with ${w.other}`)
   }
   // a place that cannot be made or written in is a refusal with its own line: nothing was fetched, nothing is lost
   // (a full disk has the code of too little room here as everywhere: the call's record is the first thing it writes)
   const unusable = (e) =>
     e?.code === 'ENOSPC'
-      ? fail(CODE.ROOM, `the scratch place ${parent} is full (ENOSPC at ${e?.syscall ?? 'its making'}): not even the record of this call could be written there. Nothing was fetched. Free room there or name another with --scratch`)
-      : fail(CODE.DISK, `the scratch place ${parent} cannot be used: the system says ${e?.code ?? 'no'} at ${e?.syscall ?? 'its making'}. Nothing was fetched. Name another with --scratch`)
-  const notOurs = (why) => fail(CODE.DISK, `the scratch place ${parent} cannot be used: ${home} ${why}. It is not touched, and nothing was fetched. Take it away by hand if nobody needs it, or name another place with --scratch`)
+      ? fail(CODE.ROOM, `${w.place} ${parent} is full (ENOSPC at ${e?.syscall ?? 'its making'}): not even the record of this call could be written there. Nothing was ${w.done}. Free room there or name another with ${w.other}`)
+      : fail(CODE.DISK, `${w.place} ${parent} cannot be used: the system says ${e?.code ?? 'no'} at ${e?.syscall ?? 'its making'}. Nothing was ${w.done}. Name another with ${w.other}`)
+  const notOurs = (why) => fail(CODE.DISK, `${w.place} ${parent} cannot be used: ${home} ${why}. It is not touched, and nothing was ${w.done}. Take it away by hand if nobody needs it, or name another place with ${w.other}`)
   /** The tool's own folder: made, or found and looked at. */
   const atHome = () => {
     try {
@@ -2467,7 +2492,7 @@ function makeScratch(named, keep, isAlive = alive, platform = process.platform) 
     }
     const leave = async (ms) => {
       if (keep) return null
-      const stayed = await tidy(dir, 'the scratch folder', ms)
+      const stayed = await tidy(dir, w.folder, ms)
       // from here the folder is nobody's: if it stayed, a later call takes it away by its record
       LIVE_SCRATCH.delete(dir)
       try {
@@ -2625,7 +2650,7 @@ function takeMark(mark, w, isAlive = alive) {
     if (state.is === 'foreign') fail(w.foreign, `${p} is there and is no mark of this tool. It is not touched. Take it away by hand if nobody needs it, or name another ${w.other}`, { mark: p })
     if (state.is === 'far') fail(CODE.BUSY, `the mark ${p} names a ${w.one} on another machine (${a.machine}, process ${a.process}, since ${a.since}); from here nobody can see whether it still runs, and ${w.never}. If it has ended, remove that mark and call the same line again`, { mark: p, atWork: a })
     if (state.is === 'young') fail(CODE.BUSY, `another ${w.one} is taking ${w.taking} this moment; ${w.never}. Call the same line again when it has ended. Its mark: ${p}`, { mark: p })
-    fail(CODE.BUSY, `another ${w.one} is at work ${w.at} (process ${a.process} of this machine, since ${a.since}); ${w.never}. Call the same line again when it has ended. Its mark: ${p}`, { mark: p, atWork: a })
+    fail(CODE.BUSY, `another ${w.one} is at work ${w.at} (process ${a.process} of this machine, since ${a.since}); ${w.never}. Call the same line again when it has ended.${w.orElse ?? ''} Its mark: ${p}`, { mark: p, atWork: a })
   }
   /** What a hard end left between the two steps of a taking over: this tool's line under a name of its own, of a process that is gone. */
   const sweep = (p) => {
@@ -2716,11 +2741,26 @@ function takeMark(mark, w, isAlive = alive) {
 }
 /** The words of the mark of a join at work, and of a send at work (see takeMark). */
 const joinAtWork = (out) => ({ one: 'join', many: 'joins', never: 'two joins never write one file', taking: out, at: `on ${out}`, other: '--out', foreign: CODE.EXISTS })
-const sendAtWork = (clone) => ({ one: 'send', many: 'sends', never: 'two sends never work in one parts folder', taking: `the parts folder ${clone}`, at: `in the parts folder ${clone}`, other: '--clone', foreign: CODE.USAGE })
+const sendAtWork = (clone) => ({
+  one: 'send',
+  many: 'sends',
+  never: 'two sends never work in one parts folder',
+  taking: `the parts folder ${clone}`,
+  at: `in the parts folder ${clone}`,
+  other: '--clone',
+  foreign: CODE.USAGE,
+  // THE ONE CASE AFTER A HARD END IN WHICH THE SAME LINE DOES NOT GO ON BY ITSELF. A process is known here by its
+  // number alone, and the system gives the number of a process that has ended to a new one: after a restart, or
+  // in time. Then the mark of a call that is gone names a program that lives, and from here nobody can tell the
+  // two apart: the mark is not taken over. The way on needs no hand: nothing of a sending lies in a parts folder
+  // from one call to the next, so the same line with another --clone goes on from what the branch holds.
+  orElse: ' If that process is no send (the system can give the number of a call that was ended hard to another program), name a new folder with --clone: the sending goes on there from what the branch holds, and no part is sent twice.',
+})
 /**
- * THE MARK OF A SEND AT WORK: film-parts.at-work in the git folder of the parts folder, made and read as the mark
- * of a join is. The line is called again and again on the PC; a call that still runs when the next one comes is
- * left alone: the second ends with code 39 before it changes anything in the parts folder.
+ * THE MARK OF A SEND AT WORK: film-parts.at-work in the parts folder, made and read as the mark of a join is. The
+ * line is called again and again on the PC; a call that still runs when the next one comes is left alone: the
+ * second ends with code 39 before it changes anything in the parts folder. Under this mark alone a call takes
+ * away the git folders that hard ends left there, and makes its own (see PARTS_FOLDER_MARK).
  */
 const AT_WORK_NAME = `${NAME}.at-work`
 
