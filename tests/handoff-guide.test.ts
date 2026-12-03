@@ -107,10 +107,14 @@ describe('the guide of the render', () => {
   })
 
   it('says what the wait lines leave in the temp folder of the user, and gives the owner the line that takes it away', () => {
-    expect(guide).toContain('Where a wait ends within its first seconds, as it does when a Builder entry is there already, an empty folder of that helper stays in the temp folder of the user, named with eight small letters and digits.')
+    expect(guide).toContain('While you follow this page one thing more may be laid outside the folder, and you leave it there.')
+    expect(guide).toContain('Where a wait ends within its first seconds, as it does when a Builder entry is there already, an empty folder of that helper may stay in the temp folder of the user, named with eight small letters and digits: on three hosted Windows machines one stayed for each such wait, on a fourth none.')
+    expect(guide).toContain("What the kickoff's own lines laid in that folder before this page, the README names.")
+    expect(guide).not.toContain('One thing the job itself leaves outside the folder')
     expect(guide).toContain("The render's own helper has its temp folder inside `film\\` and leaves none there. You remove none of them: rule 1 stands.")
     const owner = /in a PowerShell of his own, which takes away the empty folders of that kind in his temp folder and nothing else: `([^`]+)`/.exec(guide)?.[1] ?? ''
     expect(owner).toBe("Get-ChildItem -LiteralPath $env:TEMP -Directory | Where-Object { $_.Name -cmatch '^[a-z0-5]{8}$' -and -not (Get-ChildItem -LiteralPath $_.FullName -Force) } | Remove-Item")
+    expect(guide).toContain('| Remove-Item` The line knows that kind by the form of the name alone: it takes every empty folder in his temp folder whose name is eight characters long, each a small letter or a digit from 0 to 5, whoever left it; it takes no file and no folder that holds anything. Where no such folder was left, that line finds nothing to take and ends with code 0, as it did on the hosted machine that left none, and that is no fault.\n')
     // it is the owner's line and no line of Claude Code: no fenced block holds it, and it takes no folder that holds a name
     expect(lines.some((l) => l.includes('$env:TEMP') || l.includes('Remove-Item'))).toBe(false)
     expect(owner).not.toMatch(/-Recurse|-Force\s*$/)
@@ -121,10 +125,17 @@ describe('the guide of the render', () => {
   })
 
   it('says of the tool what the tool does to keep its files inside the folder', () => {
-    expect(guide).toContain("The tool itself writes inside the folder alone, and it tells the programs it starts to do the same where it can: the temporary files of every Chrome it starts, the profile of that Chrome and the temp folder of its helper that keeps the PC awake lie inside `film\\`, npm and the build are told to keep no cache of compiled code, and no Chrome it starts lays a name beside the installed Chrome. The hosted Windows proof holds the temp folder of the user and the folders of the installed Chrome to that.")
-    // what the proof holds to it: the three problems of its flow
+    expect(guide).toContain("The tool itself writes inside the folder alone, and it tells the programs it starts to do the same where it can: the temporary files of every Chrome it starts, the profile of that Chrome and the temp folder of its helper that keeps the PC awake lie inside `film\\`, npm and the build are told to keep no cache of compiled code, and no Chrome it starts lays a name beside the installed Chrome. The hosted Windows proof holds the tool to that with its verdict in four places: it fails when the temp folder of that helper is not there inside `film\\` while the render runs, when a name is new in the temp folder of the user after a render that a STOP ended, when Node's cache of compiled code in that folder holds another count of files or of bytes after the last line of the tool than before its first, and when the folders of the installed Chrome hold other names after the last line of the tools than before the first doctor of the kickoff. Its other looks at the temp folder of the user fail nothing and only note what they count: those around the lines of the kickoff, after setup and the doctors, after the short test, after a wait line, after the whole render and at the end.")
+    // what the proof holds to it: the four problems of its flow, and its other looks at that folder write none
     const proof = fs.readFileSync(rel('.github', 'handoff-proof', 'render.ps1'), 'utf8')
-    for (const held of ['PROBLEM: the render that a STOP ended left ', "PROBLEM: Node's cache of compiled code in the temp folder of the user changed while the render's tool worked", 'PROBLEM: the folders of the installed Chrome do not hold the names they held before the first doctor of the kickoff']) expect(proof, held).toContain(held)
+    for (const held of ['PROBLEM: while the render runs, the temp folder of the child that keeps the machine awake is not there in the clone', 'PROBLEM: the render that a STOP ended left ', "PROBLEM: Node's cache of compiled code in the temp folder of the user changed while the render's tool worked", 'PROBLEM: the folders of the installed Chrome do not hold the names they held before the first doctor of the kickoff']) expect(proof, held).toContain(held)
+    const look = proof.slice(proof.indexOf('function Temp-New('), proof.indexOf('# One line of a text in a second Windows PowerShell'))
+    expect(look).toContain('Note "MEASURED: $when the temp folder of the user holds')
+    expect(look).not.toContain('PROBLEM')
+    for (const when of ['before the first doctor of the kickoff', 'after the first doctor of the kickoff', 'after the lines of the kickoff that install and build', 'after setup and the five doctors', 'after the short test', 'after the render that a STOP ended', 'after the line that waits for a Builder entry', 'after the render that ended whole', 'at the end']) expect(proof, when).toContain(`Temp-New '${when}`)
+    expect(proof.match(/^Temp-New '/gm)).toHaveLength(9)
+    expect(proof.match(/^if \(\$script:TempNew\.Count\) \{ Note "PROBLEM: the render that a STOP ended left /gm)).toHaveLength(1)
+    expect(proof.match(/TempNew\.Count/g)).toHaveLength(2)
     const work = path.join('r', 'film', 'out', 'work', 'handoff')
     // Chrome's own temporary files and its profile, and the helper's temp folder: all under the folder of the clone
     for (const inside of [browserTemp(work, 'win32'), profileRoot(work), path.join(browserTemp(work, 'win32'), 'awake')]) expect(inside.startsWith(path.join('r', 'film') + path.sep), inside).toBe(true)
@@ -155,7 +166,8 @@ describe('the guide of the render', () => {
     expect(readme).toContain("Node's cache of compiled code is no part of npm's cache: npm lays it in the temp folder of the user, in the folder `node-compile-cache`, and these two lines add to it. After both it held 3,152,988 bytes on Linux with the same Node and npm; on Windows its size after these lines was not measured when this page was written. It may grow with every later call of npm, and your PC may differ.")
     // under To wait
     const wait = readme.slice(readme.indexOf('## To wait'), readme.indexOf('## What you do on the kickoff alone'))
-    expect(wait).toContain('While it blocks, a small helper of Windows PowerShell keeps the PC awake. Where the line ends within its first seconds, as it does when a Builder entry is there already, an empty folder of that helper stays in the temp folder of the user, named with eight small letters and digits: 0 bytes, one for each such wait on a hosted Windows machine. Your PC may differ.')
+    expect(wait).toContain('While it blocks, a small helper of Windows PowerShell keeps the PC awake. Where the line ends within its first seconds, as it does when a Builder entry is there already, an empty folder of that helper may stay in the temp folder of the user, named with eight small letters and digits and 0 bytes large: on three hosted Windows machines one stayed for each such wait, on a fourth none. Your PC may differ.')
+    expect(readme).not.toMatch(/an empty folder of that helper stays/)
     // no line of the page deletes in the temp folder of the user: the page names what stays and leaves it there
     for (const b of blocksOf(readme)) for (const l of b.lines) expect(l, l).not.toMatch(/Remove-Item|\$env:TEMP|\$env:TMP\b/)
     // the doctor of the kickoff starts Chrome by itself and asks npm for its version: that is where the two come from

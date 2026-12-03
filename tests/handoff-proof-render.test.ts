@@ -347,7 +347,15 @@ describe('the render job in the workflow', () => {
     expect(owner).toContain(rule)
     expect(flow).toContain(`function Empty-Kept { return @(Get-ChildItem -LiteralPath $env:TEMP -Directory -Force -ErrorAction SilentlyContinue | Where-Object { ${rule} } | ForEach-Object { $_.Name }) }`)
     // a run in which no such folder lay there proves nothing of the line, and a folder that is left is a problem
-    for (const problem of ['the guide does not hold the line for the owner', 'no empty folder of the kind the wait lines leave lay in the temp folder of the user before the line of the owner ran', 'after the line of the owner $($KeptAfter.Count) empty folders of that kind still lie in the temp folder of the user']) expect(flow, problem).toContain(`PROBLEM: ${problem}`)
+    // a machine does not always leave such a folder, so the flow lays one itself, with two that the line must leave
+    expect(flow).toContain("$LaidEmpty = Join-Path $env:TEMP 'pr0of5aa'\n$LaidFull = Join-Path $env:TEMP 'pr0of5bb'\n$LaidOther = Join-Path $env:TEMP 'proof-of-the-flow'\n")
+    for (const [name, of] of [['pr0of5aa', true], ['pr0of5bb', true], ['proof-of-the-flow', false]] as const) expect(/^[a-z0-5]{8}$/.test(name), name).toBe(of)
+    expect(flow).toContain("[System.IO.File]::WriteAllText((Join-Path $LaidFull 'kept.txt'), 'a file of the proof')")
+    expect(flow).toContain('Note "A SUBSTITUTION OF THE PROOF: a machine does not always leave an empty folder after a wait line, and this one left $($KeptBefore.Count).')
+    for (const problem of ['the guide does not hold the line for the owner', 'after the line of the owner $($KeptAfter.Count) empty folders of that kind still lie in the temp folder of the user', 'the line of the owner took more than the empty folders of its one kind']) expect(flow, problem).toContain(`PROBLEM: ${problem}`)
+    expect(flow).not.toContain('so this run does not prove that line')
+    // what the flow laid and the line left is taken away by the flow, after the last look at the temp folder
+    expect(flow).toContain('Remove-Item -LiteralPath $LaidEmpty, $LaidFull, $LaidOther -Recurse -Force -ErrorAction SilentlyContinue\n')
     expect(at("Temp-New 'at the end, counted from before the first line of the tool,'")).toBeLessThan(at("Line 'owner-clears-temp'"))
   })
 

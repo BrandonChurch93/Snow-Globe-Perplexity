@@ -596,23 +596,32 @@ if ($script:TempCache.files -ne $CacheAtFirst.files -or $script:TempCache.bytes 
   Note "MEASURED: Node's cache of compiled code in the temp folder of the user holds $($CacheAtFirst.files) files and $($CacheAtFirst.bytes) bytes before the first line of the render's tool and the same after its last: setup, the doctors, the short test, the render and the check laid nothing into it. What it holds came from the lines of the kickoff."
 }
 
-# the line that the guide gives the owner for the empty folders the wait lines leave in his temp folder
+# The line that the guide gives the owner for the empty folders a wait line may leave in his temp folder. A machine
+# does not always leave one, so the flow lays three folders there itself: an empty one of that form, which the line
+# must take, and a full one of that form and an empty one of another name, which it must leave.
 function Empty-Kept { return @(Get-ChildItem -LiteralPath $env:TEMP -Directory -Force -ErrorAction SilentlyContinue | Where-Object { $_.Name -cmatch '^[a-z0-5]{8}$' -and -not (Get-ChildItem -LiteralPath $_.FullName -Force) } | ForEach-Object { $_.Name }) }
 $OwnerLine = [regex]::Match((Get-Content -Raw -LiteralPath $Guide), 'in a PowerShell of his own, which takes away the empty folders of that kind in his temp folder and nothing else: `([^`]+)`').Groups[1].Value
 $KeptBefore = @(Empty-Kept)
+$LaidEmpty = Join-Path $env:TEMP 'pr0of5aa'
+$LaidFull = Join-Path $env:TEMP 'pr0of5bb'
+$LaidOther = Join-Path $env:TEMP 'proof-of-the-flow'
+foreach ($d in $LaidEmpty, $LaidFull, $LaidOther) { New-Item -ItemType Directory -Force -Path $d | Out-Null }
+[System.IO.File]::WriteAllText((Join-Path $LaidFull 'kept.txt'), 'a file of the proof')
+Note "A SUBSTITUTION OF THE PROOF: a machine does not always leave an empty folder after a wait line, and this one left $($KeptBefore.Count). So for the line of the owner this flow lays three folders into the temp folder of the user itself: an empty one of that form, a full one of that form, and an empty one of another name."
 if (-not $OwnerLine) {
   Note 'PROBLEM: the guide does not hold the line for the owner that takes away the empty folders in his temp folder'
 } else {
   Line 'owner-clears-temp' '0' $OwnerLine
   $KeptAfter = @(Empty-Kept)
-  if (-not $KeptBefore.Count) {
-    Note 'PROBLEM: no empty folder of the kind the wait lines leave lay in the temp folder of the user before the line of the owner ran, so this run does not prove that line'
-  } elseif ($KeptAfter.Count) {
+  if ($KeptAfter.Count -or (Test-Path -LiteralPath $LaidEmpty)) {
     Note "PROBLEM: after the line of the owner $($KeptAfter.Count) empty folders of that kind still lie in the temp folder of the user: $(Short ($KeptAfter -join ', '))"
+  } elseif (-not ((Test-Path -LiteralPath (Join-Path $LaidFull 'kept.txt')) -and (Test-Path -LiteralPath $LaidOther))) {
+    Note 'PROBLEM: the line of the owner took more than the empty folders of its one kind: the full folder of that form or the empty folder of another name is gone'
   } else {
-    Note "MEASURED: the line that the guide gives the owner took away the $($KeptBefore.Count) empty folders of that kind in the temp folder of the user ($(Short ($KeptBefore -join ', '))); the folder holds $(@(Temp-Names).Count) names after it"
+    Note "MEASURED: the line that the guide gives the owner took away the empty folder of that kind which this flow laid and the $($KeptBefore.Count) which the machine had ($(Short ($KeptBefore -join ', '))), and left the full folder of that form and the empty folder of another name"
   }
 }
+Remove-Item -LiteralPath $LaidEmpty, $LaidFull, $LaidOther -Recurse -Force -ErrorAction SilentlyContinue
 Line 'chrome-folders-after' '0' $ChromeList 'chrome\.exe'
 $changed = Chrome-Changed $ChromeBefore @($script:LastOut | Where-Object { $_.Trim() })
 if ($changed) {

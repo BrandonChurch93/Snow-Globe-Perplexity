@@ -91,8 +91,10 @@ What it proves beside the lines themselves:
   bytes after the last line of the render's tool as before its first: the tool tells every node process it starts
   to keep none. What the lines of the kickoff lay there, its first doctor and its `npm ci` and build, is measured
   and makes no verdict.
-- The line that the guide gives the owner for the empty folders in his temp folder is run at the end. Before it at
-  least one such folder must lie there, left by a wait line, and after it none.
+- The line that the guide gives the owner for the empty folders in his temp folder is run at the end. A machine
+  does not always leave such a folder after a wait line: three hosted machines did, a fourth did not. So the flow
+  lays one there itself, with a full folder of that form and an empty folder of another name. After the line no
+  empty folder of that form may lie there, and the other two must be there still.
 - `check.json` holds what the sending reads, and its bytes and sums are those of the two files by the flow's own
   reading.
 - No text of the channel names the folder of the user.

@@ -71,7 +71,7 @@ Run one line of the tool at a time. The work never waits on the channel.
 node C:\render\snow-globe-4k\tool\tools\relay.mjs wait --clone C:\render\snow-globe-4k\relay --after N
 ```
 
-N is the number of the last Builder entry you have acted on, 0 at the start. Each time it changes, write it with your file tool to `C:\render\snow-globe-4k\notes\builder-n.txt`, the number alone, before you wait again. The line blocks for up to 9 minutes and reads the channel every 60 seconds. While it blocks, a small helper of Windows PowerShell keeps the PC awake. Where the line ends within its first seconds, as it does when a Builder entry is there already, an empty folder of that helper stays in the temp folder of the user, named with eight small letters and digits: 0 bytes, one for each such wait on a hosted Windows machine. Your PC may differ.
+N is the number of the last Builder entry you have acted on, 0 at the start. Each time it changes, write it with your file tool to `C:\render\snow-globe-4k\notes\builder-n.txt`, the number alone, before you wait again. The line blocks for up to 9 minutes and reads the channel every 60 seconds. While it blocks, a small helper of Windows PowerShell keeps the PC awake. Where the line ends within its first seconds, as it does when a Builder entry is there already, an empty folder of that helper may stay in the temp folder of the user, named with eight small letters and digits and 0 bytes large: on three hosted Windows machines one stayed for each such wait, on a fourth none. Your PC may differ.
 
 Run it in the foreground with a time limit of 10 minutes (600000 ms). If the call is ended before its last line all the same, nothing is lost: run it again. If your tool cannot give 10 minutes, add `--seconds 90` to the line.
 
