@@ -1,7 +1,8 @@
 # The helpers of the proof workflow
 
 `.github/workflows/handoff-proof.yml` proves the handoff of the render at 3840 x 2160 on a hosted Windows machine,
-in Windows PowerShell 5.1. It starts by hand alone, and the input `only` names the one job that runs.
+in Windows PowerShell 5.1. It starts by hand alone. The input `only` names which of the two proving jobs runs, and
+with no word there neither runs. The last job, `the verdicts`, runs every time.
 
 | job | what it proves |
 | --- | --- |
@@ -13,20 +14,28 @@ in Windows PowerShell 5.1. It starts by hand alone, and the input `only` names t
 | `proof.ps1` | runs one line exactly as written, again while it answers RUNNING, and notes what came of it |
 | `stage-zero.ps1`, `stage-zero-channel.ps1` | the flow of the job `stage-zero` |
 | `render.ps1` | the flow of the job `render` |
+| `held.mjs` | a measure of the job `render` that makes no verdict: what Node does with a file that another process holds |
 | `stage-zero-lines.mjs` | takes the lines of a fenced block out of a text, by the heading it stands under |
 | `stage-zero-verdict.mjs` | reads what the lines of a job did and writes its verdict |
 | `verdicts.mjs` | in the last job, reads the verdict of every job and writes the one table of the run |
 
-Every line of Claude Code that a flow runs is taken out of the text that gives it to Claude Code, by its heading
-and the number of its block, and is run as it stands there, in `C:\render\snow-globe-4k`. A flow writes no such
-line itself. The lines it does write are the Builder's, and the notes say so.
+A line of Claude Code that a flow runs is taken out of the text that gives it to Claude Code, by its heading and
+the number of its block, and is run as it stands there, in `C:\render\snow-globe-4k`, with what the text leaves
+open filled in: the 40 characters of a commit and the number of the last Builder entry. Where the guide gives an
+entry in words and no line in a block, the flow of the job `render` puts the line together, and its notes say so:
+the three lines named below. The lines of the Builder are the flow's own, and the notes say so.
+
+A flow runs each line with `[ScriptBlock]::Create`, in the Windows PowerShell 5.1 that the workflow starts. That
+proves that Windows PowerShell 5.1 reads and runs the line. It does not prove how Claude Code hands a line to its
+shell, and it does not prove the execution policy of the PC, which is UNKNOWN. The notes of the job `render` name
+the policy of the hosted shell.
 
 ## What the job `render` puts in place of the real job
 
 The notes of the job name each of these as A SUBSTITUTION OF THE PROOF.
 
-- The channel is a branch of a bare copy on the machine, made by the channel's own tool with the texts of the
-  commit. The flow writes the Builder's entries out of a second clone.
+- The channel is a branch of a bare copy on the machine. The channel's own tool makes it as the commit of the
+  kickoff has it, with the texts of that commit. The flow writes the Builder's entries out of a second clone.
 - The hosted machine has no graphics card. The check of the pin, `setup`, the first doctor, the five lines for
   FFmpeg and the doctor after them run as the PC runs them, and both doctors must fail: the first where the machine
   has no FFmpeg, the second because software draws. From the third doctor on the lines run with `HANDOFF_TEST` set,
@@ -34,30 +43,59 @@ The notes of the job name each of these as A SUBSTITUTION OF THE PROOF.
   960 x 540.
 - The short test draws with the film's own draw tool. The pictures of the render come from the stand in of the
   tool's tests. The encoder, the pieces, the opening, the joins and the check of the two files are the real ones.
+- For the render two more switches of those tests are set. The line of the render follows the work for 20 s a
+  call, where the line of the PC follows it for 510 s. The render writes an entry of its own every 240 s, where
+  the render of the PC writes one every 30 minutes.
+- The flow writes the text of every entry of Claude Code, as UTF-8 without a byte order mark and with LF. What the
+  file tool of Claude Code writes is not proven.
+- The guide gives the line of an entry in a block at step 8 and at step 9 alone. The entry after a `STOP`, the
+  entry of step 11 and the entry of step 12 it gives in words. The flow puts those three lines together: the
+  page's line for an entry, then `--files` and the report of the step. Where the short test leaves no sheets, its
+  line is the guide's, cut after the report.
 - Step 14, the sending, is not run. The sending tools are no part of this commit.
 
 What it proves beside the lines themselves:
 
+- The folders `tool\` and `film\` are made at the commit the kickoff names, and `film\` is installed and built
+  there. The two lines of the page then move `film\` to the commit of the render, which is another one, as on the
+  PC. The flow reads the commit before and after, and that nothing is changed in the folder after the move.
 - FFmpeg 8.0.1, put under `programs\` by the five lines of the guide, runs there and has both encoders.
-- A doctor that the tool ends at a time limit, and a render that a `STOP` ends, leave no process behind. The flow
-  lists the processes after each, a second process looks on while the call runs to show that there was a tree to
-  end, and a Chrome that the flow started before the first line is still there afterwards. The limit is the middle
-  of the seconds in which the doctor before it had its Chrome open, and the doctor after it must pass again.
+- After a doctor that the tool ends at a time limit, and after a render that a `STOP` ends, the flow lists the
+  processes. It counts as the render's a process whose command line names the render folder, and the child that
+  keeps the machine awake, known by the words it is started with. None of those may be left. A process that
+  carries neither in its command line is not seen by this count. A second process looks on while the call runs,
+  to show that there was a tree to end, and a Chrome that the flow started before the first line is still there
+  afterwards. The limit is the middle of the seconds in which the doctor before it had its Chrome open, and the
+  doctor after it must pass again.
 - After the `STOP` the render waits for `GO render`, and the sending waits for `GO send`.
-- The render writes entries of its own into the channel.
+- The render writes entries of its own into the channel. A render too short to write one is a problem of the
+  verdict.
 - `check.json` holds what the sending reads, and its bytes and sums are those of the two files by the flow's own
   reading.
 - No text of the channel names the folder of the user.
-- What is new in the temp folder of the user is listed by name three times: after the doctors, after the short test
-  and at the end. Beside it stands what lies in `out\work\t` of the clone, the folder the tool gives Chrome for its
-  own temporary files. The list makes no verdict, since other programs of the machine write there too; it is read.
+
+What it measures and makes no verdict of:
+
+- What is new in the temp folder of the user, by name and by what it is: a folder or a file, when it was made, and
+  what a folder holds. It is listed after the doctors, after the short test, after the render that a `STOP` ended,
+  after the line that waits for a Builder entry, after the render that ended whole, and at the end. Beside it
+  stands what lies in `out\work\t` of the clone, the folder the tool gives Chrome for its own temporary files.
+  Other programs of the machine write to the temp folder too, so the list is read.
+- What Node does with a file that a second PowerShell holds open with no sharing: a copy and a removal by Node
+  itself, then the same with `tools/lib/handoff-win-fs.mjs` of the film loaded.
+- What the execution policies `Restricted` and `AllSigned` do to the two lines of the guide whose commands Windows
+  PowerShell keeps in script modules, `Get-FileHash` and `Expand-Archive`, and what `Restricted` does to a line for
+  each that uses no such command.
 
 ## How a run is read
 
 Every job ends green whatever happens, because a red run sends a mail. A green run means only that the machines
 ran. The verdict of a job, PASS or FAIL with its first failing line, is in its log, in the file `verdict.txt` of
-its artifact and in the summary of the job. A line passes when its exit code is the wanted one and its output says
-what it must. A note that begins `PROBLEM:` is a problem of the verdict, and so is a wanted line that never ran. A
-line that is made to fail and did fail is a passing line. The last job, `the verdicts`, needs every other job and
-puts one table into the summary of the run and into the artifact `verdicts`: one row a job, PASS, FAIL or NOT RUN.
-A job that wrote no verdict is a row NOT RUN, never a PASS.
+its artifact and in the summary of the job. A line passes when its exit code is the wanted one and it says what it
+must. In the job `render` a line of the render's tool or of the channel's tool must say it in the last line of its
+last call, the line that decides for Claude Code. A row that such a line must print above its last line, and what
+any other line must say, is held against the whole output. The flows of the job `stage-zero` hold every line
+against its whole output. A note that begins `PROBLEM:` is a problem of the verdict, and so is a wanted line that
+never ran. A line that is made to fail and did fail is a passing line. The last job, `the verdicts`, needs every
+other job and puts one table into the summary of the run and into the artifact `verdicts`: one row a job, PASS,
+FAIL or NOT RUN. A job that wrote no verdict is a row NOT RUN, never a PASS.

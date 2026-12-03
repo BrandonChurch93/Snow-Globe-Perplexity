@@ -2,7 +2,8 @@
 # the kickoff, of the channel's page and of the guide RENDER-ON-YOUR-PC.md, exactly as written there.
 # It starts by hand alone (workflow_dispatch), and the input "only" names the job that runs: stage-zero for the
 # kickoff, the first doctor and the channel; render for the guide, from the check of the pin to the yes for the
-# sending. With no word there no job runs. It has no timer and starts on no push.
+# sending. With no word there neither of them runs, and the last job runs all the same. It has no timer and starts
+# on no push.
 # Every job ends green whatever happens, the last one too: a red run sends a mail. So a green run means only that
 # the machines ran. The verdict of each job, PASS or FAIL with its first failing line, is written by a step that
 # always runs, to three places: the log, the file verdict.txt of the job's artifact, and the summary of the job.

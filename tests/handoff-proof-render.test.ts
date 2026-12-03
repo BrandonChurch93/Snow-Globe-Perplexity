@@ -1,9 +1,11 @@
 // @vitest-environment node
 // The guide on the hosted Windows machine: the flow takes every line of Claude Code out of the text that gives it,
 // the job wants every line the flow runs, and what the flow holds an output against is what the tool itself says.
+import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { afterAll, describe, expect, it } from 'vitest'
 import { pick } from '../.github/handoff-proof/stage-zero-lines.mjs'
 import * as L from '../tools/lib/handoff.mjs'
 import * as F from '../tools/lib/handoff-film.mjs'
@@ -14,6 +16,11 @@ const page = read('tools', 'relay', 'README.md')
 const texts: Record<string, string> = { Guide: guide, Page: page, Readme: page, Kickoff: read('tools', 'relay', 'KICKOFF.md') }
 const yml = read('.github', 'workflows', 'handoff-proof.yml')
 const flow = read('.github', 'handoff-proof', 'render.ps1')
+const helper = read('.github', 'handoff-proof', 'proof.ps1')
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'proof render '))
+afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }))
+// a PowerShell to run the helper in, where this machine has one: PROOF_POWERSHELL names it, else pwsh or powershell
+const shell = [process.env.PROOF_POWERSHELL, 'pwsh', 'powershell'].find((s) => s && spawnSync(s, ['-NoProfile', '-Command', "'here'"], { encoding: 'utf8' }).stdout?.includes('here'))
 const marks = JSON.parse(read('render', 'film', 'MARKS.json'))
 const at = (what: string) => {
   const i = flow.indexOf(what)
@@ -213,6 +220,119 @@ describe('the render job in the workflow', () => {
     expect(read('tools', 'lib', 'handoff-machine.mjs')).toContain("['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encoded]")
     expect(flow.match(/\*-NonInteractive -ExecutionPolicy Bypass -EncodedCommand\*/g)).toHaveLength(2)
     expect(flow.match(/\*\\render\\snow-globe-4k\\\*/g)).toHaveLength(2)
+  })
+
+  it("holds a line of the two tools against its last line, and a row above it by a word of its own", () => {
+    expect(at('$script:LastLineDecides = $true')).toBeLessThan(at('$Kick = @(Lines-Of'))
+    expect(helper).toContain("if ($Must -and $script:LastLineDecides -and $Cmd -match 'tools[\\\\/](handoff|relay)\\.mjs') {")
+    expect(helper).toContain('$last = "(the last line does not say: $Must) $last"')
+    expect(helper).toContain('$last = "(the output does not say: $Above) $last"')
+    // the flows of stage zero hold a line against its whole output, as they ran
+    for (const other of ['stage-zero.ps1', 'stage-zero-channel.ps1']) expect(read('.github', 'handoff-proof', other)).not.toMatch(/LastLineDecides|-Above/)
+    // the row of FFmpeg stands in the doctor's report, above the line that decides
+    expect(flow).toContain("Line 'doctor' '0' $Machine[1] '(?m)^PASS: ' -Above '\\(the folder programs of the render\\), the picture encoder libx264 yes, the sound encoder aac yes'")
+    expect(flow.match(/ -Above '/g)).toHaveLength(1)
+    // every line of the two tools says what it must: none is run for its exit code alone
+    const calls = flow.split('\n').filter((l) => /^\s*(?:\$\w+ = Timed \{ )?Line '/.test(l) && /\$(?:Machine|PinLine|TestLine|YesRender|RenderLine|CheckLine|YesSend|StatusLine|Wait)\b|relay\.mjs/.test(l))
+    expect(calls).toHaveLength(20)
+    for (const call of calls) expect(call, call).toMatch(/ (?:'[^']+'|"[^"]+")(?: -Once| -Above '[^']+')?(?: \})?$/)
+    expect(flow).toContain("Line $name '0' $line $Said")
+    expect(flow).toContain('"(?m)^SAID: BUILDER $($script:B) in [0-9a-f]{40}, pushed$"')
+  })
+
+  it.runIf(shell)('runs the helper so: the last line decides where the flow says so, and the whole output where it does not', () => {
+    const out = path.join(tmp, 'out')
+    const tool = path.join(tmp, 'tools', 'handoff.mjs').replace(/\\/g, '/')
+    fs.mkdirSync(path.dirname(tool), { recursive: true })
+    fs.writeFileSync(tool, "for (const l of process.argv.slice(2, 4)) console.log(l)\nconsole.log('')\nprocess.exitCode = Number(process.argv[4])\n")
+    const say = (above: string, last: string, code = 0) => `"node '${tool}' '${above}' '${last}' ${code}"`
+    const script = [
+      `$env:PROOF_OUT = '${out}'`,
+      `. '${path.resolve('.github', 'handoff-proof', 'proof.ps1')}'`,
+      `Line 'whole-output' '0' ${say('PASS: above', 'FAIL: last')} '(?m)^PASS: '`,
+      '$script:LastLineDecides = $true',
+      `Line 'above-alone' '0' ${say('PASS: above', 'FAIL: last')} '(?m)^PASS: '`,
+      `Line 'last' '0' ${say('a row of the report', 'PASS: last')} '(?m)^PASS: ' -Above 'a row of the report'`,
+      `Line 'no-row' '0' ${say('another row', 'PASS: last')} '(?m)^PASS: ' -Above 'a row of the report'`,
+      `Line 'made-to-fail' '1' ${say('x', 'FAIL: BUILDER 2 says STOP: the render ended here', 1)} 'says STOP: the render ended here'`,
+      `Line 'to-its-end' '0' ${say('x', `SAID: PC 1 in ${'a'.repeat(40)}, pushed`)} '(?m)^SAID: PC \\d+ in [0-9a-f]{40}, pushed$'`,
+      "Line 'not-of-the-tools' '0' \"'HEAD is now at 1'; 'done'\" 'HEAD is now at '",
+      'exit 0',
+    ]
+    const file = path.join(tmp, 'lines.ps1')
+    fs.writeFileSync(file, script.join('\n') + '\n')
+    const r = spawnSync(shell as string, ['-NoProfile', '-File', file], { encoding: 'utf8', env: { ...process.env, RUNNER_TEMP: tmp } })
+    expect(r.status, r.stderr).toBe(0)
+    const rows = Object.fromEntries(fs.readFileSync(path.join(out, 'results.tsv'), 'utf8').trim().split('\n').map((l) => l.split('\t')).map((c) => [c[0], { ok: c[4], last: c[6] }]))
+    expect(Object.keys(rows)).toEqual(['whole-output', 'above-alone', 'last', 'no-row', 'made-to-fail', 'to-its-end', 'not-of-the-tools'])
+    expect(rows['whole-output']).toEqual({ ok: 'yes', last: 'FAIL: last' })
+    expect(rows['above-alone']).toEqual({ ok: 'no', last: '(the last line does not say: (?m)^PASS: ) FAIL: last' })
+    expect(rows.last).toEqual({ ok: 'yes', last: 'PASS: last' })
+    expect(rows['no-row']).toEqual({ ok: 'no', last: '(the output does not say: a row of the report) PASS: last' })
+    expect(rows['made-to-fail'].ok).toBe('yes')
+    expect(rows['to-its-end'].ok).toBe('yes')
+    expect(rows['not-of-the-tools']).toEqual({ ok: 'yes', last: 'done' })
+  })
+
+  it('names what it puts in place of the real job, and counts what it does not prove as a problem of the verdict', () => {
+    // the watch and the entries of the render run at the pace of the tool's tests
+    const master = read('tools', 'handoff.mjs')
+    expect(master).toContain('const WATCH_SECONDS = 510')
+    expect(master).toContain('const FAST_WATCH_SECONDS = 20')
+    expect(F.ENTRY_MINUTES).toBe(30)
+    expect(flow).toContain('follows the work for 20 s a call, where the line of the PC follows it for 510 s. The render writes an entry of its own every 240 s, where the render of the PC writes one every 30 minutes.')
+    expect(at("Line 'approve-render'")).toBeLessThan(at('follows the work for 20 s a call'))
+    expect(at('follows the work for 20 s a call')).toBeLessThan(at("Line 'render-started'"))
+    // three lines of an entry are put together here, and every text of an entry is written here
+    expect(flow.match(/"\$SayLine --files \$Hand\\report-(?:render|check)\.txt"/g)).toHaveLength(3)
+    expect(flow).toContain('so what the file tool of Claude Code writes is not proven here')
+    expect(flow).toContain('so this flow puts those three lines together')
+    expect(at('so this flow puts those three lines together')).toBeLessThan(at("Pc-Says 'gate'"))
+    for (const step of ['Step 11. The render', 'Step 12. The check of the two files']) {
+      const under = guide.slice(guide.indexOf(`## ${step}`))
+      expect(under.slice(0, under.indexOf('\n## ', 3)), step).not.toContain('pc-say')
+    }
+    // a render too short for an entry of its own is a problem of the verdict, and nothing unproven sits in a note alone
+    expect(flow).toContain('Note "PROBLEM: the render took $render s after the GO, too short for an entry of its own')
+    expect(flow).not.toMatch(/Note ['"]NOT PROVEN/)
+    expect(read('.github', 'handoff-proof', 'stage-zero-verdict.mjs')).toContain("for (const n of notes) if (/^PROBLEM: /.test(n)) problems.push(n.slice(9))")
+  })
+
+  it('makes the folders at the commit of the kickoff and moves the film to the commit of the render by the two lines of the page', () => {
+    expect(flow).toContain("$Kicked = '68c3083200c35731b7030f2a93f701cb40a497d1'")
+    expect(flow).toContain('$env:STAGE_ZERO_TOOL_COMMIT = $Kicked')
+    expect(flow).toContain('relay.mjs init --tool $Kicked ')
+    expect(flow).not.toContain('--tool $Sha')
+    expect(pick(page, 'What you do on the kickoff alone', 3).slice(3, 5)).toEqual(['git -C C:\\render\\snow-globe-4k\\film fetch --depth 1 origin {{TOOL_COMMIT}}', 'git -C C:\\render\\snow-globe-4k\\film checkout --detach {{TOOL_COMMIT}}'])
+    expect(pick(page, 'When a Builder entry names a commit', 1)).toEqual(['git -C C:\\render\\snow-globe-4k\\film fetch --depth 1 origin <the 40 characters>', 'git -C C:\\render\\snow-globe-4k\\film checkout --detach <the 40 characters>'])
+    expect(flow).toContain("Line 'pin-fetch' '0' ($PinLines[0].Replace('<the 40 characters>', $Sha))")
+    expect(flow).toContain("Line 'pin-checkout' '0' ($PinLines[1].Replace('<the 40 characters>', $Sha)) 'HEAD is now at '")
+    const order = ["Line 'film-checkout'", '$AtKickoff = [string](git -C $Film rev-parse HEAD)', "Line 'npm-ci'", "Line 'build'", "Line 'pin-checkout'", '$Moved = [string](git -C $Film rev-parse HEAD)', "if ($Kicked -eq $Sha) {", '} elseif ($AtKickoff -ne $Kicked -or $Moved -ne $Sha) {', '} elseif ($Dirty.Count) {', "Line 'pin'"].map(at)
+    expect(order).toEqual([...order].sort((a, b) => a - b))
+  })
+
+  it('makes its two measures after the last line the verdict counts, and no verdict of them', () => {
+    const after = flow.slice(at('NOT RUN: step 14 of the guide'))
+    expect(after).not.toMatch(/PROBLEM|\bLine '|Builder-Says|Pc-Says/)
+    expect(after).toContain("node (Join-Path $Help 'held.mjs') $Film (Join-Path $env:RUNNER_TEMP 'held')")
+    expect(after.match(/\} catch \{\n  Note "NOT MEASURED: /g)).toHaveLength(2)
+    // the second PowerShell of each is known by other words than the child that keeps the machine awake
+    expect(flow).toContain('powershell.exe -NoProfile -NonInteractive -ExecutionPolicy $policy -Command $line')
+    const measure = read('.github', 'handoff-proof', 'held.mjs')
+    expect(measure).toContain("spawn(shell, ['-NoProfile', '-Command', script]")
+    expect(measure).not.toMatch(/PROBLEM|EncodedCommand|snow-globe-4k/)
+    const bare = { ...process.env }
+    delete bare.PROOF_POWERSHELL
+    const none = spawnSync(process.execPath, [path.resolve('.github', 'handoff-proof', 'held.mjs')], { encoding: 'utf8', env: bare })
+    expect(none.status).toBe(0)
+    expect(none.stdout).toMatch(/^NOT MEASURED: the file that another process holds\. .*\n$/)
+  })
+
+  it.runIf(shell)('measures a held file with a second PowerShell and says it in one line', () => {
+    const r = spawnSync(process.execPath, [path.resolve('.github', 'handoff-proof', 'held.mjs'), path.resolve('.'), path.join(tmp, 'held')], { encoding: 'utf8', env: { ...process.env, PROOF_POWERSHELL: shell } })
+    expect(r.status).toBe(0)
+    expect(r.stdout.trim().split('\n')).toHaveLength(1)
+    expect(r.stdout).toMatch(/^MEASURED, no verdict: a file that a second PowerShell holds open with no sharing for 4 s, under Node v[\d.]+ on \w+\. By itself, fs\.copyFileSync of it ended after \d+ ms (?:and passed|with \w+) and fs\.rmSync of it ended after \d+ ms (?:and passed|with \w+)\. With tools\/lib\/handoff-win-fs\.mjs of the film loaded \(.+\), fs\.copyFileSync ended after \d+ ms (?:and passed|with \w+) and fs\.rmSync ended after \d+ ms (?:and passed|with \w+)\.\n$/)
   })
 
   it('holds check.json against what the sending reads: the verdict, the pin, both marks and two files with four fields each', () => {

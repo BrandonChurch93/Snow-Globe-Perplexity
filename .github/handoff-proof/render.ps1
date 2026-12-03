@@ -1,13 +1,17 @@
 # The render at 3840 x 2160 on a hosted Windows machine, in Windows PowerShell: what Claude Code does from the
-# RENDER PIN entry to the yes for the sending, in the order of RENDER-ON-YOUR-PC.md. Every line of Claude Code is
-# taken out of the guide as it lies in film\, out of the page of the channel and out of the kickoff, and is run as
+# RENDER PIN entry to the yes for the sending, in the order of RENDER-ON-YOUR-PC.md. A line of Claude Code is
+# taken out of the guide as it lies in film\, out of the page of the channel or out of the kickoff, and is run as
 # written in C:\render\snow-globe-4k. What stands in for the real job is named in the notes as A SUBSTITUTION OF
 # THE PROOF: the channel lives on a bare copy on this machine and this flow writes the Builder's entries; this
 # machine has no graphics card, so the switches of the tool's own tests let software draw at the small size; the
 # short test draws with the film's own draw tool, and the pictures of the render come from the stand in of the
-# tool's tests. After a call that the tool itself ended, at its time limit and at a STOP, the processes are listed.
+# tool's tests; three lines for an entry that the guide gives in words alone are put together here, and the text
+# of every entry is written here. After a call that the tool itself ended, at its time limit and at a STOP, the
+# processes are listed. A line of the render's tool or of the channel's tool must say what is wanted in its last
+# line, the line that decides for Claude Code.
 $Help = $PSScriptRoot
 . (Join-Path $Help 'proof.ps1')
+$script:LastLineDecides = $true
 $Root = 'C:\render\snow-globe-4k'
 $Film = "$Root\film"
 $Hand = "$Film\out\work\handoff"
@@ -22,9 +26,12 @@ $Builder = 'C:\render\proof-builder'
 $BuilderText = 'C:\render\proof-builder-entry.txt'
 $Branch = 'relay/proof'
 $Sha = $env:GITHUB_SHA
+# the commit the kickoff of the channel names for the tool and for the film, as the real channel has it: the commit
+# of the render is another one, so the two lines of the page move the folder of the film as they do on the PC
+$Kicked = '68c3083200c35731b7030f2a93f701cb40a497d1'
 $Here = (Get-Location).Path
 $env:STAGE_ZERO_REPO = 'https://github.com/BrandonChurch93/Snow-Globe-Perplexity'
-$env:STAGE_ZERO_TOOL_COMMIT = $Sha
+$env:STAGE_ZERO_TOOL_COMMIT = $Kicked
 $env:STAGE_ZERO_RELAY_BRANCH = $Branch
 $env:STAGE_ZERO_RENDER_BRANCH = 'render/4k'
 $env:STAGE_ZERO_PARTS_BRANCH = 'film/4k-parts'
@@ -41,10 +48,11 @@ function Timed([scriptblock]$what) {
   return [int]((Get-Date) - $from).TotalSeconds
 }
 function Clock { return (Get-Date).ToString('h:mm:ss tt', [System.Globalization.CultureInfo]::InvariantCulture) }
-function Short([string]$text) {
-  if ($text.Length -gt 220) { return $text.Substring(0, 220) }
+function Short-Of([string]$text, [int]$most) {
+  if ($text.Length -gt $most) { return $text.Substring(0, $most) }
   return $text
 }
+function Short([string]$text) { return Short-Of $text 220 }
 # the temp folder of the user by its names, and what is new there since an earlier look; beside it the folder in the
 # clone that the tool gives Chrome for its own temporary files
 function Temp-Names {
@@ -54,7 +62,32 @@ function Temp-New([string]$when, $before) {
   $all = @(Temp-Names)
   $new = @($all | Where-Object { $before -notcontains $_ })
   $own = @(Get-ChildItem -LiteralPath "$Film\out\work\t" -Force -ErrorAction SilentlyContinue | ForEach-Object { $_.Name })
-  Note "MEASURED: $when the temp folder of the user holds $($all.Count) names, $($new.Count) of them new: $(Short ($new -join ', ')). The folder out\work\t of the clone, which the tool gives Chrome for its own temporary files, holds $($own.Count): $(Short ($own -join ', '))"
+  $what = @($new | Select-Object -First 8 | ForEach-Object {
+    $name = $_
+    $it = Get-Item -LiteralPath (Join-Path $env:TEMP $name) -Force -ErrorAction SilentlyContinue
+    if (-not $it) {
+      "$name (gone again)"
+    } elseif ($it.PSIsContainer) {
+      $in = @(Get-ChildItem -LiteralPath $it.FullName -Force -ErrorAction SilentlyContinue | ForEach-Object { $_.Name })
+      "$name (a folder made at $($it.CreationTimeUtc.ToString('HH:mm:ss')) UTC that holds $($in.Count): $(($in | Select-Object -First 4) -join ', '))"
+    } else {
+      "$name (a file of $($it.Length) bytes made at $($it.CreationTimeUtc.ToString('HH:mm:ss')) UTC)"
+    }
+  }) -join '; '
+  if ($what.Length -gt 700) { $what = $what.Substring(0, 700) }
+  Note "MEASURED: $when the temp folder of the user holds $($all.Count) names, $($new.Count) of them new: $what. The folder out\work\t of the clone, which the tool gives Chrome for its own temporary files, holds $($own.Count): $(Short ($own -join ', '))"
+}
+# One line of a text in a second Windows PowerShell under an execution policy: its exit code, its first and its last line.
+function Under-Policy([string]$policy, [string]$what, [string]$line) {
+  $said = @(powershell.exe -NoProfile -NonInteractive -ExecutionPolicy $policy -Command $line 2>&1 | ForEach-Object { [string]$_ } | Where-Object { $_.Trim() })
+  $code = $LASTEXITCODE
+  $first = ''
+  $last = ''
+  if ($said.Count) {
+    $first = Short ($said[0] -replace '[\r\n\t]', ' ')
+    $last = Short ($said[$said.Count - 1] -replace '[\r\n\t]', ' ')
+  }
+  Note "MEASURED, no verdict: under the execution policy $policy $what ended with exit code $code and printed $($said.Count) lines, the first: $first | the last: $last"
 }
 function Write-Lf([string]$file, [string[]]$lines) { [System.IO.File]::WriteAllText($file, ($lines -join "`n") + "`n", $NoBom) }
 function Last-Line {
@@ -179,7 +212,7 @@ function Leave([int]$code) {
   exit $code
 }
 
-Note "shell: Windows PowerShell $($PSVersionTable.PSVersion)"
+Note "shell: Windows PowerShell $($PSVersionTable.PSVersion), execution policy $(Get-ExecutionPolicy) ($((Get-ExecutionPolicy -List | ForEach-Object { "$($_.Scope) $($_.ExecutionPolicy)" }) -join ', '))"
 Note "git: $GitSays"
 Note "node: $NodeSays"
 if (Test-Path -LiteralPath $Root) { Note "PROBLEM: $Root is there before the first line" }
@@ -203,10 +236,10 @@ foreach ($i in 1, 3, 4, 5, 6, 7, 8) {
   if (-not $script:LastOk) { Leave 1 }
 }
 git init --quiet --bare $Origin 2>&1 | Out-Null
-Line 'channel-made' '0' "Set-Location $Root\tool; node $Root\tool\tools\relay.mjs init --tool $Sha --repo $Origin --branch $Branch --render-branch render/4k --parts-branch film/4k-parts --dir $Builder --push" "(?m)^MADE: $Branch at [0-9a-f]{40} in .*, pushed$"
+Line 'channel-made' '0' "Set-Location $Root\tool; node $Root\tool\tools\relay.mjs init --tool $Kicked --repo $Origin --branch $Branch --render-branch render/4k --parts-branch film/4k-parts --dir $Builder --push" "(?m)^MADE: $Branch at [0-9a-f]{40} in .*, pushed$"
 Set-Location -LiteralPath $Here
 if (-not $script:LastOk) { Leave 1 }
-Note "A SUBSTITUTION OF THE PROOF: the channel is the branch $Branch of $Origin, a bare copy on this machine that stands where GitHub stands, made by the channel's own tool with the texts of this commit. The Builder's entries come from this flow, out of a second clone, $Builder. Every line of Claude Code is run as its text has it."
+Note "A SUBSTITUTION OF THE PROOF: the channel is the branch $Branch of $Origin, a bare copy on this machine that stands where GitHub stands, made by the channel's own tool as the kickoff's commit $Kicked has it, with the texts of that commit. The Builder's entries come from this flow, out of a second clone, $Builder."
 Line 'kickoff-2' '0' ($Kick[1].Replace($env:STAGE_ZERO_REPO, $Origin))
 if (-not $script:LastOk) { Leave 1 }
 $SayLine = @(Lines-Of $Page 'To write an entry' 1 1)[0]
@@ -216,6 +249,7 @@ if ($WaitLine -notmatch ' --after N$') {
   Leave 1
 }
 $Wait = $WaitLine -replace ' --after N$', ''
+Note "A SUBSTITUTION OF THE PROOF: the text of every entry of Claude Code is written by this flow into $Root\notes\entry.txt, as UTF-8 without a byte order mark and with LF, so what the file tool of Claude Code writes is not proven here. The guide gives the line of an entry in a fenced block at step 8 and at step 9 alone. The entry after a STOP, the entry of step 11 and the entry of step 12 it gives in words, so this flow puts those three lines together: the page's line for an entry, then --files and the report of the step. Where the short test leaves no sheets, its line is the guide's, cut after the report."
 Pc-Says 'gate' @("After BUILDER 0. $(Clock), KICKOFF TAKEN. node $NodeSays, git $GitSays.") $SayLine
 
 # the folder of the film as the kickoff leaves it, then the commit of the render as a Builder entry names it
@@ -229,6 +263,7 @@ if (-not $script:LastOk) {
   Leave 1
 }
 Line 'film-checkout' '0' $FilmLines[4] 'HEAD is now at '
+$AtKickoff = [string](git -C $Film rev-parse HEAD)
 $ci = Timed { Line 'npm-ci' '0' $FilmLines[5] }
 Set-Location -LiteralPath $Here
 $build = Timed { Line 'build' '0' $FilmLines[6] }
@@ -242,6 +277,17 @@ Line 'wait-pin' '0' "$Wait --after 0" '(?m)^NEW: BUILDER 1 to 1$' -Once
 $PinLines = @(Lines-Of $Page 'When a Builder entry names a commit' 1 2)
 Line 'pin-fetch' '0' ($PinLines[0].Replace('<the 40 characters>', $Sha))
 Line 'pin-checkout' '0' ($PinLines[1].Replace('<the 40 characters>', $Sha)) 'HEAD is now at '
+$Moved = [string](git -C $Film rev-parse HEAD)
+$Dirty = @(git -C $Film status --porcelain | Where-Object { $_.Trim() })
+if ($Kicked -eq $Sha) {
+  Note 'PROBLEM: the commit of the render is the commit of the kickoff, so this run does not move the folder of the film to another commit'
+} elseif ($AtKickoff -ne $Kicked -or $Moved -ne $Sha) {
+  Note "PROBLEM: the folder of the film stood at $AtKickoff after the kickoff and stands at $Moved after the two lines of the page, where $Kicked and $Sha were wanted"
+} elseif ($Dirty.Count) {
+  Note "PROBLEM: after the two lines of the page the folder of the film is not as the commit of the render left it: $(Short ($Dirty -join ', '))"
+} else {
+  Note "MEASURED: the folder of the film was made, installed and built at the commit of the kickoff, $Kicked, and the two lines of the page moved it to the commit of the render, $Sha, with nothing changed there (git rev-parse HEAD before and after, git status --porcelain after)"
+}
 
 # from here on the guide, as it lies in the folder of the film
 $PinLine = @(Lines-Of $Guide 'Step 7. The check of the pin' 1 1)[0].Replace('<the 40 characters>', $Sha)
@@ -298,7 +344,7 @@ Note 'A SUBSTITUTION OF THE PROOF: from here on the lines run with HANDOFF_TEST 
 $env:HANDOFF_TEST = 'small,software'
 $watch = Start-Sampler 'doctor'
 $From = [DateTime]::UtcNow.Ticks
-$doctor = Timed { Line 'doctor' '0' $Machine[1] '\(the folder programs of the render\), the picture encoder libx264 yes, the sound encoder aac yes' }
+$doctor = Timed { Line 'doctor' '0' $Machine[1] '(?m)^PASS: ' -Above '\(the folder programs of the render\), the picture encoder libx264 yes, the sound encoder aac yes' }
 $DoctorOk = $script:LastOk
 $Life = Stop-Sampler $watch 'doctor'
 if (-not $DoctorOk) {
@@ -353,7 +399,9 @@ if (-not $TestPassed) {
 
 # step 10 and step 11: the yes, the render, a STOP in its middle, the list of processes, the GO, the render to its end
 Line 'approve-render' '0' $YesRender '(?m)^PASS: '
+Note 'A SUBSTITUTION OF THE PROOF: for the render two more switches of the tool''s tests are set. The line of the render follows the work for 20 s a call, where the line of the PC follows it for 510 s. The render writes an entry of its own every 240 s, where the render of the PC writes one every 30 minutes.'
 $env:HANDOFF_TEST = 'small,software,stand-in-draw,fast-watch,entry-seconds=240'
+$TempBeforeRender = @(Temp-Names)
 $watch = Start-Sampler 'render-stopped'
 Line 'render-started' '3' $RenderLine '(?m)^RUNNING: ' -Once
 Builder-Says 'builder-stop' 'the proof: a stop in the middle of the render.' 'STOP'
@@ -361,20 +409,25 @@ $stop = Timed { Line 'render-stopped' '1' $RenderLine 'says STOP: the render end
 $StopLast = Last-Line
 Left-After 'render-stopped' 'the render that a STOP ended' (Stop-Sampler $watch 'render-stopped') 3 ''
 Note "MEASURED: $stop s from the Builder's STOP in the channel to the last line of the render that names it"
+Temp-New 'after the render that a STOP ended' $TempBeforeRender
+$TempBeforeWait = @(Temp-Names)
 Line 'wait-stop' '0' "$Wait --after $($script:B - 1)" "(?m)^NEW: BUILDER $($script:B) to $($script:B)$" -Once
+Temp-New 'after the line that waits for a Builder entry' $TempBeforeWait
+$TempBeforeWhole = @(Temp-Names)
 Pc-Says 'say-stopped' @("After BUILDER $($script:B). $(Clock), THE RENDER ENDED AT THE STOP.", $StopLast) "$SayLine --files $Hand\report-render.txt"
 Line 'render-held' '1' $RenderLine 'says STOP for render, and no later Builder entry says GO render' -Once
 Builder-Says 'builder-go-render' 'the proof: the stop is lifted for the render alone.' 'GO render'
 $render = Timed { Line 'render' '0' $RenderLine '(?m)^PASS: the render is whole: 4608 pictures of the cut in 21 pieces and the opening in 2' }
 $RenderLast = Last-Line
 Left-After 'render' 'the render that ended whole' $null 0 ''
+Temp-New 'after the render that ended whole' $TempBeforeWhole
 $Own = @(git -C $Origin show "${Branch}:relay/from-pc.md" 2>$null | Where-Object { $_ -match 'RENDER GOES ON' })
 if ($Own.Count) {
   Note "MEASURED: the render took $render s after the GO and wrote $($Own.Count) entries of its own into the channel, the first: $(Short $Own[0])"
 } elseif ($render -ge 300) {
   Note "PROBLEM: the render took $render s after the GO and wrote no entry of its own into the channel, with one due every 240 s"
 } else {
-  Note "NOT PROVEN: the render took $render s after the GO, too short for an entry of its own, with one due every 240 s"
+  Note "PROBLEM: the render took $render s after the GO, too short for an entry of its own, with one due every 240 s, so this run does not prove the entries of the render"
 }
 Pc-Says 'say-render' @("After BUILDER $($script:B). $(Clock), THE RENDER IS WHOLE.", $RenderLast) "$SayLine --files $Hand\report-render.txt"
 
@@ -418,4 +471,32 @@ Line 'approve-send' '0' $YesSend '(?m)^PASS: '
 Line 'status' '0' $StatusLine 'the records stand at step 14, send'
 Temp-New 'at the end, counted from before the first line of the tool,' $TempAtFirst
 Note 'NOT RUN: step 14 of the guide, the sending. The sending tools are no part of this commit; their own proof and the rehearsal of the channel run that line.'
+
+# Two measures that make no verdict. What Node does with a file that another process holds open, with the tool's
+# patience and without it.
+try {
+  foreach ($l in @(node (Join-Path $Help 'held.mjs') $Film (Join-Path $env:RUNNER_TEMP 'held') 2>&1 | ForEach-Object { [string]$_ } | Where-Object { $_.Trim() })) { Note (Short-Of $l 900) }
+} catch {
+  Note "NOT MEASURED: the file that another process holds: $($_.Exception.Message)"
+}
+# What the execution policy of a PC does to the two lines of the guide whose commands Windows PowerShell keeps in
+# script modules, and to a line for each that uses none.
+try {
+  $Zip = "$Root\programs\ffmpeg.zip"
+  $Sum = [regex]::Match($Ffmpeg[2], "'([0-9a-f]{64})'").Groups[1].Value
+  $n = 0
+  foreach ($policy in 'Restricted', 'AllSigned') {
+    Under-Policy $policy 'the line of the guide for the sum of FFmpeg' $Ffmpeg[2]
+    $n++
+    $to = Join-Path $env:RUNNER_TEMP "policy-$n"
+    Under-Policy $policy 'the line of the guide that unpacks FFmpeg, into another folder,' ($Ffmpeg[3].Replace("-DestinationPath $Root\programs", "-DestinationPath $to") + "; (Get-ChildItem -LiteralPath $to -Recurse -File).Count")
+  }
+  Under-Policy 'Restricted' 'a line for the sum that asks .NET alone' "if ([System.BitConverter]::ToString([System.Security.Cryptography.SHA256]::Create().ComputeHash([System.IO.File]::ReadAllBytes('$Zip'))).Replace('-', '') -eq '$Sum') { 'PASS: the file is the one named here' } else { 'FAIL: the file is not the one named here' }"
+  $to = Join-Path $env:RUNNER_TEMP 'policy-tar'
+  New-Item -ItemType Directory -Force -Path $to | Out-Null
+  Under-Policy 'Restricted' 'a line that unpacks with tar.exe of Windows, into another folder,' "C:\Windows\System32\tar.exe -xf $Zip -C $to; (Get-ChildItem -LiteralPath $to -Recurse -File).Count"
+  Note "MEASURED, no verdict: the folder the guide's own line unpacked holds $(@(Get-ChildItem -LiteralPath "$Root\programs\ffmpeg-8.0.1-essentials_build" -Recurse -File -ErrorAction SilentlyContinue).Count) files"
+} catch {
+  Note "NOT MEASURED: the execution policy: $($_.Exception.Message)"
+}
 Leave 0
