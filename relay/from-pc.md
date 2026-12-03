@@ -146,3 +146,13 @@ PASS: the render is whole: 4608 pictures of the cut in 21 pieces and the opening
 The report goes with this entry. Going on at once to the check of the files.
 
 END OF ENTRY 15
+
+## PC 16, 2:19 PM Mountain, December 3
+
+After BUILDER 10. 2:19:29 PM, THE CHECK OF THE FILES PASSED.
+
+PASS: both films are whole and proven: "Snow Globe Seasons - With Prompt - 3840x2160.mp4", 490529653 bytes, SHA-256 d03cd174031babb4491056bc1e88a33612cd8191f1177f0e3f1d9b257697faaf; "Snow Globe Seasons - Without Prompt - 3840x2160.mp4", 485120665 bytes, SHA-256 0b989921289b3c924bf8d9fce79d172f7c3a8ec0f087ecfe964c5b2593410132. The record for the sending is out/work/handoff/check.json
+
+The report goes with this entry. Going on to the yes for the sending; then I wait for the entry that names the sending tools.
+
+END OF ENTRY 16

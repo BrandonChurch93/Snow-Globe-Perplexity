@@ -1,0 +1,38 @@
+Snow Globe Seasons: the render handoff, "check"
+written    2026-12-03T21:19:25.921Z
+clone      C:\render\snow-globe-4k\film
+commit     49d65524465c41336350f00fb5a2e24700562e7c
+tool       tools/handoff.mjs, the word check, Node v24.13.0 on win32 x64
+----------------------------------------------------------------------------------------------------
+heartbeat: the check of the files, 0 of 2 films read whole
+heartbeat: the check of the files, 0 of 2 films read whole
+heartbeat: the check of the files, 0 of 2 films read whole
+heartbeat: the check of the files, 0 of 2 films read whole
+heartbeat: the check of the files, 0 of 2 films read whole
+heartbeat: the check of the files, 0 of 2 films read whole
+heartbeat: the check of the files, 1 of 2 films read whole
+heartbeat: the check of the files, 1 of 2 films read whole
+heartbeat: the check of the files, 1 of 2 films read whole
+heartbeat: the check of the files, 1 of 2 films read whole
+heartbeat: the check of the files, 1 of 2 films read whole
+heartbeat: the check of the files, 1 of 2 films read whole
+----------------------------------------------------------------------------------------------------
+the checks of "check":
+check                                                               found                                                                                                                                                                   wanted                                                                                                                                   pass
+------------------------------------------------------------------  ----------------------------------------------------------------------------------------------------------------------------------------------------------------------  ---------------------------------------------------------------------------------------------------------------------------------------  ----
+with-prompt: its record names this pin's engine, plan and sound     engine 62116dac6f36b935, plan f2af03666bd6ac307fce62e618dae395e2b28eab2a642dec1e8edd7ffdc1e5d8, sound 08671ebef51de90ac77bd903e2ce70e32e4494fae22fb3761ca41c1a4f307f82  the engine and the plan of the pin, the sound of the delivered final                                                                     ok
+with-prompt: the proof of the film's own tool                       15 checks, all passed                                                                                                                                                   every check of tools/final.mjs --proof                                                                                                   ok
+with-prompt: size, rate and counts                                  3840 x 2160, 60 pictures a second, 5346 pictures, 89.100 s, h264 yuv420p, 44.04 Mbit/s, 490529653 bytes, sound aac 48000 Hz 2 channels                                  3840 x 2160, 60 pictures a second, 5346 pictures, 89.100 s, with its sound                                                               ok
+with-prompt: every picture decoded, each at its time                5346 pictures, each 16.667 ms after the one before                                                                                                                      5346 pictures, none missing, none twice, none late                                                                                       ok
+without-prompt: its record names this pin's engine, plan and sound  engine 62116dac6f36b935, plan f2af03666bd6ac307fce62e618dae395e2b28eab2a642dec1e8edd7ffdc1e5d8, sound e9540d455efb9ab3eaa4478339ffcb598552198e4fbaf66799a956510bd171ab  the engine and the plan of the pin, the sound of the delivered final                                                                     ok
+without-prompt: the proof of the film's own tool                    15 checks, all passed                                                                                                                                                   every check of tools/final.mjs --proof                                                                                                   ok
+without-prompt: size, rate and counts                               3840 x 2160, 60 pictures a second, 4608 pictures, 76.800 s, h264 yuv420p, 50.53 Mbit/s, 485120665 bytes, sound aac 48000 Hz 2 channels                                  3840 x 2160, 60 pictures a second, 4608 pictures, 76.800 s, with its sound                                                               ok
+without-prompt: every picture decoded, each at its time             4608 pictures, each 16.667 ms after the one before                                                                                                                      4608 pictures, none missing, none twice, none late                                                                                       ok
+the one film against the other                                      4608 pictures, each the same                                                                                                                                            the last 4608 pictures of the film with the prompt are the 4608 pictures of the film without it, each by the sum of its decoded picture  ok
+----------------------------------------------------------------------------------------------------
+WHERE THE FILES ARE, each by its whole path:
+  THE REPORT                    C:\render\snow-globe-4k\film\out\work\handoff\report-check.txt
+  THE FILM WITH THE PROMPT      C:\render\snow-globe-4k\film\out\work\handoff\films\Snow Globe Seasons - With Prompt - 3840x2160.mp4
+  THE FILM WITHOUT THE PROMPT   C:\render\snow-globe-4k\film\out\work\handoff\films\Snow Globe Seasons - Without Prompt - 3840x2160.mp4
+----------------------------------------------------------------------------------------------------
+PASS: both films are whole and proven: "Snow Globe Seasons - With Prompt - 3840x2160.mp4", 490529653 bytes, SHA-256 d03cd174031babb4491056bc1e88a33612cd8191f1177f0e3f1d9b257697faaf; "Snow Globe Seasons - Without Prompt - 3840x2160.mp4", 485120665 bytes, SHA-256 0b989921289b3c924bf8d9fce79d172f7c3a8ec0f087ecfe964c5b2593410132. The record for the sending is out/work/handoff/check.json
