@@ -451,7 +451,10 @@ describe('film-parts: what it says beside its own lines', () => {
   })
 })
 
-describe.concurrent('film-parts: send, sums and join', () => {
+// ONE AT A TIME. The tests below start git and node many times each. Five of them at once took so much of a
+// machine with four processors that tests of other files, which run beside them in the whole suite, ran out of
+// their time. So no group here is run with its tests side by side.
+describe('film-parts: send, sums and join', () => {
   it('sends three films in parts and joins each to the same sum', async () => {
     const { root, origin, f, clone, result, lines } = await theSending()
     expect(result).toMatchObject({ ok: true, state: 'DONE', whole: true, branch: BRANCH, pin: PIN, engine: ENGINE, planSha256: PLAN, partBytes: PART, parts: 8, bytes: 3500 + 300 + 3000, pinAfterPass: true })
@@ -828,7 +831,7 @@ describe.concurrent('film-parts: send, sums and join', () => {
   })
 })
 
-describe.concurrent('film-parts: send refuses unless the pin check passed and the sums are those of check.json', () => {
+describe('film-parts: send refuses unless the pin check passed and the sums are those of check.json', () => {
   const start = () => {
     const root = room()
     const origin = makeOrigin(root)
@@ -957,7 +960,7 @@ describe.concurrent('film-parts: send refuses unless the pin check passed and th
   })
 })
 
-describe.concurrent('film-parts: what the receiving end refuses', () => {
+describe('film-parts: what the receiving end refuses', () => {
   it('a wrong byte in a part', async () => {
     const { root, origin } = await ownOrigin()
     const files = readBranch(origin)
@@ -1354,7 +1357,7 @@ describe.concurrent('film-parts: what the receiving end refuses', () => {
   })
 })
 
-describe.concurrent('film-parts: nothing is cloned, and no other branch arrives', () => {
+describe('film-parts: nothing is cloned, and no other branch arrives', () => {
   it('join and sums fetch the one branch alone, at depth 1 and without its files, then each part by its name', async () => {
     const { root, origin, f } = await ownOrigin()
     const ours = allOf(origin, `refs/heads/${BRANCH}`)
@@ -1455,7 +1458,7 @@ describe.concurrent('film-parts: nothing is cloned, and no other branch arrives'
   })
 })
 
-describe.concurrent('film-parts: the command', () => {
+describe('film-parts: the command', () => {
   it('runs the three words from another repository without touching its .git, and ends each with one line of JSON', async () => {
     const root = room()
     const origin = makeOrigin(root)
