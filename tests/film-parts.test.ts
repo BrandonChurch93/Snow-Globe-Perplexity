@@ -1662,6 +1662,26 @@ describe('film-parts: the command', () => {
     for (const w of ['send', 'join', 'sums', 'plan']) expect(help.out).toContain(`\n  ${w}  --`)
   })
 
+  it('says in its help what a user meets where git would go elsewhere, in the scratch place, and when a folder stays', () => {
+    const help = cli(['help'])
+    expect(help.code).toBe(0)
+    const text = help.out.replace(/\s+/g, ' ')
+    // where git really goes: asked before origin is reached and before every push; code 40, with both places named
+    expect(text).toContain('Before origin is reached, and again before every push, git is asked where it would really go.')
+    expect(text).toContain('ends the call with code 40 and a line that names both. Nothing is pushed to a place that was not named.')
+    expect(text).toContain('git is asked where it would really fetch from, as send asks it (code 40).')
+    expect(text).toContain('40 git missing or failed, or a setting of the machine sends git elsewhere than the call named,')
+    // the scratch place: the tool's own folder by the name the library gives it, the record, and the library's own numbers
+    expect(text).toContain(`folder of its own, ${P.SCRATCH_HOME}, where every call has a folder and a record that names it.`)
+    expect(text).toContain('By that record the folder that a hard end left is taken away; one without a record is left alone.')
+    expect(text).toContain(`${P.ROOM_MARGIN} bytes must be free there before anything is fetched, and room for one part beside them after that (code 13).`)
+    expect(text).toContain(`(${P.TIP_MOST} bytes for its head, ${P.SMALL_MOST} for a small file such as the manifest): a branch past them is no sending of this tool (code 30)`)
+    expect(text).toContain('(remote.<name>.promisor) ends the call with code 40 too, before anything is fetched.')
+    // a folder that stays: named in the last line, and the one case in which it ends a call
+    expect(text).toContain('is named there in leftBehind, with a sentence in note or on the error output.')
+    expect(text).toContain('the folder of a fetched part that stays ends join and sums with code 42 before a further part is fetched beside it.')
+  })
+
   it('prints the plan of pushes for 8 GiB from the size alone', () => {
     const r = cli(['plan', '--bytes', String(8 * 1024 ** 3)])
     expect(r.code).toBe(0)
