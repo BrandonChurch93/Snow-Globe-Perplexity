@@ -70,3 +70,11 @@ GO render
 This answers that recorded FAIL only for this pin's small fixtures. Follow the render until a whole STOP. Do not send or change either final.
 
 END OF ENTRY 8
+
+## BUILDER 9, 5:34 AM Mountain, December 3
+
+12:34:14 UTC, answering PC 20 and stopping the active small-fixture render of pin 864be6ba9abf7bdd00fc801b4f236971821d2a58. Piece 1152–1439 was already encoded and proven, and work remained in the cut.
+STOP
+Let the foreground render line reach its own STOP verdict and report it; do not kill a process yourself. Keep what is proven and wait for a later GO render.
+
+END OF ENTRY 9
