@@ -4130,7 +4130,17 @@ const stage = (root: string, how: 'within' | 'apart' | 'left') => {
   )
   const unix = (p: string) => p.replace(/\\/g, '/')
   const pid = (who: string) => Number(fs.readFileSync(path.join(dir, `${who}.pid`), 'utf8'))
-  return { args: ['-c', `alias.hold=!"${unix(process.execPath)}" "${unix(script)}" "${unix(dir)}" ${how}`, 'hold'], pid }
+  /**
+   * (POSIX) A PATH on which the name git gives this program itself: for a call that is to start the program of the
+   * stage and nothing else, whatever the name git gives on the machine (see the test that asks for it).
+   */
+  const inGitsPlace = () => {
+    const bin = path.join(root, `${how}-in-gits-place`)
+    fs.mkdirSync(bin)
+    fs.writeFileSync(path.join(bin, 'git'), `#!/bin/sh\nexec "${process.execPath}" "${script}" "${dir}" ${how}\n`, { mode: 0o755 })
+    return { PATH: `${bin}${path.delimiter}${process.env.PATH ?? ''}` }
+  }
+  return { args: ['-c', `alias.hold=!"${unix(process.execPath)}" "${unix(script)}" "${unix(dir)}" ${how}`, 'hold'], pid, inGitsPlace }
 }
 
 describe('film-parts: a program that was told to end is seen to be gone before its answer is given', () => {
@@ -4489,21 +4499,31 @@ describe('film-parts: a program is ended by its number only while that number is
     expect(early.sent).toEqual([[-C, 'SIGTERM'], [-C, 'SIGKILL']])
   })
 
-  it.runIf(process.platform !== 'win32')('git that has ended by itself with nothing of its group left: the look at its end is the last use of its number', async () => {
+  // THE NAME git DOES NOT GIVE GIT ALONE ON EVERY MACHINE. On the hosted Linux machine it gives a script of the
+  // host: that starts the real git and, at its own end, one more program, which leaves the group a moment later.
+  // MEASURED there with the machine busy (six such calls at a time beside six busy loops, four processors): at 210
+  // of 900 ends something of the group was still there, for 4 to 68 ms more. This test took the name for git and
+  // failed once in a whole run of the suite, and 8 times in 32 on the busy machine. The tool had done what it says
+  // of a group that is not empty at that look: it ended it once, END_MS later, and the system said that nothing
+  // was there. So the program of the stage stands in git's place here, by a PATH of the call's own: the group is
+  // its own, and is empty when it has ended. That the call started this program and no other shows in the number:
+  // the group that was looked at is the one this program led.
+  it.runIf(process.platform !== 'win32')('a program in git\'s place that has ended by itself with nothing of its group left: the look at its end is the last use of its number', async () => {
     const root = room()
     const s = stage(root, 'left')
     const spy = vi.spyOn(process, 'kill')
     let inner = 0
     try {
-      const r: any = await P.runGit(s.args, { stallMs: 30000 })
+      const r: any = await P.runGit(s.args, { stallMs: 30000, env: s.inGitsPlace() })
       // every signal this process sent to a group, in its order, and whether the system said that nothing is there
       const byNumber = spy.mock.calls.map(([pid, name], i) => ({ pid: Number(pid), name, nothing: spy.mock.results[i].type === 'throw' })).filter((c) => c.pid < 0)
       inner = s.pid('inner')
       expect(r).toMatchObject({ code: 0, stalled: false, endSeen: false })
+      expect(r.stderr).toBe('ready\n')
       expect(gone(inner)).toBe(false)
-      // one look when git's end was seen: its group was empty. END_MS later, with its pipes still held by the
+      // one look when its end was seen: its group was empty. END_MS later, with its pipes still held by the
       // program that stands apart, nothing is ended by that number and nothing is looked for by it
-      expect(byNumber.map((c) => [c.name, c.nothing])).toEqual([[0, true]])
+      expect(byNumber.map((c) => [c.pid, c.name, c.nothing])).toEqual([[-s.pid('outer'), 0, true]])
     } finally {
       spy.mockRestore()
       try {
