@@ -1785,6 +1785,11 @@ async function openSending(o, scratch) {
   const wait = o.wait ?? WAIT_SECONDS
   checkBranch(o.branch)
   if (!o.repo) fail(CODE.USAGE, 'this word wants --repo <address or folder>')
+  // THE SENDING THAT WAS HANDED OVER. A branch name says nothing about what stands on it: any whole sending of this
+  // format would pass there. The hash of the manifest, as send printed it in its last line, names one sending and
+  // no other; where it is given, the branch must hold that very manifest.
+  const named = o.manifestSha256
+  if (named !== undefined && (typeof named !== 'string' || !hex(64).test(named))) fail(CODE.USAGE, '--manifest-sha256 wants the 64 hex of the manifest, as send printed them in its last line (manifestSha256)')
   const address = fs.existsSync(o.repo) ? path.resolve(o.repo) : o.repo
   const shown = redact(address)
   const stallMs = (o.stall ?? STALL_SECONDS) * 1000
@@ -1865,6 +1870,8 @@ async function openSending(o, scratch) {
   if (!tree.has(MANIFEST_PATH)) fail(CODE.MANIFEST, `the branch ${o.branch} of ${shown} holds no ${MANIFEST_PATH}; it is no sending of this tool`)
   const mBytes = await small(tree.get(MANIFEST_PATH))
   const manifestSha256 = sha256(mBytes)
+  // before a word of it is read, and before one part is fetched
+  if (named !== undefined && manifestSha256 !== named) fail(CODE.MANIFEST, `the branch ${o.branch} of ${shown} holds the manifest ${manifestSha256}, not the manifest ${named} that was named: it is not the sending that was handed over. No part of it was fetched`)
   const manifest = readManifest(mBytes)
   let finished = false
   if (tree.has(DONE_PATH)) {
@@ -1903,7 +1910,7 @@ const about = (s) => ({ repo: s.shown, head: s.head, finished: s.finished, verce
 
 /**
  * SUMS: every part against the manifest and every whole file against its SHA-256, with nothing joined and nothing kept.
- * @param {any} o repo, branch; scratch, unfinished, keepScratch; git, sleep, tries, wait
+ * @param {any} o repo, branch; manifestSha256, scratch, unfinished, keepScratch; git, sleep, tries, wait
  * @returns {Promise<any>}
  */
 export async function sums(o) {
@@ -1966,7 +1973,7 @@ export async function sums(o) {
  * works, <out>.unfinished.lock names it: a second join of the same target ends with code 39 and touches nothing.
  * The unfinished file is the tool's own only with its record <out>.unfinished.json beside it; a file there without
  * that record, a link, or a file with a second name is another's: code 36, and not one byte of it is changed.
- * @param {any} o repo, branch, name, out; scratch, unfinished, keepScratch; git, sleep, tries, wait, alive
+ * @param {any} o repo, branch, name, out; manifestSha256, scratch, unfinished, keepScratch; git, sleep, tries, wait, alive
  * @returns {Promise<any>}
  */
 export async function join(o) {

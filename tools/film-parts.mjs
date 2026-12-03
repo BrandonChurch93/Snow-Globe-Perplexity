@@ -45,7 +45,7 @@ const USAGE = `film-parts ${P.VERSION}: films through a branch, in parts under 5
         The PC's line gives both, so that a PC with no git name stops nothing (one line):
           ${PC_LINE}
   join  --repo <address or folder> --branch <name> --name "<file name>" --out <path>
-        [--scratch <folder>] [--unfinished] [--keep-scratch]
+        [--manifest-sha256 <64 hex>] [--scratch <folder>] [--unfinished] [--keep-scratch]
         Fetches the parts one at a time, proves each against the manifest, writes it onto the end of
         <path>.unfinished and gives the file its name when size and SHA-256 are proven from the disk.
         <path>.unfinished.json beside it says which film that unfinished file is. A file at one of these names
@@ -54,7 +54,10 @@ const USAGE = `film-parts ${P.VERSION}: films through a branch, in parts under 5
         While it works, <path>.unfinished.lock names it: a second join of the same target ends with code 39 and
         touches nothing. After a hard end the same line goes on behind the last proven part, and the scratch
         folder that the ended call left is taken away.
-  sums  --repo <address or folder> --branch <name> [--scratch <folder>] [--unfinished] [--keep-scratch]
+        --manifest-sha256 names the sending that was handed over, by the manifestSha256 of send's last line:
+        a branch that holds another manifest, however whole, ends the call with code 30 before a part is fetched.
+  sums  --repo <address or folder> --branch <name> [--manifest-sha256 <64 hex>] [--scratch <folder>]
+        [--unfinished] [--keep-scratch]
         The same proofs with nothing joined and nothing kept.
   plan  --bytes <size>[,<size>...] [--part-bytes <n>] [--push-bytes <n>]
         The parts and the pushes for sizes alone.
@@ -70,8 +73,8 @@ Codes: 0 done, 2 a switch is wrong, 3 RUNNING, 10 pin check not passed, 11 check
 
 const WORDS = {
   send: { film: 'text', clone: 'text', repo: 'text', branch: 'text', 'part-bytes': 'count', 'push-bytes': 'count', tries: 'count', wait: 'count', gap: 'count', minutes: 'count', author: 'text', trailer: 'text' },
-  join: { repo: 'text', branch: 'text', name: 'text', out: 'text', scratch: 'text', unfinished: 'flag', 'keep-scratch': 'flag' },
-  sums: { repo: 'text', branch: 'text', scratch: 'text', unfinished: 'flag', 'keep-scratch': 'flag' },
+  join: { repo: 'text', branch: 'text', name: 'text', out: 'text', 'manifest-sha256': 'text', scratch: 'text', unfinished: 'flag', 'keep-scratch': 'flag' },
+  sums: { repo: 'text', branch: 'text', 'manifest-sha256': 'text', scratch: 'text', unfinished: 'flag', 'keep-scratch': 'flag' },
   plan: { bytes: 'list', 'part-bytes': 'count', 'push-bytes': 'count' },
 }
 const WANTED = { send: ['film', 'clone', 'branch'], join: ['repo', 'branch', 'name', 'out'], sums: ['repo', 'branch'], plan: ['bytes'] }
@@ -129,8 +132,8 @@ async function main() {
     const o = read(word, args)
     let r
     if (word === 'send') r = await P.send({ film: o.film, clone: o.clone, repo: o.repo, branch: o.branch, partBytes: o['part-bytes'], pushBytes: o['push-bytes'], tries: o.tries, wait: o.wait, gap: o.gap, minutes: o.minutes, author: o.author, trailer: o.trailer, log: say })
-    if (word === 'join') r = await P.join({ repo: o.repo, branch: o.branch, name: o.name, out: o.out, scratch: o.scratch, unfinished: o.unfinished, keepScratch: o['keep-scratch'] })
-    if (word === 'sums') r = await P.sums({ repo: o.repo, branch: o.branch, scratch: o.scratch, unfinished: o.unfinished, keepScratch: o['keep-scratch'] })
+    if (word === 'join') r = await P.join({ repo: o.repo, branch: o.branch, name: o.name, out: o.out, manifestSha256: o['manifest-sha256'], scratch: o.scratch, unfinished: o.unfinished, keepScratch: o['keep-scratch'] })
+    if (word === 'sums') r = await P.sums({ repo: o.repo, branch: o.branch, manifestSha256: o['manifest-sha256'], scratch: o.scratch, unfinished: o.unfinished, keepScratch: o['keep-scratch'] })
     if (word === 'plan') {
       r = P.plan({ bytes: o.bytes, partBytes: o['part-bytes'], pushBytes: o['push-bytes'] })
       for (const f of r.files) say(`file ${f.file}: ${f.bytes} bytes, ${f.parts} parts of ${f.partBytes}, the last of ${f.lastBytes}`)

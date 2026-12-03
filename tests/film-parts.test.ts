@@ -2369,3 +2369,49 @@ describe('film-parts: the PC\'s line', () => {
     expect(g(origin2, ['log', '-1', '--format=%an <%ae>|%cn <%ce>', `refs/heads/${BRANCH}`]).trim()).toBe('film-parts <film-parts@users.noreply.github.com>|film-parts <film-parts@users.noreply.github.com>')
   })
 })
+
+describe('film-parts: the receiving end reads the sending that was handed over, and no other', () => {
+  it('a manifest hash that is named must be the one on the branch: another sending there, whole and well formed, is refused with code 30 before one part is fetched', async () => {
+    const s = await theSending()
+    const root = room()
+    const named = s.result.manifestSha256 as string
+    const first = [...s.f.files.keys()][0]
+    // the sending that was handed over passes with its hash named, and says that hash
+    const good = await P.sums({ repo: s.origin, branch: BRANCH, scratch: path.join(root, 's1'), manifestSha256: named })
+    expect(good).toMatchObject({ ok: true, state: 'DONE', manifestSha256: named })
+    // another sending of this very tool, whole and finished, on a branch of the same name
+    const origin2 = makeOrigin(root, 'another.git')
+    const f2 = makeFilm(root, { [first]: randomBytes(2 * PART + 7) }, 'film2')
+    const other = (await sendIt(f2, origin2, path.join(root, 'parts2')).run) as any
+    expect(other).toMatchObject({ ok: true, state: 'DONE' })
+    expect(other.manifestSha256).not.toBe(named)
+    // unnamed, it is read as any sending is: nothing tells the two apart
+    expect(await P.sums({ repo: origin2, branch: BRANCH, scratch: path.join(root, 's0') })).toMatchObject({ ok: true, state: 'DONE' })
+    const w = watched()
+    const out = path.join(root, 'joined.mp4')
+    for (const run of [
+      () => P.sums({ repo: origin2, branch: BRANCH, scratch: path.join(root, 's2'), manifestSha256: named, git: w.git }),
+      () => P.join({ repo: origin2, branch: BRANCH, name: first, out, scratch: path.join(root, 's3'), manifestSha256: named, git: w.git }),
+    ]) {
+      const e = await refused(run())
+      expect(e.code).toBe(P.CODE.MANIFEST)
+      expect(e.message).toContain(named)
+      expect(e.message).toContain(other.manifestSha256)
+    }
+    // each of the two fetched the head without its files and the manifest by its name, and nothing after that
+    expect(w.of('fetch').length).toBe(4)
+    expect(fs.readdirSync(root).filter((n) => n.startsWith('joined'))).toEqual([])
+    // a hash of another shape is a wrong switch, said before origin is asked anything
+    const w2 = watched()
+    expect((await refused(P.sums({ repo: s.origin, branch: BRANCH, manifestSha256: named.slice(1), git: w2.git }))).code).toBe(P.CODE.USAGE)
+    expect(w2.calls).toEqual([])
+    // the command takes the switch for both words
+    const no = cli(['sums', '--repo', origin2, '--branch', BRANCH, '--manifest-sha256', named])
+    expect(no.code).toBe(30)
+    expect(no.last).toMatchObject({ ok: false, code: 30 })
+    const yes = cli(['join', '--repo', s.origin, '--branch', BRANCH, '--name', first, '--out', out, '--manifest-sha256', named])
+    expect(yes.code).toBe(0)
+    expect(yes.last).toMatchObject({ ok: true, state: 'DONE', manifestSha256: named })
+    expect(sha256(fs.readFileSync(out))).toBe(sha256(s.f.files.get(first)!))
+  })
+})
