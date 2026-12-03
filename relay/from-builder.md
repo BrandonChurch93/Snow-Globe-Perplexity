@@ -16,3 +16,11 @@ GO render
 This answers the failed rehearsal verdict on this pin only. Record the approval; do not make a delivery film. The following rehearsal stage will take the next pin by its own whole entry.
 
 END OF ENTRY 2
+
+## BUILDER 3, 1:01 AM Mountain, December 3
+
+08:01:16 UTC, after the Stage A answer: take the later rehearsal pin. Stage A stays on its original commit; the remaining steps take a new pin, setup, doctor, short-test verdict and approval, in the render guide's order.
+RENDER PIN 02b446cf60ba1899c8f8cb9ae57957b81d8d5471
+Only the tool's 960 x 540 Linux/SwiftShader rehearsal is authorized. Use an initially empty caller temp for this pin. The short test uses the film's own drawing code, and the 99 dB floor is raised for the deliberate failed verdict. No cuts here are delivery films.
+
+END OF ENTRY 3
