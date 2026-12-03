@@ -4736,4 +4736,34 @@ describe("film-parts: git's own lock in the parts folder", () => {
     expect(e3.message).toContain('could not be seen')
     expect(fs.existsSync(lock3)).toBe(true)
   })
+
+  it("git's lock that stands in a parts folder is named before a fetch is started there: code 39, nothing is fetched, the file is not touched, and with the file gone the same line goes on", async () => {
+    const { origin, f } = await ownOrigin()
+    const head = headOf(origin)
+    const root = room()
+    const clone = path.join(root, 'parts')
+    const lock = path.join(clone, '.git', 'shallow.lock')
+    // a fetch of the head whose end could not be seen, as after a hard end in the middle of it: its lock stays
+    const w = endedHard(lock, { stalled: true, endSeen: false })
+    expect((await refused(sendIt(f, origin, clone, { git: w.git }).run)).code).toBe(P.CODE.FETCH)
+    fs.writeFileSync(lock, 'what git had written there\n')
+    // the same line again, twice, with git as it is: no fetch is started, and the file is as it was
+    for (let i = 0; i < 2; i++) {
+      const m = measured()
+      const e = await refused(sendIt(f, origin, clone, { git: m.git }).run)
+      expect(e.code).toBe(P.CODE.BUSY)
+      expect(e.code).toBe(39)
+      expect(e.message).toContain(`git's own lock ${lock} stands in the parts folder: a call was ended hard in the middle of a fetch there, or a git still fetches there; from here nobody can see which. Nothing was fetched and that file is not touched. If no git is at work in ${clone}, remove that file and call the same line again`)
+      expect(e.more.lock).toBe(lock)
+      expect(m.fetches.length).toBe(0)
+      expect(fs.readFileSync(lock, 'utf8')).toBe('what git had written there\n')
+    }
+    // the file taken away by hand: the same line goes on
+    fs.rmSync(lock)
+    const m = measured()
+    const r: any = await sendIt(f, origin, clone, { git: m.git }).run
+    expect(r.state).toBe('DONE')
+    expect(m.fetches.length).toBe(1)
+    expect(headOf(origin)).toBe(head)
+  })
 })

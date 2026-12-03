@@ -1442,8 +1442,22 @@ function dropShallowLock(gitDir) {
   try {
     fs.rmSync(path.join(gitDir, 'shallow.lock'), { force: true })
   } catch {
-    // held by another program for the moment: it stays, and the next fetch there says so in git's words
+    // held by another program for the moment: it stays, and the next call names it (see shallowLockStands)
   }
+}
+/**
+ * GIT'S LOCK THAT STANDS IN THE PARTS FOLDER BEFORE A FETCH IS NAMED FOR WHAT IT IS, AND NOT TOUCHED. It is there
+ * when a call was ended hard in the middle of its fetch (the window closed, the power gone, a fetch whose end
+ * could not be seen), and it is there while a git still fetches: on Windows what a call had started can run on
+ * after a hard end of that call. From here nobody can see which of the two it is. So the file is left alone, no
+ * fetch is started that could only stop at it, and the call ends with code 39 and a line that names the file and
+ * says what to do. Before this the call said code 41 and "Call the same line again", which led nowhere.
+ * @param {string} gitDir @param {string} clone the parts folder, as the line names it
+ */
+function shallowLockStands(gitDir, clone) {
+  const lock = path.join(gitDir, 'shallow.lock')
+  if (!look(lock)) return
+  fail(CODE.BUSY, `git's own lock ${lock} stands in the parts folder: a call was ended hard in the middle of a fetch there, or a git still fetches there; from here nobody can see which. Nothing was fetched and that file is not touched. If no git is at work in ${clone}, remove that file and call the same line again`, { lock })
 }
 /** What an ended fetch left half written in a git folder of the tool's own: git's unfinished pack files. */
 function dropHalfPacks(gitDir) {
@@ -2066,6 +2080,7 @@ async function sending(o, ctx) {
       if (known.code !== 0) {
         // the commit origin stands at is not in this folder (a new folder, or another sender): its tree alone is
         // fetched, and only from an origin that says it hands out a branch without its files (see askFilter)
+        shallowLockStands(gitDir, clone)
         roomToRead(`the head of ${branch}`)
         const asked = await askFilter(git, address, branch, gitDir, STALL_SECONDS * 1000, gitDir)
         if (asked.code !== 0) fail(AUTH.test(asked.stderr) ? CODE.ACCESS : CODE.FETCH, `${shown} could not be asked what it can do: ${said(asked)}. Call the same line again`)
