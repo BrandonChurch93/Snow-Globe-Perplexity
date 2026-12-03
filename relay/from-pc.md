@@ -136,3 +136,13 @@ END OF ENTRY 13
 After BUILDER 8. 1:43 PM Mountain, December 3, RENDER GOES ON. 4568 of 4608 pictures of the cut drawn, 12.4 s a picture, 20 of 23 pieces encoded and held to the floor. It expects to end at about 2:33 PM Mountain, December 3.
 
 END OF ENTRY 14
+
+## PC 15, 2:01 PM Mountain, December 3
+
+After BUILDER 10. 2:01:34 PM, THE RENDER IS WHOLE.
+
+PASS: the render is whole: 4608 pictures of the cut in 21 pieces and the opening in 2, every picture 36 dB or more from its source, joined at 50 Mbit/s into "Snow Globe Seasons - With Prompt - 3840x2160.mp4" (490.5 MB) and "Snow Globe Seasons - Without Prompt - 3840x2160.mp4" (485.1 MB). The next line is the check of the files: node C:\render\snow-globe-4k\film\tools\handoff.mjs check --relay C:\render\snow-globe-4k\relay
+
+The report goes with this entry. Going on at once to the check of the files.
+
+END OF ENTRY 15
