@@ -11,6 +11,13 @@
  */
 export const WEIGHTS = { files: 0.25, seasons: 0.55, detail: 0.03, sound: 0.04, probe: 0.13 } as const
 
+/**
+ * What the probe's share is made of: the windows of frames the governor judges, and the lists of triangles that are sent
+ * again where it took another level than the one the seasons were made at (src/loader/warm.ts, `settle`). A page that
+ * keeps its level has none to send: its share is whole at the reveal.
+ */
+export const PROBE = { judged: 0.8, settled: 0.2 } as const
+
 /** What a season's share is made of: its set built, and its set in the GPU's hands. */
 export const SEASON = { built: 0.15, given: 0.85 } as const
 /** The season the page opens on is given twice: what its first picture shows, then what that picture hides (a storm, the bubble of the glass). */

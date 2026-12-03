@@ -5,7 +5,7 @@ import type { Gfx } from '../core/gl'
 import type { Params } from '../core/params'
 import type { Stage } from '../core/stage'
 import { build, CSS, GO_MS, WORDS } from './look'
-import { Bytes, expectedFiles, Frames, Progress, shownOf } from './progress'
+import { Bytes, expectedFiles, Frames, PROBE, Progress, shownOf } from './progress'
 import { Warm } from './warm'
 
 /**
@@ -25,6 +25,8 @@ import { Warm } from './warm'
  *   last      every whole picture that came after its first is sent to the GPU, one a slice
  *   probe     frames are drawn again and the governor judges them (src/core/quality.ts); the page opens once it has
  *             judged a window of frames and kept its level, or has come to the last level, where nothing is left to judge
+ *   settle    only where the level that is kept is not the one the seasons were made at: their lists of triangles for
+ *             that level are sent, a step at a time and with no frame drawn, and one frame of the probe follows
  *   open      the loader dissolves as the canvas comes in and the controls arrive, and nothing of it is left
  *
  * What it shows is a fraction of that work (src/loader/progress.ts) and never a clock. A load that cannot end, because a
@@ -69,7 +71,7 @@ export interface Pre {
   attach(deps: Attached): void
 }
 
-type Phase = 'first' | 'sight' | 'picture' | 'make' | 'last' | 'probe' | 'open' | 'over'
+type Phase = 'first' | 'sight' | 'picture' | 'make' | 'last' | 'probe' | 'settle' | 'open' | 'over'
 
 const FACE = 'Jost'
 const FACE_FILE = 'fonts/jost-latin-wght-normal.woff2'
@@ -415,6 +417,8 @@ export function begin(canvas: HTMLCanvasElement): Pre | null {
   let judged = 0
   /** The frames drawn whole at a level at which nothing is left to judge. */
   let whole = 0
+  /** The lists of triangles have been sent again since the level was last taken. */
+  let sent = false
   const sizeOf = (): string => `${canvas.width}x${canvas.height}`
   const probe = (): void => {
     if (!deps || !frames) return
@@ -422,6 +426,7 @@ export function begin(canvas: HTMLCanvasElement): Pre | null {
     level = deps.bridge.state().quality
     size = sizeOf()
     closed = false
+    sent = false
     drawn = 0
     whole = 0
     probeAt = performance.now()
@@ -430,6 +435,7 @@ export function begin(canvas: HTMLCanvasElement): Pre | null {
   /** The governor forgets its frames when it takes a level and when the picture changes its size, and so does its like here. */
   const again = (): void => {
     closed = false
+    sent = false
     whole = 0
     frames?.rest()
   }
@@ -446,6 +452,22 @@ export function begin(canvas: HTMLCanvasElement): Pre | null {
   const probed = (d: Attached, window: number): number => (judged + window) / (judged + 1 + under(d))
   const resized = (): void => {
     if (at() === 'probe') again()
+  }
+
+  /**
+   * The governor has kept a level that is not the one the seasons were made at. Their lists of triangles for it go to
+   * the GPU now (src/loader/warm.ts, `settle`), with no frame drawn meanwhile: left to the page, each season's would go
+   * in the frame that first shows it, in the middle of the first shake into it. The frame after this is drawn whole,
+   * behind the loader still, and opens the page where it finds the level and the size as they were.
+   */
+  const settle = (turns: Warm): void => {
+    sent = true
+    phase = 'settle'
+    void turns
+      .settle((done) => progress?.set('probe', PROBE.judged + PROBE.settled * done))
+      .then(() => {
+        if (at() === 'settle') phase = 'probe'
+      })
   }
 
   /** All of it is ready. The number is whole, the loader goes and the page is opened, in one step. */
@@ -478,7 +500,10 @@ export function begin(canvas: HTMLCanvasElement): Pre | null {
     if (closed) {
       // A window of frames is judged and the level was kept. The simulation's worker has taken over by now where it will.
       const waits = d.sim.remote === false && drawn < WORKER_FRAMES && performance.now() - probeAt < WORKER_MS
-      if (!waits) reveal()
+      if (waits) return
+      // Once at a level: what could not be sent then is left to the frame that shows it, as it was before.
+      if (!sent && hooked && warm && warm.stale().size > 0) return settle(warm)
+      reveal()
       return
     }
     if (!s.auto || under(d) === 0) {
@@ -486,13 +511,14 @@ export function begin(canvas: HTMLCanvasElement): Pre | null {
       // under it. A window of frames more would change nothing and is not waited for: the page opens once it has drawn
       // a few frames whole at this level.
       if (++whole >= NAMED_FRAMES) closed = true
-      progress.set('probe', s.auto ? probed(d, whole / NAMED_FRAMES) : whole / NAMED_FRAMES)
+      // A level that is named was the page's from its start, and its seasons were made at it: no list is sent again.
+      progress.set('probe', s.auto ? PROBE.judged * probed(d, whole / NAMED_FRAMES) : whole / NAMED_FRAMES)
       return
     }
     // The frames the governor does not count are not counted here: these are never more than its own.
     if (s.busy || d.stage.awaited?.()) return
     if (frames.frame(seconds)) closed = true
-    progress.set('probe', probed(d, closed ? 1 : frames.done))
+    progress.set('probe', PROBE.judged * probed(d, closed ? 1 : frames.done))
   }
 
   const noSound = (): void => {
@@ -572,7 +598,7 @@ export function begin(canvas: HTMLCanvasElement): Pre | null {
     opened,
     // A frame that is drawn is the page moving; one that is not leaves its time to the making.
     idle: (): boolean => {
-      const is = hooked && (at() === 'sight' || at() === 'make' || at() === 'last')
+      const is = hooked && (at() === 'sight' || at() === 'make' || at() === 'last' || at() === 'settle')
       if (!is) moved()
       return is
     },

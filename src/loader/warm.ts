@@ -28,6 +28,20 @@ export interface Drawn {
   isMesh?: boolean
   isPoints?: boolean
   isLine?: boolean
+  /** Its list of triangles, where it has one: three counts each change of it (`version`) and sends it again at the next draw. */
+  geometry?: { index?: List | null } | null
+}
+
+/** A list of triangles, as far as it is asked here. */
+interface List {
+  version: number
+}
+
+/** A list a hand has sent: the mesh it went with, the stage's name for that hand, and which writing of the list it was. */
+interface Sent {
+  name: string
+  mesh: Drawn
+  version: number
 }
 
 interface Turn {
@@ -139,6 +153,8 @@ export class Warm {
   private readonly waiting: (() => void)[] = []
   private readonly channel: MessageChannel | null
   private plan: { name: string; steps: Plan } | null = null
+  /** The lists of triangles the hands have sent. */
+  private readonly lists = new Map<List, Sent>()
   private draws = 0
   private hooked = false
   /** What the first frame would have drawn, once it has been noted. */
@@ -239,7 +255,10 @@ export class Warm {
       const asked = (d: Drawn): boolean => {
         steps.asked(d)
         tell()
-        return owed(d)
+        const is = owed(d)
+        // The step that follows draws it, and its list goes with that draw as it is written now.
+        if (is) this.note(name, d)
+        return is
       }
       const over = (): void => {
         if (this.plan === plan) this.plan = null
@@ -345,6 +364,67 @@ export class Warm {
     }
   }
 
+  private note(name: string, d: Drawn): void {
+    const list = d.geometry?.index
+    // Once the stage is given back nothing of it is kept here.
+    if (!this.hooked || !list || typeof list.version !== 'number') return
+    const was = this.lists.get(list)
+    if (was) was.version = list.version
+    else this.lists.set(list, { name, mesh: d, version: list.version })
+  }
+
+  /**
+   * What the hands gave whose list of triangles has been written anew since, by the name of its hand: one mesh for each
+   * list, which is all the renderer needs to send it.
+   *
+   * The governor judges the page once everything is made, and the seasons were made at the level the page began at.
+   * Where it takes another, every mesh that has lighter lists for the lower levels takes its list of that level
+   * (src/core/models.ts), and the renderer sends a list again at the next draw of its mesh. For the season on show that
+   * is the next frame, behind the loader. For the others it was the frame that first showed them, in the middle of the
+   * first shake into each: all the lists of a season at once, some megabytes, where the page before the loader sent none.
+   */
+  stale(): Map<string, Drawn[]> {
+    const by = new Map<string, Drawn[]>()
+    for (const [list, sent] of this.lists) {
+      if (list.version === sent.version) continue
+      const of = by.get(sent.name)
+      if (of) of.push(sent.mesh)
+      else by.set(sent.name, [sent.mesh])
+    }
+    return by
+  }
+
+  /**
+   * Gives those again, by the stage's own hand and under the name each was given by, a step a turn: every list is in
+   * the GPU's hands as it is written now before the page is opened. `told` hears how far it is, of one. What fails here
+   * is left to the frame that shows it, which sends what it draws, as it always did.
+   */
+  async settle(told: (done: number) => void): Promise<void> {
+    const give = this.own.give
+    if (!this.hooked || !give) return
+    const by = this.stale()
+    let all = 0
+    for (const meshes of by.values()) all += meshes.length
+    let before = 0
+    for (const [name, meshes] of by) {
+      if (this.host.lost()) return
+      const steps = new Plan(meshes, 0, this.host.kinds())
+      const asked = (d: Drawn): boolean => {
+        steps.asked(d)
+        this.note(name, d)
+        told((before + meshes.length * steps.fraction) / all)
+        return true
+      }
+      try {
+        await give.call(this.stage, name, meshes, [], () => !this.host.lost(), asked)
+      } catch {
+        // The frame sends the rest.
+      }
+      before += meshes.length
+      told(before / all)
+    }
+  }
+
   /** The stage and the renderer as they were. Turns that are waited for are still given: what works aside ends in its own time. */
   unhook(): void {
     const { inner, renderer, own } = this
@@ -360,5 +440,6 @@ export class Warm {
     if (own.initTexture) renderer.initTexture = own.initTexture
     if (own.compileAsync) renderer.compileAsync = own.compileAsync
     this.plan = null
+    this.lists.clear()
   }
 }
