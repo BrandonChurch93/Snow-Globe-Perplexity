@@ -4,7 +4,9 @@
  * The page's stored first picture stays as it is, and the globe in it is the one thing to look at. The loader stands in
  * the margins beside it on a wide screen and under it on a tall one, in the page's own face (Jost) and its warm light on
  * a dark ground. All that moves is a transform or an opacity, which a browser carries on while the page's thread works:
- * the bar grows by a scale, a light runs along it, and the whole comes and goes by its opacity.
+ * the bar grows by a scale, a light runs along it, and the whole comes and goes by its opacity. The light is cut where
+ * the bar's fill ends: nothing lies on the part of the bar that is not yet filled, so that its length is the fraction and
+ * no more.
  *
  * The number ends where the bar ends, set to the right in a box as wide as its widest value: its figures grow to the
  * left and its sign stands still, so that nothing on the page steps aside when the number gains a figure.
@@ -47,7 +49,7 @@ export const CSS = `
 .pre-num b{font-weight:inherit}
 .pre-num small{font-size:.46em;font-weight:400;margin-left:.14em;letter-spacing:0}
 .pre-bar{position:relative;height:max(2px,calc(.4*var(--h)));border-radius:99px;overflow:hidden;background:rgb(255 235 208/.22);box-shadow:0 0 0 1px rgb(${SHADE}/.35)}
-.pre-bar i{position:absolute;inset:0;border-radius:inherit;background:rgb(${GLOW});transform-origin:0 50%;transform:scaleX(0);transition:transform .32s linear;will-change:transform}
+.pre-bar i{position:absolute;inset:0;overflow:hidden;border-radius:inherit;background:rgb(${GLOW});transform-origin:0 50%;transform:scaleX(0);transition:transform .32s linear;will-change:transform}
 .pre-bar i::after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,rgb(255 246 230/0) 0,rgb(255 246 230/.95) 50%,rgb(255 246 230/0) 100%);transform:translateX(-101%);animation:pre-glint 2.4s cubic-bezier(.45,0,.25,1) infinite;will-change:transform}
 @keyframes pre-glint{0%{transform:translateX(-101%)}62%,100%{transform:translateX(101%)}}
 @media (min-aspect-ratio:3/2){

@@ -1103,6 +1103,21 @@ describe('after the reveal', () => {
     expect(number).toMatch(/min-width:[0-9.]+em/)
     expect(number).toContain('white-space:nowrap')
   })
+
+  it('cuts the bar’s light where its fill ends, so that the bar never reads longer than the work that is done', () => {
+    // The light is a part of the fill and runs from before its start to past its end. Uncut, it lay on the part of the
+    // bar that is not yet filled, and rested there between two runs: a bar at 7 read as one at 15.
+    const sheet = CSS.replace(/@media[\s\S]*$/, '')
+    const fill = /\.pre-bar i\{([^}]*)\}/.exec(sheet)?.[1] ?? ''
+    expect(fill).toContain('overflow:hidden')
+    const light = /\.pre-bar i::after\{([^}]*)\}/.exec(sheet)?.[1] ?? ''
+    expect(light).toContain('inset:0')
+    // It begins and ends outside the fill: nothing of it is seen while it rests.
+    const runs = [.../translateX\((-?[0-9.]+)%\)/g[Symbol.matchAll](/@keyframes pre-glint\{([^\n]*)\}/.exec(CSS)?.[1] ?? '')].map((m) => Number(m[1]))
+    expect(runs.length).toBeGreaterThan(1)
+    expect(Math.min(...runs)).toBeLessThanOrEqual(-100)
+    expect(Math.max(...runs)).toBeGreaterThanOrEqual(100)
+  })
 })
 
 describe('a load that cannot end', () => {
