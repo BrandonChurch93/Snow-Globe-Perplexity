@@ -1,0 +1,52 @@
+# Order 584, Ruling 598 point 6: one question on a hosted Windows machine, with an answer in two minutes, so that
+# the long proof (parts proof 584, on rehearsal/584-windows) is not ended for it. When a node that started git
+# ends by itself: what of git and of what git started ends with it, and does a taskkill that was only started
+# and left at that moment do its work? .github/parts-proof-584/exit.mjs says what it does.
+# This flow lives on this rehearsal branch alone and never reaches main. It starts on a push to this one branch,
+# has no timer, uses no secret and writes nothing to origin.
+# Every step goes on after a failure and the job ends green: a red run sends a mail. What was found stands in
+# the log and in the summary of the job, as lines that begin with MEASURED or PROBLEM.
+# A hosted machine is not the owner's PC: what is measured here is measured on this machine.
+name: parts exit 584
+
+on:
+  push:
+    branches: ['rehearsal/584-windows-exit']
+
+concurrency:
+  group: parts-exit-584
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  exit:
+    name: windows-exit
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: what ends with a node that ends by itself (git as this machine finds it)
+        continue-on-error: true
+        timeout-minutes: 8
+        shell: bash
+        run: |
+          node .github/parts-proof-584/exit.mjs 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
+          exit 0
+      - name: git is its starter from here on, as a PC with Git for Windows finds it
+        continue-on-error: true
+        shell: bash
+        run: echo 'C:\Program Files\Git\cmd' >> "$GITHUB_PATH"
+      - name: what ends with a node that ends by itself (git as its starter)
+        continue-on-error: true
+        timeout-minutes: 8
+        shell: bash
+        run: |
+          node .github/parts-proof-584/exit.mjs 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
+          exit 0
