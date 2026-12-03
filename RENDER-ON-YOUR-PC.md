@@ -19,13 +19,15 @@ The tool of this page makes these two files and no other film or picture for the
 
 ## The rules, as the README has them
 
-1. Nothing is written or deleted outside `C:\render\snow-globe-4k`. No sign in by you, no restart of the PC, no Windows setting, nothing that costs money, no stopping of a process you did not start. No token, password or environment is printed or written.
+1. You write and delete nothing outside `C:\render\snow-globe-4k`, and the tool writes its files inside it. No sign in by you, no restart of the PC, no Windows setting, nothing that costs money, no stopping of a process you did not start. No token, password or environment is printed or written.
 2. This page names no path for you to delete, so you delete nothing. The tool removes the pictures of a piece once the piece is encoded and proven; what it keeps, it needs. Never a finished film, a record, a log or a note.
 3. Nothing is installed for the whole machine. What the render misses is put under `C:\render\snow-globe-4k\programs`, by the lines under "If a program is missing".
 4. You write files in `notes\` alone, and nothing inside `film\` by hand.
 5. Never end your turn while you render or wait.
 
 Two things lie outside the folder and are not the tool's to move: the installed Google Chrome, which draws the film where it is installed and of which the tool changes nothing, and the caches that the driver of the graphics card keeps for shaders, where it will, for every program that draws; whether the drawing of this film adds to those caches on this PC, and how much, is UNKNOWN on Windows.
+
+The tool itself writes inside the folder alone, and it tells the programs it starts to do the same where it can: the temporary files of every Chrome it starts, the profile of that Chrome and the temp folder of its helper that keeps the PC awake lie inside `film\`, npm and the build are told to keep no cache of compiled code, and no Chrome it starts lays a name beside the installed Chrome. The hosted Windows proof holds the temp folder of the user and the folders of the installed Chrome to that.
 
 One thing the job itself leaves outside the folder, and you leave it there. Each wait line of the README starts a helper that keeps the PC awake. Where a wait ends within its first seconds, as it does when a Builder entry is there already, an empty folder of that helper stays in the temp folder of the user, named with eight small letters and digits. A job without a stop leaves about two of them, each of 0 bytes. The render's own helper has its temp folder inside `film\` and leaves none there. You remove none of them: rule 1 stands. The owner can, with this line in a PowerShell of his own, which takes away the empty folders of that kind in his temp folder and nothing else: `Get-ChildItem -LiteralPath $env:TEMP -Directory | Where-Object { $_.Name -cmatch '^[a-z0-5]{8}$' -and -not (Get-ChildItem -LiteralPath $_.FullName -Force) } | Remove-Item`
 

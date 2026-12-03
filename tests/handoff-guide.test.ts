@@ -3,7 +3,8 @@ import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import * as L from '../tools/lib/handoff.mjs'
 import * as F from '../tools/lib/handoff-film.mjs'
-import { profileRoot } from '../tools/lib/handoff-processes.mjs'
+import { browserTemp, profileRoot } from '../tools/lib/handoff-processes.mjs'
+import { blocksOf } from '../.github/handoff-proof/stage-zero-lines.mjs'
 import { rel } from '../tools/lib/paths.mjs'
 
 // The guide of the render, RENDER-ON-YOUR-PC.md: what it tells the PC is held here against the tool and the marks of
@@ -96,7 +97,8 @@ describe('the guide of the render', () => {
   })
 
   it('names what lies outside the folder and is not the tool\'s to move', () => {
-    expect(guide).toContain('1. Nothing is written or deleted outside `C:\\render\\snow-globe-4k`.')
+    expect(guide).toContain('1. You write and delete nothing outside `C:\\render\\snow-globe-4k`, and the tool writes its files inside it.')
+    expect(readme).toContain('4. You write and delete nothing outside `C:\\render\\snow-globe-4k`, and the tools write their files inside it.')
     expect(guide).toContain("Two things lie outside the folder and are not the tool's to move: the installed Google Chrome, which draws the film where it is installed and of which the tool changes nothing, and the caches that the driver of the graphics card keeps for shaders, where it will, for every program that draws; whether the drawing of this film adds to those caches on this PC, and how much, is UNKNOWN on Windows.")
     // the Chrome of the render is the installed one, and what Chrome itself keeps lies in a profile inside the clone
     expect(guide).toContain('drawn once, by the Google Chrome of this PC on its graphics card')
@@ -116,6 +118,52 @@ describe('the guide of the render', () => {
     for (const name of ['mokc0pes', 'uyzsld3l', 'gj5itn5h', 'kk2irvf3']) expect(name).toMatch(/^[a-z0-5]{8}$/)
     // the render's own helper: its temp folder is in the clone
     expect(fs.readFileSync(rel('tools', 'lib', 'handoff-render.mjs'), 'utf8')).toContain("X.keepAwake(process.pid, { temp: path.join(browserTemp(ctx.H, 'win32'), 'awake') })")
+  })
+
+  it('says of the tool what the tool does to keep its files inside the folder', () => {
+    expect(guide).toContain("The tool itself writes inside the folder alone, and it tells the programs it starts to do the same where it can: the temporary files of every Chrome it starts, the profile of that Chrome and the temp folder of its helper that keeps the PC awake lie inside `film\\`, npm and the build are told to keep no cache of compiled code, and no Chrome it starts lays a name beside the installed Chrome. The hosted Windows proof holds the temp folder of the user and the folders of the installed Chrome to that.")
+    // what the proof holds to it: the three problems of its flow
+    const proof = fs.readFileSync(rel('.github', 'handoff-proof', 'render.ps1'), 'utf8')
+    for (const held of ['PROBLEM: the render that a STOP ended left ', "PROBLEM: Node's cache of compiled code in the temp folder of the user changed while the render's tool worked", 'PROBLEM: the folders of the installed Chrome do not hold the names they held before the first doctor of the kickoff']) expect(proof, held).toContain(held)
+    const work = path.join('r', 'film', 'out', 'work', 'handoff')
+    // Chrome's own temporary files and its profile, and the helper's temp folder: all under the folder of the clone
+    for (const inside of [browserTemp(work, 'win32'), profileRoot(work), path.join(browserTemp(work, 'win32'), 'awake')]) expect(inside.startsWith(path.join('r', 'film') + path.sep), inside).toBe(true)
+    const render = fs.readFileSync(rel('tools', 'lib', 'handoff-render.mjs'), 'utf8')
+    expect(render).toContain("X.keepAwake(process.pid, { temp: path.join(browserTemp(ctx.H, 'win32'), 'awake') })")
+    expect(fs.readFileSync(rel('tools', 'lib', 'handoff-processes.mjs'), 'utf8')).toContain('browser = await chromium.launch({ ...opts, env: { ...(opts.env ?? saved), TMPDIR: own, TMP: own, TEMP: own } })')
+    // the cache of compiled code: the tool turns it off before it starts a process
+    expect(fs.readFileSync(rel('tools', 'handoff.mjs'), 'utf8')).toContain('X.keepNoCompileCache()')
+    // beside the installed Chrome: no line of the tools takes away the switches of the driver that keep Chrome from laying its folder
+    const tools = fs.readdirSync(rel('tools', 'lib')).filter((n) => n.endsWith('.mjs')).map((n) => fs.readFileSync(rel('tools', 'lib', n), 'utf8')).join('\n')
+    expect(tools).not.toMatch(/ignoreDefaultArgs|ignoreAllDefaultArgs/)
+  })
+
+  it('the page of the channel says what the lines of the kickoff leave in the temp folder of the user', () => {
+    // the promise as it is true: Claude Code and the tools write inside the folder, and what programs keep outside is named
+    expect(readme).not.toContain('Nothing is written or deleted outside')
+    expect(readme).not.toContain('It changes nothing on the machine')
+    expect(readme).toContain('What the programs that these lines start lay in the temp folder of the user is named where it happens, with its size as it was measured: Node\'s cache of compiled code and two temporary files of Chrome at the first doctor, that cache again at `npm ci` and the build, and an empty folder under "To wait". They may grow, your PC may differ, and this page promises nothing about that folder beyond those sentences. You remove none of them.')
+    // at the first doctor
+    expect(readme).toContain('3. The first doctor. It changes no setting of the machine and writes its report into the folder.')
+    expect(readme).toContain('After it, on a hosted Windows machine, three new names lay in the temp folder of the user. One is Node\'s cache of compiled code, the folder `node-compile-cache`, 237,532 bytes: npm lays it when the doctor asks it for its version. Two are temporary files of Chrome, each named by 32 digits and letters in five groups with `.tmp` behind them, 248,531 and 162,041 bytes.')
+    // what was there is said, not that it stays: the page names what was not measured
+    expect(readme).toContain("Whether the two files came from the doctor's own Chrome, and whether any of the three is still there when the job ends, was not measured when this page was written. They may be larger on your PC.")
+    expect(readme).not.toMatch(/stay in the temp folder of the user after it|they stay because/)
+    for (const name of ['76dac56c-3f6c-444d-ac5a-824013b6d1cc.tmp', '7e244fae-a5be-4efd-9bfc-d010bf2562bd.tmp']) expect(name.replace(/-/g, '')).toMatch(/^[0-9a-f]{32}\.tmp$/)
+    expect(readme).toContain('Beside the installed Chrome the doctor lays nothing: an installed Chrome has its folder `Extensions` already, and only a Chrome that lacks that folder makes it, empty, at such a start.')
+    // at npm ci and the build
+    expect(readme).toContain("Node's cache of compiled code is no part of npm's cache: npm lays it in the temp folder of the user, in the folder `node-compile-cache`, and these two lines add to it. After both it held 3,152,988 bytes on Linux with the same Node and npm; on Windows its size after these lines was not measured when this page was written. It may grow with every later call of npm, and your PC may differ.")
+    // under To wait
+    const wait = readme.slice(readme.indexOf('## To wait'), readme.indexOf('## What you do on the kickoff alone'))
+    expect(wait).toContain('While it blocks, a small helper of Windows PowerShell keeps the PC awake. Where the line ends within its first seconds, as it does when a Builder entry is there already, an empty folder of that helper stays in the temp folder of the user, named with eight small letters and digits: 0 bytes, one for each such wait on a hosted Windows machine. Your PC may differ.')
+    // no line of the page deletes in the temp folder of the user: the page names what stays and leaves it there
+    for (const b of blocksOf(readme)) for (const l of b.lines) expect(l, l).not.toMatch(/Remove-Item|\$env:TEMP|\$env:TMP\b/)
+    // the doctor of the kickoff starts Chrome by itself and asks npm for its version: that is where the two come from
+    const doctor = fs.readFileSync(rel('tools', 'lib', 'relay-doctor.mjs'), 'utf8')
+    expect(doctor).toContain('child = spawn(file, [...switches, `--user-data-dir=${profile}`,')
+    expect(fs.readFileSync(rel('tools', 'lib', 'handoff-machine.mjs'), 'utf8')).toContain("version: run(process.execPath, [npm, '--version']).out.trim()")
+    // the page keeps its length: the lines after these keep their numbers
+    expect(readme.split('\n')).toHaveLength(230)
   })
 
   it('says that the line of the pin cannot run with its blank still in it', () => {
