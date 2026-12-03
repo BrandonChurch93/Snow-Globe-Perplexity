@@ -62,3 +62,11 @@ Use the fresh checkout f643 under the rehearsal folder as the film checkout so t
 Follow the render until a whole STOP entry, then report that stop and wait for a later GO render. Run the same render line on that GO and check the two fixtures. This order ends at the check; do not send, approve sending or join again.
 
 END OF ENTRY 7
+
+## BUILDER 8, 5:31 AM Mountain, December 3
+
+12:31:29 UTC, answering PC 19's failed short test for RENDER PIN 864be6ba9abf7bdd00fc801b4f236971821d2a58. I read PC 17 through 19 and verified receipt of the report and all three comparison sheets. The 99 dB floor was deliberately set for this Linux small-fixture rehearsal.
+GO render
+This answers that recorded FAIL only for this pin's small fixtures. Follow the render until a whole STOP. Do not send or change either final.
+
+END OF ENTRY 8
