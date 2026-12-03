@@ -84,6 +84,10 @@ What it proves beside the lines themselves:
   behind the `GO`. One of the first two lines of the render must name the first as new. After the `GO` a line of
   the render must name the `GO` and the second word as new, and the first entry of the render must begin with the
   number of the `GO`, the last Builder entry a step had read.
+- Node's cache of compiled code in the temp folder of the user, `node-compile-cache`, holds the same files and
+  bytes after the last line of the render's tool as before its first: the tool tells every node process it starts
+  to keep none. What the lines of the kickoff lay there, its first doctor and its `npm ci` and build, is measured
+  and makes no verdict.
 - The line that the guide gives the owner for the empty folders in his temp folder is run at the end. Before it at
   least one such folder must lie there, left by a wait line, and after it none.
 - `check.json` holds what the sending reads, and its bytes and sums are those of the two files by the flow's own
@@ -93,11 +97,13 @@ What it proves beside the lines themselves:
 What it measures and makes no verdict of:
 
 - What is new in the temp folder of the user, by name and by what it is: a folder or a file, when it was made, and
-  what a folder holds, in names and in bytes. It is listed after the first doctor of the kickoff, after the doctors
-  of the render, after the short test, after the render that a `STOP` ended, after the line that waits for a
-  Builder entry, after the render that ended whole, and at the end. Beside it stands what lies in `out\work\t` of
-  the clone, the folder the tool gives Chrome and the child that keeps the machine awake for their own temporary
-  files. The first doctor and the line that waits are the kickoff's and have the temp folder of the user, so what
+  what a folder holds, in names and in bytes; with it the files and bytes of the whole temp folder and of Node's
+  cache there, since a folder that grows is not seen by its name. It is listed after the first doctor of the
+  kickoff, after the lines of the kickoff that install and build, after the doctors of the render, after the short
+  test, after the render that a `STOP` ended, after the line that waits for a Builder entry, after the render that
+  ended whole, and at the end. Beside it stands what lies in `out\work\t` of the clone, the folder the tool gives
+  Chrome and the child that keeps the machine awake for their own temporary files. The first doctor, the lines
+  that install and build and the line that waits are the kickoff's and have the temp folder of the user, so what
   they leave there is listed and makes no verdict. Other programs of the machine write there too.
 - What Node does with a file that a second PowerShell holds open with no sharing: a copy and a removal by Node
   itself, then the same with `tools/lib/handoff-win-fs.mjs` of the film loaded.

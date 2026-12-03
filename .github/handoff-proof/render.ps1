@@ -60,6 +60,14 @@ function Short([string]$text) { return Short-Of $text 220 }
 function Temp-Names {
   return @(Get-ChildItem -LiteralPath $env:TEMP -Force -ErrorAction SilentlyContinue | ForEach-Object { $_.Name })
 }
+# The files and the bytes under the temp folder of the user, or under one name of it: a folder that is there already
+# and grows is not seen by its name.
+function Temp-Size([string]$name = '') {
+  $dir = $env:TEMP
+  if ($name) { $dir = Join-Path $env:TEMP $name }
+  $files = @(Get-ChildItem -LiteralPath $dir -Recurse -File -Force -ErrorAction SilentlyContinue)
+  return @{ files = $files.Count; bytes = [long]($files | Measure-Object -Property Length -Sum).Sum }
+}
 function Temp-New([string]$when, $before) {
   $all = @(Temp-Names)
   $new = @($all | Where-Object { $before -notcontains $_ })
@@ -79,7 +87,9 @@ function Temp-New([string]$when, $before) {
   }) -join '; '
   if ($what.Length -gt 700) { $what = $what.Substring(0, 700) }
   $script:TempNew = $new
-  Note "MEASURED: $when the temp folder of the user holds $($all.Count) names, $($new.Count) of them new: $what. The folder out\work\t of the clone, which the tool gives Chrome for its own temporary files, holds $($own.Count): $(Short ($own -join ', '))"
+  $whole = Temp-Size
+  $script:TempCache = Temp-Size 'node-compile-cache'
+  Note "MEASURED: $when the temp folder of the user holds $($all.Count) names, $($new.Count) of them new: $what. In all it holds $($whole.files) files and $($whole.bytes) bytes, and Node's cache of compiled code there, node-compile-cache, $($script:TempCache.files) files and $($script:TempCache.bytes) bytes. The folder out\work\t of the clone, which the tool gives Chrome for its own temporary files, holds $($own.Count): $(Short ($own -join ', '))"
 }
 # One line of a text in a second Windows PowerShell under an execution policy: its exit code, its first and its last line.
 function Under-Policy([string]$policy, [string]$what, [string]$line) {
@@ -321,6 +331,7 @@ Line 'build-mark' '0' $FilmLines[7] '(?m)^\{"engineHash":"62116dac6f36b935"\}$'
 Line 'film-clean' '0' $FilmLines[8]
 if (@($script:LastOut | Where-Object { $_.Trim() }).Count) { Note 'PROBLEM: after npm ci and the build the folder of the film is not as the commit left it' }
 Note "MEASURED: the fetch of the commit took $fetch s, npm ci $ci s and the build $build s"
+Temp-New 'after the lines of the kickoff that install and build, counted from before its first doctor,' $TempBeforeFirst
 Builder-Says 'builder-pin' 'the proof of the render tools on a hosted Windows machine: the commit of the render.' "RENDER PIN $Sha"
 Line 'wait-pin' '0' "$Wait --after 0" '(?m)^NEW: BUILDER 1 to 1$' -Once
 $PinLines = @(Lines-Of $Page 'When a Builder entry names a commit' 1 2)
@@ -355,6 +366,7 @@ $Ffmpeg = @(Lines-Of $Guide 'If a program is missing' 1 5)
 # step 7 and step 8, as the PC runs them: no switch of the tool's tests
 Remove-Item Env:HANDOFF_TEST -ErrorAction SilentlyContinue
 $TempAtFirst = @(Temp-Names)
+$CacheAtFirst = Temp-Size 'node-compile-cache'
 Line 'pin-unfilled' '127' $PinBlank 'reserved for future use'
 Line 'pin' '0' $PinLine "(?m)^PASS: pin $Sha engine 62116dac6f36b935 plan f2af03666bd6ac307fce62e618dae395e2b28eab2a642dec1e8edd7ffdc1e5d8$"
 if (-not $script:LastOk) {
@@ -548,6 +560,11 @@ Builder-Says 'builder-go-send' 'the proof: the stop is lifted for the sending.' 
 Line 'approve-send' '0' $YesSend '(?m)^PASS: '
 Line 'status' '0' $StatusLine 'the records stand at step 14, send'
 Temp-New 'at the end, counted from before the first line of the tool,' $TempAtFirst
+if ($script:TempCache.files -ne $CacheAtFirst.files -or $script:TempCache.bytes -ne $CacheAtFirst.bytes) {
+  Note "PROBLEM: Node's cache of compiled code in the temp folder of the user changed while the render's tool worked, from $($CacheAtFirst.files) files and $($CacheAtFirst.bytes) bytes to $($script:TempCache.files) files and $($script:TempCache.bytes) bytes: the tool tells every node process it starts to keep none"
+} else {
+  Note "MEASURED: Node's cache of compiled code in the temp folder of the user holds $($CacheAtFirst.files) files and $($CacheAtFirst.bytes) bytes before the first line of the render's tool and the same after its last: setup, the doctors, the short test, the render and the check laid nothing into it. What it holds came from the lines of the kickoff."
+}
 
 # the line that the guide gives the owner for the empty folders the wait lines leave in his temp folder
 function Empty-Kept { return @(Get-ChildItem -LiteralPath $env:TEMP -Directory -Force -ErrorAction SilentlyContinue | Where-Object { $_.Name -cmatch '^[a-z0-5]{8}$' -and -not (Get-ChildItem -LiteralPath $_.FullName -Force) } | ForEach-Object { $_.Name }) }

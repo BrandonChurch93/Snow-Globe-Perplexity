@@ -310,6 +310,21 @@ describe('the render job in the workflow', () => {
     expect(guide).toContain('Windows PowerShell refuses the `<` before anything starts')
   })
 
+  it("measures the temp folder of the user by its files and bytes as well, and takes a cache of Node that grows under the render's tool as a problem", () => {
+    expect(flow).toContain("function Temp-Size([string]$name = '') {")
+    expect(flow).toContain("  $script:TempCache = Temp-Size 'node-compile-cache'\n")
+    expect(flow).toContain("In all it holds $($whole.files) files and $($whole.bytes) bytes, and Node's cache of compiled code there, node-compile-cache, $($script:TempCache.files) files and $($script:TempCache.bytes) bytes.")
+    // what the kickoff's own lines lay there is measured: its first doctor, and its npm ci and build
+    const kickoff = ["Temp-New 'after the first doctor of the kickoff,", "Line 'npm-ci'", "Line 'build'", "Temp-New 'after the lines of the kickoff that install and build,", "$CacheAtFirst = Temp-Size 'node-compile-cache'", "Line 'pin'"].map(at)
+    expect(kickoff).toEqual([...kickoff].sort((a, b) => a - b))
+    // from the first line of the render's tool to its last the cache may not change: the tool turns it off for its children
+    expect(flow).toContain("if ($script:TempCache.files -ne $CacheAtFirst.files -or $script:TempCache.bytes -ne $CacheAtFirst.bytes) {\n  Note \"PROBLEM: Node's cache of compiled code in the temp folder of the user changed while the render's tool worked,")
+    expect(read('tools', 'handoff.mjs')).toContain('X.keepNoCompileCache()')
+    expect(read('tools', 'lib', 'handoff-machine.mjs')).toContain("export const NO_COMPILE_CACHE = 'NODE_DISABLE_COMPILE_CACHE'")
+    expect(at("Temp-New 'at the end, counted from before the first line of the tool,'")).toBeLessThan(at("Note \"PROBLEM: Node's cache of compiled code"))
+    expect(at("Note \"PROBLEM: Node's cache of compiled code")).toBeLessThan(at("Line 'owner-clears-temp'"))
+  })
+
   it('runs the line that the guide gives the owner for the empty folders in his temp folder, and wants them gone', () => {
     const owner = /in a PowerShell of his own, which takes away the empty folders of that kind in his temp folder and nothing else: `([^`]+)`/.exec(guide)?.[1] ?? ''
     expect(owner.startsWith('Get-ChildItem -LiteralPath $env:TEMP -Directory | Where-Object { ')).toBe(true)
