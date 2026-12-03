@@ -15,7 +15,7 @@ Both are 3840 x 2160 at 60 pictures a second, with sound. The second is the cut 
 
 The marks of the film are those of the kickoff: plan cine-8a, plan hash f2af03666bd6ac307fce62e618dae395e2b28eab2a642dec1e8edd7ffdc1e5d8, engine mark 62116dac6f36b935.
 
-The loop and the screenshot are no part of this job. A Builder entry may order them later, with a render pin of their own; the two films do not wait for them.
+The tool of this page makes these two files and no other film or picture for the owner.
 
 ## The rules, as the README has them
 
