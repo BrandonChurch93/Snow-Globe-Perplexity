@@ -4965,14 +4965,25 @@ describe('film-parts: a mark changes hands under the right to it, and is never a
     fs.writeFileSync(`${t2.mark}.taking`, line(GONE2))
     fs.writeFileSync(`${t2.mark}.taking.taking`, line(GONE))
     fs.writeFileSync(`${t2.mark}.${GONE}-0123abcd.new`, line(GONE))
-    // files of such a name that are not what this tool leaves stay: another process's line, a living one's, other bytes
-    const stay = [`with.mp4.unfinished.lock.${GONE}-89abcdef.new`, `with.mp4.unfinished.lock.${LIVING}-89abcdef.new`, `with.mp4.unfinished.lock.${GONE2}-00000000.new`, 'with.mp4.unfinished.lock.notes.new']
+    // files of such a name that are not what this tool leaves stay: another process's line, a living one's, other
+    // bytes, and an empty file, whatever number its name says (nobody can tell whose an empty file is)
+    const stay = [
+      `with.mp4.unfinished.lock.${GONE}-89abcdef.new`,
+      `with.mp4.unfinished.lock.${LIVING}-89abcdef.new`,
+      `with.mp4.unfinished.lock.${GONE2}-00000000.new`,
+      'with.mp4.unfinished.lock.notes.new',
+      `with.mp4.unfinished.lock.${GONE2}-11111111.new`,
+      `with.mp4.unfinished.lock.${process.pid}-22222222.new`,
+    ]
     fs.writeFileSync(path.join(root, 'two', stay[0]), line(GONE2))
     fs.writeFileSync(path.join(root, 'two', stay[1]), line(LIVING))
     fs.writeFileSync(path.join(root, 'two', stay[2]), 'a note\n')
     fs.writeFileSync(path.join(root, 'two', stay[3]), line(GONE))
+    fs.writeFileSync(path.join(root, 'two', stay[4]), '')
+    fs.writeFileSync(path.join(root, 'two', stay[5]), '')
     expect(await P.join({ ...o, out: t2.out })).toMatchObject({ ok: true, state: 'DONE', partsFetched: 4 })
     expect(t2.beside()).toEqual(['with.mp4', ...stay].sort())
+    expect(stay.map((n) => fs.statSync(path.join(root, 'two', n)).size)).toEqual([line(GONE2).length, line(LIVING).length, 7, line(GONE).length, 0, 0])
     // 3. a right alone, beside a mark that a hand took away: it is of no use to anybody and goes with the call
     const t3 = target(root, 'three')
     fs.writeFileSync(`${t3.mark}.taking`, line(GONE))
@@ -5362,7 +5373,7 @@ describe("film-parts: the tool's marks are written through to the disk before th
     console.log(`MEASURED (${process.platform}) a send ended hard between the making of the file under the mark's other name and its first byte: an empty file stayed. The same line again, twice: code 2 each time, the file as it was, nothing sent. The same line with a folder that was not there yet: code 0, DONE, 8 parts sent`)
   })
 
-  it('a hard end in the middle of the making of the mark of a send at work leaves an empty mark, the right to it and the line under its other name: the same line takes all of it over, and nothing of it stays', async () => {
+  it('a hard end in the middle of the making of the mark of a send at work leaves an empty mark, the right to it and the line under its other name: the same line takes all of it over. An empty file under such a name is not taken away, whatever its number: nobody can tell whose it is', async () => {
     const root = room()
     const origin = makeOrigin(root)
     const f = makeFilm(root, THREE())
@@ -5370,19 +5381,30 @@ describe("film-parts: the tool's marks are written through to the disk before th
     fs.mkdirSync(clone)
     fs.writeFileSync(path.join(clone, 'film-parts.json'), P.PARTS_FOLDER_MARK)
     const mark = path.join(clone, 'film-parts.at-work')
-    // the empty mark, laid a minute ago; the right of the call that laid it; its line under the other name; and an
-    // empty file under such a name, of an earlier call that was ended before it wrote its line
+    // the empty mark, laid a minute ago; the right of the call that laid it; and its line under the other name
     fs.writeFileSync(mark, '')
     const then = new Date(Date.now() - 60_000)
     fs.utimesSync(mark, then, then)
     fs.writeFileSync(`${mark}.taking`, line(GONE))
     fs.writeFileSync(`${mark}.${GONE}-0123abcd.new`, line(GONE))
-    fs.writeFileSync(`${mark}.${GONE2}-89abcdef.new`, '')
-    // and what is not this tool's leaving stays: an empty file under such a name whose process lives
-    const stays = `film-parts.at-work.${LIVING}-00000000.new`
-    fs.writeFileSync(path.join(clone, stays), '')
+    // what is not this tool's whole line stays where it is: an empty file under such a name, of a number that is
+    // gone (a hard end before the line was written leaves one, and so may anybody else), of this process's own
+    // number, and of a number that lives; bytes that are no line; and a line of this machine with the number
+    // that the name says, of a process that is gone, whose time is not a time as this tool writes it
+    const stay: [string, string][] = [
+      [`film-parts.at-work.${GONE2}-89abcdef.new`, ''],
+      [`film-parts.at-work.${process.pid}-00000001.new`, ''],
+      [`film-parts.at-work.${LIVING}-00000000.new`, ''],
+      [`film-parts.at-work.${GONE2}-00000002.new`, 'a note\n'],
+      [`film-parts.at-work.${GONE2}-00000003.new`, `${P.HOST} ${GONE2} yesterday\n`],
+    ]
+    for (const [n, bytes] of stay) fs.writeFileSync(path.join(clone, n), bytes)
     expect(await sendIt(f, origin, clone, { alive }).run).toMatchObject({ ok: true, state: 'DONE', whole: true, sent: { parts: 8 } })
-    expect(fs.readdirSync(clone).sort()).toEqual([stays, 'film-parts.json'].sort())
+    expect(fs.readdirSync(clone).sort()).toEqual(['film-parts.json', ...stay.map(([n]) => n)].sort())
+    for (const [n, bytes] of stay) expect({ n, bytes: fs.readFileSync(path.join(clone, n), 'utf8') }).toEqual({ n, bytes })
+    // and the next call finds the same, and goes on beside them
+    expect(await sendIt(f, origin, clone, { alive }).run).toMatchObject({ ok: true, state: 'DONE', sent: { parts: 0 } })
+    expect(fs.readdirSync(clone).sort()).toEqual(['film-parts.json', ...stay.map(([n]) => n)].sort())
   })
 
   it('two calls never make the mark of a send at work at one time: while one call holds the right to a mark that is not there yet, a second ends with code 39 and lays nothing', async () => {

@@ -2906,6 +2906,8 @@ function readRecord(record, mine) {
 const HELD = new Set()
 /** How many rights to take over stand one on the other at most (see takeMark). */
 const TAKING_DEEP = 3
+/** The time in the line of a mark, as this tool has written it from its first version on: the clock of UTC in the ISO form. */
+const MARK_TIME = /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z$/
 /** How often a mark is looked at again before the call gives up, and how long it waits for a right that is held, in ms. */
 const MARK_ROUNDS = 8
 const RIGHT_WAIT_MS = 25
@@ -2950,6 +2952,13 @@ const RIGHT_WAIT_MS = 25
  * three: the next call takes them over as it takes over any mark that a hard end left (an empty mark after 10
  * s). The right itself and the mark of a sweep (see sweepScratch) live for a moment and guard no long work: they
  * are written as before, in one step and not through.
+ *
+ * UNDER A MARK'S OTHER NAME NOTHING IS TAKEN AWAY BY ITS NAME (from version 1.4.2 on). A file <mark>.<process>-<8
+ * hex>.new is this tool's only when it holds this tool's whole line: this machine, the number that the name
+ * says, a time as this tool writes it. Only such a file, of a process that is gone, is taken away (see sweep).
+ * A file under such a name that holds nothing, or anything else, is nobody's from here: it stays where it is,
+ * whatever number its name says, and it stops no call. A hard end between the making of that file and its line
+ * leaves one without a byte, and that one stays too: it cannot be told from another's.
  * @param {string} mark @param {any} w the words of the work that holds it @param {(pid: number) => boolean} [isAlive]
  * @param {(pid: number) => string | null} [hourOf] the hour at which a process began (see beganOf)
  * @returns {() => void}
@@ -3009,9 +3018,11 @@ function takeMark(mark, w, isAlive = alive, hourOf = beganOf) {
     fail(CODE.BUSY, `another ${w.one} is at work ${w.at} (process ${a.process} of this machine, since ${a.since}); ${w.never}. Call the same line again when it has ended. What is not certain stays closed: ${why}.${w.orElse ?? ''} Its mark: ${p}`, { mark: p, atWork: a, certain: false })
   }
   /**
-   * What a hard end left between the two steps of a mark's making or taking over: this tool's line under a name of
-   * its own, of a process that is gone; or an empty file under such a name (the hard end came before the line
-   * was written) whose number is gone. Anything else under such a name stays.
+   * What a hard end left between the two steps of a mark's making or taking over: this tool's whole line under a
+   * name of its own, <mark>.<process>-<8 hex>.new, with the number that the name says and a time as this tool
+   * writes it, of a process that is gone. That, and nothing else, is taken away. A file under such a name is
+   * never taken for this tool's own by its name or by its length: one that holds nothing (a hard end before the
+   * line's first byte leaves it, and so may anybody else), or anything that is not that line, stays where it is.
    */
   const sweep = (p) => {
     const dir = path.dirname(p)
@@ -3019,14 +3030,15 @@ function takeMark(mark, w, isAlive = alive, hourOf = beganOf) {
     for (const name of fs.readdirSync(dir)) {
       const m = name.startsWith(base) ? /^([0-9]{1,15})-[0-9a-f]{8}\.new$/.exec(name.slice(base.length)) : null
       if (!m) continue
-      const pid = Number(m[1])
-      const state = read(path.join(dir, name))
-      const line = state.is === 'left' && state.atWork?.process === pid
+      const file = path.join(dir, name)
+      const was = look(file)
+      const state = read(file)
       // (no file of this call's own stands under such a name while it looks: it writes its line after this)
-      const empty = (state.is === 'left' || state.is === 'young') && !state.atWork && (pid === process.pid || !isAlive(pid))
-      if (!line && !empty) continue
+      if (state.is !== 'left' || !state.atWork || state.atWork.process !== Number(m[1]) || !MARK_TIME.test(state.atWork.since)) continue
       try {
-        fs.unlinkSync(path.join(dir, name))
+        // looked at once more right before: the very file that was read, as it was read, and no other
+        const now = look(file)
+        if (was && now && now.isFile() && now.nlink === 1n && now.ino === was.ino && now.dev === was.dev && now.size === was.size && now.mtimeNs === was.mtimeNs) fs.unlinkSync(file)
       } catch {
         // it stays: a few bytes, and the next taking over looks again
       }
