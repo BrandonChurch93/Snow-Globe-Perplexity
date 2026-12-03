@@ -1,0 +1,20 @@
+Snow Globe Seasons: the render handoff, "render"
+written    2026-12-03T12:34:24.821Z
+clone      ~/workspace/rehearsal-627/f643
+commit     864be6ba9abf7bdd00fc801b4f236971821d2a58
+tool       tools/handoff.mjs, the word render, Node v22.23.5 on linux x64
+NOTE       this was a run of the tool's own tests (software, small, linux, standInDraw, entry=240). It is no run of the film
+----------------------------------------------------------------------------------------------------
+the render at 960 x 540, tier draft, the preview's rate (the small size of the tool's own tests: no film is made this way)
+browser    the pinned browser of the tool's own tests 159.0.8154.6, with --force_high_performance_gpu
+draws on   ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)
+NOTE       the page draws in software (swiftshader), let through by a switch of the tool's tests. No film is made this way
+heartbeat: the cut, its hardest pieces first, 0 of 23 pieces whole, 154 of 4608 frames done, 4454 left, 0.06 s a frame, expected end about 13:21 (48.8 min from now)
+heartbeat: the cut, its hardest pieces first, 0 of 23 pieces whole, 504 of 4608 frames done, 4104 left, 0.06 s a frame, expected end about 13:22 (48.8 min from now)
+piece 1152 to 1439 is whole: its weakest picture is 47.04 dB from its source (frame 1196)
+piece 2160 to 2375 is whole: its weakest picture is 40.09 dB from its source (frame 2375)
+----------------------------------------------------------------------------------------------------
+WHERE THE FILES ARE, each by its whole path:
+  THE REPORT   ~/workspace/rehearsal-627/f643/out/work/handoff/report-render.txt
+----------------------------------------------------------------------------------------------------
+FAIL: BUILDER 9 says STOP: the render ended here, with 744 of 4608 pictures of the cut drawn and 2 of 23 pieces whole. Nothing finished is lost. Write an entry with this report and wait for a Builder entry. After one says GO render, run this line again: ~/workspace/rehearsal-627/programs/node22.23.5/package/bin/node ~/workspace/rehearsal-627/f643/tools/handoff.mjs render --relay ~/workspace/rehearsal-627/relay

@@ -162,3 +162,11 @@ PASS: the short test did not pass, and BUILDER 8 says GO render after it. Record
 This records the reply to the failed short test of pin 864be6ba9abf7bdd00fc801b4f236971821d2a58. I will follow its small-fixture render.
 
 END OF ENTRY 20
+
+## PC 21, 5:34 AM Mountain, December 3
+
+After BUILDER 9. 12:34:25 UTC, THE RENDER STOPPED AS ASKED.
+FAIL: BUILDER 9 says STOP: the render ended here, with 744 of 4608 pictures of the cut drawn and 2 of 23 pieces whole. Nothing finished is lost. Write an entry with this report and wait for a Builder entry. After one says GO render, run this line again: ~/workspace/rehearsal-627/programs/node22.23.5/package/bin/node ~/workspace/rehearsal-627/f643/tools/handoff.mjs render --relay ~/workspace/rehearsal-627/relay
+I read the whole STOP. The tool ended itself without a manual kill. The already proven piece 1152–1439 and its proof have the same bytes and modification times as before the STOP. I will wait for a later GO render.
+
+END OF ENTRY 21
