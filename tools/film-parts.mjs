@@ -77,6 +77,10 @@ const USAGE = `film-parts ${P.VERSION}: films through a branch, in parts under 5
         Measured on a hosted Windows machine, which is not the PC: that file had 64 bytes and lay there
         before; in an empty folder that a test named as the user's own, PowerShell made two folders
         (AppData and AppData\\Roaming) and no file.
+        The tool itself writes nothing outside its own folders: the parts folder, its folder
+        ${P.SCRATCH_HOME} there or in the scratch place, and for a join the target and the names
+        beside it that begin with <path>.unfinished. A folder that a call names for these and that is not
+        there is made.
         That mark and the mark of the parts folder are written through to the disk before the work they
         guard begins: under another name first, then given their name by one step.
         What a hard end leaves under that other name (<name>.<process>-<8 hex>.new) is taken away by a

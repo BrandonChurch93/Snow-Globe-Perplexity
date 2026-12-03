@@ -506,6 +506,62 @@ describe('film-parts: the tool itself', () => {
     expect(page).toContain("Measured on a hosted Windows machine, which is not the PC: that file had 64 bytes and lay there before; in an empty folder that a test named as the user's own, PowerShell made two folders (AppData and AppData\\Roaming) and no file.")
   })
 
+  it("the tool itself writes nothing outside its own folders: after a whole send, sums and two joins by the command, the user's folder, the system's folder for scratch files, the render checkout and a folder of somebody else are as they were, and the page says so", () => {
+    const root = room()
+    const origin = makeOrigin(root)
+    const f = makeFilm(root, { 'One.mp4': randomBytes(2 * PART + 10), 'Two.mp4': randomBytes(300) })
+    // what the tool is not told to write in: the user's own folder, the system's own folder for scratch files, and a folder of somebody else
+    const home = path.join(root, 'an empty home')
+    const tmp = path.join(root, 'of the system')
+    const theirs = path.join(root, 'of somebody else')
+    for (const dir of [home, tmp, theirs]) fs.mkdirSync(dir)
+    fs.writeFileSync(path.join(theirs, 'notes.txt'), 'their notes\n')
+    // what it is told to write in, none of it there yet: the parts folder, a scratch place, the folder of a target
+    const clone = path.join(root, 'parts')
+    const scratch = path.join(root, 'a scratch place')
+    const joined = path.join(root, 'joined')
+    const env: Record<string, string> = {}
+    for (const [k, v] of Object.entries(process.env)) if (v !== undefined && !/^(GIT_.*|EMAIL|XDG_CONFIG_HOME|HOME|USERPROFILE|HOMEDRIVE|HOMEPATH|TMPDIR|TMP|TEMP)$/i.test(k)) env[k] = v
+    Object.assign(env, { HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: path.join(home, 'none'), GIT_CONFIG_NOSYSTEM: '1', TMPDIR: tmp, TMP: tmp, TEMP: tmp })
+    const run = (args: string[]) => {
+      const r = spawnSync(process.execPath, [TOOL, ...args], { encoding: 'utf8', env, windowsHide: true, maxBuffer: 64 * 1024 * 1024 })
+      // (the error output is shown where a call fails; a call that is done may say there that the system did not let a folder of its own go)
+      expect({ word: args[0], code: r.status, err: r.status === 0 ? '' : r.stderr }).toEqual({ word: args[0], code: 0, err: '' })
+      return JSON.parse(r.stdout.split('\n').filter(Boolean).at(-1)!)
+    }
+    const film = picture(f.film)
+    const others = picture(theirs)
+    expect(run(['send', '--film', f.film, '--clone', clone, '--repo', origin, '--branch', BRANCH, '--part-bytes', String(PART), '--push-bytes', String(3 * PART), '--gap', '0', '--minutes', '0', '--author', 'Brandon Church <200545962+BrandonChurch93@users.noreply.github.com>', '--trailer', 'Co-authored-by: Perplexity <noreply@perplexity.ai>'])).toMatchObject({ ok: true, state: 'DONE', whole: true })
+    // sums and one join in the system's own folder for scratch files, one join in a scratch place that is named
+    expect(run(['sums', '--repo', origin, '--branch', BRANCH])).toMatchObject({ ok: true, state: 'DONE' })
+    expect(run(['join', '--repo', origin, '--branch', BRANCH, '--name', 'One.mp4', '--out', path.join(joined, 'One.mp4')])).toMatchObject({ ok: true, state: 'DONE' })
+    expect(run(['join', '--repo', origin, '--branch', BRANCH, '--name', 'Two.mp4', '--out', path.join(joined, 'Two.mp4'), '--scratch', scratch])).toMatchObject({ ok: true, state: 'DONE' })
+    for (const n of ['One.mp4', 'Two.mp4']) expect(fs.readFileSync(path.join(joined, n)).equals(f.files.get(n)!)).toBe(true)
+
+    // THE USER'S OWN FOLDER: nothing of the tool's. On Windows the PowerShell that reads the hour writes into AppData there, and that name alone is let through
+    const laid = laidInHome(home)
+    expect(laid.notOfTheSystem).toEqual([])
+    if (process.platform !== 'win32') expect(laid.all).toEqual([])
+    // THE SYSTEM'S OWN FOLDER FOR SCRATCH FILES: the tool worked there in a folder of its own, which went with its
+    // last call; no other name of the tool's was ever laid there
+    const inTmp = fs.readdirSync(tmp)
+    if (process.platform !== 'win32') expect(inTmp).toEqual([])
+    expect(inTmp.filter((n) => n.toLowerCase().includes('film-parts') && n !== P.SCRATCH_HOME)).toEqual([])
+    // THE RENDER CHECKOUT is as it was (the stand in for its own pin word keeps a list of its calls there: that file is not the tool's)
+    expect(picture(f.film).split('\n').filter((l) => !l.startsWith('pin-calls.log ')).join('\n')).toBe(film)
+    // A FOLDER OF SOMEBODY ELSE beside all that is as it was, and nothing else was laid beside the folders that the calls named
+    expect(picture(theirs)).toBe(others)
+    expect(fs.readdirSync(root).sort()).toEqual(['a scratch place', 'an empty home', 'film', 'joined', 'of somebody else', 'of the system', 'origin.git', 'parts'])
+    // WHAT THE CALLS NAMED was made, and holds the tool's own and nothing else: the mark in the parts folder, the two files that were joined
+    expect(fs.readdirSync(clone)).toEqual(['film-parts.json'])
+    expect(fs.readdirSync(joined).sort()).toEqual(['One.mp4', 'Two.mp4'])
+    expect(fs.readdirSync(scratch).filter((n) => n !== P.SCRATCH_HOME)).toEqual([])
+    if (process.platform !== 'win32') expect(fs.readdirSync(scratch)).toEqual([])
+    // and the page says it
+    const page = spawnSync(process.execPath, [TOOL, 'help'], { encoding: 'utf8' }).stdout.replace(/\s+/g, ' ')
+    expect(page).toContain(`The tool itself writes nothing outside its own folders: the parts folder, its folder ${P.SCRATCH_HOME} there or in the scratch place, and for a join the target and the names beside it that begin with <path>.unfinished. A folder that a call names for these and that is not there is made.`)
+  })
+
   it('never clones: no word of git called clone stands in it', () => {
     // (the command's switch --clone names the parts folder, as the design calls it; the library hands git its words)
     expect(fs.readFileSync(LIB, 'utf8')).not.toMatch(/['"`]clone['"`]/)
