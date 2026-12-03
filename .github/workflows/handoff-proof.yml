@@ -331,8 +331,11 @@ jobs:
   # Stage zero of the 4K render: what Claude Code does on the kickoff alone, before a commit of the render is there.
   # It runs only when the workflow is started with only = stage-zero, and then no other job runs. The lines of
   # tools/relay/KICKOFF.md and tools/relay/README.md are run as they stand, in Windows PowerShell, in the folder
-  # they name: the fetch of one commit, the first doctor (this machine has no graphics card, so its wanted answer
-  # here is FAIL), and Node put into the folder. It is given no token and writes to no branch.
+  # they name and in the order of the page: the thin fetch of the tool, the gate of the first entry, the first
+  # doctor (this machine has no graphics card, so its wanted answer here is FAIL), the render's folder with the
+  # large fetch, npm ci and the build, the wait, a Builder entry that names the three kinds of commit, and Node
+  # put into the folder. The notes count the seconds from the first line of the kickoff. It is given no token and
+  # writes to no branch; from the gate on, the origin of the channel is a bare copy on the machine.
   stage-zero:
     name: windows-stage-zero
     if: ${{ inputs.only == 'stage-zero' }}
@@ -341,8 +344,8 @@ jobs:
     env:
       PROOF_MODE: stage-zero
       PROOF_RELAY: ${{ inputs.relay }}
-      PROOF_EXPECT: kickoff-1,kickoff-3,kickoff-4,kickoff-5,kickoff-6,kickoff-7,doctor,node-folder,node-download,node-sum,node-unpack,node-version,doctor-by-the-node-of-the-folder
-      PROOF_EXPECT_RELAY: kickoff-2,say-without-access,say-entry,wait-nothing-new,builder-say-1,wait-new,tool-commit-fetch,tool-commit-checkout,wait-blocks,wait-alive,pc-read,plain-read,plain-write,pc-read-plain
+      PROOF_EXPECT: kickoff-1,kickoff-3,kickoff-4,kickoff-5,kickoff-6,kickoff-7,kickoff-8,doctor,film-init,film-autocrlf,film-remote,film-fetch,film-checkout,npm-ci,build,build-mark,film-clean,send-init,send-autocrlf,send-remote,send-sparse,node-folder,node-download,node-sum,node-unpack,node-version,doctor-by-the-node-of-the-folder,npm-by-the-node-of-the-folder
+      PROOF_EXPECT_RELAY: kickoff-2,gate-without-access,gate-again-without-access,owner-push,gate-pushed,say-doctor,say-programs,leave-restart-line,leave-plain-read,wait-nothing-new,restart-line,builder-say-1,wait-new,pin-fetch,pin-checkout,tool-commit-fetch,tool-commit-checkout,send-tools-fetch,send-tools-checkout,wait-blocks,wait-alive,pc-read,plain-read,plain-write,pc-read-plain
     steps:
       - name: the helpers of the proof
         continue-on-error: true
