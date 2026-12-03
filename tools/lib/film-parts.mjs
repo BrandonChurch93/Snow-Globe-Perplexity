@@ -1180,6 +1180,31 @@ async function sameAddress(git, gitDir, address, o = {}) {
   }
 }
 
+/**
+ * A PROMISE THAT STANDS OUTSIDE THE TOOL'S FOLDERS. A setting of the machine or of its user can make a remote one
+ * from which git fetches a missing file by itself (remote.<name>.promisor), in every folder of git there, a scratch
+ * place of this tool included. Every call of this tool tells git never to do so (GIT_NO_LAZY_FETCH, see gitEnv); but
+ * a git that is older than that word does not hear it, and a hand in a scratch place that was kept does not say it.
+ * So such a setting ends the call before anything is fetched, with a line that names it. A setting that says no
+ * (false) is no promise.
+ * @param {any} git @param {string} gitDir a git folder made a moment before, which holds no setting of its own yet
+ */
+async function noPromise(git, gitDir) {
+  const r = await git(['config', '-z', '--type=bool', '--get-regexp', '^remote\\..*\\.promisor$'], { gitDir, most: MIB })
+  if (r.missing) fail(CODE.GIT, 'git is not on the PATH; this tool needs git and nothing else')
+  // git's own code for "no such setting"
+  if (r.code === 1 && r.stdout.length === 0) return
+  if (r.code !== 0) fail(CODE.GIT, `git did not say whether a setting of this machine lets it fetch by itself: ${said(r)}. Without that answer nothing is fetched`)
+  for (const entry of r.stdout.toString('utf8').split('\0')) {
+    if (!entry) continue
+    const cut = entry.indexOf('\n')
+    // a key without a value counts as yes, as in git itself
+    if (cut >= 0 && entry.slice(cut + 1) === 'false') continue
+    const key = oneLine(redact(cut < 0 ? entry : entry.slice(0, cut))).slice(0, 200)
+    fail(CODE.GIT, `a setting of git on this machine (${key}) lets git fetch missing files by itself in every folder, a scratch place of this tool included. This tool reads a sending only where nothing is fetched behind its back. Nothing was fetched. Take the setting away, then call the same line again`)
+  }
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // THE HEAD OF A BRANCH WITHOUT ITS FILES. A sending is read by its last commit and its lists of names alone; each
 // part is then fetched by itself. git can ask a server for that (--filter=blob:none), but a server that does not
@@ -2585,6 +2610,8 @@ async function openSending(o, scratch) {
   const tooLarge = (what) => fail(CODE.MANIFEST, `the branch ${o.branch} of ${shown} is no sending of this tool: ${what}. Nothing of it is used, and no part was fetched`)
   const tip = path.join(scratch, 'tip')
   await must(git(['init', '--quiet', '--template=', '--bare', tip]), 'git init in the scratch place')
+  // no setting from outside this folder lets git fetch by itself (see noPromise): asked before anything is fetched
+  await noPromise(git, tip)
   await must(git(['config', 'remote.origin.url', address], { gitDir: tip }), 'naming origin in the scratch place')
   // where git would really go, before origin is reached for the first time (see sameAddress)
   await sameAddress(git, tip, address, { ways: o.ways })
@@ -2608,8 +2635,12 @@ async function openSending(o, scratch) {
   // it from origin by itself, and more with it. The promise and origin's address are taken out again, so that no call
   // of git in this folder fetches anything: on any version of git, and also by a hand that looks into a scratch place
   // that was kept.
-  for (const key of ['remote.origin.promisor', 'remote.origin.partialclonefilter', 'remote.origin.url', 'extensions.partialclone']) await git(['config', '--unset-all', key], { gitDir: tip })
-  const left = await git(['config', '--get-regexp', '^(remote\\..*|extensions\\..*)$'], { gitDir: tip })
+  // What is taken out and what is looked at is this folder's own (--local). A remote that the settings of the
+  // machine or of its user name is not this folder's: no call here changes it, and it is no way for git to fetch by
+  // itself. (A promise that stands there would be one: it ended this call before anything was fetched, see
+  // noPromise. A second address for origin from there ended it as well, see sameAddress.)
+  for (const key of ['remote.origin.promisor', 'remote.origin.partialclonefilter', 'remote.origin.url', 'extensions.partialclone']) await git(['config', '--local', '--unset-all', key], { gitDir: tip })
+  const left = await git(['config', '--local', '--get-regexp', '^(remote\\..*|extensions\\..*)$'], { gitDir: tip })
   if (left.code !== 1) fail(CODE.GIT, 'git kept a way to fetch by itself in the scratch place; nothing is read from there')
   const head = (await must(git(['rev-parse', '--verify', 'refs/film-parts/head^{commit}'], { gitDir: tip }), 'reading the head')).trim()
   const tree = await treeOf(git, tip, head, TIP_MOST)

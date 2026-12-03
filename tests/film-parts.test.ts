@@ -1541,7 +1541,7 @@ describe('film-parts: nothing is cloned, and no other branch arrives', () => {
       const asItComes = { ...process.env }
       delete asItComes.GIT_NO_LAZY_FETCH
       const plain = (args: string[]) => spawnSync('git', ['--git-dir', tip.dir, ...args], { env: asItComes }).status
-      expect(plain(['config', '--get-regexp', '^(remote\\..*|extensions\\..*)$'])).toBe(1)
+      expect(plain(['config', '--local', '--get-regexp', '^(remote\\..*|extensions\\..*)$'])).toBe(1)
       expect(plain(['cat-file', '-e', g(origin, ['rev-parse', 'refs/heads/main']).trim()])).not.toBe(0)
       expect(fetches[1].at(-1)).toMatch(/^[0-9a-f]{40}$/)
       expect(plain(['cat-file', '-e', fetches[1].at(-1)!])).not.toBe(0)
@@ -3016,6 +3016,128 @@ describe('film-parts: git goes to the address that was named, and to no other', 
     // a name with a word of access behind it: neither is part of the place, and over ssh the name alone stays
     expect(P.placeOf('https://someone:word@github.com/a/b')).toBe('https://github.com/a/b')
     expect(P.placeOf('ssh://git:word@github.com/a/b')).toBe('ssh://git@github.com/a/b')
+  })
+})
+
+describe('film-parts: a remote that the settings of the machine or of its user name is not the scratch place\'s', () => {
+  /** What the kept folder of the head holds as settings of its own: git's code 1 when it holds none. */
+  const ownRemotes = (scratch: string) => {
+    const tip = gitFolders(scratch).find((x) => path.basename(x.dir) === 'tip')!
+    return spawnSync('git', ['--git-dir', tip.dir, 'config', '--local', '--get-regexp', '^(remote\\..*|extensions\\..*)$']).status
+  }
+
+  it('such a remote does not end sums or join: the scratch place is judged by what it keeps itself, and the settings stay as they were', async () => {
+    const s = await theSending()
+    const root = room()
+    const other = makeOrigin(root, 'other.git')
+    const mine = ownSettings(root)
+    try {
+      // what a machine may well carry: where pushes go when no remote is named, a remote of other work, more to fetch
+      // from every origin; and settings for pushes alone, which are nothing to a call that only reads
+      mine.set('remote.pushDefault', 'origin')
+      mine.set('remote.upstream.url', 'https://films.invalid/upstream.git')
+      mine.set('remote.upstream.fetch', '+refs/heads/*:refs/remotes/upstream/*')
+      mine.set('remote.origin.fetch', '+refs/pull/*/head:refs/remotes/origin/pr/*')
+      mine.set('remote.origin.pushurl', other)
+      mine.set(`url.${other}.pushInsteadOf`, s.origin)
+      const before = fs.readFileSync(mine.file)
+      const scratch = path.join(root, 's1')
+      const sums = await P.sums({ repo: s.origin, branch: BRANCH, scratch, keepScratch: true })
+      expect(sums).toMatchObject({ ok: true, state: 'DONE', head: s.result.head, manifestSha256: s.result.manifestSha256 })
+      // the folder of the head keeps no origin and no promise of its own
+      expect(ownRemotes(scratch)).toBe(1)
+      const out = path.join(root, 'out', 'three.mp4')
+      const scratch2 = path.join(root, 's2')
+      expect((await P.join({ repo: s.origin, branch: BRANCH, name: 'Exactly Three Parts.mp4', out, scratch: scratch2, keepScratch: true })).ok).toBe(true)
+      expect(fs.readFileSync(out).equals(s.f.files.get('Exactly Three Parts.mp4')!)).toBe(true)
+      expect(ownRemotes(scratch2)).toBe(1)
+      // not a byte of the user's settings was changed, and nothing reached the other place
+      expect(fs.readFileSync(mine.file).equals(before)).toBe(true)
+      expect(headOf(other)).toBe(null)
+      // by the command
+      const r = cli(['sums', '--repo', s.origin, '--branch', BRANCH, '--manifest-sha256', s.result.manifestSha256])
+      expect(r.code).toBe(0)
+      expect(r.last).toMatchObject({ ok: true, state: 'DONE' })
+    } finally {
+      mine.end()
+    }
+  })
+
+  it('a remote named like the address, or another program named for what origin hands out, changes nothing at the receiving end', async () => {
+    const root = room()
+    const f = makeFilm(root, { 'One.mp4': randomBytes(2500) })
+    const f2 = makeFilm(root, { 'Other.mp4': randomBytes(1700) }, 'film-2')
+    const named = makeOrigin(root, 'named.git')
+    const other = makeOrigin(root, 'other.git')
+    const sent = await sendIt(f, named, path.join(root, 'parts')).run
+    const there = await sendIt(f2, other, path.join(root, 'parts-other')).run
+    expect([sent.state, there.state]).toEqual(['DONE', 'DONE'])
+    expect(there.manifestSha256).not.toBe(sent.manifestSha256)
+    const address = pathToFileURL(named).href
+    const mine = ownSettings(root)
+    try {
+      // 1. a remote of the very name of the address, which leads to the other place
+      mine.set(`remote.${address}.url`, other)
+      // (git by itself, handed that address, reads the other place)
+      expect(spawnSync('git', ['ls-remote', address, `refs/heads/${BRANCH}`]).stdout.toString('utf8')).toContain(there.head)
+      const w = watched()
+      const sums = await P.sums({ repo: address, branch: BRANCH, scratch: path.join(root, 's1'), git: w.git })
+      expect(sums).toMatchObject({ ok: true, state: 'DONE', head: sent.head, manifestSha256: sent.manifestSha256 })
+      const out = path.join(root, 'out', 'One.mp4')
+      expect((await P.join({ repo: address, branch: BRANCH, name: 'One.mp4', out, scratch: path.join(root, 's2'), git: w.git })).ok).toBe(true)
+      expect(fs.readFileSync(out).equals(f.files.get('One.mp4')!)).toBe(true)
+      for (const a of [...w.of('ls-remote'), ...w.of('fetch')]) expect(a).not.toContain(address)
+      // 2. a program for fetches that hands out the other place, whatever folder it is handed
+      mine.clear()
+      mine.set('remote.origin.uploadpack', `git-upload-pack '${forShell(other)}' #`)
+      const w2 = watched()
+      expect(await P.sums({ repo: named, branch: BRANCH, scratch: path.join(root, 's3'), git: w2.git })).toMatchObject({ ok: true, state: 'DONE', head: sent.head, manifestSha256: sent.manifestSha256 })
+      const out2 = path.join(root, 'out', 'One-2.mp4')
+      expect((await P.join({ repo: named, branch: BRANCH, name: 'One.mp4', out: out2, scratch: path.join(root, 's4'), git: w2.git })).ok).toBe(true)
+      expect(fs.readFileSync(out2).equals(f.files.get('One.mp4')!)).toBe(true)
+      for (const a of [...w2.of('ls-remote'), ...w2.of('fetch')]) expect(a).toContain('--upload-pack=git-upload-pack')
+      expect(w2.of('fetch').length).toBeGreaterThan(1)
+    } finally {
+      mine.end()
+    }
+  })
+
+  it('a promise to fetch by itself that stands in those settings ends the call before anything is fetched, with a line that names the setting', async () => {
+    const s = await theSending()
+    const root = room()
+    const other = makeOrigin(root, 'other.git')
+    const out = path.join(root, 'o.mp4')
+    const mine = ownSettings(root)
+    try {
+      mine.set('remote.upstream.url', other)
+      mine.set('remote.upstream.promisor', 'true')
+      const before = fs.readFileSync(mine.file)
+      const w = watched()
+      const runs = [
+        () => P.sums({ repo: s.origin, branch: BRANCH, scratch: path.join(root, 's1'), git: w.git }),
+        () => P.join({ repo: s.origin, branch: BRANCH, name: 'Exactly Three Parts.mp4', out, scratch: path.join(root, 's2'), git: w.git }),
+      ]
+      for (const run of runs) {
+        const e = await refused(run())
+        expect(e.code).toBe(P.CODE.GIT)
+        expect(e.message).toContain('(remote.upstream.promisor) lets git fetch missing files by itself')
+        expect(e.message).toContain('Nothing was fetched')
+      }
+      // origin was not asked for anything
+      expect([w.of('ls-remote'), w.of('fetch')]).toEqual([[], []])
+      expect(fs.existsSync(out)).toBe(false)
+      expect(fs.readFileSync(mine.file).equals(before)).toBe(true)
+      const r = cli(['sums', '--repo', s.origin, '--branch', BRANCH])
+      expect(r.code).toBe(40)
+      expect(r.err).toContain('remote.upstream.promisor')
+      // a setting that says no is no promise
+      mine.clear()
+      mine.set('remote.upstream.url', other)
+      mine.set('remote.upstream.promisor', 'false')
+      expect(await P.sums({ repo: s.origin, branch: BRANCH, scratch: path.join(root, 's3') })).toMatchObject({ ok: true, state: 'DONE', manifestSha256: s.result.manifestSha256 })
+    } finally {
+      mine.end()
+    }
   })
 })
 
