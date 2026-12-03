@@ -74,6 +74,14 @@ const USAGE = `film-parts ${P.VERSION}: films through a branch, in parts under 5
         program that starts it. The tool itself writes nothing there.
         That mark and the mark of the parts folder are written through to the disk before the work they
         guard begins: under another name first, then given their name by one step.
+        What a hard end leaves under that other name (<name>.<process>-<8 hex>.new) is taken away by a
+        later call only when it holds what the tool writes there, whole: the mark of the parts folder, or
+        the line of a call with the number that the name says. Any other file under such a name is never
+        taken away, also one without a byte. In a parts folder that carries the mark it stops nothing. A
+        folder without the mark that holds one is refused with code 2: name a new folder then.
+        An empty file at the name of a mark of a call at work, or of the right beside it (.taking), is a
+        mark in the making. For 10 s a call that finds it ends with code 39; after that it is taken for
+        what a hard end left, and the call takes it over.
         Every call works in a git folder of its own, in ${P.SCRATCH_HOME} in the parts folder, with a record
         beside it. It goes when the call ends. After a hard end (the window closed, the power gone, the whole
         tree ended) it stays, with whatever git left half done in it: a lock, a half pack, the parts of one
