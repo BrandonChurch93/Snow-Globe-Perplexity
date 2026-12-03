@@ -152,3 +152,29 @@ describe('the words test, render and check start nothing before the pin stands',
     }
   })
 })
+
+describe('what the checkout carries for the render', () => {
+  it('holds the 12 reference pictures at half the size of the film, each the file its record names', () => {
+    const refs = JSON.parse(fs.readFileSync(path.join(F.REFS_DIR, 'refs.json'), 'utf8'))
+    expect(refs).toMatchObject({ planSha256: marks.planSha256, engineHash: marks.engine, tier: marks.tier, format: marks.format, width: marks.width, height: marks.height })
+    expect(refs.frames.map((r: { frame: number }) => r.frame)).toEqual(F.REF_FRAMES)
+    for (const r of refs.frames) {
+      expect(r.file).toBe(`frame-${String(r.frame).padStart(6, '0')}.webp`)
+      expect(L.sha256File(path.join(F.REFS_DIR, r.file)), r.file).toBe(r.sha256)
+      expect([r.width, r.height]).toEqual([marks.width / 2, marks.height / 2])
+    }
+    expect(fs.readdirSync(F.REFS_DIR).sort()).toEqual([...refs.frames.map((r: { file: string }) => r.file), 'refs.json'].sort())
+  })
+
+  it('holds the pack of the opening at the size of the film, with the pictures of the opening', () => {
+    const pack = JSON.parse(fs.readFileSync(path.join(F.PACK_DIR, 'pack.json'), 'utf8'))
+    const manifest = JSON.parse(fs.readFileSync(path.join(F.PACK_DIR, 'manifest.json'), 'utf8'))
+    expect(manifest).toMatchObject({ width: marks.width, height: marks.height, fps: marks.fps, frameCount: marks.opening.pictures })
+    expect(pack).toMatchObject({ width: marks.width, height: marks.height, fps: marks.fps, frameCount: marks.opening.pictures })
+    for (const f of pack.files) {
+      expect(fs.statSync(path.join(F.PACK_DIR, f.name)).size, f.name).toBe(f.bytes)
+      expect(L.sha256File(path.join(F.PACK_DIR, f.name)), f.name).toBe(f.sha256)
+    }
+    expect(fs.readdirSync(F.PACK_DIR).sort()).toEqual(['manifest.json', 'opening.bin', 'pack.json'])
+  })
+})

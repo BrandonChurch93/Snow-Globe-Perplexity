@@ -377,6 +377,7 @@ export async function shortTest(ctx, { checkout = readCheckout, builder = builde
 
   // 1. the reference pictures, each in a run of the draw tool of its own
   const refFloor = ctx.T.floorsHigh ? 99 : small ? F.REF_FLOOR_SMALL_DB : F.REF_FLOOR_DB
+  if (ctx.T.floorsHigh) look.push(`the test switch floors-high is set: the reference pictures are asked for ${refFloor} dB, which no picture reaches, so the failure below is made by the tool's own test and says nothing about this machine`)
   const globes = {}
   const items = []
   for (const frame of F.REF_FRAMES) {
@@ -502,11 +503,14 @@ export async function shortTest(ctx, { checkout = readCheckout, builder = builde
     rate = next.rate
   }
   out.rate = rate
+  out.expectedBytes = Object.fromEntries(Object.keys(marks.films).map((key) => [key, small ? null : F.expectedBytes(marks, key, rate)]))
   out.weakest = weakest
   out.encodeSecondsPerPicture = each
   const rateSaid = `at ${small ? "the preview's rate" : `${rate} Mbit/s`} the weakest of ${wantPictures} pictures is ${weakest.db} dB from its source (frame ${weakest.frame})`
   if (weakest.db >= floor) row('the encode', rateSaid, `${floor} dB or more for every picture${small ? '' : `; the rate is the first of ${F.RATES.join(', ')} Mbit/s at which the weakest picture is ${F.RATE_WANTS_DB} dB or more`}`, true)
   else fail('the encode', rateSaid, `${floor} dB or more for every picture`, `${rateSaid}, under the floor of ${floor} dB${small ? '' : `, and ${rate} Mbit/s is the highest rate of the render`}`)
+
+  if (!small) row('the size of the films', Object.keys(marks.films).map((key) => `${marks.films[key].name}: about ${(out.expectedBytes[key] / 1e6).toFixed(0)} MB`).join('; '), `worked out from ${rate} Mbit/s for the pictures, 320 kbit/s for the sound and the length of each film`, null)
 
   // 4. the forecast and the room
   const chunks = list.takes.reduce((n, t) => n + Math.ceil((t.last - t.first + 1) / F.chunkSize(F.paceOf(t, pace))), 0)

@@ -1,0 +1,26 @@
+{
+  "about": "The pack of the opening at 3840 x 2160: the typed prompt, drawn once in software and kept as pictures. The render copies the two files to out/work/opening/master, where the film's own tool reads them and holds every picture of the opening against them to the pixel.",
+  "width": 3840,
+  "height": 2160,
+  "fps": 60,
+  "frameCount": 738,
+  "renderer": "swiftshader",
+  "graphics": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+  "drawnWith": {
+    "synthetic-query-typing": "2.1.0",
+    "synthetic-ui": "2.1.0"
+  },
+  "files": [
+    {
+      "name": "manifest.json",
+      "bytes": 106054,
+      "sha256": "b63aaf26c913c3c5b07ced28c3d99bc2a15f963352492a1e7da37a4f84ff3efc"
+    },
+    {
+      "name": "opening.bin",
+      "bytes": 3727774,
+      "sha256": "949f420cb28d184d063571a5f3e023406dce41749b51d8613145e5cfec2c5f05"
+    }
+  ],
+  "packSha256": "32129211e0f76dbb2b60eaf5e348e9c81246bb727e6a3c941dea03fd14b3c2e5"
+}

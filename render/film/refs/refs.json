@@ -1,0 +1,159 @@
+{
+  "about": "The reference pictures of the short test: 12 pictures of the finals at 3840 x 2160, each halved by the mean of 2 x 2 points and kept without loss. The test halves what the machine draws the same way and holds it against these.",
+  "plan": "cine-8a",
+  "planSha256": "f2af03666bd6ac307fce62e618dae395e2b28eab2a642dec1e8edd7ffdc1e5d8",
+  "engineHash": "62116dac6f36b935",
+  "tier": "final",
+  "format": "uhd",
+  "fps": 60,
+  "renderer": "lavapipe",
+  "browser": "Google Chrome for Testing 147.0.7727.15",
+  "width": 3840,
+  "height": 2160,
+  "frames": [
+    {
+      "frame": 0,
+      "file": "frame-000000.webp",
+      "sha256": "f15af3ac156acf2ad2e9c16e6b8dbe55ab630357d6c7e150e360593c5138fef9",
+      "bytes": 1741550,
+      "width": 1920,
+      "height": 1080,
+      "from": {
+        "sha256": "abfe8d252b2eeb71b43d318cc65d41c56d5246ef1f57689f322868a1f0956262",
+        "bytes": 13454901
+      }
+    },
+    {
+      "frame": 500,
+      "file": "frame-000500.webp",
+      "sha256": "fbdfea51f11c862c5fd310979029109ebfc379819ec6582c1632beb89a505feb",
+      "bytes": 1566648,
+      "width": 1920,
+      "height": 1080,
+      "from": {
+        "sha256": "2e6532d83bcd9f838ca21ef156dad2808c88bbca5e2d2fca04f3b765ccd16d05",
+        "bytes": 12503382
+      }
+    },
+    {
+      "frame": 1098,
+      "file": "frame-001098.webp",
+      "sha256": "1feca76e833b3440dd75f5977bff8a54421cbcc9713185926e6300cafc52c0e2",
+      "bytes": 1305216,
+      "width": 1920,
+      "height": 1080,
+      "from": {
+        "sha256": "59aca79f1e763bbe38f934adb152dc52e0dbda301bee02883fffb8277986d018",
+        "bytes": 11954750
+      }
+    },
+    {
+      "frame": 1500,
+      "file": "frame-001500.webp",
+      "sha256": "3611d3aa48fd645ec4a31854eedb9474c456942b6c916ffb67212560ae029d8f",
+      "bytes": 1634644,
+      "width": 1920,
+      "height": 1080,
+      "from": {
+        "sha256": "63581191dadc957bee6945347dc4bdca52c1a69b1a312438de62670527e855df",
+        "bytes": 12839300
+      }
+    },
+    {
+      "frame": 1728,
+      "file": "frame-001728.webp",
+      "sha256": "7d7ea0f58e86adb325d1e02d0fc3c257d5a4db5614b8c2c6c9fb8f4f4ef8b1b2",
+      "bytes": 1489116,
+      "width": 1920,
+      "height": 1080,
+      "from": {
+        "sha256": "00c7f19726da70c2332f9f0c79b562f6fdf84b6369bcf03a59a3497e3fe927a0",
+        "bytes": 11993598
+      }
+    },
+    {
+      "frame": 2268,
+      "file": "frame-002268.webp",
+      "sha256": "7b37b6df5488dcb3d1cabaef226a3b17aec93cc0321cd5e6f7bb3bd66d11614d",
+      "bytes": 1623596,
+      "width": 1920,
+      "height": 1080,
+      "from": {
+        "sha256": "3ba3d406b9e997dfd7d479a628008caa3a764fc0c4e82454e7e5dee69b96e131",
+        "bytes": 13406032
+      }
+    },
+    {
+      "frame": 2800,
+      "file": "frame-002800.webp",
+      "sha256": "d71da3193db23eed01edf6904b5044e0978e56d9e31cb4de83294f728438ce13",
+      "bytes": 1447614,
+      "width": 1920,
+      "height": 1080,
+      "from": {
+        "sha256": "d2e323cb66be078fcea240891f93a4c1e3a3cdef9690e0a0fe074147033e7b02",
+        "bytes": 11990657
+      }
+    },
+    {
+      "frame": 2952,
+      "file": "frame-002952.webp",
+      "sha256": "20c5557f6099c3fd0c49d8d6a0aa04a831bd982706496b261e569491e0623916",
+      "bytes": 1727312,
+      "width": 1920,
+      "height": 1080,
+      "from": {
+        "sha256": "4a6d0d0c52bdebbd7966e9204ca2308e3cd61f3083fb1d95f07c4219f79318db",
+        "bytes": 13008058
+      }
+    },
+    {
+      "frame": 3300,
+      "file": "frame-003300.webp",
+      "sha256": "9a388603e19861b1afa0b6ccef6b387ce9f4a0eaf17724890aa8467f68d0107f",
+      "bytes": 1836788,
+      "width": 1920,
+      "height": 1080,
+      "from": {
+        "sha256": "2e2efef093f69f94d769c5e6e65e22f764fdeedf2d4905746c483ba73c7dabad",
+        "bytes": 13826134
+      }
+    },
+    {
+      "frame": 3744,
+      "file": "frame-003744.webp",
+      "sha256": "be84ef8b5e43dec2c49c4489609359653c21a1ad15b51e5ee8309ad40cf5b4e3",
+      "bytes": 1972282,
+      "width": 1920,
+      "height": 1080,
+      "from": {
+        "sha256": "e0a14a3f32a05a259af3d9218a1d384cb5e3f52631e06bfaaaae9758f958ccfa",
+        "bytes": 14408129
+      }
+    },
+    {
+      "frame": 4200,
+      "file": "frame-004200.webp",
+      "sha256": "ce1c4637603025b30dac8bc1d0398b4c4055cb8277d22e5155d32ebb76db9a01",
+      "bytes": 1678886,
+      "width": 1920,
+      "height": 1080,
+      "from": {
+        "sha256": "8568d18c50e983f301efc2c3f8571cb068911d6be6274eeb5a77de5ed27b65c6",
+        "bytes": 12354216
+      }
+    },
+    {
+      "frame": 4607,
+      "file": "frame-004607.webp",
+      "sha256": "528e00a162dbbf03a40486068212e309d7052af478fe39ed09a1e5b86bb0d436",
+      "bytes": 1717684,
+      "width": 1920,
+      "height": 1080,
+      "from": {
+        "sha256": "d7ecb3cc0094919c09690b505187ad241f7564f7ed4892ad7b5bbd2f952f2954",
+        "bytes": 12235027
+      }
+    }
+  ]
+}
