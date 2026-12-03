@@ -242,21 +242,65 @@ const steps = {
     if (!halfWay) note('  the first look after the hard end found every part on origin already; no later look was needed')
     else if (later.last && later.last.partsProven >= later.last.parts) measured(`the push that the hard end fell into reached origin all the same: ${laterMs} ms after the end origin holds ${later.last.partsProven} of ${later.last.parts} parts, and ${gitLater.error ? 'the programs cannot be listed' : `${Math.max(0, gitLater.names.length - gitBefore.names.length)} programs of git are left from the call`}; the next call must find the part there and send it no second time`)
     else if (later.last) measured(`the push that the hard end fell into did not reach origin: ${laterMs} ms after the end origin still holds ${later.last.partsProven} of ${later.last.parts} parts; the next call must send the rest`)
-    // what the call that was ended hard left in the parts folder: its mark of a send at work
+    // what the call that was ended hard left in the parts folder: its mark of a send at work, and in the tool's own
+    // folder there the git folder of that call with its record (since 1.4.0 every call has a git folder of its own)
+    const lib = await import(pathToFileURL(path.join(ROOT, 'tools', 'lib', 'film-parts.mjs')).href)
+    const home = path.join(parts, lib.SCRATCH_HOME)
+    const names = (d) => {
+      try {
+        return fs.readdirSync(d).sort()
+      } catch {
+        return []
+      }
+    }
+    const locksOf = (d) => {
+      const out = []
+      const walk = (x, rel) => {
+        for (const e of fs.readdirSync(x, { withFileTypes: true })) {
+          if (e.isDirectory()) walk(path.join(x, e.name), `${rel}${e.name}/`)
+          else if (e.name.endsWith('.lock')) out.push(`${rel}${e.name}`)
+        }
+      }
+      try {
+        walk(d, '')
+      } catch {
+        // a folder that cannot be read holds no lock that can be named
+      }
+      return out
+    }
     try {
-      const mark = fs.readFileSync(path.join(parts, '.git', 'film-parts.at-work'), 'utf8').trim()
+      const mark = fs.readFileSync(path.join(parts, 'film-parts.at-work'), 'utf8').trim()
       measured(`the call that was ended hard left its mark of a send at work in the parts folder (${mark.split(' ').length} words, a process that is gone); the next call must take it over`)
     } catch (e) {
       note(`  no mark of a send at work stands in the parts folder after the hard end (${e.code})`)
     }
+    const left = names(home)
+    const dead = left.filter((n) => !n.endsWith('.owner'))
+    if (dead.length === 1 && left.includes(`${dead[0]}.owner`)) {
+      try {
+        const f = folder(path.join(home, dead[0]))
+        const all = folder(parts)
+        measured(`ON DISK AFTER THE HARD END: the parts folder holds ${names(parts).join(', ')} (${all.files} files, ${all.bytes} bytes in all). In ${lib.SCRATCH_HOME} lie the git folder of the dead call and its record: ${f.files} files, ${f.bytes} bytes, the largest ${f.largest} bytes; locks of git in it: ${locksOf(path.join(home, dead[0])).join(', ') || 'none at this moment'}`)
+      } catch (e) {
+        problem(`the git folder of the dead call cannot be read: ${e.message}`)
+      }
+    } else problem(`after the hard end ${lib.SCRATCH_HOME} in the parts folder holds ${left.join(', ') || 'nothing'}: one git folder of a call and its record were expected`)
     const second = await tool(line, { cap: 900 })
     for (const l of second.lines.slice(0, -1)) note(`  call 2: ${short(l, 300)}`)
     note(`  call 2 ended with code ${second.code} after ${second.seconds} s: ${short(JSON.stringify(second.last), 700)} ${second.err}`)
     if (second.code === 0 && second.last?.state === 'DONE') measured(`the same line again went on from what origin held and ended DONE: sent ${JSON.stringify(second.last.sent)}, head ${second.last.head}, manifest ${second.last.manifestSha256}`)
     else problem(`the second call ended with code ${second.code}, not DONE`)
+    // what the same line did with what the dead call had left, with no act by hand between the two calls
+    const afterSecond = names(parts)
+    if (second.last?.leftoversRemoved === 1 && afterSecond.join(' ') === 'film-parts.json') measured(`ON DISK AFTER THE NEXT CALL: call 2 took the git folder of the dead call away at its start, by its record (leftoversRemoved 1), and at its end the parts folder holds its mark alone (${afterSecond.join(', ')})`)
+    else if (second.code === 0) measured(`ON DISK AFTER THE NEXT CALL: call 2 says leftoversRemoved ${second.last?.leftoversRemoved}, and at its end the parts folder holds ${afterSecond.join(', ')}; in ${lib.SCRATCH_HOME}: ${names(home).join(', ') || 'nothing'}. What the system did not let go then goes with a later call`)
+    else problem(`after call 2 the parts folder holds ${afterSecond.join(', ')}; in ${lib.SCRATCH_HOME}: ${names(home).join(', ') || 'nothing'}`)
     const third = await tool(line, { cap: 600 })
     if (third.code === 0 && third.last?.state === 'DONE' && third.last?.sent?.pushes === 0) measured(`the same line a third time pushed nothing (code 0, DONE, ${third.seconds} s)`)
     else problem(`the third call: code ${third.code}, ${short(JSON.stringify(third.last?.sent))} ${third.err}`)
+    const afterThird = names(parts)
+    if (afterThird.join(' ') === 'film-parts.json') measured('after the third call the parts folder holds its mark alone (film-parts.json): nothing of a call stays between calls')
+    else problem(`after the third call the parts folder holds ${afterThird.join(', ')}; in ${lib.SCRATCH_HOME}: ${names(home).join(', ') || 'nothing'}`)
     // what the parts folder holds after the sending: git writes its files read only; the parts must be gone again
     try {
       const f = folder(parts)
@@ -436,7 +480,13 @@ const steps = {
     // 2. the parts folder deep, all else short
     const shortFilm = path.join(base, 'film')
     files = makeFilm(shortFilm, films)
-    for (const [n, tag, want] of [[300, 'far beyond the bound', refusal], [WIN_GIT_MOST - 4, 'its git folder one character beyond the bound', refusal], [WIN_GIT_MOST - 5, 'its git folder at the bound', 'works']]) {
+    // (since 1.4.0 the deepest git folder of a call lies under the parts folder: the tool's own folder, the folder of
+    // the call by machine, process number and 8 hex, and in it the folder for the manifest that is read. The
+    // process number of the call is not known here: one digit is taken for "beyond", seven for "within")
+    const { HOST, SCRATCH_HOME } = await import(pathToFileURL(path.join(ROOT, 'tools', 'lib', 'film-parts.mjs')).href)
+    const under = (digits) => 1 + SCRATCH_HOME.length + 1 + HOST.length + 1 + digits + 1 + 8 + 1 + 'film-parts-read'.length
+    note(`  under a parts folder the deepest git folder of a call has ${under(1)} to ${under(7)} characters more (the machine's name has ${HOST.length})`)
+    for (const [n, tag, want] of [[300, 'far beyond the bound', refusal], [WIN_GIT_MOST - under(1) + 1, 'its deepest git folder beyond the bound', refusal], [WIN_GIT_MOST - under(7), 'its deepest git folder within the bound', 'works']]) {
       const clone = ofLength(n, `parts-${n}`)
       fs.mkdirSync(path.dirname(clone), { recursive: true })
       r = await send(shortFilm, clone, `film/deep-${n}`)

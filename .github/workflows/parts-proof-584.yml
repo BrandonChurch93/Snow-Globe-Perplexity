@@ -1,24 +1,23 @@
 # Order 584, Ruling 598 point 6: film-parts on a hosted Windows machine, to turn UNKNOWN into MEASURED where a
 # hosted machine can. This flow and .github/parts-proof-584 live on this rehearsal branch alone and never reach
 # main. It starts on a push to this one branch, has no timer, and uses no secret: one job is given the token of
-# the run itself with leave to write, for one small real sending to a rehearsal branch of its own. Eleven real
+# the run itself with leave to write, for one small real sending to a rehearsal branch of its own. Twelve real
 # sendings stand on origin from the runs before this one (rehearsal/584-windows-parts with 59,000,000 bytes in
-# parts of 45 MiB, and -2 to -11 with 6,000,000 bytes in two parts each, every one with a hard break). This run
-# (14) proves the delivered head with one more of the small ones, the twelfth. It also runs the tests, the
-# plan, the calls without access and the long paths, and reads the first sending again. It is run 13 once more:
-# the head has one commit more (1cfcbbb), in the tests alone, and one test more (116 in all). The programs that
-# stand in for what git starts write their number beside the name and then give the file its name, now with the
-# tool's own patience. What a fetch that is ended hard leaves in its folder on this kind of machine was asked
-# in a flow of its own, on rehearsal/584-windows-lock.
+# parts of 45 MiB, and -2 to -12 with 6,000,000 bytes in two parts each, every one with a hard break). This run
+# (15) is for Orders 638 and 639: the tool is 1.4.0, in which every call of send works in a git folder of its own
+# that goes with the call, so that what a call that was ended hard left (git's lock, a half pack, a half written
+# name) lies where no later call works, and the same line again goes on with no act by hand. The run makes one
+# more of the small sendings, the thirteenth, and writes down what lies in the parts folder after its hard end
+# and after the next call. It runs all tests (120), among them the tests of a hard end in the middle of the
+# shallow fetch, while git writes a name, and while its settings are written. The repeat jobs run the test of a
+# hard end in the middle of the shallow fetch twenty times each, and the two others ten times each. It also
+# runs the plan, the calls without access and the long paths, and reads the first sending again.
 # GIT AS A PC FINDS IT. A PC finds git as cmd\git.exe, a small starter that starts the real git. The hosted
 # machine by itself finds the real git first, and so does every step under bash. The steps that are to find git
 # as a PC does (the jobs windows-tests-starter, windows-repeat-starter and windows-sending) run under cmd with
 # the starter's folder first on the path.
-# WHAT RUN 9 FOUND, AND WHAT THIS RUN ASKS AGAIN AND AGAIN. In run 9, with the starter, the test of a head that
-# is large by itself failed once: the call refused as it must and nothing stayed, but the fetch had come whole
-# before the watch over its folder looked again. The watch now looks again 20 ms after a look at the latest
-# (b815d83). That one test is run 50 times with the starter and 30 times with the real git, and the test of
-# run 6 (a folder that would not go away) 30 times more.
+# WHAT THE RUNS BEFORE ASKED AGAIN AND AGAIN (a head that is large by itself, 80 times in run 14 with no
+# failure, and the test of run 6) is not asked again here: the time of the repeat jobs goes to the hard ends.
 # Every step goes on after a failure and every job ends green: a red run sends a mail. What was found stands in
 # the log, in the summary of the job and in its artifact, as lines that begin with MEASURED or PROBLEM.
 # A hosted machine is not the owner's PC: what is measured here is measured on this machine.
@@ -163,9 +162,9 @@ jobs:
           path: ${{ runner.temp }}/parts-proof-584/*.txt
           if-no-files-found: warn
 
-  # one test on a machine of its own, again and again, with git as the hosted machine finds it (the real git):
-  # the test of a head that is large by itself (see the head of this file), and the test that failed in run 6 (a
-  # folder that would not go away; before the mends it failed 1 time in 20, and 0 times in 100 in runs 8 and 9)
+  # tests on a machine of their own, again and again, with git as the hosted machine finds it (the real git): a
+  # send that is ended hard in the middle of its shallow fetch, and then the same line again (Order 638), and a
+  # send that is ended hard while git writes a name or its settings (Order 639)
   repeat:
     name: windows-repeat
     runs-on: windows-latest
@@ -182,19 +181,19 @@ jobs:
         timeout-minutes: 15
         shell: bash
         run: npm ci --no-audit --no-fund 2>&1 | tail -5
-      - name: the test of a large head, thirty times
+      - name: a hard end in the middle of the shallow fetch and the same line again, twenty times
         continue-on-error: true
-        timeout-minutes: 30
+        timeout-minutes: 40
         shell: bash
         run: |
-          node .github/parts-proof-584/repeat.mjs 30 "a head that is large by itself" "repeat with the real git, a large head"
+          node .github/parts-proof-584/repeat.mjs 20 "ended hard in the middle of its shallow fetch" "repeat with the real git, a hard end in the middle of the shallow fetch"
           exit 0
-      - name: the test of run 6, thirty times
+      - name: a hard end while git writes a name or its settings and the same line again, ten times
         continue-on-error: true
         timeout-minutes: 30
         shell: bash
         run: |
-          node .github/parts-proof-584/repeat.mjs 30 "code 43 before anything is fetched" "repeat with the real git, the test of run 6"
+          node .github/parts-proof-584/repeat.mjs 10 "ended hard while git" "repeat with the real git, a hard end while a name or the settings are written"
           exit 0
       - name: what was found, in the summary
         if: always()
@@ -213,8 +212,8 @@ jobs:
           path: ${{ runner.temp }}/parts-proof-584/*.txt
           if-no-files-found: warn
 
-  # the test of a head that is large by itself, again and again, where the name git gives the small starter of
-  # Git for Windows: there it failed once in run 9
+  # the same tests of a hard end, again and again, where the name git gives the small starter of Git for Windows,
+  # as a PC finds git
   repeat-starter:
     name: windows-repeat-starter
     runs-on: windows-latest
@@ -234,13 +233,20 @@ jobs:
         timeout-minutes: 15
         shell: bash
         run: npm ci --no-audit --no-fund 2>&1 | tail -5
-      - name: the test of a large head, fifty times
+      - name: a hard end in the middle of the shallow fetch and the same line again, twenty times
         continue-on-error: true
-        timeout-minutes: 50
+        timeout-minutes: 40
         shell: cmd
         run: |
           where git
-          node .github/parts-proof-584/repeat.mjs 50 "a head that is large by itself" "repeat with the starter, a large head"
+          node .github/parts-proof-584/repeat.mjs 20 "ended hard in the middle of its shallow fetch" "repeat with the starter, a hard end in the middle of the shallow fetch"
+          exit /b 0
+      - name: a hard end while git writes a name or its settings and the same line again, ten times
+        continue-on-error: true
+        timeout-minutes: 30
+        shell: cmd
+        run: |
+          node .github/parts-proof-584/repeat.mjs 10 "ended hard while git" "repeat with the starter, a hard end while a name or the settings are written"
           exit /b 0
       - name: what was found, in the summary
         if: always()
@@ -301,14 +307,14 @@ jobs:
         run: |
           node .github/parts-proof-584/proof.mjs again
           exit /b 0
-      # the twelfth real sending, by the tool as it is delivered
+      # the thirteenth real sending, by the tool as it is delivered
       - name: a real sending in two parts with one hard break, with the leave of this run alone
         continue-on-error: true
         timeout-minutes: 30
         shell: cmd
         env:
           GH_TOKEN: ${{ github.token }}
-          PROOF_BRANCH: rehearsal/584-windows-parts-12
+          PROOF_BRANCH: rehearsal/584-windows-parts-13
           PROOF_BREAK_MS: '300'
           PROOF_BYTES: '6000000'
           PROOF_PART: '4194304'

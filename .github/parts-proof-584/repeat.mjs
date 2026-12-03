@@ -6,7 +6,9 @@
 // with C:\Program Files\Git\cmd first, the tests find git as a PC does, as the small starter of Git for Windows.
 // A run counts as passed when vitest ended with code 0 AND said that a test passed: a name that matches no test
 // is no pass. What the test itself measured (the bytes a folder held when a fetch had been ended) is gathered
-// over all runs.
+// over all runs. A test of a hard end prints lines of its own that begin with "MEASURED (win32)": those of the
+// first run are written down whole, and over all runs it is counted which call after the hard end took the
+// folder of the dead call away.
 //
 // Lines begin with MEASURED or PROBLEM and are also written to repeat.txt beside the other files of the run.
 // This file always ends with code 0: a red run sends a mail.
@@ -45,6 +47,8 @@ say(`MEASURED ${label}: ${os.type()} ${os.release()}, node ${process.version}; g
 let bad = 0
 const held = new Map()
 const took = []
+const tookAway = new Map()
+let own = 0
 for (let i = 1; i <= times; i += 1) {
   const t0 = Date.now()
   const r = spawnSync(process.execPath, [VITEST, 'run', 'tests/film-parts.test.ts', '-t', name], { cwd: REPO, encoding: 'utf8', maxBuffer: 1 << 28, windowsHide: true })
@@ -54,6 +58,13 @@ for (let i = 1; i <= times; i += 1) {
   for (const m of text.matchAll(/MEASURED (.*?): the folder held (\d+) bytes/g)) {
     if (!held.has(m[1])) held.set(m[1], [])
     held.get(m[1]).push(Number(m[2]))
+  }
+  const lines = [...text.matchAll(/^MEASURED \((?:win32|linux|darwin)\) .*$/gm)].map((m) => m[0].trim())
+  own += lines.length
+  if (i === 1) for (const l of lines) say(`  the test's own line in run 1: ${l.slice(0, 1200)}`)
+  for (const l of lines) {
+    const m = /taken away by call (\d+) after the hard end/.exec(l)
+    if (m) tookAway.set(m[1], (tookAway.get(m[1]) ?? 0) + 1)
   }
   took.push(Date.now() - t0)
   say(`MEASURED ${label} ${i} of ${times}: vitest ended with code ${r.status}${ok ? '' : ', AND THE TEST DID NOT PASS'}, after ${Date.now() - t0} ms`)
@@ -65,5 +76,14 @@ for (let i = 1; i <= times; i += 1) {
   }
 }
 for (const [what, list] of held) say(`MEASURED ${label}, ${what}: the folder held ${Math.min(...list)} to ${Math.max(...list)} bytes when the fetch had been ended (${list.length} fetches)`)
+if (own > 0)
+  say(
+    `MEASURED ${label}: ${own} hard ends in ${times} runs, each with the same line again to DONE; the folder of the dead call was taken away ${
+      [...tookAway]
+        .sort()
+        .map(([n, c]) => `by call ${n} after the hard end in ${c} cases`)
+        .join(', ') || 'in no case that a line names'
+    }`,
+  )
 say(`${bad === 0 ? 'MEASURED' : 'PROBLEM'} ${label}: ${bad} of ${times} runs of the one test failed; a run took ${Math.min(...took)} to ${Math.max(...took)} ms`)
 process.exit(0)
