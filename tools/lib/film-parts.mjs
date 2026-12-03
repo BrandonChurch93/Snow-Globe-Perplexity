@@ -499,7 +499,9 @@ export function runGit(args, o = {}) {
   return run('git', [...(o.gitDir ? ['--git-dir', o.gitDir] : []), ...GIT_FIXED, ...args], { env: gitEnv(o.env), input: o.input, onData: o.onData, stallMs: o.stallMs, deadline: o.deadline })
 }
 
-const AUTH = /Authentication failed|could not read Username|could not read Password|terminal prompts disabled|Permission to \S+ denied|Permission denied \(publickey\)|returned error: 40[13]|Invalid username or (password|token)|Repository not found|Write access to repository not granted|not authorized|access denied/i
+// what git says when a sign in is refused or cannot be had. "unable to get password from user" is what a git that
+// is told never to ask (credential.interactive=false, as here) says in place of "could not read Username"
+const AUTH = /Authentication failed|could not read Username|could not read Password|unable to get password from user|Cannot prompt because user interactivity has been disabled|terminal prompts disabled|Permission to \S+ denied|Permission denied \(publickey\)|returned error: 40[13]|Invalid username or (password|token)|Repository not found|Write access to repository not granted|not authorized|access denied/i
 const RULES = /GH0\d\d|protected branch|pre-receive hook declined|push declined|file size limit|Large files detected|pack exceeds maximum allowed size/i
 const MOVED = /\(fetch first\)|\(non-fast-forward\)|\[rejected\]|stale info|failed to update ref|cannot lock ref/i
 const NO_BRANCH = /couldn't find remote ref|could not find remote ref|no such ref/i

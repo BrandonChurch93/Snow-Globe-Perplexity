@@ -8,6 +8,7 @@ import path from 'node:path'
 import { createHash, randomBytes } from 'node:crypto'
 import { spawn, spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+import http from 'node:http'
 import * as P from '../tools/lib/film-parts.mjs'
 
 const TOOL = fileURLToPath(new URL('../tools/film-parts.mjs', import.meta.url))
@@ -259,6 +260,34 @@ async function goneWithin(pid: number, ms: number): Promise<boolean> {
     await new Promise((r) => setTimeout(r, 50))
   }
   return gone(pid)
+}
+
+/**
+ * A stand in for a server that wants a sign in: every request is answered 401. It notes what it was asked and what
+ * sign in came with it. While it stands, git reads no setting of this machine or of its user but the file `settings`.
+ */
+async function refusingServer(root: string, settings = '') {
+  const seen: { url: string; auth: string | undefined }[] = []
+  const server = http.createServer((req, res) => {
+    seen.push({ url: req.url ?? '', auth: req.headers.authorization })
+    res.writeHead(401, { 'WWW-Authenticate': 'Basic realm="film-parts test"', Connection: 'close' })
+    res.end('sign in\n')
+  })
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
+  const file = path.join(root, `settings-${seen.length}-${Date.now()}.gitconfig`)
+  fs.writeFileSync(file, settings)
+  const before = { global: process.env.GIT_CONFIG_GLOBAL, system: process.env.GIT_CONFIG_NOSYSTEM }
+  process.env.GIT_CONFIG_GLOBAL = file
+  process.env.GIT_CONFIG_NOSYSTEM = '1'
+  const close = async () => {
+    for (const [k, v] of [['GIT_CONFIG_GLOBAL', before.global], ['GIT_CONFIG_NOSYSTEM', before.system]] as const) {
+      if (v === undefined) delete process.env[k]
+      else process.env[k] = v
+    }
+    server.closeAllConnections()
+    await new Promise((r) => server.close(r))
+  }
+  return { address: `http://127.0.0.1:${(server.address() as any).port}/films.git`, seen, close }
 }
 
 // the three shapes a film can have against the part size: some parts and a rest, less than one part, whole parts alone
@@ -1973,6 +2002,29 @@ describe('film-parts: nothing holds a call', () => {
       child.kill('SIGTERM')
       expect(await ended).toBe(143)
       expect(await goneWithin(hookPid(origin5)!, 3000)).toBe(true)
+    }
+  })
+
+  it('a sign in that the server refuses is named as no access, code 20, at the sending and at the receiving end', async () => {
+    const root = room()
+    const f = makeFilm(root, THREE())
+    const server = await refusingServer(root)
+    try {
+      const e1 = await refused(sendIt(f, server.address, path.join(root, 'parts')).run)
+      expect(e1.code).toBe(P.CODE.ACCESS)
+      expect(e1.message).toMatch(/^no access to http:\/\/127\.0\.0\.1:\d+\/films\.git: /)
+      expect(e1.message).toMatch(/never asks for a name or a password/)
+      const asked = server.seen.length
+      expect(asked).toBeGreaterThan(0)
+      const e2 = await refused(P.join({ repo: server.address, branch: BRANCH, name: 'a.mp4', out: path.join(root, 'a.mp4'), scratch: root, wait: 0 }))
+      expect(e2.code).toBe(P.CODE.ACCESS)
+      expect(fs.existsSync(path.join(root, 'a.mp4'))).toBe(false)
+      const e3 = await refused(P.sums({ repo: server.address, branch: BRANCH, scratch: root, wait: 0 }))
+      expect(e3.code).toBe(P.CODE.ACCESS)
+      // a refused sign in is not tried again: one asking a call (git asks once without a sign in, and no more)
+      expect(server.seen.length - asked).toBeLessThanOrEqual(2 * asked)
+    } finally {
+      await server.close()
     }
   })
 })
