@@ -5075,6 +5075,40 @@ function farEndHeld(root: string) {
   fs.writeFileSync(settings, `[uploadpack]\n\tpackObjectsHook = "${quoted(process.execPath)} ${quoted(script)} ${quoted(pidFile)} ${quoted(hold)}"\n`)
   return { env: { GIT_CONFIG_GLOBAL: settings }, pidFile, hold }
 }
+/**
+ * A PLACE TO CALL THE TOOL FROM IN WHICH GIT STOPS IN THE MIDDLE OF WRITING A NAME. The tool tells git to look for
+ * hooks in a folder that is not there (.film-parts-no-hooks, which git looks for where the tool is called). In
+ * the place made here a folder of that name stands, with the one hook that git runs while it holds its lock on a
+ * name it writes (reference-transaction, at "prepared"). For the name `ref`, and while the file `hold` is there,
+ * the hook writes down its number and waits: git stands there with its own lock on disk. Nothing of the tool is
+ * changed for this, and the lock is git's own.
+ */
+function namesHeld(root: string, ref: string) {
+  const dir = path.join(root, 'called-from')
+  const hooks = path.join(dir, '.film-parts-no-hooks')
+  fs.mkdirSync(hooks, { recursive: true })
+  const pidFile = path.join(dir, 'hook.pid')
+  const hold = path.join(dir, 'hold')
+  const script = path.join(dir, 'held.mjs')
+  fs.writeFileSync(
+    script,
+    [
+      `import fs from 'node:fs'`,
+      WHOLE,
+      `const [pidFile, hold, ref, state] = process.argv.slice(2)`,
+      `let text = ''`,
+      `process.stdin.on('data', (c) => (text += c))`,
+      `process.stdin.on('end', () => {`,
+      `  if (state !== 'prepared' || !fs.existsSync(hold) || !text.split('\\n').some((l) => l.split(' ')[2] === ref)) process.exit(0)`,
+      `  whole(pidFile, String(process.pid))`,
+      `  setInterval(() => {}, 1000)`,
+      `})`,
+    ].join('\n'),
+  )
+  const slash = (p: string) => p.replace(/\\/g, '/')
+  fs.writeFileSync(path.join(hooks, 'reference-transaction'), `#!/bin/sh\nexec "${slash(process.execPath)}" "${slash(script)}" "${slash(pidFile)}" "${slash(hold)}" "${ref}" "$@"\n`, { mode: 0o755 })
+  return { dir, pidFile, hold }
+}
 /** Every part on the branch came to origin in one commit alone. */
 function eachPartOnce(origin: string) {
   const commits = commitsOf(origin)
@@ -5192,6 +5226,110 @@ describe('film-parts: a send that was ended hard, with none of its own ending ru
       `MEASURED (${process.platform}) a send ended hard in the middle of its shallow fetch (ended with ${code}): its git folder held ${after.files.length} files, ${after.files.reduce((a, x) => a + x.bytes, 0)} bytes, with git's ${after.locks.map((n) => path.basename(n)).join(', ')} and a half pack of ${after.half[0].bytes} bytes; the parts folder held ${after.bytes} bytes in all (${after.top.join(', ')}). The same line again: code 0, DONE, 6 parts sent; the folder of the dead call was taken away by call ${again.calls} after the hard end`,
     )
   }, 180_000)
+
+  it("send is ended hard while git writes a name (the fetch's own, and the branch's after a push), with git's lock on that name on disk: the same line again goes on to DONE", async () => {
+    for (const [ref, parts] of [
+      [`refs/heads/${BRANCH}`, 8],
+      ['refs/film-parts/origin', 6],
+    ] as const) {
+      const root = room()
+      const origin = makeOrigin(root)
+      const f = makeFilm(root, THREE())
+      const clone = path.join(root, 'parts')
+      const line = lineOf(f, origin, clone)
+      if (ref === 'refs/film-parts/origin') {
+        // (a head stands on origin only when a call before sent something: then this call fetches it. That call
+        // worked in a parts folder of its own, so that every version of the tool has to fetch here: see above)
+        const w = watched((word_, _args, n) => {
+          if (word_ === 'push' && n === 3) throw new Error('the machine went down')
+          return undefined
+        })
+        await expect(sendIt(f, origin, path.join(root, 'parts-of-the-call-before'), { git: w.git }).run).rejects.toThrow('the machine went down')
+      }
+      const held = namesHeld(root, ref)
+      fs.writeFileSync(held.hold, '')
+      const call = startCli(line, { cwd: held.dir })
+      const hook = await until(`git in the middle of writing ${ref}`, () => numberIn(held.pidFile))
+      const locks = locksIn(clone)
+      const calls = callsIn(clone)
+      // THE HARD END, while git holds its lock on that name
+      endTreeHard(call.pid, hook)
+      await call.ended
+      expect(await goneWithin(hook, 30_000)).toBe(true)
+      const left = locksIn(clone)
+      const pushed = [...treeAt(origin, headOf(origin)!).keys()].filter((p) => p.endsWith('.part')).length
+
+      // THE SAME LINE AGAIN, called from the same place, with nothing done between
+      fs.rmSync(held.hold)
+      const again = sameLineAgain(line, clone, held.dir)
+      expect({ code: again.first.code, said: again.first.err }).toEqual({ code: 0, said: '' })
+      expect(again.first.last).toMatchObject({ ok: true, state: 'DONE', whole: true, sent: { parts } })
+      expect(again.all).toBe(true)
+      expect(eachPartOnce(origin)).toBe(8)
+
+      // git's own lock on the name stood on disk, in the git folder of that call, and was still there after the end
+      const id = calls.find((n) => !n.endsWith('.owner'))!
+      expect(id).toMatch(new RegExp(`^${P.HOST}-${call.pid}-[0-9a-f]{8}$`))
+      expect(locks).toContain(`${P.SCRATCH_HOME}/${id}/${ref}.lock`)
+      expect(left).toContain(`${P.SCRATCH_HOME}/${id}/${ref}.lock`)
+      expect(again.removed).toBe(1)
+      expect(fs.readdirSync(clone)).toEqual(['film-parts.json'])
+      console.log(`MEASURED (${process.platform}) a send ended hard while git wrote ${ref}: git's ${left.map((n) => n.split('/').slice(2).join('/')).join(', ')} stayed in the git folder of that call; origin held ${pushed} of 8 parts. The same line again: code 0, DONE, ${parts} parts sent; the folder of the dead call was taken away by call ${again.calls} after the hard end`)
+    }
+  }, 180_000)
+
+  it("send is ended hard while git's settings in its git folder are written, with git's lock on them on disk: the same line again goes on to DONE", async () => {
+    const root = room()
+    const origin = makeOrigin(root)
+    const f = makeFilm(root, THREE())
+    const clone = path.join(root, 'parts')
+    // git holds its lock on its settings for less than a moment, too short to end a call in it. So the call is a
+    // program of its own here that uses the tool's library with git as it is, except for the one step that names
+    // origin in the settings: there git's lock is laid as git lays it, and the step never comes back
+    const driver = path.join(root, 'driver.mjs')
+    const pidFile = path.join(root, 'driver.pid')
+    fs.writeFileSync(
+      driver,
+      [
+        `import fs from 'node:fs'`,
+        `import path from 'node:path'`,
+        `import { pathToFileURL } from 'node:url'`,
+        WHOLE,
+        `const [lib, pidFile, film, clone, origin, branch] = process.argv.slice(2)`,
+        `const P = await import(pathToFileURL(lib).href)`,
+        `const git = (args, o) => {`,
+        `  if (!(args[0] === 'config' && args[1] === 'remote.origin.url' && o?.gitDir)) return P.runGit(args, o)`,
+        `  fs.writeFileSync(path.join(o.gitDir, 'config.lock'), fs.readFileSync(path.join(o.gitDir, 'config')))`,
+        `  whole(pidFile, String(process.pid))`,
+        `  setInterval(() => {}, 1000)`,
+        `  return new Promise(() => {})`,
+        `}`,
+        `await P.send({ film, clone, repo: origin, branch, partBytes: ${PART}, pushBytes: ${2 * PART}, gap: 0, minutes: 0, git })`,
+      ].join('\n'),
+    )
+    const child = spawn(process.execPath, [driver, LIB, pidFile, f.film, clone, origin, BRANCH], { stdio: 'ignore', windowsHide: true })
+    const ended = new Promise((r) => child.once('exit', r))
+    const pid = await until('the call in the middle of writing the settings', () => numberIn(pidFile))
+    expect(pid).toBe(child.pid)
+    const locks = locksIn(clone)
+    const calls = callsIn(clone)
+    // THE HARD END
+    endTreeHard(pid)
+    await ended
+
+    // THE SAME LINE AGAIN, as a command, with nothing done between
+    const again = sameLineAgain(lineOf(f, origin, clone), clone)
+    expect({ code: again.first.code, said: again.first.err }).toEqual({ code: 0, said: '' })
+    expect(again.first.last).toMatchObject({ ok: true, state: 'DONE', whole: true, sent: { parts: 8 } })
+    expect(again.all).toBe(true)
+
+    const id = calls.find((n) => !n.endsWith('.owner'))!
+    expect(id).toMatch(new RegExp(`^${P.HOST}-${pid}-[0-9a-f]{8}$`))
+    expect(locks).toEqual([`${P.SCRATCH_HOME}/${id}/config.lock`])
+    expect(again.removed).toBe(1)
+    expect(fs.readdirSync(clone)).toEqual(['film-parts.json'])
+    console.log(`MEASURED (${process.platform}) a send ended hard while the settings of its git folder were written: git's config.lock (laid by the test as git lays it) stayed in the git folder of that call. The same line again: code 0, DONE, 8 parts sent; the folder of the dead call was taken away by call ${again.calls} after the hard end`)
+  })
 
   it('what calls that were ended hard left in a parts folder is taken away at the start of the next call, each folder by its record; the folder of a call that lives stays', async () => {
     const { origin, f } = await ownOrigin()
