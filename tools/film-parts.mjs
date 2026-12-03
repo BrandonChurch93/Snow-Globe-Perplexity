@@ -79,7 +79,9 @@ const USAGE = `film-parts ${P.VERSION}: films through a branch, in parts under 5
         is no sending of this tool (code 30), and the fetch is ended there. A bound is where a fetch is ended,
         not the last byte that arrives: what the far end sends until the end has taken hold comes on top and
         is removed with the rest. That is little where one signal ends git with all it started, and more on
-        Windows, where taskkill has to be started first.
+        Windows, where taskkill has to be started first. The folder is looked at many times a second for
+        that; a fetch that has run to its end between two looks is refused and removed in the same way,
+        and its line says that it had ended by then.
         git is asked where it would really fetch from, as send asks it (code 40). A setting of the machine
         that lets git fetch missing files by itself in every folder (remote.<name>.promisor) ends the call
         with code 40 too, before anything is fetched.

@@ -78,10 +78,12 @@ export const ROOM_MARGIN = 64 * MIB
 // grownPast). What the far end sends until that end has taken hold comes on top, and is removed with the rest.
 // MEASURED at the bound of 16,777,216 bytes for a head, with the far end in a folder of the same disk, which
 // sends as fast as a disk reads: the folder held 16,846,142 to 17,363,145 bytes on Linux (six fetches), where one
-// signal ends git's whole group, and 45,140,136 bytes on a hosted Windows machine (one fetch), where a tree is
-// ended by taskkill, which has to be started first. Over a line it is what the line brings in that time. So the
-// room that was looked for holds what stays within its bound for certain, and what is on the way beyond a bound
-// as far as the margin reaches.
+// signal ends git's whole group, and 17,099,687 to 24,044,277 bytes on a hosted Windows machine (24 fetches in
+// run 47047696849, see grownPast), where a tree is ended by taskkill, which has to be started first. Before the
+// watch had an upper end to its wait, 24 fetches of the same kind in that run gave up to 32,495,712 bytes, and
+// the tests of this tool on such a machine up to 57,325,926. Over a line it is what the line brings in that
+// time. So the room that was looked for holds what stays within its bound for certain, and what is on the way
+// beyond a bound as far as the margin reaches.
 /** The most that the head of a branch may bring into the folder it is fetched to (its last commit and its lists of names), and the most of those lists that is read. */
 export const TIP_MOST = 16 * MIB
 /** The most that a small file of a sending may have: the manifest, the finished mark, vercel.json. */
@@ -498,6 +500,8 @@ export const END_MS = 2000
 export const SEEN_MS = 2000
 /** How often that is looked at, in ms. */
 const LOOK_MS = 10
+/** The longest that the watch over a folder waits after a look before it looks again, in ms (see grownPast). */
+export const LOOK_WAIT_MS = 20
 /** The programs this tool started that run now: a call that is ended from outside ends them with it. */
 const LIVE = new Set()
 let endsWithUs = false
@@ -1020,23 +1024,47 @@ export function dirBytes(dir) {
  * git knows no bound for what a fetch may bring (a far end can be told one for what it takes, receive.maxInputSize,
  * a fetching end cannot), so the folder itself is looked at while git fetches (see run, endIf), and once more when
  * git has ended: what came between two looks counts as well. A look is a walk through the folder; it is never
- * begun sooner than ten times what the look before it took, so that the watch costs a tenth of the time at most.
+ * begun sooner than ten times what the look before it took, so that the watch costs a tenth of the time as a rule,
+ * AND IT IS BEGUN LOOK_WAIT_MS AFTER THE LOOK BEFORE IT AT THE LATEST, HOWEVER LONG THAT LOOK TOOK. A look that
+ * is held up for a moment (a busy disk, a pause of node itself) must not leave the folder unseen for ten times
+ * that moment: a fetch brings a great deal in that time.
+ * MEASURED on a hosted Windows machine (Windows_NT 10.0.26100, 4 processors, node v20.20.2, git 2.56.1.windows.1;
+ * run 47047696849 of the branch rehearsal/584-windows-watch, where this watch wrote down its looks): a head of
+ * 80 MiB of words was fetched from a folder of the same disk against its bound of 16,777,216 bytes, 24 times with
+ * each wait. A look took 0.4 to 0.5 ms as a rule and up to 50.7 ms. With no upper end to the wait, one fetch
+ * whose longest look took 19.4 ms went 221.3 ms without a look, and its first look past the bound found
+ * 27,843,964 bytes in the folder. With the wait held to 20 ms the longest time without a look was 79.2 ms, with
+ * looks of up to 50.7 ms among them, and no first look past the bound found more than 19,458,044 bytes.
+ * And in the tests of this tool on such a machine (run 47045107706, before this upper end) the watch once did
+ * not end the fetch of such a head at all: git had ended before a look found the folder past its bound.
  * The watch says when the number is passed. It does not hold the folder to it: what arrives until git's end has
- * taken hold is in the folder too (see TIP_MOST for what was measured).
+ * taken hold is in the folder too (see TIP_MOST for what was measured). And a fetch can still run to its end
+ * between two looks; then the look after git's end says that the number is passed.
  * @param {string} dir @param {number} most
+ * @param {(dir: string) => number} [look] the bytes that stand under a folder
+ * @param {() => number} [clock] the time in ms
  */
-function grownPast(dir, most) {
-  const from = dirBytes(dir)
+export function grownPast(dir, most, look = dirBytes, clock = Date.now) {
+  const from = look(dir)
   let next = 0
   let last = false
   const now = () => {
-    const t0 = Date.now()
-    last = dirBytes(dir) - from > most
-    next = Date.now() + 10 * (Date.now() - t0)
+    const t0 = clock()
+    last = look(dir) - from > most
+    const t1 = clock()
+    next = t1 + Math.min(10 * (t1 - t0), LOOK_WAIT_MS)
     return last
   }
-  return { now, soon: () => (Date.now() < next ? last : now()) }
+  return { now, soon: () => (clock() < next ? last : now()) }
 }
+/**
+ * WHAT BECAME OF A FETCH THAT BROUGHT MORE THAN ITS BOUND, IN WORDS. The watch ends such a fetch (`ended`). Or git
+ * had ended before a look found the folder past its bound, and the look after git's end found it so (see
+ * grownPast): the fetch was not ended by this tool then, and its line does not say that it was. The refusal is the
+ * same in both cases, and what the fetch brought is removed in the same way.
+ * @param {boolean} ended @param {string} [what]
+ */
+const pastBound = (ended, what = 'the fetch') => (ended === true ? `${what} was ended there` : `${what} had ended before the watch over it looked again`)
 function freeBytes(dir) {
   try {
     const s = fs.statfsSync(dir)
@@ -1924,7 +1952,7 @@ async function sending(o, ctx) {
           // with its bound: the folder is watched while git fetches, and the fetch is ended past it
           const watch = grownPast(aside, SMALL_MOST + FETCH_BESIDE)
           const r = await git(['fetch', '--quiet', '--no-tags', UPLOAD, 'origin', theirs], { gitDir: aside, stallMs: STALL_SECONDS * 1000, endIf: watch.soon })
-          if (r.over || watch.now()) foreign(`holds a ${MANIFEST_PATH} that brings more than ${SMALL_MOST + FETCH_BESIDE} bytes, which is no manifest of this tool; the fetch of it was ended there`)
+          if (r.over || watch.now()) foreign(`holds a ${MANIFEST_PATH} that brings more than ${SMALL_MOST + FETCH_BESIDE} bytes, which is no manifest of this tool; ${pastBound(r.over, 'the fetch of it')}`)
           if (r.code !== 0) fail(AUTH.test(r.stderr) ? CODE.ACCESS : CODE.FETCH, `the manifest that stands on ${branch} could not be read from ${shown}: ${said(r)}. Call the same line again`)
           from = aside
         }
@@ -2033,7 +2061,7 @@ async function sending(o, ctx) {
           // nothing of it stays in the parts folder: not the name it was fetched to, not what it brought
           await git(['update-ref', '-d', 'refs/film-parts/origin'], { gitDir })
           dropNewPacks(gitDir, packs)
-          foreign(`has a head (its last commit and its lists of names) that brings more than ${TIP_MOST} bytes, which no branch of this tool has; the fetch of it was ended there`)
+          foreign(`has a head (its last commit and its lists of names) that brings more than ${TIP_MOST} bytes, which no branch of this tool has; ${pastBound(r.over, 'the fetch of it')}`)
         }
         if (r.code !== 0) fail(AUTH.test(r.stderr) ? CODE.ACCESS : CODE.FETCH, `the head of ${branch} could not be read from ${shown}: ${said(r)}. Call the same line again`)
         if ((await git(['cat-file', '-e', `${head}^{commit}`], { gitDir })).code !== 0) continue
@@ -2708,7 +2736,7 @@ async function openSending(o, scratch) {
   await fetch(async () => {
     const r = await git(['fetch', '--quiet', '--depth', '1', '--filter=blob:none', '--no-tags', UPLOAD, 'origin', `+refs/heads/${o.branch}:refs/film-parts/head`], { gitDir: tip, stallMs, endAt: NO_FILTER_SAID, endIf: tipWatch.soon })
     if (r.atWord || NO_FILTER_SAID.test(r.stderr)) noFilter(shown, o.branch, 'ended')
-    if (r.over || tipWatch.now()) tooLarge(`its head (its last commit and its lists of names) brings more than ${TIP_MOST} bytes, and the fetch was ended there`)
+    if (r.over || tipWatch.now()) tooLarge(`its head (its last commit and its lists of names) brings more than ${TIP_MOST} bytes, and ${pastBound(r.over)}`)
     return r
   }, `the head of ${o.branch}`)
   // The filter leaves a promise in this folder: any call of git that asks there for a file that is missing may fetch
@@ -2740,9 +2768,10 @@ async function openSending(o, scratch) {
    * manifest (exact), for a small file the most that such a file has. The fetch is watched and ended when the
    * folder grows past that number and FETCH_BESIDE; what came is asked for its size before a byte of it is
    * handed on; and no more bytes than that size are handed on. `want.refuse` is the refusal: it is told either
-   * the size that came (`size`) or the bound at which the fetch was ended (`over`).
+   * the size that came (`size`), or the bound that the fetch went past (`over`) and whether the watch ended it
+   * there (`ended`, see pastBound).
    * @param {string} oid @param {(chunk: Buffer) => void} onData @param {(() => void) | undefined} beforeRemove
-   * @param {{ bytes: number, exact?: boolean, refuse: (is: { size?: number, over?: number }) => never }} want
+   * @param {{ bytes: number, exact?: boolean, refuse: (is: { size?: number, over?: number, ended?: boolean }) => never }} want
    */
   let held = null
   const partIs = 'the folder of one fetched file,'
@@ -2757,6 +2786,7 @@ async function openSending(o, scratch) {
     }
     const dir = path.join(scratch, `part-${++seq}`)
     let over = false
+    let ended = false
     try {
       await fetch(async () => {
         const left = await tidy(dir, 'the folder that a try before left,', o.tidyMs)
@@ -2770,10 +2800,11 @@ async function openSending(o, scratch) {
         const watch = grownPast(dir, want.bytes + FETCH_BESIDE)
         const r = await git(['fetch', '--no-tags', '--progress', UPLOAD, 'origin', oid], { gitDir: dir, stallMs, endIf: watch.soon })
         // more came than was asked for: no failure of the way, and a second try would bring the same
-        over = r.over || watch.now()
+        ended = r.over === true
+        over = ended || watch.now()
         return over ? { ...r, code: 0 } : r
       }, `${oid}`)
-      if (over) want.refuse({ over: want.bytes + FETCH_BESIDE })
+      if (over) want.refuse({ over: want.bytes + FETCH_BESIDE, ended })
       const size = Number((await must(git(['cat-file', '-s', oid], { gitDir: dir, most: 64 }), `reading the size of ${oid}`)).trim())
       if (!(want.exact ? size === want.bytes : size <= want.bytes)) want.refuse({ size })
       let through = 0
@@ -2799,7 +2830,7 @@ async function openSending(o, scratch) {
     const chunks = []
     await blob(tree.get(at), (c) => chunks.push(c), undefined, {
       bytes: SMALL_MOST,
-      refuse: (is) => fail(CODE.MANIFEST, `the branch ${o.branch} of ${shown} is no sending of this tool: no ${at} of this tool is larger than ${SMALL_MOST} bytes, and ${is.over === undefined ? `this one has ${is.size} bytes` : `origin sent more than ${is.over} bytes for this one, and the fetch was ended there`}. Not a byte of it was read, and no part was fetched`),
+      refuse: (is) => fail(CODE.MANIFEST, `the branch ${o.branch} of ${shown} is no sending of this tool: no ${at} of this tool is larger than ${SMALL_MOST} bytes, and ${is.over === undefined ? `this one has ${is.size} bytes` : `origin sent more than ${is.over} bytes for this one, and ${pastBound(is.ended)}`}. Not a byte of it was read, and no part was fetched`),
     })
     return Buffer.concat(chunks)
   }
@@ -2808,7 +2839,7 @@ async function openSending(o, scratch) {
     blob(tree.get(partPath(f, p)), onData, beforeRemove, {
       bytes: p.bytes,
       exact: true,
-      refuse: (is) => fail(CODE.PART, is.over === undefined ? `part ${p.n} of "${f.name}" has ${is.size} bytes, the manifest says ${p.bytes}` : `part ${p.n} of "${f.name}" is not the part of the manifest, which names ${p.bytes} bytes: origin sent more than ${is.over} bytes for it, and the fetch was ended there`),
+      refuse: (is) => fail(CODE.PART, is.over === undefined ? `part ${p.n} of "${f.name}" has ${is.size} bytes, the manifest says ${p.bytes}` : `part ${p.n} of "${f.name}" is not the part of the manifest, which names ${p.bytes} bytes: origin sent more than ${is.over} bytes for it, and ${pastBound(is.ended)}`),
     })
   if (!tree.has(MANIFEST_PATH)) fail(CODE.MANIFEST, `the branch ${o.branch} of ${shown} holds no ${MANIFEST_PATH}; it is no sending of this tool`)
   const mBytes = await small(MANIFEST_PATH)
