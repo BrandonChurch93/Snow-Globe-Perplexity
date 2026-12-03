@@ -1,10 +1,12 @@
 # Order 584, Ruling 598 point 6: film-parts on a hosted Windows machine, to turn UNKNOWN into MEASURED where a
 # hosted machine can. This flow and .github/parts-proof-584 live on this rehearsal branch alone and never reach
-# main. It starts on a push to this one branch, has no timer, and uses no secret. Four real sendings stand on
-# origin from the runs before this one (rehearsal/584-windows-parts with 59,000,000 bytes in parts of 45 MiB, and
-# -2 to -4 with 6,000,000 bytes in two parts each, every one with a hard break). The run of this commit makes no
-# further one and has no leave to write: it runs the tests, the plan, the calls without access and the long
-# paths, and reads the first sending again.
+# main. It starts on a push to this one branch, has no timer, and uses no secret: one job is given the token of
+# the run itself with leave to write, for one small real sending to a rehearsal branch of its own. Four real
+# sendings stand on origin from the runs before this one (rehearsal/584-windows-parts with 59,000,000 bytes in
+# parts of 45 MiB, and -2 to -4 with 6,000,000 bytes in two parts each, every one with a hard break). The tool of
+# this commit calls a push otherwise than the tool of those runs (origin by name, git asked where it goes), so
+# it makes one more of the small ones, with one hard break. It also runs the tests, the plan, the calls without
+# access and the long paths, and reads the first sending again.
 # Every step goes on after a failure and every job ends green: a red run sends a mail. What was found stands in
 # the log, in the summary of the job and in its artifact, as lines that begin with MEASURED or PROBLEM.
 # A hosted machine is not the owner's PC: what is measured here is measured on this machine.
@@ -72,11 +74,11 @@ jobs:
           if-no-files-found: warn
 
   # the one test that failed in run 6 (a folder that would not go away), on a machine of its own, again and again:
-  # how often it fails, and what the folder still held
+  # how often it fails, and what the folder still held. Before the mends it failed 1 time in 20 (run 6b)
   repeat:
     name: windows-repeat
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
         with:
@@ -89,9 +91,9 @@ jobs:
         timeout-minutes: 15
         shell: bash
         run: npm ci --no-audit --no-fund 2>&1 | tail -5
-      - name: the one test, twenty times
+      - name: the one test, a hundred times
         continue-on-error: true
-        timeout-minutes: 30
+        timeout-minutes: 55
         shell: bash
         run: |
           OUT="$(cygpath -u "$RUNNER_TEMP")/parts-proof-584"
@@ -99,17 +101,17 @@ jobs:
           T="$(cygpath -u "$(node -e "process.stdout.write(require('os').tmpdir())")")"
           echo "MEASURED repeat: the machine's own scratch place is $T" | tee -a "$OUT/repeat.txt"
           bad=0
-          for i in $(seq 1 20); do
+          for i in $(seq 1 100); do
             c=0
             npx vitest run tests/film-parts.test.ts -t "code 43 before anything is fetched" > "$OUT/one.log" 2>&1 || c=$?
             if [ "$c" -ne 0 ]; then bad=$((bad + 1)); fi
-            echo "MEASURED repeat $i of 20: vitest ended with code $c" | tee -a "$OUT/repeat.txt"
+            echo "MEASURED repeat $i of 100: vitest ended with code $c" | tee -a "$OUT/repeat.txt"
             if [ "$c" -ne 0 ]; then
               sed -E 's/\x1b\[[0-9;]*m//g' "$OUT/one.log" | grep -E 'ENOTEMPTY|EBUSY|EPERM|EACCES|Error:' | head -6 | cut -c1-400 | tee -a "$OUT/repeat.txt" || true
               find "$T" -maxdepth 1 -name 'film-parts-*' -exec find {} -printf 'LEFT %y %s bytes %TT %P in %H\n' \; 2> /dev/null | head -80 | cut -c1-300 | tee -a "$OUT/repeat.txt" || true
             fi
           done
-          echo "MEASURED repeat: $bad of 20 runs of the one test failed" | tee -a "$OUT/repeat.txt"
+          echo "MEASURED repeat: $bad of 100 runs of the one test failed" | tee -a "$OUT/repeat.txt"
           exit 0
       - name: what was found, in the summary
         if: always()
@@ -133,7 +135,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 60
     permissions:
-      contents: read
+      contents: write
     steps:
       - uses: actions/checkout@v4
         with:
@@ -158,15 +160,14 @@ jobs:
         timeout-minutes: 15
         shell: bash
         run: node .github/parts-proof-584/proof.mjs again
-      # four real sendings stand on origin (rehearsal/584-windows-parts and -2 to -4); this run makes no further one
+      # the fifth real sending, by the tool as it stands after its mends
       - name: a real sending in two parts with one hard break, with the leave of this run alone
-        if: ${{ false }}
         continue-on-error: true
         timeout-minutes: 30
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          PROOF_BRANCH: rehearsal/584-windows-parts-4
+          PROOF_BRANCH: rehearsal/584-windows-parts-5
           PROOF_BREAK_MS: '300'
           PROOF_BYTES: '6000000'
           PROOF_PART: '4194304'
