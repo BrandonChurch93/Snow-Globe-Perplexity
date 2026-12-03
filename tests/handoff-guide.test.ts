@@ -104,6 +104,20 @@ describe('the guide of the render', () => {
     expect(profileRoot(work).startsWith(path.join('r', 'film', 'out', 'work'))).toBe(true)
   })
 
+  it('says what the wait lines leave in the temp folder of the user, and gives the owner the line that takes it away', () => {
+    expect(guide).toContain('Where a wait ends within its first seconds, as it does when a Builder entry is there already, an empty folder of that helper stays in the temp folder of the user, named with eight small letters and digits.')
+    expect(guide).toContain("The render's own helper has its temp folder inside `film\\` and leaves none there. You remove none of them: rule 1 stands.")
+    const owner = /in a PowerShell of his own, which takes away the empty folders of that kind in his temp folder and nothing else: `([^`]+)`/.exec(guide)?.[1] ?? ''
+    expect(owner).toBe("Get-ChildItem -LiteralPath $env:TEMP -Directory | Where-Object { $_.Name -cmatch '^[a-z0-5]{8}$' -and -not (Get-ChildItem -LiteralPath $_.FullName -Force) } | Remove-Item")
+    // it is the owner's line and no line of Claude Code: no fenced block holds it, and it takes no folder that holds a name
+    expect(lines.some((l) => l.includes('$env:TEMP') || l.includes('Remove-Item'))).toBe(false)
+    expect(owner).not.toMatch(/-Recurse|-Force\s*$/)
+    // the names that were measured on the hosted machine are of the kind the line knows
+    for (const name of ['mokc0pes', 'uyzsld3l', 'gj5itn5h', 'kk2irvf3']) expect(name).toMatch(/^[a-z0-5]{8}$/)
+    // the render's own helper: its temp folder is in the clone
+    expect(fs.readFileSync(rel('tools', 'lib', 'handoff-render.mjs'), 'utf8')).toContain("X.keepAwake(process.pid, { temp: path.join(browserTemp(ctx.H, 'win32'), 'awake') })")
+  })
+
   it('says that the line of the pin cannot run with its blank still in it', () => {
     expect(guide).toContain('Left as it stands, with `<the 40 characters>` in it, the line cannot run: Windows PowerShell refuses the `<` before anything starts, and the tool takes nothing but the 40 characters of a commit. The line that `status` names for this step holds the same blank.')
     // the tool: nothing but 40 characters of a commit passes, and the line of status holds a blank of the same kind

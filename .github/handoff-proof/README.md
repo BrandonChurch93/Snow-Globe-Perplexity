@@ -84,6 +84,8 @@ What it proves beside the lines themselves:
   behind the `GO`. One of the first two lines of the render must name the first as new. After the `GO` a line of
   the render must name the `GO` and the second word as new, and the first entry of the render must begin with the
   number of the `GO`, the last Builder entry a step had read.
+- The line that the guide gives the owner for the empty folders in his temp folder is run at the end. Before it at
+  least one such folder must lie there, left by a wait line, and after it none.
 - `check.json` holds what the sending reads, and its bytes and sums are those of the two files by the flow's own
   reading.
 - No text of the channel names the folder of the user.

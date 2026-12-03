@@ -548,6 +548,24 @@ Builder-Says 'builder-go-send' 'the proof: the stop is lifted for the sending.' 
 Line 'approve-send' '0' $YesSend '(?m)^PASS: '
 Line 'status' '0' $StatusLine 'the records stand at step 14, send'
 Temp-New 'at the end, counted from before the first line of the tool,' $TempAtFirst
+
+# the line that the guide gives the owner for the empty folders the wait lines leave in his temp folder
+function Empty-Kept { return @(Get-ChildItem -LiteralPath $env:TEMP -Directory -Force -ErrorAction SilentlyContinue | Where-Object { $_.Name -cmatch '^[a-z0-5]{8}$' -and -not (Get-ChildItem -LiteralPath $_.FullName -Force) } | ForEach-Object { $_.Name }) }
+$OwnerLine = [regex]::Match((Get-Content -Raw -LiteralPath $Guide), 'in a PowerShell of his own, which takes away the empty folders of that kind in his temp folder and nothing else: `([^`]+)`').Groups[1].Value
+$KeptBefore = @(Empty-Kept)
+if (-not $OwnerLine) {
+  Note 'PROBLEM: the guide does not hold the line for the owner that takes away the empty folders in his temp folder'
+} else {
+  Line 'owner-clears-temp' '0' $OwnerLine
+  $KeptAfter = @(Empty-Kept)
+  if (-not $KeptBefore.Count) {
+    Note 'PROBLEM: no empty folder of the kind the wait lines leave lay in the temp folder of the user before the line of the owner ran, so this run does not prove that line'
+  } elseif ($KeptAfter.Count) {
+    Note "PROBLEM: after the line of the owner $($KeptAfter.Count) empty folders of that kind still lie in the temp folder of the user: $(Short ($KeptAfter -join ', '))"
+  } else {
+    Note "MEASURED: the line that the guide gives the owner took away the $($KeptBefore.Count) empty folders of that kind in the temp folder of the user ($(Short ($KeptBefore -join ', '))); the folder holds $(@(Temp-Names).Count) names after it"
+  }
+}
 Line 'chrome-folders-after' '0' $ChromeList 'chrome\.exe'
 $changed = Chrome-Changed $ChromeBefore @($script:LastOut | Where-Object { $_.Trim() })
 if ($changed) {

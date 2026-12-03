@@ -27,6 +27,8 @@ The tool of this page makes these two files and no other film or picture for the
 
 Two things lie outside the folder and are not the tool's to move: the installed Google Chrome, which draws the film where it is installed and of which the tool changes nothing, and the caches that the driver of the graphics card keeps for shaders, where it will, for every program that draws; whether the drawing of this film adds to those caches on this PC, and how much, is UNKNOWN on Windows.
 
+One thing the job itself leaves outside the folder, and you leave it there. Each wait line of the README starts a helper that keeps the PC awake. Where a wait ends within its first seconds, as it does when a Builder entry is there already, an empty folder of that helper stays in the temp folder of the user, named with eight small letters and digits. A job without a stop leaves about two of them, each of 0 bytes. The render's own helper has its temp folder inside `film\` and leaves none there. You remove none of them: rule 1 stands. The owner can, with this line in a PowerShell of his own, which takes away the empty folders of that kind in his temp folder and nothing else: `Get-ChildItem -LiteralPath $env:TEMP -Directory | Where-Object { $_.Name -cmatch '^[a-z0-5]{8}$' -and -not (Get-ChildItem -LiteralPath $_.FullName -Force) } | Remove-Item`
+
 ## How every line of this page behaves
 
 1. Every line is Windows PowerShell, run with your PowerShell tool as it stands, one line a call. No line leans on the folder you stand in. Give every line of this page a time limit of 10 minutes (600000 ms).

@@ -45,7 +45,7 @@ describe('the render job in the workflow', () => {
     // one Builder entry is written only after a short test that failed, so the job cannot want it
     expect(ran).toContain('builder-go-after-the-test')
     expect(wanted).toEqual(ran.flatMap((n) => (n === 'kickoff-$i' ? [1, 3, 4, 5, 6, 7, 8].map((k) => `kickoff-${k}`) : n === 'builder-go-after-the-test' ? [] : [n])))
-    expect(wanted).toHaveLength(62)
+    expect(wanted).toHaveLength(63)
     expect(flow.trimEnd().split('\n').at(-1)).toBe('Leave 0')
     expect(flow).toContain("if ($code -eq 0) { Note 'the flow ran to its end' }")
   })
@@ -163,6 +163,7 @@ describe('the render job in the workflow', () => {
       "Builder-Says 'builder-go-send'",
       "Line 'approve-send'",
       "Line 'status'",
+      "Line 'owner-clears-temp'",
       "Line 'chrome-folders-after'",
       'NOT RUN: step 14 of the guide',
     ].map(at)
@@ -307,6 +308,21 @@ describe('the render job in the workflow', () => {
     expect(helper).toContain('$code = 127')
     expect(helper).toContain('$all.Add("PowerShell could not run the line: $($_.Exception.Message)")')
     expect(guide).toContain('Windows PowerShell refuses the `<` before anything starts')
+  })
+
+  it('runs the line that the guide gives the owner for the empty folders in his temp folder, and wants them gone', () => {
+    const owner = /in a PowerShell of his own, which takes away the empty folders of that kind in his temp folder and nothing else: `([^`]+)`/.exec(guide)?.[1] ?? ''
+    expect(owner.startsWith('Get-ChildItem -LiteralPath $env:TEMP -Directory | Where-Object { ')).toBe(true)
+    expect(owner.endsWith(' | Remove-Item')).toBe(true)
+    // the flow takes the line out of the guide by the same words, and holds the folder against the same rule before and after
+    expect(flow).toContain("$OwnerLine = [regex]::Match((Get-Content -Raw -LiteralPath $Guide), 'in a PowerShell of his own, which takes away the empty folders of that kind in his temp folder and nothing else: `([^`]+)`').Groups[1].Value")
+    expect(flow).toContain("Line 'owner-clears-temp' '0' $OwnerLine\n")
+    const rule = "$_.Name -cmatch '^[a-z0-5]{8}$' -and -not (Get-ChildItem -LiteralPath $_.FullName -Force)"
+    expect(owner).toContain(rule)
+    expect(flow).toContain(`function Empty-Kept { return @(Get-ChildItem -LiteralPath $env:TEMP -Directory -Force -ErrorAction SilentlyContinue | Where-Object { ${rule} } | ForEach-Object { $_.Name }) }`)
+    // a run in which no such folder lay there proves nothing of the line, and a folder that is left is a problem
+    for (const problem of ['the guide does not hold the line for the owner', 'no empty folder of the kind the wait lines leave lay in the temp folder of the user before the line of the owner ran', 'after the line of the owner $($KeptAfter.Count) empty folders of that kind still lie in the temp folder of the user']) expect(flow, problem).toContain(`PROBLEM: ${problem}`)
+    expect(at("Temp-New 'at the end, counted from before the first line of the tool,'")).toBeLessThan(at("Line 'owner-clears-temp'"))
   })
 
   it.runIf(shell)('runs the helper so: the last line decides where the flow says so, and the whole output where it does not', () => {
