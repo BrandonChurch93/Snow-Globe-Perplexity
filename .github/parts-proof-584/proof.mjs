@@ -465,6 +465,72 @@ const steps = {
     r = await join(out, path.join(inTheWay, 'scratch'))
     say('join with a scratch place that cannot be made (a file stands in its way)', r, whole(r, out), 42)
   },
+
+  /**
+   * How git and all it started are ended on this machine: what the name git starts (Git for Windows puts a small
+   * starter at cmd\\git.exe, which starts the real git), what node's own hold on that program ends of it, and how
+   * long Windows' taskkill takes from its start to its end. The tool ends a tree by taskkill and never by node's
+   * hold alone; these lines say what that choice rests on.
+   */
+  async tree() {
+    note(`--- the end of git and all it started, ${new Date().toISOString()}`)
+    const where = sh(WIN ? 'where' : 'which', ['git'])
+    measured(`the name git gives first: ${short(where.out.split(/\r?\n/)[0], 200)}`)
+    const count = () => {
+      const g = gitPrograms()
+      if (g.error) throw new Error(`the programs on the machine cannot be listed: ${g.error}`)
+      return g.names.filter((n) => /^git/i.test(n)).length
+    }
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms))
+    const within = (p, ms) => Promise.race([p, wait(ms).then(() => false)])
+    /** git that waits for words on its input: it runs until its input is closed. */
+    const waiting = async () => {
+      const child = spawn('git', ['hash-object', '--stdin'], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true })
+      child.on('error', () => {})
+      child.stdin.on('error', () => {})
+      child.stdout.resume()
+      child.stderr.resume()
+      const exited = new Promise((r) => child.once('exit', () => r(true)))
+      const closed = new Promise((r) => child.once('close', () => r(true)))
+      await wait(1500)
+      return { child, exited, closed }
+    }
+    const before = count()
+    // 1. what the name starts
+    const a = await waiting()
+    const during = count() - before
+    measured(`node starts one program for the name git, and ${during} program(s) of git run for it${during > 1 ? ': a starter and the git it starts' : ''}`)
+    // 2. node's own hold on the program it started, without taskkill
+    a.child.kill()
+    const exitSeen = await within(a.exited, 5000)
+    await wait(500)
+    const left = count() - before
+    measured(`ended through node's own hold alone: node saw the end of what it had started: ${exitSeen}; program(s) of git running half a second later: ${left}${left > 0 ? ': the git that the starter had started runs on' : ''}`)
+    a.child.stdin.end()
+    const closedA = await within(a.closed, 10000)
+    await wait(300)
+    measured(`after its input was closed: its pipes are at their end: ${closedA}; program(s) of git left: ${count() - before}`)
+    // 3. taskkill, as the tool calls it
+    if (!WIN) return
+    const TASKKILL = path.join(process.env.SystemRoot || process.env.windir || 'C:\\Windows', 'System32', 'taskkill.exe')
+    const times = []
+    for (let i = 0; i < 5; i++) {
+      const b = await waiting()
+      const t0 = Date.now()
+      const k = spawn(TASKKILL, ['/pid', String(b.child.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true })
+      const code = await new Promise((r) => {
+        k.once('error', () => r(-1))
+        k.once('exit', (c) => r(c))
+      })
+      const t1 = Date.now()
+      const closedB = await within(b.closed, 10000)
+      const t2 = Date.now()
+      times.push(`${t1 - t0} ms (code ${code}; the pipes of git at their end ${closedB ? `${t2 - t0} ms after the start of taskkill` : 'not within 10 s'})`)
+      if (!closedB) b.child.stdin.end()
+    }
+    await wait(300)
+    measured(`taskkill /T /F for git and all it started, from its start to its end, five times: ${times.join('; ')}. Program(s) of git left after: ${count() - before}`)
+  },
 }
 
 const wanted = process.argv.slice(2)
