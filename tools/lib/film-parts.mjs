@@ -1867,7 +1867,11 @@ export async function join(o) {
       if (!st) return null
       // a link is not followed: what it points at is another's, and a link is no film
       const there = st.isFile() ? sumOfFile(out) : null
-      if (there && there.bytes === f.bytes && there.sha256 === f.sha256) return answer({ ok: true, state: 'DONE', already: true, partsResumed: 0, partsFetched: 0 })
+      if (there && there.bytes === f.bytes && there.sha256 === f.sha256) {
+        // DONE is said for a sending that is marked finished, and for no other
+        if (!s.finished) fail(CODE.UNFINISHED, `${out} is there and is this file by size and SHA-256, but the sending on ${o.branch} has no finished mark: no DONE is said for it. Call the same line again when the mark is there`, answer({ ok: false, state: 'UNDER WAY', already: true, partsProven: f.parts.length, partsResumed: 0, partsFetched: 0 }))
+        return answer({ ok: true, state: 'DONE', already: true, partsResumed: 0, partsFetched: 0 })
+      }
       return fail(CODE.EXISTS, `${out} is there already and is not this file (${there ? `${there.bytes} bytes, SHA-256 ${there.sha256}` : 'no plain file'}); a file that is there is never written over. Name another --out`)
     }
     const mark = `${unfinished}.lock`
@@ -1997,6 +2001,10 @@ export async function join(o) {
     const room = { peakScratchBytes: peak.scratchBytes, peakTargetBytes: peak.targetBytes, peakTogetherBytes: peak.togetherBytes, peakOverFileBytes: Math.max(0, peak.togetherBytes - f.bytes) }
     if (proven < f.parts.length) fail(CODE.UNFINISHED, `"${f.name}" is under way: ${proven} of ${f.parts.length} parts are joined and proven in ${unfinished}; the next is not on the branch yet. Call the same line again later`, answer({ ok: false, state: 'UNDER WAY', partsProven: proven, partsResumed: resumed, partsFetched: proven - resumed, ...room }))
     if (back.bytes !== f.bytes || back.sha256 !== f.sha256) fail(CODE.WHOLE, `the joined file has ${back.bytes} bytes and the SHA-256 ${back.sha256}, the manifest says ${f.bytes} and ${f.sha256}; it stays as ${unfinished}`)
+    // THE NAME AND DONE WAIT FOR THE FINISHED MARK. With --unfinished a sending that is under way may be looked at and
+    // its parts joined and proven; the file gets its name, and the call says DONE, only when the sending is marked
+    // finished. Until then the proven bytes stay under the unfinished name, and the same line goes on from them.
+    if (!s.finished) fail(CODE.UNFINISHED, `every part of "${f.name}" is joined and proven in ${unfinished}, but the sending on ${o.branch} has no finished mark yet: the file is not given its name. Call the same line again when the mark is there; it names the file without fetching a part again`, answer({ ok: false, state: 'UNDER WAY', partsProven: proven, partsResumed: resumed, partsFetched: proven - resumed, ...room }))
     // the name is given to the very file this call wrote and proved, and to no other that took its place meanwhile
     const moved = () => fail(CODE.WHOLE, `${unfinished} is no longer the file this call wrote and proved: another hand changed it while the join ran. No final name is given; nothing more is touched`)
     const still = look(unfinished)

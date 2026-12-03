@@ -2170,4 +2170,44 @@ describe('film-parts: the states', () => {
     expect(e3.more).toMatchObject({ ok: false, whole: true, pinAfterPass: false })
     expect(w3.of('push').length).toBe(0)
   })
+
+  it('join --unfinished never gives the final name and never says DONE while the finished mark is missing, even with every part there', async () => {
+    const { root, origin, f } = await sentThree()
+    const name = 'Snow Globe - With Prompt - 3840x2160.mp4'
+    const out = path.join(root, 'with.mp4')
+    // the mark is taken off the branch: every part is there, and the sending is not marked whole
+    const whole = readBranch(origin)
+    const marked = headOf(origin)!
+    const open = new Map(whole)
+    open.delete(P.DONE_PATH)
+    writeBranch(origin, open)
+    const e = await refused(P.join({ repo: origin, branch: BRANCH, name, out, unfinished: true }))
+    expect(e.code).toBe(P.CODE.UNFINISHED)
+    expect(e.code).toBe(31)
+    expect(e.message).toMatch(/has no finished mark/)
+    expect(e.message).toMatch(/is not given its name/)
+    expect(e.more).toMatchObject({ ok: false, state: 'UNDER WAY', finished: false, partsProven: 4 })
+    // the proven bytes stay under the unfinished name; the final name is not there
+    expect(fs.existsSync(out)).toBe(false)
+    expect(fs.readFileSync(`${out}.unfinished`).equals(f.files.get(name)!)).toBe(true)
+    // the same call again says the same and fetches no part a second time
+    const w = watched()
+    const e2 = await refused(P.join({ repo: origin, branch: BRANCH, name, out, unfinished: true, git: w.git }))
+    expect(e2.code).toBe(P.CODE.UNFINISHED)
+    expect(e2.more).toMatchObject({ state: 'UNDER WAY', partsResumed: 4, partsFetched: 0 })
+    expect(fs.existsSync(out)).toBe(false)
+    // sums with the switch: every part proven, and still not ok and not DONE
+    expect(await P.sums({ repo: origin, branch: BRANCH, unfinished: true })).toMatchObject({ ok: false, state: 'UNDER WAY', finished: false, partsProven: 8 })
+    // the command: code 31, and the last line says the same
+    const c = cli(['join', '--repo', origin, '--branch', BRANCH, '--name', name, '--out', out, '--unfinished'])
+    expect(c.code).toBe(31)
+    expect(c.last).toMatchObject({ ok: false, code: 31, state: 'UNDER WAY', finished: false })
+    expect(fs.existsSync(out)).toBe(false)
+    // the mark comes: the same line names the file, with not one part fetched again
+    g(origin, ['update-ref', `refs/heads/${BRANCH}`, marked])
+    const j: any = await P.join({ repo: origin, branch: BRANCH, name, out })
+    expect(j).toMatchObject({ ok: true, state: 'DONE', finished: true, partsResumed: 4, partsFetched: 0 })
+    expect(fs.readFileSync(out).equals(f.files.get(name)!)).toBe(true)
+    expect(fs.existsSync(`${out}.unfinished`)).toBe(false)
+  })
 })
