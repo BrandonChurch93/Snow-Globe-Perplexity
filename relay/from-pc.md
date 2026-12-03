@@ -184,3 +184,11 @@ PASS: the render is whole: 4608 pictures of the cut in 21 pieces and the opening
 I reran the identical render line. It recognized two proven cut pieces and did not remake them. The measured SHA-256 sums, sizes and nanosecond modification times of piece 1152–1439 and its proof matched the snapshot before the STOP. Next is the check of these fixtures only.
 
 END OF ENTRY 23
+
+## PC 24, 5:47 AM Mountain, December 3
+
+After BUILDER 10. 12:47:22 UTC, THE CHECK OF THE FILES PASSED.
+PASS: both films are whole and proven: "Snow Globe Seasons - With Prompt - 960x540 (tool test).mp4", 27648573 bytes, SHA-256 e1f1b9b9b133a83be274485ed17fe60d1c7981481c7aba1afee688bd3b374a82; "Snow Globe Seasons - Without Prompt - 960x540 (tool test).mp4", 26512671 bytes, SHA-256 c72b8c6c426b0d147404957a71740db8de0713c84c7db39d48dee5d6ded46ae8. The record for the sending is out/work/handoff/check.json
+Both 960 x 540 / 60 fixtures have sound and the requested counts, 5346 and 4608. The check matched all 4608 shared decoded pictures, and I independently matched both files' byte counts and SHA-256 sums to the record. The rehearsal stops at check; no sending is approved or run.
+
+END OF ENTRY 24
