@@ -237,6 +237,7 @@ async function worker(cmd, T) {
     }
   }
   beat()
+  ctx.beat = beat
   const ticking = setInterval(beat, 20000)
   const saying = setInterval(() => {
     try {

@@ -101,6 +101,7 @@ describe('the guide of the render', () => {
     expect(F.TEST_STRETCHES).toHaveLength(2)
     expect(guide).toContain(`the first of ${F.RATES.slice(0, -1).join(', ')} and ${F.RATES.at(-1)} Mbit/s at which the weakest picture lies ${F.RATE_WANTS_DB} dB or more from its source`)
     expect(guide).toContain(`every ${F.CHANNEL_SECONDS / 60} minutes, it reads the Builder's log`)
+    expect(guide).toContain(`When GitHub gives no answer within ${F.CHANNEL_ASK_SECONDS} seconds, the render goes on and asks again after ${F.channelPause(1) / 60} minutes, then every ${F.CHANNEL_SECONDS_MOST / 60} minutes, until GitHub answers.`)
     expect(guide).toContain(`Every ${F.ENTRY_MINUTES} minutes it writes an entry of its own`)
     expect(guide).toContain('`PASS:` with exit code 0, `FAIL:` with exit code 1, `RUNNING:` with exit code 3')
     expect([L.EXIT.PASS, L.EXIT.FAIL, L.EXIT.RUNNING]).toEqual([0, 1, 3])

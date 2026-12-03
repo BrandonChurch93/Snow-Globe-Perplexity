@@ -63,6 +63,39 @@ export function builderNow(clone) {
   }
 }
 
+/** One short question to GitHub before the channel is read: '' when it answers, else what went wrong. */
+export function channelAnswers(clone, { git = R.git, seconds = F.CHANNEL_ASK_SECONDS } = {}) {
+  const r = git(clone, ['ls-remote', '--quiet', '--heads', 'origin'], { timeout: seconds * 1000 })
+  return r.code === 0 ? '' : firstLine(String(r.err ?? '').trim() || String(r.out ?? '').trim() || `git ended with the code ${r.code}`)
+}
+
+/**
+ * When the render's worker reads the channel. Each call gives '' when it is not time, 'read', or 'silent' when GitHub
+ * gave no answer to the one short question: then nothing more is asked this time, and the pause grows.
+ * @param {{ asks: () => string, note?: (line: string) => void, now?: () => number }} with
+ */
+export function channelGate({ asks, note = () => {}, now = Date.now }) {
+  let last = now()
+  let unanswered = 0
+  return (border = false) => {
+    if (!F.channelDue({ since: (now() - last) / 1000, unanswered, border })) return ''
+    last = now()
+    let silent
+    try {
+      silent = asks()
+    } catch (e) {
+      silent = firstLine(e)
+    }
+    if (!silent) {
+      unanswered = 0
+      return 'read'
+    }
+    unanswered += 1
+    note(`GitHub gave no answer this time (${silent}). Nothing more is asked now, the channel is read again in ${F.channelPause(unanswered) / 60} minutes, and the render goes on`)
+    return 'silent'
+  }
+}
+
 // ---------------------------------------------------------------------------------------------------------------------
 // pin
 
@@ -572,7 +605,7 @@ export async function shortTest(ctx, { checkout = readCheckout, builder = builde
 // render: the cut drawn in chunks and encoded piece by piece beside the drawing, then the opening and the two films.
 // A piece is whole when its record holds the floor; its pictures are removed then. What is whole is never made again.
 
-export async function fullRender(ctx, { checkout = readCheckout, builder = builderNow } = {}) {
+export async function fullRender(ctx, { checkout = readCheckout, builder = builderNow, asks = channelAnswers } = {}) {
   const s = standing(ctx, { checkout, builder })
   if (s.refuse) return { pass: false, refused: true, why: s.refuse }
   const { a, marks, stand } = s
@@ -643,7 +676,6 @@ export async function fullRender(ctx, { checkout = readCheckout, builder = build
   let stopSeen = null
   let raiseStop = () => {}
   const stopSignal = new Promise((resolve) => (raiseStop = resolve))
-  let lastRead = Date.now()
   let entryAt = Date.now()
   let entryTime = null
   const onStart = (c) => kids.set(c.pid, c)
@@ -667,10 +699,16 @@ export async function fullRender(ctx, { checkout = readCheckout, builder = build
     }
     return fc
   }
+  const gate = channelGate({ asks: () => asks(s.b.clone), note: (line) => ctx.note(line) })
   /** The channel read as it stands now: a STOP is seen here, and every 30 minutes an entry says where the render stands. */
-  const readChannel = () => {
-    lastRead = Date.now()
+  const readChannel = (border = true) => {
     try {
+      const turn = gate(border)
+      if (!turn) return stopSeen
+      if (turn === 'silent') {
+        progress()
+        return stopSeen
+      }
       const now = builder(a.relay)
       if (now.problem) ctx.note(`the channel could not be read this time: ${now.problem}`)
       else b = now
@@ -682,8 +720,9 @@ export async function fullRender(ctx, { checkout = readCheckout, builder = build
       }
       if (!stop && Date.now() - entryAt >= (ctx.T.entry ? ctx.T.entry * 1000 : F.ENTRY_MINUTES * 60000)) {
         let said
+        ctx.beat?.()
         try {
-          said = R.say({ clone: b.clone, who: 'pc', text: F.progressEntry({ builderN: b.state.last, time: R.mountainTime(), done: count(), total, piecesDone: piecesDone(), pieces: PIECES, secondsPerPicture: paceNow(), ends: fc.seconds > 0 ? R.mountainTime(fc.endsAt) : '' }), tries: 2, patience: 20000 })
+          said = R.say({ clone: b.clone, who: 'pc', text: F.progressEntry({ builderN: b.state.last, time: R.mountainTime(), done: count(), total, piecesDone: piecesDone(), pieces: PIECES, secondsPerPicture: paceNow(), ends: fc.seconds > 0 ? R.mountainTime(fc.endsAt) : '' }), tries: 1, patience: 20000 })
         } catch (e) {
           said = { error: firstLine(e), pushed: false, n: 0 }
         }
@@ -699,9 +738,7 @@ export async function fullRender(ctx, { checkout = readCheckout, builder = build
     }
     return stopSeen
   }
-  const ticker = setInterval(() => {
-    if (Date.now() - lastRead >= F.CHANNEL_SECONDS * 1000) readChannel()
-  }, 15000)
+  const ticker = setInterval(() => readChannel(false), 15000)
   ctx.heartbeatLine = () => {
     const fc = cast()
     return L.heartbeatLine({ done: count(), total, secondsAFrame: paceNow(), leftSeconds: fc.seconds, phase: `${phase}, ${piecesDone()} of ${PIECES} pieces whole` })

@@ -1,4 +1,5 @@
 import fs from 'node:fs'
+import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
@@ -336,5 +337,111 @@ describe('the words pin and approve, with what they read handed to them', () => 
     expect(offline.pass).toBe(true)
     expect(offline.why).toContain('could not be read from GitHub (no line to GitHub)')
     for (const H of made) fs.rmSync(H, { recursive: true, force: true })
+  })
+})
+
+describe('the readings of the channel while the render runs', () => {
+  it('pauses 5 minutes, and 5 more for each reading in a row that GitHub did not answer, 15 at the most', () => {
+    expect([F.CHANNEL_SECONDS, F.CHANNEL_ASK_SECONDS, F.CHANNEL_SECONDS_MOST]).toEqual([300, 20, 900])
+    expect([0, 1, 2, 3, 40].map((n) => F.channelPause(n))).toEqual([300, 600, 900, 900, 900])
+    expect([F.channelPause(), F.channelPause(-3)]).toEqual([300, 300])
+  })
+
+  it('reads at every border while GitHub answers, and lets a border wait for the pause while it does not', () => {
+    expect(F.channelDue({ since: 0, border: true })).toBe(true)
+    expect(F.channelDue({ since: 0 })).toBe(false)
+    expect([F.channelDue({ since: 299.9 }), F.channelDue({ since: 300 })]).toEqual([false, true])
+    expect([F.channelDue({ since: 599, unanswered: 1, border: true }), F.channelDue({ since: 600, unanswered: 1, border: true })]).toEqual([false, true])
+    expect([F.channelDue({ since: 899, unanswered: 7 }), F.channelDue({ since: 900, unanswered: 7 })]).toEqual([false, true])
+  })
+
+  it('asks GitHub once before a reading, and asks nothing more that time when no answer comes', () => {
+    let clock = 0
+    let answer = ''
+    let asked = 0
+    const notes: string[] = []
+    const gate = W.channelGate({ asks: () => (asked++, answer), note: (line: string) => notes.push(line), now: () => clock * 1000 })
+    expect([gate(true), gate(true), asked]).toEqual(['read', 'read', 2])
+    clock += 299
+    expect([gate(), asked]).toEqual(['', 2])
+    clock += 1
+    expect([gate(), asked]).toEqual(['read', 3])
+
+    answer = 'git ls-remote gave no answer in 20 s'
+    expect([gate(true), asked]).toEqual(['silent', 4])
+    expect(notes).toEqual(['GitHub gave no answer this time (git ls-remote gave no answer in 20 s). Nothing more is asked now, the channel is read again in 10 minutes, and the render goes on'])
+    clock += 599
+    expect([gate(true), gate(), asked]).toEqual(['', '', 4])
+    clock += 1
+    expect([gate(), asked]).toEqual(['silent', 5])
+    expect(notes[1]).toContain('read again in 15 minutes')
+    clock += 899
+    expect([gate(true), asked]).toEqual(['', 5])
+    clock += 1
+    expect([gate(true), asked, notes.length]).toEqual(['silent', 6, 3])
+    expect(notes[2]).toContain('read again in 15 minutes')
+
+    answer = ''
+    clock += 900
+    expect([gate(), gate(true), asked, notes.length]).toEqual(['read', 'read', 8, 3])
+    clock += 299
+    expect(gate()).toBe('')
+  })
+
+  it('takes a question that throws as no answer', () => {
+    const notes: string[] = []
+    const gate = W.channelGate({
+      asks: () => {
+        throw new Error('git could not be started\nmore')
+      },
+      note: (line: string) => notes.push(line),
+      now: () => 0,
+    })
+    expect(gate(true)).toBe('silent')
+    expect(notes[0]).toContain('(git could not be started)')
+  })
+
+  it('puts its one question as a listing of the heads with a limit of 20 s, and gives what git said when it fails', () => {
+    const calls: unknown[] = []
+    const git = (code: number, err = '', out = '') => (clone: string, args: string[], options: unknown) => (calls.push([clone, args, options]), { code, out, err })
+    expect(W.channelAnswers('/c', { git: git(0) })).toBe('')
+    expect(calls).toEqual([['/c', ['ls-remote', '--quiet', '--heads', 'origin'], { timeout: 20000 }]])
+    expect(W.channelAnswers('/c', { git: git(128, "fatal: unable to access 'https://github.com/x/y/': Could not resolve host: github.com\n") })).toBe("fatal: unable to access 'https://github.com/x/y/': Could not resolve host: github.com")
+    expect(W.channelAnswers('/c', { git: git(124, 'git ls-remote gave no answer in 20 s') })).toBe('git ls-remote gave no answer in 20 s')
+    expect(W.channelAnswers('/c', { git: git(1) })).toBe('git ended with the code 1')
+    expect(W.channelAnswers('/c', { git: git(0), seconds: 3 })).toBe('')
+    expect(calls.at(-1)).toEqual(['/c', ['ls-remote', '--quiet', '--heads', 'origin'], { timeout: 3000 }])
+  })
+
+  it('gets an answer from a real channel, and ends a question that hangs at its limit', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'handoff-asks-'))
+    const sockets: net.Socket[] = []
+    const mute = net.createServer((socket) => sockets.push(socket))
+    await new Promise<void>((done) => mute.listen(0, '127.0.0.1', () => done()))
+    const kept = { no_proxy: process.env.no_proxy, NO_PROXY: process.env.NO_PROXY }
+    process.env.no_proxy = process.env.NO_PROXY = '127.0.0.1'
+    try {
+      const git = (cwd: string, ...args: string[]) => expect(spawnSync('git', args, { cwd, encoding: 'utf8' }).status).toBe(0)
+      const [origin, clone, lost, hung] = ['origin.git', 'clone', 'lost', 'hung'].map((name) => path.join(dir, name))
+      git(dir, 'init', '--quiet', '--bare', origin)
+      for (const [at, url] of [[clone, origin], [lost, path.join(dir, 'nothing-here.git')], [hung, `http://127.0.0.1:${(mute.address() as net.AddressInfo).port}/channel.git`]]) {
+        git(dir, 'init', '--quiet', at)
+        git(at, 'remote', 'add', 'origin', url)
+      }
+      expect(W.channelAnswers(clone)).toBe('')
+      expect(W.channelAnswers(lost)).toMatch(/nothing-here\.git/)
+      const t0 = Date.now()
+      expect(W.channelAnswers(hung, { seconds: 2 })).toBe('git ls-remote gave no answer in 2 s')
+      expect(Date.now() - t0).toBeGreaterThanOrEqual(1900)
+      expect(Date.now() - t0).toBeLessThan(10000)
+    } finally {
+      for (const key of ['no_proxy', 'NO_PROXY'] as const) {
+        if (kept[key] === undefined) delete process.env[key]
+        else process.env[key] = kept[key]
+      }
+      for (const socket of sockets) socket.destroy()
+      await new Promise<void>((done) => mute.close(() => done()))
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
   })
 })

@@ -33,6 +33,12 @@ export const OPENING_SECONDS_A_PICTURE = 2
 export const JOIN_SECONDS = 900
 export const OPENING_SILENT_SECONDS = 10800
 export const CHANNEL_SECONDS = 300
+export const CHANNEL_ASK_SECONDS = 20
+export const CHANNEL_SECONDS_MOST = 900
+/** The seconds between two readings of the channel: 300, and 300 more for each reading in a row that GitHub did not answer, 900 at the most. */
+export const channelPause = (unanswered = 0) => Math.min(CHANNEL_SECONDS * (1 + Math.max(0, unanswered)), CHANNEL_SECONDS_MOST)
+/** Whether the channel is read now, `since` seconds after the last reading. At a border of the work it is read at once, but not while GitHub gives no answer: then a border waits for the pause as well. */
+export const channelDue = ({ since, unanswered = 0, border = false }) => (border && unanswered === 0) || since >= channelPause(unanswered)
 // the weakest pictures of the delivered finals against their sources, by the records of their pieces (38.97, 39.51 and
 // 39.66 dB at 1920 x 1080 and 20 Mbit/s): the pieces that hold them are made first, and their pictures are kept until
 // all of them hold the floor, so that a higher rate, where one is needed, costs an encode and no drawing

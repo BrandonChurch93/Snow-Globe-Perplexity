@@ -105,7 +105,7 @@ Run this line again and again while it ends with `RUNNING:`. The render takes ho
 What the work in the background does by itself:
 
 - It draws the cut chunk by chunk, a chunk being a few minutes of drawing, the hardest takes first. It encodes each take beside the drawing as soon as its pictures are there. A take that is encoded and proven is a piece, and its pictures are removed then. What is whole is never made again, so a render that was ended goes on where it stood.
-- Between two chunks, and every 5 minutes, it reads the Builder's log from GitHub. A `STOP` in a Builder entry ends the render at the next chunk.
+- Between two chunks, and every 5 minutes, it reads the Builder's log from GitHub. A `STOP` in a Builder entry ends the render at the next chunk. When GitHub gives no answer within 20 seconds, the render goes on and asks again after 10 minutes, then every 15 minutes, until GitHub answers.
 - Every 30 minutes it writes an entry of its own into the channel: the pictures drawn, the seconds a picture, the pieces done, and the hour it expects to end. You write no entry of your own while the line says `RUNNING:`.
 - After the cut it makes the opening, joins the two files and ends.
 
