@@ -5,7 +5,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { config } from '../src/config'
 import { reveal } from '../src/app/app'
 import { FRAME, baseSide, edges, framingOfRig, livePath, liveRig, margins, roomUnder, shakeReach } from '../src/app/framing'
-import { Drag, Look, MotionShake, TOUCH, stirAxis } from '../src/app/gestures'
+import { Drag, Look, MotionShake, TOUCH, stirAxis, type Stir } from '../src/app/gestures'
 import { INTERFACE_STATES, createOverlay } from '../src/app/overlay'
 import { Autopilot, LoopPlayer } from '../src/app/players'
 import { createProbe, pickLevel, slowest, type ProbeHost } from '../src/app/probe'
@@ -562,15 +562,120 @@ describe('touch', () => {
     expect(look.pitch).toBeCloseTo(0, 6)
   })
 
-  it('a fast drag stirs along its direction and hardly turns the view', () => {
-    const slow = drag(0.4 * ref, 300).look
-    const { look, stirs } = drag(6 * ref, 300)
-    expect(stirs.length).toBeGreaterThan(0)
-    for (const s of stirs) {
+  // Order 653, part 1: a held drag turns the view at every speed of the hand.
+  const turnOf = (px: number): number => (2 * config.live.orbitYawDeg * TOUCH.turnShare * px) / ref
+  const SPEEDS = [0.05, 0.4, 1, TOUCH.lookBelow, 1.5, TOUCH.stirAbove, 2.2, 6, 20]
+  const RATES = [60, 125, 1000]
+  /** A held drag of exactly `px` to the right and `rise` up, at `v` short sides a second and `hz` moves a second. */
+  const held = (v: number, hz: number, px: number, rise = 0, look = new Look()) => {
+    const d = new Drag(look)
+    d.down(100, 300, 0, ref)
+    const stirs: Stir[] = []
+    const yaws: number[] = []
+    for (let k = 1; ; k++) {
+      const gone = Math.min(px, v * ref * (k / hz))
+      const s = d.move(100 + gone, 300 - (rise * gone) / px, k / hz)
+      if (s) stirs.push(s)
+      yaws.push(look.yaw)
+      if (gone >= px) break
+    }
+    return { look, stirs, yaws, drag: d }
+  }
+
+  it('turns the view by the same angle for the same distance of the pointer at every speed and every rate of moves', () => {
+    const px = 150
+    for (const hz of RATES)
+      for (const v of SPEEDS) {
+        const { look } = held(v, hz, px, -20)
+        expect(look.yaw, `${v} short sides a second at ${hz} moves a second`).toBeCloseTo(-turnOf(px), 9)
+        expect(look.pitch, `${v} short sides a second at ${hz} moves a second`).toBeCloseTo(turnOf(20), 9)
+      }
+  })
+
+  it('turns from the first pixel, and no move of a drag at any speed turns the view by less than its share', () => {
+    for (const hz of RATES)
+      for (const v of SPEEDS) {
+        const look = new Look()
+        const d = new Drag(look)
+        d.down(100, 300, 0, ref)
+        d.move(101, 300, 1 / hz)
+        expect(look.yaw).toBeCloseTo(-turnOf(1), 12)
+        d.up()
+        const { yaws } = held(v, hz, 150)
+        const step = Math.min(150, (v * ref) / hz)
+        yaws.forEach((y, i) => expect(y, `${v} at ${hz}, move ${i + 1}`).toBeCloseTo(-turnOf(Math.min(150, step * (i + 1))), 9))
+      }
+  })
+
+  it('a fast drag stirs along its direction on top of the turn, never instead of it', () => {
+    const slow = held(0.4, 120, 150)
+    const fast = held(6, 120, 150)
+    expect(slow.stirs).toEqual([])
+    expect(fast.stirs.length).toBeGreaterThan(0)
+    for (const s of fast.stirs) {
       expect(s.x).toBeGreaterThan(0.95)
       expect(Math.abs(s.y)).toBeLessThan(0.2)
     }
-    expect(Math.abs(look.yaw)).toBeLessThan(Math.abs(slow.yaw) * 0.35)
+    expect(fast.look.yaw).toBeCloseTo(slow.look.yaw, 9)
+    expect(fast.look.yaw).toBeCloseTo(-turnOf(150), 9)
+  })
+
+  it('a slow drag turns and carries on exactly as it did before a quick one turned as well', () => {
+    // What the drag did before Order 653, below the speed at which its turn began to fade: the plain sum of its moves.
+    for (const v of [0.05, 0.4, 1, TOUCH.lookBelow * 0.99]) {
+      const { look, yaws, drag: d } = held(v, 120, 150)
+      const step = (v * ref) / 120
+      let yaw = 0
+      let vy = 0
+      const perPx = (2 * config.live.orbitYawDeg * TOUCH.turnShare) / ref
+      yaws.forEach((y, i) => {
+        const dx = Math.min(150, step * (i + 1)) - Math.min(150, step * i)
+        const to = yaw + -dx * perPx * 1
+        vy += ((to - yaw) / (1 / 120) - vy) * Math.min(1, 1 / 120 / TOUCH.smoothSeconds)
+        yaw = to
+        expect(y).toBeCloseTo(yaw, 9)
+      })
+      d.up()
+      const after = new Look()
+      after.yaw = yaw
+      ;(after as unknown as { vy: number }).vy = vy
+      for (let i = 0; i < 90; i++) {
+        look.tick(1 / 60)
+        after.tick(1 / 60)
+        expect(look.yaw).toBeCloseTo(after.yaw, 9)
+      }
+    }
+  })
+
+  it('a quick drag that is let go carries on no harder than the quickest slow one, and comes back to the front', () => {
+    // The most a view is let go with, in degrees a second: what a drag at `lookBelow` gives it.
+    const most = TOUCH.lookBelow * 2 * config.live.orbitYawDeg * TOUCH.turnShare
+    /** How far past the place it was let go at a view goes on, and where it ends, over ten seconds of frames. */
+    const letGo = (look: Look): { past: number; end: number } => {
+      const at = look.yaw
+      let past = 0
+      for (let i = 0; i < 600; i++) {
+        look.tick(1 / 60)
+        past = Math.max(past, at - look.yaw)
+        expect(Math.abs(look.yaw)).toBeLessThanOrEqual(config.live.orbitYawDeg)
+      }
+      return { past, end: look.yaw }
+    }
+    const capped = new Look()
+    capped.yaw = -turnOf(60)
+    ;(capped as unknown as { vy: number }).vy = -most
+    const cap = letGo(capped)
+    expect(cap.past).toBeGreaterThan(1)
+    expect(cap.past).toBeLessThan(config.live.orbitYawDeg - turnOf(60))
+    for (const hz of RATES)
+      for (const v of [TOUCH.lookBelow * 0.99, TOUCH.stirAbove, 2.2, 6, 20]) {
+        const { look, drag: d } = held(v, hz, 60)
+        expect(look.yaw).toBeCloseTo(-turnOf(60), 9)
+        d.up()
+        const free = letGo(look)
+        expect(free.past, `${v} short sides a second at ${hz} moves a second`).toBeLessThanOrEqual(cap.past + 1e-9)
+        expect(Math.abs(free.end)).toBeLessThan(0.01)
+      }
   })
 
   it('a fast drag feeds the liquid while the pointer is down: many small pushes from the moment it is quick, and none at the release', () => {
@@ -1533,13 +1638,15 @@ describe('the scripted replays of the app', () => {
     expect(s.run.session.shakes).toBe(0)
   })
 
-  it('stirs once with a quick drag, in small pushes while the pointer is down, and leaves the season and the camera where they were', () => {
+  it('stirs once with a quick drag, in small pushes while the pointer is down, turns the camera with it, and leaves the season where it was and the camera at the front again', () => {
     const s = play('stir')
     const down = s.plan.events[0]!.frame
     const up = s.plan.events[1]!.frame
     s.run.advanceTo(down + 4)
     expect(s.sim.stirred.length).toBeGreaterThan(0)
     s.run.advanceTo(up)
+    // Order 653, part 1: the quick drag turns the camera as far as a slow one over the same way, up to the stop of the orbit.
+    expect(Math.abs(s.run.record().yawDeg)).toBeCloseTo(Math.min(config.live.orbitYawDeg, 2 * config.live.orbitYawDeg * TOUCH.turnShare * SCRIPT.stirShare), 6)
     const fed = s.sim.stirred.length
     expect(fed).toBeGreaterThan(4)
     const rates = s.sim.stirred.map((p) => Math.hypot(...p))

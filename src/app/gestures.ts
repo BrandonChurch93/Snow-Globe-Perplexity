@@ -21,10 +21,11 @@ export const TOUCH = {
 }
 
 const clamp = (v: number, lo: number, hi: number): number => (v < lo ? lo : v > hi ? hi : v)
-const step = (lo: number, hi: number, v: number): number => {
-  const u = clamp((v - lo) / (hi - lo), 0, 1)
-  return u * u * (3 - 2 * u)
-}
+/** The degrees a drag across the whole short side turns the view by, at every speed of the hand. */
+const TURN = 2 * L.orbitYawDeg * TOUCH.turnShare
+/** The most a view carries on with when it is let go, in degrees a second: what a drag at `lookBelow` gives it. A quicker
+ * hand turns the view as far as a slow one while it holds, and lets it go no harder than that. */
+const CARRY = TOUCH.lookBelow * TURN
 
 export class Look {
   yaw = 0
@@ -45,8 +46,8 @@ export class Look {
     const p = clamp(this.pitch + dPitch, this.lowest, this.highest)
     if (dt > 0) {
       const w = Math.min(1, dt / TOUCH.smoothSeconds)
-      this.vy += ((y - this.yaw) / dt - this.vy) * w
-      this.vp += ((p - this.pitch) / dt - this.vp) * w
+      this.vy = clamp(this.vy + ((y - this.yaw) / dt - this.vy) * w, -CARRY, CARRY)
+      this.vp = clamp(this.vp + ((p - this.pitch) / dt - this.vp) * w, -CARRY, CARRY)
     }
     this.yaw = y
     this.pitch = p
@@ -81,9 +82,11 @@ export interface Stir {
 
 const noRun = (): { len: number; dx: number; dy: number; peak: number; begun: boolean } => ({ len: 0, dx: 0, dy: 0, peak: 0, begun: false })
 
-/** A quick drag feeds the liquid while the pointer is down: each move gives a small push along the way the pointer went,
- * as large as the share of the short side it crossed. A full stir (`stirRate`) is a drag across `stirSpan` of the short side
- * at full speed; a hold has `stirMost` stirs to give and earns one back in `stirRestSeconds`. */
+/** A held drag turns the view at every speed of the hand: the same angle for the same distance of the pointer, from the
+ * first pixel. A quick drag (above `stirAbove` short sides a second) feeds the liquid as well, on top of the turn and never
+ * instead of it: each move gives a small push along the way the pointer went, as large as the share of the short side it
+ * crossed. A full stir (`stirRate`) is a drag across `stirSpan` of the short side at full speed; a hold has `stirMost` stirs
+ * to give and earns one back in `stirRestSeconds`. Below `lookBelow` a run of stirring is over. */
 export class Drag {
   private x = 0
   private y = 0
@@ -123,9 +126,8 @@ export class Drag {
     const now = d / dt / this.ref
     this.speed += (now - this.speed) * Math.min(1, dt / TOUCH.smoothSeconds)
     this.fed = Math.max(0, this.fed - (dt * TOUCH.stirMost) / TOUCH.stirRestSeconds)
-    const slow = 1 - step(TOUCH.lookBelow, TOUCH.stirAbove, this.speed)
-    const perPx = (2 * L.orbitYawDeg * TOUCH.turnShare) / this.ref
-    this.look.turn(-dx * perPx * slow, dy * perPx * slow, dt)
+    const perPx = TURN / this.ref
+    this.look.turn(-dx * perPx, dy * perPx, dt)
     if (this.speed < TOUCH.stirAbove) {
       if (this.speed < TOUCH.lookBelow) this.run = noRun()
       return null
