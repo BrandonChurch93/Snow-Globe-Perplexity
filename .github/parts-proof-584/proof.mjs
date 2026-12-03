@@ -1,7 +1,8 @@
 // Order 584, Ruling 598 point 6: film-parts on a hosted Windows machine. This file lives on the rehearsal branch
 // alone. It runs the tool as a hand would, by its command line, and writes down what it measured. It ends with
 // code 0 whatever happened: a red run sends a mail. Every finding is a line that begins with MEASURED or PROBLEM.
-// It prints no setting of git, no environment and no word of access.
+// It prints no environment and no word of access, and of git's settings core.longpaths alone. (What git says of
+// hooks in a git folder of the tool is asked and printed by order644.mjs beside this file.)
 import { spawn, spawnSync } from 'node:child_process'
 import { createCipheriv, createHash } from 'node:crypto'
 import fs from 'node:fs'
