@@ -70,7 +70,7 @@ describe('the lines of stage zero, out of the two texts', () => {
       `git -C C:\\render\\snow-globe-4k\\film fetch --depth 1 origin ${'a'.repeat(40)}`,
       `git -C C:\\render\\snow-globe-4k\\film checkout --detach ${'a'.repeat(40)}`,
       'Set-Location C:\\render\\snow-globe-4k\\film; npm.cmd ci --no-audit --no-fund --cache C:\\render\\snow-globe-4k\\programs\\npm-cache',
-      'Set-Location C:\\render\\snow-globe-4k\\film; npm.cmd run build',
+      'Set-Location C:\\render\\snow-globe-4k\\film; npm.cmd run build --cache C:\\render\\snow-globe-4k\\programs\\npm-cache',
       'Get-Content C:\\render\\snow-globe-4k\\film\\dist\\build.json',
       'git -C C:\\render\\snow-globe-4k\\film status --porcelain',
     ])

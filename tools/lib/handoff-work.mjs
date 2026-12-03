@@ -505,7 +505,7 @@ export async function setup(ctx) {
   const known = steps.length > 0 && steps.every((s) => (s[0] === 'node' && s[1]) || bin[s[0]])
   if (!known) {
     ctx.say('building (npm run build)')
-    const r = await runFile(ctx, process.execPath, [npm, 'run', 'build'])
+    const r = await runFile(ctx, process.execPath, [npm, 'run', 'build', ...cache])
     if (r.code !== 0) return { pass: false, why: `the build failed (npm run build ended with code ${r.code}). Its last lines:\n${lastLines(r)}` }
   } else {
     for (const s of steps) {

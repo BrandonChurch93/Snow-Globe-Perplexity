@@ -288,4 +288,10 @@ describe("npm's cache", () => {
     expect(X.npmCacheDir(path.join('r', 'clone'), '')).toBe('')
     expect(X.npmCacheDir(path.join('r', 'clone'), path.join('r', 'programs'))).toBe(path.join('r', 'programs', 'npm-cache'))
   })
+
+  it('is named in every line of npm that setup runs, the build as well, so that npm lays its log nowhere else', () => {
+    const lines = fs.readFileSync(path.resolve('tools', 'lib', 'handoff-work.mjs'), 'utf8').split('\n').filter((l) => l.includes("[npm, '"))
+    expect(lines.map((l) => l.match(/\[npm, '(\w+)'/)?.[1])).toEqual(['ci', 'run'])
+    for (const l of lines) expect(l).toContain(', ...cache])')
+  })
 })

@@ -25,7 +25,7 @@ describe('the stand in for the PC: the lines of the two texts on this machine', 
     expect(film).toHaveLength(9)
     expect(film[3]).toBe('git -C C:\\render\\snow-globe-4k\\film fetch --depth 1 origin {{TOOL_COMMIT}}')
     expect(film[5]).toMatch(/^Set-Location C:\\render\\snow-globe-4k\\film; npm\.cmd ci /)
-    expect(film[6]).toBe('Set-Location C:\\render\\snow-globe-4k\\film; npm.cmd run build')
+    expect(film[6]).toBe('Set-Location C:\\render\\snow-globe-4k\\film; npm.cmd run build --cache C:\\render\\snow-globe-4k\\programs\\npm-cache')
     expect(film[7]).toBe('Get-Content C:\\render\\snow-globe-4k\\film\\dist\\build.json')
     expect(film[8]).toBe('git -C C:\\render\\snow-globe-4k\\film status --porcelain')
     const send = linesUnder(page, alone, 4)
