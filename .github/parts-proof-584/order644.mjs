@@ -20,6 +20,12 @@
 //
 // THREE, WRITTEN THROUGH (MUST TWO c). What this system answers when a folder is to be written through, in
 // each of the two ways the library tries, and what the library's function makes of it.
+//
+// FOUR, THE HOME FOLDER OF THE USER (run 16 found the name AppData in an empty home folder after a send). What
+// the PowerShell that reads the hour writes into the home folder of the user: in a home folder that was empty,
+// after one reading by the tool's function, after ten more, and after PowerShell was started with nothing to
+// do; and in the home folder of this machine's own user, the names and times of PowerShell's folder before and
+// after one reading. Names, sizes and times alone are printed, nothing that lies in a file.
 import { spawn, spawnSync } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
 import fs from 'node:fs'
@@ -412,6 +418,102 @@ function through(P, base) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
+// FOUR, the home folder of the user
+
+/** All that lies in a folder, by its paths from that folder: a file with its bytes, a folder with a stroke. */
+function treeOf(dir) {
+  const all = []
+  const walk = (d, rel) => {
+    for (const e of fs.readdirSync(d, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
+      const r = rel ? `${rel}/${e.name}` : e.name
+      if (e.isDirectory()) {
+        all.push(`${r}/`)
+        walk(path.join(d, e.name), r)
+      } else {
+        let bytes = '?'
+        try {
+          bytes = fs.statSync(path.join(d, e.name)).size
+        } catch {
+          // it went meanwhile
+        }
+        all.push(`${r} (${bytes} bytes)`)
+      }
+    }
+  }
+  walk(dir, '')
+  return all
+}
+
+function theHome(P, base) {
+  note('--- FOUR, what the reading of the hour leaves in the home folder of the user')
+  const homeEnv = (home) => {
+    const env = {}
+    for (const [k, v] of Object.entries(process.env)) if (v !== undefined && !/^(HOME|USERPROFILE|HOMEDRIVE|HOMEPATH)$/i.test(k)) env[k] = v
+    return Object.assign(env, { HOME: home, USERPROFILE: home })
+  }
+  // one program that reads the hour at which it began itself, by the tool's own function, so many times
+  const reader = (times) => ['--input-type=module', '-e', [`import * as P from ${JSON.stringify(pathToFileURL(LIB).href)}`, `const seen = new Set()`, `for (let i = 0; i < ${times}; i++) seen.add(String(P.beganOf(process.pid)))`, `process.stdout.write([...seen].join(' | '))`].join('\n')]
+  const read = (home, times) => {
+    const t0 = process.hrtime.bigint()
+    const r = spawnSync(process.execPath, reader(times), { encoding: 'utf8', env: homeEnv(home), windowsHide: true, timeout: 300000 })
+    return { code: r.status, value: short(r.stdout, 200), ms: msSince(t0) }
+  }
+  const empty = (name) => {
+    const dir = path.join(base, name)
+    fs.mkdirSync(dir, { recursive: true })
+    return dir
+  }
+
+  // 1. a home folder that was empty, one reading
+  const one = empty('home-one-reading')
+  const r1 = read(one, 1)
+  const t1 = treeOf(one)
+  note(`${r1.code === 0 && r1.value && r1.value !== 'null' ? 'MEASURED' : 'PROBLEM'}: a program whose home folder is an empty folder of this proof reads the hour at which it began once, by the tool's function: code ${r1.code}, the reading gave ${r1.value || 'nothing'}, ${r1.ms.toFixed(0)} ms for the program in all. The home folder then holds ${t1.length} names: ${t1.join(', ') || 'none'}`)
+  // 2. ten more readings into the same folder: does it grow
+  const r2 = read(one, 10)
+  const t2 = treeOf(one)
+  const came = t2.filter((n) => !t1.includes(n))
+  note(`${r2.code === 0 && r2.value && !r2.value.includes('|') && r2.value !== 'null' ? 'MEASURED' : 'PROBLEM'}: ten more readings in a second program with the same home folder: code ${r2.code}, one value (${r2.value || 'nothing'}), ${r2.ms.toFixed(0)} ms in all. The home folder then holds ${t2.length} names; new or of another size: ${came.join(', ') || 'none'}`)
+  const top = fs.readdirSync(one)
+  note(`${top.every((n) => WIN && n === 'AppData') ? 'MEASURED' : 'PROBLEM'}: the names at the top of that home folder: ${top.join(', ') || 'none'}${WIN ? '' : ` (${process.platform}: nothing is started for the reading, and nothing may lie there)`}`)
+
+  if (!WIN) return
+  const ps = path.join(process.env.SystemRoot || process.env.windir || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
+  // 3. PowerShell started with nothing to do, in another empty home folder: is it PowerShell's start as such
+  const idle = empty('home-powershell-alone')
+  const t0 = process.hrtime.bigint()
+  const r3 = spawnSync(ps, ['-NoProfile', '-NonInteractive', '-NoLogo', '-Command', 'exit 0'], { stdio: ['ignore', 'pipe', 'ignore'], encoding: 'utf8', env: homeEnv(idle), windowsHide: true, timeout: 120000 })
+  const t3 = treeOf(idle)
+  measured(`the same PowerShell started by this proof with nothing to do ("exit 0"), its home folder another empty folder: code ${r3.status} after ${msSince(t0).toFixed(0)} ms. That home folder then holds ${t3.length} names: ${t3.join(', ') || 'none'}`)
+
+  // 4. the home folder of this machine's own user: PowerShell's folder there, before and after one reading
+  const real = process.env.USERPROFILE
+  const own = real ? path.join(real, 'AppData', 'Local', 'Microsoft', 'Windows', 'PowerShell') : null
+  const look = () => {
+    if (!own || !fs.existsSync(own)) return null
+    return fs.readdirSync(own, { withFileTypes: true }).map((e) => {
+      let st = null
+      try {
+        st = fs.statSync(path.join(own, e.name))
+      } catch {
+        // it went meanwhile
+      }
+      return `${e.name}${e.isDirectory() ? '/' : ''} (${st ? `${st.size} bytes, changed ${st.mtime.toISOString()}` : 'not readable'})`
+    }).sort()
+  }
+  const before = look()
+  const mine = P.beganOf(process.pid)
+  const after = look()
+  if (before === null && after === null) measured(`the home folder of this machine's own user holds no folder AppData\\Local\\Microsoft\\Windows\\PowerShell, before and after one reading (${mine})`)
+  else {
+    const b = before ?? []
+    const a = after ?? []
+    const changed = a.filter((n) => !b.includes(n))
+    measured(`the home folder of this machine's own user ${before === null ? 'held no folder' : 'already held the folder'} AppData\\Local\\Microsoft\\Windows\\PowerShell before the reading${before === null ? '' : `, with ${b.length} names: ${b.join(', ') || 'none'}`}. After one reading by the tool's function (${mine}) it holds ${a.length} names; new or changed by that reading: ${changed.join(', ') || 'none'}`)
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
 
 if (process.argv[2] === 'hooked') {
   try {
@@ -436,6 +538,7 @@ if (P) {
     ['hooks', () => theHooks(BASE)],
     ['hour', () => theHour(P)],
     ['through', () => through(P, BASE)],
+    ['home', () => theHome(P, BASE)],
   ]) {
     if (!all && !want.includes(name)) continue
     try {
