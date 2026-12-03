@@ -1,0 +1,46 @@
+{
+ "format": "film-parts/1",
+ "tool": {
+  "name": "film-parts",
+  "version": "1.4.4",
+  "commit": "a5d2a76de396a2ff14883079288f2f86c32be74b"
+ },
+ "pin": "49d65524465c41336350f00fb5a2e24700562e7c",
+ "engine": "62116dac6f36b935",
+ "planSha256": "f2af03666bd6ac307fce62e618dae395e2b28eab2a642dec1e8edd7ffdc1e5d8",
+ "partBytes": 47185920,
+ "bytes": 54168947,
+ "parts": 2,
+ "files": [
+  {
+   "name": "Snow Globe Seasons - With Prompt - 960x540 (tool test).mp4",
+   "dir": "01-snow-globe-seasons-with-prompt-960x540-tool-test-mp4",
+   "bytes": 27652519,
+   "sha256": "eeb9c7b1fdc644f723b1c7513c38c0551563aeff851275cc59c0cc6495c3d1e9",
+   "parts": [
+    {
+     "n": 1,
+     "name": "00001.part",
+     "bytes": 27652519,
+     "sha256": "eeb9c7b1fdc644f723b1c7513c38c0551563aeff851275cc59c0cc6495c3d1e9",
+     "blob": "4cc4e00ae912e6db6672f04b70dcb0f0dd0ec9c7"
+    }
+   ]
+  },
+  {
+   "name": "Snow Globe Seasons - Without Prompt - 960x540 (tool test).mp4",
+   "dir": "02-snow-globe-seasons-without-prompt-960x540-tool-test-mp4",
+   "bytes": 26516428,
+   "sha256": "9209073ea804fb98b9fa82e3ca3071e8733fd63e9e7d4c46854f400298c16ba7",
+   "parts": [
+    {
+     "n": 1,
+     "name": "00001.part",
+     "bytes": 26516428,
+     "sha256": "9209073ea804fb98b9fa82e3ca3071e8733fd63e9e7d4c46854f400298c16ba7",
+     "blob": "11f36818e906cf0b6e6f54e77d1261e2a1d4b05b"
+    }
+   ]
+  }
+ ]
+}
