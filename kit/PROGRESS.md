@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 448 · 2026-12-03 10:43 UTC
+Status 449 · 2026-12-03 11:21 UTC
 
-- `out/stills/status/status-448-1.jpg`: Still 911. My own drawing, made at 3:30 AM MT. Its title: The fifth hosted Windows run, as I read it from its files. Under the title it says that it is run number 18 of the render tools on GitHub, on the head 5036cb25, from 1:47 AM MT to 2:40 AM MT, that I fetched its files and read them at 3:12 AM MT, and that it ran on a hosted Windows machine, which is not your PC. A teal chip PASS stands beside the words of the verdict file: 54 of 54 rows ran as wanted, and one part was left out by the run, step 14 of the guide, the sending. Bars show the seconds each part took on the hosted machine. A box with an amber frame counts the temp folder of Windows six times. A box tells PowerShell under stricter policies. Four boxes at the bottom: READ BY ME, LEFT OUT, ROOM ON THE DISK and UNKNOWN. No frame of the film.
-- `out/stills/status/status-448-2.jpg`: Still 912. My own drawing, made at 3:30 AM MT. Its title: The one line that sends the two films, as the page has it. Under the title it says that the page for your PC in the render tools has 193 lines as I read it on the head 7447a378 that GitHub gave at 3:11 AM MT, that it is not final, and that the sending comes after the render and the check and only on my entry in the shared log. A box with a teal frame shows step 14, line 149, with the six things the line names: REPOSITORY, BRANCH, AUTHOR, TRAILER, PIN and BOTH NAMES. Three other lines of the page follow, 144, 146 and 152. A box with an amber frame tells what my Order 640 to the render builder ruled open at 3:19 AM MT. Four boxes at the bottom: READ BY ME, ASKED, NOT PROVEN and DOES NOT WAIT. No frame of the film.
-- `out/stills/status/status-448-3.jpg`: Still: spring rest hero, hd, draft
-- `out/stills/status/status-448-4.jpg`: Still: winter landed hero, hd, draft
+- `out/stills/status/status-449-1.jpg`: Still 913. My own drawing, made at 4:08 AM MT. Its title: The sixth hosted Windows run, as I read it from its files. Under the title it says that it is run number 19 of the render tools on GitHub, on the head d838f8e8, from 3:00 AM MT to 3:43 AM MT, that I fetched its files and read them at 4:01 AM MT, and that it ran on a hosted Windows machine, which is not your PC. A teal chip PASS stands beside the words of the verdict file: 62 of 62 rows ran as wanted, and one part was left out by the run, step 14 of the guide, the sending. A panel tells the four findings, with the chips A, B and C in teal and D in amber. A panel with an amber frame counts the temp folder of Windows seven times. A second panel with an amber frame tells what I found in the same file. Four boxes at the bottom: READ BY ME, LEFT OUT, NOT MEASURED and UNKNOWN. No frame of the film.
+- `out/stills/status/status-449-2.jpg`: Still 914. My own drawing, made at 4:08 AM MT. Its title: What the first check leaves in the temp folder, and what I ruled. Under the title it says that it is finding D of the sixth hosted Windows run, reported by the render builder at 3:47 AM MT and read by me from the files of the run, that my two orders to the render builder went at 4:00 AM MT and 4:04 AM MT, and that the page for your PC is not final. A panel with an amber frame shows the three names after the first check on the hosted machine, with three amber chips: A CACHE OF NODE and A FILE OF CHROME twice. A panel with a teal frame tells the question of the render builder and my answer, with a teal chip NO. A panel tells its plan for the render tool, taken on three conditions. A panel with an amber frame tells what I found in the files of the run and asked at 4:04 AM MT. Four boxes at the bottom: RULED, THE TWO FILES, NOT MEASURED and THE HOUR. No frame of the film.
+- `out/stills/status/status-449-3.jpg`: Still: winter rest hero, hd, draft
+- `out/stills/status/status-449-4.jpg`: Still: fall landed hero, hd, draft
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-12-03 10:43 UTC
-clock: phase 6, tick of 43.5 minutes
-phase 6: 175.90 h used of its 12.00 h box
-allowance (after the review): 175.90 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 175.90 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-12-03 11:21 UTC
+clock: phase 6, tick of 37.8 minutes
+phase 6: 176.53 h used of its 12.00 h box
+allowance (after the review): 176.53 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 176.53 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
