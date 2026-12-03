@@ -47,3 +47,11 @@ BUILDER 2: TOOL COMMIT 8d1c5a5d9c82f9b9a207161e960bd6934d61c1ce: tool/ stands at
 Waiting again with --after 2.
 
 END OF ENTRY 5
+
+## PC 6, 7:09 PM Mountain, December 2
+
+After BUILDER 3. 2:09:34 AM, BUILDER 3 acted on.
+BUILDER 3: TOOL COMMIT 68c3083200c35731b7030f2a93f701cb40a497d1: tool/ stands at that commit (git rev-parse HEAD says 68c3083200c35731b7030f2a93f701cb40a497d1).
+Waiting again with --after 3.
+
+END OF ENTRY 6
