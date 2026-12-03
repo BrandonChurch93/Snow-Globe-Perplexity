@@ -2925,3 +2925,141 @@ describe('film-parts: a folder of its own is taken away with all that still arri
     expect(fs.readdirSync(scratch)).toEqual([])
   })
 })
+
+/**
+ * A folder that the system will not let go, and the call that lets it go again. Windows does not remove a folder
+ * in which a program stands; elsewhere a folder that may not be written in keeps what it holds.
+ */
+function holdFolder(dir: string): () => Promise<void> {
+  if (process.platform === 'win32') {
+    const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 600000)'], { cwd: dir, stdio: 'ignore' })
+    return async () => {
+      const ended = new Promise((r) => child.once('exit', r))
+      child.kill()
+      await ended
+    }
+  }
+  fs.chmodSync(dir, 0o555)
+  return async () => fs.chmodSync(dir, 0o755)
+}
+
+describe('film-parts: tidying up never takes the place of a call\'s answer', () => {
+  // (a folder cannot be held against the one who may do everything)
+  const can = process.platform === 'win32' || process.getuid?.() !== 0
+
+  it.runIf(can)('a scratch folder that the system does not let go stays and is named beside the answer: DONE stays DONE, a refusal keeps its code and its line', async () => {
+    const { origin, f } = await theSending()
+    const root = room()
+    const scratch = path.join(root, 'scratch')
+    const name = 'Snow Globe - With Prompt - 3840x2160.mp4'
+    const releases: (() => Promise<void>)[] = []
+    /** git as it is; after its fetch number `at` the folder that this fetch filled is held */
+    const holding = (at: number): Git => {
+      let fetches = 0
+      return async (args, o) => {
+        const r = await P.runGit(args, o)
+        if (word(args) === 'fetch' && ++fetches === at) releases.push(holdFolder(path.join(o.gitDir, 'objects')))
+        return r
+      }
+    }
+    try {
+      // 1. sums proves every part and says DONE; the folder that stayed is named beside it, and it is there
+      const r: any = await P.sums({ repo: origin, branch: BRANCH, scratch, git: holding(1), tidyMs: 300 })
+      expect(r).toMatchObject({ ok: true, state: 'DONE', parts: 8, partsProven: 8 })
+      expect(r.note).toMatch(/^the scratch folder .* could not be taken away: the system says E[A-Z]+ at [a-z]+\. It stays where it is, which costs room and nothing else$/)
+      expect(r.leftBehind.length).toBe(1)
+      expect(r.note).toContain(r.leftBehind[0])
+      expect(fs.existsSync(path.join(r.leftBehind[0], 'tip', 'objects'))).toBe(true)
+
+      // 2. a refusal keeps its own code and its own line; what stayed is said behind it
+      const e = await refused(P.sums({ repo: origin, branch: BRANCH, scratch, manifestSha256: '0'.repeat(64), git: holding(1), tidyMs: 300 }))
+      expect(e.code).toBe(P.CODE.MANIFEST)
+      expect(e.code).toBe(30)
+      expect(e.message).toMatch(/^the branch .* holds the manifest [0-9a-f]{64}, not the manifest 0{64} that was named/)
+      expect(e.message).toMatch(/No part of it was fetched\. the scratch folder .* could not be taken away: the system says E[A-Z]+ at [a-z]+\./)
+      expect((e.more as any).leftBehind.length).toBe(1)
+
+      // 3. join: the film is whole and named, DONE, and the folder that stayed is named beside it
+      const out = path.join(root, 'with.mp4')
+      const j: any = await P.join({ repo: origin, branch: BRANCH, name, out, scratch, git: holding(1), tidyMs: 300 })
+      expect(j).toMatchObject({ ok: true, state: 'DONE', partsFetched: 4 })
+      expect(j.note).toMatch(/could not be taken away/)
+      expect(fs.readFileSync(out).equals(f.files.get(name)!)).toBe(true)
+      expect(fs.readdirSync(root).filter((n) => n.startsWith('with.mp4'))).toEqual(['with.mp4'])
+
+      // 4. the command beside it, in a scratch place where nothing is held: code 0, DONE, and no note
+      const c = cli(['sums', '--repo', origin, '--branch', BRANCH, '--scratch', path.join(root, 'scratch-cli')])
+      expect(c.code).toBe(0)
+      expect(c.last).toMatchObject({ ok: true, state: 'DONE' })
+      expect(c.last.note).toBeUndefined()
+
+      // 5. the folder of one part that is not let go: that part counts, and no further part is fetched beside it
+      //    (fetches: the head, the manifest, the finished mark, vercel.json, then the parts)
+      const out2 = path.join(root, 'again.mp4')
+      const w = watched()
+      const first = holding(5)
+      const e5 = await refused(P.join({ repo: origin, branch: BRANCH, name, out: out2, scratch, git: (args, o) => (w.calls.push(args), first(args, o)), tidyMs: 300 }))
+      expect(e5.code).toBe(P.CODE.DISK)
+      expect(e5.code).toBe(42)
+      expect(e5.message).toMatch(/^the folder of one fetched file, .* could not be taken away: the system says E[A-Z]+ at [a-z]+\. It stays where it is, which costs room and nothing else\. No further file is fetched beside it: one part at a time stands in the scratch place\. Nothing that was proven is lost; call the same line again/)
+      expect(w.of('fetch').length).toBe(5)
+      // the part that was fetched and proven stands in the unfinished file
+      expect(fs.readFileSync(`${out2}.unfinished`).equals(f.files.get(name)!.subarray(0, PART))).toBe(true)
+      // the system lets go: the same line goes on behind that part
+      for (const release of releases.splice(0)) await release()
+      const j2: any = await P.join({ repo: origin, branch: BRANCH, name, out: out2, scratch })
+      expect(j2).toMatchObject({ ok: true, state: 'DONE', partsResumed: 1, partsFetched: 3 })
+      expect(j2.note).toBeUndefined()
+      expect(fs.readFileSync(out2).equals(f.files.get(name)!)).toBe(true)
+    } finally {
+      for (const release of releases) await release()
+    }
+  })
+
+  it.runIf(can)('send: the folder through which another manifest was read stays when the system holds it; the sending goes on to DONE, and a later call that needs that folder says so with code 42', async () => {
+    const { root, origin, result } = await sentThree()
+    const releases: (() => Promise<void>)[] = []
+    /** git as it is; the folder that the fetch of a manifest filled is held */
+    const holding: Git = async (args, o) => {
+      const r = await P.runGit(args, o)
+      if (word(args) === 'fetch' && path.basename(o.gitDir) === 'film-parts-read' && !releases.length) releases.push(holdFolder(path.join(o.gitDir, 'objects')))
+      return r
+    }
+    try {
+      // a new sending from a parts folder that never saw the one before: its manifest is read from origin
+      const second = makeFilm(root, { 'Second Take.mp4': randomBytes(2 * PART + 1) }, 'film-2')
+      const clone = path.join(root, 'parts-2')
+      const r: any = await sendIt(second, origin, clone, { git: holding, tidyMs: 300 }).run
+      expect(releases.length).toBe(1)
+      expect(r).toMatchObject({ ok: true, state: 'DONE', parts: 3, whole: true })
+      expect(r.note).toMatch(/^the folder through which the manifest that stood on the branch was read, .*film-parts-read could not be taken away: the system says E[A-Z]+ at [a-z]+\./)
+      expect(r.leftBehind).toEqual([path.join(clone, '.git', 'film-parts-read')])
+      expect(g(origin, ['merge-base', '--is-ancestor', result.head, r.head])).toBe('')
+      expect(await P.sums({ repo: origin, branch: BRANCH })).toMatchObject({ ok: true, state: 'DONE', parts: 3 })
+      // the same line again needs no such folder: nothing is sent, DONE, no note
+      const again: any = await sendIt(second, origin, clone, { tidyMs: 300 }).run
+      expect(again).toMatchObject({ ok: true, state: 'DONE', sent: { pushes: 0 } })
+      expect(again.note).toBeUndefined()
+      // a third sending from a folder that holds the held one: it cannot read through it, says so, and sends nothing
+      const third = makeFilm(root, { 'Third Take.mp4': randomBytes(PART + 7) }, 'film-3')
+      g(path.join(clone, '.git'), ['update-ref', '-d', `refs/heads/${BRANCH}`])
+      for (const oid of new Set(treeAt(origin, r.head).values())) fs.rmSync(path.join(clone, '.git', 'objects', oid.slice(0, 2), oid.slice(2)), { force: true })
+      const head = headOf(origin)
+      const w = watched()
+      const e = await refused(sendIt(third, origin, clone, { git: w.git, tidyMs: 300 }).run)
+      expect(e.code).toBe(P.CODE.DISK)
+      expect(e.code).toBe(42)
+      expect(e.message).toMatch(/film-parts-read could not be taken away: the system says E[A-Z]+ at [a-z]+\. .*A call before left it, and the manifest that stands on film\/4k-parts must be read through a fresh one: nothing is sent/)
+      expect(w.of('push').length).toBe(0)
+      expect(headOf(origin)).toBe(head)
+      // the system lets go: the same line sends
+      for (const release of releases.splice(0)) await release()
+      const r3: any = await sendIt(third, origin, clone).run
+      expect(r3).toMatchObject({ ok: true, state: 'DONE', parts: 2, whole: true })
+      expect(r3.note).toBeUndefined()
+      expect(fs.existsSync(path.join(clone, '.git', 'film-parts-read'))).toBe(false)
+    } finally {
+      for (const release of releases) await release()
+    }
+  })
+})

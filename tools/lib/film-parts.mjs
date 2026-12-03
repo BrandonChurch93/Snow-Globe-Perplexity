@@ -834,6 +834,60 @@ async function clear(dir, ms = REMOVE_MS) {
     }
   }
 }
+/**
+ * TIDYING UP NEVER TAKES THE PLACE OF A CALL'S ANSWER. A folder of the tool's own is taken away when its work is
+ * over (see clear). Where the system does not let it go in time, the folder stays, and that is said in a sentence
+ * beside the answer the work gave: the answer, its state and its code stay what they were. This never throws.
+ * @param {string} dir @param {string} what @param {number} [ms]
+ * @returns {Promise<{ dir: string, line: string } | null>} null when the folder is gone
+ */
+async function tidy(dir, what, ms) {
+  try {
+    await clear(dir, ms)
+    return null
+  } catch (e) {
+    return { dir, line: `${what} ${dir} could not be taken away: the system says ${e?.code ?? 'no'} at ${e?.syscall ?? 'its removal'}. It stays where it is, which costs room and nothing else` }
+  }
+}
+/** An answer or a refusal with what stayed behind named beside it. Nothing else of it changes. */
+function noted(outcome, stayed) {
+  if (!stayed.length) return outcome
+  const lines = stayed.map((x) => x.line).join('. ')
+  const leftBehind = stayed.map((x) => x.dir)
+  if (outcome instanceof PartsError) return new PartsError(outcome.code, `${outcome.message.replace(/\.$/, '')}. ${lines}`, { ...outcome.more, leftBehind })
+  if (outcome instanceof Error) {
+    try {
+      outcome.message = `${outcome.message.replace(/\.$/, '')}. ${lines}`
+    } catch {
+      // an error whose words cannot be changed keeps them
+    }
+    return outcome
+  }
+  return { ...outcome, note: outcome.note ? `${outcome.note.replace(/\.$/, '')}. ${lines}` : lines, leftBehind }
+}
+/**
+ * The work of a call, then its tidying up, then the work's own answer or refusal. What the tidying up could not
+ * take away is named beside it (see tidy); a failure of the tidying up is never thrown in the work's place.
+ * @template T @param {() => Promise<T>} work @param {() => Promise<({ dir: string, line: string } | null)[]>} tidyUp
+ * @returns {Promise<T>}
+ */
+async function tidied(work, tidyUp) {
+  let answer
+  let refusal = null
+  try {
+    answer = await work()
+  } catch (e) {
+    refusal = { e: asRefusal(e) }
+  }
+  let stayed = []
+  try {
+    stayed = (await tidyUp()).filter(Boolean)
+  } catch (e) {
+    stayed = [{ dir: '', line: `the tidying up after the work did not pass (${oneLine(redact(String(e?.message ?? e))).slice(0, 200)})` }]
+  }
+  if (refusal) throw noted(refusal.e, stayed)
+  return noted(answer, stayed)
+}
 
 // ---------------------------------------------------------------------------------------------------------------
 // The manifest.
@@ -1242,22 +1296,23 @@ const sameMap = (a, b) => a.size === b.size && [...a].every(([k, v]) => b.get(k)
 
 /**
  * SEND: the PC's word. Cuts the films of the pin's own check into parts and pushes them, and goes on where origin stands.
- * @param {any} o film, clone, repo, branch; partBytes, pushBytes, tries, wait, gap, minutes; author, trailer; pin, names; log, git, sleep, alive
+ * @param {any} o film, clone, repo, branch; partBytes, pushBytes, tries, wait, gap, minutes; author, trailer; pin, names; log, git, sleep, alive, tidyMs
  * @returns {Promise<any>} the last line, as an object
  */
 export async function send(o) {
-  const ctx = { minutes: o.minutes ?? MINUTES, at: 'before its first step', result: null, sent: () => 0, head: null, left: null, parts: null, log: o.log ?? (() => {}), giveBack: null }
+  const ctx = { minutes: o.minutes ?? MINUTES, at: 'before its first step', result: null, sent: () => 0, head: null, left: null, parts: null, log: o.log ?? (() => {}), giveBack: null, stayed: [] }
   try {
-    return await sending(o, ctx)
+    return noted(await sending(o, ctx), ctx.stayed)
   } catch (e) {
-    if (!(e instanceof TimeUp)) throw asRefusal(e)
+    // a folder of the tool's own that stayed behind is named beside the answer or the refusal (see tidy)
+    if (!(e instanceof TimeUp)) throw noted(asRefusal(e), ctx.stayed)
     const over = `this call's ${ctx.minutes} minutes were over ${ctx.at}, and it was ended there with all it had started`
     if (ctx.result && ctx.sent() > 0) {
       const note = `${over}. What it sent before that stands on origin. Call the same line again: it goes on from what origin holds`
       ctx.log(`RUNNING: ${ctx.left} of ${ctx.parts} parts are still to send; ${note}`)
-      return ctx.result({ ok: true, state: 'RUNNING', head: ctx.head, whole: false, left: ctx.left, note })
+      return noted(ctx.result({ ok: true, state: 'RUNNING', head: ctx.head, whole: false, left: ctx.left, note }), ctx.stayed)
     }
-    fail(CODE.TIME, `${over}. No push of this call reached its end. Call the same line again: it goes on from what origin holds. If it ends here again, give it more --minutes`, ctx.result ? ctx.result({ ok: false, state: 'TIME', head: ctx.head }) : {})
+    throw noted(new PartsError(CODE.TIME, `${over}. No push of this call reached its end. Call the same line again: it goes on from what origin holds. If it ends here again, give it more --minutes`, ctx.result ? ctx.result({ ok: false, state: 'TIME', head: ctx.head }) : {}), ctx.stayed)
   } finally {
     ctx.giveBack?.()
   }
@@ -1470,10 +1525,15 @@ async function sending(o, ctx) {
       // a sending that stood there before: its manifest is read, from this folder or, by its git name, from origin
       // into a small folder of its own inside the parts folder's git folder, which is taken away again
       const aside = path.join(gitDir, `${NAME}-read`)
+      const asideIs = 'the folder through which the manifest that stood on the branch was read,'
+      // never longer than this call has (see inTime)
+      const asideMs = () => Math.max(0, Math.min(o.tidyMs ?? REMOVE_MS, deadline === undefined ? Infinity : deadline - clock()))
       let from = gitDir
       try {
         if ((await git(['cat-file', '-e', theirs], { gitDir })).code !== 0) {
-          await clear(aside)
+          // what a call before left there must be gone first: nothing is read through a folder of unknown state
+          const stuck = await tidy(aside, asideIs, asideMs())
+          if (stuck) fail(CODE.DISK, `${stuck.line}. A call before left it, and the manifest that stands on ${branch} must be read through a fresh one: nothing is sent. Call the same line again when the system lets it go, or take that folder away by hand`, result({ ok: false, state: 'FAILED', head: ctx.head }))
           await must(git(['init', '--quiet', '--template=', '--bare', aside]), 'git init for the manifest that stands on the branch')
           const r = await git(['fetch', '--quiet', '--no-tags', address, theirs], { gitDir: aside, stallMs: STALL_SECONDS * 1000 })
           if (r.code !== 0) fail(AUTH.test(r.stderr) ? CODE.ACCESS : CODE.FETCH, `the manifest that stands on ${branch} could not be read from ${shown}: ${said(r)}. Call the same line again`)
@@ -1485,7 +1545,9 @@ async function sending(o, ctx) {
         if (r.code !== 0) fail(CODE.GIT, `git could not hand out the manifest that stands on ${branch}: ${said(r)}`)
         thereBytes = r.stdout
       } finally {
-        await clear(aside)
+        // (tidy never throws: what the reading gave, or why it failed, stays what it is)
+        const stayed = await tidy(aside, asideIs, asideMs())
+        if (stayed) ctx.stayed.push(stayed)
       }
       try {
         there = readManifest(thereBytes)
@@ -2009,10 +2071,21 @@ async function openSending(o, scratch) {
    * The bytes of one file of the branch, by its git name, handed on chunk by chunk. It is fetched alone into a
    * folder of its own, and that folder is removed when the bytes are through. Answers whether it was fetched.
    */
+  let held = null
+  const partIs = 'the folder of one fetched file,'
   const blob = async (oid, onData, beforeRemove) => {
+    // ONE PART AT A TIME STANDS IN THE SCRATCH PLACE. The folder of the file before, if the system did not let it
+    // go, is tried once more; while it stands no further file is fetched beside it, so that the room that was
+    // looked at holds. What was proven so far is kept, and the same line goes on behind it.
+    if (held) {
+      const still = await tidy(held, partIs, o.tidyMs)
+      if (still) fail(CODE.DISK, `${still.line}. No further file is fetched beside it: one part at a time stands in the scratch place. Nothing that was proven is lost; call the same line again`)
+      held = null
+    }
     const dir = path.join(scratch, `part-${++seq}`)
     await fetch(async () => {
-      await clear(dir)
+      const left = await tidy(dir, 'the folder that a try before left,', o.tidyMs)
+      if (left) fail(CODE.DISK, `${left.line}. No further try is begun in it. Nothing that was proven is lost; call the same line again`)
       const made = await git(['init', '--quiet', '--template=', '--bare', dir])
       if (made.code !== 0) return made
       return git(['fetch', '--no-tags', '--progress', address, oid], { gitDir: dir, stallMs })
@@ -2023,7 +2096,8 @@ async function openSending(o, scratch) {
       if (r.code !== 0) fail(CODE.FETCH, `git could not hand out ${oid}: ${said(r)}`)
       beforeRemove?.()
     } finally {
-      if (!o.keepScratch) await clear(dir)
+      // (tidy never throws: the bytes that were handed on, or why they were not, stay what they are)
+      if (!o.keepScratch && (await tidy(dir, partIs, o.tidyMs))) held = dir
     }
     return true
   }
@@ -2075,14 +2149,14 @@ const about = (s) => ({ repo: s.shown, head: s.head, finished: s.finished, verce
 
 /**
  * SUMS: every part against the manifest and every whole file against its SHA-256, with nothing joined and nothing kept.
- * @param {any} o repo, branch; manifestSha256, scratch, unfinished, keepScratch; git, sleep, tries, wait, alive, free
+ * @param {any} o repo, branch; manifestSha256, scratch, unfinished, keepScratch; git, sleep, tries, wait, alive, free, tidyMs
  * @returns {Promise<any>}
  */
 export async function sums(o) {
   const started = Date.now()
   const { dir: scratch, removed: leftoversRemoved } = makeScratch(o.scratch, o.keepScratch, o.alive, o.platform)
   let peak = 0
-  try {
+  const work = async () => {
     const s = await openSending(o, scratch)
     // the room, before a part is fetched: one part at a time stands in the scratch place
     if (s.manifest.parts > 0) {
@@ -2130,11 +2204,8 @@ export async function sums(o) {
     }
     const all = files.every((f) => f.wholeProven)
     return { tool: NAME, version: VERSION, word: 'sums', ok: all && s.finished, state: all && s.finished ? 'DONE' : 'UNDER WAY', branch: o.branch, ...about(s), files, parts: s.manifest.parts, partsProven: files.reduce((a, f) => a + f.partsProven, 0), bytes: s.manifest.bytes, partsFetched, peakScratchBytes: peak, filter: s.filter, kept: o.keepScratch ? scratch : null, leftoversRemoved, seconds: Math.round((Date.now() - started) / 100) / 10 }
-  } catch (e) {
-    throw asRefusal(e)
-  } finally {
-    if (!o.keepScratch) await clear(scratch)
   }
+  return tidied(work, async () => (o.keepScratch ? [] : [await tidy(scratch, 'the scratch folder', o.tidyMs)]))
 }
 
 /**
@@ -2144,7 +2215,7 @@ export async function sums(o) {
  * works, <out>.unfinished.lock names it: a second join of the same target ends with code 39 and touches nothing.
  * The unfinished file is the tool's own only with its record <out>.unfinished.json beside it; a file there without
  * that record, a link, or a file with a second name is another's: code 36, and not one byte of it is changed.
- * @param {any} o repo, branch, name, out; manifestSha256, scratch, unfinished, keepScratch; git, sleep, tries, wait, alive, free, oneDisk
+ * @param {any} o repo, branch, name, out; manifestSha256, scratch, unfinished, keepScratch; git, sleep, tries, wait, alive, free, oneDisk, tidyMs
  * @returns {Promise<any>}
  */
 export async function join(o) {
@@ -2153,7 +2224,7 @@ export async function join(o) {
   if (!o.out) fail(CODE.USAGE, 'join wants --out <path>')
   const { dir: scratch, removed: leftoversRemoved } = makeScratch(o.scratch, o.keepScratch, o.alive, o.platform)
   let giveBack = () => {}
-  try {
+  const work = async () => {
     const s = await openSending(o, scratch)
     const f = s.manifest.files.find((x) => x.name === o.name)
     if (!f) fail(CODE.NAME, `the manifest names no file "${o.name}"; it names: ${s.manifest.files.map((x) => `"${x.name}"`).join(', ')}`)
@@ -2352,10 +2423,9 @@ export async function join(o) {
     }
     if (stayed.length) return answer({ ok: true, state: 'DONE', already: false, partsResumed: resumed, partsFetched: proven - resumed, ...room, note: stayed.join(' ') })
     return answer({ ok: true, state: 'DONE', already: false, partsResumed: resumed, partsFetched: proven - resumed, ...room })
-  } catch (e) {
-    throw asRefusal(e)
-  } finally {
-    giveBack()
-    if (!o.keepScratch) await clear(scratch)
   }
+  return tidied(work, async () => {
+    giveBack()
+    return o.keepScratch ? [] : [await tidy(scratch, 'the scratch folder', o.tidyMs)]
+  })
 }
