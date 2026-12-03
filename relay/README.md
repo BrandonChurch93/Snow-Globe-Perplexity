@@ -112,7 +112,7 @@ git -C C:\render\snow-globe-4k\film remote add origin https://github.com/Brandon
 git -C C:\render\snow-globe-4k\film fetch --depth 1 origin 68c3083200c35731b7030f2a93f701cb40a497d1
 git -C C:\render\snow-globe-4k\film checkout --detach 68c3083200c35731b7030f2a93f701cb40a497d1
 Set-Location C:\render\snow-globe-4k\film; npm.cmd ci --no-audit --no-fund --cache C:\render\snow-globe-4k\programs\npm-cache
-Set-Location C:\render\snow-globe-4k\film; npm.cmd run build
+Set-Location C:\render\snow-globe-4k\film; npm.cmd run build --cache C:\render\snow-globe-4k\programs\npm-cache
 Get-Content C:\render\snow-globe-4k\film\dist\build.json
 git -C C:\render\snow-globe-4k\film status --porcelain
 ```
