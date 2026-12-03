@@ -1,0 +1,1509 @@
+import fs from 'node:fs'
+import path from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createSoundEngine } from '../src/audio'
+import { config } from '../src/config'
+import type { AudioIndex } from '../src/core/bridge'
+import { Governor, GOVERN } from '../src/core/quality'
+import { begin, type Attached, type PageHost, type Pre } from '../src/loader/index'
+import { build, CSS, GO_MS, WORDS } from '../src/loader/look'
+import { Bytes, expectedFiles, Frames, OPENING, OPENING_SEASONS, Progress, SEASON, shownOf, WEIGHTS } from '../src/loader/progress'
+import { Plan, STEP, Warm, type Drawn } from '../src/loader/warm'
+
+/**
+ * The pre-loader of the page a visitor opens (src/loader). What it shows never runs backwards, nothing of it is left
+ * once the page is open, a load that cannot end gives the page up to its answer for a picture that is gone, no sound is
+ * made before a press, and no page but the visitor's ever asks for it.
+ */
+
+const root = path.resolve(__dirname, '..')
+const read = (file: string): string => fs.readFileSync(path.join(root, file), 'utf8')
+const LOADER_FILES = fs.readdirSync(path.join(root, 'src/loader')).map((f) => `src/loader/${f}`)
+/** What the page must not name (Order 579, 2 l), however it is written. */
+const FORBIDDEN = /fullscreen|pointer\s*lock|localstorage|sessionstorage|indexeddb/i
+
+const SEASONS = ['winter', 'spring', 'summer', 'fall'] as const
+const OPEN = 'winter'
+
+// ---------------------------------------------------------------------------------------------------------------------
+// A page, as far as the loader asks one.
+
+class El {
+  parent: El | null = null
+  children: El[] = []
+  attrs = new Map<string, string>()
+  dataset: Record<string, string> = {}
+  style: Record<string, string> = {}
+  className = ''
+  id = ''
+  inert = false
+  offsetWidth = 0
+  private text = ''
+  constructor(readonly tag: string) {}
+  get textContent(): string {
+    return this.text + this.children.map((c) => c.textContent).join('')
+  }
+  set textContent(v: string) {
+    this.children = []
+    this.text = v
+  }
+  append(...nodes: El[]): void {
+    for (const n of nodes) {
+      n.remove()
+      n.parent = this
+      this.children.push(n)
+    }
+  }
+  remove(): void {
+    if (!this.parent) return
+    this.parent.children = this.parent.children.filter((c) => c !== this)
+    this.parent = null
+  }
+  setAttribute(k: string, v: string): void {
+    this.attrs.set(k, String(v))
+  }
+  getAttribute(k: string): string | null {
+    return this.attrs.get(k) ?? null
+  }
+  removeAttribute(k: string): void {
+    this.attrs.delete(k)
+  }
+  all(): El[] {
+    return this.children.flatMap((c) => [c, ...c.all()])
+  }
+  querySelector(selector: string): El | null {
+    const control = /^\[data-control="([a-z]+)"\]$/.exec(selector)?.[1]
+    if (!control) throw new Error(`the page of this test knows no such selector: ${selector}`)
+    return this.all().find((e) => e.dataset.control === control) ?? null
+  }
+}
+
+interface Timer {
+  id: number
+  at: number
+  every: number
+  fn: () => void
+}
+
+/** An answer, as far as the loader and the page ask one: it gives a twin of itself that is read apart from it. */
+class FakeResponse {
+  readonly status: number
+  readonly statusText: string
+  constructor(
+    readonly ok: boolean,
+    public body: ReadableStream<Uint8Array> | null,
+    readonly url: string,
+  ) {
+    this.status = ok ? 200 : 404
+    this.statusText = ok ? 'OK' : 'Not Found'
+  }
+  clone(): FakeResponse {
+    if (!this.body) return new FakeResponse(this.ok, null, this.url)
+    const [mine, twin] = this.body.tee()
+    this.body = mine
+    return new FakeResponse(this.ok, twin, this.url)
+  }
+}
+
+/** An answer whose bytes come when the test says. */
+interface Line {
+  push(bytes: number): void
+  close(): void
+  error(e: Error): void
+}
+
+function page(opts: { shake?: boolean; reduced?: boolean } = {}) {
+  let clock = 1000
+  const timers: Timer[] = []
+  let ids = 0
+  let frame: ((t: number) => void) | null = null
+  const listeners = new Map<string, Set<unknown>>()
+  const docListeners = new Map<string, Set<unknown>>()
+  const observers: { fn: () => void; on: boolean }[] = []
+  const html = new El('html')
+  const head = new El('head')
+  const body = new El('body')
+  const app = new El('div')
+  app.id = 'app'
+  const ui = new El('div')
+  ui.id = 'ui'
+  const control = new El('button')
+  control.dataset.control = 'shake'
+  if (opts.shake !== false) ui.append(control)
+  app.append(ui)
+  body.append(app)
+  html.append(head, body)
+  const lost = { calls: 0, events: 0, gone: false }
+  /** What the page was asked for, and how each asking ends: the test says. */
+  const asked: { url: string; give(bytes: number[], ok?: boolean): void; open(): Line; fail(): void }[] = []
+  const fetch = (input: unknown): Promise<FakeResponse> =>
+    new Promise((resolve, reject) => {
+      const url = String(input)
+      asked.push({
+        url,
+        give: (chunks, ok = true) => {
+          const queue = [...chunks]
+          const stream = new ReadableStream<Uint8Array>({
+            pull(controller) {
+              const n = queue.shift()
+              if (n === undefined) controller.close()
+              else controller.enqueue(new Uint8Array(n))
+            },
+          })
+          resolve(new FakeResponse(ok, stream, url))
+        },
+        open: () => {
+          let line: ReadableStreamDefaultController<Uint8Array> | null = null
+          const stream = new ReadableStream<Uint8Array>({ start: (controller) => void (line = controller) })
+          resolve(new FakeResponse(true, stream, url))
+          return { push: (n) => line!.enqueue(new Uint8Array(n)), close: () => line!.close(), error: (e) => line!.error(e) }
+        },
+        fail: () => reject(new TypeError('Failed to fetch')),
+      })
+    })
+  const add = (map: Map<string, Set<unknown>>) => (type: string, fn: unknown) => void (map.get(type) ?? map.set(type, new Set()).get(type)!).add(fn)
+  const drop = (map: Map<string, Set<unknown>>) => (type: string, fn: unknown) => void map.get(type)?.delete(fn)
+  const win = {
+    fetch,
+    FontFace: undefined,
+    setTimeout: (fn: () => void, ms = 0) => (timers.push({ id: ++ids, at: clock + ms, every: 0, fn }), ids),
+    clearTimeout: (id: number) => void timers.splice(0, timers.length, ...timers.filter((t) => t.id !== id)),
+    setInterval: (fn: () => void, ms: number) => (timers.push({ id: ++ids, at: clock + ms, every: ms, fn }), ids),
+    clearInterval: (id: number) => void timers.splice(0, timers.length, ...timers.filter((t) => t.id !== id)),
+    requestAnimationFrame: (fn: (t: number) => void) => ((frame = fn), 1),
+    cancelAnimationFrame: () => void (frame = null),
+    addEventListener: add(listeners),
+    removeEventListener: drop(listeners),
+    matchMedia: () => ({ matches: opts.reduced === true }),
+    MutationObserver: class {
+      private readonly me: { fn: () => void; on: boolean }
+      constructor(fn: () => void) {
+        observers.push((this.me = { fn, on: false }))
+      }
+      observe(): void {
+        this.me.on = true
+      }
+      disconnect(): void {
+        this.me.on = false
+      }
+    },
+  }
+  const doc = {
+    defaultView: win,
+    documentElement: html,
+    head,
+    body,
+    baseURI: 'http://globe.test/site/',
+    visibilityState: 'visible',
+    fonts: undefined,
+    createElement: (tag: string) => new El(tag),
+    getElementById: (id: string) => html.all().find((e) => e.id === id) ?? null,
+    addEventListener: add(docListeners),
+    removeEventListener: drop(docListeners),
+  }
+  const canvas = {
+    ownerDocument: doc,
+    width: 1920,
+    height: 1080,
+    getContext: () => ({
+      isContextLost: () => lost.gone,
+      getExtension: (name: string) => (name === 'WEBGL_lose_context' ? { loseContext: () => void (lost.calls++, (lost.gone = true)) } : null),
+    }),
+    dispatchEvent: () => (lost.events++, true),
+  }
+  return {
+    win,
+    /** The page's own `fetch`, as it was before the loader. */
+    ownFetch: fetch,
+    doc,
+    html,
+    body,
+    app,
+    ui,
+    canvas: canvas as unknown as HTMLCanvasElement,
+    lost,
+    asked,
+    now: () => clock,
+    /** The clock goes on, and what was due on the way is run in its order. */
+    pass(ms: number): void {
+      const to = clock + ms
+      for (;;) {
+        const due = timers.filter((t) => t.at <= to).sort((a, b) => a.at - b.at)[0]
+        if (!due) break
+        clock = Math.max(clock, due.at)
+        if (due.every) due.at += due.every
+        else timers.splice(timers.indexOf(due), 1)
+        due.fn()
+      }
+      clock = to
+    },
+    /** One frame of the browser: the loader's own tick. */
+    tick(): void {
+      const fn = frame
+      frame = null
+      fn?.(clock)
+    },
+    ticking: () => frame !== null,
+    timers: () => timers.length,
+    listening: () => [...listeners.values(), ...docListeners.values()].reduce((n, s) => n + s.size, 0),
+    listeningTo: (type: string) => listeners.get(type)?.size ?? 0,
+    observing: () => observers.filter((o) => o.on).length,
+    /** The page's marks changed: who watches them is told. */
+    marked(): void {
+      for (const o of observers) if (o.on) o.fn()
+    },
+    stylesheets: () => html.all().filter((e) => e.tag === 'style').length,
+    loader: () => html.all().find((e) => e.className === 'pre') ?? null,
+    bar: () => html.all().find((e) => e.getAttribute('role') === 'progressbar') ?? null,
+  }
+}
+
+type Page = ReturnType<typeof page>
+
+/** The stage, as far as the loader works with it: its members are its class's, as the real one's are (src/scene/stage.ts). */
+class FakeStage {
+  frames = 0
+  /** Turns the stage took of the page's frames: none once the loader gives them. */
+  ownTurns = 0
+  draws = 0
+  /** Asked at every step of a hand, where the test sets it: what a frame of the page would be told then. */
+  during: (() => boolean) | null = null
+  readonly told: boolean[] = []
+  readonly prepared = new Map<string, { resolve(): void; reject(e: Error): void }>()
+  constructor(
+    readonly renderer: { render(scene: Drawn, camera: unknown): void; initTexture(t: unknown): void },
+    readonly scene: Drawn,
+    readonly kinds = 2,
+  ) {}
+  prepare(season: string): Promise<void> {
+    return new Promise((resolve, reject) => this.prepared.set(season, { resolve, reject }))
+  }
+  awaited(): boolean {
+    return false
+  }
+  async turnFor(_season: string): Promise<{ waited: number; frame: number | null }> {
+    this.ownTurns++
+    return { waited: 0, frame: 1 }
+  }
+  /** In the order of the stage's own hand: a program for each mesh, what some draw of their own, the pictures, the draws. */
+  async give(name: string, meshes: Drawn[], first: unknown[], on: () => boolean, owed: (d: Drawn) => boolean): Promise<void> {
+    for (const d of meshes) {
+      await this.turnFor(name)
+      if (!on()) return
+      if (this.during) this.told.push(this.during())
+      owed(d)
+    }
+    for (const d of meshes) {
+      if (typeof d.userData.warm !== 'function') continue
+      await this.turnFor(name)
+      owed(d)
+    }
+    for (const d of meshes) owed(d)
+    for (const t of first) {
+      await this.turnFor(name)
+      this.renderer.initTexture(t)
+    }
+    for (let k = 0; k < this.kinds; k++) {
+      for (const d of meshes) {
+        await this.turnFor(name)
+        if (this.during) this.told.push(this.during())
+        if (owed(d)) this.draws++
+      }
+    }
+  }
+  drawSample(..._args: unknown[]): void {
+    this.renderer.render(this.scene, { layers: 1 })
+    this.frames++
+  }
+}
+
+const mesh = (warm = false): Drawn => ({ visible: true, children: [], layers: { test: () => true }, userData: warm ? { warm: () => undefined } : {}, isMesh: true })
+
+interface World {
+  p: Page
+  pre: Pre
+  stage: FakeStage
+  renderer: { render(scene: Drawn, camera: unknown): void; initTexture(t: unknown): void; autoClear: boolean; properties: { has(o: unknown): boolean; get(o: unknown): Record<string, unknown> }; rendered: number; sent: unknown[] }
+  state: { quality: string; auto: boolean; busy: boolean; lost: boolean }
+  tell(): void
+  owed: { n: number }
+  sim: { remote: boolean }
+  failReady(e: Error): void
+  values: number[]
+  /** What the bar says now, noted. */
+  look(): number
+  /** One frame of the app (src/app/app.ts): nothing where the loader says so, else a frame of the stage. */
+  frame(seconds?: number): boolean
+  opened: { yes: boolean }
+  pictures: { yes: boolean }
+}
+
+const INDEX: Record<string, { path: string; bytes: number }[]> = {
+  shared: [{ path: 'shared/a.webp', bytes: 100 }],
+  winter: [
+    { path: 'winter/b.first.webp', bytes: 20 },
+    { path: 'winter/b.webp', bytes: 200 },
+  ],
+  spring: [
+    { path: 'spring/c.first.webp', bytes: 30 },
+    { path: 'spring/c.webp', bytes: 300 },
+  ],
+  summer: [{ path: 'summer/d.webp', bytes: 150 }],
+  fall: [{ path: 'fall/e.webp', bytes: 150 }],
+}
+const SOUND_FILES = [
+  { file: 'sfx.m4a', bytes: 40 },
+  { file: 'music-winter.m4a', bytes: 60 },
+]
+
+function world(opts: { shake?: boolean; reduced?: boolean; hooks?: boolean; sound?: boolean; auto?: boolean } = {}): World {
+  const p = page(opts)
+  vi.spyOn(performance, 'now').mockImplementation(() => p.now())
+  vi.stubGlobal(
+    'MessageChannel',
+    class {
+      port1: { onmessage: (() => void) | null } = { onmessage: null }
+      port2 = { postMessage: () => queueMicrotask(() => this.port1.onmessage?.()) }
+    },
+  )
+  const pre = begin(p.canvas)
+  if (!pre) throw new Error('the loader did not begin')
+  const props = new Map<unknown, Record<string, unknown>>()
+  const renderer = {
+    rendered: 0,
+    sent: [] as unknown[],
+    autoClear: true,
+    render(): void {
+      renderer.rendered++
+    },
+    initTexture(t: unknown): void {
+      renderer.sent.push(t)
+      props.set(t, { __webglTexture: {}, __version: (t as { version: number }).version })
+    },
+    properties: { has: (o: unknown) => props.has(o), get: (o: unknown) => props.get(o) ?? {} },
+  }
+  const scene: Drawn = { visible: true, children: [mesh(), mesh(true), mesh()], layers: { test: () => false }, userData: {} }
+  const stage = new FakeStage(renderer, scene)
+  if (opts.hooks === false) Object.defineProperty(stage, 'give', { value: undefined })
+  const state = { quality: 'high', auto: opts.auto !== false, busy: false, lost: false }
+  const subscribers = new Set<(s: typeof state) => void>()
+  const owed = { n: 0 }
+  const sim = { remote: true }
+  const textures = new Map<string, unknown[]>(Object.keys(INDEX).map((g) => [g, [{ version: 1 }, { version: 1 }]]))
+  let failReady: (e: Error) => void = () => undefined
+  const ready = new Promise<void>((_, reject) => (failReady = reject))
+  const host: PageHost = {
+    seasons: SEASONS,
+    levels: ['high', 'medium', 'low'],
+    probeFrames: 6,
+    govern: { spanSeconds: 2, minFrames: 5 },
+    sound: opts.sound === false ? null : SOUND_FILES,
+    kinds: () => stage.kinds,
+    pictures: (_assets, group) => textures.get(group) ?? [],
+    owed: () => owed.n,
+  }
+  const deps = {
+    gfx: { renderer, caps: { maxSamples: 4 } },
+    stage,
+    sim,
+    assets: { index: { sets: { web: INDEX } }, set: 'web', root: () => 'assets/' },
+    bridge: { state: () => state, subscribe: (fn: (s: typeof state) => void) => (subscribers.add(fn), () => subscribers.delete(fn)) },
+    ready,
+    params: { season: OPEN },
+    host,
+  } as unknown as Attached
+  pre.attach(deps)
+  const values: number[] = []
+  let drawn = 0
+  const w: World = {
+    p,
+    pre,
+    stage,
+    renderer,
+    state,
+    tell: () => subscribers.forEach((fn) => fn(state)),
+    owed,
+    sim,
+    failReady,
+    values,
+    look(): number {
+      p.tick()
+      const v = Number(p.bar()?.getAttribute('aria-valuenow') ?? Number.NaN)
+      if (!Number.isNaN(v)) values.push(v)
+      return v
+    },
+    frame(seconds = 1 / 60): boolean {
+      if (pre.gate.idle()) return false
+      ;(stage as unknown as { drawSample(...a: unknown[]): void }).drawSample(null, null, null, null, false)
+      drawn++
+      if (drawn === 2) {
+        p.html.dataset.firstPicture = '1'
+        p.marked()
+      } else if (drawn > 2) pre.gate.frame(seconds)
+      return true
+    },
+    opened: { yes: false },
+    pictures: { yes: false },
+  }
+  void pre.gate.opened.then(() => (w.opened.yes = true))
+  void pre.gate.pictures.then(() => (w.pictures.yes = true))
+  return w
+}
+
+const settle = async (): Promise<void> => {
+  for (let i = 0; i < 12; i++) await new Promise((r) => setTimeout(r, 0))
+}
+
+/** The page fetches a file: asked through the loader's `fetch`, answered in pieces, and read to its end as the page reads it. */
+async function fetched(w: World, file: string, chunks: number[]): Promise<void> {
+  const answer = (w.p.win.fetch as unknown as (url: string) => Promise<Response>)(new URL(file, w.p.doc.baseURI).href)
+  w.p.asked.at(-1)!.give(chunks)
+  const r = await answer
+  const reader = r.body!.getReader()
+  for (;;) {
+    const { done } = await reader.read()
+    w.look()
+    if (done) break
+  }
+}
+
+/** A load from its first frame to the frame before the probe: everything the app does behind the loader, in its order. */
+async function load(w: World, opts: { sound?: 'none' | 'warm' } = {}): Promise<void> {
+  const { p, stage, pre } = w
+  w.look()
+  await fetched(w, 'assets/shared/a.webp?v=1', [40, 60])
+  await fetched(w, 'assets/winter/b.first.webp?v=1', [20])
+  // The first frame: noted, not drawn.
+  expect(w.frame()).toBe(true)
+  await settle()
+  w.look()
+  // What it noted is given; the frame after it is the page's first picture.
+  while (!w.frame()) {
+    await settle()
+    w.look()
+  }
+  await settle()
+  w.look()
+  // Behind the first picture: the whole pictures, the other seasons, the sound.
+  w.owed.n = 2
+  w.look()
+  await fetched(w, 'assets/winter/b.webp?v=1', [100, 100])
+  w.owed.n = 1
+  w.look()
+  for (const season of SEASONS.filter((s) => s !== OPEN)) {
+    for (const f of INDEX[season]!.filter((f) => !f.path.includes('.first.'))) await fetched(w, `assets/${f.path}?v=1`, [f.bytes])
+  }
+  w.owed.n = 0
+  p.html.dataset.detail = 'ready'
+  p.marked()
+  await settle()
+  w.look()
+  for (const season of SEASONS.filter((s) => s !== OPEN)) {
+    const built = stage.prepare(season)
+    stage.prepared.get(season)!.resolve()
+    await built
+    await settle()
+    w.look()
+    const meshes = [mesh(), mesh(true)]
+    const hand = (stage as unknown as { give: FakeStage['give'] }).give(season, meshes, [{ version: 1 }], () => true, () => true)
+    for (let i = 0; i < 40; i++) {
+      await settle()
+      w.look()
+    }
+    await hand
+  }
+  p.html.dataset.made = 'ready'
+  p.marked()
+  w.look()
+  if (opts.sound === 'none') pre.gate.sound(null)
+  else {
+    let warmed: () => void = () => undefined
+    const engine = {
+      available: () => true,
+      warm: (onFile?: () => void) =>
+        new Promise<void>((resolve) => {
+          warmed = () => {
+            for (const _f of SOUND_FILES) onFile?.()
+            resolve()
+          }
+        }),
+    }
+    pre.gate.sound(engine as never)
+    for (const f of SOUND_FILES) await fetched(w, `audio/${f.file}`, [f.bytes])
+    warmed()
+  }
+  await settle()
+  w.look()
+  await settle()
+  w.look()
+}
+
+/** Frames until the page opens, at most `most`. The answer is how many it took. */
+function probe(w: World, most = 40, seconds = 1 / 60): number {
+  for (let i = 1; i <= most; i++) {
+    w.p.pass(seconds * 1000)
+    w.frame(seconds)
+    w.look()
+    if (w.p.bar()?.getAttribute('aria-valuenow') === '100') return i
+  }
+  return -1
+}
+
+beforeEach(() => {
+  vi.restoreAllMocks()
+})
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
+
+// ---------------------------------------------------------------------------------------------------------------------
+
+describe('the words', () => {
+  it('are the owner’s line, letter for letter', () => {
+    expect(WORDS.join(' ')).toBe(
+      'This is not a video. It is Three.js pushing the limits of what code can do in a browser, with every snowflake, petal and grain of sand drawn live. Loading all of that detail up front. Please be patient.',
+    )
+  })
+
+  it('are all the loader says: no title, no other word, and a percent sign only beside its number', () => {
+    const p = page()
+    const look = build(p.doc as unknown as Document)
+    const texts = (look.root as unknown as El).all().filter((e) => e.children.length === 0 && e.textContent !== '')
+    expect(texts.map((e) => e.textContent)).toEqual([WORDS[0], WORDS[1], WORDS[2], '0', '%', WORDS[3]])
+    // The number and its sign stand in one node, directly under the sentence that says what is loading.
+    const number = look.number as unknown as El
+    expect(number.parent!.children.map((c) => c.textContent)).toEqual(['0', '%'])
+    expect(CSS).not.toMatch(/content:\s*['"][^'"]/)
+  })
+
+  it('are nowhere but in the loader', () => {
+    const elsewhere: string[] = []
+    const walk = (dir: string): void => {
+      for (const e of fs.readdirSync(path.join(root, dir), { withFileTypes: true })) {
+        const file = `${dir}/${e.name}`
+        if (e.isDirectory()) walk(file)
+        else if (!file.startsWith('src/loader/') && /Please be patient|This is not a video/.test(read(file))) elsewhere.push(file)
+      }
+    }
+    walk('src')
+    expect(elsewhere).toEqual([])
+    expect(read('index.html')).not.toMatch(/Please be patient|This is not a video/)
+  })
+})
+
+describe('the progress', () => {
+  it('is a weighted sum of real work that sums to one', () => {
+    expect(Object.values(WEIGHTS).reduce((a, b) => a + b, 0)).toBeCloseTo(1, 12)
+    expect(SEASON.built + SEASON.given).toBeCloseTo(1, 12)
+    expect(OPENING.sight + OPENING.hidden).toBeCloseTo(1, 12)
+    const p = new Progress(SEASONS)
+    expect(p.fraction(OPEN)).toBe(0)
+    for (const part of ['files', 'detail', 'sound', 'probe']) p.set(part, 1)
+    for (const s of SEASONS) for (const part of ['built', 'sight', 'hidden', 'given']) p.set(`${part}:${s}`, 1)
+    expect(p.fraction(OPEN)).toBeCloseTo(1, 12)
+  })
+
+  it('counts the season the page opens on for more than each of the others, and all of them for the seasons’ share', () => {
+    const others = SEASONS.filter((s) => s !== OPEN)
+    const of = OPENING_SEASONS + others.length
+    const opening = new Progress(SEASONS)
+    opening.set(`built:${OPEN}`, 1)
+    opening.set(`sight:${OPEN}`, 1)
+    opening.set(`hidden:${OPEN}`, 1)
+    expect(opening.fraction(OPEN)).toBeCloseTo((WEIGHTS.seasons * OPENING_SEASONS) / of, 12)
+    const other = new Progress(SEASONS)
+    other.set(`built:${others[0]}`, 1)
+    other.set(`given:${others[0]}`, 1)
+    expect(other.fraction(OPEN)).toBeCloseTo(WEIGHTS.seasons / of, 12)
+    expect(OPENING_SEASONS).toBeGreaterThan(1)
+    // A page that names no season it knows counts them alike.
+    expect(other.fraction('')).toBeCloseTo(WEIGHTS.seasons / SEASONS.length, 12)
+  })
+
+  it('never runs backwards, whatever its parts are told', () => {
+    const p = new Progress(SEASONS)
+    const parts = ['files', 'detail', 'sound', 'probe', ...SEASONS.flatMap((s) => [`built:${s}`, `sight:${s}`, `hidden:${s}`, `given:${s}`])]
+    let seed = 7
+    const random = (): number => ((seed = (seed * 48271) % 2147483647), seed / 2147483647)
+    let last = 0
+    let shown = 0
+    for (let i = 0; i < 4000; i++) {
+      const value = i % 97 === 0 ? Number.NaN : i % 89 === 0 ? -3 : i % 83 === 0 ? 7 : random()
+      p.set(parts[Math.floor(random() * parts.length)]!, value)
+      const f = p.fraction(OPEN)
+      expect(f).toBeGreaterThanOrEqual(last)
+      expect(f).toBeLessThanOrEqual(1)
+      expect(shownOf(f, false)).toBeGreaterThanOrEqual(shown)
+      last = f
+      shown = shownOf(f, false)
+    }
+  })
+
+  it('shows a hundred only when all of it is ready', () => {
+    expect(shownOf(0, false)).toBe(0)
+    expect(shownOf(0.999999, false)).toBe(99)
+    expect(shownOf(1, false)).toBe(99)
+    expect(shownOf(0.4, true)).toBe(100)
+    expect(shownOf(0.29, false)).toBe(29)
+  })
+
+  it('counts bytes of the files it expects, and none for more than its size', () => {
+    const want = expectedFiles(INDEX, SEASONS, OPEN, SOUND_FILES)
+    // What the page opens on is fetched twice, first and whole; the other seasons whole alone; the sound's files.
+    expect([...want.keys()].sort()).toEqual(
+      ['assets/shared/a.webp', 'assets/winter/b.first.webp', 'assets/winter/b.webp', 'assets/spring/c.webp', 'assets/summer/d.webp', 'assets/fall/e.webp', 'audio/sfx.m4a', 'audio/music-winter.m4a'].sort(),
+    )
+    const b = new Bytes()
+    b.expect(want)
+    expect(b.expected).toBe(100 + 20 + 200 + 300 + 150 + 150 + 40 + 60)
+    b.add('assets/shared/a.webp', 60)
+    b.add('assets/nowhere.bin', 5000)
+    expect(b.received).toBe(60)
+    b.add('assets/shared/a.webp', 600)
+    expect(b.received).toBe(100)
+    // A file that came in one piece from the browser's store, or coded smaller than it is, is whole all the same.
+    b.whole('assets/winter/b.webp')
+    expect(b.received).toBe(300)
+    b.whole('assets/nowhere.bin')
+    expect(b.received).toBe(300)
+    expect(b.fraction()).toBeCloseTo(300 / 1020, 12)
+    expect(expectedFiles(INDEX, SEASONS, OPEN, null).has('audio/sfx.m4a')).toBe(false)
+  })
+
+  it('counts the steps of a hand as the stage takes them, each for the work it is', () => {
+    const meshes = [mesh(), mesh(true)]
+    const plan = new Plan(meshes, 1, 2)
+    const seen: number[] = []
+    const ask = (d: Drawn): void => {
+      plan.asked(d)
+      seen.push(plan.fraction)
+    }
+    // A program asked for each, what one draws of its own, the asking that is no step, a picture, two draws each.
+    const total = 2 * STEP.ask + STEP.draw + STEP.picture + 4 * STEP.draw
+    for (const d of meshes) ask(d)
+    expect(seen.at(-1)).toBeCloseTo((2 * STEP.ask) / total, 12)
+    ask(meshes[1]!)
+    expect(seen.at(-1)).toBeCloseTo((2 * STEP.ask + STEP.draw) / total, 12)
+    for (const d of meshes) ask(d)
+    // The asking between the steps moved nothing.
+    expect(seen.at(-1)).toBeCloseTo((2 * STEP.ask + STEP.draw) / total, 12)
+    plan.picture()
+    plan.picture()
+    for (let k = 0; k < 2; k++) for (const d of meshes) ask(d)
+    expect(seen).toEqual([...seen].sort((a, b) => a - b))
+    expect(seen[0]).toBeCloseTo(STEP.ask / total, 12)
+    expect(plan.fraction).toBe(1)
+    // A program that comes ready counts for nothing where none is linked aside.
+    const none = new Plan(meshes, 0, 1)
+    none.linked()
+    expect(none.fraction).toBe(0)
+  })
+
+  it('counts each program that comes ready where the browser links aside, so the wait for them is not a stand', () => {
+    const meshes = [mesh(), mesh(), mesh()]
+    const plan = new Plan(meshes, 0, 1, true)
+    const total = 3 * STEP.ask + 3 * STEP.link + 3 * STEP.drawLinked
+    for (const d of meshes) plan.asked(d)
+    const asked = plan.fraction
+    expect(asked).toBeCloseTo((3 * STEP.ask) / total, 12)
+    // The hand waits for the programs: each that comes ready moves the number.
+    const seen: number[] = []
+    for (let i = 0; i < 3; i++) {
+      plan.linked()
+      seen.push(plan.fraction)
+    }
+    expect(seen[0]).toBeGreaterThan(asked)
+    expect(seen).toEqual([...new Set(seen)].sort((a, b) => a - b))
+    // More than were asked for count for nothing.
+    plan.linked()
+    expect(plan.fraction).toBe(seen[2])
+    for (const d of meshes) plan.asked(d)
+    for (const d of meshes) plan.asked(d)
+    expect(plan.fraction).toBe(1)
+    // The waiting is the larger part of such a hand, as the draws are of one that does not link aside.
+    expect(STEP.link).toBeGreaterThan(STEP.drawLinked)
+    expect(STEP.draw).toBeGreaterThan(STEP.ask)
+  })
+
+  it('hears three’s own call for programs linked aside, and gives the renderer back as it was', async () => {
+    const meshes = [mesh(), mesh()]
+    const ready: (() => void)[] = []
+    const own = (): Promise<void> => new Promise<void>((resolve) => ready.push(resolve))
+    const renderer = { render: () => undefined, initTexture: () => undefined, autoClear: true, extensions: { has: (n: string) => n === 'KHR_parallel_shader_compile' }, compileAsync: own }
+    const stage = {
+      async give(_name: string, ms: Drawn[], _first: unknown[], _on: () => boolean, owed: (d: Drawn) => boolean): Promise<void> {
+        await Promise.all(ms.map((d) => (owed(d), renderer.compileAsync())))
+      },
+      turnFor: async () => ({ waited: 0, frame: 1 }),
+      drawSample: () => undefined,
+    }
+    const told: number[] = []
+    const warm = new Warm({ renderer } as never, stage as never, { season: OPEN, kinds: () => 1, pictures: () => [], lost: () => false, given: (_name, done) => told.push(done), built: () => undefined, worked: () => undefined })
+    expect(warm.hook()).toBe(true)
+    expect(renderer.compileAsync).not.toBe(own)
+    const hand = stage.give('spring', meshes, [], () => true, () => true)
+    await settle()
+    const asked = told.at(-1)!
+    expect(asked).toBeGreaterThan(0)
+    ready[0]!()
+    await settle()
+    expect(told.at(-1)).toBeGreaterThan(asked)
+    expect(told.at(-1)).toBeLessThan(1)
+    ready[1]!()
+    await hand
+    expect(told.at(-1)).toBe(1)
+    expect(told).toEqual([...told].sort((a, b) => a - b))
+    warm.unhook()
+    expect(renderer.compileAsync).toBe(own)
+  })
+})
+
+describe('the window of frames beside the governor', () => {
+  it('closes at the very frames the governor’s closes at', () => {
+    let seed = 11
+    const random = (): number => ((seed = (seed * 48271) % 2147483647), seed / 2147483647)
+    for (const pace of [1 / 60, 1 / 12, 0.45, 1.6]) {
+      const governor = new Governor('high')
+      const frames = new Frames(config.live.probeFrames, GOVERN.spanSeconds, GOVERN.minFrames)
+      const held = governor as unknown as { frames: number[] }
+      for (let i = 0; i < 700; i++) {
+        const seconds = i % 53 === 0 ? 0 : pace * (0.5 + random())
+        governor.frame(seconds)
+        const closed = seconds > 0 && held.frames.length === 0
+        expect(frames.frame(seconds), `frame ${i} at a pace of ${pace}`).toBe(closed)
+        if (i % 211 === 210) {
+          governor.rest()
+          frames.rest()
+        }
+      }
+    }
+  })
+
+  it('is held to the governor as it is written', () => {
+    const quality = read('src/core/quality.ts')
+    expect(quality).toContain('const LONGEST_FRAME = 1')
+    expect(quality).toContain('if (count < config.live.probeFrames && !(this.span >= GOVERN.spanSeconds && count >= GOVERN.minFrames)) return false')
+    // The loader hears a frame directly before the governor does, and no other frame.
+    expect(read('src/app/app.ts')).toMatch(/onFrame\?\.\(dt\)\n\s+if \(!session\.skipping && !d\.stage\.awaited\?\.\(\) && governor\.frame\(dt\)\) applyLevel\(\)/)
+  })
+})
+
+describe('the stage’s members the loader takes', () => {
+  it('have the form the loader takes them to have', () => {
+    const stage = read('src/scene/stage.ts')
+    expect(stage).toContain('private async give(name: string, meshes: Drawn[], first: THREE.Texture[], on: () => boolean, owed: (d: Drawn) => boolean): Promise<void> {')
+    expect(stage).toContain('private async turnFor(season: string): Promise<Turn> {')
+    expect(stage).toContain('drawSample(target: THREE.WebGLRenderTarget, pose: Pose, sample: Sample | null, moment: Moment, shadows: boolean): void {')
+    expect(stage).toContain('prepare(season: string): Promise<void> {')
+    // Every turn of a hand is asked of `turnFor`, and its pictures go by `initTexture`.
+    expect(stage).toContain('() => this.turnFor(name)')
+    expect(stage).toContain('await run([...pictures].map((t) => () => renderer.initTexture(t)))')
+  })
+})
+
+describe('a load behind the loader', () => {
+  it('stands on the page from the start: busy, named, with its values, and the controls out of reach', () => {
+    const w = world()
+    const { p } = w
+    const loader = p.loader()!
+    expect(loader.parent).toBe(p.body)
+    expect(p.body.children.indexOf(loader)).toBe(p.body.children.indexOf(p.app) + 1)
+    expect(p.app.getAttribute('aria-busy')).toBe('true')
+    expect(p.ui.inert).toBe(true)
+    const bar = p.bar()!
+    expect(bar.getAttribute('aria-valuemin')).toBe('0')
+    expect(bar.getAttribute('aria-valuemax')).toBe('100')
+    expect(bar.getAttribute('aria-valuenow')).toBe('0')
+    const name = p.doc.getElementById(bar.getAttribute('aria-labelledby')!)
+    expect(name?.textContent).toBe(WORDS[2])
+    // What the eye reads of the number is hidden from a reader, who is told by the bar.
+    expect((bar.parent!.children[0] as El).getAttribute('aria-hidden')).toBe('true')
+    // Every way in is stopped while it is up.
+    for (const type of ['keydown', 'pointerdown', 'click', 'touchstart', 'wheel', 'devicemotion']) expect(p.listeningTo(type), type).toBe(1)
+    expect(p.stylesheets()).toBe(1)
+  })
+
+  it('never runs backwards from its first frame to the reveal, and reaches a hundred only at the reveal', async () => {
+    const w = world()
+    await load(w)
+    expect(w.opened.yes).toBe(false)
+    expect(Math.max(...w.values)).toBeLessThan(100)
+    const took = probe(w)
+    await settle()
+    expect(took).toBeGreaterThan(0)
+    expect(w.opened.yes).toBe(true)
+    expect(w.values[0]).toBe(0)
+    expect(w.values.at(-1)).toBe(100)
+    expect(w.values).toEqual([...w.values].sort((a, b) => a - b))
+    expect(w.values.filter((v) => v === 100).length).toBe(1)
+    // It moved through the load, and did not wait at one number to jump at the end.
+    expect(new Set(w.values).size).toBeGreaterThan(20)
+    expect(w.values.at(-2)).toBeGreaterThanOrEqual(90)
+  })
+
+  it('draws no frame while the seasons are made, and takes none of the stage’s turns from the page’s frames', async () => {
+    const w = world()
+    w.look()
+    w.stage.during = () => w.pre.gate.idle()
+    expect(w.pre.gate.idle()).toBe(false)
+    expect(w.frame()).toBe(true)
+    // The first frame drew nothing: it noted what it would have drawn.
+    expect(w.renderer.rendered).toBe(0)
+    await settle()
+    // What it noted was given by the stage's hand, a step a turn, and a frame of the page that came meanwhile drew nothing.
+    expect(w.stage.told.length).toBe(3 + 2 * 3)
+    expect(w.stage.told.every((idle) => idle)).toBe(true)
+    expect(w.stage.draws).toBe(2 * 3)
+    // The frame after it is drawn in full: the page's first picture.
+    expect(w.pre.gate.idle()).toBe(false)
+    expect(w.frame()).toBe(true)
+    expect(w.renderer.rendered).toBe(1)
+    await settle()
+    // And none after it while the rest is made: the stage's turns are the loader's, not the page's frames.
+    expect(w.pre.gate.idle()).toBe(true)
+    expect(w.frame()).toBe(false)
+    expect(w.renderer.rendered).toBe(1)
+    const told = w.stage.told.length
+    const hand = (w.stage as unknown as { give: FakeStage['give'] }).give('spring', [mesh(), mesh()], [], () => true, () => true)
+    await settle()
+    await hand
+    expect(w.stage.told.length).toBe(told + 2 + 2 * 2)
+    expect(w.stage.told.every((idle) => idle)).toBe(true)
+    expect(w.stage.ownTurns).toBe(0)
+    expect(w.renderer.rendered).toBe(1)
+  })
+
+  it('hands the page the very answer the browser gave, and counts its bytes on a twin of it as they come', async () => {
+    const w = world()
+    const start = w.look()
+    const answer = (w.p.win.fetch as unknown as (url: string) => Promise<FakeResponse>)('http://globe.test/site/assets/winter/b.webp?v=1')
+    const line = w.p.asked.at(-1)!.open()
+    const r = await answer
+    expect(r).toBeInstanceOf(FakeResponse)
+    // The page has read nothing of it yet: what is shown follows the bytes as they come, not the page's reading of them.
+    line.push(100)
+    await settle()
+    const half = w.look()
+    line.push(100)
+    line.close()
+    await settle()
+    const whole = w.look()
+    expect(half).toBeGreaterThan(start)
+    expect(whole).toBeGreaterThan(half)
+    // And the page reads all of it, as if nobody had looked.
+    const reader = r.body!.getReader()
+    let bytes = 0
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      bytes += value.byteLength
+    }
+    expect(bytes).toBe(200)
+    expect(w.p.lost.calls).toBe(0)
+  })
+
+  it('asks for the sound only once every file of the picture is in', async () => {
+    const w = world()
+    w.look()
+    expect(w.pictures.yes).toBe(false)
+    w.p.html.dataset.firstPicture = '1'
+    w.p.marked()
+    await settle()
+    expect(w.pictures.yes).toBe(false)
+    w.p.html.dataset.detail = 'ready'
+    w.p.marked()
+    await settle()
+    expect(w.pictures.yes).toBe(true)
+    // The app waits for it before it asks for the sound's script and files, and tells the gate where no sound will come.
+    expect(read('src/app/app.ts')).toMatch(
+      / {4}if \(d\.gate\) \{\n {6}if \(audioShips && !probing && !gone\) await d\.gate\.pictures\n {6}if \(!audioShips \|\| probing \|\| gone\) d\.gate\.sound\(null\)\n {4}\}\n {4}if \(!audioShips \|\| probing \|\| gone\) return\n {4}const audio = await loadAudio\(\)\n/,
+    )
+  })
+
+  it('opens only after the governor has judged a window of frames and kept its level', async () => {
+    const w = world()
+    await load(w)
+    // Six frames close a window here; the frame after it finds the level kept.
+    expect(probe(w)).toBe(7)
+  })
+
+  it('begins its window again where the governor takes another level, and opens at the level it then keeps', async () => {
+    const w = world()
+    await load(w)
+    for (let i = 0; i < 6; i++) {
+      w.p.pass(16)
+      w.frame()
+      w.look()
+    }
+    // The governor judged that window too slow.
+    w.state.quality = 'medium'
+    expect(probe(w)).toBe(8)
+    expect(w.values).toEqual([...w.values].sort((a, b) => a - b))
+  })
+
+  it('waits for no window at the last level, where the governor has nothing left to judge', async () => {
+    const w = world()
+    await load(w)
+    for (const next of ['medium', 'low']) {
+      // The frame after a level is taken is the governor's first and not counted; six more close its window.
+      for (let i = 0; i < (next === 'medium' ? 6 : 7); i++) {
+        w.p.pass(16)
+        w.frame()
+        w.look()
+      }
+      expect(w.p.bar()?.getAttribute('aria-valuenow')).not.toBe('100')
+      w.state.quality = next
+    }
+    // The frame that finds the last level, three whole frames at it, and the frame that opens.
+    expect(probe(w)).toBe(5)
+    expect(w.values).toEqual([...w.values].sort((a, b) => a - b))
+  })
+
+  it('does not count the frames the governor does not count', async () => {
+    const w = world()
+    await load(w)
+    w.state.busy = true
+    expect(probe(w, 20)).toBe(-1)
+    w.state.busy = false
+    expect(probe(w)).toBe(7)
+  })
+
+  it('opens a page with a level named in its address after three whole frames', async () => {
+    const w = world({ auto: false })
+    await load(w)
+    expect(probe(w)).toBe(4)
+  })
+
+  it('waits a few frames for the simulation’s worker, and not for ever', async () => {
+    const w = world()
+    w.sim.remote = false
+    await load(w)
+    expect(probe(w)).toBe(12)
+  })
+
+  it('opens without sound where the page has none', async () => {
+    const w = world({ sound: false })
+    await load(w, { sound: 'none' })
+    expect(probe(w)).toBe(7)
+    expect(w.values.at(-1)).toBe(100)
+    expect(w.values).toEqual([...w.values].sort((a, b) => a - b))
+  })
+
+  it('still loads where the stage is not as it takes it to be, on the page’s own frames', async () => {
+    const w = world({ hooks: false })
+    w.look()
+    expect(w.frame()).toBe(true)
+    expect(w.frame()).toBe(true)
+    // Both frames were drawn, and no frame is held back: the stage needs them for its turns.
+    expect(w.renderer.rendered).toBe(2)
+    expect(w.pre.gate.idle()).toBe(false)
+    w.p.html.dataset.detail = 'ready'
+    w.p.html.dataset.made = 'ready'
+    w.p.marked()
+    w.pre.gate.sound(null)
+    await settle()
+    w.look()
+    await settle()
+    expect(probe(w)).toBeGreaterThan(0)
+    await settle()
+    expect(w.opened.yes).toBe(true)
+    expect(w.values).toEqual([...w.values].sort((a, b) => a - b))
+  })
+
+  it('sends the whole pictures that came after their first before it draws again', async () => {
+    const w = world()
+    await load(w)
+    // Every picture of what the page opens on that the card held is held in its present version.
+    const shown = (w.renderer.sent as { version: number }[]).filter((t) => t.version === 1)
+    expect(shown.length).toBeGreaterThan(0)
+    for (const t of shown) expect(w.renderer.properties.get(t).__version).toBe(t.version)
+  })
+})
+
+describe('after the reveal', () => {
+  it('nothing of the loader is left on the page', async () => {
+    const w = world()
+    const { p } = w
+    await load(w)
+    expect(p.win.fetch).not.toBe(p.ownFetch)
+    probe(w)
+    await settle()
+    // It goes by its opacity, hidden from a reader at once, and is taken from the page when it has gone.
+    const loader = p.loader()!
+    expect(loader.dataset.pre).toBe('out')
+    expect(loader.getAttribute('aria-hidden')).toBe('true')
+    expect(p.app.getAttribute('aria-busy')).toBeNull()
+    expect(p.ui.inert).toBe(false)
+    expect(p.win.fetch).toBe(p.ownFetch)
+    expect(p.listening()).toBe(0)
+    expect(p.observing()).toBe(0)
+    expect(p.ticking()).toBe(false)
+    p.pass(GO_MS + 100)
+    expect(p.loader()).toBeNull()
+    expect(p.bar()).toBeNull()
+    expect(p.stylesheets()).toBe(0)
+    expect(p.doc.getElementById('pre-name')).toBeNull()
+    expect(p.timers()).toBe(0)
+    // The stage has its own members again, and its frames their turns.
+    for (const name of ['give', 'turnFor', 'drawSample', 'prepare']) expect(Object.prototype.hasOwnProperty.call(w.stage, name), name).toBe(false)
+    expect(w.pre.gate.idle()).toBe(false)
+  })
+
+  it('a file that is still on its way is the page’s alone: the loader holds nothing of it', async () => {
+    const w = world()
+    const answer = (w.p.win.fetch as unknown as (url: string) => Promise<FakeResponse>)('http://globe.test/site/assets/rows/late.bin')
+    const line = w.p.asked.at(-1)!.open()
+    line.push(10)
+    await load(w)
+    probe(w)
+    await settle()
+    expect(w.opened.yes).toBe(true)
+    line.push(10)
+    line.close()
+    await settle()
+    const reader = (await answer).body!.getReader()
+    let bytes = 0
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      bytes += value.byteLength
+    }
+    expect(bytes).toBe(20)
+    expect(w.p.lost.calls).toBe(0)
+  })
+
+  it('is taken from the page at once where reduced motion is asked for', async () => {
+    const w = world({ reduced: true })
+    await load(w)
+    probe(w)
+    expect(w.p.loader()).toBeNull()
+    expect(w.p.stylesheets()).toBe(0)
+  })
+
+  it('has no moving part where reduced motion is asked for', () => {
+    const reduced = /@media \(prefers-reduced-motion:reduce\)\{([\s\S]*?)\n\}/.exec(CSS)?.[1] ?? ''
+    expect(reduced).toContain('transition:none')
+    expect(reduced).toContain('animation:none')
+    // And what moves at all moves by a transform or an opacity alone.
+    const moving = [...CSS.matchAll(/transition:([^;}]+)/g)].map((m) => m[1]!.trim()).filter((t) => t !== 'none')
+    expect(moving.length).toBeGreaterThan(0)
+    for (const t of moving) expect(t).toMatch(/^(opacity|transform) /)
+    const keyframes = /@keyframes pre-glint\{([^\n]*)\}/.exec(CSS)?.[1] ?? ''
+    expect(keyframes.replace(/transform:translateX\([^)]*\)/g, '').replace(/[0-9%,{}\s]/g, '')).toBe('')
+  })
+})
+
+describe('a load that cannot end', () => {
+  const gone = (w: World): void => {
+    expect(w.p.loader()).toBeNull()
+    expect(w.p.stylesheets()).toBe(0)
+    expect(w.p.app.getAttribute('aria-busy')).toBeNull()
+    expect(w.p.ui.inert).toBe(false)
+    expect(w.p.listening()).toBe(0)
+    expect(w.p.ticking()).toBe(false)
+    expect(w.opened.yes).toBe(false)
+  }
+
+  it('a file that fails: the loader goes and the page’s picture is given up to its answer', async () => {
+    const w = world()
+    w.look()
+    const answer = (w.p.win.fetch as unknown as (url: string) => Promise<Response>)('http://globe.test/site/assets/winter/b.webp?v=1')
+    w.p.asked.at(-1)!.give([], false)
+    expect((await answer).ok).toBe(false)
+    await settle()
+    gone(w)
+    expect(w.p.lost.calls).toBe(1)
+  })
+
+  it('a network that is gone: the same', async () => {
+    const w = world()
+    w.look()
+    const answer = (w.p.win.fetch as unknown as (url: string) => Promise<Response>)('http://globe.test/site/assets/shared/a.webp')
+    w.p.asked.at(-1)!.fail()
+    await expect(answer).rejects.toThrow('Failed to fetch')
+    await settle()
+    gone(w)
+    expect(w.p.lost.calls).toBe(1)
+  })
+
+  it('a server that never answers: given up after twenty seconds without a byte, and not before', async () => {
+    const w = world()
+    w.look()
+    void (w.p.win.fetch as unknown as (url: string) => Promise<Response>)('http://globe.test/site/assets/shared/a.webp')
+    for (let i = 0; i < 19; i++) {
+      w.p.pass(1000)
+      w.look()
+    }
+    expect(w.p.loader()).not.toBeNull()
+    expect(w.p.lost.calls).toBe(0)
+    w.p.pass(2000)
+    await settle()
+    gone(w)
+    expect(w.p.lost.calls).toBe(1)
+  })
+
+  it('a slow line is not a dead one: bytes that keep coming keep the load', async () => {
+    const w = world()
+    w.look()
+    void (w.p.win.fetch as unknown as (url: string) => Promise<Response>)('http://globe.test/site/assets/shared/a.webp')
+    const line = w.p.asked.at(-1)!.open()
+    for (let i = 0; i < 40; i++) {
+      w.p.pass(15_000)
+      line.push(1)
+      await settle()
+      w.look()
+    }
+    expect(w.p.loader()).not.toBeNull()
+    expect(w.p.lost.calls).toBe(0)
+  })
+
+  it('a file that stops on its way is given up as one that never came', async () => {
+    const w = world()
+    w.look()
+    void (w.p.win.fetch as unknown as (url: string) => Promise<Response>)('http://globe.test/site/assets/shared/a.webp')
+    const line = w.p.asked.at(-1)!.open()
+    line.push(40)
+    await settle()
+    for (let i = 0; i < 19; i++) {
+      w.p.pass(1000)
+      w.look()
+    }
+    expect(w.p.loader()).not.toBeNull()
+    w.p.pass(2500)
+    await settle()
+    gone(w)
+    expect(w.p.lost.calls).toBe(1)
+  })
+
+  it('a file that breaks off on its way: the same', async () => {
+    const w = world()
+    w.look()
+    void (w.p.win.fetch as unknown as (url: string) => Promise<Response>)('http://globe.test/site/assets/shared/a.webp')
+    const line = w.p.asked.at(-1)!.open()
+    line.push(40)
+    await settle()
+    expect(w.p.loader()).not.toBeNull()
+    line.error(new TypeError('network error'))
+    await settle()
+    gone(w)
+    expect(w.p.lost.calls).toBe(1)
+  })
+
+  it('a page that makes nothing for a minute is given up', async () => {
+    const w = world()
+    w.look()
+    for (let i = 0; i < 59; i++) {
+      w.p.pass(1000)
+      w.look()
+    }
+    expect(w.p.loader()).not.toBeNull()
+    w.p.pass(2500)
+    await settle()
+    gone(w)
+    expect(w.p.lost.calls).toBe(1)
+  })
+
+  it('a window that is covered is not given up: it is given no frames, and nothing is wrong with it', async () => {
+    const w = world()
+    w.look()
+    w.p.doc.visibilityState = 'hidden'
+    for (let i = 0; i < 200; i++) w.p.pass(1000)
+    expect(w.p.loader()).not.toBeNull()
+    expect(w.p.lost.calls).toBe(0)
+  })
+
+  it('the files of the page do not come at all: the same', async () => {
+    const w = world()
+    w.look()
+    w.failReady(new Error('asset did not load'))
+    await settle()
+    gone(w)
+    expect(w.p.lost.calls).toBe(1)
+  })
+
+  it('a season that cannot be built: the same', async () => {
+    const w = world()
+    w.look()
+    const built = w.stage.prepare('spring')
+    w.stage.prepared.get('spring')!.reject(new Error('no such file'))
+    await expect(built).rejects.toThrow('no such file')
+    await settle()
+    gone(w)
+    expect(w.p.lost.calls).toBe(1)
+  })
+
+  it('a drawing context that is lost while loading: the loader goes at once and leaves the page to its still', async () => {
+    const w = world()
+    w.look()
+    w.state.lost = true
+    w.tell()
+    gone(w)
+    // The browser took the picture: the loader takes nothing more.
+    expect(w.p.lost.calls).toBe(0)
+    expect(w.p.lost.events).toBe(0)
+  })
+
+  it('a sound that does not come is a page with less sound, not a page that fails', async () => {
+    const w = world()
+    w.look()
+    const answer = (w.p.win.fetch as unknown as (url: string) => Promise<Response>)('http://globe.test/site/audio/sfx.m4a')
+    w.p.asked.at(-1)!.give([], false)
+    expect((await answer).ok).toBe(false)
+    await settle()
+    expect(w.p.loader()).not.toBeNull()
+    expect(w.p.lost.calls).toBe(0)
+  })
+
+  it('a page without its controls is never opened', async () => {
+    const w = world({ shake: false })
+    await load(w)
+    probe(w)
+    await settle()
+    gone(w)
+    expect(w.p.lost.calls).toBe(1)
+    expect(Math.max(...w.values)).toBeLessThan(100)
+  })
+
+  it('a half ready page is never opened: every part must be in', async () => {
+    for (const missing of ['detail', 'made', 'sound', 'owed'] as const) {
+      const w = world()
+      w.look()
+      w.frame()
+      await settle()
+      while (!w.frame()) await settle()
+      await settle()
+      if (missing === 'owed') w.owed.n = 1
+      if (missing !== 'detail') w.p.html.dataset.detail = 'ready'
+      if (missing !== 'made') w.p.html.dataset.made = 'ready'
+      if (missing !== 'sound') w.pre.gate.sound(null)
+      w.p.marked()
+      await settle()
+      for (let i = 0; i < 30; i++) {
+        w.p.pass(16)
+        w.frame()
+        w.look()
+        await settle()
+      }
+      expect(w.opened.yes, missing).toBe(false)
+      expect(w.p.loader(), missing).not.toBeNull()
+      expect(w.pre.gate.idle(), missing).toBe(true)
+    }
+  })
+})
+
+describe('no sound before a press', () => {
+  const heard = { contexts: 0, sources: 0, suspended: 0, resumed: 0, decoded: 0, fetched: [] as string[] }
+  class Node {
+    gain = { value: 0, cancelScheduledValues: () => undefined, setValueAtTime: () => undefined, setValueCurveAtTime: () => undefined, linearRampToValueAtTime: () => undefined, exponentialRampToValueAtTime: () => undefined }
+    frequency = this.gain
+    Q = this.gain
+    playbackRate = this.gain
+    buffer: unknown = null
+    loop = false
+    loopStart = 0
+    loopEnd = 0
+    type = ''
+    onended: (() => void) | null = null
+    connect(): void {}
+    disconnect(): void {}
+    start(): void {
+      heard.sources++
+    }
+    stop(): void {}
+  }
+  class Context {
+    state = 'running'
+    currentTime = 0
+    destination = new Node()
+    constructor() {
+      heard.contexts++
+    }
+    createGain(): Node {
+      return new Node()
+    }
+    createBiquadFilter(): Node {
+      return new Node()
+    }
+    createBufferSource(): Node {
+      return new Node()
+    }
+    decodeAudioData(_data: ArrayBuffer, ok: (b: unknown) => void): Promise<unknown> {
+      heard.decoded++
+      const b = { duration: 8 }
+      ok(b)
+      return Promise.resolve(b)
+    }
+    suspend(): Promise<void> {
+      heard.suspended++
+      this.state = 'suspended'
+      return Promise.resolve()
+    }
+    resume(): Promise<void> {
+      heard.resumed++
+      this.state = 'running'
+      return Promise.resolve()
+    }
+    close(): Promise<void> {
+      return Promise.resolve()
+    }
+  }
+  const files = ['sfx.m4a', ...SEASONS.flatMap((s) => [`amb-${s}.m4a`, `music-${s}.m4a`])]
+  const index: AudioIndex = {
+    version: 1,
+    bytes: 0,
+    files: files.map((file) => ({ file, bytes: 16 })),
+    sprites: Object.fromEntries(config.audio.sfx.filter((c) => !c.id.startsWith('amb-')).map((c, i) => [c.id, { file: 'sfx.m4a', start: i, seconds: 0.5, gain: 1 }])),
+    loops: Object.fromEntries(SEASONS.flatMap((s) => [`amb-${s}`, `music-${s}`]).map((id) => [id, { file: `${id}.m4a`, loopStart: 0, loopSeconds: 8, gain: 1 }])),
+  }
+
+  beforeEach(() => {
+    Object.assign(heard, { contexts: 0, sources: 0, suspended: 0, resumed: 0, decoded: 0, fetched: [] })
+    vi.stubGlobal('window', { AudioContext: Context, setTimeout: (fn: () => void, ms: number) => setTimeout(fn, ms), clearTimeout: (id: ReturnType<typeof setTimeout>) => clearTimeout(id) })
+    vi.stubGlobal('fetch', async (url: string) => {
+      heard.fetched.push(String(url).split('/').pop()!)
+      return { ok: true, arrayBuffer: async () => new ArrayBuffer(16) }
+    })
+  })
+
+  it('the context is made and stands, every file of every season is decoded, and nothing is started', async () => {
+    const engine = createSoundEngine({ index, baseUrl: 'http://x/audio/', afterFirstPicture: Promise.resolve(), seasons: [...SEASONS] })
+    let told = 0
+    await engine.warm!(() => told++)
+    await settle()
+    expect(heard.contexts).toBe(1)
+    // The browser of this test lets a context run that is made before a press: it is told to stand.
+    expect(heard.suspended).toBe(1)
+    expect(heard.resumed).toBe(0)
+    expect(heard.sources).toBe(0)
+    expect([...heard.fetched].sort()).toEqual([...files].sort())
+    expect(heard.decoded).toBe(files.length)
+    expect(told).toBe(files.length)
+  })
+
+  it('the first press makes no context and decodes nothing: it sets the standing one going', async () => {
+    const engine = createSoundEngine({ index, baseUrl: 'http://x/audio/', afterFirstPicture: Promise.resolve(), seasons: [...SEASONS] })
+    await engine.warm!()
+    await settle()
+    const before = { ...heard, fetched: heard.fetched.length }
+    await engine.unlock()
+    await settle()
+    expect(heard.contexts).toBe(1)
+    expect(heard.resumed).toBe(1)
+    expect(heard.decoded).toBe(before.decoded)
+    expect(heard.fetched.length).toBe(before.fetched)
+    // And only now is there anything to hear.
+    expect(before.sources).toBe(0)
+    expect(heard.sources).toBeGreaterThan(0)
+  })
+
+  it('a window that comes back into sight before a press does not set it going', async () => {
+    const listeners = new Map<string, () => void>()
+    const doc = { documentElement: { dataset: {} as Record<string, string> }, visibilityState: 'visible', addEventListener: (type: string, fn: () => void) => listeners.set(type, fn), removeEventListener: () => undefined }
+    vi.stubGlobal('document', doc)
+    const engine = createSoundEngine({ index, baseUrl: 'http://x/audio/', afterFirstPicture: Promise.resolve(), seasons: [...SEASONS] })
+    await engine.warm!()
+    await settle()
+    doc.visibilityState = 'hidden'
+    listeners.get('visibilitychange')?.()
+    doc.visibilityState = 'visible'
+    listeners.get('visibilitychange')?.()
+    await settle()
+    expect(heard.resumed).toBe(0)
+    expect(heard.sources).toBe(0)
+    // The page's mark of its sound is not moved by any of it.
+    expect(doc.documentElement.dataset.audio).toBe('none')
+    await engine.unlock()
+    expect(heard.resumed).toBe(1)
+    expect(doc.documentElement.dataset.audio).toBe('started')
+  })
+
+  it('no press reaches the page while the loader is up, and the app answers none before its gate is open', () => {
+    const app = read('src/app/app.ts')
+    // The loss is asked first, as tests/context-lost.test.ts holds it; the gate comes after it and before anything is done.
+    expect(app).toMatch(/ {4}if \(gone \|\| playing !== 'live' \|\| !ready\) return false\n(?: {4}\/\/.*\n)* {4}if \(!open\) return false\n {4}const season = /)
+    expect(app).toContain('let open = !d.gate')
+    const index = read('src/loader/index.ts')
+    for (const type of ['keydown', 'pointerdown', 'touchstart', 'click', 'devicemotion']) expect(index).toContain(`'${type}'`)
+    expect(index).toContain('page.addEventListener(type, stop, { capture: true, passive: true })')
+  })
+})
+
+describe('the pages that are not the visitor’s', () => {
+  it('the page asks for the loader by itself alone, and only where it is the live page', () => {
+    const main = read('src/main.ts')
+    expect(main).toContain("const gated = params.mode === 'live' && new URLSearchParams(location.search).get('detail') !== 'first'")
+    expect(main).toContain("const loading = gated ? import('./loader/index').catch(() => null) : null")
+    // No file of the page takes anything of the loader as it runs, but the one asking above: types alone.
+    const takers: string[] = []
+    const walk = (dir: string): void => {
+      for (const e of fs.readdirSync(path.join(root, dir), { withFileTypes: true })) {
+        const file = `${dir}/${e.name}`
+        if (e.isDirectory()) walk(file)
+        else if (!file.startsWith('src/loader/') && /\.ts$/.test(file)) {
+          for (const m of read(file).matchAll(/^import (type )?[^'"\n]*['"]([^'"]*loader\/[a-z]+)['"]/gm)) if (!m[1] && !m[2]!.endsWith('loader/host')) takers.push(`${file}: ${m[2]}`)
+        }
+      }
+    }
+    walk('src')
+    expect(takers).toEqual([])
+  })
+
+  it('the capture page, the film and the loop have no gate and no loader', () => {
+    const main = read('src/main.ts')
+    // The page that captures ends before the app is started with a gate.
+    const capture = main.slice(main.indexOf('if (capture) {'), main.indexOf('} else {', main.indexOf('if (capture) {')))
+    expect(capture.length).toBeGreaterThan(0)
+    expect(capture).not.toMatch(/\bpre\b|loader|gate/)
+    for (const dir of ['src/capture', 'src/film']) {
+      for (const f of fs.readdirSync(path.join(root, dir))) expect(read(`${dir}/${f}`), `${dir}/${f}`).not.toMatch(/loader\/|\bgate\b/)
+    }
+    // A film or the loop on the live page is not held back either: its frames are drawn while the loader would idle.
+    expect(read('src/loader/index.ts')).not.toMatch(/from '\.\.\/(film|capture)\//)
+  })
+
+  it('the loader takes nothing of the page’s script as it runs', () => {
+    for (const file of LOADER_FILES.filter((f) => !f.endsWith('/host.ts'))) {
+      for (const m of read(file).matchAll(/^import (type )?[^'"\n]*['"]([^'"]+)['"]/gm)) {
+        if (m[2]!.startsWith('./')) continue
+        expect(m[1], `${file} takes ${m[2]} as it runs`).toBe('type ')
+      }
+    }
+    // What the page tells it of itself is the page's own, and holds nothing that is shown.
+    const host = read('src/loader/host.ts')
+    expect(host).toMatch(/^import type \{ PageHost \} from '\.\/index'$/m)
+    expect(host).not.toMatch(/from '\.\/(look|warm|progress)'/)
+  })
+})
+
+describe('what the built page must not name', () => {
+  it('none of it is in the loader, in any spelling', () => {
+    for (const file of LOADER_FILES) expect(read(file), file).not.toMatch(FORBIDDEN)
+    expect(CSS).not.toMatch(FORBIDDEN)
+  })
+
+  it('the loader adds no dependency, no worker of the browser’s own and no request to another host', () => {
+    for (const file of LOADER_FILES) {
+      const text = read(file)
+      expect(text, file).not.toMatch(/serviceWorker|navigator\.sendBeacon|XMLHttpRequest|WebSocket|EventSource/)
+      expect(text, file).not.toMatch(/https?:\/\//)
+      for (const m of text.matchAll(/from '([^']+)'/g)) expect(m[1]!.startsWith('.'), `${file} takes ${m[1]}`).toBe(true)
+    }
+    expect(CSS).not.toMatch(/url\(|@import/)
+  })
+
+  it('a page that is built names no more of it than the page before the loader did', () => {
+    const dist = path.join(root, 'dist')
+    const built = fs.existsSync(path.join(dist, 'assets')) ? fs.readdirSync(path.join(dist, 'assets')).filter((f) => /\.(js|css)$/.test(f)) : []
+    // The page's answer to a lost picture keeps one note for the length of a visit (src/app/lost.ts): it is the page's
+    // own from before the loader, and the one name of these that the page holds.
+    expect(read('src/app/lost.ts')).toMatch(/sessionStorage/)
+    for (const file of built) {
+      const text = fs.readFileSync(path.join(dist, 'assets', file), 'utf8')
+      const found = [...text.matchAll(new RegExp(FORBIDDEN.source, 'gi'))].map((m) => m[0])
+      if (/^main-/.test(file)) expect([...new Set(found)], file).toEqual(['sessionStorage'])
+      else expect(found, file).toEqual([])
+    }
+    if (fs.existsSync(path.join(dist, 'index.html'))) expect(fs.readFileSync(path.join(dist, 'index.html'), 'utf8')).not.toMatch(FORBIDDEN)
+  })
+})
