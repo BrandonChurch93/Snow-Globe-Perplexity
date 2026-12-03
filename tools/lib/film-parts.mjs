@@ -175,6 +175,36 @@ function plainAddress(address, from) {
   if (u && (u.password || (/^https?:$/.test(u.protocol) && u.username))) fail(CODE.USAGE, `${from} holds a name or a word of access inside the address (${redact(address)}, shown here without it). This tool takes none in an address and writes none down: the sign in is the machine's own. Give the address without it`)
   return address
 }
+/**
+ * THE WAYS TO ORIGIN. This tool reaches origin over https or ssh, or in a folder of this machine, and by no other
+ * way: not in the clear (http, git, ftp), and not through a helper that an address can name (ext::, fd::), which
+ * starts a program. An address of another way is refused before git is called; and git itself is told the same
+ * list on every call (GIT_ALLOW_PROTOCOL, see gitEnv), so that a setting of the machine that turns an address into
+ * another one (url.<base>.insteadOf) reaches nothing either.
+ */
+export const WAYS = ['file', 'https', 'ssh']
+/** The way an address goes, as git reads it. */
+export function wayOf(address) {
+  const text = String(address)
+  const url = /^([a-z][a-z0-9+.-]*):\/\//i.exec(text)
+  if (url) return url[1].toLowerCase()
+  const helper = /^([a-z][a-z0-9+.-]*)::/i.exec(text)
+  if (helper) return helper[1].toLowerCase()
+  // host:path is ssh, unless it is a drive of Windows or a slash stands before the colon
+  if (/^[^/\\]*:/.test(text) && !/^[a-z]:/i.test(text)) return 'ssh'
+  return 'file'
+}
+function allowedWay(address, from, ways = WAYS) {
+  const way = wayOf(address)
+  if (!ways.includes(way)) fail(CODE.USAGE, `${from} goes by "${way}" (${redact(address).slice(0, 200)}). This tool reaches origin over https or ssh, or in a folder of this machine, and by no other way`)
+  return address
+}
+const NO_WAY = /transport '([^'\r\n]*)' not allowed/i
+/** git was kept from a way this tool does not use: a setting of the machine had turned the address into it. */
+function wayKept(r, shown) {
+  const way = NO_WAY.exec(r?.stderr ?? '')?.[1]
+  if (way !== undefined) fail(CODE.GIT, `git on this machine turns ${shown} into the way "${way}", which this tool does not use: a setting of git there rewrites the address (url.<base>.insteadOf). Nothing was sent or fetched that way. Take the setting away, or name the address it does not touch`)
+}
 const oneLine = (text) => String(text).replace(/\s+/g, ' ').trim()
 const hex = (n) => new RegExp(`^[0-9a-f]{${n}}$`)
 const isCount = (n) => Number.isSafeInteger(n) && n >= 0
@@ -390,6 +420,8 @@ function gitEnv(extra = {}) {
   env.SSH_ASKPASS_REQUIRE = 'never'
   // a file that is not here is said to be missing; it is never fetched behind the tool's back
   env.GIT_NO_LAZY_FETCH = '1'
+  // git takes no other way to origin than the tool's own, whatever a setting of the machine says
+  env.GIT_ALLOW_PROTOCOL = WAYS.join(':')
   env.LC_ALL = 'C'
   return { ...env, ...extra }
 }
@@ -1259,7 +1291,7 @@ async function sending(o, ctx) {
   }
   // before the parts folder is made, and before the address is handed to git or written anywhere
   if (fs.existsSync(address)) address = path.resolve(address)
-  else plainAddress(address, o.repo ? '--repo' : `the origin of the render checkout ${film}`)
+  else allowedWay(plainAddress(address, o.repo ? '--repo' : `the origin of the render checkout ${film}`), o.repo ? '--repo' : `the origin of the render checkout ${film}`, o.ways)
   const gitDir = await partsFolder(git, clone, film, branch)
   await signIn(git, address)
   await must(git(['config', 'remote.origin.url', address], { gitDir }), 'naming origin in the parts folder')
@@ -1320,6 +1352,7 @@ async function sending(o, ctx) {
     const r = await lsRemote(git, address, branch)
     if (!r.ok) {
       if (r.r.missing) fail(CODE.GIT, 'git is not on the PATH; this tool needs git and nothing else')
+      wayKept(r.r, shown)
       if (AUTH.test(r.r.stderr)) fail(CODE.ACCESS, `no access to ${shown}: ${said(r.r)}. Nothing was sent by this call. This tool never asks for a name or a password; give this machine its access to the repository and call the same line again.${leftOut()}`)
       fail(CODE.FETCH, `origin ${shown} did not answer: ${said(r.r)}. Call the same line again`)
     }
@@ -1404,6 +1437,7 @@ async function sending(o, ctx) {
       let ok = r.code === 0
       if (!ok) {
         if (r.missing) fail(CODE.GIT, 'git is not on the PATH; this tool needs git and nothing else')
+        wayKept(r, shown)
         if (AUTH.test(r.stderr)) fail(CODE.ACCESS, `no access to push to ${shown}: ${said(r)}. This tool never asks for a name or a password; give this machine its access to the repository and call the same line again.${leftOut()}`)
         // A rule of origin: a hook, a protected branch, a size limit. git names it on its output when it is asked
         // for lines a program can read (--porcelain), and the rule's own words come as lines of the far end. A rule
@@ -1808,7 +1842,7 @@ async function openSending(o, scratch) {
   // no other; where it is given, the branch must hold that very manifest.
   const named = o.manifestSha256
   if (named !== undefined && (typeof named !== 'string' || !hex(64).test(named))) fail(CODE.USAGE, '--manifest-sha256 wants the 64 hex of the manifest, as send printed them in its last line (manifestSha256)')
-  const address = fs.existsSync(o.repo) ? path.resolve(o.repo) : plainAddress(o.repo, '--repo')
+  const address = fs.existsSync(o.repo) ? path.resolve(o.repo) : allowedWay(plainAddress(o.repo, '--repo'), '--repo', o.ways)
   const shown = redact(address)
   const stallMs = (o.stall ?? STALL_SECONDS) * 1000
   await signIn(git, address)
@@ -1819,6 +1853,7 @@ async function openSending(o, scratch) {
       r = await make()
       if (r.code === 0) return
       if (r.missing) fail(CODE.GIT, 'git is not on the PATH; this tool needs git and nothing else')
+      wayKept(r, shown)
       if (NO_BRANCH.test(r.stderr)) fail(CODE.BRANCH, `${shown} has no branch ${o.branch}`)
       // a server that hands out no file by its name will not do so at a second try either
       if (NOT_BY_NAME.test(r.stderr)) fail(CODE.NO_FILTER, `${shown} does not hand out a file by its name (${what}): it speaks git's older way and is not set to do so. No part was fetched. This tool reads a sending only from a server that hands out each part by itself: GitHub does, and a git server of one's own does when it is set so (uploadpack.allowAnySHA1InWant=true)`)

@@ -40,6 +40,9 @@ const USAGE = `film-parts ${P.VERSION}: films through a branch, in parts under 5
         bytes, a manifest of its format, and nothing but parts that this manifest names. Anything else there (a
         file under parts/ that it did not put there, another vercel.json, a link, another repository hung in)
         ends the call with code 24, and nothing on origin is rewritten or removed.
+        The address is https or ssh, or a folder of this machine. Another way (http, git, a helper named in
+        the address) and an address with a name or a word of access inside it end every word with code 2
+        before git is called with it; git itself is told to take no other way either.
         The commits are by --author and end with --trailer. Without --author they are by the git name of the
         parts folder (the machine's own), and where there is none by "${P.NAME} <${P.NAME}@users.noreply.github.com>".
         The PC's line gives both, so that a PC with no git name stops nothing (one line):

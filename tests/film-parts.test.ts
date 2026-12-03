@@ -293,7 +293,10 @@ async function refusingServer(root: string, settings = '') {
     const r = spawnSync('git', ['config', '--file', file, '--add', key, value])
     if (r.status !== 0) throw new Error(`git config: ${r.stderr}`)
   }
-  return { address: `http://127.0.0.1:${port}/films.git`, host: `127.0.0.1:${port}`, seen, set, close }
+  // The tool itself takes no address in the clear (http). This stand in for a server speaks no other way, so the
+  // tests that need its answers hand the tool, through the seams of the library alone, the leave for it.
+  const http_ = { ways: ['file', 'http'], git: ((args, o) => P.runGit(args, { ...o, env: { ...(o?.env ?? {}), GIT_ALLOW_PROTOCOL: 'file:http' } })) as Git }
+  return { address: `http://127.0.0.1:${port}/films.git`, host: `127.0.0.1:${port}`, seen, set, close, http: http_ }
 }
 
 // the three shapes a film can have against the part size: some parts and a rest, less than one part, whole parts alone
@@ -2020,16 +2023,16 @@ describe('film-parts: nothing holds a call', () => {
     const f = makeFilm(root, THREE())
     const server = await refusingServer(root)
     try {
-      const e1 = await refused(sendIt(f, server.address, path.join(root, 'parts')).run)
+      const e1 = await refused(sendIt(f, server.address, path.join(root, 'parts'), server.http).run)
       expect(e1.code).toBe(P.CODE.ACCESS)
       expect(e1.message).toMatch(/^no access to http:\/\/127\.0\.0\.1:\d+\/films\.git: /)
       expect(e1.message).toMatch(/never asks for a name or a password/)
       const asked = server.seen.length
       expect(asked).toBeGreaterThan(0)
-      const e2 = await refused(P.join({ repo: server.address, branch: BRANCH, name: 'a.mp4', out: path.join(root, 'a.mp4'), scratch: root, wait: 0 }))
+      const e2 = await refused(P.join({ repo: server.address, branch: BRANCH, name: 'a.mp4', out: path.join(root, 'a.mp4'), scratch: root, wait: 0, ...server.http }))
       expect(e2.code).toBe(P.CODE.ACCESS)
       expect(fs.existsSync(path.join(root, 'a.mp4'))).toBe(false)
-      const e3 = await refused(P.sums({ repo: server.address, branch: BRANCH, scratch: root, wait: 0 }))
+      const e3 = await refused(P.sums({ repo: server.address, branch: BRANCH, scratch: root, wait: 0, ...server.http }))
       expect(e3.code).toBe(P.CODE.ACCESS)
       // a refused sign in is not tried again: one asking a call (git asks once without a sign in, and no more)
       expect(server.seen.length - asked).toBeLessThanOrEqual(2 * asked)
@@ -2060,7 +2063,7 @@ describe('film-parts: nothing holds a call', () => {
       server.set('credential.helper', line)
       server.set('credential.helper', `store --file "${stored.replace(/\\/g, '/')}"`)
       server.set(`credential.http://${server.host}.helper`, `${line} for-this-address`)
-      const e1 = await refused(sendIt(f, server.address, path.join(root, 'parts')).run)
+      const e1 = await refused(sendIt(f, server.address, path.join(root, 'parts'), server.http).run)
       expect(e1.code).toBe(P.CODE.ACCESS)
       // the helper that could ask was never started, by neither of its two settings
       expect(fs.existsSync(called)).toBe(false)
@@ -2071,7 +2074,7 @@ describe('film-parts: nothing holds a call', () => {
       expect(e1.message).not.toMatch(/asks\.mjs|not-a-real-one|for-this-address/)
       // the receiving end the same
       const n = server.seen.length
-      const e2 = await refused(P.sums({ repo: server.address, branch: BRANCH, scratch: root, wait: 0 }))
+      const e2 = await refused(P.sums({ repo: server.address, branch: BRANCH, scratch: root, wait: 0, ...server.http }))
       expect(e2.code).toBe(P.CODE.ACCESS)
       expect(fs.existsSync(called)).toBe(false)
       expect(server.seen.length).toBeGreaterThan(n)
@@ -2472,6 +2475,52 @@ describe('film-parts: the address of origin', () => {
       const e3 = await refused(P.sums({ repo: address, branch: BRANCH, git: w3.git, tries: 1 }))
       expect(e3.code).not.toBe(P.CODE.USAGE)
       expect(w3.calls.length).toBeGreaterThan(0)
+    }
+  })
+
+  it('reaches origin over https or ssh or in a folder of this machine and by no other way: another is refused before git is called, and git itself is told to take no other', async () => {
+    const root = room()
+    const f = makeFilm(root, { 'One.mp4': randomBytes(1500) })
+    const server = await refusingServer(root)
+    try {
+      expect(P.WAYS).toEqual(['file', 'https', 'ssh'])
+      for (const [address, way] of [['https://github.com/a/b', 'https'], ['git@github.com:a/b.git', 'ssh'], ['ssh://git@github.com/a/b', 'ssh'], ['C:\\render\\parts', 'file'], ['C:/render/parts', 'file'], ['/data/parts.git', 'file'], ['file:///data/parts.git', 'file'], ['folder/with:colon', 'file'], [server.address, 'http'], ['git://h/x', 'git'], ['ext::sh -c x', 'ext'], ['fd::7', 'fd']]) expect([address, P.wayOf(address)]).toEqual([address, way])
+      // an address of another way: code 2 from each word, and no call of git carries it
+      const others = [server.address, 'git://films.invalid/films.git', 'ftp://films.invalid/films.git', `ext::${process.execPath} -e 0`, 'fd::7']
+      for (const [i, address] of others.entries()) {
+        const clone = path.join(root, `parts-${i}`)
+        const w = watched()
+        const e = await refused(sendIt(f, address, clone, { git: w.git, tries: 1 }).run)
+        expect([address, e.code]).toEqual([address, P.CODE.USAGE])
+        expect(e.message).toContain(`goes by "${P.wayOf(address)}"`)
+        expect(w.calls.some((a) => a.includes(address))).toBe(false)
+        expect(fs.existsSync(clone)).toBe(false)
+        const w2 = watched()
+        for (const run of [() => P.sums({ repo: address, branch: BRANCH, git: w2.git, tries: 1 }), () => P.join({ repo: address, branch: BRANCH, name: 'One.mp4', out: path.join(root, 'o.mp4'), git: w2.git, tries: 1 })]) expect((await refused(run())).code).toBe(P.CODE.USAGE)
+        expect(w2.calls).toEqual([])
+      }
+      expect(cli(['sums', '--repo', server.address, '--branch', BRANCH]).code).toBe(2)
+      expect(server.seen).toEqual([])
+      // A setting of the machine turns an https address into one in the clear. The tool's own look sees https; git
+      // would go the other way. git is told the tool's list on every call: nothing reaches the server, the call
+      // ends at its first step with a line that names the setting, and it is not tried again.
+      server.set(`url.${server.address.replace(/films\.git$/, '')}.insteadOf`, 'https://films.invalid/')
+      const turned = 'https://films.invalid/films.git'
+      const s = sendIt(f, turned, path.join(root, 'parts-turned'))
+      const e1 = await refused(s.run)
+      expect(e1.code).toBe(P.CODE.GIT)
+      expect(e1.message).toMatch(/turns https:\/\/films\.invalid\/films\.git into the way "http", which this tool does not use/)
+      expect(s.sleeps).toEqual([])
+      const sleeps: number[] = []
+      for (const run of [() => P.sums({ repo: turned, branch: BRANCH, scratch: root, sleep: async (ms: number) => void sleeps.push(ms) }), () => P.join({ repo: turned, branch: BRANCH, name: 'One.mp4', out: path.join(root, 'o.mp4'), scratch: root, sleep: async (ms: number) => void sleeps.push(ms) })]) {
+        const e2 = await refused(run())
+        expect(e2.code).toBe(P.CODE.GIT)
+        expect(e2.message).toContain('the way "http"')
+      }
+      expect(sleeps).toEqual([])
+      expect(server.seen).toEqual([])
+    } finally {
+      await server.close()
     }
   })
 })
