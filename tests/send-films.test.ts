@@ -869,6 +869,43 @@ describe('the hosted proof of the sending', () => {
     expect(cases).toContain('stage-zero-verdict.mjs" "$RUNNER_TEMP/proof-out" windows-send-cases "$PROOF_EXPECT"')
   })
 
+  it('is red where it failed: every job of Windows ends with a step of its own that fails unless the verdict is PASS, and the last job with one that fails where a job is red', () => {
+    const jobs = { 'stage-zero': jobOf('stage-zero', 'send'), send, 'send-cases': cases, render }
+    for (const [id, job] of Object.entries(jobs)) {
+      const steps = job.split('\n      - name: ').slice(1)
+      const last = steps[steps.length - 1]
+      expect(last, id).toMatch(/^the job is red unless its verdict is PASS\n        if: always\(\)\n        shell: bash\n        run: node "\$GITHUB_WORKSPACE\/_proof\/\.github\/handoff-proof\/red-unless-pass\.mjs" "\$RUNNER_TEMP\/proof-out"\s*$/)
+      expect(last, id).not.toContain('continue-on-error')
+      // every step before it goes on after a failure, so that the verdict and the reports are written
+      for (const step of steps.slice(0, -1)) expect(step, `${id}: ${step.split('\n')[0]}`).toContain('\n        continue-on-error: true\n')
+    }
+    const table = code.slice(code.indexOf('\n  verdicts:\n'))
+    expect(table).toContain('\n    needs: [stage-zero, send, send-cases, render]\n    if: always()\n')
+    const steps = table.split('\n      - name: ').slice(1)
+    const last = steps[steps.length - 1]
+    expect(last).toMatch(/^the run is red where a job is red\n        if: always\(\)\n/)
+    expect(last).not.toContain('continue-on-error')
+    expect(last).toContain("\n          PROOF_RESULTS: ${{ join(needs.*.result, ',') }}\n")
+    expect(last).toContain('*,failure,*|*,cancelled,*) echo "a job is red or was cancelled: the run is red"; exit 1 ;;')
+
+    // the step itself: PASS is 0; FAIL, no line VERDICT and no file are 1
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'red-unless-'))
+    roots.push(tmp)
+    const helper = rel('.github', 'handoff-proof', 'red-unless-pass.mjs')
+    const ends = (text: string | null) => {
+      const dir = fs.mkdtempSync(path.join(tmp, 'job-'))
+      if (text !== null) fs.writeFileSync(path.join(dir, 'verdict.txt'), text)
+      const r = spawnSync(process.execPath, [helper, dir], { encoding: 'utf8' })
+      return { code: r.status, said: r.stdout.trim().split('\n') }
+    }
+    expect(ends('===== VERDICT of a job =====\nVERDICT: PASS, MEASURED 11 lines ran as wanted\n===== END =====\n')).toEqual({ code: 0, said: ['VERDICT: PASS, MEASURED 11 lines ran as wanted'] })
+    expect(ends('===== VERDICT of a job =====\r\nVERDICT: PASS, MEASURED 2 lines ran as wanted\r\n')).toEqual({ code: 0, said: ['VERDICT: PASS, MEASURED 2 lines ran as wanted'] })
+    expect(ends('VERDICT: FAIL, MEASURED 1 problem:\n  the line send\n')).toEqual({ code: 1, said: ['VERDICT: FAIL, MEASURED 1 problem:', 'the verdict is not PASS: the job is red'] })
+    expect(ends('  VERDICT: PASS in a line that does not begin with it\n').code).toBe(1)
+    expect(ends('nothing of the kind\n').code).toBe(1)
+    expect(ends(null).code).toBe(1)
+  })
+
   it.skipIf(!process.env.PROOF_POWERSHELL)('is PowerShell without a fault of its grammar, both flows', () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'send-flow-'))
     roots.push(tmp)

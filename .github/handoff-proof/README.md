@@ -165,9 +165,12 @@ as a line of PowerShell, with the two dashes and the quoted words that the line 
 
 ## How a run is read
 
-Every job ends green whatever happens, because a red run sends a mail. A green run means only that the machines
-ran. The verdict of a job, PASS or FAIL with its first failing line, is in its log, in the file `verdict.txt` of
-its artifact and in the summary of the job. A line passes when its exit code is the wanted one and it says what it
+No run is read by its colour. It is read by the last lines of the log of each job, by the verdict of the job and
+by the exit codes that the verdict names. The steps that do the work go on after a failure, so that the verdict
+and the reports are written whatever happens; then a last step of its own, `red-unless-pass.mjs`, ends the job
+red unless its verdict is PASS, and the last job of the run is red where a job before it is red. A red run sends
+a mail of GitHub to the account that started it. The verdict of a job, PASS or FAIL with its first failing line,
+is in its log, in the file `verdict.txt` of its artifact and in the summary of the job. A line passes when its exit code is the wanted one and it says what it
 must. In the job `render` a line of the render's tool or of the channel's tool must say it in the last line of its
 last call, the line that decides for Claude Code. A row that such a line must print above its last line, and what
 any other line must say, is held against the whole output. The flows of the job `stage-zero` hold every line

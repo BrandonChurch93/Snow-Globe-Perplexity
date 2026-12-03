@@ -5,9 +5,12 @@
 # sending; send for the same lines of the guide with the pin of the render in the folder of the film, and after the
 # yes the sending by the page of the sending tools, with the cases of the sending in a job beside it. With no word
 # there none of them runs, and the last job runs all the same. It has no timer and starts on no push.
-# Every job ends green whatever happens, the last one too: a red run sends a mail. So a green run means only that
-# the machines ran. The verdict of each job, PASS or FAIL with its first failing line, is written by a step that
-# always runs, to three places: the log, the file verdict.txt of the job's artifact, and the summary of the job.
+# No step that does the work can end its job: each goes on after a failure, so that the verdict and the reports
+# are written whatever happens. The verdict of each job, PASS or FAIL with its first failing line, is written by a
+# step that always runs, to three places: the log, the file verdict.txt of the job's artifact, and the summary of
+# the job. Then a last step of its own ends the job red unless that verdict is PASS, and the last job is red where
+# a job before it is red. So a red run names a failure. A green run is still read by its verdicts and its logs,
+# never by its colour. A red run sends a mail of GitHub to the account that started it.
 # The last job, the verdicts, needs every other job and gathers their verdicts into one table in the summary of the
 # run: one row a job, PASS, FAIL or NOT RUN. A job whose verdict is missing is a row NOT RUN, never a PASS.
 # A line that is made to fail (the expect list names it) and did fail is a passing line of its verdict.
@@ -63,7 +66,7 @@ jobs:
         shell: powershell
         run: '& "$env:GITHUB_WORKSPACE\_proof\.github\handoff-proof\stage-zero.ps1"'
 
-      # always runs; writes the verdict to the log, to verdict.txt and to the summary of the job; cannot end the job red
+      # always runs; writes the verdict to the log, to verdict.txt and to the summary of the job; it does not end the job, the last step does
       - name: the verdict
         if: always()
         continue-on-error: true
@@ -90,6 +93,12 @@ jobs:
           path: ${{ runner.temp }}/proof-out/verdict.txt
           if-no-files-found: ignore
           retention-days: 14
+
+      # by itself and last: the job is red unless its verdict is PASS; no step before it can end the job
+      - name: the job is red unless its verdict is PASS
+        if: always()
+        shell: bash
+        run: node "$GITHUB_WORKSPACE/_proof/.github/handoff-proof/red-unless-pass.mjs" "$RUNNER_TEMP/proof-out"
 
   # The sending on a hosted Windows machine: the lines of the guide as the job of the render runs them, with the pin
   # of the render in the folder of the film, and after the yes for the sending the page of the sending tools, as a
@@ -127,7 +136,7 @@ jobs:
           PROOF_TOKEN: ${{ github.token }}
         run: '& "$env:GITHUB_WORKSPACE\_proof\.github\handoff-proof\render.ps1"'
 
-      # always runs; writes the verdict to the log, to verdict.txt and to the summary of the job; cannot end the job red
+      # always runs; writes the verdict to the log, to verdict.txt and to the summary of the job; it does not end the job, the last step does
       - name: the verdict
         if: always()
         continue-on-error: true
@@ -154,6 +163,12 @@ jobs:
           path: ${{ runner.temp }}/proof-out/verdict.txt
           if-no-files-found: ignore
           retention-days: 14
+
+      # by itself and last: the job is red unless its verdict is PASS; no step before it can end the job
+      - name: the job is red unless its verdict is PASS
+        if: always()
+        shell: bash
+        run: node "$GITHUB_WORKSPACE/_proof/.github/handoff-proof/red-unless-pass.mjs" "$RUNNER_TEMP/proof-out"
 
   # The cases of the sending, beside the job that sends and in the same run: the launcher with the sender itself, on
   # a film that the job lays, with a bare folder of the machine in the place of GitHub. It is given no leave to write.
@@ -182,7 +197,7 @@ jobs:
         shell: powershell
         run: '& "$env:GITHUB_WORKSPACE\_proof\.github\handoff-proof\send-cases.ps1"'
 
-      # always runs; writes the verdict to the log, to verdict.txt and to the summary of the job; cannot end the job red
+      # always runs; writes the verdict to the log, to verdict.txt and to the summary of the job; it does not end the job, the last step does
       - name: the verdict
         if: always()
         continue-on-error: true
@@ -209,6 +224,12 @@ jobs:
           path: ${{ runner.temp }}/proof-out/verdict.txt
           if-no-files-found: ignore
           retention-days: 14
+
+      # by itself and last: the job is red unless its verdict is PASS; no step before it can end the job
+      - name: the job is red unless its verdict is PASS
+        if: always()
+        shell: bash
+        run: node "$GITHUB_WORKSPACE/_proof/.github/handoff-proof/red-unless-pass.mjs" "$RUNNER_TEMP/proof-out"
 
   # The guide on a hosted Windows machine. The channel is a bare copy on the machine, and the switches of the tool's
   # own tests let software draw at the small size: the notes of the job name each such substitution.
@@ -237,7 +258,7 @@ jobs:
         shell: powershell
         run: '& "$env:GITHUB_WORKSPACE\_proof\.github\handoff-proof\render.ps1"'
 
-      # always runs; writes the verdict to the log, to verdict.txt and to the summary of the job; cannot end the job red
+      # always runs; writes the verdict to the log, to verdict.txt and to the summary of the job; it does not end the job, the last step does
       - name: the verdict
         if: always()
         continue-on-error: true
@@ -265,9 +286,15 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+      # by itself and last: the job is red unless its verdict is PASS; no step before it can end the job
+      - name: the job is red unless its verdict is PASS
+        if: always()
+        shell: bash
+        run: node "$GITHUB_WORKSPACE/_proof/.github/handoff-proof/red-unless-pass.mjs" "$RUNNER_TEMP/proof-out"
+
   # The last job. It needs every other job and runs whatever came of them. It reads the verdict each job wrote and
   # puts one table into the summary of the run: one row a job, PASS, FAIL or NOT RUN. A job that wrote no verdict
-  # is a row NOT RUN, never a PASS. It ends green too: a green run means only that the machines ran.
+  # is a row NOT RUN, never a PASS. Its last step ends it red where a job before it is red or was cancelled.
   verdicts:
     name: the verdicts
     needs: [stage-zero, send, send-cases, render]
@@ -293,7 +320,7 @@ jobs:
           pattern: verdict-*
           path: ${{ runner.temp }}/verdicts
 
-      # always runs; writes the table to the log, to verdicts.md and to the summary of the run; cannot end the job red
+      # always runs; writes the table to the log, to verdicts.md and to the summary of the run; it does not end the job, the last step does
       - name: the verdict of the run, one table
         if: always()
         continue-on-error: true
@@ -309,3 +336,17 @@ jobs:
           path: ${{ runner.temp }}/verdicts/verdicts.md
           if-no-files-found: warn
           retention-days: 14
+
+      # by itself and last: the run is red where a job before this one is red or was cancelled. A job that the
+      # word of the run left out is skipped and counts for nothing here; the table says NOT RUN of it.
+      - name: the run is red where a job is red
+        if: always()
+        shell: bash
+        env:
+          PROOF_RESULTS: ${{ join(needs.*.result, ',') }}
+        run: |
+          echo "the jobs before this one ended: $PROOF_RESULTS"
+          case ",$PROOF_RESULTS," in
+            *,failure,*|*,cancelled,*) echo "a job is red or was cancelled: the run is red"; exit 1 ;;
+            *) echo "no job before this one is red" ;;
+          esac
