@@ -130,3 +130,9 @@ END OF ENTRY 12
 After BUILDER 8. 1:10 PM Mountain, December 3, RENDER GOES ON. 4419 of 4608 pictures of the cut drawn, 12.3 s a picture, 20 of 23 pieces encoded and held to the floor. It expects to end at about 2:31 PM Mountain, December 3.
 
 END OF ENTRY 13
+
+## PC 14, 1:43 PM Mountain, December 3
+
+After BUILDER 8. 1:43 PM Mountain, December 3, RENDER GOES ON. 4568 of 4608 pictures of the cut drawn, 12.4 s a picture, 20 of 23 pieces encoded and held to the floor. It expects to end at about 2:33 PM Mountain, December 3.
+
+END OF ENTRY 14
