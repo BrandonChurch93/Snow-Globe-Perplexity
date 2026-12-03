@@ -1,0 +1,12 @@
+Snow Globe Seasons: the render handoff, "pin"
+written    2026-12-03T08:02:13.568Z
+clone      ~/workspace/rehearsal-627/film
+commit     02b446cf60ba1899c8f8cb9ae57957b81d8d5471
+tool       tools/handoff.mjs, the word pin, Node v20.20.2 on linux x64
+NOTE       this was a run of the tool's own tests (software, small, linux, floorsHigh). It is no run of the film
+----------------------------------------------------------------------------------------------------
+----------------------------------------------------------------------------------------------------
+WHERE THE FILES ARE, each by its whole path:
+  THE REPORT   ~/workspace/rehearsal-627/film/out/work/handoff/report-pin.txt
+----------------------------------------------------------------------------------------------------
+PASS: pin 02b446cf60ba1899c8f8cb9ae57957b81d8d5471 engine 62116dac6f36b935 plan f2af03666bd6ac307fce62e618dae395e2b28eab2a642dec1e8edd7ffdc1e5d8

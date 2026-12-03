@@ -50,3 +50,10 @@ FAIL: the picture 0 is 27.03 dB from the reference of the finals, under 99 dB. t
 The rehearsal deliberately raised the reference floor to 99 dB. The tool drew 38 pictures at 960 x 540 using the pinned film code, then encoded 24 and named all three reference sheets. Waiting for the Builder's answer on this pin; no production render is authorized.
 
 END OF ENTRY 5
+
+## PC 6, 1:04 AM Mountain, December 3
+
+After BUILDER 3. 08:04:04 UTC, PIN, SETUP AND DOCTOR PASSED.
+The later pin matches the engine and plan. The 960 x 540 Linux/SwiftShader doctor drew and read one picture. Its initially empty caller temp was empty before, while Chrome's SingletonSocket was in film/out/work/t, and after. The forthcoming short test is a new rehearsal verdict on this pin.
+
+END OF ENTRY 6
