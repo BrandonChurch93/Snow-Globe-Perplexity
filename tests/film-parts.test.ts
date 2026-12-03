@@ -407,7 +407,7 @@ async function ownOrigin() {
 }
 
 describe('film-parts: the tool itself', () => {
-  it('imports nothing but node built ins, calls no shell and no POSIX tool', () => {
+  it('imports nothing but node built ins and starts no program through a shell; beside git and this node it starts three programs of the system, each by its whole path: taskkill on Windows, and to read the hour at which a process began PowerShell on Windows and ps on macOS', () => {
     const lib = fs.readFileSync(LIB, 'utf8')
     const tool = fs.readFileSync(TOOL, 'utf8')
     const imports = (text: string) => [...text.matchAll(/^\s*import\s[^'"]*['"]([^'"]+)['"]/gm), ...text.matchAll(/\bimport\(\s*['"]([^'"]+)['"]/g), ...text.matchAll(/\brequire\(\s*['"]([^'"]+)['"]/g)].map((m) => m[1])
@@ -433,9 +433,34 @@ describe('film-parts: the tool itself', () => {
     // of the exit, and a code is no system to end programs by
     expect(lib).toMatch(/^\s*process\.once\('exit', \(\) => endAll\(\)\)$/m)
     expect(lib).not.toMatch(/process\.(once|on)\('exit', endAll\)/)
-    // the one program that is run to its end before anything else is done is taskkill, for the tool's own end
-    expect([...lib.matchAll(/\bspawnSync\(([^,]+),/g)].map((m) => m[1].trim())).toEqual(['TASKKILL'])
+    // THE PROGRAMS THAT ARE RUN TO THEIR END BEFORE ANYTHING ELSE IS DONE are three, each a program of the system
+    // by its whole path: taskkill, for the tool's own end, and two that read the hour at which a process began
+    // (Order 644). node has no built in for that hour: on Windows the tool asks the system's own PowerShell, on
+    // macOS ps. Order 584 wanted no POSIX tool and no shell: ps is one, on macOS alone, and PowerShell is a
+    // program that takes a sentence; neither is started through a shell of node's, and Linux starts none
+    expect([...lib.matchAll(/\bspawnSync\(([^,]+),/g)].map((m) => m[1].trim())).toEqual(['TASKKILL', 'POWERSHELL', "'/bin/ps'"])
     expect(lib).toMatch(/^const TASKKILL = path\.join\(process\.env\.SystemRoot \|\| process\.env\.windir \|\| 'C:\\\\Windows', 'System32', 'taskkill\.exe'\)$/m)
+    expect(lib).toMatch(/^const POWERSHELL = path\.join\(process\.env\.SystemRoot \|\| process\.env\.windir \|\| 'C:\\\\Windows', 'System32', 'WindowsPowerShell', 'v1\.0', 'powershell\.exe'\)$/m)
+    // the two stand in one function, each on its own system alone: Linux reads a file, Windows starts PowerShell,
+    // macOS starts ps, and no other system starts anything
+    const body = lib.slice(lib.indexOf('export function beganOf('), lib.indexOf('/** The hour at which this process began (see beganOf)'))
+    expect(body.length).toBeGreaterThan(500)
+    expect([...body.matchAll(/^\s*(?:if \(platform === '(\w+)'\) \{|const r = spawnSync\(([^,]+),)/gm)].map((m) => m[1] ?? m[2])).toEqual(['linux', 'win32', 'POWERSHELL', 'darwin', "'/bin/ps'"])
+    // each is handed a list of words. What PowerShell is told is one fixed sentence in which nothing varies but
+    // the number of the process, and that is a whole number before any program is started
+    expect(body).toContain("['-NoProfile', '-NonInteractive', '-NoLogo', '-Command', `[Console]::Out.Write((Get-Process -Id ${pid} -ErrorAction Stop).StartTime.ToFileTimeUtc())`]")
+    expect(body).toContain("['-o', 'lstart=', '-p', String(pid)]")
+    const whole = body.indexOf('if (!Number.isSafeInteger(pid) || pid <= 0) return null')
+    expect(whole).toBeGreaterThan(0)
+    expect(whole).toBeLessThan(body.indexOf('spawnSync('))
+    // neither can ask or wait: nothing is handed to them to read, no window, and a bound in time
+    expect([...body.matchAll(/stdio: \['ignore', 'pipe', 'ignore'\]/g)].length).toBe(2)
+    expect([...body.matchAll(/timeout: HOUR_MS/g)].length).toBe(2)
+    expect(body).toContain('windowsHide: true')
+    expect(lib).toMatch(/^const HOUR_MS = 20_000$/m)
+    // and the page says which programs these are
+    const page = spawnSync(process.execPath, [TOOL, 'help'], { encoding: 'utf8' }).stdout.replace(/\s+/g, ' ')
+    expect(page).toContain("The hour is read from the system: on Linux from /proc, on Windows by the system's own PowerShell, which the tool starts by its whole path and with no window, on macOS by /bin/ps. That is one start in a call, and at most one more for every mark or record it finds that names a number that lives.")
   })
 
   it('never clones: no word of git called clone stands in it', () => {

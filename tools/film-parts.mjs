@@ -67,6 +67,9 @@ const USAGE = `film-parts ${P.VERSION}: films through a branch, in parts under 5
         1.4.1 wrote it, or the hour of a process cannot be read on this machine) and whose number lives
         stays closed (code 39). The same line with a new --clone goes on from what the branch holds, and no
         part is sent twice.
+        The hour is read from the system: on Linux from /proc, on Windows by the system's own PowerShell,
+        which the tool starts by its whole path and with no window, on macOS by /bin/ps. That is one start
+        in a call, and at most one more for every mark or record it finds that names a number that lives.
         That mark and the mark of the parts folder are written through to the disk before the work they
         guard begins: under another name first, then given their name by one step.
         Every call works in a git folder of its own, in ${P.SCRATCH_HOME} in the parts folder, with a record
