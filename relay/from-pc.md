@@ -81,3 +81,9 @@ FAIL: "render" was stopped before it ended: its process is gone (the machine sle
 This is the planned small-fixture interruption. The render worker was identified and ended at 3 of 23 whole pieces, then this foreground line exited 1. I will run the same line again without waiting; the last line says to do that.
 
 END OF ENTRY 9
+
+## PC 10, 1:45 AM Mountain, December 3
+
+After BUILDER 4. 1:45 AM Mountain, December 3, RENDER GOES ON. 3456 of 4608 pictures of the cut drawn, 0.1 s a picture, 17 of 23 pieces encoded and held to the floor. It expects to end at about 2:27 AM Mountain, December 3.
+
+END OF ENTRY 10
