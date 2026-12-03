@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { FRAME, framingOfRig, livePath, livePose, liveRig, roomUnder, standBack, type Shaking } from '../src/app/framing'
-import { ZOOM, Zoom, clearOfGlass, glassOn, hearZoom, leastClearMm, nearestMm, standsAt, wheelOctaves } from '../src/app/zoom'
+import { ZOOM, Zoom, clearOfGlass, glassOn, hearZoom, heldInView, leastClearMm, nearestMm, standsAt, wheelOctaves } from '../src/app/zoom'
 import { config } from '../src/config'
 import { MOVES, rigOf, type Rig } from '../src/film/moves'
 import { beatSeconds } from '../src/film/timeline'
@@ -134,8 +134,8 @@ describe('the wheel: where the page opens', () => {
 })
 
 describe('the wheel: the two stops', () => {
-  it('stops nearest at 240 mm on a page of 1080 px, further back than the close camera of the judged stills, and never nearer on any screen', () => {
-    expect(ZOOM.nearestMm).toBe(240)
+  it('stops nearest at 446 mm on a page of 1080 px, further back than the close camera of the judged stills, and never nearer on any screen', () => {
+    expect(ZOOM.nearestMm).toBe(446)
     expect(ZOOM.judgedHeightPx).toBe(1080)
     expect(ZOOM.nearestMm).toBeGreaterThan(CLOSE.distanceMm)
     const hd = config.formats.hd
@@ -146,8 +146,8 @@ describe('the wheel: the two stops', () => {
   it('never spreads a millimetre of the miniature over more of the page than the nearest stop was looked at with, on any screen', () => {
     const t = Math.tan((WIDE.fovDeg * RAD) / 2)
     const looked = ZOOM.judgedHeightPx / (2 * t * ZOOM.nearestMm)
-    expect(looked).toBeGreaterThan(15.9)
-    expect(looked).toBeLessThan(16.1)
+    expect(looked).toBeGreaterThan(8.6)
+    expect(looked).toBeLessThan(8.63)
     for (const [name, w, h] of screens) expect(h / (2 * t * nearestMm(WIDE.fovDeg, w / h, h)), name).toBeLessThanOrEqual(looked + 1e-9)
     for (const h of [1081, 1200, 1440, 1600, 2160, 4320]) expect(h / (2 * t * nearestMm(WIDE.fovDeg, 16 / 9, h)), String(h)).toBeCloseTo(looked, 9)
   })
@@ -175,8 +175,10 @@ describe('the wheel: the two stops', () => {
         for (const pitch of pitches) {
           const rig = far(w, h, yaw, pitch)
           const least = Math.min(rig.distanceMm, nearestMm(rig.fovDeg, a, h))
-          // Every screen of the list has room to come nearer.
-          expect(least, name).toBeLessThan(rig.distanceMm)
+          // Every screen of the list has room to come nearer but the one 2160 px high: the stop that keeps its pixels to
+          // a millimetre lies behind its present framing, and there the wheel moves nothing.
+          const room = least < rig.distanceMm
+          expect(room, name).toBe(name !== '3840 x 2160')
           for (const at of [null, ...pointers(a)]) {
             const zoom = new Zoom()
             const seen = comeNear(zoom, rig, w, h, at)
@@ -194,8 +196,9 @@ describe('the wheel: the two stops', () => {
             })
             const tag = `${name} yaw ${yaw} pitch ${pitch} pointer ${at}`
             expect(broke, tag).toEqual([])
-            expect(zoom.share, tag).toBe(1)
+            expect(zoom.share, tag).toBe(room ? 1 : 0)
             expect(seen[seen.length - 1]!.distanceMm, tag).toBeCloseTo(least, 9)
+            if (!room) for (const r of seen) expect(r, tag).toBe(rig)
           }
         }
       }
@@ -223,6 +226,11 @@ describe('the wheel: the two stops', () => {
       zoom.ask(100)
       for (let i = 0; i < 400; i++) zoom.tick(1 / 60)
       const near = zoom.rig(rig, a, h)
+      // A page with no room to come nearer has no near view: its camera is the far one.
+      if (!(nearestMm(rig.fovDeg, a, h) < rig.distanceMm)) {
+        expect(near, name).toBe(rig)
+        continue
+      }
       expect(near.aimXMm, name).toBe(0)
       expect(near.aimZMm, name).toBe(0)
       expect(near.aimHeightMm, name).toBe(ZOOM.aimHeightMm)
@@ -250,6 +258,75 @@ describe('the wheel: the glass', () => {
     }
     // By a wide margin: more than twice the reach of the near plane.
     expect(least).toBeGreaterThan(2 * NEAR_MM)
+  })
+
+  it('never sees past the present framing: the camera stands inside what the far camera sees, at every yaw and pitch, on every screen, however the pointer pulled the aim', () => {
+    // Two cameras that look the same way through the same lens: the one that stands inside the view of the other sees
+    // nothing the other does not. So no edge of the room that the present framing leaves out can come into the picture.
+    const inside = (farRig: Rig, r: Rig, a: number): number => {
+      const yaw = farRig.yawDeg * RAD
+      const pitch = farRig.pitchDeg * RAD
+      const dir = [Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)] as const
+      const rl = Math.hypot(dir[2], dir[0])
+      const right = [dir[2] / rl, 0, -dir[0] / rl] as const
+      const up = [right[2] * dir[1], right[0] * dir[2] - right[2] * dir[0], -right[0] * dir[1]] as const
+      const [p, q] = [standsAt(r), standsAt(farRig)]
+      const v = [p[0] - q[0], p[1] - q[1], p[2] - q[2]] as const
+      const before = -(v[0] * dir[0] + v[1] * dir[1] + v[2] * dir[2])
+      const t = Math.tan((farRig.fovDeg * RAD) / 2)
+      // How far the camera is past the far view's edge, in mm: nothing or less when it is inside.
+      return Math.max(Math.abs(v[0] * up[0] + v[1] * up[1] + v[2] * up[2]) - before * t, Math.abs(v[0] * right[0] + v[2] * right[2]) - before * t * a, -before)
+    }
+    let pulled = 0
+    for (const [name, w, h] of screens) {
+      const a = w / h
+      for (const yaw of yaws) {
+        for (const pitch of pitches) {
+          const rig = far(w, h, yaw, pitch)
+          for (const at of [null, ...pointers(a)]) {
+            const zoom = new Zoom()
+            let worst = -Infinity
+            for (const r of comeNear(zoom, rig, w, h, at)) worst = Math.max(worst, inside(rig, r, a))
+            // Back half the way and in again toward the same place, three times: the pointer pulls the aim as far as it goes.
+            for (let again = 0; again < 3 && at; again++) {
+              zoom.ask(-zoom.span / 2)
+              for (let i = 0; i < 90; i++) {
+                zoom.tick(1 / 30)
+                worst = Math.max(worst, inside(rig, zoom.rig(rig, a, h), a))
+              }
+              for (const r of comeNear(zoom, rig, w, h, at)) worst = Math.max(worst, inside(rig, r, a))
+            }
+            expect(worst, `${name} yaw ${yaw} pitch ${pitch} pointer ${at}`).toBeLessThan(1e-9)
+            // And at another turn and tilt than the one the aim was pulled at.
+            for (const [y2, p2] of [[-yaw, pitches[1]!], [yaw, pitches[4]!], [0, 0]] as const) {
+              const other = far(w, h, y2, p2)
+              expect(inside(other, zoom.rig(other, a, h), a), `${name} pulled at yaw ${yaw} pitch ${pitch} pointer ${at}, seen at ${y2} ${p2}`).toBeLessThan(1e-9)
+            }
+          }
+          // Without the hold the aim would leave the far view somewhere: the check is not empty.
+          const raw: [number, number, number] = [0, ZOOM.aimHeightMm + ZOOM.reachUpMm, 0]
+          const least = Math.min(rig.distanceMm, nearestMm(rig.fovDeg, a, h))
+          const held = heldInView(rig, a, least, raw)
+          if (Math.hypot(held[0] - raw[0], held[1] - raw[1], held[2] - raw[2]) > 1e-6) pulled++
+        }
+      }
+    }
+    expect(pulled).toBeGreaterThan(0)
+  })
+
+  it('leaves an aim alone that the far camera sees, and brings one that it does not back along the line to its own', () => {
+    const [w, h] = [config.formats.hd.width, config.formats.hd.height]
+    const rig = far(w, h)
+    const least = nearestMm(rig.fovDeg, w / h, h)
+    // The village, where the nearest view aims by itself, is well inside on a page of 1080.
+    expect(heldInView(rig, w / h, least, [0, ZOOM.aimHeightMm, 0])).toEqual([0, ZOOM.aimHeightMm, 0])
+    const high = heldInView(rig, w / h, least, [0, ZOOM.aimHeightMm + 60, 0])
+    expect(high[0]).toBe(0)
+    expect(high[2]).toBe(0)
+    expect(high[1]).toBeGreaterThan(ZOOM.aimHeightMm)
+    expect(high[1]).toBeLessThan(ZOOM.aimHeightMm + 60)
+    // A screen with no room between its stops keeps the far camera's own aim.
+    expect(heldInView(rig, w / h, rig.distanceMm, [10, 90, -5])).toEqual([0, rig.aimHeightMm, 0])
   })
 
   it('needs as much room as the far corner of the near plane reaches', () => {
@@ -660,13 +737,14 @@ describe('the wheel: the ways in', () => {
     send(canvas, 'pointerdown', { pointerType: 'touch', pointerId: 2, clientX: 1000, clientY: 540 })
     expect(state.two).toBe(1)
     expect(zoom.asked).toBe(0)
-    send(canvas, 'pointermove', { pointerType: 'touch', pointerId: 2, clientX: 1200, clientY: 540 })
-    // From 200 px apart to 400: one octave nearer.
-    expect(zoom.asked).toBeCloseTo(1 / zoom.span, 12)
-    send(canvas, 'pointermove', { pointerType: 'touch', pointerId: 1, clientX: 1000, clientY: 540 })
+    send(canvas, 'pointermove', { pointerType: 'touch', pointerId: 2, clientX: 1050, clientY: 540 })
+    // From 200 px apart to 250: nearer by the octaves of five to four, which the page has room for.
+    expect(Math.log2(250 / 200)).toBeLessThan(zoom.span)
+    expect(zoom.asked).toBeCloseTo(Math.log2(250 / 200) / zoom.span, 12)
+    send(canvas, 'pointermove', { pointerType: 'touch', pointerId: 1, clientX: 850, clientY: 540 })
     expect(zoom.asked).toBeCloseTo(0, 12)
     // One finger lifts: the one that stays moves the camera no more, and turns nothing.
-    send(canvas, 'pointerup', { pointerType: 'touch', pointerId: 2, clientX: 1200, clientY: 540 })
+    send(canvas, 'pointerup', { pointerType: 'touch', pointerId: 2, clientX: 1050, clientY: 540 })
     const at = zoom.asked
     send(canvas, 'pointermove', { pointerType: 'touch', pointerId: 1, clientX: 300, clientY: 100 })
     expect(zoom.asked).toBe(at)
@@ -674,8 +752,8 @@ describe('the wheel: the ways in', () => {
     // A second finger again takes it up from where the two are now.
     send(canvas, 'pointerdown', { pointerType: 'touch', pointerId: 3, clientX: 300, clientY: 300 })
     expect(state.two).toBe(2)
-    send(canvas, 'pointermove', { pointerType: 'touch', pointerId: 3, clientX: 300, clientY: 500 })
-    expect(zoom.asked).toBeCloseTo(at + 1 / zoom.span, 12)
+    send(canvas, 'pointermove', { pointerType: 'touch', pointerId: 3, clientX: 300, clientY: 350 })
+    expect(zoom.asked).toBeCloseTo(at + Math.log2(250 / 200) / zoom.span, 12)
     send(canvas, 'pointercancel', { pointerType: 'touch', pointerId: 3 })
     send(canvas, 'pointercancel', { pointerType: 'touch', pointerId: 1 })
   })
@@ -730,7 +808,7 @@ describe('the wheel: the still of a lost drawing', () => {
     expect(frames).toHaveLength(2)
     const m = /^matrix\(([^)]+)\)$/.exec(frames[0]!.transform)![1]!.split(',').map(Number)
     const s = near.r / own.r
-    expect(s).toBeGreaterThan(2)
+    expect(s).toBeGreaterThan(1.5)
     expect(m[0]).toBeCloseTo(s, 9)
     expect(m[3]).toBeCloseTo(s, 9)
     expect(m[1]).toBe(0)
