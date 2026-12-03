@@ -5,6 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { spawn, spawnSync } from 'node:child_process'
 import { findIn, pathDirs, SMI_ARGS, smiSummary } from './handoff.mjs'
+import { rel } from './paths.mjs'
 import { endRememberedBrowsers } from './handoff-processes.mjs'
 export { processStart } from './handoff-processes.mjs'
 
@@ -142,10 +143,27 @@ const otherPlaces = () => ({ ffmpeg: ['/usr/bin', '/usr/local/bin'], gh: ['/usr/
 
 const exe = (name) => (WIN ? [`${name}.exe`] : [name])
 
-/** Where a program is: on the path first, then in the places its installer uses. `from` says which. */
+/** The folder programs of the render, beside the checkout of the film. What lies there was put there without administrator rights. */
+export const programsDir = () => {
+  const dir = path.resolve(rel(), '..', 'programs')
+  return fs.existsSync(dir) ? dir : ''
+}
+function programPlaces(kind) {
+  const root = programsDir()
+  if (!root) return []
+  const out = [path.join(root, kind, 'bin'), path.join(root, kind, 'cmd'), path.join(root, kind)]
+  try {
+    for (const n of fs.readdirSync(root)) if (n.toLowerCase().includes(kind)) out.push(path.join(root, n, 'bin'), path.join(root, n, 'cmd'), path.join(root, n))
+  } catch {}
+  return out
+}
+
+/** Where a program is: in the folder programs of the render first, then on the path, then in the places its installer uses. `from` says which. */
 export function locate(name, kind = name) {
   const places = WIN ? winPlaces() : MAC ? macPlaces() : otherPlaces()
   const names = kind === 'chrome' ? (WIN ? ['chrome.exe'] : MAC ? ['Google Chrome'] : ['chrome', 'google-chrome', 'google-chrome-stable']) : exe(name)
+  const own = kind === 'chrome' ? '' : findIn(programPlaces(kind), names)
+  if (own) return { file: own, from: 'the folder programs of the render' }
   const onPath = kind === 'chrome' ? '' : findIn(pathDirs(process.env, process.platform), names)
   if (onPath) return { file: onPath, from: 'the path of this terminal' }
   const file = findIn(places[kind] ?? [], names)
@@ -193,26 +211,9 @@ export function readTools() {
   return out
 }
 
-/** The x264 a build of ffmpeg carries, read from what it encodes, for systems without ldd. */
-export function x264Core(ffmpeg = 'ffmpeg') {
-  const r = spawnSync(ffmpeg, ['-v', 'error', '-nostdin', '-f', 'lavfi', '-i', 'color=c=black:s=64x64:r=1', '-frames:v', '1', '-c:v', 'libx264', '-f', 'h264', '-'], { encoding: 'latin1', maxBuffer: 1 << 22, windowsHide: true })
-  const m = !r.error && r.status === 0 ? /x264 - core (\d+)/.exec(r.stdout) : null
-  return m ? `core ${m[1]}` : 'unknown'
-}
-
 export const freeBytes = (dir) => {
   const s = fs.statfsSync(dir)
   return s.bavail * s.bsize
-}
-
-/** True when two folders are on one drive, as far as the system says. */
-export function sameDrive(a, b) {
-  try {
-    if (WIN) return path.parse(path.resolve(a)).root.toLowerCase() === path.parse(path.resolve(b)).root.toLowerCase()
-    return fs.statSync(a).dev === fs.statSync(b).dev
-  } catch {
-    return true
-  }
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

@@ -1,10 +1,11 @@
-// The render handoff: one word for each step of RENDER-ON-YOUR-PC.md.
-//   node tools/handoff.mjs setup | doctor | test | approve | render | check | deliver | upload | clean | status
+// The render handoff at 3840 x 2160: one word for each step of RENDER-ON-YOUR-PC.md.
+//   node tools/handoff.mjs pin --expect <pin> | setup | doctor | test | approve render | render | check | approve send | status
 // Every word prints PASS or FAIL and one sentence as its last line, writes a report file under out/work/handoff, and
 // ends with exit code 0 only on PASS. The long words (setup, test, render, check) do their work in a process of their
 // own in the background: the line that started it watches for some minutes and then answers RUNNING (exit code 3),
 // and the same line run again goes on watching. Nothing is started twice and nothing finished is done again.
-// The rules are in tools/lib/handoff.mjs, the work in tools/lib/handoff-work.mjs.
+// The film's rules are in tools/lib/handoff-film.mjs, its words in tools/lib/handoff-render.mjs, the machine's part
+// in tools/lib/handoff-work.mjs. The owner is asked at no step: a word that fails ends with an entry for the channel.
 import fs from 'node:fs'
 import path from 'node:path'
 import { spawn, spawnSync } from 'node:child_process'
@@ -12,15 +13,17 @@ import { fileURLToPath } from 'node:url'
 import * as L from './lib/handoff.mjs'
 import * as X from './lib/handoff-machine.mjs'
 import * as A from './lib/handoff-approve.mjs'
+import * as F from './lib/handoff-film.mjs'
+import * as R from './lib/relay.mjs'
 import { rel } from './lib/paths.mjs'
-import { stopVerifiedProcess } from './lib/handoff-processes.mjs'
+import { stopVerifiedTree } from './lib/handoff-processes.mjs'
 // on Windows: a rename that waits for a file another program holds, here and in every node process started from here
 import './lib/handoff-win-fs.mjs'
 
 const WIN = process.platform === 'win32'
 const SELF = fileURLToPath(import.meta.url)
 const H = rel('out', 'work', 'handoff')
-const LONG = ['setup', 'test', 'render', 'check', 'upload', L.UPLOAD_TEST_WORD]
+const LONG = ['setup', 'test', 'render', 'check']
 const WATCH_SECONDS = 510
 // the longest a word in the foreground may take before the tool ends it with a last line of its own
 const SHORT_SECONDS = 540
@@ -52,6 +55,12 @@ const writeJson = (f, v) => {
   }
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+const OWN_ARGS = process.argv.slice(3).filter((a) => a !== '--worker')
+const IS_WORKER = process.argv.slice(3).includes('--worker')
+const argsFile = () => file('args.json')
+/** What stood after a word on its line. The work in the background reads what the line that started it wrote down. */
+const argsOf = (cmd) => (cmd === process.argv[2] && !IS_WORKER ? OWN_ARGS : (readOr(argsFile(), {})[cmd] ?? []))
+const relayOf = (args) => (args.includes('--relay') ? (args[args.indexOf('--relay') + 1] ?? '') : '')
 const clock = () => new Date().toISOString().slice(11, 19)
 
 /** The last lines of every call: where the files are, each by its whole path, and under them the verdict on one line. */
@@ -93,8 +102,8 @@ function makeCtx(cmd, T, { background, live = true }) {
     },
     heartbeat: null,
     heartbeatLine: null,
-    /** What stood after the word on its line: Brandon's words, for approve alone. */
-    args: process.argv.slice(3).filter((a) => a !== '--worker'),
+    /** What stood after the word on its line. */
+    args: argsOf(cmd),
   }
 }
 
@@ -113,91 +122,34 @@ function reportText(cmd, ctx, result, state) {
     `tool       node tools/handoff.mjs ${cmd}, Node ${process.version} on ${process.platform} ${process.arch}`,
     ...(L.anyTestSwitch(ctx.T) ? [`NOTE       this was a run of the tool's own tests (${Object.entries(ctx.T).filter(([, v]) => v).map(([k, v]) => (v === true ? k : `${k}=${v}`)).join(', ')}). It is no run of the film`] : []),
   ]
-  if (cmd === 'test' && !result.refused) {
-    head.push(...L.plainWordsLines())
-    const firstFail = (result.rows ?? []).find((r) => r.pass === false)
-    head.unshift(...L.inShortLines({ pass: state === 'PASS', renderer: result.renderer, notReady: result.notReady ?? [], firstFail: firstFail ? `${firstFail.check} is ${firstFail.found}, wanted ${firstFail.wanted}` : String(result.why).split(':')[0], where: result.where ?? [], toSend: result.toSend?.folder ?? '' }), bar)
-  }
   const tables = ctx.tables.filter((t) => t.rows.length).flatMap((t) => [bar, `${t.title}:`, L.tableText(t.rows), ...(t.after?.length ? ['', ...t.after] : [])])
-  const look = (result.look ?? []).length ? [bar, `TO LOOK AT, ${result.look.length}. It stops nothing here, and the remote team must read it:`, ...result.look.map((l) => `  LOOK  ${l}`)] : []
-  const send = L.toSendLines(result.toSend)
+  const look = (result.look ?? []).length ? [bar, `TO LOOK AT, ${result.look.length}. It stops nothing here, and the Builder must read it:`, ...result.look.map((l) => `  LOOK  ${l}`)] : []
   const where = L.whereLines(result.where)
-  return [...head, bar, ...ctx.lines, ...tables, ...look, ...(send.length ? [bar, ...send] : []), ...(where.length ? [bar, 'WHERE THE FILES ARE, each by its whole path:', ...where.map((l) => `  ${l}`)] : []), bar, L.verdictLine(state, result.why), ''].join('\n')
-}
-
-/** The report of the whole render, which goes to the Desktop with the files. */
-function finalReport(ctx, { machine, mode, checked, files, rows, folder }) {
-  const Work = ctx.work
-  const bar = '-'.repeat(100)
-  const doc = readOr(file('doctor.json'))
-  const test = readOr(file('test.json'))
-  const hist = Work.renderHistory(H)
-  const stamp = Work.readStamp()
-  const lines = [
-    `${L.TITLE}: the render report`,
-    `written    ${new Date().toISOString()}`,
-    ...(mode.small ? ["NOTE       this was a small run of the tool's own tests. These files are no film"] : []),
-    bar,
-    `machine    ${machine.os}${machine.model ? `, ${machine.model}` : ''}`,
-    `processor  ${machine.processor.name}, ${machine.processor.cores || '?'} cores, ${machine.processor.threads} threads`,
-    `memory     ${L.gb(machine.memoryBytes).toFixed(1)} GB`,
-    ...machine.cards.map((c) => `video card ${c.name}${c.driverVersion ? `, driver ${c.driverVersion}` : ''}${c.driverDate ? ` of ${c.driverDate}` : ''}`),
-    `drawn on   ${test?.renderer ?? doc?.renderer ?? 'not recorded'}`,
-    `browser    ${L.browsersLine(hist.sessions, test?.browser)}`,
-    `engine     ${stamp?.engineHash ?? 'not recorded'} at commit ${gitLine(['rev-parse', 'HEAD']) || 'not read'}`,
-    `size       ${mode.format.width} x ${mode.format.height}, ${mode.fps} frames a second`,
-    bar,
-    `the render took ${L.hoursText(hist.seconds)} in ${hist.starts} ${hist.starts === 1 ? 'start' : 'starts'}, with ${hist.stops} ${hist.stops === 1 ? 'stop' : 'stops'} on the way`,
-    ...hist.sessions.map((s, i) => `  start ${i + 1}: ${s.start} to ${s.end ?? s.last ?? '?'}, ${s.browser ? `Chrome ${s.browser}, ` : ''}${s.how ?? 'no end recorded'}`),
-    `awake      ${hist.awake || 'not recorded'}`,
-    ...(test?.projection ? [`projected  ${L.hoursText(test.projection.seconds)} by the short test, with ${test.procs} ${test.procs === 1 ? 'worker' : 'workers'}`] : []),
-    bar,
-    'the delivered files:',
-    L.tableText(rows),
-    bar,
-    'the check:',
-    L.tableText(checked.rows),
-    bar,
-    `folder     ${folder}`,
-    ...files.map((f) => `  ${path.basename(f.file)}  ${(f.bytes / 1e6).toFixed(1)} MB  sha256 ${f.sha256}`),
-    '',
-  ]
-  return lines.join('\n')
+  return [...head, bar, ...ctx.lines, ...tables, ...look, ...(where.length ? [bar, 'WHERE THE FILES ARE, each by its whole path:', ...where.map((l) => `  ${l}`)] : []), bar, L.verdictLine(state, result.why), ''].join('\n')
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
 // The commands.
 
 async function runCommand(cmd, ctx) {
+  const Film = await import('./lib/handoff-render.mjs')
+  if (cmd === 'pin') return Film.pin(ctx)
+  if (cmd === 'approve') return Film.approve(ctx)
   const Work = await import('./lib/handoff-work.mjs')
-  ctx.work = Work
   if (cmd === 'setup') return Work.setup(ctx)
-  // the packages are needed from here on
-  // the word of the tool's own tests sends stand-ins it makes itself and needs no package
-  if (cmd === L.UPLOAD_TEST_WORD) return (await import('./lib/handoff-upload.mjs')).uploadTest(ctx)
-  if (!fs.existsSync(rel('node_modules', 'playwright-core')) && cmd !== 'doctor' && cmd !== 'clean') return { pass: false, why: 'the packages are not installed yet. Run this line first: node tools/handoff.mjs setup' }
+  if (!fs.existsSync(rel('node_modules', 'playwright-core')) && cmd !== 'doctor') return { pass: false, refused: true, why: 'the packages are not installed yet. Run this line first: node tools/handoff.mjs setup' }
   if (cmd === 'doctor') return Work.doctor(ctx)
-  if (cmd === 'test') return Work.shortTest(ctx)
-  if (cmd === 'approve') return Work.approve(ctx)
-  if (cmd === 'render') return Work.fullRender(ctx)
-  if (cmd === 'check') return Work.check(ctx)
-  if (cmd === 'deliver') {
-    // the Desktop's own drive is looked at before the first of the four files is written there
-    const room = Work.desktopRoom(ctx)
-    if (room) return { pass: false, why: room, refused: true }
-    return Work.deliver(ctx, (facts) => finalReport(ctx, facts))
-  }
-  if (cmd === 'upload') return (await import('./lib/handoff-upload.mjs')).upload(ctx)
-  if (cmd === 'clean') return Work.clean(ctx, (await import('./lib/handoff-upload.mjs')).recordsZip)
+  if (cmd === 'test') return Film.shortTest(ctx)
+  if (cmd === 'render') return Film.fullRender(ctx)
+  if (cmd === 'check') return Film.check(ctx)
   throw new Error(`${cmd} is no word of this tool`)
 }
 
-const KEPT = { doctor: 'doctor.json', test: 'test.json', check: 'check.json', deliver: 'deliver.json', upload: 'upload.json' }
+const KEPT = { doctor: 'doctor.json', test: 'test.json', check: 'check.json' }
 
 /** Runs a command to its end and writes its report and its record. */
 async function carryOut(cmd, ctx) {
   let result
-  // how each word last ended here is kept in one record, read before the work: the clean word deletes what it does not know
   const endedBefore = readOr(file('ended.json'), {})
   try {
     result = await runCommand(cmd, ctx)
@@ -209,36 +161,18 @@ async function carryOut(cmd, ctx) {
   if (result.rows?.length && !ctx.tables.some((t) => t.rows === result.rows)) ctx.tables.push({ title: `the checks of "${cmd}"`, rows: result.rows, after: result.after })
   if (KEPT[cmd] && !result.refused) {
     const { rows, ...rest } = result
-    writeJson(file(KEPT[cmd]), { ...rest, ...(cmd === 'check' || cmd === 'deliver' || cmd === 'upload' ? { rows } : {}), command: cmd })
-  }
-  // A short test that failed: what the remote team needs to rule on it goes into one folder, the report names the
-  // folder and is put into it last. A test that passed takes the folder of an earlier failed test away.
-  if (cmd === 'test' && !result.refused) {
-    try {
-      if (result.pass) ctx.work?.dropFailedTest(ctx, result)
-      else result.toSend = ctx.work?.keepFailedTest(ctx, result) ?? null
-    } catch (e) {
-      ctx.note(`the folder of a failed test: ${String(e?.stack ?? e)}`)
-    }
+    writeJson(file(KEPT[cmd]), { ...rest, ...(cmd === 'check' ? { rows } : {}), command: cmd })
   }
   // where the files are, each by its whole path: the report first, then what the word itself names
-  const where = [{ label: 'THE REPORT', path: file(`report-${cmd}.txt`) }, ...(result.where ?? []), ...(cmd === 'deliver' && result.folder ? [{ label: 'THE DELIVERED FILES', path: result.folder }] : []), ...(result.toSend ? [{ label: 'THE FOLDER TO SEND', path: result.toSend.folder }] : [])]
+  const where = [{ label: 'THE REPORT', path: file(`report-${cmd}.txt`) }, ...(result.where ?? [])]
   result.where = where
   const text = reportText(cmd, ctx, result, state)
   fs.writeFileSync(file(`report-${cmd}.txt`), text)
-  if (result.toSend) {
-    try {
-      if (ctx.work?.writeFailedTestReport) ctx.work.writeFailedTestReport(ctx, result.toSend.folder, text)
-      else fs.copyFileSync(file(`report-${cmd}.txt`), path.join(result.toSend.folder, `report-${cmd}.txt`))
-    } catch (e) {
-      ctx.note(`the report could not be put into ${result.toSend.folder}: ${e.message}`)
-    }
-  }
   let engine = ''
   try {
     engine = (await import('./lib/hashes.mjs')).engineHash()
   } catch {}
-  writeJson(file('ended.json'), { ...endedBefore, [cmd]: { state, why: String(result.why).replace(/\s+/g, ' ').trim(), time: new Date().toISOString(), engineHash: engine, ...(result.refused ? { refused: true } : {}) } })
+  writeJson(file('ended.json'), { ...endedBefore, [cmd]: { state, why: String(result.why).replace(/\s+/g, ' ').trim(), time: new Date().toISOString(), engineHash: engine, head: gitLine(['rev-parse', 'HEAD']), ...(result.refused ? { refused: true } : {}) } })
   return { state, why: result.why, text, where }
 }
 
@@ -257,7 +191,7 @@ const seenFile = () => file('job-seen.json')
 const beatFile = () => file('heartbeat.json')
 
 function killTree(record) {
-  return stopVerifiedProcess(record)
+  return stopVerifiedTree(record)
 }
 
 /** Ends only the verified tools and browsers a stopped handoff left behind. */
@@ -362,7 +296,17 @@ function printNew(cmd, from) {
   return from + Buffer.byteLength(text.slice(0, cut + 1))
 }
 
-const SAME_LINE = (cmd) => `node tools/handoff.mjs ${cmd}`
+/** The number of the last whole Builder entry in the channel clone as it stands on disk, or null. Nothing is fetched. */
+function builderInClone(clone) {
+  if (!clone) return null
+  try {
+    return R.builderState(fs.readFileSync(path.join(path.resolve(clone), 'relay', 'from-builder.md'), 'utf8')).last
+  } catch {
+    return null
+  }
+}
+
+const SAME_LINE = (cmd) => ['node tools/handoff.mjs', cmd, ...argsOf(cmd).map((a) => (/\s/.test(a) ? `"${a}"` : a))].join(' ')
 
 /** The last lines of a file of the tool, for a report. */
 function tailOf(name, most) {
@@ -470,6 +414,8 @@ async function foreground(cmd, T) {
     // a word that is carried on after a stop keeps the count of its stops in a row
     const carried = job?.cmd === cmd && job.state === 'stopped' && job.stops ? { stops: job.stops, doneBefore: job.doneBefore ?? null } : {}
     try {
+      writeJson(argsFile(), { ...readOr(argsFile(), {}), [cmd]: OWN_ARGS })
+      if (cmd === 'render') writeJson(file('builder-seen.json'), { n: builderInClone(relayOf(OWN_ARGS)) })
       startWorker(cmd, carried)
     } catch (e) {
       const why = `the work could not be started in the background: ${e.message}. Run the same line once more: ${SAME_LINE(cmd)}. If it says this again, stop and report`
@@ -511,6 +457,18 @@ async function foreground(cmd, T) {
       const why = `the work did not start in the background within 90 s${said ? `. It wrote: ${said}` : ''}. Run the same line once more: ${SAME_LINE(cmd)}. If it says this again, stop and report`
       end('FAIL', why, await deathReport(cmd, why))
     }
+    // a new Builder entry ends the watching at once, so that it is read; the work goes on
+    if (cmd === 'render' && job.state === 'running') {
+      const told = readOr(file('builder-seen.json'))?.n ?? null
+      const now = readOr(file('render.json'))
+      if (now?.job === job.id && Number.isInteger(now.builderLast) && (told === null || now.builderLast > told)) {
+        writeJson(file('builder-seen.json'), { n: now.builderLast })
+        if (told !== null) {
+          writeJson(seenFile(), { id: job.id, offset: from, shown: false })
+          end('RUNNING', `BUILDER ${now.builderLast} is new in the channel and the render goes on in the background. Read the new entry as the channel's README says, then run the same line again: ${SAME_LINE(cmd)}`)
+        }
+      }
+    }
     if (Date.now() > until) {
       writeJson(seenFile(), { id: job.id, offset: from, shown: false })
       const b = readOr(beatFile())
@@ -526,17 +484,25 @@ async function foreground(cmd, T) {
 
 async function status() {
   fs.mkdirSync(H, { recursive: true })
-  const { engineHash } = await import('./lib/hashes.mjs')
-  const engineHere = engineHash()
-  const built = readOr(rel('dist', 'build.json'))
-  const stamp = readOr(rel('render', 'STAMP.json'))
-  const jobNow = readOr(jobFile())
-  const job = jobNow ? { cmd: jobNow.cmd, state: jobNow.state, alive: !!jobNow.pid && X.alive(jobNow.pid), stops: jobNow.stops ?? 0, final: jobNow.final === true } : null
-  const ended = readOr(file('ended.json'), {})
-  const renderBegun = (readOr(file('render-state.json'))?.sessions ?? []).length > 0
-  const plan = L.statusPlan({ packages: fs.existsSync(rel('node_modules', 'playwright-core')), engineHere, engineBuilt: built?.engineHash ?? '', ended, job, renderBegun })
-  const lines = L.statusLines({ clone: rel(), engineHere, engineBuilt: built?.engineHash ?? '', engineStamp: stamp?.engineHash ?? '', released: stamp?.releasedForFinalRender === true, ended, job, plan })
-  const sentence = `this is the clone of the film, at ${rel()}. ${plan.stage}: ${plan.why}. Next line: ${plan.next || 'none'}`
+  const Film = await import('./lib/handoff-render.mjs')
+  const now = Film.readCheckout()
+  const job = readOr(jobFile())
+  const working = job?.state === 'running' && !!job.pid && X.alive(job.pid)
+  const args = readOr(argsFile(), {})
+  const relay = ['render', 'approve', 'check', 'test'].map((w) => relayOf(args[w] ?? [])).find(Boolean)
+  const plan = F.statusPlan({ head: now.head, pin: readOr(file('pin.json')), ended: readOr(file('ended.json'), {}), test: readOr(file('test.json')), check: readOr(file('check.json')), approvals: { render: readOr(file('approve-render.json')), send: readOr(file('approve-send.json')) }, ...(relay ? { relay } : {}) })
+  const drawn = readOr(file('render.json'))
+  const lines = [
+    `clone      ${rel()}`,
+    `head       ${now.head || 'not read'}`,
+    `engine     ${now.engine || 'not read'}, the finals' mark is ${now.marks?.engine ?? 'not read'}`,
+    `plan hash  ${now.planSha256 || 'not read'}`,
+    `at work    ${working ? `"${job.cmd}" in the background since ${job.started}` : 'nothing in the background'}`,
+    ...(drawn ? [`the render ${drawn.done} of ${drawn.total} pictures of the cut drawn, ${drawn.piecesDone} of ${drawn.pieces} pieces encoded, as of ${drawn.time}`] : []),
+    '',
+    ...plan.lines,
+  ]
+  const sentence = working ? `"${job.cmd}" is at work in the background. Follow it with: ${SAME_LINE(job.cmd)}` : `the records stand at step ${plan.step}, ${plan.word}. Next line: ${plan.line}`
   const text = [`${L.TITLE}: the render handoff, "status"`, `written    ${new Date().toISOString()}`, '-'.repeat(100), ...lines, '-'.repeat(100), L.verdictLine('PASS', sentence), ''].join('\n')
   fs.writeFileSync(file('report-status.txt'), text)
   printReport('status', text)
@@ -546,23 +512,17 @@ async function status() {
 // ---------------------------------------------------------------------------------------------------------------------
 
 async function main() {
-  const argv = process.argv.slice(2)
-  const problem = L.argProblem(argv)
-  if (problem) end('FAIL', problem)
+  const given = F.filmArgs(process.argv.slice(2))
+  if ('problem' in given) end('FAIL', given.problem)
   let T
   try {
     T = L.testSwitches(process.env[L.TEST_VARIABLE])
   } catch (e) {
     end('FAIL', e.message)
   }
-  const cmd = argv[0]
-  if (cmd === 'stamp') {
-    const { stamp } = await import('./lib/handoff-stamp.mjs')
-    const r = await stamp(argv.slice(1))
-    end(r.pass ? 'PASS' : 'FAIL', r.why)
-  }
+  const cmd = given.word
   if (cmd === 'status') return status()
-  if (argv[1] === '--worker') return worker(cmd, T)
+  if (given.worker) return worker(cmd, T)
   if (LONG.includes(cmd) && !T.inline) return foreground(cmd, T)
   // the short words, in the foreground. A long word that is at work in the background is not disturbed.
   const job = readOr(jobFile())
@@ -576,7 +536,7 @@ async function main() {
   if (!LONG.includes(cmd)) {
     const limit = T.stop > 0 ? T.stop : SHORT_SECONDS
     setTimeout(() => {
-      const why = `"${cmd}" did not end within ${limit >= 120 ? `${Math.round(limit / 60)} minutes` : `${limit} s`} on this machine, which it should, and was ended here. Nothing of the film is lost. Stop and give Brandon the report`
+      const why = `"${cmd}" did not end within ${limit >= 120 ? `${Math.round(limit / 60)} minutes` : `${limit} s`} on this machine, which it should, and was ended here with all it started. Nothing of the film is lost. Write an entry with this report and wait for a Builder entry`
       ctx.note(`===== ${cmd} ended by the tool: it did not end within ${limit} s =====`)
       deathReport(cmd, why, { died: false, lines: ctx.lines })
         .then((where) => {

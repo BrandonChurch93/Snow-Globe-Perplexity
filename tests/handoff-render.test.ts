@@ -1,0 +1,154 @@
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { once } from 'node:events'
+import { spawn } from 'node:child_process'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import * as L from '../tools/lib/handoff.mjs'
+import * as F from '../tools/lib/handoff-film.mjs'
+import * as Work from '../tools/lib/handoff-work.mjs'
+import * as Film from '../tools/lib/handoff-render.mjs'
+import { CARD_ENV, PROFILE_ENV, processStart, profileRoot, stopVerifiedTree } from '../tools/lib/handoff-processes.mjs'
+
+const marks = F.readMarks()
+const roots: string[] = []
+const temporary = () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'handoff render '))
+  roots.push(root)
+  return root
+}
+afterEach(() => {
+  vi.unstubAllEnvs()
+  for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true })
+})
+
+const TREE = `
+const { spawn } = require('node:child_process')
+const c = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' })
+console.log('started ' + c.pid)
+setInterval(() => {}, 1000)
+`
+const gone = async (pid: number) => {
+  for (let i = 0; i < 100; i++) {
+    if (processStart(pid) === null) return true
+    await new Promise((r) => setTimeout(r, 100))
+  }
+  return false
+}
+
+describe('an ended call takes all it started with it', () => {
+  it.skipIf(process.platform === 'win32')('ends the tool and what the tool started, and nothing where the start is not the recorded one', async () => {
+    const parent = spawn(process.execPath, ['-e', TREE], { stdio: ['ignore', 'pipe', 'ignore'], detached: true })
+    const exited = once(parent, 'exit')
+    let child = 0
+    try {
+      const [said] = await once(parent.stdout, 'data')
+      child = Number(/started (\d+)/.exec(String(said))?.[1])
+      const pid = parent.pid as number
+      const started = processStart(pid) as string
+      expect(started).toBeTruthy()
+      expect(processStart(child)).toBeTruthy()
+      expect(stopVerifiedTree({ pid, started: `${started}0` })).toBe(false)
+      expect(stopVerifiedTree({ pid: process.pid, started: processStart(process.pid) })).toBe(false)
+      expect(processStart(pid)).toBe(started)
+      expect(processStart(child)).toBeTruthy()
+      expect(stopVerifiedTree({ pid, started })).toBe(true)
+      await exited
+      expect(await gone(pid)).toBe(true)
+      expect(await gone(child)).toBe(true)
+    } finally {
+      for (const pid of [parent.pid, child]) {
+        try {
+          if (pid) process.kill(pid, 'SIGKILL')
+        } catch {}
+      }
+    }
+  }, 30_000)
+
+  it('a tool that writes no line for its limit is ended with what it started, and the call says so', async () => {
+    const H = temporary()
+    const notes: string[] = []
+    const r = await Work.runFile({ H, note: (line: string) => notes.push(line) }, process.execPath, ['-e', TREE], null, { silent: 1 })
+    expect(r.silent).toBe(true)
+    expect(r.code).not.toBe(0)
+    const child = Number(/started (\d+)/.exec(r.tail.join('\n'))?.[1])
+    expect(child).toBeGreaterThan(0)
+    expect(await gone(child)).toBe(true)
+    expect(notes.join('\n')).toContain('it is ended here with all it started')
+    expect(JSON.parse(fs.readFileSync(path.join(H, 'children.json'), 'utf8'))).toEqual([])
+  }, 60_000)
+
+  it('a tool that ends by itself is not called silent', async () => {
+    const r = await Work.runFile({ H: temporary(), note: () => {} }, process.execPath, ['-e', "console.log('one line')"], null, { silent: 30 })
+    expect(r).toMatchObject({ code: 0, silent: false, tail: ['one line'] })
+  })
+})
+
+describe('the size the tool draws at, and the room it asks for', () => {
+  const real = Work.modeOf({ T: L.testSwitches('') }, marks)
+  const small = Work.modeOf({ T: L.testSwitches('small,linux') }, marks)
+
+  it('draws the masters at 3840 x 2160 at the tier of the finals, and the test of the tool itself small', () => {
+    expect(real).toMatchObject({ small: false, local: true, tier: marks.tier, fps: 60, plan: marks.planFile })
+    expect(real.format).toMatchObject({ id: 'uhd', width: 3840, height: 2160 })
+    expect(small).toMatchObject({ small: true, tier: 'draft', fps: 60, local: process.platform !== 'linux' })
+    expect(small.format).toMatchObject({ id: 'preview', width: 960, height: 540 })
+    expect(small.master).toEqual(real.format)
+  })
+
+  it('names the two films as the marks name them, and a test of the tool by another name', () => {
+    expect(Film.filmName(marks, 'with-prompt', real)).toBe('Snow Globe Seasons - With Prompt - 3840x2160.mp4')
+    expect(Film.filmName(marks, 'without-prompt', real)).toBe('Snow Globe Seasons - Without Prompt - 3840x2160.mp4')
+    expect(Film.filmName(marks, 'with-prompt', small)).toBe('Snow Globe Seasons - With Prompt - 960x540 (tool test).mp4')
+  })
+
+  it('counts as there only what this render made, and asks for three pieces of pictures, the pieces and both films', () => {
+    const H = temporary()
+    const ctx = { H, T: L.testSwitches('') }
+    const before = Work.roomPlan(ctx, real, marks)
+    expect(before.spare).toBe(3 * 1024 ** 3)
+    expect(before.need).toBeGreaterThan(3 * F.PIECE_MOST * F.PNG_BYTES)
+    expect(before.left).toBe(Math.max(0, before.need - before.there))
+    fs.mkdirSync(path.join(H, 'frames', 'piece'), { recursive: true })
+    fs.mkdirSync(path.join(H, 'films'), { recursive: true })
+    fs.mkdirSync(path.join(H, 'test'), { recursive: true })
+    fs.writeFileSync(path.join(H, 'frames', 'piece', 'frame-000000.png'), Buffer.alloc(1000))
+    fs.writeFileSync(path.join(H, 'films', 'a.mp4'), Buffer.alloc(500))
+    fs.writeFileSync(path.join(H, 'test', 'not-of-the-render.png'), Buffer.alloc(700))
+    expect(Work.roomPlan(ctx, real, marks).there - before.there).toBe(1500)
+    const measured = Work.roomPlan(ctx, real, marks, { pngBytes: 10e6, rate: 80 })
+    const other = Work.roomPlan(ctx, real, marks, { pngBytes: 14e6, rate: 80 })
+    expect(Math.abs(other.need - measured.need - (3 * F.PIECE_MOST + 2 * 23) * 4e6 * 1.1)).toBeLessThan(2)
+    expect(Work.roomPlan({ H, T: L.testSwitches('small,linux') }, small, marks).spare).toBe(64 * 1024 ** 2)
+  })
+
+  it('puts the installed Chrome on the card for the draw tool of the film, and leaves the test machines as they are', () => {
+    for (const name of [PROFILE_ENV, 'SHOWCASE_LOCAL_ARGS', CARD_ENV, 'SHOWCASE_RENDERER']) vi.stubEnv(name, '')
+    vi.stubEnv('SHOWCASE_CHROME', process.execPath)
+    const H = temporary()
+    expect(Work.setChromeSwitches({ H, T: L.testSwitches('angle=d3d11') })).toEqual(['--force_high_performance_gpu', '--use-angle=d3d11'])
+    expect(process.env[PROFILE_ENV]).toBe(profileRoot(H))
+    expect(process.env[CARD_ENV]).toBe('1')
+    expect(process.env.SHOWCASE_RENDERER).toBe('swiftshader')
+    expect(process.env.SHOWCASE_CHROME).toBe(process.execPath)
+    if (process.platform === 'linux') {
+      Work.setChromeSwitches({ H, T: L.testSwitches('linux') })
+      expect(process.env[CARD_ENV]).toBeUndefined()
+    }
+  })
+})
+
+describe('the words test, render and check start nothing before the pin stands', () => {
+  const ctxOf = (cmd: string, args: string[]) => ({ cmd, args, H: temporary(), T: L.testSwitches('small,linux'), say: () => {}, note: () => {} })
+  const checkout = () => ({ head: 'a'.repeat(40), dirty: [] as string[], engine: marks.engine, planSha256: marks.planSha256, marks })
+
+  it('each names the line of the pin and leaves no record', async () => {
+    for (const [cmd, word] of [['test', Film.shortTest], ['render', Film.fullRender], ['check', Film.check]] as const) {
+      const ctx = ctxOf(cmd, ['--relay', '/no/such/clone'])
+      const got = await word(ctx, { checkout })
+      expect(got, cmd).toMatchObject({ pass: false, refused: true })
+      expect(got.why, cmd).toContain('node tools/handoff.mjs pin --expect')
+      expect(fs.readdirSync(ctx.H), cmd).toEqual([])
+    }
+  })
+})

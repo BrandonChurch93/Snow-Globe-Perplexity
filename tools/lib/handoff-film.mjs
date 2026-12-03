@@ -2,7 +2,6 @@
 // the chunks, the rate, who approves a step, the forecast, the record of the files and the step the records stand at.
 import { rel, readJson } from './paths.mjs'
 
-export const FILM_DIR = rel('render', 'film')
 export const MARKS_FILE = rel('render', 'film', 'MARKS.json')
 export const REFS_DIR = rel('render', 'film', 'refs')
 export const PACK_DIR = rel('render', 'film', 'opening')
@@ -10,14 +9,33 @@ export const HEX40 = /^[0-9a-f]{40}$/
 export const HEX64 = /^[0-9a-f]{64}$/
 export const RATES = [50, 65, 80]
 export const FLOOR_DB = 36
+// the small pictures of the tool's own tests are encoded at the preview's rate, far under the film's
+export const FLOOR_SMALL_DB = 20
 export const RATE_WANTS_DB = 37
 export const CHUNK = 30
 export const CHUNK_SECONDS = 240
 export const CHUNK_MOST = 240
 export const ENTRY_MINUTES = 30
 export const REF_FRAMES = [0, 500, 1098, 1500, 1728, 2268, 2800, 2952, 3300, 3744, 4200, 4607]
-export const TEST_PICTURES = 120
-export const STEPS = { render: 'render', send: 'send' }
+// two stretches are drawn and encoded: the first landing, across a cut, and the pictures around frame 3317, the
+// weakest picture of the delivered finals against its source (38.97 dB at 1920 x 1080 and 20 Mbit/s, by their records)
+export const TEST_STRETCHES = [{ first: 1092, last: 1211 }, { first: 3288, last: 3347 }]
+export const TEST_STRETCHES_SMALL = [{ first: 1146, last: 1157 }, { first: 3312, last: 3323 }]
+export const REF_FLOOR_DB = 30
+export const REF_FLOOR_SMALL_DB = 18
+export const GLOBES_MORE = 5
+export const DRAW_SILENT_SECONDS = 1800
+export const ENCODE_SILENT_SECONDS = 5400
+export const OPENING_SECONDS_A_PICTURE = 2
+export const JOIN_SECONDS = 900
+export const OPENING_SILENT_SECONDS = 10800
+export const CHANNEL_SECONDS = 300
+// the weakest pictures of the delivered finals against their sources, by the records of their pieces (38.97, 39.51 and
+// 39.66 dB at 1920 x 1080 and 20 Mbit/s): the pieces that hold them are made first, and their pictures are kept until
+// all of them hold the floor, so that a higher rate, where one is needed, costs an encode and no drawing
+export const WEAK_FRAMES = [3317, 2321, 1344]
+export const PNG_BYTES = 13e6
+export const PIECE_MOST = 720
 
 export const readMarks = (file = MARKS_FILE) => {
   try {
@@ -72,11 +90,17 @@ export function chunkSize(secondsPerPicture) {
   return Math.max(CHUNK, Math.min(CHUNK_MOST, Math.floor(CHUNK_SECONDS / s)))
 }
 
-/** The chunks of the cut in order: none crosses the border of a piece, so a piece is whole when its last chunk ends. */
+/**
+ * The chunks of the cut in order: none crosses the border of a piece, so a piece is whole when its last chunk ends.
+ * `size` is a count for every piece, or what gives the count for one piece.
+ * @param {{ first: number, last: number }[]} spans
+ * @param {number | ((span: { first: number, last: number }, piece: number) => number)} size
+ */
 export function chunkPlan(spans, size = CHUNK) {
   const out = []
   spans.forEach((span, piece) => {
-    for (let first = span.first; first <= span.last; first += size) out.push({ piece, first, last: Math.min(span.last, first + size - 1), ends: first + size > span.last })
+    const n = Math.max(1, Math.floor(typeof size === 'function' ? size(span, piece) : size))
+    for (let first = span.first; first <= span.last; first += n) out.push({ piece, first, last: Math.min(span.last, first + n - 1), ends: first + n > span.last })
   })
   return out
 }
@@ -117,18 +141,47 @@ export function approvalStands(record, verdict, head) {
   return ''
 }
 
-export function forecast({ left, secondsPerPicture, encodeSecondsPerPicture = 0, now = Date.now() }) {
-  const seconds = Math.max(0, left) * (Number(secondsPerPicture) || 0) + Math.max(0, left) * (Number(encodeSecondsPerPicture) || 0) * 0.25
-  return { seconds: Math.round(seconds), hours: Math.round(seconds / 360) / 10, endsAt: new Date(now + seconds * 1000) }
+export const ENCODE_LANES = 2
+export const SPANS_ON_DRIVE = ENCODE_LANES + 1
+
+/** The seconds a picture of a take costs: the take's own measure where there is one, else the measure of its kind, else the single picture's. */
+export function paceOf(take, pace) {
+  const own = pace.byTake?.[take.id]
+  if (own > 0) return own
+  if (take.kind === 'globes' && pace.globes?.[take.id] > 0) return pace.globes[take.id]
+  if (pace.byKind?.[take.kind] > 0) return pace.byKind[take.kind]
+  return Number(pace.single) || 0
 }
 
-/** What the render holds on the drive at its fullest: the pictures of two pieces, every piece and both films. */
-export function roomNeed({ pngBytes, pieceMost, rate, marks }) {
+/**
+ * When the render ends: the pictures are drawn in one lane and encoded in two beside it, so the longer of the two decides.
+ * `drawMoreSeconds` is what the draw lane spends beside its pictures: the start of the browser for every chunk.
+ * @param {{ takes: { id: string, kind: string, first: number, last: number }[], drawn?: (frame: number) => boolean, pace: { single: number, byTake?: Record<string, number>, byKind?: Record<string, number>, globes?: Record<string, number> }, encodePictures?: number, encodeSecondsPerPicture?: number, drawMoreSeconds?: number, moreSeconds?: number, now?: number }} given
+ */
+export function forecast({ takes, drawn = () => false, pace, encodePictures = 0, encodeSecondsPerPicture = 0, drawMoreSeconds = 0, moreSeconds = 0, now = Date.now() }) {
+  let draw = Math.max(0, drawMoreSeconds)
+  let left = 0
+  for (const t of takes) {
+    const each = paceOf(t, pace)
+    for (let i = t.first; i <= t.last; i++) {
+      if (drawn(i)) continue
+      left++
+      draw += each
+    }
+  }
+  const encode = (Math.max(0, encodePictures) * (Number(encodeSecondsPerPicture) || 0)) / ENCODE_LANES
+  const seconds = Math.round(Math.max(draw, encode) + moreSeconds)
+  return { left, drawSeconds: Math.round(draw), encodeSeconds: Math.round(encode), seconds, hours: Math.round(seconds / 360) / 10, endsAt: new Date(now + seconds * 1000) }
+}
+
+/** What the render holds on the drive at its fullest: the pictures of three pieces (one drawn, two waiting for their encode), every piece with its two witness pictures, and both films. */
+export function roomNeed({ pngBytes, pieceMost, rate, marks, pieces = 23 }) {
   const film = (pictures) => ((rate * 1e6 + 320e3) / 8) * (pictures / marks.fps)
-  const pictures = 2 * pieceMost * pngBytes
-  const pieces = film(marks.cut.pictures + marks.opening.pictures)
+  const pictures = SPANS_ON_DRIVE * pieceMost * pngBytes
+  const witnesses = 2 * pieces * pngBytes
+  const made = film(marks.cut.pictures + marks.opening.pictures)
   const films = film(marks.films['with-prompt'].pictures) + film(marks.films['without-prompt'].pictures)
-  return { pictures, pieces, films, all: Math.round((pictures + pieces + films) * 1.1) }
+  return { pictures, witnesses, pieces: made, films, all: Math.round((pictures + witnesses + made + films) * 1.1) }
 }
 
 export const expectedBytes = (marks, key, rate = RATES[0]) => Math.round(((rate * 1e6 + 320e3) / 8) * (marks.films[key].pictures / marks.fps))
@@ -141,7 +194,9 @@ export function progressEntry({ builderN, time, done, total, piecesDone, pieces,
 /** The record the sending tool reads: the verdict, the pin, both marks and each film with its bytes and its sum. */
 export function checkRecord({ pass, pin, engine, planSha256, files, rows = [], time, rate = null, builderLast = null }) {
   const whole = files.length === 2 && files.every((f) => f.name && f.path && f.bytes > 0 && HEX64.test(String(f.sha256)))
-  return { verdict: pass && whole && HEX40.test(String(pin)) ? 'PASS' : 'FAIL', state: pass && whole && HEX40.test(String(pin)) ? 'PASS' : 'FAIL', pin, engine, planSha256, rate, files: files.map(({ name, path, bytes, sha256 }) => ({ name, path, bytes, sha256 })), rows, builderLast, time }
+  const bound = HEX40.test(String(pin)) && typeof engine === 'string' && engine !== '' && HEX64.test(String(planSha256))
+  const verdict = pass && whole && bound ? 'PASS' : 'FAIL'
+  return { verdict, state: verdict, pin, engine, planSha256, rate, files: files.map(({ name, path, bytes, sha256 }) => ({ name, path, bytes, sha256 })), rows, builderLast, time }
 }
 
 /**

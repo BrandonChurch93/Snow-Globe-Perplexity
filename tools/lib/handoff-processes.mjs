@@ -67,9 +67,62 @@ if ($line -notmatch ('(?:^|\s)(?:"' + $exactArg + '"|' + $exactArg + ')(?=\s|$)'
 if ($started -cne '${record.started}') { exit 1 }
 ${checkProfile}
 if ($p.HasExited) { exit 1 }
-${stop ? '$p.Kill()' : ''}
+${stop === 'tree' ? `$ErrorActionPreference = 'Continue'\n& "$env:SystemRoot\\System32\\cmd.exe" /c "taskkill /PID ${record.pid} /T /F >nul 2>&1"` : stop ? '$p.Kill()' : ''}
 'matched'
 `) === 'matched'
+}
+
+/** The numbers of every process started under `pid`, by the parents the system names: the deepest first. */
+function under(pid) {
+  const kids = new Map()
+  const add = (child, parent) => kids.set(parent, [...(kids.get(parent) ?? []), child])
+  if (process.platform === 'linux') {
+    for (const name of fs.readdirSync('/proc')) {
+      if (!/^\d+$/.test(name)) continue
+      try {
+        const stat = fs.readFileSync(`/proc/${name}/stat`, 'utf8')
+        add(Number(name), Number(stat.slice(stat.lastIndexOf(') ') + 2).split(' ')[1]))
+      } catch {}
+    }
+  } else {
+    const r = spawnSync('/bin/ps', ['-axo', 'pid=,ppid='], { encoding: 'utf8', timeout: 5000 })
+    for (const line of String(r.stdout ?? '').split('\n')) {
+      const m = /^\s*(\d+)\s+(\d+)\s*$/.exec(line)
+      if (m) add(Number(m[1]), Number(m[2]))
+    }
+  }
+  const out = []
+  const walk = (p) => {
+    for (const k of kids.get(p) ?? []) {
+      walk(k)
+      out.push(k)
+    }
+  }
+  walk(pid)
+  return out.filter((k) => validPid(k) && k !== process.pid)
+}
+
+/** Ends a verified process with all it started: the whole tree, and not the parent alone. */
+export function stopVerifiedTree(record) {
+  if (!validPid(record?.pid) || record.pid === process.pid || typeof record.started !== 'string' || !record.started) return false
+  try {
+    if (process.platform === 'win32') return winMatches(record, 'tree', null)
+    const seen = processInfo(record.pid)
+    if (!seen || seen.started !== record.started) return false
+    // the parent is held first, so that it starts nothing more while what is under it is ended
+    try {
+      process.kill(record.pid, 'SIGSTOP')
+    } catch {}
+    for (const pid of under(record.pid)) {
+      try {
+        process.kill(pid, 'SIGKILL')
+      } catch {}
+    }
+    process.kill(record.pid, 'SIGKILL')
+    return true
+  } catch {
+    return false
+  }
 }
 
 /** A process number alone proves nothing: a recycled number belongs to whoever started it next. */

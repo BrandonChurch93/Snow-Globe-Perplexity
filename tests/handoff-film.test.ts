@@ -151,6 +151,8 @@ describe('the records of the render', () => {
     expect(F.checkRecord({ pass: true, pin: 'main', engine: marks.engine, planSha256: marks.planSha256, files, time: 't' }).verdict).toBe('FAIL')
     expect(F.checkRecord({ pass: true, pin: PIN, engine: marks.engine, planSha256: marks.planSha256, files: files.slice(0, 1), time: 't' }).verdict).toBe('FAIL')
     expect(F.checkRecord({ pass: true, pin: PIN, engine: marks.engine, planSha256: marks.planSha256, files: [files[0], { ...files[1], sha256: 'no' }], time: 't' }).verdict).toBe('FAIL')
+    expect(F.checkRecord({ pass: true, pin: PIN, engine: '', planSha256: marks.planSha256, files, time: 't' }).verdict).toBe('FAIL')
+    expect(F.checkRecord({ pass: true, pin: PIN, engine: marks.engine, planSha256: 'f2af', files, time: 't' }).verdict).toBe('FAIL')
   })
   it('the entry of every 30 minutes begins as the channel wants and names pictures, pace and hour', () => {
     const text = F.progressEntry({ builderN: 4, time: '9:14:07 PM Mountain, December 2', done: 1230, total: 4608, piecesDone: 5, pieces: 21, secondsPerPicture: 3.26, ends: '12:40 AM Mountain, December 3' })
@@ -159,12 +161,22 @@ describe('the records of the render', () => {
     expect(text).toContain('It expects to end at about 12:40 AM Mountain, December 3.')
     expect(text).not.toMatch(/[\u2014!]/)
   })
-  it('the forecast counts the pictures left', () => {
-    const f = F.forecast({ left: 3600, secondsPerPicture: 3, now: 0 })
-    expect(f.seconds).toBe(10800)
-    expect(f.hours).toBe(3)
-    expect(f.endsAt.getTime()).toBe(10800000)
-    expect(F.roomNeed({ pngBytes: 13e6, pieceMost: 720, rate: 50, marks }).all).toBeGreaterThan(2 * 720 * 13e6)
+  it('the forecast counts the pictures left by the pace of their take, and the longer lane decides', () => {
+    const takes = [
+      { id: 'a', kind: 'single', first: 0, last: 99 },
+      { id: 'g', kind: 'globes', first: 100, last: 199 },
+    ]
+    const pace = { single: 3, globes: { g: 12 } }
+    const f = F.forecast({ takes, pace, now: 0 })
+    expect(f).toMatchObject({ left: 200, drawSeconds: 1500, encodeSeconds: 0, seconds: 1500, hours: 0.4 })
+    expect(f.endsAt.getTime()).toBe(1500000)
+    expect(F.forecast({ takes, drawn: (i: number) => i < 150, pace, drawMoreSeconds: 60, moreSeconds: 30, now: 0 })).toMatchObject({ left: 50, drawSeconds: 660, seconds: 690 })
+    expect(F.forecast({ takes, pace, encodePictures: 200, encodeSecondsPerPicture: 20, now: 0 })).toMatchObject({ encodeSeconds: 2000, seconds: 2000 })
+    const shake = { id: 's', kind: 'shake', first: 0, last: 1 }
+    expect(F.paceOf(shake, { single: 3 })).toBe(3)
+    expect(F.paceOf(shake, { single: 3, byKind: { shake: 5 } })).toBe(5)
+    expect(F.paceOf(shake, { single: 3, byKind: { shake: 5 }, byTake: { s: 7 } })).toBe(7)
+    expect(F.roomNeed({ pngBytes: 13e6, pieceMost: 720, rate: 50, marks }).all).toBeGreaterThan(3 * 720 * 13e6)
   })
   it('status names the step the records stand at and the next line', () => {
     const time = '2026-12-03T03:10:00.000Z'
