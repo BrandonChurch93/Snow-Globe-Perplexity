@@ -1431,7 +1431,9 @@ function dropNewPacks(gitDir, before) {
  * end a tree (taskkill /T /F). The file then stays, and every later fetch with --depth in that folder stops at it
  * ("Unable to create '.../shallow.lock': File exists"), whoever calls and however often. MEASURED with git 2.53.0
  * on Linux, a fetch ended by SIGKILL in the middle of its pack: the lock stayed 5 times of 5, the next fetch there
- * stopped at it 5 times of 5, and went through 5 times of 5 when the file was gone.
+ * stopped at it 5 times of 5, and went through 5 times of 5 when the file was gone. MEASURED the same on a hosted
+ * Windows machine (git 2.56.1.windows.1), the fetch ended by taskkill /T /F, 5 times with the real git and 5
+ * times with the starter of Git for Windows: stayed 10 of 10, stopped 10 of 10, went through 10 of 10.
  *
  * So where this tool has ended a fetch into the parts folder itself and has seen its end (`endSeen` true: nothing
  * of that fetch runs any more), the lock is taken away. It is that fetch's own: one send at a time works in a
@@ -1444,9 +1446,10 @@ function dropNewPacks(gitDir, before) {
  *
  * WHAT THE TOOL CANNOT SEE HERE. A call that is ended hard leaves what it started running, and a git that such a
  * call left may take the lock in the moment in which this call's own fetch is ended before it took it. That lock
- * is then not this fetch's. READ, not measured: Windows refuses to take away a file that a program holds open as
- * git holds its lock, so there the file of a git that still works stays; elsewhere it goes, and that git ends its
- * fetch without its list of shallow commits.
+ * is then not this fetch's. On Windows the file of a git that still works stays all the same: MEASURED on that
+ * hosted machine, the system refused to take the lock away while the fetch that held it ran (EBUSY, 6 times of
+ * 6). Elsewhere the system lets it go (MEASURED on Linux, 3 times of 3); what that git then does with its fetch
+ * is not measured.
  * @param {string} gitDir @param {number[]} [waits] the waits between the tries, where a test names its own
  */
 function dropShallowLock(gitDir, waits) {
