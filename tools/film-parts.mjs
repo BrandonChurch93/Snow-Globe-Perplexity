@@ -144,7 +144,8 @@ function read(word, args) {
 
 const say = (line) => process.stdout.write(`${line}\n`)
 // A call that is ended from outside takes with it what it started: git runs in a group of its own (run, in the
-// library), which a key press at the terminal does not reach by itself.
+// library), which a key press at the terminal does not reach by itself. On Windows the library waits here until
+// taskkill has ended git with all that git started, and the tool goes after that (endAll, in the library).
 for (const [name, n] of [['SIGINT', 2], ['SIGTERM', 15], ['SIGHUP', 1]])
   process.on(name, () => {
     P.endAll()
