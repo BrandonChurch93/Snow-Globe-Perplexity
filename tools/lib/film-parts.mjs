@@ -1778,7 +1778,7 @@ const sameMap = (a, b) => a.size === b.size && [...a].every(([k, v]) => b.get(k)
 
 /**
  * SEND: the PC's word. Cuts the films of the pin's own check into parts and pushes them, and goes on where origin stands.
- * @param {any} o film, clone, repo, branch; partBytes, pushBytes, tries, wait, gap, minutes; author, trailer; pin, names; log, git, sleep, alive, tidyMs
+ * @param {any} o film, clone, repo, branch; partBytes, pushBytes, tries, wait, gap, minutes; author, trailer; pin, names; log, git, sleep, alive, began, tidyMs
  * @returns {Promise<any>} the last line, as an object
  */
 export async function send(o) {
@@ -1937,12 +1937,12 @@ async function sending(o, ctx) {
   else allowedWay(plainAddress(address, o.repo ? '--repo' : `the origin of the render checkout ${film}`), o.repo ? '--repo' : `the origin of the render checkout ${film}`, o.ways)
   partsFolder(clone, film)
   // one send in a parts folder at a time: from here to the end of the call the folder is this call's
-  ctx.giveBack = takeMark(path.join(clone, AT_WORK_NAME), sendAtWork(clone), o.alive)
+  ctx.giveBack = takeMark(path.join(clone, AT_WORK_NAME), sendAtWork(clone), o.alive, o.began)
   // THE GIT FOLDER OF THIS CALL, made new under that mark (see PARTS_FOLDER_MARK). First what hard ends left
   // there is taken away, each folder by the record beside it (see sweepScratch): before any room is looked at,
   // and never a folder of a call that lives. Then this call's own is made, with its record written first. It
   // goes when the call ends (see send).
-  const own = makeScratch(clone, false, o.alive, o.platform ?? process.platform, OF_A_SEND)
+  const own = makeScratch(clone, false, o.alive, o.platform ?? process.platform, OF_A_SEND, o.began)
   ctx.leave = () => own.leave(tidyMs())
   if (own.removed) log(`${own.removed} git ${own.removed === 1 ? 'folder that an earlier call' : 'folders that earlier calls'} left in ${clone} ${own.removed === 1 ? 'was' : 'were'} taken away`)
   const gitDir = own.dir
@@ -2341,6 +2341,81 @@ export function alive(pid) {
     return e?.code === 'EPERM'
   }
 }
+/** How long one reading of the hour at which a process began may take, in ms (Windows starts a program for it). */
+const HOUR_MS = 20_000
+const POWERSHELL = path.join(process.env.SystemRoot || process.env.windir || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
+/**
+ * THE HOUR AT WHICH A PROCESS OF THIS MACHINE BEGAN, AS THE SYSTEM ITSELF GIVES IT. The system gives the number of
+ * a process that has ended to a new one, after a restart or in time. Number and hour together name one process
+ * and no other. This one function reads the hour on the three systems. It answers one word without a blank, or
+ * null where the hour cannot be read (the process is gone or may not be asked, the reading failed or took more
+ * than HOUR_MS, or the system has no such reading):
+ * - Linux: the 22nd field of /proc/<number>/stat, the ticks since the machine started at which the process
+ *   began, and beside it the first 16 hex of the machine's boot id, since the ticks begin anew with every start.
+ *   MEASURED here: 10 readings of one process gave 10 times the same value, in under 1 ms each.
+ * - Windows: the system's own PowerShell, started by its whole path, is asked for
+ *   (Get-Process -Id <number>).StartTime.ToFileTimeUtc(): the units of 100 ns since 1601 at which it began.
+ *   MEASURED on the hosted machine (Windows 10.0.26100, run 47103105980, under both entry points of git): 10
+ *   readings of one living process gave 10 times the same value, for the reader itself and for a child; one
+ *   reading took 230 to 253 ms, the first of a job 1,971 and 2,375 ms; two processes begun one after the other
+ *   gave two values; a process that is gone gave nothing; the clock set 45 s forward and back did not move it.
+ *   Not measured: a user without raised rights who asks for the process of another user.
+ * - macOS: /bin/ps -o lstart= -p <number>, with the clock of UTC and the words of C: whole seconds. READ in the
+ *   page of ps, not measured.
+ * The value is compared as it stands and never reckoned with: nothing is guessed from the age of a mark.
+ * @param {number} pid @param {string} [platform] @returns {string | null}
+ */
+export function beganOf(pid, platform = process.platform) {
+  if (!Number.isSafeInteger(pid) || pid <= 0) return null
+  try {
+    if (platform === 'linux') {
+      const stat = fs.readFileSync(`/proc/${pid}/stat`, 'latin1')
+      // the name of the program stands in brackets and may hold anything: the fields are counted behind its last bracket
+      const ticks = stat.slice(stat.lastIndexOf(')') + 2).split(' ')[19] ?? ''
+      const boot = fs.readFileSync('/proc/sys/kernel/random/boot_id', 'latin1').replace(/[^0-9a-f]/g, '').slice(0, 16)
+      return /^[0-9]{1,20}$/.test(ticks) && boot.length === 16 ? `l${ticks}.${boot}` : null
+    }
+    if (platform === 'win32') {
+      const r = spawnSync(POWERSHELL, ['-NoProfile', '-NonInteractive', '-NoLogo', '-Command', `[Console]::Out.Write((Get-Process -Id ${pid} -ErrorAction Stop).StartTime.ToFileTimeUtc())`], { stdio: ['ignore', 'pipe', 'ignore'], encoding: 'utf8', windowsHide: true, timeout: HOUR_MS })
+      const out = String(r.stdout ?? '').trim()
+      return r.status === 0 && /^[0-9]{17,19}$/.test(out) ? `w${out}` : null
+    }
+    if (platform === 'darwin') {
+      const r = spawnSync('/bin/ps', ['-o', 'lstart=', '-p', String(pid)], { stdio: ['ignore', 'pipe', 'ignore'], encoding: 'utf8', timeout: HOUR_MS, env: { ...process.env, TZ: 'UTC', LC_ALL: 'C' } })
+      const out = String(r.stdout ?? '').trim().split(/\s+/).join('_')
+      return r.status === 0 && /^[A-Za-z0-9_:]{10,40}$/.test(out) ? `p${out}` : null
+    }
+  } catch {
+    // it cannot be read
+  }
+  return null
+}
+/** The hour at which this process began (see beganOf), read once: null where it cannot be read. */
+let OWN_BEGAN
+const ownBegan = (hourOf) => {
+  if (hourOf !== beganOf) return hourOf(process.pid) ?? null
+  if (OWN_BEGAN === undefined) OWN_BEGAN = beganOf(process.pid)
+  return OWN_BEGAN
+}
+/**
+ * WHETHER THE PROCESS THAT A MARK NAMES IS STILL THE ONE THAT WROTE IT, by its number and the hour at which it
+ * began. 'gone': the number is not alive, or it is alive and began at another hour than the mark says (the
+ * system gave the number to another program). 'that': number and hour are those of the mark. 'unsure': the
+ * number is alive and the hours cannot be compared, because the mark names none (a version before 1.4.1 wrote it,
+ * or a call that could not read its own) or because the hour of that process cannot be read now. What is not
+ * certain stays closed: nothing is taken over and nothing is taken away where the answer is 'unsure'.
+ * @param {number} pid @param {string | null | undefined} began the hour that the mark names
+ * @param {(pid: number) => boolean} isAlive @param {(pid: number) => string | null} hourOf
+ * @returns {'gone' | 'that' | 'unsure'}
+ */
+function stillThat(pid, began, isAlive, hourOf) {
+  if (!isAlive(pid)) return 'gone'
+  if (!began) return 'unsure'
+  const now = hourOf(pid)
+  // (it may have ended between the two looks)
+  if (typeof now !== 'string' || !now) return isAlive(pid) ? 'unsure' : 'gone'
+  return now === began ? 'that' : 'gone'
+}
 /** The folder of the tool's own in a scratch place: every call's folder and its record stand in it, and nothing else of the tool. */
 export const SCRATCH_HOME = `${NAME}-scratch${typeof process.getuid === 'function' ? `-${process.getuid()}` : ''}`
 /** The record that says whose a scratch folder is: <machine>-<process>-<8 hex>.owner beside the folder of that name. */
@@ -2352,7 +2427,11 @@ const LIVE_SCRATCH = new Set()
 /** The words of a scratch place (sums, join), and of a parts folder in which a send makes the git folder of one call (see makeScratch). */
 const OF_A_SCRATCH = { place: 'the scratch place', other: '--scratch', done: 'fetched', folder: 'the scratch folder', inside: ['part-000000'], deepest: "a part's folder" }
 const OF_A_SEND = { place: 'the parts folder', other: '--clone', done: 'sent', folder: 'the git folder of this call', inside: [`${NAME}-read`], deepest: 'the deepest git folder of a call' }
-/** Whether a file is this tool's record of the scratch folder `id` of the process `pid` of this machine, and nothing else. */
+/**
+ * Whether a file is this tool's record of the scratch folder `id` of the process `pid` of this machine, and nothing
+ * else. Answers false, or the hour at which that process began as the record names it (null: it names none).
+ * @returns {false | { began: string | null }}
+ */
 function ownerSays(file, id, pid) {
   const st = look(file)
   if (!st || !st.isFile() || st.nlink !== 1n || st.size > 1024n) return false
@@ -2365,7 +2444,8 @@ function ownerSays(file, id, pid) {
       fs.closeSync(fd)
     }
     const r = JSON.parse(text)
-    return r !== null && typeof r === 'object' && r.tool === NAME && r.scratch === id && r.machine === HOST && r.process === pid && typeof r.since === 'string'
+    if (!(r !== null && typeof r === 'object' && r.tool === NAME && r.scratch === id && r.machine === HOST && r.process === pid && typeof r.since === 'string')) return false
+    return { began: typeof r.began === 'string' && /^\S{1,64}$/.test(r.began) ? r.began : null }
   } catch {
     return false
   }
@@ -2373,7 +2453,8 @@ function ownerSays(file, id, pid) {
 /**
  * WHAT HARD ENDS LEFT IN A SCRATCH PLACE IS TAKEN AWAY BY ITS RECORD, BY ONE CALL AT A TIME. A folder goes only when
  * the record beside it is this tool's (a small plain file with one name, whose content names that very folder,
- * this machine and a process), the process it names is gone, and a real folder stands at the folder's name. The
+ * this machine and a process), the process it names is gone (by its number, and from version 1.4.1 on by the
+ * hour at which it began: see stillThat), and a real folder stands at the folder's name. The
  * folder goes first and its record after it, so that a removal that was broken off is begun again by the next
  * call. Everything else stays untouched: a folder without a record, a record that says anything else, a record
  * or a folder of another shape, of a living process, of another machine. One call at a time does this: it holds
@@ -2381,10 +2462,10 @@ function ownerSays(file, id, pid) {
  * call that finds the mark held takes nothing away and goes on with its own work.
  * @returns {number} the folders that were taken away
  */
-function sweepScratch(home, isAlive) {
+function sweepScratch(home, isAlive, hourOf = beganOf) {
   let back
   try {
-    back = takeMark(path.join(home, SWEEP_MARK), { one: 'call', many: 'calls', never: 'two calls never take away the same folder', taking: `what hard ends left in ${home}`, at: `in ${home}`, other: '--scratch', foreign: CODE.DISK }, isAlive)
+    back = takeMark(path.join(home, SWEEP_MARK), { one: 'call', many: 'calls', never: 'two calls never take away the same folder', taking: `what hard ends left in ${home}`, at: `in ${home}`, other: '--scratch', foreign: CODE.DISK }, isAlive, hourOf)
   } catch {
     // another call does it this moment, or the mark cannot be had: nothing is taken away, and nothing is lost by that
     return 0
@@ -2397,7 +2478,15 @@ function sweepScratch(home, isAlive) {
       const id = m[1]
       const pid = Number(m[3])
       const dir = path.join(home, id)
-      if (pid === process.pid ? LIVE_SCRATCH.has(dir) : isAlive(pid)) continue
+      if (pid === process.pid) {
+        if (LIVE_SCRATCH.has(dir)) continue
+      } else if (isAlive(pid)) {
+        // A NUMBER THAT LIVES. The folder goes only when its record names the hour at which its call began and
+        // the process of that number began at another: then the system gave the number to another program, and
+        // the call is gone (see stillThat). Where that cannot be told, the folder stays.
+        const record = ownerSays(path.join(home, name), id, pid)
+        if (!record || stillThat(pid, record.began, isAlive, hourOf) !== 'gone') continue
+      }
       try {
         if (!ownerSays(path.join(home, name), id, pid)) continue
         const st = look(dir)
@@ -2424,7 +2513,8 @@ function sweepScratch(home, isAlive) {
  * own place is shared there). That folder must be a real folder of this user in which no other user may write;
  * anything else at its name ends the call with code 42 and is not touched. In it the call first writes its
  * record, <machine>-<process>-<8 hex>.owner (one line: the tool, that folder's name, the machine, the process,
- * the time; written through to the disk), and then makes the folder of the same name. A call that is ended hard
+ * the time, and the hour at which the process began where it can be read; written through to the disk), and
+ * then makes the folder of the same name. A call that is ended hard
  * cannot remove its folder, and one part may lie in it: the next call takes it away by its record (sweepScratch).
  * A folder that was kept with --keep-scratch (kept-<8 hex>) has no record and is never taken away. When the call
  * ends, its folder goes, then its record, then the tool's folder if nothing is left in it. A folder that the
@@ -2435,7 +2525,7 @@ function sweepScratch(home, isAlive) {
  * call can lose its folder; it ends with a line and a code, and the same line goes on behind the last proven part.
  * @returns {{ dir: string, removed: number, leave: (ms?: number) => Promise<{ dir: string, line: string } | null> }}
  */
-function makeScratch(named, keep, isAlive = alive, platform = process.platform, w = OF_A_SCRATCH) {
+function makeScratch(named, keep, isAlive = alive, platform = process.platform, w = OF_A_SCRATCH, hourOf = beganOf) {
   const parent = named ? path.resolve(named) : os.tmpdir()
   const home = path.join(parent, SCRATCH_HOME)
   const fresh = () => (keep ? `kept-${randomBytes(4).toString('hex')}` : `${HOST}-${process.pid}-${randomBytes(4).toString('hex')}`)
@@ -2487,7 +2577,7 @@ function makeScratch(named, keep, isAlive = alive, platform = process.platform, 
     }
     if (!swept) {
       swept = true
-      removed = sweepScratch(home, isAlive)
+      removed = sweepScratch(home, isAlive, hourOf)
     }
     const id = fresh()
     const dir = path.join(home, id)
@@ -2497,7 +2587,8 @@ function makeScratch(named, keep, isAlive = alive, platform = process.platform, 
         const fd = fs.openSync(receipt, 'wx', 0o600)
         let whole = false
         try {
-          fs.writeSync(fd, `${JSON.stringify({ tool: NAME, scratch: id, machine: HOST, process: process.pid, since: new Date().toISOString() })}\n`)
+          const began = ownBegan(hourOf)
+          fs.writeSync(fd, `${JSON.stringify({ tool: NAME, scratch: id, machine: HOST, process: process.pid, since: new Date().toISOString(), ...(began ? { began } : {}) })}\n`)
           fs.fsyncSync(fd)
           whole = true
         } finally {
@@ -2664,10 +2755,20 @@ const RIGHT_WAIT_MS = 25
  * TAKING_DEEP deep and no deeper: there the call ends with code 39 and names what stands. A file at one of these
  * names that is no mark of this tool (not its one line, a link, a file with a second name, a folder) is another's:
  * it is never read through, moved or removed, and the call ends there.
+ *
+ * WHOSE A MARK IS, FROM VERSION 1.4.1 ON: THE NUMBER OF ITS PROCESS AND THE HOUR AT WHICH THAT PROCESS BEGAN. The
+ * line of a mark is "<machine> <process> <time>~<hour>", the hour as the system gives it (see beganOf). A call
+ * that finds a mark takes it over when the number is not alive, and also when it is alive but began at another
+ * hour than the mark says: the system gave the number to another program. It ends with code 39 when number and
+ * hour are those of the mark, and also when that cannot be told: the mark names no hour (a version before 1.4.1
+ * wrote it, or a call that could not read its own hour), or the hour of that process cannot be read now. What is
+ * not certain stays closed, and the line says the way on (see sendAtWork). Nothing is guessed from the age of a
+ * mark. A version before 1.4.1 reads such a line as it read its own, by the number alone.
  * @param {string} mark @param {any} w the words of the work that holds it @param {(pid: number) => boolean} [isAlive]
+ * @param {(pid: number) => string | null} [hourOf] the hour at which a process began (see beganOf)
  * @returns {() => void}
  */
-function takeMark(mark, w, isAlive = alive) {
+function takeMark(mark, w, isAlive = alive, hourOf = beganOf) {
   const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
   /** What stands at a name: nothing, another's file, a mark that is held, or a mark that a hard end left. */
   const read = (p) => {
@@ -2693,10 +2794,16 @@ function takeMark(mark, w, isAlive = alive) {
       // an empty mark: one that is being written this moment, or the rest of a hard end between the two steps
       return Date.now() - Number(st.mtimeMs) < 10_000 ? { is: 'young' } : { is: 'left' }
     }
-    const atWork = { machine: m[1], process: Number(m[2]), since: m[3] }
+    // (the hour at which the process began stands behind the time, from version 1.4.1 on)
+    const cut = m[3].indexOf('~')
+    const began = cut < 0 ? null : m[3].slice(cut + 1) || null
+    const atWork = { machine: m[1], process: Number(m[2]), since: cut < 0 ? m[3] : m[3].slice(0, cut), ...(began ? { began } : {}) }
     if (atWork.machine !== HOST) return { is: 'far', atWork }
-    if (atWork.process === process.pid ? HELD.has(p) : isAlive(atWork.process)) return { is: 'held', atWork }
-    return { is: 'left', atWork }
+    // this process's own number: the mark is held when this process holds it, and by nobody else
+    if (atWork.process === process.pid) return HELD.has(p) ? { is: 'held', atWork, sure: true } : { is: 'left', atWork }
+    const still = stillThat(atWork.process, began, isAlive, hourOf)
+    if (still === 'gone') return { is: 'left', atWork }
+    return { is: 'held', atWork, sure: still === 'that' }
   }
   /** The end of the call at a name that cannot be taken: one line that says why, and nothing touched. */
   const refuse = (p, state, deep) => {
@@ -2705,7 +2812,13 @@ function takeMark(mark, w, isAlive = alive) {
     if (state.is === 'foreign') fail(w.foreign, `${p} is there and is no mark of this tool. It is not touched. Take it away by hand if nobody needs it, or name another ${w.other}`, { mark: p })
     if (state.is === 'far') fail(CODE.BUSY, `the mark ${p} names a ${w.one} on another machine (${a.machine}, process ${a.process}, since ${a.since}); from here nobody can see whether it still runs, and ${w.never}. If it has ended, remove that mark and call the same line again`, { mark: p, atWork: a })
     if (state.is === 'young') fail(CODE.BUSY, `another ${w.one} is taking ${w.taking} this moment; ${w.never}. Call the same line again when it has ended. Its mark: ${p}`, { mark: p })
-    fail(CODE.BUSY, `another ${w.one} is at work ${w.at} (process ${a.process} of this machine, since ${a.since}); ${w.never}. Call the same line again when it has ended.${w.orElse ?? ''} Its mark: ${p}`, { mark: p, atWork: a })
+    // NUMBER AND HOUR ARE THOSE OF THE MARK (or this very process holds it): that call is at work, and the way on is to wait for it
+    if (state.sure) fail(CODE.BUSY, `another ${w.one} is at work ${w.at} (process ${a.process} of this machine, since ${a.since}); ${w.never}. Call the same line again when it has ended.${a.began ? ` It is the very process that wrote the mark: it began at the hour the mark names (${a.began}).` : ''} Its mark: ${p}`, { mark: p, atWork: a, certain: true })
+    // IT CANNOT BE TOLD: what is not certain stays closed, and the line says the way on as it did before 1.4.1
+    const why = a.began
+      ? `the hour at which process ${a.process} began could not be read on this machine, so it cannot be told from the call that wrote the mark`
+      : `the mark names no hour at which its process began (a version before 1.4.1 wrote it, or a call that could not read its own), so process ${a.process} cannot be told from the call that wrote the mark`
+    fail(CODE.BUSY, `another ${w.one} is at work ${w.at} (process ${a.process} of this machine, since ${a.since}); ${w.never}. Call the same line again when it has ended. What is not certain stays closed: ${why}.${w.orElse ?? ''} Its mark: ${p}`, { mark: p, atWork: a, certain: false })
   }
   /** What a hard end left between the two steps of a taking over: this tool's line under a name of its own, of a process that is gone. */
   const sweep = (p) => {
@@ -2728,7 +2841,8 @@ function takeMark(mark, w, isAlive = alive) {
    * @param {string} p @param {number} deep @returns {() => void} the call that gives it back
    */
   const take = (p, deep) => {
-    const mine = `${HOST} ${process.pid} ${new Date().toISOString()}\n`
+    const began = ownBegan(hourOf)
+    const mine = `${HOST} ${process.pid} ${new Date().toISOString()}${began ? `~${began}` : ''}\n`
     const giveBack = () => {
       HELD.delete(p)
       try {
@@ -2804,11 +2918,14 @@ const sendAtWork = (clone) => ({
   at: `in the parts folder ${clone}`,
   other: '--clone',
   foreign: CODE.USAGE,
-  // THE ONE CASE AFTER A HARD END IN WHICH THE SAME LINE DOES NOT GO ON BY ITSELF. A process is known here by its
-  // number alone, and the system gives the number of a process that has ended to a new one: after a restart, or
-  // in time. Then the mark of a call that is gone names a program that lives, and from here nobody can tell the
-  // two apart: the mark is not taken over. The way on needs no hand: nothing of a sending lies in a parts folder
-  // from one call to the next, so the same line with another --clone goes on from what the branch holds.
+  // THE ONE CASE AFTER A HARD END IN WHICH THE SAME LINE DOES NOT GO ON BY ITSELF. The system gives the number of
+  // a process that has ended to a new one: after a restart, or in time. From version 1.4.1 on a mark names the
+  // hour at which its process began beside the number, and a number that began at another hour is taken for
+  // what it is: the same line goes on (see takeMark). What is left is a mark whose hour cannot be compared: it
+  // names none (a version before 1.4.1 wrote it, or a call that could not read its own), or the hour of the
+  // process that lives cannot be read. Then nobody can tell the two apart from here, and the mark is not taken
+  // over. The way on needs no hand: nothing of a sending lies in a parts folder from one call to the next, so
+  // the same line with another --clone goes on from what the branch holds.
   orElse: ' If that process is no send (the system can give the number of a call that was ended hard to another program), name a new folder with --clone: the sending goes on there from what the branch holds, and no part is sent twice.',
 })
 /**
@@ -3037,12 +3154,12 @@ const about = (s) => ({ repo: s.shown, head: s.head, finished: s.finished, verce
 
 /**
  * SUMS: every part against the manifest and every whole file against its SHA-256, with nothing joined and nothing kept.
- * @param {any} o repo, branch; manifestSha256, scratch, unfinished, keepScratch; git, sleep, tries, wait, alive, free, tidyMs
+ * @param {any} o repo, branch; manifestSha256, scratch, unfinished, keepScratch; git, sleep, tries, wait, alive, began, free, tidyMs
  * @returns {Promise<any>}
  */
 export async function sums(o) {
   const started = Date.now()
-  const { dir: scratch, removed: leftoversRemoved, leave } = makeScratch(o.scratch, o.keepScratch, o.alive, o.platform)
+  const { dir: scratch, removed: leftoversRemoved, leave } = makeScratch(o.scratch, o.keepScratch, o.alive, o.platform, OF_A_SCRATCH, o.began)
   let peak = 0
   const work = async () => {
     const s = await openSending(o, scratch)
@@ -3104,14 +3221,14 @@ export async function sums(o) {
  * works, <out>.unfinished.lock names it: a second join of the same target ends with code 39 and touches nothing.
  * The unfinished file is the tool's own only with its record <out>.unfinished.json beside it; a file there without
  * that record, a link, or a file with a second name is another's: code 36, and not one byte of it is changed.
- * @param {any} o repo, branch, name, out; manifestSha256, scratch, unfinished, keepScratch; git, sleep, tries, wait, alive, free, oneDisk, tidyMs
+ * @param {any} o repo, branch, name, out; manifestSha256, scratch, unfinished, keepScratch; git, sleep, tries, wait, alive, began, free, oneDisk, tidyMs
  * @returns {Promise<any>}
  */
 export async function join(o) {
   const started = Date.now()
   if (!o.name) fail(CODE.USAGE, 'join wants --name "<file name>"')
   if (!o.out) fail(CODE.USAGE, 'join wants --out <path>')
-  const { dir: scratch, removed: leftoversRemoved, leave } = makeScratch(o.scratch, o.keepScratch, o.alive, o.platform)
+  const { dir: scratch, removed: leftoversRemoved, leave } = makeScratch(o.scratch, o.keepScratch, o.alive, o.platform, OF_A_SCRATCH, o.began)
   let giveBack = () => {}
   const work = async () => {
     const s = await openSending(o, scratch)
@@ -3145,7 +3262,7 @@ export async function join(o) {
       // that second name stays where it is.
       try {
         if (look(unfinished) || look(record) || look(mark)) {
-          const back = takeMark(mark, joinAtWork(out), o.alive)
+          const back = takeMark(mark, joinAtWork(out), o.alive, o.began)
           try {
             const a = look(unfinished)
             const b = look(out)
@@ -3162,7 +3279,7 @@ export async function join(o) {
     }
     fs.mkdirSync(path.dirname(out), { recursive: true })
     // from here to the end this call alone reads and writes the unfinished file
-    giveBack = takeMark(mark, joinAtWork(out), o.alive)
+    giveBack = takeMark(mark, joinAtWork(out), o.alive, o.began)
     // a join that ended between that look and the mark has given the file its name
     const meanwhile = thereAlready()
     if (meanwhile) return meanwhile

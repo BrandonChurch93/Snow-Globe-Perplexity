@@ -5536,7 +5536,7 @@ describe('film-parts: a send that was ended hard, with none of its own ending ru
     expect(P.dirBytes(clone)).toBe(Buffer.byteLength(P.PARTS_FOLDER_MARK))
   })
 
-  it('the case that is left: the mark of a call that was ended hard names a number that another program has now. Code 39, nothing touched, and the same line with a new --clone goes on to DONE by itself and sends no part twice', async () => {
+  it('the case that is left: the mark of a call that was ended hard names no hour at which its process began (a version before 1.4.1 wrote it), and a number that another program has now. Code 39, nothing touched, and the same line with a new --clone goes on to DONE by itself and sends no part twice', async () => {
     const root = room()
     const origin = makeOrigin(root)
     const f = makeFilm(root, THREE())
@@ -5569,6 +5569,7 @@ describe('film-parts: a send that was ended hard, with none of its own ending ru
       const same = cli(lineOf(f, origin, clone))
       expect(same.code).toBe(39)
       expect(same.err).toContain(`another send is at work in the parts folder ${clone} (process ${pid} of this machine, since ${since}); two sends never work in one parts folder. Call the same line again when it has ended.`)
+      expect(same.err).toContain(`What is not certain stays closed: the mark names no hour at which its process began (a version before 1.4.1 wrote it, or a call that could not read its own), so process ${pid} cannot be told from the call that wrote the mark.`)
       expect(same.err).toContain('If that process is no send (the system can give the number of a call that was ended hard to another program), name a new folder with --clone: the sending goes on there from what the branch holds, and no part is sent twice.')
       expect(same.err).toContain(`Its mark: ${mark}`)
       expect(picture(clone)).toBe(asItWas)
@@ -5594,6 +5595,98 @@ describe('film-parts: a send that was ended hard, with none of its own ending ru
       expect(fs.readdirSync(clone)).toEqual(['film-parts.json'])
     } finally {
       endNow(other.pid!)
+    }
+  })
+
+  /**
+   * WHAT A CALL THAT WAS ENDED HARD LEAVES IN A PARTS FOLDER, laid by hand as it stands there: a sending under way
+   * (two of its eight parts on origin), the mark of the dead call and its git folder with its record. The mark and
+   * the record name the number of a program that lives beside the test and is no send, and the hour that the test
+   * gives them. Answers what the test needs to look at it, and the call that ends the program.
+   */
+  async function deadCallWithALivingNumber(hourOf: (trueHour: string) => string) {
+    const root = room()
+    const origin = makeOrigin(root)
+    const f = makeFilm(root, THREE())
+    const clone = path.join(root, 'parts')
+    const w = watched((word_, _args, n) => {
+      if (word_ === 'push' && n === 3) throw new Error('the machine went down')
+      return undefined
+    })
+    await expect(sendIt(f, origin, clone, { git: w.git }).run).rejects.toThrow('the machine went down')
+    const other = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 600000)'], { stdio: 'ignore', windowsHide: true })
+    const pid = other.pid!
+    // the hour at which that program began, as the tool's own function reads it on this machine
+    const trueHour = await until('the hour at which the other program began', () => P.beganOf(pid), 60_000)
+    const hour = hourOf(trueHour)
+    const since = '2026-01-01T00:00:00.000Z'
+    const mark = path.join(clone, 'film-parts.at-work')
+    fs.writeFileSync(mark, `${P.HOST} ${pid} ${since}~${hour}\n`)
+    const id = `${P.HOST}-${pid}-0123abcd`
+    const home = path.join(clone, P.SCRATCH_HOME)
+    fs.mkdirSync(path.join(home, id, 'objects', 'ab'), { recursive: true, mode: 0o700 })
+    fs.writeFileSync(path.join(home, id, 'shallow.lock'), '')
+    fs.writeFileSync(path.join(home, id, 'objects', 'ab', 'cdef'), randomBytes(2 * PART))
+    fs.writeFileSync(path.join(home, `${id}.owner`), `${JSON.stringify({ tool: 'film-parts', scratch: id, machine: P.HOST, process: pid, since, began: hour })}\n`)
+    return { origin, f, clone, pid, since, mark, hour, trueHour, end: () => endNow(pid) }
+  }
+  /** Another hour than the one a process began at, of the same shape: its first digit is another. */
+  const anotherHour = (h: string) => h.replace(/[0-9]/, (d) => (d === '1' ? '2' : '1'))
+
+  it('the mark of a call that was ended hard names a number that another program has now, and the hour at which the dead call began: the program that lives began at another hour, so the same line goes on to DONE and takes away what the dead call left', async () => {
+    const t = await deadCallWithALivingNumber(anotherHour)
+    try {
+      expect(t.hour).not.toBe(t.trueHour)
+      expect(P.alive(t.pid)).toBe(true)
+      const same = cli(lineOf(t.f, t.origin, t.clone))
+      expect({ code: same.code, said: same.err }).toEqual({ code: 0, said: '' })
+      expect(same.last).toMatchObject({ ok: true, state: 'DONE', whole: true, sent: { parts: 6 }, leftoversRemoved: 1 })
+      expect(eachPartOnce(t.origin)).toBe(8)
+      expect(fs.readdirSync(t.clone)).toEqual(['film-parts.json'])
+      // the program that has the number now was never touched
+      expect(P.alive(t.pid)).toBe(true)
+      console.log(`MEASURED (${process.platform}) a mark that names the living process ${t.pid} and the hour ${t.hour}, while that process began at ${t.trueHour}: the same line again: code 0, DONE, 6 parts sent, the folder of the dead call taken away`)
+    } finally {
+      t.end()
+    }
+  })
+
+  it('a mark that names the number of a process that lives and the very hour at which it began is the mark of a call at work: code 39, nothing touched, and the line says so without naming another folder', async () => {
+    const t = await deadCallWithALivingNumber((h) => h)
+    try {
+      const asItWas = picture(t.clone)
+      const head = headOf(t.origin)
+      const same = cli(lineOf(t.f, t.origin, t.clone))
+      expect(same.code).toBe(39)
+      expect(same.err).toContain(`another send is at work in the parts folder ${t.clone} (process ${t.pid} of this machine, since ${t.since}); two sends never work in one parts folder. Call the same line again when it has ended. It is the very process that wrote the mark: it began at the hour the mark names (${t.trueHour}). Its mark: ${t.mark}`)
+      expect(same.err).not.toContain('--clone')
+      expect(picture(t.clone)).toBe(asItWas)
+      expect(headOf(t.origin)).toBe(head)
+      // two readings of that hour, one after the other, give the same value: the mark was held by them
+      expect(P.beganOf(t.pid)).toBe(t.trueHour)
+      console.log(`MEASURED (${process.platform}) a mark that names the living process ${t.pid} and the hour at which it began (${t.trueHour}): code 39, nothing touched`)
+    } finally {
+      t.end()
+    }
+  })
+
+  it('a mark whose hour cannot be compared stays closed: the hour of the process that lives cannot be read. Code 39, nothing touched, and the line says why and names the way on with another --clone', async () => {
+    const t = await deadCallWithALivingNumber(anotherHour)
+    try {
+      const asItWas = picture(t.clone)
+      const head = headOf(t.origin)
+      // the same call as in the test before the last, which went on; here no hour can be read on the machine
+      const e = await refused(sendIt(t.f, t.origin, t.clone, { began: () => null }).run)
+      expect(e.code).toBe(P.CODE.BUSY)
+      expect(e.code).toBe(39)
+      expect(e.message).toContain(`another send is at work in the parts folder ${t.clone} (process ${t.pid} of this machine, since ${t.since}); two sends never work in one parts folder. Call the same line again when it has ended.`)
+      expect(e.message).toContain(`What is not certain stays closed: the hour at which process ${t.pid} began could not be read on this machine, so it cannot be told from the call that wrote the mark.`)
+      expect(e.message).toContain('If that process is no send (the system can give the number of a call that was ended hard to another program), name a new folder with --clone: the sending goes on there from what the branch holds, and no part is sent twice.')
+      expect(e.message).toContain(`Its mark: ${t.mark}`)
+      expect(picture(t.clone)).toBe(asItWas)
+      expect(headOf(t.origin)).toBe(head)
+    } finally {
+      t.end()
     }
   })
 })
