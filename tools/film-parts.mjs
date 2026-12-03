@@ -35,9 +35,15 @@ const USAGE = `film-parts ${P.VERSION}: films through a branch, in parts under 5
         their end it is ended wherever it stands, with every program it started. It looks that they are gone
         for at most ${(P.END_MS + P.SEEN_MS) / 1000} s, and where it did not see that, its line says so: RUNNING if it had sent something,
         else code 15. Call the same line again. --minutes 0 lets one call run to the end.
-        Without --repo the origin of --film is taken. The parts folder needs room for the
-        parts of one push (${P.PUSH_BYTES} bytes) and ${P.ROOM_MARGIN} bytes beside; it is checked before anything is cut,
-        and ${P.ROOM_MARGIN} bytes must be free before the head of the branch is fetched (code 13).
+        Without --repo the origin of --film is taken.
+        The room: before the first call, run plan on the sizes of the two real films, and keep free on the
+        disk of the parts folder what its line "room" prints for the sending end:
+          node tools/film-parts.mjs plan --bytes <bytes of the one film>,<bytes of the other>
+        That is a planning number and no ceiling: a git folder that a hard end left and that the system does
+        not let go counts as used room until it is gone. The tool looks at the free room itself, before the
+        head of the branch is fetched and again before every cut. Where there is too little, it ends with
+        code 13 before it cuts or sends anything more, and its line names what is free and what it needs.
+        Make room and call the same line again. Where the free room cannot be read, it ends with code 13 too.
         It writes only on a branch that it made itself: the branch must hold its two base files with its own
         bytes, a manifest of its format, and nothing but parts that this manifest names. Anything else there (a
         file under parts/ that it did not put there, another vercel.json, a link, another repository hung in)
@@ -49,11 +55,23 @@ const USAGE = `film-parts ${P.VERSION}: films through a branch, in parts under 5
         setting of the machine that turns the named address into another place, or names a second place
         beside it, ends the call with code 40 and a line that names both. Nothing is pushed to a place
         that was not named.
-        While it works, the file ${P.NAME}.at-work in the parts folder names the call: a second send in the
-        same parts folder ends with code 39 before it changes anything there. The mark of a call that was
-        ended hard is taken over by the next call. One case is left: the system can give the number of that
-        call to another program, and then the mark looks held (code 39). The same line with a new --clone
-        goes on from what the branch holds, and no part is sent twice.
+        No hook runs in a git folder of this tool, whatever the machine or the user has set, in any word:
+        every call of git there is given an empty folder of the call's own as its folder of hooks, by its
+        whole path, and every hook that a setting defines by itself is switched off on every call of git.
+        No setting of the user or of the machine is changed for it.
+        While it works, the file ${P.NAME}.at-work in the parts folder names the call, by the number of its
+        process and the hour at which that process began: a second send in the same parts folder ends with
+        code 39 before it changes anything there. The mark of a call that was ended hard is taken over by the
+        next call, also when the system has given the number of that call to another program: that program
+        began at another hour. One case is left: a mark whose hour cannot be compared (a version before
+        1.4.1 wrote it, or the hour of a process cannot be read on this machine) and whose number lives
+        stays closed (code 39). The same line with a new --clone goes on from what the branch holds, and no
+        part is sent twice.
+        The hour is read from the system: on Linux from /proc, on Windows by the system's own PowerShell,
+        which the tool starts by its whole path and with no window, on macOS by /bin/ps. That is one start
+        in a call, and at most one more for every mark or record it finds that names a number that lives.
+        That mark and the mark of the parts folder are written through to the disk before the work they
+        guard begins: under another name first, then given their name by one step.
         Every call works in a git folder of its own, in ${P.SCRATCH_HOME} in the parts folder, with a record
         beside it. It goes when the call ends. After a hard end (the window closed, the power gone, the whole
         tree ended) it stays, with whatever git left half done in it: a lock, a half pack, the parts of one
@@ -61,6 +79,8 @@ const USAGE = `film-parts ${P.VERSION}: films through a branch, in parts under 5
         same line goes on with no act by hand. One that the system does not let go stays and goes later.
         The tool takes no lock of git's away to go on in a folder. A lock that stands in the git folder of a
         call before its fetch is named with code 39; the same line again works in a new folder.
+        For the handoff of version 1.4 name a clean parts folder, one that is not there yet or an empty one,
+        and let no sender of an older version work in the same folder.
         A parts folder of a version before 1.4.0 holds one git folder for all calls (.git). It is left as it
         is and is not used any more.
         On Windows git works only so deep: a parts folder or a scratch place whose deepest git folder would pass
@@ -85,8 +105,9 @@ const USAGE = `film-parts ${P.VERSION}: films through a branch, in parts under 5
         The scratch place is --scratch, or the system's own folder for such files. The tool works there in a
         folder of its own, ${P.SCRATCH_HOME}, where every call has a folder and a record that names
         it. By that record the folder that a hard end left is taken away; one without a record is left alone.
-        ${P.ROOM_MARGIN} bytes must be free there before anything is fetched, and room for one part beside them
-        after that (code 13). What a branch brings before its manifest is known has bounds of its own
+        Room must be free there before anything is fetched, and room for one part beside it after that
+        (code 13, with the numbers in its line); plan prints what the joining end needs, as a planning
+        number. What a branch brings before its manifest is known has bounds of its own
         (${P.TIP_MOST} bytes for its head, ${P.SMALL_MOST} for a small file such as the manifest): a branch past them
         is no sending of this tool (code 30), and the fetch is ended there. A bound is where a fetch is ended,
         not the last byte that arrives: what the far end sends until the end has taken hold comes on top and
