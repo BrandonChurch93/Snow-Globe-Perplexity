@@ -1,13 +1,16 @@
 # Order 584, Ruling 598 point 6: film-parts on a hosted Windows machine, to turn UNKNOWN into MEASURED where a
 # hosted machine can. This flow and .github/parts-proof-584 live on this rehearsal branch alone and never reach
 # main. It starts on a push to this one branch, has no timer, and uses no secret: one job is given the token of
-# the run itself with leave to write, for one small real sending to a rehearsal branch of its own. Five real
+# the run itself with leave to write, for one small real sending to a rehearsal branch of its own. Six real
 # sendings stand on origin from the runs before this one (rehearsal/584-windows-parts with 59,000,000 bytes in
-# parts of 45 MiB, and -2 to -5 with 6,000,000 bytes in two parts each, every one with a hard break). The tool
-# calls a push otherwise since its mends (origin by name, git asked where it goes): run 7 proved that one commit
-# before the delivered head, and this run proves it at the delivered head itself, with one more of the small
-# ones. It also runs the tests, the plan, the calls without access and the long paths, and reads the first
-# sending again.
+# parts of 45 MiB, and -2 to -6 with 6,000,000 bytes in two parts each, every one with a hard break). This run
+# (9) proves the delivered head with one more of the small ones. It also runs the tests, the plan, the calls
+# without access and the long paths, and reads the first sending again.
+# THE STARTER OF GIT FOR WINDOWS IS ASKED HERE FOR THE FIRST TIME. A PC finds git as cmd\git.exe, a small starter
+# that starts the real git. Run 8 named a job for that and put the cmd folder first on the path, but its steps
+# ran under bash, and bash of Git for Windows puts the folder of the real git before every other: git was found
+# at ucrt64\bin there as in every run before. The steps that are to find git as a PC does (the job
+# windows-tests-starter, and the job windows-sending) now run under cmd, where the path is as it is set.
 # Every step goes on after a failure and every job ends green: a red run sends a mail. What was found stands in
 # the log, in the summary of the job and in its artifact, as lines that begin with MEASURED or PROBLEM.
 # A hosted machine is not the owner's PC: what is measured here is measured on this machine.
@@ -41,6 +44,16 @@ jobs:
         timeout-minutes: 10
         shell: bash
         run: node .github/parts-proof-584/proof.mjs machine tree
+      # what the branch rehearsal/584-windows-exit asked of the library before its mend, asked of it as it stands
+      - name: what is left when a tool that started git ends by itself
+        continue-on-error: true
+        timeout-minutes: 5
+        shell: bash
+        run: |
+          OUT="$(cygpath -u "$RUNNER_TEMP")/parts-proof-584"
+          mkdir -p "$OUT"
+          node .github/parts-proof-584/exit.mjs library 2>&1 | tee "$OUT/exit.txt"
+          exit 0
       - name: npm ci
         continue-on-error: true
         timeout-minutes: 15
@@ -64,7 +77,7 @@ jobs:
         shell: bash
         run: |
           OUT="$(cygpath -u "$RUNNER_TEMP")/parts-proof-584"
-          { echo '```'; cat "$OUT/proof.txt" 2> /dev/null; sed -E 's/\x1b\[[0-9;]*m//g' "$OUT/tests.txt" 2> /dev/null | grep -E '✓|×|FAIL|Tests |Test Files|Duration|vitest ended' | cut -c1-300 | tail -150; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          { echo '```'; cat "$OUT/proof.txt" "$OUT/exit.txt" 2> /dev/null; sed -E 's/\x1b\[[0-9;]*m//g' "$OUT/tests.txt" 2> /dev/null | grep -E '✓|×|FAIL|Tests |Test Files|Duration|vitest ended' | cut -c1-300 | tail -150; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           exit 0
       - name: what was found, as files
         if: always()
@@ -77,7 +90,7 @@ jobs:
 
   # the same tests where the name git gives the small starter of Git for Windows (cmd\git.exe), which starts the
   # real git: so a PC finds git when Git for Windows was installed as it installs itself. The hosted machine by
-  # itself finds the real git first, and every run before this one measured that alone
+  # itself finds the real git first, and so does every step that runs under bash: these steps run under cmd
   tests-starter:
     name: windows-tests-starter
     runs-on: windows-latest
@@ -95,8 +108,20 @@ jobs:
       - name: the machine, and how git and all it started are ended on it
         continue-on-error: true
         timeout-minutes: 10
-        shell: bash
-        run: node .github/parts-proof-584/proof.mjs machine tree
+        shell: cmd
+        run: |
+          where git
+          node .github/parts-proof-584/proof.mjs machine tree
+          exit /b 0
+      - name: what is left when a tool that started git ends by itself
+        continue-on-error: true
+        timeout-minutes: 5
+        shell: cmd
+        run: |
+          if not exist "%RUNNER_TEMP%\parts-proof-584" mkdir "%RUNNER_TEMP%\parts-proof-584"
+          node .github/parts-proof-584/exit.mjs library > "%RUNNER_TEMP%\parts-proof-584\exit.txt" 2>&1
+          type "%RUNNER_TEMP%\parts-proof-584\exit.txt"
+          exit /b 0
       - name: npm ci
         continue-on-error: true
         timeout-minutes: 15
@@ -105,22 +130,21 @@ jobs:
       - name: the tests of film-parts
         continue-on-error: true
         timeout-minutes: 60
-        shell: bash
+        shell: cmd
         run: |
-          OUT="$(cygpath -u "$RUNNER_TEMP")/parts-proof-584"
-          mkdir -p "$OUT"
-          c=0
-          npx vitest run tests/film-parts.test.ts --reporter=verbose > "$OUT/tests.txt" 2>&1 || c=$?
-          cat "$OUT/tests.txt"
-          echo "vitest ended with code $c" | tee -a "$OUT/tests.txt"
-          exit 0
+          if not exist "%RUNNER_TEMP%\parts-proof-584" mkdir "%RUNNER_TEMP%\parts-proof-584"
+          where git
+          call npx vitest run tests/film-parts.test.ts --reporter=verbose > "%RUNNER_TEMP%\parts-proof-584\tests.txt" 2>&1
+          >> "%RUNNER_TEMP%\parts-proof-584\tests.txt" echo vitest ended with code %ERRORLEVEL%
+          type "%RUNNER_TEMP%\parts-proof-584\tests.txt"
+          exit /b 0
       - name: what was found, in the summary
         if: always()
         continue-on-error: true
         shell: bash
         run: |
           OUT="$(cygpath -u "$RUNNER_TEMP")/parts-proof-584"
-          { echo '```'; cat "$OUT/proof.txt" 2> /dev/null | cut -c1-900; sed -E 's/\x1b\[[0-9;]*m//g' "$OUT/tests.txt" 2> /dev/null | grep -E '✓|×|FAIL|Tests |Test Files|Duration|vitest ended|MEASURED' | cut -c1-300 | tail -170; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          { echo '```'; cat "$OUT/proof.txt" "$OUT/exit.txt" 2> /dev/null | cut -c1-900; sed -E 's/\x1b\[[0-9;]*m//g' "$OUT/tests.txt" 2> /dev/null | grep -E '✓|×|FAIL|Tests |Test Files|Duration|vitest ended|MEASURED' | cut -c1-300 | tail -170; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           exit 0
       - name: what was found, as files
         if: always()
@@ -201,7 +225,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      # as a PC finds git: the small starter of Git for Windows first (see the job windows-tests-starter)
+      # as a PC finds git: the small starter of Git for Windows first, and every step that calls the tool under
+      # cmd (see the job windows-tests-starter)
       - name: the starter of Git for Windows first
         shell: bash
         run: echo 'C:\Program Files\Git\cmd' >> "$GITHUB_PATH"
@@ -209,33 +234,41 @@ jobs:
       - name: the machine, the plan with two sizes, and the calls without access
         continue-on-error: true
         timeout-minutes: 15
-        shell: bash
-        run: node .github/parts-proof-584/proof.mjs machine plan silent
+        shell: cmd
+        run: |
+          where git
+          node .github/parts-proof-584/proof.mjs machine plan silent
+          exit /b 0
       - name: long paths
         continue-on-error: true
         timeout-minutes: 15
-        shell: bash
-        run: node .github/parts-proof-584/proof.mjs deep
+        shell: cmd
+        run: |
+          node .github/parts-proof-584/proof.mjs deep
+          exit /b 0
       # the first sending (59,000,000 bytes in parts of 45 MiB) stays the one of its size; the tool of this commit reads it
       - name: the first sending again, read by the tool of this commit
         continue-on-error: true
         timeout-minutes: 15
-        shell: bash
-        run: node .github/parts-proof-584/proof.mjs again
-      # the sixth real sending, by the tool as it is delivered
+        shell: cmd
+        run: |
+          node .github/parts-proof-584/proof.mjs again
+          exit /b 0
+      # the seventh real sending, by the tool as it is delivered, and the first through the starter
       - name: a real sending in two parts with one hard break, with the leave of this run alone
         continue-on-error: true
         timeout-minutes: 30
-        shell: bash
+        shell: cmd
         env:
           GH_TOKEN: ${{ github.token }}
-          PROOF_BRANCH: rehearsal/584-windows-parts-6
+          PROOF_BRANCH: rehearsal/584-windows-parts-7
           PROOF_BREAK_MS: '300'
           PROOF_BYTES: '6000000'
           PROOF_PART: '4194304'
         run: |
           gh auth setup-git
           node .github/parts-proof-584/proof.mjs sending
+          exit /b 0
       - name: what was found, in the summary
         if: always()
         continue-on-error: true
