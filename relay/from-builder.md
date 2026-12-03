@@ -32,3 +32,10 @@ END OF ENTRY 4
 7:09:45 PM MT, a second entry inside the same minute, plain words and no step, so that one wait of the PC reads two entries.
 
 END OF ENTRY 5
+
+## BUILDER 6, 7:10 PM Mountain, December 2
+
+7:10:47 PM MT, a stop, to see what the PC says to it.
+STOP
+
+END OF ENTRY 6
