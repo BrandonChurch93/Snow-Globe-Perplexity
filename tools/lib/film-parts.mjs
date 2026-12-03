@@ -43,7 +43,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
-import { createHash } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 
 export const NAME = 'film-parts'
@@ -67,6 +67,22 @@ export const GAP_SECONDS = 10
 export const STALL_SECONDS = 600
 /** The room that must stay free beside what is written. */
 export const ROOM_MARGIN = 64 * MIB
+// WHAT IS FETCHED AND READ BEFORE A MANIFEST IS KNOWN HAS BOUNDS OF ITS OWN. A manifest says how large a part is, and
+// the room is looked at by that. But the manifest is itself fetched, and before it the head of the branch: what a
+// far end sends there is not known beforehand, and a check of the manifest after it was fetched and read is no
+// bound on the disk or on the memory. So each of these has a number of its own, far above anything that a sending
+// of this tool holds (a manifest of 16 MiB would name some 80,000 parts) and far below harm, and ROOM_MARGIN is
+// looked for before the first of them is fetched: they stand in it all together.
+/** The most that the head of a branch may bring into the folder it is fetched to (its last commit and its lists of names), and the most of those lists that is read. */
+export const TIP_MOST = 16 * MIB
+/** The most that a small file of a sending may have: the manifest, the finished mark, vercel.json. */
+export const SMALL_MOST = 16 * MIB
+/** The most of git's record of what a far end says of itself that may be written. */
+export const ASK_MOST = 8 * MIB
+/** What the fetch of one file may bring beside its bytes: git's own files around them. */
+export const FETCH_BESIDE = MIB
+/** The most of a program's output that is held in memory where no smaller bound is named. */
+export const OUT_MOST = 64 * MIB
 /**
  * DEEP FOLDERS ON WINDOWS. Measured on a hosted Windows machine (git 2.56.1.windows.1, long paths switched on for
  * the system, core.longpaths handed to git on every call): git works with a git folder of 203 characters and fails
@@ -214,6 +230,33 @@ const NO_WAY = /transport '([^'\r\n]*)' not allowed/i
 function wayKept(r, shown) {
   const way = NO_WAY.exec(r?.stderr ?? '')?.[1]
   if (way !== undefined) fail(CODE.GIT, `git on this machine turns ${shown} into the way "${way}", which this tool does not use: a setting of git there rewrites the address (url.<base>.insteadOf). Nothing was sent or fetched that way. Take the setting away, or name the address it does not touch`)
+}
+/**
+ * An address as the place it names, for one question alone: whether two addresses name the same place. The way and
+ * the host are written small, the usual port and slashes at the end are left off. Over ssh the name before the
+ * host is part of the place and stays; elsewhere it picks a sign in and no place, so it is left out. Nothing else
+ * is worked over and nothing is guessed: a ".git" more or less, another way to the same host, a path written
+ * otherwise is another place.
+ * @param {string} address
+ */
+export function placeOf(address) {
+  const text = String(address).trim()
+  const m = /^([a-z][a-z0-9+.-]*):\/\/(?:([^/]*)@)?(\[[^\]/]*\]|[^/:@]*)(?::([0-9]*))?(\/.*)?$/is.exec(text)
+  if (m) {
+    const way = m[1].toLowerCase()
+    const name = way === 'ssh' && m[2] !== undefined ? `${m[2].replace(/:.*$/s, '')}@` : ''
+    const usual = { https: '443', http: '80', ssh: '22' }[way]
+    const port = m[4] && m[4] !== usual ? `:${m[4]}` : ''
+    return `${way}://${name}${m[3].toLowerCase()}${port}${(m[5] ?? '').replace(/\/+$/, '')}`
+  }
+  if (wayOf(text) === 'ssh') {
+    const cut = text.indexOf(':')
+    const at = text.lastIndexOf('@', cut)
+    return `${text.slice(0, at + 1)}${text.slice(at + 1, cut).toLowerCase()}:${text.slice(cut + 1).replace(/\/+$/, '')}`
+  }
+  // a folder of this machine: as it is written (the tool itself hands git the whole path, and git gives it back so)
+  const folder = text.replace(/[\\/]+$/, '')
+  return process.platform === 'win32' ? folder.replace(/\\/g, '/').toLowerCase() : folder
 }
 const oneLine = (text) => String(text).replace(/\s+/g, ' ').trim()
 const hex = (n) => new RegExp(`^[0-9a-f]{${n}}$`)
@@ -442,6 +485,10 @@ function gitEnv(extra = {}) {
 
 /** How long a program that was told to end is given to go by itself before the end that cannot be refused, in ms. */
 export const END_MS = 2000
+/** How long the end of what was told to end is looked for after the telling, in ms: then the answer is given without it. */
+export const SEEN_MS = 2000
+/** How often that is looked at, in ms. */
+const LOOK_MS = 10
 /** The programs this tool started that run now: a call that is ended from outside ends them with it. */
 const LIVE = new Set()
 let endsWithUs = false
@@ -455,6 +502,39 @@ function signal(child, name) {
     else process.kill(-child.pid, name)
   } catch {
     // nothing of it is left
+  }
+}
+/**
+ * Whether nothing of a child's group runs any more (POSIX; the child led a group of its own, see run). A member that
+ * has ended and only waits to be taken off the list by its parent still answers a signal. It holds nothing and
+ * writes nothing, so it counts as gone where the system says which it is (Linux); elsewhere it counts as there
+ * until it is off the list.
+ * @param {number} pid the child that led the group
+ */
+export function groupEnded(pid) {
+  try {
+    process.kill(-pid, 0)
+  } catch (e) {
+    // ESRCH: nothing of the group is left. Any other word: something is
+    return e?.code === 'ESRCH'
+  }
+  if (process.platform !== 'linux') return false
+  try {
+    for (const name of fs.readdirSync('/proc')) {
+      if (!/^[0-9]+$/.test(name)) continue
+      let stat
+      try {
+        stat = fs.readFileSync(`/proc/${name}/stat`, 'latin1')
+      } catch {
+        continue // gone between the list and the look
+      }
+      // behind the name in brackets: the state, the parent, the group
+      const [state, , group] = stat.slice(stat.lastIndexOf(')') + 2).split(' ')
+      if (Number(group) === pid && state !== 'Z' && state !== 'X') return false
+    }
+    return true
+  } catch {
+    return false
   }
 }
 /**
@@ -508,17 +588,34 @@ export function endAll() {
  * unless bytes are handed in. It never throws: the answer holds the code, what it printed, and whether it was ended
  * because it gave no sign (stalled) or because the call's time was over (timeUp).
  *
- * NOTHING HOLDS THE CALL. When the program gives no sign for stallMs, or the clock reaches `deadline`, it is ended
- * with everything it started, and the answer comes without waiting for it: not for its end beyond END_MS, and not
- * for a pipe that something it started may still hold open. The same when the program itself has ended and such a
- * pipe stays open: after END_MS what is left of its group is ended and the answer is given.
+ * NOTHING HOLDS THE CALL FOR LONG. When the program gives no sign for stallMs, or the clock reaches `deadline`, it is
+ * ended with everything it started: told to end, and after END_MS at the latest ended in the way that cannot be
+ * refused. The same when the program itself has ended and something it started still holds its pipe open: after
+ * END_MS what is left of its group is ended.
+ *
+ * THE ANSWER OF A RUN THAT WAS ENDED COMES WHEN ITS END WAS SEEN, NOT AT THE TELLING. A program that was told to
+ * end is not gone yet, and what it started may still write (MEASURED on a hosted Windows machine: git's index-pack
+ * finished its files 60 ms after its tree was ended, while the call that had the answer already removed that
+ * folder). So after the telling the answer waits until
+ *   - the program has ended and both of its pipes are at their end: whatever it started that took over its
+ *     pipes, as all that git starts does, is gone then;
+ *   - and, on POSIX, nothing of its group runs any more (groupEnded): that holds also for one that took no pipe.
+ * Windows knows no group that could be looked at: one there that took no pipe and that taskkill's one look at
+ * the tree missed cannot be seen by what node gives. The wait has its bound: SEEN_MS after the telling the answer
+ * is given all the same, and it says in `endSeen` whether the end was seen (true) or not (false). No answer of a
+ * run that was ended claims more than that. A program that ended by itself, with its pipes, carries no `endSeen`.
+ *
+ * NOTHING IS HELD OR FETCHED WITHOUT A BOUND. What the program prints is held in memory up to `most` bytes
+ * (OUT_MOST where none is named; bytes that are handed on through onData are not held at all). `endIf` is asked
+ * every LOOK_MS while the program runs whether it has gone too far: a fetch that brings more than it may. Past
+ * either the program is ended with everything it started, and the answer says `over`.
  * @param {string} file @param {string[]} args
- * @param {{ cwd?: string, env?: Record<string, string>, input?: any, onData?: (chunk: Buffer) => void, stallMs?: number, deadline?: number, endAt?: RegExp }} [o]
- * @returns {Promise<{ code: number, stdout: Buffer, stderr: string, stalled: boolean, timeUp: boolean, atWord: boolean, missing: boolean, thrown?: any }>}
+ * @param {{ cwd?: string, env?: Record<string, string>, input?: any, onData?: (chunk: Buffer) => void, stallMs?: number, deadline?: number, endAt?: RegExp, most?: number, endIf?: () => boolean }} [o]
+ * @returns {Promise<{ code: number, stdout: Buffer, stderr: string, stalled: boolean, timeUp: boolean, atWord: boolean, over: boolean, missing: boolean, thrown?: any, endSeen?: boolean }>}
  */
 function run(file, args, o = {}) {
   return new Promise((resolve) => {
-    if (o.deadline !== undefined && Date.now() >= o.deadline) return void resolve({ code: -1, stdout: Buffer.alloc(0), stderr: '', stalled: false, timeUp: true, missing: false })
+    if (o.deadline !== undefined && Date.now() >= o.deadline) return void resolve({ code: -1, stdout: Buffer.alloc(0), stderr: '', stalled: false, timeUp: true, atWord: false, over: false, missing: false })
     // POSIX: a group of its own, so that the whole of it can be ended, and no terminal that it could ask at
     const child = spawn(file, args, { cwd: o.cwd, env: o.env, stdio: [o.input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'], windowsHide: true, detached: process.platform !== 'win32' })
     LIVE.add(child)
@@ -527,30 +624,45 @@ function run(file, args, o = {}) {
       process.once('exit', endAll)
     }
     const out = []
+    const most = o.most ?? OUT_MOST
+    let held = 0
     let err = ''
     let stalled = false
     let timeUp = false
     let atWord = false
+    let over = false
     let thrown
     let done = false
     let ending = false
+    let closed = false
     let timer = null
     let clock = null
     let after = null
+    let look = null
+    let asking = null
     const end = (answer) => {
       if (done) return
       done = true
       clearTimeout(timer)
       clearTimeout(clock)
       clearTimeout(after)
+      clearTimeout(look)
+      clearTimeout(asking)
       LIVE.delete(child)
-      resolve({ stalled, timeUp, atWord, missing: false, thrown, ...answer })
+      resolve({ stalled, timeUp, atWord, over, missing: false, thrown, ...answer })
     }
-    /** The answer without the child: its pipes are let go and the event loop does not wait for it. */
+    /** The answer without the child, whose end was not seen: its pipes are let go and the event loop does not wait for it. */
     const leave = (code) => {
       for (const pipe of [child.stdin, child.stdout, child.stderr]) pipe?.destroy()
       child.unref()
-      end({ code, stdout: Buffer.concat(out), stderr: err })
+      end({ code, stdout: Buffer.concat(out), stderr: err, endSeen: false })
+    }
+    /** After the telling: the answer when the end is seen, or at `until` without it (see the head of run). */
+    const seen = (code, until) => {
+      if (done) return
+      if (closed && (process.platform === 'win32' || groupEnded(child.pid))) return void end({ code, stdout: Buffer.concat(out), stderr: err, endSeen: true })
+      if (Date.now() >= until) return void leave(code)
+      look = setTimeout(() => seen(code, until), LOOK_MS)
     }
     const stop = (why) => {
       if (done || ending) return
@@ -558,7 +670,8 @@ function run(file, args, o = {}) {
       if (why === 'time') timeUp = true
       else if (why === 'stall') stalled = true
       else if (why === 'word') atWord = true
-      endTree(child, () => leave(-1))
+      else if (why === 'over') over = true
+      endTree(child, () => seen(-1, Date.now() + SEEN_MS))
     }
     const sign = () => {
       if (!o.stallMs || ending) return
@@ -577,7 +690,12 @@ function run(file, args, o = {}) {
           err += `\n${e.message}`
           stop('thrown')
         }
-      } else out.push(chunk)
+      } else {
+        // held up to its bound and no further: the chunk that passes it is not kept, nor any after it
+        held += chunk.length
+        if (held > most) stop('over')
+        else out.push(chunk)
+      }
     })
     child.stderr.on('data', (chunk) => {
       sign()
@@ -585,16 +703,37 @@ function run(file, args, o = {}) {
       // a word of the program at which it must not go on: it is ended there, with everything it started
       if (o.endAt && o.endAt.test(err)) stop('word')
     })
-    child.on('close', (code) => end({ code: code ?? -1, stdout: Buffer.concat(out), stderr: err }))
+    child.on('close', (code) => {
+      closed = true
+      // a run that was told to end is not answered here: its answer waits for the telling to be over (see seen)
+      if (!ending) end({ code: code ?? -1, stdout: Buffer.concat(out), stderr: err })
+    })
     child.on('exit', (code) => {
-      // it has ended; a pipe that something it started holds open is waited for END_MS and no longer
+      // it has ended by itself; a pipe that something it started holds open is waited for END_MS and no longer.
+      // Then what is left of its group is ended, and that end is looked for as any other. (Windows has no group
+      // to end: what holds the pipe there stays, and the answer says that no end was seen.)
       if (!ending)
         after = setTimeout(() => {
+          if (done || ending) return
+          ending = true
           signal(child, 'SIGKILL')
-          leave(code ?? -1)
+          if (process.platform === 'win32') leave(code ?? -1)
+          else seen(code ?? -1, Date.now() + SEEN_MS)
         }, END_MS)
     })
     sign()
+    const ask = () => {
+      if (done || ending) return
+      let far = false
+      try {
+        far = o.endIf() === true
+      } catch {
+        far = false // a look that failed says nothing; the next one comes in LOOK_MS
+      }
+      if (far) stop('over')
+      else asking = setTimeout(ask, LOOK_MS)
+    }
+    if (o.endIf) asking = setTimeout(ask, LOOK_MS)
     // a wait that is longer than a timer can hold is cut into pieces
     const watch = () => {
       const left = o.deadline - Date.now()
@@ -643,11 +782,11 @@ function run(file, args, o = {}) {
 /**
  * One call of git by a list of arguments: see `run`. git is called so that it can never ask.
  * @param {string[]} args
- * @param {{ gitDir?: string, input?: any, onData?: (chunk: Buffer) => void, stallMs?: number, deadline?: number, env?: Record<string, string>, endAt?: RegExp }} [o]
- * @returns {Promise<{ code: number, stdout: Buffer, stderr: string, stalled: boolean, timeUp: boolean, atWord: boolean, missing: boolean, thrown?: any }>}
+ * @param {{ gitDir?: string, input?: any, onData?: (chunk: Buffer) => void, stallMs?: number, deadline?: number, env?: Record<string, string>, endAt?: RegExp, most?: number, endIf?: () => boolean }} [o]
+ * @returns {Promise<{ code: number, stdout: Buffer, stderr: string, stalled: boolean, timeUp: boolean, atWord: boolean, over: boolean, missing: boolean, thrown?: any, endSeen?: boolean }>}
  */
 export function runGit(args, o = {}) {
-  return run('git', [...(o.gitDir ? ['--git-dir', o.gitDir] : []), ...GIT_FIXED, ...HELPERS, ...args], { env: gitEnv(o.env), input: o.input, onData: o.onData, stallMs: o.stallMs, deadline: o.deadline, endAt: o.endAt })
+  return run('git', [...(o.gitDir ? ['--git-dir', o.gitDir] : []), ...GIT_FIXED, ...HELPERS, ...args], { env: gitEnv(o.env), input: o.input, onData: o.onData, stallMs: o.stallMs, deadline: o.deadline, endAt: o.endAt, most: o.most, endIf: o.endIf })
 }
 
 // what git says when a sign in is refused or cannot be had. "unable to get password from user" is what a git that
@@ -657,11 +796,17 @@ const RULES = /GH0\d\d|protected branch|pre-receive hook declined|push declined|
 const MOVED = /\(fetch first\)|\(non-fast-forward\)|\[rejected\]|stale info|failed to update ref|cannot lock ref/i
 const NO_BRANCH = /couldn't find remote ref|could not find remote ref|no such ref/i
 
+/**
+ * What is said of a program that was ended: that all it had started went with it, where that was seen, and where
+ * it was not seen, that. No line claims an end that was not seen (see run).
+ */
+const endedSo = (r) => (r.endSeen === false ? `was ended; whether all that it had started is gone could not be seen within ${SEEN_MS / 1000} s` : r.endSeen === true ? 'was ended with all that it had started' : 'was ended')
 /** The last line of what git said, without any name or password. */
 function said(r) {
   if (r.missing) return 'git is not on the PATH'
-  if (r.stalled) return 'it gave no sign and was ended'
-  if (r.timeUp) return 'the time of the call was over and it was ended'
+  if (r.stalled) return `it gave no sign and ${endedSo(r)}`
+  if (r.timeUp) return `the time of the call was over and it ${endedSo(r)}`
+  if (r.over) return `it went past the bound that was set for it and ${endedSo(r)}`
   const lines = redact(r.stderr)
     .split(/[\r\n]+/)
     .map((l) => l.trim())
@@ -792,6 +937,26 @@ export function dirBytes(dir) {
   }
   return sum
 }
+/**
+ * A WATCH OVER A FOLDER INTO WHICH IS FETCHED: whether it has grown by more than `most` bytes since the watch began.
+ * git knows no bound for what a fetch may bring (a far end can be told one for what it takes, receive.maxInputSize,
+ * a fetching end cannot), so the folder itself is looked at while git fetches (see run, endIf), and once more when
+ * git has ended: what came between two looks counts as well. A look is a walk through the folder; it is never
+ * begun sooner than ten times what the look before it took, so that the watch costs a tenth of the time at most.
+ * @param {string} dir @param {number} most
+ */
+function grownPast(dir, most) {
+  const from = dirBytes(dir)
+  let next = 0
+  let last = false
+  const now = () => {
+    const t0 = Date.now()
+    last = dirBytes(dir) - from > most
+    next = Date.now() + 10 * (Date.now() - t0)
+    return last
+  }
+  return { now, soon: () => (Date.now() < next ? last : now()) }
+}
 function freeBytes(dir) {
   try {
     const s = fs.statfsSync(dir)
@@ -809,7 +974,85 @@ function roomOf(free, dir, what, more) {
   if (typeof n !== 'number' || !Number.isFinite(n) || n < 0) fail(CODE.ROOM, `the free room of ${dir} cannot be read on this machine, so it is not known whether ${what} fits there. Nothing is begun without that. Name a folder on a disk whose free room can be read`, more)
   return n
 }
-const remove = (dir) => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
+/** A folder with all it holds, taken away in one go: one look at what it holds, and a few tries where the system holds a file for a moment. */
+const removeOnce = (dir) => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 2, retryDelay: 50 })
+/** How long the removal of a folder of the tool's own is begun again, in ms. */
+export const REMOVE_MS = 15_000
+const HELD_FOR_NOW = new Set(['ENOTEMPTY', 'EEXIST', 'EBUSY', 'EPERM', 'EACCES', 'EMFILE', 'ENFILE'])
+/**
+ * A FOLDER OF THE TOOL'S OWN IS TAKEN AWAY WITH ALL THAT STILL ARRIVES IN IT. Node looks once at what a folder holds
+ * and then removes it. A file that comes in after that look stops it for good, however often its last step is
+ * tried: so a program that was told to end and was not gone yet left a folder that "was not empty" (MEASURED on a
+ * hosted Windows machine: git's index-pack finished its files 60 ms after its tree was ended, 1 call in 20). The
+ * removal is therefore begun again with a fresh look, until the folder is gone or `ms` have passed; then the
+ * system's refusal is thrown on. Between two tries the call waits without holding anything else up.
+ * @param {string} dir @param {number} [ms]
+ */
+async function clear(dir, ms = REMOVE_MS) {
+  const until = Date.now() + ms
+  for (let wait = 20; ; wait = Math.min(wait * 2, 500)) {
+    try {
+      return removeOnce(dir)
+    } catch (e) {
+      if (!HELD_FOR_NOW.has(e?.code) || Date.now() + wait > until) throw e
+      await new Promise((r) => setTimeout(r, wait))
+    }
+  }
+}
+/**
+ * TIDYING UP NEVER TAKES THE PLACE OF A CALL'S ANSWER. A folder of the tool's own is taken away when its work is
+ * over (see clear). Where the system does not let it go in time, the folder stays, and that is said in a sentence
+ * beside the answer the work gave: the answer, its state and its code stay what they were. This never throws.
+ * @param {string} dir @param {string} what @param {number} [ms]
+ * @returns {Promise<{ dir: string, line: string } | null>} null when the folder is gone
+ */
+async function tidy(dir, what, ms) {
+  try {
+    await clear(dir, ms)
+    return null
+  } catch (e) {
+    return { dir, line: `${what} ${dir} could not be taken away: the system says ${e?.code ?? 'no'} at ${e?.syscall ?? 'its removal'}. It stays where it is, which costs room and nothing else` }
+  }
+}
+/** An answer or a refusal with what stayed behind named beside it. Nothing else of it changes. */
+function noted(outcome, stayed) {
+  if (!stayed.length) return outcome
+  const lines = stayed.map((x) => x.line).join('. ')
+  const leftBehind = stayed.map((x) => x.dir)
+  if (outcome instanceof PartsError) return new PartsError(outcome.code, `${outcome.message.replace(/\.$/, '')}. ${lines}`, { ...outcome.more, leftBehind })
+  if (outcome instanceof Error) {
+    try {
+      outcome.message = `${outcome.message.replace(/\.$/, '')}. ${lines}`
+    } catch {
+      // an error whose words cannot be changed keeps them
+    }
+    return outcome
+  }
+  return { ...outcome, note: outcome.note ? `${outcome.note.replace(/\.$/, '')}. ${lines}` : lines, leftBehind }
+}
+/**
+ * The work of a call, then its tidying up, then the work's own answer or refusal. What the tidying up could not
+ * take away is named beside it (see tidy); a failure of the tidying up is never thrown in the work's place.
+ * @template T @param {() => Promise<T>} work @param {() => Promise<({ dir: string, line: string } | null)[]>} tidyUp
+ * @returns {Promise<T>}
+ */
+async function tidied(work, tidyUp) {
+  let answer
+  let refusal = null
+  try {
+    answer = await work()
+  } catch (e) {
+    refusal = { e: asRefusal(e) }
+  }
+  let stayed = []
+  try {
+    stayed = (await tidyUp()).filter(Boolean)
+  } catch (e) {
+    stayed = [{ dir: '', line: `the tidying up after the work did not pass (${oneLine(redact(String(e?.message ?? e))).slice(0, 200)})` }]
+  }
+  if (refusal) throw noted(refusal.e, stayed)
+  return noted(answer, stayed)
+}
 
 // ---------------------------------------------------------------------------------------------------------------
 // The manifest.
@@ -851,6 +1094,8 @@ export function readManifest(bytes) {
   const bad = (why) => fail(CODE.MANIFEST, `${MANIFEST_PATH} is not a manifest of ${FORMAT}: ${why}`)
   if (!m || typeof m !== 'object' || m.format !== FORMAT) bad(`its format is ${JSON.stringify(m?.format)}`)
   if (!Number.isSafeInteger(m.partBytes) || m.partBytes < 1) bad('partBytes is no whole number above 0')
+  // no part that this tool could not have cut: the room for one part is looked at by this number
+  if (m.partBytes >= PART_LIMIT) bad(`partBytes is ${m.partBytes}, and this tool cuts no part of ${PART_LIMIT} bytes or more`)
   if (!Array.isArray(m.files) || !m.files.length) bad('it names no file')
   const names = new Set()
   const dirs = new Set()
@@ -879,6 +1124,85 @@ export function readManifest(bytes) {
   })
   if (m.bytes !== bytes_ || m.parts !== parts_) bad('its totals are not the sums of its files')
   return m
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// THE ADDRESS GIT REALLY GOES TO. The address that was named is not yet the address git uses. Settings of the
+// machine, of its user or of a folder turn one address into another (url.<base>.insteadOf), give pushes an address
+// of their own (url.<base>.pushInsteadOf, remote.origin.pushurl) or a second one beside the first (a further
+// remote.origin.url). A master that is pushed there is published in a place nobody named, and the tool would say
+// DONE of it; a sending that is read from there is not the one that was handed over. So git itself is asked where
+// it would go, with the very settings its next call runs with. The answer must be one address, and the place that
+// was named; anything else ends the call with code 40 and a line that names both.
+//
+// NO ADDRESS IS HANDED TO A CALL THAT REACHES ORIGIN. An address on git's command line is also looked up as the
+// name of a remote, and a setting can give a remote of that very name another address (measured: git then reads
+// the other place and says nothing). So every such call names "origin", in a git folder of the tool's own in which
+// the tool wrote the address as origin's and asked this question a moment before: the parts folder at the sending
+// end (before every reading of origin's head and before every push), and at the receiving end the folder of the
+// head and the folder of each file that is fetched.
+//
+// What stays open: a setting that changes in the moment between the question and the call; what ssh's own
+// settings make of a host name; a proxy; and where a server sends a request on. git does not say these, and this
+// tool cannot ask.
+
+/**
+ * THE PROGRAMS AT THE FAR END ARE GIT'S OWN. A setting can name another program to take a push or to hand out a
+ * fetch (remote.origin.receivepack, remote.origin.uploadpack): over ssh and in a folder of this machine that
+ * program is started in place of git's, and it can put a push anywhere. git takes the name on its command line
+ * before any setting, so every call that reaches origin carries it. (Over https there is no such program, and
+ * the switch changes nothing there.)
+ */
+const UPLOAD = '--upload-pack=git-upload-pack'
+const RECEIVE = '--receive-pack=git-receive-pack'
+
+/**
+ * Refuses unless git, asked in `gitDir` (where origin is named), would read `address` and nothing else and, where
+ * `push` is set, would push to it and to nothing else.
+ * @param {any} git @param {string} gitDir @param {string} address @param {{ push?: boolean, ways?: string[], more?: any }} [o]
+ */
+async function sameAddress(git, gitDir, address, o = {}) {
+  const shown = redact(address)
+  const want = placeOf(address)
+  for (const push of o.push ? [false, true] : [false]) {
+    const r = await git(['remote', 'get-url', ...(push ? ['--push'] : []), '--all', 'origin'], { gitDir, most: MIB })
+    if (r.missing) fail(CODE.GIT, 'git is not on the PATH; this tool needs git and nothing else')
+    if (r.code !== 0) fail(CODE.GIT, `git did not say where it goes for ${shown}: ${said(r)}. Without that answer nothing is sent or fetched`, o.more)
+    const lines = r.stdout.toString('utf8').split(/\r?\n/).filter((l) => l !== '')
+    if (lines.length === 1 && (lines[0] === address || placeOf(lines[0]) === want)) continue
+    // a way this tool does not use is said as that, as before (see wayKept)
+    const way = lines.map(wayOf).find((w) => !(o.ways ?? WAYS).includes(w))
+    if (way !== undefined) fail(CODE.GIT, `git on this machine turns ${shown} into the way "${way}", which this tool does not use: a setting of git there rewrites the address (url.<base>.insteadOf). Nothing was sent or fetched that way. Take the setting away, or name the address it does not touch`, o.more)
+    // (shown without a name or a word of access, and without what may stand behind a question mark)
+    const to = lines.length ? lines.map((l) => redact(l).replace(/[?#].*$/, '').slice(0, 200)).join(' and ') : 'no address at all'
+    if (push) fail(CODE.GIT, `git on this machine would push to ${to}, not to ${shown} alone, the address that was named: a setting of git gives pushes another address (remote.origin.pushurl, url.<base>.pushInsteadOf, url.<base>.insteadOf or a second remote.origin.url; in the tool's folder, of this user or of the machine). Nothing is pushed there. Take the setting away, or name the address that is meant`, o.more)
+    fail(CODE.GIT, `git on this machine would read ${to}, not ${shown} alone, the address that was named: a setting of git turns the address into another (url.<base>.insteadOf or a second remote.origin.url; in the tool's folder, of this user or of the machine). Nothing is read from there or sent there. Take the setting away, or name the address that is meant`, o.more)
+  }
+}
+
+/**
+ * A PROMISE THAT STANDS OUTSIDE THE TOOL'S FOLDERS. A setting of the machine or of its user can make a remote one
+ * from which git fetches a missing file by itself (remote.<name>.promisor), in every folder of git there, a scratch
+ * place of this tool included. Every call of this tool tells git never to do so (GIT_NO_LAZY_FETCH, see gitEnv); but
+ * a git that is older than that word does not hear it, and a hand in a scratch place that was kept does not say it.
+ * So such a setting ends the call before anything is fetched, with a line that names it. A setting that says no
+ * (false) is no promise.
+ * @param {any} git @param {string} gitDir a git folder made a moment before, which holds no setting of its own yet
+ */
+async function noPromise(git, gitDir) {
+  const r = await git(['config', '-z', '--type=bool', '--get-regexp', '^remote\\..*\\.promisor$'], { gitDir, most: MIB })
+  if (r.missing) fail(CODE.GIT, 'git is not on the PATH; this tool needs git and nothing else')
+  // git's own code for "no such setting"
+  if (r.code === 1 && r.stdout.length === 0) return
+  if (r.code !== 0) fail(CODE.GIT, `git did not say whether a setting of this machine lets it fetch by itself: ${said(r)}. Without that answer nothing is fetched`)
+  for (const entry of r.stdout.toString('utf8').split('\0')) {
+    if (!entry) continue
+    const cut = entry.indexOf('\n')
+    // a key without a value counts as yes, as in git itself
+    if (cut >= 0 && entry.slice(cut + 1) === 'false') continue
+    const key = oneLine(redact(cut < 0 ? entry : entry.slice(0, cut))).slice(0, 200)
+    fail(CODE.GIT, `a setting of git on this machine (${key}) lets git fetch missing files by itself in every folder, a scratch place of this tool included. This tool reads a sending only where nothing is fetched behind its back. Nothing was fetched. Take the setting away, then call the same line again`)
+  }
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -926,10 +1250,20 @@ export function filterIn(trace) {
  * Asks origin what it can do. Nothing is fetched by that. Answers what git answered, and `takes`: true, false, or
  * null (not seen, or the call did not pass).
  */
-async function askFilter(git, address, branch, dir, stallMs) {
+async function askFilter(git, address, branch, dir, stallMs, gitDir) {
   const record = path.join(path.resolve(dir), `${NAME}-asked-${process.pid}-${Date.now().toString(36)}.txt`)
   try {
-    const r = await git(['ls-remote', '--quiet', address, `refs/heads/${branch}`], { stallMs, env: { GIT_TRACE_PACKET: record } })
+    // the record grows with what the far end says, so it has its bound: a far end that speaks git's older way names
+    // every branch and tag it has, whichever was asked for
+    const grown = () => {
+      try {
+        return fs.statSync(record).size > ASK_MOST
+      } catch {
+        return false // not written yet
+      }
+    }
+    const r = await git(['ls-remote', '--quiet', UPLOAD, 'origin', `refs/heads/${branch}`], { gitDir, stallMs, env: { GIT_TRACE_PACKET: record }, most: ASK_MOST, endIf: grown })
+    if (r.over || grown()) fail(CODE.FETCH, `${redact(address)} said more than ${ASK_MOST} bytes when it was asked for the name of one branch; this tool reads no more than that of what a far end says of itself. Nothing was fetched`)
     let text = ''
     try {
       const fd = fs.openSync(record, 'r')
@@ -961,6 +1295,27 @@ function noFilter(shown, branch, how) {
   if (how === 'ended') return fail(CODE.NO_FILTER, `${shown} said that it hands out a branch without its files and then did not take git's filter for the head of ${branch}; the fetch was ended at git's word about it, and nothing of it is used. ${tail}`)
   return fail(CODE.NO_FILTER, `${shown} sent files with the head of ${branch} though it was asked for none; nothing of it is used. ${tail}`)
 }
+/** The names of git's pack files in a git folder, by one look. */
+function packsOf(gitDir) {
+  try {
+    return fs.readdirSync(path.join(gitDir, 'objects', 'pack'))
+  } catch {
+    return []
+  }
+}
+/** What a fetch that went past its bound brought into a git folder of the tool's own: every pack file that was not there before it. */
+function dropNewPacks(gitDir, before) {
+  const dir = path.join(gitDir, 'objects', 'pack')
+  for (const n of packsOf(gitDir)) {
+    if (before.has(n)) continue
+    try {
+      fs.chmodSync(path.join(dir, n), 0o666)
+      fs.rmSync(path.join(dir, n), { force: true })
+    } catch {
+      // held by another program for the moment: it costs room and nothing else
+    }
+  }
+}
 /** What an ended fetch left half written in a git folder of the tool's own: git's unfinished pack files. */
 function dropHalfPacks(gitDir) {
   const dir = path.join(gitDir, 'objects', 'pack')
@@ -984,9 +1339,10 @@ function dropHalfPacks(gitDir) {
 // ---------------------------------------------------------------------------------------------------------------
 // Small steps in a git folder: no index and no work tree, objects written and trees built by name.
 
-async function lsRemote(git, address, branch) {
+/** The head of a branch on origin, asked in a git folder where origin is named (see sameAddress). */
+async function lsRemote(git, gitDir, branch) {
   const ref = `refs/heads/${branch}`
-  const r = await git(['ls-remote', '--quiet', address, ref], { stallMs: STALL_SECONDS * 1000 })
+  const r = await git(['ls-remote', '--quiet', UPLOAD, 'origin', ref], { gitDir, stallMs: STALL_SECONDS * 1000 })
   if (r.code !== 0) return { ok: false, r }
   for (const line of r.stdout.toString('utf8').split('\n')) {
     const [oid, name] = line.split('\t')
@@ -997,9 +1353,15 @@ async function lsRemote(git, address, branch) {
 /** What a tree holds that is no plain file (another repository hung in, a link, a file that may be run), by its map. */
 const ODD = new WeakMap()
 const oddOf = (map) => ODD.get(map) ?? []
-/** Every plain file of a commit: path to git name. Reads trees only. What is no plain file is kept beside (oddOf). */
-async function treeOf(git, gitDir, commit) {
-  const text = await must(git(['ls-tree', '-r', '-z', commit], { gitDir }), `reading the tree of ${commit}`)
+/**
+ * Every plain file of a commit: path to git name. Reads trees only. What is no plain file is kept beside (oddOf).
+ * Where `most` is named and the list is longer than that many bytes, null: lists of names can be written short and
+ * read long (one list named a thousand times over in another), so the size of what was fetched does not bound them.
+ */
+async function treeOf(git, gitDir, commit, most) {
+  const r = await git(['ls-tree', '-r', '-z', commit], { gitDir, most })
+  if (most !== undefined && r.over) return null
+  const text = await must(r, `reading the tree of ${commit}`)
   const map = new Map()
   const odd = []
   for (const entry of text.split('\0')) {
@@ -1012,10 +1374,12 @@ async function treeOf(git, gitDir, commit) {
   ODD.set(map, odd)
   return map
 }
-/** The files (blobs) that stand in this git folder itself. It lists the folder's own store and asks no remote for anything. */
-async function blobsHere(git, gitDir) {
+/** The files (blobs) that stand in this git folder itself. It lists the folder's own store and asks no remote for anything. null where `most` is named and the list is longer. */
+async function blobsHere(git, gitDir, most) {
   const have = new Set()
-  const text = await must(git(['cat-file', '--batch-all-objects', '--batch-check'], { gitDir }), 'listing what the git folder holds')
+  const r = await git(['cat-file', '--batch-all-objects', '--batch-check'], { gitDir, most })
+  if (most !== undefined && r.over) return null
+  const text = await must(r, 'listing what the git folder holds')
   for (const line of text.split('\n')) {
     const [oid, type] = line.split(' ')
     if (type === 'blob') have.add(oid)
@@ -1129,8 +1493,8 @@ export async function pinCheck(film, pin, o = {}) {
   let out = ''
   const r = await run(process.execPath, [path.join('tools', 'handoff.mjs'), 'pin', '--expect', pin], { cwd: film, stallMs: (o.stall ?? STALL_SECONDS) * 1000, deadline: o.deadline, onData: (c) => (out = (out + c).slice(-20000)) })
   const last = (text) => text.split(/[\r\n]+/).map((l) => l.trim()).filter(Boolean).at(-1) ?? ''
-  const line = r.stalled ? 'it gave no sign and was ended' : oneLine(redact(last(out) || last(r.stderr))).slice(0, 400)
-  return { pass: r.code === 0 && /^PASS\b/.test(last(out)), code: r.code, line, timeUp: r.timeUp }
+  const line = r.stalled ? `it gave no sign and ${endedSo(r)}` : oneLine(redact(last(out) || last(r.stderr))).slice(0, 400)
+  return { pass: r.code === 0 && /^PASS\b/.test(last(out)), code: r.code, line, timeUp: r.timeUp, endSeen: r.endSeen }
 }
 
 /** The commit of the checkout this tool lies in: the sending commit. null in a bare copy. */
@@ -1218,22 +1582,24 @@ const sameMap = (a, b) => a.size === b.size && [...a].every(([k, v]) => b.get(k)
 
 /**
  * SEND: the PC's word. Cuts the films of the pin's own check into parts and pushes them, and goes on where origin stands.
- * @param {any} o film, clone, repo, branch; partBytes, pushBytes, tries, wait, gap, minutes; author, trailer; pin, names; log, git, sleep, alive
+ * @param {any} o film, clone, repo, branch; partBytes, pushBytes, tries, wait, gap, minutes; author, trailer; pin, names; log, git, sleep, alive, tidyMs
  * @returns {Promise<any>} the last line, as an object
  */
 export async function send(o) {
-  const ctx = { minutes: o.minutes ?? MINUTES, at: 'before its first step', result: null, sent: () => 0, head: null, left: null, parts: null, log: o.log ?? (() => {}), giveBack: null }
+  const ctx = { minutes: o.minutes ?? MINUTES, at: 'before its first step', result: null, sent: () => 0, head: null, left: null, parts: null, log: o.log ?? (() => {}), giveBack: null, stayed: [], unseen: false }
   try {
-    return await sending(o, ctx)
+    return noted(await sending(o, ctx), ctx.stayed)
   } catch (e) {
-    if (!(e instanceof TimeUp)) throw asRefusal(e)
-    const over = `this call's ${ctx.minutes} minutes were over ${ctx.at}, and it was ended there with all it had started`
+    // a folder of the tool's own that stayed behind is named beside the answer or the refusal (see tidy)
+    if (!(e instanceof TimeUp)) throw noted(asRefusal(e), ctx.stayed)
+    // (what it says of the end is what was seen of it: see run)
+    const over = `this call's ${ctx.minutes} minutes were over ${ctx.at}, and it ${ctx.unseen ? `was ended there; whether all that it had started is gone could not be seen within ${SEEN_MS / 1000} s` : 'was ended there with all it had started'}`
     if (ctx.result && ctx.sent() > 0) {
       const note = `${over}. What it sent before that stands on origin. Call the same line again: it goes on from what origin holds`
       ctx.log(`RUNNING: ${ctx.left} of ${ctx.parts} parts are still to send; ${note}`)
-      return ctx.result({ ok: true, state: 'RUNNING', head: ctx.head, whole: false, left: ctx.left, note })
+      return noted(ctx.result({ ok: true, state: 'RUNNING', head: ctx.head, whole: false, left: ctx.left, note }), ctx.stayed)
     }
-    fail(CODE.TIME, `${over}. No push of this call reached its end. Call the same line again: it goes on from what origin holds. If it ends here again, give it more --minutes`, ctx.result ? ctx.result({ ok: false, state: 'TIME', head: ctx.head }) : {})
+    throw noted(new PartsError(CODE.TIME, `${over}. No push of this call reached its end. Call the same line again: it goes on from what origin holds. If it ends here again, give it more --minutes`, ctx.result ? ctx.result({ ok: false, state: 'TIME', head: ctx.head }) : {}), ctx.stayed)
   } finally {
     ctx.giveBack?.()
   }
@@ -1256,7 +1622,8 @@ async function sending(o, ctx) {
   // it, a program that runs at it is ended with everything it started, and a wait that would pass it is not begun.
   const deadline = minutes > 0 ? started + minutes * 60000 : undefined
   const realEnd = () => (deadline === undefined ? undefined : Date.now() + (deadline - clock()))
-  const timeUp = () => {
+  const timeUp = (r) => {
+    if (r?.endSeen === false) ctx.unseen = true
     throw new TimeUp()
   }
   /** Names the step that begins, and ends the call when its time is over. */
@@ -1268,7 +1635,7 @@ async function sending(o, ctx) {
   const git = async (args, opt = {}) => {
     inTime()
     const r = await rawGit(args, deadline === undefined ? opt : { ...opt, deadline: realEnd() })
-    if (r.timeUp) timeUp()
+    if (r.timeUp) timeUp(r)
     return r
   }
   const rawSleep = o.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)))
@@ -1279,7 +1646,7 @@ async function sending(o, ctx) {
   const pinNow = async (step) => {
     inTime(step)
     const r = await pinCheck(film, check.pin, { deadline: realEnd() })
-    if (r.timeUp) timeUp()
+    if (r.timeUp) timeUp(r)
     return r
   }
   checkSizes(partBytes, pushBytes)
@@ -1358,6 +1725,8 @@ async function sending(o, ctx) {
   ctx.giveBack = takeMark(path.join(gitDir, AT_WORK_NAME), sendAtWork(clone), o.alive)
   await signIn(git, address)
   await must(git(['config', 'remote.origin.url', address], { gitDir }), 'naming origin in the parts folder')
+  // where git would really go, before origin is reached for the first time (see sameAddress)
+  await sameAddress(git, gitDir, address, { push: true, ways: o.ways })
   const shown = redact(address)
   let who = parseAuthor(o.author)
   if (o.author && !who) fail(CODE.USAGE, '--author wants "Name <mail>"')
@@ -1412,7 +1781,9 @@ async function sending(o, ctx) {
 
   const readOrigin = async () => {
     inTime('while origin was read')
-    const r = await lsRemote(git, address, branch)
+    // asked again before every reading: DONE is said by what this reading finds, and a setting can change meanwhile
+    await sameAddress(git, gitDir, address, { push: true, ways: o.ways })
+    const r = await lsRemote(git, gitDir, branch)
     if (!r.ok) {
       if (r.r.missing) fail(CODE.GIT, 'git is not on the PATH; this tool needs git and nothing else')
       wayKept(r.r, shown)
@@ -1428,8 +1799,19 @@ async function sending(o, ctx) {
    * Anything else on the branch is another's. Then the call ends with code 24 and nothing on origin is rewritten or
    * removed: not a file under parts/, not a vercel.json, not what another repository hung in.
    */
+  /** The refusal for a branch that this tool did not make. @returns {never} */
+  const foreign = (what) => fail(CODE.FOREIGN, `the branch ${branch} of ${shown} ${what}. Nothing on it is changed. Name another branch for the parts, or take that away from the branch by hand`)
+  /**
+   * THE ROOM BEFORE ANYTHING OF ORIGIN IS FETCHED INTO THE PARTS FOLDER. What is read of a branch that stands on
+   * origin (its head, and the manifest that stood there) has bounds of its own (TIP_MOST, SMALL_MOST, ASK_MOST) and
+   * stands in ROOM_MARGIN: that much must be free before the first of it is fetched.
+   */
+  const roomToRead = (what) => {
+    const more = result({ ok: false, state: 'FAILED', head: ctx.head })
+    const free = roomOf(o.free ?? freeBytes, clone, `${what} (${ROOM_MARGIN} bytes)`, more)
+    if (free < ROOM_MARGIN) fail(CODE.ROOM, `the parts folder ${clone} has ${free} bytes free; ${ROOM_MARGIN} must be free there before ${what} is fetched. Nothing was fetched and nothing was sent. Make room and call the same line again`, more)
+  }
   const ownBranch = async (have) => {
-    const foreign = (what) => fail(CODE.FOREIGN, `the branch ${branch} of ${shown} ${what}. Nothing on it is changed. Name another branch for the parts, or take that away from the branch by hand`)
     const odd = oddOf(have)
     if (odd.length) foreign(`holds ${odd[0].path}, which is no plain file (${odd[0].mode} ${odd[0].type})`)
     const outside = [...have.keys()].find((p) => p !== '.gitattributes' && p !== 'vercel.json' && !p.startsWith('parts/'))
@@ -1446,22 +1828,36 @@ async function sending(o, ctx) {
       // a sending that stood there before: its manifest is read, from this folder or, by its git name, from origin
       // into a small folder of its own inside the parts folder's git folder, which is taken away again
       const aside = path.join(gitDir, `${NAME}-read`)
+      const asideIs = 'the folder through which the manifest that stood on the branch was read,'
+      // never longer than this call has (see inTime)
+      const asideMs = () => Math.max(0, Math.min(o.tidyMs ?? REMOVE_MS, deadline === undefined ? Infinity : deadline - clock()))
       let from = gitDir
       try {
         if ((await git(['cat-file', '-e', theirs], { gitDir })).code !== 0) {
-          remove(aside)
+          // what a call before left there must be gone first: nothing is read through a folder of unknown state
+          const stuck = await tidy(aside, asideIs, asideMs())
+          if (stuck) fail(CODE.DISK, `${stuck.line}. A call before left it, and the manifest that stands on ${branch} must be read through a fresh one: nothing is sent. Call the same line again when the system lets it go, or take that folder away by hand`, result({ ok: false, state: 'FAILED', head: ctx.head }))
+          roomToRead(`the manifest that stands on ${branch}`)
           await must(git(['init', '--quiet', '--template=', '--bare', aside]), 'git init for the manifest that stands on the branch')
-          const r = await git(['fetch', '--quiet', '--no-tags', address, theirs], { gitDir: aside, stallMs: STALL_SECONDS * 1000 })
+          await must(git(['config', 'remote.origin.url', address], { gitDir: aside }), 'naming origin in the folder for that manifest')
+          await sameAddress(git, aside, address, { ways: o.ways, more: result({ ok: false, state: 'FAILED', head: ctx.head }) })
+          // with its bound: the folder is watched while git fetches, and the fetch is ended past it
+          const watch = grownPast(aside, SMALL_MOST + FETCH_BESIDE)
+          const r = await git(['fetch', '--quiet', '--no-tags', UPLOAD, 'origin', theirs], { gitDir: aside, stallMs: STALL_SECONDS * 1000, endIf: watch.soon })
+          if (r.over || watch.now()) foreign(`holds a ${MANIFEST_PATH} that brings more than ${SMALL_MOST + FETCH_BESIDE} bytes, which is no manifest of this tool; the fetch of it was ended there`)
           if (r.code !== 0) fail(AUTH.test(r.stderr) ? CODE.ACCESS : CODE.FETCH, `the manifest that stands on ${branch} could not be read from ${shown}: ${said(r)}. Call the same line again`)
           from = aside
         }
-        const size = Number((await must(git(['cat-file', '-s', theirs], { gitDir: from }), 'reading the size of the manifest on the branch')).trim())
-        if (!(size <= 16 * MIB)) foreign(`holds a ${MANIFEST_PATH} of ${size} bytes, which is no manifest of this tool`)
-        const r = await git(['cat-file', 'blob', theirs], { gitDir: from })
+        // its size before a byte of it is read, and no more bytes than that
+        const size = Number((await must(git(['cat-file', '-s', theirs], { gitDir: from, most: 64 }), 'reading the size of the manifest on the branch')).trim())
+        if (!(size <= SMALL_MOST)) foreign(`holds a ${MANIFEST_PATH} of ${size} bytes, which is no manifest of this tool`)
+        const r = await git(['cat-file', 'blob', theirs], { gitDir: from, most: SMALL_MOST })
         if (r.code !== 0) fail(CODE.GIT, `git could not hand out the manifest that stands on ${branch}: ${said(r)}`)
         thereBytes = r.stdout
       } finally {
-        remove(aside)
+        // (tidy never throws: what the reading gave, or why it failed, stays what it is)
+        const stayed = await tidy(aside, asideIs, asideMs())
+        if (stayed) ctx.stayed.push(stayed)
       }
       try {
         there = readManifest(thereBytes)
@@ -1490,9 +1886,11 @@ async function sending(o, ctx) {
       inTime(`before push ${number}`)
       const since = Date.now() - lastPushAt
       if (since < gap * 1000) await sleep(gap * 1000 - since)
+      // asked again before every push: a setting can change while a sending is under way
+      await sameAddress(git, gitDir, address, { push: true, ways: o.ways, more: result({ ok: false, state: 'FAILED', head: ctx.head }) })
       lastPushAt = Date.now()
       const t0 = Date.now()
-      const args = [...(t > 1 ? ['-c', 'http.version=HTTP/1.1'] : []), 'push', '--no-thin', '--porcelain', '--progress', 'origin', `${commit}:refs/heads/${branch}`]
+      const args = [...(t > 1 ? ['-c', 'http.version=HTTP/1.1'] : []), 'push', '--no-thin', '--porcelain', '--progress', RECEIVE, 'origin', `${commit}:refs/heads/${branch}`]
       ctx.at = `during push ${number} (${what})`
       const r = await git(args, { gitDir, stallMs: (o.stall ?? STALL_SECONDS) * 1000 })
       ctx.at = `after push ${number}`
@@ -1506,8 +1904,10 @@ async function sending(o, ctx) {
         // for lines a program can read (--porcelain), and the rule's own words come as lines of the far end. A rule
         // does not change by asking again: one push, no second try.
         if (RULES.test(`${r.stderr}\n${r.stdout.toString('utf8')}`)) fail(CODE.REFUSED, `origin refused push ${number} by a rule of its own ${ruleSaid(r)}. A rule is not tried again: it must change on origin, or the push must fit it. Nothing of this push is on origin`, result({ ok: false, state: 'FAILED', head: parent }))
-        // the answer may have been lost on the way although origin took the push
-        const now = await lsRemote(git, address, branch)
+        // the answer may have been lost on the way although origin took the push. A push can take minutes: git is
+        // asked again where it goes before origin is looked at
+        await sameAddress(git, gitDir, address, { push: true, ways: o.ways, more: result({ ok: false, state: 'FAILED', head: ctx.head }) })
+        const now = await lsRemote(git, gitDir, branch)
         if (now.ok && now.head === commit) ok = true
         else if ((now.ok && now.head !== parent) || MOVED.test(r.stderr + r.stdout.toString('utf8'))) return 'moved'
       }
@@ -1537,18 +1937,29 @@ async function sending(o, ctx) {
       if (known.code !== 0) {
         // the commit origin stands at is not in this folder (a new folder, or another sender): its tree alone is
         // fetched, and only from an origin that says it hands out a branch without its files (see askFilter)
-        const asked = await askFilter(git, address, branch, gitDir, STALL_SECONDS * 1000)
+        roomToRead(`the head of ${branch}`)
+        const asked = await askFilter(git, address, branch, gitDir, STALL_SECONDS * 1000, gitDir)
         if (asked.code !== 0) fail(AUTH.test(asked.stderr) ? CODE.ACCESS : CODE.FETCH, `${shown} could not be asked what it can do: ${said(asked)}. Call the same line again`)
         if (asked.takes !== true) noFilter(shown, branch, asked.takes === false ? 'no' : 'unseen')
-        const r = await git(['fetch', '--quiet', '--depth', '1', '--filter=blob:none', '--no-tags', 'origin', `+refs/heads/${branch}:refs/film-parts/origin`], { gitDir, stallMs: STALL_SECONDS * 1000, endAt: NO_FILTER_SAID })
+        // with its bound: the folder is watched while git fetches, and the fetch is ended past it
+        const packs = new Set(packsOf(gitDir))
+        const watch = grownPast(gitDir, TIP_MOST)
+        const r = await git(['fetch', '--quiet', '--depth', '1', '--filter=blob:none', '--no-tags', UPLOAD, 'origin', `+refs/heads/${branch}:refs/film-parts/origin`], { gitDir, stallMs: STALL_SECONDS * 1000, endAt: NO_FILTER_SAID, endIf: watch.soon })
         if (r.atWord || NO_FILTER_SAID.test(r.stderr)) {
           dropHalfPacks(gitDir)
           noFilter(shown, branch, 'ended')
         }
+        if (r.over || watch.now()) {
+          // nothing of it stays in the parts folder: not the name it was fetched to, not what it brought
+          await git(['update-ref', '-d', 'refs/film-parts/origin'], { gitDir })
+          dropNewPacks(gitDir, packs)
+          foreign(`has a head (its last commit and its lists of names) that brings more than ${TIP_MOST} bytes, which no branch of this tool has; the fetch of it was ended there`)
+        }
         if (r.code !== 0) fail(AUTH.test(r.stderr) ? CODE.ACCESS : CODE.FETCH, `the head of ${branch} could not be read from ${shown}: ${said(r)}. Call the same line again`)
         if ((await git(['cat-file', '-e', `${head}^{commit}`], { gitDir })).code !== 0) continue
       }
-      have = await treeOf(git, gitDir, head)
+      have = await treeOf(git, gitDir, head, TIP_MOST)
+      if (!have) foreign(`has lists of names that are longer than ${TIP_MOST} bytes, which no branch of this tool has`)
       await ownBranch(have)
     }
     if (sameMap(have, whole)) {
@@ -1701,54 +2112,217 @@ export function alive(pid) {
     return e?.code === 'EPERM'
   }
 }
-const SCRATCH_NAME = new RegExp(`^${NAME}-([a-z0-9]+)-([0-9]{1,15})-[A-Za-z0-9]{6,}$`)
+/** The folder of the tool's own in a scratch place: every call's folder and its record stand in it, and nothing else of the tool. */
+export const SCRATCH_HOME = `${NAME}-scratch${typeof process.getuid === 'function' ? `-${process.getuid()}` : ''}`
+/** The record that says whose a scratch folder is: <machine>-<process>-<8 hex>.owner beside the folder of that name. */
+const OWNER_NAME = /^(([a-z0-9]+)-([0-9]{1,15})-[0-9a-f]{8})\.owner$/
+/** The mark of the one call that takes away what hard ends left in a scratch place (see takeMark). */
+const SWEEP_MARK = 'sweep.lock'
+/** The scratch folders that calls of this process use now: a record with this process's number is nobody's only beside them. */
+const LIVE_SCRATCH = new Set()
+/** Whether a file is this tool's record of the scratch folder `id` of the process `pid` of this machine, and nothing else. */
+function ownerSays(file, id, pid) {
+  const st = look(file)
+  if (!st || !st.isFile() || st.nlink !== 1n || st.size > 1024n) return false
+  let text
+  try {
+    const fd = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0))
+    try {
+      text = fs.readFileSync(fd, 'utf8')
+    } finally {
+      fs.closeSync(fd)
+    }
+    const r = JSON.parse(text)
+    return r !== null && typeof r === 'object' && r.tool === NAME && r.scratch === id && r.machine === HOST && r.process === pid && typeof r.since === 'string'
+  } catch {
+    return false
+  }
+}
 /**
- * The scratch folder of one call, under the place that is named or the machine's own. Its name holds this machine
- * and the process (film-parts-<machine>-<process>-xxxxxx). A call that is ended hard cannot remove its folder, and
- * one part may lie in it: the next call in the same place knows that folder by its name as nobody's and takes it
- * away. Never touched: the folder of a process that is there (also of this one), of another machine, of another
- * shape of name, and one that was kept with --keep-scratch (film-parts-kept-xxxxxx).
+ * WHAT HARD ENDS LEFT IN A SCRATCH PLACE IS TAKEN AWAY BY ITS RECORD, BY ONE CALL AT A TIME. A folder goes only when
+ * the record beside it is this tool's (a small plain file with one name, whose content names that very folder,
+ * this machine and a process), the process it names is gone, and a real folder stands at the folder's name. The
+ * folder goes first and its record after it, so that a removal that was broken off is begun again by the next
+ * call. Everything else stays untouched: a folder without a record, a record that says anything else, a record
+ * or a folder of another shape, of a living process, of another machine. One call at a time does this: it holds
+ * the mark sweep.lock in the tool's folder (see takeMark, which also takes over that mark after a hard end); a
+ * call that finds the mark held takes nothing away and goes on with its own work.
+ * @returns {number} the folders that were taken away
+ */
+function sweepScratch(home, isAlive) {
+  let back
+  try {
+    back = takeMark(path.join(home, SWEEP_MARK), { one: 'call', many: 'calls', never: 'two calls never take away the same folder', taking: `what hard ends left in ${home}`, at: `in ${home}`, other: '--scratch', foreign: CODE.DISK }, isAlive)
+  } catch {
+    // another call does it this moment, or the mark cannot be had: nothing is taken away, and nothing is lost by that
+    return 0
+  }
+  let removed = 0
+  try {
+    for (const name of fs.readdirSync(home)) {
+      const m = OWNER_NAME.exec(name)
+      if (!m || m[2] !== HOST) continue
+      const id = m[1]
+      const pid = Number(m[3])
+      const dir = path.join(home, id)
+      if (pid === process.pid ? LIVE_SCRATCH.has(dir) : isAlive(pid)) continue
+      try {
+        if (!ownerSays(path.join(home, name), id, pid)) continue
+        const st = look(dir)
+        if (st && !st.isDirectory()) continue
+        if (st) {
+          removeOnce(dir)
+          removed++
+        }
+        fs.unlinkSync(path.join(home, name))
+      } catch {
+        // it stays where it is, with its record: that costs room and nothing else, and the next call looks again
+      }
+    }
+  } catch {
+    // the folder cannot be read: nothing is taken away
+  } finally {
+    back()
+  }
+  return removed
+}
+/**
+ * THE SCRATCH FOLDER OF ONE CALL. It stands in a folder of the tool's own in the place that is named or the
+ * machine's own: <place>/film-parts-scratch (with the user's number where the system has one, since the machine's
+ * own place is shared there). That folder must be a real folder of this user in which no other user may write;
+ * anything else at its name ends the call with code 42 and is not touched. In it the call first writes its
+ * record, <machine>-<process>-<8 hex>.owner (one line: the tool, that folder's name, the machine, the process,
+ * the time; written through to the disk), and then makes the folder of the same name. A call that is ended hard
+ * cannot remove its folder, and one part may lie in it: the next call takes it away by its record (sweepScratch).
+ * A folder that was kept with --keep-scratch (kept-<8 hex>) has no record and is never taken away. When the call
+ * ends, its folder goes, then its record, then the tool's folder if nothing is left in it. A folder that the
+ * system does not let go keeps its record and goes with a later call.
+ * By its name alone nothing is taken away any more: what calls of a version before left directly in the place
+ * (film-parts-<machine>-<process>-xxxxxx) stays there until a hand removes it.
  * A limit: two machines of one name that share a scratch place cannot see each other's processes. Then a living
  * call can lose its folder; it ends with a line and a code, and the same line goes on behind the last proven part.
+ * @returns {{ dir: string, removed: number, leave: (ms?: number) => Promise<{ dir: string, line: string } | null> }}
  */
 function makeScratch(named, keep, isAlive = alive, platform = process.platform) {
   const parent = named ? path.resolve(named) : os.tmpdir()
-  const prefix = keep ? `${NAME}-kept-` : `${NAME}-${HOST}-${process.pid}-`
+  const home = path.join(parent, SCRATCH_HOME)
+  const fresh = () => (keep ? `kept-${randomBytes(4).toString('hex')}` : `${HOST}-${process.pid}-${randomBytes(4).toString('hex')}`)
   // on Windows git works only so deep (see WIN_GIT_MOST): said here, before the place is made or git is called
   if (platform === 'win32') {
-    const n = path.join(parent, `${prefix}000000`, 'part-000000').length
+    const n = path.join(home, fresh(), 'part-000000').length
     if (n > WIN_GIT_MOST) fail(CODE.USAGE, `the scratch place ${parent} lies too deep for git on Windows: a part's folder in it would have ${n} characters, and this tool goes up to ${WIN_GIT_MOST} there (measured: git works at 203 and fails at 237). Name a shorter one with --scratch`)
   }
   // a place that cannot be made or written in is a refusal with its own line: nothing was fetched, nothing is lost
-  const unusable = (e) => fail(CODE.DISK, `the scratch place ${parent} cannot be used: the system says ${e?.code ?? 'no'} at ${e?.syscall ?? 'its making'}. Nothing was fetched. Name another with --scratch`)
-  try {
-    fs.mkdirSync(parent, { recursive: true })
-  } catch (e) {
-    unusable(e)
+  // (a full disk has the code of too little room here as everywhere: the call's record is the first thing it writes)
+  const unusable = (e) =>
+    e?.code === 'ENOSPC'
+      ? fail(CODE.ROOM, `the scratch place ${parent} is full (ENOSPC at ${e?.syscall ?? 'its making'}): not even the record of this call could be written there. Nothing was fetched. Free room there or name another with --scratch`)
+      : fail(CODE.DISK, `the scratch place ${parent} cannot be used: the system says ${e?.code ?? 'no'} at ${e?.syscall ?? 'its making'}. Nothing was fetched. Name another with --scratch`)
+  const notOurs = (why) => fail(CODE.DISK, `the scratch place ${parent} cannot be used: ${home} ${why}. It is not touched, and nothing was fetched. Take it away by hand if nobody needs it, or name another place with --scratch`)
+  /** The tool's own folder: made, or found and looked at. */
+  const atHome = () => {
+    try {
+      fs.mkdirSync(parent, { recursive: true })
+      try {
+        fs.mkdirSync(home, { mode: 0o700 })
+      } catch (e) {
+        if (e?.code !== 'EEXIST') throw e
+      }
+    } catch (e) {
+      unusable(e)
+    }
+    let st
+    try {
+      st = look(home)
+    } catch (e) {
+      unusable(e)
+    }
+    if (!st) return false
+    if (!st.isDirectory()) notOurs('is there and is no folder')
+    if (typeof process.getuid === 'function') {
+      if (Number(st.uid) !== process.getuid()) notOurs('belongs to another user')
+      if (Number(st.mode) & 0o022) notOurs('is a folder in which other users may write')
+    }
+    return true
   }
   let removed = 0
-  let entries = []
-  try {
-    entries = fs.readdirSync(parent, { withFileTypes: true })
-  } catch {
-    entries = []
-  }
-  for (const e of entries) {
-    const m = e.isDirectory() ? SCRATCH_NAME.exec(e.name) : null
-    if (!m || m[1] !== HOST) continue
-    const pid = Number(m[2])
-    if (pid === process.pid || isAlive(pid)) continue
-    try {
-      remove(path.join(parent, e.name))
-      removed++
-    } catch {
-      // it stays where it is: that costs room and nothing else
+  let swept = false
+  for (let round = 0; ; round++) {
+    // (a call that ends takes the tool's folder with it when it is empty: then it is made again)
+    if (!atHome()) {
+      if (round < 8) continue
+      unusable({ code: 'ENOENT', syscall: 'mkdir' })
     }
-  }
-  try {
-    return { dir: fs.mkdtempSync(path.join(parent, prefix)), removed }
-  } catch (e) {
-    return unusable(e)
+    if (!swept) {
+      swept = true
+      removed = sweepScratch(home, isAlive)
+    }
+    const id = fresh()
+    const dir = path.join(home, id)
+    const receipt = `${dir}.owner`
+    try {
+      if (!keep) {
+        const fd = fs.openSync(receipt, 'wx', 0o600)
+        let whole = false
+        try {
+          fs.writeSync(fd, `${JSON.stringify({ tool: NAME, scratch: id, machine: HOST, process: process.pid, since: new Date().toISOString() })}\n`)
+          fs.fsyncSync(fd)
+          whole = true
+        } finally {
+          fs.closeSync(fd)
+          // a record that was not written whole says nothing, and no later call could take it away: it is this
+          // call's own (made three lines above, under a name that was free) and goes again here
+          if (!whole) {
+            try {
+              fs.unlinkSync(receipt)
+            } catch {
+              // it stays: a file of no bytes or a few, which names no folder
+            }
+          }
+        }
+      }
+      LIVE_SCRATCH.add(dir)
+      try {
+        fs.mkdirSync(dir, { mode: 0o700 })
+      } catch (e) {
+        LIVE_SCRATCH.delete(dir)
+        if (!keep) {
+          try {
+            fs.unlinkSync(receipt)
+          } catch {
+            // it names a folder that was never made: the next call takes it away
+          }
+        }
+        throw e
+      }
+    } catch (e) {
+      // the tool's folder went with a call that ended, or the name is taken: once more, under a new name
+      if ((e?.code === 'ENOENT' || e?.code === 'EEXIST') && round < 8) continue
+      try {
+        fs.rmdirSync(home)
+      } catch {
+        // the tool's folder stays while anything is in it
+      }
+      return unusable(e)
+    }
+    const leave = async (ms) => {
+      if (keep) return null
+      const stayed = await tidy(dir, 'the scratch folder', ms)
+      // from here the folder is nobody's: if it stayed, a later call takes it away by its record
+      LIVE_SCRATCH.delete(dir)
+      try {
+        if (!stayed) fs.unlinkSync(receipt)
+      } catch {
+        // the record goes with a later call
+      }
+      try {
+        fs.rmdirSync(home)
+      } catch {
+        // the tool's folder stays while anything is in it
+      }
+      return stayed
+    }
+    return { dir, removed, leave }
   }
 }
 
@@ -1828,81 +2402,157 @@ function readRecord(record, mine) {
 
 /** The marks this process holds: two joins of one process are told apart by it, since both have its number. */
 const HELD = new Set()
+/** How many rights to take over stand one on the other at most (see takeMark). */
+const TAKING_DEEP = 3
+/** How often a mark is looked at again before the call gives up, and how long it waits for a right that is held, in ms. */
+const MARK_ROUNDS = 8
+const RIGHT_WAIT_MS = 25
 /**
  * THE MARK OF A JOIN AT WORK: <out>.unfinished.lock, one line with this machine, the process and the time. Two joins
  * never write one file: the second ends with one line and code 39 and has touched nothing. The mark of a process
  * that is gone (a join that was ended hard) is taken over by the next call, which goes on behind the last proven
  * part. The mark of another machine is never taken over: this machine cannot see whether that join still runs, and
  * the line says what to do. Answers the call that gives the mark back.
+ *
+ * A MARK IS NEVER AWAY FROM ITS NAME WHILE IT CHANGES HANDS. A mark that is not there is made in one step that only
+ * one call can win. The mark that a hard end left is taken over by one call at a time: by the one that holds the
+ * right to it, <mark>.taking, a mark of the same kind with a fixed name. Under that right the mark is read once
+ * more, and only if it is still the one a hard end left is this call's line put in its place, by one step of the
+ * system that never leaves the name empty. So no call can find the name free while another holds or takes the
+ * mark, and a mark that a living call holds is never moved, rewritten or removed by another. The right is held
+ * for that moment only. A right that a hard end left is taken over in the same way, under a right of its own,
+ * TAKING_DEEP deep and no deeper: there the call ends with code 39 and names what stands. A file at one of these
+ * names that is no mark of this tool (not its one line, a link, a file with a second name, a folder) is another's:
+ * it is never read through, moved or removed, and the call ends there.
  * @param {string} mark @param {any} w the words of the work that holds it @param {(pid: number) => boolean} [isAlive]
  * @returns {() => void}
  */
 function takeMark(mark, w, isAlive = alive) {
-  const mine = `${HOST} ${process.pid} ${new Date().toISOString()}\n`
-  for (let round = 0; round < 8; round++) {
-    try {
-      fs.writeFileSync(mark, mine, { flag: 'wx' })
-      HELD.add(mark)
-      return () => {
-        HELD.delete(mark)
-        try {
-          if (fs.readFileSync(mark, 'utf8') === mine) patient(() => fs.unlinkSync(mark))
-        } catch {
-          // it is gone already, or it stays: then it names a process that has ended, and the next call takes it over
-        }
-      }
-    } catch (e) {
-      if (e?.code !== 'EEXIST') throw e
-    }
-    // What stands at the mark's name. The tool's own mark is a small plain file: its one line, or nothing at all
-    // (made and not yet written). Anything else there is another's and is neither read through, moved nor removed.
-    const foreign = () => fail(w.foreign, `${mark} is there and is no mark of this tool. It is not touched. Take it away by hand if nobody needs it, or name another ${w.other}`, { mark })
-    const st = look(mark)
-    if (!st) continue
-    if (!st.isFile() || st.size > 200n) foreign()
+  const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
+  /** What stands at a name: nothing, another's file, a mark that is held, or a mark that a hard end left. */
+  const read = (p) => {
+    const st = look(p)
+    if (!st) return { is: 'none' }
+    if (!st.isFile() || st.size > 200n || st.nlink > 1n) return { is: 'foreign' }
     let text
     try {
-      text = fs.readFileSync(mark, 'utf8')
+      const fd = fs.openSync(p, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0))
+      try {
+        text = fs.readFileSync(fd, 'utf8')
+      } finally {
+        fs.closeSync(fd)
+      }
     } catch (e) {
-      if (e?.code === 'ENOENT') continue
+      if (e?.code === 'ENOENT') return { is: 'none' }
+      if (e?.code === 'ELOOP') return { is: 'foreign' }
       throw e
     }
     const m = /^([a-z0-9]+) ([0-9]{1,15}) (\S+)\n$/.exec(text)
     if (!m) {
-      if (text !== '') foreign()
+      if (text !== '') return { is: 'foreign' }
       // an empty mark: one that is being written this moment, or the rest of a hard end between the two steps
-      const age = Date.now() - Number(st.mtimeMs)
-      if (age < 10_000) fail(CODE.BUSY, `another ${w.one} is taking ${w.taking} this moment; ${w.never}. Call the same line again when it has ended. Its mark: ${mark}`, { mark })
-    } else {
-      const atWork = { machine: m[1], process: Number(m[2]), since: m[3] }
-      if (atWork.machine !== HOST) fail(CODE.BUSY, `the mark ${mark} names a ${w.one} on another machine (${atWork.machine}, process ${atWork.process}, since ${atWork.since}); from here nobody can see whether it still runs, and ${w.never}. If it has ended, remove that mark and call the same line again`, { mark, atWork })
-      if (atWork.process === process.pid ? HELD.has(mark) : isAlive(atWork.process)) fail(CODE.BUSY, `another ${w.one} is at work ${w.at} (process ${atWork.process} of this machine, since ${atWork.since}); ${w.never}. Call the same line again when it has ended. Its mark: ${mark}`, { mark, atWork })
+      return Date.now() - Number(st.mtimeMs) < 10_000 ? { is: 'young' } : { is: 'left' }
     }
-    // The mark of a call that is gone. It is taken away only if it is still the one that was read: it is moved
-    // aside under a name of this call's own and read again there. A mark that another call took meanwhile goes back.
-    const aside = `${mark}.${process.pid}-${round}.gone`
-    try {
-      patient(() => fs.renameSync(mark, aside))
-    } catch (e) {
-      if (e?.code === 'ENOENT') continue
-      throw e
-    }
-    let same = false
-    try {
-      same = fs.readFileSync(aside, 'utf8') === text
-    } catch {
-      same = false
-    }
-    if (!same) {
+    const atWork = { machine: m[1], process: Number(m[2]), since: m[3] }
+    if (atWork.machine !== HOST) return { is: 'far', atWork }
+    if (atWork.process === process.pid ? HELD.has(p) : isAlive(atWork.process)) return { is: 'held', atWork }
+    return { is: 'left', atWork }
+  }
+  /** The end of the call at a name that cannot be taken: one line that says why, and nothing touched. */
+  const refuse = (p, state, deep) => {
+    const a = state.atWork
+    if (deep > 0 && (state.is === 'held' || state.is === 'young')) fail(CODE.BUSY, `another ${w.one} takes over the mark of a call that was ended hard, this moment${a ? ` (process ${a.process} of this machine, since ${a.since})` : ''}; ${w.never}. Call the same line again. Its mark: ${p}`, { mark: p, ...(a ? { atWork: a } : {}) })
+    if (state.is === 'foreign') fail(w.foreign, `${p} is there and is no mark of this tool. It is not touched. Take it away by hand if nobody needs it, or name another ${w.other}`, { mark: p })
+    if (state.is === 'far') fail(CODE.BUSY, `the mark ${p} names a ${w.one} on another machine (${a.machine}, process ${a.process}, since ${a.since}); from here nobody can see whether it still runs, and ${w.never}. If it has ended, remove that mark and call the same line again`, { mark: p, atWork: a })
+    if (state.is === 'young') fail(CODE.BUSY, `another ${w.one} is taking ${w.taking} this moment; ${w.never}. Call the same line again when it has ended. Its mark: ${p}`, { mark: p })
+    fail(CODE.BUSY, `another ${w.one} is at work ${w.at} (process ${a.process} of this machine, since ${a.since}); ${w.never}. Call the same line again when it has ended. Its mark: ${p}`, { mark: p, atWork: a })
+  }
+  /** What a hard end left between the two steps of a taking over: this tool's line under a name of its own, of a process that is gone. */
+  const sweep = (p) => {
+    const dir = path.dirname(p)
+    const base = `${path.basename(p)}.`
+    for (const name of fs.readdirSync(dir)) {
+      const m = name.startsWith(base) ? /^([0-9]{1,15})-[0-9a-f]{8}\.new$/.exec(name.slice(base.length)) : null
+      if (!m) continue
+      const state = read(path.join(dir, name))
+      if (state.is !== 'left' || state.atWork?.process !== Number(m[1])) continue
       try {
-        fs.linkSync(aside, mark)
-      } catch (e) {
-        if (e?.code !== 'EEXIST' && !fs.existsSync(mark)) fs.renameSync(aside, mark)
+        fs.unlinkSync(path.join(dir, name))
+      } catch {
+        // it stays: a few bytes, and the next taking over looks again
       }
     }
-    fs.rmSync(aside, { force: true, maxRetries: 10, retryDelay: 100 })
   }
-  return fail(CODE.BUSY, `the mark ${mark} changed hands again and again; other ${w.many} are at work ${w.at}. Call the same line again when they have ended`, { mark })
+  /**
+   * Takes the mark at `p`: the mark itself (deep 0) or a right to take over (deep 1 and more).
+   * @param {string} p @param {number} deep @returns {() => void} the call that gives it back
+   */
+  const take = (p, deep) => {
+    const mine = `${HOST} ${process.pid} ${new Date().toISOString()}\n`
+    const giveBack = () => {
+      HELD.delete(p)
+      try {
+        if (fs.readFileSync(p, 'utf8') === mine) patient(() => fs.unlinkSync(p))
+      } catch {
+        // it is gone already, or it stays: then it names a process that has ended, and the next call takes it over
+      }
+    }
+    for (let round = 0; round < MARK_ROUNDS; round++) {
+      try {
+        fs.writeFileSync(p, mine, { flag: 'wx' })
+        HELD.add(p)
+        // a right that a hard end left beside a mark that a hand took away is of no use to anybody: it goes
+        if (deep === 0 && read(`${p}.taking`).is === 'left') {
+          try {
+            take(`${p}.taking`, 1)()
+          } catch {
+            // it stays, and stops nothing: the next call that needs it takes it over
+          }
+        }
+        return giveBack
+      } catch (e) {
+        if (e?.code !== 'EEXIST') throw e
+      }
+      const state = read(p)
+      if (state.is === 'none') continue
+      if (state.is !== 'left') {
+        // a right is held for a moment only: it is waited for, a few times
+        if (deep > 0 && (state.is === 'held' || state.is === 'young') && round + 1 < MARK_ROUNDS) {
+          pause(RIGHT_WAIT_MS)
+          continue
+        }
+        refuse(p, state, deep)
+      }
+      // What a hard end left. It changes hands under the right to it, and under nothing else.
+      if (deep >= TAKING_DEEP) fail(CODE.BUSY, `the mark ${mark} was left by a call that was ended hard, and so were ${TAKING_DEEP} calls in a row while they took it over: ${p} stands. Nothing is touched. If no ${w.one} is at work ${w.at}, remove the files beside ${mark} whose names end with .taking, and call the same line again`, { mark: p })
+      const back = take(`${p}.taking`, deep + 1)
+      try {
+        const now = read(p)
+        if (now.is === 'none') continue
+        if (now.is !== 'left') refuse(p, now, deep)
+        sweep(p)
+        const fresh = `${p}.${process.pid}-${randomBytes(4).toString('hex')}.new`
+        fs.writeFileSync(fresh, mine, { flag: 'wx' })
+        try {
+          // one step of the system: the name is never empty, and no other call takes a mark over meanwhile
+          patient(() => fs.renameSync(fresh, p))
+        } catch (e) {
+          try {
+            fs.unlinkSync(fresh)
+          } catch {
+            // it stays for the next taking over (see sweep)
+          }
+          throw e
+        }
+        HELD.add(p)
+        return giveBack
+      } finally {
+        back()
+      }
+    }
+    return fail(CODE.BUSY, `the mark ${p} changed hands again and again; other ${w.many} are at work ${w.at}. Call the same line again when they have ended`, { mark: p })
+  }
+  return take(mark, 0)
 }
 /** The words of the mark of a join at work, and of a send at work (see takeMark). */
 const joinAtWork = (out) => ({ one: 'join', many: 'joins', never: 'two joins never write one file', taking: out, at: `on ${out}`, other: '--out', foreign: CODE.EXISTS })
@@ -1950,75 +2600,149 @@ async function openSending(o, scratch) {
     }
     fail(CODE.FETCH, `${what} could not be fetched from ${shown} in ${tries} tries: ${said(r)}. Call the same line again`)
   }
+  // THE ROOM BEFORE THE FIRST FETCH. How large a part is stands in the manifest, and the manifest must itself be
+  // fetched, and before it the head of the branch. All that is read before a part has a bound of its own (TIP_MOST,
+  // SMALL_MOST, ASK_MOST) and stands in ROOM_MARGIN together: that much must be free here before origin is asked
+  // for anything. The room for the parts is looked at when the manifest has said how large they are.
+  const before = roomOf(o.free ?? freeBytes, scratch, `the head of ${o.branch} and its manifest (${ROOM_MARGIN} bytes)`)
+  if (before < ROOM_MARGIN) fail(CODE.ROOM, `the scratch place ${scratch} has ${before} bytes free; ${ROOM_MARGIN} must be free there before anything is fetched: the head of ${o.branch} and its manifest are read through it. Nothing was fetched. Name another with --scratch`)
+  /** The refusal for a branch whose head is larger than any that this tool made. @returns {never} */
+  const tooLarge = (what) => fail(CODE.MANIFEST, `the branch ${o.branch} of ${shown} is no sending of this tool: ${what}. Nothing of it is used, and no part was fetched`)
   const tip = path.join(scratch, 'tip')
   await must(git(['init', '--quiet', '--template=', '--bare', tip]), 'git init in the scratch place')
+  // no setting from outside this folder lets git fetch by itself (see noPromise): asked before anything is fetched
+  await noPromise(git, tip)
   await must(git(['config', 'remote.origin.url', address], { gitDir: tip }), 'naming origin in the scratch place')
+  // where git would really go, before origin is reached for the first time (see sameAddress)
+  await sameAddress(git, tip, address, { ways: o.ways })
   // what origin can do is asked before anything is fetched (see askFilter): no filter there, no fetch
   let takes = null
   await fetch(async () => {
-    const asked = await askFilter(git, address, o.branch, scratch, stallMs)
+    const asked = await askFilter(git, address, o.branch, scratch, stallMs, tip)
     takes = asked.takes
     return asked
   }, `the list of what ${shown} can do`)
   if (takes !== true) noFilter(shown, o.branch, takes === false ? 'no' : 'unseen')
+  // the head comes with its bound: the folder is watched while git fetches, and the fetch is ended past it
+  const tipWatch = grownPast(tip, TIP_MOST)
   await fetch(async () => {
-    const r = await git(['fetch', '--quiet', '--depth', '1', '--filter=blob:none', '--no-tags', 'origin', `+refs/heads/${o.branch}:refs/film-parts/head`], { gitDir: tip, stallMs, endAt: NO_FILTER_SAID })
+    const r = await git(['fetch', '--quiet', '--depth', '1', '--filter=blob:none', '--no-tags', UPLOAD, 'origin', `+refs/heads/${o.branch}:refs/film-parts/head`], { gitDir: tip, stallMs, endAt: NO_FILTER_SAID, endIf: tipWatch.soon })
     if (r.atWord || NO_FILTER_SAID.test(r.stderr)) noFilter(shown, o.branch, 'ended')
+    if (r.over || tipWatch.now()) tooLarge(`its head (its last commit and its lists of names) brings more than ${TIP_MOST} bytes, and the fetch was ended there`)
     return r
   }, `the head of ${o.branch}`)
   // The filter leaves a promise in this folder: any call of git that asks there for a file that is missing may fetch
   // it from origin by itself, and more with it. The promise and origin's address are taken out again, so that no call
   // of git in this folder fetches anything: on any version of git, and also by a hand that looks into a scratch place
   // that was kept.
-  for (const key of ['remote.origin.promisor', 'remote.origin.partialclonefilter', 'remote.origin.url', 'extensions.partialclone']) await git(['config', '--unset-all', key], { gitDir: tip })
-  const left = await git(['config', '--get-regexp', '^(remote\\..*|extensions\\..*)$'], { gitDir: tip })
+  // What is taken out and what is looked at is this folder's own (--local). A remote that the settings of the
+  // machine or of its user name is not this folder's: no call here changes it, and it is no way for git to fetch by
+  // itself. (A promise that stands there would be one: it ended this call before anything was fetched, see
+  // noPromise. A second address for origin from there ended it as well, see sameAddress.)
+  for (const key of ['remote.origin.promisor', 'remote.origin.partialclonefilter', 'remote.origin.url', 'extensions.partialclone']) await git(['config', '--local', '--unset-all', key], { gitDir: tip })
+  const left = await git(['config', '--local', '--get-regexp', '^(remote\\..*|extensions\\..*)$'], { gitDir: tip })
   if (left.code !== 1) fail(CODE.GIT, 'git kept a way to fetch by itself in the scratch place; nothing is read from there')
   const head = (await must(git(['rev-parse', '--verify', 'refs/film-parts/head^{commit}'], { gitDir: tip }), 'reading the head')).trim()
-  const tree = await treeOf(git, tip, head)
+  const tree = await treeOf(git, tip, head, TIP_MOST)
+  if (!tree) tooLarge(`its lists of names are longer than ${TIP_MOST} bytes`)
   const odd = oddOf(tree)
   if (odd.length) fail(CODE.EXTRA, `the branch ${o.branch} of ${shown} holds ${odd[0].path}, which is no plain file (${odd[0].mode} ${odd[0].type}); a sending of this tool holds plain files alone`)
   // the head came without its files, or it is not used: each file is fetched by itself, where room was looked at
-  const here = await blobsHere(git, tip)
+  const here = await blobsHere(git, tip, TIP_MOST)
+  if (!here) tooLarge(`the list of what its head brought is longer than ${TIP_MOST} bytes`)
   if (here.size) noFilter(shown, o.branch, 'files')
   let seq = 0
   /**
    * The bytes of one file of the branch, by its git name, handed on chunk by chunk. It is fetched alone into a
    * folder of its own, and that folder is removed when the bytes are through. Answers whether it was fetched.
+   *
+   * NO FILE COMES WITHOUT ITS NUMBER. `want` says how many bytes may come: for a part the very number of the
+   * manifest (exact), for a small file the most that such a file has. The fetch is watched and ended when the
+   * folder grows past that number and FETCH_BESIDE; what came is asked for its size before a byte of it is
+   * handed on; and no more bytes than that size are handed on. `want.refuse` is the refusal: it is told either
+   * the size that came (`size`) or the bound at which the fetch was ended (`over`).
+   * @param {string} oid @param {(chunk: Buffer) => void} onData @param {(() => void) | undefined} beforeRemove
+   * @param {{ bytes: number, exact?: boolean, refuse: (is: { size?: number, over?: number }) => never }} want
    */
-  const blob = async (oid, onData, beforeRemove) => {
+  let held = null
+  const partIs = 'the folder of one fetched file,'
+  const blob = async (oid, onData, beforeRemove, want) => {
+    // ONE PART AT A TIME STANDS IN THE SCRATCH PLACE. The folder of the file before, if the system did not let it
+    // go, is tried once more; while it stands no further file is fetched beside it, so that the room that was
+    // looked at holds. What was proven so far is kept, and the same line goes on behind it.
+    if (held) {
+      const still = await tidy(held, partIs, o.tidyMs)
+      if (still) fail(CODE.DISK, `${still.line}. No further file is fetched beside it: one part at a time stands in the scratch place. Nothing that was proven is lost; call the same line again`)
+      held = null
+    }
     const dir = path.join(scratch, `part-${++seq}`)
-    await fetch(async () => {
-      remove(dir)
-      const made = await git(['init', '--quiet', '--template=', '--bare', dir])
-      if (made.code !== 0) return made
-      return git(['fetch', '--no-tags', '--progress', address, oid], { gitDir: dir, stallMs })
-    }, `${oid}`)
+    let over = false
     try {
-      const r = await git(['cat-file', 'blob', oid], { gitDir: dir, onData })
+      await fetch(async () => {
+        const left = await tidy(dir, 'the folder that a try before left,', o.tidyMs)
+        if (left) fail(CODE.DISK, `${left.line}. No further try is begun in it. Nothing that was proven is lost; call the same line again`)
+        const made = await git(['init', '--quiet', '--template=', '--bare', dir])
+        if (made.code !== 0) return made
+        // origin is named in this folder as well, and git is asked there where it would go (see sameAddress)
+        const named_ = await git(['config', 'remote.origin.url', address], { gitDir: dir })
+        if (named_.code !== 0) return named_
+        await sameAddress(git, dir, address, { ways: o.ways })
+        const watch = grownPast(dir, want.bytes + FETCH_BESIDE)
+        const r = await git(['fetch', '--no-tags', '--progress', UPLOAD, 'origin', oid], { gitDir: dir, stallMs, endIf: watch.soon })
+        // more came than was asked for: no failure of the way, and a second try would bring the same
+        over = r.over || watch.now()
+        return over ? { ...r, code: 0 } : r
+      }, `${oid}`)
+      if (over) want.refuse({ over: want.bytes + FETCH_BESIDE })
+      const size = Number((await must(git(['cat-file', '-s', oid], { gitDir: dir, most: 64 }), `reading the size of ${oid}`)).trim())
+      if (!(want.exact ? size === want.bytes : size <= want.bytes)) want.refuse({ size })
+      let through = 0
+      const r = await git(['cat-file', 'blob', oid], {
+        gitDir: dir,
+        onData: (chunk) => {
+          through += chunk.length
+          if (through > size) throw new PartsError(CODE.GIT, `git handed out more than the ${size} bytes it named for ${oid}`)
+          onData(chunk)
+        },
+      })
       if (r.thrown !== undefined) throw r.thrown
       if (r.code !== 0) fail(CODE.FETCH, `git could not hand out ${oid}: ${said(r)}`)
       beforeRemove?.()
     } finally {
-      if (!o.keepScratch) remove(dir)
+      // (tidy never throws: the bytes that were handed on, or why they were not, stay what they are)
+      if (!o.keepScratch && (await tidy(dir, partIs, o.tidyMs))) held = dir
     }
     return true
   }
-  const small = async (oid) => {
+  /** A small file of the branch, whole in memory: never more than SMALL_MOST of it is fetched, and none of it is read when it is larger. */
+  const small = async (at) => {
     const chunks = []
-    await blob(oid, (c) => chunks.push(c))
+    await blob(tree.get(at), (c) => chunks.push(c), undefined, {
+      bytes: SMALL_MOST,
+      refuse: (is) => fail(CODE.MANIFEST, `the branch ${o.branch} of ${shown} is no sending of this tool: no ${at} of this tool is larger than ${SMALL_MOST} bytes, and ${is.over === undefined ? `this one has ${is.size} bytes` : `origin sent more than ${is.over} bytes for this one, and the fetch was ended there`}. Not a byte of it was read, and no part was fetched`),
+    })
     return Buffer.concat(chunks)
   }
+  /** One part, by the number of bytes that the manifest names for it and by no other. */
+  const part = (f, p, onData, beforeRemove) =>
+    blob(tree.get(partPath(f, p)), onData, beforeRemove, {
+      bytes: p.bytes,
+      exact: true,
+      refuse: (is) => fail(CODE.PART, is.over === undefined ? `part ${p.n} of "${f.name}" has ${is.size} bytes, the manifest says ${p.bytes}` : `part ${p.n} of "${f.name}" is not the part of the manifest, which names ${p.bytes} bytes: origin sent more than ${is.over} bytes for it, and the fetch was ended there`),
+    })
   if (!tree.has(MANIFEST_PATH)) fail(CODE.MANIFEST, `the branch ${o.branch} of ${shown} holds no ${MANIFEST_PATH}; it is no sending of this tool`)
-  const mBytes = await small(tree.get(MANIFEST_PATH))
+  const mBytes = await small(MANIFEST_PATH)
   const manifestSha256 = sha256(mBytes)
   // before a word of it is read, and before one part is fetched
   if (named !== undefined && manifestSha256 !== named) fail(CODE.MANIFEST, `the branch ${o.branch} of ${shown} holds the manifest ${manifestSha256}, not the manifest ${named} that was named: it is not the sending that was handed over. No part of it was fetched`)
   const manifest = readManifest(mBytes)
   let finished = false
   if (tree.has(DONE_PATH)) {
+    // (fetched outside the try: why a file could not be fetched or was refused is never said as "is not JSON")
+    const markBytes = await small(DONE_PATH)
     let done
     try {
-      done = JSON.parse((await small(tree.get(DONE_PATH))).toString('utf8'))
+      done = JSON.parse(markBytes.toString('utf8'))
     } catch {
       fail(CODE.MANIFEST, `${DONE_PATH} is not JSON`)
     }
@@ -2027,8 +2751,9 @@ async function openSending(o, scratch) {
   }
   let vercelOff = false
   if (tree.has('vercel.json')) {
+    const switchBytes = await small('vercel.json')
     try {
-      vercelOff = JSON.parse((await small(tree.get('vercel.json'))).toString('utf8'))?.git?.deploymentEnabled === false
+      vercelOff = JSON.parse(switchBytes.toString('utf8'))?.git?.deploymentEnabled === false
     } catch {
       vercelOff = false
     }
@@ -2044,21 +2769,21 @@ async function openSending(o, scratch) {
   }
   if (finished && missing.length) fail(CODE.MISSING, `the sending is marked finished, but ${missing.length} of ${known.size} parts are missing, the first ${missing[0]}`)
   if (!finished && !o.unfinished) fail(CODE.UNFINISHED, `the sending on ${o.branch} has no finished mark yet (${known.size - missing.length} of ${known.size} parts are there). Wait for it, or look at it as it is with --unfinished`)
-  return { address, shown, head, tree, manifest, manifestSha256, finished, vercelOff, missing, blob, filter: 'held' }
+  return { address, shown, head, tree, manifest, manifestSha256, finished, vercelOff, missing, part, filter: 'held' }
 }
 
 const about = (s) => ({ repo: s.shown, head: s.head, finished: s.finished, vercelOff: s.vercelOff, manifestSha256: s.manifestSha256, pin: s.manifest.pin, engine: s.manifest.engine, planSha256: s.manifest.planSha256, sendingCommit: s.manifest.tool?.commit ?? null, partBytes: s.manifest.partBytes })
 
 /**
  * SUMS: every part against the manifest and every whole file against its SHA-256, with nothing joined and nothing kept.
- * @param {any} o repo, branch; manifestSha256, scratch, unfinished, keepScratch; git, sleep, tries, wait, alive, free
+ * @param {any} o repo, branch; manifestSha256, scratch, unfinished, keepScratch; git, sleep, tries, wait, alive, free, tidyMs
  * @returns {Promise<any>}
  */
 export async function sums(o) {
   const started = Date.now()
-  const { dir: scratch, removed: leftoversRemoved } = makeScratch(o.scratch, o.keepScratch, o.alive, o.platform)
+  const { dir: scratch, removed: leftoversRemoved, leave } = makeScratch(o.scratch, o.keepScratch, o.alive, o.platform)
   let peak = 0
-  try {
+  const work = async () => {
     const s = await openSending(o, scratch)
     // the room, before a part is fetched: one part at a time stands in the scratch place
     if (s.manifest.parts > 0) {
@@ -2081,8 +2806,9 @@ export async function sums(o) {
         }
         const h = createHash('sha256')
         let n = 0
-        const fetched = await s.blob(
-          s.tree.get(at),
+        const fetched = await s.part(
+          f,
+          p,
           (chunk) => {
             h.update(chunk)
             if (inOrder) whole.update(chunk)
@@ -2106,11 +2832,8 @@ export async function sums(o) {
     }
     const all = files.every((f) => f.wholeProven)
     return { tool: NAME, version: VERSION, word: 'sums', ok: all && s.finished, state: all && s.finished ? 'DONE' : 'UNDER WAY', branch: o.branch, ...about(s), files, parts: s.manifest.parts, partsProven: files.reduce((a, f) => a + f.partsProven, 0), bytes: s.manifest.bytes, partsFetched, peakScratchBytes: peak, filter: s.filter, kept: o.keepScratch ? scratch : null, leftoversRemoved, seconds: Math.round((Date.now() - started) / 100) / 10 }
-  } catch (e) {
-    throw asRefusal(e)
-  } finally {
-    if (!o.keepScratch) remove(scratch)
   }
+  return tidied(work, async () => [await leave(o.tidyMs)])
 }
 
 /**
@@ -2120,16 +2843,16 @@ export async function sums(o) {
  * works, <out>.unfinished.lock names it: a second join of the same target ends with code 39 and touches nothing.
  * The unfinished file is the tool's own only with its record <out>.unfinished.json beside it; a file there without
  * that record, a link, or a file with a second name is another's: code 36, and not one byte of it is changed.
- * @param {any} o repo, branch, name, out; manifestSha256, scratch, unfinished, keepScratch; git, sleep, tries, wait, alive, free, oneDisk
+ * @param {any} o repo, branch, name, out; manifestSha256, scratch, unfinished, keepScratch; git, sleep, tries, wait, alive, free, oneDisk, tidyMs
  * @returns {Promise<any>}
  */
 export async function join(o) {
   const started = Date.now()
   if (!o.name) fail(CODE.USAGE, 'join wants --name "<file name>"')
   if (!o.out) fail(CODE.USAGE, 'join wants --out <path>')
-  const { dir: scratch, removed: leftoversRemoved } = makeScratch(o.scratch, o.keepScratch, o.alive, o.platform)
+  const { dir: scratch, removed: leftoversRemoved, leave } = makeScratch(o.scratch, o.keepScratch, o.alive, o.platform)
   let giveBack = () => {}
-  try {
+  const work = async () => {
     const s = await openSending(o, scratch)
     const f = s.manifest.files.find((x) => x.name === o.name)
     if (!f) fail(CODE.NAME, `the manifest names no file "${o.name}"; it names: ${s.manifest.files.map((x) => `"${x.name}"`).join(', ')}`)
@@ -2161,7 +2884,7 @@ export async function join(o) {
       // that second name stays where it is.
       try {
         if (look(unfinished) || look(record) || look(mark)) {
-          const back = takeMark(mark, out, o.alive)
+          const back = takeMark(mark, joinAtWork(out), o.alive)
           try {
             const a = look(unfinished)
             const b = look(out)
@@ -2242,8 +2965,9 @@ export async function join(o) {
         const h = createHash('sha256')
         let n = 0
         try {
-          await s.blob(
-            s.tree.get(at),
+          await s.part(
+            f,
+            p,
             (chunk) => {
               h.update(chunk)
               writeAll(fd, chunk, offset + n)
@@ -2328,10 +3052,9 @@ export async function join(o) {
     }
     if (stayed.length) return answer({ ok: true, state: 'DONE', already: false, partsResumed: resumed, partsFetched: proven - resumed, ...room, note: stayed.join(' ') })
     return answer({ ok: true, state: 'DONE', already: false, partsResumed: resumed, partsFetched: proven - resumed, ...room })
-  } catch (e) {
-    throw asRefusal(e)
-  } finally {
-    giveBack()
-    if (!o.keepScratch) remove(scratch)
   }
+  return tidied(work, async () => {
+    giveBack()
+    return [await leave(o.tidyMs)]
+  })
 }

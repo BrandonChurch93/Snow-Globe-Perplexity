@@ -7,7 +7,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { createHash, randomBytes } from 'node:crypto'
 import { spawn, spawnSync } from 'node:child_process'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import http from 'node:http'
 import * as P from '../tools/lib/film-parts.mjs'
 
@@ -677,7 +677,7 @@ describe('film-parts: send, sums and join', () => {
     // the head was fetched once, alone, without its files
     const fetches = fresh.of('fetch')
     expect(fetches.length).toBe(1)
-    expect(fetches[0]).toEqual(['fetch', '--quiet', '--depth', '1', '--filter=blob:none', '--no-tags', 'origin', `+refs/heads/${BRANCH}:refs/film-parts/origin`])
+    expect(fetches[0]).toEqual(['fetch', '--quiet', '--depth', '1', '--filter=blob:none', '--no-tags', '--upload-pack=git-upload-pack', 'origin', `+refs/heads/${BRANCH}:refs/film-parts/origin`])
     const folder = gitFolders(clone)[0]
     expect(folder.refs.sort()).toEqual([`refs/film-parts/origin`, `refs/heads/${BRANCH}`])
     for (const oid of sentBefore) expect(folder.objects).not.toContain(oid)
@@ -1219,8 +1219,11 @@ describe('film-parts: what the receiving end refuses', () => {
     // nothing of the first was touched: its file, its mark, its scratch folder
     expect(fs.readFileSync(`${out}.unfinished`).equals(bytes.subarray(0, PART))).toBe(true)
     expect(fs.readFileSync(mark, 'utf8')).toMatch(new RegExp(`^${P.HOST} ${process.pid} `))
-    expect(fs.readdirSync(scratch).length).toBe(1)
-    expect(fs.readdirSync(scratch)[0]).toMatch(new RegExp(`^film-parts-${P.HOST}-${process.pid}-`))
+    expect(fs.readdirSync(scratch)).toEqual([P.SCRATCH_HOME])
+    const atWork = fs.readdirSync(path.join(scratch, P.SCRATCH_HOME)).sort()
+    expect(atWork.length).toBe(2)
+    expect(atWork[0]).toMatch(new RegExp(`^${P.HOST}-${process.pid}-[0-9a-f]{8}$`))
+    expect(atWork[1]).toBe(`${atWork[0]}.owner`)
     go()
     const j = await first
     expect(j).toMatchObject({ ok: true, state: 'DONE', partsResumed: 0, partsFetched: 4, sha256: sha256(bytes) })
@@ -1319,41 +1322,158 @@ describe('film-parts: what the receiving end refuses', () => {
     expect([1, 2, 3].some(() => !P.alive(spawnSync(process.execPath, ['-e', '']).pid))).toBe(true)
   })
 
-  it('takes away the scratch folder that a hard end left, and no other: not a living call\'s, not another machine\'s, not a kept one', async () => {
+  it('takes away the scratch folder that a hard end left by the record beside it, and no other: not a living call\'s, not another machine\'s, not a kept one, and none by its name alone', async () => {
     const { root, origin } = await ownOrigin()
     const scratch = path.join(root, 'scratch')
+    const home = path.join(scratch, P.SCRATCH_HOME)
     const LIVING = 2147480001
     const GONE = 2147480002
     const alive = (pid: number) => pid === LIVING
-    const names = {
-      left: `film-parts-${P.HOST}-${GONE}-AbCdEf`,
-      living: `film-parts-${P.HOST}-${LIVING}-AbCdEf`,
-      own: `film-parts-${P.HOST}-${process.pid}-AbCdEf`,
-      far: `film-parts-x${P.HOST}-${GONE}-AbCdEf`,
-      kept: 'film-parts-kept-AbCdEf',
-      before: 'film-parts-AbCdEf',
-      other: `not-ours-${P.HOST}-${GONE}-AbCdEf`,
+    fs.mkdirSync(home, { recursive: true, mode: 0o700 })
+    /** A folder with a part in it, as a hard end leaves one. */
+    const folder = (dir: string) => {
+      fs.mkdirSync(path.join(dir, 'part-3'), { recursive: true })
+      fs.writeFileSync(path.join(dir, 'part-3', 'pack'), randomBytes(PART))
     }
-    for (const n of Object.values(names)) {
-      fs.mkdirSync(path.join(scratch, n, 'part-3'), { recursive: true })
-      fs.writeFileSync(path.join(scratch, n, 'part-3', 'pack'), randomBytes(PART))
+    /** The record of a scratch folder, as the tool writes it, and the name of such a folder. */
+    const record = (id: string, pid: number, machine = P.HOST) => `${JSON.stringify({ tool: 'film-parts', scratch: id, machine, process: pid, since: '2026-12-02T22:54:00.000Z' })}\n`
+    const id = (pid: number, tail: string, machine = P.HOST) => `${machine}-${pid}-${tail}`
+    const lay = (name: string, text: string | null, what: 'folder' | 'file' | 'nothing' = 'folder') => {
+      if (what === 'folder') folder(path.join(home, name))
+      if (what === 'file') fs.writeFileSync(path.join(home, name), 'a file')
+      if (text !== null) fs.writeFileSync(path.join(home, `${name}.owner`), text)
+      return [...(what === 'nothing' ? [] : [name]), ...(text === null ? [] : [`${name}.owner`])]
     }
-    // a file of such a name is no folder of a call
-    const file = `film-parts-${P.HOST}-${GONE}-GhIjKl`
-    fs.writeFileSync(path.join(scratch, file), 'a file')
-    const stay = [names.living, names.own, names.far, names.kept, names.before, names.other, file].sort()
+    // WHAT GOES: the folder that a hard end left, with its record; and a record alone (the end came before the folder)
+    lay(id(GONE, '00000001'), record(id(GONE, '00000001'), GONE))
+    lay(id(GONE, '00000002'), record(id(GONE, '00000002'), GONE), 'nothing')
+    // WHAT STAYS
+    const stay = [
+      // a living call's, another machine's, and one that was kept
+      ...lay(id(LIVING, '00000003'), record(id(LIVING, '00000003'), LIVING)),
+      ...lay(id(GONE, '00000004', `x${P.HOST}`), record(id(GONE, '00000004', `x${P.HOST}`), GONE, `x${P.HOST}`)),
+      ...lay('kept-00000005', null),
+      // a folder of a call's name with no record beside it: by its name alone nothing is taken
+      ...lay(id(GONE, '00000006'), null),
+      // a record that says anything else: another folder, another process, other bytes
+      ...lay(id(GONE, '00000007'), record(id(GONE, '00000001'), GONE)),
+      ...lay(id(GONE, '00000008'), record(id(GONE, '00000008'), LIVING)),
+      ...lay(id(GONE, '00000009'), 'mine\n'),
+      // a record with a second name, and a record beside which no folder stands but a file
+      ...lay(id(GONE, '0000000a'), record(id(GONE, '0000000a'), GONE)),
+      'a-second-name',
+      ...lay(id(GONE, '0000000b'), record(id(GONE, '0000000b'), GONE), 'file'),
+    ].sort()
+    fs.linkSync(path.join(home, `${id(GONE, '0000000a')}.owner`), path.join(home, 'a-second-name'))
+    // what a version before left directly in the place, known by its name alone, and a folder of the user's own
+    const before = `film-parts-${P.HOST}-${GONE}-AbCdEf`
+    folder(path.join(scratch, before))
+    folder(path.join(scratch, 'not-ours'))
+    const place = [P.SCRATCH_HOME, before, 'not-ours'].sort()
+
     const r = await P.sums({ repo: origin, branch: BRANCH, scratch, alive })
     expect(r).toMatchObject({ ok: true, state: 'DONE', leftoversRemoved: 1 })
-    expect(fs.readdirSync(scratch).sort()).toEqual(stay)
-    // a folder that is kept gets a name that no later call takes away
+    expect(fs.readdirSync(home).sort()).toEqual(stay)
+    expect(fs.readdirSync(scratch).sort()).toEqual(place)
+    // a folder that is kept gets a name that no later call takes away, and no record
     const k = await P.sums({ repo: origin, branch: BRANCH, scratch, alive, keepScratch: true })
     expect(k.leftoversRemoved).toBe(0)
-    expect(path.dirname(k.kept)).toBe(scratch)
-    expect(path.basename(k.kept)).toMatch(/^film-parts-kept-[A-Za-z0-9]{6,}$/)
+    expect(path.dirname(k.kept)).toBe(home)
+    expect(path.basename(k.kept)).toMatch(/^kept-[0-9a-f]{8}$/)
     const j = await P.join({ repo: origin, branch: BRANCH, name: 'Exactly Three Parts.mp4', out: path.join(root, 'three.mp4'), scratch, alive: () => false })
-    // with no process there at all: the folder of the one that was living goes too; this process's own and the kept ones stay
+    // with no process there at all the folder of the one that was living goes too, with its record; nothing else does
     expect(j).toMatchObject({ ok: true, state: 'DONE', leftoversRemoved: 1 })
-    expect(fs.readdirSync(scratch).sort()).toEqual([...stay.filter((n) => n !== names.living), path.basename(k.kept)].sort())
+    const gone = [id(LIVING, '00000003'), `${id(LIVING, '00000003')}.owner`]
+    expect(fs.readdirSync(home).sort()).toEqual([...stay.filter((n) => !gone.includes(n)), path.basename(k.kept)].sort())
+    expect(fs.readdirSync(scratch).sort()).toEqual(place)
+
+    // ONE CALL AT A TIME TAKES AWAY. While another holds the mark for it, this call takes nothing and does its own work
+    const again = id(GONE, '0000000c')
+    lay(again, record(again, GONE))
+    fs.writeFileSync(path.join(home, 'sweep.lock'), `${P.HOST} ${LIVING} 2026-12-02T22:54:00.000Z\n`)
+    expect(await P.sums({ repo: origin, branch: BRANCH, scratch, alive })).toMatchObject({ ok: true, state: 'DONE', leftoversRemoved: 0 })
+    expect(fs.existsSync(path.join(home, again, 'part-3', 'pack'))).toBe(true)
+    expect(fs.readFileSync(path.join(home, 'sweep.lock'), 'utf8')).toBe(`${P.HOST} ${LIVING} 2026-12-02T22:54:00.000Z\n`)
+    // the mark of a call that is gone is taken over, and the folder goes with its record
+    fs.writeFileSync(path.join(home, 'sweep.lock'), `${P.HOST} ${GONE} 2026-12-02T22:54:00.000Z\n`)
+    expect(await P.sums({ repo: origin, branch: BRANCH, scratch, alive })).toMatchObject({ ok: true, state: 'DONE', leftoversRemoved: 1 })
+    expect(fs.readdirSync(home).filter((n) => n.startsWith(again) || n.startsWith('sweep'))).toEqual([])
+  })
+
+  it('the tool\'s own folder in a scratch place must be a real folder of this user: anything else at its name ends the call with code 42 and is not touched', async () => {
+    const { origin } = await theSending()
+    const root = room()
+    const refusedAt = async (scratch: string, why: string) => {
+      const e = await refused(P.sums({ repo: origin, branch: BRANCH, scratch }))
+      expect(e.code).toBe(P.CODE.DISK)
+      expect(e.code).toBe(42)
+      expect(e.message).toContain(`the scratch place ${scratch} cannot be used: ${path.join(scratch, P.SCRATCH_HOME)} ${why}. It is not touched, and nothing was fetched`)
+      expect(e.message).toContain('name another place with --scratch')
+      const e2 = await refused(P.join({ repo: origin, branch: BRANCH, name: 'One.mp4', out: path.join(root, 'one.mp4'), scratch }))
+      expect(e2.code).toBe(42)
+      expect(e2.message).toBe(e.message)
+    }
+    // a file at its name
+    const a = path.join(root, 'a')
+    fs.mkdirSync(a)
+    fs.writeFileSync(path.join(a, P.SCRATCH_HOME), 'a file')
+    await refusedAt(a, 'is there and is no folder')
+    expect(fs.readFileSync(path.join(a, P.SCRATCH_HOME), 'utf8')).toBe('a file')
+    if (process.platform !== 'win32') {
+      // a folder in which other users may write
+      const b = path.join(root, 'b')
+      fs.mkdirSync(path.join(b, P.SCRATCH_HOME), { recursive: true })
+      fs.chmodSync(path.join(b, P.SCRATCH_HOME), 0o777)
+      await refusedAt(b, 'is a folder in which other users may write')
+      expect(fs.readdirSync(path.join(b, P.SCRATCH_HOME))).toEqual([])
+      // a link that leads to a folder elsewhere
+      const c = path.join(root, 'c')
+      const elsewhere = path.join(root, 'elsewhere')
+      fs.mkdirSync(c)
+      fs.mkdirSync(elsewhere)
+      fs.symlinkSync(elsewhere, path.join(c, P.SCRATCH_HOME))
+      await refusedAt(c, 'is there and is no folder')
+      expect(fs.readdirSync(elsewhere)).toEqual([])
+    }
+    // and a place with a folder of its own from a call before is gone on with
+    const d = path.join(root, 'd')
+    fs.mkdirSync(path.join(d, P.SCRATCH_HOME), { recursive: true, mode: 0o700 })
+    expect(await P.sums({ repo: origin, branch: BRANCH, scratch: d })).toMatchObject({ ok: true, state: 'DONE' })
+    expect(fs.readdirSync(d)).toEqual([])
+  })
+
+  it.runIf(process.platform === 'win32' || process.getuid?.() !== 0)('a scratch folder that the system did not let go keeps its record, and a later call takes it away by that record', async () => {
+    const { origin } = await theSending()
+    const root = room()
+    const scratch = path.join(root, 'scratch')
+    const home = path.join(scratch, P.SCRATCH_HOME)
+    let release: (() => Promise<void>) | null = null
+    let fetches = 0
+    const holding: Git = async (args, o) => {
+      const r = await P.runGit(args, o)
+      if (word(args) === 'fetch' && ++fetches === 1) release = holdFolder(path.join(o.gitDir, 'objects'))
+      return r
+    }
+    try {
+      const r: any = await P.sums({ repo: origin, branch: BRANCH, scratch, git: holding, tidyMs: 300 })
+      expect(r).toMatchObject({ ok: true, state: 'DONE' })
+      expect(r.leftBehind.length).toBe(1)
+      const stayed = path.basename(r.leftBehind[0])
+      // the folder stands in the tool's own folder with its record, which names it, this machine and this process
+      expect(path.dirname(r.leftBehind[0])).toBe(home)
+      expect(fs.readdirSync(home).sort()).toEqual([stayed, `${stayed}.owner`])
+      expect(JSON.parse(fs.readFileSync(path.join(home, `${stayed}.owner`), 'utf8'))).toMatchObject({ tool: 'film-parts', scratch: stayed, machine: P.HOST, process: process.pid })
+      // while the system still holds it, the next call cannot take it away and does its own work beside it
+      expect(await P.sums({ repo: origin, branch: BRANCH, scratch })).toMatchObject({ ok: true, state: 'DONE', leftoversRemoved: 0 })
+      expect(fs.readdirSync(home).sort()).toEqual([stayed, `${stayed}.owner`])
+      // the system lets go: the next call takes the folder away by its record, and nothing is left in the place
+      await release!()
+      release = null
+      expect(await P.sums({ repo: origin, branch: BRANCH, scratch })).toMatchObject({ ok: true, state: 'DONE', leftoversRemoved: 1 })
+      expect(fs.readdirSync(scratch)).toEqual([])
+    } finally {
+      await (release as (() => Promise<void>) | null)?.()
+    }
   })
 })
 
@@ -1371,19 +1491,29 @@ describe('film-parts: nothing is cloned, and no other branch arrives', () => {
       const r = run === 'sums' ? await P.sums(o) : await P.join({ ...o, name: 'Exactly Three Parts.mp4', out: path.join(root, 'three.mp4') })
       expect(r.ok).toBe(true)
       expect(r.kept).toContain(scratch)
-      // the words of git that were used: no clone, no pull, no remote update
-      expect([...w.words()].sort()).toEqual(['cat-file', 'config', 'fetch', 'init', 'ls-remote', 'ls-tree', 'rev-parse'])
+      // the words of git that were used: no clone, no pull, no remote update ("remote" is the question where git
+      // would go, and nothing else)
+      expect([...w.words()].sort()).toEqual(['cat-file', 'config', 'fetch', 'init', 'ls-remote', 'ls-tree', 'remote', 'rev-parse'])
+      for (const a of w.of('remote')) expect(a).toEqual(['remote', 'get-url', '--all', 'origin'])
+      // no call that reaches origin is handed its address: each names origin, in a folder where git was asked
+      // where it would go, and each names git's own program for the far end
+      for (const a of w.calls.filter((c) => ['ls-remote', 'fetch'].includes(word(c)))) {
+        expect(a).not.toContain(origin)
+        expect(a.filter((x) => x === 'origin').length).toBe(1)
+        expect(a).toContain('--upload-pack=git-upload-pack')
+        expect(w.calls[w.calls.indexOf(a) - 1].slice(0, 2)).toEqual(word(a) === 'ls-remote' ? ['remote', 'get-url'] : w.of('fetch')[0] === a ? ['ls-remote', '--quiet'] : ['remote', 'get-url'])
+      }
       // origin is asked once what it can do, for the names of the one branch, before anything is fetched
-      expect(w.of('ls-remote')).toEqual([['ls-remote', '--quiet', origin, `refs/heads/${BRANCH}`]])
+      expect(w.of('ls-remote')).toEqual([['ls-remote', '--quiet', '--upload-pack=git-upload-pack', 'origin', `refs/heads/${BRANCH}`]])
       expect(w.calls.findIndex((a) => word(a) === 'ls-remote')).toBeLessThan(w.calls.findIndex((a) => word(a) === 'fetch'))
       const fetches = w.of('fetch')
-      expect(fetches[0]).toEqual(['fetch', '--quiet', '--depth', '1', '--filter=blob:none', '--no-tags', 'origin', `+refs/heads/${BRANCH}:refs/film-parts/head`])
+      expect(fetches[0]).toEqual(['fetch', '--quiet', '--depth', '1', '--filter=blob:none', '--no-tags', '--upload-pack=git-upload-pack', 'origin', `+refs/heads/${BRANCH}:refs/film-parts/head`])
       // every other fetch takes one file by its 40 characters
       for (const a of fetches.slice(1)) {
-        expect(a.slice(0, 4)).toEqual(['fetch', '--no-tags', '--progress', origin])
-        expect(a.length).toBe(5)
-        expect(a[4]).toMatch(/^[0-9a-f]{40}$/)
-        expect(headTree.has(a[4])).toBe(true)
+        expect(a.slice(0, 5)).toEqual(['fetch', '--no-tags', '--progress', '--upload-pack=git-upload-pack', 'origin'])
+        expect(a.length).toBe(6)
+        expect(a[5]).toMatch(/^[0-9a-f]{40}$/)
+        expect(headTree.has(a[5])).toBe(true)
       }
       expect(fetches.length).toBe(1 + 3 + (run === 'sums' ? 8 : 3))
       // the count of the answer is of parts alone: the manifest and the two marks are not among it
@@ -1411,9 +1541,10 @@ describe('film-parts: nothing is cloned, and no other branch arrives', () => {
       const asItComes = { ...process.env }
       delete asItComes.GIT_NO_LAZY_FETCH
       const plain = (args: string[]) => spawnSync('git', ['--git-dir', tip.dir, ...args], { env: asItComes }).status
-      expect(plain(['config', '--get-regexp', '^(remote\\..*|extensions\\..*)$'])).toBe(1)
+      expect(plain(['config', '--local', '--get-regexp', '^(remote\\..*|extensions\\..*)$'])).toBe(1)
       expect(plain(['cat-file', '-e', g(origin, ['rev-parse', 'refs/heads/main']).trim()])).not.toBe(0)
-      expect(plain(['cat-file', '-e', fetches[1][4]])).not.toBe(0)
+      expect(fetches[1].at(-1)).toMatch(/^[0-9a-f]{40}$/)
+      expect(plain(['cat-file', '-e', fetches[1].at(-1)!])).not.toBe(0)
       expect(plain(['fetch', '--quiet', 'origin'])).not.toBe(0)
       expect(gitFolders(scratch).find((x) => path.basename(x.dir) === 'tip')!.objects).toEqual(tip.objects)
     }
@@ -1835,7 +1966,21 @@ describe('film-parts: nothing that is not the tool\'s own is changed or removed'
     const beside = (out: string) => fs.readdirSync(root).filter((n) => n.startsWith(path.basename(out))).sort()
     /** What the system says when it refuses a step: Windows gives EPERM and EBUSY while another program holds a file. */
     const refusal = (code: string, syscall: string) => Object.assign(new Error(`${code}: the system refused, ${syscall}`), { code, syscall, errno: -1 })
-    const real = { link: fs.linkSync, unlink: fs.unlinkSync }
+    const real = { link: fs.linkSync, unlink: fs.unlinkSync, open: fs.openSync, close: fs.closeSync, fsync: fs.fsyncSync, write: fs.writeSync }
+    /** The record of a call's scratch folder is the first thing that a call writes: which open file that is. */
+    const records = new Set<number>()
+    const seeRecords = () => {
+      vi.spyOn(fs, 'openSync').mockImplementation(((p2: fs.PathLike, ...more: unknown[]) => {
+        const fd = (real.open as (...a: unknown[]) => number)(p2, ...more)
+        if (String(p2).endsWith('.owner')) records.add(fd)
+        else records.delete(fd)
+        return fd
+      }) as typeof fs.openSync)
+      vi.spyOn(fs, 'closeSync').mockImplementation((fd) => {
+        records.delete(fd)
+        return real.close(fd)
+      })
+    }
     try {
       // 1. EPERM once at the naming, and in that moment a file of the owner's appears at the target: the naming is
       //    tried again, and that file is never written over
@@ -1915,25 +2060,56 @@ describe('film-parts: nothing that is not the tool\'s own is changed or removed'
       expect(beside(d)).toEqual(['d.mp4'])
 
       // 5. any other refusal of the system in the middle of the work is one line with a code, not an error of the
-      //    tool; a full disk has the code of too little room
-      vi.spyOn(fs, 'fsyncSync').mockImplementation(() => {
+      //    tool; a full disk has the code of too little room. (The record of the call's scratch folder is written
+      //    before the work: it is let through here and refused by itself in 6.)
+      seeRecords()
+      vi.spyOn(fs, 'fsyncSync').mockImplementation((fd) => {
+        if (records.has(fd)) return real.fsync(fd)
         throw refusal('EIO', 'fsync')
       })
       const e5 = await refused(call(path.join(root, 'e.mp4')))
       expect(e5.code).toBe(P.CODE.DISK)
       expect(e5.message).toMatch(/the system refused a step of the work \(EIO at fsync\)/)
       vi.restoreAllMocks()
-      vi.spyOn(fs, 'writeSync').mockImplementation(() => {
+      seeRecords()
+      vi.spyOn(fs, 'writeSync').mockImplementation(((fd: number, ...more: unknown[]) => {
+        if (records.has(fd)) return (real.write as (...a: unknown[]) => number)(fd, ...more)
         throw refusal('ENOSPC', 'write')
-      })
+      }) as typeof fs.writeSync)
       const e6 = await refused(call(path.join(root, 'g.mp4')))
       expect(e6.code).toBe(P.CODE.ROOM)
       expect(e6.message).toMatch(/the disk is full \(ENOSPC at write\)/)
       vi.restoreAllMocks()
+
+      // 6. the same two at the record itself, before anything is fetched: a line that names the scratch place, the
+      //    code of the system's refusal for the one and the code of too little room for the full disk; no record
+      //    and no folder of the call stays behind
+      const w6 = watched()
+      const home = path.join(root, 'scratch', P.SCRATCH_HOME)
+      const inHome = () => (fs.existsSync(home) ? fs.readdirSync(home) : [])
+      vi.spyOn(fs, 'fsyncSync').mockImplementation(() => {
+        throw refusal('EIO', 'fsync')
+      })
+      const e7 = await refused(call(path.join(root, 'h.mp4'), { git: w6.git }))
+      expect(e7.code).toBe(P.CODE.DISK)
+      expect(e7.message).toMatch(/^the scratch place .*scratch cannot be used: the system says EIO at fsync\. Nothing was fetched\. Name another with --scratch$/)
+      vi.restoreAllMocks()
+      vi.spyOn(fs, 'writeSync').mockImplementation(() => {
+        throw refusal('ENOSPC', 'write')
+      })
+      const e8 = await refused(call(path.join(root, 'i.mp4'), { git: w6.git }))
+      expect(e8.code).toBe(P.CODE.ROOM)
+      expect(e8.code).toBe(13)
+      expect(e8.message).toMatch(/^the scratch place .*scratch is full \(ENOSPC at write\): not even the record of this call could be written there\. Nothing was fetched\. Free room there or name another with --scratch$/)
+      vi.restoreAllMocks()
+      expect(w6.calls).toEqual([])
+      // (the mark of the one call that takes hard ends away is written by the same system call on some versions
+      //  of node: it may stand there empty, and the next call takes it over)
+      expect(inHome().filter((n) => n !== 'sweep.lock')).toEqual([])
     } finally {
       vi.restoreAllMocks()
     }
-    // 6. the command says such a refusal in one line too, with no line of its own code behind it (a.mp4 is a file:
+    // 7. the command says such a refusal in one line too, with no line of its own code behind it (a.mp4 is a file:
     //    no folder can be made under it)
     const r = cli(['join', '--repo', origin, '--branch', BRANCH, '--name', name, '--out', path.join(root, 'a.mp4', 'x', 'y.mp4')])
     expect(r.code).toBe(42)
@@ -1944,7 +2120,7 @@ describe('film-parts: nothing that is not the tool\'s own is changed or removed'
 })
 
 describe('film-parts: nothing holds a call', () => {
-  it('the minutes of a call are a true end: it ends by them wherever it stands, with all it started, and waits for no pipe', async () => {
+  it('the minutes of a call are a true end: it ends by them wherever it stands, with all it started, and looks for that end only so long', async () => {
     const root = room()
     const f = makeFilm(root, THREE())
     const real = { sleep: undefined }
@@ -2528,6 +2704,443 @@ describe('film-parts: the address of origin', () => {
   })
 })
 
+/**
+ * Settings of this machine's user that a test writes itself: while they stand, git reads no setting of this machine
+ * or of its user but this one file. `end()` puts back what stood before.
+ */
+function ownSettings(root: string) {
+  const file = path.join(root, `settings-${randomBytes(4).toString('hex')}.gitconfig`)
+  fs.writeFileSync(file, '')
+  const before = { global: process.env.GIT_CONFIG_GLOBAL, system: process.env.GIT_CONFIG_NOSYSTEM }
+  process.env.GIT_CONFIG_GLOBAL = file
+  process.env.GIT_CONFIG_NOSYSTEM = '1'
+  return {
+    file,
+    /** One more setting, as git itself writes it. */
+    set: (key: string, value: string) => {
+      const r = spawnSync('git', ['config', '--file', file, '--add', key, value])
+      if (r.status !== 0) throw new Error(`git config ${key}: ${r.stderr}`)
+    },
+    clear: () => fs.writeFileSync(file, ''),
+    end: () => {
+      for (const [k, v] of [['GIT_CONFIG_GLOBAL', before.global], ['GIT_CONFIG_NOSYSTEM', before.system]] as const) {
+        if (v === undefined) delete process.env[k]
+        else process.env[k] = v
+      }
+    },
+  }
+}
+/** A folder as a shell of git reads it between single quotes. */
+const forShell = (p: string) => p.replace(/\\/g, '/')
+
+describe('film-parts: git goes to the address that was named, and to no other', () => {
+  it('a setting that turns the named address into another ends send before origin is reached: code 40, a line that names both, and nothing on either', async () => {
+    const root = room()
+    const named = makeOrigin(root, 'named.git')
+    const other = makeOrigin(root, 'other.git')
+    const f = makeFilm(root, { 'One.mp4': randomBytes(2500) })
+    const mine = ownSettings(root)
+    try {
+      mine.set(`url.${other}.insteadOf`, named)
+      const w = watched()
+      const s = sendIt(f, named, path.join(root, 'parts'), { git: w.git })
+      const e = await refused(s.run)
+      expect(e.code).toBe(P.CODE.GIT)
+      expect(e.code).toBe(40)
+      expect(e.message).toContain(`would read ${other}, not ${named} alone`)
+      // no call reached an origin: none was asked for a name, nothing was fetched, nothing was pushed
+      expect([w.of('ls-remote'), w.of('fetch'), w.of('push')]).toEqual([[], [], []])
+      expect([headOf(named), headOf(other)]).toEqual([null, null])
+      // such an end is not tried again
+      expect(s.sleeps).toEqual([])
+      // by the command: its own code, and the line on the error output
+      const r = cli(['send', '--film', f.film, '--clone', path.join(root, 'parts-2'), '--repo', named, '--branch', BRANCH])
+      expect(r.code).toBe(40)
+      expect(r.err).toContain(`would read ${other}, not ${named} alone`)
+      expect([headOf(named), headOf(other)]).toEqual([null, null])
+    } finally {
+      mine.end()
+    }
+  })
+
+  it('a setting that gives pushes an address of their own ends send the same way, wherever it stands: of the user, or in the parts folder itself', async () => {
+    const root = room()
+    const f = makeFilm(root, { 'One.mp4': randomBytes(2500) })
+    const mine = ownSettings(root)
+    try {
+      // 1. of the user: pushes to the named address are turned to another; origin is given an address for pushes;
+      //    origin is given a second address beside the first
+      const cases: [string, (named: string, other: string) => void, (named: string, other: string) => string][] = [
+        ['turned', (named, other) => mine.set(`url.${other}.pushInsteadOf`, named), (named, other) => `would push to ${other}, not to ${named} alone`],
+        ['for pushes', (_named, other) => mine.set('remote.origin.pushurl', other), (named, other) => `would push to ${other}, not to ${named} alone`],
+        ['a second', (_named, other) => mine.set('remote.origin.url', other), (named, other) => `would read ${other} and ${named}, not ${named} alone`],
+      ]
+      for (const [i, [, set, line]] of cases.entries()) {
+        const named = makeOrigin(root, `named-${i}.git`)
+        const other = makeOrigin(root, `other-${i}.git`)
+        mine.clear()
+        set(named, other)
+        const w = watched()
+        const s = sendIt(f, named, path.join(root, `parts-${i}`), { git: w.git })
+        const e = await refused(s.run)
+        expect([i, e.code]).toEqual([i, P.CODE.GIT])
+        expect(e.message).toContain(line(named, other))
+        expect([w.of('ls-remote'), w.of('fetch'), w.of('push')]).toEqual([[], [], []])
+        expect([headOf(named), headOf(other)]).toEqual([null, null])
+      }
+      // 2. in the parts folder itself, written there after a sending: the next call ends at it
+      mine.clear()
+      const named = makeOrigin(root, 'named.git')
+      const other = makeOrigin(root, 'other.git')
+      const clone = path.join(root, 'parts')
+      const first = await sendIt(f, named, clone).run
+      expect(first.state).toBe('DONE')
+      g(gitFolders(clone)[0].dir, ['config', 'remote.origin.pushurl', other])
+      const w = watched()
+      const e = await refused(sendIt(f, named, clone, { git: w.git }).run)
+      expect(e.code).toBe(P.CODE.GIT)
+      expect(e.message).toContain(`would push to ${other}, not to ${named} alone`)
+      expect([w.of('ls-remote'), w.of('fetch'), w.of('push')]).toEqual([[], [], []])
+      expect([headOf(named), headOf(other)]).toEqual([first.head, null])
+    } finally {
+      mine.end()
+    }
+  })
+
+  it('an address is never looked up as the name of a remote: a setting that gives that name another place changes nothing', async () => {
+    const root = room()
+    const f = makeFilm(root, { 'One.mp4': randomBytes(2500) })
+    // the other place holds this very film already, finished: a call that read it would say DONE and send nothing
+    const other = makeOrigin(root, 'other.git')
+    const there = await sendIt(f, other, path.join(root, 'parts-other')).run
+    expect(there.state).toBe('DONE')
+    const named = makeOrigin(root, 'named.git')
+    const address = pathToFileURL(named).href
+    const mine = ownSettings(root)
+    try {
+      mine.set(`remote.${address}.url`, other)
+      // (git by itself, handed that address, reads the other place: that is the door)
+      const plain = spawnSync('git', ['ls-remote', address, `refs/heads/${BRANCH}`])
+      expect(plain.stdout.toString('utf8')).toContain(there.head)
+      const w = watched()
+      const r = await sendIt(f, address, path.join(root, 'parts'), { git: w.git }).run
+      expect(r.state).toBe('DONE')
+      expect(r.pushes.length).toBeGreaterThan(0)
+      expect(headOf(named)).toBe(r.head)
+      expect(readBranch(named).get(P.MANIFEST_PATH)).toEqual(readBranch(other).get(P.MANIFEST_PATH))
+      expect(headOf(other)).toBe(there.head)
+      // no call that reaches origin was handed the address
+      for (const a of [...w.of('ls-remote'), ...w.of('fetch'), ...w.of('push')]) {
+        expect(a).not.toContain(address)
+        expect(a).toContain('origin')
+      }
+    } finally {
+      mine.end()
+    }
+  })
+
+  it('the receiving end asks the same: sums and join read the address that was named, or nothing', async () => {
+    const s = await theSending()
+    const root = room()
+    const f2 = makeFilm(root, { 'Other.mp4': randomBytes(1700) })
+    const other = makeOrigin(root, 'other.git')
+    const there = await sendIt(f2, other, path.join(root, 'parts-other')).run
+    expect(there.state).toBe('DONE')
+    const out = path.join(root, 'o.mp4')
+    const mine = ownSettings(root)
+    try {
+      for (const [i, set] of [() => mine.set(`url.${other}.insteadOf`, s.origin), () => mine.set('remote.origin.url', other)].entries()) {
+        mine.clear()
+        set()
+        const w = watched()
+        const runs = [
+          () => P.sums({ repo: s.origin, branch: BRANCH, scratch: path.join(root, `s-${i}`), git: w.git }),
+          () => P.join({ repo: s.origin, branch: BRANCH, name: 'Other.mp4', out, scratch: path.join(root, `j-${i}`), git: w.git }),
+          () => P.join({ repo: s.origin, branch: BRANCH, name: 'Exactly Three Parts.mp4', out, scratch: path.join(root, `k-${i}`), git: w.git }),
+        ]
+        for (const run of runs) {
+          const e = await refused(run())
+          expect([i, e.code]).toEqual([i, P.CODE.GIT])
+          expect(e.message).toContain(i === 0 ? `would read ${other}, not ${s.origin} alone` : `would read ${other} and ${s.origin}, not ${s.origin} alone`)
+        }
+        // nothing was asked of either place and nothing was fetched
+        expect([w.of('ls-remote'), w.of('fetch')]).toEqual([[], []])
+        expect(fs.existsSync(out)).toBe(false)
+      }
+      // by the command
+      const r = cli(['sums', '--repo', s.origin, '--branch', BRANCH])
+      expect(r.code).toBe(40)
+      expect(r.err).toContain('would read')
+    } finally {
+      mine.end()
+    }
+  })
+
+  it('the programs at the far end are git\'s own, whatever a setting names for origin', async () => {
+    const root = room()
+    const f = makeFilm(root, { 'One.mp4': randomBytes(2500) })
+    const named = makeOrigin(root, 'named.git')
+    const other = makeOrigin(root, 'other.git')
+    const mine = ownSettings(root)
+    try {
+      // a program for pushes that puts them into another folder, whatever folder it is handed, and one for
+      // fetches that hands out that other folder
+      mine.set('remote.origin.receivepack', `git-receive-pack '${forShell(other)}' #`)
+      mine.set('remote.origin.uploadpack', `git-upload-pack '${forShell(other)}' #`)
+      const w = watched()
+      const r = await sendIt(f, named, path.join(root, 'parts'), { git: w.git }).run
+      expect(r.state).toBe('DONE')
+      expect(headOf(named)).toBe(r.head)
+      expect(headOf(other)).toBe(null)
+      for (const a of [...w.of('ls-remote'), ...w.of('fetch')]) expect(a).toContain('--upload-pack=git-upload-pack')
+      for (const a of w.of('push')) expect(a).toContain('--receive-pack=git-receive-pack')
+      expect(w.of('push').length).toBeGreaterThan(0)
+      // the look at origin goes through git's own program as well: the same line again, in a fresh parts folder,
+      // finds all of it on the named origin and sends nothing
+      const again = await sendIt(f, named, path.join(root, 'parts-again')).run
+      expect(again).toMatchObject({ state: 'DONE', head: r.head })
+      expect(again.pushes).toEqual([])
+      expect(headOf(other)).toBe(null)
+    } finally {
+      mine.end()
+    }
+  })
+
+  it('git is asked again before every push and before every look at origin: a setting that changes while a sending is under way ends it there', async () => {
+    const root = room()
+    const f = makeFilm(root, { 'One.mp4': randomBytes(7 * PART + 500) })
+    const mine = ownSettings(root)
+    try {
+      // 1. after the first push, pushes to the named address are turned to another
+      const named = makeOrigin(root, 'named.git')
+      const other = makeOrigin(root, 'other.git')
+      const w = watched()
+      const git: Git = async (args, o) => {
+        const r = await w.git(args, o)
+        if (word(args) === 'push' && w.of('push').length === 1) mine.set(`url.${other}.pushInsteadOf`, named)
+        return r
+      }
+      const s = sendIt(f, named, path.join(root, 'parts'), { git })
+      const e = await refused(s.run)
+      expect(e.code).toBe(P.CODE.GIT)
+      expect(e.message).toContain(`would push to ${other}, not to ${named} alone`)
+      expect(w.of('push').length).toBe(1)
+      expect(headOf(other)).toBe(null)
+      // what origin took before stays counted, and the answer says where the sending stands
+      expect(e.more).toMatchObject({ ok: false, state: 'FAILED', head: headOf(named) })
+      expect(e.more.pushes.length).toBe(1)
+      expect(headOf(named)).not.toBe(null)
+      // the setting gone, the same line again brings the rest
+      mine.clear()
+      const rest = await sendIt(f, named, path.join(root, 'parts')).run
+      expect(rest.state).toBe('DONE')
+      expect(headOf(other)).toBe(null)
+      // 2. a push whose answer did not come, and the address is turned meanwhile: origin is not looked at through it
+      const named2 = makeOrigin(root, 'named-2.git')
+      const other2 = makeOrigin(root, 'other-2.git')
+      const w2 = watched((wd) => {
+        if (wd !== 'push') return undefined
+        mine.set(`url.${other2}.insteadOf`, named2)
+        return gitFails('fatal: the remote end hung up unexpectedly')
+      })
+      const s2 = sendIt(f, named2, path.join(root, 'parts-2'), { git: w2.git, tries: 3 })
+      const e2 = await refused(s2.run)
+      expect(e2.code).toBe(P.CODE.GIT)
+      expect(e2.message).toContain(`would read ${other2}, not ${named2} alone`)
+      expect(w2.of('push').length).toBe(1)
+      // the one look before the push, and none after it
+      expect(w2.of('ls-remote').length).toBe(1)
+      expect(w2.calls.indexOf(w2.of('ls-remote')[0])).toBeLessThan(w2.calls.indexOf(w2.of('push')[0]))
+      expect(s2.sleeps).toEqual([])
+      expect([headOf(named2), headOf(other2)]).toEqual([null, null])
+    } finally {
+      mine.end()
+    }
+  })
+
+  it('a setting that only puts a name before the host of the named address is no other place: the call goes on, and the name is in no line', async () => {
+    const root = room()
+    const f = makeFilm(root, { 'One.mp4': randomBytes(1500) })
+    const server = await refusingServer(root)
+    try {
+      server.set(`url.http://someone@${server.host}/.insteadOf`, `http://${server.host}/`)
+      const s = sendIt(f, server.address, path.join(root, 'parts'), { ...server.http, tries: 1 })
+      const e = await refused(s.run)
+      // it reached the server, which wants a sign in: the code of no access, not that of another address
+      expect(e.code).toBe(P.CODE.ACCESS)
+      expect(server.seen.length).toBeGreaterThan(0)
+      expect(`${e.message} ${JSON.stringify(e.more)} ${s.lines.join(' ')}`).not.toContain('someone')
+      const e2 = await refused(P.sums({ repo: server.address, branch: BRANCH, scratch: path.join(root, 's1'), ...server.http, tries: 1 }))
+      expect(e2.code).toBe(P.CODE.ACCESS)
+      expect(`${e2.message} ${JSON.stringify(e2.more)}`).not.toContain('someone')
+    } finally {
+      await server.close()
+    }
+  })
+
+  it('two addresses are the same place by what is written and by nothing that is guessed', () => {
+    const same: [string, string][] = [
+      ['https://github.com/a/b', 'https://github.com/a/b'],
+      ['https://github.com/a/b', 'HTTPS://GitHub.com/a/b/'],
+      ['https://github.com/a/b', 'https://github.com:443/a/b'],
+      ['https://github.com/a/b', 'https://someone@github.com/a/b'],
+      ['https://github.com/a/b', 'https://some@one@github.com/a/b'],
+      ['ssh://git@github.com/a/b', 'ssh://git@GITHUB.com:22/a/b/'],
+      ['git@github.com:a/b.git', 'git@GitHub.com:a/b.git/'],
+      ['file:///data/parts.git', 'file:///data/parts.git/'],
+      ['/data/parts.git', '/data/parts.git/'],
+    ]
+    const others: [string, string][] = [
+      ['https://github.com/a/b', 'https://github.com/a/b.git'],
+      ['https://github.com/a/b', 'https://github.com/A/b'],
+      ['https://github.com/a/b', 'https://github.com/a/c'],
+      ['https://github.com/a/b', 'https://github.com:8443/a/b'],
+      ['https://github.com/a/b', 'http://github.com/a/b'],
+      ['https://github.com/a/b', 'ssh://git@github.com/a/b'],
+      ['https://github.com/a/b', 'https://github.com.films.invalid/a/b'],
+      ['https://github.com/a/b', 'https://github.com@films.invalid/a/b'],
+      ['https://github.com/a/b', 'https://films.invalid/github.com/a/b'],
+      ['ssh://git@github.com/a/b', 'ssh://other@github.com/a/b'],
+      ['ssh://git@github.com/a/b', 'ssh://github.com/a/b'],
+      ['git@github.com:a/b.git', 'other@github.com:a/b.git'],
+      ['git@github.com:a/b.git', 'ssh://git@github.com/a/b.git'],
+      ['git@github.com:a/b.git', 'git@github.com:a/B.git'],
+      ['/data/parts.git', '/data/parts'],
+      ['/data/parts.git', '/data/other/../parts.git'],
+      ['/data/parts.git', 'file:///data/parts.git'],
+    ]
+    for (const [a, b] of same) expect([a, b, P.placeOf(a) === P.placeOf(b)]).toEqual([a, b, true])
+    for (const [a, b] of others) expect([a, b, P.placeOf(a) === P.placeOf(b)]).toEqual([a, b, false])
+    // a folder of Windows is one place however its slashes lean and its letters stand; elsewhere a letter counts
+    expect(P.placeOf('C:\\render\\Parts') === P.placeOf('c:/render/parts/')).toBe(process.platform === 'win32')
+    // a name with a word of access behind it: neither is part of the place, and over ssh the name alone stays
+    expect(P.placeOf('https://someone:word@github.com/a/b')).toBe('https://github.com/a/b')
+    expect(P.placeOf('ssh://git:word@github.com/a/b')).toBe('ssh://git@github.com/a/b')
+  })
+})
+
+describe('film-parts: a remote that the settings of the machine or of its user name is not the scratch place\'s', () => {
+  /** What the kept folder of the head holds as settings of its own: git's code 1 when it holds none. */
+  const ownRemotes = (scratch: string) => {
+    const tip = gitFolders(scratch).find((x) => path.basename(x.dir) === 'tip')!
+    return spawnSync('git', ['--git-dir', tip.dir, 'config', '--local', '--get-regexp', '^(remote\\..*|extensions\\..*)$']).status
+  }
+
+  it('such a remote does not end sums or join: the scratch place is judged by what it keeps itself, and the settings stay as they were', async () => {
+    const s = await theSending()
+    const root = room()
+    const other = makeOrigin(root, 'other.git')
+    const mine = ownSettings(root)
+    try {
+      // what a machine may well carry: where pushes go when no remote is named, a remote of other work, more to fetch
+      // from every origin; and settings for pushes alone, which are nothing to a call that only reads
+      mine.set('remote.pushDefault', 'origin')
+      mine.set('remote.upstream.url', 'https://films.invalid/upstream.git')
+      mine.set('remote.upstream.fetch', '+refs/heads/*:refs/remotes/upstream/*')
+      mine.set('remote.origin.fetch', '+refs/pull/*/head:refs/remotes/origin/pr/*')
+      mine.set('remote.origin.pushurl', other)
+      mine.set(`url.${other}.pushInsteadOf`, s.origin)
+      const before = fs.readFileSync(mine.file)
+      const scratch = path.join(root, 's1')
+      const sums = await P.sums({ repo: s.origin, branch: BRANCH, scratch, keepScratch: true })
+      expect(sums).toMatchObject({ ok: true, state: 'DONE', head: s.result.head, manifestSha256: s.result.manifestSha256 })
+      // the folder of the head keeps no origin and no promise of its own
+      expect(ownRemotes(scratch)).toBe(1)
+      const out = path.join(root, 'out', 'three.mp4')
+      const scratch2 = path.join(root, 's2')
+      expect((await P.join({ repo: s.origin, branch: BRANCH, name: 'Exactly Three Parts.mp4', out, scratch: scratch2, keepScratch: true })).ok).toBe(true)
+      expect(fs.readFileSync(out).equals(s.f.files.get('Exactly Three Parts.mp4')!)).toBe(true)
+      expect(ownRemotes(scratch2)).toBe(1)
+      // not a byte of the user's settings was changed, and nothing reached the other place
+      expect(fs.readFileSync(mine.file).equals(before)).toBe(true)
+      expect(headOf(other)).toBe(null)
+      // by the command
+      const r = cli(['sums', '--repo', s.origin, '--branch', BRANCH, '--manifest-sha256', s.result.manifestSha256])
+      expect(r.code).toBe(0)
+      expect(r.last).toMatchObject({ ok: true, state: 'DONE' })
+    } finally {
+      mine.end()
+    }
+  })
+
+  it('a remote named like the address, or another program named for what origin hands out, changes nothing at the receiving end', async () => {
+    const root = room()
+    const f = makeFilm(root, { 'One.mp4': randomBytes(2500) })
+    const f2 = makeFilm(root, { 'Other.mp4': randomBytes(1700) }, 'film-2')
+    const named = makeOrigin(root, 'named.git')
+    const other = makeOrigin(root, 'other.git')
+    const sent = await sendIt(f, named, path.join(root, 'parts')).run
+    const there = await sendIt(f2, other, path.join(root, 'parts-other')).run
+    expect([sent.state, there.state]).toEqual(['DONE', 'DONE'])
+    expect(there.manifestSha256).not.toBe(sent.manifestSha256)
+    const address = pathToFileURL(named).href
+    const mine = ownSettings(root)
+    try {
+      // 1. a remote of the very name of the address, which leads to the other place
+      mine.set(`remote.${address}.url`, other)
+      // (git by itself, handed that address, reads the other place)
+      expect(spawnSync('git', ['ls-remote', address, `refs/heads/${BRANCH}`]).stdout.toString('utf8')).toContain(there.head)
+      const w = watched()
+      const sums = await P.sums({ repo: address, branch: BRANCH, scratch: path.join(root, 's1'), git: w.git })
+      expect(sums).toMatchObject({ ok: true, state: 'DONE', head: sent.head, manifestSha256: sent.manifestSha256 })
+      const out = path.join(root, 'out', 'One.mp4')
+      expect((await P.join({ repo: address, branch: BRANCH, name: 'One.mp4', out, scratch: path.join(root, 's2'), git: w.git })).ok).toBe(true)
+      expect(fs.readFileSync(out).equals(f.files.get('One.mp4')!)).toBe(true)
+      for (const a of [...w.of('ls-remote'), ...w.of('fetch')]) expect(a).not.toContain(address)
+      // 2. a program for fetches that hands out the other place, whatever folder it is handed
+      mine.clear()
+      mine.set('remote.origin.uploadpack', `git-upload-pack '${forShell(other)}' #`)
+      const w2 = watched()
+      expect(await P.sums({ repo: named, branch: BRANCH, scratch: path.join(root, 's3'), git: w2.git })).toMatchObject({ ok: true, state: 'DONE', head: sent.head, manifestSha256: sent.manifestSha256 })
+      const out2 = path.join(root, 'out', 'One-2.mp4')
+      expect((await P.join({ repo: named, branch: BRANCH, name: 'One.mp4', out: out2, scratch: path.join(root, 's4'), git: w2.git })).ok).toBe(true)
+      expect(fs.readFileSync(out2).equals(f.files.get('One.mp4')!)).toBe(true)
+      for (const a of [...w2.of('ls-remote'), ...w2.of('fetch')]) expect(a).toContain('--upload-pack=git-upload-pack')
+      expect(w2.of('fetch').length).toBeGreaterThan(1)
+    } finally {
+      mine.end()
+    }
+  })
+
+  it('a promise to fetch by itself that stands in those settings ends the call before anything is fetched, with a line that names the setting', async () => {
+    const s = await theSending()
+    const root = room()
+    const other = makeOrigin(root, 'other.git')
+    const out = path.join(root, 'o.mp4')
+    const mine = ownSettings(root)
+    try {
+      mine.set('remote.upstream.url', other)
+      mine.set('remote.upstream.promisor', 'true')
+      const before = fs.readFileSync(mine.file)
+      const w = watched()
+      const runs = [
+        () => P.sums({ repo: s.origin, branch: BRANCH, scratch: path.join(root, 's1'), git: w.git }),
+        () => P.join({ repo: s.origin, branch: BRANCH, name: 'Exactly Three Parts.mp4', out, scratch: path.join(root, 's2'), git: w.git }),
+      ]
+      for (const run of runs) {
+        const e = await refused(run())
+        expect(e.code).toBe(P.CODE.GIT)
+        expect(e.message).toContain('(remote.upstream.promisor) lets git fetch missing files by itself')
+        expect(e.message).toContain('Nothing was fetched')
+      }
+      // origin was not asked for anything
+      expect([w.of('ls-remote'), w.of('fetch')]).toEqual([[], []])
+      expect(fs.existsSync(out)).toBe(false)
+      expect(fs.readFileSync(mine.file).equals(before)).toBe(true)
+      const r = cli(['sums', '--repo', s.origin, '--branch', BRANCH])
+      expect(r.code).toBe(40)
+      expect(r.err).toContain('remote.upstream.promisor')
+      // a setting that says no is no promise
+      mine.clear()
+      mine.set('remote.upstream.url', other)
+      mine.set('remote.upstream.promisor', 'false')
+      expect(await P.sums({ repo: s.origin, branch: BRANCH, scratch: path.join(root, 's3') })).toMatchObject({ ok: true, state: 'DONE', manifestSha256: s.result.manifestSha256 })
+    } finally {
+      mine.end()
+    }
+  })
+})
+
 describe('film-parts: what git writes down about its own calls', () => {
   it('no record of git\'s own calls is taken over from the machine: a call writes none, into a file or beside its own lines', async () => {
     const s = await theSending()
@@ -2580,9 +3193,21 @@ describe('film-parts: the room on the disk', () => {
     const w2 = watched()
     const e2 = await refused(P.join({ repo: origin, branch: BRANCH, name: 'One.mp4', out, scratch, git: w2.git, free: unread }))
     expect(e2.code).toBe(P.CODE.ROOM)
-    expect(e2.message).toContain(`the free room of ${root} cannot be read`)
-    // the head and the four small files were fetched, and no part
-    expect(w2.of('fetch').length).toBe(4)
+    // the scratch place comes first: through it the head and the manifest are read
+    expect(e2.message).toContain(`the free room of ${scratch}${path.sep}`)
+    expect(e2.message).toContain('cannot be read')
+    // origin was not asked for anything, and nothing was begun at the target
+    expect(w2.of('fetch')).toEqual([])
+    expect(w2.of('ls-remote')).toEqual([])
+    expect(fs.existsSync(`${out}.unfinished`)).toBe(false)
+    expect(fs.existsSync(out)).toBe(false)
+    // the scratch place can be read and the target's folder cannot: the head and the small files are fetched, no part
+    const w3 = watched()
+    const targetUnread = (dir: string) => (path.resolve(dir).startsWith(scratch) ? 1e12 : null)
+    const e2b = await refused(P.join({ repo: origin, branch: BRANCH, name: 'One.mp4', out, scratch, git: w3.git, free: targetUnread }))
+    expect(e2b.code).toBe(P.CODE.ROOM)
+    expect(e2b.message).toContain(`the free room of ${root} cannot be read`)
+    expect(w3.of('fetch').length).toBe(4)
     expect(fs.statSync(`${out}.unfinished`).size).toBe(0)
     expect(fs.existsSync(out)).toBe(false)
     // the scratch place on another disk than the target: its room must be read as well
@@ -2611,6 +3236,178 @@ describe('film-parts: the room on the disk', () => {
     // nothing of the two calls is left in the scratch place
     expect(fs.readdirSync(scratch)).toEqual([])
     expect(await P.sums({ repo: s.origin, branch: BRANCH, scratch, free: () => need })).toMatchObject({ ok: true, state: 'DONE' })
+  })
+})
+
+const MIB = 1024 * 1024
+/** A new head of the branch on which one file is a large one. It is stored as it is: no time goes into packing it small. */
+function largeOnBranch(origin: string, at: string, bytes: Buffer, branch = BRANCH): string {
+  const oids = treeAt(origin, `refs/heads/${branch}`)
+  oids.set(at, g(origin, ['-c', 'core.compression=0', 'hash-object', '-w', '--stdin'], bytes).trim())
+  const commit = g(origin, ['commit-tree', writeTree(origin, oids), '-p', headOf(origin, branch)!, '-m', 'changed by a test']).trim()
+  g(origin, ['update-ref', `refs/heads/${branch}`, commit])
+  return commit
+}
+/** A new head of the branch whose commit carries `bytes` of words that cannot be packed much smaller: a head that is large by itself. */
+function largeHead(origin: string, bytes: number, branch = BRANCH): string {
+  const parent = headOf(origin, branch)!
+  const tree = g(origin, ['rev-parse', `${parent}^{tree}`]).trim()
+  const who = 'test <test@example.invalid> 1700000000 +0000'
+  const text = `tree ${tree}\nparent ${parent}\nauthor ${who}\ncommitter ${who}\n\n${randomBytes(Math.ceil((bytes * 3) / 4)).toString('base64')}\n`
+  const commit = g(origin, ['-c', 'core.compression=0', 'hash-object', '-t', 'commit', '-w', '--stdin'], text).trim()
+  g(origin, ['update-ref', `refs/heads/${branch}`, commit])
+  return commit
+}
+/** git as it is. Of every fetch it notes whether it was ended at a bound, and how many bytes its folder held when it came back. */
+function measured() {
+  const calls: string[][] = []
+  const fetches: { args: string[]; over: boolean; bytes: number }[] = []
+  const git: Git = async (args, o) => {
+    calls.push(args)
+    const r: any = await P.runGit(args, o)
+    if (word(args) === 'fetch') fetches.push({ args, over: r.over === true, bytes: P.dirBytes(o.gitDir) })
+    return r
+  }
+  /** The calls that hand out the bytes of a file. */
+  const handedOut = () => calls.filter((a) => word(a) === 'cat-file' && a.includes('blob'))
+  return { git, calls, fetches, handedOut }
+}
+
+describe('film-parts: what is fetched and read before a manifest is known has bounds of its own', () => {
+  it('the room is looked at before the first fetch: 64 MiB free in the scratch place before sums or join ask origin for anything, and in the parts folder before send reads a branch that stands on origin (code 13)', async () => {
+    const s = await theSending()
+    const root = room()
+    const scratch = path.join(root, 'scratch')
+    const out = path.join(root, 'out.mp4')
+    const short = () => P.ROOM_MARGIN - 1
+    const name = [...s.f.files.keys()][0]
+    for (const call of [(git: Git) => P.sums({ repo: s.origin, branch: BRANCH, scratch, git, free: short }), (git: Git) => P.join({ repo: s.origin, branch: BRANCH, name, out, scratch, git, free: short })]) {
+      const w = watched()
+      const e = await refused(call(w.git))
+      expect(e.code).toBe(P.CODE.ROOM)
+      expect(e.message).toContain(`has ${P.ROOM_MARGIN - 1} bytes free; ${P.ROOM_MARGIN} must be free there before anything is fetched`)
+      expect(e.message).toContain('Nothing was fetched')
+      // origin was not asked for anything: not for its names, not for its head
+      expect(w.of('ls-remote')).toEqual([])
+      expect(w.of('fetch')).toEqual([])
+    }
+    expect(fs.existsSync(`${out}.unfinished`)).toBe(false)
+    expect(fs.readdirSync(scratch)).toEqual([])
+    // with one byte more the same lines go on to the manifest, and ask then for the room of a part
+    const e = await refused(P.sums({ repo: s.origin, branch: BRANCH, scratch, free: () => P.ROOM_MARGIN }))
+    expect(e.code).toBe(P.CODE.ROOM)
+    expect(e.message).toContain(`sums needs ${P.ROOM_MARGIN + PART} there (one part and ${P.ROOM_MARGIN} beside)`)
+
+    // send, from a parts folder that does not know the head of origin: the head must be fetched to be read
+    const clone = path.join(root, 'parts')
+    const w = watched()
+    const e2 = await refused(sendIt(s.f, s.origin, clone, { git: w.git, free: short }).run)
+    expect(e2.code).toBe(P.CODE.ROOM)
+    expect(e2.message).toContain(`the parts folder ${clone} has ${P.ROOM_MARGIN - 1} bytes free; ${P.ROOM_MARGIN} must be free there before the head of ${BRANCH} is fetched`)
+    expect(w.of('fetch')).toEqual([])
+    expect(w.of('push')).toEqual([])
+  })
+
+  it('a manifest that is larger than any of this tool is not fetched to its end: the fetch is ended at its bound, and not a byte of the file is read (code 30)', async () => {
+    const { origin } = await ownOrigin()
+    const root = room()
+    const scratch = path.join(root, 'scratch')
+    // 96 MiB that cannot be packed smaller
+    largeOnBranch(origin, P.MANIFEST_PATH, randomBytes(96 * MIB))
+    const m = measured()
+    const e = await refused(P.sums({ repo: origin, branch: BRANCH, scratch, git: m.git }))
+    expect(e.code).toBe(P.CODE.MANIFEST)
+    expect(e.message).toContain(`no ${P.MANIFEST_PATH} of this tool is larger than ${P.SMALL_MOST} bytes, and origin sent more than ${P.SMALL_MOST + P.FETCH_BESIDE} bytes for this one, and the fetch was ended there`)
+    expect(e.message).toContain('Not a byte of it was read, and no part was fetched')
+    // the head, and then the manifest: ended at the bound, long before its end
+    expect(m.fetches.length).toBe(2)
+    expect(m.fetches[1].over).toBe(true)
+    expect(m.fetches[1].bytes).toBeLessThan(48 * MIB)
+    expect(m.handedOut()).toEqual([])
+    expect(fs.readdirSync(scratch)).toEqual([])
+  })
+
+  it('a manifest that comes small and is large when read is asked for its size first: not a byte of it is read (code 30)', async () => {
+    const { origin } = await ownOrigin()
+    const root = room()
+    const scratch = path.join(root, 'scratch')
+    // 20 MiB of one byte: a far end packs that into a few thousand bytes
+    largeOnBranch(origin, P.MANIFEST_PATH, Buffer.alloc(20 * MIB, 0x20))
+    const m = measured()
+    const e = await refused(P.sums({ repo: origin, branch: BRANCH, scratch, git: m.git }))
+    expect(e.code).toBe(P.CODE.MANIFEST)
+    expect(e.message).toContain(`no ${P.MANIFEST_PATH} of this tool is larger than ${P.SMALL_MOST} bytes, and this one has ${20 * MIB} bytes. Not a byte of it was read`)
+    // it was fetched whole, and small: the watch over the folder had nothing to end
+    expect(m.fetches.length).toBe(2)
+    expect(m.fetches[1].over).toBe(false)
+    expect(m.fetches[1].bytes).toBeLessThan(MIB)
+    expect(m.handedOut()).toEqual([])
+    expect(fs.readdirSync(scratch)).toEqual([])
+    // the same for the finished mark, behind a manifest that is the tool's own
+    const two = await ownOrigin()
+    largeOnBranch(two.origin, P.DONE_PATH, Buffer.alloc(20 * MIB, 0x20))
+    const e2 = await refused(P.sums({ repo: two.origin, branch: BRANCH, scratch }))
+    expect(e2.code).toBe(P.CODE.MANIFEST)
+    expect(e2.message).toContain(`no ${P.DONE_PATH} of this tool is larger than ${P.SMALL_MOST} bytes, and this one has ${20 * MIB} bytes`)
+  })
+
+  it('a head that is large by itself is not fetched to its end, at either end: the receiving end says code 30, the sending end code 24, and nothing of it stays', async () => {
+    const { origin, f } = await ownOrigin()
+    const root = room()
+    const scratch = path.join(root, 'scratch')
+    const before = headOf(origin)
+    // a last commit with 80 MiB of words; a far end packs them into some 60 MiB
+    const head = largeHead(origin, 80 * MIB)
+    const m = measured()
+    const e = await refused(P.sums({ repo: origin, branch: BRANCH, scratch, git: m.git }))
+    expect(e.code).toBe(P.CODE.MANIFEST)
+    expect(e.message).toContain(`is no sending of this tool: its head (its last commit and its lists of names) brings more than ${P.TIP_MOST} bytes, and the fetch was ended there`)
+    expect(m.fetches.length).toBe(1)
+    expect(m.fetches[0].over).toBe(true)
+    expect(m.fetches[0].bytes).toBeLessThan(40 * MIB)
+    expect(fs.readdirSync(scratch)).toEqual([])
+
+    const clone = path.join(root, 'parts')
+    const m2 = measured()
+    const e2 = await refused(sendIt(f, origin, clone, { git: m2.git }).run)
+    expect(e2.code).toBe(P.CODE.FOREIGN)
+    expect(e2.message).toContain(`has a head (its last commit and its lists of names) that brings more than ${P.TIP_MOST} bytes, which no branch of this tool has; the fetch of it was ended there. Nothing on it is changed`)
+    expect(m2.fetches.length).toBe(1)
+    expect(m2.fetches[0].over).toBe(true)
+    expect(m2.fetches[0].bytes).toBeLessThan(40 * MIB)
+    // nothing of it stays in the parts folder, and origin stands where it stood
+    expect(fs.readdirSync(path.join(clone, '.git', 'objects', 'pack'))).toEqual([])
+    expect(headOf(origin)).toBe(head)
+    expect(head).not.toBe(before)
+  })
+
+  it('lists of names that are written short and read long are read to their bound and no further, at either end (codes 30 and 24)', async () => {
+    const { origin, f } = await ownOrigin()
+    const root = room()
+    const scratch = path.join(root, 'scratch')
+    // one list of 1,000 names, named 500 times in a second, which is named twice on the branch: a million names
+    // and some 80 MiB when git prints them, from lists that take a few thousand bytes on the way
+    const blob = g(origin, ['hash-object', '-w', '--stdin'], 'x').trim()
+    const pad = (i: number) => String(i).padStart(4, '0')
+    const inner = g(origin, ['mktree'], Array.from({ length: 1000 }, (_, i) => `100644 blob ${blob}\tname-${pad(i)}-${'n'.repeat(40)}`).join('\n') + '\n').trim()
+    const outer = g(origin, ['mktree'], Array.from({ length: 500 }, (_, i) => `040000 tree ${inner}\tlist-${pad(i)}`).join('\n') + '\n').trim()
+    const top = g(origin, ['ls-tree', `refs/heads/${BRANCH}`]) + `040000 tree ${outer}\tparts-a\n040000 tree ${outer}\tparts-b\n`
+    const head = g(origin, ['commit-tree', g(origin, ['mktree'], top).trim(), '-p', headOf(origin)!, '-m', 'changed by a test']).trim()
+    g(origin, ['update-ref', `refs/heads/${BRANCH}`, head])
+    const m = measured()
+    const e = await refused(P.sums({ repo: origin, branch: BRANCH, scratch, git: m.git }))
+    expect(e.code).toBe(P.CODE.MANIFEST)
+    expect(e.message).toContain(`is no sending of this tool: its lists of names are longer than ${P.TIP_MOST} bytes`)
+    // the head came whole and small; nothing else was fetched
+    expect(m.fetches.length).toBe(1)
+    expect(m.fetches[0].over).toBe(false)
+    expect(m.fetches[0].bytes).toBeLessThan(MIB)
+
+    const clone = path.join(root, 'parts')
+    const e2 = await refused(sendIt(f, origin, clone).run)
+    expect(e2.code).toBe(P.CODE.FOREIGN)
+    expect(e2.message).toContain(`has lists of names that are longer than ${P.TIP_MOST} bytes, which no branch of this tool has. Nothing on it is changed`)
+    expect(headOf(origin)).toBe(head)
   })
 })
 
@@ -2887,5 +3684,445 @@ describe('film-parts: one send in a parts folder', () => {
     expect(e2.code).toBe(P.CODE.BUSY)
     expect(e2.message).toContain('names a send on another machine (othermachine, process 4242')
     expect(fs.readFileSync(mark, 'utf8')).toBe(theirs)
+  })
+})
+
+describe('film-parts: a folder of its own is taken away with all that still arrives in it', () => {
+  it('a program that is not gone yet writes into the scratch folder while it is removed: the removal begins again, the call keeps its answer, and nothing stays', async () => {
+    const { origin } = await theSending()
+    const root = room()
+    const scratch = path.join(root, 'scratch')
+    // a program of its own that writes files into a folder as fast as it can for 700 ms, or to the system's first no
+    const writer = path.join(root, 'writer.mjs')
+    fs.writeFileSync(writer, `import fs from 'node:fs'\nimport path from 'node:path'\nconst [dir, done] = process.argv.slice(2)\nconst end = Date.now() + 700\nlet n = 0\ntry {\n  while (Date.now() < end) fs.writeFileSync(path.join(dir, 'late-' + n++), 'x')\n} catch {}\nfs.writeFileSync(done, String(n))\n`)
+    const count = path.join(root, 'writer.count')
+    let ended: Promise<unknown> = Promise.resolve()
+    // the fetch of the head is answered with a refused sign in, and what it "started" goes on writing into its folder
+    let fetches = 0
+    const git: Git = async (args, o) => {
+      if (word(args) !== 'fetch' || ++fetches !== 1) return P.runGit(args, o)
+      const pack = path.join(o.gitDir, 'objects', 'pack')
+      const child = spawn(process.execPath, [writer, pack, count], { stdio: 'ignore' })
+      ended = new Promise((r) => child.once('exit', r))
+      for (const end = Date.now() + 20_000; Date.now() < end && !fs.existsSync(path.join(pack, 'late-0')); ) await new Promise((r) => setTimeout(r, 5))
+      return gitFails('fatal: Authentication failed for \'https://example.invalid/films.git/\'')
+    }
+    const t0 = Date.now()
+    const e = await refused(P.sums({ repo: origin, branch: BRANCH, scratch, git }))
+    const took = Date.now() - t0
+    await ended
+    // the call's own answer, and not the system's word about a folder that was not empty
+    expect(e.code).toBe(P.CODE.ACCESS)
+    expect(e.code).toBe(20)
+    expect(e.message).toMatch(/^no access to /)
+    expect(e.message).not.toMatch(/ENOTEMPTY|could not be taken away/)
+    // files did arrive while the folder was being removed, and not one of them is left
+    expect(Number(fs.readFileSync(count, 'utf8'))).toBeGreaterThan(1)
+    expect(took).toBeLessThan(10_000)
+    expect(fs.readdirSync(scratch)).toEqual([])
+  })
+})
+
+/**
+ * A folder that the system will not let go, and the call that lets it go again. Windows does not remove a folder
+ * in which a program stands; elsewhere a folder that may not be written in keeps what it holds.
+ */
+function holdFolder(dir: string): () => Promise<void> {
+  if (process.platform === 'win32') {
+    const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 600000)'], { cwd: dir, stdio: 'ignore' })
+    return async () => {
+      const ended = new Promise((r) => child.once('exit', r))
+      child.kill()
+      await ended
+    }
+  }
+  fs.chmodSync(dir, 0o555)
+  return async () => fs.chmodSync(dir, 0o755)
+}
+
+describe('film-parts: tidying up never takes the place of a call\'s answer', () => {
+  // (a folder cannot be held against the one who may do everything)
+  const can = process.platform === 'win32' || process.getuid?.() !== 0
+
+  it.runIf(can)('a scratch folder that the system does not let go stays and is named beside the answer: DONE stays DONE, a refusal keeps its code and its line', async () => {
+    const { origin, f } = await theSending()
+    const root = room()
+    const scratch = path.join(root, 'scratch')
+    const name = 'Snow Globe - With Prompt - 3840x2160.mp4'
+    const releases: (() => Promise<void>)[] = []
+    /** git as it is; after its fetch number `at` the folder that this fetch filled is held */
+    const holding = (at: number): Git => {
+      let fetches = 0
+      return async (args, o) => {
+        const r = await P.runGit(args, o)
+        if (word(args) === 'fetch' && ++fetches === at) releases.push(holdFolder(path.join(o.gitDir, 'objects')))
+        return r
+      }
+    }
+    try {
+      // 1. sums proves every part and says DONE; the folder that stayed is named beside it, and it is there
+      const r: any = await P.sums({ repo: origin, branch: BRANCH, scratch, git: holding(1), tidyMs: 300 })
+      expect(r).toMatchObject({ ok: true, state: 'DONE', parts: 8, partsProven: 8 })
+      expect(r.note).toMatch(/^the scratch folder .* could not be taken away: the system says E[A-Z]+ at [a-z]+\. It stays where it is, which costs room and nothing else$/)
+      expect(r.leftBehind.length).toBe(1)
+      expect(r.note).toContain(r.leftBehind[0])
+      expect(fs.existsSync(path.join(r.leftBehind[0], 'tip', 'objects'))).toBe(true)
+
+      // 2. a refusal keeps its own code and its own line; what stayed is said behind it
+      const e = await refused(P.sums({ repo: origin, branch: BRANCH, scratch, manifestSha256: '0'.repeat(64), git: holding(1), tidyMs: 300 }))
+      expect(e.code).toBe(P.CODE.MANIFEST)
+      expect(e.code).toBe(30)
+      expect(e.message).toMatch(/^the branch .* holds the manifest [0-9a-f]{64}, not the manifest 0{64} that was named/)
+      expect(e.message).toMatch(/No part of it was fetched\. the scratch folder .* could not be taken away: the system says E[A-Z]+ at [a-z]+\./)
+      expect((e.more as any).leftBehind.length).toBe(1)
+
+      // 3. join: the film is whole and named, DONE, and the folder that stayed is named beside it
+      const out = path.join(root, 'with.mp4')
+      const j: any = await P.join({ repo: origin, branch: BRANCH, name, out, scratch, git: holding(1), tidyMs: 300 })
+      expect(j).toMatchObject({ ok: true, state: 'DONE', partsFetched: 4 })
+      expect(j.note).toMatch(/could not be taken away/)
+      expect(fs.readFileSync(out).equals(f.files.get(name)!)).toBe(true)
+      expect(fs.readdirSync(root).filter((n) => n.startsWith('with.mp4'))).toEqual(['with.mp4'])
+
+      // 4. the command beside it, in a scratch place where nothing is held: code 0, DONE, and no note
+      const c = cli(['sums', '--repo', origin, '--branch', BRANCH, '--scratch', path.join(root, 'scratch-cli')])
+      expect(c.code).toBe(0)
+      expect(c.last).toMatchObject({ ok: true, state: 'DONE' })
+      expect(c.last.note).toBeUndefined()
+
+      // 5. the folder of one part that is not let go: that part counts, and no further part is fetched beside it
+      //    (fetches: the head, the manifest, the finished mark, vercel.json, then the parts)
+      const out2 = path.join(root, 'again.mp4')
+      const w = watched()
+      const first = holding(5)
+      const e5 = await refused(P.join({ repo: origin, branch: BRANCH, name, out: out2, scratch, git: (args, o) => (w.calls.push(args), first(args, o)), tidyMs: 300 }))
+      expect(e5.code).toBe(P.CODE.DISK)
+      expect(e5.code).toBe(42)
+      expect(e5.message).toMatch(/^the folder of one fetched file, .* could not be taken away: the system says E[A-Z]+ at [a-z]+\. It stays where it is, which costs room and nothing else\. No further file is fetched beside it: one part at a time stands in the scratch place\. Nothing that was proven is lost; call the same line again/)
+      expect(w.of('fetch').length).toBe(5)
+      // the part that was fetched and proven stands in the unfinished file
+      expect(fs.readFileSync(`${out2}.unfinished`).equals(f.files.get(name)!.subarray(0, PART))).toBe(true)
+      // the system lets go: the same line goes on behind that part
+      for (const release of releases.splice(0)) await release()
+      const j2: any = await P.join({ repo: origin, branch: BRANCH, name, out: out2, scratch })
+      expect(j2).toMatchObject({ ok: true, state: 'DONE', partsResumed: 1, partsFetched: 3 })
+      expect(j2.note).toBeUndefined()
+      expect(fs.readFileSync(out2).equals(f.files.get(name)!)).toBe(true)
+    } finally {
+      for (const release of releases) await release()
+    }
+  })
+
+  it.runIf(can)('send: the folder through which another manifest was read stays when the system holds it; the sending goes on to DONE, and a later call that needs that folder says so with code 42', async () => {
+    const { root, origin, result } = await sentThree()
+    const releases: (() => Promise<void>)[] = []
+    /** git as it is; the folder that the fetch of a manifest filled is held */
+    const holding: Git = async (args, o) => {
+      const r = await P.runGit(args, o)
+      if (word(args) === 'fetch' && path.basename(o.gitDir) === 'film-parts-read' && !releases.length) releases.push(holdFolder(path.join(o.gitDir, 'objects')))
+      return r
+    }
+    try {
+      // a new sending from a parts folder that never saw the one before: its manifest is read from origin
+      const second = makeFilm(root, { 'Second Take.mp4': randomBytes(2 * PART + 1) }, 'film-2')
+      const clone = path.join(root, 'parts-2')
+      const r: any = await sendIt(second, origin, clone, { git: holding, tidyMs: 300 }).run
+      expect(releases.length).toBe(1)
+      expect(r).toMatchObject({ ok: true, state: 'DONE', parts: 3, whole: true })
+      expect(r.note).toMatch(/^the folder through which the manifest that stood on the branch was read, .*film-parts-read could not be taken away: the system says E[A-Z]+ at [a-z]+\./)
+      expect(r.leftBehind).toEqual([path.join(clone, '.git', 'film-parts-read')])
+      expect(g(origin, ['merge-base', '--is-ancestor', result.head, r.head])).toBe('')
+      expect(await P.sums({ repo: origin, branch: BRANCH })).toMatchObject({ ok: true, state: 'DONE', parts: 3 })
+      // the same line again needs no such folder: nothing is sent, DONE, no note
+      const again: any = await sendIt(second, origin, clone, { tidyMs: 300 }).run
+      expect(again).toMatchObject({ ok: true, state: 'DONE', sent: { pushes: 0 } })
+      expect(again.note).toBeUndefined()
+      // a third sending from a folder that holds the held one: it cannot read through it, says so, and sends nothing
+      const third = makeFilm(root, { 'Third Take.mp4': randomBytes(PART + 7) }, 'film-3')
+      g(path.join(clone, '.git'), ['update-ref', '-d', `refs/heads/${BRANCH}`])
+      for (const oid of new Set(treeAt(origin, r.head).values())) fs.rmSync(path.join(clone, '.git', 'objects', oid.slice(0, 2), oid.slice(2)), { force: true })
+      const head = headOf(origin)
+      const w = watched()
+      const e = await refused(sendIt(third, origin, clone, { git: w.git, tidyMs: 300 }).run)
+      expect(e.code).toBe(P.CODE.DISK)
+      expect(e.code).toBe(42)
+      expect(e.message).toMatch(/film-parts-read could not be taken away: the system says E[A-Z]+ at [a-z]+\. .*A call before left it, and the manifest that stands on film\/4k-parts must be read through a fresh one: nothing is sent/)
+      expect(w.of('push').length).toBe(0)
+      expect(headOf(origin)).toBe(head)
+      // the system lets go: the same line sends
+      for (const release of releases.splice(0)) await release()
+      const r3: any = await sendIt(third, origin, clone).run
+      expect(r3).toMatchObject({ ok: true, state: 'DONE', parts: 2, whole: true })
+      expect(r3.note).toBeUndefined()
+      expect(fs.existsSync(path.join(clone, '.git', 'film-parts-read'))).toBe(false)
+    } finally {
+      for (const release of releases) await release()
+    }
+  })
+})
+
+describe('film-parts: a program that was told to end is seen to be gone before its answer is given', () => {
+  /**
+   * A program for git to start (as an alias of git, through git's own sh): it starts one more of itself, says
+   * "ready" when that one stands, and waits. The one it started does not go when it is asked to. `within` the
+   * call's group it writes to the disk without a pause, so that the system lets it go only between two of its
+   * writes; `apart` from the group it only holds the pipes of the call.
+   */
+  const stage = (root: string, how: 'within' | 'apart') => {
+    const dir = path.join(root, how)
+    fs.mkdirSync(dir)
+    const script = path.join(root, 'hold.mjs')
+    fs.writeFileSync(
+      script,
+      [
+        `import { spawn } from 'node:child_process'`,
+        `import fs from 'node:fs'`,
+        `import path from 'node:path'`,
+        `const [dir, how, role] = process.argv.slice(2)`,
+        `if (role === 'inner') {`,
+        `  for (const s of ['SIGTERM', 'SIGHUP', 'SIGINT']) process.on(s, () => {})`,
+        `  const fd = fs.openSync(path.join(dir, 'busy'), 'w')`,
+        `  const block = Buffer.alloc(32 * 1024 * 1024, 1)`,
+        `  fs.writeFileSync(path.join(dir, 'inner.pid'), String(process.pid))`,
+        `  if (how === 'apart') setTimeout(() => process.exit(0), 120000)`,
+        `  else`,
+        `    for (const until = Date.now() + 120000; Date.now() < until; ) {`,
+        `      fs.writeSync(fd, block, 0, block.length, 0)`,
+        `      fs.fsyncSync(fd)`,
+        `    }`,
+        `} else {`,
+        `  spawn(process.execPath, [process.argv[1], dir, how, 'inner'], { stdio: ['ignore', 'inherit', 'inherit'], detached: how === 'apart' })`,
+        `  fs.writeFileSync(path.join(dir, 'outer.pid'), String(process.pid))`,
+        `  const wait = setInterval(() => {`,
+        `    if (!fs.existsSync(path.join(dir, 'inner.pid'))) return`,
+        `    clearInterval(wait)`,
+        `    process.stderr.write('ready\\n')`,
+        `  }, 20)`,
+        `  setTimeout(() => process.exit(0), 120000)`,
+        `}`,
+        '',
+      ].join('\n'),
+    )
+    const unix = (p: string) => p.replace(/\\/g, '/')
+    const pid = (who: string) => Number(fs.readFileSync(path.join(dir, `${who}.pid`), 'utf8'))
+    return { args: ['-c', `alias.hold=!"${unix(process.execPath)}" "${unix(script)}" "${unix(dir)}" ${how}`, 'hold'], pid }
+  }
+
+  it('a program that gives no sign is ended with all it started, and the answer comes when all of it is gone: not at the telling', async () => {
+    const root = room()
+    const s = stage(root, 'within')
+    const r: any = await P.runGit(s.args, { stallMs: 4000 })
+    // read at once, before anything else can pass: what the call started is gone when its answer is there
+    const left = [s.pid('outer'), s.pid('inner')].filter((pid) => !gone(pid))
+    expect(r.stderr).toContain('ready')
+    expect(r).toMatchObject({ code: -1, stalled: true, timeUp: false })
+    expect(left).toEqual([])
+    expect(r.endSeen).toBe(true)
+    // a program that ends by itself carries no such word
+    const plain: any = await P.runGit(['--version'])
+    expect(plain.code).toBe(0)
+    expect('endSeen' in plain).toBe(false)
+  })
+
+  // (Windows ends a tree and knows no group that could be looked at; what stands apart there holds a pipe or is not seen)
+  it.runIf(process.platform !== 'win32')('what cannot be seen to be gone is waited for only so long, and then said: the answer does not claim an end it did not see', async () => {
+    const root = room()
+    const s = stage(root, 'apart')
+    const t0 = Date.now()
+    const r: any = await P.runGit(s.args, { stallMs: 4000 })
+    const took = Date.now() - t0
+    const inner = s.pid('inner')
+    try {
+      expect(r).toMatchObject({ code: -1, stalled: true })
+      // the program that stood apart from the call's group lives on and holds the pipe: its end was not seen
+      expect(gone(inner)).toBe(false)
+      expect(gone(s.pid('outer'))).toBe(true)
+      expect(r.endSeen).toBe(false)
+      // the wait has its bound: the stall time, then the look for the end, and no more
+      expect(took).toBeGreaterThanOrEqual(4000 + P.SEEN_MS)
+      expect(took).toBeLessThan(4000 + P.END_MS + P.SEEN_MS + 3000)
+    } finally {
+      try {
+        process.kill(inner, 'SIGKILL')
+      } catch {
+        // gone already
+      }
+    }
+    expect(await goneWithin(inner, 3000)).toBe(true)
+
+    // and the words of a call say it: a fetch that was ended and not seen to be gone
+    const { origin } = await theSending()
+    const unseen: Git = async (args, o) => (word(args) === 'fetch' ? { code: -1, stdout: Buffer.alloc(0), stderr: '', stalled: true, timeUp: false, atWord: false, missing: false, endSeen: false } : P.runGit(args, o))
+    const e = await refused(P.sums({ repo: origin, branch: BRANCH, scratch: path.join(root, 'scratch'), git: unseen, tries: 1 }))
+    expect(e.code).toBe(P.CODE.FETCH)
+    expect(e.message).toContain(`it gave no sign and was ended; whether all that it had started is gone could not be seen within ${P.SEEN_MS / 1000} s`)
+    const seen: Git = async (args, o) => (word(args) === 'fetch' ? { code: -1, stdout: Buffer.alloc(0), stderr: '', stalled: true, timeUp: false, atWord: false, missing: false, endSeen: true } : P.runGit(args, o))
+    const e2 = await refused(P.sums({ repo: origin, branch: BRANCH, scratch: path.join(root, 'scratch'), git: seen, tries: 1 }))
+    expect(e2.message).toContain('it gave no sign and was ended with all that it had started.')
+    expect(e2.message).not.toContain('could not be seen')
+  })
+
+  it.runIf(process.platform === 'linux')('one that has ended and only waits to be taken off the list counts as gone', async () => {
+    // a group of one: its leader is ended, and this process does not take it off the list while it stands in this line
+    const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { detached: true, stdio: 'ignore' })
+    const ended = new Promise((r) => child.once('exit', r))
+    await new Promise((r) => setTimeout(r, 300))
+    expect(P.groupEnded(child.pid!)).toBe(false)
+    process.kill(child.pid!, 'SIGKILL')
+    const stat = () => fs.readFileSync(`/proc/${child.pid}/stat`, 'utf8')
+    const state = (text: string) => text.slice(text.lastIndexOf(')') + 2, text.lastIndexOf(')') + 3)
+    for (const end = Date.now() + 5000; Date.now() < end && state(stat()) !== 'Z'; );
+    expect(state(stat())).toBe('Z')
+    // it still answers a signal, and it is gone all the same
+    expect(() => process.kill(-child.pid!, 0)).not.toThrow()
+    expect(P.groupEnded(child.pid!)).toBe(true)
+    await ended
+    expect(P.groupEnded(child.pid!)).toBe(true)
+  })
+})
+
+describe('film-parts: a mark changes hands under the right to it, and is never away from its name', () => {
+  const name = 'Snow Globe - With Prompt - 3840x2160.mp4'
+  // processes of this machine by their numbers: one that is there, two that have ended
+  const LIVING = 2147480001
+  const GONE = 2147480002
+  const GONE2 = 2147480003
+  const line = (pid: number, host = P.HOST) => `${host} ${pid} 2026-12-02T22:54:00.000Z\n`
+  const alive = (pid: number) => pid === LIVING
+  /** What stands at a name, so that a touch of any kind shows: its bytes, the file it is, its names, and when it last changed. */
+  const seen = (p: string) => {
+    const st = fs.lstatSync(p, { bigint: true })
+    return { text: st.isFile() ? fs.readFileSync(p, 'utf8') : null, ino: st.ino, nlink: st.nlink, ctimeNs: st.ctimeNs, mtimeNs: st.mtimeNs }
+  }
+  /** A target in a folder of its own, and what stands beside it. */
+  const target = (root: string, folder: string) => {
+    fs.mkdirSync(path.join(root, folder))
+    const out = path.join(root, folder, 'with.mp4')
+    return { out, mark: `${out}.unfinished.lock`, beside: () => fs.readdirSync(path.join(root, folder)).sort() }
+  }
+
+  it('a mark that another call took over a moment before is not touched: the second call ends with code 39, and the mark was never moved', async () => {
+    const { origin } = await theSending()
+    const root = room()
+    const t = target(root, 'a')
+    fs.writeFileSync(t.mark, line(GONE))
+    // between this call's look at the mark and its taking over, another call has taken the mark over (as this tool
+    // does it: its own line, put in the place of the old one in one step)
+    let before: ReturnType<typeof seen> | null = null
+    const racing = (pid: number) => {
+      if (pid === GONE && !before) {
+        fs.writeFileSync(path.join(root, 'other'), line(LIVING))
+        fs.renameSync(path.join(root, 'other'), t.mark)
+        before = seen(t.mark)
+        // (the system's clock for a file's changes is coarse: a touch after this pause shows in it)
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 60)
+      }
+      return pid === LIVING
+    }
+    const e = await refused(P.join({ repo: origin, branch: BRANCH, name, out: t.out, scratch: path.join(root, 'scratch'), alive: racing }))
+    expect(e.code).toBe(P.CODE.BUSY)
+    expect(e.code).toBe(39)
+    expect(e.message).toContain(`another join is at work on ${t.out} (process ${LIVING} of this machine, since 2026-12-02T22:54:00.000Z)`)
+    // the living call's mark: the same file with the same bytes under its one name, not moved away and put back
+    expect(before).not.toBe(null)
+    expect(seen(t.mark)).toEqual(before)
+    expect(t.beside()).toEqual(['with.mp4.unfinished.lock'])
+  })
+
+  it('what a hard end left is taken over, with the right that the same hard end left, and nothing stays beside the film', async () => {
+    const { origin, f } = await theSending()
+    const root = room()
+    const o = { repo: origin, branch: BRANCH, name, scratch: path.join(root, 'scratch'), alive }
+    // 1. a call was ended hard while it took a mark over: the mark and the right to it stand, both of processes that are gone
+    const t1 = target(root, 'one')
+    fs.writeFileSync(t1.mark, line(GONE))
+    fs.writeFileSync(`${t1.mark}.taking`, line(GONE2))
+    expect(await P.join({ ...o, out: t1.out })).toMatchObject({ ok: true, state: 'DONE', partsFetched: 4 })
+    expect(t1.beside()).toEqual(['with.mp4'])
+    expect(fs.readFileSync(t1.out).equals(f.files.get(name)!)).toBe(true)
+    // 2. the same one level deeper, and with what a hard end leaves between the two steps of a taking over
+    const t2 = target(root, 'two')
+    fs.writeFileSync(t2.mark, line(GONE))
+    fs.writeFileSync(`${t2.mark}.taking`, line(GONE2))
+    fs.writeFileSync(`${t2.mark}.taking.taking`, line(GONE))
+    fs.writeFileSync(`${t2.mark}.${GONE}-0123abcd.new`, line(GONE))
+    // files of such a name that are not what this tool leaves stay: another process's line, a living one's, other bytes
+    const stay = [`with.mp4.unfinished.lock.${GONE}-89abcdef.new`, `with.mp4.unfinished.lock.${LIVING}-89abcdef.new`, `with.mp4.unfinished.lock.${GONE2}-00000000.new`, 'with.mp4.unfinished.lock.notes.new']
+    fs.writeFileSync(path.join(root, 'two', stay[0]), line(GONE2))
+    fs.writeFileSync(path.join(root, 'two', stay[1]), line(LIVING))
+    fs.writeFileSync(path.join(root, 'two', stay[2]), 'a note\n')
+    fs.writeFileSync(path.join(root, 'two', stay[3]), line(GONE))
+    expect(await P.join({ ...o, out: t2.out })).toMatchObject({ ok: true, state: 'DONE', partsFetched: 4 })
+    expect(t2.beside()).toEqual(['with.mp4', ...stay].sort())
+    // 3. a right alone, beside a mark that a hand took away: it is of no use to anybody and goes with the call
+    const t3 = target(root, 'three')
+    fs.writeFileSync(`${t3.mark}.taking`, line(GONE))
+    expect(await P.join({ ...o, out: t3.out })).toMatchObject({ ok: true, state: 'DONE', partsFetched: 4 })
+    expect(t3.beside()).toEqual(['with.mp4'])
+  })
+
+  it('the right in another hand stops the taking over: a living call\'s, another machine\'s, a file that is no mark, three hard ends in a row; nothing is touched', async () => {
+    const { origin } = await theSending()
+    const root = room()
+    const o = { repo: origin, branch: BRANCH, name, scratch: path.join(root, 'scratch'), alive }
+    const untouched = async (folder: string, lay: (mark: string) => void, check: (e: P.PartsError, mark: string) => void) => {
+      const t = target(root, folder)
+      fs.writeFileSync(t.mark, line(GONE))
+      lay(t.mark)
+      const names = t.beside()
+      const before = names.map((n) => seen(path.join(root, folder, n)))
+      const e = await refused(P.join({ ...o, out: t.out }))
+      check(e, t.mark)
+      expect(t.beside()).toEqual(names)
+      expect(names.map((n) => seen(path.join(root, folder, n)))).toEqual(before)
+    }
+    // a living call holds the right: it is taking the mark over this moment
+    await untouched(
+      'living',
+      (mark) => fs.writeFileSync(`${mark}.taking`, line(LIVING)),
+      (e, mark) => {
+        expect(e.code).toBe(39)
+        expect(e.message).toContain(`another join takes over the mark of a call that was ended hard, this moment (process ${LIVING} of this machine, since 2026-12-02T22:54:00.000Z); two joins never write one file`)
+        expect(e.message).toContain(`Its mark: ${mark}.taking`)
+      },
+    )
+    // the right of another machine: nobody can see from here whether that call still runs
+    await untouched(
+      'far',
+      (mark) => fs.writeFileSync(`${mark}.taking`, line(GONE, `x${P.HOST}`)),
+      (e, mark) => {
+        expect(e.code).toBe(39)
+        expect(e.message).toContain(`the mark ${mark}.taking names a join on another machine (x${P.HOST}, process ${GONE}`)
+      },
+    )
+    // what stands at the right's name and is no mark of this tool is another's: other bytes, a folder, a file with a second name
+    const foreign = (e: P.PartsError, mark: string) => {
+      expect(e.code).toBe(P.CODE.EXISTS)
+      expect(e.code).toBe(36)
+      expect(e.message).toContain(`${mark}.taking is there and is no mark of this tool. It is not touched`)
+    }
+    await untouched('bytes', (mark) => fs.writeFileSync(`${mark}.taking`, 'a note of somebody\n'), foreign)
+    await untouched('folder', (mark) => fs.mkdirSync(`${mark}.taking`), foreign)
+    await untouched(
+      'named-twice',
+      (mark) => {
+        fs.writeFileSync(`${mark}.taking`, line(GONE2))
+        fs.linkSync(`${mark}.taking`, `${mark}.taking.too`)
+      },
+      foreign,
+    )
+    // three calls in a row were ended hard while they took over: the tool goes no deeper and says what stands
+    await untouched(
+      'deep',
+      (mark) => {
+        fs.writeFileSync(`${mark}.taking`, line(GONE2))
+        fs.writeFileSync(`${mark}.taking.taking`, line(GONE))
+        fs.writeFileSync(`${mark}.taking.taking.taking`, line(GONE2))
+      },
+      (e, mark) => {
+        expect(e.code).toBe(39)
+        expect(e.message).toContain(`the mark ${mark} was left by a call that was ended hard, and so were 3 calls in a row while they took it over: ${mark}.taking.taking.taking stands. Nothing is touched`)
+      },
+    )
   })
 })

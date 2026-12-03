@@ -32,9 +32,10 @@ const USAGE = `film-parts ${P.VERSION}: films through a branch, in parts under 5
         (waits of ${P.WAIT_SECONDS}, ${P.WAIT_SECONDS * 3}, ${P.WAIT_SECONDS * 9} s), then with half as many parts, down to one. Pushes start at least ${P.GAP_SECONDS} s
         apart (GitHub: at most 6 pushes a minute). Every call goes on from what origin holds. A call has ${P.MINUTES}
         minutes (--minutes): it ends by itself with RUNNING (code 3) when no further part fits into them, and at
-        their end it is ended wherever it stands, with every program it started, and waits for none of them:
-        RUNNING if it had sent something, else code 15. Call the same line again. --minutes 0 lets one call run
-        to the end. Without --repo the origin of --film is taken. The parts folder needs room for the
+        their end it is ended wherever it stands, with every program it started. It looks that they are gone
+        for at most ${(P.END_MS + P.SEEN_MS) / 1000} s, and where it did not see that, its line says so: RUNNING if it had sent something,
+        else code 15. Call the same line again. --minutes 0 lets one call run to the end.
+        Without --repo the origin of --film is taken. The parts folder needs room for the
         parts of one push (${P.PUSH_BYTES} bytes) and ${P.ROOM_MARGIN} bytes beside; it is checked before anything is cut.
         It writes only on a branch that it made itself: the branch must hold its two base files with its own
         bytes, a manifest of its format, and nothing but parts that this manifest names. Anything else there (a
