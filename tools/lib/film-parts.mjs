@@ -416,6 +416,20 @@ function emptyHooks(dir, w) {
   return hooks
 }
 
+/**
+ * NOR A HOOK THAT A SETTING DEFINES BY ITSELF. From version 2.54 on git also starts a program that a setting
+ * names for a step (hook.<name>.command with hook.<name>.event), whatever folder it is told to look for hooks
+ * in. MEASURED on git 2.56.1.windows.1, under both of its entry points: such a hook ran under the empty folder
+ * above, and under /dev/null as the folder too. git's own switch against it is hook.<event>.enabled=false, one
+ * for each step ("When set to false, no hooks fire for that event": git-config). Every call of git carries it
+ * for every step that git documents (githooks, git 2.54). MEASURED there: with the folder and these switches no
+ * hook ran at a name that was written, at a push or at a fetch; the switches alone did not stop a hook that
+ * lies in a folder, so both stand. A git that knows no such hooks (before 2.54) reads past these words.
+ * What stays open: a step that a later git adds is not in this list.
+ */
+const HOOK_EVENTS = ['applypatch-msg', 'pre-applypatch', 'post-applypatch', 'pre-commit', 'pre-merge-commit', 'prepare-commit-msg', 'commit-msg', 'post-commit', 'pre-rebase', 'post-checkout', 'post-merge', 'pre-push', 'pre-receive', 'update', 'proc-receive', 'post-receive', 'post-update', 'reference-transaction', 'push-to-checkout', 'pre-auto-gc', 'post-rewrite', 'sendemail-validate', 'fsmonitor-watchman', 'p4-changelist', 'p4-prepare-changelist', 'p4-post-changelist', 'p4-pre-submit', 'post-index-change']
+const NO_DEFINED_HOOKS = HOOK_EVENTS.flatMap((e) => ['-c', `hook.${e}.enabled=false`])
+
 // THE SIGN IN. This tool never asks, and nothing it starts may ask in its place. A sign in helper of the machine can
 // open a window and wait there for ever. So git is handed an empty list of helpers and, behind it, only those of the
 // machine's own that answer from what is stored: Git Credential Manager (told never to ask by GCM_INTERACTIVE and
@@ -897,7 +911,7 @@ function run(file, args, o = {}) {
 export function runGit(args, o = {}) {
   // (the folder of hooks is named by its whole path or not at all: see NO_HOOKS)
   if (o.hooks !== undefined && !(typeof o.hooks === 'string' && path.isAbsolute(o.hooks))) throw new Error(`the folder of hooks is named to git by its whole path, not as ${o.hooks}`)
-  return run('git', [...(o.gitDir ? ['--git-dir', o.gitDir] : []), ...GIT_FIXED, ...(o.hooks ? ['-c', `core.hooksPath=${o.hooks}`] : []), ...HELPERS, ...args], { env: gitEnv(o.env), input: o.input, onData: o.onData, stallMs: o.stallMs, deadline: o.deadline, endAt: o.endAt, most: o.most, endIf: o.endIf })
+  return run('git', [...(o.gitDir ? ['--git-dir', o.gitDir] : []), ...GIT_FIXED, ...NO_DEFINED_HOOKS, ...(o.hooks ? ['-c', `core.hooksPath=${o.hooks}`] : []), ...HELPERS, ...args], { env: gitEnv(o.env), input: o.input, onData: o.onData, stallMs: o.stallMs, deadline: o.deadline, endAt: o.endAt, most: o.most, endIf: o.endIf })
 }
 
 // what git says when a sign in is refused or cannot be had. "unable to get password from user" is what a git that

@@ -5281,6 +5281,28 @@ describe('film-parts: no hook of the machine runs in a git folder of this tool',
       console.log(`MEASURED (${process.platform}, ${spawnSync('git', ['--version'], { encoding: 'utf8' }).stdout.trim()}) a whole sending beside hooks of ${HOOK_EVENTS.length} names ${how.named ? 'in a folder that a setting of the test names' : 'in the hooks folder of each of the ' + s.answer.folders + ' git folders the tool made'}, and in .film-parts-no-hooks where it was called from: no mark on the side of the tool; at the far end, which is not the tool's, ${s.far.length} marks (${s.far.map((n) => n.split('.')[0]).join(', ')}). Without the tool the same hooks ran: ${[...live.gitFolder, ...live.named, ...live.calledFrom].join(', ')}`)
     }
   }, 180_000)
+
+  it('a hook that a setting defines by itself (git from 2.54 on) does not run either: a whole sending beside such hooks for every step, and no mark is written on the side of the tool', () => {
+    const s = hookedSending(room(), { defined: true })
+    expect({ code: s.code, said: s.said }).toEqual({ code: 0, said: '' })
+    expect(s.answer).toMatchObject({ sent: 'DONE', sums: 'DONE', joined: ['DONE', 'DONE', 'DONE'] })
+    // NO MARK FILE EXISTS on the side of the tool after the whole sending
+    expect(s.near).toEqual([])
+    // whether this git knows such hooks at all: beside git as it is, without the tool, the same settings start one or do not
+    const live = s.withoutTheTool()
+    const knows = live.defined.includes('reference-transaction.defined')
+    expect(live.defined).toEqual(knows ? ['reference-transaction.defined'] : [])
+    // where it knows them, they ran during this very sending at the far end, which is not the tool's
+    if (knows) expect(s.far).toContain('pre-receive.defined')
+    else expect(s.far.filter((n) => n.endsWith('.defined'))).toEqual([])
+    console.log(
+      `MEASURED (${process.platform}, ${spawnSync('git', ['--version'], { encoding: 'utf8' }).stdout.trim()}) a whole sending beside hooks that settings of the test define for ${HOOK_EVENTS.length} steps: no mark on the side of the tool. ${
+        knows
+          ? `This git starts such hooks: without the tool one ran (${live.defined.join(', ')}), and during the sending ${s.far.filter((n) => n.endsWith('.defined')).length} ran at the far end, which is not the tool's (${s.far.filter((n) => n.endsWith('.defined')).map((n) => n.split('.')[0]).join(', ')})`
+          : 'This git knows no such hooks (it is older than 2.54): without the tool none ran either, so on this machine the test says nothing about them'
+      }`,
+    )
+  }, 180_000)
 })
 
 describe('film-parts: a send that was ended hard, with none of its own ending run, and the same line again', () => {
