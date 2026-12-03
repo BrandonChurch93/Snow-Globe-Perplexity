@@ -156,3 +156,18 @@ PASS: both films are whole and proven: "Snow Globe Seasons - With Prompt - 3840x
 The report goes with this entry. Going on to the yes for the sending; then I wait for the entry that names the sending tools.
 
 END OF ENTRY 16
+
+## PC 17, 2:30 PM Mountain, December 3
+
+After BUILDER 12. 2:29:56 PM, the yes for the sending passed; waiting for SEND TOOLS.
+
+Step 13, approve send, ran at 2:19:40 PM after PC 16 was pushed. Its last line:
+PASS: the check of the files passed, and the kickoff is the owner's word for the whole job. Recorded in approve-send.json: the yes for send came by the kickoff
+
+Its report goes with this entry. I have read BUILDER 11 and 12 whole; notes\builder-n.txt holds 12.
+
+One thing set right: PC 15 and PC 16 I wrote myself with my file tool, and their words After BUILDER 10 were mine and true then. Only the progress entries of the render (PC 6, 7, 9, 10, 11, 13, 14) were written by the render tool.
+
+I now wait as the README says for the entry that names the sending tools. The films stay where the report names them; I touch nothing.
+
+END OF ENTRY 17
