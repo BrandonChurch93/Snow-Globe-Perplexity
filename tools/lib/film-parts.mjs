@@ -1976,7 +1976,7 @@ const about = (s) => ({ repo: s.shown, head: s.head, finished: s.finished, verce
 
 /**
  * SUMS: every part against the manifest and every whole file against its SHA-256, with nothing joined and nothing kept.
- * @param {any} o repo, branch; manifestSha256, scratch, unfinished, keepScratch; git, sleep, tries, wait
+ * @param {any} o repo, branch; manifestSha256, scratch, unfinished, keepScratch; git, sleep, tries, wait, alive, free
  * @returns {Promise<any>}
  */
 export async function sums(o) {
@@ -1985,6 +1985,12 @@ export async function sums(o) {
   let peak = 0
   try {
     const s = await openSending(o, scratch)
+    // the room, before a part is fetched: one part at a time stands in the scratch place
+    if (s.manifest.parts > 0) {
+      const need = s.manifest.partBytes + ROOM_MARGIN
+      const free = roomOf(o.free ?? freeBytes, scratch, `one part (${need} bytes)`)
+      if (free < need) fail(CODE.ROOM, `the scratch place ${scratch} has ${free} bytes free; sums needs ${need} there (one part and ${ROOM_MARGIN} beside). Name another with --scratch`)
+    }
     const files = []
     let partsFetched = 0
     for (const f of s.manifest.files) {

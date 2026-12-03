@@ -2590,4 +2590,23 @@ describe('film-parts: the room on the disk', () => {
     expect((await P.join({ repo: origin, branch: BRANCH, name: 'One.mp4', out, scratch })).ok).toBe(true)
     expect(fs.readFileSync(out).equals(f.files.get('One.mp4')!)).toBe(true)
   })
+
+  it('sums looks at the room of its scratch place before it fetches a part: one part and 64 MiB beside, or code 13', async () => {
+    const s = await theSending()
+    const root = room()
+    const scratch = path.join(root, 'scratch')
+    const need = 64 * 1024 * 1024 + PART
+    const w = watched()
+    const e = await refused(P.sums({ repo: s.origin, branch: BRANCH, scratch, git: w.git, free: () => need - 1 }))
+    expect(e.code).toBe(P.CODE.ROOM)
+    expect(e.message).toContain(`has ${need - 1} bytes free; sums needs ${need} there (one part and 67108864 beside). Name another with --scratch`)
+    // the head and the four small files were fetched, and no part
+    expect(w.of('fetch').length).toBe(4)
+    const e2 = await refused(P.sums({ repo: s.origin, branch: BRANCH, scratch, free: () => null }))
+    expect(e2.code).toBe(P.CODE.ROOM)
+    expect(e2.message).toMatch(/the free room of .*scratch.* cannot be read/)
+    // nothing of the two calls is left in the scratch place
+    expect(fs.readdirSync(scratch)).toEqual([])
+    expect(await P.sums({ repo: s.origin, branch: BRANCH, scratch, free: () => need })).toMatchObject({ ok: true, state: 'DONE' })
+  })
 })
