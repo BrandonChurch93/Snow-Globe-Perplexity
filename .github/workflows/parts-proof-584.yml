@@ -104,7 +104,7 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          PROOF_BRANCH: rehearsal/584-windows-parts-2
+          PROOF_BRANCH: rehearsal/584-windows-parts-3
           PROOF_BYTES: '6000000'
           PROOF_PART: '4194304'
         run: |

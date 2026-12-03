@@ -84,6 +84,17 @@ function tool(args, o = {}) {
   })
 }
 
+/** The names of the programs of git (and of ssh) that run on this machine now. Nothing else of a process is read. */
+function gitPrograms() {
+  const r = WIN ? sh('tasklist', ['/FO', 'CSV', '/NH'], { timeout: 30000 }) : sh('ps', ['-eo', 'comm='], { timeout: 30000 })
+  if (r.code !== 0) return { names: [], error: short(r.error || r.err || `code ${r.code}`, 200) }
+  const names = r.out
+    .split(/\r?\n/)
+    .map((l) => (WIN ? (/^"([^"]+)"/.exec(l)?.[1] ?? '') : l.trim()))
+    .filter((n) => /^(git|ssh)/i.test(n))
+  return { names }
+}
+
 /** The stand in for the render checkout: one film, the record of its check, and the pin word. */
 function makeFilm(dir, films) {
   fs.mkdirSync(path.join(dir, 'tools'), { recursive: true })
@@ -200,14 +211,36 @@ const steps = {
     const line = ['send', '--film', film, '--clone', parts, '--repo', REPO, '--branch', BRANCH, '--part-bytes', String(part), '--push-bytes', String(part), '--minutes', '0', '--author', AUTHOR, '--trailer', TRAILER, '--pin', PIN, '--names', files[0].name]
     // the break falls one second into the work for the second part: pushes start at least 10 s apart, so it waits
     // for what is left of those 10 s after the push of the first part, and one second more
+    const gitBefore = gitPrograms()
     const first = await tool(line, { breakAt: /^push \d+: [^\n]*\b1 part, [^\n]*\n/m, breakAfterMs: (out) => Math.max(0, 10 - Number(/\b1 part, \d+ bytes, ([0-9.]+) s/.exec(out)?.[1] ?? 0)) * 1000 + 1000, cap: 900 })
+    const ended = Date.now()
+    // does a program of git live on after the hard end? (the names alone are read, nothing else of a process)
+    const gitAfter = gitPrograms()
     for (const l of first.lines) note(`  call 1: ${short(l, 300)}`)
     if (first.broke) measured(`call 1 was ended hard (the tool and all it started, with no word to it) ${first.brokeAfterMs} ms after its first part was on origin, one second into the work for the second; it ended with code ${first.code} after ${first.seconds} s`)
     else problem(`call 1 was not broken: code ${first.code} after ${first.seconds} s: ${first.err}`)
+    if (/00002\.part/.test(first.lines.join('\n'))) problem('the break came too late for this machine: the call had already said that the push of its second part was over')
+    if (gitAfter.error) note(`  the programs on the machine cannot be listed: ${gitAfter.error}`)
+    else if (gitAfter.names.length <= gitBefore.names.length) measured(`right after the hard end no program of git is left from the call (programs of git on the machine before the call: ${gitBefore.names.length}, after its end: ${gitAfter.names.length})`)
+    else problem(`after the hard end programs of git are still there: ${gitAfter.names.join(' ')} (before the call: ${gitBefore.names.join(' ') || 'none'})`)
     const mid = await tool(['sums', '--repo', REPO, '--branch', BRANCH, '--unfinished'], { cap: 600 })
     note(`  between the calls, sums --unfinished: code ${mid.code}: ${mid.last ? `state ${mid.last.state}, finished ${mid.last.finished}, ${mid.last.partsProven} of ${mid.last.parts} parts proven` : mid.err}`)
     if (mid.last && mid.last.finished === false && mid.last.partsProven >= 1 && mid.last.partsProven < mid.last.parts) measured(`after the break origin holds ${mid.last.partsProven} of ${mid.last.parts} parts and no finished mark`)
     else problem(`after the break origin is not half way: ${short(JSON.stringify(mid.last), 300)} ${mid.err}`)
+    // the push that the hard end fell into: does it still reach origin, with no program of git left to carry it?
+    let later = mid
+    let laterMs = Date.now() - ended
+    const halfWay = Boolean(mid.last && mid.last.partsProven < mid.last.parts)
+    for (let i = 0; i < 4 && later.last && later.last.partsProven < later.last.parts; i++) {
+      await new Promise((r) => setTimeout(r, 1500))
+      later = await tool(['sums', '--repo', REPO, '--branch', BRANCH, '--unfinished'], { cap: 600 })
+      laterMs = Date.now() - ended
+      note(`  ${laterMs} ms after the hard end, sums --unfinished: code ${later.code}: ${later.last ? `${later.last.partsProven} of ${later.last.parts} parts proven, head ${later.last.head}` : later.err}`)
+    }
+    const gitLater = gitPrograms()
+    if (!halfWay) note('  the first look after the hard end found every part on origin already; no later look was needed')
+    else if (later.last && later.last.partsProven >= later.last.parts) measured(`the push that the hard end fell into reached origin all the same: ${laterMs} ms after the end origin holds ${later.last.partsProven} of ${later.last.parts} parts, and ${gitLater.error ? 'the programs cannot be listed' : `${Math.max(0, gitLater.names.length - gitBefore.names.length)} programs of git are left from the call`}; the next call must find the part there and send it no second time`)
+    else if (later.last) measured(`the push that the hard end fell into did not reach origin: ${laterMs} ms after the end origin still holds ${later.last.partsProven} of ${later.last.parts} parts; the next call must send the rest`)
     // what the call that was ended hard left in the parts folder: its mark of a send at work
     try {
       const mark = fs.readFileSync(path.join(parts, '.git', 'film-parts.at-work'), 'utf8').trim()
