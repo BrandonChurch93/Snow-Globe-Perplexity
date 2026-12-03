@@ -1057,6 +1057,14 @@ export function grownPast(dir, most, look = dirBytes, clock = Date.now) {
   }
   return { now, soon: () => (clock() < next ? last : now()) }
 }
+/**
+ * WHAT BECAME OF A FETCH THAT BROUGHT MORE THAN ITS BOUND, IN WORDS. The watch ends such a fetch (`ended`). Or git
+ * had ended before a look found the folder past its bound, and the look after git's end found it so (see
+ * grownPast): the fetch was not ended by this tool then, and its line does not say that it was. The refusal is the
+ * same in both cases, and what the fetch brought is removed in the same way.
+ * @param {boolean} ended @param {string} [what]
+ */
+const pastBound = (ended, what = 'the fetch') => (ended === true ? `${what} was ended there` : `${what} had ended before the watch over it looked again`)
 function freeBytes(dir) {
   try {
     const s = fs.statfsSync(dir)
@@ -1944,7 +1952,7 @@ async function sending(o, ctx) {
           // with its bound: the folder is watched while git fetches, and the fetch is ended past it
           const watch = grownPast(aside, SMALL_MOST + FETCH_BESIDE)
           const r = await git(['fetch', '--quiet', '--no-tags', UPLOAD, 'origin', theirs], { gitDir: aside, stallMs: STALL_SECONDS * 1000, endIf: watch.soon })
-          if (r.over || watch.now()) foreign(`holds a ${MANIFEST_PATH} that brings more than ${SMALL_MOST + FETCH_BESIDE} bytes, which is no manifest of this tool; the fetch of it was ended there`)
+          if (r.over || watch.now()) foreign(`holds a ${MANIFEST_PATH} that brings more than ${SMALL_MOST + FETCH_BESIDE} bytes, which is no manifest of this tool; ${pastBound(r.over, 'the fetch of it')}`)
           if (r.code !== 0) fail(AUTH.test(r.stderr) ? CODE.ACCESS : CODE.FETCH, `the manifest that stands on ${branch} could not be read from ${shown}: ${said(r)}. Call the same line again`)
           from = aside
         }
@@ -2053,7 +2061,7 @@ async function sending(o, ctx) {
           // nothing of it stays in the parts folder: not the name it was fetched to, not what it brought
           await git(['update-ref', '-d', 'refs/film-parts/origin'], { gitDir })
           dropNewPacks(gitDir, packs)
-          foreign(`has a head (its last commit and its lists of names) that brings more than ${TIP_MOST} bytes, which no branch of this tool has; the fetch of it was ended there`)
+          foreign(`has a head (its last commit and its lists of names) that brings more than ${TIP_MOST} bytes, which no branch of this tool has; ${pastBound(r.over, 'the fetch of it')}`)
         }
         if (r.code !== 0) fail(AUTH.test(r.stderr) ? CODE.ACCESS : CODE.FETCH, `the head of ${branch} could not be read from ${shown}: ${said(r)}. Call the same line again`)
         if ((await git(['cat-file', '-e', `${head}^{commit}`], { gitDir })).code !== 0) continue
@@ -2728,7 +2736,7 @@ async function openSending(o, scratch) {
   await fetch(async () => {
     const r = await git(['fetch', '--quiet', '--depth', '1', '--filter=blob:none', '--no-tags', UPLOAD, 'origin', `+refs/heads/${o.branch}:refs/film-parts/head`], { gitDir: tip, stallMs, endAt: NO_FILTER_SAID, endIf: tipWatch.soon })
     if (r.atWord || NO_FILTER_SAID.test(r.stderr)) noFilter(shown, o.branch, 'ended')
-    if (r.over || tipWatch.now()) tooLarge(`its head (its last commit and its lists of names) brings more than ${TIP_MOST} bytes, and the fetch was ended there`)
+    if (r.over || tipWatch.now()) tooLarge(`its head (its last commit and its lists of names) brings more than ${TIP_MOST} bytes, and ${pastBound(r.over)}`)
     return r
   }, `the head of ${o.branch}`)
   // The filter leaves a promise in this folder: any call of git that asks there for a file that is missing may fetch
@@ -2760,9 +2768,10 @@ async function openSending(o, scratch) {
    * manifest (exact), for a small file the most that such a file has. The fetch is watched and ended when the
    * folder grows past that number and FETCH_BESIDE; what came is asked for its size before a byte of it is
    * handed on; and no more bytes than that size are handed on. `want.refuse` is the refusal: it is told either
-   * the size that came (`size`) or the bound at which the fetch was ended (`over`).
+   * the size that came (`size`), or the bound that the fetch went past (`over`) and whether the watch ended it
+   * there (`ended`, see pastBound).
    * @param {string} oid @param {(chunk: Buffer) => void} onData @param {(() => void) | undefined} beforeRemove
-   * @param {{ bytes: number, exact?: boolean, refuse: (is: { size?: number, over?: number }) => never }} want
+   * @param {{ bytes: number, exact?: boolean, refuse: (is: { size?: number, over?: number, ended?: boolean }) => never }} want
    */
   let held = null
   const partIs = 'the folder of one fetched file,'
@@ -2777,6 +2786,7 @@ async function openSending(o, scratch) {
     }
     const dir = path.join(scratch, `part-${++seq}`)
     let over = false
+    let ended = false
     try {
       await fetch(async () => {
         const left = await tidy(dir, 'the folder that a try before left,', o.tidyMs)
@@ -2790,10 +2800,11 @@ async function openSending(o, scratch) {
         const watch = grownPast(dir, want.bytes + FETCH_BESIDE)
         const r = await git(['fetch', '--no-tags', '--progress', UPLOAD, 'origin', oid], { gitDir: dir, stallMs, endIf: watch.soon })
         // more came than was asked for: no failure of the way, and a second try would bring the same
-        over = r.over || watch.now()
+        ended = r.over === true
+        over = ended || watch.now()
         return over ? { ...r, code: 0 } : r
       }, `${oid}`)
-      if (over) want.refuse({ over: want.bytes + FETCH_BESIDE })
+      if (over) want.refuse({ over: want.bytes + FETCH_BESIDE, ended })
       const size = Number((await must(git(['cat-file', '-s', oid], { gitDir: dir, most: 64 }), `reading the size of ${oid}`)).trim())
       if (!(want.exact ? size === want.bytes : size <= want.bytes)) want.refuse({ size })
       let through = 0
@@ -2819,7 +2830,7 @@ async function openSending(o, scratch) {
     const chunks = []
     await blob(tree.get(at), (c) => chunks.push(c), undefined, {
       bytes: SMALL_MOST,
-      refuse: (is) => fail(CODE.MANIFEST, `the branch ${o.branch} of ${shown} is no sending of this tool: no ${at} of this tool is larger than ${SMALL_MOST} bytes, and ${is.over === undefined ? `this one has ${is.size} bytes` : `origin sent more than ${is.over} bytes for this one, and the fetch was ended there`}. Not a byte of it was read, and no part was fetched`),
+      refuse: (is) => fail(CODE.MANIFEST, `the branch ${o.branch} of ${shown} is no sending of this tool: no ${at} of this tool is larger than ${SMALL_MOST} bytes, and ${is.over === undefined ? `this one has ${is.size} bytes` : `origin sent more than ${is.over} bytes for this one, and ${pastBound(is.ended)}`}. Not a byte of it was read, and no part was fetched`),
     })
     return Buffer.concat(chunks)
   }
@@ -2828,7 +2839,7 @@ async function openSending(o, scratch) {
     blob(tree.get(partPath(f, p)), onData, beforeRemove, {
       bytes: p.bytes,
       exact: true,
-      refuse: (is) => fail(CODE.PART, is.over === undefined ? `part ${p.n} of "${f.name}" has ${is.size} bytes, the manifest says ${p.bytes}` : `part ${p.n} of "${f.name}" is not the part of the manifest, which names ${p.bytes} bytes: origin sent more than ${is.over} bytes for it, and the fetch was ended there`),
+      refuse: (is) => fail(CODE.PART, is.over === undefined ? `part ${p.n} of "${f.name}" has ${is.size} bytes, the manifest says ${p.bytes}` : `part ${p.n} of "${f.name}" is not the part of the manifest, which names ${p.bytes} bytes: origin sent more than ${is.over} bytes for it, and ${pastBound(is.ended)}`),
     })
   if (!tree.has(MANIFEST_PATH)) fail(CODE.MANIFEST, `the branch ${o.branch} of ${shown} holds no ${MANIFEST_PATH}; it is no sending of this tool`)
   const mBytes = await small(MANIFEST_PATH)

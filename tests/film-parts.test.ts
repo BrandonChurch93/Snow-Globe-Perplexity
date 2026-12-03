@@ -1686,6 +1686,8 @@ describe('film-parts: the command', () => {
     // and what such a bound is: where the fetch is ended. No number of bytes on the disk is promised beyond it
     expect(text).toContain('A bound is where a fetch is ended, not the last byte that arrives: what the far end sends until the end has taken hold comes on top and is removed with the rest.')
     expect(text).toContain('and more on Windows, where taskkill has to be started first')
+    // a fetch that ran to its end between two looks: refused and removed all the same, and not said to have been ended
+    expect(text).toContain('The folder is looked at many times a second for that; a fetch that has run to its end between two looks is refused and removed in the same way, and its line says that it had ended by then.')
     expect(text).toContain('(remote.<name>.promisor) ends the call with code 40 too, before anything is fetched.')
     // a folder that stays: named in the last line, and the one case in which it ends a call
     expect(text).toContain('is named there in leftBehind, with a sentence in note or on the error output.')
@@ -3304,6 +3306,25 @@ function measured() {
 }
 
 /**
+ * git as it is, but no fetch is ended at a bound: each runs to its end, as a fetch does that comes whole between two
+ * looks of the watch over its folder. The look after git's end is the tool's own.
+ */
+function cameWhole() {
+  const calls: string[][] = []
+  const fetches: { over: boolean; code: number; bytes: number }[] = []
+  const git: Git = async (args, o) => {
+    calls.push(args)
+    if (word(args) !== 'fetch') return P.runGit(args, o)
+    const { endIf: _unwatched, ...rest } = o
+    const r: any = await P.runGit(args, rest)
+    fetches.push({ over: r.over === true, code: r.code, bytes: P.dirBytes(o.gitDir) })
+    return r
+  }
+  const handedOut = () => calls.filter((a) => word(a) === 'cat-file' && a.includes('blob'))
+  return { git, fetches, handedOut }
+}
+
+/**
  * Whether the end of a fetch takes hold at once on this system. POSIX: one signal reaches git's whole group, and
  * the folder holds its bound and the little that was on the way (MEASURED on Linux at a bound of 16,777,216 bytes:
  * 16,846,142 to 17,363,145 bytes in the folder). Windows ends a tree by its taskkill, which has to be started
@@ -3477,6 +3498,96 @@ describe('film-parts: what is fetched and read before a manifest is known has bo
     held = 101
     expect(w.now()).toBe(true)
     expect(looks).toBe(7)
+  })
+
+  it('a fetch that has run to its end before the watch looked again is refused and removed like one that was ended, and its line does not say that it was ended (codes 30, 24 and 34)', async () => {
+    const said = 'had ended before the watch over it looked again'
+    const root = room()
+    const scratch = path.join(root, 'scratch')
+
+    // THE HEAD. A last commit with 28 MiB of words, some 21 MiB on the way: more than the bound of a head
+    const one = await ownOrigin()
+    const before = headOf(one.origin)!
+    const head = largeHead(one.origin, 28 * MIB)
+    const m = cameWhole()
+    const e = await refused(P.sums({ repo: one.origin, branch: BRANCH, scratch, git: m.git }))
+    expect(e.code).toBe(P.CODE.MANIFEST)
+    expect(e.message).toContain(`is no sending of this tool: its head (its last commit and its lists of names) brings more than ${P.TIP_MOST} bytes, and the fetch ${said}. Nothing of it is used, and no part was fetched`)
+    expect(e.message).not.toContain('was ended')
+    // git ended by itself with all of it, and the folder stood past its bound
+    expect(m.fetches.length).toBe(1)
+    expect(m.fetches[0]).toMatchObject({ over: false, code: 0 })
+    expect(m.fetches[0].bytes).toBeGreaterThan(P.TIP_MOST)
+    expect(fs.readdirSync(scratch)).toEqual([])
+
+    // the same head at the sending end
+    const clone = path.join(root, 'parts')
+    const m2 = cameWhole()
+    const e2 = await refused(sendIt(one.f, one.origin, clone, { git: m2.git }).run)
+    expect(e2.code).toBe(P.CODE.FOREIGN)
+    expect(e2.message).toContain(`has a head (its last commit and its lists of names) that brings more than ${P.TIP_MOST} bytes, which no branch of this tool has; the fetch of it ${said}. Nothing on it is changed`)
+    expect(e2.message).not.toContain('was ended')
+    expect(m2.fetches.length).toBe(1)
+    expect(m2.fetches[0]).toMatchObject({ over: false, code: 0 })
+    expect(m2.fetches[0].bytes).toBeGreaterThan(P.TIP_MOST)
+    // nothing of it stays in the parts folder: not what it brought, not the name it was fetched to
+    expect(fs.readdirSync(path.join(clone, '.git', 'objects', 'pack'))).toEqual([])
+    // (asked of git with the word that it fetches nothing by itself: the question must not bring the commit back)
+    const inClone = (args: string[]) => spawnSync('git', ['--git-dir', path.join(clone, '.git'), ...args], { env: { ...process.env, GIT_NO_LAZY_FETCH: '1' } }).status === 0
+    expect(inClone(['cat-file', '-e', before])).toBe(false)
+    expect(inClone(['cat-file', '-e', head])).toBe(false)
+    expect(inClone(['rev-parse', '--verify', '--quiet', 'refs/film-parts/origin'])).toBe(false)
+    expect(headOf(one.origin)).toBe(head)
+    // and that folder is as good as before: when the branch stands again where this tool left it, the same line is DONE
+    g(one.origin, ['update-ref', `refs/heads/${BRANCH}`, before])
+    const again = await sendIt(one.f, one.origin, clone).run
+    expect(again).toMatchObject({ ok: true, state: 'DONE', head: before })
+
+    // THE MANIFEST. 20 MiB that cannot be packed smaller: more than a small file and what a fetch brings beside it
+    const two = await ownOrigin()
+    largeOnBranch(two.origin, P.MANIFEST_PATH, randomBytes(20 * MIB))
+    const m3 = cameWhole()
+    const e3 = await refused(P.sums({ repo: two.origin, branch: BRANCH, scratch, git: m3.git }))
+    expect(e3.code).toBe(P.CODE.MANIFEST)
+    expect(e3.message).toContain(`no ${P.MANIFEST_PATH} of this tool is larger than ${P.SMALL_MOST} bytes, and origin sent more than ${P.SMALL_MOST + P.FETCH_BESIDE} bytes for this one, and the fetch ${said}. Not a byte of it was read, and no part was fetched`)
+    expect(e3.message).not.toContain('was ended')
+    expect(m3.fetches.length).toBe(2)
+    expect(m3.fetches[1]).toMatchObject({ over: false, code: 0 })
+    expect(m3.fetches[1].bytes).toBeGreaterThan(P.SMALL_MOST + P.FETCH_BESIDE)
+    expect(m3.handedOut()).toEqual([])
+    expect(fs.readdirSync(scratch)).toEqual([])
+
+    // the same manifest at the sending end, which reads what stands on the branch through a folder of its own
+    const clone2 = path.join(root, 'parts2')
+    const m4 = cameWhole()
+    const e4 = await refused(sendIt(two.f, two.origin, clone2, { git: m4.git }).run)
+    expect(e4.code).toBe(P.CODE.FOREIGN)
+    expect(e4.message).toContain(`holds a ${P.MANIFEST_PATH} that brings more than ${P.SMALL_MOST + P.FETCH_BESIDE} bytes, which is no manifest of this tool; the fetch of it ${said}. Nothing on it is changed`)
+    expect(e4.message).not.toContain('was ended')
+    expect(m4.fetches.length).toBe(2)
+    expect(m4.fetches[1]).toMatchObject({ over: false, code: 0 })
+    expect(m4.fetches[1].bytes).toBeGreaterThan(P.SMALL_MOST + P.FETCH_BESIDE)
+    expect(m4.handedOut()).toEqual([])
+    expect(fs.existsSync(path.join(clone2, '.git', 'film-parts-read'))).toBe(false)
+
+    // A PART. The manifest names 1,000 bytes for it, and by its git name stands a file of 2 MiB
+    const three = await ownOrigin()
+    const files = readBranch(three.origin)
+    const at = [...files.keys()].filter((p) => p.endsWith('00002.part'))[0]
+    const large = randomBytes(2 * MIB)
+    files.set(at, large)
+    changeManifest(files, (x) => {
+      for (const f of x.files) for (const p of f.parts) if (`parts/${f.dir}/${p.name}` === at) p.blob = P.blobId(large)
+    })
+    writeBranch(three.origin, files)
+    const m5 = cameWhole()
+    const e5 = await refused(P.sums({ repo: three.origin, branch: BRANCH, scratch, git: m5.git }))
+    expect(e5.code).toBe(P.CODE.PART)
+    expect(e5.message).toMatch(new RegExp(`^part 2 of ".*" is not the part of the manifest, which names ${PART} bytes: origin sent more than ${PART + P.FETCH_BESIDE} bytes for it, and the fetch ${said}$`))
+    // not a byte of that file was handed on
+    const part = m5.handedOut().filter((a) => a.includes(P.blobId(large)))
+    expect(part).toEqual([])
+    expect(fs.readdirSync(scratch)).toEqual([])
   })
 
   it('lists of names that are written short and read long are read to their bound and no further, at either end (codes 30 and 24)', async () => {
