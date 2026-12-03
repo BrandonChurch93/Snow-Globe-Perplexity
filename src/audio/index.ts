@@ -33,6 +33,8 @@ interface Backend {
   swap(kind: Kind, id: string, entry: LoopEntry | undefined, o: SwapOptions): void
   setMuted(muted: boolean): void
   setHidden(hidden: boolean): void
+  /** Makes what `start` and `ready` would, before a press and without a sound: see `SoundEngine.warm`. */
+  warm?(files: string[], onFile?: () => void): Promise<void>
   dispose(): void
 }
 
@@ -224,25 +226,48 @@ class WebBackend implements Backend {
   private gate = { from: 1, to: 1, at: 0, seconds: 0 }
   private hidden = false
   private dead = false
+  /** The context was made before a press (`warm`) and stands: nothing but `start` sets it going. */
+  private held = false
 
   constructor(
     private readonly Ctor: typeof AudioContext,
     private readonly shared: Shared,
   ) {}
 
+  private make(): AudioContext {
+    const ctx = new this.Ctor()
+    const master = ctx.createGain()
+    const through = this.muted ? 0 : 1
+    master.gain.value = through
+    this.gate = { from: through, to: through, at: 0, seconds: 0 }
+    master.connect(ctx.destination)
+    this.ctx = ctx
+    this.master = master
+    return ctx
+  }
+
   start(): void {
     if (this.dead) return
+    const ctx = this.ctx ?? this.make()
+    // A context that was made standing is set going here whatever it says of itself: where its stop is still on its way
+    // it says that it runs.
+    const stood = this.held
+    this.held = false
+    if ((stood || ctx.state === 'suspended') && !this.hidden) void ctx.resume().catch(() => undefined)
+  }
+
+  /**
+   * The context is made and the files are decoded before a press. The browser keeps a context that is made before one
+   * from sounding; one that lets it run is told to stand. No source is made: there is nothing to hear.
+   */
+  warm(files: string[], onFile?: () => void): Promise<void> {
+    if (this.dead) return Promise.resolve()
     if (!this.ctx) {
-      const ctx = new this.Ctor()
-      const master = ctx.createGain()
-      const through = this.muted ? 0 : 1
-      master.gain.value = through
-      this.gate = { from: through, to: through, at: 0, seconds: 0 }
-      master.connect(ctx.destination)
-      this.ctx = ctx
-      this.master = master
+      this.held = true
+      const ctx = this.make()
+      if (ctx.state === 'running') void ctx.suspend().catch(() => undefined)
     }
-    if (this.ctx.state === 'suspended' && !this.hidden) void this.ctx.resume().catch(() => undefined)
+    return Promise.all(files.map((f) => this.load(f).then(() => onFile?.()))).then(() => undefined)
   }
 
   private load(file: string): Promise<AudioBuffer | null> {
@@ -455,7 +480,7 @@ class WebBackend implements Backend {
     const ctx = this.ctx
     if (!ctx || this.dead) return
     if (hidden && ctx.state === 'running') void ctx.suspend().catch(() => undefined)
-    if (!hidden && ctx.state === 'suspended') void ctx.resume().catch(() => undefined)
+    if (!hidden && ctx.state === 'suspended' && !this.held) void ctx.resume().catch(() => undefined)
   }
 
   dispose(): void {
@@ -825,6 +850,12 @@ export function createSoundEngine(opts: SoundEngineOptions): SoundEngine {
     },
 
     bytesFetched: () => bytes,
+
+    warm(onFile?: () => void): Promise<void> {
+      if (!backend || disposed) return Promise.resolve()
+      const files = [...new Set([...spriteFiles, ...opts.seasons.flatMap(loopFiles)])]
+      return backend.warm ? backend.warm(files, onFile) : Promise.resolve()
+    },
 
     dispose(): void {
       if (disposed) return

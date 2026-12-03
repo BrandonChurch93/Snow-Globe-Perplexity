@@ -70,6 +70,12 @@ export interface SoundEngine {
   tick(): void
   chime(): void
   bytesFetched(): number
+  /**
+   * Behind the pre-loader (src/loader): the sound's context is made and every file of every season is fetched and decoded
+   * before a press, so that the first press does neither. Nothing sounds, and nothing is started: the context stands
+   * until `unlock`. `onFile` is told of each file that is done.
+   */
+  warm?(onFile?: () => void): Promise<void>
   dispose(): void
 }
 
