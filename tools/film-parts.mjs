@@ -14,6 +14,8 @@
 //
 // Every word ends with one line of JSON on its output. A failure says why in one line on the error output and ends
 // with a code of its own (the list: CODE in tools/lib/film-parts.mjs). Nothing here waits for a key or a window.
+// The field way of that line says what the caller does next, as one word out of a closed list (WAY in the library).
+import fs from 'node:fs'
 import * as P from './lib/film-parts.mjs'
 
 // The PC's line, as the help prints it. It names the author and the last line of the commits itself.
@@ -82,7 +84,13 @@ const USAGE = `film-parts ${P.VERSION}: films through a branch, in parts under 5
         beside it that begin with <path>.unfinished. A folder that a call names for these and that is not
         there is made.
         That mark and the mark of the parts folder are written through to the disk before the work they
-        guard begins: under another name first, then given their name by one step.
+        guard begins: under another name first, then given their name as a second name for the same file,
+        which the system gives only where nothing stands. So a file that came to the name of a mark
+        meanwhile is never written over: it stays as it is, and the call ends with a code. The first name
+        is taken away right after; for that moment, and after a hard end in it, one file stands under both.
+        A disk that gives a file no second name (exFAT and FAT32 give none, NTFS gives one) can hold no
+        parts folder: the call ends with code 42 before anything is sent, and nothing of it stays there.
+        The way on is a parts folder on a disk that gives second names, NTFS on Windows (way: new-clone).
         What a hard end leaves under that other name (<name>.<process>-<8 hex>.new) is taken away by a
         later call only when it holds what the tool writes there, whole: the mark of the parts folder, or
         the line of a call with the number that the name says. Any other file under such a name is never
@@ -93,8 +101,10 @@ const USAGE = `film-parts ${P.VERSION}: films through a branch, in parts under 5
         what a hard end left, and the call takes it over, in one place only: inside a parts folder that
         carries the mark. Everywhere else a name, no bytes and an age prove no owner: the file stays as it
         is and the call ends with a code and the way on (join: see there).
+        From version 1.4.4 on the same holds for every mark that a hard end left, also one that names its
+        call: it is taken over inside a parts folder that carries the mark, and nowhere else.
         Where the same line cannot go on by itself, its last words say what the caller does then by itself:
-        a new folder with --clone, from where the sending goes on from what the branch holds.
+        a new folder with --clone, from where the sending goes on from what the branch holds (way: new-clone).
         Every call works in a git folder of its own, in ${P.SCRATCH_HOME} in the parts folder, with a record
         beside it. It goes when the call ends. After a hard end (the window closed, the power gone, the whole
         tree ended) it stays, with whatever git left half done in it: a lock, a half pack, the parts of one
@@ -123,13 +133,22 @@ const USAGE = `film-parts ${P.VERSION}: films through a branch, in parts under 5
         that this tool did not make for this film, a link there, or a file with a second name is never cut,
         written or removed: the call ends with code 36.
         While it works, <path>.unfinished.lock names it: a second join of the same target ends with code 39 and
-        touches nothing. After a hard end the same line goes on behind the last proven part, and the scratch
-        folder that the ended call left is taken away.
+        touches nothing. A call that ends by itself gives the mark back, and the same line goes on behind the
+        last proven part.
+        After a hard end (the power gone, the window closed, the whole tree ended) the same line does not go
+        on: the promise of earlier versions that it does is taken back. The mark stays, and from version
+        1.4.4 on no call takes it over or takes it away: it lies beside the target and in no folder of this
+        tool, and another's file that came to its name in that moment would be lost with it. The same line
+        ends with code 39 then (way: new-out). Its words name what was left and where, say that nothing of it
+        was touched, and give the way on as one line that can be run as it stands: the same call with another
+        file for --out, which is joined from the first part. What the ended call wrote stays under
+        <path>.unfinished and takes room. Its scratch folder is taken away by its record.
         An empty file at the name of that mark or of the right beside it (.taking) is a mark in the making
-        for 10 s (code 39). After that nobody can tell whose it is: it is never taken over and stays as it
-        is. The call ends with code 36, and another file for --out is joined from the first part. Such a
-        file at the mark of the tool's folder in the scratch place (sweep.lock) ends join and sums with
-        code 42: another place for --scratch goes on.
+        for 10 s (code 39, way: wait). After that nobody can tell whose it is: it is never taken over and
+        stays as it is. The call ends with code 36 (way: new-out), and another file for --out is joined from
+        the first part. Such a file at the mark of the tool's folder in the scratch place (sweep.lock) ends
+        join and sums with code 42, and a mark that a hard end left there ends them with code 39 (way:
+        new-scratch for both): another place for --scratch goes on, and the words give that line whole too.
         The scratch place is --scratch, or the system's own folder for such files. The tool works there in a
         folder of its own, ${P.SCRATCH_HOME}, where every call has a folder and a record that names
         it. By that record the folder that a hard end left is taken away; one without a record is left alone.
@@ -160,11 +179,21 @@ Codes: 0 done, 2 a switch is wrong, 3 RUNNING, 10 pin check not passed, 11 check
 21 a push kept failing, 22 origin refused by a rule, 23 the branch moved, 24 the branch holds what the tool did not put there,
 30 manifest wrong, 31 no finished mark yet, 32 part missing, 33 part too many, 34 part wrong, 35 whole file wrong,
 36 the target is there already, 37 no file of that name, 38 no such branch,
-39 another join is at work on the target, or another send in the parts folder, or git's own lock stands in
-the git folder of a call before its fetch,
+39 another join is at work on the target, or a hard end left the mark of one beside it, or another send is at
+work in the parts folder, or git's own lock stands in the git folder of a call before its fetch,
 40 git missing or failed, or a setting of the machine sends git elsewhere than the call named,
-41 fetch failed, 42 the system refused a step on the disk,
+41 fetch failed, 42 the system refused a step on the disk, or the disk gives a file no second name,
 43 origin hands out no branch without its files, or no part by itself (no part was fetched).
+
+The way on. The last line of JSON of send, join, sums and plan carries the field way at every end, good or not:
+what the caller does next, as one word out of this closed list. A program reads the field and never the words.
+${P.WAY_LIST.map((w) => `  ${w.padEnd(12)} ${P.WAY_SAYS[w]}`).join('\n')}
+Where the way is new-out or new-scratch, the words of join and sums give the next line whole after "As one
+line:", with a name at which nothing stands. Where a value of the call cannot stand in one line for every
+shell, or the address would show a word of access, they name the switch and the new value instead.
+A call that a signal ends (Ctrl+C, SIGTERM) says so in a last line with way again and code 128 + the signal.
+help and --version print their page and no line of JSON. A call that is ended hard prints nothing: the same
+line again is the way then, and its answer names the next.
 
 Every word ends with one line of JSON on its output. A folder of the call's own that the system did not let
 go is named there in leftBehind, with a sentence in note or on the error output. The answer and its code stay
@@ -210,9 +239,17 @@ const say = (line) => process.stdout.write(`${line}\n`)
 // A call that is ended from outside takes with it what it started: git runs in a group of its own (run, in the
 // library), which a key press at the terminal does not reach by itself. On Windows the library waits here until
 // taskkill has ended git with all that git started, and the tool goes after that (endAll, in the library).
+// It says so in a last line of JSON of its own, written at once by the system's write: the way on is the same
+// line again. (A call that is ended hard, with no signal that it can take, prints nothing.)
 for (const [name, n] of [['SIGINT', 2], ['SIGTERM', 15], ['SIGHUP', 1]])
   process.on(name, () => {
     P.endAll()
+    try {
+      const error = `the call was ended from outside (${name}) before its work was whole. Nothing that origin holds is lost; call the same line again`
+      fs.writeSync(1, `${JSON.stringify({ tool: P.NAME, version: P.VERSION, word: process.argv[2] ?? null, ok: false, code: 128 + n, error, way: P.WAY.AGAIN })}\n`)
+    } catch {
+      // the output is gone or takes nothing this moment: the code says it alone
+    }
     process.exit(128 + n)
   })
 // a reader that stops reading early ends nothing here
@@ -241,7 +278,7 @@ async function main() {
       for (const p of r.pushes) say(`push ${p.push}: ${p.what}, ${p.parts} ${p.parts === 1 ? 'part' : 'parts'}, ${p.bytes} bytes`)
       say(`room: ${r.roomSendBytes} bytes in the parts folder of the sending end, ${r.roomJoinBytes} bytes at the joining end (the largest file, one part, ${P.ROOM_MARGIN} beside)`)
     }
-    say(JSON.stringify(r))
+    say(JSON.stringify({ ...r, way: P.wayOfAnswer(r) }))
     if (r.state === 'RUNNING') return P.CODE.RUNNING
     if (r.state === 'UNDER WAY') {
       process.stderr.write(`film-parts: the sending is under way: ${r.partsProven} of ${r.parts} parts are there and proven\n`)
@@ -254,7 +291,7 @@ async function main() {
     const error = known ? e.message : `an error of the tool itself: ${P.redact(String(e?.message ?? e)).replace(/\s+/g, ' ')}. Nothing that origin holds is lost; call the same line again, and hand on the last line of the output if it says the same`
     process.stderr.write(`film-parts: ${error}\n`)
     const where = known ? {} : { where: P.redact(String(e?.stack ?? '')).split('\n').slice(1, 9).map((l) => l.trim()) }
-    say(JSON.stringify({ tool: P.NAME, version: P.VERSION, word, ...(known ? e.more : {}), ok: false, code: known ? e.code : P.CODE.ERROR, error, ...where }))
+    say(JSON.stringify({ tool: P.NAME, version: P.VERSION, word, ...(known ? e.more : {}), ok: false, code: known ? e.code : P.CODE.ERROR, error, ...where, way: known ? e.way : P.WAY.AGAIN }))
     return known ? e.code : P.CODE.ERROR
   }
 }
