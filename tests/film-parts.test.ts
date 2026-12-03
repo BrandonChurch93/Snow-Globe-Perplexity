@@ -34,6 +34,24 @@ afterAll(() => {
   for (const dir of roots) fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
 })
 
+/**
+ * What lies in a home folder that was empty before a call, by its paths from that folder. The tool lays nothing
+ * there. On Windows the system's PowerShell, which the tool starts to read the hour of a process, writes into
+ * the folder AppData there at each of its starts: that one name is PowerShell's. Every other name is one too many.
+ */
+function laidInHome(home: string): { all: string[]; notOfTheSystem: string[] } {
+  const all: string[] = []
+  const walk = (dir: string, rel: string) => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const r = rel ? `${rel}/${e.name}` : e.name
+      all.push(r)
+      if (e.isDirectory()) walk(path.join(dir, e.name), r)
+    }
+  }
+  walk(home, '')
+  return { all, notOfTheSystem: fs.readdirSync(home).filter((n) => !(process.platform === 'win32' && n === 'AppData')) }
+}
+
 /** git by a list of arguments, in a git folder, for the tests' own preparations and readings. */
 function g(gitDir: string, args: string[], input?: Buffer | string): string {
   const who = { GIT_AUTHOR_NAME: 'test', GIT_AUTHOR_EMAIL: 'test@example.invalid', GIT_COMMITTER_NAME: 'test', GIT_COMMITTER_EMAIL: 'test@example.invalid' }
@@ -461,6 +479,29 @@ describe('film-parts: the tool itself', () => {
     // and the page says which programs these are
     const page = spawnSync(process.execPath, [TOOL, 'help'], { encoding: 'utf8' }).stdout.replace(/\s+/g, ' ')
     expect(page).toContain("The hour is read from the system: on Linux from /proc, on Windows by the system's own PowerShell, which the tool starts by its whole path and with no window, on macOS by /bin/ps. That is one start in a call, and at most one more for every mark or record it finds that names a number that lives.")
+  })
+
+  it("the reading of the hour lays nothing of the tool's into the home folder of the user: on Windows the PowerShell it starts writes into AppData there, no other name comes, and the page says so", () => {
+    const root = room()
+    const home = path.join(root, 'an empty home')
+    fs.mkdirSync(home)
+    const env: Record<string, string> = {}
+    for (const [k, v] of Object.entries(process.env)) if (v !== undefined && !/^(HOME|USERPROFILE|HOMEDRIVE|HOMEPATH)$/i.test(k)) env[k] = v
+    Object.assign(env, { HOME: home, USERPROFILE: home })
+    // one program that reads the hour at which it began itself, by the tool's own function, and does nothing else
+    const lines = [`import * as P from ${JSON.stringify(pathToFileURL(LIB).href)}`, 'process.stdout.write(String(P.beganOf(process.pid)))']
+    const r = spawnSync(process.execPath, ['--input-type=module', '-e', lines.join('\n')], { encoding: 'utf8', env, windowsHide: true })
+    expect(r.status).toBe(0)
+    // Linux reads a file and starts nothing: the hour is read, and the home folder is as empty as before
+    if (process.platform === 'linux') expect(r.stdout).toMatch(/^l[0-9]{1,20}\.[0-9a-f]{16}$/)
+    else expect(r.stdout).toMatch(/^([wp]\S+|null)$/)
+    const laid = laidInHome(home)
+    expect(laid.notOfTheSystem).toEqual([])
+    if (process.platform !== 'win32') expect(laid.all).toEqual([])
+    else console.log(`MEASURED (win32) one reading of the hour by the tool's function, in a program whose home folder was empty: the reading gave ${r.stdout}; the home folder then holds: ${laid.all.join(', ') || 'nothing'}`)
+    // the page says what PowerShell does there, and that it is not the tool's
+    const page = spawnSync(process.execPath, [TOOL, 'help'], { encoding: 'utf8' }).stdout.replace(/\s+/g, ' ')
+    expect(page).toContain("At each of its starts PowerShell writes into the user's own folder AppData, as it does for every program that starts it. The tool itself writes nothing there.")
   })
 
   it('never clones: no word of git called clone stands in it', () => {
@@ -2708,7 +2749,12 @@ describe('film-parts: the PC\'s line', () => {
     expect(JSON.parse(r.stdout.split('\n').filter(Boolean).at(-1)!)).toMatchObject({ ok: true, state: 'DONE', whole: true })
     // git on that machine knows no name indeed, in the parts folder as anywhere
     for (const key of ['user.name', 'user.email']) expect(spawnSync('git', ['-C', clone, 'config', '--get', key], { env }).status).toBe(1)
-    expect(fs.readdirSync(home)).toEqual([])
+    // and the tool laid nothing into that home folder: no file of settings, and no other file. On Windows the
+    // PowerShell that reads the hour for the tool's marks writes into AppData there: that name alone is let through
+    const laid = laidInHome(home)
+    expect(laid.notOfTheSystem).toEqual([])
+    if (process.platform !== 'win32') expect(laid.all).toEqual([])
+    else console.log(`MEASURED (win32) after a whole send by the PC's line the home folder that was empty holds: ${laid.all.join(', ') || 'nothing'}`)
     // every commit of the branch is by the given author, as author and as committer, and ends once with the trailer
     const commits = g(origin, ['log', '--format=%an <%ae>%x00%cn <%ce>%x00%B%x01', `refs/heads/${BRANCH}`]).split('\x01').map((c) => c.replace(/^\n/, '')).filter((c) => c.trim())
     expect(commits.length).toBeGreaterThanOrEqual(4)
