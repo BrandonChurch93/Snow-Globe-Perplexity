@@ -1,10 +1,12 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ContextWatch, MEMORY, WAIT_MS, type LossPage } from '../src/app/lost'
 import { createSoundEngine } from '../src/audio'
 import { config } from '../src/config'
 import type { AudioIndex } from '../src/core/bridge'
 import { Governor, GOVERN } from '../src/core/quality'
+import { giveUp } from '../src/loader/host'
 import { begin, type Attached, type PageHost, type Pre } from '../src/loader/index'
 import { build, CSS, GO_MS, WORDS } from '../src/loader/look'
 import { Bytes, expectedFiles, Frames, OPENING, OPENING_SEASONS, Progress, SEASON, shownOf, WEIGHTS } from '../src/loader/progress'
@@ -1315,6 +1317,135 @@ describe('a load that cannot end', () => {
       expect(w.p.loader(), missing).not.toBeNull()
       expect(w.pre.gate.idle(), missing).toBe(true)
     }
+  })
+})
+
+describe('a visitor’s page that is not given its loader', () => {
+  /** A canvas whose listeners the test holds, with a card that has the browser's own means of giving it up, or has none. */
+  const canvasOf = (o: { means?: boolean; lost?: boolean; shut?: boolean } = {}) => {
+    const heard: Record<string, ((e: Event) => void)[]> = {}
+    const told = { lose: 0, events: 0 }
+    const card = {
+      isContextLost: () => o.lost === true,
+      getExtension: (name: string) => (o.means && name === 'WEBGL_lose_context' ? { loseContext: () => void told.lose++ } : null),
+    }
+    const canvas = {
+      addEventListener: (type: string, fn: (e: Event) => void): void => void (heard[type] ??= []).push(fn),
+      getContext: () => {
+        if (o.shut) throw new Error('shut')
+        return card
+      },
+      dispatchEvent: (e: Event): boolean => {
+        told.events++
+        for (const fn of heard[e.type] ?? []) fn(e)
+        return !e.defaultPrevented
+      },
+    }
+    return { canvas: canvas as unknown as HTMLCanvasElement, told }
+  }
+
+  /** The page as its watch of the picture asks one (src/app/lost.ts): a clock, a memory, an address, its timers. */
+  const pageOf = (loadedAgo?: number) => {
+    const clock = 1_700_000_000_000
+    const memory: Record<string, string> = {}
+    if (loadedAgo !== undefined) memory[MEMORY] = String(clock - loadedAgo)
+    const waits: { over: () => void; ms: number }[] = []
+    const loads: string[] = []
+    const page = {
+      location: { href: 'http://globe.test/site/', replace: (to: string) => void loads.push(to), reload: () => void loads.push('again') },
+      sessionStorage: { getItem: (k: string) => memory[k] ?? null, setItem: (k: string, v: string) => void (memory[k] = v) },
+      document: { visibilityState: 'visible', addEventListener: () => undefined },
+      navigator: { onLine: true },
+      addEventListener: () => undefined,
+      setTimeout: (over: () => void, ms: number) => waits.push({ over, ms }),
+      clearTimeout: () => undefined,
+    }
+    return { page: page as unknown as LossPage, now: () => clock, waits, loads, memory }
+  }
+
+  it('is not opened half ready: its picture is given up, and the page stands on its still and loads itself once', () => {
+    const c = canvasOf()
+    const p = pageOf()
+    const watch = new ContextWatch(c.canvas, p.page, p.now)
+    const told = { stood: 0, cannot: 0 }
+    // As the page does it (src/main.ts): the app has answered the watch, and then the picture is given up.
+    watch.answerWith({ stand: () => (told.stood++, 'winter'), cannot: () => void told.cannot++ })
+    expect(told).toEqual({ stood: 0, cannot: 0 })
+    giveUp(c.canvas)
+    expect(watch.lost).toBe(true)
+    expect(told).toEqual({ stood: 1, cannot: 0 })
+    expect(p.loads).toEqual([])
+    const wait = p.waits.filter((w) => w.ms === WAIT_MS)
+    expect(wait.length).toBe(1)
+    wait[0]!.over()
+    expect(p.loads).toEqual(['http://globe.test/site/?season=winter'])
+    expect(p.memory[MEMORY]).toBe(String(p.now()))
+    expect(told).toEqual({ stood: 1, cannot: 0 })
+  })
+
+  it('says its words where that load did not help, and loads itself no more', () => {
+    const c = canvasOf()
+    const p = pageOf(9000)
+    const watch = new ContextWatch(c.canvas, p.page, p.now)
+    const told = { stood: 0, cannot: 0 }
+    watch.answerWith({ stand: () => (told.stood++, 'winter'), cannot: () => void told.cannot++ })
+    giveUp(c.canvas)
+    expect(told).toEqual({ stood: 1, cannot: 1 })
+    for (const w of p.waits) w.over()
+    expect(p.loads).toEqual([])
+  })
+
+  it('is given up by the browser’s own means where it has them, and by the browser’s word for it where it has none', () => {
+    const own = canvasOf({ means: true })
+    giveUp(own.canvas)
+    // The browser says that the picture is gone itself, once it has taken it.
+    expect(own.told).toEqual({ lose: 1, events: 0 })
+    const none = canvasOf()
+    giveUp(none.canvas)
+    expect(none.told).toEqual({ lose: 0, events: 1 })
+  })
+
+  it('is left as it is where its picture is gone already, and is told where its canvas cannot be asked', () => {
+    const gone = canvasOf({ means: true, lost: true })
+    giveUp(gone.canvas)
+    expect(gone.told).toEqual({ lose: 0, events: 0 })
+    const shut = canvasOf({ shut: true })
+    expect(() => giveUp(shut.canvas)).not.toThrow()
+    expect(shut.told).toEqual({ lose: 0, events: 1 })
+  })
+
+  it('is given up once the app is there to answer, and nothing is waited for between the context that is made and that answer', () => {
+    const main = read('src/main.ts')
+    const waited = main.indexOf('const loader = loading ? await Promise.race([loading, new Promise<null>((resolve) => setTimeout(resolve, LOADER_MS, null))]) : null')
+    const watched = main.indexOf('const context = visitor ? new ContextWatch(canvas) : null')
+    const made = main.indexOf('const pre = loader?.begin(canvas) ?? null')
+    const files = main.indexOf('const assets = new Assets()')
+    const live = main.indexOf('} else {', main.indexOf('if (capture) {'))
+    const started = main.indexOf('const bridge = startApp({ gfx, stage, sim, particles, loop, assets, params, ready, context, gate: pre?.gate })')
+    const attached = main.indexOf('pre?.attach(')
+    const given = main.indexOf('  if (gated && !pre) giveUp(canvas)\n}\n')
+    const order = [waited, watched, made, files, live, started, attached, given]
+    expect(order[0]).toBeGreaterThan(0)
+    expect(order).toEqual([...order].sort((a, b) => a - b))
+    expect(new Set(order).size).toBe(order.length)
+    // The page's script ends with it, and it is said nowhere else.
+    expect(main.endsWith('  if (gated && !pre) giveUp(canvas)\n}\n')).toBe(true)
+    expect(main.match(/giveUp\(/g)?.length).toBe(1)
+    // From the watch of the context to the end of the script no line waits: the stage is made from a context that is
+    // there, and a context that goes at any time after it finds the app's answer.
+    const code = main
+      .slice(watched)
+      .split('\n')
+      .filter((l) => !/^\s*(\/\/|\/\*|\*)/.test(l))
+      .join('\n')
+    expect(code).not.toMatch(/\bawait\b/)
+    expect(main.slice(0, watched).match(/\bawait\b/g)?.length).toBe(2)
+  })
+
+  it('waits for its loader as long as the loader gives a server that does not answer', () => {
+    const ms = (text: string, name: string): number => Number(new RegExp(`const ${name} = ([0-9_]+)`).exec(text)?.[1]?.replace(/_/g, ''))
+    expect(ms(read('src/main.ts'), 'LOADER_MS')).toBe(20_000)
+    expect(ms(read('src/main.ts'), 'LOADER_MS')).toBe(ms(read('src/loader/index.ts'), 'SILENT_MS'))
   })
 })
 

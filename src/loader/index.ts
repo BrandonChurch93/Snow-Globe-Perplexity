@@ -103,7 +103,8 @@ interface Held {
 
 /**
  * Puts the loader on the page and begins to count what the page fetches. Called before the page asks for its first
- * file. Gives nothing on a page that is not laid out as the visitor's page is: such a page opens as it did.
+ * file. Gives nothing on a page that is not laid out as the visitor's page is: such a page is given up as one whose
+ * loader did not come (src/main.ts).
  */
 export function begin(canvas: HTMLCanvasElement): Pre | null {
   const doc = canvas.ownerDocument

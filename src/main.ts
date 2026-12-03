@@ -10,7 +10,7 @@ import { readParams } from './core/params'
 import { isLevel, levelById, topLevel } from './core/quality'
 import type { SdfGrid, Stage } from './core/stage'
 import { SourceSwitch } from './film/loop'
-import { pageHost } from './loader/host'
+import { giveUp, pageHost } from './loader/host'
 import { httpStore, SimDriver } from './particles/driver'
 import { ParticleEngine } from './particles/engine/engine'
 import { Padded } from './particles/engine/live'
@@ -31,8 +31,11 @@ declare global {
 
 /** The longest the app waits for the page's own first frame before it sets up: a page that is given no frames is not waited for. */
 const PAGE_FRAME_MS = 100
-/** The longest the page waits for the pre-loader's script once its graphics are set up. A page that is not given it by then opens as it did before there was one. */
-const LOADER_MS = 3000
+/**
+ * The longest the page waits for the pre-loader's script: as long as the loader itself gives a server that does not
+ * answer (src/loader/index.ts, SILENT_MS). A script that is not there by then is one that does not come.
+ */
+const LOADER_MS = 20_000
 
 const params = readParams(location.search)
 const canvas = document.getElementById('view') as HTMLCanvasElement
@@ -50,6 +53,9 @@ if (!capture && document.visibilityState === 'visible') {
     setTimeout(resolve, PAGE_FRAME_MS)
   })
 }
+// The pre-loader's script is waited for before the graphics are set up: from the context that is made to the app that
+// answers for it nothing is waited for, so a context the browser takes away is answered whenever it goes.
+const loader = loading ? await Promise.race([loading, new Promise<null>((resolve) => setTimeout(resolve, LOADER_MS, null))]) : null
 // A page that draws for a visitor answers a context the browser takes away (src/app/lost.ts) and does not ask the compiler
 // what it said of a shader (src/core/gl.ts). A capture page is watched by its tool, which reads both. A tool that draws
 // from a visitor's route and reads the console keeps the compiler's question by a mark it sets on the window before this
@@ -72,9 +78,7 @@ const gfx = (() => {
     throw e
   }
 })()
-// The loader stands before the first file is asked for, so that it counts every byte. It is not waited for where its
-// script does not come: such a page opens at its first picture, as it always did.
-const loader = loading ? await Promise.race([loading, new Promise<null>((resolve) => setTimeout(resolve, LOADER_MS, null))]) : null
+// The loader stands before the first file is asked for, so that it counts every byte.
 const pre = loader?.begin(canvas) ?? null
 const assets = new Assets()
 // The live page draws its first picture from what that picture needs and fetches the rest behind it (src/app/app.ts). Every other
@@ -161,4 +165,8 @@ if (capture) {
   if (params.diag) window.liveSim = sim
   const bridge = startApp({ gfx, stage, sim, particles, loop, assets, params, ready, context, gate: pre?.gate })
   pre?.attach({ gfx, stage, sim, assets, bridge, ready, params, host: pageHost })
+  // A visitor's page that is not given its loader cannot be held until all of it is ready, and it is not opened half
+  // ready: its picture is given up once the app is there to answer, and the page answers as it answers a picture that
+  // is gone (src/loader/host.ts, src/app/lost.ts).
+  if (gated && !pre) giveUp(canvas)
 }

@@ -12,7 +12,8 @@ import type { PageHost } from './index'
  * The pre-loader is a script of its own, asked for by the live page alone, and it must be whole before the page's script
  * goes on (src/main.ts). So it can take nothing from the page's script as it runs: a script that waits for another which
  * waits for it never ends. What it needs of the page is handed to it here, by the page, as plain numbers and three
- * questions. This file is part of the page's script and holds nothing that is shown.
+ * questions. This file is part of the page's script and holds nothing that is shown. It also holds what the page does
+ * where the pre-loader does not come at all (`giveUp`).
  */
 export const pageHost: PageHost = {
   seasons: config.seasons,
@@ -29,4 +30,23 @@ export const pageHost: PageHost = {
       .filter((e) => e.picture && hasTexture(e.name))
       .map((e) => texture(e.name)),
   owed: (): number => detailOwed(),
+}
+
+/**
+ * A visitor's page that is not given its pre-loader cannot be held until all of it is ready, and it is not opened half
+ * ready in its place (src/main.ts). Its picture is given up, by the browser's own means where it has them, and the page
+ * answers as it answers a picture that is gone (src/app/lost.ts): with its still, one load of its own, and its words
+ * where that does not help. The loader does the same with a load that cannot end (src/loader/index.ts, `fail`). The
+ * page calls it once its app has answered the watch of its picture: no stage is made from a picture that is gone.
+ */
+export function giveUp(canvas: HTMLCanvasElement): void {
+  try {
+    const gl = canvas.getContext('webgl2')
+    if (gl?.isContextLost()) return
+    const lose = gl?.getExtension('WEBGL_lose_context')
+    if (lose) return lose.loseContext()
+  } catch {
+    // A canvas that cannot be asked is told below.
+  }
+  canvas.dispatchEvent(new Event('webglcontextlost', { cancelable: true }))
 }
