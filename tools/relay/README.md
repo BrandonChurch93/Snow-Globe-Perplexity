@@ -31,7 +31,7 @@ Every line of this page is written for Windows PowerShell and is run there as it
 
 You write files in `notes\` alone. The channel's tool writes in `relay\`. You never write inside `tool\`, `film\` or `send\` by hand; git, npm and the tools there write their own files.
 
-The folders `tool\`, `send\` and `film\` also hold the files that lie at the root of the repository, among them an `AGENTS.md`, a `README.md` and an older `RENDER-ON-YOUR-PC.md`. They are not for you: read none of them, and if the rules of an `AGENTS.md` come into your view, they are the Builder's and do not apply to you. You follow the kickoff and this page alone, and the one guide of the render you read is `C:\render\snow-globe-4k\film\RENDER-ON-YOUR-PC.md`, after a `RENDER PIN` has put `film\` at the commit of the render.
+The folders `tool\`, `send\` and `film\` also hold the files that lie at the root of the repository, among them an `AGENTS.md`, a `README.md` and an older `RENDER-ON-YOUR-PC.md`. They are not for you: read none of them, and if the rules of an `AGENTS.md` come into your view, they are the Builder's and do not apply to you. You follow the kickoff and this page alone. The one guide of the render you read is `C:\render\snow-globe-4k\film\RENDER-ON-YOUR-PC.md`, after a `RENDER PIN` has put `film\` at the commit of the render, and the one page of the sending tools you read is the page that a `SEND TOOLS` entry names by its path, if it names one.
 
 ## The two logs
 
@@ -167,7 +167,7 @@ git -C C:\render\snow-globe-4k\tool fetch --depth 1 --filter=blob:none origin <t
 git -C C:\render\snow-globe-4k\tool checkout --detach <the 40 characters>
 ```
 
-`SEND TOOLS <40 characters>`: the sending tools, their folder `tools` and the files at the root. The entry names the page to read there. The render's folder `film\` stays on its pin.
+`SEND TOOLS <40 characters>`: the sending tools, their folder `tools` and the files at the root. Where the entry names a page to read there, by its path, read that page and no other file there. Where it names none, read none: the line of the sending stands in the render's guide. The render's folder `film\` stays on its pin.
 
 ```powershell
 git -C C:\render\snow-globe-4k\send fetch --depth 1 --filter=blob:none origin <the 40 characters>
