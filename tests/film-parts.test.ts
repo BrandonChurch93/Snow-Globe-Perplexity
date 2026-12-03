@@ -2285,6 +2285,21 @@ describe('film-parts: an origin that hands out no branch without its files', () 
     expect(headOf(origin)).toBe(head)
   })
 
+  it('an origin that hands out no file by its name says so once: code 43 at the first file, and no second try is waited for', async () => {
+    const { origin } = await sentThree()
+    // git's older way of speaking (protocol 0) hands out a file by its name only where the server is set so
+    const calls: string[][] = []
+    const older: Git = (args, o) => (calls.push(args), P.runGit(['-c', 'protocol.version=0', ...args], o))
+    const sleeps: number[] = []
+    const e = await refused(P.sums({ repo: origin, branch: BRANCH, git: older, sleep: async (ms: number) => void sleeps.push(ms) }))
+    expect(e.code).toBe(43)
+    expect(e.message).toMatch(/does not hand out a file by its name/)
+    expect(e.message).toMatch(/No part was fetched/)
+    expect(sleeps).toEqual([])
+    // two fetches: the head, which is names alone, and one try for the first file
+    expect(calls.filter((a) => word(a) === 'fetch').length).toBe(2)
+  })
+
   it('what origin says it can do is read from both of git\'s ways of speaking, and "not seen" is not taken for yes', () => {
     const line = (text: string, who = '          git<') => `23:59:59.000000 pkt-line.c:85           packet: ${who} ${text}`
     // protocol 2: a line of its own for what a fetch can do

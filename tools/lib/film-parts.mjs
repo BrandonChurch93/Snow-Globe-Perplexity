@@ -821,6 +821,8 @@ export function readManifest(bytes) {
 //   2. the fetch itself is watched for git's line about a filter that was not taken, and ended at it.
 //   3. what came is looked at: a file that came with the head is a refusal as well.
 
+/** git's own line when a server (in git's older way of speaking) does not hand out a file that was asked for by its name. */
+const NOT_BY_NAME = /Server does not allow request for unadvertised object/i
 /** git's own line when a server does not take a filter that was asked for. */
 const NO_FILTER_SAID = /filtering not recognized by server/i
 
@@ -1795,6 +1797,8 @@ async function openSending(o, scratch) {
       if (r.code === 0) return
       if (r.missing) fail(CODE.GIT, 'git is not on the PATH; this tool needs git and nothing else')
       if (NO_BRANCH.test(r.stderr)) fail(CODE.BRANCH, `${shown} has no branch ${o.branch}`)
+      // a server that hands out no file by its name will not do so at a second try either
+      if (NOT_BY_NAME.test(r.stderr)) fail(CODE.NO_FILTER, `${shown} does not hand out a file by its name (${what}): it speaks git's older way and is not set to do so. No part was fetched. This tool reads a sending only from a server that hands out each part by itself: GitHub does, and a git server of one's own does when it is set so (uploadpack.allowAnySHA1InWant=true)`)
       if (AUTH.test(r.stderr)) fail(CODE.ACCESS, `no access to ${shown}: ${said(r)}. This tool never asks for a name or a password; give this machine its access to the repository and call the same line again.${leftOut()}`)
       if (t < tries) await sleep(wait * 3 ** (t - 1) * 1000)
     }
