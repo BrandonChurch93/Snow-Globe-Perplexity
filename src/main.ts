@@ -10,6 +10,7 @@ import { readParams } from './core/params'
 import { isLevel, levelById, topLevel } from './core/quality'
 import type { SdfGrid, Stage } from './core/stage'
 import { SourceSwitch } from './film/loop'
+import { pageHost } from './loader/host'
 import { httpStore, SimDriver } from './particles/driver'
 import { ParticleEngine } from './particles/engine/engine'
 import { Padded } from './particles/engine/live'
@@ -30,10 +31,17 @@ declare global {
 
 /** The longest the app waits for the page's own first frame before it sets up: a page that is given no frames is not waited for. */
 const PAGE_FRAME_MS = 100
+/** The longest the page waits for the pre-loader's script once its graphics are set up. A page that is not given it by then opens as it did before there was one. */
+const LOADER_MS = 3000
 
 const params = readParams(location.search)
 const canvas = document.getElementById('view') as HTMLCanvasElement
 const capture = params.mode === 'capture'
+// The page a visitor opens lets him in when all of it is ready, behind a pre-loader (src/loader). Its script is asked for
+// here, by the live page alone, while the page's own first frame is waited for. A page that captures, a film, the loop,
+// the probe and a page held at its first files never ask for it: they run what they ran before.
+const gated = params.mode === 'live' && new URLSearchParams(location.search).get('detail') !== 'first'
+const loading = gated ? import('./loader/index').catch(() => null) : null
 // The page paints a still of the season before any of this runs (index.html). On a load from the cache this script is at hand
 // before the page's first frame, and setting up the graphics would hold that frame back: the page's frame goes first.
 if (!capture && document.visibilityState === 'visible') {
@@ -64,6 +72,10 @@ const gfx = (() => {
     throw e
   }
 })()
+// The loader stands before the first file is asked for, so that it counts every byte. It is not waited for where its
+// script does not come: such a page opens at its first picture, as it always did.
+const loader = loading ? await Promise.race([loading, new Promise<null>((resolve) => setTimeout(resolve, LOADER_MS, null))]) : null
+const pre = loader?.begin(canvas) ?? null
 const assets = new Assets()
 // The live page draws its first picture from what that picture needs and fetches the rest behind it (src/app/app.ts). Every other
 // page waits for the whole set. `detail=first` holds any page at the first files: `npm run firstlook` measures what they cost with it.
@@ -147,5 +159,6 @@ if (capture) {
     { first: params.season, view: (paths) => new Padded(paths), ready: (season) => ready.then(() => stage.prepare?.(season)) },
   )
   if (params.diag) window.liveSim = sim
-  startApp({ gfx, stage, sim, particles, loop, assets, params, ready, context })
+  const bridge = startApp({ gfx, stage, sim, particles, loop, assets, params, ready, context, gate: pre?.gate })
+  pre?.attach({ gfx, stage, sim, assets, bridge, ready, params, host: pageHost })
 }
