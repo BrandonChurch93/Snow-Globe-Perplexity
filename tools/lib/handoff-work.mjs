@@ -116,7 +116,7 @@ export const runTool = (ctx, tool, args, onLine = null, options = {}) => {
 const lastLines = (r, n = 12) => r.tail.slice(-n).join('\n')
 /** The sentence a failed tool ended with: its own last line that starts with its name, or its last line. */
 const whyOf = (r) => {
-  const own = [...r.tail].reverse().find((l) => /^(\[\d+\] )?(animatic|final|handoff-run): /.test(l) || /^Error: /.test(l))
+  const own = [...r.tail].reverse().find((l) => /^(\[\d+\] )?(animatic|final|handoff-run|handoff-stand-in-draw): /.test(l) || /^Error: /.test(l))
   return (own ?? r.tail[r.tail.length - 1] ?? `it ended with code ${r.code}`).replace(/^(\[\d+\] )?/, '')
 }
 

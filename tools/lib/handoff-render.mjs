@@ -161,6 +161,7 @@ function piecesIn(dir) {
 
 /** What must stand before anything is drawn: the pin, the build for the finals' engine and a passed doctor on this head. */
 function standing(ctx, { checkout = readCheckout, builder = builderNow } = {}) {
+  if (ctx.T.standInDraw && !ctx.T.small) return { refuse: "the stand in of the draw tool is a switch of the tool's own tests at their small size alone: no film is made of its pictures" }
   const a = argsOf(ctx)
   const stand = pinStands(ctx, { checkout })
   if (stand.why) return { refuse: stand.why }
@@ -211,7 +212,7 @@ function drawChild(ctx, { marks, mode, dir, first, last, onPicture = null, onSta
     const m = DRAW_LINE.exec(l)
     if (m) onPicture?.(Number(m[1]), Number(m[4]))
   }
-  return W.runTool(ctx, 'animatic.mjs', args, heard, { silent: F.DRAW_SILENT_SECONDS, onStart })
+  return W.runTool(ctx, ctx.T.standInDraw ? 'lib/handoff-stand-in-draw.mjs' : 'animatic.mjs', args, heard, { silent: F.DRAW_SILENT_SECONDS, onStart })
 }
 
 /** The film's own encoder at the rate of this render, for the pieces of the pictures first to last. */
@@ -276,6 +277,7 @@ async function rgbOf(sharp, file) {
 }
 
 export async function shortTest(ctx, { checkout = readCheckout, builder = builderNow } = {}) {
+  if (ctx.T.standInDraw) return { pass: false, refused: true, why: "the short test holds what the film's own draw tool draws on this machine against the finals: it does not run with the stand in of the tool's own tests" }
   const s = standing(ctx, { checkout, builder })
   if (s.refuse) return { pass: false, refused: true, why: s.refuse }
   const { marks, stand, b } = s
@@ -889,7 +891,7 @@ export async function fullRender(ctx, { checkout = readCheckout, builder = build
     films.push({ key, name, path: file, bytes: fs.statSync(file).size })
     ctx.say(`joined: ${name}, ${(films[films.length - 1].bytes / 1e6).toFixed(1)} MB`)
   }
-  return end(true, `the render is whole: ${total} pictures of the cut in ${spans.length} pieces and the opening in ${PIECES - spans.length}, every picture ${floor} dB or more from its source, joined at ${small ? "the preview's rate" : `${rate} Mbit/s`} into "${films[0].name}" (${(films[0].bytes / 1e6).toFixed(1)} MB) and "${films[1].name}" (${(films[1].bytes / 1e6).toFixed(1)} MB). The next line is the check of the files`, { films, where: films.map((f) => ({ label: f.key === 'with-prompt' ? 'THE FILM WITH THE PROMPT' : 'THE FILM WITHOUT THE PROMPT', path: f.path })) })
+  return end(true, `the render is whole: ${total} pictures of the cut in ${spans.length} pieces and the opening in ${PIECES - spans.length}, every picture ${floor} dB or more from its source, joined at ${small ? "the preview's rate" : `${rate} Mbit/s`} into "${films[0].name}" (${(films[0].bytes / 1e6).toFixed(1)} MB) and "${films[1].name}" (${(films[1].bytes / 1e6).toFixed(1)} MB). The next line is the check of the files${ctx.T.standInDraw ? ". The pictures of the cut came from the stand in of the tool's own tests: these two files are no film" : ''}`, { films, where: films.map((f) => ({ label: f.key === 'with-prompt' ? 'THE FILM WITH THE PROMPT' : 'THE FILM WITHOUT THE PROMPT', path: f.path })) })
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

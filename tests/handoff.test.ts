@@ -17,9 +17,12 @@ const RADEON = { name: 'AMD Radeon(TM) Graphics' }
 describe('the command line', () => {
   it('reads the test switches from one variable and refuses a word it does not know', () => {
     const t = L.testSwitches('software, small,angle=d3d11,fast-watch,short-limit=12')
-    expect(t).toMatchObject({ software: true, small: true, angle: 'd3d11', fastWatch: true, linux: false, inline: false, browserMoved: false, floorsHigh: false, stop: 12 })
+    expect(t).toMatchObject({ software: true, small: true, angle: 'd3d11', fastWatch: true, linux: false, inline: false, browserMoved: false, floorsHigh: false, standInDraw: false, stop: 12 })
     expect(L.anyTestSwitch(t)).toBe(true)
     expect(L.anyTestSwitch(L.testSwitches('browser-moved'))).toBe(true)
+    expect(L.testSwitches('small,stand-in-draw')).toMatchObject({ small: true, standInDraw: true })
+    expect(L.anyTestSwitch(L.testSwitches('stand-in-draw'))).toBe(true)
+    expect(() => L.testSwitches('stand-in-draw=1')).toThrow(/no switch/)
     expect(L.anyTestSwitch(L.testSwitches('fast-watch,inline'))).toBe(false)
     for (const gone of ['tones', 'refs=film-b:120', 'stretch=720-721/1']) expect(() => L.testSwitches(gone), gone).toThrow(/no switch/)
     expect(L.anyTestSwitch(L.testSwitches(''))).toBe(false)

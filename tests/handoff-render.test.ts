@@ -9,6 +9,7 @@ import * as F from '../tools/lib/handoff-film.mjs'
 import * as Work from '../tools/lib/handoff-work.mjs'
 import * as Film from '../tools/lib/handoff-render.mjs'
 import { CARD_ENV, PROFILE_ENV, processStart, profileRoot, stopVerifiedTree } from '../tools/lib/handoff-processes.mjs'
+import { compositorHash } from '../tools/lib/globes-hash.mjs'
 
 const marks = F.readMarks()
 const roots: string[] = []
@@ -151,6 +152,68 @@ describe('the words test, render and check start nothing before the pin stands',
       expect(fs.readdirSync(ctx.H), cmd).toEqual([])
     }
   })
+})
+
+describe("the stand in of the draw tool, for the tool's own tests", () => {
+  const ctxOf = (cmd: string, switches: string) => ({ cmd, args: ['--relay', '/no/such/clone'], H: temporary(), T: L.testSwitches(switches), say: () => {}, note: () => {} })
+  const run = async (switches: string, args: string[]) => {
+    const child = spawn(process.execPath, [path.resolve('tools/lib/handoff-stand-in-draw.mjs'), ...args], { env: { ...process.env, [L.TEST_VARIABLE]: switches }, stdio: ['ignore', 'pipe', 'pipe'] })
+    let out = ''
+    let err = ''
+    child.stdout.on('data', (d) => (out += d))
+    child.stderr.on('data', (d) => (err += d))
+    const [code] = await once(child, 'exit')
+    return { code, lines: out.split('\n').filter(Boolean), err }
+  }
+
+  it('is refused by the short test, and by the render and the check where the small size is not asked', async () => {
+    const test = await Film.shortTest(ctxOf('test', 'small,linux,stand-in-draw'))
+    expect(test).toMatchObject({ pass: false, refused: true })
+    expect(test.why).toContain("the film's own draw tool")
+    for (const [cmd, word] of [['render', Film.fullRender], ['check', Film.check]] as const) {
+      const got = await word(ctxOf(cmd, 'linux,stand-in-draw'))
+      expect(got, cmd).toMatchObject({ pass: false, refused: true })
+      expect(got.why, cmd).toContain('small size alone')
+    }
+  })
+
+  it("runs under its two switches alone and leaves a folder that the film's own piece tool takes", async () => {
+    const dir = path.join(temporary(), 'frames')
+    const frames = [2878, 2879, 2880, 2881]
+    const args = ['--plan', path.resolve(marks.planFile), '--format', 'preview', '--tier', 'draft', '--step', '1', '--coarse', '1', '--join', 'no', '--first', String(frames[0]), '--last', String(frames[3]), '--frames', dir]
+    for (const switches of ['', 'small', 'stand-in-draw']) {
+      const not = await run(switches, args)
+      expect(not.code, switches).toBe(2)
+      expect(not.err, switches).toContain('nowhere else')
+    }
+    expect(fs.existsSync(dir)).toBe(false)
+
+    const got = await run('small,stand-in-draw', args)
+    expect(got.err).toBe('')
+    expect(got.code).toBe(0)
+    expect(got.lines.map((l) => /^pass 1 of 1, frame (\d+) \(\d of 4\): [\d.]+ s, [0-9a-f]{16}, /.exec(l)).filter(Boolean).map((m) => Number(m![1]))).toEqual(frames)
+    const record = JSON.parse(fs.readFileSync(path.join(dir, 'frames.json'), 'utf8'))
+    expect(record).toMatchObject({ plan: marks.plan, planSha256: marks.planSha256, engineHash: marks.engine, tier: 'draft', format: 'preview', fps: marks.fps, frameCount: marks.cut.pictures, renderer: "the stand in of the handoff's own tests", assets: null })
+    expect(record.browser).toMatch(/^no browser, in place of Chrome /)
+    for (const i of frames) {
+      const file = path.join(dir, `frame-${String(i).padStart(6, '0')}.png`)
+      const png = fs.readFileSync(file)
+      expect(L.sha256File(file), String(i)).toBe(record.frames[i].sha256)
+      expect([png.readUInt32BE(16), png.readUInt32BE(20)], String(i)).toEqual([960, 540])
+    }
+    expect(new Set(frames.map((i) => record.frames[i].sha256)).size).toBe(frames.length)
+    expect(record.frames[2879].compositor).toBeUndefined()
+    expect(record.frames[2880].compositor).toBe(compositorHash())
+
+    const P = await import('../tools/lib/pieces.mjs')
+    const D = await import('../tools/lib/drawn.mjs')
+    const list = await D.planCut(D.readPlan(path.resolve(marks.planFile)).plan)
+    expect(() => P.folderRecord(dir, { track: 'cut', plan: marks.plan, planSha256: marks.planSha256, engineHash: marks.engine, tier: 'draft', format: 'preview', frameCount: marks.cut.pictures }, list)).not.toThrow()
+
+    const again = await run('small,stand-in-draw', args)
+    expect(again.code).toBe(0)
+    expect(again.lines.filter((l) => l.startsWith('pass '))).toEqual([])
+  }, 120000)
 })
 
 describe('what the checkout carries for the render', () => {

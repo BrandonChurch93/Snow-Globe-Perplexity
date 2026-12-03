@@ -16,13 +16,15 @@ export const failedTestName = () => `${TITLE} - Test - Failed`
 export const TEST_VARIABLE = 'HANDOFF_TEST'
 const TEST_WORDS = ['software', 'small', 'linux', 'inline', 'fast-watch', 'browser-moved', 'floors-high']
 export function testSwitches(text = '') {
-  const out = { software: false, small: false, linux: false, inline: false, fastWatch: false, browserMoved: false, floorsHigh: false, angle: '', stop: 0 }
+  const out = { software: false, small: false, linux: false, inline: false, fastWatch: false, browserMoved: false, floorsHigh: false, standInDraw: false, angle: '', stop: 0 }
   for (const word of String(text).split(',').map((w) => w.trim()).filter(Boolean)) {
     const [key, value = ''] = word.split('=')
     if (key === 'angle' && /^[a-z0-9]+$/.test(value)) out.angle = value
     else if (key === 'fast-watch' && !value) out.fastWatch = true
     else if (key === 'browser-moved' && !value) out.browserMoved = true
     else if (key === 'floors-high' && !value) out.floorsHigh = true
+    // the pictures of the cut come from tools/lib/handoff-stand-in-draw.mjs and not from the film's draw tool: at the small size alone
+    else if (key === 'stand-in-draw' && !value) out.standInDraw = true
     // the seconds after which a word in the foreground is ended with a last line of its own: 540 without this switch
     else if (key === 'short-limit' && /^[1-9]\d*$/.test(value)) out.stop = Number(value)
     else if (TEST_WORDS.includes(key) && !value) out[key] = true
@@ -30,12 +32,7 @@ export function testSwitches(text = '') {
   }
   return out
 }
-export const anyTestSwitch = (t) => t.software || t.small || t.linux || t.floorsHigh || t.browserMoved || !!t.angle
-
-// ---------------------------------------------------------------------------------------------------------------------
-// The calibration picture: one still that a machine draws for a build. Every chunk of the film names the sha256 of
-// its file, and the films are joined only from chunks that all name one and the same picture. So it is drawn once
-// for a build on the machine and kept; whatever is run afterwards uses the kept one.
+export const anyTestSwitch = (t) => t.software || t.small || t.linux || t.floorsHigh || t.browserMoved || t.standInDraw || !!t.angle
 
 // ---------------------------------------------------------------------------------------------------------------------
 // What draws.
