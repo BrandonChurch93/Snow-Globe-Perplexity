@@ -411,6 +411,10 @@ function gitEnv(extra = {}) {
   const env = { ...process.env }
   // the command may be called from inside another repository: nothing of that one is handed on
   for (const k of Object.keys(env)) if (/^GIT_(DIR|WORK_TREE|INDEX_FILE|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|COMMON_DIR|NAMESPACE|PREFIX)$/i.test(k)) delete env[k]
+  // What git can be set to write down about its own calls holds the lines that go over the wire, and with them a
+  // sign in. No such setting of the machine is taken over: no record is written into a file or among git's lines.
+  // (The one record the tool itself asks for, in askFilter, is named on that call alone.)
+  for (const k of Object.keys(env)) if (/^(GIT_TRACE.*|GIT_TR2.*|GIT_CURL_VERBOSE)$/i.test(k)) delete env[k]
   env.GIT_TERMINAL_PROMPT = '0'
   env.GCM_INTERACTIVE = 'never'
   env.GIT_ASKPASS = ''

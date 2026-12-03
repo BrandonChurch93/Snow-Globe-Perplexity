@@ -2524,3 +2524,33 @@ describe('film-parts: the address of origin', () => {
     }
   })
 })
+
+describe('film-parts: what git writes down about its own calls', () => {
+  it('no record of git\'s own calls is taken over from the machine: a call writes none, into a file or beside its own lines', async () => {
+    const s = await theSending()
+    const root = room()
+    const first = [...s.f.files.keys()][0]
+    // a machine where git is set to write down its calls, also what goes over the wire and with nothing taken out
+    const records = ['GIT_TRACE', 'GIT_TRACE_PACKET', 'GIT_TRACE_CURL', 'GIT_TRACE_SETUP', 'GIT_TRACE2', 'GIT_TRACE2_EVENT', 'GIT_TRACE2_PERF'].map((k) => [k, path.join(root, `${k}.log`)])
+    const env = { ...process.env, ...Object.fromEntries(records), GIT_CURL_VERBOSE: '1', GIT_TRACE_REDACT: '0' }
+    const call = (args: string[]) => spawnSync(process.execPath, [TOOL, ...args], { encoding: 'utf8', env, maxBuffer: 64 * 1024 * 1024 })
+    // git itself does write such a record on this machine when it is called with that environment
+    expect(spawnSync('git', ['version'], { env }).status).toBe(0)
+    expect(fs.existsSync(path.join(root, 'GIT_TRACE.log'))).toBe(true)
+    for (const [, file] of records) fs.rmSync(file, { force: true })
+    // the receiving end
+    const out = path.join(root, 'joined.mp4')
+    const j = call(['join', '--repo', s.origin, '--branch', BRANCH, '--name', first, '--out', out, '--scratch', path.join(root, 'scratch')])
+    expect(j.stderr).toBe('')
+    expect(j.status).toBe(0)
+    expect(sha256(fs.readFileSync(out))).toBe(sha256(s.f.files.get(first)!))
+    // the sending end
+    const origin = makeOrigin(root)
+    const f = makeFilm(root, { 'One.mp4': randomBytes(2 * PART + 5) })
+    const sent = call(['send', '--film', f.film, '--clone', path.join(root, 'parts'), '--repo', origin, '--branch', BRANCH, '--part-bytes', String(PART), '--push-bytes', String(3 * PART), '--gap', '0', '--minutes', '0'])
+    expect(sent.stderr).toBe('')
+    expect(sent.status).toBe(0)
+    // no record was written anywhere it was asked for
+    expect(records.filter(([, file]) => fs.existsSync(file)).map(([k]) => k)).toEqual([])
+  })
+})
