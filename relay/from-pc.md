@@ -5,3 +5,24 @@
 After BUILDER 0. 9:33:55 AM, KICKOFF TAKEN. node v24.13.0, git 2.56.0.windows.1.
 
 END OF ENTRY 1
+
+## PC 2, 9:34 AM Mountain, December 3
+
+THE FIRST DOCTOR, 2026-12-03T16:34:07.909Z. It reads what is on this machine before a commit of the render is there. It changed nothing.
+MACHINE: Microsoft Windows 11 Home 10.0.26300 (build 26300, 64-bit); Gigabyte Technology Co., Ltd. B850 AORUS ELITE WIFI7; AMD Ryzen 7 9800X3D 8-Core Processor, 8 cores, 8 threads; 61.6 GiB of memory; mains power (the system names no battery)
+CARDS: Virtual Desktop Monitor, driver 13.50.53.699 of 2024-05-20 | AMD Radeon(TM) Graphics, driver 32.0.13018.6 of 2024-12-23, 2.0 GiB | NVIDIA GeForce RTX 5080, driver 32.0.16.1692 of 2026-09-03, 15.9 GiB, as the system names them
+CHROME: Google Chrome 158.0.8127.37 at C:\Program Files\Google\Chrome\Application\chrome.exe
+GRAPHICS: ANGLE (NVIDIA, NVIDIA GeForce RTX 5080 (0x00002C02) Direct3D11 vs_5_0 ps_5_0, D3D11), as Chrome names what it draws on when it is started with the render's switches
+HELD AGAINST THE CARDS: the page draws on the NVIDIA card, and its name holds the model words of NVIDIA GeForce RTX 5080.
+WEBGL: WebGL 2.0 (OpenGL ES 3.0 Chromium); WebGL GLSL ES 3.00 (OpenGL ES GLSL ES 3.0 Chromium); largest texture 16384, largest viewport 32767 x 32767, 8 samples, 8 draw buffers, float buffers yes, float filtering yes
+SWITCHES: --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows --force-color-profile=srgb --hide-scrollbars --mute-audio --ignore-gpu-blocklist --enable-gpu-rasterization --force_high_performance_gpu --no-first-run --no-default-browser-check
+ITS CHROME: the doctor started one Chrome in a profile of its own under the folder; the doctor ended it, and no other
+NODE: v24.13.0 at C:\Program Files\nodejs\node.exe
+GIT: git version 2.56.0.windows.1 at C:\Program Files\Git\cmd\git.exe
+FFMPEG: ffmpeg version 9.1-full_build-www.gyan.dev at ~\AppData\Local\Microsoft\WinGet\Packages\Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe\ffmpeg-9.1-full_build\bin\ffmpeg.exe; libx264 yes, aac yes; ffprobe yes
+ROOM: 1095.8 GiB free on the drive of C:\render\snow-globe-4k
+SLEEP: no, on mains power this PC never goes to sleep by itself (hibernate never, screen off after 15 minutes), as powercfg says. While the wait of the channel or the render runs, they ask the system to stay awake; nothing else does, and no setting is changed.
+RESTART: Windows says a restart is waiting (updates were installed). It may restart this PC by itself outside its active hours, and a restart ends the render until someone starts Claude Code again.
+PASS: this machine has what the render needs. Chrome draws on ANGLE (NVIDIA, NVIDIA GeForce RTX 5080 (0x00002C02) Direct3D11 vs_5_0 ps_5_0, D3D11).
+
+END OF ENTRY 2
