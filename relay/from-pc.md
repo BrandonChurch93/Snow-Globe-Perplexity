@@ -26,3 +26,29 @@ RESTART: Windows says a restart is waiting (updates were installed). It may rest
 PASS: this machine has what the render needs. Chrome draws on ANGLE (NVIDIA, NVIDIA GeForce RTX 5080 (0x00002C02) Direct3D11 vs_5_0 ps_5_0, D3D11).
 
 END OF ENTRY 2
+
+## PC 3, 9:35 AM Mountain, December 3
+
+After BUILDER 0. 9:35:30 AM, step 5 done: fetch, npm ci and build all passed.
+
+Fetch of 68c3083200c35731b7030f2a93f701cb40a497d1 into film\: 16 seconds. Checkout: HEAD is now at 68c3083.
+
+npm ci, last lines (exit 0, 5 seconds):
+added 67 packages in 4s
+npm notice New minor version of npm available! 11.6.2 -> 11.21.3
+
+npm run build, last lines (exit 0, 21 seconds):
+(!) Some chunks are larger than 1500 kB after minification.
+✓ built in 19.08s
+plugin showcase-grids generateBundle (94%, 17.9s, 1 call)
+
+Eighth line, Get-Content film\dist\build.json:
+{"engineHash":"62116dac6f36b935"}
+
+Ninth line, git -C film status --porcelain: printed nothing.
+
+send\ made empty with origin and sparse-checkout tools.
+
+Doctor note: RESTART says a restart is waiting (updates were installed). The owner has been told in the chat.
+
+END OF ENTRY 3
