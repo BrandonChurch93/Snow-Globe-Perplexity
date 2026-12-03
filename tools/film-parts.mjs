@@ -44,6 +44,10 @@ const USAGE = `film-parts ${P.VERSION}: films through a branch, in parts under 5
         The address is https or ssh, or a folder of this machine. Another way (http, git, a helper named in
         the address) and an address with a name or a word of access inside it end every word with code 2
         before git is called with it; git itself is told to take no other way either.
+        Before origin is reached, and again before every push, git is asked where it would really go. A
+        setting of the machine that turns the named address into another place, or names a second place
+        beside it, ends the call with code 40 and a line that names both. Nothing is pushed to a place
+        that was not named.
         While it works, the file ${P.NAME}.at-work in the git folder of the parts folder names the call: a second
         send in the same parts folder ends with code 39 before it changes anything there. The mark of a call
         that was ended hard is taken over by the next call.
@@ -66,6 +70,16 @@ const USAGE = `film-parts ${P.VERSION}: films through a branch, in parts under 5
         While it works, <path>.unfinished.lock names it: a second join of the same target ends with code 39 and
         touches nothing. After a hard end the same line goes on behind the last proven part, and the scratch
         folder that the ended call left is taken away.
+        The scratch place is --scratch, or the system's own folder for such files. The tool works there in a
+        folder of its own, ${P.SCRATCH_HOME}, where every call has a folder and a record that names
+        it. By that record the folder that a hard end left is taken away; one without a record is left alone.
+        ${P.ROOM_MARGIN} bytes must be free there before anything is fetched, and room for one part beside them
+        after that (code 13). What a branch brings before its manifest is known has bounds of its own
+        (${P.TIP_MOST} bytes for its head, ${P.SMALL_MOST} for a small file such as the manifest): a branch past them
+        is no sending of this tool (code 30), and the fetch is ended there.
+        git is asked where it would really fetch from, as send asks it (code 40). A setting of the machine
+        that lets git fetch missing files by itself in every folder (remote.<name>.promisor) ends the call
+        with code 40 too, before anything is fetched.
         --manifest-sha256 names the sending that was handed over, by the manifestSha256 of send's last line:
         a branch that holds another manifest, however whole, ends the call with code 30 before a part is fetched.
   sums  --repo <address or folder> --branch <name> [--manifest-sha256 <64 hex>] [--scratch <folder>]
@@ -81,8 +95,14 @@ Codes: 0 done, 2 a switch is wrong, 3 RUNNING, 10 pin check not passed, 11 check
 30 manifest wrong, 31 no finished mark yet, 32 part missing, 33 part too many, 34 part wrong, 35 whole file wrong,
 36 the target is there already, 37 no file of that name, 38 no such branch,
 39 another join is at work on the target, or another send in the parts folder,
-40 git missing or failed, 41 fetch failed, 42 the system refused a step on the disk,
-43 origin hands out no branch without its files, or no part by itself (no part was fetched).`
+40 git missing or failed, or a setting of the machine sends git elsewhere than the call named,
+41 fetch failed, 42 the system refused a step on the disk,
+43 origin hands out no branch without its files, or no part by itself (no part was fetched).
+
+Every word ends with one line of JSON on its output. A folder of the call's own that the system did not let
+go is named there in leftBehind, with a sentence in note or on the error output. The answer and its code stay
+what they were, with one exception: the folder of a fetched part that stays ends join and sums with code 42
+before a further part is fetched beside it.`
 
 const WORDS = {
   send: { film: 'text', clone: 'text', repo: 'text', branch: 'text', 'part-bytes': 'count', 'push-bytes': 'count', tries: 'count', wait: 'count', gap: 'count', minutes: 'count', author: 'text', trailer: 'text', pin: 'text', names: 'text' },
