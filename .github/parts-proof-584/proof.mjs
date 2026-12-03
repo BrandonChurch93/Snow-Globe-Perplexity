@@ -236,31 +236,114 @@ const steps = {
     note(`FOR THE JOIN ON LINUX: branch ${BRANCH}, name "${files[0].name}", bytes ${files[0].bytes}, sha256 ${files[0].sha256}`)
   },
 
-  /** Long paths: a sending and a join where every path is longer than 260 characters, to a folder of this machine. */
-  async deep() {
-    note('--- long paths: every folder below is deeper than 260 characters')
-    let dir = path.join(OUT, 'deep')
+  /** The first sending, read again by the tool as it stands at this commit: sums and join on this machine. */
+  async again() {
+    const branch = process.env.PROOF_FIRST || 'rehearsal/584-windows-parts'
+    const want = { name: 'Snow Globe Proof 584 - 3840x2160.mp4', bytes: 59_000_000, sha256: '62769091f06ecf008fff80b2aa486941b110c7135f7cacdf7cb92e84416ef984' }
+    note(`--- the first sending on ${branch}, read by the tool of this commit`)
+    const dir = path.join(OUT, 'again')
     fs.rmSync(dir, { recursive: true, force: true })
-    while (dir.length < 300) dir = path.join(dir, 'a folder with a long name 0123456789')
-    try {
-      fs.mkdirSync(dir, { recursive: true })
-    } catch (e) {
-      return problem(`node cannot make a folder of ${dir.length} characters: ${e.message}`)
+    fs.mkdirSync(dir, { recursive: true })
+    const sums = await tool(['sums', '--repo', REPO, '--branch', branch], { cap: 900 })
+    if (sums.code === 0 && sums.last?.state === 'DONE') measured(`sums of the first sending: code 0, DONE, ${sums.last.partsProven} of ${sums.last.parts} parts proven, filter ${sums.last.filter}, manifest ${sums.last.manifestSha256}, ${sums.seconds} s`)
+    else problem(`sums of the first sending: code ${sums.code}: ${sums.err}`)
+    const out = path.join(dir, 'joined.mp4')
+    const join = await tool(['join', '--repo', REPO, '--branch', branch, '--name', want.name, '--out', out], { cap: 900 })
+    if (join.code === 0 && join.last?.sha256 === want.sha256 && fs.statSync(out).size === want.bytes) measured(`join of the first sending: code 0, ${join.last.bytes} bytes, SHA-256 ${join.last.sha256}, the film's own; ${join.seconds} s`)
+    else problem(`join of the first sending: code ${join.code}: ${join.err}`)
+  },
+
+  /**
+   * Long paths. How deep a folder git can work in is found by trying; then the tool is called with one deep folder
+   * at a time (the films, the parts folder, the target, the scratch place), to a folder of this machine.
+   */
+  async deep() {
+    note('--- long paths')
+    const base = path.join(OUT, 'deep')
+    fs.rmSync(base, { recursive: true, force: true })
+    fs.mkdirSync(base, { recursive: true })
+    /** A folder path of exactly n characters under the base; it is not made. */
+    const ofLength = (n, tag) => {
+      let p = path.join(base, tag)
+      while (p.length + 2 <= n) {
+        let seg = Math.min(40, n - p.length - 1)
+        if (n - (p.length + 1 + seg) === 1) seg--
+        p = path.join(p, 'd'.repeat(seg))
+      }
+      return p
     }
-    measured(`node made a folder of ${dir.length} characters`)
-    const origin = path.join(dir, 'origin.git')
-    const made = sh('git', ['-c', 'core.longpaths=true', 'init', '--quiet', '--bare', origin])
-    if (made.code !== 0) return problem(`git init --bare in a folder of ${origin.length} characters: code ${made.code}: ${short(made.err || made.error)}`)
-    sh('git', ['-c', 'core.longpaths=true', '--git-dir', origin, 'config', 'uploadpack.allowFilter', 'true'])
-    const film = path.join(dir, 'film')
-    const files = makeFilm(film, [['Deep One.mp4', 3500], ['Deep Two.mp4', 300]])
-    const send = await tool(['send', '--film', film, '--clone', path.join(dir, 'parts'), '--repo', origin, '--branch', 'film/deep', '--part-bytes', '1000', '--push-bytes', '2000', '--gap', '0', '--minutes', '0', '--author', AUTHOR, '--trailer', TRAILER], { cap: 600 })
-    if (send.code === 0 && send.last?.state === 'DONE') measured(`send with film, parts folder and origin in paths of ${film.length} characters and more: code 0, DONE, ${send.last.parts} parts`)
-    else return problem(`send in long paths: code ${send.code}: ${send.err}`)
-    const out = path.join(dir, 'joined one.mp4')
-    const join = await tool(['join', '--repo', origin, '--branch', 'film/deep', '--name', 'Deep One.mp4', '--out', out, '--scratch', path.join(dir, 'scratch')], { cap: 600 })
-    if (join.code === 0 && join.last?.sha256 === files[0].sha256) measured(`join into a path of ${out.length} characters, with its scratch place there too: code 0, the film's own SHA-256`)
-    else problem(`join in long paths: code ${join.code}: ${join.err}`)
+    const init = (p) => sh('git', ['-c', 'core.longpaths=true', 'init', '--quiet', '--bare', p])
+    try {
+      const d = ofLength(330, 'node')
+      fs.mkdirSync(d, { recursive: true })
+      fs.writeFileSync(path.join(d, 'a file.txt'), 'x')
+      measured(`node made a folder of ${d.length} characters and wrote a file in it`)
+    } catch (e) {
+      problem(`node cannot work in a folder of 330 characters: ${e.message}`)
+    }
+    // the deepest folder git itself can be told to work in, found by halving
+    let lo = Math.max(base.length + 12, 120)
+    let hi = 400
+    let limit = null
+    const least = init(ofLength(lo, `git-${lo}`))
+    if (least.code !== 0) problem(`git init --bare in a folder of ${lo} characters: code ${least.code}: ${short(least.err || least.error, 200)}`)
+    else if (init(ofLength(hi, `git-${hi}`)).code === 0) measured(`git init --bare works in a folder of ${hi} characters: this machine sets no end to the depth here`)
+    else {
+      let said = ''
+      while (hi - lo > 1) {
+        const mid = Math.floor((lo + hi) / 2)
+        const r = init(ofLength(mid, `git-${mid}`))
+        if (r.code === 0) lo = mid
+        else {
+          hi = mid
+          said = short(r.err || r.error, 80)
+        }
+      }
+      limit = lo
+      measured(`git init --bare (with core.longpaths=true, as the tool calls git) works in a folder of ${lo} characters and not in one of ${hi}: ${said}`)
+    }
+    const origin = path.join(base, 'origin.git')
+    const made = sh('git', ['init', '--quiet', '--bare', origin])
+    if (made.code !== 0) return problem(`git init --bare ${origin}: code ${made.code}: ${short(made.err || made.error)}`)
+    sh('git', ['--git-dir', origin, 'config', 'uploadpack.allowFilter', 'true'])
+    const send = (film, clone, branch) => tool(['send', '--film', film, '--clone', clone, '--repo', origin, '--branch', branch, '--part-bytes', '1000', '--push-bytes', '2000', '--gap', '0', '--minutes', '0', '--author', AUTHOR, '--trailer', TRAILER], { cap: 600 })
+    const films = [['Deep One.mp4', 3500], ['Deep Two.mp4', 300]]
+    /** One finding: it works, or it is refused with a code and a line of the tool's own, or it is a problem. */
+    const say = (what, r, works) => {
+      if (works) measured(`${what}: works (code 0, ${r.seconds} s)`)
+      else if (typeof r.code === 'number' && r.code > 1 && r.last && r.last.ok === false) measured(`${what}: refused with code ${r.code} after ${r.seconds} s: ${short(r.err, 420)}`)
+      else problem(`${what}: code ${r.code} after ${r.seconds} s: ${short(r.err, 420)}`)
+    }
+    // 1. the films in a deep folder, all else short
+    const deepFilm = path.join(ofLength(300, 'films'), 'film')
+    let files = makeFilm(deepFilm, films)
+    let r = await send(deepFilm, path.join(base, 'parts-1'), 'film/deep-1')
+    say(`send with the render checkout in a path of ${deepFilm.length} characters`, r, r.code === 0 && r.last?.state === 'DONE')
+    // 2. the parts folder deep, all else short
+    const shortFilm = path.join(base, 'film')
+    files = makeFilm(shortFilm, films)
+    for (const [n, tag] of [[300, limit ? 'beyond what git takes' : 'deep'], ...(limit ? [[limit, 'the deepest git takes'], [limit - 60, '60 characters less than that']] : [])]) {
+      const clone = ofLength(n, `parts-${n}`)
+      fs.mkdirSync(path.dirname(clone), { recursive: true })
+      r = await send(shortFilm, clone, `film/deep-${n}`)
+      say(`send with the parts folder in a path of ${clone.length} characters (${tag})`, r, r.code === 0 && r.last?.state === 'DONE')
+    }
+    // a sending to read from, made with short paths
+    r = await send(shortFilm, path.join(base, 'parts-0'), 'film/deep')
+    if (!(r.code === 0 && r.last?.state === 'DONE')) return problem(`send with short paths: code ${r.code}: ${r.err}`)
+    const join = (out, scratch) => tool(['join', '--repo', origin, '--branch', 'film/deep', '--name', 'Deep One.mp4', '--out', out, ...(scratch ? ['--scratch', scratch] : [])], { cap: 600 })
+    const whole = (r2, out) => r2.code === 0 && r2.last?.sha256 === files[0].sha256 && fs.statSync(out).size === files[0].bytes
+    // 3. the target deep, the scratch place the machine's own
+    let out = path.join(ofLength(300, 'out'), 'joined one.mp4')
+    r = await join(out, null)
+    say(`join into a path of ${out.length} characters, the scratch place the machine's own`, r, whole(r, out))
+    // 4. the scratch place deep, the target short
+    for (const [n, tag] of [[300, limit ? 'beyond what git takes' : 'deep'], ...(limit ? [[limit - 60, '60 characters less than the deepest git takes']] : [])]) {
+      const scratch = ofLength(n, `scratch-${n}`)
+      out = path.join(base, `joined-${n}.mp4`)
+      r = await join(out, scratch)
+      say(`join with the scratch place in a path of ${scratch.length} characters (${tag})`, r, whole(r, out))
+    }
   },
 }
 

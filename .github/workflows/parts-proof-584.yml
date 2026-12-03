@@ -85,20 +85,30 @@ jobs:
         timeout-minutes: 15
         shell: bash
         run: node .github/parts-proof-584/proof.mjs machine plan silent
-      - name: the real sending in two parts with one hard break, with the leave of this run alone
+      - name: long paths
+        continue-on-error: true
+        timeout-minutes: 15
+        shell: bash
+        run: node .github/parts-proof-584/proof.mjs deep
+      # the first sending (59,000,000 bytes in parts of 45 MiB) stays the one of its size; the tool of this commit reads it
+      - name: the first sending again, read by the tool of this commit
+        continue-on-error: true
+        timeout-minutes: 15
+        shell: bash
+        run: node .github/parts-proof-584/proof.mjs again
+      - name: a real sending in two parts with one hard break, with the leave of this run alone
+        if: ${{ false }}
         continue-on-error: true
         timeout-minutes: 30
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          PROOF_BRANCH: rehearsal/584-windows-parts-2
+          PROOF_BYTES: '6000000'
+          PROOF_PART: '4194304'
         run: |
           gh auth setup-git
           node .github/parts-proof-584/proof.mjs sending
-      - name: long paths
-        continue-on-error: true
-        timeout-minutes: 10
-        shell: bash
-        run: node .github/parts-proof-584/proof.mjs deep
       - name: what was found, in the summary
         if: always()
         continue-on-error: true
