@@ -1694,7 +1694,13 @@ const SCRATCH_NAME = new RegExp(`^${NAME}-([a-z0-9]+)-([0-9]{1,15})-[A-Za-z0-9]{
  */
 function makeScratch(named, keep, isAlive = alive) {
   const parent = named ? path.resolve(named) : os.tmpdir()
-  fs.mkdirSync(parent, { recursive: true })
+  // a place that cannot be made or written in is a refusal with its own line: nothing was fetched, nothing is lost
+  const unusable = (e) => fail(CODE.DISK, `the scratch place ${parent} cannot be used: the system says ${e?.code ?? 'no'} at ${e?.syscall ?? 'its making'}. Nothing was fetched. Name another with --scratch`)
+  try {
+    fs.mkdirSync(parent, { recursive: true })
+  } catch (e) {
+    unusable(e)
+  }
   let removed = 0
   let entries = []
   try {
@@ -1714,7 +1720,11 @@ function makeScratch(named, keep, isAlive = alive) {
       // it stays where it is: that costs room and nothing else
     }
   }
-  return { dir: fs.mkdtempSync(path.join(parent, keep ? `${NAME}-kept-` : `${NAME}-${HOST}-${process.pid}-`)), removed }
+  try {
+    return { dir: fs.mkdtempSync(path.join(parent, keep ? `${NAME}-kept-` : `${NAME}-${HOST}-${process.pid}-`)), removed }
+  } catch (e) {
+    return unusable(e)
+  }
 }
 
 /** What stands at a path, read without following a link; null when nothing stands there. */

@@ -2740,3 +2740,30 @@ describe('film-parts: the record is the one that was asked for', () => {
     expect(last.files.map((x: { name: string }) => x.name)).toEqual(['One Film.mp4', 'Two.mp4'])
   })
 })
+
+describe('film-parts: the scratch place', () => {
+  it('a scratch place that cannot be made is refused with a line of its own (code 42), not as an error of the tool', async () => {
+    const s = await theSending()
+    const root = room()
+    const inTheWay = path.join(root, 'a-file')
+    fs.writeFileSync(inTheWay, 'x')
+    const first = [...s.f.files.keys()][0]
+    const out = path.join(root, 'joined.mp4')
+    for (const scratch of [inTheWay, path.join(inTheWay, 'deeper')]) {
+      const e = await refused(P.sums({ repo: s.origin, branch: BRANCH, scratch }))
+      expect(e.code).toBe(P.CODE.DISK)
+      expect(e.message).toContain(`the scratch place ${scratch} cannot be used`)
+      expect(e.message).toContain('Name another with --scratch')
+      const e2 = await refused(P.join({ repo: s.origin, branch: BRANCH, name: first, out, scratch }))
+      expect(e2.code).toBe(P.CODE.DISK)
+      // the command says the same in one line and ends with 42
+      const r = spawnSync(process.execPath, [TOOL, 'sums', '--repo', s.origin, '--branch', BRANCH, '--scratch', scratch], { encoding: 'utf8' })
+      expect(r.stderr).not.toContain('an error of the tool itself')
+      expect(r.stderr).toContain('cannot be used')
+      expect(r.status).toBe(42)
+    }
+    expect(fs.readFileSync(inTheWay, 'utf8')).toBe('x')
+    expect(fs.existsSync(out)).toBe(false)
+    expect(fs.existsSync(`${out}.unfinished`)).toBe(false)
+  })
+})
