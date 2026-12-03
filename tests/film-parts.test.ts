@@ -1365,7 +1365,10 @@ describe.concurrent('film-parts: nothing is cloned, and no other branch arrives'
       expect(r.ok).toBe(true)
       expect(r.kept).toContain(scratch)
       // the words of git that were used: no clone, no pull, no remote update
-      expect([...w.words()].sort()).toEqual(['cat-file', 'config', 'fetch', 'init', 'ls-tree', 'rev-parse'])
+      expect([...w.words()].sort()).toEqual(['cat-file', 'config', 'fetch', 'init', 'ls-remote', 'ls-tree', 'rev-parse'])
+      // origin is asked once what it can do, for the names of the one branch, before anything is fetched
+      expect(w.of('ls-remote')).toEqual([['ls-remote', '--quiet', origin, `refs/heads/${BRANCH}`]])
+      expect(w.calls.findIndex((a) => word(a) === 'ls-remote')).toBeLessThan(w.calls.findIndex((a) => word(a) === 'fetch'))
       const fetches = w.of('fetch')
       expect(fetches[0]).toEqual(['fetch', '--quiet', '--depth', '1', '--filter=blob:none', '--no-tags', 'origin', `+refs/heads/${BRANCH}:refs/film-parts/head`])
       // every other fetch takes one file by its 40 characters
@@ -2209,5 +2212,96 @@ describe('film-parts: the states', () => {
     expect(j).toMatchObject({ ok: true, state: 'DONE', finished: true, partsResumed: 4, partsFetched: 0 })
     expect(fs.readFileSync(out).equals(f.files.get(name)!)).toBe(true)
     expect(fs.existsSync(`${out}.unfinished`)).toBe(false)
+  })
+})
+
+describe('film-parts: an origin that hands out no branch without its files', () => {
+  it('is refused with a clear line and code 43 before anything is fetched: by join, by sums and by a sender in a new folder', async () => {
+    const { root, origin, f } = await sentThree()
+    const name = 'Snow Globe - With Prompt - 3840x2160.mp4'
+    const out = path.join(root, 'with.mp4')
+    const fetches = (w: ReturnType<typeof watched>) => w.of('fetch').length
+    // origin takes git's filter no longer: asked for a branch without its files, it would send every part with it
+    g(origin, ['config', 'uploadpack.allowFilter', 'false'])
+    const w = watched()
+    const e = await refused(P.join({ repo: origin, branch: BRANCH, name, out, git: w.git }))
+    expect(e.code).toBe(P.CODE.NO_FILTER)
+    expect(e.code).toBe(43)
+    expect(e.message).toMatch(/does not hand out a branch without its files/)
+    expect(e.message).toMatch(/[Nn]othing was fetched/)
+    expect(fetches(w)).toBe(0)
+    expect(fs.existsSync(out)).toBe(false)
+    expect(fs.existsSync(`${out}.unfinished`)).toBe(false)
+    const w2 = watched()
+    expect((await refused(P.sums({ repo: origin, branch: BRANCH, git: w2.git }))).code).toBe(43)
+    expect(fetches(w2)).toBe(0)
+    // a sender in a new parts folder must read what origin holds: the same refusal, and origin stays as it is
+    const head = headOf(origin)
+    const w3 = watched()
+    const e3 = await refused(sendIt(f, origin, path.join(root, 'parts-2'), { git: w3.git }).run)
+    expect(e3.code).toBe(43)
+    expect(fetches(w3)).toBe(0)
+    expect(w3.of('push').length).toBe(0)
+    expect(headOf(origin)).toBe(head)
+    // the command: code 43, and its last line says so
+    const c = cli(['join', '--repo', origin, '--branch', BRANCH, '--name', name, '--out', out])
+    expect(c.code).toBe(43)
+    expect(c.last).toMatchObject({ ok: false, code: 43 })
+
+    // git's older way of speaking (protocol 0) names what origin can do in another place: it is read there as well
+    const olderCalls: string[][] = []
+    const older: Git = (args, o) => (olderCalls.push(args), P.runGit(['-c', 'protocol.version=0', ...args], o))
+    expect((await refused(P.sums({ repo: origin, branch: BRANCH, git: older }))).code).toBe(43)
+    expect(olderCalls.filter((a) => word(a) === 'fetch').length).toBe(0)
+
+    // a far end that says it takes the filter and then does not: the fetch is ended at git's own word, it is not
+    // tried again, and the call is refused in the same way
+    const lyingCalls: string[][] = []
+    const lying: Git = async (args, o) => {
+      lyingCalls.push(args)
+      if (word(args) !== 'ls-remote') return P.runGit(args, o)
+      g(origin, ['config', 'uploadpack.allowFilter', 'true'])
+      try {
+        return await P.runGit(args, o)
+      } finally {
+        g(origin, ['config', 'uploadpack.allowFilter', 'false'])
+      }
+    }
+    const e5 = await refused(P.sums({ repo: origin, branch: BRANCH, git: lying, sleep: async () => {} }))
+    expect(e5.code).toBe(43)
+    expect(e5.message).toMatch(/the fetch was ended/)
+    expect(lyingCalls.filter((a) => word(a) === 'fetch').length).toBe(1)
+
+    // the filter is taken again: the same lines pass, in both of git's ways of speaking
+    g(origin, ['config', 'uploadpack.allowFilter', 'true'])
+    // (in its older way of speaking a server hands out a file by its name only where it is set so, as GitHub is)
+    g(origin, ['config', 'uploadpack.allowAnySHA1InWant', 'true'])
+    expect(await P.sums({ repo: origin, branch: BRANCH, git: older })).toMatchObject({ ok: true, state: 'DONE', filter: 'held' })
+    const j: any = await P.join({ repo: origin, branch: BRANCH, name, out })
+    expect(j).toMatchObject({ ok: true, state: 'DONE', filter: 'held' })
+    expect(fs.readFileSync(out).equals(f.files.get(name)!)).toBe(true)
+    const r3: any = await sendIt(f, origin, path.join(root, 'parts-3')).run
+    expect(r3).toMatchObject({ ok: true, state: 'DONE', whole: true })
+    expect(headOf(origin)).toBe(head)
+  })
+
+  it('what origin says it can do is read from both of git\'s ways of speaking, and "not seen" is not taken for yes', () => {
+    const line = (text: string, who = '          git<') => `23:59:59.000000 pkt-line.c:85           packet: ${who} ${text}`
+    // protocol 2: a line of its own for what a fetch can do
+    expect(P.filterIn([line('version 2'), line('ls-refs=unborn'), line('fetch=shallow wait-for-done filter'), line('0000')].join('\n'))).toBe(true)
+    expect(P.filterIn([line('version 2'), line('fetch=shallow wait-for-done'), line('0000')].join('\r\n'))).toBe(false)
+    expect(P.filterIn([line('version 2'), line('fetch'), line('0000')].join('\n'))).toBe(false)
+    // protocol 0: behind the first name
+    const oid = 'b5eca51581d46b214995799c5ff1044ea66a2b3e'
+    expect(P.filterIn(line(`${oid} HEAD\\0multi_ack thin-pack no-done symref=HEAD:refs/heads/main filter object-format=sha1 agent=git/x`))).toBe(true)
+    expect(P.filterIn(line(`${oid} refs/heads/film/4k-parts\\0multi_ack thin-pack include-tag object-format=sha1`, '   ls-remote<'))).toBe(false)
+    // a name that only looks like the word does not count, nor does what this end sent or what a far end of a
+    // folder on this machine was sent
+    expect(P.filterIn(line('fetch=shallow nofilter filters'))).toBe(false)
+    expect(P.filterIn(line('fetch=shallow filter', '   ls-remote>'))).toBe(null)
+    expect(P.filterIn(line('fetch=shallow filter', '  upload-pack<'))).toBe(null)
+    // nothing seen: not yes
+    expect(P.filterIn('')).toBe(null)
+    expect(P.filterIn(line('version 2'))).toBe(null)
   })
 })

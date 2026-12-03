@@ -59,7 +59,8 @@ Codes: 0 done, 2 a switch is wrong, 3 RUNNING, 10 pin check not passed, 11 check
 21 a push kept failing, 22 origin refused by a rule, 23 the branch moved, 24 the branch holds what the tool did not put there,
 30 manifest wrong, 31 no finished mark yet, 32 part missing, 33 part too many, 34 part wrong, 35 whole file wrong,
 36 the target is there already, 37 no file of that name, 38 no such branch, 39 another join is at work on the target,
-40 git missing or failed, 41 fetch failed, 42 the system refused a step on the disk.`
+40 git missing or failed, 41 fetch failed, 42 the system refused a step on the disk,
+43 origin hands out no branch without its files (nothing was fetched).`
 
 const WORDS = {
   send: { film: 'text', clone: 'text', repo: 'text', branch: 'text', 'part-bytes': 'count', 'push-bytes': 'count', tries: 'count', wait: 'count', gap: 'count', minutes: 'count', author: 'text', trailer: 'text' },

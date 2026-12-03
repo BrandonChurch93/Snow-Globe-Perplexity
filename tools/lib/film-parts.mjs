@@ -105,6 +105,7 @@ export const CODE = {
   GIT: 40,
   FETCH: 41,
   DISK: 42,
+  NO_FILTER: 43,
 }
 
 export class PartsError extends Error {
@@ -450,8 +451,8 @@ export function endAll() {
  * for a pipe that something it started may still hold open. The same when the program itself has ended and such a
  * pipe stays open: after END_MS what is left of its group is ended and the answer is given.
  * @param {string} file @param {string[]} args
- * @param {{ cwd?: string, env?: Record<string, string>, input?: any, onData?: (chunk: Buffer) => void, stallMs?: number, deadline?: number }} [o]
- * @returns {Promise<{ code: number, stdout: Buffer, stderr: string, stalled: boolean, timeUp: boolean, missing: boolean, thrown?: any }>}
+ * @param {{ cwd?: string, env?: Record<string, string>, input?: any, onData?: (chunk: Buffer) => void, stallMs?: number, deadline?: number, endAt?: RegExp }} [o]
+ * @returns {Promise<{ code: number, stdout: Buffer, stderr: string, stalled: boolean, timeUp: boolean, atWord: boolean, missing: boolean, thrown?: any }>}
  */
 function run(file, args, o = {}) {
   return new Promise((resolve) => {
@@ -467,6 +468,7 @@ function run(file, args, o = {}) {
     let err = ''
     let stalled = false
     let timeUp = false
+    let atWord = false
     let thrown
     let done = false
     let ending = false
@@ -480,7 +482,7 @@ function run(file, args, o = {}) {
       clearTimeout(clock)
       clearTimeout(after)
       LIVE.delete(child)
-      resolve({ stalled, timeUp, missing: false, thrown, ...answer })
+      resolve({ stalled, timeUp, atWord, missing: false, thrown, ...answer })
     }
     /** The answer without the child: its pipes are let go and the event loop does not wait for it. */
     const leave = (code) => {
@@ -493,6 +495,7 @@ function run(file, args, o = {}) {
       ending = true
       if (why === 'time') timeUp = true
       else if (why === 'stall') stalled = true
+      else if (why === 'word') atWord = true
       endTree(child, () => leave(-1))
     }
     const sign = () => {
@@ -517,6 +520,8 @@ function run(file, args, o = {}) {
     child.stderr.on('data', (chunk) => {
       sign()
       err = (err + chunk.toString('utf8')).slice(-20000)
+      // a word of the program at which it must not go on: it is ended there, with everything it started
+      if (o.endAt && o.endAt.test(err)) stop('word')
     })
     child.on('close', (code) => end({ code: code ?? -1, stdout: Buffer.concat(out), stderr: err }))
     child.on('exit', (code) => {
@@ -576,11 +581,11 @@ function run(file, args, o = {}) {
 /**
  * One call of git by a list of arguments: see `run`. git is called so that it can never ask.
  * @param {string[]} args
- * @param {{ gitDir?: string, input?: any, onData?: (chunk: Buffer) => void, stallMs?: number, deadline?: number, env?: Record<string, string> }} [o]
- * @returns {Promise<{ code: number, stdout: Buffer, stderr: string, stalled: boolean, timeUp: boolean, missing: boolean, thrown?: any }>}
+ * @param {{ gitDir?: string, input?: any, onData?: (chunk: Buffer) => void, stallMs?: number, deadline?: number, env?: Record<string, string>, endAt?: RegExp }} [o]
+ * @returns {Promise<{ code: number, stdout: Buffer, stderr: string, stalled: boolean, timeUp: boolean, atWord: boolean, missing: boolean, thrown?: any }>}
  */
 export function runGit(args, o = {}) {
-  return run('git', [...(o.gitDir ? ['--git-dir', o.gitDir] : []), ...GIT_FIXED, ...HELPERS, ...args], { env: gitEnv(o.env), input: o.input, onData: o.onData, stallMs: o.stallMs, deadline: o.deadline })
+  return run('git', [...(o.gitDir ? ['--git-dir', o.gitDir] : []), ...GIT_FIXED, ...HELPERS, ...args], { env: gitEnv(o.env), input: o.input, onData: o.onData, stallMs: o.stallMs, deadline: o.deadline, endAt: o.endAt })
 }
 
 // what git says when a sign in is refused or cannot be had. "unable to get password from user" is what a git that
@@ -803,6 +808,104 @@ export function readManifest(bytes) {
   })
   if (m.bytes !== bytes_ || m.parts !== parts_) bad('its totals are not the sums of its files')
   return m
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// THE HEAD OF A BRANCH WITHOUT ITS FILES. A sending is read by its last commit and its lists of names alone; each
+// part is then fetched by itself. git can ask a server for that (--filter=blob:none), but a server that does not
+// take the filter is not held by it: git says one line and then fetches the commit with every file, which here is
+// the whole film, before any room on the disk was looked at. So this tool never begins such a fetch on trust:
+//   1. it asks origin first what it can do. That is a list of names (ls-remote), by which no commit and no file is
+//      fetched; what the server says about itself is read from git's own record of the talk (GIT_TRACE_PACKET, to a
+//      file that is removed again). No filter there, or no word about it: a refusal, and nothing was fetched.
+//   2. the fetch itself is watched for git's line about a filter that was not taken, and ended at it.
+//   3. what came is looked at: a file that came with the head is a refusal as well.
+
+/** git's own line when a server does not take a filter that was asked for. */
+const NO_FILTER_SAID = /filtering not recognized by server/i
+
+/**
+ * Whether a far end says that it takes git's filter, read from git's record of what it sent when asked for its names.
+ * true, false, or null when its list of what it can do was not seen at all (which is never taken for yes).
+ * @param {string} trace
+ * @returns {boolean | null}
+ */
+export function filterIn(trace) {
+  let seen = null
+  for (const line of String(trace).split(/\r?\n/)) {
+    // only what this end was sent counts: "git<" or "ls-remote<", not what it sent itself, and not what the far end
+    // of a folder on this machine was sent ("upload-pack<")
+    const m = /packet:\s+(\S+?)< (.*)$/.exec(line)
+    if (!m || m[1] === 'upload-pack') continue
+    // protocol 2 has a line of its own for what a fetch can do there; protocol 0 and 1 name everything behind the
+    // first of the names, after a zero byte (which the record writes as \0)
+    const two = /^fetch(?:=(.*))?$/.exec(m[2])
+    const zero = /^[0-9a-f]{40,64} [^\\]*\\0(.*)$/.exec(m[2])
+    const can = two ? (two[1] ?? '') : zero ? zero[1] : null
+    if (can === null) continue
+    if (can.split(' ').includes('filter')) return true
+    seen = false
+  }
+  return seen
+}
+
+/**
+ * Asks origin what it can do. Nothing is fetched by that. Answers what git answered, and `takes`: true, false, or
+ * null (not seen, or the call did not pass).
+ */
+async function askFilter(git, address, branch, dir, stallMs) {
+  const record = path.join(path.resolve(dir), `${NAME}-asked-${process.pid}-${Date.now().toString(36)}.txt`)
+  try {
+    const r = await git(['ls-remote', '--quiet', address, `refs/heads/${branch}`], { stallMs, env: { GIT_TRACE_PACKET: record } })
+    let text = ''
+    try {
+      const fd = fs.openSync(record, 'r')
+      try {
+        // what a server can do stands at the very start of the talk
+        const head = Buffer.alloc(MIB)
+        text = head.subarray(0, fs.readSync(fd, head, 0, head.length, 0)).toString('latin1')
+      } finally {
+        fs.closeSync(fd)
+      }
+    } catch {
+      text = ''
+    }
+    return { ...r, takes: r.code === 0 ? filterIn(text) : null }
+  } finally {
+    try {
+      fs.rmSync(record, { force: true })
+    } catch {
+      // it lies in a folder of the tool's own and holds names alone
+    }
+  }
+}
+
+/** The refusal for an origin that does not hand out a branch without its files. @returns {never} */
+function noFilter(shown, branch, how) {
+  const tail = `This tool reads a sending only from a server that takes git's filter: GitHub does, and a git server of one's own does when it is set so (uploadpack.allowFilter=true)`
+  if (how === 'no') return fail(CODE.NO_FILTER, `${shown} does not hand out a branch without its files: it does not take git's filter (blob:none), and a fetch of the head of ${branch} would bring every part with it. Nothing was fetched. ${tail}`)
+  if (how === 'unseen') return fail(CODE.NO_FILTER, `${shown} did not say whether it hands out a branch without its files (its list of what it can do was not seen in git's record of the talk), so the head of ${branch} is not fetched: it could bring every part with it. Nothing was fetched. ${tail}`)
+  if (how === 'ended') return fail(CODE.NO_FILTER, `${shown} said that it hands out a branch without its files and then did not take git's filter for the head of ${branch}; the fetch was ended at git's word about it, and nothing of it is used. ${tail}`)
+  return fail(CODE.NO_FILTER, `${shown} sent files with the head of ${branch} though it was asked for none; nothing of it is used. ${tail}`)
+}
+/** What an ended fetch left half written in a git folder of the tool's own: git's unfinished pack files. */
+function dropHalfPacks(gitDir) {
+  const dir = path.join(gitDir, 'objects', 'pack')
+  let names = []
+  try {
+    names = fs.readdirSync(dir)
+  } catch {
+    return
+  }
+  for (const n of names) {
+    if (!/^tmp_(pack|idx|rev)_/.test(n)) continue
+    try {
+      fs.chmodSync(path.join(dir, n), 0o666)
+      fs.rmSync(path.join(dir, n), { force: true })
+    } catch {
+      // held for a moment by a program that is ending: it costs room and nothing else
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -1315,8 +1418,16 @@ async function sending(o, ctx) {
     if (head) {
       const known = await git(['cat-file', '-e', `${head}^{commit}`], { gitDir })
       if (known.code !== 0) {
-        // the commit origin stands at is not in this folder (a new folder, or another sender): its tree alone is fetched
-        const r = await git(['fetch', '--quiet', '--depth', '1', '--filter=blob:none', '--no-tags', 'origin', `+refs/heads/${branch}:refs/film-parts/origin`], { gitDir, stallMs: STALL_SECONDS * 1000 })
+        // the commit origin stands at is not in this folder (a new folder, or another sender): its tree alone is
+        // fetched, and only from an origin that says it hands out a branch without its files (see askFilter)
+        const asked = await askFilter(git, address, branch, gitDir, STALL_SECONDS * 1000)
+        if (asked.code !== 0) fail(AUTH.test(asked.stderr) ? CODE.ACCESS : CODE.FETCH, `${shown} could not be asked what it can do: ${said(asked)}. Call the same line again`)
+        if (asked.takes !== true) noFilter(shown, branch, asked.takes === false ? 'no' : 'unseen')
+        const r = await git(['fetch', '--quiet', '--depth', '1', '--filter=blob:none', '--no-tags', 'origin', `+refs/heads/${branch}:refs/film-parts/origin`], { gitDir, stallMs: STALL_SECONDS * 1000, endAt: NO_FILTER_SAID })
+        if (r.atWord || NO_FILTER_SAID.test(r.stderr)) {
+          dropHalfPacks(gitDir)
+          noFilter(shown, branch, 'ended')
+        }
         if (r.code !== 0) fail(AUTH.test(r.stderr) ? CODE.ACCESS : CODE.FETCH, `the head of ${branch} could not be read from ${shown}: ${said(r)}. Call the same line again`)
         if ((await git(['cat-file', '-e', `${head}^{commit}`], { gitDir })).code !== 0) continue
       }
@@ -1692,7 +1803,19 @@ async function openSending(o, scratch) {
   const tip = path.join(scratch, 'tip')
   await must(git(['init', '--quiet', '--template=', '--bare', tip]), 'git init in the scratch place')
   await must(git(['config', 'remote.origin.url', address], { gitDir: tip }), 'naming origin in the scratch place')
-  await fetch(() => git(['fetch', '--quiet', '--depth', '1', '--filter=blob:none', '--no-tags', 'origin', `+refs/heads/${o.branch}:refs/film-parts/head`], { gitDir: tip, stallMs }), `the head of ${o.branch}`)
+  // what origin can do is asked before anything is fetched (see askFilter): no filter there, no fetch
+  let takes = null
+  await fetch(async () => {
+    const asked = await askFilter(git, address, o.branch, scratch, stallMs)
+    takes = asked.takes
+    return asked
+  }, `the list of what ${shown} can do`)
+  if (takes !== true) noFilter(shown, o.branch, takes === false ? 'no' : 'unseen')
+  await fetch(async () => {
+    const r = await git(['fetch', '--quiet', '--depth', '1', '--filter=blob:none', '--no-tags', 'origin', `+refs/heads/${o.branch}:refs/film-parts/head`], { gitDir: tip, stallMs, endAt: NO_FILTER_SAID })
+    if (r.atWord || NO_FILTER_SAID.test(r.stderr)) noFilter(shown, o.branch, 'ended')
+    return r
+  }, `the head of ${o.branch}`)
   // The filter leaves a promise in this folder: any call of git that asks there for a file that is missing may fetch
   // it from origin by itself, and more with it. The promise and origin's address are taken out again, so that no call
   // of git in this folder fetches anything: on any version of git, and also by a hand that looks into a scratch place
@@ -1704,34 +1827,31 @@ async function openSending(o, scratch) {
   const tree = await treeOf(git, tip, head)
   const odd = oddOf(tree)
   if (odd.length) fail(CODE.EXTRA, `the branch ${o.branch} of ${shown} holds ${odd[0].path}, which is no plain file (${odd[0].mode} ${odd[0].type}); a sending of this tool holds plain files alone`)
-  // a server that does not know the filter sends the files with the commit: then they are read from there
+  // the head came without its files, or it is not used: each file is fetched by itself, where room was looked at
   const here = await blobsHere(git, tip)
-  const local = new Set([...tree.values()].filter((oid) => here.has(oid)))
+  if (here.size) noFilter(shown, o.branch, 'files')
   let seq = 0
   /**
    * The bytes of one file of the branch, by its git name, handed on chunk by chunk. It is fetched alone into a
    * folder of its own, and that folder is removed when the bytes are through. Answers whether it was fetched.
    */
   const blob = async (oid, onData, beforeRemove) => {
-    let dir = tip
-    if (!local.has(oid)) {
-      dir = path.join(scratch, `part-${++seq}`)
-      await fetch(async () => {
-        remove(dir)
-        const made = await git(['init', '--quiet', '--template=', '--bare', dir])
-        if (made.code !== 0) return made
-        return git(['fetch', '--no-tags', '--progress', address, oid], { gitDir: dir, stallMs })
-      }, `${oid}`)
-    }
+    const dir = path.join(scratch, `part-${++seq}`)
+    await fetch(async () => {
+      remove(dir)
+      const made = await git(['init', '--quiet', '--template=', '--bare', dir])
+      if (made.code !== 0) return made
+      return git(['fetch', '--no-tags', '--progress', address, oid], { gitDir: dir, stallMs })
+    }, `${oid}`)
     try {
       const r = await git(['cat-file', 'blob', oid], { gitDir: dir, onData })
       if (r.thrown !== undefined) throw r.thrown
       if (r.code !== 0) fail(CODE.FETCH, `git could not hand out ${oid}: ${said(r)}`)
       beforeRemove?.()
     } finally {
-      if (dir !== tip && !o.keepScratch) remove(dir)
+      if (!o.keepScratch) remove(dir)
     }
-    return dir !== tip
+    return true
   }
   const small = async (oid) => {
     const chunks = []
@@ -1772,7 +1892,7 @@ async function openSending(o, scratch) {
   }
   if (finished && missing.length) fail(CODE.MISSING, `the sending is marked finished, but ${missing.length} of ${known.size} parts are missing, the first ${missing[0]}`)
   if (!finished && !o.unfinished) fail(CODE.UNFINISHED, `the sending on ${o.branch} has no finished mark yet (${known.size - missing.length} of ${known.size} parts are there). Wait for it, or look at it as it is with --unfinished`)
-  return { address, shown, head, tree, manifest, manifestSha256, finished, vercelOff, missing, blob, filter: local.size ? 'the server sent the files with the head' : 'held' }
+  return { address, shown, head, tree, manifest, manifestSha256, finished, vercelOff, missing, blob, filter: 'held' }
 }
 
 const about = (s) => ({ repo: s.shown, head: s.head, finished: s.finished, vercelOff: s.vercelOff, manifestSha256: s.manifestSha256, pin: s.manifest.pin, engine: s.manifest.engine, planSha256: s.manifest.planSha256, sendingCommit: s.manifest.tool?.commit ?? null, partBytes: s.manifest.partBytes })
