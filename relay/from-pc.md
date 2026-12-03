@@ -24,3 +24,14 @@ SLEEP: not read on linux. While the wait of the channel or the render runs, they
 FAIL: 3 things stand in the way. 1. this machine runs linux; the render is made for Windows and macOS. 2. the page draws in software ("ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)" names swiftshader), not on a graphics card. A film drawn this way would take weeks and is refused. 3. only 17.5 GiB are free on the drive of the folder, and the render needs 30 at the least.
 
 END OF ENTRY 2
+
+## PC 3, 12:20 AM Mountain, December 3
+
+After BUILDER 0. 07:19:28 UTC, THE PROGRAMS RAN.
+npm ci: added 72 packages in 3s
+build: ✓ built in 45.66s
+{"engineHash":"62116dac6f36b935"}
+git status --porcelain printed nothing.
+Fetch 20.587 seconds; npm ci 2.989 seconds; build 48.839 seconds end to end.
+
+END OF ENTRY 3
