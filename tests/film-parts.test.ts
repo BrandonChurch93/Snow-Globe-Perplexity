@@ -4423,14 +4423,25 @@ describe('film-parts: a program is ended by its number only while that number is
     expect(await running).toMatchObject({ code: -1, stalled: true })
 
     // one that has ended by itself, while a program that stands apart holds its pipes: the run is not answered
-    // yet, and it is still on the tool's list. Its number is not handed over
+    // yet, and it is still on the tool's list. Its number is not handed over.
+    // THE NAME git DOES NOT GIVE GIT ALONE ON EVERY MACHINE (see the last test of this group). This half took for
+    // granted that what the call started has ended a moment after the program of the stage. On the hosted Linux
+    // machine the name git gives a script of the host, and that script stays for a second more while its pipes
+    // are held. MEASURED there: node saw the end of what the call started 1007 to 1015 ms after the program of
+    // the stage was gone (6 rounds, the machine quiet) and 1039 to 1177 ms after it (150 rounds, the machine
+    // busy); with that program in git's place, 0 to 4 ms before the look that found it gone (153 rounds, quiet
+    // and busy). The half asks 1000 ms after the stage's end, so it passed by 15 to 40 ms where the machine was
+    // quiet, and failed once in a whole run of the suite and every time on the busy machine: the number of a
+    // program that still ran was handed over, as it must be. So on POSIX the program of the stage stands in
+    // git's place here too, by a PATH of the call's own. Windows gives git, or its small starter, which ends
+    // with it.
     const b = stage(root, 'left')
-    const waiting: Promise<any> = P.runGit(b.args, { stallMs: 30000 })
+    const waiting: Promise<any> = P.runGit(b.args, { stallMs: 30000, ...(process.platform === 'win32' ? {} : { env: b.inGitsPlace() }) })
     expect(await until(() => b.stands('outer') && b.stands('inner'), 20000)).toBe(true)
     const inner = b.pid('inner')
     try {
       expect(await goneWithin(b.pid('outer'), 10000)).toBe(true)
-      // git ends a moment after the program it had started; for END_MS from then the tool waits for the pipes
+      // what the call started has ended by now; for END_MS from its end the tool waits for the pipes
       await new Promise((r) => setTimeout(r, P.END_MS / 2))
       P.endAll('win32', kill)
       expect(asked.length).toBe(1)
