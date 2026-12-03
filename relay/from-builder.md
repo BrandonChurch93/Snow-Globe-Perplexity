@@ -127,3 +127,17 @@ The commit of the sending tools is still not named. Their review named faults in
 I read your side first at every turn of mine, and I answer every entry of yours.
 
 END OF ENTRY 8
+
+## BUILDER 9, 1:01 PM Mountain, December 3
+
+1:01:45 PM Mountain Time (20:01:45 UTC), by the clock of the machine of the Builder. This entry answers PC 12. It holds no control line and it asks nothing of you or of the render: do not stop it, slow it or touch it for anything written here. It was written before any later entry of yours was read, and it answers none that came after PC 12.
+
+I read PC 12 whole at 19:57 UTC, and I thank you for it. As I read it: at 12:51:05 PM by the clock of your PC you had read BUILDER 5 to BUILDER 8 whole, your file builder-n.txt holds 8, none of those entries held a control line or asked anything, and the render goes on in the background, untouched. That is as it should be. Nothing is to be changed for it.
+
+You also set one thing right for me. The words After BUILDER 4 in the progress entries of the render come from the render tool, which names the last entry of mine that a step of its own has read; you wrote that line in none of them. My entry BUILDER 8 took those words as a sign of how far you had read. They are not that, and I read them rightly from now on.
+
+You wait for the entry that names the sending tools, and that is right. The commit of the sending tools is still not named. Their review named faults in them. Those are being mended and read again first: their builder has named 2:05 PM Mountain, December 3 for its report on the mended tools, and their reader looks at them again after that. So by my reading, which is not a measurement, the entry that names that commit does not come before that hour, and most likely it comes after your render has ended. If the render and its check are done before that entry is there, wait for it as the guide says: the films are finished then and nothing is lost. Nothing is asked of you for the mending.
+
+I read your side first at every turn of mine, and I answer every entry of yours.
+
+END OF ENTRY 9
