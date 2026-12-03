@@ -47,7 +47,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 
 export const NAME = 'film-parts'
-export const VERSION = '1.4.1'
+export const VERSION = '1.4.2'
 export const FORMAT = 'film-parts/1'
 export const MIB = 1024 * 1024
 /** A part: 45 MiB. Under 50,000,000 bytes (the order) and under GitHub's warning at 50 MiB. */
@@ -1743,18 +1743,66 @@ function realOf(p) {
 
 /** The name under which the mark of a parts folder is written before it gets its own (see writtenBeside): film-parts.json.<process>-<8 hex>.new */
 const MARK_BESIDE = new RegExp(`^${PARTS_FOLDER_MARK_NAME.replace(/\./g, '\\.')}\\.([0-9]{1,15})-[0-9a-f]{8}\\.new$`)
-/** Whether a name in a parts folder is the tool's own there (see PARTS_FOLDER_MARK). */
+/**
+ * Whether a name in a parts folder is one that this tool uses there (see PARTS_FOLDER_MARK). In a folder that
+ * carries the mark, a file under such a name does not make the folder another's. What such a file holds is not
+ * judged by its name: it is judged where the tool needs the name, and before the tool takes a file away.
+ */
 const ownInPartsFolder = (name) => name === PARTS_FOLDER_MARK_NAME || MARK_BESIDE.test(name) || name === SCRATCH_HOME || name === AT_WORK_NAME || name.startsWith(`${AT_WORK_NAME}.`)
+/**
+ * THE WHOLE MARK OF A PARTS FOLDER UNDER ITS OTHER NAME, and nothing else: a plain file with one name, opened
+ * without following a link, that holds the mark byte for byte. Answers which file that is, for the look right
+ * before it is taken away, or null. A name and a length say nothing here: a file that holds anything else is
+ * nobody's that this tool can tell.
+ * @param {string} file @returns {import('node:fs').BigIntStats | null}
+ */
+function wholeMarkBeside(file) {
+  const mark = Buffer.from(PARTS_FOLDER_MARK)
+  if (!MARK_BESIDE.test(path.basename(file))) return null
+  let fd
+  try {
+    const before = look(file)
+    if (!before || !before.isFile() || before.nlink !== 1n || before.size !== BigInt(mark.length)) return null
+    fd = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0))
+    const st = fs.fstatSync(fd, { bigint: true })
+    if (!st.isFile() || st.nlink !== 1n || st.size !== before.size || st.ino !== before.ino || st.dev !== before.dev) return null
+    // (one byte more than the mark is asked for: a file that grew since the look is not the mark)
+    const held = Buffer.alloc(mark.length + 1)
+    let n = 0
+    for (let got = -1; got !== 0 && n < held.length; n += got) got = fs.readSync(fd, held, n, held.length - n, n)
+    return n === mark.length && held.subarray(0, n).equals(mark) ? st : null
+  } catch {
+    // it cannot be read, or it went this moment: it is not known to be the mark
+    return null
+  } finally {
+    if (fd !== undefined) {
+      try {
+        fs.closeSync(fd)
+      } catch {
+        // nothing was written by this handle
+      }
+    }
+  }
+}
 /**
  * The parts folder: made by this tool, with its mark, when it is not there; never a folder that another made.
  *
  * THE MARK IS WRITTEN THROUGH BEFORE ANYTHING ELSE IS MADE IN THE FOLDER (from version 1.4.1 on): written under
  * another name, written through to the disk, given its name by one step, and the folder written through where
  * the system allows it (see writtenBeside, folderThrough). So the name film-parts.json holds the whole mark or is
- * not there: a power cut cannot leave it half written, which a later call would refuse as another's file. A hard
- * end between the two steps leaves the mark under its other name and nothing else: a folder that holds nothing
- * but such files, each no longer than the mark, is this tool's own making and the call goes on in it. Such a
- * file goes when the process its name says is gone.
+ * not there: a power cut cannot leave it half written, which a later call would refuse as another's file.
+ *
+ * WHAT A HARD END LEAVES OF THAT MAKING, AND WHAT OF IT IS THIS TOOL'S (from version 1.4.2 on). Between the two
+ * steps the mark lies under its other name. Only a file there that holds the whole mark, byte for byte, is this
+ * tool's (see wholeMarkBeside). A folder that holds nothing but such files is this tool's own making, and the
+ * call goes on in it. Such a file goes when the process that its name says is gone, read once more right before.
+ * A file under such a name that holds anything else is nobody's that this tool can tell: nothing yet (the hard
+ * end came before the first byte), half the mark, other bytes. It is never taken for a mark and never taken
+ * away. A folder without the mark that holds it is not taken: the call ends with code 2, and its line names the
+ * file and the way on. That is the price of taking nothing by its name: a hard end in the moment between the
+ * making of that file and its bytes, which comes once for a parts folder, at its first call and before anything
+ * is sent, needs a new folder. In a folder that carries the mark such a file stays where it is and stops nothing.
+ * Version 1.4.1 took such a file for the tool's own by its name and its length alone, and removed it.
  * @param {string} clone @param {string} film @param {(pid: number) => boolean} [isAlive]
  */
 function partsFolder(clone, film, isAlive = alive) {
@@ -1779,16 +1827,19 @@ function partsFolder(clone, film, isAlive = alive) {
     const markSt = look(markFile)
     return !!markSt && markSt.isFile() && markSt.size <= 200n && fs.readFileSync(markFile, 'utf8') === PARTS_FOLDER_MARK
   }
-  /** What a hard end left between the two steps of the mark's making: a small plain file with one name, under the mark's other name. */
-  const begun = (n) => {
-    if (!MARK_BESIDE.test(n)) return false
-    const st = look(path.join(clone, n))
-    return !!st && st.isFile() && st.nlink === 1n && st.size <= BigInt(Buffer.byteLength(PARTS_FOLDER_MARK))
-  }
+  /** What a hard end left between the two steps of the mark's making: the whole mark under its other name. */
+  const begun = (n) => wholeMarkBeside(path.join(clone, n)) !== null
   let marked = isMarked()
   // (looked at twice: another call may give the mark its name between the two looks)
   if (names.length && !marked && !names.every(begun)) marked = isMarked()
-  if (names.length && !marked && !names.every(begun)) fail(CODE.USAGE, `--clone ${clone} is no parts folder that this tool made (its mark ${PARTS_FOLDER_MARK_NAME} is not there). It is not touched. Name a folder that is not there yet, or an empty one`)
+  if (names.length && !marked && !names.every(begun)) {
+    // a file that is named as the mark is while it is written, and is not the whole mark: the line says that it stays
+    const odd = names.every((n) => MARK_BESIDE.test(n)) ? names.find((n) => !begun(n)) : undefined
+    fail(
+      CODE.USAGE,
+      `--clone ${clone} is no parts folder that this tool made (its mark ${PARTS_FOLDER_MARK_NAME} is not there). It is not touched. Name a folder that is not there yet, or an empty one${odd ? `. What lies there (${odd}) is named as this tool names its mark while it writes it, and does not hold the whole mark: a hard end may have left it, a call may be writing it this moment, or it is another's. Nobody can tell that from here, so it stays as it is` : ''}`,
+    )
+  }
   // (.git: the one git folder of a version before 1.4.0, which is left as it is; anything else at that name is another's)
   const gitSt = look(path.join(clone, '.git'))
   const others = names.filter((n) => !ownInPartsFolder(n) && n !== '.git')
@@ -1804,18 +1855,22 @@ function partsFolder(clone, film, isAlive = alive) {
       try {
         fs.unlinkSync(fresh)
       } catch {
-        // it stays under its own name: the next call knows it by that name
+        // it stays under its own name, with the whole mark: the next call knows it by what it holds
       }
       throw e
     }
     folderThrough(clone)
   }
-  // what hard ends left of that making goes, when the process its name says is gone
+  // What hard ends left of that making goes when the process that its name says is gone: the whole mark under
+  // its other name and nothing else, read once more here, and looked at again right before it is taken away.
   for (const n of names) {
     const pid = Number(MARK_BESIDE.exec(n)?.[1])
-    if (!begun(n) || (pid !== process.pid && isAlive(pid))) continue
+    const file = path.join(clone, n)
+    const was = wholeMarkBeside(file)
+    if (!was || (pid !== process.pid && isAlive(pid))) continue
     try {
-      fs.unlinkSync(path.join(clone, n))
+      const now = look(file)
+      if (now && now.isFile() && now.nlink === 1n && now.size === was.size && now.ino === was.ino && now.dev === was.dev) fs.unlinkSync(file)
     } catch {
       // it stays, a few bytes, and stops nothing
     }
@@ -2744,8 +2799,8 @@ export function folderThrough(dir) {
  * A FEW BYTES WRITTEN THROUGH TO THE DISK UNDER ANOTHER NAME, before they get the name they are read by: the file
  * <p>.<process>-<8 hex>.new beside `p`, made new, written and written through. The caller gives it its name by
  * one step (a renaming), so the name `p` never holds a file that is half written: not after a hard end, and not
- * after a power cut. Answers the other name. A hard end between the two steps leaves the file under that name:
- * the next call knows it by its name (see takeMark and partsFolder).
+ * after a power cut. Answers the other name. A hard end between the two steps leaves the file under that name.
+ * A later call takes it for this tool's own only by what it holds, never by its name (see takeMark, partsFolder).
  * @param {string} p @param {string} text @returns {string}
  */
 function writtenBeside(p, text) {
@@ -2766,7 +2821,7 @@ function writtenBeside(p, text) {
     try {
       fs.unlinkSync(fresh)
     } catch {
-      // it stays under its own name, a few bytes: the next call knows it by that name
+      // it stays under its own name: a later call takes it away only if it holds what this tool writes, whole
     }
     throw e
   }

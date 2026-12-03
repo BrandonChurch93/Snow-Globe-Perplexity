@@ -5165,24 +5165,18 @@ describe("film-parts: the tool's marks are written through to the disk before th
     expect(fs.readdirSync(root).filter((n) => n.startsWith('three.mp4')).sort()).toEqual(['three.mp4'])
   })
 
-  it("a hard end between the two steps of the making of the parts folder's mark leaves the mark under its other name and nothing else: the same line goes on in that folder, and what was left is gone", async () => {
+  it("a hard end between the two steps of the making of the parts folder's mark leaves the whole mark under its other name and nothing else: the same line goes on in that folder, and what was left is gone", async () => {
     const root = room()
     const origin = makeOrigin(root)
     const f = makeFilm(root, THREE())
-    const left = (pid: number) => `film-parts.json.${pid}-0123abcd.new`
-    // the hard end came after the whole mark was written, in the middle of it, or before its first byte
-    let sent = 0
-    for (const [how, bytes] of [['whole', P.PARTS_FOLDER_MARK], ['half', P.PARTS_FOLDER_MARK.slice(0, 9)], ['empty', '']] as const) {
-      const clone = path.join(root, `parts-${how}`)
-      fs.mkdirSync(clone)
-      fs.writeFileSync(path.join(clone, left(GONE)), bytes)
-      const r: any = await sendIt(f, origin, clone, { alive }).run
-      expect(r).toMatchObject({ ok: true, state: 'DONE', whole: true })
-      sent += r.sent.parts
-      expect(fs.readdirSync(clone)).toEqual(['film-parts.json'])
-      expect(fs.readFileSync(path.join(clone, 'film-parts.json'), 'utf8')).toBe(P.PARTS_FOLDER_MARK)
-    }
-    expect(sent).toBe(8)
+    const left = (pid: number, hex = '0123abcd') => `film-parts.json.${pid}-${hex}.new`
+    // what two calls left that were ended hard there, and what an earlier process with this process's number left
+    const clone = path.join(root, 'parts')
+    fs.mkdirSync(clone)
+    for (const n of [left(GONE), left(GONE2, '89abcdef'), left(process.pid, '00000000')]) fs.writeFileSync(path.join(clone, n), P.PARTS_FOLDER_MARK)
+    expect(await sendIt(f, origin, clone, { alive }).run).toMatchObject({ ok: true, state: 'DONE', whole: true, sent: { parts: 8 } })
+    expect(fs.readdirSync(clone)).toEqual(['film-parts.json'])
+    expect(fs.readFileSync(path.join(clone, 'film-parts.json'), 'utf8')).toBe(P.PARTS_FOLDER_MARK)
     expect(eachPartOnce(origin)).toBe(8)
     // such a file of a process that lives may be one that a call writes this moment: the call goes on, and the file stays
     const living = path.join(root, 'parts-living')
@@ -5193,14 +5187,14 @@ describe("film-parts: the tool's marks are written through to the disk before th
     // what is not what this tool leaves is another's, and its folder is not touched: a longer file under such a
     // name, such a file with a second name, and such a file beside anything else
     const untouched = async (how: string, lay: (dir: string) => void) => {
-      const clone = path.join(root, `not-${how}`)
-      fs.mkdirSync(clone)
-      lay(clone)
-      const asItWas = picture(clone)
-      const e = await refused(sendIt(f, origin, clone, { alive }).run)
+      const dir = path.join(root, `not-${how}`)
+      fs.mkdirSync(dir)
+      lay(dir)
+      const asItWas = picture(dir)
+      const e = await refused(sendIt(f, origin, dir, { alive }).run)
       expect(e.code).toBe(P.CODE.USAGE)
-      expect(e.message).toContain(`--clone ${clone} is no parts folder that this tool made (its mark film-parts.json is not there). It is not touched.`)
-      expect(picture(clone)).toBe(asItWas)
+      expect(e.message).toContain(`--clone ${dir} is no parts folder that this tool made (its mark film-parts.json is not there). It is not touched.`)
+      expect(picture(dir)).toBe(asItWas)
     }
     await untouched('longer', (dir) => fs.writeFileSync(path.join(dir, left(GONE)), `${P.PARTS_FOLDER_MARK}more\n`))
     await untouched('named-twice', (dir) => {
@@ -5211,6 +5205,161 @@ describe("film-parts: the tool's marks are written through to the disk before th
       fs.writeFileSync(path.join(dir, left(GONE)), P.PARTS_FOLDER_MARK)
       fs.writeFileSync(path.join(dir, 'notes.txt'), 'a note of somebody\n')
     })
+  })
+
+  it("a file under the mark's other name that does not hold the whole mark is nobody's that this tool can tell. In a folder without the mark it is not taken away and the folder is not taken: code 2, nothing touched, and the line names the file and the way on", async () => {
+    const root = room()
+    const origin = makeOrigin(root)
+    const f = makeFilm(root, THREE())
+    const left = (pid: number, hex = '0123abcd') => `film-parts.json.${pid}-${hex}.new`
+    // as long as the mark, and not the mark: one byte of it is another
+    const asLong = `${P.PARTS_FOLDER_MARK.slice(0, -2)} \n`
+    expect(Buffer.byteLength(asLong)).toBe(Buffer.byteLength(P.PARTS_FOLDER_MARK))
+    expect(Buffer.byteLength(P.PARTS_FOLDER_MARK)).toBe(45)
+    expect(asLong).not.toBe(P.PARTS_FOLDER_MARK)
+    const cases: [string, [string, string | null][]][] = [
+      // (the hard end came before the first byte, or in the middle of the mark: this tool cannot tell that from a file of somebody else)
+      ['empty', [[left(GONE), '']]],
+      ['half', [[left(GONE), P.PARTS_FOLDER_MARK.slice(0, 9)]]],
+      ['as-long-as-the-mark', [[left(GONE), asLong]]],
+      ['a-note', [[left(GONE), 'a note\n']]],
+      ['this-process', [[left(process.pid), '']]],
+      ['living', [[left(LIVING), '']]],
+      // (the whole mark of one call beside such a file: the folder holds more than this tool's own)
+      ['whole-and-empty', [[left(GONE), P.PARTS_FOLDER_MARK], [left(GONE2, '89abcdef'), '']]],
+      // (a folder under such a name)
+      ['a-folder', [[left(GONE), null]]],
+    ]
+    for (const [how, lay] of cases) {
+      const clone = path.join(root, `parts-${how}`)
+      fs.mkdirSync(clone)
+      for (const [n, bytes] of lay) {
+        if (bytes === null) fs.mkdirSync(path.join(clone, n))
+        else fs.writeFileSync(path.join(clone, n), bytes)
+      }
+      const asItWas = picture(clone)
+      const names = fs.readdirSync(clone).sort()
+      const e = await refused(sendIt(f, origin, clone, { alive }).run)
+      expect({ how, code: e.code }).toEqual({ how, code: 2 })
+      expect(e.code).toBe(P.CODE.USAGE)
+      expect(e.message).toContain(`--clone ${clone} is no parts folder that this tool made (its mark film-parts.json is not there). It is not touched. Name a folder that is not there yet, or an empty one.`)
+      // the line names the file that is not the whole mark, and says that it stays
+      const odd = lay.find(([, bytes]) => bytes !== P.PARTS_FOLDER_MARK)![0]
+      expect(e.message).toContain(`What lies there (${odd}) is named as this tool names its mark while it writes it, and does not hold the whole mark`)
+      expect(e.message).toContain("a hard end may have left it, a call may be writing it this moment, or it is another's. Nobody can tell that from here, so it stays as it is")
+      // nothing was taken away, nothing was written, nothing was laid beside it
+      expect({ how, names: fs.readdirSync(clone).sort() }).toEqual({ how, names })
+      expect({ how, picture: picture(clone) }).toEqual({ how, picture: asItWas })
+    }
+    // nothing reached origin from any of them
+    expect(headOf(origin)).toBe(null)
+    console.log(`MEASURED (${process.platform}) ${cases.length} folders without the mark, each with a file under the mark's other name that is not the whole mark (${cases.map(([how]) => how).join(', ')}): code 2 each time, every file there byte for byte as it was, nothing laid, nothing sent`)
+  })
+
+  it("in a parts folder that carries the mark, a file under the mark's other name stays byte for byte unless it holds the whole mark and its process is gone; the sending goes on beside it", async () => {
+    const root = room()
+    const origin = makeOrigin(root)
+    const f = makeFilm(root, THREE())
+    const clone = path.join(root, 'parts')
+    fs.mkdirSync(clone)
+    fs.writeFileSync(path.join(clone, 'film-parts.json'), P.PARTS_FOLDER_MARK)
+    const asLong = `${P.PARTS_FOLDER_MARK.slice(0, -2)} \n`
+    const stay: [string, string][] = [
+      [`film-parts.json.${GONE}-00000001.new`, ''],
+      [`film-parts.json.${GONE}-00000002.new`, P.PARTS_FOLDER_MARK.slice(0, 9)],
+      [`film-parts.json.${GONE}-00000003.new`, asLong],
+      [`film-parts.json.${GONE2}-00000004.new`, 'a note\n'],
+      [`film-parts.json.${process.pid}-00000005.new`, ''],
+      [`film-parts.json.${LIVING}-00000006.new`, ''],
+      // (the whole mark of a process that lives: a call may be writing it this moment)
+      [`film-parts.json.${LIVING}-00000007.new`, P.PARTS_FOLDER_MARK],
+    ]
+    for (const [n, bytes] of stay) fs.writeFileSync(path.join(clone, n), bytes)
+    // the one thing there that is this tool's by what it holds, of a process that is gone
+    const goes = `film-parts.json.${GONE}-00000008.new`
+    fs.writeFileSync(path.join(clone, goes), P.PARTS_FOLDER_MARK)
+    expect(await sendIt(f, origin, clone, { alive }).run).toMatchObject({ ok: true, state: 'DONE', whole: true, sent: { parts: 8 } })
+    expect(fs.readdirSync(clone).sort()).toEqual(['film-parts.json', ...stay.map(([n]) => n)].sort())
+    for (const [n, bytes] of stay) expect({ n, bytes: fs.readFileSync(path.join(clone, n), 'utf8') }).toEqual({ n, bytes })
+    expect(eachPartOnce(origin)).toBe(8)
+    // and the next call finds the same
+    expect(await sendIt(f, origin, clone, { alive }).run).toMatchObject({ ok: true, state: 'DONE', sent: { parts: 0 } })
+    expect(fs.readdirSync(clone).sort()).toEqual(['film-parts.json', ...stay.map(([n]) => n)].sort())
+  })
+
+  it("send is ended hard between the two steps of the making of the parts folder's mark, as a process that is ended there: the whole mark lies under its other name, and the same line again goes on to DONE in that folder", async () => {
+    const root = room()
+    const origin = makeOrigin(root)
+    const f = makeFilm(root, THREE())
+    const clone = path.join(root, 'parts')
+    const pidFile = path.join(root, 'driver.pid')
+    const child = spawn(process.execPath, [stopsAtTheMark(root), LIB, pidFile, 'before-the-name', f.film, clone, origin, BRANCH], { stdio: 'ignore', windowsHide: true })
+    const ended = new Promise((r) => child.once('exit', r))
+    const pid = await until('the call between the two steps of the making of its mark', () => numberIn(pidFile))
+    expect(pid).toBe(child.pid)
+    // what stands there in that moment: the mark, whole and written through, under its other name, and nothing else
+    const left = fs.readdirSync(clone)
+    expect(left).toHaveLength(1)
+    expect(left[0]).toMatch(new RegExp(`^film-parts\\.json\\.${pid}-[0-9a-f]{8}\\.new$`))
+    expect(fs.readFileSync(path.join(clone, left[0]), 'utf8')).toBe(P.PARTS_FOLDER_MARK)
+    // THE HARD END
+    endTreeHard(pid)
+    await ended
+    expect(fs.readdirSync(clone)).toEqual(left)
+
+    // THE SAME LINE AGAIN, as a command, with nothing done between
+    const again = cli(lineOf(f, origin, clone))
+    expect({ code: again.code, said: again.err }).toEqual({ code: 0, said: '' })
+    expect(again.last).toMatchObject({ ok: true, state: 'DONE', whole: true, sent: { parts: 8 } })
+    expect(fs.readdirSync(clone)).toEqual(['film-parts.json'])
+    expect(fs.readFileSync(path.join(clone, 'film-parts.json'), 'utf8')).toBe(P.PARTS_FOLDER_MARK)
+    expect(eachPartOnce(origin)).toBe(8)
+    console.log(`MEASURED (${process.platform}) a send ended hard between the two steps of the making of the parts folder's mark: ${left[0].replace(String(pid), '<its number>')} stayed, with the whole mark. The same line again: code 0, DONE, 8 parts sent, and the folder holds its mark alone`)
+  })
+
+  it("send is ended hard between the making of the file under the mark's other name and its first byte: the empty file is nobody's that this tool can tell. The same line again ends with code 2, touches nothing and names the way on; the same line with a folder that is not there yet goes on to DONE", async () => {
+    const root = room()
+    const origin = makeOrigin(root)
+    const f = makeFilm(root, THREE())
+    const clone = path.join(root, 'parts')
+    const pidFile = path.join(root, 'driver.pid')
+    const child = spawn(process.execPath, [stopsAtTheMark(root), LIB, pidFile, 'before-the-bytes', f.film, clone, origin, BRANCH], { stdio: 'ignore', windowsHide: true })
+    const ended = new Promise((r) => child.once('exit', r))
+    const pid = await until('the call between the making of that file and its first byte', () => numberIn(pidFile))
+    expect(pid).toBe(child.pid)
+    const left = fs.readdirSync(clone)
+    expect(left).toHaveLength(1)
+    expect(left[0]).toMatch(new RegExp(`^film-parts\\.json\\.${pid}-[0-9a-f]{8}\\.new$`))
+    expect(fs.statSync(path.join(clone, left[0])).size).toBe(0)
+    // THE HARD END
+    endTreeHard(pid)
+    await ended
+    const asItWas = picture(clone)
+
+    // THE SAME LINE AGAIN, as a command: what is not certain stays closed, and the line says the way on
+    for (let call = 1; call <= 2; call++) {
+      const again = cli(lineOf(f, origin, clone))
+      expect({ call, code: again.code }).toEqual({ call, code: 2 })
+      expect(again.last).toMatchObject({ ok: false, code: 2 })
+      expect(again.last.error).toContain(`--clone ${clone} is no parts folder that this tool made (its mark film-parts.json is not there). It is not touched. Name a folder that is not there yet, or an empty one.`)
+      expect(again.last.error).toContain(`What lies there (${left[0]}) is named as this tool names its mark while it writes it, and does not hold the whole mark`)
+      expect(again.err).toContain('Name a folder that is not there yet, or an empty one')
+      expect(fs.readdirSync(clone)).toEqual(left)
+      expect(picture(clone)).toBe(asItWas)
+    }
+    expect(headOf(origin)).toBe(null)
+
+    // THE WAY ON THAT THE LINE NAMES: the same line with a folder that is not there yet
+    const next = path.join(root, 'parts-2')
+    const on = cli(lineOf(f, origin, next))
+    expect({ code: on.code, said: on.err }).toEqual({ code: 0, said: '' })
+    expect(on.last).toMatchObject({ ok: true, state: 'DONE', whole: true, sent: { parts: 8 } })
+    expect(fs.readdirSync(next)).toEqual(['film-parts.json'])
+    expect(eachPartOnce(origin)).toBe(8)
+    // and the folder of the hard end is as it was
+    expect(fs.readdirSync(clone)).toEqual(left)
+    expect(picture(clone)).toBe(asItWas)
+    console.log(`MEASURED (${process.platform}) a send ended hard between the making of the file under the mark's other name and its first byte: an empty file stayed. The same line again, twice: code 2 each time, the file as it was, nothing sent. The same line with a folder that was not there yet: code 0, DONE, 8 parts sent`)
   })
 
   it('a hard end in the middle of the making of the mark of a send at work leaves an empty mark, the right to it and the line under its other name: the same line takes all of it over, and nothing of it stays', async () => {
@@ -5339,6 +5488,49 @@ function startCli(args: string[], o: { cwd?: string; env?: Record<string, string
   child.stderr.on('data', (c) => (err += c))
   const ended = new Promise<number | string | null>((r) => child.once('exit', (code, signal) => r(code ?? signal)))
   return { pid: child.pid!, ended, out: () => out, err: () => err }
+}
+/**
+ * A SEND THAT STOPS IN THE MIDDLE OF THE MAKING OF THE PARTS FOLDER'S MARK: a program of its own that uses the
+ * tool's library as it is, except that at the step that is named it writes down its number and never comes back.
+ * There the test ends it, as a power cut would. 'before-the-bytes': the file under the mark's other name is made
+ * and holds nothing yet. 'before-the-name': that file holds the whole mark, written through, and has not been
+ * given the mark's name yet.
+ */
+function stopsAtTheMark(root: string) {
+  const driver = path.join(root, 'stops-at-the-mark.mjs')
+  fs.writeFileSync(
+    driver,
+    [
+      `import fs from 'node:fs'`,
+      `import path from 'node:path'`,
+      `import { pathToFileURL } from 'node:url'`,
+      WHOLE,
+      `const [lib, pidFile, where, film, clone, origin, branch] = process.argv.slice(2)`,
+      `const P = await import(pathToFileURL(lib).href)`,
+      `const other = /^film-parts\\.json\\.[0-9]+-[0-9a-f]{8}\\.new$/`,
+      `const real = { open: fs.openSync, write: fs.writeFileSync, rename: fs.renameSync }`,
+      `const stop = () => {`,
+      `  whole(pidFile, String(process.pid))`,
+      `  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0)`,
+      `}`,
+      `let made = -1`,
+      `fs.openSync = (p, ...more) => {`,
+      `  const fd = real.open(p, ...more)`,
+      `  if (more[0] === 'wx' && other.test(path.basename(String(p)))) made = fd`,
+      `  return fd`,
+      `}`,
+      `fs.writeFileSync = (to, ...more) => {`,
+      `  if (where === 'before-the-bytes' && to === made) stop()`,
+      `  return real.write(to, ...more)`,
+      `}`,
+      `fs.renameSync = (from, to) => {`,
+      `  if (where === 'before-the-name' && other.test(path.basename(String(from)))) stop()`,
+      `  return real.rename(from, to)`,
+      `}`,
+      `await P.send({ film, clone, repo: origin, branch, partBytes: ${PART}, pushBytes: ${2 * PART}, gap: 0, minutes: 0 })`,
+    ].join('\n'),
+  )
+  return driver
 }
 /**
  * THE END FROM OUTSIDE THAT NOTHING CAN ANSWER, as a power cut gives it or an end of the whole tree: the program
