@@ -39,14 +39,18 @@ jobs:
         run: |
           node .github/parts-proof-584/exit.mjs 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
           exit 0
+      # The first run of this flow asked both times under bash, and bash of Git for Windows puts the folder of the
+      # real git before every other: git was found at ucrt64\bin both times, and the starter was never asked.
+      # So the second asking runs under cmd, where the path is as it is set here: the cmd folder first.
       - name: git is its starter from here on, as a PC with Git for Windows finds it
         continue-on-error: true
         shell: bash
         run: echo 'C:\Program Files\Git\cmd' >> "$GITHUB_PATH"
-      - name: what ends with a node that ends by itself (git as its starter)
+      - name: what ends with a node that ends by itself (git as its starter, asked under cmd)
         continue-on-error: true
         timeout-minutes: 8
-        shell: bash
+        shell: cmd
         run: |
-          node .github/parts-proof-584/exit.mjs 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
-          exit 0
+          where git
+          node .github/parts-proof-584/exit.mjs
+          exit /b 0

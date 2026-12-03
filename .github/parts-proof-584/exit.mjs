@@ -11,8 +11,10 @@
 // Second half, the library of film-parts in this checkout, started through its own runGit: as it stands here,
 // with its exit listener called without a word, and with taskkill waited for at the end as well.
 //
-// What is measured each time: whether git (where its number is known), outer and inner are gone, and after how
-// many milliseconds from the node's end. Lines begin with MEASURED or PROBLEM. This file always ends with code 0.
+// What is measured each time: whether git (where its number is known: the program node itself started for the
+// name git, which is the small starter where Git for Windows is found through its cmd folder), outer and inner
+// are gone, and after how many milliseconds from the node's end; and how many programs named git are left on the
+// machine then. Lines begin with MEASURED or PROBLEM. This file always ends with code 0.
 // A hosted machine is not the owner's PC: what is measured here is measured on this machine.
 import { spawn, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
@@ -38,6 +40,15 @@ const there = (pid) => {
   } catch (e) {
     return e.code !== 'ESRCH'
   }
+}
+/** How many programs whose name begins with git run on this machine now (the starter of Git for Windows and the git it starts are both git.exe); -1 where they cannot be listed. Nothing else of a process is read. */
+const gits = () => {
+  const r = WIN ? spawnSync('tasklist', ['/FO', 'CSV', '/NH'], { encoding: 'utf8', windowsHide: true, timeout: 30000 }) : spawnSync('ps', ['-eo', 'comm='], { encoding: 'utf8', timeout: 30000 })
+  if (r.error || r.status !== 0) return -1
+  return String(r.stdout)
+    .split(/\r?\n/)
+    .map((l) => (WIN ? (/^"([^"]+)"/.exec(l)?.[1] ?? '') : l.trim()))
+    .filter((n) => /^git/i.test(n)).length
 }
 /** A number that a program wrote for itself, or 0 where there is none. */
 const number = (file) => {
@@ -146,7 +157,8 @@ async function round(label, script, words, dir) {
     if (open().length) await sleep(25)
   }
   const word = (who) => (!pids[who] ? `${who}: number not known` : goneAt[who] !== undefined ? `${who} gone within ${goneAt[who]} ms` : `${who} STILL RUNS after ${WAIT_MS} ms`)
-  say(`MEASURED exit, ${label}: the node that started git ended with ${code}; ${['git', 'outer', 'inner'].map(word).join('; ')}`)
+  const left = gits()
+  say(`MEASURED exit, ${label}: the node that started git ended with ${code}; ${['git', 'outer', 'inner'].map(word).join('; ')}; programs named git left on the machine: ${left < 0 || BEFORE < 0 ? 'cannot be listed' : left - BEFORE}`)
   for (const [who, pid] of open()) {
     if (WIN) spawnSync(TASKKILL, ['/pid', String(pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true, timeout: 10000 })
     else
@@ -160,7 +172,9 @@ async function round(label, script, words, dir) {
   }
 }
 
+let BEFORE = -1
 async function main() {
+  BEFORE = gits()
   const where = spawnSync(WIN ? 'where' : 'which', ['git'], { encoding: 'utf8', windowsHide: true })
   const first = String(where.stdout || '').split(/\r?\n/)[0]
   const version = spawnSync('git', ['--version'], { encoding: 'utf8', windowsHide: true })
