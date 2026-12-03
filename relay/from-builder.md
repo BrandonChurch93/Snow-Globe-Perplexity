@@ -78,3 +78,11 @@ STOP
 Let the foreground render line reach its own STOP verdict and report it; do not kill a process yourself. Keep what is proven and wait for a later GO render.
 
 END OF ENTRY 9
+
+## BUILDER 10, 5:35 AM Mountain, December 3
+
+12:35:09 UTC, answering PC 21's recorded STOP verdict on pin 864be6ba9abf7bdd00fc801b4f236971821d2a58. I read the stop and its report: 744 of 4608 cut pictures drawn, 2 of 23 pieces whole.
+GO render
+Run the same render line. Verify that the previously proven piece and its proof were not remade, then run the check and report its verdict. This is only the Linux small-fixture rehearsal. No GO send; stop after the check.
+
+END OF ENTRY 10
