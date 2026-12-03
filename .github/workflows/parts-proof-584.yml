@@ -1,16 +1,21 @@
 # Order 584, Ruling 598 point 6: film-parts on a hosted Windows machine, to turn UNKNOWN into MEASURED where a
 # hosted machine can. This flow and .github/parts-proof-584 live on this rehearsal branch alone and never reach
 # main. It starts on a push to this one branch, has no timer, and uses no secret: one job is given the token of
-# the run itself with leave to write, for one small real sending to a rehearsal branch of its own. Seventeen
+# the run itself with leave to write, for one small real sending to a rehearsal branch of its own. Eighteen
 # real sendings stand on origin from the runs before this one (rehearsal/584-windows-parts with 59,000,000
-# bytes in parts of 45 MiB, and -2 to -17 with 6,000,000 bytes in two parts each, every one with a hard break).
-# THIS RUN (20) IS SMALL, as Order 656 ruling 7 grants it, on the tool of Orders 656 and 657: version 1.4.5.
+# bytes in parts of 45 MiB, and -2 to -18 with 6,000,000 bytes in two parts each, every one with a hard break).
+# THIS RUN (21) IS SMALL, as run 20 was (Order 656 ruling 7), on the tool as it was mended after the eighth
+# look of the reader on the head of run 20: version 1.4.6. Four mends of the way on: the try of a new place
+# works in a folder of its own and takes away only what it made; a name is free only where the disk finds it
+# free; a place is offered only with its whole line; what the tool does not know is not said again.
 # What it asks: the changed places; the line of the way on, run as it stands in the shell it is written for
-# (PowerShell: Windows PowerShell 5.1 and PowerShell 7); a call without a word; a signal that the tool takes
-# while a join holds its mark (on Windows the tool's own ending for Ctrl+C is set off from inside, since no
-# program can send another such a signal there: a stand-in, and no key was pressed); a disk that gives a file
-# no second name, made for this run as a disk in a file with exFAT, where the machine lets it be made; and one
-# more real sending, the eighteenth. The repeats of hard ends do not run again: ruling 6 changes no mark.
+# (PowerShell: Windows PowerShell 5.1 and PowerShell 7), also for a folder with a sign in its name that cannot
+# be seen and for names that differ by the case of letters alone; a call without a word; a signal that the
+# tool takes while a join holds its mark (on Windows the tool's own ending for Ctrl+C is set off from inside,
+# since no program can send another such a signal there: a stand-in, and no key was pressed); a disk that
+# gives a file no second name, made for this run as a disk in a file with exFAT, where the machine lets it be
+# made; and one more real sending, the nineteenth. The repeats of hard ends do not run again: no mark is made,
+# kept or given back otherwise than before.
 # TWO JOBS RUN TESTS. windows-changed runs the tests of the changed places with git as a PC finds it (the small
 # starter cmd\git.exe first on the path, every step under cmd). windows-tests runs the whole file of the tool's
 # tests with git as the hosted machine finds it.
@@ -305,7 +310,7 @@ jobs:
         shell: cmd
         env:
           GH_TOKEN: ${{ github.token }}
-          PROOF_BRANCH: rehearsal/584-windows-parts-18
+          PROOF_BRANCH: rehearsal/584-windows-parts-19
           PROOF_BREAK_MS: '300'
           PROOF_BYTES: '6000000'
           PROOF_PART: '4194304'
