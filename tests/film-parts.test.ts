@@ -3308,7 +3308,8 @@ function measured() {
  * the folder holds its bound and the little that was on the way (MEASURED on Linux at a bound of 16,777,216 bytes:
  * 16,846,142 to 17,363,145 bytes in the folder). Windows ends a tree by its taskkill, which has to be started
  * first, and the far end, here a folder of the same disk, sends on until then (MEASURED on a hosted Windows
- * machine: 45,140,136 bytes in the folder at that bound). The tool claims no number of bytes there, and these tests
+ * machine: 17,099,687 to 24,044,277 bytes in the folder at that bound in 24 fetches, and up to 57,325,926 in these
+ * tests before the watch had an upper end to its wait). The tool claims no number of bytes there, and these tests
  * hold it there to what it does claim: the fetch is ended, the call refuses, and nothing stays. What the folder
  * held is said in the run's words.
  */
@@ -3424,6 +3425,58 @@ describe('film-parts: what is fetched and read before a manifest is known has bo
     expect(fs.readdirSync(path.join(clone, '.git', 'objects', 'pack'))).toEqual([])
     expect(headOf(origin)).toBe(head)
     expect(head).not.toBe(before)
+  })
+
+  it('the watch over a fetch looks again 20 ms after a look at the latest, however long that look took', () => {
+    // a clock and a look of the test's own: a look takes as long as the test says, and finds what the test says
+    let t = 5000
+    let held = 0
+    let takes = 0
+    let looks = 0
+    const look = () => {
+      looks += 1
+      t += takes
+      return held
+    }
+    const w = P.grownPast('a folder', 100, look, () => t)
+    // the watch begins with one look: what stood there before the fetch is not counted
+    expect(looks).toBe(1)
+    // a quick look: the next one is not begun sooner than ten times what it took
+    takes = 1
+    expect(w.soon()).toBe(false)
+    expect(looks).toBe(2)
+    t += 9
+    expect(w.soon()).toBe(false)
+    expect(looks).toBe(2)
+    t += 1
+    expect(w.soon()).toBe(false)
+    expect(looks).toBe(3)
+    // A LOOK THAT WAS HELD UP FOR 100 ms. Ten times that is a second, and a fetch brings a great deal in a second:
+    // the next look is begun LOOK_WAIT_MS after it at the latest
+    expect(P.LOOK_WAIT_MS).toBe(20)
+    t += 10
+    takes = 100
+    expect(w.soon()).toBe(false)
+    expect(looks).toBe(4)
+    takes = 1
+    held = 101
+    t += P.LOOK_WAIT_MS - 1
+    expect(w.soon()).toBe(false)
+    expect(looks).toBe(4)
+    t += 1
+    expect(w.soon()).toBe(true)
+    expect(looks).toBe(5)
+    // between two looks the answer is what the last look found
+    t += 5
+    expect(w.soon()).toBe(true)
+    expect(looks).toBe(5)
+    // and asked outright, as it is when git has ended, the watch looks at once
+    held = 100
+    expect(w.now()).toBe(false)
+    expect(looks).toBe(6)
+    held = 101
+    expect(w.now()).toBe(true)
+    expect(looks).toBe(7)
   })
 
   it('lists of names that are written short and read long are read to their bound and no further, at either end (codes 30 and 24)', async () => {

@@ -78,10 +78,12 @@ export const ROOM_MARGIN = 64 * MIB
 // grownPast). What the far end sends until that end has taken hold comes on top, and is removed with the rest.
 // MEASURED at the bound of 16,777,216 bytes for a head, with the far end in a folder of the same disk, which
 // sends as fast as a disk reads: the folder held 16,846,142 to 17,363,145 bytes on Linux (six fetches), where one
-// signal ends git's whole group, and 45,140,136 bytes on a hosted Windows machine (one fetch), where a tree is
-// ended by taskkill, which has to be started first. Over a line it is what the line brings in that time. So the
-// room that was looked for holds what stays within its bound for certain, and what is on the way beyond a bound
-// as far as the margin reaches.
+// signal ends git's whole group, and 17,099,687 to 24,044,277 bytes on a hosted Windows machine (24 fetches in
+// run 47047696849, see grownPast), where a tree is ended by taskkill, which has to be started first. Before the
+// watch had an upper end to its wait, 24 fetches of the same kind in that run gave up to 32,495,712 bytes, and
+// the tests of this tool on such a machine up to 57,325,926. Over a line it is what the line brings in that
+// time. So the room that was looked for holds what stays within its bound for certain, and what is on the way
+// beyond a bound as far as the margin reaches.
 /** The most that the head of a branch may bring into the folder it is fetched to (its last commit and its lists of names), and the most of those lists that is read. */
 export const TIP_MOST = 16 * MIB
 /** The most that a small file of a sending may have: the manifest, the finished mark, vercel.json. */
@@ -498,6 +500,8 @@ export const END_MS = 2000
 export const SEEN_MS = 2000
 /** How often that is looked at, in ms. */
 const LOOK_MS = 10
+/** The longest that the watch over a folder waits after a look before it looks again, in ms (see grownPast). */
+export const LOOK_WAIT_MS = 20
 /** The programs this tool started that run now: a call that is ended from outside ends them with it. */
 const LIVE = new Set()
 let endsWithUs = false
@@ -1020,22 +1024,38 @@ export function dirBytes(dir) {
  * git knows no bound for what a fetch may bring (a far end can be told one for what it takes, receive.maxInputSize,
  * a fetching end cannot), so the folder itself is looked at while git fetches (see run, endIf), and once more when
  * git has ended: what came between two looks counts as well. A look is a walk through the folder; it is never
- * begun sooner than ten times what the look before it took, so that the watch costs a tenth of the time at most.
+ * begun sooner than ten times what the look before it took, so that the watch costs a tenth of the time as a rule,
+ * AND IT IS BEGUN LOOK_WAIT_MS AFTER THE LOOK BEFORE IT AT THE LATEST, HOWEVER LONG THAT LOOK TOOK. A look that
+ * is held up for a moment (a busy disk, a pause of node itself) must not leave the folder unseen for ten times
+ * that moment: a fetch brings a great deal in that time.
+ * MEASURED on a hosted Windows machine (Windows_NT 10.0.26100, 4 processors, node v20.20.2, git 2.56.1.windows.1;
+ * run 47047696849 of the branch rehearsal/584-windows-watch, where this watch wrote down its looks): a head of
+ * 80 MiB of words was fetched from a folder of the same disk against its bound of 16,777,216 bytes, 24 times with
+ * each wait. A look took 0.4 to 0.5 ms as a rule and up to 50.7 ms. With no upper end to the wait, one fetch
+ * whose longest look took 19.4 ms went 221.3 ms without a look, and its first look past the bound found
+ * 27,843,964 bytes in the folder. With the wait held to 20 ms the longest time without a look was 79.2 ms, with
+ * looks of up to 50.7 ms among them, and no first look past the bound found more than 19,458,044 bytes.
+ * And in the tests of this tool on such a machine (run 47045107706, before this upper end) the watch once did
+ * not end the fetch of such a head at all: git had ended before a look found the folder past its bound.
  * The watch says when the number is passed. It does not hold the folder to it: what arrives until git's end has
- * taken hold is in the folder too (see TIP_MOST for what was measured).
+ * taken hold is in the folder too (see TIP_MOST for what was measured). And a fetch can still run to its end
+ * between two looks; then the look after git's end says that the number is passed.
  * @param {string} dir @param {number} most
+ * @param {(dir: string) => number} [look] the bytes that stand under a folder
+ * @param {() => number} [clock] the time in ms
  */
-function grownPast(dir, most) {
-  const from = dirBytes(dir)
+export function grownPast(dir, most, look = dirBytes, clock = Date.now) {
+  const from = look(dir)
   let next = 0
   let last = false
   const now = () => {
-    const t0 = Date.now()
-    last = dirBytes(dir) - from > most
-    next = Date.now() + 10 * (Date.now() - t0)
+    const t0 = clock()
+    last = look(dir) - from > most
+    const t1 = clock()
+    next = t1 + Math.min(10 * (t1 - t0), LOOK_WAIT_MS)
     return last
   }
-  return { now, soon: () => (Date.now() < next ? last : now()) }
+  return { now, soon: () => (clock() < next ? last : now()) }
 }
 function freeBytes(dir) {
   try {
