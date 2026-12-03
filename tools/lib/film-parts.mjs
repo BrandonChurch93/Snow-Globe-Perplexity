@@ -1741,10 +1741,23 @@ function realOf(p) {
   }
 }
 
+/** The name under which the mark of a parts folder is written before it gets its own (see writtenBeside): film-parts.json.<process>-<8 hex>.new */
+const MARK_BESIDE = new RegExp(`^${PARTS_FOLDER_MARK_NAME.replace(/\./g, '\\.')}\\.([0-9]{1,15})-[0-9a-f]{8}\\.new$`)
 /** Whether a name in a parts folder is the tool's own there (see PARTS_FOLDER_MARK). */
-const ownInPartsFolder = (name) => name === PARTS_FOLDER_MARK_NAME || name === SCRATCH_HOME || name === AT_WORK_NAME || name.startsWith(`${AT_WORK_NAME}.`)
-/** The parts folder: made by this tool, with its mark, when it is not there; never a folder that another made. */
-function partsFolder(clone, film) {
+const ownInPartsFolder = (name) => name === PARTS_FOLDER_MARK_NAME || MARK_BESIDE.test(name) || name === SCRATCH_HOME || name === AT_WORK_NAME || name.startsWith(`${AT_WORK_NAME}.`)
+/**
+ * The parts folder: made by this tool, with its mark, when it is not there; never a folder that another made.
+ *
+ * THE MARK IS WRITTEN THROUGH BEFORE ANYTHING ELSE IS MADE IN THE FOLDER (from version 1.4.1 on): written under
+ * another name, written through to the disk, given its name by one step, and the folder written through where
+ * the system allows it (see writtenBeside, folderThrough). So the name film-parts.json holds the whole mark or is
+ * not there: a power cut cannot leave it half written, which a later call would refuse as another's file. A hard
+ * end between the two steps leaves the mark under its other name and nothing else: a folder that holds nothing
+ * but such files, each no longer than the mark, is this tool's own making and the call goes on in it. Such a
+ * file goes when the process its name says is gone.
+ * @param {string} clone @param {string} film @param {(pid: number) => boolean} [isAlive]
+ */
+function partsFolder(clone, film, isAlive = alive) {
   const inside = (parent, child) => {
     const r = path.relative(parent, child)
     return r === '' || (!r.startsWith('..') && !path.isAbsolute(r))
@@ -1762,16 +1775,51 @@ function partsFolder(clone, film) {
   if (there && !there.isDirectory()) fail(CODE.USAGE, `--clone ${clone} is no folder; name a folder of its own for the parts`)
   const names = there ? fs.readdirSync(clone) : []
   const markFile = path.join(clone, PARTS_FOLDER_MARK_NAME)
-  const markSt = look(markFile)
-  const marked = !!markSt && markSt.isFile() && markSt.size <= 200n && fs.readFileSync(markFile, 'utf8') === PARTS_FOLDER_MARK
-  if (names.length && !marked) fail(CODE.USAGE, `--clone ${clone} is no parts folder that this tool made (its mark ${PARTS_FOLDER_MARK_NAME} is not there). It is not touched. Name a folder that is not there yet, or an empty one`)
+  const isMarked = () => {
+    const markSt = look(markFile)
+    return !!markSt && markSt.isFile() && markSt.size <= 200n && fs.readFileSync(markFile, 'utf8') === PARTS_FOLDER_MARK
+  }
+  /** What a hard end left between the two steps of the mark's making: a small plain file with one name, under the mark's other name. */
+  const begun = (n) => {
+    if (!MARK_BESIDE.test(n)) return false
+    const st = look(path.join(clone, n))
+    return !!st && st.isFile() && st.nlink === 1n && st.size <= BigInt(Buffer.byteLength(PARTS_FOLDER_MARK))
+  }
+  let marked = isMarked()
+  // (looked at twice: another call may give the mark its name between the two looks)
+  if (names.length && !marked && !names.every(begun)) marked = isMarked()
+  if (names.length && !marked && !names.every(begun)) fail(CODE.USAGE, `--clone ${clone} is no parts folder that this tool made (its mark ${PARTS_FOLDER_MARK_NAME} is not there). It is not touched. Name a folder that is not there yet, or an empty one`)
   // (.git: the one git folder of a version before 1.4.0, which is left as it is; anything else at that name is another's)
   const gitSt = look(path.join(clone, '.git'))
   const others = names.filter((n) => !ownInPartsFolder(n) && n !== '.git')
   if (gitSt && !gitSt.isDirectory()) others.unshift('.git')
   if (others.length) fail(CODE.USAGE, `--clone ${clone} holds other things than the tool's own (${others[0]}); the parts folder is the tool's alone. It is not touched. Name a folder that is not there yet, or an empty one`)
   fs.mkdirSync(clone, { recursive: true })
-  if (!marked) fs.writeFileSync(markFile, PARTS_FOLDER_MARK, { flag: 'wx' })
+  if (!marked) {
+    const fresh = writtenBeside(markFile, PARTS_FOLDER_MARK)
+    try {
+      // (another call of the same moment may have given the mark its name: both write the same bytes)
+      patient(() => fs.renameSync(fresh, markFile))
+    } catch (e) {
+      try {
+        fs.unlinkSync(fresh)
+      } catch {
+        // it stays under its own name: the next call knows it by that name
+      }
+      throw e
+    }
+    folderThrough(clone)
+  }
+  // what hard ends left of that making goes, when the process its name says is gone
+  for (const n of names) {
+    const pid = Number(MARK_BESIDE.exec(n)?.[1])
+    if (!begun(n) || (pid !== process.pid && isAlive(pid))) continue
+    try {
+      fs.unlinkSync(path.join(clone, n))
+    } catch {
+      // it stays, a few bytes, and stops nothing
+    }
+  }
 }
 
 const sameMap = (a, b) => a.size === b.size && [...a].every(([k, v]) => b.get(k) === v)
@@ -1935,7 +1983,7 @@ async function sending(o, ctx) {
   // before the parts folder is made, and before the address is handed to git or written anywhere
   if (fs.existsSync(address)) address = path.resolve(address)
   else allowedWay(plainAddress(address, o.repo ? '--repo' : `the origin of the render checkout ${film}`), o.repo ? '--repo' : `the origin of the render checkout ${film}`, o.ways)
-  partsFolder(clone, film)
+  partsFolder(clone, film, o.alive)
   // one send in a parts folder at a time: from here to the end of the call the folder is this call's
   ctx.giveBack = takeMark(path.join(clone, AT_WORK_NAME), sendAtWork(clone), o.alive, o.began)
   // THE GIT FOLDER OF THIS CALL, made new under that mark (see PARTS_FOLDER_MARK). First what hard ends left
@@ -2657,6 +2705,69 @@ function makeScratch(named, keep, isAlive = alive, platform = process.platform, 
   }
 }
 
+/** What a file system answers when it has no step that writes a file through: the call goes on, as it did before. */
+const NO_THROUGH = new Set(['EINVAL', 'ENOTSUP', 'EOPNOTSUPP', 'ENOSYS'])
+/**
+ * A FOLDER'S OWN LIST WRITTEN THROUGH TO THE DISK, so that a name given in it a moment ago is still there after a
+ * power cut. Linux and macOS let a program open a folder and write it through. Where a system refuses that (the
+ * opening of the folder, or the writing through of what was opened), the step is not taken and the call goes on:
+ * the name was given by one step of the file system, and what a power cut leaves then is the name as it was
+ * before that step or after it, never half; which of the two, the system decides. What Windows answers here is
+ * not written into this file from memory: the test of the marks prints it on every machine it runs on.
+ * Answers whether the folder was written through.
+ * @param {string} dir @returns {boolean}
+ */
+export function folderThrough(dir) {
+  let fd
+  try {
+    fd = fs.openSync(dir, 'r')
+    fs.fsyncSync(fd)
+    return true
+  } catch {
+    return false
+  } finally {
+    if (fd !== undefined) {
+      try {
+        fs.closeSync(fd)
+      } catch {
+        // nothing was written by this handle
+      }
+    }
+  }
+}
+/**
+ * A FEW BYTES WRITTEN THROUGH TO THE DISK UNDER ANOTHER NAME, before they get the name they are read by: the file
+ * <p>.<process>-<8 hex>.new beside `p`, made new, written and written through. The caller gives it its name by
+ * one step (a renaming), so the name `p` never holds a file that is half written: not after a hard end, and not
+ * after a power cut. Answers the other name. A hard end between the two steps leaves the file under that name:
+ * the next call knows it by its name (see takeMark and partsFolder).
+ * @param {string} p @param {string} text @returns {string}
+ */
+function writtenBeside(p, text) {
+  const fresh = `${p}.${process.pid}-${randomBytes(4).toString('hex')}.new`
+  const fd = fs.openSync(fresh, 'wx')
+  try {
+    try {
+      fs.writeFileSync(fd, text)
+      try {
+        fs.fsyncSync(fd)
+      } catch (e) {
+        if (!NO_THROUGH.has(e?.code)) throw e
+      }
+    } finally {
+      fs.closeSync(fd)
+    }
+  } catch (e) {
+    try {
+      fs.unlinkSync(fresh)
+    } catch {
+      // it stays under its own name, a few bytes: the next call knows it by that name
+    }
+    throw e
+  }
+  return fresh
+}
+
 /** What stands at a path, read without following a link; null when nothing stands there. */
 function look(p) {
   try {
@@ -2764,12 +2875,29 @@ const RIGHT_WAIT_MS = 25
  * wrote it, or a call that could not read its own hour), or the hour of that process cannot be read now. What is
  * not certain stays closed, and the line says the way on (see sendAtWork). Nothing is guessed from the age of a
  * mark. A version before 1.4.1 reads such a line as it read its own, by the number alone.
+ *
+ * A MARK THAT GUARDS LONG WORK IS WRITTEN THROUGH BEFORE THAT WORK BEGINS (from version 1.4.1 on; `w.through`:
+ * the mark of a send at work and the mark of a join at work). Its line is written under another name, written
+ * through to the disk, given the mark's name by one step, and the folder is written through where the system
+ * allows it (see writtenBeside, folderThrough). So the mark's name holds the whole line, or an empty file for a
+ * moment, or nothing: a power cut cannot leave half a line there, which a later call would refuse as another's
+ * file. A mark that is not there is made so, in this order: the call takes the right to the mark (<mark>.taking),
+ * lays an empty file at the mark's name in one step that only one call can win, writes its line under the other
+ * name and through, puts it at the mark's name by one step, writes the folder through, and gives the right back.
+ * A second call of that moment finds the right held, or the empty file, and ends with code 39; and since an
+ * empty mark changes hands under that same right alone, no other call can take it over while its maker still
+ * writes. A hard end in the middle leaves an empty mark, the line under its other name, the right, or all
+ * three: the next call takes them over as it takes over any mark that a hard end left (an empty mark after 10
+ * s). The right itself and the mark of a sweep (see sweepScratch) live for a moment and guard no long work: they
+ * are written as before, in one step and not through.
  * @param {string} mark @param {any} w the words of the work that holds it @param {(pid: number) => boolean} [isAlive]
  * @param {(pid: number) => string | null} [hourOf] the hour at which a process began (see beganOf)
  * @returns {() => void}
  */
 function takeMark(mark, w, isAlive = alive, hourOf = beganOf) {
   const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
+  /** Whether the right is asked for to make a mark that is not there (and not to take over one that a hard end left). */
+  let making = false
   /** What stands at a name: nothing, another's file, a mark that is held, or a mark that a hard end left. */
   const read = (p) => {
     const st = look(p)
@@ -2808,7 +2936,7 @@ function takeMark(mark, w, isAlive = alive, hourOf = beganOf) {
   /** The end of the call at a name that cannot be taken: one line that says why, and nothing touched. */
   const refuse = (p, state, deep) => {
     const a = state.atWork
-    if (deep > 0 && (state.is === 'held' || state.is === 'young')) fail(CODE.BUSY, `another ${w.one} takes over the mark of a call that was ended hard, this moment${a ? ` (process ${a.process} of this machine, since ${a.since})` : ''}; ${w.never}. Call the same line again. Its mark: ${p}`, { mark: p, ...(a ? { atWork: a } : {}) })
+    if (deep > 0 && (state.is === 'held' || state.is === 'young')) fail(CODE.BUSY, `another ${w.one} ${making ? `is taking ${w.taking}` : 'takes over the mark of a call that was ended hard,'} this moment${a ? ` (process ${a.process} of this machine, since ${a.since})` : ''}; ${w.never}. Call the same line again. Its mark: ${p}`, { mark: p, ...(a ? { atWork: a } : {}) })
     if (state.is === 'foreign') fail(w.foreign, `${p} is there and is no mark of this tool. It is not touched. Take it away by hand if nobody needs it, or name another ${w.other}`, { mark: p })
     if (state.is === 'far') fail(CODE.BUSY, `the mark ${p} names a ${w.one} on another machine (${a.machine}, process ${a.process}, since ${a.since}); from here nobody can see whether it still runs, and ${w.never}. If it has ended, remove that mark and call the same line again`, { mark: p, atWork: a })
     if (state.is === 'young') fail(CODE.BUSY, `another ${w.one} is taking ${w.taking} this moment; ${w.never}. Call the same line again when it has ended. Its mark: ${p}`, { mark: p })
@@ -2820,15 +2948,23 @@ function takeMark(mark, w, isAlive = alive, hourOf = beganOf) {
       : `the mark names no hour at which its process began (a version before 1.4.1 wrote it, or a call that could not read its own), so process ${a.process} cannot be told from the call that wrote the mark`
     fail(CODE.BUSY, `another ${w.one} is at work ${w.at} (process ${a.process} of this machine, since ${a.since}); ${w.never}. Call the same line again when it has ended. What is not certain stays closed: ${why}.${w.orElse ?? ''} Its mark: ${p}`, { mark: p, atWork: a, certain: false })
   }
-  /** What a hard end left between the two steps of a taking over: this tool's line under a name of its own, of a process that is gone. */
+  /**
+   * What a hard end left between the two steps of a mark's making or taking over: this tool's line under a name of
+   * its own, of a process that is gone; or an empty file under such a name (the hard end came before the line
+   * was written) whose number is gone. Anything else under such a name stays.
+   */
   const sweep = (p) => {
     const dir = path.dirname(p)
     const base = `${path.basename(p)}.`
     for (const name of fs.readdirSync(dir)) {
       const m = name.startsWith(base) ? /^([0-9]{1,15})-[0-9a-f]{8}\.new$/.exec(name.slice(base.length)) : null
       if (!m) continue
+      const pid = Number(m[1])
       const state = read(path.join(dir, name))
-      if (state.is !== 'left' || state.atWork?.process !== Number(m[1])) continue
+      const line = state.is === 'left' && state.atWork?.process === pid
+      // (no file of this call's own stands under such a name while it looks: it writes its line after this)
+      const empty = (state.is === 'left' || state.is === 'young') && !state.atWork && (pid === process.pid || !isAlive(pid))
+      if (!line && !empty) continue
       try {
         fs.unlinkSync(path.join(dir, name))
       } catch {
@@ -2843,6 +2979,8 @@ function takeMark(mark, w, isAlive = alive, hourOf = beganOf) {
   const take = (p, deep) => {
     const began = ownBegan(hourOf)
     const mine = `${HOST} ${process.pid} ${new Date().toISOString()}${began ? `~${began}` : ''}\n`
+    // (the mark of long work is written through; a right to take over, which lives for a moment, is not)
+    const through = deep === 0 && w.through === true
     const giveBack = () => {
       HELD.delete(p)
       try {
@@ -2851,21 +2989,84 @@ function takeMark(mark, w, isAlive = alive, hourOf = beganOf) {
         // it is gone already, or it stays: then it names a process that has ended, and the next call takes it over
       }
     }
-    for (let round = 0; round < MARK_ROUNDS; round++) {
+    /** This call's line under a name of its own beside the mark: written through where the mark guards long work. */
+    const beside = () => {
+      if (through) return writtenBeside(p, mine)
+      const fresh = `${p}.${process.pid}-${randomBytes(4).toString('hex')}.new`
+      fs.writeFileSync(fresh, mine, { flag: 'wx' })
+      return fresh
+    }
+    /** That line put at the mark's name: one step of the system, which never leaves the name empty. */
+    const put = (fresh) => {
       try {
-        fs.writeFileSync(p, mine, { flag: 'wx' })
-        HELD.add(p)
-        // a right that a hard end left beside a mark that a hand took away is of no use to anybody: it goes
-        if (deep === 0 && read(`${p}.taking`).is === 'left') {
+        patient(() => fs.renameSync(fresh, p))
+      } catch (e) {
+        try {
+          fs.unlinkSync(fresh)
+        } catch {
+          // it stays for the next taking over (see sweep)
+        }
+        throw e
+      }
+      if (through) folderThrough(path.dirname(p))
+    }
+    for (let round = 0; round < MARK_ROUNDS; round++) {
+      if (through) {
+        // A MARK THAT IS NOT THERE AND GUARDS LONG WORK IS MADE UNDER THE RIGHT TO IT, WRITTEN THROUGH (see takeMark)
+        if (read(p).is === 'none') {
+          let back
+          making = true
           try {
-            take(`${p}.taking`, 1)()
-          } catch {
-            // it stays, and stops nothing: the next call that needs it takes it over
+            back = take(`${p}.taking`, deep + 1)
+          } finally {
+            making = false
+          }
+          try {
+            let claimed = false
+            try {
+              // one step that only one call can win, also against a call of a version before 1.4.1
+              fs.closeSync(fs.openSync(p, 'wx'))
+              claimed = true
+            } catch (e) {
+              if (e?.code !== 'EEXIST') throw e
+            }
+            if (claimed) {
+              try {
+                sweep(p)
+                put(beside())
+              } catch (e) {
+                // the name is given back as it was found: under the right no other call has put anything there
+                try {
+                  const st = look(p)
+                  if (st && st.isFile() && st.size === 0n) fs.unlinkSync(p)
+                } catch {
+                  // an empty mark stays: the next call takes it over
+                }
+                throw e
+              }
+              HELD.add(p)
+              return giveBack
+            }
+          } finally {
+            back()
           }
         }
-        return giveBack
-      } catch (e) {
-        if (e?.code !== 'EEXIST') throw e
+      } else {
+        try {
+          fs.writeFileSync(p, mine, { flag: 'wx' })
+          HELD.add(p)
+          // a right that a hard end left beside a mark that a hand took away is of no use to anybody: it goes
+          if (deep === 0 && read(`${p}.taking`).is === 'left') {
+            try {
+              take(`${p}.taking`, 1)()
+            } catch {
+              // it stays, and stops nothing: the next call that needs it takes it over
+            }
+          }
+          return giveBack
+        } catch (e) {
+          if (e?.code !== 'EEXIST') throw e
+        }
       }
       const state = read(p)
       if (state.is === 'none') continue
@@ -2885,19 +3086,8 @@ function takeMark(mark, w, isAlive = alive, hourOf = beganOf) {
         if (now.is === 'none') continue
         if (now.is !== 'left') refuse(p, now, deep)
         sweep(p)
-        const fresh = `${p}.${process.pid}-${randomBytes(4).toString('hex')}.new`
-        fs.writeFileSync(fresh, mine, { flag: 'wx' })
-        try {
-          // one step of the system: the name is never empty, and no other call takes a mark over meanwhile
-          patient(() => fs.renameSync(fresh, p))
-        } catch (e) {
-          try {
-            fs.unlinkSync(fresh)
-          } catch {
-            // it stays for the next taking over (see sweep)
-          }
-          throw e
-        }
+        // one step of the system: the name is never empty, and no other call takes a mark over meanwhile
+        put(beside())
         HELD.add(p)
         return giveBack
       } finally {
@@ -2909,7 +3099,7 @@ function takeMark(mark, w, isAlive = alive, hourOf = beganOf) {
   return take(mark, 0)
 }
 /** The words of the mark of a join at work, and of a send at work (see takeMark). */
-const joinAtWork = (out) => ({ one: 'join', many: 'joins', never: 'two joins never write one file', taking: out, at: `on ${out}`, other: '--out', foreign: CODE.EXISTS })
+const joinAtWork = (out) => ({ one: 'join', many: 'joins', never: 'two joins never write one file', taking: out, at: `on ${out}`, other: '--out', foreign: CODE.EXISTS, through: true })
 const sendAtWork = (clone) => ({
   one: 'send',
   many: 'sends',
@@ -2918,6 +3108,7 @@ const sendAtWork = (clone) => ({
   at: `in the parts folder ${clone}`,
   other: '--clone',
   foreign: CODE.USAGE,
+  through: true,
   // THE ONE CASE AFTER A HARD END IN WHICH THE SAME LINE DOES NOT GO ON BY ITSELF. The system gives the number of
   // a process that has ended to a new one: after a restart, or in time. From version 1.4.1 on a mark names the
   // hour at which its process began beside the number, and a number that began at another hour is taken for
