@@ -1944,7 +1944,7 @@ describe('film-parts: nothing that is not the tool\'s own is changed or removed'
 })
 
 describe('film-parts: nothing holds a call', () => {
-  it('the minutes of a call are a true end: it ends by them wherever it stands, with all it started, and waits for no pipe', async () => {
+  it('the minutes of a call are a true end: it ends by them wherever it stands, with all it started, and looks for that end only so long', async () => {
     const root = room()
     const f = makeFilm(root, THREE())
     const real = { sleep: undefined }
@@ -3061,5 +3061,125 @@ describe('film-parts: tidying up never takes the place of a call\'s answer', () 
     } finally {
       for (const release of releases) await release()
     }
+  })
+})
+
+describe('film-parts: a program that was told to end is seen to be gone before its answer is given', () => {
+  /**
+   * A program for git to start (as an alias of git, through git's own sh): it starts one more of itself, says
+   * "ready" when that one stands, and waits. The one it started does not go when it is asked to. `within` the
+   * call's group it writes to the disk without a pause, so that the system lets it go only between two of its
+   * writes; `apart` from the group it only holds the pipes of the call.
+   */
+  const stage = (root: string, how: 'within' | 'apart') => {
+    const dir = path.join(root, how)
+    fs.mkdirSync(dir)
+    const script = path.join(root, 'hold.mjs')
+    fs.writeFileSync(
+      script,
+      [
+        `import { spawn } from 'node:child_process'`,
+        `import fs from 'node:fs'`,
+        `import path from 'node:path'`,
+        `const [dir, how, role] = process.argv.slice(2)`,
+        `if (role === 'inner') {`,
+        `  for (const s of ['SIGTERM', 'SIGHUP', 'SIGINT']) process.on(s, () => {})`,
+        `  const fd = fs.openSync(path.join(dir, 'busy'), 'w')`,
+        `  const block = Buffer.alloc(32 * 1024 * 1024, 1)`,
+        `  fs.writeFileSync(path.join(dir, 'inner.pid'), String(process.pid))`,
+        `  if (how === 'apart') setTimeout(() => process.exit(0), 120000)`,
+        `  else`,
+        `    for (const until = Date.now() + 120000; Date.now() < until; ) {`,
+        `      fs.writeSync(fd, block, 0, block.length, 0)`,
+        `      fs.fsyncSync(fd)`,
+        `    }`,
+        `} else {`,
+        `  spawn(process.execPath, [process.argv[1], dir, how, 'inner'], { stdio: ['ignore', 'inherit', 'inherit'], detached: how === 'apart' })`,
+        `  fs.writeFileSync(path.join(dir, 'outer.pid'), String(process.pid))`,
+        `  const wait = setInterval(() => {`,
+        `    if (!fs.existsSync(path.join(dir, 'inner.pid'))) return`,
+        `    clearInterval(wait)`,
+        `    process.stderr.write('ready\\n')`,
+        `  }, 20)`,
+        `  setTimeout(() => process.exit(0), 120000)`,
+        `}`,
+        '',
+      ].join('\n'),
+    )
+    const unix = (p: string) => p.replace(/\\/g, '/')
+    const pid = (who: string) => Number(fs.readFileSync(path.join(dir, `${who}.pid`), 'utf8'))
+    return { args: ['-c', `alias.hold=!"${unix(process.execPath)}" "${unix(script)}" "${unix(dir)}" ${how}`, 'hold'], pid }
+  }
+
+  it('a program that gives no sign is ended with all it started, and the answer comes when all of it is gone: not at the telling', async () => {
+    const root = room()
+    const s = stage(root, 'within')
+    const r: any = await P.runGit(s.args, { stallMs: 4000 })
+    // read at once, before anything else can pass: what the call started is gone when its answer is there
+    const left = [s.pid('outer'), s.pid('inner')].filter((pid) => !gone(pid))
+    expect(r.stderr).toContain('ready')
+    expect(r).toMatchObject({ code: -1, stalled: true, timeUp: false })
+    expect(left).toEqual([])
+    expect(r.endSeen).toBe(true)
+    // a program that ends by itself carries no such word
+    const plain: any = await P.runGit(['--version'])
+    expect(plain.code).toBe(0)
+    expect('endSeen' in plain).toBe(false)
+  })
+
+  // (Windows ends a tree and knows no group that could be looked at; what stands apart there holds a pipe or is not seen)
+  it.runIf(process.platform !== 'win32')('what cannot be seen to be gone is waited for only so long, and then said: the answer does not claim an end it did not see', async () => {
+    const root = room()
+    const s = stage(root, 'apart')
+    const t0 = Date.now()
+    const r: any = await P.runGit(s.args, { stallMs: 4000 })
+    const took = Date.now() - t0
+    const inner = s.pid('inner')
+    try {
+      expect(r).toMatchObject({ code: -1, stalled: true })
+      // the program that stood apart from the call's group lives on and holds the pipe: its end was not seen
+      expect(gone(inner)).toBe(false)
+      expect(gone(s.pid('outer'))).toBe(true)
+      expect(r.endSeen).toBe(false)
+      // the wait has its bound: the stall time, then the look for the end, and no more
+      expect(took).toBeGreaterThanOrEqual(4000 + P.SEEN_MS)
+      expect(took).toBeLessThan(4000 + P.END_MS + P.SEEN_MS + 3000)
+    } finally {
+      try {
+        process.kill(inner, 'SIGKILL')
+      } catch {
+        // gone already
+      }
+    }
+    expect(await goneWithin(inner, 3000)).toBe(true)
+
+    // and the words of a call say it: a fetch that was ended and not seen to be gone
+    const { origin } = await theSending()
+    const unseen: Git = async (args, o) => (word(args) === 'fetch' ? { code: -1, stdout: Buffer.alloc(0), stderr: '', stalled: true, timeUp: false, atWord: false, missing: false, endSeen: false } : P.runGit(args, o))
+    const e = await refused(P.sums({ repo: origin, branch: BRANCH, scratch: path.join(root, 'scratch'), git: unseen, tries: 1 }))
+    expect(e.code).toBe(P.CODE.FETCH)
+    expect(e.message).toContain(`it gave no sign and was ended; whether all that it had started is gone could not be seen within ${P.SEEN_MS / 1000} s`)
+    const seen: Git = async (args, o) => (word(args) === 'fetch' ? { code: -1, stdout: Buffer.alloc(0), stderr: '', stalled: true, timeUp: false, atWord: false, missing: false, endSeen: true } : P.runGit(args, o))
+    const e2 = await refused(P.sums({ repo: origin, branch: BRANCH, scratch: path.join(root, 'scratch'), git: seen, tries: 1 }))
+    expect(e2.message).toContain('it gave no sign and was ended with all that it had started.')
+    expect(e2.message).not.toContain('could not be seen')
+  })
+
+  it.runIf(process.platform === 'linux')('one that has ended and only waits to be taken off the list counts as gone', async () => {
+    // a group of one: its leader is ended, and this process does not take it off the list while it stands in this line
+    const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { detached: true, stdio: 'ignore' })
+    const ended = new Promise((r) => child.once('exit', r))
+    await new Promise((r) => setTimeout(r, 300))
+    expect(P.groupEnded(child.pid!)).toBe(false)
+    process.kill(child.pid!, 'SIGKILL')
+    const stat = () => fs.readFileSync(`/proc/${child.pid}/stat`, 'utf8')
+    const state = (text: string) => text.slice(text.lastIndexOf(')') + 2, text.lastIndexOf(')') + 3)
+    for (const end = Date.now() + 5000; Date.now() < end && state(stat()) !== 'Z'; );
+    expect(state(stat())).toBe('Z')
+    // it still answers a signal, and it is gone all the same
+    expect(() => process.kill(-child.pid!, 0)).not.toThrow()
+    expect(P.groupEnded(child.pid!)).toBe(true)
+    await ended
+    expect(P.groupEnded(child.pid!)).toBe(true)
   })
 })

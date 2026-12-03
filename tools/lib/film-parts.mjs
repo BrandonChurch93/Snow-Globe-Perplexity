@@ -442,6 +442,10 @@ function gitEnv(extra = {}) {
 
 /** How long a program that was told to end is given to go by itself before the end that cannot be refused, in ms. */
 export const END_MS = 2000
+/** How long the end of what was told to end is looked for after the telling, in ms: then the answer is given without it. */
+export const SEEN_MS = 2000
+/** How often that is looked at, in ms. */
+const LOOK_MS = 10
 /** The programs this tool started that run now: a call that is ended from outside ends them with it. */
 const LIVE = new Set()
 let endsWithUs = false
@@ -455,6 +459,39 @@ function signal(child, name) {
     else process.kill(-child.pid, name)
   } catch {
     // nothing of it is left
+  }
+}
+/**
+ * Whether nothing of a child's group runs any more (POSIX; the child led a group of its own, see run). A member that
+ * has ended and only waits to be taken off the list by its parent still answers a signal. It holds nothing and
+ * writes nothing, so it counts as gone where the system says which it is (Linux); elsewhere it counts as there
+ * until it is off the list.
+ * @param {number} pid the child that led the group
+ */
+export function groupEnded(pid) {
+  try {
+    process.kill(-pid, 0)
+  } catch (e) {
+    // ESRCH: nothing of the group is left. Any other word: something is
+    return e?.code === 'ESRCH'
+  }
+  if (process.platform !== 'linux') return false
+  try {
+    for (const name of fs.readdirSync('/proc')) {
+      if (!/^[0-9]+$/.test(name)) continue
+      let stat
+      try {
+        stat = fs.readFileSync(`/proc/${name}/stat`, 'latin1')
+      } catch {
+        continue // gone between the list and the look
+      }
+      // behind the name in brackets: the state, the parent, the group
+      const [state, , group] = stat.slice(stat.lastIndexOf(')') + 2).split(' ')
+      if (Number(group) === pid && state !== 'Z' && state !== 'X') return false
+    }
+    return true
+  } catch {
+    return false
   }
 }
 /**
@@ -508,13 +545,25 @@ export function endAll() {
  * unless bytes are handed in. It never throws: the answer holds the code, what it printed, and whether it was ended
  * because it gave no sign (stalled) or because the call's time was over (timeUp).
  *
- * NOTHING HOLDS THE CALL. When the program gives no sign for stallMs, or the clock reaches `deadline`, it is ended
- * with everything it started, and the answer comes without waiting for it: not for its end beyond END_MS, and not
- * for a pipe that something it started may still hold open. The same when the program itself has ended and such a
- * pipe stays open: after END_MS what is left of its group is ended and the answer is given.
+ * NOTHING HOLDS THE CALL FOR LONG. When the program gives no sign for stallMs, or the clock reaches `deadline`, it is
+ * ended with everything it started: told to end, and after END_MS at the latest ended in the way that cannot be
+ * refused. The same when the program itself has ended and something it started still holds its pipe open: after
+ * END_MS what is left of its group is ended.
+ *
+ * THE ANSWER OF A RUN THAT WAS ENDED COMES WHEN ITS END WAS SEEN, NOT AT THE TELLING. A program that was told to
+ * end is not gone yet, and what it started may still write (MEASURED on a hosted Windows machine: git's index-pack
+ * finished its files 60 ms after its tree was ended, while the call that had the answer already removed that
+ * folder). So after the telling the answer waits until
+ *   - the program has ended and both of its pipes are at their end: whatever it started that took over its
+ *     pipes, as all that git starts does, is gone then;
+ *   - and, on POSIX, nothing of its group runs any more (groupEnded): that holds also for one that took no pipe.
+ * Windows knows no group that could be looked at: one there that took no pipe and that taskkill's one look at
+ * the tree missed cannot be seen by what node gives. The wait has its bound: SEEN_MS after the telling the answer
+ * is given all the same, and it says in `endSeen` whether the end was seen (true) or not (false). No answer of a
+ * run that was ended claims more than that. A program that ended by itself, with its pipes, carries no `endSeen`.
  * @param {string} file @param {string[]} args
  * @param {{ cwd?: string, env?: Record<string, string>, input?: any, onData?: (chunk: Buffer) => void, stallMs?: number, deadline?: number, endAt?: RegExp }} [o]
- * @returns {Promise<{ code: number, stdout: Buffer, stderr: string, stalled: boolean, timeUp: boolean, atWord: boolean, missing: boolean, thrown?: any }>}
+ * @returns {Promise<{ code: number, stdout: Buffer, stderr: string, stalled: boolean, timeUp: boolean, atWord: boolean, missing: boolean, thrown?: any, endSeen?: boolean }>}
  */
 function run(file, args, o = {}) {
   return new Promise((resolve) => {
@@ -534,23 +583,33 @@ function run(file, args, o = {}) {
     let thrown
     let done = false
     let ending = false
+    let closed = false
     let timer = null
     let clock = null
     let after = null
+    let look = null
     const end = (answer) => {
       if (done) return
       done = true
       clearTimeout(timer)
       clearTimeout(clock)
       clearTimeout(after)
+      clearTimeout(look)
       LIVE.delete(child)
       resolve({ stalled, timeUp, atWord, missing: false, thrown, ...answer })
     }
-    /** The answer without the child: its pipes are let go and the event loop does not wait for it. */
+    /** The answer without the child, whose end was not seen: its pipes are let go and the event loop does not wait for it. */
     const leave = (code) => {
       for (const pipe of [child.stdin, child.stdout, child.stderr]) pipe?.destroy()
       child.unref()
-      end({ code, stdout: Buffer.concat(out), stderr: err })
+      end({ code, stdout: Buffer.concat(out), stderr: err, endSeen: false })
+    }
+    /** After the telling: the answer when the end is seen, or at `until` without it (see the head of run). */
+    const seen = (code, until) => {
+      if (done) return
+      if (closed && (process.platform === 'win32' || groupEnded(child.pid))) return void end({ code, stdout: Buffer.concat(out), stderr: err, endSeen: true })
+      if (Date.now() >= until) return void leave(code)
+      look = setTimeout(() => seen(code, until), LOOK_MS)
     }
     const stop = (why) => {
       if (done || ending) return
@@ -558,7 +617,7 @@ function run(file, args, o = {}) {
       if (why === 'time') timeUp = true
       else if (why === 'stall') stalled = true
       else if (why === 'word') atWord = true
-      endTree(child, () => leave(-1))
+      endTree(child, () => seen(-1, Date.now() + SEEN_MS))
     }
     const sign = () => {
       if (!o.stallMs || ending) return
@@ -585,13 +644,22 @@ function run(file, args, o = {}) {
       // a word of the program at which it must not go on: it is ended there, with everything it started
       if (o.endAt && o.endAt.test(err)) stop('word')
     })
-    child.on('close', (code) => end({ code: code ?? -1, stdout: Buffer.concat(out), stderr: err }))
+    child.on('close', (code) => {
+      closed = true
+      // a run that was told to end is not answered here: its answer waits for the telling to be over (see seen)
+      if (!ending) end({ code: code ?? -1, stdout: Buffer.concat(out), stderr: err })
+    })
     child.on('exit', (code) => {
-      // it has ended; a pipe that something it started holds open is waited for END_MS and no longer
+      // it has ended by itself; a pipe that something it started holds open is waited for END_MS and no longer.
+      // Then what is left of its group is ended, and that end is looked for as any other. (Windows has no group
+      // to end: what holds the pipe there stays, and the answer says that no end was seen.)
       if (!ending)
         after = setTimeout(() => {
+          if (done || ending) return
+          ending = true
           signal(child, 'SIGKILL')
-          leave(code ?? -1)
+          if (process.platform === 'win32') leave(code ?? -1)
+          else seen(code ?? -1, Date.now() + SEEN_MS)
         }, END_MS)
     })
     sign()
@@ -657,11 +725,16 @@ const RULES = /GH0\d\d|protected branch|pre-receive hook declined|push declined|
 const MOVED = /\(fetch first\)|\(non-fast-forward\)|\[rejected\]|stale info|failed to update ref|cannot lock ref/i
 const NO_BRANCH = /couldn't find remote ref|could not find remote ref|no such ref/i
 
+/**
+ * What is said of a program that was ended: that all it had started went with it, where that was seen, and where
+ * it was not seen, that. No line claims an end that was not seen (see run).
+ */
+const endedSo = (r) => (r.endSeen === false ? `was ended; whether all that it had started is gone could not be seen within ${SEEN_MS / 1000} s` : r.endSeen === true ? 'was ended with all that it had started' : 'was ended')
 /** The last line of what git said, without any name or password. */
 function said(r) {
   if (r.missing) return 'git is not on the PATH'
-  if (r.stalled) return 'it gave no sign and was ended'
-  if (r.timeUp) return 'the time of the call was over and it was ended'
+  if (r.stalled) return `it gave no sign and ${endedSo(r)}`
+  if (r.timeUp) return `the time of the call was over and it ${endedSo(r)}`
   const lines = redact(r.stderr)
     .split(/[\r\n]+/)
     .map((l) => l.trim())
@@ -1207,8 +1280,8 @@ export async function pinCheck(film, pin, o = {}) {
   let out = ''
   const r = await run(process.execPath, [path.join('tools', 'handoff.mjs'), 'pin', '--expect', pin], { cwd: film, stallMs: (o.stall ?? STALL_SECONDS) * 1000, deadline: o.deadline, onData: (c) => (out = (out + c).slice(-20000)) })
   const last = (text) => text.split(/[\r\n]+/).map((l) => l.trim()).filter(Boolean).at(-1) ?? ''
-  const line = r.stalled ? 'it gave no sign and was ended' : oneLine(redact(last(out) || last(r.stderr))).slice(0, 400)
-  return { pass: r.code === 0 && /^PASS\b/.test(last(out)), code: r.code, line, timeUp: r.timeUp }
+  const line = r.stalled ? `it gave no sign and ${endedSo(r)}` : oneLine(redact(last(out) || last(r.stderr))).slice(0, 400)
+  return { pass: r.code === 0 && /^PASS\b/.test(last(out)), code: r.code, line, timeUp: r.timeUp, endSeen: r.endSeen }
 }
 
 /** The commit of the checkout this tool lies in: the sending commit. null in a bare copy. */
@@ -1300,13 +1373,14 @@ const sameMap = (a, b) => a.size === b.size && [...a].every(([k, v]) => b.get(k)
  * @returns {Promise<any>} the last line, as an object
  */
 export async function send(o) {
-  const ctx = { minutes: o.minutes ?? MINUTES, at: 'before its first step', result: null, sent: () => 0, head: null, left: null, parts: null, log: o.log ?? (() => {}), giveBack: null, stayed: [] }
+  const ctx = { minutes: o.minutes ?? MINUTES, at: 'before its first step', result: null, sent: () => 0, head: null, left: null, parts: null, log: o.log ?? (() => {}), giveBack: null, stayed: [], unseen: false }
   try {
     return noted(await sending(o, ctx), ctx.stayed)
   } catch (e) {
     // a folder of the tool's own that stayed behind is named beside the answer or the refusal (see tidy)
     if (!(e instanceof TimeUp)) throw noted(asRefusal(e), ctx.stayed)
-    const over = `this call's ${ctx.minutes} minutes were over ${ctx.at}, and it was ended there with all it had started`
+    // (what it says of the end is what was seen of it: see run)
+    const over = `this call's ${ctx.minutes} minutes were over ${ctx.at}, and it ${ctx.unseen ? `was ended there; whether all that it had started is gone could not be seen within ${SEEN_MS / 1000} s` : 'was ended there with all it had started'}`
     if (ctx.result && ctx.sent() > 0) {
       const note = `${over}. What it sent before that stands on origin. Call the same line again: it goes on from what origin holds`
       ctx.log(`RUNNING: ${ctx.left} of ${ctx.parts} parts are still to send; ${note}`)
@@ -1335,7 +1409,8 @@ async function sending(o, ctx) {
   // it, a program that runs at it is ended with everything it started, and a wait that would pass it is not begun.
   const deadline = minutes > 0 ? started + minutes * 60000 : undefined
   const realEnd = () => (deadline === undefined ? undefined : Date.now() + (deadline - clock()))
-  const timeUp = () => {
+  const timeUp = (r) => {
+    if (r?.endSeen === false) ctx.unseen = true
     throw new TimeUp()
   }
   /** Names the step that begins, and ends the call when its time is over. */
@@ -1347,7 +1422,7 @@ async function sending(o, ctx) {
   const git = async (args, opt = {}) => {
     inTime()
     const r = await rawGit(args, deadline === undefined ? opt : { ...opt, deadline: realEnd() })
-    if (r.timeUp) timeUp()
+    if (r.timeUp) timeUp(r)
     return r
   }
   const rawSleep = o.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)))
@@ -1358,7 +1433,7 @@ async function sending(o, ctx) {
   const pinNow = async (step) => {
     inTime(step)
     const r = await pinCheck(film, check.pin, { deadline: realEnd() })
-    if (r.timeUp) timeUp()
+    if (r.timeUp) timeUp(r)
     return r
   }
   checkSizes(partBytes, pushBytes)
