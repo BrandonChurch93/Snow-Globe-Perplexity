@@ -1,0 +1,38 @@
+{
+ "format": "film-parts/1",
+ "tool": {
+  "name": "film-parts",
+  "version": "1.1.0",
+  "commit": "89fba47e9e35b329d22f57a0bb5d861c10ae506a"
+ },
+ "pin": "0123456789abcdef0123456789abcdef01234567",
+ "engine": "engine-584-proof",
+ "planSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+ "partBytes": 47185920,
+ "bytes": 59000000,
+ "parts": 2,
+ "files": [
+  {
+   "name": "Snow Globe Proof 584 - 3840x2160.mp4",
+   "dir": "01-snow-globe-proof-584-3840x2160-mp4",
+   "bytes": 59000000,
+   "sha256": "62769091f06ecf008fff80b2aa486941b110c7135f7cacdf7cb92e84416ef984",
+   "parts": [
+    {
+     "n": 1,
+     "name": "00001.part",
+     "bytes": 47185920,
+     "sha256": "dc32dd234c1922b085db658ae7257dce224ccd8d4227910714f4622ec145cb64",
+     "blob": "e1839271e011ad04e4b9453ab713bbb6b3f467c2"
+    },
+    {
+     "n": 2,
+     "name": "00002.part",
+     "bytes": 11814080,
+     "sha256": "efd8ab40e2607e371eb80510345cea920b9bdabf5bbb262ff5193bead2d999f1",
+     "blob": "9d750e59abe986d039c063cc9f69669f65d7431c"
+    }
+   ]
+  }
+ ]
+}
