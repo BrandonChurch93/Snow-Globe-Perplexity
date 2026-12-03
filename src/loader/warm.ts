@@ -1,0 +1,364 @@
+import type { Gfx } from '../core/gl'
+import type { Stage } from '../core/stage'
+
+/**
+ * The heavy work of the page, in slices, while the loader is up.
+ *
+ * The stage hands a season that is not on show to the GPU a few steps a frame (src/scene/stage.ts, `give`), and builds
+ * it a few steps a frame (`make`). The season the page opens on had neither: its first frame linked every program it
+ * drew and sent every picture and buffer, in one piece, and the page's thread stood for as long. Behind the loader
+ * nobody sees a frame, so here
+ *
+ *  - the first frame draws nothing and only notes what it would have drawn (`record`),
+ *  - that list is given to the GPU by the stage's own `give`, a step at a time,
+ *  - and every turn the stage waits for is one of the page's own tasks, not a frame: the work goes on as fast as the
+ *    machine allows, with room for the browser to paint the loader between two slices.
+ *
+ * The stage's file is not changed for it. Its three members used here are private to it and are reached by name;
+ * tests/loader.test.ts holds each of them to the form it has there, and where one is not found the loader falls back
+ * to the page's own frames.
+ */
+
+/** A thing the renderer draws: a mesh, points or a line of three's. */
+export interface Drawn {
+  visible: boolean
+  children: Drawn[]
+  layers: { test(other: unknown): boolean }
+  userData: Record<string, unknown>
+  isMesh?: boolean
+  isPoints?: boolean
+  isLine?: boolean
+}
+
+interface Turn {
+  waited: number
+  frame: number | null
+}
+
+type Give = (name: string, meshes: Drawn[], first: unknown[], on: () => boolean, owed: (d: Drawn) => boolean) => Promise<void>
+
+/** The stage's own members the loader works with (src/scene/stage.ts). */
+interface Inner {
+  give: Give
+  turnFor: (season: string) => Promise<Turn>
+  drawSample: (...args: unknown[]) => void
+  prepare?: (season: string) => Promise<void>
+}
+
+interface Renderer {
+  render: (scene: Drawn, camera: { layers: unknown }) => void
+  initTexture: (texture: unknown) => void
+  autoClear: boolean
+  /** three's: the programs of what is handed to it, linked aside; over when they are ready. */
+  compileAsync?: (...args: unknown[]) => Promise<unknown>
+  extensions?: { has(name: string): boolean }
+}
+
+/** The browser links programs aside, off the page's thread (src/scene/stage.ts, `give`). */
+const LINKS_ASIDE = 'KHR_parallel_shader_compile'
+
+/**
+ * What a step of a hand counts for. Asking for a program is little work: the work is the program that comes ready and
+ * the mesh that is drawn. A browser that links aside makes its programs while the hand waits for them, and its draws
+ * find them made: there each program that comes ready is a step, and a draw counts for less. One that does not link
+ * aside waits for each program at the first draw that needs it: there the draw is the step.
+ */
+export const STEP = { ask: 0.2, link: 1, draw: 1, drawLinked: 0.4, picture: 0.5 } as const
+
+export interface WarmHost {
+  /** The season the page opens on. */
+  season: string
+  /** Into how many kinds of picture a hand draws each mesh: two where the table mirrors the scene, else one. */
+  kinds(): number
+  /** The pictures of the season the page opens on, as the stage's hand of a season takes them. */
+  pictures(): unknown[]
+  /** The page has lost its picture: nothing is given a turn any more. */
+  lost(): boolean
+  /** A hand has done `done` of one; `name` is the stage's name for it. */
+  given(name: string, done: number): void
+  /** The set of `season` is built, or its files did not come. */
+  built(season: string, ok: boolean): void
+  /** A slice of work was done. */
+  worked(): void
+}
+
+/** The steps of one hand: what it will do, and what it has done. */
+export class Plan {
+  private done = 0
+  private sent = 0
+  private ready = 0
+  private readonly total: number
+  private readonly links: number
+  private readonly draw: number
+  private readonly seen = new Map<Drawn, number>()
+
+  constructor(
+    meshes: readonly Drawn[],
+    private readonly pictures: number,
+    kinds: number,
+    aside = false,
+  ) {
+    const warm = meshes.filter((d) => typeof d.userData.warm === 'function').length
+    this.links = aside ? meshes.length : 0
+    this.draw = aside ? STEP.drawLinked : STEP.draw
+    // A program asked for and `kinds` draws for each mesh, what some draw of their own, the pictures known at its
+    // start, and where the browser links aside a program that comes ready for each mesh.
+    const sum = meshes.length * STEP.ask + this.links * STEP.link + (warm + meshes.length * kinds) * this.draw + pictures * STEP.picture
+    this.total = sum > 0 ? sum : 1
+  }
+
+  /** The stage asks whether a mesh is still owed before each step of it, and once more between its steps, which is no step. */
+  asked(d: Drawn): void {
+    const n = (this.seen.get(d) ?? 0) + 1
+    this.seen.set(d, n)
+    if (n === 1) this.done += STEP.ask
+    else if (n !== (typeof d.userData.warm === 'function' ? 3 : 2)) this.done += this.draw
+  }
+
+  /** The programs of a mesh came ready, linked aside. */
+  linked(): void {
+    if (this.ready++ < this.links) this.done += STEP.link
+  }
+
+  /** A picture went to the GPU. The hand may send more than it knew of at its start (what its meshes name): those count for nothing. */
+  picture(): void {
+    if (this.sent++ < this.pictures) this.done += STEP.picture
+  }
+
+  get fraction(): number {
+    return Math.min(1, this.done / this.total)
+  }
+}
+
+export class Warm {
+  /** Whether the stage is as this file takes it to be. Where it is not, nothing is hooked and the page draws as it did. */
+  readonly able: boolean
+  private readonly inner: Inner
+  private readonly renderer: Renderer
+  private readonly own: { give?: Give; turnFor?: Inner['turnFor']; drawSample?: Inner['drawSample']; prepare?: Inner['prepare']; initTexture?: Renderer['initTexture']; compileAsync?: Renderer['compileAsync'] } = {}
+  private readonly waiting: (() => void)[] = []
+  private readonly channel: MessageChannel | null
+  private plan: { name: string; steps: Plan } | null = null
+  private draws = 0
+  private hooked = false
+  /** What the first frame would have drawn, once it has been noted. */
+  private sight: Drawn[] | null = null
+  private noted: (() => void) | null = null
+  private drew: (() => void) | null = null
+  /** Over when the first frame has noted what it shows. */
+  readonly recorded: Promise<void>
+  /** Over when the frame after it, the page's first picture, is drawn. */
+  readonly pictured: Promise<void>
+
+  constructor(
+    gfx: Gfx,
+    private readonly stage: Stage,
+    private readonly host: WarmHost,
+  ) {
+    this.inner = stage as unknown as Inner
+    this.renderer = gfx.renderer as unknown as Renderer
+    this.channel = typeof MessageChannel === 'function' ? new MessageChannel() : null
+    this.recorded = new Promise((resolve) => (this.noted = resolve))
+    this.pictured = new Promise((resolve) => (this.drew = resolve))
+    const fn = (v: unknown): boolean => typeof v === 'function'
+    this.able = this.channel !== null && fn(this.inner.give) && fn(this.inner.turnFor) && fn(this.inner.drawSample) && fn(this.renderer.render) && fn(this.renderer.initTexture)
+    if (this.channel) this.channel.port1.onmessage = () => this.next()
+  }
+
+  /** One task of the page's own, for one who waits: the next message, and one a message. */
+  turn(): Promise<Turn> {
+    return new Promise((resolve) => {
+      const from = performance.now()
+      this.waiting.push(() => {
+        // A page that lost its picture gives no turn: what waits for one waits for good, as with the stage's own.
+        if (this.host.lost()) return
+        this.host.worked()
+        resolve({ waited: performance.now() - from, frame: null })
+      })
+      if (this.waiting.length === 1) this.post()
+    })
+  }
+
+  private post(): void {
+    if (this.channel) this.channel.port2.postMessage(0)
+    else setTimeout(() => this.next(), 0)
+  }
+
+  private next(): void {
+    this.waiting.shift()?.()
+    if (this.waiting.length) this.post()
+  }
+
+  /** The seasons' sets are watched as they are built. This needs nothing of the stage but its public `prepare`. */
+  watch(): void {
+    const prepare = this.stage.prepare
+    if (typeof prepare !== 'function' || this.own.prepare) return
+    this.own.prepare = prepare
+    const seen = new Set<string>()
+    this.stage.prepare = (season: string): Promise<void> => {
+      const p = prepare.call(this.stage, season)
+      if (!seen.has(season)) {
+        seen.add(season)
+        p.then(
+          () => this.host.built(season, true),
+          () => this.host.built(season, false),
+        )
+      }
+      return p
+    }
+  }
+
+  /** Takes the stage's turns, its hands and its first frame. */
+  hook(): boolean {
+    if (!this.able || this.hooked) return this.hooked
+    this.hooked = true
+    const { inner, renderer, stage } = this
+    const give = inner.give
+    const draw = inner.drawSample
+    const init = renderer.initTexture
+    this.own.give = give
+    this.own.turnFor = inner.turnFor
+    this.own.drawSample = draw
+    this.own.initTexture = init
+
+    inner.turnFor = () => this.turn()
+
+    const aside = (): boolean => {
+      try {
+        return renderer.extensions?.has(LINKS_ASIDE) === true
+      } catch {
+        return false
+      }
+    }
+
+    inner.give = (name, meshes, first, on, owed) => {
+      const steps = new Plan(meshes, first.length, this.host.kinds(), aside())
+      const plan = { name, steps }
+      this.plan = plan
+      const tell = (): void => this.host.given(name, steps.fraction)
+      const asked = (d: Drawn): boolean => {
+        steps.asked(d)
+        tell()
+        return owed(d)
+      }
+      const over = (): void => {
+        if (this.plan === plan) this.plan = null
+        this.host.given(name, 1)
+      }
+      return give.call(stage, name, meshes, first, on, asked).then(over, (e: unknown) => {
+        over()
+        throw e
+      })
+    }
+
+    renderer.initTexture = (texture) => {
+      const plan = this.plan
+      if (plan) {
+        plan.steps.picture()
+        this.host.given(plan.name, plan.steps.fraction)
+      }
+      return init.call(renderer, texture)
+    }
+
+    // A program that comes ready is a step of the hand that asked for it, for as long as that hand is at work. The
+    // hand waits for all of them at once (src/scene/stage.ts): without this the number would stand through that wait.
+    const link = renderer.compileAsync
+    if (typeof link === 'function') {
+      this.own.compileAsync = link
+      renderer.compileAsync = (...args: unknown[]) => {
+        const made = link.apply(renderer, args)
+        const plan = this.plan
+        if (plan) {
+          void Promise.resolve(made).then(
+            () => {
+              if (this.plan !== plan) return
+              plan.steps.linked()
+              this.host.given(plan.name, plan.steps.fraction)
+            },
+            () => undefined,
+          )
+        }
+        return made
+      }
+    }
+
+    inner.drawSample = (...args: unknown[]) => {
+      this.draws++
+      // The first frame of a page that paints (no sample of a still): noted, not drawn.
+      if (this.draws === 1 && args[2] === null) {
+        let seen: Set<Drawn> | null = new Set<Drawn>()
+        try {
+          this.record(() => draw.apply(stage, args), seen)
+        } catch {
+          // What could not be noted is drawn by the next frame, as it always was.
+          seen = null
+        }
+        this.sight = seen ? [...seen] : []
+        this.noted?.()
+        return
+      }
+      draw.apply(stage, args)
+      if (this.draws === 2) this.drew?.()
+    }
+    return true
+  }
+
+  /** Runs a frame of the stage with nothing drawn: each pass says what it would have drawn, by the rules the renderer keeps. */
+  private record(frame: () => void, seen: Set<Drawn>): void {
+    const { renderer } = this
+    const real = renderer.render
+    const clears = renderer.autoClear
+    const walk = (o: Drawn, camera: { layers: unknown }): void => {
+      if (!o.visible) return
+      if ((o.isMesh || o.isPoints || o.isLine) && o.layers.test(camera.layers)) seen.add(o)
+      for (const child of o.children) walk(child, camera)
+    }
+    renderer.render = (scene, camera) => walk(scene, camera)
+    try {
+      frame()
+    } catch (e) {
+      // The frame sets this for its own passes and gives it back at its end, which it did not reach.
+      renderer.autoClear = clears
+      throw e
+    } finally {
+      renderer.render = real
+    }
+  }
+
+  /**
+   * Gives what the first frame noted to the GPU, by the stage's own hand, under the name of the season the page opens
+   * on. Over when the hand is; what fails here is left to the frame that follows, which makes what it draws.
+   */
+  async giveSight(): Promise<void> {
+    const meshes = this.sight
+    if (!this.hooked || !meshes || !meshes.length) return
+    try {
+      await this.inner.give(
+        this.host.season,
+        meshes,
+        this.host.pictures(),
+        () => !this.host.lost(),
+        () => true,
+      )
+    } catch {
+      // The frame makes the rest.
+    }
+  }
+
+  /** The stage and the renderer as they were. Turns that are waited for are still given: what works aside ends in its own time. */
+  unhook(): void {
+    const { inner, renderer, own } = this
+    // The stage's own members are its prototype's: taking ours off the stage gives them back.
+    const mine = inner as unknown as Record<string, unknown>
+    if (own.prepare) delete mine.prepare
+    own.prepare = undefined
+    if (!this.hooked) return
+    this.hooked = false
+    delete mine.give
+    delete mine.turnFor
+    delete mine.drawSample
+    if (own.initTexture) renderer.initTexture = own.initTexture
+    if (own.compileAsync) renderer.compileAsync = own.compileAsync
+    this.plan = null
+  }
+}

@@ -1,0 +1,642 @@
+import type { Gate } from '../app/app'
+import type { Assets } from '../core/assets'
+import type { AppBridge, SoundEngine } from '../core/bridge'
+import type { Gfx } from '../core/gl'
+import type { Params } from '../core/params'
+import type { Stage } from '../core/stage'
+import { build, CSS, GO_MS, WORDS } from './look'
+import { Bytes, expectedFiles, Frames, Progress, shownOf } from './progress'
+import { Warm } from './warm'
+
+/**
+ * The pre-loader of the page a visitor opens.
+ *
+ * The page used to let its visitor in at its first picture and made the rest behind it: the other seasons, the whole
+ * pictures, the sound at the first press. Each of those was a stand in a page that was already in use. Here the page
+ * makes all of it first, behind the still it has painted, and lets the visitor in when it is whole:
+ *
+ *   first     the files of the first picture, the set of the season the page opens on, and one frame that draws nothing
+ *             and notes what it would have drawn (src/loader/warm.ts)
+ *   sight     what that frame noted is given to the GPU, a step at a time
+ *   picture   the page's first picture is drawn: the app goes on to fetch and make the rest, as it always did
+ *   make      the whole pictures, then the other seasons in their order, each built and given by the stage's own hands;
+ *             the sound last, fetched and decoded with its context made. No frame is drawn meanwhile: the work takes
+ *             the page's thread in slices, and the loader is painted between them
+ *   last      every whole picture that came after its first is sent to the GPU, one a slice
+ *   probe     frames are drawn again and the governor judges them (src/core/quality.ts); the page opens once it has
+ *             judged a window of frames and kept its level, or has come to the last level, where nothing is left to judge
+ *   open      the loader dissolves as the canvas comes in and the controls arrive, and nothing of it is left
+ *
+ * What it shows is a fraction of that work (src/loader/progress.ts) and never a clock. A load that cannot end, because a
+ * file fails or nothing answers, gives the page up to the answer it has for a picture that is gone (src/app/lost.ts):
+ * its still, one load of its own, and then its words.
+ *
+ * This file takes nothing from the page's script as it runs (src/loader/host.ts says why): types alone.
+ */
+
+/** What the page's script hands the loader of itself (src/loader/host.ts). */
+export interface PageHost {
+  seasons: readonly string[]
+  /** The quality levels by name, the best first: the governor goes down them one at a time (src/core/quality.ts). */
+  levels: readonly string[]
+  /** The governor's window of frames, and how a slow page closes it sooner (src/core/quality.ts). */
+  probeFrames: number
+  govern: { spanSeconds: number; minFrames: number }
+  /** The sound's files with their sizes, or none where the page ships no sound. */
+  sound: readonly { file: string; bytes: number }[] | null
+  /** Into how many kinds of picture a hand draws each mesh at a quality level. */
+  kinds(level: string, maxSamples: number): number
+  /** The pictures of a group that are prepared. */
+  pictures(assets: Assets, group: string): unknown[]
+  /** How many pictures are drawn from their first file and wait for the whole one. */
+  owed(): number
+}
+
+export interface Attached {
+  gfx: Gfx
+  stage: Stage
+  /** The simulation: `remote` once its worker has taken over. */
+  sim: { readonly remote?: boolean }
+  assets: Assets
+  bridge: AppBridge
+  ready: Promise<void>
+  params: Params
+  host: PageHost
+}
+
+export interface Pre {
+  gate: Gate
+  attach(deps: Attached): void
+}
+
+type Phase = 'first' | 'sight' | 'picture' | 'make' | 'last' | 'probe' | 'open' | 'over'
+
+const FACE = 'Jost'
+const FACE_FILE = 'fonts/jost-latin-wght-normal.woff2'
+/** How long the loader waits for the page's face before it stands in the next one of its list. Once it stands it keeps its face: its lines do not move. */
+const FACE_MS = 1200
+/** A load that has asked and hears no byte for this long is not waited for. */
+const SILENT_MS = 20_000
+/** Nor one in which nothing moves for this long while the page is given its frames. */
+const STILL_MS = 60_000
+/** From one look at those two clocks to the next. A look counts no more than this and half again: the time the page's thread stood in its own work is not the network's. */
+const LOOK_MS = 1000
+/** What one slice of the last pass spends. */
+const SLICE_MS = 4
+/** How long a page that draws again waits for its simulation's worker to take over: it has had the whole load to start. */
+const WORKER_FRAMES = 12
+const WORKER_MS = 3000
+/** A page with a level named in its address has no probe, and one at the last level has none left: it opens once it has drawn this many frames whole. */
+const NAMED_FRAMES = 3
+/** The files the loader counts, by where they lie beside the page, and those of them that are the sound's. */
+const COUNTED = /^(assets|assets-full|audio)\//
+const SOUND = /^audio\//
+/** The control a visitor shakes the globe with (src/ui/index.ts): a page without it is not whole. */
+const SHAKE = '[data-control="shake"]'
+/** Every way in. While the loader is up none reaches the page: the page is not the visitor's yet. */
+const WAYS_IN = ['keydown', 'keyup', 'keypress', 'pointerdown', 'pointerup', 'pointermove', 'pointercancel', 'mousedown', 'mouseup', 'click', 'dblclick', 'contextmenu', 'touchstart', 'touchend', 'touchmove', 'touchcancel', 'wheel', 'devicemotion'] as const
+
+interface Held {
+  __webglTexture?: unknown
+  __version?: number
+}
+
+/**
+ * Puts the loader on the page and begins to count what the page fetches. Called before the page asks for its first
+ * file. Gives nothing on a page that is not laid out as the visitor's page is: such a page opens as it did.
+ */
+export function begin(canvas: HTMLCanvasElement): Pre | null {
+  const doc = canvas.ownerDocument
+  const page = doc?.defaultView
+  const app = doc?.getElementById('app')
+  const ui = doc?.getElementById('ui')
+  if (!doc || !page || !app || !ui || !doc.body || typeof page.fetch !== 'function') return null
+  const marks = doc.documentElement.dataset
+
+  const style = doc.createElement('style')
+  style.textContent = CSS
+  ;(doc.head ?? doc.body).append(style)
+  const look = build(doc)
+  // After the app's own node, not in it: the app is marked busy, and what tells of its load stands beside it.
+  doc.body.append(look.root)
+  app.setAttribute('aria-busy', 'true')
+  const wasInert = ui.inert === true
+  ui.inert = true
+
+  let phase: Phase = 'first'
+  const at = (): Phase => phase
+  const up = (): boolean => at() !== 'open' && at() !== 'over'
+  let deps: Attached | null = null
+  let progress: Progress | null = null
+  let frames: Frames | null = null
+  let warm: Warm | null = null
+  let hooked = false
+  const bytes = new Bytes()
+  let soundless = false
+  let expected = ''
+  let soundDone = false
+  let uploaded = 0
+  let most = 0
+  let shownNumber = 0
+  let shownScale = 0
+  let raf = 0
+  let unsubscribe: (() => void) | null = null
+  let admit: () => void = () => undefined
+  const opened = new Promise<void>((resolve) => (admit = resolve))
+  let inPictures: () => void = () => undefined
+  const pictures = new Promise<void>((resolve) => (inPictures = resolve))
+  /** The pictures the GPU has been given, by a hand or by a frame. */
+  const held = new Set<unknown>()
+
+  // The face. The loader comes in once it has the page's own, or without it after a short wait.
+  const show = (own: boolean): void => {
+    if (look.root.dataset.pre !== 'in') return
+    if (own) look.root.dataset.face = 'own'
+    // Laid out before its opacity is asked to change: it comes in, and is not simply there.
+    void look.root.offsetWidth
+    look.root.dataset.pre = 'on'
+  }
+  const face = (): Promise<boolean> => {
+    try {
+      const fonts = doc.fonts
+      const Face = page.FontFace
+      if (!fonts || typeof Face !== 'function') return Promise.resolve(false)
+      let there = false
+      for (const f of fonts) if (f.family.replace(/['"]/g, '') === FACE) there = true
+      if (!there) fonts.add(new Face(FACE, `url(${JSON.stringify(new URL(FACE_FILE, doc.baseURI).href)}) format('woff2')`, { weight: '100 900', style: 'normal', display: 'swap' }))
+      return fonts.load(`400 16px '${FACE}'`, WORDS.join(' ')).then(
+        (got) => got.length > 0,
+        () => false,
+      )
+    } catch {
+      return Promise.resolve(false)
+    }
+  }
+  const faceTimer = page.setTimeout(() => show(false), FACE_MS)
+  void face().then((own) => {
+    page.clearTimeout(faceTimer)
+    show(own)
+  })
+
+  // The ways in.
+  const stop = (e: Event): void => e.stopImmediatePropagation()
+  for (const type of WAYS_IN) page.addEventListener(type, stop, { capture: true, passive: true })
+
+  // The two clocks of a load that cannot end.
+  let air = 0
+  let airSound = 0
+  let heardSince = false
+  let movedSince = false
+  let ticked = false
+  let silent = 0
+  let still = 0
+  let lookedAt = performance.now()
+  const moved = (): void => void (movedSince = true)
+  const heard = (): void => void (heardSince = movedSince = true)
+
+  // What the page fetches, counted as it comes.
+  const base = new URL('.', doc.baseURI)
+  const keyOf = (input: RequestInfo | URL, init?: RequestInit): string | null => {
+    try {
+      const request = typeof Request === 'function' && input instanceof Request ? input : null
+      if ((init?.method ?? request?.method ?? 'GET').toUpperCase() !== 'GET') return null
+      const url = new URL(request ? request.url : String(input), doc.baseURI)
+      if (url.origin !== base.origin || !url.pathname.startsWith(base.pathname)) return null
+      const key = decodeURIComponent(url.pathname.slice(base.pathname.length))
+      return COUNTED.test(key) ? key : null
+    } catch {
+      return null
+    }
+  }
+  /**
+   * The page is handed the answer itself, untouched. What is counted is a second reading of the same bytes, on the
+   * answer's twin: an answer that is read through a stream of the page's own script is at times given up by the browser
+   * once its last byte is read, and stands in its books as a request that failed though all of it came.
+   */
+  const follow = (key: string, asked: Promise<Response>): Promise<Response> => {
+    const sound = SOUND.test(key)
+    let over = false
+    air++
+    if (sound) airSound++
+    /** The file is whole, or it failed. */
+    const end = (how: 'whole' | 'failed'): void => {
+      if (over) return
+      over = true
+      air--
+      if (sound) airSound--
+      heard()
+      // A sound that does not come is a page with less sound, and its file is not waited for. Any other file is the page's picture.
+      if (how === 'whole' || sound) bytes.whole(key)
+      else fail()
+    }
+    // Asked before the page is told of its answer: the twin is taken before the page begins to read.
+    void asked.then(
+      (r) => {
+        if (!r.ok) return end('failed')
+        let twin: ReadableStreamDefaultReader<Uint8Array> | undefined
+        try {
+          twin = r.body ? r.clone().body?.getReader() : undefined
+        } catch {
+          // An answer that gives no twin is counted as it stands.
+        }
+        if (!twin) return end('whole')
+        const reader = twin
+        const read = async (): Promise<void> => {
+          for (;;) {
+            const { done, value } = await reader.read()
+            if (done) return end('whole')
+            if (!up()) {
+              // The loader has gone: the rest is the page's alone, and nothing of it is held here.
+              await reader.cancel()
+              return end('whole')
+            }
+            bytes.add(key, value.byteLength)
+            heard()
+          }
+        }
+        read().catch(() => end('failed'))
+      },
+      () => end('failed'),
+    )
+    return asked
+  }
+  const own = page.fetch
+  const counting = (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    const asked = own.call(page, input, init)
+    const key = up() ? keyOf(input, init) : null
+    return key === null ? asked : follow(key, asked)
+  }
+  page.fetch = counting
+
+  // What is shown: the number, the bar's value for a reader, and the bar's length, each written only when it changes.
+  const paint = (whole = false): void => {
+    const fraction = whole ? 1 : (progress?.fraction(deps?.params.season ?? '') ?? 0)
+    const n = shownOf(fraction, whole)
+    if (n !== shownNumber) {
+      shownNumber = n
+      look.number.textContent = String(n)
+      look.bar.setAttribute('aria-valuenow', String(n))
+    }
+    const scale = whole ? 1 : Math.min(0.995, fraction)
+    if (scale >= shownScale + 0.0005 || (whole && shownScale < 1)) {
+      shownScale = scale
+      look.fill.style.transform = `scaleX(${scale.toFixed(4)})`
+    }
+    if (look.root.dataset.at !== at()) look.root.dataset.at = at()
+  }
+
+  /** The loader leaves the page, and the page is as it was before it: `open` with the dissolve, `over` at once. */
+  const end = (to: 'open' | 'over'): void => {
+    if (!up()) return
+    phase = to
+    page.cancelAnimationFrame(raf)
+    page.clearInterval(clock)
+    page.clearTimeout(faceTimer)
+    observer?.disconnect()
+    page.removeEventListener('resize', resized)
+    doc.removeEventListener('visibilitychange', seen)
+    unsubscribe?.()
+    unsubscribe = null
+    warm?.unhook()
+    if (page.fetch === counting) page.fetch = own
+    for (const type of WAYS_IN) page.removeEventListener(type, stop, { capture: true })
+    ui.inert = wasInert
+    app.removeAttribute('aria-busy')
+    const gone = (): void => {
+      look.root.remove()
+      style.remove()
+    }
+    const calm = typeof page.matchMedia === 'function' && page.matchMedia('(prefers-reduced-motion: reduce)').matches
+    if (to === 'over' || calm || look.root.dataset.pre !== 'on') return gone()
+    look.root.setAttribute('aria-hidden', 'true')
+    look.root.dataset.pre = 'out'
+    page.setTimeout(gone, GO_MS + 60)
+  }
+
+  /**
+   * The load cannot end. The loader goes at once and the page's picture is taken from it, by the browser's own means
+   * where it has them: the page answers as it answers a picture that is gone (src/app/lost.ts), with its still, one load
+   * of its own, and its words where that does not help.
+   */
+  const fail = (): void => {
+    if (!up()) return
+    end('over')
+    try {
+      const gl = canvas.getContext('webgl2')
+      if (gl?.isContextLost()) return
+      const lose = gl?.getExtension('WEBGL_lose_context')
+      if (lose) lose.loseContext()
+      else canvas.dispatchEvent(new Event('webglcontextlost', { cancelable: true }))
+    } catch {
+      // A page that cannot even be told stays on its still.
+    }
+  }
+
+  const look1 = (): void => {
+    const now = performance.now()
+    const span = Math.min(now - lookedAt, 1.5 * LOOK_MS)
+    lookedAt = now
+    const shownTab = doc.visibilityState !== 'hidden'
+    silent = shownTab && air > 0 && !heardSince ? silent + span : 0
+    // Counted only where the browser gives the page its frames: a window that is covered is given none, and nothing is wrong with it.
+    still = !shownTab || movedSince ? 0 : ticked ? still + span : still
+    heardSince = movedSince = ticked = false
+    if (silent >= SILENT_MS) {
+      // Nothing answers. Where only the sound is still asked for, the page is whole without it and opens.
+      if (air === airSound && marks.detail === 'ready' && !soundDone) {
+        silent = 0
+        noSound()
+      } else fail()
+    } else if (still >= STILL_MS) fail()
+  }
+  const clock = page.setInterval(look1, LOOK_MS)
+
+  /** Which files the page will ask for, once its index says so. Told again when the page takes another set. */
+  const expect = (d: Attached): void => {
+    const groups = d.assets.index.sets[d.assets.set]
+    const key = `${d.assets.set} ${Object.keys(groups ?? {}).length} ${soundless}`
+    if (!groups || key === expected) return
+    expected = key
+    bytes.expect(expectedFiles(groups, d.host.seasons, d.params.season, soundless ? null : d.host.sound, d.assets.root()))
+  }
+
+  const propsOf = (d: Attached, t: unknown): Held | null => {
+    try {
+      const all = (d.gfx.renderer as unknown as { properties?: { has?(o: unknown): boolean; get?(o: unknown): Held } }).properties
+      if (!all || typeof all.get !== 'function' || (typeof all.has === 'function' && !all.has(t))) return null
+      return all.get(t)
+    } catch {
+      return null
+    }
+  }
+
+  /** Notes which pictures of what the page opens on the GPU holds: those are sent again once they are whole. */
+  const scan = (d: Attached): void => {
+    for (const group of ['shared', d.params.season]) {
+      for (const t of d.host.pictures(d.assets, group)) if (!held.has(t) && propsOf(d, t)?.__webglTexture !== undefined) held.add(t)
+    }
+  }
+
+  /**
+   * The whole pictures that came after their first are in the page's hands and not in the GPU's: the frame that draws
+   * them next would send them all at once. They are sent here, one a slice.
+   */
+  const last = async (d: Attached, turns: Warm): Promise<void> => {
+    const renderer = d.gfx.renderer as unknown as { initTexture?(t: unknown): void }
+    const stale = [...held].filter((t) => {
+      const p = propsOf(d, t)
+      return p === null || p.__webglTexture === undefined || p.__version !== (t as { version?: number }).version
+    })
+    for (let i = 0; i < stale.length; ) {
+      await turns.turn()
+      if (at() !== 'last') return
+      const from = performance.now()
+      do {
+        try {
+          renderer.initTexture?.(stale[i])
+        } catch {
+          // The frame that draws it sends it.
+        }
+        i++
+      } while (i < stale.length && performance.now() - from < SLICE_MS)
+      uploaded = i / stale.length
+    }
+    uploaded = 1
+  }
+
+  // The probe.
+  let level = ''
+  let size = ''
+  let closed = false
+  let drawn = 0
+  let probeAt = 0
+  /** The windows the governor has closed with another level taken. */
+  let judged = 0
+  /** The frames drawn whole at a level at which nothing is left to judge. */
+  let whole = 0
+  const sizeOf = (): string => `${canvas.width}x${canvas.height}`
+  const probe = (): void => {
+    if (!deps || !frames) return
+    phase = 'probe'
+    level = deps.bridge.state().quality
+    size = sizeOf()
+    closed = false
+    drawn = 0
+    whole = 0
+    probeAt = performance.now()
+    frames.rest()
+  }
+  /** The governor forgets its frames when it takes a level and when the picture changes its size, and so does its like here. */
+  const again = (): void => {
+    closed = false
+    whole = 0
+    frames?.rest()
+  }
+  /** How many levels the governor can still take under the one the page is at. */
+  const under = (d: Attached): number => {
+    const i = d.host.levels.indexOf(level)
+    return i < 0 ? 0 : d.host.levels.length - 1 - i
+  }
+  /**
+   * How far the probe is: the windows that are judged, of the most there can be. The governor takes one level down a
+   * window and stops at the last, so a page at a level with `below` levels under it is judged in `below` and one windows
+   * at most, and in one where it keeps its level.
+   */
+  const probed = (d: Attached, window: number): number => (judged + window) / (judged + 1 + under(d))
+  const resized = (): void => {
+    if (at() === 'probe') again()
+  }
+
+  /** All of it is ready. The number is whole, the loader goes and the page is opened, in one step. */
+  const reveal = (): void => {
+    if (at() !== 'probe') return
+    // The controls arrive with the picture, or the page is not whole.
+    if (!ui.querySelector(SHAKE)) return fail()
+    progress?.set('probe', 1)
+    paint(true)
+    end('open')
+    admit()
+  }
+
+  const onFrame = (seconds: number): void => {
+    moved()
+    const d = deps
+    if (at() !== 'probe' || !d || !frames || !progress) return
+    const s = d.bridge.state()
+    drawn++
+    if (s.quality !== level || sizeOf() !== size) {
+      // The governor judged the frame before this one and took another level, or the picture has another size: its window
+      // begins again, and so does this one. This frame is the governor's first and is not counted here, so that a window
+      // never closes here before the governor has judged its own.
+      if (s.quality !== level) judged++
+      level = s.quality
+      size = sizeOf()
+      again()
+      return
+    }
+    if (closed) {
+      // A window of frames is judged and the level was kept. The simulation's worker has taken over by now where it will.
+      const waits = d.sim.remote === false && drawn < WORKER_FRAMES && performance.now() - probeAt < WORKER_MS
+      if (!waits) reveal()
+      return
+    }
+    if (!s.auto || under(d) === 0) {
+      // Nothing is left to judge: the level is named in the address, or it is the last and the governor has none to take
+      // under it. A window of frames more would change nothing and is not waited for: the page opens once it has drawn
+      // a few frames whole at this level.
+      if (++whole >= NAMED_FRAMES) closed = true
+      progress.set('probe', s.auto ? probed(d, whole / NAMED_FRAMES) : whole / NAMED_FRAMES)
+      return
+    }
+    // The frames the governor does not count are not counted here: these are never more than its own.
+    if (s.busy || d.stage.awaited?.()) return
+    if (frames.frame(seconds)) closed = true
+    progress.set('probe', probed(d, closed ? 1 : frames.done))
+  }
+
+  const noSound = (): void => {
+    if (soundDone) return
+    soundDone = true
+    progress?.set('sound', 1)
+    // What has not come of the sound is not waited for.
+    for (const f of deps?.host.sound ?? []) bytes.whole(`audio/${f.file}`)
+    step()
+  }
+
+  const onSound = (engine: SoundEngine | null): void => {
+    const d = deps
+    if (!d || !up()) return
+    if (!engine || typeof engine.warm !== 'function' || !engine.available()) {
+      // A page without sound asks for none of its files.
+      soundless = true
+      expected = ''
+      return noSound()
+    }
+    const total = d.host.sound?.length ?? 0
+    let done = 0
+    const over = (): void => {
+      if (soundDone) return
+      soundDone = true
+      progress?.set('sound', 1)
+      step()
+    }
+    engine.warm(() => progress?.set('sound', total > 0 ? Math.min(1, ++done / total) : 0)).then(over, over)
+  }
+
+  /** One look at where the load is, and what follows from it. */
+  const step = (): void => {
+    const d = deps
+    if (!d || !progress || !up()) return
+    expect(d)
+    progress.set('files', bytes.fraction())
+    const first = marks.firstPicture === '1'
+    // A page whose first frame could not be taken (src/loader/warm.ts) draws on as it did: its first picture is the mark.
+    if (first && (at() === 'first' || at() === 'picture')) phase = 'make'
+    const whole = marks.detail === 'ready'
+    const made = marks.made === 'ready'
+    if (whole) inPictures()
+    else if (at() !== 'last' && at() !== 'probe') scan(d)
+    const owed = d.host.owed()
+    most = Math.max(most, owed)
+    const handed = whole ? 1 : first && most > 0 ? (most - owed) / most : 0
+    progress.set('detail', 0.5 * handed + 0.5 * uploaded)
+    if (made) {
+      for (const s of d.host.seasons) for (const part of ['built', 'sight', 'hidden', 'given']) progress.set(`${part}:${s}`, 1)
+    }
+    if (at() === 'make' && whole && made && soundDone && owed === 0 && warm) {
+      phase = 'last'
+      void last(d, warm).then(() => {
+        if (at() === 'last') probe()
+      })
+    }
+    paint()
+  }
+
+  const tick = (): void => {
+    if (!up()) return
+    raf = page.requestAnimationFrame(tick)
+    ticked = true
+    step()
+  }
+  const seen = (): void => {
+    lookedAt = performance.now()
+    step()
+  }
+  const observer = typeof page.MutationObserver === 'function' ? new page.MutationObserver(() => step()) : null
+
+  /** The page is on its still (src/app/lost.ts): the loader has nothing to tell of and goes. */
+  const lost = (): void => end('over')
+
+  const gate: Gate = {
+    opened,
+    // A frame that is drawn is the page moving; one that is not leaves its time to the making.
+    idle: (): boolean => {
+      const is = hooked && (at() === 'sight' || at() === 'make' || at() === 'last')
+      if (!is) moved()
+      return is
+    },
+    frame: onFrame,
+    pictures,
+    sound: onSound,
+  }
+
+  const attach = (d: Attached): void => {
+    if (deps || !up()) return
+    deps = d
+    const opening = d.params.season
+    progress = new Progress(d.host.seasons)
+    frames = new Frames(d.host.probeFrames, d.host.govern.spanSeconds, d.host.govern.minFrames)
+    const turns = new Warm(d.gfx, d.stage, {
+      season: opening,
+      kinds: () => {
+        try {
+          return d.host.kinds(d.bridge.state().quality, d.gfx.caps.maxSamples)
+        } catch {
+          return 2
+        }
+      },
+      pictures: () => d.host.pictures(d.assets, opening),
+      lost: () => at() === 'over' || d.bridge.state().lost === true,
+      given: (name, done) => {
+        moved()
+        if (name === opening) progress?.set(`sight:${opening}`, done)
+        else if (name === `hidden of ${opening}`) progress?.set(`hidden:${opening}`, done)
+        else if (d.host.seasons.includes(name)) progress?.set(`given:${name}`, done)
+      },
+      built: (season, ok) => {
+        moved()
+        if (ok) progress?.set(`built:${season}`, 1)
+        else fail()
+      },
+      worked: moved,
+    })
+    warm = turns
+    turns.watch()
+    hooked = turns.hook()
+    if (d.bridge.state().lost) return lost()
+    unsubscribe = d.bridge.subscribe((s) => {
+      if (s.lost) lost()
+    })
+    d.ready.catch(() => fail())
+    if (hooked) {
+      void turns.recorded
+        .then(() => {
+          if (at() !== 'first') return
+          phase = 'sight'
+          return turns.giveSight()
+        })
+        .then(() => {
+          if (at() === 'sight') phase = 'picture'
+        })
+      void turns.pictured.then(() => {
+        if (at() === 'picture') phase = 'make'
+      })
+    }
+    observer?.observe(doc.documentElement, { attributes: true, attributeFilter: ['data-first-picture', 'data-detail', 'data-made'] })
+    page.addEventListener('resize', resized)
+    doc.addEventListener('visibilitychange', seen)
+    raf = page.requestAnimationFrame(tick)
+  }
+
+  return { gate, attach }
+}
