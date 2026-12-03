@@ -47,7 +47,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 
 export const NAME = 'film-parts'
-export const VERSION = '1.4.0'
+export const VERSION = '1.4.1'
 export const FORMAT = 'film-parts/1'
 export const MIB = 1024 * 1024
 /** A part: 45 MiB. Under 50,000,000 bytes (the order) and under GitHub's warning at 50 MiB. */
@@ -385,9 +385,36 @@ const GIT_FIXED = [
   ['credential.interactive', 'false'],
   ['commit.gpgSign', 'false'],
   ['push.gpgSign', 'false'],
-  ['core.hooksPath', '.film-parts-no-hooks'],
   ['core.longpaths', 'true'],
 ].flatMap(([k, v]) => ['-c', `${k}=${v}`])
+
+/**
+ * NO HOOK RUNS IN A GIT FOLDER OF THIS TOOL. git starts programs of the machine at certain steps (hooks): it
+ * looks for them in the hooks folder of the git folder, or in the folder that a setting of the user or of the
+ * machine names (core.hooksPath). Every call of this tool makes an empty folder of its own, in the folder that
+ * is the call's alone (see makeScratch), and names it to git by its whole path on every call of git from then on
+ * (`-c core.hooksPath=<that folder>`, which outranks every setting in a file). So git looks for hooks there and
+ * nowhere else, and nothing lies there: the tool made the folder a moment before, under a name that was free, in
+ * a folder that no other user may write in, and it lays nothing into it. The folder goes with the folder of the
+ * call. No setting of the user or of the machine is read for this or changed by it.
+ * Before version 1.4.1 the folder was named without a path (.film-parts-no-hooks): git then looked for it where
+ * the tool was called from, and a folder of that name there would have had its hooks run.
+ * Two readings of send come before the call has a folder (the commit of the checkout the tool lies in, and the
+ * origin of the render checkout when --repo is not given). They name no folder of hooks, and need none: they
+ * read one value each, and git has no hook for a reading.
+ */
+const NO_HOOKS = `${NAME}-no-hooks`
+/** The empty folder of a call that git is told to look for hooks in: made here, new, in the call's own folder. */
+function emptyHooks(dir, w) {
+  const hooks = path.join(path.resolve(dir), NO_HOOKS)
+  try {
+    fs.mkdirSync(hooks, { mode: 0o700 })
+  } catch (e) {
+    if (e?.code === 'ENOSPC') fail(CODE.ROOM, `${w.place} is full (ENOSPC): the empty folder that git is told to look for hooks in could not be made in ${dir}. Nothing was ${w.done}. Free room there or name another with ${w.other}`)
+    fail(CODE.DISK, `the empty folder that git is told to look for hooks in could not be made in ${dir}: the system says ${e?.code ?? 'no'}. Nothing was ${w.done}. Name another place with ${w.other}`)
+  }
+  return hooks
+}
 
 // THE SIGN IN. This tool never asks, and nothing it starts may ask in its place. A sign in helper of the machine can
 // open a window and wait there for ever. So git is handed an empty list of helpers and, behind it, only those of the
@@ -864,11 +891,13 @@ function run(file, args, o = {}) {
 /**
  * One call of git by a list of arguments: see `run`. git is called so that it can never ask.
  * @param {string[]} args
- * @param {{ gitDir?: string, input?: any, onData?: (chunk: Buffer) => void, stallMs?: number, deadline?: number, env?: Record<string, string>, endAt?: RegExp, most?: number, endIf?: () => boolean }} [o]
+ * @param {{ gitDir?: string, hooks?: string, input?: any, onData?: (chunk: Buffer) => void, stallMs?: number, deadline?: number, env?: Record<string, string>, endAt?: RegExp, most?: number, endIf?: () => boolean }} [o]
  * @returns {Promise<{ code: number, stdout: Buffer, stderr: string, stalled: boolean, timeUp: boolean, atWord: boolean, over: boolean, missing: boolean, thrown?: any, endSeen?: boolean }>}
  */
 export function runGit(args, o = {}) {
-  return run('git', [...(o.gitDir ? ['--git-dir', o.gitDir] : []), ...GIT_FIXED, ...HELPERS, ...args], { env: gitEnv(o.env), input: o.input, onData: o.onData, stallMs: o.stallMs, deadline: o.deadline, endAt: o.endAt, most: o.most, endIf: o.endIf })
+  // (the folder of hooks is named by its whole path or not at all: see NO_HOOKS)
+  if (o.hooks !== undefined && !(typeof o.hooks === 'string' && path.isAbsolute(o.hooks))) throw new Error(`the folder of hooks is named to git by its whole path, not as ${o.hooks}`)
+  return run('git', [...(o.gitDir ? ['--git-dir', o.gitDir] : []), ...GIT_FIXED, ...(o.hooks ? ['-c', `core.hooksPath=${o.hooks}`] : []), ...HELPERS, ...args], { env: gitEnv(o.env), input: o.input, onData: o.onData, stallMs: o.stallMs, deadline: o.deadline, endAt: o.endAt, most: o.most, endIf: o.endIf })
 }
 
 // what git says when a sign in is refused or cannot be had. "unable to get password from user" is what a git that
@@ -1801,9 +1830,11 @@ async function sending(o, ctx) {
   /** How long a folder of this call is taken away for, in ms: never longer than this call has (see inTime). */
   const tidyMs = () => Math.max(0, Math.min(o.tidyMs ?? REMOVE_MS, deadline === undefined ? Infinity : deadline - clock()))
   const rawGit = o.git ?? runGit
+  /** The empty folder of this call that git is told to look for hooks in (see NO_HOOKS): from the moment the call has its folder. */
+  let hooks
   const git = async (args, opt = {}) => {
     inTime()
-    const r = await rawGit(args, deadline === undefined ? opt : { ...opt, deadline: realEnd() })
+    const r = await rawGit(args, { ...opt, ...(hooks ? { hooks } : {}), ...(deadline === undefined ? {} : { deadline: realEnd() }) })
     if (r.timeUp) timeUp(r)
     return r
   }
@@ -1901,6 +1932,8 @@ async function sending(o, ctx) {
   ctx.leave = () => own.leave(tidyMs())
   if (own.removed) log(`${own.removed} git ${own.removed === 1 ? 'folder that an earlier call' : 'folders that earlier calls'} left in ${clone} ${own.removed === 1 ? 'was' : 'were'} taken away`)
   const gitDir = own.dir
+  // from here on git is told where to look for hooks: in an empty folder of this call's own, by its whole path
+  hooks = emptyHooks(gitDir, OF_A_SEND)
   await must(git(['init', '--quiet', '--template=', '--bare', gitDir]), 'git init of the git folder of this call')
   await signIn(git, address)
   await must(git(['config', 'remote.origin.url', address], { gitDir }), 'naming origin in the git folder of this call')
@@ -2491,7 +2524,15 @@ function makeScratch(named, keep, isAlive = alive, platform = process.platform, 
       return unusable(e)
     }
     const leave = async (ms) => {
-      if (keep) return null
+      if (keep) {
+        // what is kept is what was fetched: the empty folder that git was told to look for hooks in goes (see NO_HOOKS)
+        try {
+          fs.rmdirSync(path.join(dir, NO_HOOKS))
+        } catch {
+          // it is not there, or it stays: an empty folder
+        }
+        return null
+      }
       const stayed = await tidy(dir, w.folder, ms)
       // from here the folder is nobody's: if it stayed, a later call takes it away by its record
       LIVE_SCRATCH.delete(dir)
@@ -2769,7 +2810,10 @@ const AT_WORK_NAME = `${NAME}.at-work`
  * the manifest. Parts are then taken one at a time by `blob`.
  */
 async function openSending(o, scratch) {
-  const git = o.git ?? runGit
+  // git is told where to look for hooks: in an empty folder of this call's own, by its whole path (see NO_HOOKS)
+  const hooks = emptyHooks(scratch, OF_A_SCRATCH)
+  const rawGit = o.git ?? runGit
+  const git = (args, opt = {}) => rawGit(args, { ...opt, hooks })
   const sleep = o.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)))
   const tries = o.tries ?? TRIES
   const wait = o.wait ?? WAIT_SECONDS

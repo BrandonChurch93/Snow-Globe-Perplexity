@@ -5077,16 +5077,17 @@ function farEndHeld(root: string) {
   return { env: { GIT_CONFIG_GLOBAL: settings }, pidFile, hold }
 }
 /**
- * A PLACE TO CALL THE TOOL FROM IN WHICH GIT STOPS IN THE MIDDLE OF WRITING A NAME. The tool tells git to look for
- * hooks in a folder that is not there (.film-parts-no-hooks, which git looks for where the tool is called). In
- * the place made here a folder of that name stands, with the one hook that git runs while it holds its lock on a
- * name it writes (reference-transaction, at "prepared"). For the name `ref`, and while the file `hold` is there,
- * the hook writes down its number and waits: git stands there with its own lock on disk. Nothing of the tool is
- * changed for this, and the lock is git's own.
+ * A CALL IN WHICH GIT STOPS IN THE MIDDLE OF WRITING A NAME. The tool tells git to look for hooks in an empty
+ * folder of its own, by its whole path, so nothing of the machine can hold git there. The call is therefore a
+ * program of its own here that uses the tool's library with git as it is, except for one thing: where the tool
+ * names its empty folder of hooks, this program names another, by its whole path too. In that folder lies the
+ * one hook that git runs while it holds its lock on a name it writes (reference-transaction, at "prepared"). For
+ * the name `ref`, and while the file `hold` is there, the hook writes down its number and waits: git stands
+ * there with its own lock on disk. Nothing of the tool is changed for this, and the lock is git's own.
  */
 function namesHeld(root: string, ref: string) {
-  const dir = path.join(root, 'called-from')
-  const hooks = path.join(dir, '.film-parts-no-hooks')
+  const dir = path.join(root, 'held')
+  const hooks = path.join(dir, 'hooks')
   fs.mkdirSync(hooks, { recursive: true })
   const pidFile = path.join(dir, 'hook.pid')
   const hold = path.join(dir, 'hold')
@@ -5108,7 +5109,23 @@ function namesHeld(root: string, ref: string) {
   )
   const slash = (p: string) => p.replace(/\\/g, '/')
   fs.writeFileSync(path.join(hooks, 'reference-transaction'), `#!/bin/sh\nexec "${slash(process.execPath)}" "${slash(script)}" "${slash(pidFile)}" "${slash(hold)}" "${ref}" "$@"\n`, { mode: 0o755 })
-  return { dir, pidFile, hold }
+  const driver = path.join(dir, 'driver.mjs')
+  fs.writeFileSync(
+    driver,
+    [
+      `import { pathToFileURL } from 'node:url'`,
+      `const [lib, hooks, film, clone, origin, branch] = process.argv.slice(2)`,
+      `const P = await import(pathToFileURL(lib).href)`,
+      `const git = (args, o) => P.runGit(args, o?.hooks ? { ...o, hooks } : o)`,
+      `await P.send({ film, clone, repo: origin, branch, partBytes: ${PART}, pushBytes: ${2 * PART}, gap: 0, minutes: 0, git })`,
+    ].join('\n'),
+  )
+  /** The call, as a program that runs on beside the test. */
+  const start = (f: Film, origin: string, clone: string) => {
+    const child = spawn(process.execPath, [driver, LIB, hooks, f.film, clone, origin, BRANCH], { stdio: 'ignore', windowsHide: true })
+    return { pid: child.pid!, ended: new Promise<void>((r) => child.once('exit', () => r())) }
+  }
+  return { start, pidFile, hold }
 }
 /** Every part on the branch came to origin in one commit alone. */
 function eachPartOnce(origin: string) {
@@ -5140,6 +5157,131 @@ function sameLineAgain(line: string[], clone: string, cwd?: string) {
   }
   return { first, calls, removed, all, said }
 }
+
+/** Every step for which git documents a hook (githooks, git 2.54): a hook of every name is laid, so that none is missed. */
+const HOOK_EVENTS = ['applypatch-msg', 'pre-applypatch', 'post-applypatch', 'pre-commit', 'pre-merge-commit', 'prepare-commit-msg', 'commit-msg', 'post-commit', 'pre-rebase', 'post-checkout', 'post-merge', 'pre-push', 'pre-receive', 'update', 'proc-receive', 'post-receive', 'post-update', 'reference-transaction', 'push-to-checkout', 'pre-auto-gc', 'post-rewrite', 'sendemail-validate', 'fsmonitor-watchman', 'p4-changelist', 'p4-prepare-changelist', 'p4-post-changelist', 'p4-pre-submit', 'post-index-change']
+/**
+ * A WHOLE SENDING BESIDE HOOKS THAT WRITE A MARK WHEN THEY RUN: send, then sums, then join of every film, in one
+ * program that uses the tool's library with git as it is. A hook of every name lies in each place where git
+ * would look for it if the tool said nothing:
+ * - `git-folder`: in the hooks folder of every git folder the tool makes, laid there the moment git has made it;
+ * - `named`: in a folder that a setting names (core.hooksPath), where `named` is asked for;
+ * - `defined`: a setting defines the hook by itself (hook.<name>.command, git from 2.54 on), where asked for;
+ * - `called-from`: in a folder .film-parts-no-hooks where the program is called from, which a version before
+ *   1.4.1 named to git without a path.
+ * The settings are a file of the test's own, handed to the program by its environment alone (GIT_CONFIG_GLOBAL);
+ * no setting of the user or of the machine is read or changed. A hook writes down the git folder it ran for,
+ * under marks/near, or under marks/far when it ran at the far end. The far end is a folder of this machine here
+ * and stands for GitHub: what runs there is the far end's own matter, no word of the tool reaches it, and its
+ * marks show that these very hooks can run during this very sending.
+ */
+function hookedSending(root: string, how: { named?: boolean; defined?: boolean } = {}) {
+  const dir = path.join(root, 'hooked')
+  const from = path.join(dir, 'called-from')
+  const marks = path.join(dir, 'marks')
+  for (const side of ['near', 'far']) fs.mkdirSync(path.join(marks, side), { recursive: true })
+  const slash = (p: string) => p.replace(/\\/g, '/')
+  const says = (event: string, where: string) => `case "$(pwd)" in */origin.git) side=far;; *) side=near;; esac; echo "$GIT_DIR" >> "${slash(marks)}/$side/${event}.${where}"`
+  const lay = (folder: string, where: string) => {
+    fs.mkdirSync(folder, { recursive: true })
+    for (const e of HOOK_EVENTS) fs.writeFileSync(path.join(folder, e), `#!/bin/sh\n${says(e, where)}\nexit 0\n`, { mode: 0o755 })
+    return folder
+  }
+  const origin = makeOrigin(root)
+  const f = makeFilm(root, THREE())
+  const template = lay(path.join(dir, 'for-a-git-folder'), 'git-folder')
+  lay(path.join(origin, 'hooks'), 'git-folder')
+  lay(path.join(from, '.film-parts-no-hooks'), 'called-from')
+  const named = lay(path.join(dir, 'named-by-a-setting'), 'named')
+  const quoted = (text: string) => `"${text.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`
+  const settingsOf = (h: { named?: boolean; defined?: boolean }, name: string) => {
+    const file = path.join(dir, name)
+    fs.writeFileSync(file, `${h.named ? `[core]\n\thooksPath = ${quoted(slash(named))}\n` : ''}${h.defined ? HOOK_EVENTS.map((e) => `[hook "mark-${e}"]\n\tevent = ${e}\n\tcommand = ${quoted(says(e, 'defined'))}\n`).join('') : ''}`)
+    return { GIT_CONFIG_GLOBAL: file, GIT_CONFIG_NOSYSTEM: '1' }
+  }
+  const driver = path.join(dir, 'driver.mjs')
+  fs.writeFileSync(
+    driver,
+    [
+      `import fs from 'node:fs'`,
+      `import path from 'node:path'`,
+      `import { pathToFileURL } from 'node:url'`,
+      `const [lib, template, film, clone, origin, branch, out, scratch] = process.argv.slice(2)`,
+      `const P = await import(pathToFileURL(lib).href)`,
+      `let folders = 0`,
+      `const git = async (args, o) => {`,
+      `  const r = await P.runGit(args, o)`,
+      `  let i = 0`,
+      `  while (args[i] === '-c' || args[i] === '-C') i += 2`,
+      `  if (args[i] === 'init' && r.code === 0) {`,
+      `    fs.cpSync(template, path.join(args.at(-1), 'hooks'), { recursive: true })`,
+      `    folders++`,
+      `  }`,
+      `  return r`,
+      `}`,
+      `const sent = await P.send({ film, clone, repo: origin, branch, partBytes: ${PART}, pushBytes: ${2 * PART}, gap: 0, minutes: 0, git })`,
+      `const sums = await P.sums({ repo: origin, branch, manifestSha256: sent.manifestSha256, scratch, git })`,
+      `const joined = []`,
+      `for (const f of sums.files) joined.push((await P.join({ repo: origin, branch, name: f.name, out: path.join(out, f.name), manifestSha256: sent.manifestSha256, scratch, git })).state)`,
+      `process.stdout.write(JSON.stringify({ folders, sent: sent.state, sums: sums.state, joined }))`,
+    ].join('\n'),
+  )
+  const marksOf = (side: 'near' | 'far') => fs.readdirSync(path.join(marks, side)).sort()
+  const r = spawnSync(process.execPath, [driver, LIB, template, f.film, path.join(root, 'parts'), origin, BRANCH, path.join(root, 'joined'), path.join(root, 'scratch')], { cwd: from, env: { ...process.env, ...settingsOf(how, 'of-the-sending.gitconfig') }, encoding: 'utf8', windowsHide: true })
+  let answer: any = null
+  try {
+    answer = JSON.parse(r.stdout)
+  } catch {
+    answer = null
+  }
+  const after = { code: r.status, said: r.stderr, answer, near: marksOf('near'), far: marksOf('far') }
+  /**
+   * THE SAME HOOKS BESIDE GIT AS IT IS, WITHOUT THE TOOL, after the sending: a name is written in a git folder of
+   * the test's own, once for each way a hook was laid. Answers the marks that hooks wrote on this side then.
+   */
+  const withoutTheTool = () => {
+    const ctl = path.join(dir, 'without-the-tool.git')
+    const git = (args: string[], h: { named?: boolean; defined?: boolean }, input?: string) => {
+      const c = spawnSync('git', args, { cwd: from, env: { ...process.env, ...settingsOf(h, 'without-the-tool.gitconfig') }, input, encoding: 'utf8', windowsHide: true })
+      if (c.status !== 0) throw new Error(`git ${args.join(' ')}: ${c.stderr}`)
+      return c.stdout.trim()
+    }
+    git(['init', '--quiet', '--bare', '--template=', ctl], {})
+    const blob = git(['--git-dir', ctl, 'hash-object', '-w', '--stdin'], {}, 'a name is written\n')
+    const ran = (h: { named?: boolean; defined?: boolean }, more: string[] = []) => {
+      const before = new Set(marksOf('near'))
+      git([...more, '--git-dir', ctl, 'update-ref', `refs/names/n${before.size}`, blob], h)
+      return marksOf('near').filter((n) => !before.has(n))
+    }
+    const empty = ran({})
+    fs.cpSync(template, path.join(ctl, 'hooks'), { recursive: true })
+    return { empty, gitFolder: ran({}), named: ran({ named: true }), defined: ran({ defined: true }), calledFrom: ran({}, ['-c', 'core.hooksPath=.film-parts-no-hooks']) }
+  }
+  return { ...after, withoutTheTool }
+}
+
+describe('film-parts: no hook of the machine runs in a git folder of this tool', () => {
+  it('a whole sending (send, sums, join) beside hooks of every name that write a mark when they run: in the hooks folder of each git folder the tool makes, in a folder that a setting of the test names, and in a folder .film-parts-no-hooks where the tool is called from; no mark is written on the side of the tool', () => {
+    for (const how of [{}, { named: true }]) {
+      const s = hookedSending(room(), how)
+      expect({ code: s.code, said: s.said }).toEqual({ code: 0, said: '' })
+      expect(s.answer).toMatchObject({ sent: 'DONE', sums: 'DONE', joined: ['DONE', 'DONE', 'DONE'] })
+      // the hooks lay in every git folder the tool made: the one of send, and those of sums and of each join
+      expect(s.answer.folders).toBeGreaterThanOrEqual(3)
+      // NO MARK FILE EXISTS on the side of the tool after the whole sending
+      expect(s.near).toEqual([])
+      // and these very hooks can run here, and did during this sending: at the far end, which is not the tool's
+      expect(s.far).toContain(`pre-receive.${how.named ? 'named' : 'git-folder'}`)
+      // the same hooks beside git as it is, without the tool: each way of laying one is live on this machine
+      const live = s.withoutTheTool()
+      expect(live.empty).toEqual([])
+      expect(live.gitFolder).toEqual(['reference-transaction.git-folder'])
+      expect(live.named).toEqual(['reference-transaction.named'])
+      expect(live.calledFrom).toEqual(['reference-transaction.called-from'])
+      console.log(`MEASURED (${process.platform}, ${spawnSync('git', ['--version'], { encoding: 'utf8' }).stdout.trim()}) a whole sending beside hooks of ${HOOK_EVENTS.length} names ${how.named ? 'in a folder that a setting of the test names' : 'in the hooks folder of each of the ' + s.answer.folders + ' git folders the tool made'}, and in .film-parts-no-hooks where it was called from: no mark on the side of the tool; at the far end, which is not the tool's, ${s.far.length} marks (${s.far.map((n) => n.split('.')[0]).join(', ')}). Without the tool the same hooks ran: ${[...live.gitFolder, ...live.named, ...live.calledFrom].join(', ')}`)
+    }
+  }, 180_000)
+})
 
 describe('film-parts: a send that was ended hard, with none of its own ending run, and the same line again', () => {
   it("send is ended hard in the middle of its shallow fetch, with all that it had started: git's lock and its half pack stay in the git folder of that call alone, and the same line again goes on to DONE with no act by hand", async () => {
@@ -5249,7 +5391,7 @@ describe('film-parts: a send that was ended hard, with none of its own ending ru
       }
       const held = namesHeld(root, ref)
       fs.writeFileSync(held.hold, '')
-      const call = startCli(line, { cwd: held.dir })
+      const call = held.start(f, origin, clone)
       const hook = await until(`git in the middle of writing ${ref}`, () => numberIn(held.pidFile))
       const locks = locksIn(clone)
       const calls = callsIn(clone)
@@ -5260,9 +5402,9 @@ describe('film-parts: a send that was ended hard, with none of its own ending ru
       const left = locksIn(clone)
       const pushed = [...treeAt(origin, headOf(origin)!).keys()].filter((p) => p.endsWith('.part')).length
 
-      // THE SAME LINE AGAIN, called from the same place, with nothing done between
+      // THE SAME LINE AGAIN, as a command, with nothing done between
       fs.rmSync(held.hold)
-      const again = sameLineAgain(line, clone, held.dir)
+      const again = sameLineAgain(line, clone)
       expect({ code: again.first.code, said: again.first.err }).toEqual({ code: 0, said: '' })
       expect(again.first.last).toMatchObject({ ok: true, state: 'DONE', whole: true, sent: { parts } })
       expect(again.all).toBe(true)
