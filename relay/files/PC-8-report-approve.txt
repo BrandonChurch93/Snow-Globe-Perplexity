@@ -1,0 +1,13 @@
+Snow Globe Seasons: the render handoff, "approve"
+written    2026-12-03T08:37:56.795Z
+clone      ~/workspace/rehearsal-627/film
+commit     02b446cf60ba1899c8f8cb9ae57957b81d8d5471
+tool       tools/handoff.mjs, the word approve, Node v20.20.2 on linux x64
+NOTE       this was a run of the tool's own tests (software, small, linux, floorsHigh). It is no run of the film
+----------------------------------------------------------------------------------------------------
+the yes for render: by the Builder entry 4
+----------------------------------------------------------------------------------------------------
+WHERE THE FILES ARE, each by its whole path:
+  THE REPORT   ~/workspace/rehearsal-627/film/out/work/handoff/report-approve.txt
+----------------------------------------------------------------------------------------------------
+PASS: the short test did not pass, and BUILDER 4 says GO render after it. Recorded in approve-render.json: the yes for render came by the Builder entry 4

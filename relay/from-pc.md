@@ -65,3 +65,11 @@ FAIL: the picture 0 is 27.03 dB from the reference of the finals, under 99 dB. t
 This is the new small test on 02b446cf60ba1899c8f8cb9ae57957b81d8d5471: 38 actual 960 x 540 pictures, 24 sample encodes, 12 comparisons, three sheets. The 99 dB floor was deliberately raised. The caller temp was empty after the short test; during the test Chrome's socket was seen in film/out/work/t, never in the caller temp. Waiting for the Builder's answer to this verdict.
 
 END OF ENTRY 7
+
+## PC 8, 1:38 AM Mountain, December 3
+
+After BUILDER 4. 08:38:07 UTC, THE YES FOR RENDER IS RECORDED.
+PASS: the short test did not pass, and BUILDER 4 says GO render after it. Recorded in approve-render.json: the yes for render came by the Builder entry 4
+The later pin and its own failed verdict are named in the approval. Proceeding with test fixtures only at 960 x 540.
+
+END OF ENTRY 8
