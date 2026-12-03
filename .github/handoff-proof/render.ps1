@@ -71,6 +71,12 @@ function Temp-Size([string]$name = '') {
 function Temp-New([string]$when, $before) {
   $all = @(Temp-Names)
   $new = @($all | Where-Object { $before -notcontains $_ })
+  # what the look before this one saw and this one does not
+  $gone = @()
+  if ($script:TempSeen) { $gone = @($script:TempSeen | Where-Object { $all -notcontains $_ }) }
+  $script:TempSeen = $all
+  $went = "$($gone.Count)"
+  if ($gone.Count) { $went = "$($gone.Count): $(Short-Of ($gone -join ', ') 600)" }
   $own = @(Get-ChildItem -LiteralPath "$Film\out\work\t" -Force -ErrorAction SilentlyContinue | ForEach-Object { $_.Name })
   $what = @($new | Select-Object -First 8 | ForEach-Object {
     $name = $_
@@ -89,7 +95,7 @@ function Temp-New([string]$when, $before) {
   $script:TempNew = $new
   $whole = Temp-Size
   $script:TempCache = Temp-Size 'node-compile-cache'
-  Note "MEASURED: $when the temp folder of the user holds $($all.Count) names, $($new.Count) of them new: $what. In all it holds $($whole.files) files and $($whole.bytes) bytes, and Node's cache of compiled code there, node-compile-cache, $($script:TempCache.files) files and $($script:TempCache.bytes) bytes. The folder out\work\t of the clone, which the tool gives Chrome for its own temporary files, holds $($own.Count): $(Short ($own -join ', '))"
+  Note "MEASURED: $when the temp folder of the user holds $($all.Count) names, $($new.Count) of them new: $what. Gone since the look before: $went. In all it holds $($whole.files) files and $($whole.bytes) bytes, and Node's cache of compiled code there, node-compile-cache, $($script:TempCache.files) files and $($script:TempCache.bytes) bytes. The folder out\work\t of the clone, which the tool gives Chrome for its own temporary files, holds $($own.Count): $(Short ($own -join ', '))"
 }
 # One line of a text in a second Windows PowerShell under an execution policy: its exit code, its first and its last line.
 function Under-Policy([string]$policy, [string]$what, [string]$line) {
@@ -260,7 +266,16 @@ $ChromeFirst = @($script:LastOut | Where-Object { $_.Trim() })
 
 # a Chrome that is not the tool's own, started before the first line: it must still be there after every ended call
 if (Test-Path -LiteralPath $ChromeExe) {
+  # it has a temp folder of its own, so that what is new in the temp folder of the user is not this Chrome's
+  $OtherTemp = Join-Path $env:RUNNER_TEMP 'another-chrome-temp'
+  New-Item -ItemType Directory -Force -Path $OtherTemp | Out-Null
+  $UserTemp = $env:TEMP
+  $UserTmp = $env:TMP
+  $env:TEMP = $OtherTemp
+  $env:TMP = $OtherTemp
   $script:Other = Start-Process -FilePath $ChromeExe -ArgumentList @("--user-data-dir=$(Join-Path $env:RUNNER_TEMP 'another-chrome')", '--no-first-run', '--no-default-browser-check', 'about:blank') -PassThru
+  $env:TEMP = $UserTemp
+  $env:TMP = $UserTmp
 } else {
   Note "PROBLEM: the other browser: no Chrome at $ChromeExe"
 }
@@ -300,6 +315,7 @@ if ($changed) {
   Note "MEASURED: the Chrome that this flow started by itself, with no switch of the tools, laid no name into the folders of the installed Chrome: $($ChromeDirs -join ' and ') hold $($ChromeFirst.Count) names, a folder Extensions among them: $(@($ChromeFirst | Where-Object { $_ -match '\\Extensions$' }).Count -gt 0)"
 }
 $TempBeforeFirst = @(Temp-Names)
+Temp-New 'before the first doctor of the kickoff, with no name counted as new,' $TempBeforeFirst
 $FirstDoctor = @(Lines-Of $Page 'What you do on the kickoff alone' 1 1)[0]
 $doctorSeconds = Timed { Line 'first-doctor' '1' $FirstDoctor '(?m)^FAIL: ' }
 Set-Location -LiteralPath $Here
@@ -310,6 +326,8 @@ $profiles = @(Get-ChildItem -LiteralPath "$Root\notes" -Force -ErrorAction Silen
 if ($profiles.Count) { Note "PROBLEM: the first doctor left its profile under notes\: $($profiles.Name -join ', ')" }
 Note "MEASURED: the first doctor of the kickoff took $doctorSeconds s. $(Short $Told)"
 Temp-New 'after the first doctor of the kickoff, whose Chrome has the temp folder of the user,' $TempBeforeFirst
+$DoctorNew = @($script:TempNew)
+Note "MEASURED: the Chrome that this flow started by itself was started with a temp folder of its own, $OtherTemp, which holds $(@(Get-ChildItem -LiteralPath $OtherTemp -Force -ErrorAction SilentlyContinue).Count) names now"
 
 # the folder of the film as the kickoff leaves it, then the commit of the render as a Builder entry names it
 $FilmLines = @(Lines-Of $Readme 'What you do on the kickoff alone' 3 9)
@@ -560,6 +578,18 @@ Builder-Says 'builder-go-send' 'the proof: the stop is lifted for the sending.' 
 Line 'approve-send' '0' $YesSend '(?m)^PASS: '
 Line 'status' '0' $StatusLine 'the records stand at step 14, send'
 Temp-New 'at the end, counted from before the first line of the tool,' $TempAtFirst
+$fate = @($DoctorNew | ForEach-Object {
+  $it = Get-Item -LiteralPath (Join-Path $env:TEMP $_) -Force -ErrorAction SilentlyContinue
+  if (-not $it) {
+    "$_ is gone"
+  } elseif ($it.PSIsContainer) {
+    $size = Temp-Size $_
+    "$_ is there, a folder of $($size.files) files and $($size.bytes) bytes"
+  } else {
+    "$_ is there, a file of $($it.Length) bytes"
+  }
+})
+Note "MEASURED: of the $($DoctorNew.Count) names that were new in the temp folder of the user after the first doctor of the kickoff, at the end: $(Short-Of ($fate -join '; ') 900)"
 if ($script:TempCache.files -ne $CacheAtFirst.files -or $script:TempCache.bytes -ne $CacheAtFirst.bytes) {
   Note "PROBLEM: Node's cache of compiled code in the temp folder of the user changed while the render's tool worked, from $($CacheAtFirst.files) files and $($CacheAtFirst.bytes) bytes to $($script:TempCache.files) files and $($script:TempCache.bytes) bytes: the tool tells every node process it starts to keep none"
 } else {

@@ -312,10 +312,21 @@ describe('the render job in the workflow', () => {
 
   it("measures the temp folder of the user by its files and bytes as well, and takes a cache of Node that grows under the render's tool as a problem", () => {
     expect(flow).toContain("function Temp-Size([string]$name = '') {")
+    // every look names what is gone since the look before, as it names what is new
+    expect(flow).toContain('  if ($script:TempSeen) { $gone = @($script:TempSeen | Where-Object { $all -notcontains $_ }) }\n  $script:TempSeen = $all\n')
+    expect(flow).toContain('of them new: $what. Gone since the look before: $went. In all it holds $($whole.files) files')
+    // and at the end the flow says of each name that was new after the first doctor whether it is still there, and how large
+    expect(flow).toContain("Temp-New 'after the first doctor of the kickoff, whose Chrome has the temp folder of the user,' $TempBeforeFirst\n$DoctorNew = @($script:TempNew)\n")
+    expect(flow).toContain('Note "MEASURED: of the $($DoctorNew.Count) names that were new in the temp folder of the user after the first doctor of the kickoff, at the end: ')
+    expect(at('$DoctorNew = @($script:TempNew)')).toBeLessThan(at('$fate = @($DoctorNew | ForEach-Object {'))
+    // the Chrome that the flow starts by itself has a temp folder of its own, and the flow's own is given back at once
+    const other = flow.slice(at("$OtherTemp = Join-Path $env:RUNNER_TEMP 'another-chrome-temp'"), at('$Kick = @(Lines-Of'))
+    expect(other).toContain('  $env:TEMP = $OtherTemp\n  $env:TMP = $OtherTemp\n  $script:Other = Start-Process ')
+    expect(other).toContain(" -PassThru\n  $env:TEMP = $UserTemp\n  $env:TMP = $UserTmp\n")
     expect(flow).toContain("  $script:TempCache = Temp-Size 'node-compile-cache'\n")
     expect(flow).toContain("In all it holds $($whole.files) files and $($whole.bytes) bytes, and Node's cache of compiled code there, node-compile-cache, $($script:TempCache.files) files and $($script:TempCache.bytes) bytes.")
     // what the kickoff's own lines lay there is measured: its first doctor, and its npm ci and build
-    const kickoff = ["Temp-New 'after the first doctor of the kickoff,", "Line 'npm-ci'", "Line 'build'", "Temp-New 'after the lines of the kickoff that install and build,", "$CacheAtFirst = Temp-Size 'node-compile-cache'", "Line 'pin'"].map(at)
+ const kickoff = ["Temp-New 'before the first doctor of the kickoff, with no name counted as new,' $TempBeforeFirst", "Line 'first-doctor'", "Temp-New 'after the first doctor of the kickoff,", "Line 'npm-ci'", "Line 'build'", "Temp-New 'after the lines of the kickoff that install and build,", "$CacheAtFirst = Temp-Size 'node-compile-cache'", "Line 'pin'"].map(at)
     expect(kickoff).toEqual([...kickoff].sort((a, b) => a - b))
     // from the first line of the render's tool to its last the cache may not change: the tool turns it off for its children
     expect(flow).toContain("if ($script:TempCache.files -ne $CacheAtFirst.files -or $script:TempCache.bytes -ne $CacheAtFirst.bytes) {\n  Note \"PROBLEM: Node's cache of compiled code in the temp folder of the user changed while the render's tool worked,")

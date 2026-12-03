@@ -63,7 +63,10 @@ What it proves beside the lines themselves:
   the installed Chrome by itself. The names in the folder of `chrome.exe` and in the folder of its `chrome.dll` are
   listed three times: before the flow starts a Chrome of its own, before that first doctor, and after the last line
   of the tools. A name born or gone between the second list and the third is a problem of the verdict: no Chrome
-  that the doctor of the kickoff or the render's tool starts may lay a name beside the binary.
+  that the doctor of the kickoff or the render's tool starts may lay a name beside the binary. MEASURED at d838f8e
+  on the hosted machine, where Chrome is an installed one: the folder of `chrome.dll` held a folder `Extensions`
+  from the start, and the second list and the third were the same 37 names. On Linux, with a Chrome unpacked from
+  an archive that lacked that folder, the first doctor's start of Chrome laid it, empty.
 - The line of step 7 with its blank still in it starts nothing: Windows PowerShell refuses it, and the row wants
   exactly that.
 - FFmpeg 8.0.1, put under `programs\` by the five lines of the guide, runs there and has both encoders.
@@ -97,14 +100,20 @@ What it proves beside the lines themselves:
 What it measures and makes no verdict of:
 
 - What is new in the temp folder of the user, by name and by what it is: a folder or a file, when it was made, and
-  what a folder holds, in names and in bytes; with it the files and bytes of the whole temp folder and of Node's
-  cache there, since a folder that grows is not seen by its name. It is listed after the first doctor of the
-  kickoff, after the lines of the kickoff that install and build, after the doctors of the render, after the short
-  test, after the render that a `STOP` ended, after the line that waits for a Builder entry, after the render that
-  ended whole, and at the end. Beside it stands what lies in `out\work\t` of the clone, the folder the tool gives
-  Chrome and the child that keeps the machine awake for their own temporary files. The first doctor, the lines
-  that install and build and the line that waits are the kickoff's and have the temp folder of the user, so what
-  they leave there is listed and makes no verdict. Other programs of the machine write there too.
+  what a folder holds, in names and in bytes; with it the names that are gone since the look before, and the files
+  and bytes of the whole temp folder and of Node's cache there, since a folder that grows is not seen by its name.
+  It is listed before and after the first doctor of the kickoff, after the lines of the kickoff that install and
+  build, after the doctors of the render, after the short test, after the render that a `STOP` ended, after the
+  line that waits for a Builder entry, after the render that ended whole, and at the end. Beside it stands what
+  lies in `out\work\t` of the clone, the folder the tool gives Chrome and the child that keeps the machine awake
+  for their own temporary files. The first doctor, the lines that install and build and the line that waits are
+  the kickoff's and have the temp folder of the user, so what they leave there is listed and makes no verdict.
+  Other programs of the machine write there too, so the Chrome that the flow starts by itself is started with a
+  temp folder of its own. At the end the flow says of each name that was new after the first doctor whether it is
+  still there, and how large. MEASURED at d838f8e on the hosted machine: after the first doctor three new names
+  lay there, `node-compile-cache` with 237,532 bytes and two temporary files of Chrome with 248,531 and 162,041
+  bytes; at the next look four names were gone, and the files of that run do not say which; the line that waits
+  left one empty folder, which was there at the end.
 - What Node does with a file that a second PowerShell holds open with no sharing: a copy and a removal by Node
   itself, then the same with `tools/lib/handoff-win-fs.mjs` of the film loaded.
 - What the execution policy of a PC does to the two lines of the guide whose commands Windows PowerShell 5.1 keeps
