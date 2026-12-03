@@ -35,9 +35,15 @@ const USAGE = `film-parts ${P.VERSION}: films through a branch, in parts under 5
         their end it is ended wherever it stands, with every program it started. It looks that they are gone
         for at most ${(P.END_MS + P.SEEN_MS) / 1000} s, and where it did not see that, its line says so: RUNNING if it had sent something,
         else code 15. Call the same line again. --minutes 0 lets one call run to the end.
-        Without --repo the origin of --film is taken. The parts folder needs room for the
-        parts of one push (${P.PUSH_BYTES} bytes) and ${P.ROOM_MARGIN} bytes beside; it is checked before anything is cut,
-        and ${P.ROOM_MARGIN} bytes must be free before the head of the branch is fetched (code 13).
+        Without --repo the origin of --film is taken.
+        The room: before the first call, run plan on the sizes of the two real films, and keep free on the
+        disk of the parts folder what its line "room" prints for the sending end:
+          node tools/film-parts.mjs plan --bytes <bytes of the one film>,<bytes of the other>
+        That is a planning number and no ceiling: a git folder that a hard end left and that the system does
+        not let go counts as used room until it is gone. The tool looks at the free room itself, before the
+        head of the branch is fetched and again before every cut. Where there is too little, it ends with
+        code 13 before it cuts or sends anything more, and its line names what is free and what it needs.
+        Make room and call the same line again. Where the free room cannot be read, it ends with code 13 too.
         It writes only on a branch that it made itself: the branch must hold its two base files with its own
         bytes, a manifest of its format, and nothing but parts that this manifest names. Anything else there (a
         file under parts/ that it did not put there, another vercel.json, a link, another repository hung in)
@@ -85,8 +91,9 @@ const USAGE = `film-parts ${P.VERSION}: films through a branch, in parts under 5
         The scratch place is --scratch, or the system's own folder for such files. The tool works there in a
         folder of its own, ${P.SCRATCH_HOME}, where every call has a folder and a record that names
         it. By that record the folder that a hard end left is taken away; one without a record is left alone.
-        ${P.ROOM_MARGIN} bytes must be free there before anything is fetched, and room for one part beside them
-        after that (code 13). What a branch brings before its manifest is known has bounds of its own
+        Room must be free there before anything is fetched, and room for one part beside it after that
+        (code 13, with the numbers in its line); plan prints what the joining end needs, as a planning
+        number. What a branch brings before its manifest is known has bounds of its own
         (${P.TIP_MOST} bytes for its head, ${P.SMALL_MOST} for a small file such as the manifest): a branch past them
         is no sending of this tool (code 30), and the fetch is ended there. A bound is where a fetch is ended,
         not the last byte that arrives: what the far end sends until the end has taken hold comes on top and

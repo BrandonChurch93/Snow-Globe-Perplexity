@@ -1777,7 +1777,7 @@ describe('film-parts: the command', () => {
     // the scratch place: the tool's own folder by the name the library gives it, the record, and the library's own numbers
     expect(text).toContain(`folder of its own, ${P.SCRATCH_HOME}, where every call has a folder and a record that names it.`)
     expect(text).toContain('By that record the folder that a hard end left is taken away; one without a record is left alone.')
-    expect(text).toContain(`${P.ROOM_MARGIN} bytes must be free there before anything is fetched, and room for one part beside them after that (code 13).`)
+    expect(text).toContain('Room must be free there before anything is fetched, and room for one part beside it after that (code 13, with the numbers in its line); plan prints what the joining end needs, as a planning number.')
     expect(text).toContain(`(${P.TIP_MOST} bytes for its head, ${P.SMALL_MOST} for a small file such as the manifest): a branch past them is no sending of this tool (code 30)`)
     // and what such a bound is: where the fetch is ended. No number of bytes on the disk is promised beyond it
     expect(text).toContain('A bound is where a fetch is ended, not the last byte that arrives: what the far end sends until the end has taken hold comes on top and is removed with the rest.')
@@ -1792,7 +1792,13 @@ describe('film-parts: the command', () => {
     expect(text).toContain("The tool takes no lock of git's away to go on in a folder. A lock that stands in the git folder of a call before its fetch is named with code 39; the same line again works in a new folder.")
     expect(text).toContain('the system can give the number of that call to another program, and then the mark looks held (code 39). The same line with a new --clone goes on from what the branch holds, and no part is sent twice.')
     expect(text).toContain("39 another join is at work on the target, or another send in the parts folder, or git's own lock stands in the git folder of a call before its fetch,")
-    expect(text).toContain(`and ${P.ROOM_MARGIN} bytes must be free before the head of the branch is fetched (code 13).`)
+    // THE ROOM: no fixed number of free room stands on the page. It names the plan of the two real films, says
+    // that this is a planning number and no ceiling, and says what the tool does itself where there is too little
+    expect(text).toContain('The room: before the first call, run plan on the sizes of the two real films, and keep free on the disk of the parts folder what its line "room" prints for the sending end: node tools/film-parts.mjs plan --bytes <bytes of the one film>,<bytes of the other>')
+    expect(text).toContain('That is a planning number and no ceiling: a git folder that a hard end left and that the system does not let go counts as used room until it is gone.')
+    expect(text).toContain('The tool looks at the free room itself, before the head of the branch is fetched and again before every cut. Where there is too little, it ends with code 13 before it cuts or sends anything more, and its line names what is free and what it needs. Make room and call the same line again. Where the free room cannot be read, it ends with code 13 too.')
+    for (const n of [P.ROOM_MARGIN, P.PUSH_BYTES + P.ROOM_MARGIN, 2 * P.PUSH_BYTES + P.ROOM_MARGIN]) expect(text).not.toContain(String(n))
+    expect(text).not.toMatch(/[0-9]+ bytes must be free/)
     // a folder that stays: named in the last line, and the one case in which it ends a call
     expect(text).toContain('is named there in leftBehind, with a sentence in note or on the error output.')
     expect(text).toContain('the folder of a fetched part that stays ends join and sums with code 42 before a further part is fetched beside it.')
