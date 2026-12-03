@@ -80,8 +80,10 @@ const USAGE = `film-parts ${P.VERSION}: films through a branch, in parts under 5
         taken away, also one without a byte. In a parts folder that carries the mark it stops nothing. A
         folder without the mark that holds one is refused with code 2: name a new folder then.
         An empty file at the name of a mark of a call at work, or of the right beside it (.taking), is a
-        mark in the making. For 10 s a call that finds it ends with code 39; after that it is taken for
-        what a hard end left, and the call takes it over.
+        mark in the making. For 10 s a call that finds it ends with code 39. After that it is taken for
+        what a hard end left, and the call takes it over, in one place only: inside a parts folder that
+        carries the mark. Everywhere else a name, no bytes and an age prove no owner: the file stays as it
+        is and the call ends with a code and the way on (join: see there).
         Every call works in a git folder of its own, in ${P.SCRATCH_HOME} in the parts folder, with a record
         beside it. It goes when the call ends. After a hard end (the window closed, the power gone, the whole
         tree ended) it stays, with whatever git left half done in it: a lock, a half pack, the parts of one
@@ -112,6 +114,11 @@ const USAGE = `film-parts ${P.VERSION}: films through a branch, in parts under 5
         While it works, <path>.unfinished.lock names it: a second join of the same target ends with code 39 and
         touches nothing. After a hard end the same line goes on behind the last proven part, and the scratch
         folder that the ended call left is taken away.
+        An empty file at the name of that mark or of the right beside it (.taking) is a mark in the making
+        for 10 s (code 39). After that nobody can tell whose it is: it is never taken over and stays as it
+        is. The call ends with code 36, and another file for --out is joined from the first part. Such a
+        file at the mark of the tool's folder in the scratch place (sweep.lock) ends join and sums with
+        code 42: another place for --scratch goes on.
         The scratch place is --scratch, or the system's own folder for such files. The tool works there in a
         folder of its own, ${P.SCRATCH_HOME}, where every call has a folder and a record that names
         it. By that record the folder that a hard end left is taken away; one without a record is left alone.

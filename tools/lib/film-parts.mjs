@@ -47,7 +47,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 
 export const NAME = 'film-parts'
-export const VERSION = '1.4.2'
+export const VERSION = '1.4.3'
 export const FORMAT = 'film-parts/1'
 export const MIB = 1024 * 1024
 /** A part: 45 MiB. Under 50,000,000 bytes (the order) and under GitHub's warning at 50 MiB. */
@@ -1741,6 +1741,17 @@ function realOf(p) {
   }
 }
 
+/**
+ * Whether a folder carries the mark of a parts folder, byte for byte, this moment: a plain file film-parts.json
+ * in it that holds the mark and nothing else. A link at that name is no mark.
+ * @param {string} folder
+ */
+function carriesMark(folder) {
+  const file = path.join(folder, PARTS_FOLDER_MARK_NAME)
+  const st = look(file)
+  return !!st && st.isFile() && st.size <= 200n && fs.readFileSync(file, 'utf8') === PARTS_FOLDER_MARK
+}
+
 /** The name under which the mark of a parts folder is written before it gets its own (see writtenBeside): film-parts.json.<process>-<8 hex>.new */
 const MARK_BESIDE = new RegExp(`^${PARTS_FOLDER_MARK_NAME.replace(/\./g, '\\.')}\\.([0-9]{1,15})-[0-9a-f]{8}\\.new$`)
 /**
@@ -1823,10 +1834,7 @@ function partsFolder(clone, film, isAlive = alive) {
   if (there && !there.isDirectory()) fail(CODE.USAGE, `--clone ${clone} is no folder; name a folder of its own for the parts`)
   const names = there ? fs.readdirSync(clone) : []
   const markFile = path.join(clone, PARTS_FOLDER_MARK_NAME)
-  const isMarked = () => {
-    const markSt = look(markFile)
-    return !!markSt && markSt.isFile() && markSt.size <= 200n && fs.readFileSync(markFile, 'utf8') === PARTS_FOLDER_MARK
-  }
+  const isMarked = () => carriesMark(clone)
   /** What a hard end left between the two steps of the mark's making: the whole mark under its other name. */
   const begun = (n) => wholeMarkBeside(path.join(clone, n)) !== null
   let marked = isMarked()
@@ -2528,8 +2536,18 @@ const SWEEP_MARK = 'sweep.lock'
 /** The scratch folders that calls of this process use now: a record with this process's number is nobody's only beside them. */
 const LIVE_SCRATCH = new Set()
 /** The words of a scratch place (sums, join), and of a parts folder in which a send makes the git folder of one call (see makeScratch). */
-const OF_A_SCRATCH = { place: 'the scratch place', other: '--scratch', done: 'fetched', folder: 'the scratch folder', inside: ['part-000000'], deepest: "a part's folder" }
-const OF_A_SEND = { place: 'the parts folder', other: '--clone', done: 'sent', folder: 'the git folder of this call', inside: [`${NAME}-read`], deepest: 'the deepest git folder of a call' }
+const OF_A_SCRATCH = { place: 'the scratch place', other: '--scratch', done: 'fetched', folder: 'the scratch folder', inside: ['part-000000'], deepest: "a part's folder", wayOn: 'name another place with --scratch (nothing was fetched)' }
+const OF_A_SEND = {
+  place: 'the parts folder',
+  other: '--clone',
+  done: 'sent',
+  folder: 'the git folder of this call',
+  inside: [`${NAME}-read`],
+  deepest: 'the deepest git folder of a call',
+  // (the tool's folder for the git folders of calls lies inside the parts folder: see takeMark, `w.proven`)
+  inPartsFolder: true,
+  wayOn: 'name a new folder with --clone (the sending goes on there from what the branch holds, and no part is sent twice)',
+}
 /**
  * Whether a file is this tool's record of the scratch folder `id` of the process `pid` of this machine, and nothing
  * else. Answers false, or the hour at which that process began as the record names it (null: it names none).
@@ -2563,13 +2581,28 @@ function ownerSays(file, id, pid) {
  * or a folder of another shape, of a living process, of another machine. One call at a time does this: it holds
  * the mark sweep.lock in the tool's folder (see takeMark, which also takes over that mark after a hard end); a
  * call that finds the mark held takes nothing away and goes on with its own work.
+ *
+ * ONE CASE ENDS THE CALL (from version 1.4.3 on): an empty file at the name of that mark, or of the right to it,
+ * that is no mark in the making any more, in a place that is not proven this tool's (the scratch place of join
+ * and sums). Nobody can tell whose it is: it stays as it is, nothing more is taken away in that place for as long
+ * as it lies there, and the call says so with code 42 and the way on, another place. Inside a parts folder that
+ * carries the mark such a file is taken over (see takeMark), and the same line goes on.
+ * @param {string} home @param {(pid: number) => boolean} isAlive @param {(pid: number) => string | null} [hourOf]
+ * @param {any} [w] the words of the place (see OF_A_SCRATCH) @param {string | null} [proven] the parts folder around it, if there is one
  * @returns {number} the folders that were taken away
  */
-function sweepScratch(home, isAlive, hourOf = beganOf) {
+function sweepScratch(home, isAlive, hourOf = beganOf, w = OF_A_SCRATCH, proven = null) {
   let back
   try {
-    back = takeMark(path.join(home, SWEEP_MARK), { one: 'call', many: 'calls', never: 'two calls never take away the same folder', taking: `what hard ends left in ${home}`, at: `in ${home}`, other: '--scratch', foreign: CODE.DISK }, isAlive, hourOf)
-  } catch {
+    back = takeMark(
+      path.join(home, SWEEP_MARK),
+      { one: 'call', many: 'calls', never: 'two calls never take away the same folder', taking: `what hard ends left in ${home}`, at: `in ${home}`, other: w.other, foreign: CODE.DISK, proven, wayOn: w.wayOn },
+      isAlive,
+      hourOf,
+    )
+  } catch (e) {
+    // an empty file of which nobody can tell whose it is: the call ends there, and its line says the way on
+    if (NOBODYS.has(e)) throw e
     // another call does it this moment, or the mark cannot be had: nothing is taken away, and nothing is lost by that
     return 0
   }
@@ -2680,7 +2713,7 @@ function makeScratch(named, keep, isAlive = alive, platform = process.platform, 
     }
     if (!swept) {
       swept = true
-      removed = sweepScratch(home, isAlive, hourOf)
+      removed = sweepScratch(home, isAlive, hourOf, w, w.inPartsFolder ? parent : null)
     }
     const id = fresh()
     const dir = path.join(home, id)
@@ -2904,6 +2937,8 @@ function readRecord(record, mine) {
 
 /** The marks this process holds: two joins of one process are told apart by it, since both have its number. */
 const HELD = new Set()
+/** The refusals at an empty file of which nobody can tell whose it is (see takeMark): a sweep that meets one ends its call (see sweepScratch). */
+const NOBODYS = new WeakSet()
 /** How many rights to take over stand one on the other at most (see takeMark). */
 const TAKING_DEEP = 3
 /** The time in the line of a mark, as this tool has written it from its first version on: the clock of UTC in the ISO form. */
@@ -2950,8 +2985,19 @@ const RIGHT_WAIT_MS = 25
  * empty mark changes hands under that same right alone, no other call can take it over while its maker still
  * writes. A hard end in the middle leaves an empty mark, the line under its other name, the right, or all
  * three: the next call takes them over as it takes over any mark that a hard end left (an empty mark after 10
- * s). The right itself and the mark of a sweep (see sweepScratch) live for a moment and guard no long work: they
- * are written as before, in one step and not through.
+ * s, and only where the next paragraph says). The right itself and the mark of a sweep (see sweepScratch) live
+ * for a moment and guard no long work: they are written as before, in one step and not through.
+ *
+ * AN EMPTY FILE AT A MARK'S NAME CHANGES HANDS ONLY INSIDE A PARTS FOLDER THAT CARRIES THE MARK (from version
+ * 1.4.3 on). A name, no bytes and an age prove no owner. For 10 s such a file is taken for a mark in the making,
+ * and the call ends with code 39: the same line again. After that it is taken over, as what a hard end left,
+ * only where the folder around it is proven this tool's: inside a parts folder that carries the tool's mark
+ * byte for byte at that moment (`w.proven`: the mark of a send at work, the rights to it, and the mark of a
+ * sweep in the tool's folder there). No byte of anybody is lost by that, and it is what lets the same line go
+ * on after a hard end. Everywhere else (beside the target of a join, in the scratch place of join and sums) the
+ * file stays as it is, and the call ends with the code of another's file and with the way on that needs no
+ * hand: another file for --out, another place for --scratch. Versions before 1.4.3 took such a file over
+ * wherever it lay.
  *
  * UNDER A MARK'S OTHER NAME NOTHING IS TAKEN AWAY BY ITS NAME (from version 1.4.2 on). A file <mark>.<process>-<8
  * hex>.new is this tool's only when it holds this tool's whole line: this machine, the number that the name
@@ -2967,7 +3013,15 @@ function takeMark(mark, w, isAlive = alive, hourOf = beganOf) {
   const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
   /** Whether the right is asked for to make a mark that is not there (and not to take over one that a hard end left). */
   let making = false
-  /** What stands at a name: nothing, another's file, a mark that is held, or a mark that a hard end left. */
+  /** Whether this mark lies inside a parts folder that carries the tool's mark this moment. What cannot be read is not proven. */
+  const provenPlace = () => {
+    try {
+      return typeof w.proven === 'string' && carriesMark(w.proven)
+    } catch {
+      return false
+    }
+  }
+  /** What stands at a name: nothing, another's file, a mark that is held, a mark that a hard end left, or an empty file that is nobody's from here. */
   const read = (p) => {
     const st = look(p)
     if (!st) return { is: 'none' }
@@ -2989,7 +3043,10 @@ function takeMark(mark, w, isAlive = alive, hourOf = beganOf) {
     if (!m) {
       if (text !== '') return { is: 'foreign' }
       // an empty mark: one that is being written this moment, or the rest of a hard end between the two steps
-      return Date.now() - Number(st.mtimeMs) < 10_000 ? { is: 'young' } : { is: 'left' }
+      if (Date.now() - Number(st.mtimeMs) < 10_000) return { is: 'young' }
+      // ... or another's file. It is taken for what a hard end left only inside a parts folder that carries
+      // the tool's mark byte for byte now. Everywhere else nobody can tell whose it is: it stays as it is.
+      return provenPlace() ? { is: 'left' } : { is: 'nobodys' }
     }
     // (the hour at which the process began stands behind the time, from version 1.4.1 on)
     const cut = m[3].indexOf('~')
@@ -3007,6 +3064,12 @@ function takeMark(mark, w, isAlive = alive, hourOf = beganOf) {
     const a = state.atWork
     if (deep > 0 && (state.is === 'held' || state.is === 'young')) fail(CODE.BUSY, `another ${w.one} ${making ? `is taking ${w.taking}` : 'takes over the mark of a call that was ended hard,'} this moment${a ? ` (process ${a.process} of this machine, since ${a.since})` : ''}; ${w.never}. Call the same line again. Its mark: ${p}`, { mark: p, ...(a ? { atWork: a } : {}) })
     if (state.is === 'foreign') fail(w.foreign, `${p} is there and is no mark of this tool. It is not touched. Take it away by hand if nobody needs it, or name another ${w.other}`, { mark: p })
+    // AN EMPTY FILE THAT IS NO MARK IN THE MAKING ANY MORE, OUTSIDE A PARTS FOLDER THAT CARRIES THE MARK: it stays (see takeMark)
+    if (state.is === 'nobodys') {
+      const e = new PartsError(w.foreign, `${p} is there and holds nothing. A hard end may have left it in the making of a mark, or it is another's: nobody can tell that from here, so it is not touched. To go on, ${w.wayOn}`, { mark: p })
+      NOBODYS.add(e)
+      throw e
+    }
     if (state.is === 'far') fail(CODE.BUSY, `the mark ${p} names a ${w.one} on another machine (${a.machine}, process ${a.process}, since ${a.since}); from here nobody can see whether it still runs, and ${w.never}. If it has ended, remove that mark and call the same line again`, { mark: p, atWork: a })
     if (state.is === 'young') fail(CODE.BUSY, `another ${w.one} is taking ${w.taking} this moment; ${w.never}. Call the same line again when it has ended. Its mark: ${p}`, { mark: p })
     // NUMBER AND HOUR ARE THOSE OF THE MARK (or this very process holds it): that call is at work, and the way on is to wait for it
@@ -3130,7 +3193,8 @@ function takeMark(mark, w, isAlive = alive, hourOf = beganOf) {
                   const st = own ? look(p) : null
                   if (st && st.isFile() && st.nlink === 1n && st.size === 0n && st.ino === own.ino && st.dev === own.dev && st.mtimeNs === own.mtimeNs) fs.unlinkSync(p)
                 } catch {
-                  // an empty mark stays: the next call takes it over
+                  // an empty mark stays: the next call takes it over inside a parts folder that carries the mark,
+                  // and ends with the way on everywhere else (see takeMark)
                 }
                 throw e
               }
@@ -3189,7 +3253,19 @@ function takeMark(mark, w, isAlive = alive, hourOf = beganOf) {
   return take(mark, 0)
 }
 /** The words of the mark of a join at work, and of a send at work (see takeMark). */
-const joinAtWork = (out) => ({ one: 'join', many: 'joins', never: 'two joins never write one file', taking: out, at: `on ${out}`, other: '--out', foreign: CODE.EXISTS, through: true })
+const joinAtWork = (out) => ({
+  one: 'join',
+  many: 'joins',
+  never: 'two joins never write one file',
+  taking: out,
+  at: `on ${out}`,
+  other: '--out',
+  foreign: CODE.EXISTS,
+  through: true,
+  // THE WAY ON WHERE THE SAME LINE CANNOT GO ON BY ITSELF. It needs no hand: a join writes nothing but its target
+  // and the names beside it, so another file for --out is a join of its own, from the first part on.
+  wayOn: 'name another file with --out (the join begins there with the first part)',
+})
 const sendAtWork = (clone) => ({
   one: 'send',
   many: 'sends',
@@ -3199,6 +3275,9 @@ const sendAtWork = (clone) => ({
   other: '--clone',
   foreign: CODE.USAGE,
   through: true,
+  // the parts folder around this mark: where it carries the tool's mark, an empty file at the mark's name is taken over (see takeMark)
+  proven: clone,
+  wayOn: 'name a new folder with --clone (the sending goes on there from what the branch holds, and no part is sent twice)',
   // THE ONE CASE AFTER A HARD END IN WHICH THE SAME LINE DOES NOT GO ON BY ITSELF. The system gives the number of
   // a process that has ended to a new one: after a restart, or in time. From version 1.4.1 on a mark names the
   // hour at which its process began beside the number, and a number that began at another hour is taken for

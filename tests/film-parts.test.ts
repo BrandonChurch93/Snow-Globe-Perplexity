@@ -1414,12 +1414,20 @@ describe('film-parts: what the receiving end refuses', () => {
     expect(e3.message).toContain('is taking')
     // not one refusal touched the unfinished file
     expect(fs.readFileSync(`${out}.unfinished`).equals(left)).toBe(true)
-    // the same torn mark, a minute old: the rest of a hard end, taken over
+    // the same empty file, a minute old: no mark in the making any more, and beside a target nobody can tell whose
+    // it is (the rest of a hard end, or another's). It is not taken over: the call ends with code 36 and the way on
     const old = new Date(Date.now() - 60_000)
     fs.utimesSync(mark, old, old)
     const out2 = path.join(root, 'without.mp4')
     fs.renameSync(mark, `${out2}.unfinished.lock`)
-    expect(await P.join({ ...o, name: 'Snow Globe - Without Prompt - 3840x2160.mp4', out: out2 })).toMatchObject({ ok: true, state: 'DONE', partsFetched: 1 })
+    const asLaid = fs.statSync(`${out2}.unfinished.lock`, { bigint: true }).mtimeNs
+    const e4 = await refused(P.join({ ...o, name: 'Snow Globe - Without Prompt - 3840x2160.mp4', out: out2 }))
+    expect(e4.code).toBe(36)
+    expect(e4.message).toContain(`${out2}.unfinished.lock is there and holds nothing.`)
+    expect(e4.message).toContain('To go on, name another file with --out (the join begins there with the first part)')
+    expect(fs.readFileSync(`${out2}.unfinished.lock`, 'utf8')).toBe('')
+    expect(fs.statSync(`${out2}.unfinished.lock`, { bigint: true }).mtimeNs).toBe(asLaid)
+    expect(await P.join({ ...o, name: 'Snow Globe - Without Prompt - 3840x2160.mp4', out: path.join(root, 'without-2.mp4') })).toMatchObject({ ok: true, state: 'DONE', partsFetched: 1 })
     // the mark of the process that has ended: taken over, and the join goes on behind the second proven part
     fs.writeFileSync(mark, `${P.HOST} ${GONE} 2026-12-02T22:54:00.000Z\n`)
     const j = await P.join(o)
@@ -1455,8 +1463,10 @@ describe('film-parts: what the receiving end refuses', () => {
     const out3 = path.join(root, 'three.mp4')
     fs.writeFileSync(`${out3}.unfinished.lock`, `${P.HOST} ${process.pid} 2026-12-02T22:54:00.000Z\n`)
     expect(await P.join({ ...o, name: 'Exactly Three Parts.mp4', out: out3 })).toMatchObject({ ok: true, state: 'DONE', partsFetched: 3 })
-    // nothing stays beside the three files
-    expect(fs.readdirSync(root).filter((n) => n.endsWith('.mp4') || n.includes('.mp4.')).sort()).toEqual(['three.mp4', 'with.mp4', 'without.mp4'])
+    // nothing stays beside the three films but the empty file that is nobody's: still there, still empty, its time unchanged
+    expect(fs.readdirSync(root).filter((n) => n.endsWith('.mp4') || n.includes('.mp4.')).sort()).toEqual(['three.mp4', 'with.mp4', 'without-2.mp4', 'without.mp4.unfinished.lock'])
+    expect(fs.readFileSync(`${out2}.unfinished.lock`, 'utf8')).toBe('')
+    expect(fs.statSync(`${out2}.unfinished.lock`, { bigint: true }).mtimeNs).toBe(asLaid)
     // the look at a process itself: this one and its parent are there, no number below 1 names one
     expect(P.alive(process.pid)).toBe(true)
     expect(P.alive(process.ppid)).toBe(true)
@@ -1864,7 +1874,8 @@ describe('film-parts: the command', () => {
     // what lies under that other name is the tool's only by what it holds; and the one place where an empty file is taken over is named
     expect(text).toContain('What a hard end leaves under that other name (<name>.<process>-<8 hex>.new) is taken away by a later call only when it holds what the tool writes there, whole: the mark of the parts folder, or the line of a call with the number that the name says.')
     expect(text).toContain('Any other file under such a name is never taken away, also one without a byte. In a parts folder that carries the mark it stops nothing. A folder without the mark that holds one is refused with code 2: name a new folder then.')
-    expect(text).toContain('An empty file at the name of a mark of a call at work, or of the right beside it (.taking), is a mark in the making. For 10 s a call that finds it ends with code 39; after that it is taken for what a hard end left, and the call takes it over.')
+    expect(text).toContain('An empty file at the name of a mark of a call at work, or of the right beside it (.taking), is a mark in the making. For 10 s a call that finds it ends with code 39. After that it is taken for what a hard end left, and the call takes it over, in one place only: inside a parts folder that carries the mark. Everywhere else a name, no bytes and an age prove no owner: the file stays as it is and the call ends with a code and the way on (join: see there).')
+    expect(text).toContain('An empty file at the name of that mark or of the right beside it (.taking) is a mark in the making for 10 s (code 39). After that nobody can tell whose it is: it is never taken over and stays as it is. The call ends with code 36, and another file for --out is joined from the first part. Such a file at the mark of the tool\'s folder in the scratch place (sweep.lock) ends join and sums with code 42: another place for --scratch goes on.')
     // no hook of the machine runs, and no setting is changed for that
     expect(text).toContain("No hook runs in a git folder of this tool, whatever the machine or the user has set, in any word: every call of git there is given an empty folder of the call's own as its folder of hooks, by its whole path, and every hook that a setting defines by itself is switched off on every call of git. No setting of the user or of the machine is changed for it.")
     // a clean parts folder for the handoff, in one sentence
@@ -2033,13 +2044,23 @@ describe('film-parts: nothing that is not the tool\'s own is changed or removed'
       expect(fs.existsSync(victim)).toBe(true)
       expect(fs.existsSync(b)).toBe(false)
     }
-    // the tool's own torn mark (made and not yet written when the machine went down) is still taken over
+    // an empty file there, an hour old: the tool's own torn mark (made and not yet written when the machine went
+    // down) looks so, and so does anybody's empty file. Nobody can tell the two apart, so it is not taken over
+    // either (from version 1.4.3 on): the call ends with code 36, and another file for --out is joined
     const c = path.join(root, 'c.mp4')
     fs.writeFileSync(`${c}.unfinished.lock`, '')
     fs.utimesSync(`${c}.unfinished.lock`, old, old)
-    expect(await call(c)).toMatchObject({ ok: true, state: 'DONE', partsFetched: 3 })
-    expect(fs.readFileSync(c).equals(f.files.get(name)!)).toBe(true)
-    expect(fs.readdirSync(root).filter((n) => n.startsWith('c.mp4')).sort()).toEqual(['c.mp4'])
+    const asLaid = fs.statSync(`${c}.unfinished.lock`, { bigint: true }).mtimeNs
+    const e3 = await refused(call(c))
+    expect(e3.code).toBe(P.CODE.EXISTS)
+    expect(e3.message).toContain(`${c}.unfinished.lock is there and holds nothing. A hard end may have left it in the making of a mark, or it is another's: nobody can tell that from here, so it is not touched. To go on, name another file with --out (the join begins there with the first part)`)
+    expect(fs.readFileSync(`${c}.unfinished.lock`, 'utf8')).toBe('')
+    expect(fs.statSync(`${c}.unfinished.lock`, { bigint: true }).mtimeNs).toBe(asLaid)
+    expect(fs.readdirSync(root).filter((n) => n.startsWith('c.mp4')).sort()).toEqual(['c.mp4.unfinished.lock'])
+    const c2 = path.join(root, 'c-2.mp4')
+    expect(await call(c2)).toMatchObject({ ok: true, state: 'DONE', partsFetched: 3 })
+    expect(fs.readFileSync(c2).equals(f.files.get(name)!)).toBe(true)
+    expect(fs.readdirSync(root).filter((n) => n.startsWith('c-2.mp4')).sort()).toEqual(['c-2.mp4'])
   })
 
   it('a folder named as --clone that this tool did not make is refused and stays as it is, even a checkout on a branch of the very name', async () => {
@@ -5058,6 +5079,137 @@ describe('film-parts: a mark changes hands under the right to it, and is never a
         expect(e.message).toContain(`the mark ${mark} was left by a call that was ended hard, and so were 3 calls in a row while they took it over: ${mark}.taking.taking.taking stands. Nothing is touched`)
       },
     )
+  })
+
+  it("inside a parts folder that carries the mark an empty file at a mark's name, older than 10 s, is what a hard end left: the same line takes it over and goes on. So for the mark of a send at work, the right to it, the mark of the sweep in the tool's folder there, and the right to that", async () => {
+    const root = room()
+    const origin = makeOrigin(root)
+    const f = makeFilm(root, THREE())
+    const clone = path.join(root, 'parts')
+    const home = path.join(clone, P.SCRATCH_HOME)
+    fs.mkdirSync(home, { recursive: true, mode: 0o700 })
+    fs.writeFileSync(path.join(clone, 'film-parts.json'), P.PARTS_FOLDER_MARK)
+    // four empty files, a minute old, each at a name where the tool lays a mark in this folder
+    const then = new Date(Date.now() - 60_000)
+    const empty = [path.join(clone, 'film-parts.at-work'), path.join(clone, 'film-parts.at-work.taking'), path.join(home, 'sweep.lock'), path.join(home, 'sweep.lock.taking')]
+    for (const p of empty) {
+      fs.writeFileSync(p, '')
+      fs.utimesSync(p, then, then)
+    }
+    // and what the call that was ended hard left in the tool's folder there: its git folder, with the record beside it
+    const id = `${P.HOST}-${GONE}-0000000a`
+    fs.mkdirSync(path.join(home, id, 'film-parts-read'), { recursive: true })
+    fs.writeFileSync(path.join(home, id, 'film-parts-read', 'shallow.lock'), 'half done\n')
+    fs.writeFileSync(path.join(home, `${id}.owner`), `${JSON.stringify({ tool: P.NAME, scratch: id, machine: P.HOST, process: GONE, since: '2026-12-02T22:54:00.000Z' })}\n`)
+    // THE SAME LINE GOES ON: every part is sent, what the ended call left is taken away under the mark of the
+    // sweep, and the marks went with the call that had taken them over
+    expect(await sendIt(f, origin, clone, { alive }).run).toMatchObject({ ok: true, state: 'DONE', whole: true, sent: { parts: 8 }, leftoversRemoved: 1 })
+    expect(fs.readdirSync(clone)).toEqual(['film-parts.json'])
+    // and once more by the command, as the PC calls it, with the four empty files alone: code 0, nothing is left
+    // to send, and nothing stays
+    fs.mkdirSync(home, { mode: 0o700 })
+    for (const p of empty) {
+      fs.writeFileSync(p, '')
+      fs.utimesSync(p, then, then)
+    }
+    const again = cli(lineOf(f, origin, clone))
+    expect(again.err).toBe('')
+    expect(again.code).toBe(0)
+    expect(again.last).toMatchObject({ ok: true, state: 'DONE', whole: true, sent: { parts: 0 }, leftoversRemoved: 0 })
+    expect(fs.readdirSync(clone)).toEqual(['film-parts.json'])
+    expect(eachPartOnce(origin)).toBe(8)
+  })
+
+  it("everywhere else an empty file at a mark's name is nobody's that the tool can tell, however old it is: beside --out, at the right beside the mark, in the scratch place of join and sums, and in a folder without the mark it stays as it was (there, empty, its time unchanged), and the call ends with a code and with the way on that needs no hand", async () => {
+    const { origin } = await theSending()
+    const root = room()
+    const hourAgo = new Date(Date.now() - 3_600_000)
+    /** Somebody's empty file, an hour old, and what the system says of it then. */
+    const lay = (p: string) => {
+      fs.mkdirSync(path.dirname(p), { recursive: true, mode: 0o700 })
+      fs.writeFileSync(p, '')
+      fs.utimesSync(p, hourAgo, hourAgo)
+      expect(seen(p).text).toBe('')
+      return seen(p)
+    }
+    const nobodys = (p: string, wayOn: string) => `${p} is there and holds nothing. A hard end may have left it in the making of a mark, or it is another's: nobody can tell that from here, so it is not touched. To go on, ${wayOn}`
+    const o = { repo: origin, branch: BRANCH, name: 'Exactly Three Parts.mp4', scratch: path.join(root, 'scratch'), alive }
+
+    // 1. BESIDE --out, at the name of the mark of a join at work
+    const a = target(root, 'a')
+    const asLaid = lay(a.mark)
+    for (const round of [1, 2]) {
+      const e = await refused(P.join({ ...o, out: a.out }))
+      expect({ round, code: e.code }).toEqual({ round, code: 36 })
+      expect(e.code).toBe(P.CODE.EXISTS)
+      expect(e.message).toBe(nobodys(a.mark, 'name another file with --out (the join begins there with the first part)'))
+      expect(e.more).toEqual({ mark: a.mark })
+      // still there, still empty, its time unchanged: the very file, not touched in any way; and nothing was laid beside it
+      expect(seen(a.mark)).toEqual(asLaid)
+      expect(a.beside()).toEqual(['with.mp4.unfinished.lock'])
+    }
+    // the way on that the line names, taken by the caller itself: another file for --out, joined from the first part
+    expect(await P.join({ ...o, out: path.join(root, 'a', 'with-2.mp4') })).toMatchObject({ ok: true, state: 'DONE', partsResumed: 0, partsFetched: 3 })
+    expect(a.beside()).toEqual(['with-2.mp4', 'with.mp4.unfinished.lock'])
+    expect(seen(a.mark)).toEqual(asLaid)
+
+    // 2. AT THE NAME OF THE RIGHT BESIDE THE MARK (.taking), with no mark there and with the mark that a hard end left
+    for (const [folder, mark] of [['b', null], ['c', line(GONE)]] as const) {
+      const t = target(root, folder)
+      if (mark) fs.writeFileSync(t.mark, mark)
+      const right = `${t.mark}.taking`
+      const rightAsLaid = lay(right)
+      const names = t.beside()
+      const before = names.map((n) => seen(path.join(root, folder, n)))
+      const e = await refused(P.join({ ...o, out: t.out }))
+      expect({ folder, code: e.code }).toEqual({ folder, code: 36 })
+      expect(e.message).toBe(nobodys(right, 'name another file with --out (the join begins there with the first part)'))
+      expect(seen(right)).toEqual(rightAsLaid)
+      // no mark was laid, taken over or moved, and no empty file came to the mark's name
+      expect(t.beside()).toEqual(names)
+      expect(names.map((n) => seen(path.join(root, folder, n)))).toEqual(before)
+    }
+
+    // 3. IN THE SCRATCH PLACE OF JOIN AND SUMS, at the name of the mark of the sweep: the tool's folder there carries no mark of a parts folder
+    const place = path.join(root, 'scratch-2')
+    const home = path.join(place, P.SCRATCH_HOME)
+    const sweep = path.join(home, 'sweep.lock')
+    const sweepAsLaid = lay(sweep)
+    // (what a call that was ended hard left there, with its record: it stays too, since nothing is taken away without that mark)
+    const id = `${P.HOST}-${GONE}-0000000b`
+    fs.mkdirSync(path.join(home, id, 'part-000001'), { recursive: true })
+    fs.writeFileSync(path.join(home, `${id}.owner`), `${JSON.stringify({ tool: P.NAME, scratch: id, machine: P.HOST, process: GONE, since: '2026-12-02T22:54:00.000Z' })}\n`)
+    const inHome = fs.readdirSync(home).sort()
+    const d = target(root, 'd')
+    const e3 = await refused(P.join({ ...o, out: d.out, scratch: place }))
+    expect(e3.code).toBe(42)
+    expect(e3.code).toBe(P.CODE.DISK)
+    expect(e3.message).toBe(nobodys(sweep, 'name another place with --scratch (nothing was fetched)'))
+    const e4 = await refused(P.sums({ repo: origin, branch: BRANCH, scratch: place, alive }))
+    expect(e4.code).toBe(42)
+    expect(e4.message).toBe(e3.message)
+    expect(seen(sweep)).toEqual(sweepAsLaid)
+    expect(fs.readdirSync(home).sort()).toEqual(inHome)
+    expect(d.beside()).toEqual([])
+    // the way on, taken by the caller itself: another place
+    expect(await P.join({ ...o, out: d.out, scratch: path.join(root, 'scratch-3') })).toMatchObject({ ok: true, state: 'DONE', partsFetched: 3 })
+    expect(seen(sweep)).toEqual(sweepAsLaid)
+
+    // 4. IN A FOLDER THAT DOES NOT CARRY THE MARK, at the name of the mark of a send at work: that folder is no
+    // parts folder of the tool's, and the call ends before it looks at any mark of a call
+    const f = makeFilm(root, { 'One.mp4': randomBytes(2 * PART + 10) })
+    const origin2 = makeOrigin(root, 'other.git')
+    const folder = path.join(root, 'no parts folder')
+    const atWork = path.join(folder, 'film-parts.at-work')
+    const atWorkAsLaid = lay(atWork)
+    const e5 = await refused(sendIt(f, origin2, folder, { alive }).run)
+    expect(e5.code).toBe(2)
+    expect(e5.message).toContain(`--clone ${folder} is no parts folder that this tool made (its mark film-parts.json is not there). It is not touched. Name a folder that is not there yet, or an empty one`)
+    expect(seen(atWork)).toEqual(atWorkAsLaid)
+    expect(fs.readdirSync(folder)).toEqual(['film-parts.at-work'])
+    expect(headOf(origin2)).toBe(null)
+    // the way on, taken by the caller itself: a folder that is not there yet
+    expect(await sendIt(f, origin2, path.join(root, 'parts-2'), { alive }).run).toMatchObject({ ok: true, state: 'DONE', whole: true })
   })
 })
 
