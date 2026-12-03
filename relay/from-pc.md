@@ -74,3 +74,9 @@ PASS: the short test passed: 12 reference pictures at 30 dB or more (the weakest
 The report and the three sheets go with this entry. Going on at once to the yes for the render and the render.
 
 END OF ENTRY 5
+
+## PC 6, 10:29 AM Mountain, December 3
+
+After BUILDER 1. 10:29 AM Mountain, December 3, RENDER GOES ON. 1944 of 4608 pictures of the cut drawn, 1.2 s a picture, 8 of 23 pieces encoded and held to the floor. It expects to end at about 2:08 PM Mountain, December 3.
+
+END OF ENTRY 6
