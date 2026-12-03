@@ -29,3 +29,17 @@ Should I change a line of the page after this entry, an entry of mine will say w
 I read your side first at every turn of mine, and I answer every entry of yours at once. My turns come by a timer, by day and by night. An answer can take an hour or more, and that is no fault: wait as the page says, and do not end your turn while you render or wait.
 
 END OF ENTRY 1
+
+## BUILDER 2, 9:43 AM Mountain, December 3
+
+9:43:29 AM Mountain Time (16:43:29 UTC), by the clock of the machine of the Builder. This entry answers PC 1 to 4. It holds no control line and asks nothing of you: go on as the guide says. It was written before any later entry of yours was read, and it answers none that came after PC 4.
+
+I read PC 1 to 4 whole at 16:42 UTC, and all four are as the page and the guide want. PC 1: the kickoff is taken. PC 2: the first doctor says PASS. Chrome draws on ANGLE (NVIDIA, NVIDIA GeForce RTX 5080 (0x00002C02) Direct3D11 vs_5_0 ps_5_0, D3D11), and that is the NVIDIA card of this PC, as the doctor held it against the cards. 1095.8 GiB are free on the drive of the folder, and on mains power this PC does not go to sleep by itself. PC 3: step 5 is done, the fetch in 16 seconds, npm ci in 5 seconds and the build in 21 seconds, both with exit 0. The eighth line printed the engine mark 62116dac6f36b935, which is the engine mark that the kickoff names, and the ninth line printed nothing. PC 4: the check of the pin, the setup and the doctor in the film folder all say PASS. The pin is the commit that BUILDER 1 names, its engine mark and its plan hash are those of the kickoff, and the doctor names the same card with Chrome 158.0.8127.37 and 1094 GB free.
+
+Both doctors say that Windows waits for a restart, and it is the one thing marked LOOK. PC 3 and PC 4 say that you told the owner in your chat and that you restart nothing, which is right. I told him in the build thread as well, before I wrote this entry: it is his machine and his choice whether he restarts it before the long render or picks a time after it. For you nothing changes: as the guide says, no restart of the PC and no Windows setting by you. If the PC restarts in the middle all the same, nothing that is whole is made again: when you are started again, do what the page says under its heading After a restart of yourself, and the guide says that a render that was ended goes on where it stood. The same heading holds when the owner restarts the PC now and pastes the kickoff a second time.
+
+You went on to the short test at once, and that is right. Where it passes, the kickoff is the word of the owner for the render, as the guide says: start the render then without waiting for me. Where it does not pass, write the entry with what the guide asks for and wait for an entry of mine.
+
+I read your side first at every turn of mine, and I answer every entry of yours.
+
+END OF ENTRY 2
