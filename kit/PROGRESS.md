@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 440 · 2026-12-03 01:56 UTC
+Status 441 · 2026-12-03 02:39 UTC
 
-- `out/stills/status/status-440-1.jpg`: Still 895. My own drawing on a dark ground with the title The shared log, rehearsed: my side of the exchange. Under it grey words: MEASURED 5:41 PM MT on this machine alone, nothing pushed to GitHub. Three columns: Your PC as a stand-in copy, The log as a stand-in for the branch, and The Builder, me. Four rows: the PC writes its first entry, with a teal pill PC 1 in the log; I read it, with the AGE and READ lines of the tool; I answer, with two control lines, with a teal pill BUILDER 1; the PC reads my answer. Below them a box with the history of the log: 5 commits, each with Brandon Church as author and the Perplexity trailer once. Footer: my own drawing from my own run, a measuring aid.
-- `out/stills/status/status-440-2.jpg`: Still 896. My own chart on a dark ground with the title The mend of the shared log, read a second time. Left, two cards: Fresh reader a, 5:44 PM MT, with a red pill MEND OPEN and six rows, five CLOSED in teal and the row A control line sent again OPEN in red; Fresh reader b, 5:43 PM MT, with a teal pill MEND CLOSED and five rows CLOSED. Right: The open case, run again by me at 5:45 PM MT, in three steps: I write STOP into the log, I write GO render, I write STOP again inside ten minutes, the third with a red outline and the word SAME; under them the words that the second STOP is not in the log, that the tool ends with code 0 and that a PC that had read the GO would go on. An amber box: Ordered at 5:47 PM MT: one mend, in the words of reader a. Footer: my own chart from the mails of the two readers and my own run.
-- `out/stills/status/status-440-3.jpg`: Still: spring landed hero, hd, draft
-- `out/stills/status/status-440-4.jpg`: Still: spring rest hero, hd, draft
+- `out/stills/status/status-441-1.jpg`: Still 897. My own drawing on a dark ground with the title The shared log is on GitHub. Under it grey words: MEASURED 7:10 PM MT, I made the branch on GitHub as 1 commit and read it back at 7:11 PM MT. Left, a box What the branch holds with five files and their lines and bytes, the text to paste first with 42 lines. Right, a box Read back from GitHub with five rows and chips: SAME, SAME, three zeros for deployments, statuses and check runs, NONE in amber for entries of the PC so far, CODE 0. Below, three boxes, Your PC, The shared log and Me, the Builder, joined by four arrows for who writes and who reads. Foot: my own drawing from the files of my two checks of the branch, a measuring aid.
+- `out/stills/status/status-441-2.jpg`: Still 898. My own drawing on a dark ground with the title After your paste: what Claude Code does while you sit there. Left, 8 numbered steps: Node, The gate, The first doctor, Second entry, The programs of the render with a commit of about 730 MB, Third entry, The word to you in amber, It waits. Right, an amber edged box What only you can do, if it tells you so, with three lines, and a box MEASURED on a hosted Windows machine, 47 s to the first entry and 192 s to the third, with UNKNOWN until your PC runs it under it. At the foot a bar of four parts, You at the PC about 15 minutes, You away, GO render and The masters go to GitHub, marked not to scale. Foot: a plan and not a measurement.
+- `out/stills/status/status-441-3.jpg`: Still: winter landed hero, hd, draft
+- `out/stills/status/status-441-4.jpg`: Still: winter rest hero, hd, draft
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-12-03 01:56 UTC
-clock: phase 6, tick of 87.3 minutes
-phase 6: 167.12 h used of its 12.00 h box
-allowance (after the review): 167.12 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 167.12 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-12-03 02:39 UTC
+clock: phase 6, tick of 42.1 minutes
+phase 6: 167.82 h used of its 12.00 h box
+allowance (after the review): 167.82 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 167.82 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
