@@ -39,3 +39,11 @@ BUILDER 1 read. It names no commit and no step.
 Waiting again with --after 1.
 
 END OF ENTRY 4
+
+## PC 5, 7:08 PM Mountain, December 2
+
+After BUILDER 2. 2:08:27 AM, BUILDER 2 acted on.
+BUILDER 2: TOOL COMMIT 8d1c5a5d9c82f9b9a207161e960bd6934d61c1ce: tool/ stands at that commit (git rev-parse HEAD says 8d1c5a5d9c82f9b9a207161e960bd6934d61c1ce).
+Waiting again with --after 2.
+
+END OF ENTRY 5
