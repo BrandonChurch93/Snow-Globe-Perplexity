@@ -3375,8 +3375,8 @@ describe('film-parts: what is fetched and read before a manifest is known has bo
     expect(w.of('push')).toEqual([])
   })
 
-  it('a manifest that is larger than any of this tool is not fetched to its end: the fetch is ended at its bound, and not a byte of the file is read (code 30)', async () => {
-    const { origin } = await ownOrigin()
+  it('a manifest that is larger than any of this tool is not fetched to its end: the fetch is ended at its bound, and not a byte of the file is read (code 30, and code 24 at the sending end)', async () => {
+    const { origin, f } = await ownOrigin()
     const root = room()
     const scratch = path.join(root, 'scratch')
     // 96 MiB that cannot be packed smaller
@@ -3392,6 +3392,22 @@ describe('film-parts: what is fetched and read before a manifest is known has bo
     heldAtTheEnd(`a manifest of 96 MiB, ended at ${P.SMALL_MOST + P.FETCH_BESIDE} bytes`, m.fetches[1].bytes, 48 * MIB)
     expect(m.handedOut()).toEqual([])
     expect(fs.readdirSync(scratch)).toEqual([])
+
+    // THE SENDING END reads the manifest that stands on a branch before it writes there, through a folder of its
+    // own in the parts folder: the same bound, the fetch ended there, not a byte read, and that folder taken away
+    const clone = path.join(root, 'parts')
+    const m2 = measured()
+    const e2 = await refused(sendIt(f, origin, clone, { git: m2.git }).run)
+    expect(e2.code).toBe(P.CODE.FOREIGN)
+    expect(e2.message).toContain(`holds a ${P.MANIFEST_PATH} that brings more than ${P.SMALL_MOST + P.FETCH_BESIDE} bytes, which is no manifest of this tool; the fetch of it was ended there. Nothing on it is changed`)
+    // the head, and then the manifest by its git name
+    expect(m2.fetches.length).toBe(2)
+    expect(m2.fetches[1].args[m2.fetches[1].args.length - 1]).toMatch(/^[0-9a-f]{40}$/)
+    expect(m2.fetches[1].over).toBe(true)
+    heldAtTheEnd(`a manifest of 96 MiB at the sending end, ended at ${P.SMALL_MOST + P.FETCH_BESIDE} bytes`, m2.fetches[1].bytes, 48 * MIB)
+    expect(m2.handedOut()).toEqual([])
+    expect(fs.existsSync(path.join(clone, '.git', 'film-parts-read'))).toBe(false)
+    expect(m2.calls.filter((a) => word(a) === 'push')).toEqual([])
   })
 
   it('a manifest that comes small and is large when read is asked for its size first: not a byte of it is read (code 30)', async () => {
