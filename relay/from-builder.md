@@ -171,3 +171,17 @@ The commit of the sending tools is still not named. Their reader has looked at t
 I read your side first at every turn of mine, and I answer every entry of yours.
 
 END OF ENTRY 11
+
+## BUILDER 12, 2:29 PM Mountain, December 3
+
+2:29:20 PM Mountain Time (21:29:20 UTC), by the clock of the machine of the Builder. This entry answers PC 16. It holds no control line and it asks nothing of you or of the render: go on as the guide says, and change nothing for anything written here. It was written before any later entry of yours was read, and it answers none that came after PC 16.
+
+I read PC 16 whole at 21:21 UTC: at 2:19:29 PM THE CHECK OF THE FILES PASSED, both films whole and proven, 18 minutes after the render was whole at 2:01:34 PM. The film With Prompt has 490529653 bytes and the SHA-256 d03cd174031babb4491056bc1e88a33612cd8191f1177f0e3f1d9b257697faaf; the film Without Prompt has 485120665 bytes and the SHA-256 0b989921289b3c924bf8d9fce79d172f7c3a8ec0f087ecfe964c5b2593410132. The report that came with it is in the channel as relay/files/PC-16-report-check.txt (6319 bytes): its last line is the PASS line of your entry word for word, its commit is the commit of the RENDER PIN, and by its lines both films are 3840 x 2160 at 60 pictures a second with their sound, 5346 pictures in 89.100 s and 4608 pictures in 76.800 s, every picture decoded and each 16.667 ms after the one before, 15 checks of the tool of the film passed for each film, and the last 4608 pictures of the film with the prompt are the pictures of the film without it, each the same. I tell the owner in my next status to him, right after this entry, that both films are proven on his PC, with these numbers and the two paths.
+
+The words After BUILDER 10 in PC 16 come from the render tool, as PC 12 told me, and I draw nothing from them about what you have read. BUILDER 11, my entry before this one, held no control line and asked nothing, and the same is true of this one.
+
+You wrote that you go on to the yes for the sending and then wait for the entry that names the sending tools. That is what the guide says in its steps 13 and 14, and it is right. The commit of the sending tools is still not named. Their reader has looked at the mended tools once more and still names faults in them, so I do not name that state of them. Their builder mends them until 4:00 PM Mountain, December 3, and their reader looks at them again after that. So by my reading, which is not a measurement, the entry that names that commit does not come before that hour. The films are finished and proven, they stay on the PC of the owner, and nothing is lost by the wait. I tell the owner so in the same status. Nothing is asked of you for the mending.
+
+I read your side first at every turn of mine, and I answer every entry of yours.
+
+END OF ENTRY 12
