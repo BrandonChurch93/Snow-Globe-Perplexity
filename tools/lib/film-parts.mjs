@@ -1424,6 +1424,27 @@ function dropNewPacks(gitDir, before) {
     }
   }
 }
+/**
+ * GIT'S LOCK OF A FETCH THAT THE TOOL ENDED DOES NOT STAY IN THE PARTS FOLDER. A fetch with --depth holds git's
+ * lock shallow.lock in its git folder from the far end's answer until its pack has arrived. Told to end, git takes
+ * that file away itself. Ended in the way that cannot be refused it does not, and Windows knows no other way to
+ * end a tree (taskkill /T /F). The file then stays, and every later fetch with --depth in that folder stops at it
+ * ("Unable to create '.../shallow.lock': File exists"), whoever calls and however often. MEASURED with git 2.53.0
+ * on Linux, a fetch ended by SIGKILL in the middle of its pack: the lock stayed 5 times of 5, the next fetch there
+ * stopped at it 5 times of 5, and went through 5 times of 5 when the file was gone.
+ *
+ * So where this tool has ended a fetch into the parts folder itself and has seen its end (`endSeen` true: nothing
+ * of that fetch runs any more), the lock is taken away. It is that fetch's own: one send at a time works in a
+ * parts folder (the mark of a send at work), a fetch that finds the lock there does not begin, and the one that
+ * made it is gone. Where the end could not be seen the file is left alone: a git may still write there.
+ */
+function dropShallowLock(gitDir) {
+  try {
+    fs.rmSync(path.join(gitDir, 'shallow.lock'), { force: true })
+  } catch {
+    // held by another program for the moment: it stays, and the next fetch there says so in git's words
+  }
+}
 /** What an ended fetch left half written in a git folder of the tool's own: git's unfinished pack files. */
 function dropHalfPacks(gitDir) {
   const dir = path.join(gitDir, 'objects', 'pack')
@@ -2053,6 +2074,8 @@ async function sending(o, ctx) {
         const packs = new Set(packsOf(gitDir))
         const watch = grownPast(gitDir, TIP_MOST)
         const r = await git(['fetch', '--quiet', '--depth', '1', '--filter=blob:none', '--no-tags', UPLOAD, 'origin', `+refs/heads/${branch}:refs/film-parts/origin`], { gitDir, stallMs: STALL_SECONDS * 1000, endAt: NO_FILTER_SAID, endIf: watch.soon })
+        // a fetch that this call ended, and whose end it saw, leaves no lock of git's behind (see dropShallowLock)
+        if (r.endSeen === true) dropShallowLock(gitDir)
         if (r.atWord || NO_FILTER_SAID.test(r.stderr)) {
           dropHalfPacks(gitDir)
           noFilter(shown, branch, 'ended')
