@@ -45,6 +45,17 @@ function Short([string]$text) {
   if ($text.Length -gt 220) { return $text.Substring(0, 220) }
   return $text
 }
+# the temp folder of the user by its names, and what is new there since an earlier look; beside it the folder in the
+# clone that the tool gives Chrome for its own temporary files
+function Temp-Names {
+  return @(Get-ChildItem -LiteralPath $env:TEMP -Force -ErrorAction SilentlyContinue | ForEach-Object { $_.Name })
+}
+function Temp-New([string]$when, $before) {
+  $all = @(Temp-Names)
+  $new = @($all | Where-Object { $before -notcontains $_ })
+  $own = @(Get-ChildItem -LiteralPath "$Film\out\work\t" -Force -ErrorAction SilentlyContinue | ForEach-Object { $_.Name })
+  Note "MEASURED: $when the temp folder of the user holds $($all.Count) names, $($new.Count) of them new: $(Short ($new -join ', ')). The folder out\work\t of the clone, which the tool gives Chrome for its own temporary files, holds $($own.Count): $(Short ($own -join ', '))"
+}
 function Write-Lf([string]$file, [string[]]$lines) { [System.IO.File]::WriteAllText($file, ($lines -join "`n") + "`n", $NoBom) }
 function Last-Line {
   $last = ''
@@ -247,6 +258,7 @@ $Ffmpeg = @(Lines-Of $Guide 'If a program is missing' 1 5)
 
 # step 7 and step 8, as the PC runs them: no switch of the tool's tests
 Remove-Item Env:HANDOFF_TEST -ErrorAction SilentlyContinue
+$TempAtFirst = @(Temp-Names)
 Line 'pin' '0' $PinLine "(?m)^PASS: pin $Sha engine 62116dac6f36b935 plan f2af03666bd6ac307fce62e618dae395e2b28eab2a642dec1e8edd7ffdc1e5d8$"
 if (-not $script:LastOk) {
   Note 'PROBLEM: the check of the pin did not pass, so nothing is drawn'
@@ -315,6 +327,8 @@ if (-not $script:LastOk) {
   Note 'PROBLEM: after the doctor that was ended at its limit the doctor did not pass again, so nothing is drawn'
   Leave 1
 }
+Temp-New 'after setup and the five doctors' $TempAtFirst
+$TempBeforeTest = @(Temp-Names)
 Pc-Says 'say-machine' @("After BUILDER $($script:B). $(Clock), PIN, SETUP AND DOCTOR PASSED.") $SayMachine
 
 # step 9, the short test with the film's own draw tool, and its entry with the sheets
@@ -323,6 +337,7 @@ $TestPassed = $script:LastOk
 $TestLast = Last-Line
 $Sheets = @(Get-ChildItem -LiteralPath "$Hand\test" -File -Filter 'test-sheet-*.jpg' -ErrorAction SilentlyContinue)
 Note "MEASURED: the short test took $test s; its sheets: $(($Sheets | ForEach-Object { "$($_.Name) $($_.Length) bytes" }) -join ', ')"
+Temp-New 'after the short test' $TempBeforeTest
 $word = 'FAILED'
 if ($TestPassed) { $word = 'PASSED' }
 if ($Sheets.Count -eq 3) {
@@ -401,5 +416,6 @@ Line 'approve-send-held' '1' $YesSend 'says STOP for send, and no later Builder 
 Builder-Says 'builder-go-send' 'the proof: the stop is lifted for the sending.' 'GO send'
 Line 'approve-send' '0' $YesSend '(?m)^PASS: '
 Line 'status' '0' $StatusLine 'the records stand at step 14, send'
+Temp-New 'at the end, counted from before the first line of the tool,' $TempAtFirst
 Note 'NOT RUN: step 14 of the guide, the sending. The sending tools are no part of this commit; their own proof and the rehearsal of the channel run that line.'
 Leave 0

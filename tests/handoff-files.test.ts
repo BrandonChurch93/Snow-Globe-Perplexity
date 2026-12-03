@@ -6,7 +6,9 @@ import { spawn } from 'node:child_process'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as X from '../tools/lib/handoff-machine.mjs'
 import * as Work from '../tools/lib/handoff-work.mjs'
-import { CARD_ENV, PROFILE_ENV, profileRoot, rememberBrowser, stopVerifiedProcess } from '../tools/lib/handoff-processes.mjs'
+import { pathToFileURL } from 'node:url'
+import { CARD_ENV, PROFILE_ENV, browserTemp, launchHandoffBrowser, profileRoot, rememberBrowser, stopVerifiedProcess } from '../tools/lib/handoff-processes.mjs'
+import { findBrowser } from '../tools/lib/browser.mjs'
 import { redactRecordText } from '../tools/lib/handoff-record-privacy.mjs'
 
 const roots: string[] = []
@@ -19,6 +21,76 @@ afterEach(() => {
   vi.restoreAllMocks()
   vi.unstubAllEnvs()
   for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true })
+})
+const chrome = (() => {
+  try {
+    return findBrowser()
+  } catch {
+    return ''
+  }
+})()
+
+describe("Chrome's own temporary files", () => {
+  it('lie in the clone beside the folder of the handoff, and a clone too deep for the socket of Chrome is refused where Chrome lays one', () => {
+    expect(browserTemp(path.join('r', 'film', 'out', 'work', 'handoff'))).toBe(path.join('r', 'film', 'out', 'work', 't'))
+    const at = (n: number) => path.join(path.sep + 'a'.repeat(n), 'out', 'work', 'handoff')
+    const temp = (n: number) => path.join(path.sep + 'a'.repeat(n), 'out', 'work', 't')
+    expect(temp(50)).toHaveLength(62)
+    expect(browserTemp(at(50), 'linux')).toBe(temp(50))
+    expect(() => browserTemp(at(51), 'linux')).toThrow(`this folder lies too deep for Chrome's own temporary files: ${temp(51)} has 63 bytes and Chrome can take 62 on this system`)
+    expect(browserTemp(at(46), 'darwin')).toBe(temp(46))
+    expect(() => browserTemp(at(47), 'darwin')).toThrow('has 59 bytes and Chrome can take 58 on this system')
+    expect(browserTemp(at(200), 'win32')).toBe(temp(200))
+  })
+
+  it('are given to every Chrome the handoff starts, in place of the temp folder of the user and with the rest of its environment as it was', async () => {
+    vi.stubEnv(CARD_ENV, '')
+    const work = path.join(fs.realpathSync(temporary()), 'out', 'work', 'handoff')
+    const own = browserTemp(work)
+    const names = ['TMPDIR', 'TMP', 'TEMP']
+    const before = names.map((n) => process.env[n])
+    const seen: any[] = []
+    const chromium = {
+      launch: async (o: any) => {
+        seen.push({ env: o.env, args: o.args, playwright: os.tmpdir() })
+        throw new Error('no browser in this test')
+      },
+    }
+    await expect(launchHandoffBrowser(chromium, { args: ['--one'], env: { KEPT: 'yes', TEMP: 'elsewhere' } }, profileRoot(work), work)).rejects.toThrow('no browser in this test')
+    await expect(launchHandoffBrowser(chromium, { args: ['--two'] }, profileRoot(work), work)).rejects.toThrow('no browser in this test')
+    expect(seen[0].env).toEqual({ KEPT: 'yes', TMPDIR: own, TMP: own, TEMP: own })
+    expect(seen[1].args).toEqual(['--two'])
+    expect(seen[1].env).toMatchObject({ TMPDIR: own, TMP: own, TEMP: own })
+    const rest = (env: any) => Object.fromEntries(Object.entries(env).filter(([k]) => !names.includes(k.toUpperCase())))
+    expect(rest(seen[1].env)).toEqual(rest(process.env))
+    for (const s of seen) expect(path.resolve(s.playwright)).toBe(path.resolve(profileRoot(work)))
+    expect(fs.statSync(own).isDirectory()).toBe(true)
+    expect(names.map((n) => process.env[n])).toEqual(before)
+  })
+
+  it.skipIf(!chrome)('leave an empty temp folder of the user empty when a Chrome is started and closed the way doctor, test and render start it', async () => {
+    const empty = path.join(temporary(), 'temp')
+    fs.mkdirSync(empty)
+    const work = path.resolve('out', 'work', 'handoff')
+    const script = `import fs from 'node:fs'
+import { launch } from ${JSON.stringify(pathToFileURL(path.resolve('tools', 'lib', 'browser.mjs')).href)}
+const browser = await launch()
+const page = await browser.newPage()
+await page.setContent('<canvas></canvas>')
+console.log('drew ' + await page.evaluate(() => typeof document.querySelector('canvas').getContext('webgl2')))
+console.log('while it is open ' + JSON.stringify(fs.readdirSync(${JSON.stringify(empty)})))
+await browser.close()`
+    const child = spawn(process.execPath, ['--input-type=module', '-e', script], { env: { ...process.env, [PROFILE_ENV]: profileRoot(work), [CARD_ENV]: '', TMPDIR: empty, TMP: empty, TEMP: empty }, stdio: ['ignore', 'pipe', 'pipe'] })
+    let out = ''
+    child.stdout.on('data', (d) => (out += d))
+    child.stderr.on('data', (d) => (out += d))
+    const [code] = await once(child, 'exit')
+    expect(out).toContain('drew object')
+    expect(out).toContain('while it is open []')
+    expect(code).toBe(0)
+    expect(fs.readdirSync(empty)).toEqual([])
+    expect(fs.statSync(browserTemp(work)).isDirectory()).toBe(true)
+  }, 120000)
 })
 
 

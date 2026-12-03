@@ -48,6 +48,9 @@ What it proves beside the lines themselves:
 - `check.json` holds what the sending reads, and its bytes and sums are those of the two files by the flow's own
   reading.
 - No text of the channel names the folder of the user.
+- What is new in the temp folder of the user is listed by name three times: after the doctors, after the short test
+  and at the end. Beside it stands what lies in `out\work\t` of the clone, the folder the tool gives Chrome for its
+  own temporary files. The list makes no verdict, since other programs of the machine write there too; it is read.
 
 ## How a run is read
 

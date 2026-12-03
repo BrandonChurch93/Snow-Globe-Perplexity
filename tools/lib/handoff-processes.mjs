@@ -197,9 +197,19 @@ export function cardOptions(options, env = process.env) {
   return { ...rest, channel: 'chrome', headless: false, args: [...(options.args ?? []).filter((x) => !SOFTWARE_ONLY.test(x)), '--ignore-gpu-blocklist', '--enable-gpu-rasterization', ...more] }
 }
 
-export function launchHandoffBrowser(chromium, options, wanted) {
+// Chrome's own temporary files lie in the clone as well, in out/work/t beside the handoff's folder. Elsewhere than on
+// Windows Chrome lays a socket there, and a socket's whole path is capped (104 bytes on macOS, 108 on Linux): hence
+// this short folder and not the one of the profiles, and a refusal where even this one lies too deep.
+const SOCKET = '/org.chromium.Chromium.XXXXXX/SingletonSocket'
+export function browserTemp(work, platform = process.platform) {
+  const folder = path.join(path.dirname(work), 't')
+  const room = (platform === 'darwin' ? 103 : 107) - SOCKET.length
+  if (platform !== 'win32' && Buffer.byteLength(folder) > room) throw new Error(`this folder lies too deep for Chrome's own temporary files: ${folder} has ${Buffer.byteLength(folder)} bytes and Chrome can take ${room} on this system. Lay the render folder nearer to the root of the disk`)
+  return folder
+}
+
+export function launchHandoffBrowser(chromium, options, wanted, work = rel('out', 'work', 'handoff')) {
   const launch = async () => {
-    const work = rel('out', 'work', 'handoff')
     const root = profileRoot(work)
     if (!samePath(root, wanted)) throw new Error('the handoff browser profile must be inside this clone')
     fs.mkdirSync(root, { recursive: true })
@@ -211,7 +221,9 @@ export function launchHandoffBrowser(chromium, options, wanted) {
       for (const key of temp) process.env[key] = root
       if (!samePath(root, os.tmpdir())) throw new Error('the handoff could not set the browser profile folder')
       const opts = cardOptions(options)
-      browser = await chromium.launch({ ...opts, env: opts.env ?? saved })
+      const own = browserTemp(work)
+      fs.mkdirSync(own, { recursive: true })
+      browser = await chromium.launch({ ...opts, env: { ...(opts.env ?? saved), TMPDIR: own, TMP: own, TEMP: own } })
     } finally {
       for (const key of temp) {
         if (saved[key] === undefined) delete process.env[key]
