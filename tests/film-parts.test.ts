@@ -1736,4 +1736,119 @@ describe('film-parts: nothing that is not the tool\'s own is changed or removed'
     expect(e.code).toBe(P.CODE.EXTRA)
     expect(e.message).toMatch(/holds hung-in, which is no plain file \(160000 commit\)/)
   })
+
+  it('the final name is given only where nothing stands; a short refusal of the system is tried again, and one that lasts is said in one line', async () => {
+    const { root, origin, f } = await ownOrigin()
+    const name = 'Exactly Three Parts.mp4'
+    const bytes = f.files.get(name)!
+    const call = (out: string, more: Record<string, unknown> = {}) => P.join({ repo: origin, branch: BRANCH, name, out, scratch: path.join(root, 'scratch'), patience: [1, 1, 1], ...more })
+    const beside = (out: string) => fs.readdirSync(root).filter((n) => n.startsWith(path.basename(out))).sort()
+    /** What the system says when it refuses a step: Windows gives EPERM and EBUSY while another program holds a file. */
+    const refusal = (code: string, syscall: string) => Object.assign(new Error(`${code}: the system refused, ${syscall}`), { code, syscall, errno: -1 })
+    const real = { link: fs.linkSync, unlink: fs.unlinkSync }
+    try {
+      // 1. EPERM once at the naming, and in that moment a file of the owner's appears at the target: the naming is
+      //    tried again, and that file is never written over
+      const a = path.join(root, 'a.mp4')
+      let n = 0
+      vi.spyOn(fs, 'linkSync').mockImplementation((from, to) => {
+        if (String(to) === a && n++ === 0) {
+          fs.writeFileSync(a, 'the owner\'s own file, put there this moment')
+          throw refusal('EPERM', 'link')
+        }
+        return real.link(from, to)
+      })
+      const renamed = vi.spyOn(fs, 'renameSync')
+      const e1 = await refused(call(a))
+      expect(e1.code).toBe(P.CODE.EXISTS)
+      expect(n).toBe(2)
+      // and no renaming leads to the name: renaming writes over what stands there
+      expect(renamed.mock.calls.filter(([, to]) => String(to) === a)).toEqual([])
+      expect(fs.readFileSync(a, 'utf8')).toBe('the owner\'s own file, put there this moment')
+      expect(fs.readFileSync(`${a}.unfinished`).equals(bytes)).toBe(true)
+      vi.restoreAllMocks()
+
+      // 2. EPERM once at the naming and EBUSY once at taking away the unfinished name: both tried again
+      const b = path.join(root, 'b.mp4')
+      const seen = { link: 0, unlink: 0 }
+      vi.spyOn(fs, 'linkSync').mockImplementation((from, to) => {
+        if (String(to) === b && seen.link++ === 0) throw refusal('EPERM', 'link')
+        return real.link(from, to)
+      })
+      vi.spyOn(fs, 'unlinkSync').mockImplementation((p2) => {
+        if (String(p2) === `${b}.unfinished` && seen.unlink++ === 0) throw refusal('EBUSY', 'unlink')
+        return real.unlink(p2)
+      })
+      const j2 = await call(b)
+      expect(j2).toMatchObject({ ok: true, state: 'DONE', partsFetched: 3 })
+      expect(j2.note).toBeUndefined()
+      expect(seen).toEqual({ link: 2, unlink: 2 })
+      expect(fs.readFileSync(b).equals(bytes)).toBe(true)
+      expect(beside(b)).toEqual(['b.mp4'])
+      vi.restoreAllMocks()
+
+      // 3. a refusal that lasts at the naming: one line and a code of its own, the proven file stays under its
+      //    unfinished name, and the same line later ends whole without one fetch of a part
+      const c = path.join(root, 'c.mp4')
+      vi.spyOn(fs, 'linkSync').mockImplementation((from, to) => {
+        if (String(to) === c) throw refusal('EPERM', 'link')
+        return real.link(from, to)
+      })
+      const e3 = await refused(call(c))
+      expect(e3.code).toBe(P.CODE.DISK)
+      expect(e3.code).toBe(42)
+      expect(e3.message).toMatch(/c\.mp4 could not be given its name: the system says EPERM at link, and said so 4 times/)
+      expect(e3.message).toMatch(/The proven file stays as .*c\.mp4\.unfinished/)
+      expect(e3.stack ?? '').not.toMatch(/the system refused/)
+      expect(fs.existsSync(c)).toBe(false)
+      expect(fs.readFileSync(`${c}.unfinished`).equals(bytes)).toBe(true)
+      vi.restoreAllMocks()
+      const w = watched()
+      expect(await call(c, { git: w.git })).toMatchObject({ ok: true, state: 'DONE', partsResumed: 3, partsFetched: 0 })
+      expect(w.of('fetch').length).toBe(4)
+      expect(beside(c)).toEqual(['c.mp4'])
+
+      // 4. a refusal that lasts at taking away the unfinished name: the file is whole under its name, the answer
+      //    says what stayed beside it, and the next call takes that away
+      const d = path.join(root, 'd.mp4')
+      vi.spyOn(fs, 'unlinkSync').mockImplementation((p2) => {
+        if (String(p2) === `${d}.unfinished`) throw refusal('EPERM', 'unlink')
+        return real.unlink(p2)
+      })
+      const j4 = await call(d)
+      expect(j4).toMatchObject({ ok: true, state: 'DONE', already: false })
+      expect(j4.note).toMatch(/d\.mp4\.unfinished could not be taken away \(EPERM at unlink\)\. It is a second name of the whole file and costs no room; the same line again takes it away/)
+      expect(fs.readFileSync(d).equals(bytes)).toBe(true)
+      expect(beside(d)).toEqual(['d.mp4', 'd.mp4.unfinished', 'd.mp4.unfinished.json'])
+      vi.restoreAllMocks()
+      expect(await call(d)).toMatchObject({ ok: true, state: 'DONE', already: true })
+      expect(beside(d)).toEqual(['d.mp4'])
+
+      // 5. any other refusal of the system in the middle of the work is one line with a code, not an error of the
+      //    tool; a full disk has the code of too little room
+      vi.spyOn(fs, 'fsyncSync').mockImplementation(() => {
+        throw refusal('EIO', 'fsync')
+      })
+      const e5 = await refused(call(path.join(root, 'e.mp4')))
+      expect(e5.code).toBe(P.CODE.DISK)
+      expect(e5.message).toMatch(/the system refused a step of the work \(EIO at fsync\)/)
+      vi.restoreAllMocks()
+      vi.spyOn(fs, 'writeSync').mockImplementation(() => {
+        throw refusal('ENOSPC', 'write')
+      })
+      const e6 = await refused(call(path.join(root, 'g.mp4')))
+      expect(e6.code).toBe(P.CODE.ROOM)
+      expect(e6.message).toMatch(/the disk is full \(ENOSPC at write\)/)
+      vi.restoreAllMocks()
+    } finally {
+      vi.restoreAllMocks()
+    }
+    // 6. the command says such a refusal in one line too, with no line of its own code behind it (a.mp4 is a file:
+    //    no folder can be made under it)
+    const r = cli(['join', '--repo', origin, '--branch', BRANCH, '--name', name, '--out', path.join(root, 'a.mp4', 'x', 'y.mp4')])
+    expect(r.code).toBe(42)
+    expect(r.err.trim().split('\n').length).toBe(1)
+    expect(r.err).toMatch(/^film-parts: the system refused a step of the work \(E[A-Z]+ at mkdir/)
+    expect(r.last).toMatchObject({ ok: false, code: 42 })
+  })
 })

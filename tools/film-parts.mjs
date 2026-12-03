@@ -56,7 +56,7 @@ Codes: 0 done, 2 a switch is wrong, 3 RUNNING, 10 pin check not passed, 11 check
 21 a push kept failing, 22 origin refused by a rule, 23 the branch moved, 24 the branch holds what the tool did not put there,
 30 manifest wrong, 31 no finished mark yet, 32 part missing, 33 part too many, 34 part wrong, 35 whole file wrong,
 36 the target is there already, 37 no file of that name, 38 no such branch, 39 another join is at work on the target,
-40 git missing or failed, 41 fetch failed.`
+40 git missing or failed, 41 fetch failed, 42 the system refused a step on the disk.`
 
 const WORDS = {
   send: { film: 'text', clone: 'text', repo: 'text', branch: 'text', 'part-bytes': 'count', 'push-bytes': 'count', tries: 'count', wait: 'count', gap: 'count', minutes: 'count', author: 'text', trailer: 'text' },
@@ -129,9 +129,11 @@ async function main() {
     return P.CODE.DONE
   } catch (e) {
     const known = e instanceof P.PartsError
-    const line = known ? e.message : P.redact(String(e?.stack ?? e))
-    process.stderr.write(`film-parts: ${line}\n`)
-    say(JSON.stringify({ tool: P.NAME, version: P.VERSION, word, ...(known ? e.more : {}), ok: false, code: known ? e.code : P.CODE.ERROR, error: known ? e.message : P.redact(String(e?.message ?? e)) }))
+    // an error of the tool itself is one line too; where it arose stands in the last line of JSON, not on the error output
+    const error = known ? e.message : `an error of the tool itself: ${P.redact(String(e?.message ?? e)).replace(/\s+/g, ' ')}. Nothing that origin holds is lost; call the same line again, and hand on the last line of the output if it says the same`
+    process.stderr.write(`film-parts: ${error}\n`)
+    const where = known ? {} : { where: P.redact(String(e?.stack ?? '')).split('\n').slice(1, 9).map((l) => l.trim()) }
+    say(JSON.stringify({ tool: P.NAME, version: P.VERSION, word, ...(known ? e.more : {}), ok: false, code: known ? e.code : P.CODE.ERROR, error, ...where }))
     return known ? e.code : P.CODE.ERROR
   }
 }

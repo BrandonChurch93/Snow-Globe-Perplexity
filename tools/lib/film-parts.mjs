@@ -103,6 +103,7 @@ export const CODE = {
   BUSY: 39,
   GIT: 40,
   FETCH: 41,
+  DISK: 42,
 }
 
 export class PartsError extends Error {
@@ -117,6 +118,39 @@ export class PartsError extends Error {
 /** @returns {never} */
 const fail = (code, line, more) => {
   throw new PartsError(code, line, more)
+}
+
+/** How long a step on the disk waits before it is tried again when the system refuses it for a moment, in ms. */
+export const PATIENCE_MS = [50, 100, 200, 400, 800, 1600]
+const SHORT = new Set(['EPERM', 'EBUSY', 'EACCES'])
+/**
+ * A step on the disk that the system may refuse for a moment: Windows answers EPERM, EBUSY or EACCES while another
+ * program (a scanner, an indexer) holds the file. It is tried again after short waits. A refusal that lasts is
+ * thrown on, with the number of tries it was given.
+ * @template T @param {() => T} step @param {number[]} [waits] @returns {T}
+ */
+function patient(step, waits = PATIENCE_MS) {
+  for (let i = 0; ; i++) {
+    try {
+      return step()
+    } catch (e) {
+      if (!SHORT.has(e?.code) || i >= waits.length) {
+        if (e && typeof e === 'object') e.tries = i + 1
+        throw e
+      }
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, waits[i])
+    }
+  }
+}
+/**
+ * A refusal of the system (a full disk, a file that another program holds, a folder that cannot be made) as one
+ * line with a code of its own, not as an error of the tool. Anything else is handed on as it is.
+ */
+function asRefusal(e) {
+  if (e instanceof PartsError || !e || typeof e.code !== 'string' || typeof e.syscall !== 'string') return e
+  const at = `${e.code} at ${e.syscall}${typeof e.path === 'string' ? ` ${e.path}` : ''}`
+  if (e.code === 'ENOSPC') return new PartsError(CODE.ROOM, `the disk is full (${at}). Make room and call the same line again: it goes on from where it stands`)
+  return new PartsError(CODE.DISK, `the system refused a step of the work (${at}). Nothing that was proven is lost. Set that right and call the same line again`)
 }
 
 /** An address or a line of git without the name and password that may stand in it. */
@@ -1281,9 +1315,9 @@ function takeMark(mark, out, isAlive = alive) {
       return () => {
         HELD.delete(mark)
         try {
-          if (fs.readFileSync(mark, 'utf8') === mine) fs.unlinkSync(mark)
+          if (fs.readFileSync(mark, 'utf8') === mine) patient(() => fs.unlinkSync(mark))
         } catch {
-          // it is gone already
+          // it is gone already, or it stays: then it names a process that has ended, and the next call takes it over
         }
       }
     } catch (e) {
@@ -1317,7 +1351,7 @@ function takeMark(mark, out, isAlive = alive) {
     // aside under a name of this call's own and read again there. A mark that another call took meanwhile goes back.
     const aside = `${mark}.${process.pid}-${round}.gone`
     try {
-      fs.renameSync(mark, aside)
+      patient(() => fs.renameSync(mark, aside))
     } catch (e) {
       if (e?.code === 'ENOENT') continue
       throw e
@@ -1335,7 +1369,7 @@ function takeMark(mark, out, isAlive = alive) {
         if (e?.code !== 'EEXIST' && !fs.existsSync(mark)) fs.renameSync(aside, mark)
       }
     }
-    fs.rmSync(aside, { force: true })
+    fs.rmSync(aside, { force: true, maxRetries: 10, retryDelay: 100 })
   }
   return fail(CODE.BUSY, `the mark ${mark} changed hands again and again; other joins are at work on ${out}. Call the same line again when they have ended`, { mark })
 }
@@ -1505,6 +1539,8 @@ export async function sums(o) {
     }
     const all = files.every((f) => f.wholeProven)
     return { tool: NAME, version: VERSION, word: 'sums', ok: all && s.finished, state: all && s.finished ? 'DONE' : 'UNDER WAY', branch: o.branch, ...about(s), files, parts: s.manifest.parts, partsProven: files.reduce((a, f) => a + f.partsProven, 0), bytes: s.manifest.bytes, partsFetched, peakScratchBytes: peak, filter: s.filter, kept: o.keepScratch ? scratch : null, leftoversRemoved, seconds: Math.round((Date.now() - started) / 100) / 10 }
+  } catch (e) {
+    throw asRefusal(e)
   } finally {
     if (!o.keepScratch) remove(scratch)
   }
@@ -1558,8 +1594,8 @@ export async function join(o) {
           try {
             const a = look(unfinished)
             const b = look(out)
-            if (a && b && a.isFile() && b.isFile() && a.ino === b.ino && a.dev === b.dev) fs.unlinkSync(unfinished)
-            if (!look(unfinished) && readRecord(record, mine) === 'own') fs.unlinkSync(record)
+            if (a && b && a.isFile() && b.isFile() && a.ino === b.ino && a.dev === b.dev) patient(() => fs.unlinkSync(unfinished), o.patience)
+            if (!look(unfinished) && readRecord(record, mine) === 'own') patient(() => fs.unlinkSync(record), o.patience)
           } finally {
             back()
           }
@@ -1676,37 +1712,49 @@ export async function join(o) {
     const moved = () => fail(CODE.WHOLE, `${unfinished} is no longer the file this call wrote and proved: another hand changed it while the join ran. No final name is given; nothing more is touched`)
     const still = look(unfinished)
     if (!still || still.ino !== back.ino || still.dev !== back.dev) moved()
-    let linked = false
+    // THE NAME. It is given by a second name for the proven file (a hard link), which the system makes only where
+    // nothing stands: so a file that appeared at the target meanwhile is never written over. There is no other way
+    // to the name here, and no renaming, which writes over what stands there.
     try {
-      fs.linkSync(unfinished, out)
-      linked = true
+      patient(() => fs.linkSync(unfinished, out), o.patience)
     } catch (e) {
-      if (e.code === 'EEXIST') fail(CODE.EXISTS, `${out} appeared meanwhile; it is not written over. The proven file stays as ${unfinished}`)
+      if (e?.code === 'EEXIST') fail(CODE.EXISTS, `${out} appeared meanwhile; it is not written over. The proven file stays as ${unfinished}`)
+      const times = e?.tries ?? 1
+      fail(CODE.DISK, `${out} could not be given its name: the system says ${e?.code} at ${e?.syscall ?? 'link'}, and said so ${times} ${times === 1 ? 'time' : 'times'}. The name is given by a second name for the proven file, never by writing over what stands there; a disk that knows no second names (exFAT, FAT32) cannot take a join. The proven file stays as ${unfinished}: call the same line again, and if it says the same, name an --out on another disk`, { unfinished })
     }
-    if (linked) {
-      const named = look(out)
-      if (!named || named.ino !== back.ino || named.dev !== back.dev) {
-        // the name went to a file that took the unfinished one's place in that very moment: the name is taken
-        // back while that file still has its own, so that nothing is lost and nothing unproven carries the name
-        const other = look(unfinished)
-        if (named && other && named.ino === other.ino && named.dev === other.dev) {
-          try {
-            fs.unlinkSync(out)
-          } catch {
-            // it stays; the line says what it is
-          }
+    const named = look(out)
+    if (!named || named.ino !== back.ino || named.dev !== back.dev) {
+      // the name went to a file that took the unfinished one's place in that very moment: the name is taken
+      // back while that file still has its own, so that nothing is lost and nothing unproven carries the name
+      const other = look(unfinished)
+      if (named && other && named.ino === other.ino && named.dev === other.dev) {
+        try {
+          fs.unlinkSync(out)
+        } catch {
+          // it stays; the line says what it is
         }
-        moved()
       }
-      fs.unlinkSync(unfinished)
-    } else {
-      // a file system without hard links: the name is given by renaming, when nothing stands there
-      if (fs.existsSync(out)) fail(CODE.EXISTS, `${out} appeared meanwhile; it is not written over. The proven file stays as ${unfinished}`)
-      fs.renameSync(unfinished, out)
+      moved()
     }
-    // the record goes with the unfinished name it spoke of
-    if (readRecord(record, mine) === 'own') fs.unlinkSync(record)
+    // the unfinished name and its record go. If the system holds one of them, the file is whole all the same: the
+    // answer says what stayed, and the next call of the same line takes it away
+    const stayed = []
+    try {
+      patient(() => fs.unlinkSync(unfinished), o.patience)
+    } catch (e) {
+      stayed.push(`${unfinished} could not be taken away (${e?.code} at ${e?.syscall ?? 'unlink'}). It is a second name of the whole file and costs no room; the same line again takes it away`)
+    }
+    if (!stayed.length) {
+      try {
+        if (readRecord(record, mine) === 'own') patient(() => fs.unlinkSync(record), o.patience)
+      } catch (e) {
+        stayed.push(`${record} could not be taken away (${e?.code} at ${e?.syscall ?? 'unlink'}); the same line again takes it away`)
+      }
+    }
+    if (stayed.length) return answer({ ok: true, state: 'DONE', already: false, partsResumed: resumed, partsFetched: proven - resumed, ...room, note: stayed.join(' ') })
     return answer({ ok: true, state: 'DONE', already: false, partsResumed: resumed, partsFetched: proven - resumed, ...room })
+  } catch (e) {
+    throw asRefusal(e)
   } finally {
     giveBack()
     if (!o.keepScratch) remove(scratch)
