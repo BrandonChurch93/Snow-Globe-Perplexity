@@ -1,0 +1,98 @@
+# Order 584, Ruling 598 point 6: one question on a hosted Windows machine, with an answer in a few minutes, so
+# that the long proof (parts proof 584, on rehearsal/584-windows) need not be run for it. A fetch with --depth
+# holds git's lock shallow.lock in its git folder while its pack arrives. On Linux that file stays when the
+# fetch is ended hard, and every later fetch there stops at it (measured 5 times of 5, git 2.53.0). film-parts
+# ends a fetch on Windows by taskkill /T /F. Does the lock stay there too, does the next fetch stop at it, and
+# does Windows let that file go while the git that holds it still runs? .github/parts-proof-584/lockleft.mjs
+# says what it does. It starts git alone, not the tool.
+# This flow lives on this rehearsal branch alone and never reaches main. It starts on a push to this one branch,
+# has no timer, uses no secret and writes nothing to origin.
+# Every step goes on after a failure and the jobs end green: a red run sends a mail. What was found stands in
+# the log, in the summary of the job and in its artifact, as lines that begin with MEASURED or PROBLEM.
+# A hosted machine is not the owner's PC: what is measured here is measured on this machine.
+name: parts lock 584
+
+on:
+  push:
+    branches: ['rehearsal/584-windows-lock']
+
+concurrency:
+  group: parts-lock-584
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  lock:
+    name: windows-lock
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: the lock of git after a hard end (git as this machine finds it)
+        continue-on-error: true
+        timeout-minutes: 15
+        shell: bash
+        run: |
+          OUT="$(cygpath -u "$RUNNER_TEMP")/parts-lock-584"
+          mkdir -p "$OUT"
+          command -v git
+          node .github/parts-proof-584/lockleft.mjs 5 3 2>&1 | tee "$OUT/lockleft.txt"
+          { echo '```'; cut -c1-900 "$OUT/lockleft.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit 0
+      - name: what was found, as files
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-lock
+          path: ${{ runner.temp }}/parts-lock-584/*.txt
+          if-no-files-found: warn
+
+  # the same where the name git gives the small starter of Git for Windows, as on a PC: under cmd, where the
+  # path is as it is set (bash of Git for Windows puts the folder of the real git first)
+  lock-starter:
+    name: windows-lock-starter
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: the starter of Git for Windows first
+        shell: bash
+        run: echo 'C:\Program Files\Git\cmd' >> "$GITHUB_PATH"
+      - name: the lock of git after a hard end (git is the starter)
+        continue-on-error: true
+        timeout-minutes: 15
+        shell: cmd
+        run: |
+          if not exist "%RUNNER_TEMP%\parts-lock-584" mkdir "%RUNNER_TEMP%\parts-lock-584"
+          where git
+          node .github/parts-proof-584/lockleft.mjs 5 3 > "%RUNNER_TEMP%\parts-lock-584\lockleft.txt" 2>&1
+          type "%RUNNER_TEMP%\parts-lock-584\lockleft.txt"
+          exit /b 0
+      - name: what was found, in the summary
+        if: always()
+        continue-on-error: true
+        shell: bash
+        run: |
+          { echo '```'; cut -c1-900 "$(cygpath -u "$RUNNER_TEMP")/parts-lock-584/lockleft.txt" 2> /dev/null; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit 0
+      - name: what was found, as files
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-lock-starter
+          path: ${{ runner.temp }}/parts-lock-584/*.txt
+          if-no-files-found: warn
