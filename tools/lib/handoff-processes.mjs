@@ -130,6 +130,20 @@ export function endRememberedBrowsers(work) {
 
 // Only the handoff uses this branch. It keeps Playwright's normal, temporary browser context and flags.
 let launchTail = Promise.resolve()
+export const CARD_ENV = 'SHOWCASE_HANDOFF_CARD'
+const SOFTWARE_ONLY = /^--(use-angle=|use-gl=|enable-unsafe-swiftshader$|disable-gpu-rasterization$|ignore-gpu-blocklist$)/
+
+/**
+ * The film's own drawing tool knows no word for a graphics card: it starts its pinned browser with the software flags.
+ * With the handoff's switch set, the same launch starts the installed Chrome on the card, as a --local run does.
+ */
+export function cardOptions(options, env = process.env) {
+  if (env[CARD_ENV] !== '1' || !options.executablePath) return options
+  const { executablePath, env: launchEnv, ...rest } = options
+  const more = String(env.SHOWCASE_LOCAL_ARGS ?? '').split(/\s+/).filter(Boolean)
+  return { ...rest, channel: 'chrome', headless: false, args: [...(options.args ?? []).filter((x) => !SOFTWARE_ONLY.test(x)), '--ignore-gpu-blocklist', '--enable-gpu-rasterization', ...more] }
+}
+
 export function launchHandoffBrowser(chromium, options, wanted) {
   const launch = async () => {
     const work = rel('out', 'work', 'handoff')
@@ -143,7 +157,8 @@ export function launchHandoffBrowser(chromium, options, wanted) {
     try {
       for (const key of temp) process.env[key] = root
       if (!samePath(root, os.tmpdir())) throw new Error('the handoff could not set the browser profile folder')
-      browser = await chromium.launch({ ...options, env: options.env ?? saved })
+      const opts = cardOptions(options)
+      browser = await chromium.launch({ ...opts, env: opts.env ?? saved })
     } finally {
       for (const key of temp) {
         if (saved[key] === undefined) delete process.env[key]
