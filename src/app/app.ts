@@ -632,9 +632,10 @@ export function startApp(d: AppDeps): AppBridge {
       }
       // The still lies at the farthest stop. A view that was nearer comes back to it in one move (src/app/zoom.ts): the
       // glass of the still is where `placeStill` has just laid it. A film or the loop was never nearer and nothing moves.
+      // The watch is told when the still has come: the page is not loaded again in the middle of its way.
       const w = app.clientWidth || window.innerWidth
       const h = app.clientHeight || window.innerHeight
-      zoom.home(document.getElementById('first'), () => framingOfRig(liveRig(painter.width / Math.max(1, painter.height), 0, 0, roomUnder(h, bar, w)), w, h).globe, w, h, reduce.matches)
+      d.context?.hold(zoom.home(document.getElementById('first'), () => framingOfRig(liveRig(painter.width / Math.max(1, painter.height), 0, 0, roomUnder(h, bar, w)), w, h).globe, w, h, reduce.matches))
       delete canvas.dataset.live
       tell()
       return season

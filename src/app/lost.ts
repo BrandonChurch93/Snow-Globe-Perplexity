@@ -10,7 +10,8 @@
  * the same way, with its words at once, and is loaded once, the wait after the browser says that the network is back.
  * And a browser may say that it is on a network where nothing answers: right before its one load, and only there, the
  * page asks for its own address, and makes the load when anything answers. Where nothing does it stays in the same way
- * again and asks from time to time.
+ * again and asks from time to time. A still that is on its way to its place when the context comes back is waited
+ * for: the page asks and loads when the still has come (`hold`).
  */
 
 /** How long a page that is shown waits for its context before it is loaded again without one. A browser that gives a context back does so within a second or two. */
@@ -23,6 +24,11 @@ export const MEMORY = 'globe:loaded-after-loss'
 export const ANSWER_MS = 4000
 /** From one such request to the next, while none is answered and the page is shown. */
 export const STEP_MS = 15_000
+/**
+ * How long at most a page that is shown waits for a still that is on its way to its place (`hold`). The move the app
+ * makes is 600 ms long (src/app/zoom.ts), and a browser that is busy with the lost context begins it late.
+ */
+export const HOLD_MS = 2000
 
 const COMPLETION_STATUS_KHR = 0x91b1
 
@@ -98,6 +104,10 @@ export class ContextWatch {
   /** Nothing answered the last request: the page asks again, step by step, while it is shown. */
   private unanswered = false
   private step: number | null = null
+  /** The still is on its way to its place (`hold`): no request and no load is made before it has come. */
+  private held = false
+  /** The limit of that wait that counts: one that was set before the tab was hidden counts no more. */
+  private span = 0
 
   /** The listeners go on the canvas before the renderer is made: they are heard first, and three's own are not heard at all. */
   constructor(
@@ -127,6 +137,41 @@ export class ContextWatch {
   answerWith(answer: LossAnswer): void {
     this.answer = answer
     if (this.lost) this.begin()
+  }
+
+  /**
+   * The app says that the still it has just laid is on its way to its place, and `come` settles when it has come: a
+   * view that was nearer than the still's own comes back to it in one move (src/app/app.ts, `stand`). A browser that
+   * gives the context back at once would have the page loaded in the middle of that way, and the page that opens
+   * shows the still at its own size: a jump from a size on the way. So the request and the load wait until the still
+   * has come, and the page then goes on from where it stands. A move that never ends holds a page that is shown no
+   * longer than `HOLD_MS`. Nothing else waits: a page that stays says its words at once, and the wait for a context
+   * that does not come back runs meanwhile.
+   */
+  hold(come: PromiseLike<unknown> | null): void {
+    if (this.held || !come) return
+    this.held = true
+    const on = (): void => this.free()
+    void come.then(on, on)
+    this.bound()
+  }
+
+  /** The still has come, or its limit is over: the page goes on from where it stands. */
+  private free(): void {
+    if (!this.held) return
+    this.held = false
+    this.move()
+  }
+
+  /**
+   * The limit of the wait for the still. A hidden tab draws nothing, and its still moves when the tab is shown: the
+   * limit is counted while the tab is shown, and anew each time it is shown.
+   */
+  private bound(): void {
+    const span = ++this.span
+    this.page.setTimeout(() => {
+      if (span === this.span && this.page.document.visibilityState !== 'hidden') this.free()
+    }, HOLD_MS)
   }
 
   /**
@@ -203,6 +248,8 @@ export class ContextWatch {
       if (!soon) this.listen()
       return
     }
+    // The still is on its way (`hold`): the page comes this way again when it has come.
+    if (this.held) return void (this.over = false)
     this.ask()
   }
 
@@ -283,8 +330,12 @@ export class ContextWatch {
     this.step = null
   }
 
-  /** The tab is shown or hidden. A page that got no answer counts no step while it is hidden, and asks again when it is shown. */
+  /**
+   * The tab is shown or hidden. A page that got no answer counts no step while it is hidden, and asks again when it is
+   * shown. A still that is on its way when the tab is shown is given its limit anew (`bound`).
+   */
   private seen(): void {
+    if (this.held && this.page.document.visibilityState !== 'hidden') this.bound()
     if (!this.unanswered) return this.move()
     if (this.page.document.visibilityState === 'hidden') return this.rest()
     this.beat()

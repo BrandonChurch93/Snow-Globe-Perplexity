@@ -295,17 +295,23 @@ export class Zoom {
    * page that is loaded again opens there. So the still is laid where it belongs, and its layer begins enlarged about
    * the glass, as large as the near view held it, and comes to its own size: one move back, not a jump between two
    * sizes. With reduced motion it stands at its own size at once. `own` says where the still holds the glass; it is
-   * asked only when there is a way to go.
+   * asked only when there is a way to go. What comes back settles when the still has come to its place, and is null
+   * where nothing moves: the page is not loaded again before then (`hold`, src/app/lost.ts). A load in the middle
+   * of the way would leave the still at one size and open the page at another. It is the move's own end and not a
+   * count of its length: a browser that is busy with the lost context starts the move late.
    */
-  home(layer: HTMLElement | null, own: () => { cx: number; cy: number; r: number }, width: number, height: number, still: boolean): void {
+  home(layer: HTMLElement | null, own: () => { cx: number; cy: number; r: number }, width: number, height: number, still: boolean): PromiseLike<unknown> | null {
     const from = this.seen && this.share > 0 ? glassOn(this.seen, width, height) : null
     this.reset()
-    if (!layer || !from || still || typeof layer.animate !== 'function') return
+    if (!layer || !from || still || typeof layer.animate !== 'function') return null
     const to = own()
     const s = from.r / to.r
-    if (!(s > 1.01) || !Number.isFinite(s)) return
+    if (!(s > 1.01) || !Number.isFinite(s)) return null
     layer.style.transformOrigin = '0 0'
-    layer.animate([{ transform: `matrix(${s},0,0,${s},${from.cx - s * to.cx},${from.cy - s * to.cy})` }, { transform: 'matrix(1,0,0,1,0,0)' }], { duration: ZOOM.homeMs, easing: ZOOM.homeEase })
+    const move = layer.animate([{ transform: `matrix(${s},0,0,${s},${from.cx - s * to.cx},${from.cy - s * to.cy})` }, { transform: 'matrix(1,0,0,1,0,0)' }], { duration: ZOOM.homeMs, easing: ZOOM.homeEase }) as Animation | undefined
+    return new Promise<void>((come) => {
+      if (move) move.onfinish = move.oncancel = (): void => come()
+    })
   }
 }
 
