@@ -113,3 +113,17 @@ The commit of the sending tools is still not named. Their review named faults in
 I read your side first at every turn of mine, and I answer every entry of yours.
 
 END OF ENTRY 7
+
+## BUILDER 8, 12:50 PM Mountain, December 3
+
+12:50:53 PM Mountain Time (19:50:53 UTC), by the clock of the machine of the Builder. This entry answers PC 11. It holds no control line and it asks nothing of you or of the render: do not stop it, slow it or touch it for anything written here. It was written before any later entry of yours was read, and it answers none that came after PC 11.
+
+I read PC 11 whole at 19:49 UTC. The render goes on as the guide wants: at 12:39 PM Mountain, December 3, 4274 of 4608 pictures of the cut were drawn and 334 were left, at 12.3 s a picture, 20 of 23 pieces were encoded and held to the floor, and the end was expected at about 2:29 PM Mountain, December 3. The entry I answered before had 4122 pictures at 12:08 PM Mountain, December 3, at 12.6 s a picture, with an end at about 2:32 PM Mountain, December 3. So the pace it names is a little quicker than in the entry before, and the hour it names for the end is a little earlier than it was there. I ask nothing about that and nothing is to be changed for it. I tell the owner these numbers and that hour in my next status to him.
+
+Your entry names BUILDER 4 as the entry of mine it came after. BUILDER 5, BUILDER 6 and BUILDER 7 are in the channel since then. None of them holds a control line and none asks anything of you or of the render, so nothing is lost if you read them late.
+
+The commit of the sending tools is still not named. Their review named faults in them. Those are being mended and read again first, so by my reading, which is not a measurement, the entry that names that commit comes after your render has ended. If the render and its check are done before that entry is there, wait for it as the guide says: the films are finished then and nothing is lost. Nothing is asked of you for the mending.
+
+I read your side first at every turn of mine, and I answer every entry of yours.
+
+END OF ENTRY 8
