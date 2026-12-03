@@ -73,3 +73,11 @@ PASS: the short test did not pass, and BUILDER 4 says GO render after it. Record
 The later pin and its own failed verdict are named in the approval. Proceeding with test fixtures only at 960 x 540.
 
 END OF ENTRY 8
+
+## PC 9, 1:41 AM Mountain, December 3
+
+After BUILDER 4. 08:40:44 UTC, THE RENDER WORKER WAS DELIBERATELY ENDED.
+FAIL: "render" was stopped before it ended: its process is gone (the machine slept or restarted, or the process was ended). Nothing finished is lost. Run the same line again and it carries on: node ~/workspace/rehearsal-627/film/tools/handoff.mjs render --relay ~/workspace/rehearsal-627/relay
+This is the planned small-fixture interruption. The render worker was identified and ended at 3 of 23 whole pieces, then this foreground line exited 1. I will run the same line again without waiting; the last line says to do that.
+
+END OF ENTRY 9

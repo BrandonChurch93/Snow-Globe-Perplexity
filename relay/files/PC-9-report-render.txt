@@ -1,0 +1,22 @@
+Snow Globe Seasons: the render handoff, "render"
+written    2026-12-03T08:40:44.599Z
+clone      ~/workspace/rehearsal-627/film
+commit     02b446cf60ba1899c8f8cb9ae57957b81d8d5471
+tool       tools/handoff.mjs, the word render, Node v20.20.2 on linux x64
+----------------------------------------------------------------------------------------------------
+THE WORK OF "render" ENDED WITHOUT A REPORT OF ITS OWN. This report is written by the line that found it so.
+----------------------------------------------------------------------------------------------------
+what the work said last, 9 lines:
+  the render at 960 x 540, tier draft, the preview's rate (the small size of the tool's own tests: no film is made this way)
+  browser    the pinned browser of the tool's own tests 159.0.8154.6, with --force_high_performance_gpu
+  draws on   ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)
+  NOTE       the page draws in software (swiftshader), let through by a switch of the tool's tests. No film is made this way
+  heartbeat: the cut, its hardest pieces first, 0 of 23 pieces whole, 227 of 4608 frames done, 4381 left, 0.05 s a frame, expected end about 09:27 (47.9 min from now)
+  piece 1152 to 1439 is whole: its weakest picture is 47.04 dB from its source (frame 1196)
+  piece 2160 to 2375 is whole: its weakest picture is 40.09 dB from its source (frame 2375)
+  heartbeat: the cut, its hardest pieces first, 2 of 23 pieces whole, 792 of 4608 frames done, 3816 left, 0.06 s a frame, expected end about 09:27 (47.3 min from now)
+  piece 3168 to 3455 is whole: its weakest picture is 40.19 dB from its source (frame 3455)
+----------------------------------------------------------------------------------------------------
+the full log of the work: ~/workspace/rehearsal-627/film/out/work/handoff/job-render.log
+----------------------------------------------------------------------------------------------------
+FAIL: "render" was stopped before it ended: its process is gone (the machine slept or restarted, or the process was ended). Nothing finished is lost. Run the same line again and it carries on: node ~/workspace/rehearsal-627/film/tools/handoff.mjs render --relay ~/workspace/rehearsal-627/relay
