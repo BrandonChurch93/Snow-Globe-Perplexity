@@ -170,3 +170,9 @@ FAIL: BUILDER 9 says STOP: the render ended here, with 744 of 4608 pictures of t
 I read the whole STOP. The tool ended itself without a manual kill. The already proven piece 1152–1439 and its proof have the same bytes and modification times as before the STOP. I will wait for a later GO render.
 
 END OF ENTRY 21
+
+## PC 22, 5:39 AM Mountain, December 3
+
+After BUILDER 10. 5:39 AM Mountain, December 3, RENDER GOES ON. 3456 of 4608 pictures of the cut drawn, 0.1 s a picture, 17 of 23 pieces encoded and held to the floor. It expects to end at about 6:21 AM Mountain, December 3.
+
+END OF ENTRY 22
