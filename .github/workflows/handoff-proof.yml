@@ -98,7 +98,7 @@ jobs:
     timeout-minutes: 240
     env:
       PROOF_MODE: render
-      PROOF_EXPECT: kickoff-1,kickoff-3,kickoff-4,kickoff-5,kickoff-6,kickoff-7,kickoff-8,channel-made,kickoff-2,gate,film-init,film-autocrlf,film-remote,film-fetch,film-checkout,npm-ci,build,build-mark,film-clean,builder-pin,wait-pin,pin-fetch,pin-checkout,pin,setup,doctor-first,ffmpeg-folder,ffmpeg-download,ffmpeg-sum,ffmpeg-unpack,ffmpeg-version,doctor-without-a-card,doctor,doctor-ended-at-its-limit,doctor-after-the-limit,say-machine,test,say-test,approve-render,render-started,builder-stop,render-stopped,wait-stop,say-stopped,render-held,builder-go-render,render,say-render,check,say-check,approve-send-held,builder-go-send,approve-send,status
+      PROOF_EXPECT: chrome-folders-first,kickoff-1,kickoff-3,kickoff-4,kickoff-5,kickoff-6,kickoff-7,kickoff-8,channel-made,kickoff-2,gate,chrome-folders-before,first-doctor,film-init,film-autocrlf,film-remote,film-fetch,film-checkout,npm-ci,build,build-mark,film-clean,builder-pin,wait-pin,pin-fetch,pin-checkout,pin-unfilled,pin,setup,doctor-first,ffmpeg-folder,ffmpeg-download,ffmpeg-sum,ffmpeg-unpack,ffmpeg-version,doctor-without-a-card,doctor,doctor-ended-at-its-limit,doctor-after-the-limit,say-machine,test,say-test,builder-word,approve-render,render-started,render-names-the-word,builder-stop,render-stopped,wait-stop,say-stopped,render-held,builder-go-render,builder-word-again,render,say-render,check,say-check,approve-send-held,builder-go-send,approve-send,status,chrome-folders-after
     steps:
       - name: the helpers of the proof
         continue-on-error: true

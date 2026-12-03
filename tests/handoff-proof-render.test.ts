@@ -41,10 +41,11 @@ describe('the render job in the workflow', () => {
     expect(code).toContain('\n      PROOF_JOBS: windows-stage-zero,windows-render\n')
     const wanted = (/\n      PROOF_EXPECT: (.*)/.exec(job)?.[1] ?? '').split(',')
     const ran = [...new Set([...flow.matchAll(/\b(?:Line|Builder-Says|Pc-Says) ['"]([a-z0-9$-]+)['"]/g)].map((m) => m[1]))]
-    expect(ran[0]).toBe('kickoff-$i')
+    expect(ran.slice(0, 2)).toEqual(['chrome-folders-first', 'kickoff-$i'])
     // one Builder entry is written only after a short test that failed, so the job cannot want it
     expect(ran).toContain('builder-go-after-the-test')
-    expect(wanted).toEqual([...[1, 3, 4, 5, 6, 7, 8].map((n) => `kickoff-${n}`), ...ran.slice(1).filter((n) => n !== 'builder-go-after-the-test')])
+    expect(wanted).toEqual(ran.flatMap((n) => (n === 'kickoff-$i' ? [1, 3, 4, 5, 6, 7, 8].map((k) => `kickoff-${k}`) : n === 'builder-go-after-the-test' ? [] : [n])))
+    expect(wanted).toHaveLength(62)
     expect(flow.trimEnd().split('\n').at(-1)).toBe('Leave 0')
     expect(flow).toContain("if ($code -eq 0) { Note 'the flow ran to its end' }")
   })
@@ -55,6 +56,7 @@ describe('the render job in the workflow', () => {
       'Kickoff: - 1',
       'Page: To write an entry 1',
       'Page: To wait 1',
+      'Page: What you do on the kickoff alone 1',
       'Readme: What you do on the kickoff alone 3',
       'Page: When a Builder entry names a commit 1',
       'Guide: Step 7. The check of the pin 1',
@@ -121,13 +123,17 @@ describe('the render job in the workflow', () => {
 
   it("goes through the steps in the guide's order, with a stop in the middle of the render and the list of processes after each ended call", () => {
     const order = [
+      "Line 'chrome-folders-first'",
       "Line \"kickoff-$i\"",
       "Line 'channel-made'",
       "Line 'kickoff-2'",
       "Pc-Says 'gate'",
+      "Line 'chrome-folders-before'",
+      "Line 'first-doctor'",
       "Line 'film-init'",
       "Builder-Says 'builder-pin'",
       "Line 'pin-checkout'",
+      "Line 'pin-unfilled'",
       "Line 'pin'",
       "Line 'setup'",
       "Line 'doctor-first'",
@@ -140,13 +146,16 @@ describe('the render job in the workflow', () => {
       "Pc-Says 'say-machine'",
       "Line 'test'",
       "Pc-Says 'say-test'",
+      "Builder-Says 'builder-word'",
       "Line 'approve-render'",
       "Line 'render-started'",
+      "Line 'render-names-the-word'",
       "Builder-Says 'builder-stop'",
       "Line 'render-stopped'",
       "Left-After 'render-stopped'",
       "Line 'render-held'",
       "Builder-Says 'builder-go-render'",
+      "Builder-Says 'builder-word-again'",
       "Line 'render'",
       "Left-After 'render'",
       "Line 'check'",
@@ -154,6 +163,7 @@ describe('the render job in the workflow', () => {
       "Builder-Says 'builder-go-send'",
       "Line 'approve-send'",
       "Line 'status'",
+      "Line 'chrome-folders-after'",
       'NOT RUN: step 14 of the guide',
     ].map(at)
     expect(order).toEqual([...order].sort((a, b) => a - b))
@@ -169,6 +179,8 @@ describe('the render job in the workflow', () => {
     expect(at("Line 'render-stopped'")).toBeLessThan(at("(Stop-Sampler $watch 'render-stopped')"))
     // another Chrome is started before the first line of Claude Code
     expect(at('$script:Other = Start-Process')).toBeLessThan(at('$Kick = @(Lines-Of'))
+    // and the folders of the installed Chrome are listed before this flow starts that Chrome
+    expect(at("Line 'chrome-folders-first'")).toBeLessThan(at('$script:Other = Start-Process'))
   })
 
   it("sets the switches of the tool's tests to words the tool knows, and none where the PC's own lines are proven", () => {
@@ -224,7 +236,7 @@ describe('the render job in the workflow', () => {
 
   it("holds a line of the two tools against its last line, and a row above it by a word of its own", () => {
     expect(at('$script:LastLineDecides = $true')).toBeLessThan(at('$Kick = @(Lines-Of'))
-    expect(helper).toContain("if ($Must -and $script:LastLineDecides -and $Cmd -match 'tools[\\\\/](handoff|relay)\\.mjs') {")
+    expect(helper).toContain("if ($Must -and $script:LastLineDecides -and $Cmd -match 'tools[\\\\/](handoff|relay|relay-doctor)\\.mjs') {")
     expect(helper).toContain('$last = "(the last line does not say: $Must) $last"')
     expect(helper).toContain('$last = "(the output does not say: $Above) $last"')
     // the flows of stage zero hold a line against its whole output, as they ran
@@ -233,11 +245,68 @@ describe('the render job in the workflow', () => {
     expect(flow).toContain("Line 'doctor' '0' $Machine[1] '(?m)^PASS: ' -Above '\\(the folder programs of the render\\), the picture encoder libx264 yes, the sound encoder aac yes'")
     expect(flow.match(/ -Above '/g)).toHaveLength(1)
     // every line of the two tools says what it must: none is run for its exit code alone
-    const calls = flow.split('\n').filter((l) => /^\s*(?:\$\w+ = Timed \{ )?Line '/.test(l) && /\$(?:Machine|PinLine|TestLine|YesRender|RenderLine|CheckLine|YesSend|StatusLine|Wait)\b|relay\.mjs/.test(l))
-    expect(calls).toHaveLength(20)
+    const calls = flow.split('\n').filter((l) => /^\s*(?:\$\w+ = Timed \{ )?Line '/.test(l) && /\$(?:Machine|PinLine|PinBlank|FirstDoctor|TestLine|YesRender|RenderLine|CheckLine|YesSend|StatusLine|Wait)\b|relay\.mjs/.test(l))
+    expect(calls).toHaveLength(23)
     for (const call of calls) expect(call, call).toMatch(/ (?:'[^']+'|"[^"]+")(?: -Once| -Above '[^']+')?(?: \})?$/)
     expect(flow).toContain("Line $name '0' $line $Said")
     expect(flow).toContain('"(?m)^SAID: BUILDER $($script:B) in [0-9a-f]{40}, pushed$"')
+  })
+
+  it('runs the first doctor of the kickoff as a line of its own, and lists the folders of the installed Chrome around it and at the end', () => {
+    // the line is the page's, and the tool in the folder is the kickoff's
+    expect(pick(page, 'What you do on the kickoff alone', 1)).toEqual(['node C:\\render\\snow-globe-4k\\tool\\tools\\relay-doctor.mjs --folder C:\\render\\snow-globe-4k'])
+    expect(flow).toContain("$FirstDoctor = @(Lines-Of $Page 'What you do on the kickoff alone' 1 1)[0]")
+    expect(flow).toContain("Line 'first-doctor' '1' $FirstDoctor '(?m)^FAIL: '")
+    // its report names the Chrome it started, and that is the Chrome whose folders are listed
+    expect(read('tools', 'lib', 'relay-doctor.mjs')).toContain("lines.push(`CHROME: ${c.file ? `${c.version || 'version not read'} at ${c.file}` : 'not found'}`)")
+    expect(flow).toContain("Where-Object { $_ -match '^CHROME: ' }")
+    expect(flow).toContain('if ($Told -notlike "* at $ChromeExe") { Note "PROBLEM: ')
+    // three lists: before this flow starts a Chrome of its own, before the first doctor, after the last line of the tools
+    expect(flow.match(/Line 'chrome-folders-(?:first|before|after)' '0' \$ChromeList 'chrome\\\.exe'/g)).toHaveLength(3)
+    expect(flow).toContain("$dll = @(Get-ChildItem -LiteralPath $dirs[0] -Recurse -Filter 'chrome.dll'")
+    expect(flow).toContain('$changed = Chrome-Changed $ChromeFirst $ChromeBefore')
+    expect(flow).toContain('$changed = Chrome-Changed $ChromeBefore @($script:LastOut | Where-Object { $_.Trim() })')
+    // a name born or gone between the second list and the third is a problem of the verdict
+    const end = flow.slice(at("Line 'chrome-folders-after'"))
+    expect(end.slice(0, end.indexOf('Note \'NOT RUN'))).toContain('if ($changed) {\n  Note "PROBLEM: the folders of the installed Chrome do not hold the names they held before the first doctor of the kickoff: $changed"')
+    // what the first doctor leaves in the temp folder of the user is listed, with no verdict: the doctor is the kickoff's
+    expect(at("Line 'first-doctor'")).toBeLessThan(at("Temp-New 'after the first doctor of the kickoff,"))
+  })
+
+  it('writes two words of the Builder that no line of the flow reads, and holds the lines and the entry of the render against them', () => {
+    // a word before the yes, which the yes brings into the clone, and a word behind the GO
+    expect(flow).toContain("Builder-Says 'builder-word' 'the proof: a word that asks for nothing, written before the yes for the render. No line of this flow reads it.' ''\n$WordN = $script:B\n")
+    expect(flow).toContain("$GoN = $script:B\nBuilder-Says 'builder-word-again' 'the proof: a second word that asks for nothing, written behind the GO. No line of this flow reads it.' ''\n")
+    // the words the line of the render says, as the tool has them
+    expect(F.newBuilderWords(1, 2)).toBe('BUILDER 2 is new in the channel')
+    expect(F.newBuilderWords(3, 5)).toBe('BUILDER 4 to 5 are new in the channel')
+    expect(flow).toContain('$_ -match "^RUNNING: BUILDER $WordN is new in the channel"')
+    expect(flow).toContain('$_ -match "^RUNNING: BUILDER $GoN to $($GoN + 1) are new in the channel"')
+    // the entry of the render begins with the GO, the last Builder entry a step had read
+    expect(F.progressEntry({ builderN: 4, time: 't', done: 1, total: 2, piecesDone: 0, pieces: 23, secondsPerPicture: 1, ends: '' }).startsWith('After BUILDER 4. ')).toBe(true)
+    expect(flow).toContain('if ($Own.Count -and $Own[0] -notmatch "^After BUILDER $GoN\\. ") {\n  Note "PROBLEM: ')
+    for (const problem of ['was not named by the first two lines of the render', 'no line of the render named BUILDER $GoN to $($GoN + 1) as new', 'the first entry of the render does not begin After BUILDER $GoN.']) expect(flow, problem).toContain(`Note "PROBLEM: ${problem.startsWith('was') ? 'BUILDER $WordN, a word that the yes for the render brought into the clone and that no step had read, ' : problem.startsWith('no line') ? 'after the GO ' : ''}${problem}`)
+  })
+
+  it('takes a name that the stopped render leaves in the temp folder of the user as a problem, and the line of the pin with its blank as one that cannot run', () => {
+    expect(flow).toContain("Left-After 'render-stopped' 'the render that a STOP ended' (Stop-Sampler $watch 'render-stopped') 3 'powershell\\.exe'")
+    expect(flow).toContain("Temp-New 'after the render that a STOP ended' $TempBeforeRender\nif ($script:TempNew.Count) { Note \"PROBLEM: the render that a STOP ended left ")
+    expect(flow).toContain('  $script:TempNew = $new\n')
+    // and while the render runs that folder is there in the clone, where the render names it
+    expect(flow).toContain('$AwakeTemp = "$Film\\out\\work\\t\\awake"\nif (Test-Path -LiteralPath $AwakeTemp) {')
+    expect(flow).toContain("Note 'PROBLEM: while the render runs, the temp folder of the child that keeps the machine awake is not there in the clone (out\\work\\t\\awake)'")
+    expect(read('tools', 'lib', 'handoff-render.mjs')).toContain("X.keepAwake(process.pid, { temp: path.join(browserTemp(ctx.H, 'win32'), 'awake') })")
+    expect(at("Line 'render-started'")).toBeLessThan(at('$AwakeTemp = '))
+    expect(at('$AwakeTemp = ')).toBeLessThan(at("Line 'render-names-the-word'"))
+    // the wait is the kickoff's, so what it leaves is listed and makes no verdict
+    const wait = flow.slice(at("Temp-New 'after the line that waits for a Builder entry'"))
+    expect(wait.slice(0, wait.indexOf('\n', 1) + 40)).not.toContain('PROBLEM')
+    // step 7 with its blank: PowerShell refuses the line before node starts
+    expect(flow).toContain("$PinBlank = @(Lines-Of $Guide 'Step 7. The check of the pin' 1 1)[0]\n$PinLine = $PinBlank.Replace('<the 40 characters>', $Sha)\n")
+    expect(flow).toContain("Line 'pin-unfilled' '127' $PinBlank 'reserved for future use'\nLine 'pin' '0' $PinLine ")
+    expect(helper).toContain('$code = 127')
+    expect(helper).toContain('$all.Add("PowerShell could not run the line: $($_.Exception.Message)")')
+    expect(guide).toContain('Windows PowerShell refuses the `<` before anything starts')
   })
 
   it.runIf(shell)('runs the helper so: the last line decides where the flow says so, and the whole output where it does not', () => {
@@ -257,6 +326,7 @@ describe('the render job in the workflow', () => {
       `Line 'made-to-fail' '1' ${say('x', 'FAIL: BUILDER 2 says STOP: the render ended here', 1)} 'says STOP: the render ended here'`,
       `Line 'to-its-end' '0' ${say('x', `SAID: PC 1 in ${'a'.repeat(40)}, pushed`)} '(?m)^SAID: PC \\d+ in [0-9a-f]{40}, pushed$'`,
       "Line 'not-of-the-tools' '0' \"'HEAD is now at 1'; 'done'\" 'HEAD is now at '",
+      `Line 'with-its-blank' '127' "node '${tool}' pin --expect <the 40 characters>" 'reserved for future use'`,
       'exit 0',
     ]
     const file = path.join(tmp, 'lines.ps1')
@@ -264,7 +334,7 @@ describe('the render job in the workflow', () => {
     const r = spawnSync(shell as string, ['-NoProfile', '-File', file], { encoding: 'utf8', env: { ...process.env, RUNNER_TEMP: tmp } })
     expect(r.status, r.stderr).toBe(0)
     const rows = Object.fromEntries(fs.readFileSync(path.join(out, 'results.tsv'), 'utf8').trim().split('\n').map((l) => l.split('\t')).map((c) => [c[0], { ok: c[4], last: c[6] }]))
-    expect(Object.keys(rows)).toEqual(['whole-output', 'above-alone', 'last', 'no-row', 'made-to-fail', 'to-its-end', 'not-of-the-tools'])
+    expect(Object.keys(rows)).toEqual(['whole-output', 'above-alone', 'last', 'no-row', 'made-to-fail', 'to-its-end', 'not-of-the-tools', 'with-its-blank'])
     expect(rows['whole-output']).toEqual({ ok: 'yes', last: 'FAIL: last' })
     expect(rows['above-alone']).toEqual({ ok: 'no', last: '(the last line does not say: (?m)^PASS: ) FAIL: last' })
     expect(rows.last).toEqual({ ok: 'yes', last: 'PASS: last' })
@@ -272,6 +342,10 @@ describe('the render job in the workflow', () => {
     expect(rows['made-to-fail'].ok).toBe('yes')
     expect(rows['to-its-end'].ok).toBe('yes')
     expect(rows['not-of-the-tools']).toEqual({ ok: 'yes', last: 'done' })
+    // a line that the shell cannot read is ended with the code 127 before anything starts, and says why
+    expect(rows['with-its-blank'].ok).toBe('yes')
+    expect(rows['with-its-blank'].last).toContain("PowerShell could not run the line: ")
+    expect(rows['with-its-blank'].last).toContain("The '<' operator is reserved for future use.")
   })
 
   it('names what it puts in place of the real job, and counts what it does not prove as a problem of the verdict', () => {

@@ -8,7 +8,9 @@
 # tool's tests; three lines for an entry that the guide gives in words alone are put together here, and the text
 # of every entry is written here. After a call that the tool itself ended, at its time limit and at a STOP, the
 # processes are listed. A line of the render's tool or of the channel's tool must say what is wanted in its last
-# line, the line that decides for Claude Code.
+# line, the line that decides for Claude Code. The first doctor of the kickoff runs here as well, as a line of its
+# own before the folder of the film is made, and the folders of the installed Chrome are listed around every Chrome
+# that the doctor and the render's tool start.
 $Help = $PSScriptRoot
 . (Join-Path $Help 'proof.ps1')
 $script:LastLineDecides = $true
@@ -69,25 +71,44 @@ function Temp-New([string]$when, $before) {
       "$name (gone again)"
     } elseif ($it.PSIsContainer) {
       $in = @(Get-ChildItem -LiteralPath $it.FullName -Force -ErrorAction SilentlyContinue | ForEach-Object { $_.Name })
-      "$name (a folder made at $($it.CreationTimeUtc.ToString('HH:mm:ss')) UTC that holds $($in.Count): $(($in | Select-Object -First 4) -join ', '))"
+      $bytes = [long](@(Get-ChildItem -LiteralPath $it.FullName -Recurse -File -Force -ErrorAction SilentlyContinue) | Measure-Object -Property Length -Sum).Sum
+      "$name (a folder made at $($it.CreationTimeUtc.ToString('HH:mm:ss')) UTC that holds $($in.Count) names and $bytes bytes: $(($in | Select-Object -First 4) -join ', '))"
     } else {
       "$name (a file of $($it.Length) bytes made at $($it.CreationTimeUtc.ToString('HH:mm:ss')) UTC)"
     }
   }) -join '; '
   if ($what.Length -gt 700) { $what = $what.Substring(0, 700) }
+  $script:TempNew = $new
   Note "MEASURED: $when the temp folder of the user holds $($all.Count) names, $($new.Count) of them new: $what. The folder out\work\t of the clone, which the tool gives Chrome for its own temporary files, holds $($own.Count): $(Short ($own -join ', '))"
 }
 # One line of a text in a second Windows PowerShell under an execution policy: its exit code, its first and its last line.
 function Under-Policy([string]$policy, [string]$what, [string]$line) {
+  $line = "'the policy of this shell is ' + (Get-ExecutionPolicy); $line"
   $said = @(powershell.exe -NoProfile -NonInteractive -ExecutionPolicy $policy -Command $line 2>&1 | ForEach-Object { [string]$_ } | Where-Object { $_.Trim() })
   $code = $LASTEXITCODE
   $first = ''
+  $second = ''
   $last = ''
   if ($said.Count) {
     $first = Short ($said[0] -replace '[\r\n\t]', ' ')
     $last = Short ($said[$said.Count - 1] -replace '[\r\n\t]', ' ')
   }
-  Note "MEASURED, no verdict: under the execution policy $policy $what ended with exit code $code and printed $($said.Count) lines, the first: $first | the last: $last"
+  if ($said.Count -gt 1) { $second = Short ($said[1] -replace '[\r\n\t]', ' ') }
+  Note "MEASURED, no verdict: a second Windows PowerShell started with the execution policy $policy ran $what. It ended with exit code $code and printed $($said.Count) lines, the first: $first | the second: $second | the last: $last"
+}
+# The names in the folder of the installed Chrome's binary, and in the folder of its chrome.dll where that is another
+# one, as one line that lists them. Chrome lays a folder for extensions from outside beside its module where none is.
+function Chrome-Folders([string]$exe) {
+  $dirs = @(Split-Path $exe -Parent)
+  $dll = @(Get-ChildItem -LiteralPath $dirs[0] -Recurse -Filter 'chrome.dll' -ErrorAction SilentlyContinue | Select-Object -First 1 | ForEach-Object { $_.DirectoryName })
+  if ($dll.Count -and $dll[0] -ne $dirs[0]) { $dirs += $dll[0] }
+  return $dirs
+}
+function Chrome-Changed($before, $after) {
+  $born = @($after | Where-Object { $before -notcontains $_ })
+  $gone = @($before | Where-Object { $after -notcontains $_ })
+  if (-not ($born.Count + $gone.Count)) { return '' }
+  return "born: $(Short ($born -join ', ')); gone: $(Short ($gone -join ', '))"
 }
 function Write-Lf([string]$file, [string[]]$lines) { [System.IO.File]::WriteAllText($file, ($lines -join "`n") + "`n", $NoBom) }
 function Last-Line {
@@ -219,8 +240,15 @@ if (Test-Path -LiteralPath $Root) { Note "PROBLEM: $Root is there before the fir
 $Awake = @(Render-Processes).Count
 if ($Awake) { Note "PROBLEM: $Awake processes read as the render's before the first line" }
 
-# a Chrome that is not the tool's own, started before the first line: it must still be there after every ended call
+# the folder of the installed Chrome and the folder of its chrome.dll by name, three times: before this flow starts
+# a Chrome of its own, before the first doctor of the kickoff, and after the last line of the tools
 $ChromeExe = Join-Path $env:ProgramFiles 'Google\Chrome\Application\chrome.exe'
+$ChromeDirs = @(Chrome-Folders $ChromeExe)
+$ChromeList = "Get-ChildItem -Force -LiteralPath $(($ChromeDirs | ForEach-Object { "'$_'" }) -join ', ') | ForEach-Object { `$_.FullName }"
+Line 'chrome-folders-first' '0' $ChromeList 'chrome\.exe'
+$ChromeFirst = @($script:LastOut | Where-Object { $_.Trim() })
+
+# a Chrome that is not the tool's own, started before the first line: it must still be there after every ended call
 if (Test-Path -LiteralPath $ChromeExe) {
   $script:Other = Start-Process -FilePath $ChromeExe -ArgumentList @("--user-data-dir=$(Join-Path $env:RUNNER_TEMP 'another-chrome')", '--no-first-run', '--no-default-browser-check', 'about:blank') -PassThru
 } else {
@@ -251,6 +279,27 @@ if ($WaitLine -notmatch ' --after N$') {
 $Wait = $WaitLine -replace ' --after N$', ''
 Note "A SUBSTITUTION OF THE PROOF: the text of every entry of Claude Code is written by this flow into $Root\notes\entry.txt, as UTF-8 without a byte order mark and with LF, so what the file tool of Claude Code writes is not proven here. The guide gives the line of an entry in a fenced block at step 8 and at step 9 alone. The entry after a STOP, the entry of step 11 and the entry of step 12 it gives in words, so this flow puts those three lines together: the page's line for an entry, then --files and the report of the step. Where the short test leaves no sheets, its line is the guide's, cut after the report."
 Pc-Says 'gate' @("After BUILDER 0. $(Clock), KICKOFF TAKEN. node $NodeSays, git $GitSays.") $SayLine
+
+# step 3 of the page: the first doctor, the kickoff's own, which starts the installed Chrome by itself
+Line 'chrome-folders-before' '0' $ChromeList 'chrome\.exe'
+$ChromeBefore = @($script:LastOut | Where-Object { $_.Trim() })
+$changed = Chrome-Changed $ChromeFirst $ChromeBefore
+if ($changed) {
+  Note "MEASURED: the Chrome that this flow started by itself, with no switch of the tools, changed the folders of the installed Chrome: $changed"
+} else {
+  Note "MEASURED: the Chrome that this flow started by itself, with no switch of the tools, laid no name into the folders of the installed Chrome: $($ChromeDirs -join ' and ') hold $($ChromeFirst.Count) names, a folder Extensions among them: $(@($ChromeFirst | Where-Object { $_ -match '\\Extensions$' }).Count -gt 0)"
+}
+$TempBeforeFirst = @(Temp-Names)
+$FirstDoctor = @(Lines-Of $Page 'What you do on the kickoff alone' 1 1)[0]
+$doctorSeconds = Timed { Line 'first-doctor' '1' $FirstDoctor '(?m)^FAIL: ' }
+Set-Location -LiteralPath $Here
+$Told = ''
+try { $Told = [string](@(Get-Content -LiteralPath "$Root\notes\doctor.txt" -ErrorAction Stop | Where-Object { $_ -match '^CHROME: ' })[0]) } catch {}
+if ($Told -notlike "* at $ChromeExe") { Note "PROBLEM: the first doctor of the kickoff did not start the Chrome whose folders are listed ($ChromeExe). Its report says: $(Short $Told)" }
+$profiles = @(Get-ChildItem -LiteralPath "$Root\notes" -Force -ErrorAction SilentlyContinue | Where-Object { $_.Name -like 'doctor-profile-*' })
+if ($profiles.Count) { Note "PROBLEM: the first doctor left its profile under notes\: $($profiles.Name -join ', ')" }
+Note "MEASURED: the first doctor of the kickoff took $doctorSeconds s. $(Short $Told)"
+Temp-New 'after the first doctor of the kickoff, whose Chrome has the temp folder of the user,' $TempBeforeFirst
 
 # the folder of the film as the kickoff leaves it, then the commit of the render as a Builder entry names it
 $FilmLines = @(Lines-Of $Readme 'What you do on the kickoff alone' 3 9)
@@ -290,7 +339,8 @@ if ($Kicked -eq $Sha) {
 }
 
 # from here on the guide, as it lies in the folder of the film
-$PinLine = @(Lines-Of $Guide 'Step 7. The check of the pin' 1 1)[0].Replace('<the 40 characters>', $Sha)
+$PinBlank = @(Lines-Of $Guide 'Step 7. The check of the pin' 1 1)[0]
+$PinLine = $PinBlank.Replace('<the 40 characters>', $Sha)
 $Machine = @(Lines-Of $Guide 'Step 8. The packages, the build and the machine' 1 2)
 $SayMachine = @(Lines-Of $Guide 'Step 8. The packages, the build and the machine' 2 1)[0]
 $TestLine = @(Lines-Of $Guide 'Step 9. The short test' 1 1)[0]
@@ -305,6 +355,7 @@ $Ffmpeg = @(Lines-Of $Guide 'If a program is missing' 1 5)
 # step 7 and step 8, as the PC runs them: no switch of the tool's tests
 Remove-Item Env:HANDOFF_TEST -ErrorAction SilentlyContinue
 $TempAtFirst = @(Temp-Names)
+Line 'pin-unfilled' '127' $PinBlank 'reserved for future use'
 Line 'pin' '0' $PinLine "(?m)^PASS: pin $Sha engine 62116dac6f36b935 plan f2af03666bd6ac307fce62e618dae395e2b28eab2a642dec1e8edd7ffdc1e5d8$"
 if (-not $script:LastOk) {
   Note 'PROBLEM: the check of the pin did not pass, so nothing is drawn'
@@ -398,18 +449,36 @@ if (-not $TestPassed) {
 }
 
 # step 10 and step 11: the yes, the render, a STOP in its middle, the list of processes, the GO, the render to its end
+Builder-Says 'builder-word' 'the proof: a word that asks for nothing, written before the yes for the render. No line of this flow reads it.' ''
+$WordN = $script:B
 Line 'approve-render' '0' $YesRender '(?m)^PASS: '
 Note 'A SUBSTITUTION OF THE PROOF: for the render two more switches of the tool''s tests are set. The line of the render follows the work for 20 s a call, where the line of the PC follows it for 510 s. The render writes an entry of its own every 240 s, where the render of the PC writes one every 30 minutes.'
 $env:HANDOFF_TEST = 'small,software,stand-in-draw,fast-watch,entry-seconds=240'
 $TempBeforeRender = @(Temp-Names)
 $watch = Start-Sampler 'render-stopped'
 Line 'render-started' '3' $RenderLine '(?m)^RUNNING: ' -Once
+$Named = @(Last-Line)
+# the child that keeps the machine awake has its temp folder in the clone: the tool makes it before the child starts
+$AwakeTemp = "$Film\out\work\t\awake"
+if (Test-Path -LiteralPath $AwakeTemp) {
+  Note "MEASURED: while the render runs, the temp folder of the child that keeps the machine awake is there in the clone, out\work\t\awake, and holds: $(Short ((@(Get-ChildItem -LiteralPath $AwakeTemp -Force -ErrorAction SilentlyContinue | ForEach-Object { $_.Name })) -join ', '))"
+} else {
+  Note 'PROBLEM: while the render runs, the temp folder of the child that keeps the machine awake is not there in the clone (out\work\t\awake)'
+}
+Line 'render-names-the-word' '3' $RenderLine '(?m)^RUNNING: ' -Once
+$Named += Last-Line
+if (@($Named | Where-Object { $_ -match "^RUNNING: BUILDER $WordN is new in the channel" }).Count) {
+  Note "MEASURED: BUILDER $WordN, a word that the yes for the render brought into the clone and that no step had read, was named by one of the first two lines of the render"
+} else {
+  Note "PROBLEM: BUILDER $WordN, a word that the yes for the render brought into the clone and that no step had read, was not named by the first two lines of the render: $(Short $Named[0]) | $(Short $Named[1])"
+}
 Builder-Says 'builder-stop' 'the proof: a stop in the middle of the render.' 'STOP'
 $stop = Timed { Line 'render-stopped' '1' $RenderLine 'says STOP: the render ended here' }
 $StopLast = Last-Line
-Left-After 'render-stopped' 'the render that a STOP ended' (Stop-Sampler $watch 'render-stopped') 3 ''
+Left-After 'render-stopped' 'the render that a STOP ended' (Stop-Sampler $watch 'render-stopped') 3 'powershell\.exe'
 Note "MEASURED: $stop s from the Builder's STOP in the channel to the last line of the render that names it"
 Temp-New 'after the render that a STOP ended' $TempBeforeRender
+if ($script:TempNew.Count) { Note "PROBLEM: the render that a STOP ended left $($script:TempNew.Count) new names in the temp folder of the user, where the child that keeps the machine awake has its temp folder in the clone: $(Short ($script:TempNew -join ', '))" }
 $TempBeforeWait = @(Temp-Names)
 Line 'wait-stop' '0' "$Wait --after $($script:B - 1)" "(?m)^NEW: BUILDER $($script:B) to $($script:B)$" -Once
 Temp-New 'after the line that waits for a Builder entry' $TempBeforeWait
@@ -417,13 +486,22 @@ $TempBeforeWhole = @(Temp-Names)
 Pc-Says 'say-stopped' @("After BUILDER $($script:B). $(Clock), THE RENDER ENDED AT THE STOP.", $StopLast) "$SayLine --files $Hand\report-render.txt"
 Line 'render-held' '1' $RenderLine 'says STOP for render, and no later Builder entry says GO render' -Once
 Builder-Says 'builder-go-render' 'the proof: the stop is lifted for the render alone.' 'GO render'
+$GoN = $script:B
+Builder-Says 'builder-word-again' 'the proof: a second word that asks for nothing, written behind the GO. No line of this flow reads it.' ''
 $render = Timed { Line 'render' '0' $RenderLine '(?m)^PASS: the render is whole: 4608 pictures of the cut in 21 pieces and the opening in 2' }
 $RenderLast = Last-Line
+if (@($script:LastOut | Where-Object { $_ -match "^RUNNING: BUILDER $GoN to $($GoN + 1) are new in the channel" }).Count) {
+  Note "MEASURED: after the GO the line of the render named BUILDER $GoN to $($GoN + 1) as new, the GO and the word behind it"
+} else {
+  Note "PROBLEM: after the GO no line of the render named BUILDER $GoN to $($GoN + 1) as new, the GO and the word behind it"
+}
 Left-After 'render' 'the render that ended whole' $null 0 ''
 Temp-New 'after the render that ended whole' $TempBeforeWhole
 $Own = @(git -C $Origin show "${Branch}:relay/from-pc.md" 2>$null | Where-Object { $_ -match 'RENDER GOES ON' })
-if ($Own.Count) {
-  Note "MEASURED: the render took $render s after the GO and wrote $($Own.Count) entries of its own into the channel, the first: $(Short $Own[0])"
+if ($Own.Count -and $Own[0] -notmatch "^After BUILDER $GoN\. ") {
+  Note "PROBLEM: the first entry of the render does not begin After BUILDER $GoN., the GO, which is the last Builder entry a step had read; BUILDER $($GoN + 1) only lay in the clone: $(Short $Own[0])"
+} elseif ($Own.Count) {
+  Note "MEASURED: the render took $render s after the GO and wrote $($Own.Count) entries of its own into the channel. The first begins After BUILDER $GoN., the GO, and not with BUILDER $($GoN + 1), which only lay in the clone: $(Short $Own[0])"
 } elseif ($render -ge 300) {
   Note "PROBLEM: the render took $render s after the GO and wrote no entry of its own into the channel, with one due every 240 s"
 } else {
@@ -470,6 +548,13 @@ Builder-Says 'builder-go-send' 'the proof: the stop is lifted for the sending.' 
 Line 'approve-send' '0' $YesSend '(?m)^PASS: '
 Line 'status' '0' $StatusLine 'the records stand at step 14, send'
 Temp-New 'at the end, counted from before the first line of the tool,' $TempAtFirst
+Line 'chrome-folders-after' '0' $ChromeList 'chrome\.exe'
+$changed = Chrome-Changed $ChromeBefore @($script:LastOut | Where-Object { $_.Trim() })
+if ($changed) {
+  Note "PROBLEM: the folders of the installed Chrome do not hold the names they held before the first doctor of the kickoff: $changed"
+} else {
+  Note "MEASURED: the folders of the installed Chrome, $($ChromeDirs -join ' and '), hold the same $($ChromeBefore.Count) names after the last line of the tools as before the first doctor of the kickoff: no Chrome that the doctor of the kickoff or the render's tool started laid a name beside the binary"
+}
 Note 'NOT RUN: step 14 of the guide, the sending. The sending tools are no part of this commit; their own proof and the rehearsal of the channel run that line.'
 
 # Two measures that make no verdict. What Node does with a file that another process holds open, with the tool's
@@ -480,21 +565,18 @@ try {
   Note "NOT MEASURED: the file that another process holds: $($_.Exception.Message)"
 }
 # What the execution policy of a PC does to the two lines of the guide whose commands Windows PowerShell keeps in
-# script modules, and to a line for each that uses none.
+# script modules. Each child says its own policy first, and a script file shows that the policy is in force there.
 try {
-  $Zip = "$Root\programs\ffmpeg.zip"
-  $Sum = [regex]::Match($Ffmpeg[2], "'([0-9a-f]{64})'").Groups[1].Value
   $n = 0
+  $file = Join-Path $env:RUNNER_TEMP 'policy-file.ps1'
+  Write-Lf $file @("'a script file ran'")
   foreach ($policy in 'Restricted', 'AllSigned') {
     Under-Policy $policy 'the line of the guide for the sum of FFmpeg' $Ffmpeg[2]
     $n++
     $to = Join-Path $env:RUNNER_TEMP "policy-$n"
-    Under-Policy $policy 'the line of the guide that unpacks FFmpeg, into another folder,' ($Ffmpeg[3].Replace("-DestinationPath $Root\programs", "-DestinationPath $to") + "; (Get-ChildItem -LiteralPath $to -Recurse -File).Count")
+    Under-Policy $policy 'the line of the guide that unpacks FFmpeg, into another folder, and counted the files there' ($Ffmpeg[3].Replace("-DestinationPath $Root\programs", "-DestinationPath $to") + "; (Get-ChildItem -LiteralPath $to -Recurse -File).Count")
+    Under-Policy $policy 'a script file of this flow, which that policy must refuse' "& '$file'"
   }
-  Under-Policy 'Restricted' 'a line for the sum that asks .NET alone' "if ([System.BitConverter]::ToString([System.Security.Cryptography.SHA256]::Create().ComputeHash([System.IO.File]::ReadAllBytes('$Zip'))).Replace('-', '') -eq '$Sum') { 'PASS: the file is the one named here' } else { 'FAIL: the file is not the one named here' }"
-  $to = Join-Path $env:RUNNER_TEMP 'policy-tar'
-  New-Item -ItemType Directory -Force -Path $to | Out-Null
-  Under-Policy 'Restricted' 'a line that unpacks with tar.exe of Windows, into another folder,' "C:\Windows\System32\tar.exe -xf $Zip -C $to; (Get-ChildItem -LiteralPath $to -Recurse -File).Count"
   Note "MEASURED, no verdict: the folder the guide's own line unpacked holds $(@(Get-ChildItem -LiteralPath "$Root\programs\ffmpeg-8.0.1-essentials_build" -Recurse -File -ErrorAction SilentlyContinue).Count) files"
 } catch {
   Note "NOT MEASURED: the execution policy: $($_.Exception.Message)"

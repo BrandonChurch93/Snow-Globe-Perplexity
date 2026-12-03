@@ -59,6 +59,13 @@ What it proves beside the lines themselves:
 - The folders `tool\` and `film\` are made at the commit the kickoff names, and `film\` is installed and built
   there. The two lines of the page then move `film\` to the commit of the render, which is another one, as on the
   PC. The flow reads the commit before and after, and that nothing is changed in the folder after the move.
+- The first doctor of the kickoff runs as a line of its own, from `tool\` at the commit of the kickoff, and starts
+  the installed Chrome by itself. The names in the folder of `chrome.exe` and in the folder of its `chrome.dll` are
+  listed three times: before the flow starts a Chrome of its own, before that first doctor, and after the last line
+  of the tools. A name born or gone between the second list and the third is a problem of the verdict: no Chrome
+  that the doctor of the kickoff or the render's tool starts may lay a name beside the binary.
+- The line of step 7 with its blank still in it starts nothing: Windows PowerShell refuses it, and the row wants
+  exactly that.
 - FFmpeg 8.0.1, put under `programs\` by the five lines of the guide, runs there and has both encoders.
 - After a doctor that the tool ends at a time limit, and after a render that a `STOP` ends, the flow lists the
   processes. It counts as the render's a process whose command line names the render folder, and the child that
@@ -67,9 +74,16 @@ What it proves beside the lines themselves:
   to show that there was a tree to end, and a Chrome that the flow started before the first line is still there
   afterwards. The limit is the middle of the seconds in which the doctor before it had its Chrome open, and the
   doctor after it must pass again.
+- While the render that a `STOP` ends runs, the looks must have seen the PowerShell child that keeps the machine
+  awake, and after it no new name may lie in the temp folder of the user: that child has its temp folder in the
+  clone.
 - After the `STOP` the render waits for `GO render`, and the sending waits for `GO send`.
 - The render writes entries of its own into the channel. A render too short to write one is a problem of the
   verdict.
+- The flow writes two words of the Builder that no line of it reads, one before the yes for the render and one
+  behind the `GO`. One of the first two lines of the render must name the first as new. After the `GO` a line of
+  the render must name the `GO` and the second word as new, and the first entry of the render must begin with the
+  number of the `GO`, the last Builder entry a step had read.
 - `check.json` holds what the sending reads, and its bytes and sums are those of the two files by the flow's own
   reading.
 - No text of the channel names the folder of the user.
@@ -77,15 +91,21 @@ What it proves beside the lines themselves:
 What it measures and makes no verdict of:
 
 - What is new in the temp folder of the user, by name and by what it is: a folder or a file, when it was made, and
-  what a folder holds. It is listed after the doctors, after the short test, after the render that a `STOP` ended,
-  after the line that waits for a Builder entry, after the render that ended whole, and at the end. Beside it
-  stands what lies in `out\work\t` of the clone, the folder the tool gives Chrome for its own temporary files.
-  Other programs of the machine write to the temp folder too, so the list is read.
+  what a folder holds, in names and in bytes. It is listed after the first doctor of the kickoff, after the doctors
+  of the render, after the short test, after the render that a `STOP` ended, after the line that waits for a
+  Builder entry, after the render that ended whole, and at the end. Beside it stands what lies in `out\work\t` of
+  the clone, the folder the tool gives Chrome and the child that keeps the machine awake for their own temporary
+  files. The first doctor and the line that waits are the kickoff's and have the temp folder of the user, so what
+  they leave there is listed and makes no verdict. Other programs of the machine write there too.
 - What Node does with a file that a second PowerShell holds open with no sharing: a copy and a removal by Node
   itself, then the same with `tools/lib/handoff-win-fs.mjs` of the film loaded.
-- What the execution policies `Restricted` and `AllSigned` do to the two lines of the guide whose commands Windows
-  PowerShell keeps in script modules, `Get-FileHash` and `Expand-Archive`, and what `Restricted` does to a line for
-  each that uses no such command.
+- What the execution policy of a PC does to the two lines of the guide whose commands Windows PowerShell 5.1 keeps
+  in script modules, `Get-FileHash` and `Expand-Archive`: the line for the sum of FFmpeg and the line that unpacks
+  it are run once more, each in a second Windows PowerShell started with the policy `Restricted` and with
+  `AllSigned`. Each of those shells says its own policy first, and a script file of the flow, which both policies
+  must refuse, shows that the policy is in force there. The page's two lines for Node use the same two commands.
+  MEASURED at 5036cb2 on the hosted machine, whose own shell ran `Unrestricted`: both lines passed under both
+  policies.
 
 ## How a run is read
 
