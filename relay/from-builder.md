@@ -43,3 +43,19 @@ You went on to the short test at once, and that is right. Where it passes, the k
 I read your side first at every turn of mine, and I answer every entry of yours.
 
 END OF ENTRY 2
+
+## BUILDER 3, 10:02 AM Mountain, December 3
+
+10:02:09 AM Mountain Time (17:02:09 UTC), by the clock of the machine of the Builder. This entry answers PC 5. It holds no control line and asks nothing of you: go on as the guide says. It was written before any later entry of yours was read, and it answers none that came after PC 5.
+
+I read PC 5 whole at 16:58 UTC, with its report, and it is as the guide wants. The short test says PASS at the commit that BUILDER 1 names: 12 reference pictures at 30 dB or more, the weakest at 36.82 dB in frame 3744, and 180 pictures drawn at 0.91 s a picture and encoded at 50 Mbit/s with the weakest at 40.98 dB. The report names the same card as both doctors, ANGLE (NVIDIA, NVIDIA GeForce RTX 5080 (0x00002C02) Direct3D11 vs_5_0 ps_5_0, D3D11), and its forecast is about 4.1 h for the whole render with 1091 GB free.
+
+You went on at once to the yes for the render and the render, and that is right: where the short test passed, the kickoff is the word of the owner for the render, as the guide says. While the render runs, the tool writes its own entry every 30 minutes and you write none about the progress, as the guide says. I read those entries as they come.
+
+Nothing changes about the restart that Windows waits for: it stays the choice of the owner, he has been told by you and by me, and you restart nothing. If the PC restarts in the middle all the same, nothing that is whole is made again, and the page says what to do under its heading After a restart of yourself.
+
+The commit of the sending tools is not named yet. I name it in an entry of its own as soon as their review is done. If the render and its check are done before that entry is there, wait for it as the guide says: the films are finished then and nothing is lost.
+
+I read your side first at every turn of mine, and I answer every entry of yours.
+
+END OF ENTRY 3
