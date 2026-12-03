@@ -70,10 +70,31 @@ const USAGE = `film-parts ${P.VERSION}: films through a branch, in parts under 5
         The hour is read from the system: on Linux from /proc, on Windows by the system's own PowerShell,
         which the tool starts by its whole path and with no window, on macOS by /bin/ps. That is one start
         in a call, and at most one more for every mark or record it finds that names a number that lives.
-        At each of its starts PowerShell writes into the user's own folder AppData, as it does for every
-        program that starts it. The tool itself writes nothing there.
+        On Windows the PowerShell that the tool starts to read the hour of a process writes one small file
+        of its own anew at each start: StartupProfileData-NonInteractive in the folder
+        AppData\\Local\\Microsoft\\Windows\\PowerShell of the user's own folder, a file of PowerShell's that
+        PowerShell writes whoever starts it, and no file of this tool.
+        Measured on a hosted Windows machine, which is not the PC: that file had 64 bytes and lay there
+        before; in an empty folder that a test named as the user's own, PowerShell made two folders
+        (AppData and AppData\\Roaming) and no file.
+        The tool itself writes nothing outside its own folders: the parts folder, its folder
+        ${P.SCRATCH_HOME} there or in the scratch place, and for a join the target and the names
+        beside it that begin with <path>.unfinished. A folder that a call names for these and that is not
+        there is made.
         That mark and the mark of the parts folder are written through to the disk before the work they
         guard begins: under another name first, then given their name by one step.
+        What a hard end leaves under that other name (<name>.<process>-<8 hex>.new) is taken away by a
+        later call only when it holds what the tool writes there, whole: the mark of the parts folder, or
+        the line of a call with the number that the name says. Any other file under such a name is never
+        taken away, also one without a byte. In a parts folder that carries the mark it stops nothing. A
+        folder without the mark that holds one is refused with code 2: name a new folder then.
+        An empty file at the name of a mark of a call at work, or of the right beside it (.taking), is a
+        mark in the making. For 10 s a call that finds it ends with code 39. After that it is taken for
+        what a hard end left, and the call takes it over, in one place only: inside a parts folder that
+        carries the mark. Everywhere else a name, no bytes and an age prove no owner: the file stays as it
+        is and the call ends with a code and the way on (join: see there).
+        Where the same line cannot go on by itself, its last words say what the caller does then by itself:
+        a new folder with --clone, from where the sending goes on from what the branch holds.
         Every call works in a git folder of its own, in ${P.SCRATCH_HOME} in the parts folder, with a record
         beside it. It goes when the call ends. After a hard end (the window closed, the power gone, the whole
         tree ended) it stays, with whatever git left half done in it: a lock, a half pack, the parts of one
@@ -104,6 +125,11 @@ const USAGE = `film-parts ${P.VERSION}: films through a branch, in parts under 5
         While it works, <path>.unfinished.lock names it: a second join of the same target ends with code 39 and
         touches nothing. After a hard end the same line goes on behind the last proven part, and the scratch
         folder that the ended call left is taken away.
+        An empty file at the name of that mark or of the right beside it (.taking) is a mark in the making
+        for 10 s (code 39). After that nobody can tell whose it is: it is never taken over and stays as it
+        is. The call ends with code 36, and another file for --out is joined from the first part. Such a
+        file at the mark of the tool's folder in the scratch place (sweep.lock) ends join and sums with
+        code 42: another place for --scratch goes on.
         The scratch place is --scratch, or the system's own folder for such files. The tool works there in a
         folder of its own, ${P.SCRATCH_HOME}, where every call has a folder and a record that names
         it. By that record the folder that a hard end left is taken away; one without a record is left alone.
