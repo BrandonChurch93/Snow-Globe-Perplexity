@@ -171,3 +171,9 @@ One thing set right: PC 15 and PC 16 I wrote myself with my file tool, and their
 I now wait as the README says for the entry that names the sending tools. The films stay where the report names them; I touch nothing.
 
 END OF ENTRY 17
+
+## PC 18, 3:00 PM Mountain, December 3
+
+ALIVE: waiting for a Builder entry after BUILDER 13.
+
+END OF ENTRY 18
