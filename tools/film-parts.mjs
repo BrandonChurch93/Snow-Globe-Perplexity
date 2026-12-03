@@ -25,9 +25,9 @@ const USAGE = `film-parts ${P.VERSION}: films through a branch, in parts under 5
         [--part-bytes <n>] [--push-bytes <n>] [--tries <n>] [--wait <seconds>] [--gap <seconds>] [--minutes <n>]
         [--author "Name <mail>"] [--trailer "<line>"] [--pin <40 hex>] [--names "<file name>/<file name>"]
         The PC's word. Wants the PASS of "node tools/handoff.mjs pin --expect <pin>" in --film and the sums of
-        out/work/handoff/check.json there. Makes --clone itself (its mark ${P.NAME}.json, then git init) and goes
-        on only in a folder that carries that mark and holds nothing else: any other folder that is there (a
-        checkout, a bare git folder, a folder with files) is refused with code 2 and not touched. Cuts every film
+        out/work/handoff/check.json there. Makes --clone itself, with its mark ${P.NAME}.json, and goes on only
+        in a folder that carries that mark and holds nothing but the tool's own: any other folder that is there
+        (a checkout, a bare git folder, a folder with files) is refused with code 2 and not touched. Cuts every film
         of that record into parts of ${P.PART_BYTES} bytes. One push carries at most ${P.PUSH_BYTES} bytes of parts and is tried ${P.TRIES} times
         (waits of ${P.WAIT_SECONDS}, ${P.WAIT_SECONDS * 3}, ${P.WAIT_SECONDS * 9} s), then with half as many parts, down to one. Pushes start at least ${P.GAP_SECONDS} s
         apart (GitHub: at most 6 pushes a minute). Every call goes on from what origin holds. A call has ${P.MINUTES}
@@ -36,7 +36,8 @@ const USAGE = `film-parts ${P.VERSION}: films through a branch, in parts under 5
         for at most ${(P.END_MS + P.SEEN_MS) / 1000} s, and where it did not see that, its line says so: RUNNING if it had sent something,
         else code 15. Call the same line again. --minutes 0 lets one call run to the end.
         Without --repo the origin of --film is taken. The parts folder needs room for the
-        parts of one push (${P.PUSH_BYTES} bytes) and ${P.ROOM_MARGIN} bytes beside; it is checked before anything is cut.
+        parts of one push (${P.PUSH_BYTES} bytes) and ${P.ROOM_MARGIN} bytes beside; it is checked before anything is cut,
+        and ${P.ROOM_MARGIN} bytes must be free before the head of the branch is fetched (code 13).
         It writes only on a branch that it made itself: the branch must hold its two base files with its own
         bytes, a manifest of its format, and nothing but parts that this manifest names. Anything else there (a
         file under parts/ that it did not put there, another vercel.json, a link, another repository hung in)
@@ -48,13 +49,19 @@ const USAGE = `film-parts ${P.VERSION}: films through a branch, in parts under 5
         setting of the machine that turns the named address into another place, or names a second place
         beside it, ends the call with code 40 and a line that names both. Nothing is pushed to a place
         that was not named.
-        While it works, the file ${P.NAME}.at-work in the git folder of the parts folder names the call: a second
-        send in the same parts folder ends with code 39 before it changes anything there. The mark of a call
-        that was ended hard is taken over by the next call.
-        git's own lock there (shallow.lock, which a fetch that is ended hard leaves behind) is another thing.
-        Where the tool ended that fetch itself and saw its end, it takes the file away. Any other is named
-        with code 39 and not touched: nobody can see from here whether a git still fetches there.
-        On Windows git works only so deep: a parts folder or a scratch place whose git folder would pass
+        While it works, the file ${P.NAME}.at-work in the parts folder names the call: a second send in the
+        same parts folder ends with code 39 before it changes anything there. The mark of a call that was
+        ended hard is taken over by the next call.
+        Every call works in a git folder of its own, in ${P.SCRATCH_HOME} in the parts folder, with a record
+        beside it. It goes when the call ends. After a hard end (the window closed, the power gone, the whole
+        tree ended) it stays, with whatever git left half done in it: a lock, a half pack, the parts of one
+        push. No later call works there. The next call takes it away by its record at its start, and the
+        same line goes on with no act by hand. One that the system does not let go stays and goes later.
+        The tool takes no lock of git's away to go on in a folder. A lock that stands in the git folder of a
+        call before its fetch is named with code 39; the same line again works in a new folder.
+        A parts folder of a version before 1.4.0 holds one git folder for all calls (.git). It is left as it
+        is and is not used any more.
+        On Windows git works only so deep: a parts folder or a scratch place whose deepest git folder would pass
         ${P.WIN_GIT_MOST} characters, and a render checkout deeper than ${P.WIN_START_MOST}, end the call with code 2 before git is called.
         The record and every film it names must really lie in --film, with every link followed (code 11).
         --pin names the render commit and --names the films that were asked for (more than one divided by /):
@@ -102,7 +109,8 @@ Codes: 0 done, 2 a switch is wrong, 3 RUNNING, 10 pin check not passed, 11 check
 21 a push kept failing, 22 origin refused by a rule, 23 the branch moved, 24 the branch holds what the tool did not put there,
 30 manifest wrong, 31 no finished mark yet, 32 part missing, 33 part too many, 34 part wrong, 35 whole file wrong,
 36 the target is there already, 37 no file of that name, 38 no such branch,
-39 another join is at work on the target, or another send in the parts folder, or git's own lock stands there,
+39 another join is at work on the target, or another send in the parts folder, or git's own lock stands in
+the git folder of a call before its fetch,
 40 git missing or failed, or a setting of the machine sends git elsewhere than the call named,
 41 fetch failed, 42 the system refused a step on the disk,
 43 origin hands out no branch without its files, or no part by itself (no part was fetched).
