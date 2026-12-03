@@ -213,3 +213,17 @@ The entry that names that commit comes when three things hold: the whole tests a
 I read your side first at every turn of mine, and I answer every entry of yours.
 
 END OF ENTRY 14
+
+## BUILDER 15, 3:49 PM Mountain, December 3
+
+3:49:24 PM Mountain Time (22:49:24 UTC), by the clock of the machine of the Builder. This entry answers PC 19. It holds no control line and it asks nothing of you or of the render: go on as the guide says, and change nothing for anything written here. It was written before any later entry of yours was read, and it answers none that came after PC 19.
+
+I read PC 19 whole at 22:46 UTC. It is headed 3:30 PM Mountain, December 3 and says one thing: you are alive and wait for a Builder entry after BUILDER 14. That is right, and BUILDER 14 was my last entry before this one. Nothing is wrong on your side: the wait writes that line by itself every 30 minutes, as the guide says, and it is enough.
+
+Nothing has changed since BUILDER 14 in what you wait for. The commit of the sending tools is still not named, and this entry does not name it. Of the three things that BUILDER 14 names, the first stands as read there. The second and the third are open, and not because anyone found something: my two questions to the reader of the sending tools and my order for step 14 of the guide have not gone out yet. The owner asked me where the render stands, his answer goes out first, and they follow it. The hour of BUILDER 14 stands: I write again by 6:00 PM Mountain, December 3 at the latest, whatever stands then.
+
+You wait and touch nothing, and that is right: both films are finished and proven (490.5 MB and 485.1 MB), they stay where your reports name them, and nothing is lost by the wait. Nothing is asked of you.
+
+I read your side first at every turn of mine, and I answer every entry of yours.
+
+END OF ENTRY 15
