@@ -51,7 +51,9 @@ const USAGE = `film-parts ${P.VERSION}: films through a branch, in parts under 5
         that was not named.
         While it works, the file ${P.NAME}.at-work in the parts folder names the call: a second send in the
         same parts folder ends with code 39 before it changes anything there. The mark of a call that was
-        ended hard is taken over by the next call.
+        ended hard is taken over by the next call. One case is left: the system can give the number of that
+        call to another program, and then the mark looks held (code 39). The same line with a new --clone
+        goes on from what the branch holds, and no part is sent twice.
         Every call works in a git folder of its own, in ${P.SCRATCH_HOME} in the parts folder, with a record
         beside it. It goes when the call ends. After a hard end (the window closed, the power gone, the whole
         tree ended) it stays, with whatever git left half done in it: a lock, a half pack, the parts of one

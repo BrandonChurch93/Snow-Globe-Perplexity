@@ -2650,7 +2650,7 @@ function takeMark(mark, w, isAlive = alive) {
     if (state.is === 'foreign') fail(w.foreign, `${p} is there and is no mark of this tool. It is not touched. Take it away by hand if nobody needs it, or name another ${w.other}`, { mark: p })
     if (state.is === 'far') fail(CODE.BUSY, `the mark ${p} names a ${w.one} on another machine (${a.machine}, process ${a.process}, since ${a.since}); from here nobody can see whether it still runs, and ${w.never}. If it has ended, remove that mark and call the same line again`, { mark: p, atWork: a })
     if (state.is === 'young') fail(CODE.BUSY, `another ${w.one} is taking ${w.taking} this moment; ${w.never}. Call the same line again when it has ended. Its mark: ${p}`, { mark: p })
-    fail(CODE.BUSY, `another ${w.one} is at work ${w.at} (process ${a.process} of this machine, since ${a.since}); ${w.never}. Call the same line again when it has ended. Its mark: ${p}`, { mark: p, atWork: a })
+    fail(CODE.BUSY, `another ${w.one} is at work ${w.at} (process ${a.process} of this machine, since ${a.since}); ${w.never}. Call the same line again when it has ended.${w.orElse ?? ''} Its mark: ${p}`, { mark: p, atWork: a })
   }
   /** What a hard end left between the two steps of a taking over: this tool's line under a name of its own, of a process that is gone. */
   const sweep = (p) => {
@@ -2749,6 +2749,12 @@ const sendAtWork = (clone) => ({
   at: `in the parts folder ${clone}`,
   other: '--clone',
   foreign: CODE.USAGE,
+  // THE ONE CASE AFTER A HARD END IN WHICH THE SAME LINE DOES NOT GO ON BY ITSELF. A process is known here by its
+  // number alone, and the system gives the number of a process that has ended to a new one: after a restart, or
+  // in time. Then the mark of a call that is gone names a program that lives, and from here nobody can tell the
+  // two apart: the mark is not taken over. The way on needs no hand: nothing of a sending lies in a parts folder
+  // from one call to the next, so the same line with another --clone goes on from what the branch holds.
+  orElse: ' If that process is no send (the system can give the number of a call that was ended hard to another program), name a new folder with --clone: the sending goes on there from what the branch holds, and no part is sent twice.',
 })
 /**
  * THE MARK OF A SEND AT WORK: film-parts.at-work in the parts folder, made and read as the mark of a join is. The

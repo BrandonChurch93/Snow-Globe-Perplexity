@@ -1786,10 +1786,11 @@ describe('film-parts: the command', () => {
     expect(text).toContain('The folder is looked at many times a second for that; a fetch that has run to its end between two looks is refused and removed in the same way, and its line says that it had ended by then.')
     expect(text).toContain('(remote.<name>.promisor) ends the call with code 40 too, before anything is fetched.')
     // a send that was ended hard: every call has a git folder of its own, what a dead call left goes by its record,
-    // and no lock of git's is taken away to go on
+    // no lock of git's is taken away to go on, and the one case that is left has a way on that needs no hand
     expect(text).toContain(`Every call works in a git folder of its own, in ${P.SCRATCH_HOME} in the parts folder, with a record beside it. It goes when the call ends.`)
     expect(text).toContain('No later call works there. The next call takes it away by its record at its start, and the same line goes on with no act by hand.')
     expect(text).toContain("The tool takes no lock of git's away to go on in a folder. A lock that stands in the git folder of a call before its fetch is named with code 39; the same line again works in a new folder.")
+    expect(text).toContain('the system can give the number of that call to another program, and then the mark looks held (code 39). The same line with a new --clone goes on from what the branch holds, and no part is sent twice.')
     expect(text).toContain("39 another join is at work on the target, or another send in the parts folder, or git's own lock stands in the git folder of a call before its fetch,")
     expect(text).toContain(`and ${P.ROOM_MARGIN} bytes must be free before the head of the branch is fetched (code 13).`)
     // a folder that stays: named in the last line, and the one case in which it ends a call
@@ -5369,6 +5370,67 @@ describe('film-parts: a send that was ended hard, with none of its own ending ru
     expect(s2.lines).toContain(`1 git folder that an earlier call left in ${clone} was taken away`)
     expect(fs.readdirSync(clone)).toEqual(['film-parts.json'])
     expect(P.dirBytes(clone)).toBe(Buffer.byteLength(P.PARTS_FOLDER_MARK))
+  })
+
+  it('the case that is left: the mark of a call that was ended hard names a number that another program has now. Code 39, nothing touched, and the same line with a new --clone goes on to DONE by itself and sends no part twice', async () => {
+    const root = room()
+    const origin = makeOrigin(root)
+    const f = makeFilm(root, THREE())
+    const clone = path.join(root, 'parts')
+    // a sending under way: a call before sent two of its eight parts and broke
+    const w = watched((word_, _args, n) => {
+      if (word_ === 'push' && n === 3) throw new Error('the machine went down')
+      return undefined
+    })
+    await expect(sendIt(f, origin, clone, { git: w.git }).run).rejects.toThrow('the machine went down')
+    // a program that is no send, with a number of its own, and the mark and the git folder of a call that was ended
+    // hard, as they stand when the system has given the number of that call to this program
+    const other = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 600000)'], { stdio: 'ignore', windowsHide: true })
+    const otherEnded = new Promise((r) => other.once('exit', r))
+    try {
+      const pid = other.pid!
+      const since = '2026-01-01T00:00:00.000Z'
+      const mark = path.join(clone, 'film-parts.at-work')
+      fs.writeFileSync(mark, `${P.HOST} ${pid} ${since}\n`)
+      const id = `${P.HOST}-${pid}-0123abcd`
+      const home = path.join(clone, P.SCRATCH_HOME)
+      fs.mkdirSync(path.join(home, id, 'objects', 'ab'), { recursive: true, mode: 0o700 })
+      fs.writeFileSync(path.join(home, id, 'shallow.lock'), '')
+      fs.writeFileSync(path.join(home, id, 'objects', 'ab', 'cdef'), randomBytes(2 * PART))
+      fs.writeFileSync(path.join(home, `${id}.owner`), `${JSON.stringify({ tool: 'film-parts', scratch: id, machine: P.HOST, process: pid, since })}\n`)
+      const asItWas = picture(clone)
+      const head = headOf(origin)
+
+      // the same line: the tool cannot tell that program from a send, and says what goes on from here
+      const same = cli(lineOf(f, origin, clone))
+      expect(same.code).toBe(39)
+      expect(same.err).toContain(`another send is at work in the parts folder ${clone} (process ${pid} of this machine, since ${since}); two sends never work in one parts folder. Call the same line again when it has ended.`)
+      expect(same.err).toContain('If that process is no send (the system can give the number of a call that was ended hard to another program), name a new folder with --clone: the sending goes on there from what the branch holds, and no part is sent twice.')
+      expect(same.err).toContain(`Its mark: ${mark}`)
+      expect(picture(clone)).toBe(asItWas)
+      expect(headOf(origin)).toBe(head)
+
+      // the same line with a new --clone: DONE, with the six parts that were left, each once
+      const clone2 = path.join(root, 'parts-2')
+      const there = cli(lineOf(f, origin, clone2))
+      expect(there.err).toBe('')
+      expect(there.code).toBe(0)
+      expect(there.last).toMatchObject({ ok: true, state: 'DONE', whole: true, sent: { parts: 6 }, leftoversRemoved: 0 })
+      expect(eachPartOnce(origin)).toBe(8)
+      expect(fs.readdirSync(clone2)).toEqual(['film-parts.json'])
+      // the first parts folder is as it was; what stands there is one dead call's folder, and no more
+      expect(picture(clone)).toBe(asItWas)
+
+      // and when that program has ended, a call in the first parts folder takes away what the dead call left there
+      endNow(pid)
+      await otherEnded
+      const later = cli(lineOf(f, origin, clone))
+      expect(later.code).toBe(0)
+      expect(later.last).toMatchObject({ ok: true, state: 'DONE', sent: { pushes: 0 }, leftoversRemoved: 1 })
+      expect(fs.readdirSync(clone)).toEqual(['film-parts.json'])
+    } finally {
+      endNow(other.pid!)
+    }
   })
 })
 
