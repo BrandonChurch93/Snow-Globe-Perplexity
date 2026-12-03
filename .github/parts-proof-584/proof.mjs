@@ -7,7 +7,7 @@ import { createCipheriv, createHash } from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = process.env.PROOF_ROOT || path.resolve(HERE, '..', '..')
@@ -197,7 +197,7 @@ const steps = {
     const files = makeFilm(film, [['Snow Globe Proof 584 - 3840x2160.mp4', bytes]])
     note(`  the film: "${files[0].name}", ${files[0].bytes} bytes, SHA-256 ${files[0].sha256}`)
     // one part a push, so that a break can fall between the two parts
-    const line = ['send', '--film', film, '--clone', parts, '--repo', REPO, '--branch', BRANCH, '--part-bytes', String(part), '--push-bytes', String(part), '--minutes', '0', '--author', AUTHOR, '--trailer', TRAILER]
+    const line = ['send', '--film', film, '--clone', parts, '--repo', REPO, '--branch', BRANCH, '--part-bytes', String(part), '--push-bytes', String(part), '--minutes', '0', '--author', AUTHOR, '--trailer', TRAILER, '--pin', PIN, '--names', files[0].name]
     // the break falls one second into the work for the second part: pushes start at least 10 s apart, so it waits
     // for what is left of those 10 s after the push of the first part, and one second more
     const first = await tool(line, { breakAt: /^push \d+: [^\n]*\b1 part, [^\n]*\n/m, breakAfterMs: (out) => Math.max(0, 10 - Number(/\b1 part, \d+ bytes, ([0-9.]+) s/.exec(out)?.[1] ?? 0)) * 1000 + 1000, cap: 900 })
@@ -208,6 +208,13 @@ const steps = {
     note(`  between the calls, sums --unfinished: code ${mid.code}: ${mid.last ? `state ${mid.last.state}, finished ${mid.last.finished}, ${mid.last.partsProven} of ${mid.last.parts} parts proven` : mid.err}`)
     if (mid.last && mid.last.finished === false && mid.last.partsProven >= 1 && mid.last.partsProven < mid.last.parts) measured(`after the break origin holds ${mid.last.partsProven} of ${mid.last.parts} parts and no finished mark`)
     else problem(`after the break origin is not half way: ${short(JSON.stringify(mid.last), 300)} ${mid.err}`)
+    // what the call that was ended hard left in the parts folder: its mark of a send at work
+    try {
+      const mark = fs.readFileSync(path.join(parts, '.git', 'film-parts.at-work'), 'utf8').trim()
+      measured(`the call that was ended hard left its mark of a send at work in the parts folder (${mark.split(' ').length} words, a process that is gone); the next call must take it over`)
+    } catch (e) {
+      note(`  no mark of a send at work stands in the parts folder after the hard end (${e.code})`)
+    }
     const second = await tool(line, { cap: 900 })
     for (const l of second.lines.slice(0, -1)) note(`  call 2: ${short(l, 300)}`)
     note(`  call 2 ended with code ${second.code} after ${second.seconds} s: ${short(JSON.stringify(second.last), 700)} ${second.err}`)
@@ -226,14 +233,15 @@ const steps = {
       problem(`the parts folder cannot be read: ${e.message}`)
     }
     // the receiving words on this machine too (the join that counts is made on Linux)
-    const sums = await tool(['sums', '--repo', REPO, '--branch', BRANCH], { cap: 900 })
+    const handed = second.last?.manifestSha256 ? ['--manifest-sha256', second.last.manifestSha256] : []
+    const sums = await tool(['sums', '--repo', REPO, '--branch', BRANCH, ...handed], { cap: 900 })
     if (sums.code === 0 && sums.last?.state === 'DONE') measured(`sums on this machine: code 0, DONE, ${sums.last.partsProven} of ${sums.last.parts} parts proven, filter ${sums.last.filter}, ${sums.seconds} s`)
     else problem(`sums on this machine: code ${sums.code}: ${sums.err}`)
     const out = path.join(dir, 'joined.mp4')
-    const join = await tool(['join', '--repo', REPO, '--branch', BRANCH, '--name', files[0].name, '--out', out], { cap: 900 })
+    const join = await tool(['join', '--repo', REPO, '--branch', BRANCH, '--name', files[0].name, '--out', out, ...handed], { cap: 900 })
     if (join.code === 0 && join.last?.sha256 === files[0].sha256 && fs.statSync(out).size === files[0].bytes) measured(`join on this machine: code 0, ${join.last.bytes} bytes, SHA-256 ${join.last.sha256}, the film's own; ${join.seconds} s`)
     else problem(`join on this machine: code ${join.code}: ${join.err}`)
-    note(`FOR THE JOIN ON LINUX: branch ${BRANCH}, name "${files[0].name}", bytes ${files[0].bytes}, sha256 ${files[0].sha256}`)
+    note(`FOR THE JOIN ON LINUX: branch ${BRANCH}, name "${files[0].name}", bytes ${files[0].bytes}, sha256 ${files[0].sha256}, manifest ${second.last?.manifestSha256}`)
   },
 
   /** The first sending, read again by the tool as it stands at this commit: sums and join on this machine. */
@@ -244,13 +252,19 @@ const steps = {
     const dir = path.join(OUT, 'again')
     fs.rmSync(dir, { recursive: true, force: true })
     fs.mkdirSync(dir, { recursive: true })
-    const sums = await tool(['sums', '--repo', REPO, '--branch', branch], { cap: 900 })
-    if (sums.code === 0 && sums.last?.state === 'DONE') measured(`sums of the first sending: code 0, DONE, ${sums.last.partsProven} of ${sums.last.parts} parts proven, filter ${sums.last.filter}, manifest ${sums.last.manifestSha256}, ${sums.seconds} s`)
+    // the sending that was handed over is named by its manifest, as send's last line gave it in the first run
+    const handed = process.env.PROOF_FIRST_MANIFEST || '786ada38ea21cba43bc1bfb8582fef85d44f7dce0acfdc1e70f62fa22a7f973d'
+    const sums = await tool(['sums', '--repo', REPO, '--branch', branch, '--manifest-sha256', handed], { cap: 900 })
+    if (sums.code === 0 && sums.last?.state === 'DONE') measured(`sums of the first sending, named by its manifest: code 0, DONE, ${sums.last.partsProven} of ${sums.last.parts} parts proven, filter ${sums.last.filter}, manifest ${sums.last.manifestSha256}, ${sums.seconds} s`)
     else problem(`sums of the first sending: code ${sums.code}: ${sums.err}`)
     const out = path.join(dir, 'joined.mp4')
-    const join = await tool(['join', '--repo', REPO, '--branch', branch, '--name', want.name, '--out', out], { cap: 900 })
-    if (join.code === 0 && join.last?.sha256 === want.sha256 && fs.statSync(out).size === want.bytes) measured(`join of the first sending: code 0, ${join.last.bytes} bytes, SHA-256 ${join.last.sha256}, the film's own; ${join.seconds} s`)
+    const join = await tool(['join', '--repo', REPO, '--branch', branch, '--name', want.name, '--out', out, '--manifest-sha256', handed], { cap: 900 })
+    if (join.code === 0 && join.last?.sha256 === want.sha256 && fs.statSync(out).size === want.bytes) measured(`join of the first sending, named by its manifest: code 0, ${join.last.bytes} bytes, SHA-256 ${join.last.sha256}, the film's own; ${join.seconds} s`)
     else problem(`join of the first sending: code ${join.code}: ${join.err}`)
+    // another manifest than the one that was handed over: nothing is fetched
+    const other = await tool(['sums', '--repo', REPO, '--branch', branch, '--manifest-sha256', 'f'.repeat(64)], { cap: 900 })
+    if (other.code === 30) measured(`sums that names another manifest than the branch holds: code 30 after ${other.seconds} s`)
+    else problem(`sums that names another manifest: code ${other.code}, not 30: ${other.err}`)
   },
 
   /**
@@ -302,48 +316,120 @@ const steps = {
       limit = lo
       measured(`git init --bare (with core.longpaths=true, as the tool calls git) works in a folder of ${lo} characters and not in one of ${hi}: ${said}`)
     }
+    // git told its git folder by name, as the tool tells it on every call: how long may that name be?
+    const named = (n) => {
+      const p = ofLength(n, `named-${n}`)
+      if (init(p).code !== 0) return { ok: false, said: 'git init --bare did not work there' }
+      const r = sh('git', ['-c', 'core.longpaths=true', '--git-dir', p, 'rev-parse', '--is-bare-repository'])
+      return { ok: r.code === 0 && /true/.test(r.out), said: short(r.err || r.error, 80) }
+    }
+    {
+      let a = Math.max(base.length + 14, 120)
+      let b = limit ?? 400
+      if (!named(a).ok) problem(`git --git-dir <a folder of ${a} characters> does not work`)
+      else if (named(b).ok) measured(`git, told its git folder by name, works with a name of ${b} characters: no end found below what git init takes`)
+      else {
+        let said = ''
+        while (b - a > 1) {
+          const mid = Math.floor((a + b) / 2)
+          const r = named(mid)
+          if (r.ok) a = mid
+          else {
+            b = mid
+            said = r.said
+          }
+        }
+        measured(`git, told its git folder by name (as the tool tells it), works with a name of ${a} characters and not with one of ${b}: ${said}`)
+      }
+    }
+    // a program started in a folder, as the pin check is started in the render checkout: how deep may it lie?
+    const startsIn = (n) => {
+      const p = ofLength(n, `start-${n}`)
+      fs.mkdirSync(p, { recursive: true })
+      const r = sh(process.execPath, ['-e', 'process.exit(0)'], { cwd: p })
+      return { ok: r.code === 0, said: short(r.error || r.err, 80) }
+    }
+    {
+      let a = Math.max(base.length + 14, 120)
+      let b = 330
+      if (!startsIn(a).ok) problem(`no program can be started in a folder of ${a} characters`)
+      else if (startsIn(b).ok) measured(`a program can be started in a folder of ${b} characters: this machine sets no end to the depth here`)
+      else {
+        let said = ''
+        while (b - a > 1) {
+          const mid = Math.floor((a + b) / 2)
+          const r = startsIn(mid)
+          if (r.ok) a = mid
+          else {
+            b = mid
+            said = r.said
+          }
+        }
+        measured(`a program can be started in a folder of ${a} characters and not in one of ${b}: ${said}`)
+      }
+    }
     const origin = path.join(base, 'origin.git')
     const made = sh('git', ['init', '--quiet', '--bare', origin])
     if (made.code !== 0) return problem(`git init --bare ${origin}: code ${made.code}: ${short(made.err || made.error)}`)
     sh('git', ['--git-dir', origin, 'config', 'uploadpack.allowFilter', 'true'])
     const send = (film, clone, branch) => tool(['send', '--film', film, '--clone', clone, '--repo', origin, '--branch', branch, '--part-bytes', '1000', '--push-bytes', '2000', '--gap', '0', '--minutes', '0', '--author', AUTHOR, '--trailer', TRAILER], { cap: 600 })
     const films = [['Deep One.mp4', 3500], ['Deep Two.mp4', 300]]
+    // the tool's own bounds for Windows, read from the tool itself
+    const { WIN_GIT_MOST, WIN_START_MOST } = await import(pathToFileURL(path.join(ROOT, 'tools', 'lib', 'film-parts.mjs')).href)
+    note(`  the tool's own bounds on Windows: a git folder of at most ${WIN_GIT_MOST} characters, a render checkout of at most ${WIN_START_MOST}`)
     /** One finding: it works, or it is refused with a code and a line of the tool's own, or it is a problem. */
-    const say = (what, r, works) => {
+    const say = (what, r, works, want) => {
+      const refused = typeof r.code === 'number' && r.code > 1 && r.last && r.last.ok === false
+      if (want === 'works' && !works) return problem(`${what}: was to work, and ended with code ${r.code} after ${r.seconds} s: ${short(r.err, 420)}`)
+      if (typeof want === 'number' && r.code !== want) return problem(`${what}: was to be refused with code ${want}, and ended with code ${r.code} after ${r.seconds} s: ${short(r.err, 420)}`)
       if (works) measured(`${what}: works (code 0, ${r.seconds} s)`)
-      else if (typeof r.code === 'number' && r.code > 1 && r.last && r.last.ok === false) measured(`${what}: refused with code ${r.code} after ${r.seconds} s: ${short(r.err, 420)}`)
+      else if (refused) measured(`${what}: refused with code ${r.code} after ${r.seconds} s: ${short(r.err, 420)}`)
       else problem(`${what}: code ${r.code} after ${r.seconds} s: ${short(r.err, 420)}`)
     }
-    // 1. the films in a deep folder, all else short
-    const deepFilm = path.join(ofLength(300, 'films'), 'film')
-    let files = makeFilm(deepFilm, films)
-    let r = await send(deepFilm, path.join(base, 'parts-1'), 'film/deep-1')
-    say(`send with the render checkout in a path of ${deepFilm.length} characters`, r, r.code === 0 && r.last?.state === 'DONE')
+    const sent = (r) => r.code === 0 && r.last?.state === 'DONE'
+    // on another system than Windows the tool sets no bound: there every one of these works
+    const refusal = WIN ? 2 : 'works'
+    // 1. the render checkout deep, all else short
+    let files
+    let r
+    let k = 0
+    for (const [n, tag, want] of [[305, 'far beyond the bound', refusal], [WIN_START_MOST + 1, 'one character beyond the bound', refusal], [WIN_START_MOST, 'at the bound', 'works']]) {
+      const film = ofLength(n, `film-${n}`)
+      files = makeFilm(film, films)
+      r = await send(film, path.join(base, `parts-f${++k}`), `film/deep-f${k}`)
+      say(`send with the render checkout in a path of ${film.length} characters (${tag})`, r, sent(r), want)
+    }
     // 2. the parts folder deep, all else short
     const shortFilm = path.join(base, 'film')
     files = makeFilm(shortFilm, films)
-    for (const [n, tag] of [[300, limit ? 'beyond what git takes' : 'deep'], ...(limit ? [[limit, 'the deepest git takes'], [limit - 60, '60 characters less than that']] : [])]) {
+    for (const [n, tag, want] of [[300, 'far beyond the bound', refusal], [WIN_GIT_MOST - 4, 'its git folder one character beyond the bound', refusal], [WIN_GIT_MOST - 5, 'its git folder at the bound', 'works']]) {
       const clone = ofLength(n, `parts-${n}`)
       fs.mkdirSync(path.dirname(clone), { recursive: true })
       r = await send(shortFilm, clone, `film/deep-${n}`)
-      say(`send with the parts folder in a path of ${clone.length} characters (${tag})`, r, r.code === 0 && r.last?.state === 'DONE')
+      say(`send with the parts folder in a path of ${clone.length} characters (${tag})`, r, sent(r), want)
     }
     // a sending to read from, made with short paths
     r = await send(shortFilm, path.join(base, 'parts-0'), 'film/deep')
-    if (!(r.code === 0 && r.last?.state === 'DONE')) return problem(`send with short paths: code ${r.code}: ${r.err}`)
+    if (!sent(r)) return problem(`send with short paths: code ${r.code}: ${r.err}`)
     const join = (out, scratch) => tool(['join', '--repo', origin, '--branch', 'film/deep', '--name', 'Deep One.mp4', '--out', out, ...(scratch ? ['--scratch', scratch] : [])], { cap: 600 })
     const whole = (r2, out) => r2.code === 0 && r2.last?.sha256 === files[0].sha256 && fs.statSync(out).size === files[0].bytes
     // 3. the target deep, the scratch place the machine's own
     let out = path.join(ofLength(300, 'out'), 'joined one.mp4')
     r = await join(out, null)
-    say(`join into a path of ${out.length} characters, the scratch place the machine's own`, r, whole(r, out))
-    // 4. the scratch place deep, the target short
-    for (const [n, tag] of [[300, limit ? 'beyond what git takes' : 'deep'], ...(limit ? [[limit - 60, '60 characters less than the deepest git takes']] : [])]) {
+    say(`join into a path of ${out.length} characters, the scratch place the machine's own`, r, whole(r, out), 'works')
+    // 4. the scratch place deep, the target short. The tool's own folder and a part's folder come on top of it.
+    for (const [n, tag, want] of [[300, 'far beyond the bound', refusal], [WIN_GIT_MOST - 15, 'a part\'s folder in it beyond the bound', refusal], [WIN_GIT_MOST - 80, 'a part\'s folder in it within the bound', 'works']]) {
       const scratch = ofLength(n, `scratch-${n}`)
       out = path.join(base, `joined-${n}.mp4`)
       r = await join(out, scratch)
-      say(`join with the scratch place in a path of ${scratch.length} characters (${tag})`, r, whole(r, out))
+      say(`join with the scratch place in a path of ${scratch.length} characters (${tag})`, r, whole(r, out), want)
     }
+    // 5. a scratch place that cannot be made: a file stands in its way
+    const inTheWay = path.join(base, 'a file in the way')
+    fs.writeFileSync(inTheWay, 'x')
+    out = path.join(base, 'joined-in-the-way.mp4')
+    r = await join(out, path.join(inTheWay, 'scratch'))
+    say('join with a scratch place that cannot be made (a file stands in its way)', r, whole(r, out), 42)
   },
 }
 

@@ -1,7 +1,9 @@
 # Order 584, Ruling 598 point 6: film-parts on a hosted Windows machine, to turn UNKNOWN into MEASURED where a
 # hosted machine can. This flow and .github/parts-proof-584 live on this rehearsal branch alone and never reach
 # main. It starts on a push to this one branch, has no timer, and uses no secret: one job is given the token of
-# the run itself with leave to write, for one small real sending to a rehearsal branch of its own.
+# the run itself with leave to write, for one small real sending to a rehearsal branch of its own. The first
+# sending (59,000,000 bytes in parts of 45 MiB, made by the tool before its mends) stays as it is and is read again;
+# the tool of this commit makes a second, smaller one (6,000,000 bytes in two parts) with one hard break.
 # Every step goes on after a failure and every job ends green: a red run sends a mail. What was found stands in
 # the log, in the summary of the job and in its artifact, as lines that begin with MEASURED or PROBLEM.
 # A hosted machine is not the owner's PC: what is measured here is measured on this machine.
@@ -97,7 +99,6 @@ jobs:
         shell: bash
         run: node .github/parts-proof-584/proof.mjs again
       - name: a real sending in two parts with one hard break, with the leave of this run alone
-        if: ${{ false }}
         continue-on-error: true
         timeout-minutes: 30
         shell: bash
