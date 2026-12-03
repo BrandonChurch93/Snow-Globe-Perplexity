@@ -90,7 +90,8 @@ const USAGE = `film-parts ${P.VERSION}: films through a branch, in parts under 5
         is taken away right after; for that moment, and after a hard end in it, one file stands under both.
         A disk that gives a file no second name (exFAT and FAT32 give none, NTFS gives one) can hold no
         parts folder: the call ends with code 42 before anything is sent, and nothing of it stays there.
-        The way on is a parts folder on a disk that gives second names, NTFS on Windows (way: new-clone).
+        The disk must be changed first, which no call does by itself (way: stop): name a parts folder on a
+        disk that gives second names, NTFS on Windows.
         What a hard end leaves under that other name (<name>.<process>-<8 hex>.new) is taken away by a
         later call only when it holds what the tool writes there, whole: the mark of the parts folder, or
         the line of a call with the number that the name says. Any other file under such a name is never
@@ -188,12 +189,25 @@ work in the parts folder, or git's own lock stands in the git folder of a call b
 The way on. The last line of JSON of send, join, sums and plan carries the field way at every end, good or not:
 what the caller does next, as one word out of this closed list. A program reads the field and never the words.
 ${P.WAY_LIST.map((w) => `  ${w.padEnd(12)} ${P.WAY_SAYS[w]}`).join('\n')}
-Where the way is new-out or new-scratch, the words of join and sums give the next line whole after "As one
-line:", with a name at which nothing stands. Where a value of the call cannot stand in one line for every
-shell, or the address would show a word of access, they name the switch and the new value instead.
-A call that a signal ends (Ctrl+C, SIGTERM) says so in a last line with way again and code 128 + the signal.
-help and --version print their page and no line of JSON. A call that is ended hard prints nothing: the same
-line again is the way then, and its answer names the next.
+The way matches the remedy: again stands only where the unchanged line can pass by itself. Where something must
+be changed first (a path, a right, a disk, a setting), the way is stop and the words in error name it.
+Where the way is new-out or new-scratch, the last line carries the new value as a field of its own, ${P.NEW_VALUE[P.WAY.NEW_OUT]} or
+${P.NEW_VALUE[P.WAY.NEW_SCRATCH]}, a whole path, and the words of join and sums give the next line whole after "As one line for
+<shell>:". The line is written for PowerShell on Windows and for sh elsewhere (for bash where a value holds a
+sign that cannot be seen), and the words name the shell. The new file lies in the folder of the film (inside
+--out, where that names a folder), the new place inside --scratch: the way on never leaves the folder that the
+call chose. A new place is tried before it is offered: a file of some bytes is written there, given a second
+name, and both are taken away again (<new file>.unfinished.<process>-<8 hex>.try beside a new file). Where no
+place passes the try, as on a disk that gives a file no second name, none is offered and the way is stop.
+On Windows a value with a double quote has no line, since the versions of PowerShell do not hand it on alike;
+the field stands all the same. No word of access comes that far: an address with one in --repo, and any other
+value that reads as an address with a name inside it, ends the call with code 2 before anything else, unshown.
+A call that a signal ends which it can take (Ctrl+C, SIGTERM) says in a last line, with code 128 + the signal,
+what it leaves: a join that holds its mark leaves the mark and what it wrote, and the way on is another file
+(way: new-out, with ${P.NEW_VALUE[P.WAY.NEW_OUT]}); every other call leaves nothing that bars the same line (way: again).
+help and --version, asked for by name, are answers and carry no JSON: they print their page and no line of JSON.
+A call without a word is a refusal: the page, then code 2 and the last line of JSON with way stop.
+A call that is ended hard prints nothing: the same line again is the way then, and its answer names the next.
 
 Every word ends with one line of JSON on its output. A folder of the call's own that the system did not let
 go is named there in leftBehind, with a sentence in note or on the error output. The answer and its code stay
@@ -221,7 +235,7 @@ function read(word, args) {
   }
   for (let i = 0; i < args.length; i++) {
     const key = args[i].startsWith('--') ? args[i].slice(2) : null
-    if (!key || !known[key]) usage(`${word} does not know "${args[i]}"`)
+    if (!key || !Object.hasOwn(known, key)) usage(`${word} does not know "${args[i]}"`)
     if (key in o) usage(`--${key} stands twice`)
     if (known[key] === 'flag') {
       o[key] = true
@@ -229,6 +243,9 @@ function read(word, args) {
     }
     const value = args[++i]
     if (value === undefined) usage(`--${key} wants a value`)
+    // (no value but that of --repo may read as an address with a name inside it: the library says so of every
+    // value it is handed, and the command says it here of one that it cuts apart before the library sees it)
+    if (key !== 'repo' && P.redact(value) !== value) throw new P.PartsError(P.CODE.USAGE, P.notShown(key))
     o[key] = known[key] === 'count' ? count(key, value) : known[key] === 'list' ? value.split(',').map((v) => count(key, v.trim())) : value
   }
   for (const key of WANTED[word]) if (o[key] === undefined) usage(`${word} wants --${key}`)
@@ -236,17 +253,33 @@ function read(word, args) {
 }
 
 const say = (line) => process.stdout.write(`${line}\n`)
+/**
+ * The word of the call as the last line of JSON names it: one of the tool's words as it is. Anything else that was
+ * written in its place is shown without the name and the word of access that may stand in it (a call that hands
+ * an address where the word belongs), so that no such word stands anywhere in the last line.
+ */
+const shown = (word) => (word === undefined ? null : Object.hasOwn(WORDS, word) ? word : P.redact(String(word)))
 // A call that is ended from outside takes with it what it started: git runs in a group of its own (run, in the
 // library), which a key press at the terminal does not reach by itself. On Windows the library waits here until
 // taskkill has ended git with all that git started, and the tool goes after that (endAll, in the library).
-// It says so in a last line of JSON of its own, written at once by the system's write: the way on is the same
-// line again. (A call that is ended hard, with no signal that it can take, prints nothing.)
+// It says so in a last line of JSON of its own, written at once by the system's write. THE WORD OF THAT EXIT NAMES
+// WHAT THE NEXT CALL WILL TRULY NEED (from version 1.4.5 on): a join that holds its mark leaves the mark, which no
+// call takes over, so its way on is another file for --out, with the typed value; every other call leaves nothing
+// that bars the same line, and its way on is the same line again (leftBySignal, in the library). Nothing changes
+// by that in how a mark is made, kept or given back. (A call that is ended hard, with no signal that it can take,
+// prints nothing.)
 for (const [name, n] of [['SIGINT', 2], ['SIGTERM', 15], ['SIGHUP', 1]])
   process.on(name, () => {
     P.endAll()
+    let left
     try {
-      const error = `the call was ended from outside (${name}) before its work was whole. Nothing that origin holds is lost; call the same line again`
-      fs.writeSync(1, `${JSON.stringify({ tool: P.NAME, version: P.VERSION, word: process.argv[2] ?? null, ok: false, code: 128 + n, error, way: P.WAY.AGAIN })}\n`)
+      left = P.leftBySignal(name)
+    } catch {
+      // what is not certain stays closed: nothing is called again by itself on a guess
+      left = { error: `the call was ended from outside (${name}) before its work was whole, and what it leaves could not be read. Look at the folder before the line is called again`, way: P.WAY.STOP, more: {} }
+    }
+    try {
+      fs.writeSync(1, `${JSON.stringify({ tool: P.NAME, version: P.VERSION, word: shown(process.argv[2]), ...left.more, ok: false, code: 128 + n, error: left.error, way: left.way })}\n`)
     } catch {
       // the output is gone or takes nothing this moment: the code says it alone
     }
@@ -257,16 +290,26 @@ process.stdout.on('error', () => {})
 
 async function main() {
   const [word, ...args] = process.argv.slice(2)
-  if (!word || word === 'help' || word === '--help' || word === '-h') {
+  if (word === 'help' || word === '--help' || word === '-h') {
     say(USAGE)
-    return word ? P.CODE.DONE : P.CODE.USAGE
+    return P.CODE.DONE
+  }
+  if (!word) {
+    // A CALL WITHOUT A WORD IS A REFUSAL (from version 1.4.5 on): the page as before, then one line on the error
+    // output and the last line of JSON, with the way on at stop. Help that is asked for by name is an answer.
+    say(USAGE)
+    const error = 'film-parts was called without a word, and nothing was done; its words are send, join, sums, plan and help'
+    process.stderr.write(`film-parts: ${error}\n`)
+    say(JSON.stringify({ tool: P.NAME, version: P.VERSION, word: null, ok: false, code: P.CODE.USAGE, error, way: P.WAY.STOP }))
+    return P.CODE.USAGE
   }
   if (word === '--version') {
     say(P.VERSION)
     return P.CODE.DONE
   }
   try {
-    if (!WORDS[word]) throw new P.PartsError(P.CODE.USAGE, `film-parts has no word "${word}"; its words are send, join, sums, plan and help`)
+    // (a word of the tool is one of its own list, and nothing that every object carries by itself)
+    if (!Object.hasOwn(WORDS, word)) throw new P.PartsError(P.CODE.USAGE, `film-parts has no word "${word}"; its words are send, join, sums, plan and help`)
     const o = read(word, args)
     let r
     if (word === 'send') r = await P.send({ film: o.film, clone: o.clone, repo: o.repo, branch: o.branch, partBytes: o['part-bytes'], pushBytes: o['push-bytes'], tries: o.tries, wait: o.wait, gap: o.gap, minutes: o.minutes, author: o.author, trailer: o.trailer, pin: o.pin, names: o.names === undefined ? undefined : o.names.split('/'), log: say })
@@ -288,10 +331,10 @@ async function main() {
   } catch (e) {
     const known = e instanceof P.PartsError
     // an error of the tool itself is one line too; where it arose stands in the last line of JSON, not on the error output
-    const error = known ? e.message : `an error of the tool itself: ${P.redact(String(e?.message ?? e)).replace(/\s+/g, ' ')}. Nothing that origin holds is lost; call the same line again, and hand on the last line of the output if it says the same`
+    const error = known ? e.message : `an error of the tool itself: ${P.redact(String(e?.message ?? e)).replace(/\s+/g, ' ')}. Nothing that origin holds is lost. Whether the same line would end otherwise is not known, so nothing more is called by itself: hand on the last line of the output`
     process.stderr.write(`film-parts: ${error}\n`)
     const where = known ? {} : { where: P.redact(String(e?.stack ?? '')).split('\n').slice(1, 9).map((l) => l.trim()) }
-    say(JSON.stringify({ tool: P.NAME, version: P.VERSION, word, ...(known ? e.more : {}), ok: false, code: known ? e.code : P.CODE.ERROR, error, ...where, way: known ? e.way : P.WAY.AGAIN }))
+    say(JSON.stringify({ tool: P.NAME, version: P.VERSION, word: shown(word), ...(known ? e.more : {}), ok: false, code: known ? e.code : P.CODE.ERROR, error, ...where, way: known ? e.way : P.WAY_OF_CODE[P.CODE.ERROR] }))
     return known ? e.code : P.CODE.ERROR
   }
 }

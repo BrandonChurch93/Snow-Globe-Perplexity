@@ -200,12 +200,59 @@ function sendIt(f: Film, origin: string, clone: string, more: Record<string, unk
   const run = P.send({ film: f.film, clone, repo: origin, branch: BRANCH, partBytes: PART, pushBytes: 2 * PART, gap: 0, wait: 1, minutes: 0, sleep: async (ms: number) => void sleeps.push(ms), log: (l: string) => lines.push(l), ...more })
   return { run, lines, sleeps }
 }
-/** A line as the tool writes one that can be run as it stands: each word as it is, or between double quotes. */
-const oneLine = (words: string[]) => words.map((v) => (/^[A-Za-z0-9_.:\/-]+$/.test(v) ? v : `"${v}"`)).join(' ')
-/** The words of a refusal without the way on as one line, and that line (null where the words give none). */
+/** The shell that the tool writes its line for on this system, by the name it gives it. */
+const SHELL_HERE = process.platform === 'win32' ? 'PowerShell' : 'sh'
+/**
+ * A line as the tool writes one that can be run as it stands, written here by the test itself: node, the word and
+ * a switch as they are; a value between single quotes (PowerShell on Windows: every value, the quote twice; sh
+ * elsewhere: a plain value as it is, the quote as '\'').
+ */
+const oneLine = (words: string[]) =>
+  words
+    .map((v, i) => {
+      if (i === 0 || i === 2 || /^--[a-z0-9-]+$/.test(v)) return v
+      if (process.platform === 'win32') return `'${v.replace(/'/g, "''")}'`
+      return /^[A-Za-z0-9_.:\/][A-Za-z0-9_.:\/-]*$/.test(v) ? v : `'${v.replace(/'/g, "'\\''")}'`
+    })
+    .join(' ')
+/** One value as it stands in such a line. */
+const valueIn = (v: string) => oneLine(['node', v]).slice('node '.length)
+/**
+ * The words of a refusal without the way on as a typed value and as one line; that line (null where the words
+ * give none), the shell it is written for, and the name of the field that carries the new value.
+ */
 const cut = (e: { message: string }) => {
-  const at = e.message.indexOf('. As one line: ')
-  return at < 0 ? { words: e.message, next: null as string | null } : { words: e.message.slice(0, at), next: e.message.slice(at + '. As one line: '.length) }
+  const at = e.message.indexOf('. The new value stands in the field ')
+  if (at < 0) return { words: e.message, next: null as string | null, shell: null as string | null, field: null as string | null }
+  const m = /^\. The new value stands in the field (newOut|newScratch)\. As one line for (PowerShell|sh|bash): (.*)$/s.exec(e.message.slice(at))
+  return { words: e.message.slice(0, at), next: m ? m[3] : null, shell: m ? m[2] : null, field: /^\. The new value stands in the field (newOut|newScratch)/.exec(e.message.slice(at))?.[1] ?? null }
+}
+/**
+ * ONE LINE, RUN AS IT STANDS IN THE SHELL IT IS WRITTEN FOR, as a user hands it over. sh and bash take it by -c.
+ * PowerShell takes it as an encoded command, so that not one sign of it is changed on the way: Windows
+ * PowerShell 5.1 by its whole path, and PowerShell 7 too where the machine has it. The second line hands on the
+ * code with which the tool ended. (Only tests start a shell, because that is what they prove. The tool never does.)
+ */
+function runLine(line: string, shell: string, before: () => void = () => {}) {
+  const most = { encoding: 'utf8' as const, maxBuffer: 64 * 1024 * 1024, input: '', windowsHide: true }
+  const run = (name: string, file: string, args: string[]) => {
+    before()
+    const r = spawnSync(file, args, most)
+    let last: any = null
+    try {
+      last = JSON.parse(String(r.stdout).split('\n').filter(Boolean).at(-1) ?? '')
+    } catch {
+      last = null
+    }
+    return { shell: name, code: r.status, last, out: String(r.stdout), err: String(r.stderr) }
+  }
+  if (shell !== 'PowerShell') return [run(shell, shell, ['-c', line])]
+  const coded = Buffer.from(`${line}\nexit $LASTEXITCODE`, 'utf16le').toString('base64')
+  const how = ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', coded]
+  const five = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
+  const ran = [run('Windows PowerShell 5.1', five, how)]
+  if (spawnSync('pwsh', ['-NoProfile', '-NonInteractive', '-Command', 'exit 0'], most).status === 0) ran.push(run('PowerShell 7', 'pwsh', how))
+  return ran
 }
 
 async function refused(run: Promise<unknown>): Promise<InstanceType<typeof P.PartsError>> {
@@ -1520,20 +1567,42 @@ describe('film-parts: what the receiving end refuses', () => {
     // nothing stands and with which no name there begins
     const next = oneLine(['node', TOOL, 'join', '--repo', origin, '--branch', BRANCH, '--name', name, '--out', path.join(root, 'with.2.mp4'), '--scratch', path.join(root, 'scratch')])
     expect(cut(e5).next).toBe(next)
-    // the command says the same in its last line: the code, the words with the line at their end, and the way as one word
+    // (the words name the shell that the line is written for, beside the line: Order 656, ruling 1)
+    expect(cut(e5).shell).toBe(SHELL_HERE)
+    expect(e5.message.endsWith(`. The new value stands in the field newOut. As one line for ${SHELL_HERE}: ${next}`)).toBe(true)
+    // THE NEW VALUE AS A TYPED FIELD (Order 656, ruling 3): a whole path under a fixed name, so that a caller that
+    // is a program never reads words and never cuts a line apart
+    expect(P.NEW_VALUE).toEqual({ 'new-out': 'newOut', 'new-scratch': 'newScratch' })
+    expect(e5.more.newOut).toBe(path.join(root, 'with.2.mp4'))
+    // the command says the same in its last line: the code, the words with the line at their end, the way as one
+    // word, and the new value in its field
     const told = cli(['join', '--repo', origin, '--branch', BRANCH, '--name', name, '--out', out, '--scratch', path.join(root, 'scratch')])
-    expect({ code: told.code, ok: told.last.ok, said: told.last.code, way: told.last.way }).toEqual({ code: 39, ok: false, said: 39, way: 'new-out' })
+    expect({ code: told.code, ok: told.last.ok, said: told.last.code, way: told.last.way, newOut: told.last.newOut, newScratch: told.last.newScratch }).toEqual({ code: 39, ok: false, said: 39, way: 'new-out', newOut: path.join(root, 'with.2.mp4'), newScratch: undefined })
+    console.log(`MEASURED (${process.platform}) the last line of JSON of a join that ends at the mark a hard end left: ${told.lines.at(-1)}`)
     expect(told.last.error).toBe(e5.message)
     expect(told.err).toBe(`film-parts: ${e5.message}\n`)
-    // WHERE A VALUE OF THE CALL CANNOT STAND IN ONE LINE FOR EVERY SHELL (here an exclamation mark in a folder's
-    // name), no line is given: the words name the switch and the new value and say why. The way is the same word
-    fs.mkdirSync(path.join(root, 'a!b'))
-    const noLine = path.join(root, 'a!b', 'with.mp4')
-    fs.writeFileSync(`${noLine}.unfinished.lock`, gone)
-    const e9 = await refused(P.join({ ...o, out: noLine }))
-    expect({ code: e9.code, way: e9.way, next: cut(e9).next }).toEqual({ code: 39, way: 'new-out', next: null })
-    expect(e9.message.endsWith(`To go on, name another file with --out (the join begins there with the first part). As one line it cannot be given here (a value of the call holds a sign that not every shell takes alike, or a word of access, or the command does not lie beside this library): call the line again with --out "${path.join(root, 'a!b', 'with.2.mp4')}"`)).toBe(true)
-    expect(fs.readFileSync(`${noLine}.unfinished.lock`, 'utf8')).toBe(gone)
+    // A FOLDER WITH AN ORDINARY LEGAL NAME (Order 656, ruling 1): a blank, an apostrophe, a dollar sign, a percent
+    // sign, an ampersand, brackets, an exclamation mark. The line is given all the same, and it is run below
+    const legal = path.join(root, "it's a $HOME 100% & (new) folder!")
+    fs.mkdirSync(legal)
+    const inLegal = path.join(legal, 'with.mp4')
+    fs.writeFileSync(`${inLegal}.unfinished.lock`, gone)
+    const e9 = await refused(P.join({ ...o, out: inLegal }))
+    expect({ code: e9.code, way: e9.way, newOut: e9.more.newOut, shell: cut(e9).shell }).toEqual({ code: 39, way: 'new-out', newOut: path.join(legal, 'with.2.mp4'), shell: SHELL_HERE })
+    const next9 = oneLine(['node', TOOL, 'join', '--repo', origin, '--branch', BRANCH, '--name', name, '--out', path.join(legal, 'with.2.mp4'), '--scratch', path.join(root, 'scratch')])
+    expect(cut(e9).next).toBe(next9)
+    expect(fs.readFileSync(`${inLegal}.unfinished.lock`, 'utf8')).toBe(gone)
+    expect(fs.readdirSync(legal)).toEqual(['with.mp4.unfinished.lock'])
+    // WHERE THE LINE CANNOT BE WRITTEN, the words say so and why, and name the field: the way and the typed value
+    // stand all the same. Here the library lies alone, without the command beside it, in a program of its own
+    const lone = path.join(root, 'lone')
+    fs.mkdirSync(path.join(lone, 'lib'), { recursive: true })
+    fs.copyFileSync(LIB, path.join(lone, 'lib', 'film-parts.mjs'))
+    fs.writeFileSync(path.join(lone, 'call.mjs'), ["import * as P from './lib/film-parts.mjs'", 'try {', '  await P.join(JSON.parse(process.argv[2]))', "  console.log('null')", '} catch (e) {', '  console.log(JSON.stringify({ code: e.code, way: e.way, message: e.message, more: e.more }))', '}'].join('\n'))
+    const alone = spawnSync(process.execPath, [path.join(lone, 'call.mjs'), JSON.stringify({ repo: origin, branch: BRANCH, name, out, scratch: path.join(root, 'scratch') })], { encoding: 'utf8', windowsHide: true })
+    const e10 = JSON.parse(alone.stdout.split('\n').filter(Boolean).at(-1) ?? 'null')
+    expect({ code: e10.code, way: e10.way, newOut: e10.more.newOut, next: cut(e10).next }).toEqual({ code: 39, way: 'new-out', newOut: path.join(root, 'with.2.mp4'), next: null })
+    expect(e10.message.endsWith(`. The new value stands in the field newOut: ${JSON.stringify(path.join(root, 'with.2.mp4'))}. As one line for ${SHELL_HERE} it cannot be written here (the command does not lie beside this library): call the line again with that value for --out`)).toBe(true)
     expect(e5.message).toContain('It lies in no parts folder of this tool, and there this tool takes nothing away that it finds')
     expect(e5.message).toContain('To go on, name another file with --out (the join begins there with the first part)')
     expect(e5.message).toContain(`What stands at ${out}.unfinished (${left.length} bytes) stays as it is`)
@@ -1544,14 +1613,21 @@ describe('film-parts: what the receiving end refuses', () => {
     expect([stillLaid.ino, stillLaid.mtimeNs, stillLaid.nlink]).toEqual([laid.ino, laid.mtimeNs, 1n])
     expect(fs.readFileSync(`${out}.unfinished`).equals(left)).toBe(true)
     expect(fs.readdirSync(root).filter((n) => n.startsWith('with.mp4')).sort()).toEqual(['with.mp4.unfinished', 'with.mp4.unfinished.json', 'with.mp4.unfinished.lock'])
-    // THE LINE IS RUN AS IT STANDS, handed to the shell of the system as a user hands it over (sh; cmd on Windows):
-    // another file for --out is joined from the first part, and its last line says that the work is whole.
-    // (This test alone starts a shell, because that is what it proves. The tool itself never does.)
-    const ran = spawnSync(next, { shell: true, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
-    expect(ran.status, ran.stderr).toBe(0)
-    const other = JSON.parse(ran.stdout.split('\n').filter(Boolean).at(-1) ?? 'null')
-    expect(other).toMatchObject({ ok: true, state: 'DONE', partsResumed: 0, partsFetched: 4, sha256: sha256(bytes), way: 'done' })
-    expect(fs.readFileSync(path.join(root, 'with.2.mp4')).equals(bytes)).toBe(true)
+    // THE LINE IS RUN AS IT STANDS IN THE SHELL THAT THE WORDS NAME (sh here; on Windows it is PowerShell: Windows
+    // PowerShell 5.1, and PowerShell 7 too where the machine has it): another file for --out is joined from the
+    // first part, and its last line says that the work is whole. Every shell joins the film anew.
+    // (Only tests start a shell, because that is what they prove. The tool itself never does.)
+    for (const [line, file] of [[next, path.join(root, 'with.2.mp4')], [next9, path.join(legal, 'with.2.mp4')]]) {
+      const ran = runLine(line, SHELL_HERE, () => fs.rmSync(file, { force: true }))
+      expect(ran.length).toBeGreaterThan(0)
+      for (const r of ran) {
+        expect({ shell: r.shell, code: r.code, err: r.code === 0 ? '' : r.err }).toEqual({ shell: r.shell, code: 0, err: '' })
+        expect(r.last).toMatchObject({ ok: true, state: 'DONE', partsResumed: 0, partsFetched: 4, sha256: sha256(bytes), way: 'done' })
+      }
+      expect(fs.readFileSync(file).equals(bytes)).toBe(true)
+      console.log(`MEASURED (${process.platform}) the line of the way on, run as it stands in ${ran.map((r) => r.shell).join(' and in ')}, joined the film whole each time: ${line}`)
+    }
+    fs.rmSync(path.join(legal, 'with.2.mp4'))
     // and the next line that the tool would name now is another one again: nothing is ever named twice
     expect(cut(await refused(P.join(o))).next).toBe(next.replace('with.2.mp4', 'with.3.mp4'))
     expect(fs.readFileSync(mark, 'utf8')).toBe(gone)
@@ -1625,7 +1701,7 @@ describe('film-parts: what the receiving end refuses', () => {
     expect(P.alive(Number.NaN)).toBe(false)
     // a process that has ended is not there (three tries: a number can come again at once)
     expect([1, 2, 3].some(() => !P.alive(spawnSync(process.execPath, ['-e', '']).pid))).toBe(true)
-  })
+  }, 240_000)
 
   it('takes away the scratch folder that a hard end left by the record beside it, and no other: not a living call\'s, not another machine\'s, not a kept one, and none by its name alone', async () => {
     const { root, origin } = await ownOrigin()
@@ -1714,7 +1790,11 @@ describe('film-parts: what the receiving end refuses', () => {
       expect(e.way).toBe('new-scratch')
       expect(e.message).toContain(`${path.join(home, 'sweep.lock')} is what a call of this machine left that was ended hard (process ${GONE}, since 2026-12-02T22:54:00.000Z).`)
       expect(e.message).toContain('So the mark is not taken over, and nothing of what was left there is touched. To go on, name another place with --scratch (nothing was fetched)')
-      expect(cut(e).next).toMatch(new RegExp(`^node \\S+ (sums|join) .*--scratch ${scratch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}-2$`))
+      // (the new place lies INSIDE the one that was named, Order 656 ruling 2, and stands as a typed value too)
+      expect(e.more.newScratch).toBe(path.join(scratch, 'film-parts-place-2'))
+      expect({ field: cut(e).field, shell: cut(e).shell }).toEqual({ field: 'newScratch', shell: SHELL_HERE })
+      expect(cut(e).next!.startsWith(`node ${valueIn(TOOL)} `)).toBe(true)
+      expect(cut(e).next!.endsWith(` --scratch ${valueIn(path.join(scratch, 'film-parts-place-2'))}`)).toBe(true)
       expect(e.message).not.toMatch(/remove|by hand/)
     }
     expect(seen.calls).toEqual([])
@@ -1724,10 +1804,23 @@ describe('film-parts: what the receiving end refuses', () => {
     expect(fs.existsSync(path.join(home, again, 'part-3', 'pack'))).toBe(true)
     expect(fs.existsSync(path.join(root, 'three-b.mp4'))).toBe(false)
     expect(fs.readdirSync(home).filter((n) => n.startsWith('sweep')).sort()).toEqual(['sweep.lock'])
-    // another place for --scratch goes on, as the line says
-    expect(await P.sums({ repo: origin, branch: BRANCH, scratch: path.join(root, 'scratch-2'), alive })).toMatchObject({ ok: true, state: 'DONE', leftoversRemoved: 0 })
+    // (the try of the new place left nothing there)
+    expect(fs.existsSync(path.join(scratch, 'film-parts-place-2'))).toBe(false)
+    // the command carries the typed value in its last line, and the line is run as it stands in the shell it names:
+    // another place for --scratch goes on, inside the one that the caller chose
+    const told = cli(['sums', '--repo', origin, '--branch', BRANCH, '--scratch', scratch])
+    expect({ code: told.code, way: told.last.way, newScratch: told.last.newScratch, newOut: told.last.newOut }).toEqual({ code: 39, way: 'new-scratch', newScratch: path.join(scratch, 'film-parts-place-2'), newOut: undefined })
+    console.log(`MEASURED (${process.platform}) the last line of JSON of sums that ends at the mark a hard end left in the scratch place: ${told.lines.at(-1)}`)
+    const line = cut({ message: told.last.error })
+    expect(line.next).toBe(oneLine(['node', TOOL, 'sums', '--repo', origin, '--branch', BRANCH, '--scratch', path.join(scratch, 'film-parts-place-2')]))
+    for (const r of runLine(line.next!, line.shell!)) {
+      expect({ shell: r.shell, code: r.code, err: r.code === 0 ? '' : r.err }).toEqual({ shell: r.shell, code: 0, err: '' })
+      expect(r.last).toMatchObject({ ok: true, state: 'DONE', way: 'done' })
+    }
+    console.log(`MEASURED (${process.platform}) the line of the way on, run as it stands in ${line.shell}, summed in the new place: ${line.next}`)
+    expect(await P.sums({ repo: origin, branch: BRANCH, scratch: path.join(scratch, 'film-parts-place-2'), alive })).toMatchObject({ ok: true, state: 'DONE', leftoversRemoved: 0 })
     expect(fs.readFileSync(path.join(home, 'sweep.lock'), 'utf8')).toBe(goneMark)
-  })
+  }, 240_000)
 
   it('the tool\'s own folder in a scratch place must be a real folder of this user: anything else at its name ends the call with code 42 and is not touched', async () => {
     const { origin } = await theSending()
@@ -1743,8 +1836,12 @@ describe('film-parts: what the receiving end refuses', () => {
       // (the words are the same for sums and join; the way is the same word, and each gets its own line whole)
       expect(cut(e2).words).toBe(cut(e).words)
       expect([e.way, e2.way]).toEqual(['new-scratch', 'new-scratch'])
-      expect(cut(e).next).toBe(oneLine(['node', TOOL, 'sums', '--repo', origin, '--branch', BRANCH, '--scratch', `${scratch}-2`]))
-      expect(cut(e2).next).toBe(oneLine(['node', TOOL, 'join', '--repo', origin, '--branch', BRANCH, '--name', 'One.mp4', '--out', path.join(root, 'one.mp4'), '--scratch', `${scratch}-2`]))
+      const inside = path.join(scratch, 'film-parts-place-2')
+      expect([e.more.newScratch, e2.more.newScratch]).toEqual([inside, inside])
+      expect(cut(e).next).toBe(oneLine(['node', TOOL, 'sums', '--repo', origin, '--branch', BRANCH, '--scratch', inside]))
+      expect(cut(e2).next).toBe(oneLine(['node', TOOL, 'join', '--repo', origin, '--branch', BRANCH, '--name', 'One.mp4', '--out', path.join(root, 'one.mp4'), '--scratch', inside]))
+      // (the try of the new place left nothing there)
+      expect(fs.existsSync(inside)).toBe(false)
     }
     // a file at its name
     const a = path.join(root, 'a')
@@ -2051,7 +2148,9 @@ describe('film-parts: the command', () => {
     expect(text).toContain('That mark and the mark of the parts folder are written through to the disk before the work they guard begins: under another name first, then given their name as a second name for the same file, which the system gives only where nothing stands.')
     // from version 1.4.4 on: nothing is written over at a mark's name, and the disk that cannot hold a parts folder is named
     expect(text).toContain('So a file that came to the name of a mark meanwhile is never written over: it stays as it is, and the call ends with a code. The first name is taken away right after; for that moment, and after a hard end in it, one file stands under both.')
-    expect(text).toContain('A disk that gives a file no second name (exFAT and FAT32 give none, NTFS gives one) can hold no parts folder: the call ends with code 42 before anything is sent, and nothing of it stays there. The way on is a parts folder on a disk that gives second names, NTFS on Windows (way: new-clone).')
+    // (Order 657, ruling 10: the disk must be changed first, so the way is stop, and the words name what must change)
+    expect(text).toContain('A disk that gives a file no second name (exFAT and FAT32 give none, NTFS gives one) can hold no parts folder: the call ends with code 42 before anything is sent, and nothing of it stays there. The disk must be changed first, which no call does by itself (way: stop): name a parts folder on a disk that gives second names, NTFS on Windows.')
+    expect(text).toContain('The way matches the remedy: again stands only where the unchanged line can pass by itself. Where something must be changed first (a path, a right, a disk, a setting), the way is stop and the words in error name it.')
     // what lies under that other name is the tool's only by what it holds; and the one place where an empty file is taken over is named
     expect(text).toContain('What a hard end leaves under that other name (<name>.<process>-<8 hex>.new) is taken away by a later call only when it holds what the tool writes there, whole: the mark of the parts folder, or the line of a call with the number that the name says.')
     expect(text).toContain('Any other file under such a name is never taken away, also one without a byte. In a parts folder that carries the mark it stops nothing. A folder without the mark that holds one is refused with code 2: name a new folder then.')
@@ -2098,7 +2197,10 @@ describe('film-parts: the command', () => {
     expect(new P.PartsError(P.CODE.BUSY, 'a line', {}, 'a word that is not of the list').way).toBe('wait')
     expect(new P.PartsError(P.CODE.BUSY, 'a line', {}, 'new-out').way).toBe('new-out')
     // what the launcher goes by, code by code where it matters most
-    expect([P.CODE.RUNNING, P.CODE.TIME, P.CODE.PUSH, P.CODE.FETCH, P.CODE.ERROR].map((c) => P.WAY_OF_CODE[c])).toEqual(['again', 'again', 'again', 'again', 'again'])
+    expect([P.CODE.RUNNING, P.CODE.TIME, P.CODE.PUSH, P.CODE.FETCH].map((c) => P.WAY_OF_CODE[c])).toEqual(['again', 'again', 'again', 'again'])
+    // (Order 657, ruling 10: what the unchanged line cannot pass by itself stops. So an error of the tool itself,
+    // and a refusal of the disk unless the place of the refusal knows that it passes)
+    expect([P.CODE.ERROR, P.CODE.DISK].map((c) => P.WAY_OF_CODE[c])).toEqual(['stop', 'stop'])
     expect([P.CODE.UNFINISHED, P.CODE.BUSY, P.CODE.MOVED].map((c) => P.WAY_OF_CODE[c])).toEqual(['wait', 'wait', 'wait'])
     expect([P.CODE.USAGE, P.CODE.PIN, P.CODE.CHECK, P.CODE.ROOM, P.CODE.ACCESS, P.CODE.FOREIGN, P.CODE.GIT].map((c) => P.WAY_OF_CODE[c])).toEqual(['stop', 'stop', 'stop', 'stop', 'stop', 'stop', 'stop'])
     expect(P.WAY_OF_CODE[P.CODE.EXISTS]).toBe('new-out')
@@ -2112,7 +2214,8 @@ describe('film-parts: the command', () => {
     // THE COMMAND: the field stands in the last line where the work is whole and where the line is wrong
     const plan = cli(['plan', '--bytes', '1000'])
     expect({ code: plan.code, way: plan.last.way }).toEqual({ code: 0, way: 'done' })
-    for (const args of [['plan', '--bytes', 'x'], ['plan'], ['no-such-word'], ['join', '--out']]) {
+    // (a word of the tool, and a switch of a word, is one of its own list: nothing that every object carries by itself)
+    for (const args of [['plan', '--bytes', 'x'], ['plan'], ['no-such-word'], ['join', '--out'], ['constructor'], ['__proto__'], ['toString'], ['join', '--constructor', 'x'], ['plan', '--__proto__', 'x']]) {
       const r = cli(args)
       expect({ args, code: r.code, said: r.last?.code, way: r.last?.way }).toEqual({ args, code: 2, said: 2, way: 'stop' })
     }
@@ -2500,6 +2603,9 @@ describe('film-parts: nothing that is not the tool\'s own is changed or removed'
       expect(e3.code).toBe(42)
       expect(e3.message).toMatch(/c\.mp4 could not be given its name: the system says EPERM at link, and said so 4 times/)
       expect(e3.message).toMatch(/The proven file stays as .*c\.mp4\.unfinished/)
+      // (Order 657, ruling 10: the words say that something must be changed first, so the way is stop)
+      expect(e3.way).toBe('stop')
+      expect(e3.message).toContain('Nothing more is called by itself, since something must be changed first: another program holds the file (a scanner, a window that shows the folder), or the disk gives a file no second name (exFAT and FAT32 give none, NTFS gives one). When the file is free, the same line names it without fetching a part again')
       expect(e3.stack ?? '').not.toMatch(/the system refused/)
       expect(fs.existsSync(c)).toBe(false)
       expect(fs.readFileSync(`${c}.unfinished`).equals(bytes)).toBe(true)
@@ -2558,9 +2664,11 @@ describe('film-parts: nothing that is not the tool\'s own is changed or removed'
       })
       const e7 = await refused(call(path.join(root, 'h.mp4'), { git: w6.git }))
       expect(e7.code).toBe(P.CODE.DISK)
-      expect(cut(e7).words).toMatch(/^the scratch place .*scratch cannot be used: the system says EIO at fsync\. Nothing was fetched\. Name another with --scratch$/)
-      expect(e7.way).toBe('new-scratch')
-      expect(cut(e7).next).toMatch(/ --scratch \S+scratch-2$/)
+      // (Order 657, ruling 11: another place inside the one that was named is tried before it is offered. The disk
+      // refuses there too, so none is offered: the way is stop, and the words name what must be changed first)
+      expect(e7.message).toBe(`the scratch place ${path.join(root, 'scratch')} cannot be used: the system says EIO at fsync. Nothing was fetched. Name another with --scratch. No other place for --scratch is offered in ${path.join(root, 'scratch')}, where the call chose: the system says EIO at fsync there. Nothing more is called by itself. This must be changed first: name a --scratch in a folder that this user may write, on a disk that gives a file a second name (NTFS on Windows). Then call the line again`)
+      expect({ way: e7.way, next: cut(e7).next, newScratch: e7.more?.newScratch }).toEqual({ way: 'stop', next: null, newScratch: undefined })
+      expect(fs.readdirSync(path.join(root, 'scratch')).filter((n) => n.startsWith('film-parts-place'))).toEqual([])
       vi.restoreAllMocks()
       vi.spyOn(fs, 'writeSync').mockImplementation(() => {
         throw refusal('ENOSPC', 'write')
@@ -5480,7 +5588,7 @@ describe('film-parts: a mark changes hands under the right to it inside a parts 
       expect(e.way).toBe('new-out')
       expect(cut(e).words).toBe(nobodys(a.mark, 'name another file with --out (the join begins there with the first part)'))
       expect(cut(e).next).toBe(oneLine(['node', TOOL, 'join', '--repo', origin, '--branch', BRANCH, '--name', 'Exactly Three Parts.mp4', '--out', path.join(root, 'a', 'with.2.mp4'), '--scratch', path.join(root, 'scratch')]))
-      expect(e.more).toEqual({ mark: a.mark })
+      expect(e.more).toEqual({ mark: a.mark, newOut: path.join(root, 'a', 'with.2.mp4') })
       // still there, still empty, its time unchanged: the very file, not touched in any way; and nothing was laid beside it
       expect(seen(a.mark)).toEqual(asLaid)
       expect(a.beside()).toEqual(['with.mp4.unfinished.lock'])
@@ -5527,17 +5635,20 @@ describe('film-parts: a mark changes hands under the right to it inside a parts 
     expect(e3.way).toBe('new-scratch')
     expect(cut(e3).words).toBe(nobodys(sweep, 'name another place with --scratch (nothing was fetched)'))
     // (the way on as one line: the same call with a place for --scratch that is not there)
-    expect(cut(e3).next).toBe(oneLine(['node', TOOL, 'join', '--repo', origin, '--branch', BRANCH, '--name', 'Exactly Three Parts.mp4', '--out', d.out, '--scratch', `${place}-2`]))
+    expect(cut(e3).next).toBe(oneLine(['node', TOOL, 'join', '--repo', origin, '--branch', BRANCH, '--name', 'Exactly Three Parts.mp4', '--out', d.out, '--scratch', path.join(place, 'film-parts-place-2')]))
+    expect(e3.more).toEqual({ mark: sweep, newScratch: path.join(place, 'film-parts-place-2') })
     const e4 = await refused(P.sums({ repo: origin, branch: BRANCH, scratch: place, alive }))
     expect(e4.code).toBe(42)
     expect(e4.way).toBe('new-scratch')
     expect(cut(e4).words).toBe(cut(e3).words)
-    expect(cut(e4).next).toBe(oneLine(['node', TOOL, 'sums', '--repo', origin, '--branch', BRANCH, '--scratch', `${place}-2`]))
+    expect(cut(e4).next).toBe(oneLine(['node', TOOL, 'sums', '--repo', origin, '--branch', BRANCH, '--scratch', path.join(place, 'film-parts-place-2')]))
+    expect(e4.more.newScratch).toBe(path.join(place, 'film-parts-place-2'))
     expect(seen(sweep)).toEqual(sweepAsLaid)
     expect(fs.readdirSync(home).sort()).toEqual(inHome)
     expect(d.beside()).toEqual([])
     // the way on, taken by the caller itself: another place
-    expect(await P.join({ ...o, out: d.out, scratch: path.join(root, 'scratch-3') })).toMatchObject({ ok: true, state: 'DONE', partsFetched: 3 })
+    expect(await P.join({ ...o, out: d.out, scratch: e3.more.newScratch })).toMatchObject({ ok: true, state: 'DONE', partsFetched: 3 })
+    expect(fs.readdirSync(place).sort()).toEqual([P.SCRATCH_HOME, 'film-parts-place-2'].sort())
     expect(seen(sweep)).toEqual(sweepAsLaid)
 
     // 4. IN A FOLDER THAT DOES NOT CARRY THE MARK, at the name of the mark of a send at work: that folder is no
@@ -5573,7 +5684,7 @@ describe('film-parts: a mark changes hands under the right to it inside a parts 
         `another join is at work on ${t.out} (process ${LIVING} of this machine, since 2026-12-02T22:54:00.000Z); two joins never write one file. Call the same line again when it has ended. What is not certain stays closed: the mark names no hour at which its process began (a version before 1.4.1 wrote it, or a call that could not read its own), so process ${LIVING} cannot be told from the call that wrote the mark. If that process is no join (the system can give the number of a call that was ended hard to another program), name another file with --out: the join begins there with the first part. Its mark: ${t.mark}`,
       )
       expect(e.message).not.toMatch(/by hand|remove/)
-      expect(e.more).toEqual({ mark: t.mark, atWork: { machine: P.HOST, process: LIVING, since: '2026-12-02T22:54:00.000Z' }, certain: false })
+      expect(e.more).toEqual({ mark: t.mark, atWork: { machine: P.HOST, process: LIVING, since: '2026-12-02T22:54:00.000Z' }, certain: false, newOut: path.join(root, 'a', 'with.2.mp4') })
       expect(seen(t.mark)).toEqual(asLaid)
       expect(t.beside()).toEqual(['with.mp4.unfinished.lock'])
     }
@@ -6346,9 +6457,11 @@ describe("film-parts: the tool's marks are written through to the disk before th
     expect(r1.times).toBe(1)
     expect(r1.e.code).toBe(P.CODE.DISK)
     expect(r1.e.code).toBe(42)
-    expect(r1.e.way).toBe('new-clone')
-    // THE WORDS NAME THE CAUSE AND THE WAY ON (Order 652, ruling 6 b)
-    expect(r1.e.message).toBe(`${path.join(one, 'film-parts.json')} could not be given its name: the system says ENOTSUP at link, and said so 1 time. The mark gets its name by a second name for its written file, never by writing over what stands there, and a disk that gives a file no second name (exFAT and FAT32 give none) can hold no parts folder. Nothing was sent, and nothing of this call stays there. To go on, name a folder with --clone on a disk that gives second names: NTFS on Windows`)
+    // THE WAY MATCHES THE REMEDY (Order 657, ruling 10): the disk must be changed first, and no call does that
+    // by itself. So the way is stop, where version 1.4.4 said new-clone
+    expect(r1.e.way).toBe('stop')
+    // THE WORDS NAME THE CAUSE AND WHAT MUST BE CHANGED (Order 652, ruling 6 b)
+    expect(r1.e.message).toBe(`${path.join(one, 'film-parts.json')} could not be given its name: the system says ENOTSUP at link, and said so 1 time. The mark gets its name by a second name for its written file, never by writing over what stands there, and a disk that gives a file no second name (exFAT and FAT32 give none) can hold no parts folder. Nothing was sent, and nothing of this call stays there. The disk must be changed first, which no call does by itself: name a folder with --clone on a disk that gives second names, NTFS on Windows`)
     // THE REFUSAL COMES BEFORE ANYTHING IS SENT OR LAID (ruling 6 a): nothing reached origin, and the folder that
     // this call made is gone again with the file that it wrote there to ask for the second name
     expect(fs.existsSync(one)).toBe(false)
@@ -6357,12 +6470,12 @@ describe("film-parts: the tool's marks are written through to the disk before th
     const deep = path.join(root, 'made', 'by', 'the call')
     fs.mkdirSync(path.join(root, 'made'))
     const r1b = await sendRefused(deep, 'film-parts.json', 'ENOTSUP')
-    expect({ code: r1b.e.code, way: r1b.e.way }).toEqual({ code: 42, way: 'new-clone' })
+    expect({ code: r1b.e.code, way: r1b.e.way }).toEqual({ code: 42, way: 'stop' })
     expect(fs.readdirSync(path.join(root, 'made'))).toEqual([])
     const there = path.join(root, 'there before')
     fs.mkdirSync(there)
     const r1c = await sendRefused(there, 'film-parts.json', 'ENOTSUP')
-    expect({ code: r1c.e.code, way: r1c.e.way }).toEqual({ code: 42, way: 'new-clone' })
+    expect({ code: r1c.e.code, way: r1c.e.way }).toEqual({ code: 42, way: 'stop' })
     expect(fs.readdirSync(there)).toEqual([])
     // (Windows may still show, for a moment, a file that was taken away a moment ago: a folder that is not empty
     // yet is tried again after a short wait, and goes then)
@@ -6374,7 +6487,7 @@ describe("film-parts: the tool's marks are written through to the disk before th
       return rmdir(dir)
     }) as typeof fs.rmdirSync)
     const r1d = await sendRefused(slow, 'film-parts.json', 'ENOTSUP')
-    expect({ code: r1d.e.code, way: r1d.e.way, asked, there: fs.existsSync(slow) }).toEqual({ code: 42, way: 'new-clone', asked: 2, there: false })
+    expect({ code: r1d.e.code, way: r1d.e.way, asked, there: fs.existsSync(slow) }).toEqual({ code: 42, way: 'stop', asked: 2, there: false })
     // 2. THE MARK OF A SEND AT WORK, refused as Windows refuses for a moment and here for good: it is tried again
     //    after short waits, and then the call ends in the same way. The right was given back
     const two = path.join(root, 'two')
@@ -6383,8 +6496,8 @@ describe("film-parts: the tool's marks are written through to the disk before th
     const r2 = await sendRefused(two, 'film-parts.at-work', 'EPERM')
     expect(r2.times).toBe(P.PATIENCE_MS.length + 1)
     expect(r2.e.code).toBe(42)
-    expect(r2.e.way).toBe('new-clone')
-    expect(r2.e.message).toBe(`${path.join(two, 'film-parts.at-work')} could not be given its name: the system says EPERM at link, and said so ${P.PATIENCE_MS.length + 1} times. A mark gets its name by a second name for its written line, never by writing over what stands there, and a disk that gives a file no second name (exFAT and FAT32 give none) can hold no mark. Nothing of this call stays there. To go on, name a new folder with --clone (the sending goes on there from what the branch holds, and no part is sent twice), on a disk that gives second names: NTFS on Windows`)
+    expect(r2.e.way).toBe('stop')
+    expect(r2.e.message).toBe(`${path.join(two, 'film-parts.at-work')} could not be given its name: the system says EPERM at link, and said so ${P.PATIENCE_MS.length + 1} times. A mark gets its name by a second name for its written line, never by writing over what stands there, and a disk that gives a file no second name (exFAT and FAT32 give none) can hold no mark. Nothing of this call stays there. The disk must be changed first, which no call does by itself: name a new folder with --clone (the sending goes on there from what the branch holds, and no part is sent twice), on a disk that gives second names, NTFS on Windows`)
     expect(r2.e.more).toEqual({ mark: path.join(two, 'film-parts.at-work') })
     expect(fs.readdirSync(two)).toEqual(['film-parts.json'])
     // 3. a full disk at that step: the code of too little room, and nothing stays
@@ -6416,9 +6529,13 @@ describe("film-parts: the tool's marks are written through to the disk before th
     }
     expect(times()).toBe(1)
     expect(e4.code).toBe(42)
-    expect(e4.way).toBe('new-out')
-    expect(cut(e4).words).toBe(`${out}.unfinished.lock could not be given its name: the system says ENOTSUP at link, and said so 1 time. A mark gets its name by a second name for its written line, never by writing over what stands there, and a disk that gives a file no second name (exFAT and FAT32 give none) can hold no mark. Nothing of this call stays there. To go on, name another file with --out (the join begins there with the first part), on a disk that gives second names: NTFS on Windows`)
-    expect(cut(e4).next).toBe(oneLine(['node', TOOL, 'join', '--repo', origin, '--branch', BRANCH, '--name', 'Exactly Three Parts.mp4', '--out', path.join(root, 'four', 'three.2.mp4'), '--scratch', path.join(root, 'scratch')]))
+    // (Order 657, ruling 11: version 1.4.4 gave a line here with another file on the same disk, which would have
+    // ended in the same way. No place on a disk without second names is offered: the way is stop, the words name
+    // what must be changed, and no line and no typed value stand)
+    expect(e4.way).toBe('stop')
+    expect(e4.message).toBe(`${out}.unfinished.lock could not be given its name: the system says ENOTSUP at link, and said so 1 time. A mark gets its name by a second name for its written line, never by writing over what stands there, and a disk that gives a file no second name (exFAT and FAT32 give none) can hold no mark. Nothing of this call stays there. The disk must be changed first, which no call does by itself: name another file with --out (the join begins there with the first part), on a disk that gives second names, NTFS on Windows`)
+    expect(cut(e4)).toEqual({ words: e4.message, next: null, shell: null, field: null })
+    expect(e4.more).toEqual({ mark: `${out}.unfinished.lock` })
     expect(fs.readdirSync(path.join(root, 'four'))).toEqual([])
     expect(await P.join({ repo: origin, branch: BRANCH, name: 'Exactly Three Parts.mp4', out, scratch: path.join(root, 'scratch') })).toMatchObject({ ok: true, state: 'DONE', partsFetched: 3 })
     expect(fs.readdirSync(path.join(root, 'four'))).toEqual(['three.mp4'])
@@ -7446,5 +7563,437 @@ describe("film-parts: git's own lock in the git folder of a call", () => {
       expect(m.fetches.length).toBe(1)
       expect(fs.readdirSync(clone)).toEqual(['film-parts.json'])
     }
+  })
+})
+
+describe('film-parts: the way on of version 1.4.5 (Orders 656 and 657)', () => {
+  const GONE = 2147480002
+  const goneLine = `${P.HOST} ${GONE} 2026-12-02T22:54:00.000Z\n`
+  const NAME = 'Exactly Three Parts.mp4'
+  /** The command with settings of its own in its environment. */
+  const cliWith = (args: string[], env: Record<string, string>) => {
+    const r = spawnSync(process.execPath, [TOOL, ...args], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, env: { ...process.env, ...env }, windowsHide: true })
+    const lines = r.stdout.split('\n').filter(Boolean)
+    let last: any = null
+    try {
+      last = JSON.parse(lines.at(-1) ?? '')
+    } catch {
+      last = null
+    }
+    return { code: r.status, out: r.stdout, err: r.stderr, lines, last }
+  }
+  /** A file that node loads before the tool, by its whole path, as a setting of node in the environment. */
+  const loadedFirst = (file: string) => ({ NODE_OPTIONS: `--require ${JSON.stringify(file)}` })
+  /** Whether a program with this number is there. */
+  const lives = (pid: number) => {
+    try {
+      process.kill(pid, 0)
+      return true
+    } catch (e: any) {
+      return e?.code === 'EPERM'
+    }
+  }
+
+  it('a call without a word is a refusal: the page, one line on the error output, code 2 and the last line of JSON with the way on at stop. Help and the version, asked for by name, are answers and carry no JSON, and the help says so in one line', () => {
+    const help = cli(['help'])
+    const none = cli([])
+    const error = 'film-parts was called without a word, and nothing was done; its words are send, join, sums, plan and help'
+    expect(none.code).toBe(2)
+    expect(none.last).toEqual({ tool: 'film-parts', version: P.VERSION, word: null, ok: false, code: 2, error, way: 'stop' })
+    expect(none.err).toBe(`film-parts: ${error}\n`)
+    // (the page stands before the last line, as it did before)
+    expect(none.out).toBe(`${help.out}${JSON.stringify(none.last)}\n`)
+    console.log(`MEASURED (${process.platform}) the last line of JSON of a call without a word, code ${none.code}: ${none.lines.at(-1)}`)
+    // HELP AND THE VERSION THAT ARE ASKED FOR BY NAME ARE ANSWERS: code 0 and no line of JSON, as before
+    for (const asked of [['help'], ['--help'], ['-h']]) {
+      const r = cli(asked)
+      expect({ asked, code: r.code, last: r.last, err: r.err, same: r.out === help.out }).toEqual({ asked, code: 0, last: null, err: '', same: true })
+    }
+    expect(help.lines.every((l) => !l.startsWith('{'))).toBe(true)
+    const version = cli(['--version'])
+    expect({ code: version.code, out: version.out, err: version.err }).toEqual({ code: 0, out: `${P.VERSION}\n`, err: '' })
+    // and the help says both in one line each
+    expect(help.out).toContain('\nhelp and --version, asked for by name, are answers and carry no JSON: they print their page and no line of JSON.\n')
+    expect(help.out).toContain('\nA call without a word is a refusal: the page, then code 2 and the last line of JSON with way stop.\n')
+  })
+
+  it('where --out names a folder, the other file of the way on lies inside that folder and never beside it: the typed value, the line, and the film that the line joins', async () => {
+    const { origin, f } = await theSending()
+    const root = room()
+    const dir = path.join(root, 'the films')
+    fs.mkdirSync(dir)
+    // (what a hard end left beside the film inside the folder: the mark of a join that is gone)
+    const mark = path.join(dir, `${NAME}.unfinished.lock`)
+    fs.writeFileSync(mark, goneLine)
+    const inside = path.join(dir, 'Exactly Three Parts.2.mp4')
+    for (const out of [dir, `${dir}${path.sep}`]) {
+      const e = await refused(P.join({ repo: origin, branch: BRANCH, name: NAME, out, scratch: path.join(root, 'scratch') }))
+      expect({ out, code: e.code, way: e.way, newOut: e.more.newOut }).toEqual({ out, code: 39, way: 'new-out', newOut: inside })
+      expect(cut(e).next).toBe(oneLine(['node', TOOL, 'join', '--repo', origin, '--branch', BRANCH, '--name', NAME, '--out', inside, '--scratch', path.join(root, 'scratch')]))
+    }
+    const told = cli(['join', '--repo', origin, '--branch', BRANCH, '--name', NAME, '--out', dir, '--scratch', path.join(root, 'scratch')])
+    expect({ code: told.code, way: told.last.way, newOut: told.last.newOut }).toEqual({ code: 39, way: 'new-out', newOut: inside })
+    const line = cut({ message: told.last.error })
+    expect(line.shell).toBe(SHELL_HERE)
+    // THE LINE IS RUN AS IT STANDS: the film lies inside the folder that the caller chose, and nothing beside it
+    for (const r of runLine(line.next!, line.shell!, () => fs.rmSync(inside, { force: true }))) {
+      expect({ shell: r.shell, code: r.code, err: r.code === 0 ? '' : r.err }).toEqual({ shell: r.shell, code: 0, err: '' })
+      expect(r.last).toMatchObject({ ok: true, state: 'DONE', partsFetched: 3, way: 'done' })
+    }
+    expect(fs.readFileSync(inside).equals(f.files.get(NAME)!)).toBe(true)
+    expect(fs.readdirSync(dir).sort()).toEqual(['Exactly Three Parts.2.mp4', 'Exactly Three Parts.mp4.unfinished.lock'])
+    expect(fs.readdirSync(root).filter((n) => n !== 'the films' && n !== 'scratch')).toEqual([])
+    expect(fs.readFileSync(mark, 'utf8')).toBe(goneLine)
+    console.log(`MEASURED (${process.platform}) --out named a folder: the line of the way on, run as it stands in ${line.shell}, joined the film inside that folder: ${line.next}`)
+  }, 240_000)
+
+  it('a call that a signal ends while a join holds its mark says in its last line what it leaves and what the next call needs: the mark stays, the way on is new-out with its typed value, the same line ends with code 39 as that line said, and the line of the exit joins the film. A call that holds no such mark says again', async () => {
+    const { origin, f } = await theSending()
+    const root = room()
+    // (the film of four parts)
+    const FOUR = 'Snow Globe - With Prompt - 3840x2160.mp4'
+    const out = path.join(root, 'with.mp4')
+    const mark = `${out}.unfinished.lock`
+    const other = path.join(root, 'with.2.mp4')
+    const args = ['join', '--repo', origin, '--branch', BRANCH, '--name', FOUR, '--out', out, '--scratch', path.join(root, 'scratch')]
+    // the far end stops in the middle of handing out a part, from the moment at which the join has its mark: the
+    // join stands there with its mark held
+    const far = farEndHeld(root)
+    // ON WINDOWS NO PROGRAM CAN SEND ANOTHER A SIGNAL THAT IT CAN TAKE (a key press at its own window alone does
+    // that), so there the tool's own ending for Ctrl+C is set off from inside: a file that node loads first lets
+    // the tool hear SIGINT when the test lays a file. That is a stand-in for the key press, and no key was pressed.
+    // Everywhere else the signal is real: SIGTERM, sent to the tool by its number.
+    const win = process.platform === 'win32'
+    const now = path.join(root, 'now')
+    const hook = path.join(root, 'hears.cjs')
+    fs.writeFileSync(hook, ["const fs = require('node:fs')", "const path = require('node:path')", `if (path.basename(process.argv[1] ?? '') === 'film-parts.mjs') setInterval(() => fs.existsSync(${JSON.stringify(now)}) && process.emit('SIGINT'), 20).unref()`].join('\n'))
+    const child = startCli(args, { env: { ...far.env, ...(win ? loadedFirst(hook) : {}) } })
+    for (const end = Date.now() + 120_000; !fs.existsSync(mark); ) {
+      if (Date.now() > end) throw new Error('the mark of the join did not come within 120000 ms')
+      await new Promise((r) => setImmediate(r))
+    }
+    fs.writeFileSync(far.hold, '')
+    const packer = await until('the far end to stand in the middle of a part', () => numberIn(far.pidFile))
+    expect(fs.existsSync(mark)).toBe(true)
+    const held = fs.readFileSync(mark, 'utf8')
+    expect(held).toContain(` ${child.pid} `)
+    if (win) fs.writeFileSync(now, '')
+    else process.kill(child.pid, 'SIGTERM')
+    const code = await child.ended
+    const signal = win ? 'SIGINT' : 'SIGTERM'
+    expect(code).toBe(win ? 130 : 143)
+    const last = JSON.parse(child.out().split('\n').filter(Boolean).at(-1) ?? 'null')
+    // WHAT IT LEAVES, IN ITS LAST LINE: the mark and what it wrote, the way on as one word, the new value in its field
+    expect(last).toEqual({ tool: 'film-parts', version: P.VERSION, word: 'join', mark, unfinished: `${out}.unfinished`, newOut: other, ok: false, code: win ? 130 : 143, error: last.error, way: 'new-out' })
+    const line = cut({ message: last.error })
+    expect(line.words).toBe(`the call was ended from outside (${signal}) before its work was whole. It leaves its mark ${mark} and what it wrote under ${out}.unfinished: nothing of that is touched now, and no later call takes the mark over or takes it away. Nothing that origin holds is lost. The same line would end with code 39: the way on is another file for --out, which is joined from the first part`)
+    expect({ next: line.next, shell: line.shell, field: line.field }).toEqual({ next: oneLine(['node', TOOL, 'join', '--repo', origin, '--branch', BRANCH, '--name', FOUR, '--out', other, '--scratch', path.join(root, 'scratch')]), shell: SHELL_HERE, field: 'newOut' })
+    console.log(`${win ? 'STAND-IN (win32; the ending of the tool for Ctrl+C was set off from inside, no key was pressed)' : `MEASURED (${process.platform}; a real SIGTERM)`} the last line of JSON of a join that a signal ended while it held its mark, code ${code}: ${child.out().split('\n').filter(Boolean).at(-1)}`)
+    // NO MARK WAS TOUCHED (Order 656, ruling 4): it stands as the call held it, and nothing of the try stays beside it
+    expect(fs.readFileSync(mark, 'utf8')).toBe(held)
+    const beside = fs.readdirSync(root).filter((n) => n.startsWith('with.'))
+    expect(beside.includes('with.mp4.unfinished.lock')).toBe(true)
+    expect(beside.filter((n) => !['with.mp4.unfinished', 'with.mp4.unfinished.json', 'with.mp4.unfinished.lock'].includes(n))).toEqual([])
+    // what the call had started went with it
+    fs.rmSync(far.hold)
+    await until('the far end to be gone', () => !lives(packer), 30_000)
+    // THE WORD OF THE EXIT IS TRUE: the same line ends with code 39 and names the same way on
+    const same = cli(args)
+    expect({ code: same.code, way: same.last.way, newOut: same.last.newOut, mark: same.last.mark }).toEqual({ code: 39, way: 'new-out', newOut: other, mark })
+    expect(fs.readFileSync(mark, 'utf8')).toBe(held)
+    // AND THE LINE OF THE EXIT, RUN AS IT STANDS, JOINS THE FILM from the first part
+    for (const r of runLine(line.next!, line.shell!, () => fs.rmSync(other, { force: true }))) {
+      expect({ shell: r.shell, code: r.code, err: r.code === 0 ? '' : r.err }).toEqual({ shell: r.shell, code: 0, err: '' })
+      expect(r.last).toMatchObject({ ok: true, state: 'DONE', partsResumed: 0, partsFetched: 4, way: 'done' })
+    }
+    expect(fs.readFileSync(other).equals(f.files.get(FOUR)!)).toBe(true)
+    expect(fs.readFileSync(mark, 'utf8')).toBe(held)
+    // A CALL THAT HOLDS NO MARK OF A JOIN leaves nothing that bars the same line: again, and no typed value
+    expect(P.leftBySignal('SIGINT')).toEqual({ error: 'the call was ended from outside (SIGINT) before its work was whole. It leaves nothing that bars the same line. Nothing that origin holds is lost; call the same line again', way: 'again', more: {} })
+  }, 240_000)
+
+  it('the way matches the remedy (Order 657, ruling 10): a refusal of the system is called again only where it passes by itself; where a path, a right or a disk must be changed first the way on is stop and the words name what must change. An error of the tool itself stops too', () => {
+    const says = (code: string, syscall = 'open', p?: string) => P.asRefusal(Object.assign(new Error(`${code}: the system refused`), { code, syscall, errno: -1, ...(p ? { path: p } : {}) }))
+    // WHAT PASSES BY ITSELF: the system was short of something for the moment, or another program held the file
+    for (const code of ['EBUSY', 'EAGAIN', 'EINTR', 'EMFILE', 'ENFILE']) {
+      const r = says(code)
+      expect({ code, is: r.code, way: r.way }).toEqual({ code, is: 42, way: 'again' })
+      expect(r.message).toBe(`the system refused a step of the work for the moment (${code} at open): it was short of something, or another program held the file. Nothing that was proven is lost. Nothing has to be changed: call the same line again`)
+    }
+    // WHAT DOES NOT: the words name what must be changed first, and no word of them says to call the line as it stands
+    const must: Record<string, string> = {
+      EACCES: 'the right of this user to read and write there',
+      EPERM: 'the right of this user to read and write there',
+      EROFS: 'the disk, which takes no writing,',
+      EIO: 'the disk, which could not be read or written,',
+      ENOENT: 'the path, of which a part is not there,',
+      ENOTDIR: 'the path, of which a part is a file and no folder,',
+      EISDIR: 'the path, at which a folder stands where a file is wanted,',
+      ENAMETOOLONG: 'the path, which is too long for this disk,',
+      EXDEV: 'what the system names there (the path, the right to write there, or the disk)',
+    }
+    for (const [code, what] of Object.entries(must)) {
+      const r = says(code, 'mkdir', '/a/path')
+      expect({ code, is: r.code, way: r.way }).toEqual({ code, is: 42, way: 'stop' })
+      expect(r.message).toBe(`the system refused a step of the work (${code} at mkdir /a/path). Nothing that was proven is lost. This does not pass by itself, and the same line as it stands would end here again: ${what} must be changed first. After that the same line goes on from where it stands`)
+    }
+    // (a full disk has the code of too little room: room must be made first, so it stops)
+    expect({ code: says('ENOSPC').code, way: says('ENOSPC').way }).toEqual({ code: 13, way: 'stop' })
+    // THE TABLE: again stands at four codes alone, each of which the same line can pass by itself
+    expect(Object.entries(P.CODE).filter(([, c]) => P.WAY_OF_CODE[c] === 'again').map(([n]) => n).sort()).toEqual(['FETCH', 'PUSH', 'RUNNING', 'TIME'])
+    expect([P.WAY_OF_CODE[P.CODE.ERROR], P.WAY_OF_CODE[P.CODE.DISK]]).toEqual(['stop', 'stop'])
+    // and the list in the help says the same of again and of stop
+    expect(P.WAY_SAYS.again).toContain('with nothing changed')
+    expect(P.WAY_SAYS.stop).toContain('must be changed first')
+  })
+
+  it('an output folder that cannot be used ends the join with code 42 and the way on at stop (Order 657, ruling 13, the first case): the words name what must be changed, the same line as it stands ends in the same way, and it goes on when the path is changed', async () => {
+    const { origin, f } = await theSending()
+    const root = room()
+    // a file stands where the folder of the film is wanted
+    const inTheWay = path.join(root, 'films')
+    fs.writeFileSync(inTheWay, 'a file and no folder')
+    const out = path.join(inTheWay, 'three.mp4')
+    const args = ['join', '--repo', origin, '--branch', BRANCH, '--name', NAME, '--out', out, '--scratch', path.join(root, 'scratch')]
+    const lines = []
+    for (const round of [1, 2]) {
+      const r = cli(args)
+      expect({ round, code: r.code, said: r.last?.code, way: r.last?.way, newOut: r.last?.newOut, newScratch: r.last?.newScratch }).toEqual({ round, code: 42, said: 42, way: 'stop', newOut: undefined, newScratch: undefined })
+      expect(r.last.error).toMatch(/must be changed first/)
+      expect(r.last.error).not.toMatch(/Nothing has to be changed|As one line for/)
+      expect(r.err).toBe(`film-parts: ${r.last.error}\n`)
+      lines.push(r.lines.at(-1))
+    }
+    expect(fs.readFileSync(inTheWay, 'utf8')).toBe('a file and no folder')
+    console.log(`MEASURED (${process.platform}) the last line of JSON of a join whose output folder cannot be used (a file stands at its name), the same twice: ${lines[0]}`)
+    // WHERE THIS USER MAY NOT WRITE THERE (not on Windows, where a folder knows no such switch, and not for root)
+    if (process.platform !== 'win32' && process.getuid?.() !== 0) {
+      const closed = path.join(root, 'closed')
+      fs.mkdirSync(closed)
+      fs.chmodSync(closed, 0o555)
+      try {
+        const r = cli(['join', '--repo', origin, '--branch', BRANCH, '--name', NAME, '--out', path.join(closed, 'three.mp4'), '--scratch', path.join(root, 'scratch')])
+        expect({ code: r.code, way: r.last?.way, newOut: r.last?.newOut }).toEqual({ code: 42, way: 'stop', newOut: undefined })
+        expect(r.last.error).toMatch(/must be changed first/)
+        console.log(`MEASURED (${process.platform}) the last line of JSON of a join whose output folder this user may not write: ${r.lines.at(-1)}`)
+      } finally {
+        fs.chmodSync(closed, 0o755)
+      }
+    }
+    // CHANGED BY A PERSON, the same line goes on
+    fs.rmSync(inTheWay)
+    const r3 = cli(args)
+    expect({ code: r3.code, way: r3.last?.way }).toEqual({ code: 0, way: 'done' })
+    expect(fs.readFileSync(out).equals(f.files.get(NAME)!)).toBe(true)
+  }, 240_000)
+
+  it('STAND-IN for a disk that gives a file no second name (Order 657, rulings 11 and 13, the second case): no other file for --out and no other place for --scratch is offered there. The try fails, the way on is stop, the words name what must be changed, no typed value and no line stand, no mark is touched and nothing of the try stays', async () => {
+    const { origin } = await theSending()
+    const root = room()
+    // THE STAND-IN: every second name is refused, as the system refuses it on such a disk. In this process by a
+    // spy on the call of the system, and for the command by a file that node loads before the tool.
+    const hook = path.join(root, 'no-second-name.cjs')
+    fs.writeFileSync(hook, ["const fs = require('node:fs')", 'fs.linkSync = () => {', "  throw Object.assign(new Error('EPERM: operation not permitted, link'), { code: 'EPERM', syscall: 'link', errno: -1 })", '}'].join('\n'))
+    const refusedThere = async (call: () => Promise<unknown>) => {
+      let asked = 0
+      vi.spyOn(fs, 'linkSync').mockImplementation(() => {
+        asked++
+        throw Object.assign(new Error('EPERM: operation not permitted, link'), { code: 'EPERM', syscall: 'link', errno: -1 })
+      })
+      try {
+        return { e: await refused(call()), asked: () => asked }
+      } finally {
+        vi.restoreAllMocks()
+      }
+    }
+    const noOther = (what: string, where: string, how: string) =>
+      `. No other ${what} is offered in ${where}, where the call chose: it gives a file no second name there (the system says EPERM at link; exFAT and FAT32 give none). Nothing more is called by itself. This must be changed first: name ${how} in a folder that this user may write, on a disk that gives a file a second name (NTFS on Windows). Then call the line again`
+
+    // 1. ANOTHER FILE FOR --out: the mark that a hard end left beside the target, code 39
+    const dir = path.join(root, 'd')
+    fs.mkdirSync(dir)
+    const out = path.join(dir, 'three.mp4')
+    const mark = `${out}.unfinished.lock`
+    fs.writeFileSync(mark, goneLine)
+    const laid = fs.statSync(mark, { bigint: true })
+    const o = { repo: origin, branch: BRANCH, name: NAME, out, scratch: path.join(root, 'scratch') }
+    const one = await refusedThere(() => P.join(o))
+    expect({ code: one.e.code, way: one.e.way, newOut: one.e.more.newOut, next: cut(one.e).next, field: cut(one.e).field }).toEqual({ code: 39, way: 'stop', newOut: undefined, next: null, field: null })
+    expect(one.e.message.endsWith(noOther('file for --out', dir, 'an --out'))).toBe(true)
+    expect(one.e.message).toContain(`${mark} is what a join of this machine left that was ended hard (process ${GONE}, since 2026-12-02T22:54:00.000Z).`)
+    expect(one.asked()).toBeGreaterThan(0)
+    // (without the stand-in the same call offers the file: the try is what decides)
+    const offered = await refused(P.join(o))
+    expect({ way: offered.way, newOut: offered.more.newOut }).toEqual({ way: 'new-out', newOut: path.join(dir, 'three.2.mp4') })
+    // the command says the same in its last line
+    const args = ['join', '--repo', origin, '--branch', BRANCH, '--name', NAME, '--out', out, '--scratch', path.join(root, 'scratch')]
+    const told = cliWith(args, loadedFirst(hook))
+    expect({ code: told.code, said: told.last?.code, way: told.last?.way, newOut: told.last?.newOut, newScratch: told.last?.newScratch }).toEqual({ code: 39, said: 39, way: 'stop', newOut: undefined, newScratch: undefined })
+    expect(told.last.error).toBe(one.e.message)
+    console.log(`STAND-IN (${process.platform}; every second name refused with EPERM by a file that node loads before the tool) the last line of JSON of a join whose way on would be another file for --out, on a disk that gives no second name: ${told.lines.at(-1)}`)
+    // NO MARK WAS TOUCHED, and nothing of the try stays
+    const after = fs.statSync(mark, { bigint: true })
+    expect([after.ino, after.mtimeNs, after.nlink, fs.readFileSync(mark, 'utf8')]).toEqual([laid.ino, laid.mtimeNs, 1n, goneLine])
+    expect(fs.readdirSync(dir)).toEqual(['three.mp4.unfinished.lock'])
+
+    // 2. ANOTHER PLACE FOR --scratch: the mark of the sweep that a hard end left in the tool's folder there, code 39
+    const scratch = path.join(root, 'scratch-b')
+    const home = path.join(scratch, P.SCRATCH_HOME)
+    fs.mkdirSync(home, { recursive: true, mode: 0o700 })
+    fs.writeFileSync(path.join(home, 'sweep.lock'), goneLine)
+    const two = await refusedThere(() => P.sums({ repo: origin, branch: BRANCH, scratch }))
+    expect({ code: two.e.code, way: two.e.way, newScratch: two.e.more.newScratch, next: cut(two.e).next }).toEqual({ code: 39, way: 'stop', newScratch: undefined, next: null })
+    expect(two.e.message.endsWith(noOther('place for --scratch', scratch, 'a --scratch'))).toBe(true)
+    expect(fs.readdirSync(scratch)).toEqual([P.SCRATCH_HOME])
+    expect(fs.readFileSync(path.join(home, 'sweep.lock'), 'utf8')).toBe(goneLine)
+    const told2 = cliWith(['sums', '--repo', origin, '--branch', BRANCH, '--scratch', scratch], loadedFirst(hook))
+    expect({ code: told2.code, way: told2.last?.way, newScratch: told2.last?.newScratch }).toEqual({ code: 39, way: 'stop', newScratch: undefined })
+    expect(fs.readdirSync(scratch)).toEqual([P.SCRATCH_HOME])
+  }, 240_000)
+
+  it.runIf(!!process.env.FILM_PARTS_NO_LINK_DIR)('MEASURED on a real disk that gives a file no second name (the folder that FILM_PARTS_NO_LINK_DIR names): no other file for --out and no other place for --scratch is offered there, and the way on is stop; a join and a parts folder there end with code 42 and stop before anything is fetched or sent', async () => {
+    const disk = process.env.FILM_PARTS_NO_LINK_DIR!
+    const there = fs.mkdtempSync(path.join(disk, 'film-parts-'))
+    const root = room()
+    try {
+      // THE DISK IS WHAT IT IS SAID TO BE: the system gives a file no second name there
+      fs.writeFileSync(path.join(there, 'a'), 'a')
+      let said: string | null = null
+      try {
+        fs.linkSync(path.join(there, 'a'), path.join(there, 'b'))
+      } catch (e: any) {
+        said = `${e?.code} at ${e?.syscall}`
+      }
+      fs.rmSync(path.join(there, 'a'))
+      expect(said).not.toBe(null)
+      const { origin, f } = await theSending()
+      // 1. THE WAY ON WOULD BE ANOTHER FILE FOR --out (the mark that a hard end left beside the target): none is offered
+      const dir = path.join(there, 'd')
+      fs.mkdirSync(dir)
+      const out = path.join(dir, 'three.mp4')
+      fs.writeFileSync(`${out}.unfinished.lock`, goneLine)
+      const r1 = cli(['join', '--repo', origin, '--branch', BRANCH, '--name', NAME, '--out', out, '--scratch', path.join(root, 'scratch')])
+      expect({ code: r1.code, said: r1.last?.code, way: r1.last?.way, newOut: r1.last?.newOut }).toEqual({ code: 39, said: 39, way: 'stop', newOut: undefined })
+      expect(r1.last.error).toMatch(/No other file for --out is offered in .*, where the call chose: it gives a file no second name there \(the system says [A-Z]+ at link; exFAT and FAT32 give none\)\. Nothing more is called by itself\. This must be changed first: name an --out in a folder that this user may write, on a disk that gives a file a second name \(NTFS on Windows\)\. Then call the line again$/)
+      expect(fs.readdirSync(dir)).toEqual(['three.mp4.unfinished.lock'])
+      expect(fs.readFileSync(`${out}.unfinished.lock`, 'utf8')).toBe(goneLine)
+      console.log(`MEASURED (${process.platform}) on a real disk that gives a file no second name (${said}), the last line of JSON of a join whose way on would be another file for --out: ${r1.lines.at(-1)}`)
+      // 2. A JOIN THERE WITH NOTHING BESIDE ITS TARGET: its mark cannot be given its name. Code 42, stop, nothing stays
+      const dir2 = path.join(there, 'e')
+      fs.mkdirSync(dir2)
+      const r2 = cli(['join', '--repo', origin, '--branch', BRANCH, '--name', NAME, '--out', path.join(dir2, 'three.mp4'), '--scratch', path.join(root, 'scratch')])
+      expect({ code: r2.code, way: r2.last?.way, newOut: r2.last?.newOut }).toEqual({ code: 42, way: 'stop', newOut: undefined })
+      expect(r2.last.error).toMatch(/could not be given its name: the system says [A-Z]+ at link/)
+      expect(fs.readdirSync(dir2)).toEqual([])
+      console.log(`MEASURED (${process.platform}) on that disk, the last line of JSON of a join with nothing beside its target: ${r2.lines.at(-1)}`)
+      // 3. A PARTS FOLDER THERE: code 42 and stop before anything is sent (Order 652, ruling 6)
+      const origin2 = makeOrigin(root, 'other.git')
+      const film = makeFilm(root, { 'One.mp4': randomBytes(PART + 10) }, 'film-b')
+      const parts = path.join(there, 'parts')
+      const r3 = cli(lineOf(film, origin2, parts))
+      expect({ code: r3.code, way: r3.last?.way }).toEqual({ code: 42, way: 'stop' })
+      expect(r3.last.error).toMatch(/could not be given its name: the system says [A-Z]+ at link/)
+      expect(headOf(origin2)).toBe(null)
+      expect(fs.existsSync(parts)).toBe(false)
+      console.log(`MEASURED (${process.platform}) on that disk, the last line of JSON of a send whose parts folder lies there: ${r3.lines.at(-1)}`)
+      // 4. THE WAY ON WOULD BE ANOTHER PLACE FOR --scratch (the mark of the sweep that a hard end left in the tool's
+      //    folder in a scratch place there): none is offered, and the mark stays as it was
+      const scratch = path.join(there, 'scratch')
+      const home = path.join(scratch, P.SCRATCH_HOME)
+      fs.mkdirSync(home, { recursive: true, mode: 0o700 })
+      fs.writeFileSync(path.join(home, 'sweep.lock'), goneLine)
+      const r4 = cli(['sums', '--repo', origin, '--branch', BRANCH, '--scratch', scratch])
+      expect({ code: r4.code, said: r4.last?.code, way: r4.last?.way, newScratch: r4.last?.newScratch }).toEqual({ code: 39, said: 39, way: 'stop', newScratch: undefined })
+      expect(r4.last.error).toMatch(/No other place for --scratch is offered in .*, where the call chose: it gives a file no second name there \(the system says [A-Z]+ at link; exFAT and FAT32 give none\)\. Nothing more is called by itself\. This must be changed first: name a --scratch in a folder that this user may write, on a disk that gives a file a second name \(NTFS on Windows\)\. Then call the line again$/)
+      expect(fs.readdirSync(scratch)).toEqual([P.SCRATCH_HOME])
+      expect(fs.readFileSync(path.join(home, 'sweep.lock'), 'utf8')).toBe(goneLine)
+      console.log(`MEASURED (${process.platform}) on that disk, the last line of JSON of sums whose way on would be another place for --scratch: ${r4.lines.at(-1)}`)
+      // 5. WHAT A CLEAN SCRATCH PLACE THERE DOES is said and not judged: a call that needs no second name there
+      //    may pass. Whatever its end, no place on that disk is offered
+      const r5 = cli(['sums', '--repo', origin, '--branch', BRANCH, '--scratch', path.join(there, 'clean')])
+      expect(P.WAY_LIST.includes(r5.last?.way)).toBe(true)
+      expect({ way: r5.last?.way === 'new-scratch', newScratch: r5.last?.newScratch }).toEqual({ way: false, newScratch: undefined })
+      console.log(`MEASURED (${process.platform}) on that disk, sums in a scratch place that holds nothing yet ended with code ${r5.code} and the way ${r5.last?.way}${r5.code === 0 ? '' : `: ${r5.lines.at(-1)}`}`)
+      expect(f.files.size).toBe(3)
+    } finally {
+      fs.rmSync(there, { recursive: true, force: true })
+    }
+  }, 240_000)
+
+  it('a value of the line of the way on stands so that the shell hands it on as it is: PowerShell takes every value between single quotes, sh a plain value as it is and every other between single quotes, bash a value with a sign that cannot be seen; what has no line is named. The values are handed through the shell of this system and come back as they were', () => {
+    // AS DATA, on every system
+    expect(['plain', 'C:\\Films\\with.mp4', "it's", 'a b', '$HOME', '%PATH%', 'a&b', '-x', '’', '1e3'].map((v) => P.SHELL.PowerShell(v))).toEqual(["'plain'", "'C:\\Films\\with.mp4'", "'it''s'", "'a b'", "'$HOME'", "'%PATH%'", "'a&b'", "'-x'", "'’’'", "'1e3'"])
+    expect(['', 'a"b', 'a\tb', 'a\nb', 'C:\\My Films\\'].map((v) => P.SHELL.PowerShell(v))).toEqual([null, null, null, null, null])
+    expect(P.SHELL.PowerShell('C:\\Films\\')).toBe("'C:\\Films\\'")
+    expect(['plain', '/a/b-c_d.mp4', 'https://github.com/a/b.git', "it's", 'a b', '$HOME', '-x', '', 'a!b', '~'].map((v) => P.SHELL.sh(v))).toEqual(['plain', '/a/b-c_d.mp4', 'https://github.com/a/b.git', "'it'\\''s'", "'a b'", "'$HOME'", "'-x'", "''", "'a!b'", "'~'"])
+    expect([P.SHELL.sh('a\tb'), P.SHELL.bash('a\tb'), P.SHELL.bash("a\n'b\\"), P.SHELL.bash('a\x00b'), P.SHELL.bash('plain')]).toEqual([null, "$'a\\x09b'", "$'a\\x0a\\'b\\\\'", null, 'plain'])
+    // THROUGH THE SHELL OF THIS SYSTEM: a program that prints what it was handed, in ASCII alone
+    const root = room()
+    const prints = path.join(root, "prints what it's handed.mjs")
+    fs.writeFileSync(prints, "console.log(JSON.stringify(process.argv.slice(2)).replace(/[\\u0080-\\uffff]/g, (c) => '\\\\u' + c.charCodeAt(0).toString(16).padStart(4, '0')))\n")
+    const values = ['plain', 'a b', 'a  b', "it's", "''", "a''b", '$HOME', '${HOME}', '$(echo no)', '`echo no`', '$env:TEMP', '$_', '$$', '@args', '@(1,2)', '%PATH%', '%USERPROFILE%', 'a&b', 'a|b', 'a;b', 'a<b>c', 'a^b', '(x)', '[x]', '{a,b}', '*', '?', '~', '#x', 'a!b', '!x', '-x', '--y', 'a=b', 'a,b', 'é', '雪の玉 4k', '’', '‘a’', '“a”', '–x', '1e3', '0x10', '1kb', '.5', 'C:\\dir\\file.mp4', 'C:\\dir\\', '\\\\server\\share', 'a\\b c', 'https://github.com/a/b.git', 'film/4k-parts', "Snow Globe - With Prompt - 3840x2160 (it's).mp4"]
+    const shells: [string, string[]][] = process.platform === 'win32' ? [['PowerShell', values]] : [['sh', values], ['bash', [...values, 'a\tb', 'a\nb', "a\r'\\b"]]]
+    for (const [shell, handed] of shells) {
+      const words = handed.map((v) => P.SHELL[shell](v))
+      expect(words.includes(null)).toBe(false)
+      const line = `node ${P.SHELL[shell](prints)} ${words.join(' ')}`
+      const ran = runLine(line, shell)
+      expect(ran.length).toBeGreaterThan(0)
+      for (const r of ran) {
+        expect({ shell: r.shell, code: r.code, err: r.code === 0 ? '' : r.err }).toEqual({ shell: r.shell, code: 0, err: '' })
+        expect({ shell: r.shell, back: r.last }).toEqual({ shell: r.shell, back: handed })
+      }
+      console.log(`MEASURED (${process.platform}) ${handed.length} values, each as it stands in a line for ${shell}, came back as they were through ${ran.map((r) => r.shell).join(' and through ')}`)
+    }
+  }, 240_000)
+
+  it('a value of a call that reads as an address with a name inside it is never shown, whatever switch it stands behind: the call ends with code 2 before anything else, and neither the words nor any field of the last line of JSON holds the name or the word of access. So also where such an address stands in the place of the word', async () => {
+    const root = room()
+    const hidden = 'Wd9-not-to-be-seen'
+    const who = 'someone-not-to-be-seen'
+    const value = `https://${who}:${hidden}@films.invalid/films/three.mp4`
+    // (an origin that is never reached)
+    const origin = path.join(root, 'origin.git')
+    const calls: [string, string[]][] = [
+      ['--out', ['join', '--repo', origin, '--branch', BRANCH, '--name', NAME, '--out', value]],
+      ['--scratch', ['join', '--repo', origin, '--branch', BRANCH, '--name', NAME, '--out', path.join(root, 'three.mp4'), '--scratch', value]],
+      ['--name', ['join', '--repo', origin, '--branch', BRANCH, '--name', value, '--out', path.join(root, 'three.mp4')]],
+      ['--branch', ['sums', '--repo', origin, '--branch', value]],
+      ['--scratch', ['sums', '--repo', origin, '--branch', BRANCH, '--scratch', value]],
+      ['--manifest-sha256', ['sums', '--repo', origin, '--branch', BRANCH, '--manifest-sha256', value]],
+      ['--clone', ['send', '--film', path.join(root, 'film'), '--clone', value, '--branch', BRANCH]],
+      ['--film', ['send', '--film', value, '--clone', path.join(root, 'parts'), '--branch', BRANCH]],
+      ['--names', ['send', '--film', path.join(root, 'film'), '--clone', path.join(root, 'parts'), '--branch', BRANCH, '--names', `One.mp4,${value}`]],
+    ]
+    for (const [key, args] of calls) {
+      const r = cli(args, root)
+      expect({ key, code: r.code, said: r.last?.code, way: r.last?.way, error: r.last?.error }).toEqual({ key, code: 2, said: 2, way: 'stop', error: `${key} reads as an address with a name inside it, where a path or a name is wanted. The value is not shown, and nothing was done: name one that holds no such address` })
+      expect(Object.keys(r.last)).toEqual(['tool', 'version', 'word', 'ok', 'code', 'error', 'way'])
+      for (const secret of [hidden, who]) expect({ key, shown: `${r.out}${r.err}`.includes(secret) }).toEqual({ key, shown: false })
+    }
+    // nothing was made: no scratch place, no parts folder, no folder by the name of the address
+    expect(fs.readdirSync(root)).toEqual([])
+    // SUCH AN ADDRESS IN THE PLACE OF THE WORD, or of a switch: shown without what it held
+    for (const args of [[value], ['join', value], ['join', `--${value}`, 'x']]) {
+      const r = cli(args, root)
+      expect({ args: args.length, code: r.code, said: r.last?.code, way: r.last?.way }).toEqual({ args: args.length, code: 2, said: 2, way: 'stop' })
+      for (const secret of [hidden, who]) expect({ args: args.length, shown: `${r.out}${r.err}`.includes(secret) }).toEqual({ args: args.length, shown: false })
+    }
+    expect(cli([value], root).last.word).toBe('https://films.invalid/films/three.mp4')
+    // the help says it in one sentence
+    expect(cli(['help']).out.replace(/\s+/g, ' ')).toContain('No word of access comes that far: an address with one in --repo, and any other value that reads as an address with a name inside it, ends the call with code 2 before anything else, unshown.')
+    // THE LIBRARY SAYS THE SAME to a program that calls it, for each of its three words
+    for (const call of [() => P.join({ repo: origin, branch: BRANCH, name: NAME, out: value }), () => P.sums({ repo: origin, branch: BRANCH, scratch: value }), () => P.send({ film: path.join(root, 'film'), clone: value, repo: origin, branch: BRANCH })]) {
+      const e = await refused(call())
+      expect({ code: e.code, way: e.way, shown: `${e.message}${JSON.stringify(e.more ?? {})}`.includes(hidden) }).toEqual({ code: 2, way: 'stop', shown: false })
+    }
+    // (a folder of this machine whose path reads so is no other case)
+    if (process.platform !== 'win32') {
+      const folder = path.join(root, 'https:', `${who}:${hidden}@films.invalid`, 'films.git')
+      fs.mkdirSync(folder, { recursive: true })
+      const r = cli(['sums', '--repo', `https://${who}:${hidden}@films.invalid/films.git`, '--branch', BRANCH], root)
+      expect({ code: r.code, way: r.last?.way, error: r.last?.error, shown: `${r.out}${r.err}`.includes(hidden) }).toEqual({ code: 2, way: 'stop', error: '--repo reads as an address with a name inside it, where a folder of this machine is wanted. The value is not shown, and nothing was done: name one that holds no such address', shown: false })
+    }
+    expect(fs.readdirSync(root).filter((n) => n !== 'https:')).toEqual([])
   })
 })
