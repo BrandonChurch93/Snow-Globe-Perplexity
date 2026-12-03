@@ -3,7 +3,7 @@
 // The channel's tool, both sides of it. Every word, switch, line and exit code: tools/relay/SPEC.md.
 import fs from 'node:fs'
 import path from 'node:path'
-import { channelProblem, controlLine, controlsOf, keepAwake, makeChannel, readAfter, say, waitForBuilder } from './lib/relay.mjs'
+import { channelProblem, controlLine, controlsOf, keepAwake, lastEntry, makeChannel, readAfter, say, waitForBuilder } from './lib/relay.mjs'
 
 const SAY = { needs: ['clone', 'text'], may: ['files'], line: '--clone <channel clone> --text <file> [--files <path,path>]' }
 const READ = { needs: ['clone', 'after'], may: [], line: '--clone <channel clone> --after <N>' }
@@ -79,8 +79,10 @@ async function run(argv, print) {
     }
     for (const f of said.files) print(`FILE: ${f}`)
     if (who === 'builder') for (const c of controlsOf(text)) print(`CONTROL: ${controlLine(c)}`)
-    print(`SAID: ${who === 'pc' ? 'PC' : 'BUILDER'} ${said.n} in ${said.head}, ${said.pushed ? 'pushed' : `NOT PUSHED: ${said.error || 'the push did not go through'}`}`)
-    return said.pushed ? 0 : 1
+    if (said.same) print(`SAME: this text is ${who === 'pc' ? 'PC' : 'BUILDER'} ${said.n} already, and nothing was added a second time`)
+    const state = !said.pushed ? `NOT PUSHED: ${said.error || 'the push did not go through'}` : said.readBack ? 'pushed' : `NOT READ BACK: ${said.error}`
+    print(`SAID: ${who === 'pc' ? 'PC' : 'BUILDER'} ${said.n} in ${said.head}, ${state}`)
+    return said.pushed && said.readBack ? 0 : 1
   }
   if (word === 'pc-read' || word === 'builder-read') {
     const kind = word === 'pc-read' ? 'PC' : 'BUILDER'
@@ -97,6 +99,11 @@ async function run(argv, print) {
     if (read.open) print(`NOT WHOLE: ${kind} ${read.open.n} at line ${read.open.line}`)
     for (const f of read.faults) print(`OUT OF ORDER: ${f.why}`)
     if (read.unsent) print(`PUSH: ${read.unsent}`)
+    if (word === 'pc-read') {
+      const last = lastEntry(clone, 'pc')
+      const ago = last.minutes === null ? 'at a time git does not name' : `${last.minutes} ${last.minutes === 1 ? 'minute' : 'minutes'} ago`
+      print(last.n ? `AGE: PC ${last.n}, the last entry of the PC, was committed ${ago}` : 'AGE: the PC has written no entry yet')
+    }
     print(read.entries.length ? `READ: ${kind} ${read.entries[0].n} to ${read.entries[read.entries.length - 1].n}` : `READ: no ${kind} entry after ${got.after}`)
     return 0
   }

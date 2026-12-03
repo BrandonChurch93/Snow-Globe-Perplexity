@@ -1,9 +1,11 @@
 // The channel between Claude Code on the render PC and the Builder: the grammar of its two logs and the git lines of
-// both sides. Held to tools/relay/SPEC.md. Node built ins and keepAwake alone: it runs where no package is installed.
+// both sides. Held to tools/relay/SPEC.md. Node built ins, keepAwake and redactRecordText alone: it runs where no package is installed.
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { keepAwake } from './handoff-machine.mjs'
+import { redactRecordText } from './handoff-record-privacy.mjs'
 
 export { keepAwake }
 export const HEADS = { builder: '# From the Builder to Claude Code on the render PC', pc: '# From Claude Code on the render PC to the Builder' }
@@ -11,10 +13,12 @@ export const VERCEL_JSON = '{"git":{"deploymentEnabled":false}}\n'
 export const MAX_FILE_BYTES = 2000000
 export const PLACEHOLDERS = ['REPO', 'RELAY_BRANCH', 'RENDER_BRANCH', 'PARTS_BRANCH', 'TOOL_COMMIT']
 
+const NAME = 'Brandon Church'
 const ADDRESS = '200545962+BrandonChurch93@users.noreply.github.com'
+const TRAILER = 'Co-authored-by: Perplexity <noreply@perplexity.ai>'
 const SIDES = {
-  builder: { kind: 'BUILDER', name: 'Brandon Church', log: 'from-builder.md', other: 'pc', label: 'Builder', trailer: 'Co-authored-by: Perplexity <noreply@perplexity.ai>' },
-  pc: { kind: 'PC', name: 'render-pc', log: 'from-pc.md', other: 'builder', label: 'PC', trailer: '' },
+  builder: { kind: 'BUILDER', log: 'from-builder.md', other: 'pc', label: 'Builder' },
+  pc: { kind: 'PC', log: 'from-pc.md', other: 'builder', label: 'PC' },
 }
 const HEAD = /^## (BUILDER|PC) ([1-9][0-9]*)(,.*)?$/
 const END = /^END OF ENTRY ([1-9][0-9]*)$/
@@ -191,9 +195,8 @@ export function git(cwd, args, { timeout = 120000 } = {}) {
   return start(cwd, args, timeout)
 }
 
-function gitAs(who, cwd, args, timeout = 120000) {
-  const { name } = sideOf(who)
-  return start(cwd, ['-c', `user.name=${name}`, '-c', `user.email=${ADDRESS}`, '-c', 'commit.gpgsign=false', ...args], timeout, { GIT_AUTHOR_NAME: name, GIT_AUTHOR_EMAIL: ADDRESS, GIT_COMMITTER_NAME: name, GIT_COMMITTER_EMAIL: ADDRESS })
+function gitAs(cwd, args, timeout = 120000) {
+  return start(cwd, ['-c', `user.name=${NAME}`, '-c', `user.email=${ADDRESS}`, '-c', 'commit.gpgsign=false', ...args], timeout, { GIT_AUTHOR_NAME: NAME, GIT_AUTHOR_EMAIL: ADDRESS, GIT_COMMITTER_NAME: NAME, GIT_COMMITTER_EMAIL: ADDRESS })
 }
 
 export function branchOf(clone) {
@@ -213,27 +216,116 @@ export function channelProblem(clone) {
 }
 
 export function pull(clone, who) {
-  const side = sideOf(who)
+  sideOf(who)
   const branch = branchOf(clone)
   if (!branch) return { ok: false, err: `${clone} stands on no branch` }
   const fetched = git(clone, ['fetch', '--quiet', 'origin', branch])
   if (fetched.code !== 0) return { ok: false, err: why(fetched) }
-  const merged = gitAs(who, clone, ['merge', '--ff', '--quiet', '--no-edit', '-m', 'Merge the other side of the channel', ...(side.trailer ? ['-m', side.trailer] : []), 'FETCH_HEAD'])
+  const merged = gitAs(clone, ['merge', '--ff', '--quiet', '--no-edit', '-m', 'Merge the other side of the channel', '-m', TRAILER, 'FETCH_HEAD'])
   if (merged.code === 0) return { ok: true, err: null }
   git(clone, ['merge', '--abort'])
   return { ok: false, err: why(merged) }
 }
 
-const nameInChannel = (file) => path.basename(file).replace(/[^A-Za-z0-9._-]/g, '-').replace(/\.+$/, '') || 'file'
+const escapeRe = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
-export function say({ clone, who, text, files = [], now = new Date(), tries = 5 }) {
+function accountNames(home) {
+  const base = String(home ?? '').replace(/[\\/]+$/, '')
+  const names = !base || /^[A-Za-z]:$/.test(base) ? [] : [base.split(/[\\/]/).pop()]
+  if (home === os.homedir()) {
+    try {
+      names.push(os.userInfo().username)
+    } catch {}
+  }
+  return [...new Set(names.filter((n) => typeof n === 'string' && n.length > 1))]
+}
+
+function withoutUser(text, home) {
+  let out = redactRecordText(text, home)
+  for (const name of accountNames(home)) out = out.replace(new RegExp(`([\\\\/])${escapeRe(name)}(?![A-Za-z0-9])`, 'gi'), '$1~')
+  return out
+}
+
+function nameInChannel(file, names = []) {
+  let base = path.basename(file)
+  for (const name of names) base = base.replace(new RegExp(`(?<![A-Za-z0-9])${escapeRe(name)}(?![A-Za-z0-9])`, 'gi'), 'user')
+  return base.replace(/[^A-Za-z0-9._-]/g, '-').replace(/\.+$/, '') || 'file'
+}
+
+const lives = (pid) => {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (e) {
+    return e.code === 'EPERM'
+  }
+}
+
+function takeTurn(clone, patience) {
+  const lock = path.join(git(clone, ['rev-parse', '--absolute-git-dir']).out.trim() || path.join(clone, '.git'), 'relay-say.lock')
+  const mark = path.join(lock, 'owner')
+  const until = Date.now() + patience
+  for (;;) {
+    try {
+      fs.mkdirSync(lock)
+      fs.writeFileSync(mark, `${process.pid}\n`)
+      const quietly = (work) => {
+        try {
+          work()
+        } catch {}
+      }
+      return {
+        beat: () => quietly(() => fs.utimesSync(lock, new Date(), new Date())),
+        release: () => quietly(() => fs.rmSync(lock, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })),
+        error: null,
+      }
+    } catch (e) {
+      if (e.code !== 'EEXIST') return { beat: () => {}, release: () => {}, error: `The turn in this clone could not be taken: ${e.message}` }
+    }
+    let owner = ''
+    let age = 0
+    try {
+      age = Date.now() - fs.statSync(lock).mtimeMs
+      owner = fs.readFileSync(mark, 'utf8').trim()
+    } catch {}
+    const left = owner ? !lives(Number(owner)) || age > 900000 : age > 5000
+    if (left) {
+      const aside = `${lock}.${process.pid}.left`
+      try {
+        fs.renameSync(lock, aside)
+        const moved = fs.existsSync(path.join(aside, 'owner')) ? fs.readFileSync(path.join(aside, 'owner'), 'utf8').trim() : ''
+        if (moved === owner) fs.rmSync(aside, { recursive: true, force: true })
+        else fs.renameSync(aside, lock)
+      } catch {}
+      continue
+    }
+    if (Date.now() >= until) return { beat: () => {}, release: () => {}, error: `Another line of the channel's tool is at work in this clone${owner ? ` (process ${owner})` : ''} since ${Math.round(age / 1000)} s, so nothing was added. Run the line again in a minute.` }
+    nap(250)
+  }
+}
+
+function withoutHome(bytes, from, home) {
+  const base = String(home ?? '').replace(/[\\/]+$/, '')
+  if (!base || /^[A-Za-z]:$/.test(base)) return { bytes }
+  const text = bytes.toString('utf8')
+  if (!text.includes('\0') && Buffer.from(text, 'utf8').equals(bytes)) {
+    const clean = withoutUser(text, home)
+    return { bytes: clean === text ? bytes : Buffer.from(clean, 'utf8') }
+  }
+  const hay = bytes.toString('latin1').toLowerCase()
+  const forms = [base, base.replace(/\\/g, '/'), base.replace(/\//g, '\\')].flatMap((f) => [Buffer.from(f, 'utf8'), Buffer.from(f, 'utf16le')]).map((b) => b.toString('latin1').toLowerCase())
+  return forms.some((f) => hay.includes(f)) ? { error: `The file ${from} names the folder of the user and is no plain text in UTF-8, so the tool cannot write ~ in its place. Send a copy that does not name it.` } : { bytes }
+}
+
+export function say({ clone, who, text, files = [], now = new Date(), tries = 5, patience = 60000, sameWithin = 600000, home = os.homedir() }) {
   const side = sideOf(who)
-  const fail = (error) => ({ n: null, head: null, pushed: false, tries: 0, error, files: [] })
+  const fail = (error) => ({ n: null, head: null, pushed: false, readBack: false, tries: 0, error, files: [], same: false })
   const not = channelProblem(clone)
   if (not) return fail(not)
-  const problem = bodyProblem(text)
+  const body = who === 'pc' ? withoutUser(String(text), home) : text
+  const problem = bodyProblem(body)
   if (problem) return fail(problem)
-  const meant = who === 'builder' ? bodyLines(text).find(meantAsControl) : undefined
+  const meant = who === 'builder' ? bodyLines(body).find(meantAsControl) : undefined
   if (meant !== undefined) return fail(`The line "${meant.trim()}" reads as a control line and is none, so the PC would do nothing for it. Write the control on a line of its own, in capitals and with nothing around it, or begin the line with another word.`)
   const sent = []
   for (const from of files) {
@@ -243,40 +335,78 @@ export function say({ clone, who, text, files = [], now = new Date(), tries = 5 
     } catch {
       return fail(`The file ${from} is not there or cannot be read.`)
     }
+    if (who === 'pc') {
+      const clean = withoutHome(bytes, from, home)
+      if (clean.error) return fail(clean.error)
+      bytes = clean.bytes
+    }
     if (bytes.length > MAX_FILE_BYTES) return fail(`The file ${from} has ${bytes.length} bytes; a file of the channel has at most ${MAX_FILE_BYTES}.`)
-    const base = nameInChannel(from)
+    const base = nameInChannel(from, who === 'pc' ? accountNames(home) : [])
     if (sent.some((s) => s.base.toLowerCase() === base.toLowerCase())) return fail(`Two files of this entry have the name ${base}.`)
     sent.push({ base, bytes })
   }
+  const turn = takeTurn(clone, patience)
+  if (turn.error) return fail(turn.error)
+  try {
+    return sayInTurn({ clone, who, side, body, sent, now, tries, sameWithin, fail, beat: turn.beat })
+  } finally {
+    turn.release()
+  }
+}
+
+function sayInTurn({ clone, who, side, body, sent, now, tries, sameWithin, fail, beat }) {
   const first = pull(clone, who)
+  beat()
+  const branch = branchOf(clone)
+  const log = `relay/${side.log}`
   const logFile = path.join(clone, 'relay', side.log)
+  const kept = git(clone, ['show', `HEAD:${log}`])
+  const plain = (t) => t.replace(/\r\n/g, '\n')
+  if (kept.code === 0 && !plain(fs.readFileSync(logFile, 'utf8')).startsWith(plain(kept.out))) git(clone, ['checkout', 'HEAD', '--', log])
   const before = fs.readFileSync(logFile, 'utf8')
-  const n = nextNumber(before, who)
+  const own = parseLog(before, who).entries.filter((e) => e.inOrder)
+  const last = own[own.length - 1]
+  let same = false
+  if (last && last.body === bodyLines(body).join('\n')) {
+    const loose = git(clone, ['diff', '--quiet', 'HEAD', '--', log]).code !== 0
+    const ahead = git(clone, ['rev-list', '--count', `${first.ok ? 'FETCH_HEAD' : `refs/remotes/origin/${branch}`}..HEAD`, '--', log])
+    const unsent = ahead.code === 0 && ahead.out.trim() !== '0'
+    const at = Number(git(clone, ['log', '-1', '--format=%ct', '--', log]).out.trim()) * 1000
+    same = loose || unsent || (at > 0 && now.getTime() - at < sameWithin)
+  }
+  const n = same ? last.n : own.length + 1
   const dir = path.join(clone, 'relay', 'files')
   for (const s of sent) {
     s.name = `${side.kind}-${n}-${s.base}`
     s.there = fs.existsSync(path.join(dir, s.name))
     if (s.there && !fs.readFileSync(path.join(dir, s.name)).equals(s.bytes)) return fail(`relay/files/${s.name} is there already with other bytes.`)
   }
-  const entry = `${before && !before.endsWith('\n') ? '\n' : ''}${formatEntry({ who, n, time: mountainTime(now), body: text })}`
-  fs.appendFileSync(logFile, before.includes('\r\n') ? entry.replace(/\n/g, '\r\n') : entry)
+  const entry = `${before && !before.endsWith('\n') ? '\n' : ''}${formatEntry({ who, n, time: mountainTime(now), body })}`
+  const after = same ? before : before + (before.includes('\r\n') ? entry.replace(/\n/g, '\r\n') : entry)
+  if (!same) fs.writeFileSync(logFile, after)
   if (sent.length) fs.mkdirSync(dir, { recursive: true })
   for (const s of sent) fs.writeFileSync(path.join(dir, s.name), s.bytes)
-  const paths = [`relay/${side.log}`, ...sent.map((s) => `relay/files/${s.name}`)]
-  const added = git(clone, ['add', '--', ...paths])
-  const made = added.code === 0 ? gitAs(who, clone, ['commit', '--quiet', '-m', `${side.label} entry ${n}`, ...(side.trailer ? ['-m', side.trailer] : []), '--', ...paths]) : added
+  const paths = [log, ...sent.map((s) => `relay/files/${s.name}`)]
+  let made = git(clone, ['add', '--', ...paths])
+  if (made.code === 0) {
+    const staged = git(clone, ['diff', '--cached', '--quiet', '--', ...paths])
+    if (staged.code === 1) made = gitAs(clone, ['commit', '--quiet', '-m', `${side.label} entry ${n}`, '-m', TRAILER, '--', ...paths])
+    else if (staged.code !== 0 || !same) made = { code: 1, out: '', err: staged.code === 0 ? 'git found nothing to commit' : why(staged) }
+  }
   if (made.code !== 0) {
-    fs.writeFileSync(logFile, before)
+    const mine = !same && fs.readFileSync(logFile, 'utf8') === after
+    if (mine) fs.writeFileSync(logFile, before)
     for (const s of sent) if (!s.there) fs.rmSync(path.join(dir, s.name), { force: true })
     git(clone, ['reset', '--quiet', '--', ...paths])
-    return fail(`The entry could not be committed, and the log is as it was: ${why(made)}`)
+    const cause = why(made)
+    return fail(mine ? `The entry could not be committed, and the log is as it was: ${cause}` : same ? `${side.kind} ${n} stands in the log of this clone and could not be committed: ${cause}` : `The entry could not be committed: ${cause}. The log was changed by another hand meanwhile and is left as it stands.`)
   }
-  const branch = branchOf(clone)
   let error = first.err
   let pushed = false
   let t = 0
   while (t < tries) {
     t += 1
+    beat()
     const push = git(clone, ['push', '--quiet', 'origin', `HEAD:refs/heads/${branch}`])
     if (push.code === 0) {
       pushed = true
@@ -289,7 +419,14 @@ export function say({ clone, who, text, files = [], now = new Date(), tries = 5 
     if (!pull(clone, who).ok) break
     if (headOf(clone) === stood) nap(1500)
   }
-  return { n, head: headOf(clone), pushed, tries: t, error, files: sent.map((s) => `relay/files/${s.name}`) }
+  let readBack = false
+  if (pushed) {
+    const back = git(clone, ['fetch', '--quiet', 'origin', branch])
+    if (back.code !== 0) error = `origin took the push, and the branch could not be fetched from it afterwards: ${why(back)}`
+    else if (git(clone, ['rev-list', '--count', 'FETCH_HEAD..HEAD']).out.trim() !== '0') error = 'origin took the push, and the branch fetched from it afterwards does not show this commit'
+    else readBack = true
+  }
+  return { n, head: headOf(clone), pushed, readBack, tries: t, error, files: sent.map((s) => `relay/files/${s.name}`), same }
 }
 
 function sendRest(clone) {
@@ -321,6 +458,13 @@ export function readAfter({ clone, who, after }) {
   return { entries, open, faults, pulled: pulled.ok, error: pulled.err, unsent }
 }
 
+export function lastEntry(clone, who, now = Date.now()) {
+  const side = sideOf(who)
+  const own = parseLog(fs.readFileSync(path.join(clone, 'relay', side.log), 'utf8'), who).entries.filter((e) => e.inOrder)
+  const at = Number(git(clone, ['log', '-1', '--format=%ct', '--', `relay/${side.log}`]).out.trim()) * 1000
+  return { n: own.length ? own[own.length - 1].n : 0, minutes: own.length && at > 0 ? Math.max(0, Math.floor((now - at) / 60000)) : null }
+}
+
 export const controlLine = (c) => (c.kind === 'stop' ? 'STOP' : c.kind === 'done' ? 'THE JOB IS DONE' : c.kind === 'go' ? `GO ${c.step}` : `${Object.keys(ROLES).find((k) => ROLES[k] === c.role)} ${c.sha}`)
 
 export async function waitForBuilder({ clone, after, seconds = 540, every = 60, aliveMinutes = 30, now = () => Date.now(), sleep = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
@@ -337,7 +481,7 @@ export async function waitForBuilder({ clone, after, seconds = 540, every = 60, 
       const at = Number(last.out.trim()) * 1000
       if (last.code === 0 && at > 0 && now() - at > aliveMinutes * 60000) {
         tried = now()
-        const alive = say({ clone, who: 'pc', text: `ALIVE: waiting for a Builder entry after BUILDER ${after}.` })
+        const alive = say({ clone, who: 'pc', text: `ALIVE: waiting for a Builder entry after BUILDER ${after}.`, now: new Date(now()), sameWithin: Math.min(600000, aliveMinutes * 30000) })
         lines.push(alive.n ? `ALIVE: PC ${alive.n} in ${alive.head}, ${alive.pushed ? 'pushed' : `NOT PUSHED: ${alive.error || 'the push did not go through'}`}` : `ALIVE: no entry was added: ${alive.error}`)
       }
     }
@@ -403,7 +547,7 @@ export function makeChannel({ repoDir, tool, repo, branch, renderBranch, partsBr
     () => git(dir, ['symbolic-ref', 'HEAD', `refs/heads/${branch}`]),
     () => git(dir, ['remote', 'add', 'origin', repo]),
     () => git(dir, ['add', '--', 'relay', 'vercel.json']),
-    () => gitAs('builder', dir, ['commit', '--quiet', '-m', `The channel ${branch}, with the tool at ${tool}`, '-m', SIDES.builder.trailer]),
+    () => gitAs(dir, ['commit', '--quiet', '-m', `The channel ${branch}, with the tool at ${tool}`, '-m', TRAILER]),
   ]
   for (const step of steps) {
     const r = step()
