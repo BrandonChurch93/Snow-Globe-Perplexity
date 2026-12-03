@@ -2745,9 +2745,21 @@ describe('film-parts: the room on the disk', () => {
     const w2 = watched()
     const e2 = await refused(P.join({ repo: origin, branch: BRANCH, name: 'One.mp4', out, scratch, git: w2.git, free: unread }))
     expect(e2.code).toBe(P.CODE.ROOM)
-    expect(e2.message).toContain(`the free room of ${root} cannot be read`)
-    // the head and the four small files were fetched, and no part
-    expect(w2.of('fetch').length).toBe(4)
+    // the scratch place comes first: through it the head and the manifest are read
+    expect(e2.message).toContain(`the free room of ${scratch}${path.sep}`)
+    expect(e2.message).toContain('cannot be read')
+    // origin was not asked for anything, and nothing was begun at the target
+    expect(w2.of('fetch')).toEqual([])
+    expect(w2.of('ls-remote')).toEqual([])
+    expect(fs.existsSync(`${out}.unfinished`)).toBe(false)
+    expect(fs.existsSync(out)).toBe(false)
+    // the scratch place can be read and the target's folder cannot: the head and the small files are fetched, no part
+    const w3 = watched()
+    const targetUnread = (dir: string) => (path.resolve(dir).startsWith(scratch) ? 1e12 : null)
+    const e2b = await refused(P.join({ repo: origin, branch: BRANCH, name: 'One.mp4', out, scratch, git: w3.git, free: targetUnread }))
+    expect(e2b.code).toBe(P.CODE.ROOM)
+    expect(e2b.message).toContain(`the free room of ${root} cannot be read`)
+    expect(w3.of('fetch').length).toBe(4)
     expect(fs.statSync(`${out}.unfinished`).size).toBe(0)
     expect(fs.existsSync(out)).toBe(false)
     // the scratch place on another disk than the target: its room must be read as well
@@ -2776,6 +2788,178 @@ describe('film-parts: the room on the disk', () => {
     // nothing of the two calls is left in the scratch place
     expect(fs.readdirSync(scratch)).toEqual([])
     expect(await P.sums({ repo: s.origin, branch: BRANCH, scratch, free: () => need })).toMatchObject({ ok: true, state: 'DONE' })
+  })
+})
+
+const MIB = 1024 * 1024
+/** A new head of the branch on which one file is a large one. It is stored as it is: no time goes into packing it small. */
+function largeOnBranch(origin: string, at: string, bytes: Buffer, branch = BRANCH): string {
+  const oids = treeAt(origin, `refs/heads/${branch}`)
+  oids.set(at, g(origin, ['-c', 'core.compression=0', 'hash-object', '-w', '--stdin'], bytes).trim())
+  const commit = g(origin, ['commit-tree', writeTree(origin, oids), '-p', headOf(origin, branch)!, '-m', 'changed by a test']).trim()
+  g(origin, ['update-ref', `refs/heads/${branch}`, commit])
+  return commit
+}
+/** A new head of the branch whose commit carries `bytes` of words that cannot be packed much smaller: a head that is large by itself. */
+function largeHead(origin: string, bytes: number, branch = BRANCH): string {
+  const parent = headOf(origin, branch)!
+  const tree = g(origin, ['rev-parse', `${parent}^{tree}`]).trim()
+  const who = 'test <test@example.invalid> 1700000000 +0000'
+  const text = `tree ${tree}\nparent ${parent}\nauthor ${who}\ncommitter ${who}\n\n${randomBytes(Math.ceil((bytes * 3) / 4)).toString('base64')}\n`
+  const commit = g(origin, ['-c', 'core.compression=0', 'hash-object', '-t', 'commit', '-w', '--stdin'], text).trim()
+  g(origin, ['update-ref', `refs/heads/${branch}`, commit])
+  return commit
+}
+/** git as it is. Of every fetch it notes whether it was ended at a bound, and how many bytes its folder held when it came back. */
+function measured() {
+  const calls: string[][] = []
+  const fetches: { args: string[]; over: boolean; bytes: number }[] = []
+  const git: Git = async (args, o) => {
+    calls.push(args)
+    const r: any = await P.runGit(args, o)
+    if (word(args) === 'fetch') fetches.push({ args, over: r.over === true, bytes: P.dirBytes(o.gitDir) })
+    return r
+  }
+  /** The calls that hand out the bytes of a file. */
+  const handedOut = () => calls.filter((a) => word(a) === 'cat-file' && a.includes('blob'))
+  return { git, calls, fetches, handedOut }
+}
+
+describe('film-parts: what is fetched and read before a manifest is known has bounds of its own', () => {
+  it('the room is looked at before the first fetch: 64 MiB free in the scratch place before sums or join ask origin for anything, and in the parts folder before send reads a branch that stands on origin (code 13)', async () => {
+    const s = await theSending()
+    const root = room()
+    const scratch = path.join(root, 'scratch')
+    const out = path.join(root, 'out.mp4')
+    const short = () => P.ROOM_MARGIN - 1
+    const name = [...s.f.files.keys()][0]
+    for (const call of [(git: Git) => P.sums({ repo: s.origin, branch: BRANCH, scratch, git, free: short }), (git: Git) => P.join({ repo: s.origin, branch: BRANCH, name, out, scratch, git, free: short })]) {
+      const w = watched()
+      const e = await refused(call(w.git))
+      expect(e.code).toBe(P.CODE.ROOM)
+      expect(e.message).toContain(`has ${P.ROOM_MARGIN - 1} bytes free; ${P.ROOM_MARGIN} must be free there before anything is fetched`)
+      expect(e.message).toContain('Nothing was fetched')
+      // origin was not asked for anything: not for its names, not for its head
+      expect(w.of('ls-remote')).toEqual([])
+      expect(w.of('fetch')).toEqual([])
+    }
+    expect(fs.existsSync(`${out}.unfinished`)).toBe(false)
+    expect(fs.readdirSync(scratch)).toEqual([])
+    // with one byte more the same lines go on to the manifest, and ask then for the room of a part
+    const e = await refused(P.sums({ repo: s.origin, branch: BRANCH, scratch, free: () => P.ROOM_MARGIN }))
+    expect(e.code).toBe(P.CODE.ROOM)
+    expect(e.message).toContain(`sums needs ${P.ROOM_MARGIN + PART} there (one part and ${P.ROOM_MARGIN} beside)`)
+
+    // send, from a parts folder that does not know the head of origin: the head must be fetched to be read
+    const clone = path.join(root, 'parts')
+    const w = watched()
+    const e2 = await refused(sendIt(s.f, s.origin, clone, { git: w.git, free: short }).run)
+    expect(e2.code).toBe(P.CODE.ROOM)
+    expect(e2.message).toContain(`the parts folder ${clone} has ${P.ROOM_MARGIN - 1} bytes free; ${P.ROOM_MARGIN} must be free there before the head of ${BRANCH} is fetched`)
+    expect(w.of('fetch')).toEqual([])
+    expect(w.of('push')).toEqual([])
+  })
+
+  it('a manifest that is larger than any of this tool is not fetched to its end: the fetch is ended at its bound, and not a byte of the file is read (code 30)', async () => {
+    const { origin } = await ownOrigin()
+    const root = room()
+    const scratch = path.join(root, 'scratch')
+    // 96 MiB that cannot be packed smaller
+    largeOnBranch(origin, P.MANIFEST_PATH, randomBytes(96 * MIB))
+    const m = measured()
+    const e = await refused(P.sums({ repo: origin, branch: BRANCH, scratch, git: m.git }))
+    expect(e.code).toBe(P.CODE.MANIFEST)
+    expect(e.message).toContain(`no ${P.MANIFEST_PATH} of this tool is larger than ${P.SMALL_MOST} bytes, and origin sent more than ${P.SMALL_MOST + P.FETCH_BESIDE} bytes for this one, and the fetch was ended there`)
+    expect(e.message).toContain('Not a byte of it was read, and no part was fetched')
+    // the head, and then the manifest: ended at the bound, long before its end
+    expect(m.fetches.length).toBe(2)
+    expect(m.fetches[1].over).toBe(true)
+    expect(m.fetches[1].bytes).toBeLessThan(48 * MIB)
+    expect(m.handedOut()).toEqual([])
+    expect(fs.readdirSync(scratch)).toEqual([])
+  })
+
+  it('a manifest that comes small and is large when read is asked for its size first: not a byte of it is read (code 30)', async () => {
+    const { origin } = await ownOrigin()
+    const root = room()
+    const scratch = path.join(root, 'scratch')
+    // 20 MiB of one byte: a far end packs that into a few thousand bytes
+    largeOnBranch(origin, P.MANIFEST_PATH, Buffer.alloc(20 * MIB, 0x20))
+    const m = measured()
+    const e = await refused(P.sums({ repo: origin, branch: BRANCH, scratch, git: m.git }))
+    expect(e.code).toBe(P.CODE.MANIFEST)
+    expect(e.message).toContain(`no ${P.MANIFEST_PATH} of this tool is larger than ${P.SMALL_MOST} bytes, and this one has ${20 * MIB} bytes. Not a byte of it was read`)
+    // it was fetched whole, and small: the watch over the folder had nothing to end
+    expect(m.fetches.length).toBe(2)
+    expect(m.fetches[1].over).toBe(false)
+    expect(m.fetches[1].bytes).toBeLessThan(MIB)
+    expect(m.handedOut()).toEqual([])
+    expect(fs.readdirSync(scratch)).toEqual([])
+    // the same for the finished mark, behind a manifest that is the tool's own
+    const two = await ownOrigin()
+    largeOnBranch(two.origin, P.DONE_PATH, Buffer.alloc(20 * MIB, 0x20))
+    const e2 = await refused(P.sums({ repo: two.origin, branch: BRANCH, scratch }))
+    expect(e2.code).toBe(P.CODE.MANIFEST)
+    expect(e2.message).toContain(`no ${P.DONE_PATH} of this tool is larger than ${P.SMALL_MOST} bytes, and this one has ${20 * MIB} bytes`)
+  })
+
+  it('a head that is large by itself is not fetched to its end, at either end: the receiving end says code 30, the sending end code 24, and nothing of it stays', async () => {
+    const { origin, f } = await ownOrigin()
+    const root = room()
+    const scratch = path.join(root, 'scratch')
+    const before = headOf(origin)
+    // a last commit with 80 MiB of words; a far end packs them into some 60 MiB
+    const head = largeHead(origin, 80 * MIB)
+    const m = measured()
+    const e = await refused(P.sums({ repo: origin, branch: BRANCH, scratch, git: m.git }))
+    expect(e.code).toBe(P.CODE.MANIFEST)
+    expect(e.message).toContain(`is no sending of this tool: its head (its last commit and its lists of names) brings more than ${P.TIP_MOST} bytes, and the fetch was ended there`)
+    expect(m.fetches.length).toBe(1)
+    expect(m.fetches[0].over).toBe(true)
+    expect(m.fetches[0].bytes).toBeLessThan(40 * MIB)
+    expect(fs.readdirSync(scratch)).toEqual([])
+
+    const clone = path.join(root, 'parts')
+    const m2 = measured()
+    const e2 = await refused(sendIt(f, origin, clone, { git: m2.git }).run)
+    expect(e2.code).toBe(P.CODE.FOREIGN)
+    expect(e2.message).toContain(`has a head (its last commit and its lists of names) that brings more than ${P.TIP_MOST} bytes, which no branch of this tool has; the fetch of it was ended there. Nothing on it is changed`)
+    expect(m2.fetches.length).toBe(1)
+    expect(m2.fetches[0].over).toBe(true)
+    expect(m2.fetches[0].bytes).toBeLessThan(40 * MIB)
+    // nothing of it stays in the parts folder, and origin stands where it stood
+    expect(fs.readdirSync(path.join(clone, '.git', 'objects', 'pack'))).toEqual([])
+    expect(headOf(origin)).toBe(head)
+    expect(head).not.toBe(before)
+  })
+
+  it('lists of names that are written short and read long are read to their bound and no further, at either end (codes 30 and 24)', async () => {
+    const { origin, f } = await ownOrigin()
+    const root = room()
+    const scratch = path.join(root, 'scratch')
+    // one list of 1,000 names, named 500 times in a second, which is named twice on the branch: a million names
+    // and some 80 MiB when git prints them, from lists that take a few thousand bytes on the way
+    const blob = g(origin, ['hash-object', '-w', '--stdin'], 'x').trim()
+    const pad = (i: number) => String(i).padStart(4, '0')
+    const inner = g(origin, ['mktree'], Array.from({ length: 1000 }, (_, i) => `100644 blob ${blob}\tname-${pad(i)}-${'n'.repeat(40)}`).join('\n') + '\n').trim()
+    const outer = g(origin, ['mktree'], Array.from({ length: 500 }, (_, i) => `040000 tree ${inner}\tlist-${pad(i)}`).join('\n') + '\n').trim()
+    const top = g(origin, ['ls-tree', `refs/heads/${BRANCH}`]) + `040000 tree ${outer}\tparts-a\n040000 tree ${outer}\tparts-b\n`
+    const head = g(origin, ['commit-tree', g(origin, ['mktree'], top).trim(), '-p', headOf(origin)!, '-m', 'changed by a test']).trim()
+    g(origin, ['update-ref', `refs/heads/${BRANCH}`, head])
+    const m = measured()
+    const e = await refused(P.sums({ repo: origin, branch: BRANCH, scratch, git: m.git }))
+    expect(e.code).toBe(P.CODE.MANIFEST)
+    expect(e.message).toContain(`is no sending of this tool: its lists of names are longer than ${P.TIP_MOST} bytes`)
+    // the head came whole and small; nothing else was fetched
+    expect(m.fetches.length).toBe(1)
+    expect(m.fetches[0].over).toBe(false)
+    expect(m.fetches[0].bytes).toBeLessThan(MIB)
+
+    const clone = path.join(root, 'parts')
+    const e2 = await refused(sendIt(f, origin, clone).run)
+    expect(e2.code).toBe(P.CODE.FOREIGN)
+    expect(e2.message).toContain(`has lists of names that are longer than ${P.TIP_MOST} bytes, which no branch of this tool has. Nothing on it is changed`)
+    expect(headOf(origin)).toBe(head)
   })
 })
 
