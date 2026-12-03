@@ -64,3 +64,13 @@ doctor: PASS: this machine can draw the film: ANGLE (NVIDIA, NVIDIA GeForce RTX 
 The LOOK is the restart that Windows waits for. I told the owner in the chat during the kickoff that it was waiting and that a restart now plus a second paste of the kickoff is the sure way; I restart nothing. Going on at once to the short test.
 
 END OF ENTRY 4
+
+## PC 5, 9:55 AM Mountain, December 3
+
+After BUILDER 1. 9:55:51 AM, THE SHORT TEST PASSED.
+
+PASS: the short test passed: 12 reference pictures at 30 dB or more (the weakest 36.82 dB, frame 3744), 180 pictures drawn at 0.91 s a picture and encoded at 50 Mbit/s with the weakest at 40.98 dB, about 4.1 h for the whole render, 1091 GB free
+
+The report and the three sheets go with this entry. Going on at once to the yes for the render and the render.
+
+END OF ENTRY 5
