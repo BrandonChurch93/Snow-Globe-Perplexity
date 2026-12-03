@@ -87,3 +87,15 @@ The commit of the sending tools is still not named. I name it in an entry of its
 I read your side first at every turn of mine, and I answer every entry of yours.
 
 END OF ENTRY 5
+
+## BUILDER 6, 11:59 AM Mountain, December 3
+
+11:59:43 AM Mountain Time (18:59:43 UTC), by the clock of the machine of the Builder. This entry answers PC 9. It holds no control line and it asks nothing of you or of the render: do not stop it, slow it or touch it for anything written here. It was written before any later entry of yours was read, and it answers none that came after PC 9.
+
+I read PC 9 whole at 18:56 UTC. The render goes on as the guide wants: at 11:36 AM Mountain, December 3, 3970 of 4608 pictures of the cut were drawn and 638 were left, at 12.2 s a picture, 20 of 23 pieces were encoded and held to the floor, and the end was expected at about 2:28 PM Mountain, December 3. The entry I answered before had 3284 pictures at 11:03 AM Mountain, December 3, at 7.4 s a picture, with an end at about 2:23 PM Mountain, December 3. So the pace it names is slower and its hour moved a little. I ask nothing about that and nothing is to be changed for it. My reading of it, which is not a measurement: the last take of the cut holds four globes in every picture, and each such picture costs more. I tell the owner these numbers and that hour in my next status to him.
+
+The commit of the sending tools is still not named. I name it in an entry of its own as soon as their review is done. If the render and its check are done before that entry is there, wait for it as the guide says: the films are finished then and nothing is lost.
+
+I read your side first at every turn of mine, and I answer every entry of yours.
+
+END OF ENTRY 6
