@@ -55,11 +55,20 @@ const USAGE = `film-parts ${P.VERSION}: films through a branch, in parts under 5
         setting of the machine that turns the named address into another place, or names a second place
         beside it, ends the call with code 40 and a line that names both. Nothing is pushed to a place
         that was not named.
-        While it works, the file ${P.NAME}.at-work in the parts folder names the call: a second send in the
-        same parts folder ends with code 39 before it changes anything there. The mark of a call that was
-        ended hard is taken over by the next call. One case is left: the system can give the number of that
-        call to another program, and then the mark looks held (code 39). The same line with a new --clone
-        goes on from what the branch holds, and no part is sent twice.
+        No hook runs in a git folder of this tool, whatever the machine or the user has set, in any word:
+        every call of git there is given an empty folder of the call's own as its folder of hooks, by its
+        whole path, and every hook that a setting defines by itself is switched off on every call of git.
+        No setting of the user or of the machine is changed for it.
+        While it works, the file ${P.NAME}.at-work in the parts folder names the call, by the number of its
+        process and the hour at which that process began: a second send in the same parts folder ends with
+        code 39 before it changes anything there. The mark of a call that was ended hard is taken over by the
+        next call, also when the system has given the number of that call to another program: that program
+        began at another hour. One case is left: a mark whose hour cannot be compared (a version before
+        1.4.1 wrote it, or the hour of a process cannot be read on this machine) and whose number lives
+        stays closed (code 39). The same line with a new --clone goes on from what the branch holds, and no
+        part is sent twice.
+        That mark and the mark of the parts folder are written through to the disk before the work they
+        guard begins: under another name first, then given their name by one step.
         Every call works in a git folder of its own, in ${P.SCRATCH_HOME} in the parts folder, with a record
         beside it. It goes when the call ends. After a hard end (the window closed, the power gone, the whole
         tree ended) it stays, with whatever git left half done in it: a lock, a half pack, the parts of one

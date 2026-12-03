@@ -1790,7 +1790,13 @@ describe('film-parts: the command', () => {
     expect(text).toContain(`Every call works in a git folder of its own, in ${P.SCRATCH_HOME} in the parts folder, with a record beside it. It goes when the call ends.`)
     expect(text).toContain('No later call works there. The next call takes it away by its record at its start, and the same line goes on with no act by hand.')
     expect(text).toContain("The tool takes no lock of git's away to go on in a folder. A lock that stands in the git folder of a call before its fetch is named with code 39; the same line again works in a new folder.")
-    expect(text).toContain('the system can give the number of that call to another program, and then the mark looks held (code 39). The same line with a new --clone goes on from what the branch holds, and no part is sent twice.')
+    // a mark names its process by number and hour; what is left is a mark whose hour cannot be compared
+    expect(text).toContain(`the file ${P.NAME}.at-work in the parts folder names the call, by the number of its process and the hour at which that process began:`)
+    expect(text).toContain('is taken over by the next call, also when the system has given the number of that call to another program: that program began at another hour.')
+    expect(text).toContain('One case is left: a mark whose hour cannot be compared (a version before 1.4.1 wrote it, or the hour of a process cannot be read on this machine) and whose number lives stays closed (code 39). The same line with a new --clone goes on from what the branch holds, and no part is sent twice.')
+    expect(text).toContain('That mark and the mark of the parts folder are written through to the disk before the work they guard begins: under another name first, then given their name by one step.')
+    // no hook of the machine runs, and no setting is changed for that
+    expect(text).toContain("No hook runs in a git folder of this tool, whatever the machine or the user has set, in any word: every call of git there is given an empty folder of the call's own as its folder of hooks, by its whole path, and every hook that a setting defines by itself is switched off on every call of git. No setting of the user or of the machine is changed for it.")
     // a clean parts folder for the handoff, in one sentence
     expect(text).toContain('For the handoff of version 1.4 name a clean parts folder, one that is not there yet or an empty one, and let no sender of an older version work in the same folder.')
     expect(text).toContain("39 another join is at work on the target, or another send in the parts folder, or git's own lock stands in the git folder of a call before its fetch,")
