@@ -1955,7 +1955,21 @@ describe('film-parts: nothing that is not the tool\'s own is changed or removed'
     const beside = (out: string) => fs.readdirSync(root).filter((n) => n.startsWith(path.basename(out))).sort()
     /** What the system says when it refuses a step: Windows gives EPERM and EBUSY while another program holds a file. */
     const refusal = (code: string, syscall: string) => Object.assign(new Error(`${code}: the system refused, ${syscall}`), { code, syscall, errno: -1 })
-    const real = { link: fs.linkSync, unlink: fs.unlinkSync }
+    const real = { link: fs.linkSync, unlink: fs.unlinkSync, open: fs.openSync, close: fs.closeSync, fsync: fs.fsyncSync, write: fs.writeSync }
+    /** The record of a call's scratch folder is the first thing that a call writes: which open file that is. */
+    const records = new Set<number>()
+    const seeRecords = () => {
+      vi.spyOn(fs, 'openSync').mockImplementation(((p2: fs.PathLike, ...more: unknown[]) => {
+        const fd = (real.open as (...a: unknown[]) => number)(p2, ...more)
+        if (String(p2).endsWith('.owner')) records.add(fd)
+        else records.delete(fd)
+        return fd
+      }) as typeof fs.openSync)
+      vi.spyOn(fs, 'closeSync').mockImplementation((fd) => {
+        records.delete(fd)
+        return real.close(fd)
+      })
+    }
     try {
       // 1. EPERM once at the naming, and in that moment a file of the owner's appears at the target: the naming is
       //    tried again, and that file is never written over
@@ -2035,25 +2049,56 @@ describe('film-parts: nothing that is not the tool\'s own is changed or removed'
       expect(beside(d)).toEqual(['d.mp4'])
 
       // 5. any other refusal of the system in the middle of the work is one line with a code, not an error of the
-      //    tool; a full disk has the code of too little room
-      vi.spyOn(fs, 'fsyncSync').mockImplementation(() => {
+      //    tool; a full disk has the code of too little room. (The record of the call's scratch folder is written
+      //    before the work: it is let through here and refused by itself in 6.)
+      seeRecords()
+      vi.spyOn(fs, 'fsyncSync').mockImplementation((fd) => {
+        if (records.has(fd)) return real.fsync(fd)
         throw refusal('EIO', 'fsync')
       })
       const e5 = await refused(call(path.join(root, 'e.mp4')))
       expect(e5.code).toBe(P.CODE.DISK)
       expect(e5.message).toMatch(/the system refused a step of the work \(EIO at fsync\)/)
       vi.restoreAllMocks()
-      vi.spyOn(fs, 'writeSync').mockImplementation(() => {
+      seeRecords()
+      vi.spyOn(fs, 'writeSync').mockImplementation(((fd: number, ...more: unknown[]) => {
+        if (records.has(fd)) return (real.write as (...a: unknown[]) => number)(fd, ...more)
         throw refusal('ENOSPC', 'write')
-      })
+      }) as typeof fs.writeSync)
       const e6 = await refused(call(path.join(root, 'g.mp4')))
       expect(e6.code).toBe(P.CODE.ROOM)
       expect(e6.message).toMatch(/the disk is full \(ENOSPC at write\)/)
       vi.restoreAllMocks()
+
+      // 6. the same two at the record itself, before anything is fetched: a line that names the scratch place, the
+      //    code of the system's refusal for the one and the code of too little room for the full disk; no record
+      //    and no folder of the call stays behind
+      const w6 = watched()
+      const home = path.join(root, 'scratch', P.SCRATCH_HOME)
+      const inHome = () => (fs.existsSync(home) ? fs.readdirSync(home) : [])
+      vi.spyOn(fs, 'fsyncSync').mockImplementation(() => {
+        throw refusal('EIO', 'fsync')
+      })
+      const e7 = await refused(call(path.join(root, 'h.mp4'), { git: w6.git }))
+      expect(e7.code).toBe(P.CODE.DISK)
+      expect(e7.message).toMatch(/^the scratch place .*scratch cannot be used: the system says EIO at fsync\. Nothing was fetched\. Name another with --scratch$/)
+      vi.restoreAllMocks()
+      vi.spyOn(fs, 'writeSync').mockImplementation(() => {
+        throw refusal('ENOSPC', 'write')
+      })
+      const e8 = await refused(call(path.join(root, 'i.mp4'), { git: w6.git }))
+      expect(e8.code).toBe(P.CODE.ROOM)
+      expect(e8.code).toBe(13)
+      expect(e8.message).toMatch(/^the scratch place .*scratch is full \(ENOSPC at write\): not even the record of this call could be written there\. Nothing was fetched\. Free room there or name another with --scratch$/)
+      vi.restoreAllMocks()
+      expect(w6.calls).toEqual([])
+      // (the mark of the one call that takes hard ends away is written by the same system call on some versions
+      //  of node: it may stand there empty, and the next call takes it over)
+      expect(inHome().filter((n) => n !== 'sweep.lock')).toEqual([])
     } finally {
       vi.restoreAllMocks()
     }
-    // 6. the command says such a refusal in one line too, with no line of its own code behind it (a.mp4 is a file:
+    // 7. the command says such a refusal in one line too, with no line of its own code behind it (a.mp4 is a file:
     //    no folder can be made under it)
     const r = cli(['join', '--repo', origin, '--branch', BRANCH, '--name', name, '--out', path.join(root, 'a.mp4', 'x', 'y.mp4')])
     expect(r.code).toBe(42)

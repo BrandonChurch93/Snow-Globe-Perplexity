@@ -1963,7 +1963,11 @@ function makeScratch(named, keep, isAlive = alive, platform = process.platform) 
     if (n > WIN_GIT_MOST) fail(CODE.USAGE, `the scratch place ${parent} lies too deep for git on Windows: a part's folder in it would have ${n} characters, and this tool goes up to ${WIN_GIT_MOST} there (measured: git works at 203 and fails at 237). Name a shorter one with --scratch`)
   }
   // a place that cannot be made or written in is a refusal with its own line: nothing was fetched, nothing is lost
-  const unusable = (e) => fail(CODE.DISK, `the scratch place ${parent} cannot be used: the system says ${e?.code ?? 'no'} at ${e?.syscall ?? 'its making'}. Nothing was fetched. Name another with --scratch`)
+  // (a full disk has the code of too little room here as everywhere: the call's record is the first thing it writes)
+  const unusable = (e) =>
+    e?.code === 'ENOSPC'
+      ? fail(CODE.ROOM, `the scratch place ${parent} is full (ENOSPC at ${e?.syscall ?? 'its making'}): not even the record of this call could be written there. Nothing was fetched. Free room there or name another with --scratch`)
+      : fail(CODE.DISK, `the scratch place ${parent} cannot be used: the system says ${e?.code ?? 'no'} at ${e?.syscall ?? 'its making'}. Nothing was fetched. Name another with --scratch`)
   const notOurs = (why) => fail(CODE.DISK, `the scratch place ${parent} cannot be used: ${home} ${why}. It is not touched, and nothing was fetched. Take it away by hand if nobody needs it, or name another place with --scratch`)
   /** The tool's own folder: made, or found and looked at. */
   const atHome = () => {
@@ -2009,11 +2013,22 @@ function makeScratch(named, keep, isAlive = alive, platform = process.platform) 
     try {
       if (!keep) {
         const fd = fs.openSync(receipt, 'wx', 0o600)
+        let whole = false
         try {
           fs.writeSync(fd, `${JSON.stringify({ tool: NAME, scratch: id, machine: HOST, process: process.pid, since: new Date().toISOString() })}\n`)
           fs.fsyncSync(fd)
+          whole = true
         } finally {
           fs.closeSync(fd)
+          // a record that was not written whole says nothing, and no later call could take it away: it is this
+          // call's own (made three lines above, under a name that was free) and goes again here
+          if (!whole) {
+            try {
+              fs.unlinkSync(receipt)
+            } catch {
+              // it stays: a file of no bytes or a few, which names no folder
+            }
+          }
         }
       }
       LIVE_SCRATCH.add(dir)
@@ -2033,6 +2048,11 @@ function makeScratch(named, keep, isAlive = alive, platform = process.platform) 
     } catch (e) {
       // the tool's folder went with a call that ended, or the name is taken: once more, under a new name
       if ((e?.code === 'ENOENT' || e?.code === 'EEXIST') && round < 8) continue
+      try {
+        fs.rmdirSync(home)
+      } catch {
+        // the tool's folder stays while anything is in it
+      }
       return unusable(e)
     }
     const leave = async (ms) => {
