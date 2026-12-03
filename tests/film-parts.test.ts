@@ -7,6 +7,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { createHash, randomBytes } from 'node:crypto'
 import { spawn, spawnSync } from 'node:child_process'
+import { EventEmitter } from 'node:events'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import http from 'node:http'
 import * as P from '../tools/lib/film-parts.mjs'
@@ -356,7 +357,7 @@ describe('film-parts: the tool itself', () => {
     expect(tool).not.toMatch(/child_process/)
     expect([...lib.matchAll(/(?<!function )\brun\(([^,]+),/g)].map((m) => m[1].trim()).sort()).toEqual(["'git'", 'process.execPath'])
     // beside them only Windows' own taskkill, by its whole path, which ends a program with all that it started
-    expect([...lib.matchAll(/\bspawn\(([^,]+),/g)].map((m) => m[1].trim()).sort()).toEqual(['TASKKILL', 'TASKKILL', 'file'])
+    expect([...lib.matchAll(/\bspawn\(([^,]+),/g)].map((m) => m[1].trim()).sort()).toEqual(['TASKKILL', 'file'])
     expect(lib).toMatch(/^const TASKKILL = path\.join\(process\.env\.SystemRoot \|\| process\.env\.windir \|\| 'C:\\\\Windows', 'System32', 'taskkill\.exe'\)$/m)
   })
 
@@ -3881,53 +3882,54 @@ describe('film-parts: tidying up never takes the place of a call\'s answer', () 
   })
 })
 
-describe('film-parts: a program that was told to end is seen to be gone before its answer is given', () => {
-  /**
-   * A program for git to start (as an alias of git, through git's own sh): it starts one more of itself, says
-   * "ready" when that one stands, and waits. The one it started does not go when it is asked to. `within` the
-   * call's group it writes to the disk without a pause, so that the system lets it go only between two of its
-   * writes; `apart` from the group it only holds the pipes of the call.
-   */
-  const stage = (root: string, how: 'within' | 'apart') => {
-    const dir = path.join(root, how)
-    fs.mkdirSync(dir)
-    const script = path.join(root, 'hold.mjs')
-    fs.writeFileSync(
-      script,
-      [
-        `import { spawn } from 'node:child_process'`,
-        `import fs from 'node:fs'`,
-        `import path from 'node:path'`,
-        `const [dir, how, role] = process.argv.slice(2)`,
-        `if (role === 'inner') {`,
-        `  for (const s of ['SIGTERM', 'SIGHUP', 'SIGINT']) process.on(s, () => {})`,
-        `  const fd = fs.openSync(path.join(dir, 'busy'), 'w')`,
-        `  const block = Buffer.alloc(32 * 1024 * 1024, 1)`,
-        `  fs.writeFileSync(path.join(dir, 'inner.pid'), String(process.pid))`,
-        `  if (how === 'apart') setTimeout(() => process.exit(0), 120000)`,
-        `  else`,
-        `    for (const until = Date.now() + 120000; Date.now() < until; ) {`,
-        `      fs.writeSync(fd, block, 0, block.length, 0)`,
-        `      fs.fsyncSync(fd)`,
-        `    }`,
-        `} else {`,
-        `  spawn(process.execPath, [process.argv[1], dir, how, 'inner'], { stdio: ['ignore', 'inherit', 'inherit'], detached: how === 'apart' })`,
-        `  fs.writeFileSync(path.join(dir, 'outer.pid'), String(process.pid))`,
-        `  const wait = setInterval(() => {`,
-        `    if (!fs.existsSync(path.join(dir, 'inner.pid'))) return`,
-        `    clearInterval(wait)`,
-        `    process.stderr.write('ready\\n')`,
-        `  }, 20)`,
-        `  setTimeout(() => process.exit(0), 120000)`,
-        `}`,
-        '',
-      ].join('\n'),
-    )
-    const unix = (p: string) => p.replace(/\\/g, '/')
-    const pid = (who: string) => Number(fs.readFileSync(path.join(dir, `${who}.pid`), 'utf8'))
-    return { args: ['-c', `alias.hold=!"${unix(process.execPath)}" "${unix(script)}" "${unix(dir)}" ${how}`, 'hold'], pid }
-  }
+/**
+ * A program for git to start (as an alias of git, through git's own sh): it starts one more of itself, says
+ * "ready" when that one stands, and waits. The one it started does not go when it is asked to. `within` the
+ * call's group it writes to the disk without a pause, so that the system lets it go only between two of its
+ * writes; `apart` from the group it only holds the pipes of the call. `left`: it stands apart in the same way, and
+ * the program that started it ends by itself when it has said "ready": git has ended then, and its pipes are held.
+ */
+const stage = (root: string, how: 'within' | 'apart' | 'left') => {
+  const dir = path.join(root, how)
+  fs.mkdirSync(dir)
+  const script = path.join(root, 'hold.mjs')
+  fs.writeFileSync(
+    script,
+    [
+      `import { spawn } from 'node:child_process'`,
+      `import fs from 'node:fs'`,
+      `import path from 'node:path'`,
+      `const [dir, how, role] = process.argv.slice(2)`,
+      `if (role === 'inner') {`,
+      `  for (const s of ['SIGTERM', 'SIGHUP', 'SIGINT']) process.on(s, () => {})`,
+      `  const fd = fs.openSync(path.join(dir, 'busy'), 'w')`,
+      `  const block = Buffer.alloc(32 * 1024 * 1024, 1)`,
+      `  fs.writeFileSync(path.join(dir, 'inner.pid'), String(process.pid))`,
+      `  if (how !== 'within') setTimeout(() => process.exit(0), 120000)`,
+      `  else`,
+      `    for (const until = Date.now() + 120000; Date.now() < until; ) {`,
+      `      fs.writeSync(fd, block, 0, block.length, 0)`,
+      `      fs.fsyncSync(fd)`,
+      `    }`,
+      `} else {`,
+      `  spawn(process.execPath, [process.argv[1], dir, how, 'inner'], { stdio: ['ignore', 'inherit', 'inherit'], detached: how !== 'within' })`,
+      `  fs.writeFileSync(path.join(dir, 'outer.pid'), String(process.pid))`,
+      `  const wait = setInterval(() => {`,
+      `    if (!fs.existsSync(path.join(dir, 'inner.pid'))) return`,
+      `    clearInterval(wait)`,
+      `    process.stderr.write('ready\\n', () => how === 'left' && process.exit(0))`,
+      `  }, 20)`,
+      `  setTimeout(() => process.exit(0), 120000)`,
+      `}`,
+      '',
+    ].join('\n'),
+  )
+  const unix = (p: string) => p.replace(/\\/g, '/')
+  const pid = (who: string) => Number(fs.readFileSync(path.join(dir, `${who}.pid`), 'utf8'))
+  return { args: ['-c', `alias.hold=!"${unix(process.execPath)}" "${unix(script)}" "${unix(dir)}" ${how}`, 'hold'], pid }
+}
 
+describe('film-parts: a program that was told to end is seen to be gone before its answer is given', () => {
   it('a program that gives no sign is ended with all it started, and the answer comes when all of it is gone: not at the telling', async () => {
     const root = room()
     const s = stage(root, 'within')
@@ -3998,6 +4000,105 @@ describe('film-parts: a program that was told to end is seen to be gone before i
     expect(P.groupEnded(child.pid!)).toBe(true)
     await ended
     expect(P.groupEnded(child.pid!)).toBe(true)
+  })
+})
+
+describe('film-parts: a program is ended by its number only while that number is its own', () => {
+  /** A child as node gives it, for the questions the tool asks of one: its number, and whether and how it has ended. */
+  const standIn = (over: { pid?: number; exitCode?: number | null; signalCode?: string | null } = {}) => {
+    const child: any = new EventEmitter()
+    return Object.assign(child, { pid: 4242, exitCode: null, signalCode: null, told: 0, kill: () => ((child.told += 1), true) }, over)
+  }
+  /** Windows' taskkill, stood in for: it notes the number it is handed and is through a moment later. */
+  const taskkill = () => {
+    const asked: number[] = []
+    const kill = (pid: number) => {
+      asked.push(pid)
+      const k: any = new EventEmitter()
+      k.unref = () => {}
+      setTimeout(() => k.emit('exit', 0), 5)
+      return k
+    }
+    return { asked, kill }
+  }
+
+  it('knows of a child whether it still runs: only so long is its number its own', async () => {
+    expect(P.stillRuns(standIn())).toBe(true)
+    expect(P.stillRuns(standIn({ exitCode: 0 }))).toBe(false)
+    expect(P.stillRuns(standIn({ exitCode: 128 }))).toBe(false)
+    expect(P.stillRuns(standIn({ signalCode: 'SIGKILL' }))).toBe(false)
+    // one that never started has no number at all
+    expect(P.stillRuns(standIn({ pid: undefined }))).toBe(false)
+    // and a real one: while it runs, and from the moment node has seen its end
+    const child = spawn(process.execPath, ['-e', 'process.stdin.resume()'], { stdio: ['pipe', 'ignore', 'ignore'] })
+    expect(P.stillRuns(child)).toBe(true)
+    const ended = new Promise((r) => child.once('exit', () => r(P.stillRuns(child))))
+    child.stdin!.end()
+    expect(await ended).toBe(false)
+  })
+
+  it('taskkill is handed the number of a child that runs, and never the number of one that has ended', async () => {
+    const { asked, kill } = taskkill()
+    const runs = standIn({ pid: 1111 })
+    await new Promise<void>((r) => P.endTree(runs, r, 'win32', kill))
+    expect(asked).toEqual([1111])
+    // one that has ended by itself, by a code or by a signal: its number may be another program's by now. The
+    // call goes on at once all the same, and node's own hold on the child is asked as before (it does nothing then)
+    for (const ended of [standIn({ pid: 2222, exitCode: 0 }), standIn({ pid: 3333, exitCode: 1 }), standIn({ pid: 4444, signalCode: 'SIGTERM' })]) {
+      const t0 = Date.now()
+      await new Promise<void>((r) => P.endTree(ended, r, 'win32', kill))
+      expect(Date.now() - t0).toBeLessThan(P.END_MS / 2)
+      expect(ended.told).toBe(1)
+    }
+    expect(asked).toEqual([1111])
+    // (one without a number is not handed to it either)
+    await new Promise<void>((r) => P.endTree(standIn({ pid: undefined }), r, 'win32', kill))
+    expect(asked).toEqual([1111])
+  })
+
+  it('a call that is ended from outside hands taskkill the programs that run, and not one that has ended while its pipe is still held', async () => {
+    const root = room()
+    const { asked, kill } = taskkill()
+    const there = (dir: string, who: string) => fs.existsSync(path.join(root, dir, `${who}.pid`))
+    const until = async (what: () => boolean, ms: number) => {
+      for (const end = Date.now() + ms; Date.now() < end && !what(); ) await new Promise((r) => setTimeout(r, 20))
+      return what()
+    }
+    // one that runs: its number is handed over (the stand-in ends nothing: the run is ended a little later, for
+    // want of a sign, by the tool itself)
+    const a = stage(root, 'within')
+    const running: Promise<any> = P.runGit(a.args, { stallMs: 3000 })
+    expect(await until(() => there('within', 'outer') && there('within', 'inner'), 20000)).toBe(true)
+    P.endAll('win32', kill)
+    expect(asked.length).toBe(1)
+    expect(gone(asked[0])).toBe(false)
+    expect(await running).toMatchObject({ code: -1, stalled: true })
+
+    // one that has ended by itself, while a program that stands apart holds its pipes: the run is not answered
+    // yet, and it is still on the tool's list. Its number is not handed over
+    const b = stage(root, 'left')
+    const waiting: Promise<any> = P.runGit(b.args, { stallMs: 30000 })
+    expect(await until(() => there('left', 'outer') && there('left', 'inner'), 20000)).toBe(true)
+    const inner = b.pid('inner')
+    try {
+      expect(await goneWithin(b.pid('outer'), 10000)).toBe(true)
+      // git ends a moment after the program it had started; for END_MS from then the tool waits for the pipes
+      await new Promise((r) => setTimeout(r, P.END_MS / 2))
+      P.endAll('win32', kill)
+      expect(asked.length).toBe(1)
+      const r = await waiting
+      // it had ended by itself and well (code 0); the end of what holds its pipes was not seen, and it is there
+      expect(r).toMatchObject({ code: 0, stalled: false, timeUp: false, endSeen: false })
+      expect(r.stderr).toContain('ready')
+      expect(gone(inner)).toBe(false)
+    } finally {
+      try {
+        process.kill(inner, 'SIGKILL')
+      } catch {
+        // gone already
+      }
+    }
+    expect(await goneWithin(inner, 5000)).toBe(true)
   })
 })
 

@@ -495,15 +495,23 @@ let endsWithUs = false
 const TASKKILL = path.join(process.env.SystemRoot || process.env.windir || 'C:\\Windows', 'System32', 'taskkill.exe')
 
 /** A signal for a child and all that it started. Never throws: what is gone is gone. */
-function signal(child, name) {
+function signal(child, name, platform = process.platform) {
   try {
-    // POSIX: the child leads a process group of its own (it was started so), and the group is signalled
-    if (process.platform === 'win32') child.kill()
+    // POSIX: the child leads a process group of its own (it was started so), and the group is signalled.
+    // Windows: node ends the child through its own hold on it, never by its number, and does nothing once it has ended
+    if (platform === 'win32') child.kill()
     else process.kill(-child.pid, name)
   } catch {
     // nothing of it is left
   }
 }
+/**
+ * Whether a child still runs, as node knows it. Only so long is its number its own: when node has seen its end it
+ * lets go of it, and the system may give the same number to another program.
+ */
+export const stillRuns = (child) => child.pid !== undefined && child.exitCode === null && child.signalCode === null
+/** Windows' own taskkill for a number: the program of that number is ended (/F) with all that it started (/T). */
+const taskkill = (pid) => spawn(TASKKILL, ['/pid', String(pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true })
 /**
  * Whether nothing of a child's group runs any more (POSIX; the child led a group of its own, see run). A member that
  * has ended and only waits to be taken off the list by its parent still answers a signal. It holds nothing and
@@ -541,26 +549,36 @@ export function groupEnded(pid) {
  * Ends a child with everything it started and calls `then` when that is done or END_MS have passed, whichever
  * comes first. POSIX: the group is told to end, so that git takes its lock files away, and what is left of it gets
  * the end that cannot be refused. Windows knows no such group: its own taskkill ends the tree (/T) at once (/F).
+ *
+ * TASKKILL IS NEVER HANDED THE NUMBER OF A PROGRAM THAT HAS ENDED. taskkill finds a program by its number, and a
+ * number is a program's own only while it runs: a child can end by itself while something it started still holds
+ * its pipe, and be told to end after that (its time is over, it gives no sign, a bound is passed). Its number may
+ * be another program's by then, and taskkill would end that one with all it started. So an ended child is not
+ * handed to taskkill; nothing is lost by that, since the tree of a number that is gone cannot be found by it.
+ * What stays open: a child that ends by itself in the moment between the start of taskkill and taskkill's look.
+ * node cannot hold a number longer than the program runs.
+ * @param {any} child @param {() => void} then @param {string} [platform] @param {(pid: number) => any} [kill]
  */
-function endTree(child, then) {
+export function endTree(child, then, platform = process.platform, kill = taskkill) {
   let over = false
   const done = () => {
     if (over) return
     over = true
     clearTimeout(timer)
-    signal(child, 'SIGKILL')
+    signal(child, 'SIGKILL', platform)
     then()
   }
   const timer = setTimeout(done, END_MS)
   if (child.pid === undefined) return void done()
-  if (process.platform !== 'win32') {
-    signal(child, 'SIGTERM')
+  if (platform !== 'win32') {
+    signal(child, 'SIGTERM', platform)
     if (child.exitCode !== null || child.signalCode !== null) done()
     else child.once('exit', done)
     return
   }
+  if (!stillRuns(child)) return void done()
   try {
-    const killer = spawn(TASKKILL, ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true })
+    const killer = kill(child.pid)
     killer.once('error', done)
     killer.once('exit', done)
   } catch {
@@ -568,17 +586,19 @@ function endTree(child, then) {
   }
 }
 /** Ends at once, and without waiting, every program this tool started that still runs. For a call that is ended from outside. */
-export function endAll() {
+export function endAll(platform = process.platform, kill = taskkill) {
   for (const child of LIVE) {
-    if (process.platform === 'win32') {
+    if (platform === 'win32') {
+      // (only one that still runs: see endTree)
+      if (!stillRuns(child)) continue
       try {
-        const killer = spawn(TASKKILL, ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true })
+        const killer = kill(child.pid)
         killer.once('error', () => {})
         killer.unref()
       } catch {
-        signal(child, 'SIGKILL')
+        signal(child, 'SIGKILL', platform)
       }
-    } else signal(child, 'SIGKILL')
+    } else signal(child, 'SIGKILL', platform)
   }
   LIVE.clear()
 }
