@@ -1,0 +1,99 @@
+# Order 644, Ruling 598 point 6: two questions on a hosted Windows machine, with an answer in a few minutes, so
+# that the long proof (parts proof 584, on rehearsal/584-windows) need not be run for them, and before the tool
+# is built on the answers. ONE: the hour at which a process began, as the system gives it: how it is read, how
+# long one reading takes, whether two readings of one living process give the same value. TWO: whether git
+# starts a hook when it is told an absolute path to an empty folder as its folder of hooks.
+# .github/parts-proof-584/hour.mjs says what it does. It starts programs of the system and git alone, not the tool.
+# This flow lives on this rehearsal branch alone and never reaches main. It starts on a push to this one branch,
+# has no timer, uses no secret and writes nothing to origin. No setting of git is changed on the machine: the
+# settings it asks about stand in files of its own. In one job the clock of the hosted machine is set 45 s
+# forward and back at once, to see that the hour of a process does not move with it.
+# Every step goes on after a failure and the jobs end green: a red run sends a mail. What was found stands in
+# the log, in the summary of the job and in its artifact, as lines that begin with MEASURED or PROBLEM.
+# A hosted machine is not the owner's PC: what is measured here is measured on this machine.
+name: parts hour 584
+
+on:
+  push:
+    branches: ['rehearsal/584-windows-hour']
+
+concurrency:
+  group: parts-hour-584
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  hour:
+    name: windows-hour
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: the hour of a process, and hooks (git as this machine finds it)
+        continue-on-error: true
+        timeout-minutes: 10
+        shell: bash
+        run: |
+          OUT="$(cygpath -u "$RUNNER_TEMP")/parts-hour-584"
+          mkdir -p "$OUT"
+          command -v git
+          node .github/parts-proof-584/hour.mjs clock 2>&1 | tee "$OUT/hour.txt"
+          { echo '```'; cut -c1-900 "$OUT/hour.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit 0
+      - name: what was found, as files
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-hour
+          path: ${{ runner.temp }}/parts-hour-584/*.txt
+          if-no-files-found: warn
+
+  # the same where the name git gives the small starter of Git for Windows, as on a PC: under cmd, where the
+  # path is as it is set (bash of Git for Windows puts the folder of the real git first)
+  hour-starter:
+    name: windows-hour-starter
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: the starter of Git for Windows first
+        shell: bash
+        run: echo 'C:\Program Files\Git\cmd' >> "$GITHUB_PATH"
+      - name: the hour of a process, and hooks (git is the starter)
+        continue-on-error: true
+        timeout-minutes: 10
+        shell: cmd
+        run: |
+          if not exist "%RUNNER_TEMP%\parts-hour-584" mkdir "%RUNNER_TEMP%\parts-hour-584"
+          where git
+          node .github/parts-proof-584/hour.mjs > "%RUNNER_TEMP%\parts-hour-584\hour.txt" 2>&1
+          type "%RUNNER_TEMP%\parts-hour-584\hour.txt"
+          exit /b 0
+      - name: what was found, in the summary
+        if: always()
+        continue-on-error: true
+        shell: bash
+        run: |
+          { echo '```'; cut -c1-900 "$(cygpath -u "$RUNNER_TEMP")/parts-hour-584/hour.txt" 2> /dev/null; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit 0
+      - name: what was found, as files
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-hour-starter
+          path: ${{ runner.temp }}/parts-hour-584/*.txt
+          if-no-files-found: warn
