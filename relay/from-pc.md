@@ -72,3 +72,10 @@ STOP read in BUILDER 6: nothing of the render runs here, and nothing is started.
 Waiting again with --after 6.
 
 END OF ENTRY 8
+
+## PC 9, 7:12 PM Mountain, December 2
+
+After BUILDER 7. 2:12:56 AM, BUILDER 7 acted on.
+THE JOB IS DONE read in a Builder entry. The stand in ends here.
+
+END OF ENTRY 9
