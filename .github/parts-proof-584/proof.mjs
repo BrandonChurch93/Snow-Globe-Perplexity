@@ -1,0 +1,276 @@
+// Order 584, Ruling 598 point 6: film-parts on a hosted Windows machine. This file lives on the rehearsal branch
+// alone. It runs the tool as a hand would, by its command line, and writes down what it measured. It ends with
+// code 0 whatever happened: a red run sends a mail. Every finding is a line that begins with MEASURED or PROBLEM.
+// It prints no setting of git, no environment and no word of access.
+import { spawn, spawnSync } from 'node:child_process'
+import { createCipheriv, createHash } from 'node:crypto'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const HERE = path.dirname(fileURLToPath(import.meta.url))
+const ROOT = process.env.PROOF_ROOT || path.resolve(HERE, '..', '..')
+const TOOL = path.join(ROOT, 'tools', 'film-parts.mjs')
+const TEMP = process.env.RUNNER_TEMP || os.tmpdir()
+const OUT = path.join(TEMP, 'parts-proof-584')
+const NOTES = path.join(OUT, 'proof.txt')
+const REPO = process.env.PROOF_REPO || 'https://github.com/BrandonChurch93/Snow-Globe-Perplexity'
+const BRANCH = process.env.PROOF_BRANCH || 'rehearsal/584-windows-parts'
+const AUTHOR = 'Brandon Church <200545962+BrandonChurch93@users.noreply.github.com>'
+const TRAILER = 'Co-authored-by: Perplexity <noreply@perplexity.ai>'
+const PIN = '0123456789abcdef0123456789abcdef01234567'
+const ENGINE = 'engine-584-proof'
+const PLAN = 'a'.repeat(64)
+const WIN = process.platform === 'win32'
+
+fs.mkdirSync(OUT, { recursive: true })
+const note = (line) => {
+  console.log(line)
+  fs.appendFileSync(NOTES, `${line}\n`)
+}
+const measured = (line) => note(`MEASURED: ${line}`)
+const problem = (line) => note(`PROBLEM: ${line}`)
+const short = (text, n = 600) => String(text ?? '').replace(/\s+/g, ' ').trim().slice(0, n)
+const sh = (file, args, o = {}) => {
+  const r = spawnSync(file, args, { encoding: 'utf8', windowsHide: true, timeout: o.timeout ?? 120000, cwd: o.cwd, env: o.env })
+  return { code: r.status, out: r.stdout ?? '', err: r.stderr ?? '', error: r.error?.message }
+}
+
+/** The tool by its command line. Answers its code, its lines, its last line as JSON, and the seconds it took. */
+function tool(args, o = {}) {
+  return new Promise((resolve) => {
+    const t = Date.now()
+    const child = spawn(process.execPath, [TOOL, ...args], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, cwd: o.cwd })
+    let out = ''
+    let err = ''
+    let broke = false
+    let brokeAfterMs = 0
+    const cap = setTimeout(() => {
+      problem(`the call "${args[0]}" gave no end within ${o.cap ?? 600} s and was ended by this proof`)
+      end()
+    }, (o.cap ?? 600) * 1000)
+    const end = () => {
+      if (WIN) spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true })
+      else {
+        try {
+          process.kill(child.pid, 'SIGKILL')
+        } catch {
+          // gone already
+        }
+      }
+    }
+    child.stdout.on('data', (c) => {
+      out += c
+      if (o.breakAt && !broke && o.breakAt.test(out)) {
+        broke = true
+        // the hard break: the tool and all it started are ended at once, with no word to them
+        brokeAfterMs = Math.round(typeof o.breakAfterMs === 'function' ? o.breakAfterMs(out) : (o.breakAfterMs ?? 0))
+        setTimeout(end, brokeAfterMs)
+      }
+    })
+    child.stderr.on('data', (c) => (err += c))
+    child.on('close', (code, signal) => {
+      clearTimeout(cap)
+      const lines = out.split(/\r?\n/).filter(Boolean)
+      let last = null
+      try {
+        last = JSON.parse(lines.at(-1) ?? '')
+      } catch {
+        last = null
+      }
+      resolve({ code: code ?? `signal ${signal}`, lines, last, err: short(err, 900), seconds: Math.round((Date.now() - t) / 100) / 10, broke, brokeAfterMs })
+    })
+  })
+}
+
+/** The stand in for the render checkout: one film, the record of its check, and the pin word. */
+function makeFilm(dir, films) {
+  fs.mkdirSync(path.join(dir, 'tools'), { recursive: true })
+  fs.mkdirSync(path.join(dir, 'out', 'deliver'), { recursive: true })
+  fs.mkdirSync(path.join(dir, 'out', 'work', 'handoff'), { recursive: true })
+  fs.writeFileSync(
+    path.join(dir, 'tools', 'handoff.mjs'),
+    `// the stand in for tools/handoff.mjs: the word pin alone\nconst args = process.argv.slice(2)\nconst expect = args[args.indexOf('--expect') + 1]\nif (args[0] === 'pin' && expect === '${PIN}') {\n  console.log('PASS: the head is the pin ' + expect + ', engine ${ENGINE}')\n  process.exit(0)\n}\nconsole.log('FAIL: the head is not the pin')\nprocess.exit(1)\n`,
+  )
+  const files = []
+  for (const [name, bytes] of films) {
+    // bytes that do not shrink, as a film's do not: a key stream, the same on every machine
+    const file = path.join(dir, 'out', 'deliver', name)
+    const fd = fs.openSync(file, 'w')
+    const hash = createHash('sha256')
+    const stream = createCipheriv('aes-256-ctr', createHash('sha256').update(name).digest(), Buffer.alloc(16))
+    const zeros = Buffer.alloc(1024 * 1024)
+    for (let left = bytes; left > 0; ) {
+      const chunk = stream.update(zeros.subarray(0, Math.min(left, zeros.length)))
+      fs.writeSync(fd, chunk)
+      hash.update(chunk)
+      left -= chunk.length
+    }
+    fs.closeSync(fd)
+    files.push({ name, path: `out/deliver/${name}`, bytes, sha256: hash.digest('hex') })
+  }
+  fs.writeFileSync(path.join(dir, 'out', 'work', 'handoff', 'check.json'), JSON.stringify({ pin: PIN, engine: ENGINE, planSha256: PLAN, verdict: 'PASS', files }, null, 1))
+  return files
+}
+
+/** Every file under a folder: how many, how many bytes, the largest, and how many may not be written. */
+function folder(dir) {
+  let files = 0
+  let bytes = 0
+  let largest = 0
+  let readOnly = 0
+  const walk = (d) => {
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      const p = path.join(d, e.name)
+      if (e.isDirectory()) walk(p)
+      else {
+        const st = fs.statSync(p)
+        files++
+        bytes += st.size
+        largest = Math.max(largest, st.size)
+        if (!(st.mode & 0o200)) readOnly++
+      }
+    }
+  }
+  walk(dir)
+  return { files, bytes, largest, readOnly }
+}
+
+const steps = {
+  machine() {
+    note(`--- the machine, ${new Date().toISOString()}`)
+    measured(`${os.type()} ${os.release()} ${os.arch()}, node ${process.version}`)
+    const git = sh('git', ['--version'])
+    measured(`git says: ${short(git.out)}`)
+    const where = sh(WIN ? 'where' : 'which', ['git'])
+    measured(`git stands at: ${short(where.out, 300)}`)
+    for (const dir of [TEMP, ROOT]) {
+      try {
+        const s = fs.statfsSync(dir)
+        measured(`free room as node reads it at ${dir}: ${s.bavail * s.bsize} bytes (${Math.round((s.bavail * s.bsize) / 2 ** 30)} GiB)`)
+      } catch (e) {
+        problem(`the free room at ${dir} cannot be read by node: ${e.message}`)
+      }
+    }
+    if (WIN) {
+      const reg = sh('reg', ['query', 'HKLM\\SYSTEM\\CurrentControlSet\\Control\\FileSystem', '/v', 'LongPathsEnabled'])
+      measured(`long paths of Windows itself (LongPathsEnabled): ${short(reg.out.split(/\r?\n/).filter((l) => /LongPathsEnabled/.test(l)).join(' ')) || `not readable (code ${reg.code})`}`)
+    }
+    const lp = sh('git', ['config', '--system', '--get', 'core.longpaths'])
+    measured(`git's own setting core.longpaths in the system file: ${lp.code === 0 ? short(lp.out) : `not set (code ${lp.code})`}; the tool hands git core.longpaths=true on every call`)
+  },
+
+  async plan() {
+    note('--- plan with two sizes')
+    const r = await tool(['plan', '--bytes', '8589934592,60000000'])
+    for (const l of r.lines.slice(0, -1)) note(`  ${l}`)
+    if (r.code === 0 && r.last?.files?.length === 2) measured(`plan --bytes 8589934592,60000000: code 0, ${r.last.files.map((f) => `${f.bytes} bytes in ${f.parts} parts`).join(' and ')}, ${r.last.pushes.length} pushes`)
+    else problem(`plan ended with code ${r.code}: ${r.err}`)
+  },
+
+  /** Without access: the tool must end by itself with code 20 and ask nothing. */
+  async silent() {
+    note('--- without access: does anything ask, and does the call end by itself?')
+    const a = await tool(['sums', '--repo', 'https://github.com/BrandonChurch93/no-such-repository-584', '--branch', 'film/4k-parts'], { cap: 180 })
+    note(`  sums at a repository that needs a sign in: code ${a.code} after ${a.seconds} s: ${a.err}`)
+    if (a.code === 20) measured(`reading without access ends by itself: code 20 after ${a.seconds} s, nothing asked`)
+    else problem(`reading without access ended with code ${a.code} after ${a.seconds} s, not with 20`)
+    const dir = path.join(OUT, 'silent')
+    fs.rmSync(dir, { recursive: true, force: true })
+    makeFilm(path.join(dir, 'film'), [['Silent Proof 584.mp4', 3000]])
+    const b = await tool(['send', '--film', path.join(dir, 'film'), '--clone', path.join(dir, 'parts'), '--repo', REPO, '--branch', `${BRANCH}-no-access`, '--minutes', '0', '--author', AUTHOR, '--trailer', TRAILER], { cap: 300 })
+    note(`  send without leave to write: code ${b.code} after ${b.seconds} s: ${b.err}`)
+    if (b.code === 20) measured(`sending without access ends by itself: code 20 after ${b.seconds} s, nothing asked, nothing on origin`)
+    else problem(`sending without access ended with code ${b.code} after ${b.seconds} s, not with 20`)
+  },
+
+  /** The real sending: at most 60,000,000 bytes in two parts, one hard break in the middle, then the same line. */
+  async sending() {
+    note(`--- the real sending to ${BRANCH}`)
+    const dir = path.join(OUT, 'sending')
+    fs.rmSync(dir, { recursive: true, force: true })
+    const film = path.join(dir, 'film')
+    const parts = path.join(dir, 'parts')
+    const bytes = Number(process.env.PROOF_BYTES || 59_000_000)
+    const part = Number(process.env.PROOF_PART || 45 * 1024 * 1024)
+    const files = makeFilm(film, [['Snow Globe Proof 584 - 3840x2160.mp4', bytes]])
+    note(`  the film: "${files[0].name}", ${files[0].bytes} bytes, SHA-256 ${files[0].sha256}`)
+    // one part a push, so that a break can fall between the two parts
+    const line = ['send', '--film', film, '--clone', parts, '--repo', REPO, '--branch', BRANCH, '--part-bytes', String(part), '--push-bytes', String(part), '--minutes', '0', '--author', AUTHOR, '--trailer', TRAILER]
+    // the break falls one second into the work for the second part: pushes start at least 10 s apart, so it waits
+    // for what is left of those 10 s after the push of the first part, and one second more
+    const first = await tool(line, { breakAt: /^push \d+: [^\n]*\b1 part, [^\n]*\n/m, breakAfterMs: (out) => Math.max(0, 10 - Number(/\b1 part, \d+ bytes, ([0-9.]+) s/.exec(out)?.[1] ?? 0)) * 1000 + 1000, cap: 900 })
+    for (const l of first.lines) note(`  call 1: ${short(l, 300)}`)
+    if (first.broke) measured(`call 1 was ended hard (the tool and all it started, with no word to it) ${first.brokeAfterMs} ms after its first part was on origin, one second into the work for the second; it ended with code ${first.code} after ${first.seconds} s`)
+    else problem(`call 1 was not broken: code ${first.code} after ${first.seconds} s: ${first.err}`)
+    const mid = await tool(['sums', '--repo', REPO, '--branch', BRANCH, '--unfinished'], { cap: 600 })
+    note(`  between the calls, sums --unfinished: code ${mid.code}: ${mid.last ? `state ${mid.last.state}, finished ${mid.last.finished}, ${mid.last.partsProven} of ${mid.last.parts} parts proven` : mid.err}`)
+    if (mid.last && mid.last.finished === false && mid.last.partsProven >= 1 && mid.last.partsProven < mid.last.parts) measured(`after the break origin holds ${mid.last.partsProven} of ${mid.last.parts} parts and no finished mark`)
+    else problem(`after the break origin is not half way: ${short(JSON.stringify(mid.last), 300)} ${mid.err}`)
+    const second = await tool(line, { cap: 900 })
+    for (const l of second.lines.slice(0, -1)) note(`  call 2: ${short(l, 300)}`)
+    note(`  call 2 ended with code ${second.code} after ${second.seconds} s: ${short(JSON.stringify(second.last), 700)} ${second.err}`)
+    if (second.code === 0 && second.last?.state === 'DONE') measured(`the same line again went on from what origin held and ended DONE: sent ${JSON.stringify(second.last.sent)}, head ${second.last.head}, manifest ${second.last.manifestSha256}`)
+    else problem(`the second call ended with code ${second.code}, not DONE`)
+    const third = await tool(line, { cap: 600 })
+    if (third.code === 0 && third.last?.state === 'DONE' && third.last?.sent?.pushes === 0) measured(`the same line a third time pushed nothing (code 0, DONE, ${third.seconds} s)`)
+    else problem(`the third call: code ${third.code}, ${short(JSON.stringify(third.last?.sent))} ${third.err}`)
+    // what the parts folder holds after the sending: git writes its files read only; the parts must be gone again
+    try {
+      const f = folder(parts)
+      measured(`the parts folder after the sending: ${f.files} files, ${f.bytes} bytes, the largest ${f.largest} bytes, ${f.readOnly} of them read only`)
+      if (f.largest >= part / 2) problem('a part still stands in the parts folder after its push: the read only file was not taken away')
+      else measured('no part is left in the parts folder: the read only files git wrote for them were taken away after their push')
+    } catch (e) {
+      problem(`the parts folder cannot be read: ${e.message}`)
+    }
+    // the receiving words on this machine too (the join that counts is made on Linux)
+    const sums = await tool(['sums', '--repo', REPO, '--branch', BRANCH], { cap: 900 })
+    if (sums.code === 0 && sums.last?.state === 'DONE') measured(`sums on this machine: code 0, DONE, ${sums.last.partsProven} of ${sums.last.parts} parts proven, filter ${sums.last.filter}, ${sums.seconds} s`)
+    else problem(`sums on this machine: code ${sums.code}: ${sums.err}`)
+    const out = path.join(dir, 'joined.mp4')
+    const join = await tool(['join', '--repo', REPO, '--branch', BRANCH, '--name', files[0].name, '--out', out], { cap: 900 })
+    if (join.code === 0 && join.last?.sha256 === files[0].sha256 && fs.statSync(out).size === files[0].bytes) measured(`join on this machine: code 0, ${join.last.bytes} bytes, SHA-256 ${join.last.sha256}, the film's own; ${join.seconds} s`)
+    else problem(`join on this machine: code ${join.code}: ${join.err}`)
+    note(`FOR THE JOIN ON LINUX: branch ${BRANCH}, name "${files[0].name}", bytes ${files[0].bytes}, sha256 ${files[0].sha256}`)
+  },
+
+  /** Long paths: a sending and a join where every path is longer than 260 characters, to a folder of this machine. */
+  async deep() {
+    note('--- long paths: every folder below is deeper than 260 characters')
+    let dir = path.join(OUT, 'deep')
+    fs.rmSync(dir, { recursive: true, force: true })
+    while (dir.length < 300) dir = path.join(dir, 'a folder with a long name 0123456789')
+    try {
+      fs.mkdirSync(dir, { recursive: true })
+    } catch (e) {
+      return problem(`node cannot make a folder of ${dir.length} characters: ${e.message}`)
+    }
+    measured(`node made a folder of ${dir.length} characters`)
+    const origin = path.join(dir, 'origin.git')
+    const made = sh('git', ['-c', 'core.longpaths=true', 'init', '--quiet', '--bare', origin])
+    if (made.code !== 0) return problem(`git init --bare in a folder of ${origin.length} characters: code ${made.code}: ${short(made.err || made.error)}`)
+    sh('git', ['-c', 'core.longpaths=true', '--git-dir', origin, 'config', 'uploadpack.allowFilter', 'true'])
+    const film = path.join(dir, 'film')
+    const files = makeFilm(film, [['Deep One.mp4', 3500], ['Deep Two.mp4', 300]])
+    const send = await tool(['send', '--film', film, '--clone', path.join(dir, 'parts'), '--repo', origin, '--branch', 'film/deep', '--part-bytes', '1000', '--push-bytes', '2000', '--gap', '0', '--minutes', '0', '--author', AUTHOR, '--trailer', TRAILER], { cap: 600 })
+    if (send.code === 0 && send.last?.state === 'DONE') measured(`send with film, parts folder and origin in paths of ${film.length} characters and more: code 0, DONE, ${send.last.parts} parts`)
+    else return problem(`send in long paths: code ${send.code}: ${send.err}`)
+    const out = path.join(dir, 'joined one.mp4')
+    const join = await tool(['join', '--repo', origin, '--branch', 'film/deep', '--name', 'Deep One.mp4', '--out', out, '--scratch', path.join(dir, 'scratch')], { cap: 600 })
+    if (join.code === 0 && join.last?.sha256 === files[0].sha256) measured(`join into a path of ${out.length} characters, with its scratch place there too: code 0, the film's own SHA-256`)
+    else problem(`join in long paths: code ${join.code}: ${join.err}`)
+  },
+}
+
+const wanted = process.argv.slice(2)
+for (const name of wanted) {
+  try {
+    if (!steps[name]) problem(`this proof has no step "${name}"`)
+    else await steps[name]()
+  } catch (e) {
+    problem(`the step ${name} of the proof itself threw: ${short(e?.stack ?? e, 900)}`)
+  }
+}
+process.exit(0)
