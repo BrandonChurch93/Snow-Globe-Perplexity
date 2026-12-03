@@ -1606,6 +1606,35 @@ describe('the pages that are not the visitor’s', () => {
     expect(takers).toEqual([])
   })
 
+  it('the page of the tool that draws the stored stills is given no loader: it has laid no still, and the loader lives with the still', () => {
+    // The whole rule in one line: the live page, not held at its first files, with its still laid.
+    expect(read('src/main.ts')).toContain(
+      "\nconst gated = params.mode === 'live' && new URLSearchParams(location.search).get('detail') !== 'first' && window.firstStill !== undefined\n",
+    )
+    // The page lays its still before the app's script runs, and lays none where it is given no table. A visitor's page
+    // has its table (tests/first-frame.test.ts holds the page to it), so a visitor is never left without the loader by this.
+    const page = read('index.html')
+    const none = page.indexOf("if (!T || !box || mode === 'capture') return")
+    const laid = page.indexOf('window.firstStill = first', page.indexOf('if (!usual) return'))
+    expect(none).toBeGreaterThan(0)
+    expect(laid).toBeGreaterThan(none)
+    expect(page.indexOf('<script type="module" src="/src/main.ts">')).toBeGreaterThan(laid)
+    expect(page).toMatch(/\/\*first:begin\*\/ \{"season":/)
+    // Nothing takes the still away before the app does: only the page's own end of it, and a still asked for anew.
+    expect(page.match(/delete window\.firstStill/g)).toHaveLength(1)
+    // The tool opens two pages on a visitor's address, and gives both no table: what it draws there is kept as the
+    // stored first pictures, and the files it holds back there would read to a loader as a server that does not answer.
+    const tool = read('tools/poster.mjs')
+    expect(tool).toContain('replace(MARKS[0], (_all, begin, end) => `${begin} null ${end}`)')
+    expect(tool.match(/await page\.goto\(/g)).toHaveLength(2)
+    expect(tool.match(/await withoutTable\(page\)\n/g)).toHaveLength(2)
+    // Each of the two is given none after it is made and before it is sent to its address.
+    for (const m of tool.matchAll(/await page\.goto\(/g)) {
+      const before = tool.slice(0, m.index)
+      expect(before.lastIndexOf('await withoutTable(page)\n')).toBeGreaterThan(before.lastIndexOf('.newPage()'))
+    }
+  })
+
   it('the capture page, the film and the loop have no gate and no loader', () => {
     const main = read('src/main.ts')
     // The page that captures ends before the app is started with a gate.

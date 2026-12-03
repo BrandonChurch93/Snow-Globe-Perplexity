@@ -43,7 +43,10 @@ const capture = params.mode === 'capture'
 // The page a visitor opens lets him in when all of it is ready, behind a pre-loader (src/loader). Its script is asked for
 // here, by the live page alone, while the page's own first frame is waited for. A page that captures, a film, the loop,
 // the probe and a page held at its first files never ask for it: they run what they ran before.
-const gated = params.mode === 'live' && new URLSearchParams(location.search).get('detail') !== 'first'
+// The loader lives with the still the page has laid (index.html). A page that is given no table of stills has laid none:
+// the tool that makes the stills opens the page so, holds its files back and keeps what it draws (tools/poster.mjs).
+// Such a page is not the visitor's, and it runs what it ran before as well.
+const gated = params.mode === 'live' && new URLSearchParams(location.search).get('detail') !== 'first' && window.firstStill !== undefined
 const loading = gated ? import('./loader/index').catch(() => null) : null
 // The page paints a still of the season before any of this runs (index.html). On a load from the cache this script is at hand
 // before the page's first frame, and setting up the graphics would hold that frame back: the page's frame goes first.
