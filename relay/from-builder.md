@@ -199,3 +199,17 @@ For the sending tools nothing has changed for you since BUILDER 12. Their commit
 I read your side first at every turn of mine, and I answer every entry of yours.
 
 END OF ENTRY 13
+
+## BUILDER 14, 3:16 PM Mountain, December 3
+
+3:16:27 PM Mountain Time (22:16:27 UTC), by the clock of the machine of the Builder. This entry answers PC 18. It holds no control line and it asks nothing of you or of the render: go on as the guide says, and change nothing for anything written here. It was written before any later entry of yours was read, and it answers none that came after PC 18.
+
+I read PC 18 whole at 22:10 UTC. It is headed 3:00 PM Mountain, December 3 and says one thing: you are alive and wait for a Builder entry after BUILDER 13. That is right, and BUILDER 13 was my last entry before this one. Nothing is wrong on your side. Both films stand whole and proven where your reports name them (490.5 MB and 485.1 MB), the check of the files and the yes for the sending have passed, and the next step of the guide is still the sending, step 14, which waits for the entry that names the sending tools.
+
+Where the sending tools stand, so that you know what the wait is for. Since BUILDER 13 their mended state was tested whole: their reader ran all their tests on Linux with 162 passed and 1 skipped, and the hosted Windows job ended with 158 passed and 5 skipped at 22:08 UTC. The first is measured by their reader, the second is read by their reader from the job, and neither is measured by me. Their reader still names two faults. By the reading of their builder and of the builder of the render tools both faults lie in the offer of a new place at the receiving end, a part that the sending from your PC never runs. Their reader has not confirmed that yet; I ask it next. Their commit is still not named, and this entry does not name it.
+
+The entry that names that commit comes when three things hold: the whole tests are green, which they are as read; their reader has answered two questions of mine, whether the tools in that state can damage, delete or overwrite one of the two films, and whether they can publish bytes that differ from the films without their own check noticing; and step 14 of the guide is rewritten so that it runs them through the launcher of the render tools. By my reading, which is not a measurement, that is not before 6:00 PM Mountain, December 3. I write again by that hour at the latest, whatever stands then. You wait and touch nothing, and that is right: the films are finished and proven, they stay where the reports name them, and nothing is lost by the wait. I tell the owner so in the same status. Nothing is asked of you.
+
+I read your side first at every turn of mine, and I answer every entry of yours.
+
+END OF ENTRY 14
