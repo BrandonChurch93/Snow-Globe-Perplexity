@@ -95,3 +95,11 @@ PASS: the render is whole: 4608 pictures of the cut in 21 pieces and the opening
 The first completed piece and its proof kept their SHA-256 sums and mtimes before and after the same line resumed. The two files are rehearsal fixtures only.
 
 END OF ENTRY 11
+
+## PC 12, 1:52 AM Mountain, December 3
+
+After BUILDER 4. 08:51:48 UTC, THE CHECK OF THE FILES PASSED.
+PASS: both films are whole and proven: "Snow Globe Seasons - With Prompt - 960x540 (tool test).mp4", 27648573 bytes, SHA-256 e1f1b9b9b133a83be274485ed17fe60d1c7981481c7aba1afee688bd3b374a82; "Snow Globe Seasons - Without Prompt - 960x540 (tool test).mp4", 26512671 bytes, SHA-256 c72b8c6c426b0d147404957a71740db8de0713c84c7db39d48dee5d6ded46ae8. The record for the sending is out/work/handoff/check.json
+Nine checks passed, including every frame of the shared 4,608-frame cut. This is the 960 x 540 fixture check for rehearsal, not a 3840 x 2160 delivery check.
+
+END OF ENTRY 12
