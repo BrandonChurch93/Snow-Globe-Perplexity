@@ -232,15 +232,47 @@ function cli(args: string[], cwd?: string) {
 }
 
 /**
+ * THE NUMBER OF A PROGRAM, AS A FILE HOLDS IT. The programs that stand in here write their number into a file, and
+ * a test reads it there to look for them and to end them. A file that is read in the moment it is made can be
+ * empty, and Number('') is 0: a signal to 0 goes to the group of the one who sends it, so a test would have ended
+ * the run it is part of. MEASURED on the hosted Linux machine, busy (six at a time beside six busy loops, four
+ * processors): a file written in one go and read as soon as it was there was empty at 154 of 1,200 reads; written
+ * beside its name and then given the name, at 0 of 1,200. Twice a run of these tests ended there in this way.
+ * So three things hold together: the number is written whole (WHOLE), it is taken only where the file holds a
+ * number of a program and nothing else (numberIn), and nothing is ended by a number that is none (endNow).
+ */
+/** For a program that stands in (the text of a function of its own): a file is there under its name only with all of its text. */
+const WHOLE = `const whole = (file, text) => {\n  fs.writeFileSync(file + '.part', text)\n  fs.renameSync(file + '.part', file)\n}`
+/** The number of a program that a file holds: digits of a whole number above 1 and nothing else. Null for anything else, and for no file. */
+function numberIn(file: string): number | null {
+  let text: string
+  try {
+    text = fs.readFileSync(file, 'utf8')
+  } catch {
+    return null
+  }
+  const n = /^[1-9][0-9]*$/.test(text) ? Number(text) : 0
+  return Number.isSafeInteger(n) && n > 1 ? n : null
+}
+/** Ends a program of a test by its number, where that is a number of a program: never 0 (the sender's own group), never a group, never 1. */
+function endNow(pid: number, send: (pid: number, name: string) => unknown = (n, name) => process.kill(n, name)) {
+  if (!Number.isSafeInteger(pid) || pid <= 1) return
+  try {
+    send(pid, 'SIGKILL')
+  } catch {
+    // gone already
+  }
+}
+/**
  * A hook of the stand in for GitHub that holds every push: it writes down its process number and waits. It is a
  * line of sh that starts this node, so that it runs alike where git brings its own sh (Windows).
  */
 function holdPushes(origin: string, seconds: number, code = 0) {
   fs.mkdirSync(path.join(origin, 'hooks'), { recursive: true })
-  fs.writeFileSync(path.join(origin, 'hooks', 'hold.mjs'), `import fs from 'node:fs'\nfs.writeFileSync('hook.pid', String(process.pid))\nsetTimeout(() => process.exit(${code}), ${seconds * 1000})\n`)
+  fs.writeFileSync(path.join(origin, 'hooks', 'hold.mjs'), `import fs from 'node:fs'\n${WHOLE}\nwhole('hook.pid', String(process.pid))\nsetTimeout(() => process.exit(${code}), ${seconds * 1000})\n`)
   fs.writeFileSync(path.join(origin, 'hooks', 'pre-receive'), `#!/bin/sh\nexec "${process.execPath.replace(/\\/g, '/')}" hooks/hold.mjs\n`, { mode: 0o755 })
 }
-const hookPid = (origin: string) => (fs.existsSync(path.join(origin, 'hook.pid')) ? Number(fs.readFileSync(path.join(origin, 'hook.pid'), 'utf8')) : null)
+const hookPid = (origin: string) => numberIn(path.join(origin, 'hook.pid'))
 /** Whether a process is gone: not there, or ended and only not yet taken off the list by its parent (Linux says Z). */
 function gone(pid: number): boolean {
   try {
@@ -4105,12 +4137,13 @@ const stage = (root: string, how: 'within' | 'apart' | 'left') => {
       `import { spawn } from 'node:child_process'`,
       `import fs from 'node:fs'`,
       `import path from 'node:path'`,
+      WHOLE,
       `const [dir, how, role] = process.argv.slice(2)`,
       `if (role === 'inner') {`,
       `  for (const s of ['SIGTERM', 'SIGHUP', 'SIGINT']) process.on(s, () => {})`,
       `  const fd = fs.openSync(path.join(dir, 'busy'), 'w')`,
       `  const block = Buffer.alloc(32 * 1024 * 1024, 1)`,
-      `  fs.writeFileSync(path.join(dir, 'inner.pid'), String(process.pid))`,
+      `  whole(path.join(dir, 'inner.pid'), String(process.pid))`,
       `  if (how !== 'within') setTimeout(() => process.exit(0), 120000)`,
       `  else`,
       `    for (const until = Date.now() + 120000; Date.now() < until; ) {`,
@@ -4119,7 +4152,7 @@ const stage = (root: string, how: 'within' | 'apart' | 'left') => {
       `    }`,
       `} else {`,
       `  spawn(process.execPath, [process.argv[1], dir, how, 'inner'], { stdio: ['ignore', 'inherit', 'inherit'], detached: how !== 'within' })`,
-      `  fs.writeFileSync(path.join(dir, 'outer.pid'), String(process.pid))`,
+      `  whole(path.join(dir, 'outer.pid'), String(process.pid))`,
       `  const wait = setInterval(() => {`,
       `    if (!fs.existsSync(path.join(dir, 'inner.pid'))) return`,
       `    clearInterval(wait)`,
@@ -4131,7 +4164,14 @@ const stage = (root: string, how: 'within' | 'apart' | 'left') => {
     ].join('\n'),
   )
   const unix = (p: string) => p.replace(/\\/g, '/')
-  const pid = (who: string) => Number(fs.readFileSync(path.join(dir, `${who}.pid`), 'utf8'))
+  /** Whether one of the two stands: its file holds its number (see numberIn). */
+  const stands = (who: string) => numberIn(path.join(dir, `${who}.pid`)) !== null
+  /** The number of one of the two. Where its file holds none, that is said: no number is made up for it. */
+  const pid = (who: string): number => {
+    const n = numberIn(path.join(dir, `${who}.pid`))
+    if (n === null) throw new Error(`the stage ${how}: the file of ${who} holds no number of a program`)
+    return n
+  }
   /**
    * (POSIX) A PATH on which the name git gives this program itself: for a call that is to start the program of the
    * stage and nothing else, whatever the name git gives on the machine (see the test that asks for it).
@@ -4142,8 +4182,105 @@ const stage = (root: string, how: 'within' | 'apart' | 'left') => {
     fs.writeFileSync(path.join(bin, 'git'), `#!/bin/sh\nexec "${process.execPath}" "${script}" "${dir}" ${how}\n`, { mode: 0o755 })
     return { PATH: `${bin}${path.delimiter}${process.env.PATH ?? ''}` }
   }
-  return { args: ['-c', `alias.hold=!"${unix(process.execPath)}" "${unix(script)}" "${unix(dir)}" ${how}`, 'hold'], pid, inGitsPlace }
+  return { args: ['-c', `alias.hold=!"${unix(process.execPath)}" "${unix(script)}" "${unix(dir)}" ${how}`, 'hold'], pid, stands, inGitsPlace }
 }
+
+describe('film-parts: the tests take the number of a program from a file only where it is whole', () => {
+  it('an empty file is no number, nothing is ended by 0 or by a group, and the programs that stand in give a file its name only with the whole number in it', async () => {
+    const root = room()
+    const file = path.join(root, 'n.pid')
+    // no file; a file as it is in the moment it is made (empty: Number('') is 0); and what else is no number of a program
+    expect(numberIn(file)).toBe(null)
+    for (const text of ['', '0', '1', '-4321', '4321\n', ' 4321', '43 21', '4.5', '0x10', '1e3', '04321', '99999999999999999999', 'NaN']) {
+      fs.writeFileSync(file, text)
+      expect([text, numberIn(file)]).toEqual([text, null])
+    }
+    fs.writeFileSync(file, '4321')
+    expect(numberIn(file)).toBe(4321)
+
+    // the stage: one of its two stands when its file holds its number, not when the file is there; no number is made up
+    const s = stage(root, 'apart')
+    for (const who of ['outer', 'inner']) {
+      expect(s.stands(who)).toBe(false)
+      expect(() => s.pid(who)).toThrow(/holds no number of a program/)
+      fs.writeFileSync(path.join(root, 'apart', `${who}.pid`), '')
+      expect(s.stands(who)).toBe(false)
+      expect(() => s.pid(who)).toThrow(/holds no number of a program/)
+      fs.rmSync(path.join(root, 'apart', `${who}.pid`))
+    }
+    // and the hook of the stand in for GitHub: the same
+    const origin = path.join(root, 'origin')
+    fs.mkdirSync(origin)
+    expect(hookPid(origin)).toBe(null)
+    fs.writeFileSync(path.join(origin, 'hook.pid'), '')
+    expect(hookPid(origin)).toBe(null)
+    fs.rmSync(path.join(origin, 'hook.pid'))
+
+    // nothing is sent for what is no number of a program: 0 is the sender's own group, a number below 0 a group
+    const sent: [number, string][] = []
+    const note = (pid: number, name: string) => void sent.push([pid, name])
+    for (const n of [0, -0, 1, -1, -4321, NaN, Infinity, -Infinity, 4321.5, 2 ** 53]) endNow(n, note)
+    expect(sent).toEqual([])
+    endNow(4321, note)
+    expect(sent).toEqual([[4321, 'SIGKILL']])
+
+    // the programs themselves, as they are started: each gives its file its name in one step. In that step nothing
+    // is under the name yet, and what gets the name is the whole number (a look into each of them, as it runs)
+    const renames = path.join(root, 'renames')
+    const look = path.join(root, 'look.cjs')
+    fs.writeFileSync(
+      look,
+      [
+        `const fs = require('node:fs')`,
+        `const path = require('node:path')`,
+        `const rename = fs.renameSync`,
+        `fs.renameSync = (from, to) => {`,
+        `  fs.appendFileSync(process.env.RENAMES, JSON.stringify({ name: path.basename(to), there: fs.existsSync(to), text: fs.readFileSync(from, 'utf8') }) + '\\n')`,
+        `  return rename(from, to)`,
+        `}`,
+        '',
+      ].join('\n'),
+    )
+    const looked = () => (fs.existsSync(renames) ? fs.readFileSync(renames, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : [])
+    const until = async (what: () => boolean, ms: number) => {
+      for (const end = Date.now() + ms; Date.now() < end && !what(); ) await new Promise((r) => setTimeout(r, 20))
+      return what()
+    }
+    const env = { ...process.env, RENAMES: renames }
+    const script = path.join(root, 'hold.mjs')
+    const pids: number[] = []
+    // (the one that is started by the other, by itself; the other, which ends when the one it started stands; the hook)
+    const inner = spawn(process.execPath, ['--require', look, script, path.join(root, 'apart'), 'apart', 'inner'], { stdio: 'ignore', env })
+    const l = stage(root, 'left')
+    const outer = spawn(process.execPath, ['--require', look, script, path.join(root, 'left'), 'left'], { stdio: 'ignore', env })
+    const outerEnded = new Promise((r) => outer.once('exit', (code) => r(code)))
+    holdPushes(origin, 0, 3)
+    const hook = spawn(process.execPath, ['--require', look, path.join('hooks', 'hold.mjs')], { cwd: origin, stdio: 'ignore', env })
+    const hookEnded = new Promise((r) => hook.once('exit', (code) => r(code)))
+    try {
+      expect(await until(() => s.stands('inner') && l.stands('outer') && l.stands('inner') && hookPid(origin) !== null, 30000)).toBe(true)
+      pids.push(l.pid('inner'))
+      expect(s.pid('inner')).toBe(inner.pid)
+      expect(l.pid('outer')).toBe(outer.pid)
+      expect(hookPid(origin)).toBe(hook.pid)
+      expect(await outerEnded).toBe(0)
+      expect(await hookEnded).toBe(3)
+      const by = (name: string) => looked().filter((r) => r.name === name)
+      expect(by('inner.pid')).toEqual([{ name: 'inner.pid', there: false, text: String(inner.pid) }])
+      expect(by('outer.pid')).toEqual([{ name: 'outer.pid', there: false, text: String(outer.pid) }])
+      expect(by('hook.pid')).toEqual([{ name: 'hook.pid', there: false, text: String(hook.pid) }])
+      // nothing is left beside the names
+      for (const dir of [path.join(root, 'apart'), path.join(root, 'left'), origin]) expect(fs.readdirSync(dir).filter((n) => n.endsWith('.part'))).toEqual([])
+    } finally {
+      inner.kill('SIGKILL')
+      outer.kill('SIGKILL')
+      hook.kill('SIGKILL')
+      // (the one that the other started stands apart from it and from this test: it is ended by its number)
+      if (l.stands('inner')) endNow(l.pid('inner'))
+    }
+    for (const pid of [inner.pid!, ...pids]) expect(await goneWithin(pid, 5000)).toBe(true)
+  })
+})
 
 describe('film-parts: a program that was told to end is seen to be gone before its answer is given', () => {
   it('a program that gives no sign is ended with all it started, and the answer comes when all of it is gone: not at the telling', async () => {
@@ -4180,11 +4317,7 @@ describe('film-parts: a program that was told to end is seen to be gone before i
       expect(took).toBeGreaterThanOrEqual(4000 + P.SEEN_MS)
       expect(took).toBeLessThan(4000 + P.END_MS + P.SEEN_MS + 3000)
     } finally {
-      try {
-        process.kill(inner, 'SIGKILL')
-      } catch {
-        // gone already
-      }
+      endNow(inner)
     }
     expect(await goneWithin(inner, 3000)).toBe(true)
 
@@ -4275,7 +4408,6 @@ describe('film-parts: a program is ended by its number only while that number is
   it('a call that is ended from outside hands taskkill the programs that run, and not one that has ended while its pipe is still held', async () => {
     const root = room()
     const { asked, kill } = taskkill()
-    const there = (dir: string, who: string) => fs.existsSync(path.join(root, dir, `${who}.pid`))
     const until = async (what: () => boolean, ms: number) => {
       for (const end = Date.now() + ms; Date.now() < end && !what(); ) await new Promise((r) => setTimeout(r, 20))
       return what()
@@ -4284,7 +4416,7 @@ describe('film-parts: a program is ended by its number only while that number is
     // want of a sign, by the tool itself)
     const a = stage(root, 'within')
     const running: Promise<any> = P.runGit(a.args, { stallMs: 3000 })
-    expect(await until(() => there('within', 'outer') && there('within', 'inner'), 20000)).toBe(true)
+    expect(await until(() => a.stands('outer') && a.stands('inner'), 20000)).toBe(true)
     P.endAll('win32', kill)
     expect(asked.length).toBe(1)
     expect(gone(asked[0])).toBe(false)
@@ -4294,7 +4426,7 @@ describe('film-parts: a program is ended by its number only while that number is
     // yet, and it is still on the tool's list. Its number is not handed over
     const b = stage(root, 'left')
     const waiting: Promise<any> = P.runGit(b.args, { stallMs: 30000 })
-    expect(await until(() => there('left', 'outer') && there('left', 'inner'), 20000)).toBe(true)
+    expect(await until(() => b.stands('outer') && b.stands('inner'), 20000)).toBe(true)
     const inner = b.pid('inner')
     try {
       expect(await goneWithin(b.pid('outer'), 10000)).toBe(true)
@@ -4308,11 +4440,7 @@ describe('film-parts: a program is ended by its number only while that number is
       expect(r.stderr).toContain('ready')
       expect(gone(inner)).toBe(false)
     } finally {
-      try {
-        process.kill(inner, 'SIGKILL')
-      } catch {
-        // gone already
-      }
+      endNow(inner)
     }
     expect(await goneWithin(inner, 5000)).toBe(true)
   })
@@ -4351,15 +4479,6 @@ describe('film-parts: a program is ended by its number only while that number is
       ].join('\n'),
     )
     return script
-  }
-  /** Ends a program of a test by its number, where that is a number of a program. */
-  const endNow = (pid: number) => {
-    if (!Number.isInteger(pid) || pid <= 1) return
-    try {
-      process.kill(pid, 'SIGKILL')
-    } catch {
-      // gone already
-    }
   }
   /** The group a program stands in, where the system says it in a file (Linux); null elsewhere. */
   const groupOf = (pid: number): number | null => {
@@ -4528,11 +4647,7 @@ describe('film-parts: a program is ended by its number only while that number is
       expect(byNumber.map((c) => [c.pid, c.name, c.nothing])).toEqual([[-s.pid('outer'), 0, true]])
     } finally {
       spy.mockRestore()
-      try {
-        if (inner) process.kill(inner, 'SIGKILL')
-      } catch {
-        // gone already
-      }
+      endNow(inner)
     }
     expect(await goneWithin(inner, 5000)).toBe(true)
   })
