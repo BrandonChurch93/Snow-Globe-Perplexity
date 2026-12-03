@@ -299,11 +299,19 @@ function printNew(cmd, from) {
   return from + Buffer.byteLength(text.slice(0, cut + 1))
 }
 
-/** The number of the last whole Builder entry in the channel clone as it stands on disk, or null. Nothing is fetched. */
-function builderInClone(clone) {
+/**
+ * The last Builder entry that a step has read, by the channel clone and the records as they stand on disk, or null.
+ * Nothing is fetched. The line of the render names every Builder entry after it, so that none is passed over.
+ */
+async function builderReadInClone(clone) {
   if (!clone) return null
   try {
-    return R.builderState(fs.readFileSync(path.join(path.resolve(clone), 'relay', 'from-builder.md'), 'utf8')).last
+    const Film = await import('./lib/handoff-render.mjs')
+    const dir = path.resolve(clone)
+    const state = R.builderState(fs.readFileSync(path.join(dir, 'relay', 'from-builder.md'), 'utf8'))
+    const pin = readOr(file('pin.json'))
+    const head = pin?.pass ? pin.expect : null
+    return Film.builderRead({ clone: dir, state }, head, Film.builderAnswers({ H }, state, head))
   } catch {
     return null
   }
@@ -419,7 +427,7 @@ async function foreground(cmd, T) {
     const carried = job?.cmd === cmd && job.state === 'stopped' && job.stops ? { stops: job.stops, doneBefore: job.doneBefore ?? null } : {}
     try {
       writeJson(argsFile(), { ...readOr(argsFile(), {}), [cmd]: OWN_ARGS })
-      if (cmd === 'render') writeJson(file('builder-seen.json'), { n: builderInClone(relayOf(OWN_ARGS)) })
+      if (cmd === 'render') writeJson(file('builder-seen.json'), { n: await builderReadInClone(relayOf(OWN_ARGS)) })
       startWorker(cmd, carried)
     } catch (e) {
       const why = `the work could not be started in the background: ${e.message}. Run the same line once more: ${SAME_LINE(cmd)}. If it says this again, write an entry with this report and wait for a Builder entry`
@@ -469,7 +477,7 @@ async function foreground(cmd, T) {
         writeJson(file('builder-seen.json'), { n: now.builderLast })
         if (told !== null) {
           writeJson(seenFile(), { id: job.id, offset: from, shown: false })
-          end('RUNNING', `BUILDER ${now.builderLast} is new in the channel and the render goes on in the background. Read the new entry as the channel's README says, then run the same line again: ${SAME_LINE(cmd)}`)
+          end('RUNNING', `${F.newBuilderWords(told, now.builderLast)} and the render goes on in the background. Read ${now.builderLast - told > 1 ? 'the new entries' : 'the new entry'} as the channel's README says, then run the same line again: ${SAME_LINE(cmd)}`)
         }
       }
     }

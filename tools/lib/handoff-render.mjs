@@ -63,6 +63,22 @@ export function builderNow(clone) {
   }
 }
 
+/** The GO render entries that answered a verdict on this head: the yes of a failed short test, and the lift of a render that was held. */
+export function builderAnswers(ctx, state, head) {
+  const yes = readOr(record(ctx, 'approve-render.json'))
+  const hold = readOr(record(ctx, 'render-hold.json'))
+  return [yes?.head === head ? yes.entry : null, hold?.head === head ? R.answered(state, 'render', hold.builderLast) : null]
+}
+
+/** The last Builder entry that a step has read, by the two logs as they stand in the clone (F.builderRead). */
+export function builderRead(b, pin, answered = []) {
+  let pc = []
+  try {
+    pc = R.parseLog(fs.readFileSync(path.join(b.clone, 'relay', 'from-pc.md'), 'utf8'), 'pc').entries.filter((e) => e.inOrder)
+  } catch {}
+  return F.builderRead({ builder: b.state, pc, pin, answered })
+}
+
 /** One short question to GitHub before the channel is read: '' when it answers, else what went wrong. */
 export function channelAnswers(clone, { git = R.git, seconds = F.CHANNEL_ASK_SECONDS } = {}) {
   const r = git(clone, ['ls-remote', '--quiet', '--heads', 'origin'], { timeout: seconds * 1000 })
@@ -613,6 +629,7 @@ export async function fullRender(ctx, { checkout = readCheckout, builder = build
   const not = yesStands(ctx, 'render', stand.head, s.b)
   if (not) return { pass: false, refused: true, why: not }
   const hold = readOr(record(ctx, 'render-hold.json'))
+  const answered = builderAnswers(ctx, s.b.state, stand.head)
   if (hold?.head === stand.head) {
     if (R.answered(s.b.state, 'render', hold.builderLast) === null) return { pass: false, refused: true, why: `the render ended at ${hold.time} with this: ${hold.why}. No whole Builder entry after BUILDER ${hold.builderLast} says GO render: write an entry with the report and wait` }
     fs.rmSync(record(ctx, 'render-hold.json'), { force: true })
@@ -722,7 +739,7 @@ export async function fullRender(ctx, { checkout = readCheckout, builder = build
         let said
         ctx.beat?.()
         try {
-          said = R.say({ clone: b.clone, who: 'pc', text: F.progressEntry({ builderN: b.state.last, time: R.mountainTime(), done: count(), total, piecesDone: piecesDone(), pieces: PIECES, secondsPerPicture: paceNow(), ends: fc.seconds > 0 ? R.mountainTime(fc.endsAt) : '' }), tries: 1, patience: 20000 })
+          said = R.say({ clone: b.clone, who: 'pc', text: F.progressEntry({ builderN: builderRead(b, stand.pin, answered), time: R.mountainTime(), done: count(), total, piecesDone: piecesDone(), pieces: PIECES, secondsPerPicture: paceNow(), ends: fc.seconds > 0 ? R.mountainTime(fc.endsAt) : '' }), tries: 1, patience: 20000 })
         } catch (e) {
           said = { error: firstLine(e), pushed: false, n: 0 }
         }

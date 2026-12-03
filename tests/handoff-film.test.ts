@@ -22,6 +22,96 @@ const decide = (what: string, verdict: any, text: string) => {
   return F.approval({ what, verdict, stop: R.stoppedFor(state, what), answer: verdict?.builderLast == null ? null : R.answered(state, what, verdict.builderLast), line: LINE })
 }
 
+describe('the Builder entries that a step has read', () => {
+  const state = (...bodies: string[]) => R.builderState(log(...bodies))
+  const pcLog = (...bodies: string[]) => [R.HEADS.pc, '', ...bodies.map((body, i) => R.formatEntry({ who: 'pc', n: i + 1, time: at, body }))].join('\n')
+  const pc = (...bodies: string[]) => R.parseLog(pcLog(...bodies), 'pc').entries
+  const word = 'a word for Claude Code that no line has named yet'
+
+  it('counts the pin that the check passed on, and no entry that only lies in the clone', () => {
+    // the Builder wrote a word while the short test ran: test and approve brought it into the clone, and no step read it
+    expect(F.builderRead({ builder: state(`RENDER PIN ${PIN}`, word), pc: pc('After BUILDER 1. 9 PM, THE SHORT TEST PASSED.'), pin: PIN })).toBe(1)
+    expect(F.builderRead({ builder: state(`RENDER PIN ${PIN}`, word), pin: PIN })).toBe(1)
+    expect(F.builderRead({ builder: state(`RENDER PIN ${PIN}`, word), pin: 'b'.repeat(40) })).toBe(0)
+    expect(F.builderRead({ builder: state(`RENDER PIN ${PIN}`, word) })).toBe(0)
+    // the first entry that names the pin counts, not one that names it again behind a word no step has read
+    expect(F.builderRead({ builder: state(`RENDER PIN ${PIN}`, word, `RENDER PIN ${PIN}`), pin: PIN })).toBe(1)
+    expect(F.builderRead({ builder: state(), pin: PIN })).toBe(0)
+  })
+
+  it('counts what a whole entry of the PC names in its first words, and never more than the Builder has written', () => {
+    const builder = state(`RENDER PIN ${PIN}`, word, 'a second word')
+    expect(F.builderRead({ builder, pc: pc('After BUILDER 1. 9 PM, PIN, SETUP AND DOCTOR PASSED.', 'After BUILDER 2. 10 PM, an answer.'), pin: PIN })).toBe(2)
+    expect(F.builderRead({ builder, pc: pc('After BUILDER 3. 10 PM, an answer.', 'After BUILDER 1. 11 PM, a later entry that names less.') })).toBe(3)
+    expect(F.builderRead({ builder, pc: pc('After BUILDER 9. 10 PM, a number the Builder never wrote.') })).toBe(3)
+    expect(F.builderRead({ builder, pc: pc('An answer. After BUILDER 2. is not its first word.') })).toBe(0)
+    expect(F.builderRead({ builder, pc: pc('After BUILDER 2, with no full stop behind the number.') })).toBe(0)
+    // an entry of the render names what was read, so it raises nothing
+    const own = F.progressEntry({ builderN: 1, time: '9 PM', done: 1, total: 2, piecesDone: 0, pieces: 23, secondsPerPicture: 3, ends: '' })
+    expect(F.builderRead({ builder, pc: pc(own, own), pin: PIN })).toBe(1)
+  })
+
+  it('counts the STOP that stands last and the GO render after it, and a GO render that answered a verdict', () => {
+    expect(F.builderRead({ builder: state(`RENDER PIN ${PIN}`, 'STOP'), pin: PIN })).toBe(2)
+    expect(F.builderRead({ builder: state(`RENDER PIN ${PIN}`, 'STOP', 'GO render'), pin: PIN })).toBe(3)
+    expect(F.builderRead({ builder: state(`RENDER PIN ${PIN}`, 'STOP', 'GO send'), pin: PIN })).toBe(2)
+    expect(F.builderRead({ builder: state(`RENDER PIN ${PIN}`, 'GO render', 'STOP'), pin: PIN })).toBe(1)
+    // a GO render that the tool did not need is a word like any other, until a record says it answered a verdict
+    expect(F.builderRead({ builder: state(`RENDER PIN ${PIN}`, 'GO render'), pin: PIN })).toBe(1)
+    expect(F.builderRead({ builder: state(`RENDER PIN ${PIN}`, 'GO render'), pin: PIN, answered: [2, null, undefined] })).toBe(2)
+    // a word before the STOP ends the count: the line of the render names it, with the STOP and the GO behind it
+    const gap = state(`RENDER PIN ${PIN}`, word, 'STOP', 'GO render')
+    expect(F.builderRead({ builder: gap, pin: PIN })).toBe(1)
+    expect(F.builderRead({ builder: gap, pc: pc('After BUILDER 2. 10 PM, an answer.'), pin: PIN })).toBe(4)
+  })
+
+  it('is read from the two logs of the clone and the records of the tool, by the worker and by the line alike', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'builder read '))
+    try {
+      const H = path.join(dir, 'handoff')
+      fs.mkdirSync(path.join(dir, 'relay'), { recursive: true })
+      fs.mkdirSync(H)
+      const text = log(`RENDER PIN ${PIN}`, 'GO render', word)
+      fs.writeFileSync(path.join(dir, 'relay', 'from-builder.md'), text)
+      const b = { clone: dir, state: R.builderState(text) }
+      // no log of the PC yet: the pin alone
+      expect(W.builderRead(b, PIN, W.builderAnswers({ H }, b.state, PIN))).toBe(1)
+      fs.writeFileSync(path.join(dir, 'relay', 'from-pc.md'), pcLog('After BUILDER 1. 9 PM, THE SHORT TEST FAILED.'))
+      expect(W.builderAnswers({ H }, b.state, PIN)).toEqual([null, null])
+      // the yes for the render came by BUILDER 2, on this head
+      fs.writeFileSync(path.join(H, 'approve-render.json'), JSON.stringify({ what: 'render', by: 'builder', entry: 2, head: PIN }))
+      expect(W.builderAnswers({ H }, b.state, PIN)).toEqual([2, null])
+      expect(W.builderRead(b, PIN, W.builderAnswers({ H }, b.state, PIN))).toBe(2)
+      expect(W.builderAnswers({ H }, b.state, 'c'.repeat(40))).toEqual([null, null])
+      // a render that was held after BUILDER 1 is lifted by the same GO
+      fs.rmSync(path.join(H, 'approve-render.json'))
+      fs.writeFileSync(path.join(H, 'render-hold.json'), JSON.stringify({ head: PIN, builderLast: 1, why: 'x', time: 't' }))
+      expect(W.builderAnswers({ H }, b.state, PIN)).toEqual([null, 2])
+      fs.writeFileSync(path.join(H, 'render-hold.json'), JSON.stringify({ head: PIN, builderLast: 2, why: 'x', time: 't' }))
+      expect(W.builderAnswers({ H }, b.state, PIN)).toEqual([null, null])
+      // an answer of Claude Code to the word raises the count to it
+      fs.writeFileSync(path.join(dir, 'relay', 'from-pc.md'), pcLog('After BUILDER 1. 9 PM, THE SHORT TEST FAILED.', 'After BUILDER 3. 10 PM, an answer.'))
+      expect(W.builderRead(b, PIN, [])).toBe(3)
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+    // the worker writes that number into its entry, and the line starts its count of the new entries there
+    const worker = fs.readFileSync(path.join(ROOT, 'tools', 'lib', 'handoff-render.mjs'), 'utf8')
+    expect(worker).toContain('F.progressEntry({ builderN: builderRead(b, stand.pin, answered), ')
+    expect(worker).not.toContain('builderN: b.state.last')
+    const line = fs.readFileSync(path.join(ROOT, 'tools', 'handoff.mjs'), 'utf8')
+    expect(line).toContain("if (cmd === 'render') writeJson(file('builder-seen.json'), { n: await builderReadInClone(relayOf(OWN_ARGS)) })")
+    expect(line).toContain('return Film.builderRead({ clone: dir, state }, head, Film.builderAnswers({ H }, state, head))')
+    expect(line).toContain('${F.newBuilderWords(told, now.builderLast)} and the render goes on in the background.')
+  })
+
+  it('the line of the render names one new entry, or the first and the last of several', () => {
+    expect(F.newBuilderWords(1, 2)).toBe('BUILDER 2 is new in the channel')
+    expect(F.newBuilderWords(1, 4)).toBe('BUILDER 2 to 4 are new in the channel')
+    expect(F.newBuilderWords(0, 1)).toBe('BUILDER 1 is new in the channel')
+  })
+})
+
 describe('the marks of the film', () => {
   it('are whole and carry the numbers of the delivered finals', () => {
     expect(F.marksProblems(marks)).toEqual([])

@@ -215,6 +215,35 @@ export function roomNeed({ pngBytes, pieceMost, rate, marks, pieces = 23 }) {
 
 export const expectedBytes = (marks, key, rate = RATES[0]) => Math.round(((rate * 1e6 + 320e3) / 8) * (marks.films[key].pictures / marks.fps))
 
+/**
+ * The Builder entries that a step has read, counted from the first with no gap. An entry counts when a whole entry of
+ * the PC names it or a later one in its first words, After BUILDER N., or when the tool has acted on a control line
+ * of it: the RENDER PIN that the check of the pin passed on, the STOP that stands last, the GO render after that
+ * STOP, and a GO render that answered a verdict. An entry that only lies in the clone ends the count.
+ * @param {{ builder: { last: number, entries: { n: number, controls: { kind: string, role?: string, sha?: string }[] }[], stop: { n: number, index: number } | null, go: Record<string, { n: number, index: number }> }, pc?: { body: string }[], pin?: string | null, answered?: (number | null | undefined)[] }} given
+ */
+export function builderRead({ builder, pc = [], pin = null, answered = [] }) {
+  let named = 0
+  for (const e of pc) {
+    const n = Number(/^After BUILDER (\d+)\./.exec(String(e.body ?? ''))?.[1])
+    if (Number.isInteger(n) && n > named) named = n
+  }
+  const acted = new Set(answered.filter((n) => Number.isInteger(n)))
+  const pinned = pin ? builder.entries.find((e) => e.controls.some((c) => c.kind === 'commit' && c.role === 'render' && c.sha === pin)) : null
+  if (pinned) acted.add(pinned.n)
+  if (builder.stop) {
+    acted.add(builder.stop.n)
+    const go = Object.hasOwn(builder.go, 'render') ? builder.go.render : null
+    if (go && go.index > builder.stop.index) acted.add(go.n)
+  }
+  let n = Math.min(named, builder.last)
+  while (n < builder.last && acted.has(n + 1)) n++
+  return n
+}
+
+/** How the line of the render names the Builder entries after `told`, up to `last`. */
+export const newBuilderWords = (told, last) => (last - told > 1 ? `BUILDER ${told + 1} to ${last} are new in the channel` : `BUILDER ${last} is new in the channel`)
+
 export function progressEntry({ builderN, time, done, total, piecesDone, pieces, secondsPerPicture, ends, state = 'RENDER GOES ON' }) {
   const pace = secondsPerPicture > 0 ? `${Math.round(secondsPerPicture * 10) / 10} s a picture` : 'no picture timed yet'
   return `After BUILDER ${builderN}. ${time}, ${state}. ${done} of ${total} pictures of the cut drawn, ${pace}, ${piecesDone} of ${pieces} pieces encoded and held to the floor. ${ends ? `It expects to end at about ${ends}.` : 'No hour to name yet.'}`
