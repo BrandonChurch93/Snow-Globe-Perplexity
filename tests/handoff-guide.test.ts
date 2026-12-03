@@ -1,7 +1,9 @@
 import fs from 'node:fs'
+import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import * as L from '../tools/lib/handoff.mjs'
 import * as F from '../tools/lib/handoff-film.mjs'
+import { profileRoot } from '../tools/lib/handoff-processes.mjs'
 import { rel } from '../tools/lib/paths.mjs'
 
 // The guide of the render, RENDER-ON-YOUR-PC.md: what it tells the PC is held here against the tool and the marks of
@@ -91,6 +93,15 @@ describe('the guide of the render', () => {
     expect(readme).toContain(`## ${L.NODE_SECTION}`)
     for (const name of ['To wait', 'After a restart of yourself', 'When to write an entry', L.NODE_SECTION]) expect(guide).toContain(`"${name}"`)
     for (const name of ['To wait', 'After a restart of yourself', 'When to write an entry']) expect(readme).toContain(`## ${name}`)
+  })
+
+  it('names what lies outside the folder and is not the tool\'s to move', () => {
+    expect(guide).toContain('1. Nothing is written or deleted outside `C:\\render\\snow-globe-4k`.')
+    expect(guide).toContain("Two things lie outside the folder and are not the tool's to move: the installed Google Chrome, which draws the film where it is installed and of which the tool changes nothing, and the caches that the driver of the graphics card keeps for shaders, where it will, for every program that draws; whether the drawing of this film adds to those caches on this PC, and how much, is UNKNOWN on Windows.")
+    // the Chrome of the render is the installed one, and what Chrome itself keeps lies in a profile inside the clone
+    expect(guide).toContain('drawn once, by the Google Chrome of this PC on its graphics card')
+    const work = path.join('r', 'film', 'out', 'work', 'handoff')
+    expect(profileRoot(work).startsWith(path.join('r', 'film', 'out', 'work'))).toBe(true)
   })
 
   it('says that the line of the pin cannot run with its blank still in it', () => {

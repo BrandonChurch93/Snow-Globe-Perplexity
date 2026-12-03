@@ -25,6 +25,8 @@ The tool of this page makes these two files and no other film or picture for the
 4. You write files in `notes\` alone, and nothing inside `film\` by hand.
 5. Never end your turn while you render or wait.
 
+Two things lie outside the folder and are not the tool's to move: the installed Google Chrome, which draws the film where it is installed and of which the tool changes nothing, and the caches that the driver of the graphics card keeps for shaders, where it will, for every program that draws; whether the drawing of this film adds to those caches on this PC, and how much, is UNKNOWN on Windows.
+
 ## How every line of this page behaves
 
 1. Every line is Windows PowerShell, run with your PowerShell tool as it stands, one line a call. No line leans on the folder you stand in. Give every line of this page a time limit of 10 minutes (600000 ms).
