@@ -1,0 +1,18 @@
+Snow Globe Seasons: the render handoff, "setup"
+written    2026-12-03T16:36:57.999Z
+clone      C:\render\snow-globe-4k\film
+commit     49d65524465c41336350f00fb5a2e24700562e7c
+tool       tools/handoff.mjs, the word setup, Node v24.13.0 on win32 x64
+----------------------------------------------------------------------------------------------------
+installing the packages the lock file names (npm ci, with C:\Program Files\nodejs\node_modules\npm\bin\npm-cli.js)
+packages installed in 3 s
+building: node tools/assetindex.mjs
+building: tsc --noEmit
+building: vite build
+engine mark here            62116dac6f36b935
+engine mark of the finals   62116dac6f36b935
+----------------------------------------------------------------------------------------------------
+WHERE THE FILES ARE, each by its whole path:
+  THE REPORT   C:\render\snow-globe-4k\film\out\work\handoff\report-setup.txt
+----------------------------------------------------------------------------------------------------
+PASS: the packages are installed and the build is made, engine 62116dac6f36b935, the mark of the delivered finals

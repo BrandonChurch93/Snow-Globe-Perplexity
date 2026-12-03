@@ -1,0 +1,55 @@
+Snow Globe Seasons: the render handoff, "doctor"
+written    2026-12-03T16:37:47.986Z
+clone      C:\render\snow-globe-4k\film
+commit     49d65524465c41336350f00fb5a2e24700562e7c
+tool       tools/handoff.mjs, the word doctor, Node v24.13.0 on win32 x64
+----------------------------------------------------------------------------------------------------
+system     Microsoft Windows 11 Home 10.0.26300 (build 26300, 64-bit), Gigabyte Technology Co., Ltd. B850 AORUS ELITE WIFI7
+processor  AMD Ryzen 7 9800X3D 8-Core Processor, 8 cores, 8 threads
+memory     61.6 GB
+video card Virtual Desktop Monitor, driver 13.50.53.699 of 2024-05-20
+video card AMD Radeon(TM) Graphics, driver 32.0.13018.6 of 2024-12-23, 2.0 GB (the registry)
+video card NVIDIA GeForce RTX 5080, driver 32.0.16.1692 of 2026-09-03, 15.9 GB (the registry)
+power      mains power (the system names no battery)
+read with  Get-CimInstance Win32_Processor, Win32_ComputerSystem, Win32_VideoController, Win32_OperatingSystem, Win32_Battery
+driver     32.0.16.1692 of 2026-09-03 (NVIDIA GeForce RTX 5080)
+restart    Windows waits for one: Windows Update has installed something that needs one
+clone      C:\render\snow-globe-4k\film at commit 49d65524465c41336350f00fb5a2e24700562e7c, the tree is clean
+browser    Google Chrome 158.0.8127.37, in a window, with --force_high_performance_gpu
+WebGL      vendor: Google Inc. (NVIDIA)
+WebGL      renderer: ANGLE (NVIDIA, NVIDIA GeForce RTX 5080 (0x00002C02) Direct3D11 vs_5_0 ps_5_0, D3D11)
+WebGL      WebGL 2.0 (OpenGL ES 3.0 Chromium); largest texture 16384, largest render buffer 16384, largest view 32767 x 32767, 8 samples, 8 draw buffers, float buffers yes
+card load  nvidia-smi is at C:\Windows\system32\nvidia-smi.exe: the short test reads the card's load with it while frames are drawn
+----------------------------------------------------------------------------------------------------
+the doctor:
+check            found                                                                                                                                                                                                                                                                   wanted                                                                                              pass
+---------------  ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------  --------------------------------------------------------------------------------------------------  -----
+node             v24.13.0 at C:\Program Files\nodejs\node.exe                                                                                                                                                                                                                            Node 20.19 or newer of 20, 22.12 or newer of 22, or a newer line (24 and up)                        ok
+npm              11.6.2, beside this node                                                                                                                                                                                                                                                the npm that came with this node                                                                    ok
+git              git version 2.56.0.windows.1 at C:\Program Files\Git\cmd\git.exe (the path of this terminal)                                                                                                                                                                            git 2.25.0 or newer                                                                                 ok
+ffmpeg           9.1-full_build-www.gyan.dev at ~\AppData\Local\Microsoft\WinGet\Packages\Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe\ffmpeg-9.1-full_build\bin\ffmpeg.exe (the path of this terminal), the picture encoder libx264 yes, the sound encoder aac yes  ffmpeg 7 or newer with the picture encoder libx264 and the sound encoder aac                        ok
+ffprobe          9.1-full_build-www.gyan.dev at ~\AppData\Local\Microsoft\WinGet\Packages\Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe\ffmpeg-9.1-full_build\bin\ffprobe.exe                                                                                         ffprobe, which comes with ffmpeg                                                                    ok
+chrome           at C:\Program Files\Google\Chrome\Application\chrome.exe                                                                                                                                                                                                                Google Chrome, installed                                                                            ok
+engine mark      62116dac6f36b935                                                                                                                                                                                                                                                        62116dac6f36b935, the mark of the delivered finals                                                  ok
+free disk        1093.9 GB free on the drive of the clone                                                                                                                                                                                                                                34.0 GB: the render at its fullest 31.0 GB, 0.0 GB of it on the drive already, and 3.0 GB to spare  ok
+chrome version   158.0.8127.37                                                                                                                                                                                                                                                           Chrome 147 or newer                                                                                 ok
+what draws       ANGLE (NVIDIA, NVIDIA GeForce RTX 5080 (0x00002C02) Direct3D11 vs_5_0 ps_5_0, D3D11)                                                                                                                                                                                    the NVIDIA card (NVIDIA GeForce RTX 5080)                                                           ok
+size             textures to 16384, render buffers to 16384                                                                                                                                                                                                                              3840 x 2160 and more                                                                                ok
+page errors      none                                                                                                                                                                                                                                                                    none                                                                                                ok
+shader messages  1 of 40 programs wrote messages, 1 different ones; listed under this table                                                                                                                                                                                              noted only: a shader that warns still compiles and draws                                            noted
+maths probe      26 questions answered; isnan of a value that is not a number answers 1.00 (1.00 is yes)                                                                                                                                                                                 noted only: the answers are for the Builder                                                         noted
+one picture      frame 0 of the page's own film track at 3840 x 2160, 1 sample, drawn and read back in 39.1 s (16.5 MB as a PNG); the page loaded in 3.9 s                                                                                                                               drawn, read back, not flat                                                                          ok
+
+what the shader compiler of this machine wrote (it stops nothing; the Builder reads it). Each place and each shader in full: out/work/handoff/shader-messages-doctor.txt and the folder shaders-doctor beside it
+  fragment shader "no name", vertex shader "no name", 1 program:
+      3 x  X4000 use of potentially uninitialized variable (f_cardCover)
+what this card and its shader compiler answer to the maths probe of the tree (src/core/maths.ts):
+  pow(-2, 2) nan; pow(0, 0) nan; sqrt(-1) nan; inversesqrt(0) +inf; log(0) -inf; normalize(0) nan; atan(0, 0) -0.00; acos(2) nan; mod(1, 0) nan; smoothstep(1, 1, 1) -0.00; 0 / 0 nan; 1 / 0 +inf; min(nan, 1) 1.00; max(nan, 0) -0.00; clamp(nan, 0, 1) -0.00; isnan(nan) 1.00; numberBroken(0 / 0) 1.00; numberBroken(1 / 0) 1.00; numberBroken(1) -0.00; nan bits + 1 nan; nan bits - nan bits -0.00; numberBroken(nan bits) 1.00; numberBroken(inf bits) 1.00; mean of 1 and 3 2.00; mean past a broken sample 1.00; mean after a broken first sample 1.00
+----------------------------------------------------------------------------------------------------
+TO LOOK AT, 1. It stops nothing here, and the Builder must read it:
+  LOOK  Windows waits for a restart (Windows Update has installed something that needs one). A restart in the middle stops the render, and the same line carries on afterwards. Nothing is restarted from here: this goes into the entry, and the Builder says what is done
+----------------------------------------------------------------------------------------------------
+WHERE THE FILES ARE, each by its whole path:
+  THE REPORT   C:\render\snow-globe-4k\film\out\work\handoff\report-doctor.txt
+----------------------------------------------------------------------------------------------------
+PASS: this machine can draw the film: ANGLE (NVIDIA, NVIDIA GeForce RTX 5080 (0x00002C02) Direct3D11 vs_5_0 ps_5_0, D3D11), Chrome 158.0.8127.37, engine 62116dac6f36b935, 1094 GB free. 1 thing is marked LOOK in the report for the Builder

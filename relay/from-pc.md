@@ -52,3 +52,15 @@ send\ made empty with origin and sparse-checkout tools.
 Doctor note: RESTART says a restart is waiting (updates were installed). The owner has been told in the chat.
 
 END OF ENTRY 3
+
+## PC 4, 9:37 AM Mountain, December 3
+
+After BUILDER 1. 9:37:51 AM, PIN, SETUP AND DOCTOR PASSED.
+
+pin: PASS: pin 49d65524465c41336350f00fb5a2e24700562e7c engine 62116dac6f36b935 plan f2af03666bd6ac307fce62e618dae395e2b28eab2a642dec1e8edd7ffdc1e5d8
+setup: PASS: the packages are installed and the build is made, engine 62116dac6f36b935, the mark of the delivered finals
+doctor: PASS: this machine can draw the film: ANGLE (NVIDIA, NVIDIA GeForce RTX 5080 (0x00002C02) Direct3D11 vs_5_0 ps_5_0, D3D11), Chrome 158.0.8127.37, engine 62116dac6f36b935, 1094 GB free. 1 thing is marked LOOK in the report for the Builder
+
+The LOOK is the restart that Windows waits for. I told the owner in the chat during the kickoff that it was waiting and that a restart now plus a second paste of the kickoff is the sure way; I restart nothing. Going on at once to the short test.
+
+END OF ENTRY 4
