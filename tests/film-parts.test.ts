@@ -2889,3 +2889,39 @@ describe('film-parts: one send in a parts folder', () => {
     expect(fs.readFileSync(mark, 'utf8')).toBe(theirs)
   })
 })
+
+describe('film-parts: a folder of its own is taken away with all that still arrives in it', () => {
+  it('a program that is not gone yet writes into the scratch folder while it is removed: the removal begins again, the call keeps its answer, and nothing stays', async () => {
+    const { origin } = await theSending()
+    const root = room()
+    const scratch = path.join(root, 'scratch')
+    // a program of its own that writes files into a folder as fast as it can for 700 ms, or to the system's first no
+    const writer = path.join(root, 'writer.mjs')
+    fs.writeFileSync(writer, `import fs from 'node:fs'\nimport path from 'node:path'\nconst [dir, done] = process.argv.slice(2)\nconst end = Date.now() + 700\nlet n = 0\ntry {\n  while (Date.now() < end) fs.writeFileSync(path.join(dir, 'late-' + n++), 'x')\n} catch {}\nfs.writeFileSync(done, String(n))\n`)
+    const count = path.join(root, 'writer.count')
+    let ended: Promise<unknown> = Promise.resolve()
+    // the fetch of the head is answered with a refused sign in, and what it "started" goes on writing into its folder
+    let fetches = 0
+    const git: Git = async (args, o) => {
+      if (word(args) !== 'fetch' || ++fetches !== 1) return P.runGit(args, o)
+      const pack = path.join(o.gitDir, 'objects', 'pack')
+      const child = spawn(process.execPath, [writer, pack, count], { stdio: 'ignore' })
+      ended = new Promise((r) => child.once('exit', r))
+      for (const end = Date.now() + 20_000; Date.now() < end && !fs.existsSync(path.join(pack, 'late-0')); ) await new Promise((r) => setTimeout(r, 5))
+      return gitFails('fatal: Authentication failed for \'https://example.invalid/films.git/\'')
+    }
+    const t0 = Date.now()
+    const e = await refused(P.sums({ repo: origin, branch: BRANCH, scratch, git }))
+    const took = Date.now() - t0
+    await ended
+    // the call's own answer, and not the system's word about a folder that was not empty
+    expect(e.code).toBe(P.CODE.ACCESS)
+    expect(e.code).toBe(20)
+    expect(e.message).toMatch(/^no access to /)
+    expect(e.message).not.toMatch(/ENOTEMPTY|could not be taken away/)
+    // files did arrive while the folder was being removed, and not one of them is left
+    expect(Number(fs.readFileSync(count, 'utf8'))).toBeGreaterThan(1)
+    expect(took).toBeLessThan(10_000)
+    expect(fs.readdirSync(scratch)).toEqual([])
+  })
+})

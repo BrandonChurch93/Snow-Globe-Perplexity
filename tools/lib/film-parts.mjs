@@ -809,7 +809,31 @@ function roomOf(free, dir, what, more) {
   if (typeof n !== 'number' || !Number.isFinite(n) || n < 0) fail(CODE.ROOM, `the free room of ${dir} cannot be read on this machine, so it is not known whether ${what} fits there. Nothing is begun without that. Name a folder on a disk whose free room can be read`, more)
   return n
 }
-const remove = (dir) => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
+/** A folder with all it holds, taken away in one go: one look at what it holds, and a few tries where the system holds a file for a moment. */
+const removeOnce = (dir) => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 2, retryDelay: 50 })
+/** How long the removal of a folder of the tool's own is begun again, in ms. */
+export const REMOVE_MS = 15_000
+const HELD_FOR_NOW = new Set(['ENOTEMPTY', 'EEXIST', 'EBUSY', 'EPERM', 'EACCES', 'EMFILE', 'ENFILE'])
+/**
+ * A FOLDER OF THE TOOL'S OWN IS TAKEN AWAY WITH ALL THAT STILL ARRIVES IN IT. Node looks once at what a folder holds
+ * and then removes it. A file that comes in after that look stops it for good, however often its last step is
+ * tried: so a program that was told to end and was not gone yet left a folder that "was not empty" (MEASURED on a
+ * hosted Windows machine: git's index-pack finished its files 60 ms after its tree was ended, 1 call in 20). The
+ * removal is therefore begun again with a fresh look, until the folder is gone or `ms` have passed; then the
+ * system's refusal is thrown on. Between two tries the call waits without holding anything else up.
+ * @param {string} dir @param {number} [ms]
+ */
+async function clear(dir, ms = REMOVE_MS) {
+  const until = Date.now() + ms
+  for (let wait = 20; ; wait = Math.min(wait * 2, 500)) {
+    try {
+      return removeOnce(dir)
+    } catch (e) {
+      if (!HELD_FOR_NOW.has(e?.code) || Date.now() + wait > until) throw e
+      await new Promise((r) => setTimeout(r, wait))
+    }
+  }
+}
 
 // ---------------------------------------------------------------------------------------------------------------
 // The manifest.
@@ -1449,7 +1473,7 @@ async function sending(o, ctx) {
       let from = gitDir
       try {
         if ((await git(['cat-file', '-e', theirs], { gitDir })).code !== 0) {
-          remove(aside)
+          await clear(aside)
           await must(git(['init', '--quiet', '--template=', '--bare', aside]), 'git init for the manifest that stands on the branch')
           const r = await git(['fetch', '--quiet', '--no-tags', address, theirs], { gitDir: aside, stallMs: STALL_SECONDS * 1000 })
           if (r.code !== 0) fail(AUTH.test(r.stderr) ? CODE.ACCESS : CODE.FETCH, `the manifest that stands on ${branch} could not be read from ${shown}: ${said(r)}. Call the same line again`)
@@ -1461,7 +1485,7 @@ async function sending(o, ctx) {
         if (r.code !== 0) fail(CODE.GIT, `git could not hand out the manifest that stands on ${branch}: ${said(r)}`)
         thereBytes = r.stdout
       } finally {
-        remove(aside)
+        await clear(aside)
       }
       try {
         there = readManifest(thereBytes)
@@ -1739,7 +1763,7 @@ function makeScratch(named, keep, isAlive = alive, platform = process.platform) 
     const pid = Number(m[2])
     if (pid === process.pid || isAlive(pid)) continue
     try {
-      remove(path.join(parent, e.name))
+      removeOnce(path.join(parent, e.name))
       removed++
     } catch {
       // it stays where it is: that costs room and nothing else
@@ -1988,7 +2012,7 @@ async function openSending(o, scratch) {
   const blob = async (oid, onData, beforeRemove) => {
     const dir = path.join(scratch, `part-${++seq}`)
     await fetch(async () => {
-      remove(dir)
+      await clear(dir)
       const made = await git(['init', '--quiet', '--template=', '--bare', dir])
       if (made.code !== 0) return made
       return git(['fetch', '--no-tags', '--progress', address, oid], { gitDir: dir, stallMs })
@@ -1999,7 +2023,7 @@ async function openSending(o, scratch) {
       if (r.code !== 0) fail(CODE.FETCH, `git could not hand out ${oid}: ${said(r)}`)
       beforeRemove?.()
     } finally {
-      if (!o.keepScratch) remove(dir)
+      if (!o.keepScratch) await clear(dir)
     }
     return true
   }
@@ -2109,7 +2133,7 @@ export async function sums(o) {
   } catch (e) {
     throw asRefusal(e)
   } finally {
-    if (!o.keepScratch) remove(scratch)
+    if (!o.keepScratch) await clear(scratch)
   }
 }
 
@@ -2332,6 +2356,6 @@ export async function join(o) {
     throw asRefusal(e)
   } finally {
     giveBack()
-    if (!o.keepScratch) remove(scratch)
+    if (!o.keepScratch) await clear(scratch)
   }
 }
