@@ -8,7 +8,7 @@ import type { AudioIndex } from '../src/core/bridge'
 import { Governor, GOVERN } from '../src/core/quality'
 import { ASK_MS as HOST_ASK_MS, giveUp, handOver, HELD_LIMIT_MS as HOST_LIMIT_MS, LEAVE_MS } from '../src/loader/host'
 import { ASK_MS, begin, HELD_LIMIT_MS, HOLD_MS, LIVE_FRAMES, type Attached, type PageHost, type Pre } from '../src/loader/index'
-import { adopt, ARC, bound, build, CSS, FACE, GO_MS, HALF_TURN, html as loaderHtml, valueText, ID, RUN, STEPS, stepText, TURN_MS, turnsOf, WORDS } from '../src/loader/look'
+import { adopt, ARC, bound, build, CSS, FACE, GO_MS, HALF_TURN, html as loaderHtml, phrases, valueText, ID, RUN, STEPS, stepText, TURN, TURN_MS, turnsOf, WORDS } from '../src/loader/look'
 import { Bytes, expectedFiles, Frames, OPENING, OPENING_SEASONS, PROBE, Progress, SEASON, shownOf, WEIGHTS } from '../src/loader/progress'
 import { FENCE_MS, Plan, STEP, Warm, type Drawn, type Queue } from '../src/loader/warm'
 
@@ -683,7 +683,7 @@ describe('the words', () => {
     const p = page()
     const look = build(p.doc as unknown as Document)
     const texts = (look.root as unknown as El).all().filter((e) => e.children.length === 0 && e.textContent !== '')
-    expect(texts.map((e) => plain(e.textContent))).toEqual(['0', WORDS.of, stepText('engine'), WORDS.again, WORDS.name, WORDS.head, `${WORDS.body[0]} `, WORDS.body[1], WORDS.thanks])
+    expect(texts.map((e) => plain(e.textContent))).toEqual(['0', WORDS.of, stepText('engine'), WORDS.again, WORDS.name, WORDS.head, ...phrases(WORDS.body[0]).map((phrase) => `${phrase} `), WORDS.body[1], WORDS.thanks])
     // The number and what it counts to stand in one node, over the step at work.
     const number = look.number as unknown as El
     expect(number.parent!.children.map((c) => c.textContent)).toEqual(['0', '/ 100'])
@@ -706,6 +706,8 @@ describe('the words', () => {
     expect(body.tag).toBe('p')
     expect(body.children.map((c) => c.tag)).toEqual(['span', 'span'])
     expect(plain(body.textContent)).toBe(WORDS.body.join(' '))
+    // Letter for letter and space for space what the two sentences are when each is set whole.
+    expect(body.textContent).toBe(WORDS.body.map(bound).join(' '))
     expect(thanks.tag).toBe('p')
     expect(plain(thanks.textContent)).toBe(WORDS.thanks)
     // No break is written anywhere: where a line ends is the browser's to balance.
@@ -714,6 +716,55 @@ describe('the words', () => {
     const sheet = CSS.replace(/@media[\s\S]*$/, '')
     expect(/\.pre-body\{([^}]*)\}/.exec(sheet)?.[1]).toContain('text-wrap:balance')
     expect(sheet).not.toMatch(/white-space:pre/)
+  })
+
+  it('stand in three lines at the phrases on a wide page, words unchanged, and on an upright phone and a low wide page as they stood (Order 688, B1)', () => {
+    // The three lines, as the reader of the look set them.
+    const lines = ['An ultra-high-quality experience, drawn live in your browser with Three.js', 'and pushing the limits of what code in a browser can do.', 'Please be patient while all four seasons load up front.']
+    expect(lines.join(' ')).toBe(WORDS.body.join(' '))
+    expect(TURN).toBe('and pushing')
+    expect(phrases(WORDS.body[0])).toEqual(lines.slice(0, 2))
+    expect(phrases(WORDS.body[1])).toEqual([WORDS.body[1]])
+    // The first sentence carries its two phrases as nodes; the second is one node. Each is a line where the sheet says so.
+    const p = page()
+    const root = build(p.doc as unknown as Document).root as unknown as El
+    const body = root.all().find((e) => e.className === 'pre-body')!
+    const [first, second] = body.children as [El, El]
+    expect(first.children.map((c) => [c.tag, plain(c.textContent)])).toEqual([
+      ['span', `${lines[0]} `],
+      ['span', `${lines[1]} `],
+    ])
+    expect(second.children).toHaveLength(0)
+    expect(plain(second.textContent)).toBe(lines[2])
+    expect(loaderHtml()).toContain(`<p class="pre-body"><span><span>${bound(lines[0]!)} </span><span>${bound(lines[1]!)} </span></span><span>${bound(lines[2]!)}</span></p>`)
+    // A wide page: every node of the paragraph is a line of its own, so the lines are these three where they fit; one that
+    // does not fit is balanced in itself. Nothing forbids a line to break and nothing writes a break.
+    const sheet = CSS.replace(/@media[\s\S]*$/, '')
+    expect(sheet).toContain('\n.pre-body span{display:block;line-height:1.36}\n')
+    expect(sheet.match(/\.pre-body[ >]/g)).toHaveLength(1)
+    expect(/\.pre-body\{([^}]*)\}/.exec(sheet)?.[1]).not.toMatch(/white-space|nowrap/)
+    // An upright phone: each sentence on lines of its own, balanced, and its phrases in the flow of the sentence, as before.
+    const phone = /@media \(max-aspect-ratio:5\/8\)\{([\s\S]*?)\n\}/.exec(CSS)?.[1] ?? ''
+    expect(phone).toContain('\n.pre-body span{display:block;text-wrap:balance;line-height:1.46}\n.pre-body span span{display:inline}\n')
+    // A low wide page: one paragraph in the flow, as before.
+    const low = /@media \(max-height:540px\) and \(min-aspect-ratio:3\/2\)\{([\s\S]*?)\n\}/.exec(CSS)?.[1] ?? ''
+    expect(low).toContain('\n.pre-body span{display:inline}\n')
+    // The room for the third line: the lines are set closer than the loader's own leading, the thanks stand nearer, and
+    // the column begins higher by what is left, so that the lowest line stands where it stood, in the loader's own em.
+    const num = (rule: RegExp, text: string): number => Number(rule.exec(text)?.[1])
+    const leading = num(/font:400 var\(--u\)\/([\d.]+) /, sheet)
+    const lines3 = num(/\.pre-body span\{display:block;line-height:([\d.]+)\}/, sheet)
+    const rise = num(/\.pre-col\{[^}]*top:calc\(var\(--gy\) \+ var\(--gr\) - ([\d.]+)em\)/, sheet) - num(/\.pre-col\{top:calc\(var\(--gy\) \+ var\(--gr\) - ([\d.]+)em\)/, phone)
+    const nearer = num(/\.pre-thanks\{margin-top:([\d.]+)em\}/, low) - num(/\.pre-thanks\{margin-top:([\d.]+)em/, sheet)
+    expect([leading, lines3]).toEqual([1.46, 1.36])
+    expect(nearer).toBeGreaterThan(0)
+    expect(rise).toBeCloseTo(3 * lines3 - 2 * leading - nearer, 6)
+    expect(/\.pre-body\{([^}]*)\}/.exec(sheet)?.[1]).not.toContain('line-height')
+    // What the wide page changed for it, each of the two other layouts sets as it was.
+    expect(phone).toContain('.pre-col{top:calc(var(--gy) + var(--gr) - .7em);')
+    expect(phone).toContain('.pre-thanks{margin-top:.55em}')
+    expect(low).toContain('.pre-thanks{margin-top:.42em}')
+    expect(low).toMatch(/\.pre-col\{[^}]*top:50%/)
   })
 
   it('says on a load the page made by itself after a loss that it is one: the owner’s line, under the step, from the first paint, and on no other load (Order 680, M3)', () => {
@@ -735,7 +786,7 @@ describe('the words', () => {
     // Out of sight on every load but that one, and there in every state of the loader: nothing takes it out again.
     // Two more rules name it, and they give it its flow back on an upright phone and on a low wide page (Order 688, B4).
     expect(CSS.match(/\.pre-again/g)).toHaveLength(4)
-    expect(CSS.match(/\.pre-again\{margin:\.3em 0 -\.7em;white-space:normal\}/g)).toHaveLength(2)
+    expect(CSS.match(/\.pre-again\{margin:\.3em 0 -\.7em\}/g)).toHaveLength(2)
     expect(sheet).toContain('.pre[data-again] .pre-again{display:block}')
     expect(CSS).not.toMatch(/data-pre=[a-z]+\][^{]*\.pre-again/)
     // The mark is set by the page's first script, before the first paint, from what the page before wrote in front of
@@ -771,11 +822,11 @@ describe('the words', () => {
   it('gives that line no room on a wide page: what stands under it on a second load stands where it stands on a first load, with the same room to the lower edge (Order 688, B4)', () => {
     const sheet = CSS.replace(/@media[\s\S]*$/, '')
     const rule = /\.pre-again\{([^}]*)\}/.exec(sheet)?.[1] ?? ''
-    // Its lower margin is the height of its own line and it stands on one line: its box adds nothing to the column.
+    // Its lower margin is the height of its own line: its box adds nothing to the column. (That it is one line on the
+    // built page is measured there; the sheet has a bar of bytes, below, and spends none on a rule against a break.)
     const line = Number(/line-height:([\d.]+)/.exec(rule)?.[1])
     expect(line).toBeGreaterThan(1)
     expect(rule).toContain(`margin:0 0 -${line}em`)
-    expect(rule).toContain('white-space:nowrap')
     // It stands in the gap between the step and the name, which is at least as high as its line, in the loader's own em.
     const size = Number(/font-size:max\(([\d.]+)em/.exec(rule)?.[1])
     const name = /\.pre-name\{([^}]*)\}/.exec(sheet)?.[1] ?? ''
@@ -1855,7 +1906,7 @@ describe('the loader in the page from its first paint', () => {
     const text = loaderHtml()
     expect(text.startsWith(`<div class="pre" id="${ID.root}" data-pre="on" hidden>`)).toBe(true)
     for (const id of Object.values(ID).filter((id) => id !== ID.sheet)) expect(text.split(`id="${id}"`).length, id).toBe(2)
-    for (const words of [WORDS.name, WORDS.head, `${bound(WORDS.body[0])} `, bound(WORDS.body[1]), bound(WORDS.thanks), WORDS.of, stepText('engine')]) expect(text.split(`>${words}<`).length, words).toBe(2)
+    for (const words of [WORDS.name, WORDS.head, ...phrases(WORDS.body[0]).map((phrase) => `${bound(phrase)} `), bound(WORDS.body[1]), bound(WORDS.thanks), WORDS.of, stepText('engine')]) expect(text.split(`>${words}<`).length, words).toBe(2)
     expect(text).toContain('role="progressbar"')
     expect(text).toContain(`aria-labelledby="${ID.name}"`)
     expect(text.split(' hidden').length).toBe(2)

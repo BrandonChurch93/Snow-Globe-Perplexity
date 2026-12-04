@@ -30,6 +30,12 @@
  * stands on a first load, with the same room to the lower edge (Order 688, B4). On an upright phone and on a low wide
  * page, where that gap is another, the line flows as it did.
  *
+ * On a wide page the sentences stand in three lines at the phrases (Order 688, B1). The room for the third line is
+ * taken from the leading of those lines, from the margin over the thanks and from the column, which begins higher by
+ * the rest; the lowest line keeps its room to the lower edge. An upright phone and a low wide page are set as they
+ * were, by the rules of their own blocks. The sheet stays under its bar of bytes (tests/loader.test.ts), which is why
+ * the line of a second load carries no rule against a break: it is one line wherever a wide page is 300 px wide.
+ *
  * The words are the owner's, in /root's order of them, and they are here and nowhere else in the source.
  */
 
@@ -130,29 +136,31 @@ export const CSS = `
 .pre-run{inset:0;opacity:0;transform:rotate(0deg);animation:pre-run ${RUN.ms}ms cubic-bezier(.42,0,.58,1) infinite;will-change:transform,opacity}
 .pre-run>i{inset:0;border-radius:50%;background:conic-gradient(from -${RUN.tail}deg,rgb(255 240 218/0),rgb(255 240 218/.82) ${RUN.tail}deg,rgb(255 240 218/0) ${RUN.tail + 0.6}deg);-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 2.2px),#000 calc(100% - 1.4px));mask:radial-gradient(farthest-side,transparent calc(100% - 2.2px),#000 calc(100% - 1.4px))}
 @keyframes pre-run{0%{transform:rotate(0deg);opacity:0}16%{opacity:1}84%{opacity:1}100%{transform:rotate(${ARC.sweep}deg);opacity:0}}
-.pre-col{position:absolute;left:var(--gx);top:calc(var(--gy) + var(--gr) - .7em);width:min(45em,calc(100% - 3em));transform:translateX(-50%);transition:opacity 420ms ease,transform 700ms cubic-bezier(.3,0,.2,1);will-change:opacity,transform}
+.pre-col{position:absolute;left:var(--gx);top:calc(var(--gy) + var(--gr) - 1.74em);width:min(45em,calc(100% - 3em));transform:translateX(-50%);transition:opacity 420ms ease,transform 700ms cubic-bezier(.3,0,.2,1);will-change:opacity,transform}
 .pre-col>*,.pre-top>*{margin:0;padding:0;text-shadow:0 1px 2px rgb(${SHADE}/.8),0 0 1.1em rgb(${SHADE}/.7)}
 .pre-num{display:flex;justify-content:center;align-items:baseline;padding-right:.3em;font-size:2.5em;line-height:1;font-weight:300;letter-spacing:-.015em;white-space:nowrap;font-variant-numeric:tabular-nums lining-nums}
 .pre-num b{display:block;min-width:1.7em;text-align:right;font-weight:inherit}
 .pre-num span{margin-left:.62em;font-size:.3em;font-weight:500;letter-spacing:.18em;color:rgb(${INK}/.66)}
 .pre-step{margin-top:.62em;padding-left:.22em;min-height:1.3em;font-size:.75em;line-height:1.3;font-weight:500;letter-spacing:.22em;text-transform:uppercase;white-space:nowrap;color:rgb(255 214 170)}
-.pre-again{display:none;margin:0 0 -1.25em;font-size:max(.82em,12px);line-height:1.25;white-space:nowrap;color:rgb(${INK}/.86)}
+.pre-again{display:none;margin:0 0 -1.25em;font-size:max(.82em,12px);line-height:1.25;color:rgb(${INK}/.86)}
 .pre[data-again] .pre-again{display:block}
 .pre-name{margin-top:1.5em;padding-left:.34em;font-size:.75em;line-height:1.3;font-weight:500;letter-spacing:.34em;text-transform:uppercase;color:rgb(${INK}/.82)}
 .pre-head{margin-top:.2em;font-size:var(--h);line-height:1.12;font-weight:300;letter-spacing:-.012em}
 .pre-body{margin-top:.5em;font-weight:400;color:rgb(${INK}/.86);text-wrap:balance}
-.pre-thanks{margin-top:.42em;font-weight:400;color:rgb(${INK}/.86)}
+.pre-body span{display:block;line-height:1.36}
+.pre-thanks{margin-top:.3em;font-weight:400;color:rgb(${INK}/.86)}
 .pre[data-pre=out] .pre-veil,.pre[data-pre=out] .pre-ring,.pre[data-pre=out] .pre-col{opacity:0}
 .pre[data-pre=out] .pre-col{transform:translateX(-50%) translateY(.6em)}
 @media (max-aspect-ratio:5/8){
 .pre{--u:clamp(12px,3.975vw,16px);--low:radial-gradient(ellipse calc(var(--gr)*2.7) calc(var(--gr)*2.02) at var(--gx) calc(var(--gy) + var(--gr)*2.7),rgb(${SHADE}/.9) 0,rgb(${SHADE}/.88) 52%,rgb(${SHADE}/.8) 68%,rgb(${SHADE}/.56) 83%,rgb(${SHADE}/.2) 93%,rgb(${SHADE}/0) 100%)}
 .pre-veil{background:var(--fall),var(--low)}
-.pre-col{width:calc(100% - 2em)}
+.pre-col{top:calc(var(--gy) + var(--gr) - .7em);width:calc(100% - 2em)}
 .pre-step,.pre-name{font-size:max(.78em,11.5px)}
 .pre-num span{font-size:.31em}
-.pre-again{margin:.3em 0 -.7em;white-space:normal}
+.pre-again{margin:.3em 0 -.7em}
 .pre-name{margin-top:1.2em}
-.pre-body span{display:block;text-wrap:balance}
+.pre-body span{display:block;text-wrap:balance;line-height:1.46}
+.pre-body span span{display:inline}
 .pre-thanks{margin-top:.55em}
 }
 @media (max-aspect-ratio:1/2){
@@ -170,8 +178,10 @@ export const CSS = `
 .pre-num{justify-content:flex-start;padding-right:0}
 .pre-num b{min-width:0}
 .pre-step,.pre-name{padding-left:0}
-.pre-again{margin:.3em 0 -.7em;white-space:normal}
+.pre-again{margin:.3em 0 -.7em}
 .pre-name{margin-top:1.4em}
+.pre-body span{display:inline}
+.pre-thanks{margin-top:.42em}
 .pre[data-pre=out] .pre-col{transform:translateY(-50%)}
 }
 @media (prefers-reduced-motion:reduce){
@@ -180,6 +190,19 @@ export const CSS = `
 .pre-run{animation:none;opacity:0}
 }
 `
+
+/**
+ * Where the first sentence turns: before these words of it, which begin its second phrase. A wide page sets each phrase
+ * and the second sentence on a line of its own, three lines at the phrases (Order 688, B1). No word is changed and no
+ * break is written: each phrase is a node, and the sheet says where a node is a line.
+ */
+export const TURN = 'and pushing'
+
+/** A sentence in its phrases: cut before the words of `TURN`, where it has them. */
+export function phrases(sentence: string): string[] {
+  const at = sentence.indexOf(` ${TURN} `)
+  return at < 0 ? [sentence] : [sentence.slice(0, at), sentence.slice(at + 1)]
+}
 
 /**
  * A sentence as it is set: its first word and each of its short words are bound to the word after them by a space that
@@ -250,10 +273,17 @@ export function parts(words: typeof WORDS = WORDS): Part {
             ],
           },
           {
-            // Each sentence is a node of its own: an upright phone sets each on lines of its own, balanced.
+            // Each sentence is a node of its own: an upright phone sets each on lines of its own, balanced. A sentence of
+            // two phrases carries each as a node in it: a wide page sets each phrase on a line of its own. The letters
+            // and the spaces are those of the sentence set whole.
             tag: 'p',
             name: 'pre-body',
-            parts: words.body.map((sentence, i, all) => ({ tag: 'span', text: bound(sentence) + (i < all.length - 1 ? ' ' : '') })),
+            parts: words.body.map((sentence, i, all): Part => {
+              const end = i < all.length - 1 ? ' ' : ''
+              const cut = phrases(sentence)
+              if (cut.length < 2) return { tag: 'span', text: bound(sentence) + end }
+              return { tag: 'span', parts: cut.map((phrase, j) => ({ tag: 'span', text: bound(phrase) + (j < cut.length - 1 ? ' ' : end) })) }
+            }),
           },
           { tag: 'p', name: 'pre-thanks', text: bound(words.thanks) },
         ],
