@@ -1182,6 +1182,16 @@ function writeAll(fd, chunk, at) {
   while (done < chunk.length) done += fs.writeSync(fd, chunk, done, chunk.length - done, at + done)
 }
 /**
+ * A NUMBER OF A FILE THAT IS NONE: all 64 bits set. Windows gives it to each file for which it has no number of
+ * its own in 64 bits, as on a disk whose numbers for files have 128 bits (ReFS): several files of one disk can
+ * read so at once, and they are not one file. READ in Microsoft's description of that number ([MS-FSCC] 2.1.9,
+ * "64-bit file ID"): where a file system has no such numbers the field "MUST be set to 0, and MUST be ignored",
+ * and for "files for which a unique 64-bit file ID cannot be established, this field MUST be set to
+ * 0xFFFFFFFFFFFFFFFF, and MUST be ignored". node hands the 64 bits on as they are: read with a sign they are -1
+ * (node v20.20.2 keeps its exact numbers of a file in a BigInt64Array), read without one 18446744073709551615.
+ */
+const NO_FILE_NUMBER = 0xffffffffffffffffn
+/**
  * The bytes that stand under a folder, by one look: a walk through the folder and all that lies under it.
  * A FILE THAT STANDS THERE UNDER SEVERAL NAMES IS COUNTED ONCE (from version 1.4.7 on). On Linux git gives a
  * finished pack its name as a second name for the same file (a hard link) and takes the name under which it was
@@ -1196,9 +1206,9 @@ function writeAll(fd, chunk, at) {
  * them was seen with a link count above 1 and the look saw the same size at each of them. In every other case
  * every name is counted, as before: where each of the names was seen with a link count of 1, or where their
  * sizes differ (two files then, the second with a number that the system gave out again within the look), and
- * where one of the two numbers cannot be read exactly or the number of the file reads 0. A link count that
- * cannot be read exactly is none above 1. A name that is gone between the listing and the look at it is passed
- * over, as before.
+ * where one of the two numbers cannot be read exactly, or the number of the file reads 0 or reads as none
+ * (NO_FILE_NUMBER). A link count that cannot be read exactly is none above 1. A name that is gone between the
+ * listing and the look at it is passed over, as before.
  * SO THE COUNT IS SMALLER THAN IT WAS IN ONE CASE ALONE, one file under several names, and it is the room that
  * the file takes then. Where every file has one name (as where git renames, on Windows), it is the count it was.
  * @param {string} dir
@@ -1236,7 +1246,7 @@ export function dirBytes(dir, stat = (p) => fs.lstatSync(p, { bigint: true })) {
         // a file git took away meanwhile
         continue
       }
-      if (typeof st.dev !== 'bigint' || typeof st.ino !== 'bigint' || st.ino === 0n) {
+      if (typeof st.dev !== 'bigint' || typeof st.ino !== 'bigint' || st.ino === 0n || BigInt.asUintN(64, st.ino) === NO_FILE_NUMBER) {
         sum += size
         continue
       }

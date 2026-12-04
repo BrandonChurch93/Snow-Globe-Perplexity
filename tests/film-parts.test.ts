@@ -4307,6 +4307,24 @@ describe('film-parts: what is fetched and read before a manifest is known has bo
     expect(P.dirBytes(dir)).toBe(X + Y + Z)
   })
 
+  it('the look of the watch, (g): a number of the file that reads as all ones is no number of a file, and every name is counted, as before', () => {
+    // Windows gives all 64 bits set to each file for which it has no number of its own in 64 bits (READ in Microsoft's
+    // [MS-FSCC] 2.1.9: such a number "MUST be ignored"). Several files of one disk can read so at once: they are not one file
+    const dir = path.join(room(), 'a folder')
+    fs.mkdirSync(dir)
+    fs.writeFileSync(path.join(dir, 'y'), Buffer.alloc(5000, 1))
+    fs.writeFileSync(path.join(dir, 'z'), Buffer.alloc(5000, 1))
+    const [Y, Z] = [5000, 5000]
+    /** A look at a name that gives its true size, and for every name the same numbers of the test. */
+    const hands = (numbers: { nlink: any; dev: any; ino: any }) => (p: string) => ({ size: exact(p).size, ...numbers })
+    // two files of one disk and of one size, each seen with a link count above 1, and the system has a number for
+    // neither: node reads the 64 bits as -1 where it reads them with a sign, and as 18446744073709551615 without
+    for (const none of [-1n, 0xffffffffffffffffn]) expect([none, P.dirBytes(dir, hands({ nlink: 2n, dev: 7n, ino: none }))]).toEqual([none, Y + Z])
+    // THE NUMBERS BESIDE IT ARE NUMBERS OF A FILE: two names with one of them, one size and a link count above 1 are
+    // one file, as the rule has it. Else a file with a large number would be counted at every name again
+    for (const one of [9n, 0xfffffffffffffffen, -2n, 0x7fffffffffffffffn, -0x8000000000000000n]) expect([one, P.dirBytes(dir, hands({ nlink: 2n, dev: 7n, ino: one }))]).toEqual([one, Y])
+  })
+
   it('a fetch that has run to its end before the watch looked again is refused and removed like one that was ended, and its line does not say that it was ended (codes 30, 24 and 34)', async () => {
     const said = 'had ended before the watch over it looked again'
     const root = room()
