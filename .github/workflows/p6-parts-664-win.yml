@@ -1,0 +1,274 @@
+# Order 670, point 1: tests/film-parts.test.ts on a hosted Windows machine, with that file and
+# tools/lib/film-parts.mjs exactly as the head of agent/p6-parts-664 has them. This workflow file is the one
+# thing the side branch agent/p6-parts-664-win adds to that head. It starts on a push to this one branch, has
+# no timer, uses no secret and writes nothing to the repository. The branch is joined nowhere and never
+# reaches main.
+# WHAT IT DOES. It says what was checked out: the commit, and the two files by their blob hashes. It makes a
+# disk that gives a file no second name (exFAT, in a file of this run) where the machine lets it be made, as
+# the runs of parts-proof-584 did. It writes down what the look of the tool is handed there as device and
+# inode of a file: the look is dirBytes of the tool as it stands, called from this file with a look that does
+# what the tool's own look does and writes down what it read. It runs the one test file. It says what was
+# found, out of the file of results that vitest wrote.
+# Every line that is meant for the report begins with R670. Every step goes on after a failure, so that all
+# that was found is handed over. THE LAST STEP IS THE GATE: the job is red unless vitest ended with code 0.
+# A hosted machine is not the owner's PC: what is measured here is measured on this machine.
+name: parts 664 on windows
+
+on:
+  push:
+    branches: ['agent/p6-parts-664-win']
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: windows-tests
+    runs-on: windows-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: what was checked out
+        continue-on-error: true
+        timeout-minutes: 5
+        shell: bash
+        run: |
+          OUT="$(cygpath -u "$RUNNER_TEMP")/p6-parts-664-win"
+          mkdir -p "$OUT"
+          {
+            echo "R670 the commit that was checked out: $(git rev-parse HEAD)"
+            echo "R670 the commit of the run as GitHub names it: $GITHUB_SHA; the ref: $GITHUB_REF; the event: $GITHUB_EVENT_NAME"
+            echo "R670 the tree of that commit: $(git rev-parse 'HEAD^{tree}')"
+            git cat-file -p HEAD | sed -n 's/^parent /R670 the parent that the commit names: /p'
+            for f in tests/film-parts.test.ts tools/lib/film-parts.mjs; do
+              echo "R670 blob in the tree of that commit: $(git rev-parse "HEAD:$f") $f"
+              echo "R670 blob of the bytes on the disk: $(git hash-object --no-filters "$f") $f, $(wc -c < "$f") bytes"
+            done
+            echo "R670 lines that git status --porcelain prints: $(git status --porcelain | wc -l)"
+          } 2>&1 | tee "$OUT/checkout.txt"
+          exit 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: the machine
+        continue-on-error: true
+        timeout-minutes: 5
+        shell: bash
+        run: |
+          OUT="$(cygpath -u "$RUNNER_TEMP")/p6-parts-664-win"
+          mkdir -p "$OUT"
+          {
+            echo "R670 ImageOS: ${ImageOS:-not set}; ImageVersion: ${ImageVersion:-not set}; RUNNER_OS: ${RUNNER_OS:-not set}; RUNNER_ARCH: ${RUNNER_ARCH:-not set}; RUNNER_ENVIRONMENT: ${RUNNER_ENVIRONMENT:-not set}"
+            node -e "const os = require('os'); console.log('R670 node ' + process.version + '; ' + os.type() + ' ' + os.release() + ' ' + os.arch() + '; ' + os.version() + '; processors ' + os.cpus().length + '; temp folder of node ' + os.tmpdir())"
+            echo "R670 $(git --version)"
+          } 2>&1 | tee "$OUT/machine.txt"
+          exit 0
+      # as in parts-proof-584 (Order 657, ruling 13): the case made for real where the machine lets it be made. It
+      # stops nothing if it fails: the test on a real disk is skipped then, and its stand-in alone runs
+      - name: a disk that gives a file no second name (exFAT, in a file of this run)
+        continue-on-error: true
+        timeout-minutes: 5
+        shell: pwsh
+        run: |
+          $vhd = Join-Path $env:RUNNER_TEMP 'no-second-name.vhdx'
+          $lines = @(
+            "create vdisk file=`"$vhd`" maximum=300 type=expandable",
+            "select vdisk file=`"$vhd`"",
+            'attach vdisk',
+            'create partition primary',
+            'format fs=exfat quick label=NOLINK',
+            'assign letter=X'
+          )
+          $lines | Set-Content -Encoding ascii (Join-Path $env:RUNNER_TEMP 'disk.txt')
+          diskpart /s (Join-Path $env:RUNNER_TEMP 'disk.txt')
+          if (-not (Test-Path 'X:\')) {
+            'the first way did not make the disk; the second way'
+            try {
+              $d = Get-Disk | Where-Object { $_.Location -eq $vhd }
+              if ($d) {
+                if ($d.PartitionStyle -eq 'RAW') { Initialize-Disk -Number $d.Number -PartitionStyle MBR }
+                if (-not (Get-Partition -DiskNumber $d.Number -ErrorAction SilentlyContinue | Where-Object DriveLetter -eq 'X')) { New-Partition -DiskNumber $d.Number -UseMaximumSize -DriveLetter X | Out-Null }
+                Format-Volume -DriveLetter X -FileSystem exFAT -NewFileSystemLabel NOLINK -Confirm:$false | Out-Null
+              }
+            } catch { "the second way: $_" }
+          }
+          New-Item -ItemType Directory -Force -Path (Join-Path $env:RUNNER_TEMP 'p6-parts-664-win') | Out-Null
+          $found = Join-Path $env:RUNNER_TEMP 'p6-parts-664-win\disk.txt'
+          if (Test-Path 'X:\') {
+            New-Item -ItemType Directory -Force -Path 'X:\films' | Out-Null
+            $fs = (Get-Volume -DriveLetter X).FileSystem
+            "FILM_PARTS_NO_LINK_DIR=X:\films" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+            "R670 MEASURED a disk in a file of this run stands at X: with the file system $fs; the test on a real disk runs in X:\films" | Tee-Object -FilePath $found
+          } else {
+            'R670 PROBLEM the disk that gives a file no second name could not be made on this machine: the test on a real disk is skipped, and its stand-in alone runs' | Tee-Object -FilePath $found
+          }
+          try {
+            Get-Volume | Where-Object { $_.DriveLetter } | Sort-Object DriveLetter | ForEach-Object { "R670 the drive $($_.DriveLetter) has the file system $($_.FileSystem) and $($_.Size) bytes" } | Tee-Object -FilePath $found -Append
+          } catch { "R670 the list of the drives could not be read: $_" | Tee-Object -FilePath $found -Append }
+          "R670 TEMP is $($env:TEMP); RUNNER_TEMP is $($env:RUNNER_TEMP); the checkout is $($env:GITHUB_WORKSPACE)" | Tee-Object -FilePath $found -Append
+          exit 0
+      - name: npm ci
+        continue-on-error: true
+        timeout-minutes: 15
+        shell: bash
+        run: npm ci --no-audit --no-fund 2>&1 | tail -5
+      # the tool is not changed for this: its own dirBytes is called with a look that is the tool's own look
+      # (fs.lstatSync with exact numbers) and writes down what it handed over
+      - name: what the look of the tool is handed as device and inode of a file
+        continue-on-error: true
+        timeout-minutes: 5
+        shell: bash
+        run: |
+          OUT="$(cygpath -u "$RUNNER_TEMP")/p6-parts-664-win"
+          mkdir -p "$OUT"
+          cat > "$OUT/look.mjs" <<'EOF'
+          import fs from 'node:fs'
+          import os from 'node:os'
+          import path from 'node:path'
+          import { pathToFileURL } from 'node:url'
+
+          const say = (s) => console.log('R670 ' + s)
+          const lib = await import(pathToFileURL(path.resolve('tools/lib/film-parts.mjs')).href)
+          say('LOOK the tool that is asked says its version is ' + lib.VERSION)
+          const ONES = 0xffffffffffffffffn
+          const reads = (v) => {
+            if (typeof v !== 'bigint') return 'no exact number'
+            if (v === 0n) return '0'
+            if (BigInt.asUintN(64, v) === ONES) return 'ALL ONES'
+            return 'a number, neither 0 nor all ones'
+          }
+          const hex = (v) => (typeof v === 'bigint' ? '0x' + BigInt.asUintN(64, v).toString(16).padStart(16, '0') : String(v))
+          const places = [['the temp folder of node, where the tests work', os.tmpdir()]]
+          if (process.env.RUNNER_TEMP) places.push(['the temp folder of the run', process.env.RUNNER_TEMP])
+          if (process.env.FILM_PARTS_NO_LINK_DIR) places.push(['the disk that gives a file no second name', process.env.FILM_PARTS_NO_LINK_DIR])
+          for (const [what, place] of places) {
+            let dir
+            try {
+              dir = fs.mkdtempSync(path.join(place, 'look-670-'))
+            } catch (e) {
+              say('LOOK PLACE ' + what + ' (' + place + '): no folder could be made there: ' + (e && e.code))
+              continue
+            }
+            try {
+              fs.writeFileSync(path.join(dir, 'one.bin'), Buffer.alloc(1000, 1))
+              fs.writeFileSync(path.join(dir, 'first.bin'), Buffer.alloc(2000, 2))
+              let second = 'made'
+              try {
+                fs.linkSync(path.join(dir, 'first.bin'), path.join(dir, 'second.bin'))
+              } catch (e) {
+                second = 'not made (' + (e && e.code) + ')'
+              }
+              fs.mkdirSync(path.join(dir, 'sub'))
+              fs.writeFileSync(path.join(dir, 'sub', 'deep.bin'), Buffer.alloc(300, 3))
+              const seen = []
+              const count = lib.dirBytes(dir, (p) => {
+                const st = fs.lstatSync(p, { bigint: true })
+                seen.push([path.relative(dir, p).split(path.sep).join('/'), st])
+                return st
+              })
+              const alone = lib.dirBytes(dir)
+              say('LOOK PLACE ' + what + ': ' + place + '; a second name for first.bin (second.bin) was ' + second)
+              let sum = 0n
+              for (const [name, st] of seen) {
+                sum += BigInt(st.size)
+                say('LOOK   ' + name + ': device is ' + typeof st.dev + ' ' + st.dev + ' = ' + hex(st.dev) + ', reads as ' + reads(st.dev) + '; inode is ' + typeof st.ino + ' ' + st.ino + ' = ' + hex(st.ino) + ', reads as ' + reads(st.ino) + '; link count ' + st.nlink + '; size ' + st.size)
+              }
+              say('LOOK   names handed to the look: ' + seen.length + ', with ' + sum + ' bytes at all names together; the count of the look: ' + count + '; the count of the look as the tool calls it by itself: ' + alone)
+            } catch (e) {
+              say('LOOK PLACE ' + what + ' (' + place + '): the reading broke: ' + (e && e.stack ? e.stack : e))
+            } finally {
+              try {
+                fs.rmSync(dir, { recursive: true, force: true })
+              } catch {}
+            }
+          }
+          EOF
+          node "$(cygpath -m "$OUT/look.mjs")" 2>&1 | tee "$OUT/look.txt" || echo "R670 LOOK the reading ended with a failure"
+          exit 0
+      - name: the tests of film-parts
+        continue-on-error: true
+        timeout-minutes: 50
+        shell: bash
+        run: |
+          OUT="$(cygpath -u "$RUNNER_TEMP")/p6-parts-664-win"
+          mkdir -p "$OUT"
+          c=0
+          npx vitest run tests/film-parts.test.ts --reporter=verbose --reporter=json --outputFile.json="$(cygpath -m "$OUT/tests.json")" > "$OUT/tests.txt" 2>&1 || c=$?
+          cat "$OUT/tests.txt"
+          echo "vitest ended with code $c" | tee -a "$OUT/tests.txt"
+          exit 0
+      - name: what was found
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 5
+        shell: bash
+        run: |
+          OUT="$(cygpath -u "$RUNNER_TEMP")/p6-parts-664-win"
+          mkdir -p "$OUT"
+          cat > "$OUT/found.mjs" <<'EOF'
+          import fs from 'node:fs'
+          import path from 'node:path'
+
+          const say = (s) => console.log('R670 ' + s)
+          const plain = (s) => String(s).replace(/\u001b\[[0-9;]*m/g, '')
+          let j
+          try {
+            j = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'))
+          } catch (e) {
+            say('RESULTS the file of results could not be read: ' + (e && e.message))
+            process.exit(0)
+          }
+          say('RESULTS as vitest counts them: tests ' + j.numTotalTests + ', passed ' + j.numPassedTests + ', failed ' + j.numFailedTests + ', pending ' + j.numPendingTests + ', todo ' + j.numTodoTests + '; success ' + j.success + '; files ' + j.testResults.length)
+          for (const f of j.testResults) {
+            const by = {}
+            for (const a of f.assertionResults) by[a.status] = (by[a.status] || 0) + 1
+            const passed = by.passed || 0
+            const failed = by.failed || 0
+            const name = path.relative(process.cwd(), f.name).split(path.sep).join('/')
+            say('FILE ' + name + ': state ' + f.status + '; tests ' + f.assertionResults.length + '; passed ' + passed + ', failed ' + failed + ', skipped ' + (f.assertionResults.length - passed - failed) + '; by state as vitest writes it: ' + Object.keys(by).sort().map((k) => k + ' ' + by[k]).join(', '))
+            if (f.message) plain(f.message).split(/\r?\n/).slice(0, 30).forEach((l, i) => say('  message of the file, line ' + (i + 1) + ': ' + l))
+            for (const letter of 'abcdefg') {
+              const found = f.assertionResults.filter((a) => a.title.startsWith('the look of the watch, (' + letter + '):'))
+              if (!found.length) say('TEST (' + letter + ') NOT FOUND: no test whose name begins so')
+              for (const a of found) say('TEST (' + letter + ') ' + String(a.status).toUpperCase() + ': ' + a.title)
+            }
+            let notRun = 0
+            for (const a of f.assertionResults) {
+              if (a.status === 'passed') continue
+              if (a.status !== 'failed') {
+                notRun++
+                if (notRun <= 40) say('NOT RUN (' + a.status + '): ' + a.fullName)
+                continue
+              }
+              say('FAILED: ' + a.fullName)
+              const lines = plain((a.failureMessages || []).join('\n')).split(/\r?\n/)
+              lines.slice(0, 30).forEach((l, i) => say('  message line ' + (i + 1) + ' of ' + lines.length + ': ' + l))
+            }
+            if (notRun > 40) say('NOT RUN: ' + (notRun - 40) + ' more that are not named here')
+          }
+          EOF
+          node "$(cygpath -m "$OUT/found.mjs")" "$(cygpath -m "$OUT/tests.json")" 2>&1 | tee "$OUT/found.txt" || echo "R670 RESULTS the reading of the results ended with a failure"
+          { tr -d '\r' < "$OUT/tests.txt" | grep -a '^vitest ended with code ' | tail -n 1 | sed 's/^/R670 RESULTS /' | tee -a "$OUT/found.txt"; } || true
+          { echo '```'; cat "$OUT/checkout.txt" "$OUT/machine.txt" "$OUT/disk.txt" "$OUT/look.txt" "$OUT/found.txt" 2> /dev/null | cut -c1-700 || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit 0
+      - name: what was found, as files
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-tests-664
+          path: |
+            ${{ runner.temp }}/p6-parts-664-win/*.txt
+            ${{ runner.temp }}/p6-parts-664-win/*.json
+          if-no-files-found: warn
+          retention-days: 14
+      - name: the gate, this job is red unless vitest ended with code 0
+        if: always()
+        shell: bash
+        run: |
+          OUT="$(cygpath -u "$RUNNER_TEMP")/p6-parts-664-win"
+          line="$(tr -d '\r' < "$OUT/tests.txt" | grep -a '^vitest ended with code ' | tail -n 1)"
+          echo "${line:-no line of the end of vitest was found}"
+          [ "$line" = 'vitest ended with code 0' ]
