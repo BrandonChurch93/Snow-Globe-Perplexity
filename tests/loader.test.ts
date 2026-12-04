@@ -2631,7 +2631,11 @@ describe('a visitor’s page that is not given its loader', () => {
       .split('\n')
       .filter((l) => !/^\s*(\/\/|\/\*|\*)/.test(l))
       .join('\n')
-    expect(code).not.toMatch(/\bawait\b/)
+    // The one wait below the watch is the end of a page that was given no context: it is reached where nothing was
+    // made and nowhere else (`made ??`), so no context is waited over.
+    const END = 'const gfx = made ?? (await new Promise<never>(() => undefined))'
+    expect(code.split(END)).toHaveLength(2)
+    expect(code.replace(END, '')).not.toMatch(/\bawait\b/)
     expect(main.slice(0, watched).match(/\bawait\b/g)?.length).toBe(2)
   })
 

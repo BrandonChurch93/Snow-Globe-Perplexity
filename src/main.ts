@@ -66,7 +66,7 @@ const loader = loading ? await Promise.race([loading, new Promise<null>((resolve
 // visitor's in all else.
 const visitor = !capture
 const context = visitor ? new ContextWatch(canvas) : null
-const gfx = (() => {
+const made = (() => {
   try {
     return createGfx(canvas, { deny: params.deny, preserve: capture, visitor, shaderCheck: window.shaderCheck === true })
   } catch (e) {
@@ -83,9 +83,15 @@ const gfx = (() => {
     if (before && !window.firstStill) window.stillOf?.(params.season)
     // The notice is part of this script: a page that is given no context has its words though the network is gone.
     if (!capture && ui) showCannot(ui, before ? 'lost' : 'cannot')
-    throw e
+    // A capture page is watched by its tool, which reads the error. A visitor's page has answered it whole, in its
+    // words: the error is not thrown on, so the browser has nothing to log as uncaught. A context that is lost at
+    // its birth is such a case: the renderer throws at its first read of it (src/core/gl.ts).
+    if (capture) throw e
+    return null
   }
 })()
+// A visitor's page that was given no context ends here, on its words: nothing below this line runs for it.
+const gfx = made ?? (await new Promise<never>(() => undefined))
 // The loader stands before the first file is asked for, so that it counts every byte.
 const pre = loader?.begin(canvas) ?? null
 const assets = new Assets()

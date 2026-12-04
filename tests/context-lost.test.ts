@@ -1069,11 +1069,11 @@ describe('the words of a page that stays on its still', () => {
     return notice('lost')
   }
 
-  /** The page's answer when it is given no WebGL2 context at all: the words go by the memory, and the throw is main's. */
+  /** The page's answer when it is given no WebGL2 context at all: the words go by the memory; main throws on for a capture page alone. */
   const refused = (p: ReturnType<typeof page>): string => {
     expect(main.match(/showCannot\(/g)).toHaveLength(1)
     expect(main).toMatch(
-      / {4}const before = !capture && drewBefore\(\)\n {4}if \(before && !window\.firstStill\) window\.stillOf\?\.\(params\.season\)\n(?: {4}\/\/.*\n)* {4}if \(!capture && ui\) showCannot\(ui, before \? 'lost' : 'cannot'\)\n {4}throw e\n/,
+      / {4}const before = !capture && drewBefore\(\)\n {4}if \(before && !window\.firstStill\) window\.stillOf\?\.\(params\.season\)\n(?: {4}\/\/.*\n)* {4}if \(!capture && ui\) showCannot\(ui, before \? 'lost' : 'cannot'\)\n(?: {4}\/\/.*\n)* {4}if \(capture\) throw e\n {4}return null\n/,
     )
     return notice(drewBefore(p.win) ? 'lost' : 'cannot')
   }
@@ -1090,6 +1090,28 @@ describe('the words of a page that stays on its still', () => {
       p.lose()
       stopped(said, String(ago))
     }
+  })
+
+  it('a context that is lost at its birth: the renderer throws at its first read of it, and the page answers that in its words and throws nothing on', async () => {
+    // What the renderer does with such a context: its attributes are null (WebGL), and three reads them first.
+    const THREE = await import('three')
+    const born = { isContextLost: () => true, getContextAttributes: () => null }
+    const canvas = { addEventListener(): void {}, removeEventListener(): void {} }
+    expect(() => new THREE.WebGLRenderer({ canvas: canvas as unknown as HTMLCanvasElement, context: born as unknown as WebGL2RenderingContext })).toThrow(/alpha/)
+    // The page (src/main.ts) makes the renderer inside the one place that answers a page without a context. The error
+    // is thrown on for a capture page alone, whose tool reads it. A visitor's page has its words by then and ends on
+    // them: no error is left for the browser to log as uncaught.
+    expect(main.match(/\bthrow\b/g)).toHaveLength(1)
+    expect(main).toMatch(/\n {4}if \(capture\) throw e\n {4}return null\n {2}\}\n\}\)\(\)\n/)
+    expect(main.indexOf('return createGfx(')).toBeLessThan(main.indexOf('if (capture) throw e'))
+    // Nothing below that place runs for such a page: its script waits there for good.
+    expect(main).toContain('\nconst gfx = made ?? (await new Promise<never>(() => undefined))\n')
+    expect(main.indexOf('const gfx = made ??')).toBeLessThan(main.indexOf('loader?.begin(canvas)'))
+    const waited = await Promise.race([
+      (async (made: string | null) => made ?? (await new Promise<never>(() => undefined)))(null),
+      new Promise<string>((resolve) => setTimeout(resolve, 20, 'still waiting')),
+    ])
+    expect(waited).toBe('still waiting')
   })
 
   it('the notice comes with the page: its code is in the first script, it asks for no file of its own, and its look is set on its own elements', () => {
