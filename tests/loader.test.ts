@@ -1957,16 +1957,20 @@ describe('what a reader is told, and what a visitor who asked for less motion is
 
 describe('a load that cannot end', () => {
   /**
-   * The loader has handed over (src/loader/index.ts, `handOver`): it counts nothing and holds nothing of the page, and
-   * it is not cut away. It is held, without its number, its step and its arc, for as long as the page is on its still
+   * The loader has handed over (src/loader/index.ts, `handOver`): it counts nothing, and it is not cut away. The
+   * controls under it stay inert, as they were while it counted, until the page says that it stays. It is held, without its number, its step and its arc, for as long as the page is on its still
    * and will load itself. Where the page says that it stays, the loader goes by its fade and is then taken from the page.
    */
+  const WAYS = /const WAYS_IN = \[([^\]]+)\] as const/.exec(read('src/loader/index.ts'))![1]!.split(', ').map((w) => w.slice(1, -1))
   const gone = (w: World): void => {
+    expect(WAYS.length).toBe(18)
     expect(w.p.loader()!.dataset.pre).toBe('held')
     expect(w.p.bar()!.getAttribute('aria-valuenow')).toBeNull()
     expect(w.p.app.getAttribute('aria-busy')).toBeNull()
-    expect(w.p.ui.inert).toBe(false)
-    expect(w.p.listening()).toBe(0)
+    // The controls under it are not the visitor's: inert, and every way in is stopped as it was while the loader counted.
+    expect(w.p.ui.inert).toBe(true)
+    for (const type of WAYS) expect(w.p.listeningTo(type), type).toBe(1)
+    expect(w.p.listening()).toBe(WAYS.length)
     expect(w.p.ticking()).toBe(false)
     expect(w.opened.yes).toBe(false)
     expect(w.p.win.fetch).toBe(w.p.ownFetch)
@@ -1974,9 +1978,14 @@ describe('a load that cannot end', () => {
     expect(w.p.observing()).toBe(1)
     w.p.pass(90_000)
     expect(w.p.loader()!.dataset.pre).toBe('held')
+    expect(w.p.ui.inert).toBe(true)
+    expect(w.p.listening()).toBe(WAYS.length)
     w.p.html.dataset.cannot = '1'
     w.p.marked()
     expect(w.p.loader()!.dataset.pre).toBe('out')
+    // The page stays and has written its words where the controls stood: they are given back, for a reader too.
+    expect(w.p.ui.inert).toBe(false)
+    expect(w.p.listening()).toBe(0)
     expect(w.p.loader()!.getAttribute('aria-hidden')).toBe('true')
     expect(w.p.observing()).toBe(0)
     w.p.pass(GO_MS + 100)
@@ -1995,6 +2004,9 @@ describe('a load that cannot end', () => {
     expect(w.p.loader()!.getAttribute('aria-hidden')).toBe('true')
     expect(w.p.observing()).toBe(0)
     expect(w.p.ticking()).toBe(false)
+    // The words stand where the controls stood: the page has them back in the same turn.
+    expect(w.p.ui.inert).toBe(false)
+    expect(w.p.listening()).toBe(0)
     w.p.pass(GO_MS)
     expect(w.p.loader()).not.toBeNull()
     w.p.pass(100)
@@ -2015,15 +2027,30 @@ describe('a load that cannot end', () => {
     w.tell()
     expect(p.loader()!.dataset.pre).toBe('held')
     expect(p.bar()!.getAttribute('aria-valuenow')).toBeNull()
+    // The controls stand under the held loader, with the canvas let in. They are not the visitor's: not to be clicked,
+    // not reached by the keyboard and not told to a reader (inert), and no key, pointer, touch, wheel or shake reaches the page.
+    const inertUnderIt = (note: string): void => {
+      expect(p.ui.inert, note).toBe(true)
+      for (const type of WAYS) expect(p.listeningTo(type), `${note} ${type}`).toBe(1)
+    }
+    inertUnderIt('at the loss')
     // No time and no frame opens it after that.
     for (let i = 0; i < 2 * LIVE_FRAMES + 60; i++) {
       p.pass(1000 / 60)
       w.frame()
       await settle()
+      inertUnderIt(`frame ${i}`)
     }
     p.pass(HOLD_MS + GO_MS + 1000)
     expect(w.opened.yes).toBe(false)
     expect(p.loader()!.dataset.pre).toBe('held')
+    inertUnderIt('after the hold and the fade have had their time')
+    // Until the page says that it stays: its words are then written where the controls stood, and a reader is told them.
+    p.html.dataset.cannot = '1'
+    p.marked()
+    expect(p.loader()!.dataset.pre).toBe('out')
+    expect(p.ui.inert).toBe(false)
+    expect(p.listening()).toBe(0)
   })
 
   it('with reduced motion nothing fades: the loader is taken from the page when the page says that it stays', () => {
@@ -2032,10 +2059,13 @@ describe('a load that cannot end', () => {
     w.state.lost = true
     w.tell()
     expect(w.p.loader()!.dataset.pre).toBe('held')
+    expect(w.p.ui.inert).toBe(true)
     w.p.html.dataset.cannot = '1'
     w.p.marked()
     expect(w.p.loader()).toBeNull()
     expect(w.p.stylesheets()).toBe(0)
+    expect(w.p.ui.inert).toBe(false)
+    expect(w.p.listening()).toBe(0)
     const reduced = /@media \(prefers-reduced-motion:reduce\)\{([\s\S]*?)\n\}/.exec(CSS)?.[1] ?? ''
     for (const part of ['.pre-num', '.pre-step', '.pre-half']) expect(reduced, part).toContain(part)
   })

@@ -367,8 +367,14 @@ export function begin(canvas: HTMLCanvasElement): Pre | null {
     unsubscribe = null
     warm?.unhook()
     if (page.fetch === counting) page.fetch = own
-    for (const type of WAYS_IN) page.removeEventListener(type, stop, { capture: true })
-    ui.inert = wasInert
+    // The page is the visitor's when it is opened. Where its picture is gone it is not: under a loader that is held
+    // the controls stay as they were while it counted, not to be clicked, not reached by the keyboard and not told to
+    // a reader, until the page says that it stays and writes its words where they stood (`handOver`).
+    const free = (): void => {
+      for (const type of WAYS_IN) page.removeEventListener(type, stop, { capture: true })
+      ui.inert = wasInert
+    }
+    if (to === 'open') free()
     app.removeAttribute('aria-busy')
     const gone = (): void => {
       look.root.remove()
@@ -381,7 +387,7 @@ export function begin(canvas: HTMLCanvasElement): Pre | null {
       look.root.dataset.pre = 'out'
       page.setTimeout(gone, GO_MS + 60)
     }
-    if (to === 'lost') return handOver(fade)
+    if (to === 'lost') return handOver(fade, free)
     if (look.root.dataset.pre !== 'on') return gone()
     fade()
   }
@@ -395,17 +401,23 @@ export function begin(canvas: HTMLCanvasElement): Pre | null {
    * the words and the light on the track stay, so that the document the page loads next begins where this one stood.
    * No number is seen to go back, and nothing flashes. A reader is told of a bar without a value.
    */
-  const handOver = (fade: () => void): void => {
+  const handOver = (fade: () => void, free: () => void): void => {
     const root = doc.documentElement
     const stays = (): boolean => root.dataset.cannot !== undefined
-    if (stays()) return fade()
+    // The page's words are written where its controls stood: they are given back as the loader goes, and not before.
+    const leave = (): void => {
+      free()
+      fade()
+    }
+    if (stays()) return leave()
     look.root.dataset.pre = 'held'
     for (const value of ['aria-valuenow', 'aria-valuetext']) look.bar.removeAttribute(value)
-    if (typeof page.MutationObserver !== 'function') return
+    // A page that cannot be watched for its word is given its controls back at once: its words may come among them.
+    if (typeof page.MutationObserver !== 'function') return free()
     const watch = new page.MutationObserver(() => {
       if (!stays()) return
       watch.disconnect()
-      fade()
+      leave()
     })
     watch.observe(root, { attributes: true, attributeFilter: ['data-cannot'] })
   }
