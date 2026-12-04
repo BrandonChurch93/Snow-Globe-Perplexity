@@ -1,10 +1,13 @@
 /**
  * The look of the pre-loader: its words, its sheet and its nodes.
  *
- * One picture, with the glass in its middle. The page's stored first picture stays where the app will draw the globe, a
- * veil takes the light from everything but the glass, a fine arc of progress runs around the glass and opens downwards,
- * and in that opening stand the number and the step at work, with the words under them in one column. The page's own
- * face (Jost) sets all of it, in four sizes: the headline, the number, the text, and the two small spaced lines.
+ * One picture, with the glass in its middle. The page's stored first picture stays where the app will draw the globe and
+ * is not dimmed as a whole: one shade lies under the glass, where the words stand, and leaves the outline of the globe's
+ * foot to be seen. A fine arc of progress runs around the glass and opens downwards, and in that opening stand the number
+ * and the step at work, with the words under them in one column: the name and the headline, the two sentences, and the
+ * thanks on a row of their own. On a tall upright phone the name and the headline stand in the room above the arc, and
+ * on every upright phone each sentence is set on lines of its own. The page's own face (Jost) sets all of it, in four
+ * sizes: the number, the headline, the text, and the two small spaced lines.
  *
  * The loader is part of the page from its first paint: the build writes these nodes, this sheet and the face into the
  * page (vite.config.ts), and the page's first script shows them on the visitor's page and takes them out on every other
@@ -20,15 +23,18 @@
  * The words are the owner's, in /root's order of them, and they are here and nowhere else in the source.
  */
 
-/** What the loader says. The headline and the three sentences carry the owner's four thoughts. */
+/**
+ * What the loader says, in three rows: the headline, the two sentences that say what this is and ask for patience, and
+ * the thanks on a row of its own. The owner's phrase stands as he wrote it, with its hyphens.
+ */
 export const WORDS = {
   name: 'Snow Globe Seasons',
   head: 'This is not a video.',
   body: [
-    'An ultra high-quality experience, drawn live in your browser with Three.js and pushing the limits of what a browser can do.',
-    'We load everything up front so that it runs smoothly from the first moment.',
-    'Thank you for your patience.',
+    'An ultra-high-quality experience, drawn live in your browser with Three.js and pushing the limits of what code in a browser can do.',
+    'Please be patient while all four seasons load up front.',
   ],
+  thanks: 'Thank you for your patience.',
   /** Beside the number: what it counts to. */
   of: '/ 100',
 } as const
@@ -91,12 +97,12 @@ const SHADE = '7 8 10'
 const GLOW = '255 188 116'
 
 export const CSS = `
-.pre{position:absolute;inset:0;overflow:hidden;pointer-events:none;-webkit-user-select:none;user-select:none;--gx:50vw;--gy:36vh;--gr:31vh;--ring:calc(var(--gr)*1.06);--u:clamp(15px,calc(var(--gr)*.068),21px);font:400 var(--u)/1.48 '${FACE}','Jost',ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;color:rgb(${INK});text-align:center;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+.pre{position:absolute;inset:0;overflow:hidden;pointer-events:none;-webkit-user-select:none;user-select:none;--gx:50vw;--gy:36vh;--gr:31vh;--ring:calc(var(--gr)*1.06);--u:clamp(16px,calc(var(--gr)*.074),21px);--h:clamp(34.5px,calc(var(--gr)*.1564),48.3px);font:400 var(--u)/1.46 '${FACE}','Jost',ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;color:rgb(${INK});text-align:center;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;-webkit-text-size-adjust:100%;text-size-adjust:100%}
 .pre[hidden]{display:none}
-.pre-veil{position:absolute;inset:0;background:radial-gradient(circle at var(--gx) var(--gy),rgb(${SHADE}/0) calc(var(--gr)*.92),rgb(${SHADE}/.42) calc(var(--gr)*1.03),rgb(${SHADE}/.76) calc(var(--gr)*1.26),rgb(${SHADE}/.88) calc(var(--gr)*1.9),rgb(${SHADE}/.92) calc(var(--gr)*3)),linear-gradient(to bottom,rgb(${SHADE}/0) calc(var(--gy) + var(--gr)*.6),rgb(${SHADE}/.7) calc(var(--gy) + var(--gr)*.86),rgb(${SHADE}/.94) calc(var(--gy) + var(--gr)),rgb(${SHADE}/.96) 100%);transition:opacity ${GO_MS}ms cubic-bezier(.4,0,.2,1);will-change:opacity}
+.pre-veil{position:absolute;inset:0;background:radial-gradient(ellipse calc(var(--gr)*3.3) calc(var(--gr)*1.66) at var(--gx) calc(var(--gy) + var(--gr)*2.34),rgb(${SHADE}/.9) 0,rgb(${SHADE}/.88) 50%,rgb(${SHADE}/.8) 66%,rgb(${SHADE}/.56) 82%,rgb(${SHADE}/.2) 93%,rgb(${SHADE}/0) 100%);transition:opacity ${GO_MS}ms cubic-bezier(.4,0,.2,1);will-change:opacity}
 .pre-ring{position:absolute;left:calc(var(--gx) - var(--ring));top:calc(var(--gy) - var(--ring));width:calc(var(--ring)*2);height:calc(var(--ring)*2);transform:rotate(${ARC.from}deg);transition:opacity 700ms ease;will-change:opacity}
 .pre-ring i{position:absolute;display:block;box-sizing:border-box}
-.pre-track{inset:0;border-radius:50%;border:1px solid rgb(${INK}/.24);-webkit-mask:conic-gradient(#000 0 ${ARC.sweep}deg,transparent ${ARC.sweep}deg);mask:conic-gradient(#000 0 ${ARC.sweep}deg,transparent ${ARC.sweep}deg)}
+.pre-track{inset:0;border-radius:50%;border:1px solid rgb(${INK}/.3);-webkit-mask:conic-gradient(#000 0 ${ARC.sweep}deg,transparent ${ARC.sweep}deg);mask:conic-gradient(#000 0 ${ARC.sweep}deg,transparent ${ARC.sweep}deg)}
 .pre-half{top:0;bottom:0;width:50%;overflow:hidden}
 .pre-ha{left:50%}
 .pre-hb{left:0}
@@ -109,26 +115,43 @@ export const CSS = `
 .pre-run{inset:0;opacity:0;transform:rotate(0deg);animation:pre-run ${RUN.ms}ms cubic-bezier(.42,0,.58,1) infinite;will-change:transform,opacity}
 .pre-run>i{inset:0;border-radius:50%;background:conic-gradient(from -${RUN.tail}deg,rgb(255 240 218/0),rgb(255 240 218/.82) ${RUN.tail}deg,rgb(255 240 218/0) ${RUN.tail + 0.6}deg);-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 2.2px),#000 calc(100% - 1.4px));mask:radial-gradient(farthest-side,transparent calc(100% - 2.2px),#000 calc(100% - 1.4px))}
 @keyframes pre-run{0%{transform:rotate(0deg);opacity:0}16%{opacity:1}84%{opacity:1}100%{transform:rotate(${ARC.sweep}deg);opacity:0}}
-.pre-col{position:absolute;left:var(--gx);top:calc(var(--gy) + var(--gr) - .55em);width:min(35em,calc(100% - 3em));transform:translateX(-50%);transition:opacity 420ms ease,transform 700ms cubic-bezier(.3,0,.2,1);will-change:opacity,transform}
-.pre-col>*{margin:0;padding:0;text-shadow:0 1px 2px rgb(${SHADE}/.7),0 0 1.2em rgb(${SHADE}/.6)}
-.pre-num{display:flex;justify-content:center;align-items:baseline;padding-right:.52em;font-size:2em;line-height:1;font-weight:200;letter-spacing:-.01em;white-space:nowrap;font-variant-numeric:tabular-nums lining-nums}
+.pre-col{position:absolute;left:var(--gx);top:calc(var(--gy) + var(--gr) - .7em);width:min(45em,calc(100% - 3em));transform:translateX(-50%);transition:opacity 420ms ease,transform 700ms cubic-bezier(.3,0,.2,1);will-change:opacity,transform}
+.pre-col>*,.pre-top>*{margin:0;padding:0;text-shadow:0 1px 2px rgb(${SHADE}/.8),0 0 1.1em rgb(${SHADE}/.7)}
+.pre-num{display:flex;justify-content:center;align-items:baseline;padding-right:.3em;font-size:2.5em;line-height:1;font-weight:300;letter-spacing:-.015em;white-space:nowrap;font-variant-numeric:tabular-nums lining-nums}
 .pre-num b{display:block;min-width:1.7em;text-align:right;font-weight:inherit}
-.pre-num span{margin-left:.8em;font-size:.36em;font-weight:400;letter-spacing:.16em;color:rgb(${INK}/.6)}
-.pre-step{margin-top:.7em;padding-left:.22em;min-height:1.3em;font-size:.72em;line-height:1.3;font-weight:500;letter-spacing:.22em;text-transform:uppercase;white-space:nowrap;color:rgb(255 214 170)}
-.pre-name{margin-top:2.3em;padding-left:.34em;font-size:.72em;line-height:1.3;font-weight:500;letter-spacing:.34em;text-transform:uppercase;color:rgb(${INK}/.58)}
-.pre-head{margin-top:.28em;font-size:2.3em;line-height:1.12;font-weight:300;letter-spacing:-.012em}
-.pre-body{margin-top:.55em;font-weight:400;color:rgb(${INK}/.8);text-wrap:balance}
+.pre-num span{margin-left:.62em;font-size:.3em;font-weight:500;letter-spacing:.18em;color:rgb(${INK}/.66)}
+.pre-step{margin-top:.62em;padding-left:.22em;min-height:1.3em;font-size:.75em;line-height:1.3;font-weight:500;letter-spacing:.22em;text-transform:uppercase;white-space:nowrap;color:rgb(255 214 170)}
+.pre-name{margin-top:1.5em;padding-left:.34em;font-size:.75em;line-height:1.3;font-weight:500;letter-spacing:.34em;text-transform:uppercase;color:rgb(${INK}/.66)}
+.pre-head{margin-top:.2em;font-size:var(--h);line-height:1.12;font-weight:300;letter-spacing:-.012em}
+.pre-body{margin-top:.5em;font-weight:400;color:rgb(${INK}/.86);text-wrap:balance}
+.pre-thanks{margin-top:.42em;font-weight:400;color:rgb(${INK}/.86)}
 .pre[data-pre=out] .pre-veil,.pre[data-pre=out] .pre-ring,.pre[data-pre=out] .pre-col{opacity:0}
 .pre[data-pre=out] .pre-col{transform:translateX(-50%) translateY(.6em)}
+@media (max-aspect-ratio:5/8){
+.pre{--u:clamp(12px,3.975vw,16px)}
+.pre-veil{background:radial-gradient(ellipse calc(var(--gr)*2.7) calc(var(--gr)*2.02) at var(--gx) calc(var(--gy) + var(--gr)*2.7),rgb(${SHADE}/.9) 0,rgb(${SHADE}/.88) 52%,rgb(${SHADE}/.8) 68%,rgb(${SHADE}/.56) 83%,rgb(${SHADE}/.2) 93%,rgb(${SHADE}/0) 100%)}
+.pre-col{width:calc(100% - 2em)}
+.pre-step,.pre-name{font-size:max(.78em,11.5px)}
+.pre-num span{font-size:.31em}
+.pre-name{margin-top:1.2em}
+.pre-body span{display:block;text-wrap:balance}
+.pre-thanks{margin-top:.55em}
+}
+@media (max-aspect-ratio:1/2){
+.pre-veil{background:radial-gradient(ellipse calc(var(--gr)*2.7) calc(var(--gr)*2.02) at var(--gx) calc(var(--gy) + var(--gr)*2.7),rgb(${SHADE}/.9) 0,rgb(${SHADE}/.88) 52%,rgb(${SHADE}/.8) 68%,rgb(${SHADE}/.56) 83%,rgb(${SHADE}/.2) 93%,rgb(${SHADE}/0) 100%),linear-gradient(to bottom,rgb(${SHADE}/.6) 0,rgb(${SHADE}/.48) calc((var(--gy) - var(--ring))*.62),rgb(${SHADE}/0) calc(var(--gy) - var(--gr)*.6))}
+.pre-top{position:absolute;left:0;right:0;top:calc(var(--gy)*-.5 - var(--gr)*1.53 + .7em);transform:translateY(-50%)}
+.pre-name{margin-top:0}
+.pre-body{margin-top:1.2em}
+.pre-thanks{margin-top:.62em}
+}
 @media (max-height:540px) and (min-aspect-ratio:3/2){
-.pre{--u:clamp(13px,calc(var(--gr)*.1),17px);text-align:left}
-.pre-veil{background:radial-gradient(circle at var(--gx) var(--gy),rgb(${SHADE}/0) calc(var(--gr)*.9),rgb(${SHADE}/.4) calc(var(--gr)*1.02),rgb(${SHADE}/.78) calc(var(--gr)*1.24),rgb(${SHADE}/.9) calc(var(--gr)*1.9))}
+.pre{--u:clamp(13px,calc(var(--gr)*.1),17px);--h:calc(var(--u)*1.7);text-align:left}
+.pre-veil{background:linear-gradient(to right,rgb(${SHADE}/.82) 0,rgb(${SHADE}/.7) calc(var(--gx) - var(--ring)*1.25),rgb(${SHADE}/0) calc(var(--gx) - var(--gr)*.5))}
 .pre-col{left:max(1.6em,env(safe-area-inset-left));top:50%;width:calc(var(--gx) - var(--ring) - 3.2em);transform:translateY(-50%)}
 .pre-num{justify-content:flex-start;padding-right:0}
 .pre-num b{min-width:0}
 .pre-step,.pre-name{padding-left:0}
 .pre-name{margin-top:1.4em}
-.pre-head{font-size:1.7em}
 .pre[data-pre=out] .pre-col{transform:translateY(-50%)}
 }
 @media (prefers-reduced-motion:reduce){
@@ -137,6 +160,16 @@ export const CSS = `
 .pre-run{animation:none;opacity:0}
 }
 `
+
+/**
+ * A sentence as it is set: its first word and each of its short words are bound to the word after them by a space that
+ * does not break, so that no line ends with "and", "the" or "in" or cuts the first word from its sentence. The letters
+ * are the owner's; only the kind of space differs.
+ */
+export function bound(sentence: string): string {
+  const words = sentence.split(' ')
+  return words.map((word, i) => (i === words.length - 1 ? word : word + (i === 0 || word.length <= 3 || word === 'with' ? '\u00a0' : ' '))).join('')
+}
 
 /** A node of the loader, as it is written into the page and as it is made. */
 interface Part {
@@ -184,9 +217,22 @@ export function parts(words: typeof WORDS = WORDS): Part {
             ],
           },
           { tag: 'p', name: 'pre-step', id: ID.step, text: stepText('engine') },
-          { tag: 'p', name: 'pre-name', id: ID.name, text: words.name },
-          { tag: 'p', name: 'pre-head', text: words.head },
-          { tag: 'p', name: 'pre-body', text: words.body.join(' ') },
+          {
+            // The name and the headline are one block: on an upright phone it stands in the room above the arc.
+            tag: 'div',
+            name: 'pre-top',
+            parts: [
+              { tag: 'p', name: 'pre-name', id: ID.name, text: words.name },
+              { tag: 'p', name: 'pre-head', text: words.head },
+            ],
+          },
+          {
+            // Each sentence is a node of its own: an upright phone sets each on lines of its own, balanced.
+            tag: 'p',
+            name: 'pre-body',
+            parts: words.body.map((sentence, i, all) => ({ tag: 'span', text: bound(sentence) + (i < all.length - 1 ? ' ' : '') })),
+          },
+          { tag: 'p', name: 'pre-thanks', text: bound(words.thanks) },
         ],
       },
     ],

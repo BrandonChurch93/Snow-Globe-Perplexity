@@ -8,7 +8,7 @@ import type { AudioIndex } from '../src/core/bridge'
 import { Governor, GOVERN } from '../src/core/quality'
 import { giveUp } from '../src/loader/host'
 import { begin, HOLD_MS, LIVE_FRAMES, type Attached, type PageHost, type Pre } from '../src/loader/index'
-import { adopt, ARC, build, CSS, FACE, GO_MS, HALF_TURN, html as loaderHtml, ID, RUN, STEPS, stepText, TURN_MS, turnsOf, WORDS } from '../src/loader/look'
+import { adopt, ARC, bound, build, CSS, FACE, GO_MS, HALF_TURN, html as loaderHtml, ID, RUN, STEPS, stepText, TURN_MS, turnsOf, WORDS } from '../src/loader/look'
 import { Bytes, expectedFiles, Frames, OPENING, OPENING_SEASONS, PROBE, Progress, SEASON, shownOf, WEIGHTS } from '../src/loader/progress'
 import { FENCE_MS, Plan, STEP, Warm, type Drawn, type Queue } from '../src/loader/warm'
 
@@ -25,6 +25,8 @@ const LOADER_FILES = fs.readdirSync(path.join(root, 'src/loader')).map((f) => `s
 const FORBIDDEN = /fullscreen|pointer\s*lock|localstorage|sessionstorage|indexeddb/i
 
 const SEASONS = ['winter', 'spring', 'summer', 'fall'] as const
+/** A text with every space that does not break read as a plain one: the letters as they were written. */
+const plain = (text: string): string => text.replace(/\u00a0/g, ' ')
 const OPEN = 'winter'
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -636,12 +638,13 @@ afterEach(() => {
 // ---------------------------------------------------------------------------------------------------------------------
 
 describe('the words', () => {
-  it('carry the owner’s four thoughts, letter for letter: ultra high quality, live in the browser at its limit, all loaded up front, thanks', () => {
+  it('carry the owner’s phrase in three rows, letter for letter and with its hyphens: the headline, what this is with the patience asked for, and the thanks', () => {
     expect(WORDS.name).toBe('Snow Globe Seasons')
     expect(WORDS.head).toBe('This is not a video.')
     expect(WORDS.body.join(' ')).toBe(
-      'An ultra high-quality experience, drawn live in your browser with Three.js and pushing the limits of what a browser can do. We load everything up front so that it runs smoothly from the first moment. Thank you for your patience.',
+      'An ultra-high-quality experience, drawn live in your browser with Three.js and pushing the limits of what code in a browser can do. Please be patient while all four seasons load up front.',
     )
+    expect(WORDS.thanks).toBe('Thank you for your patience.')
     expect(WORDS.of).toBe('/ 100')
   })
 
@@ -649,12 +652,51 @@ describe('the words', () => {
     const p = page()
     const look = build(p.doc as unknown as Document)
     const texts = (look.root as unknown as El).all().filter((e) => e.children.length === 0 && e.textContent !== '')
-    expect(texts.map((e) => e.textContent)).toEqual(['0', WORDS.of, stepText('engine'), WORDS.name, WORDS.head, WORDS.body.join(' ')])
+    expect(texts.map((e) => plain(e.textContent))).toEqual(['0', WORDS.of, stepText('engine'), WORDS.name, WORDS.head, `${WORDS.body[0]} `, WORDS.body[1], WORDS.thanks])
     // The number and what it counts to stand in one node, over the step at work.
     const number = look.number as unknown as El
     expect(number.parent!.children.map((c) => c.textContent)).toEqual(['0', '/ 100'])
     expect(texts.map((e) => e.textContent).join(' ')).not.toContain('%')
     expect(CSS).not.toMatch(/content:\s*['"][^'"]/)
+  })
+
+  it('stand in three rows, the thanks on a row of its own, with no line break written into a sentence', () => {
+    const p = page()
+    const root = build(p.doc as unknown as Document).root as unknown as El
+    const column = root.all().find((e) => e.className === 'pre-col')!
+    expect(column.children.map((c) => c.className)).toEqual(['pre-num', 'pre-step', 'pre-top', 'pre-body', 'pre-thanks'])
+    const [top, body, thanks] = column.children.slice(2) as [El, El, El]
+    // The first row is the headline, under the name of the piece.
+    expect(top.children.map((c) => [c.className, c.textContent])).toEqual([
+      ['pre-name', WORDS.name],
+      ['pre-head', WORDS.head],
+    ])
+    // The second row is one paragraph of the two sentences, each a node of its own; the third is a paragraph of its own.
+    expect(body.tag).toBe('p')
+    expect(body.children.map((c) => c.tag)).toEqual(['span', 'span'])
+    expect(plain(body.textContent)).toBe(WORDS.body.join(' '))
+    expect(thanks.tag).toBe('p')
+    expect(plain(thanks.textContent)).toBe(WORDS.thanks)
+    // No break is written anywhere: where a line ends is the browser's to balance.
+    expect(root.all().some((e) => e.tag === 'br')).toBe(false)
+    expect(loaderHtml()).not.toMatch(/<br|\n/)
+    const sheet = CSS.replace(/@media[\s\S]*$/, '')
+    expect(/\.pre-body\{([^}]*)\}/.exec(sheet)?.[1]).toContain('text-wrap:balance')
+    expect(sheet).not.toMatch(/white-space:pre/)
+  })
+
+  it('binds the first word of a sentence and each short word to the word after it, and changes no letter', () => {
+    // The reader saw lines end with "We load", "smoothly from" and "Three.js and": a word bound to the next cannot end a line.
+    const nb = '\u00a0'
+    expect(bound('Please be patient while all four seasons load up front.')).toBe(`Please${nb}be${nb}patient while all${nb}four seasons load up${nb}front.`)
+    expect(bound(WORDS.body[0])).toContain(`with${nb}Three.js and${nb}pushing the${nb}limits of${nb}what code in${nb}a${nb}browser can${nb}do.`)
+    for (const sentence of [...WORDS.body, WORDS.thanks]) {
+      expect(plain(bound(sentence))).toBe(sentence)
+      // A sentence keeps places where a line may end, and its hyphens stand as they were written.
+      expect(bound(sentence)).toContain(' ')
+      expect(bound(sentence).endsWith(nb)).toBe(false)
+    }
+    expect(bound('one')).toBe('one')
   })
 
   it('are nowhere but in the loader: the build writes them into the page it makes, and the source of the page holds none', () => {
@@ -1600,9 +1642,58 @@ describe('after the reveal', () => {
     // The arc and the column are both laid from the glass the page's first script measures (--gx, --gy, --gr).
     expect(/\.pre-ring\{([^}]*)\}/.exec(sheet)?.[1]).toMatch(/left:calc\(var\(--gx\) - var\(--ring\)\);top:calc\(var\(--gy\) - var\(--ring\)\)/)
     expect(/\.pre-col\{([^}]*)\}/.exec(sheet)?.[1]).toMatch(/left:var\(--gx\);top:calc\(var\(--gy\) \+ var\(--gr\)/)
-    // Four sizes, in a clear order: the headline, the number, the text, and the two small spaced lines.
+    // Four sizes, in a clear order: the number, the headline, the text, and the two small spaced lines.
     const size = (name: string): number => Number(new RegExp(`\\.${name}\\{[^}]*font-size:([0-9.]+)em`).exec(sheet)?.[1] ?? '1')
-    expect([size('pre-head'), size('pre-num'), size('pre-body'), size('pre-step'), size('pre-name')]).toEqual([2.3, 2, 1, 0.72, 0.72])
+    expect([size('pre-num'), size('pre-body'), size('pre-thanks'), size('pre-step'), size('pre-name')]).toEqual([2.5, 1, 1, 0.75, 0.75])
+    // The text is 16 to 17 px where the glass is as large as on a screen of 1280 x 720 (a radius of 221 px), never
+    // under 16 px and never over 21 px; the small lines are three quarters of it, so at least 12 px.
+    const unit = /--u:clamp\(([0-9.]+)px,calc\(var\(--gr\)\*([0-9.]+)\),([0-9.]+)px\)/.exec(base)
+    expect(unit?.slice(1).map(Number)).toEqual([16, 0.074, 21])
+    const at = (r: number): number => Math.min(21, Math.max(16, r * 0.074))
+    expect(at(221.2)).toBeGreaterThanOrEqual(16)
+    expect(at(221.2)).toBeLessThanOrEqual(17)
+    expect(at(221.2) * 0.75).toBeGreaterThanOrEqual(12)
+    expect(at(338) * 0.75).toBeCloseTo(15.75, 6)
+    // The headline keeps the size it had: 34.6 px at that glass, 48.3 px at the largest, by a measure of its own.
+    const head = /--h:clamp\(([0-9.]+)px,calc\(var\(--gr\)\*([0-9.]+)\),([0-9.]+)px\)/.exec(base)
+    expect(head?.slice(1).map(Number)).toEqual([34.5, 0.1564, 48.3])
+    expect(221.2 * 0.1564).toBeCloseTo(34.6, 1)
+    expect(/\.pre-head\{([^}]*)\}/.exec(sheet)?.[1]).toContain('font-size:var(--h)')
+    // The number leads: it is the largest and no thinner than the headline.
+    const weight = (name: string): number => Number(new RegExp(`\\.${name}\\{[^}]*font-weight:([0-9]+)`).exec(sheet)?.[1] ?? '400')
+    expect(at(221.2) * size('pre-num')).toBeGreaterThan(34.6)
+    expect(weight('pre-num')).toBe(weight('pre-head'))
+  })
+
+  it('dims no more than what stands under its words: the glass, what is beside it and what is over it stay as the still is', () => {
+    const sheet = CSS.replace(/@media[\s\S]*$/, '')
+    const veil = /\.pre-veil\{([^}]*)\}/.exec(sheet)?.[1] ?? ''
+    // One shade, an ellipse that lies under the glass: its middle is below the glass and it ends before the glass's middle.
+    expect(veil.split('gradient(').length).toBe(2)
+    const shade = /radial-gradient\(ellipse calc\(var\(--gr\)\*([0-9.]+)\) calc\(var\(--gr\)\*([0-9.]+)\) at var\(--gx\) calc\(var\(--gy\) \+ var\(--gr\)\*([0-9.]+)\)/.exec(veil)
+    expect(shade).not.toBeNull()
+    const [, , high, middle] = shade!.map(Number) as [number, number, number, number]
+    // Its upper edge, in radii of the glass under the glass's middle: under the middle, so that the glass is not dimmed.
+    expect(middle - high).toBeGreaterThan(0.5)
+    expect(middle - high).toBeLessThan(1)
+    // It ends in nothing, and where the foot of the globe stands (about one radius under the middle) it is under a
+    // half: the outline of the foot shows.
+    expect(veil).toMatch(/rgb\(7 8 10\/0\) 100%\)/)
+    const stops = [...veil.matchAll(/rgb\(7 8 10\/([0-9.]+)\) ([0-9]+)%/g)].map((m) => [Number(m[2]) / 100, Number(m[1])] as [number, number])
+    stops.unshift([0, Number(/rgb\(7 8 10\/([0-9.]+)\) 0,/.exec(veil)?.[1])])
+    const shadeAt = (radii: number): number => {
+      const t = (middle - radii) / high
+      for (let i = 1; i < stops.length; i++) {
+        const [t0, v0] = stops[i - 1]!
+        const [t1, v1] = stops[i]!
+        if (t <= t1) return v0 + ((v1 - v0) * (t - t0)) / (t1 - t0)
+      }
+      return 0
+    }
+    expect(shadeAt(0.8)).toBeLessThan(0.3)
+    expect(shadeAt(1)).toBeLessThan(0.62)
+    // Under the words it is deep enough to read them on any still.
+    expect(shadeAt(1.5)).toBeGreaterThan(0.8)
   })
 })
 
@@ -1621,7 +1712,7 @@ describe('the loader in the page from its first paint', () => {
     const text = loaderHtml()
     expect(text.startsWith(`<div class="pre" id="${ID.root}" data-pre="on" hidden>`)).toBe(true)
     for (const id of Object.values(ID).filter((id) => id !== ID.sheet)) expect(text.split(`id="${id}"`).length, id).toBe(2)
-    for (const words of [WORDS.name, WORDS.head, WORDS.body.join(' '), WORDS.of, stepText('engine')]) expect(text.split(`>${words}<`).length, words).toBe(2)
+    for (const words of [WORDS.name, WORDS.head, `${bound(WORDS.body[0])} `, bound(WORDS.body[1]), bound(WORDS.thanks), WORDS.of, stepText('engine')]) expect(text.split(`>${words}<`).length, words).toBe(2)
     expect(text).toContain('role="progressbar"')
     expect(text).toContain(`aria-labelledby="${ID.name}"`)
     expect(text.split(' hidden').length).toBe(2)
