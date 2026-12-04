@@ -2105,6 +2105,54 @@ describe('after the reveal', () => {
     expect(textAt(1920, 337.96)).toBe(21)
     expect(headAt(1920, 337.96)).toBeCloseTo(48.3, 9)
   })
+
+  it('sets the name, the step and the line with 100 in the size of the text on a wide page: 16px at the least on a page 1280px wide, growing with the picture, with the headline and the number the largest lines (Order 688, B7)', () => {
+    const sheet = CSS.replace(/@media[\s\S]*$/, '')
+    const wide = /@media \(min-aspect-ratio:3\/2\)\{([\s\S]*?)\n\}/.exec(CSS)?.[1] ?? ''
+    const rule = (name: string): string => new RegExp(`(?:^|\\n)${name.replace(/\./g, '\\.')}\\{([^}]*)\\}`).exec(wide)?.[1] ?? ''
+    // Where the words stand under the glass the three are small spaced lines: three quarters of the text, and 0.3 of the
+    // number of 2.5em. The reader measured them at 12.28px on a page of 1280 by 720.
+    expect(/\.pre-step\{[^}]*font-size:([\d.]+)em/.exec(sheet)?.[1]).toBe('.75')
+    expect(/\.pre-name\{[^}]*font-size:([\d.]+)em/.exec(sheet)?.[1]).toBe('.75')
+    expect(/\.pre-num span\{[^}]*font-size:([\d.]+)em/.exec(sheet)?.[1]).toBe('.3')
+    const number = Number(/\.pre-num\{[^}]*font-size:([\d.]+)em/.exec(sheet)?.[1])
+    expect(number).toBe(2.5)
+    // Beside the glass each is of the text's size: the step and the name 1em, the line with 100 0.4 of the number.
+    expect(rule('.pre-step')).toMatch(/;font-size:1em$/)
+    expect(rule('.pre-name')).toMatch(/;font-size:1em$/)
+    expect(rule('.pre-num span')).toBe('font-size:.4em')
+    expect(number * 0.4).toBeCloseTo(1, 9)
+    // So they are what the text is. Its least is 1.25vw between 13px and 16px: 16px on every wide page 1280px wide.
+    const least = (w: number): number => Math.min(16, Math.max(13, 0.0125 * w))
+    expect(rule('.pre')).toContain('--u:clamp(clamp(13px,1.25vw,16px),')
+    expect(least(1280)).toBe(16)
+    expect(least(1279)).toBeLessThan(16)
+    // As measured on the built page (the glass's radius is 221.26px at 1280 by 720 and 337.96px at 1920 by 1080): 16.37px
+    // where they were 12.28px, and 21px where they were 15.75px. They grow with the picture, as the text does.
+    const textAt = (w: number, r: number): number => Math.min(21, Math.max(least(w), Math.min(0.0405 * (w / 2 - 1.06 * r), 0.074 * r)))
+    const headAt = (w: number, r: number): number => Math.min(2.3 * textAt(w, r), Math.max(17, 0.0857 * (w / 2 - 1.06 * r)))
+    expect(textAt(1280, 221.26)).toBeGreaterThanOrEqual(16)
+    expect(textAt(1280, 221.26)).toBeCloseTo(16.37, 2)
+    expect(textAt(1920, 337.96)).toBe(21)
+    expect(0.75 * 16.3731).toBeCloseTo(12.28, 2)
+    // The headline and the number stay the largest lines on every wide page: the number is 2.5 of the text; the headline
+    // is more than the text and at most 2.3 of it. Pages from 480px to 3840px wide, from three to two to very wide, with
+    // a glass of 0.29 to a third of the page's height.
+    for (const w of [480, 667, 844, 1024, 1280, 1366, 1920, 2560, 3840]) {
+      for (const aspect of [1.5, 16 / 9, 2.2, 3.6]) {
+        for (const share of [0.29, 0.31, 1 / 3]) {
+          const r = (w / aspect) * share
+          const [text, headline] = [textAt(w, r), headAt(w, r)]
+          expect(headline, `${w} ${aspect} ${share}`).toBeGreaterThan(text)
+          expect(2.5 * text, `${w} ${aspect} ${share}`).toBeGreaterThan(headline)
+        }
+      }
+    }
+    // The step is spaced less there than where it is small (0.08em for 0.22em), so that its longest line, with the
+    // longest season, stands in one row of its column: 17.6 em of the 19.75 em (292px of 324px at 1280 by 720, measured).
+    expect(rule('.pre-step')).toContain(';letter-spacing:.08em;')
+    expect(/\.pre-step\{[^}]*letter-spacing:([\d.]+)em/.exec(sheet)?.[1]).toBe('.22')
+  })
 })
 
 describe('the loader in the page from its first paint', () => {

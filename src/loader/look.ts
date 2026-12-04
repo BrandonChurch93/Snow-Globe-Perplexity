@@ -3,7 +3,8 @@
  *
  * One picture, with the glass in its middle. The page's stored first picture stays where the app will draw the globe and
  * is not dimmed as a whole. A fine arc of progress runs around the glass and opens downwards. The page's own face (Jost)
- * sets all of it, in four sizes: the number, the headline, the text, and the two small spaced lines.
+ * sets all of it, in four sizes: the number, the headline, the text, and the two small spaced lines, which on a wide
+ * page are of the text's size.
  *
  * On a page less wide than three to two, one shade lies under the glass, where the words stand, and leaves the outline
  * of the globe's foot to be seen. In the arc's opening stand the number and the step at work, with the words under them
@@ -20,6 +21,9 @@
  * the name, the step at work, the second sentence and the line of a second load each stand in one line; it is 16px at
  * the least on a page 1280px wide. A phone lying on its side is such a page too: its text is 13px and its columns set
  * their lines in more rows.
+ *
+ * On a wide page the name, the step and the line with 100 are of the text's size (Order 688, B7): 16px at the least on a
+ * page 1280px wide, growing with the picture as the text does. The headline and the number stay the largest lines.
  *
  * The loader is part of the page from its first paint: the build writes these nodes, this sheet and the face into the
  * page (vite.config.ts), and the page's first script shows them on the visitor's page and takes them out on every other
@@ -197,9 +201,10 @@ export const CSS = `
 .pre-col{top:0;width:calc(100% - 2*max(var(--w)*.12,env(safe-area-inset-left)));height:max(var(--gy)*2,300px);display:grid;grid:auto-flow dense/repeat(2,calc(var(--w)*.8));place-content:center space-between;text-wrap:balance}
 .pre-num,.pre-step,.pre-again{grid-column:2;text-align:end}
 .pre-num{place-self:end;padding:0}
-.pre-step{white-space:normal;padding:0}
+.pre-step{white-space:normal;padding:0;letter-spacing:.08em;font-size:1em}
 .pre-again{margin:.7em 0 0}
-.pre-name{margin:0;padding:0}
+.pre-name{margin:0;padding:0;font-size:1em}
+.pre-num span{font-size:.4em}
 }
 @media (prefers-reduced-motion:reduce){
 .pre-veil,.pre-ring,.pre-col,.pre-half>i,.pre-tip{transition:none}
