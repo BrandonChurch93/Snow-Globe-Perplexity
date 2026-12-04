@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 453 · 2026-12-04 01:46 UTC
+Status 454 · 2026-12-04 03:12 UTC
 
-- `out/stills/status/status-453-1.jpg`: Still 921. A picture of the pre-loader's builder, sent with its report of 2:44 PM MT and copied byte for byte, 1170 x 2532, the size of a phone held upright, from its machine, where software draws the pictures. The new pre-loader in the middle of the load: winter's globe in the upper half of a dark page with a thin gold arc round its left side that ends in a bright point above the glass, under it the number 48 of 100 and the step Building summer, then Snow Globe Seasons, the headline This is not a video. and five lines of words that end with Thank you for your patience. Not on the main branch, not reviewed.
-- `out/stills/status/status-453-2.jpg`: Still 922. A picture of the pre-loader's builder, sent with the same report and copied byte for byte, 1280 x 720. The live page in winter right after the new pre-loader has gone: the whole globe on the dark table with frost ferns at its foot, soft round lights in the room behind, and at the bottom the row of controls, four season marks with the snowflake chosen, Shake and the round speaker button. Not on the main branch, not reviewed.
-- `out/stills/status/status-453-3.jpg`: Still: winter rest hero, hd, draft
-- `out/stills/status/status-453-4.jpg`: Still: fall landed hero, hd, draft
+- `out/stills/status/status-454-1.jpg`: Still 923. A picture of the pre-loader's builder, sent with its report of 2:44 PM MT and copied byte for byte, 1280 x 720, from its machine, where software draws the pictures. The first picture of the new pre-loader: on a dark page a soft round blur of blue grey with a warm spot in its middle stands in the upper half, the globe before it is sharp, with a thin faint ring round it that is open at the bottom and carries a small bright point at its lower left end; under it 0 / 100 and Loading the engine, then Snow Globe Seasons, the headline This is not a video. and three lines of words that end with Thank you for your patience. Not on the main branch, not reviewed.
+- `out/stills/status/status-454-2.jpg`: Still 924. A picture of the pre-loader's builder, sent with the same report and copied byte for byte, 1280 x 720. The new pre-loader just before it gives way to the live page: winter's globe sharp, with the stone cottage, the tree with its small lights and gold star, the lamp, the frozen pond and frost ferns on the glass; a thin gold arc runs round the left side and over the top to a bright point at the upper right, and under the globe stand 100 / 100 and Ready, then the same title, headline and words. Not on the main branch, not reviewed.
+- `out/stills/status/status-454-3.jpg`: Still: fall rest hero, hd, draft
+- `out/stills/status/status-454-4.jpg`: Still: summer landed hero, hd, draft
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-12-04 01:46 UTC
-clock: phase 6, tick of 113.5 minutes
-phase 6: 190.95 h used of its 12.00 h box
-allowance (after the review): 190.95 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 190.95 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-12-04 03:12 UTC
+clock: phase 6, tick of 86.2 minutes
+phase 6: 192.39 h used of its 12.00 h box
+allowance (after the review): 192.39 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 192.39 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
