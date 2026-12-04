@@ -902,13 +902,61 @@ describe('the words', () => {
     expect(stepText('shaders', 'storm')).toBe('Compiling shaders \u00b7 Storm')
     expect(stepText('textures', 'fall')).toBe('Uploading textures \u00b7 Fall')
     expect(stepText('draws', 'summer')).toBe('Drawing off screen \u00b7 Summer')
-    expect(stepText('probe', 'high')).toBe('Measuring this device \u00b7 High')
+    expect(stepText('probe')).toBe('Measuring this device')
     // A step that is not told what it works on says its work alone.
     expect(stepText('shaders')).toBe('Compiling shaders')
     for (const text of Object.values(STEPS)) {
       expect(text).not.toMatch(/second|minute|moment|wait|almost|nearly|soon/i)
       // One line of the narrowest phone: 320 px less the column's margins, in spaced capitals of 0.72 of the text.
       expect(text.replace('%s', 'summer').length).toBeLessThanOrEqual(30)
+    }
+  })
+})
+
+describe('the steps of the measuring', () => {
+  it('tell a visitor no grade of his device: Measuring this device, First frames, Uploading geometry, without High, Medium or Low, while the seasons stay named (Order 688, B2)', async () => {
+    expect([STEPS.probe, STEPS.frames, STEPS.settle]).toEqual(['Measuring this device', 'First frames', 'Uploading geometry'])
+    // Whatever level such a step were told, it would not say it; and no step of the loader's has a grade word in it.
+    const grade = /\b(high|medium|low|ultra|final|draft|tier|level|quality|grade|fast|slow|weak|strong)\b/i
+    for (const step of ['probe', 'frames', 'settle'] as const) {
+      for (const level of ['high', 'medium', 'low', 'ultra', '']) expect(stepText(step, level), `${step} ${level}`).toBe(STEPS[step])
+    }
+    for (const text of Object.values(STEPS)) expect(text, text).not.toMatch(grade)
+    // The loader hands those steps no level, here and wherever a step is named.
+    const source = read('src/loader/index.ts')
+    expect(source).not.toMatch(/stepText\([^)]*\blevel\b/)
+    expect(source).toContain("return stepText(d.bridge.state().auto && under(d) > 0 ? 'probe' : 'frames')")
+    expect(source).toContain("return stepText('settle')")
+    // The seasons stay named in the steps that work on one.
+    for (const step of ['shaders', 'textures', 'draws'] as const) expect(stepText(step, 'winter')).toBe(STEPS[step].replace('%s', 'Winter'))
+    expect(stepText('build', 'fall')).toBe('Building Fall')
+    // A load at each level a device can be measured at, seen whole: what the step says while it measures and while it
+    // sends the geometry of the level that is kept.
+    for (const quality of ['high', 'medium', 'low']) {
+      const w = world()
+      w.state.quality = quality
+      const seen: string[] = []
+      const note = (): void => {
+        const text = w.p.doc.getElementById(ID.step)!.textContent
+        if (seen.at(-1) !== text) seen.push(text)
+      }
+      const look = w.look
+      w.look = (): number => {
+        const v = look()
+        note()
+        return v
+      }
+      w.stage.during = (): boolean => (w.look(), true)
+      await load(w)
+      note()
+      probe(w)
+      note()
+      await settle()
+      note()
+      expect(seen.length, quality).toBeGreaterThan(3)
+      // The measuring was seen under its name, and no name that was seen holds a grade.
+      expect(seen.some((text) => text === STEPS.probe || text === STEPS.frames), `${quality}: ${seen.join(' | ')}`).toBe(true)
+      for (const text of seen) expect(text, `${quality}: ${seen.join(' | ')}`).not.toMatch(grade)
     }
   })
 })
@@ -2033,6 +2081,8 @@ describe('the step at work', () => {
     const known = Object.values(STEPS).map((t) => (t.endsWith(' \u00b7 %s') ? new RegExp(`^${plain(t.slice(0, -5))}( \u00b7 [A-Z][a-z]+)?$`) : new RegExp(`^${plain(t).replace('%s', '[A-Z][a-z]+')}$`)))
     for (const text of seen) expect(known.some((k) => k.test(text)), text).toBe(true)
     expect(seen.length).toBeGreaterThan(6)
+    // None names a grade of the visitor's device (Order 688, B2).
+    for (const text of seen) expect(text, text).not.toMatch(/\b(high|medium|low)\b/i)
     // The other seasons are named while their sets are given to the card.
     for (const season of SEASONS.filter((s) => s !== OPEN)) expect(seen.some((t) => t.endsWith(`\u00b7 ${season.charAt(0).toUpperCase()}${season.slice(1)}`)), `${season} in ${seen.join(' | ')}`).toBe(true)
     // Every step that was seen is in the browser's timeline under its name, and nothing else of the loader's is.

@@ -58,8 +58,9 @@ export const WORDS = {
 } as const
 
 /**
- * The step at work, by its real name. `%s` is what it works on: a season, the storm, or the quality level that is
- * measured. None is longer than fits one line of the narrowest phone.
+ * The step at work, by its real name. `%s` is what it works on: a season or the storm. None is longer than fits one line
+ * of the narrowest phone. No step names the quality level that is measured or kept: a visitor is not told a grade of
+ * his own device (Order 688, B2).
  */
 export const STEPS = {
   engine: 'Loading the engine',
@@ -72,9 +73,9 @@ export const STEPS = {
   detail: 'Loading full textures',
   sound: 'Decoding sound',
   last: 'Uploading full textures',
-  probe: 'Measuring this device \u00b7 %s',
-  frames: 'First frames \u00b7 %s',
-  settle: 'Uploading geometry \u00b7 %s',
+  probe: 'Measuring this device',
+  frames: 'First frames',
+  settle: 'Uploading geometry',
   ready: 'Ready',
 } as const
 

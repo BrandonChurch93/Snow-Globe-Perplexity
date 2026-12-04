@@ -324,9 +324,10 @@ export function begin(canvas: HTMLCanvasElement, stay?: () => void): Pre | null 
       case 'last':
         return stepText('last')
       case 'probe':
-        return stepText(d.bridge.state().auto && under(d) > 0 ? 'probe' : 'frames', level)
+        // Neither names the level: no visible step tells a visitor a grade of his device (Order 688, B2).
+        return stepText(d.bridge.state().auto && under(d) > 0 ? 'probe' : 'frames')
       case 'settle':
-        return stepText('settle', level)
+        return stepText('settle')
       default:
         return stepText('ready')
     }
