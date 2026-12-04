@@ -17,6 +17,9 @@ import { standBack, type Shaking } from './framing'
  * tilt are the far camera's own and stay at every distance. The near camera always stands inside what the far one
  * sees (`heldInView`): the wheel shows nothing of the room that the present framing does not.
  */
+/** How far over the middle of the glass the nearest view aims, in mm (`ZOOM.aimHeightMm`). */
+const CROWN_MM = 3.3
+
 export const ZOOM = {
   /**
    * The nearest the camera stands from its aim, in mm, on a page `judgedHeightPx` high. The close camera of the judged
@@ -38,22 +41,29 @@ export const ZOOM = {
   /** The least of the miniature the nearest view holds from side to side, in mm: what stops an upright screen. */
   leastAcrossMm: 64,
   /**
-   * Where the nearest view aims when nothing points elsewhere: the middle of the glass. At `nearestMm` a page of 16 to
-   * 9 is as high as the glass and a little more, so the glass stands whole in it, with the same narrow air over it as
-   * under its lowest point, and the page ends in the foot. That is the close view the wheel was given: the glass and
-   * what lives in it. The village's own height, where the close camera of the film aims, is 13 mm lower: aimed there the
-   * page cut 63 px off the top of the glass at 720 px of height and kept the whole foot, which read as a globe that
-   * did not fit and not as a view. The controls step back while the view is near (src/ui/index.ts), so nothing lies
-   * over the foot.
+   * Where the nearest view aims when nothing points elsewhere: `crownMm` over the middle of the glass. At `nearestMm` a
+   * page of 16 to 9 is as high as the glass and a little more. Aimed at the middle of the glass, the page held the glass
+   * whole, with the same narrow air over it as under its lowest point: 12 px at 720 px of height and 18 px at 1080, 1.7
+   * hundredths of the page, and a pointer below the middle took even that. The crown read as crowded against the edge
+   * of the page. The lowest point of the glass is not seen at all: it stands in the base. So the view aims `crownMm`
+   * higher, and the crown keeps the room the page's own framing gives it at the farthest stop: 4.3 hundredths of the
+   * page's height, 31 px at 720 and 47 px at 1080. The page ends in the base that much higher, which is the nature of a
+   * near view. The village's own height, where the close camera of the film aims, is 13 mm under the middle of the
+   * glass: aimed there the page cut 63 px off the top of the glass at 720 px of height and kept the whole foot, which
+   * read as a globe that did not fit and not as a view. The controls step back while the view is near
+   * (src/ui/index.ts), so nothing lies over the base.
    */
-  aimHeightMm: sphereCentreHeightMm,
+  aimHeightMm: sphereCentreHeightMm + CROWN_MM,
+  /** How far over the middle of the glass that is, in mm: what gives the crown its room. */
+  crownMm: CROWN_MM,
   /**
    * How far from there the aim follows the pointer, in mm: to a side of the globe's axis, down and up. To a side the
-   * page has room for the glass and more. Up and down it has the narrow air of the line above and no more: the aim
-   * follows that far, so that no place of the pointer cuts the glass at the top or lifts the foot back under it.
+   * page has room for the glass and more. Down it does not follow: an aim that went down would lift the glass in the
+   * page and take the room over the crown, wherever the pointer was when the wheel turned. Up it follows a little,
+   * which lowers the glass in the page and leaves the crown more.
    */
   reachSideMm: 24,
-  reachDownMm: 2,
+  reachDownMm: 0,
   reachUpMm: 2,
   /** One notch of a wheel is `notchPx` of its travel and brings the camera this share of an octave nearer. */
   notchPx: 100,

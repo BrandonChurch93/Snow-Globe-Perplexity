@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { FRAME, framingOfRig, livePath, livePose, liveRig, roomUnder, standBack, type Shaking } from '../src/app/framing'
+import { LIVE, LiveSession, type LiveSim } from '../src/app/session'
 import { ZOOM, Zoom, clearOfGlass, glassOn, hearZoom, heldInView, leastClearMm, nearestMm, standsAt, wheelOctaves } from '../src/app/zoom'
 import { config } from '../src/config'
 import { MOVES, rigOf, type Rig } from '../src/film/moves'
@@ -35,6 +36,9 @@ const screens: [string, number, number][] = [
   ['3840 x 2160', 3840, 2160],
 ]
 const yaws = [-L.orbitYawDeg, -L.orbitYawDeg / 2, 0, L.orbitYawDeg / 2, L.orbitYawDeg]
+/** The two pages of 16 to 9 the nearest stop is judged at, and the least of a page's height its crown keeps over it there. */
+const SIXTEEN_NINE: readonly (readonly [number, number])[] = [[1280, 720], [1920, 1080]]
+const CROWN = 0.04
 /** The tilt a visitor adds to the camera's own: from the lowest the page lets it be to the highest, and past both. */
 const pitches = [L.orbitPitchMinDeg - WIDE.pitchDeg - 5, L.orbitPitchMinDeg - WIDE.pitchDeg, 0, (L.orbitPitchMaxDeg - WIDE.pitchDeg) / 2, L.orbitPitchMaxDeg - WIDE.pitchDeg, L.orbitPitchMaxDeg - WIDE.pitchDeg + 5]
 /** Where a pointer can be in the picture, in half heights from its middle: the middle, the edges and the corners, and past them. */
@@ -415,6 +419,108 @@ describe('the wheel: the glass', () => {
   })
 })
 
+/**
+ * A shake begun while the view is near. The camera goes back to the page's own with the lift, so the shake is seen
+ * whole, and what the visitor asked of the wheel is kept through it. One bar after the landing (`FRAME.homeBars`) the
+ * camera stands at the asked stop again. The way home runs on the page's clock, which a frame moves by a quarter of a
+ * second at most (`LIVE.maxFrameSeconds`): where a frame takes long to draw, the way home takes as many frames, and
+ * more seconds.
+ */
+describe('the wheel: a shake begun at a near stop', () => {
+  class Sim implements LiveSim {
+    step = 0
+    advanceTo(step: number): void {
+      this.step = Math.max(this.step, step)
+    }
+    reset(): void {
+      this.step = 0
+    }
+  }
+  const same = (a: Rig, b: Rig): number => Math.max(Math.abs(a.distanceMm - b.distanceMm), Math.abs(a.aimHeightMm - b.aimHeightMm), Math.abs((a.aimXMm ?? 0) - (b.aimXMm ?? 0)), Math.abs((a.aimZMm ?? 0) - (b.aimZMm ?? 0)), Math.abs((a.apertureMm ?? 0) - (b.apertureMm ?? 0)), Math.abs((a.focusShiftMm ?? 0) - (b.focusShiftMm ?? 0)))
+  const HOME_S = FRAME.homeBars * bar * beatSeconds
+
+  /** The page's frame, as src/app/app.ts runs it: the session, the wheel, the camera. */
+  function play(w: number, h: number, notches: number, frameSeconds: number, at: readonly [number, number] | null) {
+    const a = w / h
+    const session = new LiveSession(new Sim(), config.seasons[2]!)
+    const zoom = new Zoom()
+    const frame = (): Rig => {
+      session.tick(frameSeconds)
+      const moment = session.moment(1, 1)
+      zoom.tick(frameSeconds)
+      return zoom.rig(liveRig(a, 0, 0, roomUnder(h, null, w), moment), a, h, moment)
+    }
+    // The page at rest, then the wheel: a notch at a time, and the camera comes to its stop.
+    frame()
+    for (let n = 0; n < notches; n++) zoom.ask(ZOOM.octavesPerNotch, at)
+    let stop = frame()
+    for (let i = 0; i < Math.ceil(3 / frameSeconds); i++) stop = frame()
+    const asked = { want: zoom.asked, share: zoom.share }
+    const own = liveRig(a, 0, 0, roomUnder(h, null, w))
+    // The press.
+    expect(session.shake()).not.toBeNull()
+    const shaken: Rig[] = []
+    let frames = 0
+    while (session.shaking && frames++ < 100000) shaken.push(frame())
+    expect(session.shaking).toBeNull()
+    // The landing, and the way home, frame by frame, to two bars after it.
+    const home: { rig: Rig; since: number }[] = []
+    for (let i = 0; i < Math.ceil((2 * HOME_S) / Math.min(frameSeconds, LIVE.maxFrameSeconds)) + 2; i++) {
+      const rig = frame()
+      home.push({ rig, since: session.moment(1, 1).sinceLanding })
+    }
+    return { zoom, stop, asked, own, shaken, home }
+  }
+
+  const cases: [string, number, number, number, readonly [number, number] | null][] = [
+    ['1280 x 720, the nearest stop', 1280, 720, 40, null],
+    ['1920 x 1080, the nearest stop', 1920, 1080, 40, null],
+    ['1280 x 720, one notch in', 1280, 720, 1, null],
+    ['1280 x 720, two notches in, toward a corner', 1280, 720, 2, [1.2, 0.6]],
+    ['phone, the nearest stop', config.formats.phone.width, config.formats.phone.height, 40, null],
+  ]
+
+  it('goes back to the page’s own camera for the shake and keeps what the wheel asked', () => {
+    for (const [name, w, h, notches, at] of cases) {
+      const p = play(w, h, notches, 1 / 60, at)
+      expect(p.stop.distanceMm, name).toBeLessThan(p.own.distanceMm - 1)
+      // All the way back while the globe is in the hand.
+      expect(Math.max(...p.shaken.map((r) => r.distanceMm)), name).toBeGreaterThan(p.own.distanceMm - 1e-6)
+      expect(p.zoom.asked, name).toBe(p.asked.want)
+      expect(p.zoom.share, name).toBe(p.asked.share)
+    }
+  })
+
+  it('is back at the asked stop one bar after the landing, to the last digit, and stays: at sixty frames a second', () => {
+    for (const [name, w, h, notches, at] of cases) {
+      const p = play(w, h, notches, 1 / 60, at)
+      // At the landing the camera is still the page's own, with no step, and from there it only comes nearer.
+      expect(p.home[0]!.rig.distanceMm, name).toBeGreaterThan(p.stop.distanceMm + (p.own.distanceMm - p.stop.distanceMm) * 0.99)
+      for (let i = 1; i < p.home.length; i++) expect(p.home[i]!.rig.distanceMm, `${name} frame ${i}`).toBeLessThanOrEqual(p.home[i - 1]!.rig.distanceMm + 1e-9)
+      const settled = p.home.filter((f) => f.since >= HOME_S)
+      expect(settled.length, name).toBeGreaterThan(30)
+      for (const f of settled) expect(same(f.rig, p.stop), `${name} at ${f.since} s after the landing`).toBeLessThan(1e-9)
+      // The count of frames it took is the bar's, at this frame rate.
+      const took = p.home.findIndex((f) => same(f.rig, p.stop) < 1e-9)
+      expect(took, name).toBeGreaterThan(0)
+      expect(took, name).toBeLessThanOrEqual(Math.ceil(HOME_S * 60) + 1)
+      expect(p.home[took]!.since, name).toBeLessThanOrEqual(HOME_S + 1 / 60 + 1e-9)
+    }
+  })
+
+  it('is back at the asked stop where a frame takes seconds to draw: by the page’s clock, a quarter of a second a frame', () => {
+    for (const [name, w, h, notches, at] of cases) {
+      const p = play(w, h, notches, 3, at)
+      for (let i = 1; i < p.home.length; i++) expect(p.home[i]!.rig.distanceMm, `${name} frame ${i}`).toBeLessThanOrEqual(p.home[i - 1]!.rig.distanceMm + 1e-9)
+      const took = p.home.findIndex((f) => same(f.rig, p.stop) < 1e-9)
+      // As many frames as the bar has quarters of a second, and one more at most: no frame is lost, and none is waited for.
+      expect(took, name).toBeGreaterThan(0)
+      expect(took, name).toBeLessThanOrEqual(Math.ceil(HOME_S / LIVE.maxFrameSeconds) + 1)
+      for (const f of p.home.slice(took)) expect(same(f.rig, p.stop), name).toBeLessThan(1e-9)
+    }
+  })
+})
+
 describe('the wheel: the way there', () => {
   const run = (zoom: Zoom, seconds: number, hz: number): number[] => {
     const out: number[] = []
@@ -522,7 +628,7 @@ describe('the wheel: the way there', () => {
     expect(zoom.share).toBe(0)
   })
 
-  it('goes toward what is under the pointer from side to side: that point keeps its place across the picture while the aim has room, and up and down the way ends on the middle of the glass', () => {
+  it('goes toward what is under the pointer from side to side: that point keeps its place across the picture while the aim has room, and up and down the way ends where the crown keeps its room', () => {
     const hd = config.formats.hd
     const a = hd.width / hd.height
     for (const yaw of [-20, 0, 20]) {
@@ -537,23 +643,23 @@ describe('the wheel: the way there', () => {
         if (i < 150) zoom.ask(0.05, where)
         zoom.tick(1 / 60)
         const now = pictured(zoom.rig(rig, a, hd.height), point)
-        // Across, the point stays under the pointer. The tilt of the camera lets the height of the aim move it by a
-        // thousandth of the half height and less: a third of a pixel on this page.
-        expect(now[0], `yaw ${yaw} frame ${i}`).toBeCloseTo(where[0], 3)
+        // Across, the point stays under the pointer. The tilt of the camera lets the height of the aim move it by less
+        // than a thousandth of the half height: half a pixel on this page.
+        expect(Math.abs(now[0] - where[0]), `yaw ${yaw} frame ${i}`).toBeLessThan(0.001)
       }
       expect(zoom.share).toBe(1)
-      // Up and down the aim follows the pointer no further than the narrow air the glass has in the page: wherever the
-      // pointer was, the nearest view holds the glass whole.
+      // Up the aim follows the pointer a little and down not at all: wherever the pointer was, the nearest view keeps
+      // the crown of the glass its room under the top edge of the page.
       const last = zoom.rig(rig, a, hd.height)
+      expect(ZOOM.reachDownMm).toBe(0)
       expect(last.aimHeightMm).toBeGreaterThanOrEqual(ZOOM.aimHeightMm - ZOOM.reachDownMm - 1e-9)
       expect(last.aimHeightMm).toBeLessThanOrEqual(ZOOM.aimHeightMm + ZOOM.reachUpMm + 1e-9)
       const glass = glassOn(last, hd.width, hd.height)
-      expect(glass.cy - glass.r, `yaw ${yaw}: the top of the glass`).toBeGreaterThanOrEqual(0)
-      expect(glass.cy + glass.r, `yaw ${yaw}: its lowest point`).toBeLessThanOrEqual(hd.height)
+      expect((glass.cy - glass.r) / hd.height, `yaw ${yaw}: the room over the crown`).toBeGreaterThanOrEqual(CROWN)
     }
   })
 
-  it('with a key, which points nowhere, goes straight to the middle of the glass, which then stands whole in a page of 16 to 9', () => {
+  it('with a key, which points nowhere, goes straight to its aim over the middle of the glass, and the crown has its room in a page of 16 to 9', () => {
     const hd = config.formats.hd
     const zoom = new Zoom()
     const rig = far(hd.width, hd.height)
@@ -561,23 +667,65 @@ describe('the wheel: the way there', () => {
     zoom.ask(100)
     for (let i = 0; i < 300; i++) zoom.tick(1 / 60)
     const near = zoom.rig(rig, hd.width / hd.height, hd.height)
-    expect(ZOOM.aimHeightMm).toBe(sphereCentreHeightMm)
+    expect(ZOOM.aimHeightMm).toBe(sphereCentreHeightMm + ZOOM.crownMm)
+    expect(ZOOM.crownMm).toBeGreaterThan(0)
     expect(near.aimHeightMm).toBe(ZOOM.aimHeightMm)
     expect(near.aimXMm).toBe(0)
     expect(near.aimZMm).toBe(0)
     expect(near.distanceMm).toBe(ZOOM.nearestMm)
-    for (const [w, h] of [[1280, 720], [1920, 1080]] as const) {
+    for (const [w, h] of SIXTEEN_NINE) {
       const key = new Zoom()
       const from = far(w, h)
       key.rig(from, w / h, h)
       key.ask(100)
       for (let i = 0; i < 300; i++) key.tick(1 / 60)
       const glass = glassOn(key.rig(from, w / h, h), w, h)
-      // The glass is whole, with the same air over it as under its lowest point, and nearly as high as the page.
-      expect(glass.cy - glass.r, `${w} x ${h}`).toBeGreaterThan(0)
-      expect(glass.cy - glass.r, `${w} x ${h}`).toBeCloseTo(h - (glass.cy + glass.r), 6)
+      // The glass is nearly as high as the page. Its crown keeps the room the page gives it at the farthest stop, and
+      // its lowest point, which stands in the base and is not seen, lies a hundredth of the page under the edge at most.
+      expect((glass.cy - glass.r) / h, `${w} x ${h}`).toBeGreaterThanOrEqual(CROWN)
+      expect((glass.cy - glass.r) / h, `${w} x ${h}`).toBeLessThan(0.05)
+      expect((glass.cy + glass.r - h) / h, `${w} x ${h}`).toBeLessThan(0.01)
       expect((2 * glass.r) / h, `${w} x ${h}`).toBeGreaterThan(0.95)
     }
+  })
+
+  // Aimed at the middle of the glass the nearest stop left the crown 12 px at 720 px of height and 18 px at 1080, and a
+  // pointer below the middle took even that: the crown read as crowded against the edge of the page.
+  it('keeps the crown of the glass clear room at the nearest stop at 1280 x 720 and at 1920 x 1080, at every turn and tilt, wherever the pointer was', () => {
+    let least = Infinity
+    let leastOnWay = Infinity
+    for (const [w, h] of SIXTEEN_NINE) {
+      const a = w / h
+      // What the page's own framing leaves over the crown at the farthest stop: the nearest stop is not far under it.
+      const own = glassOn(far(w, h), w, h)
+      const ownRoom = (own.cy - own.r) / h
+      for (const yaw of yaws) {
+        for (const pitch of pitches) {
+          const rig = far(w, h, yaw, pitch)
+          for (const at of [null, ...pointers(a)]) {
+            const zoom = new Zoom()
+            const seen = comeNear(zoom, rig, w, h, at)
+            expect(zoom.share).toBe(1)
+            const glass = glassOn(seen.at(-1)!, w, h)
+            const room = (glass.cy - glass.r) / h
+            least = Math.min(least, room)
+            expect(room, `${w} x ${h} yaw ${yaw} pitch ${pitch} pointer ${at}`).toBeGreaterThanOrEqual(CROWN)
+            // On the way there from the farthest stop the distance goes by its ratio and the aim by the share, and the
+            // crown comes nearer the edge than at either stop, most in a view tilted as far as the page lets it be.
+            for (const r of seen) {
+              const g = glassOn(r, w, h)
+              leastOnWay = Math.min(leastOnWay, (g.cy - g.r) / h)
+            }
+          }
+        }
+      }
+      expect(ownRoom, `${w} x ${h}: the page’s own`).toBeGreaterThan(CROWN)
+      expect(ownRoom - CROWN, `${w} x ${h}: the page’s own`).toBeLessThan(0.006)
+    }
+    expect(least).toBeGreaterThanOrEqual(CROWN)
+    expect(least).toBeLessThan(0.05)
+    // Never as near the edge as the nearest stop stood before, 1.7 hundredths: 2.7 at the least, at the highest tilt.
+    expect(leastOnWay).toBeGreaterThanOrEqual(0.025)
   })
 })
 
