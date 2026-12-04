@@ -1,12 +1,18 @@
 # Item 285, and after it the pre-loader: how the live page loads where a graphics card may draw.
-# Each job builds the page at one commit on a hosted Mac, opens it in the installed Chrome and reads, at the page's
-# plain quality: the renderer the browser reports, the browser's first paint, the first picture, the mark "ready",
-# the beginning and the end of the reveal, each step the pre-loader names, and every stand of 200 ms and more with
-# the step named then. No press is sent before the reveal: a page behind a pre-loader keeps its controls out of
-# reach until then. After "ready", the reveal and 3 s more one real press on SHAKE is sent and read to its landing.
-# Three pages: the head with the pre-loader at its plain address, the same head with season=fall, and main at its
-# plain address, the page without a pre-loader. Each is loaded twice, the first time in a browser just begun.
-# Then each is loaded once more with every long call of the card named, so that a stand can be called by what it is.
+# Each job is ONE hosted Mac for both pages. It builds main, the page without a pre-loader, and the page with the
+# pre-loader, each at its commit, and loads them in the installed Chrome in the order main, pre-loader, main,
+# pre-loader, each in a browser just begun: two jobs do not get the same machine, only pages read on one machine can
+# be held against each other, and a machine that tires shows in both. Then each page is loaded once more with the
+# browser asked to write all it has. Two jobs read the plain address, one the address with season=fall.
+# Read of every load, at the page's plain quality: the renderer the browser reports, the browser's first paint, the
+# first picture, the mark "ready", the beginning and the end of the reveal, each step the pre-loader names, and every
+# stand of 200 ms and more with the step named then. No press is sent before the reveal: a page behind a pre-loader
+# keeps its controls out of reach until then. After "ready", the reveal and 3 s more one real press on SHAKE is sent
+# and read to its landing.
+# A page may lose its picture. The tool keeps who took it, a call of the page or the browser's own word, and when;
+# each document of a load with its own story, so the loads the page makes by itself; the requests that failed; and a
+# shot of the page 2 s and 10 s after each loss and at the end of every load. What the browser itself wrote while it
+# ran is kept beside each reading (words-*.log). A load whose picture stays gone is ended after 60 s.
 # The reading is done by tools/item285b/measure.mjs, which changes nothing of the page.
 # It starts by hand, and on every push to agent/p6-steps-285b: the branch is for this measure. It has no timer and
 # never starts on main. Every job ends green whatever happens: a red run sends a mail. What a job read is the step
@@ -25,15 +31,15 @@ jobs:
   measure:
     name: ${{ matrix.page.name }} macos-latest
     runs-on: macos-latest
-    timeout-minutes: 60
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        # The page a job reads: its name, the commit it is built at, and the season its address names (plain: none).
+        # A job: its name, the season its addresses name (plain: none), and the commits of the two pages it builds.
         page:
-          - { name: loader-plain, head: 527ffa28d680f4f0cf12aa348802d0b9b5690f6d, season: plain }
-          - { name: loader-fall, head: 527ffa28d680f4f0cf12aa348802d0b9b5690f6d, season: fall }
-          - { name: main-plain, head: 15be4d728f47a738b4eda02eecfd23019a15d02f, season: plain }
+          - { name: one-plain, season: plain, main: 15be4d728f47a738b4eda02eecfd23019a15d02f, loader: 527ffa28d680f4f0cf12aa348802d0b9b5690f6d }
+          - { name: one-fall, season: fall, main: 15be4d728f47a738b4eda02eecfd23019a15d02f, loader: 527ffa28d680f4f0cf12aa348802d0b9b5690f6d }
+          - { name: one-plain-b, season: plain, main: 15be4d728f47a738b4eda02eecfd23019a15d02f, loader: 527ffa28d680f4f0cf12aa348802d0b9b5690f6d }
     steps:
       - name: the tool of this push
         continue-on-error: true
@@ -44,63 +50,117 @@ jobs:
           sparse-checkout: |
             tools/item285b
 
-      - name: the page at the commit to be measured
+      - name: the page of main at its commit
         continue-on-error: true
         uses: actions/checkout@v4
         with:
-          ref: ${{ matrix.page.head }}
-          path: page
+          ref: ${{ matrix.page.main }}
+          path: page-main
+          persist-credentials: false
+
+      - name: the page with the pre-loader at its commit
+        continue-on-error: true
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.page.loader }}
+          path: page-loader
           persist-credentials: false
 
       - name: the machine
         continue-on-error: true
         timeout-minutes: 5
         shell: bash
-        working-directory: page
         run: |
-          mkdir -p out/work/item285b
+          mkdir -p out
           {
             echo "machine: macOS $(sw_vers -productVersion || true), $(sysctl -n machdep.cpu.brand_string || true), $(sysctl -n hw.ncpu || true) processors, $(sysctl -n hw.memsize || true) bytes of memory, model $(sysctl -n hw.model || true)"
-            echo "graphics: $(system_profiler SPDisplaysDataType | grep -E 'Chipset Model|Vendor|VRAM|Metal|Resolution|Display Type' | sed -e 's/^ *//' | tr '\n' ';' || true)"
             echo "installed: $('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' --version || true)"
-          } 2>&1 | tee out/work/item285b/machine.txt
+            echo "memory at the beginning: $(memory_pressure | tail -n 1 || true)"
+          } 2>&1 | tee out/machine.txt
+          system_profiler SPDisplaysDataType > out/graphics.txt 2>&1 || true
+          head -n 40 out/graphics.txt || true
 
-      - name: install and build
+      - name: install and build, main
         continue-on-error: true
-        timeout-minutes: 20
+        timeout-minutes: 15
         shell: bash
-        working-directory: page
+        working-directory: page-main
         run: |
-          mkdir -p out/work/item285b
-          echo "tree ${{ matrix.page.name }}, commit $(git rev-parse HEAD), machine ${ImageOS:-} ${ImageVersion:-} $(uname -sm), node $(node --version)" | tee out/work/item285b/tree.txt
+          echo "tree main, commit $(git rev-parse HEAD), machine ${ImageOS:-} ${ImageVersion:-} $(uname -sm), node $(node --version)" | tee ../out/tree-main.txt
           npm ci --no-audit --no-fund
           npm run build
-          echo "built: $(cat dist/build.json)" | tee -a out/work/item285b/tree.txt
-
-      - name: the measure
-        continue-on-error: true
-        timeout-minutes: 25
-        shell: bash
-        working-directory: page
-        run: |
+          echo "built: $(cat dist/build.json)" | tee -a ../out/tree-main.txt
           mkdir -p tools/item285b
           cp ../_measure/tools/item285b/measure.mjs tools/item285b/measure.mjs
-          node tools/item285b/measure.mjs --dist dist --name "${{ matrix.page.name }}-${{ runner.os }}" --local --seasons ${{ matrix.page.season }} --qualities plain --presses after,after --limit 600
 
-      - name: the pieces by name
+      - name: install and build, the pre-loader
+        continue-on-error: true
+        timeout-minutes: 15
+        shell: bash
+        working-directory: page-loader
+        run: |
+          echo "tree loader, commit $(git rev-parse HEAD), machine ${ImageOS:-} ${ImageVersion:-} $(uname -sm), node $(node --version)" | tee ../out/tree-loader.txt
+          npm ci --no-audit --no-fund
+          npm run build
+          echo "built: $(cat dist/build.json)" | tee -a ../out/tree-loader.txt
+          mkdir -p tools/item285b
+          cp ../_measure/tools/item285b/measure.mjs tools/item285b/measure.mjs
+
+      - name: the loads, main and the pre-loader in turn, each in a browser just begun
+        continue-on-error: true
+        timeout-minutes: 23
+        shell: bash
+        env:
+          DEBUG: pw:browser
+        run: |
+          set +e
+          out="$PWD/out"
+          n=0
+          for which in main loader main loader; do
+            n=$((n+1))
+            cd "page-$which"
+            node tools/item285b/measure.mjs --dist dist --name "$n-$which-${{ matrix.page.name }}" --local --seasons ${{ matrix.page.season }} --qualities plain --presses after --limit 300 --out "$out" 2> "$out/words-$n-$which.log"
+            echo "load $n, $which: the tool ended with $?"
+            cd ..
+          done
+
+      - name: once more each, the browser writing all it has
         continue-on-error: true
         timeout-minutes: 12
         shell: bash
-        working-directory: page
+        env:
+          DEBUG: pw:browser
+          MEASURE_ARGS: --enable-logging=stderr
         run: |
-          node tools/item285b/measure.mjs --dist dist --name "pieces-${{ matrix.page.name }}-${{ runner.os }}" --local --seasons ${{ matrix.page.season }} --qualities plain --presses after --limit 600 --pieces
+          set +e
+          out="$PWD/out"
+          n=4
+          for which in main loader; do
+            n=$((n+1))
+            cd "page-$which"
+            node tools/item285b/measure.mjs --dist dist --name "$n-$which-${{ matrix.page.name }}" --local --seasons ${{ matrix.page.season }} --qualities plain --presses after --limit 300 --out "$out" 2> "$out/words-$n-$which.log"
+            echo "load $n, $which: the tool ended with $?"
+            cd ..
+          done
 
       - name: what was read
         if: always()
         continue-on-error: true
         shell: bash
-        working-directory: page
-        run: cat out/work/item285b/*.txt
+        run: |
+          set +e
+          echo "memory at the end: $(memory_pressure | tail -n 1)" | tee -a out/machine.txt
+          echo "===== the machine, once"
+          cat out/machine.txt
+          grep -h "^renderer" out/*.txt | sort | uniq -c
+          echo "===== the readings"
+          cat out/tree-*.txt out/[0-9]*.txt
+          for f in out/words-*.log; do
+            echo "===== what the browser wrote, $f, $(wc -l < "$f") lines; those that name the card, a loss or a fault:"
+            grep -iE 'gpu|metal|context|lost|crash|exited|fatal|killed|memory|blocked' "$f" | grep -v '<launching>' | cut -c1-400 | head -n 60
+          done
+          ls -l out
+          exit 0
 
       - name: the files
         if: always()
@@ -108,6 +168,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.page.name }}-${{ runner.os }}
-          path: page/out/work/item285b
+          path: out
           if-no-files-found: warn
           retention-days: 14

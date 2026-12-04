@@ -1,5 +1,5 @@
 // node tools/item285b/measure.mjs --dist <built page> --name <tag> [--local] [--seasons winter,spring|plain] [--qualities low,medium,plain]
-//      [--presses 5,30,ready|after|none] [--size 1280x720] [--limit 300] [--on] [--out out/work/item285b]
+//      [--presses 5,30,ready|after|none] [--size 1280x720] [--limit 300] [--on] [--fresh] [--out out/work/item285b]
 // Item 285, for measuring alone: nothing of the page is changed. Run from the root of a tree that has node_modules.
 // The built page of --dist is served here and loaded once for every season, quality and press, one load after the other.
 // Read by the page's own clock:
@@ -32,6 +32,15 @@
 // the first picture and for the whole time from the press to the landing.
 // Kept beside the stands: every time no frame came for 1 s and more and for three frames at rest. The picture can stand
 // while the thread is free, where the browser cannot draw.
+// A picture that is taken away: the browser's word that the context is lost or given back, each call of the page that
+// gives the picture up by the browser's own means (with the way down to the call), every document of the load (a page
+// that lost its picture may load itself once more), the requests that failed and each line the page said. A document's
+// story is told to this tool as it happens, so that a document the page replaces keeps its own. What is read at the end
+// is the last document. A load whose picture is gone for 60 s with no new document is ended there.
+// What stood on the screen: a shot of the page 2 s and 10 s after each loss, and one at the end of every load, after
+// everything else of the load is read (<name>-load<n>-lost<k>-2s.png, -10s.png, <name>-load<n>-end.png).
+// --fresh begins a new browser for every load. --lose <s> is for trying this tool alone: it takes the picture away
+// s seconds after the first picture, by the browser's own means. No measure uses it.
 import fs from 'node:fs'
 import path from 'node:path'
 import { isReadbackNotice, launch } from '../lib/browser.mjs'
@@ -57,6 +66,7 @@ const limitMs = Number(str('limit', '300')) * 1000
 const out = path.resolve(str('out', 'out/work/item285b'))
 const SETTLE_MS = 3000
 const AFTER_READY_MS = 2000
+const LOST_MS = 60000
 fs.mkdirSync(out, { recursive: true })
 
 const cfg = JSON.parse(fs.readFileSync(path.join(path.dirname(dist), 'config', 'showcase.json'), 'utf8'))
@@ -89,6 +99,12 @@ function watch([pieces, profile]) {
       return
     }
   }
+  // Each mark is kept here and told at once: the story of a document that the page replaces is not lost with it.
+  const mark = (at, name, value) => {
+    w.marks.push({ at, mark: name, value })
+    tell('story', { what: name, value })
+  }
+  if (window.top === window) tell('document', { href: location.href })
   let last = performance.now()
   let ticks = 0
   setInterval(() => {
@@ -280,6 +296,33 @@ function watch([pieces, profile]) {
       }
     }
   }
+  // A picture that is taken away. The browser's own word of it, and each call of the page that gives it up: the way
+  // down to that call says whose hand it was.
+  for (const type of ['webglcontextlost', 'webglcontextrestored'])
+    window.addEventListener(type, (e) => mark(Math.round(performance.now()), type === 'webglcontextlost' ? 'lost' : 'restored', e.isTrusted ? 'the browser' : 'an event the page made'), true)
+  const G = window.WebGL2RenderingContext?.prototype
+  if (G) {
+    const ask = G.getExtension
+    G.getExtension = function (name) {
+      const x = ask.call(this, name)
+      if (x && String(name) === 'WEBGL_lose_context' && !Object.hasOwn(x, 'loseContext')) {
+        try {
+          const lose = x.loseContext
+          x.loseContext = function () {
+            const way = String(new Error('way').stack ?? '')
+              .split('\n')
+              .slice(2, 8)
+              .map((l) => l.trim().replace(/^at /, '').replace(/https?:\/\/[^/]+\//g, ''))
+            mark(Math.round(performance.now()), 'lose', way.join(' < ').slice(0, 600))
+            return lose.call(this)
+          }
+        } catch {
+          // An object that cannot be watched is left as it is.
+        }
+      }
+      return x
+    }
+  }
   const getContext = HTMLCanvasElement.prototype.getContext
   HTMLCanvasElement.prototype.getContext = function (kind, ...rest) {
     const c = getContext.call(this, kind, ...rest)
@@ -309,16 +352,16 @@ function watch([pieces, profile]) {
       const at = Math.round(performance.now())
       const value = el.getAttribute(m.attributeName ?? '')
       if (m.attributeName === 'data-first-picture' || m.attributeName === 'data-made' || m.attributeName === 'data-detail' || m.attributeName === 'data-audio') {
-        w.marks.push({ at, mark: m.attributeName.slice(5), value })
+        mark(at, m.attributeName.slice(5), value)
         if (m.attributeName === 'data-first-picture') tell('first', {})
         if (m.attributeName === 'data-made' && value === 'ready') tell('ready', {})
       } else if (m.attributeName === 'data-live') {
         // The reveal begins: the page sets this mark on its canvas, and the canvas comes in.
-        w.marks.push({ at, mark: 'live', value })
+        mark(at, 'live', value)
         if (value !== null) tell('live', {})
       } else if (m.attributeName === 'data-pre' || m.attributeName === 'hidden') {
         // The pre-loader: shown by the page's first script, `on` while it works, `out` as it goes.
-        if (el.matches('.pre')) w.marks.push({ at, mark: 'pre', value: m.attributeName === 'hidden' ? (value === null ? 'shown' : 'hidden') : value })
+        if (el.matches('.pre')) mark(at, 'pre', m.attributeName === 'hidden' ? (value === null ? 'shown' : 'hidden') : value)
       } else if (m.attributeName === 'aria-disabled' && el.matches('[data-control="shake"]')) w.busy.push({ at, held: value === 'true' })
       else if (m.attributeName === 'aria-pressed' && value === 'true' && el.hasAttribute('data-season')) w.season.push({ at, season: el.getAttribute('data-season') })
     }
@@ -328,7 +371,7 @@ function watch([pieces, profile]) {
     if (canvas)
       new MutationObserver(() => {
         if (canvas.style.transition !== 'none' || w.marks.some((m) => m.mark === 'handed')) return
-        w.marks.push({ at: Math.round(performance.now()), mark: 'handed', value: getComputedStyle(canvas).opacity })
+        mark(Math.round(performance.now()), 'handed', getComputedStyle(canvas).opacity)
         tell('handed', {})
       }).observe(canvas, { attributes: true, attributeFilter: ['style'] })
     // The pre-loader, where the page has one: the step it shows, each time it changes, and the moment it is taken away.
@@ -337,13 +380,15 @@ function watch([pieces, profile]) {
     if (!pre || !step || !pre.parentNode) return
     const shown = () => {
       const text = step.textContent ?? ''
-      if (w.steps.at(-1)?.[1] !== text) w.steps.push([Math.round(performance.now()), text])
+      if (w.steps.at(-1)?.[1] === text) return
+      w.steps.push([Math.round(performance.now()), text])
+      tell('story', { what: 'step', value: text })
     }
     shown()
     new MutationObserver(shown).observe(step, { childList: true, characterData: true, subtree: true })
     const gone = new MutationObserver(() => {
       if (pre.isConnected) return
-      w.marks.push({ at: Math.round(performance.now()), mark: 'pre', value: 'gone' })
+      mark(Math.round(performance.now()), 'pre', 'gone')
       gone.disconnect()
     })
     gone.observe(pre.parentNode, { childList: true })
@@ -409,7 +454,10 @@ function ran(profile, beaconAt) {
   }
 }
 
+let loadsBegun = 0
+
 async function load(browser, base, season, quality, press) {
+  const loadNo = ++loadsBegun
   const asked = [quality === 'plain' ? '' : `quality=${quality}`, season === 'plain' ? '' : `season=${season}`].filter(Boolean)
   const query = asked.length ? `?${asked.join('&')}` : ''
   const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1 })
@@ -423,14 +471,63 @@ async function load(browser, base, season, quality, press) {
     if (args.profile === true && from === `${base}favicon.ico`) return
     if (m.type() === 'error' || m.type() === 'warning') messages.push(`${m.type()}: ${m.text()}${from ? ` (${from})` : ''}`)
   })
-  page.on('pageerror', (e) => counting && messages.push(`pageerror: ${e.message}`))
+  const clock = (wall) => new Date(wall).toISOString().slice(11, 23)
+  // What stood on the screen: a shot of the page, kept as a file beside the table.
+  const shots = []
+  let open = true
+  let losses = 0
+  const shot = async (tag) => {
+    if (!open) return
+    const file = `${name}-load${loadNo}-${tag}.png`
+    const wall = Date.now()
+    try {
+      await page.screenshot({ path: path.join(out, file), timeout: 25000 })
+      shots.push({ tag, file, utc: clock(wall), tookMs: Date.now() - wall })
+    } catch (error) {
+      shots.push({ tag, utc: clock(wall), failed: String(error?.message ?? error).split('\n')[0].slice(0, 200) })
+    }
+  }
+  // When the picture was last lost with no new document and no context given back since, by this tool's clock.
+  let lostAt = null
+  page.on('pageerror', (e) => {
+    if (!counting) return
+    messages.push(`pageerror: ${e.message}`)
+    if (/no WebGL2/.test(e.message)) lostAt = Date.now()
+  })
   const told = { first: null, ready: null, live: null, handed: null, rect: null }
   let sent = null
+  // The story of every document of this load as the page tells it, and what the browser says beside it.
+  const story = []
+  const said = []
+  const failedRequests = []
+  const navigations = []
+  page.on('console', (m) => counting && said.length < 400 && said.push({ wall: Date.now(), type: m.type(), text: m.text().slice(0, 300) }))
+  page.on('requestfailed', (q) => counting && failedRequests.length < 200 && failedRequests.push({ wall: Date.now(), url: q.url(), why: q.failure()?.errorText ?? '' }))
+  page.on('response', (s) => counting && s.status() >= 400 && failedRequests.length < 200 && failedRequests.push({ wall: Date.now(), url: s.url(), why: `answer ${s.status()}` }))
+  page.on('framenavigated', (f) => f === page.mainFrame() && navigations.push({ wall: Date.now(), url: f.url() }))
   await page.exposeBinding('__tell', (_source, text) => {
     const m = JSON.parse(text)
     const wall = m.origin + m.at
     if (m.kind === 'rect') told.rect = m.rect
-    else told[m.kind] ??= { wall, at: m.at, origin: m.origin }
+    else if (m.kind === 'document') {
+      // A new document: what was told belongs to the one before, and the new one has its own chance.
+      story.push({ origin: Math.round(m.origin), at: Math.round(m.at), what: 'document', value: m.href })
+      for (const k of Object.keys(told)) told[k] = null
+      lostAt = null
+    } else if (m.kind === 'story') {
+      story.push({ origin: Math.round(m.origin), at: Math.round(m.at), what: m.what, value: m.value })
+      if (m.what === 'lost') {
+        lostAt = Date.now()
+        const k = ++losses
+        for (const s of [2, 10]) void sleep(s * 1000).then(() => shot(`lost${k}-${s}s`)).catch(() => undefined)
+      }
+      if (m.what === 'restored') lostAt = null
+    } else {
+      // Only for trying this tool: the picture of every document is taken away so long after its first picture.
+      if (m.kind === 'first' && !told.first && typeof args.lose === 'string')
+        void sleep(Number(args.lose) * 1000).then(() => page.evaluate(() => document.querySelector('canvas')?.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext()).catch(() => undefined))
+      told[m.kind] ??= { wall, at: m.at, origin: m.origin }
+    }
   })
   await page.addInitScript(watch, [args.pieces === true, args.profile === true])
   const cdp = await context.newCDPSession(page)
@@ -451,7 +548,8 @@ async function load(browser, base, season, quality, press) {
   const began = Date.now()
   const beganUtc = utc()
   await page.goto(base + query, { waitUntil: 'commit' })
-  const over = () => Date.now() - began > limitMs
+  const lostForLong = () => lostAt !== null && Date.now() - lostAt > LOST_MS
+  const over = () => Date.now() - began > limitMs || lostForLong()
   const read = () =>
     page
       .evaluate(() => {
@@ -463,6 +561,8 @@ async function load(browser, base, season, quality, press) {
   // The season the page stands in when it is pressed: the one asked for, or at the plain address the one the page shows.
   let stoodIn = season === 'plain' ? null : season
   let stood = null
+  // The document the press was sent to, by its beginning: a page that loads itself anew is another document.
+  let pressedIn = null
   const whole = () => !!(told.ready && told.live && told.handed)
   while (!told.first && !over()) await sleep(20)
   if (told.first && press !== 'none') {
@@ -498,13 +598,21 @@ async function load(browser, base, season, quality, press) {
       mouse('mouseMoved', x, y)
       mouse('mousePressed', x, y, { button: 'left', buttons: 1, clickCount: 1 })
       sent = Date.now()
+      pressedIn = told.first?.origin ?? null
       await sleep(60)
       mouse('mouseReleased', x, y, { button: 'left', buttons: 0, clickCount: 1 })
       let freeFrom = null
       while (!over()) {
         const now = await read()
-        const sentAt = sent - told.first.origin
-        if (now) {
+        const sentAt = sent - (pressedIn ?? 0)
+        if (told.first?.origin !== pressedIn) {
+          // The page began a new document after the press: nothing more of this press can be read there.
+          if (whole()) {
+            await sleep(SETTLE_MS)
+            ended = 'a new document after the press, come in whole'
+            break
+          }
+        } else if (now) {
           const held = now.busy.find((b) => b.held && b.at >= sentAt - 50)
           const free = held && now.busy.at(-1) && !now.busy.at(-1).held
           if (free) {
@@ -526,6 +634,7 @@ async function load(browser, base, season, quality, press) {
       if (press === 'none') ended = 'the mark ready and 3 s'
     }
   }
+  if (ended === 'the limit' && lostForLong()) ended = 'the picture gone for 60 s with no new document'
   const got = await page
     .evaluate(() => {
       const nav = performance.getEntriesByType('navigation')[0]
@@ -543,6 +652,8 @@ async function load(browser, base, season, quality, press) {
       }
     })
     .catch(() => null)
+  await shot('end')
+  open = false
   // What the browser itself takes to make a sound context, the first and one more: the page's sound makes its own at the
   // first press. Only after a press, because a browser warns of one made before, and after everything else is read.
   counting = false
@@ -564,12 +675,26 @@ async function load(browser, base, season, quality, press) {
           .catch((error) => [{ failed: String(error?.message ?? error) }])
   const profile = profiling ? await cdp.send('Profiler.stop').then((r) => r.profile, () => null) : null
   await context.close()
-  if (!got) return { name, season, quality, pressAsked: press, query, beganUtc, failed: 'the page gave nothing back', messages }
+  const short = (url) => (url.startsWith(base) ? `/${url.slice(base.length)}` : url)
+  // Each document of the load with its own story, in its own ms.
+  const documents = []
+  for (const e of story) {
+    if (e.what === 'document') documents.push({ href: short(e.value), begunUtc: clock(e.origin), origin: e.origin, events: [] })
+    else (documents.find((d) => d.origin === e.origin) ?? documents.at(-1))?.events.push({ at: e.at, what: e.what, value: e.value })
+  }
+  const beside = {
+    documents,
+    navigations: navigations.map((x) => ({ utc: clock(x.wall), url: short(x.url) })),
+    failedRequests: failedRequests.map((x) => ({ utc: clock(x.wall), url: short(x.url), why: x.why })),
+    said: said.map((x) => ({ utc: clock(x.wall), type: x.type, text: x.text })),
+    shots,
+  }
+  if (!got) return { name, season, quality, pressAsked: press, query, beganUtc, endedUtc: utc(), endedBy: ended, failed: 'the page gave nothing back', messages, ...beside }
   const first = got.marks.find((m) => m.mark === 'first-picture')?.at ?? null
   const rel = (t) => (t === null || t === undefined || first === null ? null : Math.round(t - first))
   const ready = got.marks.find((m) => m.mark === 'made' && m.value === 'ready')?.at ?? null
   const detail = got.marks.find((m) => m.mark === 'detail' && m.value === 'ready')?.at ?? null
-  const sentByTool = sent === null || !told.first ? null : Math.round(sent - told.first.origin)
+  const sentByTool = sent === null || pressedIn === null || told.first?.origin !== pressedIn ? null : Math.round(sent - pressedIn)
   const down = sentByTool === null ? null : (got.downs.find((d) => d.on && d.at >= sentByTool - 50) ?? null)
   // the press's own time is the input's stamp, which the browser gives it when it comes in, however late the page takes it
   const sentAt = down ? down.stamp : sentByTool
@@ -736,6 +861,7 @@ async function load(browser, base, season, quality, press) {
     windows,
     soundContext: sound,
     messages,
+    ...beside,
   }
 }
 
@@ -769,9 +895,24 @@ const more = (r) => {
   return lines
 }
 
+/** The documents of a load, each with its own story, and the requests that failed. */
+const told = (r) => {
+  const lines = []
+  for (const [i, d] of (r.documents ?? []).entries()) {
+    const marks = d.events.filter((e) => e.what !== 'step').map((e) => `${e.what}${e.value === null ? ' taken away' : e.value === '' ? '' : ` ${e.value}`} at ${e.at}`)
+    const step = d.events.filter((e) => e.what === 'step').at(-1)
+    lines.push(`document ${i + 1} of ${r.documents.length}, ${d.href}, begun ${d.begunUtc}: ${marks.join('; ') || 'nothing told'}${step ? `; the last step named: "${step.value}" at ${step.at}` : ''}`)
+  }
+  for (const q of r.failedRequests ?? []) lines.push(`a request that failed, ${q.utc}: ${q.url} (${q.why})`)
+  for (const s of r.shots ?? []) lines.push(s.file ? `a shot of the page, ${s.tag}, asked for at ${s.utc}, taken in ${s.tookMs} ms: ${s.file}` : `a shot of the page, ${s.tag}, ${s.utc}, was not taken: ${s.failed}`)
+  if (r.browserVersion) lines.push(`the browser of this load: version ${r.browserVersion}; ended by ${r.endedBy ?? 'not read'}`)
+  return lines
+}
+
 const server = await serve({ dist, port: 0 })
 // A page that stands for long with a press waiting is not to be offered for closing by the browser.
-const browser = await launch({ local, extraArgs: ['--disable-hang-monitor', ...(process.env.MEASURE_ARGS ?? '').split(' ').filter(Boolean)] })
+const begin = () => launch({ local, extraArgs: ['--disable-hang-monitor', ...(process.env.MEASURE_ARGS ?? '').split(' ').filter(Boolean)] })
+let browser = await begin()
 const results = []
 const file = path.join(out, `${name}.json`)
 const table = path.join(out, `${name}.txt`)
@@ -782,13 +923,17 @@ for (const season of seasons) {
   for (const quality of qualities) {
     for (const press of presses) {
       let r
+      if (args.fresh === true && results.length) {
+        await browser.close().catch(() => undefined)
+        browser = await begin()
+      }
       try {
         r = await load(browser, server.url, season, quality, press)
       } catch (error) {
         r = { name, season, quality, pressAsked: press, failed: `the load threw: ${error?.message ?? error}`, messages: [] }
       }
       r.load = results.length + 1
-      r.browserVersion = version
+      r.browserVersion = typeof browser.version === 'function' ? browser.version() : 'not read'
       results.push(r)
       if (results.length === 1 && r.renderer) fs.appendFileSync(table, `renderer: ${r.renderer} · links aside: ${r.linksAside} · ${r.agent} · ${r.cores} processors\n`)
       if (r.failed || r.messages.length || (r.press && !r.press.right) || (press !== 'none' && !r.press)) failed++
@@ -796,7 +941,7 @@ for (const season of seasons) {
       console.log(text)
       fs.appendFileSync(table, `${text}\n`)
       for (const m of r.messages ?? []) fs.appendFileSync(table, `    message: ${m}\n`)
-      for (const l of more(r)) fs.appendFileSync(table, `    ${l}\n`)
+      for (const l of [...more(r), ...told(r)]) fs.appendFileSync(table, `    ${l}\n`)
       if (args.pieces === true || args.profile === true)
         for (const x of r.stands ?? []) {
           const card = x.cardMs === undefined ? '' : `: calls of the card ${x.cardMs} ms${x.longest.length ? `; ${x.longest.join('; ')}` : ''}`
