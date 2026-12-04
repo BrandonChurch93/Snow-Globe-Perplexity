@@ -12,7 +12,14 @@ import type { Stage } from '../core/stage'
  *  - the first frame draws nothing and only notes what it would have drawn (`record`),
  *  - that list is given to the GPU by the stage's own `give`, a step at a time,
  *  - and every turn the stage waits for is one of the page's own tasks, not a frame: the work goes on as fast as the
- *    machine allows, with room for the browser to paint the loader between two slices.
+ *    machine allows, with room for the browser to paint the loader between two slices,
+ *  - and no slice is begun before the graphics device is through with the one before it (`stands`). What a slice gives
+ *    the device is done there after the slice has ended: a program is compiled and linked, a picture is taken, a mesh
+ *    is drawn, and where the browser draws with the processor a whole frame is drawn. The next call that needs an
+ *    answer of the device waits for all of it with the page's thread: the longest stand of the script in a load was
+ *    such a wait, seconds long, in the first draw after the page's first picture. So a fence is set in the device's
+ *    queue behind each slice and looked at between the page's tasks, never waited for. The thread stays free for the
+ *    loader meanwhile, and what one call still waits for is its own work alone.
  *
  * The stage's file is not changed for it. Its three members used here are private to it and are reached by name;
  * tests/loader.test.ts holds each of them to the form it has there, and where one is not found the loader falls back
@@ -66,6 +73,38 @@ interface Renderer {
   /** three's: the programs of what is handed to it, linked aside; over when they are ready. */
   compileAsync?: (...args: unknown[]) => Promise<unknown>
   extensions?: { has(name: string): boolean }
+  getContext?: () => unknown
+}
+
+/** The queue of the graphics device, as far as the loader looks at it: a fence in it, and whether the device has come to the fence (WebGL 2). */
+export interface Queue {
+  fenceSync(condition: number, flags: number): unknown
+  clientWaitSync(sync: unknown, flags: number, timeout: number): number
+  deleteSync(sync: unknown): void
+  flush(): void
+  readonly SYNC_GPU_COMMANDS_COMPLETE: number
+  readonly TIMEOUT_EXPIRED: number
+}
+
+/**
+ * How long a turn stands for the device at one fence. A device that has not come to a fence by then is not waited for
+ * any longer: the work goes on as it did before there were fences, and the next call that needs an answer waits for
+ * the rest. Half of what the loader gives a page in which nothing moves (src/loader/index.ts), so that a slow device
+ * is never taken for a load that cannot end.
+ */
+export const FENCE_MS = 30_000
+
+/** A page nobody looks at is given its timers a second apart, and has no loader to keep in motion: its work is not held at a fence. */
+const unseen = (): boolean => typeof document !== 'undefined' && document.visibilityState === 'hidden'
+
+const queueOf = (renderer: Renderer): Queue | null => {
+  try {
+    const gl = renderer.getContext?.() as Partial<Queue> | null | undefined
+    const fn = (v: unknown): boolean => typeof v === 'function'
+    return gl && fn(gl.fenceSync) && fn(gl.clientWaitSync) && fn(gl.deleteSync) && fn(gl.flush) ? (gl as Queue) : null
+  } catch {
+    return null
+  }
 }
 
 /** The browser links programs aside, off the page's thread (src/scene/stage.ts, `give`). */
@@ -168,6 +207,14 @@ export class Warm {
   private readonly waiting: (() => void)[] = []
   private readonly channel: MessageChannel | null
   private plan: { name: string; steps: Plan } | null = null
+  /** The device's queue, where the browser has fences. */
+  private queue: Queue | null
+  /** Something was given to the device since the last fence. */
+  private gave = false
+  /** The fence the turn that is due stands at, and since when. */
+  private fence: { sync: unknown; at: number } | null = null
+  /** How long turns have stood at fences, in all. That time is the device's: no turn counts it as its own wait. */
+  private stood = 0
   /** The lists of triangles the hands have sent. */
   private readonly lists = new Map<List, Sent>()
   private draws = 0
@@ -188,6 +235,7 @@ export class Warm {
   ) {
     this.inner = stage as unknown as Inner
     this.renderer = gfx.renderer as unknown as Renderer
+    this.queue = queueOf(this.renderer)
     this.channel = typeof MessageChannel === 'function' ? new MessageChannel() : null
     this.recorded = new Promise((resolve) => (this.noted = resolve))
     this.pictured = new Promise((resolve) => (this.drew = resolve))
@@ -200,11 +248,14 @@ export class Warm {
   turn(name?: string): Promise<Turn> {
     return new Promise((resolve) => {
       const from = performance.now()
+      const stood = this.stood
       this.waiting.push(() => {
         // A page that lost its picture gives no turn: what waits for one waits for good, as with the stage's own.
         if (this.host.lost()) return
         this.host.worked(name)
-        resolve({ waited: performance.now() - from, frame: null })
+        // What a turn stood for the device is not its wait: a making spends a share of its wait in one slice
+        // (src/scene/steps.ts), and seconds at a fence would make that slice a stand of its own.
+        resolve({ waited: Math.max(0, performance.now() - from - (this.stood - stood)), frame: null })
       })
       if (this.waiting.length === 1) this.post()
     })
@@ -216,8 +267,63 @@ export class Warm {
   }
 
   private next(): void {
+    if (this.stands()) return
     this.waiting.shift()?.()
     if (this.waiting.length) this.post()
+  }
+
+  /**
+   * Whether the turn that is due stands for the graphics device. Where the device was given something since the last
+   * fence, a fence is set behind it and sent; the turn is given once the device has come to the fence. The fence is
+   * looked at and never waited for: one look a task, as a browser allows, the first with the page's next task and the
+   * others by its timers, which a browser spaces some milliseconds apart by itself once they follow one another.
+   */
+  private stands(): boolean {
+    const q = this.queue
+    if (!q || !this.hooked) return false
+    const now = performance.now()
+    if (!this.fence) {
+      if (!this.gave) return false
+      this.gave = false
+      if (unseen()) return false
+      try {
+        const sync = q.fenceSync(q.SYNC_GPU_COMMANDS_COMPLETE, 0)
+        if (!sync) return false
+        q.flush()
+        this.fence = { sync, at: now }
+      } catch {
+        // A device that sets no fence is asked for none again.
+        this.queue = null
+        return false
+      }
+      this.post()
+      return true
+    }
+    let through = true
+    try {
+      through = q.clientWaitSync(this.fence.sync, 0, 0) !== q.TIMEOUT_EXPIRED
+    } catch {
+      this.queue = null
+    }
+    if (!through && now - this.fence.at < FENCE_MS && !this.host.lost() && !unseen()) {
+      setTimeout(() => this.next(), 0)
+      return true
+    }
+    this.clear(now)
+    return false
+  }
+
+  /** The fence is taken out of the device's queue. */
+  private clear(now = performance.now()): void {
+    const fence = this.fence
+    if (!fence) return
+    this.fence = null
+    this.stood += now - fence.at
+    try {
+      this.queue?.deleteSync(fence.sync)
+    } catch {
+      // A device that has lost its queue has lost the fence with it.
+    }
   }
 
   /** The seasons' sets are watched as they are built. This needs nothing of the stage but its public `prepare`. */
@@ -273,6 +379,8 @@ export class Warm {
         const is = owed(d)
         // The step that follows draws it, and its list goes with that draw as it is written now.
         if (is) this.note(name, d)
+        // And the device is given it: the turn after this slice stands until the device is through with it.
+        if (is) this.gave = true
         return is
       }
       const over = (): void => {
@@ -286,6 +394,7 @@ export class Warm {
     }
 
     renderer.initTexture = (texture) => {
+      this.gave = true
       const plan = this.plan
       if (plan) {
         plan.steps.picture()
@@ -331,6 +440,8 @@ export class Warm {
         this.noted?.()
         return
       }
+      // A frame that is drawn: the device is given all of it, and where it draws with the processor it is at it for seconds.
+      this.gave = true
       draw.apply(stage, args)
       if (this.draws === 2) this.drew?.()
     }
@@ -427,6 +538,7 @@ export class Warm {
       const asked = (d: Drawn): boolean => {
         steps.asked(d)
         this.note(name, d)
+        this.gave = true
         told((before + meshes.length * steps.fraction) / all)
         return true
       }
@@ -449,6 +561,9 @@ export class Warm {
     own.prepare = undefined
     if (!this.hooked) return
     this.hooked = false
+    // A turn that stands at a fence is given at the next look: the loader has gone, and nothing is held for it.
+    this.clear()
+    this.gave = false
     delete mine.give
     delete mine.turnFor
     delete mine.drawSample

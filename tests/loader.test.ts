@@ -8,9 +8,9 @@ import type { AudioIndex } from '../src/core/bridge'
 import { Governor, GOVERN } from '../src/core/quality'
 import { giveUp } from '../src/loader/host'
 import { begin, type Attached, type PageHost, type Pre } from '../src/loader/index'
-import { adopt, ARC, build, CSS, FACE, GO_MS, HALF_TURN, html as loaderHtml, ID, STEPS, stepText, TURN_MS, turnsOf, WORDS } from '../src/loader/look'
+import { adopt, ARC, build, CSS, FACE, GO_MS, HALF_TURN, html as loaderHtml, ID, RUN, STEPS, stepText, TURN_MS, turnsOf, WORDS } from '../src/loader/look'
 import { Bytes, expectedFiles, Frames, OPENING, OPENING_SEASONS, PROBE, Progress, SEASON, shownOf, WEIGHTS } from '../src/loader/progress'
-import { Plan, STEP, Warm, type Drawn } from '../src/loader/warm'
+import { FENCE_MS, Plan, STEP, Warm, type Drawn, type Queue } from '../src/loader/warm'
 
 /**
  * The pre-loader of the page a visitor opens (src/loader). What it shows never runs backwards, nothing of it is left
@@ -832,6 +832,240 @@ describe('the progress', () => {
   })
 })
 
+describe('the fence behind each slice of work for the graphics device', () => {
+  /** The device's queue, as far as the loader looks at it: the test says when the device has come to a fence. */
+  const queue = () => {
+    const q = {
+      SYNC_GPU_COMMANDS_COMPLETE: 0x9117,
+      TIMEOUT_EXPIRED: 0x911b,
+      set: 0,
+      flushed: 0,
+      looks: 0,
+      deleted: [] as unknown[],
+      through: false,
+      waits: [] as number[][],
+      fenceSync(condition: number, flags: number): unknown {
+        expect([condition, flags]).toEqual([q.SYNC_GPU_COMMANDS_COMPLETE, 0])
+        q.through = false
+        return { fence: ++q.set }
+      },
+      clientWaitSync(_sync: unknown, flags: number, timeout: number): number {
+        q.looks++
+        q.waits.push([flags, timeout])
+        return q.through ? 0x911a : q.TIMEOUT_EXPIRED
+      },
+      deleteSync(sync: unknown): void {
+        q.deleted.push(sync)
+      },
+      flush(): void {
+        q.flushed++
+      },
+    }
+    return q
+  }
+  const made = (q: Queue | null, lost = { gone: false }) => {
+    const drawn: unknown[][] = []
+    const renderer = { render: (..._args: unknown[]) => void drawn.push([]), initTexture: (_t: unknown) => undefined, autoClear: true, ...(q ? { getContext: () => q } : {}) }
+    const scene = mesh()
+    const stage = {
+      // A hand of two slices: it asks whether each mesh is owed, and waits for a turn after each.
+      async give(name: string, ms: Drawn[], _first: unknown[], _on: () => boolean, owed: (d: Drawn) => boolean): Promise<void> {
+        for (const d of ms) {
+          owed(d)
+          await (stage as unknown as { turnFor(n: string): Promise<{ waited: number }> }).turnFor(name).then((t) => waits.push(t.waited))
+        }
+      },
+      turnFor: async () => ({ waited: 0, frame: 1 }),
+      // A frame of the stage: one pass of the renderer.
+      drawSample: (..._args: unknown[]) => renderer.render(scene, { layers: {} }),
+    }
+    const waits: number[] = []
+    const worked: (string | undefined)[] = []
+    const warm = new Warm({ renderer } as never, stage as never, { season: OPEN, kinds: () => 1, pictures: () => [], lost: () => lost.gone, given: () => undefined, built: () => undefined, worked: (n) => worked.push(n) })
+    return { warm, stage, renderer, waits, worked, drawn }
+  }
+
+  it('gives no turn before the device is through with what the slice gave it, and looks at the fence without ever waiting for it', async () => {
+    const q = queue()
+    const { warm, stage, waits, worked } = made(q as unknown as Queue)
+    expect(warm.hook()).toBe(true)
+    const hand = stage.give('spring', [mesh(), mesh()], [], () => true, () => true)
+    await settle()
+    // The first slice asked for a mesh: a fence stands behind it, it was sent, and the turn is not given.
+    expect([q.set, q.flushed]).toEqual([1, 1])
+    expect(worked).toEqual([])
+    expect(q.looks).toBeGreaterThan(1)
+    // Every look returns at once: no flag that sends, and no time to wait.
+    expect(new Set(q.waits.map((w) => w.join())).size).toBe(1)
+    expect(q.waits[0]).toEqual([0, 0])
+    expect(q.deleted).toEqual([])
+    // The device comes to the fence: the fence is taken out, the turn is given, and the next slice sets its own.
+    q.through = true
+    await settle()
+    expect(worked).toEqual(['spring'])
+    expect(q.deleted).toEqual([{ fence: 1 }])
+    expect([q.set, q.flushed]).toEqual([2, 2])
+    q.through = true
+    await hand
+    expect(worked).toEqual(['spring', 'spring'])
+    expect(q.deleted).toEqual([{ fence: 1 }, { fence: 2 }])
+    expect(waits).toHaveLength(2)
+    warm.unhook()
+  })
+
+  it('sets no fence behind a slice that gave the device nothing, and none where the browser has no fences', async () => {
+    const q = queue()
+    const a = made(q as unknown as Queue)
+    a.warm.hook()
+    // A mesh that is not owed is not given: the turn after it is a plain task of the page.
+    await a.stage.give('spring', [mesh(), mesh()], [], () => true, () => false)
+    expect(q.set).toBe(0)
+    expect(a.worked).toEqual(['spring', 'spring'])
+    // A turn of a making (no hand at work) likewise.
+    await a.warm.turn('summer')
+    expect(q.set).toBe(0)
+    a.warm.unhook()
+    // A browser without fences (WebGL 1), and a renderer that has no context to give: turns as before.
+    for (const none of [null, {} as Queue]) {
+      const b = made(none)
+      b.warm.hook()
+      await b.stage.give('spring', [mesh()], [], () => true, () => true)
+      expect(b.worked).toEqual(['spring'])
+      b.warm.unhook()
+    }
+  })
+
+  it('counts a picture sent and a frame drawn as work for the device, and the frame that is only noted as none', async () => {
+    const q = queue()
+    const { warm, stage, renderer, drawn } = made(q as unknown as Queue)
+    warm.hook()
+    // The first frame of a page that paints is noted, not drawn: nothing went to the device.
+    stage.drawSample(0, 0, null)
+    expect(drawn).toHaveLength(0)
+    await warm.turn()
+    expect(q.set).toBe(0)
+    // The next is drawn: the turn after it stands at a fence.
+    stage.drawSample(0, 0, null)
+    expect(drawn).toHaveLength(1)
+    let given = false
+    void warm.turn().then(() => (given = true))
+    await settle()
+    expect([q.set, given]).toEqual([1, false])
+    q.through = true
+    await settle()
+    expect(given).toBe(true)
+    // And a picture sent.
+    renderer.initTexture({})
+    given = false
+    void warm.turn().then(() => (given = true))
+    await settle()
+    expect([q.set, given]).toEqual([2, false])
+    q.through = true
+    await settle()
+    expect(given).toBe(true)
+    warm.unhook()
+  })
+
+  it('does not count the stand at a fence as the wait of a turn, so that no making takes a long slice for it', async () => {
+    const q = queue()
+    const { warm, stage } = made(q as unknown as Queue)
+    let clock = 1000
+    vi.spyOn(performance, 'now').mockImplementation(() => clock)
+    warm.hook()
+    stage.drawSample(0, 0, null)
+    stage.drawSample(0, 0, null)
+    const turn = warm.turn('summer')
+    await settle()
+    expect(q.set).toBe(1)
+    // The device is at the frame for four seconds.
+    clock += 4000
+    q.through = true
+    const { waited } = await turn
+    expect(waited).toBe(0)
+    // A turn that stood at no fence says how long it waited, as before.
+    const plain = warm.turn('summer')
+    clock += 7
+    expect((await plain).waited).toBe(7)
+    warm.unhook()
+  })
+
+  it('waits for a device no longer than its bound, holds nothing for a page nobody looks at, and gives every turn once the stage is given back', async () => {
+    // A device that never comes to the fence: the work goes on after the bound, as it did before there were fences.
+    const q = queue()
+    const a = made(q as unknown as Queue)
+    let clock = 0
+    vi.spyOn(performance, 'now').mockImplementation(() => clock)
+    a.warm.hook()
+    a.renderer.initTexture({})
+    let given = false
+    void a.warm.turn('spring').then(() => (given = true))
+    await settle()
+    expect(given).toBe(false)
+    clock += FENCE_MS - 1
+    await settle()
+    expect(given).toBe(false)
+    clock += 1
+    await settle()
+    expect(given).toBe(true)
+    expect(q.deleted).toEqual([{ fence: 1 }])
+    expect(FENCE_MS).toBeGreaterThanOrEqual(10_000)
+    a.warm.unhook()
+
+    // A page nobody looks at: its timers come a second apart, and it has no loader to keep in motion.
+    vi.stubGlobal('document', { visibilityState: 'hidden' })
+    const h = queue()
+    const b = made(h as unknown as Queue)
+    b.warm.hook()
+    b.renderer.initTexture({})
+    await b.warm.turn('spring')
+    expect(h.set).toBe(0)
+    b.warm.unhook()
+    vi.unstubAllGlobals()
+
+    // The stage is given back while a turn stands at a fence: the fence is taken out and the turn is given.
+    const u = queue()
+    const c = made(u as unknown as Queue)
+    c.warm.hook()
+    c.renderer.initTexture({})
+    given = false
+    void c.warm.turn('spring').then(() => (given = true))
+    await settle()
+    expect([u.set, given]).toEqual([1, false])
+    c.warm.unhook()
+    expect(u.deleted).toEqual([{ fence: 1 }])
+    await settle()
+    expect(given).toBe(true)
+
+    // A device that throws at a fence is asked for none again, and a page that lost its picture is not held.
+    const t = queue()
+    t.fenceSync = () => {
+      throw new Error('no fences')
+    }
+    const d = made(t as unknown as Queue)
+    d.warm.hook()
+    d.renderer.initTexture({})
+    await d.warm.turn('spring')
+    d.renderer.initTexture({})
+    await d.warm.turn('spring')
+    expect(d.worked).toEqual(['spring', 'spring'])
+    d.warm.unhook()
+  })
+
+  it('is set by the loader’s own turns alone: the page that is open sets none', () => {
+    const text = read('src/loader/warm.ts')
+    // One place sets a fence, and it is passed only while the stage is hooked.
+    expect(text.match(/\.fenceSync\(/g)).toHaveLength(1)
+    expect(text).toContain('if (!q || !this.hooked) return false')
+    // No look at a fence waits or sends: flags 0 and no time.
+    expect(text.match(/\.clientWaitSync\(/g)).toHaveLength(1)
+    expect(text).toContain('q.clientWaitSync(this.fence.sync, 0, 0)')
+    // Nothing of the loader calls for an answer of the device that would wait for it.
+    for (const file of LOADER_FILES) expect(read(file), file).not.toMatch(/\.finish\(\)|getSyncParameter|readPixels/)
+    // And nothing outside the loader sets one: the stage and the page that is open are as they were.
+    for (const file of ['src/scene/stage.ts', 'src/scene/steps.ts', 'src/app/app.ts', 'src/core/gl.ts']) expect(read(file), file).not.toMatch(/fenceSync|clientWaitSync/)
+  })
+})
+
 describe('the window of frames beside the governor', () => {
   it('closes at the very frames the governor’s closes at', () => {
     let seed = 11
@@ -1255,15 +1489,45 @@ describe('after the reveal', () => {
     expect(reduced).toContain('transition:none')
     expect(reduced).toContain('animation:none')
     // Every part that has a transition or an animation is named there.
-    for (const part of ['.pre-veil', '.pre-ring', '.pre-col', '.pre-half>i', '.pre-tip']) expect(reduced, part).toContain(part)
+    for (const part of ['.pre-veil', '.pre-ring', '.pre-col', '.pre-half>i', '.pre-tip', '.pre-run']) expect(reduced, part).toContain(part)
     // A browser carries a transform and an opacity on while the page's thread compiles: nothing else may move.
     const moving = [...CSS.matchAll(/transition:([^;}]+)/g)].map((m) => m[1]!.trim()).filter((t) => t !== 'none')
     expect(moving.length).toBeGreaterThan(0)
     for (const t of moving) for (const one of t.split(/,(?![^(]*\))/)) expect(one.trim(), t).toMatch(/^(opacity|transform) /)
     const frames = [...CSS.matchAll(/@keyframes ([a-z-]+)\{([^\n]*)\}/g)]
-    expect(frames.map((m) => m[1])).toEqual(['pre-breathe'])
-    for (const m of frames) expect(m[2]!.replace(/opacity:[0-9.]+/g, '').replace(/[0-9%,{}\s]/g, ''), m[1]).toBe('')
-    expect([...CSS.matchAll(/animation:([^;}]+)/g)].map((m) => m[1]!.trim()).filter((t) => t !== 'none')).toEqual(['pre-breathe 2600ms ease-in-out infinite'])
+    expect(frames.map((m) => m[1])).toEqual(['pre-breathe', 'pre-run'])
+    for (const m of frames) expect(m[2]!.replace(/opacity:[0-9.]+/g, '').replace(/transform:rotate\([0-9.]+deg\)/g, '').replace(/[0-9%,;{}\s]/g, ''), m[1]).toBe('')
+    expect([...CSS.matchAll(/animation:([^;}]+)/g)].map((m) => m[1]!.trim()).filter((t) => t !== 'none')).toEqual(['pre-breathe 2600ms ease-in-out infinite', `pre-run ${RUN.ms}ms cubic-bezier(.42,0,.58,1) infinite`])
+  })
+
+  it('keeps one part in motion without end by the sheet alone: no script moves the two lights, so none can hold them', () => {
+    const sheet = CSS.replace(/@media[\s\S]*$/, '')
+    // Both run for ever, each on a layer of its own that the browser carries on while the page's thread works.
+    const tip = /\.pre-tip>i\{([^}]*)\}/.exec(sheet)?.[1] ?? ''
+    const run = /\.pre-run\{([^}]*)\}/.exec(sheet)?.[1] ?? ''
+    expect(tip).toMatch(/animation:pre-breathe [0-9]+ms [^;]* infinite/)
+    expect(tip).toContain('will-change:opacity')
+    expect(run).toMatch(/animation:pre-run [0-9]+ms [^;]* infinite/)
+    expect(run).toContain('will-change:transform,opacity')
+    // The light runs the whole arc, from its beginning to its end, comes and goes by its opacity, and begins again.
+    const frames = /@keyframes pre-run\{([^\n]*)\}/.exec(sheet)?.[1] ?? ''
+    expect(frames).toContain('0%{transform:rotate(0deg);opacity:0}')
+    expect(frames).toContain(`100%{transform:rotate(${ARC.sweep}deg);opacity:0}`)
+    expect(frames).toMatch(/[0-9]+%\{opacity:1\}/)
+    expect(RUN.ms).toBeGreaterThanOrEqual(2000)
+    expect(RUN.ms).toBeLessThanOrEqual(5000)
+    // It is a node of the arc, written into the page with it and made with it where the page has none.
+    const p = page()
+    const look = build(p.doc as unknown as Document)
+    const ring = look.bar as unknown as El
+    expect(ring.children.map((c) => c.className)).toEqual(['pre-track', 'pre-run', 'pre-half pre-ha', 'pre-half pre-hb', 'pre-tip'])
+    expect(loaderHtml()).toContain('<i class="pre-run"><i></i></i>')
+    // And no line of the loader's script names it or the light at the arc's end's breath: there is nothing a busy script could stop.
+    for (const file of LOADER_FILES.filter((f) => !f.endsWith('look.ts'))) {
+      const text = read(file)
+      expect(text, file).not.toMatch(/pre-run|pre-breathe/)
+      expect(text, file).not.toMatch(/\.animate\(|getAnimations|animationPlayState|style\.animation/)
+    }
   })
 
   it('sets the number to the right in a box of one width, so that nothing steps aside when it gains a figure', () => {

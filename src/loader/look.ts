@@ -12,8 +12,10 @@
  * none of them the same nodes are made here (`build`).
  *
  * All that moves is a transform or an opacity, which a browser carries on while the page's thread works: the arc is two
- * half rings that turn, a small light at its end breathes, and the whole goes by its opacity as the canvas comes in. The
- * number says how much of the work is done and never how long it took.
+ * half rings that turn, a small light at its end breathes, a second light runs along the arc's track from its beginning
+ * to its end and begins again, and the whole goes by its opacity as the canvas comes in. The two lights are animations
+ * of the sheet alone, each on a layer of its own: no script moves them, so none can hold them, and for as long as the
+ * loader is up something in it is in motion. The number says how much of the work is done and never how long it took.
  *
  * The words are the owner's, in /root's order of them, and they are here and nowhere else in the source.
  */
@@ -77,6 +79,8 @@ export function turnsOf(turn: number): { a: string; b: string; tip: string } {
 }
 /** The share of the arc the first half ring draws. */
 export const HALF_TURN = 180 / ARC.sweep
+/** How long the light that runs along the track takes for one run, and how long its tail is, in degrees of the ring. */
+export const RUN = { ms: 3600, tail: 44 } as const
 /** The ids of the loader's nodes. */
 export const ID = { root: 'pre', sheet: 'pre-css', name: 'pre-name', ring: 'pre-ring', a: 'pre-a', b: 'pre-b', tip: 'pre-tip', number: 'pre-n', step: 'pre-step' } as const
 /** The face as the page carries it for the loader (vite.config.ts): the same file under a name of its own. */
@@ -102,6 +106,9 @@ export const CSS = `
 .pre-tip{inset:0;transform:rotate(0deg);transition:transform ${TURN_MS}ms linear;will-change:transform}
 .pre-tip>i{left:50%;top:0;width:.42em;height:.42em;margin:-.21em 0 0 -.21em;border-radius:50%;background:rgb(255 240 218);box-shadow:0 0 .7em .14em rgb(${GLOW}/.62);animation:pre-breathe 2600ms ease-in-out infinite;will-change:opacity}
 @keyframes pre-breathe{0%,100%{opacity:.45}50%{opacity:1}}
+.pre-run{inset:0;opacity:0;transform:rotate(0deg);animation:pre-run ${RUN.ms}ms cubic-bezier(.42,0,.58,1) infinite;will-change:transform,opacity}
+.pre-run>i{inset:0;border-radius:50%;background:conic-gradient(from -${RUN.tail}deg,rgb(255 240 218/0),rgb(255 240 218/.82) ${RUN.tail}deg,rgb(255 240 218/0) ${RUN.tail + 0.6}deg);-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 2.2px),#000 calc(100% - 1.4px));mask:radial-gradient(farthest-side,transparent calc(100% - 2.2px),#000 calc(100% - 1.4px))}
+@keyframes pre-run{0%{transform:rotate(0deg);opacity:0}16%{opacity:1}84%{opacity:1}100%{transform:rotate(${ARC.sweep}deg);opacity:0}}
 .pre-col{position:absolute;left:var(--gx);top:calc(var(--gy) + var(--gr) - .55em);width:min(35em,calc(100% - 3em));transform:translateX(-50%);transition:opacity 420ms ease,transform 700ms cubic-bezier(.3,0,.2,1);will-change:opacity,transform}
 .pre-col>*{margin:0;padding:0;text-shadow:0 1px 2px rgb(${SHADE}/.7),0 0 1.2em rgb(${SHADE}/.6)}
 .pre-num{display:flex;justify-content:center;align-items:baseline;padding-right:.52em;font-size:2em;line-height:1;font-weight:200;letter-spacing:-.01em;white-space:nowrap;font-variant-numeric:tabular-nums lining-nums}
@@ -127,6 +134,7 @@ export const CSS = `
 @media (prefers-reduced-motion:reduce){
 .pre-veil,.pre-ring,.pre-col,.pre-half>i,.pre-tip{transition:none}
 .pre-tip>i{animation:none;opacity:1}
+.pre-run{animation:none;opacity:0}
 }
 `
 
@@ -156,6 +164,7 @@ export function parts(words: typeof WORDS = WORDS): Part {
         attrs: { role: 'progressbar', 'aria-labelledby': ID.name, 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': '0' },
         parts: [
           { tag: 'i', name: 'pre-track' },
+          { tag: 'i', name: 'pre-run', parts: [{ tag: 'i' }] },
           { tag: 'i', name: 'pre-half pre-ha', parts: [{ tag: 'i', id: ID.a }] },
           { tag: 'i', name: 'pre-half pre-hb', parts: [{ tag: 'i', id: ID.b }] },
           { tag: 'i', name: 'pre-tip', id: ID.tip, parts: [{ tag: 'i' }] },
