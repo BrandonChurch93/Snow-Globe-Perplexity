@@ -3,7 +3,7 @@
 - Name: Snow Globe Seasons
 - Kind: Interactive 3D miniature
 - Year: 2026
-- Live: https://snow-globe-seasons.pplx.app (the globe itself, to shake in the browser)
+- Live: https://snow-globe-perplexity.vercel.app (the globe itself, to shake in the browser)
 
 ## Card description
 
@@ -69,6 +69,6 @@ Each of the 4,608 frames is drawn on its own at 60 pictures a second, with 24 sa
 | `Snow Globe Seasons - Still 03 - Summer Yard - 1920x1080.webp` | The cottage at dusk with a string of glowing paper lanterns running to the tree, sunflowers by a wooden fence and the pond below. | Summer in the yard, paper lanterns strung from gable to tree. |
 | `Snow Globe Seasons - Still 04 - Fall Faces - 1920x1080.webp` | Three carved pumpkin faces glow orange in a base of dark woven twigs, their light reflected on the table. | Fall, close on the carved faces lit inside the base. |
 | `Snow Globe Seasons - Still 05 - Three Globes - 1920x1080.webp` | Three snow globes on a dark table, winter at the left, spring in the middle and summer nearest at the right, with soft lights behind. | Three globes in one picture: winter, spring and summer. |
-| `Snow Globe Seasons - Without Prompt - 1920x1080.mp4` | A film of 76.8 seconds that moves through winter, spring, summer and fall inside a glass snow globe and ends on four globes in a row. | The film: four seasons, seven shakes, cut on the beat. |
+| `Snow Globe Seasons - Portfolio Video - 1920x1080.mp4` | A film of 76.8 seconds that moves through winter, spring, summer and fall inside a glass snow globe and ends on four globes in a row. | The film: four seasons, seven shakes, cut on the beat. |
 
-The film itself, `Snow Globe Seasons - Without Prompt - 1920x1080.mp4`, is delivered beside this folder and is not in it: it is larger than the host allows for one file.
+The film is in this folder as `Snow Globe Seasons - Portfolio Video - 1920x1080.mp4`: the Without Prompt cut at 1920x1080 with its sound, encoded smaller so that it stays under the limit the host sets for one file. The delivered film, `Snow Globe Seasons - Without Prompt - 1920x1080.mp4`, is larger than that limit and lies with the delivered files of the project, outside this folder.
