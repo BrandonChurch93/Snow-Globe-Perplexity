@@ -941,6 +941,28 @@ async function load(browser, base, season, quality, press) {
     .slice(1)
     .map((f, i) => ({ from: rel(after[i]), ms: f - after[i] }))
     .filter((g) => g.ms >= 1000 && g.ms >= 3 * (atRest?.middleMs ?? 0))
+  // The sign of life of a loader: the frames the browser asked the page for from its first paint to the beginning of
+  // the reveal, the gaps between two of them, and the whole time. The loop that keeps them stands in every load.
+  let life = null
+  try {
+    const from = paint('first-paint')
+    if (from !== null && live !== null) {
+      const inside = got.frames.filter((f) => f >= from && f <= live)
+      const between = inside.slice(1).map((f, i) => ({ from: inside[i], ms: f - inside[i] }))
+      const long = between.filter((g) => g.ms > 2000)
+      life = {
+        fromMs: from,
+        toMs: live,
+        wholeMs: Math.round(live - from),
+        frames: inside.length,
+        gapsOver2000: long.length,
+        longestGapMs: between.reduce((m, g) => Math.max(m, g.ms), 0),
+        over2000: long.map((g) => [g.from, g.ms]),
+      }
+    }
+  } catch (e) {
+    life = { failed: String(e?.message ?? e) }
+  }
   return {
     name,
     season,
@@ -1010,6 +1032,8 @@ async function load(browser, base, season, quality, press) {
     pieces: pieces === null ? null : pieces.map(({ at: _at, ...p }) => p),
     framesAtRest: atRest,
     noFrame,
+    life,
+    frameTimesMs: got.frames,
     windows,
     soundContext: sound,
     messages,
@@ -1036,6 +1060,7 @@ const more = (r) => {
   const lines = [
     `of the page, ms: the first frame asked for ${ms(r.firstFrameAskedMs)}, first paint ${ms(t.firstPaint)}, first contentful paint ${ms(t.firstContentfulPaint)}, first picture ${ms(t.firstPicture)}, ready ${ms(t.ready)}, reveal begun ${ms(t.revealBegun)}, reveal ended ${ms(t.revealEnded)}; the loader shown ${ms(t.loaderShown)}, going ${ms(t.loaderGoing)}, gone ${ms(t.loaderGone)}; document parsed ${ms(t.domContentLoaded)}, loaded ${ms(t.load)}; read at ${ms(t.read)}`,
   ]
+  if (r.life && !r.life.failed) lines.push(`frames from the first paint to the beginning of the reveal: ${r.life.frames}, gaps of more than 2000 ms between two of them: ${r.life.gapsOver2000}, the longest gap ${r.life.longestGapMs} ms, the whole time ${r.life.wholeMs} ms`)
   if (r.press) lines.push(`the press, ms of the page: sent ${ms(t.pressSent)} with ${r.stoodAtThePress?.onTop ?? 'not read'} on top where SHAKE stood and the page in ${r.press.stoodIn ?? 'a season not read'}, SHAKE held ${ms(t.shakeHeld)}, landed ${ms(t.landed)} in ${r.press.landedOn ?? 'no season read'}; the season at the end ${r.seasonAtTheEnd ?? 'not read'}`)
   for (const p of r.parts) {
     lines.push(`stands of 200 ms and more ${p.part}: ${p.stands}, over 2 s: ${p.over2s}, together ${p.togetherMs} ms${p.stands ? `, the longest ${p.longestMs} ms from ${p.longestFromMs} with the step ${said(p.longestStep)}${p.longestStepAtItsEnd !== p.longestStep ? `, at its end ${said(p.longestStepAtItsEnd)}` : ''}` : ''}`)
