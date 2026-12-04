@@ -8,7 +8,7 @@ import type { AudioIndex } from '../src/core/bridge'
 import { Governor, GOVERN } from '../src/core/quality'
 import { giveUp, handOver, LEAVE_MS } from '../src/loader/host'
 import { begin, HOLD_MS, LIVE_FRAMES, type Attached, type PageHost, type Pre } from '../src/loader/index'
-import { adopt, ARC, bound, build, CSS, FACE, GO_MS, HALF_TURN, HELD_MS, html as loaderHtml, ID, RUN, STEPS, stepText, TURN_MS, turnsOf, WORDS } from '../src/loader/look'
+import { adopt, ARC, bound, build, CSS, FACE, GO_MS, HALF_TURN, HELD_MS, html as loaderHtml, valueText, ID, RUN, STEPS, stepText, TURN_MS, turnsOf, WORDS } from '../src/loader/look'
 import { Bytes, expectedFiles, Frames, OPENING, OPENING_SEASONS, PROBE, Progress, SEASON, shownOf, WEIGHTS } from '../src/loader/progress'
 import { FENCE_MS, Plan, STEP, Warm, type Drawn, type Queue } from '../src/loader/warm'
 
@@ -1884,6 +1884,65 @@ describe('the step at work', () => {
     expect(turn(ID.tip)).toBe(ARC.sweep)
     expect(turn(ID.a)).toBe(180)
     expect(turn(ID.b)).toBe(ARC.sweep - 180)
+  })
+})
+
+describe('what a reader is told, and what a visitor who asked for less motion is given', () => {
+  it('the bar says its value in words, with every number it shows, and has none where the loader is held', async () => {
+    const w = world()
+    const { p } = w
+    expect(valueText(47)).toBe('47 percent')
+    expect(p.bar()!.getAttribute('aria-valuetext')).toBe(valueText(Number(p.bar()!.getAttribute('aria-valuenow'))))
+    const seen = new Set<string>()
+    const said = (): void => {
+      const now = p.bar()!.getAttribute('aria-valuenow')!
+      seen.add(now)
+      expect(p.bar()!.getAttribute('aria-valuetext')).toBe(`${now} percent`)
+      expect(p.doc.getElementById(ID.number)!.textContent).toBe(now)
+    }
+    said()
+    await load(w)
+    said()
+    expect(await whole(w)).toBeGreaterThan(0)
+    said()
+    expect(p.bar()!.getAttribute('aria-valuetext')).toBe('100 percent')
+    expect(seen.size).toBeGreaterThan(1)
+    // As the page carries it from its first paint, before any script of the loader.
+    expect(loaderHtml()).toContain('aria-valuenow="0" aria-valuetext="0 percent"')
+    const lost = world()
+    lost.look()
+    lost.state.lost = true
+    lost.tell()
+    expect(lost.p.bar()!.getAttribute('aria-valuetext')).toBeNull()
+    expect(lost.p.bar()!.getAttribute('aria-valuenow')).toBeNull()
+  })
+
+  it('the step at work is announced politely: the node is in the page from its first paint, and a reader is told when its words change', () => {
+    expect(loaderHtml()).toContain(`<p class="pre-step" id="${ID.step}" aria-live="polite" aria-atomic="true">${stepText('engine')}</p>`)
+    const w = world()
+    const step = w.p.doc.getElementById(ID.step)!
+    expect(step.getAttribute('aria-live')).toBe('polite')
+    expect(step.getAttribute('aria-atomic')).toBe('true')
+    // The number beside it is told by the bar, and is not said twice.
+    expect(loaderHtml()).toContain('<p class="pre-num" aria-hidden="true">')
+    // Nothing of the loader is said rudely.
+    expect(loaderHtml()).not.toContain('assertive')
+    expect(loaderHtml()).not.toContain('role="alert"')
+  })
+
+  it('with reduced motion both fades of the page are off: the still comes in one step, and the live picture over it in one', () => {
+    const page = read('index.html')
+    // One rule for both, in the page's own sheet, so that it holds from the first paint and before any script.
+    expect(page).toMatch(
+      /\n {6}#view\[data-live\] \{\n {8}opacity: 1;\n {8}transition: opacity 0\.5s ease;\n {6}\}\n(?: {6}\/\*.*\*\/\n)* {6}@media \(prefers-reduced-motion: reduce\) \{\n {8}#view\[data-live\],\n {8}#first img \{\n {10}transition: none !important;\n {8}\}\n {6}\}\n/,
+    )
+    // The fade of the still is set by the page's script on the picture itself and nowhere else: a rule of the sheet
+    // that is marked important is the one thing that stands over it, and every picture of the still is inside #first.
+    expect(page.split("img.style.transition = 'opacity 0.3s ease'").length).toBe(2)
+    expect(page.split('opacity 0.3s ease').length).toBe(2)
+    expect(page.split('opacity 0.5s ease').length).toBe(2)
+    expect(page).toContain('<div id="first" aria-hidden="true"></div>')
+    expect(page.split('prefers-reduced-motion').length).toBe(2)
   })
 })
 

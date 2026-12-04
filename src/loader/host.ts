@@ -69,7 +69,7 @@ export function handOver(doc: Document | null | undefined): void {
     const stays = (): boolean => doc.documentElement.dataset.cannot !== undefined
     if (stays()) return fade()
     root.dataset.pre = 'held'
-    doc.getElementById('pre-ring')?.removeAttribute('aria-valuenow')
+    for (const value of ['aria-valuenow', 'aria-valuetext']) doc.getElementById('pre-ring')?.removeAttribute(value)
     if (typeof page.MutationObserver !== 'function') return
     const watch = new page.MutationObserver(() => {
       if (!stays()) return

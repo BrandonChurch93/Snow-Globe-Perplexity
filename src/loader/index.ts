@@ -4,7 +4,7 @@ import type { AppBridge, SoundEngine } from '../core/bridge'
 import type { Gfx } from '../core/gl'
 import type { Params } from '../core/params'
 import type { Stage } from '../core/stage'
-import { adopt, build, CSS, GO_MS, HALF_TURN, stepText, TURN_MS, turnsOf } from './look'
+import { adopt, build, CSS, GO_MS, HALF_TURN, stepText, TURN_MS, turnsOf, valueText } from './look'
 import { Bytes, expectedFiles, Frames, PROBE, Progress, shownOf } from './progress'
 import { Warm, type Kind } from './warm'
 
@@ -318,6 +318,7 @@ export function begin(canvas: HTMLCanvasElement): Pre | null {
       shownNumber = n
       look.number.textContent = String(n)
       look.bar.setAttribute('aria-valuenow', String(n))
+      look.bar.setAttribute('aria-valuetext', valueText(n))
     }
     let turn = whole ? 1 : Math.min(0.995, fraction)
     if (!whole && turn > HALF_TURN) {
@@ -393,7 +394,7 @@ export function begin(canvas: HTMLCanvasElement): Pre | null {
     const stays = (): boolean => root.dataset.cannot !== undefined
     if (stays()) return fade()
     look.root.dataset.pre = 'held'
-    look.bar.removeAttribute('aria-valuenow')
+    for (const value of ['aria-valuenow', 'aria-valuetext']) look.bar.removeAttribute(value)
     if (typeof page.MutationObserver !== 'function') return
     const watch = new page.MutationObserver(() => {
       if (!stays()) return

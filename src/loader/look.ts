@@ -62,6 +62,9 @@ export const STEPS = {
 
 export type StepName = keyof typeof STEPS
 
+/** The number as a reader is told it in words: the value of the bar (`aria-valuetext`). */
+export const valueText = (n: number): string => `${n} percent`
+
 /** A step's name as it is shown. */
 export function stepText(step: StepName, what = ''): string {
   const named = what ? what.charAt(0).toUpperCase() + what.slice(1) : ''
@@ -202,7 +205,7 @@ export function parts(words: typeof WORDS = WORDS): Part {
         tag: 'div',
         name: 'pre-ring',
         id: ID.ring,
-        attrs: { role: 'progressbar', 'aria-labelledby': ID.name, 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': '0' },
+        attrs: { role: 'progressbar', 'aria-labelledby': ID.name, 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': '0', 'aria-valuetext': valueText(0) },
         parts: [
           { tag: 'i', name: 'pre-track' },
           { tag: 'i', name: 'pre-run', parts: [{ tag: 'i' }] },
@@ -224,7 +227,8 @@ export function parts(words: typeof WORDS = WORDS): Part {
               { tag: 'span', text: words.of },
             ],
           },
-          { tag: 'p', name: 'pre-step', id: ID.step, text: stepText('engine') },
+          // The step at work is told to a reader when it changes, after what the reader is saying, and whole.
+          { tag: 'p', name: 'pre-step', id: ID.step, text: stepText('engine'), attrs: { 'aria-live': 'polite', 'aria-atomic': 'true' } },
           {
             // The name and the headline are one block: on an upright phone it stands in the room above the arc.
             tag: 'div',

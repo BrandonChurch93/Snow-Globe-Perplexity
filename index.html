@@ -48,6 +48,13 @@
         opacity: 1;
         transition: opacity 0.5s ease;
       }
+      /* Less motion asked: the live picture comes in one step, and so does the still (its fade is set by the script). */
+      @media (prefers-reduced-motion: reduce) {
+        #view[data-live],
+        #first img {
+          transition: none !important;
+        }
+      }
       #opening,
       #ui {
         position: absolute;
