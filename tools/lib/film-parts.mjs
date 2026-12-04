@@ -47,7 +47,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 
 export const NAME = 'film-parts'
-export const VERSION = '1.4.4'
+export const VERSION = '1.4.6'
 export const FORMAT = 'film-parts/1'
 export const MIB = 1024 * 1024
 /** A part: 45 MiB. Under 50,000,000 bytes (the order) and under GitHub's warning at 50 MiB. */
@@ -162,14 +162,23 @@ export const CODE = {
  * Every code has one of them (WAY_OF_CODE); a refusal whose way on is another one names it itself (see fail).
  * What is not certain gets no `wait`: a mark that a hard end left, one whose call cannot be told from a living
  * one, one of another machine, an empty file at a mark's name end with the way that needs no hand.
- * For new-out and new-scratch the words of join and sums give the next line whole (see withNextLine).
- * help and --version print their page and no line of JSON; a call that is ended hard prints nothing.
+ * THE WAY MATCHES THE REMEDY (from version 1.4.5 on). `again` stands only where the unchanged line can pass by
+ * itself, with nothing changed by a person and nothing changed on the disk between the two calls. Where the words
+ * say that something must be changed first (a path, a right, a disk, a setting), the way is `stop` and the words
+ * name it. An error of the tool itself (code 1) stops too: whether the same line would end otherwise is not known.
+ * For new-out and new-scratch the last line of JSON carries the new value as a field of its own, newOut or
+ * newScratch (see NEW_VALUE), and the words of join and sums give the next line whole for one shell, which they
+ * name (see withNextLine). The new place lies inside the folder that the caller chose and is tried before it is
+ * offered; where none passes the try, the way is `stop`.
+ * A call without a word is a refusal: code 2, the last line of JSON, way stop. help and --version, asked for by
+ * name, are answers: they print their page and no line of JSON. A call that is ended hard prints nothing. A call
+ * that a signal ends which it can take says in its last line what it leaves behind (see leftBySignal).
  */
 export const WAY = Object.freeze({ DONE: 'done', AGAIN: 'again', WAIT: 'wait', NEW_CLONE: 'new-clone', NEW_OUT: 'new-out', NEW_SCRATCH: 'new-scratch', STOP: 'stop' })
 export const WAY_LIST = Object.freeze(Object.values(WAY))
 export const WAY_OF_CODE = Object.freeze({
   [CODE.DONE]: WAY.DONE,
-  [CODE.ERROR]: WAY.AGAIN,
+  [CODE.ERROR]: WAY.STOP,
   [CODE.USAGE]: WAY.STOP,
   [CODE.RUNNING]: WAY.AGAIN,
   [CODE.PIN]: WAY.STOP,
@@ -195,7 +204,7 @@ export const WAY_OF_CODE = Object.freeze({
   [CODE.BUSY]: WAY.WAIT,
   [CODE.GIT]: WAY.STOP,
   [CODE.FETCH]: WAY.AGAIN,
-  [CODE.DISK]: WAY.AGAIN,
+  [CODE.DISK]: WAY.STOP,
   [CODE.NO_FILTER]: WAY.STOP,
 })
 /**
@@ -206,15 +215,21 @@ export const wayOfAnswer = (r) => (r?.state === 'RUNNING' ? WAY.AGAIN : r?.state
 /** What the caller does next, one line for each value of `way`. The help prints these word for word. */
 export const WAY_SAYS = Object.freeze({
   [WAY.DONE]: 'The work of this line is whole. Call nothing more for it.',
-  [WAY.AGAIN]: 'Call the same line again now, as it stands. It goes on from where it stands.',
+  [WAY.AGAIN]: 'Call the same line again now, as it stands, with nothing changed. It goes on from where it stands.',
   [WAY.WAIT]: 'Another call of this tool is at work on the same thing, or the sending end has not finished. Call the same line again later, as it stands.',
   [WAY.NEW_CLONE]: 'Call the line again with another folder for --clone: one that is not there yet, on a disk that gives a file a second name (NTFS on Windows). The old folder stays as it is.',
-  [WAY.NEW_OUT]: 'Call the line again with another file for --out: one that is not there yet. The join begins there with the first part. What stands beside the old name stays as it is.',
-  [WAY.NEW_SCRATCH]: 'Call the line again with another place for --scratch: one that is not there yet. The old place stays as it is.',
-  [WAY.STOP]: "Call nothing more by itself. The words in error say what must be set right first: the line, the pin, the room, the access, another's file.",
+  [WAY.NEW_OUT]: 'Call the line again with another file for --out: the one in the field newOut, which is not there yet and was tried. The join begins there with the first part. What stands beside the old name stays as it is.',
+  [WAY.NEW_SCRATCH]: 'Call the line again with another place for --scratch: the one in the field newScratch, which is not there yet and was tried. The old place stays as it is.',
+  [WAY.STOP]: "Call nothing more by itself. The words in error say what must be changed first: the line, the pin, the room, the access, a path, a right, a disk, a setting, another's file.",
 })
 /** The way on where a line names another place by a switch: --clone, --out, --scratch. */
 const wayFor = (other) => (other === '--clone' ? WAY.NEW_CLONE : other === '--out' ? WAY.NEW_OUT : WAY.NEW_SCRATCH)
+/**
+ * The way on where the system did not let a call make its place. For a parts folder a path, a right or a disk must
+ * be changed first, and no folder beside it is known to be better: stop. For a scratch place of join and sums a
+ * place inside the one that was named is tried, and the way is stop where it does not pass (see withNextLine).
+ */
+const newPlaceOr = (other) => (other === '--clone' ? WAY.STOP : wayFor(other))
 
 export class PartsError extends Error {
   /** @param {number} code @param {string} line @param {any} [more] @param {string} [way] the way on, where it is not the one of the code */
@@ -254,15 +269,40 @@ function patient(step, waits = PATIENCE_MS) {
     }
   }
 }
+/** What the system says where it is short of something for the moment, or where another program holds a file: that passes by itself. */
+const PASSES = new Set(['EBUSY', 'EAGAIN', 'EINTR', 'EMFILE', 'ENFILE'])
+/** What must be changed before the same line can pass, in plain words, by what the system said. */
+const MUST_CHANGE = Object.freeze({
+  EACCES: 'the right of this user to read and write there',
+  EPERM: 'the right of this user to read and write there',
+  EROFS: 'the disk, which takes no writing,',
+  EIO: 'the disk, which could not be read or written,',
+  ENODEV: 'the disk, which is not there,',
+  ENXIO: 'the disk, which is not there,',
+  EMLINK: 'the disk, which gives that file no further name,',
+  ENOENT: 'the path, of which a part is not there,',
+  ENOTDIR: 'the path, of which a part is a file and no folder,',
+  EISDIR: 'the path, at which a folder stands where a file is wanted,',
+  EEXIST: 'the path, at which something stands already,',
+  ENOTEMPTY: 'the path, at which a folder is not empty,',
+  ENAMETOOLONG: 'the path, which is too long for this disk,',
+  ELOOP: 'the path, whose links lead in a circle,',
+  EINVAL: 'the path, which this disk does not take as it is written,',
+})
 /**
  * A refusal of the system (a full disk, a file that another program holds, a folder that cannot be made) as one
  * line with a code of its own, not as an error of the tool. Anything else is handed on as it is.
+ * Its way on is `again` only for what passes by itself (see PASSES). Everything else stops, and the words name
+ * what must be changed first: after the short waits that a step is given (see patient), a refusal that lasts is
+ * not taken for one that passes.
  */
-function asRefusal(e) {
+export function asRefusal(e) {
   if (e instanceof PartsError || !e || typeof e.code !== 'string' || typeof e.syscall !== 'string') return e
   const at = `${e.code} at ${e.syscall}${typeof e.path === 'string' ? ` ${e.path}` : ''}`
   if (e.code === 'ENOSPC') return new PartsError(CODE.ROOM, `the disk is full (${at}). Make room and call the same line again: it goes on from where it stands`)
-  return new PartsError(CODE.DISK, `the system refused a step of the work (${at}). Nothing that was proven is lost. Set that right and call the same line again`)
+  // THE WAY MATCHES THE REMEDY (from version 1.4.5 on): what passes by itself is called again, what does not stops
+  if (PASSES.has(e.code)) return new PartsError(CODE.DISK, `the system refused a step of the work for the moment (${at}): it was short of something, or another program held the file. Nothing that was proven is lost. Nothing has to be changed: call the same line again`, undefined, WAY.AGAIN)
+  return new PartsError(CODE.DISK, `the system refused a step of the work (${at}). Nothing that was proven is lost. This does not pass by itself, and the same line as it stands would end here again: ${MUST_CHANGE[e.code] ?? 'what the system names there (the path, the right to write there, or the disk)'} must be changed first. After that the same line goes on from where it stands`, undefined, WAY.STOP)
 }
 
 /** An address or a line of git without the name and password that may stand in it. */
@@ -284,6 +324,32 @@ function plainAddress(address, from) {
   }
   if (u && (u.password || (/^https?:$/.test(u.protocol) && u.username))) fail(CODE.USAGE, `${from} holds a name or a word of access inside the address (${redact(address)}, shown here without it). This tool takes none in an address and writes none down: the sign in is the machine's own. Give the address without it`)
   return address
+}
+/** The words of the refusal of such a value, by the name of its switch (the command says the same of a value that it cuts apart itself). */
+export const notShown = (name, what = 'path or a name') => `--${name} reads as an address with a name inside it, where a ${what} is wanted. The value is not shown, and nothing was done: name one that holds no such address`
+/**
+ * NO OTHER VALUE OF A CALL CARRIES A WORD OF ACCESS EITHER (from version 1.4.5 on). A value that is wanted as a
+ * path or as a name and reads as an address with a name inside it (scheme://name:word@host/...) would stand in
+ * the words of a refusal, in the line of the way on and in the fields of the last line of JSON (the mark, the
+ * unfinished file, newOut, newScratch). Such a call ends before anything else, with code 2, and the value is not
+ * shown. So is --repo where it names a folder of this machine by such a path. What --repo may hold as an address
+ * is plainAddress's to say.
+ * @param {any} o the call
+ */
+function plainValues(o) {
+  const refuse = (k) => fail(CODE.USAGE, notShown({ manifestSha256: 'manifest-sha256' }[k] ?? k, k === 'repo' ? 'folder of this machine' : undefined))
+  // (the names stand in one line of words, since no word of git that fetches a whole repository stands in this file as a word of its own)
+  for (const k of 'film clone branch name out scratch manifestSha256 pin author trailer'.split(' ')) {
+    if (typeof o?.[k] === 'string' && redact(o[k]) !== o[k]) refuse(k)
+  }
+  for (const n of Array.isArray(o?.names) ? o.names : []) if (typeof n === 'string' && redact(n) !== n) refuse('names')
+  let folder = false
+  try {
+    folder = typeof o?.repo === 'string' && redact(o.repo) !== o.repo && fs.existsSync(o.repo)
+  } catch {
+    folder = false
+  }
+  if (folder) refuse('repo')
 }
 /**
  * THE WAYS TO ORIGIN. This tool reaches origin over https or ssh, or in a folder of this machine, and by no other
@@ -374,7 +440,8 @@ function checkSizes(partBytes, pushBytes) {
 }
 function checkBranch(branch) {
   const ok = typeof branch === 'string' && /^[A-Za-z0-9][A-Za-z0-9._-]*(\/[A-Za-z0-9][A-Za-z0-9._-]*)*$/.test(branch) && !branch.includes('..') && !/\.lock(\/|$)/.test(branch) && !branch.endsWith('.')
-  if (!ok) fail(CODE.USAGE, `--branch wants a branch name in plain ASCII without spaces, not "${branch}"`)
+  // (what is no name of a branch is not said again: see read, in the command)
+  if (!ok) fail(CODE.USAGE, '--branch wants a branch name in plain ASCII without spaces; what stood there is not shown')
 }
 
 /** How a file of this size is cut: the count of parts and the size of the last one. */
@@ -484,7 +551,7 @@ function emptyHooks(dir, w) {
     fs.mkdirSync(hooks, { mode: 0o700 })
   } catch (e) {
     if (e?.code === 'ENOSPC') fail(CODE.ROOM, `${w.place} is full (ENOSPC): the empty folder that git is told to look for hooks in could not be made in ${dir}. Nothing was ${w.done}. Free room there or name another with ${w.other}`)
-    fail(CODE.DISK, `the empty folder that git is told to look for hooks in could not be made in ${dir}: the system says ${e?.code ?? 'no'}. Nothing was ${w.done}. Name another place with ${w.other}`, undefined, wayFor(w.other))
+    fail(CODE.DISK, `the empty folder that git is told to look for hooks in could not be made in ${dir}: the system says ${e?.code ?? 'no'}. Nothing was ${w.done}. Name another place with ${w.other}`, undefined, newPlaceOr(w.other))
   }
   return hooks
 }
@@ -1992,7 +2059,7 @@ function partsFolder(clone, film, isAlive = alive) {
       if (e?.code === 'ENOSPC') throw e
       if (e?.code !== 'EEXIST') {
         const times = e?.tries ?? 1
-        fail(CODE.DISK, `${markFile} could not be given its name: the system says ${e?.code} at ${e?.syscall ?? 'link'}, and said so ${times} ${times === 1 ? 'time' : 'times'}. The mark gets its name by a second name for its written file, never by writing over what stands there, and a disk that gives a file no second name (exFAT and FAT32 give none) can hold no parts folder. Nothing was sent, and nothing of this call stays there. To go on, name a folder with --clone on a disk that gives second names: NTFS on Windows`, undefined, WAY.NEW_CLONE)
+        fail(CODE.DISK, `${markFile} could not be given its name: the system says ${e?.code} at ${e?.syscall ?? 'link'}, and said so ${times} ${times === 1 ? 'time' : 'times'}. The mark gets its name by a second name for its written file, never by writing over what stands there, and a disk that gives a file no second name (exFAT and FAT32 give none) can hold no parts folder. Nothing was sent, and nothing of this call stays there. The disk must be changed first, which no call does by itself: name a folder with --clone on a disk that gives second names, NTFS on Windows`, undefined, WAY.STOP)
       }
     }
     if (given) {
@@ -2071,6 +2138,8 @@ export async function send(o) {
 class TimeUp extends Error {}
 
 async function sending(o, ctx) {
+  // a value with a word of access ends the call before anything else, so that no later line can show it
+  plainValues(o)
   const clock = o.now ?? Date.now
   const started = clock()
   const log = o.log ?? (() => {})
@@ -2316,7 +2385,7 @@ async function sending(o, ctx) {
           // what an earlier look of this call left there must be gone first: nothing is read through a folder of
           // unknown state
           const stuck = await tidy(aside, asideIs, tidyMs())
-          if (stuck) fail(CODE.DISK, `${stuck.line}. An earlier look of this call left it, and the manifest that stands on ${branch} must be read through a fresh one: nothing is sent. Call the same line again: it works in a git folder of its own`, result({ ok: false, state: 'FAILED', head: ctx.head }))
+          if (stuck) fail(CODE.DISK, `${stuck.line}. An earlier look of this call left it, and the manifest that stands on ${branch} must be read through a fresh one: nothing is sent. Call the same line again: it works in a git folder of its own`, result({ ok: false, state: 'FAILED', head: ctx.head }), WAY.AGAIN)
           roomToRead(`the manifest that stands on ${branch}`)
           await must(git(['init', '--quiet', '--template=', '--bare', aside]), 'git init for the manifest that stands on the branch')
           await must(git(['config', 'remote.origin.url', address], { gitDir: aside }), 'naming origin in the folder for that manifest')
@@ -2819,7 +2888,7 @@ function makeScratch(named, keep, isAlive = alive, platform = process.platform, 
   const unusable = (e) =>
     e?.code === 'ENOSPC'
       ? fail(CODE.ROOM, `${w.place} ${parent} is full (ENOSPC at ${e?.syscall ?? 'its making'}): not even the record of this call could be written there. Nothing was ${w.done}. Free room there or name another with ${w.other}`)
-      : fail(CODE.DISK, `${w.place} ${parent} cannot be used: the system says ${e?.code ?? 'no'} at ${e?.syscall ?? 'its making'}. Nothing was ${w.done}. Name another with ${w.other}`, undefined, wayFor(w.other))
+      : fail(CODE.DISK, `${w.place} ${parent} cannot be used: the system says ${e?.code ?? 'no'} at ${e?.syscall ?? 'its making'}. Nothing was ${w.done}. Name another with ${w.other}`, undefined, newPlaceOr(w.other))
   const notOurs = (why) => fail(CODE.DISK, `${w.place} ${parent} cannot be used: ${home} ${why}. It is not touched, and nothing was ${w.done}. Take it away by hand if nobody needs it, or name another place with ${w.other}`, undefined, wayFor(w.other))
   /** The tool's own folder: made, or found and looked at. */
   const atHome = () => {
@@ -3404,7 +3473,7 @@ function takeMark(mark, w, isAlive = alive, hourOf = beganOf) {
         // (a full disk has the code of too little room, here as everywhere)
         if (e?.code === 'ENOSPC') throw e
         const times = e?.tries ?? 1
-        fail(CODE.DISK, `${p} could not be given its name: the system says ${e?.code} at ${e?.syscall ?? 'link'}, and said so ${times} ${times === 1 ? 'time' : 'times'}. A mark gets its name by a second name for its written line, never by writing over what stands there, and a disk that gives a file no second name (exFAT and FAT32 give none) can hold no mark. Nothing of this call stays there. To go on, ${w.wayOn}, on a disk that gives second names: NTFS on Windows`, { mark: p }, wayFor(w.other))
+        fail(CODE.DISK, `${p} could not be given its name: the system says ${e?.code} at ${e?.syscall ?? 'link'}, and said so ${times} ${times === 1 ? 'time' : 'times'}. A mark gets its name by a second name for its written line, never by writing over what stands there, and a disk that gives a file no second name (exFAT and FAT32 give none) can hold no mark. Nothing of this call stays there. The disk must be changed first, which no call does by itself: ${w.wayOn}, on a disk that gives second names, NTFS on Windows`, { mark: p }, WAY.STOP)
       }
       try {
         patient(() => fs.unlinkSync(fresh))
@@ -3692,7 +3761,7 @@ async function openSending(o, scratch) {
     // looked at holds. What was proven so far is kept, and the same line goes on behind it.
     if (held) {
       const still = await tidy(held, partIs, o.tidyMs)
-      if (still) fail(CODE.DISK, `${still.line}. No further file is fetched beside it: one part at a time stands in the scratch place. Nothing that was proven is lost; call the same line again`)
+      if (still) fail(CODE.DISK, `${still.line}. No further file is fetched beside it: one part at a time stands in the scratch place. Nothing that was proven is lost; call the same line again: it works in a folder of its own`, undefined, WAY.AGAIN)
       held = null
     }
     const dir = path.join(scratch, `part-${++seq}`)
@@ -3701,7 +3770,7 @@ async function openSending(o, scratch) {
     try {
       await fetch(async () => {
         const left = await tidy(dir, 'the folder that a try before left,', o.tidyMs)
-        if (left) fail(CODE.DISK, `${left.line}. No further try is begun in it. Nothing that was proven is lost; call the same line again`)
+        if (left) fail(CODE.DISK, `${left.line}. No further try is begun in it. Nothing that was proven is lost; call the same line again: it works in a folder of its own`, undefined, WAY.AGAIN)
         const made = await git(['init', '--quiet', '--template=', '--bare', dir])
         if (made.code !== 0) return made
         // origin is named in this folder as well, and git is asked there where it would go (see sameAddress)
@@ -3803,6 +3872,9 @@ const about = (s) => ({ repo: s.shown, head: s.head, finished: s.finished, verce
  */
 async function summing(o) {
   const started = Date.now()
+  // an address with a word of access ends the call before anything else, so that no later line can show it
+  plainValues(o)
+  if (typeof o.repo === 'string' && !fs.existsSync(o.repo)) plainAddress(o.repo, '--repo')
   const { dir: scratch, removed: leftoversRemoved, leave } = makeScratch(o.scratch, o.keepScratch, o.alive, o.platform, OF_A_SCRATCH, o.began)
   let peak = 0
   const work = async () => {
@@ -3869,10 +3941,14 @@ async function summing(o) {
  * @param {any} o repo, branch, name, out; manifestSha256, scratch, unfinished, keepScratch; git, sleep, tries, wait, alive, began, free, oneDisk, tidyMs
  * @returns {Promise<any>}
  */
-async function joining(o) {
+async function joining(o, seen = {}) {
   const started = Date.now()
+  // a value with a word of access ends the call before anything else, so that no later line can show it
+  plainValues(o)
   if (!o.name) fail(CODE.USAGE, 'join wants --name "<file name>"')
   if (!o.out) fail(CODE.USAGE, 'join wants --out <path>')
+  // an address with a word of access ends the call before anything else, so that no later line can show it
+  if (typeof o.repo === 'string' && !fs.existsSync(o.repo)) plainAddress(o.repo, '--repo')
   const { dir: scratch, removed: leftoversRemoved, leave } = makeScratch(o.scratch, o.keepScratch, o.alive, o.platform, OF_A_SCRATCH, o.began)
   let giveBack = () => {}
   const work = async () => {
@@ -3881,6 +3957,8 @@ async function joining(o) {
     if (!f) fail(CODE.NAME, `the manifest names no file "${o.name}"; it names: ${s.manifest.files.map((x) => `"${x.name}"`).join(', ')}`)
     let out = path.resolve(o.out)
     if (fs.existsSync(out) && fs.statSync(out).isDirectory()) out = path.join(out, f.name)
+    // the path at which the film stands in the end: a new file for --out is made out of it (see withNextLine)
+    seen.out = out
     const unfinished = `${out}.unfinished`
     const record = `${unfinished}.json`
     const mine = unfinishedRecord(f)
@@ -3936,7 +4014,13 @@ async function joining(o) {
     }
     fs.mkdirSync(path.dirname(out), { recursive: true })
     // from here to the end this call alone reads and writes the unfinished file
-    giveBack = takeMark(mark, joinAtWork(out), o.alive, o.began)
+    const backMark = takeMark(mark, joinAtWork(out), o.alive, o.began)
+    // (what a signal that ends the call here would leave: see leftBySignal; the mark is made and given back as before)
+    JOINS_AT_WORK.set(mark, { o, out })
+    giveBack = () => {
+      JOINS_AT_WORK.delete(mark)
+      backMark()
+    }
     // a join that ended between that look and the mark has given the file its name
     const meanwhile = thereAlready()
     if (meanwhile) return meanwhile
@@ -4054,7 +4138,7 @@ async function joining(o) {
     } catch (e) {
       if (e?.code === 'EEXIST') fail(CODE.EXISTS, `${out} appeared meanwhile; it is not written over. The proven file stays as ${unfinished}`)
       const times = e?.tries ?? 1
-      fail(CODE.DISK, `${out} could not be given its name: the system says ${e?.code} at ${e?.syscall ?? 'link'}, and said so ${times} ${times === 1 ? 'time' : 'times'}. The name is given by a second name for the proven file, never by writing over what stands there; a disk that knows no second names (exFAT, FAT32) cannot take a join. The proven file stays as ${unfinished}: call the same line again, and if it says the same, name an --out on another disk`, { unfinished })
+      fail(CODE.DISK, `${out} could not be given its name: the system says ${e?.code} at ${e?.syscall ?? 'link'}, and said so ${times} ${times === 1 ? 'time' : 'times'}. The name is given by a second name for the proven file, never by writing over what stands there. The proven file stays as ${unfinished}. Nothing more is called by itself, since something must be changed first: another program holds the file (a scanner, a window that shows the folder), or the disk gives a file no second name (exFAT and FAT32 give none, NTFS gives one). When the file is free, the same line names it without fetching a part again; for a disk without second names, name an --out on a disk that gives them, and the join begins there with the first part`, { unfinished }, WAY.STOP)
     }
     const named = look(out)
     if (!named || named.ino !== back.ino || named.dev !== back.dev) {
@@ -4095,7 +4179,8 @@ async function joining(o) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// THE WAY ON AS ONE LINE THAT CAN BE RUN AS IT STANDS (from version 1.4.4 on)
+// THE WAY ON AS TYPED VALUES AND AS ONE LINE THAT CAN BE RUN AS IT STANDS (the line from version 1.4.4 on; the typed
+// values, the shell that is named, the place inside what the caller chose and its try from version 1.4.5 on)
 // ---------------------------------------------------------------------------------------------------------------
 
 /** The command beside this library, by its whole path. */
@@ -4106,86 +4191,418 @@ const SWITCHES_OF = {
   sums: [['repo', 'repo'], ['branch', 'branch'], ['manifestSha256', 'manifest-sha256'], ['scratch', 'scratch'], ['unfinished', 'unfinished'], ['keepScratch', 'keep-scratch']],
 }
 /**
- * One word of a line as cmd, PowerShell and sh all take it: as it is, or between double quotes. null where neither
- * holds for all three: a double quote, a dollar sign, a backtick, a percent sign, an exclamation mark, a sign that
- * cannot be seen, two backslashes in a row, or a backslash at the end.
+ * THE TYPED VALUES. Where the way on is new-out or new-scratch, the last line of JSON carries the new value as a
+ * field of its own under these names, as a whole path: a caller that is a program reads the field and never the
+ * words, and never cuts a line apart. No address stands in them.
  */
-const wordOfLine = (v) => {
-  if (/^[A-Za-z0-9_.:\/-]+$/.test(v)) return v
-  if (/["$`%!\x00-\x1f\x7f]/.test(v) || v.includes('\\\\') || v.endsWith('\\')) return null
-  return `"${v}"`
+export const NEW_VALUE = Object.freeze({ [WAY.NEW_OUT]: 'newOut', [WAY.NEW_SCRATCH]: 'newScratch' })
+/** A sign that cannot be seen: a tab, a line end and their like. */
+const UNSEEN = /[\x00-\x1f\x7f]/
+/**
+ * Signs that a name on Windows can hold and that cannot be seen, or that end a line on a screen: the sign for
+ * "taken away" (7f) and the 32 after it, the soft hyphen, the signs without a width and those that turn the
+ * direction of writing, and the two that part lines and paragraphs. In a line for PowerShell each stands as
+ * [char] with its number, so that the line can be seen whole and stays one line.
+ */
+const PS_UNSEEN = /([\x7f-\x9f\u00ad\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff])/
+/** What Windows PowerShell 5.1 takes for a blank where it hands a value on to a program: it sets such a value between double quotes. */
+const PS_BLANK = /[\s\u0085]/
+/**
+ * Half of a sign that stands alone: of a sign that is written as two parts (a surrogate pair), one part without
+ * the other. A disk of Windows can hold such a name, but no program is handed it as it is: node gets another
+ * sign in its place from every command line. So no line can carry it.
+ */
+const HALF = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/
+/**
+ * THE SHELLS THAT THE LINE IS WRITTEN FOR, one for each system, named in the words beside the line.
+ * On Windows it is PowerShell, the shell of the PC's guide: Windows PowerShell 5.1 and PowerShell 7 take the line
+ * alike. Everywhere else it is sh; where a value of the call holds a sign that cannot be seen, it is bash, whose
+ * $'...' writes such a sign inside one line.
+ * node, the word and the names of the switches stand as they are. Every value stands between single quotes, inside
+ * which no sign means anything but the quote itself. PowerShell: every value, also a plain one, so that no rule
+ * of PowerShell for a bare word (a number, a dash, a dot) is leaned on; the quote is written twice, and so are the
+ * four curled single quotes, which it reads as that sign. sh: a value stands as it is where it holds nothing but
+ * letters, digits and _ . : / - and does not begin with -, every other between single quotes, with the quote
+ * written as '\''.
+ * EVERY NAME THAT WINDOWS CAN GIVE A FILE OR A FOLDER HAS A LINE FOR PowerShell (from version 1.4.6 on), but a
+ * name that holds half of a two-part sign alone (see HALF), which no command line hands to node whole. A sign of
+ * such a name that cannot be seen (see PS_UNSEEN) stands as [char] with its number, and the value as the sum of
+ * its pieces between round brackets, which PowerShell works out before it hands the value on:
+ * ('C:\films\a' + [char]0x007F + 'b.mp4'). The sum begins with a piece between quotes, so it is a text from its
+ * first piece on.
+ * These have no line on Windows, because the two PowerShells do not hand them on alike to a program, or not at
+ * all: a value that is empty, a double quote, a sign below the blank (a tab, a line end and their like), half of
+ * a sign that stands alone, and a value with a blank that ends with a backslash (for a folder the backslash at the
+ * end is left off instead: it names the same folder without it). No name of a file or a folder on Windows can
+ * hold a double quote or a sign below the blank, and none is empty.
+ * WHERE THERE IS NO LINE, NO PLACE IS OFFERED (see withNextLine).
+ * (Carried out of this file for its tests alone: a value as it stands in a line for a shell, or null.)
+ * @type {Record<string, (v: string) => string | null>}
+ */
+export const SHELL = {
+  PowerShell: (v) => {
+    if (v === '' || v.includes('"') || /[\x00-\x1f]/.test(v) || HALF.test(v)) return null
+    if (PS_BLANK.test(v) && v.endsWith('\\')) return null
+    const quoted = (/** @type {string} */ t) => `'${t.replace(/['\u2018\u2019\u201a\u201b]/g, '$&$&')}'`
+    if (!PS_UNSEEN.test(v)) return quoted(v)
+    // (cut at each such sign: the pieces at 0, 2, 4, ... are what can be seen, those between are the signs)
+    const pieces = []
+    v.split(PS_UNSEEN).forEach((piece, i) => {
+      if (i % 2) pieces.push(`[char]0x${piece.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0')}`)
+      else if (piece !== '' || i === 0) pieces.push(quoted(piece))
+    })
+    return `(${pieces.join(' + ')})`
+  },
+  sh: (v) => {
+    if (UNSEEN.test(v)) return null
+    if (/^[A-Za-z0-9_.:\/][A-Za-z0-9_.:\/-]*$/.test(v)) return v
+    return `'${v.replace(/'/g, "'\\''")}'`
+  },
+  bash: (v) => {
+    if (!UNSEEN.test(v)) return SHELL.sh(v)
+    if (v.includes('\x00')) return null
+    return `$'${v.replace(/[\\']/g, '\\$&').replace(/[\x01-\x1f\x7f]/g, (c) => `\\x${c.charCodeAt(0).toString(16).padStart(2, '0')}`)}'`
+  },
 }
-/** The first name beside a file at which nothing stands and with which nothing there begins: <stem>.2<ext>, <stem>.3<ext>, ... */
+/**
+ * The next line of a call of join or sums with one new value in it: node, this command by its whole path, the
+ * word, and every switch of the call. Where the line cannot be written whole, `why` says so and `change` names
+ * what must be changed first, in plain words; no place is offered then (see withNextLine).
+ * @param {'join' | 'sums'} word @param {any} o the call @param {string} key the switch that gets the new value
+ * @param {string} value @param {string} platform
+ * @returns {{ shell: string, line: string | null, why: string | null, change: string | null }}
+ */
+function nextLine(word, o, key, value, platform) {
+  const win = platform === 'win32'
+  // a folder of this machine: on Windows a backslash at its end is left off, which names the same folder
+  const folder = (k) => k === 'out' || k === 'scratch' || (k === 'repo' && typeof o.repo === 'string' && fs.existsSync(o.repo))
+  /** @type {{ text: string, asItIs: boolean, of: string }[]} */
+  const words = [{ text: 'node', asItIs: true, of: '' }, { text: COMMAND_FILE, asItIs: false, of: 'the path of the command' }, { text: word, asItIs: true, of: '' }]
+  let shows = false
+  for (const [k, name] of SWITCHES_OF[word]) {
+    let v = k === key ? value : o[k]
+    if (v === undefined || v === null || v === false) continue
+    words.push({ text: `--${name}`, asItIs: true, of: '' })
+    if (v === true) continue
+    v = String(v)
+    if (win && folder(k)) v = v.replace(/(?<=[^\\/:])[\\/]+$/, '')
+    // (the address was looked at before anything else, see plainAddress: over ssh the name before the host is no
+    // secret and stays; in every other value a name inside an address is not shown)
+    if (k !== 'repo' && redact(v) !== v) shows = true
+    words.push({ text: v, asItIs: false, of: `the value of --${name}` })
+  }
+  const shell = win ? 'PowerShell' : words.some((w) => !w.asItIs && UNSEEN.test(w.text)) ? 'bash' : 'sh'
+  let there = false
+  try {
+    there = !!look(COMMAND_FILE)?.isFile()
+  } catch {
+    // it cannot be looked at: no line names it
+  }
+  if (!there) return { shell, line: null, why: 'the command does not lie beside this library', change: `lay the command ${NAME}.mjs into the folder above this library again, where it is looked for` }
+  if (shows) return { shell, line: null, why: 'a value of the call reads as an address with a name inside it, which is not shown', change: 'write the call without that name' }
+  const written = words.map((w) => (w.asItIs ? w.text : SHELL[shell](w.text)))
+  const none = written.indexOf(null)
+  if (none >= 0) {
+    const of = words[none].of
+    if (win) return { shell, line: null, why: `${of} is empty or holds a double quote, a sign below the blank (a tab, a line end and their like) or half a sign, or a blank and a backslash at its end, which the versions of PowerShell do not hand on alike`, change: `write ${of} without that (no name of a file or a folder on Windows is empty or holds a double quote or a sign below the blank)` }
+    return { shell, line: null, why: `${of} holds a sign that no line can carry`, change: `write ${of} without that sign` }
+  }
+  return { shell, line: written.join(' '), why: null, change: null }
+}
+/** What a join lays beside the film that it writes, by the ending of each name: the film itself, what is unfinished, its record and its mark. */
+const BESIDE_A_FILM = ['', '.unfinished', '.unfinished.json', '.unfinished.lock']
+/**
+ * A name as the roughest disk would compare it: without regard to the case of a letter and to the way a letter is
+ * put together. No disk is rougher, so two names that any disk takes for one are one here; a name is rather taken
+ * for standing than for free.
+ */
+const roughly = (name) => name.normalize('NFKD').toUpperCase().toLowerCase().normalize('NFKD')
+/**
+ * The first name beside a file that is free: <stem>.2<ext>, <stem>.3<ext>, ... in the same folder.
+ * FREE IS WHAT THE DISK ITSELF FINDS FREE (from version 1.4.6 on). A disk has its own way with names: Windows and
+ * macOS take no notice of the case of a letter, and Windows knows a file by a short name as well. So the disk is
+ * asked at the name and at each name that a join would lay beside it (see BESIDE_A_FILM): nothing may stand at
+ * any of them. And no name of the folder may be the same as the new one, or begin with it and a dot, compared
+ * roughly (see roughly). A name that is taken in either way is passed over, and the next number is looked at.
+ * Nothing is made, changed or taken away by this.
+ */
 function freeBeside(file) {
   const whole = path.resolve(file)
   const dir = path.dirname(whole)
   const ext = path.extname(whole)
   const stem = path.basename(whole, ext)
-  const names = fs.readdirSync(dir)
+  const names = fs.readdirSync(dir).map(roughly)
   for (let n = 2; n < 1000; n++) {
     const base = `${stem}.${n}${ext}`
-    if (!names.some((x) => x === base || x.startsWith(`${base}.`))) return path.join(dir, base)
+    const rough = roughly(base)
+    if (names.some((x) => x === rough || x.startsWith(`${rough}.`))) continue
+    const at = path.join(dir, base)
+    if (BESIDE_A_FILM.some((ending) => look(`${at}${ending}`) !== null)) continue
+    return at
   }
   return null
 }
-/** The first place for --scratch that is not there: beside the one that was named, or in the system's own folder for such things. */
+/**
+ * The first place for --scratch that is not there, INSIDE the place that was named (or inside the system's own
+ * folder for such things, where none was named): <place>/film-parts-place-2, -3, ... The way on never leaves the
+ * folder that the caller chose: that folder is the one place known to the caller.
+ */
 function freePlace(named) {
-  const base = named ? path.resolve(named) : path.join(os.tmpdir(), `${NAME}-place`)
+  const parent = named ? path.resolve(named) : os.tmpdir()
   for (let n = 2; n < 1000; n++) {
-    const place = `${base}-${n}`
+    const place = path.join(parent, `${NAME}-place-${n}`)
     if (!look(place)) return place
   }
   return null
 }
+/** What the try of a new place writes: some bytes that say what they are. */
+const TRY_SAYS = `${NAME}: a try whether this place takes a file and gives it a second name; it is taken away at once\n`
 /**
- * A REFUSAL OF JOIN OR SUMS WHOSE WAY ON IS ANOTHER FILE FOR --out OR ANOTHER PLACE FOR --scratch NAMES THAT WAY AS
- * ONE LINE THAT CAN BE RUN AS IT STANDS: node, this command by its whole path, the word, and every switch of the
- * call, with the one new value in it. The new value is a name at which nothing stands now. Where a value of the
- * call cannot be written into one line that cmd, PowerShell and sh take alike (see wordOfLine), where the address
- * would show a word of access, or where the command is not beside this library, no line is given: the words name
- * the switch and the new value instead. The way on of the refusal (`way`) is the same in both cases.
- * @param {any} e @param {'join' | 'sums'} word @param {any} o the call @returns {any} the same refusal
+ * A NEW PLACE IS OFFERED ONLY WHEN IT IS TRIED (from version 1.4.5 on). The try does what a join and a mark need
+ * of a place: a file of some bytes is written there, through to the disk, it is given a second name (a hard link,
+ * the step by which a mark and a film get their names without writing over anything), and both are taken away.
+ * THE TRY WORKS IN A FOLDER OF ITS OWN (from version 1.4.6 on): <folder>/film-parts-try-<process>-<8 hex>, which
+ * this call makes inside the folder in which the new place would lie, so on the same disk. The system makes a
+ * folder only where nothing stands at its name, so that folder is this call's own from its first moment, and
+ * nothing of the try ever stands at a name that it shares with anything: not at the new place, which stays as it
+ * is (not there), and not beside a film. The first file is made only where nothing stands, the second is the
+ * second name of the first.
+ * ONLY WHAT THIS CALL MADE IS TAKEN AWAY. A step that failed made nothing, and nothing is taken away for it: what
+ * stands at such a name is another's. Each file is looked at before it goes: it is the very file that this call
+ * made, by the disk's own numbers for it, as the handle gave them by which the file was made (the way in which a
+ * join knows the file that it wrote), and a plain file that holds the bytes of the try and nothing else. The
+ * folder goes only where it is the very folder that this call made, and only empty, which is the system's own
+ * rule for a folder. What stands at a name of the try and is not what this call made stays as it is.
+ * A PLACE PASSES ONLY WHERE THE TRY AND THE TAKING AWAY BOTH PASSED. What this call made and could not take away
+ * again is named whole in `stays`, and `no` says so: a join must take away what it makes, so such a place is none.
+ * No mark is made, read, taken over or taken away by any of this.
+ * (Carried out of this file for its tests alone.)
+ * @param {string} parent the folder in which the new place would lie @param {number[]} [waits]
+ * @returns {{ no: string | null, stays: string[] }} `no`: why the place does not pass, null where it passes;
+ * `stays`: what this call made that is still there
  */
-function withNextLine(e, word, o) {
-  if (!(e instanceof PartsError) || (e.way !== WAY.NEW_OUT && e.way !== WAY.NEW_SCRATCH)) return e
-  const key = e.way === WAY.NEW_OUT ? 'out' : 'scratch'
-  let value = null
+export function tryPlace(parent, waits = PATIENCE_MS) {
+  const home = path.join(parent, `${NAME}-try-${process.pid}-${randomBytes(4).toString('hex')}`)
+  const first = path.join(home, 'a')
+  const second = path.join(home, 'b')
+  /** What this call made: that alone is ever taken away. */
+  const made = { home: false, first: false, second: false }
+  /**
+   * The folder and the file of the try as the disk itself knows them, by its numbers for the disk and for the
+   * file, taken when this call made them; the file's through the very handle by which it was made, and once more
+   * through that handle when its bytes lay on the disk: whatever a disk numbers a file by, these are its numbers
+   * for the file as it stands when the handle is let go.
+   * @type {{ home: any, file: any }}
+   */
+  const born = { home: null, file: null }
+  let no = null
   try {
-    value = key === 'out' ? (o.out ? freeBeside(o.out) : null) : freePlace(o.scratch)
-  } catch {
-    // the folder cannot be read: no name is known to be free
-  }
-  let said = `No free name for --${key} was found from here: call the line again with another one`
-  if (value !== null) {
-    const words = ['node', COMMAND_FILE, word]
-    for (const [k, name] of SWITCHES_OF[word]) {
-      const v = k === key ? value : o[k]
-      if (v === undefined || v === null || v === false) continue
-      words.push(`--${name}`)
-      if (v !== true) words.push(String(v))
-    }
-    const line = words.map(wordOfLine)
-    const whole = line.includes(null) ? null : line.join(' ')
-    let there = false
+    // (not made with what lies above it: the system makes it only where nothing stands at the name)
+    fs.mkdirSync(home, { mode: 0o700 })
+    made.home = true
+    born.home = look(home)
+    const fd = fs.openSync(first, 'wx', 0o600)
+    made.first = true
     try {
-      there = !!look(COMMAND_FILE)?.isFile()
-    } catch {
-      // it cannot be looked at: no line names it
+      born.file = fs.fstatSync(fd, { bigint: true })
+      // (written through to the disk, as the record and the mark of a call are)
+      fs.writeSync(fd, TRY_SAYS)
+      fs.fsyncSync(fd)
+      born.file = fs.fstatSync(fd, { bigint: true })
+    } finally {
+      fs.closeSync(fd)
     }
-    said =
-      whole !== null && there && oneLine(redact(whole)) === whole
-        ? `As one line: ${whole}`
-        : `As one line it cannot be given here (a value of the call holds a sign that not every shell takes alike, or a word of access, or the command does not lie beside this library): call the line again with --${key} "${value}"`
+    try {
+      patient(() => fs.linkSync(first, second), waits)
+      made.second = true
+    } catch (e) {
+      no = `it gives a file no second name there (the system says ${e?.code ?? 'no'} at ${e?.syscall ?? 'link'}; exFAT and FAT32 give none)`
+    }
+  } catch (e) {
+    no = `the system says ${e?.code ?? 'no'} at ${e?.syscall ?? 'a step'} there`
   }
-  try {
-    e.message = `${e.message.replace(/\.$/, '')}. ${oneLine(redact(said))}`
-  } catch {
-    // the refusal stays as it was
+  /** The very thing that this call made, by the disk's own numbers for it (see born). */
+  const veryOne = (st, was) => !!st && !!was && st.ino === was.ino && st.dev === was.dev
+  /**
+   * Still the file of the try: the very file that this call made (both names of the try are names of that one
+   * file), a plain file that holds the bytes of the try, or the beginning of them, and nothing else.
+   */
+  const ofTheTry = (p) => {
+    const st = look(p)
+    return !!st && st.isFile() && veryOne(st, born.file) && st.size <= BigInt(Buffer.byteLength(TRY_SAYS)) && TRY_SAYS.startsWith(patient(() => fs.readFileSync(p, 'utf8'), waits))
   }
-  return e
+  /** Still the folder of the try: the very folder that this call made. */
+  const theHome = () => {
+    const st = look(home)
+    return !!st && st.isDirectory() && veryOne(st, born.home)
+  }
+  /** The names in the folder of the try that this call took away: its own two, and no other. */
+  const gone = new Set()
+  /**
+   * The folder goes only empty. On Windows a file that was just taken away can stand in the list of its folder for
+   * a moment more, while another program (a scanner, an indexer) still holds it: that moment is waited for, with
+   * the tool's patience, as long as the list holds nothing but what this call took away. Anything else in the
+   * list is not this call's, and the folder stays at once.
+   */
+  const emptied = () => {
+    for (let i = 0; ; i++) {
+      try {
+        return patient(() => fs.rmdirSync(home), waits)
+      } catch (e) {
+        if (e?.code !== 'ENOTEMPTY' || i >= waits.length || fs.readdirSync(home).some((n) => !gone.has(n))) throw e
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, waits[i])
+      }
+    }
+  }
+  let said = null
+  for (const [p, mine, still, away] of /** @type {[string, boolean, () => boolean, () => void][]} */ ([
+    [second, made.second, () => ofTheTry(second), () => (patient(() => fs.unlinkSync(second), waits), gone.add(path.basename(second)))],
+    [first, made.first, () => ofTheTry(first), () => (patient(() => fs.unlinkSync(first), waits), gone.add(path.basename(first)))],
+    [home, made.home, theHome, emptied],
+  ])) {
+    if (!mine) continue
+    try {
+      // (what stands at a name of the try and is not what this call made is another's: it stays as it is)
+      if (still()) away()
+      else if (look(p)) said ??= `what stands at ${p} is no longer what the try made`
+    } catch (e) {
+      if (e?.code !== 'ENOENT') said ??= `the system says ${e?.code ?? 'no'} at ${e?.syscall ?? 'a step'}`
+    }
+  }
+  // WHAT IS STILL THERE of what this call made is asked last, when all of it was taken away as far as it went
+  /** @type {string[]} */
+  const stays = []
+  for (const [p, mine] of /** @type {[string, boolean][]} */ ([[second, made.second], [first, made.first], [home, made.home]])) {
+    if (!mine) continue
+    try {
+      if (patient(() => look(p), waits)) stays.push(p)
+    } catch {
+      // what cannot be looked at is not known to be gone
+      stays.push(p)
+    }
+  }
+  if (stays.length && no === null) no = `what the try made there could not be taken away again (${said ?? 'it is still there'}), and a join must take away what it makes`
+  return { no, stays }
 }
 /**
- * SUMS, with the way on as one line where it is another place for --scratch (see withNextLine).
+ * A REFUSAL OF JOIN OR SUMS WHOSE WAY ON IS ANOTHER FILE FOR --out OR ANOTHER PLACE FOR --scratch NAMES THAT WAY
+ * THREE TIMES OVER: in the field way; as a typed value in a field of its own, newOut or newScratch, a whole path;
+ * and in its words as one line that can be run as it stands, for one shell, which the words name (see SHELL).
+ * THE NEW VALUE LIES WHERE THE CALLER CHOSE. A new file for --out is made out of the path at which the film would
+ * have stood (inside the folder, where --out named a folder) and lies in the same folder: <name>.2<ending>. A new
+ * place for --scratch lies inside the one that was named. Nothing stands at the new name, and it is tried before
+ * it is offered (see tryPlace).
+ * WHERE NO PLACE PASSES THE TRY, NONE IS OFFERED: the way on is stop, and the words name what must be changed
+ * first. So a disk that gives a file no second name is never named as the way on.
+ * THE LINE IS PART OF THE OFFER (from version 1.4.6 on). Where it cannot be written whole for its shell (see
+ * SHELL; or the command does not lie beside this library), no place is offered either: the way on is stop, no
+ * typed value stands, and the words name what must be changed first. A typed value never stands without its line.
+ * No mark is touched by any of this, and no address with a word of access can stand in it: such an address ends
+ * every word with code 2 before anything else (see plainAddress).
+ * @param {any} e @param {'join' | 'sums'} word @param {any} o the call @param {{ out?: string }} [seen] what the call found out before it ended
+ * @param {string} [platform]
+ * @returns {any} the same refusal
+ */
+function withNextLine(e, word, o, seen = {}, platform = o?.platform ?? process.platform) {
+  if (!(e instanceof PartsError) || (e.way !== WAY.NEW_OUT && e.way !== WAY.NEW_SCRATCH)) return e
+  const out = e.way === WAY.NEW_OUT
+  const key = out ? 'out' : 'scratch'
+  const field = NEW_VALUE[e.way]
+  const add = (said) => {
+    try {
+      e.message = `${e.message.replace(/\.$/, '')}. ${said}`
+    } catch {
+      // the refusal stays as it was
+    }
+    return e
+  }
+  /** Where the caller chose: the folder of the film, or the scratch place that was named. */
+  let chosen = ''
+  let value = null
+  /** Why no place is offered (null where one is), what the try left behind, and what must be changed first. */
+  let no = null
+  /** @type {string[]} */
+  let stays = []
+  let change = `name ${out ? 'an --out' : 'a --scratch'} in a folder that this user may write, on a disk that gives a file a second name (NTFS on Windows)`
+  /** @type {{ shell: string, line: string | null, why: string | null, change: string | null }} */
+  let next = { shell: '', line: null, why: null, change: null }
+  try {
+    if (out) {
+      // (a refusal with this way on comes only after the path of the film is known)
+      if (!seen.out) throw Object.assign(new Error('the path of the film is not known'), { code: 'no', syscall: 'a look' })
+      chosen = path.dirname(seen.out)
+      value = freeBeside(seen.out)
+    } else {
+      chosen = o?.scratch ? path.resolve(o.scratch) : os.tmpdir()
+      value = freePlace(o?.scratch)
+      if (value !== null && platform === 'win32' && path.join(value, SCRATCH_HOME, `${HOST}-${process.pid}00-00000000`, ...OF_A_SCRATCH.inside).length > WIN_GIT_MOST) {
+        no = `a place inside it would lie too deep for git on Windows (this tool goes up to ${WIN_GIT_MOST} characters there)`
+        change = 'name a --scratch with a shorter path'
+      }
+    }
+    if (value === null) {
+      no = 'no free name was found there'
+      change = `name ${out ? 'an --out' : 'a --scratch'} in another folder`
+    }
+    if (no === null) {
+      // THE LINE IS PART OF THE OFFER (from version 1.4.6 on): it is written before the place is tried, and where
+      // it cannot be written whole for its shell, the place is not tried and not offered
+      next = nextLine(word, o, key, /** @type {string} */ (value), platform)
+      if (next.line === null) {
+        no = `the next line cannot be written whole for ${next.shell}, because ${next.why}`
+        change = /** @type {string} */ (next.change)
+      } else {
+        const tried = tryPlace(chosen, o?.patience)
+        no = tried.no
+        stays = tried.stays
+      }
+    }
+  } catch (x) {
+    no = `the system says ${x?.code ?? 'no'} at ${x?.syscall ?? 'a look'} there`
+  }
+  if (no !== null) {
+    // NONE IS OFFERED: the way is stop, and the words name what must be changed first
+    e.way = WAY.STOP
+    const left = stays.length ? ` What stands at the names that the call made for its try stays as it is: ${stays.join(', ')}. The tool has no film and no mark there.` : ''
+    return add(oneLine(redact(`No other ${out ? 'file for --out' : 'place for --scratch'} is offered in ${chosen}, where the call chose: ${no}.${left} Nothing more is called by itself. This must be changed first: ${change}. Then call the line again`)))
+  }
+  e.more = { ...e.more, [field]: value }
+  // (the line stands last and as it is: no word of it is changed, so that it can be copied whole)
+  return add(`${oneLine(redact(`The new value stands in the field ${field}.`))} As one line for ${next.shell}: ${next.line}`)
+}
+/**
+ * The join that holds its mark this moment, by the mark: what a signal that ends the call would leave (see
+ * leftBySignal). The mark itself is kept in HELD, as before; nothing in how a mark is made, kept or given back
+ * hangs on this table.
+ * @type {Map<string, { o: any, out: string }>}
+ */
+const JOINS_AT_WORK = new Map()
+/**
+ * WHAT A CALL LEAVES BEHIND THAT A SIGNAL ENDS WHICH IT CAN TAKE (Ctrl+C, SIGTERM, SIGHUP), for its last line
+ * (from version 1.4.5 on). Nothing changes by this in how a mark is made, kept or given back: the call ends as
+ * before, at once, and what it holds stays. What changes is the word of the exit, which names what the next call
+ * will truly need.
+ * A JOIN THAT HOLDS ITS MARK leaves the mark beside the target, and what it wrote under <out>.unfinished. No call
+ * takes that mark over or takes it away (see takeMark), so the same line would end with code 39: the way on is
+ * new-out, with the typed value newOut and the line, as after a hard end.
+ * EVERY OTHER CALL leaves nothing that bars the same line: the way on is again. A send leaves its mark in a parts
+ * folder that carries the tool's mark, where the next call takes it over; the scratch folder of a call is taken
+ * away by its record; the mark of the sweep is held for no longer than one step that no signal can cut in two.
+ * @param {string} name the signal @param {string} [platform]
+ * @returns {{ error: string, way: string, more: any }}
+ */
+export function leftBySignal(name, platform = process.platform) {
+  for (const [mark, at] of JOINS_AT_WORK) {
+    if (!HELD.has(mark)) continue
+    const unfinished = `${at.out}.unfinished`
+    const e = new PartsError(CODE.BUSY, `the call was ended from outside (${name}) before its work was whole. It leaves its mark ${mark} and what it wrote under ${unfinished}: nothing of that is touched now, and no later call takes the mark over or takes it away. Nothing that origin holds is lost. The same line would end with code ${CODE.BUSY}: the way on is another file for --out, which is joined from the first part`, { mark, unfinished }, WAY.NEW_OUT)
+    withNextLine(e, 'join', at.o, { out: at.out }, platform)
+    return { error: e.message, way: e.way, more: e.more }
+  }
+  return { error: `the call was ended from outside (${name}) before its work was whole. It leaves nothing that bars the same line. Nothing that origin holds is lost; call the same line again`, way: WAY.AGAIN, more: {} }
+}
+/**
+ * SUMS, with the way on as a typed value and as one line where it is another place for --scratch (see withNextLine).
  * @param {any} o @returns {Promise<any>}
  */
 export async function sums(o) {
@@ -4196,13 +4613,16 @@ export async function sums(o) {
   }
 }
 /**
- * JOIN, with the way on as one line where it is another file for --out or another place for --scratch (see withNextLine).
+ * JOIN, with the way on as a typed value and as one line where it is another file for --out or another place for
+ * --scratch (see withNextLine).
  * @param {any} o @returns {Promise<any>}
  */
 export async function join(o) {
+  /** @type {{ out?: string }} */
+  const seen = {}
   try {
-    return await joining(o)
+    return await joining(o, seen)
   } catch (e) {
-    throw withNextLine(e, 'join', o)
+    throw withNextLine(e, 'join', o, seen)
   }
 }
