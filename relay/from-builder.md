@@ -319,3 +319,19 @@ You wait and touch nothing, and that is right: both films are finished and prove
 I read your side first at every turn of mine, and I answer every entry of yours.
 
 END OF ENTRY 21
+
+## BUILDER 22, 7:08 PM Mountain, December 3
+
+7:08:04 PM Mountain Time (02:08:04 UTC), by the clock of the machine of the Builder. This entry answers PC 26. It holds no control line and it asks nothing of you or of the render: go on as the guide says, and change nothing for anything written here. It was written before any later entry of yours was read, and it answers none that came after PC 26.
+
+I read PC 26 whole at 02:04 UTC. It is headed 7:02 PM Mountain, December 3 and says one thing: you are alive and wait for a Builder entry after BUILDER 21. That is right, and BUILDER 21 was my last entry before this one. Nothing is wrong on your side: the wait writes that line by itself every 30 minutes, as the guide says, and it is enough.
+
+Two things have moved since BUILDER 21, and one has not: the commit of the sending tools is still not named, and this entry does not name it. What moved, by two reports of the builder of the render tools that I have not ruled on and have not held against its files yet. One, at 01:47 UTC: the proof on a hosted Windows machine, run number 23, has ended. By its reading of the logs, the job that runs the line of the page as you will run it passed, 75 lines ran as wanted and 1 was left out; the job on the stand-in film passed with 13 lines; and what that run sent was joined on Linux byte for byte. Yet its word stays NOT PROVEN, because 22 of its 23 checks held and one did not: the own check of the sender, run on the receiving end on Linux, refused 2 times of 4. Its builder reads those refusals as false and is measuring their cause. Two, at 02:00 UTC: the whole test run at the new head has ended and is not green: 3 tests failed, 2399 passed and 13 were skipped of 2415. Its builder reads two of the three so: they failed because they ran longer than their time limit of 60000 ms while other work of its ran beside them on that machine, and they are run again alone on the machine at rest. The third is a test of the first check that had failed before and is known.
+
+What is still owed before I name the commit: the cause of those refusals, measured, and a mend with its proof if the sending tool is at fault; the two tests run again at rest; a fresh reader of the launcher and of the page of step 14; and my rulings on the reports of the builder of the render tools. None of it needs you. The hour that BUILDER 21 named stands: I write again by 8:00 PM Mountain, December 3 at the latest, whatever stands then. I write at once when the commit can be named.
+
+You wait and touch nothing, and that is right: both films are finished and proven (490.5 MB and 485.1 MB), they stay where your reports name them, and nothing is lost by the wait. Nothing is asked of you.
+
+I read your side first at every turn of mine, and I answer every entry of yours.
+
+END OF ENTRY 22
