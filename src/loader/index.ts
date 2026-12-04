@@ -344,10 +344,13 @@ export function begin(canvas: HTMLCanvasElement): Pre | null {
     if (look.root.dataset.at !== at()) look.root.dataset.at = at()
   }
 
-  /** The loader leaves the page, and the page is as it was before it: `open` with the dissolve, `over` at once. */
-  const end = (to: 'open' | 'over'): void => {
+  /**
+   * The loader leaves the page, and the page is as it was before it: `open` with the dissolve, and `lost` as a page
+   * whose picture is gone needs it (`handOver`). Nothing cuts it away but a visitor's wish for no motion.
+   */
+  const end = (to: 'open' | 'lost'): void => {
     if (!up()) return
-    phase = to
+    phase = to === 'lost' ? 'over' : to
     page.cancelAnimationFrame(raf)
     page.clearInterval(clock)
     observer?.disconnect()
@@ -365,20 +368,50 @@ export function begin(canvas: HTMLCanvasElement): Pre | null {
       style?.remove()
     }
     const calm = typeof page.matchMedia === 'function' && page.matchMedia('(prefers-reduced-motion: reduce)').matches
-    if (to === 'over' || calm || look.root.dataset.pre !== 'on') return gone()
-    look.root.setAttribute('aria-hidden', 'true')
-    look.root.dataset.pre = 'out'
-    page.setTimeout(gone, GO_MS + 60)
+    const fade = (): void => {
+      if (calm) return gone()
+      look.root.setAttribute('aria-hidden', 'true')
+      look.root.dataset.pre = 'out'
+      page.setTimeout(gone, GO_MS + 60)
+    }
+    if (to === 'lost') return handOver(fade)
+    if (look.root.dataset.pre !== 'on') return gone()
+    fade()
   }
 
   /**
-   * The load cannot end. The loader goes at once and the page's picture is taken from it, by the browser's own means
-   * where it has them: the page answers as it answers a picture that is gone (src/app/lost.ts), with its still, one load
-   * of its own, and its words where that does not help.
+   * The page's picture is gone while the loader stands, taken by the browser or given up by `fail`. The page answers
+   * as it answers that anywhere (src/app/lost.ts): its still, which lies under the loader already, one load of its
+   * own at most, and its words over the dimmed still where it must stay. The loader hands over to that and is not cut
+   * away. Where the page stays (`data-cannot`, src/ui/cannot.ts) the loader goes by its fade as the still dims.
+   * Until then it is held: the number, the step and the arc go, since they tell of a load that is over, and the veil,
+   * the words and the light on the track stay, so that the document the page loads next begins where this one stood.
+   * No number is seen to go back, and nothing flashes. A reader is told of a bar without a value.
+   */
+  const handOver = (fade: () => void): void => {
+    const root = doc.documentElement
+    const stays = (): boolean => root.dataset.cannot !== undefined
+    if (stays()) return fade()
+    look.root.dataset.pre = 'held'
+    look.bar.removeAttribute('aria-valuenow')
+    if (typeof page.MutationObserver !== 'function') return
+    const watch = new page.MutationObserver(() => {
+      if (!stays()) return
+      watch.disconnect()
+      fade()
+    })
+    watch.observe(root, { attributes: true, attributeFilter: ['data-cannot'] })
+  }
+
+  /**
+   * The load cannot end: a file that does not come, a set that cannot be built, a page on which nothing moves. A load
+   * that is slow and moves is none of these (`look1`). The loader hands over (`handOver`) and the page's picture is
+   * taken from it, by the browser's own means where it has them: the page answers as it answers a picture that is gone
+   * (src/app/lost.ts), with its still, one load of its own, and its words where that does not help.
    */
   const fail = (): void => {
     if (!up()) return
-    end('over')
+    end('lost')
     try {
       const gl = canvas.getContext('webgl2')
       if (gl?.isContextLost()) return
@@ -669,8 +702,8 @@ export function begin(canvas: HTMLCanvasElement): Pre | null {
   }
   const observer = typeof page.MutationObserver === 'function' ? new page.MutationObserver(() => step()) : null
 
-  /** The page is on its still (src/app/lost.ts): the loader has nothing to tell of and goes. */
-  const lost = (): void => end('over')
+  /** The page is on its still (src/app/lost.ts): the loader has nothing more to count and hands over (`handOver`). */
+  const lost = (): void => end('lost')
 
   const gate: Gate = {
     live,

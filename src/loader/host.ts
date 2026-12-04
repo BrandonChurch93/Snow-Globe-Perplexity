@@ -44,6 +44,44 @@ export function dropLoader(doc: Document | null | undefined): void {
   }
 }
 
+/** How long the loader takes to go (src/loader/look.ts, `GO_MS`): a test holds the two together. */
+export const LEAVE_MS = 1100
+
+/**
+ * The page's picture is gone, or there is none to be had, while the loader's nodes stand and no script of the loader
+ * holds them. They are handed over as the loader hands itself over (src/loader/index.ts, `handOver`): where the page
+ * stays with its words (`data-cannot`, src/ui/cannot.ts) they go by their fade, and until then they are held, without
+ * the number, the step and the arc, while the page loads itself. Nothing is cut away but for a visitor who asked for
+ * no motion, and for nodes that were never shown.
+ */
+export function handOver(doc: Document | null | undefined): void {
+  try {
+    const root = doc?.getElementById('pre')
+    const page = doc?.defaultView
+    if (!doc || !root || !page || root.hidden) return dropLoader(doc)
+    const calm = typeof page.matchMedia === 'function' && page.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const fade = (): void => {
+      if (calm) return dropLoader(doc)
+      root.setAttribute('aria-hidden', 'true')
+      root.dataset.pre = 'out'
+      page.setTimeout(() => dropLoader(doc), LEAVE_MS + 60)
+    }
+    const stays = (): boolean => doc.documentElement.dataset.cannot !== undefined
+    if (stays()) return fade()
+    root.dataset.pre = 'held'
+    doc.getElementById('pre-ring')?.removeAttribute('aria-valuenow')
+    if (typeof page.MutationObserver !== 'function') return
+    const watch = new page.MutationObserver(() => {
+      if (!stays()) return
+      watch.disconnect()
+      fade()
+    })
+    watch.observe(doc.documentElement, { attributes: true, attributeFilter: ['data-cannot'] })
+  } catch {
+    dropLoader(doc)
+  }
+}
+
 /**
  * A visitor's page that is not given its pre-loader cannot be held until all of it is ready, and it is not opened half
  * ready in its place (src/main.ts). Its picture is given up, by the browser's own means where it has them, and the page
@@ -52,7 +90,7 @@ export function dropLoader(doc: Document | null | undefined): void {
  * page calls it once its app has answered the watch of its picture: no stage is made from a picture that is gone.
  */
 export function giveUp(canvas: HTMLCanvasElement): void {
-  dropLoader(canvas.ownerDocument)
+  handOver(canvas.ownerDocument)
   try {
     const gl = canvas.getContext('webgl2')
     if (gl?.isContextLost()) return

@@ -645,6 +645,9 @@ export function startApp(d: AppDeps): AppBridge {
   // that follows brings the season of the still. The first still is that picture already where it has not gone yet. The
   // controls stay, and do nothing: every way in, a key, a press, a touch, the device's motion and its permission, the menu
   // and the reduced motion setting, ends at `gone` before it has done anything, and the interface is told (`lost`).
+  // The time the page stands behind its loader is no time since its load: a page that loaded itself after a loss and
+  // loses its picture again before it was opened stays, however long that load took (src/app/lost.ts, `loads`).
+  if (d.gate) d.context?.loads(d.gate.opened)
   d.context?.answerWith({
     stand(): string {
       const season = shown

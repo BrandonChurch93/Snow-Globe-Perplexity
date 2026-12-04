@@ -11,7 +11,8 @@
  * And a browser may say that it is on a network where nothing answers: right before its one load, and only there, the
  * page asks for its own address, and makes the load when anything answers. Where nothing does it stays in the same way
  * again and asks from time to time. A still that is on its way to its place when the context comes back is waited
- * for: the page asks and loads when the still has come (`hold`).
+ * for: the page asks and loads when the still has come (`hold`). The time a page stands behind its pre-loader is not
+ * counted as time since its load (`loads`).
  */
 
 /** How long a page that is shown waits for its context before it is loaded again without one. A browser that gives a context back does so within a second or two. */
@@ -108,6 +109,9 @@ export class ContextWatch {
   private held = false
   /** The limit of that wait that counts: one that was set before the tab was hidden counts no more. */
   private span = 0
+  /** When this document went behind its loader, and when it was opened (`loads`): null where it did not, or is not yet. */
+  private shut: number | null = null
+  private open: number | null = null
 
   /** The listeners go on the canvas before the renderer is made: they are heard first, and three's own are not heard at all. */
   constructor(
@@ -156,6 +160,22 @@ export class ContextWatch {
     this.bound()
   }
 
+  /**
+   * The page stands behind a loader until `opened` settles (src/loader/index.ts): everything is loaded up front, and on
+   * a slow machine that takes longer than `SOON_MS`. The time a document spends there is not counted (`soon`). A
+   * document that the page loaded by itself and that loses its context before it was opened stays, however long its
+   * load took, and what is left of `SOON_MS` runs from the moment it is opened. Counted as before, a second load that
+   * took longer than `SOON_MS` and lost its context was answered with a third, and so on without end.
+   */
+  loads(opened: PromiseLike<unknown>): void {
+    if (this.shut !== null) return
+    this.shut = this.now()
+    void opened.then(
+      () => void (this.open = this.now()),
+      () => undefined,
+    )
+  }
+
   /** The still has come, or its limit is over: the page goes on from where it stands. */
   private free(): void {
     if (!this.held) return
@@ -179,12 +199,14 @@ export class ContextWatch {
    * is no time at all and one later than the clock all say yes: the page stays. The clock is the wall's, since no clock
    * of a browser lives through a load but that one (performance.now() begins again with each document, and
    * performance.timeOrigin is each document's own reading of the wall): a wall clock that is set forward between two
-   * loads makes the first look old, and that is not mended here.
+   * loads makes the first look old, and that is not mended here. The time this document stood behind its loader is
+   * taken out (`loads`).
    */
   private soon(): boolean {
     try {
       const at = this.page.sessionStorage.getItem(MEMORY)
-      return at !== null && !(this.now() - Number(at) >= SOON_MS)
+      const behind = this.shut === null ? 0 : (this.open ?? this.now()) - this.shut
+      return at !== null && !(this.now() - Number(at) - behind >= SOON_MS)
     } catch {
       return true
     }

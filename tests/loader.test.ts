@@ -1,14 +1,14 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ContextWatch, MEMORY, WAIT_MS, type LossPage } from '../src/app/lost'
+import { ContextWatch, MEMORY, SOON_MS, WAIT_MS, type LossPage } from '../src/app/lost'
 import { createSoundEngine } from '../src/audio'
 import { config } from '../src/config'
 import type { AudioIndex } from '../src/core/bridge'
 import { Governor, GOVERN } from '../src/core/quality'
-import { giveUp } from '../src/loader/host'
+import { giveUp, handOver, LEAVE_MS } from '../src/loader/host'
 import { begin, HOLD_MS, LIVE_FRAMES, type Attached, type PageHost, type Pre } from '../src/loader/index'
-import { adopt, ARC, bound, build, CSS, FACE, GO_MS, HALF_TURN, html as loaderHtml, ID, RUN, STEPS, stepText, TURN_MS, turnsOf, WORDS } from '../src/loader/look'
+import { adopt, ARC, bound, build, CSS, FACE, GO_MS, HALF_TURN, HELD_MS, html as loaderHtml, ID, RUN, STEPS, stepText, TURN_MS, turnsOf, WORDS } from '../src/loader/look'
 import { Bytes, expectedFiles, Frames, OPENING, OPENING_SEASONS, PROBE, Progress, SEASON, shownOf, WEIGHTS } from '../src/loader/progress'
 import { FENCE_MS, Plan, STEP, Warm, type Drawn, type Queue } from '../src/loader/warm'
 
@@ -1792,18 +1792,28 @@ describe('the loader in the page from its first paint', () => {
     expect([ID.root, ID.sheet]).toEqual(['pre', 'pre-css'])
     const host = read('src/loader/host.ts')
     expect(host).toContain("for (const id of ['pre', 'pre-css']) doc?.getElementById(id)?.remove()")
-    expect(host).toMatch(/export function giveUp\(canvas: HTMLCanvasElement\): void \{\n  dropLoader\(canvas\.ownerDocument\)\n/)
+    expect(host).toMatch(/export function giveUp\(canvas: HTMLCanvasElement\): void \{\n  handOver\(canvas\.ownerDocument\)\n/)
     const main = read('src/main.ts')
     expect(main).toContain('if (gated && !pre) giveUp(canvas)')
-    // A page that is given no context has its notice, and no loader over it: the loader goes before the notice is laid.
-    expect(main.indexOf('dropLoader(document)')).toBeGreaterThan(main.indexOf('return createGfx('))
-    expect(main.indexOf('dropLoader(document)')).toBeLessThan(main.indexOf("showCannot(ui, before ? 'lost' : 'cannot')"))
-    // And it does so on a page: the nodes are gone, and a page that has none is left as it is.
+    // A page that is given no context has its notice. The loader is handed over before the notice is laid, and goes by
+    // its fade when the page has said that it stays: it is not cut away.
+    expect(main.indexOf('if (!capture && ui) handOver(document)')).toBeGreaterThan(main.indexOf('return createGfx('))
+    expect(main.indexOf('if (!capture && ui) handOver(document)')).toBeLessThan(main.indexOf("showCannot(ui, before ? 'lost' : 'cannot')"))
+    // And it does so on a page: the nodes are held while the page loads itself, go when the page says that it stays,
+    // and a page that has none is left as it is.
     const { p, root } = builtPage()
     const doc = p.doc as unknown as Document
     expect(p.doc.getElementById(ID.root)).toBe(root)
     expect(p.stylesheets()).toBe(1)
     giveUp({ ownerDocument: doc, getContext: () => null, dispatchEvent: () => true } as unknown as HTMLCanvasElement)
+    expect(p.doc.getElementById(ID.root)).toBe(root)
+    expect(root.dataset.pre).toBe('held')
+    p.pass(90_000)
+    expect(p.doc.getElementById(ID.root)).toBe(root)
+    p.html.dataset.cannot = '1'
+    p.marked()
+    expect(root.dataset.pre).toBe('out')
+    p.pass(GO_MS + 100)
     expect(p.doc.getElementById(ID.root)).toBeNull()
     expect(p.doc.getElementById(ID.sheet)).toBeNull()
     expect(() => giveUp({ ownerDocument: doc, getContext: () => null, dispatchEvent: () => true } as unknown as HTMLCanvasElement)).not.toThrow()
@@ -1878,15 +1888,96 @@ describe('the step at work', () => {
 })
 
 describe('a load that cannot end', () => {
+  /**
+   * The loader has handed over (src/loader/index.ts, `handOver`): it counts nothing and holds nothing of the page, and
+   * it is not cut away. It is held, without its number, its step and its arc, for as long as the page is on its still
+   * and will load itself. Where the page says that it stays, the loader goes by its fade and is then taken from the page.
+   */
   const gone = (w: World): void => {
-    expect(w.p.loader()).toBeNull()
-    expect(w.p.stylesheets()).toBe(0)
+    expect(w.p.loader()!.dataset.pre).toBe('held')
+    expect(w.p.bar()!.getAttribute('aria-valuenow')).toBeNull()
     expect(w.p.app.getAttribute('aria-busy')).toBeNull()
     expect(w.p.ui.inert).toBe(false)
     expect(w.p.listening()).toBe(0)
     expect(w.p.ticking()).toBe(false)
     expect(w.opened.yes).toBe(false)
+    expect(w.p.win.fetch).toBe(w.p.ownFetch)
+    // All that is left is the watch for the page's word that it stays.
+    expect(w.p.observing()).toBe(1)
+    w.p.pass(90_000)
+    expect(w.p.loader()!.dataset.pre).toBe('held')
+    w.p.html.dataset.cannot = '1'
+    w.p.marked()
+    expect(w.p.loader()!.dataset.pre).toBe('out')
+    expect(w.p.loader()!.getAttribute('aria-hidden')).toBe('true')
+    expect(w.p.observing()).toBe(0)
+    w.p.pass(GO_MS + 100)
+    expect(w.p.loader()).toBeNull()
+    expect(w.p.stylesheets()).toBe(0)
   }
+
+  it('a picture that is lost where the page stays: the loader goes by its fade in the same turn, and is never cut away', () => {
+    const w = world()
+    w.look()
+    // As the page does it at a second loss (src/app/lost.ts): it stands, and says that it stays, in one turn.
+    w.p.html.dataset.cannot = '1'
+    w.state.lost = true
+    w.tell()
+    expect(w.p.loader()!.dataset.pre).toBe('out')
+    expect(w.p.loader()!.getAttribute('aria-hidden')).toBe('true')
+    expect(w.p.observing()).toBe(0)
+    expect(w.p.ticking()).toBe(false)
+    w.p.pass(GO_MS)
+    expect(w.p.loader()).not.toBeNull()
+    w.p.pass(100)
+    expect(w.p.loader()).toBeNull()
+    expect(w.p.stylesheets()).toBe(0)
+    expect(w.opened.yes).toBe(false)
+  })
+
+  it('a picture that is lost between the hundred and the reveal: the loader hands over there too, and the page is not opened', async () => {
+    const w = world()
+    const { p } = w
+    await load(w)
+    expect(await whole(w)).toBeGreaterThan(0)
+    expect(p.loader()!.dataset.at).toBe('shown')
+    expect(p.bar()!.getAttribute('aria-valuenow')).toBe('100')
+    expect(w.live.yes).toBe(true)
+    w.state.lost = true
+    w.tell()
+    expect(p.loader()!.dataset.pre).toBe('held')
+    expect(p.bar()!.getAttribute('aria-valuenow')).toBeNull()
+    // No time and no frame opens it after that.
+    for (let i = 0; i < 2 * LIVE_FRAMES + 60; i++) {
+      p.pass(1000 / 60)
+      w.frame()
+      await settle()
+    }
+    p.pass(HOLD_MS + GO_MS + 1000)
+    expect(w.opened.yes).toBe(false)
+    expect(p.loader()!.dataset.pre).toBe('held')
+  })
+
+  it('with reduced motion nothing fades: the loader is taken from the page when the page says that it stays', () => {
+    const w = world({ reduced: true })
+    w.look()
+    w.state.lost = true
+    w.tell()
+    expect(w.p.loader()!.dataset.pre).toBe('held')
+    w.p.html.dataset.cannot = '1'
+    w.p.marked()
+    expect(w.p.loader()).toBeNull()
+    expect(w.p.stylesheets()).toBe(0)
+    const reduced = /@media \(prefers-reduced-motion:reduce\)\{([\s\S]*?)\n\}/.exec(CSS)?.[1] ?? ''
+    for (const part of ['.pre-num', '.pre-step', '.pre-half']) expect(reduced, part).toContain(part)
+  })
+
+  it('what is held: the number, the step and the arc go by their opacity, and the veil, the words and the light on the track stay', () => {
+    const held = /\.pre\[data-pre=held\][^{]*\{([^}]*)\}/.exec(CSS)
+    expect(held?.[0]).toBe('.pre[data-pre=held] .pre-num,.pre[data-pre=held] .pre-step,.pre[data-pre=held] .pre-half,.pre[data-pre=held] .pre-tip{opacity:0}')
+    expect(CSS).toContain(`.pre-num,.pre-step,.pre-half{transition:opacity ${HELD_MS}ms ease}`)
+    for (const part of ['.pre-veil', '.pre-run', '.pre-track', '.pre-head', '.pre-body', '.pre-thanks', '.pre-name']) expect(held![0], part).not.toContain(part)
+  })
 
   it('a file that fails: the loader goes and the page’s picture is given up to its answer', async () => {
     const w = world()
@@ -2016,7 +2107,7 @@ describe('a load that cannot end', () => {
     expect(w.p.lost.calls).toBe(1)
   })
 
-  it('a drawing context that is lost while loading: the loader goes at once and leaves the page to its still', async () => {
+  it('a drawing context that is lost while loading: the loader counts no more and hands over to the page on its still', async () => {
     const w = world()
     w.look()
     w.state.lost = true
@@ -2119,7 +2210,7 @@ describe('a visitor’s page that is not given its loader', () => {
 
   /** The page as its watch of the picture asks one (src/app/lost.ts): a clock, a memory, an address, its timers. */
   const pageOf = (loadedAgo?: number) => {
-    const clock = 1_700_000_000_000
+    let clock = 1_700_000_000_000
     const memory: Record<string, string> = {}
     if (loadedAgo !== undefined) memory[MEMORY] = String(clock - loadedAgo)
     const waits: { over: () => void; ms: number }[] = []
@@ -2133,8 +2224,179 @@ describe('a visitor’s page that is not given its loader', () => {
       setTimeout: (over: () => void, ms: number) => waits.push({ over, ms }),
       clearTimeout: () => undefined,
     }
-    return { page: page as unknown as LossPage, now: () => clock, waits, loads, memory }
+    return { page: page as unknown as LossPage, now: () => clock, pass: (ms: number) => void (clock += ms), waits, loads, memory }
   }
+
+  /** A page behind its loader (src/app/app.ts): the watch is told when the gate opens. */
+  const behind = (loadedAgo?: number) => {
+    const c = canvasOf()
+    const p = pageOf(loadedAgo)
+    const watch = new ContextWatch(c.canvas, p.page, p.now)
+    const told = { stood: 0, cannot: 0 }
+    let open: () => void = () => undefined
+    watch.loads(new Promise<void>((resolve) => (open = resolve)))
+    watch.answerWith({ stand: () => (told.stood++, 'winter'), cannot: () => void told.cannot++ })
+    const lose = (): void => giveUp(c.canvas)
+    const waited = (): void => p.waits.filter((w) => w.ms === WAIT_MS).forEach((w) => w.over())
+    return { p, told, open: async () => (open(), await Promise.resolve(), await Promise.resolve()), lose, waited }
+  }
+
+  it('a page that loaded itself and loses its picture again behind its loader stays, however long that load took', () => {
+    const b = behind(1500)
+    // Everything is loaded up front: on a slow machine far longer than the time in which a second loss counts as soon.
+    b.p.pass(10 * SOON_MS)
+    b.lose()
+    expect(b.told).toEqual({ stood: 1, cannot: 1 })
+    b.waited()
+    expect(b.p.loads).toEqual([])
+  })
+
+  it('what is left of that time runs from the moment the page is opened: a loss soon after stays, a later one is loaded once more', async () => {
+    const soon = behind(1500)
+    soon.p.pass(3 * SOON_MS)
+    await soon.open()
+    soon.p.pass(SOON_MS - 2000)
+    soon.lose()
+    expect(soon.told).toEqual({ stood: 1, cannot: 1 })
+    soon.waited()
+    expect(soon.p.loads).toEqual([])
+
+    const later = behind(1500)
+    later.p.pass(3 * SOON_MS)
+    await later.open()
+    later.p.pass(SOON_MS)
+    later.lose()
+    expect(later.told).toEqual({ stood: 1, cannot: 0 })
+    later.waited()
+    expect(later.p.loads).toEqual(['http://globe.test/site/?season=winter'])
+  })
+
+  it('a page that the visitor loaded long after is a page of its own: its first loss behind the loader is answered with one load', () => {
+    const b = behind(SOON_MS + 1000)
+    b.p.pass(5 * SOON_MS)
+    b.lose()
+    expect(b.told).toEqual({ stood: 1, cannot: 0 })
+    b.waited()
+    expect(b.p.loads).toEqual(['http://globe.test/site/?season=winter'])
+    // And the page that load makes stays at its next loss, as long as it stands behind its loader.
+    expect(b.p.memory[MEMORY]).toBe(String(b.p.now()))
+  })
+
+  it('a page that never loaded itself is answered with its one load, whenever its picture goes behind the loader', () => {
+    const b = behind()
+    b.p.pass(7 * SOON_MS)
+    b.lose()
+    expect(b.told).toEqual({ stood: 1, cannot: 0 })
+    b.waited()
+    expect(b.p.loads).toEqual(['http://globe.test/site/?season=winter'])
+  })
+
+  it('the app tells the watch of its gate before it answers for its picture', () => {
+    const app = read('src/app/app.ts')
+    const told = app.indexOf('if (d.gate) d.context?.loads(d.gate.opened)')
+    expect(told).toBeGreaterThan(-1)
+    expect(told).toBeLessThan(app.indexOf('d.context?.answerWith({'))
+  })
+
+  /** The loader's nodes as the page carries them before any script of the loader holds them (index.html). */
+  const nodesOf = (o: { hidden?: boolean; reduced?: boolean; cannot?: boolean } = {}) => {
+    const made = (id: string) => ({ id, hidden: false, dataset: { pre: 'on' } as Record<string, string>, attrs: { 'aria-valuenow': '0' } as Record<string, string>, here: true })
+    const nodes = { pre: made('pre'), 'pre-css': made('pre-css'), 'pre-ring': made('pre-ring') }
+    nodes.pre.hidden = o.hidden === true
+    const el = (n: ReturnType<typeof made>) => ({
+      get hidden() {
+        return n.hidden
+      },
+      dataset: n.dataset,
+      setAttribute: (k: string, v: string) => void (n.attrs[k] = v),
+      removeAttribute: (k: string) => void delete n.attrs[k],
+      remove: () => void (n.here = false),
+    })
+    const html = { dataset: (o.cannot ? { cannot: '1' } : {}) as Record<string, string> }
+    const watches: { fn: () => void; on: boolean }[] = []
+    const timers: { fn: () => void; ms: number }[] = []
+    const doc = {
+      documentElement: html,
+      getElementById: (id: string) => (nodes[id as keyof typeof nodes]?.here ? el(nodes[id as keyof typeof nodes]) : null),
+      defaultView: {
+        matchMedia: () => ({ matches: o.reduced === true }),
+        setTimeout: (fn: () => void, ms: number) => timers.push({ fn, ms }),
+        MutationObserver: class {
+          private readonly me: { fn: () => void; on: boolean }
+          constructor(fn: () => void) {
+            watches.push((this.me = { fn, on: false }))
+          }
+          observe(): void {
+            this.me.on = true
+          }
+          disconnect(): void {
+            this.me.on = false
+          }
+        },
+      },
+    }
+    const says = (): void => {
+      html.dataset.cannot = '1'
+      for (const w of watches) if (w.on) w.fn()
+    }
+    return { doc: doc as unknown as Document, nodes, timers, says, watching: () => watches.filter((w) => w.on).length }
+  }
+
+  it('its loader’s nodes are held while the page loads itself, without their number, and go by their fade where the page stays', () => {
+    const n = nodesOf()
+    handOver(n.doc)
+    expect(n.nodes.pre.here).toBe(true)
+    expect(n.nodes.pre.dataset.pre).toBe('held')
+    expect(n.nodes['pre-ring'].attrs['aria-valuenow']).toBeUndefined()
+    expect(n.timers.length).toBe(0)
+    expect(n.watching()).toBe(1)
+    n.says()
+    expect(n.nodes.pre.dataset.pre).toBe('out')
+    expect(n.nodes.pre.attrs['aria-hidden']).toBe('true')
+    expect(n.watching()).toBe(0)
+    expect(n.nodes.pre.here).toBe(true)
+    // As long as the loader takes to go, by the same number (src/loader/look.ts).
+    expect(LEAVE_MS).toBe(GO_MS)
+    expect(n.timers.map((t) => t.ms)).toEqual([GO_MS + 60])
+    n.timers[0]!.fn()
+    expect(n.nodes.pre.here).toBe(false)
+    expect(n.nodes['pre-css'].here).toBe(false)
+  })
+
+  it('a page that has no picture to draw into: the nodes are handed over before the notice is laid, and go by their fade when it has come', () => {
+    const n = nodesOf()
+    handOver(n.doc)
+    expect(n.nodes.pre.dataset.pre).toBe('held')
+    n.says()
+    expect(n.nodes.pre.dataset.pre).toBe('out')
+    expect(n.nodes.pre.here).toBe(true)
+    n.timers[0]!.fn()
+    expect(n.nodes.pre.here).toBe(false)
+    // Where the page has said so already they go at once, by the same fade.
+    const said = nodesOf({ cannot: true })
+    handOver(said.doc)
+    expect(said.nodes.pre.dataset.pre).toBe('out')
+    expect(said.nodes.pre.here).toBe(true)
+    expect(said.watching()).toBe(0)
+    const main = read('src/main.ts')
+    const over = main.indexOf('if (!capture && ui) handOver(document)')
+    expect(over).toBeGreaterThan(main.indexOf('return createGfx('))
+    expect(over).toBeLessThan(main.indexOf("if (!capture && ui) showCannot(ui, before ? 'lost' : 'cannot')"))
+  })
+
+  it('nodes that were never shown are taken away, and so are all of them where no motion is wished for', () => {
+    const hidden = nodesOf({ hidden: true })
+    handOver(hidden.doc)
+    expect(hidden.nodes.pre.here).toBe(false)
+    expect(hidden.nodes['pre-css'].here).toBe(false)
+    const calm = nodesOf({ reduced: true })
+    handOver(calm.doc)
+    expect(calm.nodes.pre.dataset.pre).toBe('held')
+    calm.says()
+    expect(calm.nodes.pre.here).toBe(false)
+    expect(calm.timers.length).toBe(0)
+    expect(() => handOver(null)).not.toThrow()
+  })
 
   it('is not opened half ready: its picture is given up, and the page stands on its still and loads itself once', () => {
     const c = canvasOf()
