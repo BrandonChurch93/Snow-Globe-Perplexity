@@ -1,25 +1,24 @@
-# Item 285, and after it the pre-loader: which of the two changes of one commit keeps the picture.
-# On hosted Macs the page with the pre-loader at 527ffa28 lost its picture in most loads, and from the commit
-# 3d62259d on, two commits later on the branch agent/p6-preview-651, no load lost it. That commit changes two files
-# of the page: src/loader/warm.ts, a fence behind each slice of work for the graphics device, and src/loader/look.ts,
-# one more part of the loader that moves. This measure loads the page with each of the two changes alone.
-# Each job is ONE hosted Mac for all its loads. It builds four pages, each in its own tree with its own install
-# (after a build the tree's .git, references and assets-src go: no load reads them), and loads them in the installed
-# Chrome, each load in a browser just begun, in this order: P, L, F, L, F, L, F, H, H, P.
-#   P  the page with the pre-loader at 527ffa28, as it is
-#   L  the light alone: the files of 3d62259d with src/loader/warm.ts of the commit before it, ae30cab8
-#   F  the fence alone: the files of 3d62259d with src/loader/look.ts of the commit before it
-#   H  the head of agent/p6-preview-651 when this measure was written, 27ce5b2b, as it is
-# L and F are made in the build tree of the job by a step of this workflow and live nowhere else. The build checks
-# the types of the tests too, and the test of 3d62259d asks for names that a file of the commit before does not
-# have, so both get one line at the head of tests/loader.test.ts that takes that test out of the check; no built
-# file reads a test. The step names the tree it made, and nothing is built of a tree that is not the one wanted.
+# Item 285, and after it the pre-loader: the page as it stands once the branch of the pre-loader is joined.
+# On hosted Macs the page with the pre-loader at 527ffa28 lost its picture in most loads, and the head of the branch
+# agent/p6-preview-651, 27ce5b2b, kept it in every load. This measure loads the join candidate itself: the main
+# branch as it stood when this was written, 459d3089, merged with 27ce5b2b by a plain merge commit, the main
+# branch the first parent. A step of this workflow makes that commit in the build tree of the job; it is pushed
+# nowhere and lives in the job alone. The step names the merge base, the parents, the files that are not those of
+# 27ce5b2b and the tree it made, and nothing is built of a tree that is not the one wanted. If the page C is
+# not built, no load is begun.
+# Each job is ONE hosted Mac for all its loads. It builds three pages, each in its own tree with its own install
+# (after a build the tree's .git, references and assets-src go: no load reads them), and loads two of them in the
+# installed Chrome, each load in a browser just begun, in this order: P, C, C, C, C, P, C, C, C, C.
+#   P  the page with the pre-loader at 527ffa28, as it is: the control
+#   C  the join candidate: 459d3089 merged with 27ce5b2b, made in the job
+#   H  27ce5b2b, as it is; it is built and not loaded, so that its built files can be held against those of C
 # Nothing is set into a page: no style sheet of the tool in any load. The tool watches as before, and its loop on the
 # frames of the browser stands in every document of every load, so each reading says for the time from the first
 # paint to the beginning of the reveal how many gaps of more than 2000 ms lie between two frames, the longest gap and
-# the whole time, and keeps the time of every frame. The last three loads are worth less than the others: an H
-# begins only until 1796395200 and the second P only until 1796395500 (seconds since 1970, that is 14:40 and 14:45 UTC on
-# the day of the measure), so that what a late job read is at hand in time. Every job reads the plain address.
+# the whole time, and keeps the time of every frame. A load of P is worth less than a load of C, the second P least:
+# the first P begins only until 1796401800, the second P only until 1796402280 and a C only until 1796402760
+# (seconds since 1970, that is 16:30, 16:38 and 16:46 UTC on the day of the measure), so that what a late job
+# read is at hand in time. Every job reads the plain address.
 # Of each built page the SHA-256 of every file but build.json is kept (sums-*.txt), so that two pages that are built
 # to the same files show as such.
 # Read of every load, at the page's plain quality: the renderer the browser reports, the browser's first paint, the
@@ -119,107 +118,64 @@ jobs:
           rm -rf .git references assets-src
           echo "disk after P: $(df -m . | tail -n 1 | awk '{print $4}') MiB free" | tee -a ../out/disk.txt
 
-      - name: the page at L
+      - name: the page at C, the main branch as it stood
         continue-on-error: true
         uses: actions/checkout@v4
         with:
-          ref: 3d62259d9051ef7a9a57a0535f8c982f8ab6df09
-          path: page-L
+          ref: 459d3089219bcea0cb36cac4dc4ba9faf6a0981b
+          path: page-C
           persist-credentials: false
-          fetch-depth: 2
+          fetch-depth: 18
 
-      - name: the variant L, one file of the commit before
+      - name: the join candidate C, made here and pushed nowhere
         continue-on-error: true
-        timeout-minutes: 3
+        timeout-minutes: 8
         shell: bash
-        working-directory: page-L
+        working-directory: page-C
         run: |
           set -e
           mkdir -p ../out
-          test "$(git rev-parse HEAD)" = "3d62259d9051ef7a9a57a0535f8c982f8ab6df09"
-          test "$(git rev-parse HEAD~1)" = "ae30cab81504fcc69079049e4cd0808b9101ebdb"
-          git checkout ae30cab81504fcc69079049e4cd0808b9101ebdb -- src/loader/warm.ts
-          # The build checks the types of the tests too, and this test asks for names the file above does not have:
-          # one line at its head takes it out of that check. No built file reads a test.
-          printf '// @ts-nocheck\n' | cat - tests/loader.test.ts > tests/loader.test.ts.new
-          mv tests/loader.test.ts.new tests/loader.test.ts
-          git add tests/loader.test.ts
+          test "$(git rev-parse HEAD)" = "459d3089219bcea0cb36cac4dc4ba9faf6a0981b"
+          # The other side of the merge, as deep as the merge needs: 41 commits lie between it and the merge base.
+          git fetch --no-tags --depth=44 origin 27ce5b2b76d15e21c490c1555aae4b5fb457fd16
+          test "$(git rev-parse FETCH_HEAD)" = "27ce5b2b76d15e21c490c1555aae4b5fb457fd16"
           {
-            echo "variant L: the files of $(git rev-parse HEAD) with src/loader/warm.ts of ae30cab81504fcc69079049e4cd0808b9101ebdb"
-            echo "variant L: not those of the commit: $(git diff --cached --name-only HEAD | tr '\n' ' ')"
-            echo "variant L: the change of tests/loader.test.ts: $(git diff --cached --numstat HEAD -- tests/loader.test.ts | tr '\t' ' ')"
-            echo "variant L: its tree $(git write-tree), wanted 5f3470a8086e590e77c9be5adcf312ab04d7999e"
-          } | tee ../out/variant-L.txt
+            echo "join C: the main branch at $(git rev-parse HEAD), the other side $(git rev-parse FETCH_HEAD)"
+            echo "join C: the merge base $(git merge-base HEAD FETCH_HEAD), wanted b2a13813588bb1d5bee52cbd82b4ac0a89f4390b"
+          } | tee ../out/merge-C.txt
+          test "$(git merge-base HEAD FETCH_HEAD)" = "b2a13813588bb1d5bee52cbd82b4ac0a89f4390b"
+          if git -c user.name="Brandon Church" -c user.email="200545962+BrandonChurch93@users.noreply.github.com" merge --no-ff --no-edit 27ce5b2b76d15e21c490c1555aae4b5fb457fd16 > ../out/merge-words.txt 2>&1; then
+            echo "join C: the merge ended without a conflict, unmerged paths $(git ls-files -u | wc -l | tr -d ' ')" | tee -a ../out/merge-C.txt
+          else
+            echo "join C: the merge did NOT end well, unmerged paths $(git ls-files -u | wc -l | tr -d ' '); nothing is built" | tee -a ../out/merge-C.txt
+            tail -n 20 ../out/merge-words.txt
+            exit 1
+          fi
+          git diff --name-only HEAD^2 HEAD > ../out/merge-files.txt
+          {
+            echo "join C: the merge commit made here $(git rev-parse HEAD), first parent $(git rev-parse HEAD^1), second parent $(git rev-parse HEAD^2)"
+            echo "join C: not those of the second parent: $(wc -l < ../out/merge-files.txt | tr -d ' ') files, under kit $(grep -c '^kit/' ../out/merge-files.txt), under out/stills $(grep -c '^out/stills/' ../out/merge-files.txt), elsewhere $(grep -vc -e '^kit/' -e '^out/stills/' ../out/merge-files.txt)"
+            echo "join C: its tree $(git rev-parse 'HEAD^{tree}'), wanted b9aa7c6187825f82abeef9f17c09e729154e218c"
+          } | tee -a ../out/merge-C.txt
 
-      - name: install and build, L
+      - name: install and build, C
         continue-on-error: true
         timeout-minutes: 15
         shell: bash
-        working-directory: page-L
+        working-directory: page-C
         run: |
-          echo "tree L, commit $(git rev-parse HEAD), its files the tree $(git write-tree), machine ${ImageOS:-} ${ImageVersion:-} $(uname -sm), node $(node --version)" | tee ../out/tree-L.txt
-          test "$(git write-tree)" = "5f3470a8086e590e77c9be5adcf312ab04d7999e" || { echo "tree L: these are not the files that were wanted, nothing is built" | tee -a ../out/tree-L.txt; exit 1; }
+          echo "tree C, commit $(git rev-parse HEAD), its files the tree $(git write-tree), machine ${ImageOS:-} ${ImageVersion:-} $(uname -sm), node $(node --version)" | tee ../out/tree-C.txt
+          test "$(git write-tree)" = "b9aa7c6187825f82abeef9f17c09e729154e218c" && test "$(git rev-parse HEAD^1)" = "459d3089219bcea0cb36cac4dc4ba9faf6a0981b" && test "$(git rev-parse HEAD^2)" = "27ce5b2b76d15e21c490c1555aae4b5fb457fd16" || { echo "tree C: these are not the files that were wanted, nothing is built" | tee -a ../out/tree-C.txt; exit 1; }
           npm ci --no-audit --no-fund
           npm run build
-          echo "built: $(cat dist/build.json)" | tee -a ../out/tree-L.txt
+          echo "built: $(cat dist/build.json)" | tee -a ../out/tree-C.txt
           mkdir -p tools/item285b
           cp ../_measure/tools/item285b/measure.mjs tools/item285b/measure.mjs
-          ( cd dist && find . -type f ! -name build.json | LC_ALL=C sort | tr '\n' '\0' | xargs -0 shasum -a 256 ) > ../out/sums-L.txt
-          echo "sums: $(wc -l < ../out/sums-L.txt | tr -d ' ') built files but build.json, the list itself $(shasum -a 256 < ../out/sums-L.txt | cut -c1-64)" | tee -a ../out/tree-L.txt
+          ( cd dist && find . -type f ! -name build.json | LC_ALL=C sort | tr '\n' '\0' | xargs -0 shasum -a 256 ) > ../out/sums-C.txt
+          echo "sums: $(wc -l < ../out/sums-C.txt | tr -d ' ') built files but build.json, the list itself $(shasum -a 256 < ../out/sums-C.txt | cut -c1-64)" | tee -a ../out/tree-C.txt
           # What no load reads goes, once the page is built.
           rm -rf .git references assets-src
-          echo "disk after L: $(df -m . | tail -n 1 | awk '{print $4}') MiB free" | tee -a ../out/disk.txt
-
-      - name: the page at F
-        continue-on-error: true
-        uses: actions/checkout@v4
-        with:
-          ref: 3d62259d9051ef7a9a57a0535f8c982f8ab6df09
-          path: page-F
-          persist-credentials: false
-          fetch-depth: 2
-
-      - name: the variant F, one file of the commit before
-        continue-on-error: true
-        timeout-minutes: 3
-        shell: bash
-        working-directory: page-F
-        run: |
-          set -e
-          mkdir -p ../out
-          test "$(git rev-parse HEAD)" = "3d62259d9051ef7a9a57a0535f8c982f8ab6df09"
-          test "$(git rev-parse HEAD~1)" = "ae30cab81504fcc69079049e4cd0808b9101ebdb"
-          git checkout ae30cab81504fcc69079049e4cd0808b9101ebdb -- src/loader/look.ts
-          # The build checks the types of the tests too, and this test asks for names the file above does not have:
-          # one line at its head takes it out of that check. No built file reads a test.
-          printf '// @ts-nocheck\n' | cat - tests/loader.test.ts > tests/loader.test.ts.new
-          mv tests/loader.test.ts.new tests/loader.test.ts
-          git add tests/loader.test.ts
-          {
-            echo "variant F: the files of $(git rev-parse HEAD) with src/loader/look.ts of ae30cab81504fcc69079049e4cd0808b9101ebdb"
-            echo "variant F: not those of the commit: $(git diff --cached --name-only HEAD | tr '\n' ' ')"
-            echo "variant F: the change of tests/loader.test.ts: $(git diff --cached --numstat HEAD -- tests/loader.test.ts | tr '\t' ' ')"
-            echo "variant F: its tree $(git write-tree), wanted 28bed02a2aeafd18f23bf89051656d833a24bd88"
-          } | tee ../out/variant-F.txt
-
-      - name: install and build, F
-        continue-on-error: true
-        timeout-minutes: 15
-        shell: bash
-        working-directory: page-F
-        run: |
-          echo "tree F, commit $(git rev-parse HEAD), its files the tree $(git write-tree), machine ${ImageOS:-} ${ImageVersion:-} $(uname -sm), node $(node --version)" | tee ../out/tree-F.txt
-          test "$(git write-tree)" = "28bed02a2aeafd18f23bf89051656d833a24bd88" || { echo "tree F: these are not the files that were wanted, nothing is built" | tee -a ../out/tree-F.txt; exit 1; }
-          npm ci --no-audit --no-fund
-          npm run build
-          echo "built: $(cat dist/build.json)" | tee -a ../out/tree-F.txt
-          mkdir -p tools/item285b
-          cp ../_measure/tools/item285b/measure.mjs tools/item285b/measure.mjs
-          ( cd dist && find . -type f ! -name build.json | LC_ALL=C sort | tr '\n' '\0' | xargs -0 shasum -a 256 ) > ../out/sums-F.txt
-          echo "sums: $(wc -l < ../out/sums-F.txt | tr -d ' ') built files but build.json, the list itself $(shasum -a 256 < ../out/sums-F.txt | cut -c1-64)" | tee -a ../out/tree-F.txt
-          # What no load reads goes, once the page is built.
-          rm -rf .git references assets-src
-          echo "disk after F: $(df -m . | tail -n 1 | awk '{print $4}') MiB free" | tee -a ../out/disk.txt
+          echo "disk after C: $(df -m . | tail -n 1 | awk '{print $4}') MiB free" | tee -a ../out/disk.txt
 
       - name: the page at H
         continue-on-error: true
@@ -258,13 +214,18 @@ jobs:
           out="$PWD/out"
           began=$(date +%s)
           n=0
-          for kind in P L F L F L F H H P; do
+          # The join candidate is what this measure is for: if it is not built, no load is begun.
+          if [ ! -f page-C/dist/index.html ] || [ ! -f page-C/tools/item285b/measure.mjs ]; then
+            echo "no load is begun: the page C is not built" | tee -a "$out/left-out.txt"
+            exit 0
+          fi
+          for kind in P C C C C P C C C C; do
             n=$((n+1))
             dir="page-$kind"
-            # The last three loads are worth less than the others, H least: each begins only until its moment.
-            until=0
-            if [ "$n" -eq 8 ] || [ "$n" -eq 9 ]; then until=1796395200; fi
-            if [ "$n" -eq 10 ]; then until=1796395500; fi
+            # A load of P is worth less than a load of C, the second P least: each load begins only until its moment.
+            until=1796402760
+            if [ "$n" -eq 1 ]; then until=1796401800; fi
+            if [ "$n" -eq 6 ]; then until=1796402280; fi
             if [ "$until" -gt 0 ] && [ "$(date +%s)" -gt "$until" ]; then
               echo "load $n, $kind: left out, it is $(date -u +%H:%M:%S) UTC and later than its moment" | tee -a "$out/left-out.txt"
               continue
@@ -320,7 +281,7 @@ jobs:
           cat out/machine.txt
           grep -h "^renderer" out/*.txt | sort | uniq -c
           echo "===== the built files of each page, held against those of another"
-          for pair in "L P" "F P" "F L" "H P"; do
+          for pair in "C H" "C P" "H P"; do
             k="${pair% *}"
             other="${pair#* }"
             if [ -f "out/sums-$k.txt" ] && [ -f "out/sums-$other.txt" ]; then
@@ -331,7 +292,7 @@ jobs:
               fi
             fi
           done | tee out/sums.txt
-          cat out/variant-*.txt
+          cat out/merge-C.txt
           echo "===== the loads"
           cat out/loads.txt out/left-out.txt 2>/dev/null
           echo "===== the readings"
