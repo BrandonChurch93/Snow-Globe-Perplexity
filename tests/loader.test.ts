@@ -331,6 +331,9 @@ class FakeStage {
 const mesh = (warm = false, list?: { version: number }): Drawn => ({ visible: true, children: [], layers: { test: () => true }, userData: warm ? { warm: () => undefined } : {}, isMesh: true, ...(list ? { geometry: { index: list } } : {}) })
 
 interface World {
+  /** A sound that is slow (`load` with `sound: 'slow'`): one of its files is decoded, all of it is. */
+  decoded?: () => void
+  warmed?: () => void
   p: Page
   pre: Pre
   stage: FakeStage
@@ -496,7 +499,7 @@ async function fetched(w: World, file: string, chunks: number[]): Promise<void> 
 }
 
 /** A load from its first frame to the frame before the probe: everything the app does behind the loader, in its order. */
-async function load(w: World, opts: { sound?: 'none' | 'warm' } = {}): Promise<void> {
+async function load(w: World, opts: { sound?: 'none' | 'warm' | 'slow' } = {}): Promise<void> {
   const { p, stage, pre } = w
   w.look()
   await fetched(w, 'assets/shared/a.webp?v=1', [40, 60])
@@ -550,8 +553,10 @@ async function load(w: World, opts: { sound?: 'none' | 'warm' } = {}): Promise<v
     let warmed: () => void = () => undefined
     const engine = {
       available: () => true,
+      file: (): void => undefined,
       warm: (onFile?: () => void) =>
         new Promise<void>((resolve) => {
+          engine.file = () => onFile?.()
           warmed = () => {
             for (const _f of SOUND_FILES) onFile?.()
             resolve()
@@ -560,7 +565,11 @@ async function load(w: World, opts: { sound?: 'none' | 'warm' } = {}): Promise<v
     }
     pre.gate.sound(engine as never)
     for (const f of SOUND_FILES) await fetched(w, `audio/${f.file}`, [f.bytes])
-    warmed()
+    // A sound that is slow: its bytes are in, and its decoding is not (`w.decoded` says one file, `w.warmed` all).
+    if (opts.sound === 'slow') {
+      w.decoded = () => engine.file()
+      w.warmed = () => warmed()
+    } else warmed()
   }
   await settle()
   w.look()
@@ -2135,6 +2144,96 @@ describe('a load that cannot end', () => {
     await settle()
     gone(w)
     expect(w.p.lost.calls).toBe(1)
+  })
+
+  it('a sound that is slow to decode is not a page that fails: each file that is decoded is the page moving', async () => {
+    const w = world()
+    await load(w, { sound: 'slow' })
+    expect(w.pre.gate.idle()).toBe(true)
+    // Order 674, 4 (iii): a wait with the thread free. Fifty seconds a file, for three files.
+    for (let file = 0; file < 3; file++) {
+      for (let i = 0; i < 50; i++) {
+        w.p.pass(1000)
+        w.look()
+      }
+      w.decoded!()
+    }
+    expect(w.p.loader()).not.toBeNull()
+    expect(w.p.lost.calls).toBe(0)
+    expect(w.opened.yes).toBe(false)
+    // And the sound that comes in opens the page as it always did.
+    w.warmed!()
+    await settle()
+    w.look()
+    await settle()
+    w.look()
+    expect(probe(w)).toBeGreaterThan(0)
+    await settle()
+    expect(w.opened.yes).toBe(true)
+    expect(w.p.lost.calls).toBe(0)
+  })
+
+  it('a sound that does not decode at all for a minute, with all else in: the page opens without it, and its picture is kept', async () => {
+    const w = world()
+    await load(w, { sound: 'slow' })
+    for (let i = 0; i < 55; i++) {
+      w.p.pass(1000)
+      w.look()
+    }
+    expect(w.pre.gate.idle()).toBe(true)
+    expect(w.opened.yes).toBe(false)
+    expect(w.p.bar()?.getAttribute('aria-valuenow')).not.toBe('100')
+    for (let i = 0; i < 8; i++) {
+      w.p.pass(1000)
+      w.look()
+    }
+    await settle()
+    w.look()
+    await settle()
+    w.look()
+    expect(w.p.lost.calls).toBe(0)
+    expect(w.p.loader()).not.toBeNull()
+    expect(probe(w)).toBeGreaterThan(0)
+    await settle()
+    expect(w.opened.yes).toBe(true)
+    expect(w.p.lost.calls).toBe(0)
+  })
+
+  it('a minute without movement while more than the sound is owed is given up as before', async () => {
+    const w = world()
+    await load(w, { sound: 'slow' })
+    w.owed.n = 1
+    w.look()
+    for (let i = 0; i < 55; i++) {
+      w.p.pass(1000)
+      w.look()
+    }
+    expect(w.p.lost.calls).toBe(0)
+    for (let i = 0; i < 8; i++) {
+      w.p.pass(1000)
+      w.look()
+    }
+    await settle()
+    expect(w.p.lost.calls).toBe(1)
+    expect(w.opened.yes).toBe(false)
+  })
+
+  it('a whole picture that comes in is the page moving: its decoding gives no frame', async () => {
+    const w = world()
+    await load(w, { sound: 'slow' })
+    w.owed.n = 3
+    w.look()
+    // Fifty seconds a picture, for three pictures.
+    for (let picture = 2; picture >= 0; picture--) {
+      for (let i = 0; i < 50; i++) {
+        w.p.pass(1000)
+        w.look()
+      }
+      w.owed.n = picture
+      w.look()
+    }
+    expect(w.p.loader()).not.toBeNull()
+    expect(w.p.lost.calls).toBe(0)
   })
 
   it('a window that is covered is not given up: it is given no frames, and nothing is wrong with it', async () => {

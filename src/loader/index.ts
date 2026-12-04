@@ -79,7 +79,11 @@ type Phase = 'first' | 'sight' | 'picture' | 'make' | 'last' | 'probe' | 'settle
 
 /** A load that has asked and hears no byte for this long is not waited for. */
 const SILENT_MS = 20_000
-/** Nor one in which nothing moves for this long while the page is given its frames. */
+/**
+ * Nor one in which nothing moves for this long while the page is given its frames. What moves: a byte, a step of a hand,
+ * a slice of work, a frame that is drawn, a whole picture that came in, a file of the sound that is decoded. A wait at a
+ * fence ends by itself in half that time (src/loader/warm.ts, `FENCE_MS`).
+ */
 const STILL_MS = 60_000
 /** From one look at those two clocks to the next. A look counts no more than this and half again: the time the page's thread stood in its own work is not the network's. */
 const LOOK_MS = 1000
@@ -153,6 +157,8 @@ export function begin(canvas: HTMLCanvasElement): Pre | null {
   let soundDone = false
   let uploaded = 0
   let most = 0
+  /** How many whole pictures the page still owed at the last look. */
+  let owedBefore = 0
   let shownNumber = 0
   let shownTurn = 0
   /** When the arc's first half ring was sent to its end: the second waits for it to come there. */
@@ -424,6 +430,10 @@ export function begin(canvas: HTMLCanvasElement): Pre | null {
     }
   }
 
+  /** All of the page is in but its sound: the load waits for nothing else. */
+  const onlySound = (): boolean =>
+    !soundDone && at() === 'make' && marks.detail === 'ready' && marks.made === 'ready' && deps !== null && deps.host.owed() === 0
+
   const look1 = (): void => {
     const now = performance.now()
     const span = Math.min(now - lookedAt, 1.5 * LOOK_MS)
@@ -439,7 +449,13 @@ export function begin(canvas: HTMLCanvasElement): Pre | null {
         silent = 0
         noSound()
       } else fail()
-    } else if (still >= STILL_MS) fail()
+    } else if (still >= STILL_MS) {
+      // Nothing moves. Where the sound alone is still owed, bytes in and its decoding not, the page is whole without it and opens.
+      if (onlySound()) {
+        still = 0
+        noSound()
+      } else fail()
+    }
   }
   const clock = page.setInterval(look1, LOOK_MS)
 
@@ -659,7 +675,13 @@ export function begin(canvas: HTMLCanvasElement): Pre | null {
       progress?.set('sound', 1)
       step()
     }
-    engine.warm(() => progress?.set('sound', total > 0 ? Math.min(1, ++done / total) : 0)).then(over, over)
+    // A file of the sound that is decoded is the page moving: the decoding runs beside the page's thread and gives no frame.
+    engine
+      .warm(() => {
+        moved()
+        progress?.set('sound', total > 0 ? Math.min(1, ++done / total) : 0)
+      })
+      .then(over, over)
   }
 
   /** One look at where the load is, and what follows from it. */
@@ -676,6 +698,11 @@ export function begin(canvas: HTMLCanvasElement): Pre | null {
     if (whole) inPictures()
     else if (at() !== 'last' && at() !== 'probe') scan(d)
     const owed = d.host.owed()
+    // A whole picture that came in is the page moving: its decoding runs beside the page's thread and gives no frame.
+    if (owed !== owedBefore) {
+      owedBefore = owed
+      moved()
+    }
     most = Math.max(most, owed)
     const handed = whole ? 1 : first && most > 0 ? (most - owed) / most : 0
     progress.set('detail', 0.5 * handed + 0.5 * uploaded)
