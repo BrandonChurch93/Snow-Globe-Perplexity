@@ -24,11 +24,13 @@ const LINE = [
   '-moz-osx-font-smoothing: grayscale',
 ].join('; ')
 /**
- * The same line where the loader's picture stands (Order 688, B3): in the foot of the page, where the loader's words
- * sit, and not across the glass. The lower three tenths of the page hold it, under the glass and its base; it is set in
- * the loader's ink and is at least as large as the loader's text (src/loader/look.ts, `--u`). That text is 0.074 of
- * the glass's radius between 16px and 21px, and the radius is under a third of the page's height and under half its
- * width; on an upright phone it is at most 16px and on a low wide one at most 17px.
+ * The same line where the loader's picture stands (Order 688, B3): in the foot of the page and not across the glass.
+ * The lower three tenths of the page hold it, under the glass and its base: where the loader's words sit on a page less
+ * wide than three to two, and under the foot of the globe on a wider one, where those words stand beside the glass
+ * (Order 688, B6). It is set in the loader's ink and is at least as large as the loader's text (src/loader/look.ts,
+ * `--u`). That text is 0.074 of the glass's radius between 16px and 21px, and the radius is under a third of the page's
+ * height and under half its width; on an upright phone it is at most 16px; on a page of three to two and wider it is
+ * either no more than that 0.074 of the radius or at its least there, which is at most 16px.
  */
 const FOOT = [
   'position: absolute',

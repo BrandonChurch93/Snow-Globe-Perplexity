@@ -1272,20 +1272,25 @@ describe('the words of a page that stays on its still', () => {
     expect(PRE_CSS).toMatch(/\.pre-col\{[^}]*;transition:opacity 420ms ease,/)
     // A visitor who asked for less motion has the line at once.
     expect(set({ hidden: false, dataset: { pre: 'held' } }, true).moved).toEqual([])
-    // At least as large as the loader's text, at the three sizes of the sheets and on a low wide phone. The loader's
-    // text is 0.074 of the glass's radius between 16px and 21px, 3.975vw between 12px and 16px on an upright phone, a
-    // tenth of the radius between 13px and 17px on a low wide one (src/loader/look.ts); the radius is as measured.
+    // At least as large as the loader's text, at the three sizes of the sheets and on a phone lying on its side. The
+    // loader's text is 0.074 of the glass's radius between 16px and 21px, and 3.975vw between 12px and 16px on an upright
+    // phone. On a page of three to two and wider, where the loader's words stand beside the glass (Order 688, B6), it is
+    // the smaller of that 0.074 of the radius and 0.0405 of the room beside the arc, 21px at the most and 1.25vw between
+    // 13px and 16px at the least (src/loader/look.ts); the radius is as measured, the arc's is 1.06 of it.
     expect(PRE_CSS).toContain('--u:clamp(16px,calc(var(--gr)*.074),21px)')
     expect(PRE_CSS).toContain('.pre{--u:clamp(12px,3.975vw,16px);')
-    expect(PRE_CSS).toContain('.pre{--u:clamp(13px,calc(var(--gr)*.1),17px);')
+    expect(PRE_CSS).toContain(';--u:clamp(clamp(13px,1.25vw,16px),min(var(--w)*.0405,var(--gr)*.074),21px);')
+    expect(PRE_CSS).toContain('.pre{--w:calc(var(--gx) - var(--ring));')
     const clamp = (lo: number, v: number, hi: number): number => Math.min(hi, Math.max(lo, v))
     const noticeAt = (w: number, h: number): number => clamp(17, Math.min(0.025 * h, 0.044 * w), 21)
+    const beside = (w: number, r: number): number => clamp(clamp(13, 0.0125 * w, 16), Math.min(0.0405 * (w / 2 - 1.06 * r), 0.074 * r), 21)
     for (const [w, h, text] of [
-      [1280, 720, clamp(16, 0.074 * 221.2608, 21)],
-      [1920, 1080, clamp(16, 0.074 * (1080 / 3), 21)],
+      [1280, 720, beside(1280, 221.2608)],
+      [1920, 1080, beside(1920, 1080 / 3)],
       [390, 844, clamp(12, 0.03975 * 390, 16)],
-      [844, 390, clamp(13, 0.1 * (390 / 3), 17)],
-      [960, 540, clamp(13, 0.1 * (540 / 3), 17)],
+      [844, 390, beside(844, 390 / 3)],
+      [960, 540, beside(960, 540 / 3)],
+      [1280, 900, clamp(16, 0.074 * (900 / 3), 21)],
       [3840, 2160, 21],
     ] as const) {
       expect(noticeAt(w, h), `${w} by ${h}`).toBeGreaterThanOrEqual(text)

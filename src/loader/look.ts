@@ -2,12 +2,24 @@
  * The look of the pre-loader: its words, its sheet and its nodes.
  *
  * One picture, with the glass in its middle. The page's stored first picture stays where the app will draw the globe and
- * is not dimmed as a whole: one shade lies under the glass, where the words stand, and leaves the outline of the globe's
- * foot to be seen. A fine arc of progress runs around the glass and opens downwards, and in that opening stand the number
- * and the step at work, with the words under them in one column: the name and the headline, the two sentences, and the
- * thanks on a row of their own. On a tall upright phone the name and the headline stand in the room above the arc, and
- * on every upright phone each sentence is set on lines of its own. The page's own face (Jost) sets all of it, in four
- * sizes: the number, the headline, the text, and the two small spaced lines.
+ * is not dimmed as a whole. A fine arc of progress runs around the glass and opens downwards. The page's own face (Jost)
+ * sets all of it, in four sizes: the number, the headline, the text, and the two small spaced lines.
+ *
+ * On a page less wide than three to two, one shade lies under the glass, where the words stand, and leaves the outline
+ * of the globe's foot to be seen. In the arc's opening stand the number and the step at work, with the words under them
+ * in one column: the name and the headline, the two sentences, and the thanks on a row of their own. On a tall upright
+ * phone the name and the headline stand in the room above the arc, and on every upright phone each sentence is set on
+ * lines of its own.
+ *
+ * On a wide page, three to two and wider, no word and no shade lie on the globe's foot (Order 688, B6): it keeps its
+ * carving and its colour while the page loads, as it does on the phone. The words stand beside the glass, about the
+ * height of its middle: at the left the name, the headline, the sentences and the thanks, at the right the number, the
+ * step at work and the line of a second load, each in a column of 0.8 of the room between the arc and the page's edge
+ * (`--w`). The shade is two dark sides, clear between the two edges of the arc, so the glass, the foot and its
+ * reflection stand as the picture has them. The text is 0.0405 of that room, so that a column holds 19.75 em of it and
+ * the name, the step at work, the second sentence and the line of a second load each stand in one line; it is 16px at
+ * the least on a page 1280px wide. A phone lying on its side is such a page too: its text is 13px and its columns set
+ * their lines in more rows.
  *
  * The loader is part of the page from its first paint: the build writes these nodes, this sheet and the face into the
  * page (vite.config.ts), and the page's first script shows them on the visitor's page and takes them out on every other
@@ -25,21 +37,25 @@
  * until the page loads again (Order 688, B5). The sheet has no rule for that state, so that no hole opens and nothing
  * jumps.
  *
- * The line of a load the page made by itself (`.pre-again`) takes no room on a wide page: its lower margin is the height
- * of its own line, so it stands in the gap between the step and the name, and what stands under it stands where it
- * stands on a first load, with the same room to the lower edge (Order 688, B4). On an upright phone and on a low wide
- * page, where that gap is another, the line flows as it did.
+ * The line of a load the page made by itself (`.pre-again`) takes no room where the words stand under the glass on a
+ * page wider than an upright phone: its lower margin is the height of its own line, so it stands in the gap between the
+ * step and the name, and what stands under it stands where it stands on a first load, with the same room to the lower
+ * edge (Order 688, B4). On a wide page it stands at the right, under the step, in the row of the thanks, and adds no
+ * height where it is one line. On an upright phone, where the gap is another, the line flows as it did.
  *
  * On an upright phone whose words all stand under the globe (320 by 568, 360 by 640, 375 by 667) the headline is set in
  * one line, `--h` of 7vw at the most: a second line there costs the lowest line its room over the edge (Order 689, B).
  * An upright phone twice as high as wide has the name and the headline over the globe, and keeps the two lines.
  *
- * On a wide page the sentences stand in three lines at the phrases (Order 688, B1): the first sentence turns after its
- * colon. The room for the third line is taken from the leading of those lines, from the margin over the thanks and
- * from the column, which begins higher by the rest; the lowest line keeps its room to the lower edge. An upright phone
- * sets each phrase on lines of its own, balanced; a low wide page sets the sentences in one flow, as it did. The sheet
- * stays under its bar of bytes (tests/loader.test.ts), which is why the line of a second load carries no rule against a
- * break: it is one line wherever a wide page is 300 px wide.
+ * Each phrase of the sentences is set on lines of its own (Order 688, B1): the first sentence turns after its colon.
+ * Where the column holds the longest phrase the sentences stand in three lines at the phrases: under the glass, and
+ * beside it on a page 1920px wide. Where the column beside the glass is narrower, as on a page 1280px wide, that phrase
+ * is set in two balanced lines and turns after its comma: four lines, each ending where a phrase ends. Under the glass
+ * the room for the third line is taken from the leading of those lines, from the margin over the thanks and from the
+ * column, which begins higher by the rest; the lowest line keeps its room to the lower edge. An upright phone sets each
+ * phrase on lines of its own, balanced. The sheet stays under its bar of bytes (tests/loader.test.ts), which is why the
+ * line of a second load carries no rule against a break: beside the glass it is one line where the column is 215px
+ * wide, as on a phone of 844px lying on its side.
  *
  * The words are /root's, on the owner's word of December 4 (Order 689, B): friendly, with thanks, and saying plainly
  * that this is a heavy application and that this is why the wait is a few moments. No line boasts. They are here and
@@ -175,18 +191,15 @@ export const CSS = `
 .pre-body{margin-top:1.5em}
 .pre-thanks{margin-top:.8em}
 }
-@media (max-height:540px) and (min-aspect-ratio:3/2){
-.pre{--u:clamp(13px,calc(var(--gr)*.1),17px);--h:calc(var(--u)*1.7);text-align:left}
-.pre-veil{background:linear-gradient(to right,rgb(${SHADE}/.82) 0,rgb(${SHADE}/.7) calc(var(--gx) - var(--ring)*1.25),rgb(${SHADE}/0) calc(var(--gx) - var(--gr)*.5))}
-.pre-col{left:max(1.6em,env(safe-area-inset-left));top:50%;width:calc(var(--gx) - var(--ring) - 3.2em);transform:translateY(-50%)}
-.pre-num{justify-content:flex-start;padding-right:0}
-.pre-num b{min-width:0}
-.pre-step,.pre-name{padding-left:0}
-.pre-again{margin:.3em 0 -.7em}
-.pre-name{margin-top:1.4em}
-.pre-body span{display:inline}
-.pre-thanks{margin-top:.42em}
-.pre[data-pre=out] .pre-col{transform:translateY(-50%)}
+@media (min-aspect-ratio:3/2){
+.pre{--w:calc(var(--gx) - var(--ring));--u:clamp(clamp(13px,1.25vw,16px),min(var(--w)*.0405,var(--gr)*.074),21px);--h:clamp(17px,var(--w)*.0857,var(--u)*2.3);text-align:left}
+.pre-veil{background:radial-gradient(50% 300% at 50%,transparent var(--ring),rgb(${SHADE}/.88) calc(var(--ring)*1.3))}
+.pre-col{top:0;width:calc(100% - 2*max(var(--w)*.12,env(safe-area-inset-left)));height:max(var(--gy)*2,300px);display:grid;grid:auto-flow dense/repeat(2,calc(var(--w)*.8));place-content:center space-between;text-wrap:balance}
+.pre-num,.pre-step,.pre-again{grid-column:2;text-align:end}
+.pre-num{place-self:end;padding:0}
+.pre-step{white-space:normal;padding:0}
+.pre-again{margin:.7em 0 0}
+.pre-name{margin:0;padding:0}
 }
 @media (prefers-reduced-motion:reduce){
 .pre-veil,.pre-ring,.pre-col,.pre-half>i,.pre-tip{transition:none}
@@ -196,10 +209,10 @@ export const CSS = `
 `
 
 /**
- * Where the first sentence turns: before these words of it, which begin its second phrase, after its colon. A wide page
- * sets each phrase and the second sentence on a line of its own, three lines at the phrases (Order 688, B1), and an
- * upright phone sets each phrase on lines of its own. No word is changed and no break is written: each phrase is a
- * node, and the sheet says where a node is a line.
+ * Where the first sentence turns: before these words of it, which begin its second phrase, after its colon. Every page
+ * sets each phrase and the second sentence on lines of their own: three lines at the phrases where the column holds the
+ * longest of them (Order 688, B1), balanced lines where it does not. No word is changed and no break is written: each
+ * phrase is a node, and the sheet says where a node is a line.
  */
 export const TURN = 'four detailed'
 
@@ -292,8 +305,8 @@ export function parts(words: typeof WORDS = WORDS): Part {
             ],
           },
           {
-            // Each sentence is a node of its own. A sentence of two phrases carries each as a node in it: a wide page
-            // sets each phrase on a line of its own, an upright phone on lines of its own, balanced. The letters are
+            // Each sentence is a node of its own. A sentence of two phrases carries each as a node in it: a page sets
+            // each phrase on lines of its own, balanced where the column is narrower than the phrase. The letters are
             // those of the sentence; each phrase is bound as a sentence is (`bound`).
             tag: 'p',
             name: 'pre-body',
