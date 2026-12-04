@@ -62,24 +62,24 @@ export const WORDS = {
 } as const
 
 /**
- * The step at work, by its real name. `%s` is what it works on: a season or the storm. None is longer than fits one line
- * of the narrowest phone. No step names the quality level that is measured or kept: a visitor is not told a grade of
- * his own device (Order 688, B2).
+ * The step at work, in plain words that are true of what the page does at that moment (Order 689, B8). `%s` is what it
+ * works on: a season or the storm. None is longer than fits one line of the narrowest phone. No step names the quality
+ * level that is measured or kept: a visitor is not told a grade of his own device (Order 688, B2).
  */
 export const STEPS = {
-  engine: 'Loading the engine',
-  files: 'Fetching files',
+  engine: 'Starting up',
+  files: 'Fetching the scenes',
   build: 'Building %s',
-  shaders: 'Compiling shaders \u00b7 %s',
-  textures: 'Uploading textures \u00b7 %s',
-  draws: 'Drawing off screen \u00b7 %s',
-  picture: 'Drawing the first frame',
-  detail: 'Loading full textures',
-  sound: 'Decoding sound',
-  last: 'Uploading full textures',
-  probe: 'Measuring this device',
-  frames: 'First frames',
-  settle: 'Uploading geometry',
+  shaders: 'Preparing the light \u00b7 %s',
+  textures: 'Adding detail \u00b7 %s',
+  draws: 'Warming up \u00b7 %s',
+  picture: 'Drawing the first picture',
+  detail: 'Adding the finest detail',
+  sound: 'Loading the sound',
+  last: 'Finishing touches',
+  probe: 'Checking your device',
+  frames: 'Almost there',
+  settle: 'Setting the scene',
   ready: 'Ready',
 } as const
 

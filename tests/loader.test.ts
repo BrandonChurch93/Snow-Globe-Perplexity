@@ -930,17 +930,38 @@ describe('the words', () => {
     expect(read('index.html').split('<!--pre:nodes-->').length).toBe(2)
   })
 
-  it('name every step by the work it is, with what it works on, and none by a time', () => {
-    expect(stepText('engine')).toBe('Loading the engine')
+  it('name every step in plain words, with what it works on, and none by a time (Order 689, B8)', () => {
+    // The table as it is ruled, whole and in its order: these are words a visitor reads, so none changes unseen.
+    expect(Object.entries(STEPS)).toEqual([
+      ['engine', 'Starting up'],
+      ['files', 'Fetching the scenes'],
+      ['build', 'Building %s'],
+      ['shaders', 'Preparing the light \u00b7 %s'],
+      ['textures', 'Adding detail \u00b7 %s'],
+      ['draws', 'Warming up \u00b7 %s'],
+      ['picture', 'Drawing the first picture'],
+      ['detail', 'Adding the finest detail'],
+      ['sound', 'Loading the sound'],
+      ['last', 'Finishing touches'],
+      ['probe', 'Checking your device'],
+      ['frames', 'Almost there'],
+      ['settle', 'Setting the scene'],
+      ['ready', 'Ready'],
+    ])
+    expect(stepText('engine')).toBe('Starting up')
     expect(stepText('build', 'spring')).toBe('Building Spring')
-    expect(stepText('shaders', 'storm')).toBe('Compiling shaders \u00b7 Storm')
-    expect(stepText('textures', 'fall')).toBe('Uploading textures \u00b7 Fall')
-    expect(stepText('draws', 'summer')).toBe('Drawing off screen \u00b7 Summer')
-    expect(stepText('probe')).toBe('Measuring this device')
+    expect(stepText('shaders', 'storm')).toBe('Preparing the light \u00b7 Storm')
+    expect(stepText('textures', 'fall')).toBe('Adding detail \u00b7 Fall')
+    expect(stepText('draws', 'summer')).toBe('Warming up \u00b7 Summer')
+    expect(stepText('probe')).toBe('Checking your device')
     // A step that is not told what it works on says its work alone.
-    expect(stepText('shaders')).toBe('Compiling shaders')
-    for (const text of Object.values(STEPS)) {
-      expect(text).not.toMatch(/second|minute|moment|wait|almost|nearly|soon/i)
+    expect(stepText('shaders')).toBe('Preparing the light')
+    for (const [step, text] of Object.entries(STEPS)) {
+      // None is of a time. One alone says how near the end is, the step of the first frames, and it is held to that
+      // below ('the steps of the measuring'): it stands in the probe alone, the last share of the number.
+      expect(text, step).not.toMatch(step === 'frames' ? /second|minute|moment|wait|nearly|soon/i : /second|minute|moment|wait|almost|nearly|soon/i)
+      // No word of the workshop is left in a line a visitor reads.
+      expect(text, step).not.toMatch(/engine|shader|texture|geometry|decod|upload|compil|off screen|frame|file/i)
       // One line of the narrowest phone: 320 px less the column's margins, in spaced capitals of 0.72 of the text.
       expect(text.replace('%s', 'summer').length).toBeLessThanOrEqual(30)
     }
@@ -948,8 +969,8 @@ describe('the words', () => {
 })
 
 describe('the steps of the measuring', () => {
-  it('tell a visitor no grade of his device: Measuring this device, First frames, Uploading geometry, without High, Medium or Low, while the seasons stay named (Order 688, B2)', async () => {
-    expect([STEPS.probe, STEPS.frames, STEPS.settle]).toEqual(['Measuring this device', 'First frames', 'Uploading geometry'])
+  it('tell a visitor no grade of his device: Checking your device, Almost there, Setting the scene, without High, Medium or Low, while the seasons stay named (Order 688, B2, in the words of Order 689, B8)', async () => {
+    expect([STEPS.probe, STEPS.frames, STEPS.settle]).toEqual(['Checking your device', 'Almost there', 'Setting the scene'])
     // Whatever level such a step were told, it would not say it; and no step of the loader's has a grade word in it.
     const grade = /\b(high|medium|low|ultra|final|draft|tier|level|quality|grade|fast|slow|weak|strong)\b/i
     for (const step of ['probe', 'frames', 'settle'] as const) {
@@ -961,6 +982,12 @@ describe('the steps of the measuring', () => {
     expect(source).not.toMatch(/stepText\([^)]*\blevel\b/)
     expect(source).toContain("return stepText(d.bridge.state().auto && under(d) > 0 ? 'probe' : 'frames')")
     expect(source).toContain("return stepText('settle')")
+    // 'Almost there' is named in one place, the probe: every share of the number but the probe's is whole by then.
+    expect(source.split("'frames'").length).toBe(2)
+    expect(source).toMatch(/case 'probe':\n[^\n]*\n\s*return stepText\(d\.bridge\.state\(\)\.auto && under\(d\) > 0 \? 'probe' : 'frames'\)/)
+    const nearest = Math.floor(100 * (1 - WEIGHTS.probe) + 1e-9)
+    expect(nearest).toBeGreaterThanOrEqual(87)
+    const near: number[] = []
     // The seasons stay named in the steps that work on one.
     for (const step of ['shaders', 'textures', 'draws'] as const) expect(stepText(step, 'winter')).toBe(STEPS[step].replace('%s', 'Winter'))
     expect(stepText('build', 'fall')).toBe('Building Fall')
@@ -972,6 +999,7 @@ describe('the steps of the measuring', () => {
       const seen: string[] = []
       const note = (): void => {
         const text = w.p.doc.getElementById(ID.step)!.textContent
+        if (text === STEPS.frames) near.push(Number(w.p.doc.getElementById(ID.number)!.textContent))
         if (seen.at(-1) !== text) seen.push(text)
       }
       const look = w.look
@@ -992,6 +1020,9 @@ describe('the steps of the measuring', () => {
       expect(seen.some((text) => text === STEPS.probe || text === STEPS.frames), `${quality}: ${seen.join(' | ')}`).toBe(true)
       for (const text of seen) expect(text, `${quality}: ${seen.join(' | ')}`).not.toMatch(grade)
     }
+    // Where the step said 'Almost there' it was true by the number under which it stood (Order 689, B8).
+    expect(near.length).toBeGreaterThan(0)
+    for (const n of near) expect(n, near.join(' ')).toBeGreaterThanOrEqual(nearest)
   })
 })
 
