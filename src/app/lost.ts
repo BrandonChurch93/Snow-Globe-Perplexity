@@ -89,6 +89,19 @@ export function drewBefore(page: Pick<LossPage, 'sessionStorage'> = window): boo
   }
 }
 
+/**
+ * Whether the context of this canvas was born and then lost (Order 680, S1). A canvas hands out the context it holds,
+ * the same one each time, and a lost one says so of itself. Such a page is not in a browser that cannot draw: its globe
+ * stopped drawing. A canvas that holds no context would be asked to make one here: the caller asks only where one was made.
+ */
+export function bornThenLost(canvas: { getContext(id: 'webgl2'): { isContextLost(): boolean } | null }): boolean {
+  try {
+    return canvas.getContext('webgl2')?.isContextLost() === true
+  } catch {
+    return false
+  }
+}
+
 export class ContextWatch {
   lost = false
   private answer: LossAnswer | null = null

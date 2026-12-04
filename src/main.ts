@@ -1,10 +1,10 @@
 import { startApp } from './app/app'
-import { ContextWatch, drewBefore } from './app/lost'
+import { bornThenLost, ContextWatch, drewBefore } from './app/lost'
 import { createOverlay } from './app/overlay'
 import { config } from './config'
 import { createShowcase, type Showcase } from './capture/showcase'
 import { Assets } from './core/assets'
-import { createGfx } from './core/gl'
+import { createGfx, NoContext } from './core/gl'
 import { meshLevelOf, setMeshLevel } from './core/models'
 import { readParams } from './core/params'
 import { isLevel, levelById, topLevel } from './core/quality'
@@ -81,8 +81,12 @@ const made = (() => {
     // a whole picture under the words, as the live page has.
     const before = !capture && drewBefore()
     if (before && !window.firstStill) window.stillOf?.(params.season)
+    // A context that was born and then lost is not a browser that cannot draw (Order 680, S1): there too the notice
+    // says that the globe stopped. The words of a browser that cannot draw are kept for a canvas that is given no
+    // context at all; such a canvas is not asked a second time.
+    const stopped = before || (!capture && !(e instanceof NoContext) && bornThenLost(canvas))
     // The notice is part of this script: a page that is given no context has its words though the network is gone.
-    if (!capture && ui) showCannot(ui, before ? 'lost' : 'cannot')
+    if (!capture && ui) showCannot(ui, stopped ? 'lost' : 'cannot')
     // A capture page is watched by its tool, which reads the error. A visitor's page has answered it whole, in its
     // words: the error is not thrown on, so the browser has nothing to log as uncaught. A context that is lost at
     // its birth is such a case: the renderer throws at its first read of it (src/core/gl.ts).

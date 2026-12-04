@@ -1890,7 +1890,7 @@ describe('the loader in the page from its first paint', () => {
     // A page that is given no context has its notice. The loader is handed over before the notice is laid, and goes by
     // its fade when the page has said that it stays: it is not cut away.
     expect(main.indexOf('if (!capture && ui) handOver(document)')).toBeGreaterThan(main.indexOf('return createGfx('))
-    expect(main.indexOf('if (!capture && ui) handOver(document)')).toBeLessThan(main.indexOf("showCannot(ui, before ? 'lost' : 'cannot')"))
+    expect(main.indexOf('if (!capture && ui) handOver(document)')).toBeLessThan(main.indexOf("showCannot(ui, stopped ? 'lost' : 'cannot')"))
     // And it does so on a page: the nodes are held while the page loads itself, go when the page says that it stays,
     // and a page that has none is left as it is.
     const { p, root } = builtPage()
@@ -2727,7 +2727,7 @@ describe('a visitor’s page that is not given its loader', () => {
     const main = read('src/main.ts')
     const over = main.indexOf('if (!capture && ui) handOver(document)')
     expect(over).toBeGreaterThan(main.indexOf('return createGfx('))
-    expect(over).toBeLessThan(main.indexOf("if (!capture && ui) showCannot(ui, before ? 'lost' : 'cannot')"))
+    expect(over).toBeLessThan(main.indexOf("if (!capture && ui) showCannot(ui, stopped ? 'lost' : 'cannot')"))
   })
 
   it('nodes that were never shown are taken away, and so are all of them where no motion is wished for', () => {

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
-import { AGAIN, ANSWER_MS, ContextWatch, MEMORY, SOON_MS, STEP_MS, WAIT_MS, drewBefore, type LossPage } from '../src/app/lost'
+import { AGAIN, ANSWER_MS, ContextWatch, MEMORY, SOON_MS, STEP_MS, WAIT_MS, bornThenLost, drewBefore, type LossPage } from '../src/app/lost'
 import { LiveSession, type LiveSim } from '../src/app/session'
 import { config } from '../src/config'
 import { copy } from '../src/copy'
@@ -1096,8 +1096,9 @@ describe('the words of a page that stays on its still', () => {
   const refused = (p: ReturnType<typeof page>): string => {
     expect(main.match(/showCannot\(/g)).toHaveLength(1)
     expect(main).toMatch(
-      / {4}const before = !capture && drewBefore\(\)\n {4}if \(before && !window\.firstStill\) window\.stillOf\?\.\(params\.season\)\n(?: {4}\/\/.*\n)* {4}if \(!capture && ui\) showCannot\(ui, before \? 'lost' : 'cannot'\)\n(?: {4}\/\/.*\n)* {4}if \(capture\) throw e\n {4}return null\n/,
+      / {4}const before = !capture && drewBefore\(\)\n {4}if \(before && !window\.firstStill\) window\.stillOf\?\.\(params\.season\)\n(?: {4}\/\/.*\n)* {4}const stopped = before \|\| \(!capture && !\(e instanceof NoContext\) && bornThenLost\(canvas\)\)\n(?: {4}\/\/.*\n)* {4}if \(!capture && ui\) showCannot\(ui, stopped \? 'lost' : 'cannot'\)\n(?: {4}\/\/.*\n)* {4}if \(capture\) throw e\n {4}return null\n/,
     )
+    // A page that is given no WebGL2 has the error of a canvas without a context: what it says hangs on the memory alone.
     return notice(drewBefore(p.win) ? 'lost' : 'cannot')
   }
 
@@ -1135,6 +1136,39 @@ describe('the words of a page that stays on its still', () => {
       new Promise<string>((resolve) => setTimeout(resolve, 20, 'still waiting')),
     ])
     expect(waited).toBe('still waiting')
+  })
+
+  it('a context that was born and then lost gets the words of a stopped drawing, and a canvas that is given no context keeps the words of a browser that cannot draw (Order 680, S1)', async () => {
+    const { createGfx, NoContext } = await import('../src/core/gl')
+    // A canvas hands out the context it holds, and a lost one says so of itself.
+    const holds = (context: { isContextLost(): boolean } | null) => ({ getContext: () => context })
+    expect(bornThenLost(holds({ isContextLost: () => true }))).toBe(true)
+    expect(bornThenLost(holds({ isContextLost: () => false }))).toBe(false)
+    expect(bornThenLost(holds(null))).toBe(false)
+    const refuses = { getContext: (): null => { throw new Error('refused') } } // prettier-ignore
+    expect(bornThenLost(refuses)).toBe(false)
+    // A canvas that is given no context at all: the maker of the renderer says so by an error of a kind of its own.
+    const none = { getContext: () => null } as unknown as HTMLCanvasElement
+    expect(() => createGfx(none, { deny: [], preserve: false })).toThrow(NoContext)
+    // A context that is lost at its birth: the error is the renderer's, not of that kind, and the canvas holds a lost context.
+    const born = { isContextLost: () => true, getContextAttributes: () => null, getExtension: () => null }
+    const lost = { getContext: () => born, addEventListener(): void {}, removeEventListener(): void {} }
+    let thrown: unknown = null
+    try {
+      createGfx(lost as unknown as HTMLCanvasElement, { deny: [], preserve: false })
+    } catch (e) {
+      thrown = e
+    }
+    expect(thrown).toBeInstanceOf(Error)
+    expect(thrown).not.toBeInstanceOf(NoContext)
+    expect(bornThenLost(lost)).toBe(true)
+    // The page chooses its words by that: a canvas without a context is not asked a second time.
+    expect(main).toContain('    const stopped = before || (!capture && !(e instanceof NoContext) && bornThenLost(canvas))\n')
+    expect(main).toContain("    if (!capture && ui) showCannot(ui, stopped ? 'lost' : 'cannot')\n")
+    expect(main.indexOf('const stopped = ')).toBeLessThan(main.indexOf('showCannot(ui, stopped'))
+    expect(main.match(/showCannot\(/g)).toHaveLength(1)
+    expect(copy.lost).toBe('The globe stopped drawing. Reload the page to try again.')
+    expect(copy.cannot).toBe('This browser cannot draw the globe. A current Chrome, Safari, Firefox or Edge can.')
   })
 
   it('the notice comes with the page: its code is in the first script, it asks for no file of its own, and its look is set on its own elements', () => {

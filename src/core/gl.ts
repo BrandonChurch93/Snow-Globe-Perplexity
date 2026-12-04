@@ -32,6 +32,12 @@ function testTarget(gl: WebGL2RenderingContext, internal: number, type: number):
   return ok
 }
 
+/**
+ * The error of a canvas that is given no context at all: this browser cannot draw the globe. Every other error of
+ * `createGfx` comes from a context that was made (a context that is lost at its birth among them, Order 680, S1).
+ */
+export class NoContext extends Error {}
+
 export function createGfx(canvas: HTMLCanvasElement, opts: { deny: string[]; preserve: boolean; visitor?: boolean; shaderCheck?: boolean }): Gfx {
   const gl = canvas.getContext('webgl2', {
     alpha: false,
@@ -42,7 +48,7 @@ export function createGfx(canvas: HTMLCanvasElement, opts: { deny: string[]; pre
     preserveDrawingBuffer: opts.preserve,
     powerPreference: 'high-performance',
   }) as WebGL2RenderingContext | null
-  if (!gl) throw new Error('This browser has no WebGL2')
+  if (!gl) throw new NoContext('This browser has no WebGL2')
   const deny = new Set(opts.deny)
   if (deny.size) {
     const getExtension = gl.getExtension.bind(gl)
