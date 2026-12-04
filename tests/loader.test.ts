@@ -842,6 +842,20 @@ describe('the progress', () => {
     expect(none.fraction).toBe(0)
   })
 
+  // Everything up front: a mesh that makes a picture of its own in the frame that first draws it gives the stage what to
+  // make while the page loads, and the plan above counts it. The drops of spring did; the frost of winter does too, so
+  // that nothing is asked of the GPU at the first shake into winter (tests/frost-warm.test.ts holds what it makes).
+  it('counts what the frost of winter makes of its own, as it counts what the drops of spring draw', () => {
+    const read = (file: string): string => fs.readFileSync(path.join(root, file), 'utf8')
+    expect(read('src/seasons/spring/glass.ts')).toMatch(/\.userData\.warm = warmSoft\b/)
+    expect(read('src/seasons/winter/frost.ts')).toMatch(/\bmesh\.userData\.warm = warmBehind\b/)
+    const frost = mesh(true)
+    const plan = new Plan([frost], 0, 1)
+    plan.asked(frost)
+    plan.asked(frost)
+    expect(plan.fraction).toBeCloseTo((STEP.ask + STEP.draw) / (STEP.ask + 2 * STEP.draw), 12)
+  })
+
   it('counts each program that comes ready where the browser links aside, so the wait for them is not a stand', () => {
     const meshes = [mesh(), mesh(), mesh()]
     const plan = new Plan(meshes, 0, 1, true)
