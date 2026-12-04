@@ -30,6 +30,10 @@
  * stands on a first load, with the same room to the lower edge (Order 688, B4). On an upright phone and on a low wide
  * page, where that gap is another, the line flows as it did.
  *
+ * On an upright phone whose words all stand under the globe (320 by 568, 360 by 640, 375 by 667) the headline is set in
+ * one line, `--h` of 7vw at the most: a second line there costs the lowest line its room over the edge (Order 689, B).
+ * An upright phone twice as high as wide has the name and the headline over the globe, and keeps the two lines.
+ *
  * On a wide page the sentences stand in three lines at the phrases (Order 688, B1): the first sentence turns after its
  * colon. The room for the third line is taken from the leading of those lines, from the margin over the thanks and
  * from the column, which begins higher by the rest; the lowest line keeps its room to the lower edge. An upright phone
@@ -153,7 +157,7 @@ export const CSS = `
 .pre[data-pre=out] .pre-veil,.pre[data-pre=out] .pre-ring,.pre[data-pre=out] .pre-col{opacity:0}
 .pre[data-pre=out] .pre-col{transform:translateX(-50%) translateY(.6em)}
 @media (max-aspect-ratio:5/8){
-.pre{--u:clamp(12px,3.975vw,16px);--low:radial-gradient(ellipse calc(var(--gr)*2.7) calc(var(--gr)*2.02) at var(--gx) calc(var(--gy) + var(--gr)*2.7),rgb(${SHADE}/.9) 0,rgb(${SHADE}/.88) 52%,rgb(${SHADE}/.8) 68%,rgb(${SHADE}/.56) 83%,rgb(${SHADE}/.2) 93%,rgb(${SHADE}/0) 100%)}
+.pre{--u:clamp(12px,3.975vw,16px);--h:min(7vw,34.5px);--low:radial-gradient(ellipse calc(var(--gr)*2.7) calc(var(--gr)*2.02) at var(--gx) calc(var(--gy) + var(--gr)*2.7),rgb(${SHADE}/.9) 0,rgb(${SHADE}/.88) 52%,rgb(${SHADE}/.8) 68%,rgb(${SHADE}/.56) 83%,rgb(${SHADE}/.2) 93%,rgb(${SHADE}/0) 100%)}
 .pre-veil{background:var(--fall),var(--low)}
 .pre-col{top:calc(var(--gy) + var(--gr) - .7em);width:calc(100% - 2em)}
 .pre-step,.pre-name{font-size:max(.78em,11.5px)}
@@ -166,7 +170,7 @@ export const CSS = `
 @media (max-aspect-ratio:1/2){
 .pre-veil{background:var(--low),linear-gradient(to bottom,rgb(${SHADE}/.6) 0,rgb(${SHADE}/.48) calc((var(--gy) - var(--ring))*.62),rgb(${SHADE}/0) calc(var(--gy) - var(--gr)*.6))}
 .pre-col{top:calc(var(--gy) + var(--gr)*1.5)}
-.pre-top{position:absolute;left:0;right:0;top:calc(var(--gy)*-.4 - var(--gr)*2.136);transform:translateY(-50%)}
+.pre-top{position:absolute;left:0;right:0;top:calc(var(--gy)*-.4 - var(--gr)*2.136);transform:translateY(-50%);--h:34.5px}
 .pre-name{margin-top:0}
 .pre-body{margin-top:1.5em}
 .pre-thanks{margin-top:.8em}

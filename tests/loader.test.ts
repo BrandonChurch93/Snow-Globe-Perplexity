@@ -690,6 +690,25 @@ describe('the words', () => {
     expect(loaderHtml()).toContain(`<p class="pre-head">${headline(WORDS.head)}</p>`)
   })
 
+  it('set the headline in one line on an upright phone whose words all stand under the globe, so that the lowest line keeps its room over the edge; an upright phone twice as high as wide keeps the two lines over the globe (Order 689, B)', () => {
+    // The headline measures 12.42 em on the built page with the loader's face in (p689/words). Under the globe its second
+    // line would cost a line of height: the lowest line stood 12.0 px over the edge at 320 by 568, where it had stood 32.0.
+    const HEAD_EM = 12.42
+    const phone = CSS.slice(CSS.indexOf('@media (max-aspect-ratio:5/8){'), CSS.indexOf('@media (max-aspect-ratio:1/2){'))
+    const tall = CSS.slice(CSS.indexOf('@media (max-aspect-ratio:1/2){'), CSS.indexOf('@media (max-height:540px)'))
+    expect(phone).toContain('.pre{--u:clamp(12px,3.975vw,16px);--h:min(7vw,34.5px);')
+    expect(phone).toContain('.pre-col{top:calc(var(--gy) + var(--gr) - .7em);width:calc(100% - 2em)}')
+    for (const wide of [320, 360, 375, 414, 480, 600]) {
+      const u = Math.min(16, Math.max(12, 0.03975 * wide))
+      const head = Math.min(0.07 * wide, 34.5)
+      // One line, with room at both sides, and still larger than every line but the number.
+      expect(HEAD_EM * head).toBeLessThan(wide - 2 * u - 8)
+      expect(head).toBeGreaterThan(u * 1.6)
+    }
+    // Where the name and the headline stand over the globe there is room for two lines of the large size.
+    expect(tall).toMatch(/\.pre-top\{[^}]*;--h:34\.5px\}/)
+  })
+
   it('are all the loader says beside its number and the step at work: no percent sign, and no word that a sheet writes', () => {
     const p = page()
     const look = build(p.doc as unknown as Document)
