@@ -334,6 +334,8 @@ interface World {
   /** A sound that is slow (`load` with `sound: 'slow'`): one of its files is decoded, all of it is. */
   decoded?: () => void
   warmed?: () => void
+  /** The sound's engine as the loader is given it (`load`): how often it was told that its sound is waived. */
+  engine?: { waived: number; waive?: () => void }
   p: Page
   pre: Pre
   stage: FakeStage
@@ -554,6 +556,8 @@ async function load(w: World, opts: { sound?: 'none' | 'warm' | 'slow' } = {}): 
     const engine = {
       available: () => true,
       file: (): void => undefined,
+      waived: 0,
+      waive: (): void => void engine.waived++,
       warm: (onFile?: () => void) =>
         new Promise<void>((resolve) => {
           engine.file = () => onFile?.()
@@ -563,6 +567,7 @@ async function load(w: World, opts: { sound?: 'none' | 'warm' | 'slow' } = {}): 
           }
         }),
     }
+    w.engine = engine
     pre.gate.sound(engine as never)
     for (const f of SOUND_FILES) await fetched(w, `audio/${f.file}`, [f.bytes])
     // A sound that is slow: its bytes are in, and its decoding is not (`w.decoded` says one file, `w.warmed` all).
@@ -2297,6 +2302,81 @@ describe('a load that cannot end', () => {
     expect(w.opened.yes).toBe(false)
   })
 
+  it('a sound that is waived is cancelled, in each way it is waived and once; a sound that came is not (Order 680, M4)', async () => {
+    const minute = (w: World, seconds: number): void => {
+      for (let i = 0; i < seconds; i++) {
+        w.p.pass(1000)
+        w.look()
+      }
+    }
+    const opens = async (w: World): Promise<void> => {
+      await settle()
+      w.look()
+      await settle()
+      w.look()
+      probe(w)
+      await settle()
+    }
+    // The way of Order 674, 4 (iii): all else is in, the bytes of the sound are in, and its decoding does not move.
+    const still = world()
+    await load(still, { sound: 'slow' })
+    minute(still, 55)
+    expect(still.engine!.waived).toBe(0)
+    minute(still, 8)
+    expect(still.engine!.waived).toBe(1)
+    await opens(still)
+    expect(still.opened.yes).toBe(true)
+    // A decoder that answers after the reveal changes nothing, and nothing is cancelled a second time.
+    still.warmed!()
+    await settle()
+    expect(still.engine!.waived).toBe(1)
+    expect(still.p.lost.calls).toBe(0)
+
+    // Nothing answers, and a file of the sound is all that is asked for.
+    const silent = world()
+    await load(silent, { sound: 'slow' })
+    void (silent.p.win.fetch as unknown as (url: string) => Promise<Response>)('http://globe.test/site/audio/sfx.m4a')
+    minute(silent, 19)
+    expect(silent.engine!.waived).toBe(0)
+    minute(silent, 3)
+    expect(silent.engine!.waived).toBe(1)
+    expect(silent.p.lost.calls).toBe(0)
+
+    // The loader leaves a page that cannot end while its sound is under way.
+    const failed = world()
+    await load(failed, { sound: 'slow' })
+    failed.owed.n = 1
+    failed.look()
+    minute(failed, 63)
+    await settle()
+    expect(failed.p.lost.calls).toBe(1)
+    expect(failed.opened.yes).toBe(false)
+    expect(failed.engine!.waived).toBe(1)
+
+    // A sound that came is not waived, at its end or at the reveal.
+    const came = world()
+    await load(came)
+    probe(came)
+    await settle()
+    expect(came.opened.yes).toBe(true)
+    expect(came.engine!.waived).toBe(0)
+
+    // An engine that cannot be told, or that throws when it is told, is a page that opens all the same.
+    for (const how of ['cannot be told', 'throws'] as const) {
+      const w = world()
+      await load(w, { sound: 'slow' })
+      if (how === 'throws')
+        w.engine!.waive = () => {
+          throw new Error('no')
+        }
+      else delete w.engine!.waive
+      minute(w, 63)
+      await opens(w)
+      expect(w.opened.yes, how).toBe(true)
+      expect(w.p.lost.calls, how).toBe(0)
+    }
+  })
+
   it('a whole picture that comes in is the page moving: its decoding gives no frame', async () => {
     const w = world()
     await load(w, { sound: 'slow' })
@@ -2812,6 +2892,89 @@ describe('no sound before a press', () => {
     expect([...heard.fetched].sort()).toEqual([...files].sort())
     expect(heard.decoded).toBe(files.length)
     expect(told).toBe(files.length)
+  })
+
+  it('a sound that is waived is cancelled: a request under way is ended, a file that still comes is not decoded, and nothing is fetched or decoded afterwards (Order 680, M4)', async () => {
+    // Two files of the sound come, the others hang.
+    const hung: { signal: AbortSignal | null; give: () => void }[] = []
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+      const file = String(url).split('/').pop()!
+      heard.fetched.push(file)
+      const answer = { ok: true, arrayBuffer: async () => new ArrayBuffer(16) }
+      if (file === 'sfx.m4a' || file === 'amb-winter.m4a') return Promise.resolve(answer)
+      return new Promise((resolve, reject) => {
+        const signal = init?.signal ?? null
+        signal?.addEventListener('abort', () => reject(new Error('ended')))
+        hung.push({ signal, give: () => resolve(answer) })
+      })
+    })
+    const engine = createSoundEngine({ index, baseUrl: 'http://x/audio/', afterFirstPicture: Promise.resolve(), seasons: [...SEASONS] })
+    let over = false
+    void engine.warm!().then(() => (over = true))
+    await settle()
+    expect(heard.fetched).toHaveLength(files.length)
+    expect(heard.decoded).toBe(2)
+    expect(over).toBe(false)
+    expect(hung).toHaveLength(files.length - 2)
+    // Every request can be ended, and none is before the sound is waived.
+    expect(hung.every((h) => h.signal !== null && !h.signal.aborted)).toBe(true)
+    engine.waive!()
+    expect(hung.every((h) => h.signal!.aborted)).toBe(true)
+    await settle()
+    // What was asked of the engine is over, and nothing more was decoded.
+    expect(over).toBe(true)
+    expect(heard.decoded).toBe(2)
+    // A file that comes all the same is not decoded, and a second word changes nothing.
+    for (const h of hung) h.give()
+    engine.waive!()
+    await settle()
+    expect(heard.decoded).toBe(2)
+    // The first press fetches and decodes nothing: the page keeps the sound it had, on the context that stood.
+    await engine.unlock()
+    await settle()
+    expect(heard.fetched).toHaveLength(files.length)
+    expect(heard.decoded).toBe(2)
+    expect(heard.contexts).toBe(1)
+  })
+
+  it('a decoder that is at work when the sound is waived cannot be stopped: what it hands over is not kept, and there is nothing to hear of it (Order 680, M4)', async () => {
+    const work: (() => void)[] = []
+    class Slow extends Context {
+      override decodeAudioData(_data: ArrayBuffer, ok: (b: unknown) => void): Promise<unknown> {
+        heard.decoded++
+        return new Promise((resolve) => {
+          work.push(() => {
+            const b = { duration: 8 }
+            ok(b)
+            resolve(b)
+          })
+        })
+      }
+    }
+    vi.stubGlobal('window', { AudioContext: Slow, setTimeout: (fn: () => void, ms: number) => setTimeout(fn, ms), clearTimeout: (id: ReturnType<typeof setTimeout>) => clearTimeout(id) })
+    const engine = createSoundEngine({ index, baseUrl: 'http://x/audio/', afterFirstPicture: Promise.resolve(), seasons: [...SEASONS] })
+    let over = false
+    void engine.warm!().then(() => (over = true))
+    await settle()
+    expect(work).toHaveLength(files.length)
+    expect(over).toBe(false)
+    engine.waive!()
+    for (const hand of work) hand()
+    await settle()
+    expect(over).toBe(true)
+    await engine.unlock()
+    await settle()
+    expect(heard.decoded).toBe(files.length)
+    expect(heard.sources).toBe(0)
+    // The same engine, not waived, has all of it to hear: the fake is not what keeps it silent.
+    const whole = createSoundEngine({ index, baseUrl: 'http://x/audio/', afterFirstPicture: Promise.resolve(), seasons: [...SEASONS] })
+    void whole.warm!()
+    await settle()
+    for (const hand of work.splice(files.length)) hand()
+    await settle()
+    await whole.unlock()
+    await settle()
+    expect(heard.sources).toBeGreaterThan(0)
   })
 
   it('the first press makes no context and decodes nothing: it sets the standing one going', async () => {

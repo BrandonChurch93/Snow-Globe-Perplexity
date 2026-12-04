@@ -35,6 +35,8 @@ interface Backend {
   setHidden(hidden: boolean): void
   /** Makes what `start` and `ready` would, before a press and without a sound: see `SoundEngine.warm`. */
   warm?(files: string[], onFile?: () => void): Promise<void>
+  /** What was asked for and has not come is not decoded and not kept: see `SoundEngine.waive`. */
+  waive?(): void
   dispose(): void
 }
 
@@ -228,6 +230,8 @@ class WebBackend implements Backend {
   private dead = false
   /** The context was made before a press (`warm`) and stands: nothing but `start` sets it going. */
   private held = false
+  /** The loader waits for the sound no longer (`waive`): no file is decoded from here on, and none that comes is kept. */
+  private waived = false
 
   constructor(
     private readonly Ctor: typeof AudioContext,
@@ -270,14 +274,20 @@ class WebBackend implements Backend {
     return Promise.all(files.map((f) => this.load(f).then(() => onFile?.()))).then(() => undefined)
   }
 
+  waive(): void {
+    this.waived = true
+  }
+
   private load(file: string): Promise<AudioBuffer | null> {
     const had = this.loading.get(file)
     if (had) return had
     const job = this.shared.raw(file).then((data) => {
       const ctx = this.ctx
-      if (!data || !ctx || this.dead) return null
+      if (!data || !ctx || this.dead || this.waived) return null
       return new Promise<AudioBuffer | null>((resolve) => {
-        const done = (b: AudioBuffer | null) => {
+        const done = (decoded: AudioBuffer | null) => {
+          // A decoder that was at work when the sound was waived cannot be stopped: what it hands over is not kept.
+          const b = this.waived ? null : decoded
           if (b) this.buffers.set(file, b)
           resolve(b)
         }
@@ -690,6 +700,9 @@ export function createSoundEngine(opts: SoundEngineOptions): SoundEngine {
   let unlocked = false
   let opened: Promise<void> | null = null
   let disposed = false
+  /** The loader waits for the sound no longer (`waive`), and the requests that can still be ended. */
+  let waived = false
+  const stops = new Set<AbortController>()
   let stirOpen = true
   let ticks = 0
   let lastInterface = Number.NEGATIVE_INFINITY
@@ -708,14 +721,21 @@ export function createSoundEngine(opts: SoundEngineOptions): SoundEngine {
     raw: (file) => {
       const had = fetched.get(file)
       if (had) return had
+      // A request can be ended while it is under way (`waive`): its file then comes as one that did not come.
+      const stop = typeof AbortController === 'function' ? new AbortController() : null
+      if (stop) stops.add(stop)
       const job = opts.afterFirstPicture
-        .then(() => (disposed ? null : fetch(base + file)))
+        .then(() => (disposed || waived ? null : stop ? fetch(base + file, { signal: stop.signal }) : fetch(base + file)))
         .then((res) => (res && res.ok ? res.arrayBuffer() : null))
         .then((data) => {
           if (data) bytes += data.byteLength
           return data
         })
         .catch(() => null)
+        .then((data) => {
+          if (stop) stops.delete(stop)
+          return waived ? null : data
+        })
       fetched.set(file, job)
       return job
     },
@@ -855,6 +875,14 @@ export function createSoundEngine(opts: SoundEngineOptions): SoundEngine {
       if (!backend || disposed) return Promise.resolve()
       const files = [...new Set([...spriteFiles, ...opts.seasons.flatMap(loopFiles)])]
       return backend.warm ? backend.warm(files, onFile) : Promise.resolve()
+    },
+
+    waive(): void {
+      if (waived || disposed) return
+      waived = true
+      for (const stop of stops) stop.abort()
+      stops.clear()
+      backend?.waive?.()
     },
 
     dispose(): void {

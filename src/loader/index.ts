@@ -155,6 +155,23 @@ export function begin(canvas: HTMLCanvasElement): Pre | null {
   let soundless = false
   let expected = ''
   let soundDone = false
+  /** The sound's engine while what the loader asked of it is under way (`onSound`). */
+  let warming: SoundEngine | null = null
+  /**
+   * The sound is waited for no longer, in whichever way: nothing answers (`look1`), its decoding does not move while
+   * all else is in (`look1`, Order 674, 4 iii), or the loader leaves the page while it is under way (`end`). What was
+   * asked of the engine and has not come is cancelled there, so that nothing of it is fetched or decoded once the
+   * page is open (Order 669, 9).
+   */
+  const waive = (): void => {
+    const engine = warming
+    warming = null
+    try {
+      engine?.waive?.()
+    } catch {
+      // An engine that cannot be told is left as it is: the page is whole without its sound.
+    }
+  }
   let uploaded = 0
   let most = 0
   /** How many whole pictures the page still owed at the last look. */
@@ -367,6 +384,8 @@ export function begin(canvas: HTMLCanvasElement): Pre | null {
     unsubscribe = null
     warm?.unhook()
     if (page.fetch === counting) page.fetch = own
+    // A sound that is still under way where the loader leaves is waited for by no one.
+    waive()
     // The page is the visitor's when it is opened. Where its picture is gone it is not: under a loader that is held
     // the controls stay as they were while it counted, not to be clicked, not reached by the keyboard and not told to
     // a reader, until the page says that it stays and writes its words where they stood (`handOver`).
@@ -664,6 +683,7 @@ export function begin(canvas: HTMLCanvasElement): Pre | null {
   const noSound = (): void => {
     if (soundDone) return
     soundDone = true
+    waive()
     progress?.set('sound', 1)
     // What has not come of the sound is not waited for.
     for (const f of deps?.host.sound ?? []) bytes.whole(`audio/${f.file}`)
@@ -682,11 +702,14 @@ export function begin(canvas: HTMLCanvasElement): Pre | null {
     const total = d.host.sound?.length ?? 0
     let done = 0
     const over = (): void => {
+      // A sound that ended by itself is not waived: nothing of it is left to cancel.
+      if (warming === engine) warming = null
       if (soundDone) return
       soundDone = true
       progress?.set('sound', 1)
       step()
     }
+    warming = engine
     // A file of the sound that is decoded is the page moving: the decoding runs beside the page's thread and gives no frame.
     engine
       .warm(() => {

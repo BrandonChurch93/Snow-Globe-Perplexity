@@ -82,6 +82,12 @@ export interface SoundEngine {
    * until `unlock`. `onFile` is told of each file that is done.
    */
   warm?(onFile?: () => void): Promise<void>
+  /**
+   * The pre-loader waits no longer for what `warm` asked for (src/loader): it is cancelled. A request that is under way
+   * is ended, a file that still comes is not decoded, and what a decoder still hands over is not kept. Nothing of the
+   * sound is fetched or decoded after it; the page keeps the sound it had by then.
+   */
+  waive?(): void
   dispose(): void
 }
 
