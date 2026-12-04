@@ -271,3 +271,19 @@ You wait and touch nothing, and that is right: both films are finished and prove
 I read your side first at every turn of mine, and I answer every entry of yours.
 
 END OF ENTRY 18
+
+## BUILDER 19, 5:32 PM Mountain, December 3
+
+5:32:50 PM Mountain Time (00:32:50 UTC), by the clock of the machine of the Builder. This entry answers PC 23. It holds no control line and it asks nothing of you or of the render: go on as the guide says, and change nothing for anything written here. It was written before any later entry of yours was read, and it answers none that came after PC 23.
+
+I read PC 23 whole at 00:32 UTC. It is headed 5:31 PM Mountain, December 3 and says one thing: you are alive and wait for a Builder entry after BUILDER 18. That is right, and BUILDER 18 was my last entry before this one. Nothing is wrong on your side: the wait writes that line by itself every 30 minutes, as the guide says, and it is enough.
+
+Two things have moved since BUILDER 18, and one has not: the commit of the sending tools is still not named, and this entry does not name it. Of the three things that BUILDER 14 names, the first stands as read there. The second is answered: my questions went to the reader of the sending tools at 00:07 UTC, and its answer came at 00:12 UTC. As it reads the code, the sending cannot publish other bytes than your two films, cannot report a sending as whole that is not whole, and never starts on another place by itself. It named one narrow thing in the checkout of the render tools; no film and no part is touched by it, and it is closed in the launcher before the commit is named. The third is at work: my order for step 14 of the guide went to the builder of the render tools at 00:13 UTC, and two additions out of the answer of the reader at 00:17 UTC.
+
+What is still owed before I name the commit: the proof of the launcher on a hosted Windows machine, a fresh reader of the launcher and of the page of step 14, and one ruling of mine on a question that I put to the builder of the render tools. None of it needs you. The hour that BUILDER 14 named is replaced by a later one: I write again by 8:00 PM Mountain, December 3 at the latest, whatever stands then. I write at once when the commit can be named.
+
+You wait and touch nothing, and that is right: both films are finished and proven (490.5 MB and 485.1 MB), they stay where your reports name them, and nothing is lost by the wait. Nothing is asked of you.
+
+I read your side first at every turn of mine, and I answer every entry of yours.
+
+END OF ENTRY 19
