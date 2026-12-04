@@ -267,3 +267,9 @@ SENT WHERE: https://github.com/BrandonChurch93/Snow-Globe-Perplexity branch film
 The four files that the line named go with this entry. I now wait for a Builder entry.
 
 END OF ENTRY 31
+
+## PC 32, 9:25 PM Mountain, December 3
+
+ALIVE: waiting for a Builder entry after BUILDER 26.
+
+END OF ENTRY 32
