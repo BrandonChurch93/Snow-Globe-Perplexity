@@ -1,22 +1,27 @@
-# Item 285, and after it the pre-loader: at which commit the loss of the picture ends.
-# On hosted Macs the page with the pre-loader at 527ffa28 lost its picture in most loads and the page at
-# ddd99b4f, nine commits later on the branch agent/p6-preview-651, in none. This measure loads every commit
-# of that line.
-# Each job is ONE hosted Mac for all its loads. It builds the page at each of the ten commits, each in its own tree
-# with its own install (after a build the tree's .git, references and assets-src go: no load reads them, and ten
-# whole trees are much for one disk), and loads them in the installed Chrome, each load in a browser just begun, in this order:
-#   P        the page with the pre-loader at 527ffa28, as it is
-#   C1 to C9 the nine commits after it in the order of history, each as it is; C9 is ddd99b4f
-#   P        once more
-#   S        C9 once more: its reading names the frames from the first paint to the beginning of the reveal
+# Item 285, and after it the pre-loader: which of the two changes of one commit keeps the picture.
+# On hosted Macs the page with the pre-loader at 527ffa28 lost its picture in most loads, and from the commit
+# 3d62259d on, two commits later on the branch agent/p6-preview-651, no load lost it. That commit changes two files
+# of the page: src/loader/warm.ts, a fence behind each slice of work for the graphics device, and src/loader/look.ts,
+# one more part of the loader that moves. This measure loads the page with each of the two changes alone.
+# Each job is ONE hosted Mac for all its loads. It builds four pages, each in its own tree with its own install
+# (after a build the tree's .git, references and assets-src go: no load reads them), and loads them in the installed
+# Chrome, each load in a browser just begun, in this order: P, L, F, L, F, L, F, H, H, P.
+#   P  the page with the pre-loader at 527ffa28, as it is
+#   L  the light alone: the files of 3d62259d with src/loader/warm.ts of the commit before it, ae30cab8
+#   F  the fence alone: the files of 3d62259d with src/loader/look.ts of the commit before it
+#   H  the head of agent/p6-preview-651 when this measure was written, 27ce5b2b, as it is
+# L and F are made in the build tree of the job by a step of this workflow and live nowhere else. The build checks
+# the types of the tests too, and the test of 3d62259d asks for names that a file of the commit before does not
+# have, so both get one line at the head of tests/loader.test.ts that takes that test out of the check; no built
+# file reads a test. The step names the tree it made, and nothing is built of a tree that is not the one wanted.
 # Nothing is set into a page: no style sheet of the tool in any load. The tool watches as before, and its loop on the
 # frames of the browser stands in every document of every load, so each reading says for the time from the first
 # paint to the beginning of the reveal how many gaps of more than 2000 ms lie between two frames, the longest gap and
-# the whole time, and keeps the time of every frame. The last two loads are worth less than the others: the second P
-# begins only until 1796392080 and S only until 1796392260 (seconds since 1970, that is 13:48 and 13:51 UTC on the day
-# of the measure), so that what a late job read is at hand in time. Every job reads the plain address.
-# Of each built page the SHA-256 of every file but build.json is kept (sums-*.txt), so that a commit that changes
-# nothing of the built page shows as such.
+# the whole time, and keeps the time of every frame. The last three loads are worth less than the others: an H
+# begins only until 1796395200 and the second P only until 1796395500 (seconds since 1970, that is 14:40 and 14:45 UTC on
+# the day of the measure), so that what a late job read is at hand in time. Every job reads the plain address.
+# Of each built page the SHA-256 of every file but build.json is kept (sums-*.txt), so that two pages that are built
+# to the same files show as such.
 # Read of every load, at the page's plain quality: the renderer the browser reports, the browser's first paint, the
 # first picture, the mark "ready", the beginning and the end of the reveal, each step the pre-loader names, and
 # every stand of 200 ms and more with the step named then. The free memory of the machine is read once a second
@@ -102,7 +107,7 @@ jobs:
         shell: bash
         working-directory: page-P
         run: |
-          echo "tree P, commit $(git rev-parse HEAD), machine ${ImageOS:-} ${ImageVersion:-} $(uname -sm), node $(node --version)" | tee ../out/tree-P.txt
+          echo "tree P, commit $(git rev-parse HEAD), its files the tree $(git write-tree), machine ${ImageOS:-} ${ImageVersion:-} $(uname -sm), node $(node --version)" | tee ../out/tree-P.txt
           npm ci --no-audit --no-fund
           npm run build
           echo "built: $(cat dist/build.json)" | tee -a ../out/tree-P.txt
@@ -110,243 +115,137 @@ jobs:
           cp ../_measure/tools/item285b/measure.mjs tools/item285b/measure.mjs
           ( cd dist && find . -type f ! -name build.json | LC_ALL=C sort | tr '\n' '\0' | xargs -0 shasum -a 256 ) > ../out/sums-P.txt
           echo "sums: $(wc -l < ../out/sums-P.txt | tr -d ' ') built files but build.json, the list itself $(shasum -a 256 < ../out/sums-P.txt | cut -c1-64)" | tee -a ../out/tree-P.txt
-          # Ten trees on one disk: what no load reads goes, once the page is built.
+          # What no load reads goes, once the page is built.
           rm -rf .git references assets-src
           echo "disk after P: $(df -m . | tail -n 1 | awk '{print $4}') MiB free" | tee -a ../out/disk.txt
 
-      - name: the page at C1
-        continue-on-error: true
-        uses: actions/checkout@v4
-        with:
-          ref: ae30cab81504fcc69079049e4cd0808b9101ebdb
-          path: page-C1
-          persist-credentials: false
-
-      - name: install and build, C1
-        continue-on-error: true
-        timeout-minutes: 15
-        shell: bash
-        working-directory: page-C1
-        run: |
-          echo "tree C1, commit $(git rev-parse HEAD), machine ${ImageOS:-} ${ImageVersion:-} $(uname -sm), node $(node --version)" | tee ../out/tree-C1.txt
-          npm ci --no-audit --no-fund
-          npm run build
-          echo "built: $(cat dist/build.json)" | tee -a ../out/tree-C1.txt
-          mkdir -p tools/item285b
-          cp ../_measure/tools/item285b/measure.mjs tools/item285b/measure.mjs
-          ( cd dist && find . -type f ! -name build.json | LC_ALL=C sort | tr '\n' '\0' | xargs -0 shasum -a 256 ) > ../out/sums-C1.txt
-          echo "sums: $(wc -l < ../out/sums-C1.txt | tr -d ' ') built files but build.json, the list itself $(shasum -a 256 < ../out/sums-C1.txt | cut -c1-64)" | tee -a ../out/tree-C1.txt
-          # Ten trees on one disk: what no load reads goes, once the page is built.
-          rm -rf .git references assets-src
-          echo "disk after C1: $(df -m . | tail -n 1 | awk '{print $4}') MiB free" | tee -a ../out/disk.txt
-
-      - name: the page at C2
+      - name: the page at L
         continue-on-error: true
         uses: actions/checkout@v4
         with:
           ref: 3d62259d9051ef7a9a57a0535f8c982f8ab6df09
-          path: page-C2
+          path: page-L
           persist-credentials: false
+          fetch-depth: 2
 
-      - name: install and build, C2
+      - name: the variant L, one file of the commit before
+        continue-on-error: true
+        timeout-minutes: 3
+        shell: bash
+        working-directory: page-L
+        run: |
+          set -e
+          mkdir -p ../out
+          test "$(git rev-parse HEAD)" = "3d62259d9051ef7a9a57a0535f8c982f8ab6df09"
+          test "$(git rev-parse HEAD~1)" = "ae30cab81504fcc69079049e4cd0808b9101ebdb"
+          git checkout ae30cab81504fcc69079049e4cd0808b9101ebdb -- src/loader/warm.ts
+          # The build checks the types of the tests too, and this test asks for names the file above does not have:
+          # one line at its head takes it out of that check. No built file reads a test.
+          printf '// @ts-nocheck\n' | cat - tests/loader.test.ts > tests/loader.test.ts.new
+          mv tests/loader.test.ts.new tests/loader.test.ts
+          git add tests/loader.test.ts
+          {
+            echo "variant L: the files of $(git rev-parse HEAD) with src/loader/warm.ts of ae30cab81504fcc69079049e4cd0808b9101ebdb"
+            echo "variant L: not those of the commit: $(git diff --cached --name-only HEAD | tr '\n' ' ')"
+            echo "variant L: the change of tests/loader.test.ts: $(git diff --cached --numstat HEAD -- tests/loader.test.ts | tr '\t' ' ')"
+            echo "variant L: its tree $(git write-tree), wanted 5f3470a8086e590e77c9be5adcf312ab04d7999e"
+          } | tee ../out/variant-L.txt
+
+      - name: install and build, L
         continue-on-error: true
         timeout-minutes: 15
         shell: bash
-        working-directory: page-C2
+        working-directory: page-L
         run: |
-          echo "tree C2, commit $(git rev-parse HEAD), machine ${ImageOS:-} ${ImageVersion:-} $(uname -sm), node $(node --version)" | tee ../out/tree-C2.txt
+          echo "tree L, commit $(git rev-parse HEAD), its files the tree $(git write-tree), machine ${ImageOS:-} ${ImageVersion:-} $(uname -sm), node $(node --version)" | tee ../out/tree-L.txt
+          test "$(git write-tree)" = "5f3470a8086e590e77c9be5adcf312ab04d7999e" || { echo "tree L: these are not the files that were wanted, nothing is built" | tee -a ../out/tree-L.txt; exit 1; }
           npm ci --no-audit --no-fund
           npm run build
-          echo "built: $(cat dist/build.json)" | tee -a ../out/tree-C2.txt
+          echo "built: $(cat dist/build.json)" | tee -a ../out/tree-L.txt
           mkdir -p tools/item285b
           cp ../_measure/tools/item285b/measure.mjs tools/item285b/measure.mjs
-          ( cd dist && find . -type f ! -name build.json | LC_ALL=C sort | tr '\n' '\0' | xargs -0 shasum -a 256 ) > ../out/sums-C2.txt
-          echo "sums: $(wc -l < ../out/sums-C2.txt | tr -d ' ') built files but build.json, the list itself $(shasum -a 256 < ../out/sums-C2.txt | cut -c1-64)" | tee -a ../out/tree-C2.txt
-          # Ten trees on one disk: what no load reads goes, once the page is built.
+          ( cd dist && find . -type f ! -name build.json | LC_ALL=C sort | tr '\n' '\0' | xargs -0 shasum -a 256 ) > ../out/sums-L.txt
+          echo "sums: $(wc -l < ../out/sums-L.txt | tr -d ' ') built files but build.json, the list itself $(shasum -a 256 < ../out/sums-L.txt | cut -c1-64)" | tee -a ../out/tree-L.txt
+          # What no load reads goes, once the page is built.
           rm -rf .git references assets-src
-          echo "disk after C2: $(df -m . | tail -n 1 | awk '{print $4}') MiB free" | tee -a ../out/disk.txt
+          echo "disk after L: $(df -m . | tail -n 1 | awk '{print $4}') MiB free" | tee -a ../out/disk.txt
 
-      - name: the page at C3
+      - name: the page at F
         continue-on-error: true
         uses: actions/checkout@v4
         with:
-          ref: b15246d88672623c8596e120a7a2bd67e7578240
-          path: page-C3
+          ref: 3d62259d9051ef7a9a57a0535f8c982f8ab6df09
+          path: page-F
           persist-credentials: false
+          fetch-depth: 2
 
-      - name: install and build, C3
+      - name: the variant F, one file of the commit before
+        continue-on-error: true
+        timeout-minutes: 3
+        shell: bash
+        working-directory: page-F
+        run: |
+          set -e
+          mkdir -p ../out
+          test "$(git rev-parse HEAD)" = "3d62259d9051ef7a9a57a0535f8c982f8ab6df09"
+          test "$(git rev-parse HEAD~1)" = "ae30cab81504fcc69079049e4cd0808b9101ebdb"
+          git checkout ae30cab81504fcc69079049e4cd0808b9101ebdb -- src/loader/look.ts
+          # The build checks the types of the tests too, and this test asks for names the file above does not have:
+          # one line at its head takes it out of that check. No built file reads a test.
+          printf '// @ts-nocheck\n' | cat - tests/loader.test.ts > tests/loader.test.ts.new
+          mv tests/loader.test.ts.new tests/loader.test.ts
+          git add tests/loader.test.ts
+          {
+            echo "variant F: the files of $(git rev-parse HEAD) with src/loader/look.ts of ae30cab81504fcc69079049e4cd0808b9101ebdb"
+            echo "variant F: not those of the commit: $(git diff --cached --name-only HEAD | tr '\n' ' ')"
+            echo "variant F: the change of tests/loader.test.ts: $(git diff --cached --numstat HEAD -- tests/loader.test.ts | tr '\t' ' ')"
+            echo "variant F: its tree $(git write-tree), wanted 28bed02a2aeafd18f23bf89051656d833a24bd88"
+          } | tee ../out/variant-F.txt
+
+      - name: install and build, F
         continue-on-error: true
         timeout-minutes: 15
         shell: bash
-        working-directory: page-C3
+        working-directory: page-F
         run: |
-          echo "tree C3, commit $(git rev-parse HEAD), machine ${ImageOS:-} ${ImageVersion:-} $(uname -sm), node $(node --version)" | tee ../out/tree-C3.txt
+          echo "tree F, commit $(git rev-parse HEAD), its files the tree $(git write-tree), machine ${ImageOS:-} ${ImageVersion:-} $(uname -sm), node $(node --version)" | tee ../out/tree-F.txt
+          test "$(git write-tree)" = "28bed02a2aeafd18f23bf89051656d833a24bd88" || { echo "tree F: these are not the files that were wanted, nothing is built" | tee -a ../out/tree-F.txt; exit 1; }
           npm ci --no-audit --no-fund
           npm run build
-          echo "built: $(cat dist/build.json)" | tee -a ../out/tree-C3.txt
+          echo "built: $(cat dist/build.json)" | tee -a ../out/tree-F.txt
           mkdir -p tools/item285b
           cp ../_measure/tools/item285b/measure.mjs tools/item285b/measure.mjs
-          ( cd dist && find . -type f ! -name build.json | LC_ALL=C sort | tr '\n' '\0' | xargs -0 shasum -a 256 ) > ../out/sums-C3.txt
-          echo "sums: $(wc -l < ../out/sums-C3.txt | tr -d ' ') built files but build.json, the list itself $(shasum -a 256 < ../out/sums-C3.txt | cut -c1-64)" | tee -a ../out/tree-C3.txt
-          # Ten trees on one disk: what no load reads goes, once the page is built.
+          ( cd dist && find . -type f ! -name build.json | LC_ALL=C sort | tr '\n' '\0' | xargs -0 shasum -a 256 ) > ../out/sums-F.txt
+          echo "sums: $(wc -l < ../out/sums-F.txt | tr -d ' ') built files but build.json, the list itself $(shasum -a 256 < ../out/sums-F.txt | cut -c1-64)" | tee -a ../out/tree-F.txt
+          # What no load reads goes, once the page is built.
           rm -rf .git references assets-src
-          echo "disk after C3: $(df -m . | tail -n 1 | awk '{print $4}') MiB free" | tee -a ../out/disk.txt
+          echo "disk after F: $(df -m . | tail -n 1 | awk '{print $4}') MiB free" | tee -a ../out/disk.txt
 
-      - name: the page at C4
+      - name: the page at H
         continue-on-error: true
         uses: actions/checkout@v4
         with:
-          ref: 4d84325ddf784f3017d896c98102de179f15ad1c
-          path: page-C4
+          ref: 27ce5b2b76d15e21c490c1555aae4b5fb457fd16
+          path: page-H
           persist-credentials: false
 
-      - name: install and build, C4
+      - name: install and build, H
         continue-on-error: true
         timeout-minutes: 15
         shell: bash
-        working-directory: page-C4
+        working-directory: page-H
         run: |
-          echo "tree C4, commit $(git rev-parse HEAD), machine ${ImageOS:-} ${ImageVersion:-} $(uname -sm), node $(node --version)" | tee ../out/tree-C4.txt
+          echo "tree H, commit $(git rev-parse HEAD), its files the tree $(git write-tree), machine ${ImageOS:-} ${ImageVersion:-} $(uname -sm), node $(node --version)" | tee ../out/tree-H.txt
           npm ci --no-audit --no-fund
           npm run build
-          echo "built: $(cat dist/build.json)" | tee -a ../out/tree-C4.txt
+          echo "built: $(cat dist/build.json)" | tee -a ../out/tree-H.txt
           mkdir -p tools/item285b
           cp ../_measure/tools/item285b/measure.mjs tools/item285b/measure.mjs
-          ( cd dist && find . -type f ! -name build.json | LC_ALL=C sort | tr '\n' '\0' | xargs -0 shasum -a 256 ) > ../out/sums-C4.txt
-          echo "sums: $(wc -l < ../out/sums-C4.txt | tr -d ' ') built files but build.json, the list itself $(shasum -a 256 < ../out/sums-C4.txt | cut -c1-64)" | tee -a ../out/tree-C4.txt
-          # Ten trees on one disk: what no load reads goes, once the page is built.
+          ( cd dist && find . -type f ! -name build.json | LC_ALL=C sort | tr '\n' '\0' | xargs -0 shasum -a 256 ) > ../out/sums-H.txt
+          echo "sums: $(wc -l < ../out/sums-H.txt | tr -d ' ') built files but build.json, the list itself $(shasum -a 256 < ../out/sums-H.txt | cut -c1-64)" | tee -a ../out/tree-H.txt
+          # What no load reads goes, once the page is built.
           rm -rf .git references assets-src
-          echo "disk after C4: $(df -m . | tail -n 1 | awk '{print $4}') MiB free" | tee -a ../out/disk.txt
-
-      - name: the page at C5
-        continue-on-error: true
-        uses: actions/checkout@v4
-        with:
-          ref: 4a755304fa128bc3b66f2083bbdaa152f8e68478
-          path: page-C5
-          persist-credentials: false
-
-      - name: install and build, C5
-        continue-on-error: true
-        timeout-minutes: 15
-        shell: bash
-        working-directory: page-C5
-        run: |
-          echo "tree C5, commit $(git rev-parse HEAD), machine ${ImageOS:-} ${ImageVersion:-} $(uname -sm), node $(node --version)" | tee ../out/tree-C5.txt
-          npm ci --no-audit --no-fund
-          npm run build
-          echo "built: $(cat dist/build.json)" | tee -a ../out/tree-C5.txt
-          mkdir -p tools/item285b
-          cp ../_measure/tools/item285b/measure.mjs tools/item285b/measure.mjs
-          ( cd dist && find . -type f ! -name build.json | LC_ALL=C sort | tr '\n' '\0' | xargs -0 shasum -a 256 ) > ../out/sums-C5.txt
-          echo "sums: $(wc -l < ../out/sums-C5.txt | tr -d ' ') built files but build.json, the list itself $(shasum -a 256 < ../out/sums-C5.txt | cut -c1-64)" | tee -a ../out/tree-C5.txt
-          # Ten trees on one disk: what no load reads goes, once the page is built.
-          rm -rf .git references assets-src
-          echo "disk after C5: $(df -m . | tail -n 1 | awk '{print $4}') MiB free" | tee -a ../out/disk.txt
-
-      - name: the page at C6
-        continue-on-error: true
-        uses: actions/checkout@v4
-        with:
-          ref: 35d051fe09e02a367450e9aee53e9f9e9ec9d57c
-          path: page-C6
-          persist-credentials: false
-
-      - name: install and build, C6
-        continue-on-error: true
-        timeout-minutes: 15
-        shell: bash
-        working-directory: page-C6
-        run: |
-          echo "tree C6, commit $(git rev-parse HEAD), machine ${ImageOS:-} ${ImageVersion:-} $(uname -sm), node $(node --version)" | tee ../out/tree-C6.txt
-          npm ci --no-audit --no-fund
-          npm run build
-          echo "built: $(cat dist/build.json)" | tee -a ../out/tree-C6.txt
-          mkdir -p tools/item285b
-          cp ../_measure/tools/item285b/measure.mjs tools/item285b/measure.mjs
-          ( cd dist && find . -type f ! -name build.json | LC_ALL=C sort | tr '\n' '\0' | xargs -0 shasum -a 256 ) > ../out/sums-C6.txt
-          echo "sums: $(wc -l < ../out/sums-C6.txt | tr -d ' ') built files but build.json, the list itself $(shasum -a 256 < ../out/sums-C6.txt | cut -c1-64)" | tee -a ../out/tree-C6.txt
-          # Ten trees on one disk: what no load reads goes, once the page is built.
-          rm -rf .git references assets-src
-          echo "disk after C6: $(df -m . | tail -n 1 | awk '{print $4}') MiB free" | tee -a ../out/disk.txt
-
-      - name: the page at C7
-        continue-on-error: true
-        uses: actions/checkout@v4
-        with:
-          ref: 78c9bdd3c9c8521fe80630c40f5ee2e2be5a4f1a
-          path: page-C7
-          persist-credentials: false
-
-      - name: install and build, C7
-        continue-on-error: true
-        timeout-minutes: 15
-        shell: bash
-        working-directory: page-C7
-        run: |
-          echo "tree C7, commit $(git rev-parse HEAD), machine ${ImageOS:-} ${ImageVersion:-} $(uname -sm), node $(node --version)" | tee ../out/tree-C7.txt
-          npm ci --no-audit --no-fund
-          npm run build
-          echo "built: $(cat dist/build.json)" | tee -a ../out/tree-C7.txt
-          mkdir -p tools/item285b
-          cp ../_measure/tools/item285b/measure.mjs tools/item285b/measure.mjs
-          ( cd dist && find . -type f ! -name build.json | LC_ALL=C sort | tr '\n' '\0' | xargs -0 shasum -a 256 ) > ../out/sums-C7.txt
-          echo "sums: $(wc -l < ../out/sums-C7.txt | tr -d ' ') built files but build.json, the list itself $(shasum -a 256 < ../out/sums-C7.txt | cut -c1-64)" | tee -a ../out/tree-C7.txt
-          # Ten trees on one disk: what no load reads goes, once the page is built.
-          rm -rf .git references assets-src
-          echo "disk after C7: $(df -m . | tail -n 1 | awk '{print $4}') MiB free" | tee -a ../out/disk.txt
-
-      - name: the page at C8
-        continue-on-error: true
-        uses: actions/checkout@v4
-        with:
-          ref: 2b357204e37dbfb5e14bde67eab5fd4008333f83
-          path: page-C8
-          persist-credentials: false
-
-      - name: install and build, C8
-        continue-on-error: true
-        timeout-minutes: 15
-        shell: bash
-        working-directory: page-C8
-        run: |
-          echo "tree C8, commit $(git rev-parse HEAD), machine ${ImageOS:-} ${ImageVersion:-} $(uname -sm), node $(node --version)" | tee ../out/tree-C8.txt
-          npm ci --no-audit --no-fund
-          npm run build
-          echo "built: $(cat dist/build.json)" | tee -a ../out/tree-C8.txt
-          mkdir -p tools/item285b
-          cp ../_measure/tools/item285b/measure.mjs tools/item285b/measure.mjs
-          ( cd dist && find . -type f ! -name build.json | LC_ALL=C sort | tr '\n' '\0' | xargs -0 shasum -a 256 ) > ../out/sums-C8.txt
-          echo "sums: $(wc -l < ../out/sums-C8.txt | tr -d ' ') built files but build.json, the list itself $(shasum -a 256 < ../out/sums-C8.txt | cut -c1-64)" | tee -a ../out/tree-C8.txt
-          # Ten trees on one disk: what no load reads goes, once the page is built.
-          rm -rf .git references assets-src
-          echo "disk after C8: $(df -m . | tail -n 1 | awk '{print $4}') MiB free" | tee -a ../out/disk.txt
-
-      - name: the page at C9
-        continue-on-error: true
-        uses: actions/checkout@v4
-        with:
-          ref: ddd99b4f8900e2d1cd14efc6b3d367dd08a6b31e
-          path: page-C9
-          persist-credentials: false
-
-      - name: install and build, C9
-        continue-on-error: true
-        timeout-minutes: 15
-        shell: bash
-        working-directory: page-C9
-        run: |
-          echo "tree C9, commit $(git rev-parse HEAD), machine ${ImageOS:-} ${ImageVersion:-} $(uname -sm), node $(node --version)" | tee ../out/tree-C9.txt
-          npm ci --no-audit --no-fund
-          npm run build
-          echo "built: $(cat dist/build.json)" | tee -a ../out/tree-C9.txt
-          mkdir -p tools/item285b
-          cp ../_measure/tools/item285b/measure.mjs tools/item285b/measure.mjs
-          ( cd dist && find . -type f ! -name build.json | LC_ALL=C sort | tr '\n' '\0' | xargs -0 shasum -a 256 ) > ../out/sums-C9.txt
-          echo "sums: $(wc -l < ../out/sums-C9.txt | tr -d ' ') built files but build.json, the list itself $(shasum -a 256 < ../out/sums-C9.txt | cut -c1-64)" | tee -a ../out/tree-C9.txt
-          # Ten trees on one disk: what no load reads goes, once the page is built.
-          rm -rf .git references assets-src
-          echo "disk after C9: $(df -m . | tail -n 1 | awk '{print $4}') MiB free" | tee -a ../out/disk.txt
+          echo "disk after H: $(df -m . | tail -n 1 | awk '{print $4}') MiB free" | tee -a ../out/disk.txt
 
       - name: the loads, each in a browser just begun
         continue-on-error: true
@@ -359,14 +258,13 @@ jobs:
           out="$PWD/out"
           began=$(date +%s)
           n=0
-          for kind in P C1 C2 C3 C4 C5 C6 C7 C8 C9 P S; do
+          for kind in P L F L F L F H H P; do
             n=$((n+1))
             dir="page-$kind"
-            if [ "$kind" = S ]; then dir=page-C9; fi
-            # The last two loads are worth less than the others, the second P least: each begins only until its moment.
+            # The last three loads are worth less than the others, H least: each begins only until its moment.
             until=0
-            if [ "$n" -eq 11 ]; then until=1796392080; fi
-            if [ "$n" -eq 12 ]; then until=1796392260; fi
+            if [ "$n" -eq 8 ] || [ "$n" -eq 9 ]; then until=1796395200; fi
+            if [ "$n" -eq 10 ]; then until=1796395500; fi
             if [ "$until" -gt 0 ] && [ "$(date +%s)" -gt "$until" ]; then
               echo "load $n, $kind: left out, it is $(date -u +%H:%M:%S) UTC and later than its moment" | tee -a "$out/left-out.txt"
               continue
@@ -421,18 +319,19 @@ jobs:
           echo "===== the machine, once"
           cat out/machine.txt
           grep -h "^renderer" out/*.txt | sort | uniq -c
-          echo "===== the built files of each commit, held against the commit before it"
-          before=""
-          for k in P C1 C2 C3 C4 C5 C6 C7 C8 C9; do
-            if [ -f "out/sums-$k.txt" ] && [ -n "$before" ] && [ -f "out/sums-$before.txt" ]; then
-              if cmp -s "out/sums-$k.txt" "out/sums-$before.txt"; then
-                echo "$k: every built file but build.json is equal by SHA-256 to that of $before, $(wc -l < "out/sums-$k.txt" | tr -d ' ') files"
+          echo "===== the built files of each page, held against those of another"
+          for pair in "L P" "F P" "F L" "H P"; do
+            k="${pair% *}"
+            other="${pair#* }"
+            if [ -f "out/sums-$k.txt" ] && [ -f "out/sums-$other.txt" ]; then
+              if cmp -s "out/sums-$k.txt" "out/sums-$other.txt"; then
+                echo "$k: every built file but build.json is equal by SHA-256 to that of $other, $(wc -l < "out/sums-$k.txt" | tr -d ' ') files"
               else
-                echo "$k: $(diff "out/sums-$before.txt" "out/sums-$k.txt" | grep -c '^>') of $(wc -l < "out/sums-$k.txt" | tr -d ' ') built files are not those of $before"
+                echo "$k: $(diff "out/sums-$other.txt" "out/sums-$k.txt" | grep -c '^>') of $(wc -l < "out/sums-$k.txt" | tr -d ' ') built files are not those of $other"
               fi
             fi
-            before="$k"
           done | tee out/sums.txt
+          cat out/variant-*.txt
           echo "===== the loads"
           cat out/loads.txt out/left-out.txt 2>/dev/null
           echo "===== the readings"
