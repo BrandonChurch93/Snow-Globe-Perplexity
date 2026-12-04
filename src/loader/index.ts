@@ -101,6 +101,15 @@ export const HOLD_MS = 600
  * under the loader; the second finds it on the screen.
  */
 export const LIVE_FRAMES = 2
+/**
+ * How long a loader that is held waits for the page's word, or for the document the page loads next (Order 688, A1).
+ * The page's own waits before it asks for that load are 8 s at most (src/app/lost.ts: `WAIT_MS` for the context, then
+ * `ANSWER_MS` for an answer of its own address), and the document that follows has the rest to begin. Counted while
+ * the page is shown, and anew each time it is shown, as those waits are: a hidden tab loads nothing.
+ */
+export const HELD_LIMIT_MS = 10_000
+/** From one look for the page's word to the next, in a browser that cannot be told of it (no MutationObserver). */
+export const ASK_MS = 100
 /** The files the loader counts, by where they lie beside the page, and those of them that are the sound's. */
 const COUNTED = /^(assets|assets-full|audio)\//
 const SOUND = /^audio\//
@@ -117,9 +126,10 @@ interface Held {
 /**
  * Puts the loader on the page and begins to count what the page fetches. Called before the page asks for its first
  * file. Gives nothing on a page that is not laid out as the visitor's page is: such a page is given up as one whose
- * loader did not come (src/main.ts).
+ * loader did not come (src/main.ts). `stay` is the page's last word (src/main.ts): the page stays as it stands and
+ * says so. The loader calls it where it is held and no word of the page comes (`handOver`, `fail`).
  */
-export function begin(canvas: HTMLCanvasElement): Pre | null {
+export function begin(canvas: HTMLCanvasElement, stay?: () => void): Pre | null {
   const doc = canvas.ownerDocument
   const page = doc?.defaultView
   const app = doc?.getElementById('app')
@@ -419,26 +429,65 @@ export function begin(canvas: HTMLCanvasElement): Pre | null {
    * Until then it is held: the number, the step and the arc go, since they tell of a load that is over, and the veil,
    * the words and the light on the track stay, so that the document the page loads next begins where this one stood.
    * No number is seen to go back, and nothing flashes. A reader is told of a bar without a value.
+   *
+   * A hold ends (Order 688, A1). `HELD_LIMIT_MS` after it began, with the page shown and no new document begun, the
+   * page is told to stay (`stay`), its words stand, the loader goes and the controls are given back. So it is at once
+   * for a page that comes back from the browser's cache of pages while it is held.
    */
   const handOver = (fade: () => void, free: () => void): void => {
     const root = doc.documentElement
     const stays = (): boolean => root.dataset.cannot !== undefined
+    let left = false
+    let watch: MutationObserver | null = null
+    let asking = 0
+    let limit = 0
+    // The limit is counted while the page is shown, and anew each time it is shown.
+    const arm = (): void => {
+      page.clearTimeout(limit)
+      if (!left && doc.visibilityState !== 'hidden') limit = page.setTimeout(() => expire(), HELD_LIMIT_MS)
+    }
+    // A page that the browser brings back from its cache of pages while it is held began no document: it stays.
+    const back = (e: Event): void => {
+      if ((e as PageTransitionEvent).persisted === true) expire()
+    }
     // The page's words are written where its controls stood: they are given back as the loader goes, and not before.
     const leave = (): void => {
+      if (left) return
+      left = true
+      watch?.disconnect()
+      page.clearInterval(asking)
+      page.clearTimeout(limit)
+      doc.removeEventListener('visibilitychange', arm)
+      page.removeEventListener('pageshow', back)
       free()
       fade()
     }
     if (stays()) return leave()
     look.root.dataset.pre = 'held'
     for (const value of ['aria-valuenow', 'aria-valuetext']) look.bar.removeAttribute(value)
-    // A page that cannot be watched for its word is given its controls back at once: its words may come among them.
-    if (typeof page.MutationObserver !== 'function') return free()
-    const watch = new page.MutationObserver(() => {
-      if (!stays()) return
-      watch.disconnect()
+    const told = (): void => {
+      if (stays()) leave()
+    }
+    // A page that cannot be watched for its word is asked for it from time to time. Nothing is given back under a
+    // loader that still holds (Order 688, A1).
+    if (typeof page.MutationObserver === 'function') {
+      watch = new page.MutationObserver(told)
+      watch.observe(root, { attributes: true, attributeFilter: ['data-cannot'] })
+    } else asking = page.setInterval(told, ASK_MS)
+    // The limit of the hold: no word has come and no document has begun. The page is told to stay and to say so, and
+    // the loader goes and gives the controls back, whatever came of that.
+    const expire = (): void => {
+      if (left) return
+      try {
+        if (!stays()) stay?.()
+      } catch {
+        // A page that cannot say its words is given back as it stands.
+      }
       leave()
-    })
-    watch.observe(root, { attributes: true, attributeFilter: ['data-cannot'] })
+    }
+    doc.addEventListener('visibilitychange', arm)
+    page.addEventListener('pageshow', back)
+    arm()
   }
 
   /**
@@ -457,7 +506,12 @@ export function begin(canvas: HTMLCanvasElement): Pre | null {
       if (lose) lose.loseContext()
       else canvas.dispatchEvent(new Event('webglcontextlost', { cancelable: true }))
     } catch {
-      // A page that cannot even be told stays on its still.
+      // A page whose canvas cannot be told is told by word (Order 688, A1): it stands and says so at once.
+      try {
+        stay?.()
+      } catch {
+        // The limit of the hold gives the page back (`handOver`).
+      }
     }
   }
 

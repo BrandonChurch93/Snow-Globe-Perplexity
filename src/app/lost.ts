@@ -55,6 +55,8 @@ export interface LossPage {
   /** What the browser says of the network. Only a plain `false` is no network: a browser that does not say is taken to be on one. */
   navigator: { readonly onLine?: unknown }
   addEventListener(type: 'online', heard: () => void, how: { once: true }): void
+  /** The browser shows the page: `persisted` where it brought it back from its cache of pages. */
+  addEventListener(type: 'pageshow', heard: (e: { persisted?: boolean }) => void): void
   setTimeout(fn: () => void, ms: number): number
   clearTimeout(timer: number): void
   /** A browser that has none is asked nothing: its page loads without the request. */
@@ -116,6 +118,10 @@ export class ContextWatch {
   private settling = false
   private over = false
   private said = false
+  /** The page was told to stay (`stop`): nothing is waited for and nothing is loaded from here on. */
+  private ended = false
+  /** The window's name as it was before the mark of a load was set before it (`load`): null where none is set. */
+  private named: { was: string | undefined } | null = null
   /** Whether the page listens for the network: one listener at a time. */
   private listens = false
   /** How many requests the page has made, and which of them is in the air: 0 where none is. */
@@ -147,7 +153,11 @@ export class ContextWatch {
       this.stays = this.soon()
       // A browser gives back only a context it was asked to keep, and a page that stays as it is asks for none.
       if (!this.stays) e.preventDefault()
-      quiet(canvas.getContext('webgl2'))
+      try {
+        quiet(canvas.getContext('webgl2'))
+      } catch {
+        // A canvas that cannot be asked for its context: the page stands all the same (Order 688, A1).
+      }
       this.begin()
     })
     canvas.addEventListener('webglcontextrestored', (e) => {
@@ -156,6 +166,11 @@ export class ContextWatch {
       this.move()
     })
     page.document.addEventListener('visibilitychange', () => this.seen())
+    // A page that the browser brings back from its cache of pages after a loss began no document, and none is on its
+    // way: it stays, and says so (Order 688, A1).
+    page.addEventListener('pageshow', (e) => {
+      if (e.persisted === true && this.lost) this.stop()
+    })
   }
 
   /** What the app does at a loss. Told at once where the context went before the app was there. */
@@ -197,6 +212,40 @@ export class ContextWatch {
     )
   }
 
+  /**
+   * The page cannot go on, and nothing told it so or what it was told brought no document (Order 688, A1): a loss that
+   * could not be signalled, a load that was asked for and never began, a page that the browser brings back from its
+   * cache of pages while it was held behind its loader. The page stands as at a loss, where it does not stand yet,
+   * and stays, with its words, at once. Nothing is waited for and nothing is loaded after it.
+   */
+  stop(): void {
+    if (this.ended) return
+    this.ended = true
+    this.lost = true
+    this.over = true
+    this.unanswered = false
+    this.turn++
+    this.rest()
+    this.quit()
+    // A load that was asked for and did not begin: its mark is taken from the window's name, and no later load reads it.
+    if (this.named) {
+      try {
+        this.page.name = this.named.was
+      } catch {
+        // The name is as it is.
+      }
+      this.named = null
+    }
+    if (this.answer && this.season === null) {
+      try {
+        this.season = this.answer.stand()
+      } catch {
+        // A page that cannot be stood still says its words all the same.
+      }
+    }
+    this.stay()
+  }
+
   /** The still has come, or its limit is over: the page goes on from where it stands. */
   private free(): void {
     if (!this.held) return
@@ -236,6 +285,7 @@ export class ContextWatch {
   private begin(): void {
     if (!this.answer || this.season !== null) return
     this.season = this.answer.stand()
+    if (this.ended) return
     if (this.stays) {
       this.over = true
       this.stay()
@@ -255,7 +305,7 @@ export class ContextWatch {
    * page says its words at once, not after a wait in which it could stand dark with none.
    */
   private move(): void {
-    if (this.season === null || this.over || this.page.document.visibilityState === 'hidden') return
+    if (this.ended || this.season === null || this.over || this.page.document.visibilityState === 'hidden') return
     if (this.waited || (this.back && !this.settling) || this.page.navigator.onLine === false) return this.again()
     if (this.waiting) return
     this.waiting = true
@@ -282,6 +332,7 @@ export class ContextWatch {
    * that wait when it is shown.
    */
   private again(): void {
+    if (this.ended) return
     this.over = true
     const soon = this.soon()
     if (soon || this.page.navigator.onLine === false) {
@@ -415,6 +466,7 @@ export class ContextWatch {
     try {
       this.page.sessionStorage.setItem(MEMORY, String(this.now()))
       this.page.name = AGAIN + (name ?? '')
+      this.named = { was: name }
       const to = new URL(this.page.location.href)
       to.searchParams.set('season', this.season ?? '')
       if (to.href === this.page.location.href) this.page.location.reload()
@@ -422,6 +474,7 @@ export class ContextWatch {
     } catch {
       // No load was made: the name is as it was.
       this.page.name = name
+      this.named = null
       this.stay()
     }
   }

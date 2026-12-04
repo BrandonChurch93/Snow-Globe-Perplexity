@@ -1,13 +1,13 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { AGAIN, ContextWatch, MEMORY, SOON_MS, WAIT_MS, type LossPage } from '../src/app/lost'
+import { AGAIN, ANSWER_MS, ContextWatch, MEMORY, SOON_MS, WAIT_MS, type LossPage } from '../src/app/lost'
 import { createSoundEngine } from '../src/audio'
 import { config } from '../src/config'
 import type { AudioIndex } from '../src/core/bridge'
 import { Governor, GOVERN } from '../src/core/quality'
-import { giveUp, handOver, LEAVE_MS } from '../src/loader/host'
-import { begin, HOLD_MS, LIVE_FRAMES, type Attached, type PageHost, type Pre } from '../src/loader/index'
+import { ASK_MS as HOST_ASK_MS, giveUp, handOver, HELD_LIMIT_MS as HOST_LIMIT_MS, LEAVE_MS } from '../src/loader/host'
+import { ASK_MS, begin, HELD_LIMIT_MS, HOLD_MS, LIVE_FRAMES, type Attached, type PageHost, type Pre } from '../src/loader/index'
 import { adopt, ARC, bound, build, CSS, FACE, GO_MS, HALF_TURN, HELD_MS, html as loaderHtml, valueText, ID, RUN, STEPS, stepText, TURN_MS, turnsOf, WORDS } from '../src/loader/look'
 import { Bytes, expectedFiles, Frames, OPENING, OPENING_SEASONS, PROBE, Progress, SEASON, shownOf, WEIGHTS } from '../src/loader/progress'
 import { FENCE_MS, Plan, STEP, Warm, type Drawn, type Queue } from '../src/loader/warm'
@@ -256,6 +256,15 @@ function page(opts: { shake?: boolean; reduced?: boolean } = {}) {
     marked(): void {
       for (const o of observers) if (o.on) o.fn()
     },
+    /** The browser tells the page of something: whoever listens for it at the window or at the document hears it. */
+    hear(type: string, e: unknown = {}): void {
+      for (const fn of [...(listeners.get(type) ?? []), ...(docListeners.get(type) ?? [])]) (fn as (e: unknown) => void)(e)
+    },
+    /** The tab is shown, or hidden. */
+    show(shown: boolean): void {
+      doc.visibilityState = shown ? 'visible' : 'hidden'
+      this.hear('visibilitychange')
+    },
     stylesheets: () => html.all().filter((e) => e.tag === 'style').length,
     loader: () => html.all().find((e) => e.className === 'pre') ?? null,
     bar: () => html.all().find((e) => e.getAttribute('role') === 'progressbar') ?? null,
@@ -342,6 +351,8 @@ interface World {
   renderer: { render(scene: Drawn, camera: unknown): void; initTexture(t: unknown): void; autoClear: boolean; properties: { has(o: unknown): boolean; get(o: unknown): Record<string, unknown> }; rendered: number; sent: unknown[] }
   state: { quality: string; auto: boolean; busy: boolean; lost: boolean }
   tell(): void
+  /** How often the loader told the page to stay as it stands (src/main.ts, `stay`). */
+  stayed: { n: number }
   owed: { n: number }
   sim: { remote: boolean }
   failReady(e: Error): void
@@ -380,7 +391,7 @@ const SOUND_FILES = [
   { file: 'music-winter.m4a', bytes: 60 },
 ]
 
-function world(opts: { shake?: boolean; reduced?: boolean; hooks?: boolean; sound?: boolean; auto?: boolean; page?: Page } = {}): World {
+function world(opts: { shake?: boolean; reduced?: boolean; hooks?: boolean; sound?: boolean; auto?: boolean; page?: Page; stay?: () => void } = {}): World {
   const p = opts.page ?? page(opts)
   vi.spyOn(performance, 'now').mockImplementation(() => p.now())
   vi.stubGlobal(
@@ -390,7 +401,11 @@ function world(opts: { shake?: boolean; reduced?: boolean; hooks?: boolean; soun
       port2 = { postMessage: () => queueMicrotask(() => this.port1.onmessage?.()) }
     },
   )
-  const pre = begin(p.canvas)
+  const stayed = { n: 0 }
+  const pre = begin(p.canvas, () => {
+    stayed.n++
+    opts.stay?.()
+  })
   if (!pre) throw new Error('the loader did not begin')
   const props = new Map<unknown, Record<string, unknown>>()
   const renderer = {
@@ -447,6 +462,7 @@ function world(opts: { shake?: boolean; reduced?: boolean; hooks?: boolean; soun
     renderer,
     state,
     tell: () => subscribers.forEach((fn) => fn(state)),
+    stayed,
     owed,
     sim,
     failReady,
@@ -1884,9 +1900,9 @@ describe('the loader in the page from its first paint', () => {
     expect([ID.root, ID.sheet]).toEqual(['pre', 'pre-css'])
     const host = read('src/loader/host.ts')
     expect(host).toContain("for (const id of ['pre', 'pre-css']) doc?.getElementById(id)?.remove()")
-    expect(host).toMatch(/export function giveUp\(canvas: HTMLCanvasElement\): void \{\n  handOver\(canvas\.ownerDocument\)\n/)
+    expect(host).toMatch(/export function giveUp\(canvas: HTMLCanvasElement, stay\?: \(\) => void\): void \{\n  handOver\(canvas\.ownerDocument, stay\)\n/)
     const main = read('src/main.ts')
-    expect(main).toContain('if (gated && !pre) giveUp(canvas)')
+    expect(main).toContain('if (gated && !pre) giveUp(canvas, stay)')
     // A page that is given no context has its notice. The loader is handed over before the notice is laid, and goes by
     // its fade when the page has said that it stays: it is not cut away.
     expect(main.indexOf('if (!capture && ui) handOver(document)')).toBeGreaterThan(main.indexOf('return createGfx('))
@@ -1900,8 +1916,9 @@ describe('the loader in the page from its first paint', () => {
     giveUp({ ownerDocument: doc, getContext: () => null, dispatchEvent: () => true } as unknown as HTMLCanvasElement)
     expect(p.doc.getElementById(ID.root)).toBe(root)
     expect(root.dataset.pre).toBe('held')
-    p.pass(90_000)
+    p.pass(HOST_LIMIT_MS - 1)
     expect(p.doc.getElementById(ID.root)).toBe(root)
+    expect(root.dataset.pre).toBe('held')
     p.html.dataset.cannot = '1'
     p.marked()
     expect(root.dataset.pre).toBe('out')
@@ -2053,16 +2070,21 @@ describe('a load that cannot end', () => {
     // The controls under it are not the visitor's: inert, and every way in is stopped as it was while the loader counted.
     expect(w.p.ui.inert).toBe(true)
     for (const type of WAYS) expect(w.p.listeningTo(type), type).toBe(1)
-    expect(w.p.listening()).toBe(WAYS.length)
+    // Beside them the hold listens for the tab to be shown and for a page that comes back from the browser's cache of
+    // pages: its limit is counted by them (Order 688, A1).
+    expect(w.p.listening()).toBe(WAYS.length + 2)
     expect(w.p.ticking()).toBe(false)
     expect(w.opened.yes).toBe(false)
     expect(w.p.win.fetch).toBe(w.p.ownFetch)
-    // All that is left is the watch for the page's word that it stays.
+    // All that is left is the watch for the page's word that it stays, and the limit of the hold.
     expect(w.p.observing()).toBe(1)
-    w.p.pass(90_000)
+    // Held while that limit runs: some of it is gone where the test let time pass after the load was given up, so
+    // half of it is passed here, and the limit to its last millisecond has tests of its own below.
+    w.p.pass(HELD_LIMIT_MS / 2)
     expect(w.p.loader()!.dataset.pre).toBe('held')
     expect(w.p.ui.inert).toBe(true)
-    expect(w.p.listening()).toBe(WAYS.length)
+    expect(w.p.listening()).toBe(WAYS.length + 2)
+    expect(w.stayed.n).toBe(0)
     w.p.html.dataset.cannot = '1'
     w.p.marked()
     expect(w.p.loader()!.dataset.pre).toBe('out')
@@ -2074,7 +2096,168 @@ describe('a load that cannot end', () => {
     w.p.pass(GO_MS + 100)
     expect(w.p.loader()).toBeNull()
     expect(w.p.stylesheets()).toBe(0)
+    // The page said its word itself: it was not told to, then or later.
+    w.p.pass(10 * HELD_LIMIT_MS)
+    expect(w.stayed.n).toBe(0)
   }
+
+  /** The loader is held: the page lost its picture, stands on its still and has not said that it stays. */
+  const heldWorld = (o: { stay?: () => void; page?: Page } = {}): World => {
+    const w = world(o)
+    w.look()
+    w.state.lost = true
+    w.tell()
+    expect(w.p.loader()!.dataset.pre).toBe('held')
+    expect(w.p.ui.inert).toBe(true)
+    for (const type of WAYS) expect(w.p.listeningTo(type), type).toBe(1)
+    return w
+  }
+  /** The loader goes and has given the page back: nothing of it listens, watches or counts, and it is told nothing more. */
+  const givenBack = (w: World, stayed: number): void => {
+    expect(w.stayed.n).toBe(stayed)
+    expect(w.p.loader()!.dataset.pre).toBe('out')
+    expect(w.p.loader()!.getAttribute('aria-hidden')).toBe('true')
+    expect(w.p.ui.inert).toBe(false)
+    expect(w.p.listening()).toBe(0)
+    expect(w.p.observing()).toBe(0)
+    w.p.pass(GO_MS + 100)
+    expect(w.p.loader()).toBeNull()
+    expect(w.p.stylesheets()).toBe(0)
+    w.p.pass(10 * HELD_LIMIT_MS)
+    w.p.show(false)
+    w.p.show(true)
+    w.p.hear('pageshow', { persisted: true })
+    expect(w.stayed.n).toBe(stayed)
+  }
+
+  it('a hold ends (Order 688, A1): ten seconds after it began, with no word of the page and no new document, the page is told to stay, once, and the loader goes and gives the controls back', () => {
+    expect(HELD_LIMIT_MS).toBe(10_000)
+    // The page's own waits before it asks for its load end before the limit (src/app/lost.ts): what is left is the document's to begin in.
+    expect(WAIT_MS + ANSWER_MS).toBe(8000)
+    expect(WAIT_MS + ANSWER_MS).toBeLessThan(HELD_LIMIT_MS)
+    // As the page does it (src/main.ts, `stay`): it says its words, and the mark of them is on the document (src/ui/cannot.ts).
+    const p = page()
+    const w = heldWorld({ page: p, stay: () => void (p.html.dataset.cannot = '') })
+    p.pass(HELD_LIMIT_MS - 1)
+    expect(w.stayed.n).toBe(0)
+    expect(p.loader()!.dataset.pre).toBe('held')
+    expect(p.ui.inert).toBe(true)
+    p.pass(1)
+    expect(p.html.dataset.cannot).toBe('')
+    givenBack(w, 1)
+    // A page that cannot say its words, or says none: the loader goes all the same, and the controls are given back.
+    const mute = heldWorld()
+    mute.p.pass(HELD_LIMIT_MS)
+    givenBack(mute, 1)
+    const broken = heldWorld({
+      stay: () => {
+        throw new Error('no words')
+      },
+    })
+    broken.p.pass(HELD_LIMIT_MS)
+    givenBack(broken, 1)
+    // A page that said its words before the limit is told nothing.
+    const said = heldWorld()
+    said.p.pass(HELD_LIMIT_MS - 1)
+    said.p.html.dataset.cannot = ''
+    said.p.marked()
+    givenBack(said, 0)
+  })
+
+  it('the limit of a hold is counted while the tab is shown, and anew when it is shown again: a tab that comes back and is given no new document has its words within ten seconds (Word 689)', () => {
+    const p = page()
+    const w = heldWorld({ page: p, stay: () => void (p.html.dataset.cannot = '') })
+    p.pass(HELD_LIMIT_MS - 1000)
+    // The tab is hidden: a hidden tab loads nothing (src/app/lost.ts), and no time is counted against it.
+    p.show(false)
+    p.pass(3_600_000)
+    expect(w.stayed.n).toBe(0)
+    expect(p.loader()!.dataset.pre).toBe('held')
+    expect(p.ui.inert).toBe(true)
+    // It is shown again and no new document comes. The limit runs from that moment, whole, and not a moment longer.
+    p.show(true)
+    p.pass(HELD_LIMIT_MS - 1)
+    expect(w.stayed.n).toBe(0)
+    expect(p.loader()!.dataset.pre).toBe('held')
+    expect(p.ui.inert).toBe(true)
+    p.pass(1)
+    expect(p.html.dataset.cannot).toBe('')
+    givenBack(w, 1)
+  })
+
+  it('a browser that cannot watch the page (no MutationObserver): nothing is given back under a loader that holds, and the page’s word is found by asking', () => {
+    const blind = (): Page => {
+      const p = page()
+      ;(p.win as { MutationObserver?: unknown }).MutationObserver = undefined
+      return p
+    }
+    const p = blind()
+    const w = heldWorld({ page: p })
+    expect(p.observing()).toBe(0)
+    p.pass(HELD_LIMIT_MS / 2)
+    // Held, and shut as it was while the loader counted: the controls are inert and every way in is stopped.
+    expect(p.loader()!.dataset.pre).toBe('held')
+    expect(p.ui.inert).toBe(true)
+    for (const type of WAYS) expect(p.listeningTo(type), type).toBe(1)
+    expect(p.listening()).toBe(WAYS.length + 2)
+    // The page says that it stays: the loader finds it at its next asking, and is not told by anyone.
+    p.html.dataset.cannot = ''
+    expect(ASK_MS).toBe(100)
+    p.pass(ASK_MS)
+    givenBack(w, 0)
+    expect(p.timers()).toBe(0)
+    // And its hold ends at the limit as any other.
+    const q = blind()
+    const late = heldWorld({ page: q, stay: () => void (q.html.dataset.cannot = '') })
+    q.pass(HELD_LIMIT_MS - 1)
+    expect(q.loader()!.dataset.pre).toBe('held')
+    expect(q.ui.inert).toBe(true)
+    q.pass(1)
+    givenBack(late, 1)
+    expect(q.timers()).toBe(0)
+  })
+
+  it('a page that the browser brings back from its cache of pages while it is held began no document: it is told to stay at once', () => {
+    const p = page()
+    const w = heldWorld({ page: p, stay: () => void (p.html.dataset.cannot = '') })
+    p.pass(3000)
+    // A page that is shown as every page is shown once, not out of that cache, is none of that.
+    p.hear('pageshow', { persisted: false })
+    expect(w.stayed.n).toBe(0)
+    expect(p.loader()!.dataset.pre).toBe('held')
+    expect(p.ui.inert).toBe(true)
+    p.hear('pageshow', { persisted: true })
+    expect(p.html.dataset.cannot).toBe('')
+    givenBack(w, 1)
+  })
+
+  it('a load that cannot end on a page whose canvas can be neither asked nor told: the page is told by word at once, and the limit is not waited for', async () => {
+    for (const how of ['not asked', 'not told'] as const) {
+      const p = page()
+      const canvas = p.canvas as unknown as { getContext: () => unknown; dispatchEvent: () => boolean }
+      if (how === 'not asked')
+        canvas.getContext = () => {
+          throw new Error('shut')
+        }
+      else {
+        canvas.getContext = () => ({ isContextLost: () => false, getExtension: () => null })
+        canvas.dispatchEvent = () => {
+          throw new Error('no event')
+        }
+      }
+      const w = world({ page: p, stay: () => void (p.html.dataset.cannot = '') })
+      w.look()
+      const built = w.stage.prepare('spring')
+      w.stage.prepared.get('spring')!.reject(new Error('no such file'))
+      await expect(built).rejects.toThrow('no such file')
+      await settle()
+      expect(w.stayed.n, how).toBe(1)
+      expect(p.loader()!.dataset.pre, how).toBe('held')
+      // The page has said its words in that turn, and whoever watches its marks is told (the browser does that).
+      p.marked()
+      givenBack(w, 1)
+    }
+  })
 
   it('a picture that is lost where the page stays: the loader goes by its fade in the same turn, and is never cut away', () => {
     const w = world()
@@ -2645,7 +2828,7 @@ describe('a visitor’s page that is not given its loader', () => {
   })
 
   /** The loader's nodes as the page carries them before any script of the loader holds them (index.html). */
-  const nodesOf = (o: { hidden?: boolean; reduced?: boolean; cannot?: boolean } = {}) => {
+  const nodesOf = (o: { hidden?: boolean; reduced?: boolean; cannot?: boolean; blind?: boolean } = {}) => {
     const made = (id: string) => ({ id, hidden: false, dataset: { pre: 'on' } as Record<string, string>, attrs: { 'aria-valuenow': '0' } as Record<string, string>, here: true })
     const nodes = { pre: made('pre'), 'pre-css': made('pre-css'), 'pre-ring': made('pre-ring') }
     nodes.pre.hidden = o.hidden === true
@@ -2660,32 +2843,57 @@ describe('a visitor’s page that is not given its loader', () => {
     })
     const html = { dataset: (o.cannot ? { cannot: '1' } : {}) as Record<string, string> }
     const watches: { fn: () => void; on: boolean }[] = []
-    const timers: { fn: () => void; ms: number }[] = []
+    /** The timers that are set and not cleared, in the order they were set: `every` is one that comes again. */
+    const timers: { fn: () => void; ms: number; id: number; every: boolean }[] = []
+    let ids = 0
+    const clear = (id: number): void => void timers.splice(0, timers.length, ...timers.filter((t) => t.id !== id))
+    const heard: Record<string, Set<(e: unknown) => void>> = {}
+    const listen = (type: string, fn: (e: unknown) => void): void => void (heard[type] ??= new Set()).add(fn)
+    const unlisten = (type: string, fn: (e: unknown) => void): void => void heard[type]?.delete(fn)
+    class Watch {
+      private readonly me: { fn: () => void; on: boolean }
+      constructor(fn: () => void) {
+        watches.push((this.me = { fn, on: false }))
+      }
+      observe(): void {
+        this.me.on = true
+      }
+      disconnect(): void {
+        this.me.on = false
+      }
+    }
     const doc = {
       documentElement: html,
+      visibilityState: 'visible',
+      addEventListener: listen,
+      removeEventListener: unlisten,
       getElementById: (id: string) => (nodes[id as keyof typeof nodes]?.here ? el(nodes[id as keyof typeof nodes]) : null),
       defaultView: {
         matchMedia: () => ({ matches: o.reduced === true }),
-        setTimeout: (fn: () => void, ms: number) => timers.push({ fn, ms }),
-        MutationObserver: class {
-          private readonly me: { fn: () => void; on: boolean }
-          constructor(fn: () => void) {
-            watches.push((this.me = { fn, on: false }))
-          }
-          observe(): void {
-            this.me.on = true
-          }
-          disconnect(): void {
-            this.me.on = false
-          }
-        },
+        setTimeout: (fn: () => void, ms: number) => (timers.push({ fn, ms, id: ++ids, every: false }), ids),
+        clearTimeout: clear,
+        setInterval: (fn: () => void, ms: number) => (timers.push({ fn, ms, id: ++ids, every: true }), ids),
+        clearInterval: clear,
+        addEventListener: listen,
+        removeEventListener: unlisten,
+        // A browser that cannot watch a page has none (`blind`).
+        MutationObserver: o.blind ? undefined : Watch,
       },
     }
+    /** The page writes the mark of its words. In a browser that can watch, whoever watches is told. */
     const says = (): void => {
       html.dataset.cannot = '1'
       for (const w of watches) if (w.on) w.fn()
     }
-    return { doc: doc as unknown as Document, nodes, timers, says, watching: () => watches.filter((w) => w.on).length }
+    const hear = (type: string, e: unknown = {}): void => {
+      for (const fn of [...(heard[type] ?? [])]) fn(e)
+    }
+    const show = (shown: boolean): void => {
+      doc.visibilityState = shown ? 'visible' : 'hidden'
+      hear('visibilitychange')
+    }
+    const listening = (): number => Object.values(heard).reduce((n, s) => n + s.size, 0)
+    return { doc: doc as unknown as Document, nodes, timers, says, hear, show, listening, watching: () => watches.filter((w) => w.on).length }
   }
 
   it('its loader’s nodes are held while the page loads itself, without their number, and go by their fade where the page stays', () => {
@@ -2694,12 +2902,15 @@ describe('a visitor’s page that is not given its loader', () => {
     expect(n.nodes.pre.here).toBe(true)
     expect(n.nodes.pre.dataset.pre).toBe('held')
     expect(n.nodes['pre-ring'].attrs['aria-valuenow']).toBeUndefined()
-    expect(n.timers.length).toBe(0)
+    // Nothing counts but the limit of the hold (Order 688, A1).
+    expect(n.timers.map((t) => t.ms)).toEqual([HOST_LIMIT_MS])
     expect(n.watching()).toBe(1)
+    expect(n.listening()).toBe(2)
     n.says()
     expect(n.nodes.pre.dataset.pre).toBe('out')
     expect(n.nodes.pre.attrs['aria-hidden']).toBe('true')
     expect(n.watching()).toBe(0)
+    expect(n.listening()).toBe(0)
     expect(n.nodes.pre.here).toBe(true)
     // As long as the loader takes to go, by the same number (src/loader/look.ts).
     expect(LEAVE_MS).toBe(GO_MS)
@@ -2742,6 +2953,103 @@ describe('a visitor’s page that is not given its loader', () => {
     expect(calm.nodes.pre.here).toBe(false)
     expect(calm.timers.length).toBe(0)
     expect(() => handOver(null)).not.toThrow()
+  })
+
+  it('its hold ends as the loader’s does (Order 688, A1): at the limit the page is told to stay and the nodes go by their fade, a hidden tab is not counted, and a page out of the browser’s cache stays at once', () => {
+    // One limit and one step, whoever holds the nodes: the loader's numbers (src/loader/index.ts).
+    expect(HOST_LIMIT_MS).toBe(HELD_LIMIT_MS)
+    expect(HOST_ASK_MS).toBe(ASK_MS)
+    let stayed = 0
+    const stay = (): void => void stayed++
+    const n = nodesOf()
+    handOver(n.doc, stay)
+    n.timers.find((t) => t.ms === HOST_LIMIT_MS)!.fn()
+    expect(stayed).toBe(1)
+    expect(n.nodes.pre.dataset.pre).toBe('out')
+    expect(n.watching()).toBe(0)
+    expect(n.listening()).toBe(0)
+    expect(n.timers.map((t) => t.ms)).toEqual([GO_MS + 60])
+    n.timers[0]!.fn()
+    expect(n.nodes.pre.here).toBe(false)
+    expect(n.nodes['pre-css'].here).toBe(false)
+    // A tab that is hidden is not counted, and one that is shown again is counted anew.
+    const away = nodesOf()
+    handOver(away.doc, stay)
+    away.show(false)
+    expect(away.timers).toEqual([])
+    away.show(true)
+    expect(away.timers.map((t) => t.ms)).toEqual([HOST_LIMIT_MS])
+    // A page that comes back from the browser's cache of pages began no document: it stays at once.
+    away.hear('pageshow', { persisted: false })
+    expect(stayed).toBe(1)
+    expect(away.nodes.pre.dataset.pre).toBe('held')
+    away.hear('pageshow', { persisted: true })
+    expect(stayed).toBe(2)
+    expect(away.nodes.pre.dataset.pre).toBe('out')
+    expect(away.listening()).toBe(0)
+    // A page that cannot say its words is given up as it stands: the nodes go all the same.
+    const mute = nodesOf()
+    handOver(mute.doc, () => {
+      throw new Error('no words')
+    })
+    mute.timers.find((t) => t.ms === HOST_LIMIT_MS)!.fn()
+    expect(mute.nodes.pre.dataset.pre).toBe('out')
+    // A page that said its words before the limit is told nothing.
+    const said = nodesOf()
+    handOver(said.doc, stay)
+    said.says()
+    expect(said.timers.map((t) => t.ms)).toEqual([GO_MS + 60])
+    expect(stayed).toBe(2)
+  })
+
+  it('in a browser that cannot watch the page (no MutationObserver) the nodes are held and the page’s word is found by asking: they are not left standing for good', () => {
+    let stayed = 0
+    const n = nodesOf({ blind: true })
+    handOver(n.doc, () => void stayed++)
+    expect(n.nodes.pre.dataset.pre).toBe('held')
+    expect(n.watching()).toBe(0)
+    expect(n.timers.map((t) => [t.ms, t.every])).toEqual([
+      [HOST_ASK_MS, true],
+      [HOST_LIMIT_MS, false],
+    ])
+    n.timers[0]!.fn()
+    expect(n.nodes.pre.dataset.pre).toBe('held')
+    // The page writes the mark of its words, and nobody is told: the next asking finds it.
+    n.doc.documentElement.dataset.cannot = '1'
+    n.timers[0]!.fn()
+    expect(n.nodes.pre.dataset.pre).toBe('out')
+    expect(n.timers.map((t) => t.ms)).toEqual([GO_MS + 60])
+    expect(n.listening()).toBe(0)
+    expect(stayed).toBe(0)
+    // And its hold ends at the limit as any other.
+    const late = nodesOf({ blind: true })
+    handOver(late.doc, () => void stayed++)
+    late.timers.find((t) => t.ms === HOST_LIMIT_MS)!.fn()
+    expect(stayed).toBe(1)
+    expect(late.nodes.pre.dataset.pre).toBe('out')
+    expect(late.timers.map((t) => t.ms)).toEqual([GO_MS + 60])
+  })
+
+  it('a canvas that can be neither asked nor told: the page is told by word, at once', () => {
+    const n = nodesOf()
+    let stayed = 0
+    const dead = {
+      ownerDocument: n.doc,
+      getContext: () => {
+        throw new Error('shut')
+      },
+      dispatchEvent: () => {
+        throw new Error('no event')
+      },
+    }
+    expect(() => giveUp(dead as unknown as HTMLCanvasElement, () => void stayed++)).not.toThrow()
+    expect(stayed).toBe(1)
+    expect(n.nodes.pre.dataset.pre).toBe('held')
+    // A canvas that can be told is told, and the page is not told a second time by word.
+    const c = canvasOf()
+    giveUp(c.canvas, () => void stayed++)
+    expect(c.told.events).toBe(1)
+    expect(stayed).toBe(1)
   })
 
   it('is not opened half ready: its picture is given up, and the page stands on its still and loads itself once', () => {
@@ -2799,18 +3107,18 @@ describe('a visitor’s page that is not given its loader', () => {
     const main = read('src/main.ts')
     const waited = main.indexOf('const loader = loading ? await Promise.race([loading, new Promise<null>((resolve) => setTimeout(resolve, LOADER_MS, null))]) : null')
     const watched = main.indexOf('const context = visitor ? new ContextWatch(canvas) : null')
-    const made = main.indexOf('const pre = loader?.begin(canvas) ?? null')
+    const made = main.indexOf('const pre = loader?.begin(canvas, stay) ?? null')
     const files = main.indexOf('const assets = new Assets()')
     const live = main.indexOf('} else {', main.indexOf('if (capture) {'))
     const started = main.indexOf('const bridge = startApp({ gfx, stage, sim, particles, loop, assets, params, ready, context, gate: pre?.gate })')
     const attached = main.indexOf('pre?.attach(')
-    const given = main.indexOf('  if (gated && !pre) giveUp(canvas)\n}\n')
+    const given = main.indexOf('  if (gated && !pre) giveUp(canvas, stay)\n}\n')
     const order = [waited, watched, made, files, live, started, attached, given]
     expect(order[0]).toBeGreaterThan(0)
     expect(order).toEqual([...order].sort((a, b) => a - b))
     expect(new Set(order).size).toBe(order.length)
     // The page's script ends with it, and it is said nowhere else.
-    expect(main.endsWith('  if (gated && !pre) giveUp(canvas)\n}\n')).toBe(true)
+    expect(main.endsWith('  if (gated && !pre) giveUp(canvas, stay)\n}\n')).toBe(true)
     expect(main.match(/giveUp\(/g)?.length).toBe(1)
     // From the watch of the context to the end of the script no line waits: the stage is made from a context that is
     // there, and a context that goes at any time after it finds the app's answer.

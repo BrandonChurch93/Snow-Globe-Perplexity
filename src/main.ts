@@ -66,6 +66,21 @@ const loader = loading ? await Promise.race([loading, new Promise<null>((resolve
 // visitor's in all else.
 const visitor = !capture
 const context = visitor ? new ContextWatch(canvas) : null
+/**
+ * The page's last word (Order 688, A1): it stays as it stands and says so. Asked for by a loader that is held and
+ * hears nothing (src/loader/index.ts, src/loader/host.ts): a loss that could not be signalled, a load of the page's
+ * own that never began. The watch stands the page still and says the words of a globe that stopped (src/app/lost.ts,
+ * `stop`); where no app is there to say them, they are written here.
+ */
+const stay = (): void => {
+  try {
+    context?.stop()
+  } catch {
+    // The words below.
+  }
+  const ui = document.getElementById('ui')
+  if (ui && document.documentElement.dataset.cannot === undefined) showCannot(ui, 'lost')
+}
 const made = (() => {
   try {
     return createGfx(canvas, { deny: params.deny, preserve: capture, visitor, shaderCheck: window.shaderCheck === true })
@@ -97,7 +112,7 @@ const made = (() => {
 // A visitor's page that was given no context ends here, on its words: nothing below this line runs for it.
 const gfx = made ?? (await new Promise<never>(() => undefined))
 // The loader stands before the first file is asked for, so that it counts every byte.
-const pre = loader?.begin(canvas) ?? null
+const pre = loader?.begin(canvas, stay) ?? null
 const assets = new Assets()
 // The live page draws its first picture from what that picture needs and fetches the rest behind it (src/app/app.ts). Every other
 // page waits for the whole set. `detail=first` holds any page at the first files: `npm run firstlook` measures what they cost with it.
@@ -186,5 +201,5 @@ if (capture) {
   // A visitor's page that is not given its loader cannot be held until all of it is ready, and it is not opened half
   // ready: its picture is given up once the app is there to answer, and the page answers as it answers a picture that
   // is gone (src/loader/host.ts, src/app/lost.ts).
-  if (gated && !pre) giveUp(canvas)
+  if (gated && !pre) giveUp(canvas, stay)
 }

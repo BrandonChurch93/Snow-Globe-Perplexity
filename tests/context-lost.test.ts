@@ -39,6 +39,8 @@ interface Opts {
   fetch?: boolean
   /** A fetch that throws where it is called. */
   broken?: boolean
+  /** A canvas that cannot be asked for its context: the call throws. */
+  shut?: boolean
 }
 
 /** A request the page made: of which address, how, and what the test makes of it. */
@@ -70,6 +72,8 @@ function page(o: Opts = {}) {
   const marked: (string | undefined)[] = []
   /** What listens for the network at the window, each with whether it listens once. */
   const nets: { heard: () => void; once: boolean }[] = []
+  /** What listens at the window for the page to be shown. */
+  const cached: ((e: { persisted?: boolean }) => void)[] = []
   const nav: { onLine?: unknown } = {}
   if (!('net' in o)) nav.onLine = true
   else if (o.net !== UNSAID) nav.onLine = o.net
@@ -89,7 +93,10 @@ function page(o: Opts = {}) {
 
   const canvas = {
     addEventListener: (type: string, fn: (e: Event) => void): void => void (heard[type] ??= []).push(fn),
-    getContext: (): WebGL2RenderingContext => gl,
+    getContext: (): WebGL2RenderingContext => {
+      if (o.shut) throw new Error('shut')
+      return gl
+    },
   }
   const doc = {
     visibilityState: (o.hidden ? 'hidden' : 'visible') as DocumentVisibilityState,
@@ -123,8 +130,9 @@ function page(o: Opts = {}) {
     sessionStorage: store,
     document: doc as unknown as LossPage['document'],
     navigator: nav,
-    addEventListener: (type: string, heard: () => void, how?: { once?: boolean }): void => {
-      if (type === 'online') nets.push({ heard, once: how?.once === true })
+    addEventListener: (type: string, heard: (e: { persisted?: boolean }) => void, how?: { once?: boolean }): void => {
+      if (type === 'online') nets.push({ heard: () => heard({}), once: how?.once === true })
+      else if (type === 'pageshow') cached.push(heard)
     },
     setTimeout: (over: () => void, ms: number): number => waits.push({ over, ms }),
     clearTimeout: (timer: number): void => {
@@ -173,7 +181,11 @@ function page(o: Opts = {}) {
       l.heard()
     }
   }
-  return { watch, answer, win, canvas, gl, fire, show, waits, asks, loads, reloads, reached, memory, clock, told, marked, nets, nav, online, lose: () => fire('webglcontextlost'), giveBack: () => fire('webglcontextrestored') }
+  /** The browser shows the page: out of its cache of pages (`persisted`), or as every page is shown once. */
+  const back = (persisted = true): void => {
+    for (const fn of cached) fn({ persisted })
+  }
+  return { back, watch, answer, win, canvas, gl, fire, show, waits, asks, loads, reloads, reached, memory, clock, told, marked, nets, nav, online, lose: () => fire('webglcontextlost'), giveBack: () => fire('webglcontextrestored') }
 }
 
 describe('a page whose WebGL context is taken away', () => {
@@ -1094,7 +1106,7 @@ describe('the words of a page that stays on its still', () => {
 
   /** The page's answer when it is given no WebGL2 context at all: the words go by the memory; main throws on for a capture page alone. */
   const refused = (p: ReturnType<typeof page>): string => {
-    expect(main.match(/showCannot\(/g)).toHaveLength(1)
+    expect(main.match(/showCannot\(/g)).toHaveLength(2)
     expect(main).toMatch(
       / {4}const before = !capture && drewBefore\(\)\n {4}if \(before && !window\.firstStill\) window\.stillOf\?\.\(params\.season\)\n(?: {4}\/\/.*\n)* {4}const stopped = before \|\| \(!capture && !\(e instanceof NoContext\) && bornThenLost\(canvas\)\)\n(?: {4}\/\/.*\n)* {4}if \(!capture && ui\) showCannot\(ui, stopped \? 'lost' : 'cannot'\)\n(?: {4}\/\/.*\n)* {4}if \(capture\) throw e\n {4}return null\n/,
     )
@@ -1130,7 +1142,7 @@ describe('the words of a page that stays on its still', () => {
     expect(main.indexOf('return createGfx(')).toBeLessThan(main.indexOf('if (capture) throw e'))
     // Nothing below that place runs for such a page: its script waits there for good.
     expect(main).toContain('\nconst gfx = made ?? (await new Promise<never>(() => undefined))\n')
-    expect(main.indexOf('const gfx = made ??')).toBeLessThan(main.indexOf('loader?.begin(canvas)'))
+    expect(main.indexOf('const gfx = made ??')).toBeLessThan(main.indexOf('loader?.begin(canvas, stay)'))
     const waited = await Promise.race([
       (async (made: string | null) => made ?? (await new Promise<never>(() => undefined)))(null),
       new Promise<string>((resolve) => setTimeout(resolve, 20, 'still waiting')),
@@ -1166,7 +1178,10 @@ describe('the words of a page that stays on its still', () => {
     expect(main).toContain('    const stopped = before || (!capture && !(e instanceof NoContext) && bornThenLost(canvas))\n')
     expect(main).toContain("    if (!capture && ui) showCannot(ui, stopped ? 'lost' : 'cannot')\n")
     expect(main.indexOf('const stopped = ')).toBeLessThan(main.indexOf('showCannot(ui, stopped'))
-    expect(main.match(/showCannot\(/g)).toHaveLength(1)
+    // The words are written at one other place, and there they are those of a globe that stopped: the page's last
+    // word, where none stand yet (Order 688, A1).
+    expect(main).toContain("  if (ui && document.documentElement.dataset.cannot === undefined) showCannot(ui, 'lost')\n")
+    expect(main.match(/showCannot\(/g)).toHaveLength(2)
     expect(copy.lost).toBe('The globe stopped drawing. Reload the page to try again.')
     expect(copy.cannot).toBe('This browser cannot draw the globe. A current Chrome, Safari, Firefox or Edge can.')
   })
@@ -1559,5 +1574,136 @@ describe('the season of the still that a loss lays', () => {
     const late = after(w.toBeat)
     expect([late.shown, late.named]).toEqual([second, second])
     expect(late.undrawn).toBeGreaterThan(0)
+  })
+})
+
+describe('a page that is told to stay as it stands (Order 688, A1)', () => {
+  const main = readFileSync('src/main.ts', 'utf8')
+
+  it('a load that was asked for and never began: the page says its words once, loads and asks nothing more, and takes its mark from the window’s name', () => {
+    for (const name of ['', 'kept by the page that opened this one']) {
+      const p = page()
+      p.win.name = name
+      p.lose()
+      p.giveBack()
+      expect(p.loads).toHaveLength(1)
+      expect(p.win.name).toBe(AGAIN + name)
+      expect(p.told).toEqual({ stood: 1, cannot: 0 })
+      // No document begins. The hold of the loader runs out, and the page is told to stay (src/main.ts, `stay`).
+      p.watch.stop()
+      expect(p.told).toEqual({ stood: 1, cannot: 1 })
+      // No later load of this address, by the visitor's hand, is told that this page made it.
+      expect(p.win.name).toBe(name)
+      // Whatever comes after it: the context, the tab, the network, the time, the same word again.
+      p.giveBack()
+      p.lose()
+      p.show('hidden')
+      p.show('visible')
+      p.online()
+      p.back()
+      for (const w of p.waits) w.over()
+      p.watch.stop()
+      expect(p.loads).toHaveLength(1)
+      expect(p.reloads).toEqual([])
+      expect(p.asks).toEqual([])
+      expect(p.told).toEqual({ stood: 1, cannot: 1 })
+      expect(p.win.name).toBe(name)
+    }
+  })
+
+  it('a request that is in the air when the page is told to stay is given up, and its answer brings no load', async () => {
+    const p = page({ fetch: true })
+    p.lose()
+    p.giveBack()
+    expect(p.asks).toHaveLength(1)
+    expect(p.loads).toEqual([])
+    p.watch.stop()
+    expect(p.told).toEqual({ stood: 1, cannot: 1 })
+    expect((p.asks[0]!.how.signal as AbortSignal).aborted).toBe(true)
+    p.asks[0]!.answer({})
+    await Promise.resolve()
+    await Promise.resolve()
+    for (const w of p.waits) w.over()
+    expect(p.loads).toEqual([])
+    expect(p.asks).toHaveLength(1)
+    expect(p.told).toEqual({ stood: 1, cannot: 1 })
+  })
+
+  it('a page that was never told of its loss, since the loss could not be signalled: it stands and says its words at the word of its loader', () => {
+    const p = page()
+    expect(p.watch.lost).toBe(false)
+    p.watch.stop()
+    expect(p.watch.lost).toBe(true)
+    expect(p.told).toEqual({ stood: 1, cannot: 1 })
+    expect(p.waits).toEqual([])
+    expect(p.loads).toEqual([])
+    // A loss that is signalled after it finds a page that stands: nothing is waited for and nothing is loaded.
+    p.lose()
+    p.giveBack()
+    expect(p.told).toEqual({ stood: 1, cannot: 1 })
+    expect(p.waits).toEqual([])
+    expect(p.loads).toEqual([])
+    // An app that is not there yet is stood still when it comes, and the page wrote the words meanwhile (src/main.ts).
+    const q = page({ late: true })
+    q.watch.stop()
+    expect(q.told).toEqual({ stood: 0, cannot: 0 })
+    q.watch.answerWith(q.answer)
+    expect(q.told).toEqual({ stood: 1, cannot: 0 })
+    expect(q.waits).toEqual([])
+    expect(q.loads).toEqual([])
+    // An app that cannot be stood still: the words are said all the same.
+    const r = page({ late: true })
+    let said = 0
+    r.watch.answerWith({
+      stand: () => {
+        throw new Error('no still')
+      },
+      cannot: () => void said++,
+    })
+    expect(() => r.watch.stop()).not.toThrow()
+    expect(said).toBe(1)
+  })
+
+  it('a loss on a canvas that cannot be asked for its context: the listener throws nothing, and the page stands and waits as at any loss', () => {
+    const p = page({ shut: true })
+    let lost = { kept: false }
+    expect(() => (lost = p.lose())).not.toThrow()
+    expect(lost.kept).toBe(true)
+    expect(p.watch.lost).toBe(true)
+    expect(p.told).toEqual({ stood: 1, cannot: 0 })
+    expect(p.waits.map((w) => w.ms)).toEqual([WAIT_MS])
+    p.giveBack()
+    expect(p.loads).toHaveLength(1)
+  })
+
+  it('a page that the browser brings back from its cache of pages after a loss began no document: it stays and says so, and one that lost nothing is left as it is', () => {
+    const p = page()
+    p.back()
+    expect(p.watch.lost).toBe(false)
+    expect(p.told).toEqual({ stood: 0, cannot: 0 })
+    p.lose()
+    // Shown as every page is shown once, not out of that cache: the wait goes on.
+    p.back(false)
+    expect(p.told).toEqual({ stood: 1, cannot: 0 })
+    p.back()
+    expect(p.told).toEqual({ stood: 1, cannot: 1 })
+    // The wait that ran brings no load, and neither does the context when it is back.
+    for (const w of p.waits) w.over()
+    p.giveBack()
+    expect(p.loads).toEqual([])
+    expect(p.reloads).toEqual([])
+  })
+
+  it('the page hands its last word to whoever holds its loader: the watch is stopped, and the words of a globe that stopped are written where none stand', () => {
+    expect(main).toContain('\nconst stay = (): void => {\n  try {\n    context?.stop()\n  } catch {\n')
+    expect(main).toContain("  const ui = document.getElementById('ui')\n  if (ui && document.documentElement.dataset.cannot === undefined) showCannot(ui, 'lost')\n}\n")
+    expect(main).toContain('\nconst pre = loader?.begin(canvas, stay) ?? null\n')
+    expect(main).toContain('\n  if (gated && !pre) giveUp(canvas, stay)\n')
+    expect(main.indexOf('const context = visitor ? new ContextWatch(canvas) : null')).toBeLessThan(main.indexOf('const stay = '))
+    expect(main.indexOf('const stay = ')).toBeLessThan(main.indexOf('loader?.begin(canvas, stay)'))
+    // The loader takes nothing of the page's script but that word (it may name the page's types alone).
+    const loader = readFileSync('src/loader/index.ts', 'utf8')
+    expect(loader).toContain('export function begin(canvas: HTMLCanvasElement, stay?: () => void): Pre | null {')
+    expect([...loader.matchAll(/^import (type )?.* from '(\.\.\/[^']*)'$/gm)].filter((m) => !m[1]).map((m) => m[2])).toEqual([])
   })
 })
