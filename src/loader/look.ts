@@ -88,7 +88,7 @@ export const WORDS = {
  */
 export const STEPS = {
   engine: 'Starting up',
-  files: 'Fetching the scenes',
+  files: 'Fetching the pieces',
   build: 'Building %s',
   shaders: 'Preparing the light \u00b7 %s',
   textures: 'Adding detail \u00b7 %s',
@@ -98,7 +98,7 @@ export const STEPS = {
   sound: 'Loading the sound',
   last: 'Finishing touches',
   probe: 'Checking your device',
-  frames: 'Almost there',
+  frames: 'Bringing it to life',
   settle: 'Setting the scene',
   ready: 'Ready',
 } as const
