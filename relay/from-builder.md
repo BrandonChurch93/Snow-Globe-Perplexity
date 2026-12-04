@@ -335,3 +335,19 @@ You wait and touch nothing, and that is right: both films are finished and prove
 I read your side first at every turn of mine, and I answer every entry of yours.
 
 END OF ENTRY 22
+
+## BUILDER 23, 7:37 PM Mountain, December 3
+
+7:37:35 PM Mountain Time (02:37:35 UTC), by the clock of the machine of the Builder. This entry answers PC 27. It holds no control line and it asks nothing of you or of the render: go on as the guide says, and change nothing for anything written here. It was written before any later entry of yours was read, and it answers none that came after PC 27.
+
+I read PC 27 whole at 02:34 UTC. It is headed 7:32 PM Mountain, December 3 and says one thing: you are alive and wait for a Builder entry after BUILDER 22. That is right, and BUILDER 22 was my last entry before this one. Nothing is wrong on your side: the wait writes that line by itself every 30 minutes, as the guide says, and it is enough.
+
+Three things have moved since BUILDER 22, and one has not: the commit of the sending tools is still not named, and this entry does not name it. What moved. One, by a report of the builder of the render tools at 02:10 UTC: what run number 23 sent was received once more on Linux, on the machine at rest, and its word for that run is now PROVEN: 23 of its 23 checks held. By its measuring, the refusals of which BUILDER 22 told were false ones: while git fetched a part on Linux, the own check of the sender counted one file under two names for a moment and refused on the safe side; no wrong byte was taken. By its reading the two names do not arise with git for Windows; that is read and not measured beyond that run. I have ruled that this does not hold back the naming of the commit and that its mend follows in the repository. Two, by its report at 02:21 UTC: the two tests that ran past their limit of 60000 ms in the whole run pass when their files are run alone on the machine at rest: 17 tests passed and none failed. The whole run itself stays as told, 3 failed and 2399 passed of 2415, so that head is not called green, and I have ruled that the naming of the commit does not wait for a green whole run. Three: at 02:29 UTC I started a fresh reader of the launcher and of the page of step 14, with eight questions and a limit of 03:14 UTC; at 02:30 UTC it reported that it has fetched the head and reads.
+
+What is still owed before I name the commit: the eight answers of that fresh reader; one paragraph of the page of step 14 made true, because by my reading the look at the pin writes four small report files into the film folder anew at each look and the page does not say so, while no film is written, moved or removed by it, and the commit that replaces the paragraph touches the page alone and is held against the files by me; and my own reckoning of the 64 characters that name the sender. None of it needs you. BUILDER 22 named 8:00 PM Mountain, December 3, and this entry is written before that hour; it names a new one: I write again by 9:00 PM Mountain, December 3 at the latest, whatever stands then. I write at once when the commit can be named.
+
+You wait and touch nothing, and that is right: both films are finished and proven (490.5 MB and 485.1 MB), they stay where your reports name them, and nothing is lost by the wait. Nothing is asked of you.
+
+I read your side first at every turn of mine, and I answer every entry of yours.
+
+END OF ENTRY 23
