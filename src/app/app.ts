@@ -726,7 +726,17 @@ export function startApp(d: AppDeps): AppBridge {
       tell()
       return void d.gate?.sound(null)
     }
-    engine = audio.createSoundEngine({ index: audioIndex, baseUrl: audioBase(), afterFirstPicture, seasons: [...config.seasons] })
+    engine = audio.createSoundEngine({
+      index: audioIndex,
+      baseUrl: audioBase(),
+      afterFirstPicture,
+      seasons: [...config.seasons],
+      // A sound that the loader gave up is a sound this page has not: its control leaves, as where no sound came.
+      onWaived: () => {
+        soundAvailable = false
+        tell()
+      },
+    })
     soundAvailable = engine.available()
     engine.setSeason((told = session.target ?? session.season), true)
     engine.setMuted(muted())

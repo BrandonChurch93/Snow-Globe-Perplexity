@@ -517,7 +517,7 @@ async function fetched(w: World, file: string, chunks: number[]): Promise<void> 
 }
 
 /** A load from its first frame to the frame before the probe: everything the app does behind the loader, in its order. */
-async function load(w: World, opts: { sound?: 'none' | 'warm' | 'slow' } = {}): Promise<void> {
+async function load(w: World, opts: { sound?: 'none' | 'warm' | 'slow' | 'late' } = {}): Promise<void> {
   const { p, stage, pre } = w
   w.look()
   await fetched(w, 'assets/shared/a.webp?v=1', [40, 60])
@@ -567,7 +567,8 @@ async function load(w: World, opts: { sound?: 'none' | 'warm' | 'slow' } = {}): 
   p.marked()
   w.look()
   if (opts.sound === 'none') pre.gate.sound(null)
-  else {
+  // A sound whose script has not come yet (`late`): the loader is given no engine, and is not told that there is none.
+  else if (opts.sound !== 'late') {
     let warmed: () => void = () => undefined
     const engine = {
       available: () => true,
@@ -2589,6 +2590,100 @@ describe('a load that cannot end', () => {
     }
   })
 
+  it('a sound that arrives late stays given up: its engine is waived as it arrives, under the loader or after it, and nothing of it is warmed (Order 688, A2)', async () => {
+    const minute = (w: World, seconds: number): void => {
+      for (let i = 0; i < seconds; i++) {
+        w.p.pass(1000)
+        w.look()
+      }
+    }
+    const opens = async (w: World): Promise<void> => {
+      await settle()
+      w.look()
+      await settle()
+      w.look()
+      probe(w)
+      await settle()
+    }
+    const late = () => {
+      const e = {
+        available: () => true,
+        warms: 0,
+        waived: 0,
+        warm: (): Promise<void> => {
+          e.warms++
+          return Promise.resolve()
+        },
+        waive: (): void => void e.waived++,
+      }
+      return e
+    }
+    for (const when of ['under the loader', 'after the reveal', 'after a loader that left its page'] as const) {
+      // The script of the sound does not come. All else is in and nothing moves: the loader gives the sound up.
+      const w = world()
+      await load(w, { sound: 'late' })
+      minute(w, 55)
+      expect(going(w), when).toBe(false)
+      if (when === 'after a loader that left its page') {
+        w.owed.n = 1
+        w.look()
+        minute(w, 63)
+        await settle()
+        expect(w.p.lost.calls, when).toBe(1)
+      } else {
+        minute(w, 8)
+        if (when === 'after the reveal') {
+          await opens(w)
+          expect(w.opened.yes, when).toBe(true)
+        }
+      }
+      // And then it comes, as the page hands it over (src/app/app.ts).
+      const engine = late()
+      w.pre.gate.sound(engine as never)
+      expect(engine.waived, when).toBe(1)
+      expect(engine.warms, when).toBe(0)
+      if (when === 'under the loader') {
+        // The page opens without it, and the sound is not waived a second time where the loader goes.
+        await opens(w)
+        expect(w.opened.yes, when).toBe(true)
+        expect(engine.waived, when).toBe(1)
+      }
+      expect(engine.warms, when).toBe(0)
+    }
+    // An engine that cannot be told, or that throws when it is told, is not warmed either, and the page is not harmed.
+    for (const how of ['cannot be told', 'throws'] as const) {
+      const w = world()
+      await load(w, { sound: 'late' })
+      minute(w, 63)
+      const engine = late()
+      if (how === 'throws')
+        engine.waive = () => {
+          throw new Error('no')
+        }
+      else delete (engine as { waive?: () => void }).waive
+      expect(() => w.pre.gate.sound(engine as never), how).not.toThrow()
+      expect(engine.warms, how).toBe(0)
+      await opens(w)
+      expect(w.opened.yes, how).toBe(true)
+    }
+    // An engine that comes in time is warmed and not waived: the word of the waiver is not what every engine is told.
+    const came = world()
+    await load(came, { sound: 'late' })
+    minute(came, 30)
+    const timely = late()
+    came.pre.gate.sound(timely as never)
+    expect(timely.warms).toBe(1)
+    expect(timely.waived).toBe(0)
+    // As the page does it: the engine is made and handed to the gate in one turn, so that the word comes before a file is asked for.
+    const app = read('src/app/app.ts')
+    const made = app.indexOf('    engine = audio.createSoundEngine({\n')
+    const handed = app.indexOf('    d.gate?.sound(engine)\n')
+    expect(made).toBeGreaterThan(-1)
+    expect(handed).toBeGreaterThan(made)
+    expect(app.slice(made, handed)).not.toMatch(/\bawait\b|\.then\(/)
+    expect(app.slice(made, handed)).toContain('      onWaived: () => {\n        soundAvailable = false\n        tell()\n      },\n')
+  })
+
   it('a whole picture that comes in is the page moving: its decoding gives no frame', async () => {
     const w = world()
     await load(w, { sound: 'slow' })
@@ -3266,12 +3361,133 @@ describe('no sound before a press', () => {
     engine.waive!()
     await settle()
     expect(heard.decoded).toBe(2)
-    // The first press fetches and decodes nothing: the page keeps the sound it had, on the context that stood.
+    // A press after the waiver (Order 688, A2): the page is one without sound. Nothing is fetched or decoded, the
+    // context that stood is not set going, and there is nothing to hear.
+    expect(engine.available()).toBe(false)
     await engine.unlock()
+    engine.chime()
+    engine.tick()
     await settle()
     expect(heard.fetched).toHaveLength(files.length)
     expect(heard.decoded).toBe(2)
     expect(heard.contexts).toBe(1)
+    expect(heard.resumed).toBe(0)
+    expect(heard.sources).toBe(0)
+  })
+
+  it('a decoder that never answers keeps nobody waiting once the sound is waived: the warming is over, a press is over, and nothing sounds (Order 688, A2)', async () => {
+    class Never extends Context {
+      override decodeAudioData(): Promise<unknown> {
+        heard.decoded++
+        return new Promise(() => undefined)
+      }
+    }
+    vi.stubGlobal('window', { AudioContext: Never, setTimeout: (fn: () => void, ms: number) => setTimeout(fn, ms), clearTimeout: (id: ReturnType<typeof setTimeout>) => clearTimeout(id) })
+    let told = 0
+    let done = 0
+    const engine = createSoundEngine({ index, baseUrl: 'http://x/audio/', afterFirstPicture: Promise.resolve(), seasons: [...SEASONS], onWaived: () => told++ })
+    let over = false
+    void engine.warm!(() => done++).then(() => (over = true))
+    await settle()
+    expect(heard.decoded).toBe(files.length)
+    expect(done).toBe(0)
+    expect(over).toBe(false)
+    engine.waive!()
+    await settle()
+    // Every file has its answer, that it did not come, and what was asked of the engine is over.
+    expect(done).toBe(files.length)
+    expect(over).toBe(true)
+    expect(told).toBe(1)
+    // A second word tells the page nothing more.
+    engine.waive!()
+    expect(told).toBe(1)
+    // The press: it is over at once, and it sets nothing going.
+    let pressed = false
+    void engine.unlock().then(() => (pressed = true))
+    await settle()
+    expect(pressed).toBe(true)
+    expect(engine.available()).toBe(false)
+    expect(heard.resumed).toBe(0)
+    expect(heard.sources).toBe(0)
+    // The same decoder under an engine that is not waived keeps its warming waiting: the waiver is what ends it.
+    const hung = createSoundEngine({ index, baseUrl: 'http://x/audio/', afterFirstPicture: Promise.resolve(), seasons: [...SEASONS] })
+    let hungOver = false
+    void hung.warm!().then(() => (hungOver = true))
+    await settle()
+    expect(hungOver).toBe(false)
+    expect(hung.available()).toBe(true)
+  })
+
+  it('a request that cannot be ended and never answers keeps nobody waiting once the sound is waived (Order 688, A2)', async () => {
+    // A browser without the means to end a request, and a server that never answers.
+    vi.stubGlobal('AbortController', undefined)
+    vi.stubGlobal('fetch', (url: string) => {
+      heard.fetched.push(String(url).split('/').pop()!)
+      return new Promise(() => undefined)
+    })
+    const engine = createSoundEngine({ index, baseUrl: 'http://x/audio/', afterFirstPicture: Promise.resolve(), seasons: [...SEASONS] })
+    let over = false
+    void engine.warm!().then(() => (over = true))
+    await settle()
+    expect(heard.fetched).toHaveLength(files.length)
+    expect(over).toBe(false)
+    engine.waive!()
+    await settle()
+    expect(over).toBe(true)
+    expect(heard.decoded).toBe(0)
+    expect(heard.fetched).toHaveLength(files.length)
+  })
+
+  it('an engine that arrives after the loader gave the sound up asks for nothing, and a later press on the sound is answered by nothing: no request, no context set going, no source (Order 688, A2)', async () => {
+    // The script of the sound does not come: the loader gives the sound up and the page opens without it.
+    const w = world()
+    await load(w, { sound: 'late' })
+    for (let i = 0; i < 63; i++) {
+      w.p.pass(1000)
+      w.look()
+    }
+    await settle()
+    w.look()
+    await settle()
+    w.look()
+    probe(w)
+    await settle()
+    expect(w.opened.yes).toBe(true)
+    // Now it comes. As the page does it (src/app/app.ts): the engine is made and handed to the gate in one turn.
+    let told = 0
+    const engine = createSoundEngine({ index, baseUrl: 'http://x/audio/', afterFirstPicture: Promise.resolve(), seasons: [...SEASONS], onWaived: () => told++ })
+    expect(engine.available()).toBe(true)
+    w.pre.gate.sound(engine)
+    await settle()
+    // The page is told once that it has no sound, and the engine says so itself.
+    expect(told).toBe(1)
+    expect(engine.available()).toBe(false)
+    expect(heard.fetched).toEqual([])
+    expect(heard.contexts).toBe(0)
+    // The later press, as the page sends it (`setSound`: `unlock`, the level, the chime or the tick), and a season that turns.
+    await engine.unlock()
+    engine.setMuted(false)
+    engine.chime()
+    engine.tick()
+    engine.setSeason('spring')
+    await engine.warm!()
+    await settle()
+    expect(heard.fetched).toEqual([])
+    expect(heard.contexts).toBe(0)
+    expect(heard.resumed).toBe(0)
+    expect(heard.decoded).toBe(0)
+    expect(heard.sources).toBe(0)
+    // The page offers no control of a sound it has not, and a press that reaches it all the same asks the engine first.
+    const app = read('src/app/app.ts')
+    expect(app).toContain('    setSound(on) {\n      if (gone) return\n      soundOn = on\n      if (engine?.available()) {\n        void engine.unlock()\n')
+    expect(app).toContain('    if (engine?.available()) void engine.unlock()\n')
+    const face = read('src/ui/index.ts')
+    expect(face).toContain('    sound.hidden = !state.soundAvailable\n')
+    expect(face).toContain('    if (shown && state.soundAvailable && !lost()) bridge.setSound(!state.soundOn)\n')
+    // The same engine that no gate has waived asks for its files: the fake is not what keeps it silent.
+    createSoundEngine({ index, baseUrl: 'http://x/audio/', afterFirstPicture: Promise.resolve(), seasons: [...SEASONS] })
+    await settle()
+    expect(heard.fetched.length).toBeGreaterThan(0)
   })
 
   it('a decoder that is at work when the sound is waived cannot be stopped: what it hands over is not kept, and there is nothing to hear of it (Order 680, M4)', async () => {

@@ -746,6 +746,16 @@ export function begin(canvas: HTMLCanvasElement, stay?: () => void): Pre | null 
 
   const onSound = (engine: SoundEngine | null): void => {
     const d = deps
+    // A sound that arrives late, after the loader gave it up or after the loader left, stays given up: its engine is
+    // told as it arrives, before it has asked for a file, and nothing of it is warmed (Order 688, A2).
+    if (d && engine && (soundDone || !up())) {
+      try {
+        engine.waive?.()
+      } catch {
+        // As in `waive`: an engine that cannot be told is left as it is.
+      }
+      return
+    }
     if (!d || !up()) return
     if (!engine || typeof engine.warm !== 'function' || !engine.available()) {
       // A page without sound asks for none of its files.

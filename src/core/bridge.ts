@@ -85,7 +85,10 @@ export interface SoundEngine {
   /**
    * The pre-loader waits no longer for what `warm` asked for (src/loader): it is cancelled. A request that is under way
    * is ended, a file that still comes is not decoded, and what a decoder still hands over is not kept. Nothing of the
-   * sound is fetched or decoded after it; the page keeps the sound it had by then.
+   * sound is fetched or decoded after it, and whoever waits for a file of it has his answer at once, also where a
+   * decoder never answers. From here on the page is one without sound, as one whose sound did not come (Order 688,
+   * A2): `available` says no, `unlock` asks for nothing and sets nothing going, and `onWaived` is told once. An engine
+   * that arrives after the loader gave its sound up is waived as it arrives, before it has asked for a file.
    */
   waive?(): void
   dispose(): void
@@ -111,4 +114,6 @@ export interface SoundEngineOptions {
   baseUrl: string
   afterFirstPicture: Promise<void>
   seasons: string[]
+  /** Told once when the sound is waived (`SoundEngine.waive`): the page then offers no control of a sound it has not. */
+  onWaived?: () => void
 }
