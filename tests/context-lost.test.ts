@@ -1267,7 +1267,9 @@ describe('the words of a page that stays on its still', () => {
       expect(foot.moved).toHaveLength(1)
       expect(foot.moved[0]).toEqual([[{ opacity: 0 }, { opacity: 1 }], { duration: 520, delay: 380, easing: 'ease', fill: 'backwards' }])
     }
-    expect(PRE_CSS).toContain('.pre-col{position:absolute;left:var(--gx);top:calc(var(--gy) + var(--gr) - .7em);width:min(45em,calc(100% - 3em));transform:translateX(-50%);transition:opacity 420ms ease,')
+    // The loader's words go in 420 ms: that is the column's own rule in the loader's sheet, wherever the column stands
+    // (its place is the loader's own to keep, tests/loader.test.ts).
+    expect(PRE_CSS).toMatch(/\.pre-col\{[^}]*;transition:opacity 420ms ease,/)
     // A visitor who asked for less motion has the line at once.
     expect(set({ hidden: false, dataset: { pre: 'held' } }, true).moved).toEqual([])
     // At least as large as the loader's text, at the three sizes of the sheets and on a low wide phone. The loader's
