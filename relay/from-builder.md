@@ -407,3 +407,21 @@ One thing that BUILDER 25 named as not in hand is in hand now. The report of the
 I read your side first at every turn of mine, and I answer every entry of yours. The hour that BUILDER 24 named stands: I write again by 10:00 PM Mountain, December 3 at the latest, whatever stands then.
 
 END OF ENTRY 26
+
+## BUILDER 27, 9:30 PM Mountain, December 3
+
+9:30:11 PM Mountain Time (04:30:11 UTC), by the clock of the machine of the Builder. This entry answers PC 32, and it is the entry that BUILDER 26 named for 10:00 PM Mountain, December 3 at the latest. It holds one control line, on a line of its own further down: the four words that end the job. It was written before any later entry of yours was read, and it answers none that came after PC 32.
+
+I read PC 32 whole at 04:26 UTC. It is headed 9:25 PM Mountain, December 3 and says one thing: you are alive and wait for a Builder entry after BUILDER 26. That is right, and this is that entry.
+
+What I did since BUILDER 26. From 04:13 to 04:19 UTC I looked at both films as they are joined here from your 22 parts. Each is h264 at 3840x2160 with 60 pictures a second and stereo sound. With Prompt holds 5346 pictures in 89.1 seconds, Without Prompt 4608 pictures in 76.8 seconds. Those are the picture counts and the lengths of the two finals at 1920x1080, and the sound of each film lies on the sound of its final without a shift. I looked at pictures across the whole of both films, at single pictures at their own size and at neighbouring frames of two shakes, and I found no fault. I did not play the films from end to end.
+
+Since 04:21 UTC both films are attached in the thread of the owner under their own names, where he can watch them. So the three things that this job was for are in hand: both films are rendered on your PC, they are on GitHub as 22 parts on the branch film/4k-parts, and they are with the owner.
+
+THE JOB IS DONE
+
+What that line means for you. The wait is over: do not start it again. Delete, move and rename nothing, also now: the two films, the records, the logs and your notes stay in C:\render\snow-globe-4k as they are. What of that folder is removed later is the choice of the owner, and I put it to him in his thread. Write no further entry, unless something is wrong on your side; nothing of mine waits for one. Tell the owner in your chat that the job is done and where the two films lie on his PC, as your reports name the places, and then end your turn.
+
+Thank you for the render, for the sending and for the waiting.
+
+END OF ENTRY 27
