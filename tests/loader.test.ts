@@ -8,7 +8,7 @@ import type { AudioIndex } from '../src/core/bridge'
 import { Governor, GOVERN } from '../src/core/quality'
 import { ASK_MS as HOST_ASK_MS, giveUp, handOver, HELD_LIMIT_MS as HOST_LIMIT_MS, LEAVE_MS } from '../src/loader/host'
 import { ASK_MS, begin, HELD_LIMIT_MS, HOLD_MS, LIVE_FRAMES, type Attached, type PageHost, type Pre } from '../src/loader/index'
-import { adopt, ARC, bound, build, CSS, FACE, GO_MS, HALF_TURN, html as loaderHtml, phrases, valueText, ID, RUN, STEPS, stepText, TURN, TURN_MS, turnsOf, WORDS } from '../src/loader/look'
+import { adopt, ARC, bound, build, CSS, FACE, GO_MS, HALF_TURN, HEAD_TURN, headline, html as loaderHtml, phrases, valueText, ID, RUN, STEPS, stepText, TURN, TURN_MS, turnsOf, WORDS } from '../src/loader/look'
 import { Bytes, expectedFiles, Frames, OPENING, OPENING_SEASONS, PROBE, Progress, SEASON, shownOf, WEIGHTS } from '../src/loader/progress'
 import { FENCE_MS, Plan, STEP, Warm, type Drawn, type Queue } from '../src/loader/warm'
 
@@ -669,14 +669,25 @@ afterEach(() => {
 // ---------------------------------------------------------------------------------------------------------------------
 
 describe('the words', () => {
-  it('carry the owner’s phrase in three rows, letter for letter and with its hyphens: the headline, what this is with the patience asked for, and the thanks', () => {
+  it('carry the words of Order 689 in three rows, letter for letter: the headline, why the wait is a few moments, and the thanks; no line boasts', () => {
     expect(WORDS.name).toBe('Snow Globe Seasons')
-    expect(WORDS.head).toBe('This is not a video.')
-    expect(WORDS.body.join(' ')).toBe(
-      'An ultra-high-quality experience, drawn live in your browser with Three.js and pushing the limits of what code in a browser can do. Please be patient while all four seasons load up front.',
-    )
+    expect(WORDS.head).toBe('Getting your snow globe ready')
+    expect(WORDS.body).toEqual(['This is a heavy application: four detailed 3D seasons, drawn live in your browser.', 'That is why it takes a few moments to load.'])
     expect(WORDS.thanks).toBe('Thank you for your patience.')
     expect(WORDS.of).toBe('/ 100')
+    // The headline the owner called obnoxious is gone, and with it every sentence that boasts.
+    expect([WORDS.head, ...WORDS.body, WORDS.thanks, WORDS.again].join(' ')).not.toMatch(/not a video|ultra|quality|pushing|limits|Three\.js|Please be patient/i)
+  })
+
+  it('set the headline so that a narrow page breaks it before "snow globe" and nowhere else, and change no letter of it', () => {
+    const nb = '\u00a0'
+    expect(HEAD_TURN).toBe('snow globe')
+    expect(headline(WORDS.head)).toBe(`Getting${nb}your snow${nb}globe${nb}ready`)
+    expect(plain(headline(WORDS.head))).toBe(WORDS.head)
+    // One place where a line may end: two lines at the most, both whole, and no word alone on a line.
+    expect(headline(WORDS.head).split(' ')).toEqual([`Getting${nb}your`, `snow${nb}globe${nb}ready`])
+    expect(headline('One line')).toBe('One line')
+    expect(loaderHtml()).toContain(`<p class="pre-head">${headline(WORDS.head)}</p>`)
   })
 
   it('are all the loader says beside its number and the step at work: no percent sign, and no word that a sheet writes', () => {
@@ -700,14 +711,15 @@ describe('the words', () => {
     // The first row is the headline, under the name of the piece.
     expect(top.children.map((c) => [c.className, c.textContent])).toEqual([
       ['pre-name', WORDS.name],
-      ['pre-head', WORDS.head],
+      ['pre-head', headline(WORDS.head)],
     ])
     // The second row is one paragraph of the two sentences, each a node of its own; the third is a paragraph of its own.
     expect(body.tag).toBe('p')
     expect(body.children.map((c) => c.tag)).toEqual(['span', 'span'])
     expect(plain(body.textContent)).toBe(WORDS.body.join(' '))
-    // Letter for letter and space for space what the two sentences are when each is set whole.
-    expect(body.textContent).toBe(WORDS.body.map(bound).join(' '))
+    // Letter for letter what the two sentences are, and space for space what their phrases are when each is bound as a
+    // sentence is: the first word of a phrase and its short words to the word after them.
+    expect(body.textContent).toBe(WORDS.body.flatMap(phrases).map(bound).join(' '))
     expect(thanks.tag).toBe('p')
     expect(plain(thanks.textContent)).toBe(WORDS.thanks)
     // No break is written anywhere: where a line ends is the browser's to balance.
@@ -718,11 +730,11 @@ describe('the words', () => {
     expect(sheet).not.toMatch(/white-space:pre/)
   })
 
-  it('stand in three lines at the phrases on a wide page, words unchanged, and on an upright phone and a low wide page as they stood (Order 688, B1)', () => {
-    // The three lines, as the reader of the look set them.
-    const lines = ['An ultra-high-quality experience, drawn live in your browser with Three.js', 'and pushing the limits of what code in a browser can do.', 'Please be patient while all four seasons load up front.']
+  it('stand in three lines at the phrases on a wide page, words unchanged, on an upright phone each phrase on lines of its own, and on a low wide page in one flow as they stood (Order 688, B1, with the words of Order 689, B)', () => {
+    // The three lines: the first sentence turns after its colon, the second sentence is a line.
+    const lines = ['This is a heavy application:', 'four detailed 3D seasons, drawn live in your browser.', 'That is why it takes a few moments to load.']
     expect(lines.join(' ')).toBe(WORDS.body.join(' '))
-    expect(TURN).toBe('and pushing')
+    expect(TURN).toBe('four detailed')
     expect(phrases(WORDS.body[0])).toEqual(lines.slice(0, 2))
     expect(phrases(WORDS.body[1])).toEqual([WORDS.body[1]])
     // The first sentence carries its two phrases as nodes; the second is one node. Each is a line where the sheet says so.
@@ -743,9 +755,11 @@ describe('the words', () => {
     expect(sheet).toContain('\n.pre-body span{display:block;line-height:1.36}\n')
     expect(sheet.match(/\.pre-body[ >]/g)).toHaveLength(1)
     expect(/\.pre-body\{([^}]*)\}/.exec(sheet)?.[1]).not.toMatch(/white-space|nowrap/)
-    // An upright phone: each sentence on lines of its own, balanced, and its phrases in the flow of the sentence, as before.
+    // An upright phone: each sentence and each of its phrases on lines of its own, balanced. A phrase too long for a
+    // line of a phone is so broken in itself, and no line begins in the middle of the other phrase.
     const phone = /@media \(max-aspect-ratio:5\/8\)\{([\s\S]*?)\n\}/.exec(CSS)?.[1] ?? ''
-    expect(phone).toContain('\n.pre-body span{display:block;text-wrap:balance;line-height:1.46}\n.pre-body span span{display:inline}\n')
+    expect(phone).toContain('\n.pre-body span{display:block;text-wrap:balance;line-height:1.46}\n')
+    expect(phone).not.toContain('span span')
     // A low wide page: one paragraph in the flow, as before.
     const low = /@media \(max-height:540px\) and \(min-aspect-ratio:3\/2\)\{([\s\S]*?)\n\}/.exec(CSS)?.[1] ?? ''
     expect(low).toContain('\n.pre-body span{display:inline}\n')
@@ -869,7 +883,8 @@ describe('the words', () => {
     // The reader saw lines end with "We load", "smoothly from" and "Three.js and": a word bound to the next cannot end a line.
     const nb = '\u00a0'
     expect(bound('Please be patient while all four seasons load up front.')).toBe(`Please${nb}be${nb}patient while all${nb}four seasons load up${nb}front.`)
-    expect(bound(WORDS.body[0])).toContain(`with${nb}Three.js and${nb}pushing the${nb}limits of${nb}what code in${nb}a${nb}browser can${nb}do.`)
+    expect(bound(WORDS.body[1])).toBe(`That${nb}is${nb}why${nb}it${nb}takes a${nb}few${nb}moments to${nb}load.`)
+    expect(phrases(WORDS.body[0]).map(bound)).toEqual([`This${nb}is${nb}a${nb}heavy application:`, `four${nb}detailed 3D${nb}seasons, drawn live in${nb}your browser.`])
     for (const sentence of [...WORDS.body, WORDS.thanks]) {
       expect(plain(bound(sentence))).toBe(sentence)
       // A sentence keeps places where a line may end, and its hyphens stand as they were written.
@@ -885,12 +900,12 @@ describe('the words', () => {
       for (const e of fs.readdirSync(path.join(root, dir), { withFileTypes: true })) {
         const file = `${dir}/${e.name}`
         if (e.isDirectory()) walk(file)
-        else if (!file.startsWith('src/loader/') && /Thank you for your patience|Please be patient|This is not a video/.test(read(file))) elsewhere.push(file)
+        else if (!file.startsWith('src/loader/') && /Thank you for your patience|heavy application|Getting your snow globe|few moments to load/.test(read(file))) elsewhere.push(file)
       }
     }
     walk('src')
     expect(elsewhere).toEqual([])
-    expect(read('index.html')).not.toMatch(/Thank you for your patience|Please be patient|This is not a video/)
+    expect(read('index.html')).not.toMatch(/Thank you for your patience|heavy application|Getting your snow globe|few moments to load/)
     // The page's source holds the two places the build fills, once each.
     expect(read('index.html').split('<!--pre:css-->').length).toBe(2)
     expect(read('index.html').split('<!--pre:nodes-->').length).toBe(2)
@@ -1954,7 +1969,7 @@ describe('the loader in the page from its first paint', () => {
     const text = loaderHtml()
     expect(text.startsWith(`<div class="pre" id="${ID.root}" data-pre="on" hidden>`)).toBe(true)
     for (const id of Object.values(ID).filter((id) => id !== ID.sheet)) expect(text.split(`id="${id}"`).length, id).toBe(2)
-    for (const words of [WORDS.name, WORDS.head, ...phrases(WORDS.body[0]).map((phrase) => `${bound(phrase)} `), bound(WORDS.body[1]), bound(WORDS.thanks), WORDS.of, stepText('engine')]) expect(text.split(`>${words}<`).length, words).toBe(2)
+    for (const words of [WORDS.name, headline(WORDS.head), ...phrases(WORDS.body[0]).map((phrase) => `${bound(phrase)} `), bound(WORDS.body[1]), bound(WORDS.thanks), WORDS.of, stepText('engine')]) expect(text.split(`>${words}<`).length, words).toBe(2)
     expect(text).toContain('role="progressbar"')
     expect(text).toContain(`aria-labelledby="${ID.name}"`)
     expect(text.split(' hidden').length).toBe(2)

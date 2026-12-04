@@ -30,26 +30,26 @@
  * stands on a first load, with the same room to the lower edge (Order 688, B4). On an upright phone and on a low wide
  * page, where that gap is another, the line flows as it did.
  *
- * On a wide page the sentences stand in three lines at the phrases (Order 688, B1). The room for the third line is
- * taken from the leading of those lines, from the margin over the thanks and from the column, which begins higher by
- * the rest; the lowest line keeps its room to the lower edge. An upright phone and a low wide page are set as they
- * were, by the rules of their own blocks. The sheet stays under its bar of bytes (tests/loader.test.ts), which is why
- * the line of a second load carries no rule against a break: it is one line wherever a wide page is 300 px wide.
+ * On a wide page the sentences stand in three lines at the phrases (Order 688, B1): the first sentence turns after its
+ * colon. The room for the third line is taken from the leading of those lines, from the margin over the thanks and
+ * from the column, which begins higher by the rest; the lowest line keeps its room to the lower edge. An upright phone
+ * sets each phrase on lines of its own, balanced; a low wide page sets the sentences in one flow, as it did. The sheet
+ * stays under its bar of bytes (tests/loader.test.ts), which is why the line of a second load carries no rule against a
+ * break: it is one line wherever a wide page is 300 px wide.
  *
- * The words are the owner's, in /root's order of them, and they are here and nowhere else in the source.
+ * The words are /root's, on the owner's word of December 4 (Order 689, B): friendly, with thanks, and saying plainly
+ * that this is a heavy application and that this is why the wait is a few moments. No line boasts. They are here and
+ * nowhere else in the source.
  */
 
 /**
- * What the loader says, in three rows: the headline, the two sentences that say what this is and ask for patience, and
- * the thanks on a row of its own. The owner's phrase stands as he wrote it, with its hyphens.
+ * What the loader says, in three rows: the headline, the two sentences that say why the wait is a few moments, and the
+ * thanks on a row of its own. Letter for letter as Order 689 gives them.
  */
 export const WORDS = {
   name: 'Snow Globe Seasons',
-  head: 'This is not a video.',
-  body: [
-    'An ultra-high-quality experience, drawn live in your browser with Three.js and pushing the limits of what code in a browser can do.',
-    'Please be patient while all four seasons load up front.',
-  ],
+  head: 'Getting your snow globe ready',
+  body: ['This is a heavy application: four detailed 3D seasons, drawn live in your browser.', 'That is why it takes a few moments to load.'],
   thanks: 'Thank you for your patience.',
   /** Beside the number: what it counts to. */
   of: '/ 100',
@@ -161,7 +161,6 @@ export const CSS = `
 .pre-again{margin:.3em 0 -.7em}
 .pre-name{margin-top:1.2em}
 .pre-body span{display:block;text-wrap:balance;line-height:1.46}
-.pre-body span span{display:inline}
 .pre-thanks{margin-top:.55em}
 }
 @media (max-aspect-ratio:1/2){
@@ -193,11 +192,26 @@ export const CSS = `
 `
 
 /**
- * Where the first sentence turns: before these words of it, which begin its second phrase. A wide page sets each phrase
- * and the second sentence on a line of its own, three lines at the phrases (Order 688, B1). No word is changed and no
- * break is written: each phrase is a node, and the sheet says where a node is a line.
+ * Where the first sentence turns: before these words of it, which begin its second phrase, after its colon. A wide page
+ * sets each phrase and the second sentence on a line of its own, three lines at the phrases (Order 688, B1), and an
+ * upright phone sets each phrase on lines of its own. No word is changed and no break is written: each phrase is a
+ * node, and the sheet says where a node is a line.
  */
-export const TURN = 'and pushing'
+export const TURN = 'four detailed'
+
+/** Where the headline turns on a page too narrow to hold it in one line: before these words of it, and nowhere else. */
+export const HEAD_TURN = 'snow globe'
+
+/**
+ * The headline as it is set: its words are bound to each other by spaces that do not break, but for the one space
+ * before the words of `HEAD_TURN`. A narrow page so sets it in two lines that are both whole ("Getting your" and
+ * "snow globe ready") and never leaves one word alone on a line. The letters are those of the headline.
+ */
+export function headline(head: string): string {
+  const at = head.indexOf(` ${HEAD_TURN}`)
+  const tied = (s: string): string => s.replace(/ /g, '\u00a0')
+  return at < 0 ? head : `${tied(head.slice(0, at))} ${tied(head.slice(at + 1))}`
+}
 
 /** A sentence in its phrases: cut before the words of `TURN`, where it has them. */
 export function phrases(sentence: string): string[] {
@@ -270,13 +284,13 @@ export function parts(words: typeof WORDS = WORDS): Part {
             name: 'pre-top',
             parts: [
               { tag: 'p', name: 'pre-name', id: ID.name, text: words.name },
-              { tag: 'p', name: 'pre-head', text: words.head },
+              { tag: 'p', name: 'pre-head', text: headline(words.head) },
             ],
           },
           {
-            // Each sentence is a node of its own: an upright phone sets each on lines of its own, balanced. A sentence of
-            // two phrases carries each as a node in it: a wide page sets each phrase on a line of its own. The letters
-            // and the spaces are those of the sentence set whole.
+            // Each sentence is a node of its own. A sentence of two phrases carries each as a node in it: a wide page
+            // sets each phrase on a line of its own, an upright phone on lines of its own, balanced. The letters are
+            // those of the sentence; each phrase is bound as a sentence is (`bound`).
             tag: 'p',
             name: 'pre-body',
             parts: words.body.map((sentence, i, all): Part => {
