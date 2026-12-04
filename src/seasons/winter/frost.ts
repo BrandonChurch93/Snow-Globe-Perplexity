@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { config } from '../../config'
 import { MODE, setPresence, stageShader, stageUniforms } from '../../core/materials'
-import { resolveBehind } from '../../core/accumulator'
+import { prepareBehind, resolveBehind } from '../../core/accumulator'
 import { geometry, prepareModel } from '../../core/models'
 import { texture } from '../../core/textures'
 import { setGlass, shellUniforms } from '../../globe/shell'
@@ -613,22 +613,12 @@ const veil = {
   blendDstAlpha: THREE.OneFactor,
 } as const
 
+type FrameLike = { width: number; height: number; samples: number; texture: { type: THREE.TextureDataType } }
+
 const copies = new Map<string, THREE.FramebufferTexture>()
 
-function copyBehind(renderer: THREE.WebGLRenderer, material: THREE.Material): void {
-  const target = renderer.getRenderTarget()
-  const u = behindUniforms
-  ;(material as THREE.ShaderMaterial).uniformsNeedUpdate = true
-  if (!target || stageUniforms.uDiag.value !== 0) {
-    u.uBehindSize.value.set(0, 0)
-    return
-  }
-  if (target.samples > 0) {
-    const resolved = resolveBehind(renderer, target, 'frost')
-    if (resolved) u.uBehind.value = resolved
-    u.uBehindSize.value.set(resolved ? target.width : 0, resolved ? target.height : 0)
-    return
-  }
+/** The picture a frame without samples of the size and type of `target` is copied into. */
+function copyOf(target: FrameLike): THREE.FramebufferTexture {
   const type = target.texture.type
   const key = `${target.width} ${target.height} ${type}`
   let copy = copies.get(key)
@@ -644,6 +634,38 @@ function copyBehind(renderer: THREE.WebGLRenderer, material: THREE.Material): vo
     copy.colorSpace = THREE.NoColorSpace
     copies.set(key, copy)
   }
+  return copy
+}
+
+/**
+ * The picture the frost looks through, made for the page's frame before the frame that needs it (`userData.warm`): the
+ * frame resolved where it has samples, its copy where it has none. The stage's hand names the frame while the picture
+ * rests (src/scene/stage.ts), as it does for the drops of spring. Left to the frame that first draws the frost, it was
+ * one picture of the page's size the GPU was asked for in the middle of the first shake into winter. Nothing is drawn
+ * here, and no frame is changed by it.
+ */
+export function warmBehind(renderer: THREE.WebGLRenderer, frame?: FrameLike): void {
+  if (!frame) return
+  if (frame.samples > 0) {
+    if (typeof renderer.initRenderTarget === 'function') prepareBehind(renderer, frame as THREE.WebGLRenderTarget, 'frost')
+  } else if (typeof renderer.initTexture === 'function') renderer.initTexture(copyOf(frame))
+}
+
+function copyBehind(renderer: THREE.WebGLRenderer, material: THREE.Material): void {
+  const target = renderer.getRenderTarget()
+  const u = behindUniforms
+  ;(material as THREE.ShaderMaterial).uniformsNeedUpdate = true
+  if (!target || stageUniforms.uDiag.value !== 0) {
+    u.uBehindSize.value.set(0, 0)
+    return
+  }
+  if (target.samples > 0) {
+    const resolved = resolveBehind(renderer, target, 'frost')
+    if (resolved) u.uBehind.value = resolved
+    u.uBehindSize.value.set(resolved ? target.width : 0, resolved ? target.height : 0)
+    return
+  }
+  const copy = copyOf(target)
   renderer.copyFramebufferToTexture(copy)
   u.uBehind.value = copy
   u.uBehindSize.value.set(target.width, target.height)
@@ -666,6 +688,8 @@ function makeGlass(): THREE.Mesh {
   mesh.renderOrder = 11
   mesh.frustumCulled = false
   mesh.onBeforeRender = (renderer, _scene, _camera, _geometry, material) => copyBehind(renderer, material)
+  // The stage's hand asks for the picture this looks through while the page loads: none is made in the first shake into winter.
+  mesh.userData.warm = warmBehind
   // The lens fill's map takes the frost wherever the picture draws it, thinner than the texel view shows: frost left out of
   // it takes the blur of what is next to it, and a fringe that does so beside a body that does not is cut out along an edge.
   mesh.userData.inBlurMap = (on: boolean) => {

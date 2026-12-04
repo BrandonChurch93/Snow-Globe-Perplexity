@@ -12,14 +12,15 @@ import { barSeconds } from '../film/timeline'
 import type { Pose } from '../scene/cameras'
 import { seasonShown } from '../shake/change'
 import { showCannot } from '../ui/cannot'
-import { FRAME, controlsPx, framingOfRig, livePose, liveRig, roomUnder } from './framing'
-import { Drag, Look, MotionShake, stirAxis, type Stir } from './gestures'
+import { FRAME, controlsPx, framingOfRig, liveRig, roomUnder } from './framing'
+import { Drag, Look, MotionShake, hearDrag, stirAxis, type Stir } from './gestures'
 import type { ContextWatch } from './lost'
 import { audioBase, audioIndex, audioShips, loadAudio, loadInterface, loadProbe } from './mounts'
 import { Painter } from './painter'
 import { Autopilot, LoopPlayer } from './players'
 import { createProbe } from './probe'
 import { LiveSession, SeasonLoader, type LiveSim } from './session'
+import { Zoom, hearZoom } from './zoom'
 
 export interface AppDeps {
   gfx: Gfx
@@ -31,6 +32,28 @@ export interface AppDeps {
   params: Params
   ready: Promise<void>
   context?: ContextWatch | null
+  /** A page that keeps its visitor out until all of it is ready (src/loader). Every other page has none. */
+  gate?: Gate | null
+}
+
+/**
+ * What the pre-loader holds the page by (src/loader/index.ts). The app loads and makes as it always did, behind the first
+ * still: the canvas comes in, under the loader, only once `live` is over, and the controls arrive and a press is answered
+ * only once `opened` is over.
+ */
+export interface Gate {
+  /** Over when all the page can ever need is fetched, made and warmed, and the live picture is drawing. */
+  live: Promise<void>
+  /** Over when a live frame has been drawn and shown under the loader, and the loader begins to go. */
+  opened: Promise<void>
+  /** Whether the frame that begins draws nothing, because work is done aside in its place. */
+  idle(): boolean
+  /** A frame that was drawn and counted, by its length in seconds: the same frames the governor hears. */
+  frame(seconds: number): void
+  /** Over when every file of the picture is in: the sound's files are asked for after it. */
+  pictures: Promise<void>
+  /** The sound as the app made it, or none where the page has none. */
+  sound(engine: SoundEngine | null): void
 }
 
 type Playing = AppState['playing']
@@ -45,6 +68,8 @@ declare global {
     firstStill?: FirstStill
     /** Lays the still of a season as the first was laid, where the page has lost its picture. */
     stillOf?: (season: string) => void
+    /** The view a drag turns, shown to a tool on a page that was asked for its diagnostics (`?diag=`), as `liveSim` is. */
+    liveLook?: Look
   }
 }
 
@@ -66,7 +91,7 @@ const CONTROL = 'button, a[href], input, select, textarea, summary, [role="butto
  * frames are few the wait is over on a canvas that has hardly begun to show, so the fade is cut short as the still goes.
  * What it gives back keeps the still where it is: for a canvas that lost its picture while it came in.
  */
-export function reveal(canvas: HTMLCanvasElement, page: Pick<Window, 'firstStill' | 'setTimeout'>, gone: () => void): () => void {
+export function reveal(canvas: HTMLCanvasElement, page: Pick<Window, 'firstStill' | 'setTimeout'>, gone: () => void, when?: Promise<void>): () => void {
   let over = false
   const done = (): void => {
     if (over) return
@@ -75,11 +100,17 @@ export function reveal(canvas: HTMLCanvasElement, page: Pick<Window, 'firstStill
     gone()
     page.firstStill?.end()
   }
-  if (page.firstStill) {
-    canvas.addEventListener('transitionend', done, { once: true })
-    page.setTimeout(done, REVEAL_MS)
-  } else done()
-  canvas.dataset.live = ''
+  const show = (): void => {
+    if (page.firstStill) {
+      canvas.addEventListener('transitionend', done, { once: true })
+      page.setTimeout(done, REVEAL_MS)
+    } else done()
+    canvas.dataset.live = ''
+  }
+  // Behind a pre-loader (`when`) the canvas comes in when the whole page is ready, not at its first picture, and never
+  // once the picture is gone: the still is kept then, and the canvas stays out of sight.
+  if (when) void when.then(() => over || show())
+  else show()
   return () => void (over = true)
 }
 
@@ -95,6 +126,8 @@ export function startApp(d: AppDeps): AppBridge {
   const governor = new Governor(params.quality)
   const look = new Look()
   const drag = new Drag(look)
+  if (params.diag) window.liveLook = look
+  const zoom = new Zoom()
   const motion = new MotionShake()
   const reduce = window.matchMedia('(prefers-reduced-motion: reduce)')
   const screen = formatById(params.format)
@@ -131,6 +164,8 @@ export function startApp(d: AppDeps): AppBridge {
   let autopilot: Autopilot | null = null
   let looping: LoopPlayer | null = null
   let ready = false
+  // Behind a pre-loader the page is not the visitor's yet: no controls, and no press is answered, until its gate opens.
+  let open = !d.gate
   let diagnostic = ''
   let engine: SoundEngine | null = null
   let soundAvailable = audioShips
@@ -143,9 +178,8 @@ export function startApp(d: AppDeps): AppBridge {
   let openingFrame = -1
   let restarts = 0
   let box = ''
-  let pointer = -1
   let asked = false
-  let onFrame: ((seconds: number) => void) | null = null
+  let onFrame: ((seconds: number) => void) | null = d.gate?.frame ?? null
   let told = params.season
   let stepMs = 0
   let budget = STEP_BUDGET_MS
@@ -165,7 +199,7 @@ export function startApp(d: AppDeps): AppBridge {
 
   // A page whose picture is gone names the season of its still and no change under way: nothing moves on it any more.
   const state = (): AppState => ({
-    ready,
+    ready: ready && open,
     season: laid ?? session.season,
     target: gone ? null : session.target,
     busy: !gone && playing === 'live' && session.busy,
@@ -175,6 +209,7 @@ export function startApp(d: AppDeps): AppBridge {
     soundOn: soundAvailable && soundOn,
     reducedMotion: session.reduced,
     diagnostic,
+    near: !gone && playing === 'live' && zoom.asked > 0 ? zoom.asked : undefined,
     state: playing === 'live' ? session.stateName : '',
     playing,
     lost: gone,
@@ -321,6 +356,7 @@ export function startApp(d: AppDeps): AppBridge {
     openingFrame = -1
     look.yaw = 0
     look.pitch = 0
+    zoom.reset()
     box = ''
     room = -1
     if (what === 'live') {
@@ -338,6 +374,8 @@ export function startApp(d: AppDeps): AppBridge {
 
   const shake = (to: string | null): boolean => {
     if (gone || playing !== 'live' || !ready) return false
+    // Behind a pre-loader no press is answered before its gate opens.
+    if (!open) return false
     const season = to === null ? session.shake() : session.goTo(to)
     if (!season) return false
     loader.hold(season, d.stage.expect?.(season))
@@ -353,7 +391,6 @@ export function startApp(d: AppDeps): AppBridge {
     if (!s || gone || playing !== 'live') return
     const aspect = painter.width / Math.max(1, painter.height)
     sim.stir?.(...stirAxis(s, liveRig(aspect, look.yaw, look.pitch).yawDeg))
-    if (s.begins) engine?.stir(s.force)
   }
 
   const onMotion = (e: DeviceMotionEvent): void => {
@@ -457,6 +494,8 @@ export function startApp(d: AppDeps): AppBridge {
     next = requestAnimationFrame(frame)
     const dt = last === null ? 0 : Math.max(0, (ms - last) / 1000)
     last = ms
+    // Behind a pre-loader a frame nobody sees is not drawn while the seasons are made: the making takes its time instead.
+    if (d.gate?.idle()) return
     fit()
     const seed = 1 + (count++ % 600) * 0.618
     let pose: Pose
@@ -498,7 +537,10 @@ export function startApp(d: AppDeps): AppBridge {
         if (told !== session.season) engine?.setSeason((told = session.season))
       }
       moment = session.moment(mix, seed)
-      pose = livePose(painter.width / Math.max(1, painter.height), look.yaw, look.pitch, under(dt), moment)
+      // The wheel's share of the way to the nearest stop (src/app/zoom.ts). At none the camera is the one below, as it was.
+      const aspect = painter.width / Math.max(1, painter.height)
+      zoom.tick(dt, session.reduced)
+      pose = zoom.pose(liveRig(aspect, look.yaw, look.pitch, under(dt), moment), aspect, app.clientHeight || window.innerHeight, moment)
     }
     painter.paint(pose, moment)
     // A frame that is run after the context went, before the page is told, drew nothing. It is not the picture on show, and
@@ -511,7 +553,7 @@ export function startApp(d: AppDeps): AppBridge {
       if (drawn === 2) {
         ready = true
         doc.dataset.firstPicture = '1'
-        keepStill = reveal(canvas, window, () => window.removeEventListener('resize', placeStill))
+        keepStill = reveal(canvas, window, () => window.removeEventListener('resize', placeStill), d.gate?.live)
         markFirst()
         governor.rest()
       } else if (ready && dt > 0) {
@@ -523,25 +565,13 @@ export function startApp(d: AppDeps): AppBridge {
   }
 
   canvas.style.touchAction = 'none'
-  canvas.addEventListener('pointerdown', (e) => {
-    if (gone || playing !== 'live' || !e.isPrimary || e.button !== 0) return
-    pointer = e.pointerId
-    canvas.setPointerCapture(e.pointerId)
-    drag.down(e.clientX, e.clientY, e.timeStamp / 1000, Math.min(app.clientWidth, app.clientHeight))
+  // A drag turns the view and may stir the liquid. It is handed nothing of the sound: a drag starts none (Order 689, A).
+  const hand = hearDrag(canvas, drag, { open: () => !gone && playing === 'live', stirred: stir })
+  hearZoom(zoom, canvas, window, {
+    // Behind a pre-loader the wheel, the two fingers and the keys move nothing before its gate opens, as no press does.
+    open: () => !gone && playing === 'live' && ready && open,
+    twoFingers: () => hand.drop(),
   })
-  canvas.addEventListener('pointermove', (e) => {
-    if (e.pointerId !== pointer) return
-    const events = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : []
-    for (const c of events.length ? events : [e]) stir(drag.move(c.clientX, c.clientY, c.timeStamp / 1000))
-  })
-  const release = (e: PointerEvent): void => {
-    if (e.pointerId !== pointer) return
-    pointer = -1
-    drag.up()
-  }
-  canvas.addEventListener('pointerup', release)
-  canvas.addEventListener('pointercancel', release)
-  canvas.addEventListener('lostpointercapture', release)
 
   window.addEventListener('keydown', (e) => {
     if (gone) return
@@ -596,6 +626,9 @@ export function startApp(d: AppDeps): AppBridge {
   // that follows brings the season of the still. The first still is that picture already where it has not gone yet. The
   // controls stay, and do nothing: every way in, a key, a press, a touch, the device's motion and its permission, the menu
   // and the reduced motion setting, ends at `gone` before it has done anything, and the interface is told (`lost`).
+  // The time the page stands behind its loader is no time since its load: a page that loaded itself after a loss and
+  // loses its picture again before it was opened stays, however long that load took (src/app/lost.ts, `loads`).
+  if (d.gate) d.context?.loads(d.gate.opened)
   d.context?.answerWith({
     stand(): string {
       const season = shown
@@ -608,8 +641,7 @@ export function startApp(d: AppDeps): AppBridge {
       sim.stop?.()
       engine?.setMuted(true)
       track?.pause()
-      pointer = -1
-      drag.up()
+      hand.drop()
       // A film's opening is drawn over the canvas: it goes with it, and the still is the whole picture.
       if (opening) opening.hidden = true
       if (!window.firstStill || season !== params.season) window.stillOf?.(season)
@@ -617,6 +649,12 @@ export function startApp(d: AppDeps): AppBridge {
         window.addEventListener('resize', placeStill)
         placeStill()
       }
+      // The still lies at the farthest stop. A view that was nearer comes back to it in one move (src/app/zoom.ts): the
+      // glass of the still is where `placeStill` has just laid it. A film or the loop was never nearer and nothing moves.
+      // The watch is told when the still has come: the page is not loaded again in the middle of its way.
+      const w = app.clientWidth || window.innerWidth
+      const h = app.clientHeight || window.innerHeight
+      d.context?.hold(zoom.home(document.getElementById('first'), () => framingOfRig(liveRig(painter.width / Math.max(1, painter.height), 0, 0, roomUnder(h, bar, w)), w, h).globe, w, h, reduce.matches))
       delete canvas.dataset.live
       tell()
       return season
@@ -653,6 +691,12 @@ export function startApp(d: AppDeps): AppBridge {
       face = controls.mountInterface(ui, bridge)
       mounted = true
     }
+    // Behind a pre-loader the sound is last: its script and its files are asked for when every file of the picture is in.
+    // A page that will have no sound says so to its gate, which else would wait for one.
+    if (d.gate) {
+      if (audioShips && !probing && !gone) await d.gate.pictures
+      if (!audioShips || probing || gone) d.gate.sound(null)
+    }
     if (!audioShips || probing || gone) return
     const audio = await loadAudio()
     // The sound that arrives after the picture is gone is not made: a page on its still plays nothing.
@@ -660,12 +704,31 @@ export function startApp(d: AppDeps): AppBridge {
     if (!audio) {
       soundAvailable = false
       tell()
-      return
+      return void d.gate?.sound(null)
     }
-    engine = audio.createSoundEngine({ index: audioIndex, baseUrl: audioBase(), afterFirstPicture, seasons: [...config.seasons] })
+    engine = audio.createSoundEngine({
+      index: audioIndex,
+      baseUrl: audioBase(),
+      afterFirstPicture,
+      seasons: [...config.seasons],
+      // A sound that the loader gave up is a sound this page has not: its control leaves, as where no sound came.
+      onWaived: () => {
+        soundAvailable = false
+        tell()
+      },
+    })
     soundAvailable = engine.available()
     engine.setSeason((told = session.target ?? session.season), true)
     engine.setMuted(muted())
+    tell()
+    d.gate?.sound(engine)
+  })
+
+  // The gate opens: the page is the visitor's from here on. The canvas came in under the loader before this (`reveal`,
+  // `live`); the interface is told now, and its controls arrive as the loader goes. The loader hears no more frames.
+  void d.gate?.opened.then(() => {
+    open = true
+    onFrame = null
     tell()
   })
 

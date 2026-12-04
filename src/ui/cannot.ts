@@ -23,6 +23,34 @@ const LINE = [
   '-webkit-font-smoothing: antialiased',
   '-moz-osx-font-smoothing: grayscale',
 ].join('; ')
+/**
+ * The same line where the loader's picture stands (Order 688, B3): in the foot of the page, where the loader's words
+ * sit, and not across the glass. The lower three tenths of the page hold it, under the glass and its base; it is set in
+ * the loader's ink and is at least as large as the loader's text (src/loader/look.ts, `--u`). That text is 0.074 of
+ * the glass's radius between 16px and 21px, and the radius is under a third of the page's height and under half its
+ * width; on an upright phone it is at most 16px and on a low wide one at most 17px.
+ */
+const FOOT = [
+  'position: absolute',
+  'inset: auto 0 0 0',
+  'height: 30%',
+  'display: grid',
+  'place-items: center',
+  'margin: 0',
+  'padding: 0 max(28px, env(safe-area-inset-left)) 0 max(28px, env(safe-area-inset-right))',
+  "font-family: 'Jost', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif",
+  'font-size: clamp(17px, min(2.5vh, 4.4vw), 21px)',
+  'font-weight: 400',
+  'line-height: 1.46',
+  'text-align: center',
+  'text-wrap: balance',
+  'color: rgb(255 242 222 / 0.86)',
+  '-webkit-font-smoothing: antialiased',
+  '-moz-osx-font-smoothing: grayscale',
+].join('; ')
+/** The loader's nodes in the page (src/loader/look.ts, `ID.root`), and how long its words take to go (`data-pre=out`). */
+const LOADER = 'pre'
+const WORDS_GO_MS = 420
 const WORDS = 'max-width: 44em'
 const SENTENCE = 'display: inline-block'
 
@@ -43,6 +71,19 @@ function face(): void {
 }
 
 /**
+ * Whether the loader's picture stands: its nodes are in the page, shown, and not on their way out. A page that was
+ * revealed has none of them, and its notice lies where it lay.
+ */
+function underLoader(): boolean {
+  try {
+    const pre = document.getElementById(LOADER)
+    return pre !== null && !pre.hidden && pre.dataset.pre !== 'out'
+  } catch {
+    return false
+  }
+}
+
+/**
  * The notice, in the words of a browser that has no WebGL2 (`cannot`) or of a page whose globe stopped drawing (`lost`).
  * `status` is a status node that was in the page before the words, the interface's (src/ui/index.ts). The words are put
  * into it and it stays where it is: a reader says what comes into a status it knows already, and may pass over a status
@@ -50,9 +91,10 @@ function face(): void {
  */
 export function showCannot(root: HTMLElement, which: 'cannot' | 'lost' = 'cannot', status: HTMLElement | null = null): HTMLElement {
   const known = status !== null && root.contains(status)
+  const foot = underLoader()
   const line = document.createElement('p')
   const words = document.createElement('span')
-  line.style.cssText = LINE
+  line.style.cssText = foot ? FOOT : LINE
   words.style.cssText = WORDS
   if (!known) line.setAttribute('role', 'status')
   copy[which].split(/(?<=\.) /).forEach((sentence, i) => {
@@ -69,5 +111,14 @@ export function showCannot(root: HTMLElement, which: 'cannot' | 'lost' = 'cannot
     status.textContent = copy[which]
   } else root.replaceChildren(line)
   document.documentElement.dataset.cannot = '1'
+  if (foot) {
+    // The loader's words go by their fade where these now stand: the line comes in as they go, so that the two are not
+    // read through each other. A browser that cannot do it, or a visitor who asked for less motion, has the line at once.
+    try {
+      if (!matchMedia('(prefers-reduced-motion: reduce)').matches) line.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 520, delay: WORDS_GO_MS - 40, easing: 'ease', fill: 'backwards' })
+    } catch {
+      // The line stands as it is.
+    }
+  }
   return line
 }

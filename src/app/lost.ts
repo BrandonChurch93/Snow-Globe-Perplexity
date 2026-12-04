@@ -10,7 +10,9 @@
  * the same way, with its words at once, and is loaded once, the wait after the browser says that the network is back.
  * And a browser may say that it is on a network where nothing answers: right before its one load, and only there, the
  * page asks for its own address, and makes the load when anything answers. Where nothing does it stays in the same way
- * again and asks from time to time.
+ * again and asks from time to time. A still that is on its way to its place when the context comes back is waited
+ * for: the page asks and loads when the still has come (`hold`). The time a page stands behind its pre-loader is not
+ * counted as time since its load (`loads`).
  */
 
 /** How long a page that is shown waits for its context before it is loaded again without one. A browser that gives a context back does so within a second or two. */
@@ -19,10 +21,21 @@ export const WAIT_MS = 4000
 export const SOON_MS = 120_000
 /** Where the time of that load is kept: it lives through a load, belongs to this tab alone and goes with it. */
 export const MEMORY = 'globe:loaded-after-loss'
+/**
+ * How the page that is loaded next is told, before its first paint, that this page loaded it: the mark stands before the
+ * window's name, which lives through a load of the same page. That page's first script reads it, shows the loader's line
+ * for such a load and gives the name back as it was (index.html). The note above is not named there (Order 579, 2 l).
+ */
+export const AGAIN = 'again:'
 /** How long the request that the page makes right before its load is given to be answered. */
 export const ANSWER_MS = 4000
 /** From one such request to the next, while none is answered and the page is shown. */
 export const STEP_MS = 15_000
+/**
+ * How long at most a page that is shown waits for a still that is on its way to its place (`hold`). The move the app
+ * makes is 600 ms long (src/app/zoom.ts), and a browser that is busy with the lost context begins it late.
+ */
+export const HOLD_MS = 2000
 
 const COMPLETION_STATUS_KHR = 0x91b1
 
@@ -35,11 +48,15 @@ export interface LossAnswer {
 
 export interface LossPage {
   location: Pick<Location, 'href' | 'replace' | 'reload'>
+  /** The window's name. It lives through a load of the same page. */
+  name?: string
   sessionStorage: Pick<Storage, 'getItem' | 'setItem'>
   document: Pick<Document, 'visibilityState' | 'addEventListener'>
   /** What the browser says of the network. Only a plain `false` is no network: a browser that does not say is taken to be on one. */
   navigator: { readonly onLine?: unknown }
   addEventListener(type: 'online', heard: () => void, how: { once: true }): void
+  /** The browser shows the page: `persisted` where it brought it back from its cache of pages. */
+  addEventListener(type: 'pageshow', heard: (e: { persisted?: boolean }) => void): void
   setTimeout(fn: () => void, ms: number): number
   clearTimeout(timer: number): void
   /** A browser that has none is asked nothing: its page loads without the request. */
@@ -74,6 +91,19 @@ export function drewBefore(page: Pick<LossPage, 'sessionStorage'> = window): boo
   }
 }
 
+/**
+ * Whether the context of this canvas was born and then lost (Order 680, S1). A canvas hands out the context it holds,
+ * the same one each time, and a lost one says so of itself. Such a page is not in a browser that cannot draw: its globe
+ * stopped drawing. A canvas that holds no context would be asked to make one here: the caller asks only where one was made.
+ */
+export function bornThenLost(canvas: { getContext(id: 'webgl2'): { isContextLost(): boolean } | null }): boolean {
+  try {
+    return canvas.getContext('webgl2')?.isContextLost() === true
+  } catch {
+    return false
+  }
+}
+
 export class ContextWatch {
   lost = false
   private answer: LossAnswer | null = null
@@ -88,6 +118,10 @@ export class ContextWatch {
   private settling = false
   private over = false
   private said = false
+  /** The page was told to stay (`stop`): nothing is waited for and nothing is loaded from here on. */
+  private ended = false
+  /** The window's name as it was before the mark of a load was set before it (`load`): null where none is set. */
+  private named: { was: string | undefined } | null = null
   /** Whether the page listens for the network: one listener at a time. */
   private listens = false
   /** How many requests the page has made, and which of them is in the air: 0 where none is. */
@@ -98,6 +132,13 @@ export class ContextWatch {
   /** Nothing answered the last request: the page asks again, step by step, while it is shown. */
   private unanswered = false
   private step: number | null = null
+  /** The still is on its way to its place (`hold`): no request and no load is made before it has come. */
+  private held = false
+  /** The limit of that wait that counts: one that was set before the tab was hidden counts no more. */
+  private span = 0
+  /** When this document went behind its loader, and when it was opened (`loads`): null where it did not, or is not yet. */
+  private shut: number | null = null
+  private open: number | null = null
 
   /** The listeners go on the canvas before the renderer is made: they are heard first, and three's own are not heard at all. */
   constructor(
@@ -112,7 +153,11 @@ export class ContextWatch {
       this.stays = this.soon()
       // A browser gives back only a context it was asked to keep, and a page that stays as it is asks for none.
       if (!this.stays) e.preventDefault()
-      quiet(canvas.getContext('webgl2'))
+      try {
+        quiet(canvas.getContext('webgl2'))
+      } catch {
+        // A canvas that cannot be asked for its context: the page stands all the same (Order 688, A1).
+      }
       this.begin()
     })
     canvas.addEventListener('webglcontextrestored', (e) => {
@@ -121,6 +166,11 @@ export class ContextWatch {
       this.move()
     })
     page.document.addEventListener('visibilitychange', () => this.seen())
+    // A page that the browser brings back from its cache of pages after a loss began no document, and none is on its
+    // way: it stays, and says so (Order 688, A1).
+    page.addEventListener('pageshow', (e) => {
+      if (e.persisted === true && this.lost) this.stop()
+    })
   }
 
   /** What the app does at a loss. Told at once where the context went before the app was there. */
@@ -130,16 +180,103 @@ export class ContextWatch {
   }
 
   /**
+   * The app says that the still it has just laid is on its way to its place, and `come` settles when it has come: a
+   * view that was nearer than the still's own comes back to it in one move (src/app/app.ts, `stand`). A browser that
+   * gives the context back at once would have the page loaded in the middle of that way, and the page that opens
+   * shows the still at its own size: a jump from a size on the way. So the request and the load wait until the still
+   * has come, and the page then goes on from where it stands. A move that never ends holds a page that is shown no
+   * longer than `HOLD_MS`. Nothing else waits: a page that stays says its words at once, and the wait for a context
+   * that does not come back runs meanwhile.
+   */
+  hold(come: PromiseLike<unknown> | null): void {
+    if (this.held || !come) return
+    this.held = true
+    const on = (): void => this.free()
+    void come.then(on, on)
+    this.bound()
+  }
+
+  /**
+   * The page stands behind a loader until `opened` settles (src/loader/index.ts): everything is loaded up front, and on
+   * a slow machine that takes longer than `SOON_MS`. The time a document spends there is not counted (`soon`). A
+   * document that the page loaded by itself and that loses its context before it was opened stays, however long its
+   * load took, and what is left of `SOON_MS` runs from the moment it is opened. Counted as before, a second load that
+   * took longer than `SOON_MS` and lost its context was answered with a third, and so on without end.
+   */
+  loads(opened: PromiseLike<unknown>): void {
+    if (this.shut !== null) return
+    this.shut = this.now()
+    void opened.then(
+      () => void (this.open = this.now()),
+      () => undefined,
+    )
+  }
+
+  /**
+   * The page cannot go on, and nothing told it so or what it was told brought no document (Order 688, A1): a loss that
+   * could not be signalled, a load that was asked for and never began, a page that the browser brings back from its
+   * cache of pages while it was held behind its loader. The page stands as at a loss, where it does not stand yet,
+   * and stays, with its words, at once. Nothing is waited for and nothing is loaded after it.
+   */
+  stop(): void {
+    if (this.ended) return
+    this.ended = true
+    this.lost = true
+    this.over = true
+    this.unanswered = false
+    this.turn++
+    this.rest()
+    this.quit()
+    // A load that was asked for and did not begin: its mark is taken from the window's name, and no later load reads it.
+    if (this.named) {
+      try {
+        this.page.name = this.named.was
+      } catch {
+        // The name is as it is.
+      }
+      this.named = null
+    }
+    if (this.answer && this.season === null) {
+      try {
+        this.season = this.answer.stand()
+      } catch {
+        // A page that cannot be stood still says its words all the same.
+      }
+    }
+    this.stay()
+  }
+
+  /** The still has come, or its limit is over: the page goes on from where it stands. */
+  private free(): void {
+    if (!this.held) return
+    this.held = false
+    this.move()
+  }
+
+  /**
+   * The limit of the wait for the still. A hidden tab draws nothing, and its still moves when the tab is shown: the
+   * limit is counted while the tab is shown, and anew each time it is shown.
+   */
+  private bound(): void {
+    const span = ++this.span
+    this.page.setTimeout(() => {
+      if (span === this.span && this.page.document.visibilityState !== 'hidden') this.free()
+    }, HOLD_MS)
+  }
+
+  /**
    * Whether the page loaded itself so short a time ago that it does not do so again. A mark that cannot be read, one that
    * is no time at all and one later than the clock all say yes: the page stays. The clock is the wall's, since no clock
    * of a browser lives through a load but that one (performance.now() begins again with each document, and
    * performance.timeOrigin is each document's own reading of the wall): a wall clock that is set forward between two
-   * loads makes the first look old, and that is not mended here.
+   * loads makes the first look old, and that is not mended here. The time this document stood behind its loader is
+   * taken out (`loads`).
    */
   private soon(): boolean {
     try {
       const at = this.page.sessionStorage.getItem(MEMORY)
-      return at !== null && !(this.now() - Number(at) >= SOON_MS)
+      const behind = this.shut === null ? 0 : (this.open ?? this.now()) - this.shut
+      return at !== null && !(this.now() - Number(at) - behind >= SOON_MS)
     } catch {
       return true
     }
@@ -148,6 +285,7 @@ export class ContextWatch {
   private begin(): void {
     if (!this.answer || this.season !== null) return
     this.season = this.answer.stand()
+    if (this.ended) return
     if (this.stays) {
       this.over = true
       this.stay()
@@ -167,7 +305,7 @@ export class ContextWatch {
    * page says its words at once, not after a wait in which it could stand dark with none.
    */
   private move(): void {
-    if (this.season === null || this.over || this.page.document.visibilityState === 'hidden') return
+    if (this.ended || this.season === null || this.over || this.page.document.visibilityState === 'hidden') return
     if (this.waited || (this.back && !this.settling) || this.page.navigator.onLine === false) return this.again()
     if (this.waiting) return
     this.waiting = true
@@ -194,6 +332,7 @@ export class ContextWatch {
    * that wait when it is shown.
    */
   private again(): void {
+    if (this.ended) return
     this.over = true
     const soon = this.soon()
     if (soon || this.page.navigator.onLine === false) {
@@ -203,6 +342,8 @@ export class ContextWatch {
       if (!soon) this.listen()
       return
     }
+    // The still is on its way (`hold`): the page comes this way again when it has come.
+    if (this.held) return void (this.over = false)
     this.ask()
   }
 
@@ -283,8 +424,12 @@ export class ContextWatch {
     this.step = null
   }
 
-  /** The tab is shown or hidden. A page that got no answer counts no step while it is hidden, and asks again when it is shown. */
+  /**
+   * The tab is shown or hidden. A page that got no answer counts no step while it is hidden, and asks again when it is
+   * shown. A still that is on its way when the tab is shown is given its limit anew (`bound`).
+   */
   private seen(): void {
+    if (this.held && this.page.document.visibilityState !== 'hidden') this.bound()
     if (!this.unanswered) return this.move()
     if (this.page.document.visibilityState === 'hidden') return this.rest()
     this.beat()
@@ -317,13 +462,19 @@ export class ContextWatch {
 
   /** The mark is written and the load is made. Whatever stands in the way of either leaves the page with its words. */
   private load(): void {
+    const name = this.page.name
     try {
       this.page.sessionStorage.setItem(MEMORY, String(this.now()))
+      this.page.name = AGAIN + (name ?? '')
+      this.named = { was: name }
       const to = new URL(this.page.location.href)
       to.searchParams.set('season', this.season ?? '')
       if (to.href === this.page.location.href) this.page.location.reload()
       else this.page.location.replace(to.href)
     } catch {
+      // No load was made: the name is as it was.
+      this.page.name = name
+      this.named = null
       this.stay()
     }
   }

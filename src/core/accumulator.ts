@@ -365,15 +365,10 @@ export function liveSamples(maxSamples: number): number {
 }
 
 const resolves = new Map<string, THREE.WebGLRenderTarget>()
+type Made = { __webglFramebuffer?: WebGLFramebuffer }
 
-/**
- * The frame as it stands in a multisampled target, resolved into a texture a shell can look through: what
- * `copyFramebufferToTexture` gives for a target without samples. One texture per asker, size and type.
- */
-export function resolveBehind(renderer: THREE.WebGLRenderer, target: THREE.WebGLRenderTarget, who: string): THREE.Texture | null {
-  const gl = renderer.getContext() as WebGL2RenderingContext
-  const from = (renderer.properties.get(target) as { __webglMultisampledFramebuffer?: WebGLFramebuffer }).__webglMultisampledFramebuffer
-  if (!from) return null
+/** The texture `resolveBehind` gives `who` for a frame of the size and type of `target`. */
+function resolveTarget(target: THREE.WebGLRenderTarget, who: string): THREE.WebGLRenderTarget {
   const key = `${who} ${target.width} ${target.height} ${target.texture.type}`
   let rt = resolves.get(key)
   if (!rt) {
@@ -393,7 +388,28 @@ export function resolveBehind(renderer: THREE.WebGLRenderer, target: THREE.WebGL
     rt.texture.colorSpace = THREE.NoColorSpace
     resolves.set(key, rt)
   }
-  type Made = { __webglFramebuffer?: WebGLFramebuffer }
+  return rt
+}
+
+/**
+ * That texture, made now for one who knows the frame before it is drawn (the stage's hand, while the page loads): left
+ * to `resolveBehind`, it is made in the middle of the frame that first needs it. A frame without samples has none.
+ */
+export function prepareBehind(renderer: THREE.WebGLRenderer, target: THREE.WebGLRenderTarget, who: string): void {
+  if (!(target.samples > 0)) return
+  const rt = resolveTarget(target, who)
+  if (!(renderer.properties.get(rt) as Made).__webglFramebuffer) renderer.initRenderTarget(rt)
+}
+
+/**
+ * The frame as it stands in a multisampled target, resolved into a texture a shell can look through: what
+ * `copyFramebufferToTexture` gives for a target without samples. One texture per asker, size and type.
+ */
+export function resolveBehind(renderer: THREE.WebGLRenderer, target: THREE.WebGLRenderTarget, who: string): THREE.Texture | null {
+  const gl = renderer.getContext() as WebGL2RenderingContext
+  const from = (renderer.properties.get(target) as { __webglMultisampledFramebuffer?: WebGLFramebuffer }).__webglMultisampledFramebuffer
+  if (!from) return null
+  const rt = resolveTarget(target, who)
   let to = (renderer.properties.get(rt) as Made).__webglFramebuffer
   if (!to) {
     // Made here, in the middle of a frame, the first time and again after a lost context.

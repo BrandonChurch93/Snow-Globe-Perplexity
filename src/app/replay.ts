@@ -13,7 +13,7 @@ export const SCRIPT = {
   leadSeconds: 0.5,
   tailSeconds: 3,
   stirSeconds: 0.15,
-  stirShare: 0.5,
+  stirShare: 1.35,
   dragSeconds: 1.6,
   dragShare: 0.55,
   dragRise: 0.12,

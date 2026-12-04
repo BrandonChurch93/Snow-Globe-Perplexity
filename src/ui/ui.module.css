@@ -63,6 +63,26 @@
   --dim: 1;
 }
 
+/* While the view is near, the controls step back and take no press: nothing lies over the foot of the globe. A key that
+   holds one of them keeps them there (src/ui/index.ts, `AWAY`). */
+.ui[data-away]:not(:has(:focus-visible)) {
+  --dim: 0;
+  --fade: var(--away-out, 0.6s);
+}
+
+.ui[data-away]:not(:has(:focus-visible)) .bar,
+.ui[data-away]:not(:has(:focus-visible)) .bar * {
+  pointer-events: none;
+}
+
+.bar::before {
+  transition: opacity var(--fade) ease-out;
+}
+
+.ui[data-away]:not(:has(:focus-visible)) .bar::before {
+  opacity: 0;
+}
+
 .hidden {
   position: absolute;
   width: 1px;

@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
-import { ANSWER_MS, ContextWatch, MEMORY, SOON_MS, STEP_MS, WAIT_MS, drewBefore, type LossPage } from '../src/app/lost'
+import { AGAIN, ANSWER_MS, ContextWatch, MEMORY, SOON_MS, STEP_MS, WAIT_MS, bornThenLost, drewBefore, type LossPage } from '../src/app/lost'
 import { LiveSession, type LiveSim } from '../src/app/session'
 import { config } from '../src/config'
 import { copy } from '../src/copy'
+import { CSS as PRE_CSS, ID as LOADER_ID } from '../src/loader/look'
 import { barSeconds } from '../src/film/timeline'
 import { partChange, seasonDrawn, seasonShown } from '../src/shake/change'
 import { showCannot } from '../src/ui/cannot'
@@ -39,6 +40,8 @@ interface Opts {
   fetch?: boolean
   /** A fetch that throws where it is called. */
   broken?: boolean
+  /** A canvas that cannot be asked for its context: the call throws. */
+  shut?: boolean
 }
 
 /** A request the page made: of which address, how, and what the test makes of it. */
@@ -70,6 +73,8 @@ function page(o: Opts = {}) {
   const marked: (string | undefined)[] = []
   /** What listens for the network at the window, each with whether it listens once. */
   const nets: { heard: () => void; once: boolean }[] = []
+  /** What listens at the window for the page to be shown. */
+  const cached: ((e: { persisted?: boolean }) => void)[] = []
   const nav: { onLine?: unknown } = {}
   if (!('net' in o)) nav.onLine = true
   else if (o.net !== UNSAID) nav.onLine = o.net
@@ -89,7 +94,10 @@ function page(o: Opts = {}) {
 
   const canvas = {
     addEventListener: (type: string, fn: (e: Event) => void): void => void (heard[type] ??= []).push(fn),
-    getContext: (): WebGL2RenderingContext => gl,
+    getContext: (): WebGL2RenderingContext => {
+      if (o.shut) throw new Error('shut')
+      return gl
+    },
   }
   const doc = {
     visibilityState: (o.hidden ? 'hidden' : 'visible') as DocumentVisibilityState,
@@ -123,8 +131,9 @@ function page(o: Opts = {}) {
     sessionStorage: store,
     document: doc as unknown as LossPage['document'],
     navigator: nav,
-    addEventListener: (type: string, heard: () => void, how?: { once?: boolean }): void => {
-      if (type === 'online') nets.push({ heard, once: how?.once === true })
+    addEventListener: (type: string, heard: (e: { persisted?: boolean }) => void, how?: { once?: boolean }): void => {
+      if (type === 'online') nets.push({ heard: () => heard({}), once: how?.once === true })
+      else if (type === 'pageshow') cached.push(heard)
     },
     setTimeout: (over: () => void, ms: number): number => waits.push({ over, ms }),
     clearTimeout: (timer: number): void => {
@@ -173,13 +182,40 @@ function page(o: Opts = {}) {
       l.heard()
     }
   }
-  return { watch, answer, win, canvas, gl, fire, show, waits, asks, loads, reloads, reached, memory, clock, told, marked, nets, nav, online, lose: () => fire('webglcontextlost'), giveBack: () => fire('webglcontextrestored') }
+  /** The browser shows the page: out of its cache of pages (`persisted`), or as every page is shown once. */
+  const back = (persisted = true): void => {
+    for (const fn of cached) fn({ persisted })
+  }
+  return { back, watch, answer, win, canvas, gl, fire, show, waits, asks, loads, reloads, reached, memory, clock, told, marked, nets, nav, online, lose: () => fire('webglcontextlost'), giveBack: () => fire('webglcontextrestored') }
 }
 
 describe('a page whose WebGL context is taken away', () => {
   it('waits 4 s for its context and takes a second loss within 120 s of its own load for the last', () => {
     expect(WAIT_MS).toBe(4000)
     expect(SOON_MS).toBe(120_000)
+  })
+
+  it('tells the page it loads that this page loaded it: the mark stands before the window’s name, and a load that is not made leaves the name as it was (Order 680, M3)', () => {
+    expect(AGAIN).toBe('again:')
+    for (const name of ['', 'kept by the page that opened this one']) {
+      const p = page()
+      p.win.name = name
+      p.lose()
+      expect(p.win.name).toBe(name)
+      p.giveBack()
+      expect(p.loads).toHaveLength(1)
+      expect(p.win.name).toBe(AGAIN + name)
+      // No load was made: the page stays with its words, and no later load is told what is not so.
+      const q = page({ held: true })
+      q.win.name = name
+      q.lose()
+      q.giveBack()
+      expect(q.loads).toEqual([])
+      expect(q.told.cannot).toBe(1)
+      expect(q.win.name).toBe(name)
+    }
+    // The page's first script reads the mark with the same letters and gives the name back (tests/loader.test.ts).
+    expect(readFileSync('index.html', 'utf8')).toContain(`/^${AGAIN}/.test(window.name)`)
   })
 
   it('a loss and then a restore: it stands at once, asks for its context back, and loads once at the season of the still when the context is back', () => {
@@ -1069,12 +1105,13 @@ describe('the words of a page that stays on its still', () => {
     return notice('lost')
   }
 
-  /** The page's answer when it is given no WebGL2 context at all: the words go by the memory, and the throw is main's. */
+  /** The page's answer when it is given no WebGL2 context at all: the words go by the memory; main throws on for a capture page alone. */
   const refused = (p: ReturnType<typeof page>): string => {
-    expect(main.match(/showCannot\(/g)).toHaveLength(1)
+    expect(main.match(/showCannot\(/g)).toHaveLength(2)
     expect(main).toMatch(
-      / {4}const before = !capture && drewBefore\(\)\n {4}if \(before && !window\.firstStill\) window\.stillOf\?\.\(params\.season\)\n(?: {4}\/\/.*\n)* {4}if \(!capture && ui\) showCannot\(ui, before \? 'lost' : 'cannot'\)\n {4}throw e\n/,
+      / {4}const before = !capture && drewBefore\(\)\n {4}if \(before && !window\.firstStill\) window\.stillOf\?\.\(params\.season\)\n(?: {4}\/\/.*\n)* {4}const stopped = before \|\| \(!capture && !\(e instanceof NoContext\) && bornThenLost\(canvas\)\)\n(?: {4}\/\/.*\n)* {4}if \(!capture && ui\) showCannot\(ui, stopped \? 'lost' : 'cannot'\)\n(?: {4}\/\/.*\n)* {4}if \(capture\) throw e\n {4}return null\n/,
     )
+    // A page that is given no WebGL2 has the error of a canvas without a context: what it says hangs on the memory alone.
     return notice(drewBefore(p.win) ? 'lost' : 'cannot')
   }
 
@@ -1090,6 +1127,64 @@ describe('the words of a page that stays on its still', () => {
       p.lose()
       stopped(said, String(ago))
     }
+  })
+
+  it('a context that is lost at its birth: the renderer throws at its first read of it, and the page answers that in its words and throws nothing on', async () => {
+    // What the renderer does with such a context: its attributes are null (WebGL), and three reads them first.
+    const THREE = await import('three')
+    const born = { isContextLost: () => true, getContextAttributes: () => null }
+    const canvas = { addEventListener(): void {}, removeEventListener(): void {} }
+    expect(() => new THREE.WebGLRenderer({ canvas: canvas as unknown as HTMLCanvasElement, context: born as unknown as WebGL2RenderingContext })).toThrow(/alpha/)
+    // The page (src/main.ts) makes the renderer inside the one place that answers a page without a context. The error
+    // is thrown on for a capture page alone, whose tool reads it. A visitor's page has its words by then and ends on
+    // them: no error is left for the browser to log as uncaught.
+    expect(main.match(/\bthrow\b/g)).toHaveLength(1)
+    expect(main).toMatch(/\n {4}if \(capture\) throw e\n {4}return null\n {2}\}\n\}\)\(\)\n/)
+    expect(main.indexOf('return createGfx(')).toBeLessThan(main.indexOf('if (capture) throw e'))
+    // Nothing below that place runs for such a page: its script waits there for good.
+    expect(main).toContain('\nconst gfx = made ?? (await new Promise<never>(() => undefined))\n')
+    expect(main.indexOf('const gfx = made ??')).toBeLessThan(main.indexOf('loader?.begin(canvas, stay)'))
+    const waited = await Promise.race([
+      (async (made: string | null) => made ?? (await new Promise<never>(() => undefined)))(null),
+      new Promise<string>((resolve) => setTimeout(resolve, 20, 'still waiting')),
+    ])
+    expect(waited).toBe('still waiting')
+  })
+
+  it('a context that was born and then lost gets the words of a stopped drawing, and a canvas that is given no context keeps the words of a browser that cannot draw (Order 680, S1)', async () => {
+    const { createGfx, NoContext } = await import('../src/core/gl')
+    // A canvas hands out the context it holds, and a lost one says so of itself.
+    const holds = (context: { isContextLost(): boolean } | null) => ({ getContext: () => context })
+    expect(bornThenLost(holds({ isContextLost: () => true }))).toBe(true)
+    expect(bornThenLost(holds({ isContextLost: () => false }))).toBe(false)
+    expect(bornThenLost(holds(null))).toBe(false)
+    const refuses = { getContext: (): null => { throw new Error('refused') } } // prettier-ignore
+    expect(bornThenLost(refuses)).toBe(false)
+    // A canvas that is given no context at all: the maker of the renderer says so by an error of a kind of its own.
+    const none = { getContext: () => null } as unknown as HTMLCanvasElement
+    expect(() => createGfx(none, { deny: [], preserve: false })).toThrow(NoContext)
+    // A context that is lost at its birth: the error is the renderer's, not of that kind, and the canvas holds a lost context.
+    const born = { isContextLost: () => true, getContextAttributes: () => null, getExtension: () => null }
+    const lost = { getContext: () => born, addEventListener(): void {}, removeEventListener(): void {} }
+    let thrown: unknown = null
+    try {
+      createGfx(lost as unknown as HTMLCanvasElement, { deny: [], preserve: false })
+    } catch (e) {
+      thrown = e
+    }
+    expect(thrown).toBeInstanceOf(Error)
+    expect(thrown).not.toBeInstanceOf(NoContext)
+    expect(bornThenLost(lost)).toBe(true)
+    // The page chooses its words by that: a canvas without a context is not asked a second time.
+    expect(main).toContain('    const stopped = before || (!capture && !(e instanceof NoContext) && bornThenLost(canvas))\n')
+    expect(main).toContain("    if (!capture && ui) showCannot(ui, stopped ? 'lost' : 'cannot')\n")
+    expect(main.indexOf('const stopped = ')).toBeLessThan(main.indexOf('showCannot(ui, stopped'))
+    // The words are written at one other place, and there they are those of a globe that stopped: the page's last
+    // word, where none stand yet (Order 688, A1).
+    expect(main).toContain("  if (ui && document.documentElement.dataset.cannot === undefined) showCannot(ui, 'lost')\n")
+    expect(main.match(/showCannot\(/g)).toHaveLength(2)
+    expect(copy.lost).toBe('The globe stopped drawing. Reload the page to try again.')
+    expect(copy.cannot).toBe('This browser cannot draw the globe. A current Chrome, Safari, Firefox or Edge can.')
   })
 
   it('the notice comes with the page: its code is in the first script, it asks for no file of its own, and its look is set on its own elements', () => {
@@ -1132,6 +1227,81 @@ describe('the words of a page that stays on its still', () => {
     ])
     expect(words).toEqual(['max-width: 44em'])
     expect(sentences).toEqual([['display: inline-block'], ['display: inline-block']])
+  })
+
+  it('where the loader’s picture stands the notice is set in the foot of the page, in the loader’s ink and at least as large as its text, and not across the glass (Order 688, B3)', () => {
+    type Pre = { hidden: boolean; dataset: { pre?: string } } | null
+    const set = (pre: Pre, reduced = false) => {
+      const made: Part[] = []
+      const moved: unknown[][] = []
+      const asked: string[] = []
+      vi.stubGlobal('matchMedia', (q: string) => ({ matches: reduced && q === '(prefers-reduced-motion: reduce)' }))
+      vi.stubGlobal('document', {
+        createElement: () => {
+          const p = Object.assign(new Part(), { animate: (...a: unknown[]) => void moved.push(a) })
+          made.push(p)
+          return p
+        },
+        documentElement: { dataset: {} },
+        getElementById: (id: string) => (asked.push(id), pre),
+      })
+      try {
+        showCannot(new Part() as unknown as HTMLElement, 'lost')
+      } finally {
+        vi.unstubAllGlobals()
+      }
+      return { line: made[0]!.style.cssText.split('; '), moved, asked }
+    }
+    // The loader stands, counting or held: the notice is in the lower three tenths of the page, and not over its whole.
+    for (const state of ['on', 'held']) {
+      const foot = set({ hidden: false, dataset: { pre: state } })
+      // It asks for the loader's nodes by their own name.
+      expect(foot.asked).toEqual([LOADER_ID.root])
+      expect(foot.line).toContain('inset: auto 0 0 0')
+      expect(foot.line).toContain('height: 30%')
+      expect(foot.line).not.toContain('inset: 0')
+      expect(foot.line).toContain('place-items: center')
+      expect(foot.line).toContain('color: rgb(255 242 222 / 0.86)')
+      expect(foot.line).toContain('font-size: clamp(17px, min(2.5vh, 4.4vw), 21px)')
+      // It comes in as the loader's words go, and not before: once, and after their fade has all but run.
+      expect(foot.moved).toHaveLength(1)
+      expect(foot.moved[0]).toEqual([[{ opacity: 0 }, { opacity: 1 }], { duration: 520, delay: 380, easing: 'ease', fill: 'backwards' }])
+    }
+    // The loader's words go in 420 ms: that is the column's own rule in the loader's sheet, wherever the column stands
+    // (its place is the loader's own to keep, tests/loader.test.ts).
+    expect(PRE_CSS).toMatch(/\.pre-col\{[^}]*;transition:opacity 420ms ease,/)
+    // A visitor who asked for less motion has the line at once.
+    expect(set({ hidden: false, dataset: { pre: 'held' } }, true).moved).toEqual([])
+    // At least as large as the loader's text, at the three sizes of the sheets and on a low wide phone. The loader's
+    // text is 0.074 of the glass's radius between 16px and 21px, 3.975vw between 12px and 16px on an upright phone, a
+    // tenth of the radius between 13px and 17px on a low wide one (src/loader/look.ts); the radius is as measured.
+    expect(PRE_CSS).toContain('--u:clamp(16px,calc(var(--gr)*.074),21px)')
+    expect(PRE_CSS).toContain('.pre{--u:clamp(12px,3.975vw,16px);')
+    expect(PRE_CSS).toContain('.pre{--u:clamp(13px,calc(var(--gr)*.1),17px);')
+    const clamp = (lo: number, v: number, hi: number): number => Math.min(hi, Math.max(lo, v))
+    const noticeAt = (w: number, h: number): number => clamp(17, Math.min(0.025 * h, 0.044 * w), 21)
+    for (const [w, h, text] of [
+      [1280, 720, clamp(16, 0.074 * 221.2608, 21)],
+      [1920, 1080, clamp(16, 0.074 * (1080 / 3), 21)],
+      [390, 844, clamp(12, 0.03975 * 390, 16)],
+      [844, 390, clamp(13, 0.1 * (390 / 3), 17)],
+      [960, 540, clamp(13, 0.1 * (540 / 3), 17)],
+      [3840, 2160, 21],
+    ] as const) {
+      expect(noticeAt(w, h), `${w} by ${h}`).toBeGreaterThanOrEqual(text)
+    }
+    // No loader in the page, a loader that is out of sight, or one that is on its way out (the page is revealed): the
+    // notice lies where it lay, across the page, as the test above has it.
+    for (const pre of [null, { hidden: true, dataset: { pre: 'on' } }, { hidden: false, dataset: { pre: 'out' } }] as Pre[]) {
+      const glass = set(pre)
+      expect(glass.line).toContain('inset: 0')
+      expect(glass.line).toContain('font-size: 15px')
+      expect(glass.line).not.toContain('height: 30%')
+      expect(glass.moved).toEqual([])
+    }
+    // The page's callers are as they were: the place is the notice's own to find.
+    expect(main).toContain("    if (!capture && ui) showCannot(ui, stopped ? 'lost' : 'cannot')\n")
+    expect(app).toContain("      showCannot(ui, 'lost', face?.dispose(true) ?? null)\n")
   })
 
   it('where the face of the words is not in the page it is asked for so that the words are in sight while it comes, and is not asked for where it is there', () => {
@@ -1305,26 +1475,25 @@ describe('the controls of a page that stands on its still', () => {
       ['    setState(name) {\n', "      if (gone || playing !== 'live') return\n"],
       ['    setDiagnostic(view) {\n', '      if (gone) return\n'],
       ['    play(what) {\n', '      if (gone) return\n'],
-      ["  canvas.addEventListener('pointerdown', (e) => {\n", "    if (gone || playing !== 'live' || !e.isPrimary || e.button !== 0) return\n"],
       ["  window.addEventListener('keydown', (e) => {\n", '    if (gone) return\n'],
       ['  const gesture = (): void => {\n', '    if (gone) return\n'],
       ['  const still = (): void => {\n', '    if (gone) return\n'],
     ]
     for (const [head, first] of ways) begins(app, head, first)
+    // A drag begins through the app's ears of a drag (`hearDrag`, src/app/gestures.ts), which ask the app first.
+    const ears = readFileSync('src/app/gestures.ts', 'utf8')
+    expect(app).toContain("  const hand = hearDrag(canvas, drag, { open: () => !gone && playing === 'live', stirred: stir })\n")
+    begins(ears, "  canvas.addEventListener('pointerdown', (e) => {\n", '    if (!ways.open() || !e.isPrimary || e.button !== 0) return\n')
     // The bridge's two presses go through `shake`, and a drag under way is let go at the loss with its pointer.
     expect(app).toContain('    shake() {\n      if (shake(null)) engine?.tick()\n    },\n    goTo(season) {\n      if (shake(season)) engine?.tick()\n    },\n')
     const stand = app.slice(app.indexOf('    stand(): string {\n'), app.indexOf('    cannot(): void {\n'))
-    expect(stand).toContain('      pointer = -1\n      drag.up()\n')
+    expect(stand).toContain('      hand.drop()\n')
+    expect(ears).toContain('  const drop = (): void => {\n    pointer = -1\n    drag.up()\n  }\n')
     // No listener of the app is left out: every one it adds is one of these, each gated above or of the still's own placing.
     const listened = [...app.matchAll(/\b(\w+)\.addEventListener\('(\w+)', ([^,)]+)/g)].map((m) => `${m[1]} ${m[2]} ${m[3]!.trim()}`)
     expect(listened).toEqual([
       'canvas transitionend done',
       'window devicemotion onMotion',
-      'canvas pointerdown (e',
-      'canvas pointermove (e',
-      'canvas pointerup release',
-      'canvas pointercancel release',
-      'canvas lostpointercapture release',
       'window keydown (e',
       'window pointerdown (e',
       'window pointerup gesture',
@@ -1337,8 +1506,16 @@ describe('the controls of a page that stands on its still', () => {
     ])
     expect(app).toContain("  window.addEventListener('pointerdown', (e) => e.pointerType === 'mouse' && unlock(), { capture: true, passive: true })\n")
     // A move of a pointer that is not held does nothing, and none is held after the loss.
-    begins(app, "  canvas.addEventListener('pointermove', (e) => {\n", '    if (e.pointerId !== pointer) return\n')
-    begins(app, '  const release = (e: PointerEvent): void => {\n', '    if (e.pointerId !== pointer) return\n')
+    begins(ears, "  canvas.addEventListener('pointermove', (e) => {\n", '    if (e.pointerId !== pointer) return\n')
+    begins(ears, '  const release = (e: PointerEvent): void => {\n', '    if (e.pointerId === pointer) drop()\n')
+    // The ears of a drag are these five and no other, and the app's own listeners are the ones listed above.
+    expect([...ears.slice(ears.indexOf('export function hearDrag(')).matchAll(/\b(\w+)\.addEventListener\('(\w+)', ([^,)]+)/g)].map((m) => `${m[1]} ${m[2]} ${m[3]!.trim()}`)).toEqual([
+      'canvas pointerdown (e',
+      'canvas pointermove (e',
+      'canvas pointerup release',
+      'canvas pointercancel release',
+      'canvas lostpointercapture release',
+    ])
   })
 
   it('the interface is told, and nothing of it moves or answers: no press, no key, no menu, no hint, no rocking glyph', () => {
@@ -1480,5 +1657,136 @@ describe('the season of the still that a loss lays', () => {
     const late = after(w.toBeat)
     expect([late.shown, late.named]).toEqual([second, second])
     expect(late.undrawn).toBeGreaterThan(0)
+  })
+})
+
+describe('a page that is told to stay as it stands (Order 688, A1)', () => {
+  const main = readFileSync('src/main.ts', 'utf8')
+
+  it('a load that was asked for and never began: the page says its words once, loads and asks nothing more, and takes its mark from the window’s name', () => {
+    for (const name of ['', 'kept by the page that opened this one']) {
+      const p = page()
+      p.win.name = name
+      p.lose()
+      p.giveBack()
+      expect(p.loads).toHaveLength(1)
+      expect(p.win.name).toBe(AGAIN + name)
+      expect(p.told).toEqual({ stood: 1, cannot: 0 })
+      // No document begins. The hold of the loader runs out, and the page is told to stay (src/main.ts, `stay`).
+      p.watch.stop()
+      expect(p.told).toEqual({ stood: 1, cannot: 1 })
+      // No later load of this address, by the visitor's hand, is told that this page made it.
+      expect(p.win.name).toBe(name)
+      // Whatever comes after it: the context, the tab, the network, the time, the same word again.
+      p.giveBack()
+      p.lose()
+      p.show('hidden')
+      p.show('visible')
+      p.online()
+      p.back()
+      for (const w of p.waits) w.over()
+      p.watch.stop()
+      expect(p.loads).toHaveLength(1)
+      expect(p.reloads).toEqual([])
+      expect(p.asks).toEqual([])
+      expect(p.told).toEqual({ stood: 1, cannot: 1 })
+      expect(p.win.name).toBe(name)
+    }
+  })
+
+  it('a request that is in the air when the page is told to stay is given up, and its answer brings no load', async () => {
+    const p = page({ fetch: true })
+    p.lose()
+    p.giveBack()
+    expect(p.asks).toHaveLength(1)
+    expect(p.loads).toEqual([])
+    p.watch.stop()
+    expect(p.told).toEqual({ stood: 1, cannot: 1 })
+    expect((p.asks[0]!.how.signal as AbortSignal).aborted).toBe(true)
+    p.asks[0]!.answer({})
+    await Promise.resolve()
+    await Promise.resolve()
+    for (const w of p.waits) w.over()
+    expect(p.loads).toEqual([])
+    expect(p.asks).toHaveLength(1)
+    expect(p.told).toEqual({ stood: 1, cannot: 1 })
+  })
+
+  it('a page that was never told of its loss, since the loss could not be signalled: it stands and says its words at the word of its loader', () => {
+    const p = page()
+    expect(p.watch.lost).toBe(false)
+    p.watch.stop()
+    expect(p.watch.lost).toBe(true)
+    expect(p.told).toEqual({ stood: 1, cannot: 1 })
+    expect(p.waits).toEqual([])
+    expect(p.loads).toEqual([])
+    // A loss that is signalled after it finds a page that stands: nothing is waited for and nothing is loaded.
+    p.lose()
+    p.giveBack()
+    expect(p.told).toEqual({ stood: 1, cannot: 1 })
+    expect(p.waits).toEqual([])
+    expect(p.loads).toEqual([])
+    // An app that is not there yet is stood still when it comes, and the page wrote the words meanwhile (src/main.ts).
+    const q = page({ late: true })
+    q.watch.stop()
+    expect(q.told).toEqual({ stood: 0, cannot: 0 })
+    q.watch.answerWith(q.answer)
+    expect(q.told).toEqual({ stood: 1, cannot: 0 })
+    expect(q.waits).toEqual([])
+    expect(q.loads).toEqual([])
+    // An app that cannot be stood still: the words are said all the same.
+    const r = page({ late: true })
+    let said = 0
+    r.watch.answerWith({
+      stand: () => {
+        throw new Error('no still')
+      },
+      cannot: () => void said++,
+    })
+    expect(() => r.watch.stop()).not.toThrow()
+    expect(said).toBe(1)
+  })
+
+  it('a loss on a canvas that cannot be asked for its context: the listener throws nothing, and the page stands and waits as at any loss', () => {
+    const p = page({ shut: true })
+    let lost = { kept: false }
+    expect(() => (lost = p.lose())).not.toThrow()
+    expect(lost.kept).toBe(true)
+    expect(p.watch.lost).toBe(true)
+    expect(p.told).toEqual({ stood: 1, cannot: 0 })
+    expect(p.waits.map((w) => w.ms)).toEqual([WAIT_MS])
+    p.giveBack()
+    expect(p.loads).toHaveLength(1)
+  })
+
+  it('a page that the browser brings back from its cache of pages after a loss began no document: it stays and says so, and one that lost nothing is left as it is', () => {
+    const p = page()
+    p.back()
+    expect(p.watch.lost).toBe(false)
+    expect(p.told).toEqual({ stood: 0, cannot: 0 })
+    p.lose()
+    // Shown as every page is shown once, not out of that cache: the wait goes on.
+    p.back(false)
+    expect(p.told).toEqual({ stood: 1, cannot: 0 })
+    p.back()
+    expect(p.told).toEqual({ stood: 1, cannot: 1 })
+    // The wait that ran brings no load, and neither does the context when it is back.
+    for (const w of p.waits) w.over()
+    p.giveBack()
+    expect(p.loads).toEqual([])
+    expect(p.reloads).toEqual([])
+  })
+
+  it('the page hands its last word to whoever holds its loader: the watch is stopped, and the words of a globe that stopped are written where none stand', () => {
+    expect(main).toContain('\nconst stay = (): void => {\n  try {\n    context?.stop()\n  } catch {\n')
+    expect(main).toContain("  const ui = document.getElementById('ui')\n  if (ui && document.documentElement.dataset.cannot === undefined) showCannot(ui, 'lost')\n}\n")
+    expect(main).toContain('\nconst pre = loader?.begin(canvas, stay) ?? null\n')
+    expect(main).toContain('\n  if (gated && !pre) giveUp(canvas, stay)\n')
+    expect(main.indexOf('const context = visitor ? new ContextWatch(canvas) : null')).toBeLessThan(main.indexOf('const stay = '))
+    expect(main.indexOf('const stay = ')).toBeLessThan(main.indexOf('loader?.begin(canvas, stay)'))
+    // The loader takes nothing of the page's script but that word (it may name the page's types alone).
+    const loader = readFileSync('src/loader/index.ts', 'utf8')
+    expect(loader).toContain('export function begin(canvas: HTMLCanvasElement, stay?: () => void): Pre | null {')
+    expect([...loader.matchAll(/^import (type )?.* from '(\.\.\/[^']*)'$/gm)].filter((m) => !m[1]).map((m) => m[2])).toEqual([])
   })
 })
