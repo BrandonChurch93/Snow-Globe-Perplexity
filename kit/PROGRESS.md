@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 459 · 2026-12-04 08:49 UTC
+Status 460 · 2026-12-04 10:13 UTC
 
-- `out/stills/status/status-459-1.jpg`: Still 933. The fresh reader's own shot, 1170 x 2532, copied byte for byte at 12:54 AM MT out of the folder its report on Order 666 came with, taken where software draws the pictures, not drawn and not changed by me. The new pre-loader at the size of a phone held upright in the middle of the load on the commit 8c2b1f9f, the draft before the mends: winter's globe inside a thin gold ring that is open at the bottom, the number 72 of 100, the step DRAWING OFF SCREEN, SUMMER, the name SNOW GLOBE SEASONS, the headline This is not a video. and 5 lines of body words. The reader scored the look at this size 7.5 of 10 against the bar of 9. Not on main.
-- `out/stills/status/status-459-2.jpg`: Still 934. The fresh reader's own sheet, 3840 x 752, copied byte for byte at 12:54 AM MT out of the same folder, not drawn and not changed by me. The mouse wheel's three stops in winter on the commit 8c2b1f9f with the reader's labels, taken where software draws the pictures: FARTHEST with the whole globe and the row of controls under it, ONE WHEEL NOTCH IN with the globe larger and no controls, NEAREST with the glass filling the height, its top at the upper edge and the base cut off. The draft before the mends. Not on main.
-- `out/stills/status/status-459-3.jpg`: Still: summer rest hero, hd, draft
-- `out/stills/status/status-459-4.jpg`: Still: spring landed hero, hd, draft
+- `out/stills/status/status-460-1.jpg`: Still 935. The render builder's own sheet of run 2 on hosted virtual Macs, 2672 x 3472, the file as it came with its report, not drawn and not changed by me, named for this status at 2:50 AM MT. Its headline names run 47297110589 at the commit f0a93a66. 7 rows of 5 small pictures stand for the 7 loads of the page with the pre-loader that lost their picture, each under a line that names the load and says picture lost in document 1 and in document 2. The first picture of each shows the pre-loader with the bright globe, in one row the second too, the later ones the dimmed globe; one place is a grey box with the words no shot. A last row shows the ends of 5 loads that kept their picture, each a bright globe. The draft before the mends. Not on main.
+- `out/stills/status/status-460-2.jpg`: Still 936. My own cut out of that sheet at its own size, 1066 x 358, pixel for pixel, made at 2:50 AM MT: the first two pictures of its first row. Left the pre-loader over winter's bright globe with the number 1 of 100, the step FETCHING FILES and the headline This is not a video. Right winter's still, dimmed, with the line The globe stopped drawing. Reload the page to try again. Under each picture stand the sheet's own two lines and a file name. The draft before the mends. Not on main.
+- `out/stills/status/status-460-3.jpg`: Still: spring rest hero, hd, draft
+- `out/stills/status/status-460-4.jpg`: Still: winter landed hero, hd, draft
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-12-04 08:49 UTC
-clock: phase 6, tick of 85.0 minutes
-phase 6: 198.00 h used of its 12.00 h box
-allowance (after the review): 198.00 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 198.00 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-12-04 10:13 UTC
+clock: phase 6, tick of 84.3 minutes
+phase 6: 199.40 h used of its 12.00 h box
+allowance (after the review): 199.40 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 199.40 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
