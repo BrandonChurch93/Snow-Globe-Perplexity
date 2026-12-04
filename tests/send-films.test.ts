@@ -338,6 +338,28 @@ describe('the launcher of the sending: the ways', () => {
     expect(tight.calls()).toHaveLength(1)
   })
 
+  it('with --most-places 0, as the line of the page has it, each of the three ways ends STOPPED and no place is made', () => {
+    for (const [way, code] of [['new-clone', 2], ['new-out', 36], ['new-scratch', 39]] as const) {
+      const r = room([{ out: says(way, { code }), code }, { out: says('done'), code: 0 }])
+      const old = listing(r.film)
+      const a = launch(r, ['--most-places', '0'])
+      expect(a.code, way).toBe(L.EXIT.STOPPED)
+      expect(a.last[0]).toBe(`SENDER EXIT CODE: ${code}`)
+      expect(a.last[1]).toBe(jsonOf(says(way, { code })))
+      expect(a.last[2]).toMatch(new RegExp(`^STOPPED: the sender said ${way} 1 times, and the bound is 0 new places of a kind, after 1 call of the sender\\.`))
+      expect(a.out).not.toContain('PLACE: ')
+      expect(r.calls()).toHaveLength(1)
+      // no folder was made: beside the folder of the film stands the record below send and nothing else
+      expect(fs.readdirSync(r.dir).sort()).toEqual(['film', 'send'])
+      expect(listing(r.film)).toBe(old)
+      // the end stands: the same line again prints the same three lines and calls nothing
+      const again = launch(r, ['--most-places', '0'])
+      expect(again.code).toBe(L.EXIT.STOPPED)
+      expect(again.last).toEqual(a.last)
+      expect(r.calls()).toHaveLength(1)
+    }
+  })
+
   it('stop, a value that is not in the list, and a line without the field: nothing more is called, and the end stands', () => {
     for (const [way, why] of [['stop', 'the sender says stop'], ['later', 'the field way holds a value that is not in the list: "later"'], [undefined, 'the last line of JSON of the sender has no field way']] as const) {
       const out = says(way, { ok: false, code: 11, error: 'the pin is another' })
@@ -512,6 +534,28 @@ if (args[0] === 'pin' && answer.pass && expect === answer.pin) {
 }
 console.log('FAIL: ' + (answer.why ?? 'the head is not the pin'))
 process.exit(1)
+`
+const PIN_WITH_STATUS = `// the stand in for tools/handoff.mjs with what the render's tool does in its checkout: a plain git status
+import fs from 'node:fs'
+import { spawnSync } from 'node:child_process'
+const args = process.argv.slice(2)
+const answer = JSON.parse(fs.readFileSync(new URL('../pin-answer.json', import.meta.url), 'utf8'))
+const expect = args[args.indexOf('--expect') + 1]
+const status = spawnSync('git', ['status', '--porcelain'], { encoding: 'utf8' })
+fs.appendFileSync(new URL('../../pin-saw.jsonl', import.meta.url), JSON.stringify({ locks: process.env.GIT_OPTIONAL_LOCKS ?? null, status: status.status, said: status.stdout }) + '\\n')
+if (args[0] === 'pin' && answer.pass && expect === answer.pin) {
+  console.log('PASS: the head is the pin ' + expect + ', engine ' + answer.engine)
+  process.exit(0)
+}
+console.log('FAIL: ' + (answer.why ?? 'the head is not the pin'))
+process.exit(1)
+`
+const SENDER_WITH_STATUS = `// a stand in for the sender that runs a plain git status in the folder that --film names, and says what it saw
+import { spawnSync } from 'node:child_process'
+import './lib/film-parts.mjs'
+const args = process.argv.slice(2)
+const status = spawnSync('git', ['status', '--porcelain'], { cwd: args[args.indexOf('--film') + 1], encoding: 'utf8' })
+process.stdout.write(JSON.stringify({ tool: 'film-parts', word: 'send', way: 'done', locks: process.env.GIT_OPTIONAL_LOCKS ?? null, status: status.status, said: status.stdout }) + '\\n')
 `
 const git = (dir: string, args: string[], input?: string) => {
   const r = spawnSync('git', args, { cwd: dir, input, encoding: 'utf8' })
@@ -734,6 +778,85 @@ describe.skipIf(!LINUX)('the launcher of the sending, with the sender itself', (
       expect(r.noted(folder).map((n) => [n.exit, n.lineOfJson])).toEqual([[0, false], [0, false], [0, false]])
     }
   })
+
+  it('leaves the index of the checkout of the film as it is: its SHA-256 is the same before the sending and after it', () => {
+    const r = real()
+    // the folder of the film as a checkout of git, with a stand in for the word pin that does there what the
+    // render's tool does: a plain git status. A tracked file was written at another hour than the index knows, so
+    // a git status that may write reads the file again, finds it the same and writes the index anew.
+    fs.writeFileSync(path.join(r.film, '.gitignore'), '/out/\n')
+    fs.writeFileSync(path.join(r.film, 'tools', 'handoff.mjs'), PIN_WITH_STATUS)
+    git(r.film, ['init', '--quiet'])
+    git(r.film, ['config', 'core.autocrlf', 'false'])
+    git(r.film, ['add', '.gitignore', 'tools/handoff.mjs', 'pin-answer.json'])
+    git(r.film, ['-c', 'user.name=Some One', '-c', 'user.email=some.one@example.invalid', 'commit', '--quiet', '-m', 'the film'])
+    const hour = new Date('2020-01-02T03:04:05Z')
+    fs.utimesSync(path.join(r.film, 'pin-answer.json'), hour, hour)
+    const index = path.join(r.film, '.git', 'index')
+    const sha = () => createHash('sha256').update(fs.readFileSync(index)).digest('hex')
+    const before = sha()
+    const a = r.go([], r.line())
+    expect(a.code).toBe(L.EXIT.DONE)
+    expect(JSON.parse(a.last[1])).toMatchObject({ tool: 'film-parts', word: 'send', ok: true, way: 'done' })
+    const afterSending = sha()
+    // the same line again, and the receiver: nothing of it writes the index either
+    expect(r.go([], r.line()).last).toEqual(a.last)
+    const got = r.receive(JSON.parse(a.last[1]).manifestSha256, 1)
+    expect(got.sums.code).toBe(L.EXIT.DONE)
+    for (const [i, name] of NAMES.entries()) expect(got.bytes[i]?.equals(r.films.get(name) as Buffer)).toBe(true)
+    // every look at the pin ran its git status with the switch of the launcher, and none of them wrote
+    const saw = fs.readFileSync(path.join(r.dir, 'pin-saw.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l))
+    expect(saw.length).toBeGreaterThan(0)
+    for (const s of saw) expect(s).toEqual({ locks: '0', status: 0, said: '' })
+    expect([afterSending, sha()]).toEqual([before, before])
+    console.log(`MEASURED on ${process.platform}: SHA-256 of the index of the film's checkout before the sending ${before}, after it ${afterSending}, after the same line again and the receiver ${sha()}; ${saw.length} looks at the pin, each with GIT_OPTIONAL_LOCKS 0`)
+    // the control: the same stand in, called as the sender calls it but without the switch, writes the index anew
+    const env = { ...process.env }
+    delete env.GIT_OPTIONAL_LOCKS
+    const c = spawnSync(process.execPath, ['tools/handoff.mjs', 'pin', '--expect', PIN], { cwd: r.film, env, encoding: 'utf8' })
+    expect(c.status).toBe(0)
+    expect(sha()).not.toBe(before)
+    console.log(`MEASURED on ${process.platform}: the control, the same look at the pin without the switch, left the index with SHA-256 ${sha()}`)
+  })
+})
+
+describe('the launcher of the sending: no optional write of git below a call of the sender', () => {
+  it('gives every call the environment of the launcher with GIT_OPTIONAL_LOCKS 0, whatever stood there', () => {
+    expect(L.senderEnv({ PATH: 'x', Git_Optional_Locks: '1', GIT_OPTIONAL_LOCKS: '1', OTHER: 'kept' })).toEqual({ PATH: 'x', OTHER: 'kept', GIT_OPTIONAL_LOCKS: '0' })
+    expect(L.senderEnv({})).toEqual({ GIT_OPTIONAL_LOCKS: '0' })
+    expect(L.senderEnv().GIT_OPTIONAL_LOCKS).toBe('0')
+    expect((L.senderEnv() as Record<string, string | undefined>).PATH).toBe(process.env.PATH)
+  })
+
+  it('a git status that the sender runs in a checkout does not write its index anew, where one without the launcher does', () => {
+    const lay = () => {
+      const r = room([])
+      fs.writeFileSync(path.join(r.tools, 'film-parts.mjs'), SENDER_WITH_STATUS)
+      git(r.film, ['init', '--quiet'])
+      git(r.film, ['config', 'core.autocrlf', 'false'])
+      git(r.film, ['add', 'kept.txt'])
+      git(r.film, ['-c', 'user.name=Some One', '-c', 'user.email=some.one@example.invalid', 'commit', '--quiet', '-m', 'the film'])
+      const hour = new Date('2020-01-02T03:04:05Z')
+      fs.utimesSync(path.join(r.film, 'kept.txt'), hour, hour)
+      const index = path.join(r.film, '.git', 'index')
+      return { r, digest: L.senderDigest(r.tools) as string, sha: () => createHash('sha256').update(fs.readFileSync(index)).digest('hex') }
+    }
+    // the control: the stand in called without the launcher, with the switch in no shape
+    const c = lay()
+    const before = c.sha()
+    const env = { ...process.env }
+    delete env.GIT_OPTIONAL_LOCKS
+    const plain = spawnSync(process.execPath, [path.join(c.r.tools, 'film-parts.mjs'), ...c.r.line], { env, encoding: 'utf8' })
+    expect(JSON.parse(jsonOf(plain.stdout))).toMatchObject({ way: 'done', locks: null, status: 0, said: '' })
+    expect(c.sha()).not.toBe(before)
+    // through the launcher, also where the one who runs the line has set the switch the other way
+    const t = lay()
+    const old = t.sha()
+    const p = spawnSync(process.execPath, lineOf(t.r, [], t.r.line, t.digest), { env: { ...process.env, GIT_OPTIONAL_LOCKS: '1' }, encoding: 'utf8', timeout: 100_000 })
+    expect(p.status).toBe(L.EXIT.DONE)
+    expect(JSON.parse(p.stdout.trimEnd().split('\n').slice(-2)[0])).toMatchObject({ way: 'done', locks: '0', status: 0, said: '' })
+    expect(t.sha()).toBe(old)
+  })
 })
 
 describe('the launcher of the sending: the look on Windows', () => {
@@ -761,7 +884,7 @@ describe('the page SEND-THE-FILMS.md', () => {
 
   it('carries the line of the sending: the launcher, the named sender, and after the two dashes the line of the guide', () => {
     expect(lineOfPage.split('\n')).toHaveLength(1)
-    expect(lineOfPage.startsWith('node C:\\render\\snow-globe-4k\\send\\tools\\send-films.mjs run --sender-sha256 <the 64 characters> -- send ')).toBe(true)
+    expect(lineOfPage.startsWith('node C:\\render\\snow-globe-4k\\send\\tools\\send-films.mjs run --sender-sha256 <the 64 characters> --most-places 0 -- send ')).toBe(true)
     const guide = fs.readFileSync(GUIDE, 'utf8')
     const ofGuide = [...guide.matchAll(/```powershell\n([\s\S]*?)\n```/g)].map((m) => m[1]).find((b) => b.includes('film-parts.mjs send')) as string
     // the line of the guide, word for word, from its word send on; the page adds one switch at its end, the minutes of a call
@@ -798,6 +921,26 @@ describe('the page SEND-THE-FILMS.md', () => {
     // the page names the three exit codes of the launcher and no code of the sender
     expect(page).not.toMatch(/\bcode (3[19]|15|23|11|2)\b/)
     expect(page).not.toMatch(/[\u2014!]/)
+  })
+
+  it('has the PC run one line and no other, in the usual place alone, and nothing further at STOPPED', () => {
+    // the line of the page makes no new place: each of the three ways that ask for one ends STOPPED on the PC
+    expect(lineOfPage.split(' --most-places 0 ')).toHaveLength(2)
+    expect(lineOfPage.indexOf(' --most-places 0 ')).toBeLessThan(lineOfPage.indexOf(' -- '))
+    for (const words of [
+      'Of the commit in `C:\\render\\snow-globe-4k\\send` you run the one line of this page and nothing else: no other tool of that folder, no test and no script.',
+      '`new-clone`, `new-out`, `new-scratch`: `STOPPED`, because the line of this page carries `--most-places 0`.',
+      'the line calls nothing more by itself, and you run nothing further.',
+      'At `STOPPED` you run nothing further.',
+      'Do not follow a printed line.',
+      'such as one with the word `check` or the word `pin`',
+      'Do not mend anything by hand: no file, no folder and no setting.',
+      'Do not raise `--minutes`, and change no other number of the line',
+      'gets `GIT_OPTIONAL_LOCKS=0` from the line itself',
+    ])
+      expect(page, words).toContain(words)
+    // the page sends nobody to make a place by hand or by another line
+    expect(page).not.toContain('the line makes a new one beside it by itself')
   })
 })
 
@@ -864,7 +1007,7 @@ describe('the hosted proof of the sending', () => {
     const rows = [...[...shell.matchAll(/\bLine '([a-z0-9-]+)'/g)].map((m) => m[1]), ...[...program.matchAll(/await run\('([a-z0-9-]+)'/g)].map((m) => m[1])]
     expect(new Set(rows).size).toBe(rows.length)
     expect([...wanted(cases)].sort()).toEqual([...rows].sort())
-    for (const name of ['case-stop', 'case-no-json', 'case-new-clone-file', 'case-new-clone-mark', 'case-wait', 'case-out-of-time', 'case-hard-end']) expect(rows).toContain(name)
+    for (const name of ['case-stop', 'case-no-json', 'case-new-clone-file', 'case-new-clone-mark', 'case-new-clone-stopped', 'case-wait', 'case-out-of-time', 'case-hard-end', 'case-index-kept']) expect(rows).toContain(name)
     expect(shell.trimEnd().split('\n').slice(-2)).toEqual(["Note 'the flow ran to its end'", 'exit 0'])
     expect(cases).toContain('stage-zero-verdict.mjs" "$RUNNER_TEMP/proof-out" windows-send-cases "$PROOF_EXPECT"')
   })

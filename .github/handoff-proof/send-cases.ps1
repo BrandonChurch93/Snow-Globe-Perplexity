@@ -2,8 +2,9 @@
 # page: the launcher of the sending with the sender itself, on a film that this job lays, with a bare folder of the
 # machine in the place of GitHub. The whole sending is run once as a line of PowerShell, with the two dashes and the
 # quoted words that the line of the page has, and again while its exit code is 3. The other cases are begun by
-# send-cases.mjs, which writes a row for each: stop, no line of JSON, new-clone twice, wait, a call out of time,
-# and a hard end. What stands in for the real job is named in the notes as A SUBSTITUTION OF THE PROOF.
+# send-cases.mjs, which writes a row for each: stop, no line of JSON, new-clone twice with a higher bound of new
+# places and once with the 0 of the page, wait, a call out of time, a hard end, and the index of the film's checkout
+# before and after. What stands in for the real job is named in the notes as A SUBSTITUTION OF THE PROOF.
 $Help = $PSScriptRoot
 . (Join-Path $Help 'proof.ps1')
 $Base = 'C:\render\send-cases'

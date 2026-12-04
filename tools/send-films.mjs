@@ -24,6 +24,8 @@ const USAGE = `${L.NAME} ${L.VERSION}: the launcher of the sending.
         No whole last line of JSON, a hard end, or a call that the launcher ends after ${B.callSeconds} s with its
         whole tree: the same line again, at most ${B.silentRunning} times running without a line of JSON and at most ${B.lateRunning} times
         running at the time limit.
+        Every call of the sender gets GIT_OPTIONAL_LOCKS=0 from the launcher, so that no git status below it
+        writes the index of a checkout anew.
         After every call it looks until no process that the call started lives.
         It runs only the sender whose digest --sender-sha256 names, and looks before every call.
 

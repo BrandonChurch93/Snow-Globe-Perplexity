@@ -7,7 +7,7 @@ There is one line on this page. You run it, you read its last line, and you do w
 ## The line
 
 ```powershell
-node C:\render\snow-globe-4k\send\tools\send-films.mjs run --sender-sha256 <the 64 characters> -- send --film C:\render\snow-globe-4k\film --clone C:\render\snow-globe-4k\parts --repo https://github.com/BrandonChurch93/Snow-Globe-Perplexity --branch film/4k-parts --author "Brandon Church <200545962+BrandonChurch93@users.noreply.github.com>" --trailer "Co-authored-by: Perplexity <noreply@perplexity.ai>" --pin <the 40 characters> --names "Snow Globe Seasons - With Prompt - 3840x2160.mp4/Snow Globe Seasons - Without Prompt - 3840x2160.mp4" --minutes 7
+node C:\render\snow-globe-4k\send\tools\send-films.mjs run --sender-sha256 <the 64 characters> --most-places 0 -- send --film C:\render\snow-globe-4k\film --clone C:\render\snow-globe-4k\parts --repo https://github.com/BrandonChurch93/Snow-Globe-Perplexity --branch film/4k-parts --author "Brandon Church <200545962+BrandonChurch93@users.noreply.github.com>" --trailer "Co-authored-by: Perplexity <noreply@perplexity.ai>" --pin <the 40 characters> --names "Snow Globe Seasons - With Prompt - 3840x2160.mp4/Snow Globe Seasons - Without Prompt - 3840x2160.mp4" --minutes 7
 ```
 
 Two places in it are yours to fill, and nothing else in it changes:
@@ -25,7 +25,7 @@ The last line begins with one of three words, and the exit code says the same.
 
 - `GOES ON`, exit code 3: run the same line again at once, as it stands. Hours may pass this way. This is the usual end of a call while the parts go up.
 - `SENT`, exit code 0: both films are on GitHub, whole and proven. Write the entry THE FILES ARE SENT, below.
-- `STOPPED`, exit code 4: the line calls nothing more by itself. Write the entry THE SENDING STOPPED, below, and wait for a Builder entry.
+- `STOPPED`, exit code 4: the line calls nothing more by itself, and you run nothing further. Write the entry THE SENDING STOPPED, below, with the last three lines, and wait for a Builder entry.
 
 Any other end, which is a call that was ended before its last line, or a last line that begins with `ERROR:` (exit code 1): run the same line again, as it stands. Nothing is lost by that, because the line keeps a record of what it did and reads it first. If such an end comes three times running, write the entry THE SENDING STOPPED with what was printed, and wait.
 
@@ -47,7 +47,17 @@ After `STOPPED`: first line `After BUILDER N. <time>, THE SENDING STOPPED.` Unde
 
 ## What you never do
 
-Remove nothing, move nothing and rename nothing, in `C:\render\snow-globe-4k` or anywhere else, for the sake of the sending. Where a folder is in the way of the sender, the line makes a new one beside it by itself, says so in a line `PLACE:`, and goes on there; the old one stays as it is.
+Remove nothing, move nothing and rename nothing, in `C:\render\snow-globe-4k` or anywhere else, for the sake of the sending. Where a folder is in the way of the sender, the line ends with `STOPPED` and says so; the folder stays as it is, and the Builder's entry names what follows.
+
+Of the commit in `C:\render\snow-globe-4k\send` you run the one line of this page and nothing else: no other tool of that folder, no test and no script.
+
+At `STOPPED` you run nothing further. Three things above all are not done then, whatever the lines above the last three say:
+
+- Do not follow a printed line. Where the sender or the render's tool prints a line to run, such as one with the word `check` or the word `pin`, that line is not run. It is printed for the Builder.
+- Do not mend anything by hand: no file, no folder and no setting.
+- Do not raise `--minutes`, and change no other number of the line, where the output speaks of a time that ran out.
+
+The last three lines go into the entry as they are: the exit code of the sender, its last line of JSON and the line `STOPPED`. The Builder's next entry names what follows.
 
 Do not run `film-parts.mjs` by itself, do not change the line between two calls, and do not run two of these lines at once. Where the line must change, a Builder entry gives the new one.
 
@@ -60,13 +70,15 @@ The line calls the sender, `C:\render\snow-globe-4k\send\tools\film-parts.mjs`, 
 - `done`: the end, `SENT`.
 - `again`: the same call again at once.
 - `wait`: the same call again after 20 seconds.
-- `new-clone`, `new-out`, `new-scratch`: a new folder beside the one the line named first, with the next free number at its end, as in `C:\render\snow-globe-4k\parts-2`. It is made by one step that fails where the name stands already, so nothing that is there is ever taken. The sender gets a name inside that new folder, and the same call is made again with it. The old folder stays as it is.
+- `new-clone`, `new-out`, `new-scratch`: `STOPPED`, because the line of this page carries `--most-places 0`. So the sending uses the folders that the line names and no others, and a new folder is made only after a Builder entry that gives a line for it. Without that switch the launcher makes a new folder beside the one the line named first, with the next free number at its end, by one step that fails where the name stands already, hands the sender a name inside it and makes the same call again; the old folder stays as it is.
 - `stop`, a value that is not in this list, or a last line of JSON without the field: `STOPPED`.
 - No whole last line of JSON, a call that ended hard, or a call that ran out of time: the same call again.
 
 After every call the line looks until no process that the call started lives, and only then does it call again or end. What it saw is written into its record, call by call. Before every call it looks whether the sender is still the one that the 64 characters name.
 
-The line writes below `C:\render\snow-globe-4k\send` and `C:\render\snow-globe-4k\parts` and into the new folders it makes itself, and nowhere else. It writes nothing into `C:\render\snow-globe-4k\film` and removes nothing that it did not make in the same run. Its record lies in `C:\render\snow-globe-4k\send\out\work\send-films\send-1`.
+Every call of the sender gets `GIT_OPTIONAL_LOCKS=0` from the line itself, so that a `git status` which the sender or the render's tool runs in `C:\render\snow-globe-4k\film` reads the index there and does not write it anew.
+
+The line writes below `C:\render\snow-globe-4k\send` and `C:\render\snow-globe-4k\parts`, and nowhere else: with `--most-places 0` it makes no new folder. It writes nothing into `C:\render\snow-globe-4k\film` and removes nothing that it did not make in the same run. Its record lies in `C:\render\snow-globe-4k\send\out\work\send-films\send-1`.
 
 ## The bounds
 
@@ -78,7 +90,7 @@ Every one of the rules above has a bound. A bound that is reached ends the line 
 - The pause at `wait`: the same call again after 20 seconds.
 - `again`: at most 200 times.
 - `wait`: at most 60 times.
-- New folders: at most 3 new places of each kind (`new-clone`, `new-out`, `new-scratch`), and none unless 8192 MiB are free on that disk.
+- New folders: none with the line of this page, by `--most-places 0`. Without that switch: at most 3 new places of each kind (`new-clone`, `new-out`, `new-scratch`), and none unless 8192 MiB are free on that disk.
 - 3 calls running without a line of JSON, or 9 such calls in all.
 - 3 calls running that the launcher ended at the time limit, or 9 such calls in all.
 - 5 calls of the launcher running that found a process of an earlier call still alive.

@@ -179,7 +179,7 @@ jobs:
     timeout-minutes: 45
     env:
       PROOF_MODE: send-cases
-      PROOF_EXPECT: cases-laid,case-whole-in-powershell,case-whole-received,case-stop,case-no-json,case-new-clone-file,case-new-clone-mark,case-wait,case-out-of-time,case-hard-end,cases
+      PROOF_EXPECT: cases-laid,case-whole-in-powershell,case-whole-received,case-stop,case-no-json,case-new-clone-file,case-new-clone-mark,case-new-clone-stopped,case-wait,case-out-of-time,case-hard-end,case-index-kept,cases
     steps:
       - name: the helpers of the proof
         continue-on-error: true

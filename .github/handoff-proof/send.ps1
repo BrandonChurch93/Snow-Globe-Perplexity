@@ -13,6 +13,10 @@ $Send = "$Root\send"
 $SendRecord = "$Send\out\work\send-films"
 $ToolsOfTheRun = Join-Path (Split-Path (Split-Path $Help -Parent) -Parent) 'tools'
 function Free-MiB { return [int][math]::Floor((Get-PSDrive -Name C).Free / 1MB) }
+# the SHA-256 of the index of the checkout of the film
+function Index-Sha {
+  try { return (Get-FileHash -Algorithm SHA256 -LiteralPath "$Film\.git\index" -ErrorAction Stop).Hash.ToLower() } catch { return 'not read' }
+}
 # every file of film\ outside node_modules, with its length and the time of its last writing
 function Film-Files {
   $all = @{}
@@ -80,8 +84,23 @@ Note 'A SUBSTITUTION OF THE PROOF: the right to push to GitHub comes from the to
 $FilmBefore = Film-Files
 $FreeBefore = Free-MiB
 Pc-Says 'say-sending-begins' @("After BUILDER $($script:B). $(Clock), THE SENDING BEGINS.") $SayLine
+# the index of the film's checkout before the sending, and whether a git status that may write would write it anew:
+# asked of a copy of the index, so that the question touches nothing of the folder of the film
+$IndexStale = 'not measured'
+try {
+  $IndexCopy = Join-Path ([System.IO.Path]::GetTempPath()) 'index-of-the-film-copy'
+  Copy-Item -LiteralPath "$Film\.git\index" -Destination $IndexCopy -Force -ErrorAction Stop
+  $copyBefore = (Get-FileHash -Algorithm SHA256 -LiteralPath $IndexCopy -ErrorAction Stop).Hash
+  $env:GIT_INDEX_FILE = $IndexCopy
+  & git -C $Film status --porcelain 2>&1 | Out-Null
+  Remove-Item Env:\GIT_INDEX_FILE -ErrorAction SilentlyContinue
+  if ((Get-FileHash -Algorithm SHA256 -LiteralPath $IndexCopy -ErrorAction Stop).Hash -ne $copyBefore) { $IndexStale = 'yes' } else { $IndexStale = 'no' }
+} catch {}
+Remove-Item Env:\GIT_INDEX_FILE -ErrorAction SilentlyContinue
+$IndexBefore = Index-Sha
 $sendSeconds = Timed { Line 'send' '0' $TheLine '(?m)^SENT: ' }
 $SendCode = $script:LastCode
+$IndexSent = Index-Sha
 $Out = @($script:LastOut | Where-Object { $_.Trim() })
 $Last3 = @($Out | Select-Object -Last 3)
 $Json = $null
@@ -107,6 +126,14 @@ if (($Again -join "`n") -ne ($Last3 -join "`n") -or $CallsAfter.Count -ne $Calls
   Note "PROBLEM: the same line run again did not print the same last three lines with no new call of the sender ($($Calls.Count) calls before, $($CallsAfter.Count) after)"
 } else {
   Note "MEASURED: the same line run again printed the same last three lines, word for word, and called the sender no more ($($Calls.Count) calls in the record before and after)"
+}
+
+# the index of the film's checkout after the sending and after the same line again
+$IndexAfter = Index-Sha
+if ($IndexBefore -notmatch '^[0-9a-f]{64}$' -or $IndexSent -ne $IndexBefore -or $IndexAfter -ne $IndexBefore) {
+  Note "PROBLEM: the index of the checkout of the film, $Film\.git\index, is not the same after the sending as before it: SHA-256 $IndexBefore before the sending, $IndexSent after it, $IndexAfter after the same line again"
+} else {
+  Note "MEASURED: the index of the checkout of the film, $Film\.git\index, has the SHA-256 $IndexBefore before the sending, $IndexSent after it and $IndexAfter after the same line again: equal. Would a git status that may write have written it anew before the sending, asked of a copy of the index outside the folder of the film: $IndexStale"
 }
 
 # what the sending left: the record, the room, the folder of the film, the processes

@@ -14,6 +14,10 @@
 // A call that leaves no whole last line of JSON, that is ended hard, or that the launcher ends at its time limit:
 // the same line again. Every one of these has a bound (BOUNDS below), and a bound that is reached is STOPPED.
 //
+// NO OPTIONAL WRITE OF GIT. Every call of the sender gets GIT_OPTIONAL_LOCKS=0 in its environment from the launcher
+// itself. So a git status that the sender, or a tool that the sender starts, runs in a checkout it only reads (the
+// check of the pin in the folder of the film) reads the index there and does not write it anew.
+//
 // ONE CALL OF THE LAUNCHER IS SHORT. The program that runs its line gives a line ten minutes, so one call begins a
 // call of the sender only in its first seconds and ends with one of three words: GOES ON (run the same line
 // again), SENT or STOPPED. What it counted stands in its record, below the folder send, so the bounds hold over all
@@ -29,7 +33,7 @@ import { spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 
 export const NAME = 'send-films'
-export const VERSION = '1.0.0'
+export const VERSION = '1.0.1'
 export const WAYS = ['done', 'again', 'wait', 'new-clone', 'new-out', 'new-scratch', 'stop']
 export const EXIT = { DONE: 0, ERROR: 1, GOES_ON: 3, STOPPED: 4 }
 /** The switch of the sender that each new place belongs to. */
@@ -395,6 +399,14 @@ async function untilGone(watch, tree, treeMs, endNow) {
   return named(alive)
 }
 
+/** The environment of a call of the sender: that of the launcher, with no optional write of git below it. */
+export function senderEnv(env = process.env) {
+  const out = {}
+  for (const [k, v] of Object.entries(env)) if (k.toUpperCase() !== 'GIT_OPTIONAL_LOCKS' && v !== undefined) out[k] = v
+  out.GIT_OPTIONAL_LOCKS = '0'
+  return out
+}
+
 /**
  * One call of the sender: started, watched, ended at its limit where it does not end by itself, and waited for
  * until no process of its tree lives.
@@ -403,7 +415,7 @@ async function callSender({ node, script, args, limitMs, treeMs, onSpawn }) {
   const began = Date.now()
   const outs = []
   const errs = []
-  const child = spawn(node, [script, ...args], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, detached: !WIN })
+  const child = spawn(node, [script, ...args], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, detached: !WIN, env: senderEnv() })
   child.stdout.on('data', (d) => outs.push(d))
   child.stderr.on('data', (d) => errs.push(d))
   let result = null
