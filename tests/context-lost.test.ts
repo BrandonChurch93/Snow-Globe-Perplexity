@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
-import { ANSWER_MS, ContextWatch, MEMORY, SOON_MS, STEP_MS, WAIT_MS, drewBefore, type LossPage } from '../src/app/lost'
+import { AGAIN, ANSWER_MS, ContextWatch, MEMORY, SOON_MS, STEP_MS, WAIT_MS, drewBefore, type LossPage } from '../src/app/lost'
 import { LiveSession, type LiveSim } from '../src/app/session'
 import { config } from '../src/config'
 import { copy } from '../src/copy'
@@ -180,6 +180,29 @@ describe('a page whose WebGL context is taken away', () => {
   it('waits 4 s for its context and takes a second loss within 120 s of its own load for the last', () => {
     expect(WAIT_MS).toBe(4000)
     expect(SOON_MS).toBe(120_000)
+  })
+
+  it('tells the page it loads that this page loaded it: the mark stands before the window’s name, and a load that is not made leaves the name as it was (Order 680, M3)', () => {
+    expect(AGAIN).toBe('again:')
+    for (const name of ['', 'kept by the page that opened this one']) {
+      const p = page()
+      p.win.name = name
+      p.lose()
+      expect(p.win.name).toBe(name)
+      p.giveBack()
+      expect(p.loads).toHaveLength(1)
+      expect(p.win.name).toBe(AGAIN + name)
+      // No load was made: the page stays with its words, and no later load is told what is not so.
+      const q = page({ held: true })
+      q.win.name = name
+      q.lose()
+      q.giveBack()
+      expect(q.loads).toEqual([])
+      expect(q.told.cannot).toBe(1)
+      expect(q.win.name).toBe(name)
+    }
+    // The page's first script reads the mark with the same letters and gives the name back (tests/loader.test.ts).
+    expect(readFileSync('index.html', 'utf8')).toContain(`/^${AGAIN}/.test(window.name)`)
   })
 
   it('a loss and then a restore: it stands at once, asks for its context back, and loads once at the season of the still when the context is back', () => {

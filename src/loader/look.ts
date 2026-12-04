@@ -37,6 +37,8 @@ export const WORDS = {
   thanks: 'Thank you for your patience.',
   /** Beside the number: what it counts to. */
   of: '/ 100',
+  /** Under the step, on a load the page made by itself after its picture was lost (src/app/lost.ts), and on no other. */
+  again: 'Picking up again after a short interruption.',
 } as const
 
 /**
@@ -130,6 +132,8 @@ export const CSS = `
 .pre-num b{display:block;min-width:1.7em;text-align:right;font-weight:inherit}
 .pre-num span{margin-left:.62em;font-size:.3em;font-weight:500;letter-spacing:.18em;color:rgb(${INK}/.66)}
 .pre-step{margin-top:.62em;padding-left:.22em;min-height:1.3em;font-size:.75em;line-height:1.3;font-weight:500;letter-spacing:.22em;text-transform:uppercase;white-space:nowrap;color:rgb(255 214 170)}
+.pre-again{display:none;margin-top:.55em;font-size:max(.9em,12px);line-height:1.3;color:rgb(${INK}/.86)}
+.pre[data-again] .pre-again{display:block}
 .pre-name{margin-top:1.5em;padding-left:.34em;font-size:.75em;line-height:1.3;font-weight:500;letter-spacing:.34em;text-transform:uppercase;color:rgb(${INK}/.66)}
 .pre-head{margin-top:.2em;font-size:var(--h);line-height:1.12;font-weight:300;letter-spacing:-.012em}
 .pre-body{margin-top:.5em;font-weight:400;color:rgb(${INK}/.86);text-wrap:balance}
@@ -229,6 +233,8 @@ export function parts(words: typeof WORDS = WORDS): Part {
           },
           // The step at work is told to a reader when it changes, after what the reader is saying, and whole.
           { tag: 'p', name: 'pre-step', id: ID.step, text: stepText('engine'), attrs: { 'aria-live': 'polite', 'aria-atomic': 'true' } },
+          // One line for a load the page made by itself: out of sight but where the loader carries the page's mark.
+          { tag: 'p', name: 'pre-again', text: words.again },
           {
             // The name and the headline are one block: on an upright phone it stands in the room above the arc.
             tag: 'div',

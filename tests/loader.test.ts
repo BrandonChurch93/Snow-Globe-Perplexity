@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ContextWatch, MEMORY, SOON_MS, WAIT_MS, type LossPage } from '../src/app/lost'
+import { AGAIN, ContextWatch, MEMORY, SOON_MS, WAIT_MS, type LossPage } from '../src/app/lost'
 import { createSoundEngine } from '../src/audio'
 import { config } from '../src/config'
 import type { AudioIndex } from '../src/core/bridge'
@@ -661,7 +661,7 @@ describe('the words', () => {
     const p = page()
     const look = build(p.doc as unknown as Document)
     const texts = (look.root as unknown as El).all().filter((e) => e.children.length === 0 && e.textContent !== '')
-    expect(texts.map((e) => plain(e.textContent))).toEqual(['0', WORDS.of, stepText('engine'), WORDS.name, WORDS.head, `${WORDS.body[0]} `, WORDS.body[1], WORDS.thanks])
+    expect(texts.map((e) => plain(e.textContent))).toEqual(['0', WORDS.of, stepText('engine'), WORDS.again, WORDS.name, WORDS.head, `${WORDS.body[0]} `, WORDS.body[1], WORDS.thanks])
     // The number and what it counts to stand in one node, over the step at work.
     const number = look.number as unknown as El
     expect(number.parent!.children.map((c) => c.textContent)).toEqual(['0', '/ 100'])
@@ -673,8 +673,8 @@ describe('the words', () => {
     const p = page()
     const root = build(p.doc as unknown as Document).root as unknown as El
     const column = root.all().find((e) => e.className === 'pre-col')!
-    expect(column.children.map((c) => c.className)).toEqual(['pre-num', 'pre-step', 'pre-top', 'pre-body', 'pre-thanks'])
-    const [top, body, thanks] = column.children.slice(2) as [El, El, El]
+    expect(column.children.map((c) => c.className)).toEqual(['pre-num', 'pre-step', 'pre-again', 'pre-top', 'pre-body', 'pre-thanks'])
+    const [top, body, thanks] = column.children.slice(3) as [El, El, El]
     // The first row is the headline, under the name of the piece.
     expect(top.children.map((c) => [c.className, c.textContent])).toEqual([
       ['pre-name', WORDS.name],
@@ -692,6 +692,55 @@ describe('the words', () => {
     const sheet = CSS.replace(/@media[\s\S]*$/, '')
     expect(/\.pre-body\{([^}]*)\}/.exec(sheet)?.[1]).toContain('text-wrap:balance')
     expect(sheet).not.toMatch(/white-space:pre/)
+  })
+
+  it('says on a load the page made by itself after a loss that it is one: the owner’s line, under the step, from the first paint, and on no other load (Order 680, M3)', () => {
+    expect(WORDS.again).toBe('Picking up again after a short interruption.')
+    const p = page()
+    const root = build(p.doc as unknown as Document).root as unknown as El
+    const line = root.all().find((e) => e.className === 'pre-again')!
+    expect(line.tag).toBe('p')
+    expect(line.textContent).toBe('Picking up again after a short interruption.')
+    expect(loaderHtml()).toContain('<p class="pre-again">Picking up again after a short interruption.</p>')
+    // One line, right under the step, which stands under the number: in the loader's face and the ink of its sentences.
+    const column = line.parent!
+    expect(column.children.indexOf(line)).toBe(column.children.findIndex((c) => c.className === 'pre-step') + 1)
+    const sheet = CSS.replace(/@media[\s\S]*$/, '')
+    const rule = /\.pre-again\{([^}]*)\}/.exec(sheet)?.[1] ?? ''
+    expect(rule).toMatch(/^display:none;/)
+    expect(rule).not.toMatch(/font-family|font:/)
+    expect(rule).toContain(/\.pre-body\{[^}]*(color:[^;}]*)/.exec(sheet)![1]!)
+    // Out of sight on every load but that one, and there in every state of the loader: nothing takes it out again.
+    expect(CSS.match(/\.pre-again/g)).toHaveLength(2)
+    expect(sheet).toContain('.pre[data-again] .pre-again{display:block}')
+    // The mark is set by the page's first script, before the first paint, from what the page before wrote in front of
+    // the window's name (src/app/lost.ts); the name is given back as it was. The loader's script sets none.
+    const source = read('index.html')
+    const line0 = "if (/^again:/.test(window.name)) pre.dataset.again = window.name = window.name.slice(6)"
+    expect(source.split(line0)).toHaveLength(2)
+    expect(source.indexOf(line0)).toBeGreaterThan(source.indexOf("var pre = document.getElementById('pre')"))
+    expect(source.indexOf(line0)).toBeLessThan(source.indexOf('document.fonts.load('))
+    expect(AGAIN).toHaveLength(6)
+    const first = new Function('window', 'pre', line0) as (w: { name?: string }, pre: { dataset: Record<string, string> }) => void
+    for (const [name, after, marked] of [
+      [AGAIN, '', true],
+      [`${AGAIN}kept`, 'kept', true],
+      ['', '', false],
+      ['kept', 'kept', false],
+      [`kept ${AGAIN}`, `kept ${AGAIN}`, false],
+    ] as const) {
+      const w = { name }
+      const pre = { dataset: {} as Record<string, string> }
+      first(w, pre)
+      expect(w.name, name).toBe(after)
+      expect('again' in pre.dataset, name).toBe(marked)
+    }
+    const none: { name?: string } = {}
+    first(none, { dataset: {} })
+    expect(none.name).toBeUndefined()
+    for (const file of LOADER_FILES) expect(read(file), file).not.toMatch(/dataset\.again|data-again'|window\.name/)
+    // Nothing else about the loss is said there.
+    expect(loaderHtml()).not.toMatch(/lost|loss|stopped|reload|sorry/i)
   })
 
   it('binds the first word of a sentence and each short word to the word after it, and changes no letter', () => {

@@ -21,6 +21,12 @@ export const WAIT_MS = 4000
 export const SOON_MS = 120_000
 /** Where the time of that load is kept: it lives through a load, belongs to this tab alone and goes with it. */
 export const MEMORY = 'globe:loaded-after-loss'
+/**
+ * How the page that is loaded next is told, before its first paint, that this page loaded it: the mark stands before the
+ * window's name, which lives through a load of the same page. That page's first script reads it, shows the loader's line
+ * for such a load and gives the name back as it was (index.html). The note above is not named there (Order 579, 2 l).
+ */
+export const AGAIN = 'again:'
 /** How long the request that the page makes right before its load is given to be answered. */
 export const ANSWER_MS = 4000
 /** From one such request to the next, while none is answered and the page is shown. */
@@ -42,6 +48,8 @@ export interface LossAnswer {
 
 export interface LossPage {
   location: Pick<Location, 'href' | 'replace' | 'reload'>
+  /** The window's name. It lives through a load of the same page. */
+  name?: string
   sessionStorage: Pick<Storage, 'getItem' | 'setItem'>
   document: Pick<Document, 'visibilityState' | 'addEventListener'>
   /** What the browser says of the network. Only a plain `false` is no network: a browser that does not say is taken to be on one. */
@@ -390,13 +398,17 @@ export class ContextWatch {
 
   /** The mark is written and the load is made. Whatever stands in the way of either leaves the page with its words. */
   private load(): void {
+    const name = this.page.name
     try {
       this.page.sessionStorage.setItem(MEMORY, String(this.now()))
+      this.page.name = AGAIN + (name ?? '')
       const to = new URL(this.page.location.href)
       to.searchParams.set('season', this.season ?? '')
       if (to.href === this.page.location.href) this.page.location.reload()
       else this.page.location.replace(to.href)
     } catch {
+      // No load was made: the name is as it was.
+      this.page.name = name
       this.stay()
     }
   }
