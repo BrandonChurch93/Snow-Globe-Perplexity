@@ -4,6 +4,7 @@ import { AGAIN, ANSWER_MS, ContextWatch, MEMORY, SOON_MS, STEP_MS, WAIT_MS, born
 import { LiveSession, type LiveSim } from '../src/app/session'
 import { config } from '../src/config'
 import { copy } from '../src/copy'
+import { CSS as PRE_CSS, ID as LOADER_ID } from '../src/loader/look'
 import { barSeconds } from '../src/film/timeline'
 import { partChange, seasonDrawn, seasonShown } from '../src/shake/change'
 import { showCannot } from '../src/ui/cannot'
@@ -1226,6 +1227,79 @@ describe('the words of a page that stays on its still', () => {
     ])
     expect(words).toEqual(['max-width: 44em'])
     expect(sentences).toEqual([['display: inline-block'], ['display: inline-block']])
+  })
+
+  it('where the loader’s picture stands the notice is set in the foot of the page, in the loader’s ink and at least as large as its text, and not across the glass (Order 688, B3)', () => {
+    type Pre = { hidden: boolean; dataset: { pre?: string } } | null
+    const set = (pre: Pre, reduced = false) => {
+      const made: Part[] = []
+      const moved: unknown[][] = []
+      const asked: string[] = []
+      vi.stubGlobal('matchMedia', (q: string) => ({ matches: reduced && q === '(prefers-reduced-motion: reduce)' }))
+      vi.stubGlobal('document', {
+        createElement: () => {
+          const p = Object.assign(new Part(), { animate: (...a: unknown[]) => void moved.push(a) })
+          made.push(p)
+          return p
+        },
+        documentElement: { dataset: {} },
+        getElementById: (id: string) => (asked.push(id), pre),
+      })
+      try {
+        showCannot(new Part() as unknown as HTMLElement, 'lost')
+      } finally {
+        vi.unstubAllGlobals()
+      }
+      return { line: made[0]!.style.cssText.split('; '), moved, asked }
+    }
+    // The loader stands, counting or held: the notice is in the lower three tenths of the page, and not over its whole.
+    for (const state of ['on', 'held']) {
+      const foot = set({ hidden: false, dataset: { pre: state } })
+      // It asks for the loader's nodes by their own name.
+      expect(foot.asked).toEqual([LOADER_ID.root])
+      expect(foot.line).toContain('inset: auto 0 0 0')
+      expect(foot.line).toContain('height: 30%')
+      expect(foot.line).not.toContain('inset: 0')
+      expect(foot.line).toContain('place-items: center')
+      expect(foot.line).toContain('color: rgb(255 242 222 / 0.86)')
+      expect(foot.line).toContain('font-size: clamp(17px, min(2.5vh, 4.4vw), 21px)')
+      // It comes in as the loader's words go, and not before: once, and after their fade has all but run.
+      expect(foot.moved).toHaveLength(1)
+      expect(foot.moved[0]).toEqual([[{ opacity: 0 }, { opacity: 1 }], { duration: 520, delay: 380, easing: 'ease', fill: 'backwards' }])
+    }
+    expect(PRE_CSS).toContain('.pre-col{position:absolute;left:var(--gx);top:calc(var(--gy) + var(--gr) - .7em);width:min(45em,calc(100% - 3em));transform:translateX(-50%);transition:opacity 420ms ease,')
+    // A visitor who asked for less motion has the line at once.
+    expect(set({ hidden: false, dataset: { pre: 'held' } }, true).moved).toEqual([])
+    // At least as large as the loader's text, at the three sizes of the sheets and on a low wide phone. The loader's
+    // text is 0.074 of the glass's radius between 16px and 21px, 3.975vw between 12px and 16px on an upright phone, a
+    // tenth of the radius between 13px and 17px on a low wide one (src/loader/look.ts); the radius is as measured.
+    expect(PRE_CSS).toContain('--u:clamp(16px,calc(var(--gr)*.074),21px)')
+    expect(PRE_CSS).toContain('.pre{--u:clamp(12px,3.975vw,16px);')
+    expect(PRE_CSS).toContain('.pre{--u:clamp(13px,calc(var(--gr)*.1),17px);')
+    const clamp = (lo: number, v: number, hi: number): number => Math.min(hi, Math.max(lo, v))
+    const noticeAt = (w: number, h: number): number => clamp(17, Math.min(0.025 * h, 0.044 * w), 21)
+    for (const [w, h, text] of [
+      [1280, 720, clamp(16, 0.074 * 221.2608, 21)],
+      [1920, 1080, clamp(16, 0.074 * (1080 / 3), 21)],
+      [390, 844, clamp(12, 0.03975 * 390, 16)],
+      [844, 390, clamp(13, 0.1 * (390 / 3), 17)],
+      [960, 540, clamp(13, 0.1 * (540 / 3), 17)],
+      [3840, 2160, 21],
+    ] as const) {
+      expect(noticeAt(w, h), `${w} by ${h}`).toBeGreaterThanOrEqual(text)
+    }
+    // No loader in the page, a loader that is out of sight, or one that is on its way out (the page is revealed): the
+    // notice lies where it lay, across the page, as the test above has it.
+    for (const pre of [null, { hidden: true, dataset: { pre: 'on' } }, { hidden: false, dataset: { pre: 'out' } }] as Pre[]) {
+      const glass = set(pre)
+      expect(glass.line).toContain('inset: 0')
+      expect(glass.line).toContain('font-size: 15px')
+      expect(glass.line).not.toContain('height: 30%')
+      expect(glass.moved).toEqual([])
+    }
+    // The page's callers are as they were: the place is the notice's own to find.
+    expect(main).toContain("    if (!capture && ui) showCannot(ui, stopped ? 'lost' : 'cannot')\n")
+    expect(app).toContain("      showCannot(ui, 'lost', face?.dispose(true) ?? null)\n")
   })
 
   it('where the face of the words is not in the page it is asked for so that the words are in sight while it comes, and is not asked for where it is there', () => {
