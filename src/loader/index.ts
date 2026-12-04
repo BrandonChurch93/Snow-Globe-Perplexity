@@ -75,7 +75,7 @@ export interface Pre {
   attach(deps: Attached): void
 }
 
-type Phase = 'first' | 'sight' | 'picture' | 'make' | 'last' | 'probe' | 'settle' | 'open' | 'over'
+type Phase = 'first' | 'sight' | 'picture' | 'make' | 'last' | 'probe' | 'settle' | 'shown' | 'open' | 'over'
 
 /** A load that has asked and hears no byte for this long is not waited for. */
 const SILENT_MS = 20_000
@@ -90,6 +90,13 @@ const WORKER_FRAMES = 12
 const WORKER_MS = 3000
 /** A page with a level named in its address has no probe, and one at the last level has none left: it opens once it has drawn this many frames whole. */
 const NAMED_FRAMES = 3
+/** How long the whole number stands before the loader begins to go: long enough to be read. */
+export const HOLD_MS = 600
+/**
+ * The frames that are drawn with the canvas let in before the loader begins to go. The first of them is drawn and shown
+ * under the loader; the second finds it on the screen.
+ */
+export const LIVE_FRAMES = 2
 /** The files the loader counts, by where they lie beside the page, and those of them that are the sound's. */
 const COUNTED = /^(assets|assets-full|audio)\//
 const SOUND = /^audio\//
@@ -158,6 +165,8 @@ export function begin(canvas: HTMLCanvasElement): Pre | null {
   const builtSets = new Set<string>()
   let raf = 0
   let unsubscribe: (() => void) | null = null
+  let letIn: () => void = () => undefined
+  const live = new Promise<void>((resolve) => (letIn = resolve))
   let admit: () => void = () => undefined
   const opened = new Promise<void>((resolve) => (admit = resolve))
   let inPictures: () => void = () => undefined
@@ -300,7 +309,9 @@ export function begin(canvas: HTMLCanvasElement): Pre | null {
   }
 
   // What is shown: the number, the arc's value for a reader, the arc itself and the step at work, each written only when it changes.
-  const paint = (whole = false): void => {
+  const paint = (all = false): void => {
+    // Once the number is whole it stays whole: nothing that is looked at after it takes it back.
+    const whole = all || at() === 'shown'
     const fraction = whole ? 1 : (progress?.fraction(deps?.params.season ?? '') ?? 0)
     const n = shownOf(fraction, whole)
     if (n !== shownNumber) {
@@ -463,6 +474,9 @@ export function begin(canvas: HTMLCanvasElement): Pre | null {
   let whole = 0
   /** The lists of triangles have been sent again since the level was last taken. */
   let sent = false
+  /** When the number became whole, and the frames drawn since with the canvas let in. */
+  let wholeAt = 0
+  let liveFrames = 0
   const sizeOf = (): string => `${canvas.width}x${canvas.height}`
   const probe = (): void => {
     if (!deps || !frames) return
@@ -514,13 +528,28 @@ export function begin(canvas: HTMLCanvasElement): Pre | null {
       })
   }
 
-  /** All of it is ready. The number is whole, the loader goes and the page is opened, in one step. */
-  const reveal = (): void => {
+  /**
+   * All of it is ready, and the frame that found it so has been drawn: the live picture is drawing. The number is whole
+   * from here on, and the canvas comes in under the loader (src/app/app.ts, `reveal`). The loader does not go yet.
+   */
+  const show = (): void => {
     if (at() !== 'probe') return
     // The controls arrive with the picture, or the page is not whole.
     if (!ui.querySelector(SHAKE)) return fail()
     progress?.set('probe', 1)
+    phase = 'shown'
     paint(true)
+    wholeAt = performance.now()
+    liveFrames = 0
+    letIn()
+  }
+
+  /**
+   * The whole number has stood its time and a live frame has been drawn and shown under the loader: the loader goes and
+   * the page is opened, in one step.
+   */
+  const reveal = (): void => {
+    if (at() !== 'shown') return
     end('open')
     admit()
   }
@@ -528,6 +557,11 @@ export function begin(canvas: HTMLCanvasElement): Pre | null {
   const onFrame = (seconds: number): void => {
     moved()
     const d = deps
+    if (at() === 'shown') {
+      // A frame drawn with the canvas let in. The one before it is on the screen by now, under the loader.
+      if (++liveFrames >= LIVE_FRAMES && performance.now() - wholeAt >= HOLD_MS) reveal()
+      return
+    }
     if (at() !== 'probe' || !d || !frames || !progress) return
     const s = d.bridge.state()
     drawn++
@@ -547,7 +581,7 @@ export function begin(canvas: HTMLCanvasElement): Pre | null {
       if (waits) return
       // Once at a level: what could not be sent then is left to the frame that shows it, as it was before.
       if (!sent && hooked && warm && warm.stale().size > 0) return settle(warm)
-      reveal()
+      show()
       return
     }
     if (!s.auto || under(d) === 0) {
@@ -639,6 +673,7 @@ export function begin(canvas: HTMLCanvasElement): Pre | null {
   const lost = (): void => end('over')
 
   const gate: Gate = {
+    live,
     opened,
     // A frame that is drawn is the page moving; one that is not leaves its time to the making.
     idle: (): boolean => {

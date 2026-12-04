@@ -7,7 +7,7 @@ import { config } from '../src/config'
 import type { AudioIndex } from '../src/core/bridge'
 import { Governor, GOVERN } from '../src/core/quality'
 import { giveUp } from '../src/loader/host'
-import { begin, type Attached, type PageHost, type Pre } from '../src/loader/index'
+import { begin, HOLD_MS, LIVE_FRAMES, type Attached, type PageHost, type Pre } from '../src/loader/index'
 import { adopt, ARC, build, CSS, FACE, GO_MS, HALF_TURN, html as loaderHtml, ID, RUN, STEPS, stepText, TURN_MS, turnsOf, WORDS } from '../src/loader/look'
 import { Bytes, expectedFiles, Frames, OPENING, OPENING_SEASONS, PROBE, Progress, SEASON, shownOf, WEIGHTS } from '../src/loader/progress'
 import { FENCE_MS, Plan, STEP, Warm, type Drawn, type Queue } from '../src/loader/warm'
@@ -344,6 +344,10 @@ interface World {
   /** One frame of the app (src/app/app.ts): nothing where the loader says so, else a frame of the stage. */
   frame(seconds?: number): boolean
   opened: { yes: boolean }
+  /** The canvas is let in under the loader (the gate's `live`). */
+  live: { yes: boolean }
+  /** The frames the last hold of the whole number took (`probe`). */
+  held: number
   pictures: { yes: boolean }
   /** The lists of triangles of this page's meshes: what the page opens on shows two meshes that share one, and each other season has one. */
   lists: { version: number }[]
@@ -457,6 +461,8 @@ function world(opts: { shake?: boolean; reduced?: boolean; hooks?: boolean; soun
       return true
     },
     opened: { yes: false },
+    live: { yes: false },
+    held: 0,
     pictures: { yes: false },
     lists,
     take(level: string): void {
@@ -465,6 +471,7 @@ function world(opts: { shake?: boolean; reduced?: boolean; hooks?: boolean; soun
     },
   }
   void pre.gate.opened.then(() => (w.opened.yes = true))
+  void pre.gate.live.then(() => (w.live.yes = true))
   void pre.gate.pictures.then(() => (w.pictures.yes = true))
   return w
 }
@@ -559,13 +566,33 @@ async function load(w: World, opts: { sound?: 'none' | 'warm' } = {}): Promise<v
   w.look()
 }
 
-/** Frames until the page opens, at most `most`. The answer is how many it took. */
+/** Whether the loader has begun to go, or has gone. */
+const going = (w: World): boolean => w.p.loader()?.dataset.pre !== 'on'
+
+/** The number is whole and the canvas is in under the loader: frames until the loader begins to go. The answer is how many it took. */
+function hold(w: World, seconds = 1 / 60, most = 400): number {
+  for (let i = 1; i <= most; i++) {
+    w.p.pass(seconds * 1000)
+    w.frame(seconds)
+    w.look()
+    if (going(w)) return i
+  }
+  return -1
+}
+
+/**
+ * Frames until the number is whole, at most `most`: the answer is how many it took. The frames of the hold after it are
+ * run too (`w.held`), so that the page is open when this is over.
+ */
 function probe(w: World, most = 40, seconds = 1 / 60): number {
   for (let i = 1; i <= most; i++) {
     w.p.pass(seconds * 1000)
     w.frame(seconds)
     w.look()
-    if (w.p.bar()?.getAttribute('aria-valuenow') === '100') return i
+    if (w.p.bar()?.getAttribute('aria-valuenow') === '100') {
+      w.held = going(w) ? 0 : hold(w, seconds)
+      return i
+    }
   }
   return -1
 }
@@ -1143,7 +1170,8 @@ describe('a load behind the loader', () => {
     expect(w.values[0]).toBe(0)
     expect(w.values.at(-1)).toBe(100)
     expect(w.values).toEqual([...w.values].sort((a, b) => a - b))
-    expect(w.values.filter((v) => v === 100).length).toBe(1)
+    // Whole once, and whole from then on: one look at it, and one for every frame it stood.
+    expect(w.values.filter((v) => v === 100).length).toBe(1 + w.held)
     // It moved through the load, and did not wait at one number to jump at the end.
     expect(new Set(w.values).size).toBeGreaterThan(20)
     expect(w.values.at(-2)).toBeGreaterThanOrEqual(90)
@@ -1284,10 +1312,11 @@ describe('a load behind the loader', () => {
     expect(probe(w)).toBe(1)
     await settle()
     expect(w.opened.yes).toBe(true)
-    expect(w.renderer.rendered).toBe(drawn + 1)
+    expect(w.renderer.rendered).toBe(drawn + 1 + w.held)
     expect(w.stage.hands.length).toBe(hands + 4)
     expect(w.values).toEqual([...w.values].sort((a, b) => a - b))
-    expect(w.values.filter((v) => v === 100).length).toBe(1)
+    // Whole once, and whole from then on: one look at it, and one for every frame it stood.
+    expect(w.values.filter((v) => v === 100).length).toBe(1 + w.held)
   })
 
   it('sends them again for the level that is kept in the end, where the governor takes one more', async () => {
@@ -2222,6 +2251,134 @@ describe('no sound before a press', () => {
     const index = read('src/loader/index.ts')
     for (const type of ['keydown', 'pointerdown', 'touchstart', 'click', 'devicemotion']) expect(index).toContain(`'${type}'`)
     expect(index).toContain('page.addEventListener(type, stop, { capture: true, passive: true })')
+  })
+})
+
+/** Frames of the probe, one by one, until the number is whole. The answer is the frame that made it so. */
+async function whole(w: World, seconds = 1 / 60, most = 40): Promise<number> {
+  for (let i = 1; i <= most; i++) {
+    w.p.pass(seconds * 1000)
+    const drawn = w.renderer.rendered
+    expect(w.frame(seconds)).toBe(true)
+    // The frame is drawn before the loader hears of it: what it answers, it answers to a picture that was drawn.
+    expect(w.renderer.rendered).toBe(drawn + 1)
+    w.look()
+    await settle()
+    if (w.p.bar()?.getAttribute('aria-valuenow') === '100') return i
+    expect(w.live.yes).toBe(false)
+    expect(w.opened.yes).toBe(false)
+  }
+  return -1
+}
+
+describe('the reveal, in frames', () => {
+  it('the hundred comes with a drawn frame of the live picture and lets the canvas in under the loader, which stands', async () => {
+    const w = world()
+    const { p } = w
+    await load(w)
+    expect(w.live.yes).toBe(false)
+    expect(await whole(w)).toBeGreaterThan(0)
+    // The canvas is let in. The loader is whole, stands as it stood, and the page is not the visitor's yet.
+    expect(w.live.yes).toBe(true)
+    expect(w.opened.yes).toBe(false)
+    const loader = p.loader()!
+    expect(loader.dataset.pre).toBe('on')
+    expect(loader.dataset.at).toBe('shown')
+    expect(loader.getAttribute('aria-hidden')).toBeNull()
+    expect(p.doc.getElementById(ID.step)!.textContent).toBe(stepText('ready'))
+    expect(p.doc.getElementById(ID.number)!.textContent).toBe('100')
+    expect(p.app.getAttribute('aria-busy')).toBe('true')
+    expect(p.ui.inert).toBe(true)
+    for (const type of ['keydown', 'pointerdown', 'click', 'touchstart', 'wheel', 'devicemotion']) expect(p.listeningTo(type), type).toBe(1)
+    // The frames go on under it: no frame is held back.
+    expect(w.pre.gate.idle()).toBe(false)
+  })
+
+  it('holds the hundred at least 600 ms at sixty frames a second, and goes with the first frame after them', async () => {
+    const w = world()
+    const { p } = w
+    await load(w)
+    expect(await whole(w)).toBeGreaterThan(0)
+    const from = p.now()
+    let frames = 0
+    for (;;) {
+      p.pass(1000 / 60)
+      expect(w.frame()).toBe(true)
+      w.look()
+      await settle()
+      frames++
+      if (p.now() - from >= HOLD_MS && frames >= LIVE_FRAMES) break
+      // Before its time the loader stands whole, and nothing of the page is opened.
+      expect(w.opened.yes, `frame ${frames}`).toBe(false)
+      expect(p.loader()!.dataset.pre, `frame ${frames}`).toBe('on')
+      expect(p.bar()!.getAttribute('aria-valuenow')).toBe('100')
+      expect(p.ui.inert).toBe(true)
+      expect(frames).toBeLessThan(100)
+    }
+    expect(HOLD_MS).toBeGreaterThanOrEqual(600)
+    expect(p.now() - from).toBeGreaterThanOrEqual(HOLD_MS)
+    expect(frames).toBeGreaterThanOrEqual(36)
+    expect(frames).toBeLessThanOrEqual(37)
+    // That frame opens the page: the loader begins to go, and the gate is open.
+    expect(w.opened.yes).toBe(true)
+    expect(p.loader()!.dataset.pre).toBe('out')
+    expect(p.ui.inert).toBe(false)
+    // The number was whole in every look from its first hundred on, and never went back.
+    expect(w.values).toEqual([...w.values].sort((a, b) => a - b))
+    expect(w.values.filter((v) => v === 100).length).toBe(1 + frames)
+  })
+
+  it('does not begin to go before a live frame was drawn and shown under it, however long a frame takes', async () => {
+    const w = world()
+    const { p } = w
+    await load(w)
+    expect(await whole(w)).toBeGreaterThan(0)
+    expect(LIVE_FRAMES).toBeGreaterThanOrEqual(2)
+    // One frame of a second: the hold of 600 ms is long over, but this is the first frame drawn with the canvas let in,
+    // and it is not on the screen before the next begins.
+    p.pass(1000)
+    expect(w.frame(1)).toBe(true)
+    w.look()
+    await settle()
+    expect(w.opened.yes).toBe(false)
+    expect(p.loader()!.dataset.pre).toBe('on')
+    // The frame after it finds that one shown: the loader begins to go.
+    p.pass(1000)
+    expect(w.frame(1)).toBe(true)
+    w.look()
+    await settle()
+    expect(w.opened.yes).toBe(true)
+    expect(p.loader()!.dataset.pre).toBe('out')
+  })
+
+  it('stands while no frame is drawn: time alone opens nothing', async () => {
+    const w = world()
+    const { p } = w
+    await load(w)
+    expect(await whole(w)).toBeGreaterThan(0)
+    // Ten seconds in which the loader looks and the page draws no frame.
+    for (let i = 0; i < 10; i++) {
+      p.pass(1000)
+      w.look()
+      await settle()
+    }
+    expect(w.opened.yes).toBe(false)
+    expect(p.loader()!.dataset.pre).toBe('on')
+    expect(p.bar()!.getAttribute('aria-valuenow')).toBe('100')
+  })
+
+  it('the app lets the canvas in at `live` and gives the page to the visitor at `opened`', () => {
+    const app = read('src/app/app.ts')
+    expect(app).toContain("keepStill = reveal(canvas, window, () => window.removeEventListener('resize', placeStill), d.gate?.live)")
+    expect(app).toMatch(/ {2}void d\.gate\?\.opened\.then\(\(\) => \{\n {4}open = true\n {4}onFrame = null\n {4}tell\(\)\n {2}\}\)\n/)
+    // The canvas is not let in by the gate's opening, and the page is not opened by the canvas's coming.
+    expect(app).not.toContain('d.gate?.opened)')
+    expect(app).not.toMatch(/d\.gate\?\.live\.then/)
+    const index = read('src/loader/index.ts')
+    // The whole number and the canvas in one step; the loader's going and the gate's opening in another.
+    expect(index).toMatch(/ {4}phase = 'shown'\n {4}paint\(true\)\n {4}wholeAt = performance\.now\(\)\n {4}liveFrames = 0\n {4}letIn\(\)\n/)
+    expect(index).toMatch(/ {4}if \(at\(\) !== 'shown'\) return\n {4}end\('open'\)\n {4}admit\(\)\n/)
+    expect(index).toContain('if (++liveFrames >= LIVE_FRAMES && performance.now() - wholeAt >= HOLD_MS) reveal()')
   })
 })
 

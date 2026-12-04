@@ -38,10 +38,13 @@ export interface AppDeps {
 
 /**
  * What the pre-loader holds the page by (src/loader/index.ts). The app loads and makes as it always did, behind the first
- * still: the canvas comes in, the controls arrive and a press is answered only once `opened` is over.
+ * still: the canvas comes in, under the loader, only once `live` is over, and the controls arrive and a press is answered
+ * only once `opened` is over.
  */
 export interface Gate {
-  /** Over when all the page can ever need is fetched, made and warmed. */
+  /** Over when all the page can ever need is fetched, made and warmed, and the live picture is drawing. */
+  live: Promise<void>
+  /** Over when a live frame has been drawn and shown under the loader, and the loader begins to go. */
   opened: Promise<void>
   /** Whether the frame that begins draws nothing, because work is done aside in its place. */
   idle(): boolean
@@ -549,7 +552,7 @@ export function startApp(d: AppDeps): AppBridge {
       if (drawn === 2) {
         ready = true
         doc.dataset.firstPicture = '1'
-        keepStill = reveal(canvas, window, () => window.removeEventListener('resize', placeStill), d.gate?.opened)
+        keepStill = reveal(canvas, window, () => window.removeEventListener('resize', placeStill), d.gate?.live)
         markFirst()
         governor.rest()
       } else if (ready && dt > 0) {
@@ -728,8 +731,8 @@ export function startApp(d: AppDeps): AppBridge {
     d.gate?.sound(engine)
   })
 
-  // The gate opens: the page is the visitor's from here on. The interface is told, and its controls arrive as the canvas
-  // comes in (`reveal`). The loader hears no more frames.
+  // The gate opens: the page is the visitor's from here on. The canvas came in under the loader before this (`reveal`,
+  // `live`); the interface is told now, and its controls arrive as the loader goes. The loader hears no more frames.
   void d.gate?.opened.then(() => {
     open = true
     onFrame = null
