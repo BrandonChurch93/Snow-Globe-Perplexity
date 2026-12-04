@@ -251,3 +251,19 @@ After BUILDER 25. 8:50:53 PM, THE SENDING BEGINS.
 send\ took SEND TOOLS 39a0da79b82691877bfc71e94c923542834c48f4: HEAD is now at 39a0da7. I read C:\render\snow-globe-4k\send\SEND-THE-FILMS.md whole and no other file of that folder. I now run its one line with --sender-sha256 87b5a87967120495964acd600ba34788e716345691223bb73f4ae3ad63c29542 and --pin 49d65524465c41336350f00fb5a2e24700562e7c.
 
 END OF ENTRY 30
+
+## PC 31, 8:54 PM Mountain, December 3
+
+After BUILDER 25. 8:54:27 PM, THE FILES ARE SENT.
+
+SENDER EXIT CODE: 0
+{"tool":"film-parts","version":"1.4.6","word":"send","ok":true,"state":"DONE","head":"03f20264567a80dc93692678583c1bbcf79c50e3","whole":true,"pinAfter":"PASS: pin 49d65524465c41336350f00fb5a2e24700562e7c engine 62116dac6f36b935 plan f2af03666bd6ac307fce62e618dae395e2b28eab2a642dec1e8edd7ffdc1e5d8","pinAfterPass":true,"repo":"https://github.com/BrandonChurch93/Snow-Globe-Perplexity","branch":"film/4k-parts","manifestSha256":"1703c0f3b583b80dcece662f0742af549f5340c70de1f97b1955ffe96bc38a5a","pin":"49d65524465c41336350f00fb5a2e24700562e7c","engine":"62116dac6f36b935","planSha256":"f2af03666bd6ac307fce62e618dae395e2b28eab2a642dec1e8edd7ffdc1e5d8","sendingCommit":"39a0da79b82691877bfc71e94c923542834c48f4","partBytes":47185920,"files":[{"name":"Snow Globe Seasons - With Prompt - 3840x2160.mp4","bytes":490529653,"sha256":"d03cd174031babb4491056bc1e88a33612cd8191f1177f0e3f1d9b257697faaf","parts":11},{"name":"Snow Globe Seasons - Without Prompt - 3840x2160.mp4","bytes":485120665,"sha256":"0b989921289b3c924bf8d9fce79d172f7c3a8ec0f087ecfe964c5b2593410132","parts":11}],"parts":22,"bytes":975650318,"sent":{"pushes":6,"parts":22,"bytes":975650318,"cutParts":22},"pushes":[{"push":1,"what":"the branch base and the manifest","parts":0,"bytes":0,"seconds":2.1,"tries":1},{"push":2,"what":"01-snow-globe-seasons-with-prompt-3840x2160-mp4/00001.part","parts":1,"bytes":47185920,"seconds":12,"tries":1},{"push":3,"what":"01-snow-globe-seasons-with-prompt-3840x2160-mp4/00002.part to 01-snow-globe-seasons-with-prompt-3840x2160-mp4/00009.part","parts":8,"bytes":377487360,"seconds":66.2,"tries":1},{"push":4,"what":"01-snow-globe-seasons-with-prompt-3840x2160-mp4/00010.part to 02-snow-globe-seasons-without-prompt-3840x2160-mp4/00007.part","parts":9,"bytes":396157813,"seconds":68.6,"tries":1},{"push":5,"what":"02-snow-globe-seasons-without-prompt-3840x2160-mp4/00008.part to 02-snow-globe-seasons-without-prompt-3840x2160-mp4/00011.part","parts":4,"bytes":154819225,"seconds":30.4,"tries":1},{"push":6,"what":"the finished mark","parts":0,"bytes":0,"seconds":2.1,"tries":1}],"seconds":198.3,"leftoversRemoved":0,"way":"done"}
+SENT: the sender says done after 1 call. Write the entry THE FILES ARE SENT, as the page says.
+
+Above those three lines the call printed:
+CALL 1: way done, exit code 0, 199.1 s. Tree by Win32_Process: 91 processes seen, 0 alive at the call's end, 0 ended by the launcher, 0 left.
+SENT WHERE: https://github.com/BrandonChurch93/Snow-Globe-Perplexity branch film/4k-parts commit 03f20264567a80dc93692678583c1bbcf79c50e3; manifest SHA-256 1703c0f3b583b80dcece662f0742af549f5340c70de1f97b1955ffe96bc38a5a; the parts folder on this disk: C:\render\snow-globe-4k\parts
+
+The four files that the line named go with this entry. I now wait for a Builder entry.
+
+END OF ENTRY 31
