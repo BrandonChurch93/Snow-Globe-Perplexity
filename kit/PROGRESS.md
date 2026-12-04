@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 457 · 2026-12-04 06:41 UTC
+Status 458 · 2026-12-04 07:24 UTC
 
-- `out/stills/status/status-457-1.jpg`: Still 929. My own drawing, 1920 x 1080, made at 11:29 PM MT out of the render builder's mail of 7:10 PM MT and my Order 664, a measuring aid. Three boxes. What happens: on Linux, git 2.53.0 gives a finished pack its final name by a hard link, for a moment one file has two names, the watch of the sending tool adds up every name and sees 55,314,751 bytes where the bound is 28,701,095 bytes; 27,658,062 bytes lay in the folder after git ended. How often, as measured by the render builder: 18 of 40 fetches refused beside its whole test run, 0 of 40 with git told to rename instead, 0 of 20 at rest, 0 of 56 under five loads of its own making. Order 664, at work: the rule I set, what must stay, the work and when. A box below says how each thing is known.
-- `out/stills/status/status-457-2.jpg`: Still 930. My own drawing, 1920 x 1080, made at 11:29 PM MT, a plan and not a measurement. A time line from 10:30 PM MT to 2:00 AM MT; times with PM are December 3, times with AM are December 4. Three rows: Order 665 to the pre-loader builder, sent at 10:35 PM MT, limit 12:15 AM MT; Order 666 to a fresh reader, sent at 10:35 PM MT, limit 12:05 AM MT, moved from 11:55 PM MT by my Word 667; Order 664 to the builder of the sending tool, sent at 11:14 PM MT, taken at 11:16 PM MT, limit 1:44 AM MT. Each bar is teal up to the moment of the drawing. Three boxes say what each order brings; a box below says what comes after them, in order.
-- `out/stills/status/status-457-3.jpg`: Still: winter rest hero, hd, draft
-- `out/stills/status/status-457-4.jpg`: Still: fall landed hero, hd, draft
+- `out/stills/status/status-458-1.jpg`: Still 931. The fresh reader's own shot, 1920 x 1080, copied byte for byte at 12:15 AM MT out of the folder its report on Order 666 came with, taken where software draws the pictures, not drawn and not changed by me. The new pre-loader in the middle of the load on the commit 8c2b1f9f, the draft before the mends: winter's globe sharp inside a thin gold ring, the number 71 of 100, the step DRAWING OFF SCREEN, SUMMER, the name SNOW GLOBE SEASONS, the headline This is not a video. and three lines of body words. The reader scored the look at this size 8.5 of 10 against the bar of 9. Not on main.
+- `out/stills/status/status-458-2.jpg`: Still 932. The fresh reader's own sheet, 1920 x 1146, copied byte for byte at 12:15 AM MT out of the same folder, not drawn and not changed by me. Four moments of one load where software draws the pictures, with the reader's labels: the pre-loader at 93 before the page itself had reached 100, at 97 when the page had been at 100 for 9.076 s, at 100 with the word READY after 18.009 s, and the first live picture caught after 34.491 s. The reader's finding is that the reveal comes late there. Whether it does with a graphics card is UNKNOWN. Not on main.
+- `out/stills/status/status-458-3.jpg`: Still: fall rest hero, hd, draft
+- `out/stills/status/status-458-4.jpg`: Still: summer landed hero, hd, draft
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-12-04 06:41 UTC
-clock: phase 6, tick of 41.6 minutes
-phase 6: 195.86 h used of its 12.00 h box
-allowance (after the review): 195.86 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 195.86 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-12-04 07:24 UTC
+clock: phase 6, tick of 42.8 minutes
+phase 6: 196.58 h used of its 12.00 h box
+allowance (after the review): 196.58 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 196.58 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
