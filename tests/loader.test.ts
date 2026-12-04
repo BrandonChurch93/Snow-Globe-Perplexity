@@ -8,7 +8,7 @@ import type { AudioIndex } from '../src/core/bridge'
 import { Governor, GOVERN } from '../src/core/quality'
 import { ASK_MS as HOST_ASK_MS, giveUp, handOver, HELD_LIMIT_MS as HOST_LIMIT_MS, LEAVE_MS } from '../src/loader/host'
 import { ASK_MS, begin, HELD_LIMIT_MS, HOLD_MS, LIVE_FRAMES, type Attached, type PageHost, type Pre } from '../src/loader/index'
-import { adopt, ARC, bound, build, CSS, FACE, GO_MS, HALF_TURN, HELD_MS, html as loaderHtml, valueText, ID, RUN, STEPS, stepText, TURN_MS, turnsOf, WORDS } from '../src/loader/look'
+import { adopt, ARC, bound, build, CSS, FACE, GO_MS, HALF_TURN, html as loaderHtml, valueText, ID, RUN, STEPS, stepText, TURN_MS, turnsOf, WORDS } from '../src/loader/look'
 import { Bytes, expectedFiles, Frames, OPENING, OPENING_SEASONS, PROBE, Progress, SEASON, shownOf, WEIGHTS } from '../src/loader/progress'
 import { FENCE_MS, Plan, STEP, Warm, type Drawn, type Queue } from '../src/loader/warm'
 
@@ -2333,15 +2333,34 @@ describe('a load that cannot end', () => {
     expect(w.p.stylesheets()).toBe(0)
     expect(w.p.ui.inert).toBe(false)
     expect(w.p.listening()).toBe(0)
-    const reduced = /@media \(prefers-reduced-motion:reduce\)\{([\s\S]*?)\n\}/.exec(CSS)?.[1] ?? ''
-    for (const part of ['.pre-num', '.pre-step', '.pre-half']) expect(reduced, part).toContain(part)
   })
 
-  it('what is held: the number, the step and the arc go by their opacity, and the veil, the words and the light on the track stay', () => {
-    const held = /\.pre\[data-pre=held\][^{]*\{([^}]*)\}/.exec(CSS)
-    expect(held?.[0]).toBe('.pre[data-pre=held] .pre-num,.pre[data-pre=held] .pre-step,.pre[data-pre=held] .pre-half,.pre[data-pre=held] .pre-tip{opacity:0}')
-    expect(CSS).toContain(`.pre-num,.pre-step,.pre-half{transition:opacity ${HELD_MS}ms ease}`)
-    for (const part of ['.pre-veil', '.pre-run', '.pre-track', '.pre-head', '.pre-body', '.pre-thanks', '.pre-name']) expect(held![0], part).not.toContain(part)
+  it('what is held looks as it looked: the number, the step and the arc stay where they are at their last values, no hole opens and nothing jumps (Order 688, B5)', () => {
+    // The sheet has no rule for a loader that is held: nothing of it goes, is moved or is set in another size.
+    expect(CSS).not.toMatch(/data-pre=held/)
+    expect(CSS.match(/data-pre=[a-z]+/g)!.every((m) => m === 'data-pre=out')).toBe(true)
+    // Nothing of the number, the step or the arc has an opacity of its own to lose: they go with their column and their ring alone.
+    for (const part of ['.pre-num', '.pre-step', '.pre-half', '.pre-tip']) {
+      const rules = [...CSS.matchAll(/([^{}\n]+)\{([^}]*)\}/g)].filter((m) => m[1]!.split(',').some((sel) => sel.trim() === part || sel.trim().endsWith(' ' + part)))
+      expect(rules.length, part).toBeGreaterThan(0)
+      for (const rule of rules) expect(rule[2], `${part}: ${rule[1]}`).not.toMatch(/opacity/)
+    }
+    // And the script leaves their values as they are: the number and the step of the moment of the loss stand.
+    const w = world()
+    w.look()
+    w.p.pass(1000)
+    w.look()
+    const before = { n: w.p.doc.getElementById(ID.number)!.textContent, step: w.p.doc.getElementById(ID.step)!.textContent, a: w.p.doc.getElementById(ID.a)!.style.transform, tip: w.p.doc.getElementById(ID.tip)!.style.transform }
+    w.state.lost = true
+    w.tell()
+    expect(w.p.loader()!.dataset.pre).toBe('held')
+    for (let i = 0; i < 5; i++) {
+      w.p.pass(1000)
+      w.look()
+    }
+    expect({ n: w.p.doc.getElementById(ID.number)!.textContent, step: w.p.doc.getElementById(ID.step)!.textContent, a: w.p.doc.getElementById(ID.a)!.style.transform, tip: w.p.doc.getElementById(ID.tip)!.style.transform }).toEqual(before)
+    expect(before.step).not.toBe('')
+    expect(before.n).not.toBe('')
   })
 
   it('a file that fails: the loader goes and the page’s picture is given up to its answer', async () => {

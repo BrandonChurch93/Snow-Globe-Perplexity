@@ -20,6 +20,11 @@
  * of the sheet alone, each on a layer of its own: no script moves them, so none can hold them, and for as long as the
  * loader is up something in it is in motion. The number says how much of the work is done and never how long it took.
  *
+ * A loader that is held, where the page's picture is lost and the page will load itself (`data-pre=held`,
+ * src/loader/index.ts), looks as it looked: the number, the step and the arc stay where they are, at their last values,
+ * until the page loads again (Order 688, B5). The sheet has no rule for that state, so that no hole opens and nothing
+ * jumps.
+ *
  * The words are the owner's, in /root's order of them, and they are here and nowhere else in the source.
  */
 
@@ -75,12 +80,6 @@ export function stepText(step: StepName, what = ''): string {
 
 /** How long the loader takes to go: it goes as the canvas comes in (index.html, `#view[data-live]`). */
 export const GO_MS = 1100
-/**
- * How long the number, the step and the arc take to go where the page's picture is lost and the page will load itself
- * (`data-pre=held`, src/loader/index.ts): they tell of a load that is over. The veil, the words and the light on the
- * track stay.
- */
-export const HELD_MS = 420
 /** How long a turn of the arc takes to follow the number. */
 export const TURN_MS = 600
 /** The arc: where it begins, in degrees from the top, and how far it runs. It opens downwards, where the words stand. */
@@ -120,7 +119,7 @@ export const CSS = `
 .pre-half>i{top:0;width:200%;height:100%;border-radius:50%;border:1.5px solid rgb(${GLOW});transform:rotate(0deg);transition:transform ${TURN_MS}ms linear;will-change:transform}
 .pre-ha>i{left:-100%;clip-path:inset(0 50% 0 0)}
 .pre-hb>i{left:0;clip-path:inset(0 0 0 50%)}
-.pre-tip{inset:0;transform:rotate(0deg);transition:transform ${TURN_MS}ms linear,opacity ${HELD_MS}ms ease;will-change:transform}
+.pre-tip{inset:0;transform:rotate(0deg);transition:transform ${TURN_MS}ms linear;will-change:transform}
 .pre-tip>i{left:50%;top:0;width:.42em;height:.42em;margin:-.21em 0 0 -.21em;border-radius:50%;background:rgb(255 240 218);box-shadow:0 0 .7em .14em rgb(${GLOW}/.62);animation:pre-breathe 2600ms ease-in-out infinite;will-change:opacity}
 @keyframes pre-breathe{0%,100%{opacity:.45}50%{opacity:1}}
 .pre-run{inset:0;opacity:0;transform:rotate(0deg);animation:pre-run ${RUN.ms}ms cubic-bezier(.42,0,.58,1) infinite;will-change:transform,opacity}
@@ -140,8 +139,6 @@ export const CSS = `
 .pre-thanks{margin-top:.42em;font-weight:400;color:rgb(${INK}/.86)}
 .pre[data-pre=out] .pre-veil,.pre[data-pre=out] .pre-ring,.pre[data-pre=out] .pre-col{opacity:0}
 .pre[data-pre=out] .pre-col{transform:translateX(-50%) translateY(.6em)}
-.pre-num,.pre-step,.pre-half{transition:opacity ${HELD_MS}ms ease}
-.pre[data-pre=held] .pre-num,.pre[data-pre=held] .pre-step,.pre[data-pre=held] .pre-half,.pre[data-pre=held] .pre-tip{opacity:0}
 @media (max-aspect-ratio:5/8){
 .pre{--u:clamp(12px,3.975vw,16px);--low:radial-gradient(ellipse calc(var(--gr)*2.7) calc(var(--gr)*2.02) at var(--gx) calc(var(--gy) + var(--gr)*2.7),rgb(${SHADE}/.9) 0,rgb(${SHADE}/.88) 52%,rgb(${SHADE}/.8) 68%,rgb(${SHADE}/.56) 83%,rgb(${SHADE}/.2) 93%,rgb(${SHADE}/0) 100%)}
 .pre-veil{background:var(--fall),var(--low)}
@@ -171,7 +168,7 @@ export const CSS = `
 .pre[data-pre=out] .pre-col{transform:translateY(-50%)}
 }
 @media (prefers-reduced-motion:reduce){
-.pre-veil,.pre-ring,.pre-col,.pre-half>i,.pre-tip,.pre-num,.pre-step,.pre-half{transition:none}
+.pre-veil,.pre-ring,.pre-col,.pre-half>i,.pre-tip{transition:none}
 .pre-tip>i{animation:none;opacity:1}
 .pre-run{animation:none;opacity:0}
 }
