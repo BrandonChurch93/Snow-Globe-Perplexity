@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 454 · 2026-12-04 03:12 UTC
+Status 455 · 2026-12-04 05:11 UTC
 
-- `out/stills/status/status-454-1.jpg`: Still 923. A picture of the pre-loader's builder, sent with its report of 2:44 PM MT and copied byte for byte, 1280 x 720, from its machine, where software draws the pictures. The first picture of the new pre-loader: on a dark page a soft round blur of blue grey with a warm spot in its middle stands in the upper half, the globe before it is sharp, with a thin faint ring round it that is open at the bottom and carries a small bright point at its lower left end; under it 0 / 100 and Loading the engine, then Snow Globe Seasons, the headline This is not a video. and three lines of words that end with Thank you for your patience. Not on the main branch, not reviewed.
-- `out/stills/status/status-454-2.jpg`: Still 924. A picture of the pre-loader's builder, sent with the same report and copied byte for byte, 1280 x 720. The new pre-loader just before it gives way to the live page: winter's globe sharp, with the stone cottage, the tree with its small lights and gold star, the lamp, the frozen pond and frost ferns on the glass; a thin gold arc runs round the left side and over the top to a bright point at the upper right, and under the globe stand 100 / 100 and Ready, then the same title, headline and words. Not on the main branch, not reviewed.
-- `out/stills/status/status-454-3.jpg`: Still: fall rest hero, hd, draft
-- `out/stills/status/status-454-4.jpg`: Still: summer landed hero, hd, draft
+- `out/stills/status/status-455-1.jpg`: Still 925. My own sheet, 3840 x 1440, drawn here at 9:16 PM MT out of the 4K film Without Prompt as joined here from the 22 parts on GitHub: 24 pictures across the whole film, one every 192 pictures from picture 96, each made smaller. In four rows of six: winter's whole globe, the cottage with its wreath and the lit lamp, the path to the frozen pond, the carved base with icicles, the crown of the tree with its small lights, and the globe white in its change; spring's globe in pink blossom, the blossom close twice, the mossy base, spring's globe again, and a clouded globe on summer's pale base; summer's yard with its lanterns, shells and sea glass in the base, the lanterns close, three globes in a line, fall's globe with its green glow, and fall's cottage with a pumpkin; fall's three carved lit faces, fall's cottage with green and purple windows, and four pictures of four globes in a row, the last with winter, spring, summer and fall.
+- `out/stills/status/status-455-2.jpg`: Still 926. My own cut, 1920 x 1080, out of the same film at 4.8 s: the middle of the picture at the film's own size, not made smaller. Winter's cottage door of wooden planks in an arch of grey stones, a green wreath with a red bow on it, two black iron hinges and a ring handle; right of it a round shrub under caps of snow and a black lamp post with its lit lantern; a blue dusk behind, soft round flakes in the air and one warm round light at the top. The wreath and the planks are sharp; the shrub, the lamp and the stones at the left edge are softer.
+- `out/stills/status/status-455-3.jpg`: Still: summer rest hero, hd, draft
+- `out/stills/status/status-455-4.jpg`: Still: spring landed hero, hd, draft
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-12-04 03:12 UTC
-clock: phase 6, tick of 86.2 minutes
-phase 6: 192.39 h used of its 12.00 h box
-allowance (after the review): 192.39 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 192.39 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-12-04 05:11 UTC
+clock: phase 6, tick of 118.4 minutes
+phase 6: 194.36 h used of its 12.00 h box
+allowance (after the review): 194.36 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 194.36 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
