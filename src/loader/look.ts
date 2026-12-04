@@ -25,6 +25,11 @@
  * until the page loads again (Order 688, B5). The sheet has no rule for that state, so that no hole opens and nothing
  * jumps.
  *
+ * The line of a load the page made by itself (`.pre-again`) takes no room on a wide page: its lower margin is the height
+ * of its own line, so it stands in the gap between the step and the name, and what stands under it stands where it
+ * stands on a first load, with the same room to the lower edge (Order 688, B4). On an upright phone and on a low wide
+ * page, where that gap is another, the line flows as it did.
+ *
  * The words are the owner's, in /root's order of them, and they are here and nowhere else in the source.
  */
 
@@ -131,7 +136,7 @@ export const CSS = `
 .pre-num b{display:block;min-width:1.7em;text-align:right;font-weight:inherit}
 .pre-num span{margin-left:.62em;font-size:.3em;font-weight:500;letter-spacing:.18em;color:rgb(${INK}/.66)}
 .pre-step{margin-top:.62em;padding-left:.22em;min-height:1.3em;font-size:.75em;line-height:1.3;font-weight:500;letter-spacing:.22em;text-transform:uppercase;white-space:nowrap;color:rgb(255 214 170)}
-.pre-again{display:none;margin:.3em 0 -.7em;font-size:max(.82em,12px);line-height:1.25;color:rgb(${INK}/.86)}
+.pre-again{display:none;margin:0 0 -1.25em;font-size:max(.82em,12px);line-height:1.25;white-space:nowrap;color:rgb(${INK}/.86)}
 .pre[data-again] .pre-again{display:block}
 .pre-name{margin-top:1.5em;padding-left:.34em;font-size:.75em;line-height:1.3;font-weight:500;letter-spacing:.34em;text-transform:uppercase;color:rgb(${INK}/.82)}
 .pre-head{margin-top:.2em;font-size:var(--h);line-height:1.12;font-weight:300;letter-spacing:-.012em}
@@ -145,6 +150,7 @@ export const CSS = `
 .pre-col{width:calc(100% - 2em)}
 .pre-step,.pre-name{font-size:max(.78em,11.5px)}
 .pre-num span{font-size:.31em}
+.pre-again{margin:.3em 0 -.7em;white-space:normal}
 .pre-name{margin-top:1.2em}
 .pre-body span{display:block;text-wrap:balance}
 .pre-thanks{margin-top:.55em}
@@ -164,6 +170,7 @@ export const CSS = `
 .pre-num{justify-content:flex-start;padding-right:0}
 .pre-num b{min-width:0}
 .pre-step,.pre-name{padding-left:0}
+.pre-again{margin:.3em 0 -.7em;white-space:normal}
 .pre-name{margin-top:1.4em}
 .pre[data-pre=out] .pre-col{transform:translateY(-50%)}
 }

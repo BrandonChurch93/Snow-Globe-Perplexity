@@ -733,7 +733,9 @@ describe('the words', () => {
     expect(rule).not.toMatch(/font-family|font:/)
     expect(rule).toContain(/\.pre-body\{[^}]*(color:[^;}]*)/.exec(sheet)![1]!)
     // Out of sight on every load but that one, and there in every state of the loader: nothing takes it out again.
-    expect(CSS.match(/\.pre-again/g)).toHaveLength(2)
+    // Two more rules name it, and they give it its flow back on an upright phone and on a low wide page (Order 688, B4).
+    expect(CSS.match(/\.pre-again/g)).toHaveLength(4)
+    expect(CSS.match(/\.pre-again\{margin:\.3em 0 -\.7em;white-space:normal\}/g)).toHaveLength(2)
     expect(sheet).toContain('.pre[data-again] .pre-again{display:block}')
     expect(CSS).not.toMatch(/data-pre=[a-z]+\][^{]*\.pre-again/)
     // The mark is set by the page's first script, before the first paint, from what the page before wrote in front of
@@ -764,6 +766,24 @@ describe('the words', () => {
     for (const file of LOADER_FILES) expect(read(file), file).not.toMatch(/dataset\.again|data-again'|window\.name/)
     // Nothing else about the loss is said there.
     expect(loaderHtml()).not.toMatch(/lost|loss|stopped|reload|sorry/i)
+  })
+
+  it('gives that line no room on a wide page: what stands under it on a second load stands where it stands on a first load, with the same room to the lower edge (Order 688, B4)', () => {
+    const sheet = CSS.replace(/@media[\s\S]*$/, '')
+    const rule = /\.pre-again\{([^}]*)\}/.exec(sheet)?.[1] ?? ''
+    // Its lower margin is the height of its own line and it stands on one line: its box adds nothing to the column.
+    const line = Number(/line-height:([\d.]+)/.exec(rule)?.[1])
+    expect(line).toBeGreaterThan(1)
+    expect(rule).toContain(`margin:0 0 -${line}em`)
+    expect(rule).toContain('white-space:nowrap')
+    // It stands in the gap between the step and the name, which is at least as high as its line, in the loader's own em.
+    const size = Number(/font-size:max\(([\d.]+)em/.exec(rule)?.[1])
+    const name = /\.pre-name\{([^}]*)\}/.exec(sheet)?.[1] ?? ''
+    const gap = Number(/margin-top:([\d.]+)em/.exec(name)?.[1]) * Number(/font-size:([\d.]+)em/.exec(name)?.[1])
+    expect(line * size).toBeGreaterThan(1)
+    expect(gap).toBeGreaterThanOrEqual(line * size)
+    // And no rule moves the column, or anything in it but the line, on such a load.
+    expect(CSS).not.toMatch(/data-again\][^{]*\.pre-(?!again)/)
   })
 
   it('gives the number, the step and the name calm ground: a soft fall-off in the veil where they stand before the base, the column under the base on an upright phone, and a name that is not faint (Order 680, M5)', () => {
