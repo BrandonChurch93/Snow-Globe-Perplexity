@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 460 · 2026-12-04 10:13 UTC
+Status 461 · 2026-12-04 12:09 UTC
 
-- `out/stills/status/status-460-1.jpg`: Still 935. The render builder's own sheet of run 2 on hosted virtual Macs, 2672 x 3472, the file as it came with its report, not drawn and not changed by me, named for this status at 2:50 AM MT. Its headline names run 47297110589 at the commit f0a93a66. 7 rows of 5 small pictures stand for the 7 loads of the page with the pre-loader that lost their picture, each under a line that names the load and says picture lost in document 1 and in document 2. The first picture of each shows the pre-loader with the bright globe, in one row the second too, the later ones the dimmed globe; one place is a grey box with the words no shot. A last row shows the ends of 5 loads that kept their picture, each a bright globe. The draft before the mends. Not on main.
-- `out/stills/status/status-460-2.jpg`: Still 936. My own cut out of that sheet at its own size, 1066 x 358, pixel for pixel, made at 2:50 AM MT: the first two pictures of its first row. Left the pre-loader over winter's bright globe with the number 1 of 100, the step FETCHING FILES and the headline This is not a video. Right winter's still, dimmed, with the line The globe stopped drawing. Reload the page to try again. Under each picture stand the sheet's own two lines and a file name. The draft before the mends. Not on main.
-- `out/stills/status/status-460-3.jpg`: Still: spring rest hero, hd, draft
-- `out/stills/status/status-460-4.jpg`: Still: winter landed hero, hd, draft
+- `out/stills/status/status-461-1.jpg`: Still 937. My own drawing out of the fact files, 1920 x 1080, made at 4:23 AM MT. Its title: The sending tool's mend: the Windows run, my ruling and the fresh reader. Three boxes side by side and a strip below. Left, the hosted Windows run as its builder reported it: run 47297621713, 165 of 170 tests passed, 0 failed, 5 skipped, in 975.90 s, each of the 7 tests of the mend passed, exact numbers on three disks (NTFS on drive C, NTFS on drive D, exFAT on drive X). Middle, my five rulings: the run is taken as the Windows proof, no second hosted run now, the side branch stays as it is, the join stays mine, the older matter stays open. Right, the fresh readers as they stood at 4:23 AM MT: Order 676 sent at 3:35 AM MT, its first line at 3:38 AM MT, stopped by the system at 4:14 AM MT and 4:17 AM MT, Order 678 to a second reader at 4:19 AM MT. The right box is one step old: the second reader's verdict, JOIN, came at 4:28 AM MT, after the drawing. The strip below says how each thing is known. A measuring aid.
+- `out/stills/status/status-461-2.jpg`: Still 938. My own chart, 1920 x 1080, made at 4:23 AM MT out of the 33 rows of the render builder's report on run 3 as my script parsed and recomputed them. Its title: Run 3 on hosted Macs: which loads lost their picture. A table of seven kinds of page across and three hosted virtual Macs down, one square for each load: 21 teal for a load that kept its picture, 9 red for one that lost it and lost it again when the page loaded itself anew, 3 amber for one that lost it and then kept it, counted as lost. The row of sums, lost of loaded: the main branch 0 of 6, the new page as reviewed 5 of 6, with the pre-loader hidden 0 of 6, with the pre-loader flat and still 4 of 6, with the canvas in full sight 2 of 3, at low quality 1 of 3, the newer head 0 of 3. Three boxes below give the render builder's reading as STATED by it, what the Macs' own reports said as READ by it, and what is UNKNOWN. A measuring aid. Not on main.
+- `out/stills/status/status-461-3.jpg`: Still 939. The render builder's own sheet of run 3 on hosted virtual Macs, 4020 x 1634, the file as it came with its report, not drawn and not changed by me, named for this status at 4:23 AM MT. Its headline names run 47312630821. Three rows, one for each machine, each with the end shot of its 11 loads in the order of the run and KEPT or LOST over each: 12 of the 33 shots are marked LOST, 8 of them dark, 3 bright and 1 white. A fourth block shows five shots of the canvas set in full sight, 3 white and 2 dark with the globe. I looked at it whole, made about a third as large, and did not read the small lines under the shots. Not on main.
+- `out/stills/status/status-461-4.jpg`: Still: winter rest hero, hd, draft
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-12-04 10:13 UTC
-clock: phase 6, tick of 84.3 minutes
-phase 6: 199.40 h used of its 12.00 h box
-allowance (after the review): 199.40 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 199.40 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-12-04 12:09 UTC
+clock: phase 6, tick of 115.9 minutes
+phase 6: 201.33 h used of its 12.00 h box
+allowance (after the review): 201.33 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 201.33 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
