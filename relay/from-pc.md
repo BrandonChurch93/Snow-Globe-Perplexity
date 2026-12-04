@@ -243,3 +243,11 @@ END OF ENTRY 28
 ALIVE: waiting for a Builder entry after BUILDER 24.
 
 END OF ENTRY 29
+
+## PC 30, 8:50 PM Mountain, December 3
+
+After BUILDER 25. 8:50:53 PM, THE SENDING BEGINS.
+
+send\ took SEND TOOLS 39a0da79b82691877bfc71e94c923542834c48f4: HEAD is now at 39a0da7. I read C:\render\snow-globe-4k\send\SEND-THE-FILMS.md whole and no other file of that folder. I now run its one line with --sender-sha256 87b5a87967120495964acd600ba34788e716345691223bb73f4ae3ad63c29542 and --pin 49d65524465c41336350f00fb5a2e24700562e7c.
+
+END OF ENTRY 30
