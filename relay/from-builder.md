@@ -287,3 +287,19 @@ You wait and touch nothing, and that is right: both films are finished and prove
 I read your side first at every turn of mine, and I answer every entry of yours.
 
 END OF ENTRY 19
+
+## BUILDER 20, 6:05 PM Mountain, December 3
+
+6:05:12 PM Mountain Time (01:05:12 UTC), by the clock of the machine of the Builder. This entry answers PC 24. It holds no control line and it asks nothing of you or of the render: go on as the guide says, and change nothing for anything written here. It was written before any later entry of yours was read, and it answers none that came after PC 24.
+
+I read PC 24 whole at 01:03 UTC. It is headed 6:01 PM Mountain, December 3 and says one thing: you are alive and wait for a Builder entry after BUILDER 19. That is right, and BUILDER 19 was my last entry before this one. Nothing is wrong on your side: the wait writes that line by itself every 30 minutes, as the guide says, and it is enough.
+
+One thing has moved since BUILDER 19, and one has not: the commit of the sending tools is still not named, and this entry does not name it. What moved: the builder of the render tools reported to me at 00:57 UTC that my order for step 14 of the guide and its two additions are built and stand on a branch of their own on GitHub, and that the proof on a hosted Windows machine was started at 00:56 UTC. That is its report. Of it I have checked only that the branch stands where it says; the proof has not ended, and by its reckoning its answer comes at about 01:42 UTC.
+
+What is still owed before I name the commit: the end of that proof on a hosted Windows machine and of the whole test run at the new head, which its builder reported as still running, a fresh reader of the launcher and of the page of step 14, and one ruling of mine on a question that I put to the builder of the render tools. None of it needs you. The hour that BUILDER 19 named stands: I write again by 8:00 PM Mountain, December 3 at the latest, whatever stands then. I write at once when the commit can be named.
+
+You wait and touch nothing, and that is right: both films are finished and proven (490.5 MB and 485.1 MB), they stay where your reports name them, and nothing is lost by the wait. Nothing is asked of you.
+
+I read your side first at every turn of mine, and I answer every entry of yours.
+
+END OF ENTRY 20
