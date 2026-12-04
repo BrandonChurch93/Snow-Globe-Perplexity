@@ -718,6 +718,7 @@ describe('the words', () => {
     // Out of sight on every load but that one, and there in every state of the loader: nothing takes it out again.
     expect(CSS.match(/\.pre-again/g)).toHaveLength(2)
     expect(sheet).toContain('.pre[data-again] .pre-again{display:block}')
+    expect(CSS).not.toMatch(/data-pre=[a-z]+\][^{]*\.pre-again/)
     // The mark is set by the page's first script, before the first paint, from what the page before wrote in front of
     // the window's name (src/app/lost.ts); the name is given back as it was. The loader's script sets none.
     const source = read('index.html')
@@ -746,6 +747,34 @@ describe('the words', () => {
     for (const file of LOADER_FILES) expect(read(file), file).not.toMatch(/dataset\.again|data-again'|window\.name/)
     // Nothing else about the loss is said there.
     expect(loaderHtml()).not.toMatch(/lost|loss|stopped|reload|sorry/i)
+  })
+
+  it('gives the number, the step and the name calm ground: a soft fall-off in the veil where they stand before the base, the column under the base on an upright phone, and a name that is not faint (Order 680, M5)', () => {
+    const sheet = CSS.replace(/@media[\s\S]*$/, '')
+    // (a) A layer of the veil and no node: no box and no line. It is dense where the letters stand and ends in nothing,
+    // by stops that each stand at a place of their own and never rise.
+    const fall = /--fall:(radial-gradient\([^;]*\));/.exec(sheet)?.[1] ?? ''
+    expect(fall).toMatch(/^radial-gradient\(ellipse calc\(var\(--gr\)\*[\d.]+\) calc\(var\(--gr\)\*[\d.]+\) at var\(--gx\) calc\(var\(--gy\) \+ var\(--gr\)\*[\d.]+\),/)
+    const stops = [...fall.matchAll(/\/([.\d]+)\) (\d+)/g)].map((m) => ({ ink: Number(m[1]), at: Number(m[2]) }))
+    expect(stops.length).toBeGreaterThanOrEqual(5)
+    expect(stops[0]).toEqual({ ink: stops[0]!.ink, at: 0 })
+    expect(stops[0]!.ink).toBeGreaterThanOrEqual(0.9)
+    expect(stops.at(-1)).toEqual({ ink: 0, at: 100 })
+    for (let i = 1; i < stops.length; i++) {
+      expect(stops[i]!.at).toBeGreaterThan(stops[i - 1]!.at)
+      expect(stops[i]!.ink).toBeLessThanOrEqual(stops[i - 1]!.ink)
+    }
+    const veil = /\.pre-veil\{([^}]*)\}/.exec(sheet)?.[1] ?? ''
+    expect(veil).toContain('background:var(--fall),radial-gradient(')
+    expect(veil).not.toMatch(/border|outline|box-shadow/)
+    expect(loaderHtml().match(/<div class="pre-veil"><\/div>/g)).toHaveLength(1)
+    // (b) An upright phone: the column begins under the base, which ends 1.35 radii under the middle of the globe
+    // (measured in the pictures), and no fall-off is laid there: the base is whole.
+    const tall = /@media \(max-aspect-ratio:1\/2\)\{([\s\S]*?)\n\}/.exec(CSS)?.[1] ?? ''
+    expect(Number(/\.pre-col\{top:calc\(var\(--gy\) \+ var\(--gr\)\*([\d.]+)\)\}/.exec(tall)?.[1])).toBeGreaterThan(1.4)
+    expect(/\.pre-veil\{([^}]*)\}/.exec(tall)?.[1]).toMatch(/^background:var\(--low\),linear-gradient\(/)
+    // (c) The name is set in the ink of the words at four fifths of it or more.
+    expect(Number(/\.pre-name\{[^}]*color:rgb\([\d ]+\/([.\d]+)\)/.exec(sheet)?.[1])).toBeGreaterThanOrEqual(0.8)
   })
 
   it('binds the first word of a sentence and each short word to the word after it, and changes no letter', () => {

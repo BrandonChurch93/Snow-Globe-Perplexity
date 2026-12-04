@@ -108,9 +108,9 @@ const SHADE = '7 8 10'
 const GLOW = '255 188 116'
 
 export const CSS = `
-.pre{position:absolute;inset:0;overflow:hidden;pointer-events:none;-webkit-user-select:none;user-select:none;--gx:50vw;--gy:36vh;--gr:31vh;--ring:calc(var(--gr)*1.06);--u:clamp(16px,calc(var(--gr)*.074),21px);--h:clamp(34.5px,calc(var(--gr)*.1564),48.3px);font:400 var(--u)/1.46 '${FACE}','Jost',ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;color:rgb(${INK});text-align:center;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+.pre{position:absolute;inset:0;overflow:hidden;pointer-events:none;-webkit-user-select:none;user-select:none;--gx:50vw;--gy:36vh;--gr:31vh;--fall:radial-gradient(ellipse calc(var(--gr)*1.22) calc(var(--gr)*.52) at var(--gx) calc(var(--gy) + var(--gr)*1.24),rgb(${SHADE}/.94) 0,rgb(${SHADE}/.93) 44%,rgb(${SHADE}/.84) 60%,rgb(${SHADE}/.56) 77%,rgb(${SHADE}/.2) 91%,rgb(${SHADE}/0) 100%);--ring:calc(var(--gr)*1.06);--u:clamp(16px,calc(var(--gr)*.074),21px);--h:clamp(34.5px,calc(var(--gr)*.1564),48.3px);font:400 var(--u)/1.46 '${FACE}','Jost',ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;color:rgb(${INK});text-align:center;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;-webkit-text-size-adjust:100%;text-size-adjust:100%}
 .pre[hidden]{display:none}
-.pre-veil{position:absolute;inset:0;background:radial-gradient(ellipse calc(var(--gr)*3.3) calc(var(--gr)*1.66) at var(--gx) calc(var(--gy) + var(--gr)*2.34),rgb(${SHADE}/.9) 0,rgb(${SHADE}/.88) 50%,rgb(${SHADE}/.8) 66%,rgb(${SHADE}/.56) 82%,rgb(${SHADE}/.2) 93%,rgb(${SHADE}/0) 100%);transition:opacity ${GO_MS}ms cubic-bezier(.4,0,.2,1);will-change:opacity}
+.pre-veil{position:absolute;inset:0;background:var(--fall),radial-gradient(ellipse calc(var(--gr)*3.3) calc(var(--gr)*1.66) at var(--gx) calc(var(--gy) + var(--gr)*2.34),rgb(${SHADE}/.9) 0,rgb(${SHADE}/.88) 50%,rgb(${SHADE}/.8) 66%,rgb(${SHADE}/.56) 82%,rgb(${SHADE}/.2) 93%,rgb(${SHADE}/0) 100%);transition:opacity ${GO_MS}ms cubic-bezier(.4,0,.2,1);will-change:opacity}
 .pre-ring{position:absolute;left:calc(var(--gx) - var(--ring));top:calc(var(--gy) - var(--ring));width:calc(var(--ring)*2);height:calc(var(--ring)*2);transform:rotate(${ARC.from}deg);transition:opacity 700ms ease;will-change:opacity}
 .pre-ring i{position:absolute;display:block;box-sizing:border-box}
 .pre-track{inset:0;border-radius:50%;border:1px solid rgb(${INK}/.3);-webkit-mask:conic-gradient(#000 0 ${ARC.sweep}deg,transparent ${ARC.sweep}deg);mask:conic-gradient(#000 0 ${ARC.sweep}deg,transparent ${ARC.sweep}deg)}
@@ -132,9 +132,9 @@ export const CSS = `
 .pre-num b{display:block;min-width:1.7em;text-align:right;font-weight:inherit}
 .pre-num span{margin-left:.62em;font-size:.3em;font-weight:500;letter-spacing:.18em;color:rgb(${INK}/.66)}
 .pre-step{margin-top:.62em;padding-left:.22em;min-height:1.3em;font-size:.75em;line-height:1.3;font-weight:500;letter-spacing:.22em;text-transform:uppercase;white-space:nowrap;color:rgb(255 214 170)}
-.pre-again{display:none;margin-top:.55em;font-size:max(.9em,12px);line-height:1.3;color:rgb(${INK}/.86)}
+.pre-again{display:none;margin:.3em 0 -.7em;font-size:max(.82em,12px);line-height:1.25;color:rgb(${INK}/.86)}
 .pre[data-again] .pre-again{display:block}
-.pre-name{margin-top:1.5em;padding-left:.34em;font-size:.75em;line-height:1.3;font-weight:500;letter-spacing:.34em;text-transform:uppercase;color:rgb(${INK}/.66)}
+.pre-name{margin-top:1.5em;padding-left:.34em;font-size:.75em;line-height:1.3;font-weight:500;letter-spacing:.34em;text-transform:uppercase;color:rgb(${INK}/.82)}
 .pre-head{margin-top:.2em;font-size:var(--h);line-height:1.12;font-weight:300;letter-spacing:-.012em}
 .pre-body{margin-top:.5em;font-weight:400;color:rgb(${INK}/.86);text-wrap:balance}
 .pre-thanks{margin-top:.42em;font-weight:400;color:rgb(${INK}/.86)}
@@ -143,8 +143,8 @@ export const CSS = `
 .pre-num,.pre-step,.pre-half{transition:opacity ${HELD_MS}ms ease}
 .pre[data-pre=held] .pre-num,.pre[data-pre=held] .pre-step,.pre[data-pre=held] .pre-half,.pre[data-pre=held] .pre-tip{opacity:0}
 @media (max-aspect-ratio:5/8){
-.pre{--u:clamp(12px,3.975vw,16px)}
-.pre-veil{background:radial-gradient(ellipse calc(var(--gr)*2.7) calc(var(--gr)*2.02) at var(--gx) calc(var(--gy) + var(--gr)*2.7),rgb(${SHADE}/.9) 0,rgb(${SHADE}/.88) 52%,rgb(${SHADE}/.8) 68%,rgb(${SHADE}/.56) 83%,rgb(${SHADE}/.2) 93%,rgb(${SHADE}/0) 100%)}
+.pre{--u:clamp(12px,3.975vw,16px);--low:radial-gradient(ellipse calc(var(--gr)*2.7) calc(var(--gr)*2.02) at var(--gx) calc(var(--gy) + var(--gr)*2.7),rgb(${SHADE}/.9) 0,rgb(${SHADE}/.88) 52%,rgb(${SHADE}/.8) 68%,rgb(${SHADE}/.56) 83%,rgb(${SHADE}/.2) 93%,rgb(${SHADE}/0) 100%)}
+.pre-veil{background:var(--fall),var(--low)}
 .pre-col{width:calc(100% - 2em)}
 .pre-step,.pre-name{font-size:max(.78em,11.5px)}
 .pre-num span{font-size:.31em}
@@ -153,11 +153,12 @@ export const CSS = `
 .pre-thanks{margin-top:.55em}
 }
 @media (max-aspect-ratio:1/2){
-.pre-veil{background:radial-gradient(ellipse calc(var(--gr)*2.7) calc(var(--gr)*2.02) at var(--gx) calc(var(--gy) + var(--gr)*2.7),rgb(${SHADE}/.9) 0,rgb(${SHADE}/.88) 52%,rgb(${SHADE}/.8) 68%,rgb(${SHADE}/.56) 83%,rgb(${SHADE}/.2) 93%,rgb(${SHADE}/0) 100%),linear-gradient(to bottom,rgb(${SHADE}/.6) 0,rgb(${SHADE}/.48) calc((var(--gy) - var(--ring))*.62),rgb(${SHADE}/0) calc(var(--gy) - var(--gr)*.6))}
-.pre-top{position:absolute;left:0;right:0;top:calc(var(--gy)*-.5 - var(--gr)*1.53 + .7em);transform:translateY(-50%)}
+.pre-veil{background:var(--low),linear-gradient(to bottom,rgb(${SHADE}/.6) 0,rgb(${SHADE}/.48) calc((var(--gy) - var(--ring))*.62),rgb(${SHADE}/0) calc(var(--gy) - var(--gr)*.6))}
+.pre-col{top:calc(var(--gy) + var(--gr)*1.5)}
+.pre-top{position:absolute;left:0;right:0;top:calc(var(--gy)*-.4 - var(--gr)*2.136);transform:translateY(-50%)}
 .pre-name{margin-top:0}
-.pre-body{margin-top:1.2em}
-.pre-thanks{margin-top:.62em}
+.pre-body{margin-top:1.5em}
+.pre-thanks{margin-top:.8em}
 }
 @media (max-height:540px) and (min-aspect-ratio:3/2){
 .pre{--u:clamp(13px,calc(var(--gr)*.1),17px);--h:calc(var(--u)*1.7);text-align:left}
