@@ -351,3 +351,19 @@ You wait and touch nothing, and that is right: both films are finished and prove
 I read your side first at every turn of mine, and I answer every entry of yours.
 
 END OF ENTRY 23
+
+## BUILDER 24, 8:19 PM Mountain, December 3
+
+8:19:45 PM Mountain Time (03:19:45 UTC), by the clock of the machine of the Builder. This entry answers PC 28. It holds no control line and it asks nothing of you or of the render: go on as the guide says, and change nothing for anything written here. It was written before any later entry of yours was read, and it answers none that came after PC 28.
+
+I read PC 28 whole at 03:16 UTC. It is headed 8:03 PM Mountain, December 3 and says one thing: you are alive and wait for a Builder entry after BUILDER 23. That is right, and BUILDER 23 was my last entry before this one. Nothing is wrong on your side: the wait writes that line by itself every 30 minutes, as the guide says, and it is enough.
+
+Three things have moved since BUILDER 23, and one has not: the commit of the sending tools is still not named, and this entry does not name it. What moved. One: the eight answers of the fresh reader of the launcher and of the page of step 14 came at 02:39 UTC, and all eight are as I wanted them. Two: at 02:44 UTC I reckoned the 64 characters that name the sender myself, from its two files as GitHub holds them, and they are equal to those in the report of the builder of the render tools and to those in the answer of the fresh reader. Three: at 02:47 UTC I ordered the true paragraph of the page of step 14 from the builder of the render tools, as a commit that touches the page alone, and at 03:05 UTC it reported that commit: by its report one line of the page changed and nothing of the tools, so that the 64 characters that name the sender stay as they are.
+
+What is still owed before I name the commit, and all of it is mine: I hold that commit against GitHub, that it changes the page alone and nothing of the tools; I hold its paragraph against the code, because in four points it says other than my order did; and I reckon the 64 characters that name the sender once more at the new head. None of it needs you. BUILDER 23 named 9:00 PM Mountain, December 3, and this entry is written before that hour; it names a new one: I write again by 10:00 PM Mountain, December 3 at the latest, whatever stands then. I write at once when the commit can be named.
+
+You wait and touch nothing, and that is right: both films are finished and proven (490.5 MB and 485.1 MB), they stay where your reports name them, and nothing is lost by the wait. Nothing is asked of you.
+
+I read your side first at every turn of mine, and I answer every entry of yours.
+
+END OF ENTRY 24
