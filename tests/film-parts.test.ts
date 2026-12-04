@@ -4083,6 +4083,230 @@ describe('film-parts: what is fetched and read before a manifest is known has bo
     expect(looks).toBe(7)
   })
 
+  // ---- version 1.4.7 (Order 664): the look of the watch counts a file once, however many names it has ----
+  // WHAT WAS MEASURED (by the render builder; git 2.53.0, node v20.20.2, ext4): on Linux git gives a finished pack
+  // its name as a second name for the same file (a hard link), and takes the name under which it was written away
+  // after that. Between the two steps the one pack stands under two names. A look that added the size of every
+  // name found it twice then, and the watch over the fetch of a true part said that origin had sent too much.
+
+  /** Whether the disk of the tests gives a file a second name. Where it gives none, the tests that need one are skipped by name. */
+  const TWO_NAMES = (() => {
+    const dir = room()
+    try {
+      fs.writeFileSync(path.join(dir, 'a'), 'x')
+      fs.linkSync(path.join(dir, 'a'), path.join(dir, 'b'))
+      return fs.lstatSync(path.join(dir, 'b')).nlink === 2
+    } catch {
+      return false
+    }
+  })()
+  if (!TWO_NAMES) console.warn(`film-parts: the disk of the tests (${os.tmpdir()}) gives a file no second name: the tests of the look of the watch that need one are skipped by name, not passed`)
+  /** The size of the one file of these tests: above FETCH_BESIDE, so that twice its size passes the bound of a watch over it. */
+  const ONE = 3 * 1_048_576 + 4321
+  /** The count as it was before version 1.4.7, written out once more here: the size of every name. */
+  const everyName = (dir: string): number => {
+    let sum = 0
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const p = path.join(dir, e.name)
+      sum += e.isDirectory() ? everyName(p) : fs.lstatSync(p).size
+    }
+    return sum
+  }
+  /** The look at one name as the tool takes it: the system's numbers, exact. */
+  const exact = (p: string) => fs.lstatSync(p, { bigint: true })
+
+  it.runIf(TWO_NAMES)('the look of the watch, (a): one file under two names is counted once, and a pack that has its name as a second name before its first name is gone does not bring the folder past its bound', () => {
+    expect(P.FETCH_BESIDE).toBe(1_048_576)
+    expect(ONE).toBeGreaterThan(1_048_576)
+    const dir = path.join(room(), 'the git folder of a part')
+    const packs = path.join(dir, 'objects', 'pack')
+    fs.mkdirSync(packs, { recursive: true })
+    fs.writeFileSync(path.join(dir, 'HEAD'), 'ref: refs/heads/main\n')
+    const before = P.dirBytes(dir)
+    expect(before).toBe(21)
+    // the watch as the tool sets it over the fetch of a part: the bytes of the part, and FETCH_BESIDE on top
+    const watch = P.grownPast(dir, ONE + P.FETCH_BESIDE)
+    // git writes the pack under a name for the time being
+    const written = path.join(packs, 'tmp_pack_Ab12Cd')
+    fs.writeFileSync(written, Buffer.alloc(ONE, 1))
+    expect(watch.now()).toBe(false)
+    expect(P.dirBytes(dir) - before).toBe(ONE)
+    // THE MOMENT BETWEEN THE TWO STEPS: the pack has its name as a second name, and its first name still stands
+    const named = path.join(packs, `pack-${'5'.repeat(40)}.pack`)
+    fs.linkSync(written, named)
+    const [a, b] = [exact(written), exact(named)]
+    expect([a.nlink, b.nlink, a.ino === b.ino, a.dev === b.dev]).toEqual([2n, 2n, true, true])
+    // (the size of every name is twice the pack, which is past the bound: that is what the look found before)
+    expect(everyName(dir) - before).toBe(2 * ONE)
+    expect(2 * ONE).toBeGreaterThan(ONE + P.FETCH_BESIDE)
+    expect(watch.now()).toBe(false)
+    expect(watch.soon()).toBe(false)
+    expect(P.dirBytes(dir) - before).toBe(ONE)
+    // ... and after it, when the first name is gone
+    fs.unlinkSync(written)
+    expect(watch.now()).toBe(false)
+    expect(P.dirBytes(dir) - before).toBe(ONE)
+
+    // THE SAME WHERE THE TWO NAMES STAND IN TWO FOLDERS OF THE WALK, as git lays an object that stands by itself:
+    // objects/tmp_obj_<x> first, then objects/<2 hex>/<38 hex> as a second name
+    const loose = path.join(dir, 'objects', 'tmp_obj_Zz99Yy')
+    fs.writeFileSync(loose, Buffer.alloc(70_000, 2))
+    fs.mkdirSync(path.join(dir, 'objects', 'ab'))
+    fs.linkSync(loose, path.join(dir, 'objects', 'ab', 'c'.repeat(38)))
+    expect(everyName(dir) - before).toBe(ONE + 2 * 70_000)
+    expect(P.dirBytes(dir) - before).toBe(ONE + 70_000)
+    expect(watch.now()).toBe(false)
+
+    // THE WATCH IS NOT BLIND BY THIS: what truly comes on top is seen, also while the pack has its two names
+    fs.linkSync(named, written)
+    fs.writeFileSync(path.join(packs, 'tmp_pack_Ef34Gh'), Buffer.alloc(P.FETCH_BESIDE, 3))
+    expect(P.dirBytes(dir) - before).toBe(ONE + 70_000 + P.FETCH_BESIDE)
+    expect(watch.now()).toBe(true)
+  })
+
+  it('the look of the watch, (b): two files of the same size and the same bytes are two files, the look counts both, and the watch says that the bound is passed', () => {
+    const dir = path.join(room(), 'the git folder of a part')
+    const packs = path.join(dir, 'objects', 'pack')
+    fs.mkdirSync(packs, { recursive: true })
+    const watch = P.grownPast(dir, ONE + P.FETCH_BESIDE)
+    const bytes = Buffer.alloc(ONE, 1)
+    fs.writeFileSync(path.join(packs, 'one.pack'), bytes)
+    expect(watch.now()).toBe(false)
+    expect(P.dirBytes(dir)).toBe(ONE)
+    fs.writeFileSync(path.join(packs, 'two.pack'), bytes)
+    expect([exact(path.join(packs, 'one.pack')).nlink, exact(path.join(packs, 'two.pack')).nlink]).toEqual([1n, 1n])
+    expect(P.dirBytes(dir)).toBe(2 * ONE)
+    expect(P.dirBytes(dir)).toBe(everyName(dir))
+    expect(watch.now()).toBe(true)
+  })
+
+  it('the look of the watch, (c): files that have one name each are counted as before, at every name: the look gives what a walk that adds the size of every name gives', () => {
+    const dir = path.join(room(), 'a git folder')
+    const sizes: number[] = []
+    const lay = (rel: string[], bytes: number) => {
+      const p = path.join(dir, ...rel)
+      fs.mkdirSync(path.dirname(p), { recursive: true })
+      fs.writeFileSync(p, Buffer.alloc(bytes, 4))
+      sizes.push(bytes)
+    }
+    lay(['HEAD'], 21)
+    lay(['config'], 77)
+    lay(['empty'], 0)
+    lay(['objects', 'pack', `pack-${'6'.repeat(40)}.pack`], 1_048_576 + 5)
+    lay(['objects', 'pack', `pack-${'6'.repeat(40)}.idx`], 1100)
+    lay(['objects', 'ab', 'd'.repeat(38)], 10)
+    lay(['objects', 'ab', 'e'.repeat(38)], 10)
+    fs.mkdirSync(path.join(dir, 'refs', 'heads'), { recursive: true })
+    // a link by name, where the system lets this user lay one: its own size counts, not what it names
+    try {
+      fs.symlinkSync('HEAD', path.join(dir, 'a link by name'))
+      sizes.push(fs.lstatSync(path.join(dir, 'a link by name')).size)
+    } catch {
+      // none here
+    }
+    const all = sizes.reduce((x, y) => x + y, 0)
+    expect(everyName(dir)).toBe(all)
+    expect(P.dirBytes(dir)).toBe(all)
+    // a folder that is not there holds nothing, as before
+    expect(P.dirBytes(path.join(dir, 'not there'))).toBe(0)
+    // and the watch over it says what it said: past the bound by one byte, and not at the bound
+    const watch = P.grownPast(dir, 5000)
+    lay(['objects', 'cd', 'f'.repeat(38)], 5000)
+    expect(watch.now()).toBe(false)
+    lay(['objects', 'cd', '0'.repeat(38)], 1)
+    expect(watch.now()).toBe(true)
+  })
+
+  it.runIf(TWO_NAMES)('the look of the watch, (d): a file with one name inside the folder and its other name outside it is counted once and whole, and two such files are two files', () => {
+    const root = room()
+    const dir = path.join(root, 'inside')
+    const outside = path.join(root, 'outside')
+    fs.mkdirSync(path.join(dir, 'objects', 'pack'), { recursive: true })
+    fs.mkdirSync(outside)
+    const watch = P.grownPast(dir, ONE + P.FETCH_BESIDE)
+    const one = path.join(dir, 'objects', 'pack', 'one.pack')
+    fs.writeFileSync(one, Buffer.alloc(ONE, 1))
+    fs.linkSync(one, path.join(outside, 'the other name of one'))
+    expect(exact(one).nlink).toBe(2n)
+    expect(P.dirBytes(dir)).toBe(ONE)
+    expect(P.dirBytes(dir)).toBe(everyName(dir))
+    expect(watch.now()).toBe(false)
+    const two = path.join(dir, 'objects', 'pack', 'two.pack')
+    fs.writeFileSync(two, Buffer.alloc(ONE, 1))
+    fs.linkSync(two, path.join(outside, 'the other name of two'))
+    expect(exact(two).nlink).toBe(2n)
+    expect(P.dirBytes(dir)).toBe(2 * ONE)
+    expect(P.dirBytes(dir)).toBe(everyName(dir))
+    expect(watch.now()).toBe(true)
+  })
+
+  it.runIf(TWO_NAMES)('the look of the watch, (e): a look in which the numbers of a file are missing counts every name, as before', () => {
+    const dir = path.join(room(), 'the git folder of a part')
+    const packs = path.join(dir, 'objects', 'pack')
+    fs.mkdirSync(packs, { recursive: true })
+    fs.writeFileSync(path.join(packs, 'tmp_pack_Ab12Cd'), Buffer.alloc(ONE, 1))
+    fs.linkSync(path.join(packs, 'tmp_pack_Ab12Cd'), path.join(packs, `pack-${'5'.repeat(40)}.pack`))
+    // one file under two names, and a look that cannot tell: each of these looks at a name gives the size and the
+    // link count as they are, and not the two numbers by which a file is known
+    const looks: [string, (p: string) => any][] = [
+      ['no number of the disk', (p) => ({ size: exact(p).size, nlink: exact(p).nlink, dev: undefined, ino: exact(p).ino })],
+      ['no number of the file', (p) => ({ size: exact(p).size, nlink: exact(p).nlink, dev: exact(p).dev, ino: undefined })],
+      ['the number of the file reads 0', (p) => ({ size: exact(p).size, nlink: exact(p).nlink, dev: exact(p).dev, ino: 0n })],
+      ['numbers that are not exact (floating numbers)', (p) => fs.lstatSync(p)],
+      ['a number of the file that is not exact', (p) => ({ size: exact(p).size, nlink: exact(p).nlink, dev: exact(p).dev, ino: Number(exact(p).ino) })],
+    ]
+    for (const [what, look] of looks) expect([what, P.dirBytes(dir, look)]).toEqual([what, 2 * ONE])
+  })
+
+  it('the look of the watch, (f): the rule of the count at its corners, with numbers that the test hands to the look', () => {
+    const dir = path.join(room(), 'a folder')
+    fs.mkdirSync(dir)
+    fs.writeFileSync(path.join(dir, 'x'), Buffer.alloc(3000, 1))
+    fs.writeFileSync(path.join(dir, 'y'), Buffer.alloc(5000, 1))
+    fs.writeFileSync(path.join(dir, 'z'), Buffer.alloc(5000, 1))
+    const [X, Y, Z] = [3000, 5000, 5000]
+    /** A look at a name that gives its true size, and for the names that the test names the numbers of the test. */
+    const hands = (numbers: Record<string, { nlink: any; dev: any; ino: any }>) => (p: string) => ({ ...exact(p), size: exact(p).size, ...numbers[path.basename(p)] })
+    // TWO NAMES WITH THE SAME NUMBERS AND THE SAME SIZE, EACH SEEN WITH A LINK COUNT OF 1, are two files (the system
+    // gave the number out again within the look, or the disk's numbers say nothing): both are counted, as before
+    expect(P.dirBytes(dir, hands({ y: { nlink: 1n, dev: 7n, ino: 9n }, z: { nlink: 1n, dev: 7n, ino: 9n } }))).toBe(X + Y + Z)
+    // THE SAME NUMBERS, THE SAME SIZE, AND ONE OF THE LOOKS FOUND A LINK COUNT ABOVE 1 (the other name was given or
+    // taken away between the two looks): one file, counted once, whichever of the two it was
+    expect(P.dirBytes(dir, hands({ y: { nlink: 1n, dev: 7n, ino: 9n }, z: { nlink: 2n, dev: 7n, ino: 9n } }))).toBe(X + Y)
+    expect(P.dirBytes(dir, hands({ y: { nlink: 2n, dev: 7n, ino: 9n }, z: { nlink: 1n, dev: 7n, ino: 9n } }))).toBe(X + Y)
+    expect(P.dirBytes(dir, hands({ y: { nlink: 2n, dev: 7n, ino: 9n }, z: { nlink: 2n, dev: 7n, ino: 9n } }))).toBe(X + Y)
+    expect(P.dirBytes(dir, hands({ y: { nlink: 3n, dev: 7n, ino: 9n }, z: { nlink: 3n, dev: 7n, ino: 9n } }))).toBe(X + Y)
+    // THE SAME NUMBERS AND A LINK COUNT ABOVE 1, BUT TWO SIZES: one file has one size, so these are two files (the
+    // number was given out again within the look): every name is counted, as before, whichever was seen linked
+    expect(P.dirBytes(dir, hands({ x: { nlink: 2n, dev: 7n, ino: 9n }, y: { nlink: 2n, dev: 7n, ino: 9n } }))).toBe(X + Y + Z)
+    expect(P.dirBytes(dir, hands({ x: { nlink: 2n, dev: 7n, ino: 9n }, y: { nlink: 1n, dev: 7n, ino: 9n } }))).toBe(X + Y + Z)
+    expect(P.dirBytes(dir, hands({ x: { nlink: 1n, dev: 7n, ino: 9n }, y: { nlink: 2n, dev: 7n, ino: 9n } }))).toBe(X + Y + Z)
+    // and three names of which two have one size: nothing is left out, in whichever order they are seen
+    expect(P.dirBytes(dir, hands({ x: { nlink: 3n, dev: 7n, ino: 9n }, y: { nlink: 3n, dev: 7n, ino: 9n }, z: { nlink: 3n, dev: 7n, ino: 9n } }))).toBe(X + Y + Z)
+    // THE SAME NUMBER OF THE FILE ON TWO DISKS: two files
+    expect(P.dirBytes(dir, hands({ y: { nlink: 2n, dev: 7n, ino: 9n }, z: { nlink: 2n, dev: 8n, ino: 9n } }))).toBe(X + Y + Z)
+    // TWO NUMBERS OF THE FILE ON ONE DISK: two files
+    expect(P.dirBytes(dir, hands({ y: { nlink: 2n, dev: 7n, ino: 9n }, z: { nlink: 2n, dev: 7n, ino: 10n } }))).toBe(X + Y + Z)
+    // A LINK COUNT THAT IS NOT EXACT IS NO LINK COUNT ABOVE 1: every name is counted
+    expect(P.dirBytes(dir, hands({ y: { nlink: 2, dev: 7n, ino: 9n }, z: { nlink: 2, dev: 7n, ino: 9n } }))).toBe(X + Y + Z)
+    expect(P.dirBytes(dir, hands({ y: { nlink: undefined, dev: 7n, ino: 9n }, z: { nlink: undefined, dev: 7n, ino: 9n } }))).toBe(X + Y + Z)
+    // A NUMBER OF THE FILE THAT READS 0, OR ONE OF THE TWO NUMBERS NOT EXACT: every name is counted
+    expect(P.dirBytes(dir, hands({ y: { nlink: 2n, dev: 7n, ino: 0n }, z: { nlink: 2n, dev: 7n, ino: 0n } }))).toBe(X + Y + Z)
+    expect(P.dirBytes(dir, hands({ y: { nlink: 2n, dev: 7, ino: 9n }, z: { nlink: 2n, dev: 7, ino: 9n } }))).toBe(X + Y + Z)
+    expect(P.dirBytes(dir, hands({ y: { nlink: 2n, dev: 7n, ino: 9 }, z: { nlink: 2n, dev: 7n, ino: 9 } }))).toBe(X + Y + Z)
+    // A NAME THAT CANNOT BE LOOKED AT (it went between the listing and the look) IS PASSED OVER, as before, and so
+    // is one whose size cannot be read
+    expect(
+      P.dirBytes(dir, (p) => {
+        if (path.basename(p) === 'x') throw Object.assign(new Error('gone'), { code: 'ENOENT' })
+        return exact(p)
+      }),
+    ).toBe(Y + Z)
+    expect(P.dirBytes(dir, (p) => (path.basename(p) === 'x' ? { nlink: 1n, dev: 7n, ino: 9n } : exact(p)))).toBe(Y + Z)
+    // and the look of the tool itself, with nothing handed to it, finds the three files
+    expect(P.dirBytes(dir)).toBe(X + Y + Z)
+  })
+
   it('a fetch that has run to its end before the watch looked again is refused and removed like one that was ended, and its line does not say that it was ended (codes 30, 24 and 34)', async () => {
     const said = 'had ended before the watch over it looked again'
     const root = room()

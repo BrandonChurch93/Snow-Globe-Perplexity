@@ -47,7 +47,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 
 export const NAME = 'film-parts'
-export const VERSION = '1.4.6'
+export const VERSION = '1.4.7'
 export const FORMAT = 'film-parts/1'
 export const MIB = 1024 * 1024
 /** A part: 45 MiB. Under 50,000,000 bytes (the order) and under GitHub's warning at 50 MiB. */
@@ -1181,26 +1181,79 @@ function writeAll(fd, chunk, at) {
   let done = 0
   while (done < chunk.length) done += fs.writeSync(fd, chunk, done, chunk.length - done, at + done)
 }
-/** The bytes that stand under a folder. */
-export function dirBytes(dir) {
-  let sum = 0
-  let entries = []
-  try {
-    entries = fs.readdirSync(dir, { withFileTypes: true })
-  } catch {
-    return 0
-  }
-  for (const e of entries) {
-    const p = path.join(dir, e.name)
-    if (e.isDirectory()) sum += dirBytes(p)
-    else
+/**
+ * The bytes that stand under a folder, by one look: a walk through the folder and all that lies under it.
+ * A FILE THAT STANDS THERE UNDER SEVERAL NAMES IS COUNTED ONCE (from version 1.4.7 on). On Linux git gives a
+ * finished pack its name as a second name for the same file (a hard link) and takes the name under which it was
+ * written away after that; between the two steps the one pack stands under two names. Before, the size of every
+ * name was added: a look in that moment found the pack twice, and the watch over the fetch of a true part said
+ * that origin had sent more than its bound (see grownPast). MEASURED by the render builder (git 2.53.0, node
+ * v20.20.2, ext4): beside heavy work in 18 of 40 fetches of one object of 27,652,519 bytes against the bound of
+ * 28,701,095, each time while git still ran, each time with the pack of 27,656,781 bytes under its two names,
+ * one file by the system's numbers for it.
+ * THE RULE. Within one look a file is known by the system's two numbers for it, the disk and the file (device
+ * and inode), read exactly. Names with the same two numbers are one file, counted once, where at least one of
+ * them was seen with a link count above 1 and the look saw the same size at each of them. In every other case
+ * every name is counted, as before: where each of the names was seen with a link count of 1, or where their
+ * sizes differ (two files then, the second with a number that the system gave out again within the look), and
+ * where one of the two numbers cannot be read exactly or the number of the file reads 0. A link count that
+ * cannot be read exactly is none above 1. A name that is gone between the listing and the look at it is passed
+ * over, as before.
+ * SO THE COUNT IS SMALLER THAN IT WAS IN ONE CASE ALONE, one file under several names, and it is the room that
+ * the file takes then. Where every file has one name (as where git renames, on Windows), it is the count it was.
+ * @param {string} dir
+ * @param {(p: string) => any} [stat] the look at one name, which follows no link: its size, nlink, dev and ino (handed in by the tests alone)
+ * @returns {number}
+ */
+export function dirBytes(dir, stat = (p) => fs.lstatSync(p, { bigint: true })) {
+  /** What is counted at every name. */
+  let sum = 0n
+  /**
+   * The files of this look by their two numbers: whether a name of it was seen with a link count above 1, its
+   * size, whether that was the size at each of its names, and the sizes at all its names together.
+   * @type {Map<string, { linked: boolean, size: bigint, same: boolean, all: bigint }>}
+   */
+  const files = new Map()
+  const walk = (folder) => {
+    let entries = []
+    try {
+      entries = fs.readdirSync(folder, { withFileTypes: true })
+    } catch {
+      return
+    }
+    for (const e of entries) {
+      const p = path.join(folder, e.name)
+      if (e.isDirectory()) {
+        walk(p)
+        continue
+      }
+      let st
+      let size
       try {
-        sum += fs.lstatSync(p).size
+        st = stat(p)
+        size = BigInt(st.size)
       } catch {
         // a file git took away meanwhile
+        continue
       }
+      if (typeof st.dev !== 'bigint' || typeof st.ino !== 'bigint' || st.ino === 0n) {
+        sum += size
+        continue
+      }
+      const linked = typeof st.nlink === 'bigint' && st.nlink > 1n
+      const key = `${st.dev}:${st.ino}`
+      const seen = files.get(key)
+      if (!seen) files.set(key, { linked, size, same: true, all: size })
+      else {
+        if (linked) seen.linked = true
+        if (size !== seen.size) seen.same = false
+        seen.all += size
+      }
+    }
   }
-  return sum
+  walk(dir)
+  for (const f of files.values()) sum += f.linked && f.same ? f.size : f.all
+  return Number(sum)
 }
 /**
  * A WATCH OVER A FOLDER INTO WHICH IS FETCHED: whether it has grown by more than `most` bytes since the watch began.
