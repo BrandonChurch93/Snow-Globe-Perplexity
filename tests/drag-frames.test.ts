@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { liveRig, roomUnder } from '../src/app/framing'
-import { Drag, Look, MotionShake, TOUCH, hearDrag, type Stir } from '../src/app/gestures'
+import { Drag, Look, MotionShake, TOUCH, hearDrag, soften, wayToStop, type Stir } from '../src/app/gestures'
 import { Zoom } from '../src/app/zoom'
 import { config } from '../src/config'
 
@@ -24,7 +24,7 @@ const MOVES = 8
 const STEP_PX = 20
 const SPEEDS = [100, 1000, 4000]
 const L = config.live
-/** The degrees a drag across the whole short side of the page turns the view by (`TURN`, src/app/gestures.ts). */
+/** The degrees a drag across `TOUCH.refPx` CSS pixels turns the view by at its whole gain, on every page (`TURN`, src/app/gestures.ts). */
 const TURN = 2 * L.orbitYawDeg * TOUCH.turnShare
 
 type Kind = 'mouse' | 'touch'
@@ -68,9 +68,10 @@ const page = (width: number, height: number) => {
   const aspect = width / height
   const under = roomUnder(height, null, width)
   const stirs: Stir[] = []
-  // The ears are the app's own, handed what the app hands them: whether a drag may begin, the short side, the stir.
+  // The ears are the app's own, handed what the app hands them: whether a drag may begin, and the stir. The size of the
+  // page is not among them (Order 689, C).
   const canvas = new Canvas()
-  hearDrag(canvas as unknown as HTMLCanvasElement, drag, { open: () => true, short: () => Math.min(width, height), stirred: (s) => stirs.push(s) })
+  hearDrag(canvas as unknown as HTMLCanvasElement, drag, { open: () => true, stirred: (s) => stirs.push(s) })
   const hear = (e: Ev): void => {
     const event = Object.assign(new Event(e.type === 'down' ? 'pointerdown' : e.type === 'move' ? 'pointermove' : 'pointerup'), {
       pointerId: e.pointerId,
@@ -89,7 +90,7 @@ const page = (width: number, height: number) => {
     zoom.tick(dt, false)
     return zoom.rig(liveRig(aspect, look.yaw, look.pitch, under, null), aspect, height, null)
   }
-  return { look, drag, zoom, stirs, hear, frame, perPx: TURN / Math.min(width, height), down: () => look.held }
+  return { look, drag, zoom, stirs, hear, frame, perPx: TURN / TOUCH.refPx, down: () => look.held }
 }
 
 interface Shown {
@@ -160,8 +161,8 @@ for (const [name, kind, width, height] of SCREENS) for (const speed of SPEEDS) f
 describe('a drag on the live globe, in frames', () => {
   it('is put together here as the app puts it together', () => {
     // The ears of the canvas.
-    expect(app).toContain("  const hand = hearDrag(canvas, drag, { open: () => !gone && playing === 'live', short: () => Math.min(app.clientWidth, app.clientHeight), stirred: stir })\n")
-    expect(EARS).toContain('    if (!ways.open() || !e.isPrimary || e.button !== 0) return\n    pointer = e.pointerId\n    canvas.setPointerCapture(e.pointerId)\n    drag.down(e.clientX, e.clientY, e.timeStamp / 1000, ways.short())\n')
+    expect(app).toContain("  const hand = hearDrag(canvas, drag, { open: () => !gone && playing === 'live', stirred: stir })\n")
+    expect(EARS).toContain('    if (!ways.open() || !e.isPrimary || e.button !== 0) return\n    pointer = e.pointerId\n    canvas.setPointerCapture(e.pointerId)\n    drag.down(e.clientX, e.clientY, e.timeStamp / 1000, TOUCH.refPx)\n')
     expect(EARS).toContain("    if (e.pointerId !== pointer) return\n    const events = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : []\n    for (const c of events.length ? events : [e]) {\n      const s = drag.move(c.clientX, c.clientY, c.timeStamp / 1000)\n      if (s) ways.stirred(s)\n    }\n")
     // The camera of a frame: the turn as the pointer left it, whole, with nothing between the two.
     expect(app).toContain('      look.tick(dt)\n')
@@ -171,7 +172,7 @@ describe('a drag on the live globe, in frames', () => {
     expect(writes.map((l) => l.trim())).toEqual(['look.yaw = 0', 'look.pitch = 0'])
   })
 
-  it('turns by the degrees the short side of the page gives, with no threshold: one pixel turns the view', () => {
+  it('turns by the same degrees for a pixel on every page, with no threshold: one pixel turns the view', () => {
     for (const [name, , width, height] of SCREENS) {
       const p = page(width, height)
       const rest = p.frame(0).yawDeg
@@ -179,11 +180,14 @@ describe('a drag on the live globe, in frames', () => {
       p.hear({ ...base, type: 'down', clientX: 500, timeStamp: 1000 })
       expect(p.frame(1 / HZ).yawDeg, name).toBe(rest)
       p.hear({ ...base, type: 'move', clientX: 499, timeStamp: 1001 })
-      expect(p.frame(1 / HZ).yawDeg - rest, name).toBeCloseTo(TURN / Math.min(width, height), 12)
+      expect(p.frame(1 / HZ).yawDeg - rest, name).toBeCloseTo(TURN / TOUCH.refPx, 12)
+      // The page's own size is not in it: the turn is counted in the short side of a page of 1920 by 1080.
+      expect(width === TOUCH.refPx || height === TOUCH.refPx || Math.min(width, height) < TOUCH.refPx, name).toBe(true)
     }
-    // What the reader of the page measured for 160 px: 17.89 degrees by mouse at 1280 x 720 and 33.03 by touch at 390 x 844.
-    expect((160 * TURN) / 720).toBeCloseTo(17.89, 2)
-    expect((160 * TURN) / 390).toBeCloseTo(33.03, 2)
+    // Before Order 689 the reader's 160 px were 17.89 degrees by mouse at 1280 x 720 and 33.03 by touch at 390 x 844:
+    // the smaller the page, the further the same way of the hand turned the view. Now they are 11.93 on every page.
+    expect((160 * TURN) / TOUCH.refPx).toBeCloseTo(11.93, 2)
+    expect(TOUCH.refPx).toBe(1080)
   })
 
   for (const c of EVERY) {
@@ -219,7 +223,7 @@ describe('a drag on the live globe, in frames', () => {
 
     it(`${c.name}: the whole travel is kept, held while the pointer is down, and the view comes back to the front when it is let go`, () => {
       const { p, frames, asked, upAt } = dragOn(c.kind, c.width, c.height, c.speed, { together: c.together, hold: 1.5, after: 6 })
-      const whole = (MOVES * STEP_PX * TURN) / Math.min(c.width, c.height)
+      const whole = (MOVES * STEP_PX * TURN) / TOUCH.refPx
       const last = asked[asked.length - 1]!.t
       const held = frames.filter((f) => f.t >= last && f.t < upAt)
       expect(held.length).toBeGreaterThan(80)
@@ -240,6 +244,110 @@ describe('a drag on the live globe, in frames', () => {
         const at = (r: typeof far, t: number): number => r.frames.find((f) => f.t >= t)!.turn
         for (const a of far.asked) expect(at(near, a.t), `${name} at ${speed}`).toBeCloseTo(at(far, a.t), 9)
       }
+  })
+})
+
+describe('the soft stop of the view (Order 689, C)', () => {
+  const LIM = L.orbitYawDeg
+  const PER = TURN / TOUCH.refPx
+  /** A held drag of `px` to the left in moves of `step` px on a page of that size; the angle after each move. */
+  const pull = (width: number, height: number, px: number, step: number, p = page(width, height), from = width - 10) => {
+    const base = { pointerType: 'mouse' as Kind, pointerId: 5, isPrimary: true, button: 0, clientY: height / 2 }
+    if (!p.look.held) p.hear({ ...base, type: 'down', clientX: from, timeStamp: 1000 })
+    const yaws: number[] = []
+    for (let gone = step; gone <= px + 1e-9; gone += step) {
+      p.hear({ ...base, type: 'move', clientX: from - gone, timeStamp: 1000 + gone })
+      yaws.push(p.look.yaw)
+    }
+    return { p, yaws, base, at: from - px }
+  }
+
+  it('the way from the front to the stop is 704 CSS pixels on every page, no shorter on a small one, and the stop is never passed', () => {
+    expect(wayToStop()).toBeCloseTo(704.35, 2)
+    const ways = [...SCREENS.map(([, , w, h]) => [w, h] as const), [800, 500] as const, [320, 568] as const].map(([w, h]) => {
+      const { yaws } = pull(w, h, 1400, 1)
+      for (const y of yaws) expect(y).toBeLessThanOrEqual(LIM)
+      expect(yaws[yaws.length - 1]).toBe(LIM)
+      return yaws.findIndex((y) => y === LIM) + 1
+    })
+    for (const way of ways) expect(way).toBe(ways[0])
+    expect(ways[0]).toBe(Math.ceil(wayToStop()))
+    // Before Order 689 the stop came after 0.43 of the short side: 470 px at 1080, 313 at 720, 217 at 500 and 170 at 390.
+    expect((LIM * 500) / TURN).toBeCloseTo(217.39, 2)
+  })
+
+  it('the gain is whole to half the limit, then falls evenly with the way of the pointer and is nothing at the stop', () => {
+    const { yaws } = pull(1280, 720, 800, 1)
+    const gain = yaws.map((y, i) => y - (i ? yaws[i - 1]! : 0))
+    const wholeWay = (TOUCH.wholeShare * LIM) / PER
+    gain.forEach((g, i) => {
+      const px = i + 1
+      if (px <= Math.floor(wholeWay)) expect(g, `pixel ${px}`).toBeCloseTo(PER, 9)
+      else if (px > Math.ceil(wayToStop())) expect(g, `pixel ${px}`).toBe(0)
+      // Past the whole part no pixel turns more than the one before it: no step, no jump, softly to the stop.
+      if (i && px > Math.ceil(wholeWay)) expect(g, `pixel ${px}`).toBeLessThanOrEqual(gain[i - 1]! + 1e-12)
+    })
+    // Half way down the tail the gain is half.
+    const mid = Math.round(wholeWay + (wayToStop() - wholeWay) / 2)
+    expect(gain[mid]! / PER).toBeCloseTo(0.5, 2)
+    // What a drag at 1,500 px a second shows in its frames of 25 px: a turn of 0.47 s to the stop, not a jump.
+    expect(wayToStop() / 1500).toBeGreaterThan(0.45)
+    expect(yaws[299]).toBeCloseTo(22.04, 1)
+    expect(yaws[549]).toBeCloseTo(33.1, 1)
+  })
+
+  it('the same way of the pointer gives the same angle however its moves fall', () => {
+    for (const px of [100, 235, 400, 600, 704, 900]) {
+      const fine = pull(1280, 720, px, 1).p.look.yaw
+      for (const step of [px, px / 2, px / 4, 12.5, 25, 50, 100]) {
+        if (px % step) continue
+        expect(pull(800, 500, px, step).p.look.yaw, `${px} px in moves of ${step}`).toBeCloseTo(fine, 9)
+      }
+      expect(fine).toBeCloseTo(soften(0, px * PER, LIM), 9)
+    }
+  })
+
+  it('the way back is whole at once, also after the pointer went far past the place of the stop: no dead way', () => {
+    for (const past of [0, 300, 3000]) {
+      const { p, base, at } = pull(1280, 720, Math.ceil(wayToStop()) + past, 1)
+      expect(p.look.yaw).toBe(LIM)
+      // One pixel back turns the view by the whole gain at once, and so does every pixel after it, through the front.
+      let yaw = p.look.yaw
+      for (let back = 1; back <= 600; back++) {
+        p.hear({ ...base, type: 'move', clientX: at + back, timeStamp: 9000 + back })
+        expect(yaw - p.look.yaw, `${past} px past the stop, pixel ${back} of the way back`).toBeCloseTo(PER, 9)
+        yaw = p.look.yaw
+      }
+      expect(yaw).toBeCloseTo(LIM - 600 * PER, 9)
+      expect(yaw).toBeLessThan(0)
+    }
+  })
+
+  it('the pitch comes to its two limits in the same way, and the view stays inside the kit\'s limits at every angle', () => {
+    const front = liveRig(16 / 9, 0, 0, 0, null)
+    const up = L.orbitPitchMaxDeg - front.pitchDeg
+    const down = front.pitchDeg - L.orbitPitchMinDeg
+    expect(up).toBeGreaterThan(0)
+    expect(down).toBeGreaterThan(0)
+    const look = new Look()
+    let last = 0
+    for (let i = 0; i < 2000; i++) {
+      look.turn(0, PER, 1 / 120)
+      expect(look.pitch).toBeLessThanOrEqual(up)
+      expect(look.pitch - last).toBeLessThanOrEqual(PER + 1e-12)
+      if (look.pitch <= TOUCH.wholeShare * up) expect(look.pitch - last).toBeCloseTo(PER, 9)
+      last = look.pitch
+    }
+    expect(look.pitch).toBe(up)
+    look.turn(0, -PER, 1 / 120)
+    expect(up - look.pitch).toBeCloseTo(PER, 9)
+    for (let i = 0; i < 4000; i++) {
+      look.turn(0, -PER, 1 / 120)
+      expect(look.pitch).toBeGreaterThanOrEqual(-down)
+    }
+    expect(look.pitch).toBe(-down)
+    const rig = liveRig(16 / 9, look.yaw, look.pitch, 0, null)
+    expect(rig.pitchDeg).toBeCloseTo(L.orbitPitchMinDeg, 9)
   })
 })
 
@@ -274,14 +382,33 @@ describe('a drag never changes the season', () => {
     expect(ui).not.toMatch(/(shake|markOf|\bb)\.addEventListener\('pointer(up|down|move)'/)
   })
 
-  it('a quick drag feeds the liquid and still turns the view; its pushes never add up to more than the hold has to give', () => {
-    for (const [name, kind, width, height] of SCREENS) {
-      const quick = dragOn(kind, width, height, 4000)
-      const slow = dragOn(kind, width, height, 100)
-      expect(slow.p.stirs, name).toEqual([])
-      const given = quick.p.stirs.reduce((a, s) => a + s.strength, 0)
+  it('the five speeds of a hand stir nothing on any page; a clearly quick hand feeds the liquid and still turns the view, and its pushes never add up to more than the hold has to give', () => {
+    /** A straight drag of `px` to the left at `speed` px a second, in moves 120 times a second, on a page of that size. */
+    const straight = (width: number, height: number, speed: number, px: number) => {
+      const p = page(width, height)
+      const base = { pointerType: 'mouse' as Kind, pointerId: 3, isPrimary: true, button: 0, clientY: height / 2 }
+      p.hear({ ...base, type: 'down', clientX: width - 10, timeStamp: 1000 })
+      const step = speed / 120
+      for (let i = 1; i * step <= px; i++) p.hear({ ...base, type: 'move', clientX: width - 10 - i * step, timeStamp: 1000 + (i * 1000) / 120 })
+      return p
+    }
+    for (const [name, , width, height] of [...SCREENS, ['a mouse at 800 x 500', 'mouse', 800, 500] as const]) {
+      // 300, 800, 1500, 3000 and 6000 CSS pixels a second, across 900 px: the view alone (Order 689, C, point 4).
+      const turns = [300, 800, 1500, 3000, 6000].map((speed) => {
+        const p = straight(width, height, speed, 900)
+        expect(p.stirs, `${name} at ${speed}`).toEqual([])
+        return p.look.yaw
+      })
+      for (const yaw of turns) expect(yaw, name).toBeCloseTo(turns[0]!, 9)
+      expect(turns[0], name).toBe(L.orbitYawDeg)
+      // The bar of a stir is the same number of CSS pixels a second on every page, and no page lowers it.
+      expect(TOUCH.stirAbove * TOUCH.refPx).toBe(7560)
+      const quick = straight(width, height, 12000, 900)
+      const slow = straight(width, height, 300, 900)
+      expect(quick.stirs.length, name).toBeGreaterThan(0)
+      const given = quick.stirs.reduce((a, s) => a + s.strength, 0)
       expect(given, name).toBeLessThanOrEqual(TOUCH.stirMost + 1e-9)
-      expect(quick.frames.find((f) => f.t >= quick.asked[MOVES - 1]!.t)!.turn, name).toBeCloseTo(slow.frames.find((f) => f.t >= slow.asked[MOVES - 1]!.t)!.turn, 9)
+      expect(quick.look.yaw, name).toBeCloseTo(slow.look.yaw, 9)
     }
   })
 

@@ -1482,7 +1482,7 @@ describe('the controls of a page that stands on its still', () => {
     for (const [head, first] of ways) begins(app, head, first)
     // A drag begins through the app's ears of a drag (`hearDrag`, src/app/gestures.ts), which ask the app first.
     const ears = readFileSync('src/app/gestures.ts', 'utf8')
-    expect(app).toContain("  const hand = hearDrag(canvas, drag, { open: () => !gone && playing === 'live', short: () => Math.min(app.clientWidth, app.clientHeight), stirred: stir })\n")
+    expect(app).toContain("  const hand = hearDrag(canvas, drag, { open: () => !gone && playing === 'live', stirred: stir })\n")
     begins(ears, "  canvas.addEventListener('pointerdown', (e) => {\n", '    if (!ways.open() || !e.isPrimary || e.button !== 0) return\n')
     // The bridge's two presses go through `shake`, and a drag under way is let go at the loss with its pointer.
     expect(app).toContain('    shake() {\n      if (shake(null)) engine?.tick()\n    },\n    goTo(season) {\n      if (shake(season)) engine?.tick()\n    },\n')

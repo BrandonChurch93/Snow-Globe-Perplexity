@@ -941,8 +941,8 @@ describe('a drag starts no sound, at any speed, on any page (Order 689, A)', () 
       const canvas = new Canvas()
       const look = new Look()
       const stirs: Stir[] = []
-      // The app's own ways in of a drag (src/app/app.ts hands them the same three things): real pointer events on the canvas.
-      hearDrag(canvas as unknown as HTMLCanvasElement, new Drag(look), { open: () => true, short: () => Math.min(w, h), stirred: (s) => stirs.push(s) })
+      // The app's own ways in of a drag (src/app/app.ts hands them the same two things): real pointer events on the canvas.
+      hearDrag(canvas as unknown as HTMLCanvasElement, new Drag(look), { open: () => true, stirred: (s) => stirs.push(s) })
       let t = 10
       const turned: number[] = []
       const stirred: number[] = []
@@ -964,11 +964,24 @@ describe('a drag starts no sound, at any speed, on any page (Order 689, A)', () 
         heard.now = t
         await settle()
       }
-      // These were drags: each took the pointer, each turned the view, and the quick ones stirred the liquid.
+      // These were drags: each took the pointer and each turned the view. None of the five is quick enough to stir the
+      // liquid on any page (Order 689, C); a hand that is clearly quicker does, and it starts no voice either.
       expect(canvas.captured).toHaveLength(SPEEDS.length)
       for (const yaw of turned) expect(yaw).toBeGreaterThan(1)
-      expect(SPEEDS.map((speed) => speed / Math.min(w, h) >= TOUCH.stirAbove)).toContain(true)
-      expect(stirred.at(-1)).toBeGreaterThan(0)
+      expect(SPEEDS.map((speed) => speed / TOUCH.refPx >= TOUCH.stirAbove)).not.toContain(true)
+      expect(stirred).toEqual(SPEEDS.map(() => 0))
+      const quick = 2 * TOUCH.stirAbove * TOUCH.refPx
+      pointer(canvas, 'pointerdown', t, 0, h / 2)
+      for (let x = quick / 120; x <= 1200; x += quick / 120) {
+        t += 1 / 120
+        heard.now = t
+        pointer(canvas, 'pointermove', t, x, h / 2)
+      }
+      pointer(canvas, 'pointerup', t, 1200, h / 2)
+      expect(stirs.length).toBeGreaterThan(0)
+      t += 3
+      heard.now = t
+      await settle()
       // And none of them started a voice: what sounds is what sounded before the first of them.
       expect(heard.started.slice(before).map((v) => v.name)).toEqual([])
       engine.dispose()
@@ -982,9 +995,9 @@ describe('a drag starts no sound, at any speed, on any page (Order 689, A)', () 
     expect(SOURCE).not.toMatch(/stir/i)
     expect(fs.readFileSync('src/core/bridge.ts', 'utf8')).not.toMatch(/\bstir\(strength/)
     const app = fs.readFileSync('src/app/app.ts', 'utf8')
-    // What a drag is handed: whether it may begin, the short side, and the stir of the liquid. No listener of the
+    // What a drag is handed: whether it may begin, and the stir of the liquid. No listener of the
     // canvas for a pointer stands in the app beside that.
-    expect(app).toContain("hearDrag(canvas, drag, { open: () => !gone && playing === 'live', short: () => Math.min(app.clientWidth, app.clientHeight), stirred: stir })")
+    expect(app).toContain("hearDrag(canvas, drag, { open: () => !gone && playing === 'live', stirred: stir })")
     expect(app).not.toMatch(/canvas\.addEventListener\('pointer/)
     // The stir of a drag goes to the liquid and to nothing else.
     const from = app.indexOf('const stir = (s: Stir | null): void => {')

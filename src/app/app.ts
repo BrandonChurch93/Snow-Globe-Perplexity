@@ -68,6 +68,8 @@ declare global {
     firstStill?: FirstStill
     /** Lays the still of a season as the first was laid, where the page has lost its picture. */
     stillOf?: (season: string) => void
+    /** The view a drag turns, shown to a tool on a page that was asked for its diagnostics (`?diag=`), as `liveSim` is. */
+    liveLook?: Look
   }
 }
 
@@ -124,6 +126,7 @@ export function startApp(d: AppDeps): AppBridge {
   const governor = new Governor(params.quality)
   const look = new Look()
   const drag = new Drag(look)
+  if (params.diag) window.liveLook = look
   const zoom = new Zoom()
   const motion = new MotionShake()
   const reduce = window.matchMedia('(prefers-reduced-motion: reduce)')
@@ -563,7 +566,7 @@ export function startApp(d: AppDeps): AppBridge {
 
   canvas.style.touchAction = 'none'
   // A drag turns the view and may stir the liquid. It is handed nothing of the sound: a drag starts none (Order 689, A).
-  const hand = hearDrag(canvas, drag, { open: () => !gone && playing === 'live', short: () => Math.min(app.clientWidth, app.clientHeight), stirred: stir })
+  const hand = hearDrag(canvas, drag, { open: () => !gone && playing === 'live', stirred: stir })
   hearZoom(zoom, canvas, window, {
     // Behind a pre-loader the wheel, the two fingers and the keys move nothing before its gate opens, as no press does.
     open: () => !gone && playing === 'live' && ready && open,

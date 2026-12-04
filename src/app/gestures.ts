@@ -6,9 +6,16 @@ const FRONT = rigOf(MOVES.wide)
 
 export const TOUCH = {
   turnShare: 1.15,
+  /** The length, in CSS pixels, that the turn and every bar of speed of a drag are counted in, on every page (Order 689, C):
+   * the short side of a page of 1920 by 1080. A small page turns the view no further for the same way of the pointer and
+   * stirs at no slower a hand than a large one. */
+  refPx: 1080,
+  /** The share of the way from the front to a limit of the view that a drag turns at its whole gain. From there the gain
+   * falls in a straight line over the pointer's way, to nothing at the limit. */
+  wholeShare: 0.5,
   lookBelow: 1.1,
-  stirAbove: 1.9,
-  fullAt: 4.5,
+  stirAbove: 7,
+  fullAt: 12,
   stirLeastShare: 0.07,
   stirLeastPx: 28,
   stirSpan: 0.3,
@@ -21,8 +28,34 @@ export const TOUCH = {
 }
 
 const clamp = (v: number, lo: number, hi: number): number => (v < lo ? lo : v > hi ? hi : v)
-/** The degrees a drag across the whole short side turns the view by, at every speed of the hand. */
+/** The degrees a drag across `refPx` turns the view by at its whole gain, at every speed of the hand and on every page. */
 const TURN = 2 * L.orbitYawDeg * TOUCH.turnShare
+/**
+ * Where a turn of `step` degrees at the whole gain leaves an angle `at` on the side whose limit is `lim`, all three counted
+ * from the front towards that side. Up to `wholeShare` of the limit the angle takes the step whole. Past it the gain falls
+ * in a straight line over the pointer's way and is nothing at the limit, so the view comes to its stop softly and never
+ * passes it. It is a closed form of the way gone, not a sum of the moves: the same way of the pointer gives the same
+ * angle however its moves fall, at every speed of the hand. A step the other way is whole again at once, since it is
+ * counted towards the other limit.
+ */
+export const soften = (at: number, step: number, lim: number): number => {
+  const whole = TOUCH.wholeShare * lim
+  const tail = lim - whole
+  let a = at
+  let left = step
+  if (a < whole) {
+    if (left <= whole - a) return a + left
+    left -= whole - a
+    a = whole
+  }
+  if (!(tail > 0)) return lim
+  const gone = 1 - Math.sqrt(Math.max(0, 1 - (a - whole) / tail))
+  const now = Math.min(1, gone + left / (2 * tail))
+  return whole + tail * now * (2 - now)
+}
+/** The way of the pointer, in CSS pixels, from the front to the stop of the turn: the whole part, and a tail twice as long as
+ * the angle it covers would take at the whole gain. */
+export const wayToStop = (lim: number = L.orbitYawDeg): number => ((TOUCH.wholeShare + 2 * (1 - TOUCH.wholeShare)) * lim * TOUCH.refPx) / TURN
 /** The most a view carries on with when it is let go, in degrees a second: what a drag at `lookBelow` gives it. A quicker
  * hand turns the view as far as a slow one while it holds, and lets it go no harder than that. */
 const CARRY = TOUCH.lookBelow * TURN
@@ -41,9 +74,11 @@ export class Look {
     return L.orbitPitchMaxDeg - FRONT.pitchDeg
   }
 
+  /** Turns the view by a step of the pointer, given in degrees at the whole gain: whole near the front, softly to the
+   * limit on the side the step goes to (`soften`), whole again at once the other way. */
   turn(dYaw: number, dPitch: number, dt: number): void {
-    const y = clamp(this.yaw + dYaw, -L.orbitYawDeg, L.orbitYawDeg)
-    const p = clamp(this.pitch + dPitch, this.lowest, this.highest)
+    const y = dYaw >= 0 ? soften(this.yaw, dYaw, L.orbitYawDeg) : -soften(-this.yaw, -dYaw, L.orbitYawDeg)
+    const p = dPitch >= 0 ? soften(this.pitch, dPitch, this.highest) : -soften(-this.pitch, -dPitch, -this.lowest)
     if (dt > 0) {
       const w = Math.min(1, dt / TOUCH.smoothSeconds)
       this.vy = clamp(this.vy + ((y - this.yaw) / dt - this.vy) * w, -CARRY, CARRY)
@@ -82,11 +117,13 @@ export interface Stir {
 
 const noRun = (): { len: number; dx: number; dy: number; peak: number; begun: boolean } => ({ len: 0, dx: 0, dy: 0, peak: 0, begun: false })
 
-/** A held drag turns the view at every speed of the hand: the same angle for the same distance of the pointer, from the
- * first pixel. A quick drag (above `stirAbove` short sides a second) feeds the liquid as well, on top of the turn and never
- * instead of it: each move gives a small push along the way the pointer went, as large as the share of the short side it
- * crossed. A full stir (`stirRate`) is a drag across `stirSpan` of the short side at full speed; a hold has `stirMost` stirs
- * to give and earns one back in `stirRestSeconds`. Below `lookBelow` a run of stirring is over. */
+/** A held drag turns the view at every speed of the hand: the same angle for the same way of the pointer, from the
+ * first pixel, and the same on every page, since the way is counted in `ref`, which the page hands over as `refPx` whatever
+ * its own size. Only a hand that is clearly quick (above `stirAbove` lengths of `ref` a second: 7,560 CSS pixels a second on
+ * a page) feeds the liquid as well, on top of the turn and never instead of it: each move gives a small push along the way
+ * the pointer went, as large as the share of `ref` it crossed. A full stir (`stirRate`) is a drag across `stirSpan` of `ref`
+ * at full speed; a hold has `stirMost` stirs to give and earns one back in `stirRestSeconds`. Below `lookBelow` a run of
+ * stirring is over. */
 export class Drag {
   private x = 0
   private y = 0
@@ -158,10 +195,10 @@ export class Drag {
   }
 }
 
-/** What a drag is given of the page: whether it may begin, the short side it is counted in, and where a stir of the liquid goes. */
+/** What a drag is given of the page: whether it may begin, and where a stir of the liquid goes. The size of the page is
+ * not among them: a drag is counted in `TOUCH.refPx` on every page. */
 export interface DragWays {
   open(): boolean
-  short(): number
   stirred(s: Stir): void
 }
 
@@ -180,7 +217,7 @@ export function hearDrag(canvas: Pick<HTMLElement, 'addEventListener' | 'setPoin
     if (!ways.open() || !e.isPrimary || e.button !== 0) return
     pointer = e.pointerId
     canvas.setPointerCapture(e.pointerId)
-    drag.down(e.clientX, e.clientY, e.timeStamp / 1000, ways.short())
+    drag.down(e.clientX, e.clientY, e.timeStamp / 1000, TOUCH.refPx)
   })
   canvas.addEventListener('pointermove', (e) => {
     if (e.pointerId !== pointer) return
