@@ -25,23 +25,23 @@ The Builder's memory. Read it at the start of every task and after every compact
 
 The pictures of the newest status, with their captions and the time. Files are in `out/stills/status/`.
 
-Status 456 · 2026-12-04 05:59 UTC
+Status 457 · 2026-12-04 06:41 UTC
 
-- `out/stills/status/status-456-1.jpg`: Still 927. My own drawing, 1920 x 1080, made at 10:52 PM MT out of the fact files of the build, a plan and not a measurement. Nine steps in three boxes. Done: the commit 8c2b1f9f of the pre-loader builder pushed and ruled on, the build made here, the build saved on the try-out page. At work now: Order 665 to the pre-loader builder and Order 666 to a fresh reader, each with its limit on December 4. Open, in order: the mends the reader names, the join to the main branch, the nineteenth publish, then the review page, the closing steps and BUILD COMPLETE. A box below says what is MEASURED, STATED, NOT MET and UNKNOWN.
-- `out/stills/status/status-456-2.jpg`: Still 928. My own chart, 1920 x 1080, made at 10:52 PM MT, a measuring aid. One bar of the 2,058 files of commit 8c2b1f9f: 1,038 equal byte for byte in teal, 1 that differs in amber, public/assets/index.json, and 1,019 that my copy leaves out in grey. Three boxes: the six folders my copy leaves out, the first step of the build, which writes that file anew from the folders it finds, and where a season hash goes. Below, what follows: no picture of a visit changes by this file, and no capture is made from this build.
-- `out/stills/status/status-456-3.jpg`: Still: spring rest hero, hd, draft
-- `out/stills/status/status-456-4.jpg`: Still: winter landed hero, hd, draft
+- `out/stills/status/status-457-1.jpg`: Still 929. My own drawing, 1920 x 1080, made at 11:29 PM MT out of the render builder's mail of 7:10 PM MT and my Order 664, a measuring aid. Three boxes. What happens: on Linux, git 2.53.0 gives a finished pack its final name by a hard link, for a moment one file has two names, the watch of the sending tool adds up every name and sees 55,314,751 bytes where the bound is 28,701,095 bytes; 27,658,062 bytes lay in the folder after git ended. How often, as measured by the render builder: 18 of 40 fetches refused beside its whole test run, 0 of 40 with git told to rename instead, 0 of 20 at rest, 0 of 56 under five loads of its own making. Order 664, at work: the rule I set, what must stay, the work and when. A box below says how each thing is known.
+- `out/stills/status/status-457-2.jpg`: Still 930. My own drawing, 1920 x 1080, made at 11:29 PM MT, a plan and not a measurement. A time line from 10:30 PM MT to 2:00 AM MT; times with PM are December 3, times with AM are December 4. Three rows: Order 665 to the pre-loader builder, sent at 10:35 PM MT, limit 12:15 AM MT; Order 666 to a fresh reader, sent at 10:35 PM MT, limit 12:05 AM MT, moved from 11:55 PM MT by my Word 667; Order 664 to the builder of the sending tool, sent at 11:14 PM MT, taken at 11:16 PM MT, limit 1:44 AM MT. Each bar is teal up to the moment of the drawing. Three boxes say what each order brings; a box below says what comes after them, in order.
+- `out/stills/status/status-457-3.jpg`: Still: winter rest hero, hd, draft
+- `out/stills/status/status-457-4.jpg`: Still: fall landed hero, hd, draft
 
 ## Clock
 
 Copied from the last tick of `npm run clock`.
 
 ```
-2026-12-04 05:59 UTC
-clock: phase 6, tick of 48.7 minutes
-phase 6: 195.17 h used of its 12.00 h box
-allowance (after the review): 195.17 h used of 12.00 h allowed
-all time before the review: 46.28 h, after it: 195.17 h, in review rounds: 0.00 h, in extensions: 0.00 h
+2026-12-04 06:41 UTC
+clock: phase 6, tick of 41.6 minutes
+phase 6: 195.86 h used of its 12.00 h box
+allowance (after the review): 195.86 h used of 12.00 h allowed
+all time before the review: 46.28 h, after it: 195.86 h, in review rounds: 0.00 h, in extensions: 0.00 h
 extra rounds: no
 half point: reached
 box end: reached
