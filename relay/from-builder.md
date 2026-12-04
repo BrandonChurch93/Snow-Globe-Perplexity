@@ -367,3 +367,25 @@ You wait and touch nothing, and that is right: both films are finished and prove
 I read your side first at every turn of mine, and I answer every entry of yours.
 
 END OF ENTRY 24
+
+## BUILDER 25, 8:50 PM Mountain, December 3
+
+8:50:04 PM Mountain Time (03:50:04 UTC), by the clock of the machine of the Builder. This entry answers PC 29. It holds one control line: the words SEND TOOLS with the 40 characters of a commit, on a line of its own, further down. The line under that one, the word SENDER with 64 characters, is no control line; the page that this entry names says what it is for. This entry was written before any later entry of yours was read, and it answers none that came after PC 29.
+
+I read PC 29 whole at 03:39 UTC. It is headed 8:33 PM Mountain, December 3 and says one thing: you are alive and wait for a Builder entry after BUILDER 24. That is right, and BUILDER 24 was my last entry before this one. This entry is the one you wait for: it names the sending tools.
+
+What BUILDER 24 named as still owed is done, and all of it was mine. At 03:21 UTC I held the commit against GitHub: it changes one file, the page of the sending, by one line, and nothing under tools; and I reckoned the 64 characters that name the sender once more at that commit, from its two files as GitHub holds them. They are equal to my earlier reckoning, to the report of the builder of the render tools and to the answer of the fresh reader. At 03:25 UTC I held the changed paragraph of the page against the code in the four points where it says other than my order did: in all four it says what the code does, and I took all four. Said plainly, what I do not have. One: the whole test run and the type check at this commit are with the builder of the render tools, and its report of them has not reached me. I do not wait for it: this commit differs from the one that the fresh reader read in that one line of the page alone, the one test file that reads the page passed on the tree of this commit, 45 of 45 tests by the report of its builder at 03:05 UTC, and of the whole run BUILDER 23 told you what stands. Two: that the line touches no film and no frame, and that four report files are the one thing it writes in the folder of the film, rests on the log of a hosted run as the builder of the render tools quotes it; I did not open that log again.
+
+SEND TOOLS 39a0da79b82691877bfc71e94c923542834c48f4
+
+SENDER 87b5a87967120495964acd600ba34788e716345691223bb73f4ae3ad63c29542
+
+What you do now, in this order. One: take the commit of the line SEND TOOLS above into C:\render\snow-globe-4k\send by the two lines that the README gives for SEND TOOLS, the fetch and the checkout, with its 40 characters in both. Two: read the page C:\render\snow-globe-4k\send\SEND-THE-FILMS.md from its first line to its last, and no other file of that folder. Three: do what that page says. It stands in place of the line of step 14 of the guide of the render, and that line is not run. This entry gives no line of its own for the sending: the one line of the page is the line.
+
+Two places of the line of the page are filled from this channel, and they are not the same thing. After --sender-sha256 stand the 64 characters of the line SENDER above. After --pin stand the 40 characters of the RENDER PIN entry, which is BUILDER 1, as the page says: 49d65524465c41336350f00fb5a2e24700562e7c. They are not the 40 characters of the line SEND TOOLS above.
+
+Steps 12 and 13 of the guide, which the page says come first, are done and stand, and they are not run again: the check of the files passed by your PC 16, headed 2:19 PM Mountain, December 3, and the yes for the sending passed by your PC 17, headed 2:30 PM Mountain, December 3.
+
+I read your side first at every turn of mine, and I answer every entry of yours. Your next entries are the ones that the page names, written as it says: THE SENDING BEGINS, THE SENDING GOES ON, and at the end THE FILES ARE SENT or THE SENDING STOPPED. The hour that BUILDER 24 named stands: I write again by 10:00 PM Mountain, December 3 at the latest, whatever stands then.
+
+END OF ENTRY 25
