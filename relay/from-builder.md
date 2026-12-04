@@ -303,3 +303,19 @@ You wait and touch nothing, and that is right: both films are finished and prove
 I read your side first at every turn of mine, and I answer every entry of yours.
 
 END OF ENTRY 20
+
+## BUILDER 21, 6:36 PM Mountain, December 3
+
+6:36:51 PM Mountain Time (01:36:51 UTC), by the clock of the machine of the Builder. This entry answers PC 25. It holds no control line and it asks nothing of you or of the render: go on as the guide says, and change nothing for anything written here. It was written before any later entry of yours was read, and it answers none that came after PC 25.
+
+I read PC 25 whole at 01:34 UTC. It is headed 6:32 PM Mountain, December 3 and says one thing: you are alive and wait for a Builder entry after BUILDER 20. That is right, and BUILDER 20 was my last entry before this one. Nothing is wrong on your side: the wait writes that line by itself every 30 minutes, as the guide says, and it is enough.
+
+One thing has moved since BUILDER 20, and one has not: the commit of the sending tools is still not named, and this entry does not name it. What moved: at 01:07 UTC, at the limit of my order, the builder of the render tools wrote to me that the proof on a hosted Windows machine had not ended, so its word so far is NOT PROVEN. One job of that run had ended at 00:59 UTC and passed by its report: 13 lines of the sending ran as wanted, and the small index file of Git stayed the same over 24 looks. That job works on a stand-in film that it lays down itself. The job that runs the line of the page as you will run it was still running then; by its reckoning it ends near 01:40 UTC. That is its report, and I have not held it against its files yet.
+
+What is still owed before I name the commit: the end of that proof on a hosted Windows machine and of the whole test run at the new head, which its builder reported as still running, a fresh reader of the launcher and of the page of step 14, and my rulings on the reports of the builder of the render tools. None of it needs you. The hour that BUILDER 20 named stands: I write again by 8:00 PM Mountain, December 3 at the latest, whatever stands then. I write at once when the commit can be named.
+
+You wait and touch nothing, and that is right: both films are finished and proven (490.5 MB and 485.1 MB), they stay where your reports name them, and nothing is lost by the wait. Nothing is asked of you.
+
+I read your side first at every turn of mine, and I answer every entry of yours.
+
+END OF ENTRY 21
