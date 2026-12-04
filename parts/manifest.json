@@ -1,0 +1,186 @@
+{
+ "format": "film-parts/1",
+ "tool": {
+  "name": "film-parts",
+  "version": "1.4.6",
+  "commit": "39a0da79b82691877bfc71e94c923542834c48f4"
+ },
+ "pin": "49d65524465c41336350f00fb5a2e24700562e7c",
+ "engine": "62116dac6f36b935",
+ "planSha256": "f2af03666bd6ac307fce62e618dae395e2b28eab2a642dec1e8edd7ffdc1e5d8",
+ "partBytes": 47185920,
+ "bytes": 975650318,
+ "parts": 22,
+ "files": [
+  {
+   "name": "Snow Globe Seasons - With Prompt - 3840x2160.mp4",
+   "dir": "01-snow-globe-seasons-with-prompt-3840x2160-mp4",
+   "bytes": 490529653,
+   "sha256": "d03cd174031babb4491056bc1e88a33612cd8191f1177f0e3f1d9b257697faaf",
+   "parts": [
+    {
+     "n": 1,
+     "name": "00001.part",
+     "bytes": 47185920,
+     "sha256": "60fe502aa45df74e5eae959b9808cd93285128df2a4d5feb54adc68797c4382e",
+     "blob": "03c035528199a93ba190eea57167f1311daba710"
+    },
+    {
+     "n": 2,
+     "name": "00002.part",
+     "bytes": 47185920,
+     "sha256": "b2451301989173eff459c730d50597ab9d1c72104aa5a88a24e620e05018c0eb",
+     "blob": "abbfee426f88d3cedcb5e8824ba85ebfa1504655"
+    },
+    {
+     "n": 3,
+     "name": "00003.part",
+     "bytes": 47185920,
+     "sha256": "42a5e51cee73be251e785f1e9f207fd3590731fc93870f03acb18ac1dcca3bf7",
+     "blob": "bfc79c27d3cc3160f1f3735a46af9c78231055b1"
+    },
+    {
+     "n": 4,
+     "name": "00004.part",
+     "bytes": 47185920,
+     "sha256": "fbc0e23b4d7deb20eb105334a29d54ce3d20a73caa785302259866673ac62319",
+     "blob": "d475b322ad0ec63ba7ba18d955748843d265ae27"
+    },
+    {
+     "n": 5,
+     "name": "00005.part",
+     "bytes": 47185920,
+     "sha256": "2bb0e7258b22ec09a29fcff3f63d692a2b05b7d5193c7b068de1556e368e1129",
+     "blob": "13c869e0a8e846f8e367976ba86b4f332a3278ab"
+    },
+    {
+     "n": 6,
+     "name": "00006.part",
+     "bytes": 47185920,
+     "sha256": "390085a6652e87faef628d5a9f0725f4dc6bf6b78e44e33e14b431c5da24bd18",
+     "blob": "89bb3f990f524ddc10cc0dcc452a1974808d3b1a"
+    },
+    {
+     "n": 7,
+     "name": "00007.part",
+     "bytes": 47185920,
+     "sha256": "160a6a64f74b63f41f57c715b23ba6955027dc23aaae28ca90855543e03f2b93",
+     "blob": "e90023d8f316a34df684b225fab12a7d41c94f06"
+    },
+    {
+     "n": 8,
+     "name": "00008.part",
+     "bytes": 47185920,
+     "sha256": "f1bb3b8c53a4c30de0665437a2ac53268c3b867f14e3cdeefe934b8eb95968ab",
+     "blob": "719003d77dccf77935502af2ba9c7cf6e6a7331c"
+    },
+    {
+     "n": 9,
+     "name": "00009.part",
+     "bytes": 47185920,
+     "sha256": "01e2d2a6240b9d7349a2586781ba48d6aa373176cc19243e1d62d346aca2b270",
+     "blob": "f47f7609707258cf4827b950a2506e783da76964"
+    },
+    {
+     "n": 10,
+     "name": "00010.part",
+     "bytes": 47185920,
+     "sha256": "8ce1c0265bdc3e7824ade9a89c186feb9e40911b589f5a484540bafd3ebee9c9",
+     "blob": "762487c3798efa703b37296f963337d83cbee75f"
+    },
+    {
+     "n": 11,
+     "name": "00011.part",
+     "bytes": 18670453,
+     "sha256": "2c3c08154bcfa80aa568c8908b2bc92961447548f264b7f210fcb3daad2eceee",
+     "blob": "e951a235f7ee8f960f1042bf503523faa0cce24a"
+    }
+   ]
+  },
+  {
+   "name": "Snow Globe Seasons - Without Prompt - 3840x2160.mp4",
+   "dir": "02-snow-globe-seasons-without-prompt-3840x2160-mp4",
+   "bytes": 485120665,
+   "sha256": "0b989921289b3c924bf8d9fce79d172f7c3a8ec0f087ecfe964c5b2593410132",
+   "parts": [
+    {
+     "n": 1,
+     "name": "00001.part",
+     "bytes": 47185920,
+     "sha256": "6983a9ef517e808974eb803b0d210ef031e0f14ed16f8f9d934371cb734a3783",
+     "blob": "90130f66388895fdf486158ba1288641d13a5bc6"
+    },
+    {
+     "n": 2,
+     "name": "00002.part",
+     "bytes": 47185920,
+     "sha256": "3337577f5f7640078927773f3f9ecb6a4363ae15f3d789bfeaf7fa0fadace889",
+     "blob": "05e0be1e9ac985f1bd852b00630ab6e55660c695"
+    },
+    {
+     "n": 3,
+     "name": "00003.part",
+     "bytes": 47185920,
+     "sha256": "99101c1c422faeeaa866c2e4424fd1099e8bcf738cc65de6f38423dcb0efa4b1",
+     "blob": "2d054459d64d5ba72b9fbe69f09255688e934851"
+    },
+    {
+     "n": 4,
+     "name": "00004.part",
+     "bytes": 47185920,
+     "sha256": "b7d9ba1223f7791897bfe77070c7433dd610012cd958ab9009c58bd56271913c",
+     "blob": "451c1746228e78c9114bb36d188d4a082fb75e36"
+    },
+    {
+     "n": 5,
+     "name": "00005.part",
+     "bytes": 47185920,
+     "sha256": "18733bd7509c9addc184b29ebcbc525d5bc4c24772e3f84f132c070fa6aa5162",
+     "blob": "628b48a1f5d1d0fa7718bb9a37dccfdb80db743c"
+    },
+    {
+     "n": 6,
+     "name": "00006.part",
+     "bytes": 47185920,
+     "sha256": "e91b13e29c8dc8e1f7e59bc4adcba5ec0269e26f73d0c4f1b7be0a21e374edbc",
+     "blob": "0e9e028e7a3852ca9178ff0d6a8d784de099ef39"
+    },
+    {
+     "n": 7,
+     "name": "00007.part",
+     "bytes": 47185920,
+     "sha256": "4b44a71c6b2a0f3bbea2186121b66314370fc0ac5912d767f78a9b901ff472bb",
+     "blob": "b09c7515afd2d5b7c6cfb3729b8c0433f3b690d8"
+    },
+    {
+     "n": 8,
+     "name": "00008.part",
+     "bytes": 47185920,
+     "sha256": "3bca3650a57d394d1079f806fc435c5de09a772357f5a9e5136a2107c08d3388",
+     "blob": "4f67b3915adc0199ec58bac25453a1e84d6407f8"
+    },
+    {
+     "n": 9,
+     "name": "00009.part",
+     "bytes": 47185920,
+     "sha256": "0e3dcbd0a2b1555f1f5906291a75148948f27e82337c3d83788977b8b6491e42",
+     "blob": "23fac9299f81e6dc7369c9594726feddcb9a6e12"
+    },
+    {
+     "n": 10,
+     "name": "00010.part",
+     "bytes": 47185920,
+     "sha256": "59c3634f1b74d9b3e89a417b17ac67e7ff8201324b17afe7b8ad54b0ae7724ac",
+     "blob": "f8e997ede38e5b5047e3fb66e182a218b8562536"
+    },
+    {
+     "n": 11,
+     "name": "00011.part",
+     "bytes": 13261465,
+     "sha256": "c2d975e2a7a57af5c6d7c36cb82a21c060459aa427e4f4251164a12da9a33104",
+     "blob": "3d1a306f311ba12a9a781c196d54a52c2c618aca"
+    }
+   ]
+  }
+ ]
+}
