@@ -1,19 +1,34 @@
-# Item 285, and after it the pre-loader: how the live page loads where a graphics card may draw.
-# Each job is ONE hosted Mac for both pages. It builds main, the page without a pre-loader, and the page with the
-# pre-loader, each at its commit, and loads them in the installed Chrome in the order main, pre-loader, main,
-# pre-loader, each in a browser just begun: two jobs do not get the same machine, only pages read on one machine can
-# be held against each other, and a machine that tires shows in both. Then each page is loaded once more with the
-# browser asked to write all it has. Two jobs read the plain address, one the address with season=fall.
-# Read of every load, at the page's plain quality: the renderer the browser reports, the browser's first paint, the
-# first picture, the mark "ready", the beginning and the end of the reveal, each step the pre-loader names, and every
-# stand of 200 ms and more with the step named then. No press is sent before the reveal: a page behind a pre-loader
-# keeps its controls out of reach until then. After "ready", the reveal and 3 s more one real press on SHAKE is sent
-# and read to its landing.
+# Item 285, and after it the pre-loader: how the live page loads where a graphics card may draw, and what it is in
+# the page with the pre-loader that costs a machine its picture.
+# Each job is ONE hosted Mac for all its loads. It builds main, the page without a pre-loader, the page with the
+# pre-loader, and the head of the branch agent/p6-preview-651 as it stands when the job begins, each at its commit,
+# and loads them in the installed Chrome, each load in a browser just begun, in this order:
+#   M  the page of main as it is
+#   P  the page with the pre-loader as it is
+#   H  P with the root node of the pre-loader taken out of the drawing by a style sheet of the tool (display none)
+#   F  P with the pre-loader shown flat and still by a style sheet of the tool: no filter, no backdrop filter, no
+#      mask, no blend mode, no animation and no transition on its nodes
+#   P, H and F once more
+#   V  P with the canvas at opacity 1 from the beginning by a style sheet of the tool, and nothing else
+#   L  P at its lowest quality, by the page's own address parameter quality=low
+#   N  the head of agent/p6-preview-651 as it is
+#   M  once more: whether the machine still draws at the end
+# A style sheet of the tool is set before the first script of the page in every document of a load and its rules win
+# over what the page sets. No line of the page is changed: its scripts run as in P. V, L and N are worth less than
+# the others: one of them is left out when the loads before it have taken more than 30 minutes, so that the last M
+# is loaded in any case. Two jobs read the plain address, one the address with season=fall.
+# Read of every load, at the page's plain quality but for L: the renderer the browser reports, the browser's first
+# paint, the first picture, the mark "ready", the beginning and the end of the reveal, each step the pre-loader
+# names, and every stand of 200 ms and more with the step named then. At the first picture of every document with a
+# pre-loader the computed styles of its root and of its three largest nodes are read, and of the canvas; of the
+# canvas once more 5 s later. The free memory of the machine is read once a second while a load runs. No press is
+# sent before the reveal: a page behind a pre-loader keeps its controls out of reach until then. After "ready", the
+# reveal and 3 s more one real press on SHAKE is sent and read to its landing.
 # A page may lose its picture. The tool keeps who took it, a call of the page or the browser's own word, and when;
 # each document of a load with its own story, so the loads the page makes by itself; the requests that failed; and a
 # shot of the page 2 s and 10 s after each loss and at the end of every load. What the browser itself wrote while it
 # ran is kept beside each reading (words-*.log). A load whose picture stays gone is ended after 60 s.
-# The reading is done by tools/item285b/measure.mjs, which changes nothing of the page.
+# The reading is done by tools/item285b/measure.mjs, which changes nothing of the page but the style sheets named.
 # It starts by hand, and on every push to agent/p6-steps-285b: the branch is for this measure. It has no timer and
 # never starts on main. Every job ends green whatever happens: a red run sends a mail. What a job read is the step
 # "what was read" of its log and the files of its artifact. It uses no secret and writes nothing to the repo.
@@ -31,7 +46,7 @@ jobs:
   measure:
     name: ${{ matrix.page.name }} macos-latest
     runs-on: macos-latest
-    timeout-minutes: 45
+    timeout-minutes: 85
     strategy:
       fail-fast: false
       matrix:
@@ -64,6 +79,14 @@ jobs:
         with:
           ref: ${{ matrix.page.loader }}
           path: page-loader
+          persist-credentials: false
+
+      - name: the newer head of the pre-loader, as it stands now
+        continue-on-error: true
+        uses: actions/checkout@v4
+        with:
+          ref: agent/p6-preview-651
+          path: page-new
           persist-credentials: false
 
       - name: the machine
@@ -106,42 +129,102 @@ jobs:
           mkdir -p tools/item285b
           cp ../_measure/tools/item285b/measure.mjs tools/item285b/measure.mjs
 
-      - name: the loads, main and the pre-loader in turn, each in a browser just begun
+      - name: install and build, the newer head
         continue-on-error: true
-        timeout-minutes: 23
+        timeout-minutes: 15
+        shell: bash
+        working-directory: page-new
+        run: |
+          echo "tree new, commit $(git rev-parse HEAD), machine ${ImageOS:-} ${ImageVersion:-} $(uname -sm), node $(node --version)" | tee ../out/tree-new.txt
+          npm ci --no-audit --no-fund
+          npm run build
+          echo "built: $(cat dist/build.json)" | tee -a ../out/tree-new.txt
+          mkdir -p tools/item285b
+          cp ../_measure/tools/item285b/measure.mjs tools/item285b/measure.mjs
+
+      - name: the loads, each in a browser just begun
+        continue-on-error: true
+        timeout-minutes: 60
         shell: bash
         env:
           DEBUG: pw:browser
         run: |
           set +e
           out="$PWD/out"
+          began=$(date +%s)
           n=0
-          for which in main loader main loader; do
+          for kind in M P H F P H F V L N M; do
             n=$((n+1))
-            cd "page-$which"
-            node tools/item285b/measure.mjs --dist dist --name "$n-$which-${{ matrix.page.name }}" --local --seasons ${{ matrix.page.season }} --qualities plain --presses after --limit 300 --out "$out" 2> "$out/words-$n-$which.log"
-            echo "load $n, $which: the tool ended with $?"
+            dir=page-loader
+            sheet=none
+            quality=plain
+            case "$kind" in
+              M) dir=page-main ;;
+              H) sheet=hide ;;
+              F) sheet=flat ;;
+              V) sheet=view ;;
+              L) quality=low ;;
+              N) dir=page-new ;;
+            esac
+            spent=$(( $(date +%s) - began ))
+            case "$kind" in
+              V|L|N)
+                if [ "$spent" -gt 1800 ]; then
+                  echo "load $n, $kind: left out, the loads before it took $spent s" | tee -a "$out/left-out.txt"
+                  continue
+                fi
+                ;;
+            esac
+            if [ ! -f "$dir/dist/index.html" ] || [ ! -f "$dir/tools/item285b/measure.mjs" ]; then
+              echo "load $n, $kind: left out, $dir is not built" | tee -a "$out/left-out.txt"
+              continue
+            fi
+            cd "$dir"
+            node tools/item285b/measure.mjs --dist dist --name "$n-$kind-${{ matrix.page.name }}" --kind "$kind" --sheet "$sheet" --local --seasons ${{ matrix.page.season }} --qualities "$quality" --presses after --limit 300 --out "$out" 2> "$out/words-$n-$kind.log" &
+            tool=$!
+            # A tool that does not end by itself is ended here, with its browser, so that the loads behind it are read.
+            waited=0
+            while kill -0 "$tool" 2>/dev/null && [ "$waited" -lt 450 ]; do
+              sleep 1
+              waited=$((waited+1))
+            done
+            if kill -0 "$tool" 2>/dev/null; then
+              kill "$tool" 2>/dev/null
+              sleep 3
+              kill -9 "$tool" 2>/dev/null
+              pkill -f "Google Chrome" 2>/dev/null
+              echo "load $n, $kind: the tool had not ended after $waited s and was ended" | tee -a "$out/loads.txt"
+            fi
+            wait "$tool"
+            echo "load $n, $kind: the tool ended with $?, $(( $(date +%s) - began )) s after the loads began" | tee -a "$out/loads.txt"
             cd ..
           done
 
-      - name: once more each, the browser writing all it has
+      - name: what the system kept of a process that ended
         continue-on-error: true
-        timeout-minutes: 12
+        timeout-minutes: 4
         shell: bash
-        env:
-          DEBUG: pw:browser
-          MEASURE_ARGS: --enable-logging=stderr
         run: |
           set +e
-          out="$PWD/out"
-          n=4
-          for which in main loader; do
-            n=$((n+1))
-            cd "page-$which"
-            node tools/item285b/measure.mjs --dist dist --name "$n-$which-${{ matrix.page.name }}" --local --seasons ${{ matrix.page.season }} --qualities plain --presses after --limit 300 --out "$out" 2> "$out/words-$n-$which.log"
-            echo "load $n, $which: the tool ended with $?"
-            cd ..
+          mkdir -p out/reports
+          for d in "$HOME/Library/Logs/DiagnosticReports" /Library/Logs/DiagnosticReports; do
+            [ -d "$d" ] || continue
+            find "$d" -type f -mmin -90 2>/dev/null | head -n 40 | while read -r f; do cp "$f" out/reports/ 2>/dev/null; done
           done
+          ls -l out/reports
+          log show --last 60m --style compact --predicate 'eventMessage CONTAINS[c] "jetsam" OR eventMessage CONTAINS[c] "memorystatus" OR (process CONTAINS "Chrome" AND (eventMessage CONTAINS[c] "crash" OR eventMessage CONTAINS[c] "killed" OR eventMessage CONTAINS[c] "terminat"))' > out/reports/log-all.txt 2>&1 &
+          reading=$!
+          waited=0
+          while kill -0 "$reading" 2>/dev/null && [ "$waited" -lt 60 ]; do
+            sleep 2
+            waited=$((waited+2))
+          done
+          kill "$reading" 2>/dev/null
+          tail -n 3000 out/reports/log-all.txt | cut -c1-600 > out/reports/log.txt
+          rm -f out/reports/log-all.txt
+          echo "log.txt: $(wc -l < out/reports/log.txt) lines, read in $waited s"
+          tail -n 40 out/reports/log.txt | cut -c1-300
+          exit 0
 
       - name: what was read
         if: always()
@@ -153,6 +236,8 @@ jobs:
           echo "===== the machine, once"
           cat out/machine.txt
           grep -h "^renderer" out/*.txt | sort | uniq -c
+          echo "===== the loads"
+          cat out/loads.txt out/left-out.txt 2>/dev/null
           echo "===== the readings"
           cat out/tree-*.txt out/[0-9]*.txt
           for f in out/words-*.log; do

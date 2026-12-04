@@ -41,6 +41,20 @@
 // everything else of the load is read (<name>-load<n>-lost<k>-2s.png, -10s.png, <name>-load<n>-end.png).
 // --fresh begins a new browser for every load. --lose <s> is for trying this tool alone: it takes the picture away
 // s seconds after the first picture, by the browser's own means. No measure uses it.
+// --sheet hide|flat sets a style sheet of this tool into every document of the load before any script of the page has
+// run, as a sheet the document adopts: no node and no line of the page is touched, and its rules, each marked
+// important, win over the page's own sheets and over styles the page sets on a node. `hide` takes the root of the
+// pre-loader (#pre) out of the drawing. `flat` leaves it shown and takes from it and from every node in it each filter,
+// backdrop filter, mask, blend mode, animation and transition. `hide-visibility` and `hide-opacity` hide the root in
+// the two milder ways. What the sheet did is read in the page at its first picture, in every document: the computed
+// styles of the root and of the three largest nodes in it, and how many of its nodes still carry each of those things.
+// `view` sets one rule alone: the canvas #view at opacity 1 from the beginning, where the page keeps it nearly out of
+// sight until its reveal. The computed opacity of the canvas is read at the first picture and 5 s after it, and with
+// that sheet a shot of the page is taken 5 s after the first picture (<name>-load<n>-first<k>-5s.png).
+// --kind <letter> names the kind of the load in what is written. It changes nothing.
+// The machine's free memory is read once a second while a load runs, by the machine's own command, with the time of
+// each reading, so that it can be set on the clock of the page.
+import { execFile } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { isReadbackNotice, launch } from '../lib/browser.mjs'
@@ -64,6 +78,21 @@ const presses = str('presses', '5,30,ready').split(',')
 const [width, height] = str('size', '1280x720').split('x').map(Number)
 const limitMs = Number(str('limit', '300')) * 1000
 const out = path.resolve(str('out', 'out/work/item285b'))
+const kind = str('kind', '')
+const sheetAsked = str('sheet', 'none')
+const LOADER = '#pre,#pre *,#pre::before,#pre::after,#pre *::before,#pre *::after'
+const SHEETS = {
+  none: '',
+  hide: '#pre{display:none!important}',
+  'hide-visibility': '#pre{visibility:hidden!important}',
+  'hide-opacity': '#pre{opacity:0!important}',
+  view: '#view{opacity:1!important}',
+  flat: `${LOADER}{filter:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;-webkit-mask:none!important;mask:none!important;mix-blend-mode:normal!important;background-blend-mode:normal!important;animation:none!important;transition:none!important}`,
+}
+if (!Object.hasOwn(SHEETS, sheetAsked)) {
+  console.error(`--sheet ${sheetAsked} is not known: ${Object.keys(SHEETS).join(', ')}`)
+  process.exit(2)
+}
 const SETTLE_MS = 3000
 const AFTER_READY_MS = 2000
 const LOST_MS = 60000
@@ -81,8 +110,21 @@ const build = fs.existsSync(path.join(dist, 'build.json')) ? fs.readFileSync(pat
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const utc = () => new Date().toISOString().slice(11, 19)
 
-function watch([pieces, profile]) {
-  const w = (window.__m = { stands: [], long: [], frames: [], marks: [], busy: [], season: [], downs: [], steps: [], gl: null, rect: null, pieces: pieces ? [] : null, beacon: null })
+function watch([pieces, profile, sheetCss, sheetName]) {
+  const w = (window.__m = { stands: [], long: [], frames: [], marks: [], busy: [], season: [], downs: [], steps: [], gl: null, rect: null, pieces: pieces ? [] : null, beacon: null, sheet: null })
+  // A style sheet of this tool, where one is asked for: set here, before any script of the page has run, as a sheet the
+  // document adopts. What stood then is kept: no script and no node of the page yet.
+  let sheet = null
+  if (sheetCss && window.top === window) {
+    try {
+      sheet = new CSSStyleSheet()
+      sheet.replaceSync(sheetCss)
+      document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet]
+      w.sheet = { name: sheetName, rules: sheet.cssRules.length, at: Math.round(performance.now()), scriptsThen: document.scripts.length, stateThen: document.readyState, rootThen: !!document.getElementById('pre') }
+    } catch (error) {
+      w.sheet = { name: sheetName, failed: String(error) }
+    }
+  }
   if (profile) {
     // The profile's clock is not the page's. A function of a name nothing else has runs for a moment here, and where the
     // profile shows it is the page's time `beacon`.
@@ -105,6 +147,57 @@ function watch([pieces, profile]) {
     tell('story', { what: name, value })
   }
   if (window.top === window) tell('document', { href: location.href })
+  if (w.sheet) tell('story', { what: 'sheet', value: JSON.stringify(w.sheet) })
+  // What the pre-loader's nodes are drawn with, by the browser's own computed styles: its root, the three nodes in it
+  // with the largest boxes, and how many of all its nodes carry a filter, a mask, a blend mode, an animation, a transition.
+  const view = () => {
+    const canvas = document.getElementById('view')
+    return canvas ? { opacity: getComputedStyle(canvas).opacity, live: canvas.dataset.live !== undefined, at: Math.round(performance.now()) } : null
+  }
+  const styles = () => {
+    const root = document.getElementById('pre')
+    const stands = sheet ? document.adoptedStyleSheets.includes(sheet) : null
+    if (!root) return { sheetStands: stands, view: view(), root: null }
+    const of = (el) => {
+      const c = getComputedStyle(el)
+      const r = el.getBoundingClientRect()
+      return {
+        node: `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ''}${typeof el.className === 'string' && el.className ? `.${el.className.trim().split(/\s+/).join('.')}` : ''}`,
+        box: [Math.round(r.width), Math.round(r.height)],
+        display: c.display,
+        visibility: c.visibility,
+        opacity: c.opacity,
+        filter: c.filter,
+        backdropFilter: c.backdropFilter ?? c.webkitBackdropFilter ?? 'not read',
+        mask: c.maskImage ?? c.webkitMaskImage ?? 'not read',
+        blend: c.mixBlendMode,
+        animation: c.animationName,
+        transition: c.transitionDuration,
+        willChange: c.willChange,
+      }
+    }
+    const inside = [...root.querySelectorAll('*')].map(of)
+    const every = [of(root), ...inside]
+    const count = (f) => every.filter(f).length
+    return {
+      sheetStands: stands,
+      view: view(),
+      hidden: root.hidden,
+      pre: root.getAttribute('data-pre'),
+      root: every[0],
+      largest: [...inside].sort((a, b) => b.box[0] * b.box[1] - a.box[0] * a.box[1]).slice(0, 3),
+      nodes: every.length,
+      withFilter: count((x) => x.filter !== 'none'),
+      withBackdropFilter: count((x) => x.backdropFilter !== 'none'),
+      withMask: count((x) => x.mask !== 'none'),
+      withBlend: count((x) => x.blend !== 'normal'),
+      withAnimation: count((x) => x.animation !== 'none'),
+      withTransition: count((x) => x.transition.split(',').some((d) => parseFloat(d) > 0)),
+      withWillChange: count((x) => x.willChange !== 'auto'),
+      animationsRunning: typeof document.getAnimations === 'function' ? document.getAnimations().filter((a) => a.effect?.target instanceof Element && root.contains(a.effect.target)).length : null,
+    }
+  }
+  let styled = false
   let last = performance.now()
   let ticks = 0
   setInterval(() => {
@@ -354,6 +447,23 @@ function watch([pieces, profile]) {
       if (m.attributeName === 'data-first-picture' || m.attributeName === 'data-made' || m.attributeName === 'data-detail' || m.attributeName === 'data-audio') {
         mark(at, m.attributeName.slice(5), value)
         if (m.attributeName === 'data-first-picture') tell('first', {})
+        if (m.attributeName === 'data-first-picture' && !styled && (sheet || document.getElementById('pre'))) {
+          styled = true
+          let read
+          try {
+            read = styles()
+          } catch (error) {
+            read = { failed: String(error) }
+          }
+          tell('story', { what: 'styles', value: JSON.stringify(read) })
+          setTimeout(() => {
+            try {
+              tell('story', { what: 'view', value: JSON.stringify({ ...view(), sheetStands: sheet ? document.adoptedStyleSheets.includes(sheet) : null }) })
+            } catch {
+              return
+            }
+          }, 5000)
+        }
         if (m.attributeName === 'data-made' && value === 'ready') tell('ready', {})
       } else if (m.attributeName === 'data-live') {
         // The reveal begins: the page sets this mark on its canvas, and the canvas comes in.
@@ -454,6 +564,25 @@ function ran(profile, beaconAt) {
   }
 }
 
+/** The machine's free memory in percent: on a Mac by its own command memory_pressure, elsewhere by /proc/meminfo. */
+const freeMemory = () =>
+  new Promise((resolve) => {
+    if (process.platform === 'darwin')
+      execFile('memory_pressure', [], { timeout: 4000 }, (_error, stdout) => {
+        const m = /free percentage:\s*(\d+)%/.exec(String(stdout ?? ''))
+        resolve(m ? Number(m[1]) : null)
+      })
+    else {
+      try {
+        const text = fs.readFileSync('/proc/meminfo', 'utf8')
+        const kb = (k) => Number(new RegExp(`^${k}:\\s+(\\d+)`, 'm').exec(text)?.[1])
+        resolve(Math.round((kb('MemAvailable') / kb('MemTotal')) * 100))
+      } catch {
+        resolve(null)
+      }
+    }
+  })
+
 let loadsBegun = 0
 
 async function load(browser, base, season, quality, press) {
@@ -501,6 +630,7 @@ async function load(browser, base, season, quality, press) {
   const said = []
   const failedRequests = []
   const navigations = []
+  let documentsBegun = 0
   page.on('console', (m) => counting && said.length < 400 && said.push({ wall: Date.now(), type: m.type(), text: m.text().slice(0, 300) }))
   page.on('requestfailed', (q) => counting && failedRequests.length < 200 && failedRequests.push({ wall: Date.now(), url: q.url(), why: q.failure()?.errorText ?? '' }))
   page.on('response', (s) => counting && s.status() >= 400 && failedRequests.length < 200 && failedRequests.push({ wall: Date.now(), url: s.url(), why: `answer ${s.status()}` }))
@@ -510,6 +640,7 @@ async function load(browser, base, season, quality, press) {
     const wall = m.origin + m.at
     if (m.kind === 'rect') told.rect = m.rect
     else if (m.kind === 'document') {
+      documentsBegun++
       // A new document: what was told belongs to the one before, and the new one has its own chance.
       story.push({ origin: Math.round(m.origin), at: Math.round(m.at), what: 'document', value: m.href })
       for (const k of Object.keys(told)) told[k] = null
@@ -523,13 +654,18 @@ async function load(browser, base, season, quality, press) {
       }
       if (m.what === 'restored') lostAt = null
     } else {
+      // With the canvas in full sight from the beginning: what stood on the screen 5 s after the first picture of each document.
+      if (m.kind === 'first' && !told.first && sheetAsked === 'view') {
+        const k = documentsBegun
+        void sleep(5000).then(() => shot(`first${k}-5s`)).catch(() => undefined)
+      }
       // Only for trying this tool: the picture of every document is taken away so long after its first picture.
       if (m.kind === 'first' && !told.first && typeof args.lose === 'string')
         void sleep(Number(args.lose) * 1000).then(() => page.evaluate(() => document.querySelector('canvas')?.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext()).catch(() => undefined))
       told[m.kind] ??= { wall, at: m.at, origin: m.origin }
     }
   })
-  await page.addInitScript(watch, [args.pieces === true, args.profile === true])
+  await page.addInitScript(watch, [args.pieces === true, args.profile === true, SHEETS[sheetAsked], sheetAsked])
   const cdp = await context.newCDPSession(page)
   let profiling = false
   if (args.profile === true) {
@@ -545,6 +681,20 @@ async function load(browser, base, season, quality, press) {
     }
   }
   const mouse = (type, x, y, more = {}) => void cdp.send('Input.dispatchMouseEvent', { type, x, y, button: 'none', ...more }).catch(() => undefined)
+  // The machine's free memory, once a second while the load runs, each reading with its time.
+  const memory = []
+  let reading = false
+  const memoryTimer = setInterval(() => {
+    if (reading) return
+    reading = true
+    const wall = Date.now()
+    void freeMemory().then((free) => {
+      memory.push([wall, free])
+      reading = false
+    })
+  }, 1000)
+  // A load that throws leaves this timer behind it: it does not keep the tool from ending.
+  memoryTimer.unref()
   const began = Date.now()
   const beganUtc = utc()
   await page.goto(base + query, { waitUntil: 'commit' })
@@ -674,6 +824,7 @@ async function load(browser, base, season, quality, press) {
           })
           .catch((error) => [{ failed: String(error?.message ?? error) }])
   const profile = profiling ? await cdp.send('Profiler.stop').then((r) => r.profile, () => null) : null
+  clearInterval(memoryTimer)
   await context.close()
   const short = (url) => (url.startsWith(base) ? `/${url.slice(base.length)}` : url)
   // Each document of the load with its own story, in its own ms.
@@ -688,6 +839,7 @@ async function load(browser, base, season, quality, press) {
     failedRequests: failedRequests.map((x) => ({ utc: clock(x.wall), url: short(x.url), why: x.why })),
     said: said.map((x) => ({ utc: clock(x.wall), type: x.type, text: x.text })),
     shots,
+    memory: memory.map(([wall, free]) => [clock(wall), wall, free]),
   }
   if (!got) return { name, season, quality, pressAsked: press, query, beganUtc, endedUtc: utc(), endedBy: ended, failed: 'the page gave nothing back', messages, ...beside }
   const first = got.marks.find((m) => m.mark === 'first-picture')?.at ?? null
@@ -899,9 +1051,17 @@ const more = (r) => {
 const told = (r) => {
   const lines = []
   for (const [i, d] of (r.documents ?? []).entries()) {
-    const marks = d.events.filter((e) => e.what !== 'step').map((e) => `${e.what}${e.value === null ? ' taken away' : e.value === '' ? '' : ` ${e.value}`} at ${e.at}`)
+    const marks = d.events.filter((e) => !['step', 'sheet', 'styles', 'view'].includes(e.what)).map((e) => `${e.what}${e.value === null ? ' taken away' : e.value === '' ? '' : ` ${e.value}`} at ${e.at}`)
     const step = d.events.filter((e) => e.what === 'step').at(-1)
     lines.push(`document ${i + 1} of ${r.documents.length}, ${d.href}, begun ${d.begunUtc}: ${marks.join('; ') || 'nothing told'}${step ? `; the last step named: "${step.value}" at ${step.at}` : ''}`)
+  }
+  for (const [i, d] of (r.documents ?? []).entries())
+    for (const e of d.events.filter((x) => ['sheet', 'styles', 'view'].includes(x.what)))
+      lines.push(`document ${i + 1}, ${e.what === 'sheet' ? 'the style sheet of this tool as it was set' : e.what === 'view' ? 'the canvas 5 s after the first picture' : 'the styles of the pre-loader at the first picture'}, at ${e.at}: ${e.value}`)
+  const free = (r.memory ?? []).filter((x) => x[2] !== null)
+  if (free.length) {
+    const low = free.reduce((m, x) => (x[2] < m[2] ? x : m))
+    lines.push(`the machine's free memory, once a second: ${free.length} readings, the first ${free[0][2]}%, the lowest ${low[2]}% at ${low[0]}, the last ${free.at(-1)[2]}%`)
   }
   for (const q of r.failedRequests ?? []) lines.push(`a request that failed, ${q.utc}: ${q.url} (${q.why})`)
   for (const s of r.shots ?? []) lines.push(s.file ? `a shot of the page, ${s.tag}, asked for at ${s.utc}, taken in ${s.tookMs} ms: ${s.file}` : `a shot of the page, ${s.tag}, ${s.utc}, was not taken: ${s.failed}`)
@@ -917,7 +1077,7 @@ const results = []
 const file = path.join(out, `${name}.json`)
 const table = path.join(out, `${name}.txt`)
 const version = typeof browser.version === 'function' ? browser.version() : 'not read'
-fs.writeFileSync(table, `item 285, measure ${name}: ${dist}, ${build}, ${local ? 'the installed Chrome with the card' : 'the pinned browser, software'}, browser version ${version}, window ${width}x${height}, begun ${new Date().toISOString()}\n`)
+fs.writeFileSync(table, `item 285, measure ${name}: ${dist}, ${build}, ${local ? 'the installed Chrome with the card' : 'the pinned browser, software'}, browser version ${version}, window ${width}x${height}, kind ${kind || 'not named'}, style sheet of this tool ${sheetAsked}, begun ${new Date().toISOString()}\n`)
 let failed = 0
 for (const season of seasons) {
   for (const quality of qualities) {
@@ -933,6 +1093,8 @@ for (const season of seasons) {
         r = { name, season, quality, pressAsked: press, failed: `the load threw: ${error?.message ?? error}`, messages: [] }
       }
       r.load = results.length + 1
+      r.kind = kind
+      r.sheetAsked = sheetAsked
       r.browserVersion = typeof browser.version === 'function' ? browser.version() : 'not read'
       results.push(r)
       if (results.length === 1 && r.renderer) fs.appendFileSync(table, `renderer: ${r.renderer} · links aside: ${r.linksAside} · ${r.agent} · ${r.cores} processors\n`)
