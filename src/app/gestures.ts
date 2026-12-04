@@ -158,6 +158,47 @@ export class Drag {
   }
 }
 
+/** What a drag is given of the page: whether it may begin, the short side it is counted in, and where a stir of the liquid goes. */
+export interface DragWays {
+  open(): boolean
+  short(): number
+  stirred(s: Stir): void
+}
+
+/**
+ * The ways in of a drag: one pointer held on the canvas turns the view, and a quick one stirs the liquid as well
+ * (`stirred`). A drag is given nothing of the sound and starts none, at any speed, on any page (Order 689, A). `drop`
+ * ends a drag that something else takes over: a second finger, a page that leaves.
+ */
+export function hearDrag(canvas: Pick<HTMLElement, 'addEventListener' | 'setPointerCapture'>, drag: Drag, ways: DragWays): { drop(): void } {
+  let pointer = -1
+  const drop = (): void => {
+    pointer = -1
+    drag.up()
+  }
+  canvas.addEventListener('pointerdown', (e) => {
+    if (!ways.open() || !e.isPrimary || e.button !== 0) return
+    pointer = e.pointerId
+    canvas.setPointerCapture(e.pointerId)
+    drag.down(e.clientX, e.clientY, e.timeStamp / 1000, ways.short())
+  })
+  canvas.addEventListener('pointermove', (e) => {
+    if (e.pointerId !== pointer) return
+    const events = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : []
+    for (const c of events.length ? events : [e]) {
+      const s = drag.move(c.clientX, c.clientY, c.timeStamp / 1000)
+      if (s) ways.stirred(s)
+    }
+  })
+  const release = (e: PointerEvent): void => {
+    if (e.pointerId === pointer) drop()
+  }
+  canvas.addEventListener('pointerup', release)
+  canvas.addEventListener('pointercancel', release)
+  canvas.addEventListener('lostpointercapture', release)
+  return { drop }
+}
+
 export function stirAxis(s: Pick<Stir, 'x' | 'y' | 'strength'>, yawDeg: number): [number, number, number] {
   const yaw = (yawDeg * Math.PI) / 180
   const rate = s.strength * TOUCH.stirRate

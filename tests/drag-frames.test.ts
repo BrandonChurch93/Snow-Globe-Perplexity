@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { liveRig, roomUnder } from '../src/app/framing'
-import { Drag, Look, MotionShake, TOUCH, type Stir } from '../src/app/gestures'
+import { Drag, Look, MotionShake, TOUCH, hearDrag, type Stir } from '../src/app/gestures'
 import { Zoom } from '../src/app/zoom'
 import { config } from '../src/config'
 
@@ -12,9 +12,9 @@ import { config } from '../src/config'
  * at every speed; and no way of a drag reaches a change of season.
  *
  * This suite has no browser and no test starts the app. So the page is put together here from the app's own parts
- * (`Look` and `Drag`, src/app/gestures.ts; `liveRig`, src/app/framing.ts; `Zoom`, src/app/zoom.ts) the way
- * src/app/app.ts puts them together, and the lines of the app that do so are read as they are written, so that an
- * easing or a threshold put between the pointer and the camera there fails here too. The clock is the test's: frames
+ * (`Look`, `Drag` and the ears of a drag, `hearDrag`, src/app/gestures.ts; `liveRig`, src/app/framing.ts; `Zoom`,
+ * src/app/zoom.ts) the way src/app/app.ts puts them together, and the lines of the app that do so are read as they are
+ * written, so that an easing or a threshold put between the pointer and the camera there fails here too. The clock is the test's: frames
  * fall every 60th of a second and moves fall where the speed of the hand puts them. The drag is the one a reader of
  * the page made: eight moves of 20 px, 160 px in all, at 100, 1,000 and 4,000 px a second, by mouse and by touch.
  */
@@ -48,6 +48,17 @@ interface Ev {
 }
 
 const app = readFileSync('src/app/app.ts', 'utf8')
+const gestures = readFileSync('src/app/gestures.ts', 'utf8')
+/** The app's ears of a drag, as they are written (`hearDrag`, src/app/gestures.ts). */
+const EARS = gestures.slice(gestures.indexOf('export function hearDrag('))
+
+/** A canvas that takes pointer events as a browser hands them over. */
+class Canvas extends EventTarget {
+  captured: number[] = []
+  setPointerCapture(id: number): void {
+    this.captured.push(id)
+  }
+}
 
 /** The live page, as src/app/app.ts puts it together: the canvas's ears for one pointer, and the camera of a frame. */
 const page = (width: number, height: number) => {
@@ -57,31 +68,28 @@ const page = (width: number, height: number) => {
   const aspect = width / height
   const under = roomUnder(height, null, width)
   const stirs: Stir[] = []
-  let pointer = -1
+  // The ears are the app's own, handed what the app hands them: whether a drag may begin, the short side, the stir.
+  const canvas = new Canvas()
+  hearDrag(canvas as unknown as HTMLCanvasElement, drag, { open: () => true, short: () => Math.min(width, height), stirred: (s) => stirs.push(s) })
   const hear = (e: Ev): void => {
-    if (e.type === 'down') {
-      if (!e.isPrimary || e.button !== 0) return
-      pointer = e.pointerId
-      drag.down(e.clientX, e.clientY, e.timeStamp / 1000, Math.min(width, height))
-    } else if (e.type === 'move') {
-      if (e.pointerId !== pointer) return
-      const events = e.coalesced ?? []
-      for (const c of events.length ? events : [e]) {
-        const s = drag.move(c.clientX, c.clientY, c.timeStamp / 1000)
-        if (s) stirs.push(s)
-      }
-    } else {
-      if (e.pointerId !== pointer) return
-      pointer = -1
-      drag.up()
-    }
+    const event = Object.assign(new Event(e.type === 'down' ? 'pointerdown' : e.type === 'move' ? 'pointermove' : 'pointerup'), {
+      pointerId: e.pointerId,
+      pointerType: e.pointerType,
+      isPrimary: e.isPrimary,
+      button: e.button,
+      clientX: e.clientX,
+      clientY: e.clientY,
+      getCoalescedEvents: () => e.coalesced ?? [],
+    })
+    Object.defineProperty(event, 'timeStamp', { value: e.timeStamp })
+    canvas.dispatchEvent(event)
   }
   const frame = (dt: number) => {
     look.tick(dt)
     zoom.tick(dt, false)
     return zoom.rig(liveRig(aspect, look.yaw, look.pitch, under, null), aspect, height, null)
   }
-  return { look, drag, zoom, stirs, hear, frame, perPx: TURN / Math.min(width, height), down: () => pointer !== -1 }
+  return { look, drag, zoom, stirs, hear, frame, perPx: TURN / Math.min(width, height), down: () => look.held }
 }
 
 interface Shown {
@@ -152,8 +160,9 @@ for (const [name, kind, width, height] of SCREENS) for (const speed of SPEEDS) f
 describe('a drag on the live globe, in frames', () => {
   it('is put together here as the app puts it together', () => {
     // The ears of the canvas.
-    expect(app).toContain("    if (gone || playing !== 'live' || !e.isPrimary || e.button !== 0) return\n    pointer = e.pointerId\n    canvas.setPointerCapture(e.pointerId)\n    drag.down(e.clientX, e.clientY, e.timeStamp / 1000, Math.min(app.clientWidth, app.clientHeight))\n")
-    expect(app).toContain("    if (e.pointerId !== pointer) return\n    const events = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : []\n    for (const c of events.length ? events : [e]) stir(drag.move(c.clientX, c.clientY, c.timeStamp / 1000))\n")
+    expect(app).toContain("  const hand = hearDrag(canvas, drag, { open: () => !gone && playing === 'live', short: () => Math.min(app.clientWidth, app.clientHeight), stirred: stir })\n")
+    expect(EARS).toContain('    if (!ways.open() || !e.isPrimary || e.button !== 0) return\n    pointer = e.pointerId\n    canvas.setPointerCapture(e.pointerId)\n    drag.down(e.clientX, e.clientY, e.timeStamp / 1000, ways.short())\n')
+    expect(EARS).toContain("    if (e.pointerId !== pointer) return\n    const events = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : []\n    for (const c of events.length ? events : [e]) {\n      const s = drag.move(c.clientX, c.clientY, c.timeStamp / 1000)\n      if (s) ways.stirred(s)\n    }\n")
     // The camera of a frame: the turn as the pointer left it, whole, with nothing between the two.
     expect(app).toContain('      look.tick(dt)\n')
     expect(app).toContain('      zoom.tick(dt, session.reduced)\n      pose = zoom.pose(liveRig(aspect, look.yaw, look.pitch, under(dt), moment), aspect, app.clientHeight || window.innerHeight, moment)\n')
@@ -236,16 +245,18 @@ describe('a drag on the live globe, in frames', () => {
 
 describe('a drag never changes the season', () => {
   /** The lines of the app between two of its own lines. */
-  const between = (from: string, to: string): string => {
-    const a = app.indexOf(from)
-    const b = app.indexOf(to, a)
+  const between = (from: string, to: string, app_ = app): string => {
+    const a = app_.indexOf(from)
+    const b = app_.indexOf(to, a)
     expect(a, from).toBeGreaterThan(-1)
     expect(b, to).toBeGreaterThan(a)
-    return app.slice(a, b + to.length)
+    return app_.slice(a, b + to.length)
   }
 
   it('no ear of the canvas for a drag, and nothing a stir does, reaches a shake or the session', () => {
-    const ears = between("  canvas.addEventListener('pointerdown', (e) => {", "  canvas.addEventListener('lostpointercapture', release)")
+    const ears = between('export function hearDrag(', "  canvas.addEventListener('lostpointercapture', release)", gestures)
+    // The app keeps no ear of its own for a pointer on the canvas beside them.
+    expect(app).not.toMatch(/canvas\.addEventListener\('pointer/)
     expect(ears).toContain('drag.down(')
     expect(ears).toContain('drag.move(')
     expect(ears).toContain('drag.up()')
@@ -256,7 +267,7 @@ describe('a drag never changes the season', () => {
   })
 
   it('the pointer of a drag is the canvas\'s until it is let go, and a control answers a click alone: a drag that ends over a season mark presses nothing', () => {
-    expect(app).toContain('    canvas.setPointerCapture(e.pointerId)\n')
+    expect(EARS).toContain('    canvas.setPointerCapture(e.pointerId)\n')
     const ui = readFileSync('src/ui/index.ts', 'utf8')
     expect(ui).toContain("  shake.addEventListener('click', pressShake)\n")
     expect(ui).toContain("  markOf.forEach((b, i) => b.addEventListener('click', () => go(seasons[i])))\n")

@@ -3980,12 +3980,16 @@ describe("the app's pack keeps the film's balance of a shake", () => {
     expect(plan.shakes.find((s) => s.id === 'shake-spring')!.appDb).toBe(-11.5)
   })
 
-  it('rests on the app playing an entry at its gain and making the stir from the entry of the shake', () => {
+  it('rests on the app playing an entry at its gain, and on a drag that starts no voice (Order 689, A)', () => {
     const src = fs.readFileSync(path.join(path.dirname(A.KEPT), '..', 'src', 'audio', 'index.ts'), 'utf8')
     // An entry sounds at its gain times what the call asks, so the step in the gain is the step that sounds.
     expect(src).toContain('const level = entry.gain * (o.gain ?? 1)')
-    // The stir is the shake's own entry, slowed and low-passed, at a share of its gain: it follows the entry.
-    expect(src).toMatch(/play\(CUE\.shake\(season\), \{ gain: /)
+    // A drag started a clink and the shake's own entry, slowed and low-passed, until Order 689. It starts nothing now:
+    // the engine has no voice for it, and the shake's entry and the clink are played by the shake and its landing alone
+    // (the clink once at the landing of the bar, once at a landing that was held).
+    expect(src).not.toMatch(/stir/i)
+    expect(src.match(/CUE\.shake\(/g)).toHaveLength(1)
+    expect(src.match(/play\(CUE\.clink/g)).toHaveLength(2)
   })
 
   const real = config.seasons.every((s) => fs.existsSync(path.join(A.KEPT, `music-${s}.wav`)))
@@ -4044,7 +4048,8 @@ describe("the app's pack keeps the film's balance of a shake", () => {
         // once: -1.7 dB at the worst (summer into spring) and -2.35 dB at the worst to the next season (spring into
         // summer) when it was written. The tight one of decision 146, with the old music at every place of its round
         // as the app lets it go, lies 0.3 to 2.3 dB lower (-2.94 dB at the worst). What a visitor lays on top of a
-        // shake (one more press, a stir) is not in this sum: see audio/RECIPE.md, decision 146.
+        // shake (one more press) is not in this sum: see audio/RECIPE.md, decision 146. A drag lays nothing on it
+        // since Order 689: it starts no sound.
         const inBar = tops[`music-${before}`]! + tops[`amb-${before}`]! + tops[`amb-${to}`]! + together('lift', `shake-${to}`, 'ui-tick')
         expect(A.db(inBar), `the shake from ${before} into ${to}`).toBeLessThan(-1)
         // From the landing: the new music at its own highest (wherever a landing enters the loop), the new ambience
@@ -4054,7 +4059,7 @@ describe("the app's pack keeps the film's balance of a shake", () => {
       }
     }
     expect(pairs).toBe(config.seasons.length * (config.seasons.length - 1))
-    // On top of a shake a visitor can press once more and stir. The engine keeps a gap between interface cues and
+    // On top of a shake a visitor can press once more. The engine keeps a gap between interface cues and
     // the tick is over inside that gap, so two presses never sound together and a second press adds one tick at
     // most. With that the tight sum of the last job of decision 146 stays under -1 dBFS (audio/RECIPE.md). That sum
     // takes minutes and is not run here.

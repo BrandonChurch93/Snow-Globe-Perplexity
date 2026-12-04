@@ -72,7 +72,6 @@ export interface SoundEngine {
   setMuted(muted: boolean): void
   setSeason(season: string, immediate?: boolean): void
   shake(to: string, barSeconds: number): void
-  stir(strength: number): void
   tick(): void
   chime(): void
   bytesFetched(): number

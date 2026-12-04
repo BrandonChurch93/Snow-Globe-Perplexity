@@ -108,8 +108,6 @@ const VOICE_HZ = 10
 const VOICE_Q_DB = 0.5
 const AMB_SEAM = 1.5
 const SEAM_SHARE = 0.25
-const STIR_GAP = 0.18
-const STIR_FLOOR = 0.05
 /**
  * Interface cues are spaced: a second tick or chime inside this many seconds of the last one is not played. Two presses
  * that close are one gesture, and two interface cues on top of each other are the one sum the headroom cannot carry.
@@ -716,7 +714,6 @@ export function createSoundEngine(opts: SoundEngineOptions): SoundEngine {
   const given = new Promise<null>((resolve) => {
     waiving = () => resolve(null)
   })
-  let stirOpen = true
   let ticks = 0
   let lastInterface = Number.NEGATIVE_INFINITY
   /** The shake whose landing has not been confirmed by the picture: its cues can still be taken back. */
@@ -863,18 +860,6 @@ export function createSoundEngine(opts: SoundEngineOptions): SoundEngine {
       play(CUE.shake(to))
       pending = { to, held: false, cancel: [play(CUE.land(to), { delay: bar }), play(CUE.clink, { delay: bar })] }
       beds(to, { delay: 0, fadeOut: bar, fadeIn: bar, thin: false }, { delay: bar, fadeOut: bar, fadeIn: CUT_FADE, thin: true, enter: landingEntry(to) })
-    },
-
-    stir(strength: number): void {
-      const s = clamp01(strength)
-      if (s < STIR_FLOOR || !unlocked || !stirOpen) return
-      stirOpen = false
-      window.setTimeout(() => {
-        stirOpen = true
-      }, STIR_GAP * 1000)
-      play(CUE.clink, { gain: 0.2 + 0.45 * s, rate: 1.12 - 0.12 * s })
-      const swirl = 0.5 + 0.9 * s
-      play(CUE.shake(season), { gain: 0.5 * s, rate: 0.62, lowpassHz: 700 + 900 * s, seconds: swirl * 0.62, fadeOut: swirl * 0.7 })
     },
 
     tick(): void {

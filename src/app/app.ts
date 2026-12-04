@@ -13,7 +13,7 @@ import type { Pose } from '../scene/cameras'
 import { seasonShown } from '../shake/change'
 import { showCannot } from '../ui/cannot'
 import { FRAME, controlsPx, framingOfRig, liveRig, roomUnder } from './framing'
-import { Drag, Look, MotionShake, stirAxis, type Stir } from './gestures'
+import { Drag, Look, MotionShake, hearDrag, stirAxis, type Stir } from './gestures'
 import type { ContextWatch } from './lost'
 import { audioBase, audioIndex, audioShips, loadAudio, loadInterface, loadProbe } from './mounts'
 import { Painter } from './painter'
@@ -175,7 +175,6 @@ export function startApp(d: AppDeps): AppBridge {
   let openingFrame = -1
   let restarts = 0
   let box = ''
-  let pointer = -1
   let asked = false
   let onFrame: ((seconds: number) => void) | null = d.gate?.frame ?? null
   let told = params.season
@@ -389,7 +388,6 @@ export function startApp(d: AppDeps): AppBridge {
     if (!s || gone || playing !== 'live') return
     const aspect = painter.width / Math.max(1, painter.height)
     sim.stir?.(...stirAxis(s, liveRig(aspect, look.yaw, look.pitch).yawDeg))
-    if (s.begins) engine?.stir(s.force)
   }
 
   const onMotion = (e: DeviceMotionEvent): void => {
@@ -564,32 +562,12 @@ export function startApp(d: AppDeps): AppBridge {
   }
 
   canvas.style.touchAction = 'none'
-  canvas.addEventListener('pointerdown', (e) => {
-    if (gone || playing !== 'live' || !e.isPrimary || e.button !== 0) return
-    pointer = e.pointerId
-    canvas.setPointerCapture(e.pointerId)
-    drag.down(e.clientX, e.clientY, e.timeStamp / 1000, Math.min(app.clientWidth, app.clientHeight))
-  })
-  canvas.addEventListener('pointermove', (e) => {
-    if (e.pointerId !== pointer) return
-    const events = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : []
-    for (const c of events.length ? events : [e]) stir(drag.move(c.clientX, c.clientY, c.timeStamp / 1000))
-  })
-  const release = (e: PointerEvent): void => {
-    if (e.pointerId !== pointer) return
-    pointer = -1
-    drag.up()
-  }
-  canvas.addEventListener('pointerup', release)
-  canvas.addEventListener('pointercancel', release)
-  canvas.addEventListener('lostpointercapture', release)
+  // A drag turns the view and may stir the liquid. It is handed nothing of the sound: a drag starts none (Order 689, A).
+  const hand = hearDrag(canvas, drag, { open: () => !gone && playing === 'live', short: () => Math.min(app.clientWidth, app.clientHeight), stirred: stir })
   hearZoom(zoom, canvas, window, {
     // Behind a pre-loader the wheel, the two fingers and the keys move nothing before its gate opens, as no press does.
     open: () => !gone && playing === 'live' && ready && open,
-    twoFingers: () => {
-      pointer = -1
-      drag.up()
-    },
+    twoFingers: () => hand.drop(),
   })
 
   window.addEventListener('keydown', (e) => {
@@ -660,8 +638,7 @@ export function startApp(d: AppDeps): AppBridge {
       sim.stop?.()
       engine?.setMuted(true)
       track?.pause()
-      pointer = -1
-      drag.up()
+      hand.drop()
       // A film's opening is drawn over the canvas: it goes with it, and the still is the whole picture.
       if (opening) opening.hidden = true
       if (!window.firstStill || season !== params.season) window.stillOf?.(season)

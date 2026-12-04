@@ -1475,26 +1475,25 @@ describe('the controls of a page that stands on its still', () => {
       ['    setState(name) {\n', "      if (gone || playing !== 'live') return\n"],
       ['    setDiagnostic(view) {\n', '      if (gone) return\n'],
       ['    play(what) {\n', '      if (gone) return\n'],
-      ["  canvas.addEventListener('pointerdown', (e) => {\n", "    if (gone || playing !== 'live' || !e.isPrimary || e.button !== 0) return\n"],
       ["  window.addEventListener('keydown', (e) => {\n", '    if (gone) return\n'],
       ['  const gesture = (): void => {\n', '    if (gone) return\n'],
       ['  const still = (): void => {\n', '    if (gone) return\n'],
     ]
     for (const [head, first] of ways) begins(app, head, first)
+    // A drag begins through the app's ears of a drag (`hearDrag`, src/app/gestures.ts), which ask the app first.
+    const ears = readFileSync('src/app/gestures.ts', 'utf8')
+    expect(app).toContain("  const hand = hearDrag(canvas, drag, { open: () => !gone && playing === 'live', short: () => Math.min(app.clientWidth, app.clientHeight), stirred: stir })\n")
+    begins(ears, "  canvas.addEventListener('pointerdown', (e) => {\n", '    if (!ways.open() || !e.isPrimary || e.button !== 0) return\n')
     // The bridge's two presses go through `shake`, and a drag under way is let go at the loss with its pointer.
     expect(app).toContain('    shake() {\n      if (shake(null)) engine?.tick()\n    },\n    goTo(season) {\n      if (shake(season)) engine?.tick()\n    },\n')
     const stand = app.slice(app.indexOf('    stand(): string {\n'), app.indexOf('    cannot(): void {\n'))
-    expect(stand).toContain('      pointer = -1\n      drag.up()\n')
+    expect(stand).toContain('      hand.drop()\n')
+    expect(ears).toContain('  const drop = (): void => {\n    pointer = -1\n    drag.up()\n  }\n')
     // No listener of the app is left out: every one it adds is one of these, each gated above or of the still's own placing.
     const listened = [...app.matchAll(/\b(\w+)\.addEventListener\('(\w+)', ([^,)]+)/g)].map((m) => `${m[1]} ${m[2]} ${m[3]!.trim()}`)
     expect(listened).toEqual([
       'canvas transitionend done',
       'window devicemotion onMotion',
-      'canvas pointerdown (e',
-      'canvas pointermove (e',
-      'canvas pointerup release',
-      'canvas pointercancel release',
-      'canvas lostpointercapture release',
       'window keydown (e',
       'window pointerdown (e',
       'window pointerup gesture',
@@ -1507,8 +1506,16 @@ describe('the controls of a page that stands on its still', () => {
     ])
     expect(app).toContain("  window.addEventListener('pointerdown', (e) => e.pointerType === 'mouse' && unlock(), { capture: true, passive: true })\n")
     // A move of a pointer that is not held does nothing, and none is held after the loss.
-    begins(app, "  canvas.addEventListener('pointermove', (e) => {\n", '    if (e.pointerId !== pointer) return\n')
-    begins(app, '  const release = (e: PointerEvent): void => {\n', '    if (e.pointerId !== pointer) return\n')
+    begins(ears, "  canvas.addEventListener('pointermove', (e) => {\n", '    if (e.pointerId !== pointer) return\n')
+    begins(ears, '  const release = (e: PointerEvent): void => {\n', '    if (e.pointerId === pointer) drop()\n')
+    // The ears of a drag are these five and no other, and the app's own listeners are the ones listed above.
+    expect([...ears.slice(ears.indexOf('export function hearDrag(')).matchAll(/\b(\w+)\.addEventListener\('(\w+)', ([^,)]+)/g)].map((m) => `${m[1]} ${m[2]} ${m[3]!.trim()}`)).toEqual([
+      'canvas pointerdown (e',
+      'canvas pointermove (e',
+      'canvas pointerup release',
+      'canvas pointercancel release',
+      'canvas lostpointercapture release',
+    ])
   })
 
   it('the interface is told, and nothing of it moves or answers: no press, no key, no menu, no hint, no rocking glyph', () => {

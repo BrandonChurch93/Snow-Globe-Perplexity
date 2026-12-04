@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AudioIndex } from '../src/core/bridge'
 import { config } from '../src/config'
 import { createSoundEngine, loadAudioIndex } from '../src/audio'
+import { Drag, Look, hearDrag, TOUCH, type Stir } from '../src/app/gestures'
 
 const BAR = 2.4
 const SPRITE_FILE = 'sfx.m4a'
@@ -237,7 +238,6 @@ async function visit(index: AudioIndex | null): Promise<Array<{ name: string; at
   engine.shake(SEASONS[3]!, BAR)
   heard.now = 54
   engine.setSeason(SEASONS[3]!)
-  engine.stir(1)
   await settle()
   heard.now = 60
   for (const sound of [...heard.started]) sound.end()
@@ -255,11 +255,10 @@ describe('the sound engine with files missing', () => {
       engine.shake('spring', BAR)
       engine.tick()
       engine.chime()
-      engine.stir(1)
     }).not.toThrow()
     expect(names()).not.toContain('lift')
     expect(names()).not.toContain('?')
-    expect(names().filter((n) => !n.startsWith('amb-') && !n.startsWith('music-')).sort()).toEqual(['land-spring', 'shake-spring', 'shake-spring'])
+    expect(names().filter((n) => !n.startsWith('amb-') && !n.startsWith('music-')).sort()).toEqual(['land-spring', 'shake-spring'])
   })
 
   it('releases the old voice and plays nothing for a loop with no file', async () => {
@@ -635,14 +634,13 @@ describe('interface cues are spaced', () => {
     expect(cents).toEqual([0, 200, 500, 200, 700])
   })
 
-  it('holds back no cue of a shake, a landing or a stir', async () => {
+  it('holds back no cue of a shake or a landing', async () => {
     const engine = await running(indexOf(Object.keys(SPRITES), LOOPS))
     heard.started = []
     heard.now = 5
     engine.tick()
     engine.shake('spring', BAR)
-    engine.stir(1)
-    expect(names().filter((n) => !n.startsWith('amb-') && !n.startsWith('music-'))).toEqual(['ui-tick', 'lift', 'shake-spring', 'land-spring', 'glass-clink', 'glass-clink', 'shake-spring'])
+    expect(names().filter((n) => !n.startsWith('amb-') && !n.startsWith('music-'))).toEqual(['ui-tick', 'lift', 'shake-spring', 'land-spring', 'glass-clink'])
     heard.now = 5.05
     engine.tick()
     expect(find('ui-tick')).toHaveLength(1)
@@ -911,6 +909,90 @@ describe('the new music at a landing', () => {
       [0, LOOP_SECONDS],
       [0, LOOP_SECONDS],
     ])
+    engine.dispose()
+  })
+})
+
+describe('a drag starts no sound, at any speed, on any page (Order 689, A)', () => {
+  /** The speeds of the hand the order names, in CSS pixels a second. */
+  const SPEEDS = [300, 800, 1500, 3000, 6000]
+  /** A canvas that takes the browser's pointer events as the app's canvas does. */
+  class Canvas extends EventTarget {
+    captured: number[] = []
+    setPointerCapture(id: number): void {
+      this.captured.push(id)
+    }
+  }
+  const pointer = (to: EventTarget, type: string, seconds: number, x: number, y: number): void => {
+    const e = Object.assign(new Event(type, { cancelable: true }), { pointerId: 1, pointerType: 'mouse', isPrimary: true, button: 0, clientX: x, clientY: y })
+    Object.defineProperty(e, 'timeStamp', { value: seconds * 1000 })
+    to.dispatchEvent(e)
+  }
+
+  for (const [w, h] of [
+    [1920, 1080],
+    [800, 500],
+  ] as const) {
+    it(`a pointer dragged across a canvas of ${w} by ${h} at ${SPEEDS.join(', ')} px a second, with the sound unlocked, starts no voice`, async () => {
+      const engine = await running(indexOf(Object.keys(SPRITES), LOOPS))
+      heard.now = 10
+      const before = heard.started.length
+      expect(before).toBeGreaterThan(0)
+      const canvas = new Canvas()
+      const look = new Look()
+      const stirs: Stir[] = []
+      // The app's own ways in of a drag (src/app/app.ts hands them the same three things): real pointer events on the canvas.
+      hearDrag(canvas as unknown as HTMLCanvasElement, new Drag(look), { open: () => true, short: () => Math.min(w, h), stirred: (s) => stirs.push(s) })
+      let t = 10
+      const turned: number[] = []
+      const stirred: number[] = []
+      for (const speed of SPEEDS) {
+        const y = h / 2
+        const step = speed / 120
+        const had = stirs.length
+        pointer(canvas, 'pointerdown', t, w * 0.1, y)
+        for (let x = w * 0.1 + step; x <= w * 0.9; x += step) {
+          t += 1 / 120
+          heard.now = t
+          pointer(canvas, 'pointermove', t, x, y)
+        }
+        turned.push(Math.abs(look.yaw))
+        pointer(canvas, 'pointerup', t, w * 0.9, y)
+        stirred.push(stirs.length - had)
+        look.yaw = 0
+        t += 3
+        heard.now = t
+        await settle()
+      }
+      // These were drags: each took the pointer, each turned the view, and the quick ones stirred the liquid.
+      expect(canvas.captured).toHaveLength(SPEEDS.length)
+      for (const yaw of turned) expect(yaw).toBeGreaterThan(1)
+      expect(SPEEDS.map((speed) => speed / Math.min(w, h) >= TOUCH.stirAbove)).toContain(true)
+      expect(stirred.at(-1)).toBeGreaterThan(0)
+      // And none of them started a voice: what sounds is what sounded before the first of them.
+      expect(heard.started.slice(before).map((v) => v.name)).toEqual([])
+      engine.dispose()
+    })
+  }
+
+  it('the sound engine has no voice of a stir to give, and the app hands a drag nothing of the sound', async () => {
+    const engine = await running(indexOf(Object.keys(SPRITES), LOOPS))
+    expect('stir' in engine).toBe(false)
+    expect(Object.keys(engine).sort()).toEqual(Object.keys(engine).filter((k) => !/stir/i.test(k)).sort())
+    expect(SOURCE).not.toMatch(/stir/i)
+    expect(fs.readFileSync('src/core/bridge.ts', 'utf8')).not.toMatch(/\bstir\(strength/)
+    const app = fs.readFileSync('src/app/app.ts', 'utf8')
+    // What a drag is handed: whether it may begin, the short side, and the stir of the liquid. No listener of the
+    // canvas for a pointer stands in the app beside that.
+    expect(app).toContain("hearDrag(canvas, drag, { open: () => !gone && playing === 'live', short: () => Math.min(app.clientWidth, app.clientHeight), stirred: stir })")
+    expect(app).not.toMatch(/canvas\.addEventListener\('pointer/)
+    // The stir of a drag goes to the liquid and to nothing else.
+    const from = app.indexOf('const stir = (s: Stir | null): void => {')
+    expect(from).toBeGreaterThan(0)
+    const body = app.slice(from, app.indexOf('\n  }\n', from))
+    expect(body).toContain('sim.stir?.(')
+    expect(body).not.toMatch(/engine|sound|play\(|chime|tick/i)
+    expect(app).not.toMatch(/engine\??\.stir/)
     engine.dispose()
   })
 })
