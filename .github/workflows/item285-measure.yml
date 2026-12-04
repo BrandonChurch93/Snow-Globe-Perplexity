@@ -1,11 +1,12 @@
-# Item 285: how long the live page stands when it is shaken early, read where a graphics card may draw.
-# Each job builds the page at one commit on a hosted machine, opens it in the installed Chrome and reads, for a page
-# that begins in one season, at low, medium and plain: the renderer the browser reports, the first picture, the mark
-# "ready" and every stand of 200 ms and more, for a press 5 s and 30 s after the first picture and one after "ready".
-# Twice: origin main as it stood at this push, with what landed there since the round began (named main), and the
-# head of the push (the after). The main of the round's beginning, 3db81e01, was read by the first three runs.
-# Then the page is built once more with its names kept and loaded twice at low with every long call of the card
-# named and the browser's own profile of the thread, so that a stand can be called by what it is.
+# Item 285, and after it the pre-loader: how the live page loads where a graphics card may draw.
+# Each job builds the page at one commit on a hosted Mac, opens it in the installed Chrome and reads, at the page's
+# plain quality: the renderer the browser reports, the browser's first paint, the first picture, the mark "ready",
+# the beginning and the end of the reveal, each step the pre-loader names, and every stand of 200 ms and more with
+# the step named then. No press is sent before the reveal: a page behind a pre-loader keeps its controls out of
+# reach until then. After "ready", the reveal and 3 s more one real press on SHAKE is sent and read to its landing.
+# Three pages: the head with the pre-loader at its plain address, the same head with season=fall, and main at its
+# plain address, the page without a pre-loader. Each is loaded twice, the first time in a browser just begun.
+# Then each is loaded once more with every long call of the card named, so that a stand can be called by what it is.
 # The reading is done by tools/item285b/measure.mjs, which changes nothing of the page.
 # It starts by hand, and on every push to agent/p6-steps-285b: the branch is for this measure. It has no timer and
 # never starts on main. Every job ends green whatever happens: a red run sends a mail. What a job read is the step
@@ -22,18 +23,17 @@ permissions:
 
 jobs:
   measure:
-    name: ${{ matrix.tree.name }} ${{ matrix.season }} ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 110
+    name: ${{ matrix.page.name }} macos-latest
+    runs-on: macos-latest
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest]
-        season: [winter, spring]
-        # A tree with no head named is the head of the push itself.
-        tree:
-          - { name: main, head: 86379968de0cd8a639b9673cb55224d33c962a34 }
-          - { name: after, head: '' }
+        # The page a job reads: its name, the commit it is built at, and the season its address names (plain: none).
+        page:
+          - { name: loader-plain, head: 527ffa28d680f4f0cf12aa348802d0b9b5690f6d, season: plain }
+          - { name: loader-fall, head: 527ffa28d680f4f0cf12aa348802d0b9b5690f6d, season: fall }
+          - { name: main-plain, head: 15be4d728f47a738b4eda02eecfd23019a15d02f, season: plain }
     steps:
       - name: the tool of this push
         continue-on-error: true
@@ -48,9 +48,22 @@ jobs:
         continue-on-error: true
         uses: actions/checkout@v4
         with:
-          ref: ${{ matrix.tree.head || github.sha }}
+          ref: ${{ matrix.page.head }}
           path: page
           persist-credentials: false
+
+      - name: the machine
+        continue-on-error: true
+        timeout-minutes: 5
+        shell: bash
+        working-directory: page
+        run: |
+          mkdir -p out/work/item285b
+          {
+            echo "machine: macOS $(sw_vers -productVersion || true), $(sysctl -n machdep.cpu.brand_string || true), $(sysctl -n hw.ncpu || true) processors, $(sysctl -n hw.memsize || true) bytes of memory, model $(sysctl -n hw.model || true)"
+            echo "graphics: $(system_profiler SPDisplaysDataType | grep -E 'Chipset Model|Vendor|VRAM|Metal|Resolution|Display Type' | sed -e 's/^ *//' | tr '\n' ';' || true)"
+            echo "installed: $('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' --version || true)"
+          } 2>&1 | tee out/work/item285b/machine.txt
 
       - name: install and build
         continue-on-error: true
@@ -59,32 +72,28 @@ jobs:
         working-directory: page
         run: |
           mkdir -p out/work/item285b
-          echo "tree ${{ matrix.tree.name }}, commit $(git rev-parse HEAD), machine ${ImageOS:-} ${ImageVersion:-} $(uname -sm), node $(node --version)" | tee out/work/item285b/tree.txt
+          echo "tree ${{ matrix.page.name }}, commit $(git rev-parse HEAD), machine ${ImageOS:-} ${ImageVersion:-} $(uname -sm), node $(node --version)" | tee out/work/item285b/tree.txt
           npm ci --no-audit --no-fund
           npm run build
           echo "built: $(cat dist/build.json)" | tee -a out/work/item285b/tree.txt
 
       - name: the measure
         continue-on-error: true
-        timeout-minutes: 85
+        timeout-minutes: 25
         shell: bash
         working-directory: page
         run: |
           mkdir -p tools/item285b
           cp ../_measure/tools/item285b/measure.mjs tools/item285b/measure.mjs
-          node tools/item285b/measure.mjs --dist dist --name "${{ matrix.tree.name }}-${{ matrix.season }}-${{ runner.os }}" --local --seasons ${{ matrix.season }} --qualities low,medium,plain --presses 5,30,ready --limit 420
+          node tools/item285b/measure.mjs --dist dist --name "${{ matrix.page.name }}-${{ runner.os }}" --local --seasons ${{ matrix.page.season }} --qualities plain --presses after,after --limit 600
 
       - name: the pieces by name
         continue-on-error: true
-        timeout-minutes: 25
+        timeout-minutes: 12
         shell: bash
         working-directory: page
         run: |
-          # The tool reads the order of the seasons from config/showcase.json beside the built page it is given.
-          mkdir -p out/work/item285b-plain
-          cp -R config out/work/item285b-plain/config
-          npx vite build --minify false --outDir out/work/item285b-plain/dist --emptyOutDir
-          node tools/item285b/measure.mjs --dist out/work/item285b-plain/dist --name "pieces-${{ matrix.tree.name }}-${{ matrix.season }}-${{ runner.os }}" --local --seasons ${{ matrix.season }} --qualities low --presses 5,ready --limit 420 --pieces --profile
+          node tools/item285b/measure.mjs --dist dist --name "pieces-${{ matrix.page.name }}-${{ runner.os }}" --local --seasons ${{ matrix.page.season }} --qualities plain --presses after --limit 600 --pieces
 
       - name: what was read
         if: always()
@@ -98,7 +107,7 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.tree.name }}-${{ matrix.season }}-${{ runner.os }}
+          name: ${{ matrix.page.name }}-${{ runner.os }}
           path: page/out/work/item285b
           if-no-files-found: warn
           retention-days: 14

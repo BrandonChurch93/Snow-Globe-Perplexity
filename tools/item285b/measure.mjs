@@ -1,5 +1,5 @@
-// node tools/item285b/measure.mjs --dist <built page> --name <tag> [--local] [--seasons winter,spring] [--qualities low,medium,plain]
-//      [--presses 5,30,ready] [--size 1280x720] [--limit 300] [--on] [--out out/work/item285b]
+// node tools/item285b/measure.mjs --dist <built page> --name <tag> [--local] [--seasons winter,spring|plain] [--qualities low,medium,plain]
+//      [--presses 5,30,ready|after|none] [--size 1280x720] [--limit 300] [--on] [--out out/work/item285b]
 // Item 285, for measuring alone: nothing of the page is changed. Run from the root of a tree that has node_modules.
 // The built page of --dist is served here and loaded once for every season, quality and press, one load after the other.
 // Read by the page's own clock:
@@ -9,7 +9,16 @@
 //     its ticks is a stand; the browser's own long tasks are kept beside it
 //   the press: a real click on the SHAKE control. `5` and `30` send it that many seconds after the first picture,
 //     by this tool's clock, so a page whose thread stands gets it when it is free again, as it gets a visitor's;
-//     `ready` sends it 2 s after the mark reads "ready"; `none` sends none and waits for "ready"
+//     `ready` sends it 2 s after the mark reads "ready"; `none` sends none and waits for "ready";
+//     `after` sends none before the reveal: it waits for "ready", for the canvas to have come in and 3 s more, sends
+//     one press then and reads it to its landing. A page behind a pre-loader keeps its controls out of reach until then.
+//   the season `plain` asks for the page at its plain address, with no season named: the season it stands in is read
+//     from the page just before the press, and the landing is held against the season after that one
+//   in ms of the page: the browser's first paint and first contentful paint, the beginning of the reveal (the mark
+//     data-live on the canvas) and its end (the canvas's transition set to none), and where the page has a pre-loader
+//     each step it names (its own marks pre:<step> in the browser's timeline) with the moment it is shown, goes and is gone
+//   each stand with the part of the load it began in and the step the loader named then, and the same for every
+//     time no frame came for 1 s and more, the whole load through
 //   when the page took the press, when SHAKE went held, when and where the shake landed (the season mark that reads
 //     pressed once SHAKE is free again), and the page's messages (errors, warnings, exceptions)
 // --local opens the installed Chrome in a window with the machine's graphics card; without it the pinned browser draws
@@ -63,7 +72,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const utc = () => new Date().toISOString().slice(11, 19)
 
 function watch([pieces, profile]) {
-  const w = (window.__m = { stands: [], long: [], frames: [], marks: [], busy: [], season: [], downs: [], gl: null, rect: null, pieces: pieces ? [] : null, beacon: null })
+  const w = (window.__m = { stands: [], long: [], frames: [], marks: [], busy: [], season: [], downs: [], steps: [], gl: null, rect: null, pieces: pieces ? [] : null, beacon: null })
   if (profile) {
     // The profile's clock is not the page's. A function of a name nothing else has runs for a moment here, and where the
     // profile shows it is the page's time `beacon`.
@@ -303,16 +312,41 @@ function watch([pieces, profile]) {
         w.marks.push({ at, mark: m.attributeName.slice(5), value })
         if (m.attributeName === 'data-first-picture') tell('first', {})
         if (m.attributeName === 'data-made' && value === 'ready') tell('ready', {})
+      } else if (m.attributeName === 'data-live') {
+        // The reveal begins: the page sets this mark on its canvas, and the canvas comes in.
+        w.marks.push({ at, mark: 'live', value })
+        if (value !== null) tell('live', {})
+      } else if (m.attributeName === 'data-pre' || m.attributeName === 'hidden') {
+        // The pre-loader: shown by the page's first script, `on` while it works, `out` as it goes.
+        if (el.matches('.pre')) w.marks.push({ at, mark: 'pre', value: m.attributeName === 'hidden' ? (value === null ? 'shown' : 'hidden') : value })
       } else if (m.attributeName === 'aria-disabled' && el.matches('[data-control="shake"]')) w.busy.push({ at, held: value === 'true' })
       else if (m.attributeName === 'aria-pressed' && value === 'true' && el.hasAttribute('data-season')) w.season.push({ at, season: el.getAttribute('data-season') })
     }
-  }).observe(document, { attributes: true, subtree: true, attributeFilter: ['data-first-picture', 'data-made', 'data-detail', 'data-audio', 'aria-disabled', 'aria-pressed'] })
+  }).observe(document, { attributes: true, subtree: true, attributeFilter: ['data-first-picture', 'data-made', 'data-detail', 'data-audio', 'data-live', 'data-pre', 'hidden', 'aria-disabled', 'aria-pressed'] })
   const canvasWatch = () => {
     const canvas = document.querySelector('canvas')
-    if (!canvas) return
-    new MutationObserver(() => {
-      if (canvas.style.transition === 'none' && !w.marks.some((m) => m.mark === 'handed')) w.marks.push({ at: Math.round(performance.now()), mark: 'handed', value: getComputedStyle(canvas).opacity })
-    }).observe(canvas, { attributes: true, attributeFilter: ['style'] })
+    if (canvas)
+      new MutationObserver(() => {
+        if (canvas.style.transition !== 'none' || w.marks.some((m) => m.mark === 'handed')) return
+        w.marks.push({ at: Math.round(performance.now()), mark: 'handed', value: getComputedStyle(canvas).opacity })
+        tell('handed', {})
+      }).observe(canvas, { attributes: true, attributeFilter: ['style'] })
+    // The pre-loader, where the page has one: the step it shows, each time it changes, and the moment it is taken away.
+    const pre = document.querySelector('.pre')
+    const step = pre?.querySelector('.pre-step')
+    if (!pre || !step || !pre.parentNode) return
+    const shown = () => {
+      const text = step.textContent ?? ''
+      if (w.steps.at(-1)?.[1] !== text) w.steps.push([Math.round(performance.now()), text])
+    }
+    shown()
+    new MutationObserver(shown).observe(step, { childList: true, characterData: true, subtree: true })
+    const gone = new MutationObserver(() => {
+      if (pre.isConnected) return
+      w.marks.push({ at: Math.round(performance.now()), mark: 'pre', value: 'gone' })
+      gone.disconnect()
+    })
+    gone.observe(pre.parentNode, { childList: true })
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', canvasWatch, { once: true })
   else canvasWatch()
@@ -376,7 +410,8 @@ function ran(profile, beaconAt) {
 }
 
 async function load(browser, base, season, quality, press) {
-  const query = `?${quality === 'plain' ? '' : `quality=${quality}&`}season=${season}`
+  const asked = [quality === 'plain' ? '' : `quality=${quality}`, season === 'plain' ? '' : `season=${season}`].filter(Boolean)
+  const query = asked.length ? `?${asked.join('&')}` : ''
   const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1 })
   const page = await context.newPage()
   const messages = []
@@ -389,7 +424,7 @@ async function load(browser, base, season, quality, press) {
     if (m.type() === 'error' || m.type() === 'warning') messages.push(`${m.type()}: ${m.text()}${from ? ` (${from})` : ''}`)
   })
   page.on('pageerror', (e) => counting && messages.push(`pageerror: ${e.message}`))
-  const told = { first: null, ready: null, rect: null }
+  const told = { first: null, ready: null, live: null, handed: null, rect: null }
   let sent = null
   await page.exposeBinding('__tell', (_source, text) => {
     const m = JSON.parse(text)
@@ -425,16 +460,41 @@ async function load(browser, base, season, quality, press) {
       })
       .catch(() => null)
   let ended = 'the limit'
-  const wanted = press === 'none' ? null : nextOf(season)
+  // The season the page stands in when it is pressed: the one asked for, or at the plain address the one the page shows.
+  let stoodIn = season === 'plain' ? null : season
+  let stood = null
+  const whole = () => !!(told.ready && told.live && told.handed)
   while (!told.first && !over()) await sleep(20)
   if (told.first && press !== 'none') {
     if (press === 'ready') {
       while (!told.ready && !over()) await sleep(50)
       if (told.ready) await sleep(Math.max(0, told.ready.wall + AFTER_READY_MS - Date.now()))
+    } else if (press === 'after') {
+      // No press before the reveal: the mark "ready", the canvas come in, and 3 s more.
+      while (!whole() && !over()) await sleep(50)
+      if (whole()) await sleep(Math.max(0, Math.max(told.ready.wall, told.handed.wall) + SETTLE_MS - Date.now()))
     } else await sleep(Math.max(0, told.first.wall + Number(press) * 1000 - Date.now()))
     while (!told.rect && !over()) await sleep(20)
-    if (told.rect && (press !== 'ready' || told.ready)) {
-      const [x, y] = told.rect
+    if (told.rect && (press !== 'ready' || told.ready) && (press !== 'after' || whole())) {
+      // Just before the press: where SHAKE stands now, what lies on top there, and the season the page stands in.
+      stood = await page
+        .evaluate(() => {
+          const b = document.querySelector('[data-control="shake"]')
+          const r = b?.getBoundingClientRect()
+          const at = r && r.width ? [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)] : null
+          const top = at ? document.elementFromPoint(at[0], at[1]) : null
+          const named = (el) => `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ''}${typeof el.className === 'string' && el.className ? `.${el.className.split(' ')[0]}` : ''}`
+          return {
+            at: Math.round(performance.now()),
+            rect: at,
+            onTop: !top ? 'nothing' : top.closest('[data-control="shake"]') ? 'SHAKE' : named(top),
+            held: b?.getAttribute('aria-disabled') === 'true',
+            season: document.querySelector('[data-season][aria-pressed="true"]')?.getAttribute('data-season') ?? null,
+          }
+        })
+        .catch(() => null)
+      if (season === 'plain') stoodIn = stood?.season ?? null
+      const [x, y] = stood?.rect ?? told.rect
       mouse('mouseMoved', x, y)
       mouse('mousePressed', x, y, { button: 'left', buttons: 1, clickCount: 1 })
       sent = Date.now()
@@ -466,7 +526,23 @@ async function load(browser, base, season, quality, press) {
       if (press === 'none') ended = 'the mark ready and 3 s'
     }
   }
-  const got = await page.evaluate(() => ({ ...window.__m, now: performance.now(), agent: navigator.userAgent, cores: navigator.hardwareConcurrency, live: document.querySelector('canvas')?.dataset.live !== undefined })).catch(() => null)
+  const got = await page
+    .evaluate(() => {
+      const nav = performance.getEntriesByType('navigation')[0]
+      return {
+        ...window.__m,
+        now: performance.now(),
+        agent: navigator.userAgent,
+        cores: navigator.hardwareConcurrency,
+        live: document.querySelector('canvas')?.dataset.live !== undefined,
+        // The browser's own first paints, the page's own marks of its pre-loader's steps, and the document's milestones.
+        paints: performance.getEntriesByType('paint').map((e) => [e.name, Math.round(e.startTime)]),
+        named: performance.getEntriesByType('mark').filter((e) => e.name.startsWith('pre:')).map((e) => [Math.round(e.startTime), e.name.slice(4)]),
+        nav: nav ? { responseEnd: Math.round(nav.responseEnd), domContentLoaded: Math.round(nav.domContentLoadedEventEnd), load: Math.round(nav.loadEventEnd) } : null,
+        seasonAtTheEnd: document.querySelector('[data-season][aria-pressed="true"]')?.getAttribute('data-season') ?? null,
+      }
+    })
+    .catch(() => null)
   // What the browser itself takes to make a sound context, the first and one more: the page's sound makes its own at the
   // first press. Only after a press, because a browser warns of one made before, and after everything else is read.
   counting = false
@@ -500,10 +576,28 @@ async function load(browser, base, season, quality, press) {
   const handed = got.marks.find((m) => m.mark === 'handed')?.at ?? null
   const held = sentAt === null ? null : (got.busy.find((b) => b.held && b.at >= sentAt - 50)?.at ?? null)
   const freed = held === null ? null : (got.busy.find((b) => !b.held && b.at > held)?.at ?? null)
-  const landedOn = freed === null ? null : (got.season.filter((s) => s.at <= freed + 50).at(-1)?.season ?? season)
+  const landedOn = freed === null ? null : (got.season.filter((s) => s.at <= freed + 50).at(-1)?.season ?? stoodIn)
+  const wanted = press === 'none' || stoodIn === null ? null : nextOf(stoodIn)
+  const paint = (which) => got.paints.find((p) => p[0] === which)?.[1] ?? null
+  const live = got.marks.find((m) => m.mark === 'live' && m.value !== null)?.at ?? null
+  const pre = (value) => got.marks.find((m) => m.mark === 'pre' && m.value === value)?.at ?? null
+  // The steps the pre-loader named: its own marks in the browser's timeline, or else what its line was seen to show.
+  const steps = got.named.length ? got.named : got.steps
+  // Before the loader's first mark the step is the one its line holds from the start, once the loader is shown.
+  const stepAt = (t) => steps.filter((s) => s[0] <= t).at(-1)?.[1] ?? (pre('shown') !== null && t >= pre('shown') ? (got.steps[0]?.[1] ?? null) : null)
+  const partOf = (from) => {
+    if (sentAt !== null && from >= sentAt) return freed !== null && from >= freed ? 'after the landing' : 'in the shake'
+    if (live === null) return 'no reveal seen'
+    if (from < live) return 'before the reveal'
+    return handed !== null && from < handed ? 'in the reveal' : 'after the reveal'
+  }
   const stands = got.stands.map(([from, ms]) => ({
     from: rel(from),
     ms,
+    at: from,
+    part: partOf(from),
+    step: stepAt(from),
+    stepAtItsEnd: stepAt(from + ms + 20),
     afterPress: sentAt === null ? null : from - sentAt,
     inShake: sentAt !== null && from >= sentAt && freed !== null && from < freed,
     overPress: sentAt !== null && from < sentAt && from + ms > sentAt,
@@ -529,6 +623,35 @@ async function load(browser, base, season, quality, press) {
     }
   }
   const inShake = stands.filter((s) => s.inShake)
+  // Every time no frame came for 1 s and more, in ms of the page and the whole load through, before the first picture too.
+  const noFrameOfThePage = got.frames
+    .slice(1)
+    .map((f, i) => ({ at: got.frames[i], ms: f - got.frames[i] }))
+    .filter((g) => g.ms >= 1000)
+    .map((g) => ({ ...g, part: partOf(g.at), step: stepAt(g.at) }))
+  const parts = ['before the reveal', 'in the reveal', 'after the reveal', 'in the shake', 'after the landing', 'no reveal seen']
+    .map((part) => {
+      const of = stands.filter((s) => s.part === part)
+      const longest = of.reduce((m, s) => (m === null || s.ms > m.ms ? s : m), null)
+      const still = noFrameOfThePage.filter((g) => g.part === part)
+      const stillest = still.reduce((m, g) => (m === null || g.ms > m.ms ? g : m), null)
+      return {
+        part,
+        stands: of.length,
+        over2s: of.filter((s) => s.ms > 2000).length,
+        togetherMs: of.reduce((sum, s) => sum + s.ms, 0),
+        longestMs: longest?.ms ?? 0,
+        longestFromMs: longest?.at ?? null,
+        longestStep: longest?.step ?? null,
+        longestStepAtItsEnd: longest?.stepAtItsEnd ?? null,
+        noFrame: still.length,
+        noFrameOver2s: still.filter((g) => g.ms > 2000).length,
+        longestNoFrameMs: stillest?.ms ?? 0,
+        longestNoFrameFromMs: stillest?.at ?? null,
+        longestNoFrameStep: stillest?.step ?? null,
+      }
+    })
+    .filter((p) => p.stands > 0 || (p.part === 'in the shake' || p.part === 'after the landing' ? sentAt !== null : p.part !== 'no reveal seen' && live !== null))
   const gaps = (from, to) => {
     const f = got.frames.filter((t) => t >= from && t <= to)
     const d = f.slice(1).map((t, i) => t - f[i]).sort((a, b) => a - b)
@@ -558,6 +681,29 @@ async function load(browser, base, season, quality, press) {
     cores: got.cores,
     size: `${width}x${height}`,
     firstPictureMs: first,
+    ofThePageMs: {
+      firstPaint: paint('first-paint'),
+      firstContentfulPaint: paint('first-contentful-paint'),
+      firstPicture: first,
+      ready,
+      revealBegun: live,
+      revealEnded: handed,
+      loaderShown: pre('shown'),
+      loaderGoing: pre('out'),
+      loaderGone: pre('gone'),
+      pressSent: sentAt,
+      shakeHeld: held,
+      landed: freed,
+      read: Math.round(got.now),
+      ...(got.nav ?? {}),
+    },
+    steps: steps.map(([at, step]) => ({ at, step })),
+    stepsShown: got.steps.map(([at, step]) => ({ at, step })),
+    parts,
+    noFrameOfThePage,
+    firstFrameAskedMs: got.frames[0] ?? null,
+    stoodAtThePress: stood,
+    seasonAtTheEnd: got.seasonAtTheEnd,
     liveMark: got.live,
     handedOverAfterFirstMs: rel(handed),
     marks: got.marks.map((m) => ({ ...m, at: rel(m.at) })),
@@ -573,9 +719,10 @@ async function load(browser, base, season, quality, press) {
             takenAfterSentMs: down ? down.at - down.stamp : null,
             heldAfterSentMs: held === null ? null : held - sentAt,
             landedAfterSentMs: freed === null ? null : freed - sentAt,
+            stoodIn,
             landedOn,
             wanted,
-            right: landedOn === wanted,
+            right: wanted !== null && landedOn === wanted,
             framesInShake: freed === null ? null : gaps(sentAt, freed),
           },
     standsInShake: inShake.length,
@@ -602,13 +749,34 @@ const line = (r) => {
   return `${head}; press sent ${s(p.sentAfterFirstMs)} after the first picture (mark ${p.madeAtThePress}), taken ${s(p.takenAfterSentMs)} later, SHAKE held ${s(p.heldAfterSentMs)}, landed ${s(p.landedAfterSentMs)} after the press on ${p.landedOn} (${p.right ? 'right' : `WRONG, wanted ${p.wanted}`}); a stand over the press: ${r.standOverThePressMs} ms; stands begun in the shake: ${list(r.stands.filter((x) => x.inShake))}; messages ${r.messages.length}; ended by ${r.endedBy}${r.soundContext?.length ? `; a sound context of the browser's own, made after all this: ${r.soundContext.map((c) => (c.failed ? `failed (${c.failed})` : `${c.ms} ms`)).join(', then ')}` : ''}`
 }
 
+/** The readings in ms of the page, a line for each part of the load and one for each stand. */
+const more = (r) => {
+  if (r.failed || !r.ofThePageMs) return []
+  const t = r.ofThePageMs
+  const ms = (x) => (x === null || x === undefined ? 'not read' : `${x}`)
+  const said = (x) => (x === null || x === undefined ? 'none' : `"${x}"`)
+  const lines = [
+    `of the page, ms: the first frame asked for ${ms(r.firstFrameAskedMs)}, first paint ${ms(t.firstPaint)}, first contentful paint ${ms(t.firstContentfulPaint)}, first picture ${ms(t.firstPicture)}, ready ${ms(t.ready)}, reveal begun ${ms(t.revealBegun)}, reveal ended ${ms(t.revealEnded)}; the loader shown ${ms(t.loaderShown)}, going ${ms(t.loaderGoing)}, gone ${ms(t.loaderGone)}; document parsed ${ms(t.domContentLoaded)}, loaded ${ms(t.load)}; read at ${ms(t.read)}`,
+  ]
+  if (r.press) lines.push(`the press, ms of the page: sent ${ms(t.pressSent)} with ${r.stoodAtThePress?.onTop ?? 'not read'} on top where SHAKE stood and the page in ${r.press.stoodIn ?? 'a season not read'}, SHAKE held ${ms(t.shakeHeld)}, landed ${ms(t.landed)} in ${r.press.landedOn ?? 'no season read'}; the season at the end ${r.seasonAtTheEnd ?? 'not read'}`)
+  for (const p of r.parts) {
+    lines.push(`stands of 200 ms and more ${p.part}: ${p.stands}, over 2 s: ${p.over2s}, together ${p.togetherMs} ms${p.stands ? `, the longest ${p.longestMs} ms from ${p.longestFromMs} with the step ${said(p.longestStep)}${p.longestStepAtItsEnd !== p.longestStep ? `, at its end ${said(p.longestStepAtItsEnd)}` : ''}` : ''}`)
+    lines.push(`no frame for 1 s and more ${p.part}: ${p.noFrame}, over 2 s: ${p.noFrameOver2s}${p.noFrame ? `, the longest ${p.longestNoFrameMs} ms from ${p.longestNoFrameFromMs} with the step ${said(p.longestNoFrameStep)}` : ''}`)
+  }
+  for (const x of r.stands) lines.push(`a stand of ${x.ms} ms from ${x.at}, ${x.part}, step ${said(x.step)}${x.stepAtItsEnd !== x.step ? `, at its end ${said(x.stepAtItsEnd)}` : ''}`)
+  for (const g of r.noFrameOfThePage) lines.push(`no frame for ${g.ms} ms from ${g.at} of the page, ${g.part}, step ${said(g.step)}`)
+  if (r.steps.length) lines.push(`the steps the loader named, ms of the page: ${r.steps.map((x) => `${x.at} "${x.step}"`).join(', ')}`)
+  return lines
+}
+
 const server = await serve({ dist, port: 0 })
 // A page that stands for long with a press waiting is not to be offered for closing by the browser.
 const browser = await launch({ local, extraArgs: ['--disable-hang-monitor', ...(process.env.MEASURE_ARGS ?? '').split(' ').filter(Boolean)] })
 const results = []
 const file = path.join(out, `${name}.json`)
 const table = path.join(out, `${name}.txt`)
-fs.writeFileSync(table, `item 285, measure ${name}: ${dist}, ${build}, ${local ? 'the installed Chrome with the card' : 'the pinned browser, software'}, window ${width}x${height}, begun ${new Date().toISOString()}\n`)
+const version = typeof browser.version === 'function' ? browser.version() : 'not read'
+fs.writeFileSync(table, `item 285, measure ${name}: ${dist}, ${build}, ${local ? 'the installed Chrome with the card' : 'the pinned browser, software'}, browser version ${version}, window ${width}x${height}, begun ${new Date().toISOString()}\n`)
 let failed = 0
 for (const season of seasons) {
   for (const quality of qualities) {
@@ -619,13 +787,16 @@ for (const season of seasons) {
       } catch (error) {
         r = { name, season, quality, pressAsked: press, failed: `the load threw: ${error?.message ?? error}`, messages: [] }
       }
+      r.load = results.length + 1
+      r.browserVersion = version
       results.push(r)
       if (results.length === 1 && r.renderer) fs.appendFileSync(table, `renderer: ${r.renderer} · links aside: ${r.linksAside} · ${r.agent} · ${r.cores} processors\n`)
       if (r.failed || r.messages.length || (r.press && !r.press.right) || (press !== 'none' && !r.press)) failed++
-      const text = `${utc()} ${line(r)}`
+      const text = `${utc()} load ${r.load}, ${line(r)}`
       console.log(text)
       fs.appendFileSync(table, `${text}\n`)
       for (const m of r.messages ?? []) fs.appendFileSync(table, `    message: ${m}\n`)
+      for (const l of more(r)) fs.appendFileSync(table, `    ${l}\n`)
       if (args.pieces === true || args.profile === true)
         for (const x of r.stands ?? []) {
           const card = x.cardMs === undefined ? '' : `: calls of the card ${x.cardMs} ms${x.longest.length ? `; ${x.longest.join('; ')}` : ''}`
