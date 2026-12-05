@@ -522,8 +522,9 @@ describe('the first paint, before the still has arrived', () => {
     // The page's source: the stills' table and script, and since the pre-loader stands in the page from its first paint
     // the two places and the few lines of script that are its own (tests/loader.test.ts holds what the build adds there),
     // and since the notice has its sheet in the page the line that tells the root element the row the base ends at
-    // (Order 694, N4). The bar stands on the next full 250 over the page's bytes.
-    expect(Buffer.byteLength(html)).toBeLessThan(42500)
+    // (Order 694, N4), and since the tab has a sign of its own the small PNG that the one icon link carries as a data
+    // address (Order 694, T2; tests/tab.test.ts holds it). The bar stands on the next full 250 over the page's bytes.
+    expect(Buffer.byteLength(html)).toBeLessThan(43750)
   })
 
   it('lays the soft picture of the season over the whole screen, out of focus, with the still unseen above it', () => {

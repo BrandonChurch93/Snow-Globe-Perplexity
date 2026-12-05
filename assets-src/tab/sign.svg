@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<defs><clipPath id="glass"><circle cx="16" cy="13" r="9.6"/></clipPath></defs>
+<circle cx="16" cy="13" r="11" fill="#b9dcf7"/>
+<circle cx="16" cy="13" r="9.6" fill="#1b4788"/>
+<g clip-path="url(#glass)">
+<ellipse cx="16" cy="25" rx="12.5" ry="7" fill="#fff"/>
+<path d="M11 20V14L16 9.6L21 14V20Z" fill="#ffcf6b"/>
+<rect x="15" y="16" width="2" height="4" fill="#7a4a1c"/>
+<path d="M9 14.6L16 8L23 14.6L21.4 16.2L16 11.2L10.6 16.2Z" fill="#fff"/>
+<path d="M7.6 9.4h2v2h-2zM22.4 9.4h2v2h-2zM7.4 15.4h2v2h-2zM22.6 15.4h2v2h-2z" fill="#fff"/>
+</g>
+<path d="M7 24H25V28H7Z" fill="#7a4a1c"/>
+<rect x="6" y="22" width="20" height="2" rx="1" fill="#e2b04a"/>
+<rect x="6" y="28" width="20" height="2" rx="1" fill="#e2b04a"/>
+</svg>
