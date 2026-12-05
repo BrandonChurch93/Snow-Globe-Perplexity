@@ -1,7 +1,7 @@
 // What the page promises a visitor, checked in a real browser on the built page: one row a promise.
 //   npm run promises                    every row, on dist/ (npm run build first)
-//   npm run promises -- --only M1       the rows of one item (M1 to M7; more than one with commas)
-//   npm run promises -- --row M4.2,M4.6 single rows of an item, where the item takes them (M3, M4, M5)
+//   npm run promises -- --only M1       the rows of one item (M1 to M7 and M9; more than one with commas)
+//   npm run promises -- --row M4.2,M4.6 single rows of an item, where the item takes them (M3, M4, M5, M9)
 //   npm run promises -- --dist DIR      another built folder
 // Every row says what was expected and what was seen. The table is printed and written to out/work/promises/table.txt,
 // what was read for it to out/work/promises/rows.json. The tool ends with 1 if a row is not as expected.
@@ -589,6 +589,144 @@ async function m4(browser, url) {
     if (places !== 1) row('M4', 'M4.13', promise, `${WANT_WORDS}, and the error the tool threw`, `the built script reads \`sim\` at ${places} places, not at one: the tool cannot make this case`, null)
     else await run('M4.13', promise, `${WANT_WORDS}, and the error the tool threw`, { answer: { file: main, status: 200, type: 'text/javascript', body: whole.replace(PLACE, `.get((()=>{throw new Error('${THROWN}')})())`) }, max: 20000 }, (r) => inWords(r) && beyond(r, (t) => t.includes(THROWN)).length === 0)
   }
+}
+
+/**
+ * M9. A part that comes late but whole after the page has said its words (Order 693, M9). The tool holds the script
+ * of the interface back in every asking. The page gives the load up when the waits of its loader have run, loads itself
+ * once (M4.7), gives that load up as well and stands with its words in its second document. What it does from there is
+ * the row: the part is let go, it is never let go, or it is let go and held back again in the document that follows.
+ * The page makes one more load when the part has come whole, and no further one. The words are read from src/copy.ts;
+ * no line of the loader is read here.
+ */
+async function m9(browser, url) {
+  const WORDS = /lost: '([^']+)'/.exec(fs.readFileSync(rel('src', 'copy.ts'), 'utf8'))?.[1] ?? ''
+  const ui = fs.readdirSync(path.join(dist, 'assets')).find((f) => f.startsWith('ui-') && f.endsWith('.js')) ?? null
+  // Longer than the longest wait of the page: its loader gives a load up after 60 s in which nothing moves (src/loader/index.ts, STILL_MS).
+  const AFTER = 90000
+  const secs = (ms) => (ms === null || ms === undefined ? 'never' : (ms / 1000).toFixed(1) + ' s')
+  const list = (a) => (a.length ? a.map((t) => (t.length > 150 ? t.slice(0, 150) + '...' : t)).join(' | ') : 'none')
+
+  /**
+   * One visit. The part is held until the second document has stood in its words for 3 s. `letGo` false: it is held on,
+   * and the tool waits AFTER ms. `letGo` true: every asking that waits is let go; with `again` the askings after it are
+   * held once more until the third document has stood in its words for 3 s, are let go then, and the tool waits AFTER ms;
+   * without it they pass, and the visit ends when the globe has stood for 3 s.
+   */
+  const load = async (id, { letGo, again = false, max = 720000 }) => {
+    const context = await browser.newContext({ viewport: SIZE, deviceScaleFactor: 1 })
+    const page = await context.newPage()
+    const log = listen(page, url)
+    await log.ready
+    const began = Date.now()
+    const at = () => Date.now() - began
+    const note = { asked: [], letGo: [], began: [], words: [], waited: null }
+    let open = false
+    const held = []
+    await page.route(`**/assets/${ui}`, async (route) => {
+      const asking = { document: log.docs, at: at(), held: !open }
+      note.asked.push(asking)
+      if (asking.held) await new Promise((go) => held.push(go))
+      await route.continue().catch(() => undefined)
+    })
+    const release = (then) => {
+      note.letGo.push(at())
+      open = then
+      for (const go of held.splice(0)) go()
+    }
+    await page.goto(url, { waitUntil: 'commit' })
+    let last = null
+    let key = ''
+    let kind = 'neither'
+    let since = Date.now()
+    let phase = 'held'
+    let from = null
+    for (;;) {
+      // The count is read before the page is: a reading is never counted to a later document than its own.
+      const docs = log.docs
+      while (note.began.length < docs) note.began.push(at())
+      // Between two documents nothing can be read: the reading before it stands.
+      const s = await stands(page).catch(() => null)
+      if (s) {
+        last = s
+        kind = s.cannot !== null && s.words ? 'words' : s.pre === 'gone' && s.canvas?.live ? 'globe' : 'neither'
+        if (`${docs} ${kind}` !== key) {
+          key = `${docs} ${kind}`
+          since = Date.now()
+        }
+        if (s.words && note.words[docs - 1] === undefined) note.words[docs - 1] = at()
+        const stood = s.pre === 'gone' && Date.now() - since >= 3000
+        if (phase === 'held' && docs === 2 && kind === 'words' && stood) {
+          if (letGo) {
+            release(!again)
+            phase = again ? 'held again' : 'let go'
+          } else {
+            phase = 'waiting'
+            from = Date.now()
+          }
+        } else if (phase === 'held again' && docs === 3 && kind === 'words' && stood) {
+          release(true)
+          phase = 'waiting'
+          from = Date.now()
+        } else if (phase === 'let go' && kind === 'globe' && stood) break
+        else if (phase === 'waiting' && Date.now() - from >= AFTER) {
+          note.waited = Date.now() - from
+          break
+        }
+      }
+      if (at() > max) break
+      await sleep(500)
+    }
+    const png = await page.screenshot({ path: path.join(out, `${id}.png`) }).catch(() => null)
+    const spread = png ? await spreadOf(png) : NaN
+    const ms = at()
+    const docs = log.docs
+    await context.close()
+    for (const go of held.splice(0)) go()
+    return { ...last, kind, ms, docs, phase, spread, log, note }
+  }
+
+  const beyond = (r) => [...r.log.errors, ...r.log.uncaught].filter((t) => !t.includes(ui))
+  const seen = (r) =>
+    `ended in ${r.kind === 'words' ? 'the words' : r.kind === 'globe' ? 'the globe' : 'neither'} after ${secs(r.ms)}, ${r.docs} document${r.docs === 1 ? '' : 's'} (begun at ${r.note.began.map(secs).join(', ')}); ` +
+    `words at the end ${r.words ? `"${r.words}" (said as a status ${r.said.filter((t) => t === r.words).length} time(s))` : 'none'}; words first seen: ${[0, 1, 2, 3].filter((i) => r.note.words[i] !== undefined).map((i) => `document ${i + 1} at ${secs(r.note.words[i])}`).join(', ') || 'in no document'}; ` +
+    `loader ${r.pre}; still: ${r.still.pictures} picture(s) at opacity ${r.still.opacity}; canvas ${r.canvas ? `opacity ${r.canvas.opacity}${r.canvas.live ? ', live' : ''}` : 'none'}; the screen's brightness spreads by ${deg(r.spread, 1)} of 255; ` +
+    `${ui} asked ${r.note.asked.length} time(s): ${r.note.asked.map((a) => `document ${a.document} at ${secs(a.at)} ${a.held ? 'held' : 'passed'}`).join(', ') || 'never'}; let go ${r.note.letGo.length ? `at ${r.note.letGo.map(secs).join(' and at ')}` : 'never'}` +
+    `${r.note.waited !== null ? `; watched for ${secs(r.note.waited)} after that` : r.phase === 'waiting' ? '; the watch after that was cut short' : ''}; ` +
+    `console errors: ${list(r.log.errors)}; thrown and not caught: ${list(r.log.uncaught)}`
+  const inWords = (r) => r.kind === 'words' && r.words === WORDS && r.said.filter((t) => t === WORDS).length === 1 && r.pre === 'gone' && r.still.pictures > 0 && r.spread > 2
+  const quiet = (r) => beyond(r).length === 0 && r.log.uncaught.length === 0
+  const want = (id) => !onlyRows || onlyRows.includes(id)
+  const run = async (id, promise, expected, options, ok) => {
+    if (!want(id)) return
+    if (!ui) return row('M9', id, promise, expected, 'the built page has no script of the interface under assets: the tool cannot make this case', null)
+    const r = await load(id, options)
+    if (r.note.asked.length === 0) return row('M9', id, promise, expected, `the page never asked for ${ui}: ${seen(r)}`, null, r)
+    row('M9', id, promise, expected, seen(r), ok(r), r)
+  }
+  const CONSOLE = 'in the console nothing beyond the request that was held, nothing thrown and not caught'
+
+  await run(
+    'M9.1',
+    `a part that comes whole after the page has said its words: the interface's script (${ui}) is held back in every asking until the second document stands in its words, and then let go`,
+    `the globe, in the third document; the words stood in the second document alone and are gone; three documents at most; ${CONSOLE}`,
+    { letGo: true },
+    (r) => r.kind === 'globe' && !r.words && r.cannot === null && r.spread > 2 && r.docs === 3 && r.note.words[1] !== undefined && r.note.words[0] === undefined && r.note.words[2] === undefined && quiet(r),
+  )
+  await run(
+    'M9.2',
+    `the part never comes: the interface's script is held back and not let go`,
+    `the still with the words "${WORDS}" said once, in the second document; two documents, and no third within ${secs(AFTER)} after the words stood; ${CONSOLE}`,
+    { letGo: false },
+    (r) => inWords(r) && r.docs === 2 && r.note.letGo.length === 0 && r.note.waited !== null && r.note.waited >= AFTER && quiet(r),
+  )
+  await run(
+    'M9.3',
+    `once: the part is let go when the second document stands in its words and held back again in the third; it is let go a second time when the third stands in its words`,
+    `the still with the words "${WORDS}" said once, in the third document; three documents, and no fourth within ${secs(AFTER)} after the part was let go the second time; ${CONSOLE}`,
+    { letGo: true, again: true },
+    (r) => inWords(r) && r.docs === 3 && r.note.letGo.length === 2 && r.note.words[2] !== undefined && r.note.waited !== null && r.note.waited >= AFTER && quiet(r),
+  )
 }
 
 /**
@@ -1726,7 +1864,7 @@ async function m7(browser, url) {
   )
 }
 
-const ITEMS = { M1: m1, M2: m2, M3: m3, M4: m4, M5: m5, M6: m6, M7: m7 }
+const ITEMS = { M1: m1, M2: m2, M3: m3, M4: m4, M5: m5, M6: m6, M7: m7, M9: m9 }
 
 const server = await serve({ dist })
 const browser = await launch()

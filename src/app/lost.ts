@@ -1,4 +1,4 @@
-import { LOAD_MS, MARK, MEMORY } from './mark'
+import { LATE, LOAD_MS, MARK, MEMORY } from './mark'
 
 /**
  * A browser may take the WebGL context away: a phone short of memory, a tab long in the background, a graphics process
@@ -15,7 +15,8 @@ import { LOAD_MS, MARK, MEMORY } from './mark'
  * page asks for its own address, and makes the load when anything answers. Where nothing does it stays in the same way
  * again and asks from time to time. A still that is on its way to its place when the context comes back is waited
  * for: the page asks and loads when the still has come (`hold`). The time a page stands behind its pre-loader is not
- * counted as time since its load (`loads`).
+ * counted as time since its load (`loads`). A page that stays only because it loaded itself a short time ago, after a
+ * load that was given up for a part that did not come, makes one more load when that part has come whole (`late`).
  */
 
 /** How long a page that is shown waits for its context before it is loaded again without one. A browser that gives a context back does so within a second or two. */
@@ -24,10 +25,10 @@ export const WAIT_MS = 4000
 export const SOON_MS = 120_000
 /**
  * Where the time of that load is kept (`MEMORY`), how the document that is loaded next is told that this page loaded it
- * (`MARK`), and how long a load that was asked for is given to begin (`LOAD_MS`). They stand in src/app/mark.ts, which
- * the build reads as well, and are handed on from here.
+ * (`MARK`), that it did so for a part that came late (`LATE`), and how long a load that was asked for is given to
+ * begin (`LOAD_MS`). They stand in src/app/mark.ts, which the build reads as well, and are handed on from here.
  */
-export { LOAD_MS, MARK, MEMORY }
+export { LATE, LOAD_MS, MARK, MEMORY }
 /** How long the request that the page makes right before its load is given to be answered. */
 export const ANSWER_MS = 4000
 /** From one such request to the next, while none is answered and the page is shown. */
@@ -140,6 +141,12 @@ export class ContextWatch {
   /** When this document went behind its loader, and when it was opened (`loads`): null where it did not, or is not yet. */
   private shut: number | null = null
   private open: number | null = null
+  /** The part that a load was given up for has come whole (`late`): the page does not stay for a load of a short time ago. */
+  private whole = false
+  /** The words stand for that reason alone, a load of a short time ago (`begin`, `again`). */
+  private recent = false
+  /** The load that is asked for is made where the page would else have stayed for that reason: its record says so (`load`). */
+  private pardoned = false
 
   /** The listeners go on the canvas before the renderer is made: they are heard first, and three's own are not heard at all. */
   constructor(
@@ -151,7 +158,8 @@ export class ContextWatch {
       e.stopImmediatePropagation()
       if (this.lost) return void e.preventDefault()
       this.lost = true
-      this.stays = this.soon()
+      // A part that came late and whole is not answered with the words (`late`).
+      this.stays = !this.whole && this.soon()
       // A browser gives back only a context it was asked to keep, and a page that stays as it is asks for none.
       if (!this.stays) e.preventDefault()
       try {
@@ -211,6 +219,33 @@ export class ContextWatch {
       () => void (this.open = this.now()),
       () => undefined,
     )
+  }
+
+  /**
+   * The load was given up because a part of the page did not come within the loader's waits (src/loader/index.ts,
+   * `stall`), and `came` says, when it settles, whether every request that was in the air at that moment has ended
+   * whole (Order 693, M9). A part that comes late but whole still ends in the globe. Where the page stays, or would
+   * stay, only because it loaded itself a short time ago (`soon`), it makes one more load, by the way of its other
+   * loads: a hidden tab loads when it is shown, a network that is gone or does not answer is waited for and asked as
+   * before, and the load is of the entry, with its record (`load`). No clock is in this: a request that never ends
+   * leaves the page with its words, and so does one that ends in an error. The document that such a load brings is
+   * told so (`LATE`), and its loader hands the page no part to wait for: there is one such load, and no further one.
+   * A page that was told to stay (`stop`) loads nothing, and neither does one that stays for another reason: a load
+   * that could not be made, a memory that cannot be read.
+   */
+  late(came: PromiseLike<unknown>): void {
+    const on = (whole: unknown): void => {
+      if (whole !== true || this.whole) return
+      this.whole = true
+      if (!this.recent || this.ended) return
+      // The words stand for a load of a short time ago, and for nothing else: the page goes on from where it stands.
+      // The context is not waited for: a page that stays has asked for none back.
+      this.recent = false
+      this.over = false
+      this.waited = true
+      this.move()
+    }
+    void came.then(on, () => undefined)
   }
 
   /**
@@ -282,6 +317,7 @@ export class ContextWatch {
     if (this.ended) return
     if (this.stays) {
       this.over = true
+      this.recent = true
       this.stay()
     } else this.move()
   }
@@ -328,12 +364,16 @@ export class ContextWatch {
   private again(): void {
     if (this.ended) return
     this.over = true
-    const soon = this.soon()
+    // A part that came late and whole is not answered with the words (`late`): the load is made, and says so.
+    const short = this.soon()
+    const soon = short && !this.whole
+    this.pardoned = short && this.whole
     if (soon || this.page.navigator.onLine === false) {
       this.unanswered = false
       this.rest()
       this.stay()
       if (!soon) this.listen()
+      else this.recent = true
       return
     }
     // The still is on its way (`hold`): the page comes this way again when it has come.
@@ -470,7 +510,8 @@ export class ContextWatch {
       this.wrote = { state, href: location.href, memory: this.page.sessionStorage.getItem(MEMORY) }
       this.page.sessionStorage.setItem(MEMORY, String(at))
       const kept: object = state !== null && typeof state === 'object' ? state : {}
-      history.replaceState({ ...kept, [MARK]: at }, '', to.href)
+      // A load that is made for a part that came late says so, with the same time (`LATE`).
+      history.replaceState(this.pardoned ? { ...kept, [MARK]: at, [LATE]: at } : { ...kept, [MARK]: at }, '', to.href)
       location.reload()
       this.page.setTimeout(() => this.stop(), LOAD_MS)
     } catch {

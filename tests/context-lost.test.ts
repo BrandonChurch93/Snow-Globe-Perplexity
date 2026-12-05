@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
-import { ANSWER_MS, ContextWatch, LOAD_MS, MARK, MEMORY, SOON_MS, STEP_MS, WAIT_MS, bornThenLost, drewBefore, type LossPage } from '../src/app/lost'
+import { ANSWER_MS, ContextWatch, LATE, LOAD_MS, MARK, MEMORY, SOON_MS, STEP_MS, WAIT_MS, bornThenLost, drewBefore, type LossPage } from '../src/app/lost'
 import { reader } from '../src/app/mark'
 import { LiveSession, type LiveSim } from '../src/app/session'
 import { config } from '../src/config'
@@ -1910,7 +1910,7 @@ describe('the record of a load the page made by itself, from its writer to its r
     const pre = { parentNode: o.out ? null : {}, dataset: {} as Record<string, string> }
     const run = new Function('pre', 'history', 'Date', reader()) as (pre: unknown, history: unknown, date: unknown) => void
     run(pre, history, { now: () => o.now })
-    return { told: 'again' in pre.dataset, entry, written }
+    return { told: 'again' in pre.dataset, late: 'late' in pre.dataset, entry, written }
   }
   /** The record as the page writes it right before its load. */
   const record = (state?: unknown): { state: unknown; at: number } => {
@@ -1997,6 +1997,289 @@ describe('the record of a load the page made by itself, from its writer to its r
   it('names no storage and no window name: the time of the load stays where the page keeps it (Order 579, 2 l)', () => {
     expect(reader()).not.toMatch(/storage|window\.name|indexeddb|cookie/i)
     expect(reader()).toContain(`'${MARK}' in state`)
-    expect(reader()).toContain(`age < ${LOAD_MS}) pre.dataset.again = ''`)
+    expect(reader()).toMatch(new RegExp(`age < ${LOAD_MS}\\) \\{\\s+pre\\.dataset\\.again = ''`))
+  })
+
+  /** The record of a load that the page made for a part that came late and whole (Order 693, M9; `late`). */
+  const lateRecord = async (state?: unknown): Promise<{ state: unknown; at: number }> => {
+    const p = page(state === undefined ? { loadedAgo: 30_000 } : { loadedAgo: 30_000, state })
+    p.watch.late(Promise.resolve(true))
+    p.lose()
+    await turn()
+    if (counted(p).includes(WAIT_MS)) over(p, WAIT_MS)
+    expect(p.records).toHaveLength(1)
+    return { state: p.records[0], at: p.clock.now }
+  }
+
+  it('the document that a load for a late part brings is told that as well, and both names are taken out with what they hold (Order 693, M9)', async () => {
+    const r = await lateRecord()
+    expect(Object.keys(r.state as object).sort()).toEqual([MARK, LATE].sort())
+    const first = read({ state: r.state, now: r.at + 3000 })
+    expect(first.told).toBe(true)
+    expect(first.late).toBe(true)
+    expect(first.entry.state).toBeNull()
+    expect(first.written).toEqual([['']])
+    // A load of the entry by the visitor's hand finds neither.
+    const second = read({ state: first.entry.state, now: r.at + 4000 })
+    expect(second.told).toBe(false)
+    expect(second.late).toBe(false)
+    // What the entry held beside them is kept.
+    const kept = await lateRecord({ kept: 'by the page', list: [1, 2] })
+    const third = read({ state: kept.state, now: kept.at + 1 })
+    expect(third.late).toBe(true)
+    expect(third.entry.state).toEqual({ kept: 'by the page', list: [1, 2] })
+  })
+
+  it('a record of any other load of the page’s own names no late part, and neither does one that ran out, one whose two times differ, or the name alone', async () => {
+    const plain = record()
+    expect(read({ state: plain.state, now: plain.at + 1 })).toMatchObject({ told: true, late: false })
+    const r = await lateRecord()
+    // Run out: neither is told, and both are taken out.
+    const old = read({ state: r.state, now: r.at + LOAD_MS })
+    expect(old).toMatchObject({ told: false, late: false })
+    expect(old.entry.state).toBeNull()
+    // Two times that differ, or a second name that holds no time: the load is told, the late part is not.
+    for (const other of [r.at - 1, r.at + 1, String(r.at), true, null, {}]) {
+      const d = read({ state: { [MARK]: r.at, [LATE]: other }, now: r.at + 1 })
+      expect(d, String(other)).toMatchObject({ told: true, late: false })
+      expect(d.entry.state, String(other)).toBeNull()
+    }
+    // The name alone is no record: nothing is told, and the entry is left as it is.
+    const alone = read({ state: { [LATE]: r.at }, now: r.at + 1 })
+    expect(alone).toMatchObject({ told: false, late: false })
+    expect(alone.written).toEqual([])
+    expect(alone.entry.state).toEqual({ [LATE]: r.at })
+  })
+})
+
+describe('one more load when a part that came late has come whole (Order 693, M9)', () => {
+  /**
+   * What the loader hands the page where a wait of its runs out while a part is still asked for (src/loader/index.ts,
+   * `stall`; tests/loader.test.ts): one promise, which the test settles. The page stays with its words because it
+   * loaded itself a short time ago; the loads themselves are rows M9 of tools/promises.mjs.
+   */
+  const part = () => {
+    let say: (whole: unknown) => void = () => undefined
+    let fail: (why: unknown) => void = () => undefined
+    const came = new Promise<unknown>((resolve, reject) => {
+      say = resolve
+      fail = reject
+    })
+    return { came, say, fail }
+  }
+  const made = (p: Page): string[] => [...p.loads, ...p.reloads]
+  /** A document that the page loaded by itself half a minute ago, given up by its loader with a part in the air: it has said its words. */
+  const stalled = (o: Opts = {}) => {
+    const p = page({ loadedAgo: 30_000, ...o })
+    const late = part()
+    p.watch.late(late.came)
+    const { kept } = p.lose()
+    // The page stays as it stands: it asks for no context back, says its words once, and counts nothing.
+    expect(kept).toBe(false)
+    expect(p.told).toEqual({ stood: 1, cannot: 1 })
+    expect(counted(p)).toEqual([])
+    expect(made(p)).toEqual([])
+    return { p, late }
+  }
+
+  it('the part comes whole: the page makes one load, of its entry, and the record of it names the late part with the time of the load', async () => {
+    const { p, late } = stalled()
+    late.say(true)
+    await turn()
+    expect(made(p)).toEqual(['https://globe.test/?quality=low&season=spring'])
+    expect(p.records).toEqual([{ [MARK]: p.clock.now, [LATE]: p.clock.now }])
+    expect(p.memory[MEMORY]).toBe(String(p.clock.now))
+    // The words were said once and stand until the document goes; the load is given LOAD_MS to begin, as every load.
+    expect(p.told.cannot).toBe(1)
+    expect(counted(p)).toEqual([LOAD_MS])
+  })
+
+  it('no clock is in it: while the part has not come the page counts nothing and loads nothing, shown, hidden or shown again', async () => {
+    const { p } = stalled()
+    await turn()
+    p.show('hidden')
+    p.show('visible')
+    await turn()
+    expect(counted(p)).toEqual([])
+    expect(p.waits).toEqual([])
+    expect(made(p)).toEqual([])
+    expect(p.told.cannot).toBe(1)
+  })
+
+  it('a part that ends in an error leaves the words: the promise says false, is refused, or says anything but true', async () => {
+    for (const end of [(l: ReturnType<typeof part>) => l.say(false), (l: ReturnType<typeof part>) => l.fail(new Error('gone')), (l: ReturnType<typeof part>) => l.say('true'), (l: ReturnType<typeof part>) => l.say(1), (l: ReturnType<typeof part>) => l.say(undefined)]) {
+      const { p, late } = stalled()
+      end(late)
+      await turn()
+      p.show('hidden')
+      p.show('visible')
+      await turn()
+      expect(made(p)).toEqual([])
+      expect(p.waits).toEqual([])
+      expect(p.told.cannot).toBe(1)
+      expect(p.entry.state).toBeNull()
+    }
+  })
+
+  it('the part came whole before the picture went: the page says no words and makes the load in their place, after the wait of every first loss', async () => {
+    const p = page({ loadedAgo: 30_000 })
+    const late = part()
+    p.watch.late(late.came)
+    late.say(true)
+    await turn()
+    expect(made(p)).toEqual([])
+    const { kept } = p.lose()
+    // As at a first loss: the context is asked back, and the wait for it runs.
+    expect(kept).toBe(true)
+    expect(p.told).toEqual({ stood: 1, cannot: 0 })
+    expect(counted(p)).toEqual([WAIT_MS])
+    over(p, WAIT_MS)
+    expect(made(p)).toHaveLength(1)
+    expect(p.records).toEqual([{ [MARK]: p.clock.now, [LATE]: p.clock.now }])
+    expect(p.told.cannot).toBe(0)
+  })
+
+  it('a first loss is answered as it always was, whatever came of the part: its record names no late part', async () => {
+    for (const when of ['before', 'after', 'never'] as const) {
+      const p = page()
+      const late = part()
+      p.watch.late(late.came)
+      if (when === 'before') late.say(true)
+      await turn()
+      p.lose()
+      if (when === 'after') late.say(true)
+      await turn()
+      expect(made(p), when).toEqual([])
+      over(p, WAIT_MS)
+      expect(made(p), when).toHaveLength(1)
+      expect(p.records, when).toEqual([{ [MARK]: p.clock.now }])
+      expect(p.told.cannot, when).toBe(0)
+    }
+  })
+
+  it('once: a second promise that says true after the load was asked for brings no second load', async () => {
+    const { p, late } = stalled()
+    const second = part()
+    p.watch.late(second.came)
+    late.say(true)
+    await turn()
+    expect(made(p)).toHaveLength(1)
+    second.say(true)
+    await turn()
+    p.show('hidden')
+    p.show('visible')
+    expect(made(p)).toHaveLength(1)
+  })
+
+  it('a hidden tab is treated as at the page’s other loads: it loads nothing, and makes the load when it is shown', async () => {
+    const { p, late } = stalled()
+    p.show('hidden')
+    late.say(true)
+    await turn()
+    expect(made(p)).toEqual([])
+    expect(p.waits).toEqual([])
+    p.show('visible')
+    expect(made(p)).toHaveLength(1)
+    expect(p.records).toEqual([{ [MARK]: p.clock.now, [LATE]: p.clock.now }])
+    // A tab that was hidden when its picture went: the same.
+    const away = stalled({ hidden: true })
+    away.late.say(true)
+    await turn()
+    expect(made(away.p)).toEqual([])
+    away.p.show('visible')
+    expect(made(away.p)).toHaveLength(1)
+  })
+
+  it('a page that was told to stay loads nothing, before the part comes or after', async () => {
+    const { p, late } = stalled()
+    p.watch.stop()
+    late.say(true)
+    await turn()
+    p.show('hidden')
+    p.show('visible')
+    expect(made(p)).toEqual([])
+    expect(p.told.cannot).toBe(1)
+    // Told to stay after the load was asked for and did not begin: what the load wrote is taken back whole.
+    const again = stalled({ state: { kept: 1 } })
+    const before = again.p.memory[MEMORY]
+    again.late.say(true)
+    await turn()
+    expect(made(again.p)).toHaveLength(1)
+    expect(again.p.entry.state).toEqual({ kept: 1, [MARK]: again.p.clock.now, [LATE]: again.p.clock.now })
+    over(again.p, LOAD_MS)
+    expect(again.p.entry.state).toEqual({ kept: 1 })
+    expect(again.p.memory[MEMORY]).toBe(before)
+    expect(again.p.win.location.href).toBe('https://globe.test/?quality=low&season=winter')
+    expect(made(again.p)).toHaveLength(1)
+  })
+
+  it('a network that is gone is waited for as before, and one that does not answer is asked again: the load is made when one answers', async () => {
+    const gone = stalled({ net: false })
+    gone.late.say(true)
+    await turn()
+    expect(made(gone.p)).toEqual([])
+    expect(gone.p.nets).toHaveLength(1)
+    gone.p.online()
+    expect(counted(gone.p)).toEqual([WAIT_MS])
+    over(gone.p, WAIT_MS)
+    expect(made(gone.p)).toHaveLength(1)
+    expect(gone.p.records).toEqual([{ [MARK]: gone.p.clock.now, [LATE]: gone.p.clock.now }])
+
+    const mute = stalled({ fetch: true })
+    mute.late.say(true)
+    await turn()
+    // Right before the load the page asks for its own address, as before every load.
+    expect(inAir(mute.p)).toBe(1)
+    expect(made(mute.p)).toEqual([])
+    mute.p.asks[0]!.refuse(new TypeError('Failed to fetch'))
+    await turn()
+    expect(made(mute.p)).toEqual([])
+    expect(counted(mute.p)).toContain(STEP_MS)
+    over(mute.p, STEP_MS)
+    expect(inAir(mute.p)).toBe(1)
+    mute.p.asks.at(-1)!.answer()
+    await turn()
+    expect(made(mute.p)).toHaveLength(1)
+    expect(mute.p.records).toEqual([{ [MARK]: mute.p.clock.now, [LATE]: mute.p.clock.now }])
+  })
+
+  it('a document that stood behind its loader for longer than SOON_MS stays as before, and makes the one load when the part has come', async () => {
+    const p = page({ loadedAgo: 1000 })
+    p.watch.loads(new Promise(() => undefined))
+    p.clock.now += 3 * SOON_MS
+    const late = part()
+    p.watch.late(late.came)
+    expect(p.lose().kept).toBe(false)
+    expect(p.told.cannot).toBe(1)
+    late.say(true)
+    await turn()
+    expect(made(p)).toHaveLength(1)
+    expect(p.records).toEqual([{ [MARK]: p.clock.now, [LATE]: p.clock.now }])
+  })
+
+  it('a page that cannot make the load stays with its words and leaves nothing behind', async () => {
+    for (const o of [{ held: true }, { fixed: true }, { full: true }] as const) {
+      const { p, late } = stalled(o)
+      const before = p.memory[MEMORY]
+      late.say(true)
+      await turn()
+      expect(made(p), JSON.stringify(o)).toEqual([])
+      expect(p.told.cannot, JSON.stringify(o)).toBe(1)
+      expect(p.entry.state, JSON.stringify(o)).toBeNull()
+      expect(p.memory[MEMORY], JSON.stringify(o)).toBe(before)
+    }
+  })
+
+  it('the app is not there yet when the picture goes: the part that came whole is answered when the app is', async () => {
+    const p = page({ loadedAgo: 30_000, late: true })
+    const late = part()
+    p.watch.late(late.came)
+    p.lose()
+    late.say(true)
+    await turn()
+    expect(made(p)).toEqual([])
+    p.watch.answerWith(p.answer)
+    expect(p.told.cannot).toBe(1)
+    expect(made(p)).toEqual([])
   })
 })

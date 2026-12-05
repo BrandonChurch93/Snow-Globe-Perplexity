@@ -354,6 +354,10 @@ interface World {
   tell(): void
   /** How often the loader told the page to stay as it stands (src/main.ts, `stay`). */
   stayed: { n: number }
+  /** The scripts of the page that are asked for and not given yet, as the page says it (src/app/mounts.ts): the test holds them. */
+  scripts: { owed: Promise<boolean> | null; asked: number }
+  /** What the loader handed the page where it gave a load up by a wait (src/loader/index.ts, `stall`): one promise each time. */
+  late: Promise<boolean>[]
   owed: { n: number }
   sim: { remote: boolean }
   failReady(e: Error): void
@@ -392,7 +396,7 @@ const SOUND_FILES = [
   { file: 'music-winter.m4a', bytes: 60 },
 ]
 
-function world(opts: { shake?: boolean; reduced?: boolean; hooks?: boolean; sound?: boolean; auto?: boolean; page?: Page; stay?: () => void } = {}): World {
+function world(opts: { shake?: boolean; reduced?: boolean; hooks?: boolean; sound?: boolean; auto?: boolean; page?: Page; stay?: () => void; late?: () => void } = {}): World {
   const p = opts.page ?? page(opts)
   vi.spyOn(performance, 'now').mockImplementation(() => p.now())
   vi.stubGlobal(
@@ -403,6 +407,8 @@ function world(opts: { shake?: boolean; reduced?: boolean; hooks?: boolean; soun
     },
   )
   const stayed = { n: 0 }
+  const late: Promise<boolean>[] = []
+  const scripts: World['scripts'] = { owed: null, asked: 0 }
   const pre = begin(p.canvas, () => {
     stayed.n++
     opts.stay?.()
@@ -442,6 +448,7 @@ function world(opts: { shake?: boolean; reduced?: boolean; hooks?: boolean; soun
     kinds: () => stage.kinds,
     pictures: (_assets, group) => textures.get(group) ?? [],
     owed: () => owed.n,
+    scripts: () => (scripts.asked++, scripts.owed),
   }
   const deps = {
     gfx: { renderer, caps: { maxSamples: 4 } },
@@ -452,6 +459,10 @@ function world(opts: { shake?: boolean; reduced?: boolean; hooks?: boolean; soun
     ready,
     params: { season: OPEN },
     host,
+    late: (came: Promise<boolean>) => {
+      late.push(came)
+      opts.late?.()
+    },
   } as unknown as Attached
   pre.attach(deps)
   const values: number[] = []
@@ -464,6 +475,8 @@ function world(opts: { shake?: boolean; reduced?: boolean; hooks?: boolean; soun
     state,
     tell: () => subscribers.forEach((fn) => fn(state)),
     stayed,
+    scripts,
+    late,
     owed,
     sim,
     failReady,
@@ -3171,6 +3184,226 @@ describe('a load that cannot end', () => {
       expect(w.p.loader(), missing).not.toBeNull()
       expect(w.pre.gate.idle(), missing).toBe(true)
     }
+  })
+
+  /**
+   * Order 693, M9. A load that is given up by a wait while a part of the page is still asked for: the loader hands the
+   * page one promise for all that is in the air (src/loader/index.ts, `stall`), and the page makes one more load when
+   * it says true (src/app/lost.ts, `late`; tests/context-lost.test.ts). The loads themselves are rows M9 of
+   * tools/promises.mjs, in a real browser on the built page.
+   */
+  const ask = (w: World, file: string): Promise<Response> => (w.p.win.fetch as unknown as (url: string) => Promise<Response>)(`http://globe.test/site/${file}`)
+  /** Nothing answers for longer than the loader waits for a byte: the load is given up, and not before. */
+  const silence = async (w: World): Promise<void> => {
+    for (let i = 0; i < 19; i++) {
+      w.p.pass(1000)
+      w.look()
+    }
+    expect(w.p.lost.calls).toBe(0)
+    expect(w.late).toHaveLength(0)
+    w.p.pass(2500)
+    await settle()
+    expect(w.p.lost.calls).toBe(1)
+  }
+  /** Nothing moves for longer than the loader waits for the page to make something: the same. */
+  const stillness = async (w: World): Promise<void> => {
+    for (let i = 0; i < 59; i++) {
+      w.p.pass(1000)
+      w.look()
+    }
+    expect(w.p.lost.calls).toBe(0)
+    expect(w.late).toHaveLength(0)
+    w.p.pass(2500)
+    await settle()
+    expect(w.p.lost.calls).toBe(1)
+  }
+  /** What a promise has said so far: nothing while it has not settled. */
+  const saidOf = (came: Promise<boolean>): { whole: boolean | null } => {
+    const said: { whole: boolean | null } = { whole: null }
+    void came.then((whole) => (said.whole = whole))
+    return said
+  }
+
+  it('a load given up by a wait with a file in the air hands the page one promise for it (Order 693, M9): it says true when the file has come whole, however late, and no clock settles it', async () => {
+    const w = world()
+    w.look()
+    const answer = ask(w, 'assets/shared/a.webp')
+    const line = w.p.asked.at(-1)!.open()
+    line.push(40)
+    await settle()
+    await silence(w)
+    gone(w)
+    expect(w.late).toHaveLength(1)
+    const said = saidOf(w.late[0]!)
+    await settle()
+    expect(said.whole).toBeNull()
+    // An hour with nothing: the promise waits for the file, and for nothing else.
+    w.p.pass(3_600_000)
+    await settle()
+    expect(said.whole).toBeNull()
+    // The rest comes after the loader has gone: the file is read to its end.
+    line.push(60)
+    await settle()
+    expect(said.whole).toBeNull()
+    line.close()
+    await settle()
+    expect(said.whole).toBe(true)
+    // The page was handed the answer itself: all of it is there to be read.
+    const body = (await answer).body!.getReader()
+    let bytes = 0
+    for (;;) {
+      const { done, value } = await body.read()
+      if (done) break
+      bytes += value.byteLength
+    }
+    expect(bytes).toBe(100)
+    // One promise, once: nothing more is handed afterwards.
+    w.p.pass(3_600_000)
+    await settle()
+    expect(w.late).toHaveLength(1)
+  })
+
+  it('it says false when the file ends in an error: one that breaks off on its way, one that the network refuses, one that is answered with an error', async () => {
+    const broken = world()
+    broken.look()
+    void ask(broken, 'assets/shared/a.webp')
+    const line = broken.p.asked.at(-1)!.open()
+    line.push(40)
+    await settle()
+    await silence(broken)
+    const a = saidOf(broken.late[0]!)
+    line.error(new TypeError('network error'))
+    await settle()
+    expect(a.whole).toBe(false)
+
+    const refused = world()
+    refused.look()
+    ask(refused, 'assets/shared/a.webp').catch(() => undefined)
+    await silence(refused)
+    const b = saidOf(refused.late[0]!)
+    refused.p.asked.at(-1)!.fail()
+    await settle()
+    expect(b.whole).toBe(false)
+
+    const answered = world()
+    answered.look()
+    void ask(answered, 'assets/shared/a.webp')
+    await silence(answered)
+    const c = saidOf(answered.late[0]!)
+    answered.p.asked.at(-1)!.give([], false)
+    await settle()
+    expect(c.whole).toBe(false)
+  })
+
+  it('a script of the page that is asked for and not given is such a part: the page says which are in the air when the load is given up, and not before', async () => {
+    for (const whole of [true, false]) {
+      const w = world()
+      w.look()
+      let come: (whole: boolean) => void = () => undefined
+      w.scripts.owed = new Promise<boolean>((resolve) => (come = resolve))
+      expect(w.scripts.asked).toBe(0)
+      await stillness(w)
+      expect(w.scripts.asked).toBe(1)
+      expect(w.late).toHaveLength(1)
+      const said = saidOf(w.late[0]!)
+      w.p.pass(3_600_000)
+      await settle()
+      expect(said.whole).toBeNull()
+      come(whole)
+      await settle()
+      expect(said.whole).toBe(whole)
+    }
+  })
+
+  it('with a file and a script in the air the promise says true when both have come whole, and false as soon as one has not', async () => {
+    const both = world()
+    both.look()
+    let come: (whole: boolean) => void = () => undefined
+    both.scripts.owed = new Promise<boolean>((resolve) => (come = resolve))
+    void ask(both, 'assets/shared/a.webp')
+    await silence(both)
+    expect(both.late).toHaveLength(1)
+    const a = saidOf(both.late[0]!)
+    both.p.asked.at(-1)!.give([100])
+    await settle()
+    expect(a.whole).toBeNull()
+    come(true)
+    await settle()
+    expect(a.whole).toBe(true)
+
+    const one = world()
+    one.look()
+    one.scripts.owed = new Promise<boolean>(() => undefined)
+    ask(one, 'assets/shared/a.webp').catch(() => undefined)
+    await silence(one)
+    const b = saidOf(one.late[0]!)
+    one.p.asked.at(-1)!.fail()
+    await settle()
+    expect(b.whole).toBe(false)
+  })
+
+  it('with nothing in the air the page is handed nothing: a page that makes nothing for a minute, and one whose only file in the air is of the sound', async () => {
+    const idle = world()
+    idle.look()
+    await stillness(idle)
+    expect(idle.scripts.asked).toBe(1)
+    expect(idle.late).toHaveLength(0)
+    gone(idle)
+
+    // The sound is no part that the page waits for (a page without its sound is whole): its file is not named.
+    const sound = world()
+    sound.look()
+    void ask(sound, 'audio/sfx.m4a')
+    await silence(sound)
+    expect(sound.late).toHaveLength(0)
+    gone(sound)
+  })
+
+  it('a document that was itself loaded for a part that came late hands the page nothing: it is given up as before, so there is one such load and no further one', async () => {
+    // As the page’s first script tells the loader (src/app/mark.ts): on its node, before the loader’s script runs.
+    expect(reader()).toContain("pre.dataset.late = ''")
+    expect(read('src/loader/index.ts')).toContain('look.root.dataset.late === undefined')
+    const w = world()
+    w.p.loader()!.dataset.late = ''
+    w.look()
+    w.scripts.owed = new Promise<boolean>(() => undefined)
+    void ask(w, 'assets/shared/a.webp')
+    const line = w.p.asked.at(-1)!.open()
+    line.push(40)
+    await settle()
+    await silence(w)
+    expect(w.late).toHaveLength(0)
+    expect(w.scripts.asked).toBe(0)
+    gone(w)
+  })
+
+  it('a load that is given up for an error hands the page nothing: what the browser reports as failed leaves the words', async () => {
+    const w = world()
+    w.look()
+    w.scripts.owed = new Promise<boolean>(() => undefined)
+    void ask(w, 'assets/winter/b.webp?v=1')
+    w.p.asked.at(-1)!.give([], false)
+    await settle()
+    expect(w.p.lost.calls).toBe(1)
+    expect(w.late).toHaveLength(0)
+    expect(w.scripts.asked).toBe(0)
+    // And nothing is handed later, by a wait that runs out on a loader that has gone.
+    w.p.pass(3_600_000)
+    await settle()
+    expect(w.late).toHaveLength(0)
+  })
+
+  it('a page that cannot be told of such a part is given up all the same', async () => {
+    const w = world({
+      late: () => {
+        throw new Error('no answer')
+      },
+    })
+    w.look()
+    void ask(w, 'assets/shared/a.webp')
+    await silence(w)
+    expect(w.late).toHaveLength(1)
+    gone(w)
   })
 })
 

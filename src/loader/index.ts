@@ -56,6 +56,11 @@ export interface PageHost {
   pictures(assets: Assets, group: string): unknown[]
   /** How many pictures are drawn from their first file and wait for the whole one. */
   owed(): number
+  /**
+   * The scripts of the page that are asked for and not given yet, as one promise: true when all of them have come
+   * whole, false when one did not come. None where no script is in the air (src/app/mounts.ts).
+   */
+  scripts(): Promise<boolean> | null
 }
 
 export interface Attached {
@@ -68,6 +73,11 @@ export interface Attached {
   ready: Promise<void>
   params: Params
   host: PageHost
+  /**
+   * Told where the load is given up by a wait while a part of the page is still asked for (`stall`): `came` says, when
+   * it settles, whether all of it has ended whole (src/app/lost.ts, `late`; Order 693, M9).
+   */
+  late?: (came: Promise<boolean>) => void
 }
 
 export interface Pre {
@@ -219,6 +229,10 @@ export function begin(canvas: HTMLCanvasElement, stay?: () => void): Pre | null 
   // The two clocks of a load that cannot end.
   let air = 0
   let airSound = 0
+  /** The files that are asked for and have not ended, the sound's left out, each as how it ends: whole, or not. */
+  const pending = new Set<Promise<boolean>>()
+  /** The page was told that what is in the air may yet come (`stall`): those files are read to their end. */
+  let watched = false
   let heardSince = false
   let movedSince = false
   let ticked = false
@@ -252,12 +266,17 @@ export function begin(canvas: HTMLCanvasElement, stay?: () => void): Pre | null 
     let over = false
     air++
     if (sound) airSound++
+    let say: (whole: boolean) => void = () => undefined
+    const ended = sound ? null : new Promise<boolean>((resolve) => (say = resolve))
+    if (ended) pending.add(ended)
     /** The file is whole, or it failed. */
     const end = (how: 'whole' | 'failed'): void => {
       if (over) return
       over = true
       air--
       if (sound) airSound--
+      if (ended) pending.delete(ended)
+      say(how === 'whole')
       heard()
       // A sound that does not come is a page with less sound, and its file is not waited for. Any other file is the page's picture.
       if (how === 'whole' || sound) bytes.whole(key)
@@ -280,7 +299,9 @@ export function begin(canvas: HTMLCanvasElement, stay?: () => void): Pre | null 
             const { done, value } = await reader.read()
             if (done) return end('whole')
             if (!up()) {
-              // The loader has gone: the rest is the page's alone, and nothing of it is held here.
+              // The loader has gone: the rest is the page's alone, and nothing of it is held here. A file that the
+              // page was told may yet come (`stall`) is read to its end, and not counted: the page is told how it ended.
+              if (watched && ended) continue
               await reader.cancel()
               return end('whole')
             }
@@ -521,6 +542,42 @@ export function begin(canvas: HTMLCanvasElement, stay?: () => void): Pre | null 
     }
   }
 
+  /**
+   * The load is given up by a wait (`look1`): nothing answers, or nothing moves. What the page waits for at that
+   * moment may yet come whole: a file that is asked for and has not ended, a script of the page that is asked for and
+   * not given (src/app/mounts.ts). The page is handed one promise for all of it (`late`; src/app/lost.ts, `late`;
+   * Order 693, M9): true when every one of them has ended whole, false as soon as one of them failed, and settled by no
+   * clock. A part that comes late but whole still ends in the globe: the page that stays with its words for such a
+   * load makes one more when the promise says true. With nothing in the air none is handed, and none before the page
+   * is attached: nothing of it is asked for through the loader before that. None is handed by a
+   * document that was itself loaded for a part that came late (`data-late` on the loader's node, src/app/mark.ts): it
+   * says the page's words and stays, so there is one such load and no further one. A file that failed and a set that
+   * could not be built do not come this way (`fail`): what the browser reports as an error leaves the words.
+   */
+  const stall = (): void => {
+    try {
+      const late = deps?.late
+      if (deps && late && look.root.dataset.late === undefined) {
+        const scripts = deps.host.scripts()
+        const parts = scripts ? [...pending, scripts] : [...pending]
+        if (parts.length > 0) {
+          watched = true
+          // False as soon as one of them has not come whole, true when the last of them has.
+          const whole = (part: Promise<boolean>): Promise<true> => part.then((came) => (came ? true : Promise.reject(new Error('a part did not come'))))
+          late(
+            Promise.all(parts.map(whole)).then(
+              () => true,
+              () => false,
+            ),
+          )
+        }
+      }
+    } catch {
+      // A page that cannot be told is given up as it was before.
+    }
+    fail()
+  }
+
   /** All of the page is in but its sound: the load waits for nothing else. */
   const onlySound = (): boolean =>
     !soundDone && at() === 'make' && marks.detail === 'ready' && marks.made === 'ready' && deps !== null && deps.host.owed() === 0
@@ -539,13 +596,13 @@ export function begin(canvas: HTMLCanvasElement, stay?: () => void): Pre | null 
       if (air === airSound && marks.detail === 'ready' && !soundDone) {
         silent = 0
         noSound()
-      } else fail()
+      } else stall()
     } else if (still >= STILL_MS) {
       // Nothing moves. Where the sound alone is still owed, bytes in and its decoding not, the page is whole without it and opens.
       if (onlySound()) {
         still = 0
         noSound()
-      } else fail()
+      } else stall()
     }
   }
   const clock = page.setInterval(look1, LOOK_MS)

@@ -216,7 +216,9 @@ if (capture) {
   )
   if (params.diag) window.liveSim = sim
   const bridge = startApp({ gfx, stage, sim, particles, loop, assets, params, ready, context, gate: pre?.gate })
-  pre?.attach({ gfx, stage, sim, assets, bridge, ready, params, host: pageHost })
+  // A load that is given up for a part that did not come within the loader's waits may be made once more when that
+  // part has come whole (Order 693, M9): the loader names what was in the air, and the watch of the picture answers it.
+  pre?.attach({ gfx, stage, sim, assets, bridge, ready, params, host: pageHost, late: (came) => context?.late(came) })
   // The app is there to answer for the page from here on (src/app/lost.ts, src/loader/index.ts): the page's first
   // script adds no word to an error that is reported later (index.html).
   window.lastWord = null

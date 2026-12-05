@@ -1,4 +1,4 @@
-import { audioIndex, audioShips } from '../app/mounts'
+import { audioIndex, audioShips, scriptsOwed } from '../app/mounts'
 import { config } from '../config'
 import { liveSamples } from '../core/accumulator'
 import type { Assets } from '../core/assets'
@@ -30,6 +30,8 @@ export const pageHost: PageHost = {
       .filter((e) => e.picture && hasTexture(e.name))
       .map((e) => texture(e.name)),
   owed: (): number => detailOwed(),
+  // Asked when a load is given up by a wait (src/loader/index.ts, `stall`), and not before: a name that is read then.
+  scripts: (): Promise<boolean> | null => scriptsOwed(),
 }
 
 /**
