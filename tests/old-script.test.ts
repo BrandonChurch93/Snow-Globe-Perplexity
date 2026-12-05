@@ -6,7 +6,7 @@ import { reader } from '../src/app/mark'
 import { copy } from '../src/copy'
 import { FACE, GO_MS, ID } from '../src/loader/look'
 import { answer } from '../src/ui/answer'
-import { looks, old, oldLine, said } from '../src/ui/old'
+import { looks, old, oldLine, said, sentences as cut } from '../src/ui/old'
 
 /**
  * A browser that knows no module scripts (Order 693, M8). The build writes one script for it behind the page's first
@@ -302,6 +302,12 @@ describe('the script for a browser without module scripts: its text, read by the
     expect(newCss('color: var(--ink)')).toEqual(['var without a plain value before it'])
     expect(newCss('font-size: 1em')).toEqual(['a size that is not in px'])
     expect(newCss('padding-left: 28px; padding-left: env(safe-area-inset-left); color: #fff; color: var(--ink); max-width: 44em')).toEqual([])
+  })
+
+  it('cuts a line of words into its sentences behind every full stop that a space follows, as an expression with a lookbehind does, and holds no lookbehind itself', () => {
+    for (const words of [copy.cannot, copy.lost, '', 'One.', 'One. Two.', 'One.. Two', '. One', 'One. ', 'One.  Two', 'no stop here', 'a.b. c.d', 'One . Two', '. . .', 'One.\nTwo. Three'])
+      expect(cut(words), JSON.stringify(words)).toEqual(words.split(/(?<=\.) /))
+    expect(fs.readFileSync(path.join(root, 'src/ui/old.ts'), 'utf8')).not.toContain('(?<')
   })
 
   it('says the words of src/copy.ts for a browser that cannot draw, taken out of that file’s text as the build takes them', () => {

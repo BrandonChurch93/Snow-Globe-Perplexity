@@ -51,6 +51,13 @@ export const looks = (face: string) =>
     sentence: 'display: inline-block',
   }) as const
 
+/**
+ * The sentences of a line of words: cut behind every full stop that a space follows, the full stop kept, the space
+ * dropped. Written without a lookbehind: a browser that does not know one refuses a whole script for it, and this file
+ * is held to none (tests/old-script.test.ts).
+ */
+export const sentences = (words: string): string[] => words.split('. ').map((part, i, all) => (i < all.length - 1 ? `${part}.` : part))
+
 /** The script's text. `words` are the words it says (`said`), `face` the name of the loader's face (src/loader/look.ts). */
 export function old(words: string, face: string): string {
   const look = looks(face)
@@ -58,7 +65,7 @@ export function old(words: string, face: string): string {
         var root = document.documentElement
         var ui = document.getElementById('ui')
         if (!ui || root.getAttribute('data-cannot') !== null) return
-        var WORDS = ${JSON.stringify(words.split(/(?<=\.) /)).replace(/</g, '\\x3c')}
+        var WORDS = ${JSON.stringify(sentences(words)).replace(/</g, '\\x3c')}
         var pre = document.getElementById('pre')
         var first = document.getElementById('first')
         var line = document.createElement('p')
