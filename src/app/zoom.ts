@@ -396,6 +396,10 @@ export function hearZoom(zoom: Zoom, canvas: HTMLElement, page: Window, ears: Zo
   }
   canvas.addEventListener('pointerup', lifted)
   canvas.addEventListener('pointercancel', lifted)
+  // A finger whose capture is lost is forgotten as on its lifting, as the drag drops it (src/app/gestures.ts,
+  // `hearDrag`). Its lifting may then be told to something else and never to the canvas: a finger that stayed in the
+  // count would make the next finger alone a second one, which zooms and turns nothing.
+  canvas.addEventListener('lostpointercapture', lifted)
 
   page.addEventListener('keydown', (e) => {
     if (!ears.open() || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return

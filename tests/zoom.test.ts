@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { FRAME, framingOfRig, livePath, livePose, liveRig, roomUnder, standBack, type Shaking } from '../src/app/framing'
+import { Drag, Look, hearDrag } from '../src/app/gestures'
 import { LIVE, LiveSession, type LiveSim } from '../src/app/session'
 import { ZOOM, Zoom, clearOfGlass, glassOn, hearZoom, heldInView, leastClearMm, nearestMm, standsAt, wheelOctaves } from '../src/app/zoom'
 import { config } from '../src/config'
@@ -942,6 +943,86 @@ describe('the wheel: the ways in', () => {
     send(shut.canvas, 'pointermove', { pointerType: 'touch', pointerId: 2, clientX: 1500, clientY: 540 })
     expect(shut.zoom.asked).toBe(0)
     expect(shut.state.two).toBe(0)
+  })
+
+  // A finger whose capture is lost (Order 693, M2). The canvas is wired as the app wires it (src/app/app.ts): the drag
+  // and the wheel hear the same canvas, the drag first, and a second finger ends what the first was doing.
+  class Glass extends Node {
+    captured: number[] = []
+    setPointerCapture(id: number): void {
+      this.captured.push(id)
+    }
+  }
+  const wired = () => {
+    vi.stubGlobal('HTMLElement', class {})
+    const canvas = new Glass()
+    const look = new Look()
+    const drag = new Drag(look)
+    const zoom = new Zoom()
+    const hd = config.formats.hd
+    zoom.rig(far(hd.width, hd.height), hd.width / hd.height, hd.height)
+    const state = { two: 0 }
+    const hand = hearDrag(canvas as unknown as HTMLElement, drag, { open: () => true, stirred: () => undefined, wide: () => hd.width })
+    hearZoom(zoom, canvas as unknown as HTMLElement, new Node() as unknown as Window, {
+      open: () => true,
+      twoFingers: () => {
+        state.two++
+        hand.drop()
+      },
+    })
+    return { canvas, look, drag, zoom, state }
+  }
+  /** A finger as a browser sends it, at a time in milliseconds. The first finger down is the primary pointer. */
+  const finger = (to: Node, type: string, id: number, x: number, y: number, at: number, primary = true): void => {
+    const e = Object.assign(new Event(type, { cancelable: true }), { pointerType: 'touch', pointerId: id, isPrimary: primary, button: 0, clientX: x, clientY: y })
+    Object.defineProperty(e, 'timeStamp', { value: at })
+    to.dispatchEvent(e)
+  }
+
+  it('forgets a finger whose capture is lost, with no lifting heard: the next finger alone is one finger, it turns the view and asks the wheel nothing', () => {
+    const { canvas, look, drag, zoom, state } = wired()
+    finger(canvas, 'pointerdown', 1, 900, 540, 1000)
+    expect(canvas.captured).toEqual([1])
+    expect(drag.active).toBe(true)
+    // The capture goes elsewhere, and the canvas hears no lifting of that finger, now or later.
+    finger(canvas, 'lostpointercapture', 1, 900, 540, 1100)
+    expect(drag.active).toBe(false)
+    expect(look.yaw).toBe(0)
+    // The next finger comes down alone and moves 300 px to the left.
+    finger(canvas, 'pointerdown', 2, 1000, 540, 2000)
+    finger(canvas, 'pointermove', 2, 700, 540, 2100)
+    expect({ second: state.two, dragging: drag.active, held: look.held, turned: look.yaw !== 0, asked: zoom.asked }).toEqual({ second: 0, dragging: true, held: true, turned: true, asked: 0 })
+    finger(canvas, 'pointerup', 2, 700, 540, 2200)
+    expect(look.held).toBe(false)
+    // A lifting of the lost finger that is heard after all changes nothing, and neither does a loss told twice.
+    finger(canvas, 'pointerup', 1, 900, 540, 2300)
+    finger(canvas, 'lostpointercapture', 1, 900, 540, 2400)
+    finger(canvas, 'pointerdown', 3, 1000, 540, 3000)
+    expect(state.two).toBe(0)
+    expect(zoom.asked).toBe(0)
+  })
+
+  it('ends the two fingers when the capture of one of them is lost, as when it lifts, and the lifting a browser sends before the loss is heard once', () => {
+    const { canvas, look, zoom, state } = wired()
+    finger(canvas, 'pointerdown', 1, 900, 540, 1000)
+    finger(canvas, 'pointerdown', 2, 1100, 540, 1050, false)
+    expect(state.two).toBe(1)
+    finger(canvas, 'pointermove', 2, 1150, 540, 1100, false)
+    const near = zoom.asked
+    expect(near).toBeCloseTo(Math.log2(250 / 200) / zoom.span, 12)
+    // The second finger's capture is lost: the one that stays moves the camera no more, and turns nothing.
+    finger(canvas, 'lostpointercapture', 2, 1150, 540, 1200, false)
+    finger(canvas, 'pointermove', 1, 300, 100, 1300)
+    expect(zoom.asked).toBe(near)
+    expect(look.yaw).toBe(0)
+    // A browser tells a lifted finger's loss of capture after its lifting: the finger is forgotten at the lifting.
+    finger(canvas, 'pointerup', 1, 300, 100, 1400)
+    finger(canvas, 'lostpointercapture', 1, 300, 100, 1400)
+    finger(canvas, 'pointerdown', 4, 500, 500, 2000)
+    finger(canvas, 'pointermove', 4, 300, 500, 2100)
+    expect(state.two).toBe(1)
+    expect(zoom.asked).toBe(near)
+    expect(look.yaw).not.toBe(0)
   })
 })
 
