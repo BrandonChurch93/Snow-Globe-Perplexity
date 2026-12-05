@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { FRAME, liveRig, roomUnder } from '../src/app/framing'
-import { Drag, Look, MotionShake, TOUCH, gainOn, hearDrag, soften, wayToStop, type Stir } from '../src/app/gestures'
+import { Drag, Look, MotionShake, TOUCH, gainOn, hearDrag, showHand, soften, wayToStop, type Stir } from '../src/app/gestures'
 import { Zoom } from '../src/app/zoom'
 import { config } from '../src/config'
 
@@ -700,5 +700,87 @@ describe('a drag never changes the season', () => {
     // One hard jolt alone is none either.
     expect(m.feed(0, 9.81 + 30, 0, 10, true)).toBe(false)
     expect(m.feed(0, 9.81 + 30, 0, 10 + MotionShake.withinSeconds + 0.1, true)).toBe(false)
+  })
+})
+
+describe('the pointer over the picture (Order 693, M7)', () => {
+  /** A canvas with the one style that the hand writes, the ears of the drag set before the hand, as the app sets them. */
+  const stage = (can: () => boolean) => {
+    const look = new Look()
+    const drag = new Drag(look)
+    const canvas = Object.assign(new Canvas(), { style: { cursor: '' } })
+    const ears = hearDrag(canvas as unknown as HTMLCanvasElement, drag, { open: can, stirred: () => undefined, wide: () => 1280 })
+    const point = showHand(canvas as unknown as HTMLCanvasElement, look, can)
+    const hear = (type: string, more: object = {}): void => {
+      const event = Object.assign(new Event(type), { pointerId: 1, pointerType: 'mouse', isPrimary: true, button: 0, clientX: 400, clientY: 300, getCoalescedEvents: () => [], ...more })
+      Object.defineProperty(event, 'timeStamp', { value: 1000 })
+      canvas.dispatchEvent(event)
+    }
+    return { look, canvas, ears, point, hear }
+  }
+
+  it('is the open hand where a press would begin a drag, the closed hand from the press to its end, and the open hand again after a release, a cancelled press and a lost capture: the style of a model canvas is read after the real ears of the drag and the real function of the hand heard the events; no pointer is drawn in this test', () => {
+    const s = stage(() => true)
+    expect(s.canvas.style.cursor).toBe('grab')
+    for (const end of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+      s.hear('pointerdown')
+      expect(s.look.held, end).toBe(true)
+      expect(s.canvas.style.cursor, end).toBe('grabbing')
+      s.hear('pointermove', { clientX: 380 })
+      expect(s.canvas.style.cursor, end).toBe('grabbing')
+      s.hear(end)
+      expect(s.look.held, end).toBe(false)
+      expect(s.canvas.style.cursor, end).toBe('grab')
+    }
+    // A press that begins no drag (another button, a second finger) leaves the open hand.
+    s.hear('pointerdown', { button: 2 })
+    expect(s.canvas.style.cursor).toBe('grab')
+    s.hear('pointerdown', { isPrimary: false, pointerId: 2 })
+    expect(s.canvas.style.cursor).toBe('grab')
+    // Two fingers drop a held drag without an end of the first press: the hand opens when it is asked again.
+    s.hear('pointerdown')
+    expect(s.canvas.style.cursor).toBe('grabbing')
+    s.ears.drop()
+    s.point()
+    expect(s.canvas.style.cursor).toBe('grab')
+  })
+
+  it('writes nothing of its own where a press begins no drag, so that the sheet of the page says the pointer, and follows when it is asked again: a model canvas and the real function; which moments of the page those are (the loader stands, a film plays, the picture is gone) is a line of the app, read in the next test', () => {
+    let can = false
+    const s = stage(() => can)
+    expect(s.canvas.style.cursor).toBe('')
+    s.hear('pointerdown')
+    expect(s.look.held).toBe(false)
+    expect(s.canvas.style.cursor).toBe('')
+    s.hear('pointerup')
+    can = true
+    // Nobody has asked since: the style is as it was.
+    expect(s.canvas.style.cursor).toBe('')
+    s.point()
+    expect(s.canvas.style.cursor).toBe('grab')
+    s.hear('pointerdown')
+    expect(s.canvas.style.cursor).toBe('grabbing')
+    can = false
+    s.point()
+    expect(s.canvas.style.cursor).toBe('')
+  })
+
+  it('is set in the app after the ears of the drag and of the two fingers, with the conditions of the wheel, and is asked again with every new word to the interface; the sheet of the page gives all of the page the arrow, which what lies in it takes over: lines of the source and of index.html are read here, the pointer of a real browser is read by the row M7.1 of tools/promises.mjs', () => {
+    const at = (text: string): number => {
+      const i = app.indexOf(text)
+      expect(i, text).toBeGreaterThan(-1)
+      return i
+    }
+    const ears = at('  const hand = hearDrag(canvas, drag, {')
+    const fingers = at('  hearZoom(zoom, canvas, window, {')
+    const hand = at("  fns.add(showHand(canvas, look, () => !gone && playing === 'live' && ready && open))\n")
+    expect(ears).toBeLessThan(fingers)
+    expect(fingers).toBeLessThan(hand)
+    expect(app).toContain("    open: () => !gone && playing === 'live' && ready && open,\n")
+    expect(app).toContain('    for (const fn of [...fns]) fn(s)\n')
+    const html = readFileSync('index.html', 'utf8')
+    expect(html).toMatch(/\n      #app \{\n[^}]*\n        cursor: default;\n      \}/)
+    // No other rule of the page's own sheet names a pointer: the canvas, the still and the words of a notice take the arrow over.
+    expect(html.slice(0, html.indexOf('</style>')).match(/cursor:/g)).toHaveLength(1)
   })
 })

@@ -1,6 +1,6 @@
 // What the page promises a visitor, checked in a real browser on the built page: one row a promise.
 //   npm run promises                    every row, on dist/ (npm run build first)
-//   npm run promises -- --only M1       the rows of one item (M1, M2, M3, M4, M5, M6; more than one with commas)
+//   npm run promises -- --only M1       the rows of one item (M1 to M7; more than one with commas)
 //   npm run promises -- --row M4.2,M4.6 single rows of an item, where the item takes them (M3, M4, M5)
 //   npm run promises -- --dist DIR      another built folder
 // Every row says what was expected and what was seen. The table is printed and written to out/work/promises/table.txt,
@@ -1589,7 +1589,144 @@ async function m6(browser, url) {
   )
 }
 
-const ITEMS = { M1: m1, M2: m2, M3: m3, M4: m4, M5: m5, M6: m6 }
+/**
+ * M7. The hand. Over the picture the pointer is the open hand while a drag can begin and the closed hand while one is
+ * held; it is an arrow while the loader stands and on a notice (the owner's ruling on a reader's line: "the pointer stays
+ * an arrow over the globe (cursor auto, no grab hand)").
+ *
+ * A browser draws the pointer that the element under it asks for. The row reads, at a point of the window, which element
+ * the browser finds there and the cursor that is computed for it: `default` is the arrow, `grab` the open hand,
+ * `grabbing` the closed hand. `auto` leaves the choice to the browser (an arrow over a picture, a text mark over words)
+ * and counts as none of the three. The pointer as a screen shows it is not read: this browser has no screen. The mouse
+ * is the browser's own. One load, at 960 by 540:
+ *   1. the loader stands and nothing of the globe has come (the list of the files is held back);
+ *   2. the loader stands over the first picture (the files of one season are held back): at rest and with the mouse pressed;
+ *   3. the loader has gone: at rest, with the mouse pressed, after a move of 60 px, after the release;
+ *   4. the picture is taken away by the browser's own means and the load that the page then asks for is answered with no
+ *      content, so that the page stays with its words: on the still, on the words, and what is computed for the words.
+ */
+async function m7(browser, url) {
+  const source = ['lost.ts', 'mark.ts']
+    .map((name) => rel('src', 'app', name))
+    .filter((file) => fs.existsSync(file))
+    .map((file) => fs.readFileSync(file, 'utf8'))
+    .join('\n')
+  const number = (name) => Number((new RegExp(`export const ${name} = ([\\d_]+)`).exec(source)?.[1] ?? '0').replaceAll('_', ''))
+  const LOAD_MS = number('LOAD_MS') || 10000
+  const WAIT_MS = number('WAIT_MS')
+  const ANSWER_MS = number('ANSWER_MS')
+  const LOSE = () => void document.querySelector('canvas').getContext('webgl2').getExtension('WEBGL_lose_context').loseContext()
+  /** The element the browser finds at a point of the window, and the pointer computed for it. */
+  const AT = ([x, y]) => {
+    const e = document.elementFromPoint(x, y)
+    if (!e) return { on: 'nothing', cursor: 'none' }
+    const kind = typeof e.className === 'string' && e.className.trim() ? '.' + e.className.trim().split(/\s+/).join('.') : ''
+    return { on: e.id ? '#' + e.id : e.tagName.toLowerCase() + kind, cursor: getComputedStyle(e).cursor }
+  }
+  const MID = [SIZE.width / 2, SIZE.height / 2]
+  const context = await browser.newContext({ viewport: SIZE, deviceScaleFactor: 1 })
+  const page = await context.newPage()
+  await page.addInitScript(hooks)
+  const list = await holdBack(page, '**/assets/index.json')
+  const rest = await holdBack(page, '**/assets/fall/**')
+  const seen = []
+  const look = async (name, want, point = MID) => {
+    const a = await page.evaluate(AT, point)
+    const s = await read(page)
+    seen.push({ name, want, point, ...a, loader: s.pre, first: s.first, held: s.look ? s.look.held : null, cannot: s.cannot })
+    say(`  ${name}: ${a.cursor} on ${a.on} at ${point.join(',')} (${want} expected); loader ${s.pre}, first picture ${s.first || 'no'}, held ${s.look ? s.look.held : 'not read'}`)
+  }
+  const nav = { asked: 0, at: null }
+  let words = null
+  let broke = ''
+  try {
+    await page.goto(url + '?diag=none', { waitUntil: 'commit' })
+    await until('the list of the files to be asked for', () => list.asked() > 0)
+    await sleep(400)
+    await page.mouse.move(...MID)
+    await look('the loader stands, nothing of the globe has come', 'default')
+    list.release()
+    await until('the first picture under the loader', async () => (await read(page)).first === '1' && rest.asked() > 0)
+    await sleep(400)
+    await look('the loader stands over the first picture', 'default')
+    await page.mouse.down()
+    await sleep(100)
+    await look('the same, the mouse pressed', 'default')
+    await page.mouse.up()
+    rest.release()
+    let goneAt = 0
+    await until('the loader to go', async () => {
+      const s = await read(page)
+      if (s.pre === 'gone' && !goneAt) goneAt = Date.now()
+      return goneAt && Date.now() - goneAt > 1500
+    })
+    await look('the loader has gone', 'grab')
+    await page.mouse.down()
+    await sleep(100)
+    await look('the mouse pressed', 'grabbing')
+    const moved = [MID[0] - 60, MID[1]]
+    await page.mouse.move(...moved, { steps: 6 })
+    await sleep(100)
+    await look('moved 60 px to the left, still pressed', 'grabbing', moved)
+    await page.mouse.up()
+    await sleep(100)
+    await look('the mouse lifted', 'grab', moved)
+    // The load that the page asks for after the loss is answered with no content: the browser drops it and the page stays.
+    await page.route('**/*', async (route) => {
+      const r = route.request()
+      if (r.isNavigationRequest() && r.frame() === page.mainFrame()) {
+        nav.asked++
+        if (nav.at === null) nav.at = Date.now()
+        return route.fulfill({ status: 204, body: '' })
+      }
+      return route.continue()
+    })
+    await page.evaluate(LOSE)
+    await until('the page to ask for its load', () => nav.at !== null, WAIT_MS + ANSWER_MS + 20000, 20)
+    await until(
+      'the words of the page',
+      async () => {
+        const s = await read(page).catch(() => null)
+        return !!s && s.cannot !== null && s.words.length > 0
+      },
+      LOAD_MS + 10000,
+    )
+    await sleep(600)
+    await page.mouse.move(...MID)
+    await look('a notice stands: on the still', 'default')
+    words = await page.evaluate(() => {
+      const ui = document.getElementById('ui')
+      const e = ui ? [...ui.querySelectorAll('[role="status"], [role="alert"], p')].find((n) => n.textContent.trim()) : null
+      if (!e) return null
+      const r = e.getBoundingClientRect()
+      return { point: [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)], text: e.textContent.trim(), cursor: getComputedStyle(e).cursor }
+    })
+    if (words) {
+      await page.mouse.move(...words.point)
+      await look('a notice stands: on its words', 'default', words.point)
+    }
+    await page.unroute('**/*')
+  } catch (e) {
+    broke = String(e && e.message ? e.message : e)
+  }
+  const errors = await read(page)
+    .then((s) => s.errors)
+    .catch(() => [])
+  await context.close()
+  const wrong = seen.filter((s) => s.cursor !== s.want)
+  const whole = !broke && seen.length === 9 && !!words
+  row(
+    'M7',
+    'M7.1',
+    'over the picture the pointer is the open hand while a drag can begin and the closed hand while one is held; it is an arrow while the loader stands and on a notice',
+    'the cursor computed for the element that the browser finds under the pointer: default (the arrow) while the loader stands, at rest and with the mouse pressed; grab (the open hand) when the loader has gone; grabbing (the closed hand) from the press to the release; grab after it; default on the still and on the words of a notice, and default computed for the words themselves; nine readings',
+    `${seen.map((s) => `${s.name}: ${s.cursor} on ${s.on}`).join('; ')}; ${words ? `the words themselves ("${words.text}"): ${words.cursor}` : 'no words were found'}; the page asked for its load ${nav.asked} time(s) after the loss; errors of the page: ${errors.length ? errors.join(' | ') : 'none'}${broke ? `; THE ROW BROKE OFF: ${broke}` : ''}`,
+    wrong.length > 0 || (words && words.cursor !== 'default') ? false : whole ? true : null,
+    { seen, words, nav, errors, broke },
+  )
+}
+
+const ITEMS = { M1: m1, M2: m2, M3: m3, M4: m4, M5: m5, M6: m6, M7: m7 }
 
 const server = await serve({ dist })
 const browser = await launch()

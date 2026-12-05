@@ -258,6 +258,28 @@ export function hearDrag(canvas: Pick<HTMLElement, 'addEventListener' | 'setPoin
   return { drop }
 }
 
+/**
+ * The pointer over the picture says what a press there would do (Order 693, M7): the open hand where a drag can begin
+ * and the closed hand while one is held. Where a press begins none it writes nothing of its own, so that the sheet of
+ * the page says the pointer: an arrow while the loader stands, while a film plays and on a notice (index.html, the one
+ * declaration in the rule of #app, which everything in the page takes over; no comment stands beside it there, the
+ * source of the page has a bar on its bytes). It is asked again at every press and every end of a press that the
+ * canvas hears, after the ears of the drag and of the two fingers, which the page sets before it, and by the page
+ * whenever it tells its interface something new. Returns the asking.
+ */
+export function showHand(canvas: Pick<HTMLElement, 'addEventListener'> & { style: { cursor: string } }, look: { readonly held: boolean }, can: () => boolean): () => void {
+  let shown = ''
+  const point = (): void => {
+    const hand = !can() ? '' : look.held ? 'grabbing' : 'grab'
+    if (hand === shown) return
+    shown = hand
+    canvas.style.cursor = hand
+  }
+  for (const type of ['pointerdown', 'pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(type, point)
+  point()
+  return point
+}
+
 export function stirAxis(s: Pick<Stir, 'x' | 'y' | 'strength'>, yawDeg: number): [number, number, number] {
   const yaw = (yawDeg * Math.PI) / 180
   const rate = s.strength * TOUCH.stirRate

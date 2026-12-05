@@ -13,7 +13,7 @@ import type { Pose } from '../scene/cameras'
 import { seasonShown } from '../shake/change'
 import { showCannot } from '../ui/cannot'
 import { FRAME, controlsPx, framingOfRig, liveRig, roomUnder, uprightOf } from './framing'
-import { Drag, Look, MotionShake, hearDrag, stirAxis, type Stir } from './gestures'
+import { Drag, Look, MotionShake, hearDrag, showHand, stirAxis, type Stir } from './gestures'
 import type { ContextWatch } from './lost'
 import { audioBase, audioIndex, audioShips, loadAudio, loadInterface, loadProbe } from './mounts'
 import { Painter } from './painter'
@@ -580,6 +580,10 @@ export function startApp(d: AppDeps): AppBridge {
     open: () => !gone && playing === 'live' && ready && open,
     twoFingers: () => hand.drop(),
   })
+  // The pointer over the picture: the open hand where a drag can begin, the closed hand while one is held; the arrow of
+  // the page's sheet while the loader stands, while a film plays and on a notice (Order 693, M7). It is asked again with
+  // every new word to the interface: when the gate opens, when a film begins or ends, when the picture is gone.
+  fns.add(showHand(canvas, look, () => !gone && playing === 'live' && ready && open))
 
   window.addEventListener('keydown', (e) => {
     if (gone) return
