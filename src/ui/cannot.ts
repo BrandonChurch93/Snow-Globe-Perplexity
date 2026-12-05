@@ -40,6 +40,16 @@ function underLoader(): boolean {
 }
 
 /**
+ * A line of words as its sentences: parted at every space that follows a full stop, each sentence with its full stop.
+ * It is written without a lookbehind. An engine that does not know one refuses the whole script that holds it, and
+ * this is the module that speaks where a browser cannot draw.
+ */
+export function sentences(words: string): string[] {
+  const parts = words.split('. ')
+  return parts.map((part, i) => (i < parts.length - 1 ? `${part}.` : part))
+}
+
+/**
  * The notice, in the words of a browser that has no WebGL2 (`cannot`) or of a page whose globe stopped drawing (`lost`).
  * `status` is a status node that was in the page before the words, the interface's (src/ui/index.ts). The words are put
  * into it and it stays where it is: a reader says what comes into a status it knows already, and may pass over a status
@@ -58,7 +68,7 @@ export function showCannot(root: HTMLElement, which: 'cannot' | 'lost' = 'cannot
   line.className = [SAYS.line, ...(which === 'lost' ? [SAYS.lost] : []), ...(underLoader() ? [SAYS.wait] : [])].join(' ')
   words.className = SAYS.words
   if (!known) line.setAttribute('role', 'status')
-  copy[which].split(/(?<=\.) /).forEach((sentence, i) => {
+  sentences(copy[which]).forEach((sentence, i) => {
     const part = document.createElement('span')
     part.textContent = sentence
     if (i) words.append(' ')
