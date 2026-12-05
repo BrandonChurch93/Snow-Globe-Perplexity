@@ -83,8 +83,10 @@ export const WORDS = {
 
 /**
  * The step at work, in plain words that are true of what the page does at that moment (Order 689, B8). `%s` is what it
- * works on: a season or the storm. Each stands on one line of a window 320px wide in the step's own type. No step names
- * the quality level that is measured or kept: a visitor is not told a grade of his own device (Order 688, B2).
+ * works on: a season or the storm. Each stands on one line of a window 320px wide in the step's own type, the longest
+ * of them at 12px (tools/loaderfit.mjs names the widest and measures it). No step names the quality level that is
+ * measured or kept: a visitor is not told a grade of his own device (Order 688, B2); the step that measures it says
+ * what the visitor gets from it (Order 694, W2).
  */
 export const STEPS = {
   engine: 'Starting up',
@@ -97,7 +99,7 @@ export const STEPS = {
   detail: 'Adding the finest detail',
   sound: 'Loading the sound',
   last: 'Finishing touches',
-  probe: 'Checking your device',
+  probe: 'Tuning the detail to your screen',
   frames: 'Bringing it to life',
   settle: 'Setting the scene',
   ready: 'Ready',

@@ -1000,7 +1000,7 @@ describe('the words', () => {
       ['detail', 'Adding the finest detail'],
       ['sound', 'Loading the sound'],
       ['last', 'Finishing touches'],
-      ['probe', 'Checking your device'],
+      ['probe', 'Tuning the detail to your screen'],
       ['frames', 'Bringing it to life'],
       ['settle', 'Setting the scene'],
       ['ready', 'Ready'],
@@ -1010,7 +1010,7 @@ describe('the words', () => {
     expect(stepText('shaders', 'storm')).toBe('Preparing the light \u00b7 Storm')
     expect(stepText('textures', 'fall')).toBe('Adding detail \u00b7 Fall')
     expect(stepText('draws', 'summer')).toBe('Warming up \u00b7 Summer')
-    expect(stepText('probe')).toBe('Checking your device')
+    expect(stepText('probe')).toBe('Tuning the detail to your screen')
     // A step that is not told what it works on says its work alone.
     expect(stepText('shaders')).toBe('Preparing the light')
     for (const [step, text] of Object.entries(STEPS)) {
@@ -1019,15 +1019,17 @@ describe('the words', () => {
       expect(text, step).not.toMatch(/second|minute|moment|wait|almost|nearly|soon/i)
       // No word of the workshop is left in a line a visitor reads.
       expect(text, step).not.toMatch(/engine|shader|texture|geometry|decod|upload|compil|off screen|frame|file/i)
-      // One line of the narrowest phone: 320 px less the column's margins, in spaced capitals of 0.72 of the text.
-      expect(text.replace('%s', 'summer').length).toBeLessThanOrEqual(30)
+      // One line of the narrowest phone: 320 px less the column's margins, in the step's own spaced capitals. The
+      // longest step has 32 letters; that it stands on one line there is measured in the built page by
+      // tools/loaderfit.mjs (its line "widest step in the step's type", and "lines 1" in its rows of 320 px wide).
+      expect(text.replace('%s', 'summer').length).toBeLessThanOrEqual(32)
     }
   })
 })
 
 describe('the steps of the measuring', () => {
   it('tell a visitor no grade of his device: Checking your device, Bringing it to life, Setting the scene, without High, Medium or Low, while the seasons stay named (Order 688, B2, in the words of Order 689, B8)', async () => {
-    expect([STEPS.probe, STEPS.frames, STEPS.settle]).toEqual(['Checking your device', 'Bringing it to life', 'Setting the scene'])
+    expect([STEPS.probe, STEPS.frames, STEPS.settle]).toEqual(['Tuning the detail to your screen', 'Bringing it to life', 'Setting the scene'])
     // Whatever level such a step were told, it would not say it; and no step of the loader's has a grade word in it.
     const grade = /\b(high|medium|low|ultra|final|draft|tier|level|quality|grade|fast|slow|weak|strong)\b/i
     for (const step of ['probe', 'frames', 'settle'] as const) {
