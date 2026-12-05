@@ -202,7 +202,7 @@ function watchCard() {
       new MutationObserver(words).observe(document.documentElement, { attributes: true, attributeFilter: ['data-cannot'] })
       raf(() => {
         words()
-        w.wordsFrame = document.documentElement.hasAttribute('data-cannot') ? (document.querySelector('#ui > p')?.textContent ?? '') : ''
+        w.wordsFrame = document.documentElement.hasAttribute('data-cannot') ? (document.querySelector('#ui > p .says-words')?.textContent ?? '') : ''
       })
       // What the frame after the loss paints of each season mark: the light of its dot and the colour of its glyph.
       raf(() => {
@@ -254,7 +254,7 @@ const read = (page) =>
     const imgs = [...first.querySelectorAll('img')]
     const stills = imgs.filter((i) => !i.src.startsWith('data:'))
     // The words that are seen, and every status node of the interface with what it says.
-    const notice = document.querySelector('#ui > p')
+    const notice = document.querySelector('#ui > p .says-words')
     const status = [...document.querySelectorAll('#ui [role="status"]')]
     return {
       address: location.search,
