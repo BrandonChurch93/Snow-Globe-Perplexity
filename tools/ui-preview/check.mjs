@@ -566,7 +566,7 @@ try {
       want(tall, { more: false, above: false, overflows: false, copyInView: true }, 'on the full phone height'),
     )
   })
-  await check('with no WebGL2 the app says so in one quiet line, centred, and shows no control', async () => {
+  await check('with no WebGL2 the app says so in one quiet line, centred across the page, and shows no control', async () => {
     const said = /cannot: '([^']+)'/.exec(fs.readFileSync(rel('src', 'copy.ts'), 'utf8'))?.[1] ?? ''
     const context = await browser.newContext({ viewport: { width: 1280, height: 720 } })
     await context.addInitScript(() => {
@@ -599,7 +599,9 @@ try {
       said ? '' : 'src/copy.ts holds no line for it',
       want(got.text, said, 'the line'),
       want([got.inUi, got.controls], [1, 0], 'what else is in the interface'),
-      got.offCentre[0] <= 1 && got.offCentre[1] <= 1 ? '' : `the line is ${got.offCentre} px off the centre`,
+      // Across the page only. Down the page the line lies on the floor under the base, where the picture leaves it room:
+      // the NOTICE rows of tools/loaderfit.mjs hold that place, on the built page and measured from the picture.
+      got.offCentre[0] <= 1 ? '' : `the line is ${got.offCentre[0]} px off the centre across the page`,
       want([got.face, got.loaded], ['Jost', true], 'the type'),
       /^rgba?\((0, 0, 0|255, 255, 255)\b/.test(got.colour) ? `the line is ${got.colour}` : '',
       want([got.told, got.firstPicture], ['1', ''], 'what the page says of itself'),
