@@ -4,19 +4,22 @@
 //   node review/check.mjs --page b --dir review/site --refuse <word> --refuse <word>
 //   node review/check.mjs --page a --dir <folder> --refuse <word> --refuse <word> --try-out <address>
 //
-// 1. Every file of the folder is listed in MANIFEST.sha256 with its SHA-256, and nothing listed is missing.
+// 1. Every file of the folder is listed in MANIFEST.sha256 with its SHA-256, and nothing listed is missing. The folder
+//    holds the files a build writes, in the folders a build makes, and nothing else.
 // 2. No address in the page leads outside the folder, apart from the one link on page A. The head names an empty
 //    icon, so that the browser asks the root of the host for none. The films are named by the player alone. The head
 //    holds the page's policy, once and before anything is fetched, and the one style element whose sum it names.
 //    page.css, page.js, the typeface, its license and the 720p film are this repository's own files, each held by
-//    its SHA-256.
+//    its SHA-256. Every "<" of index.html begins a tag in the one form a build writes, so no tag goes unread. The
+//    page holds one script element, which loads page.js and has no text, and no attribute that holds script.
 // 3. On page B the refused words stand in no file's bytes. Page A is not held to this: what is found is printed.
 // 4. No picture and no film carries a record of the tool that made it. Three stamps of the libraries that wrote the
 //    two Full HD films are let pass in those two files alone, and each is printed with its file and its place.
 // 5. No file is over 100 MiB. Page A's Full HD film is over it: it is the one file named there, and it is printed.
 // 6. index.html stands at the top.
 //
-// The words that page B must not hold are given on the command line, so this file holds neither.
+// The words that page B must not hold are given on the command line, so this file holds neither. Page B is held to
+// two of them.
 
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
@@ -31,6 +34,13 @@ const FOLDER_A = 500 * 1000 * 1000
 /** Page B's Full HD film, the Portfolio Video byte for byte. Page A's is named in review/src/page-a/. */
 const FULL_HD_B = 'e9a89538ee71e6299613fff63997278aa01f39db50aebca7fe2a421de3b4266e'
 
+/** The two films of a page that are the same on both: where they stand in a built folder. Page A's Full HD film is named in review/src/page-a/. */
+const FILM_SMALL = 'film/snow-globe-seasons-720p60.mp4'
+const FILM_B = 'film/snow-globe-seasons-1080p60.mp4'
+
+/** The folders a build makes. */
+const FOLDERS = ['film', 'fonts', 'img']
+
 /** The kinds of file a built page holds. Anything else fails check 4. */
 const KINDS = [/^index\.html$/, /^page\.css$/, /^page\.js$/, /^MANIFEST\.sha256$/, /^fonts\/[\w.-]+\.woff2$/, /^fonts\/OFL\.txt$/, /^img\/[\w.-]+\.webp$/, /^film\/[\w.-]+\.mp4$/]
 const TEXT = /\.(html|css|js|txt|sha256)$/
@@ -43,7 +53,7 @@ const COPIED = [
   ['page.js', 'review/src/page.js'],
   ['fonts/jost-latin-wght-normal.woff2', 'public/fonts/jost-latin-wght-normal.woff2'],
   ['fonts/OFL.txt', 'public/fonts/OFL.txt'],
-  ['film/snow-globe-seasons-720p60.mp4', 'review/src/film/snow-globe-seasons-720p60.mp4'],
+  [FILM_SMALL, 'review/src/film/snow-globe-seasons-720p60.mp4'],
 ]
 
 /** The icon line of the head and its address, which holds its own data and is empty. Check 2 holds a page to exactly this line. */
@@ -54,6 +64,9 @@ const ICON_LINE = '<link rel="icon" href="data:,">'
     before anything is fetched. Only the sum in it belongs to the page: the SHA-256 of the text of the one style element. */
 const POLICY_LINE = (sum) => `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'sha256-${sum}'; img-src 'self' data:; font-src 'self'; media-src 'self' blob:; connect-src 'self'; base-uri 'none'; form-action 'none'">`
 const CHARSET_LINE = '<meta charset="utf-8">'
+
+/** The script line of the head. Check 2 holds a page to exactly this line and to no other script element: it loads page.js of the folder and has no text of its own. */
+const SCRIPT_LINE = '<script src="page.js" defer fetchpriority="high"></script>'
 const STYLES_LINE = '<link rel="stylesheet" href="page.css">'
 
 /** The one rule of the one style element: the small copy of the cover as the ground of the poster's box and, where scripts are off, of the film of the noscript part. */
@@ -85,10 +98,12 @@ function readArgs(argv) {
   }
   if (args.page !== 'a' && args.page !== 'b') stop('--page is a or b.')
   if (!args.dir || !fs.existsSync(args.dir)) stop('--dir names the built folder.')
+  if (!fs.statSync(args.dir).isDirectory()) stop('--dir names a file. It names the built folder.')
   if (args.refuse.length === 0) stop('--refuse gives a word the page must not hold. Give it once for each word.')
   for (const word of args.refuse) if (!/^[\x21-\x7e]{3,}$/.test(word)) stop('A refused word is three or more plain letters.')
   if (args.page === 'a' && !args.tryOut) stop("Page A needs --try-out, the address its one link must have.")
   if (args.page === 'b' && args.tryOut) stop('Page B has no link, so the check takes no --try-out for it.')
+  if (args.page === 'b' && new Set(args.refuse).size < 2) stop('Page B is held to two words. Give --refuse twice, once for each.')
   if (args.page === 'a') {
     // The build holds the address to this shape and writes it as the parser read it. The check reads it the same way.
     let address
@@ -107,8 +122,10 @@ function walk(dir, base, found) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     const full = path.join(dir, entry.name)
     const name = path.relative(base, full).split(path.sep).join('/')
-    if (entry.isDirectory()) walk(full, base, found)
-    else if (entry.isFile()) found.files.push(name)
+    if (entry.isDirectory()) {
+      found.folders.push(name)
+      walk(full, base, found)
+    } else if (entry.isFile()) found.files.push(name)
     else found.odd.push(name)
   }
   return found
@@ -376,15 +393,41 @@ function readWebp(buf) {
 const NAMES_OF_ADDRESSES = new Set(['href', 'src', 'poster', 'action', 'formaction', 'data', 'cite', 'background', 'manifest', 'ping', 'xlink:href', 'data-film', 'data-small'])
 const unescapeHtml = (text) => text.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&#(\d+);/g, (whole, n) => String.fromCodePoint(Number(n))).replace(/&#x([0-9a-f]+);/gi, (whole, n) => String.fromCodePoint(parseInt(n, 16))).replace(/&amp;/g, '&')
 
+/** The markup of a built page has one plain form: `<!doctype html>` at the top, an end tag as `</name>`, a start tag
+    as `<name attribute="value" attribute>`, the names of tags in small letters, every value in double quotes, and
+    neither "<" nor ">" inside a value. The check reads that form and no other. So every "<" of index.html begins
+    something read here, or it is counted as unread and fails check 2: a tag the check cannot read is a tag whose
+    addresses it cannot see. */
+const START_TAG = /<([a-z][a-z0-9]*)((?:\s+[a-zA-Z][a-zA-Z0-9:-]*(?:="[^"<>]*")?)*)\s*\/?>/y
+const END_TAG = /<\/[a-z][a-z0-9]*>/y
+const ATTRIBUTE = /\s+([a-zA-Z][a-zA-Z0-9:-]*)(?:="([^"<>]*)")?/g
+const DOCTYPE = '<!doctype html>'
+
+function readMarkup(html) {
+  const markup = { tags: [], ends: 0, unread: [] }
+  for (let at = html.indexOf('<'); at !== -1; at = html.indexOf('<', at + 1)) {
+    if (at === 0 && html.startsWith(DOCTYPE)) continue
+    END_TAG.lastIndex = at
+    if (END_TAG.test(html)) {
+      markup.ends++
+      continue
+    }
+    START_TAG.lastIndex = at
+    const tag = START_TAG.exec(html)
+    if (tag === null) markup.unread.push(at)
+    else markup.tags.push({ name: tag[1], text: tag[0], attributes: [...tag[2].matchAll(ATTRIBUTE)].map((one) => [one[1].toLowerCase(), one[2] ?? '']) })
+  }
+  return markup
+}
+
 /** Every address the markup, the styles and the script hold: [address, where]. */
-function addressesOf(html, css, js) {
+function addressesOf(tags, html, css, js) {
   const found = []
   const styles = [[css, 'page.css']]
-  for (const tag of html.matchAll(/<([a-zA-Z][\w:-]*)((?:\s+[^\s"'<>\/=]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*)\s*\/?>/g)) {
-    for (const attribute of tag[2].matchAll(/([^\s"'<>\/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g)) {
-      const name = attribute[1].toLowerCase()
-      const value = unescapeHtml(attribute[2] ?? attribute[3] ?? attribute[4] ?? '')
-      const where = `index.html, ${name} of <${tag[1].toLowerCase()}>`
+  for (const tag of tags) {
+    for (const [name, asWritten] of tag.attributes) {
+      const value = unescapeHtml(asWritten)
+      const where = `index.html, ${name} of <${tag.name}>`
       if (NAMES_OF_ADDRESSES.has(name)) found.push([value, where])
       else if (name === 'srcset' || name === 'imagesrcset') for (const part of value.split(',')) found.push([part.trim().split(/\s+/)[0], where])
       else if (name === 'style') styles.push([value, where])
@@ -409,9 +452,16 @@ function addressesOf(html, css, js) {
 // The run
 
 const args = readArgs(process.argv.slice(2))
-const found = walk(args.dir, args.dir, { files: [], odd: [] })
+const found = walk(args.dir, args.dir, { files: [], folders: [], odd: [] })
+if (found.files.length === 0) stop('--dir names a folder that holds no file. It names the built folder.')
 found.files.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
-const fullHd = args.page === 'b' ? FULL_HD_B : JSON.parse(fs.readFileSync(path.join(here, 'src', 'page-a', 'page-a.json'), 'utf8')).film.sha256
+found.folders.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+const pageA = args.page === 'a' ? JSON.parse(fs.readFileSync(path.join(here, 'src', 'page-a', 'page-a.json'), 'utf8')) : null
+const fullHd = args.page === 'b' ? FULL_HD_B : pageA.film.sha256
+
+/** What a build of this page writes: the names of its files, from the lists the build itself reads. */
+const written = new Set(['index.html', 'page.css', 'page.js', 'MANIFEST.sha256', ...COPIED.map(([file]) => file), args.page === 'b' ? FILM_B : pageA.film.path])
+for (const picture of JSON.parse(fs.readFileSync(path.join(here, 'src', 'pictures.json'), 'utf8')).pictures) for (const wide of picture.widths) written.add(`img/${picture.name}-${wide}.webp`)
 
 const words = []
 args.refuse.forEach((word, index) => {
@@ -579,6 +629,15 @@ const listOf = (object) => Object.entries(object).map(([key, n]) => `${key}: ${n
   for (const file of listed.keys()) if (!facts.has(file)) miss(1, `${file} is in the list and not in the folder.`)
   for (const name of found.odd) miss(1, `${name} is neither a file nor a folder.`)
   say(1, `${beside.length} files stand in the folder beside the list, ${listed.size} are listed, ${truthful} have the SHA-256 the list names.`)
+  // What a build writes, and nothing else: a file or a folder beyond it fails, also where the list names it.
+  let known = 0
+  for (const file of found.files) {
+    if (written.has(file)) known++
+    else miss(1, `${file} is not a file that a build of page ${args.page.toUpperCase()} writes.`)
+  }
+  for (const file of written) if (!facts.has(file)) miss(1, `${file} is a file that a build of page ${args.page.toUpperCase()} writes, and it is not in the folder.`)
+  for (const folder of found.folders) if (!FOLDERS.includes(folder)) miss(1, `${folder}/ is not a folder that a build makes.`)
+  say(1, `A build of page ${args.page.toUpperCase()} writes ${written.size} files into the folder and its ${FOLDERS.length} folders ${FOLDERS.join(', ')}. ${known} of them are there, with ${found.files.length - known} other files and ${found.folders.filter((folder) => !FOLDERS.includes(folder)).length} other folders.`)
   if (facts.has('MANIFEST.sha256')) say(1, `MANIFEST.sha256 itself: ${facts.get('MANIFEST.sha256').bytes} bytes, SHA-256 ${facts.get('MANIFEST.sha256').sha256}`)
 }
 
@@ -600,7 +659,11 @@ const listOf = (object) => Object.entries(object).map(([key, n]) => `${key}: ${n
   const read = (file) => (facts.has(file) ? fs.readFileSync(path.join(args.dir, file), 'utf8') : '')
   const html = read('index.html')
   const js = read('page.js')
-  const all = addressesOf(html, read('page.css'), js)
+  // The markup, read in the one form a build writes. What does not have that form is not read, and fails.
+  const markup = readMarkup(html)
+  for (const at of markup.unread) miss(2, `index.html holds a "<" that does not begin a tag as a build writes it, at character ${at}: ${JSON.stringify(html.slice(at, at + 70))}. A tag the check cannot read is a tag whose addresses it cannot see.`)
+  say(2, `index.html holds ${html.split('<').length - 1} times "<": ${html.startsWith(DOCTYPE) ? 1 : 0} for ${DOCTYPE} at the top, ${markup.tags.length} for start tags and ${markup.ends} for end tags, each in the one form a build writes, and ${markup.unread.length} that the check cannot read.`)
+  const all = addressesOf(markup.tags, html, read('page.css'), js)
   let inside = 0
   let inner = 0
   let icons = 0
@@ -637,7 +700,7 @@ const listOf = (object) => Object.entries(object).map(([key, n]) => `${key}: ${n
   // The icon. A page that names none lets the browser ask the root of its host for /favicon.ico by itself, and that
   // request leaves the folder. So the head names one that holds its own data and is empty: this line, letter for letter, once.
   const head = /<head\b[^>]*>([\s\S]*?)<\/head>/i.exec(html)?.[1] ?? ''
-  const iconLines = [...html.matchAll(/<link\b[^>]*>/gi)].map((one) => one[0]).filter((tag) => /\srel\s*=\s*(?:"[^"]*icon[^"]*"|'[^']*icon[^']*'|[^\s"'>]*icon)/i.test(tag))
+  const iconLines = markup.tags.filter((tag) => tag.name === 'link' && tag.attributes.some(([name, value]) => name === 'rel' && /icon/i.test(value))).map((tag) => tag.text)
   if (!head.includes(ICON_LINE)) miss(2, `The head lacks the icon line ${ICON_LINE}. Without it a browser asks the root of the host for /favicon.ico, and that request leaves the folder.`)
   if (iconLines.length !== 1 || iconLines[0] !== ICON_LINE || icons !== 1) miss(2, `The page names its icon ${iconLines.length} times and holds the empty address ${icons} times in a <link>. It is to stand once, as ${ICON_LINE}.`)
   say(2, `The head names the page's icon itself, once, as ${ICON_LINE}: an address that holds its own data and is empty. No request for an icon leaves the folder.`)
@@ -647,7 +710,7 @@ const listOf = (object) => Object.entries(object).map(([key, n]) => `${key}: ${n
   {
     const said = html.split(/http-equiv/i).length - 1
     const lineSeen = /<meta\b[^>]*\bhttp-equiv\b[^>]*>/i.exec(html)?.[0] ?? null
-    const styled = [...html.matchAll(/<[a-zA-Z][\w:-]*((?:\s+[^\s"'<>\/=]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*)\s*\/?>/g)].filter((tag) => /(?:^|\s)style\s*(?:=|\s|$)/i.test(tag[1].replace(/"[^"]*"|'[^']*'/g, '""'))).length
+    const styled = markup.tags.filter((tag) => tag.attributes.some(([name]) => name === 'style')).length
     const styledAsText = html.split(/\sstyle\s*=/i).length - 1
     if (styleOpened !== 1 || styleElements.length !== 1) miss(2, `The page holds ${styleOpened} style elements. It holds one, with the small copy of the cover.`)
     else {
@@ -658,8 +721,11 @@ const listOf = (object) => Object.entries(object).map(([key, n]) => `${key}: ${n
     if (smalls !== 1) miss(2, `The small copy of the cover stands ${smalls} times as the picture of the style element's rule. It stands there once.`)
     if (styled || styledAsText) miss(2, `The markup holds ${Math.max(styled, styledAsText)} style attributes. A built page holds none: the policy would refuse each.`)
     const sum = styleText === null ? null : createHash('sha256').update(styleText, 'utf8').digest('base64')
-    if (said !== 1 || lineSeen === null) miss(2, `The page says http-equiv ${said} times. It says it once, in the policy line.`)
-    else if (sum !== null) {
+    if (said !== 1 || lineSeen === null) {
+      miss(2, `The page says http-equiv ${said} times. It says it once, in the policy line.`)
+      // Of all http-equiv lines only the policy line passes. Another one can send the visitor elsewhere or change how the page is read.
+      for (const tag of markup.tags) if (tag.attributes.some(([name]) => name === 'http-equiv') && (sum === null || tag.text !== POLICY_LINE(sum))) miss(2, `An http-equiv line that is not the policy line: ${tag.text.slice(0, 160)}`)
+    } else if (sum !== null) {
       const sumSeen = /'sha256-([^']*)'/.exec(lineSeen)?.[1] ?? null
       if (sumSeen !== null && sumSeen !== sum && lineSeen === POLICY_LINE(sumSeen)) miss(2, `The policy names the sum ${sumSeen}. The text of the style element has the SHA-256 ${sum}, so the browser would refuse it.`)
       else if (lineSeen !== POLICY_LINE(sum)) miss(2, `The policy line is not the page's, letter for letter: ${lineSeen}`)
@@ -668,7 +734,20 @@ const listOf = (object) => Object.entries(object).map(([key, n]) => `${key}: ${n
     say(2, `The head holds the policy line once, right after ${CHARSET_LINE} and before anything is fetched: ${sum === null ? 'no sum' : POLICY_LINE(sum)}`)
     say(2, `The page holds ${styleOpened} style element, on the line after the one that loads page.css. Its text is the one rule of the cover's small copy (${styleText === null ? 0 : Buffer.byteLength(styleText)} bytes), and its SHA-256 is the sum the policy names. The markup holds ${Math.max(styled, styledAsText)} style attributes.`)
   }
-  const links = [...html.matchAll(/<a\s[^>]*>/gi)].map((one) => one[0])
+  // Script. The page holds one script element, the line of the head that loads page.js, and that line has no text of
+  // its own. No attribute holds script, and no attribute holds a page.
+  {
+    const scripts = markup.tags.filter((tag) => tag.name === 'script').length
+    const scriptsAsText = html.split(/<script/i).length - 1
+    const handlers = markup.tags.flatMap((tag) => tag.attributes.filter(([name]) => name.startsWith('on')).map(([name]) => `${name} of <${tag.name}>`))
+    const pages = markup.tags.flatMap((tag) => tag.attributes.filter(([name]) => name === 'srcdoc').map(([name]) => `${name} of <${tag.name}>`))
+    if (scripts !== 1 || scriptsAsText !== 1) miss(2, `The page holds ${Math.max(scripts, scriptsAsText)} script elements. It holds one: ${SCRIPT_LINE}`)
+    if (!head.includes(`\n${SCRIPT_LINE}\n`)) miss(2, `The head lacks the script line, letter for letter and with no text inside: ${SCRIPT_LINE}`)
+    for (const one of handlers) miss(2, `An attribute that holds script: ${one}. A built page holds none.`)
+    for (const one of pages) miss(2, `An attribute that holds a page: ${one}. A built page holds none.`)
+    say(2, `The page holds ${Math.max(scripts, scriptsAsText)} script element, in the head: ${SCRIPT_LINE}. It loads page.js of the folder and has no text of its own. ${handlers.length} attributes begin with "on", ${pages.length} are srcdoc.`)
+  }
+  const links = markup.tags.filter((tag) => tag.name === 'a').map((tag) => tag.text)
   if (args.page === 'b') {
     for (const [address, where] of outside) miss(2, `An address that leads outside: ${where}: ${address}`)
     if (links.length) miss(2, `Page B has no link, and its markup holds ${links.length}.`)
@@ -684,7 +763,7 @@ const listOf = (object) => Object.entries(object).map(([key, n]) => `${key}: ${n
   // Each of those names is held to the player's own two, and no video element fetches or starts before a press.
   const own = ['data-film', 'data-small'].map((name) => all.find(([, where]) => where === `index.html, ${name} of <div>`)?.[0])
   const sources = all.filter(([, where]) => where === 'index.html, src of <source>')
-  const videos = [...html.matchAll(/<video\b[^>]*>/gi)].map((one) => one[0])
+  const videos = markup.tags.filter((tag) => tag.name === 'video').map((tag) => tag.text)
   if (own.includes(undefined) || own[0] === own[1]) miss(2, 'The player does not name its two films.')
   for (const [address] of sources) if (!own.includes(address)) miss(2, `A <source> names a file that is not one of the player's two films: ${address}`)
   for (const tag of videos) {
@@ -760,7 +839,7 @@ const listOf = (object) => Object.entries(object).map(([key, n]) => `${key}: ${n
 }
 
 const titles = {
-  1: 'Every file is listed in MANIFEST.sha256 with its SHA-256, and nothing listed is missing',
+  1: 'Every file is listed in MANIFEST.sha256 with its SHA-256, nothing listed is missing, and the folder holds what a build writes and nothing else',
   2: args.page === 'a' ? 'No address leads outside the folder, apart from the one link' : 'No address leads outside the folder',
   3: args.page === 'a' ? 'The refused words (page A is not held to them)' : "The refused words stand in no file's bytes",
   4: 'No picture and no film carries a record of the tool that made it',
