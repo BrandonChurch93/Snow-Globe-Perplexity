@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // The pre-loader's fit, measured in a real browser on the built page (Order 694).
 //
-//   node tools/loaderfit.mjs [--part=sweep,fresh,stills,notice,first,load,tab,scripts] [--sizes=1280x720,390x844]
+//   node tools/loaderfit.mjs [--part=sweep,fresh,stills,notice,first,load,tab,scripts,rule] [--sizes=1280x720,390x844]
 //                            [--dist=dist] [--before=<dist of another head>] [--out=out/loaderfit]
 //
 // What it holds, for every window it is led through:
@@ -46,6 +46,16 @@
 //   scripts  no script that the built page sends opens an expression that looks behind itself: every script of the
 //            built folder and the page's own text are read as they stand, and every script the page names must be one
 //            of them. No page is opened for it. Asked for by name; see `scriptsPart`.
+//   rule     the rule of the fit, at the windows a fresh reader read and at those of its findings (`ruleWindows`), each
+//            on a screen of its own pixel ratio and with its insets, in four states: at 0 with the first step, at 100
+//            with the last, with the widest step, and in a second load. Written in every row: the arrangement, WIDE or
+//            UPRIGHT (a third fails). Counted in every row: unit (the number, its "/ 100", the step and the second
+//            load's line are one block), order (the reading order, the sentences in one column, no two blocks side by
+//            side under the base, the thanks last and in one line), cut (a letter beyond the window), edge (the least
+//            distance of the letters to each edge against the floors, an inset counted), apart (the least distance
+//            between two blocks), type (the smallest letter of each block against its floor), and the amount the still
+//            stands at against its live size, with its change to the windows one px wider and one px higher. With
+//            stills: a still of the first and of the last state of each window. Asked for by name; see `rulePart`.
 //
 // THE LAST LINE says `all rows hold` only where no row of any part that ran counted against it: no meet, no near, no
 // clip and no other fault (`failedOf`, `wordOf`). Else it says `FAILED: n rows`, and the tool ends with 1.
@@ -176,6 +186,26 @@ function inPage() {
   const boxes = []
   const gone = []
   const pen = document.createElement('canvas').getContext('2d')
+  const big = document.createElement('canvas').getContext('2d')
+  // The text of each line of a text node that the page broke into lines: every letter goes to the line whose box begins where its own begins.
+  const linesOf = (t, rects) => {
+    const whole = t.textContent.trim()
+    if (rects.length < 2) return [whole]
+    const lines = rects.map(() => '')
+    const one = document.createRange()
+    for (let i = 0; i < t.length; i++) {
+      one.setStart(t, i)
+      one.setEnd(t, i + 1)
+      const c = one.getClientRects()[0]
+      if (!c) continue
+      let k = 0
+      rects.forEach((b, j) => {
+        if (Math.abs(b.top - c.top) < Math.abs(rects[k].top - c.top)) k = j
+      })
+      lines[k] += t.data[i]
+    }
+    return lines.map((line) => line.trim() || whole)
+  }
   const walk = document.createTreeWalker(pre, NodeFilter.SHOW_TEXT)
   for (let t = walk.nextNode(); t; t = walk.nextNode()) {
     if (!t.textContent.trim()) continue
@@ -192,16 +222,70 @@ function inPage() {
     // Where the letters themselves stand in the line's box, as the face draws them (the box is higher than its letters).
     pen.font = `${s.fontStyle} ${s.fontWeight} ${s.fontSize} ${s.fontFamily}`
     const ink = pen.measureText(s.textTransform === 'uppercase' ? t.textContent.trim().toUpperCase() : t.textContent.trim())
-    for (const b of rects) boxes.push({ word, text: t.textContent.slice(0, 18), x: b.left, y: b.top, r: b.right, b: b.bottom, px: parseFloat(s.fontSize), iy: b.top + ink.fontBoundingBoxAscent - ink.actualBoundingBoxAscent, ib: b.top + ink.fontBoundingBoxAscent + ink.actualBoundingBoxDescent })
+    // The same line by line and to a sixteenth of a px, for the rule's rows: the outlines of each line's own letters, read
+    // at sixteen times the size (at the size itself the browser gives them in whole px), set on the line's own baseline.
+    // Across, a line's letters are its box without the space the tracking leaves behind its last letter.
+    const ls = parseFloat(s.letterSpacing) || 0
+    const texts = linesOf(t, rects)
+    big.font = `${s.fontStyle} ${s.fontWeight} ${parseFloat(s.fontSize) * 16}px ${s.fontFamily}`
+    rects.forEach((b, i) => {
+      const own = big.measureText(s.textTransform === 'uppercase' ? texts[i].toUpperCase() : texts[i])
+      boxes.push({
+        word,
+        text: t.textContent.slice(0, 18),
+        x: b.left,
+        y: b.top,
+        r: b.right,
+        b: b.bottom,
+        px: parseFloat(s.fontSize),
+        ls,
+        iy: b.top + ink.fontBoundingBoxAscent - ink.actualBoundingBoxAscent,
+        ib: b.top + ink.fontBoundingBoxAscent + ink.actualBoundingBoxDescent,
+        lx: b.left,
+        ly: b.top + ink.fontBoundingBoxAscent - own.actualBoundingBoxAscent / 16,
+        lr: b.right - Math.max(0, ls),
+        lb: b.top + ink.fontBoundingBoxAscent + own.actualBoundingBoxDescent / 16,
+      })
+    })
   }
   return {
     w: innerWidth,
     h: innerHeight,
-    arc: { x: at.left + at.width / 2, y: at.top + at.height / 2, r: ring.offsetWidth / 2 + (tip ? tip.offsetWidth / 2 : 0), line: ring.offsetWidth / 2 },
+    // `half` is the line's radius to the fraction of a px (`line` is the same in whole px of width, as the rows before the rule's read it).
+    arc: { x: at.left + at.width / 2, y: at.top + at.height / 2, r: ring.offsetWidth / 2 + (tip ? tip.offsetWidth / 2 : 0), line: ring.offsetWidth / 2, half: (parseFloat(getComputedStyle(ring).width) || ring.offsetWidth) / 2 },
     boxes,
     gone,
     again: pre.dataset.again !== undefined,
+    // The live glass's radius, as the page handed it to its loader.
+    live: parseFloat(pre.style.getPropertyValue('--gr')) || null,
   }
+}
+
+/**
+ * In the page: the boxes of the number and of its "/ 100" with the number at 0 and at 100. The number counts from the
+ * one to the other in a room the sheet keeps for it, so its row stands across wherever these two put it, and between.
+ */
+function countAcross() {
+  const n = document.getElementById('pre-n')
+  const row = n?.closest('p')
+  if (!row) return null
+  const was = n.textContent
+  const at = (text) => {
+    n.textContent = text
+    const list = []
+    const walk = document.createTreeWalker(row, NodeFilter.SHOW_TEXT)
+    for (let t = walk.nextNode(); t; t = walk.nextNode()) {
+      if (!t.textContent.trim()) continue
+      const range = document.createRange()
+      range.selectNodeContents(t)
+      const ls = parseFloat(getComputedStyle(t.parentElement).letterSpacing) || 0
+      for (const b of range.getClientRects()) if (b.width > 0.5 && b.height > 0.5) list.push({ word: 'num', x: b.left, y: b.top, r: b.right, b: b.bottom, ls })
+    }
+    return list
+  }
+  const got = { zero: at('0'), full: at('100') }
+  n.textContent = was
+  return got
 }
 
 const setState = ({ n, step, again }) => {
@@ -239,7 +323,7 @@ async function basePhoto(page, arc, w, h) {
   const x = Math.max(0, Math.floor(arc.x - arc.r * 1.5))
   const y = Math.max(0, Math.floor(arc.y))
   const clip = { x, y, width: Math.min(w, Math.ceil(arc.x + arc.r * 1.5)) - x, height: h - y }
-  const png = await page.screenshot({ clip })
+  const png = await page.screenshot({ clip, scale: 'css' })
   await page.evaluate(() => (document.getElementById('pre').style.visibility = ''))
   const { data, info } = await sharp(png).removeAlpha().raw().toBuffer({ resolveWithObject: true })
   const box = baseOf(data, info.width, info.height, arc.x - x, arc.r)
@@ -350,17 +434,24 @@ function stepsOfSource() {
   return texts.flatMap((t) => (t.includes('%s') ? names.map((n) => t.replace('%s', n)) : [t]))
 }
 
+/**
+ * The base's box of a window. A picture that is still coming (a still that changes with the window) shows no base, or
+ * shows it in part: it is photographed again until the base is whole, as wide as the glass at the least and ending under it.
+ */
+async function baseAt(page, arc, w, h) {
+  let base = null
+  for (let i = 0; i < 8; i++) {
+    base = await basePhoto(page, arc, w, h)
+    if (base && base.right - base.left > arc.r && base.bottom > arc.y + arc.r) break
+    await new Promise((r) => setTimeout(r, 300))
+  }
+  return base
+}
+
 async function measure(page, [w, h], widest) {
   const first = await page.evaluate(inPage)
   if (!first) throw new Error(`no loader at ${w}x${h}`)
-  // A picture that is still coming (a still that changes with the window) shows no base, or shows it in part: it is
-  // photographed again until the base is whole, as wide as the glass at the least and ending under it.
-  let base = null
-  for (let i = 0; i < 8; i++) {
-    base = await basePhoto(page, first.arc, w, h)
-    if (base && base.right - base.left > first.arc.r && base.bottom > first.arc.y + first.arc.r) break
-    await new Promise((r) => setTimeout(r, 300))
-  }
+  const base = await baseAt(page, first.arc, w, h)
   const states = {}
   for (const [name, state] of [
     ['first30', { n: 30, step: STEP_30, again: false }],
@@ -1534,6 +1625,445 @@ function scriptsPart(dist, report) {
   return faults.length ? 1 : 0
 }
 
+// The rule of the fit: two arrangements and no third, a unit that never parts, floors at the window's edges, blocks
+// that stay apart, letters no smaller than their floors, and a still that may stand smaller where the words need room.
+
+/**
+ * A window of the rule's part: `844x390@3+0+47+21+47` is 844 by 390 px on a screen of 3 device px to one, with insets of 0, 47, 21 and 47 px at its upper, right, lower and left edge.
+ * @param {string} text
+ */
+export function windowsOf(text) {
+  return text
+    .split(',')
+    .filter(Boolean)
+    .map((s) => {
+      const m = /^(\d+)x(\d+)(?:@(\d+(?:\.\d+)?))?(?:\+(\d+)\+(\d+)\+(\d+)\+(\d+))?$/.exec(s)
+      if (!m) throw new Error(`loaderfit: ${s} is no window; a window is WxH, with @ratio and +upper+right+lower+left insets where it has them`)
+      return { w: +m[1], h: +m[2], ratio: m[3] ? +m[3] : 1, insets: m[4] ? { top: +m[4], right: +m[5], bottom: +m[6], left: +m[7] } : null }
+    })
+}
+export const windowName = (win) => `${win.w}x${win.h}${win.ratio !== 1 ? `@${win.ratio}` : ''}${win.insets ? `+${win.insets.top}+${win.insets.right}+${win.insets.bottom}+${win.insets.left}` : ''}`
+
+/** The windows a fresh reader read the fit at, with the screens it gave them. */
+export const READ = windowsOf('1280x720,390x844@3,768x1024,1024x768,1920x1080,844x390@3,1080x1920,600x1024,667x375@2,320x568@2,820x1180,800x1280,540x960@2,1366x768,2560x1080,1600x2133,1920x2560,568x320@2,640x360@2,320x480,480x320,800x768')
+/** The windows of its three findings: the number torn from its step line, the body in two columns, the thanks cut by the window. */
+export const TORN = windowsOf('844x390@3,568x320@2,932x430@3,740x360@3,800x360@3,915x412@2.625,896x414@2,736x414@3,812x375@3,653x280@3,960x540,844x340@3,750x340@3,812x325@3,932x380@3,667x325@2')
+export const COLUMNS = windowsOf('320x480,480x320,360x340,393x400,412x450,500x400')
+export const CUT = windowsOf('800x768,780x768,790x768,810x768,820x768,830x768,800x790,800x750')
+/** Phones with the insets of their edges: sideways, upright twice, and a small one sideways. */
+export const INSET = windowsOf('844x390@3+0+47+21+47,390x844@3+59+0+34+0,390x844@3+47+0+34+0,568x320@2+0+20+0+20')
+/** The ten windows that keep their look: the still stands there at its live size. */
+export const PREMIUM = sizesOf('1280x720,1366x768,1920x1080,2560x1080,390x844,320x568,540x960,600x1024,800x1280,1080x1920')
+
+/** The windows of the rule's part, each once. */
+export function ruleWindows() {
+  const seen = new Set()
+  return [...READ, ...TORN, ...COLUMNS, ...CUT, ...INSET].filter((win) => !seen.has(windowName(win)) && seen.add(windowName(win)))
+}
+
+/**
+ * The rule's numbers, in px: the floors at the lower edge and at the other three (from a shorter side of 600 px on they
+ * are wider), the smallest letter, the smallest letter of the sentences and the thanks where the shorter side is 600 px
+ * or more, and their aim on a smaller window whose screen has under 2 device px to one; how far blocks stay apart; how
+ * far the lines of one column may stand off its alignment. `ring` is the arc's line against the glass it runs round
+ * (src/loader/look.ts; tests/loader-fit.test.ts keeps the two equal). The still stands at `least` of its live size or
+ * more; under `named` its window is named with its still; resized by one px it changes by `jump` px of radius at most.
+ */
+export const RULE = { lower: 24, side: 16, sideFrom: 600, sideWide: 24, letter: 12, say: 14, aim: 13, apart: 10, align: 1, ring: 1.06, least: 0.5, named: 0.75, jump: 1 }
+
+/**
+ * The floors of a window: how far every letter stays from each edge (an inset that is larger is the floor), and how small a letter may be.
+ * @param {number} w
+ * @param {number} h
+ * @param {{ top: number, right: number, bottom: number, left: number } | null} [insets]
+ * @param {number} [ratio]
+ */
+export function floorsOf(w, h, insets = null, ratio = 1) {
+  const short = Math.min(w, h)
+  const side = short < RULE.sideFrom ? RULE.side : RULE.sideWide
+  const edge = (k, floor) => Math.max(floor, insets?.[k] ?? 0)
+  return {
+    top: edge('top', side),
+    right: edge('right', side),
+    bottom: edge('bottom', RULE.lower),
+    left: edge('left', side),
+    letter: RULE.letter,
+    say: short >= RULE.sideFrom ? RULE.say : RULE.letter,
+    aim: short < RULE.sideFrom && ratio < 2 ? RULE.aim : null,
+  }
+}
+
+/** Two boxes share a row where they lie on each other by more than half the lower one's height. */
+const sameRow = (p, q) => Math.min(p.b, q.b) - Math.max(p.y, q.y) > 0.5 * Math.min(p.b - p.y, q.b - q.y)
+/** How far two boxes stand apart: 0 where they meet. */
+const apartOf = (p, q) => Math.hypot(Math.max(q.x - p.r, p.x - q.r, 0), Math.max(q.y - p.b, p.y - q.b, 0))
+const pairsOf = (list) => list.flatMap((p, i) => list.slice(i + 1).map((q) => [p, q]))
+/** The ways lines can share an alignment: their left ends, their right ends (with and without the space the tracking leaves behind the last letter), their middles (likewise). */
+const ENDS = [(l) => l.x, (l) => l.r, (l) => l.r - (l.ls ?? 0), (l) => (l.x + l.r) / 2, (l) => (l.x + l.r - (l.ls ?? 0)) / 2]
+/** Where a line stands in one of those ways: one place, or for the number's row every place from the number at 0 to the number at 100 (`span`). */
+const reach = (line, f) => {
+  const at = (line.span ?? [line]).map(f)
+  return [Math.min(...at), Math.max(...at)]
+}
+/** By how many px a column's lines miss a common alignment: the least over the ways of `ENDS`, each as far as the lines' places lie apart. */
+const offLine = (lines) =>
+  Math.min(
+    ...ENDS.map((f) => {
+      const all = lines.map((l) => reach(l, f))
+      return Math.max(0, Math.max(...all.map((v) => v[0])) - Math.min(...all.map((v) => v[1])))
+    }),
+  )
+/** By how many px a line's middle stands off an axis. */
+const offAxisOf = (line, x) => Math.min(...ENDS.slice(3).map((f) => Math.max(0, reach(line, f)[0] - x, x - reach(line, f)[1])))
+
+/**
+ * The lines of the unit: the number and its "/ 100" are one line where they share a row. With `count` (`countAcross`:
+ * the row with the number at 0 and at 100) the number's line knows how far it reaches across while it counts.
+ */
+function unitLines(boxes, count = null) {
+  const lines = []
+  for (const b of boxes) {
+    const on = b.word === 'num' ? lines.find((l) => l.word === 'num' && sameRow(l, b)) : null
+    if (on) Object.assign(on, { x: Math.min(on.x, b.x), y: Math.min(on.y, b.y), ls: b.r > on.r ? b.ls : on.ls, r: Math.max(on.r, b.r), b: Math.max(on.b, b.b) })
+    else lines.push({ word: b.word, x: b.x, y: b.y, r: b.r, b: b.b, ls: b.ls ?? 0 })
+  }
+  const number = lines.find((l) => l.word === 'num')
+  if (number && count?.zero?.length && count?.full?.length) number.span = [unitLines(count.zero)[0], unitLines(count.full)[0]]
+  return lines
+}
+
+/**
+ * One state of one window against the rule. `info` is what the page says of its loader (`inPage`), `base` the base's
+ * box out of the picture, `floor` the floors of the window (`floorsOf`), `premium` whether the window is one that keeps
+ * its look. Every count is 0 where the rule is kept; `faults` says each thing that is counted.
+ *   arr     WIDE: the headline, the sentences and the thanks stand left of the arc and the unit right of it, nothing
+ *           under the base. UPRIGHT: one column on the arc's axis: the headline over the arc, the unit under the base,
+ *           the sentences over the arc or under the base, the thanks under the base. Anything else is THIRD.
+ *   unit    the number, its "/ 100", the step and the line of a second load are one block: one alignment, in that
+ *           order, no line farther from the next than the higher of the two is high, no other word in their box.
+ *   order   the boxes read from the top in the order of the words; the sentences stand in one column; no two blocks
+ *           stand side by side under the base; the thanks is one line and the last.
+ *   cut     letters that reach beyond the window, by any fraction of a px, on the boxes of the letters themselves.
+ *   edge    edges of the window that a letter stands nearer to than the floor (`edges`: the least distance to each).
+ *   apart   pairs of blocks nearer to each other than the rule allows (`gap`: the least distance).
+ *   type    blocks with a letter under their floor (`letters`: the smallest letter of each).
+ *   off     what the still's amount counts against it (`amount`: the glass the arc runs round against the live glass).
+ */
+export function ruleOf(info, base, floor, premium = false) {
+  const faults = []
+  const count = { unit: 0, order: 0, cut: 0, edge: 0, apart: 0, type: 0, off: 0 }
+  const say = (kind, text) => {
+    count[kind]++
+    faults.push(`${kind}: ${text}`)
+  }
+  const of = (...words) => info.boxes.filter((b) => words.includes(b.word))
+  const blocks = { head: of('head'), unit: of('num', 'step', 'again'), body: of('body'), thanks: of('thanks') }
+  const { head, unit, body, thanks } = blocks
+  const { arc } = info
+  const foot = base ? base.bottom : arc.y + arc.r
+  const E = 0.5
+
+  // The arrangement.
+  const leftOf = (list) => list.every((b) => b.r <= arc.x - arc.r + E)
+  const rightOf = (list) => list.every((b) => b.x >= arc.x + arc.r - E)
+  const over = (list) => list.every((b) => b.b <= arc.y - arc.r + E)
+  const under = (list) => list.every((b) => b.y >= foot - E)
+  const ul = unitLines(unit, info.count)
+  const lines = [...head, ...body, ...thanks, ...ul]
+  const offAxis = lines.length ? Math.max(...lines.map((l) => offAxisOf(l, arc.x))) : 0
+  const underBase = info.boxes.filter((b) => b.y >= arc.y && b.r > (base ? base.left : arc.x - arc.r) && b.x < (base ? base.right : arc.x + arc.r))
+  const notWide = [!leftOf(head) && 'the headline is not left of the arc', !leftOf(body) && 'the sentences are not left of the arc', !leftOf(thanks) && 'the thanks is not left of the arc', !rightOf(unit) && 'the unit is not right of the arc', underBase.length && 'words stand under the base'].filter(Boolean)
+  const notUpright = [!over(head) && 'the headline is not over the arc', !under(unit) && 'the unit is not under the base', !under(thanks) && 'the thanks is not under the base', !(over(body) || under(body)) && 'the sentences are neither over the arc nor under the base', offAxis > RULE.align && `a line stands ${offAxis.toFixed(1)} px off the axis`].filter(Boolean)
+  const arr = !notWide.length ? 'WIDE' : !notUpright.length ? 'UPRIGHT' : 'THIRD'
+
+  // The unit never parts.
+  let torn = false
+  if (ul.length) {
+    const has = (word) => ul.some((l) => l.word === word)
+    if (!has('num') || !has('step')) {
+      torn = true
+      say('unit', has('num') ? 'a number alone, no step line stands with it' : 'a step line without its number')
+    }
+    const off = offLine(ul)
+    if (off > RULE.align) {
+      torn = true
+      say('unit', `its lines share no alignment, they miss one by ${off.toFixed(1)} px`)
+    }
+    const down = [...ul].sort((p, q) => p.y - q.y || p.x - q.x)
+    const [number, per] = unit.filter((b) => b.word === 'num')
+    if (!/^n+s*a*$/.test(down.map((l) => l.word[0]).join(''))) say('unit', `its lines stand in the order ${down.map((l) => l.word).join(', ')}`)
+    if (per && (sameRow(number, per) ? per.x < number.x : per.y < number.y)) say('unit', `"${per.text}" stands before the number`)
+    down.slice(1).forEach((l, i) => {
+      const gap = l.y - down[i].b
+      if (gap > Math.max(l.b - l.y, down[i].b - down[i].y)) say('unit', `${gap.toFixed(1)} px lie between its ${down[i].word} line and its ${l.word} line`)
+    })
+    const box = { x: Math.min(...ul.map((l) => l.x)), y: Math.min(...ul.map((l) => l.y)), r: Math.max(...ul.map((l) => l.r)), b: Math.max(...ul.map((l) => l.b)) }
+    const inside = [...head, ...body, ...thanks].filter((b) => apartOf(b, box) === 0)
+    if (inside.length) say('unit', `"${inside[0].text}" stands inside it`)
+  }
+
+  // The reading order.
+  const says = [...body, ...thanks]
+  const beside = pairsOf(says).filter(([p, q]) => sameRow(p, q))
+  const cols = beside.length > 0
+  if (cols) say('order', `the sentences stand in two columns: "${beside[0][0].text}" beside "${beside[0][1].text}", ${Math.max(beside[0][0].x - beside[0][1].r, beside[0][1].x - beside[0][0].r).toFixed(1)} px apart`)
+  const blockOf = (b) => (b.word === 'head' ? 'head' : b.word === 'body' || b.word === 'thanks' ? 'say' : 'unit')
+  const pair = pairsOf(info.boxes.filter((b) => b.y >= foot - E)).find(([p, q]) => blockOf(p) !== blockOf(q) && sameRow(p, q))
+  if (pair) say('order', `two blocks stand side by side under the base: "${pair[0].text}" and "${pair[1].text}"`)
+  if (thanks.length > 1) say('order', `the thanks stands in ${thanks.length} lines`)
+  const later = thanks.length ? [...head, ...body, ...(arr === 'UPRIGHT' ? unit : [])].find((b) => b.y >= thanks[0].y - E) : null
+  if (later) say('order', `"${later.text}" stands no higher than the thanks, which is the last line`)
+  const read = (list) => [...list].sort((p, q) => p.y - q.y || p.x - q.x).map((b) => b.word[0]).join('')
+  // Upright, the sentences stand over the arc under the headline, or under the unit: never between the base and the unit.
+  if (arr === 'UPRIGHT' && !(body.length && over(body) ? /^h*b*n*s*a*t*$/ : /^h*n*s*a*b*t*$/).test(read(info.boxes))) say('order', `from the top the boxes read ${read(info.boxes)}`)
+  if (arr === 'WIDE') {
+    const column = [...head, ...body, ...thanks]
+    if (!/^h*b*t*$/.test(read(column))) say('order', `left of the arc the boxes read ${read(column)} from the top`)
+    if (column.length && offLine(column) > RULE.align) say('order', `the lines left of the arc share no alignment, they miss one by ${offLine(column).toFixed(1)} px`)
+  }
+
+  // Cut by the window, and the floors at its edges: on the letters themselves, down and up, and on their line across.
+  // A cut is read twice: on the outlines of the letters, and on the box the browser gives them in whole px at their own
+  // size, which is the coarser reading and the stricter one (it can lie up to a px outside the outlines).
+  const T = 0.001
+  const beyondOf = (b) => Math.max(-b.x, -b.y, b.r - info.w, b.b - info.h)
+  const letter = info.boxes.map((b) => {
+    const [x, r] = [b.lx ?? b.x, b.lr ?? b.r]
+    return { word: b.word, text: b.text, x, y: b.ly ?? b.iy ?? b.y, r, b: b.lb ?? b.ib ?? b.b, whole: { x, y: b.iy ?? b.y, r, b: b.ib ?? b.b } }
+  })
+  const cutThanks = letter.some((b) => b.word === 'thanks' && Math.max(beyondOf(b), beyondOf(b.whole)) > T)
+  for (const b of letter) {
+    const [fine, rough] = [beyondOf(b), beyondOf(b.whole)]
+    if (fine > T) say('cut', `"${b.text}" reaches ${fine.toFixed(2)} px beyond the window`)
+    else if (rough > T) say('cut', `"${b.text}" reaches ${rough.toFixed(2)} px beyond the window on its letters' box in whole px (their outlines end ${(-fine).toFixed(2)} px inside it)`)
+  }
+  const edges = letter.length ? { top: Math.min(...letter.map((b) => b.y)), right: info.w - Math.max(...letter.map((b) => b.r)), bottom: info.h - Math.max(...letter.map((b) => b.b)), left: Math.min(...letter.map((b) => b.x)) } : null
+  for (const k of ['top', 'right', 'bottom', 'left']) if (edges && edges[k] < floor[k] - 0.01) say('edge', `${edges[k].toFixed(1)} px to the ${{ top: 'upper', right: 'right', bottom: 'lower', left: 'left' }[k]} edge, where the floor is ${floor[k]}`)
+
+  // Blocks keep their distance.
+  let gap = null
+  for (const [a, b] of [['head', 'unit'], ['head', 'body'], ['head', 'thanks'], ['unit', 'body'], ['unit', 'thanks']]) {
+    if (!blocks[a].length || !blocks[b].length) continue
+    const least = Math.min(...blocks[a].flatMap((p) => blocks[b].map((q) => apartOf(p, q))))
+    gap = gap === null ? least : Math.min(gap, least)
+    if (least < RULE.apart - 0.01) say('apart', `${a} and ${b} stand ${least.toFixed(1)} px apart`)
+  }
+
+  // The letters.
+  const smallest = (list) => (list.length ? Math.min(...list.map((b) => b.px)) : null)
+  const letters = { head: smallest(head), unit: smallest(unit), body: smallest(body), thanks: smallest(thanks) }
+  for (const [k, px] of Object.entries(letters)) {
+    const least = k === 'body' || k === 'thanks' ? floor.say : floor.letter
+    if (px !== null && px < least - 0.005) say('type', `the letters of ${k} stand at ${px.toFixed(2)} px, where the floor is ${least}`)
+  }
+  const small = [letters.body, letters.thanks].filter((px) => px !== null && floor.aim && px < floor.aim - 0.005)
+  const aim = small.length ? Math.min(...small) : null
+
+  // The still's amount.
+  const half = arc.half ?? arc.line
+  const amount = info.live ? +(half / (RULE.ring * info.live)).toFixed(4) : null
+  if (amount === null) say('off', 'the page hands its loader no live glass')
+  else if (amount < RULE.least - 0.0005) say('off', `the still stands at ${amount} of its live size, under one half`)
+  else if (amount > 1.0005) say('off', `the still stands at ${amount} of its live size, larger than live`)
+  else if (premium && amount < 0.9995) say('off', `the still stands at ${amount} of its live size at a window that keeps its look`)
+
+  return { arr, why: arr === 'THIRD' ? `not wide (${notWide.join(', ')}), not upright (${notUpright.join(', ')})` : '', ...count, torn, cols, cutThanks, amount, radius: half / RULE.ring, edges, gap, letters, aim, faults }
+}
+
+/** The still between two windows one px apart: `by` px of the glass's radius for that px. A jump is more than the rule allows where the arrangement is the same on both sides. */
+export function jumpOf(a, b) {
+  const by = +Math.abs(a.radius - b.radius).toFixed(3)
+  const turns = a.arr !== b.arr
+  return { by, turns, jump: !turns && by > RULE.jump }
+}
+
+const RULE_KINDS = ['unit', 'order', 'cut', 'edge', 'apart', 'type', 'off']
+/**
+ * A window's row of the rule out of its states (`ruleOf` of each): every count is the worst of them, every distance
+ * the least. A third arrangement counts against the window, and so do states that stand in different arrangements, a
+ * jump of the still to a neighbour (`steps`, of `jumpOf`), a picture without a base, and insets the browser did not take.
+ * @param {{ w: number, h: number, ratio: number, insets: { top: number, right: number, bottom: number, left: number } | null }} win
+ * @param {Record<string, any>} states
+ * @param {{ steps?: { way: string, by: number, turns: boolean, jump: boolean }[], base?: boolean, told?: { top: number, right: number, bottom: number, left: number } | null }} [more]
+ */
+export function ruleRow(win, states, { steps = [], base = true, told = null } = {}) {
+  const all = Object.values(states)
+  const arrs = [...new Set(all.map((s) => s.arr))]
+  const least = (f) => {
+    const list = all.map(f).filter((v) => v !== null && v !== undefined)
+    return list.length ? Math.min(...list) : null
+  }
+  const untold = win.insets && told && ['top', 'right', 'bottom', 'left'].some((k) => told[k] !== win.insets[k])
+  const row = {
+    name: windowName(win),
+    w: win.w,
+    h: win.h,
+    ratio: win.ratio,
+    insets: win.insets,
+    arr: arrs.join('/'),
+    third: arrs.includes('THIRD') || arrs.length > 1 ? 1 : 0,
+    ...Object.fromEntries(RULE_KINDS.map((k) => [k, Math.max(...all.map((s) => s[k]))])),
+    torn: all.some((s) => s.torn),
+    cols: all.some((s) => s.cols),
+    cutThanks: all.some((s) => s.cutThanks),
+    amount: least((s) => s.amount),
+    edges: Object.fromEntries(['top', 'right', 'bottom', 'left'].map((k) => [k, least((s) => s.edges?.[k])])),
+    gap: least((s) => s.gap),
+    letters: Object.fromEntries(['head', 'unit', 'body', 'thanks'].map((k) => [k, least((s) => s.letters[k])])),
+    aim: least((s) => s.aim),
+    steps,
+    jumps: steps.filter((s) => s.jump).length,
+    bad: 0,
+    faults: [
+      ...Object.entries(states).flatMap(([name, s]) => [...(s.why ? [`arrangement: a third, ${s.why}`] : []), ...s.faults].map((f) => `${name} ${f}`)),
+      ...(arrs.length > 1 ? [`arrangement: its states stand in ${arrs.join(' and ')}`] : []),
+      ...steps.filter((s) => s.jump).map((s) => `off: one px ${s.way} the glass's radius changes by ${s.by} px`),
+      ...(base ? [] : ['no base found in the picture']),
+      ...(untold ? [`the browser did not take the insets: the page reads ${told.top}, ${told.right}, ${told.bottom}, ${told.left}`] : []),
+    ],
+  }
+  row.bad = row.third + RULE_KINDS.reduce((n, k) => n + row[k], 0) + row.jumps + (base ? 0 : 1) + (untold ? 1 : 0)
+  return row
+}
+
+/** How many rows of the rule count something against them. */
+export const ruleFailed = (rows) => rows.filter((row) => row.bad > 0).length
+
+/**
+ * A fresh reader's three findings as the rows name them: at how many of the windows of each finding the rows count
+ * the number torn from its step line, the sentences in two columns, and the thanks cut by the window. Null where a
+ * window of a finding was not asked for.
+ */
+export function foundOf(rows) {
+  const at = (win) => rows.find((row) => row.name === windowName(win))
+  if (![...TORN, ...COLUMNS, ...CUT].every(at)) return null
+  const named = (list, key) => list.filter((win) => at(win)[key]).length
+  return { torn: named(TORN, 'torn'), tornOf: TORN.length, columns: named(COLUMNS, 'cols'), columnsOf: COLUMNS.length, cut: named(CUT, 'cutThanks'), cutOf: CUT.length }
+}
+
+/** A row of the rule as the tool prints it. */
+export function ruleLine(row) {
+  const px = (v) => (v === null || v === undefined ? '-' : v.toFixed(1))
+  const [e, l] = [row.edges, row.letters]
+  const steps = row.steps.length ? ` (${row.steps.map((s) => `${s.way} ${s.by}${s.jump ? ' JUMP' : s.turns ? ', the arrangement turns' : ''}`).join('; ')})` : ''
+  // Each fault once, with the first state that shows it.
+  const seen = new Map()
+  for (const f of row.faults) {
+    const text = f.replace(/^(zero|ready|long|second) /, '')
+    if (!seen.has(text)) seen.set(text, f)
+  }
+  const said = [...seen.values()]
+  return `${row.name.padEnd(22)} ${row.arr.padEnd(7)} unit ${row.unit} order ${row.order} cut ${row.cut} edge ${row.edge} apart ${row.apart} type ${row.type} amount ${row.amount === null ? '-' : row.amount.toFixed(3)}${steps} | edges ${px(e.top)} ${px(e.right)} ${px(e.bottom)} ${px(e.left)} apart ${px(row.gap)} letters ${px(l.head)} ${px(l.unit)} ${px(l.body)} ${px(l.thanks)}${row.aim !== null ? ` (under the aim of ${RULE.aim} px)` : ''}${said.length ? ` :: ${said.slice(0, 5).join('; ')}${said.length > 5 ? `; and ${said.length - 5} more` : ''}` : ''}`
+}
+
+/** The insets as the page reads them. */
+const insetsIn = () => {
+  const probe = document.createElement('div')
+  probe.style.cssText = 'position:fixed;visibility:hidden;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)'
+  document.documentElement.append(probe)
+  const s = getComputedStyle(probe)
+  const got = { top: parseFloat(s.paddingTop), right: parseFloat(s.paddingRight), bottom: parseFloat(s.paddingBottom), left: parseFloat(s.paddingLeft) }
+  probe.remove()
+  return got
+}
+
+/** The built page at a window of the rule's part, its scripts held: on a screen of the window's pixel ratio, with the window's insets told to the browser before the page comes. */
+async function openAt(browser, url, win) {
+  const context = await browser.newContext({ viewport: { width: win.w, height: win.h }, deviceScaleFactor: win.ratio })
+  const page = await context.newPage()
+  const errors = []
+  page.on('pageerror', (e) => errors.push(String(e).slice(0, 200)))
+  if (win.insets) await (await context.newCDPSession(page)).send('Emulation.setSafeAreaInsetsOverride', { insets: win.insets })
+  await page.route('**/assets/*.js', () => new Promise(() => {}))
+  await page.goto(url, { waitUntil: 'commit' })
+  await page.waitForFunction(() => document.getElementById('pre') && !document.getElementById('pre').hidden, null, { timeout: 15000 })
+  await page.evaluate(() => document.fonts.ready)
+  await frames(page, 2)
+  return { context, page, errors }
+}
+
+/** The base's box of a neighbour window, where the still has followed the arc: the measured box, moved and sized with the arc. */
+const baseWith = (base, from, to) => base && Object.fromEntries(['left', 'right'].map((k) => [k, to.x + ((base[k] - from.x) * to.r) / from.r]).concat(['top', 'bottom'].map((k) => [k, to.y + ((base[k] - from.y) * to.r) / from.r])))
+
+/** The four states the rule is held in: at 0 with the first step; the widest number with the last; the widest step; the second load. */
+function ruleStates(widest) {
+  const src = fs.readFileSync(rel('src', 'loader', 'look.ts'), 'utf8')
+  const step = (key) => new RegExp(`\\n  ${key}: '([^']*)'`).exec(src)?.[1] ?? ''
+  return [
+    ['zero', { n: 0, step: step('engine'), again: false }],
+    ['ready', { n: 100, step: step('ready'), again: false }],
+    ['long', { n: 100, step: widest, again: false }],
+    ['second', { n: 100, step: widest, again: true }],
+  ]
+}
+
+/** One window of the rule's part: its four states against the rule, its still's change to the windows one px wider and one px higher, and with `shots` a still of the first and of the last state. */
+async function ruleAt(page, win, widest, shots) {
+  const { w, h } = win
+  const first = await page.evaluate(inPage)
+  if (!first) throw new Error(`no loader at ${windowName(win)}`)
+  const base = await baseAt(page, first.arc, w, h)
+  const told = win.insets ? await page.evaluate(insetsIn) : null
+  const floor = floorsOf(w, h, told, win.ratio)
+  const premium = !win.insets && PREMIUM.some(([pw, ph]) => pw === w && ph === h)
+  const states = {}
+  let last = null
+  for (const [name, state] of ruleStates(widest)) {
+    await page.evaluate(setState, state)
+    await frames(page, 1)
+    last = { ...(await page.evaluate(inPage)), count: await page.evaluate(countAcross) }
+    states[name] = ruleOf(last, base, floor, premium)
+    if (shots && (name === 'zero' || name === 'second')) await page.screenshot({ path: path.join(shots, `rule-${windowName(win)}-${name}.png`), scale: 'css' })
+  }
+  const steps = []
+  for (const [way, dw, dh] of [['wider', 1, 0], ['higher', 0, 1]]) {
+    await page.setViewportSize({ width: w + dw, height: h + dh })
+    await frames(page, 2)
+    const near = { ...(await page.evaluate(inPage)), count: await page.evaluate(countAcross) }
+    steps.push({ way, ...jumpOf(states.second, ruleOf(near, baseWith(base, last.arc, near.arc), floorsOf(w + dw, h + dh, told, win.ratio))) })
+  }
+  return ruleRow(win, states, { steps, base: Boolean(base), told })
+}
+
+/** The rule's part: every window of `ruleWindows` (or of --sizes), each on its own screen, the windows of one screen by resizing one held page. */
+async function rulePart(browser, url, out, only, shots, report) {
+  const wins = only ? windowsOf(only) : ruleWindows()
+  const screens = new Map()
+  for (const win of wins) {
+    const key = `${win.ratio} ${win.insets ? Object.values(win.insets).join(' ') : ''}`
+    screens.set(key, [...(screens.get(key) ?? []), win])
+  }
+  const rows = []
+  let widest = null
+  const began = Date.now()
+  for (const list of screens.values()) {
+    const { context, page, errors } = await openAt(browser, url, list[0])
+    widest = widest ?? (await widestStep(page, stepsOfSource()))
+    for (const win of list) {
+      await page.setViewportSize({ width: win.w, height: win.h })
+      await frames(page, 2)
+      await pictureIn(page)
+      rows.push(await ruleAt(page, win, widest.text, shots ? out : null))
+    }
+    if (errors.length) console.log('page errors:', errors)
+    await context.close()
+  }
+  // In the order the windows were asked for.
+  rows.sort((p, q) => wins.findIndex((win) => windowName(win) === p.name) - wins.findIndex((win) => windowName(win) === q.name))
+  for (const row of rows) console.log(`${row.bad ? 'FAIL ' : 'ok   '}RULE ${ruleLine(row)}`)
+  const sum = { windows: rows.length, failed: ruleFailed(rows), third: rows.filter((r) => r.third).length, ...Object.fromEntries(RULE_KINDS.map((k) => [k, rows.filter((r) => r[k]).length])), jumps: rows.filter((r) => r.jumps).length, underAim: rows.filter((r) => r.aim !== null).length, leastAmount: Math.min(...rows.map((r) => r.amount ?? Infinity)), seconds: Math.round((Date.now() - began) / 1000) }
+  // What a fresh reader found, as the rows name it: only where every window of a finding was asked for.
+  const found = foundOf(rows)
+  if (found) {
+    sum.found = found
+    console.log(`RULE, a reader's three findings: the number torn from its step line at ${sum.found.torn} of its ${TORN.length} windows, the sentences in two columns at ${sum.found.columns} of its ${COLUMNS.length}, the thanks cut by the window at ${sum.found.cut} of its ${CUT.length}`)
+  }
+  report.rule = rows
+  report.ruleSum = sum
+  console.log(`RULE (windows that count a fault of each kind): ${JSON.stringify(sum)}`)
+  return sum.failed
+}
+
 async function main() {
   knownSwitches()
   const parts = opt('part', 'sweep,fresh,stills').split(',')
@@ -1668,6 +2198,7 @@ async function main() {
     if (parts.includes('first')) failed += await firstPart(browser, server.url, only, report)
     if (parts.includes('load')) failed += await loadPart(browser, server.url, before?.url ?? null, only, report)
     if (parts.includes('tab')) failed += await tabPart(browser, server.url, out, report)
+    if (parts.includes('rule')) failed += await rulePart(browser, server.url, out, only, parts.includes('stills'), report)
   } finally {
     await browser?.close()
     await server?.close?.()
