@@ -390,9 +390,11 @@
           var g = exact || guess(w, h)
           var last = layers[layers.length - 1]
           var s = last && !again ? last.still : choose(w, h, g)
-          // The pre-loader is told the glass and its foot.
+          // The pre-loader stands around the glass (src/loader/look.ts): it is told the glass and its foot, with the still.
           if (pre) pre.style.cssText = '--gx:' + g.cx + 'px;--gy:' + g.cy + 'px;--gr:' + g.r + 'px' + (s ? ';--gb:' + (g.cy + ((s[7] - s[3]) * g.r) / s[4]) + 'px' : '')
           if (!s) return
+          // The root is told the foot too: a notice lies under it, by its sheet in the same file.
+          if (document.documentElement) document.documentElement.style.setProperty('--gb', g.cy + ((s[7] - s[3]) * g.r) / s[4] + 'px')
           if (!last || last.still !== s) {
             var layer = { still: s, el: document.createElement('div'), under: [], over: null, soft: null, softly: null }
             if (!last) soft(layer)

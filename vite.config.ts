@@ -6,6 +6,7 @@ import { configProblems } from './src/configCheck.ts'
 import { CSS as PRE_CSS, FACE as PRE_FACE, html as preNodes } from './src/loader/look.ts'
 import { grids } from './tools/lib/grids.mjs'
 import { approvedPresent, engineHash, packageVersions, writeAssetIndex } from './tools/lib/hashes.mjs'
+import { SAYS_CSS } from './src/loader/look.ts'
 
 const present: string[] = approvedPresent()
 const problems = configProblems(raw, present)
@@ -30,7 +31,7 @@ const audioIndex = (): unknown => {
  */
 const preSheet = (): string => {
   const face = readFileSync(new URL('./public/fonts/jost-latin-wght-normal.woff2', import.meta.url)).toString('base64')
-  return `<style id="pre-css">@font-face{font-family:'${PRE_FACE}';font-style:normal;font-weight:100 900;font-display:block;src:url(data:font/woff2;base64,${face}) format('woff2')}${PRE_CSS.trim()}</style>`
+  return `<style id="pre-css">@font-face{font-family:'${PRE_FACE}';font-style:normal;font-weight:100 900;font-display:block;src:url(data:font/woff2;base64,${face}) format('woff2')}${PRE_CSS.trim()}</style><style id="says-css">${SAYS_CSS.trim()}</style>`
 }
 
 const page = (): Plugin => ({
