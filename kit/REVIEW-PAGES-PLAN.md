@@ -1,8 +1,8 @@
 # Snow Globe Seasons: plan for the two review pages
 
-This file is a plan. It is not part of the kit's reading order and it is no instruction to a build agent. Nothing in it is a word to publish, merge, freeze or render. The Builder wrote it for Partner and the owner on December 4, 2026 (Mountain Time), at main commit `e1786e2f`. Nothing of the pages is built before Partner answers.
+This file is a plan. It is not part of the kit's reading order and it is no instruction to a build agent. Nothing in it is a word to publish, merge, freeze or render. The Builder wrote it for Partner and the owner on December 4, 2026 (Mountain Time), at main commit `e1786e2f`. Nothing of the pages was built before Partner answered. Partner answered the same evening: build, with rulings. This second version works the rulings into the sections below, each marked RULED. Section 14 lists what changed.
 
-Labels used below. MEASURED: I ran it, or read it in a file at the commit named. STATED: someone told me. UNKNOWN: nobody has tested it. PROPOSED: my choice, open to a no.
+Labels used below. MEASURED: I ran it, or read it in a file at the commit named. STATED: someone told me. UNKNOWN: nobody has tested it. PROPOSED: my choice, open to a no. RULED: Partner decided it on December 4, on the owner's words or as Partner's own reading. A later word of the owner replaces it.
 
 ## 1. What is asked
 
@@ -16,15 +16,17 @@ Later the same day Partner passed on that the owner means two pages, not one.
 - **Page A** is the review page the owner shares. It lives on the app host, which is the host of the globe's first address. It does not mention the portfolio.
 - **Page B** is the review page for the owner's own site. It has the globe's own design, as page A has. It does not name the app host, in full or in short, and it loads nothing from an outside address. The Portfolio chat hosts it on the owner's site, taken from this repository as built.
 
-STATED by Partner: if the content names neither the portfolio nor the app host, one set of files serves both pages. The plan stands on that.
+STATED by Partner at first: if the content names neither the portfolio nor the app host, one set of files serves both pages. The first version stood on that.
+
+RULED the same evening, on the owner's own description of the two pages: page A is the page he shares, and page B is a separate page made only for his own site, which does not name the product the globe was made with at all. So the pages differ in four things and in nothing else: the one link, one line in page A's foot, and the path and the bytes of each page's Full HD film.
 
 ## 2. The answer in short
 
-- One source under `review/` builds both pages. Words, pictures and film are the same on both. The pages differ in one thing: where the one link points, or whether it is there at all.
+- One source under `review/` builds both pages. Words and pictures are the same on both. RULED: the pages differ in four things, and `review/DIFFERENCES.md` lists them. Page A has the one link and page B has none. Page A's foot has one more line. Each page has its own Full HD film, at its own path and with its own bytes (section 6).
 - The format is that of the model page: the finished film at the very top as a plain video file, then the process, condensed and written after the fact, in five parts. Their names are What it is, Process, Iterations, Reasoning and Design system.
 - The page looks and reads like the globe: its typeface, its 6 colors, its plain words.
-- Page B is the folder `review/site/`, committed as built with a list of checksums, for the Portfolio chat to take at a named commit. Page A is built from the same source at deploy time and goes to the app host as a site of its own.
-- At most one link leaves the page. It reads "Try it out" and leads to the globe. I want it (section 9).
+- Page B is the folder `review/site/`, committed as built with a list of checksums, for the Portfolio chat to take at a named commit. Page A is built from the same source at deploy time, together with the one part of the source that only its build reads, and goes to the app host as a site of its own, deployed privately.
+- At most one link leaves a page. It reads "Try it out" and leads to the globe. RULED: page A has it and page B does not (section 9).
 - The starting point is a film page built on December 2 and never published (section 11). It brings the tools for the pictures, the checks of the copy and the findings of a security review. It does not have the model's format, and its player and its words are not taken over.
 
 ## 3. The format, element by element
@@ -44,8 +46,8 @@ STATED by Partner: if the content names neither the portfolio nor the app host, 
 | Iterations | Headline "The same moments, three times". One line, then three rows of three pictures with the captions "Timing pass", "Early build" and "Finished film". | The same headline, one line, three rows of three. Captions: "Rough cut", "First build", "Finished film". |
 | Reasoning | Headline "Why it was done this way". 4 cards in two columns, 88 to 107 characters each. | The same headline. Five cards, one for each decision of the Portfolio Entry: the first across the full width, then two by two. |
 | Design system | Its own headline, one line, three picture cards with a colored tag and one line each, then three short rule blocks | Headline "Four seasons, one set of rules", one line, four season cards, three rule blocks |
-| Footer | One line: the name, then "A film by" and the owner's name | One line: `Snow Globe Seasons. By (the owner's name).` |
-| Links out | None | One at most (section 9) |
+| Footer | One line: the name, then "A film by" and the owner's name | One line: `Snow Globe Seasons. By (the owner's name).` Page A alone has a second line under it (section 4). |
+| Links out | None | Page A: one. Page B: none (section 9). |
 | Pictures | 20 | 23: the cover, 9 in Process, 9 in Iterations, 4 in Design system |
 | Measures | Text column 1120 px with 24 px at the sides. Cards with a 12 px corner and a 1 px line. 80 px between parts, 56 px on small screens. Steps at 860 and 480 px. Reduced motion is honored. | The same measures |
 | Typeface | Loaded from an outside address | The globe's own Jost file, served from the page's folder with its license. Nothing comes from outside. |
@@ -58,9 +60,9 @@ Rules for every word on the page:
 
 - Written after the fact, in plain words, about a thing that is finished.
 - No dashes and no exclamation marks.
-- The page never says or implies who or what built the globe. The one name on it is the owner's, in the footer.
+- RULED: page B names no tool and no model as the maker, and it says nothing untrue. The one name on it is the owner's, in the footer. Page A carries the same words and adds one plain line in its foot that names the product the globe was made with.
 - Every number can be pointed to in a file of this repository.
-- The page names no other film, game or product. It does not mention the portfolio. It does not name the app host.
+- Neither page names another film or game, and neither mentions the portfolio. Page B names no product and does not name the app host. Page A names one product, once, in its foot.
 
 All of these are drafts. "Portfolio Entry" is `portfolio/Snow Globe Seasons - Portfolio Entry.md` at commit `aa33b04b`. "The cut list" is `out/work/look-547/CUTLIST-cine-8a.json` on branch `agent/p6-look-534` at `275f6550`.
 
@@ -111,6 +113,8 @@ Headline: "How it was built"
 | 6 | Every frame drawn on its own | Each of the 4,608 frames was drawn by itself, with 24 samples and up to 128 where the picture moves fast, then joined and set to the score. | Portfolio Entry, line 43 |
 | 7 | A page to shake | The globe is also a page. It loads the whole globe before it shows it, turns under a drag, comes closer with the wheel and shakes on a press or the space bar. | `src/loader/`, `src/app/gestures.ts`, `src/app/zoom.ts`, `src/app/app.ts`, `src/copy.ts` |
 
+Caption under the pair of pictures in step 1, on both pages. RULED in what it must say, worded by me: "Reference pictures, approved before the build. Not frames of the globe."
+
 ### Iterations
 
 Headline: "The same moments, three times"
@@ -158,7 +162,9 @@ The 6 color values are those of the globe's controls: `--ink: 244 234 220`, `--l
 
 ### Footer
 
-`Snow Globe Seasons. By (the owner's name).`
+Both pages: `Snow Globe Seasons. By (the owner's name).`
+
+Page A alone, RULED: one plain line under it, which says that the globe was made with the product and gives the product's name. The product's name is not written in this file. The draft of the line stands in `review/src/page-a/`, and its wording goes to Partner with the report of gate 8. STATED by Partner, from the Portfolio chat: the owner's other shared pages carry such a line.
 
 ## 5. The pictures and their origins
 
@@ -188,15 +194,19 @@ What follows from the origins:
 - Not used as finished pictures: the season pictures under `out/stills/` of November 25. They show the build before its last rounds.
 - The build script makes each picture in two widths for small and large screens, as WebP, from the files above. It adds nothing and paints nothing.
 - Every picture gets alt text that says what is in it. The texts for the package's pictures are taken from the Portfolio Entry.
+- RULED: the two approved pictures of step 1 go onto both pages only as copies encoded anew, without any metadata of their source, because a generated picture can carry a record that names the product that made it. Gate 2 checks that. If their caption cannot be kept honest and short, two frames of the finished film take their place.
 
 ## 6. The film and the player
 
-### The two film files
+### The three film files
+
+RULED: each page plays its own Full HD film. Both pages share the phone copy.
 
 | File on the page | What it is | Facts |
 |---|---|---|
-| `film/snow-globe-seasons-1080p60.mp4` | The Portfolio Video, byte for byte: `portfolio/Snow Globe Seasons - Portfolio Video - 1920x1080.mp4` at commit `aa33b04b` | MEASURED: 100,837,941 bytes, which is 4,019,659 bytes under 100 MiB. SHA-256 `e9a89538ee71e6299613fff63997278aa01f39db50aebca7fe2a421de3b4266e`. H.264 at 1920 by 1080, 60 frames a second, 4,608 frames, 76.8 seconds, about 10 megabits a second, AAC stereo sound. The file's parts stand in the order ftyp, moov, free, mdat: its index comes before the picture data, so a browser can start the film before the whole file has arrived. |
-| `film/snow-globe-seasons-720p60.mp4` | A smaller copy for phones | PROPOSED: 1280 by 720 at 60 frames a second, H.264 in two passes at about 4 megabits a second, the sound copied, the index at the front. It is made once on the build machine from the delivered Full HD film (195,052,741 bytes) and committed with its checksum. The build script does not make it, because an encode is not promised to give the same bytes on every machine. The line that made it stands in `review/README.md`. MEASURED: a copy of this kind made on December 2 came to 40,247,214 bytes. |
+| Page A only: `film/snow-globe-seasons-without-prompt-1080p60.mp4` | The delivered Full HD film, as it was delivered. It is the final cut without the prompt opening. | MEASURED on the build machine: 195,052,741 bytes, SHA-256 `5a831f416c0aff1bc6061841d2174bf4d5647cf1f9f55a7b5ee8cf39f147096c`. H.264 at 1920 by 1080, 60 frames a second, 4,608 frames, 76.8 seconds, about 20 megabits a second, AAC stereo sound. The file's parts stand in the order ftyp, moov, free, mdat, so its index comes first. The file is over 100 MiB and is not in this repository. The build of page A is given it by `--film-a` and stops unless its SHA-256 is this one. |
+| Page B only: `film/snow-globe-seasons-1080p60.mp4` | The Portfolio Video, byte for byte: `portfolio/Snow Globe Seasons - Portfolio Video - 1920x1080.mp4` at commit `aa33b04b` | MEASURED: 100,837,941 bytes, which is 4,019,659 bytes under 100 MiB. SHA-256 `e9a89538ee71e6299613fff63997278aa01f39db50aebca7fe2a421de3b4266e`. H.264 at 1920 by 1080, 60 frames a second, 4,608 frames, 76.8 seconds, about 10 megabits a second, AAC stereo sound. The file's parts stand in the order ftyp, moov, free, mdat: its index comes before the picture data, so a browser can start the film before the whole file has arrived. |
+| Both pages: `film/snow-globe-seasons-720p60.mp4` | A smaller copy for phones | PROPOSED: 1280 by 720 at 60 frames a second, H.264 in two passes at about 4 megabits a second, the sound copied, the index at the front. It is made once on the build machine from the delivered Full HD film (195,052,741 bytes) and committed with its checksum. The build script does not make it, because an encode is not promised to give the same bytes on every machine. The line that made it stands in `review/README.md`. MEASURED: a copy of this kind made on December 2 came to 40,247,214 bytes. |
 
 ### The player (PROPOSED)
 
@@ -208,13 +218,13 @@ What follows from the origins:
 - If the film does not load, the player says "The film did not load." and offers "Try again".
 - If the browser refuses to start the film after the wait, the cover shows the play mark again and one more press starts it.
 - After the cover, the browser's own controls are used. There is no download control. Fullscreen is hidden only where the page's frame forbids it.
-- Phones (shorter screen side at most 480 px) and browsers that ask to save data get the 720p copy. Held whole in memory, the Full HD file would be heavy for a phone.
+- Phones (shorter screen side at most 480 px) and browsers that ask to save data get the 720p copy. Held whole in memory, a Full HD file would be heavy for a phone. RULED: large screens get their page's Full HD film, also where the host sends only whole files.
 - The film has no voice and no words (`kit/01-FILM.md`, line 116), so the player has no captions.
 - Nothing moves by itself. The film never starts without a press and the page has no moving preview.
 
 Where this leaves the model: the model page waits for the whole film on every host. This player waits only where the host sends whole files. That difference is PROPOSED.
 
-Arithmetic, not a measurement: at 50 megabits a second the Full HD file arrives whole in about 16 seconds and the 720p copy in about 6 seconds.
+Arithmetic, not a measurement: at 50 megabits a second page B's Full HD film arrives whole in about 16 seconds, page A's in about 31 seconds and the 720p copy in about 6 seconds.
 
 ## 7. The files
 
@@ -223,10 +233,12 @@ The folder `review/` does not exist yet. All of this section is PROPOSED unless 
 | Path | What it is |
 |---|---|
 | `review/README.md` | How to build and check the page, where each picture comes from, the line that made the 720p copy, and what the Portfolio chat takes. It stands outside `site/`, so no host serves it. |
-| `review/build.mjs` | Builds the page with Node 20 and sharp 0.35.5, both already used by this repository. `--out` names the folder. `--try-out` gives the address of the one link; without it the page has no link. |
+| `review/build.mjs` | Builds the page with Node 20 and sharp 0.35.5, both already used by this repository. `--page a` or `--page b` names the page. `--out` names the folder. `--try-out` gives the address of page A's one link. `--film-a` gives page A its Full HD film. Page B takes neither of the last two: it has no link, and its film comes from this repository. |
 | `review/check.mjs` | The checks of section 10, steps 1 and 2 |
 | `review/src/page.html`, `page.css`, `page.js` | The page's frame, its styles and the player |
-| `review/src/words.json` | Every word of the page, as drafted in section 4 |
+| `review/src/words.json` | Every word the two pages share, as drafted in section 4 |
+| `review/src/page-a/` | What only page A says: its foot line and its link. Only the build of page A reads this folder. |
+| `review/DIFFERENCES.md` | Every difference between the two pages in one list: the link, the foot line, and the path, the size and the SHA-256 of each page's Full HD film |
 | `review/src/pictures.json`, `review/src/pictures/` | The list of the 23 pictures with their origins, and the frames cut on the build machine |
 | `review/src/film/snow-globe-seasons-720p60.mp4` | The phone copy |
 | `review/site/` | The built page: `index.html`, `page.css`, `page.js`, `fonts/`, `img/`, `film/` and `MANIFEST.sha256` |
@@ -235,8 +247,8 @@ What holds for the built page:
 
 - Its typeface is the globe's own: `fonts/jost-latin-wght-normal.woff2` (26,576 bytes) with its license `fonts/OFL.txt` (4,384 bytes), both copied from `public/fonts/`.
 - Every address inside the page is relative. The folder works under any address that ends in a slash.
-- The build reads only files of this repository. Run twice, it writes the same bytes.
-- The build takes the Full HD film from `portfolio/`. If that file ever leaves the newest tree, the build reads the same bytes from commit `aa33b04b`.
+- The build of page B reads only files of this repository. The build of page A reads one file more, the film given by `--film-a`. Run twice, each writes the same bytes.
+- The build of page B takes its Full HD film from `portfolio/`. RULED: after the tag `review-site-1` exists, that file leaves the newest tree of main in a commit of its own. From then on the build reads the same bytes from commit `aa33b04b` and holds them against the SHA-256 of section 6.
 - Every picture is written anew, without the metadata of its source.
 - No script, font or picture comes from outside. Nothing counts or follows visitors.
 - `MANIFEST.sha256` lists every file of the folder with its SHA-256.
@@ -247,32 +259,33 @@ Where the files are committed:
 - The source under `review/` goes to the branch `agent/p6-review-pages` and later to main. Its largest file is the phone copy, at about 38.4 MiB.
 - The built folder `review/site/` holds the Full HD film as a second path of bytes the repository already stores, so it adds nothing to what is stored. That film is 96.2 MiB, so the built folder stays off main. It is committed on a branch of its own, `agent/p6-review-site`, one commit on top of the source. The commit handed to the Portfolio chat gets a tag, so its name cannot move.
 - MEASURED in `vercel.json`: the public site builds nothing for `agent/**` branches. UNKNOWN: whether a pushed tag starts a build there. The first tag is read back on the commit's status at the host before it is handed on.
-- MEASURED at `e1786e2f`: G9 is red today for one file, the Portfolio Video under `portfolio/`, in the tree since `aa33b04b`. I did not rule on that when I committed the package. It is logged in `kit/PROGRESS.md` and ruled there before the closing gates. This plan adds no second file of that kind to main.
+- MEASURED at `e1786e2f`: G9 is red today for one file, the Portfolio Video under `portfolio/`, in the tree since `aa33b04b`. I did not rule on that when I committed the package. RULED: the first way of section 12, point 9, with no exception to the gate. The file leaves the newest tree of main after the tag exists. It stays at `aa33b04b` and in the tagged folder. This plan adds no second file of that kind to main.
 
 ## 8. The two pages
 
 ### Page A, on the app host
 
-- A new site on the app host, apart from the globe's own site there. PROPOSED name: "Snow Globe Seasons: How it's made".
-- It is built at deploy time from the same source, with the one link pointing to the public site.
+- A new site on the app host, apart from the globe's own site there. RULED: its name is "Snow Globe Seasons: How it's made", and it is deployed privately.
+- It is built at deploy time from the same source and `review/src/page-a/`: with the one link pointing to the public site, with its foot line, and with the delivered Full HD film given by `--film-a`.
 - The list of checksums of what was deployed is committed under `review/` and named in `kit/PROGRESS.md`.
-- Who may open the page is the owner's setting. I change no setting.
-- STATED by the app host's guide: a site may be 500 MB at most. The two film files are about 141 MB together. Pictures and fonts add a few MB, an estimate until the build.
-- UNKNOWN: the largest single file the app host takes. MEASURED: the largest file in the folder this build last published there is 19,134,961 bytes, and that folder holds 327 files of 161 MB together. The film is 100,837,941 bytes. The first private deploy shows it. If the film is refused, page A alone gets a smaller Full HD encode, and if that is refused too, the 720p copy alone.
+- Who may open the page is the owner's setting. I change no setting. RULED: the private address and pictures of the page go to Partner, and Partner asks the owner once whether the page is made public.
+- STATED by the app host's guide: a site may be 500 MB at most. Page A's two film files are about 235 MB together. Pictures and fonts add a few MB, an estimate until the build.
+- UNKNOWN: the largest single file the app host takes. MEASURED: the largest file in the folder this build last published there is 19,134,961 bytes, and that folder holds 327 files of 161 MB together. Page A's film is 195,052,741 bytes. The first private deploy shows whether the host takes it. PROPOSED, if it is refused: page A plays the bytes of the Portfolio Video instead, which is the same cut at about half the data, and if those are refused too, the 720p copy alone. Either is reported to Partner before it is used, because the ruling names the delivered film.
 - The kit's own review page is a different thing and stays as it is. It is the working record that is published with the globe (`kit/08-BUILD-ORDER.md`, Phase 6, step 17).
 
 ### Page B, for the owner's site
 
 - It is the folder `review/site/` at a named commit.
+- RULED: its Full HD film sits at one relative path and stands in `MANIFEST.sha256` with its SHA-256, so the owner's site can serve its own one copy of those bytes at that path.
 - The Portfolio chat can take it in two ways. It can copy the folder at the tag as it is. Or it can run the build at the tagged commit, which writes the same bytes, and `review/check.mjs` holds them against `MANIFEST.sha256`.
 - STATED by Partner, as the rules of the owner's site: a page is taken as its own build made it, and a change is made in this build and brought again whole. `index.html` stands at the top of the folder. No file is over 100 MiB. Every file comes from a repository at a named commit, with its SHA-256. No file names the app host.
-- The last rule is checked over every byte of every file, pictures and film included, for the app host's name and for its four letter short form. The check script takes the two words on its command line, so no file under `review/` holds them.
+- The last rule is checked over every byte of every file, pictures and film included, for the app host's name and for its four letter short form. The check runs over the built bytes of page B and takes the two words on its command line, so the script itself holds neither. Under `review/`, only `src/page-a/` and `DIFFERENCES.md` hold the product's name, and neither is part of page B.
 - MEASURED: this repository's own name carries the word. Nothing of the page names the repository.
 - The page has a title and a description. It carries no address of a preview picture, because that needs a full address. If the owner or the Portfolio chat gives the page's address, the build writes it in.
 
 ## 9. The one link
 
-- I want it. A page about a globe that can be shaken should let its reader shake it.
+- I wanted it on both pages. A page about a globe that can be shaken should let its reader shake it. RULED: page A keeps it, and it comes off if the owner says so when he is shown the page. Page B gets way 3 below, no link, because the owner's own page for this project already carries such a button.
 - Wording: "Try it out", as Partner gave it. Place: the end of What it is. It opens in a new tab and passes nothing about the page it came from.
 - On page A it points to the public site: https://snow-globe-perplexity.vercel.app
 - On page B it cannot point there, because that address carries the app host's name. There are three ways, in my order of choice.
@@ -283,22 +296,22 @@ Where the files are committed:
 | 2. The globe served from a folder of the owner's site | A build of the globe without the repository's address in it, and every later mend carried over | MEASURED: the globe is built with `base: './'` (`vite.config.ts`) and its largest file is 8,010,348 bytes. MEASURED: 2 of its 201 built files hold the repository's address, which carries the word. UNKNOWN: whether the globe runs from a folder there. |
 | 3. No link on page B | Nothing | Always possible |
 
-Until way 1 or way 2 exists, page B is built without the link.
+RULED: way 3. Page B is built without the link. Way 2 is not ordered. If the public site gets an address without the word one day, the button on the owner's site is changed there, not here.
 
 ## 10. The gates, in order
 
 All of this section is PROPOSED. A gate that fails stops the steps after it until it is mended.
 
 1. The build is run twice into two empty folders. Both hold the same bytes, file for file.
-2. `review/check.mjs` passes. It checks six things. Every file of the folder is listed in `MANIFEST.sha256` with its SHA-256, and nothing listed is missing. No address in the page leads outside the folder, apart from the one link on page A. The two refused words stand in no file's bytes. No picture and no film carries a record of the tool that made it. No file is over 100 MiB. `index.html` stands at the top.
+2. `review/check.mjs` passes. It checks six things. Every file of the folder is listed in `MANIFEST.sha256` with its SHA-256, and nothing listed is missing. No address in the page leads outside the folder, apart from the one link on page A. On page B the two refused words stand in no file's bytes. Page A is not held to this point: it names the product in its foot, and the address of its link carries the word. No picture and no film carries a record of the tool that made it. No file is over 100 MiB. `index.html` stands at the top.
 3. A security review by a reviewer who has not seen the page being built. What it finds as a must is mended before anything goes on.
 4. My own look at 1920, 1280 and 390 px wide, with every state of the player: the cover, loading, playing, failed, and ready after a wait. One load at each width runs with the speed held down, after the failure states, because that is where the page of December 2 stalled (section 11).
-5. A fresh reviewer scores the page against the standard this build is held to. The bar is 9 of 10 with nothing that must be fixed. A second fresh reader holds every sentence of the page against its source in section 4.
+5. A fresh reviewer scores each page against the standard this build is held to. RULED, as the owner's bar: 9 of 10 with nothing that must be fixed is the target, and 7 is the least. Below 9 at the end of the rounds, the report names what is open. Below 7, Partner is shown where it stands before anything goes on. A second fresh reader holds every sentence of the page against its source in section 4.
 6. Hosted Macs: the page in Chrome, and in Safari if a script can drive it there. An iPhone in Safari if one can be had. What cannot be tried stays UNKNOWN, and the report says so.
 7. Page A: a private deploy first, then gates 2, 4 and 6 again on the app host. If the owner makes the page public, a look at it signed out.
-8. A report to Partner with the commit, the checksums and pictures of the page.
+8. A report to Partner. RULED, what it holds: the commit, the tag, the checksums, pictures of both pages at 1920, 1280 and 390 px wide, page A's private address, the wording of page A's foot line, and which cut page A's film is. Partner passes page B to the Portfolio chat. The Builder sends that chat nothing.
 
-Publishing page A waits for the owner's word. Page B is handed over as a commit. Putting it on the owner's site is the Portfolio chat's step.
+Publishing page A waits for the owner's word, which Partner asks for once, with the page to look at. Page B is handed over as a commit, through Partner. Putting it on the owner's site is the Portfolio chat's step.
 
 ## 11. Limits, and what is not known
 
@@ -310,6 +323,7 @@ The app host. These are STATED: they come from the owner's notes on review pages
 - A link to one of the page's own files in a new tab fails.
 - A plain fetch of a public page answers 403, though the page opens in a browser.
 - UNKNOWN: how it behaves on an iPhone and in Safari.
+- UNKNOWN: whether a browser plays a film of 195,052,741 bytes that it had to take whole into memory. Gate 7 tries it on the app host. The fallback of section 8 is for this case too.
 
 The owner's site.
 
@@ -328,16 +342,16 @@ The film page of December 2.
 
 ## 12. Points for Partner's eyes
 
-1. The link on page B: way 1, 2 or 3 of section 9. Way 1 needs the owner.
-2. Page A's name, "Snow Globe Seasons: How it's made", and who may open it.
-3. The word in addresses. The public site's address and this repository's name carry it. Lines 23 and 24 of `README.md` carry its short form. None of these is on page B.
-4. Wording that is mine, taken neither from the model nor from the package: the line above the headline, the headlines "A snow globe that holds a whole year" and "Four seasons, one set of rules", and the footer's "By" where the model says "A film by".
-5. Reasoning has 5 cards where the model has 4. The package names 5 decisions and I kept all of them.
-6. Step 1 of Process shows two of the eight approved pictures. They were made before the build and are not frames of the globe. The caption says only "As approved". If that is not wanted, two frames of the finished film take their place.
-7. Which copy plays on large screens where the host sends only whole files: the Full HD film after a longer wait, which is my choice and the model's way, or the 720p copy after a short one.
-8. The build rule of the public site. MEASURED: today a push to main starts a production build there unless it changes nothing outside `kit/` and `out/`. PROPOSED: `planning/`, `review/` and `portfolio/` join those two, and `review/` and `portfolio/` join the folders the host does not take in. A local build without them proves first that the globe comes out the same. The change goes in with the next publish of the globe, not before.
-9. Where the built folder lives: on a branch of its own with a tag, PROPOSED name `review-site-1`, because G9 refuses a tracked file over 45 MiB on main. The same check is red today for the Portfolio Video (96.2 MiB, in the tree since `aa33b04b`). I see two ways for that file. It leaves the newest tree of main in a later commit and stays at `aa33b04b`, the commit the Portfolio chat was given. Or the gate gets a written exception for that one file. I rule it in `kit/PROGRESS.md` before the closing gates. A wish of Partner or the owner goes into that ruling.
-10. STATED by Partner: the owner wants the page hosted on his own site, rebuilt from this repository, in the globe's own design. That is page B. Whether his word also covers the globe itself is not known to me, and I have not acted on it. Way 2 of section 9 says what it would take.
+1. The link on page B: way 1, 2 or 3 of section 9. Way 1 needs the owner. RULED: way 3, no link. Way 2 is not ordered.
+2. Page A's name, "Snow Globe Seasons: How it's made", and who may open it. RULED: the name stands. The page is deployed privately, its private address and pictures go to Partner, and no setting is changed. Page A keeps its one link, which comes off if the owner says so.
+3. The word in addresses. The public site's address and this repository's name carry it. Lines 23 and 24 of `README.md` carry its short form. None of these is on page B. RULED: they stay as they are.
+4. Wording that is mine, taken neither from the model nor from the package: the line above the headline, the headlines "A snow globe that holds a whole year" and "Four seasons, one set of rules", and the footer's "By" where the model says "A film by". RULED: all of them stand, kept plain and literal.
+5. Reasoning has 5 cards where the model has 4. The package names 5 decisions and I kept all of them. RULED: five cards stand.
+6. Step 1 of Process shows two of the eight approved pictures. They were made before the build and are not frames of the globe. The first version's caption said only "As approved". RULED: the two pictures stand, with a caption that says what they are (section 4), and on both pages only as copies encoded anew without metadata (section 5). If the caption cannot be kept honest and short, two frames of the finished film take their place.
+7. Which copy plays on large screens where the host sends only whole files: the Full HD film after a longer wait, which is my choice and the model's way, or the 720p copy after a short one. RULED: the Full HD film.
+8. The build rule of the public site. MEASURED: today a push to main starts a production build there unless it changes nothing outside `kit/` and `out/`. PROPOSED: `planning/`, `review/` and `portfolio/` join those two, and `review/` and `portfolio/` join the folders the host does not take in. A local build without them proves first that the globe comes out the same. The change goes in with the next publish of the globe, not before. RULED: as proposed, with the local proof first.
+9. Where the built folder lives: on a branch of its own with a tag, PROPOSED name `review-site-1`, because G9 refuses a tracked file over 45 MiB on main. The same check is red today for the Portfolio Video (96.2 MiB, in the tree since `aa33b04b`). I see two ways for that file. It leaves the newest tree of main in a later commit and stays at `aa33b04b`, the commit the Portfolio chat was given. Or the gate gets a written exception for that one file. RULED: the branch and the tag `review-site-1` as proposed, and for the Portfolio Video the first way, with no exception to the gate. The file leaves the newest tree of main after the tag exists.
+10. STATED by Partner: the owner wants the page hosted on his own site, rebuilt from this repository, in the globe's own design. That is page B. Whether his word also covers the globe itself was not known to me, and I had not acted on it. Way 2 of section 9 says what it would take. RULED: his word covers page B only. The globe stays where it is.
 
 ## 13. The order of the steps after the answer
 
@@ -345,9 +359,11 @@ The film page of December 2.
 2. The 720p copy, the build, and gates 1 to 4.
 3. Gate 5, with mends. PROPOSED: at most three rounds of review and mend. If the bar is not met then, the report says so and shows what is open.
 4. Gate 6, the hosted checks.
-5. The built folder is committed on `agent/p6-review-site` and tagged. A report goes to Partner with that commit for the Portfolio chat.
-6. A private deploy of page A, its checks, and a report. Publishing waits for the owner's word.
-7. The source joins main with the next publish of the globe, together with the change of the build rule.
+5. The built folder of page B is committed on `agent/p6-review-site` and tagged `review-site-1`. The tag is read back at the public site's host before it is handed on.
+6. A private deploy of page A, and its checks.
+7. The report of gate 8 goes to Partner, with page B's commit and tag and page A's private address. Publishing page A waits for the owner's word.
+8. The source joins main with the next publish of the globe, together with the change of the build rule.
+9. After the tag exists, the Portfolio Video leaves the newest tree of main in a commit of its own. That commit comes with or after the change of the build rule, so that it starts no build of its own at the public site.
 
 Every step is logged in `kit/PROGRESS.md` as it is done.
 
@@ -358,3 +374,17 @@ STATED by Partner: the owner's goal is to have this live on Monday, December 7. 
 ### December 4, 2026
 
 First version.
+
+### December 4, 2026, later the same evening
+
+Second version, after Partner's answer. Partner read the first version whole and ruled: build. What changed:
+
+- The pages differ in four things, not in one: the link, a line in page A's foot, and the path and the bytes of each page's Full HD film (sections 1, 2 and 6). `review/DIFFERENCES.md` lists them, and `review/src/page-a/` holds what only page A says (section 7).
+- Page A plays the delivered Full HD film as it was delivered. Page B plays the Portfolio Video byte for byte (section 6). Partner first ruled another film for page A and withdrew that part the same evening.
+- Page B has no link (section 9).
+- The caption of the two approved pictures says what they are, and they go in only as copies without metadata (sections 4 and 5).
+- The Portfolio Video leaves the newest tree of main after the tag exists. The gate gets no exception (sections 7, 12 and 13).
+- The bar and the report of gate 8 are as Partner named them (section 10).
+- Each of the ten points of section 12 carries its ruling.
+
+Open with the owner, asked by Partner when the page is shown to him: whether page A is made public, whether its link stays, and whether its film should end on a line that names the product. None of these holds up the build.
