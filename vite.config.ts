@@ -44,7 +44,6 @@ const page = (): Plugin => ({
   },
   transformIndexHtml: (html) =>
     html
-      .replaceAll('%NAME%', raw.name)
       .replace('<!--pre:css-->', () => preSheet())
       .replace('<!--pre:nodes-->', () => preNodes()),
 })

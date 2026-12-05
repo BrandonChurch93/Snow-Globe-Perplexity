@@ -41,7 +41,8 @@
 //            with --before=<dist of another head> it is held against that page's leaving as well. Asked for by name;
 //            see `loadPart`.
 //   tab      the tab: the title read from the document, the icon read from its link and drawn by the browser at 16
-//            and at 32px on light and on dark strips (tab.png). Asked for by name; see `tabPart`.
+//            and at 32px on light and on dark strips (tab.png). With it the name the canvas carries for a reader,
+//            read from the document: the piece has one name. Asked for by name; see `tabPart`.
 //   scripts  no script that the built page sends opens an expression that looks behind itself: every script of the
 //            built folder and the page's own text are read as they stand, and every script the page names must be one
 //            of them. No page is opened for it. Asked for by name; see `scriptsPart`.
@@ -1404,21 +1405,23 @@ async function loadPart(browser, url, beforeUrl, only, report) {
 export const TAB = { title: 'Snow Globe Seasons', side: 32, strips: ['#dee1e6', '#ffffff', '#202124', '#35363a'], share: 0.25 }
 
 /**
- * THE TAB. The title is read from the document. The page has one icon link, a PNG as a data address; its width and
- * height are read from the file. The browser draws it at 16 and at 32px on each strip of TAB, and that picture is
- * written 8 times enlarged (tab.png). On each strip, at 16px: the share of the sign's pixels that stand out against
- * the strip at 3 to 1 or more.
+ * THE TAB. The title is read from the document, and with it the name the canvas carries for a reader, which is the
+ * same: one name for one piece. The page has one icon link, a PNG as a data address; its width and height are read
+ * from the file. The browser draws it at 16 and at 32px on each strip of TAB, and that picture is written 8 times
+ * enlarged (tab.png). On each strip, at 16px: the share of the sign's pixels that stand out against the strip at 3
+ * to 1 or more.
  */
 async function tabPart(browser, url, out, report) {
   const { context, page } = await open(browser, url, [1280, 720])
-  const got = await page.evaluate(() => ({ title: document.title, icons: [...document.querySelectorAll('link[rel~="icon"]')].map((l) => l.getAttribute('href') ?? '') }))
+  const got = await page.evaluate(() => ({ title: document.title, label: document.getElementById('view')?.getAttribute('aria-label') ?? '', icons: [...document.querySelectorAll('link[rel~="icon"]')].map((l) => l.getAttribute('href') ?? '') }))
   await context.close()
   const faults = []
   if (got.title !== TAB.title) faults.push(`the title is "${got.title}"`)
+  if (got.label !== TAB.title) faults.push(`the canvas is named "${got.label}"`)
   if (got.icons.length !== 1) faults.push(`${got.icons.length} icon links`)
   const m = /^data:image\/png;base64,([A-Za-z0-9+/]+=*)$/.exec(got.icons[0] ?? '')
   if (!m) faults.push('the icon is no PNG as a data address')
-  const row = { title: got.title, links: got.icons.length, bytes: 0, width: 0, height: 0, strips: [], faults }
+  const row = { title: got.title, label: got.label, links: got.icons.length, bytes: 0, width: 0, height: 0, strips: [], faults }
   if (m) {
     const png = Buffer.from(m[1], 'base64')
     const meta = await sharp(png).metadata()
@@ -1453,7 +1456,7 @@ async function tabPart(browser, url, out, report) {
     })
   }
   report.tab = row
-  console.log(`${faults.length ? 'FAIL ' : 'ok   '}TAB title "${row.title}"; ${row.links} icon link, a PNG of ${row.bytes} bytes, ${row.width} by ${row.height}px; at 16px, the sign's pixels at 3 to 1 or more against the strip: ${row.strips.map((s) => `${s.colour} ${s.strong} of ${s.drawn}`).join(', ')}; enlarged 8 times: ${path.relative(process.cwd(), path.join(out, 'tab.png'))}${faults.length ? ` | ${faults.join('; ')}` : ''}`)
+  console.log(`${faults.length ? 'FAIL ' : 'ok   '}TAB title "${row.title}"; the canvas is named "${row.label}"; ${row.links} icon link, a PNG of ${row.bytes} bytes, ${row.width} by ${row.height}px; at 16px, the sign's pixels at 3 to 1 or more against the strip: ${row.strips.map((s) => `${s.colour} ${s.strong} of ${s.drawn}`).join(', ')}; enlarged 8 times: ${path.relative(process.cwd(), path.join(out, 'tab.png'))}${faults.length ? ` | ${faults.join('; ')}` : ''}`)
   return faults.length ? 1 : 0
 }
 

@@ -13,12 +13,20 @@ import { engineHash } from '../tools/lib/hashes.mjs'
  * page carries itself, as a data address in its one icon link, so the built folder gets no file for it: a dome on a
  * base with its two gold rims, no letters. It is drawn from `assets-src/tab/sign.svg` by `npm run make -- tab`, which
  * writes `assets-src/tab/sign.png` and sets the link.
+ *
+ * ONE NAME: the canvas carries the same name for a reader as the tab shows, written into the page as the title is.
  */
 
 const read = (path: string): string => readFileSync(path, 'utf8')
 const page = read('index.html')
 /** The titles a page carries, each as its text. */
 const titles = (text: string): string[] => [...text.matchAll(/<title>([^<]*)<\/title>/g)].map((m) => m[1])
+/** The canvas of a page, the element with the id view, each as its opening tag. */
+const views = (text: string): string[] => [...text.matchAll(/<canvas\b[^>]*\sid="view"[^>]*>/g)].map((m) => m[0])
+/** What a tag says for one attribute; empty where it does not carry it. */
+const said = (tag: string, name: string): string => new RegExp(`\\s${name}="([^"]*)"`).exec(tag)?.[1] ?? ''
+/** The names a page gives its canvas: what a reader hears for the picture. */
+const labels = (text: string): string[] => views(text).map((tag) => said(tag, 'aria-label'))
 /** The icon links a page carries, each as the address it names. */
 const icons = (text: string): string[] => [...text.matchAll(/<link\b[^>]*\brel=["']?(?:shortcut\s+)?icon\b[^>]*>/gi)].map((m) => /\bhref="([^"]*)"/.exec(m[0])?.[1] ?? '')
 /** The bytes a data address of a PNG carries, or none where the address is no such thing. */
@@ -79,6 +87,28 @@ describe('the tab’s title (Order 694, T1)', () => {
 
   it.skipIf(!built)('reads the same in the page that is built, where the workspace has one built of this source', () => {
     expect(titles(read(distPage))).toEqual([WORDS.name])
+  })
+})
+
+describe('the picture’s name (Order 694, one name): a reader hears for the picture what the tab says', () => {
+  it('reads Snow Globe Seasons on the canvas, written into the page itself as the title is', () => {
+    expect(labels(page)).toEqual(['Snow Globe Seasons'])
+    expect(labels(page)).toEqual(titles(page))
+    expect(labels(page)).toEqual([WORDS.name])
+    // The label is the name of a picture: without that role a reader is told nothing of it.
+    expect(views(page).map((tag) => said(tag, 'role'))).toEqual(['img'])
+  })
+
+  it('leaves the build no name to fill in: the page has no mark for one, and the build’s file fills none', () => {
+    // The name of the configuration stays what it is, for what else reads it; the page does not hang on it.
+    expect(labels(page)[0]).not.toContain('%')
+    expect(page).not.toContain('%NAME%')
+    expect(read('vite.config.ts')).not.toContain('%NAME%')
+  })
+
+  it.skipIf(!built)('reads the same in the page that is built, where the workspace has one built of this source', () => {
+    expect(labels(read(distPage))).toEqual([WORDS.name])
+    expect(read(distPage)).not.toContain('%NAME%')
   })
 })
 
