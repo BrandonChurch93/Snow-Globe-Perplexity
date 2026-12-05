@@ -218,6 +218,11 @@ const cover = pictures.get(1)
 if (!cover) stop('pictures.json lists no picture 1. Picture 1 is the cover.')
 const laid = `url(img/${cover.name}-${Math.max(...cover.widths)}.webp)`
 if (!fs.readFileSync(path.join(src, 'page.css'), 'utf8').includes(laid)) stop(`review/src/page.css does not name the cover's widest file as ${laid}. It lays that file on the film of the noscript part.`)
+// Where that film's box is no wider than 960 px, page.css lays the cover's narrower file on it. Its rule counts on a
+// file of 960 px and names it.
+const narrower = Math.min(...cover.widths)
+if (narrower !== 960) stop(`pictures.json gives the cover's narrower file ${narrower} px. review/src/page.css lays that file on the film of the noscript part where the film's box is no wider than 960 px, so the file has to be 960 px wide.`)
+if (!fs.readFileSync(path.join(src, 'page.css'), 'utf8').includes(`url(img/${cover.name}-${narrower}.webp)`)) stop(`review/src/page.css does not name the cover's narrower file as url(img/${cover.name}-${narrower}.webp). It lays that file on the film of the noscript part where the film's box is no wider than 960 px.`)
 // The cover's sizes word repeats the column's rule for a wide screen that is not tall. The two are held to each other here.
 if (!fs.readFileSync(path.join(src, 'page.css'), 'utf8').includes(COLUMN)) stop(`review/src/page.css does not hold the column's rule for a wide screen that is not tall as the build knows it:\n${COLUMN}\nThe cover's sizes word repeats that rule.`)
 

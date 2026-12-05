@@ -446,6 +446,17 @@ h1 {
   background-repeat: no-repeat;
 }
 
+/* Where that film's box is no wider than 960 px, on a screen with no more than one device pixel a CSS pixel, the
+   narrower file fills it as well. It is the file the picture under the film takes there by its sizes word, so the
+   page asks for one file of the cover and not for two. The first condition is the column up to 1008 px, the second
+   the column's rule for a wide screen that is not tall, up to the height where it gives 958 px. build.mjs holds
+   the file's name and its width. */
+@media (max-resolution: 1dppx) and (max-width: 1008px), (max-resolution: 1dppx) and (min-width: 861px) and (min-height: 520px) and (max-height: 775px) {
+  .player noscript .plain {
+    border-image-source: url(img/01-cover-960.webp);
+  }
+}
+
 .player noscript .plain::-webkit-media-controls {
   background: none;
 }
