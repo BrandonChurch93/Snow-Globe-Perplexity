@@ -66,6 +66,9 @@ function readArgs(argv) {
   }
   if (args['--page'] !== 'a' && args['--page'] !== 'b') stop('--page is a or b.')
   if (!args['--out']) stop('--out names the folder the page is built into.')
+  if (/[\u0000-\u001f\u007f]/.test(args['--out']) || /^\s|\s$/.test(path.basename(path.resolve(args['--out'])))) {
+    stop(`--out names the folder the page is built into. ${JSON.stringify(args['--out'])} is not taken: a folder's name neither begins nor ends with a blank, and holds no character that is not printed.`)
+  }
   if (args['--page'] === 'b') {
     if (args['--try-out'] || args['--film-a']) stop('Page B takes neither --try-out nor --film-a. It has no link, and its film comes from this repository.')
   } else {
@@ -98,10 +101,41 @@ function sha256Of(file) {
 }
 
 async function hold(file, film, what) {
-  const bytes = fs.statSync(file).size
+  const stat = fs.statSync(file, { throwIfNoEntry: false })
+  if (!stat) stop(`${what} is not there: ${file}`)
+  if (!stat.isFile()) stop(`${what} is not a file: ${file}`)
+  const bytes = stat.size
   if (bytes !== film.bytes) stop(`${what} has ${bytes} bytes. It is held to ${film.bytes}.`)
   const sha = await sha256Of(file)
   if (sha !== film.sha256) stop(`${what} has SHA-256 ${sha}. It is held to ${film.sha256}.`)
+}
+
+/** The bytes and the SHA-256 of a file as a commit holds it. Nothing is written. */
+function sumInCommit(commit, file) {
+  return new Promise((resolve, reject) => {
+    const git = spawn('git', ['-C', root, 'cat-file', 'blob', `${commit}:${file}`], { stdio: ['ignore', 'pipe', 'pipe'] })
+    const hash = createHash('sha256')
+    let bytes = 0
+    let said = ''
+    git.stdout.on('data', (part) => {
+      hash.update(part)
+      bytes += part.length
+    })
+    git.stderr.on('data', (part) => (said += part))
+    git.on('error', reject)
+    git.on('close', (code) => (code === 0 ? resolve({ bytes, sha256: hash.digest('hex') }) : reject(new Error(said.trim() || `git ended with ${code}`))))
+  })
+}
+
+async function holdInCommit(from, film, what) {
+  let got
+  try {
+    got = await sumInCommit(from.commit, from.from)
+  } catch (error) {
+    stop(`${what} is not in the tree and is not read from commit ${from.commit}: ${error.message}`)
+  }
+  if (got.bytes !== film.bytes) stop(`${what} has ${got.bytes} bytes in commit ${from.commit}. It is held to ${film.bytes}.`)
+  if (got.sha256 !== film.sha256) stop(`${what} has SHA-256 ${got.sha256} in commit ${from.commit}. It is held to ${film.sha256}.`)
 }
 
 function fromCommit(commit, file, to) {
@@ -166,24 +200,46 @@ if (!cover) stop('pictures.json lists no picture 1. Picture 1 is the cover.')
 const laid = `url(img/${cover.name}-${Math.max(...cover.widths)}.webp)`
 if (!fs.readFileSync(path.join(src, 'page.css'), 'utf8').includes(laid)) stop(`review/src/page.css does not name the cover's widest file as ${laid}. It lays that file on the film of the noscript part.`)
 
-if (fs.existsSync(args.out) && fs.readdirSync(args.out).length > 0) stop(`${args.out} is not empty. The page is built into an empty folder.`)
-for (const dir of ['', 'img', 'fonts', 'film']) fs.mkdirSync(path.join(args.out, dir), { recursive: true })
+// Nothing is written until every source is held and the page is composed, so a build that stops leaves nothing behind.
+// The folder first: it is not there yet, or it is an empty folder.
+let there
+try {
+  there = fs.statSync(args.out, { throwIfNoEntry: false })
+  if (there && there.isDirectory() && fs.readdirSync(args.out).length > 0) stop(`${args.out} is not empty. The page is built into an empty folder.`)
+} catch (error) {
+  stop(`${args.out} ${error.code === 'ENOTDIR' ? 'lies under a file' : `is not read (${error.code})`}. --out names a folder that is empty or not yet there.`)
+}
+if (there && !there.isDirectory()) stop(`${args.out} is a file. --out names a folder that is empty or not yet there.`)
 
-// The pictures: each source written anew as WebP in its two widths, 16 to 9, with nothing of the source's metadata.
-const webp = { quality: 84, effort: 6, smartSubsample: true }
+// The pictures: each source is there, is read as a picture, is 16 to 9 and is as wide as the widest file made of it.
 for (const picture of list.pictures) {
   const file = path.join(root, picture.source)
   if (!fs.existsSync(file)) stop(`Picture ${picture.no} is not there: ${picture.source}`)
-  const { width, height } = await sharp(file).metadata()
+  let size
+  try {
+    size = await sharp(file).metadata()
+  } catch {
+    stop(`Picture ${picture.no} is not read as a picture: ${picture.source}`)
+  }
+  const { width, height } = size
   if (Math.abs(width * 9 - height * 16) > 16) stop(`Picture ${picture.no} is ${width} by ${height}. Every picture is 16 to 9.`)
   for (const wide of picture.widths) {
     if (wide > width) stop(`Picture ${picture.no} is ${width} wide and is not made wider (${wide}).`)
-    await sharp(file)
-      .resize({ width: wide, height: Math.round((wide * 9) / 16), fit: 'cover' })
-      .webp(webp)
-      .toFile(path.join(args.out, 'img', `${picture.name}-${wide}.webp`))
   }
 }
+
+// The typeface and its license are there.
+for (const font of FONTS) {
+  if (!fs.existsSync(path.join(root, 'public', 'fonts', font))) stop(`public/fonts/${font} is not there.`)
+}
+
+// The films: each has its bytes and its sum in the place it is read from.
+const smallFrom = path.join(root, FILM_SMALL.from)
+const inTree = path.join(root, FILM_B.from)
+await hold(smallFrom, FILM_SMALL, 'The 720p copy in review/src/film')
+if (args.page === 'a') await hold(args.filmA, film, 'The film given by --film-a')
+else if (fs.existsSync(inTree)) await hold(inTree, film, "Page B's Full HD film in portfolio/")
+else await holdInCommit(FILM_B, film, "Page B's Full HD film")
 
 // The cover once more, very small and inside the page itself: it stands in the player until the cover's picture has arrived.
 // It is the one rule of the one style element in the head. The page's policy lets that element pass by the SHA-256
@@ -193,24 +249,6 @@ for (const picture of list.pictures) {
 const first = await sharp(path.join(root, cover.source)).resize({ width: 48, height: 27, fit: 'cover' }).webp({ quality: 60, effort: 6 }).toBuffer()
 const smallCopy = `.player .poster,.player noscript .plain{background-image:url(data:image/webp;base64,${first.toString('base64')})}`
 const sumOfSmallCopy = createHash('sha256').update(smallCopy, 'utf8').digest('base64')
-
-// The typeface and its license.
-for (const font of FONTS) fs.copyFileSync(path.join(root, 'public', 'fonts', font), path.join(args.out, 'fonts', font))
-
-// The films.
-const small = path.join(args.out, FILM_SMALL.path)
-fs.copyFileSync(path.join(root, FILM_SMALL.from), small)
-await hold(small, FILM_SMALL, 'The 720p copy')
-
-if (args.page === 'a') {
-  await hold(args.filmA, film, 'The film given by --film-a')
-  fs.copyFileSync(args.filmA, path.join(args.out, film.path))
-} else {
-  const inTree = path.join(root, FILM_B.from)
-  if (fs.existsSync(inTree)) fs.copyFileSync(inTree, path.join(args.out, film.path))
-  else await fromCommit(FILM_B.commit, FILM_B.from, path.join(args.out, film.path))
-}
-await hold(path.join(args.out, film.path), film, "The page's Full HD film")
 
 // The page.
 function img(no, sizes, more = '') {
@@ -351,6 +389,36 @@ const html = frame.replace(/\{\{(\w+)\}\}/g, (whole, name) => {
   if (!(name in slots)) stop(`page.html names {{${name}}}, which the build does not fill.`)
   return slots[name]
 })
+// Now the folder is written.
+try {
+  for (const dir of ['', 'img', 'fonts', 'film']) fs.mkdirSync(path.join(args.out, dir), { recursive: true })
+} catch (error) {
+  stop(error.code === 'ENOTDIR' ? `${args.out} is not made: a part of its path is a file.` : `${args.out} is not made (${error.code}).`)
+}
+
+// The pictures: each source written anew as WebP in its two widths, 16 to 9, with nothing of the source's metadata.
+const webp = { quality: 84, effort: 6, smartSubsample: true }
+for (const picture of list.pictures) {
+  for (const wide of picture.widths) {
+    await sharp(path.join(root, picture.source))
+      .resize({ width: wide, height: Math.round((wide * 9) / 16), fit: 'cover' })
+      .webp(webp)
+      .toFile(path.join(args.out, 'img', `${picture.name}-${wide}.webp`))
+  }
+}
+
+// The typeface and its license.
+for (const font of FONTS) fs.copyFileSync(path.join(root, 'public', 'fonts', font), path.join(args.out, 'fonts', font))
+
+// The films, and each copy held once more.
+const small = path.join(args.out, FILM_SMALL.path)
+fs.copyFileSync(smallFrom, small)
+await hold(small, FILM_SMALL, 'The 720p copy')
+if (args.page === 'a') fs.copyFileSync(args.filmA, path.join(args.out, film.path))
+else if (fs.existsSync(inTree)) fs.copyFileSync(inTree, path.join(args.out, film.path))
+else await fromCommit(FILM_B.commit, FILM_B.from, path.join(args.out, film.path))
+await hold(path.join(args.out, film.path), film, "The page's Full HD film")
+
 fs.writeFileSync(path.join(args.out, 'index.html'), html)
 fs.copyFileSync(path.join(src, 'page.css'), path.join(args.out, 'page.css'))
 fs.copyFileSync(path.join(src, 'page.js'), path.join(args.out, 'page.js'))
