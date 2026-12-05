@@ -159,19 +159,29 @@ h1 {
   height: 100%;
 }
 
+/* The poster's box carries the small copy of the cover that is written into the page. The picture lies on it. */
 .player .poster {
-  object-fit: cover;
+  z-index: 1;
   background-position: center;
   background-size: cover;
   background-repeat: no-repeat;
 }
 
-.player video {
-  background: rgb(var(--shade));
+.poster img {
+  height: 100%;
+  object-fit: cover;
+  transition: opacity 0.24s ease-out;
 }
 
-.player .poster {
-  z-index: 1;
+/* Set by the script while the picture is under way: the small copy stands alone, and the picture
+   comes in one step when it is whole. Without the script the picture comes as the browser draws it. */
+.poster img.held {
+  opacity: 0;
+  transition: none;
+}
+
+.player video {
+  background: rgb(var(--shade));
 }
 
 .cover {
@@ -381,6 +391,44 @@ h1 {
 
 .plain {
   z-index: 3;
+}
+
+/* The ground of the player, for a page whose script is late or does not come. The cover is the summary of a
+   details element, and a press on it shows the film that stands next to it, with the browser's own controls.
+   Until then that film is laid out and only kept out of sight: a film that is drawn for the first time at the
+   press would show the browser's loading ring for a moment, though nothing loads. The cover's picture shows
+   through that film until it plays. Where scripts are off, the film of the noscript part stands alone. */
+.ground > summary {
+  list-style: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.ground > summary::-webkit-details-marker {
+  display: none;
+}
+
+.ground[open] > summary {
+  display: none;
+}
+
+.ground + .plain {
+  visibility: hidden;
+  background: none;
+}
+
+.ground[open] + .plain {
+  visibility: visible;
+}
+
+/* A film without a picture of its own gets a grey ground from the browser. It is taken away here. */
+.ground + .plain::-webkit-media-controls {
+  background: none;
+}
+
+.player:has(noscript video) .ground,
+.player:has(noscript video) .ground + .plain {
+  display: none;
 }
 
 /* The facts row. */
@@ -778,7 +826,8 @@ figcaption {
   .mark,
   .bar,
   .pill,
-  .cover::before {
+  .cover::before,
+  .poster img {
     transition: none;
   }
 

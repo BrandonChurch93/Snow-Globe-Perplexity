@@ -5,7 +5,8 @@
 //   node review/check.mjs --page a --dir <folder> --refuse <word> --refuse <word> --try-out <address>
 //
 // 1. Every file of the folder is listed in MANIFEST.sha256 with its SHA-256, and nothing listed is missing.
-// 2. No address in the page leads outside the folder, apart from the one link on page A.
+// 2. No address in the page leads outside the folder, apart from the one link on page A. The head names an empty
+//    icon, so that the browser asks the root of the host for none. The films are named by the player alone.
 // 3. On page B the refused words stand in no file's bytes. Page A is not held to this: what is found is printed.
 // 4. No picture and no film carries a record of the tool that made it. Three stamps of the libraries that wrote the
 //    two Full HD films are let pass in those two files alone, and each is printed with its file and its place.
@@ -29,6 +30,10 @@ const FULL_HD_B = 'e9a89538ee71e6299613fff63997278aa01f39db50aebca7fe2a421de3b42
 /** The kinds of file a built page holds. Anything else fails check 4. */
 const KINDS = [/^index\.html$/, /^page\.css$/, /^page\.js$/, /^MANIFEST\.sha256$/, /^fonts\/[\w.-]+\.woff2$/, /^fonts\/OFL\.txt$/, /^img\/[\w.-]+\.webp$/, /^film\/[\w.-]+\.mp4$/]
 const TEXT = /\.(html|css|js|txt|sha256)$/
+
+/** The icon line of the head and its address, which holds its own data and is empty. Check 2 holds a page to exactly this line. */
+const ICON = 'data:,'
+const ICON_LINE = '<link rel="icon" href="data:,">'
 
 /** Names that tools leave in pictures and films. The short ones are held to their own case, so that a chance run of bytes does not read as one. */
 const TOOLS_AS_WRITTEN = ['Lavf', 'Lavc', 'libav', 'x264', 'x265', 'GPAC', 'GIMP', 'Skia', 'Exif', 'c2pa', 'jumb', 'vips', 'sharp', 'XMP_', 'iTXt', 'tEXt']
@@ -550,12 +555,14 @@ const listOf = (object) => Object.entries(object).map(([key, n]) => `${key}: ${n
   const all = addressesOf(html, read('page.css'), js)
   let inside = 0
   let inner = 0
+  let icons = 0
   const outside = []
   const distinct = new Set()
   for (const [address, where] of all) {
     if (/^data:/i.test(address)) {
       inner++
-      if (!/^data:image\/webp;base64,[A-Za-z0-9+/=]+$/.test(address) || !/style of <img>/.test(where)) miss(2, `An address that holds its own data, other than the cover's small picture: ${where}: ${address.slice(0, 60)}`)
+      if (address === ICON && where === 'index.html, href of <link>') icons++
+      else if (!/^data:image\/webp;base64,[A-Za-z0-9+/=]+$/.test(address) || !/style of <div>/.test(where)) miss(2, `An address that holds its own data, other than the cover's small picture and the head's empty icon: ${where}: ${address.slice(0, 60)}`)
       continue
     }
     if (/^[a-z][a-z0-9+.-]*:/i.test(address) || address.startsWith('//')) {
@@ -571,7 +578,14 @@ const listOf = (object) => Object.entries(object).map(([key, n]) => `${key}: ${n
       distinct.add(whole)
     }
   }
-  say(2, `${all.length} addresses stand in index.html, page.css and page.js. ${inside} are paths inside the folder and name ${distinct.size} of its files, all there. ${inner} holds its own data: the cover's small picture.`)
+  say(2, `${all.length} addresses stand in index.html, page.css and page.js. ${inside} are paths inside the folder and name ${distinct.size} of its files, all there. ${inner} hold their own data: the cover's small picture and the head's empty icon.`)
+  // The icon. A page that names none lets the browser ask the root of its host for /favicon.ico by itself, and that
+  // request leaves the folder. So the head names one that holds its own data and is empty: this line, letter for letter, once.
+  const head = /<head\b[^>]*>([\s\S]*?)<\/head>/i.exec(html)?.[1] ?? ''
+  const iconLines = [...html.matchAll(/<link\b[^>]*>/gi)].map((one) => one[0]).filter((tag) => /\srel\s*=\s*(?:"[^"]*icon[^"]*"|'[^']*icon[^']*'|[^\s"'>]*icon)/i.test(tag))
+  if (!head.includes(ICON_LINE)) miss(2, `The head lacks the icon line ${ICON_LINE}. Without it a browser asks the root of the host for /favicon.ico, and that request leaves the folder.`)
+  if (iconLines.length !== 1 || iconLines[0] !== ICON_LINE || icons !== 1) miss(2, `The page names its icon ${iconLines.length} times and holds the empty address ${icons} times in a <link>. It is to stand once, as ${ICON_LINE}.`)
+  say(2, `The head names the page's icon itself, once, as ${ICON_LINE}: an address that holds its own data and is empty. No request for an icon leaves the folder.`)
   const links = [...html.matchAll(/<a\s[^>]*>/gi)].map((one) => one[0])
   if (args.page === 'b') {
     for (const [address, where] of outside) miss(2, `An address that leads outside: ${where}: ${address}`)
@@ -584,6 +598,19 @@ const listOf = (object) => Object.entries(object).map(([key, n]) => `${key}: ${n
     else if (!/\starget="_blank"/.test(links[0]) || !/\srel="[^"]*\bnoopener\b[^"]*"/.test(links[0]) || !/\srel="[^"]*\bnoreferrer\b[^"]*"/.test(links[0])) miss(2, 'The one link does not open a tab of its own, or passes on where it came from.')
     say(2, `${outside.length} address leads outside the folder: the one link, once, to the address given. It opens a tab of its own and passes nothing on.`)
   }
+  // The film in the markup. The page plays it without its script too, so the markup names the two films itself.
+  // Each of those names is held to the player's own two, and no video element fetches or starts before a press.
+  const own = ['data-film', 'data-small'].map((name) => all.find(([, where]) => where === `index.html, ${name} of <div>`)?.[0])
+  const sources = all.filter(([, where]) => where === 'index.html, src of <source>')
+  const videos = [...html.matchAll(/<video\b[^>]*>/gi)].map((one) => one[0])
+  if (own.includes(undefined) || own[0] === own[1]) miss(2, 'The player does not name its two films.')
+  for (const [address] of sources) if (!own.includes(address)) miss(2, `A <source> names a file that is not one of the player's two films: ${address}`)
+  for (const tag of videos) {
+    if (!/\spreload="none"/.test(tag)) miss(2, `A video element does not say preload="none": ${tag}`)
+    if (/\s(?:src|autoplay)\b/i.test(tag)) miss(2, `A video element names a film itself or starts by itself: ${tag}`)
+  }
+  for (const [address, where] of all) if (/\.mp4(?:[?#]|$)/i.test(address) && !/^index\.html, (?:data-film of <div>|data-small of <div>|src of <source>)$/.test(where)) miss(2, `A film is named where the check does not expect it: ${where}: ${address}`)
+  say(2, `The markup names the film in ${own.length + sources.length} places: the player's two attributes and ${sources.length} <source> lines, for a page whose script has not come and for a browser with scripts off. Each names one of the player's two films. ${videos.length} video elements, each with preload="none"; none names a film itself or starts by itself.`)
   for (const call of ['import(', 'importScripts', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'sendBeacon', 'new Worker', 'document.cookie', 'localStorage', 'sessionStorage', 'indexedDB']) if (js.includes(call)) miss(2, `page.js holds ${call}, which the player has no use for.`)
   say(2, `page.js asks the host in ${js.split('fetch(').length - 1} place, for the film the player's own attributes name.`)
 }

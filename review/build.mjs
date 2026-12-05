@@ -147,7 +147,7 @@ for (const picture of list.pictures) {
   }
 }
 
-// The cover once more, very small and inside the page itself: it stands in the player until the poster has arrived.
+// The cover once more, very small and inside the page itself: it stands in the player until the cover's picture has arrived.
 const cover = pictures.get(1)
 const first = await sharp(path.join(root, cover.source)).resize({ width: 48, height: 27, fit: 'cover' }).webp({ quality: 60, effort: 6 }).toBuffer()
 
@@ -183,16 +183,30 @@ function img(no, sizes, more = '') {
 }
 const lazy = ' class="frame" loading="lazy" decoding="async"'
 
+// The player. Its ground works with no script at all: the cover is the summary of a details element, and a press on it
+// shows the film that stands next to it, with the browser's own controls. That film is laid out from the start and
+// only kept out of sight, so that it stands ready the moment it shows. Where page.js runs, it takes the ground away
+// and puts the button in its place.
+const mark = '<span class="mark" aria-hidden="true"><svg viewBox="0 0 28 28" focusable="false"><path d="M8 4.6v18.8L23.4 14z"/></svg></span>'
+const plain = (more = '') => `<video class="plain" controls playsinline preload="none" controlslist="nodownload"${more}><source src="${FILM_SMALL.path}" type="video/mp4" media="(max-width: 480px)"><source src="${film.path}" type="video/mp4"></video>`
+
 const player = `  <div class="player" id="player" data-state="cover" data-film="${film.path}" data-film-bytes="${film.bytes}" data-small="${FILM_SMALL.path}" data-small-bytes="${FILM_SMALL.bytes}" data-cover="${esc(words.player.cover)}" data-loading="${esc(words.player.loading)}" data-failed="${esc(words.player.failed)}">
     <video id="film" playsinline preload="none" controlslist="nodownload" aria-hidden="true" tabindex="-1"></video>
-    ${img(1, SIZES.cover, ` class="poster" style="background-image:url(data:image/webp;base64,${first.toString('base64')})" fetchpriority="high" decoding="async"`)}
-    <button class="cover" id="cover" type="button">
-      <span class="mark" aria-hidden="true"><svg viewBox="0 0 28 28" focusable="false"><path d="M8 4.6v18.8L23.4 14z"/></svg></span>
+    <div class="poster" style="background-image:url(data:image/webp;base64,${first.toString('base64')})">${img(1, SIZES.cover, ' id="poster" fetchpriority="high" decoding="async"')}</div>
+    <details class="ground" id="ground">
+      <summary class="cover">
+        ${mark}
+        <span class="status">${esc(words.player.cover)}</span>
+      </summary>
+    </details>
+    ${plain(' id="plain"')}
+    <button class="cover" id="cover" type="button" hidden>
+      ${mark}
       <span class="status" id="status">${esc(words.player.cover)}</span>
       <span class="pill again">${esc(words.player.again)}</span>
       <span class="bar" id="bar"></span>
     </button>
-    <noscript><video class="plain" controls playsinline preload="none" controlslist="nodownload" poster="img/${cover.name}-1920.webp"><source src="${FILM_SMALL.path}" type="video/mp4" media="(max-width: 480px)"><source src="${film.path}" type="video/mp4"></video></noscript>
+    <noscript>${plain(` poster="img/${cover.name}-1920.webp"`)}</noscript>
   </div>
   <span class="hidden" id="say" role="status"></span>`
 

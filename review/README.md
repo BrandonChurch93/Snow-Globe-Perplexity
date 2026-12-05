@@ -2,7 +2,7 @@
 
 One page about how the film was made, built twice from the same source.
 
-- **Page B** is the folder `review/site/`. It is made for the owner's site. It holds no link and names no host.
+- **Page B** is the folder `review/site/`. It is made for the repository owner's own site. It holds no link and names no host.
 - **Page A** is the same page with three things more or other: one link, one foot line and its own Full HD film. They are listed in `DIFFERENCES.md`, and what only page A says stands in `src/page-a/`.
 
 Nothing here is served by a host. The built folder is the page, and this file stands outside it.
@@ -21,7 +21,7 @@ node review/build.mjs --page a --out <folder> --try-out <address> --film-a <file
 - Page A reads one file more: `--film-a`, the delivered Full HD film, which is too large for this repository. The build stops unless that file has the SHA-256 named in `src/page-a/`. `--try-out` is the address of page A's one link.
 - Run twice, a build writes the same bytes, file for file. `MANIFEST.sha256` in the built folder lists every other file of it with its SHA-256.
 
-The built folder holds `index.html`, `page.css`, `page.js`, `fonts/`, `img/`, `film/` and `MANIFEST.sha256`. Every address in it is relative, so it works under any address that ends in a slash. No script, font or picture comes from outside, and nothing counts or follows a visitor.
+The built folder holds `index.html`, `page.css`, `page.js`, `fonts/`, `img/`, `film/` and `MANIFEST.sha256`. Every address in it is relative, so it works under any address that ends in a slash. No script, font or picture comes from outside, and nothing counts or follows a visitor. The head names an icon that holds its own data and is empty (`<link rel="icon" href="data:,">`). Without that line a browser asks the root of the host for `/favicon.ico` by itself, which is a request that leaves the folder.
 
 ## Check
 
@@ -33,7 +33,7 @@ node review/check.mjs --page a --dir <folder> --refuse <word> --refuse <word> --
 It makes six checks, prints what it counted for each and ends with 1 if one fails.
 
 1. Every file of the folder is listed in `MANIFEST.sha256` with its SHA-256, and nothing listed is missing.
-2. No address in the markup, the styles or the script leads outside the folder, apart from the one link on page A.
+2. No address in the markup, the styles or the script leads outside the folder, apart from the one link on page A. Two addresses hold their own data and are let pass, each once and in its own place: the cover's small picture and the icon in the head, which is empty. A page without that icon line fails, because a browser then asks the root of the host for an icon by itself. The films are named in the markup by the player's two attributes and by `<source>` lines that repeat them, and nowhere else. Every video element says `preload="none"` and names no film itself.
 3. On page B the refused words stand in no file's bytes. They are given on the command line, so the script holds neither. It finds them in any case, as plain letters and as UTF-16, in the names of the files and in every byte, and in the text files also behind character references, percent signs and backslashes. Each match is printed with its file, its offset and the bytes around it, and in a film with the box and the sample it lies in. Page A is not held to this point: it names its maker in its foot. What is found there is printed.
 4. No picture and no film carries a record of the tool that made it: no EXIF, no XMP, no colour profile, no box or text field beyond the ones a plain film is made of, no name of a tool, no run of bytes that reads as text. Three stamps are let pass, in the two Full HD films alone, because those films are taken byte for byte: the stamp of the library that wrote the file, the stamp of the library that coded it, and the line of the picture coder. Each is printed with its file and its place. The 720p copy and the pictures carry none. Four letters that spell a short name by chance inside the coded data of a picture are printed and not failed: that data has no field for text, and a tool's record is a line of 12 characters or more that stands in a box, in a note beside a picture or in a sound sample. There it fails. The check prints how often such a chance is to be expected in a file of that size.
 5. No file is over 100 MiB. Page A's Full HD film is over it. It is the one file let pass there, held by its SHA-256 and printed, and page A's folder is held to 500 MB.
@@ -43,7 +43,7 @@ What the third check cannot see: a word inside packed data, such as the tables o
 
 ## The player
 
-Before a press nothing of the film is fetched. The cover shows the poster, and the same picture stands very small inside `index.html`, so the four globes are there with the first paint.
+Before a press nothing of the film is fetched. The cover shows the poster, and the same picture stands very small inside `index.html`, so the four globes are there with the first paint. While the poster is under way the script keeps it back, so that the small copy stands alone, and shows it in one step when it is whole and decoded. A poster that never comes whole stays away. A script that comes late does not take back a poster the browser has begun to draw. Without the script the poster comes as the browser draws it.
 
 The first press asks the host once for the film from its first byte, as a request for part of the file.
 
@@ -54,6 +54,8 @@ The first press asks the host once for the film from its first byte, as a reques
 - The browser refuses to start the film after the wait: the cover shows the play mark again, and one more press starts it.
 
 Phones (shorter side of the screen at most 480 px) and browsers that ask to save data get the 720p copy. After the cover the browser's own controls are used, without a download control. Fullscreen is hidden only where the page's frame forbids it.
+
+The film can be played without `page.js` too. In the markup the cover is the summary of a `details` element, and a press on it shows the film with the browser's own controls. A press on the play control starts it. The script takes that ground away and puts its button in the same place. If a press came before the script, the film stays as that press left it. With scripts off the film stands on the cover with the browser's own controls from the start. In these three cases a window at most 480 px wide gets the 720p copy. No line of script and no handler is written into the page, so the page works on a host whose header allows scripts from the page's own address alone (`script-src 'self'`).
 
 ## The films
 
