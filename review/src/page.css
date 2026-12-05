@@ -1,12 +1,15 @@
 /* The review page of Snow Globe Seasons. The six colors are those of the globe's own controls
    and the typeface is the globe's own, served from this folder. Nothing comes from outside. */
 
+/* The words are not drawn in another typeface while this file is under way. The head asks for it before the
+   styles. Where it is later than the first paint, the words are unseen until it comes; where it fails, or is
+   later than the browser waits (3 s in Chromium 147), the reader's own typeface is drawn. */
 @font-face {
   font-family: 'Jost';
   src: url('fonts/jost-latin-wght-normal.woff2') format('woff2');
   font-weight: 100 900;
   font-style: normal;
-  font-display: swap;
+  font-display: block;
 }
 
 :root {

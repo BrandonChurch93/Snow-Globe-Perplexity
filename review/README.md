@@ -124,7 +124,7 @@ ffmpeg -ss (F-0.5)/R -i FILM -frames:v 1 -an -map_metadata -1 -fflags +bitexact 
 | 17, 18, 19 | Iterations, row 3 | Rough cut and first build, frame 600; the finished film, frame 1260 |
 | 20 to 23 | Design system | Stills 01 to 04 under `portfolio/` |
 
-The typeface is the globe's own, `public/fonts/jost-latin-wght-normal.woff2`, copied with its license `OFL.txt`.
+The typeface is the globe's own, `public/fonts/jost-latin-wght-normal.woff2`, copied with its license `OFL.txt`. The head asks for it before the styles, and the words are not drawn in another typeface while it is under way (`font-display: block`). Measured in Chromium 147 at 1280x720: on the build machine's own line, and with every answer held to 1.6 Mbit a second and 150 ms, the file is there before the first paint; at 400 kbit a second and 400 ms the words are unseen for 0.18 s after it, at 150 kbit a second and 500 ms for 1.0 s, which is as long as another typeface stood there before, and the small copy of the cover stands alone for 3.8 s and 12.4 s on those two lines. When the file fails, the reader's own typeface is drawn at once. When the file alone is late, the words are unseen until it comes, for 3 s at most, and the reader's own typeface is drawn after that.
 
 ## What the owner's site takes
 
