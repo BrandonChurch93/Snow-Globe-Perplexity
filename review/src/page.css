@@ -501,6 +501,32 @@ h1 {
   text-wrap: balance;
 }
 
+/* Five cells of one width hold each label on one line where the row is 1027 px wide or wider. The column narrows
+   on a screen that is not tall, and there the longest label broke in two. So the row is its own measure here, and
+   not the screen: where it is narrower than 1027 px, each cell is at least 7 parts in 40 of the row wide, a cell
+   whose label needs more takes more, and what is left is shared out evenly. No cell is ever wider than the row
+   allows: on a row too narrow for all five labels the longest breaks, as before. From 1027 px each cell is a fifth
+   of the row, which is the five equal cells of the rule above. A browser that does not know such a measure keeps
+   that rule at every width. */
+@supports (container-type: inline-size) {
+  @media (min-width: 861px) {
+    .facts {
+      container-type: inline-size;
+      grid-template-columns: repeat(5, auto);
+    }
+
+    .facts li {
+      min-width: 17.5cqw;
+    }
+
+    @container (min-width: 1025px) {
+      .facts li {
+        min-width: 20cqw;
+      }
+    }
+  }
+}
+
 /* The five parts. */
 
 section.wrap {
