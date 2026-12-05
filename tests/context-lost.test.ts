@@ -1059,7 +1059,7 @@ describe('a page that asks for its own address right before its one load', () =>
  * and one line where the page is given no context at all (src/main.ts): both are read here as they are written.
  */
 describe('the words of a page that stays on its still', () => {
-  const CANNOT = 'This browser cannot draw the globe. A current Chrome, Safari, Firefox or Edge can.'
+  const CANNOT = 'This browser cannot draw the globe. Please open it in a current Chrome, Safari, Firefox or Edge.'
   const LOST = 'The globe stopped drawing. Reload the page to try again.'
   const app = readFileSync('src/app/app.ts', 'utf8')
   const main = readFileSync('src/main.ts', 'utf8')
@@ -1184,7 +1184,7 @@ describe('the words of a page that stays on its still', () => {
     expect(main).toContain("  if (ui && document.documentElement.dataset.cannot === undefined) showCannot(ui, 'lost')\n")
     expect(main.match(/showCannot\(/g)).toHaveLength(2)
     expect(copy.lost).toBe('The globe stopped drawing. Reload the page to try again.')
-    expect(copy.cannot).toBe('This browser cannot draw the globe. A current Chrome, Safari, Firefox or Edge can.')
+    expect(copy.cannot).toBe('This browser cannot draw the globe. Please open it in a current Chrome, Safari, Firefox or Edge.')
   })
 
   it('the notice comes with the page: its code is in the first script, it asks for no file of its own, and its look is set on its own elements', () => {
