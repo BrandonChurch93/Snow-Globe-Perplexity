@@ -44,7 +44,7 @@ What the third check cannot see: a word inside packed data, such as the tables o
 
 ## The player
 
-Before a press nothing of the film is fetched. The cover shows the poster, and the same picture stands very small inside `index.html`, as the one rule of the style element in the head, so the four globes are there with the first paint. While the poster is under way the script keeps it back, so that the small copy stands alone, and shows it in one step when it is whole and decoded. A poster that never comes whole stays away. A script that comes late does not take back a poster the browser has begun to draw. Without the script the poster comes as the browser draws it.
+Before a press nothing of the film is fetched. The cover shows the poster, and the same picture stands very small inside `index.html`, as the one rule of the style element in the head, so the four globes are there with the first paint. While the poster is under way the script keeps it back, so that the small copy stands alone, and shows it in one step when it is whole and decoded. A poster that never comes whole stays away. A script that comes late does not take back a poster the browser has begun to draw. So the line of the head that loads the script asks for it with high priority (`fetchpriority="high"`). Measured in Chromium 147 on a host that speaks HTTP/1.1: with the attribute the browser asks for the script before the cover's picture, and without it after. A host that speaks HTTP/2 is not measured. Without the script the poster comes as the browser draws it.
 
 The first press asks the host once for the film from its first byte, as a request for part of the file.
 
