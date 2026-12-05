@@ -18,7 +18,9 @@ const roomNames = [
     ...names(/^[ \t]*struct\s+(\w+)/gm),
   ]),
 ]
-const ROOM_LIT = roomNames.reduce((src, name) => src.replace(new RegExp(`(?<![.\\w])${name}\\b`, 'g'), `${name}Lit`), ROOM_GLSL)
+const ROOM_LIT = roomNames.reduce((src, name) => src.replace(new RegExp(`(^|[^.\\w])${name}\\b`, 'g'), (_, before: string) => `${before}${name}Lit`), ROOM_GLSL)
+/** The room's text with its names made the light's own, and those names: for the test that holds the text byte for byte. */
+export const litRoom = { names: roomNames, text: ROOM_LIT } as const
 const roomLit: Record<string, THREE.IUniform> = {}
 for (const [name, holder] of Object.entries(roomUniforms)) roomLit[`${name}Lit`] = holder
 

@@ -1,5 +1,8 @@
+import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import { copy } from '../src/copy'
+import { LIGHT_FRAG_PARS, litRoom } from '../src/core/chunks/light'
+import { ROOM_GLSL } from '../src/scene/room'
 import { sentences } from '../src/ui/cannot'
 
 /**
@@ -59,5 +62,39 @@ describe('the notice parts its words into sentences without looking behind (Orde
     // And the list is no empty promise: most of these texts do part, some into many sentences.
     expect(all.filter((text) => sentences(text).length > 1).length).toBeGreaterThan(5000)
     expect(Math.max(...all.map((text) => sentences(text).length))).toBe(4)
+  })
+})
+
+/**
+ * The way the light made the room's names its own before: a name that stands behind no full stop and inside no longer
+ * name gets the ending, found by looking behind.
+ */
+const litLookingBehind = (source: string, names: readonly string[]): string => names.reduce((src, name) => src.replace(new RegExp(`(?<![.\\w])${name}\\b`, 'g'), `${name}Lit`), source)
+
+const sha256 = (bytes: Buffer): string => createHash('sha256').update(bytes).digest('hex')
+
+describe('the light makes the room’s names its own without looking behind (Order 694, N5 b)', () => {
+  it('makes the same text as before from the same source and the same names, byte for byte', () => {
+    const before = Buffer.from(litLookingBehind(ROOM_GLSL, litRoom.names), 'utf8')
+    const now = Buffer.from(litRoom.text, 'utf8')
+    expect(now.length).toBe(before.length)
+    expect(sha256(now)).toBe(sha256(before))
+    expect(now.equals(before)).toBe(true)
+  })
+
+  it('is no empty promise: the names are many, each stands in the room’s text, and each got its ending', () => {
+    expect(litRoom.names.length).toBeGreaterThan(20)
+    for (const name of litRoom.names) {
+      expect(new RegExp(`\\b${name}\\b`).test(ROOM_GLSL), name).toBe(true)
+      expect(new RegExp(`\\b${name}Lit\\b`).test(litRoom.text), name).toBe(true)
+    }
+    // The text grew by the ending, three letters, at every place where a name stood.
+    const grown = litRoom.text.length - ROOM_GLSL.length
+    expect(grown % 3).toBe(0)
+    expect(grown / 3).toBeGreaterThan(litRoom.names.length)
+  })
+
+  it('goes to the browser inside the light’s own shader text', () => {
+    expect(LIGHT_FRAG_PARS.includes(litRoom.text)).toBe(true)
   })
 })
