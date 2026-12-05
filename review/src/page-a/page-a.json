@@ -1,0 +1,15 @@
+{
+  "about": "What only page A says. Only the build of page A reads this folder. Page B is built without it.",
+  "link": {
+    "label": "Try it out",
+    "address": "given to the build by --try-out"
+  },
+  "footLine": "Made with Perplexity Computer.",
+  "film": {
+    "path": "film/snow-globe-seasons-without-prompt-1080p60.mp4",
+    "name": "Snow Globe Seasons - Without Prompt - 1920x1080.mp4",
+    "bytes": 195052741,
+    "sha256": "5a831f416c0aff1bc6061841d2174bf4d5647cf1f9f55a7b5ee8cf39f147096c",
+    "given": "by --film-a. The file is not in this repository."
+  }
+}

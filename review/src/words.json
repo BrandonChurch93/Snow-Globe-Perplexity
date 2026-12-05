@@ -1,0 +1,134 @@
+{
+  "language": "en",
+  "title": "Snow Globe Seasons: the film and how it was built",
+  "description": "One cottage under glass, four seasons, and a shake that turns each into the next. The film, and how it was built.",
+  "lineAboveHeadline": "Interactive 3D miniature · How it's made",
+  "headline": "Snow Globe Seasons",
+  "lede": "One cottage under glass, four seasons, and a shake that turns each into the next.",
+  "player": {
+    "cover": "Play the film · 1 min 17 s · with sound",
+    "loading": "Loading the film",
+    "failed": "The film did not load.",
+    "again": "Try again"
+  },
+  "facts": [
+    { "value": "1 min 17 s", "label": "running time" },
+    { "value": "21", "label": "takes in the film" },
+    { "value": "7", "label": "shakes on screen" },
+    { "value": "4", "label": "seasons in one globe" },
+    { "value": "4,608", "label": "frames, each drawn on its own" }
+  ],
+  "what": {
+    "name": "What it is",
+    "headline": "A snow globe that holds a whole year",
+    "paragraphs": [
+      "A single glass globe on a dark table. Under the dome stand a stone cottage, a street lamp, one tree and a small pond. Shake it, and the weather of the season fills the glass and the scene lands in the next one.",
+      "The film runs 1 minute 17 seconds in 21 takes, cut on the beats of its own score. It opens close on the cottage in winter, goes inside each season in turn, and ends on four globes side by side."
+    ]
+  },
+  "process": {
+    "name": "Process",
+    "headline": "How it was built",
+    "steps": [
+      {
+        "heading": "Eight pictures set the bar",
+        "paragraph": "Two pictures of each season were approved before the build began: the globe at rest and the globe in its storm. Every frame after was held against them.",
+        "pictures": [2, 3],
+        "caption": "Reference pictures, approved before the build. Not frames of the globe."
+      },
+      {
+        "heading": "A rough cut, then plain shapes",
+        "paragraph": "The film was cut first, from the approved pictures alone, to judge order and pace. Then a build in plain shapes proved the shake, the cameras and the timing.",
+        "pictures": [4, 5]
+      },
+      {
+        "heading": "Winter first, all the way",
+        "paragraph": "Winter was finished before any other season was dressed: glass that bends what stands behind it, snow at three depths, small lights that glow.",
+        "pictures": [6]
+      },
+      {
+        "heading": "Three more seasons on the same ground",
+        "paragraph": "Spring, summer and fall were built around the same cottage, lamp, tree and pond. A shake fills the dome with weather, and the next season is set down behind it.",
+        "pictures": [7]
+      },
+      {
+        "heading": "The film went inside the glass",
+        "paragraph": "A first cut kept its distance. The film was cut again in 21 takes that go close in every season, then show three globes, then four.",
+        "pictures": [8]
+      },
+      {
+        "heading": "Every frame drawn on its own",
+        "paragraph": "Each of the 4,608 frames was drawn by itself, with 24 samples and up to 128 where the picture moves fast, then joined and set to the score.",
+        "pictures": [9]
+      },
+      {
+        "heading": "A page to shake",
+        "paragraph": "The globe is also a page. It loads the whole globe before it shows it, turns under a drag, comes closer with the wheel and shakes on a press or the space bar.",
+        "pictures": [10]
+      }
+    ]
+  },
+  "iterations": {
+    "name": "Iterations",
+    "headline": "The same moments, three times",
+    "line": "Three moments of the film, each as rough cut, first build and finished frame.",
+    "captions": ["Rough cut", "First build", "Finished film"],
+    "rows": [
+      { "name": "Close on the cottage", "pictures": [11, 12, 13] },
+      { "name": "The shake", "pictures": [14, 15, 16] },
+      { "name": "Spring arrives", "pictures": [17, 18, 19] }
+    ]
+  },
+  "reasoning": {
+    "name": "Reasoning",
+    "headline": "Why it was done this way",
+    "cards": [
+      {
+        "heading": "One scene, four seasons",
+        "text": "The cottage, the lamp, the tree and the pond never move. Only the season changes, so every change reads at once."
+      },
+      {
+        "heading": "The storm is the transition",
+        "text": "A shake fills the dome with weather and the next season is set down behind it. No cut and no fade is needed."
+      },
+      {
+        "heading": "Go inside the glass",
+        "text": "The film leaves the whole globe for close takes in every season, then comes back out."
+      },
+      {
+        "heading": "Cut on the beat",
+        "text": "All 17 cuts fall on beats of the score. Each single shake lifts on one bar line and lands on the next."
+      },
+      {
+        "heading": "End on the whole year",
+        "text": "The film closes on four globes, each shaken into its next season, so it ends on all four seasons."
+      }
+    ]
+  },
+  "system": {
+    "name": "Design system",
+    "headline": "Four seasons, one set of rules",
+    "line": "Each season has its own light and its own weather. The rules under them stay the same.",
+    "seasons": [
+      { "tag": "Winter", "line": "Snow and frost, and warm light in the windows.", "picture": 20 },
+      { "tag": "Spring", "line": "Blossom and tulips, in soft pale light.", "picture": 21 },
+      { "tag": "Summer", "line": "Paper lanterns and fireflies, in gold light.", "picture": 22 },
+      { "tag": "Fall", "line": "Leaves, bats and carved faces that glow in the base.", "picture": 23 }
+    ],
+    "rules": [
+      {
+        "heading": "Color and type",
+        "text": "6 colors from the globe's own controls and one typeface, Jost, served with the page."
+      },
+      {
+        "heading": "Glass, base and table",
+        "text": "The glass bends what stands behind it. Every season brings its own base, its own air and its own litter on the table."
+      },
+      {
+        "heading": "Camera",
+        "text": "A macro lens close to the glass, a 180 degree shutter, and 24 to 128 samples for every frame."
+      }
+    ]
+  },
+  "footer": "Snow Globe Seasons. By Brandon Church."
+}

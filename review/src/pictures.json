@@ -1,0 +1,264 @@
+{
+  "about": "The 23 pictures of the review pages, numbered as in the plan. The build reads each source, writes it anew as WebP in the widths named and carries none of the source's metadata over. Frame numbers count from 0.",
+  "films": {
+    "finished": {
+      "what": "The finished film: the delivered Full HD film, the final cut without the prompt opening. It is not in this repository. Its frames were cut once on the build machine and are kept under review/src/pictures/.",
+      "name": "Snow Globe Seasons - Without Prompt - 1920x1080.mp4",
+      "bytes": 195052741,
+      "sha256": "5a831f416c0aff1bc6061841d2174bf4d5647cf1f9f55a7b5ee8cf39f147096c",
+      "framesASecond": 60,
+      "frames": 4608
+    },
+    "roughCut": {
+      "what": "The rough cut, made from the approved pictures alone",
+      "path": "out/roughcut.mp4",
+      "bytes": 18278016,
+      "commit": "681b78b8d6d53fb71289a8f140efcf51c6556023",
+      "framesASecond": 30
+    },
+    "firstBuild": {
+      "what": "The first build, in plain shapes",
+      "path": "out/preview-b.mp4",
+      "bytes": 19134961,
+      "commit": "086655549ed4f3fdfb4fdd200fa5e6d5b624f37c",
+      "framesASecond": 30
+    }
+  },
+  "pictures": [
+    {
+      "no": 1,
+      "name": "01-cover",
+      "place": "Cover of the player",
+      "source": "portfolio/Snow Globe Seasons - Poster - 1920x1080.webp",
+      "origin": "The poster of the package: the film's last frame",
+      "widths": [960, 1920],
+      "alt": "Four snow globes stand in a row on a dark reflecting table, holding winter, spring, summer and fall."
+    },
+    {
+      "no": 2,
+      "name": "02-approved-winter-at-rest",
+      "place": "Process 1, left of the pair",
+      "source": "references/approved/winter-rest.png",
+      "origin": "A reference picture, approved before the build, at commit 3aabcbb2c04d5e5fa01e4d3fbab75772929f8dcf of November 23. Not a frame of the globe. It goes onto the page only as a copy encoded anew.",
+      "widths": [640, 1280],
+      "alt": "Reference picture: a snow globe at rest on a dark table, with a lit cottage and a snow covered tree under frosted glass."
+    },
+    {
+      "no": 3,
+      "name": "03-approved-winter-storm",
+      "place": "Process 1, right of the pair",
+      "source": "references/approved/winter-shake.png",
+      "origin": "A reference picture, approved before the build, at commit 3aabcbb2c04d5e5fa01e4d3fbab75772929f8dcf of November 23. Not a frame of the globe. It goes onto the page only as a copy encoded anew.",
+      "widths": [640, 1280],
+      "alt": "Reference picture: the same snow globe in its storm, the dome full of whirling snow."
+    },
+    {
+      "no": 4,
+      "name": "04-rough-cut-opening",
+      "place": "Process 2, left of the pair",
+      "source": "review/src/pictures/rough-cut-f0060.png",
+      "origin": "The rough cut at 2.0 seconds",
+      "film": "roughCut",
+      "frame": 60,
+      "widths": [640, 960],
+      "alt": "The rough cut: an approved picture of the winter globe, marked with the name of its place in the cut."
+    },
+    {
+      "no": 5,
+      "name": "05-first-build-opening",
+      "place": "Process 2, right of the pair",
+      "source": "review/src/pictures/first-build-f0060.png",
+      "origin": "The first build at 2.0 seconds",
+      "film": "firstBuild",
+      "frame": 60,
+      "widths": [640, 960],
+      "alt": "The first build: a plain white house, a lamp and a green ball for a tree under a simple dome, with snow falling."
+    },
+    {
+      "no": 6,
+      "name": "06-winter-at-rest",
+      "place": "Process 3",
+      "source": "review/src/pictures/film-f0210.png",
+      "origin": "The finished film, frame 210",
+      "film": "finished",
+      "frame": 210,
+      "widths": [640, 1280],
+      "alt": "The finished globe in winter, at rest on the dark table: frost on the glass, and inside it the lit cottage, the lamp and the snow covered tree."
+    },
+    {
+      "no": 7,
+      "name": "07-storm-spring-to-summer",
+      "place": "Process 4",
+      "source": "review/src/pictures/film-f2142.png",
+      "origin": "The finished film, frame 2142, in the storm between spring and summer",
+      "film": "finished",
+      "frame": 2142,
+      "widths": [640, 1280],
+      "alt": "A globe in the storm between spring and summer: pale gold weather whirls in the dome, with the summer scene showing behind it."
+    },
+    {
+      "no": 8,
+      "name": "08-three-globes",
+      "place": "Process 5",
+      "source": "portfolio/Snow Globe Seasons - Still 05 - Three Globes - 1920x1080.webp",
+      "origin": "Still 05 of the package",
+      "widths": [640, 1280],
+      "alt": "Three snow globes on a dark table, winter at the left, spring in the middle and summer nearest at the right, with soft lights behind."
+    },
+    {
+      "no": 9,
+      "name": "09-four-globes-one-changing",
+      "place": "Process 6",
+      "source": "review/src/pictures/film-f4350.png",
+      "origin": "The finished film, frame 4350",
+      "film": "finished",
+      "frame": 4350,
+      "widths": [640, 1280],
+      "alt": "Four globes in a row on the dark table. The second one glows pink in the middle of its change."
+    },
+    {
+      "no": 10,
+      "name": "10-the-page",
+      "place": "Process 7",
+      "source": "review/src/pictures/site-shot.png",
+      "origin": "A new shot of the globe's public site with its controls, made on the build machine on December 5, 2026: 1280 by 720, the page's own quality parameter set to high, taken after its loader had gone",
+      "widths": [640, 1280],
+      "alt": "The globe as a page in the browser: the winter globe on its dark table. Under it stand the four season buttons, the Shake button and the sound button."
+    },
+    {
+      "no": 11,
+      "name": "11-cottage-rough-cut",
+      "place": "Iterations, row 1, rough cut",
+      "source": "review/src/pictures/rough-cut-f1740.png",
+      "origin": "The rough cut at 58.0 seconds",
+      "film": "roughCut",
+      "frame": 1740,
+      "widths": [640, 960],
+      "alt": "Rough cut: an approved picture, close on the stone cottage with lights along its roof and the tree beside it."
+    },
+    {
+      "no": 12,
+      "name": "12-cottage-first-build",
+      "place": "Iterations, row 1, first build",
+      "source": "review/src/pictures/first-build-f1740.png",
+      "origin": "The first build at 58.0 seconds",
+      "film": "firstBuild",
+      "frame": 1740,
+      "widths": [640, 960],
+      "alt": "First build: close on a plain block for the house, a lamp and a bare trunk, in falling snow."
+    },
+    {
+      "no": 13,
+      "name": "13-cottage-finished",
+      "place": "Iterations, row 1, finished film",
+      "source": "review/src/pictures/film-f0000.png",
+      "origin": "The finished film, frame 0",
+      "film": "finished",
+      "frame": 0,
+      "widths": [640, 1280],
+      "alt": "Finished film: close on the stone cottage in the snow, its windows lit, with the street lamp and the tree beside it."
+    },
+    {
+      "no": 14,
+      "name": "14-shake-rough-cut",
+      "place": "Iterations, row 2, rough cut",
+      "source": "review/src/pictures/rough-cut-f0324.png",
+      "origin": "The rough cut at 10.8 seconds",
+      "film": "roughCut",
+      "frame": 324,
+      "widths": [640, 960],
+      "alt": "Rough cut: the picture of the globe, blurred to stand for the shake."
+    },
+    {
+      "no": 15,
+      "name": "15-shake-first-build",
+      "place": "Iterations, row 2, first build",
+      "source": "review/src/pictures/first-build-f0324.png",
+      "origin": "The first build at 10.8 seconds",
+      "film": "firstBuild",
+      "frame": 324,
+      "widths": [640, 960],
+      "alt": "First build: a plain dome, clouded white, lifted off its brown base."
+    },
+    {
+      "no": 16,
+      "name": "16-shake-finished",
+      "place": "Iterations, row 2, finished film",
+      "source": "review/src/pictures/film-f1080.png",
+      "origin": "The finished film, frame 1080",
+      "film": "finished",
+      "frame": 1080,
+      "widths": [640, 1280],
+      "alt": "Finished film: the winter globe in its shake, the dome white with a storm of snow."
+    },
+    {
+      "no": 17,
+      "name": "17-spring-rough-cut",
+      "place": "Iterations, row 3, rough cut",
+      "source": "review/src/pictures/rough-cut-f0600.png",
+      "origin": "The rough cut at 20.0 seconds",
+      "film": "roughCut",
+      "frame": 600,
+      "widths": [640, 960],
+      "alt": "Rough cut: an approved picture of the spring globe, a cottage under a tree in pink blossom on a mossy base."
+    },
+    {
+      "no": 18,
+      "name": "18-spring-first-build",
+      "place": "Iterations, row 3, first build",
+      "source": "review/src/pictures/first-build-f0600.png",
+      "origin": "The first build at 20.0 seconds",
+      "film": "firstBuild",
+      "frame": 600,
+      "widths": [640, 960],
+      "alt": "First build: a plain dome on a green base, with a pink ball for the tree and a white block for the house."
+    },
+    {
+      "no": 19,
+      "name": "19-spring-finished",
+      "place": "Iterations, row 3, finished film",
+      "source": "review/src/pictures/film-f1260.png",
+      "origin": "The finished film, frame 1260",
+      "film": "finished",
+      "frame": 1260,
+      "widths": [640, 1280],
+      "alt": "Finished film: the globe as spring arrives, petals whirling around the cottage and the tree in blossom, on a mossy base."
+    },
+    {
+      "no": 20,
+      "name": "20-season-winter",
+      "place": "Design system, winter",
+      "source": "portfolio/Snow Globe Seasons - Still 01 - Winter Cottage Door - 1920x1080.webp",
+      "origin": "Still 01 of the package",
+      "widths": [640, 1280],
+      "alt": "Close on a snow covered stone cottage with a wreath on its wooden door, a lit street lamp beside it and snow falling."
+    },
+    {
+      "no": 21,
+      "name": "21-season-spring",
+      "place": "Design system, spring",
+      "source": "portfolio/Snow Globe Seasons - Still 02 - Spring Cottage - 1920x1080.webp",
+      "origin": "Still 02 of the package",
+      "widths": [640, 1280],
+      "alt": "The stone cottage under a tree in pink blossom, with petals in the air, tulips in the grass and rings on the pond in front."
+    },
+    {
+      "no": 22,
+      "name": "22-season-summer",
+      "place": "Design system, summer",
+      "source": "portfolio/Snow Globe Seasons - Still 03 - Summer Yard - 1920x1080.webp",
+      "origin": "Still 03 of the package",
+      "widths": [640, 1280],
+      "alt": "The cottage at dusk with a string of glowing paper lanterns running to the tree, sunflowers by a wooden fence and the pond below."
+    },
+    {
+      "no": 23,
+      "name": "23-season-fall",
+      "place": "Design system, fall",
+      "source": "portfolio/Snow Globe Seasons - Still 04 - Fall Faces - 1920x1080.webp",
+      "origin": "Still 04 of the package",
+      "widths": [640, 1280],
+      "alt": "Three carved pumpkin faces glow orange in a base of dark woven twigs, their light reflected on the table."
+    }
+  ]
+}

@@ -1,0 +1,315 @@
+#!/usr/bin/env node
+// Builds one of the two review pages of Snow Globe Seasons.
+//
+//   node review/build.mjs --page b --out review/site
+//   node review/build.mjs --page a --out <folder> --try-out <address> --film-a <file>
+//
+// Page B reads only files of this repository. Page A reads review/src/page-a/ as well, and one file more: its
+// Full HD film, given by --film-a. Run twice, each build writes the same bytes. See review/README.md.
+
+import { spawn } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import fs from 'node:fs'
+import path from 'node:path'
+import { pipeline } from 'node:stream/promises'
+import { fileURLToPath } from 'node:url'
+import sharp from 'sharp'
+
+const here = path.dirname(fileURLToPath(import.meta.url))
+const root = path.resolve(here, '..')
+const src = path.join(here, 'src')
+
+/** Page B's Full HD film: the Portfolio Video, byte for byte. Once it has left the newest tree it is read from this commit. */
+const FILM_B = {
+  path: 'film/snow-globe-seasons-1080p60.mp4',
+  from: 'portfolio/Snow Globe Seasons - Portfolio Video - 1920x1080.mp4',
+  commit: 'aa33b04b6042f802b33519d4979b43e7a71d7651',
+  bytes: 100837941,
+  sha256: 'e9a89538ee71e6299613fff63997278aa01f39db50aebca7fe2a421de3b4266e',
+}
+
+/** The 720p copy for phones, on both pages. It was made once (review/README.md) and is held to these bytes. */
+const FILM_SMALL = {
+  path: 'film/snow-globe-seasons-720p60.mp4',
+  from: 'review/src/film/snow-globe-seasons-720p60.mp4',
+  bytes: 41273846,
+  sha256: '995aeb1042c756be4daaccd7f99f9a110cc2372c14f1f41f4918664096d292b4',
+}
+
+const FONTS = ['jost-latin-wght-normal.woff2', 'OFL.txt']
+
+/** How wide a picture stands in each place, for the browser's choice between its two widths. */
+const SIZES = {
+  cover: '(max-width: 480px) calc(100vw - 28px), (max-width: 1120px) calc(100vw - 48px), 1072px',
+  step: '(max-width: 480px) calc(100vw - 56px), (max-width: 860px) calc(100vw - 76px), (max-width: 1120px) calc((100vw - 118px) * 0.5455), 547px',
+  pair: '(max-width: 480px) calc(50vw - 31px), (max-width: 860px) calc(50vw - 41px), (max-width: 1120px) calc((100vw - 118px) * 0.2727 - 3px), 271px',
+  early: '(max-width: 480px) calc(50vw - 19px), (max-width: 860px) calc(50vw - 29px), (max-width: 1120px) calc((100vw - 68px) / 3), 351px',
+  finished: '(max-width: 480px) calc(100vw - 28px), (max-width: 860px) calc(100vw - 48px), (max-width: 1120px) calc((100vw - 68px) / 3), 351px',
+  season: '(max-width: 480px) calc(100vw - 30px), (max-width: 860px) calc(100vw - 50px), (max-width: 1120px) calc(50vw - 34px), 526px',
+}
+
+function stop(message) {
+  console.error(`build: ${message}`)
+  process.exit(1)
+}
+
+function readArgs(argv) {
+  const known = ['--page', '--out', '--try-out', '--film-a']
+  const args = {}
+  for (let i = 0; i < argv.length; i += 2) {
+    if (!known.includes(argv[i])) stop(`${argv[i]} is not known. The build takes ${known.join(', ')}.`)
+    if (argv[i + 1] === undefined) stop(`${argv[i]} needs a value.`)
+    args[argv[i]] = argv[i + 1]
+  }
+  if (args['--page'] !== 'a' && args['--page'] !== 'b') stop('--page is a or b.')
+  if (!args['--out']) stop('--out names the folder the page is built into.')
+  if (args['--page'] === 'b') {
+    if (args['--try-out'] || args['--film-a']) stop('Page B takes neither --try-out nor --film-a. It has no link, and its film comes from this repository.')
+  } else {
+    if (!args['--try-out']) stop("Page A needs --try-out, the address of its one link.")
+    if (!args['--film-a']) stop('Page A needs --film-a, its Full HD film.')
+    let address
+    try {
+      address = new URL(args['--try-out'])
+    } catch {
+      stop('--try-out is not an address.')
+    }
+    if (address.protocol !== 'https:' || address.username || address.password || /[\s"'<>`]/.test(args['--try-out'])) stop('--try-out is a plain https address.')
+  }
+  return { page: args['--page'], out: path.resolve(args['--out']), tryOut: args['--try-out'], filmA: args['--film-a'] }
+}
+
+function sha256Of(file) {
+  return new Promise((resolve, reject) => {
+    const hash = createHash('sha256')
+    fs.createReadStream(file)
+      .on('data', (part) => hash.update(part))
+      .on('error', reject)
+      .on('end', () => resolve(hash.digest('hex')))
+  })
+}
+
+async function hold(file, film, what) {
+  const bytes = fs.statSync(file).size
+  if (bytes !== film.bytes) stop(`${what} has ${bytes} bytes. It is held to ${film.bytes}.`)
+  const sha = await sha256Of(file)
+  if (sha !== film.sha256) stop(`${what} has SHA-256 ${sha}. It is held to ${film.sha256}.`)
+}
+
+function fromCommit(commit, file, to) {
+  return new Promise((resolve, reject) => {
+    const git = spawn('git', ['-C', root, 'cat-file', 'blob', `${commit}:${file}`], { stdio: ['ignore', 'pipe', 'pipe'] })
+    let said = ''
+    git.stderr.on('data', (part) => (said += part))
+    const written = pipeline(git.stdout, fs.createWriteStream(to))
+    git.on('error', reject)
+    git.on('close', (code) => {
+      written.then(() => (code === 0 ? resolve() : reject(new Error(said.trim() || `git ended with ${code}`))), reject)
+    })
+  })
+}
+
+const esc = (text) => String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+
+function walk(dir, base = dir) {
+  const found = []
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name)
+    if (entry.isDirectory()) found.push(...walk(full, base))
+    else found.push(path.relative(base, full).split(path.sep).join('/'))
+  }
+  return found
+}
+
+const args = readArgs(process.argv.slice(2))
+const words = JSON.parse(fs.readFileSync(path.join(src, 'words.json'), 'utf8'))
+const list = JSON.parse(fs.readFileSync(path.join(src, 'pictures.json'), 'utf8'))
+const onlyA = args.page === 'a' ? JSON.parse(fs.readFileSync(path.join(src, 'page-a', 'page-a.json'), 'utf8')) : null
+const pictures = new Map(list.pictures.map((picture) => [picture.no, picture]))
+if (pictures.size !== 23) stop(`pictures.json lists ${pictures.size} pictures. The page has 23.`)
+
+if (fs.existsSync(args.out) && fs.readdirSync(args.out).length > 0) stop(`${args.out} is not empty. The page is built into an empty folder.`)
+for (const dir of ['', 'img', 'fonts', 'film']) fs.mkdirSync(path.join(args.out, dir), { recursive: true })
+
+// The pictures: each source written anew as WebP in its two widths, 16 to 9, with nothing of the source's metadata.
+const webp = { quality: 84, effort: 6, smartSubsample: true }
+for (const picture of list.pictures) {
+  const file = path.join(root, picture.source)
+  if (!fs.existsSync(file)) stop(`Picture ${picture.no} is not there: ${picture.source}`)
+  const { width, height } = await sharp(file).metadata()
+  if (Math.abs(width * 9 - height * 16) > 16) stop(`Picture ${picture.no} is ${width} by ${height}. Every picture is 16 to 9.`)
+  for (const wide of picture.widths) {
+    if (wide > width) stop(`Picture ${picture.no} is ${width} wide and is not made wider (${wide}).`)
+    await sharp(file)
+      .resize({ width: wide, height: Math.round((wide * 9) / 16), fit: 'cover' })
+      .webp(webp)
+      .toFile(path.join(args.out, 'img', `${picture.name}-${wide}.webp`))
+  }
+}
+
+// The cover once more, very small and inside the page itself: it stands in the player until the poster has arrived.
+const cover = pictures.get(1)
+const first = await sharp(path.join(root, cover.source)).resize({ width: 48, height: 27, fit: 'cover' }).webp({ quality: 60, effort: 6 }).toBuffer()
+
+// The typeface and its license.
+for (const font of FONTS) fs.copyFileSync(path.join(root, 'public', 'fonts', font), path.join(args.out, 'fonts', font))
+
+// The films.
+const small = path.join(args.out, FILM_SMALL.path)
+fs.copyFileSync(path.join(root, FILM_SMALL.from), small)
+await hold(small, FILM_SMALL, 'The 720p copy')
+
+let film
+if (args.page === 'a') {
+  film = onlyA.film
+  await hold(args.filmA, film, 'The film given by --film-a')
+  fs.copyFileSync(args.filmA, path.join(args.out, film.path))
+} else {
+  film = FILM_B
+  const inTree = path.join(root, FILM_B.from)
+  if (fs.existsSync(inTree)) fs.copyFileSync(inTree, path.join(args.out, film.path))
+  else await fromCommit(FILM_B.commit, FILM_B.from, path.join(args.out, film.path))
+}
+await hold(path.join(args.out, film.path), film, "The page's Full HD film")
+
+// The page.
+function img(no, sizes, more = '') {
+  const picture = pictures.get(no)
+  if (!picture) stop(`The words name picture ${no}, which pictures.json does not list.`)
+  const widths = [...picture.widths].sort((a, b) => a - b)
+  const widest = widths[widths.length - 1]
+  const set = widths.map((wide) => `img/${picture.name}-${wide}.webp ${wide}w`).join(', ')
+  return `<img${more} src="img/${picture.name}-${widest}.webp" srcset="${set}" sizes="${sizes}" width="${widest}" height="${Math.round((widest * 9) / 16)}" alt="${esc(picture.alt)}">`
+}
+const lazy = ' class="frame" loading="lazy" decoding="async"'
+
+const player = `  <div class="player" id="player" data-state="cover" data-film="${film.path}" data-film-bytes="${film.bytes}" data-small="${FILM_SMALL.path}" data-small-bytes="${FILM_SMALL.bytes}" data-cover="${esc(words.player.cover)}" data-loading="${esc(words.player.loading)}" data-failed="${esc(words.player.failed)}">
+    <video id="film" playsinline preload="none" controlslist="nodownload" aria-hidden="true" tabindex="-1"></video>
+    ${img(1, SIZES.cover, ` class="poster" style="background-image:url(data:image/webp;base64,${first.toString('base64')})" fetchpriority="high" decoding="async"`)}
+    <button class="cover" id="cover" type="button">
+      <span class="mark" aria-hidden="true"><svg viewBox="0 0 28 28" focusable="false"><path d="M8 4.6v18.8L23.4 14z"/></svg></span>
+      <span class="status" id="status">${esc(words.player.cover)}</span>
+      <span class="pill again">${esc(words.player.again)}</span>
+      <span class="bar" id="bar"></span>
+    </button>
+    <noscript><video class="plain" controls playsinline preload="none" controlslist="nodownload" poster="img/${cover.name}-1920.webp"><source src="${FILM_SMALL.path}" type="video/mp4" media="(max-width: 480px)"><source src="${film.path}" type="video/mp4"></video></noscript>
+  </div>
+  <span class="hidden" id="say" role="status"></span>`
+
+const facts = `  <ul class="facts">
+${words.facts.map((fact) => `    <li><b>${esc(fact.value)}</b><span>${esc(fact.label)}</span></li>`).join('\n')}
+  </ul>`
+
+const link = onlyA
+  ? `\n    <p class="out"><a class="pill" href="${esc(args.tryOut)}" target="_blank" rel="noopener noreferrer">${esc(onlyA.link.label)}</a></p>`
+  : ''
+const what = `<section class="wrap what">
+  <div class="narrow">
+    <p class="name">${esc(words.what.name)}</p>
+    <h2>${esc(words.what.headline)}</h2>
+${words.what.paragraphs.map((paragraph) => `    <p>${esc(paragraph)}</p>`).join('\n')}${link}
+  </div>
+</section>`
+
+function step(one) {
+  const pair = one.pictures.length === 2
+  const shown = pair
+    ? `<div class="pair">${one.pictures.map((no) => img(no, SIZES.pair, lazy)).join('')}</div>`
+    : img(one.pictures[0], SIZES.step, lazy)
+  const pic = one.caption
+    ? `<figure class="pic">${shown}<figcaption>${esc(one.caption)}</figcaption></figure>`
+    : `<div class="pic">${shown}</div>`
+  return `    <li class="step">
+      ${pic}
+      <div><h3>${esc(one.heading)}</h3><p>${esc(one.paragraph)}</p></div>
+    </li>`
+}
+const process_ = `<section class="wrap">
+  <p class="name">${esc(words.process.name)}</p>
+  <h2>${esc(words.process.headline)}</h2>
+  <ol class="steps">
+${words.process.steps.map(step).join('\n')}
+  </ol>
+</section>`
+
+const iterations = `<section class="wrap">
+  <p class="name">${esc(words.iterations.name)}</p>
+  <h2>${esc(words.iterations.headline)}</h2>
+  <p class="narrow">${esc(words.iterations.line)}</p>
+  <div class="rows">
+${words.iterations.rows
+  .map(
+    (row) => `    <div class="row">
+      <h3>${esc(row.name)}</h3>
+      <div class="three">
+${row.pictures.map((no, at) => `        <figure>${img(no, at === 2 ? SIZES.finished : SIZES.early, lazy)}<figcaption>${esc(words.iterations.captions[at])}</figcaption></figure>`).join('\n')}
+      </div>
+    </div>`,
+  )
+  .join('\n')}
+  </div>
+</section>`
+
+const reasoning = `<section class="wrap">
+  <p class="name">${esc(words.reasoning.name)}</p>
+  <h2>${esc(words.reasoning.headline)}</h2>
+  <ul class="why">
+${words.reasoning.cards.map((card) => `    <li><h3>${esc(card.heading)}</h3><p>${esc(card.text)}</p></li>`).join('\n')}
+  </ul>
+</section>`
+
+const system = `<section class="wrap">
+  <p class="name">${esc(words.system.name)}</p>
+  <h2>${esc(words.system.headline)}</h2>
+  <p class="narrow">${esc(words.system.line)}</p>
+  <div class="seasons">
+${words.system.seasons.map((season) => `    <div class="season">${img(season.picture, SIZES.season, lazy)}<div><h3 class="tag">${esc(season.tag)}</h3><p>${esc(season.line)}</p></div></div>`).join('\n')}
+  </div>
+  <div class="rules">
+${words.system.rules.map((rule) => `    <div><h3>${esc(rule.heading)}</h3><p>${esc(rule.text)}</p></div>`).join('\n')}
+  </div>
+</section>`
+
+const foot = `<footer class="wrap foot">
+  <p>${esc(words.footer)}</p>${onlyA ? `\n  <p>${esc(onlyA.footLine)}</p>` : ''}
+</footer>`
+
+const slots = {
+  language: esc(words.language),
+  title: esc(words.title),
+  description: esc(words.description),
+  lineAboveHeadline: esc(words.lineAboveHeadline),
+  headline: esc(words.headline),
+  lede: esc(words.lede),
+  player,
+  facts,
+  what,
+  process: process_,
+  iterations,
+  reasoning,
+  system,
+  foot,
+}
+const frame = fs.readFileSync(path.join(src, 'page.html'), 'utf8')
+const html = frame.replace(/\{\{(\w+)\}\}/g, (whole, name) => {
+  if (!(name in slots)) stop(`page.html names {{${name}}}, which the build does not fill.`)
+  return slots[name]
+})
+fs.writeFileSync(path.join(args.out, 'index.html'), html)
+fs.copyFileSync(path.join(src, 'page.css'), path.join(args.out, 'page.css'))
+fs.copyFileSync(path.join(src, 'page.js'), path.join(args.out, 'page.js'))
+
+// The list of checksums: every file of the folder with its SHA-256, in the order of the paths.
+const files = walk(args.out).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+let manifest = ''
+let total = 0
+for (const file of files) {
+  manifest += `${await sha256Of(path.join(args.out, file))}  ${file}\n`
+  total += fs.statSync(path.join(args.out, file)).size
+}
+fs.writeFileSync(path.join(args.out, 'MANIFEST.sha256'), manifest)
+total += Buffer.byteLength(manifest)
+
+console.log(`build: page ${args.page.toUpperCase()} in ${args.out}`)
+console.log(`build: ${files.length + 1} files, ${total} bytes, ${list.pictures.length} pictures, Full HD film ${film.path} (${film.bytes} bytes)`)
+console.log(`build: MANIFEST.sha256 ${createHash('sha256').update(manifest).digest('hex')}`)

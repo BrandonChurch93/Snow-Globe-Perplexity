@@ -1,0 +1,112 @@
+# The review pages of Snow Globe Seasons
+
+One page about how the film was made, built twice from the same source.
+
+- **Page B** is the folder `review/site/`. It is made for the owner's site. It holds no link and names no host.
+- **Page A** is the same page with three things more or other: one link, one foot line and its own Full HD film. They are listed in `DIFFERENCES.md`, and what only page A says stands in `src/page-a/`.
+
+Nothing here is served by a host. The built folder is the page, and this file stands outside it.
+
+## Build
+
+The build needs Node 20 and sharp 0.35.5, which this repository already uses (`npm ci` at its top).
+
+```
+node review/build.mjs --page b --out review/site
+node review/build.mjs --page a --out <folder> --try-out <address> --film-a <file>
+```
+
+- `--out` names an empty folder, or one that is not there yet.
+- Page B reads only files of this repository. Its Full HD film is the Portfolio Video under `portfolio/`, byte for byte. Where that file has left the tree, the build reads the same bytes from commit `aa33b04b6042f802b33519d4979b43e7a71d7651`.
+- Page A reads one file more: `--film-a`, the delivered Full HD film, which is too large for this repository. The build stops unless that file has the SHA-256 named in `src/page-a/`. `--try-out` is the address of page A's one link.
+- Run twice, a build writes the same bytes, file for file. `MANIFEST.sha256` in the built folder lists every other file of it with its SHA-256.
+
+The built folder holds `index.html`, `page.css`, `page.js`, `fonts/`, `img/`, `film/` and `MANIFEST.sha256`. Every address in it is relative, so it works under any address that ends in a slash. No script, font or picture comes from outside, and nothing counts or follows a visitor.
+
+## Check
+
+```
+node review/check.mjs --page b --dir review/site --refuse <word> --refuse <word>
+node review/check.mjs --page a --dir <folder> --refuse <word> --refuse <word> --try-out <address>
+```
+
+It makes six checks, prints what it counted for each and ends with 1 if one fails.
+
+1. Every file of the folder is listed in `MANIFEST.sha256` with its SHA-256, and nothing listed is missing.
+2. No address in the markup, the styles or the script leads outside the folder, apart from the one link on page A.
+3. On page B the refused words stand in no file's bytes. They are given on the command line, so the script holds neither. It finds them in any case, as plain letters and as UTF-16, in the names of the files and in every byte, and in the text files also behind character references, percent signs and backslashes. Each match is printed with its file, its offset and the bytes around it, and in a film with the box and the sample it lies in. Page A is not held to this point: it names its maker in its foot. What is found there is printed.
+4. No picture and no film carries a record of the tool that made it: no EXIF, no XMP, no colour profile, no box or text field beyond the ones a plain film is made of, no name of a tool, no run of bytes that reads as text. Three stamps are let pass, in the two Full HD films alone, because those films are taken byte for byte: the stamp of the library that wrote the file, the stamp of the library that coded it, and the line of the picture coder. Each is printed with its file and its place. The 720p copy and the pictures carry none. Four letters that spell a short name by chance inside the coded data of a picture are printed and not failed: that data has no field for text, and a tool's record is a line of 12 characters or more that stands in a box, in a note beside a picture or in a sound sample. There it fails. The check prints how often such a chance is to be expected in a file of that size.
+5. No file is over 100 MiB. Page A's Full HD film is over it. It is the one file let pass there, held by its SHA-256 and printed, and page A's folder is held to 500 MB.
+6. `index.html` stands at the top.
+
+What the third check cannot see: a word inside packed data, such as the tables of the typeface.
+
+## The player
+
+Before a press nothing of the film is fetched. The cover shows the poster, and the same picture stands very small inside `index.html`, so the four globes are there with the first paint.
+
+The first press asks the host once for the film from its first byte, as a request for part of the file.
+
+- The host answers with part of the file (206): the page ends that request and gives the film's address to the video element. The film starts as soon as the browser has enough of it.
+- The host answers with the whole file (200): the page keeps reading that answer, shows the share that has arrived as a whole number, and plays the film from memory when it is complete.
+- The page cannot ask in this way: the video element gets the address as it is.
+- The film does not load: the player says so and offers to try again.
+- The browser refuses to start the film after the wait: the cover shows the play mark again, and one more press starts it.
+
+Phones (shorter side of the screen at most 480 px) and browsers that ask to save data get the 720p copy. After the cover the browser's own controls are used, without a download control. Fullscreen is hidden only where the page's frame forbids it.
+
+## The films
+
+| File of the built page | What it is |
+|---|---|
+| `film/snow-globe-seasons-1080p60.mp4` (page B) | The Portfolio Video, byte for byte: 100,837,941 bytes, SHA-256 `e9a89538ee71e6299613fff63997278aa01f39db50aebca7fe2a421de3b4266e` |
+| Page A's Full HD film | The delivered film, byte for byte. Its path, bytes and SHA-256 stand in `DIFFERENCES.md`. |
+| `film/snow-globe-seasons-720p60.mp4` (both) | The copy for phones, `src/film/snow-globe-seasons-720p60.mp4`: 41,273,846 bytes, SHA-256 `995aeb1042c756be4daaccd7f99f9a110cc2372c14f1f41f4918664096d292b4` |
+
+The 720p copy was made once, on the build machine, from the delivered Full HD film (195,052,741 bytes), with ffmpeg 8.0.1. The build does not make it, because an encode is not promised to give the same bytes on every machine. The build holds it to the bytes and the SHA-256 above. These three lines made it, with `FILM` for the delivered film:
+
+```
+ffmpeg -i FILM -map 0:v:0 -vf scale=1280:720:flags=lanczos -c:v libx264 -preset slow -b:v 4000k -g 120 -pix_fmt yuv420p -colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv -pass 1 -passlogfile p720 -an -f null /dev/null
+
+ffmpeg -i FILM -map 0:v:0 -vf scale=1280:720:flags=lanczos -c:v libx264 -preset slow -b:v 4000k -g 120 -pix_fmt yuv420p -colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv -pass 2 -passlogfile p720 -map 0:a:0 -c:a copy -bsf:v filter_units=remove_types=6 -map_metadata -1 -map_chapters -1 -fflags +bitexact -flags:v +bitexact -movflags +faststart snow-globe-seasons-720p60.mp4
+
+node -e "const fs=require('fs'),f=process.argv[1],b=fs.readFileSync(f);let n=0,i=0;while((i=b.indexOf('Lavc62.11.100',i,'latin1'))>=0){b.fill(0,i,i+13);n++}i=b.indexOf('Lavc libx264',0,'latin1');if(i>=0&&b[i-1]===12){b.fill(0,i-1,i+31);n++}fs.writeFileSync(f,b);console.log(n+' stamps blanked')" snow-globe-seasons-720p60.mp4
+```
+
+The first two are the two passes: 1280 by 720 at 60 frames a second, H.264 at about 4 megabits a second, the sound copied, the index at the front, no note of the picture coder beside the pictures. The third writes zeros over 16 stamps of the coding library: 15 in filler bytes of the copied sound and one in the name field of the picture track, 208 bytes in all. The sound decodes to the same samples as the sound of the delivered film.
+
+## The pictures
+
+`src/pictures.json` lists the 23 pictures with their origins, their widths and their alt texts. The build writes each anew as WebP in two widths, without anything of its source's metadata. It adds nothing and paints nothing.
+
+"The finished film" is the delivered Full HD film (195,052,741 bytes, SHA-256 `5a831f416c0aff1bc6061841d2174bf4d5647cf1f9f55a7b5ee8cf39f147096c`). It is not in this repository, so its frames were cut once on the build machine and are kept under `src/pictures/`. The frames of the two early films were cut the same way from files of this repository. Frames count from 0. The line that cut frame `F` of a film with `R` frames a second:
+
+```
+ffmpeg -ss (F-0.5)/R -i FILM -frames:v 1 -an -map_metadata -1 -fflags +bitexact -flags:v +bitexact frame.png
+```
+
+| No. | Place on the page | Origin |
+|---|---|---|
+| 1 | Cover of the player | `portfolio/Snow Globe Seasons - Poster - 1920x1080.webp` |
+| 2, 3 | Process 1, a pair | `references/approved/winter-rest.png` and `winter-shake.png`, commit `3aabcbb2c04d5e5fa01e4d3fbab75772929f8dcf`. Reference pictures approved before the build, not frames of the globe. They go onto the page only as copies encoded anew. |
+| 4 | Process 2, left | The rough cut, `out/roughcut.mp4` (18,278,016 bytes) at commit `681b78b8d6d53fb71289a8f140efcf51c6556023`, frame 60 of 30 a second |
+| 5 | Process 2, right | The first build, `out/preview-b.mp4` (19,134,961 bytes) at commit `086655549ed4f3fdfb4fdd200fa5e6d5b624f37c`, frame 60 of 30 a second |
+| 6 | Process 3 | The finished film, frame 210 |
+| 7 | Process 4 | The finished film, frame 2142 |
+| 8 | Process 5 | `portfolio/Snow Globe Seasons - Still 05 - Three Globes - 1920x1080.webp` |
+| 9 | Process 6 | The finished film, frame 4350 |
+| 10 | Process 7 | A new shot of the globe's public site with its controls, made on the build machine |
+| 11, 12, 13 | Iterations, row 1 | Rough cut and first build, frame 1740; the finished film, frame 0 |
+| 14, 15, 16 | Iterations, row 2 | Rough cut and first build, frame 324; the finished film, frame 1080 |
+| 17, 18, 19 | Iterations, row 3 | Rough cut and first build, frame 600; the finished film, frame 1260 |
+| 20 to 23 | Design system | Stills 01 to 04 under `portfolio/` |
+
+The typeface is the globe's own, `public/fonts/jost-latin-wght-normal.woff2`, copied with its license `OFL.txt`.
+
+## What the owner's site takes
+
+- The folder `review/site/` at a named commit, as its own build made it. A change is made in this build and brought again whole.
+- `index.html` stands at the top. No file is over 100 MiB. No file names the app host.
+- The Full HD film sits at one relative path, `film/snow-globe-seasons-1080p60.mp4`, and stands in `MANIFEST.sha256` with its SHA-256, so the site can serve its own one copy of those bytes at that path.
+- The folder can be taken in two ways: copied at the named commit as it is, or built anew at that commit, which writes the same bytes. `check.mjs` holds either against `MANIFEST.sha256`.
+- The built folder is not kept beside this source. It is committed on a branch of its own, one commit on top of the source.
