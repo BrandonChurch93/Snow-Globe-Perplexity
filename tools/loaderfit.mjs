@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // The pre-loader's fit, measured in a real browser on the built page (Order 694).
 //
-//   node tools/loaderfit.mjs [--part=sweep,fresh,stills] [--sizes=1280x720,390x844] [--dist=dist] [--out=out/loaderfit]
+//   node tools/loaderfit.mjs [--part=sweep,fresh,stills,notice] [--sizes=1280x720,390x844] [--dist=dist] [--out=out/loaderfit]
 //
 // What it holds, for every window it is led through:
 //   meet     text boxes of the loader that meet the arc round the glass (and so the glass in it) or the base   (0)
@@ -26,7 +26,13 @@
 //   fresh    at each window of NAMED a fresh load with the scripts held: the boxes of the fresh load against the boxes
 //            after resizing to that window (equal within 1px), the base measured from that picture again, and the
 //            pixels of glass and base with the loader's shade on against the bare picture (no shade lies over them).
-//   stills   pictures of the windows of --stills (or of NAMED) with the measured boxes drawn on them.
+//   stills   pictures of the windows of --stills (or of NAMED) with the measured boxes drawn on them. Each still is
+//            a row as well: what it shows is counted as in the sweep, printed and written down with the rest.
+//   notice   the notice of a page that stays on its still (src/ui/cannot.ts), in both its words: a page that is given
+//            no WebGL2, and the same page in a tab that drew the globe before. Asked for by name; see `noticePart`.
+//
+// THE LAST LINE says `all rows hold` only where no row of any part that ran counted against it: no meet, no near, no
+// clip and no other fault (`failedOf`, `wordOf`). Else it says `FAILED: n rows`, and the tool ends with 1.
 //
 // Nothing is written but under --out. The page is the one in --dist: run `npm run build` first.
 import fs from 'node:fs'
@@ -365,6 +371,19 @@ const lineOf = (row) => {
   return `${`${row.w}x${row.h}`.padEnd(10)} meet ${worst(row, 'meet')} near ${worst(row, 'near')} clip ${worst(row, 'clip')} over ${worst(row, 'over')} moved ${row.moved} lines ${worst(row, 'lines')} least ${least.toFixed(2)} clear ${clear.toFixed(1)}/${row.first30.margin} base ${row.base ? `${row.base.left},${row.base.top}-${row.base.right},${row.base.bottom}` : 'NOT FOUND'} foot ${row.foot} order ${row.order}${gone.length ? ` gone ${gone.join('+')}` : ''}`
 }
 
+/** What a row of the loader counts against it: a box on glass, base or arc or inside the margin, cut or on another, a word moved, no base found, and at a window of at least 320 by 320 px a step in two lines or a word that gave way. */
+const badRow = (row) => worst(row, 'meet') + worst(row, 'near') + worst(row, 'clip') + worst(row, 'over') + (row.moved > 0.01 ? 1 : 0) + (row.base ? 0 : 1) + (row.w >= 320 && row.h >= 320 && (worst(row, 'lines') !== 1 || lineOf(row).includes(' gone ')) ? 1 : 0)
+
+/** How many of these rows of the loader count something against them. */
+export function failedOf(rows) {
+  return rows.filter((row) => badRow(row) > 0).length
+}
+
+/** The tool's last word: all rows hold only where none of them failed. */
+export function wordOf(failed) {
+  return failed ? `FAILED: ${failed} rows` : 'all rows hold'
+}
+
 /** A still of the window with the measured boxes drawn: the arc, the base as the picture has it, and every text box. */
 async function still(page, info, base, file) {
   const png = await page.screenshot()
@@ -378,6 +397,479 @@ async function still(page, info, base, file) {
   ]
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${info.w}" height="${info.h}">${marks.join('')}</svg>`
   await sharp(png).composite([{ input: Buffer.from(svg), left: 0, top: 0 }]).png().toFile(file)
+}
+
+// The notice (Order 694, N1 to N4).
+
+/** The windows at which the notice is met on a fresh load, in each of its ways of coming. */
+export const NOTICE_FRESH = sizesOf('1280x720,390x844,562x375,1280x900')
+/** The least contrast of the notice's letters against what lies behind them, and the least height of its button, px. */
+export const NOTICE = { contrast: 4.5, button: 44, letter: 12 }
+
+/** The name under which a tab keeps that it drew the globe before (src/app/lost.ts, `MEMORY`), read out of the source. */
+function memoryOfSource() {
+  return /export const MEMORY = '([^']+)'/.exec(fs.readFileSync(rel('src', 'app', 'lost.ts'), 'utf8'))?.[1] ?? ''
+}
+
+/**
+ * Set before the page's first script: a browser that gives the page no WebGL2, the tab's memory of an earlier load
+ * where the words of a stopped globe are asked for, the animation interface taken away where the row says so, and a
+ * watch that writes down at every frame how much of the loader's words and of the notice is painted (under 0: not in
+ * the page).
+ */
+const noGlobe = ({ memory, animate }) => {
+  const real = HTMLCanvasElement.prototype.getContext
+  HTMLCanvasElement.prototype.getContext = function (kind, ...rest) {
+    return kind === 'webgl2' ? null : real.call(this, kind, ...rest)
+  }
+  if (memory) {
+    try {
+      sessionStorage.setItem(memory, String(Date.now()))
+    } catch {
+      // A page without a memory says the other words, and the row fails by them.
+    }
+  }
+  if (!animate) delete Element.prototype.animate
+  // How much of a node is painted: its own opacity times that of all it stands in, 0 where it is not shown.
+  const painted = (el) => {
+    let o = 1
+    for (let e = el; e && e.nodeType === 1; e = e.parentElement) {
+      const s = getComputedStyle(e)
+      if (s.display === 'none' || (e === el && s.visibility === 'hidden')) return 0
+      o *= parseFloat(s.opacity)
+    }
+    return o
+  }
+  const seen = (window.fitFrames = [])
+  const frame = (t) => {
+    const pre = document.getElementById('pre')
+    const col = pre && !pre.hidden ? pre.querySelector('.pre-col') : null
+    const says = document.querySelector('.says')
+    seen.push([+t.toFixed(1), pre ? (col ? painted(col) : 0) : -1, says ? painted(says) : -1])
+    if (seen.length < 3000) requestAnimationFrame(frame)
+  }
+  requestAnimationFrame(frame)
+}
+
+/**
+ * What the frames of a page say of the loader's words and of the notice. A frame is [ms, words, notice]: how much of
+ * each is painted, under 0 where it is not in the page. `both` counts the frames in which both are painted at all,
+ * `most` is the most that the fainter of the two had in any frame; the times are counted from the frame in which the
+ * notice came into the page: when the loader's words began to fade, when they were out, when the notice was first seen
+ * and when it was whole, and when the loader's nodes had gone.
+ */
+export function seenTogether(frames) {
+  const shown = (v) => v > 0.004
+  const at = frames.findIndex((f) => f[2] >= 0)
+  if (at < 0) return null
+  const after = frames.slice(at)
+  const ms = (f) => (f ? Math.round(f[0] - frames[at][0]) : null)
+  let both = 0
+  let most = 0
+  for (const [, words, notice] of frames) {
+    if (shown(words) && shown(notice)) both++
+    most = Math.max(most, Math.min(Math.max(words, 0), Math.max(notice, 0)))
+  }
+  return {
+    frames: frames.length,
+    before: frames.slice(0, at).filter((f) => shown(f[1])).length,
+    both,
+    most: +most.toFixed(3),
+    fades: ms(after.find((f) => f[1] < 0.999)),
+    wordsOut: ms(after.find((f) => !shown(f[1]))),
+    comes: ms(after.find((f) => shown(f[2]))),
+    whole: ms(after.find((f) => f[2] >= 0.999)),
+    loaderGone: ms(after.find((f) => f[1] < 0)),
+  }
+}
+
+/** The relative luminance of a colour of 0 to 255 a channel (WCAG 2). */
+const luminance = (r, g, b) => {
+  const lin = (v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4)
+  return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
+}
+
+/**
+ * The contrast of letters against the picture behind them. `rgb` is the raw picture (3 bytes a pixel) with the letters
+ * out of it, `ink` the letters' colour [r, g, b, alpha], `box` where they stand. The ink lies over each pixel with its
+ * own alpha, and `least` is the contrast at the pixel where it is lowest. `lo` and `hi` are the darkest and the
+ * lightest pixel behind the letters, the mean of the three channels.
+ */
+export function contrastOn(rgb, width, height, ink, box) {
+  let least = Infinity
+  let lo = 255
+  let hi = 0
+  for (let y = Math.max(0, Math.floor(box.y)); y < Math.min(height, Math.ceil(box.b)); y++) {
+    for (let x = Math.max(0, Math.floor(box.x)); x < Math.min(width, Math.ceil(box.r)); x++) {
+      const i = (y * width + x) * 3
+      const behind = luminance(rgb[i], rgb[i + 1], rgb[i + 2])
+      const letter = luminance(...[0, 1, 2].map((k) => ink[3] * ink[k] + (1 - ink[3]) * rgb[i + k]))
+      least = Math.min(least, (Math.max(letter, behind) + 0.05) / (Math.min(letter, behind) + 0.05))
+      const level = (rgb[i] + rgb[i + 1] + rgb[i + 2]) / 3
+      lo = Math.min(lo, level)
+      hi = Math.max(hi, level)
+    }
+  }
+  return { least: Number.isFinite(least) ? +least.toFixed(2) : 0, lo: Math.round(lo), hi: Math.round(hi) }
+}
+
+/** What the page is asked of its notice, in the page: the lines of its words and its button as the browser laid them out, and what the page carries for it. */
+function noticeIn() {
+  const line = document.querySelector('.says')
+  if (!line) return null
+  const colour = (text) => {
+    const v = (/rgba?\(([^)]+)\)/.exec(text)?.[1] ?? '0,0,0,1').split(/[\s,/]+/).filter(Boolean).map(Number)
+    return [v[0], v[1], v[2], v[3] ?? 1]
+  }
+  const boxes = []
+  const pen = document.createElement('canvas').getContext('2d')
+  const words = line.querySelector('.says-words')
+  const walk = document.createTreeWalker(words ?? line, NodeFilter.SHOW_TEXT)
+  for (let t = walk.nextNode(); t; t = walk.nextNode()) {
+    if (!t.textContent.trim() || t.parentElement.closest('button')) continue
+    const s = getComputedStyle(t.parentElement)
+    const range = document.createRange()
+    range.selectNodeContents(t)
+    pen.font = `${s.fontStyle} ${s.fontWeight} ${s.fontSize} ${s.fontFamily}`
+    const ink = pen.measureText(t.textContent.trim())
+    for (const b of [...range.getClientRects()].filter((b) => b.width > 0.5 && b.height > 0.5)) {
+      // Where the letters themselves stand in the line's box, as the face draws them (the box is higher than its letters).
+      boxes.push({ word: 'says', text: t.textContent.slice(0, 18), x: b.left, y: b.top, r: b.right, b: b.bottom, px: parseFloat(s.fontSize), iy: b.top + ink.fontBoundingBoxAscent - ink.actualBoundingBoxAscent, ib: b.top + ink.fontBoundingBoxAscent + ink.actualBoundingBoxDescent, ink: colour(s.color), at: { x: b.left, y: b.top, r: b.right, b: b.bottom } })
+    }
+  }
+  const buttons = [...line.querySelectorAll('button')]
+  for (const again of buttons) {
+    const b = again.getBoundingClientRect()
+    const s = getComputedStyle(again)
+    const range = document.createRange()
+    range.selectNodeContents(again)
+    const t = range.getBoundingClientRect()
+    // The button is its whole box, rim and all; its letters are read where they stand in it.
+    boxes.push({ word: 'again', text: again.textContent, x: b.left, y: b.top, r: b.right, b: b.bottom, px: parseFloat(s.fontSize), iy: b.top, ib: b.bottom, ink: colour(s.color), at: { x: t.left, y: t.top, r: t.right, b: t.bottom } })
+  }
+  const at = line.getBoundingClientRect()
+  const sheets = [...document.querySelectorAll('style#says-css')]
+  const loaderSheet = document.getElementById('pre-css')
+  return {
+    w: innerWidth,
+    h: innerHeight,
+    boxes,
+    gone: [],
+    lines: new Set(boxes.filter((b) => b.word === 'says').map((b) => Math.round(b.y))).size,
+    words: (words ?? line).textContent,
+    floor: { x: at.left, y: at.top, r: at.right, b: at.bottom },
+    row: parseFloat(document.documentElement.style.getPropertyValue('--gb')),
+    buttons: buttons.map((b) => ({ text: b.textContent, type: b.getAttribute('type'), high: b.getBoundingClientRect().height })),
+    names: line.className,
+    role: line.getAttribute('role'),
+    styled: [line, ...line.querySelectorAll('*')].filter((el) => el.hasAttribute('style')).length,
+    painted: parseFloat(getComputedStyle(line).opacity),
+    sheet: { count: sheets.length, inHead: sheets.every((el) => el.parentElement === document.head), behindLoaders: loaderSheet ? sheets[0]?.previousElementSibling === loaderSheet : null },
+    loader: document.getElementById('pre') !== null,
+  }
+}
+
+/** A sheet of the tool's own in the page, for one photograph; '' takes it out again. */
+const toolSheet = async (page, css) => {
+  await page.evaluate((text) => {
+    document.getElementById('fit-sheet')?.remove()
+    if (!text) return
+    const el = document.createElement('style')
+    el.id = 'fit-sheet'
+    el.textContent = text
+    document.head.append(el)
+  }, css)
+  await frames(page, 2)
+}
+const rawShot = async (page, clip) => sharp(await page.screenshot(clip ? { clip } : {})).removeAlpha().raw().toBuffer({ resolveWithObject: true })
+
+/**
+ * One window of a page that shows its notice. The glass is the box of the arc's own node on the loader's page at the
+ * same window (`arc`); THE BASE IS MEASURED FROM THIS PAGE'S PICTURE, photographed at its full light with the notice
+ * out of sight. Then: the boxes of the notice's lines and of its button against glass and base, as the loader's are
+ * judged; the contrast of its letters against a photograph of what lies behind them; and the pixels of glass and base
+ * with the notice's shade against the picture without it.
+ */
+async function noticeAt(page, [w, h], { arc, letters: lettersOfLoader, told }) {
+  let base = null
+  for (let i = 0; i < 8; i++) {
+    await toolSheet(page, '#first{opacity:1!important}.says,#pre{visibility:hidden!important}')
+    const x = Math.max(0, Math.floor(arc.x - arc.r * 1.5))
+    const y = Math.max(0, Math.floor(arc.y))
+    const { data, info } = await rawShot(page, { x, y, width: Math.min(w, Math.ceil(arc.x + arc.r * 1.5)) - x, height: h - y })
+    const box = baseOf(data, info.width, info.height, arc.x - x, arc.r)
+    base = box ? { left: box.left + x, top: box.top + y, right: box.right + x, bottom: box.bottom + y } : null
+    if (base && base.right - base.left > arc.r && base.bottom > arc.y + arc.r) break
+    await new Promise((r) => setTimeout(r, 300))
+  }
+  await toolSheet(page, '')
+  const info = await page.evaluate(noticeIn)
+  if (!info) throw new Error(`no notice at ${w}x${h}`)
+  info.arc = arc
+  const got = judge(info, base)
+  // What lies behind the letters, and whether the notice's shade lies on glass or base: the page without the notice,
+  // and the page with the notice and no letters.
+  await toolSheet(page, '.says{visibility:hidden!important}')
+  const without = await rawShot(page)
+  await toolSheet(page, '.says-words,.says-again{color:transparent!important;transition:none!important}')
+  const behind = await rawShot(page)
+  await toolSheet(page, '')
+  let contrast = Infinity
+  let lo = 255
+  let hi = 0
+  for (const b of info.boxes) {
+    const c = contrastOn(behind.data, behind.info.width, behind.info.height, b.ink, b.word === 'says' ? { x: b.x, y: b.iy, r: b.r, b: b.ib } : b.at)
+    b.contrast = c.least
+    contrast = Math.min(contrast, c.least)
+    if (b.word === 'says') {
+      lo = Math.min(lo, c.lo)
+      hi = Math.max(hi, c.hi)
+    }
+  }
+  let shade = 0
+  for (let y = 0; y < behind.info.height; y++) {
+    for (let x = 0; x < behind.info.width; x++) {
+      const inGlass = Math.hypot(x + 0.5 - arc.x, y + 0.5 - arc.y) <= arc.line
+      const inBase = base && x >= base.left && x < base.right && y >= base.top && y < base.bottom
+      if (!inGlass && !inBase) continue
+      const i = (y * behind.info.width + x) * 3
+      if (Math.max(Math.abs(without.data[i] - behind.data[i]), Math.abs(without.data[i + 1] - behind.data[i + 1]), Math.abs(without.data[i + 2] - behind.data[i + 2])) > 1) shade++
+    }
+  }
+  const letters = Math.min(...info.boxes.filter((b) => b.word === 'says').map((b) => b.px))
+  return {
+    w,
+    h,
+    base,
+    ...got,
+    lines: info.lines,
+    letters: +letters.toFixed(2),
+    lettersOfLoader: lettersOfLoader === null ? null : +lettersOfLoader.toFixed(2),
+    contrast: Number.isFinite(contrast) ? contrast : 0,
+    behind: [lo, hi],
+    shade,
+    row: info.row,
+    told,
+    floor: info.floor,
+    buttons: info.buttons,
+    names: info.names,
+    role: info.role,
+    styled: info.styled,
+    words: info.words,
+    sheet: info.sheet,
+    loader: info.loader,
+    boxes: info.boxes.map((b) => ({ word: b.word, text: b.text, x: +b.x.toFixed(1), y: +b.y.toFixed(1), r: +b.r.toFixed(1), b: +b.b.toFixed(1), px: +b.px.toFixed(2), contrast: b.contrast })),
+  }
+}
+
+/** What fails in a row of the notice: `face` is false where the face's file was withheld and the words stand in the next face of this machine. */
+export function noticeFaults(row, which, face = true) {
+  const faults = []
+  if (!row.base) faults.push('no base found in the picture')
+  if (row.meet) faults.push(`${row.meet} on glass or base`)
+  if (row.near && face) faults.push(`${row.near} inside the margin`)
+  if (row.clip) faults.push(`${row.clip} cut by the window`)
+  if (row.over) faults.push(`${row.over} on each other`)
+  if (row.least < NOTICE.letter) faults.push(`a letter of ${row.least}px`)
+  if (row.lettersOfLoader !== null && face && row.letters < row.lettersOfLoader - 0.01) faults.push(`smaller than the loader's text (${row.lettersOfLoader}px)`)
+  if (row.contrast < NOTICE.contrast) faults.push(`contrast ${row.contrast}`)
+  if (row.shade) faults.push(`its shade on ${row.shade}px of glass or base`)
+  if (!Number.isFinite(row.row)) faults.push('no row on the root element')
+  else if (Math.abs(row.row - row.told) > 0.01) faults.push(`the root's row is not the one the loader is told at this window (${row.told})`)
+  else if (row.base && row.row < row.base.bottom) faults.push('the root\'s row lies over the end of the base in the picture')
+  if (Math.abs(row.floor.y - row.row - CLEAR.px) > 0.51) faults.push(`the notice's floor begins at ${row.floor.y.toFixed(1)}, not ${CLEAR.px}px under the root's row`)
+  if (row.styled) faults.push(`${row.styled} nodes with a style of their own`)
+  if (row.sheet.count !== 1 || !row.sheet.inHead || row.sheet.behindLoaders === false) faults.push('its sheet is not once in the head behind the loader\'s')
+  const want = which === 'lost' ? 1 : 0
+  if (row.buttons.length !== want) faults.push(`${row.buttons.length} buttons`)
+  for (const b of row.buttons) if (b.high < NOTICE.button - 0.01 || b.type !== 'button' || !/^\S+$/.test(b.text)) faults.push(`a button ${b.high}px high, type ${b.type}, "${b.text}"`)
+  if (/\bsays-lost\b/.test(row.names) !== (which === 'lost')) faults.push(`the other words (${row.names})`)
+  return faults
+}
+
+const noticeLine = (row) =>
+  `${`${row.w}x${row.h}`.padEnd(10)} meet ${row.meet} near ${row.near} clip ${row.clip} over ${row.over} lines ${row.lines} letters ${row.letters.toFixed(2)}${row.lettersOfLoader === null ? '' : ` (loader's ${row.lettersOfLoader.toFixed(2)})`} least ${row.least.toFixed(2)} clear ${row.clear.toFixed(1)}/${row.margin} contrast ${row.contrast.toFixed(2)} behind ${row.behind[0]}..${row.behind[1]} shade ${row.shade} root's row ${Number.isFinite(row.row) ? row.row.toFixed(1) : 'NONE'} (the loader's ${Number.isFinite(row.told) ? row.told.toFixed(1) : 'NONE'}) floor from ${row.floor.y.toFixed(1)} base ${row.base ? `${row.base.left},${row.base.top}-${row.base.right},${row.base.bottom}` : 'NOT FOUND'}${row.buttons.map((b) => ` button ${b.high.toFixed(1)} high`).join('')}`
+
+/** A still of a page that shows its notice, with the measured boxes drawn: the arc, the base as the picture has it, the notice's floor and every box of it. */
+async function noticeStill(page, row, arc, file) {
+  const png = await page.screenshot()
+  await sharp(png).png().toFile(file)
+  const margin = Math.max(CLEAR.px, arc.r * CLEAR.ofArc)
+  const base = row.base
+  const marks = [
+    `<circle cx="${arc.x}" cy="${arc.y}" r="${arc.r}" fill="none" stroke="#ffd400" stroke-width="1.5"/>`,
+    base ? `<rect x="${base.left}" y="${base.top}" width="${base.right - base.left}" height="${base.bottom - base.top}" fill="none" stroke="#ff3ea5" stroke-width="1.5"/>` : '',
+    base ? `<rect x="${base.left - margin}" y="${base.top - margin}" width="${base.right - base.left + 2 * margin}" height="${base.bottom - base.top + 2 * margin}" fill="none" stroke="#ff3ea5" stroke-width="1" stroke-dasharray="4 4"/>` : '',
+    `<rect x="${row.floor.x + 0.5}" y="${row.floor.y}" width="${row.floor.r - row.floor.x - 1}" height="${row.floor.b - row.floor.y - 0.5}" fill="none" stroke="#7dff8a" stroke-width="1" stroke-dasharray="2 5"/>`,
+    ...row.boxes.map((b) => `<rect x="${b.x}" y="${b.y}" width="${b.r - b.x}" height="${b.b - b.y}" fill="none" stroke="#38e8ff" stroke-width="1"/>`),
+  ]
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${row.w}" height="${row.h}">${marks.join('')}</svg>`
+  await sharp(png).composite([{ input: Buffer.from(svg), left: 0, top: 0 }]).png().toFile(file.replace(/\.png$/, '-boxes.png'))
+}
+
+/** A page that is given no WebGL2 and shows its notice: in a tab that drew the globe before (`lost`) or in one that never did (`cannot`). Its scripts run. */
+async function openNotice(browser, url, [w, h], which, { animate = true, reduced = false, face = true } = {}) {
+  const context = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1, reducedMotion: reduced ? 'reduce' : 'no-preference' })
+  await context.addInitScript(noGlobe, { memory: which === 'lost' ? memoryOfSource() : '', animate })
+  const page = await context.newPage()
+  const errors = []
+  page.on('pageerror', (e) => errors.push(String(e).slice(0, 200)))
+  // The face of the words withheld: they stand in the next face of the list.
+  if (!face) await page.route('**/*.woff2', (route) => route.abort())
+  await page.goto(url, { waitUntil: 'commit' })
+  await page.waitForFunction(() => document.querySelector('.says') !== null, null, { timeout: 30000 })
+  return { context, page, errors }
+}
+
+/** The notice is whole and the loader has gone: the frames say so, or the time is over and the row fails by what they say. */
+const noticeWhole = (page) =>
+  page
+    .waitForFunction(() => {
+      const last = window.fitFrames[window.fitFrames.length - 1]
+      return last && last[1] < 0 && last[2] >= 0.999
+    }, null, { timeout: 10000 })
+    .catch(() => {})
+
+/**
+ * THE NOTICE. Three kinds of rows:
+ *   COMES    a fresh load at each window of NOTICE_FRESH, for both words, as the browser is, with the animation
+ *            interface taken away, and where the visitor's system asks for less motion: by the page's own frames,
+ *            whether the loader's words and the notice were ever painted in one frame, and when each went and came.
+ *            With it the notice's sheet (once, in the head, behind the loader's, and there when the loader has gone),
+ *            and for a globe that stopped the button: one press of Tab reaches it, Enter loads the page again, and so
+ *            does a click.
+ *   NOTICE   the same fresh pages, and then one page for each of the words led through the windows by resizing (the
+ *            loader has gone by then): the boxes of its lines and its button against glass, base and window, the
+ *            least letter, the letters against the loader's text at that window, the contrast on the picture, the
+ *            notice's shade on glass or base, and the row the page's first script keeps on the root element.
+ *   NOFACE   one page for each of the words with the face's file withheld, led through the named windows and the
+ *            further phones, tablets and small squares: the words in the next face of this machine are neither cut
+ *            nor on glass or base.
+ */
+async function noticePart(browser, url, out, only, stills, report) {
+  let failed = 0
+  report.notice = { comes: [], fresh: [], led: [], noface: [] }
+  const fresh = only ? sizesOf(only) : NOTICE_FRESH
+  const led = only ? sizesOf(only) : sweepWindows()
+  const named = only ? sizesOf(only) : NAMED
+  // The loader's page with its scripts held, led beside: the arc's box and the loader's sentences at each window.
+  const held = await open(browser, url, fresh[0])
+  const glassAt = async (size) => {
+    await held.page.setViewportSize({ width: size[0], height: size[1] })
+    await frames(held.page, 2)
+    const info = await held.page.evaluate(inPage)
+    const body = info.boxes.filter((b) => b.word === 'body').map((b) => b.px)
+    // The row that place() tells the loader at this window: the notice's page keeps the same on its root element.
+    const told = await held.page.evaluate(() => parseFloat(document.getElementById('pre').style.getPropertyValue('--gb')))
+    return { arc: info.arc, letters: body.length ? Math.min(...body) : null, told }
+  }
+  const HOW = [
+    ['as the browser is', {}],
+    ['animate taken away', { animate: false }],
+    ['less motion asked', { reduced: true }],
+  ]
+  for (const which of ['cannot', 'lost']) {
+    for (const size of fresh) {
+      const key = `${size[0]}x${size[1]}`
+      const glass = await glassAt(size)
+      // The loader's page beside draws without end: at its smallest while a fresh page is timed, so that the times
+      // are the page's and not those of two pages on one machine.
+      await held.page.setViewportSize({ width: 320, height: 180 })
+      for (const [how, options] of HOW) {
+        const { context, page, errors } = await openNotice(browser, url, size, which, options)
+        // While the loader stands: the notice's sheet stands directly behind the loader's.
+        const early = await page.evaluate(() => {
+          const sheet = document.getElementById('says-css')
+          return { loaderSheet: document.getElementById('pre-css') !== null, behind: sheet?.previousElementSibling?.id ?? null }
+        })
+        await noticeWhole(page)
+        const seen = seenTogether(await page.evaluate(() => window.fitFrames)) ?? {}
+        const animateThere = await page.evaluate(() => typeof Element.prototype.animate === 'function')
+        await pictureIn(page)
+        const row = await noticeAt(page, size, glass)
+        const faults = noticeFaults(row, which)
+        if (row.loader || row.sheet.behindLoaders !== null) faults.push('the loader has not gone')
+        if (early.loaderSheet && early.behind !== 'pre-css') faults.push(`the notice's sheet stands behind ${early.behind}`)
+        if (!(seen.before > 0)) faults.push('the loader\'s words were not seen before the notice')
+        if (seen.both !== 0) faults.push(`${seen.both} frames with both`)
+        if (seen.whole === null || seen.whole === undefined) faults.push('the notice did not come whole')
+        if (animateThere !== (options.animate !== false)) faults.push('the animation interface is not as the row says')
+        const come = { which, w: size[0], h: size[1], how, ...seen, animate: animateThere, sheetBehindLoaders: early.loaderSheet ? early.behind === 'pre-css' : null, sheetAfterLoader: row.sheet }
+        // The button of a globe that stopped: the keyboard reaches it and it loads the page again; so does a click.
+        if (which === 'lost' && how === HOW[0][0]) {
+          await page.keyboard.press('Tab')
+          const focus = await page.evaluate(() => {
+            const el = document.activeElement
+            window.fitMark = 1
+            return { again: el?.classList.contains('says-again') === true, ring: el?.matches(':focus-visible') === true ? getComputedStyle(el).outlineWidth : '0px' }
+          })
+          const load = async (press) => {
+            await Promise.all([page.waitForEvent('load', { timeout: 20000 }), press()])
+            await page.waitForFunction(() => document.querySelector('.says') !== null, null, { timeout: 30000 })
+            return page.evaluate(() => window.fitMark === undefined)
+          }
+          const byEnter = await load(() => page.keyboard.press('Enter')).catch(() => false)
+          await page.evaluate(() => (window.fitMark = 1))
+          const byClick = await load(() => page.click('.says-again', { timeout: 15000 })).catch(() => false)
+          come.button = { tab: focus.again, ring: focus.ring, enter: byEnter, click: byClick }
+          if (!focus.again) faults.push('one press of Tab does not reach the button')
+          if (!(parseFloat(focus.ring) >= 2)) faults.push('the button shows no ring under the keyboard')
+          if (!byEnter) faults.push('Enter does not load the page again')
+          if (!byClick) faults.push('a click does not load the page again')
+          await noticeWhole(page)
+        }
+        if (stills && how === HOW[0][0]) await noticeStill(page, row, glass.arc, path.join(out, `notice-${which}-${key}.png`))
+        if (errors.length) faults.push(`page errors: ${errors.join(' | ')}`)
+        report.notice.comes.push(come)
+        report.notice.fresh.push({ which, how, ...row })
+        if (faults.length) failed++
+        console.log(`${faults.length ? 'FAIL ' : 'ok   '}COMES  ${which.padEnd(6)} ${key.padEnd(9)} ${how.padEnd(18)} words before ${seen.before} frames; both in ${seen.both} frames (most ${seen.most}); words fade from ${seen.fades} ms and are out at ${seen.wordsOut} ms, notice seen ${seen.comes} ms, whole ${seen.whole} ms, loader gone ${seen.loaderGone} ms; sheet behind the loader's ${come.sheetBehindLoaders}, after it ${row.sheet.count} in the head ${row.sheet.inHead}${come.button ? `; button: Tab ${come.button.tab}, ring ${come.button.ring}, Enter loads again ${come.button.enter}, click ${come.button.click}` : ''}`)
+        console.log(`${faults.length ? 'FAIL ' : 'ok   '}NOTICE ${which.padEnd(6)} ${noticeLine(row)} (fresh, ${how})${faults.length ? ` FAULTS: ${faults.join('; ')}` : ''}`)
+        await context.close()
+      }
+    }
+    // One page led through the windows by resizing, the loader gone: a turned phone, a window that is drawn out.
+    for (const [kind, windows, face] of [
+      ['led', led, true],
+      ['noface', only ? named : [...NAMED, ...MORE], false],
+    ]) {
+      const { context, page, errors } = await openNotice(browser, url, windows[0], which, { face })
+      await noticeWhole(page)
+      for (const size of windows) {
+        const glass = await glassAt(size)
+        await page.setViewportSize({ width: size[0], height: size[1] })
+        await frames(page, 2)
+        await pictureIn(page)
+        const row = await noticeAt(page, size, glass)
+        const faults = noticeFaults(row, which, face)
+        if (row.loader) faults.push('the loader has not gone')
+        report.notice[kind].push({ which, ...row })
+        if (faults.length) failed++
+        console.log(`${faults.length ? 'FAIL ' : 'ok   '}${face ? 'NOTICE' : 'NOFACE'} ${which.padEnd(6)} ${noticeLine(row)} (${face ? 'by resizing, the loader gone' : 'the face withheld'})${faults.length ? ` FAULTS: ${faults.join('; ')}` : ''}`)
+      }
+      if (errors.length) console.log('page errors:', errors)
+      await context.close()
+    }
+  }
+  await held.context.close()
+  const all = [...report.notice.fresh, ...report.notice.led]
+  const sum = (key) => all.reduce((n, r) => n + r[key], 0)
+  report.notice.sum = {
+    windows: new Set(report.notice.led.map((r) => `${r.w}x${r.h}`)).size,
+    rows: all.length,
+    meet: sum('meet'),
+    near: sum('near'),
+    clip: sum('clip'),
+    over: sum('over'),
+    shade: sum('shade'),
+    leastLetter: Math.min(...all.map((r) => r.least)),
+    leastContrast: Math.min(...all.map((r) => r.contrast)),
+    leastButton: Math.min(...all.flatMap((r) => r.buttons.map((b) => b.high))),
+    framesWithBoth: report.notice.comes.reduce((n, r) => n + (r.both ?? 1), 0),
+    noface: { rows: report.notice.noface.length, meet: report.notice.noface.reduce((n, r) => n + r.meet, 0), clip: report.notice.noface.reduce((n, r) => n + r.clip, 0), near: report.notice.noface.reduce((n, r) => n + r.near, 0) },
+  }
+  console.log(`NOTICE (both words; fresh loads and one page led by resizing): ${JSON.stringify(report.notice.sum)}`)
+  return failed
 }
 
 async function main() {
@@ -409,7 +901,7 @@ async function main() {
         const { row, states } = await measure(page, size, widest.text)
         resized.set(`${size[0]}x${size[1]}`, states)
         report.sweep.push(row)
-        const bad = worst(row, 'meet') + worst(row, 'near') + worst(row, 'clip') + worst(row, 'over') + (row.moved > 0.01 ? 1 : 0) + (row.base ? 0 : 1) + (size[0] >= 320 && size[1] >= 320 && (worst(row, 'lines') !== 1 || lineOf(row).includes(' gone ')) ? 1 : 0)
+        const bad = badRow(row)
         if (bad) failed++
         console.log(`${bad ? 'FAIL ' : 'ok   '}${lineOf(row)}`)
       }
@@ -497,16 +989,21 @@ async function main() {
           await frames(page, 2)
           await still(page, states[name], row.base, path.join(out, `fit-${size[0]}x${size[1]}-${name}.png`))
         }
-        console.log(`still ${lineOf(row)}`)
+        // A still is a row as well: what it shows is counted, and written down with the rest.
+        ;(report.stills ??= []).push(row)
+        console.log(`${failedOf([row]) ? 'FAIL ' : 'ok   '}STILL ${lineOf(row)}`)
       }
+      // The part has no word of its own: a still whose row counts a meet, a near or a clip is a row that failed.
+      failed += failedOf(report.stills ?? [])
       await context.close()
     }
+    if (parts.includes('notice')) failed += await noticePart(browser, server.url, out, only, parts.includes('stills'), report)
   } finally {
     await browser.close()
     await server.close?.()
   }
   fs.writeFileSync(path.join(out, 'loaderfit.json'), JSON.stringify(report, null, 1))
-  console.log(`${failed ? `FAILED: ${failed} windows` : 'all windows hold'}; written ${path.relative(process.cwd(), path.join(out, 'loaderfit.json'))}`)
+  console.log(`${wordOf(failed)}; written ${path.relative(process.cwd(), path.join(out, 'loaderfit.json'))}`)
   process.exit(failed ? 1 : 0)
 }
 
