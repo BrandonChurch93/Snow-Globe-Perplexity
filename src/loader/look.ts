@@ -82,11 +82,11 @@ export const WORDS = {
 } as const
 
 /**
- * The step at work, in plain words that are true of what the page does at that moment (Order 689, B8). `%s` is what it
- * works on: a season or the storm. Each stands on one line of a window 320px wide in the step's own type, the longest
- * of them at 12px (tools/loaderfit.mjs names the widest and measures it). No step names the quality level that is
- * measured or kept: a visitor is not told a grade of his own device (Order 688, B2); the step that measures it says
- * what the visitor gets from it (Order 694, W2).
+ * The step at work, in plain words that are true of what the page does at that moment (Order 689, B8). `%s` is the
+ * season it works on. Each stands on one line of a window 320px wide in the step's own type, the longest of them at
+ * 12px (tools/loaderfit.mjs names the widest and measures it). No step names the quality level that is measured or
+ * kept: a visitor is not told a grade of his own device (Order 688, B2); the step that measures it says what the
+ * visitor gets from it (Order 694, W2).
  */
 export const STEPS = {
   engine: 'Starting up',
@@ -110,10 +110,21 @@ export type StepName = keyof typeof STEPS
 /** The number as a reader is told it in words: the value of the bar (`aria-valuetext`). */
 export const valueText = (n: number): string => `${n} percent`
 
-/** A step's name as it is shown. */
+/**
+ * What the page works on between the seasons: the storm of a shake, which the picture hides while it rests
+ * (src/loader/index.ts). A visitor has not seen it yet, so no step names it (Order 694, W3): the step stands alone.
+ */
+export const UNNAMED = 'storm'
+
+/**
+ * A step's name as it is shown: the step's words, with the season it works on behind a middle dot. Where it works on
+ * nothing that has a name for the visitor, the words stand alone: no step begins with the dot, or ends in it or in a
+ * space, whatever it is given.
+ */
 export function stepText(step: StepName, what = ''): string {
-  const named = what ? what.charAt(0).toUpperCase() + what.slice(1) : ''
-  return STEPS[step].replace('%s', named).replace(/ \u00b7 $/, '')
+  const name = what.trim()
+  const named = name.toLowerCase() === UNNAMED ? '' : name.charAt(0).toUpperCase() + name.slice(1)
+  return STEPS[step].replace('%s', () => named).replace(/^[\s\u00b7]+|[\s\u00b7]+$/g, '')
 }
 
 /** How long the loader takes to go: it goes as the canvas comes in (index.html, `#view[data-live]`). */

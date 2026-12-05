@@ -1007,7 +1007,7 @@ describe('the words', () => {
     ])
     expect(stepText('engine')).toBe('Starting up')
     expect(stepText('build', 'spring')).toBe('Building Spring')
-    expect(stepText('shaders', 'storm')).toBe('Preparing the light \u00b7 Storm')
+    expect(stepText('shaders', 'storm')).toBe('Preparing the light')
     expect(stepText('textures', 'fall')).toBe('Adding detail \u00b7 Fall')
     expect(stepText('draws', 'summer')).toBe('Warming up \u00b7 Summer')
     expect(stepText('probe')).toBe('Tuning the detail to your screen')
