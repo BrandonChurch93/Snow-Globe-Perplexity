@@ -3,16 +3,17 @@ import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { copy } from '../src/copy'
 import { LEAVE_MS } from '../src/loader/host'
-import { GO_MS } from '../src/loader/look'
+import { GO_MS, SAYS } from '../src/loader/look'
 import { answer } from '../src/ui/answer'
 import { showCannot } from '../src/ui/cannot'
 
 /**
  * A script that does not come (Order 693, M4). The page's first script hears an error the browser reports of the
  * page's own module script, and answers it with the page's words over its still. That part of the script is written
- * by the build (vite.config.ts) out of src/ui/answer.ts, where the words and their looks stand a second time. These
- * tests run its text in a page made by hand. They say what the script does with such a page, and they hold the two
- * equal: its words to src/copy.ts, and what it writes to what the page's later script writes (src/ui/cannot.ts).
+ * by the build (vite.config.ts) out of src/ui/answer.ts, where the words and the names of the notice's nodes stand a
+ * second time; the look is the notice's one sheet in the head of the page (src/loader/look.ts, tests/notice.test.ts).
+ * These tests run its text in a page made by hand. They say what the script does with such a page, and they hold the
+ * two equal: its words to src/copy.ts, and what it writes to what the page's later script writes (src/ui/cannot.ts).
  * They do not say what a browser reports, lays out or paints: `npm run promises -- --only M4` asks a real browser on
  * the built page.
  */
@@ -31,13 +32,16 @@ class Part {
   kids: Kid[] = []
   parentNode: Part | null = null
   textContent = ''
+  className = ''
+  /** No script writes into these two any more; they stay, so that a look or a motion of a node's own would be seen. */
   style = { cssText: '' }
+  animated: unknown[][] = []
+  onclick: (() => void) | null = null
   attrs: Record<string, string> = {}
   dataset: Record<string, string> = {}
   hidden = false
   type = ''
   src = ''
-  animated: unknown[][] = []
   constructor(readonly tagName = '') {}
   get firstChild(): Kid | null {
     return this.kids[0] ?? null
@@ -68,9 +72,11 @@ class Part {
   }
 }
 
-/** What was written, without the empty text a script may put before the first sentence: tags, looks, names and words. */
+/** What was written, without the empty text a script may put before the first sentence: tags, names, attributes and words, a look or a motion of a node's own, and whether a press is heard. */
 const shape = (p: Kid): unknown =>
-  typeof p === 'string' ? p : { tag: p.tagName, look: p.style.cssText, attrs: p.attrs, animated: p.animated, said: p.kids.length ? p.kids.filter((k) => k !== '').map(shape) : p.textContent }
+  typeof p === 'string'
+    ? p
+    : { tag: p.tagName, name: p.className, attrs: p.attrs, look: p.style.cssText, animated: p.animated, pressed: p.onclick !== null, said: p.kids.length ? p.kids.filter((k) => k !== '').map(shape) : p.textContent }
 
 interface Opts {
   /** The loader's nodes: standing (`up`), in the page and never shown (`hidden`), on their way out (`out`), or not in the page. */
@@ -104,7 +110,9 @@ function page(o: Opts = {}) {
   const faces: unknown[][] = []
   const fonts = o.face ? [{ family: '"Jost"' }] : []
   const stills: unknown[][] = []
+  const loads: unknown[][] = []
   const win = {
+    location: { reload: (...a: unknown[]) => void loads.push(a) },
     firstStill: (o.still ?? true) ? {} : undefined,
     stillOf: o.capture ? undefined : (...a: unknown[]) => void stills.push(a),
     lastWord: undefined as undefined | null | (() => void),
@@ -130,7 +138,7 @@ function page(o: Opts = {}) {
   const tell = (e: unknown): void => {
     for (const [type, fn] of heard) if (type === 'error') fn(e)
   }
-  return { ui, pre, css, body, own, dataset, timers, heard, faces, stills, win, doc, tell, refused: () => tell({ target: own }), thrown: (filename: string) => tell({ target: win, filename }) }
+  return { ui, pre, css, body, own, dataset, timers, heard, faces, stills, loads, win, doc, tell, refused: () => tell({ target: own }), thrown: (filename: string) => tell({ target: win, filename }) }
 }
 
 /** The same page given to the page's later script (src/ui/cannot.ts): what `showCannot` writes into it. */
@@ -142,6 +150,14 @@ function later(o: Opts = {}) {
   showCannot(p.ui as unknown as HTMLElement, 'lost')
   vi.unstubAllGlobals()
   return p
+}
+
+/** A press of the one button of the line that stands in the page; `p.loads` then holds every load it asked for. */
+function press(p: ReturnType<typeof page>): void {
+  const again = (p.ui.kids[0] as Part).kids[1] as Part
+  vi.stubGlobal('location', p.win.location)
+  again.onclick?.()
+  vi.unstubAllGlobals()
 }
 
 afterEach(() => vi.unstubAllGlobals())
@@ -195,7 +211,7 @@ describe('a script that does not come: the answer of the page’s first script, 
     expect(fs.readFileSync(path.join(root, 'src/loader/host.ts'), 'utf8')).toContain('page.setTimeout(() => dropLoader(doc), LEAVE_MS + 60)')
   })
 
-  it('writes, on an error of the page’s module script, the nodes that showCannot writes into the same page: under a standing loader, with none, with no motion, with the face at hand', () => {
+  it('writes, on an error of the page’s module script, the nodes that showCannot writes into the same page: under a loader that stands or is on its way out, with one never shown, with none, with no motion, with the face at hand', () => {
     for (const o of [{}, { loader: 'none' }, { loader: 'hidden' }, { loader: 'out' }, { calm: true }, { face: true }] as Opts[]) {
       const first = page(o)
       first.refused()
@@ -208,20 +224,25 @@ describe('a script that does not come: the answer of the page’s first script, 
       expect(first.faces, note).toEqual(second.faces)
       expect(first.faces, note).toHaveLength(o.face ? 0 : 1)
       const line = first.ui.kids[0] as Part
-      const there = second.ui.kids[0] as Part
-      const foot = (o.loader ?? 'up') === 'up'
-      // Said once more, by its parts: the line and its look, the two looks inside it, and the fade of the words.
-      expect([line.tagName, line.attrs], note).toEqual(['p', { role: 'status' }])
-      expect(line.style.cssText, note).toBe(there.style.cssText)
-      expect(line.style.cssText, note).toMatch(foot ? /^position: absolute; inset: auto 0 0 0; height: 30%; / : /^position: absolute; inset: 0; /)
-      expect(line.animated, note).toEqual(there.animated)
-      expect(line.animated, note).toHaveLength(foot && !o.calm ? 1 : 0)
-      const [all, was] = [line.kids[0] as Part, there.kids[0] as Part]
-      expect([all.style.cssText, all.kids.filter((k) => typeof k !== 'string').map((k) => (k as Part).style.cssText)], note).toEqual([
-        was.style.cssText,
-        was.kids.filter((k) => typeof k !== 'string').map((k) => (k as Part).style.cssText),
-      ])
-      expect(all.style.cssText, note).not.toBe('')
+      // Said once more, by its parts. The line is a status with the names of a globe that stopped. It waits for the
+      // loader's words wherever the loader's nodes are in the page and shown, on their way out too, with or without motion.
+      const waits = o.loader === undefined || o.loader === 'out'
+      expect([line.tagName, line.attrs, line.className], note).toEqual(['p', { role: 'status' }, [SAYS.line, SAYS.lost, ...(waits ? [SAYS.wait] : [])].join(' ')])
+      expect(line.kids, note).toHaveLength(2)
+      // The words: one part for each sentence and a space between them.
+      const [all, again] = line.kids as [Part, Part]
+      expect([all.tagName, all.className, all.attrs], note).toEqual(['span', SAYS.words, {}])
+      expect(all.kids.map((k) => (typeof k === 'string' ? k : [k.tagName, k.className, k.attrs, k.textContent])), note).toEqual(copy.lost.split(/(?<=\.) /).flatMap((sentence, i) => [...(i ? [' '] : []), ['span', '', {}, sentence]]))
+      // The one button, with the one word of the page's copy: a press loads the page again, once, in either script.
+      expect([again.tagName, again.className, again.attrs, again.textContent, again.kids], note).toEqual(['button', SAYS.again, { type: 'button' }, copy.reload, []])
+      for (const p of [first, second]) {
+        expect(p.loads, note).toEqual([])
+        press(p)
+        expect(p.loads, note).toEqual([[]])
+      }
+      // No node has a look or a motion of its own: both are the sheet's.
+      const nodes = [line, all, again, ...all.kids.filter((k): k is Part => typeof k !== 'string')]
+      expect(nodes.map((n) => [n.style.cssText, n.animated]), note).toEqual(nodes.map(() => ['', []]))
     }
     expect(page().faces).toEqual([])
     const p = page()
@@ -275,9 +296,11 @@ describe('a script that does not come: the answer of the page’s first script, 
   it('speaks once: a second error writes nothing more and counts nothing more', () => {
     const p = page()
     p.refused()
+    const line = p.ui.kids[0]
     p.thrown('https://globe.test/shop/assets/main-abc.js')
     p.refused()
-    expect([p.ui.kids.length, p.timers.length, (p.ui.kids[0] as Part).animated.length]).toEqual([1, 1, 1])
+    expect([p.ui.kids.length, p.timers.length, p.faces.length]).toEqual([1, 1, 1])
+    expect(p.ui.kids[0]).toBe(line)
   })
 
   it('gives the word to the page’s script while that script starts (window.lastWord), writes the words itself where that script wrote none, and says nothing once the script has started (null)', () => {
@@ -320,6 +343,16 @@ describe('a script that does not come: the answer of the page’s first script, 
     expect(p.heard).toEqual([])
     p.refused()
     expect([p.ui.kids.length, p.dataset]).toEqual([1, {}])
+  })
+
+  it('gives its nodes the names of the notice’s sheet and no look of their own: no style text, no animation, and not the sheet’s own id (read from the script)', () => {
+    const { sheet, ...nodes } = SAYS
+    const named = [...script.matchAll(/'( ?says[\w -]*)'/g)].flatMap((m) => m[1]!.trim().split(' '))
+    expect(named).toHaveLength(5)
+    expect(new Set(named)).toEqual(new Set(Object.values(nodes)))
+    for (const word of ['.style', 'cssText', '.animate(', sheet]) expect(script, word).not.toContain(word)
+    // The one word on the button is the page's.
+    expect(/\n {8}var AGAIN = ("[^"\n]*")\n/.exec(script)?.[1]).toBe(JSON.stringify(copy.reload))
   })
 
   it('names one clock, the loader’s leaving, and starts it only on an error (read from the script)', () => {

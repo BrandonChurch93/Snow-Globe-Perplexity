@@ -570,7 +570,8 @@ describe('the script for a browser without module scripts, run in a page made by
       expect(p.ui.kids).toHaveLength(1)
       const line = p.ui.kids[0] as Part
       expect(line.attrs).toEqual({ role: 'status' })
-      expect(wordsOf(line)).toBe(copy.lost)
+      // Its words, and behind them the one button of a globe that stopped.
+      expect(line.kids.map(wordsOf)).toEqual([copy.lost, copy.reload])
       expect(p.html.attrs).toEqual({ 'data-cannot': '1' })
       // The loader is sent out, and its sheet goes with it.
       expect(p.pre.attrs['data-pre']).toBe('out')

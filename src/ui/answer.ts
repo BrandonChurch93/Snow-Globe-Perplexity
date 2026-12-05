@@ -1,15 +1,21 @@
 /**
  * The page's answer to a script that does not come (Order 693, M4), as the text of a script. The build writes it into
  * the page's first script (vite.config.ts, index.html), which is in the page itself: it is there where no other script
- * of the page is. Its words are the ones the page has for a globe that stopped (src/copy.ts, `lost`), set as
- * `showCannot` sets them (src/ui/cannot.ts), and the loader goes as it goes wherever the page stays
- * (src/loader/host.ts, `handOver`).
+ * of the page is. Its words are the ones the page has for a globe that stopped (src/copy.ts, `lost`, and `reload` on
+ * the one button), in the nodes that `showCannot` makes for them (src/ui/cannot.ts), and the loader goes as it goes
+ * wherever the page stays (src/loader/host.ts, `handOver`).
  *
- * The words and their looks stand here a second time. The build's own file cannot take them from those two files:
- * they hang on the page's config, which that file takes in another way, and this file takes nothing from any other.
+ * Their look is not here. It is the notice's one sheet, which the build writes into the head of every page behind
+ * the loader's (src/loader/look.ts, `SAYS_CSS`) and which stays when the loader's sheet goes: this script gives its
+ * nodes the names of that sheet and no style of their own. Where the loader's nodes are in the page and shown, on
+ * their way out too, the line carries the name by which the sheet holds the words back until the loader's words have
+ * gone. No timer and no animation of this script does it, so the words come in any case.
+ *
+ * The words and the names stand here a second time. The build's own file cannot take them from those files: they
+ * hang on the page's config, which that file takes in another way, and this file takes nothing from any other.
  * tests/script-lost.test.ts holds the two equal: the words to src/copy.ts, and what this script writes into a page
- * to what `showCannot` writes into the same page, node for node. How long the loader takes to go is told by the one
- * who asks (`goMs`, in milliseconds; the build has it from src/loader/look.ts).
+ * to what `showCannot` writes into the same page, node for node and name for name. How long the loader takes to go
+ * is told by the one who asks (`goMs`, in milliseconds; the build has it from src/loader/look.ts).
  *
  * What decides is an error the browser reports: of the page's own module script, which then never runs, or thrown out
  * of that script and its parts as they start. No clock runs before it: a script that is slow is waited for. Once the
@@ -23,8 +29,7 @@ export function answer(goMs: number): string {
   return `      ;(function () {
         if (!window.stillOf) return
         var WORDS = ["The globe stopped drawing.","Reload the page to try again."]
-        var LINE = "position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 0 max(28px, env(safe-area-inset-left)) 0 max(28px, env(safe-area-inset-right)); font-family: 'Jost', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif; font-size: 15px; font-weight: 400; line-height: 1.6; letter-spacing: 0.02em; text-align: center; text-wrap: balance; color: rgb(244 234 220 / 0.66); -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale"
-        var FOOT = "position: absolute; inset: auto 0 0 0; height: 30%; display: grid; place-items: center; margin: 0; padding: 0 max(28px, env(safe-area-inset-left)) 0 max(28px, env(safe-area-inset-right)); font-family: 'Jost', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif; font-size: clamp(17px, min(2.5vh, 4.4vw), 21px); font-weight: 400; line-height: 1.46; text-align: center; text-wrap: balance; color: rgb(255 242 222 / 0.86); -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale"
+        var AGAIN = "Reload"
         var said = false
         function calm() {
           try {
@@ -37,20 +42,27 @@ export function answer(goMs: number): string {
           var ui = document.getElementById('ui')
           if (!ui || document.documentElement.dataset.cannot !== undefined) return
           var pre = document.getElementById('pre')
-          var foot = !!pre && !pre.hidden && pre.dataset.pre !== 'out'
+          var wait = !!pre && !pre.hidden
           var line = document.createElement('p')
           var all = document.createElement('span')
-          line.style.cssText = foot ? FOOT : LINE
-          all.style.cssText = "max-width: 44em"
+          var again = document.createElement('button')
+          line.className = 'says says-lost' + (wait ? ' says-wait' : '')
+          all.className = 'says-words'
           line.setAttribute('role', 'status')
           for (var i = 0; i < WORDS.length; i++) {
             var part = document.createElement('span')
-            part.style.cssText = "display: inline-block"
             part.textContent = WORDS[i]
             if (i) all.appendChild(document.createTextNode(' '))
             all.appendChild(part)
           }
           line.appendChild(all)
+          again.className = 'says-again'
+          again.setAttribute('type', 'button')
+          again.textContent = AGAIN
+          again.onclick = function () {
+            window.location.reload()
+          }
+          line.appendChild(again)
           try {
             var has = false
             document.fonts.forEach(function (f) {
@@ -61,9 +73,6 @@ export function answer(goMs: number): string {
           while (ui.firstChild) ui.removeChild(ui.firstChild)
           ui.appendChild(line)
           document.documentElement.dataset.cannot = '1'
-          try {
-            if (foot && !calm()) line.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 520, delay: 380, easing: 'ease', fill: 'backwards' })
-          } catch (e) {}
         }
         function leave() {
           var pre = document.getElementById('pre')
