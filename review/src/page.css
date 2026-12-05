@@ -50,6 +50,7 @@ body {
   background: rgb(var(--shade));
   color: rgb(var(--ink) / 0.8);
   font: 400 17px/1.65 'Jost', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  text-wrap: pretty;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   -webkit-tap-highlight-color: transparent;
@@ -192,6 +193,23 @@ h1 {
 
 .cover:focus-visible {
   outline-offset: -4px;
+}
+
+/* While the film holds the keyboard, the ring stands around the player. The film's own ring would lie
+   outside the film, where the player's edge cuts it off. */
+.player video:focus-visible {
+  outline-offset: -4px;
+}
+
+@supports selector(:has(video)) {
+  .player video:focus-visible {
+    outline: none;
+  }
+
+  .player:has(video:focus-visible) {
+    outline: 2px solid rgb(var(--glow));
+    outline-offset: 3px;
+  }
 }
 
 /* A shade under the line at the foot of the cover, so that it reads over any picture.
@@ -402,6 +420,7 @@ h1 {
   font-size: 13px;
   line-height: 1.4;
   color: rgb(var(--ink) / 0.62);
+  text-wrap: balance;
 }
 
 /* The five parts. */
