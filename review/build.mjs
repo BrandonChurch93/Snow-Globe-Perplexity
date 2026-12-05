@@ -135,6 +135,29 @@ const list = JSON.parse(fs.readFileSync(path.join(src, 'pictures.json'), 'utf8')
 const onlyA = args.page === 'a' ? JSON.parse(fs.readFileSync(path.join(src, 'page-a', 'page-a.json'), 'utf8')) : null
 const pictures = new Map(list.pictures.map((picture) => [picture.no, picture]))
 if (pictures.size !== 23) stop(`pictures.json lists ${pictures.size} pictures. The page has 23.`)
+const film = args.page === 'a' ? onlyA.film : FILM_B
+if (!film || typeof film !== 'object') stop('src/page-a/page-a.json names no film.')
+
+// The shapes. The names of the pictures, their widths, and the films' paths and bytes go into the markup and into
+// paths as they are. So each kind is held to a plain shape here, before anything is written, and a value of another
+// shape stops the build and is named.
+const shown = (value) => (value === undefined ? 'nothing' : typeof value === 'number' ? String(value) : JSON.stringify(value))
+const names = new Set()
+for (const picture of list.pictures) {
+  if (typeof picture.name !== 'string' || !/^[a-z0-9-]+$/.test(picture.name)) stop(`Picture ${shown(picture.no)} has the name ${shown(picture.name)}. A picture's name is made of small letters, digits and hyphens.`)
+  if (names.has(picture.name)) stop(`Two pictures have the name ${shown(picture.name)}.`)
+  names.add(picture.name)
+  if (!Array.isArray(picture.widths) || picture.widths.length === 0) stop(`Picture ${shown(picture.no)} is listed with the widths ${shown(picture.widths)}. They are a list of whole numbers.`)
+  for (const wide of picture.widths) {
+    if (!Number.isInteger(wide) || !/^[1-9][0-9]{0,3}$/.test(String(wide))) stop(`Picture ${shown(picture.no)} is listed with the width ${shown(wide)}. A width is a whole number from 1 to 9999.`)
+  }
+  if (new Set(picture.widths).size !== picture.widths.length) stop(`Picture ${shown(picture.no)} is listed with one width twice: ${shown(picture.widths)}.`)
+}
+for (const [what, one] of [['The 720p copy', FILM_SMALL], ["The page's Full HD film", film]]) {
+  if (typeof one.path !== 'string' || !/^film\/[a-z0-9-]+\.mp4$/.test(one.path)) stop(`${what} has the path ${shown(one.path)}. A film's path is film/, a name of small letters, digits and hyphens, and .mp4.`)
+  if (!Number.isSafeInteger(one.bytes) || one.bytes < 1) stop(`${what} is listed with ${shown(one.bytes)} bytes. That is a whole number above 0.`)
+}
+if (film.path === FILM_SMALL.path) stop(`The two films have the same path, ${shown(film.path)}.`)
 
 if (fs.existsSync(args.out) && fs.readdirSync(args.out).length > 0) stop(`${args.out} is not empty. The page is built into an empty folder.`)
 for (const dir of ['', 'img', 'fonts', 'film']) fs.mkdirSync(path.join(args.out, dir), { recursive: true })
@@ -167,13 +190,10 @@ const small = path.join(args.out, FILM_SMALL.path)
 fs.copyFileSync(path.join(root, FILM_SMALL.from), small)
 await hold(small, FILM_SMALL, 'The 720p copy')
 
-let film
 if (args.page === 'a') {
-  film = onlyA.film
   await hold(args.filmA, film, 'The film given by --film-a')
   fs.copyFileSync(args.filmA, path.join(args.out, film.path))
 } else {
-  film = FILM_B
   const inTree = path.join(root, FILM_B.from)
   if (fs.existsSync(inTree)) fs.copyFileSync(inTree, path.join(args.out, film.path))
   else await fromCommit(FILM_B.commit, FILM_B.from, path.join(args.out, film.path))
