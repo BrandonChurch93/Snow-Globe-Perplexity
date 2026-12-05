@@ -566,7 +566,7 @@ export function startApp(d: AppDeps): AppBridge {
 
   canvas.style.touchAction = 'none'
   // A drag turns the view and may stir the liquid. It is handed nothing of the sound: a drag starts none (Order 689, A).
-  const hand = hearDrag(canvas, drag, { open: () => !gone && playing === 'live', stirred: stir })
+  const hand = hearDrag(canvas, drag, { open: () => !gone && playing === 'live', stirred: stir, wide: () => app.clientWidth || window.innerWidth })
   hearZoom(zoom, canvas, window, {
     // Behind a pre-loader the wheel, the two fingers and the keys move nothing before its gate opens, as no press does.
     open: () => !gone && playing === 'live' && ready && open,

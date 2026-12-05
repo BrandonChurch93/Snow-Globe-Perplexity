@@ -997,7 +997,7 @@ describe('a drag starts no sound, at any speed, on any page (Order 689, A)', () 
     const app = fs.readFileSync('src/app/app.ts', 'utf8')
     // What a drag is handed: whether it may begin, and the stir of the liquid. No listener of the
     // canvas for a pointer stands in the app beside that.
-    expect(app).toContain("hearDrag(canvas, drag, { open: () => !gone && playing === 'live', stirred: stir })")
+    expect(app).toContain("hearDrag(canvas, drag, { open: () => !gone && playing === 'live', stirred: stir, wide: () => app.clientWidth || window.innerWidth })")
     expect(app).not.toMatch(/canvas\.addEventListener\('pointer/)
     // The stir of a drag goes to the liquid and to nothing else.
     const from = app.indexOf('const stir = (s: Stir | null): void => {')

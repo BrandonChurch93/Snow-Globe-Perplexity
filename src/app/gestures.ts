@@ -7,9 +7,13 @@ const FRONT = rigOf(MOVES.wide)
 export const TOUCH = {
   turnShare: 1.15,
   /** The length, in CSS pixels, that the turn and every bar of speed of a drag are counted in, on every page (Order 689, C):
-   * the short side of a page of 1920 by 1080. A small page turns the view no further for the same way of the pointer and
-   * stirs at no slower a hand than a large one. */
+   * the short side of a page of 1920 by 1080. A small page stirs at no slower a hand than a large one, and it turns the view
+   * no further for the same way of the pointer unless it is narrower than the way to the stop (`wayShare`). */
   refPx: 1080,
+  /** The most of a page's width that the way from the front to the stop of the turn takes (Order 689, B9). On a page where
+   * the way counted in `refPx` is longer than this share of its width, a drag turns by more for each pixel (`gainOn`), so that
+   * the stop lies within a thumb's reach on a phone as it lies within a mouse's on a desk. */
+  wayShare: 0.9,
   /** The share of the way from the front to a limit of the view that a drag turns at its whole gain. From there the gain
    * falls in a straight line over the pointer's way, to nothing at the limit. */
   wholeShare: 0.5,
@@ -56,6 +60,17 @@ export const soften = (at: number, step: number, lim: number): number => {
 /** The way of the pointer, in CSS pixels, from the front to the stop of the turn: the whole part, and a tail twice as long as
  * the angle it covers would take at the whole gain. */
 export const wayToStop = (lim: number = L.orbitYawDeg): number => ((TOUCH.wholeShare + 2 * (1 - TOUCH.wholeShare)) * lim * TOUCH.refPx) / TURN
+/**
+ * The factor a drag turns by on a page `wide` CSS pixels wide (Order 689, B9). The way from the front to the stop of the
+ * turn is the smaller of `wayToStop()` and `wayShare` of the page's width, and the soft law is the same one scaled to that
+ * way: every pixel counts as this many. It is exactly 1 on a page where that share is no shorter than the way (from 783 CSS
+ * pixels wide) and where no width is given, so such a page turns as it did, to the last digit.
+ */
+export const gainOn = (wide: number): number => {
+  const full = wayToStop()
+  const way = TOUCH.wayShare * wide
+  return way > 0 && way < full ? full / way : 1
+}
 /** The most a view carries on with when it is let go, in degrees a second: what a drag at `lookBelow` gives it. A quicker
  * hand turns the view as far as a slow one while it holds, and lets it go no harder than that. */
 const CARRY = TOUCH.lookBelow * TURN
@@ -118,17 +133,20 @@ export interface Stir {
 const noRun = (): { len: number; dx: number; dy: number; peak: number; begun: boolean } => ({ len: 0, dx: 0, dy: 0, peak: 0, begun: false })
 
 /** A held drag turns the view at every speed of the hand: the same angle for the same way of the pointer, from the
- * first pixel, and the same on every page, since the way is counted in `ref`, which the page hands over as `refPx` whatever
- * its own size. Only a hand that is clearly quick (above `stirAbove` lengths of `ref` a second: 7,560 CSS pixels a second on
- * a page) feeds the liquid as well, on top of the turn and never instead of it: each move gives a small push along the way
- * the pointer went, as large as the share of `ref` it crossed. A full stir (`stirRate`) is a drag across `stirSpan` of `ref`
- * at full speed; a hold has `stirMost` stirs to give and earns one back in `stirRestSeconds`. Below `lookBelow` a run of
- * stirring is over. */
+ * first pixel, and the same on every page from 783 CSS pixels wide, since the way is counted in `ref`, which the page hands
+ * over as `refPx` whatever its own size. On a narrower page every pixel turns by more, by one factor for both axes
+ * (`gainOn`), which is taken at the press and held to the release: a page that changes its size in the middle of a drag
+ * does not jump. The speed of the hand is counted in `ref` alone, on every page. Only a hand that is clearly quick (above
+ * `stirAbove` lengths of `ref` a second: 7,560 CSS pixels a second on a page) feeds the liquid as well, on top of the turn
+ * and never instead of it: each move gives a small push along the way the pointer went, as large as the share of `ref` it
+ * crossed. A full stir (`stirRate`) is a drag across `stirSpan` of `ref` at full speed; a hold has `stirMost` stirs to give
+ * and earns one back in `stirRestSeconds`. Below `lookBelow` a run of stirring is over. */
 export class Drag {
   private x = 0
   private y = 0
   private t = 0
   private ref = 1
+  private gain = 1
   private speed = 0
   private fed = 0
   private run = noRun()
@@ -137,11 +155,13 @@ export class Drag {
 
   constructor(private readonly look: Look) {}
 
-  down(x: number, y: number, t: number, ref: number): void {
+  /** `wide` is the width of the page in CSS pixels at this press; without it the drag is counted in `ref` alone. */
+  down(x: number, y: number, t: number, ref: number, wide = 0): void {
     this.x = x
     this.y = y
     this.t = t
     this.ref = Math.max(1, ref)
+    this.gain = gainOn(wide)
     this.speed = 0
     this.fed = 0
     this.travelled = 0
@@ -163,7 +183,7 @@ export class Drag {
     const now = d / dt / this.ref
     this.speed += (now - this.speed) * Math.min(1, dt / TOUCH.smoothSeconds)
     this.fed = Math.max(0, this.fed - (dt * TOUCH.stirMost) / TOUCH.stirRestSeconds)
-    const perPx = TURN / this.ref
+    const perPx = (TURN / this.ref) * this.gain
     this.look.turn(-dx * perPx, dy * perPx, dt)
     if (this.speed < TOUCH.stirAbove) {
       if (this.speed < TOUCH.lookBelow) this.run = noRun()
@@ -195,11 +215,13 @@ export class Drag {
   }
 }
 
-/** What a drag is given of the page: whether it may begin, and where a stir of the liquid goes. The size of the page is
- * not among them: a drag is counted in `TOUCH.refPx` on every page. */
+/** What a drag is given of the page: whether it may begin, where a stir of the liquid goes, and how wide the page is in
+ * CSS pixels at the press. The turn and every bar of speed are counted in `TOUCH.refPx` on every page; the width does one
+ * thing alone, it shortens the way to the stop on a page narrower than that way (`gainOn`, Order 689, B9). */
 export interface DragWays {
   open(): boolean
   stirred(s: Stir): void
+  wide?(): number
 }
 
 /**
@@ -217,7 +239,7 @@ export function hearDrag(canvas: Pick<HTMLElement, 'addEventListener' | 'setPoin
     if (!ways.open() || !e.isPrimary || e.button !== 0) return
     pointer = e.pointerId
     canvas.setPointerCapture(e.pointerId)
-    drag.down(e.clientX, e.clientY, e.timeStamp / 1000, TOUCH.refPx)
+    drag.down(e.clientX, e.clientY, e.timeStamp / 1000, TOUCH.refPx, ways.wide?.() ?? 0)
   })
   canvas.addEventListener('pointermove', (e) => {
     if (e.pointerId !== pointer) return

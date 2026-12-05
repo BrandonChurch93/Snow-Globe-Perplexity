@@ -362,6 +362,19 @@ function holdTilted(rig: Rig, low: number): void {
   tilted = { from: asked, low, distanceMm: rig.distanceMm, aimHeightMm: rig.aimHeightMm }
 }
 
+/**
+ * The yaw an upright page adds of its own (`narrowYawDeg`) while the visitor has turned the view by `yawDeg`: whole at the
+ * front, and less by the square of the turn's share of its limit, so nothing at either stop of the turn (Order 689, B9).
+ * The view of an upright page so runs from one limit of the kit to the other as the turn does and comes to rest there as
+ * softly as the turn; there is no stretch of the pointer's way in which the view stands while the turn still moves, and the
+ * first pixel back from a stop changes the view. A page that is not upright adds nothing, as before.
+ */
+export const ownYaw = (aspect: number, yawDeg = 0): number => {
+  if (!(aspect < FRAME.narrowAspect)) return 0
+  const share = yawDeg / L.orbitYawDeg
+  return FRAME.narrowYawDeg * Math.max(0, 1 - share * share)
+}
+
 /** The app's camera at one moment: the fitted camera, stood back for a shake, turned and tilted as the visitor holds it,
  * and held to the room the level view has (`holdTilted`). */
 export function liveRig(aspect: number, yawDeg = 0, pitchDeg = 0, under = 0, at: Shaking | null = null): Rig {
@@ -376,7 +389,7 @@ export function liveRig(aspect: number, yawDeg = 0, pitchDeg = 0, under = 0, at:
     stood = (rig.distanceMm - held.rig.distanceMm) / span
     rig.aimHeightMm += (held.far.aimHeightMm - rig.aimHeightMm) * stood
   }
-  rig.yawDeg = Math.max(-L.orbitYawDeg, Math.min(L.orbitYawDeg, base.yawDeg + (aspect < FRAME.narrowAspect ? FRAME.narrowYawDeg : 0) + yawDeg))
+  rig.yawDeg = Math.max(-L.orbitYawDeg, Math.min(L.orbitYawDeg, base.yawDeg + ownYaw(aspect, yawDeg) + yawDeg))
   const low = lowOf(under)
   rig.pitchDeg = Math.max(L.orbitPitchMinDeg, Math.min(L.orbitPitchMaxDeg, rig.pitchDeg + pitchDeg))
   if (rig.pitchDeg !== held.rig.pitchDeg) holdTilted(rig, low)
