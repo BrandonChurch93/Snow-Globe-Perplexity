@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { loadConfigFromFile } from 'vite'
+import { copy } from '../src/copy'
 import { dropLoader } from '../src/loader/host'
 import { CSS as PRE_CSS, html as loaderHtml, ID, MARGIN, SAYS, SAYS_CSS, SAYS_MS, WORDS_GO_MS } from '../src/loader/look'
 import { showCannot } from '../src/ui/cannot'
@@ -15,7 +16,7 @@ import { engineHash } from '../tools/lib/hashes.mjs'
  * What a visitor sees of it is measured in a real browser on the page that is built, by
  * `node tools/loaderfit.mjs --part=notice`: its rows are named here beside each property they hold. This file holds
  * what stands in the text: the names, the sheet's place in the page, its fallbacks, the row the page's first script
- * keeps on the root element, the wait and the bytes.
+ * keeps on the root element, the wait, the button and the bytes.
  */
 
 const read = (file: string): string => readFileSync(file, 'utf8')
@@ -26,6 +27,7 @@ class Part {
   textContent = ''
   className = ''
   attrs: Record<string, string> = {}
+  onclick: (() => void) | null = null
   constructor(readonly tag: string) {}
   setAttribute(name: string, value: string): void {
     this.attrs[name] = value
@@ -130,9 +132,12 @@ describe('the notice has one look, defined once: a sheet of its own in the head 
     const lost = show('lost')
     expect(shape(lost.line)).toEqual([
       'p',
-      'says',
+      'says says-lost',
       { role: 'status' },
-      [['span', 'says-words', {}, [['span', '', {}, 'The globe stopped drawing.'], ' ', ['span', '', {}, 'Reload the page to try again.']]]],
+      [
+        ['span', 'says-words', {}, [['span', '', {}, 'The globe stopped drawing.'], ' ', ['span', '', {}, 'Reload the page to try again.']]],
+        ['button', 'says-again', { type: 'button' }, 'Reload'],
+      ],
     ])
     expect([lost.root.kids, lost.mark]).toEqual([[lost.line], { cannot: '1' }])
   })
@@ -257,10 +262,118 @@ describe('the notice has one look, defined once: a sheet of its own in the head 
 
   it('adds to the page what is counted here: both sheets, the loader’s nodes and the face', () => {
     // The face is by far the most of it (tests/loader.test.ts holds the loader's part). Each bar stands close above
-    // what is measured: the loader's sheet 12,221 bytes, the notice's 1,415, the nodes 1,207, the face 35,436.
+    // what is measured: the loader's sheet 12,221 bytes, the notice's 3,087, the nodes 1,207, the face 35,436.
     const face = Math.ceil(statSync('public/fonts/jost-latin-wght-normal.woff2').size / 3) * 4
     const [loader, notice, nodes] = [PRE_CSS, SAYS_CSS, loaderHtml()].map((text) => Buffer.byteLength(text)) as [number, number, number]
-    expect(notice).toBeLessThan(1450)
-    expect(loader + notice + nodes + face).toBeLessThan(50300)
+    expect(notice).toBeLessThan(3150)
+    expect(loader + notice + nodes + face).toBeLessThan(52000)
+  })
+})
+
+describe('a globe that stopped has one button, which loads the page again (Order 694, N2)', () => {
+  const again = (): string => rule(`.${SAYS.again}`)
+
+  it('stands behind the words of a globe that stopped, and a browser that cannot draw has none', () => {
+    const lost = show('lost')
+    const buttons = lost.made.filter((n) => n.tag === 'button')
+    expect(buttons.map((b) => [b.className, b.attrs, b.textContent, b.kids])).toEqual([[SAYS.again, { type: 'button' }, 'Reload', []]])
+    expect(lost.line.kids.at(-1)).toBe(buttons[0])
+    expect(show('cannot').made.filter((n) => n.tag === 'button' || n.onclick !== null)).toEqual([])
+  })
+
+  it('says the one word of the page’s copy, which stands directly under the words of a globe that stopped', () => {
+    expect(copy.reload).toBe('Reload')
+    const lines = read('src/copy.ts').split('\n')
+    const lost = lines.findIndex((l) => l.startsWith("  lost: '"))
+    expect(lost).toBeGreaterThan(0)
+    expect(lines[lost + 1]).toBe("  reload: 'Reload',")
+    // The module reads it there and writes it nowhere itself.
+    expect(read('src/ui/cannot.ts')).not.toMatch(/['"`]Reload['"`]/)
+  })
+
+  it('loads the page again at a press', () => {
+    // Making the button loads nothing: the page has no `location` at all while it is made here.
+    const button = show('lost').made.find((n) => n.tag === 'button')!
+    const reload = vi.fn()
+    vi.stubGlobal('location', { reload })
+    try {
+      button.onclick!()
+      expect(reload).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+    // It is a button element: the keyboard reaches it, and Enter and the space bar press it. In a real browser, on the
+    // page that is built: "button: Tab true, ring 2px, Enter loads again true, click true" in the rows COMES of
+    // `node tools/loaderfit.mjs --part=notice` for a globe that stopped, at four windows.
+  })
+
+  it('is 46px high at the least, as the pill is: never under the 44px a finger needs, and it takes the press the line lets through', () => {
+    expect(Number(/(?:^|;)height:max\((\d+)px,[\d.]+em\)(?:;|$)/.exec(again())?.[1])).toBe(46)
+    // No other rule of the sheet gives it a height.
+    expect([...SAYS_CSS.matchAll(/\.says-again[^{]*\{[^}]*\}/g)].filter((r) => /[{;](?:min-|max-)?height:/.test(r[0]))).toHaveLength(1)
+    expect(rule(`.${SAYS.line}`)).toContain(';pointer-events:none;')
+    expect(again()).toContain(';pointer-events:auto;')
+    // In a real browser, on the page that is built: "button N high" in every row NOTICE of a globe that stopped, and
+    // "leastButton" in the sum of `node tools/loaderfit.mjs --part=notice`.
+  })
+
+  it('is the Shake pill’s kin: the same glass, ring, shadow, ink and spaced capitals, and the same answers to a press, a pointer and the keyboard', () => {
+    const css = read('src/ui/ui.module.css')
+    const block = (start: string): string => {
+      const at = css.indexOf(start)
+      expect(at, start).toBeGreaterThan(0)
+      return css.slice(at + start.length, css.indexOf('}', at))
+    }
+    const ui = block('\n.ui {')
+    const tokens = Object.fromEntries([...ui.matchAll(/\n {2}(--[\w-]+): ([^;]+);/g)].map((m) => [m[1]!, m[2]!]))
+    // The pill's own values as the notice's sheet writes them: the interface's names read out, no space that says nothing.
+    const flat = (value: string): string =>
+      value
+        .replace(/var\((--[\w-]+)\)/g, (all, name: string) => tokens[name] ?? all)
+        .replace(/\s*\n\s*/g, '')
+        .replace(/ \/ /g, '/')
+        .replace(/,\s+/g, ',')
+        .replace(/\b0\./g, '.')
+    const of = (text: string, property: string): string => flat(new RegExp(`\\n\\s+${property}:\\s*([^;]+);`).exec(text)?.[1] ?? `no ${property}`)
+    const alpha = (tint: string): string => String(Math.round((Number(tint) / 255) * 100) / 100).replace(/^0\./, '.')
+    const pill = block('\n.shake {')
+    const glass = (tint: string): string => `rgb(${tokens['--glass']}/${alpha(tint)})`
+    const button = again()
+    expect(button.split(';')).toEqual(
+      expect.arrayContaining([
+        `height:max(${of(pill, 'height')},3.83em)`,
+        `border:${of(pill, 'border')}`,
+        `border-radius:${of(pill, 'border-radius')}`,
+        `background:${glass(of(pill, '--tint'))}`,
+        `-webkit-backdrop-filter:${of(pill, '-webkit-backdrop-filter')}`,
+        `backdrop-filter:${of(pill, 'backdrop-filter')}`,
+        `box-shadow:${of(pill, 'box-shadow')}`,
+        `color:${of(pill, 'color')}`,
+        `letter-spacing:${of(pill, 'letter-spacing')}`,
+        `text-transform:${of(pill, 'text-transform')}`,
+        `white-space:${of(pill, 'white-space')}`,
+        `cursor:${of(pill, 'cursor')}`,
+        `touch-action:${of(pill, 'touch-action')}`,
+        `outline:${of(pill, 'outline')}`,
+      ]),
+    )
+    expect([of(pill, 'height'), of(pill, 'border-radius'), of(pill, 'letter-spacing'), of(pill, 'text-transform')]).toEqual(['46px', '999px', '.24em', 'uppercase'])
+    // Its letters are the pill's, 12px, weight 500, on one line of their own height; under the words they grow with them.
+    expect(button).toMatch(new RegExp(`;font:${of(pill, 'font-weight')} max\\(${of(pill, 'font-size')},var\\(--g\\)\\*\\.7\\)/${of(pill, 'line-height')} 'Jost',`))
+    // The spaced capitals leave their space behind the last letter: the left side is that much wider, so the word stands in the middle.
+    const [right, left] = /;padding:0 ([\d.]+)em 0 ([\d.]+)em;/.exec(button)!.slice(1).map(Number) as [number, number]
+    expect(Math.round((left - right) * 100) / 100).toBe(Number(of(pill, 'letter-spacing').replace('em', '')))
+    // What changes under a press, a pointer and the keyboard changes as the pill's does, and as fast.
+    for (const part of ['transform .16s cubic-bezier(.2,.7,.2,1)', 'background-color) .25s ease', ',color .25s ease']) expect(of(pill, 'transition'), part).toContain(part)
+    expect(button).toContain(';transition:background-color .25s ease,color .25s ease,transform .16s cubic-bezier(.2,.7,.2,1)')
+    const pressed = /\n\.shake\[data-press\] \{([^}]*)\}/.exec(css)?.[1] ?? ''
+    expect(rule(`.${SAYS.again}:active`)).toBe(`transform:${of(pressed, 'transform')};background:${glass(of(pressed, '--tint'))};color:${of(pressed, 'color')}`)
+    // Where a pointer can hover.
+    const hovered = /\n {2}\.shake:hover:not\(\[aria-disabled='true'\]\) \{([^}]*)\}/.exec(css)?.[1] ?? ''
+    expect(SAYS_CSS).toContain(`\n@media (hover:hover){.${SAYS.again}:hover{background:${glass(of(hovered, '--tint'))};color:${of(hovered, 'color')}}}\n`)
+    const focused = /\n\.shake:focus-visible,\n\.mark:focus-visible,\n\.sound:focus-visible \{([^}]*)\}/.exec(css)?.[1] ?? ''
+    expect(rule(`.${SAYS.again}:focus-visible`)).toBe(`outline:${of(focused, 'outline')};outline-offset:${of(focused, 'outline-offset')}`)
+    // A visitor who asked for less motion has the change at once.
+    expect(SAYS_CSS).toContain(`.${SAYS.again}{transition:none}}\n`)
   })
 })

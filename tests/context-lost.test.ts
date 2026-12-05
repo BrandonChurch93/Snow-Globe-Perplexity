@@ -1116,7 +1116,8 @@ describe('the words of a page that stays on its still', () => {
   }
 
   const stopped = (reads: string[], note = ''): void => {
-    expect(reads, note).toEqual([LOST])
+    // All that a visitor reads ends in the one word of the button now (Order 694, N2).
+    expect(reads, note).toEqual([LOST + 'Reload'])
     expect(reads.join(' '), note).not.toContain('cannot')
   }
 
@@ -1208,8 +1209,8 @@ describe('the words of a page that stays on its still', () => {
     // The line, the words in it, and a part for each of the two sentences: the look that the style sheet gave them.
     // That look is a sheet again, one for every page, which the build writes into the head (src/loader/look.ts
     // `SAYS_CSS`, vite.config.ts; tests/notice.test.ts reads it in the page that is built). The parts carry its names
-    // and no style text (Order 694, N4).
-    expect(made.map((p) => [p.className, p.style.cssText])).toEqual([['says', ''], ['says-words', ''], ['', ''], ['', '']])
+    // and no style text; behind the sentences stands the one button of a globe that stopped (Order 694, N2 and N4).
+    expect(made.map((p) => [p.className, p.style.cssText])).toEqual([['says says-lost', ''], ['says-words', ''], ['', ''], ['', ''], ['says-again', '']])
     // What these lines held of the look, on the text of the sheet for those names. The line lies under the row the
     // base ends at, which the page's first script keeps on the root element, and under the clear margin of 8px: on
     // the floor at every window, across the page's width, and not across the glass (N1). Where no script has set
@@ -1231,6 +1232,7 @@ describe('the words of a page that stays on its still', () => {
       'flex-flow:row wrap',
       'place-content:center',
       'align-items:center',
+      'column-gap:14px',
       'background:linear-gradient(rgb(7 8 10/0),rgb(7 8 10/.7) 32%,rgb(7 8 10/.9))',
       "font:400 clamp(17px,min(2.5vh,4.4vw),21px)/1.46 'Jost',ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif",
       'text-align:center',
@@ -1294,7 +1296,7 @@ describe('the words of a page that stays on its still', () => {
       // The wait is a name on the line and nothing else: no style text, and the animation interface, which the parts
       // of that page have, is not called. Where they have none the line is the same, in either words.
       expect([foot.line, foot.moved]).toEqual([[''], []])
-      expect([named(pre), named(pre, 'cannot')]).toEqual(['says says-wait', 'says says-wait'])
+      expect([named(pre), named(pre, 'cannot')]).toEqual(['says says-lost says-wait', 'says says-wait'])
     }
     // Never seen together with the loader's words. The page's mark, which the notice sets as it comes into the page,
     // takes the loader's words out by the column's own fade. In a real browser, on the page that is built:
@@ -1333,15 +1335,20 @@ describe('the words of a page that stays on its still', () => {
     // larger where the floor is high (`--g`): 0.044 of the page's width at the most, and of the floor's height
     // 0.129, or 0.15 where the floor is wider than 25.5 of them. The floor bounds them: three lines hold in its
     // height, or two where the longer sentence stands on one line, and no letter is under 12px.
+    // A globe that stopped has its button under its words, and beside them on a floor of 148px or less: there
+    // the words are as large as the floor and the width beside the button give, the page's size at the most.
     expect(SAYS_CSS).toContain(";font:400 clamp(17px,min(2.5vh,4.4vw),21px)/1.46 'Jost',")
     expect(SAYS_CSS).toContain('\n@supports (height:1cqh){.says{--g:min(4.4vw,max(12.9cqh,min(15cqh,100cqw/25.5)))}}\n')
     expect(SAYS_CSS).toContain('\n.says-words{flex:0 0 100%;font-size:clamp(12px,max(22.8cqh,min(34.2cqh,100cqw/28.5)),max(1em,var(--g)));')
+    expect(SAYS_CSS).toContain('\n.says-lost .says-words{font-size:max(1em,var(--g))}\n')
+    expect(SAYS_CSS).toContain('\n@container says (max-height:148px){\n.says-lost .says-words{flex:0 1 auto;width:min-content;max-width:calc(100% - 124px);font-size:clamp(12px,min(34.2cqh,(100cqw - 108px)/13.7),1em)}\n')
     const noticeAt = (w: number, h: number, row: number): number[] => {
       const [fw, fh] = [w - 40, h - row - 16]
       const page = clamp(17, Math.min(0.025 * h, 0.044 * w), 21)
       const high = Math.max(page, Math.min(0.044 * w, Math.max(0.129 * fh, Math.min(0.15 * fh, fw / 25.5))))
       const cannot = clamp(12, Math.max(0.228 * fh, Math.min(0.342 * fh, fw / 28.5)), high)
-      return [cannot]
+      const lost = fh > 148 ? high : clamp(12, Math.min(0.342 * fh, (fw - 108) / 13.7), page)
+      return [cannot, lost]
     }
     // The row the base ends at is the one the page's first script tells at each window (index.html, `place`), as
     // measured on the page that is built, to a tenth of a pixel: "root's row" in the rows NOTICE of
@@ -1364,7 +1371,7 @@ describe('the words of a page that stays on its still', () => {
     for (const pre of [null, { hidden: true, dataset: { pre: 'on' } }, { hidden: false, dataset: { pre: 'out' } }] as Pre[]) {
       const glass = set(pre)
       expect([glass.line, glass.moved]).toEqual([[''], []])
-      expect(named(pre)).toBe(pre && !pre.hidden ? 'says says-wait' : 'says')
+      expect(named(pre)).toBe(pre && !pre.hidden ? 'says says-lost says-wait' : 'says says-lost')
     }
     // The page's callers are as they were: the place is the notice's own to find.
     expect(main).toContain("    if (!capture && ui) showCannot(ui, stopped ? 'lost' : 'cannot')\n")

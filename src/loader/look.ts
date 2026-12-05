@@ -349,8 +349,11 @@ html[data-cannot] .pre-col{opacity:0}
  * have gone. Whoever shows the notice makes its nodes and gives them these names, and nothing else: no style of its
  * own, no module of the page. The nodes are
  *
- *   p.says (.says-wait where the loader stands; role=status unless a status node of the page says the words)
+ *   p.says (.says-lost for a globe that stopped; .says-wait where the loader stands; role=status unless a status
+ *           node of the page says the words)
  *     span.says-words > one span for each sentence, a space between them
+ *     button.says-again[type=button] with the one word of the page's copy, for a globe that stopped: it loads the
+ *           page again
  *
  * WHERE IT LIES. On the floor under the globe, at every window: from the row the base ends at (`--gb`, which the
  * page's first script sets on the root element with the still, index.html `place`) and the clear margin under it, down
@@ -362,43 +365,69 @@ html[data-cannot] .pre-col{opacity:0}
  * HOW LARGE. The words are set in the loader's ink at the page's size, 17px to 21px, and are never smaller than the
  * loader's text at the same window. Where the floor is high they grow with the page's width (`--g`), so that an
  * upright page reads as a phone does: 0.044 of the width at the most, and of the floor's height 0.129, so that two
- * lines hold in it with air around them, or 0.15 where the floor is so wide that the shorter notice stands on one
- * line. Each of these four bounds is at least the loader's own for its text under the globe (`--wu`, and the
+ * lines and the button hold in it, or 0.15 where the floor is so wide that the words of a globe that stopped stand on
+ * one line. Each of these four bounds is at least the loader's own for its text under the globe (`--wu`, and the
  * shares of `--fh` and `--fw` in its plans), which is how the notice is never the smaller of the two there. The floor
  * bounds the words: three lines of them hold in its height, or two where the longer sentence stands on one line, and
  * no letter is smaller than 12px; on the lowest floors the lines stand closer. On a floor that is higher than
  * `SAYS_ROW` names, a line of the words is `SAYS_MEASURE` em long at the most: the longer notice then stands a sentence
  * to a line where the width holds its second sentence, and is no single line across a wide page. A browser that does
- * not know the units of a container's size keeps the words at the page's size: `--g` is 0 there, and every rule that
- * reads the floor's size is one it passes over.
+ * not know the units of a container's size keeps the words at the page's size and the button at the pill's own: `--g`
+ * is 0 there, and every rule that reads the floor's size is one it passes over.
+ * A GLOBE THAT STOPPED has its button under its words where the floor holds both with air around them. On a lower
+ * floor (`SAYS_ROW`) the button stands beside the words: the words in one line where the width holds it (`SAYS_LINE`),
+ * else in two, a sentence each, and so small at the least that the longer sentence stands beside the button.
+ * THE BUTTON is the Shake pill's kin (src/ui/ui.module.css): the same glass, ring, height and spaced capitals, 46px
+ * high at the least; under the words it grows with them.
  * WHEN IT COMES. Where the loader stands, its words go first: the page's mark (`data-cannot`) takes them out by the
  * column's own fade (the loader's sheet, above), and the notice waits that long and a little more. Both are rules of
  * the sheets and start in the same frame: nothing hangs on a script, a timer or the animation interface. A visitor
  * who asked for less motion has both at once. Where no loader stands the notice is there at once.
  */
-export const SAYS = { sheet: 'says-css', line: 'says', wait: 'says-wait', words: 'says-words' } as const
+export const SAYS = { sheet: 'says-css', line: 'says', lost: 'says-lost', wait: 'says-wait', words: 'says-words', again: 'says-again' } as const
 /** How long the notice takes to come, and how long it waits first where the loader's words must go. */
 export const SAYS_MS = { come: 520, wait: WORDS_GO_MS + 20 } as const
 const SAYS_FACE = "'Jost',ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif"
-/** The floor's height up to which the words run as wide as the floor lets them. */
+/**
+ * The floor's height under which a globe that stopped has its button beside its words and not under them, and the
+ * width from which those words are one line there.
+ */
 const SAYS_ROW = '(max-height:148px)'
 /** The longest line of the words on a floor higher than that, in em of their size: the longer notice's second sentence is 25.1 em in the face. */
 const SAYS_MEASURE = 34
+const SAYS_LINE = '(min-width:calc(27.6em + 124px))'
 export const SAYS_CSS = `
-.${SAYS.line}{position:absolute;inset:calc(var(--gb,calc(36vh + min(49.6vh,64vw))) + ${MARGIN.px}px) 0 0;box-sizing:border-box;margin:0;padding:0 max(20px,env(safe-area-inset-right)) max(${MARGIN.px}px,env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left));container:says/size;display:flex;flex-flow:row wrap;place-content:center;align-items:center;background:linear-gradient(rgb(${SHADE}/0),rgb(${SHADE}/.7) 32%,rgb(${SHADE}/.9));font:400 clamp(17px,min(2.5vh,4.4vw),21px)/1.46 ${SAYS_FACE};text-align:center;color:rgb(${INK}/.86);-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;-webkit-text-size-adjust:100%;text-size-adjust:100%;pointer-events:none;--g:0px}
+.${SAYS.line}{position:absolute;inset:calc(var(--gb,calc(36vh + min(49.6vh,64vw))) + ${MARGIN.px}px) 0 0;box-sizing:border-box;margin:0;padding:0 max(20px,env(safe-area-inset-right)) max(${MARGIN.px}px,env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left));container:says/size;display:flex;flex-flow:row wrap;place-content:center;align-items:center;column-gap:14px;background:linear-gradient(rgb(${SHADE}/0),rgb(${SHADE}/.7) 32%,rgb(${SHADE}/.9));font:400 clamp(17px,min(2.5vh,4.4vw),21px)/1.46 ${SAYS_FACE};text-align:center;color:rgb(${INK}/.86);-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;-webkit-text-size-adjust:100%;text-size-adjust:100%;pointer-events:none;--g:0px}
 @supports (height:1cqh){.${SAYS.line}{--g:min(4.4vw,max(12.9cqh,min(15cqh,100cqw/25.5)))}}
 .${SAYS.wait}{animation:says-in ${SAYS_MS.come}ms ease ${SAYS_MS.wait}ms both}
 @keyframes says-in{from{opacity:0}}
 .${SAYS.line}::before{content:'';flex:0 0 100%;height:clamp(0px,(100cqh - 120px)*.3,min(16cqh,50cqh - var(--g)*3.1))}
 .${SAYS.words}{flex:0 0 100%;font-size:clamp(12px,max(22.8cqh,min(34.2cqh,100cqw/28.5)),max(1em,var(--g)));text-wrap:balance}
+.${SAYS.lost} .${SAYS.words}{font-size:max(1em,var(--g))}
 .${SAYS.words} span{display:inline-block}
+.${SAYS.again}{flex:none;height:max(46px,3.83em);margin:max(10px,var(--g)*.5) 0 0;padding:0 1.83em 0 2.07em;border:0;border-radius:999px;background:rgb(24 18 14/.46);-webkit-backdrop-filter:blur(14px) saturate(1.25);backdrop-filter:blur(14px) saturate(1.25);box-shadow:inset 0 0 0 1px rgb(255 235 208/.17),inset 0 1px 0 0 rgb(255 235 208/.1),0 10px 26px -14px rgb(8 6 5/.85);color:rgb(244 234 220/.92);font:500 max(12px,var(--g)*.7)/1 ${SAYS_FACE};letter-spacing:.24em;text-transform:uppercase;white-space:nowrap;cursor:pointer;pointer-events:auto;touch-action:manipulation;-webkit-tap-highlight-color:transparent;outline:0;transition:background-color .25s ease,color .25s ease,transform .16s cubic-bezier(.2,.7,.2,1)}
+.${SAYS.again}:focus-visible{outline:2px solid rgb(${INK}/.96);outline-offset:3px}
+.${SAYS.again}:active{transform:scale(.97);background:rgb(24 18 14/.62);color:rgb(${INK})}
+@media (hover:hover){.${SAYS.again}:hover{background:rgb(24 18 14/.56);color:rgb(${INK})}}
 @container says (max-height:54px){
 .${SAYS.words}{margin-top:2px;line-height:1.25}
 }
 @container says not ${SAYS_ROW}{
 .${SAYS.words}{box-sizing:border-box;padding:0 max(0px,50% - ${SAYS_MEASURE / 2}em)}
 }
-@media (prefers-reduced-motion:reduce){.${SAYS.wait}{animation:none}}
+@container says ${SAYS_ROW}{
+.${SAYS.lost} .${SAYS.words}{flex:0 1 auto;width:min-content;max-width:calc(100% - 124px);font-size:clamp(12px,min(34.2cqh,(100cqw - 108px)/13.7),1em)}
+.${SAYS.lost} .${SAYS.words} span{white-space:nowrap}
+.${SAYS.again}{margin-top:0;font-size:12px}
+}
+@container says ${SAYS_ROW} and ${SAYS_LINE}{
+.${SAYS.lost} .${SAYS.words}{width:auto}
+}
+@container says ${SAYS_ROW} and (max-width:430px){
+.${SAYS.lost} .${SAYS.words}{max-width:calc(100% - 108px)}
+.${SAYS.again}{padding:0 1.17em 0 1.41em}
+}
+@media (prefers-reduced-motion:reduce){.${SAYS.wait}{animation:none}.${SAYS.again}{transition:none}}
 `
 
 /**

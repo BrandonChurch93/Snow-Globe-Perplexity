@@ -6,7 +6,7 @@ import { copy } from '../copy'
  * script and asks the network for nothing, and the page's own script can make the same nodes where this module never
  * came. No node of it carries a style of its own.
  */
-const SAYS = { line: 'says', wait: 'says-wait', words: 'says-words' } as const
+const SAYS = { line: 'says', lost: 'says-lost', wait: 'says-wait', words: 'says-words', again: 'says-again' } as const
 /** The loader's nodes in the page (src/loader/look.ts, `ID.root`). */
 const LOADER = 'pre'
 
@@ -47,13 +47,15 @@ function underLoader(): boolean {
  *
  * It lies under the globe's base at every window, on the floor (the sheet says how). Where the loader's picture stands,
  * the loader's words go first and the notice comes after them (`wait`): both by the sheets, at the page's mark, and
- * not by a script, a timer or the animation interface.
+ * not by a script, a timer or the animation interface. A globe that stopped has one button with its words, which loads
+ * the page again: a visitor inside an app's own browser has no other means at hand. A browser that cannot draw has
+ * none, since a second load would end the same.
  */
 export function showCannot(root: HTMLElement, which: 'cannot' | 'lost' = 'cannot', status: HTMLElement | null = null): HTMLElement {
   const known = status !== null && root.contains(status)
   const line = document.createElement('p')
   const words = document.createElement('span')
-  line.className = [SAYS.line, ...(underLoader() ? [SAYS.wait] : [])].join(' ')
+  line.className = [SAYS.line, ...(which === 'lost' ? [SAYS.lost] : []), ...(underLoader() ? [SAYS.wait] : [])].join(' ')
   words.className = SAYS.words
   if (!known) line.setAttribute('role', 'status')
   copy[which].split(/(?<=\.) /).forEach((sentence, i) => {
@@ -63,6 +65,14 @@ export function showCannot(root: HTMLElement, which: 'cannot' | 'lost' = 'cannot
     words.append(part)
   })
   line.append(words)
+  if (which === 'lost') {
+    const again = document.createElement('button')
+    again.className = SAYS.again
+    again.setAttribute('type', 'button')
+    again.textContent = copy.reload
+    again.onclick = () => location.reload()
+    line.append(again)
+  }
   face()
   if (known) {
     for (const part of [...root.childNodes]) if (!part.contains(status)) part.remove()
